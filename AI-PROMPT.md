@@ -44,9 +44,11 @@ Reported symptoms (treat as leads, verify each):
   honestly, including what failed or what you could not verify.
 
 ## Phase 0 — Get the repository
-If `~/cachyos-noctalia-desktop` does not exist: it is private, so ask me to run in a terminal tab
-`sudo pacman -S --needed github-cli git` and `gh auth login --git-protocol https --web`, then
-`gh repo clone yosefhaidanw/cachyos-noctalia-desktop ~/cachyos-noctalia-desktop`.
+If `~/cachyos-noctalia-desktop` does not exist, clone it:
+`git clone https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git ~/cachyos-noctalia-desktop`.
+If that fails because the repository is private, ask me to run in a terminal tab
+`sudo pacman -S --needed github-cli git` and `gh auth login --git-protocol https --web` (with a GitHub
+account that has access), then `gh repo clone yosefhaidanw/cachyos-noctalia-desktop ~/cachyos-noctalia-desktop`.
 Read: `README.md`, `docs/00…08`, `docs/history/HANDOFF.md`. Especially `docs/03-gotchas.md`,
 `docs/04-boot-repair.md`, `docs/08-dual-boot-stability.md`, `docs/06-fortnite-eac-optional.md`.
 
