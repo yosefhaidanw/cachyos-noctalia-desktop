@@ -1,0 +1,9 @@
+[Common]
+CornerRadius=12
+MenuItemHeight=8
+
+[Style]
+MenuBarOpacity=85
+MenuOpacity=78
+TabBarOpacity=90
+ToolBarOpacity=85

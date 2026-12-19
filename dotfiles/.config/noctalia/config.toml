@@ -1,0 +1,114 @@
+# Noctalia on KDE Plasma (KWin) — AndalusPC
+# Choices: wallpaper colors, floating bottom bar, glass panels,
+# desktop widgets, Alt+Tab carousel, animated OSD, screen corners.
+
+[theme]
+mode = "dark"
+source = "wallpaper"
+wallpaper_scheme = "m3-monochrome"
+terminal_colors = "standard"
+sync_color_scheme = true
+
+# Plasma keeps drawing the desktop (icons, wallpaper). Noctalia only reads it for colors.
+[wallpaper]
+directory = "/home/akrab/Pictures/Wallpapers"
+enabled = false
+
+[wallpaper.default]
+path = "/usr/share/wallpapers/cachyos-wallpapers/Cachy_Topography6.jpg"  # ships with cachyos-wallpapers; pick any later with Win+Alt+W
+
+[shell]
+font_family = "Inter"
+corner_radius_scale = 1.3
+button_borders = false
+
+[shell.animation]
+enabled = true
+speed = 0.85
+
+[shell.screen_corners]
+enabled = true
+size = 18
+
+[shell.panel]
+transparency_mode = "glass"
+control_center_placement = "floating"
+
+[shell.launcher]
+layout = "full"
+default_view = "all"
+
+[shell.window_switcher]
+style = "carousel"
+mru = true
+
+[shell.keyboard_layout.custom_labels]
+
+[bar]
+order = ["main"]
+
+[bar.main]
+position = "bottom"
+thickness = 52
+scale = 1.25
+margin_edge = 8
+margin_ends = "12%"
+radius = 16
+background_opacity = 0.85
+shadow = true
+capsule = true
+auto_hide = true
+smart_auto_hide = true
+reserve_space = false
+start  = ["launcher", "wallpaper", "sysmon", "media"]
+center = ["taskbar"]
+end    = ["tray", "keyboard_layout", "network", "bluetooth", "volume", "notifications", "clock", "control-center"]
+
+[widget.keyboard_layout]
+type = "keyboard_layout"
+display = "short"
+
+[osd]
+orientation = "vertical"
+position_vertical = "center_right"
+
+[dock]
+enabled = false
+
+# Plasma's own lock screen stays in charge on KWin.
+[lockscreen]
+enabled = false
+
+[desktop_widgets]
+enabled = true
+schema_version = 2
+
+# KDE has no Noctalia keyboard backend: switch layouts through Plasma's own service.
+[widget.keyboard_layout.actions]
+left = "exec qdbus6 org.kde.keyboard /Layouts org.kde.KeyboardLayouts.switchToNextLayout"
+
+[widget.clock.actions]
+left = "panel-toggle control-center calendar"
+
+# Terminal colors follow the wallpaper palette (Ghostty only; KDE/GTK apps stay on kde-material-you-colors).
+[theme.templates]
+enable_builtin_templates = true
+builtin_ids = ["ghostty", "gtk3", "gtk4"]
+enable_community_templates = true
+community_ids = ["starship"]
+
+[widget.sysmon.actions]
+left = "exec missioncenter"
+
+# Bigger, full-color app icons in the taskbar
+[widget.taskbar]
+type = "taskbar"
+icon_scale = 1.7
+prefer_symbolic_icons = false
+item_spacing = 6
+
+[notification]
+position = "bottom_right"
+max_visible = 3
+group_by_app = true
+show_app_name = true

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Display Refresh
+Comment=Re-negotiate monitor resolution/refresh rate/HDR — troubleshooting
+Exec=ghostty -e /home/akrab/Scripts/display-refresh.sh
+Icon=video-display
+Terminal=false
+Categories=System;

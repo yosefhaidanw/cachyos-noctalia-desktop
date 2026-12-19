@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WiFi Fix
+Comment=Reset the WiFi driver and NetworkManager (troubleshooting)
+Exec=ghostty -e /home/akrab/Scripts/wifi-fix.sh
+Icon=network-wireless
+Terminal=false
+Categories=System;

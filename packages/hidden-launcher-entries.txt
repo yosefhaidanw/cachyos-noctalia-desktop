@@ -1,0 +1,1 @@
+xfce4-about cmake-gui lstopo assistant qdbusviewer linguist qv4l2 qvidcap designer vkcube vkcubepp kde-material-you-colors-screenshot-helper kdesystemsettings org.kde.kdeconnect.nonplasma org.kde.kdeconnect.sms thunar-volman-settings thunar-settings btop nvtop micro vim

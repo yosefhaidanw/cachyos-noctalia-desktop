@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Noctalia Wallpapers
+Exec=noctalia msg panel-toggle wallpaper
+Icon=preferences-desktop-wallpaper
+NoDisplay=true
+X-KDE-GlobalAccel-CommandShortcut=true

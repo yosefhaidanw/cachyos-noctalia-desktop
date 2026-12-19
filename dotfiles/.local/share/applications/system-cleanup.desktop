@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=System Cleanup
+Comment=Trim package cache, old logs, thumbnails, SSD trim, orphan packages
+Exec=ghostty -e /home/akrab/Scripts/system-cleanup.sh
+Icon=edit-clear-all
+Terminal=false
+Categories=System;

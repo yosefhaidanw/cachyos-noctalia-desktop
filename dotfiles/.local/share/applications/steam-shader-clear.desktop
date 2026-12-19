@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Steam Shader Cache Clear
+Comment=Clear Steam/Mesa shader cache — fixes stutter after GPU driver updates
+Exec=ghostty -e /home/akrab/Scripts/steam-shader-clear.sh
+Icon=applications-games
+Terminal=false
+Categories=System;

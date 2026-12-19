@@ -1,0 +1,36 @@
+/* Unified window buttons: square, full-height, Win11-like — matches Klassy (FullHeightRectangle). */
+windowcontrols { margin: 0; border-spacing: 0; }
+headerbar windowcontrols, .titlebar windowcontrols { margin-top: -6px; margin-bottom: -6px; }
+windowcontrols > button,
+windowcontrols > button.titlebutton,
+headerbar button.titlebutton {
+  min-width: 46px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  background-image: none;
+  outline: none;
+}
+windowcontrols > button > image,
+headerbar button.titlebutton > image {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  
+}
+windowcontrols > button:hover,
+headerbar button.titlebutton:hover { background-color: alpha(currentColor, 0.10); }
+windowcontrols > button:active,
+headerbar button.titlebutton:active { background-color: alpha(currentColor, 0.06); }
+windowcontrols > button.close:hover,
+headerbar button.titlebutton.close:hover { background-color: #c42b1c; color: #ffffff; }
+windowcontrols > button.close:active,
+headerbar button.titlebutton.close:active { background-color: #b22a1b; color: #ffffff; }
+/* last button touches the window corner */
+windowcontrols.end > button:last-child { border-top-right-radius: 12px; }
+windowcontrols.start > button:first-child { border-top-left-radius: 12px; }

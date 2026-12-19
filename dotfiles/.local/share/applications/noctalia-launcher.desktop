@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Noctalia Launcher
+Exec=noctalia msg panel-toggle launcher
+Icon=preferences-desktop
+NoDisplay=true
+X-KDE-GlobalAccel-CommandShortcut=true

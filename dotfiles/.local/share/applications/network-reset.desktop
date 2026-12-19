@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Network Full Reset
+Comment=Reset NetworkManager, DNS cache and radios — troubleshooting
+Exec=ghostty -e /home/akrab/Scripts/network-reset.sh
+Icon=network-wired
+Terminal=false
+Categories=System;

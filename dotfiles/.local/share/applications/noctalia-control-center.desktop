@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Noctalia Control Center
+Exec=noctalia msg panel-toggle control-center
+Icon=preferences-desktop
+NoDisplay=true
+X-KDE-GlobalAccel-CommandShortcut=true

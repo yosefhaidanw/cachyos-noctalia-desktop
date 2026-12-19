@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Audio Fix
+Comment=Restart the sound server (PipeWire/PulseAudio) — troubleshooting
+Exec=ghostty -e /home/akrab/Scripts/audio-fix.sh
+Icon=audio-volume-high
+Terminal=false
+Categories=System;

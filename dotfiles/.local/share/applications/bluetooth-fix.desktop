@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetooth Fix
+Comment=Reset the Bluetooth driver and service (troubleshooting)
+Exec=ghostty -e /home/akrab/Scripts/bluetooth-fix.sh
+Icon=preferences-system-bluetooth
+Terminal=false
+Categories=System;

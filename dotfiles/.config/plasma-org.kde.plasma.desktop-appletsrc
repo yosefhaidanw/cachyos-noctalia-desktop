@@ -1,0 +1,60 @@
+[ActionPlugins][0]
+MiddleButton;NoModifier=org.kde.paste
+RightButton;NoModifier=org.kde.contextmenu
+
+[ActionPlugins][1]
+RightButton;NoModifier=org.kde.contextmenu
+
+[Containments][76]
+ItemGeometries-2560x1440=Applet-77:112,15.9997,96,96,0;
+ItemGeometriesHorizontal=Applet-77:112,15.9997,96,96,0;
+activityId=7b5f5439-0166-4b95-b98e-fcd734527e4c
+formfactor=0
+immutability=1
+lastScreen=0
+location=0
+plugin=org.kde.plasma.folder
+wallpaperplugin=org.kde.image
+
+[Containments][76][ActionPlugins][0][RightButton;NoModifier]
+_add panel=false
+_context=true
+_display_settings=true
+_lock_screen=false
+_logout=false
+_open_terminal=true
+_run_command=false
+_sep1=true
+_sep2=true
+_sep3=true
+_sep4=true
+_wallpaper=false
+add widgets=false
+configure=true
+configure shortcuts=false
+edit mode=false
+manage activities=false
+remove=false
+
+[Containments][76][Applets][77]
+immutability=1
+plugin=org.kde.plasma.trash
+
+[Containments][76][ConfigDialog]
+DialogHeight=630
+DialogWidth=810
+
+[Containments][76][General]
+changedPositions={}
+lastResolution=2560x1440
+positions={"2560x1440":["1","23","desktop:/Troubleshooting","0","0"]}
+sortMode=-1
+
+[Containments][76][Wallpaper][org.kde.image][General]
+DynamicMode=2
+Image=file:///home/akrab/Pictures/Wallpapers/Cachy_Topography6.jpg
+SlidePaths=/home/akrab/.local/share/wallpapers/,/usr/share/wallpapers/
+
+[ScreenMapping]
+itemsOnDisabledScreens=
+screenMapping=desktop:/Troubleshooting,0,7b5f5439-0166-4b95-b98e-fcd734527e4c

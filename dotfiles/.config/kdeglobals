@@ -1,0 +1,181 @@
+[ColorEffects:Disabled]
+ChangeSelectionColor=
+Color=#141b19
+ColorAmount=0.5
+ColorEffect=3
+ContrastAmount=0
+ContrastEffect=0
+Enable=
+IntensityAmount=0
+IntensityEffect=0
+
+[ColorEffects:Inactive]
+ChangeSelectionColor=true
+Color=#000000
+ColorAmount=0.025
+ColorEffect=0
+ContrastAmount=0.1
+ContrastEffect=0
+Enable=true
+IntensityAmount=0
+IntensityEffect=0
+
+[Colors:Button]
+BackgroundAlternate=#1e2825
+BackgroundNormal=#171f1d
+DecorationFocus=#9ed1c1
+DecorationHover=#9ed1c1
+ForegroundActive=#dde8e3
+ForegroundInactive=#6d7873
+ForegroundLink=#45A8D2
+ForegroundNegative=#FF7352
+ForegroundNeutral=#FA9A24
+ForegroundNormal=#dde8e3
+ForegroundPositive=#26BC87
+ForegroundVisited=#B489F3
+
+[Colors:Complementary]
+BackgroundAlternate=#070c0b
+BackgroundNormal=#141b19
+DecorationFocus=#9ed1c1
+DecorationHover=#9ed1c1
+ForegroundActive=#f3f7f4
+ForegroundInactive=#6d7873
+ForegroundLink=#45A8D2
+ForegroundNegative=#FF7352
+ForegroundNeutral=#FA9A24
+ForegroundNormal=#a2aea9
+ForegroundPositive=#26BC87
+ForegroundVisited=#B489F3
+
+[Colors:Header]
+BackgroundAlternate=#141b19
+BackgroundNormal=#141b19
+DecorationFocus=#9ed1c1
+DecorationHover=#9ed1c1
+ForegroundActive=#f3f7f4
+ForegroundInactive=#6d7873
+ForegroundLink=#45A8D2
+ForegroundNegative=#FF7352
+ForegroundNeutral=#FA9A24
+ForegroundNormal=#a2aea9
+ForegroundPositive=#26BC87
+ForegroundVisited=#B489F3
+
+[Colors:Header][Inactive]
+BackgroundAlternate=#1e2825
+BackgroundNormal=#141b19
+DecorationFocus=#9ed1c1
+DecorationHover=#9ed1c1
+ForegroundActive=#45A8D2
+ForegroundInactive=#6d7873
+ForegroundLink=#45A8D2
+ForegroundNegative=#FF7352
+ForegroundNeutral=#FA9A24
+ForegroundNormal=#a2aea9
+ForegroundPositive=#26BC87
+ForegroundVisited=#B489F3
+
+[Colors:Selection]
+BackgroundAlternate=#9ed1c1
+BackgroundNormal=#9ed1c1
+DecorationFocus=#9ed1c1
+DecorationHover=#afc9c0
+ForegroundActive=#14483c
+ForegroundInactive=#14483c
+ForegroundLink=#1189B1
+ForegroundNegative=#9C1F00
+ForegroundNeutral=#EA8D12
+ForegroundNormal=#14483c
+ForegroundPositive=#00AE7B
+ForegroundVisited=#592F93
+
+[Colors:Tooltip]
+BackgroundAlternate=#1e2825
+BackgroundNormal=#141b19
+DecorationFocus=#9ed1c1
+DecorationHover=#9ed1c1
+ForegroundActive=#dde8e3
+ForegroundInactive=#6d7873
+ForegroundLink=#45A8D2
+ForegroundNegative=#FF7352
+ForegroundNeutral=#FA9A24
+ForegroundNormal=#dde8e3
+ForegroundPositive=#26BC87
+ForegroundVisited=#B489F3
+
+[Colors:View]
+BackgroundAlternate=#141b19
+BackgroundNormal=#070c0b
+DecorationFocus=#9ed1c1
+DecorationHover=#37685b
+ForegroundActive=#f3f7f4
+ForegroundInactive=#6d7873
+ForegroundLink=#45A8D2
+ForegroundNegative=#FF7352
+ForegroundNeutral=#FA9A24
+ForegroundNormal=#dde8e3
+ForegroundPositive=#26BC87
+ForegroundVisited=#B489F3
+
+[Colors:Window]
+BackgroundAlternate=#1e2825
+BackgroundNormal=#141b19
+DecorationFocus=#9ed1c1
+DecorationHover=#9ed1c1
+ForegroundActive=#45A8D2
+ForegroundInactive=#6d7873
+ForegroundLink=#45A8D2
+ForegroundNegative=#FF7352
+ForegroundNeutral=#FA9A24
+ForegroundNormal=#a2aea9
+ForegroundPositive=#26BC87
+ForegroundVisited=#B489F3
+
+[General]
+ColorScheme=MaterialYouDark
+ColorSchemeHash=9399aac4e73f65770671a8fa133dab9cb4ccc0b5
+TerminalApplication=ghostty
+TerminalService=com.mitchellh.ghostty.desktop
+fixed=JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=klassy-dark
+
+[KDE]
+AnimationDurationFactor=1.0
+LookAndFeelPackage=org.kde.breezedark.desktop
+contrast=4
+frameContrast=0.2
+widgetStyle=Darkly
+
+[KFileDialog Settings]
+Allow Expansion=false
+Automatically select filename extension=true
+Breadcrumb Navigation=true
+Decoration position=2
+Show Full Path=false
+Show Inline Previews=true
+Show Preview=false
+Show Speedbar=true
+Show hidden files=false
+Sort by=Name
+Sort directories first=true
+Sort hidden files last=false
+Sort reversed=false
+Speedbar Width=140
+View Style=DetailTree
+
+[WM]
+activeBackground=30,40,37,235
+activeBlend=252,252,252
+activeFont=Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
+activeForeground=221,232,227
+inactiveBackground=38,62,55,235
+inactiveBlend=161,169,177
+inactiveForeground=170,197,188
+

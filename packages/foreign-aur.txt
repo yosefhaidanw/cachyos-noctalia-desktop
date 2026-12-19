@@ -1,0 +1,12 @@
+bottles
+darkly-bin
+fluent-icon-theme-git
+kde-material-you-colors
+klassy
+localsend-bin
+plasma6-applets-appgrid
+plasma6-applets-eventcalendar
+plasma6-applets-kde-control-station
+plasma6-applets-panel-colorizer
+plasma6-applets-plasmusic-toolbar
+plasma6-applets-resources-monitor
