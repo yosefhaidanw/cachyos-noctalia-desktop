@@ -23,11 +23,19 @@ pub struct Settings {
     pub transition_ms: u32,
     pub wall: Auto,
     pub layout: Auto,
+    /// KDE's lock screen shows the desktop wallpaper too
+    pub lockscreen_follows: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { transition: "random".into(), transition_ms: 1200, wall: Auto::default(), layout: Auto::default() }
+        Settings {
+            transition: "random".into(),
+            transition_ms: 1200,
+            wall: Auto::default(),
+            layout: Auto::default(),
+            lockscreen_follows: true,
+        }
     }
 }
 

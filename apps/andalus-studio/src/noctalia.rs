@@ -35,8 +35,24 @@ pub fn plugin(verb: &str, id: &str) -> bool {
 }
 
 /// Sets the wallpaper on every output: Noctalia hands it to Plasma and regenerates the theme.
+/// With the setting on (default), KDE's lock screen gets the same picture.
 pub fn set_wallpaper(path: &Path) -> bool {
-    quiet(Command::new("noctalia").args(["msg", "wallpaper-set"]).arg(path))
+    let ok = quiet(Command::new("noctalia").args(["msg", "wallpaper-set"]).arg(path));
+    if ok && crate::settings::load().lockscreen_follows {
+        set_lockscreen_wallpaper(path);
+    }
+    ok
+}
+
+/// ~/.config/kscreenlockerrc [Greeter][Wallpaper][org.kde.image][General] Image/PreviewImage.
+pub fn set_lockscreen_wallpaper(path: &Path) -> bool {
+    let url = format!("file://{}", path.display());
+    ["Image", "PreviewImage"].iter().all(|key| {
+        quiet(Command::new("kwriteconfig6").args([
+            "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group", "org.kde.image",
+            "--group", "General", "--key", key, &url,
+        ]))
+    })
 }
 
 pub fn current_wallpaper() -> Option<String> {

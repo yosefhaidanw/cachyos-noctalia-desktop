@@ -793,6 +793,23 @@ fn settings_button() -> gtk::MenuButton {
         grid.attach(&checks, 0, row, 2, 1);
         row += 1;
     }
+    let lock = gtk::CheckButton::with_label("Use the same wallpaper on the lock screen");
+    lock.set_active(st.borrow().lockscreen_follows);
+    lock.set_margin_top(10);
+    {
+        let (st, save) = (st.clone(), save.clone());
+        lock.connect_toggled(move |c| {
+            st.borrow_mut().lockscreen_follows = c.is_active();
+            save();
+            if c.is_active() {
+                if let Some(w) = noctalia::current_wallpaper() {
+                    noctalia::set_lockscreen_wallpaper(std::path::Path::new(&w));
+                }
+            }
+        });
+    }
+    grid.attach(&lock, 0, row, 2, 1);
+    row += 1;
     let note = gtk::Label::new(Some("Wallpapers are picked from the filter and folder last used here."));
     note.add_css_class("dim-label");
     note.set_xalign(0.0);

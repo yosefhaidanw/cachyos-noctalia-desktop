@@ -60,6 +60,11 @@ Toolbar, left to right:
     every day, plus at login, after sleep and when the screen locks. The new wallpaper is picked
     at random from the filter and folder last used in the picker.
   - **Change the desktop layout automatically:** the same options; a random other layout.
+  - **Use the same wallpaper on the lock screen** (on by default): every change also writes
+    `~/.config/kscreenlockerrc` `[Greeter][Wallpaper][org.kde.image][General] Image`, so KDE's
+    lock screen shows the desktop wallpaper (blurred by Breeze when the password box appears).
+    The login screen (Plasma Login Manager) is system-wide: System Settings → Login Screen →
+    *Apply Plasma Settings* copies the current wallpaper there (asks for the password).
 
 The caption under the cards shows:
 
