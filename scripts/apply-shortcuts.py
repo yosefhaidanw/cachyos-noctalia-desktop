@@ -64,6 +64,7 @@ SHORTCUTS = [
     ("noctalia-clipboard.desktop", "_launch", "Noctalia Clipboard", ["Meta+V"]),
     ("noctalia-session.desktop", "_launch", "Noctalia Power Menu", ["Meta+X"]),
     ("noctalia-wallpaper.desktop", "_launch", "Noctalia Wallpapers", ["Meta+Alt+W"]),
+    ("noctalia-widgets-edit.desktop", "_launch", "Edit Desktop Widgets", ["Meta+Alt+E"]),
 ]
 
 # Component display names (4th field of the action id is the action's own name).

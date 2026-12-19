@@ -37,7 +37,7 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
   `{:%H:%M}`, date `{:%A, %d %B %Y}`, calendar (glass); right — gauges CPU %, CPU °C, GPU %, RAM %,
   CPU+GPU graph, network graph (wlan0), "Mission Center" button (`missioncenter`), media player
   (hidden when nothing plays, album-art background, visualizer). Glass = background opacity 0.55,
-  radius 18, shadow. Edit: `noctalia msg desktop-widgets-edit` (Control Center → Desktop widgets).
+  radius 18, shadow. Edit: **Win+Alt+E** (toggles the editor; `noctalia msg desktop-widgets-toggle-edit`).
   Positions are for 2560x1440 output DP-3 — adapt `output`/`cx`/`cy` on another monitor.
 - Templates: builtin ghostty, gtk3, gtk4; community starship.
 - Wallpaper library: `~/Pictures/Wallpapers/<Category>`; picker shows folders, "Flatten" shows all.
@@ -116,7 +116,7 @@ Hidden from the launcher (still installed): see `packages/hidden-launcher-entrie
 | Win+Space | Next keyboard layout (us/ara) | Win+Shift+S | Region screenshot |
 | Print | Spectacle | Ctrl+Shift+Esc | Mission Center |
 | Ctrl+Alt+T | Ghostty | Ctrl+` | Ghostty quick terminal |
-| Win+Alt+W | Wallpaper picker (changes the whole theme) | | |
+| Win+Alt+W | Wallpaper picker (changes the whole theme) | Win+Alt+E | Edit desktop widgets |
 Disabled on purpose: KWin "Peek at Desktop" (hid Noctalia), Quick Tile Top/Bottom, Plasma launcher on Meta,
 Klipper on Meta+V.
 

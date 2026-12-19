@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Edit Desktop Widgets
+Exec=noctalia msg desktop-widgets-toggle-edit
+Icon=preferences-desktop
+NoDisplay=true
+X-KDE-GlobalAccel-CommandShortcut=true
