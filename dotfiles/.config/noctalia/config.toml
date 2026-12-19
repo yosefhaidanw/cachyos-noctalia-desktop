@@ -112,3 +112,8 @@ position = "bottom_right"
 max_visible = 3
 group_by_app = true
 show_app_name = true
+
+[plugins]
+# Community plugins were code-reviewed at a fixed revision (docs/09-desktop-layouts.md):
+# only the official source updates in the background. Update community by hand after review.
+auto_update = "official"

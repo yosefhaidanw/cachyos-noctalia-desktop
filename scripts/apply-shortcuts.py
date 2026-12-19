@@ -50,6 +50,8 @@ SHORTCUTS = [
     ("plasmashell", "show-on-mouse-pos", "Show Clipboard Items at Mouse Position", []),
     # Keyboard layout
     ("KDE Keyboard Layout Switcher", "Switch to Next Keyboard Layout", "Switch to Next Keyboard Layout", ["Meta+Space"]),
+    # Meta+Alt+L is taken by desktop layouts; with two layouts "last-used" == "next" (Meta+Space)
+    ("KDE Keyboard Layout Switcher", "Switch to Last-Used Keyboard Layout", "Switch to Last-Used Keyboard Layout", []),
     # Apps (desktop-file components use action "_launch")
     ("thunar.desktop", "_launch", "File Explorer", ["Meta+E"]),
     ("io.missioncenter.MissionCenter.desktop", "_launch", "Mission Center", ["Ctrl+Shift+Esc"]),
@@ -65,6 +67,9 @@ SHORTCUTS = [
     ("noctalia-session.desktop", "_launch", "Noctalia Power Menu", ["Meta+X"]),
     ("noctalia-wallpaper.desktop", "_launch", "Noctalia Wallpapers", ["Meta+Alt+W"]),
     ("noctalia-widgets-edit.desktop", "_launch", "Edit Desktop Widgets", ["Meta+Alt+E"]),
+    # Desktop layouts (scripts/desktop-layout.py -> ~/.local/bin/desktop-layout)
+    ("desktop-layout-next.desktop", "_launch", "Next Desktop Layout", ["Meta+Alt+L"]),
+    ("desktop-layout-prev.desktop", "_launch", "Previous Desktop Layout", ["Meta+Alt+Shift+L"]),
 ]
 
 # Component display names (4th field of the action id is the action's own name).

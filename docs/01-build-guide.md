@@ -100,7 +100,8 @@ bash   "$REPO/scripts/apply-icon-overrides.sh" # Explorer/Discord/btop icons on 
 bash   "$REPO/scripts/hide-launcher-entries.sh"
 bash   "$REPO/scripts/set-default-apps.sh"
 bash   "$REPO/scripts/apply-brave.sh"          # Brave CLOSED; policies (sudo), Aggressive, extensions, default browser
-python3 "$REPO/scripts/apply-shortcuts.py"
+bash   "$REPO/scripts/apply-desktop-layouts.sh" # Noctalia running: desktop-layout switcher, 9 layouts, reviewed plugins (docs/09)
+python3 "$REPO/scripts/apply-shortcuts.py"       # includes Win+Alt+L / Win+Alt+Shift+L (desktop layouts)
 bash   "$REPO/scripts/apply-desktop-menu.sh"   # restarts plasmashell
 gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark
 gsettings set org.gnome.desktop.interface icon-theme klassy-dark

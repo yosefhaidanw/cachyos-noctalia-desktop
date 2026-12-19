@@ -1,0 +1,475 @@
+# Desktop layouts for `desktop-layout` (Win+Alt+L next, Win+Alt+Shift+L previous, launcher "Desktop Layouts").
+# Coordinates are centers (cx, cy) and box sizes (w, h) designed for 2560x1440; they are scaled to
+# width/height below. Set `output` to your monitor connector (kscreen-doctor -o).
+# Widget types: Noctalia built-ins (clock, calendar, sysmon, button, media_player, label,
+# audio_visualizer, fancy_audio_visualizer, sticker, weather, volume) or plugin entries
+# "<author>/<plugin>:<entry>". A layout's `plugins = [...]` are enabled only while it is shown
+# (desktop-layout enables/disables them); noctalia/timer stays enabled so a running timer survives.
+output = "DP-3"
+width = 2560
+height = 1440
+
+# ─────────────────────────────────────────────────────────────── 1. Lock Screen
+[[layout]]
+id = "lockscreen"
+name = "Lock Screen"
+description = "Date over a big centered clock, pill stats, calendar"
+icon = "preferences-desktop-screensaver"
+
+[[layout.widget]]
+id = "date"
+type = "clock"
+cx = 1280
+cy = 300
+w = 900
+h = 64
+settings = { background = false, clock_style = "digital", format = "{:%A, %d %B}", color = "primary", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "time"
+type = "clock"
+cx = 1280
+cy = 445
+w = 820
+h = 260
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "pill-cpu"
+type = "sysmon"
+cx = 900
+cy = 640
+w = 200
+h = 64
+settings = { stat = "cpu_usage", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "pill-cputemp"
+type = "sysmon"
+cx = 1124
+cy = 640
+w = 200
+h = 64
+settings = { stat = "cpu_temp", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "pill-gpu"
+type = "sysmon"
+cx = 1348
+cy = 640
+w = 200
+h = 64
+settings = { stat = "gpu_usage", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "pill-ram"
+type = "sysmon"
+cx = 1572
+cy = 640
+w = 200
+h = 64
+settings = { stat = "ram_pct", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "btn-monitor"
+type = "button"
+cx = 1728
+cy = 640
+w = 64
+h = 64
+settings = { background = true, command = "missioncenter", glyph = "activity", label = "", variant = "default" }
+
+[[layout.widget]]
+id = "calendar"
+type = "calendar"
+cx = 2340
+cy = 1120
+w = 380
+h = 340
+settings = { background = true, background_opacity = 0.45, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "media"
+type = "media_player"
+cx = 420
+cy = 1250
+w = 620
+h = 150
+settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
+
+# ─────────────────────────────────────────────────────────────── 2. ClearClock
+[[layout]]
+id = "clearclock"
+name = "ClearClock"
+description = "Bold clock with a hand-written weekday across it"
+icon = "preferences-system-time"
+plugins = ["nirusaki/clearclock"]   # runs only while this layout is shown
+
+[[layout.widget]]
+id = "clearclock"
+type = "nirusaki/clearclock:desktop"
+cx = 1280
+cy = 430
+w = 1200
+h = 460
+settings = { adaptiveColors = false, adaptiveGradients = false, frostedGlass = false, clockFontColor = "#F4F6F8", dayFontColor = "#7FD0E0", dateFontColor = "#DDE3E8", clockUse24hFormat = true, clockSeparator = ":", clockFontSize = 220, dayFontSize = 110, dateCustomDateFormat = "%-d %B %Y", dateLetterSpacing = 6, dateFontSize = 26 }
+
+[[layout.widget]]
+id = "media"
+type = "media_player"
+cx = 1280
+cy = 1230
+w = 640
+h = 140
+settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
+
+# ─────────────────────────────────────────────────────────────── 3. Mond
+[[layout]]
+id = "mond"
+name = "Mond"
+description = "Wide-spaced weekday, date and time — classic minimal"
+icon = "preferences-desktop-font"
+plugins = ["styrish/modernclock"]   # runs only while this layout is shown
+
+[[layout.widget]]
+id = "mond"
+type = "styrish/modernclock:clock"
+cx = 1280
+cy = 340
+w = 1100
+h = 300
+settings = { background = false }
+
+[[layout.widget]]
+id = "media"
+type = "media_player"
+cx = 1280
+cy = 1230
+w = 640
+h = 140
+settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
+
+[layout.plugin_settings."styrish/modernclock"]
+show_day = true
+day_font_size = 96
+day_font_color = "#FFFFFF"
+day_letter_spacing = 1
+show_date = true
+date_font_size = 22
+date_font_color = "#FFFFFF"
+date_letter_spacing = 2
+date_format = "%d %B %Y"
+show_time = true
+time_font_size = 20
+time_font_color = "#FFFFFF"
+time_letter_spacing = 2
+use_24_hour_format = true
+time_character = "-"
+
+# ─────────────────────────────────────────────────────────────── 4. Music
+[[layout]]
+id = "music"
+name = "Music"
+description = "Clock inside an audio-reactive ring, synced lyrics, player"
+icon = "audio-x-generic"
+plugins = ["noctalia/lyrics"]   # runs only while this layout is shown
+
+[[layout.widget]]
+id = "rings"
+type = "fancy_audio_visualizer"
+cx = 1280
+cy = 520
+w = 900
+h = 900
+settings = { visualization_mode = "bars_rings", sensitivity = 1.6, rotation_speed = 0.3, bar_width = 0.6, ring_opacity = 0.7, inner_diameter = 0.9, bloom_intensity = 0.6, fade_when_idle = false }
+
+[[layout.widget]]
+id = "time"
+type = "clock"
+cx = 1280
+cy = 500
+w = 290
+h = 100
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "date"
+type = "clock"
+cx = 1280
+cy = 568
+w = 260
+h = 34
+settings = { background = false, clock_style = "digital", format = "{:%a %d %b}", color = "primary", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "lyrics"
+type = "noctalia/lyrics:desktop"
+cx = 1280
+cy = 1015
+w = 1100
+h = 150
+settings = { background = false, line_count = 3, font_size = 26, width = 1100, shadow = true, hide_when_no_media = true }
+
+[[layout.widget]]
+id = "media"
+type = "media_player"
+cx = 1280
+cy = 1230
+w = 660
+h = 140
+settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
+
+# ─────────────────────────────────────────────────────────────── 5. Cookie
+[[layout]]
+id = "cookie"
+name = "Cookie"
+description = "Playful Material-You analog clock with calendar"
+icon = "clock"
+plugins = ["imkruma/cookie-clock"]   # runs only while this layout is shown
+
+[[layout.widget]]
+id = "cookie"
+type = "imkruma/cookie-clock:clock"
+cx = 2060
+cy = 470
+w = 560
+h = 560
+settings = { background = false, sides = 9, showSeconds = true, dialStyle = "dots", hourHandStyle = "classic", minuteHandStyle = "medium", secondHandStyle = "dot", dateStyle = "bubble" }
+
+[[layout.widget]]
+id = "calendar"
+type = "calendar"
+cx = 2060
+cy = 1030
+w = 440
+h = 380
+settings = { background = true, background_opacity = 0.45, background_radius = 28, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "media"
+type = "media_player"
+cx = 420
+cy = 1250
+w = 620
+h = 150
+settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
+
+# ─────────────────────────────────────────────────────────────── 6. Quran
+[[layout]]
+id = "quran"
+name = "Quran"
+description = "A random ayah with At-Tafsir Al-Muyassar, small clock"
+icon = "accessories-dictionary"
+plugins = ["mezoahmedii/quranwidget"]   # runs only while this layout is shown
+
+[[layout.widget]]
+id = "time"
+type = "clock"
+cx = 1280
+cy = 210
+w = 380
+h = 120
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "date"
+type = "clock"
+cx = 1280
+cy = 295
+w = 520
+h = 44
+settings = { background = false, clock_style = "digital", format = "{:%A, %d %B}", color = "primary", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "ayah"
+type = "mezoahmedii/quranwidget:quranwidget"
+cx = 1280
+cy = 640
+w = 1100
+h = 500
+settings = { refresh_interval = 30, show_translation = true, translation_edition = "ar.muyassar" }
+
+# ─────────────────────────────────────────────────────────────── 7. Focus
+[[layout]]
+id = "focus"
+name = "Focus"
+description = "Pomodoro timer (25/5) with clock and calendar"
+icon = "chronometer"
+
+[[layout.widget]]
+id = "time"
+type = "clock"
+cx = 1280
+cy = 250
+w = 420
+h = 130
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "timer"
+type = "noctalia/timer:desktop"
+cx = 1280
+cy = 560
+w = 640
+h = 300
+settings = { color = "primary", show_progress = true }
+
+[[layout.widget]]
+id = "btn-focus"
+type = "button"
+cx = 1170
+cy = 780
+w = 200
+h = 64
+settings = { background = true, command = "noctalia msg plugin noctalia/timer:timer all start 25", glyph = "brain", label = "Focus 25", variant = "primary" }
+
+[[layout.widget]]
+id = "btn-break"
+type = "button"
+cx = 1390
+cy = 780
+w = 200
+h = 64
+settings = { background = true, command = "noctalia msg plugin noctalia/timer:timer all start 5", glyph = "coffee", label = "Break 5", variant = "default" }
+
+[[layout.widget]]
+id = "calendar"
+type = "calendar"
+cx = 2340
+cy = 1120
+w = 380
+h = 340
+settings = { background = true, background_opacity = 0.45, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
+
+# ─────────────────────────────────────────────────────────────── 8. Dashboard
+[[layout]]
+id = "dashboard"
+name = "Dashboard"
+description = "Glass cards: clock, calendar, gauges, graphs, top processes"
+icon = "utilities-system-monitor"
+plugins = ["yahya637/process-monitor"]   # runs only while this layout is shown
+
+[[layout.widget]]
+id = "time"
+type = "clock"
+cx = 470
+cy = 260
+w = 620
+h = 190
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "date"
+type = "clock"
+cx = 470
+cy = 385
+w = 620
+h = 52
+settings = { background = false, clock_style = "digital", format = "{:%A, %d %B %Y}", color = "primary", font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "calendar"
+type = "calendar"
+cx = 470
+cy = 720
+w = 460
+h = 400
+settings = { background = true, background_opacity = 0.5, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "g-cpu"
+type = "sysmon"
+cx = 1090
+cy = 260
+w = 150
+h = 180
+settings = { stat = "cpu_usage", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "g-cputemp"
+type = "sysmon"
+cx = 1260
+cy = 260
+w = 150
+h = 180
+settings = { stat = "cpu_temp", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "g-ram"
+type = "sysmon"
+cx = 1430
+cy = 260
+w = 150
+h = 180
+settings = { stat = "ram_pct", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "g-gpu"
+type = "sysmon"
+cx = 1090
+cy = 460
+w = 150
+h = 180
+settings = { stat = "gpu_usage", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "g-gputemp"
+type = "sysmon"
+cx = 1260
+cy = 460
+w = 150
+h = 180
+settings = { stat = "gpu_temp", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "g-vram"
+type = "sysmon"
+cx = 1430
+cy = 460
+w = 150
+h = 180
+settings = { stat = "gpu_vram", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "graph-cpugpu"
+type = "sysmon"
+cx = 1260
+cy = 680
+w = 510
+h = 160
+settings = { stat = "cpu_usage", stat2 = "gpu_usage", display = "graph", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "graph-net"
+type = "sysmon"
+cx = 1260
+cy = 870
+w = 510
+h = 160
+settings = { stat = "net_rx", stat2 = "net_tx", display = "graph", network_speed_compact = true, background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "processes"
+type = "yahya637/process-monitor:desktop"
+cx = 2000
+cy = 570
+w = 760
+h = 760
+settings = { desktop_title = "Top apps", desktop_rows = 10, desktop_sort = "overall", desktop_group_by_app = true, desktop_show_totals = true, desktop_show_graph = true, desktop_show_uptime = true, desktop_show_icons = true }
+
+[[layout.widget]]
+id = "btn-monitor"
+type = "button"
+cx = 2000
+cy = 1015
+w = 300
+h = 64
+settings = { background = true, command = "missioncenter", glyph = "activity", label = "Mission Center", variant = "default" }
+
+# ─────────────────────────────────────────────────────────────── 9. Clean
+[[layout]]
+id = "clean"
+name = "Clean"
+description = "No widgets — just the wallpaper"
+icon = "user-desktop"
+widget = []

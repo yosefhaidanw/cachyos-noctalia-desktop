@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Previous Desktop Layout
+Exec=desktop-layout prev
+Icon=preferences-desktop-wallpaper
+NoDisplay=true
+X-KDE-GlobalAccel-CommandShortcut=true

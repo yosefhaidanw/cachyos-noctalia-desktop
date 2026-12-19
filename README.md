@@ -23,6 +23,7 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/06-fortnite-eac-optional.md` | Fortnite / EAC Linux v2 on CachyOS (eac-setup, bootloader matrix, GIGABYTE notes) |
 | `docs/07-windows-side.md` | Windows Bluetooth + Fast Startup steps (done by the user in Windows) |
 | `docs/08-dual-boot-stability.md` | Secure Boot surprises, disappearing disks, Bluetooth pairing in dual boot |
+| `docs/09-desktop-layouts.md` | nine desktop-widget layouts on Win+Alt+L: designs, switcher, reviewed plugins |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |
@@ -39,12 +40,19 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `apply-desktop-menu.sh` | no | clean desktop right-click menu (restarts plasmashell) |
 | `hide-launcher-entries.sh` | no | NoDisplay overrides for launcher noise |
 | `set-default-apps.sh` | no | MIME defaults, one app per role |
+| `apply-brave.sh` | sudo (policy file) | Brave: hardened policies, Aggressive Shields, extensions, WhatsApp app (Brave closed) |
+| `apply-icon-overrides.sh` | no | Windows 11 Explorer / Fluent icons layered on klassy-dark |
 | `download-wallpapers.sh` | no | 13-category wallpaper library (~1.2 GB) |
 | `verify.sh` | no | read-only pass/fail checklist of the finished desktop |
+| `apply-desktop-layouts.sh` | no | install `desktop-layout` (Win+Alt+L), the 9 layouts and their plugins |
+| `desktop-layout.py` | no | the layout switcher itself (installed as `~/.local/bin/desktop-layout`) |
 
 ## Third-party sources
 Noctalia (noctalia-dev/noctalia), Darkly, Klassy, kde-material-you-colors, Win11 icon theme
 (yeyushengfan258, GPL-3.0), wallpapers from dharmx/walls and D3Ext/aesthetic-wallpapers (MIT),
-Caelestia Thunar CSS (adapted). Their licenses apply to their content.
+Caelestia Thunar CSS (adapted), Fluent icon theme (vinceliuice, GPL-3.0). Noctalia plugins used by the desktop
+layouts (ClearClock by nirusaki, Mond by styrish, Cookie Clock by imkruma, Quran Widget by mezoahmedii, Process
+Monitor by yahya637, official Lyrics and Timer) are downloaded by Noctalia, not stored here.
+Their licenses apply to their content.
 
 No passwords, keys, tokens or account data are stored here.

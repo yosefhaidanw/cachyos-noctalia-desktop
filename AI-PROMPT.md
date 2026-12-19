@@ -49,7 +49,7 @@ If `~/cachyos-noctalia-desktop` does not exist, clone it:
 If that fails because the repository is private, ask me to run in a terminal tab
 `sudo pacman -S --needed github-cli git` and `gh auth login --git-protocol https --web` (with a GitHub
 account that has access), then `gh repo clone yosefhaidanw/cachyos-noctalia-desktop ~/cachyos-noctalia-desktop`.
-Read: `README.md`, `docs/00…08`, `docs/history/HANDOFF.md`. Especially `docs/03-gotchas.md`,
+Read: `README.md`, `docs/00…09`, `docs/history/HANDOFF.md`. Especially `docs/03-gotchas.md`,
 `docs/04-boot-repair.md`, `docs/08-dual-boot-stability.md`, `docs/06-fortnite-eac-optional.md`.
 
 ## Phase 1 — Complete diagnosis → report → repair plan → repair

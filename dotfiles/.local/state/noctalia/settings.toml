@@ -3,13 +3,13 @@ config_version = 20
 [desktop_widgets]
 schema_version = 2
 widget_order = [
-    "clock-date@DP-3",
-    "clock-time@DP-3",
-    "gauge-cpu-usage@DP-3",
-    "gauge-cpu-temp@DP-3",
-    "gauge-gpu-usage@DP-3",
-    "gauge-ram-pct@DP-3",
-    "btn-mission-center@DP-3",
+    "date@DP-3",
+    "time@DP-3",
+    "pill-cpu@DP-3",
+    "pill-cputemp@DP-3",
+    "pill-gpu@DP-3",
+    "pill-ram@DP-3",
+    "btn-monitor@DP-3",
     "calendar@DP-3",
     "media@DP-3"
 ]
@@ -19,7 +19,7 @@ widget_order = [
     major_interval = 4
     visible = true
 
-    [desktop_widgets.widget."btn-mission-center@DP-3"]
+    [desktop_widgets.widget."btn-monitor@DP-3"]
     box_height = 64.0
     box_width = 64.0
     cx = 1728.0
@@ -30,7 +30,7 @@ widget_order = [
     rotation = 0.0
     type = "button"
 
-        [desktop_widgets.widget."btn-mission-center@DP-3".settings]
+        [desktop_widgets.widget."btn-monitor@DP-3".settings]
         background = true
         command = "missioncenter"
         glyph = "activity"
@@ -56,7 +56,7 @@ widget_order = [
         show_events = false
         show_week_numbers = false
 
-    [desktop_widgets.widget."clock-date@DP-3"]
+    [desktop_widgets.widget."date@DP-3"]
     box_height = 64.0
     box_width = 900.0
     cx = 1280.0
@@ -67,115 +67,13 @@ widget_order = [
     rotation = 0.0
     type = "clock"
 
-        [desktop_widgets.widget."clock-date@DP-3".settings]
+        [desktop_widgets.widget."date@DP-3".settings]
         background = false
         clock_style = "digital"
         color = "primary"
         font_family = "Inter Display"
         format = "{:%A, %d %B}"
         shadow = true
-
-    [desktop_widgets.widget."clock-time@DP-3"]
-    box_height = 260.0
-    box_width = 820.0
-    cx = 1280.0
-    cy = 445.0
-    output = "DP-3"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "clock"
-
-        [desktop_widgets.widget."clock-time@DP-3".settings]
-        background = false
-        clock_style = "digital"
-        font_family = "Inter Display"
-        format = "{:%H:%M}"
-        shadow = true
-
-    [desktop_widgets.widget."gauge-cpu-temp@DP-3"]
-    box_height = 64.0
-    box_width = 200.0
-    cx = 1124.0
-    cy = 640.0
-    output = "DP-3"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "sysmon"
-
-        [desktop_widgets.widget."gauge-cpu-temp@DP-3".settings]
-        background = true
-        background_opacity = 0.45
-        background_padding = 12.0
-        background_radius = 32.0
-        display = "gauge"
-        font_family = "Inter Display"
-        gauge_layout = "horizontal"
-        stat = "cpu_temp"
-
-    [desktop_widgets.widget."gauge-cpu-usage@DP-3"]
-    box_height = 64.0
-    box_width = 200.0
-    cx = 900.0
-    cy = 640.0
-    output = "DP-3"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "sysmon"
-
-        [desktop_widgets.widget."gauge-cpu-usage@DP-3".settings]
-        background = true
-        background_opacity = 0.45
-        background_padding = 12.0
-        background_radius = 32.0
-        display = "gauge"
-        font_family = "Inter Display"
-        gauge_layout = "horizontal"
-        stat = "cpu_usage"
-
-    [desktop_widgets.widget."gauge-gpu-usage@DP-3"]
-    box_height = 64.0
-    box_width = 200.0
-    cx = 1348.0
-    cy = 640.0
-    output = "DP-3"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "sysmon"
-
-        [desktop_widgets.widget."gauge-gpu-usage@DP-3".settings]
-        background = true
-        background_opacity = 0.45
-        background_padding = 12.0
-        background_radius = 32.0
-        display = "gauge"
-        font_family = "Inter Display"
-        gauge_layout = "horizontal"
-        stat = "gpu_usage"
-
-    [desktop_widgets.widget."gauge-ram-pct@DP-3"]
-    box_height = 64.0
-    box_width = 200.0
-    cx = 1572.0
-    cy = 640.0
-    output = "DP-3"
-    placement_height = 1440.0
-    placement_width = 2560.0
-    rotation = 0.0
-    type = "sysmon"
-
-        [desktop_widgets.widget."gauge-ram-pct@DP-3".settings]
-        background = true
-        background_opacity = 0.45
-        background_padding = 12.0
-        background_radius = 32.0
-        display = "gauge"
-        font_family = "Inter Display"
-        gauge_layout = "horizontal"
-        stat = "ram_pct"
 
     [desktop_widgets.widget."media@DP-3"]
     box_height = 150.0
@@ -197,6 +95,108 @@ widget_order = [
         font_family = "Inter Display"
         hide_when_no_media = true
         layout = "horizontal"
+
+    [desktop_widgets.widget."pill-cpu@DP-3"]
+    box_height = 64.0
+    box_width = 200.0
+    cx = 900.0
+    cy = 640.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."pill-cpu@DP-3".settings]
+        background = true
+        background_opacity = 0.45
+        background_padding = 12.0
+        background_radius = 32.0
+        display = "gauge"
+        font_family = "Inter Display"
+        gauge_layout = "horizontal"
+        stat = "cpu_usage"
+
+    [desktop_widgets.widget."pill-cputemp@DP-3"]
+    box_height = 64.0
+    box_width = 200.0
+    cx = 1124.0
+    cy = 640.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."pill-cputemp@DP-3".settings]
+        background = true
+        background_opacity = 0.45
+        background_padding = 12.0
+        background_radius = 32.0
+        display = "gauge"
+        font_family = "Inter Display"
+        gauge_layout = "horizontal"
+        stat = "cpu_temp"
+
+    [desktop_widgets.widget."pill-gpu@DP-3"]
+    box_height = 64.0
+    box_width = 200.0
+    cx = 1348.0
+    cy = 640.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."pill-gpu@DP-3".settings]
+        background = true
+        background_opacity = 0.45
+        background_padding = 12.0
+        background_radius = 32.0
+        display = "gauge"
+        font_family = "Inter Display"
+        gauge_layout = "horizontal"
+        stat = "gpu_usage"
+
+    [desktop_widgets.widget."pill-ram@DP-3"]
+    box_height = 64.0
+    box_width = 200.0
+    cx = 1572.0
+    cy = 640.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."pill-ram@DP-3".settings]
+        background = true
+        background_opacity = 0.45
+        background_padding = 12.0
+        background_radius = 32.0
+        display = "gauge"
+        font_family = "Inter Display"
+        gauge_layout = "horizontal"
+        stat = "ram_pct"
+
+    [desktop_widgets.widget."time@DP-3"]
+    box_height = 260.0
+    box_width = 820.0
+    cx = 1280.0
+    cy = 445.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "clock"
+
+        [desktop_widgets.widget."time@DP-3".settings]
+        background = false
+        clock_style = "digital"
+        font_family = "Inter Display"
+        format = "{:%H:%M}"
+        shadow = true
 
 [lockscreen_widgets]
 enabled = false
@@ -237,24 +237,56 @@ widget_order = [ "lockscreen-login-box@DP-3" ]
         show_unlock_hint = true
         show_weather = true
 
+[plugin_settings."styrish/modernclock"]
+date_font_color = "#FFFFFF"
+date_font_size = 22
+date_format = "%d %B %Y"
+date_letter_spacing = 2
+day_font_color = "#FFFFFF"
+day_font_size = 96
+day_letter_spacing = 1
+show_date = true
+show_day = true
+show_time = true
+time_character = "-"
+time_font_color = "#FFFFFF"
+time_font_size = 20
+time_letter_spacing = 2
+use_24_hour_format = true
+
+[plugins]
+enabled = [ "noctalia/timer" ]
+
 [theme]
 builtin = "Noctalia"
 community_palette = "Oxocarbon"
 mode = "dark"
 source = "wallpaper"
-wallpaper_scheme = "faithful"
+wallpaper_scheme = "muted"
 
 [wallpaper]
 fill_mode = "center"
 
     [wallpaper.default]
-    path = "/home/akrab/Pictures/Wallpapers/Nature/a_close_up_of_a_plant.jpg"
+    path = "/home/akrab/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
 
     [wallpaper.last]
-    path = "/home/akrab/Pictures/Wallpapers/Nature/a_close_up_of_a_plant.jpg"
+    path = "/home/akrab/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
 
     [wallpaper.monitors.DP-3]
-    path = "/home/akrab/Pictures/Wallpapers/Nature/a_close_up_of_a_plant.jpg"
+    path = "/home/akrab/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
+
+    [[wallpaper.favorite]]
+    path = "/home/akrab/Pictures/Wallpapers/Digital/a_person_sitting_on_a_horse_next_to_a_lamp_post.png"
+
+    [[wallpaper.favorite]]
+    path = "/home/akrab/Pictures/Wallpapers/Digital/3x9iofas38aa1.webp"
+
+    [[wallpaper.favorite]]
+    palette_source = "wallpaper"
+    path = "/home/akrab/Pictures/Wallpapers/Abstract/a_chair_on_a_platform_with_a_halo_above_it.jpg"
+    theme_mode = "dark"
+    wallpaper_scheme = "muted"
 
 [widget.taskbar]
-pinned = [ "thunar", "com.anthropic.Claude", "discord", "brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default" ]
+pinned = [ "thunar", "brave-browser", "com.anthropic.Claude", "discord", "brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default" ]
