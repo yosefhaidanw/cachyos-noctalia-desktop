@@ -96,6 +96,7 @@ Verify: `sudo timeout 20 keyd monitor > /tmp/k.log; grep -E "leftmeta|	s " /tmp/
 ```bash
 bash   "$REPO/scripts/restore-dotfiles.sh"     # gtk, ghostty, starship, fish, Thunar, noctalia config, launchers, Scripts, noctalia.service
 bash   "$REPO/scripts/apply-kde-settings.sh"   # kdeglobals, plasmarc, darklyrc, kwinrc, klassyrc, input (+ klassy-settings -g)
+bash   "$REPO/scripts/apply-icon-overrides.sh" # Explorer/Discord/btop icons on top of klassy-dark (icons/overrides)
 bash   "$REPO/scripts/hide-launcher-entries.sh"
 bash   "$REPO/scripts/set-default-apps.sh"
 bash   "$REPO/scripts/apply-brave.sh"          # Brave CLOSED; policies (sudo), Aggressive, extensions, default browser

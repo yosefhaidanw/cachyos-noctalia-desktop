@@ -41,7 +41,7 @@ fi
 for m in x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml; do xdg-mime default brave-browser.desktop "$m"; done
 wa="brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default"; waf="$HOME/.local/share/applications/$wa.desktop"
 if [ -f "$waf" ]; then
-  sed -i 's/^Name=WhatsApp Web$/Name=WhatsApp/' "$waf"
+  sed -i -e 's/^Name=WhatsApp Web$/Name=WhatsApp/' -e 's/^Icon=.*/Icon=whatsapp/' "$waf"
   grep -q '^GenericName=' "$waf" || printf 'GenericName=Messenger\nComment=WhatsApp (Brave app window)\nCategories=Network;InstantMessaging;Chat;\nKeywords=chat;messages;whatsapp web;\nStartupNotify=true\n' >> "$waf"
   mkdir -p "$HOME/.config/autostart"; cp "$waf" "$HOME/.config/autostart/whatsapp.desktop"
   echo 'X-KDE-autostart-after=panel' >> "$HOME/.config/autostart/whatsapp.desktop"

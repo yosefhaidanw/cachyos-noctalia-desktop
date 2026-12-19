@@ -10,7 +10,7 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
 | Shell | **Noctalia** (systemd user unit, `Restart=on-failure`, `RestartSec=1`) | bar, launcher, control center, OSD, notifications, wallpaper picker, clipboard, power menu |
 | Widget style | Darkly (+ Plasma style "darkly") | |
 | Decoration | Klassy | Win11-like square buttons |
-| Icons | `klassy-dark` → inherits **Win11-dark** | yellow Win11 folders everywhere (Qt + GTK) |
+| Icons | `klassy-dark` → inherits **Win11-dark** | yellow Win11 folders everywhere (Qt + GTK); overrides in `icons/overrides` (Explorer for Thunar, Fluent Discord/btop) |
 | Cursor | Bibata-Modern-Classic 24 | |
 | Colors | wallpaper → Noctalia (shell, GTK, Ghostty, Starship) + kde-material-you-colors (KDE apps) | scheme `m3-monochrome`, dark |
 
