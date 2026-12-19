@@ -20,8 +20,9 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/03-gotchas.md` | every trap found while building it |
 | `docs/04-boot-repair.md` | Linux boot entry missing from BIOS: causes and robust fix |
 | `docs/05-golden-seed.md` | creating and restoring the known-good snapshot |
-| `docs/06-fortnite-eac-optional.md` | Fortnite / EAC Linux v2 requirements (optional, risky) |
+| `docs/06-fortnite-eac-optional.md` | Fortnite / EAC Linux v2 on CachyOS (eac-setup, bootloader matrix, GIGABYTE notes) |
 | `docs/07-windows-side.md` | Windows Bluetooth + Fast Startup steps (done by the user in Windows) |
+| `docs/08-dual-boot-stability.md` | Secure Boot surprises, disappearing disks, Bluetooth pairing in dual boot |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |
