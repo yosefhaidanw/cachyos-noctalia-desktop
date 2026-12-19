@@ -20,6 +20,7 @@ files=(
 copy() { local rel="$1"; [ -e "$HOME/$rel" ] && install -Dm644 "$HOME/$rel" "$bk/$rel"; install -Dm644 "$src/$rel" "$HOME/$rel"; sed -i "s|/home/akrab|$HOME|g" "$HOME/$rel"; echo "  $rel"; }
 echo "Restoring (backup in $bk):"
 for f in "${files[@]}"; do copy "$f"; done
+mkdir -p "$HOME/MangoHud"   # MangoHud log output_folder
 (cd "$src" && for f in .local/share/applications/*.desktop; do copy "$f"; done)
 (cd "$src" && for f in Scripts/*.sh; do copy "$f"; chmod +x "$HOME/$f"; done)
 # Thunar settings live in xfconf: stop Thunar + xfconfd, then copy the channel file
