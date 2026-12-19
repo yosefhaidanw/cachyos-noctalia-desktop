@@ -23,6 +23,13 @@ for f in "${files[@]}"; do copy "$f"; done
 mkdir -p "$HOME/MangoHud"   # MangoHud log output_folder
 (cd "$src" && for f in .local/share/applications/*.desktop; do copy "$f"; done)
 (cd "$src" && for f in Scripts/*.sh; do copy "$f"; chmod +x "$HOME/$f"; done)
+# WhatsApp: official WhatsApp Web in an isolated Firefox profile "whatsapp" (no third-party client;
+# launcher = whatsapp-web.desktop). Only user.js is shipped; the logged-in profile is never in the repo.
+if command -v firefox >/dev/null 2>&1; then
+  ffdir="$HOME/.config/mozilla/firefox"; [ -d "$ffdir" ] || { [ -d "$HOME/.mozilla/firefox" ] && ffdir="$HOME/.mozilla/firefox"; }
+  grep -qx 'Name=whatsapp' "$ffdir/profiles.ini" 2>/dev/null || firefox -CreateProfile "whatsapp $ffdir/whatsapp" >/dev/null 2>&1 || true
+  install -Dm644 "$src/firefox-whatsapp/user.js" "$ffdir/whatsapp/user.js"; echo "  firefox profile: whatsapp"
+fi
 # Thunar settings live in xfconf: stop Thunar + xfconfd, then copy the channel file
 pkill -x thunar 2>/dev/null || true; pkill -x xfconfd 2>/dev/null || true; sleep 1
 copy .config/xfce4/xfconf/xfce-perchannel-xml/thunar.xml

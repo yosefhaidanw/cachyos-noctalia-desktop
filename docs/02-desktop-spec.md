@@ -94,9 +94,17 @@ Ctrl+Shift+Z zoom, Ctrl+Shift+R reload. Prompt: starship `catppuccin-powerline` 
 | System monitor | Mission Center | | Screenshots | Spectacle |
 | Packages | Shelly | | Updates | Cachy-Update (tray) |
 | Disk usage | Filelight ("Disk Usage (Filelight)") | | Settings | System Settings (kept, styled) |
+| Messaging | WhatsApp (official WhatsApp Web, isolated Firefox profile) | | | |
 
 Removed duplicates: Dolphin, Gwenview, Haruna/mpvqt, Konsole, Alacritty, COSMIC Files,
 Plasma System Monitor, CachyOS Package Installer.
+WhatsApp: Meta ships no Linux client and every "WhatsApp for Linux" app (ZapZap, WasIstLos, snaps…) is
+third-party code that sees all messages. So `whatsapp-web.desktop` runs
+`firefox -P whatsapp --name whatsapp-web --class whatsapp-web https://web.whatsapp.com`: official code only,
+a separate profile with no extensions and telemetry off (`dotfiles/firefox-whatsapp/user.js`), its own
+taskbar icon (`StartupWMClass=whatsapp-web`). `restore-dotfiles.sh` creates the profile. Log in with
+phone → Linked devices → Link a device; allow notifications when Firefox asks.
+
 Hidden from the launcher (still installed): see `packages/hidden-launcher-entries.txt`
 (Qt dev tools, Vulkan cubes, V4L2 test tools, lstopo, CMake GUI, About Xfce, duplicate
 "KDE System Settings", KDE Connect extras, Thunar prefs/volman, btop, nvtop, vim, micro).
