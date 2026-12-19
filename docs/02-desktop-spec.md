@@ -32,8 +32,13 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
 - Notifications: `[notification]` (singular!) `position = "bottom_right"`, `max_visible = 3`,
   `group_by_app = true`, `show_app_name = true`.
 - Dock: off. Noctalia lock screen: off (Plasma's is used). Telemetry: off.
-- Desktop widgets: none by default — the user adds them in the Noctalia editor
-  (`noctalia msg desktop-widgets-edit`). Widgets written by hand in config.toml are not editable in the GUI.
+- Desktop widgets (Noctalia, stored in `~/.local/state/noctalia/settings.toml` so the GUI editor can
+  move/resize/edit them; widgets written in config.toml are NOT editable): left — digital clock
+  `{:%H:%M}`, date `{:%A, %d %B %Y}`, calendar (glass); right — gauges CPU %, CPU °C, GPU %, RAM %,
+  CPU+GPU graph, network graph (wlan0), "Mission Center" button (`missioncenter`), media player
+  (hidden when nothing plays, album-art background, visualizer). Glass = background opacity 0.55,
+  radius 18, shadow. Edit: `noctalia msg desktop-widgets-edit` (Control Center → Desktop widgets).
+  Positions are for 2560x1440 output DP-3 — adapt `output`/`cx`/`cy` on another monitor.
 - Templates: builtin ghostty, gtk3, gtk4; community starship.
 - Wallpaper library: `~/Pictures/Wallpapers/<Category>`; picker shows folders, "Flatten" shows all.
 

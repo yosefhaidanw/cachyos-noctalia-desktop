@@ -2,12 +2,243 @@ config_version = 20
 
 [desktop_widgets]
 schema_version = 2
-widget_order = []
+widget_order = [
+    "clock-time@DP-3",
+    "clock-date@DP-3",
+    "calendar@DP-3",
+    "gauge-cpu-usage@DP-3",
+    "gauge-cpu-temp@DP-3",
+    "gauge-gpu-usage@DP-3",
+    "gauge-ram-pct@DP-3",
+    "graph-cpu-gpu@DP-3",
+    "graph-network@DP-3",
+    "btn-mission-center@DP-3",
+    "media@DP-3"
+]
 
     [desktop_widgets.grid]
     cell_size = 16
     major_interval = 4
     visible = true
+
+    [desktop_widgets.widget."btn-mission-center@DP-3"]
+    box_height = 64.0
+    box_width = 300.0
+    cx = 2160.0
+    cy = 770.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "button"
+
+        [desktop_widgets.widget."btn-mission-center@DP-3".settings]
+        background = true
+        command = "missioncenter"
+        glyph = "activity"
+        label = "Mission Center"
+        variant = "default"
+
+    [desktop_widgets.widget."calendar@DP-3"]
+    box_height = 370.0
+    box_width = 420.0
+    cx = 430.0
+    cy = 650.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "calendar"
+
+        [desktop_widgets.widget."calendar@DP-3".settings]
+        background = true
+        background_opacity = 0.55
+        background_radius = 18.0
+        show_events = false
+        show_week_numbers = false
+
+    [desktop_widgets.widget."clock-date@DP-3"]
+    box_height = 64.0
+    box_width = 560.0
+    cx = 430.0
+    cy = 385.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "clock"
+
+        [desktop_widgets.widget."clock-date@DP-3".settings]
+        background = false
+        clock_style = "digital"
+        format = "{:%A, %d %B %Y}"
+        shadow = true
+
+    [desktop_widgets.widget."clock-time@DP-3"]
+    box_height = 220.0
+    box_width = 560.0
+    cx = 430.0
+    cy = 250.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "clock"
+
+        [desktop_widgets.widget."clock-time@DP-3".settings]
+        background = false
+        clock_style = "digital"
+        format = "{:%H:%M}"
+        shadow = true
+
+    [desktop_widgets.widget."gauge-cpu-temp@DP-3"]
+    box_height = 170.0
+    box_width = 140.0
+    cx = 2085.0
+    cy = 230.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."gauge-cpu-temp@DP-3".settings]
+        background = true
+        background_opacity = 0.55
+        background_radius = 18.0
+        display = "gauge"
+        gauge_layout = "vertical"
+        shadow = true
+        show_label = true
+        stat = "cpu_temp"
+
+    [desktop_widgets.widget."gauge-cpu-usage@DP-3"]
+    box_height = 170.0
+    box_width = 140.0
+    cx = 1935.0
+    cy = 230.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."gauge-cpu-usage@DP-3".settings]
+        background = true
+        background_opacity = 0.55
+        background_radius = 18.0
+        display = "gauge"
+        gauge_layout = "vertical"
+        shadow = true
+        show_label = true
+        stat = "cpu_usage"
+
+    [desktop_widgets.widget."gauge-gpu-usage@DP-3"]
+    box_height = 170.0
+    box_width = 140.0
+    cx = 2235.0
+    cy = 230.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."gauge-gpu-usage@DP-3".settings]
+        background = true
+        background_opacity = 0.55
+        background_radius = 18.0
+        display = "gauge"
+        gauge_layout = "vertical"
+        shadow = true
+        show_label = true
+        stat = "gpu_usage"
+
+    [desktop_widgets.widget."gauge-ram-pct@DP-3"]
+    box_height = 170.0
+    box_width = 140.0
+    cx = 2385.0
+    cy = 230.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."gauge-ram-pct@DP-3".settings]
+        background = true
+        background_opacity = 0.55
+        background_radius = 18.0
+        display = "gauge"
+        gauge_layout = "vertical"
+        shadow = true
+        show_label = true
+        stat = "ram_pct"
+
+    [desktop_widgets.widget."graph-cpu-gpu@DP-3"]
+    box_height = 170.0
+    box_width = 600.0
+    cx = 2160.0
+    cy = 430.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."graph-cpu-gpu@DP-3".settings]
+        background = true
+        background_opacity = 0.55
+        background_radius = 18.0
+        display = "graph"
+        shadow = true
+        show_label = true
+        stat = "cpu_usage"
+        stat2 = "gpu_usage"
+
+    [desktop_widgets.widget."graph-network@DP-3"]
+    box_height = 150.0
+    box_width = 600.0
+    cx = 2160.0
+    cy = 630.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "sysmon"
+
+        [desktop_widgets.widget."graph-network@DP-3".settings]
+        background = true
+        background_opacity = 0.55
+        background_radius = 18.0
+        display = "graph"
+        interface = "wlan0"
+        network_speed_compact = true
+        shadow = true
+        show_label = true
+        stat = "net_rx"
+        stat2 = "net_tx"
+
+    [desktop_widgets.widget."media@DP-3"]
+    box_height = 160.0
+    box_width = 600.0
+    cx = 2160.0
+    cy = 1250.0
+    output = "DP-3"
+    placement_height = 1440.0
+    placement_width = 2560.0
+    rotation = 0.0
+    type = "media_player"
+
+        [desktop_widgets.widget."media@DP-3".settings]
+        album_art_background = true
+        audio_visualizer = true
+        background = true
+        background_opacity = 0.55
+        background_radius = 18.0
+        hide_when_no_media = true
+        layout = "horizontal"
+        shadow = true
 
 [lockscreen_widgets]
 enabled = false
@@ -51,14 +282,21 @@ widget_order = [ "lockscreen-login-box@DP-3" ]
 [theme]
 builtin = "Noctalia"
 community_palette = "Oxocarbon"
+mode = "dark"
 source = "wallpaper"
-wallpaper_scheme = "m3-monochrome"
+wallpaper_scheme = "faithful"
 
-[wallpaper.default]
-path = "/home/akrab/Pictures/Wallpapers/Cachy_Topography6.jpg"
+[wallpaper]
+fill_mode = "center"
 
-[wallpaper.last]
-path = "/home/akrab/Pictures/Wallpapers/Cachy_Topography6.jpg"
+    [wallpaper.default]
+    path = "/home/akrab/Pictures/Wallpapers/Nature/a_close_up_of_a_plant.jpg"
 
-[wallpaper.monitors.DP-3]
-path = "/home/akrab/Pictures/Wallpapers/Cachy_Topography6.jpg"
+    [wallpaper.last]
+    path = "/home/akrab/Pictures/Wallpapers/Nature/a_close_up_of_a_plant.jpg"
+
+    [wallpaper.monitors.DP-3]
+    path = "/home/akrab/Pictures/Wallpapers/Nature/a_close_up_of_a_plant.jpg"
+
+[widget.taskbar]
+pinned = [ "thunar", "com.anthropic.Claude", "discord", "firefox" ]
