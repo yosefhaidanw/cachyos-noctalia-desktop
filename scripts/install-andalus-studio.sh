@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Andalus Studio: build the Rust app (apps/andalus-studio), install it with its launchers, autostart,
-# layouts and previews, fit the layouts to this monitor, enable the reviewed Noctalia plugins once,
-# index the wallpaper library and apply the default layout.
+# layouts and their widget overlays, fit the layouts to this monitor, enable the reviewed Noctalia
+# plugins once, index the wallpaper library and apply the default layout (Clean).
 # Needs: rust gtk4 gtk4-layer-shell (sudo pacman -S --needed rust gtk4 gtk4-layer-shell), Noctalia running.
 # Run as the desktop user, NOT root. Then: python3 scripts/apply-shortcuts.py (Win+Alt+W / Win+Alt+L).
 # See docs/09-andalus-studio.md.
@@ -18,7 +18,8 @@ noctalia msg plugins list >/dev/null 2>&1 || { echo "Noctalia is not running: sy
 "$HOME/.local/bin/andalus-studio" --quit >/dev/null 2>&1 || true
 install -Dm755 "$here/apps/andalus-studio/target/release/andalus-studio" "$HOME/.local/bin/andalus-studio"
 
-# 2. Launchers, autostart (resident instance = instant open), layouts, previews
+# 2. Launchers, autostart (resident instance = instant open, auto changes, transitions), layouts,
+#    layout overlays (transparent widget layers drawn over the current wallpaper in the Layouts tab)
 for f in andalus-studio andalus-studio-wallpapers andalus-studio-layouts; do
   install -Dm644 "$here/dotfiles/.local/share/applications/$f.desktop" "$HOME/.local/share/applications/$f.desktop"
 done
@@ -26,10 +27,9 @@ install -Dm644 "$here/dotfiles/.config/autostart/andalus-studio.desktop" "$HOME/
 lay="$HOME/.config/desktop-layouts/layouts.toml"
 [ -e "$lay" ] && cp "$lay" "$bk/"
 install -Dm644 "$here/dotfiles/.config/desktop-layouts/layouts.toml" "$lay"
-mkdir -p "$HOME/.local/share/andalus-studio/previews"
-for f in "$here"/docs/images/layouts/*.jpg; do
-  [ "$(basename "$f")" = overview.jpg ] || install -m644 "$f" "$HOME/.local/share/andalus-studio/previews/"
-done
+mkdir -p "$HOME/.local/share/andalus-studio/overlays"
+install -m644 "$here"/dotfiles/.local/share/andalus-studio/overlays/*.png "$HOME/.local/share/andalus-studio/overlays/"
+# (other monitor size or widget look? re-capture them: python3 scripts/capture-layout-previews.py)
 
 # 3. Fit the layouts to this machine's primary output (connector + logical size)
 python3 -I - "$lay" <<'EOF'
@@ -53,7 +53,7 @@ EOF
 
 # 4. Plugins the layouts use (code-reviewed, docs/09). Enable each once so Noctalia downloads and
 #    exports it; applying a layout then turns the on-demand ones off again.
-for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor noctalia/lyrics; do
+for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor; do
   for try in 1 2 3; do noctalia msg plugins enable "$p" >/dev/null 2>&1 && { echo "  enabled $p"; break; }; sleep 3; done
   sleep 5
 done
@@ -62,7 +62,7 @@ done
 cp "$HOME/.local/state/noctalia/settings.toml" "$bk/" 2>/dev/null || true
 "$HOME/.local/bin/andalus-studio" index
 sleep 2
-"$HOME/.local/bin/andalus-studio" layout set lockscreen
+"$HOME/.local/bin/andalus-studio" layout set clean
 (setsid "$HOME/.local/bin/andalus-studio" --daemon >/dev/null 2>&1 &)
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 kbuildsycoca6 >/dev/null 2>&1 || true

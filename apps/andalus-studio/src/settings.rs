@@ -1,0 +1,103 @@
+//! User settings (~/.config/andalus-studio/settings.json) and the time of the last automatic or
+//! manual change (~/.local/state/andalus-studio/auto.json).
+use crate::paths;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// When to change something automatically. `every_min = 0` = no timer.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Auto {
+    pub every_min: u32,
+    pub on_login: bool,
+    pub on_wake: bool,
+    pub on_lock: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    /// "random" | one of transition::KINDS | "off"
+    pub transition: String,
+    pub transition_ms: u32,
+    pub wall: Auto,
+    pub layout: Auto,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { transition: "random".into(), transition_ms: 1200, wall: Auto::default(), layout: Auto::default() }
+    }
+}
+
+pub fn load() -> Settings {
+    fs::read(paths::settings_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save(s: &Settings) {
+    let _ = fs::create_dir_all(paths::config_dir());
+    let _ = fs::write(paths::settings_file(), serde_json::to_vec_pretty(s).unwrap_or_default());
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Stamps {
+    wall: u64,
+    layout: u64,
+}
+
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn stamps() -> Stamps {
+    fs::read(paths::auto_state_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Seconds since the wallpaper ("wall") or layout ("layout") last changed.
+pub fn since(what: &str) -> u64 {
+    let s = stamps();
+    let t = if what == "wall" { s.wall } else { s.layout };
+    now().saturating_sub(t)
+}
+
+/// Record a change, so the timer counts from the latest one (manual changes included).
+pub fn touch(what: &str) {
+    let mut s = stamps();
+    if what == "wall" {
+        s.wall = now();
+    } else {
+        s.layout = now();
+    }
+    let _ = fs::create_dir_all(paths::state_dir());
+    let _ = fs::write(paths::auto_state_file(), serde_json::to_vec(&s).unwrap_or_default());
+}
+
+/// The 0.1 slideshow was a systemd user timer; carry it over as "every 20 min" and remove it.
+pub fn migrate_slideshow() {
+    let dir = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
+        .join("systemd/user");
+    let timer = dir.join("andalus-slideshow.timer");
+    if !timer.exists() {
+        return;
+    }
+    let was_on = std::process::Command::new("systemctl")
+        .args(["--user", "is-enabled", "--quiet", "andalus-slideshow.timer"])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let _ = std::process::Command::new("systemctl").args(["--user", "disable", "--now", "andalus-slideshow.timer"]).status();
+    let _ = fs::remove_file(&timer);
+    let _ = fs::remove_file(dir.join("andalus-slideshow.service"));
+    let _ = std::process::Command::new("systemctl").args(["--user", "daemon-reload"]).status();
+    if was_on {
+        let mut s = load();
+        if s.wall.every_min == 0 {
+            s.wall.every_min = 20;
+            save(&s);
+        }
+    }
+}

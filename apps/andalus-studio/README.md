@@ -1,6 +1,7 @@
 # Andalus Studio
 
-Slanted-card wallpaper carousel and desktop-layout switcher for **KDE Plasma (Wayland) + Noctalia**.
+Slanted-card wallpaper carousel with animated transitions, and desktop-layout switcher, for
+**KDE Plasma (Wayland) + Noctalia**.
 Rust, GTK 4, `gtk4-layer-shell`. Full documentation: [`docs/09-andalus-studio.md`](../../docs/09-andalus-studio.md).
 
 ![Layouts](../../docs/images/layouts/overview.jpg)
@@ -8,7 +9,7 @@ Rust, GTK 4, `gtk4-layer-shell`. Full documentation: [`docs/09-andalus-studio.md
 ## Build
 
 ```bash
-sudo pacman -S --needed rust gtk4 gtk4-layer-shell ttf-fira-sans
+sudo pacman -S --needed rust gtk4 gtk4-layer-shell ttf-fira-sans python-numpy python-pillow
 cargo build --release --locked
 install -Dm755 target/release/andalus-studio ~/.local/bin/andalus-studio
 ```
@@ -26,7 +27,10 @@ autostart, layouts and previews, fits the layouts to your monitor and indexes th
 | `src/library.rs` | wallpaper scan, parallel thumbnails, colour tags, favourites |
 | `src/layouts.rs` | `layouts.toml` → Noctalia `[desktop_widgets]`, on-demand plugins |
 | `src/noctalia.rs` | `noctalia msg` / `config validate` wrappers |
-| `src/slideshow.rs` | systemd user timer for the slideshow |
+| `src/transition.rs` | animated wallpaper transitions (bottom-layer surface, GPU masks) |
+| `src/auto.rs` | automatic changes: timer, login, after sleep, on lock |
+| `src/settings.rs` | settings.json, last-change times, 0.1 slideshow migration |
+| `src/preview.rs` | layout cards: overlay composited over the current wallpaper |
 | `src/paths.rs` | XDG paths |
 
 Design ideas (slanted cards, colour filter bar) come from community wallpaper pickers; no code was

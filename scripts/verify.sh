@@ -43,7 +43,7 @@ chk "autostart entry"                     "[ -s ~/.config/autostart/andalus-stud
 chk "wallpaper index built"               "[ -s ~/.cache/andalus-studio/index.json ]"
 chk "layouts file present"                "[ -s ~/.config/desktop-layouts/layouts.toml ]"
 chk "a layout is active"                  "[ -s ~/.local/state/desktop-layouts/current ]"
-chk "layout previews"                     "[ -s ~/.local/share/andalus-studio/previews/lockscreen.jpg ]"
+chk "layout overlays"                     "[ -s ~/.local/share/andalus-studio/overlays/lockscreen.png ]"
 chk "Meta+Alt+W wallpapers"               "grep -A2 'andalus-studio-wallpapers.desktop' ~/.config/kglobalshortcutsrc | grep -q 'Meta+Alt+W'"
 chk "Meta+Alt+L layouts"                  "grep -A2 'andalus-studio-layouts.desktop' ~/.config/kglobalshortcutsrc | grep -q 'Meta+Alt+L'"
 chk "bar: no notifications icon"          "! grep -E '^end = ' ~/.config/noctalia/config.toml | grep -q notifications"

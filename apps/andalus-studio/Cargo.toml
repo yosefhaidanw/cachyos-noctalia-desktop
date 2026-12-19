@@ -1,6 +1,6 @@
 [package]
 name = "andalus-studio"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Wallpaper carousel and desktop-layout switcher for KDE Plasma + Noctalia"
 license = "MIT"

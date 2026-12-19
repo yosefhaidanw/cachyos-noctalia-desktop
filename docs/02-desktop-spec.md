@@ -35,14 +35,14 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
   `group_by_app = true`, `show_app_name = true`.
 - Dock: off. Noctalia lock screen: off (Plasma's is used). Telemetry: off.
 - Desktop widgets (Noctalia, stored in `~/.local/state/noctalia/settings.toml` so the GUI editor can
-  move/resize/edit them; widgets written in config.toml are NOT editable). Lock-screen style, all
-  font **Inter Display**: centered date `{:%A, %d %B}` (accent color) above a large clock `{:%H:%M}`;
-  under it one row of pill gauges (horizontal, opacity 0.45, radius 32) CPU %, CPU °C, GPU %, RAM %
-  plus a square "Mission Center" icon button (`missioncenter`); calendar bottom-right (glass);
-  media player bottom-left (hidden when nothing plays, album-art background, visualizer).
-  This is the default of nine **desktop layouts** picked in **Andalus Studio** with **Win+Alt+L**:
-  Lock Screen, ClearClock, Mond, Stretched, Now Playing, Music, Quran, Dashboard, Clean — full
+  move/resize/edit them; widgets written in config.toml are NOT editable). Default: **Clean** (no
+  widgets). Eight **desktop layouts** are picked in **Andalus Studio** with **Win+Alt+L** (cards
+  show each layout over the current wallpaper): Clean, Lock Screen (date over a big Inter Display
+  clock, labelled CPU/GPU/RAM/VRAM pills, glass calendar, media player), ClearClock, Mond,
+  Stretched, Music (huge audio ring rising from the bottom edge), Quran, Dashboard — full
   definition, plugins and review in `docs/09-andalus-studio.md`.
+- Wallpaper changes are animated by Andalus Studio (random effect each time) and can happen
+  automatically (timer / login / after sleep / on lock) — settings: `s` in the picker.
   Edit by hand: **Win+Alt+E** (toggles the editor; `noctalia msg desktop-widgets-toggle-edit`).
   Positions are for 2560x1440 output DP-3 — adapt `output`/`cx`/`cy` on another monitor.
 - Templates: builtin ghostty, gtk3, gtk4; community starship.

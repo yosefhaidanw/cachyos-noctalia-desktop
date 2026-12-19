@@ -56,3 +56,20 @@ pub fn wallpapers_root() -> PathBuf {
         None => xdg("XDG_PICTURES_DIR", "Pictures").join("Wallpapers"),
     }
 }
+pub fn config_dir() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config").join("andalus-studio")
+}
+pub fn settings_file() -> PathBuf {
+    config_dir().join("settings.json")
+}
+pub fn auto_state_file() -> PathBuf {
+    state_dir().join("auto.json")
+}
+/// Transparent widget layers of each layout (scripts/capture-layout-previews.py).
+pub fn overlays_dir() -> PathBuf {
+    data_dir().join("overlays")
+}
+/// Layout cards: overlay composited over the current wallpaper's thumbnail.
+pub fn composed_dir() -> PathBuf {
+    cache_dir().join("layout-cards")
+}

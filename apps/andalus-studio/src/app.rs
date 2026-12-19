@@ -1,8 +1,9 @@
-//! The overlay window: toolbar (mode, filters, folders, view, slideshow, search), the carousel,
-//! a caption, key/mouse handling. Single instance; stays resident while hidden for instant reopen.
+//! The overlay window: toolbar (mode, filters, folders, view, search, settings), the carousel,
+//! a caption, key/mouse handling. Single instance; stays resident while hidden for instant reopen,
+//! and runs the automatic changes (auto.rs) and wallpaper transitions (transition.rs).
 use crate::carousel::{Carousel, Item, View};
 use crate::library::{self, Wallpaper, COLORS};
-use crate::{layouts, noctalia, paths, slideshow};
+use crate::{auto, layouts, noctalia, paths, preview, settings, transition};
 use gtk::{gdk, glib, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,26 @@ fn save_ui_state(s: &UiState) {
     let _ = std::fs::write(paths::ui_state_file(), serde_json::to_vec_pretty(s).unwrap_or_default());
 }
 
+/// A random wallpaper (not the current one); with `use_filter`, from the picker's last filter/folder.
+pub fn random_wallpaper(use_filter: bool) -> Result<PathBuf, String> {
+    let (ready, todo) = library::load();
+    let all = if todo.is_empty() { ready } else { library::build(ready, todo, None) };
+    let ui = if use_filter { load_ui_state() } else { UiState::default() };
+    let favs = library::favorites();
+    let cur = noctalia::current_wallpaper().unwrap_or_default();
+    let mut pool: Vec<_> = filtered(&all, &ui, &favs, "");
+    if pool.is_empty() && use_filter {
+        pool = all.iter().collect(); // filter emptied (e.g. no favourites yet): use everything
+    }
+    if pool.len() > 1 {
+        pool.retain(|w| w.path.to_string_lossy() != cur);
+    }
+    if pool.is_empty() {
+        return Err(format!("no wallpapers in {}", paths::wallpapers_root().display()));
+    }
+    Ok(pool[glib::random_int_range(0, pool.len() as i32) as usize].path.clone())
+}
+
 /// Wallpapers matching filter/category/search, in library order.
 pub fn filtered<'a>(all: &'a [Wallpaper], ui: &UiState, favs: &[String], query: &str) -> Vec<&'a Wallpaper> {
     let q = query.to_lowercase();
@@ -71,7 +92,7 @@ struct Ui {
     folders: gtk::DropDown,
     folder_names: RefCell<Vec<String>>,
     view_btn: gtk::ToggleButton,
-    play_btn: gtk::ToggleButton,
+    settings_btn: gtk::MenuButton,
     count: gtk::Label,
     mode: RefCell<Mode>,
     ui: RefCell<UiState>,
@@ -199,9 +220,7 @@ impl Ui {
         folders.set_focusable(false);
         wall_tools.append(&folders);
         let view_btn = icon_button("view-grid-symbolic", "Grid view (G)");
-        let play_btn = icon_button("media-playlist-shuffle-symbolic", "Slideshow: a new wallpaper from this filter every 20 min");
         wall_tools.append(&view_btn);
-        wall_tools.append(&play_btn);
         wall_tools.append(&sep());
         let search = gtk::SearchEntry::new();
         search.set_placeholder_text(Some("Search  ( / )"));
@@ -211,6 +230,9 @@ impl Ui {
         let count = gtk::Label::new(None);
         count.add_css_class("andalus-count");
         bar.append(&count);
+        bar.append(&sep());
+        let settings_btn = settings_button();
+        bar.append(&settings_btn);
         root.append(&bar);
 
         // ── carousel + caption
@@ -223,7 +245,7 @@ impl Ui {
         let subtitle = gtk::Label::new(None);
         subtitle.add_css_class("andalus-sub");
         let hint = gtk::Label::new(Some(
-            "←  →  browse    Enter  apply & close    Space  apply    Tab  filter    G  grid    F  favorite    R  random    /  search    Esc  close",
+            "←  →  browse    Enter  apply & close    Space  apply    Tab  filter    G  grid    F  favorite    R  random    /  search    S  settings    Esc  close",
         ));
         hint.add_css_class("andalus-hint");
         hint.set_margin_top(10);
@@ -246,7 +268,7 @@ impl Ui {
             folders,
             folder_names: RefCell::new(vec![]),
             view_btn,
-            play_btn,
+            settings_btn,
             count,
             mode: RefCell::new(Mode::Wallpapers),
             ui: RefCell::new(load_ui_state()),
@@ -300,20 +322,6 @@ impl Ui {
             u.carousel.set_view(v);
             u.ui.borrow_mut().view = if b.is_active() { "grid".into() } else { "slices".into() };
             u.carousel.animate();
-        });
-        let u = ui.clone();
-        ui.play_btn.connect_toggled(move |b| {
-            if b.is_active() != slideshow::is_active() {
-                let ok = slideshow::set(b.is_active());
-                u.subtitle.set_text(if !ok {
-                    "slideshow: systemctl --user failed"
-                } else if b.is_active() {
-                    "Slideshow on: a new wallpaper from this filter every 20 minutes"
-                } else {
-                    "Slideshow off"
-                });
-                save_ui_state(&u.ui.borrow());
-            }
         });
         let u = ui.clone();
         ui.search.connect_search_changed(move |_| u.refilter(true));
@@ -423,6 +431,7 @@ impl Ui {
             }
             Key::g => self.view_btn.set_active(!self.view_btn.is_active()),
             Key::f => self.toggle_favorite(),
+            Key::s => self.settings_btn.popup(),
             Key::r => {
                 let n = self.item_count();
                 if n > 1 {
@@ -490,16 +499,21 @@ impl Ui {
             Mode::Layouts => {
                 let doc = layouts::load().ok();
                 let cur = layouts::current();
+                let ids: Vec<String> = doc.as_ref().map(|d| d.layouts.iter().map(|l| l.id.clone()).collect()).unwrap_or_default();
+                // cards = each layout drawn over the wallpaper that is on screen now
+                let wall = noctalia::current_wallpaper().map(PathBuf::from);
+                let thumbs = preview::cards(&ids, wall.as_deref(), &self.walls.borrow());
                 let items: Vec<Item> = doc
                     .as_ref()
                     .map(|d| {
                         d.layouts
                             .iter()
-                            .map(|l| Item {
+                            .zip(thumbs)
+                            .map(|(l, thumb)| Item {
                                 key: l.id.clone(),
                                 title: l.name.clone(),
                                 subtitle: l.description.clone(),
-                                thumb: layouts::preview(&l.id),
+                                thumb,
                             })
                             .collect()
                     })
@@ -555,13 +569,14 @@ impl Ui {
         match *self.mode.borrow() {
             Mode::Wallpapers => {
                 let p = PathBuf::from(&it.key);
-                std::thread::spawn(move || {
-                    noctalia::set_wallpaper(&p);
-                });
                 save_ui_state(&self.ui.borrow());
+                if let Some(app) = self.window.application() {
+                    transition::play(&app, p, || {});
+                }
             }
             Mode::Layouts => {
                 let id = it.key.clone();
+                settings::touch("layout");
                 std::thread::spawn(move || {
                     if let Ok(doc) = layouts::load() {
                         if let Some(l) = doc.layouts.iter().find(|l| l.id == id) {
@@ -612,7 +627,6 @@ impl Ui {
         }
         let grid = self.ui.borrow().view == "grid";
         self.view_btn.set_active(grid);
-        self.play_btn.set_active(slideshow::is_active());
         if !todo.is_empty() {
             *self.indexing.borrow_mut() = todo.len();
             let (tx, rx) = std::sync::mpsc::channel();
@@ -673,7 +687,133 @@ fn wall_item(w: &Wallpaper) -> Item {
     }
 }
 
+fn settings_button() -> gtk::MenuButton {
+    let st = Rc::new(RefCell::new(settings::load()));
+    let grid = gtk::Grid::new();
+    grid.set_row_spacing(10);
+    grid.set_column_spacing(14);
+    grid.set_margin_top(14);
+    grid.set_margin_bottom(14);
+    grid.set_margin_start(16);
+    grid.set_margin_end(16);
+    let head = |text: &str| {
+        let l = gtk::Label::new(Some(text));
+        l.add_css_class("heading");
+        l.set_xalign(0.0);
+        l
+    };
+    let save = {
+        let st = st.clone();
+        move || settings::save(&st.borrow())
+    };
+
+    // transition
+    grid.attach(&head("Wallpaper transition"), 0, 0, 2, 1);
+    let mut names = vec!["Random (different each time)".to_string()];
+    names.extend(transition::KINDS.iter().map(|k| k.1.to_string()));
+    names.push("Off (Plasma fade)".to_string());
+    let keys: Vec<String> = std::iter::once("random".to_string())
+        .chain(transition::KINDS.iter().map(|k| k.0.to_string()))
+        .chain(std::iter::once("off".to_string()))
+        .collect();
+    let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    let tr = gtk::DropDown::from_strings(&refs);
+    tr.set_selected(keys.iter().position(|k| *k == st.borrow().transition).unwrap_or(0) as u32);
+    {
+        let (st, save) = (st.clone(), save.clone());
+        tr.connect_selected_notify(move |d| {
+            st.borrow_mut().transition = keys[d.selected() as usize].clone();
+            save();
+        });
+    }
+    grid.attach(&tr, 0, 1, 1, 1);
+    let speeds = [("Quick", 800u32), ("Normal", 1200), ("Slow", 1800), ("Very slow", 2600)];
+    let sp = gtk::DropDown::from_strings(&speeds.iter().map(|s| s.0).collect::<Vec<_>>());
+    let cur_ms = st.borrow().transition_ms;
+    sp.set_selected(speeds.iter().position(|s| s.1 >= cur_ms).unwrap_or(1) as u32);
+    {
+        let (st, save) = (st.clone(), save.clone());
+        sp.connect_selected_notify(move |d| {
+            st.borrow_mut().transition_ms = speeds[d.selected() as usize].1;
+            save();
+        });
+    }
+    grid.attach(&sp, 1, 1, 1, 1);
+
+    // automatic changes
+    let intervals = [
+        ("Never on a timer", 0u32),
+        ("Every 15 minutes", 15),
+        ("Every 20 minutes", 20),
+        ("Every 30 minutes", 30),
+        ("Every hour", 60),
+        ("Every 3 hours", 180),
+        ("Every 6 hours", 360),
+        ("Every day", 1440),
+    ];
+    let mut row = 2;
+    for (what, title) in [("wall", "Change the wallpaper automatically"), ("layout", "Change the desktop layout automatically")] {
+        let h = head(title);
+        h.set_margin_top(10);
+        grid.attach(&h, 0, row, 2, 1);
+        row += 1;
+        let get = |s: &settings::Settings| if what == "wall" { s.wall.clone() } else { s.layout.clone() };
+        let a = get(&st.borrow());
+        let dd = gtk::DropDown::from_strings(&intervals.iter().map(|s| s.0).collect::<Vec<_>>());
+        dd.set_selected(intervals.iter().position(|s| s.1 == a.every_min).unwrap_or(0) as u32);
+        {
+            let (st, save) = (st.clone(), save.clone());
+            dd.connect_selected_notify(move |d| {
+                let v = intervals[d.selected() as usize].1;
+                if what == "wall" { st.borrow_mut().wall.every_min = v } else { st.borrow_mut().layout.every_min = v }
+                save();
+            });
+        }
+        grid.attach(&dd, 0, row, 2, 1);
+        row += 1;
+        let checks = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        for (key, label, on) in [("login", "At login", a.on_login), ("wake", "After sleep", a.on_wake), ("lock", "When the screen locks", a.on_lock)] {
+            let c = gtk::CheckButton::with_label(label);
+            c.set_active(on);
+            let (st, save) = (st.clone(), save.clone());
+            c.connect_toggled(move |c| {
+                {
+                    let mut s = st.borrow_mut();
+                    let a = if what == "wall" { &mut s.wall } else { &mut s.layout };
+                    match key {
+                        "login" => a.on_login = c.is_active(),
+                        "wake" => a.on_wake = c.is_active(),
+                        _ => a.on_lock = c.is_active(),
+                    }
+                }
+                save();
+            });
+            checks.append(&c);
+        }
+        grid.attach(&checks, 0, row, 2, 1);
+        row += 1;
+    }
+    let note = gtk::Label::new(Some("Wallpapers are picked from the filter and folder last used here."));
+    note.add_css_class("dim-label");
+    note.set_xalign(0.0);
+    note.set_margin_top(6);
+    grid.attach(&note, 0, row, 2, 1);
+
+    let pop = gtk::Popover::new();
+    pop.set_child(Some(&grid));
+    let b = gtk::MenuButton::new();
+    b.set_icon_name("emblem-system-symbolic");
+    b.set_tooltip_text(Some("Transitions and automatic changes"));
+    b.set_focusable(false);
+    b.set_popover(Some(&pop));
+    b
+}
+
 pub fn run(initial: Mode) -> glib::ExitCode {
+    run_argv(initial, std::env::args().collect())
+}
+
+fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
     let app = gtk::Application::builder()
         .application_id("org.andalus.Studio")
         .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
@@ -692,9 +832,18 @@ pub fn run(initial: Mode) -> glib::ExitCode {
             app.quit();
             return glib::ExitCode::SUCCESS;
         }
+        // `andalus-studio wall set|random` forwards here so the change gets a transition
+        if let Some(i) = args.iter().position(|a| a == "--apply-wall") {
+            if let Some(p) = args.get(i + 1) {
+                let hold = if first.get() { Some(app.hold()) } else { None }; // not resident: exit after
+                transition::play(app, PathBuf::from(p), move || drop(hold));
+            }
+            return glib::ExitCode::SUCCESS;
+        }
         if first.replace(false) {
             // stay resident after the window hides: the next shortcut press opens instantly
             std::mem::forget(app.hold());
+            auto::start(app, args.iter().any(|a| a == "--daemon"));
         }
         if args.iter().any(|a| a == "--daemon") {
             return glib::ExitCode::SUCCESS; // autostart: wait in the background, show nothing
@@ -706,7 +855,12 @@ pub fn run(initial: Mode) -> glib::ExitCode {
             u
         });
         // same shortcut again while open on the same tab closes it (toggle)
-        if ui.window.is_visible() && *ui.mode.borrow() == mode {
+        if args.iter().any(|a| a == "--settings") {
+            if !ui.window.is_visible() {
+                ui.show(mode);
+            }
+            ui.settings_btn.popup();
+        } else if ui.window.is_visible() && *ui.mode.borrow() == mode {
             ui.hide();
         } else if ui.window.is_visible() {
             if mode == Mode::Wallpapers { ui.mode_wall.set_active(true) } else { ui.mode_lay.set_active(true) }
@@ -715,5 +869,12 @@ pub fn run(initial: Mode) -> glib::ExitCode {
         }
         glib::ExitCode::SUCCESS
     });
-    app.run_with_args(&std::env::args().collect::<Vec<_>>())
+    app.run_with_args(&argv)
+}
+
+/// Run the application with explicit arguments (forwarded to the resident instance if any).
+pub fn run_with(args: Vec<String>) -> glib::ExitCode {
+    let mut argv = vec![std::env::args().next().unwrap_or_else(|| "andalus-studio".into())];
+    argv.extend(args);
+    run_argv(Mode::Wallpapers, argv)
 }

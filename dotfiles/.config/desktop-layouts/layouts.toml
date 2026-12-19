@@ -1,4 +1,4 @@
-# Desktop layouts for `desktop-layout` (Win+Alt+L next, Win+Alt+Shift+L previous, launcher "Desktop Layouts").
+# Desktop layouts for Andalus Studio (Win+Alt+L; CLI: andalus-studio layout next|prev|set <id>).
 # Coordinates are centers (cx, cy) and box sizes (w, h) designed for 2560x1440; they are scaled to
 # width/height below. Set `output` to your monitor connector (kscreen-doctor -o).
 # Widget types: Noctalia built-ins (clock, calendar, sysmon, button, media_player, label,
@@ -9,11 +9,19 @@ output = "DP-3"
 width = 2560
 height = 1440
 
-# ─────────────────────────────────────────────────────────────── 1. Lock Screen
+# ─────────────────────────────────────────────────────────────── 1. Clean
+[[layout]]
+id = "clean"
+name = "Clean"
+description = "No widgets — just the wallpaper"
+icon = "user-desktop"
+widget = []
+
+# ─────────────────────────────────────────────────────────────── 2. Lock Screen
 [[layout]]
 id = "lockscreen"
 name = "Lock Screen"
-description = "Date over a big centered clock, pill stats, calendar"
+description = "Date over a big centred clock; CPU, GPU, RAM and VRAM pills; calendar"
 icon = "preferences-desktop-screensaver"
 
 [[layout.widget]]
@@ -37,47 +45,74 @@ settings = { background = false, clock_style = "digital", format = "{:%H:%M}", f
 [[layout.widget]]
 id = "pill-cpu"
 type = "sysmon"
-cx = 900
+cx = 944
 cy = 640
 w = 200
 h = 64
 settings = { stat = "cpu_usage", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
 
 [[layout.widget]]
-id = "pill-cputemp"
-type = "sysmon"
-cx = 1124
-cy = 640
+id = "lbl-cpu"
+type = "label"
+cx = 944
+cy = 702
 w = 200
-h = 64
-settings = { stat = "cpu_temp", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
+h = 28
+settings = { title = "CPU", description = "", color = "on_surface", background = false, opacity = 0.6, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "pill-gpu"
 type = "sysmon"
-cx = 1348
+cx = 1168
 cy = 640
 w = 200
 h = 64
 settings = { stat = "gpu_usage", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
 
 [[layout.widget]]
+id = "lbl-gpu"
+type = "label"
+cx = 1168
+cy = 702
+w = 200
+h = 28
+settings = { title = "GPU", description = "", color = "on_surface", background = false, opacity = 0.6, font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
 id = "pill-ram"
 type = "sysmon"
-cx = 1572
+cx = 1392
 cy = 640
 w = 200
 h = 64
 settings = { stat = "ram_pct", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
 
 [[layout.widget]]
-id = "btn-monitor"
-type = "button"
-cx = 1728
+id = "lbl-ram"
+type = "label"
+cx = 1392
+cy = 702
+w = 200
+h = 28
+settings = { title = "RAM", description = "", color = "on_surface", background = false, opacity = 0.6, font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "pill-vram"
+type = "sysmon"
+cx = 1616
 cy = 640
-w = 64
+w = 200
 h = 64
-settings = { background = true, command = "missioncenter", glyph = "activity", label = "", variant = "default" }
+settings = { stat = "gpu_vram", display = "gauge", gauge_layout = "horizontal", background = true, background_opacity = 0.45, background_radius = 32, background_padding = 12, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "lbl-vram"
+type = "label"
+cx = 1616
+cy = 702
+w = 200
+h = 28
+settings = { title = "VRAM", description = "", color = "on_surface", background = false, opacity = 0.6, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "calendar"
@@ -97,7 +132,7 @@ w = 620
 h = 150
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
 
-# ─────────────────────────────────────────────────────────────── 2. ClearClock
+# ─────────────────────────────────────────────────────────────── 3. ClearClock
 [[layout]]
 id = "clearclock"
 name = "ClearClock"
@@ -123,7 +158,7 @@ w = 640
 h = 140
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
 
-# ─────────────────────────────────────────────────────────────── 3. Mond
+# ─────────────────────────────────────────────────────────────── 4. Mond
 [[layout]]
 id = "mond"
 name = "Mond"
@@ -166,11 +201,11 @@ time_letter_spacing = 2
 use_24_hour_format = true
 time_character = "-"
 
-# ─────────────────────────────────────────────────────────────── 4. Stretched
+# ─────────────────────────────────────────────────────────────── 5. Stretched
 [[layout]]
 id = "stretched"
 name = "Stretched"
-description = "A giant compressed clock across the screen, date underneath"
+description = "A giant, thin compressed clock across the screen, date underneath"
 icon = "preferences-system-time"
 
 [[layout.widget]]
@@ -180,7 +215,7 @@ cx = 1280
 cy = 590
 w = 2300
 h = 1000
-settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "primary", font_family = "Fira Sans Compressed", shadow = true }
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "primary", font_family = "Fira Sans Compressed ExtraLight", shadow = true }
 
 [[layout.widget]]
 id = "date"
@@ -189,101 +224,47 @@ type = "clock"
 cy = 1000
 w = 1100
 h = 72
-settings = { background = false, clock_style = "digital", format = "{:%A  ·  %d %B %Y}", color = "on_surface", font_family = "Fira Sans Compressed", shadow = true }
-
-# ─────────────────────────────────────────────────────────────── 5. Now Playing
-[[layout]]
-id = "nowplaying"
-name = "Now Playing"
-description = "Big album art, plain synced lyrics, a spectrum along the bottom edge"
-icon = "media-playback-start"
-plugins = ["noctalia/lyrics"]   # runs only while this layout is shown
-
-[[layout.widget]]
-id = "media"
-type = "media_player"
-cx = 1280
-cy = 560
-w = 560
-h = 720
-settings = { background = true, background_opacity = 0.35, background_radius = 32, background_padding = 24, layout = "vertical", album_art_background = true, album_art_blur = 48, audio_visualizer = false, hide_when_no_media = false, font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "lyrics"
-type = "noctalia/lyrics:desktop"
-cx = 1280
-cy = 1065
-w = 1300
-h = 150
-settings = { background = false, line_count = 3, font_size = 26, width = 1300, shadow = true, hide_when_no_media = true }
-
-[[layout.widget]]
-id = "spectrum"
-type = "audio_visualizer"
-cx = 1280
-cy = 1320
-w = 2560
-h = 240
-settings = { background = false, bands = 96, mirrored = false, centered = false, show_wave = false, show_when_idle = false, color_1 = "primary", color_2 = "secondary" }
-
-[[layout.widget]]
-id = "time"
-type = "clock"
-cx = 230
-cy = 110
-w = 300
-h = 92
-settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+settings = { background = false, clock_style = "digital", format = "{:%A  ·  %d %B %Y}", color = "on_surface", font_family = "Fira Sans Compressed Light", shadow = true }
 
 # ─────────────────────────────────────────────────────────────── 6. Music
 [[layout]]
 id = "music"
 name = "Music"
-description = "A large audio-reactive ring in the middle of the screen, clock inside"
+description = "A huge audio-reactive ring rising from the bottom edge, clock inside"
 icon = "audio-x-generic"
-plugins = ["noctalia/lyrics"]   # runs only while this layout is shown
 
 [[layout.widget]]
 id = "rings"
 type = "fancy_audio_visualizer"
 cx = 1280
-cy = 690
-w = 1240
-h = 1240
-settings = { visualization_mode = "bars_rings", sensitivity = 1.5, rotation_speed = 0.25, bar_width = 0.55, ring_opacity = 0.8, inner_diameter = 0.9, bloom_intensity = 0.7, fade_when_idle = false }
+cy = 1440
+w = 3600
+h = 3600
+settings = { visualization_mode = "bars_rings", sensitivity = 1.6, rotation_speed = 0.12, bar_width = 0.45, ring_opacity = 0.85, inner_diameter = 1.0, bloom_intensity = 0.8, fade_when_idle = false }
 
 [[layout.widget]]
 id = "time"
 type = "clock"
 cx = 1280
-cy = 660
-w = 440
-h = 150
+cy = 1060
+w = 760
+h = 260
 settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "date"
 type = "clock"
 cx = 1280
-cy = 758
-w = 400
-h = 46
-settings = { background = false, clock_style = "digital", format = "{:%A %d %B}", color = "primary", font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "lyrics"
-type = "noctalia/lyrics:desktop"
-cx = 2150
-cy = 1250
-w = 700
-h = 150
-settings = { background = false, line_count = 3, font_size = 24, width = 700, shadow = true, hide_when_no_media = true }
+cy = 1215
+w = 600
+h = 56
+settings = { background = false, clock_style = "digital", format = "{:%A  ·  %d %B}", color = "primary", font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "media"
 type = "media_player"
-cx = 420
-cy = 1250
+cx = 400
+cy = 140
 w = 620
 h = 150
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
@@ -292,7 +273,7 @@ settings = { background = true, background_opacity = 0.45, background_radius = 2
 [[layout]]
 id = "quran"
 name = "Quran"
-description = "A random ayah with At-Tafsir Al-Muyassar, small clock"
+description = "A random ayah with At-Tafsir Al-Muyassar under a fine, thin clock"
 icon = "accessories-dictionary"
 plugins = ["mezoahmedii/quranwidget"]   # runs only while this layout is shown
 
@@ -300,19 +281,19 @@ plugins = ["mezoahmedii/quranwidget"]   # runs only while this layout is shown
 id = "time"
 type = "clock"
 cx = 1280
-cy = 210
-w = 380
-h = 120
-settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+cy = 200
+w = 520
+h = 160
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display ExtraLight", shadow = true }
 
 [[layout.widget]]
 id = "date"
 type = "clock"
 cx = 1280
-cy = 295
-w = 520
+cy = 305
+w = 560
 h = 44
-settings = { background = false, clock_style = "digital", format = "{:%A, %d %B}", color = "primary", font_family = "Inter Display", shadow = true }
+settings = { background = false, clock_style = "digital", format = "{:%A   ·   %d %B}", color = "primary", font_family = "Inter Display Light", shadow = true }
 
 [[layout.widget]]
 id = "ayah"
@@ -362,96 +343,133 @@ settings = { background = true, background_opacity = 0.5, background_radius = 24
 id = "g-cpu"
 type = "sysmon"
 cx = 1090
-cy = 260
+cy = 240
 w = 150
-h = 180
+h = 170
 settings = { stat = "cpu_usage", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
 
 [[layout.widget]]
-id = "g-cputemp"
+id = "gl-cpu"
+type = "label"
+cx = 1090
+cy = 352
+w = 150
+h = 28
+settings = { title = "CPU", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "g-gpu"
 type = "sysmon"
 cx = 1260
-cy = 260
+cy = 240
 w = 150
-h = 180
-settings = { stat = "cpu_temp", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+h = 170
+settings = { stat = "gpu_usage", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "gl-gpu"
+type = "label"
+cx = 1260
+cy = 352
+w = 150
+h = 28
+settings = { title = "GPU", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "g-ram"
 type = "sysmon"
 cx = 1430
-cy = 260
+cy = 240
 w = 150
-h = 180
+h = 170
 settings = { stat = "ram_pct", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
 
 [[layout.widget]]
-id = "g-gpu"
+id = "gl-ram"
+type = "label"
+cx = 1430
+cy = 352
+w = 150
+h = 28
+settings = { title = "RAM", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "g-cputemp"
 type = "sysmon"
 cx = 1090
-cy = 460
+cy = 500
 w = 150
-h = 180
-settings = { stat = "gpu_usage", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+h = 170
+settings = { stat = "cpu_temp", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "gl-cputemp"
+type = "label"
+cx = 1090
+cy = 612
+w = 150
+h = 28
+settings = { title = "CPU °C", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "g-gputemp"
 type = "sysmon"
 cx = 1260
-cy = 460
+cy = 500
 w = 150
-h = 180
+h = 170
 settings = { stat = "gpu_temp", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "gl-gputemp"
+type = "label"
+cx = 1260
+cy = 612
+w = 150
+h = 28
+settings = { title = "GPU °C", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "g-vram"
 type = "sysmon"
 cx = 1430
-cy = 460
+cy = 500
 w = 150
-h = 180
+h = 170
 settings = { stat = "gpu_vram", display = "gauge", gauge_layout = "vertical", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "gl-vram"
+type = "label"
+cx = 1430
+cy = 612
+w = 150
+h = 28
+settings = { title = "VRAM", description = "", color = "on_surface", background = false, opacity = 0.65, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "graph-cpugpu"
 type = "sysmon"
 cx = 1260
-cy = 680
+cy = 760
 w = 510
-h = 160
+h = 150
 settings = { stat = "cpu_usage", stat2 = "gpu_usage", display = "graph", background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
 
 [[layout.widget]]
 id = "graph-net"
 type = "sysmon"
 cx = 1260
-cy = 870
+cy = 930
 w = 510
-h = 160
+h = 150
 settings = { stat = "net_rx", stat2 = "net_tx", display = "graph", network_speed_compact = true, background = true, background_opacity = 0.5, background_radius = 24, font_family = "Inter Display" }
 
 [[layout.widget]]
 id = "processes"
 type = "yahya637/process-monitor:desktop"
 cx = 2000
-cy = 570
+cy = 590
 w = 760
-h = 760
+h = 800
 settings = { desktop_title = "Top apps", desktop_rows = 10, desktop_sort = "overall", desktop_group_by_app = true, desktop_show_totals = true, desktop_show_graph = true, desktop_show_uptime = true, desktop_show_icons = true }
-
-[[layout.widget]]
-id = "btn-monitor"
-type = "button"
-cx = 2000
-cy = 1015
-w = 300
-h = 64
-settings = { background = true, command = "missioncenter", glyph = "activity", label = "Mission Center", variant = "default" }
-
-# ─────────────────────────────────────────────────────────────── 9. Clean
-[[layout]]
-id = "clean"
-name = "Clean"
-description = "No widgets — just the wallpaper"
-icon = "user-desktop"
-widget = []

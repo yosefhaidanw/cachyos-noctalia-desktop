@@ -3,7 +3,7 @@
 //!
 //!   andalus-studio [wallpapers|layouts]      open the overlay (same command again closes it)
 //!   andalus-studio layout next|prev|set <id>|list|current
-//!   andalus-studio wall set <path> | random [--slideshow] | current
+//!   andalus-studio wall set <path> | random [--filtered] | current   (animated transition)
 //!   andalus-studio index                     build thumbnails + colour index now
 //!   andalus-studio --daemon                  start resident without showing (autostart)
 //!   andalus-studio --quit                    stop the resident instance
@@ -13,48 +13,34 @@ mod layouts;
 mod library;
 mod noctalia;
 mod paths;
-mod slideshow;
+mod auto;
+mod preview;
+mod settings;
+mod transition;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn wall(args: &[String]) -> Result<(), String> {
-    match args.first().map(String::as_str) {
+    let target = match args.first().map(String::as_str) {
         Some("set") => {
             let p = PathBuf::from(args.get(1).ok_or("usage: wall set <path>")?);
             if !p.exists() {
                 return Err(format!("{} does not exist", p.display()));
             }
-            noctalia::set_wallpaper(&p).then_some(()).ok_or("noctalia msg wallpaper-set failed".into())
+            p.canonicalize().unwrap_or(p)
         }
-        Some("random") => {
-            let slideshow = args.iter().any(|a| a == "--slideshow");
-            let (ready, todo) = library::load();
-            let all = if todo.is_empty() { ready } else { library::build(ready, todo, None) };
-            let ui = if slideshow { app::load_ui_state() } else { app::UiState::default() };
-            let favs = library::favorites();
-            let cur = noctalia::current_wallpaper().unwrap_or_default();
-            let mut pool: Vec<_> = app::filtered(&all, &ui, &favs, "");
-            if pool.len() > 1 {
-                pool.retain(|w| w.path.to_string_lossy() != cur);
-            }
-            if pool.is_empty() {
-                return Err("no wallpapers match the current filter".into());
-            }
-            let seed = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos() as usize)
-                .unwrap_or(0);
-            let w = pool[seed % pool.len()];
-            println!("{}", w.path.display());
-            noctalia::set_wallpaper(&w.path).then_some(()).ok_or("noctalia msg wallpaper-set failed".into())
-        }
+        Some("random") => app::random_wallpaper(args.iter().any(|a| a == "--filtered"))?,
         Some("current") => {
             println!("{}", noctalia::current_wallpaper().unwrap_or_default());
-            Ok(())
+            return Ok(());
         }
-        _ => Err("usage: wall set <path> | random [--slideshow] | current".into()),
-    }
+        _ => return Err("usage: wall set <path> | random [--filtered] | current".into()),
+    };
+    println!("{}", target.display());
+    // hand it to the resident instance (or become one briefly) so it gets a transition
+    app::run_with(vec!["--apply-wall".into(), target.to_string_lossy().into()]);
+    Ok(())
 }
 
 fn main() -> ExitCode {
