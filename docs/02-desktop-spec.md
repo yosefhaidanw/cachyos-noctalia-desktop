@@ -47,7 +47,7 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
   `SystemIconSize=SystemIcon16`, buttons right = minimize, maximize, close (`IAX`), left = window menu,
   close hover red, other hovers 10 % tint, title bar 75 % opacity with blur, title left-aligned,
   margins 7/7/4, **window corner radius 12**, no borders.
-- GTK3/GTK4 client-side decorations (Loupe, Papers, Showtime, Mission Center, Firefox, …) are styled by
+- GTK3/GTK4 client-side decorations (Loupe, Papers, Showtime, Mission Center, …) are styled by
   `~/.config/gtk-{3,4}.0/window-controls.css`: square, 46 px wide, full height, same Win11 icons,
   hover 10 %, close hover `#c42b1c`. Result: identical buttons in Qt and GTK apps.
 - Not controllable: Electron/Chromium apps that draw their own frame (Discord, Claude desktop, Steam).
@@ -88,26 +88,42 @@ Ctrl+Shift+Z zoom, Ctrl+Shift+R reload. Prompt: starship `catppuccin-powerline` 
 |---|---|---|---|---|
 | Files | Thunar | | Terminal | Ghostty |
 | Images | Loupe | | Text | Kate |
-| PDF / ebooks | Papers | | Web | Firefox |
+| PDF / ebooks | Papers | | Web | Brave (hardened, see §7a) |
 | Video | Showtime | | Office | ONLYOFFICE |
 | Audio | Audacious | | Archives | Ark |
 | System monitor | Mission Center | | Screenshots | Spectacle |
 | Packages | Shelly | | Updates | Cachy-Update (tray) |
 | Disk usage | Filelight ("Disk Usage (Filelight)") | | Settings | System Settings (kept, styled) |
-| Messaging | WhatsApp (official WhatsApp Web, isolated Firefox profile) | | | |
+| Messaging | ZapZap (WhatsApp, Flathub) | | | |
 
 Removed duplicates: Dolphin, Gwenview, Haruna/mpvqt, Konsole, Alacritty, COSMIC Files,
 Plasma System Monitor, CachyOS Package Installer.
-WhatsApp: Meta ships no Linux client and every "WhatsApp for Linux" app (ZapZap, WasIstLos, snaps…) is
-third-party code that sees all messages. So `whatsapp-web.desktop` runs
-`firefox -P whatsapp --name whatsapp-web --class whatsapp-web https://web.whatsapp.com`: official code only,
-a separate profile with no extensions and telemetry off (`dotfiles/firefox-whatsapp/user.js`), its own
-taskbar icon (`StartupWMClass=whatsapp-web`). `restore-dotfiles.sh` creates the profile. Log in with
-phone → Linked devices → Link a device; allow notifications when Firefox asks.
+WhatsApp: Meta ships no Linux client. ZapZap (`com.rtosta.zapzap`, Flathub verified, GPL-3.0, 1M+ installs)
+wraps official WhatsApp Web in Qt WebEngine with a KDE tray icon and notifications, sandboxed to
+Documents/Pictures/Downloads. Pinned in the Noctalia taskbar. Log in: phone → Linked devices → Link a device.
+Firefox is not installed (Brave is the only browser).
 
 Hidden from the launcher (still installed): see `packages/hidden-launcher-entries.txt`
 (Qt dev tools, Vulkan cubes, V4L2 test tools, lstopo, CMake GUI, About Xfce, duplicate
 "KDE System Settings", KDE Connect extras, Thunar prefs/volman, btop, nvtop, vim, micro).
+
+## 7a. Brave (the only browser)
+`scripts/apply-brave.sh` with Brave closed. Policy file: `brave/policies/andalus-brave.json` →
+`/etc/brave/policies/managed/` (check at brave://policy; Brave shows "managed by your organization").
+
+| Area | Setting |
+|---|---|
+| Removed (policy) | Rewards + Brave Ads, Wallet, VPN, Leo AI + Local AI, News, Talk, Playlist, Wayback Machine, Email Aliases, IPFS |
+| Telemetry off (policy) | Web Discovery, P3A analytics, daily usage ping, crash/metrics reports |
+| Shields | Trackers & ads: **Aggressive** (profile setting); fingerprinting protection on; HTTPS upgrade **Strict**; referrers capped to strict |
+| Cookies | Third-party cookies **blocked** (policy). "Forget me when I close this site" left per-site (global = logged out everywhere) |
+| Privacy | Global Privacy Control **on** (the "do not sell/share my data" signal); De-AMP; bounce-tracking (debouncing); tracking-query-parameter stripping; language-fingerprint protection |
+| Network | WebRTC = default public interface only (hides local IP, calls still work); no background mode |
+| Extensions | uBlock Origin (MV2, Brave-hosted: enable at brave://settings/extensions/v2), Privacy Badger (EFF), Consent-O-Matic (Aarhus University, EU-stars icon: answers cookie pop-ups with "necessary only") |
+
+Not applied on purpose (would hurt everyday use): JavaScript JIT off, "Block scripts", global "Forget me",
+non-proxied-UDP WebRTC (breaks calls), Tor windows changes. Do not add extra filter lists or more
+privacy extensions: each one adds fingerprint surface and breakage; uBO + Privacy Badger already overlap Shields.
 
 ## 8. Shortcuts (Windows-style)
 | Keys | Action | Keys | Action |

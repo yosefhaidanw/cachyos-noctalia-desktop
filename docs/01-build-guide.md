@@ -28,7 +28,7 @@ Never write to the Windows ESP or NTFS system partition. Snapshots are not backu
 sudo pacman -S --needed \
   noctalia ghostty starship keyd \
   thunar thunar-archive-plugin thunar-volman tumbler gvfs ffmpegthumbnailer \
-  loupe papers showtime mission-center shelly audacious kate firefox spectacle ark filelight \
+  loupe papers showtime mission-center shelly audacious kate brave-bin spectacle ark filelight \
   onlyoffice-bin \
   adw-gtk-theme bibata-cursor-theme inter-font ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji \
   python-dbus python-pillow git \
@@ -50,13 +50,21 @@ done
 ```bash
 for p in dolphin baloo-widgets gwenview kimageannotator kcolorpicker haruna mpvqt konsole \
          alacritty cosmic-files cosmic-icon-theme pop-icon-theme plasma-systemmonitor \
-         cachyos-packageinstaller; do
+         cachyos-packageinstaller firefox; do
   pacman -Q "$p" >/dev/null 2>&1 && sudo pacman -Rns --noconfirm "$p"
 done
 ```
 Remove them one by one if pacman refuses because of a dependency; **never** force (`-dd`).
 Keep: System Settings (`systemsettings`, required by plasma-desktop), Kate, Ark, Spectacle, KRunner.
 Keep `mpv` only if another installed package depends on it.
+Firefox is removed on purpose: Brave is the only browser (Phase E, `apply-brave.sh`).
+
+### B4. WhatsApp (Flathub, sandboxed)
+```bash
+sudo flatpak install -y flathub com.rtosta.zapzap
+```
+ZapZap: verified on Flathub, GPL-3.0, Qt/Wayland, KDE tray. Meta ships no Linux client; ZapZap wraps
+official WhatsApp Web. Sandbox access: Documents, Pictures, Downloads only.
 
 ## Phase C — Icons and wallpapers
 
@@ -94,6 +102,7 @@ bash   "$REPO/scripts/restore-dotfiles.sh"     # gtk, ghostty, starship, fish, T
 bash   "$REPO/scripts/apply-kde-settings.sh"   # kdeglobals, plasmarc, darklyrc, kwinrc, klassyrc, input (+ klassy-settings -g)
 bash   "$REPO/scripts/hide-launcher-entries.sh"
 bash   "$REPO/scripts/set-default-apps.sh"
+bash   "$REPO/scripts/apply-brave.sh"          # Brave CLOSED; policies (sudo), Aggressive, extensions, default browser
 python3 "$REPO/scripts/apply-shortcuts.py"
 bash   "$REPO/scripts/apply-desktop-menu.sh"   # restarts plasmashell
 gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark

@@ -1,0 +1,31 @@
+{
+  "BraveRewardsDisabled": true,
+  "BraveWalletDisabled": true,
+  "BraveVPNDisabled": true,
+  "BraveAIChatEnabled": false,
+  "BraveLocalAIEnabled": false,
+  "BraveNewsDisabled": true,
+  "BraveTalkDisabled": true,
+  "BravePlaylistEnabled": false,
+  "BraveWaybackMachineEnabled": false,
+  "EmailAliasesEnabled": false,
+  "IPFSEnabled": false,
+  "BraveWebDiscoveryEnabled": false,
+  "BraveP3AEnabled": false,
+  "BraveStatsPingEnabled": false,
+  "MetricsReportingEnabled": false,
+
+  "BraveGlobalPrivacyControlEnabled": true,
+  "BraveDeAmpEnabled": true,
+  "BraveDebouncingEnabled": true,
+  "BraveReduceLanguageEnabled": true,
+  "BraveTrackingQueryParametersFilteringEnabled": true,
+  "DefaultBraveAdblockSetting": 2,
+  "DefaultBraveFingerprintingV2Setting": 3,
+  "DefaultBraveHttpsUpgradeSetting": 2,
+  "DefaultBraveReferrersSetting": 2,
+
+  "BlockThirdPartyCookies": true,
+  "WebRtcIPHandling": "default_public_interface_only",
+  "BackgroundModeEnabled": false
+}
