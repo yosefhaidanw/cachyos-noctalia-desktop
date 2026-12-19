@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Andalus Studio: build the Rust app (apps/andalus-studio), install it with its launchers, autostart,
+# layouts and previews, fit the layouts to this monitor, enable the reviewed Noctalia plugins once,
+# index the wallpaper library and apply the default layout.
+# Needs: rust gtk4 gtk4-layer-shell (sudo pacman -S --needed rust gtk4 gtk4-layer-shell), Noctalia running.
+# Run as the desktop user, NOT root. Then: python3 scripts/apply-shortcuts.py (Win+Alt+W / Win+Alt+L).
+# See docs/09-andalus-studio.md.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+bk="$HOME/Backups/andalus-studio-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$bk"
+
+for c in cargo noctalia; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done
+pkg-config --exists gtk4-layer-shell-0 || { echo "missing: gtk4-layer-shell (sudo pacman -S gtk4-layer-shell)"; exit 1; }
+noctalia msg plugins list >/dev/null 2>&1 || { echo "Noctalia is not running: systemctl --user start noctalia"; exit 1; }
+
+# 1. Build (release, ~1 min the first time) and install the binary
+(cd "$here/apps/andalus-studio" && cargo build --release --locked)
+"$HOME/.local/bin/andalus-studio" --quit >/dev/null 2>&1 || true
+install -Dm755 "$here/apps/andalus-studio/target/release/andalus-studio" "$HOME/.local/bin/andalus-studio"
+
+# 2. Launchers, autostart (resident instance = instant open), layouts, previews
+for f in andalus-studio andalus-studio-wallpapers andalus-studio-layouts; do
+  install -Dm644 "$here/dotfiles/.local/share/applications/$f.desktop" "$HOME/.local/share/applications/$f.desktop"
+done
+install -Dm644 "$here/dotfiles/.config/autostart/andalus-studio.desktop" "$HOME/.config/autostart/andalus-studio.desktop"
+lay="$HOME/.config/desktop-layouts/layouts.toml"
+[ -e "$lay" ] && cp "$lay" "$bk/"
+install -Dm644 "$here/dotfiles/.config/desktop-layouts/layouts.toml" "$lay"
+mkdir -p "$HOME/.local/share/andalus-studio/previews"
+for f in "$here"/docs/images/layouts/*.jpg; do
+  [ "$(basename "$f")" = overview.jpg ] || install -m644 "$f" "$HOME/.local/share/andalus-studio/previews/"
+done
+
+# 3. Fit the layouts to this machine's primary output (connector + logical size)
+python3 -I - "$lay" <<'EOF'
+import json, re, subprocess, sys
+p = sys.argv[1]
+try:
+    outs = json.loads(subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True).stdout)["outputs"]
+except Exception:
+    sys.exit("kscreen-doctor failed; edit output/width/height in " + p + " by hand")
+o = sorted((o for o in outs if o.get("enabled")), key=lambda o: o.get("priority", 99))[0]
+m = next(x for x in o["modes"] if x["id"] == o["currentModeId"])["size"]
+s = float(o.get("scale") or 1)
+w, h = round(m["width"] / s), round(m["height"] / s)
+t = open(p).read()
+t = re.sub(r'(?m)^output = ".*"$', f'output = "{o["name"]}"', t, count=1)
+t = re.sub(r"(?m)^width = \d+$", f"width = {w}", t, count=1)
+t = re.sub(r"(?m)^height = \d+$", f"height = {h}", t, count=1)
+open(p, "w").write(t)
+print(f"layouts fitted to {o['name']} {w}x{h}")
+EOF
+
+# 4. Plugins the layouts use (code-reviewed, docs/09). Enable each once so Noctalia downloads and
+#    exports it; applying a layout then turns the on-demand ones off again.
+for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor noctalia/lyrics; do
+  for try in 1 2 3; do noctalia msg plugins enable "$p" >/dev/null 2>&1 && { echo "  enabled $p"; break; }; sleep 3; done
+  sleep 5
+done
+
+# 5. Wallpaper index (thumbnails + colour tags, ~15 s for 600 images on 16 threads), default layout
+cp "$HOME/.local/state/noctalia/settings.toml" "$bk/" 2>/dev/null || true
+"$HOME/.local/bin/andalus-studio" index
+sleep 2
+"$HOME/.local/bin/andalus-studio" layout set lockscreen
+(setsid "$HOME/.local/bin/andalus-studio" --daemon >/dev/null 2>&1 &)
+update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+kbuildsycoca6 >/dev/null 2>&1 || true
+echo "Done (backup in $bk). Next: python3 scripts/apply-shortcuts.py  -> Win+Alt+W wallpapers, Win+Alt+L layouts."

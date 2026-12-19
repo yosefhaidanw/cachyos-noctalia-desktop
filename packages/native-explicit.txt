@@ -93,6 +93,7 @@ gst-plugin-pipewire
 gst-plugins-bad
 gst-plugins-ugly
 gst-plugin-va
+gtk4-layer-shell
 gvfs
 hdparm
 hwdetect
@@ -194,6 +195,7 @@ rebuild-detector
 reflector
 ripgrep
 rsync
+rust
 sg3_utils
 shelly
 shelly-flatpak-backend

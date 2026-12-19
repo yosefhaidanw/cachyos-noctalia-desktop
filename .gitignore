@@ -1,3 +1,4 @@
 *.bak*
 *.pyc
 __pycache__/
+apps/andalus-studio/target/

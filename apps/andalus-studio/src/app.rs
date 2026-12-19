@@ -1,0 +1,719 @@
+//! The overlay window: toolbar (mode, filters, folders, view, slideshow, search), the carousel,
+//! a caption, key/mouse handling. Single instance; stays resident while hidden for instant reopen.
+use crate::carousel::{Carousel, Item, View};
+use crate::library::{self, Wallpaper, COLORS};
+use crate::{layouts, noctalia, paths, slideshow};
+use gtk::{gdk, glib, prelude::*};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+pub enum Mode {
+    #[default]
+    Wallpapers,
+    Layouts,
+}
+
+/// Persisted between runs (and read by the slideshow to pick from the same filter).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct UiState {
+    pub view: String,           // "slices" | "grid"
+    pub filter: String,         // "all" | "favorites" | colour name
+    pub category: String,       // "" = all folders
+    pub last: Option<PathBuf>,  // last focused wallpaper
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        UiState { view: "slices".into(), filter: "all".into(), category: String::new(), last: None }
+    }
+}
+
+pub fn load_ui_state() -> UiState {
+    std::fs::read(paths::ui_state_file())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_ui_state(s: &UiState) {
+    let _ = std::fs::create_dir_all(paths::state_dir());
+    let _ = std::fs::write(paths::ui_state_file(), serde_json::to_vec_pretty(s).unwrap_or_default());
+}
+
+/// Wallpapers matching filter/category/search, in library order.
+pub fn filtered<'a>(all: &'a [Wallpaper], ui: &UiState, favs: &[String], query: &str) -> Vec<&'a Wallpaper> {
+    let q = query.to_lowercase();
+    all.iter()
+        .filter(|w| ui.category.is_empty() || w.category == ui.category)
+        .filter(|w| match ui.filter.as_str() {
+            "all" => true,
+            "favorites" => favs.iter().any(|f| *f == w.path.to_string_lossy()),
+            c => w.colors.iter().any(|x| x == c),
+        })
+        .filter(|w| q.is_empty() || w.name.to_lowercase().contains(&q) || w.category.to_lowercase().contains(&q))
+        .collect()
+}
+
+struct Ui {
+    window: gtk::ApplicationWindow,
+    carousel: Carousel,
+    title: gtk::Label,
+    subtitle: gtk::Label,
+    search: gtk::SearchEntry,
+    wall_tools: gtk::Box,
+    mode_wall: gtk::ToggleButton,
+    mode_lay: gtk::ToggleButton,
+    filter_buttons: Vec<(String, gtk::ToggleButton)>,
+    folders: gtk::DropDown,
+    folder_names: RefCell<Vec<String>>,
+    view_btn: gtk::ToggleButton,
+    play_btn: gtk::ToggleButton,
+    count: gtk::Label,
+    mode: RefCell<Mode>,
+    ui: RefCell<UiState>,
+    favs: RefCell<Vec<String>>,
+    walls: RefCell<Vec<Wallpaper>>,
+    shown: RefCell<Vec<Wallpaper>>,
+    layouts: RefCell<Option<layouts::Doc>>,
+    indexing: RefCell<usize>,
+}
+
+const CSS: &str = r#"
+window.andalus { background-color: rgba(6,6,10,0.70); font-family: "Inter Display", "Inter", sans-serif; font-size: 15px; }
+.andalus-root { background: none; }
+.andalus-bar { background-color: alpha(@window_bg_color, 0.94); border-radius: 22px; padding: 8px 12px;
+               border: 1px solid alpha(@window_fg_color, 0.10); box-shadow: 0 12px 36px alpha(black, 0.5); }
+.andalus-bar button { min-height: 38px; min-width: 38px; padding: 2px 12px; border-radius: 13px; background: none;
+                      box-shadow: none; font-weight: 600; }
+.andalus-bar button:hover { background-color: alpha(@window_fg_color, 0.08); }
+.andalus-bar button:checked { background-color: alpha(@accent_bg_color, 0.9); color: @accent_fg_color; }
+.andalus-bar .swatch { min-width: 28px; min-height: 28px; padding: 0; margin: 0 3px; border-radius: 9px;
+                       border: 2px solid transparent; }
+.andalus-bar .swatch:checked { border-color: @window_fg_color; box-shadow: 0 0 0 2px alpha(black, 0.4); }
+.andalus-bar .sep { background-color: alpha(@window_fg_color, 0.14); min-width: 1px; margin: 8px 8px; }
+.andalus-bar entry { min-height: 38px; border-radius: 13px; background-color: alpha(@window_fg_color, 0.07); }
+.andalus-bar dropdown > button { padding: 2px 10px; }
+.andalus-title { font-size: 34px; font-weight: 800; color: white; text-shadow: 0 2px 10px alpha(black, 0.7); }
+.andalus-sub { font-size: 15px; color: alpha(white, 0.78); letter-spacing: 2px; margin-top: 4px; }
+.andalus-hint { font-size: 13px; color: alpha(white, 0.45); }
+.andalus-count { font-size: 13px; color: alpha(@window_fg_color, 0.65); margin: 0 6px; font-feature-settings: "tnum"; }
+"#;
+
+fn accent_from_theme() -> gdk::RGBA {
+    let css = std::fs::read_to_string(dirs_gtk4().join("noctalia.css")).unwrap_or_default();
+    css.lines()
+        .find_map(|l| l.strip_prefix("@define-color accent_color ").map(|v| v.trim_end_matches(';').trim().to_string()))
+        .and_then(|v| gdk::RGBA::parse(&v).ok())
+        .unwrap_or(gdk::RGBA::new(0.64, 0.6, 0.7, 1.0))
+}
+
+fn dirs_gtk4() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
+        .join("gtk-4.0")
+}
+
+fn icon_button(icon: &str, tip: &str) -> gtk::ToggleButton {
+    let b = gtk::ToggleButton::new();
+    b.set_icon_name(icon);
+    b.set_tooltip_text(Some(tip));
+    b.set_focusable(false);
+    b
+}
+
+fn sep() -> gtk::Separator {
+    let s = gtk::Separator::new(gtk::Orientation::Vertical);
+    s.add_css_class("sep");
+    s
+}
+
+impl Ui {
+    fn build(app: &gtk::Application) -> Rc<Ui> {
+        let provider = gtk::CssProvider::new();
+        provider.load_from_string(CSS);
+        gtk::style_context_add_provider_for_display(
+            &gdk::Display::default().expect("no display"),
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+
+        let window = gtk::ApplicationWindow::new(app);
+        window.add_css_class("andalus");
+        window.set_title(Some("Andalus Studio"));
+        window.init_layer_shell();
+        window.set_layer(Layer::Overlay);
+        window.set_namespace(Some("andalus-studio"));
+        for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+            window.set_anchor(e, true);
+        }
+        window.set_exclusive_zone(-1);
+        window.set_keyboard_mode(KeyboardMode::Exclusive);
+
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.add_css_class("andalus-root");
+
+        // ── toolbar
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        bar.add_css_class("andalus-bar");
+        bar.set_halign(gtk::Align::Center);
+        bar.set_margin_top(80);
+
+        let mode_wall = gtk::ToggleButton::with_label("Wallpapers");
+        let mode_lay = gtk::ToggleButton::with_label("Layouts");
+        mode_lay.set_group(Some(&mode_wall));
+        mode_wall.set_focusable(false);
+        mode_lay.set_focusable(false);
+        bar.append(&mode_wall);
+        bar.append(&mode_lay);
+        bar.append(&sep());
+
+        let wall_tools = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        let mut filter_buttons = vec![];
+        let all_b = icon_button("view-app-grid-symbolic", "All");
+        let fav_b = icon_button("starred-symbolic", "Favorites (F or right-click to mark)");
+        fav_b.set_group(Some(&all_b));
+        wall_tools.append(&all_b);
+        wall_tools.append(&fav_b);
+        filter_buttons.push(("all".to_string(), all_b.clone()));
+        filter_buttons.push(("favorites".to_string(), fav_b));
+        for (name, hex) in COLORS {
+            let b = gtk::ToggleButton::new();
+            b.add_css_class("swatch");
+            b.set_tooltip_text(Some(name));
+            b.set_focusable(false);
+            b.set_group(Some(&all_b));
+            let p = gtk::CssProvider::new();
+            p.load_from_string(&format!("button.swatch {{ background-color: {hex}; }}"));
+            #[allow(deprecated)]
+            b.style_context().add_provider(&p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+            wall_tools.append(&b);
+            filter_buttons.push((name.to_string(), b));
+        }
+        wall_tools.append(&sep());
+        let folders = gtk::DropDown::from_strings(&["All folders"]);
+        folders.set_focusable(false);
+        wall_tools.append(&folders);
+        let view_btn = icon_button("view-grid-symbolic", "Grid view (G)");
+        let play_btn = icon_button("media-playlist-shuffle-symbolic", "Slideshow: a new wallpaper from this filter every 20 min");
+        wall_tools.append(&view_btn);
+        wall_tools.append(&play_btn);
+        wall_tools.append(&sep());
+        let search = gtk::SearchEntry::new();
+        search.set_placeholder_text(Some("Search  ( / )"));
+        search.set_width_chars(16);
+        wall_tools.append(&search);
+        bar.append(&wall_tools);
+        let count = gtk::Label::new(None);
+        count.add_css_class("andalus-count");
+        bar.append(&count);
+        root.append(&bar);
+
+        // ── carousel + caption
+        let carousel = Carousel::default();
+        carousel.set_margin_top(24);
+        root.append(&carousel);
+        let title = gtk::Label::new(None);
+        title.add_css_class("andalus-title");
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let subtitle = gtk::Label::new(None);
+        subtitle.add_css_class("andalus-sub");
+        let hint = gtk::Label::new(Some(
+            "←  →  browse    Enter  apply & close    Space  apply    Tab  filter    G  grid    F  favorite    R  random    /  search    Esc  close",
+        ));
+        hint.add_css_class("andalus-hint");
+        hint.set_margin_top(10);
+        hint.set_margin_bottom(70);
+        root.append(&title);
+        root.append(&subtitle);
+        root.append(&hint);
+        window.set_child(Some(&root));
+
+        let ui = Rc::new(Ui {
+            window,
+            carousel,
+            title,
+            subtitle,
+            search,
+            wall_tools,
+            mode_wall,
+            mode_lay,
+            filter_buttons,
+            folders,
+            folder_names: RefCell::new(vec![]),
+            view_btn,
+            play_btn,
+            count,
+            mode: RefCell::new(Mode::Wallpapers),
+            ui: RefCell::new(load_ui_state()),
+            favs: RefCell::new(library::favorites()),
+            walls: RefCell::new(vec![]),
+            shown: RefCell::new(vec![]),
+            layouts: RefCell::new(None),
+            indexing: RefCell::new(0),
+        });
+        Ui::connect(&ui);
+        ui
+    }
+
+    fn connect(ui: &Rc<Ui>) {
+        // mode switch
+        let u = ui.clone();
+        ui.mode_wall.connect_toggled(move |b| {
+            if b.is_active() {
+                u.set_mode(Mode::Wallpapers);
+            }
+        });
+        let u = ui.clone();
+        ui.mode_lay.connect_toggled(move |b| {
+            if b.is_active() {
+                u.set_mode(Mode::Layouts);
+            }
+        });
+        // filters
+        for (name, b) in &ui.filter_buttons {
+            let u = ui.clone();
+            let name = name.clone();
+            b.connect_toggled(move |b| {
+                if b.is_active() && u.ui.borrow().filter != name {
+                    u.ui.borrow_mut().filter = name.clone();
+                    u.refilter(true);
+                }
+            });
+        }
+        let u = ui.clone();
+        ui.folders.connect_selected_notify(move |d| {
+            let names = u.folder_names.borrow().clone();
+            let cat = names.get(d.selected() as usize).cloned().unwrap_or_default();
+            if u.ui.borrow().category != cat {
+                u.ui.borrow_mut().category = cat;
+                u.refilter(true);
+            }
+        });
+        let u = ui.clone();
+        ui.view_btn.connect_toggled(move |b| {
+            let v = if b.is_active() { View::Grid } else { View::Slices };
+            u.carousel.set_view(v);
+            u.ui.borrow_mut().view = if b.is_active() { "grid".into() } else { "slices".into() };
+            u.carousel.animate();
+        });
+        let u = ui.clone();
+        ui.play_btn.connect_toggled(move |b| {
+            if b.is_active() != slideshow::is_active() {
+                let ok = slideshow::set(b.is_active());
+                u.subtitle.set_text(if !ok {
+                    "slideshow: systemctl --user failed"
+                } else if b.is_active() {
+                    "Slideshow on: a new wallpaper from this filter every 20 minutes"
+                } else {
+                    "Slideshow off"
+                });
+                save_ui_state(&u.ui.borrow());
+            }
+        });
+        let u = ui.clone();
+        ui.search.connect_search_changed(move |_| u.refilter(true));
+        let u = ui.clone();
+        ui.search.connect_activate(move |_| {
+            u.carousel.grab_focus();
+        });
+        let u = ui.clone();
+        ui.search.connect_stop_search(move |s| {
+            s.set_text("");
+            u.carousel.grab_focus();
+        });
+
+        // keys
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let u = ui.clone();
+        keys.connect_key_pressed(move |_, key, _, mods| u.on_key(key, mods));
+        ui.window.add_controller(keys);
+
+        // mouse
+        let click = gtk::GestureClick::new();
+        click.set_button(0);
+        let u = ui.clone();
+        click.connect_pressed(move |g, _n, x, y| {
+            let btn = g.current_button();
+            match u.carousel.hit(x, y) {
+                Some(i) if btn == 3 => {
+                    u.carousel.set_focus(i);
+                    u.toggle_favorite();
+                }
+                Some(i) if i == u.carousel.focus_index() => u.apply(true),
+                Some(i) => {
+                    u.carousel.set_focus(i);
+                    u.update_caption();
+                }
+                None if btn == 1 => u.hide(), // click on the dim background closes
+                None => {}
+            }
+        });
+        ui.carousel.add_controller(click);
+        let scroll = gtk::EventControllerScroll::new(
+            gtk::EventControllerScrollFlags::BOTH_AXES | gtk::EventControllerScrollFlags::KINETIC,
+        );
+        let u = ui.clone();
+        scroll.connect_scroll(move |_, dx, dy| {
+            let d = if dy.abs() >= dx.abs() { dy } else { dx };
+            if u.carousel.view() == View::Grid {
+                u.carousel.wheel(d * u.grid_cols_hint() as f64);
+            } else {
+                u.carousel.wheel(d);
+            }
+            u.update_caption();
+            glib::Propagation::Stop
+        });
+        ui.carousel.add_controller(scroll);
+        let motion = gtk::EventControllerMotion::new();
+        let u = ui.clone();
+        motion.connect_motion(move |_, x, y| u.carousel.set_hover(u.carousel.hit(x, y)));
+        ui.carousel.add_controller(motion);
+    }
+
+    fn grid_cols_hint(&self) -> usize {
+        1
+    }
+
+    fn on_key(&self, key: gdk::Key, mods: gdk::ModifierType) -> glib::Propagation {
+        use gdk::Key;
+        let in_search = self.search.has_focus() || self.search.focus_child().is_some();
+        if in_search {
+            return match key {
+                Key::Escape => {
+                    if self.search.text().is_empty() {
+                        self.hide();
+                    } else {
+                        self.search.set_text("");
+                    }
+                    self.carousel.grab_focus();
+                    glib::Propagation::Stop
+                }
+                Key::Down | Key::Return | Key::KP_Enter => {
+                    self.carousel.grab_focus();
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
+            };
+        }
+        let grid = self.carousel.view() == View::Grid;
+        match key {
+            Key::Escape | Key::q => self.hide(),
+            Key::Left | Key::h => self.carousel.move_by(-1),
+            Key::Right | Key::l => self.carousel.move_by(1),
+            Key::Up | Key::k if grid => self.carousel.move_rows(-1),
+            Key::Down | Key::j if grid => self.carousel.move_rows(1),
+            Key::Page_Up => self.carousel.move_by(-5),
+            Key::Page_Down => self.carousel.move_by(5),
+            Key::Home => self.carousel.set_focus(0),
+            Key::End => {
+                let n = self.item_count();
+                self.carousel.set_focus(n.saturating_sub(1))
+            }
+            Key::Return | Key::KP_Enter => self.apply(true),
+            Key::space => self.apply(false),
+            Key::Tab | Key::ISO_Left_Tab if *self.mode.borrow() == Mode::Wallpapers => {
+                let back = key == Key::ISO_Left_Tab || mods.contains(gdk::ModifierType::SHIFT_MASK);
+                self.cycle_filter(back)
+            }
+            Key::g => self.view_btn.set_active(!self.view_btn.is_active()),
+            Key::f => self.toggle_favorite(),
+            Key::r => {
+                let n = self.item_count();
+                if n > 1 {
+                    let i = (glib::random_int_range(0, n as i32)) as usize;
+                    self.carousel.set_focus(i);
+                }
+            }
+            Key::slash => {
+                if *self.mode.borrow() == Mode::Wallpapers {
+                    self.search.grab_focus();
+                }
+            }
+            Key::_1 => self.mode_wall.set_active(true),
+            Key::_2 => self.mode_lay.set_active(true),
+            _ => return glib::Propagation::Proceed,
+        }
+        self.update_caption();
+        glib::Propagation::Stop
+    }
+
+    fn item_count(&self) -> usize {
+        match *self.mode.borrow() {
+            Mode::Wallpapers => self.shown.borrow().len(),
+            Mode::Layouts => self.layouts.borrow().as_ref().map(|d| d.layouts.len()).unwrap_or(0),
+        }
+    }
+
+    fn cycle_filter(&self, back: bool) {
+        let names: Vec<String> = self.filter_buttons.iter().map(|(n, _)| n.clone()).collect();
+        let cur = self.ui.borrow().filter.clone();
+        let i = names.iter().position(|n| *n == cur).unwrap_or(0);
+        let j = if back { (i + names.len() - 1) % names.len() } else { (i + 1) % names.len() };
+        self.filter_buttons[j].1.set_active(true);
+    }
+
+    fn toggle_favorite(&self) {
+        if *self.mode.borrow() != Mode::Wallpapers {
+            return;
+        }
+        let Some(it) = self.carousel.focused() else { return };
+        {
+            let mut f = self.favs.borrow_mut();
+            if let Some(p) = f.iter().position(|x| *x == it.key) {
+                f.remove(p);
+            } else {
+                f.push(it.key.clone());
+            }
+            library::set_favorites(&f);
+        }
+        if self.ui.borrow().filter == "favorites" {
+            self.refilter(false);
+        }
+        self.update_caption();
+    }
+
+    fn set_mode(&self, m: Mode) {
+        *self.mode.borrow_mut() = m;
+        self.wall_tools.set_visible(m == Mode::Wallpapers);
+        match m {
+            Mode::Wallpapers => {
+                let grid = self.ui.borrow().view == "grid";
+                self.carousel.set_view(if grid { View::Grid } else { View::Slices });
+                self.refilter(false);
+            }
+            Mode::Layouts => {
+                let doc = layouts::load().ok();
+                let cur = layouts::current();
+                let items: Vec<Item> = doc
+                    .as_ref()
+                    .map(|d| {
+                        d.layouts
+                            .iter()
+                            .map(|l| Item {
+                                key: l.id.clone(),
+                                title: l.name.clone(),
+                                subtitle: l.description.clone(),
+                                thumb: layouts::preview(&l.id),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let focus = items.iter().position(|i| i.key == cur).unwrap_or(0);
+                *self.layouts.borrow_mut() = doc;
+                self.carousel.set_view(View::Slices);
+                self.carousel.set_items(items, focus);
+            }
+        }
+        self.update_caption();
+    }
+
+    /// Rebuild the visible wallpaper list; keep the focused wallpaper when it survives the filter.
+    fn refilter(&self, keep_focus: bool) {
+        if *self.mode.borrow() != Mode::Wallpapers {
+            return;
+        }
+        let keep = if keep_focus { self.carousel.focused().map(|i| i.key) } else { None };
+        let want = keep.or_else(|| self.ui.borrow().last.as_ref().map(|p| p.to_string_lossy().to_string()));
+        let walls = self.walls.borrow();
+        let shown: Vec<Wallpaper> =
+            filtered(&walls, &self.ui.borrow(), &self.favs.borrow(), &self.search.text()).into_iter().cloned().collect();
+        let items: Vec<Item> = shown.iter().map(wall_item).collect();
+        let focus = want.and_then(|k| items.iter().position(|i| i.key == k)).unwrap_or(0);
+        *self.shown.borrow_mut() = shown;
+        drop(walls);
+        self.carousel.set_items(items, focus);
+        self.update_caption();
+    }
+
+    fn update_caption(&self) {
+        let n = self.item_count();
+        let i = self.carousel.focus_index();
+        self.count.set_text(&if n == 0 { "0".into() } else { format!("{} / {}", i + 1, n) });
+        let Some(it) = self.carousel.focused() else {
+            self.title.set_text(if *self.mode.borrow() == Mode::Wallpapers { "Nothing matches" } else { "" });
+            self.subtitle.set_text("");
+            return;
+        };
+        let star = if self.favs.borrow().contains(&it.key) { "★  " } else { "" };
+        self.title.set_text(&format!("{star}{}", it.title));
+        let idx = *self.indexing.borrow();
+        let extra = if idx > 0 { format!("    ·    indexing {idx} new wallpapers…") } else { String::new() };
+        self.subtitle.set_text(&format!("{}{}", it.subtitle, extra));
+        if *self.mode.borrow() == Mode::Wallpapers {
+            self.ui.borrow_mut().last = Some(PathBuf::from(&it.key));
+        }
+    }
+
+    fn apply(&self, close: bool) {
+        let Some(it) = self.carousel.focused() else { return };
+        match *self.mode.borrow() {
+            Mode::Wallpapers => {
+                let p = PathBuf::from(&it.key);
+                std::thread::spawn(move || {
+                    noctalia::set_wallpaper(&p);
+                });
+                save_ui_state(&self.ui.borrow());
+            }
+            Mode::Layouts => {
+                let id = it.key.clone();
+                std::thread::spawn(move || {
+                    if let Ok(doc) = layouts::load() {
+                        if let Some(l) = doc.layouts.iter().find(|l| l.id == id) {
+                            if let Err(e) = layouts::apply(&doc, l) {
+                                noctalia::notify("dialog-error", "Layout failed", &e);
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        if close {
+            self.hide();
+        } else {
+            self.subtitle.set_text("Applied");
+        }
+    }
+
+    fn hide(&self) {
+        save_ui_state(&self.ui.borrow());
+        self.window.set_visible(false);
+        self.carousel.drop_textures();
+    }
+
+    fn show(self: &Rc<Self>, mode: Mode) {
+        self.carousel.set_accent(accent_from_theme());
+        // (re)load the library: cached entries now, new files in the background
+        let (ready, todo) = library::load();
+        let mut cats: Vec<String> = ready.iter().chain(std::iter::empty()).map(|w| w.category.clone()).collect();
+        cats.extend(todo.iter().map(|t| t.1.clone()));
+        cats.sort();
+        cats.dedup();
+        cats.retain(|c| !c.is_empty());
+        let mut names = vec![String::new()];
+        names.extend(cats.iter().cloned());
+        let labels: Vec<&str> =
+            std::iter::once("All folders").chain(cats.iter().map(|s| s.as_str())).collect();
+        *self.folder_names.borrow_mut() = names.clone();
+        self.folders.set_model(Some(&gtk::StringList::new(&labels)));
+        let cat = self.ui.borrow().category.clone();
+        self.folders.set_selected(names.iter().position(|n| *n == cat).unwrap_or(0) as u32);
+        let mut sorted = ready.clone();
+        sorted.sort_by(|a, b| (&a.category, &a.path).cmp(&(&b.category, &b.path)));
+        *self.walls.borrow_mut() = sorted;
+        let filt = self.ui.borrow().filter.clone();
+        if let Some((_, b)) = self.filter_buttons.iter().find(|(n, _)| *n == filt) {
+            b.set_active(true);
+        }
+        let grid = self.ui.borrow().view == "grid";
+        self.view_btn.set_active(grid);
+        self.play_btn.set_active(slideshow::is_active());
+        if !todo.is_empty() {
+            *self.indexing.borrow_mut() = todo.len();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                library::build(ready, todo, Some(tx));
+            });
+            let u = self.clone();
+            glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
+                let mut got = vec![];
+                let mut closed = false;
+                loop {
+                    match rx.try_recv() {
+                        Ok(w) => got.push(w),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(_) => {
+                            closed = true;
+                            break;
+                        }
+                    }
+                }
+                if !got.is_empty() {
+                    let n = got.len();
+                    {
+                        let mut ws = u.walls.borrow_mut();
+                        ws.extend(got);
+                        ws.sort_by(|a, b| (&a.category, &a.path).cmp(&(&b.category, &b.path)));
+                    }
+                    let left = u.indexing.borrow().saturating_sub(n);
+                    *u.indexing.borrow_mut() = left;
+                    u.refilter(true);
+                }
+                if closed {
+                    *u.indexing.borrow_mut() = 0;
+                    u.update_caption();
+                    return glib::ControlFlow::Break;
+                }
+                glib::ControlFlow::Continue
+            });
+        }
+        if mode == Mode::Wallpapers {
+            self.mode_wall.set_active(true);
+        } else {
+            self.mode_lay.set_active(true);
+        }
+        self.set_mode(mode);
+        self.window.present();
+        self.carousel.grab_focus();
+    }
+}
+
+fn wall_item(w: &Wallpaper) -> Item {
+    let cat = if w.category.is_empty() { "Wallpapers".to_string() } else { w.category.clone() };
+    Item {
+        key: w.path.to_string_lossy().to_string(),
+        title: w.name.clone(),
+        subtitle: format!("{}    ·    {}×{}    ·    {}", cat.to_uppercase(), w.width, w.height, w.colors.join(" + ")),
+        thumb: Some(w.thumb.clone()),
+    }
+}
+
+pub fn run(initial: Mode) -> glib::ExitCode {
+    let app = gtk::Application::builder()
+        .application_id("org.andalus.Studio")
+        .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
+        .build();
+    let ui: Rc<RefCell<Option<Rc<Ui>>>> = Rc::new(RefCell::new(None));
+    let first = Rc::new(std::cell::Cell::new(true));
+    let u2 = ui.clone();
+    app.connect_command_line(move |app, cl| {
+        let args: Vec<String> = cl.arguments().iter().skip(1).map(|a| a.to_string_lossy().to_string()).collect();
+        let mode = match args.first().map(String::as_str) {
+            Some("layouts") => Mode::Layouts,
+            Some("wallpapers") => Mode::Wallpapers,
+            _ => initial,
+        };
+        if args.iter().any(|a| a == "--quit") {
+            app.quit();
+            return glib::ExitCode::SUCCESS;
+        }
+        if first.replace(false) {
+            // stay resident after the window hides: the next shortcut press opens instantly
+            std::mem::forget(app.hold());
+        }
+        if args.iter().any(|a| a == "--daemon") {
+            return glib::ExitCode::SUCCESS; // autostart: wait in the background, show nothing
+        }
+        let existing = u2.borrow().clone();
+        let ui = existing.unwrap_or_else(|| {
+            let u = Ui::build(app);
+            *u2.borrow_mut() = Some(u.clone());
+            u
+        });
+        // same shortcut again while open on the same tab closes it (toggle)
+        if ui.window.is_visible() && *ui.mode.borrow() == mode {
+            ui.hide();
+        } else if ui.window.is_visible() {
+            if mode == Mode::Wallpapers { ui.mode_wall.set_active(true) } else { ui.mode_lay.set_active(true) }
+        } else {
+            ui.show(mode);
+        }
+        glib::ExitCode::SUCCESS
+    });
+    app.run_with_args(&std::env::args().collect::<Vec<_>>())
+}

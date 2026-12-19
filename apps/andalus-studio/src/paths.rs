@@ -1,0 +1,58 @@
+//! XDG locations used by the app.
+use std::env;
+use std::path::PathBuf;
+
+fn home() -> PathBuf {
+    PathBuf::from(env::var_os("HOME").expect("HOME is not set"))
+}
+
+fn xdg(var: &str, fallback: &str) -> PathBuf {
+    match env::var_os(var) {
+        Some(v) if !v.is_empty() => PathBuf::from(v),
+        _ => home().join(fallback),
+    }
+}
+
+pub fn cache_dir() -> PathBuf {
+    xdg("XDG_CACHE_HOME", ".cache").join("andalus-studio")
+}
+pub fn state_dir() -> PathBuf {
+    xdg("XDG_STATE_HOME", ".local/state").join("andalus-studio")
+}
+pub fn data_dir() -> PathBuf {
+    xdg("XDG_DATA_HOME", ".local/share").join("andalus-studio")
+}
+pub fn thumbs_dir() -> PathBuf {
+    cache_dir().join("thumbs")
+}
+pub fn index_file() -> PathBuf {
+    cache_dir().join("index.json")
+}
+/// Layout definitions (shared with the older `desktop-layout` script).
+pub fn layouts_file() -> PathBuf {
+    match env::var_os("DESKTOP_LAYOUTS") {
+        Some(v) => PathBuf::from(v),
+        None => xdg("XDG_CONFIG_HOME", ".config").join("desktop-layouts/layouts.toml"),
+    }
+}
+pub fn layout_state() -> PathBuf {
+    xdg("XDG_STATE_HOME", ".local/state").join("desktop-layouts/current")
+}
+pub fn previews_dir() -> PathBuf {
+    data_dir().join("previews")
+}
+pub fn noctalia_settings() -> PathBuf {
+    xdg("XDG_STATE_HOME", ".local/state").join("noctalia/settings.toml")
+}
+pub fn favorites_file() -> PathBuf {
+    state_dir().join("favorites.json")
+}
+pub fn ui_state_file() -> PathBuf {
+    state_dir().join("ui.json")
+}
+pub fn wallpapers_root() -> PathBuf {
+    match env::var_os("ANDALUS_WALLPAPERS") {
+        Some(v) => PathBuf::from(v),
+        None => xdg("XDG_PICTURES_DIR", "Pictures").join("Wallpapers"),
+    }
+}

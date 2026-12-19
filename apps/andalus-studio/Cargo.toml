@@ -1,0 +1,22 @@
+[package]
+name = "andalus-studio"
+version = "0.1.0"
+edition = "2021"
+description = "Wallpaper carousel and desktop-layout switcher for KDE Plasma + Noctalia"
+license = "MIT"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
+gtk4-layer-shell = "0.6"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "rayon"] }
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

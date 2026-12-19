@@ -62,7 +62,7 @@ smart_auto_hide = true
 reserve_space = false
 start  = ["launcher", "wallpaper", "sysmon", "media"]
 center = ["taskbar"]
-end    = ["tray", "keyboard_layout", "network", "bluetooth", "volume", "notifications", "clock", "control-center"]
+end    = ["tray", "keyboard_layout", "network", "bluetooth", "volume", "clock", "control-center"]
 
 [widget.keyboard_layout]
 type = "keyboard_layout"
@@ -89,6 +89,23 @@ left = "exec qdbus6 org.kde.keyboard /Layouts org.kde.KeyboardLayouts.switchToNe
 
 [widget.clock.actions]
 left = "panel-toggle control-center calendar"
+right = "panel-toggle control-center notifications"   # the bell widget is gone: history lives here
+
+# Bar declutter: icon-only network and volume (no SSID, no %); tray keeps 2 pinned apps inline,
+# everything else goes into the drawer popup (right-click a tray icon -> Pin/Unpin to change which).
+[widget.network]
+type = "network"
+show_label = false
+
+[widget.volume]
+type = "volume"
+show_label = false
+
+[widget.tray]
+type = "tray"
+drawer = true
+pinned = ["discord", "steam"]
+drawer_columns = 3
 
 # Terminal colors follow the wallpaper palette (Ghostty only; KDE/GTK apps stay on kde-material-you-colors).
 [theme.templates]

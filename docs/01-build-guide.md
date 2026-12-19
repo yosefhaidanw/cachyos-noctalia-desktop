@@ -100,8 +100,8 @@ bash   "$REPO/scripts/apply-icon-overrides.sh" # Explorer/Discord/btop icons on 
 bash   "$REPO/scripts/hide-launcher-entries.sh"
 bash   "$REPO/scripts/set-default-apps.sh"
 bash   "$REPO/scripts/apply-brave.sh"          # Brave CLOSED; policies (sudo), Aggressive, extensions, default browser
-bash   "$REPO/scripts/apply-desktop-layouts.sh" # Noctalia running: desktop-layout switcher, 9 layouts, reviewed plugins (docs/09)
-python3 "$REPO/scripts/apply-shortcuts.py"       # includes Win+Alt+L / Win+Alt+Shift+L (desktop layouts)
+bash   "$REPO/scripts/install-andalus-studio.sh" # Noctalia running, needs rust gtk4-layer-shell: Andalus Studio app, 9 layouts, plugins (docs/09)
+python3 "$REPO/scripts/apply-shortcuts.py"       # includes Win+Alt+W wallpapers / Win+Alt+L layouts (Andalus Studio)
 bash   "$REPO/scripts/apply-desktop-menu.sh"   # restarts plasmashell
 gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark
 gsettings set org.gnome.desktop.interface icon-theme klassy-dark
@@ -125,7 +125,7 @@ systemctl --user enable --now noctalia.service
 noctalia msg config-reload
 journalctl --user -b | grep noctalia | grep -E "WRN|ERR"     # must not show "unknown setting/section"
 ```
-Then set the wallpaper **through Noctalia** (Win+Alt+W, or `noctalia msg wallpaper-set <file>`):
+Then set the wallpaper **through Noctalia** (Win+Alt+W = Andalus Studio, or `noctalia msg wallpaper-set <file>`):
 Noctalia → Plasma wallpaper → kde-material-you-colors → KDE colors; Noctalia templates → GTK, Ghostty, Starship.
 
 ### E3. Monitor (hardware-specific — do it in System Settings → Display, not by copying files)

@@ -1,0 +1,33 @@
+# Andalus Studio
+
+Slanted-card wallpaper carousel and desktop-layout switcher for **KDE Plasma (Wayland) + Noctalia**.
+Rust, GTK 4, `gtk4-layer-shell`. Full documentation: [`docs/09-andalus-studio.md`](../../docs/09-andalus-studio.md).
+
+![Layouts](../../docs/images/layouts/overview.jpg)
+
+## Build
+
+```bash
+sudo pacman -S --needed rust gtk4 gtk4-layer-shell ttf-fira-sans
+cargo build --release --locked
+install -Dm755 target/release/andalus-studio ~/.local/bin/andalus-studio
+```
+
+Or run `scripts/install-andalus-studio.sh` from the repo root: it builds, installs launchers,
+autostart, layouts and previews, fits the layouts to your monitor and indexes the wallpapers.
+
+## Source
+
+| File | What |
+|---|---|
+| `src/main.rs` | CLI (`layout …`, `wall …`, `index`, overlay) |
+| `src/app.rs` | layer-shell overlay window, toolbar, keys, single instance |
+| `src/carousel.rs` | custom widget: slanted cards (strip + grid), animation, texture cache |
+| `src/library.rs` | wallpaper scan, parallel thumbnails, colour tags, favourites |
+| `src/layouts.rs` | `layouts.toml` → Noctalia `[desktop_widgets]`, on-demand plugins |
+| `src/noctalia.rs` | `noctalia msg` / `config validate` wrappers |
+| `src/slideshow.rs` | systemd user timer for the slideshow |
+| `src/paths.rs` | XDG paths |
+
+Design ideas (slanted cards, colour filter bar) come from community wallpaper pickers; no code was
+copied. License: MIT.

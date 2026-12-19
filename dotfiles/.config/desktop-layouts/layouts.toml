@@ -4,7 +4,7 @@
 # Widget types: Noctalia built-ins (clock, calendar, sysmon, button, media_player, label,
 # audio_visualizer, fancy_audio_visualizer, sticker, weather, volume) or plugin entries
 # "<author>/<plugin>:<entry>". A layout's `plugins = [...]` are enabled only while it is shown
-# (desktop-layout enables/disables them); noctalia/timer stays enabled so a running timer survives.
+# (they are enabled/disabled on switch).
 output = "DP-3"
 width = 2560
 height = 1440
@@ -166,11 +166,80 @@ time_letter_spacing = 2
 use_24_hour_format = true
 time_character = "-"
 
-# ─────────────────────────────────────────────────────────────── 4. Music
+# ─────────────────────────────────────────────────────────────── 4. Stretched
+[[layout]]
+id = "stretched"
+name = "Stretched"
+description = "A giant compressed clock across the screen, date underneath"
+icon = "preferences-system-time"
+
+[[layout.widget]]
+id = "time"
+type = "clock"
+cx = 1280
+cy = 590
+w = 2300
+h = 1000
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "primary", font_family = "Fira Sans Compressed", shadow = true }
+
+[[layout.widget]]
+id = "date"
+cx = 1280
+type = "clock"
+cy = 1000
+w = 1100
+h = 72
+settings = { background = false, clock_style = "digital", format = "{:%A  ·  %d %B %Y}", color = "on_surface", font_family = "Fira Sans Compressed", shadow = true }
+
+# ─────────────────────────────────────────────────────────────── 5. Now Playing
+[[layout]]
+id = "nowplaying"
+name = "Now Playing"
+description = "Big album art, plain synced lyrics, a spectrum along the bottom edge"
+icon = "media-playback-start"
+plugins = ["noctalia/lyrics"]   # runs only while this layout is shown
+
+[[layout.widget]]
+id = "media"
+type = "media_player"
+cx = 1280
+cy = 560
+w = 560
+h = 720
+settings = { background = true, background_opacity = 0.35, background_radius = 32, background_padding = 24, layout = "vertical", album_art_background = true, album_art_blur = 48, audio_visualizer = false, hide_when_no_media = false, font_family = "Inter Display", shadow = true }
+
+[[layout.widget]]
+id = "lyrics"
+type = "noctalia/lyrics:desktop"
+cx = 1280
+cy = 1065
+w = 1300
+h = 150
+settings = { background = false, line_count = 3, font_size = 26, width = 1300, shadow = true, hide_when_no_media = true }
+
+[[layout.widget]]
+id = "spectrum"
+type = "audio_visualizer"
+cx = 1280
+cy = 1320
+w = 2560
+h = 240
+settings = { background = false, bands = 96, mirrored = false, centered = false, show_wave = false, show_when_idle = false, color_1 = "primary", color_2 = "secondary" }
+
+[[layout.widget]]
+id = "time"
+type = "clock"
+cx = 230
+cy = 110
+w = 300
+h = 92
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+
+# ─────────────────────────────────────────────────────────────── 6. Music
 [[layout]]
 id = "music"
 name = "Music"
-description = "Clock inside an audio-reactive ring, synced lyrics, player"
+description = "A large audio-reactive ring in the middle of the screen, clock inside"
 icon = "audio-x-generic"
 plugins = ["noctalia/lyrics"]   # runs only while this layout is shown
 
@@ -178,72 +247,37 @@ plugins = ["noctalia/lyrics"]   # runs only while this layout is shown
 id = "rings"
 type = "fancy_audio_visualizer"
 cx = 1280
-cy = 520
-w = 900
-h = 900
-settings = { visualization_mode = "bars_rings", sensitivity = 1.6, rotation_speed = 0.3, bar_width = 0.6, ring_opacity = 0.7, inner_diameter = 0.9, bloom_intensity = 0.6, fade_when_idle = false }
+cy = 690
+w = 1240
+h = 1240
+settings = { visualization_mode = "bars_rings", sensitivity = 1.5, rotation_speed = 0.25, bar_width = 0.55, ring_opacity = 0.8, inner_diameter = 0.9, bloom_intensity = 0.7, fade_when_idle = false }
 
 [[layout.widget]]
 id = "time"
 type = "clock"
 cx = 1280
-cy = 500
-w = 290
-h = 100
+cy = 660
+w = 440
+h = 150
 settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "date"
 type = "clock"
 cx = 1280
-cy = 568
-w = 260
-h = 34
-settings = { background = false, clock_style = "digital", format = "{:%a %d %b}", color = "primary", font_family = "Inter Display", shadow = true }
+cy = 758
+w = 400
+h = 46
+settings = { background = false, clock_style = "digital", format = "{:%A %d %B}", color = "primary", font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "lyrics"
 type = "noctalia/lyrics:desktop"
-cx = 1280
-cy = 1015
-w = 1100
+cx = 2150
+cy = 1250
+w = 700
 h = 150
-settings = { background = false, line_count = 3, font_size = 26, width = 1100, shadow = true, hide_when_no_media = true }
-
-[[layout.widget]]
-id = "media"
-type = "media_player"
-cx = 1280
-cy = 1230
-w = 660
-h = 140
-settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
-
-# ─────────────────────────────────────────────────────────────── 5. Cookie
-[[layout]]
-id = "cookie"
-name = "Cookie"
-description = "Playful Material-You analog clock with calendar"
-icon = "clock"
-plugins = ["imkruma/cookie-clock"]   # runs only while this layout is shown
-
-[[layout.widget]]
-id = "cookie"
-type = "imkruma/cookie-clock:clock"
-cx = 2060
-cy = 470
-w = 560
-h = 560
-settings = { background = false, sides = 9, showSeconds = true, dialStyle = "dots", hourHandStyle = "classic", minuteHandStyle = "medium", secondHandStyle = "dot", dateStyle = "bubble" }
-
-[[layout.widget]]
-id = "calendar"
-type = "calendar"
-cx = 2060
-cy = 1030
-w = 440
-h = 380
-settings = { background = true, background_opacity = 0.45, background_radius = 28, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
+settings = { background = false, line_count = 3, font_size = 24, width = 700, shadow = true, hide_when_no_media = true }
 
 [[layout.widget]]
 id = "media"
@@ -252,9 +286,9 @@ cx = 420
 cy = 1250
 w = 620
 h = 150
-settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
+settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
 
-# ─────────────────────────────────────────────────────────────── 6. Quran
+# ─────────────────────────────────────────────────────────────── 7. Quran
 [[layout]]
 id = "quran"
 name = "Quran"
@@ -288,58 +322,6 @@ cy = 640
 w = 1100
 h = 500
 settings = { refresh_interval = 30, show_translation = true, translation_edition = "ar.muyassar" }
-
-# ─────────────────────────────────────────────────────────────── 7. Focus
-[[layout]]
-id = "focus"
-name = "Focus"
-description = "Pomodoro timer (25/5) with clock and calendar"
-icon = "chronometer"
-
-[[layout.widget]]
-id = "time"
-type = "clock"
-cx = 1280
-cy = 250
-w = 420
-h = 130
-settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
-
-[[layout.widget]]
-id = "timer"
-type = "noctalia/timer:desktop"
-cx = 1280
-cy = 560
-w = 640
-h = 300
-settings = { color = "primary", show_progress = true }
-
-[[layout.widget]]
-id = "btn-focus"
-type = "button"
-cx = 1170
-cy = 780
-w = 200
-h = 64
-settings = { background = true, command = "noctalia msg plugin noctalia/timer:timer all start 25", glyph = "brain", label = "Focus 25", variant = "primary" }
-
-[[layout.widget]]
-id = "btn-break"
-type = "button"
-cx = 1390
-cy = 780
-w = 200
-h = 64
-settings = { background = true, command = "noctalia msg plugin noctalia/timer:timer all start 5", glyph = "coffee", label = "Break 5", variant = "default" }
-
-[[layout.widget]]
-id = "calendar"
-type = "calendar"
-cx = 2340
-cy = 1120
-w = 380
-h = 340
-settings = { background = true, background_opacity = 0.45, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
 
 # ─────────────────────────────────────────────────────────────── 8. Dashboard
 [[layout]]

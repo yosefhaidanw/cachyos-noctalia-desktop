@@ -23,7 +23,7 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/06-fortnite-eac-optional.md` | Fortnite / EAC Linux v2 on CachyOS (eac-setup, bootloader matrix, GIGABYTE notes) |
 | `docs/07-windows-side.md` | Windows Bluetooth + Fast Startup steps (done by the user in Windows) |
 | `docs/08-dual-boot-stability.md` | Secure Boot surprises, disappearing disks, Bluetooth pairing in dual boot |
-| `docs/09-desktop-layouts.md` | nine desktop-widget layouts on Win+Alt+L: designs, switcher, reviewed plugins |
+| `docs/09-andalus-studio.md` | **Andalus Studio** (own Rust app): slanted wallpaper carousel on Win+Alt+W, nine desktop-widget layouts on Win+Alt+L, reviewed plugins |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |
@@ -44,8 +44,7 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `apply-icon-overrides.sh` | no | Windows 11 Explorer / Fluent icons layered on klassy-dark |
 | `download-wallpapers.sh` | no | 13-category wallpaper library (~1.2 GB) |
 | `verify.sh` | no | read-only pass/fail checklist of the finished desktop |
-| `apply-desktop-layouts.sh` | no | install `desktop-layout` (Win+Alt+L), the 9 layouts and their plugins |
-| `desktop-layout.py` | no | the layout switcher itself (installed as `~/.local/bin/desktop-layout`) |
+| `install-andalus-studio.sh` | no | build + install Andalus Studio (`apps/andalus-studio`), the 9 layouts, their plugins, the wallpaper index |
 
 ## Third-party sources
 Noctalia (noctalia-dev/noctalia), Darkly, Klassy, kde-material-you-colors, Win11 icon theme

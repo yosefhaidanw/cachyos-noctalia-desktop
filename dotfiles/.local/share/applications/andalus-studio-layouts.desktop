@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Previous Desktop Layout
-Exec=desktop-layout prev
+Name=Andalus Studio: Layouts
+Exec=andalus-studio layouts
 Icon=preferences-desktop-wallpaper
 NoDisplay=true
 X-KDE-GlobalAccel-CommandShortcut=true

@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=Andalus Studio
+GenericName=Wallpapers and desktop layouts
+Comment=Slanted wallpaper carousel and desktop-layout switcher (Win+Alt+W / Win+Alt+L)
+Exec=andalus-studio wallpapers
+Icon=preferences-desktop-wallpaper
+Categories=Settings;DesktopSettings;
+Keywords=wallpaper;background;widgets;layout;theme;
+Actions=wallpapers;layouts;random;
+
+[Desktop Action wallpapers]
+Name=Wallpapers
+Exec=andalus-studio wallpapers
+
+[Desktop Action layouts]
+Name=Desktop layouts
+Exec=andalus-studio layouts
+
+[Desktop Action random]
+Name=Random wallpaper
+Exec=andalus-studio wall random

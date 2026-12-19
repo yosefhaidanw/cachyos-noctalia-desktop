@@ -22,12 +22,14 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
 - **Bar `main`**: bottom, floating (margin edge 8, ends 12 %), thickness 52, content scale 1.25,
   radius 16, opacity 0.85, shadow, capsules.
   - start: launcher, wallpaper, sysmon, media — center: **taskbar** (icon scale 1.7, colored icons, spacing 6)
-  - end: tray, keyboard layout (short), network, bluetooth, volume, notifications, clock, control-center
+  - end: tray (drawer; pinned discord, steam — right-click an icon → Pin/Unpin), keyboard layout (short),
+    network (icon only), bluetooth, volume (icon only), clock, control-center. No notifications icon:
+    right-click the clock = Control Center → Notifications (history)
   - **auto-hide**: `auto_hide = true`, `smart_auto_hide = true` (visible on an empty desktop, hidden
     over windows, reveals at the bottom edge), `reserve_space = false` → maximized windows use the
     full 1440 px. (`auto_hide_reserve_space` is a *different* key and does not remove the gap.)
   - Click actions: keyboard layout → `qdbus6 org.kde.keyboard /Layouts …switchToNextLayout`;
-    clock → control center calendar; sysmon → `missioncenter`.
+    clock → control center calendar (right-click: notifications); sysmon → `missioncenter`.
 - OSD: vertical, center-right (Plasma OSD disabled in plasmarc).
 - Notifications: `[notification]` (singular!) `position = "bottom_right"`, `max_visible = 3`,
   `group_by_app = true`, `show_app_name = true`.
@@ -38,9 +40,9 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
   under it one row of pill gauges (horizontal, opacity 0.45, radius 32) CPU %, CPU °C, GPU %, RAM %
   plus a square "Mission Center" icon button (`missioncenter`); calendar bottom-right (glass);
   media player bottom-left (hidden when nothing plays, album-art background, visualizer).
-  This is the default of nine **desktop layouts** switched with **Win+Alt+L** / **Win+Alt+Shift+L**
-  (launcher: "Desktop Layouts"): Lock Screen, ClearClock, Mond, Music, Cookie, Quran, Focus,
-  Dashboard, Clean — full definition, plugins and review in `docs/09-desktop-layouts.md`.
+  This is the default of nine **desktop layouts** picked in **Andalus Studio** with **Win+Alt+L**:
+  Lock Screen, ClearClock, Mond, Stretched, Now Playing, Music, Quran, Dashboard, Clean — full
+  definition, plugins and review in `docs/09-andalus-studio.md`.
   Edit by hand: **Win+Alt+E** (toggles the editor; `noctalia msg desktop-widgets-toggle-edit`).
   Positions are for 2560x1440 output DP-3 — adapt `output`/`cx`/`cy` on another monitor.
 - Templates: builtin ghostty, gtk3, gtk4; community starship.
@@ -67,7 +69,7 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
 Shown: New ▸, Paste, sort/icon options, Open Terminal (Ghostty), Display Settings, Configure Desktop.
 Hidden: Add Widgets, Enter Edit Mode, Add Panel, Activities, Run Command, Lock, Log Out,
 Configure Shortcuts, Remove, **Change Wallpaper** (Plasma's dialog bypasses Noctalia's color chain —
-change wallpapers only with Win+Alt+W).
+change wallpapers only with Win+Alt+W = Andalus Studio).
 
 ## 5. File explorer — Thunar (shown as "File Explorer")
 - Local override `~/.local/share/applications/thunar.desktop`: `Name=File Explorer`, extra keywords
@@ -149,8 +151,8 @@ privacy extensions: each one adds fingerprint surface and breakage; uBO + Privac
 | Win+Space | Next keyboard layout (us/ara) | Win+Shift+S | Region screenshot |
 | Print | Spectacle | Ctrl+Shift+Esc | Mission Center |
 | Ctrl+Alt+T | Ghostty | Ctrl+` | Ghostty quick terminal |
-| Win+Alt+W | Wallpaper picker (changes the whole theme) | Win+Alt+E | Edit desktop widgets |
-| Win+Alt+L | Next desktop layout | Win+Alt+Shift+L | Previous desktop layout |
+| Win+Alt+W | Andalus Studio wallpapers (changes the whole theme) | Win+Alt+E | Edit desktop widgets |
+| Win+Alt+L | Andalus Studio desktop layouts | | |
 Disabled on purpose: KWin "Peek at Desktop" (hid Noctalia), Quick Tile Top/Bottom, Plasma launcher on Meta,
 Klipper on Meta+V.
 
