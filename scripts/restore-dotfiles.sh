@@ -11,7 +11,7 @@ files=(
   .config/noctalia/config.toml
   .config/gtk-3.0/gtk.css .config/gtk-3.0/window-controls.css .config/gtk-3.0/thunar-caelestia.css .config/gtk-3.0/settings.ini
   .config/gtk-4.0/gtk.css .config/gtk-4.0/window-controls.css .config/gtk-4.0/settings.ini
-  .config/ghostty/config .config/starship.toml .config/fish/config.fish
+  .config/ghostty/config .config/MangoHud/MangoHud.conf .config/starship.toml .config/fish/config.fish
   .config/fontconfig/conf.d/60-arabic-naskh.conf
   .config/Thunar/uca.xml .config/Thunar/accels.scm
   .config/kde-material-you-colors/config.conf .config/autostart/kde-material-you-colors.desktop
