@@ -94,13 +94,17 @@ Ctrl+Shift+Z zoom, Ctrl+Shift+R reload. Prompt: starship `catppuccin-powerline` 
 | System monitor | Mission Center | | Screenshots | Spectacle |
 | Packages | Shelly | | Updates | Cachy-Update (tray) |
 | Disk usage | Filelight ("Disk Usage (Filelight)") | | Settings | System Settings (kept, styled) |
-| Messaging | ZapZap (WhatsApp, Flathub) | | | |
+| Messaging | WhatsApp (Brave app / PWA) | | | |
 
 Removed duplicates: Dolphin, Gwenview, Haruna/mpvqt, Konsole, Alacritty, COSMIC Files,
 Plasma System Monitor, CachyOS Package Installer.
-WhatsApp: Meta ships no Linux client. ZapZap (`com.rtosta.zapzap`, Flathub verified, GPL-3.0, 1M+ installs)
-wraps official WhatsApp Web in Qt WebEngine with a KDE tray icon and notifications, sandboxed to
-Documents/Pictures/Downloads. Pinned in the Noctalia taskbar. Log in: phone → Linked devices → Link a device.
+WhatsApp: Meta ships no Linux client, and every "desktop" wrapper (ZapZap, WasIstLos, Whatsie…) is
+third-party code that can read decrypted messages. So WhatsApp Web is a Brave app (PWA): official code only,
+Chromium sandbox, Brave's fast security updates. Installed by policy `WebAppInstallForceList`
+(`brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default.desktop`, renamed "WhatsApp"), own window and taskbar icon,
+notifications pre-allowed (`NotificationsAllowedForUrls`), autostart (`~/.config/autostart/whatsapp.desktop`),
+pinned in Noctalia. Closing the window stops notifications (background mode is off). Dark theme: WhatsApp
+Settings → Chats → Theme. Log in: phone → Linked devices → Link a device.
 Firefox is not installed (Brave is the only browser).
 
 Hidden from the launcher (still installed): see `packages/hidden-launcher-entries.txt`
@@ -118,6 +122,7 @@ Hidden from the launcher (still installed): see `packages/hidden-launcher-entrie
 | Shields | Trackers & ads: **Aggressive** (profile setting); fingerprinting protection on; HTTPS upgrade **Strict**; referrers capped to strict |
 | Cookies | Third-party cookies **blocked** (policy). "Forget me when I close this site" left per-site (global = logged out everywhere) |
 | Privacy | Global Privacy Control **on** (the "do not sell/share my data" signal); De-AMP; bounce-tracking (debouncing); tracking-query-parameter stripping; language-fingerprint protection |
+| WhatsApp | Installed as an app window (PWA) by policy; notifications allowed for web.whatsapp.com |
 | Network | WebRTC = default public interface only (hides local IP, calls still work); no background mode |
 | Extensions | uBlock Origin (MV2, Brave-hosted: enable at brave://settings/extensions/v2), Privacy Badger (EFF), Consent-O-Matic (Aarhus University, EU-stars icon: answers cookie pop-ups with "necessary only") |
 

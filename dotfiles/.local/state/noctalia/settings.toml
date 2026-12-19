@@ -299,4 +299,4 @@ fill_mode = "center"
     path = "/home/akrab/Pictures/Wallpapers/Nature/a_close_up_of_a_plant.jpg"
 
 [widget.taskbar]
-pinned = [ "thunar", "com.anthropic.Claude", "discord", "com.rtosta.zapzap" ]
+pinned = [ "thunar", "com.anthropic.Claude", "discord", "brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default" ]

@@ -59,12 +59,8 @@ Keep: System Settings (`systemsettings`, required by plasma-desktop), Kate, Ark,
 Keep `mpv` only if another installed package depends on it.
 Firefox is removed on purpose: Brave is the only browser (Phase E, `apply-brave.sh`).
 
-### B4. WhatsApp (Flathub, sandboxed)
-```bash
-sudo flatpak install -y flathub com.rtosta.zapzap
-```
-ZapZap: verified on Flathub, GPL-3.0, Qt/Wayland, KDE tray. Meta ships no Linux client; ZapZap wraps
-official WhatsApp Web. Sandbox access: Documents, Pictures, Downloads only.
+### B4. WhatsApp
+No package: `apply-brave.sh` (Phase E) installs WhatsApp Web as a Brave app (PWA) through policy.
 
 ## Phase C — Icons and wallpapers
 

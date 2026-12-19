@@ -10,6 +10,8 @@
 #     Privacy Badger, Consent-O-Matic. uBlock Origin is MV2 and is NOT on the Web Store anymore:
 #     enable it by hand at brave://settings/extensions/v2 (Brave hosts it).
 #  4. Brave = default browser.
+#  5. WhatsApp as a Brave app (PWA, policy WebAppInstallForceList; app-id is derived from the URL so it
+#     is the same on every machine): renamed "WhatsApp", menu metadata, autostart at login.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 prof="$HOME/.config/BraveSoftware/Brave-Browser"
@@ -37,4 +39,14 @@ else
   echo "No Brave profile yet: start Brave once, close it, and re-run for the Aggressive setting."
 fi
 for m in x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml; do xdg-mime default brave-browser.desktop "$m"; done
+wa="brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default"; waf="$HOME/.local/share/applications/$wa.desktop"
+if [ -f "$waf" ]; then
+  sed -i 's/^Name=WhatsApp Web$/Name=WhatsApp/' "$waf"
+  grep -q '^GenericName=' "$waf" || printf 'GenericName=Messenger\nComment=WhatsApp (Brave app window)\nCategories=Network;InstantMessaging;Chat;\nKeywords=chat;messages;whatsapp web;\nStartupNotify=true\n' >> "$waf"
+  mkdir -p "$HOME/.config/autostart"; cp "$waf" "$HOME/.config/autostart/whatsapp.desktop"
+  echo 'X-KDE-autostart-after=panel' >> "$HOME/.config/autostart/whatsapp.desktop"
+  kbuildsycoca6 >/dev/null 2>&1 || true
+else
+  echo "WhatsApp app not installed yet: start Brave, wait ~1 min, close it, re-run this script."
+fi
 echo "Done. Start Brave, then: brave://settings/extensions/v2 -> enable uBlock Origin; check brave://policy."
