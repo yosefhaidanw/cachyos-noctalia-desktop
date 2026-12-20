@@ -201,6 +201,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                 }
             });
             g.add(&sw);
+            g.add(&crate::apply_view::aur_guide(&plan.aur, false));
             body.append(&g);
         }
         if !plan.webapps.is_empty() {

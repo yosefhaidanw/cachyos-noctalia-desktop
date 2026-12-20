@@ -1,5 +1,7 @@
 //! `--screenshot <file>`: render the window itself to a PNG once nothing is loading, then quit.
-//! Only the app's own window is captured (no screen grab).
+//! Only the app's own window is captured (no screen grab). `ANDALUS_STUDIO_SHOT_AT=<ms>` takes it
+//! at that moment instead, busy or not (the Apply page mid-run); `ANDALUS_STUDIO_SHOT_SCROLL=<px>`
+//! scrolls the page down that far first (to look at the lower part of a long page).
 use crate::studio::Studio;
 use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
@@ -8,6 +10,8 @@ use std::time::{Duration, Instant};
 pub fn when_idle(st: &Rc<Studio>, path: String) {
     let start = Instant::now();
     let idle_since = std::cell::Cell::new(None::<Instant>);
+    let scrolled = std::cell::Cell::new(false);
+    let at = std::env::var("ANDALUS_STUDIO_SHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).map(Duration::from_millis);
     let st = st.clone();
     // the real pointer may rest over the window while it is shown: no hover states in the picture
     st.win.set_can_target(false);
@@ -19,7 +23,17 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             idle_since.set(Some(now));
         }
         let settled = idle_since.get().is_some_and(|t| now.duration_since(t) > Duration::from_millis(1200));
-        if (settled && start.elapsed() > Duration::from_millis(1500)) || start.elapsed() > Duration::from_secs(120) {
+        let due = match at {
+            Some(t) => start.elapsed() >= t,
+            None => (settled && start.elapsed() > Duration::from_millis(1500)) || start.elapsed() > Duration::from_secs(120),
+        };
+        let scroll = std::env::var("ANDALUS_STUDIO_SHOT_SCROLL").ok().and_then(|v| v.parse::<f64>().ok());
+        if due && scroll.is_some() && !scrolled.get() {
+            scrolled.set(true);
+            scroll_all(st.win.upcast_ref(), scroll.unwrap_or(0.0));
+            return glib::ControlFlow::Continue;
+        }
+        if due {
             match capture(st.win.upcast_ref(), &path) {
                 Ok(()) => println!("{path}"),
                 Err(e) => eprintln!("andalus-hub: screenshot: {e}"),
@@ -45,4 +59,17 @@ pub fn capture(w: &gtk::Widget, path: &str) -> Result<(), String> {
     let renderer = native.renderer().ok_or("no renderer")?;
     let tex: gdk::Texture = renderer.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, width as f32, height as f32)));
     tex.save_to_png(path).map_err(|e| e.to_string())
+}
+
+/// Scroll every scrolled window under `w` down by `px` (as far as it goes).
+fn scroll_all(w: &gtk::Widget, px: f64) {
+    if let Some(sc) = w.downcast_ref::<gtk::ScrolledWindow>() {
+        let a = sc.vadjustment();
+        a.set_value(px.min(a.upper() - a.page_size()).max(0.0));
+    }
+    let mut c = w.first_child();
+    while let Some(ch) = c {
+        scroll_all(&ch, px);
+        c = ch.next_sibling();
+    }
 }

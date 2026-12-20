@@ -244,10 +244,18 @@ pub fn chips(items: &[String], kind: &str) -> adw::WrapBox {
 
 thread_local! {
     /// desktop-file name and Name= (lowercase) to its Icon=, read once
-    static DESKTOP_ICONS: std::cell::OnceCell<std::collections::HashMap<String, String>> = const { std::cell::OnceCell::new() };
+    static DESKTOP_ICONS: std::cell::OnceCell<std::rc::Rc<std::collections::HashMap<String, String>>> = const { std::cell::OnceCell::new() };
+    /// app id -> the icon found for it (the apps page asks for hundreds, again on every filter)
+    static APP_ICONS: std::cell::RefCell<std::collections::HashMap<String, Option<String>>> = std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-fn desktop_icons() -> std::collections::HashMap<String, String> {
+/// After an apply: icons of newly installed apps are looked up again.
+pub fn forget_app_icons() {
+    APP_ICONS.with(|c| c.borrow_mut().clear());
+}
+
+/// Shared, not copied: this map has an entry per installed desktop file.
+fn desktop_icons() -> std::rc::Rc<std::collections::HashMap<String, String>> {
     DESKTOP_ICONS.with(|c| {
         c.get_or_init(|| {
             let mut m = std::collections::HashMap::new();
@@ -287,7 +295,7 @@ fn desktop_icons() -> std::collections::HashMap<String, String> {
                     }
                 }
             }
-            m
+            std::rc::Rc::new(m)
         })
         .clone()
     })
@@ -296,6 +304,15 @@ fn desktop_icons() -> std::collections::HashMap<String, String> {
 /// The real icon of a catalog app: its `icon` name, then the Icon= of its installed desktop file,
 /// then common variants of its id and packages. None when nothing on this PC has one.
 pub fn resolve_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
+    if let Some(hit) = APP_ICONS.with(|c| c.borrow().get(&app.id).cloned()) {
+        return hit;
+    }
+    let found = find_app_icon(app);
+    APP_ICONS.with(|c| c.borrow_mut().insert(app.id.clone(), found.clone()));
+    found
+}
+
+fn find_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
     let theme = gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d))?;
     let has = |n: &str| !n.is_empty() && (theme.has_icon(n) || (n.starts_with('/') && std::path::Path::new(n).is_file()));
     if has(&app.icon) {
@@ -449,7 +466,9 @@ pub fn launch(st: &crate::studio::Studio, prog: &str) {
 /// sentences: a left-to-right isolate (U+2066 … U+2069). Unchanged in English.
 pub fn ltr(text: &str) -> String {
     if crate::i18n::is_arabic() {
-        format!("\u{2066}{text}\u{2069}")
+        // the marks inside the isolate keep neutral ends ("(default=1)") left to right where the
+        // isolate itself is not honoured
+        format!("\u{2066}\u{200e}{text}\u{200e}\u{2069}")
     } else {
         text.to_string()
     }

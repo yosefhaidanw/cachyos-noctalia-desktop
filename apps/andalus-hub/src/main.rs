@@ -3,14 +3,17 @@
 //!   andalus-hub                         the wizard on first run, the control center afterwards
 //!   andalus-hub --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system desktop review apply done | dashboard
-//!                                          center-apps tweaks history profiles
+//!                                          center-apps tweaks history profiles eac
 //!   andalus-hub --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-hub --preset <id>           preselect a catalog preset in the wizard (repeatable)
 //!   andalus-hub --screenshot <file.png> render the window to a PNG once it is idle, then quit
 //!   andalus-hub --size <W>x<H>          window size
 //!
 //! ANDALUS_STUDIO_FAKE_APPLY=1 makes the Apply page play a simulated event stream instead of
-//! calling pkexec, paru or the user steps (`=fail` also simulates one failing step).
+//! calling pkexec, paru or the user steps; the value may also contain `fail` (one step fails),
+//! `slow` (about real-world pacing) and `aur` (adds an AUR step), e.g. `slow-aur-fail`.
+//! ANDALUS_STUDIO_SHOT_AT=<ms> takes the --screenshot at that moment (mid-run);
+//! ANDALUS_STUDIO_SHOT_SCROLL=<px> scrolls the page down first.
 mod apply_view;
 mod choices;
 mod config;
@@ -36,7 +39,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "drivers", "gaming", "apps", "system", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "history", "profiles",
+    "welcome", "preflight", "drivers", "gaming", "apps", "system", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "history", "profiles", "eac",
 ];
 
 fn help() -> String {

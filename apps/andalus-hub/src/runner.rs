@@ -5,7 +5,7 @@
 //! item never stops the rest. With `ANDALUS_STUDIO_FAKE_APPLY=1` the same steps are listed but a
 //! simulated event stream is played instead (nothing is run; `=fail` makes one step fail).
 use andalus_core::apply::{self, Undo, Work};
-use andalus_core::job::{Event, Job};
+use andalus_core::job::{Event, Job, RootOp};
 use andalus_core::plan::Plan;
 use andalus_core::profile::Profile;
 use andalus_core::system::have;
@@ -22,19 +22,29 @@ pub enum StepState {
     Failed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Section {
-    System,
+/// The phases the Apply page groups the steps into, in the order they are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Phase {
+    Snapshot,
+    Update,
+    Packages,
     Aur,
-    Web,
-    User,
+    Settings,
+    Desktop,
 }
+
+pub const PHASES: &[Phase] = &[Phase::Snapshot, Phase::Update, Phase::Packages, Phase::Aur, Phase::Settings, Phase::Desktop];
 
 #[derive(Debug, Clone)]
 pub struct StepInfo {
     pub key: String,
-    pub section: Section,
-    pub label: String,
+    pub phase: Phase,
+    /// what it does, in words
+    pub title: String,
+    /// the technical line (packages, unit, file)
+    pub detail: String,
+    /// a rough duration, seconds
+    pub estimate: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -48,23 +58,83 @@ pub enum Msg {
     Finished { failures: usize },
 }
 
+/// A tweak's name and whether it belongs to the desktop (its category), for the step titles.
+pub type TweakNames = std::collections::HashMap<String, (String, bool)>;
+
 pub enum Task {
-    Apply { work: Box<Work>, plan: Box<Plan>, profile: Profile, setup: bool },
+    Apply { work: Box<Work>, plan: Box<Plan>, profile: Profile, setup: bool, names: TweakNames },
     Undo { run: String, undo: Undo },
 }
 
+/// `ANDALUS_STUDIO_FAKE_APPLY`: `1` plays the steps, `fail` makes one fail, `slow` / `slow-fail`
+/// take about real-world time per step (for looking at the page mid-run); with `aur` in the value
+/// two AUR packages are added when the plan has none. Combine: `slow-aur-fail`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fake {
-    Ok,
-    Fail,
+pub struct Fake {
+    pub fail: bool,
+    pub slow: bool,
+    pub aur: bool,
 }
 
 pub fn fake_mode() -> Option<Fake> {
-    match std::env::var("ANDALUS_STUDIO_FAKE_APPLY").ok()?.as_str() {
+    let v = std::env::var("ANDALUS_STUDIO_FAKE_APPLY").ok()?;
+    match v.as_str() {
         "" | "0" => None,
-        "fail" => Some(Fake::Fail),
-        _ => Some(Fake::Ok),
+        v => Some(Fake { fail: v.contains("fail"), slow: v.contains("slow"), aur: v.contains("aur") }),
     }
+}
+
+/// A rough build time for an AUR package, seconds (low, high): repackaged binaries are quick,
+/// a few well-known source builds take minutes.
+pub fn aur_estimate(pkg: &str) -> (u32, u32) {
+    const HEAVY: &[(&str, u32, u32)] = &[
+        ("pcsx2", 900, 2400),
+        ("cemu", 600, 1500),
+        ("azahar", 600, 1500),
+        ("aseprite", 600, 1200),
+        ("klassy", 240, 600),
+        ("parabolic", 300, 900),
+        ("ludusavi", 300, 900),
+        ("ttf-ms-win11-auto", 300, 900),
+        ("vesktop", 180, 480),
+        ("rclone-browser", 120, 300),
+        ("bottles", 60, 240),
+        ("gpu-screen-recorder-gtk", 60, 180),
+    ];
+    const PREBUILT: &[&str] = &[
+        "google-chrome", "spotify", "zoom", "wps-office", "jetbrains-toolbox", "masterpdfeditor", "plex-desktop",
+        "bitwig-studio", "game-devices-udev", "ttf-amiri", "papirus-folders", "zapzap", "quickemu",
+    ];
+    if let Some((_, lo, hi)) = HEAVY.iter().find(|(n, _, _)| *n == pkg) {
+        return (*lo, *hi);
+    }
+    if pkg.ends_with("-bin") || pkg.ends_with("-appimage") || PREBUILT.contains(&pkg) {
+        return (20, 90);
+    }
+    (120, 600)
+}
+
+/// The whole AUR step (low, high), seconds, with time for the questions in the terminal.
+pub fn aur_total(pkgs: &[String]) -> (u32, u32) {
+    pkgs.iter().map(|p| aur_estimate(p)).fold((60, 120), |(a, b), (l, h)| (a + l, b + h))
+}
+
+fn root_step(i: usize, op: &RootOp, names: &TweakNames) -> StepInfo {
+    use crate::i18n::{tr, trf};
+    let (phase, title, detail, estimate): (Phase, String, String, u32) = match op {
+        RootOp::Snapshot { description } => (Phase::Snapshot, tr("ap.t_snapshot").into(), format!("snapper · {}", crate::widgets::ltr(description)), 8),
+        RootOp::Upgrade => (Phase::Update, tr("ap.t_upgrade").into(), "pacman -Syu".into(), 150),
+        RootOp::Install { packages } => (Phase::Packages, trf("ap.t_install", &[&packages.len()]), crate::widgets::ltr(&packages.join(" ")), 20 + 4 * packages.len() as u32),
+        RootOp::Remove { packages } => (Phase::Packages, trf("ap.t_remove", &[&packages.len()]), crate::widgets::ltr(&packages.join(" ")), 8 + packages.len() as u32),
+        RootOp::Flatpak { apps } => (Phase::Packages, trf("ap.t_flatpak", &[&apps.len()]), crate::widgets::ltr(&apps.join(" ")), 30 + 45 * apps.len() as u32),
+        RootOp::Drivers => (Phase::Packages, tr("ap.t_drivers").into(), "chwd --autoconfigure".into(), 60),
+        RootOp::TweakFile { tweak, .. } => {
+            let (name, desktop) = names.get(tweak).cloned().unwrap_or_else(|| (tweak.clone(), false));
+            (if desktop { Phase::Desktop } else { Phase::Settings }, name, crate::i18n::tx(&op.text()), 1)
+        }
+        _ => (Phase::Settings, crate::i18n::tx(&op.text()), String::new(), 3),
+    };
+    StepInfo { key: format!("root:{i}"), phase, title, detail, estimate }
 }
 
 impl Task {
@@ -84,29 +154,43 @@ impl Task {
 
     /// Every step, in the order it runs.
     pub fn steps(&self) -> Vec<StepInfo> {
-        let mut v: Vec<StepInfo> = self
-            .job()
-            .ops
-            .iter()
-            .enumerate()
-            .map(|(i, o)| StepInfo { key: format!("root:{i}"), section: Section::System, label: crate::i18n::tx(&o.text()) })
-            .collect();
+        let empty = TweakNames::new();
+        let names = match self {
+            Task::Apply { names, .. } => names,
+            Task::Undo { .. } => &empty,
+        };
+        let mut v: Vec<StepInfo> = self.job().ops.iter().enumerate().map(|(i, o)| root_step(i, o, names)).collect();
         match self {
             Task::Apply { work, .. } => {
                 if !work.aur.is_empty() {
-                    v.push(StepInfo { key: "aur".into(), section: Section::Aur, label: crate::widgets::ltr(&format!("paru -S --needed {}", work.aur.join(" "))) });
+                    let (lo, hi) = aur_total(&work.aur);
+                    v.push(StepInfo {
+                        key: "aur".into(),
+                        phase: Phase::Aur,
+                        title: crate::i18n::trf("ap.t_aur", &[&work.aur.len()]),
+                        detail: crate::widgets::ltr(&work.aur.join(" ")),
+                        estimate: (lo + hi) / 2,
+                    });
                 }
                 for (id, name, url) in &work.webapps {
-                    v.push(StepInfo { key: format!("web:{id}"), section: Section::Web, label: crate::widgets::ltr(&format!("{name} ({url})")) });
+                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Packages, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2 });
                 }
                 for (i, s) in work.user.iter().enumerate() {
-                    v.push(StepInfo { key: format!("user:{i}"), section: Section::User, label: crate::i18n::tx(&s.action.text()) });
+                    let (name, desktop) = names.get(&s.tweak).cloned().unwrap_or_else(|| (s.tweak.clone(), false));
+                    let estimate = if matches!(s.action, andalus_core::tweaks::Action::Task { .. }) { 20 } else { 1 };
+                    v.push(StepInfo {
+                        key: format!("user:{i}"),
+                        phase: if desktop { Phase::Desktop } else { Phase::Settings },
+                        title: name,
+                        detail: crate::i18n::tx(&s.action.text()),
+                        estimate,
+                    });
                 }
             }
             Task::Undo { undo, .. } => {
                 for (i, e) in undo.user.iter().enumerate() {
                     let to = e.before.clone().unwrap_or_else(|| "–".into());
-                    v.push(StepInfo { key: format!("user:{i}"), section: Section::User, label: format!("{} · {} → {}", crate::pages::center::kind_name(&e.kind), crate::widgets::ltr(&e.key), crate::widgets::ltr(&to)) });
+                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title: crate::widgets::ltr(&e.key), detail: format!("{} → {}", crate::pages::center::kind_name(&e.kind), crate::widgets::ltr(&to)), estimate: 1 });
                 }
             }
         }
@@ -150,7 +234,7 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
         }
     }
     match task {
-        Task::Apply { work, plan, profile, setup } => {
+        Task::Apply { work, plan, profile, setup, .. } => {
             if !work.aur.is_empty() {
                 step(&tx, "aur", StepState::Running, None);
                 send(&tx, Msg::Waiting(true));
@@ -215,24 +299,37 @@ fn nap(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
 
-/// The simulated event stream (FAKE_APPLY): the same steps, nothing executed.
+/// The simulated event stream (FAKE_APPLY): the same steps, nothing executed. `slow` takes a
+/// fraction of each step's estimate, so the page can be looked at while it runs.
 fn simulate(task: &Task, tx: &Tx, cancel: &AtomicBool, fake: Fake) {
     let job = task.job();
+    let steps = task.steps();
     let total = job.ops.len();
-    let fail_at = if fake == Fake::Fail && total > 2 { Some(total / 2) } else { None };
+    let fail_at = if fake.fail && total > 2 { Some(total / 2) } else { None };
+    // milliseconds for a step: quick by default, about a twelfth of the estimate when slow
+    let dur = |s: &StepInfo| if fake.slow { (s.estimate as u64 * 1000 / 12).clamp(900, 15000) } else { 800 };
     let mut failures = 0;
     send(tx, Msg::Log(format!("[simulated] pkexec {} — nothing is executed", andalus_core::job::HELPER_PATH)));
     let (mut ok, mut skipped) = (0, 0);
     for (i, op) in job.ops.iter().enumerate() {
+        let info = &steps[i];
         send(tx, Msg::Root(Event::Start { index: i, total, what: op.describe() }));
-        nap(350);
-        send(tx, Msg::Root(Event::Log { index: i, line: format!("[simulated] {}", op.describe()) }));
-        nap(450);
-        let snapshot = matches!(op, andalus_core::job::RootOp::Snapshot { .. });
+        let ms = dur(info);
+        // a few progress lines, like the real helper's output
+        let lines: Vec<String> = match op {
+            RootOp::Install { packages } => packages.iter().map(|p| format!("installing {p}…")).collect(),
+            RootOp::Upgrade => vec!["synchronizing package databases…".into(), "checking for updates…".into(), "upgrading 23 packages…".into()],
+            _ => vec![format!("[simulated] {}", op.describe())],
+        };
+        for l in &lines {
+            send(tx, Msg::Root(Event::Log { index: i, line: l.clone() }));
+            nap(ms / lines.len().max(1) as u64);
+        }
+        let snapshot = matches!(op, RootOp::Snapshot { .. });
         if Some(i) == fail_at {
             failures += 1;
             send(tx, Msg::Root(Event::Done { index: i, ok: false, skipped: false, error: Some("simulated failure: the remaining steps continue".into()) }));
-        } else if snapshot && i == 0 && total > 3 {
+        } else if snapshot && i == 0 && total > 3 && !fake.slow {
             skipped += 1;
             send(tx, Msg::Root(Event::Done { index: i, ok: true, skipped: true, error: None }));
         } else {
@@ -243,19 +340,22 @@ fn simulate(task: &Task, tx: &Tx, cancel: &AtomicBool, fake: Fake) {
     if total > 0 {
         send(tx, Msg::Root(Event::Finished { ok, failed: failures, skipped }));
     }
-    for s in task.steps().into_iter().filter(|s| s.section != Section::System) {
+    for s in steps.iter().filter(|s| !s.key.starts_with("root:")) {
         if cancel.load(Ordering::Relaxed) {
             break;
         }
         step(tx, &s.key, StepState::Running, None);
-        if s.section == Section::Aur {
+        if s.phase == Phase::Aur {
             send(tx, Msg::Waiting(true));
-            send(tx, Msg::Log(format!("[simulated] a terminal would open: {}", s.label)));
-            nap(1500);
+            send(tx, Msg::Log(format!("[simulated] a terminal would open: paru -S --needed {}", s.detail)));
+            let end = std::time::Instant::now() + Duration::from_millis(if fake.slow { 14000 } else { 1500 });
+            while std::time::Instant::now() < end && !cancel.load(Ordering::Relaxed) {
+                nap(100);
+            }
             send(tx, Msg::Waiting(false));
         } else {
-            send(tx, Msg::Log(format!("[simulated] {}", s.label)));
-            nap(300);
+            send(tx, Msg::Log(format!("[simulated] {}", s.detail)));
+            nap(if fake.slow { dur(s) } else { 300 });
         }
         step(tx, &s.key, StepState::Done, None);
     }
@@ -273,10 +373,25 @@ const TERMINALS: &[(&str, &[&str])] = &[
     ("foot", &[]),
 ];
 
-/// The script run inside the terminal: `$1` = status file, the rest = packages.
+/// The script run inside the terminal: `$1` = status file, the rest = packages. It starts with a
+/// short guide for people who have never used paru (the window's prompts are paru's own, in
+/// English). `--noprovides`: the hub names exact packages, so paru does not ask which provider to
+/// use; `--sudoloop`: the password is asked once, early, not again after a long build. Review of
+/// the build files stays on (a safety feature): less shows a line saying how to leave it.
 const PARU_SCRIPT: &str = r#"st="$1"; shift
-printf '\033[1mAndalus Hub\033[0m: installing from the AUR: %s\n\n' "$*"
-paru -S --needed "$@"; s=$?
+B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
+printf '%sAndalus Hub%s - installing from the AUR: %s\n' "$B" "$R" "$*"
+printf '%s%s%s\n\n' "$D" "$ANDALUS_AUR_TIME" "$R"
+printf '%sWhat to do in this window%s\n' "$B" "$R"
+printf '  1. A question ending in [Y/n]: press Enter. The capital letter is the default.\n'
+printf '  2. The build files (PKGBUILD) open in a viewer: read them if you like, then press q.\n'
+printf '  3. "[sudo] password": type your password and press Enter.\n'
+printf '     Nothing appears while you type - that is normal.\n'
+printf '  4. "Enter a number (default=1)": press Enter.\n'
+printf '%sThe window closes by itself when everything is installed.%s\n\n' "$D" "$R"
+export PARU_PAGER=less
+export LESS='-R -F -X -Ps Build files - press q to close this viewer and continue$'
+paru -S --needed --noprovides --sudoloop "$@"; s=$?
 echo "$s" > "$st"
 echo
 if [ "$s" -eq 0 ]; then echo "Done. This window closes in a few seconds."; sleep 4
@@ -302,8 +417,10 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &d
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let status = dir.join(format!("paru-{run}.status"));
     let _ = std::fs::remove_file(&status);
-    log(format!("$ {term} … paru -S --needed {}", pkgs.join(" ")));
+    log(format!("$ {term} … paru -S --needed --noprovides --sudoloop {}", pkgs.join(" ")));
+    let (lo, hi) = aur_total(pkgs);
     let mut child = Command::new(term)
+        .env("ANDALUS_AUR_TIME", format!("This usually takes {} to {} minutes.", lo.div_ceil(60), hi.div_ceil(60)))
         .args(*pre)
         .args(["bash", "-c", PARU_SCRIPT, "andalus-aur"])
         .arg(&status)

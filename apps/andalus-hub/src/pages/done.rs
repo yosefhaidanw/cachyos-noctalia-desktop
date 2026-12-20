@@ -45,8 +45,25 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         .description(glib::markup_escape_text(&desc))
         .build();
     page.add_css_class(if ok { "done-ok" } else { "done-warn" });
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    // what failed, by name, first
+    if let Some(s) = r.as_ref().filter(|s| !s.failed_steps.is_empty()) {
+        let f = widgets::group(tr("ap.attention"), "");
+        for (t, why) in &s.failed_steps {
+            let row = widgets::action_row(t, why);
+            row.add_css_class("failed");
+            row.add_prefix(&widgets::level_icon(crate::engine::Level::Fail));
+            f.add(&row);
+        }
+        col.append(&f);
+    }
     let g = widgets::group(tr("done.details"), "");
     if let Some(s) = &r {
+        if s.took > 0 {
+            let t = widgets::property_row(tr("done.took"), &crate::apply_view::duration_words(s.took));
+            t.add_prefix(&widgets::sym("studio-system-run-symbolic"));
+            g.add(&t);
+        }
         let run = widgets::property_row(tr("done.run"), &s.run);
         run.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
         let undo_hint = gtk::Label::new(Some(&format!("andalus undo {}", s.run)));
@@ -98,7 +115,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         d.set_activatable_widget(Some(&b));
         g.add(&d);
     }
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     col.append(&g);
     page.set_child(Some(&adw::Clamp::builder().maximum_size(widgets::PAGE_WIDTH - 160).child(&col).build()));
 
