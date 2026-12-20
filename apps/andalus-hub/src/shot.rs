@@ -1,5 +1,6 @@
 //! `--screenshot <file>`: render the window itself to a PNG once nothing is loading, then quit.
-//! Only the app's own window is captured (no screen grab).
+//! Only the app's own window is captured (no screen grab). `ANDALUS_STUDIO_SHOT_AT=<ms>` takes it
+//! at that moment instead, busy or not (the Apply page mid-run).
 use crate::studio::Studio;
 use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
@@ -8,6 +9,7 @@ use std::time::{Duration, Instant};
 pub fn when_idle(st: &Rc<Studio>, path: String) {
     let start = Instant::now();
     let idle_since = std::cell::Cell::new(None::<Instant>);
+    let at = std::env::var("ANDALUS_STUDIO_SHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).map(Duration::from_millis);
     let st = st.clone();
     // the real pointer may rest over the window while it is shown: no hover states in the picture
     st.win.set_can_target(false);
@@ -19,7 +21,11 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             idle_since.set(Some(now));
         }
         let settled = idle_since.get().is_some_and(|t| now.duration_since(t) > Duration::from_millis(1200));
-        if (settled && start.elapsed() > Duration::from_millis(1500)) || start.elapsed() > Duration::from_secs(120) {
+        let due = match at {
+            Some(t) => start.elapsed() >= t,
+            None => (settled && start.elapsed() > Duration::from_millis(1500)) || start.elapsed() > Duration::from_secs(120),
+        };
+        if due {
             match capture(st.win.upcast_ref(), &path) {
                 Ok(()) => println!("{path}"),
                 Err(e) => eprintln!("andalus-hub: screenshot: {e}"),

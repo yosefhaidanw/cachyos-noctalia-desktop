@@ -55,6 +55,10 @@ pub struct Summary {
     pub packages_changed: bool,
     pub simulated: bool,
     pub undo: bool,
+    /// seconds the run took
+    pub took: u64,
+    /// (step, why) of each failed step
+    pub failed_steps: Vec<(String, String)>,
 }
 
 struct Shell {

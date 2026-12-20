@@ -56,17 +56,31 @@
 }
 
 /* ---------- type ---------- */
-/* Arabic: IBM Plex Sans Arabic (ttf-ibm-plex, which the package depends on; it covers Latin
-   too), a sans with real UI weights instead of the book face fontconfig picks */
-*:dir(rtl) { font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", sans-serif; }
+/* The app brings its own faces and does not follow the desktop's font, so it reads the same on
+   every machine. All from ttf-ibm-plex (a dependency of the package):
+   - Latin UI: IBM Plex Sans, a sober grotesque with open, distinct shapes (Il1, 0O) made for
+     interfaces; Arabic: IBM Plex Sans Arabic, drawn as its companion (same weights and rhythm,
+     and its Latin is Plex Sans, so mixed lines stay one voice);
+   - page titles in English: IBM Plex Serif, the calm editorial pairing of a serif for headings
+     with a sans for controls (the feel of Claude's desktop app); Arabic titles stay in the sans;
+   - commands and logs: IBM Plex Mono.
+   `*` (not only `window`) so a desktop theme's `* { font-family }` cannot replace it. */
+window, tooltip { font-size: 10.5pt; }
+* { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; font-feature-settings: "kern"; }
+*:dir(rtl) { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; }
+.monospace, .mono, .chip, .log-view, .log-view text, .cmd, .cmd text {
+  font-family: "IBM Plex Mono", monospace;
+}
 
-.page-title { font-size: 19pt; font-weight: 700; letter-spacing: -0.01em; }
+.page-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: 21pt; font-weight: 500; letter-spacing: -0.005em; }
 .page-sub { color: var(--ink-2); font-size: 10.5pt; }
 .page-note { color: var(--ink-2); font-size: 9.5pt; }
-.hero-title { font-size: 24pt; font-weight: 700; letter-spacing: -0.015em; }
-.hero-sub { font-size: 11pt; color: var(--ink-2); }
-/* Arabic letters join: never track Arabic text */
-:dir(rtl) .page-title, :dir(rtl) .hero-title { letter-spacing: 0; }
+.hero-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: 27pt; font-weight: 500; letter-spacing: -0.01em; }
+.hero-sub { font-size: 11.5pt; color: var(--ink-2); }
+/* Arabic: the sans at a firm weight, never tracked (Arabic letters join) */
+:dir(rtl) .page-title, :dir(rtl) .hero-title { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; font-weight: 700; letter-spacing: 0; }
+:dir(rtl) .page-title { font-size: 19pt; }
+:dir(rtl) .hero-title { font-size: 24pt; }
 .numeric, .stat-value, .step-counter, .step-num { font-feature-settings: "tnum"; }
 
 /* ---------- surfaces ---------- */
@@ -128,7 +142,7 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
 .risk.level-fail { color: var(--error-color); }
 
 .chip {
-  border-radius: 6px; padding: 2px 8px; font-family: monospace; font-size: 9pt;
+  border-radius: 6px; padding: 2px 8px; font-family: "IBM Plex Mono", monospace; font-size: 9pt;
   background-color: var(--subtle); color: var(--ink);
 }
 .chip.del { color: var(--error-color); }
@@ -149,15 +163,30 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
 }
 
 /* ---------- review / apply / done ---------- */
-.mono { font-family: monospace; font-size: 9.5pt; }
+.mono { font-family: "IBM Plex Mono", monospace; font-size: 9.5pt; }
 .plan-text { color: var(--ink-2); }
-.log-view, .log-view text { background-color: var(--surface); color: var(--ink-2); font-family: monospace; font-size: 9pt; }
+.log-view, .log-view text { background-color: var(--surface); color: var(--ink-2); font-family: "IBM Plex Mono", monospace; font-size: 9pt; }
 .log-frame { border-radius: 12px; border: none; box-shadow: 0 0 0 1px var(--hairline); }
 progressbar > trough > progress { background-color: var(--ink); }
 progressbar > trough { background-color: var(--subtle); min-height: 6px; }
 .dot { min-width: 8px; min-height: 8px; border-radius: 999px; background-color: var(--hairline-strong); margin: 6px; }
 statuspage.done-ok image.icon { color: var(--success-color); opacity: 1; -gtk-icon-size: 64px; }
 statuspage.done-warn image.icon { color: var(--warning-color); opacity: 1; -gtk-icon-size: 64px; }
+
+/* the Apply overview: always in view above the steps */
+.apply-headline { font-weight: 600; font-size: 12pt; }
+.apply-percent { font-size: 17pt; font-weight: 500; color: var(--ink); font-feature-settings: "tnum"; }
+.apply-foot { border-top: 1px solid var(--hairline); padding-top: 10px; }
+.apply-steps { border-top: 1px solid var(--hairline); }
+.phase-chip { font-size: 9.5pt; color: var(--ink-3); }
+.phase-chip.phase-active { color: var(--ink); font-weight: 600; }
+.phase-chip.phase-done { color: var(--ink-2); }
+.phase-chip.phase-failed { color: var(--error-color); }
+.phase-status { color: var(--ink-3); font-size: 9pt; }
+.step-time { color: var(--ink-3); font-size: 9pt; font-feature-settings: "tnum"; }
+row.running label.title { font-weight: 600; }
+row.failed label.subtitle { color: var(--error-color); opacity: 1; }
+.failed-line { color: var(--error-color); }
 
 /* ---------- action bar and buttons ---------- */
 .actionbar-bottom { padding: 12px 20px; border-top: 1px solid var(--hairline); background-color: var(--canvas); }
