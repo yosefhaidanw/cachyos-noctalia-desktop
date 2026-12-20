@@ -39,6 +39,7 @@ pub enum Mode {
 
 /// What the Review / Apply pages work on.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)] // one value at a time; a profile is the common case
 pub enum Pending {
     /// a profile; `setup` = the full wizard profile (it replaces the remembered one)
     Profile { profile: Profile, setup: bool, title: String },

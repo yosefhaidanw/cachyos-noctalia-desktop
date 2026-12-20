@@ -77,6 +77,13 @@ pub struct App {
     pub notes: String,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// the job it does (browser, terminal, file-manager, ...: a role id from roles.toml). Choosing
+    /// it makes it the default for that job and offers to remove the other installed apps of it.
+    #[serde(default)]
+    pub role: Option<String>,
+    /// its main .desktop id, only where the packages' own files would not find it
+    #[serde(default)]
+    pub desktop: String,
     /// true for entries from apps-extra.toml (the "Show more" alternatives)
     #[serde(skip)]
     pub extra: bool,
@@ -105,6 +112,10 @@ struct File {
     app: Vec<App>,
     #[serde(default)]
     preset: Vec<Preset>,
+    #[serde(default)]
+    role: Vec<crate::roles::Role>,
+    #[serde(default)]
+    preinstalled: Vec<crate::roles::Preinstalled>,
 }
 
 #[derive(Debug, Default)]
@@ -112,6 +123,10 @@ pub struct Catalog {
     pub categories: Vec<Category>,
     pub apps: Vec<App>,
     pub presets: Vec<Preset>,
+    /// the jobs an app can do (roles.toml), in display order
+    pub roles: Vec<crate::roles::Role>,
+    /// apps a distribution ships that the catalog does not list (Konsole, Haruna, ...), by role
+    pub preinstalled: Vec<crate::roles::Preinstalled>,
     index: HashMap<String, usize>,
 }
 
@@ -119,7 +134,14 @@ impl Catalog {
     pub fn load() -> Result<Catalog> {
         let dir = data::dir().join("catalog");
         let main: File = toml::from_str(&data::read(&dir.join("apps.toml"))?).map_err(|e| format!("apps.toml: {e}"))?;
-        let mut c = Catalog { categories: main.category, apps: main.app, presets: main.preset, index: HashMap::new() };
+        let mut c = Catalog { categories: main.category, apps: main.app, presets: main.preset, roles: main.role, preinstalled: main.preinstalled, index: HashMap::new() };
+        let roles = dir.join("roles.toml");
+        if roles.exists() {
+            let r: File = toml::from_str(&data::read(&roles)?).map_err(|e| format!("roles.toml: {e}"))?;
+            c.roles.extend(r.role);
+            c.preinstalled.extend(r.preinstalled);
+        }
+        c.roles.sort_by_key(|r| r.order);
         let extra = dir.join("apps-extra.toml");
         if extra.exists() {
             let x: File = toml::from_str(&data::read(&extra)?).map_err(|e| format!("apps-extra.toml: {e}"))?;
@@ -155,7 +177,8 @@ impl Catalog {
 
     pub fn parse(main: &str) -> Result<Catalog> {
         let f: File = toml::from_str(main).map_err(|e| e.to_string())?;
-        let mut c = Catalog { categories: f.category, apps: f.app, presets: f.preset, index: HashMap::new() };
+        let mut c = Catalog { categories: f.category, apps: f.app, presets: f.preset, roles: f.role, preinstalled: f.preinstalled, index: HashMap::new() };
+        c.roles.sort_by_key(|r| r.order);
         c.reindex();
         Ok(c)
     }
@@ -168,8 +191,13 @@ impl Catalog {
         self.index.get(id).map(|&i| &self.apps[i])
     }
 
+    /// A preset by id. "reference" (its id until 2026-12) still finds the Andalus preset.
     pub fn preset(&self, id: &str) -> Option<&Preset> {
-        self.presets.iter().find(|p| p.id == id)
+        self.presets.iter().find(|p| p.id == id).or_else(|| if id == "reference" { self.presets.iter().find(|p| p.id == "andalus") } else { None })
+    }
+
+    pub fn role(&self, id: &str) -> Option<&crate::roles::Role> {
+        self.roles.iter().find(|r| r.id == id)
     }
 
     /// App ids of a preset, `extends` followed and dynamic presets computed.
@@ -222,6 +250,28 @@ impl Catalog {
             if a.source == Source::Webapp && a.webapp.is_none() {
                 v.push(format!("{}: source webapp without webapp.url", a.id));
             }
+            if let Some(r) = &a.role {
+                if self.role(r).is_none() {
+                    v.push(format!("{}: unknown role '{r}'", a.id));
+                }
+            }
+        }
+        let mut rids = BTreeSet::new();
+        for r in &self.roles {
+            if !rids.insert(&r.id) {
+                v.push(format!("duplicate role '{}'", r.id));
+            }
+        }
+        for p in &self.preinstalled {
+            if self.role(&p.role).is_none() {
+                v.push(format!("preinstalled {}: unknown role '{}'", p.id, p.role));
+            }
+            if p.packages.is_empty() {
+                v.push(format!("preinstalled {}: no packages", p.id));
+            }
+            if self.app(&p.id).is_some() {
+                v.push(format!("preinstalled {}: also a catalog app (give the app a role instead)", p.id));
+            }
         }
         for p in &self.presets {
             match self.preset_apps(&p.id) {
@@ -250,6 +300,11 @@ mod tests {
         assert_eq!(c.problems(), Vec::<String>::new());
         let gamer = c.preset_apps("gamer").unwrap();
         assert!(gamer.contains("steam") && gamer.contains("brave"), "gamer extends essentials");
-        assert!(!c.preset_apps("reference").unwrap().is_empty());
+        let andalus = c.preset_apps("andalus").unwrap();
+        assert!(andalus.contains("free-download-manager"), "the Andalus preset adds Free Download Manager");
+        assert!(c.apps.iter().filter(|a| a.installed_on_reference).all(|a| andalus.contains(&a.id)), "and every app of the reference PC");
+        assert_eq!(c.preset_apps("reference").unwrap(), andalus, "the old id still works");
+        assert!(c.roles.len() >= 10 && c.roles.iter().any(|r| r.id == "terminal"));
+        assert!(c.app("ghostty").and_then(|a| a.role.as_deref()) == Some("terminal"));
     }
 }

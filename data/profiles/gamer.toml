@@ -5,6 +5,7 @@ name = "Gamer"
 description = "Essentials + every launcher, Proton, overlays and GPU control; drivers, NTSync, MangoHud layout, GameMode, performance profile."
 presets = ["gamer"]
 replace_defaults = true
+set_defaults = true
 tweaks = [
   "drivers", "ntsync", "mangohud-config", "gamemode-group", "gpu-control-lact",
   "performance-power", "cachyos-services", "firewall-lan-sharing", "bluetooth",

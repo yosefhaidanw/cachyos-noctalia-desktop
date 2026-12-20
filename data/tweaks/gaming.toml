@@ -21,7 +21,7 @@ description = "A compact MangoHud overlay (FPS, frame time, CPU/GPU load and tem
 category = "gaming"
 risk = ["desktop", "file"]
 when_installed = ["mangohud"]
-notes = "In Steam: Properties -> Launch options: game-performance mangohud %command%  (game-performance = CachyOS's performance-profile wrapper)."
+notes = "Steam -> Properties -> Launch options, for every game: WINEDLLOVERRIDES=\"OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b\" PROTON_LOCAL_SHADER_CACHE=1 game-performance mangohud %command%  (DLL overrides: mod/loader DLLs from the game folder, no Steam overlay DLL; a shader cache per game; game-performance = CachyOS's performance-profile wrapper from cachyos-settings, leave it out on plain Arch; mangohud = this overlay)."
 [[tweak.action]]
 type = "task"
 script = "mangohud-config.sh"

@@ -9,11 +9,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct LocalPkg {
     pub version: String,
     /// installed explicitly (not only as a dependency)
     pub explicit: bool,
+    /// names it depends on (version constraints dropped)
+    #[serde(skip)]
+    pub depends: Vec<String>,
+    /// names it provides (version constraints dropped)
+    #[serde(skip)]
+    pub provides: Vec<String>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -85,9 +91,22 @@ fn os_release() -> (String, Vec<String>, String) {
     (get("ID"), get("ID_LIKE").split_whitespace().map(String::from).collect(), get("PRETTY_NAME"))
 }
 
+/// One `desc` file of the local database.
+struct Desc {
+    name: String,
+    version: String,
+    explicit: bool,
+    provides: Vec<String>,
+    depends: Vec<String>,
+}
+
+fn bare(l: &str) -> String {
+    l.split(['=', '<', '>', ':']).next().unwrap_or(l).trim().to_string()
+}
+
 /// Parse one `desc` file of the local database.
-fn parse_desc(t: &str) -> (String, String, bool, Vec<String>) {
-    let (mut name, mut ver, mut explicit, mut provides) = (String::new(), String::new(), true, vec![]);
+fn parse_desc(t: &str) -> Desc {
+    let (mut name, mut ver, mut explicit, mut provides, mut depends) = (String::new(), String::new(), true, vec![], vec![]);
     let mut field = "";
     for l in t.lines() {
         if l.starts_with('%') && l.ends_with('%') {
@@ -101,11 +120,12 @@ fn parse_desc(t: &str) -> (String, String, bool, Vec<String>) {
             "%NAME%" => name = l.to_string(),
             "%VERSION%" => ver = l.to_string(),
             "%REASON%" => explicit = l.trim() != "1",
-            "%PROVIDES%" => provides.push(l.split(['=', '<', '>']).next().unwrap_or(l).to_string()),
+            "%PROVIDES%" => provides.push(bare(l)),
+            "%DEPENDS%" => depends.push(bare(l)),
             _ => {}
         }
     }
-    (name, ver, explicit, provides)
+    Desc { name, version: ver, explicit, provides, depends }
 }
 
 fn local_packages(db: &Path) -> (BTreeMap<String, LocalPkg>, BTreeMap<String, Vec<String>>) {
@@ -114,12 +134,12 @@ fn local_packages(db: &Path) -> (BTreeMap<String, LocalPkg>, BTreeMap<String, Ve
     if let Ok(rd) = std::fs::read_dir(db) {
         for e in rd.flatten() {
             let Ok(t) = std::fs::read_to_string(e.path().join("desc")) else { continue };
-            let (name, version, explicit, provides) = parse_desc(&t);
-            if !name.is_empty() {
-                for v in provides {
-                    prov.entry(v).or_default().push(name.clone());
+            let d = parse_desc(&t);
+            if !d.name.is_empty() {
+                for v in &d.provides {
+                    prov.entry(v.clone()).or_default().push(d.name.clone());
                 }
-                pkgs.insert(name, LocalPkg { version, explicit });
+                pkgs.insert(d.name, LocalPkg { version: d.version, explicit: d.explicit, depends: d.depends, provides: d.provides });
             }
         }
     }
@@ -194,6 +214,18 @@ impl System {
         self.provides.get(pkg).cloned().unwrap_or_default()
     }
 
+    /// Installed packages that depend on `pkg` (on its name or on something it provides), other
+    /// than those in `except`: `pacman -R pkg` would refuse while any of them stays.
+    pub fn required_by(&self, pkg: &str, except: &[String]) -> Vec<String> {
+        let Some(me) = self.packages.get(pkg) else { return vec![] };
+        let names: Vec<&str> = std::iter::once(pkg).chain(me.provides.iter().map(String::as_str)).collect();
+        self.packages
+            .iter()
+            .filter(|(n, p)| n.as_str() != pkg && !except.contains(n) && p.depends.iter().any(|d| names.contains(&d.as_str())))
+            .map(|(n, _)| n.clone())
+            .collect()
+    }
+
     /// Arch or a derivative (the only family with a backend so far).
     pub fn is_arch(&self) -> bool {
         self.os_id == "arch" || self.os_like.iter().any(|l| l == "arch")
@@ -217,11 +249,11 @@ mod tests {
 
     #[test]
     fn desc_parsing() {
-        let t = "%NAME%\nfoo\n\n%VERSION%\n1.2-3\n\n%REASON%\n1\n\n%PROVIDES%\nlibfoo.so=1-64\nbar\n\n";
-        let (n, v, e, p) = parse_desc(t);
-        assert_eq!((n.as_str(), v.as_str(), e), ("foo", "1.2-3", false));
-        assert_eq!(p, vec!["libfoo.so", "bar"]);
-        let (_, _, e, _) = parse_desc("%NAME%\nx\n\n%VERSION%\n1\n");
-        assert!(e, "no %REASON% = explicit");
+        let t = "%NAME%\nfoo\n\n%VERSION%\n1.2-3\n\n%REASON%\n1\n\n%PROVIDES%\nlibfoo.so=1-64\nbar\n\n%DEPENDS%\nglibc>=2.40\nqt6-base\n\n";
+        let d = parse_desc(t);
+        assert_eq!((d.name.as_str(), d.version.as_str(), d.explicit), ("foo", "1.2-3", false));
+        assert_eq!(d.provides, vec!["libfoo.so", "bar"]);
+        assert_eq!(d.depends, vec!["glibc", "qt6-base"]);
+        assert!(parse_desc("%NAME%\nx\n\n%VERSION%\n1\n").explicit, "no %REASON% = explicit");
     }
 }

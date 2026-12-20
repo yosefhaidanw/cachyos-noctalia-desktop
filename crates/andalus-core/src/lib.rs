@@ -11,6 +11,7 @@ pub mod data;
 pub mod job;
 pub mod plan;
 pub mod profile;
+pub mod roles;
 pub mod state;
 pub mod system;
 pub mod tweaks;

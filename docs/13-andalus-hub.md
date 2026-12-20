@@ -51,11 +51,24 @@ Open **Andalus Hub** from the app launcher (or run `andalus-hub`). The setup wiz
 1. **Welcome** — English or Arabic (the Arabic interface is right-to-left). Nothing changes yet.
 2. **Check** — internet, disk space, pacman lock, snapshots, GPU and its driver profile.
 3. **Drivers** — CachyOS's `chwd` picks the driver profile for your GPU, as CachyOS Hello does.
-4. **Gaming** — the Gamer app set (Steam, Proton tools, Lutris, Heroic, MangoHud, …) and gaming
-   tweaks.
-5. **Apps** — the catalog by category, with presets (Essentials, Gamer, Creator) and "replace the
-   defaults". That option removes the KDE app each chosen app replaces, and shows exactly which
-   apps those are.
+4. **Gaming** — the Gamer app set (Steam, Proton tools, Lutris, Heroic, MangoHud, …), gaming
+   tweaks, and the Steam launch option recommended for every game (copy button):
+   `WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b" PROTON_LOCAL_SHADER_CACHE=1 game-performance mangohud %command%`
+   (mod/loader DLLs from the game folder and no Steam-overlay DLL, a shader cache per game,
+   CachyOS's `game-performance` wrapper from cachyos-settings — leave it out on plain Arch — and
+   the MangoHud overlay).
+5. **Apps** — the catalog by category, with presets (Essentials, Gamer, Creator) and **Default
+   apps**: every app has a job (role: browser, terminal, file manager, …, `data/catalog/roles.toml`).
+   The app you choose becomes the default for its job, and the other installed apps of that job
+   (Konsole when you choose Ghostty, also the distribution's own apps the catalog does not list)
+   appear right away, checked: checked = removed, unchecked = stays installed, no longer the
+   default. Several chosen apps of one job: pick the default. The control center's Apps page does
+   the same for the apps it installs.
+
+**Andalus** — the Apps, Gaming, System and Desktop pages start with one "Andalus" switch that sets
+that part up like the Andalus reference PC: its apps plus Free Download Manager, its gaming apps
+and settings, its system settings, the full Andalus desktop. `andalus-hub --preset andalus` turns it
+on everywhere.
 6. **System** — performance, Win-key search, firewall with LAN sharing, Brave hardening, … Each
    item shows a badge for what it touches, and what is already in place is marked.
 7. **Desktop** — the Andalus desktop, optional.
@@ -75,7 +88,7 @@ After the first run, the same window is a **control center**:
 | Apps | install or remove apps |
 | Tweaks | apply single settings |
 | History | past runs, and **Undo** for each |
-| Profiles | export this PC's choices as a file; import a file from another PC to reproduce it |
+| Profiles | export this PC's choices as a file (a save dialog that starts in ~/Documents, then "Open folder"); import a file from another PC to reproduce it |
 
 **From the terminal:**
 

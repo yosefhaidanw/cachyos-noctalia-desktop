@@ -5,9 +5,36 @@ use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// The page's scrolled window: the one with the most content.
+fn page_scroller(w: &gtk::Widget) -> Option<gtk::ScrolledWindow> {
+    let mut best: Option<gtk::ScrolledWindow> = None;
+    let mut todo = vec![w.clone()];
+    while let Some(x) = todo.pop() {
+        if let Some(sw) = x.downcast_ref::<gtk::ScrolledWindow>() {
+            if x.is_mapped() && best.as_ref().is_none_or(|b| b.vadjustment().upper() < sw.vadjustment().upper()) {
+                best = Some(sw.clone());
+            }
+        }
+        let mut c = x.first_child();
+        while let Some(ch) = c {
+            c = ch.next_sibling();
+            todo.push(ch);
+        }
+    }
+    best
+}
+
+/// `ANDALUS_HUB_SHOT_SCROLL=<pixels>|end`: scroll the page before the screenshot (to see what is
+/// below the fold).
+fn scroll_wanted() -> Option<f64> {
+    let v = std::env::var("ANDALUS_HUB_SHOT_SCROLL").ok()?;
+    if v == "end" { Some(f64::MAX) } else { v.parse().ok() }
+}
+
 pub fn when_idle(st: &Rc<Studio>, path: String) {
     let start = Instant::now();
     let idle_since = std::cell::Cell::new(None::<Instant>);
+    let mut scroll = scroll_wanted();
     let st = st.clone();
     // the real pointer may rest over the window while it is shown: no hover states in the picture
     st.win.set_can_target(false);
@@ -19,6 +46,16 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             idle_since.set(Some(now));
         }
         let settled = idle_since.get().is_some_and(|t| now.duration_since(t) > Duration::from_millis(1200));
+        if settled && start.elapsed() > Duration::from_millis(1500) {
+            if let Some(px) = scroll.take() {
+                if let Some(sw) = page_scroller(st.win.upcast_ref()) {
+                    let a = sw.vadjustment();
+                    a.set_value(px.min(a.upper() - a.page_size()));
+                }
+                idle_since.set(None);
+                return glib::ControlFlow::Continue;
+            }
+        }
         if (settled && start.elapsed() > Duration::from_millis(1500)) || start.elapsed() > Duration::from_secs(120) {
             match capture(st.win.upcast_ref(), &path) {
                 Ok(()) => println!("{path}"),

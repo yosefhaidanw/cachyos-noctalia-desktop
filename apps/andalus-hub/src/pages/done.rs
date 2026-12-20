@@ -8,9 +8,16 @@ use andalus_core::system::have;
 use gtk::{gio, glib};
 use std::rc::Rc;
 
-/// Save a profile to a TOML file the user picks.
+/// Where a profile is saved first: ~/Documents (the XDG documents folder), else the home folder.
+fn documents_dir() -> std::path::PathBuf {
+    let d = glib::user_special_dir(glib::UserDirectory::Documents).unwrap_or_else(|| glib::home_dir().join("Documents"));
+    if d.is_dir() { d } else { glib::home_dir() }
+}
+
+/// Save a profile to a TOML file the user picks (starting in ~/Documents), then say where it went
+/// and what to do with it, with "Open folder".
 pub fn export_dialog(st: &Rc<Studio>, profile: Profile, name: &str) {
-    let d = gtk::FileDialog::builder().title(tr("prof.export_title")).initial_name(name).modal(true).build();
+    let d = gtk::FileDialog::builder().title(tr("prof.export_title")).initial_name(name).initial_folder(&gio::File::for_path(documents_dir())).modal(true).build();
     let f = gtk::FileFilter::new();
     f.add_pattern("*.toml");
     f.set_name(Some(tr("prof.filter")));
@@ -19,15 +26,40 @@ pub fn export_dialog(st: &Rc<Studio>, profile: Profile, name: &str) {
     d.set_filters(Some(&fl));
     let st2 = st.clone();
     st.spawn(async move {
-        if let Ok(file) = d.save_future(Some(&st2.win)).await {
-            if let Some(path) = file.path() {
-                match std::fs::write(&path, profile.to_toml()) {
-                    Ok(()) => st2.toast(&trf("prof.saved", &[&path.display()])),
-                    Err(e) => st2.toast(&e.to_string()),
-                }
-            }
+        let Ok(file) = d.save_future(Some(&st2.win)).await else { return };
+        let Some(path) = file.path() else { return };
+        let header = format!("# {}\n# {}\n\n", tr("profx.file_note"), tr("profx.file_note2"));
+        match std::fs::write(&path, format!("{header}{}", profile.to_toml())) {
+            Ok(()) => saved_dialog(&st2, &file, &path),
+            Err(e) => st2.toast(&e.to_string()),
         }
     });
+}
+
+/// "Profile saved": the path, how to use it on another PC, and Open folder.
+fn saved_dialog(st: &Rc<Studio>, file: &gio::File, path: &std::path::Path) {
+    let body = format!("{}\n\n{}", widgets::ltr(&path.display().to_string()), tr("profx.saved_d"));
+    let d = adw::AlertDialog::new(Some(tr("profx.saved")), Some(&body));
+    d.add_response("close", tr("common.close"));
+    d.add_response("folder", tr("profx.open_folder"));
+    d.set_response_appearance("folder", adw::ResponseAppearance::Suggested);
+    d.set_default_response(Some("folder"));
+    d.set_close_response("close");
+    let (w, f) = (Rc::downgrade(st), file.clone());
+    d.connect_response(None, move |_, r| {
+        if r != "folder" {
+            return;
+        }
+        let Some(st) = w.upgrade() else { return };
+        let l = gtk::FileLauncher::new(Some(&f));
+        let st2 = st.clone();
+        l.open_containing_folder(Some(&st.win), None::<&gio::Cancellable>, move |res| {
+            if let Err(e) = res {
+                st2.toast(&e.to_string());
+            }
+        });
+    });
+    d.present(Some(&st.win));
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
@@ -71,7 +103,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         _ => None,
     };
     if let Some(p) = profile {
-        let ex = widgets::action_row(tr("done.export"), tr("done.export_d"));
+        let ex = widgets::action_row(tr("done.export"), tr("profx.done_export_d"));
         ex.add_prefix(&widgets::sym("studio-document-save-symbolic"));
         let b = widgets::row_button(tr("done.export_btn"));
         let w = Rc::downgrade(st);

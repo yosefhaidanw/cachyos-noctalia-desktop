@@ -69,6 +69,20 @@ pub enum Action {
     GroupAdd { group: String },
     /// default application for a MIME type (xdg-mime, user)
     DefaultApp { desktop: String, mime: String },
+    /// make an app the default for its role (data/catalog/roles.toml): the role's MIME types that
+    /// its .desktop files list, plus KDE's browser / terminal setting. The .desktop files are
+    /// looked up when the step runs, after the app is installed. Made by the plan, not by data.
+    RoleDefault {
+        role: crate::roles::Role,
+        /// the app's name (shown)
+        app: String,
+        #[serde(default)]
+        desktop: String,
+        #[serde(default)]
+        packages: Vec<String>,
+        #[serde(default)]
+        flatpak: String,
+    },
     /// turn the ufw firewall on (default policy: deny incoming, allow outgoing)
     UfwEnable,
     /// CachyOS driver profiles for the detected hardware (`chwd --autoconfigure`)
@@ -299,7 +313,7 @@ impl Action {
     pub fn needs_root(&self) -> bool {
         match self {
             Action::Packages { .. } | Action::PowerProfile { .. } | Action::UfwAllow { .. } | Action::GroupAdd { .. } | Action::UfwEnable => true,
-            Action::DefaultApp { .. } | Action::Task { .. } => false,
+            Action::DefaultApp { .. } | Action::RoleDefault { .. } | Action::Task { .. } => false,
             Action::Drivers | Action::RemoveOrphans => true,
             Action::Service { user, .. } => !user,
             Action::File { path, .. } => !path.starts_with("~/"),
@@ -335,6 +349,7 @@ impl Action {
             Action::PowerProfile { profile } => format!("power profile: {profile} (also after reboot)"),
             Action::GroupAdd { group } => format!("add you to the '{group}' group (takes effect at the next login)"),
             Action::DefaultApp { desktop, mime } => format!("default app for {mime}: {desktop}"),
+            Action::RoleDefault { role, app, .. } => format!("default {}: {app}", role.name.to_lowercase()),
             Action::UfwEnable => "firewall on (deny incoming by default)".into(),
             Action::Drivers => "drivers: chwd --autoconfigure".into(),
             Action::RemoveOrphans => "remove orphaned packages".into(),
@@ -428,6 +443,29 @@ impl Action {
                 Some(v) => Check::Needed(format!("{} (now: {})", self.describe(), if v.is_empty() { "none" } else { &v })),
                 None => Check::Unknown("xdg-mime is not available".into()),
             },
+            Action::RoleDefault { role, desktop, packages, flatpak, .. } => {
+                let files = crate::roles::app_desktops(role, desktop, packages, flatpak);
+                if files.is_empty() {
+                    return Check::Needed(format!("{} (once it is installed)", self.describe()));
+                }
+                let mut wrong: Vec<String> = crate::roles::mime_map(role, &files)
+                    .into_iter()
+                    .filter(|(m, d)| crate::roles::current_default(m).as_deref() != Some(d.as_str()))
+                    .map(|(m, _)| m)
+                    .collect();
+                let main = crate::roles::main_file(role, &files);
+                let kde_key = match role.kde.as_str() {
+                    "browser" => Some("BrowserApplication"),
+                    "terminal" => Some("TerminalService"),
+                    _ => None,
+                };
+                if let Some(k) = kde_key {
+                    if output("kreadconfig6", &["--file", "kdeglobals", "--group", "General", "--key", k], 5).map(|v| v.trim().to_string()).as_deref() != Some(main.id.as_str()) {
+                        wrong.push(format!("kdeglobals {k}"));
+                    }
+                }
+                if wrong.is_empty() { Check::Ok } else { Check::Needed(format!("{} ({} to change)", self.describe(), wrong.len())) }
+            }
             Action::Drivers => match (output("chwd", &["--list"], 15), output("chwd", &["--list-installed"], 15)) {
                 (Some(avail), Some(inst)) => {
                     let installed = chwd_names(&inst);

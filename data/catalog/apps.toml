@@ -22,7 +22,12 @@
 #   webapp.url             for source = "webapp": create a PWA launcher (Brave/Chromium --app=URL)
 #   recommended            the default pick for its role (pre-checked in "Recommended" view)
 #   installed_on_reference true if installed on the reference machine (pacman -Qq on 2026-12-21)
-#   replaces               PACKAGE names offered for removal when this app is installed
+#   role                   the job it does (browser, terminal, file-manager, ...: data/catalog/roles.toml).
+#                          Choosing it makes it the default for that job; the other installed apps
+#                          of the job are offered for removal (checked) or kept (no longer default)
+#   desktop                its main .desktop id, only where its packages' own files would not find it
+#   replaces               PACKAGE names of other builds of the SAME app removed when it is installed
+#                          (localsend-bin, p7zip); apps of the same job are handled by `role`
 #   conflicts              APP ids that cannot be selected together with this one
 #   requires               APP ids auto-selected with this one
 #   proprietary            true for closed-source / non-free software
@@ -40,7 +45,7 @@ target = "cachyos"
 required = ["id", "name", "description", "category", "source", "recommended"]
 sources = ["repo", "aur", "flatpak", "webapp", "meta"]
 install_order = ["repo", "aur", "flatpak", "webapp"]  # batch: one pacman txn, one paru txn, one flatpak txn
-optional = ["icon", "packages.pacman", "packages.repo", "packages.aur", "packages.flatpak", "packages.apt", "webapp.url", "installed_on_reference", "replaces", "conflicts", "requires", "proprietary", "license", "setup", "notes", "verified", "tags"]
+optional = ["icon", "packages.pacman", "packages.repo", "packages.aur", "packages.flatpak", "packages.apt", "webapp.url", "installed_on_reference", "role", "desktop", "replaces", "conflicts", "requires", "proprietary", "license", "setup", "notes", "verified", "tags"]
 
 # ---------------------------------------------------------------------------
 # Categories
@@ -198,6 +203,7 @@ id = "brave"
 name = "Brave"
 description = "Fast Chromium browser with built-in ad/tracker blocking; also hosts PWAs."
 category = "browsers"
+role = "browser"
 icon = "brave-browser"
 source = "repo"
 packages.pacman = ["brave-bin"]
@@ -206,7 +212,6 @@ packages.aur = ["brave-bin"]
 packages.flatpak = "com.brave.Browser"
 recommended = true
 installed_on_reference = true
-replaces = ["firefox", "cachy-browser"]
 proprietary = false
 license = "MPL-2.0"
 notes = "Reference default browser. Webapp entries (WhatsApp, Photopea...) use it as PWA host. Enable 'Preferred Ozone platform: Wayland' in brave://flags if not default."
@@ -216,6 +221,7 @@ id = "firefox"
 name = "Firefox"
 description = "Mozilla's independent Gecko browser; native Wayland, great KDE integration."
 category = "browsers"
+role = "browser"
 icon = "firefox"
 source = "repo"
 packages.pacman = ["firefox"]
@@ -231,6 +237,7 @@ id = "zen-browser"
 name = "Zen Browser"
 description = "Firefox-based browser with vertical tabs, workspaces and split view."
 category = "browsers"
+role = "browser"
 icon = "zen-browser"
 source = "repo"
 packages.pacman = ["zen-browser-bin"]
@@ -245,6 +252,7 @@ id = "librewolf"
 name = "LibreWolf"
 description = "Privacy-hardened Firefox fork with telemetry removed and uBlock preinstalled."
 category = "browsers"
+role = "browser"
 icon = "librewolf"
 source = "repo"
 packages.pacman = ["librewolf"]
@@ -258,6 +266,7 @@ id = "google-chrome"
 name = "Google Chrome"
 description = "Google's browser with account sync and Widevine DRM."
 category = "browsers"
+role = "browser"
 icon = "google-chrome"
 source = "aur"
 packages.aur = ["google-chrome"]
@@ -350,6 +359,7 @@ id = "thunderbird"
 name = "Thunderbird"
 description = "Full-featured email, calendar and contacts client."
 category = "communication"
+role = "mail"
 icon = "thunderbird"
 source = "repo"
 packages.pacman = ["thunderbird"]
@@ -366,6 +376,7 @@ id = "onlyoffice"
 name = "ONLYOFFICE"
 description = "MS-Office-compatible editors for documents, sheets and slides."
 category = "office"
+role = "office"
 icon = "onlyoffice-desktopeditors"
 source = "repo"
 packages.pacman = ["onlyoffice-bin"]
@@ -374,7 +385,6 @@ packages.flatpak = "org.onlyoffice.desktopeditors"
 recommended = true
 installed_on_reference = true
 conflicts = []
-replaces = ["libreoffice-fresh", "libreoffice-still"]
 license = "AGPL-3.0"
 notes = "Best .docx/.xlsx/.pptx fidelity; good Arabic RTL support."
 
@@ -383,6 +393,7 @@ id = "libreoffice"
 name = "LibreOffice (Fresh)"
 description = "Complete open-source office suite with Arabic language pack."
 category = "office"
+role = "office"
 icon = "libreoffice-startcenter"
 source = "repo"
 packages.pacman = ["libreoffice-fresh", "libreoffice-fresh-ar"]
@@ -427,13 +438,13 @@ id = "papers"
 name = "Papers"
 description = "Modern GNOME PDF/document viewer with annotations."
 category = "office"
+role = "document-viewer"
 icon = "org.gnome.Papers"
 source = "repo"
 packages.pacman = ["papers"]
 packages.repo = "extra"
 recommended = true
 installed_on_reference = true
-replaces = ["okular"]
 license = "GPL-2.0"
 notes = "Reference uses Papers instead of Okular."
 
@@ -458,13 +469,13 @@ id = "thunar"
 name = "Thunar"
 description = "Lightweight, fast file manager with archive and volume plugins."
 category = "desktop"
+role = "file-manager"
 icon = "org.xfce.thunar"
 source = "repo"
 packages.pacman = ["thunar", "thunar-archive-plugin", "thunar-volman", "tumbler", "ffmpegthumbnailer", "gvfs"]
 packages.repo = "extra"
 recommended = true
 installed_on_reference = true
-replaces = ["dolphin"]
 license = "GPL-2.0"
 notes = "Reference uses Thunar instead of Dolphin. Set as default via xdg-mime inode/directory. Removing dolphin is optional - some KDE dialogs reference it."
 setup = [{ type = "default_app", desktop = "thunar.desktop", mime = "inode/directory" }]
@@ -474,6 +485,7 @@ id = "dolphin"
 name = "Dolphin"
 description = "KDE's feature-rich file manager with split view and terminal panel."
 category = "desktop"
+role = "file-manager"
 icon = "system-file-manager"
 source = "repo"
 packages.pacman = ["dolphin", "dolphin-plugins", "kdegraphics-thumbnailers", "ffmpegthumbs"]
@@ -487,13 +499,13 @@ id = "ghostty"
 name = "Ghostty"
 description = "GPU-accelerated native terminal, fast with great defaults."
 category = "desktop"
+role = "terminal"
 icon = "com.mitchellh.ghostty"
 source = "repo"
 packages.pacman = ["ghostty"]
 packages.repo = "extra"
 recommended = true
 installed_on_reference = true
-replaces = ["konsole", "alacritty"]
 license = "MIT"
 
 [[app]]
@@ -501,13 +513,13 @@ id = "loupe"
 name = "Loupe"
 description = "Fast, simple image viewer with smooth zoom and gestures."
 category = "desktop"
+role = "image-viewer"
 icon = "org.gnome.Loupe"
 source = "repo"
 packages.pacman = ["loupe"]
 packages.repo = "extra"
 recommended = true
 installed_on_reference = true
-replaces = ["gwenview"]
 license = "GPL-3.0"
 
 [[app]]
@@ -515,6 +527,7 @@ id = "kate"
 name = "Kate"
 description = "KDE advanced text editor with LSP, terminal and git integration."
 category = "desktop"
+role = "text-editor"
 icon = "kate"
 source = "repo"
 packages.pacman = ["kate"]
@@ -544,6 +557,7 @@ id = "ark"
 name = "Ark"
 description = "KDE archive manager (zip, tar, 7z, rar) with Dolphin/Thunar integration."
 category = "archive"
+role = "archive-manager"
 icon = "ark"
 source = "repo"
 packages.pacman = ["ark"]
@@ -574,6 +588,7 @@ id = "peazip"
 name = "PeaZip"
 description = "Cross-platform archiver/encrypter supporting 200+ formats (7-Zip/WinRAR-like)."
 category = "archive"
+role = "archive-manager"
 icon = "peazip"
 source = "repo"
 packages.pacman = ["peazip"]
@@ -591,6 +606,7 @@ id = "vlc"
 name = "VLC"
 description = "Plays everything: video, audio, DVDs and streams."
 category = "media"
+role = "video-player"
 icon = "vlc"
 source = "repo"
 packages.pacman = ["vlc", "vlc-plugins-all", "libdvdcss"]
@@ -606,13 +622,13 @@ id = "showtime"
 name = "Showtime"
 description = "Clean, modern GNOME video player (GStreamer, HW decode)."
 category = "media"
+role = "video-player"
 icon = "org.gnome.Showtime"
 source = "repo"
 packages.pacman = ["showtime", "gst-libav", "gst-plugins-bad", "gst-plugins-ugly", "gst-plugin-va"]
 packages.repo = "extra"
 recommended = true
 installed_on_reference = true
-replaces = ["haruna"]
 license = "GPL-3.0"
 notes = "Reference default video player. gst-plugin-va gives VA-API hardware decoding on AMD."
 
@@ -621,6 +637,7 @@ id = "mpv"
 name = "mpv / Haruna"
 description = "mpv - the minimalist high-quality player - with Haruna, its KDE front-end."
 category = "media"
+role = "video-player"
 icon = "org.kde.haruna"
 source = "repo"
 packages.pacman = ["mpv", "haruna", "mpv-mpris"]
@@ -635,6 +652,7 @@ id = "audacious"
 name = "Audacious"
 description = "Lightweight music player with Winamp skins and plugins."
 category = "media"
+role = "music-player"
 icon = "audacious"
 source = "repo"
 packages.pacman = ["audacious", "audacious-plugins"]
@@ -1539,6 +1557,7 @@ id = "mission-center"
 name = "Mission Center"
 description = "Windows-Task-Manager-style monitor for CPU, GPU, RAM, disks, apps."
 category = "system"
+role = "system-monitor"
 icon = "io.missioncenter.MissionCenter"
 source = "repo"
 packages.pacman = ["mission-center"]
@@ -1546,7 +1565,6 @@ packages.repo = "extra"
 packages.flatpak = "io.missioncenter.MissionCenter"
 recommended = true
 installed_on_reference = true
-replaces = ["plasma-systemmonitor"]
 license = "GPL-3.0"
 
 [[app]]
@@ -1761,6 +1779,7 @@ id = "qbittorrent"
 name = "qBittorrent"
 description = "Ad-free torrent client with search, RSS and sequential download."
 category = "sync"
+role = "torrent-client"
 icon = "qbittorrent"
 source = "repo"
 packages.pacman = ["qbittorrent"]
@@ -1847,6 +1866,26 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary (free)"
+
+# added 2026-12-21 for the Andalus preset (cachyos repo since 6.37; AUR freedownloadmanager is the
+# same .deb repackaged; Flathub org.freedownloadmanager.Manager is verified)
+[[app]]
+id = "free-download-manager"
+name = "Free Download Manager"
+description = "Fast, resumable downloads with scheduling, torrents and browser integration."
+category = "sync"
+icon = "freedownloadmanager"
+source = "repo"
+packages.pacman = ["freedownloadmanager"]
+packages.repo = "cachyos"
+packages.aur = ["freedownloadmanager"]
+packages.flatpak = "org.freedownloadmanager.Manager"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "Freeware"
+tags = ["download-manager", "fdm"]
+notes = "Closed-source freeware. Its browser extension (Chrome Web Store / Firefox Add-ons) hands downloads to the app."
 # ---------------------------------------------------------------------------
 # Fonts
 # ---------------------------------------------------------------------------
@@ -2526,7 +2565,8 @@ extends = "essentials"
 apps = ["gimp", "photopea", "krita", "inkscape", "darktable", "digikam", "blender", "upscayl", "kdenlive", "obs-studio", "losslesscut", "handbrake", "audacity", "opentabletdriver", "fonts-arabic", "fonts-ms", "obsidian", "syncthing"]
 
 [[preset]]
-id = "reference"
-name = "Clone Reference Machine"
-description = "Exactly what the author's machine has (installed_on_reference = true)."
+id = "andalus"
+name = "Andalus"
+description = "The apps of the Andalus reference PC (installed_on_reference = true), plus Free Download Manager."
 dynamic = "installed_on_reference"
+apps = ["free-download-manager"]

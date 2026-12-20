@@ -66,6 +66,8 @@ pub struct Ctx {
     pub hw: Hardware,
     pub hostname: String,
     pub reference_tweaks: Vec<String>,
+    /// the tweaks of the Andalus profile (data/profiles/andalus.toml)
+    pub andalus_tweaks: Vec<String>,
     pub helper: bool,
 }
 
@@ -255,7 +257,13 @@ fn preflight(sys: &System, hw: &Hardware, helper: bool) -> Vec<PreCheck> {
 pub fn load() -> Result<Ctx, String> {
     let cat = Catalog::load()?;
     let tw = tweaks::load()?;
-    let sys = System::probe();
+    let mut sys = System::probe();
+    // screenshots and UI tests: pretend these packages are installed (e.g. "konsole dolphin haruna")
+    if let Ok(v) = std::env::var("ANDALUS_HUB_FAKE_INSTALLED") {
+        for p in v.split_whitespace().filter(|p| andalus_core::job::valid_package(p)) {
+            sys.packages.entry(p.to_string()).or_insert_with(|| andalus_core::system::LocalPkg { version: "0-fake".into(), explicit: true, ..Default::default() });
+        }
+    }
     let installed = cat.apps.iter().filter_map(|a| plan::installed_via(a, &sys).map(|v| (a.id.clone(), v))).collect();
     // checks call systemctl, kreadconfig6, chwd and task scripts: run them side by side
     let states: HashMap<String, TState> = std::thread::scope(|s| {
@@ -267,8 +275,10 @@ pub fn load() -> Result<Ctx, String> {
     let pre = preflight(&sys, &hw, helper);
     let hostname = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
     let ids: BTreeSet<&str> = tw.iter().map(|t| t.id.as_str()).collect();
-    let reference_tweaks = Profile::find("reference").map(|p| p.tweaks.into_iter().filter(|t| ids.contains(t.as_str())).collect()).unwrap_or_default();
-    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, helper })
+    let known = |id: &str| -> Vec<String> { Profile::find(id).map(|p| p.tweaks.into_iter().filter(|t| ids.contains(t.as_str())).collect()).unwrap_or_default() };
+    let reference_tweaks = known("reference");
+    let andalus_tweaks = known("andalus");
+    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper })
 }
 
 /// plan::build on a worker thread.
@@ -277,15 +287,19 @@ pub async fn plan(ctx: &Ctx, profile: Profile) -> Result<Plan, String> {
     bg(move || plan::build(&profile, &cat, &tw, &sys)).await
 }
 
-/// This machine as a profile: the same logic as `andalus profile export`.
-pub fn export_profile(ctx: &Ctx) -> Profile {
-    let apps: Vec<String> = ctx.cat.apps.iter().filter(|a| ctx.installed.contains_key(&a.id)).map(|a| a.id.clone()).collect();
-    let applied: Vec<String> = ctx.tweaks.iter().filter(|t| ctx.state(&t.id) == TState::Applied).map(|t| t.id.clone()).collect();
+/// This machine as a profile: the same logic as `andalus profile export`, including which app is
+/// the default where several of one role are installed.
+pub fn export_from(cat: &Catalog, tweaks: &[Tweak], states: &HashMap<String, TState>, installed: &HashMap<String, &'static str>, hostname: &str) -> Profile {
+    let apps: Vec<String> = cat.apps.iter().filter(|a| installed.contains_key(&a.id)).map(|a| a.id.clone()).collect();
+    let applied: Vec<String> = tweaks.iter().filter(|t| states.get(&t.id) == Some(&TState::Applied)).map(|t| t.id.clone()).collect();
+    let defaults = andalus_core::roles::current_defaults(cat, &apps.iter().cloned().collect());
     Profile {
-        name: format!("{} export", ctx.hostname),
-        description: "Exported with `andalus profile export`".into(),
+        name: format!("{hostname} export"),
+        description: "Exported from Andalus Hub (Profiles → Export)".into(),
         apps,
         replace_defaults: true,
+        set_defaults: true,
+        defaults,
         tweaks: applied,
         ..Default::default()
     }

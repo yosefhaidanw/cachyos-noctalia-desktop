@@ -101,8 +101,14 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                     None => w.notes.push(format!("{}: no local network found for the firewall rule {ports}", t.id)),
                 },
                 Action::Packages { .. } => {} // merged into the transactions by the plan
-                Action::Kconfig { .. } | Action::DefaultApp { .. } | Action::Task { .. } => {}
+                Action::Kconfig { .. } | Action::DefaultApp { .. } | Action::RoleDefault { .. } | Action::Task { .. } => {}
             }
+        }
+    }
+    // the role defaults come last, after the desktop tasks (default-apps.sh sets its own choices)
+    for d in &plan.defaults {
+        if seen.insert(d.action.dedup_key()) {
+            w.user.push(UserStep { tweak: "defaults".into(), action: d.action.clone() });
         }
     }
     // a root op that two different actions turn into (a file both tweaks name) is done once too
@@ -288,6 +294,42 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             journal(&Entry { run: run.into(), time: now(), kind: "default_app".into(), key: mime.clone(), before });
             set_default_app(desktop, mime)
         }
+        Action::RoleDefault { role, app, desktop, packages, flatpak } => {
+            let files = crate::roles::app_desktops(role, desktop, packages, flatpak);
+            if files.is_empty() {
+                return Err(format!("{app}: no .desktop file found for the {} role (is it installed?)", role.name.to_lowercase()));
+            }
+            let mut errors = vec![];
+            let map = crate::roles::mime_map(role, &files);
+            // each type once, journalled with the default it had (undo puts it back, or unsets it)
+            for (m, d) in &map {
+                let before = crate::tweaks::xdg_mime_query(m).filter(|v| !v.is_empty());
+                if before.as_deref() == Some(d.as_str()) {
+                    continue;
+                }
+                journal(&Entry { run: run.into(), time: now(), kind: "default_app".into(), key: m.clone(), before });
+                if let Err(e) = set_default_app(d, m) {
+                    errors.push(e);
+                }
+            }
+            let main = crate::roles::main_file(role, &files);
+            let keys: Vec<(&str, String)> = match role.kde.as_str() {
+                "browser" => vec![("BrowserApplication", main.id.clone())],
+                "terminal" => vec![("TerminalApplication", main.terminal_command()), ("TerminalService", main.id.clone())],
+                _ => vec![],
+            };
+            for (key, value) in keys {
+                let k = Action::Kconfig { file: "kdeglobals".into(), group: crate::tweaks::OneOrMany::One("General".into()), key: key.into(), value };
+                if let Err(e) = run_user_step(run, &UserStep { tweak: s.tweak.clone(), action: k }) {
+                    errors.push(e);
+                }
+            }
+            // KDE caches the associations
+            if !map.is_empty() {
+                let _ = Command::new("kbuildsycoca6").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            }
+            if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+        }
         Action::Task { script } => {
             if !crate::tweaks::valid_task(script) {
                 return Err(format!("invalid task name {script:?}"));
@@ -434,7 +476,15 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
         }
         "default_app" => match &e.before {
             Some(d) => set_default_app(d, &e.key),
-            None => Ok(()),
+            // there was none: take ours out of ~/.config/mimeapps.list again
+            None => {
+                let cfg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| data::home().join(".config"));
+                let f = cfg.join("mimeapps.list");
+                match std::fs::read_to_string(&f) {
+                    Ok(t) => std::fs::write(&f, crate::roles::mimeapps_unset(&t, &e.key)).map_err(|er| format!("{}: {er}", f.display())),
+                    Err(_) => Ok(()),
+                }
+            }
         },
         k => {
             let _ = run;

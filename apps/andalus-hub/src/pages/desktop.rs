@@ -1,11 +1,12 @@
 //! 8. Desktop (optional): the Andalus desktop experience — whatever data/tweaks offers for it.
+//!    The Andalus card chooses all of it (like the reference PC); each item can be switched on its
+//!    own.
 use super::tweakrow::{self, RowMode};
-use crate::engine::TState;
-use crate::i18n::{tr, trf};
+use crate::choices::Section;
+use crate::i18n::tr;
 use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
-use std::cell::Cell;
 use std::rc::Rc;
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
@@ -36,64 +37,34 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             body.append(&label(tr("desk.none"), &["dim"]));
             return;
         }
-        let open: Vec<String> = tws.iter().filter(|t| ctx.state(&t.id) != TState::Applied).map(|t| t.id.clone()).collect();
-        let applied = tws.len() - open.len();
-        // on = chosen, or included in a chosen bundle (the Andalus desktop experience)
-        let chosen = |st: &Studio, ctx: &crate::engine::Ctx, id: &str| {
-            let ch = st.ch.borrow();
-            ch.tweaks.contains(id) || ctx.included_in(id).is_some_and(|b| ch.tweaks.contains(&b.id))
-        };
-        let all_on = !open.is_empty() && open.iter().all(|id| chosen(st, ctx, id));
-        let g = widgets::group(tr("desk.choose"), "");
-        let master = widgets::switch_row(tr("desk.switch"), &trf("desk.switch_d", &[&tws.len(), &applied]), all_on || open.is_empty());
-        master.set_sensitive(!open.is_empty());
-        g.add(&master);
-        body.append(&g);
         let items = widgets::group(tr("desk.items"), tr("desk.items_d"));
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
         items.add(&holder);
-        body.append(&items);
-        let syncing = Rc::new(Cell::new(false));
+        // the card refills the items; an item switched by hand moves the card (weak: no cycle)
+        let card_w: Rc<std::cell::RefCell<std::rc::Weak<super::andalus::Card>>> = Rc::new(std::cell::RefCell::new(std::rc::Weak::new()));
         let fill = {
-            let st = Rc::downgrade(st);
-            let ctx = ctx.clone();
-            let holder = holder.clone();
-            let master = master.clone();
-            let syncing = syncing.clone();
-            let open = open.clone();
+            let (w, ctx, holder, cw) = (Rc::downgrade(st), ctx.clone(), holder.clone(), card_w.clone());
             Rc::new(move || {
-                let Some(st) = st.upgrade() else { return };
+                let Some(st) = w.upgrade() else { return };
                 widgets::clear(&holder);
-                let tws = ctx.desktop_tweaks();
-                let m = master.clone();
-                let sy = syncing.clone();
-                let o = open.clone();
-                let w = Rc::downgrade(&st);
-                let c = ctx.clone();
+                let cw = cw.clone();
                 let on_change: Rc<dyn Fn()> = Rc::new(move || {
-                    let Some(st) = w.upgrade() else { return };
-                    let all = o.iter().all(|id| chosen(&st, &c, id));
-                    sy.set(true);
-                    m.set_active(all);
-                    sy.set(false);
+                    if let Some(c) = cw.borrow().upgrade() {
+                        c.sync();
+                    }
                 });
-                holder.append(&tweakrow::list(&st, &ctx, &tws, RowMode::Choose, on_change));
+                holder.append(&tweakrow::list(&st, &ctx, &ctx.desktop_tweaks(), RowMode::Choose, on_change));
             })
         };
-        fill();
-        let w = Rc::downgrade(st);
         let f2 = fill.clone();
-        master.connect_active_notify(move |m| {
-            if syncing.get() {
-                return;
-            }
-            if let Some(st) = w.upgrade() {
-                for id in &open {
-                    st.ch.borrow_mut().set_tweak(id, m.is_active());
-                }
-                f2();
-            }
-        });
+        let card = super::andalus::card(st, ctx, Section::Desktop, Rc::new(move || f2()));
+        *card_w.borrow_mut() = Rc::downgrade(&card);
+        let g = widgets::group(tr("desk.choose"), "");
+        g.add(&card.widget);
+        body.append(&g);
+        fill();
+        body.append(&items);
+        st.keep(card);
     });
     sc.upcast()
 }
