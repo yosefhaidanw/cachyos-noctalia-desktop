@@ -20,6 +20,7 @@ mod pages;
 mod runner;
 mod shot;
 mod strings;
+mod strings_more;
 mod studio;
 mod widgets;
 

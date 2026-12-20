@@ -16,7 +16,7 @@ pub fn is_arabic() -> bool {
 
 fn table() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
     static T: OnceLock<HashMap<&'static str, (&'static str, &'static str)>> = OnceLock::new();
-    T.get_or_init(|| crate::strings::STRINGS.iter().map(|(k, en, ar)| (*k, (*en, *ar))).collect())
+    T.get_or_init(|| crate::strings_more::all().map(|(k, en, ar)| (*k, (*en, *ar))).collect())
 }
 
 pub fn try_tr(key: &str) -> Option<&'static str> {
@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn every_key_has_both_languages_and_no_duplicates() {
         let mut seen = std::collections::BTreeSet::new();
-        for (k, en, ar) in crate::strings::STRINGS {
+        for (k, en, ar) in crate::strings_more::all() {
             assert!(seen.insert(*k), "duplicate key {k}");
             assert!(!en.is_empty() && !ar.is_empty(), "{k}: missing a translation");
             assert_eq!(en.matches("{}").count(), ar.matches("{}").count(), "{k}: placeholders differ");
