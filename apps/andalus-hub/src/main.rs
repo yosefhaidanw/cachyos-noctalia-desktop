@@ -3,7 +3,7 @@
 //!   andalus-hub                         the wizard on first run, the control center afterwards
 //!   andalus-hub --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system desktop review apply done | dashboard
-//!                                          center-apps tweaks history profiles
+//!                                          center-apps tweaks history profiles eac
 //!   andalus-hub --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-hub --preset <id>           preselect a catalog preset in the wizard (repeatable)
 //!   andalus-hub --screenshot <file.png> render the window to a PNG once it is idle, then quit
@@ -36,7 +36,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "drivers", "gaming", "apps", "system", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "history", "profiles",
+    "welcome", "preflight", "drivers", "gaming", "apps", "system", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "history", "profiles", "eac",
 ];
 
 fn help() -> String {
