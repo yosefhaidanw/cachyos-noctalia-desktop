@@ -28,6 +28,9 @@ systemd user unit, layouts and their overlays, fits the layouts to your monitor 
 | `src/layouts.rs` | `layouts.toml` → Noctalia `[desktop_widgets]`, on-demand plugins |
 | `src/noctalia.rs` | `noctalia msg` / `config validate` wrappers |
 | `src/transition.rs` | animated wallpaper transitions (bottom-layer surface, GPU masks) |
+| `src/visual.rs` | the Music layout's "Aura + Silk" visual (album-art glow, silk ridgeline, title) |
+| `src/audio.rs` | system-audio spectrum: `pw-record` of the output monitor + FFT (in memory only) |
+| `src/mpris.rs` | what is playing (title, artist, local album art) from any MPRIS player |
 | `src/auto.rs` | automatic changes: timer, login, after sleep, on lock |
 | `src/settings.rs` | settings.json, last-change times, 0.1 slideshow migration |
 | `src/preview.rs` | layout cards: overlay composited over the current wallpaper |

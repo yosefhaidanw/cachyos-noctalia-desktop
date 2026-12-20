@@ -8,8 +8,10 @@
 //!   andalus-studio --daemon                  start resident without showing (autostart)
 //!   andalus-studio --quit                    stop the resident instance
 mod app;
+mod audio;
 mod carousel;
 mod layouts;
+mod mpris;
 mod library;
 mod noctalia;
 mod paths;
@@ -18,6 +20,7 @@ mod preview;
 mod settings;
 mod stage;
 mod transition;
+mod visual;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

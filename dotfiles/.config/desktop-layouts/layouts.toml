@@ -240,24 +240,17 @@ settings = { background = false, clock_style = "digital", format = "{:%A   ·   
 [[layout]]
 id = "music"
 name = "Music"
-description = "Calm and audio-reactive: a pulse line under the clock and a mist wave along the bottom edge"
+description = "Aura + Silk: the album art glows softly from the bottom and silk lines ripple with the sound"
 icon = "audio-x-generic"
-
-# a translucent wave along the whole bottom edge, rising with the music (hidden when silent)
-[[layout.widget]]
-id = "mist"
-type = "audio_visualizer"
-cx = 1280
-cy = 1300
-w = 2560
-h = 280
-settings = { background = false, show_wave = true, mirrored = true, show_when_idle = false, color_1 = "#FFFFFF33", color_2 = "#FFFFFF1A" }
+# drawn by Andalus Studio itself (src/visual.rs): an aura from the album art, a ridgeline of
+# 7 silk lines that move with the audio, and the track title. Shown only while music plays.
+visual = "music"
 
 [[layout.widget]]
 id = "time"
 type = "clock"
 cx = 1280
-cy = 560
+cy = 540
 w = 900
 h = 300
 settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "#F4F1EC", font_family = "Inter Display ExtraLight", shadow = true }
@@ -266,29 +259,10 @@ settings = { background = false, clock_style = "digital", format = "{:%H:%M}", c
 id = "date"
 type = "clock"
 cx = 1280
-cy = 735
+cy = 715
 w = 640
 h = 50
-settings = { background = false, clock_style = "digital", format = "{:%A   ·   %d %B}", color = "primary", font_family = "Inter Display Light", shadow = true }
-
-# a thin pulse line under the date: centred, mirrored bars that beat with the music
-[[layout.widget]]
-id = "pulse"
-type = "audio_visualizer"
-cx = 1280
-cy = 840
-w = 1000
-h = 90
-settings = { background = false, show_wave = false, bands = 48, mirrored = true, centered = true, show_when_idle = false, color_1 = "#FFFFFF8C", color_2 = "#FFFFFF33" }
-
-[[layout.widget]]
-id = "media"
-type = "media_player"
-cx = 400
-cy = 140
-w = 620
-h = 150
-settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
+settings = { background = false, clock_style = "digital", format = "{:%A   ·   %d %B}", color = "#F4F1EC", font_family = "Inter Display Light", shadow = true }
 
 # ─────────────────────────────────────────────────────────────── 7. Quran
 [[layout]]

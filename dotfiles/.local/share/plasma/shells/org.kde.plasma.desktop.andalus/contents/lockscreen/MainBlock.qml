@@ -16,7 +16,7 @@ import org.kde.kscreenlocker as ScreenLocker
 
 import org.kde.breeze.components
 
-SessionManagementScreen {
+AndalusSessionScreen {
     id: sessionManager
 
     property alias passwordInputVisible: passwordLayout.visible
@@ -63,20 +63,69 @@ SessionManagementScreen {
             id: passwordBox
             font.pointSize: Kirigami.Theme.defaultFont.pointSize + 1
             Layout.fillWidth: true
-            // Andalus: a soft glass pill, centred text
-            implicitHeight: Kirigami.Units.gridUnit * 2.6
+            // Andalus: a soft glass pill. The typed characters are drawn as animated dots
+            // (the field's own text is transparent unless "show password" is on).
+            property real failGlow: 0
+            implicitHeight: 52
             horizontalAlignment: TextInput.AlignHCenter
-            leftPadding: Kirigami.Units.gridUnit * 1.2
+            leftPadding: 22
+            font.family: "Inter Display"
+            font.pixelSize: 17
             font.letterSpacing: 1.5
-            color: "white"
-            placeholderTextColor: Qt.rgba(1, 1, 1, 0.55)
+            color: passwordBox.showPassword ? "white" : "transparent"
+            selectionColor: "transparent"
+            selectedTextColor: "transparent"
+            cursorDelegate: Item {}
+            placeholderTextColor: Qt.rgba(1, 1, 1, 0.5)
             background: Rectangle {
                 radius: height / 2
-                color: Qt.rgba(1, 1, 1, passwordBox.activeFocus ? 0.14 : 0.08)
+                color: Qt.rgba(1, 1, 1, passwordBox.activeFocus ? 0.13 : 0.08)
                 border.width: 1
-                border.color: Qt.rgba(1, 1, 1, passwordBox.activeFocus ? 0.42 : 0.20)
-                Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
-                Behavior on border.color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+                border.color: passwordBox.failGlow > 0.01
+                    ? Qt.rgba(1, 0.42, 0.42, 0.25 + 0.55 * passwordBox.failGlow)
+                    : Qt.rgba(1, 1, 1, passwordBox.activeFocus ? 0.38 : 0.18)
+                Behavior on color { ColorAnimation { duration: 150 } }
+            }
+
+            Row {
+                id: dots
+                anchors.centerIn: parent
+                spacing: 12
+                visible: !passwordBox.showPassword
+                Repeater {
+                    model: Math.min(passwordBox.text.length, 26)
+                    delegate: Rectangle {
+                        width: 9
+                        height: 9
+                        radius: 4.5
+                        color: "white"
+                        NumberAnimation on scale { from: 0; to: 1; duration: 170; easing.type: Easing.OutBack }
+                        NumberAnimation on opacity { from: 0; to: 1; duration: 120 }
+                    }
+                }
+                // a slow breathing while the password is being checked
+                SequentialAnimation on opacity {
+                    running: passwordBox.text.length > 0 && !passwordBox.activeFocus
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.35; duration: 420; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 420; easing.type: Easing.InOutSine }
+                    onRunningChanged: if (!running) dots.opacity = 1
+                }
+            }
+
+            SequentialAnimation {
+                id: failAnimation
+                NumberAnimation { target: passwordBox; property: "failGlow"; to: 1; duration: 90 }
+                PauseAnimation { duration: 700 }
+                NumberAnimation { target: passwordBox; property: "failGlow"; to: 0; duration: 1000; easing.type: Easing.InOutQuad }
+            }
+            Connections {
+                target: authenticator
+                function onFailed(kind) {
+                    if (kind == 0) {
+                        failAnimation.restart();
+                    }
+                }
             }
             text: PasswordSync.password
 
@@ -134,13 +183,15 @@ SessionManagementScreen {
 
             icon.name: LayoutMirroring.enabled ? "go-previous" : "go-next"
             icon.color: "white"
-            // Andalus: round glass button matching the field
+            // Andalus: round glass button matching the field; it lights up once something is typed
+            opacity: passwordBox.text.length > 0 || loginButton.hovered ? 1 : 0.45
+            Behavior on opacity { NumberAnimation { duration: 180 } }
             background: Rectangle {
                 radius: width / 2
                 color: Qt.rgba(1, 1, 1, loginButton.down ? 0.30 : (loginButton.hovered || loginButton.activeFocus ? 0.22 : 0.12))
                 border.width: 1
                 border.color: Qt.rgba(1, 1, 1, 0.24)
-                Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+                Behavior on color { ColorAnimation { duration: 150 } }
             }
 
             onClicked: sessionManager.startLogin()

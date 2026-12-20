@@ -104,17 +104,16 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | `clearclock` | ClearClock | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
 | `mond` | Mond | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). Media player. |
 | `stretched` | Stretched | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
-| `music` | Music | Calm and audio-reactive, nothing while silent: a fine clock (Inter Display ExtraLight) and date; under them a thin **pulse line** (`audio_visualizer`, 48 mirrored bars centred, white 55 %) that beats with the music; along the bottom edge a translucent **mist wave** (`audio_visualizer` wave, mirrored, white 20 %/10 %); media card top-left. No plugins. |
+| `music` | Music | **Aura + Silk**, drawn by Andalus Studio itself (`visual = "music"`, see *Music visual* below): a fine clock (Inter Display ExtraLight) and date; while music plays, a soft glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. Nothing while silent. No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
 | `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. Plugin `yahya637/process-monitor` (top apps by CPU/RAM/GPU). |
 
 Per-layout screenshots: `docs/images/layouts/<id>.jpg`.
 
-The first Music design (a 3600 px `fancy_audio_visualizer` ring) was replaced: its bloom was
-blinding, it ran a full-screen shader every frame, and its surface covered the whole screen, so
-desktop clicks were swallowed. Desktop widgets cannot follow the mouse without blocking clicks
-under them (they only get pointer events inside their own surface), so the reactive design uses
-the audio only.
+Earlier Music designs were replaced. A 3600 px `fancy_audio_visualizer` ring had blinding bloom,
+and its surface covered the screen and swallowed desktop clicks. Noctalia's `audio_visualizer`
+strips were too plain. Desktop widgets cannot follow the mouse without blocking clicks under them
+(they only get pointer events inside their own surface), so the reactive design uses the audio.
 
 Removed after review: **Cookie** (`imkruma/cookie-clock`), **Focus** (`noctalia/timer`) and
 **Now Playing** (`noctalia/lyrics`). Temperatures and the Mission Center button were taken out of
@@ -306,6 +305,28 @@ Robustness:
 - Widget ids are reused across layouts (`time`, `date`, `media`), so Noctalia keeps widget
   instances where it can.
 
+**Music visual** (`visual.rs`, `audio.rs`, `mpris.rs`). A layout with `visual = "music"` makes
+the resident instance draw a full-screen surface on the bottom layer: under the windows and the
+bar, and clicks pass through it.
+The design follows two community favourites, Apple Music's full-screen album-art background and
+ridgeline ("Unknown Pleasures") visualizers:
+
+- **What is playing** is read every 1.2 s from any MPRIS player (title, artist, `mpris:artUrl`).
+  Only local art files are used (Brave/Chromium write them to `/tmp`). Nothing is downloaded;
+  without art, the wallpaper is used.
+- **Sound** is captured only while something plays: `pw-record` on the default output's monitor
+  (`stream.capture.sink=true`, raw f32 to a pipe), analysed in memory (2048-point FFT every
+  10.7 ms, 48 log bands 40 Hz-12 kHz, slow automatic gain). Nothing is stored or sent.
+- **Aura:** the art, blurred and saturated once per track, as four soft copies turning slowly in
+  the lower part of the screen (at most 30 % opacity; bass adds +5 % and +2 % size, with a 0.9 s
+  release, so it never flashes; mids speed the rotation up to 1.4x).
+- **Silk:** 7 lines, 1840 px wide. The newest is the live spectrum (mirrored, bass in the middle,
+  ends tapered flat). Every 90 ms it moves one line up and fades. Colour: the art's most
+  chromatic hue, lightened, cross-faded over 1.2 s.
+- Fades in over 1 s, out over 4 s, then stops drawing and stops capturing. About 9 % of one core
+  while playing (60 frames a second), nothing while idle.
+- `ANDALUS_VISUAL_DEMO=1` on a test instance shows it with a synthetic signal (no sound needed).
+
 **Single instance.** GApplication `org.andalus.Studio` over D-Bus. A second invocation is
 forwarded to the resident process and toggles it.
 
@@ -316,7 +337,15 @@ ext-session-lock, which KWin lacks. Only its look changes:
 
 - The **Mond clock**: the weekday in FN Octahedron, letter-spaced; the date and `- HH:MM -` in
   Poppins. The fonts are bundled in the package (`fonts/`, SIL OFL 1.1, licences included).
-- The password field is a soft glass pill with centred text, next to a round glass unlock button.
+- **Idle** (before you touch anything): only the clock, large and centred, over the wallpaper with
+  a soft vignette.
+- **Prompt** (any key or click): the wallpaper blurs and dims (frosted glass). The clock rises and
+  shrinks to the top. The avatar appears in a 120 px circle with a fine light ring and a soft
+  shadow, with your name in Inter Display.
+- **Password:** a glass pill. Each typed character appears as a dot that pops in. While the
+  password is checked the dots breathe. A wrong password tints the pill's edge red and shakes the
+  block. Caps Lock shows in amber, errors in soft red.
+- Sleep and Switch User are small round glass buttons (name on hover).
 - The wallpaper is the desktop's (`Use the same wallpaper on the lock screen` in the settings).
 
 How it is wired, so that only the lock screen is affected:
@@ -332,13 +361,18 @@ How it is wired, so that only the lock screen is affected:
 - plasmashell is a separate unit and never sees the variable, so the desktop shell is untouched.
 - Never set `ShellPackage` in plasmashellrc. plasmashell would then load this package as the
   desktop.
-- The QML is KDE's stock 6.8.4 lock screen with two visual edits. Authentication code is
-  unchanged:
-  - `LockScreenUi.qml`: `Clock` becomes `MondClock`;
-  - `MainBlock.qml`: the field and button get a new `background`.
+- The QML is KDE's stock 6.8.4 lock screen. Authentication code (the authenticator, PAM and
+  password wiring) is unchanged. The visual edits are:
+  - `LockScreenUi.qml`: `MondClock` with its idle/prompt positions; `AndalusFader`;
+    `AndalusActionButton`.
+  - `MainBlock.qml`: the field's look, the dots and the failure tint.
+  - `Andalus*.qml`: copies of Breeze's `WallpaperFader`, `SessionManagementScreen`, `UserList`
+    and `UserDelegate`, restyled, plus a new small action button.
 
-It takes effect at the next login. To check, run
-`tr '\0' '\n' </proc/$(pgrep -x kwin_wayland)/environ | grep PLASMA_DEFAULT`.
+It takes effect at the **next login**: KWin reads its environment when the session starts. To
+check, lock once and run
+`journalctl --user -b -t kscreenlocker_greet | grep -o 'shells/[^/]*' | tail -1`: it should say
+`shells/org.kde.plasma.desktop.andalus`.
 
 Test without locking (a normal window; real PAM, closes when unlocked):
 

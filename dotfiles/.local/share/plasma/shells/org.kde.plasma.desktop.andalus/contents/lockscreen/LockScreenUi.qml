@@ -238,7 +238,7 @@ Item {
 
         Component.onCompleted: launchAnimation.start();
 
-        WallpaperFader {
+        AndalusFader { // Andalus: was Breeze's WallpaperFader
             anchors.fill: parent
             state: lockScreenRoot.uiVisible ? "on" : "off"
             mainStack: mainStack
@@ -254,11 +254,14 @@ Item {
             anchors.fill: clock
             source: clock
             visible: !lockScreenUi.softwareRendering && config.alwaysShowClock
-            radius: 7
-            verticalOffset: 0.8
-            samples: 15
-            spread: 0.2
-            color : Qt.rgba(0, 0, 0, 0.7)
+            scale: clock.scale
+            transformOrigin: Item.Top
+            // Andalus: a wider, softer shadow so the fine type reads on bright wallpapers
+            radius: 18
+            verticalOffset: 1.5
+            samples: 37
+            spread: 0.22
+            color : Qt.rgba(0, 0, 0, 0.62)
             opacity: lockScreenRoot.uiVisible ? 0 : 1
             Behavior on opacity {
                 OpacityAnimator {
@@ -273,7 +276,13 @@ Item {
             property Item shadow: clockShadow
             visible: y > 0 && config.alwaysShowClock
             anchors.horizontalCenter: parent.horizontalCenter
-            y: (mainBlock.userList.y + mainStack.y)/2 - height/2
+            // Andalus: large in the middle while idle; rises and shrinks above the avatar when the
+            // password prompt appears
+            transformOrigin: Item.Top
+            y: lockScreenRoot.uiVisible ? Math.round(lockScreenRoot.height * 0.105) : Math.round(lockScreenRoot.height / 2 - height / 2 - lockScreenRoot.height * 0.03)
+            scale: lockScreenRoot.uiVisible ? 0.72 : 1.0
+            Behavior on y { NumberAnimation { duration: 620; easing.type: Easing.OutQuint } }
+            Behavior on scale { NumberAnimation { duration: 620; easing.type: Easing.OutQuint } }
             Layout.alignment: Qt.AlignBaseline
         }
 
@@ -329,6 +338,7 @@ Item {
                     }
                 }
                 userListModel: users
+                capsLockText: i18ndc("plasma_shell_org.kde.plasma.desktop", "@info:status", "Caps Lock is on")
 
                 authenticationTypeItem: RowLayout {
                     Layout.alignment: Qt.AlignHCenter
@@ -410,21 +420,21 @@ Item {
                 }
 
                 actionItems: [
-                    ActionButton {
+                    AndalusActionButton {
                         Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
                         text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "Slee&p")
                         icon.name: "system-suspend"
                         onClicked: sessionManagement.suspend()
                         visible: sessionManagement.canSuspend
                     },
-                    ActionButton {
+                    AndalusActionButton {
                         Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
                         text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "&Hibernate")
                         icon.name: "system-suspend-hibernate"
                         onClicked: sessionManagement.hibernate()
                         visible: sessionManagement.canHibernate
                     },
-                    ActionButton {
+                    AndalusActionButton {
                         Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
                         text: i18ndc("plasma_shell_org.kde.plasma.desktop", "@action:button", "Switch &User")
                         icon.name: "system-switch-user"

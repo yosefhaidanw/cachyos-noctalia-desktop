@@ -39,7 +39,7 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
   widgets). Eight **desktop layouts** are picked in **Andalus Studio** with **Win+Alt+L** (cards
   show each layout over the current wallpaper): Clean, Lock Screen (date over a big Inter Display
   clock, labelled CPU/GPU/RAM/VRAM pills, glass calendar, media player), ClearClock, Mond,
-  Stretched (hand-signed Smooch clock with depth), Music (calm pulse line and mist wave that move with the audio), Quran, Dashboard — full
+  Stretched (hand-signed Smooch clock with depth), Music ("Aura + Silk": an album-art glow and silk lines that ripple with the sound, drawn by Andalus Studio), Quran, Dashboard — full
   definition, plugins and review in `docs/09-andalus-studio.md`.
 - Wallpaper changes are animated by Andalus Studio (random effect each time; Enter in the picker
   makes the card grow into the wallpaper; hold P to peek) and can happen automatically (timer /

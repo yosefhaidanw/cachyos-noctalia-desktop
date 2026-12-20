@@ -135,7 +135,7 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
 .andalus-count { font-size: 13px; color: alpha(@window_fg_color, 0.65); margin: 0 6px; font-feature-settings: "tnum"; }
 "#;
 
-fn accent_from_theme() -> gdk::RGBA {
+pub fn accent_from_theme() -> gdk::RGBA {
     let css = std::fs::read_to_string(dirs_gtk4().join("noctalia.css")).unwrap_or_default();
     css.lines()
         .find_map(|l| l.strip_prefix("@define-color accent_color ").map(|v| v.trim_end_matches(';').trim().to_string()))
@@ -1078,6 +1078,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
             // stay resident after the window hides: the next shortcut press opens instantly
             std::mem::forget(app.hold());
             auto::start(app, args.iter().any(|a| a == "--daemon"));
+            crate::visual::watch(app);
         }
         if args.iter().any(|a| a == "--daemon") {
             return glib::ExitCode::SUCCESS; // autostart: wait in the background, show nothing

@@ -2,7 +2,7 @@
 # Andalus Studio: build the Rust app (apps/andalus-studio), install it with its launchers, systemd user unit,
 # layouts and their widget overlays, fit the layouts to this monitor, enable the reviewed Noctalia
 # plugins once, index the wallpaper library and apply the default layout (Clean).
-# Needs: rust gtk4 gtk4-layer-shell (sudo pacman -S --needed rust gtk4 gtk4-layer-shell), Noctalia running.
+# Needs: rust gtk4 gtk4-layer-shell pipewire-audio (sudo pacman -S --needed rust gtk4 gtk4-layer-shell pipewire-audio), Noctalia running.
 # Run as the desktop user, NOT root. Then: python3 scripts/apply-shortcuts.py (Win+Alt+W / Win+Alt+L).
 # See docs/09-andalus-studio.md.
 set -euo pipefail

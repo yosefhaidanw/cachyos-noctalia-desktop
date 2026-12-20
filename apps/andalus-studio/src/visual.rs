@@ -1,0 +1,602 @@
+//! The Music layout's own visual, "Aura + Silk", drawn by the resident instance on a full-screen,
+//! click-through layer-shell surface on the desktop (bottom) layer:
+//!
+//! - **Aura:** the album art (or the wallpaper when the player gives no local art), blurred once
+//!   per track into a soft round blob. Four copies (25/50/80/125 % of the screen width) turn
+//!   slowly in alternating directions, masked to the lower part of the screen. Opacity tops out at
+//!   0.30. Bass adds at most +0.05 and +2 % scale (slow envelope: no flashing); mids speed the
+//!   rotation up to 1.4x. After Apple Music's full-screen background.
+//! - **Silk:** a ridgeline of 7 thin lines along the bottom. The newest line is the live spectrum
+//!   (mirrored: bass in the middle, highs at the ends, tapered to flat ends). Every 90 ms a
+//!   snapshot moves one line up: 18 px higher, 3 % narrower, fainter. Colour comes from the album
+//!   art (most chromatic hue, lightened), cross-faded over 1.2 s when the track changes.
+//!
+//! Shown only while a player is playing; fades in over 1 s, out over 4 s, and then stops drawing
+//! (no cost while idle). Turned on by `visual = "music"` on a layout in layouts.toml: the
+//! resident instance follows ~/.local/state/desktop-layouts/current.
+use crate::{app, audio, layouts, mpris, noctalia, paths};
+use gtk::subclass::prelude::*;
+use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const LINES: usize = 7;
+const SNAP_US: i64 = 90_000;
+const AURA_PX: u32 = 256;
+
+#[derive(Default)]
+pub struct St {
+    aura: Option<gdk::Texture>,
+    aura_prev: Option<gdk::Texture>,
+    aura_mix: f64,
+    color: [f64; 3],
+    color_from: [f64; 3],
+    color_to: [f64; 3],
+    color_mix: f64,
+    bands: Vec<f64>,
+    hist: VecDeque<Vec<f64>>,
+    last_snap: i64,
+    bass: f64,
+    mid: f64,
+    treble: f64,
+    level: f64,
+    active: bool,
+    rot: f64,
+    last_frame: i64,
+    art_key: String,
+    ticking: bool,
+    title: (String, String),
+    title_prev: (String, String),
+    title_mix: f64,
+}
+
+fn demo() -> bool {
+    std::env::var_os("ANDALUS_VISUAL_DEMO").is_some()
+}
+
+/// Test signal for screenshots without playing sound: a slow, music-like spectrum.
+fn demo_spectrum(now: i64) -> audio::Spectrum {
+    let t = now as f64 / 1e6;
+    let beat = (0.5 + 0.5 * (t * 2.0 * std::f64::consts::TAU).sin()).powf(3.0);
+    let bands: Vec<f32> = (0..audio::BANDS)
+        .map(|i| {
+            let x = i as f64 / audio::BANDS as f64;
+            let shape = (1.0 - x).powf(1.4) * (0.55 + 0.45 * beat) + 0.25 * (x * 9.0 + t * 1.7).sin().abs() * (1.0 - x * 0.6);
+            (shape * (0.85 + 0.15 * (t * 5.0 + i as f64).sin())).clamp(0.0, 1.0) as f32
+        })
+        .collect();
+    let avg = |r: std::ops::Range<usize>| bands[r.clone()].iter().sum::<f32>() / r.len() as f32;
+    audio::Spectrum { bass: avg(0..8), mid: avg(8..32), treble: avg(32..48), silent: false, bands }
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Visual {
+        pub st: RefCell<St>,
+        pub audio: RefCell<Option<audio::Handle>>,
+        pub layouts: RefCell<std::collections::HashMap<String, gtk::pango::Layout>>,
+        pub last_draw: Cell<i64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Visual {
+        const NAME: &'static str = "AndalusMusicVisual";
+        type Type = super::Visual;
+        type ParentType = gtk::Widget;
+    }
+
+    impl ObjectImpl for Visual {}
+
+    impl WidgetImpl for Visual {
+        fn snapshot(&self, snap: &gtk::Snapshot) {
+            self.obj().draw(snap);
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Visual(ObjectSubclass<imp::Visual>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+fn rgb(c: gdk::RGBA) -> [f64; 3] {
+    [c.red() as f64, c.green() as f64, c.blue() as f64]
+}
+
+fn approach(cur: f64, target: f64, dt: f64, attack: f64, release: f64) -> f64 {
+    let tau = if target > cur { attack } else { release };
+    cur + (target - cur) * (1.0 - (-dt / tau).exp())
+}
+
+// ───────────────────────────── art → aura texture + colour (worker thread)
+
+fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [f64; 3] {
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let hp = (h / 60.0) % 6.0;
+    let x = c * (1.0 - (hp % 2.0 - 1.0).abs());
+    let (r, g, b) = match hp as i32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = l - c / 2.0;
+    [r + m, g + m, b + m]
+}
+
+/// Most chromatic hue that covers > 5 % of the image, made light and soft for thin lines.
+fn pick_color(img: &image::RgbImage) -> Option<[f64; 3]> {
+    let mut hist = [(0f64, 0f64, 0u32); 36]; // weight, weighted saturation, count
+    let n = img.pixels().len() as f64;
+    for p in img.pixels() {
+        let (r, g, b) = (p[0] as f64 / 255.0, p[1] as f64 / 255.0, p[2] as f64 / 255.0);
+        let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+        let d = mx - mn;
+        if d < 0.08 || mx < 0.15 {
+            continue;
+        }
+        let h = if mx == r { 60.0 * (((g - b) / d) % 6.0) } else if mx == g { 60.0 * ((b - r) / d + 2.0) } else { 60.0 * ((r - g) / d + 4.0) };
+        let h = (h + 360.0) % 360.0;
+        let s = d / mx;
+        let i = ((h / 10.0) as usize).min(35);
+        hist[i].0 += s * mx;
+        hist[i].1 += s;
+        hist[i].2 += 1;
+    }
+    let (bi, b) = hist.iter().enumerate().filter(|(_, b)| b.2 as f64 > n * 0.05).max_by(|a, b| a.1 .0.partial_cmp(&b.1 .0).unwrap())?;
+    let h = bi as f64 * 10.0 + 5.0;
+    let sat = (b.1 / b.2 as f64).clamp(0.35, 0.65);
+    Some(hsl_to_rgb(h, sat, 0.78))
+}
+
+/// Blurred, saturated, round (soft-edged) RGBA blob of the art, and its colour.
+fn build_aura(path: &Path) -> Option<(Vec<u8>, Option<[f64; 3]>)> {
+    let img = image::open(path).ok()?;
+    let sq = img.resize_to_fill(AURA_PX, AURA_PX, image::imageops::FilterType::Triangle).to_rgb8();
+    let color = pick_color(&sq);
+    let mut b = image::imageops::blur(&sq, 14.0);
+    for p in b.pixels_mut() {
+        // saturate x1.3 around the pixel's grey
+        let g = (p[0] as f32 * 0.299 + p[1] as f32 * 0.587 + p[2] as f32 * 0.114).clamp(0.0, 255.0);
+        // and lift it, so it reads as light (a glow), not as a shadow over the wallpaper
+        let mut v = [0f32; 3];
+        for c in 0..3 {
+            v[c] = (g + (p[c] as f32 - g) * 1.3).clamp(0.0, 255.0);
+        }
+        let lift = (215.0 / v[0].max(v[1]).max(v[2]).max(1.0)).clamp(1.0, 2.4);
+        for c in 0..3 {
+            p[c] = (v[c] * lift).min(255.0) as u8;
+        }
+    }
+    let mut out = Vec::with_capacity((AURA_PX * AURA_PX * 4) as usize);
+    let c = AURA_PX as f32 / 2.0;
+    for (x, y, p) in b.enumerate_pixels() {
+        let d = (((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt() / c).min(1.0);
+        // soft round falloff: full in the middle, nothing at the edge of the square
+        let a = (1.0 - d).clamp(0.0, 1.0);
+        let a = a * a * (3.0 - 2.0 * a);
+        out.extend_from_slice(&[p[0], p[1], p[2], (a * 255.0) as u8]);
+    }
+    Some((out, color))
+}
+
+fn art_path(np: &mpris::NowPlaying) -> Option<PathBuf> {
+    // only local files (Chromium/Brave write the art to /tmp); nothing is downloaded
+    let p = np.art_url.strip_prefix("file://")?;
+    let p = glib::uri_unescape_string(p, None::<&str>).map(|s| s.to_string()).unwrap_or_else(|| p.to_string());
+    Path::new(&p).exists().then(|| PathBuf::from(p))
+}
+
+impl Visual {
+    fn set_track(&self, np: &mpris::NowPlaying) {
+        let src = art_path(np).or_else(|| noctalia::current_wallpaper().map(PathBuf::from));
+        let Some(src) = src else { return };
+        {
+            let mut st = self.imp().st.borrow_mut();
+            let t = (np.title.clone(), np.artist.clone());
+            if st.title != t {
+                st.title_prev = std::mem::replace(&mut st.title, t);
+                st.title_mix = 0.0;
+            }
+        }
+        let key = src.to_string_lossy().to_string();
+        if self.imp().st.borrow().art_key == key {
+            return;
+        }
+        self.imp().st.borrow_mut().art_key = key.clone();
+        let this = self.downgrade();
+        glib::spawn_future_local(async move {
+            let Ok(Some((px, color))) = gio::spawn_blocking(move || build_aura(&src)).await else { return };
+            let Some(this) = this.upgrade() else { return };
+            let tex: gdk::Texture = gdk::MemoryTexture::new(
+                AURA_PX as i32,
+                AURA_PX as i32,
+                gdk::MemoryFormat::R8g8b8a8,
+                &glib::Bytes::from_owned(px),
+                (AURA_PX * 4) as usize,
+            )
+            .upcast();
+            let mut st = this.imp().st.borrow_mut();
+            if st.art_key != key {
+                return;
+            }
+            st.aura_prev = st.aura.take();
+            st.aura = Some(tex);
+            st.aura_mix = 0.0;
+            st.color_from = st.color;
+            st.color_to = color.unwrap_or_else(|| rgb(app::accent_from_theme()));
+            st.color_mix = 0.0;
+        });
+    }
+
+    fn set_active(&self, on: bool) {
+        let imp = self.imp();
+        if on && imp.audio.borrow().is_none() && !demo() {
+            imp.audio.replace(Some(audio::subscribe()));
+        }
+        imp.st.borrow_mut().active = on;
+        if on {
+            self.ensure_ticking();
+        }
+    }
+
+    fn ensure_ticking(&self) {
+        if self.imp().st.borrow().ticking {
+            return;
+        }
+        {
+            let mut st = self.imp().st.borrow_mut();
+            st.ticking = true;
+            st.last_frame = 0;
+        }
+        self.add_tick_callback(|w, clock| {
+            let now = clock.frame_time();
+            let go = w.step(now);
+            // the motion is slow and smoothed: 60 frames a second is plenty (a third of the cost)
+            if now - w.imp().last_draw.get() >= 15_500 || !go {
+                w.imp().last_draw.set(now);
+                w.queue_draw();
+            }
+            if go {
+                glib::ControlFlow::Continue
+            } else {
+                w.imp().st.borrow_mut().ticking = false;
+                // idle: stop capturing audio too
+                w.imp().audio.replace(None);
+                glib::ControlFlow::Break
+            }
+        });
+    }
+
+    /// Advance the animation; false when fully faded out and idle.
+    fn step(&self, now: i64) -> bool {
+        let spec = if demo() { demo_spectrum(now) } else { audio::latest() };
+        let mut st = self.imp().st.borrow_mut();
+        let dt = if st.last_frame == 0 { 1.0 / 120.0 } else { ((now - st.last_frame) as f64 / 1e6).clamp(0.0, 0.1) };
+        st.last_frame = now;
+        let playing = st.active && !spec.silent;
+        // fade: in over 1 s, out over 4 s
+        let lv = if playing { (st.level + dt / 1.0).min(1.0) } else { (st.level - dt / 4.0).max(0.0) };
+        st.level = lv;
+        // bands: attack 30 ms, release 280 ms, then a 3-tap gaussian across neighbours
+        let n = audio::BANDS;
+        if st.bands.len() != n {
+            st.bands = vec![0.0; n];
+        }
+        for i in 0..n {
+            let target = if playing { *spec.bands.get(i).unwrap_or(&0.0) as f64 } else { 0.0 };
+            st.bands[i] = approach(st.bands[i], target, dt, 0.030, 0.280);
+        }
+        let b = st.bands.clone();
+        for i in 0..n {
+            let l = b[i.saturating_sub(1)];
+            let r = b[(i + 1).min(n - 1)];
+            st.bands[i] = 0.25 * l + 0.5 * b[i] + 0.25 * r;
+        }
+        let (tb, tm, tt) = if playing { (spec.bass as f64, spec.mid as f64, spec.treble as f64) } else { (0.0, 0.0, 0.0) };
+        st.bass = approach(st.bass, tb, dt, 0.120, 0.900);
+        st.mid = approach(st.mid, tm, dt, 0.300, 1.200);
+        st.treble = approach(st.treble, tt, dt, 0.060, 0.400);
+        if now - st.last_snap > SNAP_US {
+            st.last_snap = now;
+            let snap = st.bands.clone();
+            st.hist.push_front(snap);
+            st.hist.truncate(LINES - 1);
+        }
+        st.rot += dt * (1.0 + 0.4 * st.mid) * if lv > 0.0 { 1.0 } else { 0.0 };
+        st.aura_mix = (st.aura_mix + dt / 1.5).min(1.0);
+        if st.aura_mix >= 1.0 {
+            st.aura_prev = None;
+        }
+        st.color_mix = (st.color_mix + dt / 1.2).min(1.0);
+        st.title_mix = (st.title_mix + dt / 1.2).min(1.0);
+        let e = st.color_mix * st.color_mix * (3.0 - 2.0 * st.color_mix);
+        for c in 0..3 {
+            st.color[c] = st.color_from[c] + (st.color_to[c] - st.color_from[c]) * e;
+        }
+        st.active || lv > 0.0
+    }
+
+    fn draw(&self, snap: &gtk::Snapshot) {
+        let st = self.imp().st.borrow();
+        if st.level <= 0.001 {
+            return;
+        }
+        let (w, h) = (self.width() as f64, self.height() as f64);
+        let (sx, sy) = (w / 2560.0, h / 1440.0);
+        let lv = st.level;
+        let ease = lv * lv * (3.0 - 2.0 * lv);
+
+        // ── aura
+        let draw_aura = |tex: &gdk::Texture, alpha: f64| {
+            snap.push_opacity(alpha);
+            let sizes = [0.25, 0.5, 0.8, 1.25];
+            let periods = [90.0, 140.0, 200.0, 260.0];
+            for k in (0..4).rev() {
+                let s = sizes[k] * w * (1.0 + 0.02 * st.bass);
+                let dir = if k % 2 == 0 { 1.0 } else { -1.0 };
+                let a = st.rot / periods[k] * std::f64::consts::TAU;
+                let (cx, cy) = if k < 2 {
+                    // the two small ones drift on slow circles
+                    (w * 0.5 + (a * 0.6).cos() * w * 0.20 * dir, h * 0.86 + (a * 0.6).sin() * h * 0.06)
+                } else {
+                    (w * 0.5, h * 0.98)
+                };
+                snap.save();
+                snap.translate(&graphene::Point::new(cx as f32, cy as f32));
+                snap.rotate((a.to_degrees() * dir) as f32);
+                snap.append_scaled_texture(
+                    tex,
+                    gsk::ScalingFilter::Linear,
+                    &graphene::Rect::new((-s / 2.0) as f32, (-s / 2.0) as f32, s as f32, s as f32),
+                );
+                snap.restore();
+            }
+            snap.pop();
+        };
+        if st.aura.is_some() {
+            let full = graphene::Rect::new(0.0, 0.0, w as f32, h as f32);
+            snap.push_mask(gsk::MaskMode::Alpha);
+            let stops = [
+                gsk::ColorStop::new(0.0, gdk::RGBA::new(1.0, 1.0, 1.0, 0.0)),
+                gsk::ColorStop::new(1.0, gdk::RGBA::new(1.0, 1.0, 1.0, 1.0)),
+            ];
+            snap.append_linear_gradient(
+                &full,
+                &graphene::Point::new(0.0, (h * 0.45) as f32),
+                &graphene::Point::new(0.0, (h * 0.82) as f32),
+                &stops,
+            );
+            snap.pop();
+            let base = ease * (0.30 + 0.05 * st.bass);
+            if let Some(p) = st.aura_prev.as_ref() {
+                draw_aura(p, base * (1.0 - st.aura_mix));
+            }
+            if let Some(t) = st.aura.as_ref() {
+                draw_aura(t, base * st.aura_mix);
+            }
+            snap.pop();
+        }
+
+        // ── track title (serif italic) and artist (spaced capitals), above the silk
+        let text = |s: &str, font: &str, spacing: i32, y: f64, alpha: f64| {
+            if s.is_empty() || alpha <= 0.002 {
+                return;
+            }
+            let key = format!("{font}|{spacing}|{s}");
+            let mut cache = self.imp().layouts.borrow_mut();
+            if !cache.contains_key(&key) {
+                if cache.len() > 8 {
+                    cache.clear();
+                }
+                let lay = self.create_pango_layout(Some(s));
+                let fd = gtk::pango::FontDescription::from_string(font);
+                lay.set_font_description(Some(&fd));
+                let attrs = gtk::pango::AttrList::new();
+                attrs.insert(gtk::pango::AttrInt::new_letter_spacing(spacing * gtk::pango::SCALE));
+                lay.set_attributes(Some(&attrs));
+                lay.set_width((1600.0 * sx) as i32 * gtk::pango::SCALE);
+                lay.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                lay.set_alignment(gtk::pango::Alignment::Center);
+                cache.insert(key.clone(), lay);
+            }
+            let lay = cache[&key].clone();
+            drop(cache);
+            let (_, lr) = lay.pixel_extents();
+            snap.save();
+            snap.translate(&graphene::Point::new((w / 2.0 - 800.0 * sx) as f32, (y - lr.height() as f64 / 2.0) as f32));
+            snap.append_layout(&lay, &gdk::RGBA::new(0.965, 0.945, 0.92, alpha as f32));
+            snap.restore();
+        };
+        let fs = |px: f64| (px * sy).round().max(8.0);
+        let tm = st.title_mix * st.title_mix * (3.0 - 2.0 * st.title_mix);
+        for ((ti, ar), a) in [(&st.title_prev, 1.0 - tm), (&st.title, tm)] {
+            text(ti, &format!("Noto Serif Display Light Italic {}px", fs(40.0)), 0, 1012.0 * sy, 0.92 * a * ease);
+            text(&ar.to_uppercase(), &format!("Inter Display Medium {}px", fs(15.0)), (5.0 * sy).round() as i32, 1066.0 * sy, 0.62 * a * ease);
+        }
+
+        // ── silk ridgeline
+        let n = st.bands.len();
+        if n < 4 {
+            return;
+        }
+        let [r, g, b] = st.color;
+        let (x0, x1) = (360.0 * sx, 2200.0 * sx);
+        let base_y = 1290.0 * sy;
+        let disp = 115.0 * sy;
+        let m = 2 * n - 1; // mirrored: highs ... bass ... highs
+        let line_pts = |bands: &[f64], i: usize| -> Vec<(f64, f64)> {
+            let shrink = 1.0 - 0.03 * i as f64;
+            let cx = (x0 + x1) / 2.0;
+            let half = (x1 - x0) / 2.0 * shrink;
+            let y0 = base_y - i as f64 * 18.0 * sy;
+            (0..m)
+                .map(|j| {
+                    let u = j as f64 / (m - 1) as f64;
+                    let bi = if j < n { n - 1 - j } else { j - (n - 1) };
+                    let taper = (std::f64::consts::PI * u).sin().powf(1.5);
+                    (cx - half + u * 2.0 * half, y0 - disp * bands[bi] * taper)
+                })
+                .collect()
+        };
+        let spline = |pts: &[(f64, f64)], pb: &gsk::PathBuilder| {
+            pb.move_to(pts[0].0 as f32, pts[0].1 as f32);
+            for k in 0..pts.len() - 1 {
+                let p0 = pts[k.saturating_sub(1)];
+                let p1 = pts[k];
+                let p2 = pts[k + 1];
+                let p3 = pts[(k + 2).min(pts.len() - 1)];
+                pb.cubic_to(
+                    (p1.0 + (p2.0 - p0.0) / 6.0) as f32,
+                    (p1.1 + (p2.1 - p0.1) / 6.0) as f32,
+                    (p2.0 - (p3.0 - p1.0) / 6.0) as f32,
+                    (p2.1 - (p3.1 - p1.1) / 6.0) as f32,
+                    p2.0 as f32,
+                    p2.1 as f32,
+                );
+            }
+        };
+        let stroke = gsk::Stroke::new((1.5 * sy).max(1.2) as f32);
+        stroke.set_line_join(gsk::LineJoin::Round);
+        stroke.set_line_cap(gsk::LineCap::Round);
+        let mut lines: Vec<(usize, Vec<f64>)> = vec![(0, st.bands.clone())];
+        for (i, hsnap) in st.hist.iter().enumerate() {
+            lines.push((i + 1, hsnap.clone()));
+        }
+        for (i, bands) in lines.iter().rev() {
+            let pts = line_pts(bands, *i);
+            let alpha = (0.72 - 0.09 * *i as f64 + if *i == 0 { 0.08 * st.treble - 0.04 } else { 0.0 }).max(0.0) * ease;
+            if *i == 0 {
+                // faint tint under the newest line
+                let pb = gsk::PathBuilder::new();
+                spline(&pts, &pb);
+                pb.line_to(pts[m - 1].0 as f32, base_y as f32);
+                pb.line_to(pts[0].0 as f32, base_y as f32);
+                pb.close();
+                snap.push_fill(&pb.to_path(), gsk::FillRule::Winding);
+                let top = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min);
+                let st2 = [
+                    gsk::ColorStop::new(0.0, gdk::RGBA::new(r as f32, g as f32, b as f32, (0.10 * ease) as f32)),
+                    gsk::ColorStop::new(1.0, gdk::RGBA::new(r as f32, g as f32, b as f32, 0.0)),
+                ];
+                snap.append_linear_gradient(
+                    &graphene::Rect::new(x0 as f32, (top - 1.0) as f32, (x1 - x0) as f32, (base_y - top + 2.0) as f32),
+                    &graphene::Point::new(0.0, top as f32),
+                    &graphene::Point::new(0.0, base_y as f32),
+                    &st2,
+                );
+                snap.pop();
+            }
+            let pb = gsk::PathBuilder::new();
+            spline(&pts, &pb);
+            snap.append_stroke(&pb.to_path(), &stroke, &gdk::RGBA::new(r as f32, g as f32, b as f32, alpha as f32));
+        }
+    }
+}
+
+// ───────────────────────────── surface + following the current layout
+
+thread_local!(static WIN: RefCell<Option<(gtk::Window, Visual)>> = const { RefCell::new(None) });
+thread_local!(static POLL: Cell<bool> = const { Cell::new(false) });
+
+fn show(app: &gtk::Application) {
+    if WIN.with(|w| w.borrow().is_some()) {
+        return;
+    }
+    let p = gtk::CssProvider::new();
+    p.load_from_string("window.andalus-visual { background: none; }");
+    if let Some(d) = gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    }
+    let view: Visual = glib::Object::new();
+    {
+        let c = rgb(app::accent_from_theme());
+        let mut st = view.imp().st.borrow_mut();
+        (st.color, st.color_from, st.color_to, st.color_mix) = (c, c, c, 1.0);
+    }
+    let win = gtk::Window::new();
+    win.set_application(Some(app));
+    win.add_css_class("andalus-visual");
+    win.init_layer_shell();
+    win.set_layer(Layer::Bottom);
+    win.set_namespace(Some("andalus-music"));
+    for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+        win.set_anchor(e, true);
+    }
+    win.set_exclusive_zone(-1);
+    win.set_keyboard_mode(KeyboardMode::None);
+    win.set_can_target(false);
+    win.set_child(Some(&view));
+    win.connect_realize(|w| {
+        if let Some(s) = w.surface() {
+            s.set_input_region(&gtk::cairo::Region::create());
+        }
+    });
+    win.present();
+    WIN.with(|w| *w.borrow_mut() = Some((win, view)));
+    // what is playing: checked every 1.2 s off the UI thread
+    if !POLL.with(|p| p.replace(true)) {
+        glib::timeout_add_local(Duration::from_millis(1200), || {
+            let Some(view) = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.clone())) else {
+                POLL.with(|p| p.set(false));
+                return glib::ControlFlow::Break;
+            };
+            glib::spawn_future_local(async move {
+                let np = if demo() {
+                    Some(mpris::NowPlaying { title: "Andalusian Nights".into(), artist: "Demo signal".into(), art_url: String::new(), playing: true })
+                } else {
+                    gio::spawn_blocking(mpris::now_playing).await.ok().flatten()
+                };
+                match np {
+                    Some(np) if np.playing => {
+                        view.set_track(&np);
+                        view.set_active(true);
+                    }
+                    _ => view.set_active(false),
+                }
+            });
+            glib::ControlFlow::Continue
+        });
+    }
+}
+
+fn hide() {
+    if let Some((w, v)) = WIN.with(|w| w.borrow_mut().take()) {
+        v.imp().audio.replace(None);
+        w.destroy();
+    }
+}
+
+fn sync(app: &gtk::Application) {
+    let id = layouts::current();
+    let want = layouts::load()
+        .ok()
+        .and_then(|d| d.layouts.into_iter().find(|l| l.id == id))
+        .and_then(|l| l.raw.get("visual").and_then(|v| v.as_str()).map(String::from));
+    match want.as_deref() {
+        Some("music") => show(app),
+        _ => hide(),
+    }
+}
+
+/// Follow the current layout (resident instance only).
+pub fn watch(app: &gtk::Application) {
+    sync(app);
+    let f = gio::File::for_path(paths::layout_state());
+    let Ok(mon) = f.monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>) else { return };
+    let a = app.clone();
+    mon.connect_changed(move |_, _, _, ev| {
+        if matches!(ev, gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Created | gio::FileMonitorEvent::Changed) {
+            sync(&a);
+        }
+    });
+    std::mem::forget(mon);
+}
