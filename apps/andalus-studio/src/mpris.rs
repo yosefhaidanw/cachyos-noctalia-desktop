@@ -48,6 +48,17 @@ fn meta_str(meta: &glib::VariantDict, key: &str) -> String {
     v.get::<Vec<String>>().map(|a| a.join(", ")).unwrap_or_default()
 }
 
+/// Browser tabs report "Song - YouTube"; keep just the song.
+fn clean_title(t: &str) -> String {
+    let mut s = t.trim().to_string();
+    for suffix in [" - YouTube Music", " - YouTube", " | Spotify", " - SoundCloud", " - Deezer"] {
+        if let Some(x) = s.strip_suffix(suffix) {
+            s = x.trim_end().to_string();
+        }
+    }
+    s
+}
+
 pub fn now_playing() -> Option<NowPlaying> {
     let bus = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>).ok()?;
     let mut best: Option<NowPlaying> = None;
@@ -59,7 +70,7 @@ pub fn now_playing() -> Option<NowPlaying> {
         let Some(meta) = prop(&bus, &p, "Metadata") else { continue };
         let meta = glib::VariantDict::new(Some(&meta));
         let np = NowPlaying {
-            title: meta_str(&meta, "xesam:title"),
+            title: clean_title(&meta_str(&meta, "xesam:title")),
             artist: meta_str(&meta, "xesam:artist"),
             art_url: meta_str(&meta, "mpris:artUrl"),
             playing: status == "Playing",

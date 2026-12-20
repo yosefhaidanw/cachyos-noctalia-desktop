@@ -88,6 +88,8 @@ struct Ui {
     wall_tools: gtk::Box,
     mode_wall: gtk::ToggleButton,
     mode_lay: gtk::ToggleButton,
+    hint_wall: gtk::Box,
+    hint_lay: gtk::Box,
     filter_buttons: Vec<(String, gtk::ToggleButton)>,
     folders: gtk::DropDown,
     folder_names: RefCell<Vec<String>>,
@@ -131,7 +133,15 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
 .andalus-bar dropdown > button { padding: 2px 10px; }
 .andalus-title { font-size: 34px; font-weight: 800; color: white; text-shadow: 0 2px 10px alpha(black, 0.7); }
 .andalus-sub { font-size: 15px; color: alpha(white, 0.78); letter-spacing: 2px; margin-top: 4px; }
-.andalus-hint { font-size: 13px; color: alpha(white, 0.45); }
+.andalus-hints { font-size: 12.5px; color: alpha(white, 0.55); }
+.andalus-hints .kbd { font-size: 11.5px; font-weight: 700; color: alpha(white, 0.88); background-color: alpha(white, 0.10);
+                      border: 1px solid alpha(white, 0.16); border-bottom-width: 2px; border-radius: 7px;
+                      padding: 1px 7px; margin-right: 6px; min-width: 12px; }
+.andalus-brand { margin: 0 6px 0 2px; }
+.andalus-brand label { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 17px; font-weight: 600;
+                       letter-spacing: 0.5px; color: @window_fg_color; }
+.andalus-brand label.studio { font-family: "Inter Display", "Inter", sans-serif; font-size: 10px; font-weight: 700;
+                              letter-spacing: 3px; color: alpha(@window_fg_color, 0.55); margin-left: 6px; margin-top: 3px; }
 .andalus-count { font-size: 13px; color: alpha(@window_fg_color, 0.65); margin: 0 6px; font-feature-settings: "tnum"; }
 "#;
 
@@ -156,6 +166,22 @@ fn icon_button(icon: &str, tip: &str) -> gtk::ToggleButton {
     b.set_tooltip_text(Some(tip));
     b.set_focusable(false);
     b
+}
+
+/// A row of key chips and what they do.
+fn hints(keys: &[(&str, &str)]) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 22);
+    row.add_css_class("andalus-hints");
+    row.set_halign(gtk::Align::Center);
+    for (k, what) in keys {
+        let item = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let kb = gtk::Label::new(Some(k));
+        kb.add_css_class("kbd");
+        item.append(&kb);
+        item.append(&gtk::Label::new(Some(what)));
+        row.append(&item);
+    }
+    row
 }
 
 fn sep() -> gtk::Separator {
@@ -194,6 +220,20 @@ impl Ui {
         bar.add_css_class("andalus-bar");
         bar.set_halign(gtk::Align::Center);
         bar.set_margin_top(80);
+
+        // brand: icon + name
+        let brand = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        brand.add_css_class("andalus-brand");
+        let logo = gtk::Image::from_icon_name("andalus-studio");
+        logo.set_pixel_size(28);
+        let word = gtk::Label::new(Some("Andalus"));
+        let studio = gtk::Label::new(Some("STUDIO"));
+        studio.add_css_class("studio");
+        brand.append(&logo);
+        brand.append(&word);
+        brand.append(&studio);
+        bar.append(&brand);
+        bar.append(&sep());
 
         let mode_wall = gtk::ToggleButton::with_label("Wallpapers");
         let mode_lay = gtk::ToggleButton::with_label("Layouts");
@@ -255,11 +295,16 @@ impl Ui {
         title.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let subtitle = gtk::Label::new(None);
         subtitle.add_css_class("andalus-sub");
-        let hint = gtk::Label::new(Some(
-            "←  →  browse    Enter  apply & close    Space  apply    P  peek (hold)    Tab  filter    G  grid    F  favorite    R  random    /  search    S  settings    Esc  close",
-        ));
-        hint.add_css_class("andalus-hint");
-        hint.set_margin_top(10);
+        let hint_wall = hints(&[
+            ("← →", "browse"), ("Enter", "apply"), ("Space", "apply, stay open"), ("P", "peek"), ("Tab", "colour"),
+            ("G", "grid"), ("F", "favourite"), ("R", "random"), ("/", "search"), ("S", "settings"), ("Esc", "close"),
+        ]);
+        let hint_lay = hints(&[("← →", "browse"), ("Enter", "apply"), ("Space", "apply and stay"), ("S", "settings"), ("Esc", "close")]);
+        hint_lay.set_visible(false);
+        let hint = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        hint.append(&hint_wall);
+        hint.append(&hint_lay);
+        hint.set_margin_top(14);
         hint.set_margin_bottom(70);
         root.append(&title);
         root.append(&subtitle);
@@ -283,6 +328,8 @@ impl Ui {
             wall_tools,
             mode_wall,
             mode_lay,
+            hint_wall,
+            hint_lay,
             filter_buttons,
             folders,
             folder_names: RefCell::new(vec![]),
@@ -527,6 +574,8 @@ impl Ui {
     fn set_mode(&self, m: Mode) {
         *self.mode.borrow_mut() = m;
         self.wall_tools.set_visible(m == Mode::Wallpapers);
+        self.hint_wall.set_visible(m == Mode::Wallpapers);
+        self.hint_lay.set_visible(m == Mode::Layouts);
         match m {
             Mode::Wallpapers => {
                 let grid = self.ui.borrow().view == "grid";
@@ -589,8 +638,18 @@ impl Ui {
         let i = self.carousel.focus_index();
         self.count.set_text(&if n == 0 { "0".into() } else { format!("{} / {}", i + 1, n) });
         let Some(it) = self.carousel.focused() else {
-            self.title.set_text(if *self.mode.borrow() == Mode::Wallpapers { "Nothing matches" } else { "" });
-            self.subtitle.set_text("");
+            let wall_mode = *self.mode.borrow() == Mode::Wallpapers;
+            if wall_mode && self.walls.borrow().is_empty() && *self.indexing.borrow() == 0 {
+                // first run, or an empty folder
+                self.title.set_text("No wallpapers yet");
+                self.subtitle.set_text(&format!(
+                    "Put images in {}  (subfolders become categories), or choose another folder in the settings  ( S )",
+                    crate::paths::wallpapers_root().display()
+                ));
+            } else {
+                self.title.set_text(if wall_mode { "Nothing matches" } else { "" });
+                self.subtitle.set_text("");
+            }
             return;
         };
         let star = if self.favs.borrow().contains(&it.key) { "★  " } else { "" };
@@ -793,6 +852,10 @@ impl Ui {
 
     fn show(self: &Rc<Self>, mode: Mode) {
         self.carousel.set_accent(accent_from_theme());
+        // desktop layouts are Noctalia desktop widgets: without Noctalia only wallpapers
+        let lay_ok = noctalia::available();
+        self.mode_lay.set_visible(lay_ok);
+        let mode = if lay_ok { mode } else { Mode::Wallpapers };
         // (re)load the library: cached entries now, new files in the background
         let (ready, todo) = library::load();
         let mut cats: Vec<String> = ready.iter().chain(std::iter::empty()).map(|w| w.category.clone()).collect();
@@ -1026,6 +1089,31 @@ fn settings_button() -> gtk::MenuButton {
         });
     }
     grid.attach(&lock, 0, row, 2, 1);
+    row += 1;
+    // wallpaper folder (typed: a file chooser would open under this full-screen overlay)
+    let h = head("Wallpaper folder");
+    h.set_margin_top(10);
+    grid.attach(&h, 0, row, 2, 1);
+    row += 1;
+    let folder = gtk::Entry::new();
+    folder.set_placeholder_text(Some("~/Pictures/Wallpapers"));
+    folder.set_text(&st.borrow().wallpapers);
+    folder.set_tooltip_text(Some("Enter to use it. Subfolders become categories. Empty = ~/Pictures/Wallpapers"));
+    {
+        let (st, save) = (st.clone(), save.clone());
+        folder.connect_activate(move |e| {
+            let t = e.text().trim().to_string();
+            if t.is_empty() || crate::paths::expand_home(&t).is_dir() {
+                e.remove_css_class("error");
+                st.borrow_mut().wallpapers = t;
+                save();
+                noctalia::notify("folder-pictures", "Wallpaper folder saved", "Close and reopen Andalus Studio to browse it");
+            } else {
+                e.add_css_class("error");
+            }
+        });
+    }
+    grid.attach(&folder, 0, row, 2, 1);
     row += 1;
     let note = gtk::Label::new(Some("Wallpapers are picked from the filter and folder last used here."));
     note.add_css_class("dim-label");

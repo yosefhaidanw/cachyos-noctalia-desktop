@@ -25,6 +25,8 @@ pub struct Settings {
     pub layout: Auto,
     /// KDE's lock screen shows the desktop wallpaper too
     pub lockscreen_follows: bool,
+    /// wallpaper folder; empty = ~/Pictures/Wallpapers (subfolders become categories)
+    pub wallpapers: String,
 }
 
 impl Default for Settings {
@@ -35,6 +37,7 @@ impl Default for Settings {
             wall: Auto::default(),
             layout: Auto::default(),
             lockscreen_follows: true,
+            wallpapers: String::new(),
         }
     }
 }

@@ -10,6 +10,7 @@
 mod app;
 mod audio;
 mod carousel;
+mod glassclock;
 mod layouts;
 mod mpris;
 mod library;

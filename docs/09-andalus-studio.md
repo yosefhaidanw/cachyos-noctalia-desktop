@@ -100,11 +100,11 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | id | Name | Widgets |
 |---|---|---|
 | `clean` | Clean (default) | No widgets: just the wallpaper. |
+| `mond` | Mond | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). Under it a silk **sound rope** (`visual = { style = "silk", … }`): 5 lines that ripple with whatever plays, invisible in silence. Media player. |
 | `lockscreen` | Lock Screen | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar bottom-right. Media player bottom-left, hidden when nothing plays. |
 | `clearclock` | ClearClock | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
-| `mond` | Mond | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). Media player. |
 | `stretched` | Stretched | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
-| `music` | Music | **Aura + Silk**, drawn by Andalus Studio itself (`visual = "music"`, see *Music visual* below): a fine clock (Inter Display ExtraLight) and date; while music plays, a soft glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. Nothing while silent. No plugins. |
+| `music` | Music | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
 | `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. Plugin `yahya637/process-monitor` (top apps by CPU/RAM/GPU). |
 
@@ -325,7 +325,28 @@ ridgeline ("Unknown Pleasures") visualizers:
   chromatic hue, lightened, cross-faded over 1.2 s.
 - Fades in over 1 s, out over 4 s, then stops drawing and stops capturing. About 9 % of one core
   while playing (60 frames a second), nothing while idle.
-- `ANDALUS_VISUAL_DEMO=1` on a test instance shows it with a synthetic signal (no sound needed).
+- `ANDALUS_VISUAL_DEMO=1` on a test instance shows it with a synthetic signal (no sound needed),
+  and makes the clock's "minute" change every 4 s.
+
+Per layout, `visual` is `"music"` (everything), `"silk"` (the lines only) or a table that starts
+from either and overrides parts (design units, the 2560x1440 canvas):
+`visual = { style = "silk", y = 700, width = 1100, lines = 5, amplitude = 75 }`. Also: `aura`,
+`title`, `clock` (true/false), `cx`, `clock_y`.
+
+**Liquid-glass clock** (`glassclock.rs`), after the iOS 26 lock-screen glass clock and the
+watchOS 26 Flow face; the digit change follows Fliqlo's idea that each minute is an event. It is
+Inter Display Bold at 330 px with tabular digits and its own round colon. The glyphs are a mask
+for the glass:
+
+- the wallpaper behind it, blurred and scaled 1.07x around the clock (refraction), lightly tinted
+  with the album colour;
+- 10 offset copies form the extruded side, with a far and a near contact shadow;
+- lit top-left and shaded bottom-right inner edges, and a light sweep.
+
+While music plays, the extruded side and the shadow sway slowly (a parallax), the numerals breathe
+with the bass and the colon beats each second. Idle, it is still and is only redrawn when the
+minute changes. A true perspective tilt was tried and dropped: GTK's renderer left hairlines at
+the edges of its offscreen buffers.
 
 **Single instance.** GApplication `org.andalus.Studio` over D-Bus. A second invocation is
 forwarded to the resident process and toggles it.

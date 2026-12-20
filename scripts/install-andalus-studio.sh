@@ -9,9 +9,13 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 bk="$HOME/Backups/andalus-studio-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$bk"
 
-for c in cargo noctalia; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done
+command -v cargo >/dev/null || { echo "missing: cargo (sudo pacman -S rust)"; exit 1; }
 pkg-config --exists gtk4-layer-shell-0 || { echo "missing: gtk4-layer-shell (sudo pacman -S gtk4-layer-shell)"; exit 1; }
-noctalia msg plugins list >/dev/null 2>&1 || { echo "Noctalia is not running: systemctl --user start noctalia"; exit 1; }
+# Noctalia is optional: without it you get the wallpaper picker and transitions (set through KDE
+# Plasma or swww); the desktop layouts need Noctalia's desktop widgets.
+noc=0
+if command -v noctalia >/dev/null && noctalia msg plugins list >/dev/null 2>&1; then noc=1
+else echo "  Noctalia not running: installing the wallpaper part only (layouts need Noctalia)"; fi
 
 # 1. Build (release, ~1 min the first time) and install the binary
 (cd "$here/apps/andalus-studio" && cargo build --release --locked)
@@ -20,6 +24,8 @@ install -Dm755 "$here/apps/andalus-studio/target/release/andalus-studio" "$HOME/
 
 # 2. Launchers, autostart (resident instance = instant open, auto changes, transitions), layouts,
 #    layout overlays (transparent widget layers drawn over the current wallpaper in the Layouts tab)
+install -Dm644 "$here/apps/andalus-studio/data/andalus-studio.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/andalus-studio.svg"
+gtk-update-icon-cache -q -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 for f in andalus-studio andalus-studio-wallpapers andalus-studio-layouts; do
   install -Dm644 "$here/dotfiles/.local/share/applications/$f.desktop" "$HOME/.local/share/applications/$f.desktop"
 done
@@ -34,7 +40,7 @@ install -m644 "$here"/dotfiles/.local/share/andalus-studio/overlays/*.png "$HOME
 # (other monitor size or widget look? re-capture them: python3 scripts/capture-layout-previews.py)
 
 # 3. Fit the layouts to this machine's primary output (connector + logical size)
-python3 -I - "$lay" <<'EOF'
+[ $noc = 1 ] && python3 -I - "$lay" <<'EOF'
 import json, re, subprocess, sys
 p = sys.argv[1]
 try:
@@ -64,7 +70,7 @@ unchanged() {  # 0 = same as reviewed, 1 = changed, 2 = cannot tell yet (source 
   git -C "$repo" cat-file -e "$reviewed^{commit}" 2>/dev/null || return 1
   git -C "$repo" diff --quiet "$reviewed" HEAD -- "$1"
 }
-for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor; do
+[ $noc = 1 ] && for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor; do
   d=${p#*/}
   unchanged "$d"; st=$?
   if [ $st = 1 ]; then
@@ -91,21 +97,21 @@ fc-cache -f "$HOME/.local/share/fonts" >/dev/null 2>&1 || true
 #    The QML was copied from Plasma 6.8.4: on another Plasma version it is not installed.
 shell="$HOME/.local/share/plasma/shells/org.kde.plasma.desktop.andalus"
 kv=$(pacman -Q kscreenlocker 2>/dev/null | awk '{print $2}' | cut -d. -f1,2)
-if [ "$kv" = "6.8" ]; then
+if [ "$kv" = "6.8" ] && [ "${ANDALUS_LOCKSCREEN:-1}" = 1 ]; then
   rm -rf "$shell"; mkdir -p "$(dirname "$shell")"
   cp -r "$here/dotfiles/.local/share/plasma/shells/org.kde.plasma.desktop.andalus" "$shell"
   install -Dm644 "$here/dotfiles/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf" \
     "$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf"
   echo "  lock screen installed (log out and in once); test: /usr/lib/kscreenlocker_greet --testing --shell org.kde.plasma.desktop.andalus"
 else
-  echo "  SKIPPED lock screen: kscreenlocker $kv, the QML is for 6.8 (re-copy the stock files, docs/09)"
+  echo "  SKIPPED lock screen: kscreenlocker '$kv' (the QML is for KDE Plasma 6.8) or ANDALUS_LOCKSCREEN=0"
 fi
 
 # 7. Wallpaper index (thumbnails + colour tags, ~15 s for 600 images on 16 threads), default layout
 cp "$HOME/.local/state/noctalia/settings.toml" "$bk/" 2>/dev/null || true
 "$HOME/.local/bin/andalus-studio" index
 sleep 2
-"$HOME/.local/bin/andalus-studio" layout set clean
+[ $noc = 1 ] && "$HOME/.local/bin/andalus-studio" layout set clean
 systemctl --user daemon-reload
 systemctl --user enable andalus-studio.service >/dev/null 2>&1
 systemctl --user restart andalus-studio.service

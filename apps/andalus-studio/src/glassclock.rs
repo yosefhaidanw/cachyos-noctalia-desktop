@@ -1,0 +1,291 @@
+//! "Liquid glass" clock for the Music layout, after the iOS 26 lock-screen glass clock and the
+//! watchOS 26 Flow face: big numerals made of frosted glass that refract the wallpaper behind
+//! them, with depth (an extruded side and a contact shadow), lit inner edges, a light sweep, a
+//! slow 3D tilt that follows the bass, and digits that change with a physical motion (the old one
+//! lifts away and fades, the new one rises into place), the way Fliqlo's flips make each minute an
+//! event. A spaced date sits above it, Mond style.
+//!
+//! Everything is drawn with GSK: the glyphs are used as a mask (`push_mask`) for the glass body,
+//! the bevel and the sweep; shadows and depth are offset, blurred copies of the glyphs.
+use gtk::{gdk, graphene, gsk, pango, prelude::*};
+use std::collections::HashMap;
+
+const CHANGE_US: i64 = 560_000;
+
+#[derive(Default)]
+pub struct GlassClock {
+    cur: String,
+    prev: String,
+    changed_at: i64,
+    layouts: HashMap<String, pango::Layout>,
+    /// blurred, screen-proportioned copy of the wallpaper (seen "through" the glass)
+    pub wall: Option<gdk::Texture>,
+    pub wall_key: String,
+}
+
+pub struct Frame {
+    pub w: f64,
+    pub h: f64,
+    pub s: f64,
+    pub cy: f64,
+    pub color: [f64; 3],
+    pub bass: f64,
+    pub treble: f64,
+    pub now: i64,
+    pub moving: bool,
+}
+
+fn ease_out_back(t: f64) -> f64 {
+    let c1 = 1.25;
+    let c3 = c1 + 1.0;
+    1.0 + c3 * (t - 1.0).powi(3) + c1 * (t - 1.0).powi(2)
+}
+
+fn ease_in_out(t: f64) -> f64 {
+    if t < 0.5 { 4.0 * t * t * t } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 }
+}
+
+fn rgba(c: [f64; 3], a: f64) -> gdk::RGBA {
+    gdk::RGBA::new(c[0] as f32, c[1] as f32, c[2] as f32, a.clamp(0.0, 1.0) as f32)
+}
+
+impl GlassClock {
+    /// Call about once a second; true when the minute changed (an animation should run).
+    pub fn tick_time(&mut self, now: i64) -> bool {
+        let mut t = gtk::glib::DateTime::now_local().ok().and_then(|d| d.format("%H:%M").ok()).map(|s| s.to_string()).unwrap_or_default();
+        if std::env::var_os("ANDALUS_VISUAL_DEMO").is_some() {
+            // test: a "minute" every 4 s, so the change animation can be watched
+            let n = (gtk::glib::monotonic_time() / 4_000_000) % 60;
+            t = format!("{}{:02}", &t[..3.min(t.len())], n);
+        }
+        if t == self.cur {
+            return false;
+        }
+        let first = self.cur.is_empty();
+        self.prev = std::mem::replace(&mut self.cur, t);
+        self.changed_at = if first { 0 } else { now };
+        !first
+    }
+
+    pub fn animating(&self, now: i64) -> bool {
+        now - self.changed_at < CHANGE_US + 50_000
+    }
+
+    fn layout(&mut self, widget: &gtk::Widget, key: &str, text: &str, font: &str, spacing: f64, tnum: bool) -> pango::Layout {
+        if let Some(l) = self.layouts.get(key) {
+            return l.clone();
+        }
+        if self.layouts.len() > 64 {
+            self.layouts.clear();
+        }
+        let lay = widget.create_pango_layout(Some(text));
+        lay.set_font_description(Some(&pango::FontDescription::from_string(font)));
+        let attrs = pango::AttrList::new();
+        if spacing != 0.0 {
+            attrs.insert(pango::AttrInt::new_letter_spacing((spacing * pango::SCALE as f64) as i32));
+        }
+        if tnum {
+            attrs.insert(pango::AttrFontFeatures::new("tnum 1"));
+        }
+        lay.set_attributes(Some(&attrs));
+        self.layouts.insert(key.to_string(), lay.clone());
+        lay
+    }
+
+    pub fn draw(&mut self, widget: &gtk::Widget, snap: &gtk::Snapshot, f: &Frame) {
+        if self.cur.is_empty() {
+            self.tick_time(f.now);
+        }
+        let s = f.s;
+        let px = (330.0 * s).round();
+        let font = format!("Inter Display Bold {px}px");
+        // ── glyph placement: H H : M M, tabular digits, our own colon
+        let zero = self.layout(widget, &format!("g|0|{px}"), "0", &font, -0.03 * px, true);
+        let (_, lr) = zero.pixel_extents();
+        let adv = lr.width() as f64;
+        let lh = lr.height() as f64;
+        let colon_w = 0.42 * px;
+        let total = 4.0 * adv + colon_w;
+        let x0 = f.w / 2.0 - total / 2.0;
+        let top = f.cy - lh / 2.0;
+        let slot_x = |i: usize| -> f64 {
+            match i {
+                0 => x0,
+                1 => x0 + adv,
+                3 => x0 + 2.0 * adv + colon_w,
+                _ => x0 + 3.0 * adv + colon_w,
+            }
+        };
+        // digits with their change animation: (char, x, dy, alpha)
+        let p = ((f.now - self.changed_at) as f64 / CHANGE_US as f64).clamp(0.0, 1.0);
+        let lift = 0.30 * px;
+        let mut glyphs: Vec<(char, f64, f64, f64)> = vec![];
+        let cur: Vec<char> = self.cur.chars().collect();
+        let prev: Vec<char> = self.prev.chars().collect();
+        for i in [0usize, 1, 3, 4] {
+            let c = *cur.get(i).unwrap_or(&'0');
+            let o = prev.get(i).copied();
+            if p < 1.0 && o.is_some() && o != Some(c) {
+                let po = (p / 0.68).min(1.0);
+                glyphs.push((o.unwrap(), slot_x(i), -lift * ease_in_out(po), 1.0 - ease_in_out(po)));
+                let pn = ((p - 0.18) / 0.82).clamp(0.0, 1.0);
+                glyphs.push((c, slot_x(i), lift * (1.0 - ease_out_back(pn)), ease_in_out(pn)));
+            } else {
+                glyphs.push((c, slot_x(i), 0.0, 1.0));
+            }
+        }
+        let mut lays: Vec<(pango::Layout, f64, f64, f64)> = vec![];
+        for (c, x, dy, a) in glyphs {
+            if a <= 0.003 {
+                continue;
+            }
+            let l = self.layout(widget, &format!("g|{c}|{px}"), &c.to_string(), &font, -0.03 * px, true);
+            lays.push((l, x, top + dy, a));
+        }
+        // colon: two discs, a soft beat each second while moving, steady otherwise
+        let secs = gtk::glib::monotonic_time() as f64 / 1e6;
+        let beat = if f.moving { 0.45 + 0.55 * (-(secs.fract()) / 0.6).exp() } else { 0.85 };
+        let dot = 0.092 * px;
+        let ccx = x0 + 2.0 * adv + colon_w / 2.0;
+        let dots = [(ccx, f.cy - 0.17 * px), (ccx, f.cy + 0.13 * px)];
+        // draw the whole glyph set in one colour, offset by (dx, dy), alpha scaled
+        let glyph_set = |snap: &gtk::Snapshot, color: [f64; 3], alpha: f64, dx: f64, dy: f64| {
+            for (l, x, y, a) in &lays {
+                snap.save();
+                snap.translate(&graphene::Point::new((x + dx) as f32, (y + dy) as f32));
+                snap.append_layout(l, &rgba(color, alpha * a));
+                snap.restore();
+            }
+            for (cx, cy) in dots {
+                let r = graphene::Rect::new((cx + dx - dot / 2.0) as f32, (cy + dy - dot / 2.0) as f32, dot as f32, dot as f32);
+                snap.push_rounded_clip(&gsk::RoundedRect::from_rect(r, (dot / 2.0) as f32));
+                snap.append_color(&rgba(color, alpha * beat), &r);
+                snap.pop();
+            }
+        };
+        // fills under the glyph masks cover more than the screen: an edge of a fill rectangle
+        // inside the view showed as a hairline once the 3D transform resampled it
+        let bounds = graphene::Rect::new((-0.25 * f.w) as f32, (-0.25 * f.h) as f32, (1.5 * f.w) as f32, (1.5 * f.h) as f32);
+        let white = [1.0, 1.0, 1.0];
+        let black = [0.0, 0.0, 0.0];
+        let accent = f.color;
+        let dark = [accent[0] * 0.30, accent[1] * 0.30, accent[2] * 0.34];
+
+        // ── date above (Mond style: spaced capitals)
+        let date = gtk::glib::DateTime::now_local()
+            .ok()
+            .and_then(|d| d.format("%A   ·   %d %B").ok())
+            .map(|s| s.to_uppercase())
+            .unwrap_or_default();
+        let dpx = (22.0 * s).round();
+        let dl = self.layout(widget, &format!("d|{date}|{dpx}"), &date, &format!("Inter Display Medium {dpx}px"), 0.42 * dpx, false);
+        let (_, dr) = dl.pixel_extents();
+        let dy = top - 0.02 * px - dr.height() as f64;
+        for (blur, a, oy) in [(6.0 * s, 0.55, 2.0 * s), (0.0, 0.70, 0.0)] {
+            snap.save();
+            snap.translate(&graphene::Point::new((f.w / 2.0 - dr.width() as f64 / 2.0) as f32, (dy + oy) as f32));
+            if blur > 0.0 {
+                snap.push_blur(blur);
+                snap.append_layout(&dl, &rgba(black, a));
+                snap.pop();
+            } else {
+                snap.append_layout(&dl, &rgba(white, a));
+            }
+            snap.restore();
+        }
+
+        // ── depth motion: the light (and so the extruded side and the shadow) sways slowly while
+        //    music plays, and the numerals breathe a little with the bass. (A real perspective
+        //    transform left resampling hairlines at offscreen edges, so the depth is drawn.)
+        let sway = if f.moving { (secs * 0.06 * std::f64::consts::TAU).sin() } else { 0.0 };
+        let breathe = 1.0 + 0.012 * f.bass;
+        snap.save();
+        snap.translate(&graphene::Point::new((f.w / 2.0) as f32, f.cy as f32));
+        snap.scale(breathe as f32, breathe as f32);
+        snap.translate(&graphene::Point::new((-f.w / 2.0) as f32, -f.cy as f32));
+
+        // 1. ambient glow of the accent behind the numerals
+        let glow_r = (total * 0.62) as f32;
+        snap.append_radial_gradient(
+            &graphene::Rect::new((f.w / 2.0) as f32 - glow_r, f.cy as f32 - glow_r * 0.6, glow_r * 2.0, glow_r * 1.2),
+            &graphene::Point::new((f.w / 2.0) as f32, f.cy as f32),
+            glow_r,
+            glow_r * 0.55,
+            0.0,
+            1.0,
+            &[gsk::ColorStop::new(0.0, rgba(accent, 0.10 + 0.08 * f.bass)), gsk::ColorStop::new(1.0, rgba(accent, 0.0))],
+        );
+        // 2. contact shadows (far and soft, near and tight)
+        snap.push_blur(28.0 * s);
+        glyph_set(snap, black, 0.32, -14.0 * sway * s, 22.0 * s);
+        snap.pop();
+        snap.push_blur(4.0 * s);
+        glyph_set(snap, black, 0.22, 0.0, 3.0 * s);
+        snap.pop();
+        // 3. extrusion: the glass's side, back to front
+        let depth = 10;
+        let (ex, ey) = (-0.55 * sway, 1.35);
+        for k in (1..=depth).rev() {
+            let t = k as f64 / depth as f64;
+            let c = [dark[0] * (1.0 - 0.5 * t), dark[1] * (1.0 - 0.5 * t), dark[2] * (1.0 - 0.5 * t)];
+            glyph_set(snap, c, 0.88, ex * k as f64 * s, ey * k as f64 * s);
+        }
+        // 4. glass body: blurred wallpaper "refracted" (scaled 1.07 around the clock), frost, light
+        snap.push_mask(gsk::MaskMode::Alpha);
+        glyph_set(snap, white, 1.0, 0.0, 0.0);
+        snap.pop();
+        if let Some(wall) = &self.wall {
+            let k = 1.07 + 0.07 * (if p < 1.0 { (p * std::f64::consts::PI).sin() } else { 0.0 });
+            let (cx, cy) = (f.w / 2.0, f.cy);
+            snap.append_scaled_texture(
+                wall,
+                gsk::ScalingFilter::Linear,
+                &graphene::Rect::new((cx - cx * k) as f32, (cy - cy * k) as f32, (f.w * k) as f32, (f.h * k) as f32),
+            );
+            snap.append_color(&rgba(accent, 0.12), &bounds);
+            snap.append_color(&rgba(white, 0.06), &bounds);
+        } else {
+            snap.append_color(&rgba(accent, 0.55), &bounds);
+        }
+        snap.append_linear_gradient(
+            &bounds,
+            &graphene::Point::new(0.0, top as f32),
+            &graphene::Point::new(0.0, (top + lh) as f32),
+            &[
+                gsk::ColorStop::new(0.15, rgba(white, 0.16)),
+                gsk::ColorStop::new(0.55, rgba(white, 0.0)),
+                gsk::ColorStop::new(0.9, rgba(black, 0.14)),
+            ],
+        );
+        // 6. light sweep: crosses the numerals when the minute changes, rests at the left otherwise
+        let sweep = if p < 1.0 { -0.2 + 1.4 * ease_in_out(p) } else { 0.12 + 0.04 * (secs * 0.2).sin() };
+        let band = 0.16;
+        let sx0 = x0 + total * (sweep - band);
+        let sx1 = x0 + total * (sweep + band);
+        let shine = 0.20 + 0.04 * f.treble;
+        snap.append_linear_gradient(
+            &bounds,
+            &graphene::Point::new(sx0 as f32, top as f32),
+            &graphene::Point::new(sx1 as f32, (top + lh * 0.35) as f32),
+            &[
+                gsk::ColorStop::new(0.0, rgba(white, 0.0)),
+                gsk::ColorStop::new(0.5, rgba(white, shine)),
+                gsk::ColorStop::new(1.0, rgba(white, 0.0)),
+            ],
+        );
+        snap.pop(); // glass mask
+        // 5. bevel: a lit top-left inner edge and a shaded bottom-right one. Mask = the glyphs in
+        //    white minus a shifted copy in black (luminance), softened; one mask level only.
+        for (dx, dy, c, a, blur) in [(3.0, 4.0, white, 0.55 + 0.12 * f.bass, 2.0), (-3.0, -5.0, black, 0.30, 3.0)] {
+            snap.push_mask(gsk::MaskMode::Luminance);
+            snap.push_blur(blur * s);
+            glyph_set(snap, white, 1.0, 0.0, 0.0);
+            glyph_set(snap, black, 1.0, dx * s, dy * s);
+            snap.pop();
+            snap.pop();
+            snap.append_color(&rgba(c, a), &bounds);
+            snap.pop();
+        }
+        snap.restore();
+    }
+}

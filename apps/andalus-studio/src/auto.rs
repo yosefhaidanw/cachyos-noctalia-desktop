@@ -37,6 +37,9 @@ pub fn change_wallpaper(application: &gtk::Application) {
 }
 
 pub fn change_layout() {
+    if !crate::noctalia::available() {
+        return; // layouts are Noctalia desktop widgets
+    }
     settings::touch("layout");
     let Ok(doc) = layouts::load() else { return };
     let cur = layouts::current();

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Andalus Studio icon: a horseshoe arch (Andalusian architecture) framing an evening
+       wallpaper, flanked by two slanted cards like the app's carousel. CC0. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2045"/>
+      <stop offset="1" stop-color="#120f22"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b2a6e"/>
+      <stop offset="0.45" stop-color="#b64c86"/>
+      <stop offset="0.78" stop-color="#f29a6b"/>
+      <stop offset="1" stop-color="#ffd59a"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6d5bd0" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#e07a9a" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff1c9"/>
+      <stop offset="1" stop-color="#e9b85c"/>
+    </linearGradient>
+    <clipPath id="arch">
+      <path d="M80 206 V140 A56 56 0 1 1 176 140 V206 Z"/>
+    </clipPath>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8.5" y="8.5" width="239" height="239" rx="55.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+  <!-- slanted cards -->
+  <path d="M44 84 L70 84 L58 206 L32 206 Z" fill="url(#card)"/>
+  <path d="M186 84 L212 84 L224 206 L198 206 Z" fill="url(#card)" transform="translate(0 0)"/>
+  <!-- glow behind the arch -->
+  <ellipse cx="128" cy="186" rx="60" ry="22" fill="#f29a6b" opacity="0.35" filter="url(#soft)"/>
+  <!-- the wallpaper inside the arch -->
+  <g clip-path="url(#arch)">
+    <rect x="70" y="50" width="116" height="160" fill="url(#sky)"/>
+    <circle cx="150" cy="108" r="13" fill="#fff4dc"/>
+    <circle cx="157" cy="103" r="12" fill="#5a3678"/>
+    <path d="M70 182 Q100 160 128 176 T186 168 V210 H70 Z" fill="#2b1840" opacity="0.85"/>
+    <path d="M70 194 Q110 178 150 192 T186 188 V210 H70 Z" fill="#170c26"/>
+  </g>
+  <!-- arch frame -->
+  <path d="M80 206 V140 A56 56 0 1 1 176 140 V206" fill="none" stroke="url(#gold)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="64" y1="208" x2="192" y2="208" stroke="url(#gold)" stroke-width="6" stroke-linecap="round"/>
+  <!-- eight-pointed star -->
+  <g transform="translate(128 52)" fill="url(#gold)">
+    <rect x="-8" y="-8" width="16" height="16"/>
+    <rect x="-8" y="-8" width="16" height="16" transform="rotate(45)"/>
+    <circle r="3.2" fill="#2a2045"/>
+  </g>
+</svg>

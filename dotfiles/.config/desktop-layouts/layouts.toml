@@ -17,7 +17,53 @@ description = "No widgets — just the wallpaper"
 icon = "user-desktop"
 widget = []
 
-# ─────────────────────────────────────────────────────────────── 2. Lock Screen
+# ─────────────────────────────────────────────────────────────── 2. Mond
+[[layout]]
+id = "mond"
+name = "Mond"
+description = "Wide-spaced weekday, date and time — classic minimal"
+icon = "preferences-desktop-font"
+plugins = ["styrish/modernclock"]   # runs only while this layout is shown
+# the silk "sound rope" under the clock (drawn by Andalus Studio, src/visual.rs): it ripples
+# with whatever is playing and is invisible while silent
+visual = { style = "silk", y = 700, width = 1100, lines = 5, amplitude = 75 }
+
+[[layout.widget]]
+id = "mond"
+type = "styrish/modernclock:clock"
+cx = 1280
+cy = 340
+w = 1100
+h = 300
+settings = { background = false }
+
+[[layout.widget]]
+id = "media"
+type = "media_player"
+cx = 1280
+cy = 1230
+w = 640
+h = 140
+settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
+
+[layout.plugin_settings."styrish/modernclock"]
+show_day = true
+day_font_size = 96
+day_font_color = "#FFFFFF"
+day_letter_spacing = 1
+show_date = true
+date_font_size = 22
+date_font_color = "#FFFFFF"
+date_letter_spacing = 2
+date_format = "%d %B %Y"
+show_time = true
+time_font_size = 20
+time_font_color = "#FFFFFF"
+time_letter_spacing = 2
+use_24_hour_format = true
+time_character = "-"
+
+# ─────────────────────────────────────────────────────────────── 3. Lock Screen
 [[layout]]
 id = "lockscreen"
 name = "Lock Screen"
@@ -132,7 +178,7 @@ w = 620
 h = 150
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
 
-# ─────────────────────────────────────────────────────────────── 3. ClearClock
+# ─────────────────────────────────────────────────────────────── 4. ClearClock
 [[layout]]
 id = "clearclock"
 name = "ClearClock"
@@ -157,49 +203,6 @@ cy = 1230
 w = 640
 h = 140
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
-
-# ─────────────────────────────────────────────────────────────── 4. Mond
-[[layout]]
-id = "mond"
-name = "Mond"
-description = "Wide-spaced weekday, date and time — classic minimal"
-icon = "preferences-desktop-font"
-plugins = ["styrish/modernclock"]   # runs only while this layout is shown
-
-[[layout.widget]]
-id = "mond"
-type = "styrish/modernclock:clock"
-cx = 1280
-cy = 340
-w = 1100
-h = 300
-settings = { background = false }
-
-[[layout.widget]]
-id = "media"
-type = "media_player"
-cx = 1280
-cy = 1230
-w = 640
-h = 140
-settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
-
-[layout.plugin_settings."styrish/modernclock"]
-show_day = true
-day_font_size = 96
-day_font_color = "#FFFFFF"
-day_letter_spacing = 1
-show_date = true
-date_font_size = 22
-date_font_color = "#FFFFFF"
-date_letter_spacing = 2
-date_format = "%d %B %Y"
-show_time = true
-time_font_size = 20
-time_font_color = "#FFFFFF"
-time_letter_spacing = 2
-use_24_hour_format = true
-time_character = "-"
 
 # ─────────────────────────────────────────────────────────────── 5. Stretched
 [[layout]]
@@ -240,29 +243,12 @@ settings = { background = false, clock_style = "digital", format = "{:%A   ·   
 [[layout]]
 id = "music"
 name = "Music"
-description = "Aura + Silk: the album art glows softly from the bottom and silk lines ripple with the sound"
+description = "A liquid-glass clock over an album-art glow, with silk lines that ripple with the sound"
 icon = "audio-x-generic"
-# drawn by Andalus Studio itself (src/visual.rs): an aura from the album art, a ridgeline of
-# 7 silk lines that move with the audio, and the track title. Shown only while music plays.
+# drawn entirely by Andalus Studio (src/visual.rs, src/glassclock.rs): a liquid-glass 3D clock with
+# a spaced date (always shown), and while music plays an aura from the album art, a ridgeline of
+# 7 silk lines that move with the audio, and the track title.
 visual = "music"
-
-[[layout.widget]]
-id = "time"
-type = "clock"
-cx = 1280
-cy = 540
-w = 900
-h = 300
-settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "#F4F1EC", font_family = "Inter Display ExtraLight", shadow = true }
-
-[[layout.widget]]
-id = "date"
-type = "clock"
-cx = 1280
-cy = 715
-w = 640
-h = 50
-settings = { background = false, clock_style = "digital", format = "{:%A   ·   %d %B}", color = "#F4F1EC", font_family = "Inter Display Light", shadow = true }
 
 # ─────────────────────────────────────────────────────────────── 7. Quran
 [[layout]]

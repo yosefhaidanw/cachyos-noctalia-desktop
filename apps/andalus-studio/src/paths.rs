@@ -53,7 +53,21 @@ pub fn ui_state_file() -> PathBuf {
 pub fn wallpapers_root() -> PathBuf {
     match env::var_os("ANDALUS_WALLPAPERS") {
         Some(v) => PathBuf::from(v),
-        None => xdg("XDG_PICTURES_DIR", "Pictures").join("Wallpapers"),
+        None => {
+            let s = crate::settings::load().wallpapers;
+            if !s.trim().is_empty() {
+                return expand_home(s.trim());
+            }
+            gtk::glib::user_special_dir(gtk::glib::UserDirectory::Pictures)
+                .unwrap_or_else(|| xdg("XDG_PICTURES_DIR", "Pictures"))
+                .join("Wallpapers")
+        }
+    }
+}
+pub fn expand_home(s: &str) -> PathBuf {
+    match s.strip_prefix("~/") {
+        Some(rest) => PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(rest),
+        None => PathBuf::from(s),
     }
 }
 pub fn config_dir() -> PathBuf {

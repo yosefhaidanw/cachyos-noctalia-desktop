@@ -2,6 +2,6 @@
 Type=Application
 Name=Andalus Studio: Wallpapers
 Exec=andalus-studio wallpapers
-Icon=preferences-desktop-wallpaper
+Icon=andalus-studio
 NoDisplay=true
 X-KDE-GlobalAccel-CommandShortcut=true

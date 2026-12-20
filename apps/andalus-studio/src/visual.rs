@@ -23,7 +23,56 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const LINES: usize = 7;
+/// Per-layout settings, from `visual = "music"` / `"silk"` or a table in layouts.toml, e.g.
+/// `visual = { style = "silk", y = 700, width = 1100, lines = 5, amplitude = 70 }`
+/// (design units: the layouts' 2560x1440 canvas, scaled to the screen).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cfg {
+    /// album-art glow from the bottom of the screen
+    pub aura: bool,
+    /// track title and artist above the lines
+    pub title: bool,
+    pub lines: usize,
+    /// baseline of the newest line, and the lines' centre and width
+    pub y: f64,
+    pub cx: f64,
+    pub width: f64,
+    /// largest rise of a line
+    pub amplitude: f64,
+    /// the liquid-glass clock (glassclock.rs) and its centre
+    pub clock: bool,
+    pub clock_y: f64,
+}
+
+impl Cfg {
+    fn style(style: &str) -> Option<Cfg> {
+        match style {
+            "music" => Some(Cfg { aura: true, title: true, lines: 7, y: 1290.0, cx: 1280.0, width: 1840.0, amplitude: 115.0, clock: true, clock_y: 690.0 }),
+            "silk" => Some(Cfg { aura: false, title: false, lines: 5, y: 1290.0, cx: 1280.0, width: 1400.0, amplitude: 90.0, clock: false, clock_y: 690.0 }),
+            _ => None,
+        }
+    }
+
+    fn from_toml(v: &toml::Value) -> Option<Cfg> {
+        if let Some(s) = v.as_str() {
+            return Cfg::style(s);
+        }
+        let t = v.as_table()?;
+        let mut c = Cfg::style(t.get("style").and_then(|s| s.as_str()).unwrap_or("silk"))?;
+        let num = |k: &str| t.get(k).and_then(|x| x.as_float().or_else(|| x.as_integer().map(|i| i as f64)));
+        let flag = |k: &str| t.get(k).and_then(|x| x.as_bool());
+        if let Some(x) = flag("aura") { c.aura = x; }
+        if let Some(x) = flag("title") { c.title = x; }
+        if let Some(x) = num("lines") { c.lines = (x as usize).clamp(1, 12); }
+        if let Some(x) = num("y") { c.y = x; }
+        if let Some(x) = num("cx") { c.cx = x; }
+        if let Some(x) = num("width") { c.width = x.max(100.0); }
+        if let Some(x) = num("amplitude") { c.amplitude = x.max(0.0); }
+        if let Some(x) = flag("clock") { c.clock = x; }
+        if let Some(x) = num("clock_y") { c.clock_y = x; }
+        Some(c)
+    }
+}
 const SNAP_US: i64 = 90_000;
 const AURA_PX: u32 = 256;
 
@@ -51,6 +100,7 @@ pub struct St {
     title: (String, String),
     title_prev: (String, String),
     title_mix: f64,
+    cfg: Option<Cfg>,
 }
 
 fn demo() -> bool {
@@ -81,6 +131,7 @@ mod imp {
         pub audio: RefCell<Option<audio::Handle>>,
         pub layouts: RefCell<std::collections::HashMap<String, gtk::pango::Layout>>,
         pub last_draw: Cell<i64>,
+        pub glass: RefCell<crate::glassclock::GlassClock>,
     }
 
     #[glib::object_subclass]
@@ -309,7 +360,8 @@ impl Visual {
             st.last_snap = now;
             let snap = st.bands.clone();
             st.hist.push_front(snap);
-            st.hist.truncate(LINES - 1);
+            let keep = st.cfg.as_ref().map(|c| c.lines).unwrap_or(7).saturating_sub(1);
+            st.hist.truncate(keep);
         }
         st.rot += dt * (1.0 + 0.4 * st.mid) * if lv > 0.0 { 1.0 } else { 0.0 };
         st.aura_mix = (st.aura_mix + dt / 1.5).min(1.0);
@@ -322,16 +374,32 @@ impl Visual {
         for c in 0..3 {
             st.color[c] = st.color_from[c] + (st.color_to[c] - st.color_from[c]) * e;
         }
-        st.active || lv > 0.0
+        st.active || lv > 0.0 || self.imp().glass.borrow().animating(now)
     }
 
     fn draw(&self, snap: &gtk::Snapshot) {
         let st = self.imp().st.borrow();
+        if let Some(cfg) = st.cfg.as_ref().filter(|c| c.clock) {
+            let (w, h) = (self.width() as f64, self.height() as f64);
+            let frame = crate::glassclock::Frame {
+                w,
+                h,
+                s: h / 1440.0,
+                cy: cfg.clock_y * h / 1440.0,
+                color: st.color,
+                bass: st.bass,
+                treble: st.treble,
+                now: gtk::glib::monotonic_time(),
+                moving: st.ticking && st.level > 0.01,
+            };
+            self.imp().glass.borrow_mut().draw(self.upcast_ref(), snap, &frame);
+        }
         if st.level <= 0.001 {
             return;
         }
         let (w, h) = (self.width() as f64, self.height() as f64);
         let (sx, sy) = (w / 2560.0, h / 1440.0);
+        let Some(cfg) = st.cfg.clone() else { return };
         let lv = st.level;
         let ease = lv * lv * (3.0 - 2.0 * lv);
 
@@ -362,7 +430,7 @@ impl Visual {
             }
             snap.pop();
         };
-        if st.aura.is_some() {
+        if cfg.aura && st.aura.is_some() {
             let full = graphene::Rect::new(0.0, 0.0, w as f32, h as f32);
             snap.push_mask(gsk::MaskMode::Alpha);
             let stops = [
@@ -418,7 +486,8 @@ impl Visual {
         };
         let fs = |px: f64| (px * sy).round().max(8.0);
         let tm = st.title_mix * st.title_mix * (3.0 - 2.0 * st.title_mix);
-        for ((ti, ar), a) in [(&st.title_prev, 1.0 - tm), (&st.title, tm)] {
+        let title_pairs = if cfg.title { vec![(&st.title_prev, 1.0 - tm), (&st.title, tm)] } else { vec![] };
+        for ((ti, ar), a) in title_pairs {
             text(ti, &format!("Noto Serif Display Light Italic {}px", fs(40.0)), 0, 1012.0 * sy, 0.92 * a * ease);
             text(&ar.to_uppercase(), &format!("Inter Display Medium {}px", fs(15.0)), (5.0 * sy).round() as i32, 1066.0 * sy, 0.62 * a * ease);
         }
@@ -429,9 +498,9 @@ impl Visual {
             return;
         }
         let [r, g, b] = st.color;
-        let (x0, x1) = (360.0 * sx, 2200.0 * sx);
-        let base_y = 1290.0 * sy;
-        let disp = 115.0 * sy;
+        let (x0, x1) = ((cfg.cx - cfg.width / 2.0) * sx, (cfg.cx + cfg.width / 2.0) * sx);
+        let base_y = cfg.y * sy;
+        let disp = cfg.amplitude * sy;
         let m = 2 * n - 1; // mirrored: highs ... bass ... highs
         let line_pts = |bands: &[f64], i: usize| -> Vec<(f64, f64)> {
             let shrink = 1.0 - 0.03 * i as f64;
@@ -506,9 +575,36 @@ impl Visual {
 
 thread_local!(static WIN: RefCell<Option<(gtk::Window, Visual)>> = const { RefCell::new(None) });
 thread_local!(static POLL: Cell<bool> = const { Cell::new(false) });
+thread_local!(static POLLS: Cell<u32> = const { Cell::new(0) });
 
-fn show(app: &gtk::Application) {
-    if WIN.with(|w| w.borrow().is_some()) {
+/// Blurred copy of the current wallpaper for the glass clock (only when it changed).
+fn refresh_wall(view: &Visual) {
+    if !view.imp().st.borrow().cfg.as_ref().is_some_and(|c| c.clock) {
+        return;
+    }
+    let v = view.downgrade();
+    glib::spawn_future_local(async move {
+        let Ok(Some(path)) = gio::spawn_blocking(noctalia::current_wallpaper).await else { return };
+        let Some(view) = v.upgrade() else { return };
+        if view.imp().glass.borrow().wall_key == path {
+            return;
+        }
+        let p2 = PathBuf::from(&path);
+        let Ok(Some((px, bw, bh))) = gio::spawn_blocking(move || crate::stage::blurred(&p2)).await else { return };
+        let tex: gdk::Texture = gdk::MemoryTexture::new(bw as i32, bh as i32, gdk::MemoryFormat::R8g8b8, &glib::Bytes::from_owned(px), (bw * 3) as usize).upcast();
+        let mut g = view.imp().glass.borrow_mut();
+        g.wall = Some(tex);
+        g.wall_key = path;
+        drop(g);
+        view.queue_draw();
+    });
+}
+
+fn show(app: &gtk::Application, cfg: Cfg) {
+    if let Some(v) = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.clone())) {
+        v.imp().st.borrow_mut().cfg = Some(cfg);
+        refresh_wall(&v);
+        v.queue_draw();
         return;
     }
     let p = gtk::CssProvider::new();
@@ -521,6 +617,7 @@ fn show(app: &gtk::Application) {
         let c = rgb(app::accent_from_theme());
         let mut st = view.imp().st.borrow_mut();
         (st.color, st.color_from, st.color_to, st.color_mix) = (c, c, c, 1.0);
+        st.cfg = Some(cfg);
     }
     let win = gtk::Window::new();
     win.set_application(Some(app));
@@ -541,7 +638,20 @@ fn show(app: &gtk::Application) {
         }
     });
     win.present();
-    WIN.with(|w| *w.borrow_mut() = Some((win, view)));
+    WIN.with(|w| *w.borrow_mut() = Some((win, view.clone())));
+    refresh_wall(&view);
+    // the clock: a new minute starts its change animation (nothing is redrawn in between)
+    {
+        let v = view.downgrade();
+        glib::timeout_add_local(Duration::from_millis(1000), move || {
+            let Some(view) = v.upgrade() else { return glib::ControlFlow::Break };
+            let clock = view.imp().st.borrow().cfg.as_ref().is_some_and(|c| c.clock);
+            if clock && view.imp().glass.borrow_mut().tick_time(glib::monotonic_time()) {
+                view.ensure_ticking();
+            }
+            glib::ControlFlow::Continue
+        });
+    }
     // what is playing: checked every 1.2 s off the UI thread
     if !POLL.with(|p| p.replace(true)) {
         glib::timeout_add_local(Duration::from_millis(1200), || {
@@ -549,12 +659,18 @@ fn show(app: &gtk::Application) {
                 POLL.with(|p| p.set(false));
                 return glib::ControlFlow::Break;
             };
+            // the wallpaper behind the glass clock: re-read every ~6 s
+            if POLLS.with(|c| { let n = c.get() + 1; c.set(n); n % 5 == 0 }) {
+                refresh_wall(&view);
+            }
             glib::spawn_future_local(async move {
                 let np = if demo() {
                     Some(mpris::NowPlaying { title: "Andalusian Nights".into(), artist: "Demo signal".into(), art_url: String::new(), playing: true })
                 } else {
                     gio::spawn_blocking(mpris::now_playing).await.ok().flatten()
                 };
+                // ANDALUS_VISUAL_STILL: never react (overlay captures for the layout cards)
+                let np = np.filter(|_| std::env::var_os("ANDALUS_VISUAL_STILL").is_none());
                 match np {
                     Some(np) if np.playing => {
                         view.set_track(&np);
@@ -580,10 +696,10 @@ fn sync(app: &gtk::Application) {
     let want = layouts::load()
         .ok()
         .and_then(|d| d.layouts.into_iter().find(|l| l.id == id))
-        .and_then(|l| l.raw.get("visual").and_then(|v| v.as_str()).map(String::from));
-    match want.as_deref() {
-        Some("music") => show(app),
-        _ => hide(),
+        .and_then(|l| l.raw.get("visual").and_then(Cfg::from_toml));
+    match want {
+        Some(cfg) => show(app, cfg),
+        None => hide(),
     }
 }
 
