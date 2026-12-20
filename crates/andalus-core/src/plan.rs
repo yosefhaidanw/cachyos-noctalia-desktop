@@ -63,6 +63,8 @@ pub struct Plan {
     pub warnings: Vec<String>,
     /// optional improvements (not part of the plan): e.g. an AUR build the repos now ship
     pub suggestions: Vec<String>,
+    /// a driver profile (chwd) is part of the plan
+    pub drivers: bool,
 }
 
 impl Plan {
@@ -74,6 +76,11 @@ impl Plan {
             && self.webapps.is_empty()
             && self.remove.is_empty()
             && self.tweaks.is_empty()
+    }
+
+    /// chwd installs driver packages, so a plan with drivers starts with the full update as well.
+    pub fn has_drivers(&self) -> bool {
+        self.drivers
     }
 
     /// The helper runs: packages (an AUR build also starts with the full `pacman -Syu`), removals,
@@ -122,11 +129,16 @@ pub fn installed_via(app: &App, sys: &System) -> Option<&'static str> {
 /// Checks, made once per distinct action (the same task or key in two selected tweaks is checked
 /// once: task checks can take seconds).
 #[derive(Default)]
-struct Checks(HashMap<String, Check>);
+struct Checks {
+    done: HashMap<String, Check>,
+    /// packages (and Flatpak ids) this plan installs, for actions that depend on an app
+    incoming: BTreeSet<String>,
+}
 
 impl Checks {
     fn get(&mut self, a: &Action, sys: &System) -> Check {
-        self.0.entry(a.dedup_key()).or_insert_with(|| a.check(sys)).clone()
+        let incoming = &self.incoming;
+        self.done.entry(a.dedup_key()).or_insert_with(|| a.check_in(sys, incoming)).clone()
     }
 }
 
@@ -302,6 +314,9 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             }
         }
     }
+    checks.incoming = incoming.iter().cloned().chain(flatpak.iter().cloned()).collect();
+    // checks made before (for requires_apps) did not know what this plan installs
+    checks.done.clear();
     // the same action in two selected tweaks (a bundle and its single steps, a firewall rule that an
     // app's setup adds too) is done once, where it first appears: action key -> tweak name
     let mut seen: HashMap<String, String> = HashMap::new();
@@ -312,6 +327,17 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         if !t.applicable(sys, &incoming) {
             plan.tweaks_skipped.push(format!("{} (needs {})", t.id, t.when_installed.join(", ")));
             continue;
+        }
+        match t.precheck(sys) {
+            Some(Check::Unavailable(why)) => {
+                plan.tweaks_skipped.push(format!("{} ({why})", t.id));
+                continue;
+            }
+            Some(_) => {
+                plan.tweaks_ok.push(t.id.clone());
+                continue;
+            }
+            None => {}
         }
         let mut steps = vec![];
         let mut idx = vec![];
@@ -357,6 +383,9 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                         continue;
                     }
                     steps.push(d);
+                    if let Action::Drivers = a {
+                        plan.drivers = true;
+                    }
                     if let Action::RemoveOrphans = a {
                         for r in crate::system::output("pacman", &["-Qdtq"], 15).unwrap_or_default().split_whitespace() {
                             // never an "orphan" the profile itself wants (a desktop font nothing depends on)
@@ -420,7 +449,7 @@ impl fmt::Display for Plan {
         if self.is_empty() {
             writeln!(f, "\n  ✓ Nothing to change: this system already matches the profile.")?;
         } else {
-            if !self.pacman.is_empty() || !self.aur.is_empty() {
+            if !self.pacman.is_empty() || !self.aur.is_empty() || self.has_drivers() {
                 writeln!(f, "\n  0. update the system first (pacman -Syu)")?;
             }
             let list = |f: &mut fmt::Formatter<'_>, title: &str, v: &[String]| -> fmt::Result {

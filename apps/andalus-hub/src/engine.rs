@@ -88,8 +88,13 @@ impl Ctx {
         t.category == "gaming"
     }
 
+    /// Brave's policy and profile settings: on the Apps page, with the browser.
+    pub fn is_browser(t: &Tweak) -> bool {
+        t.category == "browser"
+    }
+
     pub fn is_driver(t: &Tweak) -> bool {
-        t.id == "drivers" || t.actions.iter().all(|a| matches!(a, tweaks::Action::Drivers))
+        t.id == "drivers" || t.category == "drivers" || t.actions.iter().all(|a| matches!(a, tweaks::Action::Drivers))
     }
 
     pub fn desktop_tweaks(&self) -> Vec<&Tweak> {
@@ -101,7 +106,11 @@ impl Ctx {
     }
 
     pub fn system_tweaks(&self) -> Vec<&Tweak> {
-        self.tweaks.iter().filter(|t| !Self::is_desktop(t) && !Self::is_gaming(t) && !Self::is_driver(t)).collect()
+        self.tweaks.iter().filter(|t| !Self::is_desktop(t) && !Self::is_gaming(t) && !Self::is_driver(t) && !Self::is_browser(t)).collect()
+    }
+
+    pub fn browser_tweaks(&self) -> Vec<&Tweak> {
+        self.tweaks.iter().filter(|t| Self::is_browser(t)).collect()
     }
 
     pub fn driver_tweak(&self) -> Option<&Tweak> {
@@ -119,6 +128,11 @@ impl Ctx {
 pub fn tweak_state(t: &Tweak, sys: &System) -> TState {
     if !t.applicable(sys, &BTreeSet::new()) {
         return TState::NotApplicable(t.when_installed.iter().filter(|p| !sys.installed(p)).cloned().collect());
+    }
+    match t.precheck(sys) {
+        Some(Check::Unavailable(why)) => return TState::Unavailable(vec![why]),
+        Some(_) => return TState::Applied,
+        None => {}
     }
     let mut needed = vec![];
     let mut unknown = vec![];
@@ -142,16 +156,6 @@ pub fn tweak_state(t: &Tweak, sys: &System) -> TState {
     }
 }
 
-/// Names in the first column of a chwd table.
-fn chwd_names(t: &str) -> Vec<String> {
-    t.lines()
-        .filter_map(|l| l.strip_prefix('│'))
-        .filter_map(|l| l.split('┆').next())
-        .map(|c| c.trim().to_string())
-        .filter(|c| !c.is_empty() && c != "Name")
-        .collect()
-}
-
 fn hardware(sys: &System) -> Hardware {
     let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
     let cpu = cpuinfo.lines().find_map(|l| l.strip_prefix("model name")).map(|v| v.trim_start_matches([' ', '\t', ':']).trim().to_string()).unwrap_or_default();
@@ -170,7 +174,7 @@ fn hardware(sys: &System) -> Hardware {
         .map(|s| s.split(" (rev").next().unwrap_or(s).trim().to_string())
         .collect();
     let chwd_available = have("chwd");
-    let chwd_installed = if chwd_available { chwd_names(&output("chwd", &["--list-installed"], 15).unwrap_or_default()) } else { vec![] };
+    let chwd_installed = if chwd_available { tweaks::chwd_installed().unwrap_or_default() } else { vec![] };
     let memory_gb = std::fs::read_to_string("/proc/meminfo")
         .unwrap_or_default()
         .lines()

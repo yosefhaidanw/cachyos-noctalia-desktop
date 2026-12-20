@@ -45,6 +45,9 @@ pub enum RootOp {
     UfwAllow { ports: String, proto: String, from: String, comment: String },
     /// `ufw --force enable`
     UfwEnable,
+    /// `ufw disable` (undo of [`RootOp::UfwEnable`], only planned when the journal says the firewall
+    /// was off before that run)
+    UfwDisable,
     /// `ufw delete allow` (undo of the above)
     UfwDelete { ports: String, proto: String, from: String },
     /// add the *calling* user (pkexec's PKEXEC_UID, not a name from the job) to a group
@@ -231,7 +234,7 @@ impl RootOp {
                     return bad("snapshot description", description);
                 }
             }
-            RootOp::Upgrade | RootOp::Drivers | RootOp::UfwEnable => {}
+            RootOp::Upgrade | RootOp::Drivers | RootOp::UfwEnable | RootOp::UfwDisable => {}
             RootOp::Install { packages } | RootOp::Remove { packages } => {
                 if packages.is_empty() || packages.len() > 500 {
                     return Err("package list is empty or too long".into());
@@ -352,6 +355,7 @@ impl RootOp {
             RootOp::UfwDelete { ports, proto, from } => format!("firewall: delete allow {proto} {ports} from {from}"),
             RootOp::GroupAdd { group } => format!("add you to the '{group}' group"),
             RootOp::UfwEnable => "firewall on".into(),
+            RootOp::UfwDisable => "firewall off (as it was before)".into(),
         }
     }
 }
@@ -496,5 +500,6 @@ mod tests {
         assert!(Job { run: "1".into(), ops: vec![RootOp::Install { packages: vec!["vlc".into()] }] }.validate(&[]).is_err(), "install needs upgrade first");
         assert!(Job { run: "1".into(), ops: vec![snap(), RootOp::Upgrade, RootOp::Install { packages: vec!["vlc".into()] }] }.validate(&[]).is_ok());
         assert!(RootOp::Remove { packages: vec!["lvm2".into()] }.validate(&[]).is_err());
+        assert!(serde_json::from_str::<Job>(r#"{"run":"1","ops":[{"op":"ufw_disable"}]}"#).is_ok_and(|j| j.validate(&[]).is_ok()));
     }
 }

@@ -337,7 +337,15 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             if std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|t| t.lines().any(|l| l.trim() == "ENABLED=yes")) {
                 return Ok(false);
             }
+            // for undo: the firewall was off before this run
+            emit(&Event::Before { index: i, kind: "ufw_state".into(), key: "ufw".into(), value: Some("disabled".into()) });
             run(i, "ufw", &["--force", "enable"])?;
+        }
+        RootOp::UfwDisable => {
+            if !std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|t| t.lines().any(|l| l.trim() == "ENABLED=yes")) {
+                return Ok(false);
+            }
+            run(i, "ufw", &["disable"])?;
         }
         RootOp::UfwDelete { ports, proto, from } => {
             for a in ufw_args(&["delete", "allow"], ports, proto, from) {
