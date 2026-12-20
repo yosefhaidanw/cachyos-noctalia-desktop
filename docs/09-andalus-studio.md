@@ -4,8 +4,9 @@
 full-screen overlay with slanted image cards, in the style of the
 "wallpaper carousel" pickers in other Wayland setups. It does two jobs:
 
-- **Wallpapers.** You browse `~/Pictures/Wallpapers` as a carousel or a grid, over a blurred copy
-  of the focused wallpaper. Filters: colour, favourites, folder and search. Hold **P** to see the
+- **Wallpapers.** You browse `~/Pictures/Wallpapers` as a carousel or a grid, on a near-black
+  "studio stage": the focused wallpaper only lights it (a soft halo behind the card and a pool of
+  light on the floor under the carousel), with a vignette and a faint film grain. Filters: colour, favourites, folder and search. Hold **P** to see the
   focused wallpaper full screen. **Enter** makes the card grow into the wallpaper (its slant
   straightens as it fills the screen). Applying goes through Noctalia, so the whole colour theme
   follows it.

@@ -1,6 +1,8 @@
 //! The picker's stage, drawn around the normal UI:
-//! - `Backdrop`, under the UI: the focused wallpaper, blurred and darkened, cross-fading as you
-//!   browse (instead of a flat dark veil over the desktop).
+//! - `Backdrop`, under the UI: a near-black "studio" stage. The focused wallpaper only shows as a
+//!   restrained ambient light (a soft halo behind the hero card and a pool of light on the floor
+//!   under the carousel), cross-fading as you browse; plus a faint top light, a vignette and a
+//!   static film grain (which also hides gradient banding).
 //! - `Hero`, above the UI: the focused card growing into the full-screen wallpaper when applied
 //!   with Enter (the slant straightens as it grows), and the full-screen peek (hold P).
 use gtk::subclass::prelude::*;
@@ -12,6 +14,30 @@ use std::path::{Path, PathBuf};
 const BLUR_W: u32 = 240;
 const BLUR_H: u32 = 135;
 const FADE_US: f64 = 320_000.0;
+
+// Stage look. Fractions are of the backdrop's width (x) / height (y).
+/// Near-black base, a hair cool.
+const BASE: (f32, f32, f32) = (0.020, 0.020, 0.027);
+/// Colour field for the ambient light: tiny and very soft (broad colour regions, never bokeh).
+const AMB_W: u32 = 64;
+const AMB_H: u32 = 36;
+const AMB_BLUR: f32 = 5.0;
+/// The field's mean luminance is normalised towards this (bounded gain), so dark and bright
+/// wallpapers cast a similar amount of light; saturation is lifted so it reads as colour, not haze.
+const AMB_LUMA: f32 = 0.42;
+const AMB_GAIN: (f32, f32) = (0.7, 2.2);
+const AMB_SAT: f32 = 1.75;
+/// Halo behind the hero card: centre, radii, peak strength.
+const GLOW: (f32, f32, f32, f32, f32) = (0.5, 0.49, 0.58, 0.56, 0.26);
+/// Pool of light on the "floor" just under the carousel.
+const FLOOR: (f32, f32, f32, f32, f32) = (0.5, 0.705, 0.36, 0.085, 0.20);
+/// Soft cool top light (a studio softbox above the toolbar).
+const TOP: (f32, f32, f32, f32, f32) = (0.5, -0.06, 0.42, 0.30, 0.035);
+/// Vignette: centre, radii, alpha at the edge of the ellipse.
+const VIGNETTE: (f32, f32, f32, f32, f32) = (0.5, 0.48, 0.80, 0.95, 0.60);
+/// Film grain: tile size in device pixels and strength.
+const GRAIN_N: u32 = 256;
+const GRAIN_A: f64 = 0.05;
 
 fn ease_in_out(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
@@ -28,6 +54,67 @@ pub fn blurred(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let small = img.resize_to_fill(BLUR_W, BLUR_H, image::imageops::FilterType::Triangle).to_rgb8();
     let b = image::imageops::blur(&small, 7.0);
     Some((b.into_raw(), BLUR_W, BLUR_H))
+}
+
+/// Colour field for the backdrop's ambient light (see `AMB_*`). Runs off the UI thread.
+pub fn ambient(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let img = image::open(path).ok()?;
+    let small = img.resize_to_fill(AMB_W, AMB_H, image::imageops::FilterType::Triangle).to_rgb8();
+    let b = image::imageops::blur(&small, AMB_BLUR);
+    let px: Vec<[f32; 3]> = b.pixels().map(|p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0]).collect();
+    let luma = |c: &[f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let mean = px.iter().map(luma).sum::<f32>() / px.len().max(1) as f32;
+    let gain = (AMB_LUMA / mean.max(1e-3)).clamp(AMB_GAIN.0, AMB_GAIN.1);
+    let mut out = Vec::with_capacity(px.len() * 3);
+    for c in &px {
+        let c = [c[0] * gain, c[1] * gain, c[2] * gain];
+        let l = luma(&c);
+        for v in c {
+            out.push(((l + (v - l) * AMB_SAT).clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+        }
+    }
+    Some((out, AMB_W, AMB_H))
+}
+
+/// Static monochrome film grain, zero-mean: white or black pixels with a triangular-distributed
+/// alpha (straight alpha), tiled over the whole stage.
+fn grain_texture() -> gdk::Texture {
+    fn hash(mut x: u32) -> u32 {
+        x ^= x >> 16;
+        x = x.wrapping_mul(0x7feb_352d);
+        x ^= x >> 15;
+        x = x.wrapping_mul(0x846c_a68b);
+        x ^ (x >> 16)
+    }
+    let n = GRAIN_N as usize;
+    let mut b = Vec::with_capacity(n * n * 4);
+    for i in 0..(n * n) as u32 {
+        let u = |k: u32| hash(i.wrapping_mul(2).wrapping_add(k).wrapping_add(0x9e37_79b9)) as f32 / u32::MAX as f32;
+        let v = u(0) - u(1); // triangular in -1..1
+        let (g, a) = if v >= 0.0 { (255u8, v) } else { (0u8, -v) };
+        // the strength is baked in: GSK's renderer did not apply an opacity node over the repeat
+        b.extend_from_slice(&[g, g, g, (a as f64 * GRAIN_A * 255.0).round() as u8]);
+    }
+    gdk::MemoryTexture::new(n as i32, n as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(b), n * 4).upcast()
+}
+
+/// Smooth bell from `peak` at the centre to exactly 0 at the ellipse's edge.
+fn bell(peak: f32, c: (f32, f32, f32)) -> Vec<gsk::ColorStop> {
+    let e3 = (-3.0f32).exp();
+    (0..=10)
+        .map(|i| {
+            let t = i as f32 / 10.0;
+            let a = peak * ((-3.0 * t * t).exp() - e3) / (1.0 - e3);
+            gsk::ColorStop::new(t, gdk::RGBA::new(c.0, c.1, c.2, a.max(0.0)))
+        })
+        .collect()
+}
+
+/// Elliptical radial gradient over `full` from a (cx, cy, rx, ry) spec in fractions of w/h.
+fn radial(snap: &gtk::Snapshot, full: &graphene::Rect, spec: (f32, f32, f32, f32), stops: &[gsk::ColorStop]) {
+    let (w, h) = (full.width(), full.height());
+    let centre = graphene::Point::new(spec.0 * w, spec.1 * h);
+    snap.append_radial_gradient(full, &centre, spec.2 * w, spec.3 * h, 0.0, 1.0, stops);
 }
 
 fn rgb_texture(b: Vec<u8>, w: u32, h: u32) -> gdk::Texture {
@@ -49,6 +136,7 @@ mod bimp {
         pub want: RefCell<Option<PathBuf>>,
         pub cache: RefCell<HashMap<PathBuf, gdk::Texture>>,
         pub ticking: Cell<bool>,
+        pub grain: RefCell<Option<gdk::Texture>>,
     }
 
     #[glib::object_subclass]
@@ -84,7 +172,8 @@ impl Default for Backdrop {
 }
 
 impl Backdrop {
-    /// Show the image at `thumb` (blurred). Cached; decoded on a worker the first time.
+    /// Light the stage with the image at `thumb` (as ambient colour). Cached; decoded on a worker
+    /// the first time.
     pub fn show_image(&self, thumb: Option<PathBuf>) {
         let imp = self.imp();
         if *imp.want.borrow() == thumb {
@@ -102,7 +191,7 @@ impl Backdrop {
         let this = self.downgrade();
         glib::spawn_future_local(async move {
             let q = p.clone();
-            let Ok(Some((b, w, h))) = gtk::gio::spawn_blocking(move || blurred(&q)).await else { return };
+            let Ok(Some((b, w, h))) = gtk::gio::spawn_blocking(move || ambient(&q)).await else { return };
             let Some(this) = this.upgrade() else { return };
             let t = rgb_texture(b, w, h);
             let imp = this.imp();
@@ -164,27 +253,57 @@ impl Backdrop {
     fn draw(&self, snap: &gtk::Snapshot) {
         let imp = self.imp();
         let (w, h) = (self.width() as f32, self.height() as f32);
-        let full = graphene::Rect::new(0.0, 0.0, w, h);
-        // slightly larger than the screen: the blurred edges never show
-        let big = graphene::Rect::new(-w * 0.04, -h * 0.04, w * 1.08, h * 1.08);
-        snap.append_color(&gdk::RGBA::new(0.03, 0.03, 0.05, 1.0), &full);
-        if let Some(p) = imp.prev.borrow().as_ref() {
-            snap.append_scaled_texture(p, gsk::ScalingFilter::Linear, &big);
+        if w <= 0.0 || h <= 0.0 {
+            return;
         }
-        if let Some(c) = imp.cur.borrow().as_ref() {
-            snap.push_opacity(ease_in_out(imp.mix.get()));
-            snap.append_scaled_texture(c, gsk::ScalingFilter::Linear, &big);
+        let full = graphene::Rect::new(0.0, 0.0, w, h);
+        snap.append_color(&gdk::RGBA::new(BASE.0, BASE.1, BASE.2, 1.0), &full);
+
+        // ambient light: the focused wallpaper's colour field, seen only through the halo and the
+        // floor pool (a mask), cross-fading between wallpapers
+        let (prev, cur) = (imp.prev.borrow().clone(), imp.cur.borrow().clone());
+        if prev.is_some() || cur.is_some() {
+            let e = ease_in_out(imp.mix.get());
+            snap.push_mask(gsk::MaskMode::Alpha);
+            if let Some(p) = prev.as_ref() {
+                // fading to nothing (e.g. into Layouts): the old light dims out instead of popping
+                let o = if cur.is_some() { 1.0 } else { 1.0 - e };
+                snap.push_opacity(o);
+                snap.append_scaled_texture(p, gsk::ScalingFilter::Linear, &full);
+                snap.pop();
+            }
+            if let Some(c) = cur.as_ref() {
+                snap.push_opacity(e);
+                snap.append_scaled_texture(c, gsk::ScalingFilter::Linear, &full);
+                snap.pop();
+            }
+            snap.pop();
+            let white = (1.0, 1.0, 1.0);
+            radial(snap, &full, (GLOW.0, GLOW.1, GLOW.2, GLOW.3), &bell(GLOW.4, white));
+            radial(snap, &full, (FLOOR.0, FLOOR.1, FLOOR.2, FLOOR.3), &bell(FLOOR.4, white));
             snap.pop();
         }
-        // darken for contrast, a little more at the top and bottom where the text is
-        snap.append_color(&gdk::RGBA::new(0.02, 0.02, 0.04, 0.46), &full);
-        let st = [
-            gsk::ColorStop::new(0.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.35)),
-            gsk::ColorStop::new(0.22, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)),
-            gsk::ColorStop::new(0.78, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)),
-            gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.45)),
+
+        // studio top light, then the vignette that sinks the edges back into black
+        radial(snap, &full, (TOP.0, TOP.1, TOP.2, TOP.3), &bell(TOP.4, (0.86, 0.89, 1.0)));
+        let k = BASE;
+        let vig = [
+            gsk::ColorStop::new(0.0, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
+            gsk::ColorStop::new(0.45, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
+            gsk::ColorStop::new(0.65, gdk::RGBA::new(k.0, k.1, k.2, VIGNETTE.4 * 0.2)),
+            gsk::ColorStop::new(0.85, gdk::RGBA::new(k.0, k.1, k.2, VIGNETTE.4 * 0.62)),
+            gsk::ColorStop::new(1.0, gdk::RGBA::new(k.0, k.1, k.2, VIGNETTE.4)),
         ];
-        snap.append_linear_gradient(&full, &graphene::Point::new(0.0, 0.0), &graphene::Point::new(0.0, h), &st);
+        radial(snap, &full, (VIGNETTE.0, VIGNETTE.1, VIGNETTE.2, VIGNETTE.3), &vig);
+
+        // static film grain, one texel per device pixel
+        let grain = imp.grain.borrow_mut().get_or_insert_with(grain_texture).clone();
+        let scale = self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale());
+        let tile = (GRAIN_N as f64 / scale.max(1.0)) as f32;
+        let tile_rect = graphene::Rect::new(0.0, 0.0, tile, tile);
+        snap.push_repeat(&full, Some(&tile_rect));
+        snap.append_scaled_texture(&grain, gsk::ScalingFilter::Nearest, &tile_rect);
+        snap.pop();
     }
 }
 

@@ -59,7 +59,7 @@ systemd user unit, layouts and their overlays, fits the layouts to your monitor 
 | `src/auto.rs` | automatic changes: timer, login, after sleep, on lock |
 | `src/settings.rs` | settings.json, last-change times, 0.1 slideshow migration |
 | `src/preview.rs` | layout cards: overlay composited over the current wallpaper |
-| `src/stage.rs` | picker backdrop (blurred focused wallpaper), card-grow on Enter, peek (hold P) |
+| `src/stage.rs` | picker backdrop (black stage lit by the focused wallpaper, grain, vignette), card-grow on Enter, peek (hold P) |
 | `src/paths.rs` | XDG paths |
 
 Design ideas (slanted cards, colour filter bar) come from community wallpaper pickers; no code was
