@@ -89,12 +89,37 @@ pub fn load_dir(dir: &std::path::Path) -> crate::Result<Table> {
     if problems.is_empty() { Ok(out) } else { Err(format!("translations: duplicate or invalid keys: {}", problems.join(", "))) }
 }
 
+/// Does `s` start, in reading order, with a left-to-right letter (a brand, a path)? Text views
+/// pick a paragraph's direction from its first strong letter, so such a right-to-left text
+/// needs a right-to-left mark in front.
+fn starts_ltr(s: &str) -> bool {
+    for c in s.chars() {
+        let u = c as u32;
+        let rtl = matches!(u, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF) || c == '\u{200F}';
+        if rtl {
+            return false;
+        }
+        if c.is_alphabetic() || c == '\u{200E}' {
+            return true;
+        }
+    }
+    false
+}
+
+/// `s` for a right-to-left language: an RLM in front when it starts with Latin text.
+pub fn rtl_start(s: String) -> String {
+    if starts_ltr(&s) { format!("\u{200F}{s}") } else { s }
+}
+
 fn table(lang: Lang) -> Option<&'static Table> {
     static AR: OnceLock<Table> = OnceLock::new();
     match lang {
         Lang::En => None,
         // a broken file only costs the translation, never the app
-        Lang::Ar => Some(AR.get_or_init(|| load_dir(&crate::data::dir().join("i18n/ar")).unwrap_or_default())),
+        Lang::Ar => Some(AR.get_or_init(|| {
+            let t = load_dir(&crate::data::dir().join("i18n/ar")).unwrap_or_default();
+            t.into_iter().map(|(k, v)| (k, rtl_start(v))).collect()
+        })),
     }
 }
 
@@ -118,6 +143,10 @@ impl Category {
 }
 
 impl App {
+    /// Brands stay as they are; only descriptive names ("Core Fonts", "Disk Tools") are translated.
+    pub fn name_in(&self, l: Lang) -> &str {
+        field(l, "app", &self.id, "name", &self.name)
+    }
     pub fn description_in(&self, l: Lang) -> &str {
         field(l, "app", &self.id, "description", &self.description)
     }
@@ -152,8 +181,8 @@ impl Tweak {
 }
 
 /// "<App>: setup" (the plan's entry for an app's `setup` actions).
-pub fn setup_name(l: Lang, _app_id: &str, app_name: &str) -> String {
-    t!("app_setup", "{}: setup", app_name).render(l)
+pub fn setup_name(l: Lang, app_id: &str, app_name: &str) -> String {
+    t!("app_setup", "{}: setup", Arg::data("app", app_id, "name", app_name)).render(l)
 }
 
 impl Profile {
@@ -255,6 +284,11 @@ impl Text {
         self.args.get(i).map(Arg::english)
     }
 
+    /// The `i`-th argument in `l`.
+    pub fn arg_in(&self, i: usize, l: Lang) -> Option<String> {
+        self.args.get(i).map(|a| a.render(l))
+    }
+
     /// `{}` = the next argument; `{1}` … `{9}` = that argument (translations may reorder).
     fn fill(template: &str, args: impl Iterator<Item = String>) -> String {
         let args: Vec<String> = args.collect();
@@ -290,6 +324,7 @@ impl Text {
             return self.args.iter().map(|a| a.render(l)).collect::<Vec<_>>().join(" ");
         }
         match lookup(l, &format!("template.{}", self.key)) {
+            Some(tpl) if l.rtl() => rtl_start(Self::fill(tpl, self.args.iter().map(|a| a.render(l)))),
             Some(tpl) => Self::fill(tpl, self.args.iter().map(|a| a.render(l))),
             // no translation of this template: all of it in English, isolated as a whole
             None if l.rtl() => format!("\u{2066}{self}\u{2069}"),
@@ -402,7 +437,7 @@ mod tests {
     fn fields(kind: &str) -> &'static [&'static str] {
         match kind {
             "category" => &["name", "description"],
-            "app" => &["description", "notes"],
+            "app" => &["name", "description", "notes"],
             "tweak" => &["name", "description", "notes"],
             "preset" | "profile" => &["name", "description"],
             _ => &[],
@@ -424,6 +459,7 @@ mod tests {
             put(format!("category.{}.description", c.id), &c.description);
         }
         // every app is shown (the extra ones under "Show more")
+        // app names are optional (brands stay as they are): allowed, not required
         for a in &cat.apps {
             put(format!("app.{}.description", a.id), &a.description);
             put(format!("app.{}.notes", a.id), &a.notes);
@@ -444,6 +480,10 @@ mod tests {
         w
     }
 
+    fn app_names() -> BTreeSet<String> {
+        Catalog::load().expect("catalog").apps.iter().map(|a| format!("app.{}.name", a.id)).collect()
+    }
+
     #[test]
     fn english_is_unchanged_and_arabic_isolates_code() {
         pin();
@@ -462,6 +502,11 @@ mod tests {
         assert_ne!(d.render(Lang::Ar), d.to_string());
         // an outside message stays as it is
         assert_eq!(Text::plain("pacman: error").render(Lang::En), "pacman: error");
+        // right-to-left text that starts with a Latin word gets a right-to-left mark
+        assert_eq!(rtl_start("Brave: نظيف".into()), "\u{200F}Brave: نظيف");
+        assert_eq!(rtl_start("نظيف Brave".into()), "نظيف Brave");
+        assert_eq!(rtl_start("(Brave) نظيف".into()), "\u{200F}(Brave) نظيف");
+        assert!(field(Lang::Ar, "tweak", "brave-debloat", "name", "x").starts_with('\u{200F}'));
     }
 
     #[test]
@@ -487,7 +532,7 @@ mod tests {
                     };
                     if !fields(kind).contains(&field) {
                         bad.push(format!("{k}: unknown kind or field"));
-                    } else if !w.contains_key(k) {
+                    } else if !w.contains_key(k) && !app_names().contains(k) {
                         bad.push(format!("{k}: no such id, or its English text is empty"));
                     }
                 }

@@ -112,7 +112,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         let pk_add = plan.pacman.len() + plan.aur.len() + plan.flatpak.len();
         let row = widgets::stats(&[
             (plan.apps.len().to_string(), tr("rev.s_apps")),
-            (format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")),
+            (widgets::ltr(&format!("+{pk_add}  −{}", plan.remove.len())), tr("rev.s_packages")),
             (plan.tweaks.len().to_string(), tr("rev.s_settings")),
             // paru asks again (sudo, in its terminal) for the AUR builds
             ((if plan.paru_asks_password() && !st.ch.borrow().skip_aur {
@@ -143,7 +143,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                     Some(t) => format!("{items}\n{}", trf("rev.app_needed", &[&tx(t)])),
                     None => items,
                 };
-                let r = widgets::action_row(&a.name, &sub);
+                let r = widgets::action_row(&ctx.cat.app(&a.id).map(crate::i18n::app_name).unwrap_or_else(|| a.name.clone()), &sub);
                 r.set_subtitle_lines(3);
                 // a plan is a list of names: no app icons here
                 // where it comes from, only when it is not the repositories
@@ -169,7 +169,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                 .iter()
                 .map(|r| {
                     let why = match r.reason.key {
-                        "replaced_by" => trf("apps.replaced_by", &[&r.reason.arg(0).unwrap_or_default()]),
+                        "replaced_by" => trf("apps.replaced_by", &[&r.reason.arg_in(0, crate::i18n::lang()).unwrap_or_default()]),
                         "in_profile" => tr("rev.why_profile").into(),
                         "orphan" => tr("rev.why_orphan").into(),
                         _ => tx(&r.reason),
@@ -204,7 +204,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             body.append(&g);
         }
         if !plan.webapps.is_empty() {
-            let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone()), url.clone())).collect();
+            let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(crate::i18n::app_name).unwrap_or_else(|| id.clone()), widgets::ltr(url))).collect();
             body.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "studio-web-browser-symbolic", ""));
         }
         let set = settings(ctx, plan);

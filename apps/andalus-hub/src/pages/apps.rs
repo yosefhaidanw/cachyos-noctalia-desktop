@@ -176,14 +176,15 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         let gi = groups.len();
         for a in apps {
             let desc = a.description_in(lang);
-            let row = widgets::action_row(&a.name, desc);
+            let name = crate::i18n::app_name(a);
+            let row = widgets::action_row(&name, desc);
             row.set_subtitle_lines(2);
             row.add_prefix(&widgets::app_icon(a, 32));
             row.add_suffix(&badges(a, ctx.installed.get(&a.id).copied()));
             let check = gtk::CheckButton::new();
             check.set_valign(gtk::Align::Center);
             check.set_active(sel.contains(&a.id));
-            check.update_property(&[gtk::accessible::Property::Label(&a.name)]);
+            check.update_property(&[gtk::accessible::Property::Label(&name)]);
             row.add_suffix(&check);
             row.set_activatable_widget(Some(&check));
             // the control center removes packages only: a Flatpak or web app stays (for now)
@@ -197,7 +198,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
             }
             g.add(&row);
             // English and the translation both find it
-            let hay = format!("{} {} {} {} {} {} {}", a.id, a.name, a.description, desc, a.tags.join(" "), gname, c.name).to_lowercase();
+            let hay = format!("{} {} {} {} {} {} {} {}", a.id, a.name, name, a.description, desc, a.tags.join(" "), gname, c.name).to_lowercase();
             rows.push(Row { id: a.id.clone(), row, check, hay, extra: a.extra, group: gi });
         }
         body.append(&g);
@@ -313,7 +314,7 @@ fn refresh_removals(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
                     if !rem.is_empty() {
                         let lb = widgets::boxed_list();
                         for r in rem {
-                            let by = r.reason.arg(0).unwrap_or_default();
+                            let by = r.reason.arg_in(0, crate::i18n::lang()).unwrap_or_default();
                             let row = widgets::action_row(&r.package, &trf("apps.replaced_by", &[&by]));
                             let ic = gtk::Image::from_icon_name(if on { "studio-list-remove-symbolic" } else { "studio-dialog-information-symbolic" });
                             ic.add_css_class(if on { "level-fail" } else { "dim" });

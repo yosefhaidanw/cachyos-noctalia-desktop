@@ -73,10 +73,15 @@ fn id_why<S: serde::Serializer>(v: &[(String, Text)], s: S) -> std::result::Resu
     s.collect_seq(v.iter().map(|(id, why)| format!("{id} ({why})")))
 }
 
+/// An app's name as an engine-text argument (brands stay; descriptive names are translated).
+fn app_arg(a: &App) -> Arg {
+    Arg::data("app", &a.id, "name", &a.name)
+}
+
 /// A tweak's name as an engine-text argument (translated where the data is).
 pub fn tweak_name(t: &Tweak) -> Text {
     match t.id.strip_prefix("app:") {
-        Some(_) => t!("app_setup", "{}: setup", t.name.trim_end_matches(": setup")),
+        Some(app) => t!("app_setup", "{}: setup", Arg::data("app", app, "name", t.name.trim_end_matches(": setup"))),
         None => t!("name", "{}", Arg::data("tweak", &t.id, "name", &t.name)),
     }
 }
@@ -163,7 +168,7 @@ fn required_apps(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &Syste
                 continue;
             }
             if profile.exclude.contains(id) {
-                warnings.push(t!("needs_excluded", "{} needs {}, which the profile leaves out", tweak_name(t), &app.name));
+                warnings.push(t!("needs_excluded", "{} needs {}, which the profile leaves out", tweak_name(t), app_arg(app)));
                 continue;
             }
             req.entry(id.clone()).or_insert_with(|| tweak_name(t));
@@ -208,7 +213,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         let app = cat.app(id).ok_or_else(|| format!("unknown app '{id}'"))?;
         for c in &app.conflicts {
             if selected.contains(c) && id < c {
-                plan.warnings.push(t!("conflict", "{} and {} conflict: keep one", &app.name, cat.app(c).map_or(c.as_str(), |a| &a.name)));
+                plan.warnings.push(t!("conflict", "{} and {} conflict: keep one", app_arg(app), cat.app(c).map_or(Arg::from(c), app_arg)));
             }
         }
         if let Some(via) = installed_via(app, sys) {
@@ -227,7 +232,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                 plan.suggestions.push(t!(
                     "repo_now",
                     "{}: installed as {} (outside the repos); the repos ship {} now (pacman -S {} replaces it)",
-                    &app.name,
+                    app_arg(app),
                     real.join(" "),
                     app.packages.pacman.join(" "),
                     app.packages.pacman.join(" ")
@@ -248,7 +253,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             _ if !p.flatpak.is_empty() => ("flatpak", vec![p.flatpak.clone()]),
             _ if !p.aur.is_empty() => ("aur", p.aur.iter().filter(|x| !sys.installed(x)).cloned().collect()),
             _ => {
-                plan.warnings.push(t!("no_source", "{}: nothing to install it from", &app.name));
+                plan.warnings.push(t!("no_source", "{}: nothing to install it from", app_arg(app)));
                 continue;
             }
         };
@@ -256,7 +261,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             "repo" => {
                 for x in &items {
                     if !sys.repo_of.contains_key(x) {
-                        plan.warnings.push(t!("not_in_repos", "{}: package '{}' is not in the enabled repositories", &app.name, x));
+                        plan.warnings.push(t!("not_in_repos", "{}: package '{}' is not in the enabled repositories", app_arg(app), x));
                     }
                 }
                 wanted.extend(p.pacman.iter().cloned());
@@ -294,7 +299,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             let app = cat.app(id).unwrap();
             for r in &app.replaces {
                 if sys.packages.contains_key(r) && !wanted.contains(r) && !plan.remove.iter().any(|x| &x.package == r) {
-                    plan.remove.push(Removal { package: r.clone(), reason: t!("replaced_by", "replaced by {}", &app.name) });
+                    plan.remove.push(Removal { package: r.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(app)) });
                 }
             }
         }
@@ -407,7 +412,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             if seen.contains_key(&key) {
                 continue;
             }
-            seen.insert(key, t!("app_setup", "{}: setup", &app.name));
+            seen.insert(key, t!("app_setup", "{}: setup", app_arg(app)));
             if let Check::Needed(d) | Check::Unknown(d) = checks.get(a, sys) {
                 steps.push(d);
                 idx.push(i);

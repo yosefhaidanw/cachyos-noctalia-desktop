@@ -1,0 +1,131 @@
+# Arabic: app names that describe rather than name a product. Brands (Brave, Steam, GIMP…) are
+# not translated and are not listed here.
+
+[app.whatsapp-web]
+name = "WhatsApp (تطبيق ويب)"
+
+[app.photopea]
+name = "Photopea (تطبيق ويب)"
+
+[app.microsoft-365-web]
+name = "Microsoft 365 (تطبيق ويب)"
+
+[app.notion-web]
+name = "Notion (تطبيق ويب)"
+
+[app.figma-web]
+name = "Figma (تطبيق ويب)"
+
+[app.penpot-web]
+name = "Penpot (تطبيق ويب)"
+
+[app.chatgpt-web]
+name = "ChatGPT (تطبيق ويب)"
+
+[app.archive-backends]
+name = "حزمة صيغ الأرشيف"
+
+[app.pavucontrol]
+name = "التحكم في الصوت (pavucontrol)"
+
+[app.cachyos-gaming]
+name = "حزمة ألعاب CachyOS الجامعة"
+
+[app.wine-staging]
+name = "Wine (على مستوى النظام)"
+
+[app.dolphin-emu]
+name = "محاكي Dolphin"
+
+[app.controllers]
+name = "تعريفات أذرع Xbox"
+
+[app.fish]
+name = "صدفة Fish بإعدادات CachyOS"
+
+[app.starship]
+name = "موجّه Starship"
+
+[app.modern-cli]
+name = "أدوات سطر أوامر حديثة"
+
+[app.sysinfo-cli]
+name = "أدوات معلومات النظام"
+
+[app.disk-tools]
+name = "أدوات الأقراص"
+
+[app.firewall]
+name = "الجدار الناري (UFW مع واجهة Plasma)"
+
+[app.flatpak-tools]
+name = "أدوات Flatpak"
+
+[app.vpn-plugins]
+name = "إضافات VPN ‏(OpenVPN وWireGuard)"
+
+[app.syncthing]
+name = "Syncthing مع أيقونة اللوحة"
+
+[app.fonts-core]
+name = "الخطوط الأساسية (Noto والرموز التعبيرية وCJK)"
+
+[app.fonts-ui]
+name = "خطوط الواجهة (Inter وIBM Plex وOpen Sans)"
+
+[app.fonts-nerd]
+name = "خطوط Nerd ‏(JetBrains Mono وMeslo وCascadia)"
+
+[app.fonts-arabic]
+name = "الخطوط العربية (أميري وشهرزاد)"
+
+[app.fonts-compat]
+name = "خطوط متوافقة المقاييس"
+
+[app.fonts-ms]
+name = "خطوط Microsoft"
+
+[app.material-you]
+name = "ألوان Material You لـ KDE"
+
+[app.gtk-integration]
+name = "تكامل سمات GTK"
+
+[app.icons-fluent]
+name = "سمة أيقونات Fluent"
+
+[app.icons-win11]
+name = "سمة أيقونات Win11"
+
+[app.icons-papirus]
+name = "أيقونات Papirus"
+
+[app.bibata]
+name = "مؤشرات Bibata"
+
+[app.plasma-widgets]
+name = "عناصر Plasma من أندلس"
+
+[app.zsh]
+name = "Zsh مع الإضافات"
+
+[app.nautilus]
+name = "الملفات (Nautilus)"
+
+[app.gnome-firmware]
+name = "البرامج الثابتة"
+
+[app.onedrive]
+name = "عميل OneDrive"
+
+[app.intellij-idea]
+name = "IntelliJ IDEA (مفتوح المصدر)"
+
+[app.minecraft-launcher]
+name = "مشغّل Minecraft"
+
+[app.cachyos-kernel-manager]
+name = "مدير أنوية CachyOS"
+
+[app.scx-manager]
+name = "مدير sched-ext"

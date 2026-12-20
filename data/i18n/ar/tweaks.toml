@@ -50,7 +50,7 @@ notes = "CachyOS يحمّلها أصلًا (الحزمة cachyos-settings تضع
 
 [tweak.mangohud-config]
 name = "تخطيط طبقة MangoHud"
-description = "طبقة MangoHud مدمجة (الإطارات وزمن الإطار وحِمل المعالج والبطاقة وحرارتهما والذاكرة وذاكرة الفيديو)؛ يُظهرها Shift الأيمن+F12 ويخفيها."
+description = "طبقة MangoHud مدمجة (الإطارات وزمن الإطار وحِمل المعالج والبطاقة وحرارتهما والذاكرة وذاكرة الفيديو)؛ يُظهرها الاختصار Right Shift+F12 ويخفيها."
 notes = "في Steam: Properties ثم Launch options: ‏game-performance mangohud %command% ‏(game-performance هو غلاف وضع الأداء في CachyOS)."
 
 [tweak.gamemode-group]
