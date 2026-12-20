@@ -1,0 +1,2186 @@
+# Andalus Studio - application catalog
+# Target: CachyOS (Arch) - KDE Plasma 6 Wayland - AMD GPU
+# Verified 2026-12-21 against the local synced pacman DB (core/extra/multilib + cachyos repos),
+# AUR via `paru -Si -a`, and Flathub via `flatpak remote-ls flathub`.
+#
+# Field reference (see [schema] below for the machine-readable version)
+#   id                     unique slug, used by presets / conflicts / requires
+#   name, description      UI strings (description <= ~90 chars)
+#   category               category id from [[category]]
+#   icon                   freedesktop icon name (best effort; fall back to category icon)
+#   source                 preferred install method: "repo" | "aur" | "flatpak" | "webapp" | "meta"
+#   packages.pacman        packages from official or CachyOS repos (installed with pacman/paru -S)
+#   packages.repo          informational: repo that provides them ("extra","multilib","core","cachyos").
+#                          On CachyOS "extra" packages are usually served from the
+#                          cachyos-extra-v3/v4/znver4 rebuild repos - never hardcode the repo in install cmds.
+#   packages.aur           AUR packages (installed with paru; only if user enables AUR)
+#   packages.flatpak       Flathub app id (fallback, or preferred when source = "flatpak")
+#   packages.apt           reserved for a future Debian port (empty for now)
+#   webapp.url             for source = "webapp": create a PWA launcher (Brave/Chromium --app=URL)
+#   recommended            the default pick for its role (pre-checked in "Recommended" view)
+#   installed_on_reference true if installed on the reference machine (pacman -Qq on 2026-12-21)
+#   replaces               PACKAGE names offered for removal when this app is installed
+#   conflicts              APP ids that cannot be selected together with this one
+#   requires               APP ids auto-selected with this one
+#   proprietary            true for closed-source / non-free software
+#   license                SPDX-ish short license string
+#   post_install_root      commands run once as root (pkexec) after install; $USER = invoking user
+#   post_install_user      commands run once as the user after install
+#   notes                  caveats shown in an info tooltip
+#   verified               false if any package name could not be verified locally
+
+schema_version = 1
+catalog_version = "2026.12.21"
+target = "cachyos"
+
+[schema]
+required = ["id", "name", "description", "category", "source", "recommended"]
+sources = ["repo", "aur", "flatpak", "webapp", "meta"]
+install_order = ["repo", "aur", "flatpak", "webapp"]  # batch: one pacman txn, one paru txn, one flatpak txn
+optional = ["icon", "packages.pacman", "packages.repo", "packages.aur", "packages.flatpak", "packages.apt", "webapp.url", "installed_on_reference", "replaces", "conflicts", "requires", "proprietary", "license", "post_install_root", "post_install_user", "notes", "verified", "tags"]
+
+# ---------------------------------------------------------------------------
+# Categories
+# ---------------------------------------------------------------------------
+[[category]]
+id = "browsers"
+name = "Browsers"
+icon = "applications-internet"
+order = 10
+
+[[category]]
+id = "communication"
+name = "Communication"
+icon = "internet-chat"
+order = 20
+
+[[category]]
+id = "office"
+name = "Office & Productivity"
+icon = "applications-office"
+order = 30
+
+[[category]]
+id = "desktop"
+name = "Desktop Defaults"
+icon = "preferences-desktop-default-applications"
+order = 35
+description = "Core desktop apps (file manager, terminal, viewers) - the swaps that make a stock CachyOS feel like the reference setup."
+
+[[category]]
+id = "archive"
+name = "Archive Tools"
+icon = "package-x-generic"
+order = 40
+
+[[category]]
+id = "media"
+name = "Media Playback & Music"
+icon = "applications-multimedia"
+order = 50
+
+[[category]]
+id = "production"
+name = "Video & Audio Production"
+icon = "applications-multimedia"
+order = 55
+
+[[category]]
+id = "graphics"
+name = "Graphics & Photo"
+icon = "applications-graphics"
+order = 60
+
+[[category]]
+id = "gaming"
+name = "Gaming - Launchers & Compatibility"
+icon = "applications-games"
+order = 70
+
+[[category]]
+id = "gaming-tools"
+name = "Gaming - Performance & Overlays"
+icon = "input-gaming"
+order = 72
+
+[[category]]
+id = "emulators"
+name = "Emulators"
+icon = "input-gaming"
+order = 74
+
+[[category]]
+id = "hardware"
+name = "Hardware, GPU & Peripherals"
+icon = "preferences-devices"
+order = 76
+
+[[category]]
+id = "development"
+name = "Development"
+icon = "applications-development"
+order = 80
+
+[[category]]
+id = "terminal"
+name = "Terminal & CLI"
+icon = "utilities-terminal"
+order = 85
+
+[[category]]
+id = "system"
+name = "System Utilities"
+icon = "applications-system"
+order = 90
+
+[[category]]
+id = "security"
+name = "Security & Privacy"
+icon = "security-high"
+order = 100
+
+[[category]]
+id = "sync"
+name = "Downloads, Sharing & Sync"
+icon = "folder-download"
+order = 110
+
+[[category]]
+id = "fonts"
+name = "Fonts"
+icon = "preferences-desktop-font"
+order = 120
+
+[[category]]
+id = "theming"
+name = "Theming"
+icon = "preferences-desktop-theme"
+order = 125
+
+[[category]]
+id = "virtualization"
+name = "Virtualization & Remote"
+icon = "computer"
+order = 130
+
+[[category]]
+id = "ai"
+name = "AI Tools"
+icon = "applications-science"
+order = 140
+
+# ---------------------------------------------------------------------------
+# Browsers
+# ---------------------------------------------------------------------------
+[[app]]
+id = "brave"
+name = "Brave"
+description = "Fast Chromium browser with built-in ad/tracker blocking; also hosts PWAs."
+category = "browsers"
+icon = "brave-browser"
+source = "repo"
+packages.pacman = ["brave-bin"]
+packages.repo = "cachyos"
+packages.aur = ["brave-bin"]
+packages.flatpak = "com.brave.Browser"
+recommended = true
+installed_on_reference = true
+replaces = ["firefox", "cachy-browser"]
+proprietary = false
+license = "MPL-2.0"
+notes = "Reference default browser. Webapp entries (WhatsApp, Photopea...) use it as PWA host. Enable 'Preferred Ozone platform: Wayland' in brave://flags if not default."
+
+[[app]]
+id = "firefox"
+name = "Firefox"
+description = "Mozilla's independent Gecko browser; native Wayland, great KDE integration."
+category = "browsers"
+icon = "firefox"
+source = "repo"
+packages.pacman = ["firefox"]
+packages.repo = "extra"
+packages.flatpak = "org.mozilla.firefox"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+notes = "Pair with plasma-browser-integration (installed on reference) for media controls."
+
+[[app]]
+id = "zen-browser"
+name = "Zen Browser"
+description = "Firefox-based browser with vertical tabs, workspaces and split view."
+category = "browsers"
+icon = "zen-browser"
+source = "repo"
+packages.pacman = ["zen-browser-bin"]
+packages.repo = "cachyos"
+packages.flatpak = "app.zen_browser.zen"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "librewolf"
+name = "LibreWolf"
+description = "Privacy-hardened Firefox fork with telemetry removed and uBlock preinstalled."
+category = "browsers"
+icon = "librewolf"
+source = "repo"
+packages.pacman = ["librewolf"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "google-chrome"
+name = "Google Chrome"
+description = "Google's browser with account sync and Widevine DRM."
+category = "browsers"
+icon = "google-chrome"
+source = "aur"
+packages.aur = ["google-chrome"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+# ---------------------------------------------------------------------------
+# Communication
+# ---------------------------------------------------------------------------
+[[app]]
+id = "discord"
+name = "Discord"
+description = "Official Discord client for voice, video and gaming communities."
+category = "communication"
+icon = "discord"
+source = "repo"
+packages.pacman = ["discord"]
+packages.repo = "extra"
+packages.flatpak = "com.discordapp.Discord"
+recommended = true
+installed_on_reference = true
+proprietary = true
+license = "proprietary"
+notes = "Wayland screen-share with audio is better in Vesktop. Official client self-updates are disabled on Arch; updates come via pacman."
+
+[[app]]
+id = "vesktop"
+name = "Vesktop"
+description = "Discord client with Vencord, working Wayland screen-share and audio."
+category = "communication"
+icon = "vesktop"
+source = "repo"
+packages.pacman = ["vesktop-bin"]
+packages.repo = "cachyos"
+packages.aur = ["vesktop"]
+packages.flatpak = "dev.vencord.Vesktop"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Third-party client modifications are against Discord ToS (rarely enforced)."
+
+[[app]]
+id = "telegram"
+name = "Telegram"
+description = "Fast cloud messenger with native Qt desktop client."
+category = "communication"
+icon = "org.telegram.desktop"
+source = "repo"
+packages.pacman = ["telegram-desktop"]
+packages.repo = "extra"
+packages.flatpak = "org.telegram.desktop"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "whatsapp-web"
+name = "WhatsApp (Web App)"
+description = "WhatsApp Web as a standalone PWA window with notifications."
+category = "communication"
+icon = "whatsapp"
+source = "webapp"
+webapp.url = "https://web.whatsapp.com"
+packages.flatpak = "com.rtosta.zapzap"
+packages.aur = ["zapzap"]
+requires = ["brave"]
+recommended = true
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "No official Linux client. Default: PWA via Brave. Alternative native wrapper: ZapZap (Flathub/AUR)."
+
+[[app]]
+id = "signal"
+name = "Signal"
+description = "End-to-end encrypted messenger (requires phone link)."
+category = "communication"
+icon = "signal-desktop"
+source = "repo"
+packages.pacman = ["signal-desktop"]
+packages.repo = "extra"
+packages.flatpak = "org.signal.Signal"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0"
+
+[[app]]
+id = "thunderbird"
+name = "Thunderbird"
+description = "Full-featured email, calendar and contacts client."
+category = "communication"
+icon = "thunderbird"
+source = "repo"
+packages.pacman = ["thunderbird"]
+packages.repo = "extra"
+packages.flatpak = "org.mozilla.thunderbird"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+# ---------------------------------------------------------------------------
+# Office & Productivity
+# ---------------------------------------------------------------------------
+[[app]]
+id = "onlyoffice"
+name = "ONLYOFFICE"
+description = "MS-Office-compatible editors for documents, sheets and slides."
+category = "office"
+icon = "onlyoffice-desktopeditors"
+source = "repo"
+packages.pacman = ["onlyoffice-bin"]
+packages.repo = "cachyos"
+packages.flatpak = "org.onlyoffice.desktopeditors"
+recommended = true
+installed_on_reference = true
+conflicts = []
+replaces = ["libreoffice-fresh", "libreoffice-still"]
+license = "AGPL-3.0"
+notes = "Best .docx/.xlsx/.pptx fidelity; good Arabic RTL support."
+
+[[app]]
+id = "libreoffice"
+name = "LibreOffice (Fresh)"
+description = "Complete open-source office suite with Arabic language pack."
+category = "office"
+icon = "libreoffice-startcenter"
+source = "repo"
+packages.pacman = ["libreoffice-fresh", "libreoffice-fresh-ar"]
+packages.repo = "extra"
+packages.flatpak = "org.libreoffice.LibreOffice"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+notes = "Install 'kf6' VCL plugin is automatic on Plasma. Swap -ar for other locales."
+
+[[app]]
+id = "obsidian"
+name = "Obsidian"
+description = "Markdown knowledge base with backlinks, graph view and plugins."
+category = "office"
+icon = "obsidian"
+source = "repo"
+packages.pacman = ["obsidian"]
+packages.repo = "extra"
+packages.flatpak = "md.obsidian.Obsidian"
+recommended = true
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "joplin"
+name = "Joplin"
+description = "Open-source notes and to-dos with end-to-end encrypted sync."
+category = "office"
+icon = "joplin"
+source = "repo"
+packages.pacman = ["joplin-desktop"]
+packages.repo = "cachyos"
+packages.flatpak = "net.cozic.joplin_desktop"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0"
+
+[[app]]
+id = "papers"
+name = "Papers"
+description = "Modern GNOME PDF/document viewer with annotations."
+category = "office"
+icon = "org.gnome.Papers"
+source = "repo"
+packages.pacman = ["papers"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+replaces = ["okular"]
+license = "GPL-2.0"
+notes = "Reference uses Papers instead of Okular."
+
+[[app]]
+id = "pdfarranger"
+name = "PDF Arranger"
+description = "Merge, split, rotate and reorder PDF pages."
+category = "office"
+icon = "com.github.jeromerobert.pdfarranger"
+source = "repo"
+packages.pacman = ["pdfarranger"]
+packages.repo = "extra"
+packages.flatpak = "com.github.jeromerobert.pdfarranger"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+# ---------------------------------------------------------------------------
+# Desktop Defaults (reference swaps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "thunar"
+name = "Thunar"
+description = "Lightweight, fast file manager with archive and volume plugins."
+category = "desktop"
+icon = "org.xfce.thunar"
+source = "repo"
+packages.pacman = ["thunar", "thunar-archive-plugin", "thunar-volman", "tumbler", "ffmpegthumbnailer", "gvfs"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+replaces = ["dolphin"]
+license = "GPL-2.0"
+notes = "Reference uses Thunar instead of Dolphin. Set as default via xdg-mime inode/directory. Removing dolphin is optional - some KDE dialogs reference it."
+post_install_user = ["xdg-mime default thunar.desktop inode/directory"]
+
+[[app]]
+id = "dolphin"
+name = "Dolphin"
+description = "KDE's feature-rich file manager with split view and terminal panel."
+category = "desktop"
+icon = "system-file-manager"
+source = "repo"
+packages.pacman = ["dolphin", "dolphin-plugins", "kdegraphics-thumbnailers", "ffmpegthumbs"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "ghostty"
+name = "Ghostty"
+description = "GPU-accelerated native terminal, fast with great defaults."
+category = "desktop"
+icon = "com.mitchellh.ghostty"
+source = "repo"
+packages.pacman = ["ghostty"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+replaces = ["konsole", "alacritty"]
+license = "MIT"
+
+[[app]]
+id = "loupe"
+name = "Loupe"
+description = "Fast, simple image viewer with smooth zoom and gestures."
+category = "desktop"
+icon = "org.gnome.Loupe"
+source = "repo"
+packages.pacman = ["loupe"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+replaces = ["gwenview"]
+license = "GPL-3.0"
+
+[[app]]
+id = "kate"
+name = "Kate"
+description = "KDE advanced text editor with LSP, terminal and git integration."
+category = "desktop"
+icon = "kate"
+source = "repo"
+packages.pacman = ["kate"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "LGPL-2.0"
+
+[[app]]
+id = "spectacle"
+name = "Spectacle"
+description = "KDE screenshot and screen-recording tool (Print key)."
+category = "desktop"
+icon = "spectacle"
+source = "repo"
+packages.pacman = ["spectacle"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+
+# ---------------------------------------------------------------------------
+# Archive tools
+# ---------------------------------------------------------------------------
+[[app]]
+id = "ark"
+name = "Ark"
+description = "KDE archive manager (zip, tar, 7z, rar) with Dolphin/Thunar integration."
+category = "archive"
+icon = "ark"
+source = "repo"
+packages.pacman = ["ark"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+requires = ["archive-backends"]
+license = "GPL-2.0"
+
+[[app]]
+id = "archive-backends"
+name = "Archive Formats Pack"
+description = "7-Zip, UnRAR, zip/unzip and The Unarchiver backends for all formats."
+category = "archive"
+icon = "application-x-7z-compressed"
+source = "repo"
+packages.pacman = ["7zip", "unrar", "unzip", "zip", "unarchiver"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = false
+replaces = ["p7zip"]
+proprietary = true
+license = "mixed (unrar is freeware)"
+notes = "7zip, unrar, unzip, zip installed on reference; unarchiver is an addition (lsar/unar for odd formats)."
+
+[[app]]
+id = "peazip"
+name = "PeaZip"
+description = "Cross-platform archiver/encrypter supporting 200+ formats (7-Zip/WinRAR-like)."
+category = "archive"
+icon = "peazip"
+source = "repo"
+packages.pacman = ["peazip"]
+packages.repo = "extra"
+packages.flatpak = "io.github.peazip.PeaZip"
+recommended = false
+installed_on_reference = false
+license = "LGPL-3.0"
+notes = "Familiar for ex-Windows (7-Zip/WinRAR) users."
+# ---------------------------------------------------------------------------
+# Media playback & music
+# ---------------------------------------------------------------------------
+[[app]]
+id = "vlc"
+name = "VLC"
+description = "Plays everything: video, audio, DVDs and streams."
+category = "media"
+icon = "vlc"
+source = "repo"
+packages.pacman = ["vlc", "vlc-plugins-all", "libdvdcss"]
+packages.repo = "extra"
+packages.flatpak = "org.videolan.VLC"
+recommended = true
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "Reference has vlc-plugins-all + phonon-qt6-vlc + libdvdcss (backend), vlc GUI package itself is optional."
+
+[[app]]
+id = "showtime"
+name = "Showtime"
+description = "Clean, modern GNOME video player (GStreamer, HW decode)."
+category = "media"
+icon = "org.gnome.Showtime"
+source = "repo"
+packages.pacman = ["showtime", "gst-libav", "gst-plugins-bad", "gst-plugins-ugly", "gst-plugin-va"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+replaces = ["haruna"]
+license = "GPL-3.0"
+notes = "Reference default video player. gst-plugin-va gives VA-API hardware decoding on AMD."
+
+[[app]]
+id = "mpv"
+name = "mpv / Haruna"
+description = "mpv - the minimalist high-quality player - with Haruna, its KDE front-end."
+category = "media"
+icon = "org.kde.haruna"
+source = "repo"
+packages.pacman = ["mpv", "haruna", "mpv-mpris"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.haruna"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "audacious"
+name = "Audacious"
+description = "Lightweight music player with Winamp skins and plugins."
+category = "media"
+icon = "audacious"
+source = "repo"
+packages.pacman = ["audacious", "audacious-plugins"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "BSD-2-Clause"
+
+[[app]]
+id = "spotify"
+name = "Spotify"
+description = "Music streaming client (spotify-launcher keeps it updated from Spotify)."
+category = "media"
+icon = "spotify-launcher"
+source = "repo"
+packages.pacman = ["spotify-launcher"]
+packages.repo = "extra"
+packages.aur = ["spotify"]
+packages.flatpak = "com.spotify.Client"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "easyeffects"
+name = "EasyEffects"
+description = "PipeWire audio effects: EQ, compressor, noise suppression for mic and speakers."
+category = "media"
+icon = "com.github.wwmm.easyeffects"
+source = "repo"
+packages.pacman = ["easyeffects"]
+packages.repo = "extra"
+packages.flatpak = "com.github.wwmm.easyeffects"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "pavucontrol"
+name = "Volume Control (pavucontrol)"
+description = "Per-app audio routing and device profiles for PipeWire."
+category = "media"
+icon = "multimedia-volume-control"
+source = "repo"
+packages.pacman = ["pavucontrol"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+# ---------------------------------------------------------------------------
+# Video & audio production
+# ---------------------------------------------------------------------------
+[[app]]
+id = "obs-studio"
+name = "OBS Studio"
+description = "Streaming and recording with scenes; includes Vulkan game-capture plugin."
+category = "production"
+icon = "com.obsproject.Studio"
+source = "repo"
+packages.pacman = ["obs-studio", "obs-vkcapture", "lib32-obs-vkcapture", "obs-pipewire-audio-capture"]
+packages.repo = "extra+cachyos"
+packages.flatpak = "com.obsproject.Studio"
+recommended = true
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "obs-vkcapture / obs-pipewire-audio-capture come from the cachyos repo. Use VA-API (AMD) encoder. Wayland capture via PipeWire portal."
+
+[[app]]
+id = "gpu-screen-recorder"
+name = "GPU Screen Recorder"
+description = "ShadowPlay-style instant replay and recording with near-zero overhead."
+category = "production"
+icon = "com.dec05eba.gpu_screen_recorder"
+source = "repo"
+packages.pacman = ["gpu-screen-recorder"]
+packages.repo = "extra"
+packages.aur = ["gpu-screen-recorder-gtk"]
+packages.flatpak = "com.dec05eba.gpu_screen_recorder"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Repo package is the CLI/backend; the Flatpak includes the GUI and is the easiest route."
+
+[[app]]
+id = "kdenlive"
+name = "Kdenlive"
+description = "KDE's non-linear video editor with proxies, effects and titles."
+category = "production"
+icon = "kdenlive"
+source = "repo"
+packages.pacman = ["kdenlive"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.kdenlive"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "davinci-resolve"
+name = "DaVinci Resolve"
+description = "Professional editing, colour grading, Fusion VFX and Fairlight audio."
+category = "production"
+icon = "DV_Resolve"
+source = "repo"
+packages.pacman = ["davinci-resolve"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Needs an OpenCL driver: on AMD install rocm-opencl-runtime (or mesa rusticl). Free version lacks H.264/H.265 decode on Linux - transcode or use Studio. Large download."
+
+[[app]]
+id = "losslesscut"
+name = "LosslessCut"
+description = "Instant lossless trimming and merging of videos (great for game clips)."
+category = "production"
+icon = "no.mifi.losslesscut"
+source = "flatpak"
+packages.aur = ["losslesscut-bin"]
+packages.flatpak = "no.mifi.losslesscut"
+recommended = true
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "handbrake"
+name = "HandBrake"
+description = "Video transcoder with presets and VA-API/VCN hardware encoding."
+category = "production"
+icon = "fr.handbrake.ghb"
+source = "repo"
+packages.pacman = ["handbrake"]
+packages.repo = "extra"
+packages.flatpak = "fr.handbrake.ghb"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "audacity"
+name = "Audacity"
+description = "Multi-track audio editor and recorder."
+category = "production"
+icon = "audacity"
+source = "repo"
+packages.pacman = ["audacity"]
+packages.repo = "extra"
+packages.flatpak = "org.audacityteam.Audacity"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+# ---------------------------------------------------------------------------
+# Graphics & Photo
+# ---------------------------------------------------------------------------
+[[app]]
+id = "gimp"
+name = "GIMP"
+description = "Raster image editor - the main open-source Photoshop alternative (GIMP 3)."
+category = "graphics"
+icon = "gimp"
+source = "repo"
+packages.pacman = ["gimp"]
+packages.repo = "extra"
+packages.flatpak = "org.gimp.GIMP"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["photoshop-alternative"]
+
+[[app]]
+id = "photopea"
+name = "Photopea (Web App)"
+description = "Browser-based Photoshop clone that opens PSD files; installed as a PWA."
+category = "graphics"
+icon = "applications-graphics"
+source = "webapp"
+webapp.url = "https://www.photopea.com"
+requires = ["brave"]
+recommended = true
+installed_on_reference = false
+proprietary = true
+license = "proprietary (free, ad-supported)"
+tags = ["photoshop-alternative"]
+notes = "Best PSD compatibility on Linux. Runs offline after first load."
+
+[[app]]
+id = "krita"
+name = "Krita"
+description = "Digital painting and illustration with brush engines and tablet support."
+category = "graphics"
+icon = "krita"
+source = "repo"
+packages.pacman = ["krita"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.krita"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["photoshop-alternative"]
+
+[[app]]
+id = "inkscape"
+name = "Inkscape"
+description = "Vector graphics editor (Illustrator alternative)."
+category = "graphics"
+icon = "org.inkscape.Inkscape"
+source = "repo"
+packages.pacman = ["inkscape"]
+packages.repo = "extra"
+packages.flatpak = "org.inkscape.Inkscape"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "darktable"
+name = "darktable"
+description = "RAW photo developer and library (Lightroom alternative)."
+category = "graphics"
+icon = "darktable"
+source = "repo"
+packages.pacman = ["darktable"]
+packages.repo = "extra"
+packages.flatpak = "org.darktable.Darktable"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "digikam"
+name = "digiKam"
+description = "Professional photo management with tagging, face recognition and editing."
+category = "graphics"
+icon = "digikam"
+source = "repo"
+packages.pacman = ["digikam"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.digikam"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "blender"
+name = "Blender"
+description = "3D modelling, animation, rendering and video editing suite."
+category = "graphics"
+icon = "blender"
+source = "repo"
+packages.pacman = ["blender"]
+packages.repo = "extra"
+packages.flatpak = "org.blender.Blender"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "AMD GPU rendering in Cycles uses HIP (needs hip-runtime-amd from ROCm)."
+
+[[app]]
+id = "upscayl"
+name = "Upscayl"
+description = "AI image upscaler running locally on the GPU via Vulkan."
+category = "graphics"
+icon = "org.upscayl.Upscayl"
+source = "flatpak"
+packages.aur = ["upscayl-bin"]
+packages.flatpak = "org.upscayl.Upscayl"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0"
+# ---------------------------------------------------------------------------
+# Gaming - launchers & compatibility
+# ---------------------------------------------------------------------------
+[[app]]
+id = "cachyos-gaming"
+name = "CachyOS Gaming Meta"
+description = "CachyOS gaming base: proton-cachyos, wine-cachyos, umu, winetricks, protontricks, 32-bit libs."
+category = "gaming"
+icon = "applications-games"
+source = "meta"
+packages.pacman = ["cachyos-gaming-meta"]
+packages.repo = "cachyos"
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+notes = "Pulls proton-cachyos-slr, wine-cachyos-opt, umu-launcher, protontricks, winetricks, vulkan-tools and lib32 deps. 'cachyos-gaming-applications' additionally pulls Steam, Lutris, Heroic, Faugus, MangoHud, GOverlay, gamescope (also installed on reference) - the app may offer it as 'Install all'."
+
+[[app]]
+id = "steam"
+name = "Steam"
+description = "Valve's game store and launcher with Proton for Windows games."
+category = "gaming"
+icon = "steam"
+source = "repo"
+packages.pacman = ["steam"]
+packages.repo = "multilib"
+packages.flatpak = "com.valvesoftware.Steam"
+requires = ["cachyos-gaming"]
+recommended = true
+installed_on_reference = true
+proprietary = true
+license = "proprietary"
+notes = "Requires [multilib] (enabled by default on CachyOS). Select proton-cachyos in Steam > Compatibility."
+
+[[app]]
+id = "heroic"
+name = "Heroic Games Launcher"
+description = "Epic Games, GOG and Amazon Prime Gaming launcher."
+category = "gaming"
+icon = "com.heroicgameslauncher.hgl"
+source = "repo"
+packages.pacman = ["heroic-games-launcher"]
+packages.repo = "cachyos"
+packages.flatpak = "com.heroicgameslauncher.hgl"
+recommended = true
+installed_on_reference = true
+conflicts = []
+license = "GPL-3.0"
+notes = "cachyos also has heroic-games-launcher-bin (upstream binary); pick one."
+
+[[app]]
+id = "lutris"
+name = "Lutris"
+description = "Universal game manager: install scripts for Battle.net, EA, Ubisoft, emulators."
+category = "gaming"
+icon = "net.lutris.Lutris"
+source = "repo"
+packages.pacman = ["lutris"]
+packages.repo = "extra"
+packages.flatpak = "net.lutris.Lutris"
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+
+[[app]]
+id = "faugus"
+name = "Faugus Launcher"
+description = "Simple UMU/Proton launcher for any Windows .exe game or app."
+category = "gaming"
+icon = "faugus-launcher"
+source = "repo"
+packages.pacman = ["faugus-launcher"]
+packages.repo = "cachyos"
+packages.flatpak = "io.github.Faugus.faugus-launcher"
+recommended = true
+installed_on_reference = true
+license = "MIT"
+
+[[app]]
+id = "bottles"
+name = "Bottles"
+description = "Run Windows software in managed Wine prefixes with dependency installer."
+category = "gaming"
+icon = "com.usebottles.bottles"
+source = "flatpak"
+packages.aur = ["bottles"]
+packages.flatpak = "com.usebottles.bottles"
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+notes = "Upstream only supports the Flatpak. Reference has the AUR build (slow, heavy python deps) - the app should offer migrating to Flatpak (replaces AUR 'bottles')."
+
+[[app]]
+id = "protonplus"
+name = "ProtonPlus"
+description = "Install/update Proton-GE, Proton-CachyOS, Wine-GE for Steam, Lutris, Heroic, Bottles."
+category = "gaming"
+icon = "com.vysp3r.ProtonPlus"
+source = "repo"
+packages.pacman = ["protonplus"]
+packages.repo = "cachyos"
+packages.flatpak = "com.vysp3r.ProtonPlus"
+recommended = true
+installed_on_reference = false
+conflicts = []
+license = "GPL-3.0"
+notes = "Prefer over ProtonUp-Qt (one tool is enough)."
+
+[[app]]
+id = "prismlauncher"
+name = "Prism Launcher"
+description = "Minecraft launcher with multiple instances, mod packs and Microsoft login."
+category = "gaming"
+icon = "org.prismlauncher.PrismLauncher"
+source = "repo"
+packages.pacman = ["prismlauncher"]
+packages.repo = "extra"
+packages.flatpak = "org.prismlauncher.PrismLauncher"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+# ---------------------------------------------------------------------------
+# Gaming - performance & overlays
+# ---------------------------------------------------------------------------
+[[app]]
+id = "proton-cachyos"
+name = "Proton-CachyOS"
+description = "CachyOS-optimised Proton for Steam (SLR build - most compatible)."
+category = "gaming-tools"
+icon = "steam"
+source = "repo"
+packages.pacman = ["proton-cachyos-slr"]
+packages.repo = "cachyos"
+recommended = true
+installed_on_reference = true
+conflicts = []
+license = "BSD-3-Clause"
+notes = "Pulled in by cachyos-gaming-meta. proton-cachyos-native is the experimental host-library build (alternative)."
+
+[[app]]
+id = "gamemode"
+name = "GameMode"
+description = "Feral GameMode: CPU governor/IO priority boost while a game runs."
+category = "gaming-tools"
+icon = "applications-games"
+source = "repo"
+packages.pacman = ["gamemode", "lib32-gamemode"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = false
+license = "BSD-3-Clause"
+notes = "gamemode installed on reference; lib32-gamemode is the 32-bit addition. Use 'gamemoderun %command%' in Steam. CachyOS ananicy-cpp + scx already cover much of this."
+post_install_root = ["usermod -aG gamemode $USER"]
+
+[[app]]
+id = "mangohud"
+name = "MangoHud"
+description = "In-game overlay for FPS, frametimes, CPU/GPU temps and load."
+category = "gaming-tools"
+icon = "utilities-system-monitor"
+source = "repo"
+packages.pacman = ["mangohud", "lib32-mangohud"]
+packages.repo = "extra"
+packages.flatpak = "org.freedesktop.Platform.VulkanLayer.MangoHud"
+recommended = true
+installed_on_reference = true
+license = "MIT"
+notes = "Flatpak id is the runtime extension for Flatpak Steam/Heroic."
+
+[[app]]
+id = "goverlay"
+name = "GOverlay"
+description = "GUI to configure MangoHud, vkBasalt and OptiScaler."
+category = "gaming-tools"
+icon = "io.github.benjamimgois.goverlay"
+source = "repo"
+packages.pacman = ["goverlay"]
+packages.repo = "extra"
+packages.flatpak = "io.github.benjamimgois.goverlay"
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+
+[[app]]
+id = "gamescope"
+name = "Gamescope"
+description = "Valve's micro-compositor: FSR upscaling, frame limiting, HDR, fixes fullscreen."
+category = "gaming-tools"
+icon = "applications-games"
+source = "repo"
+packages.pacman = ["gamescope"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "BSD-2-Clause"
+
+[[app]]
+id = "lsfg-vk"
+name = "lsfg-vk (Lossless Scaling FG)"
+description = "Frame generation for any Vulkan/DXVK game using Lossless Scaling's DLL."
+category = "gaming-tools"
+icon = "applications-games"
+source = "repo"
+packages.pacman = ["lsfg-vk"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+notes = "Requires owning Lossless Scaling on Steam (Windows app; the DLL is read from its install)."
+
+[[app]]
+id = "wine-staging"
+name = "Wine (system)"
+description = "System Wine for running .exe directly; winetricks for runtime libs."
+category = "gaming-tools"
+icon = "wine"
+source = "repo"
+packages.pacman = ["wine", "winetricks"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+conflicts = []
+license = "LGPL-2.1"
+notes = "wine-cachyos (cachyos) conflicts with wine; wine-cachyos-opt (in the meta) installs under /opt and coexists."
+
+[[app]]
+id = "protontricks"
+name = "Protontricks"
+description = "Winetricks wrapper for Steam Proton prefixes (install vcrun, dotnet per game)."
+category = "gaming-tools"
+icon = "wine"
+source = "repo"
+packages.pacman = ["protontricks"]
+packages.repo = "extra"
+packages.flatpak = "com.github.Matoking.protontricks"
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+
+# ---------------------------------------------------------------------------
+# Emulators
+# ---------------------------------------------------------------------------
+[[app]]
+id = "retroarch"
+name = "RetroArch"
+description = "All-in-one frontend for libretro cores (retro consoles)."
+category = "emulators"
+icon = "retroarch"
+source = "repo"
+packages.pacman = ["retroarch"]
+packages.repo = "extra"
+packages.flatpak = "org.libretro.RetroArch"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Cores are installed separately (libretro-* packages or the in-app updater)."
+
+[[app]]
+id = "dolphin-emu"
+name = "Dolphin Emulator"
+description = "GameCube and Wii emulator."
+category = "emulators"
+icon = "dolphin-emu"
+source = "repo"
+packages.pacman = ["dolphin-emu"]
+packages.repo = "extra"
+packages.flatpak = "org.DolphinEmu.dolphin-emu"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "pcsx2"
+name = "PCSX2"
+description = "PlayStation 2 emulator."
+category = "emulators"
+icon = "net.pcsx2.PCSX2"
+source = "flatpak"
+packages.aur = ["pcsx2"]
+packages.flatpak = "net.pcsx2.PCSX2"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Requires a PS2 BIOS dumped from your console."
+
+[[app]]
+id = "rpcs3"
+name = "RPCS3"
+description = "PlayStation 3 emulator."
+category = "emulators"
+icon = "rpcs3"
+source = "flatpak"
+packages.aur = ["rpcs3-bin"]
+packages.flatpak = "net.rpcs3.RPCS3"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+verified = true
+notes = "'rpcs3' is not a package name; AUR has rpcs3-bin / rpcs3-git (found via paru -Ss)."
+
+[[app]]
+id = "ryujinx"
+name = "Ryujinx (Ryubing)"
+description = "Nintendo Switch emulator (community continuation)."
+category = "emulators"
+icon = "ryujinx"
+source = "repo"
+packages.pacman = ["ryujinx"]
+packages.repo = "cachyos"
+packages.flatpak = "app.ryujinx.Ryujinx"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+notes = "Requires your own keys/firmware."
+# ---------------------------------------------------------------------------
+# Hardware, GPU & peripherals
+# ---------------------------------------------------------------------------
+[[app]]
+id = "lact"
+name = "LACT"
+description = "AMD GPU control: fan curves, power limit, clocks, undervolt, monitoring."
+category = "hardware"
+icon = "io.github.ilya_zlobintsev.LACT"
+source = "repo"
+packages.pacman = ["lact"]
+packages.repo = "extra"
+packages.flatpak = "io.github.ilya_zlobintsev.LACT"
+recommended = true
+installed_on_reference = true
+conflicts = ["corectrl"]
+license = "MIT"
+post_install_root = ["systemctl enable --now lactd.service"]
+notes = "Flatpak cannot run the root daemon - prefer the repo package. Overclocking needs amdgpu.ppfeaturemask kernel param (LACT offers to set it)."
+
+[[app]]
+id = "corectrl"
+name = "CoreCtrl"
+description = "Per-application CPU/GPU profiles for AMD hardware."
+category = "hardware"
+icon = "corectrl"
+source = "repo"
+packages.pacman = ["corectrl"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+conflicts = ["lact"]
+license = "GPL-3.0"
+
+[[app]]
+id = "coolercontrol"
+name = "CoolerControl"
+description = "Fan and pump curves for motherboard, AIO and GPU coolers."
+category = "hardware"
+icon = "org.coolercontrol.CoolerControl"
+source = "repo"
+packages.pacman = ["coolercontrol"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+post_install_root = ["systemctl enable --now coolercontrold.service"]
+
+[[app]]
+id = "openrgb"
+name = "OpenRGB"
+description = "Vendor-neutral RGB lighting control for RAM, GPU, motherboard, peripherals."
+category = "hardware"
+icon = "org.openrgb.OpenRGB"
+source = "repo"
+packages.pacman = ["openrgb"]
+packages.repo = "extra"
+packages.flatpak = "org.openrgb.OpenRGB"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "SMBus devices (RAM/motherboard) need the i2c-dev module."
+post_install_root = ["echo i2c-dev > /etc/modules-load.d/i2c-dev.conf"]
+
+[[app]]
+id = "controllers"
+name = "Xbox Controller Drivers"
+description = "xpadneo (Bluetooth) and xone (USB dongle) drivers plus extra udev rules."
+category = "hardware"
+icon = "input-gaming"
+source = "repo"
+packages.pacman = ["xpadneo-dkms", "xone-dkms"]
+packages.repo = "cachyos"
+packages.aur = ["game-devices-udev"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "DKMS: needs linux-cachyos-headers (installed). xone pulls xone-dongle-firmware. game-devices-udev adds rules for 8BitDo, Switch Pro, etc. Steam already handles DualSense/DS4."
+
+[[app]]
+id = "piper"
+name = "Piper"
+description = "Configure gaming mice (DPI, buttons, LEDs) via libratbag."
+category = "hardware"
+icon = "org.freedesktop.Piper"
+source = "repo"
+packages.pacman = ["piper"]
+packages.repo = "extra"
+packages.flatpak = "org.freedesktop.Piper"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "Logitech users may prefer 'solaar' (extra); Razer: openrazer-daemon (extra) + polychromatic (AUR)."
+
+[[app]]
+id = "opentabletdriver"
+name = "OpenTabletDriver"
+description = "User-mode driver for drawing tablets (Wacom, Huion, XP-Pen, osu!)."
+category = "hardware"
+icon = "opentabletdriver"
+source = "repo"
+packages.pacman = ["opentabletdriver"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+license = "LGPL-3.0"
+post_install_user = ["systemctl --user enable --now opentabletdriver.service"]
+notes = "KDE's built-in tablet KCM is enough for Wacom; use OTD for other brands or osu!."
+
+# ---------------------------------------------------------------------------
+# Development
+# ---------------------------------------------------------------------------
+[[app]]
+id = "vscode"
+name = "Visual Studio Code"
+description = "Microsoft's VS Code with official Marketplace and Settings Sync."
+category = "development"
+icon = "visual-studio-code"
+source = "aur"
+packages.aur = ["visual-studio-code-bin"]
+packages.flatpak = "com.visualstudio.code"
+recommended = true
+installed_on_reference = false
+conflicts = []
+proprietary = true
+license = "proprietary"
+notes = "Flatpak is sandboxed (terminal/SDK friction) - prefer AUR. Open-source alternatives: 'code' (extra, Open VSX) or VSCodium."
+
+[[app]]
+id = "vscodium"
+name = "VSCodium"
+description = "Telemetry-free VS Code build using the Open VSX marketplace."
+category = "development"
+icon = "vscodium"
+source = "repo"
+packages.pacman = ["vscodium"]
+packages.repo = "cachyos"
+packages.aur = ["vscodium-bin"]
+packages.flatpak = "com.vscodium.codium"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "zed"
+name = "Zed"
+description = "Very fast Rust code editor with built-in AI and collaboration."
+category = "development"
+icon = "zed"
+source = "repo"
+packages.pacman = ["zed"]
+packages.repo = "extra"
+packages.flatpak = "dev.zed.Zed"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "git-tools"
+name = "Git + GitHub CLI + lazygit"
+description = "Git, the gh CLI for PRs/issues, and lazygit terminal UI."
+category = "development"
+icon = "git"
+source = "repo"
+packages.pacman = ["git", "github-cli", "lazygit"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "git + github-cli installed on reference; lazygit is the addition."
+
+[[app]]
+id = "meld"
+name = "Meld"
+description = "Visual diff and merge for files, folders and git."
+category = "development"
+icon = "org.gnome.Meld"
+source = "repo"
+packages.pacman = ["meld"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.meld"
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+
+[[app]]
+id = "docker"
+name = "Docker"
+description = "Docker engine with Compose and Buildx."
+category = "development"
+icon = "docker"
+source = "repo"
+packages.pacman = ["docker", "docker-compose", "docker-buildx"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+conflicts = []
+license = "Apache-2.0"
+post_install_root = ["systemctl enable --now docker.socket", "usermod -aG docker $USER"]
+notes = "docker group = root-equivalent. Podman is the rootless alternative."
+
+[[app]]
+id = "podman"
+name = "Podman + Podman Desktop"
+description = "Rootless, daemonless containers with a Docker-compatible GUI."
+category = "development"
+icon = "io.podman_desktop.PodmanDesktop"
+source = "repo"
+packages.pacman = ["podman", "podman-desktop"]
+packages.repo = "extra"
+packages.flatpak = "io.podman_desktop.PodmanDesktop"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "distrobox"
+name = "Distrobox + BoxBuddy"
+description = "Run any distro (Ubuntu, Fedora...) in a container integrated with your desktop."
+category = "development"
+icon = "io.github.dvlv.boxbuddyrs"
+source = "repo"
+packages.pacman = ["distrobox", "boxbuddy"]
+packages.repo = "extra"
+packages.flatpak = "io.github.dvlv.boxbuddyrs"
+requires = ["podman"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Handy for .deb-only apps. Needs podman or docker."
+# ---------------------------------------------------------------------------
+# Terminal & CLI
+# ---------------------------------------------------------------------------
+[[app]]
+id = "fish"
+name = "Fish Shell + CachyOS config"
+description = "Friendly shell with autosuggestions; CachyOS default config."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["fish", "cachyos-fish-config"]
+packages.repo = "cachyos"
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+
+[[app]]
+id = "starship"
+name = "Starship Prompt"
+description = "Fast, informative cross-shell prompt."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["starship"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "ISC"
+
+[[app]]
+id = "modern-cli"
+name = "Modern CLI Tools"
+description = "eza, bat, ripgrep, fd, fzf, zoxide - faster replacements for ls/cat/grep/find/cd."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["eza", "bat", "ripgrep", "fd", "fzf", "zoxide"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = false
+license = "mixed (MIT/Apache)"
+notes = "All but zoxide installed on reference."
+
+[[app]]
+id = "sysinfo-cli"
+name = "System Info CLI"
+description = "fastfetch, btop, duf, inxi - system summary, process and disk monitors."
+category = "terminal"
+icon = "utilities-system-monitor"
+source = "repo"
+packages.pacman = ["fastfetch", "btop", "duf", "inxi"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "mixed"
+
+[[app]]
+id = "micro"
+name = "micro"
+description = "Intuitive terminal text editor with mouse support and Ctrl+S/C/V keys."
+category = "terminal"
+icon = "accessories-text-editor"
+source = "repo"
+packages.pacman = ["micro"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "MIT"
+
+[[app]]
+id = "neovim"
+name = "Neovim"
+description = "Extensible Vim-based editor (use with LazyVim etc.)."
+category = "terminal"
+icon = "nvim"
+source = "repo"
+packages.pacman = ["neovim"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+# ---------------------------------------------------------------------------
+# System utilities
+# ---------------------------------------------------------------------------
+[[app]]
+id = "mission-center"
+name = "Mission Center"
+description = "Windows-Task-Manager-style monitor for CPU, GPU, RAM, disks, apps."
+category = "system"
+icon = "io.missioncenter.MissionCenter"
+source = "repo"
+packages.pacman = ["mission-center"]
+packages.repo = "extra"
+packages.flatpak = "io.missioncenter.MissionCenter"
+recommended = true
+installed_on_reference = true
+replaces = ["plasma-systemmonitor"]
+license = "GPL-3.0"
+
+[[app]]
+id = "btrfs-assistant"
+name = "Btrfs Assistant + Snapper"
+description = "Manage Btrfs subvolumes and Snapper snapshots; boot snapshots from GRUB."
+category = "system"
+icon = "btrfs-assistant"
+source = "repo"
+packages.pacman = ["btrfs-assistant", "snapper", "snap-pac", "cachyos-snapper-support"]
+packages.repo = "cachyos"
+recommended = true
+installed_on_reference = true
+conflicts = ["timeshift"]
+license = "GPL-3.0"
+notes = "snap-pac creates pre/post snapshots on every pacman transaction; grub-btrfs-support (installed) adds them to GRUB. Only on Btrfs root."
+
+[[app]]
+id = "timeshift"
+name = "Timeshift"
+description = "System restore snapshots (rsync or Btrfs), simple wizard."
+category = "system"
+icon = "timeshift"
+source = "repo"
+packages.pacman = ["timeshift"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+conflicts = ["btrfs-assistant"]
+license = "GPL-3.0"
+notes = "Use on ext4 roots; on Btrfs, Snapper is the CachyOS default."
+
+[[app]]
+id = "pika-backup"
+name = "Pika Backup"
+description = "Simple encrypted, deduplicated home-folder backups (Borg)."
+category = "system"
+icon = "org.gnome.World.PikaBackup"
+source = "repo"
+packages.pacman = ["pika-backup"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.World.PikaBackup"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Snapshots are not backups - pair Snapper with Pika for personal files."
+
+[[app]]
+id = "disk-tools"
+name = "Disk Tools"
+description = "GParted, KDE Partition Manager, Filelight usage map, smartmontools."
+category = "system"
+icon = "partitionmanager"
+source = "repo"
+packages.pacman = ["gparted", "partitionmanager", "filelight", "smartmontools"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+
+[[app]]
+id = "kdeconnect"
+name = "KDE Connect"
+description = "Phone integration: notifications, file share, clipboard, remote input."
+category = "system"
+icon = "kdeconnect"
+source = "repo"
+packages.pacman = ["kdeconnect"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+notes = "Needs ports 1714-1764 TCP/UDP open in the firewall (the firewall entry handles it)."
+
+[[app]]
+id = "firewall"
+name = "Firewall (UFW + Plasma GUI)"
+description = "Uncomplicated Firewall with the System Settings firewall module."
+category = "system"
+icon = "security-high"
+source = "repo"
+packages.pacman = ["ufw", "ufw-extras", "plasma-firewall"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+post_install_root = ["systemctl enable --now ufw.service", "ufw default deny incoming", "ufw allow 1714:1764/udp", "ufw allow 1714:1764/tcp", "ufw --force enable"]
+notes = "ufw-extras adds app profiles. Rules open only the KDE Connect ports; LocalSend adds 53317 in its own post-install."
+
+[[app]]
+id = "flatpak-tools"
+name = "Flatpak Tools"
+description = "Flatseal (permissions) and Warehouse (manage/clean Flatpaks)."
+category = "system"
+icon = "com.github.tchx84.Flatseal"
+source = "repo"
+packages.pacman = ["flatpak", "flatseal", "warehouse"]
+packages.repo = "extra"
+packages.flatpak = "com.github.tchx84.Flatseal"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "flatpak installed on reference; Flatseal/Warehouse are additions."
+# ---------------------------------------------------------------------------
+# Security & Privacy
+# ---------------------------------------------------------------------------
+[[app]]
+id = "keepassxc"
+name = "KeePassXC"
+description = "Offline encrypted password manager with browser integration and TOTP."
+category = "security"
+icon = "org.keepassxc.KeePassXC"
+source = "repo"
+packages.pacman = ["keepassxc"]
+packages.repo = "extra"
+packages.flatpak = "org.keepassxc.KeePassXC"
+recommended = true
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Can act as Secret Service provider (replacing KWallet/gnome-keyring) - leave off by default."
+
+[[app]]
+id = "bitwarden"
+name = "Bitwarden"
+description = "Open-source cloud password manager synced across devices."
+category = "security"
+icon = "bitwarden"
+source = "repo"
+packages.pacman = ["bitwarden"]
+packages.repo = "extra"
+packages.flatpak = "com.bitwarden.desktop"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "proton-pass"
+name = "Proton Pass"
+description = "End-to-end encrypted password manager with email aliases."
+category = "security"
+icon = "proton-pass"
+source = "repo"
+packages.pacman = ["proton-pass"]
+packages.repo = "cachyos"
+packages.aur = ["proton-pass-bin"]
+packages.flatpak = "me.proton.Pass"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "protonvpn"
+name = "Proton VPN"
+description = "Official Proton VPN app with a free tier, WireGuard and kill switch."
+category = "security"
+icon = "proton-vpn-logo"
+source = "repo"
+packages.pacman = ["proton-vpn-gtk-app"]
+packages.repo = "extra"
+packages.flatpak = "com.protonvpn.www"
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+
+[[app]]
+id = "mullvad-vpn"
+name = "Mullvad VPN"
+description = "Privacy-first paid VPN, no account email needed."
+category = "security"
+icon = "mullvad-vpn"
+source = "repo"
+packages.pacman = ["mullvad-vpn"]
+packages.repo = "extra"
+packages.aur = ["mullvad-vpn-bin"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+post_install_root = ["systemctl enable --now mullvad-daemon.service"]
+
+[[app]]
+id = "tailscale"
+name = "Tailscale"
+description = "Zero-config WireGuard mesh VPN to reach your own devices anywhere."
+category = "security"
+icon = "network-vpn"
+source = "repo"
+packages.pacman = ["tailscale"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "BSD-3-Clause"
+post_install_root = ["systemctl enable --now tailscaled.service"]
+notes = "Run 'tailscale up' to log in; KTailctl (AUR) adds a Plasma tray."
+
+[[app]]
+id = "vpn-plugins"
+name = "VPN Plugins (OpenVPN/WireGuard)"
+description = "NetworkManager OpenVPN plugin and WireGuard tools for .ovpn/.conf imports."
+category = "security"
+icon = "network-vpn"
+source = "repo"
+packages.pacman = ["networkmanager-openvpn", "wireguard-tools"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+# ---------------------------------------------------------------------------
+# Downloads, sharing & sync
+# ---------------------------------------------------------------------------
+[[app]]
+id = "qbittorrent"
+name = "qBittorrent"
+description = "Ad-free torrent client with search, RSS and sequential download."
+category = "sync"
+icon = "qbittorrent"
+source = "repo"
+packages.pacman = ["qbittorrent"]
+packages.repo = "extra"
+packages.flatpak = "org.qbittorrent.qBittorrent"
+recommended = true
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "localsend"
+name = "LocalSend"
+description = "AirDrop-style file sharing to phones and PCs on the same network."
+category = "sync"
+icon = "localsend"
+source = "repo"
+packages.pacman = ["localsend"]
+packages.repo = "cachyos"
+packages.aur = ["localsend-bin"]
+packages.flatpak = "org.localsend.localsend_app"
+recommended = true
+installed_on_reference = true
+replaces = ["localsend-bin"]
+license = "Apache-2.0"
+notes = "Reference has AUR localsend-bin; the cachyos repo now ships 'localsend' - migrate to avoid AUR builds. Open port 53317 TCP/UDP in UFW."
+post_install_root = ["ufw allow 53317"]
+
+[[app]]
+id = "syncthing"
+name = "Syncthing + Tray"
+description = "Peer-to-peer continuous folder sync with a Plasma tray applet."
+category = "sync"
+icon = "syncthing"
+source = "repo"
+packages.pacman = ["syncthing", "syncthingtray", "syncthingtray-plasma"]
+packages.repo = "extra"
+packages.flatpak = "io.github.martchus.syncthingtray"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+post_install_user = ["systemctl --user enable --now syncthing.service"]
+notes = "'syncthingtray-qt6' does not exist; the Qt6 build is plain 'syncthingtray'."
+
+[[app]]
+id = "rclone"
+name = "rclone"
+description = "Mount and sync Google Drive, OneDrive, S3, Mega and 70+ clouds."
+category = "sync"
+icon = "folder-cloud"
+source = "repo"
+packages.pacman = ["rclone"]
+packages.repo = "extra"
+packages.aur = ["rclone-browser"]
+recommended = false
+installed_on_reference = false
+license = "MIT"
+notes = "CLI-first. rclone-browser (AUR, stale 2025) is a basic GUI; KDE Online Accounts covers Google Drive/Nextcloud in file dialogs."
+
+[[app]]
+id = "nextcloud-client"
+name = "Nextcloud Desktop"
+description = "Sync client for Nextcloud servers with virtual files."
+category = "sync"
+icon = "Nextcloud"
+source = "repo"
+packages.pacman = ["nextcloud-client"]
+packages.repo = "extra"
+packages.flatpak = "com.nextcloud.desktopclient.nextcloud"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "jdownloader"
+name = "JDownloader 2"
+description = "Download manager for file hosters, link grabbing and captcha handling."
+category = "sync"
+icon = "jdownloader"
+source = "repo"
+packages.pacman = ["jdownloader2"]
+packages.repo = "cachyos"
+packages.flatpak = "org.jdownloader.JDownloader"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary (free)"
+# ---------------------------------------------------------------------------
+# Fonts
+# ---------------------------------------------------------------------------
+[[app]]
+id = "fonts-core"
+name = "Core Fonts (Noto + Emoji + CJK)"
+description = "Noto family covering every script incl. Arabic, plus color emoji and CJK."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "repo"
+packages.pacman = ["noto-fonts", "noto-fonts-emoji", "noto-fonts-cjk", "noto-fonts-extra"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = false
+license = "OFL-1.1"
+notes = "noto-fonts/-emoji/-cjk installed on reference; noto-fonts-extra adds condensed/extra weights."
+
+[[app]]
+id = "fonts-ui"
+name = "UI Fonts (Inter, IBM Plex, Open Sans)"
+description = "Clean interface fonts used by the Andalus look."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "repo"
+packages.pacman = ["inter-font", "ttf-ibm-plex", "ttf-opensans", "cantarell-fonts"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "OFL-1.1"
+
+[[app]]
+id = "fonts-nerd"
+name = "Nerd Fonts (JetBrains Mono, Meslo, Cascadia)"
+description = "Programming fonts patched with icons for terminals and prompts."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "repo"
+packages.pacman = ["ttf-jetbrains-mono-nerd", "ttf-meslo-nerd", "ttf-cascadia-code-nerd", "ttf-nerd-fonts-symbols"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "OFL-1.1"
+
+[[app]]
+id = "fonts-arabic"
+name = "Arabic Fonts (Amiri, Scheherazade)"
+description = "Classic Naskh typefaces for Arabic documents and Quranic text."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "repo"
+packages.pacman = ["ttf-scheherazade-new"]
+packages.repo = "extra"
+packages.aur = ["ttf-amiri"]
+recommended = false
+installed_on_reference = false
+license = "OFL-1.1"
+notes = "Noto already includes Noto Naskh/Kufi/Sans Arabic. 'ttf-kacst' does not exist in repos or AUR."
+
+[[app]]
+id = "fonts-compat"
+name = "Metric-compatible Fonts"
+description = "Liberation, DejaVu, Ubuntu - match Arial/Times/Courier metrics for documents."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "repo"
+packages.pacman = ["ttf-liberation", "ttf-dejavu", "ttf-ubuntu-font-family"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = false
+license = "OFL-1.1"
+notes = "liberation + dejavu installed on reference; ubuntu font is the addition."
+
+[[app]]
+id = "fonts-ms"
+name = "Microsoft Fonts"
+description = "Arial, Times New Roman, Calibri etc. for perfect Office document rendering."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "aur"
+packages.aur = ["ttf-ms-win11-auto"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "ttf-ms-win11-auto downloads a Windows ISO (~5 GB) to extract fonts. Lighter, older set: ttf-ms-fonts (AUR, 2020)."
+
+# ---------------------------------------------------------------------------
+# Theming
+# ---------------------------------------------------------------------------
+[[app]]
+id = "klassy"
+name = "Klassy"
+description = "Highly configurable window decoration and application style for Plasma 6."
+category = "theming"
+icon = "preferences-desktop-theme"
+source = "aur"
+packages.aur = ["klassy"]
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+
+[[app]]
+id = "darkly"
+name = "Darkly"
+description = "Modern Qt application style (Lightly fork) with blur and rounded corners."
+category = "theming"
+icon = "preferences-desktop-theme"
+source = "aur"
+packages.aur = ["darkly-bin"]
+recommended = true
+installed_on_reference = true
+license = "GPL-2.0"
+
+[[app]]
+id = "material-you"
+name = "KDE Material You Colors"
+description = "Auto-generate Plasma color schemes from the current wallpaper."
+category = "theming"
+icon = "preferences-desktop-color"
+source = "aur"
+packages.aur = ["kde-material-you-colors", "python-materialyoucolor"]
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+notes = "Overlaps with Andalus Desktop's own wallpaper-driven theming; keep one active."
+
+[[app]]
+id = "gtk-integration"
+name = "GTK Theme Integration"
+description = "adw-gtk3 + Breeze GTK so GTK/libadwaita apps match Plasma colors."
+category = "theming"
+icon = "preferences-desktop-theme"
+source = "repo"
+packages.pacman = ["adw-gtk-theme", "breeze-gtk", "kde-gtk-config", "xsettingsd"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = true
+license = "LGPL-2.1"
+
+[[app]]
+id = "icons-fluent"
+name = "Fluent Icon Theme"
+description = "Windows 11-inspired colorful icon theme."
+category = "theming"
+icon = "preferences-desktop-icons"
+source = "aur"
+packages.aur = ["fluent-icon-theme-git"]
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+
+[[app]]
+id = "bibata"
+name = "Bibata Cursors"
+description = "Material-style animated cursor theme."
+category = "theming"
+icon = "preferences-cursors"
+source = "repo"
+packages.pacman = ["bibata-cursor-theme"]
+packages.repo = "cachyos"
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+
+[[app]]
+id = "plasma-widgets"
+name = "Andalus Plasma Widgets"
+description = "Panel Colorizer, AppGrid, Event Calendar, Control Station, PlasMusic, Resources Monitor."
+category = "theming"
+icon = "plasma"
+source = "aur"
+packages.aur = ["plasma6-applets-panel-colorizer", "plasma6-applets-appgrid", "plasma6-applets-eventcalendar", "plasma6-applets-kde-control-station", "plasma6-applets-plasmusic-toolbar", "plasma6-applets-resources-monitor"]
+recommended = true
+installed_on_reference = true
+license = "GPL-3.0"
+notes = "Used by Andalus layouts; normally installed by the Andalus Desktop module rather than this catalog."
+# ---------------------------------------------------------------------------
+# Virtualization & remote
+# ---------------------------------------------------------------------------
+[[app]]
+id = "virt-manager"
+name = "Virt-Manager (QEMU/KVM)"
+description = "Full KVM virtualization with GPU-accelerated virtio, UEFI and TPM for Windows 11."
+category = "virtualization"
+icon = "virt-manager"
+source = "repo"
+packages.pacman = ["virt-manager", "qemu-desktop", "libvirt", "dnsmasq", "edk2-ovmf", "swtpm"]
+packages.repo = "extra"
+recommended = true
+installed_on_reference = false
+license = "GPL-2.0"
+post_install_root = ["systemctl enable --now libvirtd.socket", "usermod -aG libvirt $USER", "virsh net-autostart default"]
+notes = "On Btrfs, disable CoW for /var/lib/libvirt/images (chattr +C). Recommended over VirtualBox."
+
+[[app]]
+id = "gnome-boxes"
+name = "GNOME Boxes"
+description = "Simplest way to try other distros in a VM (downloads ISOs for you)."
+category = "virtualization"
+icon = "org.gnome.Boxes"
+source = "repo"
+packages.pacman = ["gnome-boxes"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.Boxes"
+recommended = false
+installed_on_reference = false
+license = "LGPL-2.0"
+
+[[app]]
+id = "virtualbox"
+name = "VirtualBox"
+description = "Oracle's cross-platform hypervisor."
+category = "virtualization"
+icon = "virtualbox"
+source = "repo"
+packages.pacman = ["virtualbox", "virtualbox-host-dkms"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+conflicts = []
+license = "GPL-3.0"
+notes = "linux-cachyos needs virtualbox-host-dkms (virtualbox-host-modules-arch does not exist). Cannot run while KVM VMs are active; slower than KVM."
+post_install_root = ["usermod -aG vboxusers $USER"]
+
+[[app]]
+id = "waydroid"
+name = "Waydroid"
+description = "Run Android apps in a container, integrated into the Wayland desktop."
+category = "virtualization"
+icon = "waydroid"
+source = "repo"
+packages.pacman = ["waydroid"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+post_install_root = ["waydroid init", "systemctl enable --now waydroid-container.service"]
+notes = "linux-cachyos ships binder; first init downloads a LineageOS image."
+
+[[app]]
+id = "rustdesk"
+name = "RustDesk"
+description = "Open-source TeamViewer/AnyDesk alternative for remote support."
+category = "virtualization"
+icon = "rustdesk"
+source = "repo"
+packages.pacman = ["rustdesk"]
+packages.repo = "extra"
+packages.aur = ["rustdesk-bin"]
+packages.flatpak = "com.rustdesk.RustDesk"
+recommended = true
+installed_on_reference = false
+license = "AGPL-3.0"
+notes = "Incoming control on Wayland uses the portal (prompt per session)."
+
+[[app]]
+id = "moonlight"
+name = "Moonlight"
+description = "Stream games from a Sunshine/GeForce host with low latency."
+category = "virtualization"
+icon = "com.moonlight_stream.Moonlight"
+source = "repo"
+packages.pacman = ["moonlight-qt"]
+packages.repo = "extra"
+packages.flatpak = "com.moonlight_stream.Moonlight"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "sunshine"
+name = "Sunshine"
+description = "Self-hosted game-stream host - play your PC games on TV/phone via Moonlight."
+category = "virtualization"
+icon = "sunshine"
+source = "repo"
+packages.pacman = ["sunshine"]
+packages.repo = "cachyos"
+packages.flatpak = "dev.lizardbyte.app.Sunshine"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+post_install_user = ["systemctl --user enable --now sunshine.service"]
+notes = "KMS capture needs: setcap cap_sys_admin+p $(readlink -f /usr/bin/sunshine). Uses VA-API encoding on AMD."
+# ---------------------------------------------------------------------------
+# AI tools
+# ---------------------------------------------------------------------------
+[[app]]
+id = "claude-desktop"
+name = "Claude Desktop"
+description = "Anthropic's Claude desktop app (packaged by CachyOS)."
+category = "ai"
+icon = "claude-desktop"
+source = "repo"
+packages.pacman = ["claude-desktop"]
+packages.repo = "cachyos"
+recommended = true
+installed_on_reference = true
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "claude-code"
+name = "Claude Code"
+description = "Agentic coding assistant for the terminal."
+category = "ai"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["claude-code"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "May already be installed via npm/native installer on the reference machine (not via pacman)."
+
+[[app]]
+id = "ollama"
+name = "Ollama (ROCm)"
+description = "Run local LLMs (Llama, Qwen, Gemma...) accelerated on AMD GPUs."
+category = "ai"
+icon = "applications-science"
+source = "repo"
+packages.pacman = ["ollama", "ollama-rocm"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+post_install_root = ["systemctl enable --now ollama.service"]
+notes = "ROCm is a multi-GB dependency; RDNA2+ GPUs supported (some need HSA_OVERRIDE_GFX_VERSION)."
+# ---------------------------------------------------------------------------
+# Presets
+# ---------------------------------------------------------------------------
+[[preset]]
+id = "essentials"
+name = "Essentials"
+description = "A complete, polished daily desktop."
+apps = ["brave", "telegram", "whatsapp-web", "onlyoffice", "papers", "pdfarranger", "thunar", "ghostty", "loupe", "kate", "spectacle", "ark", "archive-backends", "vlc", "showtime", "audacious", "pavucontrol", "easyeffects", "mission-center", "btrfs-assistant", "pika-backup", "disk-tools", "kdeconnect", "firewall", "flatpak-tools", "keepassxc", "vpn-plugins", "localsend", "qbittorrent", "fonts-core", "fonts-ui", "fonts-nerd", "fonts-compat", "gtk-integration", "fish", "starship", "modern-cli", "sysinfo-cli", "micro"]
+
+[[preset]]
+id = "gamer"
+name = "Gamer"
+description = "Essentials + every launcher, Proton, overlays, GPU control and streaming."
+extends = "essentials"
+apps = ["cachyos-gaming", "steam", "heroic", "lutris", "faugus", "bottles", "protonplus", "proton-cachyos", "gamemode", "mangohud", "goverlay", "gamescope", "wine-staging", "protontricks", "lact", "controllers", "discord", "obs-studio", "gpu-screen-recorder", "losslesscut", "retroarch"]
+
+[[preset]]
+id = "creator"
+name = "Creator"
+description = "Essentials + photo, design, video, audio and streaming tools."
+extends = "essentials"
+apps = ["gimp", "photopea", "krita", "inkscape", "darktable", "digikam", "blender", "upscayl", "kdenlive", "obs-studio", "losslesscut", "handbrake", "audacity", "opentabletdriver", "fonts-arabic", "fonts-ms", "obsidian", "syncthing"]
+
+[[preset]]
+id = "reference"
+name = "Clone Reference Machine"
+description = "Exactly what the author's machine has (installed_on_reference = true)."
+dynamic = "installed_on_reference"

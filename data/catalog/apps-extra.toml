@@ -1,0 +1,698 @@
+# Andalus Studio - extended/alternative apps trimmed from the main catalog (same schema).
+# Verified 2026-12-21. Merge into catalog.toml to show under an 'Show more' toggle.
+
+[[app]]
+id = "chromium"
+name = "Chromium"
+description = "Open-source base of Chrome; good second browser for web testing."
+category = "browsers"
+icon = "chromium"
+source = "repo"
+packages.pacman = ["chromium"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "BSD-3-Clause"
+
+[[app]]
+id = "helium"
+name = "Helium"
+description = "Minimal, privacy-focused Chromium browser with uBlock Origin built in."
+category = "browsers"
+icon = "helium-browser"
+source = "repo"
+packages.pacman = ["helium-browser-bin"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "vivaldi"
+name = "Vivaldi"
+description = "Highly customisable Chromium browser with tab stacks, mail and notes."
+category = "browsers"
+icon = "vivaldi"
+source = "repo"
+packages.pacman = ["vivaldi"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "mullvad-browser"
+name = "Mullvad Browser"
+description = "Tor Browser's anti-fingerprinting without the Tor network; pair with a VPN."
+category = "browsers"
+icon = "mullvad-browser"
+source = "repo"
+packages.pacman = ["mullvad-browser-bin"]
+packages.repo = "cachyos"
+packages.flatpak = "net.mullvad.MullvadBrowser"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "tor-browser"
+name = "Tor Browser"
+description = "Anonymous browsing over the Tor network (launcher keeps it updated)."
+category = "browsers"
+icon = "torbrowser"
+source = "repo"
+packages.pacman = ["torbrowser-launcher"]
+packages.repo = "extra"
+packages.flatpak = "org.torproject.torbrowser-launcher"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "element"
+name = "Element"
+description = "Matrix client for decentralised, encrypted chat."
+category = "communication"
+icon = "element"
+source = "repo"
+packages.pacman = ["element-desktop"]
+packages.repo = "extra"
+packages.flatpak = "im.riot.Riot"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0"
+
+[[app]]
+id = "teams-for-linux"
+name = "Teams for Linux"
+description = "Unofficial Microsoft Teams client for work meetings."
+category = "communication"
+icon = "teams-for-linux"
+source = "repo"
+packages.pacman = ["teams-for-linux"]
+packages.repo = "cachyos"
+packages.flatpak = "com.github.IsmaelMartinez.teams_for_linux"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "zoom"
+name = "Zoom"
+description = "Video conferencing client."
+category = "communication"
+icon = "Zoom"
+source = "flatpak"
+packages.aur = ["zoom"]
+packages.flatpak = "us.zoom.Zoom"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Wayland screen-share works through the portal on recent versions."
+
+[[app]]
+id = "okular"
+name = "Okular"
+description = "KDE's universal document viewer (PDF, EPUB, comics) with forms and signing."
+category = "office"
+icon = "okular"
+source = "repo"
+packages.pacman = ["okular"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "xournalpp"
+name = "Xournal++"
+description = "Handwritten notes and PDF annotation, great with pen tablets."
+category = "office"
+icon = "com.github.xournalpp.xournalpp"
+source = "repo"
+packages.pacman = ["xournalpp"]
+packages.repo = "extra"
+packages.flatpak = "com.github.xournalpp.xournalpp"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "calibre"
+name = "Calibre"
+description = "E-book library manager, converter and reader."
+category = "office"
+icon = "calibre-gui"
+source = "repo"
+packages.pacman = ["calibre"]
+packages.repo = "extra"
+packages.flatpak = "com.calibre_ebook.calibre"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "qalculate"
+name = "Qalculate!"
+description = "Powerful calculator with units, currencies and symbolic math."
+category = "office"
+icon = "qalculate"
+source = "repo"
+packages.pacman = ["qalculate-qt"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "Reference uses KCalc (kcalc)."
+
+[[app]]
+id = "konsole"
+name = "Konsole"
+description = "KDE's terminal emulator with profiles, tabs and split panes."
+category = "desktop"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["konsole"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "gwenview"
+name = "Gwenview"
+description = "KDE image viewer with basic editing and slideshow."
+category = "desktop"
+icon = "gwenview"
+source = "repo"
+packages.pacman = ["gwenview"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "file-roller"
+name = "File Roller"
+description = "GNOME archive manager; simple alternative for GTK desktops."
+category = "archive"
+icon = "org.gnome.FileRoller"
+source = "repo"
+packages.pacman = ["file-roller"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "strawberry"
+name = "Strawberry"
+description = "Music library manager for large local collections, scrobbling, Tidal/Qobuz."
+category = "media"
+icon = "strawberry"
+source = "repo"
+packages.pacman = ["strawberry"]
+packages.repo = "extra"
+packages.flatpak = "org.strawberrymusicplayer.strawberry"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "freetube"
+name = "FreeTube"
+description = "Private YouTube client without ads or tracking; local subscriptions."
+category = "media"
+icon = "freetube"
+source = "flatpak"
+packages.aur = ["freetube-bin"]
+packages.flatpak = "io.freetubeapp.FreeTube"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0"
+
+[[app]]
+id = "qpwgraph"
+name = "qpwgraph"
+description = "Patchbay graph for PipeWire - route any app's audio anywhere."
+category = "media"
+icon = "org.rncbc.qpwgraph"
+source = "repo"
+packages.pacman = ["qpwgraph"]
+packages.repo = "extra"
+packages.flatpak = "org.rncbc.qpwgraph"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "shotcut"
+name = "Shotcut"
+description = "Simple cross-platform video editor, easy for quick cuts."
+category = "production"
+icon = "org.shotcut.Shotcut"
+source = "repo"
+packages.pacman = ["shotcut"]
+packages.repo = "extra"
+packages.flatpak = "org.shotcut.Shotcut"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "ardour"
+name = "Ardour"
+description = "Professional digital audio workstation for recording and mixing."
+category = "production"
+icon = "ardour"
+source = "repo"
+packages.pacman = ["ardour"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "realtime-privileges (installed on reference) gives low-latency audio permissions."
+
+[[app]]
+id = "parabolic"
+name = "Parabolic"
+description = "Friendly yt-dlp front-end to download video/audio from many sites."
+category = "production"
+icon = "org.nickvision.tubeconverter"
+source = "flatpak"
+packages.pacman = ["yt-dlp"]
+packages.aur = ["parabolic"]
+packages.flatpak = "org.nickvision.tubeconverter"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "pinta"
+name = "Pinta"
+description = "Simple Paint.NET-style editor with layers for quick edits."
+category = "graphics"
+icon = "com.github.PintaProject.Pinta"
+source = "repo"
+packages.pacman = ["pinta"]
+packages.repo = "extra"
+packages.flatpak = "com.github.PintaProject.Pinta"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "flameshot"
+name = "Flameshot"
+description = "Screenshot tool with in-place annotation, arrows, blur and upload."
+category = "graphics"
+icon = "org.flameshot.Flameshot"
+source = "repo"
+packages.pacman = ["flameshot"]
+packages.repo = "extra"
+packages.flatpak = "org.flameshot.Flameshot"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "On Plasma Wayland it uses the screenshot portal; Spectacle (installed) covers most needs."
+
+[[app]]
+id = "protonup-qt"
+name = "ProtonUp-Qt"
+description = "Qt tool to manage Proton-GE / Luxtorpeda / Wine-GE versions."
+category = "gaming"
+icon = "net.davidotek.pupgui2"
+source = "repo"
+packages.pacman = ["protonup-qt"]
+packages.repo = "cachyos"
+packages.flatpak = "net.davidotek.pupgui2"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "ludusavi"
+name = "Ludusavi"
+description = "Back up and restore PC game saves (Steam, Heroic, Lutris, Proton prefixes)."
+category = "gaming"
+icon = "com.github.mtkennerly.ludusavi"
+source = "flatpak"
+packages.aur = ["ludusavi"]
+packages.flatpak = "com.github.mtkennerly.ludusavi"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "mangojuice"
+name = "MangoJuice"
+description = "Modern GTK4 MangoHud configurator with live preview."
+category = "gaming-tools"
+icon = "io.github.radiolamp.mangojuice"
+source = "repo"
+packages.pacman = ["mangojuice"]
+packages.repo = "cachyos"
+packages.flatpak = "io.github.radiolamp.mangojuice"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "duckstation"
+name = "DuckStation"
+description = "PlayStation 1 emulator with upscaling and widescreen hacks."
+category = "emulators"
+icon = "org.duckstation.DuckStation"
+source = "flatpak"
+packages.flatpak = "org.duckstation.DuckStation"
+recommended = false
+installed_on_reference = false
+license = "CC-BY-NC-ND-4.0"
+notes = "AUR package is stale; use Flatpak."
+
+[[app]]
+id = "ppsspp"
+name = "PPSSPP"
+description = "PlayStation Portable emulator."
+category = "emulators"
+icon = "ppsspp"
+source = "repo"
+packages.pacman = ["ppsspp"]
+packages.repo = "extra"
+packages.flatpak = "org.ppsspp.PPSSPP"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "cemu"
+name = "Cemu"
+description = "Wii U emulator."
+category = "emulators"
+icon = "info.cemu.Cemu"
+source = "flatpak"
+packages.aur = ["cemu"]
+packages.flatpak = "info.cemu.Cemu"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "azahar"
+name = "Azahar"
+description = "Nintendo 3DS emulator (successor of Citra/Lime3DS)."
+category = "emulators"
+icon = "org.azahar_emu.Azahar"
+source = "flatpak"
+packages.aur = ["azahar"]
+packages.flatpak = "org.azahar_emu.Azahar"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "amdgpu-top"
+name = "amdgpu_top"
+description = "Detailed AMD GPU usage, VRAM, power and per-process stats (TUI/GUI)."
+category = "hardware"
+icon = "utilities-system-monitor"
+source = "repo"
+packages.pacman = ["amdgpu_top", "nvtop"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+notes = "nvtop is installed on reference (as dependency); amdgpu_top is the addition."
+
+[[app]]
+id = "antimicrox"
+name = "AntiMicroX"
+description = "Map controller buttons to keyboard/mouse for games without pad support."
+category = "hardware"
+icon = "io.github.antimicrox.antimicrox"
+source = "repo"
+packages.pacman = ["antimicrox"]
+packages.repo = "extra"
+packages.flatpak = "io.github.antimicrox.antimicrox"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "jetbrains-toolbox"
+name = "JetBrains Toolbox"
+description = "Install and update IntelliJ, PyCharm, CLion, Rider and other JetBrains IDEs."
+category = "development"
+icon = "jetbrains-toolbox"
+source = "aur"
+packages.aur = ["jetbrains-toolbox"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "dbeaver"
+name = "DBeaver"
+description = "Universal SQL client for PostgreSQL, MySQL, SQLite and more."
+category = "development"
+icon = "dbeaver"
+source = "repo"
+packages.pacman = ["dbeaver"]
+packages.repo = "extra"
+packages.flatpak = "io.dbeaver.DBeaverCommunity"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "zellij"
+name = "Zellij"
+description = "Terminal multiplexer with discoverable keybindings (tmux alternative)."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["zellij"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "yazi"
+name = "Yazi"
+description = "Blazing-fast terminal file manager with image previews."
+category = "terminal"
+icon = "system-file-manager"
+source = "repo"
+packages.pacman = ["yazi"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "kitty"
+name = "Kitty"
+description = "Feature-rich GPU terminal with graphics protocol and tiling."
+category = "terminal"
+icon = "kitty"
+source = "repo"
+packages.pacman = ["kitty"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "kdiskmark"
+name = "KDiskMark"
+description = "CrystalDiskMark-style storage benchmark."
+category = "system"
+icon = "kdiskmark"
+source = "repo"
+packages.pacman = ["kdiskmark"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "bleachbit"
+name = "BleachBit"
+description = "Free disk space by cleaning caches, logs and app junk."
+category = "system"
+icon = "bleachbit"
+source = "repo"
+packages.pacman = ["bleachbit"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Use carefully as root. Pacman cache is better handled by paccache (pacman-contrib, installed)."
+
+[[app]]
+id = "kleopatra"
+name = "Kleopatra"
+description = "Manage GPG keys, sign and encrypt files and email."
+category = "security"
+icon = "kleopatra"
+source = "repo"
+packages.pacman = ["kleopatra"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "veracrypt"
+name = "VeraCrypt"
+description = "Encrypted volumes and containers compatible with Windows/macOS."
+category = "security"
+icon = "veracrypt"
+source = "repo"
+packages.pacman = ["veracrypt"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0 / TrueCrypt-3.0"
+
+[[app]]
+id = "opensnitch"
+name = "OpenSnitch"
+description = "Per-application outbound firewall (Little Snitch-style prompts)."
+category = "security"
+icon = "opensnitch-ui"
+source = "repo"
+packages.pacman = ["opensnitch"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+post_install_root = ["systemctl enable --now opensnitchd.service"]
+notes = "Advanced users: prompts for every new connection at first."
+
+[[app]]
+id = "ktorrent"
+name = "KTorrent"
+description = "KDE-native torrent client."
+category = "sync"
+icon = "ktorrent"
+source = "repo"
+packages.pacman = ["ktorrent"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "filezilla"
+name = "FileZilla"
+description = "FTP, FTPS and SFTP client."
+category = "sync"
+icon = "filezilla"
+source = "repo"
+packages.pacman = ["filezilla"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
+id = "icons-papirus"
+name = "Papirus Icons"
+description = "Popular flat icon theme with folder color variants."
+category = "theming"
+icon = "preferences-desktop-icons"
+source = "repo"
+packages.pacman = ["papirus-icon-theme"]
+packages.repo = "extra"
+packages.aur = ["papirus-folders"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "kvantum"
+name = "Kvantum"
+description = "SVG-based Qt theme engine for many community themes."
+category = "theming"
+icon = "kvantum"
+source = "repo"
+packages.pacman = ["kvantum"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "quickemu"
+name = "Quickemu"
+description = "One command to download and run optimised Windows/macOS/Linux VMs."
+category = "virtualization"
+icon = "computer"
+source = "aur"
+packages.aur = ["quickemu"]
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "krdc"
+name = "KRDC + KRfb"
+description = "KDE remote desktop client (RDP/VNC) and desktop sharing server."
+category = "virtualization"
+icon = "krdc"
+source = "repo"
+packages.pacman = ["krdc", "krfb"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+notes = "Plasma 6 also has built-in RDP server (System Settings > Remote Desktop, krdp)."
+
+[[app]]
+id = "parsec"
+name = "Parsec"
+description = "Low-latency remote desktop/game streaming (client works well on Linux)."
+category = "virtualization"
+icon = "parsecd"
+source = "repo"
+packages.pacman = ["parsec-bin"]
+packages.repo = "cachyos"
+packages.flatpak = "com.parsecgaming.parsec"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Linux can only be a client, not a host."
+
+[[app]]
+id = "alpaca"
+name = "Alpaca"
+description = "Friendly GTK chat front-end for Ollama models."
+category = "ai"
+icon = "com.jeffser.Alpaca"
+source = "flatpak"
+packages.flatpak = "com.jeffser.Alpaca"
+requires = []
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "Flatpak only (no repo/AUR package named 'alpaca')."
+
+[[app]]
+id = "lm-studio"
+name = "LM Studio"
+description = "Desktop app to discover, download and run local LLMs with Vulkan."
+category = "ai"
+icon = "lm-studio"
+source = "aur"
+packages.aur = ["lmstudio-bin"]
+packages.flatpak = "ai.lmstudio.lm-studio"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
