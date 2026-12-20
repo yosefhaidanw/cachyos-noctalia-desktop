@@ -4,6 +4,7 @@ use crate::studio::Studio;
 use adw::prelude::*;
 use std::rc::Rc;
 
+pub mod andalus;
 pub mod apps;
 pub mod center;
 pub mod desktop;

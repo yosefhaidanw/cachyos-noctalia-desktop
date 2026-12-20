@@ -5,14 +5,20 @@
 //! presets = ["gamer"]            # catalog presets
 //! apps = ["krita"]               # extra catalog apps
 //! exclude = ["discord"]          # taken out of the presets
-//! replace_defaults = true        # remove what the chosen apps replace (Dolphin, Konsole, …)
+//! replace_defaults = true        # remove the other installed apps of each chosen app's role
+//!                                # (Konsole when Ghostty is chosen) and what `replaces` names
+//! keep = ["konsole"]             # ...except these: they stay installed, only not the default
+//! set_defaults = true            # make each chosen app the default for its role
 //! remove = ["kate"]              # extra packages to remove
 //! tweaks = ["keyd-win-search"]   # tweak ids (data/tweaks)
+//!
+//! [defaults]                     # which app, when several chosen apps share a role
+//! terminal = "kitty"
 //! ```
 use crate::catalog::Catalog;
 use crate::{data, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -33,6 +39,17 @@ pub struct Profile {
     pub remove: Vec<String>,
     #[serde(default)]
     pub tweaks: Vec<String>,
+    /// make each chosen app the default for its role (browser, terminal, ...: roles.toml)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub set_defaults: bool,
+    /// installed apps (catalog or distribution ids) of a chosen role that stay installed with
+    /// `replace_defaults`; they only stop being the default
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keep: Vec<String>,
+    /// role -> app id, when several chosen apps share a role (else the reference PC's choice, a
+    /// recommended one, the first in the catalog)
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub defaults: BTreeMap<String, String>,
 }
 
 impl Profile {

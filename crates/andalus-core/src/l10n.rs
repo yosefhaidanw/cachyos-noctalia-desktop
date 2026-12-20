@@ -435,6 +435,7 @@ mod tests {
             "app" => &["name", "description", "notes"],
             "tweak" => &["name", "description", "notes"],
             "preset" | "profile" => &["name", "description"],
+            "role" | "distro" => &["name"],
             _ => &[],
         }
     }
@@ -472,11 +473,16 @@ mod tests {
             put(format!("profile.{id}.name"), &p.name);
             put(format!("profile.{id}.description"), &p.description);
         }
+        for r in &cat.roles {
+            put(format!("role.{}.name", r.id), &r.name);
+        }
         w
     }
 
+    /// Names that may be translated but need not be (brands): apps and distribution apps.
     fn app_names() -> BTreeSet<String> {
-        Catalog::load().expect("catalog").apps.iter().map(|a| format!("app.{}.name", a.id)).collect()
+        let cat = Catalog::load().expect("catalog");
+        cat.apps.iter().map(|a| format!("app.{}.name", a.id)).chain(cat.preinstalled.iter().map(|p| format!("distro.{}.name", p.id))).collect()
     }
 
     #[test]

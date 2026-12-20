@@ -7,7 +7,7 @@ use crate::widgets;
 use adw::prelude::*;
 use andalus_core::apply;
 use andalus_core::profile::Profile;
-use gtk::gio;
+use gtk::{gio, glib};
 use std::rc::Rc;
 
 pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
@@ -253,31 +253,36 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("prof.title"), tr("prof.sub"));
+    let (sc, body) = widgets::page(tr("prof.title"), tr("profx.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
-        let g = widgets::group(tr("prof.this"), "");
-        let ex = widgets::action_row(tr("prof.export"), tr("prof.export_d"));
+        let g = widgets::group(tr("prof.this"), tr("profx.this_d"));
+        let ex = widgets::action_row(tr("prof.export"), tr("profx.export_d"));
         ex.add_prefix(&widgets::sym("studio-document-save-symbolic"));
         let b = widgets::row_button(tr("prof.export_btn"));
         let w = Rc::downgrade(st);
         let c = ctx.clone();
         b.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                let p = engine::export_profile(&c);
-                let name = format!("{}.toml", if c.hostname.is_empty() { "andalus-profile" } else { &c.hostname });
-                super::done::export_dialog(&st, p, &name);
-            }
+            let Some(st) = w.upgrade() else { return };
+            // the current default apps are read from this PC (a few small processes): off the UI thread
+            let (st2, c2) = (st.clone(), c.clone());
+            st.spawn(async move {
+                let (cat, tw, states, installed, host) = (c2.cat.clone(), c2.tweaks.clone(), c2.states.clone(), c2.installed.clone(), c2.hostname.clone());
+                let p = engine::bg(move || engine::export_from(&cat, &tw, &states, &installed, &host)).await;
+                let name = if c2.hostname.is_empty() { "andalus-profile.toml".to_string() } else { format!("andalus-profile-{}.toml", c2.hostname) };
+                super::done::export_dialog(&st2, p, &name);
+            });
         });
         ex.add_suffix(&b);
         ex.set_activatable_widget(Some(&b));
         g.add(&ex);
-        let im = widgets::action_row(tr("prof.import"), tr("prof.import_d"));
+        let im = widgets::action_row(tr("prof.import"), tr("profx.import_d"));
         im.add_prefix(&widgets::sym("studio-document-open-symbolic"));
         let b = widgets::row_button(tr("prof.import_btn"));
         let w = Rc::downgrade(st);
         b.connect_clicked(move |_| {
             let Some(st) = w.upgrade() else { return };
-            let d = gtk::FileDialog::builder().title(tr("prof.import_title")).modal(true).build();
+            let start = glib::user_special_dir(glib::UserDirectory::Documents).filter(|d| d.is_dir()).unwrap_or_else(glib::home_dir);
+            let d = gtk::FileDialog::builder().title(tr("prof.import_title")).initial_folder(&gio::File::for_path(start)).modal(true).build();
             let f = gtk::FileFilter::new();
             f.add_pattern("*.toml");
             f.set_name(Some(tr("prof.filter")));
@@ -315,7 +320,7 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
             p.description = p.description_in(&id, lang).to_string();
             list.push((name, p, false, false));
         }
-        for pid in ["essentials", "gamer", "creator"] {
+        for pid in ["andalus", "essentials", "gamer", "creator"] {
             if let Some(pr) = ctx.cat.preset(pid) {
                 let name = crate::i18n::try_tr(&format!("preset.{pid}")).unwrap_or(pr.name_in(lang)).to_string();
                 list.push((name, Profile { name: pr.name.clone(), description: pr.description_in(lang).to_string(), presets: vec![pid.into()], ..Default::default() }, false, true));

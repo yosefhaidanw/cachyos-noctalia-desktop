@@ -77,6 +77,13 @@ pub fn remember_profile(p: &Profile, replace: bool) {
             }
         }
         cur.replace_defaults |= p.replace_defaults;
+        cur.set_defaults |= p.set_defaults;
+        for x in &p.keep {
+            if !cur.keep.contains(x) {
+                cur.keep.push(x.clone());
+            }
+        }
+        cur.defaults.extend(p.defaults.iter().map(|(r, a)| (r.clone(), a.clone())));
     }
     if cur.name.is_empty() {
         cur.name = "Andalus Hub".into();

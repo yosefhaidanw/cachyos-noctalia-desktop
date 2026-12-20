@@ -1,7 +1,9 @@
 //! Step 7, System: the system settings in four sections (Power & Performance, Security & Network,
 //! Devices, Startup & Maintenance), each with a one-line subtitle, risk badges and the current
-//! state. Gaming, the desktop, Brave and the drivers have their own pages.
+//! state, under the Andalus card (the reference PC's system settings in one switch). Gaming, the
+//! desktop, Brave and the drivers have their own pages.
 use super::tweakrow::{self, RowMode};
+use crate::choices::Section;
 use crate::engine::{Ctx, TState};
 use crate::i18n::{tr, trf};
 use crate::studio::Studio;
@@ -75,17 +77,41 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             Some(head) => head.append(&summary),
             None => body.append(&summary),
         }
-        sections(st, ctx, body, &tws);
+        // the Andalus card chooses the reference PC's system settings and refills the sections;
+        // a setting switched by hand moves the card (weak: no cycle)
+        let holder = gtk::Box::new(gtk::Orientation::Vertical, body.spacing());
+        let card_w: Rc<std::cell::RefCell<std::rc::Weak<super::andalus::Card>>> = Rc::new(std::cell::RefCell::new(std::rc::Weak::new()));
+        let fill = {
+            let (w, ctx, holder, cw) = (Rc::downgrade(st), ctx.clone(), holder.clone(), card_w.clone());
+            Rc::new(move || {
+                let Some(st) = w.upgrade() else { return };
+                widgets::clear(&holder);
+                let cw = cw.clone();
+                let on_change: Rc<dyn Fn()> = Rc::new(move || {
+                    if let Some(c) = cw.borrow().upgrade() {
+                        c.sync();
+                    }
+                });
+                sections(&st, &ctx, &holder, &ctx.system_tweaks(), on_change);
+            })
+        };
+        let f2 = fill.clone();
+        let card = super::andalus::card(st, ctx, Section::System, Rc::new(move || f2()));
+        *card_w.borrow_mut() = Rc::downgrade(&card);
+        body.append(&card.widget);
+        fill();
+        body.append(&holder);
+        st.keep(card);
     });
     sc.upcast()
 }
 
-fn sections(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tws: &[&Tweak]) {
+fn sections(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tws: &[&Tweak], on_change: Rc<dyn Fn()>) {
     for c in tweakrow::categories(tws) {
         let ts: Vec<&Tweak> = tws.iter().copied().filter(|t| t.category == c).collect();
         let (title, desc) = tweakrow::section_text(c);
         let g = widgets::group(&title, &desc);
-        let list = tweakrow::list(st, ctx, &ts, RowMode::Choose, Rc::new(|| {}));
+        let list = tweakrow::list(st, ctx, &ts, RowMode::Choose, on_change.clone());
         if c == "performance" {
             if let Some(r) = scheduler_row(st) {
                 list.append(&r);

@@ -70,6 +70,20 @@ pub enum Action {
     GroupAdd { group: String },
     /// default application for a MIME type (xdg-mime, user)
     DefaultApp { desktop: String, mime: String },
+    /// make an app the default for its role (data/catalog/roles.toml): the role's MIME types that
+    /// its .desktop files list, plus KDE's browser / terminal setting. The .desktop files are
+    /// looked up when the step runs, after the app is installed. Made by the plan, not by data.
+    RoleDefault {
+        role: crate::roles::Role,
+        /// the app's name (shown)
+        app: String,
+        #[serde(default)]
+        desktop: String,
+        #[serde(default)]
+        packages: Vec<String>,
+        #[serde(default)]
+        flatpak: String,
+    },
     /// turn the ufw firewall on (default policy: deny incoming, allow outgoing)
     UfwEnable,
     /// CachyOS driver profiles for the detected hardware (`chwd --autoconfigure`)
@@ -418,7 +432,7 @@ impl Action {
     pub fn needs_root(&self) -> bool {
         match self {
             Action::Packages { .. } | Action::PowerProfile { .. } | Action::UfwAllow { .. } | Action::GroupAdd { .. } | Action::UfwEnable => true,
-            Action::DefaultApp { .. } | Action::Task { .. } => false,
+            Action::DefaultApp { .. } | Action::RoleDefault { .. } | Action::Task { .. } => false,
             Action::Drivers | Action::RemoveOrphans => true,
             Action::Service { user, .. } => !user,
             Action::File { path, .. } => !path.starts_with("~/"),
@@ -450,6 +464,7 @@ impl Action {
             Action::PowerProfile { profile } => t!("power_profile", "power profile: {} (also after reboot)", profile),
             Action::GroupAdd { group } => t!("group_add", "add you to the '{}' group (takes effect at the next login)", group),
             Action::DefaultApp { desktop, mime } => t!("default_app", "default app for {}: {}", mime, desktop),
+            Action::RoleDefault { role, app, .. } => t!("role_default", "{}: {} becomes the default", role.arg(), app),
             Action::UfwEnable => t!("ufw_enable", "firewall on (deny incoming by default)"),
             Action::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),
             Action::RemoveOrphans => t!("remove_orphans", "remove orphaned packages"),
@@ -556,6 +571,29 @@ impl Action {
                 Some(v) => Check::Needed(t!("now", "{} (now: {})", self.text(), v)),
                 None => Check::Unknown(t!("tool_missing", "{} is not available", "xdg-mime")),
             },
+            Action::RoleDefault { role, desktop, packages, flatpak, .. } => {
+                let files = crate::roles::app_desktops(role, desktop, packages, flatpak);
+                if files.is_empty() {
+                    return Check::Needed(t!("once_installed", "{} (once it is installed)", self.text()));
+                }
+                let mut wrong: Vec<String> = crate::roles::mime_map(role, &files)
+                    .into_iter()
+                    .filter(|(m, d)| crate::roles::current_default(m).as_deref() != Some(d.as_str()))
+                    .map(|(m, _)| m)
+                    .collect();
+                let main = crate::roles::main_file(role, &files);
+                let kde_key = match role.kde.as_str() {
+                    "browser" => Some("BrowserApplication"),
+                    "terminal" => Some("TerminalService"),
+                    _ => None,
+                };
+                if let Some(k) = kde_key {
+                    if output("kreadconfig6", &["--file", "kdeglobals", "--group", "General", "--key", k], 5).map(|v| v.trim().to_string()).as_deref() != Some(main.id.as_str()) {
+                        wrong.push(format!("kdeglobals {k}"));
+                    }
+                }
+                if wrong.is_empty() { Check::Ok } else { Check::Needed(t!("role_default_wrong", "{} ({} to change)", self.text(), wrong.len())) }
+            }
             Action::Drivers => {
                 if !crate::system::have("chwd") {
                     return Check::Unavailable(t!("cachyos_only", "CachyOS only (chwd)"));

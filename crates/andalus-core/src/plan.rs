@@ -32,6 +32,30 @@ pub struct Removal {
     pub reason: Text,
 }
 
+/// An app that becomes the default for its role (a user-side step, no root).
+#[derive(Debug, Clone, Serialize)]
+pub struct DefaultChange {
+    /// role id (roles.toml)
+    pub role: String,
+    /// catalog app id and name
+    pub app: String,
+    pub name: String,
+    /// other installed apps of the role that stay installed (kept, or needed by another package)
+    pub kept: Vec<Text>,
+    pub action: Action,
+    /// what the check found
+    pub detail: Text,
+}
+
+/// An installed app of a chosen role that stays (no longer the default).
+#[derive(Debug, Clone, Serialize)]
+pub struct Kept {
+    pub role: String,
+    pub name: Text,
+    /// kept (the profile keeps it) | needed by <packages> | a Flatpak | a web app
+    pub reason: Text,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct TweakChange {
     pub id: String,
@@ -55,6 +79,10 @@ pub struct Plan {
     pub flatpak: Vec<String>,
     pub webapps: Vec<(String, String)>,
     pub remove: Vec<Removal>,
+    /// apps that become the default for their role
+    pub defaults: Vec<DefaultChange>,
+    /// installed apps of a chosen role that stay installed
+    pub kept: Vec<Kept>,
     pub tweaks: Vec<TweakChange>,
     pub tweaks_ok: Vec<String>,
     /// (tweak id, why it does not apply here); serialized as "id (why)"
@@ -96,6 +124,7 @@ impl Plan {
             && self.flatpak.is_empty()
             && self.webapps.is_empty()
             && self.remove.is_empty()
+            && self.defaults.is_empty()
             && self.tweaks.is_empty()
     }
 
@@ -316,6 +345,53 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             }
         }
     }
+    // roles: the chosen app becomes the default for its job, and the other installed apps of that
+    // job are removed (replace_defaults) unless the profile keeps them
+    if profile.set_defaults || profile.replace_defaults {
+        for s in crate::roles::role_sets(cat, sys, &selected, &profile.defaults) {
+            let (Some(role), Some(def)) = (cat.role(&s.role), cat.app(&s.default)) else { continue };
+            let mut kept = vec![];
+            for o in &s.others {
+                let keep = profile.keep.contains(&o.id);
+                if profile.replace_defaults && !keep && o.removable() {
+                    for p in &o.packages {
+                        if !wanted.contains(p) && !plan.remove.iter().any(|x| &x.package == p) {
+                            plan.remove.push(Removal { package: p.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(def)) });
+                        }
+                    }
+                    continue;
+                }
+                let reason = if !keep && !o.needed_by.is_empty() {
+                    t!("kept_needed", "needed by {}", o.needed_by.join(", "))
+                } else if !keep && o.via == "flatpak" {
+                    t!("kept_flatpak", "a Flatpak (remove it in Flatpak Tools)")
+                } else if !keep && o.via == "webapp" {
+                    t!("kept_webapp", "a web app")
+                } else {
+                    t!("kept", "kept")
+                };
+                if profile.replace_defaults && !keep && !o.needed_by.is_empty() {
+                    plan.warnings.push(t!("stays_installed", "{} stays installed: {} depends on it", o.arg(), o.needed_by.join(", ")));
+                }
+                let name = t!("name", "{}", o.arg());
+                plan.kept.push(Kept { role: s.role.clone(), name: name.clone(), reason });
+                kept.push(name);
+            }
+            if profile.set_defaults && role.default_app {
+                let p = &def.packages;
+                let action = Action::RoleDefault {
+                    role: role.clone(),
+                    app: def.name.clone(),
+                    desktop: def.desktop.clone(),
+                    packages: p.pacman.iter().chain(&p.aur).cloned().collect(),
+                    flatpak: p.flatpak.clone(),
+                };
+                if let Check::Needed(d) | Check::Unknown(d) = checks.get(&action, sys) {
+                    plan.defaults.push(DefaultChange { role: s.role.clone(), app: def.id.clone(), name: def.name.clone(), kept, action, detail: d });
+                }
+            }
+        }
+    }
     for r in &profile.remove {
         if sys.packages.contains_key(r) && !plan.remove.iter().any(|x| &x.package == r) {
             plan.remove.push(Removal { package: r.clone(), reason: t!("in_profile", "listed in the profile") });
@@ -496,6 +572,13 @@ impl fmt::Display for Plan {
                     writeln!(f, "     - {:34} {}", r.package, r.reason)?;
                 }
             }
+            if !self.defaults.is_empty() {
+                writeln!(f, "\n  Default apps ({}):", self.defaults.len())?;
+                for d in &self.defaults {
+                    let kept = if d.kept.is_empty() { String::new() } else { format!("  ({} stay installed)", d.kept.iter().map(Text::to_string).collect::<Vec<_>>().join(", ")) };
+                    writeln!(f, "     * {:34} {}{kept}", d.role, d.name)?;
+                }
+            }
             if !self.tweaks.is_empty() {
                 writeln!(f, "\n  Settings ({}):", self.tweaks.len())?;
                 for t in &self.tweaks {
@@ -599,7 +682,7 @@ apps = ["thunar", "steam", "bottles"]
     fn sys(installed: &[&str]) -> System {
         let mut s = System { os_id: "cachyos".into(), os_like: vec!["arch".into()], has_flatpak: true, has_paru: true, ..Default::default() };
         for p in installed {
-            s.packages.insert(p.to_string(), LocalPkg { version: "1".into(), explicit: true });
+            s.packages.insert(p.to_string(), LocalPkg { version: "1".into(), explicit: true, ..Default::default() });
         }
         for p in ["thunar", "gvfs", "steam", "noto-fonts", "dolphin"] {
             s.repo_of.insert(p.into(), "extra".into());
@@ -696,5 +779,142 @@ recommended = true
         let prof = Profile { name: "t".into(), apps: vec!["klassy".into()], tweaks: vec!["bundle".into()], ..Default::default() };
         let plan = build(&prof, &cat, &tw, &sys(&[])).unwrap();
         assert_eq!(plan.tweaks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["bundle"], "{plan}");
+    }
+
+    // apps with roles; package names that exist nowhere, so no check finds a real .desktop file
+    const ROLE_CAT: &str = r#"
+[[category]]
+id = "x"
+name = "X"
+[[role]]
+id = "terminal"
+name = "Terminal"
+kde = "terminal"
+order = 1
+[[role]]
+id = "video-player"
+name = "Video player"
+prefix = ["video/"]
+order = 2
+[[app]]
+id = "termx"
+name = "TermX"
+description = "d"
+category = "x"
+source = "repo"
+packages.pacman = ["andalus-test-termx"]
+recommended = true
+role = "terminal"
+[[app]]
+id = "termy"
+name = "TermY"
+description = "d"
+category = "x"
+source = "repo"
+packages.pacman = ["andalus-test-termy"]
+recommended = false
+role = "terminal"
+[[app]]
+id = "vidx"
+name = "VidX"
+description = "d"
+category = "x"
+source = "repo"
+packages.pacman = ["andalus-test-vidx"]
+recommended = true
+role = "video-player"
+[[preinstalled]]
+id = "konsole"
+name = "Konsole"
+role = "terminal"
+packages = ["andalus-test-konsole"]
+[[preinstalled]]
+id = "haruna"
+name = "Haruna"
+role = "video-player"
+packages = ["andalus-test-haruna"]
+"#;
+
+    fn role_sys(installed: &[&str]) -> System {
+        let mut s = sys(installed);
+        for p in ["andalus-test-termx", "andalus-test-termy", "andalus-test-vidx"] {
+            s.repo_of.insert(p.into(), "extra".into());
+        }
+        s
+    }
+
+    fn role_profile(apps: &[&str]) -> Profile {
+        Profile { name: "t".into(), apps: apps.iter().map(|s| s.to_string()).collect(), replace_defaults: true, set_defaults: true, ..Default::default() }
+    }
+
+    #[test]
+    fn a_chosen_terminal_replaces_the_installed_one_and_becomes_the_default() {
+        let cat = Catalog::parse(ROLE_CAT).unwrap();
+        let s = role_sys(&["andalus-test-konsole", "andalus-test-haruna"]);
+        let plan = build(&role_profile(&["termx"]), &cat, &[], &s).unwrap();
+        assert_eq!(plan.pacman, ["andalus-test-termx"]);
+        assert_eq!(plan.remove.len(), 1, "{plan}");
+        assert_eq!(plan.remove[0].package, "andalus-test-konsole");
+        assert_eq!(plan.remove[0].reason.to_string(), "replaced by TermX");
+        assert_eq!(plan.defaults.len(), 1, "one default per chosen role, none for the video role nobody chose");
+        assert_eq!(plan.defaults[0].role, "terminal");
+        assert!(matches!(&plan.defaults[0].action, Action::RoleDefault { app, .. } if app == "TermX"));
+        assert!(!plan.needs_root() || !plan.pacman.is_empty());
+        // the default is a user step after the tweaks
+        let w = crate::apply::prepare(&plan, &[], &cat);
+        assert_eq!(w.user.len(), 1);
+        assert!(matches!(w.user[0].action, Action::RoleDefault { .. }));
+        assert!(w.job.ops.iter().any(|o| matches!(o, crate::job::RootOp::Remove { packages } if packages == &["andalus-test-konsole"])));
+    }
+
+    #[test]
+    fn a_kept_app_stays_and_only_loses_the_default() {
+        let cat = Catalog::parse(ROLE_CAT).unwrap();
+        let s = role_sys(&["andalus-test-konsole"]);
+        let prof = Profile { keep: vec!["konsole".into()], ..role_profile(&["termx"]) };
+        let plan = build(&prof, &cat, &[], &s).unwrap();
+        assert!(plan.remove.is_empty(), "{plan}");
+        assert_eq!(plan.kept.len(), 1);
+        assert_eq!((plan.kept[0].name.to_string(), plan.kept[0].reason.to_string()), ("Konsole".into(), "kept".into()));
+        assert_eq!(plan.defaults[0].kept.iter().map(Text::to_string).collect::<Vec<_>>(), ["Konsole"]);
+        // without replace_defaults nothing is removed either, but the default still changes
+        let prof = Profile { replace_defaults: false, ..role_profile(&["termx"]) };
+        let plan = build(&prof, &cat, &[], &s).unwrap();
+        assert!(plan.remove.is_empty() && plan.defaults.len() == 1, "{plan}");
+    }
+
+    #[test]
+    fn several_chosen_apps_of_a_role_one_default_no_removal_between_them() {
+        let cat = Catalog::parse(ROLE_CAT).unwrap();
+        let s = role_sys(&["andalus-test-konsole", "andalus-test-termy"]);
+        let mut prof = role_profile(&["termx", "termy"]);
+        let plan = build(&prof, &cat, &[], &s).unwrap();
+        assert_eq!(plan.remove.iter().map(|r| r.package.as_str()).collect::<Vec<_>>(), ["andalus-test-konsole"], "a chosen app is never removed");
+        assert!(matches!(&plan.defaults[0].action, Action::RoleDefault { app, .. } if app == "TermX"), "the recommended one by default");
+        prof.defaults.insert("terminal".into(), "termy".into());
+        let plan = build(&prof, &cat, &[], &s).unwrap();
+        assert_eq!(plan.defaults.len(), 1);
+        assert!(matches!(&plan.defaults[0].action, Action::RoleDefault { app, .. } if app == "TermY"), "the user's pick");
+        assert_eq!(plan.remove.iter().filter(|r| r.reason.to_string() == "replaced by TermY").count(), 1);
+    }
+
+    #[test]
+    fn an_app_another_package_needs_is_kept_with_a_warning() {
+        let cat = Catalog::parse(ROLE_CAT).unwrap();
+        let mut s = role_sys(&["andalus-test-konsole", "andalus-test-meta"]);
+        s.packages.get_mut("andalus-test-meta").unwrap().depends = vec!["andalus-test-konsole".into()];
+        let plan = build(&role_profile(&["termx"]), &cat, &[], &s).unwrap();
+        assert!(plan.remove.is_empty(), "{plan}");
+        assert_eq!(plan.kept[0].reason.to_string(), "needed by andalus-test-meta");
+        assert_eq!(plan.warnings.len(), 1);
+    }
+
+    #[test]
+    fn roles_do_nothing_unless_asked() {
+        // the reference profile: replace_defaults only, nothing of the role installed: empty plan
+        let cat = Catalog::parse(ROLE_CAT).unwrap();
+        let prof = Profile { name: "t".into(), apps: vec!["termx".into()], replace_defaults: true, ..Default::default() };
+        let plan = build(&prof, &cat, &[], &role_sys(&["andalus-test-termx"])).unwrap();
+        assert!(plan.is_empty(), "{plan}");
     }
 }

@@ -93,7 +93,7 @@ packaging/                  PKGBUILDs, polkit policy, systemd units
    microcode check, optional LTS kernel; opens the CachyOS kernel manager for advanced choices.
 5. **Gaming** (optional) — `cachyos-gaming-meta` + `cachyos-gaming-applications` (Steam,
    proton-cachyos, umu, wine-cachyos, protontricks, gamescope, Lutris, Heroic, MangoHud, goverlay),
-   LACT, ntsync, the MangoHud config, the Steam launch-option tip (`game-performance mangohud %command%`),
+   LACT, ntsync, the MangoHud config, the Steam launch-option tip (`WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b" PROTON_LOCAL_SHADER_CACHE=1 game-performance mangohud %command%`),
    optional EAC (docs/06).
 6. **Apps** — the catalog (categories, search, recommended badges, presets *Essentials / Gamer /
    Creator / Andalus*), with **"replace the defaults"**: the one-app-per-role table of docs/02
@@ -151,7 +151,8 @@ Sharing & Sync · Fonts · Theming · Virtualization & Remote · AI Tools.
   post_install_root[], post_install_user[], proprietary, license, tags, notes`.
 - Install order: one pacman transaction → one paru → one flatpak → web apps.
 - Presets: **Essentials** (39), **Gamer** (Essentials + 21), **Creator** (Essentials + 18),
-  **Clone reference machine** (everything this PC has).
+  **Andalus** (everything the reference PC has, plus Free Download Manager; id `andalus`, the old
+  id `reference` still resolves).
 - "Photoshop-like": GIMP, Krita, Photopea (web app); Office: ONLYOFFICE, LibreOffice (+ Arabic).
 - Known moves: `localsend-bin` (AUR) → `localsend` (repo); Bottles → Flatpak (upstream-supported).
 - Conflicts handled: LACT ↔ CoreCtrl, Snapper ↔ Timeshift; VirtualBox uses `virtualbox-host-dkms`.

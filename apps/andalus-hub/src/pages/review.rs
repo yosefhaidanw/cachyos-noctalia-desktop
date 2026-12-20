@@ -113,7 +113,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         let row = widgets::stats(&[
             (plan.apps.len().to_string(), tr("rev.s_apps")),
             (format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")),
-            (plan.tweaks.len().to_string(), tr("rev.s_settings")),
+            ((plan.tweaks.len() + plan.defaults.len()).to_string(), tr("rev.s_settings")),
             // paru asks again (sudo, in its terminal) for the AUR builds
             ((if plan.paru_asks_password() && !st.ch.borrow().skip_aur {
                 tr("rev.pw_aur")
@@ -179,6 +179,21 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                 .collect();
             body.append(&list_group(&trf("rev.remove", &[&plan.remove.len()]), tr("rev.remove_d"), &rows, "studio-list-remove-symbolic", "level-fail"));
         }
+        // one default app per job, and what stays installed beside it
+        if !plan.defaults.is_empty() {
+            let rows: Vec<(String, String)> = plan
+                .defaults
+                .iter()
+                .map(|d| {
+                    let role = super::apps::role_name(ctx, &d.role);
+                    let name = ctx.cat.app(&d.app).map(crate::i18n::app_name).unwrap_or_else(|| d.name.clone());
+                    let kept: Vec<String> = d.kept.iter().map(tx).collect();
+                    let sub = if kept.is_empty() { tr("rev.default_d").to_string() } else { trf("rev.default_kept", &[&kept.join(if crate::i18n::is_arabic() { "، " } else { ", " })]) };
+                    (format!("{role}: {name}"), sub)
+                })
+                .collect();
+            body.append(&list_group(&trf("rev.defaults", &[&rows.len()]), tr("rev.defaults_d"), &rows, "studio-object-select-symbolic", ""));
+        }
         if !plan.flatpak.is_empty() {
             body.append(&chip_group(&trf("rev.flatpak", &[&plan.flatpak.len()]), tr("rev.flatpak_d"), &plan.flatpak, "add"));
         }
@@ -238,7 +253,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         st.next_sensitive(!blocked);
         let w = Rc::downgrade(st);
         let needs_root = plan.needs_root();
-        let (n_aur, n_remove, n_settings) = (plan.aur.len(), plan.remove.len(), plan.tweaks.len());
+        let (n_aur, n_remove, n_settings) = (plan.aur.len(), plan.remove.len(), plan.tweaks.len() + plan.defaults.len());
         st.on_next(move || {
             let Some(st) = w.upgrade() else { return };
             // the AUR switch may have been turned off after the plan was shown

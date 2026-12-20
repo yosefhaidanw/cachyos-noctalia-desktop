@@ -1,17 +1,21 @@
-# The full Andalus experience for a fresh CachyOS (KDE Plasma edition): the Essentials apps with the
-# old defaults replaced (Dolphin, Konsole, Gwenview, Haruna, Firefox, ...), drivers, the system tweaks,
-# Brave debloated, and the complete Andalus desktop (Noctalia, themes, shortcuts, Andalus Studio) with
-# its wallpaper collection (~1.4 GB). `andalus plan andalus` shows what it would change.
+# Andalus: a fresh CachyOS (KDE Plasma edition) set up like the Andalus reference PC. Its apps (the
+# catalog's Andalus preset: everything installed_on_reference, plus Free Download Manager), each one
+# the default for its job with the distribution's apps of that job removed (Dolphin, Konsole,
+# Gwenview, Haruna, Firefox, ...), drivers, its system and gaming settings, Brave debloated, and the
+# complete Andalus desktop (Noctalia, themes, shortcuts, Andalus Studio) with its wallpaper collection
+# (~1.4 GB). `andalus plan andalus` shows what it would change.
 name = "Andalus"
-description = "Fresh CachyOS to the Andalus desktop: Essentials apps, drivers, system tweaks, hardened Brave, Noctalia + the Andalus desktop and wallpapers."
-presets = ["essentials"]
+description = "Fresh CachyOS to the Andalus reference PC: its apps + Free Download Manager, drivers, system and gaming settings, hardened Brave, Noctalia + the Andalus desktop and wallpapers."
+presets = ["andalus"]
 # the desktop's theme parts that only the AUR has (Klassy title bars + icons, Darkly style, colours from the wallpaper)
 apps = ["klassy", "darkly", "material-you", "bibata", "icons-win11"]
 replace_defaults = true
+set_defaults = true
 tweaks = [
   "drivers",
   "keyd-win-search", "performance-power", "cachyos-services", "firewall-lan-sharing", "bluetooth",
-  "brave-debloat", "brave-user",
+  "gpu-control-lact", "brave-debloat", "brave-user",
+  "ntsync", "mangohud-config",
   "andalus-desktop", "andalus-wallpapers",
   "hello-autostart-off",
 ]

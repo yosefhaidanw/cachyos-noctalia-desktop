@@ -22,6 +22,7 @@ pub mod job;
 pub mod l10n;
 pub mod plan;
 pub mod profile;
+pub mod roles;
 pub mod state;
 pub mod system;
 pub mod tweaks;

@@ -248,7 +248,9 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                     }
                     let all = tweaks::with_apps((*tw).clone(), &cat);
                     let work = apply::prepare(&plan, &all, &cat);
-                    let names: TweakNames = all.iter().map(|t| (t.id.clone(), (tweak_title(t), t.category == "desktop"))).collect();
+                    let mut names: TweakNames = all.iter().map(|t| (t.id.clone(), (tweak_title(t), t.category == "desktop"))).collect();
+                    // plan.defaults run as user steps of the pseudo-tweak "defaults" (apply::prepare)
+                    names.insert("defaults".into(), (crate::i18n::tr("roles.title").to_string(), false));
                     Task::Apply { work: Box::new(work), plan: Box::new(plan), profile, setup, names }
                 })
                 .await

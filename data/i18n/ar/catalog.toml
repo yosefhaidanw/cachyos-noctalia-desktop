@@ -88,14 +88,14 @@ description = "الأساسيات مع كل مشغّلات الألعاب وProt
 name = "المبدع"
 description = "الأساسيات مع أدوات الصور والتصميم والفيديو والصوت والبث."
 
-[preset.reference]
-name = "نسخة الجهاز المرجعي"
-description = "ما على جهاز المؤلف بالضبط (installed_on_reference = true)."
+[preset.andalus]
+name = "أندلس"
+description = "تطبيقات حاسوب أندلس المرجعي (installed_on_reference = true)، ومعها Free Download Manager."
 
 # ---------------------------------------------------------------- profiles (data/profiles/<id>.toml)
 [profile.andalus]
 name = "أندلس"
-description = "من CachyOS جديد إلى سطح مكتب أندلس: تطبيقات الأساسيات، والتعريفات، وإعدادات النظام، ومتصفح Brave محصّنًا، وNoctalia مع سطح مكتب أندلس وخلفياته."
+description = "من CachyOS جديد إلى حاسوب أندلس المرجعي: تطبيقاته ومعها Free Download Manager، والتعريفات، وإعدادات النظام والألعاب، ومتصفح Brave محصّنًا، وNoctalia مع سطح مكتب أندلس وخلفياته."
 
 [profile.gamer]
 name = "اللاعب"

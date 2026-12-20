@@ -777,7 +777,8 @@ description = "عميل BitTorrent قائم على الإضافات، بواجه
 description = "مدير تنزيل لروابط HTTP وFTP وBitTorrent وMagnet ‏(aria2)."
 
 [app.free-download-manager]
-description = "تنزيلات مسرَّعة مع الجدولة والتكامل مع المتصفح."
+description = "تنزيلات سريعة قابلة للاستئناف، مع الجدولة والتورنت والتكامل مع المتصفح."
+notes = "برنامج مجاني مغلق المصدر. إضافته للمتصفح (من Chrome Web Store أو Firefox Add-ons) تحوّل التنزيلات إلى التطبيق."
 
 [app.ab-download-manager]
 description = "مسرّع تنزيل مفتوح المصدر مع إضافات للمتصفحات."

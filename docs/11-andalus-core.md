@@ -28,7 +28,8 @@ Every `plan` run is saved in `~/.local/state/andalus/runs/<time>-plan.json` for 
 
 | Path | What |
 |---|---|
-| `catalog/apps.toml` | 155 apps in 24 categories, plus 4 presets (Essentials, Gamer, Creator, Clone reference machine). The schema is in the file's header |
+| `catalog/apps.toml` | 156 apps in 24 categories, plus 4 presets (Essentials, Gamer, Creator, Andalus = the reference PC's apps + Free Download Manager; the old id `reference` still resolves). The schema is in the file's header |
+| `catalog/roles.toml` | the jobs an app can do (browser, terminal, file manager, text editor, image/video/music player, document viewer, office, archive manager, torrent, mail, system monitor) with their MIME types, plus the distribution apps the catalog does not list (Haruna, Cachy Browser, Plasma System Monitor, …) |
 | `catalog/apps-extra.toml` | 279 alternatives and community-popular suggestions (the "Show more" list; search also finds them) |
 | `catalog/validate.py` | standalone checker for the catalog: pacman DB, `paru -Si`, Flathub. Run it in a scratch folder holding `catalog.toml` (apps.toml + apps-extra.toml concatenated), `installed.txt` (`pacman -Qq`), `archofficial.txt` (`pacman -Slq core extra multilib`) and `flathub.txt` (`flatpak remote-ls flathub --app --columns=application,name`) |
 | `tweaks/system.toml` | root tweaks: keyd, power profile, CachyOS services, firewall + LAN sharing, Bluetooth, LACT, Brave policy |
@@ -95,9 +96,14 @@ name = "Gamer PC"
 presets = ["gamer"]            # catalog presets
 apps = ["krita"]               # extra catalog apps
 exclude = ["discord"]          # taken out of the presets (and not pulled in by `requires`)
-replace_defaults = true        # remove what the chosen apps replace (Dolphin, Konsole, …)
+replace_defaults = true        # remove the other installed apps of each chosen app's role
+keep = ["konsole"]             # ...except these (they only stop being the default)
+set_defaults = true            # each chosen app becomes the default for its role
 remove = ["kate"]              # extra packages to remove
 tweaks = ["keyd-win-search"]
+
+[defaults]                     # several chosen apps of one role: which one is the default
+terminal = "kitty"
 ```
 
 ## How a plan is made (`plan::build`)
@@ -113,8 +119,21 @@ tweaks = ["keyd-win-search"]
 3. **Missing apps** are installed from their preferred source (`source`), else repo → Flatpak → AUR.
    Only the packages that are still missing are listed. Repo packages that no enabled repository
    offers become a warning. paru, flatpak and Brave are added when the transactions need them.
-4. **Removals.** With `replace_defaults`, packages named in a selected app's `replaces` are
-   removed, plus the profile's `remove` list. A package that provides a kept app is never removed;
+4. **Roles and removals.** Apps carry a `role` (`catalog/roles.toml`). For each role with a chosen
+   app (`roles::role_sets`): the default is the profile's `[defaults]` pick, else the reference
+   PC's, a recommended one, the first in the catalog. The other installed apps of the role are
+   the catalog apps whose main package (or Flatpak) is installed and the role's `[[preinstalled]]`
+   apps. With `replace_defaults` their main package is removed, unless the profile `keep`s them,
+   another installed package depends on them (kept, with a warning: pacman would refuse), or they
+   are a Flatpak / web app. With `set_defaults` the plan adds a `role_default` user step per role
+   (`plan.defaults`): the role's MIME types that the app's .desktop files list (found at run time
+   with `pacman -Qlq` / Flatpak exports, so a freshly installed app works), plus kdeglobals
+   `BrowserApplication` / `TerminalApplication` + `TerminalService`. Each type and key is
+   journalled with its old value, so Undo puts it back (a type that had no default is taken out of
+   `~/.config/mimeapps.list` again). The check reads the mimeapps.list files and mimeinfo.cache
+   directly (what `xdg-mime query default` finds), so an unchanged default adds nothing. Packages
+   named in a selected app's `replaces` (other builds of the same app: `localsend-bin`, `p7zip`)
+   are removed too, plus the profile's `remove` list. A package that provides a kept app is never removed;
    it becomes a *suggestion* instead (e.g. "LocalSend: the repos ship it now").
 5. **Tweaks.** Each action of each listed tweak is checked. Failing checks become plan steps, and
    checks that need root are listed as unknown. A check can also say the hardware cannot do it
@@ -138,9 +157,15 @@ the reference machine must print "Nothing to change". On 2026-12-21 it does: 49 
 and 11 of 11 tweaks already applied. The one suggestion is to move LocalSend from the AUR to the
 repo package.
 
-The machine-independent tests are `cargo test -p andalus-core`. They cover:
+The machine-independent tests are `cargo test -p andalus-core` (they always read the repository's
+`data/`, not an installed copy in `/usr/share/andalus`). They cover:
 
 - the shipped catalog is consistent and every preset resolves;
+- roles with fake installed sets: a chosen terminal lists the installed ones (catalog and
+  distribution apps, main package only), several chosen apps of a role get one default and are
+  never removed, a kept app only loses the default, an app another package depends on is kept with
+  a warning, a Flatpak is not removable, and nothing happens without `replace_defaults` /
+  `set_defaults`;
 - every tweak parses and every `source` file exists;
 - a missing package is installed, plus the apps it `requires`;
 - a replaced package is removed, but a package that provides a kept app is not;
@@ -219,7 +244,7 @@ nothing. There was no session bus, and `pkill`/`systemctl`/`noctalia` were stubs
 | Profile | What |
 |---|---|
 | `reference` | As before, plus every phase-4 tweak whose check passes here. `andalus plan reference` still says "Nothing to change" |
-| `andalus` | Fresh CachyOS → the Andalus desktop. Includes the Essentials preset, Klassy/Darkly/Material You/Bibata, `replace_defaults`, drivers, keyd, power profile, services, firewall, Bluetooth, Brave policy + profile, `andalus-desktop`, `andalus-wallpapers` and `hello-autostart-off` |
+| `andalus` | Fresh CachyOS → the Andalus reference PC. The Andalus preset (its apps + Free Download Manager), Klassy/Darkly/Material You/Bibata, `replace_defaults` + `set_defaults`, drivers, keyd, power profile, services, firewall, Bluetooth, LACT, NTSync, MangoHud layout, Brave policy + profile, `andalus-desktop`, `andalus-wallpapers` and `hello-autostart-off` |
 | `gamer` | Includes the Gamer preset, drivers, ntsync, MangoHud config, gamemode group, LACT, performance, services, firewall, Bluetooth, Brave and `hello-autostart-off` |
 | `minimal` | Drivers, firewall, CachyOS services, Bluetooth and `hello-autostart-off`; no apps, no desktop changes |
 

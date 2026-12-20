@@ -1,11 +1,12 @@
-# The reference machine (docs/00): every catalog app it has, the defaults it replaced removed,
-# and its system and desktop settings. `andalus plan reference` on that machine must be empty.
+# The reference machine (docs/00): every catalog app it has (the Andalus preset without its one
+# addition), the defaults it replaced removed, and its system and desktop settings. `andalus plan reference` on that machine must be empty.
 name = "Reference machine"
 description = "CachyOS KDE + Noctalia as on the author's PC: apps, replaced defaults, system and desktop settings."
-presets = ["reference"]
+presets = ["andalus"]
 replace_defaults = true
-# Ark asks for the archive formats pack; this machine has all of it except unarchiver: leave it out
-exclude = ["archive-backends"]
+# Ark asks for the archive formats pack; this machine has all of it except unarchiver: leave it out.
+# Free Download Manager is the one app the Andalus preset adds to this machine's.
+exclude = ["archive-backends", "free-download-manager"]
 tweaks = [
   "keyd-win-search", "performance-power", "cachyos-services", "firewall-lan-sharing", "bluetooth",
   "gpu-control-lact", "brave-debloat",

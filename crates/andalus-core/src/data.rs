@@ -29,6 +29,10 @@ pub fn dir() -> PathBuf {
     if let Some(v) = std::env::var_os("ANDALUS_DATA").filter(|v| !v.is_empty()) {
         return PathBuf::from(v);
     }
+    // the unit tests check the repository's data, not an installed (older) copy
+    #[cfg(all(test, not(andalus_packaged)))]
+    return repo_data();
+    #[allow(unreachable_code)]
     let sys = PathBuf::from("/usr/share/andalus");
     if sys.join("catalog/apps.toml").exists() {
         return sys;
