@@ -14,7 +14,8 @@ command -v cargo >/dev/null || { echo "missing: cargo (sudo pacman -S rust)"; ex
 command -v pkg-config >/dev/null && command -v cc >/dev/null || { echo "missing: base-devel (sudo pacman -S --needed base-devel)"; exit 1; }
 command -v python3 >/dev/null || { echo "missing: python (sudo pacman -S python)"; exit 1; }
 for f in "Inter" "Noto Serif Display"; do
-  fc-list | grep -q "$f" || echo "  note: font '$f' not found (sudo pacman -S inter-font noto-fonts); text falls back to another font"
+  fc-list : family | grep -F "$f" >/dev/null ||  # (not -q: with pipefail, an early exit reads as a failure)
+  echo "  note: font '$f' not found (sudo pacman -S inter-font noto-fonts); text falls back to another font"
 done
 case "${XDG_CURRENT_DESKTOP:-}" in *GNOME*) echo "GNOME has no layer-shell: Andalus Studio cannot run there"; exit 1;; esac
 pkg-config --exists gtk4-layer-shell-0 || { echo "missing: gtk4-layer-shell (sudo pacman -S gtk4-layer-shell)"; exit 1; }
