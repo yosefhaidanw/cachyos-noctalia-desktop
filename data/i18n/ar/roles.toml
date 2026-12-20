@@ -1,0 +1,53 @@
+# Arabic: the roles of data/catalog/roles.toml and the distribution apps it lists
+# (crates/andalus-core/src/l10n.rs). Distribution app names are optional: brands stay Latin.
+
+[role.browser]
+name = "متصفح الويب"
+
+[role.terminal]
+name = "الطرفية"
+
+[role.file-manager]
+name = "مدير الملفات"
+
+[role.text-editor]
+name = "محرر النصوص"
+
+[role.image-viewer]
+name = "عارض الصور"
+
+[role.video-player]
+name = "مشغّل الفيديو"
+
+[role.music-player]
+name = "مشغّل الموسيقى"
+
+[role.document-viewer]
+name = "عارض PDF والمستندات"
+
+[role.office]
+name = "الحزمة المكتبية"
+
+[role.archive-manager]
+name = "مدير الملفات المضغوطة"
+
+[role.torrent-client]
+name = "عميل التورنت"
+
+[role.mail]
+name = "البريد الإلكتروني"
+
+[role.system-monitor]
+name = "مراقب النظام"
+
+[distro.gnome-text-editor]
+name = "محرر النصوص (GNOME)"
+
+[distro.totem]
+name = "الفيديو (GNOME)"
+
+[distro.eog]
+name = "عارض الصور (GNOME)"
+
+[distro.evince]
+name = "عارض المستندات (GNOME)"

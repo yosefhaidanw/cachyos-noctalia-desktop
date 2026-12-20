@@ -143,7 +143,8 @@ impl Choices {
                 .collect()
         };
         match s {
-            Section::Apps => AndalusItems { apps: preset, tweaks: vec![] },
+            // Brave's hardening is shown with the browser on the Apps page
+            Section::Apps => AndalusItems { apps: preset, tweaks: tweaks(&Ctx::is_browser) },
             Section::Gaming => {
                 let tw = tweaks(&|t| Ctx::is_gaming(t) && !Ctx::is_driver(t));
                 let mut apps: BTreeSet<String> =
@@ -160,7 +161,8 @@ impl Choices {
                 }
                 AndalusItems { apps, tweaks: tw }
             }
-            Section::System => AndalusItems { apps: BTreeSet::new(), tweaks: tweaks(&|t| !Ctx::is_desktop(t) && !Ctx::is_gaming(t) && !Ctx::is_driver(t)) },
+            // the same filter as the System page (Ctx::system_tweaks)
+            Section::System => AndalusItems { apps: BTreeSet::new(), tweaks: tweaks(&|t| !Ctx::is_desktop(t) && !Ctx::is_gaming(t) && !Ctx::is_driver(t) && !Ctx::is_browser(t)) },
             Section::Desktop => AndalusItems { apps: BTreeSet::new(), tweaks: tweaks(&Ctx::is_desktop) },
         }
     }

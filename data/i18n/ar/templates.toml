@@ -100,3 +100,13 @@ undo_removed = "الحزم المُزالة لا يُعاد تثبيتها تل�
 undo_drivers = "ملفات التعريفات تبقى مثبّتة ({})؛ أزل أحدها بالأمر: sudo chwd -r <profile>"
 undo_group = "العضوية في المجموعة تبقى: {}"
 undo_task = "مهمة سطح المكتب {} لا تُتراجع تلقائيًا (نسخها الاحتياطية في ‎~/.local/state)"
+
+# default apps by role (roles.toml)
+role_default = "{}: يصبح {} هو الافتراضي"
+once_installed = "{} (بعد تثبيته)"
+role_default_wrong = "{} (المطلوب تغييره: {})"
+kept = "يبقى"
+kept_needed = "تحتاجه {}"
+kept_flatpak = "تطبيق Flatpak (أزله من أدوات Flatpak)"
+kept_webapp = "تطبيق ويب"
+stays_installed = "{} يبقى مثبّتًا: الحزمة {} تعتمد عليه"

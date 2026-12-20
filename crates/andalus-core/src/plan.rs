@@ -855,7 +855,7 @@ packages = ["andalus-test-haruna"]
         assert_eq!(plan.pacman, ["andalus-test-termx"]);
         assert_eq!(plan.remove.len(), 1, "{plan}");
         assert_eq!(plan.remove[0].package, "andalus-test-konsole");
-        assert_eq!(plan.remove[0].reason, "replaced by TermX");
+        assert_eq!(plan.remove[0].reason.to_string(), "replaced by TermX");
         assert_eq!(plan.defaults.len(), 1, "one default per chosen role, none for the video role nobody chose");
         assert_eq!(plan.defaults[0].role, "terminal");
         assert!(matches!(&plan.defaults[0].action, Action::RoleDefault { app, .. } if app == "TermX"));
@@ -875,8 +875,8 @@ packages = ["andalus-test-haruna"]
         let plan = build(&prof, &cat, &[], &s).unwrap();
         assert!(plan.remove.is_empty(), "{plan}");
         assert_eq!(plan.kept.len(), 1);
-        assert_eq!((plan.kept[0].name.as_str(), plan.kept[0].reason.as_str()), ("Konsole", "kept"));
-        assert_eq!(plan.defaults[0].kept, ["Konsole"]);
+        assert_eq!((plan.kept[0].name.to_string(), plan.kept[0].reason.to_string()), ("Konsole".into(), "kept".into()));
+        assert_eq!(plan.defaults[0].kept.iter().map(Text::to_string).collect::<Vec<_>>(), ["Konsole"]);
         // without replace_defaults nothing is removed either, but the default still changes
         let prof = Profile { replace_defaults: false, ..role_profile(&["termx"]) };
         let plan = build(&prof, &cat, &[], &s).unwrap();
@@ -895,7 +895,7 @@ packages = ["andalus-test-haruna"]
         let plan = build(&prof, &cat, &[], &s).unwrap();
         assert_eq!(plan.defaults.len(), 1);
         assert!(matches!(&plan.defaults[0].action, Action::RoleDefault { app, .. } if app == "TermY"), "the user's pick");
-        assert_eq!(plan.remove.iter().filter(|r| r.reason == "replaced by TermY").count(), 1);
+        assert_eq!(plan.remove.iter().filter(|r| r.reason.to_string() == "replaced by TermY").count(), 1);
     }
 
     #[test]
@@ -905,7 +905,7 @@ packages = ["andalus-test-haruna"]
         s.packages.get_mut("andalus-test-meta").unwrap().depends = vec!["andalus-test-konsole".into()];
         let plan = build(&role_profile(&["termx"]), &cat, &[], &s).unwrap();
         assert!(plan.remove.is_empty(), "{plan}");
-        assert_eq!(plan.kept[0].reason, "needed by andalus-test-meta");
+        assert_eq!(plan.kept[0].reason.to_string(), "needed by andalus-test-meta");
         assert_eq!(plan.warnings.len(), 1);
     }
 

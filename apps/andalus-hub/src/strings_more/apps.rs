@@ -4,7 +4,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("preset.andalus", "Andalus", "أندلس"),
     ("andalus.title", "Andalus", "أندلس"),
     ("andalus.badge", "Like the Andalus PC", "مثل حاسوب أندلس"),
-    ("andalus.apps_d", "The {} apps of the Andalus reference PC, plus Free Download Manager.", "تطبيقات حاسوب أندلس المرجعي ({})، ومعها Free Download Manager."),
+    ("andalus.apps_d", "The {} apps of the Andalus reference PC plus Free Download Manager, with Brave hardened as there.", "تطبيقات حاسوب أندلس المرجعي ({}) ومعها Free Download Manager، ومتصفح Brave محصّنًا كما هناك."),
     ("andalus.gaming_d", "The reference PC's gaming setup: Steam, Proton, Heroic, Lutris, MangoHud and more ({} apps, {} settings).", "إعداد الألعاب في الحاسوب المرجعي: Steam وProton وHeroic وLutris وMangoHud وغيرها (التطبيقات: {}، الإعدادات: {})."),
     ("andalus.system_d", "The system settings of the Andalus reference PC ({} settings).", "إعدادات النظام في حاسوب أندلس المرجعي (عددها {})."),
     ("andalus.desktop_d", "The complete Andalus desktop: Noctalia, the Andalus look, shortcuts, Andalus Studio and the wallpapers ({} items).", "سطح مكتب أندلس كاملًا: Noctalia ومظهر أندلس والاختصارات وAndalus Studio والخلفيات (العناصر: {})."),
