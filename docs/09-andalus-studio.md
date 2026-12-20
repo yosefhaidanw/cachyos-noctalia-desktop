@@ -337,10 +337,12 @@ ext-session-lock, which KWin lacks. Only its look changes:
 
 - The **Mond clock**: the weekday in FN Octahedron, letter-spaced; the date and `- HH:MM -` in
   Poppins. The fonts are bundled in the package (`fonts/`, SIL OFL 1.1, licences included).
+- **Locking:** the weekday "tracks in" (its letter spacing closes from wide to Mond's while it
+  fades in), then the date and the time rise into place.
 - **Idle** (before you touch anything): only the clock, large and centred, over the wallpaper with
   a soft vignette.
 - **Prompt** (any key or click): the wallpaper blurs and dims (frosted glass). The clock rises and
-  shrinks to the top. The avatar appears in a 120 px circle with a fine light ring and a soft
+  shrinks to the top. The avatar rises and grows into place, then the field follows. The avatar appears in a 120 px circle with a fine light ring and a soft
   shadow, with your name in Inter Display.
 - **Password:** a glass pill. Each typed character appears as a dot that pops in. While the
   password is checked the dots breathe. A wrong password tints the pill's edge red and shakes the

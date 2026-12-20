@@ -22,6 +22,7 @@ AndalusSessionScreen {
     property alias passwordInputVisible: passwordLayout.visible
     readonly property alias mainPasswordBox: passwordBox
     property bool lockScreenUiVisible: false
+    revealed: lockScreenUiVisible
     property alias showPassword: passwordBox.showPassword
 
     //the y position that should be ensured visible when the on screen keyboard is visible

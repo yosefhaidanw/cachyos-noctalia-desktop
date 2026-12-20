@@ -61,6 +61,9 @@ FocusScope {
 
     property real fontSize: Kirigami.Theme.defaultFont.pointSize + 2
     property string capsLockText: ""
+    // Andalus: true while the prompt is shown; the avatar and the field rise into place, one after
+    // the other
+    property bool revealed: true
 
     /*
      * The item used to indicate the type of authentication required, e.g. a password or fingerprint icon.
@@ -93,6 +96,16 @@ FocusScope {
         fontSize: root.fontSize
         // bubble up the signal
         onUserSelected: root.userSelected()
+        transform: [
+            Translate { y: root.revealed ? 0 : 34; Behavior on y { NumberAnimation { duration: 560; easing.type: Easing.OutCubic } } },
+            Scale {
+                origin.x: userListView.width / 2
+                origin.y: userListView.height / 2
+                xScale: root.revealed ? 1 : 0.9
+                yScale: xScale
+                Behavior on xScale { NumberAnimation { duration: 560; easing.type: Easing.OutCubic } }
+            }
+        ]
     }
 
     //goal is to show the prompts, in ~16 grid units high, then the action buttons
@@ -100,6 +113,10 @@ FocusScope {
     //ui is constrained to 16 grid units wide, or the screen
     ColumnLayout {
         id: prompts
+        transform: Translate {
+            y: root.revealed ? 0 : 56
+            Behavior on y { NumberAnimation { duration: 720; easing.type: Easing.OutQuint } }
+        }
         anchors.top: parent.verticalCenter
         anchors.topMargin: Kirigami.Units.largeSpacing
         anchors.left: parent.left
