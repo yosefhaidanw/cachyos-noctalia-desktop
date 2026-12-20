@@ -111,8 +111,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let d = widgets::action_row(tr("done.desktop"), tr("done.desktop_d"));
         d.add_prefix(&gtk::Image::from_icon_name("preferences-desktop-appearance-symbolic"));
         let b = widgets::row_button(tr("done.open"));
-        b.connect_clicked(|_| {
-            let _ = std::process::Command::new("andalus-desktop").spawn();
+        let w = Rc::downgrade(st);
+        b.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                widgets::launch(&st, "andalus-desktop");
+            }
         });
         d.add_suffix(&b);
         d.set_activatable_widget(Some(&b));

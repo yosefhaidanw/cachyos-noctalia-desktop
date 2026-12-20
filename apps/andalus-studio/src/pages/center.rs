@@ -16,12 +16,12 @@ pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
         let total_apps = ctx.cat.apps.len();
         let have_apps = ctx.cat.apps.iter().filter(|a| ctx.installed.contains_key(&a.id)).count();
         let applied = ctx.tweaks.iter().filter(|t| ctx.state(&t.id) == TState::Applied).count();
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        row.set_homogeneous(true);
-        row.append(&widgets::stat(&format!("{have_apps} / {total_apps}"), tr("dash.apps")));
-        row.append(&widgets::stat(&format!("{applied} / {}", ctx.tweaks.len()), tr("dash.tweaks")));
-        row.append(&widgets::stat(&ctx.sys.packages.len().to_string(), tr("dash.packages")));
-        row.append(&widgets::stat(&ctx.sys.flatpaks.len().to_string(), tr("dash.flatpaks")));
+        let row = widgets::stats(&[
+            (format!("{have_apps} / {total_apps}"), tr("dash.apps")),
+            (format!("{applied} / {}", ctx.tweaks.len()), tr("dash.tweaks")),
+            (ctx.sys.packages.len().to_string(), tr("dash.packages")),
+            (ctx.sys.flatpaks.len().to_string(), tr("dash.flatpaks")),
+        ]);
         body.append(&row);
 
         // profile status
@@ -166,12 +166,12 @@ fn confirm_undo(st: &Rc<Studio>, run: String) {
     st.spawn(async move {
         let r = run.clone();
         let u = engine::bg(move || apply::plan_undo(&r)).await;
-        let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("• {}", o.describe())).collect();
-        lines.extend(u.user.iter().map(|e| format!("• {} {} → {}", kind_name(&e.kind), e.key, e.before.clone().unwrap_or_else(|| "–".into()))));
+        let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("• {}", widgets::ltr(&o.describe()))).collect();
+        lines.extend(u.user.iter().map(|e| format!("• {} {} → {}", kind_name(&e.kind), widgets::ltr(&e.key), widgets::ltr(e.before.as_deref().unwrap_or("–")))));
         let nothing = u.job.ops.is_empty() && u.user.is_empty();
         let mut body = if nothing { tr("hist.undo_nothing").to_string() } else { lines.join("\n") };
         if !u.not_undone.is_empty() {
-            body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("· {n}")).collect::<Vec<_>>().join("\n")));
+            body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("· {}", widgets::ltr(n))).collect::<Vec<_>>().join("\n")));
         }
         if !u.job.ops.is_empty() {
             body.push_str(&format!("\n\n{}", tr("rev.confirm_pw")));
@@ -232,11 +232,11 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             ex.add_suffix(&b);
             for e in entries {
                 let before = match &e.before {
-                    Some(v) if e.kind.ends_with("file") => trf("hist.backup", &[v]),
-                    Some(v) => trf("hist.before", &[v]),
+                    Some(v) if e.kind.ends_with("file") => trf("hist.backup", &[&widgets::ltr(v)]),
+                    Some(v) => trf("hist.before", &[&widgets::ltr(v)]),
                     None => tr("hist.before_none").to_string(),
                 };
-                let row = widgets::action_row(&format!("{} · {}", kind_name(&e.kind), e.key), &before);
+                let row = widgets::action_row(&format!("{} · {}", kind_name(&e.kind), widgets::ltr(&e.key)), &before);
                 ex.add_row(&row);
             }
             g.add(&ex);

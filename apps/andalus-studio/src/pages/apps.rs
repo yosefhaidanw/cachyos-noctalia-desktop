@@ -84,7 +84,8 @@ impl Ui {
         let more = self.more.is_active() || !q.is_empty();
         let mut vis = vec![false; self.groups.len()];
         for r in &self.rows {
-            let show = (more || !r.extra) && (q.is_empty() || r.hay.contains(q));
+            // a chosen (or installed) app stays visible even when it is one of the "more" apps
+            let show = (more || !r.extra || r.check.is_active()) && (q.is_empty() || r.hay.contains(q));
             r.row.set_visible(show);
             if show {
                 vis[r.group] = true;
@@ -183,6 +184,12 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
             check.update_property(&[gtk::accessible::Property::Label(&a.name)]);
             row.add_suffix(&check);
             row.set_activatable_widget(Some(&check));
+            // the control center removes packages only: a Flatpak or web app stays (for now)
+            if mode == Mode::Center && matches!(ctx.installed.get(&a.id), Some(&"flatpak") | Some(&"webapp")) {
+                check.set_sensitive(false);
+                row.set_activatable(false);
+                row.set_tooltip_text(Some(tr("capps.no_remove")));
+            }
             if !a.notes.is_empty() {
                 row.set_tooltip_text(Some(&a.notes));
             }
@@ -352,6 +359,7 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
                 let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
                 st.ch.borrow_mut().set_preset(&c, &id, b.is_active());
                 u.sync_checks(&st);
+                u.filter();
                 u.update_counter(&st, &c);
                 refresh_removals(&st, &c, &u);
             });

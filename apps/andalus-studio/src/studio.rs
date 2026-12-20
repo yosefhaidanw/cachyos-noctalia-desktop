@@ -257,6 +257,15 @@ impl Studio {
             self.toast(tr("toast.busy"));
             return;
         }
+        if mode != self.mode.get() {
+            // a new run of the wizard (or the control center after it) starts clean: no earlier
+            // result locks the step list, no earlier plan or apply view is reused
+            self.pending.replace(None);
+            self.plan.replace(None);
+            self.apply.replace(None);
+            self.result.replace(None);
+            self.max_step.set(0);
+        }
         self.mode.set(mode);
         self.rebuild_to(page);
     }
@@ -409,10 +418,6 @@ impl Studio {
                 st.do_next();
             }
         });
-        if wizard {
-            // Enter on a control that does nothing else moves on, like a classic installer
-            self.win.set_default_widget(Some(&next));
-        }
         let content = adw::ToolbarView::new();
         content.add_top_bar(&head);
         content.set_content(Some(&toast));
@@ -459,6 +464,9 @@ impl Studio {
             sh.next.set_visible(wizard);
             sh.next.add_css_class("suggested-action");
             sh.next.remove_css_class("destructive-action");
+            // Enter on a control that does nothing else moves on, like a classic installer; never
+            // towards an apply: on Review the Apply button itself has to be pressed
+            self.win.set_default_widget(if wizard && page != "review" { Some(&sh.next) } else { None });
             let i = STEPS.iter().position(|s| *s == page);
             sh.back.set_visible(wizard && i.is_some_and(|i| i > 0));
             sh.bar.set_visible(wizard || matches!(page, "review" | "apply" | "done"));
@@ -493,6 +501,15 @@ impl Studio {
                         } else {
                             b.add_css_class("locked");
                         }
+                        // only the steps a click can open react to the pointer (the rule of
+                        // connect_row_activated: up to Review, not from Apply / Done or after them)
+                        let open = idx != cur
+                            && idx <= self.max_step.get()
+                            && idx <= 7
+                            && !matches!(page, "apply" | "done")
+                            && !self.running.get()
+                            && self.result.borrow().is_none();
+                        r.set_activatable(open);
                     }
                 } else if p == page {
                     sh.list.select_row(Some(r));

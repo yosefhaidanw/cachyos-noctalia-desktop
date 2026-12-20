@@ -15,7 +15,8 @@ pub struct Choices {
 
 impl Choices {
     /// Defaults: the Essentials preset, the reference machine's system settings, drivers when
-    /// chwd has something to add. The Andalus desktop stays off until the user turns it on.
+    /// chwd has something to add. The Andalus desktop stays off until the user turns it on, and
+    /// the gaming tweaks until the Gamer preset is chosen.
     pub fn init_from(&mut self, ctx: &Ctx, presets: &[String]) {
         if self.init {
             return;
@@ -27,9 +28,11 @@ impl Choices {
                 self.set_preset(ctx, &p, true);
             }
         }
+        // gaming (LACT, ntsync, MangoHud…) is optional: its tweaks come with the Gamer preset
+        let gamer = self.presets.contains("gamer");
         for t in &ctx.reference_tweaks {
             if let Some(tw) = ctx.tweak(t) {
-                if !Ctx::is_desktop(tw) {
+                if !Ctx::is_desktop(tw) && (gamer || !Ctx::is_gaming(tw)) {
                     self.tweaks.insert(t.clone());
                 }
             }

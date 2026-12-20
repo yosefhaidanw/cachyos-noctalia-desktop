@@ -35,24 +35,42 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         list.add_css_class("tile");
         adds(st, ctx, &list);
         body.append(&list);
+
+        let tws = ctx.gaming_tweaks();
+        let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let fill = {
+            let (w, c, h) = (Rc::downgrade(st), ctx.clone(), holder.clone());
+            move || {
+                let Some(st) = w.upgrade() else { return };
+                widgets::clear(&h);
+                h.append(&tweakrow::list(&st, &c, &c.gaming_tweaks(), RowMode::Choose, Rc::new(|| {})));
+            }
+        };
+        if !tws.is_empty() {
+            let g = widgets::group(tr("game.tweaks"), tr("game.tweaks_d"));
+            fill();
+            g.add(&holder);
+            body.append(&g);
+        }
         let w = Rc::downgrade(st);
         let c = ctx.clone();
         let l2 = list.clone();
         r.connect_active_notify(move |r| {
             if let Some(st) = w.upgrade() {
-                st.ch.borrow_mut().set_preset(&c, "gamer", r.is_active());
+                let on = r.is_active();
+                st.ch.borrow_mut().set_preset(&c, "gamer", on);
+                // the gaming tweaks follow the preset (each can still be switched on its own)
+                for t in c.gaming_tweaks() {
+                    if c.state(&t.id) != crate::engine::TState::Applied {
+                        st.ch.borrow_mut().set_tweak(&t.id, on);
+                    }
+                }
                 adds(&st, &c, &l2);
+                fill();
             }
         });
         if ctx.cat.preset("gamer").is_none() {
             r.set_sensitive(false);
-        }
-
-        let tws = ctx.gaming_tweaks();
-        if !tws.is_empty() {
-            let g = widgets::group(tr("game.tweaks"), tr("game.tweaks_d"));
-            g.add(&tweakrow::list(st, ctx, &tws, RowMode::Choose, Rc::new(|| {})));
-            body.append(&g);
         }
 
         let tips = widgets::group(tr("game.tips"), "");

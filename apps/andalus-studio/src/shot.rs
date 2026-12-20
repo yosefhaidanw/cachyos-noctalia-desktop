@@ -9,6 +9,8 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
     let start = Instant::now();
     let idle_since = std::cell::Cell::new(None::<Instant>);
     let st = st.clone();
+    // the real pointer may rest over the window while it is shown: no hover states in the picture
+    st.win.set_can_target(false);
     glib::timeout_add_local(Duration::from_millis(200), move || {
         let now = Instant::now();
         if st.is_busy() {

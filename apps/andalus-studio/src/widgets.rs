@@ -193,15 +193,40 @@ pub fn stat(value: &str, label_text: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
     b.add_css_class("tile");
     b.set_hexpand(true);
-    let v = label(value, &["stat-value"]);
-    // figures such as "+24 −0" or "50 / 185" read left to right in Arabic too
+    // figures such as "+24 −0" or "50 / 185" read left to right in Arabic too (the label's
+    // direction, and a left-to-right isolate U+2066 … U+2069 around the text)
+    let v = label(&format!("\u{2066}{value}\u{2069}"), &["stat-value"]);
     v.set_direction(gtk::TextDirection::Ltr);
     v.set_xalign(if crate::i18n::is_arabic() { 1.0 } else { 0.0 });
+    // never cut a figure: a narrow window puts the tiles on two lines instead (see `stats`)
     v.set_wrap(false);
-    v.set_ellipsize(gtk::pango::EllipsizeMode::End);
     b.append(&v);
     b.append(&label(label_text, &["stat-label"]));
     b
+}
+
+/// A row of `stat` tiles of equal width; a narrow window shows them two by two instead of cutting
+/// the figures (the tiles go in pairs, and the pairs wrap).
+pub fn stats(items: &[(String, &str)]) -> gtk::FlowBox {
+    let f = gtk::FlowBox::new();
+    f.set_homogeneous(true);
+    f.set_selection_mode(gtk::SelectionMode::None);
+    f.set_min_children_per_line(1);
+    f.set_max_children_per_line(2);
+    f.set_column_spacing(12);
+    f.set_row_spacing(12);
+    for pair in items.chunks(2) {
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        b.set_homogeneous(true);
+        for (v, l) in pair {
+            b.append(&stat(v, l));
+        }
+        let child = gtk::FlowBoxChild::new();
+        child.set_focusable(false);
+        child.set_child(Some(&b));
+        f.append(&child);
+    }
+    f
 }
 
 /// A compact button for the end of a row.
@@ -220,8 +245,14 @@ pub fn pill_button(text: &str, suggested: bool) -> gtk::Button {
     b
 }
 
+/// A run id (Unix seconds) as a local date; computed here, not by running `date` on the UI thread.
 pub fn date(secs: &str) -> String {
-    andalus_core::system::output("date", &["-d", &format!("@{secs}"), "+%Y-%m-%d %H:%M"], 2).map(|s| s.trim().to_string()).unwrap_or_else(|| secs.to_string())
+    secs.parse::<i64>()
+        .ok()
+        .and_then(|t| glib::DateTime::from_unix_local(t).ok())
+        .and_then(|d| d.format("%Y-%m-%d %H:%M").ok())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| secs.to_string())
 }
 
 pub fn clear(b: &gtk::Box) {
@@ -233,4 +264,27 @@ pub fn clear(b: &gtk::Box) {
 /// The text of a category: translated when the string table knows it, else the data's name.
 pub fn cat_name(id: &str, fallback: &str) -> String {
     crate::i18n::try_tr(&format!("cat.{id}")).map(str::to_string).unwrap_or_else(|| fallback.to_string())
+}
+
+/// Start another program (the kernel manager, Andalus Desktop) without waiting for it; a failure
+/// is shown as a toast. The child is reaped on a thread so it does not linger as a zombie.
+pub fn launch(st: &crate::studio::Studio, prog: &str) {
+    match std::process::Command::new(prog).spawn() {
+        Ok(mut c) => {
+            std::thread::spawn(move || {
+                let _ = c.wait();
+            });
+        }
+        Err(e) => st.toast(&format!("{prog}: {e}")),
+    }
+}
+
+/// Technical text (a path, a unit, "53317|tcp|192.168.1.0/24") kept left to right inside Arabic
+/// sentences: a left-to-right isolate (U+2066 … U+2069). Unchanged in English.
+pub fn ltr(text: &str) -> String {
+    if crate::i18n::is_arabic() {
+        format!("\u{2066}{text}\u{2069}")
+    } else {
+        text.to_string()
+    }
 }

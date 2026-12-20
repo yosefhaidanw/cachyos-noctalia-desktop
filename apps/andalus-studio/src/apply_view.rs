@@ -126,6 +126,11 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                 let reviewed = st2.plan.borrow_mut().take();
                 let plan = match reviewed {
                     Some(p) => p,
+                    // only the simulation may play a plan nobody reviewed (`--page apply`)
+                    None if st2.fake.is_none() => {
+                        v2.fail_early(&st2, tr("apply.not_reviewed"));
+                        return;
+                    }
                     None => match crate::engine::plan(&ctx, profile.clone()).await {
                         Ok(p) => p,
                         Err(e) => {
@@ -219,9 +224,11 @@ impl ApplyView {
 
     /// The bottom bar for this page: no Back while it runs; Continue once finished.
     pub fn update_nav(&self, st: &Rc<Studio>) {
-        st.show_back(false);
+        // Back only when nothing ran (the plan could not be prepared); Continue once finished
+        let early = self.finished.get() && st.result.borrow().is_none();
+        st.show_back(early);
         st.set_next(tr("nav.continue"), "suggested");
-        st.next_sensitive(self.finished.get());
+        st.next_sensitive(self.finished.get() && !early);
         st.on_next({
             let w = Rc::downgrade(st);
             move || {
@@ -236,7 +243,9 @@ impl ApplyView {
         self.headline.set_label(msg);
         self.finished.set(true);
         st.running.set(false);
-        st.next_sensitive(false);
+        if *st.page.borrow() == "apply" {
+            self.update_nav(st);
+        }
     }
 
     fn start(self: &Rc<Self>, st: &Rc<Studio>, task: Task) {

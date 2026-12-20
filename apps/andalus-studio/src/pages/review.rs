@@ -102,13 +102,13 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
     } else {
         // summary
         let pk_add = plan.pacman.len() + plan.aur.len() + plan.flatpak.len();
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        row.set_homogeneous(true);
+        let row = widgets::stats(&[
+            (plan.apps.len().to_string(), tr("rev.s_apps")),
+            (format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")),
+            (plan.tweaks.len().to_string(), tr("rev.s_settings")),
+            ((if plan.needs_root() { tr("rev.pw_once") } else { tr("rev.pw_none") }).to_string(), tr("rev.s_password")),
+        ]);
         row.add_css_class("plan-summary");
-        row.append(&widgets::stat(&plan.apps.len().to_string(), tr("rev.s_apps")));
-        row.append(&widgets::stat(&format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")));
-        row.append(&widgets::stat(&plan.tweaks.len().to_string(), tr("rev.s_settings")));
-        row.append(&widgets::stat(if plan.needs_root() { tr("rev.pw_once") } else { tr("rev.pw_none") }, tr("rev.s_password")));
         body.append(&row);
         if plan.needs_root() && !ctx.helper {
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -219,10 +219,13 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         st.next_sensitive(!blocked);
         let w = Rc::downgrade(st);
         let needs_root = plan.needs_root();
-        let summary = trf("rev.confirm_d", &[&pk_add, &plan.remove.len(), &plan.tweaks.len()]);
+        let (n_aur, n_remove, n_settings) = (plan.aur.len(), plan.remove.len(), plan.tweaks.len());
         st.on_next(move || {
             let Some(st) = w.upgrade() else { return };
-            let body = if needs_root { format!("{summary}\n\n{}", tr("rev.confirm_pw")) } else { summary.clone() };
+            // the AUR switch may have been turned off after the plan was shown
+            let add = if st.ch.borrow().skip_aur { pk_add - n_aur } else { pk_add };
+            let summary = trf("rev.confirm_d", &[&add, &n_remove, &n_settings]);
+            let body = if needs_root { format!("{summary}\n\n{}", tr("rev.confirm_pw")) } else { summary };
             let d = adw::AlertDialog::new(Some(tr("rev.confirm")), Some(&body));
             d.add_response("cancel", tr("common.cancel"));
             d.add_response("apply", tr("rev.apply"));
@@ -270,6 +273,8 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page("view-list-bullet-symbolic", tr("rev.title"), tr("rev.sub"));
+    // a plan from an earlier visit is never applied: only the one this page shows
+    *st.plan.borrow_mut() = None;
     st.next_sensitive(false);
     if st.mode.get() == Mode::Wizard {
         st.set_next(tr("rev.apply"), "suggested");

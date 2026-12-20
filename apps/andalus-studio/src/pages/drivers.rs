@@ -80,8 +80,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         r.add_prefix(&gtk::Image::from_icon_name("applications-system-symbolic"));
         if have("cachyos-kernel-manager") {
             let b = widgets::row_button(tr("drv.kernel_manager"));
-            b.connect_clicked(|_| {
-                let _ = std::process::Command::new("cachyos-kernel-manager").spawn();
+            let w = Rc::downgrade(st);
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    widgets::launch(&st, "cachyos-kernel-manager");
+                }
             });
             r.add_suffix(&b);
         }

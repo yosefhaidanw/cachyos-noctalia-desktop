@@ -70,8 +70,13 @@ mod tests {
     fn every_used_key_exists() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut missing = vec![];
-        for e in std::fs::read_dir(&dir).unwrap().flatten() {
-            let p = e.path();
+        // src/ and src/pages/
+        let mut files: Vec<std::path::PathBuf> = vec![];
+        for d in [dir.clone(), dir.join("pages")] {
+            files.extend(std::fs::read_dir(&d).unwrap().flatten().map(|e| e.path()));
+        }
+        assert!(files.iter().any(|p| p.ends_with("pages/review.rs")), "the pages were not scanned");
+        for p in files {
             if p.extension().is_none_or(|x| x != "rs") || p.ends_with("strings.rs") {
                 continue;
             }
