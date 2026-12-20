@@ -49,7 +49,7 @@ chk "no synthetic bold on display fonts"  "! fc-match -v 'Smooch:bold' | grep -q
 chk "Andalus lock screen package"         "[ -s ~/.local/share/plasma/shells/org.kde.plasma.desktop.andalus/contents/lockscreen/MondClock.qml ]"
 chk "lock screen restyle (Andalus fader)"  "[ -s ~/.local/share/plasma/shells/org.kde.plasma.desktop.andalus/contents/lockscreen/AndalusFader.qml ]"
 chk "Andalus Studio icon"                 "[ -s ~/.local/share/icons/hicolor/scalable/apps/andalus-studio.svg ]"
-chk "Mond is the second layout"           "[ \"\$(andalus-studio layout list | sed -n 2p | awk '{print \$1}')\" = mond ]"
+chk "Mond is the second layout"           "[ \"\$(andalus-studio layout list | sed -n 2p | tr -d '*' | awk '{print \$1}')\" = mond ]"
 chk "pw-record (Music visual)"            "command -v pw-record"
 chk "lock screen selected for KWin"       "systemctl --user show plasma-kwin_wayland.service -p Environment | grep -q org.kde.plasma.desktop.andalus"
 chk "plasmashell uses the stock shell"    "! grep -q '^ShellPackage' ~/.config/plasmashellrc 2>/dev/null"
