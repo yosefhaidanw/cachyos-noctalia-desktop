@@ -7,7 +7,17 @@ fn repo_data() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
 }
 
+static FORCED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Pin the data directory (the root helper uses `/usr/share/andalus`, whatever the environment says).
+pub fn force_dir(p: PathBuf) {
+    let _ = FORCED.set(p);
+}
+
 pub fn dir() -> PathBuf {
+    if let Some(p) = FORCED.get() {
+        return p.clone();
+    }
     if let Some(v) = std::env::var_os("ANDALUS_DATA").filter(|v| !v.is_empty()) {
         return PathBuf::from(v);
     }
@@ -22,6 +32,9 @@ pub fn dir() -> PathBuf {
 /// repository (so `system/etc/keyd/default.conf` works), or the data dir itself when installed.
 pub fn files_root() -> PathBuf {
     let d = dir();
+    if d.join("system").is_dir() {
+        return d;
+    }
     match d.parent() {
         Some(p) if p.join("system").is_dir() => p.to_path_buf(),
         _ => d,

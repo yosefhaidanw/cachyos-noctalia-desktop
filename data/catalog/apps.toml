@@ -24,8 +24,8 @@
 #   requires               APP ids auto-selected with this one
 #   proprietary            true for closed-source / non-free software
 #   license                SPDX-ish short license string
-#   post_install_root      commands run once as root (pkexec) after install; $USER = invoking user
-#   post_install_user      commands run once as the user after install
+#   setup                  typed actions applied right after the app is installed (same types as
+#                          data/tweaks: service, group_add, ufw_allow, ufw_enable, file, default_app, ...)
 #   notes                  caveats shown in an info tooltip
 #   verified               false if any package name could not be verified locally
 
@@ -37,7 +37,7 @@ target = "cachyos"
 required = ["id", "name", "description", "category", "source", "recommended"]
 sources = ["repo", "aur", "flatpak", "webapp", "meta"]
 install_order = ["repo", "aur", "flatpak", "webapp"]  # batch: one pacman txn, one paru txn, one flatpak txn
-optional = ["icon", "packages.pacman", "packages.repo", "packages.aur", "packages.flatpak", "packages.apt", "webapp.url", "installed_on_reference", "replaces", "conflicts", "requires", "proprietary", "license", "post_install_root", "post_install_user", "notes", "verified", "tags"]
+optional = ["icon", "packages.pacman", "packages.repo", "packages.aur", "packages.flatpak", "packages.apt", "webapp.url", "installed_on_reference", "replaces", "conflicts", "requires", "proprietary", "license", "setup", "notes", "verified", "tags"]
 
 # ---------------------------------------------------------------------------
 # Categories
@@ -446,7 +446,7 @@ installed_on_reference = true
 replaces = ["dolphin"]
 license = "GPL-2.0"
 notes = "Reference uses Thunar instead of Dolphin. Set as default via xdg-mime inode/directory. Removing dolphin is optional - some KDE dialogs reference it."
-post_install_user = ["xdg-mime default thunar.desktop inode/directory"]
+setup = [{ type = "default_app", desktop = "thunar.desktop", mime = "inode/directory" }]
 
 [[app]]
 id = "dolphin"
@@ -1037,7 +1037,7 @@ recommended = true
 installed_on_reference = false
 license = "BSD-3-Clause"
 notes = "gamemode installed on reference; lib32-gamemode is the 32-bit addition. Use 'gamemoderun %command%' in Steam. CachyOS ananicy-cpp + scx already cover much of this."
-post_install_root = ["usermod -aG gamemode $USER"]
+setup = [{ type = "group_add", group = "gamemode" }]
 
 [[app]]
 id = "mangohud"
@@ -1216,8 +1216,8 @@ recommended = true
 installed_on_reference = true
 conflicts = ["corectrl"]
 license = "MIT"
-post_install_root = ["systemctl enable --now lactd.service"]
 notes = "Flatpak cannot run the root daemon - prefer the repo package. Overclocking needs amdgpu.ppfeaturemask kernel param (LACT offers to set it)."
+setup = [{ type = "service", unit = "lactd.service", state = "enabled" }]
 
 [[app]]
 id = "corectrl"
@@ -1245,7 +1245,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-post_install_root = ["systemctl enable --now coolercontrold.service"]
+setup = [{ type = "service", unit = "coolercontrold.service", state = "enabled" }]
 
 [[app]]
 id = "openrgb"
@@ -1261,7 +1261,7 @@ recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
 notes = "SMBus devices (RAM/motherboard) need the i2c-dev module."
-post_install_root = ["echo i2c-dev > /etc/modules-load.d/i2c-dev.conf"]
+setup = [{ type = "file", path = "/etc/modules-load.d/i2c-dev.conf", source = "system/etc/modules-load.d/i2c-dev.conf" }]
 
 [[app]]
 id = "controllers"
@@ -1305,12 +1305,12 @@ packages.repo = "cachyos"
 recommended = false
 installed_on_reference = false
 license = "LGPL-3.0"
-post_install_user = ["systemctl --user enable --now opentabletdriver.service"]
 notes = "KDE's built-in tablet KCM is enough for Wacom; use OTD for other brands or osu!."
 
 # ---------------------------------------------------------------------------
 # Development
 # ---------------------------------------------------------------------------
+setup = [{ type = "service", unit = "opentabletdriver.service", state = "enabled", user = true }]
 [[app]]
 id = "vscode"
 name = "Visual Studio Code"
@@ -1397,8 +1397,8 @@ recommended = false
 installed_on_reference = false
 conflicts = []
 license = "Apache-2.0"
-post_install_root = ["systemctl enable --now docker.socket", "usermod -aG docker $USER"]
 notes = "docker group = root-equivalent. Podman is the rootless alternative."
+setup = [{ type = "service", unit = "docker.socket", state = "enabled" }, { type = "group_add", group = "docker" }]
 
 [[app]]
 id = "podman"
@@ -1612,8 +1612,8 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-post_install_root = ["systemctl enable --now ufw.service", "ufw default deny incoming", "ufw allow 1714:1764/udp", "ufw allow 1714:1764/tcp", "ufw --force enable"]
 notes = "ufw-extras adds app profiles. Rules open only the KDE Connect ports; LocalSend adds 53317 in its own post-install."
+setup = [{ type = "service", unit = "ufw.service", state = "enabled" }, { type = "ufw_allow", ports = "1714:1764", proto = "udp", from = "lan" }, { type = "ufw_allow", ports = "1714:1764", proto = "tcp", from = "lan" }, { type = "ufw_enable" }]
 
 [[app]]
 id = "flatpak-tools"
@@ -1703,7 +1703,7 @@ packages.aur = ["mullvad-vpn-bin"]
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-post_install_root = ["systemctl enable --now mullvad-daemon.service"]
+setup = [{ type = "service", unit = "mullvad-daemon.service", state = "enabled" }]
 
 [[app]]
 id = "tailscale"
@@ -1717,8 +1717,8 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "BSD-3-Clause"
-post_install_root = ["systemctl enable --now tailscaled.service"]
 notes = "Run 'tailscale up' to log in; KTailctl (AUR) adds a Plasma tray."
+setup = [{ type = "service", unit = "tailscaled.service", state = "enabled" }]
 
 [[app]]
 id = "vpn-plugins"
@@ -1765,7 +1765,7 @@ installed_on_reference = true
 replaces = ["localsend-bin"]
 license = "Apache-2.0"
 notes = "Reference has AUR localsend-bin; the cachyos repo now ships 'localsend' - migrate to avoid AUR builds. Open port 53317 TCP/UDP in UFW."
-post_install_root = ["ufw allow 53317"]
+setup = [{ type = "ufw_allow", ports = "53317", proto = "any", from = "lan" }]
 
 [[app]]
 id = "syncthing"
@@ -1780,8 +1780,8 @@ packages.flatpak = "io.github.martchus.syncthingtray"
 recommended = false
 installed_on_reference = false
 license = "MPL-2.0"
-post_install_user = ["systemctl --user enable --now syncthing.service"]
 notes = "'syncthingtray-qt6' does not exist; the Qt6 build is plain 'syncthingtray'."
+setup = [{ type = "service", unit = "syncthing.service", state = "enabled", user = true }]
 
 [[app]]
 id = "rclone"
@@ -2017,8 +2017,8 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "GPL-2.0"
-post_install_root = ["systemctl enable --now libvirtd.socket", "usermod -aG libvirt $USER", "virsh net-autostart default"]
-notes = "On Btrfs, disable CoW for /var/lib/libvirt/images (chattr +C). Recommended over VirtualBox."
+notes = "On Btrfs, disable CoW for /var/lib/libvirt/images (chattr +C). Recommended over VirtualBox. After installing, run as root: virsh net-autostart default."
+setup = [{ type = "service", unit = "libvirtd.socket", state = "enabled" }, { type = "group_add", group = "libvirt" }]
 
 [[app]]
 id = "gnome-boxes"
@@ -2048,7 +2048,7 @@ installed_on_reference = false
 conflicts = []
 license = "GPL-3.0"
 notes = "linux-cachyos needs virtualbox-host-dkms (virtualbox-host-modules-arch does not exist). Cannot run while KVM VMs are active; slower than KVM."
-post_install_root = ["usermod -aG vboxusers $USER"]
+setup = [{ type = "group_add", group = "vboxusers" }]
 
 [[app]]
 id = "waydroid"
@@ -2062,8 +2062,8 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-post_install_root = ["waydroid init", "systemctl enable --now waydroid-container.service"]
-notes = "linux-cachyos ships binder; first init downloads a LineageOS image."
+notes = "linux-cachyos ships binder; first init downloads a LineageOS image. After installing, run as root: waydroid init."
+setup = [{ type = "service", unit = "waydroid-container.service", state = "enabled" }]
 
 [[app]]
 id = "rustdesk"
@@ -2108,11 +2108,11 @@ packages.flatpak = "dev.lizardbyte.app.Sunshine"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-post_install_user = ["systemctl --user enable --now sunshine.service"]
 notes = "KMS capture needs: setcap cap_sys_admin+p $(readlink -f /usr/bin/sunshine). Uses VA-API encoding on AMD."
 # ---------------------------------------------------------------------------
 # AI tools
 # ---------------------------------------------------------------------------
+setup = [{ type = "service", unit = "sunshine.service", state = "enabled", user = true }]
 [[app]]
 id = "claude-desktop"
 name = "Claude Desktop"
@@ -2154,8 +2154,9 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-post_install_root = ["systemctl enable --now ollama.service"]
 notes = "ROCm is a multi-GB dependency; RDNA2+ GPUs supported (some need HSA_OVERRIDE_GFX_VERSION)."
+setup = [{ type = "service", unit = "ollama.service", state = "enabled" }]
+
 # ---------------------------------------------------------------------------
 # Presets
 # ---------------------------------------------------------------------------

@@ -70,10 +70,9 @@ pub struct App {
     pub proprietary: bool,
     #[serde(default)]
     pub license: String,
+    /// typed actions applied right after the app is installed (same types as tweaks)
     #[serde(default)]
-    pub post_install_root: Vec<String>,
-    #[serde(default)]
-    pub post_install_user: Vec<String>,
+    pub setup: Vec<crate::tweaks::Action>,
     #[serde(default)]
     pub notes: String,
     #[serde(default)]

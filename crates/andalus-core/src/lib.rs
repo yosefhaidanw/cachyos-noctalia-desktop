@@ -5,8 +5,10 @@
 //! read-only `check`), a probe of the installed system, and the [`plan::Plan`] that turns a
 //! profile into the list of changes that would be needed. Changes are made later by the restricted
 //! root helper (phase 3); nothing in this crate writes outside `~/.local/state/andalus`.
+pub mod apply;
 pub mod catalog;
 pub mod data;
+pub mod job;
 pub mod plan;
 pub mod profile;
 pub mod state;

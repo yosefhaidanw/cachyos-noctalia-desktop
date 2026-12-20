@@ -1,0 +1,423 @@
+//! The contract between the user side (`andalus`, the Studio GUI) and the root helper
+//! (`andalus-helper`, started through pkexec): a [`Job`] of typed [`RootOp`]s in, JSON-line
+//! [`Event`]s out.
+//!
+//! The helper trusts nothing in a job. [`RootOp::validate`] runs on both sides. It checks names
+//! against strict character sets, keeps a list of packages that are never removed, and only
+//! accepts private networks for firewall rules. File writes name a *tweak id and action index*:
+//! the helper looks the tweak up in its own root-owned data (`/usr/share/andalus`), so the content
+//! and the target path come from there, never from the caller. The target must also be in an
+//! allow-listed directory. There is no op that runs a command line or a script.
+use crate::tweaks::{Action, Tweak, UnitState};
+use crate::Result;
+use serde::{Deserialize, Serialize};
+use std::path::{Component, Path};
+
+/// Where the helper keeps copies of files it replaced (for undo). Root-owned.
+pub const BACKUP_DIR: &str = "/var/lib/andalus/backups";
+/// The only place the installed helper may live (polkit's exec.path points here).
+pub const HELPER_PATH: &str = "/usr/lib/andalus/andalus-helper";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum RootOp {
+    /// snapper snapshot of the root config (skipped when snapper or its config is missing)
+    Snapshot { description: String },
+    /// full system upgrade: `pacman -Syu` (never `-Sy` alone)
+    Upgrade,
+    /// `pacman -S --needed` from the enabled repositories
+    Install { packages: Vec<String> },
+    /// `pacman -Rns` (never a protected package)
+    Remove { packages: Vec<String> },
+    /// system-wide Flatpak apps from Flathub
+    Flatpak { apps: Vec<String> },
+    /// `chwd --autoconfigure` (CachyOS driver profiles for the detected hardware)
+    Drivers,
+    /// enable/disable/mask a system unit (and start/stop it)
+    Service { unit: String, state: UnitState },
+    /// write the file of tweak `tweak`, action number `index` (both looked up by the helper)
+    TweakFile { tweak: String, index: usize },
+    /// put back the copy saved in run `run` before `path` was replaced (`None` = it did not exist: remove)
+    RestoreFile { run: String, path: String, existed: bool },
+    /// power-profiles-daemon profile
+    PowerProfile { profile: String },
+    /// `ufw allow` from a private network
+    UfwAllow { ports: String, proto: String, from: String, comment: String },
+    /// `ufw --force enable`
+    UfwEnable,
+    /// `ufw delete allow` (undo of the above)
+    UfwDelete { ports: String, proto: String, from: String },
+    /// add the *calling* user (pkexec's PKEXEC_UID, not a name from the job) to a group
+    GroupAdd { group: String },
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Job {
+    /// run id (`<unix-time>`), names the backup directory
+    pub run: String,
+    pub ops: Vec<RootOp>,
+}
+
+/// Helper → caller, one JSON object per line on stdout.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+    Start { index: usize, total: usize, what: String },
+    Log { index: usize, line: String },
+    /// the state before a change, for undo (written to the user's journal by the caller)
+    Before { index: usize, kind: String, key: String, value: Option<String> },
+    Done { index: usize, ok: bool, skipped: bool, error: Option<String> },
+    Finished { ok: usize, failed: usize, skipped: usize },
+}
+
+/// Packages that a plan may never remove, whatever the profile says.
+const PROTECTED: &[&str] = &[
+    "base", "base-devel", "filesystem", "glibc", "bash", "coreutils", "systemd", "systemd-libs", "pacman",
+    "pacman-mirrorlist", "archlinux-keyring", "cachyos-keyring", "cachyos-mirrorlist", "cachyos-v3-mirrorlist",
+    "cachyos-v4-mirrorlist", "sudo", "polkit", "linux-firmware", "mkinitcpio", "dracut", "grub", "systemd-boot",
+    "limine", "refind", "efibootmgr", "btrfs-progs", "snapper", "networkmanager", "plasma-workspace",
+    "plasma-desktop", "kwin", "sddm", "plasma-login", "plasmalogin", "chwd", "mesa", "andalus-studio",
+];
+
+fn protected(pkg: &str) -> bool {
+    PROTECTED.contains(&pkg) || pkg == "linux" || (pkg.starts_with("linux-") && !pkg.starts_with("linux-tools"))
+        || pkg.starts_with("nvidia") || pkg.starts_with("amd-ucode") || pkg.starts_with("intel-ucode")
+}
+
+/// Arch package names: lowercase letters, digits and `@._+-`, not starting with `-` or `.`.
+pub fn valid_package(p: &str) -> bool {
+    !p.is_empty()
+        && p.len() <= 128
+        && !p.starts_with(['-', '.'])
+        && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"@._+-".contains(&b))
+}
+
+/// Flatpak application ids: reverse-DNS, at least three parts.
+pub fn valid_flatpak(id: &str) -> bool {
+    let parts: Vec<&str> = id.split('.').collect();
+    id.len() <= 255
+        && parts.len() >= 3
+        && parts.iter().all(|s| !s.is_empty() && !s.starts_with('-') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+}
+
+/// systemd unit names with a known suffix.
+pub fn valid_unit(u: &str) -> bool {
+    let ok_suffix = [".service", ".timer", ".socket", ".path", ".target", ".mount"].iter().any(|s| u.ends_with(s));
+    ok_suffix
+        && u.len() <= 200
+        && !u.starts_with(['-', '.'])
+        && u.bytes().all(|b| b.is_ascii_alphanumeric() || b"@_.:-\\".contains(&b))
+}
+
+/// Group names (useradd rules) from a short allow-list of groups that make sense for apps.
+pub fn valid_group(g: &str) -> bool {
+    ["gamemode", "video", "audio", "input", "plugdev", "uucp", "lp", "scanner", "libvirt", "kvm", "docker", "vboxusers", "wireshark", "adbusers"].contains(&g)
+}
+
+/// "53317", "1714:1764"
+pub fn valid_ports(p: &str) -> bool {
+    let nums: Vec<&str> = p.split(':').collect();
+    let parsed: Vec<u32> = nums.iter().filter_map(|n| (n.len() <= 5 && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| n.parse().ok()).flatten()).collect();
+    parsed.len() == nums.len() && (1..=2).contains(&parsed.len()) && parsed.iter().all(|&n| (1..=65535).contains(&n)) && (parsed.len() == 1 || parsed[0] < parsed[1])
+}
+
+/// A private IPv4 network in CIDR form: 10/8, 172.16/12, 192.168/16, prefix 8..32.
+pub fn private_cidr(c: &str) -> bool {
+    let Some((ip, len)) = c.split_once('/') else { return false };
+    let Ok(len) = len.parse::<u8>() else { return false };
+    let o: Vec<u8> = ip.split('.').filter_map(|x| (!x.is_empty() && x.len() <= 3).then(|| x.parse().ok()).flatten()).collect();
+    if o.len() != 4 || ip.split('.').count() != 4 || !(8..=32).contains(&len) {
+        return false;
+    }
+    let (min, ok) = match (o[0], o[1]) {
+        (10, _) => (8, true),
+        (172, b) if (16..32).contains(&b) => (12, true),
+        (192, 168) => (16, true),
+        _ => (0, false),
+    };
+    ok && len >= min
+}
+
+/// Directories the helper may write files into (tweak files only, never anything else).
+const WRITABLE: &[&str] = &[
+    "/etc/keyd/",
+    "/etc/brave/policies/managed/",
+    "/etc/sysctl.d/",
+    "/etc/modprobe.d/",
+    "/etc/modules-load.d/",
+    "/etc/udev/rules.d/",
+    "/etc/environment.d/",
+    "/etc/security/limits.d/",
+    "/etc/systemd/journald.conf.d/",
+    "/etc/systemd/zram-generator.conf.d/",
+    "/etc/ufw/applications.d/",
+    "/etc/xdg/autostart/",
+    "/etc/skel/",
+];
+
+/// An absolute, normalised path inside an allow-listed directory (no `..`, no `//`, not the dir itself).
+pub fn writable_path(p: &str) -> bool {
+    let path = Path::new(p);
+    path.is_absolute()
+        && !p.contains("//")
+        && path.components().all(|c| matches!(c, Component::RootDir | Component::Normal(_)))
+        && WRITABLE.iter().any(|d| p.starts_with(d) && p.len() > d.len())
+}
+
+/// A `source` inside the data root (relative, no `..`).
+pub fn safe_source(s: &str) -> bool {
+    let p = Path::new(s);
+    !s.is_empty() && p.is_relative() && p.components().all(|c| matches!(c, Component::Normal(_)))
+}
+
+/// "0644": four octal digits with a leading 0 (so no setuid/setgid/sticky), not world-writable.
+pub fn valid_mode(m: &str) -> bool {
+    m.len() == 4 && m.starts_with('0') && m.bytes().all(|b| (b'0'..=b'7').contains(&b)) && (m.as_bytes()[3] - b'0') & 2 == 0
+}
+
+/// A run id is a unix time (digits only), so it can name a directory.
+pub fn valid_run(r: &str) -> bool {
+    !r.is_empty() && r.len() <= 20 && r.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn printable(s: &str, max: usize) -> bool {
+    s.len() <= max && s.chars().all(|c| !c.is_control())
+}
+
+impl RootOp {
+    /// Check an op; `tweaks` is the helper's own (root-owned) tweak data.
+    pub fn validate(&self, tweaks: &[Tweak]) -> Result<()> {
+        let bad = |what: &str, v: &str| Err(format!("invalid {what}: {v:?}"));
+        match self {
+            RootOp::Snapshot { description } => {
+                if !printable(description, 120) {
+                    return bad("snapshot description", description);
+                }
+            }
+            RootOp::Upgrade | RootOp::Drivers | RootOp::UfwEnable => {}
+            RootOp::Install { packages } | RootOp::Remove { packages } => {
+                if packages.is_empty() || packages.len() > 500 {
+                    return Err("package list is empty or too long".into());
+                }
+                for p in packages {
+                    if !valid_package(p) {
+                        return bad("package name", p);
+                    }
+                    if matches!(self, RootOp::Remove { .. }) && protected(p) {
+                        return Err(format!("'{p}' is a protected system package and is never removed"));
+                    }
+                }
+            }
+            RootOp::Flatpak { apps } => {
+                if apps.is_empty() || apps.len() > 200 {
+                    return Err("flatpak list is empty or too long".into());
+                }
+                for a in apps {
+                    if !valid_flatpak(a) {
+                        return bad("flatpak id", a);
+                    }
+                }
+            }
+            RootOp::Service { unit, .. } => {
+                if !valid_unit(unit) {
+                    return bad("unit", unit);
+                }
+            }
+            RootOp::TweakFile { tweak, index } => {
+                let t = tweaks.iter().find(|t| &t.id == tweak).ok_or_else(|| format!("unknown tweak '{tweak}'"))?;
+                match t.actions.get(*index) {
+                    Some(Action::File { path, source, mode }) => {
+                        if !writable_path(path) {
+                            return Err(format!("tweak '{tweak}': {path} is not in a directory the helper may write"));
+                        }
+                        if !safe_source(source) {
+                            return bad("source", source);
+                        }
+                        if let Some(m) = mode {
+                            // plain modes such as 0644 / 0600 / 0755 only: no setuid/setgid/sticky bits
+                            if !valid_mode(m) {
+                                return bad("mode", m);
+                            }
+                        }
+                    }
+                    _ => return Err(format!("tweak '{tweak}' has no file action number {index}")),
+                }
+            }
+            RootOp::RestoreFile { run, path, .. } => {
+                if !valid_run(run) {
+                    return bad("run id", run);
+                }
+                if !writable_path(path) {
+                    return Err(format!("{path} is not in a directory the helper may write"));
+                }
+            }
+            RootOp::PowerProfile { profile } => {
+                if !["power-saver", "balanced", "performance"].contains(&profile.as_str()) {
+                    return bad("power profile", profile);
+                }
+            }
+            RootOp::UfwAllow { ports, proto, from, comment } => {
+                if !valid_ports(ports) {
+                    return bad("ports", ports);
+                }
+                if !["any", "tcp", "udp"].contains(&proto.as_str()) {
+                    return bad("protocol", proto);
+                }
+                if !private_cidr(from) {
+                    return Err(format!("firewall rules only open ports to a private network, not {from:?}"));
+                }
+                if !printable(comment, 60) || comment.contains('\'') || comment.contains('"') {
+                    return bad("comment", comment);
+                }
+            }
+            RootOp::UfwDelete { ports, proto, from } => {
+                if !valid_ports(ports) || !["any", "tcp", "udp"].contains(&proto.as_str()) || !private_cidr(from) {
+                    return Err("invalid firewall rule".into());
+                }
+            }
+            RootOp::GroupAdd { group } => {
+                if !valid_group(group) {
+                    return bad("group (not on the allow-list)", group);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// One line for progress output.
+    pub fn describe(&self) -> String {
+        match self {
+            RootOp::Snapshot { description } => format!("snapshot: {description}"),
+            RootOp::Upgrade => "update the system (pacman -Syu)".into(),
+            RootOp::Install { packages } => format!("install {} package(s): {}", packages.len(), packages.join(" ")),
+            RootOp::Remove { packages } => format!("remove {}", packages.join(" ")),
+            RootOp::Flatpak { apps } => format!("flatpak install {}", apps.join(" ")),
+            RootOp::Drivers => "drivers: chwd --autoconfigure".into(),
+            RootOp::Service { unit, state } => format!("{unit}: {state:?}").to_lowercase(),
+            RootOp::TweakFile { tweak, index } => format!("file of tweak {tweak} (#{index})"),
+            RootOp::RestoreFile { path, .. } => format!("restore {path}"),
+            RootOp::PowerProfile { profile } => format!("power profile {profile}"),
+            RootOp::UfwAllow { ports, proto, from, .. } => format!("firewall: allow {proto} {ports} from {from}"),
+            RootOp::UfwDelete { ports, proto, from } => format!("firewall: delete allow {proto} {ports} from {from}"),
+            RootOp::GroupAdd { group } => format!("add you to the '{group}' group"),
+            RootOp::UfwEnable => "firewall on".into(),
+        }
+    }
+}
+
+impl Job {
+    pub fn validate(&self, tweaks: &[Tweak]) -> Result<()> {
+        if !valid_run(&self.run) {
+            return Err(format!("invalid run id {:?}", self.run));
+        }
+        if self.ops.len() > 200 {
+            return Err("too many operations".into());
+        }
+        for (i, op) in self.ops.iter().enumerate() {
+            op.validate(tweaks).map_err(|e| format!("op {}: {e}", i + 1))?;
+        }
+        Ok(())
+    }
+}
+
+/// The current LAN as a private CIDR (`ip -4 route`, the network of the default interface),
+/// used for "from = lan" firewall rules.
+pub fn lan_cidr() -> Option<String> {
+    let out = crate::system::output("ip", &["-4", "-o", "route", "show", "scope", "link"], 5)?;
+    out.lines()
+        .filter(|l| !l.contains("linkdown"))
+        .filter_map(|l| l.split_whitespace().next())
+        .find(|c| private_cidr(c))
+        .map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tweak(path: &str, source: &str) -> Tweak {
+        toml::from_str(&format!(
+            "id = \"t\"\nname = \"T\"\ndescription = \"d\"\ncategory = \"c\"\n[[action]]\ntype = \"file\"\npath = \"{path}\"\nsource = \"{source}\"\n[[action]]\ntype = \"power_profile\"\nprofile = \"performance\"\n"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn package_names() {
+        for ok in ["steam", "lib32-mesa", "gtk4", "noto-fonts-cjk", "python-pip", "libc++", "ttf-ms-fonts", "foo@bar"] {
+            assert!(valid_package(ok), "{ok}");
+        }
+        for bad in ["", "-Syu", "--overwrite=*", "Steam", "foo bar", "foo;rm", "a/b", "../x", ".hidden", "pkg$(id)", "é"] {
+            assert!(!valid_package(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn protected_packages_are_never_removed() {
+        for p in ["linux-cachyos", "linux", "glibc", "pacman", "sudo", "nvidia-open-dkms", "systemd", "linux-firmware"] {
+            let e = RootOp::Remove { packages: vec!["vlc".into(), p.into()] }.validate(&[]);
+            assert!(e.is_err(), "{p}");
+        }
+        assert!(RootOp::Remove { packages: vec!["dolphin".into(), "konsole".into(), "linux-tools-meta".into()] }.validate(&[]).is_ok());
+    }
+
+    #[test]
+    fn units_flatpaks_groups() {
+        assert!(valid_unit("keyd.service") && valid_unit("fstrim.timer") && valid_unit("getty@tty1.service"));
+        assert!(!valid_unit("keyd") && !valid_unit("x.service; reboot") && !valid_unit("../x.service") && !valid_unit("-x.service"));
+        assert!(valid_flatpak("com.usebottles.bottles") && valid_flatpak("no.mifi.losslesscut"));
+        assert!(!valid_flatpak("bottles") && !valid_flatpak("com..x") && !valid_flatpak("com.x.y --system") && !valid_flatpak("-com.x.y"));
+        assert!(valid_group("gamemode") && !valid_group("wheel") && !valid_group("root") && !valid_group("sudo"));
+    }
+
+    #[test]
+    fn firewall_only_private_networks() {
+        assert!(valid_ports("53317") && valid_ports("1714:1764"));
+        assert!(!valid_ports("0") && !valid_ports("70000") && !valid_ports("1764:1714") && !valid_ports("22,80") && !valid_ports("") && !valid_ports("1:2:3"));
+        assert!(private_cidr("192.168.100.0/24") && private_cidr("10.0.0.0/8") && private_cidr("172.16.0.0/12"));
+        for bad in ["0.0.0.0/0", "192.168.0.0/8", "8.8.8.0/24", "172.32.0.0/16", "192.168.1.1", "any", "10.0.0.0/4", "192.168.1.0/24 to any port 22"] {
+            assert!(!private_cidr(bad), "{bad}");
+        }
+        let op = |from: &str, comment: &str| RootOp::UfwAllow { ports: "53317".into(), proto: "any".into(), from: from.into(), comment: comment.into() };
+        assert!(op("192.168.1.0/24", "LocalSend").validate(&[]).is_ok());
+        assert!(op("0.0.0.0/0", "x").validate(&[]).is_err());
+        assert!(op("192.168.1.0/24", "x' ; reboot").validate(&[]).is_err());
+    }
+
+    #[test]
+    fn files_only_from_tweaks_into_allowed_dirs() {
+        let good = [tweak("/etc/keyd/default.conf", "system/etc/keyd/default.conf")];
+        assert!(RootOp::TweakFile { tweak: "t".into(), index: 0 }.validate(&good).is_ok());
+        // not a file action / unknown tweak / out of range
+        assert!(RootOp::TweakFile { tweak: "t".into(), index: 1 }.validate(&good).is_err());
+        assert!(RootOp::TweakFile { tweak: "nope".into(), index: 0 }.validate(&good).is_err());
+        assert!(RootOp::TweakFile { tweak: "t".into(), index: 9 }.validate(&good).is_err());
+        for (path, source) in [
+            ("/etc/sudoers.d/andalus", "x"),
+            ("/etc/passwd", "x"),
+            ("/etc/keyd/../sudoers", "x"),
+            ("/etc/keyd/", "x"),
+            ("/usr/bin/pacman", "x"),
+            ("etc/keyd/x.conf", "x"),
+            ("/etc/keyd/x.conf", "../../etc/shadow"),
+            ("/etc/keyd/x.conf", "/etc/shadow"),
+        ] {
+            assert!(RootOp::TweakFile { tweak: "t".into(), index: 0 }.validate(&[tweak(path, source)]).is_err(), "{path} {source}");
+        }
+        assert!(RootOp::RestoreFile { run: "1700000000".into(), path: "/etc/keyd/default.conf".into(), existed: true }.validate(&[]).is_ok());
+        assert!(RootOp::RestoreFile { run: "../x".into(), path: "/etc/keyd/default.conf".into(), existed: true }.validate(&[]).is_err());
+        assert!(RootOp::RestoreFile { run: "1".into(), path: "/etc/shadow".into(), existed: true }.validate(&[]).is_err());
+    }
+
+    #[test]
+    fn job_roundtrip_and_unknown_ops_rejected() {
+        let j = Job { run: "1766300000".into(), ops: vec![RootOp::Upgrade, RootOp::Install { packages: vec!["vlc".into()] }] };
+        let s = serde_json::to_string(&j).unwrap();
+        let back: Job = serde_json::from_str(&s).unwrap();
+        assert_eq!(back.ops, j.ops);
+        assert!(serde_json::from_str::<Job>(r#"{"run":"1","ops":[{"op":"shell","cmd":"id"}]}"#).is_err());
+        assert!(Job { run: "x;y".into(), ops: vec![] }.validate(&[]).is_err());
+        assert!(RootOp::PowerProfile { profile: "turbo".into() }.validate(&[]).is_err());
+        assert!(RootOp::Snapshot { description: "a\nb".into() }.validate(&[]).is_err());
+    }
+}

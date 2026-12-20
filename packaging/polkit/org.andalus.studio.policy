@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Andalus Studio: the one root helper. It only runs typed, validated operations
+     (crates/andalus-core/src/job.rs); the password is asked once per run and kept a few minutes. -->
+<policyconfig>
+  <vendor>Andalus</vendor>
+  <vendor_url>https://github.com/yosefhaidanw/cachyos-noctalia-desktop</vendor_url>
+  <action id="org.andalus.studio.apply">
+    <description>Apply system changes chosen in Andalus Studio</description>
+    <message>Andalus Studio needs your password to install apps and change system settings</message>
+    <icon_name>andalus-studio</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/andalus/andalus-helper</annotate>
+  </action>
+</policyconfig>

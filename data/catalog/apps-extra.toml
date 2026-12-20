@@ -571,8 +571,8 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
-post_install_root = ["systemctl enable --now opensnitchd.service"]
 notes = "Advanced users: prompts for every new connection at first."
+setup = [{ type = "service", unit = "opensnitchd.service", state = "enabled" }]
 
 [[app]]
 id = "ktorrent"

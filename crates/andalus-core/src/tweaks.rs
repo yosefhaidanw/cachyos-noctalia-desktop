@@ -65,6 +65,12 @@ pub enum Action {
     },
     /// power-profiles-daemon default profile
     PowerProfile { profile: String },
+    /// add the user to a group (gamemode, docker, libvirt, ...)
+    GroupAdd { group: String },
+    /// default application for a MIME type (xdg-mime, user)
+    DefaultApp { desktop: String, mime: String },
+    /// turn the ufw firewall on (default policy: deny incoming, allow outgoing)
+    UfwEnable,
     /// ufw: allow `ports` (e.g. "53317", "1714:1764") from the local network or a CIDR
     UfwAllow {
         ports: String,
@@ -138,6 +144,24 @@ pub fn load() -> Result<Vec<Tweak>> {
     Ok(v)
 }
 
+/// Tweaks plus one synthetic tweak `app:<id>` per catalog app with `setup` actions (applied when
+/// the app is installed), so the helper can validate file actions of both the same way.
+pub fn with_apps(mut tweaks: Vec<Tweak>, cat: &crate::catalog::Catalog) -> Vec<Tweak> {
+    for a in cat.apps.iter().filter(|a| !a.setup.is_empty()) {
+        tweaks.push(Tweak {
+            id: format!("app:{}", a.id),
+            name: format!("{}: setup", a.name),
+            description: format!("Set up {} after installing it", a.name),
+            category: "apps".into(),
+            risk: vec![],
+            when_installed: vec![],
+            notes: String::new(),
+            actions: a.setup.clone(),
+        });
+    }
+    tweaks
+}
+
 pub fn source_path(source: &str) -> PathBuf {
     data::files_root().join(source)
 }
@@ -152,7 +176,8 @@ impl Action {
     /// True when the action needs root to apply.
     pub fn needs_root(&self) -> bool {
         match self {
-            Action::Packages { .. } | Action::PowerProfile { .. } | Action::UfwAllow { .. } => true,
+            Action::Packages { .. } | Action::PowerProfile { .. } | Action::UfwAllow { .. } | Action::GroupAdd { .. } | Action::UfwEnable => true,
+            Action::DefaultApp { .. } => false,
             Action::Service { user, .. } => !user,
             Action::File { path, .. } => !path.starts_with("~/"),
             Action::Kconfig { .. } => false,
@@ -185,6 +210,9 @@ impl Action {
                 format!("{file} [{}] {key}={value}", group.list().join("]["))
             }
             Action::PowerProfile { profile } => format!("power profile: {profile} (also after reboot)"),
+            Action::GroupAdd { group } => format!("add you to the '{group}' group (takes effect at the next login)"),
+            Action::DefaultApp { desktop, mime } => format!("default app for {mime}: {desktop}"),
+            Action::UfwEnable => "firewall on (deny incoming by default)".into(),
             Action::UfwAllow { ports, proto, from, comment } => {
                 let c = if comment.is_empty() { String::new() } else { format!("  ({comment})") };
                 format!("firewall: allow {proto} {ports} from {from}{c}")
@@ -258,6 +286,19 @@ impl Action {
                     None => Check::Unknown("powerprofilesctl is not available".into()),
                 }
             }
+            Action::GroupAdd { group } => {
+                if sys.groups.iter().any(|g| g == group) { Check::Ok } else { Check::Needed(self.describe()) }
+            }
+            Action::DefaultApp { desktop, mime } => match output("xdg-mime", &["query", "default", mime], 5) {
+                Some(v) if v.trim() == desktop => Check::Ok,
+                Some(v) => Check::Needed(format!("{} (now: {})", self.describe(), if v.trim().is_empty() { "none" } else { v.trim() })),
+                None => Check::Unknown("xdg-mime is not available".into()),
+            },
+            Action::UfwEnable => match std::fs::read_to_string("/etc/ufw/ufw.conf") {
+                Ok(t) if t.lines().any(|l| l.trim() == "ENABLED=yes") => Check::Ok,
+                Ok(_) => Check::Needed(self.describe()),
+                Err(e) => Check::Unknown(format!("/etc/ufw/ufw.conf: {e}")),
+            },
             Action::UfwAllow { ports, proto, from, .. } => {
                 let rules = match std::fs::read_to_string("/etc/ufw/user.rules") {
                     Ok(t) => t,

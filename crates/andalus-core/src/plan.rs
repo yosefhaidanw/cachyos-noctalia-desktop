@@ -34,13 +34,9 @@ pub struct TweakChange {
     pub root: bool,
     pub risk: Vec<String>,
     pub steps: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct PostStep {
-    pub app: String,
-    pub root: bool,
-    pub command: String,
+    /// indices of the tweak's actions that need applying (package actions are merged into the
+    /// pacman / remove transactions instead)
+    pub actions: Vec<usize>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -58,7 +54,6 @@ pub struct Plan {
     pub tweaks_ok: Vec<String>,
     pub tweaks_skipped: Vec<String>,
     pub unknown: Vec<(String, String)>,
-    pub post_install: Vec<PostStep>,
     pub warnings: Vec<String>,
     /// optional improvements (not part of the plan): e.g. an AUR build the repos now ship
     pub suggestions: Vec<String>,
@@ -123,6 +118,8 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     let mut flatpak: BTreeSet<String> = BTreeSet::new();
     // packages the selection keeps or brings (never removed as "replaced")
     let mut wanted: BTreeSet<String> = BTreeSet::new();
+    // apps installed in this run whose `setup` actions follow the installation
+    let mut setups: Vec<String> = vec![];
 
     for id in &selected {
         let app = cat.app(id).ok_or_else(|| format!("unknown app '{id}'"))?;
@@ -191,11 +188,8 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             _ => plan.webapps.push((app.id.clone(), items[0].clone())),
         }
         plan.apps.push(AppChange { id: app.id.clone(), name: app.name.clone(), via: via.into(), items });
-        for c in &app.post_install_root {
-            plan.post_install.push(PostStep { app: app.id.clone(), root: true, command: c.clone() });
-        }
-        for c in &app.post_install_user {
-            plan.post_install.push(PostStep { app: app.id.clone(), root: false, command: c.clone() });
+        if !app.setup.is_empty() {
+            setups.push(app.id.clone());
         }
     }
     // tools the transactions themselves need
@@ -227,7 +221,17 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     }
 
     // tweaks
-    let incoming: BTreeSet<String> = pacman.iter().chain(aur.iter()).cloned().collect();
+    let mut incoming: BTreeSet<String> = pacman.iter().chain(aur.iter()).cloned().collect();
+    // packages that tweaks install count as incoming for `when_installed` of later tweaks
+    for tid in &profile.tweaks {
+        if let Some(t) = tweaks.iter().find(|t| &t.id == tid) {
+            for a in &t.actions {
+                if let crate::tweaks::Action::Packages { install, .. } = a {
+                    incoming.extend(install.iter().cloned());
+                }
+            }
+        }
+    }
     for tid in &profile.tweaks {
         let t = tweaks.iter().find(|t| &t.id == tid).ok_or_else(|| format!("profile '{}': unknown tweak '{tid}'", profile.name))?;
         if !t.applicable(sys, &incoming) {
@@ -235,17 +239,46 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             continue;
         }
         let mut steps = vec![];
-        for a in &t.actions {
+        let mut idx = vec![];
+        for (i, a) in t.actions.iter().enumerate() {
             match a.check(sys) {
                 Check::Ok => {}
-                Check::Needed(d) => steps.push(d),
+                Check::Needed(d) => {
+                    steps.push(d);
+                    if let crate::tweaks::Action::Packages { install, remove } = a {
+                        pacman.extend(install.iter().filter(|p| !sys.installed(p)).cloned());
+                        for r in remove.iter().filter(|p| sys.packages.contains_key(*p)) {
+                            if !plan.remove.iter().any(|x| &x.package == r) {
+                                plan.remove.push(Removal { package: r.clone(), reason: format!("tweak {}", t.id) });
+                            }
+                        }
+                    } else {
+                        idx.push(i);
+                    }
+                }
                 Check::Unknown(why) => plan.unknown.push((t.id.clone(), format!("{}: {why}", a.describe()))),
             }
         }
         if steps.is_empty() {
             plan.tweaks_ok.push(t.id.clone());
         } else {
-            plan.tweaks.push(TweakChange { id: t.id.clone(), name: t.name.clone(), root: t.needs_root(), risk: t.risk.clone(), steps });
+            let root = idx.iter().any(|&i| t.actions[i].needs_root());
+            plan.tweaks.push(TweakChange { id: t.id.clone(), name: t.name.clone(), root, risk: t.risk.clone(), steps, actions: idx });
+        }
+    }
+    for id in &setups {
+        let app = cat.app(id).unwrap();
+        let mut steps = vec![];
+        let mut idx = vec![];
+        for (i, a) in app.setup.iter().enumerate() {
+            if let Check::Needed(d) | Check::Unknown(d) = a.check(sys) {
+                steps.push(d);
+                idx.push(i);
+            }
+        }
+        if !idx.is_empty() {
+            let root = idx.iter().any(|&i| app.setup[i].needs_root());
+            plan.tweaks.push(TweakChange { id: format!("app:{id}"), name: format!("{}: setup", app.name), root, risk: vec![], steps, actions: idx });
         }
     }
     plan.pacman = pacman.into_iter().collect();
@@ -299,12 +332,6 @@ impl fmt::Display for Plan {
                     for s in &t.steps {
                         writeln!(f, "         {s}")?;
                     }
-                }
-            }
-            if !self.post_install.is_empty() {
-                writeln!(f, "\n  After installing:")?;
-                for p in &self.post_install {
-                    writeln!(f, "     {} {}: {}", if p.root { "#" } else { "$" }, p.app, p.command)?;
                 }
             }
             writeln!(f, "\n  needs administrator rights: {}", if self.needs_root() { "yes (asked once)" } else { "no" })?;

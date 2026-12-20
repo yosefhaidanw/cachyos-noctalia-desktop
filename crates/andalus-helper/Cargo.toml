@@ -1,0 +1,10 @@
+[package]
+name = "andalus-helper"
+version = "0.1.0"
+edition = "2021"
+description = "Andalus Studio root helper: runs a validated job of typed operations (pkexec)"
+license = "MIT"
+
+[dependencies]
+andalus-core = { path = "../andalus-core" }
+serde_json = "1"

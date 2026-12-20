@@ -7,8 +7,14 @@
 //!   andalus tweaks                         system/desktop settings and whether they are applied
 //!   andalus plan <profile> [--json]        what would change (dry run); <profile> = a file,
 //!                                          a profile id (data/profiles) or preset:<id>
+//!   andalus apply <profile> [--yes]        make the changes (asks once for the admin password)
+//!   andalus history                        past runs with recorded changes
+//!   andalus undo [run] [--yes]             put back what a run changed (default: the last one)
 //!   andalus profile export                 this machine as a profile (catalog apps + applied tweaks)
+use andalus_core::apply;
 use andalus_core::catalog::Catalog;
+use andalus_core::job;
+use andalus_core::system::output;
 use andalus_core::plan::{self, installed_via};
 use andalus_core::profile::Profile;
 use andalus_core::system::System;
@@ -145,6 +151,166 @@ fn plan_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn confirm(q: &str, yes: bool) -> Result<bool, String> {
+    if yes {
+        return Ok(true);
+    }
+    use std::io::IsTerminal;
+    if !std::io::stdin().is_terminal() {
+        return Err("not a terminal: add --yes to apply without asking".into());
+    }
+    print!("{q} [y/N] ");
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    let mut s = String::new();
+    std::io::stdin().read_line(&mut s).map_err(|e| e.to_string())?;
+    Ok(matches!(s.trim(), "y" | "Y" | "yes"))
+}
+
+fn show_event(e: &job::Event) {
+    match e {
+        job::Event::Start { index, total, what } => println!("\n[{}/{}] {what}", index + 1, total),
+        job::Event::Log { line, .. } => println!("      {line}"),
+        job::Event::Done { ok: true, skipped: true, .. } => println!("      = already so"),
+        job::Event::Done { ok: true, .. } => println!("      ✓ done"),
+        job::Event::Done { error, .. } => println!("      ✗ {}", error.clone().unwrap_or_default()),
+        job::Event::Finished { ok, failed, skipped } => println!("\nsystem part: {ok} done, {skipped} already so, {failed} failed"),
+        job::Event::Before { .. } => {}
+    }
+}
+
+fn apply_cmd(args: &[String]) -> Result<(), String> {
+    let yes = args.iter().any(|a| a == "--yes" || a == "-y");
+    let spec = args.iter().find(|a| !a.starts_with('-')).ok_or("usage: andalus apply <profile> [--yes]")?;
+    let prof = Profile::find(spec)?;
+    let cat = Catalog::load()?;
+    let ts = tweaks::load()?;
+    let s = System::probe();
+    let p = plan::build(&prof, &cat, &ts, &s)?;
+    print!("{p}");
+    if p.is_empty() {
+        return Ok(());
+    }
+    let all = tweaks::with_apps(ts, &cat);
+    let w = apply::prepare(&p, &all, &cat);
+    for n in &w.notes {
+        println!("  ! {n}");
+    }
+    if !w.job.ops.is_empty() && !apply::helper_available() {
+        return Err("the system part needs the installed andalus-studio package (andalus-helper + polkit)".into());
+    }
+    if !confirm("\nApply these changes?", yes)? {
+        println!("nothing changed");
+        return Ok(());
+    }
+    let mut failures = 0;
+    if !w.job.ops.is_empty() {
+        println!("\nSystem changes (you will be asked for your password once)…");
+        match apply::run_root(&w.job, show_event) {
+            Ok((_, f)) => failures += f,
+            Err(e) => {
+                eprintln!("andalus: {e}");
+                failures += 1;
+            }
+        }
+    }
+    if !w.aur.is_empty() {
+        println!("\nAUR packages through paru (review the build files when it asks): {}", w.aur.join(" "));
+        let mut a = vec!["-S".to_string(), "--needed".into()];
+        a.extend(w.aur.iter().cloned());
+        let st = std::process::Command::new("paru").args(&a).status();
+        if !st.is_ok_and(|s| s.success()) {
+            println!("      ✗ paru did not finish");
+            failures += 1;
+        }
+    }
+    for (id, name, url) in &w.webapps {
+        match apply::install_webapp(&w.run, id, name, url) {
+            Ok(p) => println!("\nweb app {name}: {}", p.display()),
+            Err(e) => {
+                println!("\nweb app {name}: ✗ {e}");
+                failures += 1;
+            }
+        }
+    }
+    if !w.user.is_empty() {
+        println!("\nYour settings:");
+        for st in &w.user {
+            match apply::run_user_step(&w.run, st) {
+                Ok(()) => println!("      ✓ {}", st.action.describe()),
+                Err(e) => {
+                    println!("      ✗ {}: {e}", st.action.describe());
+                    failures += 1;
+                }
+            }
+        }
+    }
+    let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": w.run, "plan": p, "failures": failures }));
+    println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{failures} step(s) failed") });
+    println!("undo with: andalus undo {}", w.run);
+    if failures == 0 { Ok(()) } else { Err(format!("{failures} step(s) failed")) }
+}
+
+fn history() -> Result<(), String> {
+    let j = apply::read_journal();
+    let runs = apply::runs();
+    if runs.is_empty() {
+        println!("no recorded changes yet");
+    }
+    for r in runs {
+        let n = j.iter().filter(|e| e.run == r).count();
+        let when = output("date", &["-d", &format!("@{r}"), "+%Y-%m-%d %H:%M"], 2).unwrap_or_default();
+        println!("  {r}  {}  {n} change(s)", when.trim());
+    }
+    Ok(())
+}
+
+fn undo_cmd(args: &[String]) -> Result<(), String> {
+    let yes = args.iter().any(|a| a == "--yes" || a == "-y");
+    let run = match args.iter().find(|a| !a.starts_with('-')) {
+        Some(r) => r.clone(),
+        None => apply::runs().into_iter().next().ok_or("nothing to undo")?,
+    };
+    let u = apply::plan_undo(&run);
+    if u.job.ops.is_empty() && u.user.is_empty() {
+        println!("run {run}: nothing that can be undone");
+        for n in &u.not_undone {
+            println!("  · {n}");
+        }
+        return Ok(());
+    }
+    println!("Undo run {run}:");
+    for o in &u.job.ops {
+        println!("  # {}", o.describe());
+    }
+    for e in &u.user {
+        println!("  $ {} {} -> {}", e.kind, e.key, e.before.as_deref().unwrap_or("(unset / removed)"));
+    }
+    for n in &u.not_undone {
+        println!("  · {n}");
+    }
+    if !confirm("\nUndo these changes?", yes)? {
+        println!("nothing changed");
+        return Ok(());
+    }
+    let mut failures = 0;
+    if !u.job.ops.is_empty() {
+        match apply::run_root(&u.job, show_event) {
+            Ok((_, f)) => failures += f,
+            Err(e) => {
+                eprintln!("andalus: {e}");
+                failures += 1;
+            }
+        }
+    }
+    for e in &u.user {
+        if let Err(er) = apply::undo_user(&run, e) {
+            println!("      ✗ {} {}: {er}", e.kind, e.key);
+            failures += 1;
+        }
+    }
+    if failures == 0 { Ok(()) } else { Err(format!("{failures} step(s) failed")) }
+}
+
 fn export() -> Result<(), String> {
     let cat = Catalog::load()?;
     let ts = tweaks::load()?;
@@ -178,6 +344,9 @@ fn main() -> ExitCode {
         Some("presets") => presets(),
         Some("tweaks") => tweaks_cmd(),
         Some("plan") => plan_cmd(rest),
+        Some("apply") => apply_cmd(rest),
+        Some("history") => history(),
+        Some("undo") => undo_cmd(rest),
         Some("profile") if rest.first().map(String::as_str) == Some("export") => export(),
         _ => {
             println!("{}", help());

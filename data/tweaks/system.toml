@@ -60,6 +60,8 @@ type = "service"
 unit = "ufw.service"
 state = "enabled"
 [[tweak.action]]
+type = "ufw_enable"
+[[tweak.action]]
 type = "ufw_allow"
 ports = "53317"
 proto = "any"

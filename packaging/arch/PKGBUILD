@@ -1,0 +1,61 @@
+# Andalus Studio: setup app for CachyOS / Arch (andalus, andalus-helper, andalus-desktop).
+# Build from GitHub:            makepkg -si
+# Build from a local checkout:  ANDALUS_SRC="git+file:///path/to/repo" makepkg -si
+pkgname=andalus-studio
+pkgver=0.5.0
+pkgrel=1
+pkgdesc="Set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop"
+arch=('x86_64')
+url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
+license=('MIT')
+depends=('gtk4' 'gtk4-layer-shell' 'libadwaita' 'polkit' 'pacman' 'kconfig' 'xdg-utils' 'iproute2')
+makedepends=('cargo' 'git')
+optdepends=('paru: apps from the AUR'
+            'flatpak: apps from Flathub'
+            'snapper: a snapshot before every change'
+            'ufw: firewall tweaks'
+            'power-profiles-daemon: power profile tweak'
+            'noctalia-shell: the Andalus desktop (layouts, taskbars)')
+options=('!lto' '!debug')
+source=("$pkgname::${ANDALUS_SRC:-git+$url.git}")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop
+}
+
+check() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target ANDALUS_DATA="$srcdir/$pkgname/data"
+  cargo test --frozen --release -p andalus-core
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 target/release/andalus "$pkgdir/usr/bin/andalus"
+  install -Dm755 target/release/andalus-desktop "$pkgdir/usr/bin/andalus-desktop"
+  install -Dm755 target/release/andalus-helper "$pkgdir/usr/lib/andalus/andalus-helper"
+  install -Dm644 packaging/polkit/org.andalus.studio.policy "$pkgdir/usr/share/polkit-1/actions/org.andalus.studio.policy"
+
+  # data the helper trusts: root-owned, read-only
+  local d="$pkgdir/usr/share/andalus"
+  install -d "$d"
+  cp -r --no-preserve=ownership data/catalog data/tweaks data/profiles data/bars data/wallpapers "$d/"
+  rm -f "$d/catalog/validate.py"
+  # files that tweaks install (sources are relative to /usr/share/andalus)
+  install -Dm644 system/etc/keyd/default.conf "$d/system/etc/keyd/default.conf"
+  install -Dm644 system/etc/modules-load.d/i2c-dev.conf "$d/system/etc/modules-load.d/i2c-dev.conf"
+  install -Dm644 brave/policies/andalus-brave.json "$d/brave/policies/andalus-brave.json"
+  find "$d" -type d -exec chmod 755 {} + ; find "$d" -type f -exec chmod 644 {} +
+
+  install -Dm644 apps/andalus-desktop/data/andalus-desktop.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/andalus-desktop.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

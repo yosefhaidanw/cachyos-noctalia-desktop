@@ -1,0 +1,376 @@
+//! andalus-helper — the only part of Andalus Studio that runs as root.
+//!
+//! Started by the user side through `pkexec /usr/lib/andalus/andalus-helper` (polkit action
+//! `org.andalus.studio.apply`, one authentication per run). Reads one JSON [`Job`] on stdin, checks
+//! every op (see `andalus_core::job`) and runs them in order. It keeps going after a failed op and
+//! writes JSON-line [`Event`]s on stdout.
+//!
+//!   andalus-helper            run the job on stdin (root only, installed copy only)
+//!   andalus-helper --check    validate the job on stdin and print what would run (any user)
+//!
+//! When run as root the helper:
+//!
+//! - only accepts its installed copy in /usr/lib/andalus;
+//! - only reads its data from /usr/share/andalus, which must be root-owned and not writable by
+//!   group or others;
+//! - clears the environment of every command it starts;
+//! - never takes a shell string from anyone.
+use andalus_core::job::{Event, Job, RootOp, BACKUP_DIR, HELPER_PATH};
+use andalus_core::tweaks::{self, Action, Tweak, UnitState};
+use andalus_core::data;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+
+const DATA: &str = "/usr/share/andalus";
+const MAX_JOB: u64 = 1 << 20;
+
+fn emit(e: &Event) {
+    let mut o = std::io::stdout().lock();
+    let _ = writeln!(o, "{}", serde_json::to_string(e).unwrap_or_default());
+    let _ = o.flush();
+}
+
+/// Effective uid from /proc (no libc dependency).
+fn euid() -> Option<u32> {
+    let s = std::fs::read_to_string("/proc/self/status").ok()?;
+    s.lines().find_map(|l| l.strip_prefix("Uid:")).and_then(|v| v.split_whitespace().nth(1)).and_then(|v| v.parse().ok())
+}
+
+/// root-owned and not writable by group/others (the file and every parent up to /)
+fn trusted(p: &Path) -> Result<(), String> {
+    let mut cur = Some(p);
+    while let Some(c) = cur {
+        let m = std::fs::metadata(c).map_err(|e| format!("{}: {e}", c.display()))?;
+        if m.uid() != 0 || m.mode() & 0o022 != 0 {
+            return Err(format!("{} must be owned by root and not writable by others", c.display()));
+        }
+        cur = c.parent();
+    }
+    Ok(())
+}
+
+/// The user who asked (pkexec sets PKEXEC_UID; sudo sets SUDO_UID). Never a name from the job.
+fn caller() -> Option<String> {
+    let uid = std::env::var("PKEXEC_UID").or_else(|_| std::env::var("SUDO_UID")).ok()?;
+    let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
+    passwd.lines().find_map(|l| {
+        let f: Vec<&str> = l.split(':').collect();
+        (f.len() > 2 && f[2] == uid && uid != "0").then(|| f[0].to_string())
+    })
+}
+
+/// Run a command with a clean environment, streaming its output as log events.
+fn run(index: usize, prog: &str, args: &[&str]) -> Result<(), String> {
+    emit(&Event::Log { index, line: format!("$ {prog} {}", args.join(" ")) });
+    let mut child = Command::new(prog)
+        .args(args)
+        .env_clear()
+        .env("PATH", "/usr/bin:/usr/sbin:/bin:/sbin")
+        .env("LANG", "C.UTF-8")
+        .env("TERM", "dumb")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{prog}: {e}"))?;
+    let err = child.stderr.take().unwrap();
+    let t = std::thread::spawn(move || {
+        for l in BufReader::new(err).lines().map_while(Result::ok) {
+            emit(&Event::Log { index, line: l });
+        }
+    });
+    for l in BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok) {
+        emit(&Event::Log { index, line: l });
+    }
+    let _ = t.join();
+    let st = child.wait().map_err(|e| e.to_string())?;
+    if st.success() { Ok(()) } else { Err(format!("{prog} failed ({st})")) }
+}
+
+fn capture(prog: &str, args: &[&str]) -> Option<String> {
+    Command::new(prog)
+        .args(args)
+        .env_clear()
+        .env("PATH", "/usr/bin:/usr/sbin:/bin:/sbin")
+        .env("LANG", "C.UTF-8")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
+fn pacman_free() -> Result<(), String> {
+    if Path::new("/var/lib/pacman/db.lck").exists() {
+        return Err("pacman is busy (another update is running, or /var/lib/pacman/db.lck is left over)".into());
+    }
+    Ok(())
+}
+
+fn ufw_args<'a>(verb: &'a [&'a str], ports: &'a str, proto: &'a str, from: &'a str) -> Vec<Vec<&'a str>> {
+    // ufw needs a protocol for port ranges: "any" + a range = one rule per protocol
+    let protos: Vec<&str> = if proto == "any" && ports.contains(':') { vec!["tcp", "udp"] } else { vec![proto] };
+    protos
+        .into_iter()
+        .map(|p| {
+            let mut a: Vec<&str> = verb.to_vec();
+            a.extend(["from", from, "to", "any", "port", ports]);
+            if p != "any" {
+                a.extend(["proto", p]);
+            }
+            a
+        })
+        .collect()
+}
+
+/// Copy `target` to the run's backup dir (if it exists); returns whether it existed.
+fn backup(run: &str, target: &Path) -> Result<bool, String> {
+    match std::fs::symlink_metadata(target) {
+        Ok(m) if m.file_type().is_symlink() => Err(format!("{} is a symbolic link: not replacing it", target.display())),
+        Ok(_) => {
+            let dst = Path::new(BACKUP_DIR).join(run).join(target.strip_prefix("/").unwrap_or(target));
+            if let Some(d) = dst.parent() {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+                let _ = std::fs::set_permissions(Path::new(BACKUP_DIR), std::fs::Permissions::from_mode(0o700));
+            }
+            if !dst.exists() {
+                std::fs::copy(target, &dst).map_err(|e| format!("backup of {}: {e}", target.display()))?;
+            }
+            Ok(true)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn write_atomic(target: &Path, bytes: &[u8], mode: u32) -> Result<(), String> {
+    let dir = target.parent().ok_or("no parent directory")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let tmp = dir.join(format!(".{}.andalus-{}", target.file_name().unwrap_or_default().to_string_lossy(), std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode)).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, target).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("{}: {e}", target.display())
+    })
+}
+
+/// Execute one validated op. `Ok(true)` = done, `Ok(false)` = nothing to do (skipped).
+fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<bool, String> {
+    if dry {
+        emit(&Event::Log { index: i, line: format!("would: {}", op.describe()) });
+        return Ok(true);
+    }
+    match op {
+        RootOp::Snapshot { description } => {
+            if !Path::new("/etc/snapper/configs/root").exists() || capture("snapper", &["--version"]).is_none() {
+                emit(&Event::Log { index: i, line: "snapper is not set up for / : no snapshot".into() });
+                return Ok(false);
+            }
+            run(i, "snapper", &["-c", "root", "create", "-t", "single", "-c", "number", "--print-number", "-d", description])?;
+        }
+        RootOp::Upgrade => {
+            pacman_free()?;
+            run(i, "pacman", &["-Syu", "--noconfirm"])?;
+        }
+        RootOp::Install { packages } => {
+            pacman_free()?;
+            let mut a = vec!["-S", "--needed", "--noconfirm", "--"];
+            a.extend(packages.iter().map(String::as_str));
+            run(i, "pacman", &a)?;
+        }
+        RootOp::Remove { packages } => {
+            pacman_free()?;
+            let present: Vec<&str> = packages.iter().map(String::as_str).filter(|p| capture("pacman", &["-Qq", p]).is_some_and(|o| !o.is_empty())).collect();
+            if present.is_empty() {
+                return Ok(false);
+            }
+            let mut a = vec!["-Rns", "--noconfirm", "--"];
+            a.extend(present);
+            run(i, "pacman", &a)?;
+        }
+        RootOp::Flatpak { apps } => {
+            run(i, "flatpak", &["remote-add", "--system", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"])?;
+            let mut a = vec!["install", "--system", "-y", "--noninteractive", "flathub"];
+            a.extend(apps.iter().map(String::as_str));
+            run(i, "flatpak", &a)?;
+        }
+        RootOp::Drivers => {
+            pacman_free()?;
+            run(i, "chwd", &["--autoconfigure"])?;
+        }
+        RootOp::Service { unit, state } => {
+            let before = capture("systemctl", &["is-enabled", unit]).unwrap_or_default();
+            emit(&Event::Before { index: i, kind: "service".into(), key: unit.clone(), value: Some(before.clone()) });
+            let verb = match state {
+                UnitState::Enabled if matches!(before.as_str(), "enabled" | "static" | "alias") => return Ok(false),
+                UnitState::Enabled => {
+                    if before.starts_with("masked") {
+                        run(i, "systemctl", &["unmask", unit])?;
+                    }
+                    "enable"
+                }
+                UnitState::Disabled if matches!(before.as_str(), "disabled" | "" | "not-found") => return Ok(false),
+                UnitState::Disabled => "disable",
+                UnitState::Masked if before.starts_with("masked") => return Ok(false),
+                UnitState::Masked => "mask",
+            };
+            run(i, "systemctl", &[verb, "--now", unit])?;
+        }
+        RootOp::TweakFile { tweak, index } => {
+            let t = tw.iter().find(|t| &t.id == tweak).ok_or("unknown tweak")?;
+            let Some(Action::File { path, source, mode }) = t.actions.get(*index) else { return Err("not a file action".into()) };
+            let root = data::files_root().canonicalize().map_err(|e| e.to_string())?;
+            let src = root.join(source).canonicalize().map_err(|e| format!("{source}: {e}"))?;
+            if !src.starts_with(&root) {
+                return Err(format!("{source} leaves the data directory"));
+            }
+            let bytes = std::fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+            let target = PathBuf::from(path);
+            if std::fs::read(&target).is_ok_and(|b| b == bytes) {
+                return Ok(false);
+            }
+            let existed = backup(run_id, &target)?;
+            emit(&Event::Before { index: i, kind: "file".into(), key: path.clone(), value: existed.then(|| run_id.to_string()) });
+            let m = mode.as_deref().map(|m| u32::from_str_radix(m, 8).unwrap_or(0o644)).unwrap_or(0o644);
+            write_atomic(&target, &bytes, m)?;
+            emit(&Event::Log { index: i, line: format!("wrote {path}") });
+        }
+        RootOp::RestoreFile { run: r, path, existed } => {
+            let target = PathBuf::from(path);
+            if *existed {
+                let src = Path::new(BACKUP_DIR).join(r).join(path.trim_start_matches('/'));
+                let bytes = std::fs::read(&src).map_err(|e| format!("no saved copy {}: {e}", src.display()))?;
+                write_atomic(&target, &bytes, 0o644)?;
+            } else if target.exists() {
+                std::fs::remove_file(&target).map_err(|e| e.to_string())?;
+            } else {
+                return Ok(false);
+            }
+        }
+        RootOp::PowerProfile { profile } => {
+            let before = capture("powerprofilesctl", &["get"]).unwrap_or_default();
+            if before == *profile {
+                return Ok(false);
+            }
+            emit(&Event::Before { index: i, kind: "power_profile".into(), key: "power_profile".into(), value: Some(before) });
+            run(i, "powerprofilesctl", &["set", profile])?;
+        }
+        RootOp::UfwAllow { ports, proto, from, comment } => {
+            for mut a in ufw_args(&["allow"], ports, proto, from) {
+                if !comment.is_empty() {
+                    a.extend(["comment", comment]);
+                }
+                run(i, "ufw", &a)?;
+            }
+        }
+        RootOp::UfwEnable => {
+            if std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|t| t.lines().any(|l| l.trim() == "ENABLED=yes")) {
+                return Ok(false);
+            }
+            run(i, "ufw", &["--force", "enable"])?;
+        }
+        RootOp::UfwDelete { ports, proto, from } => {
+            for a in ufw_args(&["delete", "allow"], ports, proto, from) {
+                run(i, "ufw", &a)?;
+            }
+        }
+        RootOp::GroupAdd { group } => {
+            let user = caller().ok_or("cannot tell which user asked (run through pkexec)")?;
+            let line = capture("getent", &["group", group]).unwrap_or_default();
+            if line.is_empty() {
+                return Err(format!("group '{group}' does not exist (is its package installed?)"));
+            }
+            if line.rsplit(':').next().is_some_and(|m| m.split(',').any(|u| u == user)) {
+                return Ok(false);
+            }
+            run(i, "gpasswd", &["-a", &user, group])?;
+        }
+    }
+    Ok(true)
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let check_only = args.iter().any(|a| a == "--check");
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{}", include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!").trim_start_matches(' ')).collect::<Vec<_>>().join("\n"));
+        return ExitCode::SUCCESS;
+    }
+    let root = euid() == Some(0);
+    if root {
+        // installed copy only, data only from the root-owned package directory
+        let me = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok());
+        if me.as_deref() != Some(Path::new(HELPER_PATH)) {
+            eprintln!("andalus-helper: as root only {HELPER_PATH} may run (this is {:?})", me);
+            return ExitCode::from(2);
+        }
+        for p in [Path::new(HELPER_PATH), Path::new(DATA), &Path::new(DATA).join("tweaks")] {
+            if let Err(e) = trusted(p) {
+                eprintln!("andalus-helper: {e}");
+                return ExitCode::from(2);
+            }
+        }
+        data::force_dir(PathBuf::from(DATA));
+    } else if !check_only {
+        eprintln!("andalus-helper: needs root (it is started by `andalus apply` through pkexec); use --check to validate a job");
+        return ExitCode::from(2);
+    }
+    let mut buf = String::new();
+    if let Err(e) = std::io::stdin().take(MAX_JOB).read_to_string(&mut buf) {
+        eprintln!("andalus-helper: reading the job: {e}");
+        return ExitCode::from(2);
+    }
+    let job: Job = match serde_json::from_str(&buf) {
+        Ok(j) => j,
+        Err(e) => {
+            eprintln!("andalus-helper: not a valid job: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    // tweaks + the setup actions of catalog apps, from the (root-owned) data directory
+    let tw = match tweaks::load().and_then(|t| andalus_core::catalog::Catalog::load().map(|c| tweaks::with_apps(t, &c))) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("andalus-helper: tweaks: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Err(e) = job.validate(&tw) {
+        eprintln!("andalus-helper: refused: {e}");
+        return ExitCode::from(3);
+    }
+    let total = job.ops.len();
+    let (mut ok, mut failed, mut skipped) = (0, 0, 0);
+    let mut upgrade_failed = false;
+    for (i, op) in job.ops.iter().enumerate() {
+        emit(&Event::Start { index: i, total, what: op.describe() });
+        // installing on top of a failed full upgrade would be a partial upgrade
+        let r = if upgrade_failed && matches!(op, RootOp::Install { .. } | RootOp::Drivers) {
+            Err("skipped: the system update before it failed".into())
+        } else {
+            exec(i, op, &job.run, &tw, check_only)
+        };
+        match r {
+            Ok(true) => {
+                ok += 1;
+                emit(&Event::Done { index: i, ok: true, skipped: false, error: None });
+            }
+            Ok(false) => {
+                skipped += 1;
+                emit(&Event::Done { index: i, ok: true, skipped: true, error: None });
+            }
+            Err(e) => {
+                failed += 1;
+                if matches!(op, RootOp::Upgrade) {
+                    upgrade_failed = true;
+                }
+                emit(&Event::Done { index: i, ok: false, skipped: false, error: Some(e) });
+            }
+        }
+    }
+    emit(&Event::Finished { ok, failed, skipped });
+    if failed == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) }
+}
