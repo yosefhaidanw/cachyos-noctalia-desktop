@@ -69,13 +69,21 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
         let name = cat.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
         w.webapps.push((id.clone(), name, url.clone()));
     }
+    // the same task, key, file, service or firewall rule in two tweaks runs once, the first time
+    let mut seen = std::collections::HashSet::new();
     for tc in &plan.tweaks {
         let Some(t) = all_tweaks.iter().find(|t| t.id == tc.id) else {
             w.notes.push(format!("{}: unknown tweak", tc.id));
             continue;
         };
         for &i in &tc.actions {
-            let a = &t.actions[i];
+            let Some(a) = t.actions.get(i) else {
+                w.notes.push(format!("{}: no action {i}", tc.id));
+                continue;
+            };
+            if !seen.insert(a.dedup_key()) {
+                continue;
+            }
             if !a.needs_root() {
                 w.user.push(UserStep { tweak: t.id.clone(), action: a.clone() });
                 continue;
@@ -97,6 +105,9 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
             }
         }
     }
+    // a root op that two different actions turn into (a file both tweaks name) is done once too
+    let mut once = std::collections::HashSet::new();
+    ops.retain(|o| once.insert(serde_json::to_string(o).unwrap_or_default()));
     // a snapshot first, when anything changes the system
     if !ops.is_empty() {
         ops.insert(0, RootOp::Snapshot { description: format!("andalus: before {}", plan.profile.chars().take(60).collect::<String>()) });
@@ -218,6 +229,12 @@ fn status_ok(prog: &str, args: &[String]) -> Result<()> {
     if st.success() { Ok(()) } else { Err(format!("{prog} {} failed", args.join(" "))) }
 }
 
+/// `xdg-mime default <desktop> <mime>` in ~/.config/mimeapps.list (see [`crate::tweaks::xdg_mime_default`]).
+fn set_default_app(desktop: &str, mime: &str) -> Result<()> {
+    let st = crate::tweaks::xdg_mime_default(desktop, mime).stdin(Stdio::null()).status().map_err(|e| format!("xdg-mime: {e}"))?;
+    if st.success() { Ok(()) } else { Err(format!("xdg-mime default {desktop} {mime} failed")) }
+}
+
 /// Apply one user-side action, journalling what it replaces.
 pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
     match &s.action {
@@ -252,8 +269,9 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             let target = data::expand(path);
             let bytes = std::fs::read(crate::tweaks::source_path(source)).map_err(|e| format!("{source}: {e}"))?;
             let existed = target.exists();
-            if existed {
-                let bk = state::dir().join("backups").join(run).join(path.trim_start_matches("~/"));
+            let bk = state::dir().join("backups").join(run).join(path.trim_start_matches("~/"));
+            // a second write in the same run keeps the first backup: that one is the original
+            if existed && !bk.exists() {
                 if let Some(d) = bk.parent() {
                     std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
                 }
@@ -266,9 +284,9 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))
         }
         Action::DefaultApp { desktop, mime } => {
-            let before = output("xdg-mime", &["query", "default", mime], 5).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+            let before = crate::tweaks::xdg_mime_query(mime).filter(|v| !v.is_empty());
             journal(&Entry { run: run.into(), time: now(), kind: "default_app".into(), key: mime.clone(), before });
-            status_ok("xdg-mime", &["default".into(), desktop.clone(), mime.clone()])
+            set_default_app(desktop, mime)
         }
         Action::Task { script } => {
             if !crate::tweaks::valid_task(script) {
@@ -333,8 +351,15 @@ pub struct Undo {
     pub not_undone: Vec<String>,
 }
 
+/// A run's journal entries, one per changed thing: the first holds the state from before the run
+/// (a second change of the same key in that run would only put back the run's own first change).
+fn run_entries(journal: Vec<Entry>, run: &str) -> Vec<Entry> {
+    let mut once = std::collections::HashSet::new();
+    journal.into_iter().filter(|e| e.run == run && once.insert((e.kind.clone(), e.key.clone()))).collect()
+}
+
 pub fn plan_undo(run: &str) -> Undo {
-    let entries: Vec<Entry> = read_journal().into_iter().filter(|e| e.run == run).collect();
+    let entries = run_entries(read_journal(), run);
     let mut ops = vec![];
     let mut user = vec![];
     let mut not = vec![];
@@ -408,7 +433,7 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
             }
         }
         "default_app" => match &e.before {
-            Some(d) => status_ok("xdg-mime", &["default".into(), d.clone(), e.key.clone()]),
+            Some(d) => set_default_app(d, &e.key),
             None => Ok(()),
         },
         k => {
@@ -471,6 +496,30 @@ value = "Darkly"
         assert_eq!(kinds, ["snapshot", "upgrade", "install", "remove", "flatpak", "tweak_file", "service"]);
         assert_eq!(w.user.len(), 1, "the KDE key is done as the user");
         assert!(w.job.validate(&tw()).is_ok(), "{:?}", w.job.validate(&tw()));
+    }
+
+    #[test]
+    fn same_action_in_two_tweaks_runs_once() {
+        let mut tws = tw();
+        let mut b = tws[0].clone();
+        b.id = "b".into();
+        tws.push(b);
+        let both = |id: &str| TweakChange { id: id.into(), name: id.into(), root: true, risk: vec![], steps: vec![], actions: vec![1, 2, 3] };
+        let plan = Plan { profile: "p".into(), tweaks: vec![both("k"), both("b")], ..Default::default() };
+        let w = prepare(&plan, &tws, &Catalog::parse("").unwrap());
+        let kinds: Vec<String> = w.job.ops.iter().map(|o| serde_json::to_value(o).unwrap()["op"].as_str().unwrap().to_string()).collect();
+        assert_eq!(kinds, ["snapshot", "tweak_file", "service"], "the file and the service once");
+        assert_eq!(w.user.len(), 1, "the KDE key once");
+        assert_eq!(w.user[0].tweak, "k", "in the first position");
+    }
+
+    #[test]
+    fn undo_lists_each_change_once() {
+        let e = |run: &str, kind: &str, key: &str, before: &str| Entry { run: run.into(), time: 0, kind: kind.into(), key: key.into(), before: Some(before.into()) };
+        let j = vec![e("1", "kconfig", "kdeglobals|KDE|widgetStyle", "Breeze"), e("1", "task", "noctalia.sh", ""), e("2", "kconfig", "x", "y"), e("1", "kconfig", "kdeglobals|KDE|widgetStyle", "Darkly"), e("1", "task", "noctalia.sh", "")];
+        let v = run_entries(j, "1");
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].before.as_deref(), Some("Breeze"), "the value from before the run");
     }
 
     #[test]

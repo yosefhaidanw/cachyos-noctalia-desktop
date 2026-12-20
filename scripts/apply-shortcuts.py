@@ -7,6 +7,8 @@ Requires: python-dbus. The noctalia-*.desktop files from dotfiles/ must already 
 ~/.local/share/applications (restore-dotfiles.sh does that) and `kbuildsycoca6` must have run.
 Safe to re-run. A bare Win tap is handled by keyd (system/etc/keyd/default.conf), not here.
 """
+import os
+
 import dbus
 
 META, ALT, SHIFT, CTRL = 0x10000000, 0x08000000, 0x02000000, 0x04000000
@@ -76,6 +78,19 @@ SHORTCUTS = [
     ("andalus-desktop-bars.desktop", "_launch", "Andalus Desktop: Taskbars", ["Meta+Alt+B"]),
 ]
 
+# Launchers that no longer exist: their keys are only freed where an older version registered them.
+# Registering them on a fresh system would create empty groups in kglobalshortcutsrc.
+LEGACY = {"andalus-studio-wallpapers.desktop", "andalus-studio-layouts.desktop"}
+
+def registered(comp):
+    """Has kglobalaccel a group for this component (~/.config/kglobalshortcutsrc)?"""
+    rc = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "kglobalshortcutsrc")
+    try:
+        lines = open(rc, encoding="utf-8").read().splitlines()
+    except OSError:
+        return False
+    return any(l.strip() in (f"[{comp}]", f"[services][{comp}]") for l in lines)
+
 # Component display names (4th field of the action id is the action's own name).
 COMPONENT_NAMES = {
     "kwin": "KWin",
@@ -91,6 +106,8 @@ def main():
     bus = dbus.SessionBus()
     ka = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
     for comp, action, friendly, keys in SHORTCUTS:
+        if comp in LEGACY and not registered(comp):
+            continue
         cname = COMPONENT_NAMES.get(comp, friendly)
         aid = dbus.Array([comp, action, cname, friendly], signature="s")
         ka.doRegister(aid)

@@ -54,6 +54,10 @@ Other tweak fields:
 
 - `risk` holds the badges shown in the UI: root, package, removal, service, file, firewall, desktop, kernel, boot.
 - `when_installed` means the tweak only applies when those packages are installed or about to be.
+- `requires_apps` lists catalog apps the tweak needs, such as the AUR theme apps of the desktop
+  tweaks. While the tweak still has something to do, the plan adds them, with "needed by <tweak>",
+  plus paru when they come from the AUR. A tweak whose checks all pass adds nothing: whatever it
+  needs is evidently there (the reference PC has the Win11 icons from the upstream installer).
 - `notes` is free text.
 
 Example:
@@ -107,7 +111,14 @@ tweaks = ["keyd-win-search"]
    removed, plus the profile's `remove` list. A package that provides a kept app is never removed;
    it becomes a *suggestion* instead (e.g. "LocalSend: the repos ship it now").
 5. **Tweaks.** Each action of each listed tweak is checked. Failing checks become plan steps, and
-   checks that need root are listed as unknown.
+   checks that need root are listed as unknown. A check can also say the hardware cannot do it
+   (a VM offers no `performance` power profile): that tweak is skipped, never planned.
+   **De-duplication:** the same action in two selected tweaks (the same task, KDE key, file,
+   service or firewall rule, whatever its comment) is planned once, in the first tweak that has it.
+   A tweak whose changes are all done by an earlier one is listed as "included in" it, so the
+   desktop bundle plus its single steps run each task once. `apply::prepare` and `undo` de-duplicate
+   the same way. App `setup` actions count too: LocalSend's firewall rule is the one
+   firewall-lan-sharing adds.
 6. **Execution order (phase 3):**
    1. `pacman -Syu`. Never `-Sy` alone: Arch does not support partial upgrades.
    2. One pacman transaction.
@@ -160,12 +171,12 @@ calls it.
 | Task | What it does | `--check` on the reference PC (2026-12-21) |
 |---|---|---|
 | `dotfiles.sh` | Configs for GTK 3/4, Ghostty, fish + starship, the Arabic font rule, Thunar (actions, shortcuts, xfconf settings) and Material You colours, plus `~/Scripts` and their launchers. App-written state is not compared: Thunar's `last-*` properties, commented accelerators, starship's Noctalia palette | 1: the 7 maintenance launchers here still say `konsole -e`, which is not installed (the repo says Ghostty) |
-| `noctalia.sh` | Noctalia's `config.toml` (compared as TOML, ignoring the user's later choices: the taskbar preset, the wallpaper and the colour-scheme variant), the hidden `noctalia-*.desktop` launchers, the user unit (enabled), and removal of the old autostart entry | 0 |
+| `noctalia.sh` | Noctalia's `config.toml` (compared as TOML, ignoring the user's later choices: the taskbar preset, the wallpaper and the colour-scheme variant; `telemetry_enabled = false` is explicit), the hidden `noctalia-*.desktop` launchers, the user unit (enabled), removal of the old autostart entry, and `~/.local/state/noctalia/.setup-complete` for a new account, so Noctalia 5.8's first-run wizard ("Welcome to Noctalia", with its anonymous-ping question) does not appear | 0 |
 | `kde-settings.sh` | 63 KDE keys: Darkly, Klassy, fonts, KWin, cursor, us+ara. Also: the Win tap is left to keyd, GTK gsettings are set, then `klassy-settings -g` and a KWin reconfigure | 0 |
 | `win11-icons.sh` | Win11 icon theme: git clone from GitHub, then its `install.sh` into `~/.local/share/icons` | 0 |
 | `icon-overrides.sh` | `andalus/scalable` overrides in klassy-dark (Thunar, Discord, btop) | 0 |
 | `launcher-entries.sh` | Local `NoDisplay` copies for `packages/hidden-launcher-entries.txt` | 0 |
-| `default-apps.sh` | One app per role through xdg-mime. The check resolves MIME aliases and skips types that shared-mime-info does not know | 1: 17 types differ here (tiff goes to Papers, epub/xps go to ONLYOFFICE, some video types are unset) |
+| `default-apps.sh` | One app per role through xdg-mime (written through its generic branch, `mime_default` in `lib/common.sh`: the KDE branch needs `qtpaths`, which a fresh Plasma 6 install may lack). The check resolves MIME aliases and skips types that shared-mime-info does not know | 1: 17 types differ here (tiff goes to Papers, epub/xps go to ONLYOFFICE, some video types are unset) |
 | `andalus-desktop.sh` | Andalus Desktop for this user: retires 0.3, installs the icon, launchers and the user unit (pointing at `/usr/bin` or `~/.local/bin`), layouts and overlays, taskbar previews, Smooch and its fontconfig rule, and the lock screen (Plasma 6.8 only). It enables the reviewed plugins once, builds the index, and sets Canvas the first time only | 0 |
 | `shortcuts.sh` | Windows-style shortcuts. The check parses the `SHORTCUTS` table with `ast` and compares it with `kglobalshortcutsrc`. Applying needs the session D-Bus | 0 |
 | `desktop-menu.sh` | Removes Plasma panel containments and cleans the desktop right-click menu. It restarts plasmashell only when something changed. `ANDALUS_PANELS=keep` leaves the panels | 0 |
@@ -225,7 +236,7 @@ nothing. There was no session bus, and `pkill`/`systemctl`/`noctalia` were stubs
   `scripts/apply-shortcuts.py`, the dotfiles or the icons does not mark the task as needing to
   run again. The fix would be a hash over the files the task reads, or a version line in it.
 - A `packages` action goes through pacman only, so AUR names (klassy, darkly-bin,
-  kde-material-you-colors) have to be catalog apps.
+  kde-material-you-colors) have to be catalog apps. The tweaks name them in `requires_apps`.
 - A package that is already installed as a dependency is not marked explicit. `remove-orphans`
   then still removes it, even when a selected tweak lists it. That is why `andalus` has no
   orphan cleanup.

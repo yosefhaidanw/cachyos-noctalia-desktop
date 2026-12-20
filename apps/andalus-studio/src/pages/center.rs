@@ -214,7 +214,9 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
         }
         let g = widgets::group(&trf("hist.runs", &[&runs.len()]), "");
         for (n, r) in runs.iter().enumerate() {
-            let entries: Vec<_> = journal.iter().filter(|e| &e.run == r).collect();
+            // each changed thing once (the first entry has the value from before the run)
+            let mut once = std::collections::HashSet::new();
+            let entries: Vec<_> = journal.iter().filter(|e| &e.run == r && once.insert((e.kind.as_str(), e.key.as_str()))).collect();
             let ex = adw::ExpanderRow::new();
             ex.set_title(&widgets::date(r));
             ex.set_subtitle(&trf("hist.changes", &[&entries.len(), r]));
@@ -232,7 +234,8 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             ex.add_suffix(&b);
             for e in entries {
                 let before = match &e.before {
-                    Some(v) if e.kind.ends_with("file") => trf("hist.backup", &[&widgets::ltr(v)]),
+                    // files keep the run id of their backup; everything else its old value
+                    Some(v) if matches!(e.kind.as_str(), "file" | "user_file") => trf("hist.backup", &[&widgets::ltr(v)]),
                     Some(v) => trf("hist.before", &[&widgets::ltr(v)]),
                     None => tr("hist.before_none").to_string(),
                 };

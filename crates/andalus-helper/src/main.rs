@@ -316,6 +316,12 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             if before == *profile {
                 return Ok(false);
             }
+            // the plan leaves it out where the hardware lacks it (a VM: balanced + power-saver only)
+            let offered = andalus_core::tweaks::power_profiles(&capture("powerprofilesctl", &["list"]).unwrap_or_default());
+            if !offered.is_empty() && !offered.contains(profile) {
+                emit(&Event::Log { index: i, line: format!("power profile '{profile}' is not available on this hardware ({}): left as {before}", offered.join(", ")) });
+                return Ok(false);
+            }
             emit(&Event::Before { index: i, kind: "power_profile".into(), key: "power_profile".into(), value: Some(before) });
             run(i, "powerprofilesctl", &["set", profile])?;
         }

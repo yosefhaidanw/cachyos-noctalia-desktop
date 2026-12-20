@@ -6,10 +6,10 @@
 use crate::catalog::{App, Catalog, Source};
 use crate::profile::Profile;
 use crate::system::System;
-use crate::tweaks::{Check, Tweak};
+use crate::tweaks::{Action, Check, Tweak};
 use crate::{data, Result};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
 #[derive(Debug, Clone, Serialize)]
@@ -19,6 +19,9 @@ pub struct AppChange {
     /// "repo" | "aur" | "flatpak" | "webapp"
     pub via: String,
     pub items: Vec<String>,
+    /// the tweak that needs it, when the profile did not pick it ("needed by <tweak name>")
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needed_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,6 +56,9 @@ pub struct Plan {
     pub tweaks: Vec<TweakChange>,
     pub tweaks_ok: Vec<String>,
     pub tweaks_skipped: Vec<String>,
+    /// selected tweaks whose every change is already done by an earlier selected tweak:
+    /// (tweak id, name of the tweak that does it)
+    pub tweaks_covered: Vec<(String, String)>,
     pub unknown: Vec<(String, String)>,
     pub warnings: Vec<String>,
     /// optional improvements (not part of the plan): e.g. an AUR build the repos now ship
@@ -70,8 +76,15 @@ impl Plan {
             && self.tweaks.is_empty()
     }
 
+    /// The helper runs: packages (an AUR build also starts with the full `pacman -Syu`), removals,
+    /// root settings.
     pub fn needs_root(&self) -> bool {
-        !self.pacman.is_empty() || !self.remove.is_empty() || self.tweaks.iter().any(|t| t.root)
+        !self.pacman.is_empty() || !self.aur.is_empty() || !self.remove.is_empty() || self.tweaks.iter().any(|t| t.root)
+    }
+
+    /// paru asks for the password again (sudo, in its own terminal) to install the AUR builds.
+    pub fn paru_asks_password(&self) -> bool {
+        !self.aur.is_empty()
     }
 }
 
@@ -106,12 +119,66 @@ pub fn installed_via(app: &App, sys: &System) -> Option<&'static str> {
     None
 }
 
+/// Checks, made once per distinct action (the same task or key in two selected tweaks is checked
+/// once: task checks can take seconds).
+#[derive(Default)]
+struct Checks(HashMap<String, Check>);
+
+impl Checks {
+    fn get(&mut self, a: &Action, sys: &System) -> Check {
+        self.0.entry(a.dedup_key()).or_insert_with(|| a.check(sys)).clone()
+    }
+}
+
+/// Catalog apps the selected tweaks need (`requires_apps`), with the name of the first tweak that
+/// needs each. A tweak whose actions all pass already brings nothing: whatever it needs is
+/// evidently there (e.g. Win11 icons from the upstream installer instead of the AUR package).
+fn required_apps(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System, checks: &mut Checks, warnings: &mut Vec<String>) -> Result<BTreeMap<String, String>> {
+    let mut req: BTreeMap<String, String> = BTreeMap::new();
+    for tid in &profile.tweaks {
+        let Some(t) = tweaks.iter().find(|t| &t.id == tid) else { continue };
+        if t.requires_apps.is_empty() {
+            continue;
+        }
+        let done = t.actions.iter().all(|a| matches!(checks.get(a, sys), Check::Ok | Check::Unavailable(_)));
+        for id in &t.requires_apps {
+            let app = cat.app(id).ok_or_else(|| format!("tweak '{}': unknown app '{id}' in requires_apps", t.id))?;
+            if done && installed_via(app, sys).is_none() {
+                continue;
+            }
+            if profile.exclude.contains(id) {
+                warnings.push(format!("{} needs {}, which the profile leaves out", t.name, app.name));
+                continue;
+            }
+            req.entry(id.clone()).or_insert_with(|| t.name.clone());
+        }
+    }
+    Ok(req)
+}
+
 pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -> Result<Plan> {
     let mut plan = Plan { profile: profile.name.clone(), ..Default::default() };
     if !sys.is_arch() {
         plan.warnings.push(format!("{}: only Arch-based systems have a backend so far", sys.os_name));
     }
-    let selected = profile.selected_apps(cat)?;
+    let mut checks = Checks::default();
+    let mut selected = profile.selected_apps(cat)?;
+    // apps the selected tweaks need, plus what those apps require in turn
+    let mut required_by = required_apps(profile, cat, tweaks, sys, &mut checks, &mut plan.warnings)?;
+    required_by.retain(|id, _| !selected.contains(id));
+    let mut todo: Vec<String> = required_by.keys().cloned().collect();
+    while let Some(id) = todo.pop() {
+        if !selected.insert(id.clone()) {
+            continue;
+        }
+        let by = required_by.get(&id).cloned().unwrap_or_default();
+        for r in cat.app(&id).map(|a| a.requires.clone()).unwrap_or_default() {
+            if !selected.contains(&r) && !profile.exclude.contains(&r) && cat.app(&r).is_some() {
+                required_by.entry(r.clone()).or_insert_with(|| by.clone());
+                todo.push(r);
+            }
+        }
+    }
     plan.apps_selected = selected.len();
     let mut pacman: BTreeSet<String> = BTreeSet::new();
     let mut aur: BTreeSet<String> = BTreeSet::new();
@@ -187,7 +254,8 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             }
             _ => plan.webapps.push((app.id.clone(), items[0].clone())),
         }
-        plan.apps.push(AppChange { id: app.id.clone(), name: app.name.clone(), via: via.into(), items });
+        let needed_by = required_by.get(id).cloned();
+        plan.apps.push(AppChange { id: app.id.clone(), name: app.name.clone(), via: via.into(), items, needed_by });
         if !app.setup.is_empty() {
             setups.push(app.id.clone());
         }
@@ -227,13 +295,18 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     for tid in &profile.tweaks {
         if let Some(t) = tweaks.iter().find(|t| &t.id == tid) {
             for a in &t.actions {
-                if let crate::tweaks::Action::Packages { install, .. } = a {
+                if let Action::Packages { install, .. } = a {
                     incoming.extend(install.iter().cloned());
                     profile_wants.extend(install.iter().cloned());
                 }
             }
         }
     }
+    // the same action in two selected tweaks (a bundle and its single steps, a firewall rule that an
+    // app's setup adds too) is done once, where it first appears: action key -> tweak name
+    let mut seen: HashMap<String, String> = HashMap::new();
+    // packages a tweak put in the transactions -> its name
+    let mut pkg_by: HashMap<String, String> = HashMap::new();
     for tid in &profile.tweaks {
         let t = tweaks.iter().find(|t| &t.id == tid).ok_or_else(|| format!("profile '{}': unknown tweak '{tid}'", profile.name))?;
         if !t.applicable(sys, &incoming) {
@@ -242,19 +315,49 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         }
         let mut steps = vec![];
         let mut idx = vec![];
+        let mut covered_by: Option<String> = None;
+        let mut unavailable = false;
         for (i, a) in t.actions.iter().enumerate() {
-            match a.check(sys) {
+            let key = a.dedup_key();
+            if let Some(first) = seen.get(&key) {
+                if first != &t.name && !matches!(checks.get(a, sys), Check::Ok) {
+                    covered_by.get_or_insert_with(|| first.clone());
+                }
+                continue;
+            }
+            seen.insert(key, t.name.clone());
+            match checks.get(a, sys) {
                 Check::Ok => {}
                 Check::Needed(d) => {
-                    steps.push(d);
-                    if let crate::tweaks::Action::Packages { install, remove } = a {
-                        pacman.extend(install.iter().filter(|p| !sys.installed(p)).cloned());
-                        for r in remove.iter().filter(|p| sys.packages.contains_key(*p)) {
-                            if !plan.remove.iter().any(|x| &x.package == r) {
-                                plan.remove.push(Removal { package: r.clone(), reason: format!("tweak {}", t.id) });
-                            }
+                    if let Action::Packages { install, remove } = a {
+                        // only what no earlier tweak or app already puts in the transactions
+                        let add: Vec<String> = install.iter().filter(|p| !sys.installed(p) && !pacman.contains(*p)).cloned().collect();
+                        let rm: Vec<String> = remove.iter().filter(|p| sys.packages.contains_key(*p) && !plan.remove.iter().any(|x| &x.package == *p)).cloned().collect();
+                        if add.is_empty() && rm.is_empty() {
+                            let by = install.iter().chain(remove.iter()).find_map(|p| pkg_by.get(p)).cloned();
+                            covered_by.get_or_insert_with(|| by.unwrap_or_else(|| "the selected apps".into()));
+                            continue;
                         }
-                    } else if let crate::tweaks::Action::RemoveOrphans = a {
+                        let mut s = vec![];
+                        if !add.is_empty() {
+                            s.push(format!("install {}", add.join(" ")));
+                        }
+                        if !rm.is_empty() {
+                            s.push(format!("remove {}", rm.join(" ")));
+                        }
+                        steps.push(s.join("; "));
+                        for p in &add {
+                            pkg_by.insert(p.clone(), t.name.clone());
+                            pacman.insert(p.clone());
+                        }
+                        for r in rm {
+                            pkg_by.insert(r.clone(), t.name.clone());
+                            plan.remove.push(Removal { package: r, reason: format!("tweak {}", t.id) });
+                        }
+                        continue;
+                    }
+                    steps.push(d);
+                    if let Action::RemoveOrphans = a {
                         for r in crate::system::output("pacman", &["-Qdtq"], 15).unwrap_or_default().split_whitespace() {
                             // never an "orphan" the profile itself wants (a desktop font nothing depends on)
                             if wanted.contains(r) || pacman.contains(r) || profile_wants.contains(r) {
@@ -269,13 +372,19 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                     }
                 }
                 Check::Unknown(why) => plan.unknown.push((t.id.clone(), format!("{}: {why}", a.describe()))),
+                Check::Unavailable(why) => {
+                    unavailable = true;
+                    plan.tweaks_skipped.push(format!("{} ({why})", t.id));
+                }
             }
         }
-        if steps.is_empty() {
-            plan.tweaks_ok.push(t.id.clone());
-        } else {
+        if !steps.is_empty() {
             let root = idx.iter().any(|&i| t.actions[i].needs_root());
             plan.tweaks.push(TweakChange { id: t.id.clone(), name: t.name.clone(), root, risk: t.risk.clone(), steps, actions: idx });
+        } else if let Some(by) = covered_by {
+            plan.tweaks_covered.push((t.id.clone(), by));
+        } else if !unavailable {
+            plan.tweaks_ok.push(t.id.clone());
         }
     }
     for id in &setups {
@@ -283,7 +392,12 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         let mut steps = vec![];
         let mut idx = vec![];
         for (i, a) in app.setup.iter().enumerate() {
-            if let Check::Needed(d) | Check::Unknown(d) = a.check(sys) {
+            let key = a.dedup_key();
+            if seen.contains_key(&key) {
+                continue;
+            }
+            seen.insert(key, format!("{}: setup", app.name));
+            if let Check::Needed(d) | Check::Unknown(d) = checks.get(a, sys) {
                 steps.push(d);
                 idx.push(i);
             }
@@ -321,7 +435,8 @@ impl fmt::Display for Plan {
             if !self.apps.is_empty() {
                 writeln!(f, "\n  Apps to install:")?;
                 for a in &self.apps {
-                    writeln!(f, "     + {:34} via {:8} {}", a.name, a.via, a.items.join(" "))?;
+                    let why = a.needed_by.as_ref().map(|t| format!("  (needed by {t})")).unwrap_or_default();
+                    writeln!(f, "     + {:34} via {:8} {}{why}", a.name, a.via, a.items.join(" "))?;
                 }
             }
             list(f, "pacman (repositories)", &self.pacman)?;
@@ -346,10 +461,19 @@ impl fmt::Display for Plan {
                     }
                 }
             }
-            writeln!(f, "\n  needs administrator rights: {}", if self.needs_root() { "yes (asked once)" } else { "no" })?;
+            let pw = match (self.needs_root(), self.paru_asks_password()) {
+                (true, true) => "yes (asked once; paru asks again in its terminal for the AUR packages)",
+                (true, false) => "yes (asked once)",
+                _ => "no",
+            };
+            writeln!(f, "\n  needs administrator rights: {pw}")?;
         }
         if !self.tweaks_ok.is_empty() {
             writeln!(f, "\n  settings already right: {}", self.tweaks_ok.join(", "))?;
+        }
+        if !self.tweaks_covered.is_empty() {
+            let v: Vec<String> = self.tweaks_covered.iter().map(|(id, by)| format!("{id} (in {by})")).collect();
+            writeln!(f, "  included in another selected setting: {}", v.join(", "))?;
         }
         if !self.tweaks_skipped.is_empty() {
             writeln!(f, "  not applicable here: {}", self.tweaks_skipped.join(", "))?;
@@ -468,5 +592,63 @@ apps = ["thunar", "steam", "bottles"]
         let plan = build(&prof, &cat, &[], &sys(&["thunar", "gvfs", "steam", "noto-fonts", "bottles"])).unwrap();
         assert!(plan.is_empty(), "{plan}");
         assert_eq!(plan.apps_present, 4);
+    }
+
+    const AUR_CAT: &str = r#"
+[[category]]
+id = "x"
+name = "X"
+[[app]]
+id = "klassy"
+name = "Klassy"
+description = "d"
+category = "x"
+source = "aur"
+packages.aur = ["klassy"]
+recommended = true
+"#;
+
+    fn group_tweak(id: &str, apps: &[&str]) -> Tweak {
+        let mut t: Tweak = toml::from_str(&format!("id = \"{id}\"\nname = \"{id} name\"\ndescription = \"d\"\ncategory = \"desktop\"\n[[action]]\ntype = \"group_add\"\ngroup = \"gamemode\"\n")).unwrap();
+        t.requires_apps = apps.iter().map(|s| s.to_string()).collect();
+        t
+    }
+
+    #[test]
+    fn a_tweak_brings_the_apps_it_needs_and_paru() {
+        let cat = Catalog::parse(AUR_CAT).unwrap();
+        let tw = vec![group_tweak("desk", &["klassy"])];
+        let prof = Profile { name: "t".into(), tweaks: vec!["desk".into()], ..Default::default() };
+        let mut s = sys(&[]);
+        s.has_paru = false;
+        let plan = build(&prof, &cat, &tw, &s).unwrap();
+        assert_eq!(plan.aur, vec!["klassy"]);
+        assert!(plan.pacman.contains(&"paru".to_string()), "{plan}");
+        assert_eq!(plan.apps[0].needed_by.as_deref(), Some("desk name"));
+        // already picked by the profile: no reason, no second entry
+        let prof2 = Profile { apps: vec!["klassy".into()], ..prof.clone() };
+        let plan = build(&prof2, &cat, &tw, &s).unwrap();
+        assert_eq!(plan.apps.len(), 1);
+        assert!(plan.apps[0].needed_by.is_none());
+        // the tweak is already applied: nothing to bring
+        s.groups.insert("gamemode".into());
+        let plan = build(&prof, &cat, &tw, &s).unwrap();
+        assert!(plan.is_empty(), "{plan}");
+    }
+
+    #[test]
+    fn the_same_action_in_two_tweaks_is_planned_once() {
+        let cat = Catalog::parse(AUR_CAT).unwrap();
+        let tw = vec![group_tweak("bundle", &[]), group_tweak("single", &[])];
+        let prof = Profile { name: "t".into(), tweaks: vec!["bundle".into(), "single".into()], ..Default::default() };
+        let plan = build(&prof, &cat, &tw, &sys(&[])).unwrap();
+        assert_eq!(plan.tweaks.len(), 1, "{plan}");
+        assert_eq!(plan.tweaks[0].id, "bundle", "in the first position");
+        assert_eq!(plan.tweaks_covered, vec![("single".to_string(), "bundle name".to_string())]);
+        // an app's setup that a selected tweak already does (LocalSend's firewall rule) is not repeated
+        let cat = Catalog::parse(&AUR_CAT.replace("recommended = true", "recommended = true\nsetup = [{ type = \"group_add\", group = \"gamemode\" }]")).unwrap();
+        let prof = Profile { name: "t".into(), apps: vec!["klassy".into()], tweaks: vec!["bundle".into()], ..Default::default() };
+        let plan = build(&prof, &cat, &tw, &sys(&[])).unwrap();
+        assert_eq!(plan.tweaks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["bundle"], "{plan}");
     }
 }

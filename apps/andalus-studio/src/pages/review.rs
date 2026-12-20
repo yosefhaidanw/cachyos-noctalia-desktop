@@ -104,7 +104,15 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             (plan.apps.len().to_string(), tr("rev.s_apps")),
             (format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")),
             (plan.tweaks.len().to_string(), tr("rev.s_settings")),
-            ((if plan.needs_root() { tr("rev.pw_once") } else { tr("rev.pw_none") }).to_string(), tr("rev.s_password")),
+            // paru asks again (sudo, in its terminal) for the AUR builds
+            ((if plan.paru_asks_password() && !st.ch.borrow().skip_aur {
+                tr("rev.pw_aur")
+            } else if plan.needs_root() {
+                tr("rev.pw_once")
+            } else {
+                tr("rev.pw_none")
+            })
+            .to_string(), tr("rev.s_password")),
         ]);
         row.add_css_class("plan-summary");
         body.append(&row);
@@ -119,8 +127,13 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         if !plan.apps.is_empty() {
             let g = widgets::group(&trf("rev.apps", &[&plan.apps.len()]), "");
             for a in &plan.apps {
-                let r = widgets::action_row(&a.name, &a.items.join("  "));
-                r.set_subtitle_lines(2);
+                // an app the profile did not pick says which chosen setting needs it
+                let sub = match &a.needed_by {
+                    Some(t) => format!("{}\n{}", a.items.join("  "), trf("rev.app_needed", &[t])),
+                    None => a.items.join("  "),
+                };
+                let r = widgets::action_row(&a.name, &sub);
+                r.set_subtitle_lines(3);
                 // a plan is a list of names: no app icons here
                 // where it comes from, only when it is not the repositories
                 let via = match a.via.as_str() {
@@ -217,9 +230,11 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         st.on_next(move || {
             let Some(st) = w.upgrade() else { return };
             // the AUR switch may have been turned off after the plan was shown
-            let add = if st.ch.borrow().skip_aur { pk_add - n_aur } else { pk_add };
+            let skip_aur = st.ch.borrow().skip_aur;
+            let add = if skip_aur { pk_add - n_aur } else { pk_add };
             let summary = trf("rev.confirm_d", &[&add, &n_remove, &n_settings]);
-            let body = if needs_root { format!("{summary}\n\n{}", tr("rev.confirm_pw")) } else { summary };
+            let pw = if n_aur > 0 && !skip_aur { tr("rev.confirm_pw_aur") } else { tr("rev.confirm_pw") };
+            let body = if needs_root { format!("{summary}\n\n{pw}") } else { summary };
             let d = adw::AlertDialog::new(Some(tr("rev.confirm")), Some(&body));
             d.add_response("cancel", tr("common.cancel"));
             d.add_response("apply", tr("rev.apply"));
@@ -251,8 +266,10 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         let rows: Vec<(String, String)> = plan.suggestions.iter().map(|w| (w.clone(), String::new())).collect();
         body.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "studio-dialog-information-symbolic", "level-info"));
     }
-    if !plan.tweaks_ok.is_empty() || !plan.tweaks_skipped.is_empty() {
-        let mut items: Vec<String> = plan.tweaks_ok.iter().map(|id| ctx.tweak(id).map(|t| t.name.clone()).unwrap_or_else(|| id.clone())).collect();
+    if !plan.tweaks_ok.is_empty() || !plan.tweaks_skipped.is_empty() || !plan.tweaks_covered.is_empty() {
+        let name = |id: &str| ctx.tweak(id).map(|t| t.name.clone()).unwrap_or_else(|| id.to_string());
+        let mut items: Vec<String> = plan.tweaks_ok.iter().map(|id| name(id)).collect();
+        items.extend(plan.tweaks_covered.iter().map(|(id, by)| trf("rev.covered", &[&name(id), by])));
         items.extend(plan.tweaks_skipped.iter().map(|s| format!("{s} — {}", tr("rev.not_here"))));
         body.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, ""));
     }

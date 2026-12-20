@@ -25,20 +25,39 @@ pub fn state_label(s: &TState) -> Option<gtk::Label> {
         TState::Needed(_) => None,
         TState::Unknown(_) => Some(widgets::status(tr("tw.unknown"), Level::Warn)),
         TState::NotApplicable(p) => Some(widgets::status(&trf("tw.needs", &[&p.join(", ")]), Level::Info)),
+        TState::Unavailable(_) => Some(widgets::status(tr("tw.unavailable"), Level::Info)),
     }
 }
 
 fn tooltip(s: &TState) -> Option<String> {
     match s {
-        TState::Needed(v) | TState::Unknown(v) if !v.is_empty() => Some(v.join("\n")),
+        TState::Needed(v) | TState::Unknown(v) | TState::Unavailable(v) if !v.is_empty() => Some(v.join("\n")),
         _ => None,
     }
 }
+
+/// A row whose tweak a bundle in the same list already does: while the bundle is on, the row
+/// shows "included" (switch on, insensitive, a note) instead of being extra work.
+struct Included {
+    id: String,
+    bundle: String,
+    applied: bool,
+    row: gtk::ListBoxRow,
+    sw: gtk::Switch,
+    note: gtk::Label,
+}
+
+/// Moves the rows a bundle includes: (bundle id, bundle on).
+type SyncFn = Rc<dyn Fn(&str, bool)>;
 
 /// A boxed list of tweak rows. `on_change` runs after a switch changed the choices.
 pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>) -> gtk::ListBox {
     let lb = widgets::boxed_list();
     let mut switches: Vec<(gtk::ListBoxRow, gtk::Switch)> = vec![];
+    let mut bundles: Vec<(String, gtk::Switch)> = vec![];
+    let mut included: Vec<Included> = vec![];
+    // set while a bundle switch moves the rows it includes: not a choice of the user
+    let syncing = Rc::new(std::cell::Cell::new(false));
     for t in tweaks {
         let state = ctx.state(&t.id);
         let row = gtk::ListBoxRow::new();
@@ -63,29 +82,45 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
             meta.append(&widgets::risk_line(&t.risk));
         }
         v.append(&meta);
+        let bundle = if mode == RowMode::Choose { ctx.included_in(&t.id).filter(|b| tweaks.iter().any(|x| x.id == b.id)) } else { None };
+        let note = label(&trf("tw.included", &[&bundle.map(|b| b.name.as_str()).unwrap_or("")]), &["dim", "caption"]);
+        note.set_visible(false);
+        v.append(&note);
         h.append(&v);
         if let Some(tip) = tooltip(&state) {
             row.set_tooltip_text(Some(&tip));
         }
         let applied = state == TState::Applied;
+        // nothing to switch on: done already, or this hardware cannot do it
+        let fixed = applied || matches!(state, TState::Unavailable(_));
         match mode {
             RowMode::Choose => {
                 let sw = gtk::Switch::new();
                 sw.set_valign(gtk::Align::Center);
-                sw.set_active(applied || st.ch.borrow().tweaks.contains(&t.id));
-                sw.set_sensitive(!applied);
+                sw.set_active(applied || (!fixed && st.ch.borrow().tweaks.contains(&t.id)));
+                sw.set_sensitive(!fixed);
                 sw.update_property(&[gtk::accessible::Property::Label(&t.name)]);
                 let id = t.id.clone();
                 let w = Rc::downgrade(st);
                 let cb = on_change.clone();
+                let sy = syncing.clone();
                 sw.connect_active_notify(move |s| {
+                    if sy.get() {
+                        return;
+                    }
                     if let Some(st) = w.upgrade() {
                         st.ch.borrow_mut().set_tweak(&id, s.is_active());
                         cb();
                     }
                 });
                 h.append(&sw);
-                row.set_activatable(!applied);
+                row.set_activatable(!fixed);
+                if tweaks.iter().any(|x| ctx.included_in(&x.id).is_some_and(|b| b.id == t.id)) {
+                    bundles.push((t.id.clone(), sw.clone()));
+                }
+                if let Some(b) = bundle {
+                    included.push(Included { id: t.id.clone(), bundle: b.id.clone(), applied: fixed, row: row.clone(), sw: sw.clone(), note: note.clone() });
+                }
                 switches.push((row.clone(), sw));
             }
             RowMode::Apply => {
@@ -115,6 +150,29 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
             }
         }
     });
+    // a bundle that is on shows the single steps it already contains as included
+    let included = Rc::new(included);
+    let sync: SyncFn = {
+        let included = included.clone();
+        let syncing = syncing.clone();
+        let w = Rc::downgrade(st);
+        Rc::new(move |bundle: &str, on: bool| {
+            let Some(st) = w.upgrade() else { return };
+            syncing.set(true);
+            for r in included.iter().filter(|r| r.bundle == bundle && !r.applied) {
+                r.sw.set_active(on || st.ch.borrow().tweaks.contains(&r.id));
+                r.sw.set_sensitive(!on);
+                r.row.set_activatable(!on);
+                r.note.set_visible(on);
+            }
+            syncing.set(false);
+        })
+    };
+    for (id, sw) in &bundles {
+        sync(id, sw.is_active());
+        let (id, sync) = (id.clone(), sync.clone());
+        sw.connect_active_notify(move |s| sync(&id, s.is_active()));
+    }
     lb
 }
 

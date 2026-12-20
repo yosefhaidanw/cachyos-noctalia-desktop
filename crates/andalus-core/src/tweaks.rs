@@ -110,6 +110,10 @@ pub struct Tweak {
     /// only applies when these packages are installed (or about to be)
     #[serde(default)]
     pub when_installed: Vec<String>,
+    /// catalog apps this tweak needs (AUR theme apps, ...): the plan adds them whenever the tweak
+    /// still has something to do
+    #[serde(default)]
+    pub requires_apps: Vec<String>,
     #[serde(default)]
     pub notes: String,
     #[serde(rename = "action", default)]
@@ -125,6 +129,8 @@ pub enum Check {
     Needed(String),
     /// cannot tell without root (or the tool is missing)
     Unknown(String),
+    /// this hardware cannot do it (e.g. no "performance" power profile): skipped, never planned
+    Unavailable(String),
 }
 
 #[derive(Debug, Deserialize)]
@@ -162,6 +168,7 @@ pub fn with_apps(mut tweaks: Vec<Tweak>, cat: &crate::catalog::Catalog) -> Vec<T
             category: "apps".into(),
             risk: vec![],
             when_installed: vec![],
+            requires_apps: vec![],
             notes: String::new(),
             actions: a.setup.clone(),
         });
@@ -248,7 +255,46 @@ fn private_net(cidr: &str) -> bool {
     o.len() == 4 && (o[0] == 10 || (o[0] == 172 && (16..32).contains(&o[1])) || (o[0] == 192 && o[1] == 168))
 }
 
+/// Profile names in `powerprofilesctl list` ("* performance:" / "  balanced:"; the indented
+/// "CpuDriver: …" lines below each are details).
+pub fn power_profiles(list: &str) -> Vec<String> {
+    list.lines()
+        .map(|l| l.strip_prefix('*').unwrap_or(l))
+        .filter(|l| l.len() - l.trim_start().len() <= 2)
+        .filter_map(|l| l.trim().strip_suffix(':'))
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// `xdg-mime default <desktop> <mime>`, the way that works on every desktop. On KDE Plasma 6 the
+/// command takes its KDE branch, which calls `qtpaths`, and a fresh install may not have it
+/// ("qtpaths: command not found"); the generic branch writes the same file,
+/// `~/.config/mimeapps.list` ([Default Applications], which KDE reads too).
+pub fn xdg_mime_default(desktop: &str, mime: &str) -> std::process::Command {
+    let mut c = std::process::Command::new("xdg-mime");
+    c.args(["default", desktop, mime]).env_remove("KDE_SESSION_VERSION").env_remove("KDE_FULL_SESSION").env("XDG_CURRENT_DESKTOP", "X-Generic");
+    c
+}
+
+/// The user's default app for a MIME type ("" = none); None when xdg-mime is missing. Queries keep
+/// the real desktop: on Plasma 6 they already use the generic lookup, and they must still see the
+/// desktop's own list (kde-mimeapps.list).
+pub fn xdg_mime_query(mime: &str) -> Option<String> {
+    let o = std::process::Command::new("xdg-mime").args(["query", "default", mime]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
+    Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
 impl Action {
+    /// Identity for de-duplication: two selected tweaks (or an app's setup) with the same action
+    /// do it once. A firewall rule is the same rule whatever its comment says.
+    pub fn dedup_key(&self) -> String {
+        match self {
+            Action::UfwAllow { ports, proto, from, .. } => format!("ufw_allow|{ports}|{proto}|{from}"),
+            other => serde_json::to_string(other).unwrap_or_else(|_| other.describe()),
+        }
+    }
+
     /// True when the action needs root to apply.
     pub fn needs_root(&self) -> bool {
         match self {
@@ -362,16 +408,24 @@ impl Action {
                 // the daemon keeps the last choice across reboots in its state file
                 match output("powerprofilesctl", &["get"], 5) {
                     Some(v) if v.trim() == profile => Check::Ok,
-                    Some(v) => Check::Needed(format!("power profile {} -> {profile}", v.trim())),
+                    Some(v) => {
+                        // a VM or a "placeholder" platform driver offers only balanced + power-saver
+                        let offered = power_profiles(&output("powerprofilesctl", &["list"], 5).unwrap_or_default());
+                        if !offered.is_empty() && !offered.iter().any(|p| p == profile) {
+                            Check::Unavailable(format!("power profile '{profile}' is not available on this hardware (offered: {})", offered.join(", ")))
+                        } else {
+                            Check::Needed(format!("power profile {} -> {profile}", v.trim()))
+                        }
+                    }
                     None => Check::Unknown("powerprofilesctl is not available".into()),
                 }
             }
             Action::GroupAdd { group } => {
                 if sys.groups.iter().any(|g| g == group) { Check::Ok } else { Check::Needed(self.describe()) }
             }
-            Action::DefaultApp { desktop, mime } => match output("xdg-mime", &["query", "default", mime], 5) {
-                Some(v) if v.trim() == desktop => Check::Ok,
-                Some(v) => Check::Needed(format!("{} (now: {})", self.describe(), if v.trim().is_empty() { "none" } else { v.trim() })),
+            Action::DefaultApp { desktop, mime } => match xdg_mime_query(mime) {
+                Some(v) if v == *desktop => Check::Ok,
+                Some(v) => Check::Needed(format!("{} (now: {})", self.describe(), if v.is_empty() { "none" } else { &v })),
                 None => Check::Unknown("xdg-mime is not available".into()),
             },
             Action::Drivers => match (output("chwd", &["--list"], 15), output("chwd", &["--list-installed"], 15)) {
@@ -449,6 +503,44 @@ impl Tweak {
     pub fn needs_root(&self) -> bool {
         self.actions.iter().any(Action::needs_root)
     }
+
+    /// Does this tweak already do everything `other` does (a bundle and one of its single steps)?
+    /// Package actions count by name: `other`'s packages must all be among this tweak's.
+    pub fn includes(&self, other: &Tweak) -> bool {
+        if self.id == other.id || other.actions.is_empty() {
+            return false;
+        }
+        let (mut inst, mut rem) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+        let mut keys = std::collections::BTreeSet::new();
+        for a in &self.actions {
+            match a {
+                Action::Packages { install, remove } => {
+                    inst.extend(install.iter());
+                    rem.extend(remove.iter());
+                }
+                _ => {
+                    keys.insert(a.dedup_key());
+                }
+            }
+        }
+        let mut real = 0;
+        for a in &other.actions {
+            match a {
+                Action::Packages { install, remove } => {
+                    if !install.iter().all(|p| inst.contains(p)) || !remove.iter().all(|p| rem.contains(p)) {
+                        return false;
+                    }
+                }
+                _ => {
+                    real += 1;
+                    if !keys.contains(&a.dedup_key()) {
+                        return false;
+                    }
+                }
+            }
+        }
+        real > 0 && other.requires_apps.iter().all(|a| self.requires_apps.contains(a))
+    }
 }
 
 #[cfg(test)]
@@ -488,6 +580,48 @@ mod tests {
         let inst = "> Installed profiles:\n\n╭──────┬──────────╮\n│ Name ┆ Priority │\n╞══════╪══════════╡\n│ amd  ┆ 4        │\n╰──────┴──────────╯\n";
         assert_eq!(chwd_names(inst), vec!["amd"]);
         assert!(valid_task("restore-dotfiles.sh") && !valid_task("../x.sh") && !valid_task("a/b.sh") && !valid_task("x") && !valid_task(".x.sh"));
+    }
+
+    #[test]
+    fn power_profile_list() {
+        let vm = "  balanced:\n    CpuDriver:\tintel_pstate\n    PlatformDriver:\tplaceholder\n\n* power-saver:\n    CpuDriver:\tintel_pstate\n    PlatformDriver:\tplaceholder\n";
+        assert_eq!(power_profiles(vm), vec!["balanced", "power-saver"]);
+        let pc = "* performance:\n    CpuDriver:\tamd_pstate\n    Degraded:   no\n\n  balanced:\n    CpuDriver:\tamd_pstate\n";
+        assert_eq!(power_profiles(pc), vec!["performance", "balanced"]);
+        assert!(power_profiles("").is_empty());
+        // trimmed output (the helper's capture) still parses
+        assert_eq!(power_profiles(vm.trim()), vec!["balanced", "power-saver"]);
+    }
+
+    #[test]
+    fn bundle_includes_its_single_steps() {
+        let t = load().expect("tweaks load");
+        let get = |id: &str| t.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("tweak {id}"));
+        let bundle = get("andalus-desktop");
+        for id in ["noctalia-shell", "desktop-dotfiles", "kde-settings", "win11-icons", "icon-overrides", "windows-shortcuts", "desktop-menu", "launcher-cleanup", "default-apps", "andalus-desktop-app"] {
+            assert!(bundle.includes(get(id)), "andalus-desktop should include {id}");
+        }
+        for id in ["andalus-wallpapers", "brave-user", "kde-look", "andalus-desktop"] {
+            assert!(!bundle.includes(get(id)), "andalus-desktop should not include {id}");
+        }
+    }
+
+    #[test]
+    fn required_apps_exist() {
+        let t = load().expect("tweaks load");
+        let cat = crate::catalog::Catalog::load().expect("catalog");
+        for tw in &t {
+            for a in &tw.requires_apps {
+                assert!(cat.app(a).is_some(), "{}: unknown app {a} in requires_apps", tw.id);
+            }
+        }
+    }
+
+    #[test]
+    fn firewall_rule_identity_ignores_the_comment() {
+        let a = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: "LocalSend".into() };
+        let b = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: String::new() };
+        assert_eq!(a.dedup_key(), b.dedup_key());
     }
 
     #[test]

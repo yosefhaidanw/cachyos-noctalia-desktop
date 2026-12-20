@@ -32,6 +32,10 @@ for t in (want, have):
         del t[k]
     t.get("wallpaper", {}).pop("default", None)
     t.get("theme", {}).pop("wallpaper_scheme", None)
+# Noctalia's defaults written out in the Andalus config: a config without them means the same
+for key, default in (("telemetry_enabled", False),):
+    if key not in have.get("shell", {}) and want.get("shell", {}).get(key) == default:
+        want["shell"].pop(key)
 def missing(w, h, path=""):
     out = []
     for k, v in w.items():
@@ -58,7 +62,21 @@ for l in "$S"/.local/share/applications/noctalia-*.desktop; do
   sync_file "$l" "$APPS/$(basename "$l")" 644 render
 done
 
-# 3. user unit, enabled for the Plasma Wayland session; no old autostart in parallel
+# 3. no first-run wizard: Noctalia 5.8 shows "Welcome to Noctalia" (wallpaper, scheme, anonymous ping)
+# until its state dir has .setup-complete (what the wizard writes when it is done). The Andalus config
+# already chose those (and keeps the ping off), so mark it done for a new account. Never touched again
+# once it exists; nothing else in the state dir is written.
+nst="${XDG_STATE_HOME:-$HOME/.local/state}/noctalia"
+if [ ! -e "$nst/.setup-complete" ]; then
+  if [ "$CHECK" = 1 ]; then differ "Noctalia first-run wizard: mark it done (${nst/#$HOME/\~}/.setup-complete)"
+  else
+    mkdir -p "$nst" && chmod 700 "$nst" && : > "$nst/.setup-complete"
+    echo "  ${nst/#$HOME/\~}/.setup-complete (no first-run wizard)"
+    CHANGED=1
+  fi
+fi
+
+# 4. user unit, enabled for the Plasma Wayland session; no old autostart in parallel
 unit="$CFG/systemd/user/noctalia.service"
 sync_file "$S/.config/systemd/user/noctalia.service" "$unit"
 if [ "$CHECK" = 1 ]; then

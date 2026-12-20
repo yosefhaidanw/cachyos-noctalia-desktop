@@ -3,7 +3,8 @@
 # docs/11 "Content (phase 4)"). "andalus-desktop" is the whole Andalus desktop in one tweak; the
 # single steps are offered on their own too. The wallpaper collection (~1.4 GB) is separate.
 # Packages that only the AUR has (klassy, darkly-bin, kde-material-you-colors) are catalog apps:
-# a tweak's `packages` action goes through pacman only.
+# a tweak's `packages` action goes through pacman only, so such a tweak lists them in
+# `requires_apps` and the plan adds them (and paru) whenever the tweak still has work to do.
 
 [[tweak]]
 id = "kde-look"
@@ -236,7 +237,10 @@ name = "Andalus desktop experience"
 description = "KDE Plasma + Noctalia set up like the reference PC: shell, themes, icons, fonts, Windows-style shortcuts, menus, default apps and Andalus Desktop."
 category = "desktop"
 risk = ["root", "package", "desktop", "file", "service"]
-notes = "Runs, in order: dotfiles, noctalia, win11-icons (checks the Win11 icon theme from the catalog app, AUR), kde-settings, icon-overrides, launcher-entries, default-apps, andalus-desktop, shortcuts, desktop-menu (removes Plasma's panels, restarts plasmashell). Replaced files are backed up in ~/Backups/andalus-<task>-<time>/. Best with the catalog apps Klassy, Darkly and KDE Material You Colors (AUR), and the keyd-win-search tweak (bare Win key = search). Log out and in once afterwards."
+notes = "Runs, in order: dotfiles, noctalia, win11-icons (checks the Win11 icon theme from the catalog app, AUR), kde-settings, icon-overrides, launcher-entries, default-apps, andalus-desktop, shortcuts, desktop-menu (removes Plasma's panels, restarts plasmashell). Replaced files are backed up in ~/Backups/andalus-<task>-<time>/. Brings the catalog apps Klassy, Darkly, KDE Material You Colors and Win11 Icon Theme (AUR, through paru) and Bibata. Best with the keyd-win-search tweak (bare Win key = search). Log out and in once afterwards."
+# the theme parts only the AUR has (Klassy title bars + icon themes, Darkly style, colours from the
+# wallpaper, the Win11 icons Klassy builds on) and the Bibata cursor: added to the plan with this tweak
+requires_apps = ["klassy", "darkly", "material-you", "bibata", "icons-win11"]
 [[tweak.action]]
 type = "packages"
 install = ["noctalia", "ghostty", "thunar", "python-dbus", "adw-gtk-theme", "bibata-cursor-theme", "inter-font", "ttf-jetbrains-mono-nerd", "noto-fonts", "ttf-fira-sans", "git"]
@@ -315,6 +319,7 @@ description = "Darkly style, Klassy Win11-style title bars, Inter / JetBrains Mo
 category = "desktop"
 risk = ["desktop"]
 notes = "Superset of the kde-look, kde-fonts, kwin-effects and window-decoration tweaks."
+requires_apps = ["klassy", "darkly", "bibata", "icons-win11"]
 [[tweak.action]]
 type = "task"
 script = "kde-settings.sh"
@@ -325,6 +330,7 @@ name = "Win11 icon theme"
 description = "Checks that the Win11 icon theme is installed (catalog app Win11 Icon Theme, AUR); Klassy's icon themes build on it."
 category = "desktop"
 risk = ["package", "desktop", "file"]
+requires_apps = ["icons-win11"]
 [[tweak.action]]
 type = "packages"
 install = ["git"]
@@ -339,6 +345,7 @@ description = "Windows 11 Explorer icon for Thunar, plus Discord and btop icons,
 category = "desktop"
 risk = ["desktop", "file"]
 when_installed = ["klassy"]
+requires_apps = ["klassy", "icons-win11"]
 [[tweak.action]]
 type = "task"
 script = "icon-overrides.sh"

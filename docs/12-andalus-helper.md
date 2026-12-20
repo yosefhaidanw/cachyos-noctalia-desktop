@@ -17,7 +17,8 @@ andalus undo [run]             # puts back what a run changed (default: the last
 | `andalus` / Andalus Studio | the user | builds the plan; runs paru (AUR) interactively; KDE keys, user units, files in `~`, default apps, web apps, desktop tasks; writes the journal |
 | `andalus-helper` | root, through `pkexec` | one job of typed operations: snapshot, `pacman -Syu`, install, remove, Flatpak, drivers, services, files in `/etc`, power profile, firewall, groups |
 
-One run asks for the password once. The polkit action is `org.andalus.studio.apply`, set to
+One run asks for the password once for the system part. When the plan has AUR packages, paru asks
+for it again (sudo, in its own terminal); the review page and the confirmation say so. The polkit action is `org.andalus.studio.apply`, set to
 `auth_admin`: the password is asked for every run and never cached. With `auth_admin_keep`, any
 other process of the same user could reuse the authorisation for a few minutes. That process
 could add the user to the `docker` group, for example, which is root-equivalent.
@@ -74,7 +75,7 @@ cannot pick arbitrary ones.
 | groups | allow-list (gamemode, docker, libvirt, vboxusers, …; never wheel/root/sudo) and named in the data; the user is the one pkexec reports (`PKEXEC_UID`), not a name in the job |
 | restores | only files the helper itself wrote in that run (a manifest in the backup directory), only if unchanged since; with the original mode |
 | order | at most one snapshot, and only as the first op; `install` / `drivers` only after `upgrade` |
-| power profile | power-saver, balanced, performance |
+| power profile | power-saver, balanced, performance; one the hardware does not offer (`powerprofilesctl list`) is skipped, not failed |
 | run id | digits only (it names the backup directory) |
 
 **As root, the helper also:**
@@ -162,6 +163,10 @@ From a local checkout:
 ```bash
 ANDALUS_SRC="git+file://$HOME/Projects/cachyos-noctalia-desktop" makepkg -si
 ```
+
+`build()` sets `RUSTFLAGS` with `--remap-path-prefix` (sources, `~/.cargo`) and
+`--cfg andalus_packaged`, which drops the repository's `data/` fallback in andalus-core. The
+binaries then hold no build path (makepkg's "Package contains reference to $srcdir").
 
 Verified on 2026-12-21:
 

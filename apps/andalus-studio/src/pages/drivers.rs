@@ -18,7 +18,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             Some(TState::Applied) => (crate::engine::Level::Ok, tr("drv.ok").to_string(), tr("drv.ok_d").to_string()),
             Some(TState::Needed(d)) => (crate::engine::Level::Warn, tr("drv.needed").to_string(), d.join("\n")),
             Some(TState::Unknown(d)) => (crate::engine::Level::Warn, tr("drv.unknown").to_string(), d.join("\n")),
-            Some(TState::NotApplicable(_)) | None => (crate::engine::Level::Info, tr("drv.none").to_string(), tr("drv.none_d").to_string()),
+            Some(TState::NotApplicable(_)) | Some(TState::Unavailable(_)) | None => (crate::engine::Level::Info, tr("drv.none").to_string(), tr("drv.none_d").to_string()),
         };
         body.append(&widgets::notice(lvl, &title, &text));
 

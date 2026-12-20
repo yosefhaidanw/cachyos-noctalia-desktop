@@ -38,7 +38,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
         let open: Vec<String> = tws.iter().filter(|t| ctx.state(&t.id) != TState::Applied).map(|t| t.id.clone()).collect();
         let applied = tws.len() - open.len();
-        let all_on = !open.is_empty() && open.iter().all(|id| st.ch.borrow().tweaks.contains(id));
+        // on = chosen, or included in a chosen bundle (the Andalus desktop experience)
+        let chosen = |st: &Studio, ctx: &crate::engine::Ctx, id: &str| {
+            let ch = st.ch.borrow();
+            ch.tweaks.contains(id) || ctx.included_in(id).is_some_and(|b| ch.tweaks.contains(&b.id))
+        };
+        let all_on = !open.is_empty() && open.iter().all(|id| chosen(st, ctx, id));
         let g = widgets::group(tr("desk.choose"), "");
         let master = widgets::switch_row(tr("desk.switch"), &trf("desk.switch_d", &[&tws.len(), &applied]), all_on || open.is_empty());
         master.set_sensitive(!open.is_empty());
@@ -64,9 +69,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 let sy = syncing.clone();
                 let o = open.clone();
                 let w = Rc::downgrade(&st);
+                let c = ctx.clone();
                 let on_change: Rc<dyn Fn()> = Rc::new(move || {
                     let Some(st) = w.upgrade() else { return };
-                    let all = o.iter().all(|id| st.ch.borrow().tweaks.contains(id));
+                    let all = o.iter().all(|id| chosen(&st, &c, id));
                     sy.set(true);
                     m.set_active(all);
                     sy.set(false);

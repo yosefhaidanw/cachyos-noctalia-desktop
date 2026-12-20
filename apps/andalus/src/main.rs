@@ -204,7 +204,8 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
     }
     let mut failures = 0;
     if !w.job.ops.is_empty() {
-        println!("\nSystem changes (you will be asked for your password once)…");
+        let again = if w.aur.is_empty() { "" } else { "; paru asks again for the AUR packages" };
+        println!("\nSystem changes (you will be asked for your password once{again})…");
         match apply::run_root(&w.job, show_event) {
             Ok((_, f)) => failures += f,
             Err(e) => {
@@ -214,7 +215,7 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
         }
     }
     if !w.aur.is_empty() {
-        println!("\nAUR packages through paru (review the build files when it asks): {}", w.aur.join(" "));
+        println!("\nAUR packages through paru (review the build files when it asks; it asks for your password again): {}", w.aur.join(" "));
         let mut a = vec!["-S".to_string(), "--needed".into()];
         a.extend(w.aur.iter().cloned());
         let st = std::process::Command::new("paru").args(&a).status();

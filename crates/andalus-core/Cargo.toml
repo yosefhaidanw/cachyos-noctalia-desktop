@@ -9,3 +9,7 @@ license = "MIT"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
+
+[lints.rust]
+# set by packaging/arch/PKGBUILD: no repository fallback for the data dir
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(andalus_packaged)"] }

@@ -61,7 +61,7 @@ if [ "$CHECK" = 1 ]; then
     have python3 || cannot "python3 is missing"
     prefs_py check "$pref" || DIFFS=$((DIFFS + 1))
   fi
-  for m in "${MIMES[@]}"; do [ "$(xdg-mime query default "$m" 2>/dev/null)" = brave-browser.desktop ] || differ "default browser for $m"; done
+  for m in "${MIMES[@]}"; do [ "$(mime_query "$m")" = brave-browser.desktop ] || differ "default browser for $m"; done
   if [ -f "$waf" ]; then
     cmp -s <(wa_fixed) "$waf" || differ "WhatsApp launcher name/icon"
     cmp -s <(wa_fixed; echo 'X-KDE-autostart-after=panel') "$wa_auto" || differ "WhatsApp autostart"
@@ -80,7 +80,7 @@ if [ -f "$pref" ]; then
 else
   echo "No Brave profile yet: start Brave once, close it, and apply again for the Aggressive setting."
 fi
-for m in "${MIMES[@]}"; do xdg-mime default brave-browser.desktop "$m"; done
+mime_default brave-browser.desktop "${MIMES[@]}"
 if [ -f "$waf" ]; then
   if ! cmp -s <(wa_fixed) "$waf"; then wa_fixed > "$waf.andalus-new" && mv -f "$waf.andalus-new" "$waf"; fi
   mkdir -p "$CFG/autostart"

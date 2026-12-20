@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One app per role (xdg-mime, the user's ~/.config/mimeapps.list): files = Thunar, images = Loupe,
-# documents/PDF = Papers, video = Showtime, audio = Audacious, web = Brave, text = Kate.
+# One app per role (xdg-mime's generic way into the user's ~/.config/mimeapps.list: mime_default in
+# lib/common.sh): files = Thunar, images = Loupe, documents/PDF = Papers, video = Showtime, audio = Audacious, web = Brave, text = Kate.
 # Only roles whose app is installed are set (a missing app is reported and skipped).
 source "$(dirname "$0")/lib/common.sh"
 have xdg-mime || { [ "$CHECK" = 1 ] && cannot "xdg-mime missing (xdg-utils)"; echo "xdg-mime missing (xdg-utils)" >&2; exit 1; }
@@ -28,14 +28,16 @@ set_n=0
 for app in "${ORDER[@]}"; do
   if ! installed "$app"; then [ "$CHECK" = 1 ] || echo "  skipped (not installed): $app"; continue; fi
   for m in ${ROLE[$app]}; do
-    [ "$(xdg-mime query default "$m" 2>/dev/null)" = "$app" ] && continue
+    [ "$(mime_query "$m")" = "$app" ] && continue
     if [ "$CHECK" = 1 ]; then
       c="${ALIAS[$m]:-$m}"
       [ -n "${KNOWN[$c]:-}" ] || continue
-      [ "$c" != "$m" ] && [ "$(xdg-mime query default "$c" 2>/dev/null)" = "$app" ] && continue
-      differ "$m -> $app (now: $(xdg-mime query default "$c" 2>/dev/null || true))"
-    else xdg-mime default "$app" "$m"; set_n=$((set_n + 1)); fi
+      [ "$c" != "$m" ] && [ "$(mime_query "$c")" = "$app" ] && continue
+      differ "$m -> $app (now: $(mime_query "$c"))"
+    else mime_default "$app" "$m"; set_n=$((set_n + 1)); fi
   done
 done
+# KDE caches the associations: rebuild once (xdg-mime's generic branch does not)
+[ "$CHECK" = 1 ] || [ "$set_n" = 0 ] || kbuildsycoca6 >/dev/null 2>&1 || true
 [ "$CHECK" = 1 ] || echo "Default apps: $set_n type(s) set (files=Thunar images=Loupe pdf=Papers video=Showtime audio=Audacious web=Brave text=Kate)"
 finish

@@ -3,8 +3,16 @@
 //! compare against (`system/`, `brave/`, `dotfiles/`).
 use std::path::{Path, PathBuf};
 
+#[cfg(not(andalus_packaged))]
 fn repo_data() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+}
+
+/// The package (`RUSTFLAGS=--cfg andalus_packaged`, packaging/arch/PKGBUILD) has no repository to
+/// fall back to, and no build path in its binaries.
+#[cfg(andalus_packaged)]
+fn repo_data() -> PathBuf {
+    PathBuf::from("/usr/share/andalus")
 }
 
 static FORCED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();

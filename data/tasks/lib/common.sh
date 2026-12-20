@@ -97,6 +97,18 @@ enable_unit() {  # enable_unit <unit file>; works without a session bus too (fre
   for t in $(unit_targets "$1"); do mkdir -p "$CFG/systemd/user/$t.wants"; ln -sfn "$1" "$CFG/systemd/user/$t.wants/$u"; done
 }
 
+# Default apps (~/.config/mimeapps.list). On KDE Plasma 6, `xdg-mime default` takes its KDE branch,
+# which calls `qtpaths` ("qtpaths: command not found" on a fresh install without it); the generic
+# branch writes the same file ([Default Applications], which KDE reads too), so writes go that way.
+# Queries stay as they are: on Plasma 6 they already use the generic lookup, and they must still see
+# the desktop's own list (/usr/share/applications/kde-mimeapps.list through XDG_CURRENT_DESKTOP).
+mime_query() { xdg-mime query default "$1" 2>/dev/null || true; }     # mime_query <type>: the default app or ""
+mime_default() {  # mime_default <app.desktop> <type>...
+  local app="$1" m; shift
+  mkdir -p "$CFG"   # xdg-mime does not create it (a brand-new account)
+  for m in "$@"; do env -u KDE_SESSION_VERSION -u KDE_FULL_SESSION XDG_CURRENT_DESKTOP=X-Generic xdg-mime default "$app" "$m"; done
+}
+
 refresh_menus() {
   update-desktop-database "$APPS" 2>/dev/null || true
   kbuildsycoca6 >/dev/null 2>&1 || true

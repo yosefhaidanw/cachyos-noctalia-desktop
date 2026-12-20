@@ -24,6 +24,8 @@ pub enum TState {
     Unknown(Vec<String>),
     /// needs these packages first
     NotApplicable(Vec<String>),
+    /// this hardware cannot do it (e.g. no "performance" power profile)
+    Unavailable(Vec<String>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +107,13 @@ impl Ctx {
     pub fn driver_tweak(&self) -> Option<&Tweak> {
         self.tweaks.iter().find(|t| Self::is_driver(t))
     }
+
+    /// The bundle that already does everything tweak `id` does (the Andalus desktop experience
+    /// and its single steps), if any.
+    pub fn included_in(&self, id: &str) -> Option<&Tweak> {
+        let t = self.tweak(id)?;
+        self.tweaks.iter().find(|b| b.actions.len() > t.actions.len() && b.includes(t))
+    }
 }
 
 pub fn tweak_state(t: &Tweak, sys: &System) -> TState {
@@ -113,17 +122,21 @@ pub fn tweak_state(t: &Tweak, sys: &System) -> TState {
     }
     let mut needed = vec![];
     let mut unknown = vec![];
+    let mut unavailable = vec![];
     for a in &t.actions {
         match a.check(sys) {
             Check::Ok => {}
             Check::Needed(d) => needed.push(d),
             Check::Unknown(d) => unknown.push(d),
+            Check::Unavailable(d) => unavailable.push(d),
         }
     }
     if !needed.is_empty() {
         TState::Needed(needed)
     } else if !unknown.is_empty() {
         TState::Unknown(unknown)
+    } else if !unavailable.is_empty() {
+        TState::Unavailable(unavailable)
     } else {
         TState::Applied
     }

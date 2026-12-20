@@ -30,6 +30,10 @@ prepare() {
 build() {
   cd "$pkgname"
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
+  # no build paths in the binaries (makepkg: "Package contains reference to $srcdir"): source paths
+  # in panic messages are remapped, and andalus_packaged drops the repository's data/ fallback
+  # (andalus-core's data.rs; the package uses /usr/share/andalus)
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --cfg andalus_packaged"
   cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop -p andalus-studio
 }
 

@@ -32,7 +32,8 @@ impl Choices {
         let gamer = self.presets.contains("gamer");
         for t in &ctx.reference_tweaks {
             if let Some(tw) = ctx.tweak(t) {
-                if !Ctx::is_desktop(tw) && (gamer || !Ctx::is_gaming(tw)) {
+                // never a tweak this hardware cannot do (no "performance" power profile in a VM)
+                if !Ctx::is_desktop(tw) && (gamer || !Ctx::is_gaming(tw)) && !matches!(ctx.state(t), TState::Unavailable(_)) {
                     self.tweaks.insert(t.clone());
                 }
             }
@@ -84,8 +85,14 @@ impl Choices {
             exclude: in_presets.difference(&self.apps).cloned().collect(),
             replace_defaults: self.replace_defaults,
             remove: vec![],
-            // in the order of the tweak files
-            tweaks: ctx.tweaks.iter().filter(|t| self.tweaks.contains(&t.id)).map(|t| t.id.clone()).collect(),
+            // in the order of the tweak files; a single step that a chosen bundle already does is
+            // left to the bundle (the plan would do it once anyway)
+            tweaks: ctx
+                .tweaks
+                .iter()
+                .filter(|t| self.tweaks.contains(&t.id) && !ctx.included_in(&t.id).is_some_and(|b| self.tweaks.contains(&b.id)))
+                .map(|t| t.id.clone())
+                .collect(),
         }
     }
 }
