@@ -29,19 +29,22 @@ prepare() {
 build() {
   cd "$pkgname"
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
-  cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop
+  cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop -p andalus-studio
 }
 
 check() {
   cd "$pkgname"
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target ANDALUS_DATA="$srcdir/$pkgname/data"
-  cargo test --frozen --release -p andalus-core
+  cargo test --frozen --release -p andalus-core -p andalus-studio
 }
 
 package() {
   cd "$pkgname"
   install -Dm755 target/release/andalus "$pkgdir/usr/bin/andalus"
   install -Dm755 target/release/andalus-desktop "$pkgdir/usr/bin/andalus-desktop"
+  install -Dm755 target/release/andalus-studio "$pkgdir/usr/bin/andalus-studio"
+  install -Dm644 apps/andalus-studio/data/org.andalus.Studio.desktop "$pkgdir/usr/share/applications/org.andalus.Studio.desktop"
+  install -Dm644 apps/andalus-studio/data/andalus-studio.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/andalus-studio.svg"
   install -Dm755 target/release/andalus-helper "$pkgdir/usr/lib/andalus/andalus-helper"
   install -Dm644 packaging/polkit/org.andalus.studio.policy "$pkgdir/usr/share/polkit-1/actions/org.andalus.studio.policy"
 

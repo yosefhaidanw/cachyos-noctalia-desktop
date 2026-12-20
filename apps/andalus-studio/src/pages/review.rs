@@ -1,0 +1,318 @@
+//! Step 9, Review: the full plan, grouped (packages ±, Flatpak, AUR, files, services, user
+//! settings, warnings) and whether a password will be asked. Nothing changes until "Apply".
+use crate::engine::{self, Ctx};
+use crate::i18n::{tr, trf};
+use crate::studio::{Mode, Pending, Studio};
+use crate::widgets::{self, label};
+use adw::prelude::*;
+use andalus_core::plan::Plan;
+use andalus_core::tweaks::Action;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Files,
+    Services,
+    System,
+    User,
+}
+
+fn kind(a: &Action) -> Kind {
+    match a {
+        Action::File { .. } if a.needs_root() => Kind::Files,
+        Action::Service { user: false, .. } => Kind::Services,
+        Action::Kconfig { .. } | Action::DefaultApp { .. } | Action::Task { .. } | Action::File { .. } | Action::Service { .. } => Kind::User,
+        _ => Kind::System,
+    }
+}
+
+/// The plan's tweak actions, sorted into the review groups: (kind, description, tweak name).
+fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(Kind, String, String)> {
+    let mut v = vec![];
+    for tc in &plan.tweaks {
+        let actions: Vec<Action> = match tc.id.strip_prefix("app:") {
+            Some(app) => ctx.cat.app(app).map(|a| a.setup.clone()).unwrap_or_default(),
+            None => ctx.tweak(&tc.id).map(|t| t.actions.clone()).unwrap_or_default(),
+        };
+        for &i in &tc.actions {
+            if let Some(a) = actions.get(i) {
+                v.push((kind(a), a.describe(), tc.name.clone()));
+            }
+        }
+    }
+    v
+}
+
+fn list_group(title: &str, desc: &str, rows: &[(String, String)], icon: &str, icon_class: &str) -> adw::PreferencesGroup {
+    let g = widgets::group(title, desc);
+    for (t, s) in rows {
+        let r = widgets::action_row(t, s);
+        r.set_title_lines(3);
+        if !icon.is_empty() {
+            let i = gtk::Image::from_icon_name(icon);
+            if !icon_class.is_empty() {
+                i.add_css_class(icon_class);
+            }
+            r.add_prefix(&i);
+        }
+        g.add(&r);
+    }
+    g
+}
+
+fn chip_group(title: &str, desc: &str, items: &[String], kind: &str) -> adw::PreferencesGroup {
+    let g = widgets::group(title, desc);
+    let c = widgets::chips(items, kind);
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    b.add_css_class("tile");
+    b.append(&c);
+    g.add(&b);
+    g
+}
+
+fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
+    let wizard = st.mode.get() == Mode::Wizard;
+    if plan.is_empty() {
+        let s = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        s.add_css_class("tile");
+        let ic = widgets::level_icon(engine::Level::Ok);
+        ic.set_pixel_size(36);
+        s.append(&ic);
+        let t = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        t.append(&label(tr("rev.empty"), &["tile-title"]));
+        t.append(&label(&trf("rev.empty_d", &[&plan.apps_selected, &plan.apps_present, &plan.tweaks_ok.len()]), &["tile-text"]));
+        s.append(&t);
+        body.append(&s);
+        if wizard {
+            st.set_next(tr("rev.finish"), "suggested");
+            st.next_sensitive(true);
+            let w = Rc::downgrade(st);
+            st.on_next(move || {
+                if let Some(st) = w.upgrade() {
+                    let mut s = st.settings.borrow_mut();
+                    s.setup_done = true;
+                    s.save();
+                    drop(s);
+                    st.set_mode(Mode::Center, "dashboard");
+                }
+            });
+        } else {
+            st.show_next(false);
+        }
+    } else {
+        // summary
+        let pk_add = plan.pacman.len() + plan.aur.len() + plan.flatpak.len();
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.set_homogeneous(true);
+        row.add_css_class("plan-summary");
+        row.append(&widgets::stat(&plan.apps.len().to_string(), tr("rev.s_apps")));
+        row.append(&widgets::stat(&format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")));
+        row.append(&widgets::stat(&plan.tweaks.len().to_string(), tr("rev.s_settings")));
+        row.append(&widgets::stat(if plan.needs_root() { tr("rev.pw_once") } else { tr("rev.pw_none") }, tr("rev.s_password")));
+        body.append(&row);
+        if plan.needs_root() && !ctx.helper {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            b.add_css_class("tile");
+            b.append(&widgets::level_icon(engine::Level::Warn));
+            let msg = if st.fake.is_some() { tr("rev.no_helper_fake") } else { tr("rev.no_helper") };
+            b.append(&label(msg, &["tile-text"]));
+            body.append(&b);
+        }
+        if !plan.pacman.is_empty() || !plan.aur.is_empty() {
+            let n = label(tr("rev.update_first"), &["tile-text"]);
+            body.append(&n);
+        }
+        if !plan.apps.is_empty() {
+            let g = widgets::group(&trf("rev.apps", &[&plan.apps.len()]), "");
+            for a in &plan.apps {
+                let r = widgets::action_row(&a.name, &a.items.join("  "));
+                r.set_subtitle_lines(2);
+                if let Some(app) = ctx.cat.app(&a.id) {
+                    let cat_icon = ctx.cat.categories.iter().find(|c| c.id == app.category).map(|c| c.icon.as_str()).unwrap_or("");
+                    r.add_prefix(&widgets::app_icon(&app.icon, cat_icon, 28));
+                }
+                let via = match a.via.as_str() {
+                    "aur" => widgets::badge("AUR", "warn"),
+                    "flatpak" => widgets::badge("Flatpak", "info"),
+                    "webapp" => widgets::badge(tr("apps.webapp"), "info"),
+                    _ => widgets::badge(tr("apps.repo"), ""),
+                };
+                r.add_suffix(&via);
+                g.add(&r);
+            }
+            body.append(&g);
+        }
+        if !plan.pacman.is_empty() {
+            body.append(&chip_group(&trf("rev.pacman", &[&plan.pacman.len()]), tr("rev.pacman_d"), &plan.pacman, "add"));
+        }
+        if !plan.remove.is_empty() {
+            let rows: Vec<(String, String)> = plan
+                .remove
+                .iter()
+                .map(|r| {
+                    let why = match r.reason.strip_prefix("replaced by ") {
+                        Some(by) => trf("apps.replaced_by", &[&by]),
+                        None if r.reason == "listed in the profile" => tr("rev.why_profile").into(),
+                        None if r.reason.starts_with("orphan") => tr("rev.why_orphan").into(),
+                        None => r.reason.clone(),
+                    };
+                    (r.package.clone(), why)
+                })
+                .collect();
+            body.append(&list_group(&trf("rev.remove", &[&plan.remove.len()]), tr("rev.remove_d"), &rows, "list-remove-symbolic", "level-fail"));
+        }
+        if !plan.flatpak.is_empty() {
+            body.append(&chip_group(&trf("rev.flatpak", &[&plan.flatpak.len()]), tr("rev.flatpak_d"), &plan.flatpak, "add"));
+        }
+        if !plan.aur.is_empty() {
+            let g = chip_group(&trf("rev.aur", &[&plan.aur.len()]), tr("rev.aur_d"), &plan.aur, "add");
+            let term = crate::runner::terminal();
+            let sub = match term {
+                Some(t) => trf("rev.aur_term", &[&t]),
+                None => tr("rev.aur_noterm").to_string(),
+            };
+            let sw = widgets::switch_row(tr("rev.aur_switch"), &sub, !st.ch.borrow().skip_aur && term.is_some());
+            sw.set_sensitive(term.is_some());
+            if term.is_none() {
+                st.ch.borrow_mut().skip_aur = true;
+            }
+            let w = Rc::downgrade(st);
+            sw.connect_active_notify(move |s| {
+                if let Some(st) = w.upgrade() {
+                    st.ch.borrow_mut().skip_aur = !s.is_active();
+                }
+            });
+            g.add(&sw);
+            body.append(&g);
+        }
+        if !plan.webapps.is_empty() {
+            let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone()), url.clone())).collect();
+            body.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "web-browser-symbolic", ""));
+        }
+        let set = settings(ctx, plan);
+        for (k, title, desc, icon) in [
+            (Kind::Files, "rev.files", "rev.files_d", "text-x-generic-symbolic"),
+            (Kind::Services, "rev.services", "rev.services_d", "system-run-symbolic"),
+            (Kind::System, "rev.system", "rev.system_d", "preferences-system-symbolic"),
+            (Kind::User, "rev.user", "rev.user_d", "user-home-symbolic"),
+        ] {
+            let rows: Vec<(String, String)> = set.iter().filter(|(kk, _, _)| *kk == k).map(|(_, d, n)| (d.clone(), n.clone())).collect();
+            if !rows.is_empty() {
+                let t = match title {
+                    "rev.files" => trf("rev.files", &[&rows.len()]),
+                    "rev.services" => trf("rev.services", &[&rows.len()]),
+                    "rev.system" => trf("rev.system", &[&rows.len()]),
+                    _ => trf("rev.user", &[&rows.len()]),
+                };
+                let d = match desc {
+                    "rev.files_d" => tr("rev.files_d"),
+                    "rev.services_d" => tr("rev.services_d"),
+                    "rev.system_d" => tr("rev.system_d"),
+                    _ => tr("rev.user_d"),
+                };
+                body.append(&list_group(&t, d, &rows, icon, ""));
+            }
+        }
+        st.set_next(tr("rev.apply"), "suggested");
+        // like `andalus apply`: no system part without the installed helper (a simulation may run)
+        let blocked = plan.needs_root() && !ctx.helper && st.fake.is_none();
+        st.next_sensitive(!blocked);
+        let w = Rc::downgrade(st);
+        let needs_root = plan.needs_root();
+        let summary = trf("rev.confirm_d", &[&pk_add, &plan.remove.len(), &plan.tweaks.len()]);
+        st.on_next(move || {
+            let Some(st) = w.upgrade() else { return };
+            let body = if needs_root { format!("{summary}\n\n{}", tr("rev.confirm_pw")) } else { summary.clone() };
+            let d = adw::AlertDialog::new(Some(tr("rev.confirm")), Some(&body));
+            d.add_response("cancel", tr("common.cancel"));
+            d.add_response("apply", tr("rev.apply"));
+            d.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
+            d.set_default_response(Some("apply"));
+            d.set_close_response("cancel");
+            let w = Rc::downgrade(&st);
+            d.connect_response(None, move |_, r| {
+                if r == "apply" {
+                    if let Some(st) = w.upgrade() {
+                        st.apply.replace(None);
+                        st.go("apply");
+                    }
+                }
+            });
+            d.present(Some(&st.win));
+        });
+    }
+    // what could not be checked, warnings, suggestions, what is already fine
+    if !plan.warnings.is_empty() {
+        let rows: Vec<(String, String)> = plan.warnings.iter().map(|w| (w.clone(), String::new())).collect();
+        body.append(&list_group(tr("rev.warnings"), "", &rows, "dialog-warning-symbolic", "level-warn"));
+    }
+    if !plan.unknown.is_empty() {
+        let rows: Vec<(String, String)> = plan.unknown.iter().map(|(id, d)| (d.clone(), ctx.tweak(id).map(|t| t.name.clone()).unwrap_or_else(|| id.clone()))).collect();
+        body.append(&list_group(tr("rev.unknown"), tr("rev.unknown_d"), &rows, "dialog-question-symbolic", "level-info"));
+    }
+    if !plan.suggestions.is_empty() {
+        let rows: Vec<(String, String)> = plan.suggestions.iter().map(|w| (w.clone(), String::new())).collect();
+        body.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "dialog-information-symbolic", "level-info"));
+    }
+    if !plan.tweaks_ok.is_empty() || !plan.tweaks_skipped.is_empty() {
+        let mut items: Vec<String> = plan.tweaks_ok.iter().map(|id| ctx.tweak(id).map(|t| t.name.clone()).unwrap_or_else(|| id.clone())).collect();
+        items.extend(plan.tweaks_skipped.iter().map(|s| format!("{s} — {}", tr("rev.not_here"))));
+        body.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, ""));
+    }
+    let exp = gtk::Expander::new(Some(tr("rev.as_text")));
+    let l = label(&plan.to_string(), &["mono"]);
+    l.set_selectable(true);
+    l.set_margin_top(8);
+    l.set_direction(gtk::TextDirection::Ltr);
+    exp.set_child(Some(&l));
+    body.append(&exp);
+}
+
+pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    let (sc, body) = widgets::page("view-list-bullet-symbolic", tr("rev.title"), tr("rev.sub"));
+    st.next_sensitive(false);
+    if st.mode.get() == Mode::Wizard {
+        st.set_next(tr("rev.apply"), "suggested");
+        st.next_sensitive(false);
+    } else {
+        st.set_next(tr("rev.apply"), "suggested");
+        st.next_sensitive(false);
+        if let Some(Pending::Profile { title, .. }) = st.pending.borrow().as_ref() {
+            let b = widgets::badge(title, "accent");
+            b.set_halign(gtk::Align::Start);
+            body.append(&b);
+        }
+    }
+    st.fill_when_ready(&body, |st, ctx, body| {
+        if st.mode.get() == Mode::Wizard {
+            let p = st.ch.borrow().profile(ctx);
+            *st.pending.borrow_mut() = Some(Pending::Profile { profile: p, setup: true, title: tr("rev.setup").into() });
+        }
+        let pending = st.pending.borrow().clone();
+        let Some(Pending::Profile { profile, .. }) = pending else {
+            body.append(&label(tr("rev.nothing"), &["dim"]));
+            return;
+        };
+        let spin = widgets::spinner_box(tr("rev.working"));
+        body.append(&spin);
+        let (st2, ctx2, body2) = (st.clone(), ctx.clone(), body.clone());
+        st.spawn(async move {
+            let r = engine::plan(&ctx2, profile).await;
+            body2.remove(&spin);
+            // the user may have left the page meanwhile
+            if *st2.page.borrow() != "review" {
+                return;
+            }
+            match r {
+                Ok(plan) => {
+                    render(&st2, &ctx2, &body2, &plan);
+                    *st2.plan.borrow_mut() = Some(plan);
+                }
+                Err(e) => {
+                    body2.append(&label(&trf("rev.error", &[&e]), &["level-fail"]));
+                }
+            }
+        });
+    });
+    sc.upcast()
+}

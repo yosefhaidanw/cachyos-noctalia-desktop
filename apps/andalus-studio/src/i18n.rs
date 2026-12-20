@@ -1,0 +1,91 @@
+//! The string table: English and Arabic, chosen at runtime (no gettext). Arabic also turns the
+//! whole UI right-to-left (`gtk::Widget::set_default_direction`).
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+
+static ARABIC: AtomicBool = AtomicBool::new(false);
+
+pub fn set_arabic(on: bool) {
+    ARABIC.store(on, Ordering::Relaxed);
+}
+
+pub fn is_arabic() -> bool {
+    ARABIC.load(Ordering::Relaxed)
+}
+
+fn table() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
+    static T: OnceLock<HashMap<&'static str, (&'static str, &'static str)>> = OnceLock::new();
+    T.get_or_init(|| crate::strings::STRINGS.iter().map(|(k, en, ar)| (*k, (*en, *ar))).collect())
+}
+
+pub fn try_tr(key: &str) -> Option<&'static str> {
+    table().get(key).map(|(en, ar)| if is_arabic() && !ar.is_empty() { *ar } else { *en })
+}
+
+/// The text for `key` in the current language (the key itself when missing).
+pub fn tr(key: &'static str) -> &'static str {
+    match try_tr(key) {
+        Some(s) => s,
+        None => {
+            if cfg!(debug_assertions) {
+                eprintln!("andalus-studio: missing string '{key}'");
+            }
+            key
+        }
+    }
+}
+
+/// `tr(key)` with each `{}` replaced by the next argument.
+pub fn trf(key: &'static str, args: &[&dyn std::fmt::Display]) -> String {
+    let mut out = String::new();
+    let mut it = args.iter();
+    let mut rest = tr(key);
+    while let Some(p) = rest.find("{}") {
+        out.push_str(&rest[..p]);
+        if let Some(a) = it.next() {
+            out.push_str(&a.to_string());
+        }
+        rest = &rest[p + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_key_has_both_languages_and_no_duplicates() {
+        let mut seen = std::collections::BTreeSet::new();
+        for (k, en, ar) in crate::strings::STRINGS {
+            assert!(seen.insert(*k), "duplicate key {k}");
+            assert!(!en.is_empty() && !ar.is_empty(), "{k}: missing a translation");
+            assert_eq!(en.matches("{}").count(), ar.matches("{}").count(), "{k}: placeholders differ");
+        }
+    }
+
+    #[test]
+    fn every_used_key_exists() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut missing = vec![];
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            let p = e.path();
+            if p.extension().is_none_or(|x| x != "rs") || p.ends_with("strings.rs") {
+                continue;
+            }
+            let t = std::fs::read_to_string(&p).unwrap();
+            for pat in ["tr(\"", "trf(\""] {
+                for (i, _) in t.match_indices(pat) {
+                    let s = &t[i + pat.len()..];
+                    let k = &s[..s.find('"').unwrap()];
+                    if table().get(k).is_none() {
+                        missing.push(format!("{}: {k}", p.file_name().unwrap().to_string_lossy()));
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "missing strings: {missing:#?}");
+    }
+}

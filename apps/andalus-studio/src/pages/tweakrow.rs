@@ -1,0 +1,132 @@
+//! A tweak as a row: name, description, state, risk badges, and a switch (wizard) or an Apply
+//! button (control center).
+use crate::engine::{Ctx, TState};
+use crate::i18n::{tr, trf};
+use crate::studio::Studio;
+use crate::widgets::{self, label};
+use adw::prelude::*;
+use andalus_core::profile::Profile;
+use andalus_core::tweaks::Tweak;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RowMode {
+    /// a switch bound to the wizard's choices
+    Choose,
+    /// an Apply button that opens the Review page for this one tweak
+    Apply,
+}
+
+pub fn state_badge(s: &TState) -> gtk::Label {
+    match s {
+        TState::Applied => widgets::badge(tr("tw.applied"), "ok"),
+        TState::Needed(_) => widgets::badge(tr("tw.not_applied"), ""),
+        TState::Unknown(_) => widgets::badge(tr("tw.unknown"), "warn"),
+        TState::NotApplicable(p) => widgets::badge(&trf("tw.needs", &[&p.join(", ")]), "info"),
+    }
+}
+
+fn tooltip(s: &TState) -> Option<String> {
+    match s {
+        TState::Needed(v) | TState::Unknown(v) if !v.is_empty() => Some(v.join("\n")),
+        _ => None,
+    }
+}
+
+/// A boxed list of tweak rows. `on_change` runs after a switch changed the choices.
+pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>) -> gtk::ListBox {
+    let lb = widgets::boxed_list();
+    let mut switches: Vec<(gtk::ListBoxRow, gtk::Switch)> = vec![];
+    for t in tweaks {
+        let state = ctx.state(&t.id);
+        let row = gtk::ListBoxRow::new();
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        h.set_margin_top(12);
+        h.set_margin_bottom(12);
+        h.set_margin_start(14);
+        h.set_margin_end(14);
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        v.set_hexpand(true);
+        let title = label(&t.name, &["tweak-title"]);
+        v.append(&title);
+        v.append(&label(&t.description, &["tweak-desc"]));
+        let badges = adw::WrapBox::new();
+        badges.set_child_spacing(6);
+        badges.set_line_spacing(4);
+        badges.set_margin_top(4);
+        badges.append(&state_badge(&state));
+        for r in &t.risk {
+            badges.append(&widgets::risk_badge(r));
+        }
+        v.append(&badges);
+        h.append(&v);
+        if let Some(tip) = tooltip(&state) {
+            row.set_tooltip_text(Some(&tip));
+        }
+        let applied = state == TState::Applied;
+        match mode {
+            RowMode::Choose => {
+                let sw = gtk::Switch::new();
+                sw.set_valign(gtk::Align::Center);
+                sw.set_active(applied || st.ch.borrow().tweaks.contains(&t.id));
+                sw.set_sensitive(!applied);
+                sw.update_property(&[gtk::accessible::Property::Label(&t.name)]);
+                let id = t.id.clone();
+                let w = Rc::downgrade(st);
+                let cb = on_change.clone();
+                sw.connect_active_notify(move |s| {
+                    if let Some(st) = w.upgrade() {
+                        st.ch.borrow_mut().set_tweak(&id, s.is_active());
+                        cb();
+                    }
+                });
+                h.append(&sw);
+                row.set_activatable(!applied);
+                switches.push((row.clone(), sw));
+            }
+            RowMode::Apply => {
+                if !applied {
+                    let b = widgets::row_button(tr("tw.apply"));
+                    let id = t.id.clone();
+                    let name = t.name.clone();
+                    let w = Rc::downgrade(st);
+                    b.connect_clicked(move |_| {
+                        if let Some(st) = w.upgrade() {
+                            let p = Profile { name: name.clone(), tweaks: vec![id.clone()], ..Default::default() };
+                            st.review(p, name.clone());
+                        }
+                    });
+                    h.append(&b);
+                }
+                row.set_activatable(false);
+            }
+        }
+        row.set_child(Some(&h));
+        lb.append(&row);
+    }
+    lb.connect_row_activated(move |_, row| {
+        if let Some((_, sw)) = switches.iter().find(|(r, _)| r == row) {
+            if sw.is_sensitive() {
+                sw.set_active(!sw.is_active());
+            }
+        }
+    });
+    lb
+}
+
+/// Tweaks grouped by category, one boxed list each.
+pub fn grouped(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>) {
+    let mut cats: Vec<&str> = vec![];
+    for t in tweaks {
+        if !cats.contains(&t.category.as_str()) {
+            cats.push(&t.category);
+        }
+    }
+    for c in cats {
+        let ts: Vec<&Tweak> = tweaks.iter().copied().filter(|t| t.category == c).collect();
+        let name = crate::i18n::try_tr(&format!("tcat.{c}")).map(str::to_string).unwrap_or_else(|| c.to_string());
+        let g = widgets::group(&name, "");
+        g.add(&list(st, ctx, &ts, mode, on_change.clone()));
+        body.append(&g);
+    }
+}

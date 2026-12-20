@@ -1,0 +1,142 @@
+/* Andalus Studio: deep night purple with gold, on top of libadwaita's dark style. Loaded above
+   user CSS (desktop themes such as Noctalia redefine libadwaita's colors): the setup app keeps
+   its own identity. Both the named colors and libadwaita 1.6+'s variables are set. */
+@define-color accent_color #b8a5ff;
+@define-color accent_bg_color #7a5ce0;
+@define-color accent_fg_color #ffffff;
+@define-color window_bg_color #17141f;
+@define-color window_fg_color #ece8f6;
+@define-color view_bg_color #1b1825;
+@define-color view_fg_color #ece8f6;
+@define-color headerbar_bg_color #17141f;
+@define-color headerbar_fg_color #ece8f6;
+@define-color headerbar_backdrop_color #17141f;
+@define-color popover_bg_color #262036;
+@define-color popover_fg_color #ece8f6;
+@define-color card_bg_color rgba(255, 255, 255, 0.045);
+@define-color card_fg_color #ece8f6;
+@define-color dialog_bg_color #211c2e;
+@define-color dialog_fg_color #ece8f6;
+@define-color sidebar_bg_color #120f19;
+@define-color sidebar_fg_color #ece8f6;
+@define-color sidebar_backdrop_color #120f19;
+@define-color sidebar_border_color #120f19;
+@define-color secondary_sidebar_bg_color #120f19;
+@define-color destructive_bg_color #d9475e;
+@define-color destructive_fg_color #ffffff;
+@define-color error_bg_color #d9475e;
+@define-color error_fg_color #ffffff;
+@define-color theme_selected_bg_color #7a5ce0;
+@define-color theme_selected_fg_color #ffffff;
+:root {
+  --accent-bg-color: #7a5ce0;
+  --accent-fg-color: #ffffff;
+  --accent-color: #b8a5ff;
+  --window-bg-color: #17141f;
+  --window-fg-color: #ece8f6;
+  --view-bg-color: #1b1825;
+  --headerbar-bg-color: #17141f;
+  --headerbar-shade-color: rgba(0, 0, 0, 0.35);
+  --sidebar-bg-color: #120f19;
+  --sidebar-fg-color: #ece8f6;
+  --secondary-sidebar-bg-color: #120f19;
+  --card-bg-color: rgba(255, 255, 255, 0.045);
+  --popover-bg-color: #262036;
+  --dialog-bg-color: #211c2e;
+  --success-color: #6fdca8;
+  --warning-color: #f2c46d;
+  --error-color: #ff8c8c;
+  --accent-blue: #7a5ce0;
+  --destructive-bg-color: #d9475e;
+  --destructive-fg-color: #ffffff;
+  --popover-fg-color: #ece8f6;
+  --view-fg-color: #ece8f6;
+  --headerbar-fg-color: #ece8f6;
+  --card-fg-color: #ece8f6;
+  --dialog-fg-color: #ece8f6;
+}
+
+.studio-sidebar { background-color: #120f19; }
+.studio-sidebar .brand { font-weight: 800; font-size: 13pt; letter-spacing: 0.02em; }
+.studio-sidebar .brand-sub { font-size: 9pt; opacity: 0.6; }
+.studio-sidebar list { background: transparent; }
+
+.step-row { padding: 7px 10px; border-radius: 10px; margin: 1px 8px; }
+.step-num {
+  min-width: 26px; min-height: 26px; border-radius: 999px;
+  font-weight: 700; font-size: 9.5pt;
+  background-color: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.6);
+}
+.step-label { opacity: 0.62; }
+.step-row.current .step-num { background-color: #7a5ce0; color: white; }
+.step-row.current .step-label { opacity: 1; font-weight: 700; }
+.step-row.done .step-num { background-color: rgba(233, 184, 92, 0.18); color: #f0c873; }
+.step-row.done .step-label { opacity: 0.88; }
+.step-row.locked { opacity: 0.55; }
+
+.page-title { font-size: 22pt; font-weight: 800; letter-spacing: -0.01em; }
+.page-sub { opacity: 0.68; font-size: 11pt; }
+.icon-tile {
+  min-width: 56px; min-height: 56px; border-radius: 16px;
+  background: linear-gradient(135deg, #3a2b6e, #1c1630);
+  border: 1px solid rgba(233, 184, 92, 0.32);
+  color: #f0c873;
+}
+
+.hero {
+  border-radius: 22px; padding: 28px;
+  background: radial-gradient(circle at 85% 0%, rgba(233, 184, 92, 0.16), transparent 55%),
+              linear-gradient(160deg, #2b2147 0%, #18132a 70%);
+  border: 1px solid rgba(233, 184, 92, 0.22);
+}
+.hero-title { font-size: 30pt; font-weight: 800; letter-spacing: -0.02em; }
+.hero-sub { font-size: 12pt; opacity: 0.78; }
+
+.tile { border-radius: 16px; padding: 18px; background-color: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.06); }
+.tile-title { font-weight: 700; font-size: 11pt; }
+.tile-text { opacity: 0.68; font-size: 9.5pt; }
+.tile-icon { color: #f0c873; }
+
+.stat-value { font-size: 22pt; font-weight: 800; }
+.stat-label { opacity: 0.65; font-size: 9.5pt; }
+
+.badge {
+  border-radius: 999px; padding: 1px 9px; font-size: 8.5pt; font-weight: 700;
+  background-color: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.75);
+}
+.badge.ok { background-color: rgba(63, 178, 127, 0.18); color: #6fdca8; }
+.badge.warn { background-color: rgba(242, 176, 72, 0.16); color: #f2c46d; }
+.badge.danger { background-color: rgba(240, 90, 90, 0.17); color: #ff9a9a; }
+.badge.info { background-color: rgba(110, 150, 255, 0.16); color: #a9c1ff; }
+.badge.gold { background-color: rgba(233, 184, 92, 0.16); color: #f0c873; }
+.badge.accent { background-color: rgba(122, 92, 224, 0.25); color: #cbbcff; }
+
+.chip {
+  border-radius: 8px; padding: 3px 9px; font-family: monospace; font-size: 9pt;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.chip.add { background-color: rgba(63, 178, 127, 0.13); color: #9be8c2; }
+.chip.del { background-color: rgba(240, 90, 90, 0.14); color: #ffb0b0; }
+
+.level-ok { color: #6fdca8; }
+.level-warn { color: #f2c46d; }
+.level-fail { color: #ff8c8c; }
+.level-info { color: #a9c1ff; }
+
+.mono { font-family: monospace; font-size: 9.5pt; }
+.log-view, .log-view text { background-color: #0f0d15; color: #cfc8e2; font-family: monospace; font-size: 9pt; }
+.log-frame { border-radius: 12px; }
+
+.actionbar-bottom { padding: 10px 18px; border-top: 1px solid rgba(255, 255, 255, 0.06); background-color: #15121c; }
+.step-counter { opacity: 0.55; font-size: 9.5pt; }
+
+.dot { min-width: 12px; min-height: 12px; border-radius: 999px; background-color: rgba(255, 255, 255, 0.16); margin: 6px; }
+
+.preset-toggle { border-radius: 999px; padding: 6px 16px; font-weight: 600; }
+.preset-toggle:checked { background-color: #7a5ce0; color: white; }
+
+.tweak-title { font-weight: 600; }
+.tweak-desc { opacity: 0.68; font-size: 9.5pt; }
+.plan-summary .stat-value { font-size: 20pt; }
+.pill-big { border-radius: 999px; padding: 10px 28px; font-weight: 700; font-size: 11.5pt; }
+.dim { opacity: 0.6; }
