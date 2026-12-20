@@ -1,6 +1,6 @@
 # Andalus Studio 1.0 — plan: from wallpaper app to the one setup app
 
-Status: **approved; phases 0–3 done** (2026-12-21; phase 3's live root install is verified in the phase 6 VM). Target: Arch-based distros, first CachyOS. Debian later.
+Status: **approved; phases 0–4 done** (2026-12-21; phase 3's live root install is verified in the phase 6 VM). Target: Arch-based distros, first CachyOS. Debian later.
 
 ## 1. Goal
 
@@ -181,7 +181,7 @@ Sharing & Sync · Fonts · Theming · Virtualization & Remote · AI Tools.
 | 1 ✅ | **Taskbars** | Taskbars tab in Andalus Desktop (Win+Alt+B), 6 presets, previews, CLI `andalus-desktop bar set …` | each preset applied live and screenshotted, then restored |
 | 2 ✅ | **Core engine** | catalog/preset/tweak formats, read-only probe (pacman local DB, no libalpm), Plan, `andalus plan` dry run, run records (docs/11) | unit tests; dry-run on this PC = empty plan for the reference profile |
 | 3 ✅ | **Root helper + packaging** | `andalus-helper` (typed, validated job via pkexec), `andalus apply/undo/history`, journal + backups, polkit policy, PKGBUILD (docs/12) | helper tests with forbidden inputs; install of a tiny package via the helper |
-| 4 | **Content** | catalog (~110 apps), presets, tweaks, gaming, Brave, desktop tasks, migrations | dry-run diff on this PC; review |
+| 4 ✅ | **Content** | catalog (~110 apps), presets, tweaks, gaming, Brave, desktop tasks, migrations | dry-run diff on this PC; review |
 | 5 | **Studio GUI** | wizard + control center (libadwaita, English + Arabic) | screenshots of every page; keyboard use |
 | 6 | **Fresh-install test** | full run in a VM with the CachyOS ISO | the VM ends equal to the reference profile (dry-run empty) |
 | 7 | **Release** | docs, README, AUR-ready PKGBUILD, one-line bootstrap | a friend's PC |
