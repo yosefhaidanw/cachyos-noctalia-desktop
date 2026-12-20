@@ -16,6 +16,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+/// The callback run once a transition has finished.
+type Done = Box<dyn FnOnce()>;
+
 /// Every effect; "random" picks one of these each time.
 pub const KINDS: &[(&str, &str)] = &[
     ("wipe", "Slanted wipe"),
@@ -436,7 +439,7 @@ fn show(
     ms: f64,
     dec_ms: f64,
     ready: Option<Box<dyn FnOnce()>>,
-    done: Box<dyn FnOnce()>,
+    done: Done,
     hold: gio::ApplicationHoldGuard,
 ) {
     let cover = kind.is_none();
@@ -502,7 +505,7 @@ fn show(
                 }
             }
         };
-        let done: Rc<RefCell<Option<Box<dyn FnOnce()>>>> = Rc::new(RefCell::new(Some(done)));
+        let done: Rc<RefCell<Option<Done>>> = Rc::new(RefCell::new(Some(done)));
         // cover mode: tell the picker once the image is really on screen (watchdog: 500 ms)
         let ready = Rc::new(RefCell::new(ready));
         let ready_stage = Cell::new(0u8);

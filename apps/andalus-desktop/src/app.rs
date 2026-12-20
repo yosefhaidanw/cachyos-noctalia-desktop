@@ -831,7 +831,7 @@ impl Ui {
         true
     }
 
-    fn grow_step(self: &Rc<Self>, path: &PathBuf, bit: u8) {
+    fn grow_step(self: &Rc<Self>, path: &std::path::Path, bit: u8) {
         if !self.growing.get() {
             return;
         }
@@ -842,7 +842,7 @@ impl Ui {
         let Some((_, tex, ms)) = self.full.borrow().clone() else { return };
         let Some(app) = self.window.application() else { return };
         let me = self.clone();
-        transition::cover(&app, path.clone(), tex, ms, move || me.fade_out_hide());
+        transition::cover(&app, path.to_path_buf(), tex, ms, move || me.fade_out_hide());
     }
 
     /// The bottom-layer copy is on screen: fade the picker away, revealing the windows over it.

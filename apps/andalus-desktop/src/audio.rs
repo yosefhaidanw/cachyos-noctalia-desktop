@@ -142,7 +142,7 @@ fn analyse(s: &Shared, out: &mut impl Read, my: usize) {
         }
         ring.copy_within(HOP.., 0);
         let mut energy = 0f32;
-        for (i, fr) in buf.chunks_exact(8).enumerate() {
+        for (i, fr) in buf.as_chunks::<8>().0.iter().enumerate() {
             let l = f32::from_le_bytes([fr[0], fr[1], fr[2], fr[3]]);
             let r = f32::from_le_bytes([fr[4], fr[5], fr[6], fr[7]]);
             let m = (l + r) * 0.5;

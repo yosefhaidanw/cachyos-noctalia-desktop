@@ -359,9 +359,9 @@ impl Visual {
         if st.bands.len() != n {
             st.bands = vec![0.0; n];
         }
-        for i in 0..n {
+        for (i, band) in st.bands.iter_mut().enumerate() {
             let target = if playing { *spec.bands.get(i).unwrap_or(&0.0) as f64 } else { 0.0 };
-            st.bands[i] = approach(st.bands[i], target, dt, 0.030, 0.280);
+            *band = approach(*band, target, dt, 0.030, 0.280);
         }
         let b = st.bands.clone();
         for i in 0..n {
