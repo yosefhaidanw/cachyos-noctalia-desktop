@@ -299,8 +299,11 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
 
 /// A Brave web-app launcher in ~/.local/share/applications.
 pub fn install_webapp(run: &str, id: &str, name: &str, url: &str) -> Result<PathBuf> {
-    if !url.starts_with("https://") || url.contains(char::is_whitespace) || url.contains(['"', '\'', '`', '$', '\\']) {
+    if !url.starts_with("https://") || url.contains(char::is_whitespace) || url.contains(['"', '\'', '`', '$', '\\', '%']) {
         return Err(format!("refusing web app URL {url:?}"));
+    }
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') || name.chars().any(char::is_control) {
+        return Err(format!("refusing web app id/name {id:?}"));
     }
     let p = data::home().join(format!(".local/share/applications/andalus-webapp-{id}.desktop"));
     let body = format!(

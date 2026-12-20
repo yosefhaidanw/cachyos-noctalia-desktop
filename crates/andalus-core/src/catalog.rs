@@ -135,7 +135,22 @@ impl Catalog {
         }
         c.categories.sort_by_key(|k| k.order);
         c.reindex();
+        c.check_names()?;
         Ok(c)
+    }
+
+    /// Ids become file names (web-app launchers) and names go into .desktop files: refuse odd ones.
+    fn check_names(&self) -> Result<()> {
+        let id_ok = |s: &str| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        for a in &self.apps {
+            if !id_ok(&a.id) {
+                return Err(format!("catalog: invalid app id {:?} (a-z, 0-9, -)", a.id));
+            }
+            if a.name.chars().any(char::is_control) || a.description.chars().any(char::is_control) {
+                return Err(format!("catalog: {}: control characters in the name or description", a.id));
+            }
+        }
+        Ok(())
     }
 
     pub fn parse(main: &str) -> Result<Catalog> {

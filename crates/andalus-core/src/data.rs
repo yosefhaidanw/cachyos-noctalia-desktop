@@ -45,9 +45,12 @@ pub fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
 }
 
+/// `~/x` → `$HOME/x`. A `~/` path that would leave the home directory (`..`) becomes an
+/// impossible path, so it can never be written.
 pub fn expand(p: &str) -> PathBuf {
     match p.strip_prefix("~/") {
-        Some(rest) => home().join(rest),
+        Some(rest) if Path::new(rest).components().all(|c| matches!(c, std::path::Component::Normal(_))) => home().join(rest),
+        Some(_) => PathBuf::from("/nonexistent/andalus-refused"),
         None => PathBuf::from(p),
     }
 }

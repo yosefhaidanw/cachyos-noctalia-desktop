@@ -391,6 +391,9 @@ impl Action {
                 None => Check::Ok,
             },
             Action::Task { script } => {
+                if !valid_task(script) {
+                    return Check::Unknown(format!("invalid task name {script:?}"));
+                }
                 let p = data::dir().join("tasks").join(script);
                 match std::fs::read(&p) {
                     Ok(b) if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,

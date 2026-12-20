@@ -38,15 +38,35 @@ fn euid() -> Option<u32> {
     s.lines().find_map(|l| l.strip_prefix("Uid:")).and_then(|v| v.split_whitespace().nth(1)).and_then(|v| v.parse().ok())
 }
 
-/// root-owned and not writable by group/others (the file and every parent up to /)
+fn root_only(c: &Path) -> Result<(), String> {
+    let m = std::fs::symlink_metadata(c).map_err(|e| format!("{}: {e}", c.display()))?;
+    if m.uid() != 0 || m.mode() & 0o022 != 0 {
+        return Err(format!("{} must be owned by root and not writable by others", c.display()));
+    }
+    Ok(())
+}
+
+/// root-owned and not writable by group/others: the (canonical) path, every parent up to /, and
+/// for a directory everything below it (the helper reads tweaks, catalog and files from there)
 fn trusted(p: &Path) -> Result<(), String> {
-    let mut cur = Some(p);
+    let p = p.canonicalize().map_err(|e| format!("{}: {e}", p.display()))?;
+    let mut cur = Some(p.as_path());
     while let Some(c) = cur {
-        let m = std::fs::metadata(c).map_err(|e| format!("{}: {e}", c.display()))?;
-        if m.uid() != 0 || m.mode() & 0o022 != 0 {
-            return Err(format!("{} must be owned by root and not writable by others", c.display()));
-        }
+        root_only(c)?;
         cur = c.parent();
+    }
+    let mut stack = vec![p.clone()];
+    while let Some(d) = stack.pop() {
+        if !d.is_dir() {
+            continue;
+        }
+        for e in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))?.flatten() {
+            let ep = e.path();
+            root_only(&ep)?;
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                stack.push(ep);
+            }
+        }
     }
     Ok(())
 }
@@ -145,6 +165,32 @@ fn backup(run: &str, target: &Path) -> Result<bool, String> {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Written {
+    path: String,
+    existed: bool,
+    mode: Option<u32>,
+    hash: String,
+}
+
+fn manifest_path(run: &str) -> PathBuf {
+    Path::new(BACKUP_DIR).join(run).join("manifest.jsonl")
+}
+
+fn manifest_add(run: &str, w: &Written) -> Result<(), String> {
+    let p = manifest_path(run);
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        let _ = std::fs::set_permissions(Path::new(BACKUP_DIR), std::fs::Permissions::from_mode(0o700));
+    }
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&p).map_err(|e| e.to_string())?;
+    writeln!(f, "{}", serde_json::to_string(w).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+fn manifest(run: &str) -> Vec<Written> {
+    std::fs::read_to_string(manifest_path(run)).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+}
+
 fn write_atomic(target: &Path, bytes: &[u8], mode: u32) -> Result<(), String> {
     let dir = target.parent().ok_or("no parent directory")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -186,6 +232,13 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             let present: Vec<&str> = packages.iter().map(String::as_str).filter(|p| capture("pacman", &["-Qq", p]).is_some_and(|o| !o.is_empty())).collect();
             if present.is_empty() {
                 return Ok(false);
+            }
+            // -s also takes dependencies nothing else needs: look at the whole set first
+            let mut q = vec!["-Rs", "--print", "--print-format", "%n", "--"];
+            q.extend(present.iter().copied());
+            let set = capture("pacman", &q).unwrap_or_default();
+            if let Some(p) = set.split_whitespace().find(|p| andalus_core::job::protected(p)) {
+                return Err(format!("removing these would also remove the protected package '{p}': refused"));
             }
             let mut a = vec!["-Rns", "--noconfirm", "--"];
             a.extend(present);
@@ -234,17 +287,25 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             }
             let existed = backup(run_id, &target)?;
             emit(&Event::Before { index: i, kind: "file".into(), key: path.clone(), value: existed.then(|| run_id.to_string()) });
+            let old_mode = std::fs::metadata(&target).map(|m| m.mode() & 0o7777).ok();
             let m = mode.as_deref().map(|m| u32::from_str_radix(m, 8).unwrap_or(0o644)).unwrap_or(0o644);
             write_atomic(&target, &bytes, m)?;
+            manifest_add(run_id, &Written { path: path.clone(), existed, mode: old_mode, hash: andalus_core::tweaks::task_hash(&bytes) })?;
             emit(&Event::Log { index: i, line: format!("wrote {path}") });
         }
-        RootOp::RestoreFile { run: r, path, existed } => {
+        RootOp::RestoreFile { run: r, path, .. } => {
+            // only files this helper wrote in that run (its manifest), never anything else
+            let w = manifest(r).into_iter().rev().find(|w| &w.path == path).ok_or_else(|| format!("run {r} did not write {path}: refused"))?;
             let target = PathBuf::from(path);
-            if *existed {
+            let now = std::fs::read(&target).ok();
+            if now.as_deref().map(andalus_core::tweaks::task_hash).as_deref() != Some(w.hash.as_str()) && now.is_some() {
+                return Err(format!("{path} was changed since run {r}: not touching it"));
+            }
+            if w.existed {
                 let src = Path::new(BACKUP_DIR).join(r).join(path.trim_start_matches('/'));
                 let bytes = std::fs::read(&src).map_err(|e| format!("no saved copy {}: {e}", src.display()))?;
-                write_atomic(&target, &bytes, 0o644)?;
-            } else if target.exists() {
+                write_atomic(&target, &bytes, w.mode.unwrap_or(0o644))?;
+            } else if now.is_some() {
                 std::fs::remove_file(&target).map_err(|e| e.to_string())?;
             } else {
                 return Ok(false);
@@ -307,7 +368,7 @@ fn main() -> ExitCode {
             eprintln!("andalus-helper: as root only {HELPER_PATH} may run (this is {:?})", me);
             return ExitCode::from(2);
         }
-        for p in [Path::new(HELPER_PATH), Path::new(DATA), &Path::new(DATA).join("tweaks")] {
+        for p in [Path::new(HELPER_PATH), Path::new(DATA)] {
             if let Err(e) = trusted(p) {
                 eprintln!("andalus-helper: {e}");
                 return ExitCode::from(2);
@@ -342,6 +403,24 @@ fn main() -> ExitCode {
         eprintln!("andalus-helper: refused: {e}");
         return ExitCode::from(3);
     }
+    // one helper at a time (backups, manifests and the journal stay in order)
+    let _lock = if root {
+        match std::fs::OpenOptions::new().create(true).truncate(false).write(true).open("/run/andalus-helper.lock") {
+            Ok(f) => match f.try_lock() {
+                Ok(()) => Some(f),
+                Err(_) => {
+                    eprintln!("andalus-helper: another Andalus run is in progress");
+                    return ExitCode::from(4);
+                }
+            },
+            Err(e) => {
+                eprintln!("andalus-helper: /run/andalus-helper.lock: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        None
+    };
     let total = job.ops.len();
     let (mut ok, mut failed, mut skipped) = (0, 0, 0);
     let mut upgrade_failed = false;

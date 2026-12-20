@@ -18,7 +18,9 @@ andalus undo [run]             # puts back what a run changed (default: the last
 | `andalus-helper` | root, through `pkexec` | one job of typed operations: snapshot, `pacman -Syu`, install, remove, Flatpak, drivers, services, files in `/etc`, power profile, firewall, groups |
 
 One run asks for the password once. The polkit action is `org.andalus.studio.apply`, set to
-`auth_admin_keep`.
+`auth_admin`: the password is asked for every run and never cached. With `auth_admin_keep`, any
+other process of the same user could reuse the authorisation for a few minutes. That process
+could add the user to the `docker` group, for example, which is root-equivalent.
 
 ## The job (crates/andalus-core/src/job.rs)
 
@@ -57,26 +59,30 @@ The helper writes one JSON event per line on stdout:
 
 ## What the helper refuses
 
-Validation runs on both sides. The helper never trusts the caller, because with
-`auth_admin_keep` another process of the same user could send it a job for a few minutes after
-the password was typed.
+Validation runs on both sides, and the helper never trusts the caller. Units, firewall ports and
+groups must be ones that the root-owned data names (a tweak or a catalog app's `setup`), so a job
+cannot pick arbitrary ones.
 
 | Input | Rule |
 |---|---|
 | package names | `a-z 0-9 @ . _ + -`, not starting with `-` or `.`; passed after `--` |
-| removals | never a protected package: base, glibc, systemd, pacman, sudo, kernels (`linux*`), firmware, bootloaders, NVIDIA drivers, microcode, snapper, NetworkManager, Plasma/KWin, chwd, mesa |
+| removals | never a protected package: base, glibc, systemd, pacman, sudo, kernels (`linux*`), firmware, bootloaders, NVIDIA drivers, microcode, snapper, NetworkManager, Plasma/KWin, chwd, mesa, lvm2/mdadm/cryptsetup/zfs, dbus, pam, … As root, the whole set `pacman -Rs` would take is checked first, because dependencies leave with it |
 | Flatpak ids | reverse-DNS with three or more parts; installed from Flathub only |
-| units | known suffix (`.service`, `.timer`, …), safe characters |
+| units | known suffix (`.service`, `.timer`, …), safe characters, **named in the data**; masking only where the data masks (so no `debug-shell.service`, no masking dbus or the display manager) |
 | files | named as *tweak id + action number*. The helper looks both up in its own root-owned data (`/usr/share/andalus`), so the content and the target never come from the caller. The target must be in an allow-listed `/etc` directory (keyd, Brave policies, sysctl.d, modprobe.d, modules-load.d, udev rules, …). Symbolic links are not replaced. The source may not leave the data directory |
-| firewall | only private networks (10/8, 172.16/12, 192.168/16); ports 1–65535; protocol any/tcp/udp |
-| groups | allow-list (gamemode, docker, libvirt, vboxusers, …; never wheel/root/sudo); the user is the one pkexec reports (`PKEXEC_UID`), not a name in the job |
+| firewall | only private networks (10/8, 172.16/12, 192.168/16); only port/protocol pairs named in the data (LocalSend, KDE Connect) |
+| groups | allow-list (gamemode, docker, libvirt, vboxusers, …; never wheel/root/sudo) and named in the data; the user is the one pkexec reports (`PKEXEC_UID`), not a name in the job |
+| restores | only files the helper itself wrote in that run (a manifest in the backup directory), only if unchanged since; with the original mode |
+| order | at most one snapshot, and only as the first op; `install` / `drivers` only after `upgrade` |
 | power profile | power-saver, balanced, performance |
 | run id | digits only (it names the backup directory) |
 
 **As root, the helper also:**
 
 - runs only as its installed copy `/usr/lib/andalus/andalus-helper`;
-- requires that copy and `/usr/share/andalus` to be root-owned and not writable by group or others;
+- requires that copy and everything under `/usr/share/andalus` (canonical path, parents, every
+  file and directory) to be root-owned and not writable by group or others;
+- allows one run at a time (`/run/andalus-helper.lock`);
 - clears the environment of every command it starts.
 
 **Order and failures:**
@@ -87,6 +93,16 @@ the password was typed.
 
 `andalus-helper --check` validates a job as any user and prints what would run. The tests feed it
 forbidden jobs (`cargo test -p andalus-core`, module `job`).
+
+An independent security review (2026-12-21) checked:
+
+- option and argument injection into pacman, flatpak, ufw, snapper, systemctl and gpasswd;
+- symbolic links, TOCTOU and the backup directory;
+- the environment and the trust in the data directory.
+
+Its findings were fixed as described above: the uncached password, data-bound units, firewall
+rules and groups, the restore manifest, the removal-set check, the snapshot and order rules, the
+lock, the full data-tree check, and catalog id/name checks on the user side.
 
 ## Order of a run
 

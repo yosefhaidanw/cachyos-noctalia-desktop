@@ -77,6 +77,8 @@ const PROTECTED: &[&str] = &[
     "cachyos-v4-mirrorlist", "sudo", "polkit", "linux-firmware", "mkinitcpio", "dracut", "grub", "systemd-boot",
     "limine", "refind", "efibootmgr", "btrfs-progs", "snapper", "networkmanager", "plasma-workspace",
     "plasma-desktop", "kwin", "sddm", "plasma-login", "plasmalogin", "chwd", "mesa", "andalus-studio",
+    "lvm2", "mdadm", "cryptsetup", "device-mapper", "zfs-utils", "e2fsprogs", "xfsprogs", "dosfstools", "util-linux",
+    "shadow", "pam", "iproute2", "openssl", "ca-certificates", "gnupg", "wayland", "xorg-xwayland", "dbus", "dbus-broker",
 ];
 
 pub fn protected(pkg: &str) -> bool {
@@ -184,8 +186,43 @@ fn printable(s: &str, max: usize) -> bool {
     s.len() <= max && s.chars().all(|c| !c.is_control())
 }
 
+/// System units named by a (non-user) service action in the data, with the states the data asks for.
+fn data_units(tweaks: &[Tweak]) -> Vec<(&str, UnitState)> {
+    tweaks
+        .iter()
+        .flat_map(|t| &t.actions)
+        .filter_map(|a| match a {
+            Action::Service { unit, state, user: false } => Some((unit.as_str(), *state)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn data_ufw(tweaks: &[Tweak]) -> Vec<(&str, &str)> {
+    tweaks
+        .iter()
+        .flat_map(|t| &t.actions)
+        .filter_map(|a| match a {
+            Action::UfwAllow { ports, proto, .. } => Some((ports.as_str(), proto.as_str())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn data_groups(tweaks: &[Tweak]) -> Vec<&str> {
+    tweaks
+        .iter()
+        .flat_map(|t| &t.actions)
+        .filter_map(|a| match a {
+            Action::GroupAdd { group } => Some(group.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 impl RootOp {
-    /// Check an op; `tweaks` is the helper's own (root-owned) tweak data.
+    /// Check an op; `tweaks` is the helper's own (root-owned) tweak data. Units, firewall ports
+    /// and groups must be ones the data names (a job cannot pick arbitrary ones).
     pub fn validate(&self, tweaks: &[Tweak]) -> Result<()> {
         let bad = |what: &str, v: &str| Err(format!("invalid {what}: {v:?}"));
         match self {
@@ -218,9 +255,17 @@ impl RootOp {
                     }
                 }
             }
-            RootOp::Service { unit, .. } => {
+            RootOp::Service { unit, state } => {
                 if !valid_unit(unit) {
                     return bad("unit", unit);
+                }
+                let known = data_units(tweaks);
+                if !known.iter().any(|(u, _)| u == unit) {
+                    return Err(format!("unit {unit} is not one Andalus manages"));
+                }
+                // masking only where the data itself masks (undo may enable/disable either way)
+                if *state == UnitState::Masked && !known.iter().any(|(u, s)| u == unit && *s == UnitState::Masked) {
+                    return Err(format!("unit {unit} may not be masked"));
                 }
             }
             RootOp::TweakFile { tweak, index } => {
@@ -269,14 +314,20 @@ impl RootOp {
                 if !printable(comment, 60) || comment.contains('\'') || comment.contains('"') {
                     return bad("comment", comment);
                 }
+                if !data_ufw(tweaks).contains(&(ports.as_str(), proto.as_str())) {
+                    return Err(format!("firewall rule {proto} {ports} is not one Andalus manages"));
+                }
             }
             RootOp::UfwDelete { ports, proto, from } => {
                 if !valid_ports(ports) || !["any", "tcp", "udp"].contains(&proto.as_str()) || !private_cidr(from) {
                     return Err("invalid firewall rule".into());
                 }
+                if !data_ufw(tweaks).contains(&(ports.as_str(), proto.as_str())) {
+                    return Err(format!("firewall rule {proto} {ports} is not one Andalus manages"));
+                }
             }
             RootOp::GroupAdd { group } => {
-                if !valid_group(group) {
+                if !valid_group(group) || !data_groups(tweaks).contains(&group.as_str()) {
                     return bad("group (not on the allow-list)", group);
                 }
             }
@@ -313,8 +364,19 @@ impl Job {
         if self.ops.len() > 200 {
             return Err("too many operations".into());
         }
+        let mut upgraded = false;
         for (i, op) in self.ops.iter().enumerate() {
             op.validate(tweaks).map_err(|e| format!("op {}: {e}", i + 1))?;
+            match op {
+                // one snapshot, first: a flood of snapshots would push real ones out of snapper's limit
+                RootOp::Snapshot { .. } if i != 0 => return Err(format!("op {}: a snapshot may only be the first op", i + 1)),
+                RootOp::Upgrade => upgraded = true,
+                // installing from a stale package database = a partial upgrade
+                RootOp::Install { .. } | RootOp::Drivers if !upgraded => {
+                    return Err(format!("op {}: needs the system update (upgrade) before it", i + 1))
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
@@ -378,10 +440,20 @@ mod tests {
         for bad in ["0.0.0.0/0", "192.168.0.0/8", "8.8.8.0/24", "172.32.0.0/16", "192.168.1.1", "any", "10.0.0.0/4", "192.168.1.0/24 to any port 22"] {
             assert!(!private_cidr(bad), "{bad}");
         }
+        let data: Vec<Tweak> = vec![toml::from_str("id = \"f\"\nname = \"F\"\ndescription = \"d\"\ncategory = \"c\"\n[[action]]\ntype = \"ufw_allow\"\nports = \"53317\"\n[[action]]\ntype = \"service\"\nunit = \"ufw.service\"\nstate = \"enabled\"\n[[action]]\ntype = \"group_add\"\ngroup = \"gamemode\"\n").unwrap()];
         let op = |from: &str, comment: &str| RootOp::UfwAllow { ports: "53317".into(), proto: "any".into(), from: from.into(), comment: comment.into() };
-        assert!(op("192.168.1.0/24", "LocalSend").validate(&[]).is_ok());
-        assert!(op("0.0.0.0/0", "x").validate(&[]).is_err());
-        assert!(op("192.168.1.0/24", "x' ; reboot").validate(&[]).is_err());
+        assert!(op("192.168.1.0/24", "LocalSend").validate(&data).is_ok());
+        assert!(op("192.168.1.0/24", "LocalSend").validate(&[]).is_err(), "only rules the data names");
+        assert!(op("0.0.0.0/0", "x").validate(&data).is_err());
+        assert!(op("192.168.1.0/24", "x' ; reboot").validate(&data).is_err());
+        let ssh = RootOp::UfwAllow { ports: "22".into(), proto: "tcp".into(), from: "10.0.0.0/8".into(), comment: String::new() };
+        assert!(ssh.validate(&data).is_err());
+        // services: only units the data names; masking only where the data masks
+        assert!(RootOp::Service { unit: "ufw.service".into(), state: UnitState::Disabled }.validate(&data).is_ok());
+        assert!(RootOp::Service { unit: "ufw.service".into(), state: UnitState::Masked }.validate(&data).is_err());
+        assert!(RootOp::Service { unit: "debug-shell.service".into(), state: UnitState::Enabled }.validate(&data).is_err());
+        assert!(RootOp::GroupAdd { group: "gamemode".into() }.validate(&data).is_ok());
+        assert!(RootOp::GroupAdd { group: "docker".into() }.validate(&data).is_err(), "allow-listed but not in this data");
     }
 
     #[test]
@@ -419,5 +491,10 @@ mod tests {
         assert!(Job { run: "x;y".into(), ops: vec![] }.validate(&[]).is_err());
         assert!(RootOp::PowerProfile { profile: "turbo".into() }.validate(&[]).is_err());
         assert!(RootOp::Snapshot { description: "a\nb".into() }.validate(&[]).is_err());
+        let snap = || RootOp::Snapshot { description: "x".into() };
+        assert!(Job { run: "1".into(), ops: vec![snap(), snap()] }.validate(&[]).is_err(), "one snapshot only");
+        assert!(Job { run: "1".into(), ops: vec![RootOp::Install { packages: vec!["vlc".into()] }] }.validate(&[]).is_err(), "install needs upgrade first");
+        assert!(Job { run: "1".into(), ops: vec![snap(), RootOp::Upgrade, RootOp::Install { packages: vec!["vlc".into()] }] }.validate(&[]).is_ok());
+        assert!(RootOp::Remove { packages: vec!["lvm2".into()] }.validate(&[]).is_err());
     }
 }
