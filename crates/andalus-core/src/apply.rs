@@ -35,7 +35,7 @@ pub struct Work {
     pub user: Vec<UserStep>,
     pub webapps: Vec<(String, String, String)>,
     /// things that could not be turned into ops (shown, not done)
-    pub notes: Vec<String>,
+    pub notes: Vec<crate::l10n::Text>,
 }
 
 pub fn new_run_id() -> String {
@@ -73,12 +73,12 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     let mut seen = std::collections::HashSet::new();
     for tc in &plan.tweaks {
         let Some(t) = all_tweaks.iter().find(|t| t.id == tc.id) else {
-            w.notes.push(format!("{}: unknown tweak", tc.id));
+            w.notes.push(t!("note_unknown_tweak", "{}: unknown tweak", &tc.id));
             continue;
         };
         for &i in &tc.actions {
             let Some(a) = t.actions.get(i) else {
-                w.notes.push(format!("{}: no action {i}", tc.id));
+                w.notes.push(t!("note_no_action", "{}: no action {}", &tc.id, i));
                 continue;
             };
             if !seen.insert(a.dedup_key()) {
@@ -96,9 +96,9 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 Action::UfwEnable => ops.push(RootOp::UfwEnable),
                 Action::Drivers => ops.push(RootOp::Drivers),
                 Action::RemoveOrphans => {} // merged into the removals by the plan
-                Action::UfwAllow { ports, proto, from, comment } => match resolve_from(from, &lan) {
+                Action::UfwAllow { ports, proto, from, comment, .. } => match resolve_from(from, &lan) {
                     Some(f) => ops.push(RootOp::UfwAllow { ports: ports.clone(), proto: proto.clone(), from: f, comment: comment.clone() }),
-                    None => w.notes.push(format!("{}: no local network found for the firewall rule {ports}", t.id)),
+                    None => w.notes.push(t!("note_no_lan", "{}: no local network found for the firewall rule {}", crate::l10n::Arg::data("tweak", &t.id, "name", &t.id), ports)),
                 },
                 Action::Packages { .. } => {} // merged into the transactions by the plan
                 Action::Kconfig { .. } | Action::DefaultApp { .. } | Action::RoleDefault { .. } | Action::Task { .. } => {}
@@ -114,6 +114,11 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     // a root op that two different actions turn into (a file both tweaks name) is done once too
     let mut once = std::collections::HashSet::new();
     ops.retain(|o| once.insert(serde_json::to_string(o).unwrap_or_default()));
+    // chwd installs driver packages: never from a stale package database (a partial upgrade), so a
+    // drivers-only run starts with the full system update too
+    if ops.contains(&RootOp::Drivers) && !ops.contains(&RootOp::Upgrade) {
+        ops.insert(0, RootOp::Upgrade);
+    }
     // a snapshot first, when anything changes the system
     if !ops.is_empty() {
         ops.insert(0, RootOp::Snapshot { description: format!("andalus: before {}", plan.profile.chars().take(60).collect::<String>()) });
@@ -127,7 +132,8 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
 pub struct Entry {
     pub run: String,
     pub time: u64,
-    /// service | user_service | file | user_file | power_profile | ufw | kconfig | default_app | group | packages
+    /// service | user_service | file | user_file | power_profile | ufw | ufw_state | kconfig |
+    /// default_app | group | packages | removed | drivers | task
     pub kind: String,
     pub key: String,
     /// the state before (None = did not exist / unset)
@@ -196,6 +202,15 @@ pub fn run_root(job: &Job, mut on: impl FnMut(&Event)) -> Result<(usize, usize)>
                         journal(&Entry { run: job.run.clone(), time: now(), kind: "packages".into(), key: packages.join(" "), before: None })
                     }
                     RootOp::GroupAdd { group } => journal(&Entry { run: job.run.clone(), time: now(), kind: "group".into(), key: group.clone(), before: None }),
+                    // removals cannot be undone by Andalus: recorded so History and Undo can say what to reinstall
+                    RootOp::Remove { packages } => {
+                        journal(&Entry { run: job.run.clone(), time: now(), kind: "removed".into(), key: packages.join(" "), before: None })
+                    }
+                    // the driver profiles installed now (chwd's own record; read as the user)
+                    RootOp::Drivers => {
+                        let p = crate::tweaks::chwd_installed().unwrap_or_default();
+                        journal(&Entry { run: job.run.clone(), time: now(), kind: "drivers".into(), key: p.join(" "), before: None })
+                    }
                     _ => {}
                 }
             }
@@ -390,7 +405,7 @@ pub fn runs() -> Vec<String> {
 pub struct Undo {
     pub job: Job,
     pub user: Vec<Entry>,
-    pub not_undone: Vec<String>,
+    pub not_undone: Vec<crate::l10n::Text>,
 }
 
 /// A run's journal entries, one per changed thing: the first holds the state from before the run
@@ -430,9 +445,20 @@ pub fn plan_undo(run: &str) -> Undo {
                     ops.push(RootOp::UfwDelete { ports: f[0].into(), proto: f[1].into(), from: f[2].into() });
                 }
             }
-            "packages" => not.push(format!("installed packages stay (remove them with pacman if wanted): {}", e.key)),
-            "group" => not.push(format!("group membership stays: {}", e.key)),
-            "task" => not.push(format!("desktop task {} is not undone automatically (its own backups are in ~/.local/state)", e.key)),
+            "packages" => not.push(t!("undo_packages", "installed packages stay (remove them with pacman if wanted): {}", &e.key)),
+            "removed" => not.push(t!("undo_removed", "removed packages are not reinstalled automatically: sudo pacman -S {}", &e.key)),
+            "drivers" => {
+                let p = if e.key.is_empty() { "<profile>".to_string() } else { e.key.replace(' ', ", ") };
+                not.push(t!("undo_drivers", "driver profiles stay installed ({}); remove one with: sudo chwd -r <profile>", p))
+            }
+            // the firewall was off before this run: switch it off again
+            "ufw_state" => {
+                if e.before.as_deref() == Some("disabled") {
+                    ops.push(RootOp::UfwDisable);
+                }
+            }
+            "group" => not.push(t!("undo_group", "group membership stays: {}", &e.key)),
+            "task" => not.push(t!("undo_task", "desktop task {} is not undone automatically (its own backups are in ~/.local/state)", &e.key)),
             _ => user.push(e.clone()),
         }
     }
@@ -570,6 +596,16 @@ value = "Darkly"
         let v = run_entries(j, "1");
         assert_eq!(v.len(), 2);
         assert_eq!(v[0].before.as_deref(), Some("Breeze"), "the value from before the run");
+    }
+
+    #[test]
+    fn drivers_only_run_starts_with_the_update() {
+        let tws: Vec<Tweak> = toml::from_str::<std::collections::BTreeMap<String, Vec<Tweak>>>("[[tweak]]\nid = \"drivers\"\nname = \"D\"\ndescription = \"d\"\ncategory = \"drivers\"\n[[tweak.action]]\ntype = \"drivers\"\n").unwrap().remove("tweak").unwrap();
+        let plan = Plan { profile: "p".into(), tweaks: vec![TweakChange { id: "drivers".into(), name: "D".into(), root: true, risk: vec![], steps: vec![], actions: vec![0] }], ..Default::default() };
+        let w = prepare(&plan, &tws, &Catalog::parse("").unwrap());
+        let kinds: Vec<String> = w.job.ops.iter().map(|o| serde_json::to_value(o).unwrap()["op"].as_str().unwrap().to_string()).collect();
+        assert_eq!(kinds, ["snapshot", "upgrade", "drivers"]);
+        assert!(w.job.validate(&tws).is_ok(), "{:?}", w.job.validate(&tws));
     }
 
     #[test]

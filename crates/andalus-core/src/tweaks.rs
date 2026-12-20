@@ -3,6 +3,7 @@
 //! Every action can be *checked* without root and without changing anything; the plan lists the
 //! actions whose check fails. There is deliberately no "run this shell snippet" action: the root
 //! helper (phase 3) only executes these types, with their arguments validated.
+use crate::l10n::{Arg, Text};
 use crate::system::{output, System};
 use crate::{data, Result};
 use serde::{Deserialize, Serialize};
@@ -101,6 +102,10 @@ pub enum Action {
         from: String,
         #[serde(default)]
         comment: String,
+        /// only when one of these packages or Flatpak ids is installed (or about to be): the
+        /// port of an app nobody uses stays closed
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        if_installed: Vec<String>,
     },
 }
 
@@ -128,6 +133,14 @@ pub struct Tweak {
     /// still has something to do
     #[serde(default)]
     pub requires_apps: Vec<String>,
+    /// conditions ([`CONDITIONS`]) that must all hold here, else the tweak is unavailable (never
+    /// planned): "not-laptop", "bluetooth-adapter", "no-ananicy"
+    #[serde(default)]
+    pub only_if: Vec<String>,
+    /// conditions of which one holding means the tweak is already in effect another way
+    /// ("ntsync-module": CachyOS loads ntsync itself, the package is for plain Arch)
+    #[serde(default)]
+    pub done_if: Vec<String>,
     #[serde(default)]
     pub notes: String,
     #[serde(rename = "action", default)]
@@ -140,11 +153,11 @@ pub enum Check {
     /// already in the wanted state
     Ok,
     /// needs this change
-    Needed(String),
+    Needed(Text),
     /// cannot tell without root (or the tool is missing)
-    Unknown(String),
+    Unknown(Text),
     /// this hardware cannot do it (e.g. no "performance" power profile): skipped, never planned
-    Unavailable(String),
+    Unavailable(Text),
 }
 
 #[derive(Debug, Deserialize)]
@@ -167,6 +180,9 @@ pub fn load() -> Result<Vec<Tweak>> {
         if t.actions.is_empty() {
             return Err(format!("tweak '{}' has no action", t.id));
         }
+        if let Some(c) = t.only_if.iter().chain(&t.done_if).find(|c| !CONDITIONS.contains(&c.as_str())) {
+            return Err(format!("tweak '{}': unknown condition '{c}'", t.id));
+        }
     }
     Ok(v)
 }
@@ -183,6 +199,8 @@ pub fn with_apps(mut tweaks: Vec<Tweak>, cat: &crate::catalog::Catalog) -> Vec<T
             risk: vec![],
             when_installed: vec![],
             requires_apps: vec![],
+            only_if: vec![],
+            done_if: vec![],
             notes: String::new(),
             actions: a.setup.clone(),
         });
@@ -190,34 +208,116 @@ pub fn with_apps(mut tweaks: Vec<Tweak>, cat: &crate::catalog::Catalog) -> Vec<T
     tweaks
 }
 
-/// Profile names in a chwd table (first cell of each row, header skipped).
-fn chwd_names(t: &str) -> Vec<String> {
-    t.lines()
-        .filter_map(|l| l.strip_prefix('│'))
-        .filter_map(|l| l.split('┆').next())
-        .map(|c| c.trim().to_string())
-        .filter(|c| !c.is_empty() && c != "Name")
-        .collect()
-}
-
-/// The highest-priority profile per device in `chwd --list` (the first row after each device).
-/// The generic `fallback` profile alone never counts as missing.
-fn chwd_best(t: &str) -> Vec<String> {
-    let mut v = vec![];
-    let mut want = false;
+/// The tables of `chwd --list` / `--list-installed`: one entry per `>` heading (a device, or
+/// "Installed profiles") with the profile names of its table, in chwd's order (highest priority
+/// first). The header row is skipped by its position (the rows before the `╞` line), not by its
+/// text, so a translated header ("الاسم") is never taken for a profile.
+pub fn chwd_tables(t: &str) -> Vec<(String, Vec<String>)> {
+    let mut v: Vec<(String, Vec<String>)> = vec![];
+    let mut header = false;
     for l in t.lines() {
-        if l.starts_with('>') {
-            want = true;
-        } else if want {
-            if let Some(n) = chwd_names(l).into_iter().next() {
-                if n != "fallback" && !v.contains(&n) {
-                    v.push(n);
-                }
-                want = false;
+        let l = l.trim_end();
+        if let Some(h) = l.strip_prefix('>') {
+            v.push((h.trim().trim_end_matches(':').to_string(), vec![]));
+        } else if l.starts_with('╭') {
+            header = true;
+        } else if l.starts_with('╞') {
+            header = false;
+        } else if let Some(row) = l.strip_prefix('│') {
+            if header {
+                continue;
+            }
+            let name = row.split('┆').next().unwrap_or("").trim().trim_end_matches('│').trim().to_string();
+            if name.is_empty() {
+                continue;
+            }
+            if v.is_empty() {
+                v.push((String::new(), vec![]));
+            }
+            if let Some(last) = v.last_mut() {
+                last.1.push(name);
             }
         }
     }
     v
+}
+
+/// Every profile name in a chwd table (`chwd --list-installed`).
+pub fn chwd_names(t: &str) -> Vec<String> {
+    chwd_tables(t).into_iter().flat_map(|(_, rows)| rows).collect()
+}
+
+/// The devices of `chwd --list` that have no driver profile installed: for each, its best profile
+/// (the first row). A device counts as served when *any* of its profiles is installed (a hybrid
+/// laptop's NVIDIA GPU may run the open or the proprietary profile; both are fine). The generic
+/// `fallback` profile never counts, either way.
+pub fn chwd_missing(list: &str, installed: &[String]) -> Vec<String> {
+    let mut v = vec![];
+    for (_, rows) in chwd_tables(list) {
+        let real: Vec<&String> = rows.iter().filter(|r| r.as_str() != "fallback").collect();
+        let Some(best) = real.first() else { continue };
+        if !real.iter().any(|r| installed.contains(r)) && !v.contains(*best) {
+            v.push((*best).clone());
+        }
+    }
+    v
+}
+
+/// Installed chwd profiles (None: chwd is missing or failed). Always in the C locale.
+pub fn chwd_installed() -> Option<Vec<String>> {
+    crate::system::output_c("chwd", &["--list-installed"], 15).map(|t| chwd_names(&t))
+}
+
+/// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
+/// holds, the tweak counts as applied whatever its actions say).
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module"];
+
+/// DMI chassis types of portable machines (SMBIOS: portable, laptop, notebook, hand held, sub
+/// notebook, tablet, convertible, detachable).
+fn laptop_chassis(t: &str) -> bool {
+    matches!(t.trim(), "8" | "9" | "10" | "11" | "14" | "30" | "31" | "32")
+}
+
+fn dir_has_entries(p: &str) -> bool {
+    std::fs::read_dir(p).is_ok_and(|mut rd| rd.next().is_some())
+}
+
+/// A modules-load.d file anywhere systemd reads them names the module.
+fn module_autoloaded(m: &str) -> bool {
+    ["/etc/modules-load.d", "/run/modules-load.d", "/usr/lib/modules-load.d"].iter().any(|d| {
+        std::fs::read_dir(d).is_ok_and(|rd| {
+            rd.flatten().any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.lines().any(|l| l.split('#').next().unwrap_or("").trim() == m)))
+        })
+    })
+}
+
+/// `Err(why)` when the condition does not hold.
+pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
+    match name {
+        "not-laptop" => match std::fs::read_to_string("/sys/class/dmi/id/chassis_type") {
+            Ok(t) if laptop_chassis(&t) => Err(t!("cond_laptop", "this is a laptop: the performance profile would drain the battery and heat it up")),
+            _ => Ok(()),
+        },
+        "bluetooth-adapter" => {
+            if dir_has_entries("/sys/class/bluetooth") { Ok(()) } else { Err(t!("cond_no_bluetooth", "no Bluetooth adapter found")) }
+        }
+        "no-ananicy" => {
+            if sys.service_enabled("ananicy-cpp.service", false) {
+                Err(t!("cond_ananicy", "ananicy-cpp is on: CachyOS advises against GameMode with it (both change process priorities); use game-performance instead"))
+            } else {
+                Ok(())
+            }
+        }
+        "ntsync-module" => {
+            if std::path::Path::new("/dev/ntsync").exists() || module_autoloaded("ntsync") { Ok(()) } else { Err(t!("cond_ntsync", "the ntsync module is not loaded at boot")) }
+        }
+        other => Err(t!("cond_unknown", "unknown condition {}", format!("{other:?}"))),
+    }
+}
+
+/// Any of these packages (or Flatpak ids) installed, or about to be.
+pub fn any_installed(sys: &System, list: &[String], incoming: &std::collections::BTreeSet<String>) -> bool {
+    list.is_empty() || list.iter().any(|p| sys.installed(p) || sys.flatpaks.contains(p) || incoming.contains(p))
 }
 
 /// `bash <task> --check` with a 30 s limit; the exit code.
@@ -299,6 +399,25 @@ pub fn xdg_mime_query(mime: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
+/// "any" in words, "tcp"/"udp" as they are.
+pub fn proto_arg(proto: &str) -> Arg {
+    if proto == "any" { Arg::Text(t!("proto_any", "any")) } else { Arg::from(proto) }
+}
+
+fn j(v: &[impl AsRef<str>]) -> String {
+    v.iter().map(AsRef::as_ref).collect::<Vec<&str>>().join(" ")
+}
+
+/// "install a b; remove c" (either part may be missing).
+pub fn packages_text(install: &[impl AsRef<str>], remove: &[impl AsRef<str>]) -> Text {
+    match (install.is_empty(), remove.is_empty()) {
+        (false, false) => t!("pkg_install_remove", "install {}; remove {}", j(install), j(remove)),
+        (false, true) => t!("pkg_install", "install {}", j(install)),
+        (true, false) => t!("pkg_remove", "remove {}", j(remove)),
+        (true, true) => t!("pkg_none", ""),
+    }
+}
+
 impl Action {
     /// Identity for de-duplication: two selected tweaks (or an app's setup) with the same action
     /// do it once. A firewall rule is the same rule whatever its comment says.
@@ -321,43 +440,58 @@ impl Action {
         }
     }
 
-    /// One line for the plan.
+    /// One line for the plan (English).
     pub fn describe(&self) -> String {
+        self.text().to_string()
+    }
+
+    /// One line for the plan, translatable.
+    pub fn text(&self) -> Text {
         match self {
-            Action::Packages { install, remove } => {
-                let mut s = vec![];
-                if !install.is_empty() {
-                    s.push(format!("install {}", install.join(" ")));
-                }
-                if !remove.is_empty() {
-                    s.push(format!("remove {}", remove.join(" ")));
-                }
-                s.join("; ")
-            }
-            Action::Service { unit, state, user } => {
-                let verb = match state {
-                    UnitState::Enabled => "enable --now",
-                    UnitState::Disabled => "disable --now",
-                    UnitState::Masked => "mask --now",
-                };
-                format!("systemctl{} {verb} {unit}", if *user { " --user" } else { "" })
-            }
-            Action::File { path, source, .. } => format!("write {path} (from {source})"),
+            Action::Packages { install, remove } => packages_text(install, remove),
+            Action::Service { unit, state, user } => match (state, user) {
+                (UnitState::Enabled, false) => t!("svc_enable", "systemctl enable --now {}", unit),
+                (UnitState::Disabled, false) => t!("svc_disable", "systemctl disable --now {}", unit),
+                (UnitState::Masked, false) => t!("svc_mask", "systemctl mask --now {}", unit),
+                (UnitState::Enabled, true) => t!("svc_user_enable", "systemctl --user enable --now {}", unit),
+                (UnitState::Disabled, true) => t!("svc_user_disable", "systemctl --user disable --now {}", unit),
+                (UnitState::Masked, true) => t!("svc_user_mask", "systemctl --user mask --now {}", unit),
+            },
+            Action::File { path, source, .. } => t!("file_write", "write {} (from {})", path, source),
             Action::Kconfig { file, group, key, value } => {
-                format!("{file} [{}] {key}={value}", group.list().join("]["))
+                t!("kconfig", "{}", format!("{file} [{}] {key}={value}", group.list().join("][")))
             }
-            Action::PowerProfile { profile } => format!("power profile: {profile} (also after reboot)"),
-            Action::GroupAdd { group } => format!("add you to the '{group}' group (takes effect at the next login)"),
-            Action::DefaultApp { desktop, mime } => format!("default app for {mime}: {desktop}"),
-            Action::RoleDefault { role, app, .. } => format!("default {}: {app}", role.name.to_lowercase()),
-            Action::UfwEnable => "firewall on (deny incoming by default)".into(),
-            Action::Drivers => "drivers: chwd --autoconfigure".into(),
-            Action::RemoveOrphans => "remove orphaned packages".into(),
-            Action::Task { script } => format!("desktop task {script}"),
-            Action::UfwAllow { ports, proto, from, comment } => {
-                let c = if comment.is_empty() { String::new() } else { format!("  ({comment})") };
-                format!("firewall: allow {proto} {ports} from {from}{c}")
+            Action::PowerProfile { profile } => t!("power_profile", "power profile: {} (also after reboot)", profile),
+            Action::GroupAdd { group } => t!("group_add", "add you to the '{}' group (takes effect at the next login)", group),
+            Action::DefaultApp { desktop, mime } => t!("default_app", "default app for {}: {}", mime, desktop),
+            Action::RoleDefault { role, app, .. } => t!("role_default", "{}: {} becomes the default", role.arg(), app),
+            Action::UfwEnable => t!("ufw_enable", "firewall on (deny incoming by default)"),
+            Action::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),
+            Action::RemoveOrphans => t!("remove_orphans", "remove orphaned packages"),
+            Action::Task { script } => t!("task", "desktop task {}", script),
+            Action::UfwAllow { ports, proto, from, comment, .. } => {
+                let from = if from == "lan" { Arg::Text(t!("lan", "lan")) } else { Arg::from(from) };
+                let proto = proto_arg(proto);
+                if comment.is_empty() {
+                    t!("ufw_allow", "firewall: allow {} {} from {}", proto, ports, from)
+                } else {
+                    t!("ufw_allow_c", "firewall: allow {} {} from {}  ({})", proto, ports, from, comment)
+                }
             }
+        }
+    }
+
+    /// [`Action::check`], with packages about to be installed counted for `if_installed` (a firewall
+    /// rule for an app this run installs is needed even though the app is not here yet).
+    pub fn check_in(&self, sys: &System, incoming: &std::collections::BTreeSet<String>) -> Check {
+        match self {
+            Action::UfwAllow { ports, proto, from, comment, if_installed } if !if_installed.is_empty() => {
+                if !any_installed(sys, if_installed, incoming) {
+                    return Check::Ok;
+                }
+                Action::UfwAllow { ports: ports.clone(), proto: proto.clone(), from: from.clone(), comment: comment.clone(), if_installed: vec![] }.check(sys)
+            }
+            _ => self.check(sys),
         }
     }
 
@@ -367,14 +501,7 @@ impl Action {
             Action::Packages { install, remove } => {
                 let missing: Vec<&str> = install.iter().filter(|p| !sys.installed(p)).map(String::as_str).collect();
                 let present: Vec<&str> = remove.iter().filter(|p| sys.packages.contains_key(*p)).map(String::as_str).collect();
-                let mut s = vec![];
-                if !missing.is_empty() {
-                    s.push(format!("install {}", missing.join(" ")));
-                }
-                if !present.is_empty() {
-                    s.push(format!("remove {}", present.join(" ")));
-                }
-                if s.is_empty() { Check::Ok } else { Check::Needed(s.join("; ")) }
+                if missing.is_empty() && present.is_empty() { Check::Ok } else { Check::Needed(packages_text(&missing, &present)) }
             }
             Action::Service { unit, state, user } => {
                 let args: Vec<&str> = if *user { vec!["--user", "is-enabled", unit] } else { vec!["is-enabled", unit] };
@@ -390,18 +517,18 @@ impl Action {
                     UnitState::Disabled => matches!(got.as_str(), "disabled" | "" | "not-found"),
                     UnitState::Masked => got.starts_with("masked"),
                 };
-                if ok { Check::Ok } else { Check::Needed(format!("{} (now: {})", self.describe(), if got.is_empty() { "unknown" } else { &got })) }
+                if ok { Check::Ok } else { Check::Needed(if got.is_empty() { t!("now_unknown", "{} (now: unknown)", self.text()) } else { t!("now", "{} (now: {})", self.text(), got) }) }
             }
             Action::File { path, source, .. } => {
                 let want = match std::fs::read(source_path(source)) {
                     Ok(b) => b,
-                    Err(e) => return Check::Unknown(format!("source {source}: {e}")),
+                    Err(e) => return Check::Unknown(t!("source_err", "source {}: {}", source, e.to_string())),
                 };
                 match std::fs::read(data::expand(path)) {
                     Ok(have) if have == want => Check::Ok,
-                    Ok(_) => Check::Needed(format!("{path} differs from {source}")),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(format!("{path} is missing")),
-                    Err(e) => Check::Unknown(format!("{path}: {e}")),
+                    Ok(_) => Check::Needed(t!("file_differs", "{} differs from {}", path, source)),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(t!("file_missing", "{} is missing", path)),
+                    Err(e) => Check::Unknown(t!("path_err", "{}: {}", path, e.to_string())),
                 }
             }
             Action::Kconfig { file, group, key, value } => {
@@ -415,8 +542,8 @@ impl Action {
                 let a: Vec<&str> = args.iter().map(String::as_str).collect();
                 match output("kreadconfig6", &a, 5) {
                     Some(v) if v.trim_end_matches('\n') == value => Check::Ok,
-                    Some(v) => Check::Needed(format!("{} (now: '{}')", self.describe(), v.trim())),
-                    None => Check::Unknown("kreadconfig6 is not available".into()),
+                    Some(v) => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), v.trim())),
+                    None => Check::Unknown(t!("tool_missing", "{} is not available", "kreadconfig6")),
                 }
             }
             Action::PowerProfile { profile } => {
@@ -427,26 +554,27 @@ impl Action {
                         // a VM or a "placeholder" platform driver offers only balanced + power-saver
                         let offered = power_profiles(&output("powerprofilesctl", &["list"], 5).unwrap_or_default());
                         if !offered.is_empty() && !offered.iter().any(|p| p == profile) {
-                            Check::Unavailable(format!("power profile '{profile}' is not available on this hardware (offered: {})", offered.join(", ")))
+                            Check::Unavailable(t!("power_unavailable", "power profile '{}' is not available on this hardware (offered: {})", profile, offered.join(", ")))
                         } else {
-                            Check::Needed(format!("power profile {} -> {profile}", v.trim()))
+                            Check::Needed(t!("power_change", "power profile {} -> {}", v.trim(), profile))
                         }
                     }
-                    None => Check::Unknown("powerprofilesctl is not available".into()),
+                    None => Check::Unknown(t!("tool_missing", "{} is not available", "powerprofilesctl")),
                 }
             }
             Action::GroupAdd { group } => {
-                if sys.groups.iter().any(|g| g == group) { Check::Ok } else { Check::Needed(self.describe()) }
+                if sys.groups.iter().any(|g| g == group) { Check::Ok } else { Check::Needed(self.text()) }
             }
             Action::DefaultApp { desktop, mime } => match xdg_mime_query(mime) {
                 Some(v) if v == *desktop => Check::Ok,
-                Some(v) => Check::Needed(format!("{} (now: {})", self.describe(), if v.is_empty() { "none" } else { &v })),
-                None => Check::Unknown("xdg-mime is not available".into()),
+                Some(v) if v.is_empty() => Check::Needed(t!("now_none", "{} (now: none)", self.text())),
+                Some(v) => Check::Needed(t!("now", "{} (now: {})", self.text(), v)),
+                None => Check::Unknown(t!("tool_missing", "{} is not available", "xdg-mime")),
             },
             Action::RoleDefault { role, desktop, packages, flatpak, .. } => {
                 let files = crate::roles::app_desktops(role, desktop, packages, flatpak);
                 if files.is_empty() {
-                    return Check::Needed(format!("{} (once it is installed)", self.describe()));
+                    return Check::Needed(t!("once_installed", "{} (once it is installed)", self.text()));
                 }
                 let mut wrong: Vec<String> = crate::roles::mime_map(role, &files)
                     .into_iter()
@@ -464,27 +592,31 @@ impl Action {
                         wrong.push(format!("kdeglobals {k}"));
                     }
                 }
-                if wrong.is_empty() { Check::Ok } else { Check::Needed(format!("{} ({} to change)", self.describe(), wrong.len())) }
+                if wrong.is_empty() { Check::Ok } else { Check::Needed(t!("role_default_wrong", "{} ({} to change)", self.text(), wrong.len())) }
             }
-            Action::Drivers => match (output("chwd", &["--list"], 15), output("chwd", &["--list-installed"], 15)) {
-                (Some(avail), Some(inst)) => {
-                    let installed = chwd_names(&inst);
-                    let missing: Vec<String> = chwd_best(&avail).into_iter().filter(|p| !installed.contains(p)).collect();
-                    if missing.is_empty() { Check::Ok } else { Check::Needed(format!("chwd profile(s) {}", missing.join(", "))) }
+            Action::Drivers => {
+                if !crate::system::have("chwd") {
+                    return Check::Unavailable(t!("cachyos_only", "CachyOS only (chwd)"));
                 }
-                _ => Check::Unknown("chwd is not available (not CachyOS?)".into()),
-            },
+                match (crate::system::output_c("chwd", &["--list"], 15), chwd_installed()) {
+                    (Some(avail), Some(installed)) => {
+                        let missing = chwd_missing(&avail, &installed);
+                        if missing.is_empty() { Check::Ok } else { Check::Needed(t!("chwd_missing", "chwd profile(s) {}", missing.join(", "))) }
+                    }
+                    _ => Check::Unknown(t!("chwd_no_answer", "chwd did not answer")),
+                }
+            }
             Action::RemoveOrphans => match output("pacman", &["-Qdtq"], 15) {
                 Some(o) => {
                     let v: Vec<&str> = o.split_whitespace().filter(|p| !crate::job::protected(p)).collect();
-                    if v.is_empty() { Check::Ok } else { Check::Needed(format!("remove {} orphan(s): {}", v.len(), v.join(" "))) }
+                    if v.is_empty() { Check::Ok } else { Check::Needed(t!("orphans", "remove {} orphan(s): {}", v.len(), v.join(" "))) }
                 }
                 // pacman -Qdtq exits 1 when there are none
                 None => Check::Ok,
             },
             Action::Task { script } => {
                 if !valid_task(script) {
-                    return Check::Unknown(format!("invalid task name {script:?}"));
+                    return Check::Unknown(t!("task_invalid", "invalid task name {}", format!("{script:?}")));
                 }
                 let p = data::dir().join("tasks").join(script);
                 // the script's own read-only `--check` decides (0 = already so, 1 = changes needed); the
@@ -492,22 +624,28 @@ impl Action {
                 match std::fs::read(&p) {
                     Ok(b) => match task_check(&p) {
                         Some(0) => Check::Ok,
-                        Some(1) => Check::Needed(self.describe()),
+                        Some(1) => Check::Needed(self.text()),
                         _ if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,
-                        _ => Check::Unknown(format!("{script}: --check could not tell")),
+                        _ => Check::Unknown(t!("task_unknown", "{}: --check could not tell", script)),
                     },
-                    Err(e) => Check::Unknown(format!("{}: {e}", p.display())),
+                    Err(e) => Check::Unknown(t!("path_err", "{}: {}", p.display().to_string(), e.to_string())),
                 }
             }
             Action::UfwEnable => match std::fs::read_to_string("/etc/ufw/ufw.conf") {
                 Ok(t) if t.lines().any(|l| l.trim() == "ENABLED=yes") => Check::Ok,
-                Ok(_) => Check::Needed(self.describe()),
-                Err(e) => Check::Unknown(format!("/etc/ufw/ufw.conf: {e}")),
+                Ok(_) => Check::Needed(self.text()),
+                Err(e) => Check::Unknown(t!("path_err", "{}: {}", "/etc/ufw/ufw.conf", e.to_string())),
             },
-            Action::UfwAllow { ports, proto, from, .. } => {
+            Action::UfwAllow { ports, proto, from, if_installed, .. } => {
+                if !any_installed(sys, if_installed, &Default::default()) {
+                    return Check::Ok;
+                }
+                // "lan" = the network this PC is on now (what apply would open), not any private one
+                let lan = if from == "lan" { crate::job::lan_cidr() } else { None };
+                let src_ok = |s: &str| if from == "lan" { lan.as_deref().map_or_else(|| private_net(s), |l| s == l) } else { s == from };
                 let rules = match std::fs::read_to_string("/etc/ufw/user.rules") {
                     Ok(t) => t,
-                    Err(e) => return Check::Unknown(format!("/etc/ufw/user.rules: {e}")),
+                    Err(e) => return Check::Unknown(t!("path_err", "{}: {}", "/etc/ufw/user.rules", e.to_string())),
                 };
                 // "### tuple ### allow <proto> <ports> <dst> <dport-app> <src> [app] in"
                 let found = rules.lines().filter_map(|l| l.strip_prefix("### tuple ### ")).any(|t| {
@@ -516,17 +654,17 @@ impl Action {
                         && f[0] == "allow"
                         && (f[1] == proto || proto == "any" && f[1] == "any")
                         && f[2] == ports
-                        && (if from == "lan" { private_net(f[5]) } else { f[5] == from })
+                        && src_ok(f[5])
                 });
                 // "any" may also be stored as separate tcp + udp rules
                 let both = proto == "any"
                     && ["tcp", "udp"].iter().all(|p| {
                         rules.lines().filter_map(|l| l.strip_prefix("### tuple ### ")).any(|t| {
                             let f: Vec<&str> = t.split_whitespace().collect();
-                            f.len() >= 6 && f[0] == "allow" && f[1] == *p && f[2] == ports && (if from == "lan" { private_net(f[5]) } else { f[5] == from })
+                            f.len() >= 6 && f[0] == "allow" && f[1] == *p && f[2] == ports && src_ok(f[5])
                         })
                     });
-                if found || both { Check::Ok } else { Check::Needed(self.describe()) }
+                if found || both { Check::Ok } else { Check::Needed(self.text()) }
             }
         }
     }
@@ -540,6 +678,20 @@ impl Tweak {
 
     pub fn needs_root(&self) -> bool {
         self.actions.iter().any(Action::needs_root)
+    }
+
+    /// The tweak's own conditions, before any action is checked: `Unavailable` when an `only_if`
+    /// fails, `Ok` when a `done_if` holds, None = check the actions.
+    pub fn precheck(&self, sys: &System) -> Option<Check> {
+        for c in &self.only_if {
+            if let Err(why) = condition(c, sys) {
+                return Some(Check::Unavailable(why));
+            }
+        }
+        if self.done_if.iter().any(|c| condition(c, sys).is_ok()) {
+            return Some(Check::Ok);
+        }
+        None
     }
 
     /// Does this tweak already do everything `other` does (a bundle and one of its single steps)?
@@ -612,11 +764,25 @@ mod tests {
     }
 
     #[test]
-    fn chwd_tables() {
+    fn chwd_tables_english_and_arabic() {
         let list = "> 0000:03:00.0 (0300:1002:7550) VGA compatible controller AMD:\n\n╭──────────┬──────────╮\n│ Name     ┆ Priority │\n╞══════════╪══════════╡\n│ amd      ┆ 4        │\n├╌╌╌╌╌╌╌╌╌╌┼╌╌╌╌╌╌╌╌╌╌┤\n│ fallback ┆ 3        │\n╰──────────┴──────────╯\n";
-        assert_eq!(chwd_best(list), vec!["amd"]);
+        assert_eq!(chwd_tables(list), vec![("0000:03:00.0 (0300:1002:7550) VGA compatible controller AMD".to_string(), vec!["amd".to_string(), "fallback".to_string()])]);
+        assert_eq!(chwd_missing(list, &[]), vec!["amd"]);
+        assert!(chwd_missing(list, &["amd".into()]).is_empty());
+        assert_eq!(chwd_missing(list, &["fallback".into()]), vec!["amd"], "fallback alone does not serve the GPU");
         let inst = "> Installed profiles:\n\n╭──────┬──────────╮\n│ Name ┆ Priority │\n╞══════╪══════════╡\n│ amd  ┆ 4        │\n╰──────┴──────────╯\n";
         assert_eq!(chwd_names(inst), vec!["amd"]);
+        // chwd 1.25 under an Arabic locale (verbatim): the translated header is not a profile
+        let ar = "> الملفات التعريفية المُثبَّتة:\n\n╭──────┬─────────╮\n│ الاسم ┆ الأولوية │\n╞══════╪═════════╡\n│ amd  ┆ 4       │\n╰──────┴─────────╯\n";
+        assert_eq!(chwd_names(ar), vec!["amd"]);
+        let ar_list = "> 0000:03:00.0 (0300:1002:7550) VGA compatible controller AMD:\n\n╭──────────┬─────────╮\n│ الاسم     ┆ الأولوية │\n╞══════════╪═════════╡\n│ amd      ┆ 4       │\n├╌╌╌╌╌╌╌╌╌╌┼╌╌╌╌╌╌╌╌╌┤\n│ fallback ┆ 3       │\n╰──────────┴─────────╯\n";
+        assert_eq!(chwd_missing(ar_list, &chwd_names(ar)), Vec::<String>::new());
+        assert_eq!(chwd_missing(ar_list, &[]), vec!["amd"]);
+        // a hybrid laptop: Intel + NVIDIA; any profile of the NVIDIA list serves it
+        let hybrid = "> 0000:00:02.0 (0300:8086:a7a0) VGA compatible controller Intel:\n\n╭──────────┬──────────╮\n│ Name     ┆ Priority │\n╞══════════╪══════════╡\n│ intel    ┆ 4        │\n├╌╌╌╌╌╌╌╌╌╌┼╌╌╌╌╌╌╌╌╌╌┤\n│ fallback ┆ 3        │\n╰──────────┴──────────╯\n\n> 0000:01:00.0 (0302:10de:28e0) 3D controller NVIDIA:\n\n╭─────────────────────┬──────────╮\n│ Name                ┆ Priority │\n╞═════════════════════╪══════════╡\n│ nvidia-open-prime   ┆ 10       │\n├╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┼╌╌╌╌╌╌╌╌╌╌┤\n│ nvidia-dkms-prime   ┆ 9        │\n├╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┼╌╌╌╌╌╌╌╌╌╌┤\n│ fallback            ┆ 3        │\n╰─────────────────────┴──────────╯\n";
+        assert_eq!(chwd_missing(hybrid, &["intel".into(), "nvidia-dkms-prime".into()]), Vec::<String>::new());
+        assert_eq!(chwd_missing(hybrid, &["intel".into()]), vec!["nvidia-open-prime"]);
+        assert_eq!(chwd_missing(hybrid, &[]), vec!["intel", "nvidia-open-prime"]);
         assert!(valid_task("restore-dotfiles.sh") && !valid_task("../x.sh") && !valid_task("a/b.sh") && !valid_task("x") && !valid_task(".x.sh"));
     }
 
@@ -636,7 +802,7 @@ mod tests {
         let t = load().expect("tweaks load");
         let get = |id: &str| t.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("tweak {id}"));
         let bundle = get("andalus-desktop");
-        for id in ["noctalia-shell", "desktop-dotfiles", "kde-settings", "win11-icons", "icon-overrides", "windows-shortcuts", "desktop-menu", "launcher-cleanup", "default-apps", "andalus-desktop-app"] {
+        for id in ["noctalia-shell", "desktop-dotfiles", "kde-settings", "win11-icons", "icon-overrides", "windows-shortcuts", "desktop-menu", "launcher-cleanup", "default-apps", "andalus-desktop-app", "keyd-win-search"] {
             assert!(bundle.includes(get(id)), "andalus-desktop should include {id}");
         }
         for id in ["andalus-wallpapers", "brave-user", "kde-look", "andalus-desktop"] {
@@ -657,8 +823,8 @@ mod tests {
 
     #[test]
     fn firewall_rule_identity_ignores_the_comment() {
-        let a = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: "LocalSend".into() };
-        let b = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: String::new() };
+        let a = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: "LocalSend".into(), if_installed: vec!["localsend".into()] };
+        let b = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: String::new(), if_installed: vec![] };
         assert_eq!(a.dedup_key(), b.dedup_key());
     }
 
@@ -666,5 +832,31 @@ mod tests {
     fn lan_ranges() {
         assert!(private_net("192.168.100.0/24") && private_net("10.0.0.0/8") && private_net("172.20.0.0/16"));
         assert!(!private_net("0.0.0.0/0") && !private_net("8.8.8.0/24") && !private_net("172.40.0.0/16"));
+    }
+}
+
+#[cfg(test)]
+mod condition_tests {
+    use super::*;
+
+    #[test]
+    fn laptops_by_chassis() {
+        for t in ["8", "9", "10", "14", "31", "32\n"] {
+            assert!(laptop_chassis(t), "{t}");
+        }
+        for t in ["3", "4", "6", "7", "13", "35", ""] {
+            assert!(!laptop_chassis(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn conditions_are_known() {
+        let sys = System::default();
+        assert!(condition("bogus", &sys).is_err());
+        let t: Tweak = toml::from_str("id = \"x\"\nname = \"X\"\ndescription = \"d\"\ncategory = \"c\"\nonly_if = [\"no-ananicy\"]\n[[action]]\ntype = \"group_add\"\ngroup = \"gamemode\"\n").unwrap();
+        let mut sys = System::default();
+        assert_eq!(t.precheck(&sys), None, "ananicy-cpp off: check the actions");
+        sys.services.insert("ananicy-cpp.service".into());
+        assert!(matches!(t.precheck(&sys), Some(Check::Unavailable(_))));
     }
 }

@@ -44,7 +44,8 @@ A job is JSON on the helper's stdin: a run id and a list of operations.
 - `service`
 - `tweak_file`, `restore_file`
 - `power_profile`
-- `ufw_allow`, `ufw_enable`, `ufw_delete`
+- `ufw_allow`, `ufw_enable`, `ufw_delete`, `ufw_disable` (takes no argument; only planned by undo, when
+  the journal says the firewall was off before that run)
 - `group_add`
 
 There is no operation that runs a command line or a script. An unknown `op` is rejected when the
@@ -74,7 +75,7 @@ cannot pick arbitrary ones.
 | firewall | only private networks (10/8, 172.16/12, 192.168/16); only port/protocol pairs named in the data (LocalSend, KDE Connect) |
 | groups | allow-list (gamemode, docker, libvirt, vboxusers, …; never wheel/root/sudo) and named in the data; the user is the one pkexec reports (`PKEXEC_UID`), not a name in the job |
 | restores | only files the helper itself wrote in that run (a manifest in the backup directory), only if unchanged since; with the original mode |
-| order | at most one snapshot, and only as the first op; `install` / `drivers` only after `upgrade` |
+| order | at most one snapshot, and only as the first op; `install` / `drivers` only after `upgrade` (a drivers-only run gets the `upgrade` too: chwd installs packages) |
 | power profile | power-saver, balanced, performance; one the hardware does not offer (`powerprofilesctl list`) is skipped, not failed |
 | run id | digits only (it names the backup directory) |
 
@@ -137,6 +138,7 @@ Every change records the state before it in `~/.local/state/andalus/journal.json
 | files | restored from the backup, or removed if they did not exist before |
 | power profile | set back to the previous profile |
 | firewall rules | deleted |
+| firewall on (`ufw_enable`) | `ufw disable`, when it was off before the run (the helper reports `ufw_state`) |
 | KDE keys | old value written back, or the key deleted |
 | user units, user files, default apps | put back |
 
@@ -145,6 +147,10 @@ A snapshot is taken before the undo too.
 **Not undone automatically:**
 
 - installed packages (they are listed, so you can remove them with pacman);
+- removed packages (journal kind `removed`, e.g. orphans): listed with the `pacman -S` line that
+  reinstalls them;
+- driver profiles (journal kind `drivers`, the profiles installed after the run): they stay; `chwd -r
+  <profile>` removes one;
 - group membership;
 - desktop tasks (they keep their own backups).
 

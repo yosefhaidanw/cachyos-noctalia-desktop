@@ -2,12 +2,12 @@
 # GameMode, LACT, ...), drivers and the gaming tweaks. The desktop stays as CachyOS ships it; add the
 # "andalus-desktop" tweak for the Andalus look.
 name = "Gamer"
-description = "Essentials + every launcher, Proton, overlays and GPU control; drivers, NTSync, MangoHud layout, GameMode, performance profile."
+description = "Essentials + every launcher, Proton, overlays and GPU control; drivers, NTSync, MangoHud layout, LACT, performance profile."
 presets = ["gamer"]
 replace_defaults = true
 set_defaults = true
 tweaks = [
-  "drivers", "ntsync", "mangohud-config", "gamemode-group", "gpu-control-lact",
+  "drivers", "ntsync", "mangohud-config", "gpu-control-lact",
   "performance-power", "cachyos-services", "firewall-lan-sharing", "bluetooth",
   "brave-debloat", "brave-user", "hello-autostart-off",
 ]

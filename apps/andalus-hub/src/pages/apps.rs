@@ -188,12 +188,22 @@ impl Ui {
     }
 }
 
-fn role_name(ctx: &Ctx, id: &str) -> String {
-    crate::i18n::try_tr(&format!("role.{id}")).map(str::to_string).unwrap_or_else(|| ctx.cat.role(id).map(|r| r.name.clone()).unwrap_or_else(|| id.to_string()))
+pub fn role_name(ctx: &Ctx, id: &str) -> String {
+    ctx.cat.role(id).map(|r| r.name_in(crate::i18n::lang()).to_string()).unwrap_or_else(|| id.to_string())
 }
 
 fn app_name(ctx: &Ctx, id: &str) -> String {
-    ctx.cat.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.to_string())
+    ctx.cat.app(id).map(crate::i18n::app_name).unwrap_or_else(|| id.to_string())
+}
+
+/// Another app's name for display (a distribution app's descriptive name translated).
+fn other_name(o: &Other) -> String {
+    let n = o.name_in(crate::i18n::lang());
+    if crate::i18n::is_arabic() && !n.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+        format!("\u{2066}{n}\u{2069}")
+    } else {
+        n.to_string()
+    }
 }
 
 /// The state line under another app of a role: what happens to it.
@@ -287,7 +297,7 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
         for o in &s.others {
             let removable = o.removable();
             let checked = removable && !ui.kept(st, &o.id);
-            let row = widgets::action_row(&o.name, &other_state(o, checked, has_default));
+            let row = widgets::action_row(&other_name(o), &other_state(o, checked, has_default));
             row.add_prefix(&other_icon(ctx, o));
             if o.via == "distro" {
                 row.add_suffix(&widgets::badge(tr("roles.distro"), ""));
@@ -296,7 +306,7 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
             check.set_valign(gtk::Align::Center);
             check.set_active(checked);
             check.set_sensitive(removable);
-            check.update_property(&[gtk::accessible::Property::Label(&trf("roles.remove_a11y", &[&o.name]))]);
+            check.update_property(&[gtk::accessible::Property::Label(&trf("roles.remove_a11y", &[&other_name(o)]))]);
             row.add_suffix(&check);
             if removable {
                 row.set_activatable_widget(Some(&check));
@@ -365,18 +375,21 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         if apps.is_empty() {
             continue;
         }
-        let gname = widgets::cat_name(&c.id, &c.name);
+        let lang = crate::i18n::lang();
+        let gname = widgets::cat_name(&c.id, c.name_in(lang));
         let g = widgets::group(&gname, "");
         let gi = groups.len();
         for a in apps {
-            let row = widgets::action_row(&a.name, &a.description);
+            let desc = a.description_in(lang);
+            let name = crate::i18n::app_name(a);
+            let row = widgets::action_row(&name, desc);
             row.set_subtitle_lines(2);
             row.add_prefix(&widgets::app_icon(a, 32));
             row.add_suffix(&badges(a, ctx.installed.get(&a.id).copied()));
             let check = gtk::CheckButton::new();
             check.set_valign(gtk::Align::Center);
             check.set_active(sel.contains(&a.id));
-            check.update_property(&[gtk::accessible::Property::Label(&a.name)]);
+            check.update_property(&[gtk::accessible::Property::Label(&name)]);
             row.add_suffix(&check);
             row.set_activatable_widget(Some(&check));
             // the control center removes packages only: a Flatpak or web app stays (for now)
@@ -386,10 +399,11 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
                 row.set_tooltip_text(Some(tr("capps.no_remove")));
             }
             if !a.notes.is_empty() {
-                row.set_tooltip_text(Some(&a.notes));
+                row.set_tooltip_text(Some(a.notes_in(lang)));
             }
             g.add(&row);
-            let hay = format!("{} {} {} {} {}", a.id, a.name, a.description, a.tags.join(" "), gname).to_lowercase();
+            // English and the translation both find it
+            let hay = format!("{} {} {} {} {} {} {} {}", a.id, a.name, name, a.description, desc, a.tags.join(" "), gname, c.name).to_lowercase();
             rows.push(Row { id: a.id.clone(), row, check, hay, extra: a.extra, group: gi });
         }
         body.append(&g);
@@ -513,10 +527,11 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
         }));
         for p in ctx.cat.presets.iter().filter(|p| p.id != "andalus") {
             let n = Choices::preset_apps(ctx, &p.id).len();
-            let name = crate::i18n::try_tr(&format!("preset.{}", p.id)).unwrap_or(&p.name);
+            let lang = crate::i18n::lang();
+            let name = crate::i18n::try_tr(&format!("preset.{}", p.id)).unwrap_or(p.name_in(lang));
             let b = gtk::ToggleButton::with_label(&format!("{name}  ·  {n}"));
             b.add_css_class("preset-toggle");
-            b.set_tooltip_text(Some(&p.description));
+            b.set_tooltip_text(Some(p.description_in(lang)));
             b.set_active(st.ch.borrow().presets.contains(&p.id));
             pbox.append(&b);
             toggles.borrow_mut().push((p.id.clone(), b));
@@ -540,6 +555,7 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
             });
         }
         body.append(&holder);
+        browser_settings(st, ctx, body);
         st.keep(ui);
         st.keep(card);
     });
@@ -577,4 +593,17 @@ pub fn center(st: &Rc<Studio>) -> gtk::Widget {
         st.keep(ui);
     });
     sc.upcast()
+}
+
+/// Brave's settings (the managed policy and the profile settings, data/tweaks/browser.toml) under
+/// the app list: they belong with the browser, not on the System page. Switches as on the other
+/// wizard pages; each applies only once Brave is installed or chosen.
+fn browser_settings(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) {
+    let tws = ctx.browser_tweaks();
+    if tws.is_empty() {
+        return;
+    }
+    let g = widgets::group(tr("apps.browser"), tr("apps.browser_d"));
+    g.add(&super::tweakrow::list(st, ctx, &tws, super::tweakrow::RowMode::Choose, Rc::new(|| {})));
+    body.append(&g);
 }

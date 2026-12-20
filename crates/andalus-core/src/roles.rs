@@ -10,6 +10,7 @@
 use crate::catalog::Catalog;
 use crate::system::{output, System};
 use crate::data;
+use crate::l10n::{Arg, Lang};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -51,6 +52,24 @@ impl Role {
     pub fn wants(&self, mime: &str) -> bool {
         self.mime.iter().any(|m| m == mime) || self.prefix.iter().any(|p| mime.starts_with(p.as_str()))
     }
+
+    /// The role's name in `l` (`role.<id>.name` in data/i18n).
+    pub fn name_in(&self, l: Lang) -> &str {
+        crate::l10n::field(l, "role", &self.id, "name", &self.name)
+    }
+
+    /// The role's name as an engine-text argument.
+    pub fn arg(&self) -> Arg {
+        Arg::data("role", &self.id, "name", &self.name)
+    }
+}
+
+impl Preinstalled {
+    /// Brands stay as they are; descriptive names ("Videos (GNOME)") are translated
+    /// (`distro.<id>.name`).
+    pub fn name_in(&self, l: Lang) -> &str {
+        crate::l10n::field(l, "distro", &self.id, "name", &self.name)
+    }
 }
 
 /// An app a distribution installs that the catalog does not list.
@@ -83,6 +102,18 @@ pub struct Other {
 }
 
 impl Other {
+    /// Its name as an engine-text argument (a catalog app's or a distribution app's).
+    pub fn arg(&self) -> Arg {
+        let kind = if self.via == "distro" { "distro" } else { "app" };
+        Arg::data(kind, &self.id, "name", &self.name)
+    }
+
+    /// Its name in `l`.
+    pub fn name_in(&self, l: Lang) -> &str {
+        let kind = if self.via == "distro" { "distro" } else { "app" };
+        crate::l10n::field(l, kind, &self.id, "name", &self.name)
+    }
+
     pub fn removable(&self) -> bool {
         !self.packages.is_empty() && self.needed_by.is_empty()
     }

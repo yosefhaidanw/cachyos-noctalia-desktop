@@ -49,7 +49,8 @@ helper only executes these types, with their arguments validated.
 | `file` | `path`, `source` (relative to the repo / data root), `mode` | byte-for-byte compare |
 | `kconfig` | `file`, `group` (string or list for nested groups), `key`, `value` | `kreadconfig6` |
 | `power_profile` | `profile` | `powerprofilesctl get` |
-| `ufw_allow` | `ports` ("53317", "1714:1764"), `proto` (any/tcp/udp), `from` ("lan" = any private range, or a CIDR), `comment` | `/etc/ufw/user.rules` (world-readable); "any" also matches separate tcp + udp rules |
+| `ufw_allow` | `ports` ("53317", "1714:1764"), `proto` (any/tcp/udp), `from` ("lan" = the network this PC is on now, or a CIDR), `comment`, `if_installed` (any of these packages / Flatpak ids, else nothing to do) | `/etc/ufw/user.rules` (world-readable); "any" also matches separate tcp + udp rules |
+| `drivers` | – | `chwd --list` / `--list-installed` in the C locale (chwd translates its tables); a device counts as served when any of its non-fallback profiles is installed; no chwd = unavailable ("CachyOS only") |
 
 Other tweak fields:
 
@@ -59,7 +60,12 @@ Other tweak fields:
   tweaks. While the tweak still has something to do, the plan adds them, with "needed by <tweak>",
   plus paru when they come from the AUR. A tweak whose checks all pass adds nothing: whatever it
   needs is evidently there (the reference PC has the Win11 icons from the upstream installer).
-- `notes` is free text.
+- `only_if` names conditions that must hold here, else the tweak is unavailable and never planned:
+  `not-laptop` (DMI chassis type), `bluetooth-adapter` (`/sys/class/bluetooth`), `no-ananicy`
+  (ananicy-cpp.service not enabled; CachyOS advises against GameMode with it).
+- `done_if` names conditions of which one holding means the tweak is already in effect another way:
+  `ntsync-module` (`/dev/ntsync` or a modules-load.d entry; CachyOS loads it itself).
+- `notes` is free text (shown as the row's tooltip in English).
 
 Example:
 
@@ -68,7 +74,7 @@ Example:
 id = "keyd-win-search"
 name = "Win key opens search"
 description = "…"
-category = "input"
+category = "desktop"
 risk = ["root", "package", "file", "service"]
 [[tweak.action]]
 type = "packages"

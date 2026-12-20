@@ -1,0 +1,110 @@
+# Arabic: catalog categories, presets and profiles (crates/andalus-core/src/l10n.rs).
+# Keys: <kind>.<id>.<field>. Brand and package names stay Latin.
+
+# ---------------------------------------------------------------- categories
+[category.browsers]
+name = "المتصفحات"
+
+[category.communication]
+name = "التواصل"
+
+[category.office]
+name = "المكتب والإنتاجية"
+
+[category.notes]
+name = "الملاحظات والمهام والمعرفة"
+
+[category.desktop]
+name = "تطبيقات سطح المكتب الافتراضية"
+description = "تطبيقات سطح المكتب الأساسية (مدير الملفات والطرفية والعارضات): البدائل التي تجعل CachyOS الافتراضي يشبه الجهاز المرجعي."
+
+[category.archive]
+name = "أدوات الأرشفة والضغط"
+
+[category.media]
+name = "تشغيل الوسائط والموسيقى"
+
+[category.production]
+name = "إنتاج الفيديو والصوت"
+
+[category.graphics]
+name = "الرسوميات والصور"
+
+[category.cad]
+name = "التصميم الهندسي والطباعة ثلاثية الأبعاد والإلكترونيات"
+
+[category.gaming]
+name = "الألعاب: المشغّلات والتوافق"
+
+[category.gaming-tools]
+name = "الألعاب: الأداء والطبقات المرئية"
+
+[category.emulators]
+name = "المحاكيات"
+
+[category.hardware]
+name = "العتاد وبطاقة الرسوميات والملحقات"
+
+[category.development]
+name = "البرمجة والتطوير"
+
+[category.terminal]
+name = "الطرفية وأدوات سطر الأوامر"
+
+[category.system]
+name = "أدوات النظام"
+
+[category.security]
+name = "الأمان والخصوصية"
+
+[category.sync]
+name = "التنزيل والمشاركة والمزامنة"
+
+[category.fonts]
+name = "الخطوط"
+
+[category.theming]
+name = "السمات والمظهر"
+
+[category.virtualization]
+name = "المحاكاة الافتراضية والوصول عن بُعد"
+
+[category.education]
+name = "التعليم والعلوم"
+
+[category.ai]
+name = "أدوات الذكاء الاصطناعي"
+
+# ---------------------------------------------------------------- presets
+[preset.essentials]
+name = "الأساسيات"
+description = "سطح مكتب يومي متكامل ومصقول."
+
+[preset.gamer]
+name = "اللاعب"
+description = "الأساسيات مع كل مشغّلات الألعاب وProton والطبقات المرئية والتحكم في بطاقة الرسوميات والبث."
+
+[preset.creator]
+name = "المبدع"
+description = "الأساسيات مع أدوات الصور والتصميم والفيديو والصوت والبث."
+
+[preset.reference]
+name = "نسخة الجهاز المرجعي"
+description = "ما على جهاز المؤلف بالضبط (installed_on_reference = true)."
+
+# ---------------------------------------------------------------- profiles (data/profiles/<id>.toml)
+[profile.andalus]
+name = "أندلس"
+description = "من CachyOS جديد إلى سطح مكتب أندلس: تطبيقات الأساسيات، والتعريفات، وإعدادات النظام، ومتصفح Brave محصّنًا، وNoctalia مع سطح مكتب أندلس وخلفياته."
+
+[profile.gamer]
+name = "اللاعب"
+description = "الأساسيات مع كل مشغّلات الألعاب وProton والطبقات المرئية والتحكم في بطاقة الرسوميات؛ التعريفات وNTSync وتخطيط MangoHud وGameMode ووضع الأداء."
+
+[profile.minimal]
+name = "الحد الأدنى"
+description = "التعريفات، وجدار ناري يسمح بالمشاركة في الشبكة المحلية، والبلوتوث، وخدمات الأداء في CachyOS؛ دون المساس بالتطبيقات وسطح المكتب."
+
+[profile.reference]
+name = "الجهاز المرجعي"
+description = "CachyOS مع KDE وNoctalia كما على حاسوب المؤلف: التطبيقات، والتطبيقات الافتراضية المستبدلة، وإعدادات النظام وسطح المكتب."

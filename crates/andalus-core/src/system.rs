@@ -44,8 +44,26 @@ pub struct System {
 
 /// Run a command with a deadline; stdout on success.
 pub fn output(prog: &str, args: &[&str], secs: u64) -> Option<String> {
-    let mut child = Command::new(prog)
-        .args(args)
+    run_output(Command::new(prog).args(args), secs)
+}
+
+/// [`output`] in the C locale, for output that is parsed: tools such as chwd translate their table
+/// headers (Arabic "الاسم" for "Name"), and chwd reads `LANGUAGE` and `LC_MESSAGES` even when
+/// `LC_ALL=C` is set, so every locale variable is cleared first.
+pub fn output_c(prog: &str, args: &[&str], secs: u64) -> Option<String> {
+    let mut c = Command::new(prog);
+    c.args(args);
+    for (k, _) in std::env::vars_os() {
+        if k.to_str().is_some_and(|k| k.starts_with("LC_") || k == "LANGUAGE" || k == "LANG") {
+            c.env_remove(&k);
+        }
+    }
+    c.env("LANG", "C").env("LC_ALL", "C");
+    run_output(&mut c, secs)
+}
+
+fn run_output(cmd: &mut Command, secs: u64) -> Option<String> {
+    let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -183,7 +201,11 @@ impl System {
         } else {
             BTreeSet::new()
         };
-        let groups = output("id", &["-nG"], 5).unwrap_or_default().split_whitespace().map(String::from).collect();
+        // the group database (`id -nG <user>`), not this session's groups: a group added since the
+        // login counts (the session only gets it at the next login)
+        let user = output("id", &["-un"], 5).unwrap_or_default().trim().to_string();
+        let groups = if user.is_empty() { output("id", &["-nG"], 5) } else { output("id", &["-nG", &user], 5) };
+        let groups = groups.unwrap_or_default().split_whitespace().map(String::from).collect();
         System {
             os_id,
             os_like,
