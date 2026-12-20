@@ -2,6 +2,9 @@
 # Target: CachyOS (Arch) - KDE Plasma 6 Wayland - AMD GPU
 # Verified 2026-12-21 against the local synced pacman DB (core/extra/multilib + cachyos repos),
 # AUR via `paru -Si -a`, and Flathub via `flatpak remote-ls flathub`.
+# The 2026-12-21 additions (marked per section) were checked against `pacman -Si`, the AUR RPC
+# (not out of date) and the Flathub API (appstream + verification); sources: Flathub popular,
+# CachyOS Package Installer list, Arch Wiki List of applications, community recommendations.
 #
 # Field reference (see [schema] below for the machine-readable version)
 #   id                     unique slug, used by presets / conflicts / requires
@@ -61,6 +64,12 @@ icon = "applications-office"
 order = 30
 
 [[category]]
+id = "notes"
+name = "Notes, Tasks & Knowledge"
+icon = "accessories-text-editor"
+order = 32
+
+[[category]]
 id = "desktop"
 name = "Desktop Defaults"
 icon = "preferences-desktop-default-applications"
@@ -90,6 +99,12 @@ id = "graphics"
 name = "Graphics & Photo"
 icon = "applications-graphics"
 order = 60
+
+[[category]]
+id = "cad"
+name = "CAD, 3D Printing & Electronics"
+icon = "applications-engineering"
+order = 62
 
 [[category]]
 id = "gaming"
@@ -162,6 +177,12 @@ id = "virtualization"
 name = "Virtualization & Remote"
 icon = "computer"
 order = 130
+
+[[category]]
+id = "education"
+name = "Education & Science"
+icon = "applications-education"
+order = 135
 
 [[category]]
 id = "ai"
@@ -376,7 +397,7 @@ notes = "Install 'kf6' VCL plugin is automatic on Plasma. Swap -ar for other loc
 id = "obsidian"
 name = "Obsidian"
 description = "Markdown knowledge base with backlinks, graph view and plugins."
-category = "office"
+category = "notes"
 icon = "obsidian"
 source = "repo"
 packages.pacman = ["obsidian"]
@@ -391,7 +412,7 @@ license = "proprietary"
 id = "joplin"
 name = "Joplin"
 description = "Open-source notes and to-dos with end-to-end encrypted sync."
-category = "office"
+category = "notes"
 icon = "joplin"
 source = "repo"
 packages.pacman = ["joplin-desktop"]
@@ -2169,6 +2190,317 @@ installed_on_reference = false
 license = "MIT"
 notes = "ROCm is a multi-GB dependency; RDNA2+ GPUs supported (some need HSA_OVERRIDE_GFX_VERSION)."
 setup = [{ type = "service", unit = "ollama.service", state = "enabled" }]
+
+# ---------------------------------------------------------------------------
+# Communication (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "slack"
+name = "Slack"
+description = "Team chat with channels, huddles and integrations."
+category = "communication"
+icon = "com.slack.Slack"
+source = "flatpak"
+packages.aur = ["slack-desktop"]
+packages.flatpak = "com.slack.Slack"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Flathub build is community-maintained; the AUR package repackages the official .deb."
+
+# ---------------------------------------------------------------------------
+# Notes, Tasks & Knowledge (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "logseq"
+name = "Logseq"
+description = "Outliner knowledge base with daily journals, backlinks and graphs."
+category = "notes"
+icon = "com.logseq.Logseq"
+source = "flatpak"
+packages.flatpak = "com.logseq.Logseq"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-or-later"
+
+[[app]]
+id = "rnote"
+name = "Rnote"
+description = "Handwritten notes and sketching with pen input; annotate PDFs."
+category = "notes"
+icon = "com.github.flxzt.rnote"
+source = "repo"
+packages.pacman = ["rnote"]
+packages.repo = "extra"
+packages.flatpak = "com.github.flxzt.rnote"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["handwriting"]
+
+[[app]]
+id = "planify"
+name = "Planify"
+description = "To-do and task planner with Todoist and Nextcloud sync."
+category = "notes"
+icon = "io.github.alainm23.planify"
+source = "repo"
+packages.pacman = ["planify"]
+packages.repo = "extra"
+packages.flatpak = "io.github.alainm23.planify"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["todo", "tasks"]
+
+# ---------------------------------------------------------------------------
+# Media Playback & Music (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "kodi"
+name = "Kodi"
+description = "Home-theatre media centre for local libraries, add-ons and TV."
+category = "media"
+icon = "kodi"
+source = "repo"
+packages.pacman = ["kodi"]
+packages.repo = "extra"
+packages.flatpak = "tv.kodi.Kodi"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "stremio"
+name = "Stremio"
+description = "Media hub for movies and series with add-on based sources."
+category = "media"
+icon = "com.stremio.Stremio"
+source = "flatpak"
+packages.aur = ["stremio"]
+packages.flatpak = "com.stremio.Stremio"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+# ---------------------------------------------------------------------------
+# Video & Audio Production (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "musescore"
+name = "MuseScore"
+description = "Music notation: compose, play back and print sheet music."
+category = "production"
+icon = "mscore"
+source = "repo"
+packages.pacman = ["musescore"]
+packages.repo = "extra"
+packages.flatpak = "org.musescore.MuseScore"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["notation"]
+
+# ---------------------------------------------------------------------------
+# CAD, 3D Printing & Electronics (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "freecad"
+name = "FreeCAD"
+description = "Parametric 3D CAD modeller for mechanical design and engineering."
+category = "cad"
+icon = "org.freecad.FreeCAD"
+source = "repo"
+packages.pacman = ["freecad"]
+packages.repo = "extra"
+packages.flatpak = "org.freecad.FreeCAD"
+recommended = false
+installed_on_reference = false
+license = "LGPL-2.0-or-later"
+
+[[app]]
+id = "kicad"
+name = "KiCad"
+description = "Electronics design suite: schematics, PCB layout and 3D view."
+category = "cad"
+icon = "kicad"
+source = "repo"
+packages.pacman = ["kicad", "kicad-library"]
+packages.repo = "extra"
+packages.flatpak = "org.kicad.KiCad"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["pcb", "electronics"]
+
+[[app]]
+id = "orcaslicer"
+name = "OrcaSlicer"
+description = "3D-printing slicer for Bambu, Prusa, Voron and many more printers."
+category = "cad"
+icon = "com.orcaslicer.OrcaSlicer"
+source = "flatpak"
+packages.aur = ["orca-slicer-bin"]
+packages.flatpak = "com.orcaslicer.OrcaSlicer"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["3d-printing", "slicer"]
+
+[[app]]
+id = "bambu-studio"
+name = "Bambu Studio"
+description = "Bambu Lab's slicer and printer control app."
+category = "cad"
+icon = "com.bambulab.BambuStudio"
+source = "flatpak"
+packages.flatpak = "com.bambulab.BambuStudio"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["3d-printing", "slicer"]
+
+[[app]]
+id = "prusaslicer"
+name = "PrusaSlicer"
+description = "Feature-rich 3D-printing slicer from Prusa Research."
+category = "cad"
+icon = "PrusaSlicer"
+source = "repo"
+packages.pacman = ["prusa-slicer"]
+packages.repo = "extra"
+packages.flatpak = "com.prusa3d.PrusaSlicer"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["3d-printing", "slicer"]
+
+# ---------------------------------------------------------------------------
+# Gaming - Launchers & Compatibility (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "sober"
+name = "Sober"
+description = "Runs the Android version of Roblox natively on Linux."
+category = "gaming"
+icon = "org.vinegarhq.Sober"
+source = "flatpak"
+packages.flatpak = "org.vinegarhq.Sober"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["roblox"]
+notes = "Closed-source; distributed only as a Flatpak by the Vinegar team."
+
+# ---------------------------------------------------------------------------
+# System Utilities (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "ventoy"
+name = "Ventoy"
+description = "Multi-boot USB: copy ISO files to the stick and boot any of them."
+category = "system"
+icon = "ventoy"
+source = "repo"
+packages.pacman = ["ventoy-bin"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["usb", "iso"]
+
+# ---------------------------------------------------------------------------
+# Virtualization & Remote (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "remmina"
+name = "Remmina"
+description = "Remote desktop client for RDP, VNC, SSH and SPICE."
+category = "virtualization"
+icon = "org.remmina.Remmina"
+source = "repo"
+packages.pacman = ["remmina", "freerdp"]
+packages.repo = "extra"
+packages.flatpak = "org.remmina.Remmina"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+# ---------------------------------------------------------------------------
+# Education & Science (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "anki"
+name = "Anki"
+description = "Spaced-repetition flashcards for languages, medicine and exams."
+category = "education"
+icon = "anki"
+source = "repo"
+packages.pacman = ["anki"]
+packages.repo = "extra"
+packages.flatpak = "net.ankiweb.Anki"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-or-later"
+
+[[app]]
+id = "geogebra"
+name = "GeoGebra"
+description = "Interactive geometry, algebra, graphing and calculus."
+category = "education"
+icon = "org.geogebra.GeoGebra"
+source = "flatpak"
+packages.flatpak = "org.geogebra.GeoGebra"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Free for non-commercial use."
+
+[[app]]
+id = "stellarium"
+name = "Stellarium"
+description = "Realistic planetarium: the night sky in 3D."
+category = "education"
+icon = "stellarium"
+source = "repo"
+packages.pacman = ["stellarium"]
+packages.repo = "extra"
+packages.flatpak = "org.stellarium.Stellarium"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["astronomy"]
+
+[[app]]
+id = "zotero"
+name = "Zotero"
+description = "Collect, organise and cite research sources."
+category = "education"
+icon = "org.zotero.Zotero"
+source = "flatpak"
+packages.flatpak = "org.zotero.Zotero"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["research"]
+
+[[app]]
+id = "gcompris"
+name = "GCompris"
+description = "100+ educational activities for children aged 2 to 10."
+category = "education"
+icon = "gcompris-qt"
+source = "repo"
+packages.pacman = ["gcompris-qt"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.gcompris"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["kids"]
 
 # ---------------------------------------------------------------------------
 # Presets

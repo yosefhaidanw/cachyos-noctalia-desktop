@@ -28,9 +28,9 @@ Every `plan` run is saved in `~/.local/state/andalus/runs/<time>-plan.json` for 
 
 | Path | What |
 |---|---|
-| `catalog/apps.toml` | 134 apps in 21 categories, plus 4 presets (Essentials, Gamer, Creator, Clone reference machine). The schema is in the file's header |
-| `catalog/apps-extra.toml` | 51 alternatives (the "Show more" list) |
-| `catalog/validate.py` | standalone checker for the catalog: pacman DB, `paru -Si`, Flathub |
+| `catalog/apps.toml` | 155 apps in 24 categories, plus 4 presets (Essentials, Gamer, Creator, Clone reference machine). The schema is in the file's header |
+| `catalog/apps-extra.toml` | 279 alternatives and community-popular suggestions (the "Show more" list; search also finds them) |
+| `catalog/validate.py` | standalone checker for the catalog: pacman DB, `paru -Si`, Flathub. Run it in a scratch folder holding `catalog.toml` (apps.toml + apps-extra.toml concatenated), `installed.txt` (`pacman -Qq`), `archofficial.txt` (`pacman -Slq core extra multilib`) and `flathub.txt` (`flatpak remote-ls flathub --app --columns=application,name`) |
 | `tweaks/system.toml` | root tweaks: keyd, power profile, CachyOS services, firewall + LAN sharing, Bluetooth, LACT, Brave policy |
 | `tweaks/desktop.toml` | user tweaks: Darkly look, fonts, KWin effects, Klassy decorations (from `scripts/apply-kde-settings.sh`) |
 | `profiles/reference.toml` | the reference machine |

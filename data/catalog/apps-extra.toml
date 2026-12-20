@@ -129,7 +129,7 @@ license = "GPL-2.0"
 id = "xournalpp"
 name = "Xournal++"
 description = "Handwritten notes and PDF annotation, great with pen tablets."
-category = "office"
+category = "notes"
 icon = "com.github.xournalpp.xournalpp"
 source = "repo"
 packages.pacman = ["xournalpp"]
@@ -696,3 +696,3245 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
+
+# ---------------------------------------------------------------------------
+# Browsers (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "floorp"
+name = "Floorp"
+description = "Firefox-based browser with vertical tabs, workspaces and a customisable UI."
+category = "browsers"
+icon = "floorp"
+source = "repo"
+packages.pacman = ["floorp-bin"]
+packages.repo = "cachyos"
+packages.flatpak = "one.ablaze.floorp"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "ungoogled-chromium"
+name = "Ungoogled Chromium"
+description = "Chromium without Google services, telemetry or background requests."
+category = "browsers"
+icon = "chromium"
+source = "repo"
+packages.pacman = ["ungoogled-chromium-bin"]
+packages.repo = "cachyos"
+packages.flatpak = "io.github.ungoogled_software.ungoogled_chromium"
+recommended = false
+installed_on_reference = false
+license = "BSD-3-Clause"
+
+[[app]]
+id = "microsoft-edge"
+name = "Microsoft Edge"
+description = "Microsoft's Chromium browser with account sync and vertical tabs."
+category = "browsers"
+icon = "com.microsoft.Edge"
+source = "flatpak"
+packages.aur = ["microsoft-edge-stable-bin"]
+packages.flatpak = "com.microsoft.Edge"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Flathub build is community-maintained (unverified); the AUR package repackages Microsoft's .deb."
+
+[[app]]
+id = "waterfox"
+name = "Waterfox"
+description = "Privacy-minded Firefox fork with telemetry removed and classic customisation."
+category = "browsers"
+icon = "waterfox"
+source = "repo"
+packages.pacman = ["waterfox-bin"]
+packages.repo = "cachyos"
+packages.flatpak = "net.waterfox.waterfox"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "qutebrowser"
+name = "qutebrowser"
+description = "Keyboard-driven, Vim-style browser built on QtWebEngine."
+category = "browsers"
+icon = "qutebrowser"
+source = "repo"
+packages.pacman = ["qutebrowser"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+# ---------------------------------------------------------------------------
+# Communication (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "mumble"
+name = "Mumble"
+description = "Low-latency, encrypted voice chat, popular for gaming groups."
+category = "communication"
+icon = "mumble"
+source = "repo"
+packages.pacman = ["mumble"]
+packages.repo = "extra"
+packages.flatpak = "info.mumble.Mumble"
+recommended = false
+installed_on_reference = false
+license = "BSD-3-Clause"
+
+[[app]]
+id = "teamspeak"
+name = "TeamSpeak 3"
+description = "Voice chat client for TeamSpeak servers, common in gaming clans."
+category = "communication"
+icon = "teamspeak3"
+source = "repo"
+packages.pacman = ["teamspeak3"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "neochat"
+name = "NeoChat"
+description = "KDE client for the Matrix chat network."
+category = "communication"
+icon = "org.kde.neochat"
+source = "repo"
+packages.pacman = ["neochat"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.neochat"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "fractal"
+name = "Fractal"
+description = "GNOME client for the Matrix chat network."
+category = "communication"
+icon = "org.gnome.Fractal"
+source = "repo"
+packages.pacman = ["fractal"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.Fractal"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "betterbird"
+name = "Betterbird"
+description = "Thunderbird fork with extra features and bug fixes on the ESR base."
+category = "communication"
+icon = "betterbird"
+source = "repo"
+packages.pacman = ["betterbird-bin"]
+packages.repo = "cachyos"
+packages.flatpak = "eu.betterbird.Betterbird"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "evolution"
+name = "Evolution"
+description = "GNOME mail, calendar and contacts suite with Exchange/EWS support."
+category = "communication"
+icon = "evolution"
+source = "repo"
+packages.pacman = ["evolution"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.Evolution"
+recommended = false
+installed_on_reference = false
+license = "LGPL-2.1-or-later"
+
+[[app]]
+id = "mailspring"
+name = "Mailspring"
+description = "Modern email client with unified inbox and snooze."
+category = "communication"
+icon = "mailspring"
+source = "repo"
+packages.pacman = ["mailspring"]
+packages.repo = "cachyos"
+packages.flatpak = "com.getmailspring.Mailspring"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+notes = "Some features (read receipts, templates) need a Mailspring ID / paid plan."
+
+[[app]]
+id = "proton-mail"
+name = "Proton Mail"
+description = "Official desktop app for the encrypted Proton Mail service."
+category = "communication"
+icon = "me.proton.Mail"
+source = "flatpak"
+packages.aur = ["proton-mail-bin"]
+packages.flatpak = "me.proton.Mail"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "tuta"
+name = "Tuta Mail"
+description = "Desktop client for Tuta (Tutanota) encrypted mail and calendar."
+category = "communication"
+icon = "com.tutanota.Tutanota"
+source = "flatpak"
+packages.aur = ["tutanota-desktop-bin"]
+packages.flatpak = "com.tutanota.Tutanota"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+[[app]]
+id = "session"
+name = "Session"
+description = "Private messenger that needs no phone number, routed over an onion network."
+category = "communication"
+icon = "network.loki.Session"
+source = "flatpak"
+packages.aur = ["session-desktop-bin"]
+packages.flatpak = "network.loki.Session"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+[[app]]
+id = "simplex"
+name = "SimpleX Chat"
+description = "Messenger without user IDs; end-to-end encrypted by design."
+category = "communication"
+icon = "chat.simplex.simplex"
+source = "flatpak"
+packages.flatpak = "chat.simplex.simplex"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-or-later"
+
+[[app]]
+id = "dino"
+name = "Dino"
+description = "Modern XMPP (Jabber) chat client with OMEMO encryption."
+category = "communication"
+icon = "im.dino.Dino"
+source = "repo"
+packages.pacman = ["dino"]
+packages.repo = "extra"
+packages.flatpak = "im.dino.Dino"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "ferdium"
+name = "Ferdium"
+description = "Combines many messaging and web services in one window."
+category = "communication"
+icon = "org.ferdium.Ferdium"
+source = "flatpak"
+packages.aur = ["ferdium-bin"]
+packages.flatpak = "org.ferdium.Ferdium"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "viber"
+name = "Viber"
+description = "Official Viber messenger client (requires the phone app)."
+category = "communication"
+icon = "com.viber.Viber"
+source = "flatpak"
+packages.flatpak = "com.viber.Viber"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "wechat"
+name = "WeChat"
+description = "Official WeChat desktop client."
+category = "communication"
+icon = "com.tencent.WeChat"
+source = "flatpak"
+packages.flatpak = "com.tencent.WeChat"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "jitsi-meet"
+name = "Jitsi Meet"
+description = "Desktop app for Jitsi's free, open-source video meetings."
+category = "communication"
+icon = "org.jitsi.jitsi-meet"
+source = "flatpak"
+packages.flatpak = "org.jitsi.jitsi-meet"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+# ---------------------------------------------------------------------------
+# Office & Productivity (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "wps-office"
+name = "WPS Office"
+description = "Office suite with an MS-Office-like interface and good format compatibility."
+category = "office"
+icon = "com.wps.Office"
+source = "flatpak"
+packages.aur = ["wps-office"]
+packages.flatpak = "com.wps.Office"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "master-pdf-editor"
+name = "Master PDF Editor"
+description = "PDF editor: edit text and images, forms, OCR and signatures."
+category = "office"
+icon = "net.code_industry.MasterPDFEditor"
+source = "flatpak"
+packages.aur = ["masterpdfeditor"]
+packages.flatpak = "net.code_industry.MasterPDFEditor"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Free version adds a watermark when editing; full features need a licence."
+
+[[app]]
+id = "zathura"
+name = "Zathura"
+description = "Minimal, keyboard-driven document viewer (PDF via MuPDF)."
+category = "office"
+icon = "org.pwmt.zathura"
+source = "repo"
+packages.pacman = ["zathura", "zathura-pdf-mupdf"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Zlib"
+
+[[app]]
+id = "foliate"
+name = "Foliate"
+description = "E-book reader for EPUB, MOBI and FB2 with a clean reading view."
+category = "office"
+icon = "com.github.johnfactotum.Foliate"
+source = "repo"
+packages.pacman = ["foliate"]
+packages.repo = "extra"
+packages.flatpak = "com.github.johnfactotum.Foliate"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["ebook"]
+
+[[app]]
+id = "readest"
+name = "Readest"
+description = "Modern e-book reader with sync, notes and translation."
+category = "office"
+icon = "com.bilingify.readest"
+source = "flatpak"
+packages.flatpak = "com.bilingify.readest"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-or-later"
+tags = ["ebook"]
+
+[[app]]
+id = "komikku"
+name = "Komikku"
+description = "Manga and comic reader with online sources and a local library."
+category = "office"
+icon = "info.febvre.Komikku"
+source = "repo"
+packages.pacman = ["komikku"]
+packages.repo = "extra"
+packages.flatpak = "info.febvre.Komikku"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["ebook", "manga"]
+
+[[app]]
+id = "gnucash"
+name = "GnuCash"
+description = "Double-entry accounting for personal and small-business finances."
+category = "office"
+icon = "gnucash-icon"
+source = "repo"
+packages.pacman = ["gnucash"]
+packages.repo = "extra"
+packages.flatpak = "org.gnucash.GnuCash"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["finance"]
+
+[[app]]
+id = "kmymoney"
+name = "KMyMoney"
+description = "KDE personal finance manager with budgets and online banking."
+category = "office"
+icon = "kmymoney"
+source = "repo"
+packages.pacman = ["kmymoney"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["finance"]
+
+[[app]]
+id = "homebank"
+name = "HomeBank"
+description = "Easy personal finance manager with reports and budgets."
+category = "office"
+icon = "homebank"
+source = "repo"
+packages.pacman = ["homebank"]
+packages.repo = "extra"
+packages.flatpak = "fr.free.Homebank"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["finance"]
+
+[[app]]
+id = "drawio"
+name = "draw.io"
+description = "Diagram editor for flowcharts, UML and network diagrams; works offline."
+category = "office"
+icon = "drawio"
+source = "repo"
+packages.pacman = ["drawio-desktop"]
+packages.repo = "extra"
+packages.flatpak = "com.jgraph.drawio.desktop"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["diagram"]
+
+[[app]]
+id = "texstudio"
+name = "TeXstudio"
+description = "LaTeX editor with live preview, completion and error highlighting."
+category = "office"
+icon = "texstudio"
+source = "repo"
+packages.pacman = ["texstudio", "texlive-basic", "texlive-latexextra"]
+packages.repo = "extra"
+packages.flatpak = "org.texstudio.TeXstudio"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["latex"]
+
+[[app]]
+id = "skanpage"
+name = "Skanpage"
+description = "KDE multi-page scanning app with PDF and OCR export."
+category = "office"
+icon = "skanpage"
+source = "repo"
+packages.pacman = ["skanpage"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.skanpage"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["scanner"]
+
+[[app]]
+id = "naps2"
+name = "NAPS2"
+description = "Scan documents to searchable PDF with OCR and batch profiles."
+category = "office"
+icon = "com.naps2.Naps2"
+source = "flatpak"
+packages.aur = ["naps2-bin"]
+packages.flatpak = "com.naps2.Naps2"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["scanner"]
+
+[[app]]
+id = "microsoft-365-web"
+name = "Microsoft 365 (Web App)"
+description = "Word, Excel, PowerPoint and Outlook online as a PWA."
+category = "office"
+icon = "applications-office"
+source = "webapp"
+webapp.url = "https://www.office.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "No Linux client; the web apps need a Microsoft account."
+
+# ---------------------------------------------------------------------------
+# Notes, Tasks & Knowledge (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "trilium"
+name = "Trilium Notes"
+description = "Hierarchical notes with scripting, relation maps and self-hosted sync."
+category = "notes"
+icon = "org.triliumnotes.Trilium"
+source = "flatpak"
+packages.flatpak = "org.triliumnotes.Trilium"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-or-later"
+
+[[app]]
+id = "appflowy"
+name = "AppFlowy"
+description = "Open-source Notion alternative: docs, databases and kanban boards."
+category = "notes"
+icon = "io.appflowy.AppFlowy"
+source = "flatpak"
+packages.aur = ["appflowy-bin"]
+packages.flatpak = "io.appflowy.AppFlowy"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+
+[[app]]
+id = "anytype"
+name = "Anytype"
+description = "Local-first, end-to-end encrypted workspace for notes and databases."
+category = "notes"
+icon = "io.anytype.anytype"
+source = "flatpak"
+packages.aur = ["anytype-bin"]
+packages.flatpak = "io.anytype.anytype"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "LicenseRef-Any-Source-Available-1.0"
+notes = "Source-available, not OSI open source."
+
+[[app]]
+id = "notesnook"
+name = "Notesnook"
+description = "End-to-end encrypted note-taking with cross-device sync."
+category = "notes"
+icon = "com.notesnook.Notesnook"
+source = "flatpak"
+packages.aur = ["notesnook-bin"]
+packages.flatpak = "com.notesnook.Notesnook"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "zettlr"
+name = "Zettlr"
+description = "Markdown editor for research writing with citations and Zettelkasten links."
+category = "notes"
+icon = "com.zettlr.Zettlr"
+source = "flatpak"
+packages.flatpak = "com.zettlr.Zettlr"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "siyuan"
+name = "SiYuan"
+description = "Local-first block-based note-taking and personal knowledge base."
+category = "notes"
+icon = "org.b3log.siyuan"
+source = "flatpak"
+packages.flatpak = "org.b3log.siyuan"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+
+[[app]]
+id = "marknote"
+name = "Marknote"
+description = "KDE Markdown notes app with notebooks and rich-text editing."
+category = "notes"
+icon = "org.kde.marknote"
+source = "repo"
+packages.pacman = ["marknote"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.marknote"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "ghostwriter"
+name = "Ghostwriter"
+description = "Distraction-free Markdown editor from KDE with live preview."
+category = "notes"
+icon = "ghostwriter"
+source = "repo"
+packages.pacman = ["ghostwriter"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.ghostwriter"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "errands"
+name = "Errands"
+description = "Simple task manager with sub-tasks and CalDAV sync."
+category = "notes"
+icon = "io.github.mrvladus.List"
+source = "repo"
+packages.pacman = ["errands"]
+packages.repo = "extra"
+packages.flatpak = "io.github.mrvladus.List"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["todo", "tasks"]
+
+[[app]]
+id = "super-productivity"
+name = "Super Productivity"
+description = "To-do list with time tracking, Pomodoro and Jira/GitHub integration."
+category = "notes"
+icon = "com.super_productivity.SuperProductivity"
+source = "flatpak"
+packages.flatpak = "com.super_productivity.SuperProductivity"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["todo", "tasks"]
+
+[[app]]
+id = "minder"
+name = "Minder"
+description = "Mind-mapping app with themes, export and quick keyboard editing."
+category = "notes"
+icon = "io.github.phase1geo.minder"
+source = "repo"
+packages.pacman = ["minder"]
+packages.repo = "extra"
+packages.flatpak = "io.github.phase1geo.minder"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["mindmap"]
+
+[[app]]
+id = "notion-web"
+name = "Notion (Web App)"
+description = "Notion workspace as a standalone PWA window."
+category = "notes"
+icon = "accessories-text-editor"
+source = "webapp"
+webapp.url = "https://www.notion.so"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "No official Linux client; runs in Brave as a PWA."
+
+# ---------------------------------------------------------------------------
+# Media Playback & Music (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "jellyfin-desktop"
+name = "Jellyfin Desktop"
+description = "Desktop client for Jellyfin media servers with mpv playback."
+category = "media"
+icon = "org.jellyfin.JellyfinDesktop"
+source = "flatpak"
+packages.flatpak = "org.jellyfin.JellyfinDesktop"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+
+[[app]]
+id = "plex"
+name = "Plex"
+description = "Official desktop client for Plex media servers."
+category = "media"
+icon = "tv.plex.PlexDesktop"
+source = "flatpak"
+packages.aur = ["plex-desktop"]
+packages.flatpak = "tv.plex.PlexDesktop"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+
+[[app]]
+id = "celluloid"
+name = "Celluloid"
+description = "Simple GTK front end for mpv."
+category = "media"
+icon = "io.github.celluloid_player.Celluloid"
+source = "repo"
+packages.pacman = ["celluloid"]
+packages.repo = "extra"
+packages.flatpak = "io.github.celluloid_player.Celluloid"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "elisa"
+name = "Elisa"
+description = "KDE music player focused on a simple library view."
+category = "media"
+icon = "elisa"
+source = "repo"
+packages.pacman = ["elisa"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.elisa"
+recommended = false
+installed_on_reference = false
+license = "LGPL-3.0-or-later"
+
+[[app]]
+id = "fooyin"
+name = "fooyin"
+description = "Customisable foobar2000-style music player for large libraries."
+category = "media"
+icon = "org.fooyin.fooyin"
+source = "repo"
+packages.pacman = ["fooyin"]
+packages.repo = "extra"
+packages.flatpak = "org.fooyin.fooyin"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+[[app]]
+id = "feishin"
+name = "Feishin"
+description = "Music player for Jellyfin and Navidrome/Subsonic servers."
+category = "media"
+icon = "feishin"
+source = "repo"
+packages.pacman = ["feishin"]
+packages.repo = "extra"
+packages.flatpak = "org.jeffvli.feishin"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+[[app]]
+id = "spotube"
+name = "Spotube"
+description = "Open-source music client using Spotify metadata with free playback sources."
+category = "media"
+icon = "com.github.KRTirtho.Spotube"
+source = "flatpak"
+packages.aur = ["spotube-bin"]
+packages.flatpak = "com.github.KRTirtho.Spotube"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-or-later"
+
+[[app]]
+id = "tidal-hifi"
+name = "TIDAL Hi-Fi"
+description = "Electron client for the TIDAL streaming service."
+category = "media"
+icon = "com.mastermindzh.tidal-hifi"
+source = "flatpak"
+packages.aur = ["tidal-hifi-bin"]
+packages.flatpak = "com.mastermindzh.tidal-hifi"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+notes = "Unofficial wrapper around TIDAL's web player; needs a TIDAL subscription."
+
+[[app]]
+id = "shortwave"
+name = "Shortwave"
+description = "Internet radio player with access to 30,000+ stations."
+category = "media"
+icon = "de.haeckerfelix.Shortwave"
+source = "repo"
+packages.pacman = ["shortwave"]
+packages.repo = "extra"
+packages.flatpak = "de.haeckerfelix.Shortwave"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "kasts"
+name = "Kasts"
+description = "KDE podcast player with episode downloads and sync."
+category = "media"
+icon = "kasts"
+source = "repo"
+packages.pacman = ["kasts"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.kasts"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["podcast"]
+
+[[app]]
+id = "hypnotix"
+name = "Hypnotix"
+description = "IPTV player for M3U playlists, live TV, movies and series."
+category = "media"
+icon = "hypnotix"
+source = "repo"
+packages.pacman = ["hypnotix"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["iptv"]
+
+[[app]]
+id = "picard"
+name = "MusicBrainz Picard"
+description = "Music tagger that identifies files by audio fingerprint."
+category = "media"
+icon = "org.musicbrainz.Picard"
+source = "repo"
+packages.pacman = ["picard"]
+packages.repo = "extra"
+packages.flatpak = "org.musicbrainz.Picard"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["tagger"]
+
+[[app]]
+id = "kid3"
+name = "Kid3"
+description = "Audio tag editor for MP3, FLAC, Ogg, MP4 and more."
+category = "media"
+icon = "kid3"
+source = "repo"
+packages.pacman = ["kid3"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.kid3"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["tagger"]
+
+# ---------------------------------------------------------------------------
+# Video & Audio Production (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "openshot"
+name = "OpenShot"
+description = "Easy video editor with titles, transitions and keyframes."
+category = "production"
+icon = "org.openshot.OpenShot"
+source = "flatpak"
+packages.flatpak = "org.openshot.OpenShot"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "avidemux"
+name = "Avidemux"
+description = "Quick video cutting, filtering and re-encoding."
+category = "production"
+icon = "org.avidemux.Avidemux"
+source = "repo"
+packages.pacman = ["avidemux-qt"]
+packages.repo = "extra"
+packages.flatpak = "org.avidemux.Avidemux"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "mkvtoolnix"
+name = "MKVToolNix"
+description = "Create, split, edit and inspect Matroska (MKV) files."
+category = "production"
+icon = "mkvtoolnix-gui"
+source = "repo"
+packages.pacman = ["mkvtoolnix-gui"]
+packages.repo = "extra"
+packages.flatpak = "org.bunkus.mkvtoolnix-gui"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "aegisub"
+name = "Aegisub"
+description = "Subtitle editor for timing and typesetting (ASS/SSA)."
+category = "production"
+icon = "org.aegisub.Aegisub"
+source = "repo"
+packages.pacman = ["aegisub"]
+packages.repo = "extra"
+packages.flatpak = "org.aegisub.Aegisub"
+recommended = false
+installed_on_reference = false
+license = "BSD-3-Clause"
+tags = ["subtitles"]
+
+[[app]]
+id = "kooha"
+name = "Kooha"
+description = "Minimal screen recorder for Wayland (GIF, MP4, WebM)."
+category = "production"
+icon = "io.github.seadve.Kooha"
+source = "repo"
+packages.pacman = ["kooha"]
+packages.repo = "extra"
+packages.flatpak = "io.github.seadve.Kooha"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["screen-recorder"]
+
+[[app]]
+id = "lmms"
+name = "LMMS"
+description = "Music production with a piano roll, beat editor, synths and VST support."
+category = "production"
+icon = "lmms"
+source = "repo"
+packages.pacman = ["lmms"]
+packages.repo = "extra"
+packages.flatpak = "io.lmms.LMMS"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["daw"]
+
+[[app]]
+id = "mixxx"
+name = "Mixxx"
+description = "DJ software with controller support, effects and recording."
+category = "production"
+icon = "mixxx"
+source = "repo"
+packages.pacman = ["mixxx"]
+packages.repo = "extra"
+packages.flatpak = "org.mixxx.Mixxx"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["dj"]
+
+[[app]]
+id = "reaper"
+name = "REAPER"
+description = "Professional DAW with native Linux builds and a generous trial."
+category = "production"
+icon = "fm.reaper.Reaper"
+source = "flatpak"
+packages.flatpak = "fm.reaper.Reaper"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["daw"]
+notes = "Commercial (discounted licence for personal use); the evaluation is fully functional."
+
+[[app]]
+id = "bitwig-studio"
+name = "Bitwig Studio"
+description = "Commercial DAW with a modular sound-design environment."
+category = "production"
+icon = "com.bitwig.BitwigStudio"
+source = "flatpak"
+packages.aur = ["bitwig-studio"]
+packages.flatpak = "com.bitwig.BitwigStudio"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["daw"]
+notes = "Requires a paid licence; demo mode cannot save."
+
+[[app]]
+id = "yabridge"
+name = "yabridge"
+description = "Use Windows VST2/VST3/CLAP plugins in Linux DAWs through Wine."
+category = "production"
+icon = "audio-x-generic"
+source = "repo"
+packages.pacman = ["yabridge", "yabridgectl"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["vst"]
+notes = "Needs Wine (wine-staging recommended); run `yabridgectl sync` after adding plugin folders."
+
+# ---------------------------------------------------------------------------
+# Graphics & Photo (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "rawtherapee"
+name = "RawTherapee"
+description = "Non-destructive RAW photo developer with advanced demosaicing."
+category = "graphics"
+icon = "rawtherapee"
+source = "repo"
+packages.pacman = ["rawtherapee"]
+packages.repo = "extra"
+packages.flatpak = "com.rawtherapee.RawTherapee"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["raw", "lightroom-alternative"]
+
+[[app]]
+id = "xnviewmp"
+name = "XnView MP"
+description = "Fast image viewer, browser and batch converter for 500+ formats."
+category = "graphics"
+icon = "com.xnview.XnViewMP"
+source = "flatpak"
+packages.flatpak = "com.xnview.XnViewMP"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Free for private use."
+
+[[app]]
+id = "kolourpaint"
+name = "KolourPaint"
+description = "Simple MS-Paint-style editor from KDE."
+category = "graphics"
+icon = "kolourpaint"
+source = "repo"
+packages.pacman = ["kolourpaint"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.kolourpaint"
+recommended = false
+installed_on_reference = false
+license = "BSD-2-Clause"
+
+[[app]]
+id = "pencil2d"
+name = "Pencil2D"
+description = "Simple hand-drawn 2D animation, raster and vector."
+category = "graphics"
+icon = "org.pencil2d.Pencil2D"
+source = "repo"
+packages.pacman = ["pencil2d"]
+packages.repo = "extra"
+packages.flatpak = "org.pencil2d.Pencil2D"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+tags = ["animation"]
+
+[[app]]
+id = "synfig"
+name = "Synfig Studio"
+description = "Vector 2D animation with bones and tweening."
+category = "graphics"
+icon = "org.synfig.SynfigStudio"
+source = "repo"
+packages.pacman = ["synfigstudio"]
+packages.repo = "extra"
+packages.flatpak = "org.synfig.SynfigStudio"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["animation"]
+
+[[app]]
+id = "opentoonz"
+name = "OpenToonz"
+description = "Professional 2D animation software used by Studio Ghibli."
+category = "graphics"
+icon = "io.github.OpenToonz"
+source = "repo"
+packages.pacman = ["opentoonz"]
+packages.repo = "extra"
+packages.flatpak = "io.github.OpenToonz"
+recommended = false
+installed_on_reference = false
+license = "BSD-3-Clause"
+tags = ["animation"]
+
+[[app]]
+id = "aseprite"
+name = "Aseprite"
+description = "Animated sprite editor and pixel-art tool."
+category = "graphics"
+icon = "aseprite"
+source = "aur"
+packages.aur = ["aseprite"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["pixel-art"]
+notes = "Source-available; the AUR builds it from source (long compile). Prebuilt binaries are sold on Steam/itch."
+
+[[app]]
+id = "pixelorama"
+name = "Pixelorama"
+description = "Pixel-art editor with layers, animation and tilemaps (Godot-based)."
+category = "graphics"
+icon = "com.orama_interactive.Pixelorama"
+source = "flatpak"
+packages.aur = ["pixelorama"]
+packages.flatpak = "com.orama_interactive.Pixelorama"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["pixel-art"]
+
+[[app]]
+id = "scribus"
+name = "Scribus"
+description = "Desktop publishing for print-ready brochures, magazines and PDFs."
+category = "graphics"
+icon = "scribus"
+source = "repo"
+packages.pacman = ["scribus"]
+packages.repo = "extra"
+packages.flatpak = "net.scribus.Scribus"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["dtp", "indesign-alternative"]
+
+[[app]]
+id = "fontforge"
+name = "FontForge"
+description = "Font editor for creating and converting OpenType/TrueType fonts."
+category = "graphics"
+icon = "org.fontforge.FontForge"
+source = "repo"
+packages.pacman = ["fontforge"]
+packages.repo = "extra"
+packages.flatpak = "org.fontforge.FontForge"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "gradia"
+name = "Gradia"
+description = "Annotate and beautify screenshots: arrows, text, backgrounds."
+category = "graphics"
+icon = "be.alexandervanhee.gradia"
+source = "repo"
+packages.pacman = ["gradia"]
+packages.repo = "extra"
+packages.flatpak = "be.alexandervanhee.gradia"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["screenshot"]
+
+[[app]]
+id = "figma-web"
+name = "Figma (Web App)"
+description = "Collaborative interface design tool, installed as a PWA."
+category = "graphics"
+icon = "applications-graphics"
+source = "webapp"
+webapp.url = "https://www.figma.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["design", "ui"]
+notes = "No official Linux client; runs in Brave as a PWA. Local fonts need the Figma font helper (AUR figma-agent-linux)."
+
+[[app]]
+id = "penpot-web"
+name = "Penpot (Web App)"
+description = "Open-source design and prototyping tool, installed as a PWA."
+category = "graphics"
+icon = "applications-graphics"
+source = "webapp"
+webapp.url = "https://design.penpot.app"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+tags = ["design", "ui", "figma-alternative"]
+notes = "Can also be self-hosted."
+
+# ---------------------------------------------------------------------------
+# CAD, 3D Printing & Electronics (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "cura"
+name = "UltiMaker Cura"
+description = "Popular 3D-printing slicer with a large printer and plugin library."
+category = "cad"
+icon = "com.ultimaker.cura"
+source = "flatpak"
+packages.aur = ["cura-bin"]
+packages.flatpak = "com.ultimaker.cura"
+recommended = false
+installed_on_reference = false
+license = "LGPL-3.0-or-later"
+tags = ["3d-printing", "slicer"]
+
+[[app]]
+id = "openscad"
+name = "OpenSCAD"
+description = "Script-based solid 3D CAD modeller."
+category = "cad"
+icon = "openscad"
+source = "repo"
+packages.pacman = ["openscad"]
+packages.repo = "extra"
+packages.flatpak = "org.openscad.OpenSCAD"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "librecad"
+name = "LibreCAD"
+description = "2D CAD for technical drawings with DXF/DWG support."
+category = "cad"
+icon = "librecad"
+source = "repo"
+packages.pacman = ["librecad"]
+packages.repo = "extra"
+packages.flatpak = "org.librecad.librecad"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+
+[[app]]
+id = "sweethome3d"
+name = "Sweet Home 3D"
+description = "Interior design: draw floor plans and furnish them in 3D."
+category = "cad"
+icon = "sweethome3d"
+source = "repo"
+packages.pacman = ["sweethome3d"]
+packages.repo = "extra"
+packages.flatpak = "com.sweethome3d.Sweethome3d"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+# ---------------------------------------------------------------------------
+# Gaming - Launchers & Compatibility (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "vinegar"
+name = "Vinegar"
+description = "Runs Roblox Studio on Linux through Wine."
+category = "gaming"
+icon = "org.vinegarhq.Vinegar"
+source = "flatpak"
+packages.flatpak = "org.vinegarhq.Vinegar"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["roblox"]
+
+[[app]]
+id = "minecraft-launcher"
+name = "Minecraft Launcher"
+description = "Official Minecraft: Java Edition launcher."
+category = "gaming"
+icon = "minecraft-launcher"
+source = "aur"
+packages.aur = ["minecraft-launcher"]
+packages.flatpak = "com.mojang.Minecraft"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["minecraft"]
+notes = "Needs a Microsoft account that owns Minecraft. Prism Launcher is the popular open-source alternative."
+
+[[app]]
+id = "modrinth"
+name = "Modrinth App"
+description = "Minecraft launcher and mod/modpack manager from Modrinth."
+category = "gaming"
+icon = "com.modrinth.ModrinthApp"
+source = "flatpak"
+packages.aur = ["modrinth-app-bin"]
+packages.flatpak = "com.modrinth.ModrinthApp"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["minecraft"]
+
+[[app]]
+id = "curseforge"
+name = "CurseForge"
+description = "Mod manager for Minecraft, WoW and other games."
+category = "gaming"
+icon = "com.overwolf.curseforge"
+source = "flatpak"
+packages.aur = ["curseforge"]
+packages.flatpak = "com.overwolf.curseforge"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["minecraft", "mods"]
+
+[[app]]
+id = "itch"
+name = "itch"
+description = "Desktop client for the itch.io indie games store."
+category = "gaming"
+icon = "io.itch.itch"
+source = "flatpak"
+packages.aur = ["itch-setup-bin"]
+packages.flatpak = "io.itch.itch"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "minigalaxy"
+name = "Minigalaxy"
+description = "Simple GOG client to download and launch your GOG games."
+category = "gaming"
+icon = "io.github.sharkwouter.Minigalaxy"
+source = "flatpak"
+packages.aur = ["minigalaxy"]
+packages.flatpak = "io.github.sharkwouter.Minigalaxy"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "portproton"
+name = "PortProton"
+description = "Launcher for Windows games and stores (Epic, EA, Battle.net) via Proton."
+category = "gaming"
+icon = "ru.linux_gaming.PortProton"
+source = "flatpak"
+packages.aur = ["portproton"]
+packages.flatpak = "ru.linux_gaming.PortProton"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "chiaki-ng"
+name = "chiaki-ng"
+description = "PlayStation 4/5 Remote Play client."
+category = "gaming"
+icon = "io.github.streetpea.Chiaki4deck"
+source = "flatpak"
+packages.aur = ["chiaki-ng"]
+packages.flatpak = "io.github.streetpea.Chiaki4deck"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["remote-play", "playstation"]
+
+[[app]]
+id = "greenlight"
+name = "Greenlight"
+description = "Xbox Cloud Gaming and Xbox console remote play client."
+category = "gaming"
+icon = "io.github.unknownskl.greenlight"
+source = "flatpak"
+packages.aur = ["greenlight-bin"]
+packages.flatpak = "io.github.unknownskl.greenlight"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["xbox", "cloud-gaming"]
+
+# ---------------------------------------------------------------------------
+# Gaming - Performance & Overlays (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "vkbasalt"
+name = "vkBasalt"
+description = "Vulkan post-processing layer: sharpening (CAS), SMAA and ReShade shaders."
+category = "gaming-tools"
+icon = "input-gaming"
+source = "aur"
+packages.aur = ["vkbasalt"]
+recommended = false
+installed_on_reference = false
+license = "Zlib"
+notes = "Enable per game with ENABLE_VKBASALT=1; GOverlay can configure it."
+
+# ---------------------------------------------------------------------------
+# Emulators (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "melonds"
+name = "melonDS"
+description = "Nintendo DS emulator with local wireless and DSi support."
+category = "emulators"
+icon = "net.kuribo64.melonDS"
+source = "flatpak"
+packages.aur = ["melonds"]
+packages.flatpak = "net.kuribo64.melonDS"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "xemu"
+name = "xemu"
+description = "Original Xbox emulator."
+category = "emulators"
+icon = "app.xemu.xemu"
+source = "flatpak"
+packages.flatpak = "app.xemu.xemu"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+
+[[app]]
+id = "mgba"
+name = "mGBA"
+description = "Game Boy Advance emulator, also plays GB and GBC."
+category = "emulators"
+icon = "io.mgba.mGBA"
+source = "repo"
+packages.pacman = ["mgba-qt"]
+packages.repo = "extra"
+packages.flatpak = "io.mgba.mGBA"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "scummvm"
+name = "ScummVM"
+description = "Runs classic point-and-click adventure games from original data files."
+category = "emulators"
+icon = "org.scummvm.scummvm"
+source = "repo"
+packages.pacman = ["scummvm"]
+packages.repo = "extra"
+packages.flatpak = "org.scummvm.ScummVM"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "mame"
+name = "MAME"
+description = "Multi-system arcade and computer emulator."
+category = "emulators"
+icon = "mame"
+source = "repo"
+packages.pacman = ["mame"]
+packages.repo = "extra"
+packages.flatpak = "org.mamedev.MAME"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "flycast"
+name = "Flycast"
+description = "Sega Dreamcast, Naomi and Atomiswave emulator."
+category = "emulators"
+icon = "org.flycast.Flycast"
+source = "flatpak"
+packages.flatpak = "org.flycast.Flycast"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+
+[[app]]
+id = "shadps4"
+name = "shadPS4"
+description = "Early-stage PlayStation 4 emulator."
+category = "emulators"
+icon = "net.shadps4.shadPS4"
+source = "flatpak"
+packages.flatpak = "net.shadps4.shadPS4"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+notes = "Experimental; game compatibility is limited."
+
+[[app]]
+id = "snes9x"
+name = "Snes9x"
+description = "Accurate, lightweight Super Nintendo emulator."
+category = "emulators"
+icon = "snes9x"
+source = "repo"
+packages.pacman = ["snes9x-gtk"]
+packages.repo = "extra"
+packages.flatpak = "com.snes9x.Snes9x"
+recommended = false
+installed_on_reference = false
+license = "LicenseRef-Snes9x"
+notes = "Free for non-commercial use only."
+
+[[app]]
+id = "rmg"
+name = "Rosalie's Mupen GUI"
+description = "Nintendo 64 emulator front end built on mupen64plus."
+category = "emulators"
+icon = "com.github.Rosalie241.RMG"
+source = "flatpak"
+packages.aur = ["rmg"]
+packages.flatpak = "com.github.Rosalie241.RMG"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+[[app]]
+id = "dosbox-staging"
+name = "DOSBox Staging"
+description = "Modernised DOSBox for running DOS games."
+category = "emulators"
+icon = "io.github.dosbox-staging"
+source = "flatpak"
+packages.aur = ["dosbox-staging"]
+packages.flatpak = "io.github.dosbox-staging"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "es-de"
+name = "ES-DE"
+description = "EmulationStation Desktop Edition: a console-like game library front end."
+category = "emulators"
+icon = "org.es_de.frontend"
+source = "aur"
+packages.aur = ["emulationstation-de"]
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "steam-rom-manager"
+name = "Steam ROM Manager"
+description = "Adds emulated games to Steam with artwork."
+category = "emulators"
+icon = "com.steamgriddb.steam-rom-manager"
+source = "flatpak"
+packages.aur = ["steam-rom-manager-bin"]
+packages.flatpak = "com.steamgriddb.steam-rom-manager"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "retrodeck"
+name = "RetroDECK"
+description = "All-in-one emulation suite bundling ES-DE and many emulators."
+category = "emulators"
+icon = "net.retrodeck.retrodeck"
+source = "flatpak"
+packages.flatpak = "net.retrodeck.retrodeck"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+# ---------------------------------------------------------------------------
+# Hardware, GPU & Peripherals (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "solaar"
+name = "Solaar"
+description = "Manage Logitech Unifying/Bolt receivers, mice and keyboards."
+category = "hardware"
+icon = "solaar"
+source = "repo"
+packages.pacman = ["solaar"]
+packages.repo = "extra"
+packages.flatpak = "io.github.pwr_solaar.solaar"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+tags = ["logitech"]
+
+[[app]]
+id = "cpu-x"
+name = "CPU-X"
+description = "CPU-Z-style system information: CPU, motherboard, memory and GPU."
+category = "hardware"
+icon = "io.github.thetumultuousunicornofdarkness.cpu-x"
+source = "repo"
+packages.pacman = ["cpu-x"]
+packages.repo = "extra"
+packages.flatpak = "io.github.thetumultuousunicornofdarkness.cpu-x"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "hardinfo2"
+name = "HardInfo2"
+description = "System profiler and benchmark with a detailed hardware report."
+category = "hardware"
+icon = "hardinfo2"
+source = "repo"
+packages.pacman = ["hardinfo2"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "input-remapper"
+name = "Input Remapper"
+description = "Remap mouse, keyboard and gamepad buttons, including macros."
+category = "hardware"
+icon = "input-remapper"
+source = "aur"
+packages.aur = ["input-remapper-git"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+notes = "AUR -git package (no stable package in the repos); enable input-remapper.service after install."
+
+[[app]]
+id = "openrazer"
+name = "OpenRazer + Polychromatic"
+description = "Drivers and a lighting/settings GUI for Razer peripherals."
+category = "hardware"
+icon = "polychromatic"
+source = "aur"
+packages.aur = ["polychromatic"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["razer"]
+notes = "Polychromatic (AUR) pulls the OpenRazer daemon and DKMS driver from the repos. Add your user to the 'plugdev' group, then reboot."
+
+[[app]]
+id = "ckb-next"
+name = "ckb-next"
+description = "Driver and RGB/macro configuration for Corsair keyboards and mice."
+category = "hardware"
+icon = "ckb-next"
+source = "repo"
+packages.pacman = ["ckb-next"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+tags = ["corsair"]
+
+[[app]]
+id = "openlinkhub"
+name = "OpenLinkHub"
+description = "Control Corsair iCUE LINK hubs, AIO coolers and fans."
+category = "hardware"
+icon = "preferences-devices"
+source = "repo"
+packages.pacman = ["openlinkhub"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["corsair"]
+
+[[app]]
+id = "rog-control-center"
+name = "ROG Control Center"
+description = "GUI for asusctl: ASUS laptop fan curves, keyboard LEDs and power."
+category = "hardware"
+icon = "rog-control-center"
+source = "repo"
+packages.pacman = ["rog-control-center"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+tags = ["asus"]
+notes = "Only for ASUS ROG/TUF laptops; needs the asusd service."
+
+[[app]]
+id = "gnome-firmware"
+name = "Firmware"
+description = "Update device firmware via fwupd/LVFS."
+category = "hardware"
+icon = "org.gnome.Firmware"
+source = "repo"
+packages.pacman = ["gnome-firmware"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.Firmware"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "cameractrls"
+name = "Cameractrls"
+description = "Webcam controls: exposure, focus, zoom and resolution."
+category = "hardware"
+icon = "hu.irl.cameractrls"
+source = "flatpak"
+packages.flatpak = "hu.irl.cameractrls"
+recommended = false
+installed_on_reference = false
+license = "LGPL-3.0-or-later"
+
+[[app]]
+id = "occt"
+name = "OCCT"
+description = "CPU, GPU, memory and PSU stress testing with live monitoring."
+category = "hardware"
+icon = "occt"
+source = "repo"
+packages.pacman = ["occt"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Free for personal use."
+
+# ---------------------------------------------------------------------------
+# Development (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "intellij-idea"
+name = "IntelliJ IDEA (Open Source)"
+description = "JetBrains IDE for Java and Kotlin, built from the open-source code."
+category = "development"
+icon = "idea"
+source = "repo"
+packages.pacman = ["intellij-idea-oss"]
+packages.repo = "extra"
+packages.flatpak = "com.jetbrains.IntelliJ-IDEA-Community"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "pycharm"
+name = "PyCharm Community"
+description = "JetBrains Python IDE."
+category = "development"
+icon = "pycharm"
+source = "repo"
+packages.pacman = ["pycharm-community-edition"]
+packages.repo = "extra"
+packages.flatpak = "com.jetbrains.PyCharm-Community"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "android-studio"
+name = "Android Studio"
+description = "Official IDE for Android app development."
+category = "development"
+icon = "com.google.AndroidStudio"
+source = "flatpak"
+packages.flatpak = "com.google.AndroidStudio"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Flathub build is community-maintained (unverified). Distributed under the Android Studio terms."
+
+[[app]]
+id = "qtcreator"
+name = "Qt Creator"
+description = "IDE for C++ and Qt/QML development."
+category = "development"
+icon = "QtProject-qtcreator"
+source = "repo"
+packages.pacman = ["qtcreator"]
+packages.repo = "extra"
+packages.flatpak = "io.qt.QtCreator"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+[[app]]
+id = "sublime-text"
+name = "Sublime Text"
+description = "Fast, extensible text editor with multiple cursors."
+category = "development"
+icon = "sublime-text"
+source = "flatpak"
+packages.aur = ["sublime-text-4"]
+packages.flatpak = "com.sublimehq.SublimeText"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Unlimited evaluation with a purchase reminder."
+
+[[app]]
+id = "cursor"
+name = "Cursor"
+description = "AI code editor based on VS Code."
+category = "development"
+icon = "cursor"
+source = "repo"
+packages.pacman = ["cursor-bin"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["ai"]
+
+[[app]]
+id = "emacs"
+name = "GNU Emacs"
+description = "Extensible editor and Lisp environment (native Wayland build)."
+category = "development"
+icon = "emacs"
+source = "repo"
+packages.pacman = ["emacs-wayland"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "neovide"
+name = "Neovide"
+description = "GPU-accelerated graphical front end for Neovim."
+category = "development"
+icon = "neovide"
+source = "repo"
+packages.pacman = ["neovide"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "geany"
+name = "Geany"
+description = "Lightweight, fast IDE/text editor with plugins."
+category = "development"
+icon = "geany"
+source = "repo"
+packages.pacman = ["geany", "geany-plugins"]
+packages.repo = "extra"
+packages.flatpak = "org.geany.Geany"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "notepadnext"
+name = "NotepadNext"
+description = "Cross-platform reimplementation of Notepad++."
+category = "development"
+icon = "com.github.dail8859.NotepadNext"
+source = "flatpak"
+packages.aur = ["notepadnext"]
+packages.flatpak = "com.github.dail8859.NotepadNext"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+[[app]]
+id = "godot"
+name = "Godot Engine"
+description = "Open-source 2D and 3D game engine."
+category = "development"
+icon = "godot"
+source = "repo"
+packages.pacman = ["godot"]
+packages.repo = "extra"
+packages.flatpak = "org.godotengine.Godot"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["gamedev"]
+
+[[app]]
+id = "unity-hub"
+name = "Unity Hub"
+description = "Install and manage Unity editor versions and projects."
+category = "development"
+icon = "unityhub"
+source = "aur"
+packages.aur = ["unityhub"]
+packages.flatpak = "com.unity.UnityHub"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["gamedev"]
+notes = "Flathub build is unofficial; the AUR package repackages Unity's .deb."
+
+[[app]]
+id = "github-desktop"
+name = "GitHub Desktop"
+description = "Simple Git GUI for GitHub repositories."
+category = "development"
+icon = "github-desktop"
+source = "repo"
+packages.pacman = ["github-desktop"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["git"]
+
+[[app]]
+id = "gitkraken"
+name = "GitKraken"
+description = "Visual Git client with commit graph and merge tool."
+category = "development"
+icon = "com.axosoft.GitKraken"
+source = "flatpak"
+packages.aur = ["gitkraken"]
+packages.flatpak = "com.axosoft.GitKraken"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["git"]
+notes = "Free for public repos; private repos need a paid plan."
+
+[[app]]
+id = "postman"
+name = "Postman"
+description = "API platform for building and testing HTTP requests."
+category = "development"
+icon = "com.getpostman.Postman"
+source = "flatpak"
+packages.aur = ["postman-bin"]
+packages.flatpak = "com.getpostman.Postman"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["api"]
+
+[[app]]
+id = "bruno"
+name = "Bruno"
+description = "Offline-first API client that stores collections as plain files."
+category = "development"
+icon = "com.usebruno.Bruno"
+source = "flatpak"
+packages.aur = ["bruno-bin"]
+packages.flatpak = "com.usebruno.Bruno"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["api"]
+
+[[app]]
+id = "sqlitebrowser"
+name = "DB Browser for SQLite"
+description = "Create, browse and edit SQLite databases."
+category = "development"
+icon = "sqlitebrowser"
+source = "repo"
+packages.pacman = ["sqlitebrowser"]
+packages.repo = "extra"
+packages.flatpak = "org.sqlitebrowser.sqlitebrowser"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["database"]
+
+[[app]]
+id = "beekeeper-studio"
+name = "Beekeeper Studio"
+description = "SQL editor and database manager for MySQL, Postgres, SQLite and more."
+category = "development"
+icon = "io.beekeeperstudio.Studio"
+source = "flatpak"
+packages.aur = ["beekeeper-studio-bin"]
+packages.flatpak = "io.beekeeperstudio.Studio"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["database"]
+
+[[app]]
+id = "pgadmin"
+name = "pgAdmin 4"
+description = "Administration and development platform for PostgreSQL."
+category = "development"
+icon = "org.pgadmin.pgadmin4"
+source = "flatpak"
+packages.aur = ["pgadmin4-desktop"]
+packages.flatpak = "org.pgadmin.pgadmin4"
+recommended = false
+installed_on_reference = false
+license = "PostgreSQL"
+tags = ["database"]
+
+[[app]]
+id = "freelens"
+name = "Freelens"
+description = "Kubernetes IDE (open-source Lens fork)."
+category = "development"
+icon = "app.freelens.Freelens"
+source = "flatpak"
+packages.aur = ["freelens-bin"]
+packages.flatpak = "app.freelens.Freelens"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["kubernetes"]
+
+[[app]]
+id = "arduino-ide"
+name = "Arduino IDE"
+description = "Official IDE for Arduino and compatible boards."
+category = "development"
+icon = "cc.arduino.IDE2"
+source = "flatpak"
+packages.flatpak = "cc.arduino.IDE2"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["electronics"]
+
+[[app]]
+id = "ghidra"
+name = "Ghidra"
+description = "NSA's software reverse-engineering suite."
+category = "development"
+icon = "ghidra"
+source = "repo"
+packages.pacman = ["ghidra"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "imhex"
+name = "ImHex"
+description = "Hex editor for reverse engineers, with a pattern language."
+category = "development"
+icon = "net.werwolv.ImHex"
+source = "flatpak"
+packages.aur = ["imhex-bin"]
+packages.flatpak = "net.werwolv.ImHex"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+
+# ---------------------------------------------------------------------------
+# Terminal & CLI (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "alacritty"
+name = "Alacritty"
+description = "Fast, GPU-accelerated terminal emulator configured in TOML."
+category = "terminal"
+icon = "Alacritty"
+source = "repo"
+packages.pacman = ["alacritty"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "wezterm"
+name = "WezTerm"
+description = "GPU-accelerated terminal and multiplexer configured in Lua."
+category = "terminal"
+icon = "org.wezfurlong.wezterm"
+source = "repo"
+packages.pacman = ["wezterm"]
+packages.repo = "extra"
+packages.flatpak = "org.wezfurlong.wezterm"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "foot"
+name = "foot"
+description = "Fast, lightweight Wayland-native terminal."
+category = "terminal"
+icon = "foot"
+source = "repo"
+packages.pacman = ["foot"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "yakuake"
+name = "Yakuake"
+description = "Drop-down Konsole terminal for KDE (Quake-style, F12)."
+category = "terminal"
+icon = "yakuake"
+source = "repo"
+packages.pacman = ["yakuake"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "warp-terminal"
+name = "Warp"
+description = "Terminal with blocks, AI command search and shared workflows."
+category = "terminal"
+icon = "dev.warp.Warp"
+source = "aur"
+packages.aur = ["warp-terminal-bin"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Proprietary; account sign-in optional."
+
+[[app]]
+id = "zsh"
+name = "Zsh + plugins"
+description = "Z shell with autosuggestions, syntax highlighting and completions."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["zsh", "zsh-autosuggestions", "zsh-syntax-highlighting", "zsh-completions"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = true
+license = "LicenseRef-Zsh"
+notes = "Does not change your login shell; run chsh yourself if you want it."
+
+[[app]]
+id = "tmux"
+name = "tmux"
+description = "Terminal multiplexer: split panes and keep sessions running."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["tmux"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "ISC"
+
+[[app]]
+id = "helix"
+name = "Helix"
+description = "Modal terminal editor with built-in LSP and tree-sitter."
+category = "terminal"
+icon = "helix"
+source = "repo"
+packages.pacman = ["helix"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+
+[[app]]
+id = "tealdeer"
+name = "tealdeer (tldr)"
+description = "Fast tldr client: short, practical examples for commands."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["tealdeer"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = true
+license = "MIT"
+
+[[app]]
+id = "atuin"
+name = "Atuin"
+description = "Searchable shell history in SQLite with optional encrypted sync."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["atuin"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "ncdu"
+name = "ncdu"
+description = "Interactive disk-usage analyser for the terminal."
+category = "terminal"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["ncdu"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "topgrade"
+name = "Topgrade"
+description = "Updates everything at once: pacman/AUR, Flatpak, firmware, toolchains."
+category = "terminal"
+icon = "utilities-terminal"
+source = "aur"
+packages.aur = ["topgrade-bin"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+notes = "AUR -bin package."
+
+# ---------------------------------------------------------------------------
+# Desktop Defaults (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "nautilus"
+name = "Files (Nautilus)"
+description = "GNOME's file manager."
+category = "desktop"
+icon = "org.gnome.Nautilus"
+source = "repo"
+packages.pacman = ["nautilus"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "krusader"
+name = "Krusader"
+description = "Twin-panel file manager for KDE, in the Total Commander tradition."
+category = "desktop"
+icon = "krusader_user"
+source = "repo"
+packages.pacman = ["krusader"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "doublecmd"
+name = "Double Commander"
+description = "Twin-panel file manager inspired by Total Commander (Qt6)."
+category = "desktop"
+icon = "doublecmd"
+source = "repo"
+packages.pacman = ["doublecmd-qt6"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+# ---------------------------------------------------------------------------
+# System Utilities (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "resources"
+name = "Resources"
+description = "Monitor CPU, memory, GPU, disks, network and processes."
+category = "system"
+icon = "org.gnome.Resources"
+source = "repo"
+packages.pacman = ["resources"]
+packages.repo = "extra"
+packages.flatpak = "net.nokyan.Resources"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "czkawka"
+name = "Czkawka"
+description = "Find duplicate files, similar images, empty folders and broken files."
+category = "system"
+icon = "com.github.qarmin.czkawka"
+source = "repo"
+packages.pacman = ["czkawka-gui"]
+packages.repo = "cachyos"
+packages.flatpak = "com.github.qarmin.czkawka"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "gnome-disks"
+name = "GNOME Disks"
+description = "Manage drives, partitions, SMART data and disk images."
+category = "system"
+icon = "org.gnome.DiskUtility"
+source = "repo"
+packages.pacman = ["gnome-disk-utility"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "fsearch"
+name = "FSearch"
+description = "Instant file search, similar to Everything on Windows."
+category = "system"
+icon = "io.github.cboxdoerfer.FSearch"
+source = "repo"
+packages.pacman = ["fsearch"]
+packages.repo = "extra"
+packages.flatpak = "io.github.cboxdoerfer.FSearch"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "gearlever"
+name = "Gear Lever"
+description = "Integrate and update AppImages from one place."
+category = "system"
+icon = "it.mijorus.gearlever"
+source = "flatpak"
+packages.aur = ["gearlever"]
+packages.flatpak = "it.mijorus.gearlever"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["appimage"]
+
+[[app]]
+id = "bazaar"
+name = "Bazaar"
+description = "Fast Flathub app store with curated listings."
+category = "system"
+icon = "io.github.kolunmi.Bazaar"
+source = "flatpak"
+packages.flatpak = "io.github.kolunmi.Bazaar"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["flatpak", "store"]
+
+[[app]]
+id = "octopi"
+name = "Octopi"
+description = "Graphical pacman front end with AUR support and update notifier."
+category = "system"
+icon = "octopi"
+source = "repo"
+packages.pacman = ["octopi"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "cachyos-kernel-manager"
+name = "CachyOS Kernel Manager"
+description = "Install CachyOS kernels or build a custom one with your options."
+category = "system"
+icon = "org.cachyos.KernelManager"
+source = "repo"
+packages.pacman = ["cachyos-kernel-manager"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = true
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "scx-manager"
+name = "sched-ext Manager"
+description = "Switch and configure sched-ext CPU schedulers (scx_lavd, bpfland, ...)."
+category = "system"
+icon = "org.cachyos.scx-manager"
+source = "repo"
+packages.pacman = ["scx-manager"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = true
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "deja-dup"
+name = "Déjà Dup"
+description = "Simple encrypted, scheduled backups (restic-based)."
+category = "system"
+icon = "org.gnome.DejaDup"
+source = "repo"
+packages.pacman = ["deja-dup"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.DejaDup"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["backup"]
+
+[[app]]
+id = "vorta"
+name = "Vorta"
+description = "Desktop client for BorgBackup with schedules and archive browsing."
+category = "system"
+icon = "com.borgbase.Vorta"
+source = "repo"
+packages.pacman = ["vorta"]
+packages.repo = "extra"
+packages.flatpak = "com.borgbase.Vorta"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["backup"]
+
+[[app]]
+id = "kopia"
+name = "KopiaUI"
+description = "Encrypted, deduplicated backups to local disks or cloud storage."
+category = "system"
+icon = "kopia-ui"
+source = "aur"
+packages.aur = ["kopia-ui-bin"]
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["backup"]
+notes = "AUR -bin package."
+
+[[app]]
+id = "impression"
+name = "Impression"
+description = "Write ISO images to USB drives in a few clicks."
+category = "system"
+icon = "io.gitlab.adhami3310.Impression"
+source = "repo"
+packages.pacman = ["impression"]
+packages.repo = "extra"
+packages.flatpak = "io.gitlab.adhami3310.Impression"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["usb", "iso"]
+
+[[app]]
+id = "rpi-imager"
+name = "Raspberry Pi Imager"
+description = "Write Raspberry Pi OS and other images to SD cards."
+category = "system"
+icon = "rpi-imager"
+source = "repo"
+packages.pacman = ["rpi-imager"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["usb", "iso"]
+
+[[app]]
+id = "copyq"
+name = "CopyQ"
+description = "Clipboard manager with history, search, tabs and scripting."
+category = "system"
+icon = "copyq"
+source = "repo"
+packages.pacman = ["copyq"]
+packages.repo = "extra"
+packages.flatpak = "com.github.hluk.copyq"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "espanso"
+name = "Espanso"
+description = "Text expander: type a trigger, get a snippet, in any app."
+category = "system"
+icon = "espanso"
+source = "aur"
+packages.aur = ["espanso-wayland"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+notes = "Wayland build from the AUR; needs the 'input' group or a capability, see the Espanso docs."
+
+[[app]]
+id = "fcitx5"
+name = "Fcitx 5"
+description = "Input method framework for Chinese, Japanese, Korean and more."
+category = "system"
+icon = "fcitx"
+source = "repo"
+packages.pacman = ["fcitx5", "fcitx5-configtool", "fcitx5-gtk", "fcitx5-qt"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "LGPL-2.1-or-later"
+notes = "Add engines (fcitx5-chinese-addons, fcitx5-mozc, fcitx5-hangul) and pick Fcitx 5 under Virtual Keyboard in Plasma settings."
+
+[[app]]
+id = "orca"
+name = "Orca"
+description = "Screen reader for blind and low-vision users (speech and braille)."
+category = "system"
+icon = "orca"
+source = "repo"
+packages.pacman = ["orca"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "LGPL-2.1-or-later"
+tags = ["accessibility"]
+
+# ---------------------------------------------------------------------------
+# Security & Privacy (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "1password"
+name = "1Password"
+description = "Commercial password manager with browser and SSH-agent integration."
+category = "security"
+icon = "1password"
+source = "aur"
+packages.aur = ["1password"]
+packages.flatpak = "com.onepassword.OnePassword"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "The AUR package is the official build; browser integration does not work with the Flatpak."
+
+[[app]]
+id = "authenticator"
+name = "Authenticator"
+description = "Two-factor (TOTP/HOTP) code generator for GNOME."
+category = "security"
+icon = "com.belmoussaoui.Authenticator"
+source = "repo"
+packages.pacman = ["authenticator"]
+packages.repo = "extra"
+packages.flatpak = "com.belmoussaoui.Authenticator"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["2fa"]
+
+[[app]]
+id = "ente-auth"
+name = "Ente Auth"
+description = "Two-factor code app with end-to-end encrypted cloud backup."
+category = "security"
+icon = "io.ente.auth"
+source = "flatpak"
+packages.aur = ["ente-auth-bin"]
+packages.flatpak = "io.ente.auth"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["2fa"]
+
+[[app]]
+id = "yubico-authenticator"
+name = "Yubico Authenticator"
+description = "Manage YubiKey OTP codes and settings."
+category = "security"
+icon = "com.yubico.yubioath"
+source = "flatpak"
+packages.aur = ["yubico-authenticator-bin"]
+packages.flatpak = "com.yubico.yubioath"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["2fa"]
+notes = "Needs pcscd.service running for the YubiKey."
+
+[[app]]
+id = "cryptomator"
+name = "Cryptomator"
+description = "Client-side encryption for files in any cloud folder."
+category = "security"
+icon = "org.cryptomator.Cryptomator"
+source = "flatpak"
+packages.aur = ["cryptomator-bin"]
+packages.flatpak = "org.cryptomator.Cryptomator"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "clamui"
+name = "ClamUI"
+description = "Graphical virus scanner using the ClamAV engine."
+category = "security"
+icon = "io.github.linx_systems.ClamUI"
+source = "flatpak"
+packages.flatpak = "io.github.linx_systems.ClamUI"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["antivirus"]
+
+[[app]]
+id = "onionshare"
+name = "OnionShare"
+description = "Share files, host sites and chat anonymously over Tor."
+category = "security"
+icon = "org.onionshare.OnionShare"
+source = "repo"
+packages.pacman = ["onionshare"]
+packages.repo = "extra"
+packages.flatpak = "org.onionshare.OnionShare"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "wireshark"
+name = "Wireshark"
+description = "Network protocol analyser for capturing and inspecting traffic."
+category = "security"
+icon = "org.wireshark.Wireshark"
+source = "repo"
+packages.pacman = ["wireshark-qt"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["network"]
+notes = "Add your user to the 'wireshark' group to capture without root."
+
+[[app]]
+id = "nordvpn"
+name = "NordVPN"
+description = "Official NordVPN client (CLI with optional GUI)."
+category = "security"
+icon = "nordvpn"
+source = "aur"
+packages.aur = ["nordvpn-bin"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["vpn"]
+notes = "AUR repackage of the official .deb; enable nordvpnd.service and add your user to the 'nordvpn' group."
+
+[[app]]
+id = "mozilla-vpn"
+name = "Mozilla VPN"
+description = "Mozilla's WireGuard-based VPN client."
+category = "security"
+icon = "org.mozilla.vpn"
+source = "flatpak"
+packages.aur = ["mozillavpn"]
+packages.flatpak = "org.mozilla.vpn"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+tags = ["vpn"]
+
+[[app]]
+id = "surfshark"
+name = "Surfshark"
+description = "Official Surfshark VPN client."
+category = "security"
+icon = "com.surfshark.Surfshark"
+source = "flatpak"
+packages.aur = ["surfshark-client"]
+packages.flatpak = "com.surfshark.Surfshark"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["vpn"]
+
+# ---------------------------------------------------------------------------
+# Downloads, Sharing & Sync (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "freefilesync"
+name = "FreeFileSync"
+description = "Folder comparison and two-way or mirror synchronisation."
+category = "sync"
+icon = "FreeFileSync"
+source = "repo"
+packages.pacman = ["freefilesync"]
+packages.repo = "cachyos"
+packages.flatpak = "org.freefilesync.FreeFileSync"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+[[app]]
+id = "transmission"
+name = "Transmission"
+description = "Simple, lightweight BitTorrent client (Qt interface)."
+category = "sync"
+icon = "transmission-qt"
+source = "repo"
+packages.pacman = ["transmission-qt"]
+packages.repo = "extra"
+packages.flatpak = "com.transmissionbt.Transmission"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["torrent"]
+
+[[app]]
+id = "deluge"
+name = "Deluge"
+description = "Plugin-based BitTorrent client with a GTK, web or thin-client UI."
+category = "sync"
+icon = "deluge"
+source = "repo"
+packages.pacman = ["deluge-gtk"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["torrent"]
+
+[[app]]
+id = "motrix"
+name = "Motrix"
+description = "Download manager for HTTP, FTP, BitTorrent and magnet links (aria2)."
+category = "sync"
+icon = "net.agalwood.Motrix"
+source = "flatpak"
+packages.aur = ["motrix-bin"]
+packages.flatpak = "net.agalwood.Motrix"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["download-manager"]
+
+[[app]]
+id = "free-download-manager"
+name = "Free Download Manager"
+description = "Accelerated downloads with scheduling and browser integration."
+category = "sync"
+icon = "org.freedownloadmanager.Manager"
+source = "flatpak"
+packages.aur = ["freedownloadmanager"]
+packages.flatpak = "org.freedownloadmanager.Manager"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["download-manager"]
+
+[[app]]
+id = "ab-download-manager"
+name = "AB Download Manager"
+description = "Open-source download accelerator with browser extensions."
+category = "sync"
+icon = "com.abdownloadmanager.abdownloadmanager"
+source = "flatpak"
+packages.flatpak = "com.abdownloadmanager.abdownloadmanager"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["download-manager"]
+
+[[app]]
+id = "persepolis"
+name = "Persepolis"
+description = "Download manager front end for aria2 with scheduling."
+category = "sync"
+icon = "com.github.persepolisdm.persepolis"
+source = "repo"
+packages.pacman = ["persepolis"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["download-manager"]
+
+[[app]]
+id = "warpinator"
+name = "Warpinator"
+description = "Send files between computers on the same network."
+category = "sync"
+icon = "org.x.Warpinator"
+source = "repo"
+packages.pacman = ["warpinator"]
+packages.repo = "extra"
+packages.flatpak = "org.x.Warpinator"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "packet"
+name = "Packet"
+description = "Quick Share (Nearby Share) client to send files to and from Android."
+category = "sync"
+icon = "io.github.nozwock.Packet"
+source = "flatpak"
+packages.aur = ["packet"]
+packages.flatpak = "io.github.nozwock.Packet"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["android"]
+
+[[app]]
+id = "warp"
+name = "Warp"
+description = "Send files securely over the internet with a short word code (Magic Wormhole)."
+category = "sync"
+icon = "app.drey.Warp"
+source = "repo"
+packages.pacman = ["warp"]
+packages.repo = "extra"
+packages.flatpak = "app.drey.Warp"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "dropbox"
+name = "Dropbox"
+description = "Official Dropbox sync client."
+category = "sync"
+icon = "dropbox"
+source = "aur"
+packages.aur = ["dropbox"]
+packages.flatpak = "com.dropbox.Client"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["cloud"]
+
+[[app]]
+id = "megasync"
+name = "MEGA Desktop"
+description = "Official MEGA cloud sync client."
+category = "sync"
+icon = "mega"
+source = "aur"
+packages.aur = ["megasync-bin"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["cloud"]
+
+[[app]]
+id = "insync"
+name = "Insync"
+description = "Google Drive, OneDrive and Dropbox sync client."
+category = "sync"
+icon = "insync"
+source = "aur"
+packages.aur = ["insync"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["cloud"]
+notes = "Commercial; paid after the trial."
+
+[[app]]
+id = "onedrive"
+name = "OneDrive Client"
+description = "Community OneDrive sync client (abraunegg), CLI with systemd service."
+category = "sync"
+icon = "folder-cloud"
+source = "aur"
+packages.aur = ["onedrive-abraunegg"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["cloud"]
+notes = "No GUI; run `onedrive` once to sign in, then enable the user service."
+
+[[app]]
+id = "nicotine-plus"
+name = "Nicotine+"
+description = "Client for the Soulseek peer-to-peer music sharing network."
+category = "sync"
+icon = "org.nicotine_plus.Nicotine"
+source = "repo"
+packages.pacman = ["nicotine+"]
+packages.repo = "extra"
+packages.flatpak = "org.nicotine_plus.Nicotine"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+# ---------------------------------------------------------------------------
+# Virtualization & Remote (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "anydesk"
+name = "AnyDesk"
+description = "Proprietary remote desktop for support and access."
+category = "virtualization"
+icon = "anydesk"
+source = "aur"
+packages.aur = ["anydesk-bin"]
+packages.flatpak = "com.anydesk.Anydesk"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "Unattended access to a Wayland session is limited."
+
+[[app]]
+id = "deskflow"
+name = "Deskflow"
+description = "Share one keyboard and mouse across computers (Synergy successor)."
+category = "virtualization"
+icon = "org.deskflow.deskflow"
+source = "repo"
+packages.pacman = ["deskflow"]
+packages.repo = "extra"
+packages.flatpak = "org.deskflow.deskflow"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-only"
+
+[[app]]
+id = "scrcpy"
+name = "scrcpy"
+description = "Mirror and control an Android phone over USB or Wi-Fi."
+category = "virtualization"
+icon = "scrcpy"
+source = "repo"
+packages.pacman = ["scrcpy"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["android"]
+
+[[app]]
+id = "winboat"
+name = "WinBoat"
+description = "Run Windows apps in a container with seamless windows."
+category = "virtualization"
+icon = "winboat"
+source = "aur"
+packages.aur = ["winboat-bin"]
+recommended = false
+installed_on_reference = false
+license = "MIT"
+notes = "Beta; needs Docker (or Podman) and KVM. Downloads a Windows image on first run."
+
+# ---------------------------------------------------------------------------
+# Education & Science (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "kstars"
+name = "KStars"
+description = "Desktop planetarium with telescope control (INDI) for astronomers."
+category = "education"
+icon = "kstars"
+source = "repo"
+packages.pacman = ["kstars"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.kstars"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["astronomy"]
+
+[[app]]
+id = "kiwix"
+name = "Kiwix"
+description = "Read Wikipedia and other wikis offline."
+category = "education"
+icon = "kiwix-desktop"
+source = "repo"
+packages.pacman = ["kiwix-desktop"]
+packages.repo = "extra"
+packages.flatpak = "org.kiwix.desktop"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "qgis"
+name = "QGIS"
+description = "Geographic information system for viewing and analysing maps."
+category = "education"
+icon = "qgis"
+source = "repo"
+packages.pacman = ["qgis"]
+packages.repo = "extra"
+packages.flatpak = "org.qgis.qgis"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["gis", "maps"]
+
+[[app]]
+id = "octave"
+name = "GNU Octave"
+description = "Numerical computing language largely compatible with MATLAB."
+category = "education"
+icon = "octave"
+source = "repo"
+packages.pacman = ["octave"]
+packages.repo = "extra"
+packages.flatpak = "org.octave.Octave"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+tags = ["matlab-alternative"]
+
+[[app]]
+id = "labplot"
+name = "LabPlot"
+description = "Data analysis and scientific plotting from KDE."
+category = "education"
+icon = "labplot"
+source = "repo"
+packages.pacman = ["labplot"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.labplot"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+
+[[app]]
+id = "turbowarp"
+name = "TurboWarp"
+description = "Faster Scratch editor and player for learning to code."
+category = "education"
+icon = "org.turbowarp.TurboWarp"
+source = "flatpak"
+packages.flatpak = "org.turbowarp.TurboWarp"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["kids", "scratch"]
+
+[[app]]
+id = "jamovi"
+name = "jamovi"
+description = "Point-and-click statistics built on R."
+category = "education"
+icon = "org.jamovi.jamovi"
+source = "flatpak"
+packages.flatpak = "org.jamovi.jamovi"
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-or-later"
+tags = ["statistics", "spss-alternative"]
+
+[[app]]
+id = "rstudio"
+name = "RStudio"
+description = "IDE for R: console, editor, plots and notebooks."
+category = "education"
+icon = "rstudio"
+source = "aur"
+packages.aur = ["rstudio-desktop-bin"]
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0-only"
+tags = ["statistics"]
+notes = "AUR -bin package; install the 'r' package for the R runtime."
+
+[[app]]
+id = "ktouch"
+name = "KTouch"
+description = "Touch-typing tutor with lessons and statistics."
+category = "education"
+icon = "ktouch"
+source = "repo"
+packages.pacman = ["ktouch"]
+packages.repo = "extra"
+packages.flatpak = "org.kde.ktouch"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["typing"]
+
+[[app]]
+id = "openboard"
+name = "OpenBoard"
+description = "Interactive whiteboard for teaching with a pen or tablet."
+category = "education"
+icon = "ch.openboard.OpenBoard"
+source = "flatpak"
+packages.flatpak = "ch.openboard.OpenBoard"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+tags = ["teaching"]
+
+[[app]]
+id = "thonny"
+name = "Thonny"
+description = "Python IDE for beginners with a simple debugger."
+category = "education"
+icon = "org.thonny.Thonny"
+source = "flatpak"
+packages.aur = ["thonny"]
+packages.flatpak = "org.thonny.Thonny"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["python"]
+
+# ---------------------------------------------------------------------------
+# AI Tools (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "jan"
+name = "Jan"
+description = "Offline ChatGPT-style app that runs local models or connects to APIs."
+category = "ai"
+icon = "ai.jan.Jan"
+source = "flatpak"
+packages.aur = ["jan-bin"]
+packages.flatpak = "ai.jan.Jan"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "newelle"
+name = "Newelle"
+description = "GNOME AI assistant for local or cloud models, with terminal actions."
+category = "ai"
+icon = "io.github.qwersyk.Newelle"
+source = "flatpak"
+packages.flatpak = "io.github.qwersyk.Newelle"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
+
+[[app]]
+id = "speech-note"
+name = "Speech Note"
+description = "Offline speech-to-text, text-to-speech and translation."
+category = "ai"
+icon = "net.mkiol.SpeechNote"
+source = "flatpak"
+packages.aur = ["dsnote"]
+packages.flatpak = "net.mkiol.SpeechNote"
+recommended = false
+installed_on_reference = false
+license = "MPL-2.0"
+tags = ["accessibility", "transcription"]
+
+[[app]]
+id = "buzz"
+name = "Buzz"
+description = "Transcribe and translate audio offline with Whisper."
+category = "ai"
+icon = "io.github.chidiwilliams.Buzz"
+source = "flatpak"
+packages.flatpak = "io.github.chidiwilliams.Buzz"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["transcription"]
+
+[[app]]
+id = "gemini-cli"
+name = "Gemini CLI"
+description = "Google's open-source AI coding agent for the terminal."
+category = "ai"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["gemini-cli"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "codex"
+name = "Codex CLI"
+description = "OpenAI's open-source coding agent for the terminal."
+category = "ai"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["openai-codex"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+
+[[app]]
+id = "opencode"
+name = "OpenCode"
+description = "Open-source terminal coding agent that works with many model providers."
+category = "ai"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["opencode"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+
+[[app]]
+id = "chatgpt-web"
+name = "ChatGPT (Web App)"
+description = "OpenAI's ChatGPT as a standalone PWA window."
+category = "ai"
+icon = "applications-science"
+source = "webapp"
+webapp.url = "https://chatgpt.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+notes = "No official Linux client; runs in Brave as a PWA."
+
+# ---------------------------------------------------------------------------
+# Theming (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "variety"
+name = "Variety"
+description = "Wallpaper changer with online sources, effects and quotes."
+category = "theming"
+icon = "preferences-desktop-wallpaper"
+source = "repo"
+packages.pacman = ["variety"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+
+# ---------------------------------------------------------------------------
+# Fonts (added 2026-12-21: community-popular apps)
+# ---------------------------------------------------------------------------
+[[app]]
+id = "font-manager"
+name = "Font Manager"
+description = "Preview, install, compare and organise fonts."
+category = "fonts"
+icon = "com.github.FontManager.FontManager"
+source = "repo"
+packages.pacman = ["font-manager"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-or-later"
