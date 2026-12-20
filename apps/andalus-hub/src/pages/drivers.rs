@@ -18,6 +18,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             Some(TState::Applied) => (crate::engine::Level::Ok, tr("drv.ok").to_string(), tr("drv.ok_d").to_string()),
             Some(TState::Needed(d)) => (crate::engine::Level::Warn, tr("drv.needed").to_string(), d.iter().map(crate::i18n::tx).collect::<Vec<_>>().join("\n")),
             Some(TState::Unknown(d)) => (crate::engine::Level::Warn, tr("drv.unknown").to_string(), d.iter().map(crate::i18n::tx).collect::<Vec<_>>().join("\n")),
+            // plain Arch and other systems without chwd: drivers stay as they are
+            Some(TState::Unavailable(_)) if !hw.chwd_available => (crate::engine::Level::Info, tr("drv.cachyos_only").to_string(), tr("drv.cachyos_only_d").to_string()),
             Some(TState::NotApplicable(_)) | Some(TState::Unavailable(_)) | None => (crate::engine::Level::Info, tr("drv.none").to_string(), tr("drv.none_d").to_string()),
         };
         body.append(&widgets::notice(lvl, &title, &text));
@@ -34,6 +36,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             });
             g.add(&r);
             body.append(&g);
+            body.append(&widgets::label(tr("drv.update_first"), &["page-note"]));
         }
 
         let g = widgets::group(tr("drv.hardware"), "");

@@ -237,13 +237,21 @@ name = "Andalus desktop experience"
 description = "KDE Plasma + Noctalia set up like the reference PC: shell, themes, icons, fonts, Windows-style shortcuts, menus, default apps and Andalus Studio."
 category = "desktop"
 risk = ["root", "package", "desktop", "file", "service"]
-notes = "Runs, in order: dotfiles, noctalia, win11-icons (checks the Win11 icon theme from the catalog app, AUR), kde-settings, icon-overrides, launcher-entries, default-apps, andalus-desktop, shortcuts, desktop-menu (removes Plasma's panels, restarts plasmashell). Replaced files are backed up in ~/Backups/andalus-<task>-<time>/. Brings the catalog apps Klassy, Darkly, KDE Material You Colors and Win11 Icon Theme (AUR, through paru) and Bibata. Best with the keyd-win-search tweak (bare Win key = search). Log out and in once afterwards."
+notes = "Runs, in order: dotfiles, noctalia, win11-icons (checks the Win11 icon theme from the catalog app, AUR), kde-settings, icon-overrides, launcher-entries, default-apps, andalus-desktop, shortcuts, desktop-menu (removes Plasma's panels, restarts plasmashell). Replaced files are backed up in ~/Backups/andalus-<task>-<time>/. Brings the catalog apps Klassy, Darkly, KDE Material You Colors and Win11 Icon Theme (AUR, through paru) and Bibata. Includes keyd-win-search (a bare Win tap opens search). Log out and in once afterwards."
 # the theme parts only the AUR has (Klassy title bars + icon themes, Darkly style, colours from the
 # wallpaper, the Win11 icons Klassy builds on) and the Bibata cursor: added to the plan with this tweak
 requires_apps = ["klassy", "darkly", "material-you", "bibata", "icons-win11"]
 [[tweak.action]]
 type = "packages"
-install = ["noctalia", "ghostty", "thunar", "python-dbus", "adw-gtk-theme", "bibata-cursor-theme", "inter-font", "ttf-jetbrains-mono-nerd", "noto-fonts", "ttf-fira-sans", "git"]
+install = ["noctalia", "ghostty", "thunar", "python-dbus", "adw-gtk-theme", "bibata-cursor-theme", "inter-font", "ttf-jetbrains-mono-nerd", "noto-fonts", "ttf-fira-sans", "git", "keyd"]
+[[tweak.action]]
+type = "file"
+path = "/etc/keyd/default.conf"
+source = "system/etc/keyd/default.conf"
+[[tweak.action]]
+type = "service"
+unit = "keyd.service"
+state = "enabled"
 [[tweak.action]]
 type = "task"
 script = "dotfiles.sh"
@@ -364,6 +372,25 @@ install = ["python-dbus"]
 type = "task"
 script = "shortcuts.sh"
 
+
+[[tweak]]
+id = "keyd-win-search"
+name = "Win key opens search"
+description = "A bare tap on the Win key opens Noctalia's search; Win+<key> shortcuts and holding Win keep working (keyd)."
+category = "desktop"
+risk = ["root", "package", "file", "service"]
+notes = "Part of the Andalus desktop: the search it opens is Noctalia's (Win+S). A tap longer than 300 ms (Win+drag, a held Win) does not open it."
+[[tweak.action]]
+type = "packages"
+install = ["keyd"]
+[[tweak.action]]
+type = "file"
+path = "/etc/keyd/default.conf"
+source = "system/etc/keyd/default.conf"
+[[tweak.action]]
+type = "service"
+unit = "keyd.service"
+state = "enabled"
 [[tweak]]
 id = "desktop-menu"
 name = "No Plasma panel, clean desktop menu"
@@ -408,15 +435,3 @@ install = ["inter-font", "noto-fonts", "ttf-fira-sans"]   # the layouts' clock a
 [[tweak.action]]
 type = "task"
 script = "andalus-desktop.sh"
-
-[[tweak]]
-id = "brave-user"
-name = "Brave: Aggressive Shields, extensions, WhatsApp app"
-description = "Shields Aggressive, no new-tab widgets, Privacy Badger + Consent-O-Matic, Brave as default browser, WhatsApp as an app at login."
-category = "privacy"
-risk = ["desktop", "file"]
-when_installed = ["brave-bin"]
-notes = "Brave must be closed. Pairs with brave-debloat (the policy). uBlock Origin: enable it by hand at brave://settings/extensions/v2."
-[[tweak.action]]
-type = "task"
-script = "brave-user.sh"

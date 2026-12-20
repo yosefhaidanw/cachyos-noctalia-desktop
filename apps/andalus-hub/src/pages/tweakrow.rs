@@ -29,11 +29,26 @@ pub fn state_label(s: &TState) -> Option<gtk::Label> {
     }
 }
 
-fn tooltip(s: &TState) -> Option<String> {
-    match s {
-        TState::Needed(v) | TState::Unknown(v) | TState::Unavailable(v) if !v.is_empty() => Some(v.iter().map(crate::i18n::tx).collect::<Vec<_>>().join("\n")),
-        _ => None,
+/// The row's tooltip: what the check found, then the tweak's notes (in the UI language).
+fn tooltip(s: &TState, t: &Tweak) -> Option<String> {
+    let mut v: Vec<String> = match s {
+        TState::Needed(v) | TState::Unknown(v) | TState::Unavailable(v) => v.iter().map(crate::i18n::tx).collect(),
+        _ => vec![],
+    };
+    let notes = t.notes_in(crate::i18n::lang());
+    if !notes.is_empty() {
+        v.push(notes.to_string());
     }
+    (!v.is_empty()).then(|| v.join("\n\n"))
+}
+
+/// Why a tweak is unavailable here, in the UI language: the first of its conditions that fails.
+fn unavailable_reason(ctx: &Ctx, t: &Tweak) -> Option<String> {
+    t.only_if
+        .iter()
+        .find(|c| andalus_core::tweaks::condition(c, &ctx.sys).is_err())
+        .and_then(|c| crate::i18n::try_tr(&format!("cond.{c}")))
+        .map(str::to_string)
 }
 
 /// A row whose tweak a bundle in the same list already does: while the bundle is on, the row
@@ -77,19 +92,30 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
         meta.set_child_spacing(10);
         meta.set_line_spacing(4);
         meta.set_margin_top(2);
-        if let Some(l) = state_label(&state) {
+        // "not available here" + the reason below, when the tweak's own condition says why
+        let reason = if matches!(state, TState::Unavailable(_)) { unavailable_reason(ctx, t) } else { None };
+        if reason.is_some() {
+            meta.append(&widgets::status(tr("tw.unavailable_here"), Level::Info));
+        } else if let Some(l) = state_label(&state) {
             meta.append(&l);
         }
         if !t.risk.is_empty() {
             meta.append(&widgets::risk_line(&t.risk));
         }
+        // removing orphans cannot be put back by Undo: say so before the switch is on
+        if t.actions.iter().any(|a| matches!(a, andalus_core::tweaks::Action::RemoveOrphans)) {
+            meta.append(&widgets::badge(tr("tw.irreversible"), "danger"));
+        }
         v.append(&meta);
+        if let Some(why) = &reason {
+            v.append(&label(why, &["dim", "caption"]));
+        }
         let bundle = if mode == RowMode::Choose { ctx.included_in(&t.id).filter(|b| tweaks.iter().any(|x| x.id == b.id)) } else { None };
         let note = label(&trf("tw.included", &[&bundle.map(|b| b.name_in(lang)).unwrap_or_default()]), &["dim", "caption"]);
         note.set_visible(false);
         v.append(&note);
         h.append(&v);
-        if let Some(tip) = tooltip(&state) {
+        if let Some(tip) = tooltip(&state, t) {
             row.set_tooltip_text(Some(&tip));
         }
         let applied = state == TState::Applied;
@@ -180,18 +206,35 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
     lb
 }
 
-/// Tweaks grouped by category, one boxed list each.
-pub fn grouped(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>) {
+/// The order of the sections wherever tweaks are grouped by category (the System page, the
+/// control center's Tweaks page); categories not listed follow in the order of the data.
+pub const CATEGORY_ORDER: &[&str] = &["performance", "security", "devices", "maintenance", "drivers", "gaming", "browser", "desktop", "apps"];
+
+/// A section's title and one-line subtitle: `tsec.<id>` / `tsec.<id>.d`, else the category name.
+pub fn section_text(c: &str) -> (String, String) {
+    let title = crate::i18n::try_tr(&format!("tsec.{c}")).or_else(|| crate::i18n::try_tr(&format!("tcat.{c}"))).map(str::to_string).unwrap_or_else(|| c.to_string());
+    let desc = crate::i18n::try_tr(&format!("tsec.{c}.d")).unwrap_or("").to_string();
+    (title, desc)
+}
+
+/// Categories of `tweaks` in section order.
+pub fn categories<'a>(tweaks: &[&'a Tweak]) -> Vec<&'a str> {
     let mut cats: Vec<&str> = vec![];
     for t in tweaks {
         if !cats.contains(&t.category.as_str()) {
             cats.push(&t.category);
         }
     }
-    for c in cats {
+    cats.sort_by_key(|c| CATEGORY_ORDER.iter().position(|o| o == c).unwrap_or(CATEGORY_ORDER.len()));
+    cats
+}
+
+/// Tweaks grouped by category, one titled boxed list each, in section order.
+pub fn grouped(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>) {
+    for c in categories(tweaks) {
         let ts: Vec<&Tweak> = tweaks.iter().copied().filter(|t| t.category == c).collect();
-        let name = crate::i18n::try_tr(&format!("tcat.{c}")).map(str::to_string).unwrap_or_else(|| c.to_string());
-        let g = widgets::group(&name, "");
+        let (name, desc) = section_text(c);
+        let g = widgets::group(&name, &desc);
         g.add(&list(st, ctx, &ts, mode, on_change.clone()));
         body.append(&g);
     }

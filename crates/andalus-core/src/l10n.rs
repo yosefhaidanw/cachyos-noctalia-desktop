@@ -299,10 +299,10 @@ impl Text {
             out.push_str(&rest[..p]);
             let tail = &rest[p..];
             let b = tail.as_bytes();
-            if tail.starts_with("{}") {
+            if let Some(after) = tail.strip_prefix("{}") {
                 out.push_str(args.get(next).map_or("", String::as_str));
                 next += 1;
-                rest = &tail[2..];
+                rest = after;
             } else if b.len() >= 3 && (b'1'..=b'9').contains(&b[1]) && b[2] == b'}' {
                 out.push_str(args.get((b[1] - b'1') as usize).map_or("", String::as_str));
                 rest = &tail[3..];
@@ -356,11 +356,6 @@ impl From<String> for Text {
     }
 }
 
-impl PartialEq<&str> for Text {
-    fn eq(&self, o: &&str) -> bool {
-        self.to_string() == *o
-    }
-}
 
 /// Every `t!("key", "English", …)` in the core's sources: (file, key, English template).
 #[cfg(test)]

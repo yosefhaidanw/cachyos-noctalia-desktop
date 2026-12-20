@@ -4,10 +4,18 @@
 # Thunar, Discord, btop). Needs klassy-dark first (kde-settings.sh runs klassy-settings -g).
 source "$(dirname "$0")/lib/common.sh"
 K="$DATA_HOME/icons/klassy-dark"; O="$K/andalus/scalable"
-if [ ! -f "$K/index.theme" ]; then
-  [ "$CHECK" = 1 ] && { differ "klassy-dark icon theme missing (kde-settings.sh generates it)"; finish; }
-  echo "klassy-dark not found: run klassy-settings -g first (kde-settings.sh)" >&2; exit 1
+SYS_K=/usr/share/icons/klassy-dark
+if [ ! -f "$K/index.theme" ] && [ -f "$SYS_K/index.theme" ]; then
+  # newer klassy packages ship klassy-dark system-wide: a user copy of its index.theme makes the same
+  # theme name look in ~/.local/share/icons/klassy-dark too (icon dirs are searched in every base dir)
+  if [ "$CHECK" = 1 ]; then differ "user index.theme for klassy-dark (the theme is in $SYS_K)"
+  else mkdir -p "$K"; cp "$SYS_K/index.theme" "$K/index.theme"; CHANGED=1; fi
 fi
+if [ ! -f "$K/index.theme" ] && [ ! -f "$SYS_K/index.theme" ]; then
+  [ "$CHECK" = 1 ] && { differ "klassy-dark icon theme missing (kde-settings.sh generates it)"; finish; }
+  echo "klassy-dark not found: install Klassy, or run klassy-settings -g (kde-settings.sh)" >&2; exit 1
+fi
+[ "$CHECK" = 1 ] && [ ! -f "$K/index.theme" ] && finish
 [ "$CHECK" = 1 ] || mkdir -p "$O"
 for s in "$F"/icons/overrides/*.svg; do sync_file "$s" "$O/$(basename "$s")"; done
 for n in thunar Thunar system-file-manager; do
