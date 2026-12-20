@@ -100,12 +100,12 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 
 | id | Name | Widgets |
 |---|---|---|
-| `clean` | Clean (default) | No widgets: just the wallpaper. |
-| `mond` | Mond | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). A symmetric bottom row: the media card (left), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
-| `lockscreen` | Lock Screen | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar bottom-right. Media player bottom-left, hidden when nothing plays. |
-| `clearclock` | ClearClock | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
-| `stretched` | Stretched | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
-| `music` | Music | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. No plugins. |
+| `clean` | Canvas (default) | No widgets: just the wallpaper. |
+| `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). A symmetric bottom row with both cards in the corners (as in Vantage): the media card (left), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
+| `lockscreen` | Vantage | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar in the bottom-right corner and the media card mirrored in the bottom-left one (same size, hidden when nothing plays). |
+| `clearclock` | Script | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
+| `stretched` | Signature | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
+| `music` | Resonance | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
 | `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. Plugin `yahya637/process-monitor` (top apps by CPU/RAM/GPU). |
 
@@ -297,7 +297,7 @@ Robustness:
 - Noctalia keeps desktop widgets in the GUI state file `~/.local/state/noctalia/settings.toml`,
   table `[desktop_widgets]`, and reloads it live.
 - Applying rewrites **only** `[desktop_widgets]` and the `[plugin_settings."<plugin>"]` tables
-  the layout names. Mond keeps its look in plugin settings. Everything else (wallpaper, theme,
+  the layout names. Horizon (`mond`) keeps its look in plugin settings. Everything else (wallpaper, theme,
   pinned apps) is untouched.
 - Each write is staged next to the file, checked with `noctalia config validate`, then renamed
   over it atomically. If validation fails, nothing changes.
@@ -465,8 +465,8 @@ plugin code runs at all.
 
 | Plugin | Version | Layout | Uses | Review result |
 |---|---|---|---|---|
-| `nirusaki/clearclock` | 1.2.2 | ClearClock | runs its own `render.py` (Pillow) + `fc-match` | renders the clock image into its own cache; no network |
-| `styrish/modernclock` | 1.0.2 | Mond | bundled fonts | pure UI |
+| `nirusaki/clearclock` | 1.2.2 | Script (`clearclock`) | runs its own `render.py` (Pillow) + `fc-match` | renders the clock image into its own cache; no network |
+| `styrish/modernclock` | 1.0.2 | Horizon (`mond`) | bundled fonts | pure UI |
 | `mezoahmedii/quranwidget` | 1.0.1 | Quran | HTTP GET `api.alquran.cloud` (ayah + tafsir); `xdg-open quran.com` on click | nothing personal is sent |
 | `yahya637/process-monitor` | 1.0.4 | Dashboard | runs its own `sampler.py` reading `/proc` and amdgpu sysfs | read-only sampling; kill/stop buttons need a second click |
 
@@ -498,7 +498,7 @@ Built and tested with:
 
 Other requirements:
 
-- ClearClock needs `python-pillow` (already pulled in by `kde-material-you-colors`).
+- Script (`clearclock`) needs `python-pillow` (already pulled in by `kde-material-you-colors`).
 - Fonts: Inter Display (`inter-font`) and Fira Sans Compressed (`ttf-fira-sans`), plus the fonts
   bundled with the plugins.
 - Wallpapers: put your images in `~/Pictures/Wallpapers/<Folder>/` before running the installer,

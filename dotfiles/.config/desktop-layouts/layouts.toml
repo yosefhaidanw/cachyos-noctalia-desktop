@@ -10,25 +10,25 @@ output = "auto"
 width = 0      # 0 = the monitor's logical size
 height = 0
 
-# ─────────────────────────────────────────────────────────────── 1. Clean
+# ─────────────────────────────────────────────────────────────── 1. Canvas
 [[layout]]
 id = "clean"
-name = "Clean"
-description = "No widgets — just the wallpaper"
+name = "Canvas"
+description = "Just the wallpaper, nothing on it"
 icon = "user-desktop"
 widget = []
 
-# ─────────────────────────────────────────────────────────────── 2. Mond
+# ─────────────────────────────────────────────────────────────── 2. Horizon
 [[layout]]
 id = "mond"
-name = "Mond"
-description = "Wide-spaced weekday, date and time; a sound bar between the music card and the calendar"
+name = "Horizon"
+description = "A wide-spaced weekday, date and time; sound bars between the music card and the calendar"
 icon = "preferences-desktop-font"
 plugins = ["styrish/modernclock"]   # runs only while this layout is shown
 # symmetric bottom row: music card (left) · sound bars (centre) · calendar (right).
 # The bars are drawn by Andalus Studio (src/visual.rs, style "bars"): mirrored rounded bars coloured
 # from the album art, a faint reflection and slowly falling peak caps; invisible while silent.
-visual = { style = "bars", y = 1340, width = 1000, amplitude = 230 }
+visual = { style = "bars", y = 1285, width = 1400, amplitude = 250 }
 
 [[layout.widget]]
 id = "mond"
@@ -42,19 +42,19 @@ settings = { background = false }
 [[layout.widget]]
 id = "media"
 type = "media_player"
-cx = 560
-cy = 1155
-w = 400
-h = 380
+cx = 220
+cy = 1120
+w = 380
+h = 340
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
 
 [[layout.widget]]
 id = "calendar"
 type = "calendar"
-cx = 2000
-cy = 1155
-w = 400
-h = 380
+cx = 2340
+cy = 1120
+w = 380
+h = 340
 settings = { background = true, background_opacity = 0.45, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
 
 [layout.plugin_settings."styrish/modernclock"]
@@ -74,11 +74,11 @@ time_letter_spacing = 2
 use_24_hour_format = true
 time_character = "-"
 
-# ─────────────────────────────────────────────────────────────── 3. Lock Screen
+# ─────────────────────────────────────────────────────────────── 3. Vantage
 [[layout]]
 id = "lockscreen"
-name = "Lock Screen"
-description = "Date over a big centred clock; CPU, GPU, RAM and VRAM pills; calendar"
+name = "Vantage"
+description = "Date over a big centred clock, live CPU, GPU, RAM and VRAM; music and calendar in the corners"
 icon = "preferences-desktop-screensaver"
 
 [[layout.widget]]
@@ -183,17 +183,17 @@ settings = { background = true, background_opacity = 0.45, background_radius = 2
 [[layout.widget]]
 id = "media"
 type = "media_player"
-cx = 420
-cy = 1250
-w = 620
-h = 150
+cx = 220
+cy = 1120
+w = 380
+h = 340
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
 
-# ─────────────────────────────────────────────────────────────── 4. ClearClock
+# ─────────────────────────────────────────────────────────────── 4. Script
 [[layout]]
 id = "clearclock"
-name = "ClearClock"
-description = "Bold clock with a hand-written weekday across it"
+name = "Script"
+description = "A bold clock with a hand-written weekday across it"
 icon = "preferences-system-time"
 plugins = ["nirusaki/clearclock"]   # runs only while this layout is shown
 
@@ -215,10 +215,10 @@ w = 640
 h = 140
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
 
-# ─────────────────────────────────────────────────────────────── 5. Stretched
+# ─────────────────────────────────────────────────────────────── 5. Signature
 [[layout]]
 id = "stretched"
-name = "Stretched"
+name = "Signature"
 description = "A giant hand-signed clock with soft depth, the date in a fine serif underneath"
 icon = "preferences-system-time"
 
@@ -250,10 +250,10 @@ w = 1000
 h = 64
 settings = { background = false, clock_style = "digital", format = "{:%A   ·   %d %B %Y}", color = "#F6EFE4", font_family = "Noto Serif Display Light", shadow = true }
 
-# ─────────────────────────────────────────────────────────────── 6. Music
+# ─────────────────────────────────────────────────────────────── 6. Resonance
 [[layout]]
 id = "music"
-name = "Music"
+name = "Resonance"
 description = "A liquid-glass clock over an album-art glow, with silk lines that ripple with the sound"
 icon = "audio-x-generic"
 # drawn entirely by Andalus Studio (src/visual.rs, src/glassclock.rs): a liquid-glass 3D clock with

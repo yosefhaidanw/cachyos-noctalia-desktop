@@ -17,6 +17,7 @@ Writes:
 Run in the desktop session with nothing playing (media widgets would show the track) and do not
 touch the mouse for ~1 minute. Afterwards the wallpaper, layout and windows are restored.
 Usage: capture-layout-previews.py [--repo] [id ...]
+       capture-layout-previews.py --compose   (repo overlays + docs images from the current overlays)
 Needs: python-pillow, python-numpy, spectacle, andalus-studio.
 """
 import os
@@ -100,8 +101,12 @@ def main():
     to_repo = "--repo" in sys.argv
     doc = tomllib.load(open(LAYOUTS, "rb"))
     ids = args or [l["id"] for l in doc["layout"]]
-    sw, sh = int(doc.get("width", 2560)), int(doc.get("height", 1440))
+    # width/height 0 = "the monitor's size" (output = "auto"); the mattes only need to cover it
+    sw, sh = int(doc.get("width") or 0) or 2560, int(doc.get("height") or 0) or 1440
     OUT.mkdir(parents=True, exist_ok=True)
+    if "--compose" in sys.argv:  # only rebuild the repo copies and docs images from the overlays
+        compose(doc, run("noctalia", "msg", "wallpaper-get", check=False))
+        return
     tmp = Path(tempfile.mkdtemp(prefix="andalus-capture-"))
     black, white = tmp / "black.png", tmp / "white.png"
     Image.new("RGB", (sw, sh), (0, 0, 0)).save(black)
@@ -135,6 +140,12 @@ def main():
         tmp.rmdir()
 
     if to_repo:
+        compose(doc, wall)
+    print(f"overlays in {OUT}")
+
+
+def compose(doc, wall):
+    if True:
         repo_ov = REPO / "dotfiles/.local/share/andalus-studio/overlays"
         docs = REPO / "docs/images/layouts"
         repo_ov.mkdir(parents=True, exist_ok=True)
@@ -167,7 +178,6 @@ def main():
             sheet.paste(img.resize((tw, th), Image.LANCZOS), (x, y))
             d.text((x + tw // 2, y + th + 18), name, fill=(230, 230, 230), font=font, anchor="mm")
         sheet.save(docs / "overview.jpg", quality=85)
-    print(f"overlays in {OUT}")
 
 
 if __name__ == "__main__":

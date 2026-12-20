@@ -114,6 +114,10 @@ pub fn set_wallpaper(path: &Path) -> bool {
     };
     if ok {
         remember(path);
+        if available() {
+            let p = path.to_path_buf();
+            std::thread::spawn(move || crate::preview::warm(&p));
+        }
     }
     if ok && crate::settings::load().lockscreen_follows && have("kwriteconfig6") {
         set_lockscreen_wallpaper(path);

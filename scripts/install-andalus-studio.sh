@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Andalus Studio: build the Rust app (apps/andalus-studio), install it with its launchers, systemd user unit,
 # layouts and their widget overlays, fit the layouts to this monitor, enable the reviewed Noctalia
-# plugins once, index the wallpaper library and apply the default layout (Clean).
+# plugins once, index the wallpaper library and apply the default layout (Canvas).
 # Needs: sudo pacman -S --needed base-devel rust gtk4 gtk4-layer-shell pipewire-audio inter-font noto-fonts
 # Optional: Noctalia (desktop layouts and widgets), libnotify. Works on layer-shell compositors (KDE, Hyprland, Sway, niri).
 # Run as the desktop user, NOT root. Then: python3 scripts/apply-shortcuts.py (Win+Alt+W / Win+Alt+L).
@@ -76,7 +76,7 @@ unchanged() {  # 0 = same as reviewed, 1 = changed, 2 = cannot tell yet (source 
   sleep 5
 done
 
-# 5. Display fonts of the layouts (Smooch, SIL OFL; Stretched) + a fontconfig rule so the clock
+# 5. Display fonts of the layouts (Smooch, SIL OFL; Signature) + a fontconfig rule so the clock
 #    widget's bold request does not thicken thin/script faces (docs/09)
 mkdir -p "$HOME/.local/share/fonts/andalus" "$HOME/.config/fontconfig/conf.d"
 install -m644 "$here"/dotfiles/.local/share/fonts/andalus/* "$HOME/.local/share/fonts/andalus/"
@@ -102,7 +102,7 @@ fi
 cp "$HOME/.local/state/noctalia/settings.toml" "$bk/" 2>/dev/null || true
 "$HOME/.local/bin/andalus-studio" index
 sleep 2
-if [ $noc = 1 ]; then "$HOME/.local/bin/andalus-studio" layout set clean || echo "  warning: could not apply the Clean layout"; fi
+if [ $noc = 1 ]; then "$HOME/.local/bin/andalus-studio" layout set clean || echo "  warning: could not apply the Canvas layout"; fi
 systemctl --user daemon-reload
 systemctl --user enable andalus-studio.service >/dev/null 2>&1
 systemctl --user restart andalus-studio.service

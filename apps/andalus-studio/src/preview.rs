@@ -44,6 +44,15 @@ fn blend(base: &mut RgbaImage, over: &RgbaImage) {
     }
 }
 
+/// Build the layout cards for a new wallpaper in the background (call from a worker thread), so
+/// the first Layouts open after a change does not composite eight cards on the UI thread.
+pub fn warm(wall: &Path) {
+    let Ok(doc) = crate::layouts::load() else { return };
+    let ids: Vec<String> = doc.layouts.iter().map(|l| l.id.clone()).collect();
+    let (walls, _) = crate::library::load();
+    let _ = cards(&ids, Some(wall), &walls);
+}
+
 /// One card per layout id: composited when an overlay exists, else the static preview (or none).
 pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Option<PathBuf>> {
     let src = wall.map(|w| wallpaper_source(w, walls));

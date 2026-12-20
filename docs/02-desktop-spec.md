@@ -40,11 +40,13 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
   `group_by_app = true`, `show_app_name = true`.
 - Dock: off. Noctalia lock screen: off (Plasma's is used). Telemetry: off.
 - Desktop widgets (Noctalia, stored in `~/.local/state/noctalia/settings.toml` so the GUI editor can
-  move/resize/edit them; widgets written in config.toml are NOT editable). Default: **Clean** (no
+  move/resize/edit them; widgets written in config.toml are NOT editable). Default: **Canvas** (`clean`, no
   widgets). Eight **desktop layouts** are picked in **Andalus Studio** with **Win+Alt+L** (cards
-  show each layout over the current wallpaper): Clean, Lock Screen (date over a big Inter Display
-  clock, labelled CPU/GPU/RAM/VRAM pills, glass calendar, media player), ClearClock, Mond,
-  Stretched (hand-signed Smooch clock with depth), Music ("Aura + Silk": an album-art glow and silk lines that ripple with the sound, drawn by Andalus Studio), Quran, Dashboard — full
+  show each layout over the current wallpaper): Canvas (nothing), Horizon (Mond-style spaced weekday,
+  sound bars between corner cards), Vantage (date over a big Inter Display clock, labelled
+  CPU/GPU/RAM/VRAM pills, media and calendar in the corners), Script, Signature (hand-signed
+  Smooch clock with depth), Resonance (liquid-glass clock, album-art glow, silk lines that ripple
+  with the sound, drawn by Andalus Studio), Quran, Dashboard — full
   definition, plugins and review in `docs/09-andalus-studio.md`.
 - Wallpaper changes are animated by Andalus Studio (random effect each time; Enter in the picker
   makes the card grow into the wallpaper; hold P to peek) and can happen automatically (timer /
