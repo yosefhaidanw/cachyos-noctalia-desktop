@@ -79,7 +79,7 @@ const PROTECTED: &[&str] = &[
     "plasma-desktop", "kwin", "sddm", "plasma-login", "plasmalogin", "chwd", "mesa", "andalus-studio",
 ];
 
-fn protected(pkg: &str) -> bool {
+pub fn protected(pkg: &str) -> bool {
     PROTECTED.contains(&pkg) || pkg == "linux" || (pkg.starts_with("linux-") && !pkg.starts_with("linux-tools"))
         || pkg.starts_with("nvidia") || pkg.starts_with("amd-ucode") || pkg.starts_with("intel-ucode")
 }

@@ -71,6 +71,13 @@ pub enum Action {
     DefaultApp { desktop: String, mime: String },
     /// turn the ufw firewall on (default policy: deny incoming, allow outgoing)
     UfwEnable,
+    /// CachyOS driver profiles for the detected hardware (`chwd --autoconfigure`)
+    Drivers,
+    /// remove orphaned packages (installed as dependencies, no longer needed; never protected ones)
+    RemoveOrphans,
+    /// a desktop task: `data/tasks/<script>` run once as the user (again when the script changes).
+    /// Tasks get `ANDALUS_FILES` (the data root with dotfiles/, system/, ...) in their environment.
+    Task { script: String },
     /// ufw: allow `ports` (e.g. "53317", "1714:1764") from the local network or a CIDR
     UfwAllow {
         ports: String,
@@ -162,6 +169,49 @@ pub fn with_apps(mut tweaks: Vec<Tweak>, cat: &crate::catalog::Catalog) -> Vec<T
     tweaks
 }
 
+/// Profile names in a chwd table (first cell of each row, header skipped).
+fn chwd_names(t: &str) -> Vec<String> {
+    t.lines()
+        .filter_map(|l| l.strip_prefix('│'))
+        .filter_map(|l| l.split('┆').next())
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty() && c != "Name")
+        .collect()
+}
+
+/// The highest-priority profile per device in `chwd --list` (the first row after each device).
+/// The generic `fallback` profile alone never counts as missing.
+fn chwd_best(t: &str) -> Vec<String> {
+    let mut v = vec![];
+    let mut want = false;
+    for l in t.lines() {
+        if l.starts_with('>') {
+            want = true;
+        } else if want {
+            if let Some(n) = chwd_names(l).into_iter().next() {
+                if n != "fallback" && !v.contains(&n) {
+                    v.push(n);
+                }
+                want = false;
+            }
+        }
+    }
+    v
+}
+
+pub fn task_hash(b: &[u8]) -> String {
+    format!("{:016x}", b.iter().fold(0xcbf29ce484222325u64, |h, &x| (h ^ x as u64).wrapping_mul(0x100000001b3)))
+}
+
+pub fn task_marker(script: &str) -> PathBuf {
+    crate::state::dir().join("tasks").join(format!("{script}.done"))
+}
+
+/// Task scripts: a plain file name in data/tasks (no path).
+pub fn valid_task(script: &str) -> bool {
+    !script.is_empty() && script.len() <= 64 && script.ends_with(".sh") && script.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) && !script.starts_with('.')
+}
+
 pub fn source_path(source: &str) -> PathBuf {
     data::files_root().join(source)
 }
@@ -177,7 +227,8 @@ impl Action {
     pub fn needs_root(&self) -> bool {
         match self {
             Action::Packages { .. } | Action::PowerProfile { .. } | Action::UfwAllow { .. } | Action::GroupAdd { .. } | Action::UfwEnable => true,
-            Action::DefaultApp { .. } => false,
+            Action::DefaultApp { .. } | Action::Task { .. } => false,
+            Action::Drivers | Action::RemoveOrphans => true,
             Action::Service { user, .. } => !user,
             Action::File { path, .. } => !path.starts_with("~/"),
             Action::Kconfig { .. } => false,
@@ -213,6 +264,9 @@ impl Action {
             Action::GroupAdd { group } => format!("add you to the '{group}' group (takes effect at the next login)"),
             Action::DefaultApp { desktop, mime } => format!("default app for {mime}: {desktop}"),
             Action::UfwEnable => "firewall on (deny incoming by default)".into(),
+            Action::Drivers => "drivers: chwd --autoconfigure".into(),
+            Action::RemoveOrphans => "remove orphaned packages".into(),
+            Action::Task { script } => format!("desktop task {script}"),
             Action::UfwAllow { ports, proto, from, comment } => {
                 let c = if comment.is_empty() { String::new() } else { format!("  ({comment})") };
                 format!("firewall: allow {proto} {ports} from {from}{c}")
@@ -294,6 +348,30 @@ impl Action {
                 Some(v) => Check::Needed(format!("{} (now: {})", self.describe(), if v.trim().is_empty() { "none" } else { v.trim() })),
                 None => Check::Unknown("xdg-mime is not available".into()),
             },
+            Action::Drivers => match (output("chwd", &["--list"], 15), output("chwd", &["--list-installed"], 15)) {
+                (Some(avail), Some(inst)) => {
+                    let installed = chwd_names(&inst);
+                    let missing: Vec<String> = chwd_best(&avail).into_iter().filter(|p| !installed.contains(p)).collect();
+                    if missing.is_empty() { Check::Ok } else { Check::Needed(format!("chwd profile(s) {}", missing.join(", "))) }
+                }
+                _ => Check::Unknown("chwd is not available (not CachyOS?)".into()),
+            },
+            Action::RemoveOrphans => match output("pacman", &["-Qdtq"], 15) {
+                Some(o) => {
+                    let v: Vec<&str> = o.split_whitespace().filter(|p| !crate::job::protected(p)).collect();
+                    if v.is_empty() { Check::Ok } else { Check::Needed(format!("remove {} orphan(s): {}", v.len(), v.join(" "))) }
+                }
+                // pacman -Qdtq exits 1 when there are none
+                None => Check::Ok,
+            },
+            Action::Task { script } => {
+                let p = data::dir().join("tasks").join(script);
+                match std::fs::read(&p) {
+                    Ok(b) if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,
+                    Ok(_) => Check::Needed(self.describe()),
+                    Err(e) => Check::Unknown(format!("{}: {e}", p.display())),
+                }
+            }
             Action::UfwEnable => match std::fs::read_to_string("/etc/ufw/ufw.conf") {
                 Ok(t) if t.lines().any(|l| l.trim() == "ENABLED=yes") => Check::Ok,
                 Ok(_) => Check::Needed(self.describe()),
@@ -353,6 +431,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn chwd_tables() {
+        let list = "> 0000:03:00.0 (0300:1002:7550) VGA compatible controller AMD:\n\n╭──────────┬──────────╮\n│ Name     ┆ Priority │\n╞══════════╪══════════╡\n│ amd      ┆ 4        │\n├╌╌╌╌╌╌╌╌╌╌┼╌╌╌╌╌╌╌╌╌╌┤\n│ fallback ┆ 3        │\n╰──────────┴──────────╯\n";
+        assert_eq!(chwd_best(list), vec!["amd"]);
+        let inst = "> Installed profiles:\n\n╭──────┬──────────╮\n│ Name ┆ Priority │\n╞══════╪══════════╡\n│ amd  ┆ 4        │\n╰──────┴──────────╯\n";
+        assert_eq!(chwd_names(inst), vec!["amd"]);
+        assert!(valid_task("restore-dotfiles.sh") && !valid_task("../x.sh") && !valid_task("a/b.sh") && !valid_task("x") && !valid_task(".x.sh"));
     }
 
     #[test]

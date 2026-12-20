@@ -252,6 +252,12 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                                 plan.remove.push(Removal { package: r.clone(), reason: format!("tweak {}", t.id) });
                             }
                         }
+                    } else if let crate::tweaks::Action::RemoveOrphans = a {
+                        for r in crate::system::output("pacman", &["-Qdtq"], 15).unwrap_or_default().split_whitespace() {
+                            if !crate::job::protected(r) && !plan.remove.iter().any(|x| x.package == r) {
+                                plan.remove.push(Removal { package: r.to_string(), reason: "orphan (no longer needed)".into() });
+                            }
+                        }
                     } else {
                         idx.push(i);
                     }

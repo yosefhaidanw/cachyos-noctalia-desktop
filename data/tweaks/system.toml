@@ -109,3 +109,21 @@ notes = "Shields Aggressive, Privacy Badger and Consent-O-Matic are profile sett
 type = "file"
 path = "/etc/brave/policies/managed/andalus-brave.json"
 source = "brave/policies/andalus-brave.json"
+
+[[tweak]]
+id = "drivers"
+name = "Drivers for this hardware"
+description = "CachyOS chwd picks and installs the driver profile for the detected GPU (AMD, NVIDIA, Intel), as CachyOS Hello does."
+category = "hardware"
+risk = ["root", "package"]
+[[tweak.action]]
+type = "drivers"
+
+[[tweak]]
+id = "remove-orphans"
+name = "Remove orphaned packages"
+description = "Packages that were installed as dependencies and are no longer needed by anything (pacman -Qdt). System packages are never removed."
+category = "cleanup"
+risk = ["root", "removal"]
+[[tweak.action]]
+type = "remove_orphans"

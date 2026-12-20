@@ -86,12 +86,14 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 Action::PowerProfile { profile } => ops.push(RootOp::PowerProfile { profile: profile.clone() }),
                 Action::GroupAdd { group } => ops.push(RootOp::GroupAdd { group: group.clone() }),
                 Action::UfwEnable => ops.push(RootOp::UfwEnable),
+                Action::Drivers => ops.push(RootOp::Drivers),
+                Action::RemoveOrphans => {} // merged into the removals by the plan
                 Action::UfwAllow { ports, proto, from, comment } => match resolve_from(from, &lan) {
                     Some(f) => ops.push(RootOp::UfwAllow { ports: ports.clone(), proto: proto.clone(), from: f, comment: comment.clone() }),
                     None => w.notes.push(format!("{}: no local network found for the firewall rule {ports}", t.id)),
                 },
                 Action::Packages { .. } => {} // merged into the transactions by the plan
-                Action::Kconfig { .. } | Action::DefaultApp { .. } => {}
+                Action::Kconfig { .. } | Action::DefaultApp { .. } | Action::Task { .. } => {}
             }
         }
     }
@@ -268,6 +270,29 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             journal(&Entry { run: run.into(), time: now(), kind: "default_app".into(), key: mime.clone(), before });
             status_ok("xdg-mime", &["default".into(), desktop.clone(), mime.clone()])
         }
+        Action::Task { script } => {
+            if !crate::tweaks::valid_task(script) {
+                return Err(format!("invalid task name {script:?}"));
+            }
+            let p = data::dir().join("tasks").join(script);
+            let body = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            journal(&Entry { run: run.into(), time: now(), kind: "task".into(), key: script.clone(), before: None });
+            let st = Command::new("bash")
+                .arg(&p)
+                .env("ANDALUS_FILES", data::files_root())
+                .env("ANDALUS_DATA", data::dir())
+                .stdin(Stdio::null())
+                .status()
+                .map_err(|e| format!("bash: {e}"))?;
+            if !st.success() {
+                return Err(format!("{script} failed ({st})"));
+            }
+            let m = crate::tweaks::task_marker(script);
+            if let Some(d) = m.parent() {
+                let _ = std::fs::create_dir_all(d);
+            }
+            std::fs::write(&m, crate::tweaks::task_hash(&body)).map_err(|e| e.to_string())
+        }
         other => Err(format!("not a user action: {}", other.describe())),
     }
 }
@@ -337,6 +362,7 @@ pub fn plan_undo(run: &str) -> Undo {
             }
             "packages" => not.push(format!("installed packages stay (remove them with pacman if wanted): {}", e.key)),
             "group" => not.push(format!("group membership stays: {}", e.key)),
+            "task" => not.push(format!("desktop task {} is not undone automatically (its own backups are in ~/.local/state)", e.key)),
             _ => user.push(e.clone()),
         }
     }
