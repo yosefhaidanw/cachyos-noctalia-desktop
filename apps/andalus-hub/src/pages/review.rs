@@ -112,7 +112,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         let pk_add = plan.pacman.len() + plan.aur.len() + plan.flatpak.len();
         let row = widgets::stats(&[
             (plan.apps.len().to_string(), tr("rev.s_apps")),
-            (widgets::ltr(&format!("+{pk_add}  −{}", plan.remove.len())), tr("rev.s_packages")),
+            (format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")),
             (plan.tweaks.len().to_string(), tr("rev.s_settings")),
             // paru asks again (sudo, in its terminal) for the AUR builds
             ((if plan.paru_asks_password() && !st.ch.borrow().skip_aur {
