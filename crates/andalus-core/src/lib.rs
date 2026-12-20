@@ -5,10 +5,21 @@
 //! read-only `check`), a probe of the installed system, and the [`plan::Plan`] that turns a
 //! profile into the list of changes that would be needed. Changes are made later by the restricted
 //! root helper (phase 3); nothing in this crate writes outside `~/.local/state/andalus`.
+/// `t!("key", "English {} template", arg, …)`: an engine text ([`l10n::Text`]) whose template
+/// `template.<key>` the translation files may translate; each argument is anything that converts
+/// into an [`l10n::Arg`] (strings and numbers become [`l10n::Arg::Code`]).
+#[macro_export]
+macro_rules! t {
+    ($key:literal, $en:literal $(, $arg:expr)* $(,)?) => {
+        $crate::l10n::Text { key: $key, en: $en, args: vec![$($crate::l10n::Arg::from($arg)),*] }
+    };
+}
+
 pub mod apply;
 pub mod catalog;
 pub mod data;
 pub mod job;
+pub mod l10n;
 pub mod plan;
 pub mod profile;
 pub mod state;

@@ -146,7 +146,7 @@ pub fn tweaks(st: &Rc<Studio>) -> gtk::Widget {
     sc.upcast()
 }
 
-fn kind_name(k: &str) -> &'static str {
+pub(crate) fn kind_name(k: &str) -> &'static str {
     match k {
         "service" | "user_service" => tr("hist.k_service"),
         "file" | "user_file" => tr("hist.k_file"),
@@ -169,12 +169,12 @@ fn confirm_undo(st: &Rc<Studio>, run: String) {
     st.spawn(async move {
         let r = run.clone();
         let u = engine::bg(move || apply::plan_undo(&r)).await;
-        let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("• {}", widgets::ltr(&o.describe()))).collect();
+        let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("• {}", crate::i18n::tx(&o.text()))).collect();
         lines.extend(u.user.iter().map(|e| format!("• {} {} → {}", kind_name(&e.kind), widgets::ltr(&e.key), widgets::ltr(e.before.as_deref().unwrap_or("–")))));
         let nothing = u.job.ops.is_empty() && u.user.is_empty();
         let mut body = if nothing { tr("hist.undo_nothing").to_string() } else { lines.join("\n") };
         if !u.not_undone.is_empty() {
-            body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("· {}", widgets::ltr(n))).collect::<Vec<_>>().join("\n")));
+            body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("· {}", crate::i18n::tx(n))).collect::<Vec<_>>().join("\n")));
         }
         if !u.job.ops.is_empty() {
             body.push_str(&format!("\n\n{}", tr("rev.confirm_pw")));
@@ -308,14 +308,17 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
         if let Some(p) = crate::config::last_profile() {
             list.push((p.name.clone(), p, true, false));
         }
-        for (id, p) in Profile::builtin() {
-            let name = if p.name.is_empty() { id } else { p.name.clone() };
+        let lang = crate::i18n::lang();
+        for (id, mut p) in Profile::builtin() {
+            let name = if p.name.is_empty() { id.clone() } else { p.name_in(&id, lang).to_string() };
+            // shown translated; the profile itself keeps its English name (it names the snapshot)
+            p.description = p.description_in(&id, lang).to_string();
             list.push((name, p, false, false));
         }
         for pid in ["essentials", "gamer", "creator"] {
             if let Some(pr) = ctx.cat.preset(pid) {
-                let name = crate::i18n::try_tr(&format!("preset.{pid}")).unwrap_or(&pr.name).to_string();
-                list.push((name, Profile { name: pr.name.clone(), description: pr.description.clone(), presets: vec![pid.into()], ..Default::default() }, false, true));
+                let name = crate::i18n::try_tr(&format!("preset.{pid}")).unwrap_or(pr.name_in(lang)).to_string();
+                list.push((name, Profile { name: pr.name.clone(), description: pr.description_in(lang).to_string(), presets: vec![pid.into()], ..Default::default() }, false, true));
             }
         }
         let g = widgets::group(tr("prof.known"), tr("prof.known_d"));

@@ -1,0 +1,141 @@
+# Arabic: tweaks of data/tweaks/{system,gaming,desktop}.toml (name, description, notes).
+
+# ------------------------------------------------------------------ system
+[tweak.keyd-win-search]
+name = "مفتاح Win يفتح البحث"
+description = "نقرة واحدة على مفتاح Win تفتح بحث Noctalia؛ وتبقى اختصارات Win مع المفاتيح الأخرى والضغط المطوّل على Win تعمل كما هي (keyd)."
+notes = "جزء من سطح مكتب أندلس: البحث الذي يفتحه هو بحث Noctalia ‏(Win+S). النقرة الأطول من 300 ms ‏(Win مع السحب، أو Win مضغوطًا) لا تفتحه."
+
+[tweak.performance-power]
+name = "وضع الأداء للطاقة"
+description = "يعمل المعالج وبطاقة الرسوميات في وضع الأداء، حتى بعد إعادة التشغيل. للحواسيب المكتبية فقط: تبقى الحواسيب المحمولة على الوضع المتوازن."
+notes = "يحفظ power-profiles-daemon الاختيار في ملف حالته؛ وتفعيل الخدمة يطبّقه عند الإقلاع، قبل أن يطلب أي سطح مكتب غيره."
+
+[tweak.cachyos-services]
+name = "خدمة أولويات العمليات والجدولة"
+description = "يمنح ananicy-cpp الألعاب وتطبيقات سطح المكتب أولوية على أعمال الخلفية؛ ويكون scx_loader جاهزًا لجدولة المعالج sched-ext التي تختارها في CachyOS Kernel Manager."
+notes = "تفعيل scx_loader لا يشغّل جدولة بنفسه: يشغّل ما عُيّن default_sched في إعداده (CachyOS Kernel Manager > sched-ext). يترك أندلس هذا الاختيار لـ Kernel Manager. وفق ويكي CachyOS: يعمل ananicy-cpp عادةً جيدًا مع جداول sched-ext؛ أوقفه أولًا إن لاحظت تجمّدًا، ولا تجمعه مع GameMode."
+
+[tweak.firewall-lan-sharing]
+name = "تشغيل الجدار الناري مع السماح بالمشاركة المحلية"
+description = "يمنع ufw الاتصالات الواردة، ويبقى LocalSend وKDE Connect (إن كانا مثبّتين) متاحين من شبكتك المحلية فقط."
+notes = "المنافذ: LocalSend ‏53317، وKDE Connect ‏1714-1764، تُفتح للشبكة التي يتصل بها هذا الحاسوب فقط، وفقط حين يكون التطبيق مثبّتًا. التراجع يحذف القواعد ويطفئ الجدار الناري من جديد إن كان مطفأً من قبل."
+
+[tweak.bluetooth]
+name = "تشغيل البلوتوث عند الإقلاع"
+description = "تبدأ خدمة البلوتوث مع الإقلاع، فتتصل السماعات وأذرع التحكم والفأرات تلقائيًا."
+
+[tweak.gpu-control-lact]
+name = "خدمة التحكم في بطاقة الرسوميات (LACT)"
+description = "تشغيل خدمة LACT لتتمكن من ضبط ترددات البطاقة ومراوحها وحدود طاقتها من تطبيقه."
+
+[tweak.brave-debloat]
+name = "Brave: نظيف ومحصّن"
+description = "سياسة للمتصفح: بلا Rewards وWallet وVPN وLeo وNews؛ مع Global Privacy Control وDe-AMP وHTTPS متى توفّر، وحجب ملفات تعريف الارتباط من الأطراف الخارجية، وWhatsApp كتطبيق. سيعرض Brave بعدها «Managed by your organization»: وهي هذه السياسة."
+notes = "يعرض Brave بعدها «Managed by your organization» في قائمته وإعداداته: وهي هذه السياسة (‎/etc/brave/policies/managed/andalus-brave.json)، لا جهة عمل. ترقية HTTPS على المستوى القياسي (صفحات HTTP مثل صفحة الموجّه تبقى تفتح). أما Shields في الوضع الصارم وPrivacy Badger وConsent-O-Matic فإعدادات الملف الشخصي للمتصفح: الإعداد brave-user."
+
+[tweak.drivers]
+name = "تعريفات هذا العتاد"
+description = "تختار أداة chwd في CachyOS ملف التعريفات المناسب لبطاقة الرسوميات المكتشفة (AMD أو NVIDIA أو Intel) وتثبّته، كما يفعل CachyOS Hello."
+notes = "لـ CachyOS فقط. يعمل بعد التحديث الكامل للنظام. التراجع يُبقي ملفات التعريفات مثبّتة (أزل أحدها بـ chwd -r <profile>)."
+
+[tweak.remove-orphans]
+name = "إزالة الحزم اليتيمة"
+description = "حزم ثُبّتت كاعتماديات ولم يعد يحتاجها شيء (pacman -Qdt). حزم النظام الأساسية لا تُزال أبدًا."
+notes = "معطّل افتراضيًا. يعرض السجل ما أُزيل، مع أمر pacman -S لإعادة تثبيته."
+
+[tweak.hello-autostart-off]
+name = "CachyOS Hello: لا يُفتح عند كل تسجيل دخول"
+description = "يتوقف CachyOS Hello عن الظهور عند تسجيل الدخول (عبر مفتاحه «Launch at start»). يبقى التطبيق مثبّتًا وفي القائمة."
+
+# ------------------------------------------------------------------ gaming
+[tweak.ntsync]
+name = "NTSync لـ Wine وProton"
+description = "تحميل وحدة النواة ntsync عند الإقلاع، لتستخدم ألعاب Wine وProton مزامنة NT من النواة (أسرع وتقطّع أقل)."
+notes = "CachyOS يحمّلها أصلًا (الحزمة cachyos-settings تضع ‎/usr/lib/modules-load.d/ntsync.conf)، فتُعدّ هناك مطبّقة؛ وntsync-autoload (من extra) يفعل الشيء نفسه على Arch العادي. للتحقق: ls /dev/ntsync. ويستخدمها Proton-CachyOS افتراضيًا (PROTON_NO_NTSYNC=1 يعطّلها)."
+
+[tweak.mangohud-config]
+name = "تخطيط طبقة MangoHud"
+description = "طبقة MangoHud مدمجة (الإطارات وزمن الإطار وحِمل المعالج والبطاقة وحرارتهما والذاكرة وذاكرة الفيديو)؛ يُظهرها الاختصار Right Shift+F12 ويخفيها."
+notes = "في Steam: Properties ثم Launch options: ‏game-performance mangohud %command% ‏(game-performance هو غلاف وضع الأداء في CachyOS)."
+
+[tweak.gamemode-group]
+name = "GameMode دون طلب كلمة المرور"
+description = "إضافتك إلى المجموعة gamemode، ليتمكن GameMode من تبديل حاكم المعالج وترددات البطاقة للعبة دون أن يطلب كلمة المرور. فقط حين يكون ananicy-cpp متوقفًا."
+notes = "وفق ويكي CachyOS: يغيّر GameMode وananicy-cpp كلاهما أولويات العمليات وقد يتعارضان؛ فمع تشغيل ananicy-cpp (الافتراضي في CachyOS) استخدم game-performance في خيارات التشغيل بدلًا منه. ومع إيقافه استخدم gamemoderun %command%. ويأتي gamemode بقاعدة polkit للمجموعة gamemode ‏(‎/usr/share/polkit-1/rules.d/gamemode.rules)."
+
+# ------------------------------------------------------------------ desktop
+[tweak.kde-look]
+name = "مظهر Darkly"
+description = "نمط التطبيقات Darkly وسمة Plasma، وأيقونات Klassy، وGhostty طرفيةً، وإيقاف إشعارات الشاشة (OSD)، وزوايا Darkly وشفافيته."
+
+[tweak.kde-fonts]
+name = "خطا Inter وJetBrains Mono"
+description = "Inter للواجهة، وJetBrains Mono Nerd Font للشيفرة والطرفيات."
+
+[tweak.kwin-effects]
+name = "مؤثرات KWin"
+description = "تمويه وتباين خلف الأسطح الشفافة، وتصغير «المصباح السحري»، وWin+D يصغّر كل النوافذ (مع إبقاء Noctalia)."
+
+[tweak.window-decoration]
+name = "إطارات النوافذ من Klassy"
+description = "أشرطة عناوين Klassy بلا حدود؛ القائمة على اليسار، وأزرار التصغير والتكبير والإغلاق على اليمين."
+
+[tweak.andalus-desktop]
+name = "تجربة سطح مكتب أندلس"
+description = "KDE Plasma مع Noctalia مُعدّان كما في الحاسوب المرجعي: الواجهة والسمات والأيقونات والخطوط واختصارات بطراز Windows والقوائم والتطبيقات الافتراضية وأندلس ستوديو."
+notes = "ينفّذ بالترتيب: dotfiles وnoctalia وwin11-icons (يتحقق من سمة أيقونات Win11 من تطبيق الكتالوج، AUR) وkde-settings وicon-overrides وlauncher-entries وdefault-apps وandalus-desktop وshortcuts وdesktop-menu (يزيل لوحات Plasma ويعيد تشغيل plasmashell). الملفات المستبدلة تُحفظ احتياطيًا في ‎~/Backups/andalus-<task>-<time>/‎. يجلب من الكتالوج Klassy وDarkly وKDE Material You Colors وWin11 Icon Theme (من AUR عبر paru) وBibata. يتضمن keyd-win-search (نقرة Win المفردة تفتح البحث). سجّل الخروج ثم الدخول مرة واحدة بعد ذلك."
+
+[tweak.andalus-wallpapers]
+name = "مجموعة خلفيات أندلس (تنزيل 1.4 GB)"
+description = "نحو 640 خلفية منتقاة في ‎~/Pictures/Wallpapers ‏(13 فئة مع أندلس والفضاء وغيرها، مع ذكر المصادر). تنزيل كبير: نحو 1.4 GB."
+notes = "المصادر: dharmx/walls وD3Ext/aesthetic-wallpapers وWikimedia Commons وESA وESO وNASA ‏(data/wallpapers/extra-sources.tsv). لا يُعاد تنزيل إلا الصور الناقصة."
+
+[tweak.noctalia-shell]
+name = "واجهة Noctalia"
+description = "Noctalia فوق Plasma بإعدادات أندلس (ألوان من الخلفية، ولوحات زجاجية، وشريط مهام عائم)، تبدأ مع الجلسة."
+
+[tweak.desktop-dotfiles]
+name = "إعدادات التطبيقات (GTK وGhostty وfish وThunar)"
+description = "أزرار نوافذ GTK، وGhostty، وfish مع starship، وقاعدة الخط العربي، وإجراءات Thunar وإعداداته، وألوان Material You، وسكربتات الصيانة."
+
+[tweak.kde-settings]
+name = "مظهر KDE وخطوطه والإدخال"
+description = "نمط Darkly، وأشرطة عناوين Klassy بطراز Win11، وخطا Inter وJetBrains Mono، ومؤشر Bibata، والتمويه، وتخطيطا لوحة المفاتيح us وara، وتطبيقات GTK بمظهر متناسق."
+notes = "يشمل إعدادات kde-look وkde-fonts وkwin-effects وwindow-decoration كلها."
+
+[tweak.win11-icons]
+name = "سمة أيقونات Win11"
+description = "يتحقق من تثبيت سمة أيقونات Win11 (تطبيق الكتالوج Win11 Icon Theme، من AUR)؛ وعليها تُبنى سمات أيقونات Klassy."
+
+[tweak.icon-overrides]
+name = "أيقونات بديلة للتطبيقات"
+description = "أيقونة مستكشف Windows 11 لـ Thunar، وأيقونتا Discord وbtop، فوق سمة الأيقونات klassy-dark."
+
+[tweak.windows-shortcuts]
+name = "اختصارات بطراز Windows"
+description = "Win+E للملفات، وWin+S للبحث، وWin+A/N/V/X للوحات، وWin+D، وWin مع الأسهم، وCtrl+Shift+Esc، وPrint، وWin+Alt+W/L/B لأندلس ستوديو."
+notes = "تُطبَّق عبر خدمة الاختصارات في KDE، فتحتاج جلسة Plasma. أما النقرة المفردة على Win (البحث) فهي إعداد keyd-win-search."
+
+[tweak.desktop-menu]
+name = "بلا لوحة Plasma، وقائمة سطح مكتب نظيفة"
+description = "إزالة لوحات Plasma (يحل محلها شريط مهام Noctalia)، وإزالة عناصر Plasma من قائمة النقر بالزر الأيمن على سطح المكتب."
+notes = "يعيد تشغيل plasmashell. يُحفظ ملف التخطيط احتياطيًا أولًا."
+
+[tweak.launcher-cleanup]
+name = "مشغّل تطبيقات مرتّب"
+description = "إخفاء أدوات المطوّرين وتطبيقات الاختبار والمكرّرات وأدوات الطرفية من مشغّل التطبيقات. لا يُلغى تثبيت شيء."
+
+[tweak.default-apps]
+name = "تطبيق افتراضي واحد لكل مهمة"
+description = "الملفات: Thunar، والصور: Loupe، وPDF والكتب الإلكترونية: Papers، والفيديو: Showtime، والموسيقى: Audacious، والويب: Brave، والنصوص: Kate (إن كان مثبّتًا)."
+
+[tweak.andalus-desktop-app]
+name = "تطبيق أندلس ستوديو"
+description = "عرض دوّار للخلفيات (Win+Alt+W)، و8 تخطيطات لسطح المكتب (Win+Alt+L)، و6 أشرطة مهام (Win+Alt+B)، وشاشة قفل أندلس، يبدأ مع الجلسة."
+notes = "البرنامج نفسه يأتي مع الحزمة andalus-studio. عناصر التخطيطات تحتاج Noctalia، وشاشة القفل مخصّصة لـ KDE Plasma 6.8."
+
+[tweak.brave-user]
+name = "Brave: حماية صارمة وإضافات وتطبيق WhatsApp"
+description = "Shields في الوضع الصارم، وبلا عناصر في صفحة اللسان الجديد، وPrivacy Badger وConsent-O-Matic، وBrave متصفحًا افتراضيًا، وWhatsApp تطبيقًا يبدأ عند تسجيل الدخول."
+notes = "يجب إغلاق Brave. يكمّل brave-debloat (السياسة). أما uBlock Origin ففعّله يدويًا من brave://settings/extensions/v2."

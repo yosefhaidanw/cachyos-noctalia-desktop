@@ -89,24 +89,24 @@ impl Task {
             .ops
             .iter()
             .enumerate()
-            .map(|(i, o)| StepInfo { key: format!("root:{i}"), section: Section::System, label: o.describe() })
+            .map(|(i, o)| StepInfo { key: format!("root:{i}"), section: Section::System, label: crate::i18n::tx(&o.text()) })
             .collect();
         match self {
             Task::Apply { work, .. } => {
                 if !work.aur.is_empty() {
-                    v.push(StepInfo { key: "aur".into(), section: Section::Aur, label: format!("paru -S --needed {}", work.aur.join(" ")) });
+                    v.push(StepInfo { key: "aur".into(), section: Section::Aur, label: crate::widgets::ltr(&format!("paru -S --needed {}", work.aur.join(" "))) });
                 }
                 for (id, name, url) in &work.webapps {
-                    v.push(StepInfo { key: format!("web:{id}"), section: Section::Web, label: format!("{name} ({url})") });
+                    v.push(StepInfo { key: format!("web:{id}"), section: Section::Web, label: crate::widgets::ltr(&format!("{name} ({url})")) });
                 }
                 for (i, s) in work.user.iter().enumerate() {
-                    v.push(StepInfo { key: format!("user:{i}"), section: Section::User, label: s.action.describe() });
+                    v.push(StepInfo { key: format!("user:{i}"), section: Section::User, label: crate::i18n::tx(&s.action.text()) });
                 }
             }
             Task::Undo { undo, .. } => {
                 for (i, e) in undo.user.iter().enumerate() {
                     let to = e.before.clone().unwrap_or_else(|| "–".into());
-                    v.push(StepInfo { key: format!("user:{i}"), section: Section::User, label: format!("{} {} → {to}", e.kind, e.key) });
+                    v.push(StepInfo { key: format!("user:{i}"), section: Section::User, label: format!("{} · {} → {}", crate::pages::center::kind_name(&e.kind), crate::widgets::ltr(&e.key), crate::widgets::ltr(&to)) });
                 }
             }
         }

@@ -253,7 +253,7 @@ impl ApplyView {
         let steps = task.steps();
         if let Task::Apply { work, .. } = &task {
             for n in &work.notes {
-                self.body.append(&widgets::notice(crate::engine::Level::Warn, "", n));
+                self.body.append(&widgets::notice(crate::engine::Level::Warn, "", &crate::i18n::tx(n)));
             }
         }
         if steps.is_empty() {

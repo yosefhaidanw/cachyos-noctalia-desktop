@@ -13,7 +13,7 @@ fn adds(st: &Rc<Studio>, ctx: &Ctx, into: &gtk::Box) {
     let gamer = Choices::preset_apps(ctx, "gamer");
     let base = Choices::preset_apps(ctx, "essentials");
     let extra: Vec<&String> = gamer.iter().filter(|a| !base.contains(*a)).collect();
-    let missing: Vec<String> = extra.iter().filter(|a| !ctx.installed.contains_key(a.as_str())).filter_map(|a| ctx.cat.app(a)).map(|a| a.name.clone()).collect();
+    let missing: Vec<String> = extra.iter().filter(|a| !ctx.installed.contains_key(a.as_str())).filter_map(|a| ctx.cat.app(a)).map(crate::i18n::app_name).collect();
     let present = extra.len() - missing.len();
     let on = st.ch.borrow().presets.contains("gamer");
     let head = if on { trf("game.adds_on", &[&missing.len(), &present]) } else { trf("game.adds_off", &[&extra.len(), &missing.len()]) };
@@ -27,7 +27,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page(tr("game.title"), tr("game.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let g = widgets::group(tr("game.preset"), "");
-        let desc = ctx.cat.preset("gamer").map(|p| p.description.clone()).unwrap_or_default();
+        let desc = ctx.cat.preset("gamer").map(|p| p.description_in(crate::i18n::lang()).to_string()).unwrap_or_default();
         let r = widgets::switch_row(tr("game.switch"), &desc, st.ch.borrow().presets.contains("gamer"));
         g.add(&r);
         body.append(&g);

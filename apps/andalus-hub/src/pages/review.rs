@@ -1,7 +1,7 @@
 //! Step 9, Review: the full plan, grouped (packages ±, Flatpak, AUR, files, services, user
 //! settings, warnings) and whether a password will be asked. Nothing changes until "Apply".
 use crate::engine::{self, Ctx};
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, trf, tx};
 use crate::studio::{Mode, Pending, Studio};
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -26,17 +26,27 @@ fn kind(a: &Action) -> Kind {
     }
 }
 
+/// A tweak's name in the current language (`app:<id>` = an app's setup).
+fn tweak_name(ctx: &Ctx, id: &str, en: &str) -> String {
+    let lang = crate::i18n::lang();
+    match id.strip_prefix("app:") {
+        Some(app) => andalus_core::l10n::setup_name(lang, app, ctx.cat.app(app).map_or(en.trim_end_matches(": setup"), |a| a.name.as_str())),
+        None => ctx.tweak(id).map(|t| t.name_in(lang)).unwrap_or_else(|| en.to_string()),
+    }
+}
+
 /// The plan's tweak actions, sorted into the review groups: (kind, description, tweak name).
 fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(Kind, String, String)> {
     let mut v = vec![];
     for tc in &plan.tweaks {
+        let name = tweak_name(ctx, &tc.id, &tc.name);
         let actions: Vec<Action> = match tc.id.strip_prefix("app:") {
             Some(app) => ctx.cat.app(app).map(|a| a.setup.clone()).unwrap_or_default(),
             None => ctx.tweak(&tc.id).map(|t| t.actions.clone()).unwrap_or_default(),
         };
         for &i in &tc.actions {
             if let Some(a) = actions.get(i) {
-                v.push((kind(a), a.describe(), tc.name.clone()));
+                v.push((kind(a), tx(&a.text()), name.clone()));
             }
         }
     }
@@ -128,11 +138,12 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             let g = widgets::group(&trf("rev.apps", &[&plan.apps.len()]), "");
             for a in &plan.apps {
                 // an app the profile did not pick says which chosen setting needs it
+                let items = widgets::ltr(&a.items.join("  "));
                 let sub = match &a.needed_by {
-                    Some(t) => format!("{}\n{}", a.items.join("  "), trf("rev.app_needed", &[t])),
-                    None => a.items.join("  "),
+                    Some(t) => format!("{items}\n{}", trf("rev.app_needed", &[&tx(t)])),
+                    None => items,
                 };
-                let r = widgets::action_row(&a.name, &sub);
+                let r = widgets::action_row(&ctx.cat.app(&a.id).map(crate::i18n::app_name).unwrap_or_else(|| a.name.clone()), &sub);
                 r.set_subtitle_lines(3);
                 // a plan is a list of names: no app icons here
                 // where it comes from, only when it is not the repositories
@@ -157,11 +168,11 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                 .remove
                 .iter()
                 .map(|r| {
-                    let why = match r.reason.strip_prefix("replaced by ") {
-                        Some(by) => trf("apps.replaced_by", &[&by]),
-                        None if r.reason == "listed in the profile" => tr("rev.why_profile").into(),
-                        None if r.reason.starts_with("orphan") => tr("rev.why_orphan").into(),
-                        None => r.reason.clone(),
+                    let why = match r.reason.key {
+                        "replaced_by" => trf("apps.replaced_by", &[&r.reason.arg_in(0, crate::i18n::lang()).unwrap_or_default()]),
+                        "in_profile" => tr("rev.why_profile").into(),
+                        "orphan" => tr("rev.why_orphan").into(),
+                        _ => tx(&r.reason),
                     };
                     (r.package.clone(), why)
                 })
@@ -193,7 +204,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             body.append(&g);
         }
         if !plan.webapps.is_empty() {
-            let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone()), url.clone())).collect();
+            let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(crate::i18n::app_name).unwrap_or_else(|| id.clone()), widgets::ltr(url))).collect();
             body.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "studio-web-browser-symbolic", ""));
         }
         let set = settings(ctx, plan);
@@ -255,22 +266,22 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
     }
     // what could not be checked, warnings, suggestions, what is already fine
     if !plan.warnings.is_empty() {
-        let rows: Vec<(String, String)> = plan.warnings.iter().map(|w| (w.clone(), String::new())).collect();
+        let rows: Vec<(String, String)> = plan.warnings.iter().map(|w| (tx(w), String::new())).collect();
         body.append(&list_group(tr("rev.warnings"), "", &rows, "studio-dialog-warning-symbolic", "level-warn"));
     }
     if !plan.unknown.is_empty() {
-        let rows: Vec<(String, String)> = plan.unknown.iter().map(|(id, d)| (d.clone(), ctx.tweak(id).map(|t| t.name.clone()).unwrap_or_else(|| id.clone()))).collect();
+        let rows: Vec<(String, String)> = plan.unknown.iter().map(|(id, d)| (tx(d), tweak_name(ctx, id, id))).collect();
         body.append(&list_group(tr("rev.unknown"), tr("rev.unknown_d"), &rows, "studio-dialog-question-symbolic", "level-info"));
     }
     if !plan.suggestions.is_empty() {
-        let rows: Vec<(String, String)> = plan.suggestions.iter().map(|w| (w.clone(), String::new())).collect();
+        let rows: Vec<(String, String)> = plan.suggestions.iter().map(|w| (tx(w), String::new())).collect();
         body.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "studio-dialog-information-symbolic", "level-info"));
     }
     if !plan.tweaks_ok.is_empty() || !plan.tweaks_skipped.is_empty() || !plan.tweaks_covered.is_empty() {
-        let name = |id: &str| ctx.tweak(id).map(|t| t.name.clone()).unwrap_or_else(|| id.to_string());
+        let name = |id: &str| tweak_name(ctx, id, id);
         let mut items: Vec<String> = plan.tweaks_ok.iter().map(|id| name(id)).collect();
-        items.extend(plan.tweaks_covered.iter().map(|(id, by)| trf("rev.covered", &[&name(id), by])));
-        items.extend(plan.tweaks_skipped.iter().map(|s| format!("{s} — {}", tr("rev.not_here"))));
+        items.extend(plan.tweaks_covered.iter().map(|(id, by)| trf("rev.covered", &[&name(id), &tx(by)])));
+        items.extend(plan.tweaks_skipped.iter().map(|(id, why)| format!("{} ({}) — {}", name(id), tx(why), tr("rev.not_here"))));
         body.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, ""));
     }
     let exp = gtk::Expander::new(Some(tr("rev.as_text")));

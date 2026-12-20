@@ -14,9 +14,40 @@ pub fn is_arabic() -> bool {
     ARABIC.load(Ordering::Relaxed)
 }
 
+/// The language for data texts (catalog, tweaks, plans: andalus_core::l10n).
+pub fn lang() -> andalus_core::l10n::Lang {
+    if is_arabic() { andalus_core::l10n::Lang::Ar } else { andalus_core::l10n::Lang::En }
+}
+
+/// An app's name for display: a descriptive name translated, a brand as it is (isolated
+/// left-to-right inside Arabic text, so "Core Fonts (Noto + Emoji + CJK)" keeps its brackets).
+pub fn app_name(a: &andalus_core::catalog::App) -> String {
+    let n = a.name_in(lang());
+    if is_arabic() && !n.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+        format!("\u{2066}{n}\u{2069}")
+    } else {
+        n.to_string()
+    }
+}
+
+/// An engine text in the current language.
+pub fn tx(t: &andalus_core::l10n::Text) -> String {
+    t.render(lang())
+}
+
 fn table() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
     static T: OnceLock<HashMap<&'static str, (&'static str, &'static str)>> = OnceLock::new();
-    T.get_or_init(|| crate::strings_more::all().map(|(k, en, ar)| (*k, (*en, *ar))).collect())
+    // an Arabic string that starts with a Latin word gets a right-to-left mark (once, kept for
+    // the program's life): GTK picks a paragraph's direction from its first strong letter
+    T.get_or_init(|| {
+        crate::strings_more::all()
+            .map(|(k, en, ar)| {
+                let fixed = andalus_core::l10n::rtl_start(ar.to_string());
+                let ar: &'static str = if fixed.len() == ar.len() { ar } else { Box::leak(fixed.into_boxed_str()) };
+                (*k, (*en, ar))
+            })
+            .collect()
+    })
 }
 
 pub fn try_tr(key: &str) -> Option<&'static str> {

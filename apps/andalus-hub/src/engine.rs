@@ -1,6 +1,7 @@
 //! Everything the GUI needs from andalus-core, computed off the UI thread: the probed system, the
 //! catalog, the tweaks with their current state, preflight checks and plans.
 use andalus_core::catalog::Catalog;
+use andalus_core::l10n::Text;
 use andalus_core::plan::{self, Plan};
 use andalus_core::profile::Profile;
 use andalus_core::system::{have, output, System};
@@ -19,13 +20,13 @@ pub enum TState {
     /// every action already in the wanted state
     Applied,
     /// these changes are needed
-    Needed(Vec<String>),
+    Needed(Vec<Text>),
     /// some checks cannot be made without root
-    Unknown(Vec<String>),
+    Unknown(Vec<Text>),
     /// needs these packages first
     NotApplicable(Vec<String>),
     /// this hardware cannot do it (e.g. no "performance" power profile)
-    Unavailable(Vec<String>),
+    Unavailable(Vec<Text>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

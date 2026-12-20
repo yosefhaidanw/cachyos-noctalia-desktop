@@ -3,6 +3,7 @@
 //! Every action can be *checked* without root and without changing anything; the plan lists the
 //! actions whose check fails. There is deliberately no "run this shell snippet" action: the root
 //! helper (phase 3) only executes these types, with their arguments validated.
+use crate::l10n::{Arg, Text};
 use crate::system::{output, System};
 use crate::{data, Result};
 use serde::{Deserialize, Serialize};
@@ -138,11 +139,11 @@ pub enum Check {
     /// already in the wanted state
     Ok,
     /// needs this change
-    Needed(String),
+    Needed(Text),
     /// cannot tell without root (or the tool is missing)
-    Unknown(String),
+    Unknown(Text),
     /// this hardware cannot do it (e.g. no "performance" power profile): skipped, never planned
-    Unavailable(String),
+    Unavailable(Text),
 }
 
 #[derive(Debug, Deserialize)]
@@ -277,26 +278,26 @@ fn module_autoloaded(m: &str) -> bool {
 }
 
 /// `Err(why)` when the condition does not hold.
-pub fn condition(name: &str, sys: &System) -> std::result::Result<(), String> {
+pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
     match name {
         "not-laptop" => match std::fs::read_to_string("/sys/class/dmi/id/chassis_type") {
-            Ok(t) if laptop_chassis(&t) => Err("this is a laptop: the performance profile would drain the battery and heat it up".into()),
+            Ok(t) if laptop_chassis(&t) => Err(t!("cond_laptop", "this is a laptop: the performance profile would drain the battery and heat it up")),
             _ => Ok(()),
         },
         "bluetooth-adapter" => {
-            if dir_has_entries("/sys/class/bluetooth") { Ok(()) } else { Err("no Bluetooth adapter found".into()) }
+            if dir_has_entries("/sys/class/bluetooth") { Ok(()) } else { Err(t!("cond_no_bluetooth", "no Bluetooth adapter found")) }
         }
         "no-ananicy" => {
             if sys.service_enabled("ananicy-cpp.service", false) {
-                Err("ananicy-cpp is on: CachyOS advises against GameMode with it (both change process priorities); use game-performance instead".into())
+                Err(t!("cond_ananicy", "ananicy-cpp is on: CachyOS advises against GameMode with it (both change process priorities); use game-performance instead"))
             } else {
                 Ok(())
             }
         }
         "ntsync-module" => {
-            if std::path::Path::new("/dev/ntsync").exists() || module_autoloaded("ntsync") { Ok(()) } else { Err("the ntsync module is not loaded at boot".into()) }
+            if std::path::Path::new("/dev/ntsync").exists() || module_autoloaded("ntsync") { Ok(()) } else { Err(t!("cond_ntsync", "the ntsync module is not loaded at boot")) }
         }
-        other => Err(format!("unknown condition {other:?}")),
+        other => Err(t!("cond_unknown", "unknown condition {}", format!("{other:?}"))),
     }
 }
 
@@ -384,6 +385,25 @@ pub fn xdg_mime_query(mime: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
+/// "any" in words, "tcp"/"udp" as they are.
+pub fn proto_arg(proto: &str) -> Arg {
+    if proto == "any" { Arg::Text(t!("proto_any", "any")) } else { Arg::from(proto) }
+}
+
+fn j(v: &[impl AsRef<str>]) -> String {
+    v.iter().map(AsRef::as_ref).collect::<Vec<&str>>().join(" ")
+}
+
+/// "install a b; remove c" (either part may be missing).
+pub fn packages_text(install: &[impl AsRef<str>], remove: &[impl AsRef<str>]) -> Text {
+    match (install.is_empty(), remove.is_empty()) {
+        (false, false) => t!("pkg_install_remove", "install {}; remove {}", j(install), j(remove)),
+        (false, true) => t!("pkg_install", "install {}", j(install)),
+        (true, false) => t!("pkg_remove", "remove {}", j(remove)),
+        (true, true) => t!("pkg_none", ""),
+    }
+}
+
 impl Action {
     /// Identity for de-duplication: two selected tweaks (or an app's setup) with the same action
     /// do it once. A firewall rule is the same rule whatever its comment says.
@@ -406,41 +426,42 @@ impl Action {
         }
     }
 
-    /// One line for the plan.
+    /// One line for the plan (English).
     pub fn describe(&self) -> String {
+        self.text().to_string()
+    }
+
+    /// One line for the plan, translatable.
+    pub fn text(&self) -> Text {
         match self {
-            Action::Packages { install, remove } => {
-                let mut s = vec![];
-                if !install.is_empty() {
-                    s.push(format!("install {}", install.join(" ")));
-                }
-                if !remove.is_empty() {
-                    s.push(format!("remove {}", remove.join(" ")));
-                }
-                s.join("; ")
-            }
-            Action::Service { unit, state, user } => {
-                let verb = match state {
-                    UnitState::Enabled => "enable --now",
-                    UnitState::Disabled => "disable --now",
-                    UnitState::Masked => "mask --now",
-                };
-                format!("systemctl{} {verb} {unit}", if *user { " --user" } else { "" })
-            }
-            Action::File { path, source, .. } => format!("write {path} (from {source})"),
+            Action::Packages { install, remove } => packages_text(install, remove),
+            Action::Service { unit, state, user } => match (state, user) {
+                (UnitState::Enabled, false) => t!("svc_enable", "systemctl enable --now {}", unit),
+                (UnitState::Disabled, false) => t!("svc_disable", "systemctl disable --now {}", unit),
+                (UnitState::Masked, false) => t!("svc_mask", "systemctl mask --now {}", unit),
+                (UnitState::Enabled, true) => t!("svc_user_enable", "systemctl --user enable --now {}", unit),
+                (UnitState::Disabled, true) => t!("svc_user_disable", "systemctl --user disable --now {}", unit),
+                (UnitState::Masked, true) => t!("svc_user_mask", "systemctl --user mask --now {}", unit),
+            },
+            Action::File { path, source, .. } => t!("file_write", "write {} (from {})", path, source),
             Action::Kconfig { file, group, key, value } => {
-                format!("{file} [{}] {key}={value}", group.list().join("]["))
+                t!("kconfig", "{}", format!("{file} [{}] {key}={value}", group.list().join("][")))
             }
-            Action::PowerProfile { profile } => format!("power profile: {profile} (also after reboot)"),
-            Action::GroupAdd { group } => format!("add you to the '{group}' group (takes effect at the next login)"),
-            Action::DefaultApp { desktop, mime } => format!("default app for {mime}: {desktop}"),
-            Action::UfwEnable => "firewall on (deny incoming by default)".into(),
-            Action::Drivers => "drivers: chwd --autoconfigure".into(),
-            Action::RemoveOrphans => "remove orphaned packages".into(),
-            Action::Task { script } => format!("desktop task {script}"),
+            Action::PowerProfile { profile } => t!("power_profile", "power profile: {} (also after reboot)", profile),
+            Action::GroupAdd { group } => t!("group_add", "add you to the '{}' group (takes effect at the next login)", group),
+            Action::DefaultApp { desktop, mime } => t!("default_app", "default app for {}: {}", mime, desktop),
+            Action::UfwEnable => t!("ufw_enable", "firewall on (deny incoming by default)"),
+            Action::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),
+            Action::RemoveOrphans => t!("remove_orphans", "remove orphaned packages"),
+            Action::Task { script } => t!("task", "desktop task {}", script),
             Action::UfwAllow { ports, proto, from, comment, .. } => {
-                let c = if comment.is_empty() { String::new() } else { format!("  ({comment})") };
-                format!("firewall: allow {proto} {ports} from {from}{c}")
+                let from = if from == "lan" { Arg::Text(t!("lan", "lan")) } else { Arg::from(from) };
+                let proto = proto_arg(proto);
+                if comment.is_empty() {
+                    t!("ufw_allow", "firewall: allow {} {} from {}", proto, ports, from)
+                } else {
+                    t!("ufw_allow_c", "firewall: allow {} {} from {}  ({})", proto, ports, from, comment)
+                }
             }
         }
     }
@@ -465,14 +486,7 @@ impl Action {
             Action::Packages { install, remove } => {
                 let missing: Vec<&str> = install.iter().filter(|p| !sys.installed(p)).map(String::as_str).collect();
                 let present: Vec<&str> = remove.iter().filter(|p| sys.packages.contains_key(*p)).map(String::as_str).collect();
-                let mut s = vec![];
-                if !missing.is_empty() {
-                    s.push(format!("install {}", missing.join(" ")));
-                }
-                if !present.is_empty() {
-                    s.push(format!("remove {}", present.join(" ")));
-                }
-                if s.is_empty() { Check::Ok } else { Check::Needed(s.join("; ")) }
+                if missing.is_empty() && present.is_empty() { Check::Ok } else { Check::Needed(packages_text(&missing, &present)) }
             }
             Action::Service { unit, state, user } => {
                 let args: Vec<&str> = if *user { vec!["--user", "is-enabled", unit] } else { vec!["is-enabled", unit] };
@@ -488,18 +502,18 @@ impl Action {
                     UnitState::Disabled => matches!(got.as_str(), "disabled" | "" | "not-found"),
                     UnitState::Masked => got.starts_with("masked"),
                 };
-                if ok { Check::Ok } else { Check::Needed(format!("{} (now: {})", self.describe(), if got.is_empty() { "unknown" } else { &got })) }
+                if ok { Check::Ok } else { Check::Needed(if got.is_empty() { t!("now_unknown", "{} (now: unknown)", self.text()) } else { t!("now", "{} (now: {})", self.text(), got) }) }
             }
             Action::File { path, source, .. } => {
                 let want = match std::fs::read(source_path(source)) {
                     Ok(b) => b,
-                    Err(e) => return Check::Unknown(format!("source {source}: {e}")),
+                    Err(e) => return Check::Unknown(t!("source_err", "source {}: {}", source, e.to_string())),
                 };
                 match std::fs::read(data::expand(path)) {
                     Ok(have) if have == want => Check::Ok,
-                    Ok(_) => Check::Needed(format!("{path} differs from {source}")),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(format!("{path} is missing")),
-                    Err(e) => Check::Unknown(format!("{path}: {e}")),
+                    Ok(_) => Check::Needed(t!("file_differs", "{} differs from {}", path, source)),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(t!("file_missing", "{} is missing", path)),
+                    Err(e) => Check::Unknown(t!("path_err", "{}: {}", path, e.to_string())),
                 }
             }
             Action::Kconfig { file, group, key, value } => {
@@ -513,8 +527,8 @@ impl Action {
                 let a: Vec<&str> = args.iter().map(String::as_str).collect();
                 match output("kreadconfig6", &a, 5) {
                     Some(v) if v.trim_end_matches('\n') == value => Check::Ok,
-                    Some(v) => Check::Needed(format!("{} (now: '{}')", self.describe(), v.trim())),
-                    None => Check::Unknown("kreadconfig6 is not available".into()),
+                    Some(v) => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), v.trim())),
+                    None => Check::Unknown(t!("tool_missing", "{} is not available", "kreadconfig6")),
                 }
             }
             Action::PowerProfile { profile } => {
@@ -525,45 +539,46 @@ impl Action {
                         // a VM or a "placeholder" platform driver offers only balanced + power-saver
                         let offered = power_profiles(&output("powerprofilesctl", &["list"], 5).unwrap_or_default());
                         if !offered.is_empty() && !offered.iter().any(|p| p == profile) {
-                            Check::Unavailable(format!("power profile '{profile}' is not available on this hardware (offered: {})", offered.join(", ")))
+                            Check::Unavailable(t!("power_unavailable", "power profile '{}' is not available on this hardware (offered: {})", profile, offered.join(", ")))
                         } else {
-                            Check::Needed(format!("power profile {} -> {profile}", v.trim()))
+                            Check::Needed(t!("power_change", "power profile {} -> {}", v.trim(), profile))
                         }
                     }
-                    None => Check::Unknown("powerprofilesctl is not available".into()),
+                    None => Check::Unknown(t!("tool_missing", "{} is not available", "powerprofilesctl")),
                 }
             }
             Action::GroupAdd { group } => {
-                if sys.groups.iter().any(|g| g == group) { Check::Ok } else { Check::Needed(self.describe()) }
+                if sys.groups.iter().any(|g| g == group) { Check::Ok } else { Check::Needed(self.text()) }
             }
             Action::DefaultApp { desktop, mime } => match xdg_mime_query(mime) {
                 Some(v) if v == *desktop => Check::Ok,
-                Some(v) => Check::Needed(format!("{} (now: {})", self.describe(), if v.is_empty() { "none" } else { &v })),
-                None => Check::Unknown("xdg-mime is not available".into()),
+                Some(v) if v.is_empty() => Check::Needed(t!("now_none", "{} (now: none)", self.text())),
+                Some(v) => Check::Needed(t!("now", "{} (now: {})", self.text(), v)),
+                None => Check::Unknown(t!("tool_missing", "{} is not available", "xdg-mime")),
             },
             Action::Drivers => {
                 if !crate::system::have("chwd") {
-                    return Check::Unavailable("CachyOS only (chwd)".into());
+                    return Check::Unavailable(t!("cachyos_only", "CachyOS only (chwd)"));
                 }
                 match (crate::system::output_c("chwd", &["--list"], 15), chwd_installed()) {
                     (Some(avail), Some(installed)) => {
                         let missing = chwd_missing(&avail, &installed);
-                        if missing.is_empty() { Check::Ok } else { Check::Needed(format!("chwd profile(s) {}", missing.join(", "))) }
+                        if missing.is_empty() { Check::Ok } else { Check::Needed(t!("chwd_missing", "chwd profile(s) {}", missing.join(", "))) }
                     }
-                    _ => Check::Unknown("chwd did not answer".into()),
+                    _ => Check::Unknown(t!("chwd_no_answer", "chwd did not answer")),
                 }
             }
             Action::RemoveOrphans => match output("pacman", &["-Qdtq"], 15) {
                 Some(o) => {
                     let v: Vec<&str> = o.split_whitespace().filter(|p| !crate::job::protected(p)).collect();
-                    if v.is_empty() { Check::Ok } else { Check::Needed(format!("remove {} orphan(s): {}", v.len(), v.join(" "))) }
+                    if v.is_empty() { Check::Ok } else { Check::Needed(t!("orphans", "remove {} orphan(s): {}", v.len(), v.join(" "))) }
                 }
                 // pacman -Qdtq exits 1 when there are none
                 None => Check::Ok,
             },
             Action::Task { script } => {
                 if !valid_task(script) {
-                    return Check::Unknown(format!("invalid task name {script:?}"));
+                    return Check::Unknown(t!("task_invalid", "invalid task name {}", format!("{script:?}")));
                 }
                 let p = data::dir().join("tasks").join(script);
                 // the script's own read-only `--check` decides (0 = already so, 1 = changes needed); the
@@ -571,17 +586,17 @@ impl Action {
                 match std::fs::read(&p) {
                     Ok(b) => match task_check(&p) {
                         Some(0) => Check::Ok,
-                        Some(1) => Check::Needed(self.describe()),
+                        Some(1) => Check::Needed(self.text()),
                         _ if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,
-                        _ => Check::Unknown(format!("{script}: --check could not tell")),
+                        _ => Check::Unknown(t!("task_unknown", "{}: --check could not tell", script)),
                     },
-                    Err(e) => Check::Unknown(format!("{}: {e}", p.display())),
+                    Err(e) => Check::Unknown(t!("path_err", "{}: {}", p.display().to_string(), e.to_string())),
                 }
             }
             Action::UfwEnable => match std::fs::read_to_string("/etc/ufw/ufw.conf") {
                 Ok(t) if t.lines().any(|l| l.trim() == "ENABLED=yes") => Check::Ok,
-                Ok(_) => Check::Needed(self.describe()),
-                Err(e) => Check::Unknown(format!("/etc/ufw/ufw.conf: {e}")),
+                Ok(_) => Check::Needed(self.text()),
+                Err(e) => Check::Unknown(t!("path_err", "{}: {}", "/etc/ufw/ufw.conf", e.to_string())),
             },
             Action::UfwAllow { ports, proto, from, if_installed, .. } => {
                 if !any_installed(sys, if_installed, &Default::default()) {
@@ -592,7 +607,7 @@ impl Action {
                 let src_ok = |s: &str| if from == "lan" { lan.as_deref().map_or_else(|| private_net(s), |l| s == l) } else { s == from };
                 let rules = match std::fs::read_to_string("/etc/ufw/user.rules") {
                     Ok(t) => t,
-                    Err(e) => return Check::Unknown(format!("/etc/ufw/user.rules: {e}")),
+                    Err(e) => return Check::Unknown(t!("path_err", "{}: {}", "/etc/ufw/user.rules", e.to_string())),
                 };
                 // "### tuple ### allow <proto> <ports> <dst> <dport-app> <src> [app] in"
                 let found = rules.lines().filter_map(|l| l.strip_prefix("### tuple ### ")).any(|t| {
@@ -611,7 +626,7 @@ impl Action {
                             f.len() >= 6 && f[0] == "allow" && f[1] == *p && f[2] == ports && src_ok(f[5])
                         })
                     });
-                if found || both { Check::Ok } else { Check::Needed(self.describe()) }
+                if found || both { Check::Ok } else { Check::Needed(self.text()) }
             }
         }
     }
