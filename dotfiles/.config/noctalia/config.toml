@@ -21,6 +21,7 @@ path = "/usr/share/wallpapers/cachyos-wallpapers/Cachy_Topography6.jpg"  # ships
 font_family = "Inter"
 corner_radius_scale = 1.3
 button_borders = false
+telemetry_enabled = false   # no anonymous startup ping (Noctalia's default, kept explicit)
 
 [shell.animation]
 enabled = true
