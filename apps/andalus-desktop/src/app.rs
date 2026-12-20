@@ -1031,8 +1031,13 @@ impl Ui {
                 glib::ControlFlow::Continue
             });
         }
-        self.mode_button(mode).set_active(true);
-        self.set_mode(mode);
+        // (activating the tab's button runs set_mode through its toggled handler: not twice)
+        let b = self.mode_button(mode);
+        if b.is_active() {
+            self.set_mode(mode);
+        } else {
+            b.set_active(true);
+        }
         self.window.present();
         self.carousel.grab_focus();
         // test hook (screenshots of the animations): ANDALUS_DEMO=grow|peek on the resident instance
