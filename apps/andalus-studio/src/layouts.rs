@@ -75,24 +75,43 @@ pub fn load() -> Result<Doc, String> {
     let width = root.get("width").map(|v| num(Some(v))).filter(|w| *w > 0.0);
     let height = root.get("height").map(|v| num(Some(v))).filter(|h| *h > 0.0);
     let auto = (output == "auto" || width.is_none() || height.is_none()).then(primary_output).flatten();
+    if output == "auto" && auto.is_none() {
+        return Err("output = \"auto\": no monitor found (set the connector in layouts.toml)".into());
+    }
     Ok(Doc {
-        output: if output == "auto" { auto.as_ref().map_or("DP-1".into(), |a| a.0.clone()) } else { output },
+        output: if output == "auto" { auto.as_ref().map_or(output.clone(), |a| a.0.clone()) } else { output },
         width: width.or(auto.as_ref().map(|a| a.1)).unwrap_or(DESIGN_W),
         height: height.or(auto.as_ref().map(|a| a.2)).unwrap_or(DESIGN_H),
         layouts,
     })
 }
 
+static DETECTED: std::sync::Mutex<Option<(String, f64, f64)>> = std::sync::Mutex::new(None);
+
 /// Connector and logical size of the first monitor (GDK lists the compositor's outputs in order).
+/// GDK may only be asked on the GTK thread: workers (layout switches run on one) get the answer
+/// remembered from there; `remember_output` fills it at startup.
 fn primary_output() -> Option<(String, f64, f64)> {
-    use gtk::prelude::*;
-    if !gtk::is_initialized_main_thread() {
-        gtk::init().ok()?;
+    if gtk::is_initialized() && !gtk::is_initialized_main_thread() {
+        return DETECTED.lock().ok()?.clone();
     }
+    if !gtk::is_initialized() {
+        gtk::init().ok()?; // the command line: this is the main thread
+    }
+    remember_output()
+}
+
+/// Ask GDK now (GTK thread only) and remember the answer for worker threads.
+pub fn remember_output() -> Option<(String, f64, f64)> {
+    use gtk::prelude::*;
     let mons = gtk::gdk::Display::default()?.monitors();
     let m = mons.item(0)?.downcast::<gtk::gdk::Monitor>().ok()?;
     let g = m.geometry();
-    Some((m.connector()?.to_string(), g.width() as f64, g.height() as f64))
+    let v = (m.connector()?.to_string(), g.width() as f64, g.height() as f64);
+    if let Ok(mut d) = DETECTED.lock() {
+        *d = Some(v.clone());
+    }
+    Some(v)
 }
 
 pub fn current() -> String {

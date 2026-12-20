@@ -1196,6 +1196,14 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
             return glib::ExitCode::FAILURE;
         }
         if first.replace(false) {
+            // layout switches run on a worker thread: detect the monitor here, on the GTK thread,
+            // and again whenever monitors change
+            crate::layouts::remember_output();
+            if let Some(d) = gdk::Display::default() {
+                d.monitors().connect_items_changed(|_, _, _, _| {
+                    crate::layouts::remember_output();
+                });
+            }
             // stay resident after the window hides: the next shortcut press opens instantly
             std::mem::forget(app.hold());
             auto::start(app, args.iter().any(|a| a == "--daemon"));

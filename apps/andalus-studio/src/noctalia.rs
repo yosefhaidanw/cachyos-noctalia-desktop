@@ -25,21 +25,55 @@ pub fn available() -> bool {
             }
         }
     }
-    let v = have("noctalia") && quiet(Command::new("noctalia").args(["msg", "wallpaper-get"]));
+    let v = have("noctalia") && run(Command::new("noctalia").args(["msg", "wallpaper-get"]), 2, false).is_some_and(|(ok, _)| ok);
     if let Ok(mut g) = C.lock() {
         *g = Some((Instant::now(), v));
     }
     v
 }
 
+/// Last known wallpaper for a moment: the picker, the visual and transitions all ask, often
+/// together, and every answer is a subprocess. Updated directly when we set one.
+static CURRENT: std::sync::Mutex<Option<(std::time::Instant, String)>> = std::sync::Mutex::new(None);
+
 fn remember(path: &Path) {
+    if let Ok(mut c) = CURRENT.lock() {
+        *c = Some((std::time::Instant::now(), path.to_string_lossy().to_string()));
+    }
     let f = crate::paths::state_dir().join("wallpaper");
     let _ = std::fs::create_dir_all(f.parent().unwrap());
     let _ = std::fs::write(f, path.to_string_lossy().as_bytes());
 }
 
+/// Run with a deadline: a hung IPC must never freeze the resident process (killed after `secs`).
+fn run(cmd: &mut Command, secs: u64, capture: bool) -> Option<(bool, String)> {
+    use std::io::Read;
+    cmd.stdin(Stdio::null()).stderr(Stdio::null());
+    cmd.stdout(if capture { Stdio::piped() } else { Stdio::null() });
+    let mut child = cmd.spawn().ok()?;
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                let mut out = String::new();
+                if let Some(mut o) = child.stdout.take() {
+                    let _ = o.read_to_string(&mut out);
+                }
+                return Some((st.success(), out));
+            }
+            Ok(None) if start.elapsed().as_secs() < secs => sleep(Duration::from_millis(3)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                eprintln!("andalus-studio: {:?} timed out", cmd.get_program());
+                return None;
+            }
+        }
+    }
+}
+
 fn quiet(cmd: &mut Command) -> bool {
-    cmd.stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+    run(cmd, 15, false).is_some_and(|(ok, _)| ok)
 }
 
 pub fn validate(file: &Path) -> bool {
@@ -47,10 +81,8 @@ pub fn validate(file: &Path) -> bool {
 }
 
 pub fn enabled_plugins() -> BTreeSet<String> {
-    let out = Command::new("noctalia").args(["msg", "plugins", "list"]).output();
-    let Ok(out) = out else { return BTreeSet::new() };
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
+    let Some((_, out)) = run(Command::new("noctalia").args(["msg", "plugins", "list"]), 5, true) else { return BTreeSet::new() };
+    out.lines()
         .filter(|l| l.trim_end().ends_with(" enabled"))
         .filter_map(|l| l.split_whitespace().next().map(String::from))
         .collect()
@@ -101,10 +133,19 @@ pub fn set_lockscreen_wallpaper(path: &Path) -> bool {
 }
 
 pub fn current_wallpaper() -> Option<String> {
+    if let Ok(c) = CURRENT.lock() {
+        if let Some((t, s)) = c.as_ref().filter(|(t, _)| t.elapsed().as_secs() < 3) {
+            let _ = t;
+            return Some(s.clone());
+        }
+    }
     if available() {
-        if let Ok(out) = Command::new("noctalia").args(["msg", "wallpaper-get"]).output() {
-            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if let Some((_, out)) = run(Command::new("noctalia").args(["msg", "wallpaper-get"]), 2, true) {
+            let s = out.trim().to_string();
             if !s.is_empty() {
+                if let Ok(mut c) = CURRENT.lock() {
+                    *c = Some((std::time::Instant::now(), s.clone()));
+                }
                 return Some(s);
             }
         }

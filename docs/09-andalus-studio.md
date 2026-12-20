@@ -346,9 +346,12 @@ for the glass:
 - 10 offset copies form the extruded side, with a far and a near contact shadow;
 - lit top-left and shaded bottom-right inner edges, and a light sweep.
 
-While music plays, the extruded side and the shadow sway slowly (a parallax), the numerals breathe
-with the bass and the colon beats each second. Idle, it is still and is only redrawn when the
-minute changes. A true perspective tilt was tried and dropped: GTK's renderer left hairlines at
+The settled clock is rendered once (per minute, wallpaper or colour) into a texture; while music
+plays, that texture breathes with the bass and drifts slowly, the colon beats each second and the
+accent glow swells. Only the half-second digit change is drawn from the glyphs. (Drawing the
+glyphs at a bass-driven scale every frame made GSK rasterise them at a new size each frame: about
+10 % of a core and a glyph cache that grew by ~2 MB/s.) Idle, it is still and is only redrawn
+when the minute changes. A true perspective tilt was tried and dropped: GTK's renderer left hairlines at
 the edges of its offscreen buffers.
 
 **Single instance.** GApplication `org.andalus.Studio` over D-Bus. A second invocation is

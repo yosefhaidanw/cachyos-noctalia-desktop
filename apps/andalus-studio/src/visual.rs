@@ -254,7 +254,10 @@ fn art_path(np: &mpris::NowPlaying) -> Option<PathBuf> {
 
 impl Visual {
     fn set_track(&self, np: &mpris::NowPlaying) {
-        let src = art_path(np).or_else(|| noctalia::current_wallpaper().map(PathBuf::from));
+        // no local art (e.g. a browser tab): the wallpaper the clock already knows, so this
+        // 1.2 s poll never runs a subprocess on the UI thread
+        let wall = self.imp().glass.borrow().wall_key.clone();
+        let src = art_path(np).or_else(|| (!wall.is_empty()).then(|| PathBuf::from(wall)));
         let Some(src) = src else { return };
         {
             let mut st = self.imp().st.borrow_mut();
@@ -316,12 +319,14 @@ impl Visual {
         }
         self.add_tick_callback(|w, clock| {
             let now = clock.frame_time();
-            let go = w.step(now);
-            // the motion is slow and smoothed: 60 frames a second is plenty (a third of the cost)
-            if now - w.imp().last_draw.get() >= 15_500 || !go {
-                w.imp().last_draw.set(now);
-                w.queue_draw();
+            // the motion is slow and smoothed: 60 steps and frames a second are plenty (the
+            // frame clock runs at the monitor's rate, 180 Hz here)
+            if now - w.imp().last_draw.get() < 15_500 {
+                return glib::ControlFlow::Continue;
             }
+            let go = w.step(now);
+            w.imp().last_draw.set(now);
+            w.queue_draw();
             if go {
                 glib::ControlFlow::Continue
             } else {
@@ -680,9 +685,7 @@ thread_local!(static POLLS: Cell<u32> = const { Cell::new(0) });
 
 /// Blurred copy of the current wallpaper for the glass clock (only when it changed).
 fn refresh_wall(view: &Visual) {
-    if !view.imp().st.borrow().cfg.as_ref().is_some_and(|c| c.clock) {
-        return;
-    }
+    // (also without the clock: it is the colour source when the player has no local art)
     let v = view.downgrade();
     glib::spawn_future_local(async move {
         let Ok(Some(path)) = gio::spawn_blocking(noctalia::current_wallpaper).await else { return };

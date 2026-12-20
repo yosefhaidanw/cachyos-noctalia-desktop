@@ -21,6 +21,10 @@ pub struct GlassClock {
     /// blurred, screen-proportioned copy of the wallpaper (seen "through" the glass)
     pub wall: Option<gdk::Texture>,
     pub wall_key: String,
+    /// the settled clock rendered once (key, texture, its rect): every frame only scales and
+    /// shifts this texture. Drawing the glyphs live at a scale that follows the bass made GSK
+    /// rasterise them at a new size every frame (CPU, and a glyph cache that kept growing).
+    plate: Option<(String, gdk::Texture, graphene::Rect)>,
 }
 
 pub struct Frame {
@@ -43,6 +47,14 @@ fn ease_out_back(t: f64) -> f64 {
 
 fn ease_in_out(t: f64) -> f64 {
     if t < 0.5 { 4.0 * t * t * t } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 }
+}
+
+fn date_text() -> String {
+    gtk::glib::DateTime::now_local()
+        .ok()
+        .and_then(|d| d.format("%A   ·   %d %B").ok())
+        .map(|s| s.to_uppercase())
+        .unwrap_or_default()
 }
 
 fn rgba(c: [f64; 3], a: f64) -> gdk::RGBA {
@@ -96,6 +108,97 @@ impl GlassClock {
         if self.cur.is_empty() {
             self.tick_time(f.now);
         }
+        let secs = gtk::glib::monotonic_time() as f64 / 1e6;
+        let p = ((f.now - self.changed_at) as f64 / CHANGE_US as f64).clamp(0.0, 1.0);
+        if p < 1.0 {
+            // the digit change (half a second a minute): drawn live, without breathe/sway
+            self.draw_live(widget, snap, f, 1.0, 0.0, 0.85);
+            return;
+        }
+        let date = date_text();
+        let q = |x: f64| (x * 48.0).round() as i32;
+        let key = format!(
+            "{}|{}x{}|{}|{},{},{}|{}|{:p}",
+            self.cur, f.w, f.h, f.cy, q(f.color[0]), q(f.color[1]), q(f.color[2]), date,
+            self.wall.as_ref().map_or(std::ptr::null(), |t| t.as_ptr() as *const ())
+        );
+        if self.plate.as_ref().is_none_or(|pl| pl.0 != key) {
+            self.plate = self.render_plate(widget, f).map(|(t, r)| (key, t, r));
+        }
+        let Some((_, tex, rect)) = &self.plate else {
+            self.draw_live(widget, snap, f, 1.0, 0.0, 0.85);
+            return;
+        };
+        // live and cheap: breathe with the bass (a texture scale), a slow sway, the colon's beat
+        // and a little extra accent glow
+        let s = f.s;
+        let sway = if f.moving { (secs * 0.06 * std::f64::consts::TAU).sin() } else { 0.0 };
+        let breathe = 1.0 + 0.012 * f.bass;
+        let (cx, cy) = (f.w / 2.0, f.cy);
+        if f.bass > 0.01 {
+            let glow_r = (rect.width() as f64 / 2.0 - 24.0 * s) as f32;
+            snap.append_radial_gradient(
+                &graphene::Rect::new(cx as f32 - glow_r, cy as f32 - glow_r * 0.6, glow_r * 2.0, glow_r * 1.2),
+                &graphene::Point::new(cx as f32, cy as f32),
+                glow_r,
+                glow_r * 0.55,
+                0.0,
+                1.0,
+                &[gsk::ColorStop::new(0.0, rgba(f.color, 0.08 * f.bass)), gsk::ColorStop::new(1.0, rgba(f.color, 0.0))],
+            );
+        }
+        snap.save();
+        snap.translate(&graphene::Point::new((cx - 5.0 * sway * s) as f32, cy as f32));
+        snap.scale(breathe as f32, breathe as f32);
+        snap.translate(&graphene::Point::new(-cx as f32, -cy as f32));
+        snap.append_scaled_texture(tex, gsk::ScalingFilter::Linear, rect);
+        if f.moving {
+            // the colon beats each second: a light pulse over the two discs
+            let beat = (-(secs.fract()) / 0.6).exp();
+            let px = (330.0 * s).round();
+            let dot = 0.092 * px;
+            for (dx, dy) in [(cx, cy - 0.17 * px), (cx, cy + 0.13 * px)] {
+                let r = graphene::Rect::new((dx - dot / 2.0) as f32, (dy - dot / 2.0) as f32, dot as f32, dot as f32);
+                snap.push_rounded_clip(&gsk::RoundedRect::from_rect(r, (dot / 2.0) as f32));
+                snap.append_color(&rgba([1.0, 1.0, 1.0], 0.35 * beat), &r);
+                snap.pop();
+            }
+        }
+        snap.restore();
+    }
+
+    /// Render the settled clock (no motion) into a texture covering its glow, date and shadows.
+    fn render_plate(&mut self, widget: &gtk::Widget, f: &Frame) -> Option<(gdk::Texture, graphene::Rect)> {
+        let native = widget.native()?;
+        let renderer = native.renderer()?;
+        let sc = native.surface().map_or(1.0, |s| s.scale()).max(1.0);
+        let still = Frame { w: f.w, h: f.h, s: f.s, cy: f.cy, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
+        let s = f.s;
+        let px = (330.0 * s).round();
+        let font = format!("Inter Display Bold {px}px");
+        let (_, lr) = self.layout(widget, &format!("g|0|{px}"), "0", &font, -0.03 * px, true).pixel_extents();
+        let (adv, lh) = (lr.width() as f64, lr.height() as f64);
+        let total = 4.0 * adv + 0.42 * px;
+        let top = f.cy - lh / 2.0;
+        // everything the clock draws: the accent glow (an ellipse of 0.62 x 0.372 total), the date
+        // above and the soft shadow below, plus a margin
+        let m = 24.0 * s;
+        let x0 = f.w / 2.0 - 0.62 * total - m;
+        let y0 = (f.cy - 0.372 * total).min(top - 0.02 * px - 60.0 * s) - m;
+        let y1 = (f.cy + 0.372 * total).max(top + lh + 110.0 * s) + m;
+        let rect = graphene::Rect::new(x0 as f32, y0 as f32, (f.w - 2.0 * x0) as f32, (y1 - y0) as f32);
+        let snap = gtk::Snapshot::new();
+        snap.scale(sc as f32, sc as f32);
+        snap.translate(&graphene::Point::new(-rect.x(), -rect.y()));
+        self.draw_live(widget, &snap, &still, 1.0, 0.0, 0.85);
+        let node = snap.to_node()?;
+        let vp = graphene::Rect::new(0.0, 0.0, (rect.width() as f64 * sc).ceil() as f32, (rect.height() as f64 * sc).ceil() as f32);
+        Some((renderer.render_texture(&node, Some(&vp)), rect))
+    }
+
+    /// The whole clock drawn from glyphs. `breathe` scales around the centre, `sway` moves the
+    /// light (extrusion and shadow), `colon` is the colon's alpha.
+    fn draw_live(&mut self, widget: &gtk::Widget, snap: &gtk::Snapshot, f: &Frame, breathe: f64, sway: f64, colon: f64) {
         let s = f.s;
         let px = (330.0 * s).round();
         let font = format!("Inter Display Bold {px}px");
@@ -127,7 +230,7 @@ impl GlassClock {
             let o = prev.get(i).copied();
             if p < 1.0 && o.is_some() && o != Some(c) {
                 let po = (p / 0.68).min(1.0);
-                glyphs.push((o.unwrap(), slot_x(i), -lift * ease_in_out(po), 1.0 - ease_in_out(po)));
+                glyphs.push((o.unwrap_or(c), slot_x(i), -lift * ease_in_out(po), 1.0 - ease_in_out(po)));
                 let pn = ((p - 0.18) / 0.82).clamp(0.0, 1.0);
                 glyphs.push((c, slot_x(i), lift * (1.0 - ease_out_back(pn)), ease_in_out(pn)));
             } else {
@@ -143,8 +246,7 @@ impl GlassClock {
             lays.push((l, x, top + dy, a));
         }
         // colon: two discs, a soft beat each second while moving, steady otherwise
-        let secs = gtk::glib::monotonic_time() as f64 / 1e6;
-        let beat = if f.moving { 0.45 + 0.55 * (-(secs.fract()) / 0.6).exp() } else { 0.85 };
+        let beat = colon;
         let dot = 0.092 * px;
         let ccx = x0 + 2.0 * adv + colon_w / 2.0;
         let dots = [(ccx, f.cy - 0.17 * px), (ccx, f.cy + 0.13 * px)];
@@ -172,11 +274,7 @@ impl GlassClock {
         let dark = [accent[0] * 0.30, accent[1] * 0.30, accent[2] * 0.34];
 
         // ── date above (Mond style: spaced capitals)
-        let date = gtk::glib::DateTime::now_local()
-            .ok()
-            .and_then(|d| d.format("%A   ·   %d %B").ok())
-            .map(|s| s.to_uppercase())
-            .unwrap_or_default();
+        let date = date_text();
         let dpx = (22.0 * s).round();
         let dl = self.layout(widget, &format!("d|{date}|{dpx}"), &date, &format!("Inter Display Medium {dpx}px"), 0.42 * dpx, false);
         let (_, dr) = dl.pixel_extents();
@@ -197,8 +295,6 @@ impl GlassClock {
         // ── depth motion: the light (and so the extruded side and the shadow) sways slowly while
         //    music plays, and the numerals breathe a little with the bass. (A real perspective
         //    transform left resampling hairlines at offscreen edges, so the depth is drawn.)
-        let sway = if f.moving { (secs * 0.06 * std::f64::consts::TAU).sin() } else { 0.0 };
-        let breathe = 1.0 + 0.012 * f.bass;
         snap.save();
         snap.translate(&graphene::Point::new((f.w / 2.0) as f32, f.cy as f32));
         snap.scale(breathe as f32, breathe as f32);
@@ -258,7 +354,7 @@ impl GlassClock {
             ],
         );
         // 6. light sweep: crosses the numerals when the minute changes, rests at the left otherwise
-        let sweep = if p < 1.0 { -0.2 + 1.4 * ease_in_out(p) } else { 0.12 + 0.04 * (secs * 0.2).sin() };
+        let sweep = if p < 1.0 { -0.2 + 1.4 * ease_in_out(p) } else { 0.12 };
         let band = 0.16;
         let sx0 = x0 + total * (sweep - band);
         let sx1 = x0 + total * (sweep + band);
