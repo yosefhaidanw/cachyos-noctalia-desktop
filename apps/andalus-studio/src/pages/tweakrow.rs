@@ -1,6 +1,6 @@
 //! A tweak as a row: name, description, state, risk badges, and a switch (wizard) or an Apply
 //! button (control center).
-use crate::engine::{Ctx, TState};
+use crate::engine::{Ctx, Level, TState};
 use crate::i18n::{tr, trf};
 use crate::studio::Studio;
 use crate::widgets::{self, label};
@@ -17,12 +17,14 @@ pub enum RowMode {
     Apply,
 }
 
-pub fn state_badge(s: &TState) -> gtk::Label {
+/// The state of a tweak in words; nothing when it simply is not applied yet (the switch or the
+/// Apply button says that).
+pub fn state_label(s: &TState) -> Option<gtk::Label> {
     match s {
-        TState::Applied => widgets::badge(tr("tw.applied"), "ok"),
-        TState::Needed(_) => widgets::badge(tr("tw.not_applied"), ""),
-        TState::Unknown(_) => widgets::badge(tr("tw.unknown"), "warn"),
-        TState::NotApplicable(p) => widgets::badge(&trf("tw.needs", &[&p.join(", ")]), "info"),
+        TState::Applied => Some(widgets::status(tr("tw.applied"), Level::Ok)),
+        TState::Needed(_) => None,
+        TState::Unknown(_) => Some(widgets::status(tr("tw.unknown"), Level::Warn)),
+        TState::NotApplicable(p) => Some(widgets::status(&trf("tw.needs", &[&p.join(", ")]), Level::Info)),
     }
 }
 
@@ -40,25 +42,27 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
     for t in tweaks {
         let state = ctx.state(&t.id);
         let row = gtk::ListBoxRow::new();
-        let h = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         h.set_margin_top(12);
         h.set_margin_bottom(12);
         h.set_margin_start(14);
         h.set_margin_end(14);
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 3);
         v.set_hexpand(true);
         let title = label(&t.name, &["tweak-title"]);
         v.append(&title);
         v.append(&label(&t.description, &["tweak-desc"]));
-        let badges = adw::WrapBox::new();
-        badges.set_child_spacing(6);
-        badges.set_line_spacing(4);
-        badges.set_margin_top(4);
-        badges.append(&state_badge(&state));
-        for r in &t.risk {
-            badges.append(&widgets::risk_badge(r));
+        let meta = adw::WrapBox::new();
+        meta.set_child_spacing(10);
+        meta.set_line_spacing(4);
+        meta.set_margin_top(2);
+        if let Some(l) = state_label(&state) {
+            meta.append(&l);
         }
-        v.append(&badges);
+        if !t.risk.is_empty() {
+            meta.append(&widgets::risk_line(&t.risk));
+        }
+        v.append(&meta);
         h.append(&v);
         if let Some(tip) = tooltip(&state) {
             row.set_tooltip_text(Some(&tip));

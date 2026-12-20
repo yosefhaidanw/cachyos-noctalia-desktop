@@ -4,11 +4,25 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 
 pub fn load_css() {
+    let Some(d) = gdk::Display::default() else { return };
+    // the app's own symbolic icons (studio-*-symbolic): the same under any icon theme
+    gtk::IconTheme::for_display(&d).add_resource_path("/org/andalus/Studio/icons");
     let p = gtk::CssProvider::new();
     p.load_from_string(include_str!("style.css"));
-    if let Some(d) = gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 10);
-    }
+    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 10);
+    // the dark tokens follow libadwaita's dark state (forced, or the system's when "system")
+    let dark = gtk::CssProvider::new();
+    dark.load_from_string(include_str!("style-dark.css"));
+    let sync = move |sm: &adw::StyleManager| {
+        if sm.is_dark() {
+            gtk::style_context_add_provider_for_display(&d, &dark, gtk::STYLE_PROVIDER_PRIORITY_USER + 11);
+        } else {
+            gtk::style_context_remove_provider_for_display(&d, &dark);
+        }
+    };
+    let sm = adw::StyleManager::default();
+    sync(&sm);
+    sm.connect_dark_notify(sync);
 }
 
 pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
@@ -23,6 +37,7 @@ pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
+/// A tag: a short neutral word in an outline ("AUR", "Recommended"). `kind` is "" or "danger".
 pub fn badge(text: &str, kind: &str) -> gtk::Label {
     let l = gtk::Label::new(Some(text));
     l.add_css_class("badge");
@@ -33,75 +48,121 @@ pub fn badge(text: &str, kind: &str) -> gtk::Label {
     l
 }
 
-/// Risk badge of a tweak (root, package, removal, service, file, firewall, desktop, kernel, boot).
-pub fn risk_badge(risk: &str) -> gtk::Label {
-    let kind = match risk {
-        "removal" | "kernel" | "boot" => "danger",
-        "root" | "firewall" => "warn",
-        "desktop" => "accent",
-        "package" | "service" | "file" => "info",
-        _ => "",
-    };
-    let key = format!("risk.{risk}");
-    let t = crate::i18n::try_tr(&key).unwrap_or(risk);
-    let b = badge(t, kind);
-    if let Some(tip) = crate::i18n::try_tr(&format!("risk.{risk}.tip")) {
-        b.set_tooltip_text(Some(tip));
+/// A status in words: a small caption in the status colour ("Installed", "Needs attention").
+pub fn status(text: &str, l: Level) -> gtk::Label {
+    let s = gtk::Label::new(Some(text));
+    s.add_css_class("status");
+    s.add_css_class(match l {
+        Level::Ok => "level-ok",
+        Level::Warn => "level-warn",
+        Level::Fail => "level-fail",
+        Level::Info => "level-info",
+    });
+    s.set_valign(gtk::Align::Center);
+    s
+}
+
+/// What a tweak touches, in words, as one caption ("System · Packages · File"); the destructive
+/// kinds (removal, kernel, boot) in the error colour. The tooltip explains each word.
+pub fn risk_line(risks: &[String]) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let word = |r: &str| crate::i18n::try_tr(&format!("risk.{r}")).unwrap_or(r).to_string();
+    let (bad, rest): (Vec<&String>, Vec<&String>) = risks.iter().partition(|r| matches!(r.as_str(), "removal" | "kernel" | "boot"));
+    if risks.iter().any(|r| r == "root") {
+        let i = gtk::Image::from_icon_name("studio-system-lock-screen-symbolic");
+        i.set_pixel_size(12);
+        i.add_css_class("risk");
+        b.append(&i);
+    }
+    if !rest.is_empty() {
+        b.append(&label(&rest.iter().map(|r| word(r)).collect::<Vec<_>>().join(" · "), &["risk"]));
+    }
+    if !bad.is_empty() {
+        if !rest.is_empty() {
+            b.append(&label("·", &["risk"]));
+        }
+        b.append(&label(&bad.iter().map(|r| word(r)).collect::<Vec<_>>().join(" · "), &["risk", "level-fail"]));
+    }
+    let tips: Vec<&str> = risks.iter().filter_map(|r| crate::i18n::try_tr(&format!("risk.{r}.tip"))).collect();
+    if !tips.is_empty() {
+        b.set_tooltip_text(Some(&tips.join("\n")));
     }
     b
 }
 
 pub fn level_icon(l: Level) -> gtk::Image {
     let (name, class) = match l {
-        Level::Ok => ("emblem-ok-symbolic", "level-ok"),
-        Level::Warn => ("dialog-warning-symbolic", "level-warn"),
-        Level::Fail => ("dialog-error-symbolic", "level-fail"),
-        Level::Info => ("dialog-information-symbolic", "level-info"),
+        Level::Ok => ("studio-object-select-symbolic", "level-ok"),
+        Level::Warn => ("studio-dialog-warning-symbolic", "level-warn"),
+        Level::Fail => ("studio-dialog-error-symbolic", "level-fail"),
+        Level::Info => ("studio-dialog-information-symbolic", "level-info"),
     };
     let i = gtk::Image::from_icon_name(name);
     i.add_css_class(class);
-    i.set_pixel_size(20);
+    i.set_pixel_size(16);
+    i.set_valign(gtk::Align::Center);
     i
 }
 
-pub fn icon_tile(icon: &str, size: i32) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    b.add_css_class("icon-tile");
-    b.set_valign(gtk::Align::Center);
-    let i = gtk::Image::from_icon_name(icon);
-    i.set_pixel_size(size);
-    i.set_valign(gtk::Align::Center);
-    i.set_halign(gtk::Align::Center);
-    b.set_valign(gtk::Align::Center);
-    b.set_size_request(56, 56);
-    b.set_homogeneous(true);
+/// A symbolic icon for a row's prefix.
+pub fn sym(name: &str) -> gtk::Image {
+    let i = gtk::Image::from_icon_name(name);
+    i.add_css_class("row-icon");
+    i
+}
+
+/// A notice: a plain card with a status icon, a title and a sentence.
+pub fn notice(l: Level, title: &str, text: &str) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    b.add_css_class("card");
+    b.add_css_class("callout");
+    let i = level_icon(l);
+    i.set_valign(gtk::Align::Start);
+    i.set_margin_top(2);
     b.append(&i);
+    let t = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    t.set_hexpand(true);
+    if !title.is_empty() {
+        t.append(&label(title, &["callout-title"]));
+    }
+    if !text.is_empty() {
+        t.append(&label(text, &["callout-text"]));
+    }
+    b.append(&t);
     b
 }
 
-/// A page: scrolled, clamped column with a big header. Returns (page widget, body box).
-pub fn page(icon: &str, title: &str, subtitle: &str) -> (gtk::ScrolledWindow, gtk::Box) {
+/// A persistent notice across the top of a page (libadwaita's banner), e.g. "Simulation".
+pub fn banner(text: &str) -> adw::Banner {
+    let b = adw::Banner::new(text);
+    b.set_revealed(true);
+    b
+}
+
+/// The column every page uses: centred, at most `PAGE_WIDTH` wide.
+pub const PAGE_WIDTH: i32 = 800;
+
+pub fn clamp(child: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWindow {
+    let clamp = adw::Clamp::builder().maximum_size(width).tightening_threshold(width.min(640)).child(child).build();
+    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).vexpand(true).build()
+}
+
+/// A page: scrolled, clamped column with its title and one sentence. Returns (page, body).
+pub fn page(title: &str, subtitle: &str) -> (gtk::ScrolledWindow, gtk::Box) {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 24);
-    body.set_margin_top(36);
-    body.set_margin_bottom(36);
-    body.set_margin_start(28);
-    body.set_margin_end(28);
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 18);
-    head.append(&icon_tile(icon, 28));
+    body.set_margin_top(32);
+    body.set_margin_bottom(40);
+    body.set_margin_start(24);
+    body.set_margin_end(24);
     let txt = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    txt.set_valign(gtk::Align::Center);
-    txt.set_hexpand(true);
     let t = label(title, &["page-title"]);
     t.set_accessible_role(gtk::AccessibleRole::Heading);
     txt.append(&t);
     if !subtitle.is_empty() {
         txt.append(&label(subtitle, &["page-sub"]));
     }
-    head.append(&txt);
-    body.append(&head);
-    let clamp = adw::Clamp::builder().maximum_size(900).tightening_threshold(640).child(&body).build();
-    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).vexpand(true).build();
-    (sc, body)
+    body.append(&txt);
+    (clamp(&body, PAGE_WIDTH), body)
 }
 
 pub fn group(title: &str, desc: &str) -> adw::PreferencesGroup {
@@ -146,6 +207,13 @@ pub fn action_row(title: &str, subtitle: &str) -> adw::ActionRow {
     r
 }
 
+/// A read-only value: the name small, the value prominent (libadwaita's `.property`).
+pub fn property_row(title: &str, value: &str) -> adw::ActionRow {
+    let r = action_row(title, value);
+    r.add_css_class("property");
+    r
+}
+
 pub fn switch_row(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
     let r = adw::SwitchRow::new();
     r.set_use_markup(false);
@@ -174,24 +242,121 @@ pub fn chips(items: &[String], kind: &str) -> adw::WrapBox {
     w
 }
 
-pub fn app_icon(name: &str, fallback: &str, size: i32) -> gtk::Image {
-    let theme = gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
-    let has = |n: &str| !n.is_empty() && theme.as_ref().is_some_and(|t| t.has_icon(n));
-    let n = if has(name) {
-        name
-    } else if has(fallback) {
-        fallback
-    } else {
-        "application-x-executable"
-    };
-    let i = gtk::Image::from_icon_name(n);
-    i.set_pixel_size(size);
-    i
+thread_local! {
+    /// desktop-file name and Name= (lowercase) to its Icon=, read once
+    static DESKTOP_ICONS: std::cell::OnceCell<std::collections::HashMap<String, String>> = const { std::cell::OnceCell::new() };
+}
+
+fn desktop_icons() -> std::collections::HashMap<String, String> {
+    DESKTOP_ICONS.with(|c| {
+        c.get_or_init(|| {
+            let mut m = std::collections::HashMap::new();
+            let home = andalus_core::data::home();
+            let mut dirs = vec![
+                home.join(".local/share/applications"),
+                home.join(".local/share/flatpak/exports/share/applications"),
+                "/var/lib/flatpak/exports/share/applications".into(),
+            ];
+            let data = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+            dirs.extend(data.split(':').filter(|d| !d.is_empty()).map(|d| std::path::Path::new(d).join("applications")));
+            for d in dirs {
+                let Ok(rd) = std::fs::read_dir(&d) else { continue };
+                for e in rd.flatten() {
+                    let p = e.path();
+                    if p.extension().is_none_or(|x| x != "desktop") {
+                        continue;
+                    }
+                    let Ok(t) = std::fs::read_to_string(&p) else { continue };
+                    let (mut icon, mut name) = (None, None);
+                    for l in t.lines() {
+                        if l.starts_with('[') && l != "[Desktop Entry]" {
+                            break;
+                        }
+                        if let Some(v) = l.strip_prefix("Icon=") {
+                            icon.get_or_insert(v.trim().to_string());
+                        } else if let Some(v) = l.strip_prefix("Name=") {
+                            name.get_or_insert(v.trim().to_lowercase());
+                        }
+                    }
+                    let Some(icon) = icon.filter(|i| !i.is_empty()) else { continue };
+                    if let Some(stem) = p.file_stem() {
+                        m.entry(stem.to_string_lossy().to_lowercase()).or_insert_with(|| icon.clone());
+                    }
+                    if let Some(n) = name {
+                        m.entry(n).or_insert(icon);
+                    }
+                }
+            }
+            m
+        })
+        .clone()
+    })
+}
+
+/// The real icon of a catalog app: its `icon` name, then the Icon= of its installed desktop file,
+/// then common variants of its id and packages. None when nothing on this PC has one.
+pub fn resolve_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
+    let theme = gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d))?;
+    let has = |n: &str| !n.is_empty() && (theme.has_icon(n) || (n.starts_with('/') && std::path::Path::new(n).is_file()));
+    if has(&app.icon) {
+        return Some(app.icon.clone());
+    }
+    let strip = |p: &str| p.trim_end_matches("-bin").trim_end_matches("-git").to_string();
+    let mut keys: Vec<String> = vec![app.icon.clone(), app.id.clone(), app.name.to_lowercase(), app.name.to_lowercase().replace(' ', "-")];
+    for p in app.packages.pacman.iter().chain(&app.packages.aur) {
+        keys.push(p.clone());
+        keys.push(strip(p));
+    }
+    if !app.packages.flatpak.is_empty() {
+        keys.push(app.packages.flatpak.clone());
+    }
+    let mut variants: Vec<String> = vec![];
+    for k in &keys {
+        let k = k.to_lowercase();
+        variants.extend([k.clone(), format!("{k}-browser"), format!("{k}-desktop"), format!("org.{k}.{k}")]);
+    }
+    let map = desktop_icons();
+    for k in keys.iter().chain(&variants) {
+        if let Some(icon) = map.get(&k.to_lowercase()) {
+            if has(icon) {
+                return Some(icon.clone());
+            }
+        }
+    }
+    variants.into_iter().find(|v| has(v))
+}
+
+/// A catalog app's icon at `size`: the real one, else a neutral monogram tile (its first letter).
+pub fn app_icon(app: &andalus_core::catalog::App, size: i32) -> gtk::Widget {
+    match resolve_app_icon(app) {
+        Some(n) if n.starts_with('/') => {
+            let i = gtk::Image::from_file(&n);
+            i.set_pixel_size(size);
+            i.upcast()
+        }
+        Some(n) => {
+            let i = gtk::Image::from_icon_name(&n);
+            i.set_pixel_size(size);
+            i.upcast()
+        }
+        None => monogram(&app.name, size).upcast(),
+    }
+}
+
+pub fn monogram(name: &str, size: i32) -> gtk::Label {
+    let c: String = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "·".into());
+    let l = gtk::Label::new(Some(&c));
+    l.add_css_class("monogram");
+    l.set_size_request(size, size);
+    l.set_valign(gtk::Align::Center);
+    l.set_halign(gtk::Align::Center);
+    l
 }
 
 pub fn stat(value: &str, label_text: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    b.add_css_class("tile");
+    b.add_css_class("card");
+    b.add_css_class("stat");
     b.set_hexpand(true);
     // figures such as "+24 −0" or "50 / 185" read left to right in Arabic too (the label's
     // direction, and a left-to-right isolate U+2066 … U+2069 around the text)
@@ -200,8 +365,9 @@ pub fn stat(value: &str, label_text: &str) -> gtk::Box {
     v.set_xalign(if crate::i18n::is_arabic() { 1.0 } else { 0.0 });
     // never cut a figure: a narrow window puts the tiles on two lines instead (see `stats`)
     v.set_wrap(false);
-    b.append(&v);
+    // the label first, then the figure: a reader scans the names
     b.append(&label(label_text, &["stat-label"]));
+    b.append(&v);
     b
 }
 
@@ -238,7 +404,7 @@ pub fn row_button(text: &str) -> gtk::Button {
 
 pub fn pill_button(text: &str, suggested: bool) -> gtk::Button {
     let b = gtk::Button::with_label(text);
-    b.add_css_class("pill");
+    b.set_valign(gtk::Align::Center);
     if suggested {
         b.add_css_class("suggested-action");
     }

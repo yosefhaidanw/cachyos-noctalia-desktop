@@ -92,6 +92,11 @@ fn main() -> glib::ExitCode {
     if args.screenshot.is_some() || args.page.is_some() {
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
+    // the bundled symbolic icons (data/icons, compiled by build.rs)
+    match gio::Resource::from_data(&glib::Bytes::from_static(include_bytes!(concat!(env!("OUT_DIR"), "/icons.gresource")))) {
+        Ok(r) => gio::resources_register(&r),
+        Err(e) => eprintln!("andalus-studio: icons: {e}"),
+    }
     let app = adw::Application::builder().application_id(studio::APP_ID).flags(flags).build();
     app.connect_startup(|_| widgets::load_css());
     app.connect_activate(move |app| studio::activate(app, args.clone()));

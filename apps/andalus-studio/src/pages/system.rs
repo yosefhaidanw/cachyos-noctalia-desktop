@@ -7,7 +7,7 @@ use std::rc::Rc;
 use gtk::prelude::*;
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("preferences-system-symbolic", tr("sys.title"), tr("sys.sub"));
+    let (sc, body) = widgets::page(tr("sys.title"), tr("sys.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let tws = ctx.system_tweaks();
         if tws.is_empty() {

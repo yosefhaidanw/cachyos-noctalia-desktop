@@ -9,26 +9,29 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("preferences-desktop-appearance-symbolic", tr("desk.title"), tr("desk.sub"));
+    let (sc, body) = widgets::page(tr("desk.title"), tr("desk.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let tws = ctx.desktop_tweaks();
-        let hero = gtk::Box::new(gtk::Orientation::Horizontal, 24);
-        hero.add_css_class("hero");
-        hero.append(&super::welcome::logo(96));
-        let tx = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        // what it is: the Andalus Desktop icon, a sentence, what it brings (neutral tags)
+        let intro = gtk::Box::new(gtk::Orientation::Horizontal, 20);
+        intro.add_css_class("card");
+        intro.add_css_class("inset");
+        intro.append(&super::welcome::svg_logo(include_bytes!("../../../andalus-desktop/data/andalus-desktop.svg"), "andalus-desktop", 64));
+        let tx = gtk::Box::new(gtk::Orientation::Vertical, 6);
         tx.set_hexpand(true);
-        tx.append(&label(tr("desk.hero"), &["page-title"]));
-        tx.append(&label(tr("desk.hero_d"), &["hero-sub"]));
+        tx.set_valign(gtk::Align::Center);
+        tx.append(&label(tr("desk.hero"), &["heading"]));
+        tx.append(&label(tr("desk.hero_d"), &["callout-text"]));
         let feats = adw::WrapBox::new();
         feats.set_child_spacing(6);
         feats.set_line_spacing(6);
         for k in [tr("desk.f1"), tr("desk.f2"), tr("desk.f3"), tr("desk.f4"), tr("desk.f5")] {
-            feats.append(&widgets::badge(k, "gold"));
+            feats.append(&widgets::badge(k, ""));
         }
-        feats.set_margin_top(6);
+        feats.set_margin_top(4);
         tx.append(&feats);
-        hero.append(&tx);
-        body.append(&hero);
+        intro.append(&tx);
+        body.append(&intro);
         if tws.is_empty() {
             body.append(&label(tr("desk.none"), &["dim"]));
             return;

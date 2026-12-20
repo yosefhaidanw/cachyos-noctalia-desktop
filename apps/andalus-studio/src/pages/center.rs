@@ -11,7 +11,7 @@ use gtk::gio;
 use std::rc::Rc;
 
 pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("user-home-symbolic", tr("dash.title"), tr("dash.sub"));
+    let (sc, body) = widgets::page(tr("dash.title"), tr("dash.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let total_apps = ctx.cat.apps.len();
         let have_apps = ctx.cat.apps.iter().filter(|a| ctx.installed.contains_key(&a.id)).count();
@@ -88,16 +88,16 @@ pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
         let s = widgets::group(tr("dash.system"), "");
         let host = if ctx.hostname.is_empty() { "—".to_string() } else { ctx.hostname.clone() };
         for (icon, t, v) in [
-            ("computer-symbolic", tr("dash.host"), host),
-            ("applications-system-symbolic", tr("dash.os"), format!("{} · {}", ctx.sys.os_name, ctx.sys.kernel)),
-            ("preferences-desktop-appearance-symbolic", tr("dash.desktop"), if ctx.sys.desktop.is_empty() { "—".into() } else { ctx.sys.desktop.clone() }),
-            ("computer-symbolic", tr("pre.cpu"), ctx.hw.cpu.clone()),
-            ("video-display-symbolic", tr("pre.graphics"), ctx.hw.gpus.join(" · ")),
-            ("package-x-generic-symbolic", tr("drv.profiles"), if ctx.hw.chwd_installed.is_empty() { "—".into() } else { ctx.hw.chwd_installed.join(", ") }),
-            ("drive-harddisk-symbolic", tr("pre.memory"), format!("{:.1} GiB", ctx.hw.memory_gb)),
+            ("studio-computer-symbolic", tr("dash.host"), host),
+            ("studio-applications-system-symbolic", tr("dash.os"), format!("{} · {}", ctx.sys.os_name, ctx.sys.kernel)),
+            ("studio-preferences-desktop-appearance-symbolic", tr("dash.desktop"), if ctx.sys.desktop.is_empty() { "—".into() } else { ctx.sys.desktop.clone() }),
+            ("studio-computer-symbolic", tr("pre.cpu"), ctx.hw.cpu.clone()),
+            ("studio-video-display-symbolic", tr("pre.graphics"), ctx.hw.gpus.join(" · ")),
+            ("studio-package-x-generic-symbolic", tr("drv.profiles"), if ctx.hw.chwd_installed.is_empty() { "—".into() } else { ctx.hw.chwd_installed.join(", ") }),
+            ("studio-drive-harddisk-symbolic", tr("pre.memory"), format!("{:.1} GiB", ctx.hw.memory_gb)),
         ] {
-            let r = widgets::action_row(t, &v);
-            r.add_prefix(&gtk::Image::from_icon_name(icon));
+            let r = widgets::property_row(t, &v);
+            r.add_prefix(&widgets::sym(icon));
             s.add(&r);
         }
         body.append(&s);
@@ -112,7 +112,7 @@ pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
                 Some(r) => {
                     let n = journal.iter().filter(|e| &e.run == r).count();
                     let row = widgets::action_row(&widgets::date(r), &trf("hist.changes", &[&n, r]));
-                    row.add_prefix(&gtk::Image::from_icon_name("document-open-recent-symbolic"));
+                    row.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
                     let b = widgets::row_button(tr("dash.history"));
                     let w = Rc::downgrade(&st3);
                     b.connect_clicked(move |_| {
@@ -138,7 +138,7 @@ fn replace_prefix(holder: &gtk::Box, w: gtk::Widget) {
 }
 
 pub fn tweaks(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("preferences-system-symbolic", tr("ctw.title"), tr("ctw.sub"));
+    let (sc, body) = widgets::page(tr("ctw.title"), tr("ctw.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let all: Vec<_> = ctx.tweaks.iter().collect();
         tweakrow::grouped(st, ctx, body, &all, RowMode::Apply, Rc::new(|| {}));
@@ -200,7 +200,7 @@ fn confirm_undo(st: &Rc<Studio>, run: String) {
 }
 
 pub fn history(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("document-open-recent-symbolic", tr("hist.title"), tr("hist.sub"));
+    let (sc, body) = widgets::page(tr("hist.title"), tr("hist.sub"));
     let spin = widgets::spinner_box(tr("common.loading"));
     body.append(&spin);
     let (st2, body2) = (st.clone(), body.clone());
@@ -208,7 +208,7 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
         let (runs, journal) = engine::bg(|| (apply::runs(), apply::read_journal())).await;
         body2.remove(&spin);
         if runs.is_empty() {
-            let s = adw::StatusPage::builder().icon_name("document-open-recent-symbolic").title(tr("hist.none")).description(tr("hist.none_d")).build();
+            let s = adw::StatusPage::builder().icon_name("studio-document-open-recent-symbolic").title(tr("hist.none")).description(tr("hist.none_d")).build();
             body2.append(&s);
             return;
         }
@@ -218,7 +218,7 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             let ex = adw::ExpanderRow::new();
             ex.set_title(&widgets::date(r));
             ex.set_subtitle(&trf("hist.changes", &[&entries.len(), r]));
-            ex.add_prefix(&gtk::Image::from_icon_name("document-open-recent-symbolic"));
+            ex.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
             // the newest run starts open
             ex.set_expanded(n == 0);
             let b = widgets::row_button(tr("hist.undo_btn"));
@@ -247,11 +247,11 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("x-office-address-book-symbolic", tr("prof.title"), tr("prof.sub"));
+    let (sc, body) = widgets::page(tr("prof.title"), tr("prof.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let g = widgets::group(tr("prof.this"), "");
         let ex = widgets::action_row(tr("prof.export"), tr("prof.export_d"));
-        ex.add_prefix(&gtk::Image::from_icon_name("document-save-symbolic"));
+        ex.add_prefix(&widgets::sym("studio-document-save-symbolic"));
         let b = widgets::row_button(tr("prof.export_btn"));
         let w = Rc::downgrade(st);
         let c = ctx.clone();
@@ -266,7 +266,7 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
         ex.set_activatable_widget(Some(&b));
         g.add(&ex);
         let im = widgets::action_row(tr("prof.import"), tr("prof.import_d"));
-        im.add_prefix(&gtk::Image::from_icon_name("document-open-symbolic"));
+        im.add_prefix(&widgets::sym("studio-document-open-symbolic"));
         let b = widgets::row_button(tr("prof.import_btn"));
         let w = Rc::downgrade(st);
         b.connect_clicked(move |_| {
@@ -316,8 +316,8 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
         for (name, p, last, preset) in list {
             let sub = if last { tr("prof.last").to_string() } else { p.description.clone() };
             let r = widgets::action_row(&name, &sub);
-            r.add_prefix(&gtk::Image::from_icon_name(if last { "starred-symbolic" } else if preset { "view-grid-symbolic" } else { "x-office-address-book-symbolic" }));
-            r.add_suffix(&widgets::badge(if preset { tr("prof.k_preset") } else { tr("prof.k_profile") }, if preset { "" } else { "accent" }));
+            r.add_prefix(&widgets::sym(if last { "studio-starred-symbolic" } else if preset { "studio-view-grid-symbolic" } else { "studio-x-office-address-book-symbolic" }));
+            r.add_suffix(&widgets::badge(if preset { tr("prof.k_preset") } else { tr("prof.k_profile") }, ""));
             let b = widgets::row_button(tr("prof.show_plan"));
             let w = Rc::downgrade(st);
             b.connect_clicked(move |_| {

@@ -52,13 +52,13 @@ fn icon_stack() -> gtk::Stack {
     s.add_named(&dot, Some("pending"));
     let sp = adw::Spinner::new();
     s.add_named(&sp, Some("running"));
-    let ok = gtk::Image::from_icon_name("object-select-symbolic");
+    let ok = gtk::Image::from_icon_name("studio-object-select-symbolic");
     ok.add_css_class("level-ok");
     s.add_named(&ok, Some("done"));
-    let sk = gtk::Image::from_icon_name("object-select-symbolic");
-    sk.add_css_class("dim");
+    let sk = gtk::Image::from_icon_name("studio-object-select-symbolic");
+    sk.add_css_class("dimmed");
     s.add_named(&sk, Some("skipped"));
-    let f = gtk::Image::from_icon_name("dialog-error-symbolic");
+    let f = gtk::Image::from_icon_name("studio-dialog-error-symbolic");
     f.add_css_class("level-fail");
     s.add_named(&f, Some("failed"));
     s.set_visible_child_name("pending");
@@ -96,7 +96,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
     // directly (`--page apply` / `--page done`); a real apply only ever comes from Review
     let synth = pending.is_none() && st.fake.is_some() && st.mode.get() == Mode::Wizard;
     if pending.is_none() && !synth {
-        let s = adw::StatusPage::builder().icon_name("dialog-information-symbolic").title(tr("apply.nothing")).description(tr("apply.nothing_desc")).build();
+        let s = adw::StatusPage::builder().icon_name("studio-dialog-information-symbolic").title(tr("apply.nothing")).description(tr("apply.nothing_desc")).build();
         st.show_next(false);
         return s.upcast();
     }
@@ -160,29 +160,28 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
 impl ApplyView {
     fn new(st: &Rc<Studio>, undo: bool, setup: bool) -> ApplyView {
         let (title, sub) = if undo { (tr("apply.title_undo"), tr("apply.sub_undo")) } else { (tr("apply.title"), tr("apply.sub")) };
-        let (sc, body) = widgets::page("system-run-symbolic", title, sub);
+        let (sc, body) = widgets::page(title, sub);
         let widget = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        widget.append(&sc);
         if st.fake.is_some() {
-            let b = widgets::badge(tr("apply.simulated"), "warn");
-            b.set_halign(gtk::Align::Start);
-            body.append(&b);
+            widget.append(&widgets::banner(tr("apply.simulated")));
         }
+        widget.append(&sc);
         let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        card.add_css_class("tile");
-        let headline = widgets::label(tr("apply.preparing"), &["tile-title"]);
+        card.add_css_class("card");
+        card.add_css_class("inset");
+        let headline = widgets::label(tr("apply.preparing"), &["heading"]);
         card.append(&headline);
         let progress = gtk::ProgressBar::new();
         progress.set_show_text(false);
         card.append(&progress);
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let current = widgets::label("", &["tile-text"]);
+        let current = widgets::label("", &["callout-text"]);
         current.set_hexpand(true);
         current.set_ellipsize(gtk::pango::EllipsizeMode::End);
         current.set_wrap(false);
         line.append(&current);
         let skip = gtk::Button::with_label(tr("apply.stop_waiting"));
-        skip.add_css_class("pill");
+
         skip.set_visible(false);
         skip.set_tooltip_text(Some(tr("apply.stop_waiting_tip")));
         line.append(&skip);
@@ -254,8 +253,7 @@ impl ApplyView {
         let steps = task.steps();
         if let Task::Apply { work, .. } = &task {
             for n in &work.notes {
-                let r = widgets::label(&format!("⚠ {n}"), &["tile-text"]);
-                self.body.append(&r);
+                self.body.append(&widgets::notice(crate::engine::Level::Warn, "", n));
             }
         }
         if steps.is_empty() {

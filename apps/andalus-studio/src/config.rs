@@ -1,5 +1,5 @@
-//! What the Studio remembers between runs: `~/.config/andalus/studio.json` (language, whether the
-//! first-run setup finished) and `~/.config/andalus/last-profile.toml` (the profile last applied,
+//! What the Studio remembers between runs: `~/.config/andalus/studio.json` (language, appearance,
+//! whether the first-run setup finished) and `~/.config/andalus/last-profile.toml` (the profile last applied,
 //! which the dashboard compares the machine against).
 use andalus_core::profile::Profile;
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,9 @@ pub struct Settings {
     /// the setup wizard ran through Apply at least once
     #[serde(default)]
     pub setup_done: bool,
+    /// "light" (the default, also when empty), "dark" or "system"
+    #[serde(default)]
+    pub appearance: String,
 }
 
 pub fn dir() -> PathBuf {

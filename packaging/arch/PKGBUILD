@@ -7,9 +7,10 @@ pkgrel=1
 pkgdesc="Set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop"
 arch=('x86_64')
 url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
-license=('MIT')
-depends=('gtk4' 'gtk4-layer-shell' 'libadwaita' 'polkit' 'pacman' 'kconfig' 'xdg-utils' 'iproute2')
-makedepends=('cargo' 'git')
+license=('MIT' 'CC-BY-SA-3.0')  # CC-BY-SA-3.0: the bundled Adwaita symbolic icons (see NOTICE)
+depends=('gtk4' 'gtk4-layer-shell' 'libadwaita' 'polkit' 'pacman' 'kconfig' 'xdg-utils' 'iproute2'
+         'ttf-ibm-plex')  # IBM Plex Sans Arabic: Andalus Studio's Arabic UI font
+makedepends=('cargo' 'git' 'glib2')  # glib-compile-resources (andalus-studio's icons)
 optdepends=('paru: apps from the AUR'
             'flatpak: apps from Flathub'
             'snapper: a snapshot before every change'
@@ -44,7 +45,15 @@ package() {
   install -Dm755 target/release/andalus-desktop "$pkgdir/usr/bin/andalus-desktop"
   install -Dm755 target/release/andalus-studio "$pkgdir/usr/bin/andalus-studio"
   install -Dm644 apps/andalus-studio/data/org.andalus.Studio.desktop "$pkgdir/usr/share/applications/org.andalus.Studio.desktop"
-  install -Dm644 apps/andalus-studio/data/andalus-studio.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/andalus-studio.svg"
+  # app icons: scalable, hand-drawn small sizes and symbolic (Andalus Studio and Andalus Desktop)
+  local app s
+  for app in andalus-studio andalus-desktop; do
+    install -Dm644 "apps/$app/data/$app.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$app.svg"
+    for s in 16x16 24x24 32x32; do
+      install -Dm644 "apps/$app/data/hicolor/$s/apps/$app.svg" "$pkgdir/usr/share/icons/hicolor/$s/apps/$app.svg"
+    done
+    install -Dm644 "apps/$app/data/hicolor/symbolic/apps/$app-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/$app-symbolic.svg"
+  done
   install -Dm755 target/release/andalus-helper "$pkgdir/usr/lib/andalus/andalus-helper"
   install -Dm644 packaging/polkit/org.andalus.studio.policy "$pkgdir/usr/share/polkit-1/actions/org.andalus.studio.policy"
 
@@ -68,6 +77,6 @@ package() {
   install -Dm644 scripts/wallpaper-exclude.txt "$d/scripts/wallpaper-exclude.txt"
   find "$d" -type d -exec chmod 755 {} + ; find "$d" -type f -exec chmod 644 {} +
 
-  install -Dm644 apps/andalus-desktop/data/andalus-desktop.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/andalus-desktop.svg"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 apps/andalus-studio/data/icons/NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE.adwaita-icons"
 }

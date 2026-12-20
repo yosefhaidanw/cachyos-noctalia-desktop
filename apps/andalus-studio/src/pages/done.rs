@@ -1,11 +1,11 @@
 //! 10. Done: summary, run id, export profile, reboot hint.
 use crate::i18n::{tr, trf};
 use crate::studio::{Mode, Pending, Studio};
-use crate::widgets::{self, label};
+use crate::widgets;
 use adw::prelude::*;
 use andalus_core::profile::Profile;
 use andalus_core::system::have;
-use gtk::gio;
+use gtk::{gio, glib};
 use std::rc::Rc;
 
 /// Save a profile to a TOML file the user picks.
@@ -39,39 +39,16 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         Some(s) => (false, trf("done.fail", &[&s.failed]), format!("{}\n{}", trf("done.counts", &[&s.done, &s.skipped, &s.failed]), tr("done.fail_d"))),
         None => (true, tr("done.none").to_string(), String::new()),
     };
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 22);
-    body.set_margin_top(48);
-    body.set_margin_bottom(36);
-    body.set_margin_start(28);
-    body.set_margin_end(28);
-    let hero = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    hero.add_css_class("hero");
-    let ic = gtk::Image::from_icon_name(if ok { "object-select-symbolic" } else { "dialog-warning-symbolic" });
-    ic.set_pixel_size(64);
-    ic.add_css_class(if ok { "level-ok" } else { "level-warn" });
-    hero.append(&ic);
-    let t = label(&title, &["hero-title"]);
-    t.set_halign(gtk::Align::Center);
-    t.set_justify(gtk::Justification::Center);
-    hero.append(&t);
-    if !desc.is_empty() {
-        let d = label(&desc, &["hero-sub"]);
-        d.set_halign(gtk::Align::Center);
-        d.set_justify(gtk::Justification::Center);
-        hero.append(&d);
-    }
-    if r.as_ref().is_some_and(|s| s.simulated) {
-        let b = widgets::badge(tr("apply.simulated"), "warn");
-        b.set_halign(gtk::Align::Center);
-        hero.append(&b);
-    }
-    body.append(&hero);
-
+    let page = adw::StatusPage::builder()
+        .icon_name(if ok { "studio-object-select-symbolic" } else { "studio-dialog-warning-symbolic" })
+        .title(&title)
+        .description(glib::markup_escape_text(&desc))
+        .build();
+    page.add_css_class(if ok { "done-ok" } else { "done-warn" });
     let g = widgets::group(tr("done.details"), "");
     if let Some(s) = &r {
-        let run = widgets::action_row(tr("done.run"), &s.run);
-        run.set_subtitle_selectable(true);
-        run.add_prefix(&gtk::Image::from_icon_name("document-open-recent-symbolic"));
+        let run = widgets::property_row(tr("done.run"), &s.run);
+        run.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
         let undo_hint = gtk::Label::new(Some(&format!("andalus undo {}", s.run)));
         undo_hint.add_css_class("chip");
         undo_hint.set_valign(gtk::Align::Center);
@@ -82,7 +59,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         g.add(&run);
         if s.packages_changed {
             let rb = widgets::action_row(tr("done.reboot"), tr("done.reboot_d"));
-            let i = gtk::Image::from_icon_name("system-reboot-symbolic");
+            let i = gtk::Image::from_icon_name("studio-system-reboot-symbolic");
             i.add_css_class("level-warn");
             rb.add_prefix(&i);
             g.add(&rb);
@@ -95,7 +72,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     };
     if let Some(p) = profile {
         let ex = widgets::action_row(tr("done.export"), tr("done.export_d"));
-        ex.add_prefix(&gtk::Image::from_icon_name("document-save-symbolic"));
+        ex.add_prefix(&widgets::sym("studio-document-save-symbolic"));
         let b = widgets::row_button(tr("done.export_btn"));
         let w = Rc::downgrade(st);
         b.connect_clicked(move |_| {
@@ -109,7 +86,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     }
     if have("andalus-desktop") {
         let d = widgets::action_row(tr("done.desktop"), tr("done.desktop_d"));
-        d.add_prefix(&gtk::Image::from_icon_name("preferences-desktop-appearance-symbolic"));
+        d.add_prefix(&widgets::sym("studio-preferences-desktop-appearance-symbolic"));
         let b = widgets::row_button(tr("done.open"));
         let w = Rc::downgrade(st);
         b.connect_clicked(move |_| {
@@ -121,7 +98,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         d.set_activatable_widget(Some(&b));
         g.add(&d);
     }
-    body.append(&g);
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    col.append(&g);
+    page.set_child(Some(&adw::Clamp::builder().maximum_size(widgets::PAGE_WIDTH - 160).child(&col).build()));
 
     st.show_back(false);
     if wizard {
@@ -144,6 +123,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         });
     }
-    let clamp = adw::Clamp::builder().maximum_size(820).child(&body).build();
-    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).build().upcast()
+    let out = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if r.as_ref().is_some_and(|s| s.simulated) {
+        out.append(&widgets::banner(tr("apply.simulated")));
+    }
+    page.set_vexpand(true);
+    out.append(&page);
+    out.upcast()
 }

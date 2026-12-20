@@ -24,11 +24,11 @@ type Handler = Box<dyn Fn(&Rc<Studio>)>;
 pub const STEPS: &[&str] = &["welcome", "preflight", "drivers", "gaming", "apps", "system", "desktop", "review", "apply", "done"];
 /// The control center's sidebar.
 pub const CENTER: &[(&str, &str)] = &[
-    ("dashboard", "user-home-symbolic"),
-    ("center-apps", "view-grid-symbolic"),
-    ("tweaks", "preferences-system-symbolic"),
-    ("history", "document-open-recent-symbolic"),
-    ("profiles", "x-office-address-book-symbolic"),
+    ("dashboard", "studio-user-home-symbolic"),
+    ("center-apps", "studio-view-grid-symbolic"),
+    ("tweaks", "studio-preferences-system-symbolic"),
+    ("history", "studio-document-open-recent-symbolic"),
+    ("profiles", "studio-x-office-address-book-symbolic"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -294,6 +294,11 @@ impl Studio {
         lang.append(Some("English"), Some("win.lang::en"));
         lang.append(Some("العربية"), Some("win.lang::ar"));
         m.append_section(Some(tr("menu.language")), &lang);
+        let look = gio::Menu::new();
+        look.append(Some(tr("menu.light")), Some("win.appearance::light"));
+        look.append(Some(tr("menu.dark")), Some("win.appearance::dark"));
+        look.append(Some(tr("menu.system")), Some("win.appearance::system"));
+        m.append_section(Some(tr("menu.appearance")), &look);
         let nav = gio::Menu::new();
         if self.mode.get() == Mode::Center {
             nav.append(Some(tr("menu.setup")), Some("win.setup"));
@@ -305,7 +310,7 @@ impl Studio {
         help.append(Some(tr("menu.shortcuts")), Some("win.shortcuts"));
         help.append(Some(tr("menu.about")), Some("win.about"));
         m.append_section(None, &help);
-        let b = gtk::MenuButton::builder().icon_name("open-menu-symbolic").menu_model(&m).primary(true).tooltip_text(tr("menu.main")).build();
+        let b = gtk::MenuButton::builder().icon_name("studio-open-menu-symbolic").menu_model(&m).primary(true).tooltip_text(tr("menu.main")).build();
         b.update_property(&[gtk::accessible::Property::Label(tr("menu.main"))]);
         b
     }
@@ -324,9 +329,15 @@ impl Studio {
                 let r = gtk::ListBoxRow::new();
                 let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
                 b.add_css_class("step-row");
-                let n = gtk::Label::new(Some(&(i + 1).to_string()));
+                // the step's number, or a check once it is done
+                let n = gtk::Stack::new();
                 n.add_css_class("step-num");
                 n.set_valign(gtk::Align::Center);
+                n.set_halign(gtk::Align::Center);
+                n.add_named(&gtk::Label::new(Some(&(i + 1).to_string())), Some("num"));
+                let ck = gtk::Image::from_icon_name("studio-object-select-symbolic");
+                ck.set_pixel_size(12);
+                n.add_named(&ck, Some("check"));
                 b.append(&n);
                 let l = gtk::Label::new(Some(page_title(s)));
                 l.add_css_class("step-label");
@@ -344,7 +355,7 @@ impl Studio {
                 b.set_margin_top(4);
                 b.set_margin_bottom(4);
                 b.set_margin_start(4);
-                b.append(&gtk::Image::from_icon_name(icon));
+                b.append(&crate::widgets::sym(icon));
                 let l = gtk::Label::new(Some(page_title(p)));
                 l.set_xalign(0.0);
                 b.append(&l);
@@ -388,15 +399,15 @@ impl Studio {
         let head = adw::HeaderBar::builder().title_widget(&title).show_start_title_buttons(false).build();
         head.pack_end(&self.menu());
         let stack = gtk::Stack::new();
-        stack.set_transition_duration(260);
+        stack.set_transition_duration(150);
         stack.set_vexpand(true);
         let toast = adw::ToastOverlay::new();
         toast.set_child(Some(&stack));
         let back = gtk::Button::with_label(tr("nav.back"));
-        back.add_css_class("pill");
+        back.add_css_class("nav-button");
         back.set_tooltip_text(Some(tr("nav.back_tip")));
         let next = gtk::Button::with_label(tr("nav.continue"));
-        next.add_css_class("pill");
+        next.add_css_class("nav-button");
         next.add_css_class("suggested-action");
         let counter = gtk::Label::new(None);
         counter.add_css_class("step-counter");
@@ -443,8 +454,6 @@ impl Studio {
         }
         let old = self.page.replace(page.to_string());
         let wizard = self.mode.get() == Mode::Wizard;
-        let pos = |p: &str| STEPS.iter().position(|s| *s == p).or_else(|| CENTER.iter().position(|(c, _)| *c == p)).unwrap_or(0);
-        let forward = pos(page) >= pos(&old) || page == "apply" || page == "done";
         if let Some(i) = STEPS.iter().position(|s| *s == page) {
             if wizard && i > self.max_step.get() {
                 self.max_step.set(i);
@@ -494,12 +503,16 @@ impl Studio {
                         for c in ["current", "done", "locked"] {
                             b.remove_css_class(c);
                         }
+                        let done = idx != cur && (idx < cur || idx <= self.max_step.get());
                         if idx == cur {
                             b.add_css_class("current");
-                        } else if idx < cur || idx <= self.max_step.get() {
+                        } else if done {
                             b.add_css_class("done");
                         } else {
                             b.add_css_class("locked");
+                        }
+                        if let Some(n) = b.first_child().and_downcast::<gtk::Stack>() {
+                            n.set_visible_child_name(if done { "check" } else { "num" });
                         }
                         // only the steps a click can open react to the pointer (the rule of
                         // connect_row_activated: up to Review, not from Apply / Done or after them)
@@ -536,16 +549,8 @@ impl Studio {
         self.serial.set(n);
         let name = format!("{page}-{n}");
         sh.stack.add_named(&w, Some(&name));
-        let rtl = gtk::Widget::default_direction() == gtk::TextDirection::Rtl;
-        let tr_kind = if old.is_empty() {
-            gtk::StackTransitionType::None
-        } else if !wizard {
-            gtk::StackTransitionType::Crossfade
-        } else if forward != rtl {
-            gtk::StackTransitionType::SlideLeft
-        } else {
-            gtk::StackTransitionType::SlideRight
-        };
+        // a short crossfade, no slides (calm; nothing to follow with the eyes)
+        let tr_kind = if old.is_empty() { gtk::StackTransitionType::None } else { gtk::StackTransitionType::Crossfade };
         sh.stack.set_visible_child_full(&name, tr_kind);
         let stack = sh.stack.clone();
         glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
@@ -697,6 +702,18 @@ impl Studio {
             }
         });
         self.win.add_action(&lang);
+        let cur = appearance_name(&self.settings.borrow().appearance);
+        let look = gio::SimpleAction::new_stateful("appearance", Some(glib::VariantTy::STRING), &cur.to_variant());
+        let w = Rc::downgrade(self);
+        look.connect_activate(move |a, v| {
+            let (Some(st), Some(v)) = (w.upgrade(), v.and_then(|v| v.get::<String>())) else { return };
+            a.set_state(&v.to_variant());
+            apply_appearance(&v);
+            let mut s = st.settings.borrow_mut();
+            s.appearance = v;
+            s.save();
+        });
+        self.win.add_action(&look);
         let goto = gio::SimpleAction::new("goto", Some(glib::VariantTy::INT32));
         let w = Rc::downgrade(self);
         goto.connect_activate(move |_, v| {
@@ -731,6 +748,24 @@ pub fn apply_language(lang: &str) {
     gtk::Widget::set_default_direction(if ar { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
 }
 
+/// "light" (also for anything unknown), "dark" or "system".
+pub fn appearance_name(v: &str) -> &'static str {
+    match v {
+        "dark" => "dark",
+        "system" => "system",
+        _ => "light",
+    }
+}
+
+/// Light by default (the app's own neutral palette); dark, or whatever the system prefers.
+pub fn apply_appearance(v: &str) {
+    adw::StyleManager::default().set_color_scheme(match appearance_name(v) {
+        "dark" => adw::ColorScheme::ForceDark,
+        "system" => adw::ColorScheme::Default,
+        _ => adw::ColorScheme::ForceLight,
+    });
+}
+
 pub fn page_title(p: &str) -> &'static str {
     match p {
         "welcome" => tr("page.welcome"),
@@ -757,7 +792,10 @@ pub fn activate(app: &adw::Application, args: Args) {
         w.present();
         return;
     }
-    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+    // Appearance (main menu, saved in studio.json): light unless chosen otherwise.
+    // ANDALUS_STUDIO_SCHEME=light|dark|system overrides it for one run (screenshots, tests).
+    let look = std::env::var("ANDALUS_STUDIO_SCHEME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| Settings::load().appearance);
+    apply_appearance(&look);
     let st = Studio::new(app, args);
     st.win.present();
     if let Some(path) = st.args.screenshot.clone() {

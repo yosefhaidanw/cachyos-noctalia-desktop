@@ -57,7 +57,7 @@ pub fn shortcuts_dialog(st: &Rc<Studio>) {
     for (k, what) in items {
         let r = crate::widgets::action_row(what, "");
         let l = gtk::Label::new(Some(&k));
-        l.add_css_class("chip");
+        l.add_css_class("keycap");
         l.set_valign(gtk::Align::Center);
         r.add_suffix(&l);
         g.add(&r);

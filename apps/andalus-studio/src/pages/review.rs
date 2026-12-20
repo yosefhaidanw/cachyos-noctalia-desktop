@@ -49,7 +49,7 @@ fn list_group(title: &str, desc: &str, rows: &[(String, String)], icon: &str, ic
         let r = widgets::action_row(t, s);
         r.set_title_lines(3);
         if !icon.is_empty() {
-            let i = gtk::Image::from_icon_name(icon);
+            let i = widgets::sym(icon);
             if !icon_class.is_empty() {
                 i.add_css_class(icon_class);
             }
@@ -64,7 +64,8 @@ fn chip_group(title: &str, desc: &str, items: &[String], kind: &str) -> adw::Pre
     let g = widgets::group(title, desc);
     let c = widgets::chips(items, kind);
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    b.add_css_class("tile");
+    b.add_css_class("card");
+    b.add_css_class("inset");
     b.append(&c);
     g.add(&b);
     g
@@ -73,15 +74,12 @@ fn chip_group(title: &str, desc: &str, items: &[String], kind: &str) -> adw::Pre
 fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
     let wizard = st.mode.get() == Mode::Wizard;
     if plan.is_empty() {
-        let s = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-        s.add_css_class("tile");
-        let ic = widgets::level_icon(engine::Level::Ok);
-        ic.set_pixel_size(36);
-        s.append(&ic);
-        let t = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        t.append(&label(tr("rev.empty"), &["tile-title"]));
-        t.append(&label(&trf("rev.empty_d", &[&plan.apps_selected, &plan.apps_present, &plan.tweaks_ok.len()]), &["tile-text"]));
-        s.append(&t);
+        let s = adw::StatusPage::builder()
+            .icon_name("studio-object-select-symbolic")
+            .title(tr("rev.empty"))
+            .description(trf("rev.empty_d", &[&plan.apps_selected, &plan.apps_present, &plan.tweaks_ok.len()]))
+            .build();
+        s.add_css_class("compact");
         body.append(&s);
         if wizard {
             st.set_next(tr("rev.finish"), "suggested");
@@ -111,15 +109,11 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         row.add_css_class("plan-summary");
         body.append(&row);
         if plan.needs_root() && !ctx.helper {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            b.add_css_class("tile");
-            b.append(&widgets::level_icon(engine::Level::Warn));
             let msg = if st.fake.is_some() { tr("rev.no_helper_fake") } else { tr("rev.no_helper") };
-            b.append(&label(msg, &["tile-text"]));
-            body.append(&b);
+            body.append(&widgets::notice(engine::Level::Warn, "", msg));
         }
         if !plan.pacman.is_empty() || !plan.aur.is_empty() {
-            let n = label(tr("rev.update_first"), &["tile-text"]);
+            let n = label(tr("rev.update_first"), &["page-note"]);
             body.append(&n);
         }
         if !plan.apps.is_empty() {
@@ -127,17 +121,17 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             for a in &plan.apps {
                 let r = widgets::action_row(&a.name, &a.items.join("  "));
                 r.set_subtitle_lines(2);
-                if let Some(app) = ctx.cat.app(&a.id) {
-                    let cat_icon = ctx.cat.categories.iter().find(|c| c.id == app.category).map(|c| c.icon.as_str()).unwrap_or("");
-                    r.add_prefix(&widgets::app_icon(&app.icon, cat_icon, 28));
-                }
+                // a plan is a list of names: no app icons here
+                // where it comes from, only when it is not the repositories
                 let via = match a.via.as_str() {
-                    "aur" => widgets::badge("AUR", "warn"),
-                    "flatpak" => widgets::badge("Flatpak", "info"),
-                    "webapp" => widgets::badge(tr("apps.webapp"), "info"),
-                    _ => widgets::badge(tr("apps.repo"), ""),
+                    "aur" => Some("AUR"),
+                    "flatpak" => Some("Flatpak"),
+                    "webapp" => Some(tr("apps.webapp")),
+                    _ => None,
                 };
-                r.add_suffix(&via);
+                if let Some(v) = via {
+                    r.add_suffix(&widgets::badge(v, ""));
+                }
                 g.add(&r);
             }
             body.append(&g);
@@ -159,7 +153,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                     (r.package.clone(), why)
                 })
                 .collect();
-            body.append(&list_group(&trf("rev.remove", &[&plan.remove.len()]), tr("rev.remove_d"), &rows, "list-remove-symbolic", "level-fail"));
+            body.append(&list_group(&trf("rev.remove", &[&plan.remove.len()]), tr("rev.remove_d"), &rows, "studio-list-remove-symbolic", "level-fail"));
         }
         if !plan.flatpak.is_empty() {
             body.append(&chip_group(&trf("rev.flatpak", &[&plan.flatpak.len()]), tr("rev.flatpak_d"), &plan.flatpak, "add"));
@@ -187,14 +181,14 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         }
         if !plan.webapps.is_empty() {
             let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone()), url.clone())).collect();
-            body.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "web-browser-symbolic", ""));
+            body.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "studio-web-browser-symbolic", ""));
         }
         let set = settings(ctx, plan);
         for (k, title, desc, icon) in [
-            (Kind::Files, "rev.files", "rev.files_d", "text-x-generic-symbolic"),
-            (Kind::Services, "rev.services", "rev.services_d", "system-run-symbolic"),
-            (Kind::System, "rev.system", "rev.system_d", "preferences-system-symbolic"),
-            (Kind::User, "rev.user", "rev.user_d", "user-home-symbolic"),
+            (Kind::Files, "rev.files", "rev.files_d", "studio-text-x-generic-symbolic"),
+            (Kind::Services, "rev.services", "rev.services_d", "studio-system-run-symbolic"),
+            (Kind::System, "rev.system", "rev.system_d", "studio-preferences-system-symbolic"),
+            (Kind::User, "rev.user", "rev.user_d", "studio-user-home-symbolic"),
         ] {
             let rows: Vec<(String, String)> = set.iter().filter(|(kk, _, _)| *kk == k).map(|(_, d, n)| (d.clone(), n.clone())).collect();
             if !rows.is_empty() {
@@ -247,15 +241,15 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
     // what could not be checked, warnings, suggestions, what is already fine
     if !plan.warnings.is_empty() {
         let rows: Vec<(String, String)> = plan.warnings.iter().map(|w| (w.clone(), String::new())).collect();
-        body.append(&list_group(tr("rev.warnings"), "", &rows, "dialog-warning-symbolic", "level-warn"));
+        body.append(&list_group(tr("rev.warnings"), "", &rows, "studio-dialog-warning-symbolic", "level-warn"));
     }
     if !plan.unknown.is_empty() {
         let rows: Vec<(String, String)> = plan.unknown.iter().map(|(id, d)| (d.clone(), ctx.tweak(id).map(|t| t.name.clone()).unwrap_or_else(|| id.clone()))).collect();
-        body.append(&list_group(tr("rev.unknown"), tr("rev.unknown_d"), &rows, "dialog-question-symbolic", "level-info"));
+        body.append(&list_group(tr("rev.unknown"), tr("rev.unknown_d"), &rows, "studio-dialog-question-symbolic", "level-info"));
     }
     if !plan.suggestions.is_empty() {
         let rows: Vec<(String, String)> = plan.suggestions.iter().map(|w| (w.clone(), String::new())).collect();
-        body.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "dialog-information-symbolic", "level-info"));
+        body.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "studio-dialog-information-symbolic", "level-info"));
     }
     if !plan.tweaks_ok.is_empty() || !plan.tweaks_skipped.is_empty() {
         let mut items: Vec<String> = plan.tweaks_ok.iter().map(|id| ctx.tweak(id).map(|t| t.name.clone()).unwrap_or_else(|| id.clone())).collect();
@@ -263,7 +257,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         body.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, ""));
     }
     let exp = gtk::Expander::new(Some(tr("rev.as_text")));
-    let l = label(&plan.to_string(), &["mono"]);
+    let l = label(&plan.to_string(), &["mono", "plan-text"]);
     l.set_selectable(true);
     l.set_margin_top(8);
     l.set_direction(gtk::TextDirection::Ltr);
@@ -272,7 +266,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("view-list-bullet-symbolic", tr("rev.title"), tr("rev.sub"));
+    let (sc, body) = widgets::page(tr("rev.title"), tr("rev.sub"));
     // a plan from an earlier visit is never applied: only the one this page shows
     *st.plan.borrow_mut() = None;
     st.next_sensitive(false);
@@ -283,9 +277,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         st.set_next(tr("rev.apply"), "suggested");
         st.next_sensitive(false);
         if let Some(Pending::Profile { title, .. }) = st.pending.borrow().as_ref() {
-            let b = widgets::badge(title, "accent");
-            b.set_halign(gtk::Align::Start);
-            body.append(&b);
+            body.append(&label(&trf("rev.for", &[title]), &["page-note"]));
         }
     }
     st.fill_when_ready(&body, |st, ctx, body| {

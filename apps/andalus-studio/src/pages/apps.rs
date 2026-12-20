@@ -46,24 +46,25 @@ struct Ui {
     empty: gtk::Label,
 }
 
+/// The status area of an app row: "Installed" in words, then at most one neutral tag (where it
+/// comes from when that is not the repositories, else "Recommended", else "More").
 fn badges(app: &App, installed: Option<&str>) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     b.set_valign(gtk::Align::Center);
     if let Some(v) = installed {
         let t = if v == "repo" { tr("apps.installed").to_string() } else { format!("{} · {}", tr("apps.installed"), source_name(v)) };
-        b.append(&widgets::badge(&t, "ok"));
+        b.append(&widgets::status(&t, crate::engine::Level::Ok));
     }
-    if app.recommended {
-        b.append(&widgets::badge(tr("apps.recommended"), "gold"));
-    }
-    match app.source {
-        Source::Aur => b.append(&widgets::badge("AUR", "warn")),
-        Source::Flatpak => b.append(&widgets::badge("Flatpak", "info")),
-        Source::Webapp => b.append(&widgets::badge(tr("apps.webapp"), "info")),
-        _ => {}
-    }
-    if app.extra {
-        b.append(&widgets::badge(tr("apps.more_badge"), ""));
+    let tag = match app.source {
+        Source::Aur => Some("AUR"),
+        Source::Flatpak => Some("Flatpak"),
+        Source::Webapp => Some(tr("apps.webapp")),
+        _ if app.recommended => Some(tr("apps.recommended")),
+        _ if app.extra => Some(tr("apps.more_badge")),
+        _ => None,
+    };
+    if let Some(t) = tag {
+        b.append(&widgets::badge(t, ""));
     }
     b
 }
@@ -143,7 +144,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
     let more = gtk::Switch::new();
     body.append(&header_tools(&search, &more));
     *st.search.borrow_mut() = Some(search.clone());
-    let counter = label("", &["dim"]);
+    let counter = label("", &["dim", "numeric"]);
     let review = widgets::pill_button(tr("apps.review"), true);
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     counter.set_hexpand(true);
@@ -175,8 +176,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         for a in apps {
             let row = widgets::action_row(&a.name, &a.description);
             row.set_subtitle_lines(2);
-            let icon = if a.icon.is_empty() { &c.icon } else { &a.icon };
-            row.add_prefix(&widgets::app_icon(icon, &c.icon, 32));
+            row.add_prefix(&widgets::app_icon(a, 32));
             row.add_suffix(&badges(a, ctx.installed.get(&a.id).copied()));
             let check = gtk::CheckButton::new();
             check.set_valign(gtk::Align::Center);
@@ -304,7 +304,7 @@ fn refresh_removals(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
                     } else {
                         trf("apps.replace_would", &[&rem.len()])
                     };
-                    let hl = label(&head, &["tile-text"]);
+                    let hl = label(&head, &["page-note"]);
                     hl.set_margin_bottom(8);
                     ui2.removal_box.append(&hl);
                     if !rem.is_empty() {
@@ -312,7 +312,7 @@ fn refresh_removals(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
                         for r in rem {
                             let by = r.reason.trim_start_matches("replaced by ").to_string();
                             let row = widgets::action_row(&r.package, &trf("apps.replaced_by", &[&by]));
-                            let ic = gtk::Image::from_icon_name(if on { "list-remove-symbolic" } else { "dialog-information-symbolic" });
+                            let ic = gtk::Image::from_icon_name(if on { "studio-list-remove-symbolic" } else { "studio-dialog-information-symbolic" });
                             ic.add_css_class(if on { "level-fail" } else { "dim" });
                             row.add_prefix(&ic);
                             lb.append(&row);
@@ -327,7 +327,7 @@ fn refresh_removals(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
 }
 
 pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("view-grid-symbolic", tr("apps.title"), tr("apps.sub"));
+    let (sc, body) = widgets::page(tr("apps.title"), tr("apps.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         // presets
         let pg = gtk::Box::new(gtk::Orientation::Vertical, 8);
@@ -389,7 +389,7 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 pub fn center(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("view-grid-symbolic", tr("capps.title"), tr("capps.sub"));
+    let (sc, body) = widgets::page(tr("capps.title"), tr("capps.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let ui = build_ui(st, ctx, body, Mode::Center);
         let w = Rc::downgrade(st);

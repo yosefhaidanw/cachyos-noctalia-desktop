@@ -17,14 +17,14 @@ fn adds(st: &Rc<Studio>, ctx: &Ctx, into: &gtk::Box) {
     let present = extra.len() - missing.len();
     let on = st.ch.borrow().presets.contains("gamer");
     let head = if on { trf("game.adds_on", &[&missing.len(), &present]) } else { trf("game.adds_off", &[&extra.len(), &missing.len()]) };
-    into.append(&label(&head, &["tile-text"]));
+    into.append(&label(&head, &["callout-text"]));
     if !missing.is_empty() {
         into.append(&widgets::chips(&missing, if on { "add" } else { "" }));
     }
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page("input-gaming-symbolic", tr("game.title"), tr("game.sub"));
+    let (sc, body) = widgets::page(tr("game.title"), tr("game.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let g = widgets::group(tr("game.preset"), "");
         let desc = ctx.cat.preset("gamer").map(|p| p.description.clone()).unwrap_or_default();
@@ -32,7 +32,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         g.add(&r);
         body.append(&g);
         let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        list.add_css_class("tile");
+        list.add_css_class("card");
+        list.add_css_class("inset");
         adds(st, ctx, &list);
         body.append(&list);
 
@@ -81,7 +82,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         l.set_selectable(true);
         l.set_valign(gtk::Align::Center);
         r.add_suffix(&l);
-        let copy = gtk::Button::from_icon_name("edit-copy-symbolic");
+        let copy = gtk::Button::from_icon_name("studio-edit-copy-symbolic");
         copy.add_css_class("flat");
         copy.set_valign(gtk::Align::Center);
         copy.set_tooltip_text(Some(tr("common.copy")));
