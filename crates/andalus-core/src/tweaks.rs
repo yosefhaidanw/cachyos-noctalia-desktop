@@ -199,6 +199,32 @@ fn chwd_best(t: &str) -> Vec<String> {
     v
 }
 
+/// `bash <task> --check` with a 30 s limit; the exit code.
+fn task_check(p: &std::path::Path) -> Option<i32> {
+    let mut c = std::process::Command::new("bash")
+        .arg(p)
+        .arg("--check")
+        .env("ANDALUS_FILES", data::files_root())
+        .env("ANDALUS_DATA", data::dir())
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let start = std::time::Instant::now();
+    loop {
+        match c.try_wait() {
+            Ok(Some(st)) => return st.code(),
+            Ok(None) if start.elapsed().as_secs() < 30 => std::thread::sleep(std::time::Duration::from_millis(20)),
+            _ => {
+                let _ = c.kill();
+                let _ = c.wait();
+                return None;
+            }
+        }
+    }
+}
+
 pub fn task_hash(b: &[u8]) -> String {
     format!("{:016x}", b.iter().fold(0xcbf29ce484222325u64, |h, &x| (h ^ x as u64).wrapping_mul(0x100000001b3)))
 }
@@ -368,7 +394,13 @@ impl Action {
                 let p = data::dir().join("tasks").join(script);
                 match std::fs::read(&p) {
                     Ok(b) if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,
-                    Ok(_) => Check::Needed(self.describe()),
+                    // not run by Andalus yet: the script's own read-only `--check` (exit 0 = already so,
+                    // 1 = changes needed, anything else = cannot tell)
+                    Ok(_) => match task_check(&p) {
+                        Some(0) => Check::Ok,
+                        Some(1) => Check::Needed(self.describe()),
+                        _ => Check::Unknown(format!("{script}: --check could not tell")),
+                    },
                     Err(e) => Check::Unknown(format!("{}: {e}", p.display())),
                 }
             }
