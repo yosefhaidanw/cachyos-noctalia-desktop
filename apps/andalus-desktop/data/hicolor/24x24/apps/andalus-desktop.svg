@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Andalus Desktop icon (24 px, drawn for this size): a horseshoe arch with a window in it, sky over a horizon, on a threshold. Original artwork (hand-written geometry), MIT like the rest of the project. -->
+  <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#fafaf9"/>
+  <rect x="1.75" y="1.75" width="20.5" height="20.5" rx="5.25" fill="none" stroke="#000000" stroke-opacity=".14" stroke-width="0.5"/>
+  <g fill="#1f1f21">
+    <path d="M6.91 18 V13.43 A6 6 0 1 1 17.09 13.43 V18 H15.34 V12.88 A4.25 4.25 0 1 0 8.66 12.88 V18 Z"/>
+    <rect x="5" y="18" width="14" height="2"/>
+    <path fill-opacity=".55" d="M9.91 12.98 V9.34 A2.09 2.09 0 0 1 14.09 9.34 V12.98 Z"/>
+    <rect x="9.91" y="13.98" width="4.18" height="4.02"/>
+  </g>
+</svg>

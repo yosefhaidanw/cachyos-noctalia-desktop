@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- Andalus Studio, symbolic. Original artwork, MIT. -->
+  <g fill="#2e3436">
+    <path d="M2.49 14 V10.44 A6.5 6.5 0 1 1 13.51 10.44 V14 H12.01 V9.98 A5 5 0 1 0 3.99 9.98 V14 Z"/>
+    <rect x="1" y="14" width="14" height="2"/>
+    <path d="M5.49 14 V6.01 A2.51 2.51 0 0 1 10.51 6.01 V14 Z"/>
+  </g>
+</svg>

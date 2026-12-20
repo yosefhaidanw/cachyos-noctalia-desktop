@@ -29,8 +29,9 @@ Andalus Desktop is self-contained: give a friend this repository (or just `apps/
 - Then bind keys to `andalus-desktop wallpapers`, `layouts` and `bars` (on KDE:
   `python3 scripts/apply-shortcuts.py`).
 
-Icon: `data/andalus-desktop.svg`, a horseshoe arch framing an evening wallpaper between two
-slanted cards (CC0).
+Icon: `data/andalus-desktop.svg` (the "Gate" family of Andalus Studio, inverted: a light tile, a
+horseshoe arch with a window in it, sky over a horizon), with hand-drawn 16/24/32 px versions and a
+symbolic one in `data/hicolor/`.
 
 ## Build
 

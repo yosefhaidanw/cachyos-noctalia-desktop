@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Andalus Studio icon (32 px, drawn for this size): a horseshoe arch with a door in a second tone, on a threshold: the way into this PC. Original artwork (hand-written geometry), MIT like the rest of the project. -->
+  <rect x="2" y="2" width="28" height="28" rx="7" fill="#1f1f21"/>
+  <rect x="2.25" y="2.25" width="27.5" height="27.5" rx="6.75" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="0.5"/>
+  <g fill="#f5f5f4">
+    <path d="M9.22 24 V17.74 A8 8 0 1 1 22.78 17.74 V24 H20.53 V17.04 A5.75 5.75 0 1 0 11.47 17.04 V24 Z"/>
+    <rect x="7" y="24" width="18" height="2.5"/>
+    <path fill-opacity=".62" d="M13.22 24 V12.28 A2.78 2.78 0 0 1 18.78 12.28 V24 Z"/>
+  </g>
+</svg>
