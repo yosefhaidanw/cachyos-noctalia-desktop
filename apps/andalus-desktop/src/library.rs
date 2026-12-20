@@ -14,7 +14,7 @@ pub const THUMB_W: u32 = 960;
 pub const THUMB_H: u32 = 540;
 const EXTS: &[&str] = &["jpg", "jpeg", "png", "webp"];
 
-/// Colour buckets used by the filter row (same hue ranges as ilyamiro's picker).
+/// Colour buckets used by the filter row (hue ranges: `HUE_EDGES`).
 pub const COLORS: &[(&str, &str)] = &[
     ("red", "#FF4500"),
     ("orange", "#FFA500"),
@@ -44,7 +44,8 @@ struct Index {
     version: u32,
     items: HashMap<String, Wallpaper>,
 }
-const INDEX_VERSION: u32 = 4;
+/// 5: colour tags computed in OKLCh (`classify`); older indexes are rebuilt.
+const INDEX_VERSION: u32 = 5;
 
 pub fn fnv1a(s: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -96,12 +97,12 @@ pub fn scan() -> Vec<(PathBuf, String)> {
     out
 }
 
+fn read_index() -> Option<Index> {
+    fs::read(paths::index_file()).ok().and_then(|b| serde_json::from_slice::<Index>(&b).ok())
+}
+
 fn load_index() -> Index {
-    fs::read(paths::index_file())
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Index>(&b).ok())
-        .filter(|i| i.version == INDEX_VERSION)
-        .unwrap_or_default()
+    read_index().filter(|i| i.version == INDEX_VERSION).unwrap_or_default()
 }
 
 fn save_index(items: &[Wallpaper]) {
@@ -116,81 +117,135 @@ fn save_index(items: &[Wallpaper]) {
     }
 }
 
-fn rgb_to_hsv(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let d = max - min;
-    let h = if d == 0.0 {
-        0.0
-    } else if max == r {
-        60.0 * (((g - b) / d) % 6.0)
-    } else if max == g {
-        60.0 * ((b - r) / d + 2.0)
-    } else {
-        60.0 * ((r - g) / d + 4.0)
+// ───────────────────────────── colour tags
+//
+// Computed in OKLab/OKLCh (perceptual: equal steps look equal, hue does not drift with lightness),
+// on a 96x54 copy of the thumbnail:
+// - a pixel "has a colour" when its chroma is clearly above grey (`chroma_floor`); near-black and
+//   near-white pixels never do (their hue is noise: cool shadows used to make most photos "blue");
+// - each coloured pixel votes for its hue bucket with weight (excess chroma)^1.7, so vivid areas
+//   count more than large, barely tinted ones;
+// - the strongest bucket is the colour; a second one only when it is at least half as strong and a
+//   quarter of all colour; pictures that are mostly grey are "mono" (plus "mono" for muted ones);
+// - a neutral picture with a small, vivid accent (a red sun, a neon logo) is "mono" + that accent.
+// Checked by eye on a 640-image collection with per-colour contact sheets.
+
+/// Start of each bucket's hue range in OKLCh degrees, in `COLORS` order; pink wraps past 360 to
+/// red's start. Reference hues: red 29, orange 71, gold 95, yellow 110, lime 142, cyan 195,
+/// blue 264, blue-violet 301, magenta 328, hot pink 352.
+const HUE_EDGES: [f32; 7] = [12.0, 45.0, 85.0, 118.0, 185.0, 285.0, 338.0];
+/// Share of coloured pixels under which a picture is "mono", and under which it is also "mono".
+const MONO_FRAC: f32 = 0.10;
+const MUTED_FRAC: f32 = 0.25;
+/// Accents on a neutral picture: minimum chroma and area.
+const ACCENT_C: f32 = 0.075;
+const ACCENT_FRAC: f32 = 0.01;
+
+fn hue_bucket(h: f32) -> usize {
+    (0..7).rev().find(|i| h >= HUE_EDGES[*i]).unwrap_or(6)
+}
+
+/// sRGB (0..255) → OKLab (L 0..1, a, b).
+fn oklab(p: &[u8]) -> [f32; 3] {
+    let lin = |v: u8| {
+        let c = v as f32 / 255.0;
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
     };
-    let h = if h < 0.0 { h + 360.0 } else { h };
-    let s = if max == 0.0 { 0.0 } else { d / max };
-    (h, s, max)
+    let (r, g, b) = (lin(p[0]), lin(p[1]), lin(p[2]));
+    let l = (0.412_221_47 * r + 0.536_332_55 * g + 0.051_445_99 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
 }
 
-fn bucket(h: f32) -> usize {
-    match h {
-        h if !(15.0..345.0).contains(&h) => 0, // red
-        h if h < 45.0 => 1,                    // orange
-        h if h < 75.0 => 2,                    // yellow
-        h if h < 185.0 => 3,                   // green (teal included)
-        h if h < 260.0 => 4,                   // blue
-        h if h < 315.0 => 5,                   // purple
-        _ => 6,                                // pink
-    }
+/// Chroma a pixel of lightness `l` needs to count as coloured (dark navy/purple-grey theme
+/// backgrounds such as Nord, Catppuccin or Tokyo Night stay grey).
+fn chroma_floor(l: f32) -> f32 {
+    0.034 + 0.012 * l
 }
 
-/// Saturation-weighted hue histogram over a 64x36 version of the thumbnail.
+/// Weight of a pixel by its lightness: 0 for near-black (< 0.10) and near-white (> 0.96).
+fn light_gate(l: f32) -> f32 {
+    ((l - 0.10) / 0.06).clamp(0.0, 1.0) * ((0.96 - l) / 0.03).clamp(0.0, 1.0)
+}
+
+fn top2(h: &[f32; 7]) -> (usize, usize) {
+    let mut o: Vec<usize> = (0..7).collect();
+    o.sort_by(|a, b| h[*b].total_cmp(&h[*a]));
+    (o[0], o[1])
+}
+
 fn classify(img: &image::RgbImage) -> Vec<String> {
-    let small = image::imageops::resize(img, 64, 36, FilterType::Triangle);
-    let mut hist = [0f32; 7];
-    let (mut wsum, mut vivid, mut n) = (0f32, 0f32, 0f32);
+    let small = image::imageops::resize(img, 96, 54, FilterType::Triangle);
+    let name = |i: usize| COLORS[i].0.to_string();
+    let n = (small.width() * small.height()).max(1) as f32;
+    let (mut hist, mut acc) = ([0f32; 7], [0f32; 7]);
+    let (mut vivid, mut acc_n) = (0f32, 0f32);
     for p in small.pixels() {
-        let (h, s, v) = rgb_to_hsv(p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0);
-        n += 1.0;
-        if s < 0.15 || v < 0.10 {
-            continue; // greys and near-black pixels say nothing about hue
+        let [l, a, b] = oklab(&p.0);
+        let gate = light_gate(l);
+        if gate <= 0.0 {
+            continue;
         }
-        vivid += 1.0;
-        let w = s * s * v.sqrt(); // saturated pixels dominate, dark ones still count
-        hist[bucket(h)] += w;
-        wsum += w;
+        let c = a.hypot(b);
+        let bucket = hue_bucket(b.atan2(a).to_degrees().rem_euclid(360.0));
+        let floor = chroma_floor(l);
+        if c >= floor {
+            vivid += gate;
+            hist[bucket] += gate * (c - floor * 0.5).powf(1.7);
+        }
+        if c >= ACCENT_C {
+            acc_n += gate;
+            acc[bucket] += gate * c;
+        }
     }
-    // grey only when (almost) nothing in the picture carries a colour
-    if wsum < 1e-3 || vivid / n < 0.08 {
-        return vec!["mono".into()];
+    let total: f32 = hist.iter().sum();
+    if vivid / n < MONO_FRAC || total <= 1e-6 {
+        let mut out = vec!["mono".to_string()];
+        let t: f32 = acc.iter().sum();
+        if acc_n / n >= ACCENT_FRAC && t > 0.0 {
+            let (i, j) = top2(&acc);
+            if acc[i] >= 0.55 * t {
+                out.push(name(i));
+            } else if acc[j] >= 0.28 * t && acc[i] + acc[j] >= 0.65 * t {
+                out.extend([name(i), name(j)]);
+            }
+        }
+        return out;
     }
-    let mut order: Vec<usize> = (0..7).collect();
-    order.sort_by(|a, b| hist[*b].partial_cmp(&hist[*a]).unwrap());
-    // up to three colours, each at least 30% of the strongest: a pink-and-blue sky is both
-    let mut out: Vec<String> = order
-        .iter()
-        .take(3)
-        .filter(|i| hist[**i] >= 0.30 * hist[order[0]])
-        .map(|i| COLORS[*i].0.to_string())
-        .collect();
-    if vivid / n < 0.20 {
+    let (i, j) = top2(&hist);
+    let mut out = vec![name(i)];
+    if hist[j] >= 0.5 * hist[i] && hist[j] >= 0.25 * total {
+        out.push(name(j));
+    }
+    if vivid / n < MUTED_FRAC {
         out.push("mono".into()); // muted pictures also belong to the grey filter
     }
     out
 }
 
-fn process(path: &Path, category: &str, mt: u64) -> Option<Wallpaper> {
+fn process(path: &Path, category: &str, mt: u64, old: Option<&Wallpaper>) -> Option<Wallpaper> {
     let key = path.to_string_lossy().to_string();
     let thumb = paths::thumbs_dir().join(format!("{:016x}.jpg", fnv1a(&format!("{key}:{mt}"))));
-    let img = image::open(path).ok()?;
-    let (width, height) = (img.width(), img.height());
-    let rgb = img.resize_to_fill(THUMB_W, THUMB_H, FilterType::Triangle).to_rgb8();
+    // the thumbnail is named after the file and its mtime: when it is already there (an index of
+    // an older version), only the colours are recomputed, from it (no decode of the original)
+    let (rgb, width, height) = match old.filter(|_| thumb.exists()).and_then(|o| Some((image::open(&thumb).ok()?, o))) {
+        Some((t, o)) => (t.to_rgb8(), o.width, o.height),
+        None => {
+            let img = image::open(path).ok()?;
+            let (width, height) = (img.width(), img.height());
+            let rgb = img.resize_to_fill(THUMB_W, THUMB_H, FilterType::Triangle).to_rgb8();
+            let _ = fs::create_dir_all(paths::thumbs_dir());
+            let mut f = fs::File::create(&thumb).ok()?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, 86).encode_image(&rgb).ok()?;
+            (rgb, width, height)
+        }
+    };
     let colors = classify(&rgb);
-    let _ = fs::create_dir_all(paths::thumbs_dir());
-    let mut f = fs::File::create(&thumb).ok()?;
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, 86).encode_image(&rgb).ok()?;
     Some(Wallpaper {
         name: path.file_stem().map(|s| s.to_string_lossy().replace(['_', '-'], " ")).unwrap_or_default(),
         path: path.to_path_buf(),
@@ -224,10 +279,13 @@ pub fn load() -> (Vec<Wallpaper>, Vec<(PathBuf, String, u64)>) {
 
 /// Process `todo` in parallel; every finished item is sent over `tx`; index saved at the end.
 pub fn build(mut all: Vec<Wallpaper>, todo: Vec<(PathBuf, String, u64)>, tx: Option<Sender<Wallpaper>>) -> Vec<Wallpaper> {
+    // entries of an older index version keep their thumbnails (see `process`)
+    let stale = read_index().filter(|i| i.version != INDEX_VERSION).map(|i| i.items).unwrap_or_default();
     let work = || -> Vec<Wallpaper> {
         todo.par_iter()
             .filter_map(|(p, cat, mt)| {
-                let w = process(p, cat, *mt)?;
+                let old = stale.get(&*p.to_string_lossy()).filter(|w| w.mtime == *mt);
+                let w = process(p, cat, *mt, old)?;
                 if let Some(tx) = &tx {
                     let _ = tx.send(w.clone());
                 }
@@ -271,4 +329,36 @@ pub fn favorites() -> Vec<String> {
 pub fn set_favorites(f: &[String]) {
     let _ = fs::create_dir_all(paths::state_dir());
     let _ = fs::write(paths::favorites_file(), serde_json::to_vec_pretty(f).unwrap_or_default());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify;
+
+    fn img(f: impl Fn(u32, u32) -> [u8; 3]) -> image::RgbImage {
+        image::RgbImage::from_fn(192, 108, |x, y| image::Rgb(f(x, y)))
+    }
+
+    #[test]
+    fn colour_tags() {
+        let flat = |c: [u8; 3]| classify(&img(|_, _| c));
+        assert_eq!(flat([220, 30, 40]), ["red"]);
+        assert_eq!(flat([255, 150, 0]), ["orange"]);
+        assert_eq!(flat([40, 160, 60]), ["green"]);
+        assert_eq!(flat([30, 100, 230]), ["blue"]);
+        assert_eq!(flat([138, 43, 226]), ["purple"]);
+        assert_eq!(flat([255, 105, 180]), ["pink"]);
+        assert_eq!(flat([128, 128, 128]), ["mono"]);
+        // dark theme backgrounds (Catppuccin, Nord) are grey, not blue or purple
+        assert_eq!(flat([0x1e, 0x1e, 0x2e]), ["mono"]);
+        assert_eq!(flat([0x2e, 0x34, 0x40]), ["mono"]);
+        // a red sun on a dark background: grey + the accent
+        let sun = img(|x, y| if (x as i32 - 96).pow(2) + (y as i32 - 54).pow(2) < 15 * 15 { [210, 30, 30] } else { [0x1e, 0x1e, 0x2e] });
+        assert_eq!(classify(&sun), ["mono", "red"]);
+        // half red, half blue: both
+        let split = img(|x, _| if x < 96 { [220, 30, 40] } else { [30, 100, 230] });
+        let mut tags = classify(&split);
+        tags.sort();
+        assert_eq!(tags, ["blue", "red"]);
+    }
 }

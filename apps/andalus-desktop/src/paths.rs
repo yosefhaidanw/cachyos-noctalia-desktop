@@ -45,12 +45,24 @@ pub fn thumbs_dir() -> PathBuf {
 pub fn index_file() -> PathBuf {
     cache_dir().join("index.json")
 }
-/// Layout definitions (shared with the older `desktop-layout` script).
-pub fn layouts_file() -> PathBuf {
-    match env::var_os("DESKTOP_LAYOUTS") {
-        Some(v) => PathBuf::from(v),
-        None => xdg("XDG_CONFIG_HOME", ".config").join("desktop-layouts/layouts.toml"),
+/// Read-only defaults from the andalus-studio package: layouts.toml, overlays/, bar-overlays/.
+/// The user's own copy of a file, when there is one, wins (`ANDALUS_STUDIO_DATA` overrides).
+pub fn system_data_dir() -> PathBuf {
+    match env::var_os("ANDALUS_STUDIO_DATA") {
+        Some(v) if !v.is_empty() => PathBuf::from(v),
+        _ => PathBuf::from("/usr/share/andalus-studio"),
     }
+}
+
+/// Layout definitions: the user's ~/.config/desktop-layouts/layouts.toml when it exists (made by
+/// Andalus Hub, or copied there to edit), else the package's default.
+pub fn layouts_file() -> PathBuf {
+    if let Some(v) = env::var_os("DESKTOP_LAYOUTS") {
+        return PathBuf::from(v);
+    }
+    let user = xdg("XDG_CONFIG_HOME", ".config").join("desktop-layouts/layouts.toml");
+    let sys = system_data_dir().join("layouts.toml");
+    if !user.exists() && sys.exists() { sys } else { user }
 }
 pub fn layout_state() -> PathBuf {
     xdg("XDG_STATE_HOME", ".local/state").join("desktop-layouts/current")
@@ -96,17 +108,19 @@ pub fn settings_file() -> PathBuf {
 pub fn auto_state_file() -> PathBuf {
     state_dir().join("auto.json")
 }
-/// Transparent widget layers of each layout (scripts/capture-layout-previews.py).
-pub fn overlays_dir() -> PathBuf {
-    data_dir().join("overlays")
+/// Transparent widget layers of each layout (scripts/capture-layout-previews.py): the user's
+/// folder first, then the package's.
+pub fn overlays_dirs() -> [PathBuf; 2] {
+    [data_dir().join("overlays"), system_data_dir().join("overlays")]
 }
 /// Layout cards: overlay composited over the current wallpaper's thumbnail.
 pub fn composed_dir() -> PathBuf {
     cache_dir().join("layout-cards")
 }
-/// Transparent taskbar layers of each bar preset (scripts/capture-layout-previews.py --bars).
-pub fn bar_overlays_dir() -> PathBuf {
-    data_dir().join("bar-overlays")
+/// Transparent taskbar layers of each bar preset (scripts/capture-layout-previews.py --bars),
+/// the user's folder first, then the package's.
+pub fn bar_overlays_dirs() -> [PathBuf; 2] {
+    [data_dir().join("bar-overlays"), system_data_dir().join("bar-overlays")]
 }
 /// Taskbar cards: bar overlay composited over the current wallpaper's thumbnail.
 pub fn bar_cards_dir() -> PathBuf {

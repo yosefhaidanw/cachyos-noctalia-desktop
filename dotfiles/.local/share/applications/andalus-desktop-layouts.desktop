@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Andalus Studio: Layouts
+Name[ar]=استوديو أندلس: تخطيطات سطح المكتب
 Exec=andalus-desktop layouts
 Icon=andalus-desktop
 NoDisplay=true
 X-KDE-GlobalAccel-CommandShortcut=true
+X-KDE-Shortcuts=Meta+Alt+L

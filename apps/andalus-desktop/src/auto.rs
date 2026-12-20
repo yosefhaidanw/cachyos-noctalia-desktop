@@ -65,6 +65,7 @@ fn run(app: &gtk::Application, whys: &[Why]) {
 /// Start the timers and listeners (once, in the resident instance).
 pub fn start(app: &gtk::Application, at_login: bool) {
     settings::migrate_slideshow();
+    std::thread::spawn(settings::enable_service_once);
     if at_login {
         let a = app.clone();
         glib::timeout_add_local_once(Duration::from_secs(4), move || run(&a, &[Why::Login]));

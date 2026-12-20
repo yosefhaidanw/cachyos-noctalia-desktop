@@ -1,9 +1,9 @@
 //! The picker's stage, drawn around the normal UI:
-//! - `Backdrop`, under the UI. Wallpapers tab: a near-black "studio" stage. The focused wallpaper
-//!   only shows as a restrained ambient light (a soft halo behind the hero card and a pool of light
-//!   on the floor under the carousel), cross-fading as you browse; plus a faint top light, a
-//!   vignette and a static film grain (which also hides gradient banding). Layouts and Taskbars
-//!   tabs (`set_blur`): the focused card itself, blurred and darkened, fills the screen.
+//! - `Backdrop`, under the UI: a wallpaper softly blurred over the whole screen and lightly
+//!   dimmed (more for bright pictures, a little more at the top and bottom where the toolbar and
+//!   the caption are), cross-fading when it changes, with a faint film grain against banding.
+//!   Wallpapers tab: the wallpaper that is on the desktop now, so the picker reads as a frosted
+//!   pane over your own desktop. Layouts and Taskbars tabs: the focused card.
 //! - `Hero`, above the UI: the focused card growing into the full-screen wallpaper when applied
 //!   with Enter (the slant straightens as it grows), and the full-screen peek (hold P).
 use gtk::subclass::prelude::*;
@@ -12,33 +12,24 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-const BLUR_W: u32 = 240;
-const BLUR_H: u32 = 135;
+/// Size of the blurred copy (the GPU scales it up; the blur hides the low resolution).
+const BLUR_W: u32 = 320;
+const BLUR_H: u32 = 180;
+/// Blur radius (sigma, in pixels of the copy) of the backdrop: soft, the picture stays legible.
+const BACKDROP_SIGMA: f32 = 6.0;
 const FADE_US: f64 = 320_000.0;
-
-// Stage look. Fractions are of the backdrop's width (x) / height (y).
-/// Near-black base, a hair cool.
-const BASE: (f32, f32, f32) = (0.020, 0.020, 0.027);
-/// Colour field for the ambient light: tiny and very soft (broad colour regions, never bokeh).
-const AMB_W: u32 = 64;
-const AMB_H: u32 = 36;
-const AMB_BLUR: f32 = 5.0;
-/// The field's mean luminance is normalised towards this (bounded gain), so dark and bright
-/// wallpapers cast a similar amount of light; saturation is lifted so it reads as colour, not haze.
-const AMB_LUMA: f32 = 0.42;
-const AMB_GAIN: (f32, f32) = (0.7, 2.2);
-const AMB_SAT: f32 = 1.75;
-/// Halo behind the hero card: centre, radii, peak strength.
-const GLOW: (f32, f32, f32, f32, f32) = (0.5, 0.49, 0.58, 0.56, 0.26);
-/// Pool of light on the "floor" just under the carousel.
-const FLOOR: (f32, f32, f32, f32, f32) = (0.5, 0.705, 0.36, 0.085, 0.20);
-/// Soft cool top light (a studio softbox above the toolbar).
-const TOP: (f32, f32, f32, f32, f32) = (0.5, -0.06, 0.42, 0.30, 0.035);
-/// Vignette: centre, radii, alpha at the edge of the ellipse.
-const VIGNETTE: (f32, f32, f32, f32, f32) = (0.5, 0.48, 0.80, 0.95, 0.60);
+/// Shown under the picture while it loads, and around it.
+const BASE: (f32, f32, f32) = (0.035, 0.035, 0.045);
+/// Dimming: the picture's mean luminance is brought down towards `DIM_LUMA` (bright pictures are
+/// dimmed more, dark ones hardly at all), within `DIM_RANGE` (alpha of a near-black layer).
+const DIM_LUMA: f32 = 0.34;
+const DIM_RANGE: (f32, f32) = (0.12, 0.55);
+/// Extra shade behind the toolbar (top) and the caption and key hints (bottom).
+const SHADE_TOP: f32 = 0.30;
+const SHADE_BOTTOM: f32 = 0.50;
 /// Film grain: tile size in device pixels and strength.
 const GRAIN_N: u32 = 256;
-const GRAIN_A: f64 = 0.05;
+const GRAIN_A: f64 = 0.035;
 
 fn ease_in_out(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
@@ -49,32 +40,28 @@ fn ease_out(t: f64) -> f64 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(4)
 }
 
-/// Small, heavily blurred copy of an image (the GPU scales it up smoothly). Runs off the UI thread.
-pub fn blurred(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
+fn blur_rgb(path: &Path, sigma: f32) -> Option<image::RgbImage> {
     let img = image::open(path).ok()?;
     let small = img.resize_to_fill(BLUR_W, BLUR_H, image::imageops::FilterType::Triangle).to_rgb8();
-    let b = image::imageops::blur(&small, 7.0);
+    Some(image::imageops::blur(&small, sigma))
+}
+
+/// Small, heavily blurred copy of an image (the glass clock refracts it). Runs off the UI thread.
+pub fn blurred(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
+    let b = blur_rgb(path, 9.0)?;
     Some((b.into_raw(), BLUR_W, BLUR_H))
 }
 
-/// Colour field for the backdrop's ambient light (see `AMB_*`). Runs off the UI thread.
-pub fn ambient(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
-    let img = image::open(path).ok()?;
-    let small = img.resize_to_fill(AMB_W, AMB_H, image::imageops::FilterType::Triangle).to_rgb8();
-    let b = image::imageops::blur(&small, AMB_BLUR);
-    let px: Vec<[f32; 3]> = b.pixels().map(|p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0]).collect();
-    let luma = |c: &[f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    let mean = px.iter().map(luma).sum::<f32>() / px.len().max(1) as f32;
-    let gain = (AMB_LUMA / mean.max(1e-3)).clamp(AMB_GAIN.0, AMB_GAIN.1);
-    let mut out = Vec::with_capacity(px.len() * 3);
-    for c in &px {
-        let c = [c[0] * gain, c[1] * gain, c[2] * gain];
-        let l = luma(&c);
-        for v in c {
-            out.push(((l + (v - l) * AMB_SAT).clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-        }
-    }
-    Some((out, AMB_W, AMB_H))
+/// The backdrop's copy of an image and how much to dim it (see `DIM_*`). Off the UI thread.
+pub fn backdrop_image(path: &Path) -> Option<(Vec<u8>, u32, u32, f32)> {
+    let b = blur_rgb(path, BACKDROP_SIGMA)?;
+    let lin = |v: u8| (v as f32 / 255.0).powf(2.2);
+    let n = (b.width() * b.height()).max(1) as f32;
+    let mean = b.pixels().map(|p| 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2])).sum::<f32>() / n;
+    // in perceived lightness (gamma back), so the result looks equally bright for any picture
+    let l = mean.powf(1.0 / 2.2);
+    let dim = (1.0 - DIM_LUMA / l.max(1e-3)).clamp(DIM_RANGE.0, DIM_RANGE.1);
+    Some((b.into_raw(), BLUR_W, BLUR_H, dim))
 }
 
 /// Static monochrome film grain, zero-mean: white or black pixels with a triangular-distributed
@@ -99,29 +86,13 @@ fn grain_texture() -> gdk::Texture {
     gdk::MemoryTexture::new(n as i32, n as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(b), n * 4).upcast()
 }
 
-/// Smooth bell from `peak` at the centre to exactly 0 at the ellipse's edge.
-fn bell(peak: f32, c: (f32, f32, f32)) -> Vec<gsk::ColorStop> {
-    let e3 = (-3.0f32).exp();
-    (0..=10)
-        .map(|i| {
-            let t = i as f32 / 10.0;
-            let a = peak * ((-3.0 * t * t).exp() - e3) / (1.0 - e3);
-            gsk::ColorStop::new(t, gdk::RGBA::new(c.0, c.1, c.2, a.max(0.0)))
-        })
-        .collect()
-}
-
-/// Elliptical radial gradient over `full` from a (cx, cy, rx, ry) spec in fractions of w/h.
-fn radial(snap: &gtk::Snapshot, full: &graphene::Rect, spec: (f32, f32, f32, f32), stops: &[gsk::ColorStop]) {
-    let (w, h) = (full.width(), full.height());
-    let centre = graphene::Point::new(spec.0 * w, spec.1 * h);
-    snap.append_radial_gradient(full, &centre, spec.2 * w, spec.3 * h, 0.0, 1.0, stops);
-}
-
 fn rgb_texture(b: Vec<u8>, w: u32, h: u32) -> gdk::Texture {
     gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8, &glib::Bytes::from_owned(b), (w * 3) as usize)
         .upcast()
 }
+
+/// A blurred picture and its dimming.
+type Shot = (gdk::Texture, f32);
 
 // ───────────────────────────── Backdrop
 
@@ -130,15 +101,14 @@ mod bimp {
 
     #[derive(Default)]
     pub struct Backdrop {
-        pub cur: RefCell<Option<gdk::Texture>>,
-        pub prev: RefCell<Option<gdk::Texture>>,
+        pub cur: RefCell<Option<Shot>>,
+        pub prev: RefCell<Option<Shot>>,
         pub start: Cell<i64>,
         pub mix: Cell<f64>,
         pub want: RefCell<Option<PathBuf>>,
-        pub cache: RefCell<HashMap<PathBuf, gdk::Texture>>,
+        pub cache: RefCell<HashMap<PathBuf, Shot>>,
         pub ticking: Cell<bool>,
         pub grain: RefCell<Option<gdk::Texture>>,
-        pub blur: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -174,61 +144,53 @@ impl Default for Backdrop {
 }
 
 impl Backdrop {
-    /// Light the stage with the image at `thumb` (as ambient colour). Cached; decoded on a worker
-    /// the first time.
-    pub fn show_image(&self, thumb: Option<PathBuf>) {
+    /// Show the image at `path` (a thumbnail or the wallpaper itself), blurred and dimmed.
+    /// Cached; decoded on a worker the first time.
+    pub fn show_image(&self, path: Option<PathBuf>) {
         let imp = self.imp();
-        // the blurred and the ambient version of one image are cached apart
-        let blur = imp.blur.get();
-        let thumb = thumb.map(|p| if blur { PathBuf::from(format!("{}#blur", p.display())) } else { p });
-        if *imp.want.borrow() == thumb {
+        if *imp.want.borrow() == path {
             return;
         }
-        imp.want.replace(thumb.clone());
-        let Some(p) = thumb else {
-            self.set_texture(None);
+        imp.want.replace(path.clone());
+        let Some(p) = path else {
+            self.set_shot(None);
             return;
         };
-        if let Some(t) = imp.cache.borrow().get(&p).cloned() {
-            self.set_texture(Some(t));
+        if let Some(s) = imp.cache.borrow().get(&p).cloned() {
+            self.set_shot(Some(s));
             return;
         }
         let this = self.downgrade();
         glib::spawn_future_local(async move {
             let q = p.clone();
-            let Ok(Some((b, w, h))) = gtk::gio::spawn_blocking(move || match q.to_str().and_then(|s| s.strip_suffix("#blur")) {
-                Some(src) => blurred(Path::new(src)),
-                None => ambient(&q),
-            })
-            .await
-            else {
+            let Ok(Some((b, w, h, dim))) = gtk::gio::spawn_blocking(move || backdrop_image(&q)).await else {
                 return;
             };
             let Some(this) = this.upgrade() else { return };
-            let t = rgb_texture(b, w, h);
+            let s = (rgb_texture(b, w, h), dim);
             let imp = this.imp();
             {
                 let mut c = imp.cache.borrow_mut();
                 if c.len() > 64 {
                     c.clear();
                 }
-                c.insert(p.clone(), t.clone());
+                c.insert(p.clone(), s.clone());
             }
             // only if still wanted (fast browsing skips the ones passed by)
             if imp.want.borrow().as_ref() == Some(&p) {
-                this.set_texture(Some(t));
+                this.set_shot(Some(s));
             }
         });
     }
 
-    fn set_texture(&self, t: Option<gdk::Texture>) {
+    fn set_shot(&self, s: Option<Shot>) {
         let imp = self.imp();
-        if imp.cur.borrow().as_ref() == t.as_ref() {
+        if imp.cur.borrow().as_ref().map(|c| &c.0) == s.as_ref().map(|c| &c.0) {
             return;
         }
         let shown = imp.cur.borrow().clone();
         imp.prev.replace(shown);
-        imp.cur.replace(t);
+        imp.cur.replace(s);
         imp.start.set(0);
         imp.mix.set(0.0);
         if imp.ticking.replace(true) {
@@ -253,18 +215,6 @@ impl Backdrop {
         });
     }
 
-    /// Stage (false, Wallpapers tab) or the blurred focused card (true, Layouts and Taskbars).
-    /// Switching starts from the bare base and fades the next image in.
-    pub fn set_blur(&self, on: bool) {
-        let imp = self.imp();
-        if imp.blur.replace(on) != on {
-            imp.cur.replace(None);
-            imp.prev.replace(None);
-            imp.want.replace(None);
-            self.queue_draw();
-        }
-    }
-
     /// Free GPU memory while hidden.
     pub fn clear(&self) {
         let imp = self.imp();
@@ -275,92 +225,82 @@ impl Backdrop {
     }
 
     fn draw(&self, snap: &gtk::Snapshot) {
-        let imp = self.imp();
         let (w, h) = (self.width() as f32, self.height() as f32);
-        if w <= 0.0 || h <= 0.0 {
-            return;
-        }
-        let full = graphene::Rect::new(0.0, 0.0, w, h);
-        snap.append_color(&gdk::RGBA::new(BASE.0, BASE.1, BASE.2, 1.0), &full);
-        if imp.blur.get() {
-            self.draw_blur(snap, &full);
-            return;
-        }
-
-        // ambient light: the focused wallpaper's colour field, seen only through the halo and the
-        // floor pool (a mask), cross-fading between wallpapers
-        let (prev, cur) = (imp.prev.borrow().clone(), imp.cur.borrow().clone());
-        if prev.is_some() || cur.is_some() {
-            let e = ease_in_out(imp.mix.get());
-            snap.push_mask(gsk::MaskMode::Alpha);
-            if let Some(p) = prev.as_ref() {
-                // fading to nothing (e.g. into Layouts): the old light dims out instead of popping
-                let o = if cur.is_some() { 1.0 } else { 1.0 - e };
-                snap.push_opacity(o);
-                snap.append_scaled_texture(p, gsk::ScalingFilter::Linear, &full);
-                snap.pop();
-            }
-            if let Some(c) = cur.as_ref() {
-                snap.push_opacity(e);
-                snap.append_scaled_texture(c, gsk::ScalingFilter::Linear, &full);
-                snap.pop();
-            }
-            snap.pop();
-            let white = (1.0, 1.0, 1.0);
-            radial(snap, &full, (GLOW.0, GLOW.1, GLOW.2, GLOW.3), &bell(GLOW.4, white));
-            radial(snap, &full, (FLOOR.0, FLOOR.1, FLOOR.2, FLOOR.3), &bell(FLOOR.4, white));
-            snap.pop();
-        }
-
-        // studio top light, then the vignette that sinks the edges back into black
-        radial(snap, &full, (TOP.0, TOP.1, TOP.2, TOP.3), &bell(TOP.4, (0.86, 0.89, 1.0)));
-        let k = BASE;
-        let vig = [
-            gsk::ColorStop::new(0.0, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
-            gsk::ColorStop::new(0.45, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
-            gsk::ColorStop::new(0.65, gdk::RGBA::new(k.0, k.1, k.2, VIGNETTE.4 * 0.2)),
-            gsk::ColorStop::new(0.85, gdk::RGBA::new(k.0, k.1, k.2, VIGNETTE.4 * 0.62)),
-            gsk::ColorStop::new(1.0, gdk::RGBA::new(k.0, k.1, k.2, VIGNETTE.4)),
-        ];
-        radial(snap, &full, (VIGNETTE.0, VIGNETTE.1, VIGNETTE.2, VIGNETTE.3), &vig);
-
-        // static film grain, one texel per device pixel
-        let grain = imp.grain.borrow_mut().get_or_insert_with(grain_texture).clone();
         let scale = self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale());
-        let tile = (GRAIN_N as f64 / scale.max(1.0)) as f32;
-        let tile_rect = graphene::Rect::new(0.0, 0.0, tile, tile);
-        snap.push_repeat(&full, Some(&tile_rect));
-        snap.append_scaled_texture(&grain, gsk::ScalingFilter::Nearest, &tile_rect);
-        snap.pop();
+        let imp = self.imp();
+        let (prev, cur) = (imp.prev.borrow().clone(), imp.cur.borrow().clone());
+        let grain = imp.grain.borrow_mut().get_or_insert_with(grain_texture).clone();
+        paint(snap, w, h, scale, prev.as_ref(), cur.as_ref(), ease_in_out(imp.mix.get()) as f32, &grain);
     }
 }
 
-impl Backdrop {
-    /// Layouts / Taskbars: the focused card blurred over the whole screen, darkened for contrast
-    /// (a little more at the top and bottom, where the toolbar and the caption are).
-    fn draw_blur(&self, snap: &gtk::Snapshot, full: &graphene::Rect) {
-        let imp = self.imp();
-        let (w, h) = (full.width(), full.height());
-        // slightly larger than the screen: the blurred edges never show
-        let big = graphene::Rect::new(-w * 0.04, -h * 0.04, w * 1.08, h * 1.08);
-        let e = ease_in_out(imp.mix.get()) as f32;
-        if let Some(p) = imp.prev.borrow().as_ref() {
-            snap.append_scaled_texture(p, gsk::ScalingFilter::Linear, &big);
-        }
-        if let Some(c) = imp.cur.borrow().as_ref() {
-            snap.push_opacity(e as f64);
-            snap.append_scaled_texture(c, gsk::ScalingFilter::Linear, &big);
-            snap.pop();
-        }
-        snap.append_color(&gdk::RGBA::new(0.02, 0.02, 0.04, 0.46), full);
-        let st = [
-            gsk::ColorStop::new(0.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.35)),
-            gsk::ColorStop::new(0.22, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)),
-            gsk::ColorStop::new(0.78, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)),
-            gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.45)),
-        ];
-        snap.append_linear_gradient(full, &graphene::Point::new(0.0, 0.0), &graphene::Point::new(0.0, h), &st);
+/// The backdrop: `prev` fading into `cur` (`e` = 0..1), the dimming, the shades, the grain.
+#[allow(clippy::too_many_arguments)]
+fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, cur: Option<&Shot>, e: f32, grain: &gdk::Texture) {
+    if w <= 0.0 || h <= 0.0 {
+        return;
     }
+    let full = graphene::Rect::new(0.0, 0.0, w, h);
+    snap.append_color(&gdk::RGBA::new(BASE.0, BASE.1, BASE.2, 1.0), &full);
+    // slightly larger than the screen: the blurred edges never show
+    let big = graphene::Rect::new(-w * 0.03, -h * 0.03, w * 1.06, h * 1.06);
+    // fading to nothing: the old picture dims out instead of popping
+    let po = if cur.is_some() { 1.0 } else { 1.0 - e };
+    for (s, o) in [(prev, po), (cur, e)] {
+        let Some((t, _)) = s else { continue };
+        snap.push_opacity(o as f64);
+        snap.append_scaled_texture(t, gsk::ScalingFilter::Linear, &big);
+        snap.pop();
+    }
+    // the dimming follows the pictures' cross-fade
+    let dim_of = |s: Option<&Shot>| s.map_or(0.0, |s| s.1);
+    let dim = match (prev, cur) {
+        (Some(_), Some(_)) => dim_of(prev) + (dim_of(cur) - dim_of(prev)) * e,
+        (None, Some(_)) => dim_of(cur),
+        (Some(_), None) => dim_of(prev),
+        (None, None) => 0.0,
+    };
+    let k = (0.015, 0.015, 0.025);
+    snap.append_color(&gdk::RGBA::new(k.0, k.1, k.2, dim), &full);
+    let shade = [
+        gsk::ColorStop::new(0.0, gdk::RGBA::new(k.0, k.1, k.2, SHADE_TOP)),
+        gsk::ColorStop::new(0.16, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
+        gsk::ColorStop::new(0.66, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
+        gsk::ColorStop::new(0.86, gdk::RGBA::new(k.0, k.1, k.2, SHADE_BOTTOM * 0.7)),
+        gsk::ColorStop::new(1.0, gdk::RGBA::new(k.0, k.1, k.2, SHADE_BOTTOM)),
+    ];
+    snap.append_linear_gradient(&full, &graphene::Point::new(0.0, 0.0), &graphene::Point::new(0.0, h), &shade);
+    // a light vignette keeps the eye in the middle
+    let vig = [
+        gsk::ColorStop::new(0.0, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
+        gsk::ColorStop::new(0.6, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
+        gsk::ColorStop::new(1.0, gdk::RGBA::new(k.0, k.1, k.2, 0.28)),
+    ];
+    let centre = graphene::Point::new(w * 0.5, h * 0.5);
+    snap.append_radial_gradient(&full, &centre, w * 0.75, h * 0.85, 0.0, 1.0, &vig);
+    // static film grain, one texel per device pixel
+    let tile = (GRAIN_N as f64 / scale.max(1.0)) as f32;
+    let tile_rect = graphene::Rect::new(0.0, 0.0, tile, tile);
+    snap.push_repeat(&full, Some(&tile_rect));
+    snap.append_scaled_texture(grain, gsk::ScalingFilter::Nearest, &tile_rect);
+    snap.pop();
+}
+
+/// Offscreen render of the backdrop for one picture (CLI `render-backdrop`, for checking the look).
+pub fn render_png(img: &Path, out: &Path, w: u32, h: u32) -> Result<(), String> {
+    gtk::init().map_err(|e| e.to_string())?;
+    let (b, bw, bh, dim) = backdrop_image(img).ok_or("cannot read the image")?;
+    let shot = (rgb_texture(b, bw, bh), dim);
+    let snap = gtk::Snapshot::new();
+    paint(&snap, w as f32, h as f32, 1.0, None, Some(&shot), 1.0, &grain_texture());
+    let node = snap.to_node().ok_or("empty")?;
+    let r = gsk::CairoRenderer::new();
+    r.realize_for_display(&gdk::Display::default().ok_or("no display")?).map_err(|e| e.to_string())?;
+    let tex = r.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
+    r.unrealize();
+    tex.save_to_png(out).map_err(|e| e.to_string())?;
+    println!("dim {dim:.2}");
+    Ok(())
 }
 
 // ───────────────────────────── Hero
