@@ -1,0 +1,15 @@
+# Andalus Studio's resident instance (package andalus-studio). Enabled for a user by Andalus Hub,
+# or by the app itself the first time it runs (once; `systemctl --user disable` is respected).
+[Unit]
+Description=Andalus Studio (wallpaper picker, transitions, automatic changes)
+Documentation=https://github.com/yosefhaidanw/cachyos-noctalia-desktop/blob/main/docs/09-andalus-desktop.md
+PartOf=graphical-session.target
+After=graphical-session.target noctalia.service
+
+[Service]
+ExecStart=/usr/bin/andalus-desktop --daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

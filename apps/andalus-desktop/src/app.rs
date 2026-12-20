@@ -8,7 +8,7 @@ use gtk::{gdk, gio, glib, graphene, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
@@ -106,6 +106,8 @@ struct Ui {
     layouts: RefCell<Option<layouts::Doc>>,
     indexing: RefCell<usize>,
     backdrop: stage::Backdrop,
+    /// picture behind the Wallpapers tab (the desktop's wallpaper), looked up when the tab opens
+    bg_wall: RefCell<Option<PathBuf>>,
     hero: stage::Hero,
     me: RefCell<std::rc::Weak<Ui>>,
     /// screen-size texture of the focused wallpaper (+ decode ms), prefetched while browsing
@@ -351,6 +353,7 @@ impl Ui {
             layouts: RefCell::new(None),
             indexing: RefCell::new(0),
             backdrop,
+            bg_wall: RefCell::new(None),
             hero,
             me: RefCell::new(std::rc::Weak::new()),
             full: RefCell::new(None),
@@ -612,10 +615,12 @@ impl Ui {
         self.wall_tools.set_visible(m == Mode::Wallpapers);
         self.hint_wall.set_visible(m == Mode::Wallpapers);
         self.hint_lay.set_visible(m != Mode::Wallpapers);
-        // wallpapers: the black studio stage; layouts and taskbars: the focused card, blurred
-        self.backdrop.set_blur(m != Mode::Wallpapers);
+        // behind the cards: the desktop's wallpaper (Wallpapers) or the focused card (Layouts,
+        // Taskbars), softly blurred; see update_caption
         match m {
             Mode::Wallpapers => {
+                let bg = self.backdrop_wall(None);
+                self.bg_wall.replace(bg);
                 let grid = self.ui.borrow().view == "grid";
                 self.carousel.set_view(if grid { View::Grid } else { View::Slices });
                 self.refilter(false);
@@ -717,10 +722,20 @@ impl Ui {
         if *self.mode.borrow() == Mode::Wallpapers {
             self.ui.borrow_mut().last = Some(PathBuf::from(&it.key));
         }
-        self.backdrop.show_image(it.thumb.clone());
         if *self.mode.borrow() == Mode::Wallpapers {
+            self.backdrop.show_image(self.bg_wall.borrow().clone());
             self.prefetch(PathBuf::from(&it.key));
+        } else {
+            self.backdrop.show_image(it.thumb.clone());
         }
+    }
+
+    /// Picture for the Wallpapers tab's backdrop: the wallpaper on the desktop now (or `applied`),
+    /// as its cached thumbnail when indexed (fast), else the file itself.
+    fn backdrop_wall(&self, applied: Option<&Path>) -> Option<PathBuf> {
+        let cur = applied.map(Path::to_path_buf).or_else(|| noctalia::current_wallpaper().map(PathBuf::from))?;
+        let thumb = self.walls.borrow().iter().find(|w| w.path == cur).map(|w| w.thumb.clone());
+        thumb.filter(|t| t.exists()).or_else(|| cur.exists().then_some(cur))
     }
 
     /// Decode the focused wallpaper at screen size once browsing pauses (for grow and peek).
@@ -894,6 +909,10 @@ impl Ui {
                         }
                     }
                 }
+                // staying open: the backdrop follows the desktop to the new wallpaper
+                let bg = self.backdrop_wall(Some(&p));
+                self.bg_wall.replace(bg.clone());
+                self.backdrop.show_image(bg);
                 if let Some(app) = self.window.application() {
                     transition::play(&app, p, || {});
                 }
