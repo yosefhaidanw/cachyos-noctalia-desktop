@@ -5,6 +5,18 @@ look and shortcuts, wallpaper-driven colors for the whole system, one app per ro
 everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #196).
 
 ## Use it
+- **With Andalus Studio (recommended):** the setup app does all of it on a fresh CachyOS:
+  drivers, apps, gaming, system settings and the Andalus desktop. It shows the plan first, asks
+  for the password once per run, takes a snapshot, and can undo settings. Install and use:
+  [`docs/13-andalus-studio.md`](docs/13-andalus-studio.md).
+
+  ```bash
+  git clone https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
+  ```
+
+  ```bash
+  cd cachyos-noctalia-desktop/packaging/arch && makepkg -si
+  ```
 - **With an AI on another PC:** copy this repo there and paste [`AI-PROMPT.md`](AI-PROMPT.md) into the
   AI session. It diagnoses the PC (boot menu, health), repairs it, rebuilds this desktop, verifies,
   and creates a golden-seed snapshot.
@@ -27,6 +39,7 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/10-andalus-platform-plan.md` | **Andalus Studio 1.0** plan: one setup app for a fresh CachyOS (apps, drivers, gaming, tweaks, the Andalus desktop) |
 | `docs/11-andalus-core.md` | its engine (phase 2): catalog, profiles, typed tweaks, read-only system probe, `andalus plan` dry runs |
 | `docs/12-andalus-helper.md` | applying plans: the root helper (pkexec, typed and validated operations), `andalus apply / undo / history`, packaging |
+| `docs/13-andalus-studio.md` | **Andalus Studio**: install (PKGBUILD), the setup wizard, the control center, undo |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |
