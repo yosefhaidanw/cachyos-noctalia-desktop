@@ -1,65 +1,63 @@
-# Andalus Studio: setup app for CachyOS / Arch (andalus, andalus-helper, andalus-desktop).
+# Andalus: two apps from one source tree, installable on their own.
+#   andalus-hub     the setup app and control center for CachyOS / Arch (andalus, andalus-hub, andalus-helper)
+#   andalus-studio  wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia (andalus-desktop)
 # Build from GitHub:            makepkg -si
 # Build from a local checkout:  ANDALUS_SRC="git+file:///path/to/repo" makepkg -si
-pkgname=andalus-studio
-pkgver=0.5.0
+# One of them only:             makepkg -s, then: sudo pacman -U andalus-hub-*.pkg.tar.zst
+pkgbase=andalus
+pkgname=(andalus-hub andalus-studio)
+pkgver=0.6.0
 pkgrel=1
-pkgdesc="Set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop"
 arch=('x86_64')
 url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
-license=('MIT' 'CC-BY-SA-3.0')  # CC-BY-SA-3.0: the bundled Adwaita symbolic icons (see NOTICE)
-depends=('gtk4' 'gtk4-layer-shell' 'libadwaita' 'polkit' 'pacman' 'kconfig' 'xdg-utils' 'iproute2'
-         'ttf-ibm-plex')  # IBM Plex Sans Arabic: Andalus Studio's Arabic UI font
-makedepends=('cargo' 'git' 'glib2')  # glib-compile-resources (andalus-studio's icons)
-optdepends=('paru: apps from the AUR'
-            'flatpak: apps from Flathub'
-            'snapper: a snapshot before every change'
-            'ufw: firewall tweaks'
-            'power-profiles-daemon: power profile tweak'
-            'noctalia-shell: the Andalus desktop (layouts, taskbars)')
+license=('MIT')
+makedepends=('cargo' 'git' 'glib2')  # glib-compile-resources (andalus-hub's icons)
 options=('!lto' '!debug')
-source=("$pkgname::${ANDALUS_SRC:-git+$url.git}")
+source=("$pkgbase::${ANDALUS_SRC:-git+$url.git}")
 sha256sums=('SKIP')
 
 prepare() {
-  cd "$pkgname"
+  cd "$pkgbase"
   export RUSTUP_TOOLCHAIN=stable
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-  cd "$pkgname"
+  cd "$pkgbase"
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
   # no build paths in the binaries (makepkg: "Package contains reference to $srcdir"): source paths
   # in panic messages are remapped, and andalus_packaged drops the repository's data/ fallback
   # (andalus-core's data.rs; the package uses /usr/share/andalus)
   export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --cfg andalus_packaged"
-  cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop -p andalus-studio
+  cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop -p andalus-hub
 }
 
 check() {
-  cd "$pkgname"
-  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target ANDALUS_DATA="$srcdir/$pkgname/data"
-  cargo test --frozen --release -p andalus-core -p andalus-studio
+  cd "$pkgbase"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target ANDALUS_DATA="$srcdir/$pkgbase/data"
+  cargo test --frozen --release -p andalus-core -p andalus-hub
 }
 
-package() {
-  cd "$pkgname"
+package_andalus-hub() {
+  pkgdesc="Andalus Hub: set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop"
+  license=('MIT' 'CC-BY-SA-3.0')  # CC-BY-SA-3.0: the bundled Adwaita symbolic icons (see NOTICE)
+  depends=('gtk4' 'libadwaita' 'polkit' 'pacman' 'kconfig' 'xdg-utils' 'iproute2'
+           'ttf-ibm-plex')  # IBM Plex: Andalus Hub's UI font (Latin and Arabic)
+  optdepends=('andalus-studio: wallpapers, layouts and taskbars (needed by the Andalus desktop)'
+              'paru: apps from the AUR'
+              'flatpak: apps from Flathub'
+              'snapper: a snapshot before every change'
+              'ufw: firewall tweaks'
+              'power-profiles-daemon: power profile tweak'
+              'noctalia-shell: the Andalus desktop (layouts, taskbars)')
+  conflicts=('andalus-studio<0.6')  # up to 0.5, "andalus-studio" was this setup app
+  cd "$pkgbase"
   install -Dm755 target/release/andalus "$pkgdir/usr/bin/andalus"
-  install -Dm755 target/release/andalus-desktop "$pkgdir/usr/bin/andalus-desktop"
-  install -Dm755 target/release/andalus-studio "$pkgdir/usr/bin/andalus-studio"
-  install -Dm644 apps/andalus-studio/data/org.andalus.Studio.desktop "$pkgdir/usr/share/applications/org.andalus.Studio.desktop"
-  # app icons: scalable, hand-drawn small sizes and symbolic (Andalus Studio and Andalus Desktop)
-  local app s
-  for app in andalus-studio andalus-desktop; do
-    install -Dm644 "apps/$app/data/$app.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$app.svg"
-    for s in 16x16 24x24 32x32; do
-      install -Dm644 "apps/$app/data/hicolor/$s/apps/$app.svg" "$pkgdir/usr/share/icons/hicolor/$s/apps/$app.svg"
-    done
-    install -Dm644 "apps/$app/data/hicolor/symbolic/apps/$app-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/$app-symbolic.svg"
-  done
+  install -Dm755 target/release/andalus-hub "$pkgdir/usr/bin/andalus-hub"
+  install -Dm644 apps/andalus-hub/data/org.andalus.Hub.desktop "$pkgdir/usr/share/applications/org.andalus.Hub.desktop"
+  _icons andalus-hub
   install -Dm755 target/release/andalus-helper "$pkgdir/usr/lib/andalus/andalus-helper"
-  install -Dm644 packaging/polkit/org.andalus.studio.policy "$pkgdir/usr/share/polkit-1/actions/org.andalus.studio.policy"
+  install -Dm644 packaging/polkit/org.andalus.hub.policy "$pkgdir/usr/share/polkit-1/actions/org.andalus.hub.policy"
 
   # data the helper trusts: root-owned, read-only
   local d="$pkgdir/usr/share/andalus"
@@ -82,5 +80,26 @@ package() {
   find "$d" -type d -exec chmod 755 {} + ; find "$d" -type f -exec chmod 644 {} +
 
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 apps/andalus-studio/data/icons/NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE.adwaita-icons"
+  install -Dm644 apps/andalus-hub/data/icons/NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE.adwaita-icons"
+}
+
+package_andalus-studio() {
+  pkgdesc="Andalus Studio: wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia"
+  depends=('gtk4' 'gtk4-layer-shell')
+  optdepends=('noctalia-shell: desktop layouts, taskbars and wallpaper theming'
+              'andalus-hub: sets up the whole Andalus desktop around it')
+  cd "$pkgbase"
+  install -Dm755 target/release/andalus-desktop "$pkgdir/usr/bin/andalus-desktop"
+  _icons andalus-desktop
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+# app icons: scalable, hand-drawn small sizes and symbolic
+_icons() {
+  local app=$1 s
+  install -Dm644 "apps/$app/data/$app.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$app.svg"
+  for s in 16x16 24x24 32x32; do
+    install -Dm644 "apps/$app/data/hicolor/$s/apps/$app.svg" "$pkgdir/usr/share/icons/hicolor/$s/apps/$app.svg"
+  done
+  install -Dm644 "apps/$app/data/hicolor/symbolic/apps/$app-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/$app-symbolic.svg"
 }

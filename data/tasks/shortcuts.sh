@@ -2,7 +2,7 @@
 # Windows-style global shortcuts: Win+E files, Win+S search, Win+A control center, Win+V clipboard,
 # Win+X power menu, Win+D minimise all, Win+arrows tiling, Win+Tab overview, Ctrl+Shift+Esc Mission
 # Center, Print / Win+Shift+S screenshots, Alt+Space / Win+R KRunner, Win+Space keyboard layout,
-# Win+Alt+W / L / B Andalus Desktop (wallpapers, layouts, taskbars).
+# Win+Alt+W / L / B Andalus Studio (wallpapers, layouts, taskbars).
 # The table is scripts/apply-shortcuts.py (applied through KDE's kglobalaccel D-Bus API, so it needs
 # the Plasma session and python-dbus). The check reads ~/.config/kglobalshortcutsrc.
 # Run after noctalia.sh and andalus-desktop.sh: their launchers must exist.

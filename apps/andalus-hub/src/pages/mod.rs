@@ -1,0 +1,84 @@
+//! The pages of the wizard and of the control center.
+use crate::i18n::tr;
+use crate::studio::Studio;
+use adw::prelude::*;
+use std::rc::Rc;
+
+pub mod apps;
+pub mod center;
+pub mod desktop;
+pub mod done;
+pub mod drivers;
+pub mod gaming;
+pub mod preflight;
+pub mod review;
+pub mod system;
+pub mod tweakrow;
+pub mod welcome;
+
+pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
+    match page {
+        "welcome" => welcome::build(st),
+        "preflight" => preflight::build(st),
+        "drivers" => drivers::build(st),
+        "gaming" => gaming::build(st),
+        "apps" => apps::wizard(st),
+        "system" => system::build(st),
+        "desktop" => desktop::build(st),
+        "review" => review::build(st),
+        "apply" => crate::apply_view::page(st),
+        "done" => done::build(st),
+        "dashboard" => center::dashboard(st),
+        "center-apps" => apps::center(st),
+        "tweaks" => center::tweaks(st),
+        "history" => center::history(st),
+        "profiles" => center::profiles(st),
+        _ => welcome::build(st),
+    }
+}
+
+pub fn shortcuts_dialog(st: &Rc<Studio>) {
+    let rtl = crate::i18n::is_arabic();
+    let (fwd, bwd) = if rtl { ("Alt+←", "Alt+→") } else { ("Alt+→", "Alt+←") };
+    let items: Vec<(String, &str)> = vec![
+        (format!("{fwd}  ·  Ctrl+PgDn"), tr("keys.next")),
+        (format!("{bwd}  ·  Ctrl+PgUp"), tr("keys.back")),
+        ("Tab  ·  Shift+Tab".into(), tr("keys.tab")),
+        ("Space  ·  Enter".into(), tr("keys.toggle")),
+        ("Ctrl+F".into(), tr("keys.search")),
+        ("Ctrl+1 … Ctrl+5".into(), tr("keys.pages")),
+        ("F10".into(), tr("keys.menu")),
+        ("Ctrl+W  ·  Ctrl+Q".into(), tr("keys.close")),
+    ];
+    let d = adw::Dialog::builder().title(tr("menu.shortcuts")).content_width(460).build();
+    let tv = adw::ToolbarView::new();
+    tv.add_top_bar(&adw::HeaderBar::new());
+    let g = adw::PreferencesGroup::new();
+    for (k, what) in items {
+        let r = crate::widgets::action_row(what, "");
+        let l = gtk::Label::new(Some(&k));
+        l.add_css_class("keycap");
+        l.set_valign(gtk::Align::Center);
+        r.add_suffix(&l);
+        g.add(&r);
+    }
+    g.set_margin_top(12);
+    g.set_margin_bottom(24);
+    g.set_margin_start(24);
+    g.set_margin_end(24);
+    tv.set_content(Some(&g));
+    d.set_child(Some(&tv));
+    d.present(Some(&st.win));
+}
+
+pub fn about_dialog(st: &Rc<Studio>) {
+    let d = adw::AboutDialog::builder()
+        .application_name("Andalus Hub")
+        .application_icon("andalus-hub")
+        .version(env!("CARGO_PKG_VERSION"))
+        .comments(tr("about.comments"))
+        .license_type(gtk::License::MitX11)
+        .developer_name("Andalus")
+        .build();
+    d.present(Some(&st.win));
+}

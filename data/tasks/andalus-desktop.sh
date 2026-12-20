@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Andalus Desktop for this user: launchers (Win+Alt+W wallpapers, Win+Alt+L layouts, Win+Alt+B
+# Andalus Studio for this user: launchers (Win+Alt+W wallpapers, Win+Alt+L layouts, Win+Alt+B
 # taskbars), the resident user service, the 8 desktop layouts with their preview overlays, the
 # taskbar previews, the layouts' display fonts, the Andalus lock screen (KDE Plasma 6.8 only), the
 # reviewed Noctalia plugins the layouts use, the wallpaper index, and the Canvas layout the first time.
 # The app itself is /usr/bin/andalus-desktop from the andalus-studio package (or ~/.local/bin from
 # scripts/install-andalus-desktop.sh, which builds it from the repository and then runs this task).
-# Also retires Andalus Studio 0.3 (the old name of this app). Replaced files: ~/Backups/andalus-andalus-desktop-<time>/.
+# Also retires the 0.3 build of this app (binary andalus-studio in ~/.local/bin). Replaced files: ~/Backups/andalus-andalus-desktop-<time>/.
 # The wallpaper collection itself is the separate task wallpapers.sh (~1.4 GB).
 source "$(dirname "$0")/lib/common.sh"
 S="$F/dotfiles"
@@ -15,19 +15,19 @@ BIN="${ANDALUS_DESKTOP_BIN:-}"
 [ -n "$BIN" ] || { [ -x "$HOME/.local/bin/andalus-desktop" ] && BIN="$HOME/.local/bin/andalus-desktop"; } || true
 [ -n "$BIN" ] || BIN="$(command -v andalus-desktop || true)"
 if [ -z "$BIN" ]; then
-  [ "$CHECK" = 1 ] && { differ "the Andalus Desktop app is not installed (package andalus-studio)"; finish; }
+  [ "$CHECK" = 1 ] && { differ "the Andalus Studio app is not installed (package andalus-studio)"; finish; }
   echo "andalus-desktop is not installed (it comes with the andalus-studio package)" >&2; exit 1
 fi
-[ "$CHECK" = 1 ] || echo "Andalus Desktop ($BIN):"
+[ "$CHECK" = 1 ] || echo "Andalus Studio ($BIN):"
 
-# 1. Andalus Studio 0.3 (the old name of this app): binary, unit, launchers, data
+# 1. the 0.3 build (id andalus-studio, in ~/.local): binary, unit, launchers, data
 old=andalus-studio
 old_files=("$HOME/.local/bin/$old" "$CFG/systemd/user/$old.service" "$CFG/autostart/$old.desktop"
            "$APPS/$old.desktop" "$APPS/$old-wallpapers.desktop" "$APPS/$old-layouts.desktop"
            "$DATA_HOME/icons/hicolor/scalable/apps/$old.svg")
 old_left=0; for f in "${old_files[@]}"; do [ -e "$f" ] && old_left=1; done
 if [ $old_left = 1 ]; then
-  if [ "$CHECK" = 1 ]; then differ "retire Andalus Studio 0.3 (old binary, unit, launchers)"
+  if [ "$CHECK" = 1 ]; then differ "retire the 0.3 build (old ~/.local binary, unit, launchers)"
   else
     if user_bus; then systemctl --user disable --now "$old.service" >/dev/null 2>&1 || true; fi
     "$HOME/.local/bin/$old" --quit >/dev/null 2>&1 || true
@@ -40,7 +40,7 @@ if [ $old_left = 1 ]; then
     for n in wallpapers layouts; do   # their saved keys would claim Win+Alt+W/L again at the next login
       kwriteconfig6 --file kglobalshortcutsrc --group services --group "$old-$n.desktop" --key _launch --delete 2>/dev/null || true
     done
-    echo "  retired Andalus Studio 0.3 (apply the shortcuts task again for Win+Alt+W/L/B)"
+    echo "  retired the 0.3 build (apply the shortcuts task again for Win+Alt+W/L/B)"
   fi
 fi
 

@@ -13,7 +13,7 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     }
 }
 
-/// Up to 0.3 the app was called "Andalus Studio" (that name is now the setup app): move its
+/// The 0.3 build used the id "andalus-studio" (cache/state/data/config folders); move them
 /// cache/state/data/config folders once, so the index, favourites and settings survive.
 pub fn migrate_legacy() {
     for (var, fallback) in [

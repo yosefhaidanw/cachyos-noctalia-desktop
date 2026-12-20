@@ -1,7 +1,7 @@
-//! andalus-helper — the only part of Andalus Studio that runs as root.
+//! andalus-helper — the only part of Andalus Hub that runs as root.
 //!
 //! Started by the user side through `pkexec /usr/lib/andalus/andalus-helper` (polkit action
-//! `org.andalus.studio.apply`, one authentication per run). Reads one JSON [`Job`] on stdin, checks
+//! `org.andalus.hub.apply`, one authentication per run). Reads one JSON [`Job`] on stdin, checks
 //! every op (see `andalus_core::job`) and runs them in order. It keeps going after a failed op and
 //! writes JSON-line [`Event`]s on stdout.
 //!

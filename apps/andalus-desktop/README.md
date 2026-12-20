@@ -1,17 +1,17 @@
-# Andalus Desktop
+# Andalus Studio
 
-<img src="data/andalus-desktop.svg" width="96" alt="Andalus Desktop icon">
+<img src="data/andalus-desktop.svg" width="96" alt="Andalus Studio icon">
 
 Slanted-card wallpaper carousel with animated transitions, desktop-layout switcher and taskbar
-styles, for **KDE Plasma (Wayland) + Noctalia**. The desktop part of Andalus Studio (it was
-called Andalus Studio itself up to 0.3).
+styles, for **KDE Plasma (Wayland) + Noctalia**. Installed by the andalus-studio package; part of the Andalus desktop that Andalus Hub sets up (internal id
+and binary: andalus-desktop).
 Rust, GTK 4, `gtk4-layer-shell`. Full documentation: [`docs/09-andalus-desktop.md`](../../docs/09-andalus-desktop.md).
 
 ![Layouts](../../docs/images/layouts/overview.jpg)
 
 ## Share it
 
-Andalus Desktop is self-contained: give a friend this repository (or just `apps/andalus-desktop`,
+Andalus Studio is self-contained: give a friend this repository (or just `apps/andalus-desktop`,
 `scripts/install-andalus-desktop.sh` and `dotfiles/`).
 
 - **Works on:** Wayland compositors with layer-shell: KDE Plasma 6, Hyprland, Sway, niri…

@@ -1,5 +1,5 @@
-//! Andalus Desktop — slanted-card wallpaper carousel, desktop layouts and taskbar presets for
-//! KDE Plasma + Noctalia (the desktop part of Andalus Studio; called Andalus Studio up to 0.3).
+//! Andalus Studio — slanted-card wallpaper carousel, desktop layouts and taskbar presets for
+//! KDE Plasma + Noctalia. Internal id and binary: andalus-desktop (its 0.3 build was the binary andalus-studio; 0.4-0.5 showed the name "Andalus Desktop").
 //!
 //!   andalus-desktop [wallpapers|layouts|bars] open the overlay (same command again closes it)
 //!   andalus-desktop layout next|prev|set <id>|list|current

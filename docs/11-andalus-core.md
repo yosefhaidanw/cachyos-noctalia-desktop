@@ -1,4 +1,4 @@
-# 11 — Andalus Studio core: catalog, profiles, tweaks, plans (phase 2)
+# 11 — Andalus Hub core: catalog, profiles, tweaks, plans (phase 2)
 
 Phase 2 of [the plan](10-andalus-platform-plan.md). The engine under the coming setup app is
 `crates/andalus-core`, and `apps/andalus` is its command line, `andalus`. Both only **read** the
@@ -34,7 +34,7 @@ Every `plan` run is saved in `~/.local/state/andalus/runs/<time>-plan.json` for 
 | `tweaks/system.toml` | root tweaks: keyd, power profile, CachyOS services, firewall + LAN sharing, Bluetooth, LACT, Brave policy |
 | `tweaks/desktop.toml` | user tweaks: Darkly look, fonts, KWin effects, Klassy decorations (from `scripts/apply-kde-settings.sh`) |
 | `profiles/reference.toml` | the reference machine |
-| `bars/*.toml` | the taskbar presets (Andalus Desktop, docs/09) |
+| `bars/*.toml` | the taskbar presets (Andalus Studio, docs/09) |
 
 ### Tweaks
 
@@ -177,7 +177,7 @@ calls it.
 | `icon-overrides.sh` | `andalus/scalable` overrides in klassy-dark (Thunar, Discord, btop) | 0 |
 | `launcher-entries.sh` | Local `NoDisplay` copies for `packages/hidden-launcher-entries.txt` | 0 |
 | `default-apps.sh` | One app per role through xdg-mime (written through its generic branch, `mime_default` in `lib/common.sh`: the KDE branch needs `qtpaths`, which a fresh Plasma 6 install may lack). The check resolves MIME aliases and skips types that shared-mime-info does not know | 1: 17 types differ here (tiff goes to Papers, epub/xps go to ONLYOFFICE, some video types are unset) |
-| `andalus-desktop.sh` | Andalus Desktop for this user: retires 0.3, installs the icon, launchers and the user unit (pointing at `/usr/bin` or `~/.local/bin`), layouts and overlays, taskbar previews, Smooch and its fontconfig rule, and the lock screen (Plasma 6.8 only). It enables the reviewed plugins once, builds the index, and sets Canvas the first time only | 0 |
+| `andalus-desktop.sh` | Andalus Studio for this user: retires 0.3, installs the icon, launchers and the user unit (pointing at `/usr/bin` or `~/.local/bin`), layouts and overlays, taskbar previews, Smooch and its fontconfig rule, and the lock screen (Plasma 6.8 only). It enables the reviewed plugins once, builds the index, and sets Canvas the first time only | 0 |
 | `shortcuts.sh` | Windows-style shortcuts. The check parses the `SHORTCUTS` table with `ast` and compares it with `kglobalshortcutsrc`. Applying needs the session D-Bus | 0 |
 | `desktop-menu.sh` | Removes Plasma panel containments and cleans the desktop right-click menu. It restarts plasmashell only when something changed. `ANDALUS_PANELS=keep` leaves the panels | 0 |
 | `brave-user.sh` | Brave profile part: Shields Aggressive, new-tab widgets off, Privacy Badger + Consent-O-Matic, default browser, WhatsApp app launcher + autostart. Brave must be closed | 0 |

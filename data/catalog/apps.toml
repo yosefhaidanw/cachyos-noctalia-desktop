@@ -1,4 +1,4 @@
-# Andalus Studio - application catalog
+# Andalus Hub - application catalog
 # Target: CachyOS (Arch) - KDE Plasma 6 Wayland - AMD GPU
 # Verified 2026-12-21 against the local synced pacman DB (core/extra/multilib + cachyos repos),
 # AUR via `paru -Si -a`, and Flathub via `flatpak remote-ls flathub`.
@@ -1971,7 +1971,7 @@ packages.aur = ["kde-material-you-colors", "python-materialyoucolor"]
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Overlaps with Andalus Desktop's own wallpaper-driven theming; keep one active."
+notes = "Overlaps with Andalus Studio's own wallpaper-driven theming; keep one active."
 
 [[app]]
 id = "gtk-integration"
@@ -2035,7 +2035,7 @@ packages.aur = ["plasma6-applets-panel-colorizer", "plasma6-applets-appgrid", "p
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Used by Andalus layouts; normally installed by the Andalus Desktop module rather than this catalog."
+notes = "Used by Andalus layouts; normally installed by the Andalus Studio module rather than this catalog."
 # ---------------------------------------------------------------------------
 # Virtualization & remote
 # ---------------------------------------------------------------------------

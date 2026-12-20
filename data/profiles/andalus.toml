@@ -1,6 +1,6 @@
 # The full Andalus experience for a fresh CachyOS (KDE Plasma edition): the Essentials apps with the
 # old defaults replaced (Dolphin, Konsole, Gwenview, Haruna, Firefox, ...), drivers, the system tweaks,
-# Brave debloated, and the complete Andalus desktop (Noctalia, themes, shortcuts, Andalus Desktop) with
+# Brave debloated, and the complete Andalus desktop (Noctalia, themes, shortcuts, Andalus Studio) with
 # its wallpaper collection (~1.4 GB). `andalus plan andalus` shows what it would change.
 name = "Andalus"
 description = "Fresh CachyOS to the Andalus desktop: Essentials apps, drivers, system tweaks, hardened Brave, Noctalia + the Andalus desktop and wallpapers."

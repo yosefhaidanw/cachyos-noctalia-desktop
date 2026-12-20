@@ -4,7 +4,7 @@
 # (started with the Plasma session, restarted if it crashes), the hidden launchers the Windows-style
 # shortcuts call (search, launcher, control center, clipboard, power menu, ...), and no old-style
 # autostart running a second copy.
-# The config is compared without the choices made later in Andalus Desktop or Noctalia's settings
+# The config is compared without the choices made later in Andalus Studio or Noctalia's settings
 # (wallpaper, colour scheme variant, taskbar preset): those are never reset when the rest matches.
 # Replaced files go to ~/Backups/andalus-noctalia-<time>/.
 source "$(dirname "$0")/lib/common.sh"
@@ -26,7 +26,7 @@ try:
     have = tomllib.loads(open(cur).read())
 except Exception:
     sys.exit(1)
-# chosen later by the user: taskbar preset (Andalus Desktop, Win+Alt+B), wallpaper, scheme variant
+# chosen later by the user: taskbar preset (Andalus Studio, Win+Alt+B), wallpaper, scheme variant
 for t in (want, have):
     for k in [k for k in t if k == "bar" or k == "dock"]:
         del t[k]

@@ -19,7 +19,7 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
 - Shell: font Inter, `corner_radius_scale = 1.3`, no button borders, animation speed 0.85,
   **screen corners** on (size 18), panels **glass**, control center floating, launcher full/all,
   window switcher carousel (MRU) — Alt+Tab itself is KWin's.
-- **Taskbar style**: six presets on **Win+Alt+B** (Andalus Desktop → Taskbars; docs/09): Glass Pill
+- **Taskbar style**: six presets on **Win+Alt+B** (Andalus Studio → Taskbars; docs/09): Glass Pill
   (default, below), Islands, Centered, Cupertino, Minimal, Side Rail.
 - **Bar `main`**: a floating glass pill at the bottom (margin edge 10, ends 14 %), thickness 50,
   content scale 1.25, radius 25, opacity 0.72 + compositor blur, a 1 px `outline_variant` border,
@@ -43,14 +43,14 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
 - Dock: off. Noctalia lock screen: off (Plasma's is used). Telemetry: off.
 - Desktop widgets (Noctalia, stored in `~/.local/state/noctalia/settings.toml` so the GUI editor can
   move/resize/edit them; widgets written in config.toml are NOT editable). Default: **Canvas** (`clean`, no
-  widgets). Eight **desktop layouts** are picked in **Andalus Desktop** with **Win+Alt+L** (cards
+  widgets). Eight **desktop layouts** are picked in **Andalus Studio** with **Win+Alt+L** (cards
   show each layout over the current wallpaper): Canvas (nothing), Horizon (Mond-style spaced weekday,
   sound bars between corner cards), Vantage (date over a big Inter Display clock, labelled
   CPU/GPU/RAM/VRAM pills, media and calendar in the corners), Script, Signature (hand-signed
   Smooch clock with depth), Resonance (liquid-glass clock, album-art glow, silk lines that ripple
-  with the sound, drawn by Andalus Desktop), Quran, Dashboard — full
+  with the sound, drawn by Andalus Studio), Quran, Dashboard — full
   definition, plugins and review in `docs/09-andalus-desktop.md`.
-- Wallpaper changes are animated by Andalus Desktop (random effect each time; Enter in the picker
+- Wallpaper changes are animated by Andalus Studio (random effect each time; Enter in the picker
   makes the card grow into the wallpaper; hold P to peek) and can happen automatically (timer /
   login / after sleep / after locking) — settings: `s` in the picker.
 - Lock screen: KDE's, restyled ("Andalus": Mond clock, glass password field, desktop wallpaper)
@@ -81,7 +81,7 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
 Shown: New ▸, Paste, sort/icon options, Open Terminal (Ghostty), Display Settings, Configure Desktop.
 Hidden: Add Widgets, Enter Edit Mode, Add Panel, Activities, Run Command, Lock, Log Out,
 Configure Shortcuts, Remove, **Change Wallpaper** (Plasma's dialog bypasses Noctalia's color chain —
-change wallpapers only with Win+Alt+W = Andalus Desktop).
+change wallpapers only with Win+Alt+W = Andalus Studio).
 
 ## 5. File explorer — Thunar (shown as "File Explorer")
 - Local override `~/.local/share/applications/thunar.desktop`: `Name=File Explorer`, extra keywords
@@ -163,8 +163,8 @@ privacy extensions: each one adds fingerprint surface and breakage; uBO + Privac
 | Win+Space | Next keyboard layout (us/ara) | Win+Shift+S | Region screenshot |
 | Print | Spectacle | Ctrl+Shift+Esc | Mission Center |
 | Ctrl+Alt+T | Ghostty | Ctrl+` | Ghostty quick terminal |
-| Win+Alt+W | Andalus Desktop wallpapers (changes the whole theme) | Win+Alt+E | Edit desktop widgets |
-| Win+Alt+L | Andalus Desktop desktop layouts | | |
+| Win+Alt+W | Andalus Studio wallpapers (changes the whole theme) | Win+Alt+E | Edit desktop widgets |
+| Win+Alt+L | Andalus Studio desktop layouts | | |
 Disabled on purpose: KWin "Peek at Desktop" (hid Noctalia), Quick Tile Top/Bottom, Plasma launcher on Meta,
 Klipper on Meta+V.
 

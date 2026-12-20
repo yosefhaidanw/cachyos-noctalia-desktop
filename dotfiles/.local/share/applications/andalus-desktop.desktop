@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Andalus Desktop
+Name=Andalus Studio
+Name[ar]=استوديو أندلس
 GenericName=Wallpapers, desktop layouts and taskbars
 Comment=Wallpaper carousel, desktop layouts and taskbar styles (Win+Alt+W / Win+Alt+L / Win+Alt+B)
 Exec=andalus-desktop wallpapers

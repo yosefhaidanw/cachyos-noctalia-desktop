@@ -206,7 +206,7 @@ impl Ui {
 
         let window = gtk::ApplicationWindow::new(app);
         window.add_css_class("andalus");
-        window.set_title(Some("Andalus Desktop"));
+        window.set_title(Some("Andalus Studio"));
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);
         window.set_namespace(Some("andalus-desktop"));
@@ -1196,7 +1196,7 @@ fn settings_button() -> gtk::MenuButton {
                 e.remove_css_class("error");
                 st.borrow_mut().wallpapers = t;
                 save();
-                noctalia::notify("folder-pictures", "Wallpaper folder saved", "Close and reopen Andalus Desktop to browse it");
+                noctalia::notify("folder-pictures", "Wallpaper folder saved", "Close and reopen Andalus Studio to browse it");
             } else {
                 e.add_css_class("error");
             }
@@ -1254,7 +1254,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         }
         if !gtk4_layer_shell::is_supported() {
             eprintln!("andalus-desktop: this compositor has no wlr-layer-shell (GNOME?); it needs KDE Plasma, Hyprland, Sway, niri…");
-            crate::noctalia::notify("dialog-error", "Andalus Desktop", "This desktop has no layer-shell support (needed for the full-screen picker).");
+            crate::noctalia::notify("dialog-error", "Andalus Studio", "This desktop has no layer-shell support (needed for the full-screen picker).");
             return glib::ExitCode::FAILURE;
         }
         if first.replace(false) {

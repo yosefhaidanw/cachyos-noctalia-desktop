@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Capture every desktop layout as a transparent overlay (widgets only) for Andalus Desktop.
+"""Capture every desktop layout as a transparent overlay (widgets only) for Andalus Studio.
 
 How: open windows are minimized by a KWin script (and restored after), each layout is applied, and the screen is shot
 twice: once over a pure black wallpaper and once over a pure white one. Plasma draws the
 wallpaper directly, so Noctalia's theme does not change. From the two shots, per pixel:
     alpha = 1 - (white - black),  colour = black / alpha
-which recovers the widgets with their real transparency (glass, shadows, glow). Andalus Desktop
+which recovers the widgets with their real transparency (glass, shadows, glow). Andalus Studio
 lays these overlays over the *current* wallpaper, so the Layouts tab always previews what you
 will really get.
 

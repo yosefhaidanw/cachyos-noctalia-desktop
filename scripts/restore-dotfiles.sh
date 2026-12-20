@@ -5,7 +5,7 @@
 # kglobalshortcutsrc, kdeglobals, kwinrc, noctalia settings.toml) are NOT copied: the apply-*.sh/py
 # scripts set those key by key.
 # The work is done by the Andalus desktop tasks (data/tasks/: dotfiles, noctalia, mangohud-config),
-# which Andalus Studio also runs from its installed copy. Each has --check (read-only).
+# which Andalus Hub also runs from its installed copy. Each has --check (read-only).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 export ANDALUS_FILES="$here" ANDALUS_DATA="$here/data"

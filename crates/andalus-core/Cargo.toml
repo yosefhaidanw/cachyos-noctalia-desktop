@@ -1,8 +1,8 @@
 [package]
 name = "andalus-core"
-version = "0.1.0"
+version = "0.6.0"
 edition = "2021"
-description = "Andalus Studio core: catalog, profiles, tweaks, read-only system probe, plans"
+description = "Andalus Hub core: catalog, profiles, tweaks, read-only system probe, plans"
 license = "MIT"
 
 [dependencies]

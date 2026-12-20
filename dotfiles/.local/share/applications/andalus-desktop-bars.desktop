@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Andalus Desktop: Taskbars
+Name=Andalus Studio: Taskbars
 Exec=andalus-desktop bars
 Icon=andalus-desktop
 NoDisplay=true

@@ -188,7 +188,7 @@ pub fn render(config: &str, p: &Preset, pinned: bool) -> String {
             .join("\n");
     }
     let mut s = out.join("\n");
-    s.push_str(&format!("\n\n{BEGIN} {} (managed by Andalus Desktop; Win+Alt+B to change)\n", p.id));
+    s.push_str(&format!("\n\n{BEGIN} {} (managed by Andalus Studio; Win+Alt+B to change)\n", p.id));
     s.push_str(&body);
     if !with_dock && !dock_seen {
         s.push_str("\n\n[dock]\nenabled = false");

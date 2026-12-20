@@ -175,7 +175,7 @@ pub fn current_wallpaper() -> Option<String> {
 pub fn notify(icon: &str, title: &str, body: &str) {
     let icon = if icon.is_empty() { "preferences-desktop-wallpaper" } else { icon };
     let _ = Command::new("notify-send")
-        .args(["-a", "Andalus Desktop", "-i", icon, "-t", "1800", title, body])
+        .args(["-a", "Andalus Studio", "-i", icon, "-t", "1800", title, body])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();

@@ -1,5 +1,5 @@
 [Unit]
-Description=Andalus Desktop (wallpaper picker, transitions, automatic changes)
+Description=Andalus Studio (wallpaper picker, transitions, automatic changes)
 Documentation=file://%h/Projects/cachyos-noctalia-desktop/docs/09-andalus-desktop.md
 PartOf=graphical-session.target
 After=graphical-session.target noctalia.service

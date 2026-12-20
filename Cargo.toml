@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["apps/andalus-desktop", "apps/andalus", "apps/andalus-studio", "crates/andalus-core", "crates/andalus-helper"]
+members = ["apps/andalus-desktop", "apps/andalus", "apps/andalus-hub", "crates/andalus-core", "crates/andalus-helper"]
 
 [profile.release]
 opt-level = 3

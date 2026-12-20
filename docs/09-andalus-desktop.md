@@ -1,11 +1,10 @@
-# 09 — Andalus Desktop: wallpapers, desktop layouts, taskbars (Win+Alt+W / L / B)
+# 09 — Andalus Studio: wallpapers, desktop layouts, taskbars (Win+Alt+W / L / B)
 
-> Up to 0.3 this app was called **Andalus Studio**. That name now belongs to the coming setup app
-> (docs/10-andalus-platform-plan.md), and this one is its desktop part. The installer retires the
-> old `andalus-studio` binary, unit and launchers and moves its data; re-run
-> `scripts/apply-shortcuts.py` afterwards.
+> Names: 0.3 "Andalus Studio" (id andalus-studio), 0.4-0.5 "Andalus Desktop", from 0.6 **Andalus Studio** again (id andalus-desktop kept); the setup app is **Andalus Hub**.
+> The installer retires the 0.3 build's `~/.local/bin/andalus-studio`, unit and launchers and
+> moves its data; re-run `scripts/apply-shortcuts.py` afterwards.
 
-**Andalus Desktop** is this repo's own app (Rust, GTK 4, `apps/andalus-desktop/`). It is a
+**Andalus Studio** is this repo's own app (Rust, GTK 4, `apps/andalus-desktop/`). It is a
 full-screen overlay with slanted image cards, in the style of the
 "wallpaper carousel" pickers in other Wayland setups. It does three jobs:
 
@@ -42,7 +41,7 @@ wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the
 | **Win+Alt+L** | open on the desktop layouts (again = close) |
 | **Win+Alt+B** | open on the taskbars (again = close) |
 | 1 / 2 / 3 | switch tab: wallpapers / layouts / taskbars |
-| Launcher → **Andalus Desktop** | same; right-click: Wallpapers / Desktop layouts / Random wallpaper |
+| Launcher → **Andalus Studio** | same; right-click: Wallpapers / Desktop layouts / Random wallpaper |
 | ← → (h l), wheel, hover | move between cards |
 | ↑ ↓ (j k) | rows, in grid view |
 | PgUp / PgDn, Home / End | jump 5 cards / first / last |
@@ -114,11 +113,11 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | id | Name | Widgets |
 |---|---|---|
 | `clean` | Canvas (default) | No widgets: just the wallpaper. |
-| `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). A symmetric bottom row with both cards in the corners (as in Vantage): the media card (left), **sound bars** drawn by Andalus Desktop (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
+| `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). A symmetric bottom row with both cards in the corners (as in Vantage): the media card (left), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
 | `lockscreen` | Vantage | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar in the bottom-right corner and the media card mirrored in the bottom-left one (same size, hidden when nothing plays). |
 | `clearclock` | Script | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
 | `stretched` | Signature | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
-| `music` | Resonance | Drawn entirely by Andalus Desktop (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. No plugins. |
+| `music` | Resonance | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
 | `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. Plugin `yahya637/process-monitor` (top apps by CPU/RAM/GPU). |
 

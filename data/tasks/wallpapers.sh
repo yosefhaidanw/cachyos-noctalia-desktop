@@ -102,7 +102,7 @@ for cat, fn, size, lic, author, page, url in rows:
 open(sys.argv[2], "w").write("\n".join(out))
 print("  extras:", len(rows), "listed in CREDITS.txt")
 PY
-# Andalus Desktop shows the new images after re-indexing
+# Andalus Studio shows the new images after re-indexing
 bin="$HOME/.local/bin/andalus-desktop"; [ -x "$bin" ] || bin="$(command -v andalus-desktop || true)"
 [ -z "$bin" ] || "$bin" index >/dev/null 2>&1 || true
 backup_note

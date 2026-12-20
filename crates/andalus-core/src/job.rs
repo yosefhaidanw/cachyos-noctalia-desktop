@@ -76,7 +76,7 @@ const PROTECTED: &[&str] = &[
     "pacman-mirrorlist", "archlinux-keyring", "cachyos-keyring", "cachyos-mirrorlist", "cachyos-v3-mirrorlist",
     "cachyos-v4-mirrorlist", "sudo", "polkit", "linux-firmware", "mkinitcpio", "dracut", "grub", "systemd-boot",
     "limine", "refind", "efibootmgr", "btrfs-progs", "snapper", "networkmanager", "plasma-workspace",
-    "plasma-desktop", "kwin", "sddm", "plasma-login", "plasmalogin", "chwd", "mesa", "andalus-studio",
+    "plasma-desktop", "kwin", "sddm", "plasma-login", "plasmalogin", "chwd", "mesa", "andalus-hub", "andalus-studio",
     "lvm2", "mdadm", "cryptsetup", "device-mapper", "zfs-utils", "e2fsprogs", "xfsprogs", "dosfstools", "util-linux",
     "shadow", "pam", "iproute2", "openssl", "ca-certificates", "gnupg", "wayland", "xorg-xwayland", "dbus", "dbus-broker",
 ];

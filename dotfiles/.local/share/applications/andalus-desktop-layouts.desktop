@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Andalus Desktop: Layouts
+Name=Andalus Studio: Layouts
 Exec=andalus-desktop layouts
 Icon=andalus-desktop
 NoDisplay=true

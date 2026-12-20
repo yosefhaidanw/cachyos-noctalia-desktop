@@ -159,7 +159,7 @@ pub fn run_root(job: &Job, mut on: impl FnMut(&Event)) -> Result<(usize, usize)>
         return Ok((0, 0));
     }
     if !helper_available() {
-        return Err(format!("{HELPER_PATH} is not installed (install the andalus-studio package)"));
+        return Err(format!("{HELPER_PATH} is not installed (install the andalus-hub package)"));
     }
     let mut child = Command::new("/usr/bin/pkexec")
         .arg(HELPER_PATH)

@@ -152,7 +152,7 @@ label_min_width = 34
 [widget.sysmon.actions]
 left = "exec missioncenter"
 
-# One wallpaper picker: the bar button opens Andalus Desktop (transitions, filters, lock-screen sync)
+# One wallpaper picker: the bar button opens Andalus Studio (transitions, filters, lock-screen sync)
 [widget.wallpaper.actions]
 left = "exec andalus-desktop wallpapers"
 right = "exec andalus-desktop layouts"

@@ -5,7 +5,7 @@
 # Replaced files go to ~/Backups/andalus-dotfiles-<time>/. Window/view state that the apps rewrite
 # themselves (Thunar's last-* properties, commented default accelerators, starship's generated
 # Noctalia palette) is not compared.
-# Noctalia, Andalus Desktop and MangoHud files have their own tasks (noctalia.sh, andalus-desktop.sh,
+# Noctalia, Andalus Studio and MangoHud files have their own tasks (noctalia.sh, andalus-desktop.sh,
 # mangohud-config.sh). Hardware-specific files (monitor layout, panels) are never copied.
 source "$(dirname "$0")/lib/common.sh"
 S="$F/dotfiles"

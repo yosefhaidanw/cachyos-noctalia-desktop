@@ -1,4 +1,4 @@
-# Desktop layouts for Andalus Desktop (Win+Alt+L; CLI: andalus-desktop layout next|prev|set <id>).
+# Desktop layouts for Andalus Studio (Win+Alt+L; CLI: andalus-desktop layout next|prev|set <id>).
 # Coordinates are centers (cx, cy) and box sizes (w, h) designed for 2560x1440; they are scaled to
 # width/height below. `output = "auto"` uses the first monitor (its connector and logical size);
 # or set a connector (e.g. "DP-3"; list them with kscreen-doctor -o / hyprctl monitors) and its size.
@@ -26,7 +26,7 @@ description = "A wide-spaced weekday, date and time; sound bars between the musi
 icon = "preferences-desktop-font"
 plugins = ["styrish/modernclock"]   # runs only while this layout is shown
 # symmetric bottom row: music card (left) · sound bars (centre) · calendar (right).
-# The bars are drawn by Andalus Desktop (src/visual.rs, style "bars"): mirrored rounded bars coloured
+# The bars are drawn by Andalus Studio (src/visual.rs, style "bars"): mirrored rounded bars coloured
 # from the album art, a faint reflection and slowly falling peak caps; invisible while silent.
 visual = { style = "bars", y = 1285, width = 1400, amplitude = 250 }
 
@@ -256,7 +256,7 @@ id = "music"
 name = "Resonance"
 description = "A liquid-glass clock over an album-art glow, with silk lines that ripple with the sound"
 icon = "audio-x-generic"
-# drawn entirely by Andalus Desktop (src/visual.rs, src/glassclock.rs): a liquid-glass 3D clock with
+# drawn entirely by Andalus Studio (src/visual.rs, src/glassclock.rs): a liquid-glass 3D clock with
 # a spaced date (always shown), and while music plays an aura from the album art, a ridgeline of
 # 7 silk lines that move with the audio, and the track title.
 visual = "music"

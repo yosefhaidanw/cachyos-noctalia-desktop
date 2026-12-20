@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Andalus Hub icon (128 px): a horseshoe arch with a door in a second tone, on a threshold: the way into this PC. Original artwork (hand-written geometry), MIT like the rest of the project. -->
+  <rect x="12" y="12" width="104" height="104" rx="26" fill="#1f1f21"/>
+  <rect x="12.38" y="12.38" width="103.25" height="103.25" rx="25.62" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="0.75"/>
+  <g fill="#f5f5f4">
+    <path d="M38.56 94 V69.9 A30 30 0 1 1 89.44 69.9 V94 H81.44 V67.41 A22 22 0 1 0 46.56 67.41 V94 Z"/>
+    <rect x="30" y="94" width="68" height="8"/>
+    <path fill-opacity=".62" d="M52.56 94 V49.44 A11.44 11.44 0 0 1 75.44 49.44 V94 Z"/>
+  </g>
+</svg>

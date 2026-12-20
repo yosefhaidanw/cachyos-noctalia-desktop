@@ -5,10 +5,10 @@ look and shortcuts, wallpaper-driven colors for the whole system, one app per ro
 everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #196).
 
 ## Use it
-- **With Andalus Studio (recommended):** the setup app does all of it on a fresh CachyOS:
+- **With Andalus Hub (recommended):** the setup app does all of it on a fresh CachyOS:
   drivers, apps, gaming, system settings and the Andalus desktop. It shows the plan first, asks
   for the password once per run, takes a snapshot, and can undo settings. Install and use:
-  [`docs/13-andalus-studio.md`](docs/13-andalus-studio.md).
+  [`docs/13-andalus-hub.md`](docs/13-andalus-hub.md).
 
   ```bash
   git clone https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
@@ -35,11 +35,11 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/06-fortnite-eac-optional.md` | Fortnite / EAC Linux v2 on CachyOS (eac-setup, bootloader matrix, GIGABYTE notes) |
 | `docs/07-windows-side.md` | Windows Bluetooth + Fast Startup steps (done by the user in Windows) |
 | `docs/08-dual-boot-stability.md` | Secure Boot surprises, disappearing disks, Bluetooth pairing in dual boot |
-| `docs/09-andalus-desktop.md` | **Andalus Desktop** (own Rust app): slanted wallpaper carousel on Win+Alt+W, eight desktop-widget layouts on Win+Alt+L (previewed over your wallpaper), six taskbar styles on Win+Alt+B, animated wallpaper transitions, automatic changes, reviewed plugins |
-| `docs/10-andalus-platform-plan.md` | **Andalus Studio 1.0** plan: one setup app for a fresh CachyOS (apps, drivers, gaming, tweaks, the Andalus desktop) |
+| `docs/09-andalus-desktop.md` | **Andalus Studio** (own Rust app): slanted wallpaper carousel on Win+Alt+W, eight desktop-widget layouts on Win+Alt+L (previewed over your wallpaper), six taskbar styles on Win+Alt+B, animated wallpaper transitions, automatic changes, reviewed plugins |
+| `docs/10-andalus-platform-plan.md` | **Andalus Hub 1.0** plan: one setup app for a fresh CachyOS (apps, drivers, gaming, tweaks, the Andalus desktop) |
 | `docs/11-andalus-core.md` | its engine (phase 2): catalog, profiles, typed tweaks, read-only system probe, `andalus plan` dry runs |
 | `docs/12-andalus-helper.md` | applying plans: the root helper (pkexec, typed and validated operations), `andalus apply / undo / history`, packaging |
-| `docs/13-andalus-studio.md` | **Andalus Studio**: install (PKGBUILD), the setup wizard, the control center, undo |
+| `docs/13-andalus-hub.md` | **Andalus Hub**: install (PKGBUILD), the setup wizard, the control center, undo |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |
@@ -60,7 +60,7 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `apply-icon-overrides.sh` | no | Windows 11 Explorer / Fluent icons layered on klassy-dark |
 | `download-wallpapers.sh` | no | 15-category wallpaper library (~1.4 GB): dharmx/walls + aesthetic-wallpapers, reviewed, plus 44 freely licensed extras (Andalus, Space, …; `data/wallpapers/extra-sources.tsv`, credits in `~/Pictures/Wallpapers/CREDITS.txt`) |
 | `verify.sh` | no | read-only pass/fail checklist of the finished desktop |
-| `install-andalus-desktop.sh` | no | build + install Andalus Desktop (`apps/andalus-desktop`), the 8 layouts and their overlays, the taskbar previews, plugins, the wallpaper index |
+| `install-andalus-desktop.sh` | no | build + install Andalus Studio (`apps/andalus-desktop`), the 8 layouts and their overlays, the taskbar previews, plugins, the wallpaper index |
 | `capture-layout-previews.py` | no | re-capture each layout as a transparent overlay (after editing a layout / other monitor) |
 
 ## Third-party sources
