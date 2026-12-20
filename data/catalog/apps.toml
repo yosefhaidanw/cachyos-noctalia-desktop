@@ -1978,6 +1978,19 @@ installed_on_reference = true
 license = "GPL-3.0"
 
 [[app]]
+id = "icons-win11"
+name = "Win11 Icon Theme"
+description = "Colourful Windows 11-style icons; Klassy's generated icon themes build on it (Andalus desktop)."
+category = "theming"
+icon = "preferences-desktop-icons"
+source = "aur"
+packages.aur = ["win11-icon-theme-git"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+notes = "The reference PC has it from the upstream installer in ~/.local/share/icons; new installs use the AUR package (PKGBUILD reviewed in paru)."
+
+[[app]]
 id = "bibata"
 name = "Bibata Cursors"
 description = "Material-style animated cursor theme."

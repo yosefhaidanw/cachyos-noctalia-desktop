@@ -223,11 +223,13 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     // tweaks
     let mut incoming: BTreeSet<String> = pacman.iter().chain(aur.iter()).cloned().collect();
     // packages that tweaks install count as incoming for `when_installed` of later tweaks
+    let mut profile_wants: BTreeSet<String> = BTreeSet::new();
     for tid in &profile.tweaks {
         if let Some(t) = tweaks.iter().find(|t| &t.id == tid) {
             for a in &t.actions {
                 if let crate::tweaks::Action::Packages { install, .. } = a {
                     incoming.extend(install.iter().cloned());
+                    profile_wants.extend(install.iter().cloned());
                 }
             }
         }
@@ -254,6 +256,10 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                         }
                     } else if let crate::tweaks::Action::RemoveOrphans = a {
                         for r in crate::system::output("pacman", &["-Qdtq"], 15).unwrap_or_default().split_whitespace() {
+                            // never an "orphan" the profile itself wants (a desktop font nothing depends on)
+                            if wanted.contains(r) || pacman.contains(r) || profile_wants.contains(r) {
+                                continue;
+                            }
                             if !crate::job::protected(r) && !plan.remove.iter().any(|x| x.package == r) {
                                 plan.remove.push(Removal { package: r.to_string(), reason: "orphan (no longer needed)".into() });
                             }

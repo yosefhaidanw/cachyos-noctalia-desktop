@@ -1,0 +1,39 @@
+# Gaming tweaks. The games and tools themselves (cachyos-gaming-meta, Steam, Proton, Lutris, Heroic,
+# MangoHud, GameMode, LACT, ...) are catalog apps (preset "gamer"); these tweaks set them up.
+# risk badges: root, package, removal, service, file, firewall, desktop, kernel, boot
+# (LACT's daemon is gpu-control-lact in system.toml.)
+
+[[tweak]]
+id = "ntsync"
+name = "NTSync for Wine and Proton"
+description = "Load the ntsync kernel module at boot, so Wine/Proton games use the kernel's NT synchronisation (faster, fewer stutters)."
+category = "gaming"
+risk = ["root", "package", "kernel"]
+notes = "CachyOS already loads it (cachyos-settings ships /usr/lib/modules-load.d/ntsync.conf); ntsync-autoload (extra) does the same on plain Arch. Check: ls /dev/ntsync."
+[[tweak.action]]
+type = "packages"
+install = ["ntsync-autoload"]
+
+[[tweak]]
+id = "mangohud-config"
+name = "MangoHud overlay layout"
+description = "A compact MangoHud overlay (FPS, frame time, CPU/GPU load and temperatures, RAM/VRAM); Right Shift+F12 shows/hides it."
+category = "gaming"
+risk = ["desktop", "file"]
+when_installed = ["mangohud"]
+notes = "In Steam: Properties -> Launch options: game-performance mangohud %command%  (game-performance = CachyOS's performance-profile wrapper)."
+[[tweak.action]]
+type = "task"
+script = "mangohud-config.sh"
+
+[[tweak]]
+id = "gamemode-group"
+name = "GameMode without password prompts"
+description = "Add you to the gamemode group, so GameMode may switch the CPU governor and GPU clocks for a game without asking for a password."
+category = "gaming"
+risk = ["root"]
+when_installed = ["gamemode"]
+notes = "gamemode ships a polkit rule for the gamemode group (/usr/share/polkit-1/rules.d/gamemode.rules). Use gamemoderun %command% in Steam."
+[[tweak.action]]
+type = "group_add"
+group = "gamemode"

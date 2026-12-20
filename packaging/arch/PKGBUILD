@@ -48,12 +48,21 @@ package() {
   # data the helper trusts: root-owned, read-only
   local d="$pkgdir/usr/share/andalus"
   install -d "$d"
-  cp -r --no-preserve=ownership data/catalog data/tweaks data/profiles data/bars data/wallpapers "$d/"
+  cp -r --no-preserve=ownership data/catalog data/tweaks data/profiles data/bars data/wallpapers data/tasks "$d/"
   rm -f "$d/catalog/validate.py"
   # files that tweaks install (sources are relative to /usr/share/andalus)
   install -Dm644 system/etc/keyd/default.conf "$d/system/etc/keyd/default.conf"
   install -Dm644 system/etc/modules-load.d/i2c-dev.conf "$d/system/etc/modules-load.d/i2c-dev.conf"
   install -Dm644 brave/policies/andalus-brave.json "$d/brave/policies/andalus-brave.json"
+  # what the desktop tasks (tasks/*.sh, run as the user with ANDALUS_FILES=/usr/share/andalus) read:
+  # the portable dotfiles (not the reference machine's own KDE/monitor/panel files), icon overrides,
+  # the hidden-launcher list, the shortcut table and the reviewed wallpaper exclusions
+  cp -r --no-preserve=ownership dotfiles icons "$d/"
+  rm -f "$d"/dotfiles/.config/{kwinoutputconfig.json,plasma-org.kde.plasma.desktop-appletsrc,kglobalshortcutsrc,kdeglobals,kwinrc,kxkbrc,plasmarc,plasmashellrc,ksplashrc,kscreenlockerrc,kcminputrc,powermanagementprofilesrc,plasmanotifyrc,darklyrc,mimeapps.list}
+  rm -rf "$d/dotfiles/.config/klassy" "$d/dotfiles/.local/state"
+  install -Dm644 packages/hidden-launcher-entries.txt "$d/packages/hidden-launcher-entries.txt"
+  install -Dm644 scripts/apply-shortcuts.py "$d/scripts/apply-shortcuts.py"
+  install -Dm644 scripts/wallpaper-exclude.txt "$d/scripts/wallpaper-exclude.txt"
   find "$d" -type d -exec chmod 755 {} + ; find "$d" -type f -exec chmod 644 {} +
 
   install -Dm644 apps/andalus-desktop/data/andalus-desktop.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/andalus-desktop.svg"

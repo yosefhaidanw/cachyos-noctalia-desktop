@@ -10,4 +10,9 @@ tweaks = [
   "keyd-win-search", "performance-power", "cachyos-services", "firewall-lan-sharing", "bluetooth",
   "gpu-control-lact", "brave-debloat",
   "kde-look", "kde-fonts", "kwin-effects", "window-decoration",
+  # desktop tasks (phase 4) whose --check passes on the reference machine; not yet: desktop-dotfiles
+  # (its maintenance launchers still open Konsole) and default-apps (some types differ, see docs/11)
+  "noctalia-shell", "kde-settings", "win11-icons", "icon-overrides", "windows-shortcuts", "desktop-menu",
+  "launcher-cleanup", "andalus-desktop-app", "andalus-wallpapers", "brave-user",
+  "ntsync", "mangohud-config",
 ]

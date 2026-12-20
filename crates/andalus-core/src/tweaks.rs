@@ -395,13 +395,13 @@ impl Action {
                     return Check::Unknown(format!("invalid task name {script:?}"));
                 }
                 let p = data::dir().join("tasks").join(script);
+                // the script's own read-only `--check` decides (0 = already so, 1 = changes needed); the
+                // marker of a successful run only counts when the check cannot tell
                 match std::fs::read(&p) {
-                    Ok(b) if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,
-                    // not run by Andalus yet: the script's own read-only `--check` (exit 0 = already so,
-                    // 1 = changes needed, anything else = cannot tell)
-                    Ok(_) => match task_check(&p) {
+                    Ok(b) => match task_check(&p) {
                         Some(0) => Check::Ok,
                         Some(1) => Check::Needed(self.describe()),
+                        _ if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,
                         _ => Check::Unknown(format!("{script}: --check could not tell")),
                     },
                     Err(e) => Check::Unknown(format!("{}: {e}", p.display())),
@@ -463,6 +463,19 @@ mod tests {
             for a in &tw.actions {
                 if let Action::File { source, .. } = a {
                     assert!(source_path(source).exists(), "{}: missing source {source}", tw.id);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_task_exists_and_is_valid() {
+        let t = load().expect("tweaks load");
+        for tw in &t {
+            for a in &tw.actions {
+                if let Action::Task { script } = a {
+                    assert!(valid_task(script), "{}: bad task name {script}", tw.id);
+                    assert!(data::dir().join("tasks").join(script).is_file(), "{}: missing data/tasks/{script}", tw.id);
                 }
             }
         }

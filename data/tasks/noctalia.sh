@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Noctalia shell on KDE Plasma: the Andalus config (~/.config/noctalia/config.toml: wallpaper colours,
+# glass panels, desktop widgets, the floating Glass Pill taskbar, ...), the systemd user unit
+# (started with the Plasma session, restarted if it crashes), the hidden launchers the Windows-style
+# shortcuts call (search, launcher, control center, clipboard, power menu, ...), and no old-style
+# autostart running a second copy.
+# The config is compared without the choices made later in Andalus Desktop or Noctalia's settings
+# (wallpaper, colour scheme variant, taskbar preset): those are never reset when the rest matches.
+# Replaced files go to ~/Backups/andalus-noctalia-<time>/.
+source "$(dirname "$0")/lib/common.sh"
+S="$F/dotfiles"
+have noctalia || [ "$CHECK" = 1 ] || echo "  note: Noctalia is not installed yet (package noctalia)"
+
+[ "$CHECK" = 1 ] || echo "Noctalia:"
+# 1. config.toml
+conf_src="$S/.config/noctalia/config.toml"; conf="$CFG/noctalia/config.toml"
+if ! have python3; then [ "$CHECK" = 1 ] && cannot "python3 is missing"; fi
+# 0 = the Andalus settings are in place (user choices ignored), 1 = not
+conf_matches() {
+  [ -f "$conf" ] || return 1
+  python3 -I - "$conf_src" "$conf" "$HOME" <<'PY'
+import sys, tomllib
+src, cur, home = sys.argv[1:4]
+want = tomllib.loads(open(src).read().replace("/home/akrab", home))
+try:
+    have = tomllib.loads(open(cur).read())
+except Exception:
+    sys.exit(1)
+# chosen later by the user: taskbar preset (Andalus Desktop, Win+Alt+B), wallpaper, scheme variant
+for t in (want, have):
+    for k in [k for k in t if k == "bar" or k == "dock"]:
+        del t[k]
+    t.get("wallpaper", {}).pop("default", None)
+    t.get("theme", {}).pop("wallpaper_scheme", None)
+def missing(w, h, path=""):
+    out = []
+    for k, v in w.items():
+        if k not in h:
+            out.append(path + k)
+        elif isinstance(v, dict) and isinstance(h[k], dict):
+            out += missing(v, h[k], path + k + ".")
+        elif v != h[k]:
+            out.append(path + k)
+    return out
+m = missing(want, have)
+for k in m[:10]:
+    print("    noctalia config:", k, file=sys.stderr)
+sys.exit(1 if m else 0)
+PY
+}
+if ! conf_matches; then
+  if [ "$CHECK" = 1 ]; then differ "~/.config/noctalia/config.toml (Andalus settings)"
+  else sync_file "$conf_src" "$conf" 644 render; fi
+fi
+
+# 2. hidden launchers for the shortcuts
+for l in "$S"/.local/share/applications/noctalia-*.desktop; do
+  sync_file "$l" "$APPS/$(basename "$l")" 644 render
+done
+
+# 3. user unit, enabled for the Plasma Wayland session; no old autostart in parallel
+unit="$CFG/systemd/user/noctalia.service"
+sync_file "$S/.config/systemd/user/noctalia.service" "$unit"
+if [ "$CHECK" = 1 ]; then
+  [ ! -f "$unit" ] || unit_enabled "$unit" || differ "enable noctalia.service (user)"
+  [ ! -e "$CFG/autostart/noctalia.desktop" ] || differ "remove the old ~/.config/autostart/noctalia.desktop"
+else
+  if [ -e "$CFG/autostart/noctalia.desktop" ]; then backup "$CFG/autostart/noctalia.desktop"; rm -f "$CFG/autostart/noctalia.desktop"; fi
+  unit_enabled "$unit" && [ "$CHANGED" = 0 ] || enable_unit "$unit"
+  refresh_menus
+  backup_note
+  if [ "$CHANGED" = 1 ] && user_bus && have noctalia; then
+    systemctl --user restart noctalia.service 2>/dev/null || true
+  fi
+fi
+finish

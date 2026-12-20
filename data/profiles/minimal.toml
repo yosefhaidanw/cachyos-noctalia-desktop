@@ -1,0 +1,5 @@
+# The least Andalus can do: drivers and the safe system basics. No apps are installed or removed and
+# the desktop is left as it is.
+name = "Minimal"
+description = "Drivers, firewall with LAN sharing, Bluetooth and CachyOS's performance services; apps and desktop untouched."
+tweaks = ["drivers", "firewall-lan-sharing", "cachyos-services", "bluetooth", "hello-autostart-off"]

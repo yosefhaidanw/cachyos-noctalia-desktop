@@ -131,6 +131,109 @@ The machine-independent tests are `cargo test -p andalus-core`. They cover:
 - the pacman `desc` parser;
 - the private-network check used by `ufw_allow`.
 
+## Content (phase 4)
+
+The desktop setup that lived in `scripts/*.sh` is now **tasks** in `data/tasks/`, grouped into
+tweaks, plus gaming and cleanup tweaks and three new profiles.
+
+### Tasks (`data/tasks/*.sh`)
+
+A tweak runs a task with `{ type = "task", script = "<name>.sh" }`. The task runs as the user
+(never root, no sudo) with `ANDALUS_FILES` (the repo root, or `/usr/share/andalus` when installed)
+and `ANDALUS_DATA`. Run by hand, a task finds both itself.
+
+The shared rules are in `data/tasks/lib/common.sh`:
+
+- Tasks are idempotent. A second run changes nothing.
+- A user file that a task replaces is first copied to `~/Backups/andalus-<task>-<time>/`.
+- `--check` is read-only. It exits 0 when the machine already matches, 1 when the task would
+  change something (the differences go to stderr), and 2 when it cannot tell. The engine uses it
+  until the task has run once (marker).
+- Tasks that download also take `--dry-run`.
+
+`scripts/*.sh` are now thin wrappers around these tasks, so one copy of the logic serves both
+the repository and the installed package. Two of them do a little more than the task:
+`apply-brave.sh` also installs the policy with sudo, and `install-andalus-desktop.sh` also
+builds the app into `~/.local/bin` first. `apply-shortcuts.py` is unchanged; the shortcuts task
+calls it.
+
+| Task | What it does | `--check` on the reference PC (2026-12-21) |
+|---|---|---|
+| `dotfiles.sh` | Configs for GTK 3/4, Ghostty, fish + starship, the Arabic font rule, Thunar (actions, shortcuts, xfconf settings) and Material You colours, plus `~/Scripts` and their launchers. App-written state is not compared: Thunar's `last-*` properties, commented accelerators, starship's Noctalia palette | 1: the 7 maintenance launchers here still say `konsole -e`, which is not installed (the repo says Ghostty) |
+| `noctalia.sh` | Noctalia's `config.toml` (compared as TOML, ignoring the user's later choices: the taskbar preset, the wallpaper and the colour-scheme variant), the hidden `noctalia-*.desktop` launchers, the user unit (enabled), and removal of the old autostart entry | 0 |
+| `kde-settings.sh` | 63 KDE keys: Darkly, Klassy, fonts, KWin, cursor, us+ara. Also: the Win tap is left to keyd, GTK gsettings are set, then `klassy-settings -g` and a KWin reconfigure | 0 |
+| `win11-icons.sh` | Win11 icon theme: git clone from GitHub, then its `install.sh` into `~/.local/share/icons` | 0 |
+| `icon-overrides.sh` | `andalus/scalable` overrides in klassy-dark (Thunar, Discord, btop) | 0 |
+| `launcher-entries.sh` | Local `NoDisplay` copies for `packages/hidden-launcher-entries.txt` | 0 |
+| `default-apps.sh` | One app per role through xdg-mime. The check resolves MIME aliases and skips types that shared-mime-info does not know | 1: 17 types differ here (tiff goes to Papers, epub/xps go to ONLYOFFICE, some video types are unset) |
+| `andalus-desktop.sh` | Andalus Desktop for this user: retires 0.3, installs the icon, launchers and the user unit (pointing at `/usr/bin` or `~/.local/bin`), layouts and overlays, taskbar previews, Smooch and its fontconfig rule, and the lock screen (Plasma 6.8 only). It enables the reviewed plugins once, builds the index, and sets Canvas the first time only | 0 |
+| `shortcuts.sh` | Windows-style shortcuts. The check parses the `SHORTCUTS` table with `ast` and compares it with `kglobalshortcutsrc`. Applying needs the session D-Bus | 0 |
+| `desktop-menu.sh` | Removes Plasma panel containments and cleans the desktop right-click menu. It restarts plasmashell only when something changed. `ANDALUS_PANELS=keep` leaves the panels | 0 |
+| `brave-user.sh` | Brave profile part: Shields Aggressive, new-tab widgets off, Privacy Badger + Consent-O-Matic, default browser, WhatsApp app launcher + autostart. Brave must be closed | 0 |
+| `wallpapers.sh` | **~1.4 GB download.** dharmx + D3Ext (deduplicated against what is already there) + the reviewed extras + CREDITS. It downloads only what is missing and moves reviewed-out images to the backup | 0 |
+| `mangohud-config.sh` | `~/.config/MangoHud/MangoHud.conf` (with this home's path) + `~/MangoHud` | 0 |
+| `hello-autostart-off.sh` | Removes `~/.config/autostart/cachyos-hello.desktop` (a copy from `/etc/skel`; CachyOS Hello stays installed) | 1: still present here |
+
+Each task was also run for real in an empty scratch `$HOME`, from both the repo and a read-only
+copy of the packaged data: check gives 1, apply, then check gives 0, and a second apply changes
+nothing. There was no session bus, and `pkill`/`systemctl`/`noctalia` were stubs.
+
+### Tweaks
+
+- **`desktop.toml`**: the typed kconfig tweaks as before, plus:
+  - **`andalus-desktop`**: the whole desktop. It installs the repo packages it needs (noctalia,
+    ghostty, thunar, python-dbus, adw-gtk-theme, bibata, inter, JetBrains Mono Nerd, noto, fira
+    sans, git), then runs the tasks in order: dotfiles → noctalia → win11-icons → kde-settings →
+    icon-overrides → launcher-entries → default-apps → andalus-desktop → shortcuts →
+    desktop-menu.
+  - **`andalus-wallpapers`**: the 1.4 GB collection, kept separate on purpose.
+  - The single steps, each on its own: `noctalia-shell`, `desktop-dotfiles`, `kde-settings`,
+    `win11-icons`, `icon-overrides`, `windows-shortcuts`, `desktop-menu`, `launcher-cleanup`,
+    `default-apps`, `andalus-desktop-app`, `brave-user`.
+- **`gaming.toml`**:
+  - `ntsync` installs `ntsync-autoload`, from extra. On CachyOS, `cachyos-settings` already loads
+    the module through `/usr/lib/modules-load.d/ntsync.conf`, so this tweak adds no `/etc` file.
+  - `mangohud-config` (task).
+  - `gamemode-group` (`group_add`; gamemode's polkit rule trusts that group).
+- **`system.toml`**: `hello-autostart-off` (category cleanup).
+
+### Profiles
+
+| Profile | What |
+|---|---|
+| `reference` | As before, plus every phase-4 tweak whose check passes here. `andalus plan reference` still says "Nothing to change" |
+| `andalus` | Fresh CachyOS → the Andalus desktop. Includes the Essentials preset, Klassy/Darkly/Material You/Bibata, `replace_defaults`, drivers, keyd, power profile, services, firewall, Bluetooth, Brave policy + profile, `andalus-desktop`, `andalus-wallpapers` and `hello-autostart-off` |
+| `gamer` | Includes the Gamer preset, drivers, ntsync, MangoHud config, gamemode group, LACT, performance, services, firewall, Bluetooth, Brave and `hello-autostart-off` |
+| `minimal` | Drivers, firewall, CachyOS services, Bluetooth and `hello-autostart-off`; no apps, no desktop changes |
+
+`andalus` leaves out `remove-orphans` on purpose. Here, that tweak would also remove
+`ttf-fira-sans`, which the layouts use but no package depends on.
+
+### Packaging
+
+`package()` now also installs `data/tasks` and the files the tasks read under `/usr/share/andalus`:
+
+- `dotfiles/`, without the reference machine's own KDE, monitor and panel files or Noctalia state;
+- `icons/`;
+- `packages/hidden-launcher-entries.txt`;
+- `scripts/apply-shortcuts.py`;
+- `scripts/wallpaper-exclude.txt`.
+
+### Engine limits found
+
+- A task's marker hashes only the task file. A change to `lib/common.sh`,
+  `scripts/apply-shortcuts.py`, the dotfiles or the icons does not mark the task as needing to
+  run again. The fix would be a hash over the files the task reads, or a version line in it.
+- A `packages` action goes through pacman only, so AUR names (klassy, darkly-bin,
+  kde-material-you-colors) have to be catalog apps.
+- A package that is already installed as a dependency is not marked explicit. `remove-orphans`
+  then still removes it, even when a selected tweak lists it. That is why `andalus` has no
+  orphan cleanup.
+- No unit test checks that each `script =` exists in `data/tasks`. This was checked by hand.
+- After a task runs, the engine trusts its marker and never runs `--check` again. When a part
+  could not be applied yet (Noctalia not running, Brave never started), the task exits 0 with a
+  note, and only a changed task file brings it back.
+
 ## Still to do in later phases
 
 - **Phase 3:**
@@ -140,5 +243,5 @@ The machine-independent tests are `cargo test -p andalus-core`. They cover:
   - The catalog's `post_install_root` / `post_install_user` entries are still shell strings from
     the research catalog. They become typed actions before the helper runs them, for example
     `group_add` and `default_app`.
-- **Phase 4:** the remaining content. That means shortcuts, menus, default apps, Noctalia + the
-  Andalus desktop as tweaks, Brave's user part, gaming tweaks, and the cleanup of leftovers.
+- **Phase 4:** done above, except that the tasks are not yet converted into typed actions (for
+  example `kconfig` and `default_app`), and there are no migrations yet.

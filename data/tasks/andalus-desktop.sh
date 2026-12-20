@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Andalus Desktop for this user: launchers (Win+Alt+W wallpapers, Win+Alt+L layouts, Win+Alt+B
+# taskbars), the resident user service, the 8 desktop layouts with their preview overlays, the
+# taskbar previews, the layouts' display fonts, the Andalus lock screen (KDE Plasma 6.8 only), the
+# reviewed Noctalia plugins the layouts use, the wallpaper index, and the Canvas layout the first time.
+# The app itself is /usr/bin/andalus-desktop from the andalus-studio package (or ~/.local/bin from
+# scripts/install-andalus-desktop.sh, which builds it from the repository and then runs this task).
+# Also retires Andalus Studio 0.3 (the old name of this app). Replaced files: ~/Backups/andalus-andalus-desktop-<time>/.
+# The wallpaper collection itself is the separate task wallpapers.sh (~1.4 GB).
+source "$(dirname "$0")/lib/common.sh"
+S="$F/dotfiles"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"; STATE="${XDG_STATE_HOME:-$HOME/.local/state}"
+
+BIN="${ANDALUS_DESKTOP_BIN:-}"
+[ -n "$BIN" ] || { [ -x "$HOME/.local/bin/andalus-desktop" ] && BIN="$HOME/.local/bin/andalus-desktop"; } || true
+[ -n "$BIN" ] || BIN="$(command -v andalus-desktop || true)"
+if [ -z "$BIN" ]; then
+  [ "$CHECK" = 1 ] && { differ "the Andalus Desktop app is not installed (package andalus-studio)"; finish; }
+  echo "andalus-desktop is not installed (it comes with the andalus-studio package)" >&2; exit 1
+fi
+[ "$CHECK" = 1 ] || echo "Andalus Desktop ($BIN):"
+
+# 1. Andalus Studio 0.3 (the old name of this app): binary, unit, launchers, data
+old=andalus-studio
+old_files=("$HOME/.local/bin/$old" "$CFG/systemd/user/$old.service" "$CFG/autostart/$old.desktop"
+           "$APPS/$old.desktop" "$APPS/$old-wallpapers.desktop" "$APPS/$old-layouts.desktop"
+           "$DATA_HOME/icons/hicolor/scalable/apps/$old.svg")
+old_left=0; for f in "${old_files[@]}"; do [ -e "$f" ] && old_left=1; done
+if [ $old_left = 1 ]; then
+  if [ "$CHECK" = 1 ]; then differ "retire Andalus Studio 0.3 (old binary, unit, launchers)"
+  else
+    if user_bus; then systemctl --user disable --now "$old.service" >/dev/null 2>&1 || true; fi
+    "$HOME/.local/bin/$old" --quit >/dev/null 2>&1 || true
+    for f in "${old_files[@]}"; do [ -e "$f" ] && { backup "$f"; rm -f "$f"; }; done
+    for d in "$CACHE" "$STATE" "$DATA_HOME" "$CFG"; do
+      if [ -d "$d/$old" ] && [ ! -e "$d/andalus-desktop" ]; then mv "$d/$old" "$d/andalus-desktop"; fi
+    done
+    nc="$CFG/noctalia/config.toml"
+    if [ -f "$nc" ] && grep -F "exec $old " "$nc" >/dev/null; then backup "$nc"; sed -i "s/exec $old /exec andalus-desktop /g" "$nc"; fi
+    for n in wallpapers layouts; do   # their saved keys would claim Win+Alt+W/L again at the next login
+      kwriteconfig6 --file kglobalshortcutsrc --group services --group "$old-$n.desktop" --key _launch --delete 2>/dev/null || true
+    done
+    echo "  retired Andalus Studio 0.3 (apply the shortcuts task again for Win+Alt+W/L/B)"
+  fi
+fi
+
+# 2. icon (from the repository; the package installs it system-wide), launchers
+icon_src="$F/apps/andalus-desktop/data/andalus-desktop.svg"
+icon="$DATA_HOME/icons/hicolor/scalable/apps/andalus-desktop.svg"
+if [ -f "$icon_src" ]; then sync_file "$icon_src" "$icon"
+elif [ -f "$icon" ] && [ -f /usr/share/icons/hicolor/scalable/apps/andalus-desktop.svg ]; then
+  sync_file /usr/share/icons/hicolor/scalable/apps/andalus-desktop.svg "$icon"   # an old copy would hide the new icon
+fi
+for l in andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars; do
+  sync_file "$S/.local/share/applications/$l.desktop" "$APPS/$l.desktop"
+done
+
+# 3. resident instance as a systemd user unit (pointing at the installed binary)
+unit="$CFG/systemd/user/andalus-desktop.service"
+unit_src="$S/.config/systemd/user/andalus-desktop.service"
+unit_text() {
+  if [ "$BIN" = "$HOME/.local/bin/andalus-desktop" ]; then cat "$unit_src"
+  else sed -e "s|^ExecStart=%h/.local/bin/andalus-desktop|ExecStart=$BIN|" \
+           -e "s|^Documentation=.*|Documentation=https://github.com/yosefhaidanw/cachyos-noctalia-desktop/blob/main/docs/09-andalus-desktop.md|" "$unit_src"; fi
+}
+unit_changed=0
+if ! cmp -s <(unit_text) "$unit"; then
+  if [ "$CHECK" = 1 ]; then differ "~/.config/systemd/user/andalus-desktop.service"
+  else backup "$unit"; mkdir -p "$(dirname "$unit")"; unit_text > "$unit"; unit_changed=1; CHANGED=1; echo "  ~/.config/systemd/user/andalus-desktop.service"; fi
+fi
+if [ "$CHECK" = 1 ]; then [ ! -f "$unit" ] || unit_enabled "$unit" || differ "enable andalus-desktop.service (user)"; fi
+
+# 4. layouts and their preview overlays, taskbar previews
+sync_file "$S/.config/desktop-layouts/layouts.toml" "$CFG/desktop-layouts/layouts.toml"
+for p in "$S"/.local/share/andalus-desktop/overlays/*.png; do sync_file "$p" "$DATA_HOME/andalus-desktop/overlays/$(basename "$p")"; done
+for p in "$S"/.local/share/andalus-desktop/bar-overlays/*.png; do sync_file "$p" "$DATA_HOME/andalus-desktop/bar-overlays/$(basename "$p")"; done
+
+# 5. display fonts of the layouts (Smooch, SIL OFL) + no synthetic bold on thin/script faces
+fonts_changed=$CHANGED; CHANGED=0
+for f in "$S"/.local/share/fonts/andalus/*; do sync_file "$f" "$DATA_HOME/fonts/andalus/$(basename "$f")"; done
+sync_file "$S/.config/fontconfig/conf.d/61-andalus-display-fonts.conf" "$CFG/fontconfig/conf.d/61-andalus-display-fonts.conf"
+[ "$CHECK" = 1 ] || [ "$CHANGED" = 0 ] || fc-cache -f "$DATA_HOME/fonts" >/dev/null 2>&1 || true
+CHANGED=$((fonts_changed | CHANGED))
+
+# 6. Andalus lock screen: a copy of KDE's lock screen QML (Plasma 6.8), chosen through KWin's environment
+shell_src="$S/.local/share/plasma/shells/org.kde.plasma.desktop.andalus"
+shell="$DATA_HOME/plasma/shells/org.kde.plasma.desktop.andalus"
+dropin_src="$S/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf"
+kv=$(pacman -Q kscreenlocker 2>/dev/null | awk '{print $2}' | cut -d. -f1,2 || true)
+if [ "$kv" = "6.8" ] && [ "${ANDALUS_LOCKSCREEN:-1}" = 1 ]; then
+  if ! diff -rq "$shell_src" "$shell" >/dev/null 2>&1; then
+    if [ "$CHECK" = 1 ]; then differ "Andalus lock screen (~/.local/share/plasma/shells/org.kde.plasma.desktop.andalus)"
+    else
+      [ ! -e "$shell" ] || backup "$shell"
+      rm -rf "$shell"; mkdir -p "$(dirname "$shell")"; cp -r "$shell_src" "$shell"; chmod -R u+w "$shell"
+      CHANGED=1; echo "  lock screen installed (active from the next login)"
+    fi
+  fi
+  sync_file "$dropin_src" "$CFG/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf"
+elif [ "$CHECK" = 0 ]; then
+  echo "  skipped the lock screen: kscreenlocker '${kv:-none}' (the QML is for KDE Plasma 6.8) or ANDALUS_LOCKSCREEN=0"
+fi
+
+# 7. wallpaper index and the first layout
+index="$CACHE/andalus-desktop/index.json"; current="$STATE/desktop-layouts/current"
+if [ "$CHECK" = 1 ]; then
+  [ -s "$index" ] || differ "build the wallpaper index"
+  ! have noctalia || [ -s "$current" ] || differ "apply the Canvas layout (first time)"
+  finish
+fi
+
+# 8. (apply) the plugins the layouts use, reviewed at community-plugins 2aa247e (docs/09). Noctalia
+#    downloads the newest revision: a plugin whose folder changed since then is not enabled.
+noc=0
+if have noctalia && noctalia msg plugins list >/dev/null 2>&1; then noc=1; fi
+reviewed=2aa247e
+repo="$STATE/noctalia/plugins/sources/community/repo"
+unchanged() {  # 0 = same as reviewed, 1 = changed, 2 = cannot tell yet (source not downloaded)
+  [ -d "$repo/.git" ] && have git || return 2
+  git -C "$repo" cat-file -e "$reviewed^{commit}" 2>/dev/null || return 1
+  git -C "$repo" diff --quiet "$reviewed" HEAD -- "$1"
+}
+if [ $noc = 1 ]; then
+  for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor; do
+    d=${p#*/}
+    # set up once already (downloaded and exported); layouts switch the on-demand ones on and off
+    [ -d "$STATE/noctalia/plugins/materialized/community/$d" ] && continue
+    st=0; unchanged "$d" || st=$?
+    if [ $st = 1 ]; then echo "  SKIPPED $p: changed since review. Read: git -C $repo diff $reviewed HEAD -- $d"; continue; fi
+    for try in 1 2 3; do noctalia msg plugins enable "$p" >/dev/null 2>&1 && { echo "  enabled $p"; break; }; sleep 3; done
+    if [ $st = 2 ] && ! unchanged "$d"; then
+      noctalia msg plugins disable "$p" >/dev/null 2>&1 || true
+      echo "  DISABLED $p: changed since review. Read: git -C $repo diff $reviewed HEAD -- $d"
+    fi
+    sleep 5
+  done
+else
+  echo "  (Noctalia not running: layout plugins and the first layout come at the next apply)"
+fi
+gtk-update-icon-cache -q -t "$DATA_HOME/icons/hicolor" 2>/dev/null || true
+# (ANDALUS_REINDEX=1: rebuild it anyway; scripts/install-andalus-desktop.sh does after a new build)
+[ -s "$index" ] && [ "${ANDALUS_REINDEX:-0}" != 1 ] || "$BIN" index || echo "  warning: could not build the wallpaper index"
+if [ $noc = 1 ] && [ ! -s "$current" ]; then sleep 2; "$BIN" layout set clean || echo "  warning: could not apply the Canvas layout"; fi
+unit_enabled "$unit" && [ $unit_changed = 0 ] || enable_unit "$unit"
+if user_bus && { [ "$CHANGED" = 1 ] || ! systemctl --user is-active -q andalus-desktop.service; }; then
+  systemctl --user restart andalus-desktop.service 2>/dev/null || true
+fi
+refresh_menus
+backup_note
+echo "Done. Shortcuts: apply the shortcuts task (Win+Alt+W wallpapers, Win+Alt+L layouts, Win+Alt+B taskbars)."

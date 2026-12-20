@@ -127,3 +127,14 @@ category = "cleanup"
 risk = ["root", "removal"]
 [[tweak.action]]
 type = "remove_orphans"
+
+[[tweak]]
+id = "hello-autostart-off"
+name = "CachyOS Hello: not at every login"
+description = "CachyOS Hello stops opening at login (its own \"Launch at start\" switch). The app stays installed and in the menu."
+category = "cleanup"
+risk = ["desktop"]
+when_installed = ["cachyos-hello"]
+[[tweak.action]]
+type = "task"
+script = "hello-autostart-off.sh"

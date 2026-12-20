@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Windows-style global shortcuts: Win+E files, Win+S search, Win+A control center, Win+V clipboard,
+# Win+X power menu, Win+D minimise all, Win+arrows tiling, Win+Tab overview, Ctrl+Shift+Esc Mission
+# Center, Print / Win+Shift+S screenshots, Alt+Space / Win+R KRunner, Win+Space keyboard layout,
+# Win+Alt+W / L / B Andalus Desktop (wallpapers, layouts, taskbars).
+# The table is scripts/apply-shortcuts.py (applied through KDE's kglobalaccel D-Bus API, so it needs
+# the Plasma session and python-dbus). The check reads ~/.config/kglobalshortcutsrc.
+# Run after noctalia.sh and andalus-desktop.sh: their launchers must exist.
+source "$(dirname "$0")/lib/common.sh"
+PY="$F/scripts/apply-shortcuts.py"
+[ -f "$PY" ] || { echo "missing $PY" >&2; exit 2; }
+have python3 || { [ "$CHECK" = 1 ] && cannot "python3 is missing"; echo "python3 is missing" >&2; exit 1; }
+
+if [ "$CHECK" = 1 ]; then
+  python3 -I - "$PY" "$CFG/kglobalshortcutsrc" <<'PY'
+import ast, sys, re
+src, rc = sys.argv[1], sys.argv[2]
+# the SHORTCUTS literal of apply-shortcuts.py, read without importing it (no dbus needed)
+table = None
+for node in ast.parse(open(src).read()).body:
+    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "SHORTCUTS" for t in node.targets):
+        table = ast.literal_eval(node.value)
+if table is None:
+    sys.exit(2)
+groups, cur = {}, None
+try:
+    lines = open(rc, encoding="utf-8").read().splitlines()
+except FileNotFoundError:
+    lines = []
+for l in lines:
+    m = re.fullmatch(r"\[(.*)\]", l.strip())
+    if m:
+        cur = groups.setdefault(m.group(1), {})
+    elif cur is not None and "=" in l:
+        k, v = l.split("=", 1)
+        cur[k] = v
+need = 0
+for comp, action, friendly, keys in table:
+    # desktop-file components live in [services][<file>] with only the active keys;
+    # the others in [<component>] as "active,default,friendly name"
+    if comp.endswith(".desktop"):
+        v = groups.get("services][" + comp, {}).get(action)
+        active = v
+    else:
+        v = groups.get(comp, {}).get(action)
+        active = None if v is None else v.split(",")[0]
+    have = [] if active in (None, "", "none") else active.split("\\t")
+    if sorted(have) != sorted(keys):
+        print(f"  would change: {comp} / {action}: {', '.join(have) or 'none'} -> {', '.join(keys) or 'none'}", file=sys.stderr)
+        need += 1
+print(f"shortcuts: {need} change(s) needed" if need else "shortcuts: up to date", file=sys.stderr)
+sys.exit(1 if need else 0)
+PY
+  exit $?
+fi
+
+user_bus && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}${XDG_RUNTIME_DIR:-}" ] || { echo "shortcuts: needs the Plasma session (D-Bus); log in and run again" >&2; exit 1; }
+python3 -I -c 'import dbus' 2>/dev/null || { echo "shortcuts: python-dbus is missing (sudo pacman -S python-dbus)" >&2; exit 1; }
+kbuildsycoca6 >/dev/null 2>&1 || true   # the launchers must be known to KDE first
+python3 -I "$PY"

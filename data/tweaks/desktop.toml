@@ -1,5 +1,9 @@
-# Desktop tweaks (user; KDE config keys). Generated from scripts/apply-kde-settings.sh, which stays
-# the reference until phase 4 converts the rest (shortcuts, menus, default apps).
+# Desktop tweaks (user). The first four are typed KDE config keys (a subset of data/tasks/kde-settings.sh).
+# The rest run the desktop tasks in data/tasks/ (as the user, with --check for the dry run; see
+# docs/11 "Content (phase 4)"). "andalus-desktop" is the whole Andalus desktop in one tweak; the
+# single steps are offered on their own too. The wallpaper collection (~1.4 GB) is separate.
+# Packages that only the AUR has (klassy, darkly-bin, kde-material-you-colors) are catalog apps:
+# a tweak's `packages` action goes through pacman only.
 
 [[tweak]]
 id = "kde-look"
@@ -223,3 +227,189 @@ file = "kwinrc"
 group = "org.kde.kdecoration2"
 key = "ButtonsOnRight"
 value = "IAX"
+
+# --- The Andalus desktop (tasks) ------------------------------------------------------------------
+
+[[tweak]]
+id = "andalus-desktop"
+name = "Andalus desktop experience"
+description = "KDE Plasma + Noctalia set up like the reference PC: shell, themes, icons, fonts, Windows-style shortcuts, menus, default apps and Andalus Desktop."
+category = "desktop"
+risk = ["root", "package", "desktop", "file", "service"]
+notes = "Runs, in order: dotfiles, noctalia, win11-icons (checks the Win11 icon theme from the catalog app, AUR), kde-settings, icon-overrides, launcher-entries, default-apps, andalus-desktop, shortcuts, desktop-menu (removes Plasma's panels, restarts plasmashell). Replaced files are backed up in ~/Backups/andalus-<task>-<time>/. Best with the catalog apps Klassy, Darkly and KDE Material You Colors (AUR), and the keyd-win-search tweak (bare Win key = search). Log out and in once afterwards."
+[[tweak.action]]
+type = "packages"
+install = ["noctalia", "ghostty", "thunar", "python-dbus", "adw-gtk-theme", "bibata-cursor-theme", "inter-font", "ttf-jetbrains-mono-nerd", "noto-fonts", "ttf-fira-sans", "git"]
+[[tweak.action]]
+type = "task"
+script = "dotfiles.sh"
+[[tweak.action]]
+type = "task"
+script = "noctalia.sh"
+[[tweak.action]]
+type = "task"
+script = "win11-icons.sh"
+[[tweak.action]]
+type = "task"
+script = "kde-settings.sh"
+[[tweak.action]]
+type = "task"
+script = "icon-overrides.sh"
+[[tweak.action]]
+type = "task"
+script = "launcher-entries.sh"
+[[tweak.action]]
+type = "task"
+script = "default-apps.sh"
+[[tweak.action]]
+type = "task"
+script = "andalus-desktop.sh"
+[[tweak.action]]
+type = "task"
+script = "shortcuts.sh"
+[[tweak.action]]
+type = "task"
+script = "desktop-menu.sh"
+
+[[tweak]]
+id = "andalus-wallpapers"
+name = "Andalus wallpaper collection (1.4 GB download)"
+description = "About 640 reviewed wallpapers in ~/Pictures/Wallpapers (13 categories + Andalus, Space, ... with credits). Large download: ~1.4 GB."
+category = "desktop"
+risk = ["root", "package", "desktop", "file"]
+notes = "Sources: dharmx/walls, D3Ext/aesthetic-wallpapers, Wikimedia Commons / ESA / ESO / NASA (data/wallpapers/extra-sources.tsv). Only missing images are downloaded again."
+[[tweak.action]]
+type = "packages"
+install = ["git", "curl", "python-pillow"]
+[[tweak.action]]
+type = "task"
+script = "wallpapers.sh"
+
+[[tweak]]
+id = "noctalia-shell"
+name = "Noctalia shell"
+description = "Noctalia on top of Plasma with the Andalus config (wallpaper colours, glass panels, floating taskbar), started with the session."
+category = "desktop"
+risk = ["root", "package", "desktop", "file", "service"]
+[[tweak.action]]
+type = "packages"
+install = ["noctalia"]
+[[tweak.action]]
+type = "task"
+script = "noctalia.sh"
+
+[[tweak]]
+id = "desktop-dotfiles"
+name = "App configs (GTK, Ghostty, fish, Thunar)"
+description = "GTK window controls, Ghostty, fish + starship, Arabic font rule, Thunar actions and settings, Material You colours, maintenance scripts."
+category = "desktop"
+risk = ["desktop", "file"]
+[[tweak.action]]
+type = "task"
+script = "dotfiles.sh"
+
+[[tweak]]
+id = "kde-settings"
+name = "KDE look, fonts and input"
+description = "Darkly style, Klassy Win11-style title bars, Inter / JetBrains Mono, Bibata cursor, blur, us+ara layouts, GTK apps themed to match."
+category = "desktop"
+risk = ["desktop"]
+notes = "Superset of the kde-look, kde-fonts, kwin-effects and window-decoration tweaks."
+[[tweak.action]]
+type = "task"
+script = "kde-settings.sh"
+
+[[tweak]]
+id = "win11-icons"
+name = "Win11 icon theme"
+description = "Checks that the Win11 icon theme is installed (catalog app Win11 Icon Theme, AUR); Klassy's icon themes build on it."
+category = "desktop"
+risk = ["package", "desktop", "file"]
+[[tweak.action]]
+type = "packages"
+install = ["git"]
+[[tweak.action]]
+type = "task"
+script = "win11-icons.sh"
+
+[[tweak]]
+id = "icon-overrides"
+name = "App icon overrides"
+description = "Windows 11 Explorer icon for Thunar, plus Discord and btop icons, on top of the klassy-dark icon theme."
+category = "desktop"
+risk = ["desktop", "file"]
+when_installed = ["klassy"]
+[[tweak.action]]
+type = "task"
+script = "icon-overrides.sh"
+
+[[tweak]]
+id = "windows-shortcuts"
+name = "Windows-style shortcuts"
+description = "Win+E files, Win+S search, Win+A/N/V/X panels, Win+D, Win+arrows, Ctrl+Shift+Esc, Print, Win+Alt+W/L/B for Andalus Desktop."
+category = "desktop"
+risk = ["root", "package", "desktop"]
+notes = "Applied through KDE's shortcut service: needs the Plasma session. The bare Win tap (search) is the keyd-win-search tweak."
+[[tweak.action]]
+type = "packages"
+install = ["python-dbus"]
+[[tweak.action]]
+type = "task"
+script = "shortcuts.sh"
+
+[[tweak]]
+id = "desktop-menu"
+name = "No Plasma panel, clean desktop menu"
+description = "Remove Plasma's panels (Noctalia's taskbar replaces them) and Plasma-only items from the desktop right-click menu."
+category = "desktop"
+risk = ["desktop"]
+notes = "Restarts plasmashell. The layout file is backed up first."
+[[tweak.action]]
+type = "task"
+script = "desktop-menu.sh"
+
+[[tweak]]
+id = "launcher-cleanup"
+name = "Tidy app launcher"
+description = "Hide developer tools, test apps, duplicates and terminal-only tools from the app launcher. Nothing is uninstalled."
+category = "desktop"
+risk = ["desktop"]
+[[tweak.action]]
+type = "task"
+script = "launcher-entries.sh"
+
+[[tweak]]
+id = "default-apps"
+name = "One default app per role"
+description = "Files: Thunar, images: Loupe, PDF/e-books: Papers, video: Showtime, music: Audacious, web: Brave, text: Kate (when installed)."
+category = "desktop"
+risk = ["desktop"]
+[[tweak.action]]
+type = "task"
+script = "default-apps.sh"
+
+[[tweak]]
+id = "andalus-desktop-app"
+name = "Andalus Desktop app"
+description = "Wallpaper carousel (Win+Alt+W), 8 desktop layouts (Win+Alt+L), 6 taskbars (Win+Alt+B), Andalus lock screen, started with the session."
+category = "desktop"
+risk = ["root", "package", "desktop", "file", "service"]
+notes = "The program itself comes with the andalus-studio package. Layout widgets need Noctalia; the lock screen is for KDE Plasma 6.8."
+[[tweak.action]]
+type = "packages"
+install = ["inter-font", "noto-fonts", "ttf-fira-sans"]   # the layouts' clock and text faces
+[[tweak.action]]
+type = "task"
+script = "andalus-desktop.sh"
+
+[[tweak]]
+id = "brave-user"
+name = "Brave: Aggressive Shields, extensions, WhatsApp app"
+description = "Shields Aggressive, no new-tab widgets, Privacy Badger + Consent-O-Matic, Brave as default browser, WhatsApp as an app at login."
+category = "privacy"
+risk = ["desktop", "file"]
+when_installed = ["brave-bin"]
+notes = "Brave must be closed. Pairs with brave-debloat (the policy). uBlock Origin: enable it by hand at brave://settings/extensions/v2."
+[[tweak.action]]
+type = "task"
+script = "brave-user.sh"
