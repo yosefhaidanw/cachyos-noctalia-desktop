@@ -286,6 +286,11 @@ pub fn xdg_mime_query(mime: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
+/// "any" in words, "tcp"/"udp" as they are.
+pub fn proto_arg(proto: &str) -> Arg {
+    if proto == "any" { Arg::Text(t!("proto_any", "any")) } else { Arg::from(proto) }
+}
+
 fn j(v: &[impl AsRef<str>]) -> String {
     v.iter().map(AsRef::as_ref).collect::<Vec<&str>>().join(" ")
 }
@@ -352,6 +357,7 @@ impl Action {
             Action::Task { script } => t!("task", "desktop task {}", script),
             Action::UfwAllow { ports, proto, from, comment } => {
                 let from = if from == "lan" { Arg::Text(t!("lan", "lan")) } else { Arg::from(from) };
+                let proto = proto_arg(proto);
                 if comment.is_empty() {
                     t!("ufw_allow", "firewall: allow {} {} from {}", proto, ports, from)
                 } else {

@@ -255,16 +255,27 @@ impl Text {
         self.args.get(i).map(Arg::english)
     }
 
+    /// `{}` = the next argument; `{1}` … `{9}` = that argument (translations may reorder).
     fn fill(template: &str, args: impl Iterator<Item = String>) -> String {
+        let args: Vec<String> = args.collect();
         let mut out = String::new();
-        let mut it = args;
+        let mut next = 0;
         let mut rest = template;
-        while let Some(p) = rest.find("{}") {
+        while let Some(p) = rest.find('{') {
             out.push_str(&rest[..p]);
-            if let Some(a) = it.next() {
-                out.push_str(&a);
+            let tail = &rest[p..];
+            let b = tail.as_bytes();
+            if tail.starts_with("{}") {
+                out.push_str(args.get(next).map_or("", String::as_str));
+                next += 1;
+                rest = &tail[2..];
+            } else if b.len() >= 3 && (b'1'..=b'9').contains(&b[1]) && b[2] == b'}' {
+                out.push_str(args.get((b[1] - b'1') as usize).map_or("", String::as_str));
+                rest = &tail[3..];
+            } else {
+                out.push('{');
+                rest = &tail[1..];
             }
-            rest = &rest[p + 2..];
         }
         out.push_str(rest);
         out
@@ -328,9 +339,8 @@ pub(crate) fn templates_in_sources() -> Vec<(String, String, String)> {
         }
         let src = std::fs::read_to_string(&p).unwrap();
         let name = p.file_name().unwrap().to_string_lossy().to_string();
-        for (i, _) in src.match_indices("t!(\"") {
-            // not the macro's own definition / docs
-            let s = &src[i + 4..];
+        for (i, _) in src.match_indices("t!(") {
+            let Some(s) = src[i + 3..].trim_start().strip_prefix('"') else { continue };
             let Some(kend) = s.find('"') else { continue };
             let key = &s[..kend];
             let rest = s[kend + 1..].trim_start();
@@ -358,4 +368,174 @@ pub(crate) fn templates_in_sources() -> Vec<(String, String, String)> {
         }
     }
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Catalog;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    /// The repository's data, not an installed /usr/share/andalus (which may be older).
+    fn pin() {
+        crate::data::force_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"));
+    }
+
+    fn ar() -> Table {
+        pin();
+        load_dir(&crate::data::dir().join("i18n/ar")).expect("data/i18n/ar parses")
+    }
+
+    fn placeholders(s: &str) -> usize {
+        s.matches("{}").count()
+    }
+
+    /// A translation uses the arguments of an English template with `n` of them: `{}` n times,
+    /// or every `{1}`…`{n}` (any order).
+    fn uses_args(tr: &str, n: usize) -> bool {
+        let seq = placeholders(tr);
+        let idx: BTreeSet<usize> = (1..=9).filter(|i| tr.contains(&format!("{{{i}}}"))).collect();
+        (seq == n && idx.is_empty()) || (seq == 0 && idx == (1..=n).collect())
+    }
+
+    /// The fields each kind may translate.
+    fn fields(kind: &str) -> &'static [&'static str] {
+        match kind {
+            "category" => &["name", "description"],
+            "app" => &["description", "notes"],
+            "tweak" => &["name", "description", "notes"],
+            "preset" | "profile" => &["name", "description"],
+            _ => &[],
+        }
+    }
+
+    /// What must be translated: key → English.
+    fn wanted() -> BTreeMap<String, String> {
+        let cat = Catalog::load().expect("catalog");
+        let tweaks = crate::tweaks::load().expect("tweaks");
+        let mut w = BTreeMap::new();
+        let mut put = |k: String, en: &str| {
+            if !en.trim().is_empty() {
+                w.insert(k, en.to_string());
+            }
+        };
+        for c in &cat.categories {
+            put(format!("category.{}.name", c.id), &c.name);
+            put(format!("category.{}.description", c.id), &c.description);
+        }
+        // every app is shown (the extra ones under "Show more")
+        for a in &cat.apps {
+            put(format!("app.{}.description", a.id), &a.description);
+            put(format!("app.{}.notes", a.id), &a.notes);
+        }
+        for p in &cat.presets {
+            put(format!("preset.{}.name", p.id), &p.name);
+            put(format!("preset.{}.description", p.id), &p.description);
+        }
+        for t in &tweaks {
+            put(format!("tweak.{}.name", t.id), &t.name);
+            put(format!("tweak.{}.description", t.id), &t.description);
+            put(format!("tweak.{}.notes", t.id), &t.notes);
+        }
+        for (id, p) in Profile::builtin() {
+            put(format!("profile.{id}.name"), &p.name);
+            put(format!("profile.{id}.description"), &p.description);
+        }
+        w
+    }
+
+    #[test]
+    fn english_is_unchanged_and_arabic_isolates_code() {
+        pin();
+        let t = t!("pkg_install", "install {}", "keyd ufw");
+        assert_eq!(t.to_string(), "install keyd ufw");
+        assert_eq!(t.render(Lang::En), "install keyd ufw");
+        assert_eq!(serde_json::to_string(&t).unwrap(), "\"install keyd ufw\"");
+        let ar = t.render(Lang::Ar);
+        assert!(ar.contains("\u{2066}keyd ufw\u{2069}"), "{ar}");
+        assert!(!ar.contains("install"), "translated: {ar}");
+        // nested texts and data arguments
+        let n = t!("now", "{} (now: {})", t!("ufw_enable", "firewall on (deny incoming by default)"), "disabled");
+        assert_eq!(n.to_string(), "firewall on (deny incoming by default) (now: disabled)");
+        let d = t!("name", "{}", Arg::data("tweak", "ntsync", "name", "NTSync for Wine and Proton"));
+        assert_eq!(d.to_string(), "NTSync for Wine and Proton");
+        assert_ne!(d.render(Lang::Ar), d.to_string());
+        // an outside message stays as it is
+        assert_eq!(Text::plain("pacman: error").render(Lang::En), "pacman: error");
+    }
+
+    #[test]
+    fn arabic_files_parse_and_refer_to_existing_ids() {
+        let ar = ar();
+        let w = wanted();
+        let templates: BTreeSet<String> = templates_in_sources().into_iter().map(|(_, k, _)| k).collect();
+        let mut bad = vec![];
+        for (k, v) in &ar {
+            if v.chars().any(|c| c.is_control()) {
+                bad.push(format!("{k}: control characters"));
+            }
+            match k.split_once('.') {
+                Some(("template", key)) => {
+                    if !templates.contains(key) {
+                        bad.push(format!("{k}: no t!(\"{key}\", …) in crates/andalus-core/src"));
+                    }
+                }
+                Some((kind, rest)) => {
+                    let Some((_, field)) = rest.rsplit_once('.') else {
+                        bad.push(format!("{k}: expected {kind}.<id>.<field>"));
+                        continue;
+                    };
+                    if !fields(kind).contains(&field) {
+                        bad.push(format!("{k}: unknown kind or field"));
+                    } else if !w.contains_key(k) {
+                        bad.push(format!("{k}: no such id, or its English text is empty"));
+                    }
+                }
+                None => bad.push(format!("{k}: not <kind>.<id>.<field>")),
+            }
+        }
+        assert!(bad.is_empty(), "data/i18n/ar has keys that match nothing:\n  {}", bad.join("\n  "));
+    }
+
+    #[test]
+    fn every_template_has_one_english_text_and_an_arabic_one() {
+        let ar = ar();
+        let mut en: BTreeMap<String, (String, String)> = BTreeMap::new();
+        let mut bad = vec![];
+        for (file, key, text) in templates_in_sources() {
+            if let Some((f0, e0)) = en.get(&key) {
+                if *e0 != text {
+                    bad.push(format!("template {key}: \"{e0}\" ({f0}) vs \"{text}\" ({file})"));
+                }
+                continue;
+            }
+            match ar.get(&format!("template.{key}")) {
+                None => bad.push(format!("missing: [template] {key} = …   # \"{text}\" ({file})")),
+                Some(a) if !uses_args(a, placeholders(&text)) => bad.push(format!("template {key}: does not use the arguments of \"{text}\"")),
+                _ => {}
+            }
+            en.insert(key, (file, text));
+        }
+        assert!(en.len() > 40, "templates found in the sources: {}", en.len());
+        assert!(bad.is_empty(), "engine templates:\n  {}", bad.join("\n  "));
+    }
+
+    /// Fails with the list of what has no Arabic yet (new apps, tweaks, presets, profiles).
+    #[test]
+    fn arabic_covers_all_data() {
+        let ar = ar();
+        let w = wanted();
+        let missing: Vec<String> = w.iter().filter(|(k, _)| !ar.contains_key(*k)).map(|(k, en)| format!("{k}   # {en}")).collect();
+        let mut by_kind: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        for k in w.keys() {
+            let e = by_kind.entry(k.split('.').next().unwrap_or("")).or_default();
+            e.0 += 1;
+            if ar.contains_key(k) {
+                e.1 += 1;
+            }
+        }
+        let report: Vec<String> = by_kind.iter().map(|(k, (all, have))| format!("{k}: {have}/{all}")).collect();
+        eprintln!("Arabic coverage: {}", report.join(", "));
+        assert!(missing.is_empty(), "{} text(s) have no Arabic in data/i18n/ar/*.toml ({}):\n  {}", missing.len(), report.join(", "), missing.join("\n  "));
+    }
 }
