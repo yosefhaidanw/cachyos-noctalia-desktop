@@ -45,6 +45,10 @@ if [ -e "$HOME/.local/bin/$old" ] || [ -e "$HOME/.config/systemd/user/$old.servi
   if [ -f "$nc" ] && grep -F "exec $old " "$nc" >/dev/null; then
     cp "$nc" "$bk/"; sed -i "s/exec $old /exec andalus-desktop /g" "$nc"
   fi
+  # the old launchers' saved keys would claim Win+Alt+W/L again at the next login
+  for n in wallpapers layouts; do
+    kwriteconfig6 --file kglobalshortcutsrc --group services --group "$old-$n.desktop" --key _launch --delete 2>/dev/null || true
+  done
   echo "  migrated from Andalus Studio 0.3 (re-run scripts/apply-shortcuts.py for Win+Alt+W/L/B)"
 fi
 install -Dm755 "$here/target/release/andalus-desktop" "$HOME/.local/bin/andalus-desktop"

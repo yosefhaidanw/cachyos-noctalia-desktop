@@ -114,6 +114,8 @@ struct Ui {
     /// card-grow in progress: bit 1 = animation done, bit 2 = full image ready
     grow: std::cell::Cell<u8>,
     growing: std::cell::Cell<bool>,
+    /// the fade-out after a grow-apply is running (the window is still mapped but going away)
+    fading: std::cell::Cell<bool>,
 }
 
 const GROW_MS: f64 = 680.0;
@@ -355,6 +357,7 @@ impl Ui {
             full_want: RefCell::new(None),
             grow: std::cell::Cell::new(0),
             growing: std::cell::Cell::new(false),
+            fading: std::cell::Cell::new(false),
         });
         *ui.me.borrow_mut() = Rc::downgrade(&ui);
         Ui::connect(&ui);
@@ -844,9 +847,13 @@ impl Ui {
 
     /// The bottom-layer copy is on screen: fade the picker away, revealing the windows over it.
     fn fade_out_hide(self: &Rc<Self>) {
+        self.fading.set(true);
         let me = self.clone();
         let start = std::cell::Cell::new(0i64);
         self.window.add_tick_callback(move |w, clock| {
+            if !me.fading.get() {
+                return glib::ControlFlow::Break; // hidden or reopened meanwhile
+            }
             let now = clock.frame_time();
             if start.get() == 0 {
                 start.set(now);
@@ -859,6 +866,19 @@ impl Ui {
             }
             glib::ControlFlow::Continue
         });
+        // the compositor may stop sending frames to an (almost) transparent surface: never leave
+        // an invisible but "open" picker behind, or the next shortcut press only closes it
+        let me = self.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
+            if me.fading.get() {
+                me.hide();
+            }
+        });
+    }
+
+    /// Open on screen for the user (not hidden, not fading away after an apply).
+    fn is_open(&self) -> bool {
+        self.window.is_visible() && !self.fading.get() && !self.growing.get()
     }
 
     fn apply(&self, close: bool) {
@@ -901,6 +921,7 @@ impl Ui {
 
     fn hide(&self) {
         save_ui_state(&self.ui.borrow());
+        self.fading.set(false);
         self.window.set_visible(false);
         self.carousel.drop_textures();
         // reset the stage for the next open and free the big textures
@@ -1259,17 +1280,34 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
             *u2.borrow_mut() = Some(u.clone());
             u
         });
+        if std::env::var_os("ANDALUS_DEBUG").is_some() {
+            eprintln!(
+                "andalus-desktop: request {:?} visible={} mapped={} fading={} growing={} mode={:?}",
+                args,
+                ui.window.is_visible(),
+                ui.window.is_mapped(),
+                ui.fading.get(),
+                ui.growing.get(),
+                *ui.mode.borrow()
+            );
+        }
         // same shortcut again while open on the same tab closes it (toggle)
         if args.iter().any(|a| a == "--settings") {
-            if !ui.window.is_visible() {
+            if !ui.is_open() {
+                if ui.window.is_visible() {
+                    ui.hide();
+                }
                 ui.show(mode);
             }
             ui.settings_btn.popup();
-        } else if ui.window.is_visible() && *ui.mode.borrow() == mode {
+        } else if ui.is_open() && *ui.mode.borrow() == mode {
             ui.hide();
-        } else if ui.window.is_visible() {
+        } else if ui.is_open() {
             ui.mode_button(mode).set_active(true);
         } else {
+            if ui.window.is_visible() {
+                ui.hide(); // still fading out from the last apply: reset, then open fresh
+            }
             ui.show(mode);
         }
         glib::ExitCode::SUCCESS
