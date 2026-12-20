@@ -14,6 +14,16 @@ pub fn is_arabic() -> bool {
     ARABIC.load(Ordering::Relaxed)
 }
 
+/// The language for data texts (catalog, tweaks, plans: andalus_core::l10n).
+pub fn lang() -> andalus_core::l10n::Lang {
+    if is_arabic() { andalus_core::l10n::Lang::Ar } else { andalus_core::l10n::Lang::En }
+}
+
+/// An engine text in the current language.
+pub fn tx(t: &andalus_core::l10n::Text) -> String {
+    t.render(lang())
+}
+
 fn table() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
     static T: OnceLock<HashMap<&'static str, (&'static str, &'static str)>> = OnceLock::new();
     T.get_or_init(|| crate::strings_more::all().map(|(k, en, ar)| (*k, (*en, *ar))).collect())

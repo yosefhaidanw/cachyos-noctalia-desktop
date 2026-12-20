@@ -27,7 +27,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page(tr("game.title"), tr("game.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let g = widgets::group(tr("game.preset"), "");
-        let desc = ctx.cat.preset("gamer").map(|p| p.description.clone()).unwrap_or_default();
+        let desc = ctx.cat.preset("gamer").map(|p| p.description_in(crate::i18n::lang()).to_string()).unwrap_or_default();
         let r = widgets::switch_row(tr("game.switch"), &desc, st.ch.borrow().presets.contains("gamer"));
         g.add(&r);
         body.append(&g);

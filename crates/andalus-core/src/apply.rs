@@ -35,7 +35,7 @@ pub struct Work {
     pub user: Vec<UserStep>,
     pub webapps: Vec<(String, String, String)>,
     /// things that could not be turned into ops (shown, not done)
-    pub notes: Vec<String>,
+    pub notes: Vec<crate::l10n::Text>,
 }
 
 pub fn new_run_id() -> String {
@@ -73,12 +73,12 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     let mut seen = std::collections::HashSet::new();
     for tc in &plan.tweaks {
         let Some(t) = all_tweaks.iter().find(|t| t.id == tc.id) else {
-            w.notes.push(format!("{}: unknown tweak", tc.id));
+            w.notes.push(t!("note_unknown_tweak", "{}: unknown tweak", &tc.id));
             continue;
         };
         for &i in &tc.actions {
             let Some(a) = t.actions.get(i) else {
-                w.notes.push(format!("{}: no action {i}", tc.id));
+                w.notes.push(t!("note_no_action", "{}: no action {}", &tc.id, i));
                 continue;
             };
             if !seen.insert(a.dedup_key()) {
@@ -98,7 +98,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 Action::RemoveOrphans => {} // merged into the removals by the plan
                 Action::UfwAllow { ports, proto, from, comment } => match resolve_from(from, &lan) {
                     Some(f) => ops.push(RootOp::UfwAllow { ports: ports.clone(), proto: proto.clone(), from: f, comment: comment.clone() }),
-                    None => w.notes.push(format!("{}: no local network found for the firewall rule {ports}", t.id)),
+                    None => w.notes.push(t!("note_no_lan", "{}: no local network found for the firewall rule {}", crate::l10n::Arg::data("tweak", &t.id, "name", &t.id), ports)),
                 },
                 Action::Packages { .. } => {} // merged into the transactions by the plan
                 Action::Kconfig { .. } | Action::DefaultApp { .. } | Action::Task { .. } => {}
@@ -348,7 +348,7 @@ pub fn runs() -> Vec<String> {
 pub struct Undo {
     pub job: Job,
     pub user: Vec<Entry>,
-    pub not_undone: Vec<String>,
+    pub not_undone: Vec<crate::l10n::Text>,
 }
 
 /// A run's journal entries, one per changed thing: the first holds the state from before the run
@@ -388,9 +388,9 @@ pub fn plan_undo(run: &str) -> Undo {
                     ops.push(RootOp::UfwDelete { ports: f[0].into(), proto: f[1].into(), from: f[2].into() });
                 }
             }
-            "packages" => not.push(format!("installed packages stay (remove them with pacman if wanted): {}", e.key)),
-            "group" => not.push(format!("group membership stays: {}", e.key)),
-            "task" => not.push(format!("desktop task {} is not undone automatically (its own backups are in ~/.local/state)", e.key)),
+            "packages" => not.push(t!("undo_packages", "installed packages stay (remove them with pacman if wanted): {}", &e.key)),
+            "group" => not.push(t!("undo_group", "group membership stays: {}", &e.key)),
+            "task" => not.push(t!("undo_task", "desktop task {} is not undone automatically (its own backups are in ~/.local/state)", &e.key)),
             _ => user.push(e.clone()),
         }
     }

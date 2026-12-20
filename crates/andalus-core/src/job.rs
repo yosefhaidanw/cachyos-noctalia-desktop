@@ -335,23 +335,32 @@ impl RootOp {
         Ok(())
     }
 
-    /// One line for progress output.
+    /// One line for progress output (English).
     pub fn describe(&self) -> String {
+        self.text().to_string()
+    }
+
+    /// One line for progress output, translatable.
+    pub fn text(&self) -> crate::l10n::Text {
         match self {
-            RootOp::Snapshot { description } => format!("snapshot: {description}"),
-            RootOp::Upgrade => "update the system (pacman -Syu)".into(),
-            RootOp::Install { packages } => format!("install {} package(s): {}", packages.len(), packages.join(" ")),
-            RootOp::Remove { packages } => format!("remove {}", packages.join(" ")),
-            RootOp::Flatpak { apps } => format!("flatpak install {}", apps.join(" ")),
-            RootOp::Drivers => "drivers: chwd --autoconfigure".into(),
-            RootOp::Service { unit, state } => format!("{unit}: {state:?}").to_lowercase(),
-            RootOp::TweakFile { tweak, index } => format!("file of tweak {tweak} (#{index})"),
-            RootOp::RestoreFile { path, .. } => format!("restore {path}"),
-            RootOp::PowerProfile { profile } => format!("power profile {profile}"),
-            RootOp::UfwAllow { ports, proto, from, .. } => format!("firewall: allow {proto} {ports} from {from}"),
-            RootOp::UfwDelete { ports, proto, from } => format!("firewall: delete allow {proto} {ports} from {from}"),
-            RootOp::GroupAdd { group } => format!("add you to the '{group}' group"),
-            RootOp::UfwEnable => "firewall on".into(),
+            RootOp::Snapshot { description } => t!("op_snapshot", "snapshot: {}", description),
+            RootOp::Upgrade => t!("op_upgrade", "update the system (pacman -Syu)"),
+            RootOp::Install { packages } => t!("op_install", "install {} package(s): {}", packages.len(), packages.join(" ")),
+            RootOp::Remove { packages } => t!("op_remove", "remove {}", packages.join(" ")),
+            RootOp::Flatpak { apps } => t!("op_flatpak", "flatpak install {}", apps.join(" ")),
+            RootOp::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),
+            RootOp::Service { unit, state } => match state {
+                UnitState::Enabled => t!("op_svc_enabled", "{}: enabled", unit.to_lowercase()),
+                UnitState::Disabled => t!("op_svc_disabled", "{}: disabled", unit.to_lowercase()),
+                UnitState::Masked => t!("op_svc_masked", "{}: masked", unit.to_lowercase()),
+            },
+            RootOp::TweakFile { tweak, index } => t!("op_tweak_file", "file of tweak {} (#{})", tweak, *index),
+            RootOp::RestoreFile { path, .. } => t!("op_restore", "restore {}", path),
+            RootOp::PowerProfile { profile } => t!("op_power", "power profile {}", profile),
+            RootOp::UfwAllow { ports, proto, from, .. } => t!("op_ufw_allow", "firewall: allow {} {} from {}", proto, ports, from),
+            RootOp::UfwDelete { ports, proto, from } => t!("op_ufw_delete", "firewall: delete allow {} {} from {}", proto, ports, from),
+            RootOp::GroupAdd { group } => t!("op_group", "add you to the '{}' group", group),
+            RootOp::UfwEnable => t!("op_ufw_enable", "firewall on"),
         }
     }
 }

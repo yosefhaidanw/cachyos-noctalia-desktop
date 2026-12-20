@@ -24,14 +24,14 @@ pub fn state_label(s: &TState) -> Option<gtk::Label> {
         TState::Applied => Some(widgets::status(tr("tw.applied"), Level::Ok)),
         TState::Needed(_) => None,
         TState::Unknown(_) => Some(widgets::status(tr("tw.unknown"), Level::Warn)),
-        TState::NotApplicable(p) => Some(widgets::status(&trf("tw.needs", &[&p.join(", ")]), Level::Info)),
+        TState::NotApplicable(p) => Some(widgets::status(&trf("tw.needs", &[&widgets::ltr(&p.join(", "))]), Level::Info)),
         TState::Unavailable(_) => Some(widgets::status(tr("tw.unavailable"), Level::Info)),
     }
 }
 
 fn tooltip(s: &TState) -> Option<String> {
     match s {
-        TState::Needed(v) | TState::Unknown(v) | TState::Unavailable(v) if !v.is_empty() => Some(v.join("\n")),
+        TState::Needed(v) | TState::Unknown(v) | TState::Unavailable(v) if !v.is_empty() => Some(v.iter().map(crate::i18n::tx).collect::<Vec<_>>().join("\n")),
         _ => None,
     }
 }
@@ -68,9 +68,11 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
         h.set_margin_end(14);
         let v = gtk::Box::new(gtk::Orientation::Vertical, 3);
         v.set_hexpand(true);
-        let title = label(&t.name, &["tweak-title"]);
+        let lang = crate::i18n::lang();
+        let name = t.name_in(lang);
+        let title = label(&name, &["tweak-title"]);
         v.append(&title);
-        v.append(&label(&t.description, &["tweak-desc"]));
+        v.append(&label(t.description_in(lang), &["tweak-desc"]));
         let meta = adw::WrapBox::new();
         meta.set_child_spacing(10);
         meta.set_line_spacing(4);
@@ -83,7 +85,7 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
         }
         v.append(&meta);
         let bundle = if mode == RowMode::Choose { ctx.included_in(&t.id).filter(|b| tweaks.iter().any(|x| x.id == b.id)) } else { None };
-        let note = label(&trf("tw.included", &[&bundle.map(|b| b.name.as_str()).unwrap_or("")]), &["dim", "caption"]);
+        let note = label(&trf("tw.included", &[&bundle.map(|b| b.name_in(lang)).unwrap_or_default()]), &["dim", "caption"]);
         note.set_visible(false);
         v.append(&note);
         h.append(&v);
@@ -99,7 +101,7 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
                 sw.set_valign(gtk::Align::Center);
                 sw.set_active(applied || (!fixed && st.ch.borrow().tweaks.contains(&t.id)));
                 sw.set_sensitive(!fixed);
-                sw.update_property(&[gtk::accessible::Property::Label(&t.name)]);
+                sw.update_property(&[gtk::accessible::Property::Label(&name)]);
                 let id = t.id.clone();
                 let w = Rc::downgrade(st);
                 let cb = on_change.clone();
@@ -127,11 +129,13 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
                 if !applied {
                     let b = widgets::row_button(tr("tw.apply"));
                     let id = t.id.clone();
-                    let name = t.name.clone();
+                    let en_name = t.name.clone();
+                    let name = name.clone();
                     let w = Rc::downgrade(st);
                     b.connect_clicked(move |_| {
                         if let Some(st) = w.upgrade() {
-                            let p = Profile { name: name.clone(), tweaks: vec![id.clone()], ..Default::default() };
+                            // the profile keeps the English name (it names the snapshot)
+                            let p = Profile { name: en_name.clone(), tweaks: vec![id.clone()], ..Default::default() };
                             st.review(p, name.clone());
                         }
                     });

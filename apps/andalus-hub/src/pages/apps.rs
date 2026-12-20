@@ -170,11 +170,13 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         if apps.is_empty() {
             continue;
         }
-        let gname = widgets::cat_name(&c.id, &c.name);
+        let lang = crate::i18n::lang();
+        let gname = widgets::cat_name(&c.id, c.name_in(lang));
         let g = widgets::group(&gname, "");
         let gi = groups.len();
         for a in apps {
-            let row = widgets::action_row(&a.name, &a.description);
+            let desc = a.description_in(lang);
+            let row = widgets::action_row(&a.name, desc);
             row.set_subtitle_lines(2);
             row.add_prefix(&widgets::app_icon(a, 32));
             row.add_suffix(&badges(a, ctx.installed.get(&a.id).copied()));
@@ -191,10 +193,11 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
                 row.set_tooltip_text(Some(tr("capps.no_remove")));
             }
             if !a.notes.is_empty() {
-                row.set_tooltip_text(Some(&a.notes));
+                row.set_tooltip_text(Some(a.notes_in(lang)));
             }
             g.add(&row);
-            let hay = format!("{} {} {} {} {}", a.id, a.name, a.description, a.tags.join(" "), gname).to_lowercase();
+            // English and the translation both find it
+            let hay = format!("{} {} {} {} {} {} {}", a.id, a.name, a.description, desc, a.tags.join(" "), gname, c.name).to_lowercase();
             rows.push(Row { id: a.id.clone(), row, check, hay, extra: a.extra, group: gi });
         }
         body.append(&g);
@@ -296,7 +299,7 @@ fn refresh_removals(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
             let on = st2.ch.borrow().replace_defaults;
             match r {
                 Ok(plan) => {
-                    let rem: Vec<_> = plan.remove.iter().filter(|r| r.reason.starts_with("replaced by")).collect();
+                    let rem: Vec<_> = plan.remove.iter().filter(|r| r.reason.key == "replaced_by").collect();
                     let head = if rem.is_empty() {
                         tr("apps.replace_none").to_string()
                     } else if on {
@@ -310,7 +313,7 @@ fn refresh_removals(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
                     if !rem.is_empty() {
                         let lb = widgets::boxed_list();
                         for r in rem {
-                            let by = r.reason.trim_start_matches("replaced by ").to_string();
+                            let by = r.reason.arg(0).unwrap_or_default();
                             let row = widgets::action_row(&r.package, &trf("apps.replaced_by", &[&by]));
                             let ic = gtk::Image::from_icon_name(if on { "studio-list-remove-symbolic" } else { "studio-dialog-information-symbolic" });
                             ic.add_css_class(if on { "level-fail" } else { "dim" });
@@ -342,10 +345,11 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
         let mut toggles = vec![];
         for p in &ctx.cat.presets {
             let n = Choices::preset_apps(ctx, &p.id).len();
-            let name = crate::i18n::try_tr(&format!("preset.{}", p.id)).unwrap_or(&p.name);
+            let lang = crate::i18n::lang();
+            let name = crate::i18n::try_tr(&format!("preset.{}", p.id)).unwrap_or(p.name_in(lang));
             let b = gtk::ToggleButton::with_label(&format!("{name}  ·  {n}"));
             b.add_css_class("preset-toggle");
-            b.set_tooltip_text(Some(&p.description));
+            b.set_tooltip_text(Some(p.description_in(lang)));
             b.set_active(st.ch.borrow().presets.contains(&p.id));
             pbox.append(&b);
             toggles.push((p.id.clone(), b));
