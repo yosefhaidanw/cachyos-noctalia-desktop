@@ -1,8 +1,9 @@
 //! The picker's stage, drawn around the normal UI:
-//! - `Backdrop`, under the UI: a near-black "studio" stage. The focused wallpaper only shows as a
-//!   restrained ambient light (a soft halo behind the hero card and a pool of light on the floor
-//!   under the carousel), cross-fading as you browse; plus a faint top light, a vignette and a
-//!   static film grain (which also hides gradient banding).
+//! - `Backdrop`, under the UI. Wallpapers tab: a near-black "studio" stage. The focused wallpaper
+//!   only shows as a restrained ambient light (a soft halo behind the hero card and a pool of light
+//!   on the floor under the carousel), cross-fading as you browse; plus a faint top light, a
+//!   vignette and a static film grain (which also hides gradient banding). Layouts and Taskbars
+//!   tabs (`set_blur`): the focused card itself, blurred and darkened, fills the screen.
 //! - `Hero`, above the UI: the focused card growing into the full-screen wallpaper when applied
 //!   with Enter (the slant straightens as it grows), and the full-screen peek (hold P).
 use gtk::subclass::prelude::*;
@@ -137,6 +138,7 @@ mod bimp {
         pub cache: RefCell<HashMap<PathBuf, gdk::Texture>>,
         pub ticking: Cell<bool>,
         pub grain: RefCell<Option<gdk::Texture>>,
+        pub blur: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -176,6 +178,9 @@ impl Backdrop {
     /// the first time.
     pub fn show_image(&self, thumb: Option<PathBuf>) {
         let imp = self.imp();
+        // the blurred and the ambient version of one image are cached apart
+        let blur = imp.blur.get();
+        let thumb = thumb.map(|p| if blur { PathBuf::from(format!("{}#blur", p.display())) } else { p });
         if *imp.want.borrow() == thumb {
             return;
         }
@@ -191,7 +196,14 @@ impl Backdrop {
         let this = self.downgrade();
         glib::spawn_future_local(async move {
             let q = p.clone();
-            let Ok(Some((b, w, h))) = gtk::gio::spawn_blocking(move || ambient(&q)).await else { return };
+            let Ok(Some((b, w, h))) = gtk::gio::spawn_blocking(move || match q.to_str().and_then(|s| s.strip_suffix("#blur")) {
+                Some(src) => blurred(Path::new(src)),
+                None => ambient(&q),
+            })
+            .await
+            else {
+                return;
+            };
             let Some(this) = this.upgrade() else { return };
             let t = rgb_texture(b, w, h);
             let imp = this.imp();
@@ -241,6 +253,18 @@ impl Backdrop {
         });
     }
 
+    /// Stage (false, Wallpapers tab) or the blurred focused card (true, Layouts and Taskbars).
+    /// Switching starts from the bare base and fades the next image in.
+    pub fn set_blur(&self, on: bool) {
+        let imp = self.imp();
+        if imp.blur.replace(on) != on {
+            imp.cur.replace(None);
+            imp.prev.replace(None);
+            imp.want.replace(None);
+            self.queue_draw();
+        }
+    }
+
     /// Free GPU memory while hidden.
     pub fn clear(&self) {
         let imp = self.imp();
@@ -258,6 +282,10 @@ impl Backdrop {
         }
         let full = graphene::Rect::new(0.0, 0.0, w, h);
         snap.append_color(&gdk::RGBA::new(BASE.0, BASE.1, BASE.2, 1.0), &full);
+        if imp.blur.get() {
+            self.draw_blur(snap, &full);
+            return;
+        }
 
         // ambient light: the focused wallpaper's colour field, seen only through the halo and the
         // floor pool (a mask), cross-fading between wallpapers
@@ -304,6 +332,34 @@ impl Backdrop {
         snap.push_repeat(&full, Some(&tile_rect));
         snap.append_scaled_texture(&grain, gsk::ScalingFilter::Nearest, &tile_rect);
         snap.pop();
+    }
+}
+
+impl Backdrop {
+    /// Layouts / Taskbars: the focused card blurred over the whole screen, darkened for contrast
+    /// (a little more at the top and bottom, where the toolbar and the caption are).
+    fn draw_blur(&self, snap: &gtk::Snapshot, full: &graphene::Rect) {
+        let imp = self.imp();
+        let (w, h) = (full.width(), full.height());
+        // slightly larger than the screen: the blurred edges never show
+        let big = graphene::Rect::new(-w * 0.04, -h * 0.04, w * 1.08, h * 1.08);
+        let e = ease_in_out(imp.mix.get()) as f32;
+        if let Some(p) = imp.prev.borrow().as_ref() {
+            snap.append_scaled_texture(p, gsk::ScalingFilter::Linear, &big);
+        }
+        if let Some(c) = imp.cur.borrow().as_ref() {
+            snap.push_opacity(e as f64);
+            snap.append_scaled_texture(c, gsk::ScalingFilter::Linear, &big);
+            snap.pop();
+        }
+        snap.append_color(&gdk::RGBA::new(0.02, 0.02, 0.04, 0.46), full);
+        let st = [
+            gsk::ColorStop::new(0.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.35)),
+            gsk::ColorStop::new(0.22, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)),
+            gsk::ColorStop::new(0.78, gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)),
+            gsk::ColorStop::new(1.0, gdk::RGBA::new(0.0, 0.0, 0.0, 0.45)),
+        ];
+        snap.append_linear_gradient(full, &graphene::Point::new(0.0, 0.0), &graphene::Point::new(0.0, h), &st);
     }
 }
 

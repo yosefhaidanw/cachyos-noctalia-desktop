@@ -16,7 +16,8 @@ full-screen overlay with slanted image cards, in the style of the
   straightens as it fills the screen). Applying goes through Noctalia, so the whole colour theme
   follows it.
 - **Desktop layouts.** You pick one of eight ready-made Noctalia desktop-widget layouts. Each
-  card shows the layout drawn over *your current wallpaper*, so you see the real result.
+  card shows the layout drawn over *your current wallpaper*, so you see the real result. Behind the
+  cards (Layouts and Taskbars tabs) the focused card fills the screen, blurred and darkened.
 - **Taskbars.** Six bar styles for Noctalia's bar (Glass Pill, Islands, Centered, Cupertino,
   Minimal, Side Rail). Each card shows the whole screen with that bar over your wallpaper.
   See [Taskbars](#taskbars) below.

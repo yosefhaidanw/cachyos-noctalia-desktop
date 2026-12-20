@@ -609,6 +609,8 @@ impl Ui {
         self.wall_tools.set_visible(m == Mode::Wallpapers);
         self.hint_wall.set_visible(m == Mode::Wallpapers);
         self.hint_lay.set_visible(m != Mode::Wallpapers);
+        // wallpapers: the black studio stage; layouts and taskbars: the focused card, blurred
+        self.backdrop.set_blur(m != Mode::Wallpapers);
         match m {
             Mode::Wallpapers => {
                 let grid = self.ui.borrow().view == "grid";
