@@ -28,12 +28,19 @@ pub const KINDS: &[(&str, &str)] = &[
     ("fade", "Fade"),
 ];
 
-// Timeline: fade the surface in (the desktop widgets, which live on the same layer under it, fade
-// out), switch the real wallpaper, animate, hold until Plasma's own ~1 s cross-fade underneath
-// has surely finished, fade out (widgets fade back in).
-const IN_MS: f64 = 260.0;
-const PLASMA_MS: f64 = 1900.0; // wallpaper-set -> Plasma finished, measured ~1.5 s
-const OUT_MS: f64 = 360.0;
+// Timeline (measured with ANDALUS_TRACE=1, which logs frame times):
+// 1. warm-up: the new surface is shown invisibly until the compositor gives it full-rate frames
+//    and the textures are on the GPU (the first 3-4 frames come at 60 Hz);
+// 2. fade the surface in (the desktop widgets, on the same layer under it, fade out);
+// 3. animate the mask;
+// 4. only now switch the real wallpaper: Plasma decodes the image and cross-fades (~1 s), Noctalia
+//    and the apps recolour. That busy moment happens behind a still image, not during the effect;
+// 5. hold until Plasma is surely done (scaled by how long the image took us to decode);
+// 6. fade out (widgets fade back in).
+const WARM_FRAMES: u32 = 5;
+const IN_MS: f64 = 240.0;
+const OUT_MS: f64 = 420.0;
+const PLASMA_FADE_MS: f64 = 1000.0; // org.kde.image ImageStackView: veryLongDuration * 2.5
 
 #[derive(Clone, Copy, Default)]
 pub struct Params {
@@ -185,6 +192,7 @@ impl View {
                 let k = h * 0.28 * p.dir;
                 let span = w + k.abs();
                 let bw = span / n;
+                let pb = gsk::PathBuilder::new(); // one path: one mask draw instead of nine
                 for i in 0..n as usize {
                     let order = if p.dir > 0.0 { i as f64 } else { n - 1.0 - i as f64 };
                     let local = ease((e * 1.7 - order / n * 0.7).clamp(0.0, 1.0));
@@ -193,14 +201,13 @@ impl View {
                     }
                     let x0 = -k.max(0.0) + i as f64 * bw;
                     let bwid = bw * local + 1.0;
-                    let pb = gsk::PathBuilder::new();
                     pb.move_to(x0 as f32, h as f32);
                     pb.line_to((x0 + bwid) as f32, h as f32);
                     pb.line_to((x0 + bwid + k) as f32, 0.0);
                     pb.line_to((x0 + k) as f32, 0.0);
                     pb.close();
-                    fill(&pb.to_path());
                 }
+                fill(&pb.to_path());
             }
             "split" => {
                 // a slanted band opening from the middle
@@ -240,6 +247,7 @@ impl View {
                 let (cols, rows) = ((w / cell).ceil() as i32, (h / cell).ceil() as i32);
                 let (ox, oy) = (p.seed * cols as f64, if p.dir > 0.0 { rows as f64 } else { 0.0 });
                 let maxd = (cols + rows) as f64;
+                let pb = gsk::PathBuilder::new();
                 for r in 0..rows {
                     for c in 0..cols {
                         let d = ((c as f64 + 0.5 - ox).abs() + (r as f64 + 0.5 - oy).abs()) / maxd;
@@ -252,12 +260,10 @@ impl View {
                         let y = r as f64 * cell + (cell - s) / 2.0;
                         let rect = graphene::Rect::new(x as f32, y as f32, s as f32, s as f32);
                         let rad = (cell * 0.25 * (1.0 - local)) as f32;
-                        let rr = gsk::RoundedRect::from_rect(rect, rad);
-                        let pb = gsk::PathBuilder::new();
-                        pb.add_rounded_rect(&rr);
-                        fill(&pb.to_path());
+                        pb.add_rounded_rect(&gsk::RoundedRect::from_rect(rect, rad));
                     }
                 }
+                fill(&pb.to_path());
             }
             _ => snap.append_color(&white(e as f32), full),
         }
@@ -374,12 +380,14 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
     glib::spawn_future_local(async move {
         let newp = new.clone();
         let decoded = gio::spawn_blocking(move || {
+            let t = std::time::Instant::now();
             let n = decode(&newp, sw, sh);
+            let dec_ms = t.elapsed().as_secs_f64() * 1000.0;
             let o = old.and_then(|o| decode(&o, sw, sh));
-            (o, n)
+            (o, n, dec_ms)
         })
         .await;
-        let Ok((o, Some(n))) = decoded else {
+        let Ok((o, Some(n), dec_ms)) = decoded else {
             std::thread::spawn(move || {
                 noctalia::set_wallpaper(&new);
             });
@@ -387,9 +395,55 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
             done();
             return;
         };
+        show(app, new, o.map(texture), texture(n), kind, ms, dec_ms, None, Box::new(done), hold);
+    });
+}
+
+/// Hand-over from the picker's "card grows into the wallpaper": the picker already shows `tex`
+/// (the new wallpaper, screen size) full screen. Put the same image on the bottom layer, call
+/// `ready` once it is on screen (the picker can then fade away), switch the real wallpaper under
+/// it and fade it out when Plasma is done.
+pub fn cover(app: &gtk::Application, new: PathBuf, tex: gdk::Texture, dec_ms: f64, ready: impl FnOnce() + 'static) {
+    settings::touch("wall");
+    eprintln!("andalus-studio: wallpaper -> {} (grow from card)", new.display());
+    let hold = app.hold();
+    show(app.clone(), new, None, tex, None, 0.0, dec_ms, Some(Box::new(ready)), Box::new(|| {}), hold);
+}
+
+/// Screen-size texture of a wallpaper (cover-cropped like Plasma) and how long decoding took.
+pub fn screen_texture(path: &Path) -> Option<(Vec<u8>, u32, u32, f64)> {
+    let (sw, sh) = screen_px();
+    let t = std::time::Instant::now();
+    let (b, w, h) = decode(path, sw, sh)?;
+    Some((b, w, h, t.elapsed().as_secs_f64() * 1000.0))
+}
+
+pub fn make_texture(b: Vec<u8>, w: u32, h: u32) -> gdk::Texture {
+    texture((b, w, h))
+}
+
+/// `kind` None = cover mode (no effect: the new image is shown at once, see `cover`).
+#[allow(clippy::too_many_arguments)]
+fn show(
+    app: gtk::Application,
+    new: PathBuf,
+    old: Option<gdk::Texture>,
+    newt: gdk::Texture,
+    kind: Option<usize>,
+    ms: f64,
+    dec_ms: f64,
+    ready: Option<Box<dyn FnOnce()>>,
+    done: Box<dyn FnOnce()>,
+    hold: gio::ApplicationHoldGuard,
+) {
+    let cover = kind.is_none();
+    {
         let view: View = glib::Object::new();
-        *view.imp().old.borrow_mut() = o.map(texture);
-        *view.imp().new.borrow_mut() = Some(texture(n));
+        *view.imp().old.borrow_mut() = old;
+        *view.imp().new.borrow_mut() = Some(newt);
+        if cover {
+            view.imp().t.set(1.0);
+        }
         view.imp().p.set(Params {
             kind: kind.unwrap_or(0),
             seed: glib::random_double(),
@@ -414,12 +468,15 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
                 s.set_input_region(&gtk::cairo::Region::create());
             }
         });
-        win.set_opacity(0.0);
+        win.set_opacity(0.004); // ~0 but still rendered (warm-up)
         win.present();
         RUNNING.with(|r| *r.borrow_mut() = Some(win.clone()));
         let started: Cell<i64> = Cell::new(0);
-        let hold_ms = (PLASMA_MS - ms).max(250.0);
-        let (t_anim, t_out) = (IN_MS, IN_MS + ms + hold_ms);
+        let warm = Cell::new(0u32);
+        // Plasma decodes at screen size too (often faster: JPEG scaled decoding), then fades
+        let hold_ms = 250.0 + dec_ms * 1.3 + PLASMA_FADE_MS + 350.0;
+        let (t_anim, t_switch) = if cover { (0.0, 0.0) } else { (IN_MS, IN_MS + ms) };
+        let t_out = t_switch + hold_ms;
         let total = t_out + OUT_MS;
         // switch and finish are shared with watchdog timers: if the compositor stops sending
         // frames (surface fully covered by windows), the wallpaper still changes on time
@@ -435,7 +492,22 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
                 }
             }
         };
-        let done: Rc<RefCell<Option<Box<dyn FnOnce()>>>> = Rc::new(RefCell::new(Some(Box::new(done))));
+        let done: Rc<RefCell<Option<Box<dyn FnOnce()>>>> = Rc::new(RefCell::new(Some(done)));
+        // cover mode: tell the picker once the image is really on screen (watchdog: 500 ms)
+        let ready = Rc::new(RefCell::new(ready));
+        let ready_stage = Cell::new(0u8);
+        if cover {
+            let (ready, weak) = (ready.clone(), win.downgrade());
+            glib::timeout_add_local_once(Duration::from_millis(500), move || {
+                let taken = ready.borrow_mut().take();
+        if let Some(r) = taken {
+                    if let Some(w) = weak.upgrade() {
+                        w.set_opacity(1.0);
+                    }
+                    r();
+                }
+            });
+        }
         let hold = Rc::new(RefCell::new(Some(hold)));
         let finish = {
             let weak = win.downgrade();
@@ -448,7 +520,8 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
                     });
                     w.destroy();
                 }
-                if let Some(d) = done.borrow_mut().take() {
+                let taken = done.borrow_mut().take();
+        if let Some(d) = taken {
                     d();
                 }
                 hold.borrow_mut().take();
@@ -456,26 +529,81 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
         };
         {
             let switch = switch.clone();
-            glib::timeout_add_local_once(Duration::from_millis((t_anim + 600.0) as u64), switch);
+            glib::timeout_add_local_once(Duration::from_millis((t_switch + 800.0) as u64), switch);
             let finish = finish.clone();
             glib::timeout_add_local_once(Duration::from_millis((total + 1500.0) as u64), finish);
         }
+        let trace = std::env::var_os("ANDALUS_TRACE").is_some();
+        let frames: RefCell<Vec<(f64, f64)>> = RefCell::default();
+        let prev = Cell::new(0i64);
+        let t0 = glib::monotonic_time();
         view.add_tick_callback(move |v, clock| {
             let now = clock.frame_time();
+            if warm.get() < WARM_FRAMES {
+                // invisible but rendered, so the textures are uploaded before anything shows
+                warm.set(warm.get() + 1);
+                v.queue_draw();
+                return glib::ControlFlow::Continue;
+            }
             if started.get() == 0 {
                 started.set(now);
+                if trace {
+                    eprintln!("trace: first tick {:.1} ms after present", (glib::monotonic_time() - t0) as f64 / 1000.0);
+                }
             }
             let el = (now - started.get()) as f64 / 1000.0;
+            if trace {
+                if prev.get() != 0 {
+                    frames.borrow_mut().push((el, (now - prev.get()) as f64 / 1000.0));
+                }
+                prev.set(now);
+                if el > total {
+                    let f = frames.borrow();
+                    let mut d: Vec<f64> = f.iter().map(|x| x.1).collect();
+                    d.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                    let med = d.get(d.len() / 2).copied().unwrap_or(0.0);
+                    let hitches: Vec<String> = f
+                        .iter()
+                        .filter(|(_, dt)| *dt > med * 1.8)
+                        .map(|(el, dt)| {
+                            let ph = if *el < t_anim { "in" } else if *el < t_switch { "anim" } else if *el < t_out { "hold" } else { "out" };
+                            format!("{ph}@{el:.0}:{dt:.1}")
+                        })
+                        .collect();
+                    eprintln!("trace: decode {dec_ms:.0} ms, hold {hold_ms:.0} ms, {} frames, median {med:.2} ms, hitches {}", f.len(), hitches.join(" "));
+                }
+            }
             let win = v.root().and_downcast::<gtk::Window>();
+            if cover {
+                match ready_stage.get() {
+                    0 => {
+                        if let Some(w) = &win {
+                            w.set_opacity(1.0);
+                        }
+                        ready_stage.set(1);
+                    }
+                    1 => {
+                        let taken = ready.borrow_mut().take();
+        if let Some(r) = taken {
+                            r();
+                        }
+                        ready_stage.set(2);
+                    }
+                    _ => {}
+                }
+            }
             if el < t_anim {
                 if let Some(w) = &win {
-                    w.set_opacity(ease(el / IN_MS));
+                    w.set_opacity(ease(el / IN_MS).max(0.004));
+                }
+            } else if el < t_switch {
+                if let Some(w) = &win {
+                    if w.opacity() < 1.0 {
+                        w.set_opacity(1.0);
+                    }
                 }
             } else if !switched.get() {
-                // the old image now fully covers the desktop: switch the real wallpaper underneath
-                if let Some(w) = &win {
-                    w.set_opacity(1.0);
-                }
+                // the new image now covers the desktop: switch the real wallpaper underneath
                 switch();
             }
             v.imp().t.set(((el - t_anim) / ms).clamp(0.0, 1.0));
@@ -491,5 +619,5 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
             }
             glib::ControlFlow::Continue
         });
-    });
+    }
 }

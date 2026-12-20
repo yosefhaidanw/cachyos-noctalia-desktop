@@ -54,5 +54,8 @@ Caelestia Thunar CSS (adapted), Fluent icon theme (vinceliuice, GPL-3.0). Noctal
 layouts (ClearClock by nirusaki, Mond by styrish, Quran Widget by mezoahmedii, Process Monitor by
 yahya637) are downloaded by Noctalia, not stored here.
 Their licenses apply to their content.
+Bundled here unmodified, each with its licence file: the fonts Smooch (The Smooch Project Authors), FN Octahedron
+(Fox Nóvak) and Poppins (Indian Type Foundry), all SIL OFL 1.1; the Andalus lock screen is KDE's lock screen QML
+(plasma-desktop 6.8.4, GPL-2.0+/LGPL-2.0+, SPDX headers kept) with two visual edits.
 
 No passwords, keys, tokens or account data are stored here.

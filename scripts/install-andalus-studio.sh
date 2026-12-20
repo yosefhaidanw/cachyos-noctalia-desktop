@@ -79,7 +79,29 @@ for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya63
   sleep 5
 done
 
-# 5. Wallpaper index (thumbnails + colour tags, ~15 s for 600 images on 16 threads), default layout
+# 5. Display fonts of the layouts (Smooch, SIL OFL; Stretched) + a fontconfig rule so the clock
+#    widget's bold request does not thicken thin/script faces (docs/09)
+mkdir -p "$HOME/.local/share/fonts/andalus" "$HOME/.config/fontconfig/conf.d"
+install -m644 "$here"/dotfiles/.local/share/fonts/andalus/* "$HOME/.local/share/fonts/andalus/"
+install -m644 "$here/dotfiles/.config/fontconfig/conf.d/61-andalus-display-fonts.conf" "$HOME/.config/fontconfig/conf.d/"
+fc-cache -f "$HOME/.local/share/fonts" >/dev/null 2>&1 || true
+
+# 6. Andalus lock screen (Mond clock, glass password field): a lock-screen-only copy of KDE's
+#    lock screen QML, chosen through KWin's environment; active from the next login (docs/09).
+#    The QML was copied from Plasma 6.8.4: on another Plasma version it is not installed.
+shell="$HOME/.local/share/plasma/shells/org.kde.plasma.desktop.andalus"
+kv=$(pacman -Q kscreenlocker 2>/dev/null | awk '{print $2}' | cut -d. -f1,2)
+if [ "$kv" = "6.8" ]; then
+  rm -rf "$shell"; mkdir -p "$(dirname "$shell")"
+  cp -r "$here/dotfiles/.local/share/plasma/shells/org.kde.plasma.desktop.andalus" "$shell"
+  install -Dm644 "$here/dotfiles/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf" \
+    "$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf"
+  echo "  lock screen installed (log out and in once); test: /usr/lib/kscreenlocker_greet --testing --shell org.kde.plasma.desktop.andalus"
+else
+  echo "  SKIPPED lock screen: kscreenlocker $kv, the QML is for 6.8 (re-copy the stock files, docs/09)"
+fi
+
+# 7. Wallpaper index (thumbnails + colour tags, ~15 s for 600 images on 16 threads), default layout
 cp "$HOME/.local/state/noctalia/settings.toml" "$bk/" 2>/dev/null || true
 "$HOME/.local/bin/andalus-studio" index
 sleep 2

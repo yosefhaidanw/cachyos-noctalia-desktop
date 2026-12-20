@@ -4,9 +4,11 @@
 full-screen overlay with slanted image cards, in the style of the
 "wallpaper carousel" pickers in other Wayland setups. It does two jobs:
 
-- **Wallpapers.** You browse `~/Pictures/Wallpapers` as a carousel or a grid. Filters: colour,
-  favourites, folder and search. Applying a wallpaper goes through Noctalia, so the whole colour
-  theme follows it.
+- **Wallpapers.** You browse `~/Pictures/Wallpapers` as a carousel or a grid, over a blurred copy
+  of the focused wallpaper. Filters: colour, favourites, folder and search. Hold **P** to see the
+  focused wallpaper full screen. **Enter** makes the card grow into the wallpaper (its slant
+  straightens as it fills the screen). Applying goes through Noctalia, so the whole colour theme
+  follows it.
 - **Desktop layouts.** You pick one of eight ready-made Noctalia desktop-widget layouts. Each
   card shows the layout drawn over *your current wallpaper*, so you see the real result.
 - **Transitions and automatic changes.** Every wallpaper change is animated: a different effect
@@ -33,7 +35,8 @@ wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the
 | ↑ ↓ (j k) | rows, in grid view |
 | PgUp / PgDn, Home / End | jump 5 cards / first / last |
 | **Enter** / click on the centred card | apply and close |
-| **Space** | apply and stay open |
+| **Space** | apply and stay open (with a transition effect) |
+| **p** (hold) | peek: the focused wallpaper full screen, without applying |
 | Tab / Shift+Tab | next / previous filter (All → Favourites → 8 colours) |
 | **g** | slanted strip ⇄ slanted grid |
 | **f** / right-click | favourite on/off |
@@ -100,12 +103,18 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | `lockscreen` | Lock Screen | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar bottom-right. Media player bottom-left, hidden when nothing plays. |
 | `clearclock` | ClearClock | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
 | `mond` | Mond | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). Media player. |
-| `stretched` | Stretched | A giant, thin clock in **Fira Sans Compressed ExtraLight** across the screen (accent colour), date in Fira Sans Compressed Light under it. No plugins. |
-| `music` | Music | A **huge audio-reactive ring rising from the bottom edge**: `fancy_audio_visualizer` (bars + rings) in a 3600 px box centred on the bottom edge, so only the upper half shows. Clock and date inside it; media card top-left. No plugins. |
+| `stretched` | Stretched | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
+| `music` | Music | Calm and audio-reactive, nothing while silent: a fine clock (Inter Display ExtraLight) and date; under them a thin **pulse line** (`audio_visualizer`, 48 mirrored bars centred, white 55 %) that beats with the music; along the bottom edge a translucent **mist wave** (`audio_visualizer` wave, mirrored, white 20 %/10 %); media card top-left. No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
 | `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. Plugin `yahya637/process-monitor` (top apps by CPU/RAM/GPU). |
 
 Per-layout screenshots: `docs/images/layouts/<id>.jpg`.
+
+The first Music design (a 3600 px `fancy_audio_visualizer` ring) was replaced: its bloom was
+blinding, it ran a full-screen shader every frame, and its surface covered the whole screen, so
+desktop clicks were swallowed. Desktop widgets cannot follow the mouse without blocking clicks
+under them (they only get pointer events inside their own surface), so the reactive design uses
+the audio only.
 
 Removed after review: **Cookie** (`imkruma/cookie-clock`), **Focus** (`noctalia/timer`) and
 **Now Playing** (`noctalia/lyrics`). Temperatures and the Mission Center button were taken out of
@@ -150,6 +159,10 @@ wallpaper).
 | `scripts/capture-layout-previews.py` | — | re-creates the overlays and the docs images |
 | `scripts/install-andalus-studio.sh` | — | builds and installs everything above, fits the layouts to the primary output, enables every plugin once, indexes wallpapers, applies `clean` |
 | `scripts/apply-shortcuts.py` | — | binds Win+Alt+W / Win+Alt+L, unbinds Noctalia's wallpaper launcher, clears the conflicting KDE action |
+| `dotfiles/.local/share/fonts/andalus/` | `~/.local/share/fonts/andalus/` | Smooch (SIL OFL 1.1, with its licence), the Stretched clock |
+| `dotfiles/.config/fontconfig/conf.d/61-andalus-display-fonts.conf` | `~/.config/fontconfig/conf.d/` | Noctalia's clock always asks for bold; this keeps Smooch and the thin faces of Noto Serif Display, Fira Sans Compressed and Inter Display from being synthetically thickened |
+| `dotfiles/.local/share/plasma/shells/org.kde.plasma.desktop.andalus/` | `~/.local/share/plasma/shells/` | the Andalus lock screen (see below) |
+| `dotfiles/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf` | `~/.config/systemd/user/plasma-kwin_wayland.service.d/` | selects it for the screen locker only |
 
 The app's own data:
 
@@ -171,6 +184,9 @@ Environment overrides:
 - `ANDALUS_WALLPAPERS` sets the library root. The default is `~/Pictures/Wallpapers`: files at
   the root plus one level of folders, and each folder becomes a filter.
 - `DESKTOP_LAYOUTS` sets the layouts file.
+- `ANDALUS_TRACE=1` (on the resident instance) logs every transition's frame times and stutters
+  (`trace: … median 5.56 ms, hitches in@73:16.9`); `ANDALUS_DEMO=grow|peek` runs the card-grow
+  or the peek 1.5 s after the picker opens. Both are for testing and screenshots.
 
 ## How it works
 
@@ -212,12 +228,42 @@ theme. The `wallpaper_changed` hook fires as usual.
    all windows and the bar. On KDE the *background* layer is under Plasma's desktop, which is
    why Noctalia also uses bottom.
 3. Clicks pass through the surface (empty input region).
-4. The surface fades in over 0.26 s showing the old wallpaper, then the real wallpaper is
-   switched underneath.
-5. The new image is revealed with a GPU mask (gsk masks, gradients and paths; about 2 textures
-   per frame).
-6. The surface holds until Plasma's own fade has finished (≈ 1.9 s after the switch), then fades
-   out and is destroyed.
+4. **Warm-up:** the surface is shown invisibly for 5 frames. A new surface gets its first 3-4
+   frames at 60 Hz and the textures are uploaded to the GPU on the first frame. Both would
+   otherwise stutter at the start.
+5. The surface fades in (0.24 s) with the old wallpaper.
+6. The new image is revealed with a GPU mask (gsk masks, gradients and one path per frame:
+   blinds and tiles are a single path, as separate fills halved the frame rate).
+7. **Only then** the real wallpaper is switched. Plasma decodes it and cross-fades (1 s), and
+   Noctalia and the apps recolour. That busy moment happens behind a still image, not during the
+   effect (switching earlier caused the stutters in the middle).
+8. The surface holds until Plasma is done: 250 ms + 1.3 × our own decode time of the image +
+   1 s + 350 ms (≈ 1.7 s; more for a large PNG). A fixed wait let big images finish their own
+   fade after ours (a second fade at the end). Then it fades out (0.42 s) and is destroyed.
+
+Measured on this machine (`ANDALUS_TRACE=1`, 180 Hz): before, 3-4 dropped frames at the start
+of every effect, blinds at half rate, and scattered drops in the middle. After, a steady
+5.56 ms per frame through 9 effects in a row.
+
+**Card grows into the wallpaper** (`stage.rs`, `transition::cover`). On Enter the picker
+animates the focused card to full screen (0.68 s). Its bounding box grows to the screen, the
+slant goes to zero and the rest of the UI fades out. The image is the focused wallpaper at
+screen size, decoded in the background while browsing (200 ms after the focus stops).
+
+The picker then hands over:
+
+1. The same image is put on the bottom-layer surface, without an effect.
+2. Once it is on screen, the picker fades out over 0.26 s, revealing the windows over the new
+   wallpaper.
+3. The real wallpaper is switched under the surface, which fades out when Plasma is done.
+
+Space applies with the normal effect and keeps the picker open.
+
+**Picker backdrop and peek** (`stage.rs`):
+
+- **Backdrop:** the focused card's thumbnail, shrunk to 240x135, blurred on a worker thread,
+  scaled up by the GPU, darkened, and cross-faded over 0.32 s as you browse.
+- **Peek (hold P):** draws the screen-size image above the UI, fading in over 0.22 s.
 
 The desktop widgets share that layer and sit under the surface during the effect: they fade out
 and back in with it. A new change during an animation ends the previous one. When the screen is
@@ -262,6 +308,64 @@ Robustness:
 
 **Single instance.** GApplication `org.andalus.Studio` over D-Bus. A second invocation is
 forwarded to the resident process and toggles it.
+
+## Lock screen (Andalus)
+
+KDE's own lock screen stays: it is the one that is safe with KWin, and Noctalia's needs
+ext-session-lock, which KWin lacks. Only its look changes:
+
+- The **Mond clock**: the weekday in FN Octahedron, letter-spaced; the date and `- HH:MM -` in
+  Poppins. The fonts are bundled in the package (`fonts/`, SIL OFL 1.1, licences included).
+- The password field is a soft glass pill with centred text, next to a round glass unlock button.
+- The wallpaper is the desktop's (`Use the same wallpaper on the lock screen` in the settings).
+
+How it is wired, so that only the lock screen is affected:
+
+- `kscreenlocker_greet` loads `lockscreen/LockScreen.qml` from a *Plasma/Shell* package. It reads
+  the package id from `plasmashellrc [Shell] ShellPackage`, else from `$PLASMA_DEFAULT_SHELL`,
+  else it uses `org.kde.plasma.desktop`. Look-and-Feel packages are not used for this.
+- Our package `org.kde.plasma.desktop.andalus` contains only `contents/lockscreen/` and declares
+  `X-Plasma-FallbackPackage: org.kde.plasma.desktop`.
+- The variable is set **only in KWin's unit**
+  (`plasma-kwin_wayland.service.d/andalus-lock.conf`). KWin passes its environment to the
+  greeter.
+- plasmashell is a separate unit and never sees the variable, so the desktop shell is untouched.
+- Never set `ShellPackage` in plasmashellrc. plasmashell would then load this package as the
+  desktop.
+- The QML is KDE's stock 6.8.4 lock screen with two visual edits. Authentication code is
+  unchanged:
+  - `LockScreenUi.qml`: `Clock` becomes `MondClock`;
+  - `MainBlock.qml`: the field and button get a new `background`.
+
+It takes effect at the next login. To check, run
+`tr '\0' '\n' </proc/$(pgrep -x kwin_wayland)/environ | grep PLASMA_DEFAULT`.
+
+Test without locking (a normal window; real PAM, closes when unlocked):
+
+```bash
+/usr/lib/kscreenlocker_greet --testing --shell org.kde.plasma.desktop.andalus
+```
+
+Risks and recovery:
+
+- If the QML fails to load (for example after a Plasma update), the greeter shows KDE's plain
+  fallback lock screen. Unlocking still works there.
+- After a Plasma update, compare the copy with the stock files:
+  `diff -r /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen ~/.local/share/plasma/shells/org.kde.plasma.desktop.andalus/contents/lockscreen`.
+  Then re-copy the stock files and re-apply the two edits.
+- The installer only installs it on kscreenlocker 6.8.
+- If a lock screen ever cannot be unlocked: press Ctrl+Alt+F3, log in, and run
+  `loginctl unlock-sessions`.
+- Undo:
+
+  ```bash
+  rm ~/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf; systemctl --user daemon-reload
+  ```
+
+  Then log out and in. Deleting the package alone also brings the stock lock screen back.
+
+The login screen (Plasma Login Manager) is system-wide and has no QML theming. System Settings
+→ Login Screen → *Apply Plasma Settings* copies the wallpaper there (asks for the password).
 
 ## Adding or changing a layout
 

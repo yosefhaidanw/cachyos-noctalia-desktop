@@ -205,6 +205,18 @@ impl Carousel {
         st.items.get(st.focus).cloned()
     }
 
+    /// Shape of the focused card (x, bottom y, width, height, slant) in this widget's coordinates.
+    pub fn focused_shape(&self) -> Option<[f64; 5]> {
+        let st = self.imp().st.borrow();
+        let f = st.focus;
+        self.cards(&st).into_iter().find(|c| c.i == f).map(|c| [c.x, c.yb, c.w, c.h, c.k])
+    }
+
+    /// The thumbnail texture already on the GPU, if loaded.
+    pub fn cached_texture(&self, p: &PathBuf) -> Option<gdk::Texture> {
+        self.imp().st.borrow().textures.get(p).cloned()
+    }
+
     pub fn focus_index(&self) -> usize {
         self.imp().st.borrow().focus
     }

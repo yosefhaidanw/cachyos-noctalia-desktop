@@ -3,8 +3,8 @@
 //! and runs the automatic changes (auto.rs) and wallpaper transitions (transition.rs).
 use crate::carousel::{Carousel, Item, View};
 use crate::library::{self, Wallpaper, COLORS};
-use crate::{auto, layouts, noctalia, paths, preview, settings, transition};
-use gtk::{gdk, glib, prelude::*};
+use crate::{auto, layouts, noctalia, paths, preview, settings, stage, transition};
+use gtk::{gdk, gio, glib, graphene, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -101,10 +101,21 @@ struct Ui {
     shown: RefCell<Vec<Wallpaper>>,
     layouts: RefCell<Option<layouts::Doc>>,
     indexing: RefCell<usize>,
+    backdrop: stage::Backdrop,
+    hero: stage::Hero,
+    me: RefCell<std::rc::Weak<Ui>>,
+    /// screen-size texture of the focused wallpaper (+ decode ms), prefetched while browsing
+    full: RefCell<Option<(PathBuf, gdk::Texture, f64)>>,
+    full_want: RefCell<Option<PathBuf>>,
+    /// card-grow in progress: bit 1 = animation done, bit 2 = full image ready
+    grow: std::cell::Cell<u8>,
+    growing: std::cell::Cell<bool>,
 }
 
+const GROW_MS: f64 = 680.0;
+
 const CSS: &str = r#"
-window.andalus { background-color: rgba(6,6,10,0.70); font-family: "Inter Display", "Inter", sans-serif; font-size: 15px; }
+window.andalus { background-color: transparent; font-family: "Inter Display", "Inter", sans-serif; font-size: 15px; }
 .andalus-root { background: none; }
 .andalus-bar { background-color: alpha(@window_bg_color, 0.94); border-radius: 22px; padding: 8px 12px;
                border: 1px solid alpha(@window_fg_color, 0.10); box-shadow: 0 12px 36px alpha(black, 0.5); }
@@ -245,7 +256,7 @@ impl Ui {
         let subtitle = gtk::Label::new(None);
         subtitle.add_css_class("andalus-sub");
         let hint = gtk::Label::new(Some(
-            "←  →  browse    Enter  apply & close    Space  apply    Tab  filter    G  grid    F  favorite    R  random    /  search    S  settings    Esc  close",
+            "←  →  browse    Enter  apply & close    Space  apply    P  peek (hold)    Tab  filter    G  grid    F  favorite    R  random    /  search    S  settings    Esc  close",
         ));
         hint.add_css_class("andalus-hint");
         hint.set_margin_top(10);
@@ -253,7 +264,15 @@ impl Ui {
         root.append(&title);
         root.append(&subtitle);
         root.append(&hint);
-        window.set_child(Some(&root));
+        // blurred focused wallpaper under the UI, the growing card / peek above it
+        let backdrop = stage::Backdrop::default();
+        let hero = stage::Hero::default();
+        hero.link(&root);
+        let stage_box = gtk::Overlay::new();
+        stage_box.set_child(Some(&backdrop));
+        stage_box.add_overlay(&root);
+        stage_box.add_overlay(&hero);
+        window.set_child(Some(&stage_box));
 
         let ui = Rc::new(Ui {
             window,
@@ -277,7 +296,15 @@ impl Ui {
             shown: RefCell::new(vec![]),
             layouts: RefCell::new(None),
             indexing: RefCell::new(0),
+            backdrop,
+            hero,
+            me: RefCell::new(std::rc::Weak::new()),
+            full: RefCell::new(None),
+            full_want: RefCell::new(None),
+            grow: std::cell::Cell::new(0),
+            growing: std::cell::Cell::new(false),
         });
+        *ui.me.borrow_mut() = Rc::downgrade(&ui);
         Ui::connect(&ui);
         ui
     }
@@ -340,6 +367,12 @@ impl Ui {
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let u = ui.clone();
         keys.connect_key_pressed(move |c, key, code, mods| u.on_key(latin_key(c, key, code, mods), mods));
+        let u = ui.clone();
+        keys.connect_key_released(move |c, key, code, mods| {
+            if latin_key(c, key, code, mods) == gdk::Key::p {
+                u.peek(false);
+            }
+        });
         ui.window.add_controller(keys);
 
         // mouse
@@ -390,6 +423,9 @@ impl Ui {
 
     fn on_key(&self, key: gdk::Key, mods: gdk::ModifierType) -> glib::Propagation {
         use gdk::Key;
+        if self.growing.get() {
+            return glib::Propagation::Stop;
+        }
         let in_search = self.search.has_focus() || self.search.focus_child().is_some();
         if in_search {
             return match key {
@@ -430,6 +466,7 @@ impl Ui {
                 self.cycle_filter(back)
             }
             Key::g => self.view_btn.set_active(!self.view_btn.is_active()),
+            Key::p => self.peek(true),
             Key::f => self.toggle_favorite(),
             Key::s => self.settings_btn.popup(),
             Key::r => {
@@ -564,6 +601,151 @@ impl Ui {
         if *self.mode.borrow() == Mode::Wallpapers {
             self.ui.borrow_mut().last = Some(PathBuf::from(&it.key));
         }
+        self.backdrop.show_image(it.thumb.clone());
+        if *self.mode.borrow() == Mode::Wallpapers {
+            self.prefetch(PathBuf::from(&it.key));
+        }
+    }
+
+    /// Decode the focused wallpaper at screen size once browsing pauses (for grow and peek).
+    fn prefetch(&self, p: PathBuf) {
+        if self.full.borrow().as_ref().is_some_and(|f| f.0 == p) || self.full_want.borrow().as_ref() == Some(&p) {
+            return;
+        }
+        self.full_want.replace(Some(p.clone()));
+        let Some(me) = self.me.borrow().upgrade() else { return };
+        glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
+            if me.full_want.borrow().as_ref() != Some(&p) {
+                return; // already browsing elsewhere
+            }
+            me.load_full(p, |_| {});
+        });
+    }
+
+    fn load_full(self: &Rc<Self>, p: PathBuf, then: impl FnOnce(bool) + 'static) {
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            let q = p.clone();
+            let res = gio::spawn_blocking(move || transition::screen_texture(&q)).await;
+            let Ok(Some((b, w, h, ms))) = res else {
+                then(false);
+                return;
+            };
+            if !me.window.is_visible() && !me.growing.get() {
+                return;
+            }
+            let tex = transition::make_texture(b, w, h);
+            me.full.replace(Some((p.clone(), tex.clone(), ms)));
+            if me.hero.mode() == stage::HeroMode::Peek && me.focused_path().as_ref() == Some(&p) {
+                me.hero.set_texture(tex);
+            }
+            then(true);
+        });
+    }
+
+    fn focused_path(&self) -> Option<PathBuf> {
+        (*self.mode.borrow() == Mode::Wallpapers).then(|| self.carousel.focused().map(|i| PathBuf::from(i.key))).flatten()
+    }
+
+    /// The best texture for the focused wallpaper available right now: full size, else the card's.
+    fn best_texture(&self) -> Option<gdk::Texture> {
+        let p = self.focused_path()?;
+        if let Some((fp, t, _)) = self.full.borrow().as_ref() {
+            if *fp == p {
+                return Some(t.clone());
+            }
+        }
+        let thumb = self.carousel.focused()?.thumb?;
+        self.carousel.cached_texture(&thumb)
+    }
+
+    /// Hold P: the focused wallpaper full screen, without applying it.
+    fn peek(&self, on: bool) {
+        use stage::HeroMode;
+        if self.growing.get() {
+            return;
+        }
+        if on {
+            if self.hero.mode() == HeroMode::Peek {
+                return; // key repeat
+            }
+            let Some(t) = self.best_texture() else { return };
+            self.hero.run(HeroMode::Peek, Some(t), 220.0, false, || {});
+        } else if self.hero.mode() == HeroMode::Peek {
+            let h = self.hero.clone();
+            self.hero.run(HeroMode::Peek, None, 220.0, true, move || h.reset());
+        }
+    }
+
+    /// Enter on a wallpaper: the card grows into the full-screen wallpaper, then hands over to
+    /// the bottom-layer surface (transition::cover), which switches the real wallpaper under it.
+    fn grow_apply(self: &Rc<Self>, it: &Item) -> bool {
+        let path = PathBuf::from(&it.key);
+        let Some(mut shape) = self.carousel.focused_shape() else { return false };
+        let Some(start) = self.best_texture() else { return false };
+        let Some(off) = self.carousel.compute_point(&self.hero, &graphene::Point::new(0.0, 0.0)) else { return false };
+        shape[0] += off.x() as f64;
+        shape[1] += off.y() as f64;
+        self.growing.set(true);
+        self.grow.set(0);
+        let me = self.clone();
+        let p = path.clone();
+        self.hero.run(stage::HeroMode::Grow(shape), Some(start), GROW_MS, false, move || me.grow_step(&p, 1));
+        let have_full = self.full.borrow().as_ref().is_some_and(|f| f.0 == path);
+        if have_full {
+            self.grow_step(&path, 2);
+        } else {
+            let me = self.clone();
+            let p = path.clone();
+            self.load_full(path, move |ok| {
+                if !ok {
+                    // undecodable: plain change
+                    if let Some(app) = me.window.application() {
+                        transition::play(&app, p.clone(), || {});
+                    }
+                    me.hide();
+                    return;
+                }
+                if let Some((_, t, _)) = me.full.borrow().as_ref() {
+                    me.hero.set_texture(t.clone());
+                }
+                me.grow_step(&p, 2);
+            });
+        }
+        true
+    }
+
+    fn grow_step(self: &Rc<Self>, path: &PathBuf, bit: u8) {
+        if !self.growing.get() {
+            return;
+        }
+        self.grow.set(self.grow.get() | bit);
+        if self.grow.get() != 3 {
+            return;
+        }
+        let Some((_, tex, ms)) = self.full.borrow().clone() else { return };
+        let Some(app) = self.window.application() else { return };
+        let me = self.clone();
+        transition::cover(&app, path.clone(), tex, ms, move || me.fade_out_hide());
+    }
+
+    /// The bottom-layer copy is on screen: fade the picker away, revealing the windows over it.
+    fn fade_out_hide(self: &Rc<Self>) {
+        let me = self.clone();
+        let start = std::cell::Cell::new(0i64);
+        self.window.add_tick_callback(move |w, clock| {
+            let now = clock.frame_time();
+            if start.get() == 0 {
+                start.set(now);
+            }
+            let t = ((now - start.get()) as f64 / 260_000.0).min(1.0);
+            w.set_opacity(1.0 - t * t * (3.0 - 2.0 * t));
+            if t >= 1.0 {
+                me.hide();
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::Continue
+        });
     }
 
     fn apply(&self, close: bool) {
@@ -572,6 +754,13 @@ impl Ui {
             Mode::Wallpapers => {
                 let p = PathBuf::from(&it.key);
                 save_ui_state(&self.ui.borrow());
+                if close && settings::load().transition != "off" {
+                    if let Some(me) = self.me.borrow().upgrade() {
+                        if me.grow_apply(&it) {
+                            return;
+                        }
+                    }
+                }
                 if let Some(app) = self.window.application() {
                     transition::play(&app, p, || {});
                 }
@@ -593,6 +782,13 @@ impl Ui {
         save_ui_state(&self.ui.borrow());
         self.window.set_visible(false);
         self.carousel.drop_textures();
+        // reset the stage for the next open and free the big textures
+        self.growing.set(false);
+        self.hero.reset();
+        self.backdrop.clear();
+        self.window.set_opacity(1.0);
+        self.full.replace(None);
+        self.full_want.replace(None);
     }
 
     fn show(self: &Rc<Self>, mode: Mode) {
@@ -668,6 +864,19 @@ impl Ui {
         self.set_mode(mode);
         self.window.present();
         self.carousel.grab_focus();
+        // test hook (screenshots of the animations): ANDALUS_DEMO=grow|peek on the resident instance
+        if let Ok(demo) = std::env::var("ANDALUS_DEMO") {
+            let me = self.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || match demo.as_str() {
+                "grow" => me.apply(true),
+                "peek" => {
+                    me.peek(true);
+                    let me2 = me.clone();
+                    glib::timeout_add_local_once(std::time::Duration::from_millis(1400), move || me2.peek(false));
+                }
+                _ => {}
+            });
+        }
     }
 }
 

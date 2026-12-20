@@ -39,10 +39,13 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
   widgets). Eight **desktop layouts** are picked in **Andalus Studio** with **Win+Alt+L** (cards
   show each layout over the current wallpaper): Clean, Lock Screen (date over a big Inter Display
   clock, labelled CPU/GPU/RAM/VRAM pills, glass calendar, media player), ClearClock, Mond,
-  Stretched, Music (huge audio ring rising from the bottom edge), Quran, Dashboard — full
+  Stretched (hand-signed Smooch clock with depth), Music (calm pulse line and mist wave that move with the audio), Quran, Dashboard — full
   definition, plugins and review in `docs/09-andalus-studio.md`.
-- Wallpaper changes are animated by Andalus Studio (random effect each time) and can happen
-  automatically (timer / login / after sleep / on lock) — settings: `s` in the picker.
+- Wallpaper changes are animated by Andalus Studio (random effect each time; Enter in the picker
+  makes the card grow into the wallpaper; hold P to peek) and can happen automatically (timer /
+  login / after sleep / after locking) — settings: `s` in the picker.
+- Lock screen: KDE's, restyled ("Andalus": Mond clock, glass password field, desktop wallpaper)
+  via a lock-screen-only shell package selected in KWin's environment — `docs/09-andalus-studio.md`.
   Edit by hand: **Win+Alt+E** (toggles the editor; `noctalia msg desktop-widgets-toggle-edit`).
   Positions are for 2560x1440 output DP-3 — adapt `output`/`cx`/`cy` on another monitor.
 - Templates: builtin ghostty, gtk3, gtk4; community starship.

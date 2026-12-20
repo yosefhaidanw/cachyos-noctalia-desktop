@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Description": "Andalus lock screen: KDE's lock screen with the Mond clock and a restyled password field. Only the lock screen uses it (PLASMA_DEFAULT_SHELL in KWin's environment); everything else falls back to org.kde.plasma.desktop.",
+        "Id": "org.kde.plasma.desktop.andalus",
+        "License": "GPL-2.0+",
+        "Name": "Andalus lock screen",
+        "Version": "6.8.4"
+    },
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-FallbackPackage": "org.kde.plasma.desktop"
+}

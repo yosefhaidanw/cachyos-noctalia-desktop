@@ -205,60 +205,81 @@ time_character = "-"
 [[layout]]
 id = "stretched"
 name = "Stretched"
-description = "A giant, thin compressed clock across the screen, date underneath"
+description = "A giant hand-signed clock with soft depth, the date in a fine serif underneath"
 icon = "preferences-system-time"
+
+# depth: the same clock, dark and offset, drawn first (under the main one)
+[[layout.widget]]
+id = "time-depth"
+type = "clock"
+cx = 1293
+cy = 616
+w = 2500
+h = 1400
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "#00000070", font_family = "Smooch", shadow = false }
 
 [[layout.widget]]
 id = "time"
 type = "clock"
 cx = 1280
-cy = 590
-w = 2300
-h = 1000
-settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "primary", font_family = "Fira Sans Compressed ExtraLight", shadow = true }
+cy = 600
+w = 2500
+h = 1400
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "#F6EFE4", font_family = "Smooch", shadow = false }
 
 [[layout.widget]]
 id = "date"
 cx = 1280
 type = "clock"
-cy = 1000
-w = 1100
-h = 72
-settings = { background = false, clock_style = "digital", format = "{:%A  ·  %d %B %Y}", color = "on_surface", font_family = "Fira Sans Compressed Light", shadow = true }
+cy = 1010
+w = 1000
+h = 64
+settings = { background = false, clock_style = "digital", format = "{:%A   ·   %d %B %Y}", color = "#F6EFE4", font_family = "Noto Serif Display Light", shadow = true }
 
 # ─────────────────────────────────────────────────────────────── 6. Music
 [[layout]]
 id = "music"
 name = "Music"
-description = "A huge audio-reactive ring rising from the bottom edge, clock inside"
+description = "Calm and audio-reactive: a pulse line under the clock and a mist wave along the bottom edge"
 icon = "audio-x-generic"
 
+# a translucent wave along the whole bottom edge, rising with the music (hidden when silent)
 [[layout.widget]]
-id = "rings"
-type = "fancy_audio_visualizer"
+id = "mist"
+type = "audio_visualizer"
 cx = 1280
-cy = 1440
-w = 3600
-h = 3600
-settings = { visualization_mode = "bars_rings", sensitivity = 1.6, rotation_speed = 0.12, bar_width = 0.45, ring_opacity = 0.85, inner_diameter = 1.0, bloom_intensity = 0.8, fade_when_idle = false }
+cy = 1300
+w = 2560
+h = 280
+settings = { background = false, show_wave = true, mirrored = true, show_when_idle = false, color_1 = "#FFFFFF33", color_2 = "#FFFFFF1A" }
 
 [[layout.widget]]
 id = "time"
 type = "clock"
 cx = 1280
-cy = 1060
-w = 760
-h = 260
-settings = { background = false, clock_style = "digital", format = "{:%H:%M}", font_family = "Inter Display", shadow = true }
+cy = 560
+w = 900
+h = 300
+settings = { background = false, clock_style = "digital", format = "{:%H:%M}", color = "#F4F1EC", font_family = "Inter Display ExtraLight", shadow = true }
 
 [[layout.widget]]
 id = "date"
 type = "clock"
 cx = 1280
-cy = 1215
-w = 600
-h = 56
-settings = { background = false, clock_style = "digital", format = "{:%A  ·  %d %B}", color = "primary", font_family = "Inter Display", shadow = true }
+cy = 735
+w = 640
+h = 50
+settings = { background = false, clock_style = "digital", format = "{:%A   ·   %d %B}", color = "primary", font_family = "Inter Display Light", shadow = true }
+
+# a thin pulse line under the date: centred, mirrored bars that beat with the music
+[[layout.widget]]
+id = "pulse"
+type = "audio_visualizer"
+cx = 1280
+cy = 840
+w = 1000
+h = 90
+settings = { background = false, show_wave = false, bands = 48, mirrored = true, centered = true, show_when_idle = false, color_1 = "#FFFFFF8C", color_2 = "#FFFFFF33" }
 
 [[layout.widget]]
 id = "media"

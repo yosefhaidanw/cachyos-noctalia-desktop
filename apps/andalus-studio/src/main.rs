@@ -16,6 +16,7 @@ mod paths;
 mod auto;
 mod preview;
 mod settings;
+mod stage;
 mod transition;
 
 use std::path::PathBuf;
