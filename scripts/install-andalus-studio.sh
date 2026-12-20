@@ -2,7 +2,8 @@
 # Andalus Studio: build the Rust app (apps/andalus-studio), install it with its launchers, systemd user unit,
 # layouts and their widget overlays, fit the layouts to this monitor, enable the reviewed Noctalia
 # plugins once, index the wallpaper library and apply the default layout (Clean).
-# Needs: rust gtk4 gtk4-layer-shell pipewire-audio (sudo pacman -S --needed rust gtk4 gtk4-layer-shell pipewire-audio), Noctalia running.
+# Needs: sudo pacman -S --needed base-devel rust gtk4 gtk4-layer-shell pipewire-audio inter-font noto-fonts
+# Optional: Noctalia (desktop layouts and widgets), libnotify. Works on layer-shell compositors (KDE, Hyprland, Sway, niri).
 # Run as the desktop user, NOT root. Then: python3 scripts/apply-shortcuts.py (Win+Alt+W / Win+Alt+L).
 # See docs/09-andalus-studio.md.
 set -euo pipefail
@@ -10,6 +11,12 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 bk="$HOME/Backups/andalus-studio-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$bk"
 
 command -v cargo >/dev/null || { echo "missing: cargo (sudo pacman -S rust)"; exit 1; }
+command -v pkg-config >/dev/null && command -v cc >/dev/null || { echo "missing: base-devel (sudo pacman -S --needed base-devel)"; exit 1; }
+command -v python3 >/dev/null || { echo "missing: python (sudo pacman -S python)"; exit 1; }
+for f in "Inter" "Noto Serif Display"; do
+  fc-list | grep -q "$f" || echo "  note: font '$f' not found (sudo pacman -S inter-font noto-fonts); text falls back to another font"
+done
+case "${XDG_CURRENT_DESKTOP:-}" in *GNOME*) echo "GNOME has no layer-shell: Andalus Studio cannot run there"; exit 1;; esac
 pkg-config --exists gtk4-layer-shell-0 || { echo "missing: gtk4-layer-shell (sudo pacman -S gtk4-layer-shell)"; exit 1; }
 # Noctalia is optional: without it you get the wallpaper picker and transitions (set through KDE
 # Plasma or swww); the desktop layouts need Noctalia's desktop widgets.
@@ -39,25 +46,8 @@ mkdir -p "$HOME/.local/share/andalus-studio/overlays"
 install -m644 "$here"/dotfiles/.local/share/andalus-studio/overlays/*.png "$HOME/.local/share/andalus-studio/overlays/"
 # (other monitor size or widget look? re-capture them: python3 scripts/capture-layout-previews.py)
 
-# 3. Fit the layouts to this machine's primary output (connector + logical size)
-[ $noc = 1 ] && python3 -I - "$lay" <<'EOF'
-import json, re, subprocess, sys
-p = sys.argv[1]
-try:
-    outs = json.loads(subprocess.run(["kscreen-doctor", "-j"], capture_output=True, text=True).stdout)["outputs"]
-except Exception:
-    sys.exit("kscreen-doctor failed; edit output/width/height in " + p + " by hand")
-o = sorted((o for o in outs if o.get("enabled")), key=lambda o: o.get("priority", 99))[0]
-m = next(x for x in o["modes"] if x["id"] == o["currentModeId"])["size"]
-s = float(o.get("scale") or 1)
-w, h = round(m["width"] / s), round(m["height"] / s)
-t = open(p).read()
-t = re.sub(r'(?m)^output = ".*"$', f'output = "{o["name"]}"', t, count=1)
-t = re.sub(r"(?m)^width = \d+$", f"width = {w}", t, count=1)
-t = re.sub(r"(?m)^height = \d+$", f"height = {h}", t, count=1)
-open(p, "w").write(t)
-print(f"layouts fitted to {o['name']} {w}x{h}")
-EOF
+# 3. The layouts fit themselves to the first monitor (`output = "auto"`, width/height 0 in
+#    layouts.toml): nothing to do here. Set a connector there by hand for another monitor.
 
 # 4. Plugins the layouts use (code-reviewed, docs/09). Enable each once so Noctalia downloads and
 #    exports it; applying a layout then turns the on-demand ones off again.
@@ -70,9 +60,10 @@ unchanged() {  # 0 = same as reviewed, 1 = changed, 2 = cannot tell yet (source 
   git -C "$repo" cat-file -e "$reviewed^{commit}" 2>/dev/null || return 1
   git -C "$repo" diff --quiet "$reviewed" HEAD -- "$1"
 }
-[ $noc = 1 ] && for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor; do
+[ $noc = 1 ] || echo "  (no Noctalia: skipping the layout plugins)"
+[ $noc = 0 ] || for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor; do
   d=${p#*/}
-  unchanged "$d"; st=$?
+  st=0; unchanged "$d" || st=$?   # (set -e: a bare non-zero status would end the script)
   if [ $st = 1 ]; then
     echo "  SKIPPED $p: changed since review. Read: git -C $repo diff $reviewed HEAD -- $d"
     continue
@@ -111,7 +102,7 @@ fi
 cp "$HOME/.local/state/noctalia/settings.toml" "$bk/" 2>/dev/null || true
 "$HOME/.local/bin/andalus-studio" index
 sleep 2
-[ $noc = 1 ] && "$HOME/.local/bin/andalus-studio" layout set clean
+if [ $noc = 1 ]; then "$HOME/.local/bin/andalus-studio" layout set clean || echo "  warning: could not apply the Clean layout"; fi
 systemctl --user daemon-reload
 systemctl --user enable andalus-studio.service >/dev/null 2>&1
 systemctl --user restart andalus-studio.service

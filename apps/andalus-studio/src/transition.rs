@@ -338,6 +338,8 @@ fn pick_kind(setting: &str) -> Option<usize> {
 }
 
 thread_local!(static RUNNING: RefCell<Option<gtk::Window>> = const { RefCell::new(None) });
+// bumped by every new transition: a cancelled one's watchdog must not set its (older) wallpaper
+thread_local!(static GEN: Cell<u64> = const { Cell::new(0) });
 
 /// A new change while one is still animating: drop the old surface (its wallpaper was set).
 fn cancel_running() {
@@ -367,6 +369,7 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
     eprintln!("andalus-studio: wallpaper -> {} (transition {:?})", new.display(), kind.map(|k| KINDS[k].0));
     let old = noctalia::current_wallpaper().map(PathBuf::from);
     if kind.is_none() || locked() || old.as_deref() == Some(new.as_path()) {
+        GEN.with(|g| g.set(g.get() + 1)); // an animation still running must not switch after this
         std::thread::spawn(move || {
             noctalia::set_wallpaper(&new);
         });
@@ -481,9 +484,16 @@ fn show(
         // switch and finish are shared with watchdog timers: if the compositor stops sending
         // frames (surface fully covered by windows), the wallpaper still changes on time
         let switched = Rc::new(Cell::new(false));
+        let gen = GEN.with(|g| {
+            g.set(g.get() + 1);
+            g.get()
+        });
         let switch = {
             let switched = switched.clone();
             move || {
+                if GEN.with(|g| g.get()) != gen {
+                    return; // superseded by a newer change
+                }
                 if !switched.replace(true) {
                     let p = new.clone();
                     std::thread::spawn(move || {

@@ -1,13 +1,14 @@
 # Desktop layouts for Andalus Studio (Win+Alt+L; CLI: andalus-studio layout next|prev|set <id>).
 # Coordinates are centers (cx, cy) and box sizes (w, h) designed for 2560x1440; they are scaled to
-# width/height below. Set `output` to your monitor connector (kscreen-doctor -o).
+# width/height below. `output = "auto"` uses the first monitor (its connector and logical size);
+# or set a connector (e.g. "DP-3"; list them with kscreen-doctor -o / hyprctl monitors) and its size.
 # Widget types: Noctalia built-ins (clock, calendar, sysmon, button, media_player, label,
 # audio_visualizer, fancy_audio_visualizer, sticker, weather, volume) or plugin entries
 # "<author>/<plugin>:<entry>". A layout's `plugins = [...]` are enabled only while it is shown
 # (they are enabled/disabled on switch).
-output = "DP-3"
-width = 2560
-height = 1440
+output = "auto"
+width = 0      # 0 = the monitor's logical size
+height = 0
 
 # ─────────────────────────────────────────────────────────────── 1. Clean
 [[layout]]

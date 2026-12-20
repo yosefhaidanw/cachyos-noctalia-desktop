@@ -70,12 +70,29 @@ pub fn load() -> Result<Doc, String> {
     if layouts.is_empty() {
         return Err(format!("no [[layout]] in {}", p.display()));
     }
+    // `output = "auto"` (or missing) and `width`/`height` = 0 (or missing): the first monitor
+    let output = root.get("output").and_then(|v| v.as_str()).unwrap_or("auto").to_string();
+    let width = root.get("width").map(|v| num(Some(v))).filter(|w| *w > 0.0);
+    let height = root.get("height").map(|v| num(Some(v))).filter(|h| *h > 0.0);
+    let auto = (output == "auto" || width.is_none() || height.is_none()).then(primary_output).flatten();
     Ok(Doc {
-        output: root.get("output").and_then(|v| v.as_str()).unwrap_or("DP-3").to_string(),
-        width: root.get("width").map(|v| num(Some(v))).filter(|w| *w > 0.0).unwrap_or(DESIGN_W),
-        height: root.get("height").map(|v| num(Some(v))).filter(|h| *h > 0.0).unwrap_or(DESIGN_H),
+        output: if output == "auto" { auto.as_ref().map_or("DP-1".into(), |a| a.0.clone()) } else { output },
+        width: width.or(auto.as_ref().map(|a| a.1)).unwrap_or(DESIGN_W),
+        height: height.or(auto.as_ref().map(|a| a.2)).unwrap_or(DESIGN_H),
         layouts,
     })
+}
+
+/// Connector and logical size of the first monitor (GDK lists the compositor's outputs in order).
+fn primary_output() -> Option<(String, f64, f64)> {
+    use gtk::prelude::*;
+    if !gtk::is_initialized_main_thread() {
+        gtk::init().ok()?;
+    }
+    let mons = gtk::gdk::Display::default()?.monitors();
+    let m = mons.item(0)?.downcast::<gtk::gdk::Monitor>().ok()?;
+    let g = m.geometry();
+    Some((m.connector()?.to_string(), g.width() as f64, g.height() as f64))
 }
 
 pub fn current() -> String {

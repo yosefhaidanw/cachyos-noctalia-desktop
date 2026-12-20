@@ -302,7 +302,9 @@ Robustness:
 - Each write is staged next to the file, checked with `noctalia config validate`, then renamed
   over it atomically. If validation fails, nothing changes.
 - Coordinates in `layouts.toml` are centres (`cx`, `cy`) and boxes (`w`, `h`) on a 2560x1440
-  canvas, scaled to `width`/`height` at the top of the file.
+  canvas, scaled to `width`/`height` at the top of the file. `output = "auto"` and
+  `width`/`height = 0` (the defaults) take the first monitor's connector and logical size from
+  GTK, so the same file works on any machine; set a connector (e.g. `"DP-3"`) for another monitor.
 - Widget ids are reused across layouts (`time`, `date`, `media`), so Noctalia keeps widget
   instances where it can.
 

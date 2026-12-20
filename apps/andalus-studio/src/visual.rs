@@ -325,9 +325,15 @@ impl Visual {
             if go {
                 glib::ControlFlow::Continue
             } else {
-                w.imp().st.borrow_mut().ticking = false;
-                // idle: stop capturing audio too
-                w.imp().audio.replace(None);
+                let active = {
+                    let mut st = w.imp().st.borrow_mut();
+                    st.ticking = false;
+                    st.active
+                };
+                // idle: stop capturing audio too (kept while a player is active but quiet)
+                if !active {
+                    w.imp().audio.replace(None);
+                }
                 glib::ControlFlow::Break
             }
         });
@@ -388,7 +394,9 @@ impl Visual {
         for c in 0..3 {
             st.color[c] = st.color_from[c] + (st.color_to[c] - st.color_from[c]) * e;
         }
-        st.active || lv > 0.0 || self.imp().glass.borrow().animating(now)
+        // a player that says "Playing" but is silent (muted tab, paused stream) does not keep the
+        // frame clock running: the 1.2 s poll restarts the tick and sound brings it back
+        playing || lv > 0.0 || self.imp().glass.borrow().animating(now)
     }
 
     /// Mirrored rounded bars (bass in the middle), a faint reflection under the baseline and

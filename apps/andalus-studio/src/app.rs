@@ -473,7 +473,19 @@ impl Ui {
         if self.growing.get() {
             return glib::Propagation::Stop;
         }
+        // the settings popover (folder field, dropdowns) or any other text field keeps its keys
+        let popover_open = self.settings_btn.popover().is_some_and(|p| p.is_visible());
         let in_search = self.search.has_focus() || self.search.focus_child().is_some();
+        let in_text = gtk::prelude::GtkWindowExt::focus(&self.window)
+            .is_some_and(|f| f.is::<gtk::Text>() || f.is::<gtk::Editable>() || f.ancestor(gtk::Popover::static_type()).is_some());
+        if popover_open || (in_text && !in_search) {
+            if key == Key::Escape && popover_open {
+                self.settings_btn.popdown();
+                self.carousel.grab_focus();
+                return glib::Propagation::Stop;
+            }
+            return glib::Propagation::Proceed;
+        }
         if in_search {
             return match key {
                 Key::Escape => {
@@ -834,6 +846,13 @@ impl Ui {
             self.hide();
         } else {
             self.subtitle.set_text(if *self.mode.borrow() == Mode::Layouts { "Applying…" } else { "Applied" });
+            // the layout switch runs in the background (Noctalia reloads its widgets in ~1 s)
+            let sub = self.subtitle.downgrade();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(1600), move || {
+                if let Some(s) = sub.upgrade().filter(|s| s.text() == "Applying…") {
+                    s.set_text("Applied");
+                }
+            });
         }
     }
 
@@ -848,6 +867,15 @@ impl Ui {
         self.window.set_opacity(1.0);
         self.full.replace(None);
         self.full_want.replace(None);
+        // decoded full-size images leave the heap at its high-water mark: give it back once the
+        // textures are gone (glibc)
+        glib::timeout_add_local_once(std::time::Duration::from_millis(1500), || {
+            extern "C" {
+                fn malloc_trim(pad: usize) -> i32;
+            }
+            // SAFETY: glibc's malloc_trim only releases free heap pages
+            unsafe { malloc_trim(0) };
+        });
     }
 
     fn show(self: &Rc<Self>, mode: Mode) {
@@ -1161,6 +1189,11 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
                 transition::play(app, PathBuf::from(p), move || drop(hold));
             }
             return glib::ExitCode::SUCCESS;
+        }
+        if !gtk4_layer_shell::is_supported() {
+            eprintln!("andalus-studio: this compositor has no wlr-layer-shell (GNOME?); it needs KDE Plasma, Hyprland, Sway, niri…");
+            crate::noctalia::notify("dialog-error", "Andalus Studio", "This desktop has no layer-shell support (needed for the full-screen picker).");
+            return glib::ExitCode::FAILURE;
         }
         if first.replace(false) {
             // stay resident after the window hides: the next shortcut press opens instantly
