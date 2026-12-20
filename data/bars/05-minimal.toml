@@ -1,0 +1,32 @@
+# Andalus bar preset: Minimal
+# Slim solid top strip: workspaces left, date/time center, essentials right. No capsules, no shadow.
+[bar]
+order = ["minimal"]
+
+[bar.minimal]
+position = "top"
+thickness = 30
+scale = 1.0
+margin_edge = 0
+margin_ends = 0
+radius = 0
+concave_edge_corners = true
+padding = 12
+widget_spacing = 12
+background_opacity = 0.92
+compositor_blur = false
+border_width = 0
+shadow = false
+capsule = false
+font_weight = 500
+auto_hide = false
+reserve_space = true
+start  = ["min-ws"]
+center = ["clock"]
+end    = ["tray", "keyboard_layout", "network", "volume", "control-center"]
+
+[widget.min-ws]
+type = "workspaces"
+style = "minimal"
+label_source = "id"
+hide_when_empty = false

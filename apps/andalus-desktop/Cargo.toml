@@ -1,8 +1,8 @@
 [package]
-name = "andalus-studio"
-version = "0.3.0"
+name = "andalus-desktop"
+version = "0.4.0"
 edition = "2021"
-description = "Wallpaper carousel and desktop-layout switcher for KDE Plasma + Noctalia"
+description = "Wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia (part of Andalus Studio)"
 license = "MIT"
 
 [dependencies]
@@ -14,10 +14,3 @@ rustfft = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
-
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 1
-strip = true
-panic = "abort"

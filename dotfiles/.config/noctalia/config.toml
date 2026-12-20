@@ -151,10 +151,10 @@ label_min_width = 34
 [widget.sysmon.actions]
 left = "exec missioncenter"
 
-# One wallpaper picker: the bar button opens Andalus Studio (transitions, filters, lock-screen sync)
+# One wallpaper picker: the bar button opens Andalus Desktop (transitions, filters, lock-screen sync)
 [widget.wallpaper.actions]
-left = "exec andalus-studio wallpapers"
-right = "exec andalus-studio layouts"
+left = "exec andalus-desktop wallpapers"
+right = "exec andalus-desktop layouts"
 
 # No "Nothing Playing" placeholder: the media widget appears only when something plays
 [widget.media]
@@ -181,6 +181,6 @@ group_by_app = true
 show_app_name = true
 
 [plugins]
-# Community plugins were code-reviewed at a fixed revision (docs/09-andalus-studio.md):
+# Community plugins were code-reviewed at a fixed revision (docs/09-andalus-desktop.md):
 # only the official source updates in the background. Update community by hand after review.
 auto_update = "official"

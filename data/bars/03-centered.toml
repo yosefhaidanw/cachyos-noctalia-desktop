@@ -1,0 +1,49 @@
+# Andalus bar preset: Centered (Windows 11 style)
+# Flat full-width 48 px bar on the bottom edge; Start + apps centered; two-line clock on the right.
+[bar]
+order = ["centered"]
+
+[bar.centered]
+position = "bottom"
+thickness = 48
+scale = 1.1
+margin_edge = 0
+margin_ends = 0
+radius = 0
+concave_edge_corners = false
+padding = 12
+widget_spacing = 4
+background_opacity = 0.85
+compositor_blur = true
+border = "outline_variant"
+border_width = 1
+shadow = false
+capsule = false
+font_weight = 500
+font_scale = 0.9
+auto_hide = false
+reserve_space = true
+start  = ["sysmon", "media"]       # (Windows shows weather here; Noctalia's needs a location set up)
+center = ["win-start", "taskbar"]
+end    = ["tray", "keyboard_layout", "group:win-quick", "win-clock", "notifications"]
+
+# Quick-settings cluster (like the Win11 network/volume button)
+[[bar.centered.capsule_group]]
+id = "win-quick"
+members = ["network", "bluetooth", "volume"]
+fill = "surface_container_high"
+opacity = 0.35
+padding = 8
+
+[widget.win-start]
+type = "launcher"
+glyph = "layout-grid"
+
+[widget.win-clock]
+type = "clock"
+format = "{:%H:%M}\n{:%d/%m/%Y}"
+tooltip_format = "{:%A, %d %B %Y}"
+
+[widget.win-clock.actions]
+left = "panel-toggle control-center calendar"
+right = "panel-toggle control-center notifications"

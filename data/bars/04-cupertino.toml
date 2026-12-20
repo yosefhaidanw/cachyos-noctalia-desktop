@@ -1,0 +1,66 @@
+# Andalus bar preset: Cupertino (macOS style)
+# Thin translucent top menu bar + Noctalia's native magnifying dock at the bottom.
+# NOTE: this preset also owns the [dock] table (every other preset sets [dock] enabled = false).
+[bar]
+order = ["menubar"]
+
+[bar.menubar]
+position = "top"
+thickness = 32
+scale = 1.0
+margin_edge = 0
+margin_ends = 0
+radius = 0
+concave_edge_corners = false
+padding = 14
+widget_spacing = 10
+background_opacity = 0.55
+compositor_blur = true
+border_width = 0
+shadow = false
+capsule = false
+font_weight = 600
+auto_hide = false
+reserve_space = true
+start  = ["mac-menu", "mac-app"]
+center = []
+end    = ["media", "tray", "sysmon", "keyboard_layout", "network", "bluetooth", "volume", "control-center", "mac-clock"]
+
+[widget.mac-menu]
+type = "launcher"
+glyph = "command"
+
+[widget.mac-app]
+type = "active_window"
+display = "text_only"
+max_length = 320
+
+[widget.mac-clock]
+type = "clock"
+format = "{:%a %d %b  %H:%M}"
+tooltip_format = "{:%A, %d %B %Y}"
+
+[widget.mac-clock.actions]
+left = "panel-toggle control-center calendar"
+right = "panel-toggle control-center notifications"
+
+[dock]
+enabled = true
+position = "bottom"
+margin_edge = 8
+icon_size = 52
+item_spacing = 8
+main_axis_padding = 14
+cross_axis_padding = 8
+radius = 22
+background_opacity = 0.6
+compositor_blur = true
+border = "outline_variant"
+border_width = 1
+shadow = true
+magnification = true
+magnification_scale = 1.5
+show_dots = true
+launcher_position = "start"
+auto_hide = true
+reserve_space = false

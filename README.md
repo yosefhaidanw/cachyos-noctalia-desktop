@@ -23,7 +23,7 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/06-fortnite-eac-optional.md` | Fortnite / EAC Linux v2 on CachyOS (eac-setup, bootloader matrix, GIGABYTE notes) |
 | `docs/07-windows-side.md` | Windows Bluetooth + Fast Startup steps (done by the user in Windows) |
 | `docs/08-dual-boot-stability.md` | Secure Boot surprises, disappearing disks, Bluetooth pairing in dual boot |
-| `docs/09-andalus-studio.md` | **Andalus Studio** (own Rust app): slanted wallpaper carousel on Win+Alt+W, eight desktop-widget layouts on Win+Alt+L (previewed over your wallpaper), animated wallpaper transitions, automatic changes, reviewed plugins |
+| `docs/09-andalus-desktop.md` | **Andalus Desktop** (own Rust app): slanted wallpaper carousel on Win+Alt+W, eight desktop-widget layouts on Win+Alt+L (previewed over your wallpaper), six taskbar styles on Win+Alt+B, animated wallpaper transitions, automatic changes, reviewed plugins |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |
@@ -44,7 +44,7 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `apply-icon-overrides.sh` | no | Windows 11 Explorer / Fluent icons layered on klassy-dark |
 | `download-wallpapers.sh` | no | 13-category wallpaper library (~1.2 GB) |
 | `verify.sh` | no | read-only pass/fail checklist of the finished desktop |
-| `install-andalus-studio.sh` | no | build + install Andalus Studio (`apps/andalus-studio`), the 8 layouts and their overlays, plugins, the wallpaper index |
+| `install-andalus-desktop.sh` | no | build + install Andalus Desktop (`apps/andalus-desktop`), the 8 layouts and their overlays, the taskbar previews, plugins, the wallpaper index |
 | `capture-layout-previews.py` | no | re-capture each layout as a transparent overlay (after editing a layout / other monitor) |
 
 ## Third-party sources

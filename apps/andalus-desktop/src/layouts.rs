@@ -239,7 +239,7 @@ fn write_settings(doc: &Doc, l: &Layout) -> Result<(), String> {
             }
         }
     }
-    let staged = path.with_file_name(format!(".settings.toml.andalus-studio.{}", std::process::id()));
+    let staged = path.with_file_name(format!(".settings.toml.andalus-desktop.{}", std::process::id()));
     fs::write(&staged, &text).map_err(|e| e.to_string())?;
     if !noctalia::validate(&staged) {
         let _ = fs::remove_file(&staged);

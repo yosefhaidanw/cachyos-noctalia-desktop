@@ -27,8 +27,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "andalus-studio"
-version = "0.3.0"
+name = "andalus-desktop"
+version = "0.4.0"
 dependencies = [
  "gtk4",
  "gtk4-layer-shell",

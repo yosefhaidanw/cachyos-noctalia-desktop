@@ -1,11 +1,11 @@
 [Unit]
-Description=Andalus Studio (wallpaper picker, transitions, automatic changes)
-Documentation=file://%h/Projects/cachyos-noctalia-desktop/docs/09-andalus-studio.md
+Description=Andalus Desktop (wallpaper picker, transitions, automatic changes)
+Documentation=file://%h/Projects/cachyos-noctalia-desktop/docs/09-andalus-desktop.md
 PartOf=graphical-session.target
 After=graphical-session.target noctalia.service
 
 [Service]
-ExecStart=%h/.local/bin/andalus-studio --daemon
+ExecStart=%h/.local/bin/andalus-desktop --daemon
 Restart=on-failure
 RestartSec=2
 

@@ -366,7 +366,7 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
     let st = settings::load();
     settings::touch("wall");
     let kind = pick_kind(&st.transition);
-    eprintln!("andalus-studio: wallpaper -> {} (transition {:?})", new.display(), kind.map(|k| KINDS[k].0));
+    eprintln!("andalus-desktop: wallpaper -> {} (transition {:?})", new.display(), kind.map(|k| KINDS[k].0));
     let old = noctalia::current_wallpaper().map(PathBuf::from);
     if kind.is_none() || locked() || old.as_deref() == Some(new.as_path()) {
         GEN.with(|g| g.set(g.get() + 1)); // an animation still running must not switch after this
@@ -408,7 +408,7 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
 /// it and fade it out when Plasma is done.
 pub fn cover(app: &gtk::Application, new: PathBuf, tex: gdk::Texture, dec_ms: f64, ready: impl FnOnce() + 'static) {
     settings::touch("wall");
-    eprintln!("andalus-studio: wallpaper -> {} (grow from card)", new.display());
+    eprintln!("andalus-desktop: wallpaper -> {} (grow from card)", new.display());
     let hold = app.hold();
     show(app.clone(), new, None, tex, None, 0.0, dec_ms, Some(Box::new(ready)), Box::new(|| {}), hold);
 }

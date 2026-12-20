@@ -13,14 +13,31 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     }
 }
 
+/// Up to 0.3 the app was called "Andalus Studio" (that name is now the setup app): move its
+/// cache/state/data/config folders once, so the index, favourites and settings survive.
+pub fn migrate_legacy() {
+    for (var, fallback) in [
+        ("XDG_CACHE_HOME", ".cache"),
+        ("XDG_STATE_HOME", ".local/state"),
+        ("XDG_DATA_HOME", ".local/share"),
+        ("XDG_CONFIG_HOME", ".config"),
+    ] {
+        let base = xdg(var, fallback);
+        let (old, new) = (base.join("andalus-studio"), base.join("andalus-desktop"));
+        if old.is_dir() && !new.exists() {
+            let _ = std::fs::rename(&old, &new);
+        }
+    }
+}
+
 pub fn cache_dir() -> PathBuf {
-    xdg("XDG_CACHE_HOME", ".cache").join("andalus-studio")
+    xdg("XDG_CACHE_HOME", ".cache").join("andalus-desktop")
 }
 pub fn state_dir() -> PathBuf {
-    xdg("XDG_STATE_HOME", ".local/state").join("andalus-studio")
+    xdg("XDG_STATE_HOME", ".local/state").join("andalus-desktop")
 }
 pub fn data_dir() -> PathBuf {
-    xdg("XDG_DATA_HOME", ".local/share").join("andalus-studio")
+    xdg("XDG_DATA_HOME", ".local/share").join("andalus-desktop")
 }
 pub fn thumbs_dir() -> PathBuf {
     cache_dir().join("thumbs")
@@ -71,7 +88,7 @@ pub fn expand_home(s: &str) -> PathBuf {
     }
 }
 pub fn config_dir() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config").join("andalus-studio")
+    xdg("XDG_CONFIG_HOME", ".config").join("andalus-desktop")
 }
 pub fn settings_file() -> PathBuf {
     config_dir().join("settings.json")
@@ -86,4 +103,12 @@ pub fn overlays_dir() -> PathBuf {
 /// Layout cards: overlay composited over the current wallpaper's thumbnail.
 pub fn composed_dir() -> PathBuf {
     cache_dir().join("layout-cards")
+}
+/// Transparent taskbar layers of each bar preset (scripts/capture-layout-previews.py --bars).
+pub fn bar_overlays_dir() -> PathBuf {
+    data_dir().join("bar-overlays")
+}
+/// Taskbar cards: bar overlay composited over the current wallpaper's thumbnail.
+pub fn bar_cards_dir() -> PathBuf {
+    cache_dir().join("bar-cards")
 }

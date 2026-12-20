@@ -1,0 +1,73 @@
+# Andalus bar preset: Islands
+# Invisible full-width top bar; three content-sized glass islands (start / center / end lanes).
+# Gaps between islands are click-through. Needs no [widget.*] overrides beyond the shared base.
+[bar]
+order = ["islands"]
+
+[bar.islands]
+position = "top"
+thickness = 44
+scale = 1.15
+margin_edge = 8
+margin_ends = 10
+padding = 0
+widget_spacing = 6
+background_opacity = 0.0        # the bar itself is invisible...
+compositor_blur = false         # ...so do not publish a full-width blur region
+border_width = 0
+shadow = false
+contact_shadow = false
+concave_edge_corners = false
+capsule = false                 # every widget lives inside an island group below
+capsule_thickness = 1.0         # islands fill the 44 px bar height
+font_weight = 600
+auto_hide = false               # click_through is ignored on auto-hide bars
+reserve_space = true
+start  = ["group:isl-tools"]
+center = ["group:isl-apps"]
+end    = ["group:isl-status", "group:isl-time"]
+
+[bar.islands.dead_zone]
+click_through = true            # clicks between the islands reach the window below
+
+# Left island: search/launcher + Wallpaper Studio + performance
+[[bar.islands.capsule_group]]
+id = "isl-tools"
+members = ["launcher", "wallpaper", "sysmon", "media"]
+fill = "surface_container"
+opacity = 0.86
+border = "outline_variant"
+border_width = 1
+padding = 12
+widget_spacing = 8
+
+# Center island: running/pinned apps
+[[bar.islands.capsule_group]]
+id = "isl-apps"
+members = ["taskbar"]
+fill = "surface_container"
+opacity = 0.86
+border = "outline_variant"
+border_width = 1
+padding = 12
+
+# Right island: tray + connectivity + audio + notifications
+[[bar.islands.capsule_group]]
+id = "isl-status"
+members = ["tray", "keyboard_layout", "network", "bluetooth", "volume", "notifications"]
+fill = "surface_container"
+opacity = 0.86
+border = "outline_variant"
+border_width = 1
+padding = 12
+widget_spacing = 8
+
+# Accent pill: clock (left click = calendar, right click = notification history) + control center
+[[bar.islands.capsule_group]]
+id = "isl-time"
+members = ["clock", "control-center"]
+fill = "primary_container"
+foreground = "on_primary_container"
+opacity = 0.92
+padding = 12
+widget_spacing = 8

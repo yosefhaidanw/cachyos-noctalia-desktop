@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Andalus Studio: build the Rust app (apps/andalus-studio), install it with its launchers, systemd user unit,
-# layouts and their widget overlays, fit the layouts to this monitor, enable the reviewed Noctalia
+# Andalus Desktop: build the Rust app (apps/andalus-desktop), install it with its launchers, systemd user unit,
+# layouts and their widget overlays, the taskbar previews, fit the layouts to this monitor, enable the reviewed Noctalia
 # plugins once, index the wallpaper library and apply the default layout (Canvas).
 # Needs: sudo pacman -S --needed base-devel rust gtk4 gtk4-layer-shell pipewire-audio inter-font noto-fonts
 # Optional: Noctalia (desktop layouts and widgets), libnotify. Works on layer-shell compositors (KDE, Hyprland, Sway, niri).
-# Run as the desktop user, NOT root. Then: python3 scripts/apply-shortcuts.py (Win+Alt+W / Win+Alt+L).
-# See docs/09-andalus-studio.md.
+# Run as the desktop user, NOT root. Then: python3 scripts/apply-shortcuts.py (Win+Alt+W / Win+Alt+L / Win+Alt+B).
+# See docs/09-andalus-desktop.md.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-bk="$HOME/Backups/andalus-studio-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$bk"
+bk="$HOME/Backups/andalus-desktop-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$bk"
 
 command -v cargo >/dev/null || { echo "missing: cargo (sudo pacman -S rust)"; exit 1; }
 command -v pkg-config >/dev/null && command -v cc >/dev/null || { echo "missing: base-devel (sudo pacman -S --needed base-devel)"; exit 1; }
@@ -17,7 +17,7 @@ for f in "Inter" "Noto Serif Display"; do
   fc-list : family | grep -F "$f" >/dev/null ||  # (not -q: with pipefail, an early exit reads as a failure)
   echo "  note: font '$f' not found (sudo pacman -S inter-font noto-fonts); text falls back to another font"
 done
-case "${XDG_CURRENT_DESKTOP:-}" in *GNOME*) echo "GNOME has no layer-shell: Andalus Studio cannot run there"; exit 1;; esac
+case "${XDG_CURRENT_DESKTOP:-}" in *GNOME*) echo "GNOME has no layer-shell: Andalus Desktop cannot run there"; exit 1;; esac
 pkg-config --exists gtk4-layer-shell-0 || { echo "missing: gtk4-layer-shell (sudo pacman -S gtk4-layer-shell)"; exit 1; }
 # Noctalia is optional: without it you get the wallpaper picker and transitions (set through KDE
 # Plasma or swww); the desktop layouts need Noctalia's desktop widgets.
@@ -26,25 +26,46 @@ if command -v noctalia >/dev/null && noctalia msg plugins list >/dev/null 2>&1; 
 else echo "  Noctalia not running: installing the wallpaper part only (layouts need Noctalia)"; fi
 
 # 1. Build (release, ~1 min the first time) and install the binary
-(cd "$here/apps/andalus-studio" && cargo build --release --locked)
-"$HOME/.local/bin/andalus-studio" --quit >/dev/null 2>&1 || true
-install -Dm755 "$here/apps/andalus-studio/target/release/andalus-studio" "$HOME/.local/bin/andalus-studio"
+(cd "$here" && cargo build --release --locked -p andalus-desktop)
+"$HOME/.local/bin/andalus-desktop" --quit >/dev/null 2>&1 || true
+# Up to 0.3 this app was "andalus-studio" (that name now belongs to the setup app): retire the old
+# binary, unit and launchers, move its data, point Noctalia's bar buttons at the new command.
+old=andalus-studio
+if [ -e "$HOME/.local/bin/$old" ] || [ -e "$HOME/.config/systemd/user/$old.service" ]; then
+  systemctl --user disable --now "$old.service" >/dev/null 2>&1 || true
+  "$HOME/.local/bin/$old" --quit >/dev/null 2>&1 || true
+  rm -f "$HOME/.local/bin/$old" "$HOME/.config/systemd/user/$old.service" "$HOME/.config/autostart/$old.desktop" \
+        "$HOME/.local/share/applications/$old.desktop" "$HOME/.local/share/applications/$old-wallpapers.desktop" \
+        "$HOME/.local/share/applications/$old-layouts.desktop" "$HOME/.local/share/icons/hicolor/scalable/apps/$old.svg"
+  for d in "${XDG_CACHE_HOME:-$HOME/.cache}" "${XDG_STATE_HOME:-$HOME/.local/state}" \
+           "${XDG_DATA_HOME:-$HOME/.local/share}" "${XDG_CONFIG_HOME:-$HOME/.config}"; do
+    if [ -d "$d/$old" ] && [ ! -e "$d/andalus-desktop" ]; then mv "$d/$old" "$d/andalus-desktop"; fi
+  done
+  nc="$HOME/.config/noctalia/config.toml"
+  if [ -f "$nc" ] && grep -F "exec $old " "$nc" >/dev/null; then
+    cp "$nc" "$bk/"; sed -i "s/exec $old /exec andalus-desktop /g" "$nc"
+  fi
+  echo "  migrated from Andalus Studio 0.3 (re-run scripts/apply-shortcuts.py for Win+Alt+W/L/B)"
+fi
+install -Dm755 "$here/target/release/andalus-desktop" "$HOME/.local/bin/andalus-desktop"
 
 # 2. Launchers, autostart (resident instance = instant open, auto changes, transitions), layouts,
 #    layout overlays (transparent widget layers drawn over the current wallpaper in the Layouts tab)
-install -Dm644 "$here/apps/andalus-studio/data/andalus-studio.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/andalus-studio.svg"
+install -Dm644 "$here/apps/andalus-desktop/data/andalus-desktop.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/andalus-desktop.svg"
 gtk-update-icon-cache -q -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
-for f in andalus-studio andalus-studio-wallpapers andalus-studio-layouts; do
+for f in andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars; do
   install -Dm644 "$here/dotfiles/.local/share/applications/$f.desktop" "$HOME/.local/share/applications/$f.desktop"
 done
-# resident instance as a systemd user unit (restarted if it ever crashes); 0.1/0.2 used autostart
-rm -f "$HOME/.config/autostart/andalus-studio.desktop"
-install -Dm644 "$here/dotfiles/.config/systemd/user/andalus-studio.service" "$HOME/.config/systemd/user/andalus-studio.service"
+# resident instance as a systemd user unit (restarted if it ever crashes)
+install -Dm644 "$here/dotfiles/.config/systemd/user/andalus-desktop.service" "$HOME/.config/systemd/user/andalus-desktop.service"
 lay="$HOME/.config/desktop-layouts/layouts.toml"
 [ -e "$lay" ] && cp "$lay" "$bk/"
 install -Dm644 "$here/dotfiles/.config/desktop-layouts/layouts.toml" "$lay"
-mkdir -p "$HOME/.local/share/andalus-studio/overlays"
-install -m644 "$here"/dotfiles/.local/share/andalus-studio/overlays/*.png "$HOME/.local/share/andalus-studio/overlays/"
+mkdir -p "$HOME/.local/share/andalus-desktop/overlays"
+install -m644 "$here"/dotfiles/.local/share/andalus-desktop/overlays/*.png "$HOME/.local/share/andalus-desktop/overlays/"
+# taskbar cards (Win+Alt+B): each preset's bar layer, drawn over the current wallpaper
+mkdir -p "$HOME/.local/share/andalus-desktop/bar-overlays"
+install -m644 "$here"/dotfiles/.local/share/andalus-desktop/bar-overlays/*.png "$HOME/.local/share/andalus-desktop/bar-overlays/"
 # (other monitor size or widget look? re-capture them: python3 scripts/capture-layout-previews.py)
 
 # 3. The layouts fit themselves to the first monitor (`output = "auto"`, width/height 0 in
@@ -101,12 +122,12 @@ fi
 
 # 7. Wallpaper index (thumbnails + colour tags, ~15 s for 600 images on 16 threads), default layout
 cp "$HOME/.local/state/noctalia/settings.toml" "$bk/" 2>/dev/null || true
-"$HOME/.local/bin/andalus-studio" index
+"$HOME/.local/bin/andalus-desktop" index
 sleep 2
-if [ $noc = 1 ]; then "$HOME/.local/bin/andalus-studio" layout set clean || echo "  warning: could not apply the Canvas layout"; fi
+if [ $noc = 1 ]; then "$HOME/.local/bin/andalus-desktop" layout set clean || echo "  warning: could not apply the Canvas layout"; fi
 systemctl --user daemon-reload
-systemctl --user enable andalus-studio.service >/dev/null 2>&1
-systemctl --user restart andalus-studio.service
+systemctl --user enable andalus-desktop.service >/dev/null 2>&1
+systemctl --user restart andalus-desktop.service
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 kbuildsycoca6 >/dev/null 2>&1 || true
-echo "Done (backup in $bk). Next: python3 scripts/apply-shortcuts.py  -> Win+Alt+W wallpapers, Win+Alt+L layouts."
+echo "Done (backup in $bk). Next: python3 scripts/apply-shortcuts.py  -> Win+Alt+W wallpapers, Win+Alt+L layouts, Win+Alt+B taskbars."

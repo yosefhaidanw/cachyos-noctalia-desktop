@@ -3,7 +3,7 @@
 //! and runs the automatic changes (auto.rs) and wallpaper transitions (transition.rs).
 use crate::carousel::{Carousel, Item, View};
 use crate::library::{self, Wallpaper, COLORS};
-use crate::{auto, layouts, noctalia, paths, preview, settings, stage, transition};
+use crate::{auto, bars, layouts, noctalia, paths, preview, settings, stage, transition};
 use gtk::{gdk, gio, glib, graphene, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,7 @@ pub enum Mode {
     #[default]
     Wallpapers,
     Layouts,
+    Bars,
 }
 
 /// Persisted between runs (and read by the slideshow to pick from the same filter).
@@ -88,6 +89,7 @@ struct Ui {
     wall_tools: gtk::Box,
     mode_wall: gtk::ToggleButton,
     mode_lay: gtk::ToggleButton,
+    mode_bars: gtk::ToggleButton,
     hint_wall: gtk::Box,
     hint_lay: gtk::Box,
     filter_buttons: Vec<(String, gtk::ToggleButton)>,
@@ -202,10 +204,10 @@ impl Ui {
 
         let window = gtk::ApplicationWindow::new(app);
         window.add_css_class("andalus");
-        window.set_title(Some("Andalus Studio"));
+        window.set_title(Some("Andalus Desktop"));
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);
-        window.set_namespace(Some("andalus-studio"));
+        window.set_namespace(Some("andalus-desktop"));
         for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
             window.set_anchor(e, true);
         }
@@ -224,10 +226,10 @@ impl Ui {
         // brand: icon + name
         let brand = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         brand.add_css_class("andalus-brand");
-        let logo = gtk::Image::from_icon_name("andalus-studio");
+        let logo = gtk::Image::from_icon_name("andalus-desktop");
         logo.set_pixel_size(28);
         let word = gtk::Label::new(Some("Andalus"));
-        let studio = gtk::Label::new(Some("STUDIO"));
+        let studio = gtk::Label::new(Some("DESKTOP"));
         studio.add_css_class("studio");
         brand.append(&logo);
         brand.append(&word);
@@ -237,11 +239,13 @@ impl Ui {
 
         let mode_wall = gtk::ToggleButton::with_label("Wallpapers");
         let mode_lay = gtk::ToggleButton::with_label("Layouts");
+        let mode_bars = gtk::ToggleButton::with_label("Taskbars");
         mode_lay.set_group(Some(&mode_wall));
-        mode_wall.set_focusable(false);
-        mode_lay.set_focusable(false);
-        bar.append(&mode_wall);
-        bar.append(&mode_lay);
+        mode_bars.set_group(Some(&mode_wall));
+        for b in [&mode_wall, &mode_lay, &mode_bars] {
+            b.set_focusable(false);
+            bar.append(b);
+        }
         bar.append(&sep());
 
         let wall_tools = gtk::Box::new(gtk::Orientation::Horizontal, 2);
@@ -328,6 +332,7 @@ impl Ui {
             wall_tools,
             mode_wall,
             mode_lay,
+            mode_bars,
             hint_wall,
             hint_lay,
             filter_buttons,
@@ -368,6 +373,12 @@ impl Ui {
         ui.mode_lay.connect_toggled(move |b| {
             if b.is_active() {
                 u.set_mode(Mode::Layouts);
+            }
+        });
+        let u = ui.clone();
+        ui.mode_bars.connect_toggled(move |b| {
+            if b.is_active() {
+                u.set_mode(Mode::Bars);
             }
         });
         // filters
@@ -542,16 +553,26 @@ impl Ui {
             }
             Key::_1 => self.mode_wall.set_active(true),
             Key::_2 => self.mode_lay.set_active(true),
+            Key::_3 => self.mode_bars.set_active(true),
             _ => return glib::Propagation::Proceed,
         }
         self.update_caption();
         glib::Propagation::Stop
     }
 
+    fn mode_button(&self, m: Mode) -> &gtk::ToggleButton {
+        match m {
+            Mode::Wallpapers => &self.mode_wall,
+            Mode::Layouts => &self.mode_lay,
+            Mode::Bars => &self.mode_bars,
+        }
+    }
+
     fn item_count(&self) -> usize {
         match *self.mode.borrow() {
             Mode::Wallpapers => self.shown.borrow().len(),
             Mode::Layouts => self.layouts.borrow().as_ref().map(|d| d.layouts.len()).unwrap_or(0),
+            Mode::Bars => bars::PRESETS.len(),
         }
     }
 
@@ -587,7 +608,7 @@ impl Ui {
         *self.mode.borrow_mut() = m;
         self.wall_tools.set_visible(m == Mode::Wallpapers);
         self.hint_wall.set_visible(m == Mode::Wallpapers);
-        self.hint_lay.set_visible(m == Mode::Layouts);
+        self.hint_lay.set_visible(m != Mode::Wallpapers);
         match m {
             Mode::Wallpapers => {
                 let grid = self.ui.borrow().view == "grid";
@@ -618,6 +639,25 @@ impl Ui {
                     .unwrap_or_default();
                 let focus = items.iter().position(|i| i.key == cur).unwrap_or(0);
                 *self.layouts.borrow_mut() = doc;
+                self.carousel.set_view(View::Slices);
+                self.carousel.set_items(items, focus);
+            }
+            Mode::Bars => {
+                let cur = bars::current();
+                let ids: Vec<String> = bars::PRESETS.iter().map(|p| p.id.to_string()).collect();
+                let wall = noctalia::current_wallpaper().map(PathBuf::from);
+                let thumbs = preview::bar_cards(&ids, wall.as_deref(), &self.walls.borrow());
+                let items: Vec<Item> = bars::PRESETS
+                    .iter()
+                    .zip(thumbs)
+                    .map(|(p, thumb)| Item {
+                        key: p.id.to_string(),
+                        title: if p.id == cur { format!("{}  ·  in use", p.name) } else { p.name.to_string() },
+                        subtitle: p.blurb.to_string(),
+                        thumb,
+                    })
+                    .collect();
+                let focus = items.iter().position(|i| i.key == cur).unwrap_or(0);
                 self.carousel.set_view(View::Slices);
                 self.carousel.set_items(items, focus);
             }
@@ -841,11 +881,12 @@ impl Ui {
                 settings::touch("layout");
                 layouts::apply_async(id);
             }
+            Mode::Bars => bars::apply_async(it.key.clone()),
         }
         if close {
             self.hide();
         } else {
-            self.subtitle.set_text(if *self.mode.borrow() == Mode::Layouts { "Applying…" } else { "Applied" });
+            self.subtitle.set_text(if *self.mode.borrow() != Mode::Wallpapers { "Applying…" } else { "Applied" });
             // the layout switch runs in the background (Noctalia reloads its widgets in ~1 s)
             let sub = self.subtitle.downgrade();
             glib::timeout_add_local_once(std::time::Duration::from_millis(1600), move || {
@@ -883,6 +924,7 @@ impl Ui {
         // desktop layouts are Noctalia desktop widgets: without Noctalia only wallpapers
         let lay_ok = noctalia::available();
         self.mode_lay.set_visible(lay_ok);
+        self.mode_bars.set_visible(lay_ok);
         let mode = if lay_ok { mode } else { Mode::Wallpapers };
         // (re)load the library: cached entries now, new files in the background
         let (ready, todo) = library::load();
@@ -947,11 +989,7 @@ impl Ui {
                 glib::ControlFlow::Continue
             });
         }
-        if mode == Mode::Wallpapers {
-            self.mode_wall.set_active(true);
-        } else {
-            self.mode_lay.set_active(true);
-        }
+        self.mode_button(mode).set_active(true);
         self.set_mode(mode);
         self.window.present();
         self.carousel.grab_focus();
@@ -1135,7 +1173,7 @@ fn settings_button() -> gtk::MenuButton {
                 e.remove_css_class("error");
                 st.borrow_mut().wallpapers = t;
                 save();
-                noctalia::notify("folder-pictures", "Wallpaper folder saved", "Close and reopen Andalus Studio to browse it");
+                noctalia::notify("folder-pictures", "Wallpaper folder saved", "Close and reopen Andalus Desktop to browse it");
             } else {
                 e.add_css_class("error");
             }
@@ -1165,7 +1203,7 @@ pub fn run(initial: Mode) -> glib::ExitCode {
 
 fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
     let app = gtk::Application::builder()
-        .application_id("org.andalus.Studio")
+        .application_id("org.andalus.Desktop")
         .flags(gtk::gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
     let ui: Rc<RefCell<Option<Rc<Ui>>>> = Rc::new(RefCell::new(None));
@@ -1175,6 +1213,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         let args: Vec<String> = cl.arguments().iter().skip(1).map(|a| a.to_string_lossy().to_string()).collect();
         let mode = match args.first().map(String::as_str) {
             Some("layouts") => Mode::Layouts,
+            Some("bars") => Mode::Bars,
             Some("wallpapers") => Mode::Wallpapers,
             _ => initial,
         };
@@ -1182,7 +1221,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
             app.quit();
             return glib::ExitCode::SUCCESS;
         }
-        // `andalus-studio wall set|random` forwards here so the change gets a transition
+        // `andalus-desktop wall set|random` forwards here so the change gets a transition
         if let Some(i) = args.iter().position(|a| a == "--apply-wall") {
             if let Some(p) = args.get(i + 1) {
                 let hold = if first.get() { Some(app.hold()) } else { None }; // not resident: exit after
@@ -1191,8 +1230,8 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
             return glib::ExitCode::SUCCESS;
         }
         if !gtk4_layer_shell::is_supported() {
-            eprintln!("andalus-studio: this compositor has no wlr-layer-shell (GNOME?); it needs KDE Plasma, Hyprland, Sway, niri…");
-            crate::noctalia::notify("dialog-error", "Andalus Studio", "This desktop has no layer-shell support (needed for the full-screen picker).");
+            eprintln!("andalus-desktop: this compositor has no wlr-layer-shell (GNOME?); it needs KDE Plasma, Hyprland, Sway, niri…");
+            crate::noctalia::notify("dialog-error", "Andalus Desktop", "This desktop has no layer-shell support (needed for the full-screen picker).");
             return glib::ExitCode::FAILURE;
         }
         if first.replace(false) {
@@ -1227,7 +1266,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         } else if ui.window.is_visible() && *ui.mode.borrow() == mode {
             ui.hide();
         } else if ui.window.is_visible() {
-            if mode == Mode::Wallpapers { ui.mode_wall.set_active(true) } else { ui.mode_lay.set_active(true) }
+            ui.mode_button(mode).set_active(true);
         } else {
             ui.show(mode);
         }
@@ -1238,7 +1277,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
 
 /// Run the application with explicit arguments (forwarded to the resident instance if any).
 pub fn run_with(args: Vec<String>) -> glib::ExitCode {
-    let mut argv = vec![std::env::args().next().unwrap_or_else(|| "andalus-studio".into())];
+    let mut argv = vec![std::env::args().next().unwrap_or_else(|| "andalus-desktop".into())];
     argv.extend(args);
     run_argv(Mode::Wallpapers, argv)
 }

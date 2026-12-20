@@ -1,12 +1,13 @@
-//! Andalus Studio — slanted-card wallpaper carousel and desktop-layout switcher for
-//! KDE Plasma + Noctalia.
+//! Andalus Desktop — slanted-card wallpaper carousel, desktop layouts and taskbar presets for
+//! KDE Plasma + Noctalia (the desktop part of Andalus Studio; called Andalus Studio up to 0.3).
 //!
-//!   andalus-studio [wallpapers|layouts]      open the overlay (same command again closes it)
-//!   andalus-studio layout next|prev|set <id>|list|current
-//!   andalus-studio wall set <path> | random [--filtered] | current   (animated transition)
-//!   andalus-studio index                     build thumbnails + colour index now
-//!   andalus-studio --daemon                  start resident without showing (autostart)
-//!   andalus-studio --quit                    stop the resident instance
+//!   andalus-desktop [wallpapers|layouts|bars] open the overlay (same command again closes it)
+//!   andalus-desktop layout next|prev|set <id>|list|current
+//!   andalus-desktop bar next|prev|set <id>|list|current|show [id]   (Noctalia taskbar presets)
+//!   andalus-desktop wall set <path> | random [--filtered] | current   (animated transition)
+//!   andalus-desktop index                     build thumbnails + colour index now
+//!   andalus-desktop --daemon                  start resident without showing (autostart)
+//!   andalus-desktop --quit                    stop the resident instance
 mod app;
 mod audio;
 mod carousel;
@@ -17,6 +18,7 @@ mod library;
 mod noctalia;
 mod paths;
 mod auto;
+mod bars;
 mod preview;
 mod settings;
 mod stage;
@@ -50,8 +52,10 @@ fn wall(args: &[String]) -> Result<(), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    paths::migrate_legacy();
     let res = match args.first().map(String::as_str) {
         Some("layout") => layouts::cli(&args[1..]),
+        Some("bar") => bars::cli(&args[1..]),
         Some("wall") => wall(&args[1..]),
         Some("index") => {
             let n = library::refresh().len();
@@ -63,7 +67,11 @@ fn main() -> ExitCode {
             Ok(())
         }
         _ => {
-            let mode = if args.first().map(String::as_str) == Some("layouts") { app::Mode::Layouts } else { app::Mode::Wallpapers };
+            let mode = match args.first().map(String::as_str) {
+                Some("layouts") => app::Mode::Layouts,
+                Some("bars") => app::Mode::Bars,
+                _ => app::Mode::Wallpapers,
+            };
             return match app::run(mode) {
                 c if c == gtk::glib::ExitCode::SUCCESS => ExitCode::SUCCESS,
                 _ => ExitCode::FAILURE,
@@ -73,7 +81,7 @@ fn main() -> ExitCode {
     match res {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("andalus-studio: {e}");
+            eprintln!("andalus-desktop: {e}");
             ExitCode::FAILURE
         }
     }

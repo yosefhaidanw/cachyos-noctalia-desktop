@@ -98,9 +98,9 @@ Audacious, Mission Center, ONLYOFFICE…), remove what the guide removes, and ap
 through the scripts (`restore-dotfiles.sh`, `apply-kde-settings.sh`, `hide-launcher-entries.sh`,
 `set-default-apps.sh`, `apply-shortcuts.py`, `apply-desktop-menu.sh`), keyd for the Win key (test
 with `sudo keyd monitor` while I tap Win), Noctalia as a systemd user service, wallpapers, Win11 icons.
-This repo also contains **our own app**, Andalus Studio (`apps/andalus-studio`, Rust/GTK 4): build
-and install it with `scripts/install-andalus-studio.sh` (needs `rust gtk4 gtk4-layer-shell`) — it is
-the wallpaper picker (Win+Alt+W) and desktop-layout picker (Win+Alt+L); see `docs/09-andalus-studio.md`.
+This repo also contains **our own app**, Andalus Desktop (`apps/andalus-desktop`, Rust/GTK 4): build
+and install it with `scripts/install-andalus-desktop.sh` (needs `rust gtk4 gtk4-layer-shell`) — it is
+the wallpaper picker (Win+Alt+W) and desktop-layout picker (Win+Alt+L); see `docs/09-andalus-desktop.md`.
 Adapt hardware-specific values (monitor resolution/refresh/HDR, GPU, keyboard, username); never copy
 `kwinoutputconfig.json`, `plasma-org.kde.plasma.desktop-appletsrc`, `kglobalshortcutsrc` or Noctalia
 `settings.toml` verbatim. Check logs after each step. Then `scripts/verify.sh` until 0 FAIL, log

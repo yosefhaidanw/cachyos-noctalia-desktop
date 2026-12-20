@@ -1,0 +1,50 @@
+# Andalus bar preset: Side Rail
+# Floating vertical glass rail on the left edge (good on ultrawide screens).
+[bar]
+order = ["rail"]
+
+[bar.rail]
+position = "left"
+thickness = 54
+scale = 1.15
+margin_edge = 10
+margin_ends = "8%"
+radius = 27
+padding = 12
+widget_spacing = 8
+background_opacity = 0.72
+compositor_blur = true
+border = "outline_variant"
+border_width = 1
+shadow = true
+capsule = true
+capsule_fill = "surface_container_high"
+capsule_opacity = 0.55
+capsule_thickness = 0.8
+capsule_padding = 8
+font_weight = 600
+auto_hide = true
+auto_hide_delay_ms = 350
+reserve_space = false
+start  = ["group:rail-tools", "workspaces"]
+center = ["taskbar"]
+end    = ["tray", "group:rail-status", "rail-clock", "control-center"]
+
+[[bar.rail.capsule_group]]
+id = "rail-tools"
+members = ["launcher", "wallpaper", "sysmon"]
+
+[[bar.rail.capsule_group]]
+id = "rail-status"
+members = ["network", "bluetooth", "volume"]
+accordion = true                 # collapses to the network icon until hovered
+
+[widget.rail-clock]
+type = "clock"
+format = "{:%H:%M}"
+vertical_format = "{:%H\n%M}"
+tooltip_format = "{:%A, %d %B %Y}"
+
+[widget.rail-clock.actions]
+left = "panel-toggle control-center calendar"
+right = "panel-toggle control-center notifications"

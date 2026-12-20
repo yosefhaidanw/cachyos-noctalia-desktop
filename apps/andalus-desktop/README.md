@@ -1,17 +1,18 @@
-# Andalus Studio
+# Andalus Desktop
 
-<img src="data/andalus-studio.svg" width="96" alt="Andalus Studio icon">
+<img src="data/andalus-desktop.svg" width="96" alt="Andalus Desktop icon">
 
-Slanted-card wallpaper carousel with animated transitions, and desktop-layout switcher, for
-**KDE Plasma (Wayland) + Noctalia**.
-Rust, GTK 4, `gtk4-layer-shell`. Full documentation: [`docs/09-andalus-studio.md`](../../docs/09-andalus-studio.md).
+Slanted-card wallpaper carousel with animated transitions, desktop-layout switcher and taskbar
+styles, for **KDE Plasma (Wayland) + Noctalia**. The desktop part of Andalus Studio (it was
+called Andalus Studio itself up to 0.3).
+Rust, GTK 4, `gtk4-layer-shell`. Full documentation: [`docs/09-andalus-desktop.md`](../../docs/09-andalus-desktop.md).
 
 ![Layouts](../../docs/images/layouts/overview.jpg)
 
 ## Share it
 
-Andalus Studio is self-contained: give a friend this repository (or just `apps/andalus-studio`,
-`scripts/install-andalus-studio.sh` and `dotfiles/`).
+Andalus Desktop is self-contained: give a friend this repository (or just `apps/andalus-desktop`,
+`scripts/install-andalus-desktop.sh` and `dotfiles/`).
 
 - **Works on:** Wayland compositors with layer-shell: KDE Plasma 6, Hyprland, Sway, niri…
   (not GNOME).
@@ -22,23 +23,24 @@ Andalus Studio is self-contained: give a friend this repository (or just `apps/a
   and the app is a wallpaper picker with animated transitions.
 - **Wallpapers:** `~/Pictures/Wallpapers` by default (subfolders become categories), or any folder
   set in the settings (**S** → Wallpaper folder).
-- **Install:** `bash scripts/install-andalus-studio.sh` (needs `rust gtk4 gtk4-layer-shell
+- **Install:** `bash scripts/install-andalus-desktop.sh` (needs `rust gtk4 gtk4-layer-shell
   pipewire-audio`). Add `ANDALUS_LOCKSCREEN=0` to skip the restyled KDE lock screen.
-- Then bind keys to `andalus-studio wallpapers` and `andalus-studio layouts` (on KDE:
+- **Taskbars** (Win+Alt+B) restyle Noctalia's bar; they need Noctalia too.
+- Then bind keys to `andalus-desktop wallpapers`, `layouts` and `bars` (on KDE:
   `python3 scripts/apply-shortcuts.py`).
 
-Icon: `data/andalus-studio.svg`, a horseshoe arch framing an evening wallpaper between two
+Icon: `data/andalus-desktop.svg`, a horseshoe arch framing an evening wallpaper between two
 slanted cards (CC0).
 
 ## Build
 
 ```bash
 sudo pacman -S --needed rust gtk4 gtk4-layer-shell ttf-fira-sans python-numpy python-pillow
-cargo build --release --locked
-install -Dm755 target/release/andalus-studio ~/.local/bin/andalus-studio
+cargo build --release --locked -p andalus-desktop      # from the repo root (Cargo workspace)
+install -Dm755 target/release/andalus-desktop ~/.local/bin/andalus-desktop
 ```
 
-Or run `scripts/install-andalus-studio.sh` from the repo root: it builds, installs launchers,
+Or run `scripts/install-andalus-desktop.sh` from the repo root: it builds, installs launchers,
 systemd user unit, layouts and their overlays, fits the layouts to your monitor and indexes the wallpapers.
 
 ## Source
@@ -47,6 +49,7 @@ systemd user unit, layouts and their overlays, fits the layouts to your monitor 
 |---|---|
 | `src/main.rs` | CLI (`layout …`, `wall …`, `index`, overlay) |
 | `src/app.rs` | layer-shell overlay window, toolbar, keys, single instance |
+| `src/bars.rs` | taskbar presets: rewrite the bar part of Noctalia's config, validate, reload; `bar …` CLI |
 | `src/carousel.rs` | custom widget: slanted cards (strip + grid), animation, texture cache |
 | `src/library.rs` | wallpaper scan, parallel thumbnails, colour tags, favourites |
 | `src/layouts.rs` | `layouts.toml` → Noctalia `[desktop_widgets]`, on-demand plugins |
@@ -58,7 +61,7 @@ systemd user unit, layouts and their overlays, fits the layouts to your monitor 
 | `src/mpris.rs` | what is playing (title, artist, local album art) from any MPRIS player |
 | `src/auto.rs` | automatic changes: timer, login, after sleep, on lock |
 | `src/settings.rs` | settings.json, last-change times, 0.1 slideshow migration |
-| `src/preview.rs` | layout cards: overlay composited over the current wallpaper |
+| `src/preview.rs` | layout and taskbar cards: overlay composited over the current wallpaper |
 | `src/stage.rs` | picker backdrop (black stage lit by the focused wallpaper, grain, vignette), card-grow on Enter, peek (hold P) |
 | `src/paths.rs` | XDG paths |
 

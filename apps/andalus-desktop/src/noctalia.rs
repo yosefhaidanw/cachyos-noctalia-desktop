@@ -65,11 +65,16 @@ fn run(cmd: &mut Command, secs: u64, capture: bool) -> Option<(bool, String)> {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                eprintln!("andalus-studio: {:?} timed out", cmd.get_program());
+                eprintln!("andalus-desktop: {:?} timed out", cmd.get_program());
                 return None;
             }
         }
     }
+}
+
+/// [`run`] with stdout captured, for other modules.
+pub fn run_cmd(cmd: &mut Command, secs: u64) -> Option<(bool, String)> {
+    run(cmd, secs, true)
 }
 
 fn quiet(cmd: &mut Command) -> bool {
@@ -170,7 +175,7 @@ pub fn current_wallpaper() -> Option<String> {
 pub fn notify(icon: &str, title: &str, body: &str) {
     let icon = if icon.is_empty() { "preferences-desktop-wallpaper" } else { icon };
     let _ = Command::new("notify-send")
-        .args(["-a", "Andalus Studio", "-i", icon, "-t", "1800", title, body])
+        .args(["-a", "Andalus Desktop", "-i", icon, "-t", "1800", title, body])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();

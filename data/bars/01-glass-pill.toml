@@ -1,0 +1,41 @@
+# Andalus bar preset: Glass Pill (current default)
+# One floating glass pill at the bottom; capsules grouped by role; auto-hides.
+[bar]
+order = ["main"]
+
+[bar.main]
+position = "bottom"
+thickness = 50
+scale = 1.25
+margin_edge = 10
+margin_ends = "14%"
+radius = 25
+padding = 10
+widget_spacing = 6
+background_opacity = 0.72
+compositor_blur = true
+border = "outline_variant"
+border_width = 1
+shadow = true
+contact_shadow = true
+capsule = true
+capsule_fill = "surface_container_high"
+capsule_opacity = 0.55
+capsule_thickness = 0.74
+capsule_padding = 9
+font_weight = 600
+auto_hide = true
+smart_auto_hide = true
+auto_hide_delay_ms = 350
+reserve_space = false
+start  = ["group:apps", "media"]
+center = ["taskbar"]
+end    = ["tray", "group:status", "clock", "control-center"]
+
+[[bar.main.capsule_group]]
+id = "apps"
+members = ["launcher", "wallpaper", "sysmon"]
+
+[[bar.main.capsule_group]]
+id = "status"
+members = ["keyboard_layout", "network", "bluetooth", "volume"]

@@ -1,5 +1,5 @@
-//! User settings (~/.config/andalus-studio/settings.json) and the time of the last automatic or
-//! manual change (~/.local/state/andalus-studio/auto.json).
+//! User settings (~/.config/andalus-desktop/settings.json) and the time of the last automatic or
+//! manual change (~/.local/state/andalus-desktop/auto.json).
 use crate::paths;
 use serde::{Deserialize, Serialize};
 use std::fs;

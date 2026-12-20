@@ -51,29 +51,79 @@ pub fn warm(wall: &Path) {
     let ids: Vec<String> = doc.layouts.iter().map(|l| l.id.clone()).collect();
     let (walls, _) = crate::library::load();
     let _ = cards(&ids, Some(wall), &walls);
+    let bars: Vec<String> = crate::bars::PRESETS.iter().map(|p| p.id.to_string()).collect();
+    let _ = bar_cards(&bars, Some(wall), &walls);
 }
 
 /// One card per layout id: composited when an overlay exists, else the static preview (or none).
 pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Option<PathBuf>> {
+    compose(ids, wall, walls, &paths::overlays_dir(), &paths::composed_dir(), false, layouts::preview)
+}
+
+/// One card per taskbar preset: its bar layer over the current wallpaper (or the bare wallpaper).
+pub fn bar_cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Option<PathBuf>> {
+    let plain = wall.map(|w| wallpaper_source(w, walls).1);
+    compose(ids, wall, walls, &paths::bar_overlays_dir(), &paths::bar_cards_dir(), true, |_| plain.clone())
+}
+
+/// The carousel fills a card's bounding box (focused: 1040x540 for a 960 px slanted card) and its
+/// slant cuts two corners, so screen edges get lost. Taskbars live on the edges: show the whole
+/// screen as a framed display inside the card, over a dimmed, blurred copy of itself.
+fn framed(screen: &RgbaImage) -> RgbaImage {
+    const CW: u32 = 1040;
+    const CH: u32 = 540;
+    const SW: u32 = 864;
+    const SH: u32 = 486;
+    let mut bg = image::imageops::resize(screen, CW / 4, CH / 4, FilterType::Triangle);
+    bg = image::imageops::blur(&bg, 5.0);
+    let mut bg = image::imageops::resize(&bg, CW, CH, FilterType::Triangle);
+    for p in bg.pixels_mut() {
+        for c in 0..3 {
+            p[c] = (p[c] as f32 * 0.45) as u8;
+        }
+    }
+    let (x0, y0) = ((CW - SW) / 2, (CH - SH) / 2);
+    // hairline frame + the screen
+    for y in y0 - 2..y0 + SH + 2 {
+        for x in x0 - 2..x0 + SW + 2 {
+            let p = bg.get_pixel_mut(x, y);
+            for c in 0..3 {
+                p[c] = (p[c] as u32 * 6 / 10 + 255 * 4 / 10) as u8;
+            }
+        }
+    }
+    let small = image::imageops::resize(screen, SW, SH, FilterType::Lanczos3);
+    image::imageops::replace(&mut bg, &small, x0 as i64, y0 as i64);
+    bg
+}
+
+fn compose(
+    ids: &[String],
+    wall: Option<&Path>,
+    walls: &[Wallpaper],
+    overlays: &Path,
+    dir: &Path,
+    frame: bool,
+    fallback: impl Fn(&str) -> Option<PathBuf> + Sync,
+) -> Vec<Option<PathBuf>> {
     let src = wall.map(|w| wallpaper_source(w, walls));
     // decoded at most once, and only when a card is not cached yet
     let base: std::sync::OnceLock<Option<RgbaImage>> = std::sync::OnceLock::new();
-    let dir = paths::composed_dir();
-    let _ = fs::create_dir_all(&dir);
+    let _ = fs::create_dir_all(dir);
     let out: Vec<Option<PathBuf>> = ids
         .par_iter()
         .map(|id| {
-            let ov = paths::overlays_dir().join(format!("{id}.png"));
-            let Some((key, src_path)) = src.as_ref() else { return layouts::preview(id) };
+            let ov = overlays.join(format!("{id}.png"));
+            let Some((key, src_path)) = src.as_ref() else { return fallback(id) };
             if !ov.exists() {
-                return layouts::preview(id);
+                return fallback(id);
             }
-            let h = fnv1a(&format!("{key}|{}:{}", ov.display(), mtime(&ov)));
+            let h = fnv1a(&format!("{key}|{}:{}{}", ov.display(), mtime(&ov), if frame { "|framed1" } else { "" }));
             let file = dir.join(format!("{id}-{h:016x}.jpg"));
             if file.exists() {
                 return Some(file);
             }
-            let Some(img) = base.get_or_init(|| cover(src_path)).as_ref() else { return layouts::preview(id) };
+            let Some(img) = base.get_or_init(|| cover(src_path)).as_ref() else { return fallback(id) };
             let over = image::open(&ov).ok()?.to_rgba8();
             let over = if over.dimensions() == (THUMB_W, THUMB_H) {
                 over
@@ -82,6 +132,9 @@ pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Op
             };
             let mut card = img.clone();
             blend(&mut card, &over);
+            if frame {
+                card = framed(&card);
+            }
             let rgb = image::DynamicImage::ImageRgba8(card).to_rgb8();
             let tmp = file.with_extension("tmp");
             let mut f = fs::File::create(&tmp).ok()?;
@@ -92,7 +145,7 @@ pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Op
         .collect();
     // keep only the cards just used
     let keep: std::collections::HashSet<PathBuf> = out.iter().flatten().cloned().collect();
-    if let Ok(rd) = fs::read_dir(&dir) {
+    if let Ok(rd) = fs::read_dir(dir) {
         for e in rd.flatten() {
             if !keep.contains(&e.path()) {
                 let _ = fs::remove_file(e.path());

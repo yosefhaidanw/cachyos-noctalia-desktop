@@ -1,5 +1,5 @@
 //! Wallpaper library: scan ~/Pictures/Wallpapers/<Category>/*, make 960x540 thumbnails and a
-//! dominant-colour tag per image, cached in ~/.cache/andalus-studio (index.json + thumbs/).
+//! dominant-colour tag per image, cached in ~/.cache/andalus-desktop (index.json + thumbs/).
 use crate::paths;
 use image::imageops::FilterType;
 use rayon::prelude::*;

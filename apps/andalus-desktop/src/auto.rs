@@ -30,7 +30,7 @@ pub fn change_wallpaper(application: &gtk::Application) {
     glib::spawn_future_local(async move {
         match gio::spawn_blocking(|| app::random_wallpaper(true)).await {
             Ok(Ok(p)) => transition::play(&application, p, || {}),
-            Ok(Err(e)) => eprintln!("andalus-studio: auto wallpaper: {e}"),
+            Ok(Err(e)) => eprintln!("andalus-desktop: auto wallpaper: {e}"),
             Err(_) => {}
         }
     });

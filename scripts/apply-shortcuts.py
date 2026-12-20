@@ -50,7 +50,7 @@ SHORTCUTS = [
     ("plasmashell", "show-on-mouse-pos", "Show Clipboard Items at Mouse Position", []),
     # Keyboard layout
     ("KDE Keyboard Layout Switcher", "Switch to Next Keyboard Layout", "Switch to Next Keyboard Layout", ["Meta+Space"]),
-    # Meta+Alt+L opens Andalus Studio's layouts; with two layouts "last-used" == "next" (Meta+Space)
+    # Meta+Alt+L opens Andalus Desktop's layouts; with two layouts "last-used" == "next" (Meta+Space)
     ("KDE Keyboard Layout Switcher", "Switch to Last-Used Keyboard Layout", "Switch to Last-Used Keyboard Layout", []),
     # Apps (desktop-file components use action "_launch")
     ("thunar.desktop", "_launch", "File Explorer", ["Meta+E"]),
@@ -65,11 +65,15 @@ SHORTCUTS = [
     ("noctalia-notifications.desktop", "_launch", "Noctalia Notifications", ["Meta+N"]),
     ("noctalia-clipboard.desktop", "_launch", "Noctalia Clipboard", ["Meta+V"]),
     ("noctalia-session.desktop", "_launch", "Noctalia Power Menu", ["Meta+X"]),
-    ("noctalia-wallpaper.desktop", "_launch", "Noctalia Wallpapers", []),   # replaced by Andalus Studio
+    ("noctalia-wallpaper.desktop", "_launch", "Noctalia Wallpapers", []),   # replaced by Andalus Desktop
     ("noctalia-widgets-edit.desktop", "_launch", "Edit Desktop Widgets", ["Meta+Alt+E"]),
-    # Andalus Studio (apps/andalus-studio): slanted wallpaper carousel + desktop layouts
-    ("andalus-studio-wallpapers.desktop", "_launch", "Andalus Studio: Wallpapers", ["Meta+Alt+W"]),
-    ("andalus-studio-layouts.desktop", "_launch", "Andalus Studio: Layouts", ["Meta+Alt+L"]),
+    # Andalus Desktop (apps/andalus-desktop): wallpaper carousel, desktop layouts, taskbars.
+    # Up to 0.3 it was "andalus-studio": free the old launchers' keys first.
+    ("andalus-studio-wallpapers.desktop", "_launch", "Andalus Studio: Wallpapers", []),
+    ("andalus-studio-layouts.desktop", "_launch", "Andalus Studio: Layouts", []),
+    ("andalus-desktop-wallpapers.desktop", "_launch", "Andalus Desktop: Wallpapers", ["Meta+Alt+W"]),
+    ("andalus-desktop-layouts.desktop", "_launch", "Andalus Desktop: Layouts", ["Meta+Alt+L"]),
+    ("andalus-desktop-bars.desktop", "_launch", "Andalus Desktop: Taskbars", ["Meta+Alt+B"]),
 ]
 
 # Component display names (4th field of the action id is the action's own name).
