@@ -1,11 +1,12 @@
 //! Automatic changes, run by the resident instance: a new wallpaper and/or desktop layout every N
-//! minutes, at login, after waking from sleep, or when the screen locks (see settings::Auto).
+//! minutes, at login, after waking from sleep, or after the screen was locked (settings::Auto).
 //! Timer = a 30 s check against the time of the last change, so it survives suspend and restarts.
 //! Wake = logind PrepareForSleep(false) on the system bus; lock = org.freedesktop.ScreenSaver
-//! ActiveChanged(true) on the session bus (KDE's screen locker).
-use crate::{app, layouts, noctalia, settings, transition};
+//! ActiveChanged on the session bus (KDE's screen locker). Lock and wake changes are made when
+//! the screen is unlocked, so the transition is seen; a suspend that also locks changes once.
+use crate::{app, layouts, settings, transition};
 use gtk::{gio, glib};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -37,26 +38,23 @@ pub fn change_wallpaper(application: &gtk::Application) {
 
 pub fn change_layout() {
     settings::touch("layout");
-    std::thread::spawn(|| {
-        let Ok(doc) = layouts::load() else { return };
-        let cur = layouts::current();
-        let pool: Vec<_> = doc.layouts.iter().filter(|l| l.id != cur).collect();
-        if pool.is_empty() {
-            return;
-        }
-        let l = pool[glib::random_int_range(0, pool.len() as i32) as usize];
-        if let Err(e) = layouts::apply(&doc, l) {
-            noctalia::notify("dialog-error", "Layout failed", &e);
-        }
-    });
+    let Ok(doc) = layouts::load() else { return };
+    let cur = layouts::current();
+    let pool: Vec<_> = doc.layouts.iter().filter(|l| l.id != cur).collect();
+    if pool.is_empty() {
+        return;
+    }
+    let l = pool[glib::random_int_range(0, pool.len() as i32) as usize];
+    layouts::apply_async(l.id.clone());
 }
 
-fn run(app: &gtk::Application, why: Why) {
+/// Run the changes wanted for any of `whys` (each kind at most once).
+fn run(app: &gtk::Application, whys: &[Why]) {
     let s = settings::load();
-    if wanted(&s.wall, why) {
+    if whys.iter().any(|w| wanted(&s.wall, *w)) {
         change_wallpaper(app);
     }
-    if wanted(&s.layout, why) {
+    if whys.iter().any(|w| wanted(&s.layout, *w)) {
         change_layout();
     }
 }
@@ -66,7 +64,7 @@ pub fn start(app: &gtk::Application, at_login: bool) {
     settings::migrate_slideshow();
     if at_login {
         let a = app.clone();
-        glib::timeout_add_local_once(Duration::from_secs(4), move || run(&a, Why::Login));
+        glib::timeout_add_local_once(Duration::from_secs(4), move || run(&a, &[Why::Login]));
     }
     // interval timer
     let a = app.clone();
@@ -80,22 +78,25 @@ pub fn start(app: &gtk::Application, at_login: bool) {
         }
         glib::ControlFlow::Continue
     });
-    // debounce: suspend usually also locks; do one change per event burst
-    let last = Rc::new(Cell::new(0u64));
+    // Lock and wake are remembered and run at unlock. Without a lock (wake with lock-on-resume
+    // off) they run at once. Events within 10 s (monotonic clock: suspend time does not count)
+    // are one burst.
+    let pending: Rc<RefCell<Vec<Why>>> = Rc::default();
+    let last = Rc::new(Cell::new(i64::MIN / 2));
     let fire = {
         let a = app.clone();
         let last = last.clone();
-        move |why: Why| {
-            let now = settings::now();
-            if now.saturating_sub(last.get()) < 10 {
+        move |whys: Vec<Why>| {
+            let now = glib::monotonic_time();
+            if whys.is_empty() || now - last.get() < 10_000_000 {
                 return;
             }
             last.set(now);
-            run(&a, why);
+            run(&a, &whys);
         }
     };
     if let Ok(sys) = gio::bus_get_sync(gio::BusType::System, None::<&gio::Cancellable>) {
-        let f = fire.clone();
+        let (f, pend) = (fire.clone(), pending.clone());
         #[allow(deprecated)]
         let id = sys.signal_subscribe(
             Some("org.freedesktop.login1"),
@@ -106,16 +107,22 @@ pub fn start(app: &gtk::Application, at_login: bool) {
             gio::DBusSignalFlags::NONE,
             move |_, _, _, _, _, params| {
                 if let Some((false,)) = params.get::<(bool,)>() {
-                    let f = f.clone();
-                    // give the session a moment to come back
-                    glib::timeout_add_local_once(Duration::from_secs(2), move || f(Why::Wake));
+                    let (f, pend) = (f.clone(), pend.clone());
+                    // give the session (and the locker) a moment to come back
+                    glib::timeout_add_local_once(Duration::from_secs(2), move || {
+                        if transition::locked() {
+                            pend.borrow_mut().push(Why::Wake);
+                        } else {
+                            f(vec![Why::Wake]);
+                        }
+                    });
                 }
             },
         );
         std::mem::forget((sys, id));
     }
     if let Ok(ses) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) {
-        let f = fire.clone();
+        let (f, pend) = (fire.clone(), pending.clone());
         #[allow(deprecated)]
         let id = ses.signal_subscribe(
             None,
@@ -124,10 +131,15 @@ pub fn start(app: &gtk::Application, at_login: bool) {
             None,
             None,
             gio::DBusSignalFlags::NONE,
-            move |_, _, _, _, _, params| {
-                if let Some((true,)) = params.get::<(bool,)>() {
-                    f(Why::Lock);
+            move |_, _, _, _, _, params| match params.get::<(bool,)>() {
+                Some((true,)) => pend.borrow_mut().push(Why::Lock),
+                Some((false,)) => {
+                    let whys = std::mem::take(&mut *pend.borrow_mut());
+                    let f = f.clone();
+                    // let the unlock animation finish first
+                    glib::timeout_add_local_once(Duration::from_millis(700), move || f(whys));
                 }
+                _ => {}
             },
         );
         std::mem::forget((ses, id));

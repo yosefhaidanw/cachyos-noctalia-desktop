@@ -24,15 +24,12 @@ fn cover(path: &Path) -> Option<RgbaImage> {
     Some(img.resize_to_fill(THUMB_W, THUMB_H, FilterType::Triangle).to_rgba8())
 }
 
-/// Thumbnail of the wallpaper: from the library cache when indexed, else made now.
-fn wallpaper_thumb(wall: &Path, walls: &[Wallpaper]) -> Option<(String, RgbaImage)> {
-    if let Some(w) = walls.iter().find(|w| w.path == wall) {
-        if let Some(img) = cover(&w.thumb) {
-            return Some((w.thumb.to_string_lossy().to_string(), img));
-        }
+/// Source of the card background (library thumbnail when indexed, else the file) and its cache key.
+fn wallpaper_source(wall: &Path, walls: &[Wallpaper]) -> (String, PathBuf) {
+    match walls.iter().find(|w| w.path == wall && w.thumb.exists()) {
+        Some(w) => (w.thumb.to_string_lossy().to_string(), w.thumb.clone()),
+        None => (format!("{}:{}", wall.display(), mtime(wall)), wall.to_path_buf()),
     }
-    let img = cover(wall)?;
-    Some((format!("{}:{}", wall.display(), mtime(wall)), img))
 }
 
 fn blend(base: &mut RgbaImage, over: &RgbaImage) {
@@ -49,14 +46,16 @@ fn blend(base: &mut RgbaImage, over: &RgbaImage) {
 
 /// One card per layout id: composited when an overlay exists, else the static preview (or none).
 pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Option<PathBuf>> {
-    let base = wall.and_then(|w| wallpaper_thumb(w, walls));
+    let src = wall.map(|w| wallpaper_source(w, walls));
+    // decoded at most once, and only when a card is not cached yet
+    let base: std::sync::OnceLock<Option<RgbaImage>> = std::sync::OnceLock::new();
     let dir = paths::composed_dir();
     let _ = fs::create_dir_all(&dir);
     let out: Vec<Option<PathBuf>> = ids
         .par_iter()
         .map(|id| {
             let ov = paths::overlays_dir().join(format!("{id}.png"));
-            let Some((key, img)) = base.as_ref() else { return layouts::preview(id) };
+            let Some((key, src_path)) = src.as_ref() else { return layouts::preview(id) };
             if !ov.exists() {
                 return layouts::preview(id);
             }
@@ -65,6 +64,7 @@ pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Op
             if file.exists() {
                 return Some(file);
             }
+            let Some(img) = base.get_or_init(|| cover(src_path)).as_ref() else { return layouts::preview(id) };
             let over = image::open(&ov).ok()?.to_rgba8();
             let over = if over.dimensions() == (THUMB_W, THUMB_H) {
                 over

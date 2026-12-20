@@ -224,16 +224,22 @@ pub fn load() -> (Vec<Wallpaper>, Vec<(PathBuf, String, u64)>) {
 
 /// Process `todo` in parallel; every finished item is sent over `tx`; index saved at the end.
 pub fn build(mut all: Vec<Wallpaper>, todo: Vec<(PathBuf, String, u64)>, tx: Option<Sender<Wallpaper>>) -> Vec<Wallpaper> {
-    let done: Vec<Wallpaper> = todo
-        .par_iter()
-        .filter_map(|(p, cat, mt)| {
-            let w = process(p, cat, *mt)?;
-            if let Some(tx) = &tx {
-                let _ = tx.send(w.clone());
-            }
-            Some(w)
-        })
-        .collect();
+    let work = || -> Vec<Wallpaper> {
+        todo.par_iter()
+            .filter_map(|(p, cat, mt)| {
+                let w = process(p, cat, *mt)?;
+                if let Some(tx) = &tx {
+                    let _ = tx.send(w.clone());
+                }
+                Some(w)
+            })
+            .collect()
+    };
+    // at most 4 decoders at once: a large PNG can need hundreds of MB while decoding
+    let done = match rayon::ThreadPoolBuilder::new().num_threads(4).build() {
+        Ok(pool) => pool.install(work),
+        Err(_) => work(),
+    };
     all.extend(done);
     all.sort_by(|a, b| (&a.category, &a.path).cmp(&(&b.category, &b.path)));
     save_index(&all);

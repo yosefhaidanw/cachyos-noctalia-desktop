@@ -5,6 +5,8 @@ use crate::{noctalia, paths};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::Duration;
 use toml::Value;
@@ -201,7 +203,7 @@ fn write_settings(doc: &Doc, l: &Layout) -> Result<(), String> {
             }
         }
     }
-    let staged = path.with_file_name(".settings.toml.andalus-studio");
+    let staged = path.with_file_name(format!(".settings.toml.andalus-studio.{}", std::process::id()));
     fs::write(&staged, &text).map_err(|e| e.to_string())?;
     if !noctalia::validate(&staged) {
         let _ = fs::remove_file(&staged);
@@ -213,7 +215,12 @@ fn write_settings(doc: &Doc, l: &Layout) -> Result<(), String> {
 }
 
 /// Apply a layout, starting its on-demand plugins first and stopping the others afterwards.
+/// One apply at a time, also across processes (the CLI): a lock file is held until the end.
 pub fn apply(doc: &Doc, l: &Layout) -> Result<(), String> {
+    let lock_path = paths::layout_state().with_file_name(".apply.lock");
+    let _ = fs::create_dir_all(lock_path.parent().unwrap());
+    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path).map_err(|e| e.to_string())?;
+    lock.lock().map_err(|e| e.to_string())?;
     let on_demand: BTreeSet<String> = doc.layouts.iter().flat_map(|x| x.plugins.clone()).collect();
     let want: BTreeSet<String> = l.plugins.iter().cloned().collect();
     let have = if on_demand.is_empty() { BTreeSet::new() } else { noctalia::enabled_plugins() };
@@ -237,6 +244,36 @@ pub fn apply(doc: &Doc, l: &Layout) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+static QUEUED: Mutex<Option<String>> = Mutex::new(None);
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+/// Apply a layout by id on a background worker. Requests made while one is being applied are
+/// merged: only the newest runs next.
+pub fn apply_async(id: String) {
+    *QUEUED.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| loop {
+        let next = QUEUED.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let Some(id) = next else {
+            BUSY.store(false, Ordering::SeqCst);
+            // a request may have arrived between take() and store(false)
+            if QUEUED.lock().unwrap_or_else(|e| e.into_inner()).is_some() && !BUSY.swap(true, Ordering::SeqCst) {
+                continue;
+            }
+            return;
+        };
+        let res = load().and_then(|doc| {
+            let l = doc.layouts.iter().find(|l| l.id == id).ok_or(format!("unknown layout {id}"))?;
+            apply(&doc, l)
+        });
+        if let Err(e) = res {
+            noctalia::notify("dialog-error", "Layout failed", &e);
+        }
+    });
 }
 
 /// CLI: next | prev | set <id> | list | current

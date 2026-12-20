@@ -100,7 +100,7 @@ bash   "$REPO/scripts/apply-icon-overrides.sh" # Explorer/Discord/btop icons on 
 bash   "$REPO/scripts/hide-launcher-entries.sh"
 bash   "$REPO/scripts/set-default-apps.sh"
 bash   "$REPO/scripts/apply-brave.sh"          # Brave CLOSED; policies (sudo), Aggressive, extensions, default browser
-bash   "$REPO/scripts/install-andalus-studio.sh" # Noctalia running, needs rust gtk4-layer-shell: Andalus Studio app, 9 layouts, plugins (docs/09)
+bash   "$REPO/scripts/install-andalus-studio.sh" # Noctalia running, needs rust gtk4-layer-shell: Andalus Studio app, 8 layouts, reviewed plugins (docs/09)
 python3 "$REPO/scripts/apply-shortcuts.py"       # includes Win+Alt+W wallpapers / Win+Alt+L layouts (Andalus Studio)
 bash   "$REPO/scripts/apply-desktop-menu.sh"   # restarts plasmashell
 gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark

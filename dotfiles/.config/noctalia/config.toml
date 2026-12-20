@@ -117,6 +117,15 @@ community_ids = ["starship"]
 [widget.sysmon.actions]
 left = "exec missioncenter"
 
+# One wallpaper picker: the bar button opens Andalus Studio (transitions, filters, lock-screen sync)
+[widget.wallpaper.actions]
+left = "exec andalus-studio wallpapers"
+right = "exec andalus-studio layouts"
+
+# No "Nothing Playing" placeholder: the media widget appears only when something plays
+[widget.media]
+hide_when_no_media = true
+
 # Bigger, full-color app icons in the taskbar
 [widget.taskbar]
 type = "taskbar"
@@ -131,6 +140,6 @@ group_by_app = true
 show_app_name = true
 
 [plugins]
-# Community plugins were code-reviewed at a fixed revision (docs/09-desktop-layouts.md):
+# Community plugins were code-reviewed at a fixed revision (docs/09-andalus-studio.md):
 # only the official source updates in the background. Update community by hand after review.
 auto_update = "official"

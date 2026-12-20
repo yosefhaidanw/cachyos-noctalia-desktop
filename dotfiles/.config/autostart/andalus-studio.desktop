@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Andalus Studio (background)
-Exec=andalus-studio --daemon
-Icon=preferences-desktop-wallpaper
-NoDisplay=true
-X-KDE-autostart-after=panel

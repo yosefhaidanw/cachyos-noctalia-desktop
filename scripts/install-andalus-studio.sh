@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Andalus Studio: build the Rust app (apps/andalus-studio), install it with its launchers, autostart,
+# Andalus Studio: build the Rust app (apps/andalus-studio), install it with its launchers, systemd user unit,
 # layouts and their widget overlays, fit the layouts to this monitor, enable the reviewed Noctalia
 # plugins once, index the wallpaper library and apply the default layout (Clean).
 # Needs: rust gtk4 gtk4-layer-shell (sudo pacman -S --needed rust gtk4 gtk4-layer-shell), Noctalia running.
@@ -23,7 +23,9 @@ install -Dm755 "$here/apps/andalus-studio/target/release/andalus-studio" "$HOME/
 for f in andalus-studio andalus-studio-wallpapers andalus-studio-layouts; do
   install -Dm644 "$here/dotfiles/.local/share/applications/$f.desktop" "$HOME/.local/share/applications/$f.desktop"
 done
-install -Dm644 "$here/dotfiles/.config/autostart/andalus-studio.desktop" "$HOME/.config/autostart/andalus-studio.desktop"
+# resident instance as a systemd user unit (restarted if it ever crashes); 0.1/0.2 used autostart
+rm -f "$HOME/.config/autostart/andalus-studio.desktop"
+install -Dm644 "$here/dotfiles/.config/systemd/user/andalus-studio.service" "$HOME/.config/systemd/user/andalus-studio.service"
 lay="$HOME/.config/desktop-layouts/layouts.toml"
 [ -e "$lay" ] && cp "$lay" "$bk/"
 install -Dm644 "$here/dotfiles/.config/desktop-layouts/layouts.toml" "$lay"
@@ -53,8 +55,27 @@ EOF
 
 # 4. Plugins the layouts use (code-reviewed, docs/09). Enable each once so Noctalia downloads and
 #    exports it; applying a layout then turns the on-demand ones off again.
+#    They were reviewed at community-plugins 2aa247e. Noctalia downloads the newest revision, so a
+#    plugin whose folder changed since then is not enabled (read the diff first, docs/09).
+reviewed=2aa247e
+repo="$HOME/.local/state/noctalia/plugins/sources/community/repo"
+unchanged() {  # 0 = same as reviewed, 1 = changed, 2 = cannot tell yet (source not downloaded)
+  [ -d "$repo/.git" ] || return 2
+  git -C "$repo" cat-file -e "$reviewed^{commit}" 2>/dev/null || return 1
+  git -C "$repo" diff --quiet "$reviewed" HEAD -- "$1"
+}
 for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor; do
+  d=${p#*/}
+  unchanged "$d"; st=$?
+  if [ $st = 1 ]; then
+    echo "  SKIPPED $p: changed since review. Read: git -C $repo diff $reviewed HEAD -- $d"
+    continue
+  fi
   for try in 1 2 3; do noctalia msg plugins enable "$p" >/dev/null 2>&1 && { echo "  enabled $p"; break; }; sleep 3; done
+  if [ $st = 2 ] && ! unchanged "$d"; then
+    noctalia msg plugins disable "$p" >/dev/null 2>&1
+    echo "  DISABLED $p: changed since review. Read: git -C $repo diff $reviewed HEAD -- $d"
+  fi
   sleep 5
 done
 
@@ -63,7 +84,9 @@ cp "$HOME/.local/state/noctalia/settings.toml" "$bk/" 2>/dev/null || true
 "$HOME/.local/bin/andalus-studio" index
 sleep 2
 "$HOME/.local/bin/andalus-studio" layout set clean
-(setsid "$HOME/.local/bin/andalus-studio" --daemon >/dev/null 2>&1 &)
+systemctl --user daemon-reload
+systemctl --user enable andalus-studio.service >/dev/null 2>&1
+systemctl --user restart andalus-studio.service
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 kbuildsycoca6 >/dev/null 2>&1 || true
 echo "Done (backup in $bk). Next: python3 scripts/apply-shortcuts.py  -> Win+Alt+W wallpapers, Win+Alt+L layouts."

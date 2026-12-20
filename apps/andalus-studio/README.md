@@ -15,7 +15,7 @@ install -Dm755 target/release/andalus-studio ~/.local/bin/andalus-studio
 ```
 
 Or run `scripts/install-andalus-studio.sh` from the repo root: it builds, installs launchers,
-autostart, layouts and previews, fits the layouts to your monitor and indexes the wallpapers.
+systemd user unit, layouts and their overlays, fits the layouts to your monitor and indexes the wallpapers.
 
 ## Source
 

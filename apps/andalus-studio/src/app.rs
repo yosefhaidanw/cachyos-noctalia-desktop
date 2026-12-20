@@ -339,7 +339,7 @@ impl Ui {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let u = ui.clone();
-        keys.connect_key_pressed(move |_, key, _, mods| u.on_key(key, mods));
+        keys.connect_key_pressed(move |c, key, code, mods| u.on_key(latin_key(c, key, code, mods), mods));
         ui.window.add_controller(keys);
 
         // mouse
@@ -533,7 +533,9 @@ impl Ui {
             return;
         }
         let keep = if keep_focus { self.carousel.focused().map(|i| i.key) } else { None };
-        let want = keep.or_else(|| self.ui.borrow().last.as_ref().map(|p| p.to_string_lossy().to_string()));
+        let want = keep
+            .or_else(noctalia::current_wallpaper)
+            .or_else(|| self.ui.borrow().last.as_ref().map(|p| p.to_string_lossy().to_string()));
         let walls = self.walls.borrow();
         let shown: Vec<Wallpaper> =
             filtered(&walls, &self.ui.borrow(), &self.favs.borrow(), &self.search.text()).into_iter().cloned().collect();
@@ -577,21 +579,13 @@ impl Ui {
             Mode::Layouts => {
                 let id = it.key.clone();
                 settings::touch("layout");
-                std::thread::spawn(move || {
-                    if let Ok(doc) = layouts::load() {
-                        if let Some(l) = doc.layouts.iter().find(|l| l.id == id) {
-                            if let Err(e) = layouts::apply(&doc, l) {
-                                noctalia::notify("dialog-error", "Layout failed", &e);
-                            }
-                        }
-                    }
-                });
+                layouts::apply_async(id);
             }
         }
         if close {
             self.hide();
         } else {
-            self.subtitle.set_text("Applied");
+            self.subtitle.set_text(if *self.mode.borrow() == Mode::Layouts { "Applying…" } else { "Applied" });
         }
     }
 
@@ -675,6 +669,20 @@ impl Ui {
         self.window.present();
         self.carousel.grab_focus();
     }
+}
+
+/// With a non-Latin keyboard layout active (e.g. Arabic), letter keys arrive as non-Latin keysyms;
+/// translate the physical key in the first (Latin) layout so h/j/k/l/g/f/r/s/q and / still work.
+fn latin_key(c: &gtk::EventControllerKey, key: gdk::Key, code: u32, mods: gdk::ModifierType) -> gdk::Key {
+    if key.to_unicode().is_none_or(|ch| ch.is_ascii()) {
+        return key;
+    }
+    c.widget()
+        .map(|w| w.display())
+        .and_then(|d| d.translate_key(code, mods & gdk::ModifierType::SHIFT_MASK, 0))
+        .map(|(k, ..)| k)
+        .filter(|k| k.to_unicode().is_some_and(|ch| ch.is_ascii()))
+        .unwrap_or(key)
 }
 
 fn wall_item(w: &Wallpaper) -> Item {
@@ -772,7 +780,7 @@ fn settings_button() -> gtk::MenuButton {
         grid.attach(&dd, 0, row, 2, 1);
         row += 1;
         let checks = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        for (key, label, on) in [("login", "At login", a.on_login), ("wake", "After sleep", a.on_wake), ("lock", "When the screen locks", a.on_lock)] {
+        for (key, label, on) in [("login", "At login", a.on_login), ("wake", "After sleep", a.on_wake), ("lock", "After the screen was locked", a.on_lock)] {
             let c = gtk::CheckButton::with_label(label);
             c.set_active(on);
             let (st, save) = (st.clone(), save.clone());

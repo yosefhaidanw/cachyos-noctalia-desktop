@@ -46,7 +46,7 @@ def set_plasma_wallpaper(path):
 
 
 def shot(path):
-    run("spectacle", "-b", "-n", "-f", "-o", str(path))
+    run("spectacle", "-b", "-n", "-m", "-o", str(path))  # -m: the monitor under the cursor
     for _ in range(50):
         if path.exists() and path.stat().st_size > 0:
             return

@@ -11,12 +11,14 @@ full-screen overlay with slanted image cards, in the style of the
   card shows the layout drawn over *your current wallpaper*, so you see the real result.
 - **Transitions and automatic changes.** Every wallpaper change is animated: a different effect
   each time (slanted wipe, growing circle, slanted blinds, split, wave, tiles, zoom dissolve).
-  Wallpaper and/or layout can change by themselves: on a timer, at login, after sleep, or when the
-  screen locks.
+  Wallpaper and/or layout can change by themselves: on a timer, at login, after sleep, or after
+  the screen was locked (made at unlock, so you see the transition).
 
 It replaces Noctalia's own wallpaper panel on Win+Alt+W. It also replaces the earlier Python
 `desktop-layout` script, which cycled layouts blindly. The app runs resident in the background,
-autostarted with `--daemon`, so it opens instantly. Pressing the same shortcut again closes it.
+started at login as a systemd user unit (`andalus-studio.service`, `--daemon`, restarted if it
+ever crashes), so it opens instantly. The bar's wallpaper button opens it too (left click:
+wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the same shortcut again closes it.
 
 ![All eight layouts](images/layouts/overview.jpg)
 
@@ -57,7 +59,7 @@ Toolbar, left to right:
     row) or one fixed effect, or Off (Plasma's plain fade).
   - **Speed:** Quick, Normal, Slow or Very slow (0.8 to 2.6 s).
   - **Change the wallpaper automatically:** never / every 15, 20 or 30 min / every 1, 3 or 6 h /
-    every day, plus at login, after sleep and when the screen locks. The new wallpaper is picked
+    every day, plus at login, after sleep and after the screen was locked. The new wallpaper is picked
     at random from the filter and folder last used in the picker.
   - **Change the desktop layout automatically:** the same options; a random other layout.
   - **Use the same wallpaper on the lock screen** (on by default): every change also writes
@@ -83,7 +85,7 @@ andalus-studio layout next|prev|set <id>|list|current
 andalus-studio wall set <path> | random [--filtered] | current   (with the transition)
 andalus-studio index                     build thumbnails + colour index now
 andalus-studio wallpapers --settings     open with the settings popover
-andalus-studio --daemon                  start resident without showing (autostart; runs the
+andalus-studio --daemon                  start resident without showing (systemd unit; runs the
                                          automatic changes)
 andalus-studio --quit                    stop the resident instance
 ```
@@ -143,10 +145,10 @@ wallpaper).
 | `dotfiles/.config/desktop-layouts/layouts.toml` | `~/.config/desktop-layouts/layouts.toml` | every layout: widgets, boxes, settings, plugin settings |
 | `dotfiles/.local/share/applications/andalus-studio.desktop` | `~/.local/share/applications/` | visible launcher entry |
 | `dotfiles/.local/share/applications/andalus-studio-{wallpapers,layouts}.desktop` | same | hidden launchers that carry the global shortcuts |
-| `dotfiles/.config/autostart/andalus-studio.desktop` | `~/.config/autostart/` | resident instance at login (`--daemon`, no window) |
+| `dotfiles/.config/systemd/user/andalus-studio.service` | `~/.config/systemd/user/` | resident instance at login (`--daemon`, no window, `Restart=on-failure`); enabled for `graphical-session.target` |
 | `dotfiles/.local/share/andalus-studio/overlays/*.png` | `~/.local/share/andalus-studio/overlays/` | transparent widget layer of each layout (Layouts tab) |
 | `scripts/capture-layout-previews.py` | — | re-creates the overlays and the docs images |
-| `scripts/install-andalus-studio.sh` | — | builds and installs everything above, fits the layouts to the primary output, enables every plugin once, indexes wallpapers, applies `lockscreen` |
+| `scripts/install-andalus-studio.sh` | — | builds and installs everything above, fits the layouts to the primary output, enables every plugin once, indexes wallpapers, applies `clean` |
 | `scripts/apply-shortcuts.py` | — | binds Win+Alt+W / Win+Alt+L, unbinds Noctalia's wallpaper launcher, clears the conflicting KDE action |
 
 The app's own data:
@@ -224,11 +226,25 @@ locked, or transitions are Off, the wallpaper is just set.
 **Automatic changes** (`auto.rs`) run in the resident instance:
 
 - **Timer:** checked every 30 s against the time of the last change, manual changes included.
-- **At login:** the autostart `--daemon` run.
+- **At login:** the `--daemon` start of the systemd unit.
 - **After sleep:** logind `PrepareForSleep(false)` on the system bus.
-- **On lock:** `org.freedesktop.ScreenSaver.ActiveChanged(true)`.
+- **After locking:** `org.freedesktop.ScreenSaver.ActiveChanged(true)` is remembered.
 
-Events within 10 s are merged, so a suspend that also locks changes things once.
+Lock and sleep changes are made at **unlock** (`ActiveChanged(false)`), so the new wallpaper
+arrives with its transition instead of invisibly behind the lock screen. A suspend that also
+locks therefore changes things once. Without a lock (lock-on-resume off) a wake change is made at
+once. Events within 10 s on the monotonic clock (suspended time does not count) are one burst.
+
+Robustness:
+
+- Layout changes go through one worker; requests made during an apply are merged, and the newest
+  wins. A lock file (`~/.local/state/desktop-layouts/.apply.lock`) also serializes the CLI.
+- A transition switches the real wallpaper and cleans up on timers too, so it finishes on time
+  even when windows cover the desktop and the compositor sends no frames.
+- Thumbnails that fail to load are not retried until the picker is reopened.
+- Indexing decodes at most 4 images at once.
+- Letter shortcuts work with the Arabic keyboard layout active: the physical key is read in the
+  first layout.
 
 **Applying a layout** (`layouts.rs`):
 
@@ -255,10 +271,12 @@ forwarded to the resident process and toggles it.
    `awk '/^\[desktop_widgets/,0' ~/.local/state/noctalia/settings.toml`. The fields are `cx`, `cy`,
    `box_width`, `box_height`, `type` and `settings`.
 3. Run `andalus-studio layout set <id>`. The new layout appears in the Layouts tab in file order.
-4. Take a screenshot (no windows, 1600x900 JPEG). Save it as
-   `~/.local/share/andalus-studio/previews/<id>.jpg` and `docs/images/layouts/<id>.jpg`.
-   Without one, the card is blank.
-5. Copy the layouts file back to `dotfiles/.config/desktop-layouts/layouts.toml` in this repo.
+4. Copy the layouts file back to `dotfiles/.config/desktop-layouts/layouts.toml` in this repo.
+5. Capture its card: `python3 "$REPO/scripts/capture-layout-previews.py" --repo <id>` (nothing
+   playing; windows are minimized and restored). Without an overlay, the card is blank.
+
+On a monitor that is not 16:9, layouts are stretched (x and y are scaled separately): adjust
+`cx`/`cy`/sizes in the editor, then re-capture all overlays.
 
 Widget-editor changes are **not** saved into `layouts.toml`: the next switch replaces them.
 
@@ -270,6 +288,9 @@ Widget types are Noctalia built-ins (`clock`, `calendar`, `sysmon`, `button`, `m
 Noctalia plugins are Luau scripts running in isolated VMs. Through the plugin API they can still
 run processes, read and write files, and make HTTP requests, so each one was read before enabling.
 Revisions reviewed: community-plugins `2aa247e`, official-plugins `21e572e` (2026-12-20).
+Noctalia always downloads the newest revision, so the installer compares each plugin's folder
+with `2aa247e` and **does not enable a plugin whose code changed since the review**. It prints
+the `git diff` command to read the change; enable it by hand only after reviewing it.
 
 **On demand.** A layout's `plugins = [...]` are enabled only while that layout is shown, and
 disabled when you switch away (≈ 1.5 s per switch). So on the default Lock Screen no third-party

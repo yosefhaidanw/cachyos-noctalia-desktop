@@ -39,7 +39,7 @@ chk "Ctrl+Shift+Esc Mission Center"       "grep -A2 'MissionCenter' ~/.config/kg
 chk "Meta+D MinimizeAll"                  "grep -q '^MinimizeAll=Meta+D' ~/.config/kglobalshortcutsrc"
 echo "Andalus Studio"
 chk "andalus-studio installed"            "[ -x ~/.local/bin/andalus-studio ]"
-chk "autostart entry"                     "[ -s ~/.config/autostart/andalus-studio.desktop ]"
+chk "andalus-studio service"              "systemctl --user is-active -q andalus-studio.service"
 chk "wallpaper index built"               "[ -s ~/.cache/andalus-studio/index.json ]"
 chk "layouts file present"                "[ -s ~/.config/desktop-layouts/layouts.toml ]"
 chk "a layout is active"                  "[ -s ~/.local/state/desktop-layouts/current ]"

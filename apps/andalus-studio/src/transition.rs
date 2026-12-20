@@ -13,6 +13,8 @@ use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
 
 /// Every effect; "random" picks one of these each time.
 pub const KINDS: &[(&str, &str)] = &[
@@ -416,12 +418,48 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
         win.present();
         RUNNING.with(|r| *r.borrow_mut() = Some(win.clone()));
         let started: Cell<i64> = Cell::new(0);
-        let switched = Cell::new(false);
-        let done = RefCell::new(Some(done));
-        let hold = RefCell::new(Some(hold));
         let hold_ms = (PLASMA_MS - ms).max(250.0);
         let (t_anim, t_out) = (IN_MS, IN_MS + ms + hold_ms);
         let total = t_out + OUT_MS;
+        // switch and finish are shared with watchdog timers: if the compositor stops sending
+        // frames (surface fully covered by windows), the wallpaper still changes on time
+        let switched = Rc::new(Cell::new(false));
+        let switch = {
+            let switched = switched.clone();
+            move || {
+                if !switched.replace(true) {
+                    let p = new.clone();
+                    std::thread::spawn(move || {
+                        noctalia::set_wallpaper(&p);
+                    });
+                }
+            }
+        };
+        let done: Rc<RefCell<Option<Box<dyn FnOnce()>>>> = Rc::new(RefCell::new(Some(Box::new(done))));
+        let hold = Rc::new(RefCell::new(Some(hold)));
+        let finish = {
+            let weak = win.downgrade();
+            move || {
+                if let Some(w) = weak.upgrade() {
+                    RUNNING.with(|r| {
+                        if r.borrow().as_ref() == Some(&w) {
+                            r.borrow_mut().take();
+                        }
+                    });
+                    w.destroy();
+                }
+                if let Some(d) = done.borrow_mut().take() {
+                    d();
+                }
+                hold.borrow_mut().take();
+            }
+        };
+        {
+            let switch = switch.clone();
+            glib::timeout_add_local_once(Duration::from_millis((t_anim + 600.0) as u64), switch);
+            let finish = finish.clone();
+            glib::timeout_add_local_once(Duration::from_millis((total + 1500.0) as u64), finish);
+        }
         view.add_tick_callback(move |v, clock| {
             let now = clock.frame_time();
             if started.get() == 0 {
@@ -435,14 +473,10 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
                 }
             } else if !switched.get() {
                 // the old image now fully covers the desktop: switch the real wallpaper underneath
-                switched.set(true);
                 if let Some(w) = &win {
                     w.set_opacity(1.0);
                 }
-                let p = new.clone();
-                std::thread::spawn(move || {
-                    noctalia::set_wallpaper(&p);
-                });
+                switch();
             }
             v.imp().t.set(((el - t_anim) / ms).clamp(0.0, 1.0));
             if el > t_out {
@@ -452,18 +486,7 @@ pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static)
             }
             v.queue_draw();
             if el > total {
-                if let Some(w) = v.root().and_downcast::<gtk::Window>() {
-                    RUNNING.with(|r| {
-                        if r.borrow().as_ref() == Some(&w) {
-                            r.borrow_mut().take();
-                        }
-                    });
-                    w.destroy();
-                }
-                if let Some(d) = done.borrow_mut().take() {
-                    d();
-                }
-                hold.borrow_mut().take();
+                finish();
                 return glib::ControlFlow::Break;
             }
             glib::ControlFlow::Continue

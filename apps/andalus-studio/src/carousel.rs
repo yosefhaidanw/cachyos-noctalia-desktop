@@ -43,6 +43,7 @@ pub struct State {
     pub hover: Option<usize>,
     textures: HashMap<PathBuf, gdk::Texture>,
     pending: std::collections::HashSet<PathBuf>,
+    failed: std::collections::HashSet<PathBuf>,
     req_tx: Option<mpsc::Sender<PathBuf>>,
     res_rx: Option<mpsc::Receiver<(PathBuf, Option<gdk::Texture>)>>,
     last_frame: i64,
@@ -61,6 +62,7 @@ impl Default for State {
             hover: None,
             textures: HashMap::new(),
             pending: Default::default(),
+            failed: Default::default(),
             req_tx: None,
             res_rx: None,
             last_frame: 0,
@@ -225,6 +227,7 @@ impl Carousel {
         let mut st = self.state();
         st.textures.clear();
         st.pending.clear();
+        st.failed.clear();
     }
 
     fn grid_cols(&self) -> usize {
@@ -409,7 +412,7 @@ impl Carousel {
         if let Some(t) = st.textures.get(p) {
             return Some(t.clone());
         }
-        if !st.pending.contains(p) {
+        if !st.pending.contains(p) && !st.failed.contains(p) {
             if let Some(tx) = &st.req_tx {
                 if tx.send(p.clone()).is_ok() {
                     st.pending.insert(p.clone());
@@ -428,9 +431,14 @@ impl Carousel {
             }
             for (p, t) in recv {
                 st.pending.remove(&p);
-                if let Some(t) = t {
-                    st.textures.insert(p, t);
-                    got = true;
+                match t {
+                    Some(t) => {
+                        st.textures.insert(p, t);
+                        got = true;
+                    }
+                    None => {
+                        st.failed.insert(p);
+                    }
                 }
             }
         }
@@ -489,7 +497,7 @@ impl Carousel {
                     snap.append_scaled_texture(&t, gsk::ScalingFilter::Trilinear, &rect);
                 }
                 None => {
-                    waiting |= item.thumb.is_some();
+                    waiting |= item.thumb.as_ref().is_some_and(|p| !st.failed.contains(p));
                     snap.append_color(
                         &rgba(0.16, 0.15, 0.19, 1.0),
                         &graphene::Rect::new(bx as f32, by as f32, bw as f32, c.h as f32),
