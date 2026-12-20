@@ -44,7 +44,7 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `set-default-apps.sh` | no | MIME defaults, one app per role |
 | `apply-brave.sh` | sudo (policy file) | Brave: hardened policies, Aggressive Shields, extensions, WhatsApp app (Brave closed) |
 | `apply-icon-overrides.sh` | no | Windows 11 Explorer / Fluent icons layered on klassy-dark |
-| `download-wallpapers.sh` | no | 13-category wallpaper library (~1.2 GB) |
+| `download-wallpapers.sh` | no | 15-category wallpaper library (~1.4 GB): dharmx/walls + aesthetic-wallpapers, reviewed, plus 44 freely licensed extras (Andalus, Space, …; `data/wallpapers/extra-sources.tsv`, credits in `~/Pictures/Wallpapers/CREDITS.txt`) |
 | `verify.sh` | no | read-only pass/fail checklist of the finished desktop |
 | `install-andalus-desktop.sh` | no | build + install Andalus Desktop (`apps/andalus-desktop`), the 8 layouts and their overlays, the taskbar previews, plugins, the wallpaper index |
 | `capture-layout-previews.py` | no | re-capture each layout as a transparent overlay (after editing a layout / other monitor) |
