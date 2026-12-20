@@ -27,7 +27,7 @@ plugins = ["styrish/modernclock"]   # runs only while this layout is shown
 # symmetric bottom row: music card (left) · sound bars (centre) · calendar (right).
 # The bars are drawn by Andalus Studio (src/visual.rs, style "bars"): mirrored rounded bars coloured
 # from the album art, a faint reflection and slowly falling peak caps; invisible while silent.
-visual = { style = "bars", y = 1250, width = 1000, amplitude = 210 }
+visual = { style = "bars", y = 1340, width = 1000, amplitude = 230 }
 
 [[layout.widget]]
 id = "mond"
@@ -41,19 +41,19 @@ settings = { background = false }
 [[layout.widget]]
 id = "media"
 type = "media_player"
-cx = 470
-cy = 1110
-w = 520
-h = 300
+cx = 560
+cy = 1155
+w = 400
+h = 380
 settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
 
 [[layout.widget]]
 id = "calendar"
 type = "calendar"
-cx = 2090
-cy = 1110
-w = 520
-h = 300
+cx = 2000
+cy = 1155
+w = 400
+h = 380
 settings = { background = true, background_opacity = 0.45, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
 
 [layout.plugin_settings."styrish/modernclock"]
