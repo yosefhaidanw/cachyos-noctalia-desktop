@@ -639,7 +639,7 @@ impl ApplyView {
             let states: Vec<Option<StepState>> = p.keys.iter().map(|k| rows.get(k).and_then(|r| r.state.get())).collect();
             let done = states.iter().filter(|s| matches!(s, Some(StepState::Done | StepState::Skipped))).count();
             let failed = states.iter().filter(|s| **s == Some(StepState::Failed)).count();
-            let running = states.iter().any(|s| *s == Some(StepState::Running));
+            let running = states.contains(&Some(StepState::Running));
             let all = states.len();
             let (icon, word, class) = if done + failed == all && failed > 0 {
                 ("failed", trf("ap.n_failed", &[&failed]), "phase-failed")
@@ -852,6 +852,7 @@ impl Studio {
         let st = self.clone();
         self.spawn(async move {
             if let Ok(ctx) = crate::engine::bg(crate::engine::load).await {
+                widgets::forget_app_icons();
                 *st.ctx.borrow_mut() = Some(Rc::new(ctx));
             }
         });

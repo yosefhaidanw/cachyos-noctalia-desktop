@@ -45,10 +45,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         .description(glib::markup_escape_text(&desc))
         .build();
     page.add_css_class(if ok { "done-ok" } else { "done-warn" });
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 24);
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 12);
     // what failed, by name, first
     if let Some(s) = r.as_ref().filter(|s| !s.failed_steps.is_empty()) {
-        let f = widgets::group(tr("ap.attention"), tr("ap.attention_d"));
+        let f = widgets::group(tr("ap.attention"), "");
         for (t, why) in &s.failed_steps {
             let row = widgets::action_row(t, why);
             row.add_css_class("failed");

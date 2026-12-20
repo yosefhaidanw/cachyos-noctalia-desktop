@@ -10,7 +10,10 @@
 //!   andalus-hub --size <W>x<H>          window size
 //!
 //! ANDALUS_STUDIO_FAKE_APPLY=1 makes the Apply page play a simulated event stream instead of
-//! calling pkexec, paru or the user steps (`=fail` also simulates one failing step).
+//! calling pkexec, paru or the user steps; the value may also contain `fail` (one step fails),
+//! `slow` (about real-world pacing) and `aur` (adds an AUR step), e.g. `slow-aur-fail`.
+//! ANDALUS_STUDIO_SHOT_AT=<ms> takes the --screenshot at that moment (mid-run);
+//! ANDALUS_STUDIO_SHOT_SCROLL=<px> scrolls the page down first.
 mod apply_view;
 mod choices;
 mod config;

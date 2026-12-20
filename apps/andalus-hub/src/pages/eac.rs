@@ -55,7 +55,7 @@ fn efivar(name: &str, guid: &str) -> Option<Vec<u8>> {
 
 /// The description of an EFI_LOAD_OPTION (Boot####): after attributes (4) and path length (2).
 fn boot_label(data: &[u8]) -> String {
-    let words: Vec<u16> = data.get(6..).unwrap_or_default().chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|w| *w != 0).collect();
+    let words: Vec<u16> = data.get(6..).unwrap_or_default().as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|w| *w != 0).collect();
     String::from_utf16_lossy(&words)
 }
 
