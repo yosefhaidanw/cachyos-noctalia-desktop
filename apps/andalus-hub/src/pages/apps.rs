@@ -383,6 +383,7 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
             }
         });
         refresh_removals(st, ctx, &ui);
+        browser_settings(st, ctx, body);
         st.keep(ui);
     });
     sc.upcast()
@@ -416,4 +417,17 @@ pub fn center(st: &Rc<Studio>) -> gtk::Widget {
         st.keep(ui);
     });
     sc.upcast()
+}
+
+/// Brave's settings (the managed policy and the profile settings, data/tweaks/browser.toml) under
+/// the app list: they belong with the browser, not on the System page. Switches as on the other
+/// wizard pages; each applies only once Brave is installed or chosen.
+fn browser_settings(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) {
+    let tws = ctx.browser_tweaks();
+    if tws.is_empty() {
+        return;
+    }
+    let g = widgets::group(tr("apps.browser"), tr("apps.browser_d"));
+    g.add(&super::tweakrow::list(st, ctx, &tws, super::tweakrow::RowMode::Choose, Rc::new(|| {})));
+    body.append(&g);
 }

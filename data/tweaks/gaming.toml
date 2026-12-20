@@ -1,7 +1,6 @@
 # Gaming tweaks. The games and tools themselves (cachyos-gaming-meta, Steam, Proton, Lutris, Heroic,
 # MangoHud, GameMode, LACT, ...) are catalog apps (preset "gamer"); these tweaks set them up.
 # risk badges: root, package, removal, service, file, firewall, desktop, kernel, boot
-# (LACT's daemon is gpu-control-lact in system.toml.)
 
 [[tweak]]
 id = "ntsync"
@@ -9,7 +8,8 @@ name = "NTSync for Wine and Proton"
 description = "Load the ntsync kernel module at boot, so Wine/Proton games use the kernel's NT synchronisation (faster, fewer stutters)."
 category = "gaming"
 risk = ["root", "package", "kernel"]
-notes = "CachyOS already loads it (cachyos-settings ships /usr/lib/modules-load.d/ntsync.conf); ntsync-autoload (extra) does the same on plain Arch. Check: ls /dev/ntsync."
+notes = "CachyOS already loads it (cachyos-settings ships /usr/lib/modules-load.d/ntsync.conf), so there it counts as done; ntsync-autoload (extra) does the same on plain Arch. Check: ls /dev/ntsync. Proton-CachyOS uses it by default (PROTON_NO_NTSYNC=1 turns it off)."
+done_if = ["ntsync-module"]
 [[tweak.action]]
 type = "packages"
 install = ["ntsync-autoload"]
@@ -29,11 +29,24 @@ script = "mangohud-config.sh"
 [[tweak]]
 id = "gamemode-group"
 name = "GameMode without password prompts"
-description = "Add you to the gamemode group, so GameMode may switch the CPU governor and GPU clocks for a game without asking for a password."
+description = "Add you to the gamemode group, so GameMode may switch the CPU governor and GPU clocks for a game without asking for a password. Only when ananicy-cpp is off."
 category = "gaming"
 risk = ["root"]
 when_installed = ["gamemode"]
-notes = "gamemode ships a polkit rule for the gamemode group (/usr/share/polkit-1/rules.d/gamemode.rules). Use gamemoderun %command% in Steam."
+only_if = ["no-ananicy"]
+notes = "CachyOS wiki: GameMode and ananicy-cpp both change process priorities and can conflict; with ananicy-cpp on (the CachyOS default) use game-performance in the launch options instead. With ananicy-cpp off, use gamemoderun %command%. gamemode ships a polkit rule for the gamemode group (/usr/share/polkit-1/rules.d/gamemode.rules)."
 [[tweak.action]]
 type = "group_add"
 group = "gamemode"
+
+[[tweak]]
+id = "gpu-control-lact"
+name = "GPU control daemon (LACT)"
+description = "LACT's daemon runs, so GPU clocks, fans and power limits can be set from its app."
+category = "gaming"
+risk = ["root", "service"]
+when_installed = ["lact"]
+[[tweak.action]]
+type = "service"
+unit = "lactd.service"
+state = "enabled"

@@ -157,6 +157,9 @@ fn kind_name(k: &str) -> &'static str {
         "group" => tr("hist.k_group"),
         "packages" => tr("hist.k_packages"),
         "task" => tr("hist.k_task"),
+        "removed" => tr("hist.k_removed"),
+        "drivers" => tr("hist.k_drivers"),
+        "ufw_state" => tr("hist.k_firewall"),
         _ => tr("hist.k_other"),
     }
 }

@@ -1,10 +1,11 @@
 //! Further string tables, one file per area so parallel work does not collide in strings.rs.
 pub mod apps;
 pub mod eac;
+pub mod system;
 pub mod ui;
 pub mod wallpaper;
 
 /// Every table, strings.rs first.
 pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    crate::strings::STRINGS.iter().chain(apps::STRINGS).chain(eac::STRINGS).chain(ui::STRINGS).chain(wallpaper::STRINGS)
+    crate::strings::STRINGS.iter().chain(apps::STRINGS).chain(eac::STRINGS).chain(system::STRINGS).chain(ui::STRINGS).chain(wallpaper::STRINGS)
 }

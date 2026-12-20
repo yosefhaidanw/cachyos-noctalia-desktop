@@ -120,7 +120,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             let msg = if st.fake.is_some() { tr("rev.no_helper_fake") } else { tr("rev.no_helper") };
             body.append(&widgets::notice(engine::Level::Warn, "", msg));
         }
-        if !plan.pacman.is_empty() || !plan.aur.is_empty() {
+        if !plan.pacman.is_empty() || !plan.aur.is_empty() || plan.has_drivers() {
             let n = label(tr("rev.update_first"), &["page-note"]);
             body.append(&n);
         }

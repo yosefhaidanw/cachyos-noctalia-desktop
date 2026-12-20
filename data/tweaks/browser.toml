@@ -1,0 +1,29 @@
+# Brave tweaks, shown on the Apps page under the browser (category "browser"): the managed policy
+# (root) and the profile settings (user). Both only apply when Brave (brave-bin) is installed or
+# about to be.
+# risk badges: root, package, removal, service, file, firewall, desktop, kernel, boot
+
+[[tweak]]
+id = "brave-debloat"
+name = "Brave: debloated and hardened"
+description = "A browser policy: no Rewards, Wallet, VPN, Leo or News; Global Privacy Control, De-AMP, HTTPS when available, third-party cookies blocked, WhatsApp as an app. Brave then says \"Managed by your organization\": that is this policy."
+category = "browser"
+risk = ["root", "file"]
+when_installed = ["brave-bin"]
+notes = "Brave then shows \"Managed by your organization\" in its menu and settings: that is this policy (/etc/brave/policies/managed/andalus-brave.json), not a company. HTTPS upgrade is Standard (HTTP pages such as a router's still open). Shields Aggressive, Privacy Badger and Consent-O-Matic are profile settings: the brave-user tweak."
+[[tweak.action]]
+type = "file"
+path = "/etc/brave/policies/managed/andalus-brave.json"
+source = "brave/policies/andalus-brave.json"
+
+[[tweak]]
+id = "brave-user"
+name = "Brave: Aggressive Shields, extensions, WhatsApp app"
+description = "Shields Aggressive, no new-tab widgets, Privacy Badger + Consent-O-Matic, Brave as default browser, WhatsApp as an app at login."
+category = "browser"
+risk = ["desktop", "file"]
+when_installed = ["brave-bin"]
+notes = "Brave must be closed. Pairs with brave-debloat (the policy). uBlock Origin: enable it by hand at brave://settings/extensions/v2."
+[[tweak.action]]
+type = "task"
+script = "brave-user.sh"
