@@ -1,0 +1,28 @@
+# Wallpapers left out of the collection (women shown immodestly, anime/illustrated girls as the subject,
+# suggestive signage). md5 of the file; download-wallpapers.sh skips these. Reviewed 2026-12-21.
+4b75dcaf4eb4f9f8279328c96ed22f6d  Abstract/a_close_up_of_a_person_with_wings.jpg
+1ac7515641730c5aa1631023d206b212  Abstract/a_statue_of_a_woman_with_wings_and_a_plant.png
+2adf12b1ad619ee7696633c95d6096ff  Abstract/a_woman_with_long_hair_wearing_sunglasses.png
+53a9746480a918820670e26e23f67eb8  Aesthetic/anime-chick.jpg
+dc00c789f49f93563594020b6ddf3e48  Aesthetic/anime-nord.png
+d9cd2a9ea984f12898246ac39d2231a9  Aesthetic/anime-water.png
+a2abdfaae7fbecf91091386ef1977587  Aesthetic/bici.jpg
+1b5abeb342860cb1755fb3847101020a  Aesthetic/black-white-girl.png
+2430bce3d496d497ddf62b6d3b351c06  Aesthetic/green-girl.jpg
+5781135ada5b3fe34d6b3bcc300fdb90  Aesthetic/japan_anime_city.jpg
+59ee7d169c51d2ca54f03df048f5d71e  Aesthetic/katana.jpg
+3a25f8e5c8d8b8e26a8eaacdb9c74225  Aesthetic/nord-princess-zelda.jpg
+968fa2e2327c13819a0add68c2cef3a3  Aesthetic/wallhaven-e7m8zl.jpg
+6c5f9a363f6a04e8804f9dd62572aa10  Abstract/a_black_and_white_drawing_of_a_person_with_a_blindfold.png
+8d9a5b8b0a679310fb4819dc54c8b25d  Abstract/a_man_and_woman_eating_food.jpg
+ea0d1e35dd847b4a1ce1f62eb3b46a46  Aesthetic/36592_serial_experiments_lain.png
+c180c19ed2ab0a21aed2e2516d1b0925  Aesthetic/arch-chan_to.png
+445402eafd3d6597c33a346cb9b4d0be  Aesthetic/cat_anime-girl.png
+3af6cf5da64b3cf24e22f97878711d13  Aesthetic/everforest_robin.png
+a3b6b547d27efbc72c3cace2c8ad0861  Aesthetic/ign_megumin_dark.png
+9d84e701f10cb7f5c4af407c668c9fd5  Aesthetic/nord_minimal_girl.png
+609bc8aed8e6bc2a4c1e39f7d73c5ad9  Aesthetic/pixiv_73483903.png
+526bda7bd72ffffd6174e86bee007246  Aesthetic/s4vitar.png
+799dfb78a3f03b05cd1f153a32cd2328  Aesthetic/weeknd.png
+85ff1a78d510abb8a6bfd456c9760ab6  Aesthetic/wide-girl.png
+31a5422765992341fb885fdfff793653  Digital/a_cartoon_of_a_woman_sitting_on_a_plane.png

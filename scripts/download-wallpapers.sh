@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rebuild ~/Pictures/Wallpapers/<Category>: dharmx/walls (12 categories) + D3Ext/aesthetic-wallpapers (MIT).
+# Rebuild ~/Pictures/Wallpapers/<Category>: dharmx/walls (12 categories) + D3Ext/aesthetic-wallpapers (MIT),
+# minus the reviewed exclusions in wallpaper-exclude.txt.
 # Keeps landscape images >= 1920 px wide, removes duplicates. ~1.3 GB download, ~1.2 GB kept.
 set -euo pipefail
 out="$HOME/Pictures/Wallpapers"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -7,11 +8,13 @@ mkdir -p "$out"
 git clone -q --depth 1 --filter=blob:none --sparse https://github.com/dharmx/walls.git "$tmp/dharmx"
 git -C "$tmp/dharmx" sparse-checkout set aerial abstract calm cold fogsmoke mountain nature painting digital poly outrun stalenhag
 git clone -q --depth 1 https://github.com/D3Ext/aesthetic-wallpapers.git "$tmp/d3ext"
-python3 -I - "$tmp" "$out" <<'PY'
+python3 -I - "$tmp" "$out" "$(dirname "$0")/wallpaper-exclude.txt" <<'PY'
 import os,sys,hashlib,shutil
 from PIL import Image
 Image.MAX_IMAGE_PIXELS=None
-D,out=sys.argv[1],sys.argv[2]; seen=set(); n={}
+D,out,excl=sys.argv[1],sys.argv[2],sys.argv[3]; n={}
+# reviewed exclusions (wallpaper-exclude.txt: md5 + name): treated as already seen
+seen={l.split()[0] for l in open(excl) if l.strip() and not l.startswith('#')}
 def take(p,cat):
     if os.path.splitext(p)[1].lower() not in ('.jpg','.jpeg','.png','.webp'): return
     try:
