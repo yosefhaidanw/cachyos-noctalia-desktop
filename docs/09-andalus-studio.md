@@ -100,7 +100,7 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | id | Name | Widgets |
 |---|---|---|
 | `clean` | Clean (default) | No widgets: just the wallpaper. |
-| `mond` | Mond | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). Under it a silk **sound rope** (`visual = { style = "silk", … }`): 5 lines that ripple with whatever plays, invisible in silence. Media player. |
+| `mond` | Mond | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). A symmetric bottom row: the media card (left), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
 | `lockscreen` | Lock Screen | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar bottom-right. Media player bottom-left, hidden when nothing plays. |
 | `clearclock` | ClearClock | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
 | `stretched` | Stretched | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
@@ -328,10 +328,10 @@ ridgeline ("Unknown Pleasures") visualizers:
 - `ANDALUS_VISUAL_DEMO=1` on a test instance shows it with a synthetic signal (no sound needed),
   and makes the clock's "minute" change every 4 s.
 
-Per layout, `visual` is `"music"` (everything), `"silk"` (the lines only) or a table that starts
-from either and overrides parts (design units, the 2560x1440 canvas):
-`visual = { style = "silk", y = 700, width = 1100, lines = 5, amplitude = 75 }`. Also: `aura`,
-`title`, `clock` (true/false), `cx`, `clock_y`.
+Per layout, `visual` is `"music"` (everything), `"silk"` (the lines only), `"bars"` (rounded
+spectrum bars) or a table that starts from one of them and overrides parts (design units, the
+2560x1440 canvas): `visual = { style = "bars", y = 1250, width = 1000, amplitude = 210 }`.
+Also: `aura`, `title`, `clock`, `bars` (true/false), `lines`, `cx`, `clock_y`.
 
 **Liquid-glass clock** (`glassclock.rs`), after the iOS 26 lock-screen glass clock and the
 watchOS 26 Flow face; the digit change follows Fliqlo's idea that each minute is an event. It is

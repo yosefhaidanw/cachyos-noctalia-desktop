@@ -42,13 +42,17 @@ pub struct Cfg {
     /// the liquid-glass clock (glassclock.rs) and its centre
     pub clock: bool,
     pub clock_y: f64,
+    /// draw rounded spectrum bars (mirrored, with a reflection and falling peak caps) instead of
+    /// the silk lines
+    pub bars: bool,
 }
 
 impl Cfg {
     fn style(style: &str) -> Option<Cfg> {
         match style {
-            "music" => Some(Cfg { aura: true, title: true, lines: 7, y: 1290.0, cx: 1280.0, width: 1840.0, amplitude: 115.0, clock: true, clock_y: 690.0 }),
-            "silk" => Some(Cfg { aura: false, title: false, lines: 5, y: 1290.0, cx: 1280.0, width: 1400.0, amplitude: 90.0, clock: false, clock_y: 690.0 }),
+            "music" => Some(Cfg { aura: true, title: true, lines: 7, y: 1290.0, cx: 1280.0, width: 1840.0, amplitude: 115.0, clock: true, clock_y: 690.0, bars: false }),
+            "silk" => Some(Cfg { aura: false, title: false, lines: 5, y: 1290.0, cx: 1280.0, width: 1400.0, amplitude: 90.0, clock: false, clock_y: 690.0, bars: false }),
+            "bars" => Some(Cfg { aura: false, title: false, lines: 1, y: 1290.0, cx: 1280.0, width: 1000.0, amplitude: 170.0, clock: false, clock_y: 690.0, bars: true }),
             _ => None,
         }
     }
@@ -70,6 +74,7 @@ impl Cfg {
         if let Some(x) = num("amplitude") { c.amplitude = x.max(0.0); }
         if let Some(x) = flag("clock") { c.clock = x; }
         if let Some(x) = num("clock_y") { c.clock_y = x; }
+        if let Some(x) = flag("bars") { c.bars = x; }
         Some(c)
     }
 }
@@ -87,6 +92,7 @@ pub struct St {
     color_mix: f64,
     bands: Vec<f64>,
     hist: VecDeque<Vec<f64>>,
+    peaks: Vec<f64>,
     last_snap: i64,
     bass: f64,
     mid: f64,
@@ -352,6 +358,14 @@ impl Visual {
             let r = b[(i + 1).min(n - 1)];
             st.bands[i] = 0.25 * l + 0.5 * b[i] + 0.25 * r;
         }
+        // peak caps: jump to a new high, then fall slowly (classic peak hold)
+        if st.peaks.len() != n {
+            st.peaks = vec![0.0; n];
+        }
+        for i in 0..n {
+            let b = st.bands[i];
+            st.peaks[i] = if b > st.peaks[i] { b } else { (st.peaks[i] - dt * 0.45).max(b) };
+        }
         let (tb, tm, tt) = if playing { (spec.bass as f64, spec.mid as f64, spec.treble as f64) } else { (0.0, 0.0, 0.0) };
         st.bass = approach(st.bass, tb, dt, 0.120, 0.900);
         st.mid = approach(st.mid, tm, dt, 0.300, 1.200);
@@ -375,6 +389,81 @@ impl Visual {
             st.color[c] = st.color_from[c] + (st.color_to[c] - st.color_from[c]) * e;
         }
         st.active || lv > 0.0 || self.imp().glass.borrow().animating(now)
+    }
+
+    /// Mirrored rounded bars (bass in the middle), a faint reflection under the baseline and
+    /// small peak caps that fall slowly.
+    fn draw_bars(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, sx: f64, sy: f64, ease: f64) {
+        let nb = st.bands.len().min(st.peaks.len());
+        if nb < 4 {
+            return;
+        }
+        // 26 chunky bars a side: each averages its share of the 48 bands (peaks: the highest)
+        let n = 26usize;
+        let span = |q: usize| (q * nb / n, ((q + 1) * nb / n).max(q * nb / n + 1));
+        let vals: Vec<f64> = (0..n).map(|q| { let (a, b) = span(q); st.bands[a..b].iter().sum::<f64>() / (b - a) as f64 }).collect();
+        let pks: Vec<f64> = (0..n).map(|q| { let (a, b) = span(q); st.peaks[a..b].iter().cloned().fold(0.0, f64::max) }).collect();
+        let [r, g, b] = st.color;
+        let col = |a: f64| gdk::RGBA::new(r as f32, g as f32, b as f32, (a * ease) as f32);
+        let count = 2 * n;
+        let (x0, x1) = ((cfg.cx - cfg.width / 2.0) * sx, (cfg.cx + cfg.width / 2.0) * sx);
+        let pitch = (x1 - x0) / count as f64;
+        let bw = (pitch * 0.62).max(2.0);
+        let base = cfg.y * sy;
+        let amp = cfg.amplitude * sy;
+        let minh = 3.0 * sy;
+        let band = |j: usize| if j < n { n - 1 - j } else { j - n };
+        // taper the far ends a little so the row reads as one shape
+        let taper = |j: usize| {
+            let u = (j as f64 + 0.5) / count as f64;
+            0.55 + 0.45 * (std::f64::consts::PI * u).sin()
+        };
+        let bars = gsk::PathBuilder::new();
+        let refl = gsk::PathBuilder::new();
+        let caps = gsk::PathBuilder::new();
+        for j in 0..count {
+            let k = band(j);
+            let x = x0 + j as f64 * pitch + (pitch - bw) / 2.0;
+            let hgt = (amp * vals[k] * taper(j)).max(minh);
+            let rr = |y: f64, h: f64| {
+                gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, y as f32, bw as f32, h as f32), (bw / 2.0) as f32)
+            };
+            bars.add_rounded_rect(&rr(base - hgt, hgt));
+            let rh = hgt * 0.32;
+            refl.add_rounded_rect(&rr(base + 4.0 * sy, rh.max(minh * 0.6)));
+            let ph = amp * pks[k] * taper(j);
+            if ph > minh * 2.0 {
+                caps.add_rounded_rect(&rr(base - ph - 7.0 * sy, (2.5 * sy).max(2.0)));
+            }
+        }
+        let top = base - amp;
+        let area = graphene::Rect::new(x0 as f32, (top - 12.0 * sy) as f32, (x1 - x0) as f32, (amp * 1.5 + 24.0 * sy) as f32);
+        let bars = bars.to_path();
+        // a soft shadow under the bars keeps them readable on bright wallpapers
+        snap.push_blur(10.0 * sy);
+        snap.push_fill(&bars, gsk::FillRule::Winding);
+        snap.append_color(&gdk::RGBA::new(0.0, 0.0, 0.0, (0.35 * ease) as f32), &area);
+        snap.pop();
+        snap.pop();
+        snap.push_fill(&bars, gsk::FillRule::Winding);
+        snap.append_linear_gradient(
+            &area,
+            &graphene::Point::new(0.0, top as f32),
+            &graphene::Point::new(0.0, base as f32),
+            &[gsk::ColorStop::new(0.0, col(0.95)), gsk::ColorStop::new(1.0, col(0.55))],
+        );
+        snap.pop();
+        snap.push_fill(&refl.to_path(), gsk::FillRule::Winding);
+        snap.append_linear_gradient(
+            &area,
+            &graphene::Point::new(0.0, base as f32),
+            &graphene::Point::new(0.0, (base + amp * 0.32) as f32),
+            &[gsk::ColorStop::new(0.0, col(0.22)), gsk::ColorStop::new(1.0, col(0.0))],
+        );
+        snap.pop();
+        snap.push_fill(&caps.to_path(), gsk::FillRule::Winding);
+        snap.append_color(&gdk::RGBA::new(1.0, 1.0, 1.0, (0.75 * ease) as f32), &area);
+        snap.pop();
     }
 
     fn draw(&self, snap: &gtk::Snapshot) {
@@ -492,6 +581,10 @@ impl Visual {
             text(&ar.to_uppercase(), &format!("Inter Display Medium {}px", fs(15.0)), (5.0 * sy).round() as i32, 1066.0 * sy, 0.62 * a * ease);
         }
 
+        if cfg.bars {
+            self.draw_bars(snap, &st, &cfg, sx, sy, ease);
+            return;
+        }
         // ── silk ridgeline
         let n = st.bands.len();
         if n < 4 {

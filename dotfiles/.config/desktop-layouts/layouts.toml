@@ -21,12 +21,13 @@ widget = []
 [[layout]]
 id = "mond"
 name = "Mond"
-description = "Wide-spaced weekday, date and time — classic minimal"
+description = "Wide-spaced weekday, date and time; a sound bar between the music card and the calendar"
 icon = "preferences-desktop-font"
 plugins = ["styrish/modernclock"]   # runs only while this layout is shown
-# the silk "sound rope" under the clock (drawn by Andalus Studio, src/visual.rs): it ripples
-# with whatever is playing and is invisible while silent
-visual = { style = "silk", y = 700, width = 1100, lines = 5, amplitude = 75 }
+# symmetric bottom row: music card (left) · sound bars (centre) · calendar (right).
+# The bars are drawn by Andalus Studio (src/visual.rs, style "bars"): mirrored rounded bars coloured
+# from the album art, a faint reflection and slowly falling peak caps; invisible while silent.
+visual = { style = "bars", y = 1250, width = 1000, amplitude = 210 }
 
 [[layout.widget]]
 id = "mond"
@@ -40,11 +41,20 @@ settings = { background = false }
 [[layout.widget]]
 id = "media"
 type = "media_player"
-cx = 1280
-cy = 1230
-w = 640
-h = 140
-settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
+cx = 470
+cy = 1110
+w = 520
+h = 300
+settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
+
+[[layout.widget]]
+id = "calendar"
+type = "calendar"
+cx = 2090
+cy = 1110
+w = 520
+h = 300
+settings = { background = true, background_opacity = 0.45, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
 
 [layout.plugin_settings."styrish/modernclock"]
 show_day = true
