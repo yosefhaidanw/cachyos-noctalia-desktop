@@ -134,6 +134,11 @@ fn clock(secs: u64) -> String {
     }
 }
 
+/// paru's own prompts, quoted as they appear in the terminal
+const PROMPT_YN: &str = "[Y/n]";
+const PROMPT_PW: &str = "[sudo] password";
+const PROMPT_NUM: &str = "Enter a number (default=1)";
+
 /// 252 → "4 min 12 s"
 pub fn duration_words(secs: u64) -> String {
     match secs {
@@ -157,10 +162,10 @@ pub fn aur_guide(pkgs: &[String], expanded: bool) -> adw::ExpanderRow {
     e.add_prefix(&widgets::sym("studio-utilities-terminal-symbolic"));
     let keys = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
     for (key, title, desc) in [
-        (tr("ap.key_enter"), trf("ap.aur_yn_t", &[&widgets::ltr("[Y/n]")]), tr("ap.aur_yn")),
+        (tr("ap.key_enter"), trf("ap.aur_yn_t", &[&widgets::ltr(PROMPT_YN)]), tr("ap.aur_yn")),
         ("q", tr("ap.aur_files").to_string(), tr("ap.aur_files_d")),
-        (tr("ap.key_password"), trf("ap.aur_pw_t", &[&widgets::ltr("[sudo] password")]), tr("ap.aur_pw")),
-        (tr("ap.key_enter"), trf("ap.aur_num_t", &[&widgets::ltr("Enter a number (default=1)")]), tr("ap.aur_num")),
+        (tr("ap.key_password"), trf("ap.aur_pw_t", &[&widgets::ltr(PROMPT_PW)]), tr("ap.aur_pw")),
+        (tr("ap.key_enter"), trf("ap.aur_num_t", &[&widgets::ltr(PROMPT_NUM)]), tr("ap.aur_num")),
     ] {
         let r = widgets::action_row(&title, desc);
         let k = gtk::Label::new(Some(key));
@@ -769,7 +774,7 @@ impl ApplyView {
         let failed = failed.max(failures);
         let took = self.started.get().map_or(0, |t| t.elapsed().as_secs());
         self.progress.set_fraction(1.0);
-        self.percent.set_label(&widgets::ltr("100 %"));
+        self.percent.set_label(&widgets::ltr(&format!("{} %", 100)));
         self.skip.set_visible(false);
         self.waiting.set(false);
         self.state_icon.set_visible_child_name(if failed == 0 { "ok" } else { "warn" });
