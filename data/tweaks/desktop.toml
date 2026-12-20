@@ -1,0 +1,225 @@
+# Desktop tweaks (user; KDE config keys). Generated from scripts/apply-kde-settings.sh, which stays
+# the reference until phase 4 converts the rest (shortcuts, menus, default apps).
+
+[[tweak]]
+id = "kde-look"
+name = "Darkly look"
+description = "Darkly application style and Plasma theme, Klassy icons, Ghostty as terminal, OSD off, Darkly corners and translucency."
+category = "desktop"
+risk = ["desktop"]
+when_installed = ["darkly-bin"]
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "widgetStyle"
+value = "Darkly"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "AnimationDurationFactor"
+value = "1.0"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "Icons"
+key = "Theme"
+value = "klassy-dark"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "TerminalApplication"
+value = "ghostty"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "TerminalService"
+value = "com.mitchellh.ghostty.desktop"
+[[tweak.action]]
+type = "kconfig"
+file = "plasmarc"
+group = "Theme"
+key = "name"
+value = "darkly"
+[[tweak.action]]
+type = "kconfig"
+file = "plasmarc"
+group = "OSD"
+key = "Enabled"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Common"
+key = "CornerRadius"
+value = "12"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Common"
+key = "MenuItemHeight"
+value = "8"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Style"
+key = "MenuOpacity"
+value = "78"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Style"
+key = "MenuBarOpacity"
+value = "85"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Style"
+key = "ToolBarOpacity"
+value = "85"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Style"
+key = "TabBarOpacity"
+value = "90"
+
+[[tweak]]
+id = "kde-fonts"
+name = "Inter + JetBrains Mono fonts"
+description = "Inter for the interface, JetBrains Mono Nerd Font for code and terminals."
+category = "desktop"
+risk = ["desktop"]
+when_installed = ["inter-font"]
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "font"
+value = "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "menuFont"
+value = "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "toolBarFont"
+value = "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "smallestReadableFont"
+value = "Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "fixed"
+value = "JetBrainsMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "WM"
+key = "activeFont"
+value = "Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1"
+
+[[tweak]]
+id = "kwin-effects"
+name = "KWin effects"
+description = "Blur and contrast behind translucent surfaces, magic-lamp minimise, Win+D minimises all (keeps Noctalia)."
+category = "desktop"
+risk = ["desktop"]
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "blurEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "contrastEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "magiclampEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "squashEnabled"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "minimizeallEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Effect-blur"
+key = "BlurStrength"
+value = "8"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Effect-blur"
+key = "NoiseStrength"
+value = "2"
+
+[[tweak]]
+id = "window-decoration"
+name = "Klassy window decorations"
+description = "Klassy title bars without borders; menu on the left, minimise/maximise/close on the right."
+category = "desktop"
+risk = ["desktop"]
+when_installed = ["klassy"]
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "library"
+value = "org.kde.klassy"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "theme"
+value = "Klassy"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "BorderSize"
+value = "None"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "BorderSizeAuto"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnLeft"
+value = "M"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnRight"
+value = "IAX"

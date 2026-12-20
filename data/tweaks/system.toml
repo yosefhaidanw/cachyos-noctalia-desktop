@@ -1,0 +1,109 @@
+# System tweaks (root). Each action is checked without root; see crates/andalus-core/src/tweaks.rs.
+# risk badges: root, package, removal, service, file, firewall, desktop, kernel, boot
+
+[[tweak]]
+id = "keyd-win-search"
+name = "Win key opens search"
+description = "A bare tap on the Win key opens Noctalia's search, Win+<key> shortcuts keep working (keyd)."
+category = "input"
+risk = ["root", "package", "file", "service"]
+[[tweak.action]]
+type = "packages"
+install = ["keyd"]
+[[tweak.action]]
+type = "file"
+path = "/etc/keyd/default.conf"
+source = "system/etc/keyd/default.conf"
+[[tweak.action]]
+type = "service"
+unit = "keyd.service"
+state = "enabled"
+
+[[tweak]]
+id = "performance-power"
+name = "Performance power profile"
+description = "Run the CPU and GPU in the performance profile by default (desktop PC on mains power)."
+category = "performance"
+risk = ["root"]
+when_installed = ["power-profiles-daemon"]
+[[tweak.action]]
+type = "power_profile"
+profile = "performance"
+
+[[tweak]]
+id = "cachyos-services"
+name = "CachyOS performance services"
+description = "ananicy-cpp (process priorities) and scx_loader (sched-ext scheduler loader) enabled."
+category = "performance"
+risk = ["root", "service"]
+when_installed = ["ananicy-cpp", "scx-scheds"]
+[[tweak.action]]
+type = "service"
+unit = "ananicy-cpp.service"
+state = "enabled"
+[[tweak.action]]
+type = "service"
+unit = "scx_loader.service"
+state = "enabled"
+
+[[tweak]]
+id = "firewall-lan-sharing"
+name = "Firewall on, LAN sharing allowed"
+description = "ufw enabled; LocalSend (53317) and KDE Connect (1714-1764) reachable from the local network only."
+category = "security"
+risk = ["root", "package", "service", "firewall"]
+[[tweak.action]]
+type = "packages"
+install = ["ufw"]
+[[tweak.action]]
+type = "service"
+unit = "ufw.service"
+state = "enabled"
+[[tweak.action]]
+type = "ufw_allow"
+ports = "53317"
+proto = "any"
+from = "lan"
+comment = "LocalSend"
+[[tweak.action]]
+type = "ufw_allow"
+ports = "1714:1764"
+from = "lan"
+comment = "KDE Connect"
+
+[[tweak]]
+id = "bluetooth"
+name = "Bluetooth on at boot"
+description = "The Bluetooth service starts at boot."
+category = "hardware"
+risk = ["root", "service"]
+when_installed = ["bluez"]
+[[tweak.action]]
+type = "service"
+unit = "bluetooth.service"
+state = "enabled"
+
+[[tweak]]
+id = "gpu-control-lact"
+name = "GPU control daemon (LACT)"
+description = "LACT's daemon runs, so GPU clocks, fans and power limits can be set from its app."
+category = "gaming"
+risk = ["root", "service"]
+when_installed = ["lact"]
+[[tweak.action]]
+type = "service"
+unit = "lactd.service"
+state = "enabled"
+
+[[tweak]]
+id = "brave-debloat"
+name = "Brave: debloated and hardened"
+description = "Managed policy: no Rewards/Wallet/VPN/Leo/News, GPC, De-AMP, strict referrers, 3rd-party cookies blocked, WhatsApp as an app."
+category = "privacy"
+risk = ["root", "file"]
+when_installed = ["brave-bin"]
+notes = "Shields Aggressive, Privacy Badger and Consent-O-Matic are profile settings: scripts/apply-brave.sh (user part)."
+[[tweak.action]]
+type = "file"
+path = "/etc/brave/policies/managed/andalus-brave.json"
+source = "brave/policies/andalus-brave.json"

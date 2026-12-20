@@ -24,6 +24,8 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/07-windows-side.md` | Windows Bluetooth + Fast Startup steps (done by the user in Windows) |
 | `docs/08-dual-boot-stability.md` | Secure Boot surprises, disappearing disks, Bluetooth pairing in dual boot |
 | `docs/09-andalus-desktop.md` | **Andalus Desktop** (own Rust app): slanted wallpaper carousel on Win+Alt+W, eight desktop-widget layouts on Win+Alt+L (previewed over your wallpaper), six taskbar styles on Win+Alt+B, animated wallpaper transitions, automatic changes, reviewed plugins |
+| `docs/10-andalus-platform-plan.md` | **Andalus Studio 1.0** plan: one setup app for a fresh CachyOS (apps, drivers, gaming, tweaks, the Andalus desktop) |
+| `docs/11-andalus-core.md` | its engine (phase 2): catalog, profiles, typed tweaks, read-only system probe, `andalus plan` dry runs |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |

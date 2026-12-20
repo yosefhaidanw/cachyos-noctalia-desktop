@@ -27,6 +27,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "andalus"
+version = "0.1.0"
+dependencies = [
+ "andalus-core",
+ "serde_json",
+]
+
+[[package]]
+name = "andalus-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "andalus-desktop"
 version = "0.4.0"
 dependencies = [

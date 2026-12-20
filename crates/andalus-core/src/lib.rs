@@ -1,0 +1,16 @@
+//! Andalus Studio core (docs/10-andalus-platform-plan.md).
+//!
+//! Everything here runs as the user and only *reads* the system: the catalog of apps and presets,
+//! profiles (what a machine should look like), tweaks (typed system/desktop settings, each with a
+//! read-only `check`), a probe of the installed system, and the [`plan::Plan`] that turns a
+//! profile into the list of changes that would be needed. Changes are made later by the restricted
+//! root helper (phase 3); nothing in this crate writes outside `~/.local/state/andalus`.
+pub mod catalog;
+pub mod data;
+pub mod plan;
+pub mod profile;
+pub mod state;
+pub mod system;
+pub mod tweaks;
+
+pub type Result<T> = std::result::Result<T, String>;

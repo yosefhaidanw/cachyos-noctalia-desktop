@@ -1,0 +1,10 @@
+[package]
+name = "andalus"
+version = "0.1.0"
+edition = "2021"
+description = "Andalus Studio command line: catalog, system, tweaks, plan (dry-run)"
+license = "MIT"
+
+[dependencies]
+andalus-core = { path = "../../crates/andalus-core" }
+serde_json = "1"

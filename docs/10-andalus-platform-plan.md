@@ -1,6 +1,6 @@
 # Andalus Studio 1.0 — plan: from wallpaper app to the one setup app
 
-Status: **approved; phases 0–1 done** (2026-12-21). Target: Arch-based distros, first CachyOS. Debian later.
+Status: **approved; phases 0–2 done** (2026-12-21). Target: Arch-based distros, first CachyOS. Debian later.
 
 ## 1. Goal
 
@@ -57,7 +57,7 @@ data/                       catalog/*.toml presets/*.toml tweaks/*.toml desktop/
 packaging/                  PKGBUILDs, polkit policy, systemd units
 ```
 
-- **Unprivileged by default.** The GUI and the CLI run as the user. Reads use `alpm` (installed?
+- **Unprivileged by default.** The GUI and the CLI run as the user. Reads use pacman's local database directly (installed?
   version? repo?), `chwd --list`, `systemctl is-enabled`, files.
 - **One root helper**, `andalus-helper`, started through `pkexec` with its own polkit actions. Input:
   a typed JSON Plan on stdin. It re-validates everything: package names (regex), ids that exist in
@@ -179,7 +179,7 @@ Sharing & Sync · Fonts · Theming · Virtualization & Remote · AI Tools.
 |---|---|---|---|
 | 0 ✅ | **Restructure** | Cargo workspace; today's app → `apps/andalus-desktop` (binary `andalus-desktop`; the installer retires `andalus-studio` 0.3 and moves its data — no alias, the name goes to the setup app) | builds, verify.sh, shortcuts still work |
 | 1 ✅ | **Taskbars** | Taskbars tab in Andalus Desktop (Win+Alt+B), 6 presets, previews, CLI `andalus-desktop bar set …` | each preset applied live and screenshotted, then restored |
-| 2 | **Core engine** | catalog/preset/tweak formats, alpm reads, Plan, `andalus plan --dry-run`, state, logs | unit tests; dry-run on this PC = empty plan for the reference profile |
+| 2 ✅ | **Core engine** | catalog/preset/tweak formats, read-only probe (pacman local DB, no libalpm), Plan, `andalus plan` dry run, run records (docs/11) | unit tests; dry-run on this PC = empty plan for the reference profile |
 | 3 | **Root helper + packaging** | `andalus-helper`, polkit policy, PKGBUILDs | helper tests with forbidden inputs; install of a tiny package via the helper |
 | 4 | **Content** | catalog (~110 apps), presets, tweaks, gaming, Brave, desktop tasks, migrations | dry-run diff on this PC; review |
 | 5 | **Studio GUI** | wizard + control center (libadwaita, English + Arabic) | screenshots of every page; keyboard use |

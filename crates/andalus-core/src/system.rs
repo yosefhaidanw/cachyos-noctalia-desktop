@@ -1,0 +1,227 @@
+//! Read-only probe of the running system. No root, nothing written.
+//!
+//! Packages come straight from pacman's local database (`/var/lib/pacman/local/*/desc`: name,
+//! version, install reason) and `pacman -Sl` (what the enabled repos offer). That avoids linking
+//! libalpm, whose ABI changes with pacman releases. Flatpaks from `flatpak list`, services from
+//! `systemctl list-unit-files`.
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LocalPkg {
+    pub version: String,
+    /// installed explicitly (not only as a dependency)
+    pub explicit: bool,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct System {
+    pub os_id: String,
+    pub os_like: Vec<String>,
+    pub os_name: String,
+    pub kernel: String,
+    pub desktop: String,
+    pub packages: BTreeMap<String, LocalPkg>,
+    /// package -> repo, for everything the enabled repos offer
+    pub repo_of: BTreeMap<String, String>,
+    /// virtual names (`provides`) of installed packages -> the packages providing them
+    pub provides: BTreeMap<String, Vec<String>>,
+    pub flatpaks: BTreeSet<String>,
+    pub services: BTreeSet<String>,
+    pub user_services: BTreeSet<String>,
+    pub groups: BTreeSet<String>,
+    pub has_paru: bool,
+    pub has_flatpak: bool,
+}
+
+/// Run a command with a deadline; stdout on success.
+pub fn output(prog: &str, args: &[&str], secs: u64) -> Option<String> {
+    let mut child = Command::new(prog)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = std::io::Read::read_to_string(&mut out, &mut s);
+        s
+    });
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                let s = reader.join().ok()?;
+                return st.success().then_some(s);
+            }
+            Ok(None) if start.elapsed().as_secs() < secs => std::thread::sleep(std::time::Duration::from_millis(5)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+pub fn have(prog: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).any(|d| d.join(prog).is_file()))
+        .unwrap_or(false)
+}
+
+fn os_release() -> (String, Vec<String>, String) {
+    let t = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let get = |k: &str| {
+        t.lines()
+            .find_map(|l| l.strip_prefix(&format!("{k}=")))
+            .map(|v| v.trim_matches('"').to_string())
+            .unwrap_or_default()
+    };
+    (get("ID"), get("ID_LIKE").split_whitespace().map(String::from).collect(), get("PRETTY_NAME"))
+}
+
+/// Parse one `desc` file of the local database.
+fn parse_desc(t: &str) -> (String, String, bool, Vec<String>) {
+    let (mut name, mut ver, mut explicit, mut provides) = (String::new(), String::new(), true, vec![]);
+    let mut field = "";
+    for l in t.lines() {
+        if l.starts_with('%') && l.ends_with('%') {
+            field = l;
+            continue;
+        }
+        if l.is_empty() {
+            continue;
+        }
+        match field {
+            "%NAME%" => name = l.to_string(),
+            "%VERSION%" => ver = l.to_string(),
+            "%REASON%" => explicit = l.trim() != "1",
+            "%PROVIDES%" => provides.push(l.split(['=', '<', '>']).next().unwrap_or(l).to_string()),
+            _ => {}
+        }
+    }
+    (name, ver, explicit, provides)
+}
+
+fn local_packages(db: &Path) -> (BTreeMap<String, LocalPkg>, BTreeMap<String, Vec<String>>) {
+    let mut pkgs = BTreeMap::new();
+    let mut prov: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    if let Ok(rd) = std::fs::read_dir(db) {
+        for e in rd.flatten() {
+            let Ok(t) = std::fs::read_to_string(e.path().join("desc")) else { continue };
+            let (name, version, explicit, provides) = parse_desc(&t);
+            if !name.is_empty() {
+                for v in provides {
+                    prov.entry(v).or_default().push(name.clone());
+                }
+                pkgs.insert(name, LocalPkg { version, explicit });
+            }
+        }
+    }
+    (pkgs, prov)
+}
+
+fn unit_files(user: bool) -> BTreeSet<String> {
+    let mut args = vec!["list-unit-files", "--state=enabled", "--no-legend", "--no-pager"];
+    if user {
+        args.insert(0, "--user");
+    }
+    output("systemctl", &args, 10)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_whitespace().next().map(String::from))
+        .collect()
+}
+
+impl System {
+    pub fn probe() -> System {
+        let (os_id, os_like, os_name) = os_release();
+        let (packages, provides) = local_packages(Path::new("/var/lib/pacman/local"));
+        let repo_of = output("pacman", &["-Sl"], 30)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| {
+                let mut it = l.split_whitespace();
+                let repo = it.next()?;
+                let name = it.next()?;
+                Some((name.to_string(), repo.to_string()))
+            })
+            .collect();
+        let has_flatpak = have("flatpak");
+        let flatpaks = if has_flatpak {
+            output("flatpak", &["list", "--app", "--columns=application"], 15)
+                .unwrap_or_default()
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+        let groups = output("id", &["-nG"], 5).unwrap_or_default().split_whitespace().map(String::from).collect();
+        System {
+            os_id,
+            os_like,
+            os_name,
+            kernel: std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default().trim().to_string(),
+            desktop: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+            packages,
+            repo_of,
+            provides,
+            flatpaks,
+            services: unit_files(false),
+            user_services: unit_files(true),
+            groups,
+            has_paru: have("paru"),
+            has_flatpak,
+        }
+    }
+
+    pub fn installed(&self, pkg: &str) -> bool {
+        self.packages.contains_key(pkg) || self.provides.contains_key(pkg)
+    }
+
+    /// The installed package(s) that satisfy `pkg`: itself, or what provides it.
+    pub fn satisfied_by(&self, pkg: &str) -> Vec<String> {
+        if self.packages.contains_key(pkg) {
+            return vec![pkg.to_string()];
+        }
+        self.provides.get(pkg).cloned().unwrap_or_default()
+    }
+
+    /// Arch or a derivative (the only family with a backend so far).
+    pub fn is_arch(&self) -> bool {
+        self.os_id == "arch" || self.os_like.iter().any(|l| l == "arch")
+    }
+
+    /// Installed packages that no enabled repo offers (AUR and local builds).
+    pub fn foreign(&self) -> Vec<&str> {
+        self.packages.keys().filter(|p| !self.repo_of.contains_key(*p)).map(String::as_str).collect()
+    }
+
+    /// Enabled unit, system (`user = false`) or user.
+    pub fn service_enabled(&self, unit: &str, user: bool) -> bool {
+        let set = if user { &self.user_services } else { &self.services };
+        set.contains(unit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desc_parsing() {
+        let t = "%NAME%\nfoo\n\n%VERSION%\n1.2-3\n\n%REASON%\n1\n\n%PROVIDES%\nlibfoo.so=1-64\nbar\n\n";
+        let (n, v, e, p) = parse_desc(t);
+        assert_eq!((n.as_str(), v.as_str(), e), ("foo", "1.2-3", false));
+        assert_eq!(p, vec!["libfoo.so", "bar"]);
+        let (_, _, e, _) = parse_desc("%NAME%\nx\n\n%VERSION%\n1\n");
+        assert!(e, "no %REASON% = explicit");
+    }
+}
