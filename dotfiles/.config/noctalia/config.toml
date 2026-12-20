@@ -48,21 +48,43 @@ mru = true
 order = ["main"]
 
 [bar.main]
+# A floating glass pill: soft border, contact shadow, matching capsules grouped by role
 position = "bottom"
-thickness = 52
+thickness = 50
 scale = 1.25
-margin_edge = 8
-margin_ends = "12%"
-radius = 16
-background_opacity = 0.85
+margin_edge = 10
+margin_ends = "14%"
+radius = 25
+padding = 10
+widget_spacing = 6
+background_opacity = 0.72
+compositor_blur = true
+border = "outline_variant"
+border_width = 1
 shadow = true
+contact_shadow = true
 capsule = true
+capsule_fill = "surface_container_high"
+capsule_opacity = 0.55
+capsule_thickness = 0.74
+capsule_padding = 9
+font_weight = 600
 auto_hide = true
 smart_auto_hide = true
+auto_hide_delay_ms = 350
 reserve_space = false
-start  = ["launcher", "wallpaper", "sysmon", "media"]
+start  = ["group:apps", "media"]
 center = ["taskbar"]
-end    = ["tray", "keyboard_layout", "network", "bluetooth", "volume", "clock", "control-center"]
+end    = ["tray", "group:status", "clock", "control-center"]
+
+# launcher + wallpaper studio + CPU share one capsule; keyboard/network/bluetooth/volume another
+[[bar.main.capsule_group]]
+id = "apps"
+members = ["launcher", "wallpaper", "sysmon"]
+
+[[bar.main.capsule_group]]
+id = "status"
+members = ["keyboard_layout", "network", "bluetooth", "volume"]
 
 [widget.keyboard_layout]
 type = "keyboard_layout"
@@ -86,6 +108,11 @@ schema_version = 2
 # KDE has no Noctalia keyboard backend: switch layouts through Plasma's own service.
 [widget.keyboard_layout.actions]
 left = "exec qdbus6 org.kde.keyboard /Layouts org.kde.KeyboardLayouts.switchToNextLayout"
+
+[widget.clock]
+type = "clock"
+format = "{:%a %d  %H:%M}"
+tooltip_format = "{:%A, %d %B %Y}"
 
 [widget.clock.actions]
 left = "panel-toggle control-center calendar"
@@ -114,6 +141,13 @@ builtin_ids = ["ghostty", "gtk3", "gtk4"]
 enable_community_templates = true
 community_ids = ["starship"]
 
+# CPU: gauge + value, fixed width so the bar does not jiggle (click opens Mission Center)
+[widget.sysmon]
+type = "sysmon"
+stat = "cpu_usage"
+visualization = "gauge"
+label_min_width = 34
+
 [widget.sysmon.actions]
 left = "exec missioncenter"
 
@@ -125,6 +159,10 @@ right = "exec andalus-studio layouts"
 # No "Nothing Playing" placeholder: the media widget appears only when something plays
 [widget.media]
 hide_when_no_media = true
+circular_album_art = true
+art_size = 20
+max_length = 240
+title_scroll = "on_hover"
 
 # Bigger, full-color app icons in the taskbar
 [widget.taskbar]
@@ -132,6 +170,9 @@ type = "taskbar"
 icon_scale = 1.7
 prefer_symbolic_icons = false
 item_spacing = 6
+show_active_indicator = true
+inactive_opacity = 0.88
+pinned_opacity = 0.6
 
 [notification]
 position = "bottom_right"

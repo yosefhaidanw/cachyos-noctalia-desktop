@@ -19,14 +19,19 @@ Use this to judge "same quality". Every item is set by the files/scripts in this
 - Shell: font Inter, `corner_radius_scale = 1.3`, no button borders, animation speed 0.85,
   **screen corners** on (size 18), panels **glass**, control center floating, launcher full/all,
   window switcher carousel (MRU) — Alt+Tab itself is KWin's.
-- **Bar `main`**: bottom, floating (margin edge 8, ends 12 %), thickness 52, content scale 1.25,
-  radius 16, opacity 0.85, shadow, capsules.
-  - start: launcher, wallpaper, sysmon, media — center: **taskbar** (icon scale 1.7, colored icons, spacing 6)
-  - end: tray (drawer; pinned discord, steam — right-click an icon → Pin/Unpin), keyboard layout (short),
-    network (icon only), bluetooth, volume (icon only), clock, control-center. No notifications icon:
+- **Bar `main`**: a floating glass pill at the bottom (margin edge 10, ends 14 %), thickness 50,
+  content scale 1.25, radius 25, opacity 0.72 + compositor blur, a 1 px `outline_variant` border,
+  shadow + contact shadow, font weight 600. Capsules are `surface_container_high` at 0.55 and
+  **grouped by role** (`[[bar.main.capsule_group]]`): `apps` = launcher + wallpaper + CPU gauge,
+  `status` = keyboard layout + network + bluetooth + volume.
+  - start: group `apps`, media (round album art, title scrolls on hover) — center: **taskbar**
+    (icon scale 1.7, colored icons, spacing 6, active indicator, inactive 0.88, pinned 0.6)
+  - end: tray (drawer; pinned discord, steam — right-click an icon → Pin/Unpin), group `status`
+    (network and volume icon only), clock (`Mon 21  01:30`, full date in the tooltip),
+    control-center. No notifications icon:
     right-click the clock = Control Center → Notifications (history)
   - **auto-hide**: `auto_hide = true`, `smart_auto_hide = true` (visible on an empty desktop, hidden
-    over windows, reveals at the bottom edge), `reserve_space = false` → maximized windows use the
+    over windows, reveals at the bottom edge; `auto_hide_delay_ms = 350` before it hides), `reserve_space = false` → maximized windows use the
     full 1440 px. (`auto_hide_reserve_space` is a *different* key and does not remove the gap.)
   - Click actions: keyboard layout → `qdbus6 org.kde.keyboard /Layouts …switchToNextLayout`;
     clock → control center calendar (right-click: notifications); sysmon → `missioncenter`.
