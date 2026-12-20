@@ -57,13 +57,13 @@ pub fn warm(wall: &Path) {
 
 /// One card per layout id: composited when an overlay exists, else the static preview (or none).
 pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Option<PathBuf>> {
-    compose(ids, wall, walls, &paths::overlays_dir(), &paths::composed_dir(), false, layouts::preview)
+    compose(ids, wall, walls, &paths::overlays_dirs(), &paths::composed_dir(), false, layouts::preview)
 }
 
 /// One card per taskbar preset: its bar layer over the current wallpaper (or the bare wallpaper).
 pub fn bar_cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Option<PathBuf>> {
     let plain = wall.map(|w| wallpaper_source(w, walls).1);
-    compose(ids, wall, walls, &paths::bar_overlays_dir(), &paths::bar_cards_dir(), true, |_| plain.clone())
+    compose(ids, wall, walls, &paths::bar_overlays_dirs(), &paths::bar_cards_dir(), true, |_| plain.clone())
 }
 
 /// The carousel fills a card's bounding box (focused: 1040x540 for a 960 px slanted card) and its
@@ -101,7 +101,7 @@ fn compose(
     ids: &[String],
     wall: Option<&Path>,
     walls: &[Wallpaper],
-    overlays: &Path,
+    overlays: &[PathBuf],
     dir: &Path,
     frame: bool,
     fallback: impl Fn(&str) -> Option<PathBuf> + Sync,
@@ -113,11 +113,10 @@ fn compose(
     let out: Vec<Option<PathBuf>> = ids
         .par_iter()
         .map(|id| {
-            let ov = overlays.join(format!("{id}.png"));
             let Some((key, src_path)) = src.as_ref() else { return fallback(id) };
-            if !ov.exists() {
+            let Some(ov) = overlays.iter().map(|d| d.join(format!("{id}.png"))).find(|p| p.exists()) else {
                 return fallback(id);
-            }
+            };
             let h = fnv1a(&format!("{key}|{}:{}{}", ov.display(), mtime(&ov), if frame { "|framed1" } else { "" }));
             let file = dir.join(format!("{id}-{h:016x}.jpg"));
             if file.exists() {

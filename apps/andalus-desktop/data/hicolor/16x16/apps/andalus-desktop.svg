@@ -1,10 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
-  <!-- Andalus Studio icon (16 px, drawn for this size): a horseshoe arch with a window in it, sky over a horizon, on a threshold. Original artwork (hand-written geometry), MIT like the rest of the project. -->
-  <rect x="1" y="1" width="14" height="14" rx="3.5" fill="#fafaf9"/>
-  <rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3.25" fill="none" stroke="#000000" stroke-opacity=".14" stroke-width="0.5"/>
-  <g fill="#1f1f21">
-    <path d="M4.18 12 V9.38 A4.5 4.5 0 1 1 11.82 9.38 V12 H10.32 V8.91 A3 3 0 1 0 5.68 8.91 V12 Z"/>
-    <rect x="3" y="12" width="10" height="1.5"/>
-    <rect x="6.5" y="9.5" width="3" height="2.5"/>
-  </g>
+  <!-- Andalus Studio icon (16 px, drawn for this size): the S drawn from the same pointed horseshoe arch as the Hub's A, once upright and once turned, joined by a tangent spine; same stroke, same cap height. Ink on paper. Original artwork (hand-written geometry), MIT like the rest of the project. -->
+  <rect x="1" y="1" width="14" height="14" rx="3.5" fill="#f7f7f5"/>
+  <rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3.25" fill="none" stroke="#000000" stroke-opacity=".12" stroke-width="0.5"/>
+  <path fill="none" stroke="#1c1c1e" stroke-width="2" stroke-linejoin="miter" stroke-miterlimit="10" d="M9.78 6.22A2.26 1.64 0 0 0 8 4.1A2.26 1.64 0 0 0 7.24 7.14L8.84 7.81A2.42 1.75 0 0 1 8 11.05A2.42 1.75 0 0 1 6.13 8.67"/>
 </svg>

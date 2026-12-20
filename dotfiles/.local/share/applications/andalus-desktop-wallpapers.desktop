@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Andalus Studio: Wallpapers
+Name[ar]=استوديو أندلس: الخلفيات
 Exec=andalus-desktop wallpapers
 Icon=andalus-desktop
 NoDisplay=true
 X-KDE-GlobalAccel-CommandShortcut=true
+X-KDE-Shortcuts=Meta+Alt+W

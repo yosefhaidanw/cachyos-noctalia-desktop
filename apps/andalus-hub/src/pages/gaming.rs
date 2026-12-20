@@ -89,6 +89,19 @@ fn tips(st: &Rc<Studio>, body: &gtk::Box) {
     }
     let r2 = widgets::action_row(tr("game.eac"), tr("game.eac_d"));
     tips.add(&r2);
+    // Fortnite / Easy Anti-Cheat: the step-by-step guide (pages/eac.rs)
+    let fn_row = widgets::action_row(tr("eac.link"), tr("eac.link_d"));
+    fn_row.add_prefix(&widgets::sym("studio-input-gaming-symbolic"));
+    let fb = widgets::row_button(tr("eac.link_btn"));
+    let w = Rc::downgrade(st);
+    fb.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            st.go("eac");
+        }
+    });
+    fn_row.add_suffix(&fb);
+    fn_row.set_activatable_widget(Some(&fb));
+    tips.add(&fn_row);
     body.append(&tips);
 }
 

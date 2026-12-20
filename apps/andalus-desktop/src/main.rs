@@ -62,6 +62,11 @@ fn main() -> ExitCode {
             println!("{n} wallpapers indexed");
             Ok(())
         }
+        // (not in --help) offscreen picture of the picker's backdrop, for checking its look
+        Some("render-backdrop") => match (args.get(1), args.get(2)) {
+            (Some(img), Some(out)) => stage::render_png(img.as_ref(), out.as_ref(), 1920, 1080),
+            _ => Err("usage: render-backdrop <image> <out.png>".into()),
+        },
         Some("-h") | Some("--help") | Some("help") => {
             println!("{}", include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!").trim_start_matches(' ')).collect::<Vec<_>>().join("\n"));
             Ok(())

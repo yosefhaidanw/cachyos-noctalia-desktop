@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Andalus Studio: Taskbars
+Name[ar]=استوديو أندلس: أشرطة المهام
 Exec=andalus-desktop bars
 Icon=andalus-desktop
 NoDisplay=true
 X-KDE-GlobalAccel-CommandShortcut=true
+X-KDE-Shortcuts=Meta+Alt+B

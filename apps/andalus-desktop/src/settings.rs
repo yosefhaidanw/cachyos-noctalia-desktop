@@ -85,6 +85,38 @@ pub fn touch(what: &str) {
     let _ = fs::write(paths::auto_state_file(), serde_json::to_vec(&s).unwrap_or_default());
 }
 
+/// Installed from the andalus-studio package alone (no Andalus Hub to set it up): turn on the
+/// package's user unit once, so the app is resident from the next login (instant shortcut, the
+/// automatic changes). Only once per user: a later `systemctl --user disable` is respected.
+/// Runs on a worker thread of the resident instance.
+pub fn enable_service_once() {
+    let unit = "andalus-desktop.service";
+    let marker = paths::state_dir().join("service-enabled-once");
+    if marker.exists() || !std::path::Path::new("/usr/lib/systemd/user").join(unit).exists() {
+        return;
+    }
+    let state = std::process::Command::new("systemctl")
+        .args(["--user", "is-enabled", unit])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    // "enabled" (by Andalus Hub, or by hand), "masked", "static"…: leave it as it is
+    let ok = match state.as_str() {
+        "disabled" => std::process::Command::new("systemctl")
+            .args(["--user", "enable", unit])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success()),
+        "" => false, // no user manager to ask: try again next time
+        _ => true,
+    };
+    if ok {
+        let _ = fs::create_dir_all(paths::state_dir());
+        let _ = fs::write(&marker, format!("{state}\n"));
+    }
+}
+
 /// The 0.1 slideshow was a systemd user timer; carry it over as "every 20 min" and remove it.
 pub fn migrate_slideshow() {
     let dir = std::env::var_os("XDG_CONFIG_HOME")

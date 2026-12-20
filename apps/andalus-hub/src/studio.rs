@@ -29,6 +29,7 @@ pub const CENTER: &[(&str, &str)] = &[
     ("tweaks", "studio-preferences-system-symbolic"),
     ("history", "studio-document-open-recent-symbolic"),
     ("profiles", "studio-x-office-address-book-symbolic"),
+    ("eac", "studio-input-gaming-symbolic"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +57,10 @@ pub struct Summary {
     pub packages_changed: bool,
     pub simulated: bool,
     pub undo: bool,
+    /// seconds the run took
+    pub took: u64,
+    /// (step, why) of each failed step
+    pub failed_steps: Vec<(String, String)>,
 }
 
 struct Shell {
@@ -495,12 +500,14 @@ impl Studio {
                 }
             }
             // sidebar state
+            // pages outside the step list belong to a step (the anti-cheat guide to Gaming)
+            let step_page = if page == "eac" { "gaming" } else { page };
             for (p, r) in &sh.rows {
                 if wizard {
                     let child = r.child();
                     if let Some(b) = child {
                         let idx = STEPS.iter().position(|s| s == p).unwrap_or(0);
-                        let cur = STEPS.iter().position(|s| *s == page).unwrap_or(0);
+                        let cur = STEPS.iter().position(|s| *s == step_page).unwrap_or(0);
                         for c in ["current", "done", "locked"] {
                             b.remove_css_class(c);
                         }
@@ -601,6 +608,9 @@ impl Studio {
         if self.mode.get() == Mode::Center {
             let p = self.center_return.borrow().clone();
             self.go(&p);
+        } else if self.page.borrow().as_str() == "eac" {
+            // the anti-cheat guide is opened from Gaming
+            self.go("gaming");
         } else if let Some(i) = self.page_index() {
             if i > 0 {
                 self.go(STEPS[i - 1]);
@@ -784,6 +794,7 @@ pub fn page_title(p: &str) -> &'static str {
         "tweaks" => tr("page.tweaks"),
         "history" => tr("page.history"),
         "profiles" => tr("page.profiles"),
+        "eac" => tr("page.eac"),
         _ => "",
     }
 }

@@ -10,6 +10,7 @@ pub mod center;
 pub mod desktop;
 pub mod done;
 pub mod drivers;
+pub mod eac;
 pub mod gaming;
 pub mod preflight;
 pub mod review;
@@ -34,6 +35,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "tweaks" => center::tweaks(st),
         "history" => center::history(st),
         "profiles" => center::profiles(st),
+        "eac" => eac::build(st),
         _ => welcome::build(st),
     }
 }
@@ -47,7 +49,7 @@ pub fn shortcuts_dialog(st: &Rc<Studio>) {
         ("Tab  ·  Shift+Tab".into(), tr("keys.tab")),
         ("Space  ·  Enter".into(), tr("keys.toggle")),
         ("Ctrl+F".into(), tr("keys.search")),
-        ("Ctrl+1 … Ctrl+5".into(), tr("keys.pages")),
+        (format!("Ctrl+1 … Ctrl+{}", crate::studio::CENTER.len()), tr("keys.pages")),
         ("F10".into(), tr("keys.menu")),
         ("Ctrl+W  ·  Ctrl+Q".into(), tr("keys.close")),
     ];

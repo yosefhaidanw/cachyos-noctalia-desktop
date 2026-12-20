@@ -85,13 +85,37 @@ package_andalus-hub() {
 
 package_andalus-studio() {
   pkgdesc="Andalus Studio: wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia"
+  license=('MIT' 'OFL-1.1')  # OFL-1.1: the bundled Smooch font
   depends=('gtk4' 'gtk4-layer-shell')
   optdepends=('noctalia-shell: desktop layouts, taskbars and wallpaper theming'
+              "inter-font: the app's UI font and the layouts' clocks"
+              'noto-fonts: Noto Serif Display (titles, the Signature layout)'
+              'pipewire: the sound bars of the Horizon and Resonance layouts (pw-record)'
+              'libnotify: notifications'
               'andalus-hub: sets up the whole Andalus desktop around it')
   cd "$pkgbase"
   install -Dm755 target/release/andalus-desktop "$pkgdir/usr/bin/andalus-desktop"
   _icons andalus-desktop
+  # works on its own: launchers (with default shortcuts Win+Alt+W/L/B), the resident user unit
+  # (the app enables it once for each user), the layouts and their preview layers, which the app
+  # reads from here unless the user has own copies (docs/09)
+  local l
+  for l in andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars; do
+    install -Dm644 "dotfiles/.local/share/applications/$l.desktop" "$pkgdir/usr/share/applications/$l.desktop"
+  done
+  install -Dm644 apps/andalus-desktop/data/andalus-desktop.service "$pkgdir/usr/lib/systemd/user/andalus-desktop.service"
+  local d="$pkgdir/usr/share/andalus-studio"
+  install -Dm644 dotfiles/.config/desktop-layouts/layouts.toml "$d/layouts.toml"
+  install -Dm644 -t "$d/overlays" dotfiles/.local/share/andalus-desktop/overlays/*.png
+  install -Dm644 -t "$d/bar-overlays" dotfiles/.local/share/andalus-desktop/bar-overlays/*.png
+  # the Signature layout's script font, and no synthetic bold on the layouts' thin display faces
+  install -Dm644 dotfiles/.local/share/fonts/andalus/Smooch-Regular.ttf "$pkgdir/usr/share/fonts/andalus-studio/Smooch-Regular.ttf"
+  install -Dm644 dotfiles/.config/fontconfig/conf.d/61-andalus-display-fonts.conf \
+    "$pkgdir/usr/share/fontconfig/conf.avail/61-andalus-display-fonts.conf"
+  install -d "$pkgdir/usr/share/fontconfig/conf.default"
+  ln -s ../conf.avail/61-andalus-display-fonts.conf "$pkgdir/usr/share/fontconfig/conf.default/61-andalus-display-fonts.conf"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 dotfiles/.local/share/fonts/andalus/Smooch-OFL.txt "$pkgdir/usr/share/licenses/$pkgname/Smooch-OFL.txt"
 }
 
 # app icons: scalable, hand-drawn small sizes and symbolic

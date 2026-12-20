@@ -23,15 +23,24 @@ Andalus Studio is self-contained: give a friend this repository (or just `apps/a
   and the app is a wallpaper picker with animated transitions.
 - **Wallpapers:** `~/Pictures/Wallpapers` by default (subfolders become categories), or any folder
   set in the settings (**S** → Wallpaper folder).
-- **Install:** `bash scripts/install-andalus-desktop.sh` (needs `rust gtk4 gtk4-layer-shell
-  pipewire-audio`). Add `ANDALUS_LOCKSCREEN=0` to skip the restyled KDE lock screen.
+- **Install on its own:** the `andalus-studio` package (`packaging/arch/PKGBUILD`; Andalus Hub is
+  not needed). It brings the launchers with default shortcuts (Win+Alt+W / L / B), the resident
+  user unit (the app enables it once, at its first start), and the layouts, their preview layers
+  and the Smooch font in `/usr/share/andalus-studio` and `/usr/share/fonts`. The app reads those
+  unless you have own copies (`~/.config/desktop-layouts/layouts.toml`,
+  `~/.local/share/andalus-desktop/{overlays,bar-overlays}/`); copy the layouts file there to edit it.
+  On KDE, Win+Alt+L is taken by "Switch to Last-Used Keyboard Layout" until you clear it
+  (`scripts/apply-shortcuts.py` does).
+- **Install from the repository:** `bash scripts/install-andalus-desktop.sh` (needs `rust gtk4
+  gtk4-layer-shell pipewire-audio`; puts everything in your home folder). Add
+  `ANDALUS_LOCKSCREEN=0` to skip the restyled KDE lock screen.
 - **Taskbars** (Win+Alt+B) restyle Noctalia's bar; they need Noctalia too.
 - Then bind keys to `andalus-desktop wallpapers`, `layouts` and `bars` (on KDE:
   `python3 scripts/apply-shortcuts.py`).
 
-Icon: `data/andalus-desktop.svg` (the "Gate" family of Andalus Studio, inverted: a light tile, a
-horseshoe arch with a window in it, sky over a horizon), with hand-drawn 16/24/32 px versions and a
-symbolic one in `data/hicolor/`.
+Icon: `data/andalus-desktop.svg`: an S drawn from the same pointed horseshoe arch as Andalus Hub's A
+(ink on a paper tile; the Hub is paper on ink), with hand-drawn 16/24/32 px versions and a symbolic
+one in `data/hicolor/`.
 
 ## Build
 
@@ -52,7 +61,7 @@ systemd user unit, layouts and their overlays, fits the layouts to your monitor 
 | `src/app.rs` | layer-shell overlay window, toolbar, keys, single instance |
 | `src/bars.rs` | taskbar presets: rewrite the bar part of Noctalia's config, validate, reload; `bar …` CLI |
 | `src/carousel.rs` | custom widget: slanted cards (strip + grid), animation, texture cache |
-| `src/library.rs` | wallpaper scan, parallel thumbnails, colour tags, favourites |
+| `src/library.rs` | wallpaper scan, parallel thumbnails, colour tags (OKLCh hue votes weighted by chroma; grey/dark/light pixels ignored), favourites |
 | `src/layouts.rs` | `layouts.toml` → Noctalia `[desktop_widgets]`, on-demand plugins |
 | `src/noctalia.rs` | `noctalia msg` / `config validate` wrappers |
 | `src/transition.rs` | animated wallpaper transitions (bottom-layer surface, GPU masks) |
@@ -63,8 +72,8 @@ systemd user unit, layouts and their overlays, fits the layouts to your monitor 
 | `src/auto.rs` | automatic changes: timer, login, after sleep, on lock |
 | `src/settings.rs` | settings.json, last-change times, 0.1 slideshow migration |
 | `src/preview.rs` | layout and taskbar cards: overlay composited over the current wallpaper |
-| `src/stage.rs` | picker backdrop (black stage lit by the focused wallpaper, grain, vignette), card-grow on Enter, peek (hold P) |
-| `src/paths.rs` | XDG paths |
+| `src/stage.rs` | picker backdrop (the desktop's wallpaper, or the focused layout card, softly blurred and dimmed; `andalus-desktop render-backdrop <img> <out.png>` renders it offscreen), card-grow on Enter, peek (hold P) |
+| `src/paths.rs` | XDG paths; the package's defaults in /usr/share/andalus-studio |
 
 Design ideas (slanted cards, colour filter bar) come from community wallpaper pickers; no code was
 copied. License: MIT.
