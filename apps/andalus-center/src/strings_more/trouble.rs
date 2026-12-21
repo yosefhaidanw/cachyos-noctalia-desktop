@@ -86,6 +86,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("lo.o_fsr1", "FSR 1 upscaling", "التكبير عبر FSR 1"),
     ("lo.o_fsr1_d", "Set a lower resolution in the game; it is sharpened up", "اختر دقة أقل في اللعبة وتُكبَّر بوضوح"),
     ("lo.o_cache", "Per-game shader cache", "ذاكرة ظلال لكل لعبة"),
+    ("lo.o_dll", "Steam DLL fix", "إصلاح مكتبات Steam"),
+    ("lo.o_dll_d", "Game's own DLLs first (mods, Online-Fix, Steam API); no overlay DLL", "مكتبات اللعبة أولًا (التعديلات وOnline-Fix وSteam API) دون مكتبة واجهة Steam"),
+    ("lo.r_dll", "Steam DLL fix line", "سطر إصلاح مكتبات Steam"),
     ("lo.o_cache_d", "Keeps shaders next to the game", "يحفظ الظلال بجانب اللعبة"),
     // ready lines
     ("lo.ready", "Ready lines", "أسطر جاهزة"),

@@ -7,8 +7,10 @@
 //! WINE_FULLSCREEN_FSR), the Valve Proton README (PROTON_LOG, PROTON_USE_WINED3D,
 //! PROTON_NO_NTSYNC), the CachyOS wiki gaming page (game-performance, the order of a line),
 //! MangoHud's README (keys, MANGOHUD_CONFIG, read_cfg, no_display, fps_limit), gamescope's README.
-//! Lines that exist only to run cracked copies (DLL overrides of the Steam API and the like)
-//! are deliberately not offered, here or on the Gaming page.
+//! The DLL-override line (WINEDLLOVERRIDES: OnlineFix64, SteamOverlay64, winmm, dnet,
+//! steam_api64, winhttp) is offered as a switch and a ready line, off by default: it makes Wine
+//! load those DLLs from the game's folder first (mod loaders, Online-Fix, Steam API
+//! replacements) and keeps the Steam overlay's DLL out.
 use crate::i18n::{tr, trf};
 use crate::studio::Studio;
 use crate::widgets::{self, label};
@@ -121,11 +123,19 @@ pub struct Opts {
     pub dlss: bool,
     pub fsr1: bool,
     pub cache: bool,
+    /// the DLL-override line (see DLL_OVERRIDES)
+    pub dll: bool,
 }
+
+/// The DLL overrides: the game's own copies of these DLLs first, the Steam overlay's DLL out.
+pub const DLL_OVERRIDES: &str = r#"WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b""#;
 
 /// One line: variables, then the wrappers, then %command% (the order the CachyOS wiki gives).
 pub fn compose(o: &Opts) -> String {
     let mut v: Vec<String> = vec![];
+    if o.dll {
+        v.push(DLL_OVERRIDES.into());
+    }
     if o.wayland || o.hdr {
         v.push("PROTON_ENABLE_WAYLAND=1".into());
     }
@@ -399,6 +409,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
     } else {
         g.add(&install_row(st, tr("lo.o_perf"), tr("lo.o_perf_gamemode"), "gamemode"));
     }
+    g.add(&switch(tr("lo.o_dll"), tr("lo.o_dll_d"), false, |o, v| o.dll = v));
     body.append(&g);
     // the options that need a newer Proton: said once, not on every row
     let g = widgets::group(tr("lo.proton"), tr("lo.proton_d"));
@@ -454,6 +465,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
     if here.mangohud || here.game_performance || here.gamemode {
         rl.append(&ready_row(st, tr("lo.r_everyday"), tr("lo.r_everyday_d"), &recommended(&here)));
     }
+    rl.append(&ready_row(st, tr("lo.r_dll"), tr("lo.o_dll_d"), &format!("{DLL_OVERRIDES} {}", recommended(&here))));
     let wsi = if wants_hdr_wsi(&here) { "ENABLE_HDR_WSI=1 " } else { "" };
     let perf = if here.game_performance { "game-performance " } else if here.gamemode { "gamemoderun " } else { "" };
     let mango = if here.mangohud { "mangohud " } else { "" };
@@ -564,11 +576,13 @@ mod tests {
         assert_eq!(compose(&o), "PROTON_ENABLE_WAYLAND=1 DXVK_HDR=1 ENABLE_HDR_WSI=1 %command%");
         let o = Opts { fsr4: true, dlss: true, fsr1: true, cache: true, perf: "gamemoderun".into(), ..Default::default() };
         assert_eq!(compose(&o), "PROTON_FSR4_UPGRADE=1 PROTON_DLSS_UPGRADE=1 WINE_FULLSCREEN_FSR=1 PROTON_LOCAL_SHADER_CACHE=1 gamemoderun %command%");
-        // never the cracked-copy overrides, %command% exactly once
+        // the DLL overrides only when asked for, first; %command% exactly once
         for line in [compose(&o), compose(&Opts::default())] {
             assert_eq!(line.matches("%command%").count(), 1);
             assert!(!line.contains("DLLOVERRIDES"));
         }
+        let o = Opts { dll: true, mangohud: true, ..Default::default() };
+        assert_eq!(compose(&o), r#"WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b" mangohud %command%"#);
     }
 
     #[test]
