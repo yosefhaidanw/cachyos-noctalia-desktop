@@ -70,6 +70,8 @@ pub struct Ctx {
     /// the tweaks of the Andalus profile (data/profiles/andalus.toml)
     pub andalus_tweaks: Vec<String>,
     pub helper: bool,
+    /// the Andalus Studio app (andalus-studio package) is installed: the desktop needs it
+    pub studio: bool,
 }
 
 impl Ctx {
@@ -283,7 +285,8 @@ pub fn load() -> Result<Ctx, String> {
     let known = |id: &str| -> Vec<String> { Profile::find(id).map(|p| p.tweaks.into_iter().filter(|t| ids.contains(t.as_str())).collect()).unwrap_or_default() };
     let reference_tweaks = known("reference");
     let andalus_tweaks = known("andalus");
-    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper })
+    let studio = tweaks::studio_installed();
+    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper, studio })
 }
 
 /// plan::build on a worker thread.

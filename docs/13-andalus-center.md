@@ -128,6 +128,9 @@ Open **Andalus Center** from the app launcher (or run `andalus-center`). The set
    already in place is marked, and what cannot apply here says why.
 7. **Desktop** — the Andalus desktop, optional, or its single parts (Noctalia, KDE settings,
    icons, shortcuts, the Win-key search with keyd, Andalus Studio, the wallpaper collection, …).
+   Andalus Center cannot install the `andalus-studio` package (it is in no repository): when it
+   is missing, this page and Review say so and where to get it, and the Andalus Studio parts are
+   marked unavailable instead of failing during Apply.
 8. **Review** — the full plan: packages to add and remove, default apps, files, services,
    settings, and whether a password is needed. When anything is removed, a notice at the top
    names the apps ("Will remove: Konsole, Dolphin, …"), and the confirmation dialog repeats it.

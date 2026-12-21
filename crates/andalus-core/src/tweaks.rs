@@ -270,7 +270,21 @@ pub fn chwd_installed() -> Option<Vec<String>> {
 
 /// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
 /// holds, the tweak counts as applied whatever its actions say).
-pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module"];
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio"];
+
+/// Desktop tasks that only work when a condition holds: their action is Unavailable (with the
+/// condition's reason) instead of failing at apply time.
+const TASK_NEEDS: &[(&str, &str)] = &[("andalus-desktop.sh", "andalus-studio")];
+
+/// The Andalus Studio app (`andalus-desktop`, from the andalus-studio package, or a build of the
+/// repository in ~/.local/bin) is installed. `ANDALUS_CENTER_FAKE_NO_STUDIO=1` pretends it is not
+/// (screenshots and UI tests).
+pub fn studio_installed() -> bool {
+    if std::env::var_os("ANDALUS_CENTER_FAKE_NO_STUDIO").is_some_and(|v| !v.is_empty() && v != "0") {
+        return false;
+    }
+    data::home().join(".local/bin/andalus-desktop").is_file() || crate::system::have("andalus-desktop")
+}
 
 /// DMI chassis types of portable machines (SMBIOS: portable, laptop, notebook, hand held, sub
 /// notebook, tablet, convertible, detachable).
@@ -310,6 +324,16 @@ pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
         }
         "ntsync-module" => {
             if std::path::Path::new("/dev/ntsync").exists() || module_autoloaded("ntsync") { Ok(()) } else { Err(t!("cond_ntsync", "the ntsync module is not loaded at boot")) }
+        }
+        "andalus-studio" => {
+            if studio_installed() {
+                Ok(())
+            } else {
+                Err(t!(
+                    "cond_no_studio",
+                    "needs the Andalus Studio app, which is not installed: get the andalus-studio package from the Andalus releases on GitHub, or build it with makepkg in packaging/arch"
+                ))
+            }
         }
         other => Err(t!("cond_unknown", "unknown condition {}", format!("{other:?}"))),
     }
@@ -642,6 +666,11 @@ impl Action {
                 if !valid_task(script) {
                     return Check::Unknown(t!("task_invalid", "invalid task name {}", format!("{script:?}")));
                 }
+                if let Some((_, c)) = TASK_NEEDS.iter().find(|(t, _)| t == script) {
+                    if let Err(why) = condition(c, sys) {
+                        return Check::Unavailable(why);
+                    }
+                }
                 let p = data::dir().join("tasks").join(script);
                 // the script's own read-only `--check` decides (0 = already so, 1 = changes needed); the
                 // marker of a successful run only counts when the check cannot tell
@@ -891,5 +920,20 @@ mod condition_tests {
         assert_eq!(t.precheck(&sys), None, "ananicy-cpp off: check the actions");
         sys.services.insert("ananicy-cpp.service".into());
         assert!(matches!(t.precheck(&sys), Some(Check::Unavailable(_))));
+    }
+
+    #[test]
+    fn the_studio_task_is_unavailable_without_andalus_studio() {
+        // (the only test that reads this variable)
+        std::env::set_var("ANDALUS_CENTER_FAKE_NO_STUDIO", "1");
+        let sys = System::default();
+        assert!(!studio_installed());
+        let why = match (Action::Task { script: "andalus-desktop.sh".into() }).check(&sys) {
+            Check::Unavailable(w) => w.to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert!(why.contains("andalus-studio") && why.contains("makepkg"), "{why}");
+        assert!(condition("andalus-studio", &sys).is_err());
+        std::env::remove_var("ANDALUS_CENTER_FAKE_NO_STUDIO");
     }
 }

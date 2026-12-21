@@ -62,4 +62,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // ------------------------------------------------------------------ fixes: removals by name
     ("rev.will_remove", "Will remove", "ستُزال هذه التطبيقات"),
     ("rev.confirm_remove", "Will remove: {}", "ستُزال: {}"),
+    // ------------------------------------------------------------------ fixes: Andalus Studio missing
+    ("desk.no_studio", "Andalus Studio is not installed", "تطبيق أندلس ستوديو غير مثبّت"),
+    ("desk.no_studio_d", "The wallpapers, layouts and taskbars come with the andalus-studio package, which Andalus Center cannot install (it is in no repository). Download it from the Releases page of the Andalus project on GitHub and install it with pacman -U, or build it with makepkg in packaging/arch. Until then those parts are left out; everything else here works.", "الخلفيات والتخطيطات وأشرطة المهام تأتي مع الحزمة andalus-studio، ولا يستطيع مركز أندلس تثبيتها لأنها ليست في أي مستودع. نزّلها من صفحة الإصدارات (Releases) لمشروع أندلس على GitHub وثبّتها بالأمر \u{2066}pacman -U\u{2069}، أو ابنِها بالأمر makepkg في المجلد packaging/arch. إلى ذلك الحين تُستثنى هذه الأجزاء، ويعمل كل ما عداها."),
 ];

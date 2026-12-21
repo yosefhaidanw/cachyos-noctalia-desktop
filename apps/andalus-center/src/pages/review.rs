@@ -160,6 +160,10 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         if !plan.remove.is_empty() {
             body.append(&widgets::notice(engine::Level::Warn, tr("rev.will_remove"), &removed_names(ctx, plan)));
         }
+        // the Andalus Studio parts of the desktop are left out: say why, and where to get it
+        if plan.tweaks_skipped.iter().any(|(_, why)| why.key == "cond_no_studio") {
+            body.append(&widgets::notice(engine::Level::Warn, tr("desk.no_studio"), tr("desk.no_studio_d")));
+        }
         if plan.needs_root() && !ctx.helper {
             let msg = if st.fake.is_some() { tr("rev.no_helper_fake") } else { tr("rev.no_helper") };
             body.append(&widgets::notice(engine::Level::Warn, "", msg));
