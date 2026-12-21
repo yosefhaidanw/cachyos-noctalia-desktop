@@ -1,0 +1,4 @@
+/* the sidebar footer's "?" (studio.rs foot_help) */
+.studio-sidebar .foot-help { min-width: 28px; min-height: 28px; padding: 0; color: var(--ink-3); }
+.studio-sidebar .foot-help:hover { color: var(--ink); }
+.foot-help-pop { padding: 6px 4px; }

@@ -476,12 +476,11 @@ impl Studio {
         });
         let side_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&list).vexpand(true).build();
         let side_foot = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        side_foot.set_margin_start(18);
-        side_foot.set_margin_end(18);
-        side_foot.set_margin_bottom(14);
+        side_foot.set_margin_start(12);
+        side_foot.set_margin_end(12);
+        side_foot.set_margin_bottom(10);
         side_foot.set_margin_top(8);
-        let foot_l = crate::widgets::label(tr("shell.foot"), &["brand-sub"]);
-        side_foot.append(&foot_l);
+        side_foot.append(&foot_help());
         let side = adw::ToolbarView::new();
         side.add_top_bar(&side_head);
         let side_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1004,4 +1003,29 @@ mod tests {
         assert!(!buttons_on_start("icon:close"));
         assert!(!buttons_on_start(""));
     }
+}
+
+/// The sidebar's footer: a small "?" that tells, on hover (tooltip) or click (popover), that
+/// Andalus works with the distribution's own tools. Start-aligned, so it sits in the reading
+/// corner in both directions.
+fn foot_help() -> gtk::MenuButton {
+    let text = tr("shell.foot");
+    let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    pop_box.add_css_class("foot-help-pop");
+    let h = crate::widgets::label(tr("welcome.t1"), &["heading"]);
+    h.set_xalign(0.0);
+    pop_box.append(&h);
+    let l = crate::widgets::label(text, &["dim"]);
+    l.set_wrap(true);
+    l.set_max_width_chars(32);
+    l.set_xalign(0.0);
+    pop_box.append(&l);
+    let pop = gtk::Popover::builder().child(&pop_box).position(gtk::PositionType::Top).build();
+    let b = gtk::MenuButton::builder().icon_name("studio-help-circle-symbolic").popover(&pop).halign(gtk::Align::Start).build();
+    b.add_css_class("flat");
+    b.add_css_class("circular");
+    b.add_css_class("foot-help");
+    b.set_tooltip_text(Some(text));
+    b.update_property(&[gtk::accessible::Property::Label(tr("welcome.t1")), gtk::accessible::Property::Description(text)]);
+    b
 }

@@ -1,5 +1,6 @@
-//! Step 6, Apps: the Andalus choice, presets, the catalog by category with search, recommended
-//! badges and "Show more", and "Default apps": for every job (role) the user chose an app for,
+//! Step 6, Apps: the Andalus choice, presets, the catalog by category with search and recommended
+//! badges (each category lists all of its apps: the main ones, then "More choices"; apps of no
+//! known category are under "Other"), and "Default apps": for every job (role) the user chose an app for,
 //! the other installed apps of that job, checked = removed, unchecked = kept but no longer the
 //! default. The list follows the selection live. The control center uses the same page to install
 //! and remove apps.
@@ -36,8 +37,9 @@ struct Ui {
     mode: Mode,
     rows: Vec<Row>,
     groups: Vec<adw::PreferencesGroup>,
+    /// per category, the group of its alternatives ("More choices"), if it has any
+    xgroups: Vec<Option<adw::PreferencesGroup>>,
     search: gtk::SearchEntry,
-    more: gtk::Switch,
     counter: gtk::Label,
     syncing: Cell<bool>,
     /// control center: apps to install / to remove, and the role choices (the wizard keeps
@@ -69,7 +71,7 @@ struct Ui {
 }
 
 /// The status area of an app row: "Installed" in words, then at most one neutral tag (where it
-/// comes from when that is not the repositories, else "Recommended", else "More").
+/// comes from when that is not the repositories, else "Recommended"; the alternatives have their own heading).
 fn badges(app: &App, installed: Option<&str>) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     b.set_valign(gtk::Align::Center);
@@ -82,7 +84,6 @@ fn badges(app: &App, installed: Option<&str>) -> gtk::Box {
         Source::Flatpak => Some("Flatpak"),
         Source::Webapp => Some(tr("apps.webapp")),
         _ if app.recommended => Some(tr("apps.recommended")),
-        _ if app.extra => Some(tr("apps.more_badge")),
         _ => None,
     };
     if let Some(t) = tag {
@@ -106,22 +107,36 @@ impl Ui {
     fn filter(&self) {
         let q = self.search.text().to_lowercase();
         let q = q.trim();
-        let more = self.more.is_active() || !q.is_empty();
         let open = if q.is_empty() { self.open.get() } else { None };
         let tiles = q.is_empty() && open.is_none();
-        let mut vis = vec![false; self.groups.len()];
+        // per category: any main app shown, any alternative shown
+        let mut vis_main = vec![false; self.groups.len()];
+        let mut vis_x = vec![false; self.groups.len()];
         for r in &self.rows {
-            // a chosen (or installed) app stays visible even when it is one of the "more" apps
-            let show = (more || !r.extra || r.check.is_active()) && (q.is_empty() || r.hay.contains(q));
+            let show = q.is_empty() || r.hay.contains(q);
             r.row.set_visible(show);
             if show {
-                vis[r.group] = true;
+                if r.extra {
+                    vis_x[r.group] = true;
+                } else {
+                    vis_main[r.group] = true;
+                }
             }
         }
-        for (i, (g, v)) in self.groups.iter().zip(&vis).enumerate() {
-            g.set_visible(*v && !tiles && open.is_none_or(|o| o == i));
+        let vis: Vec<bool> = vis_main.iter().zip(&vis_x).map(|(a, b)| *a || *b).collect();
+        for (i, g) in self.groups.iter().enumerate() {
+            let here = !tiles && open.is_none_or(|o| o == i);
+            g.set_visible(here && vis_main[i]);
             // the bar names the opened category; search results name their group
-            g.set_title(&if open.is_some() { String::new() } else { glib::markup_escape_text(&self.titles[i]).to_string() });
+            let title = glib::markup_escape_text(&self.titles[i]).to_string();
+            g.set_title(if open.is_some() { "" } else { &title });
+            if let Some(x) = &self.xgroups[i] {
+                x.set_visible(here && vis_x[i]);
+                // an opened category, or a search hit only among the alternatives: "More choices";
+                // search results under the main apps of the same category keep the plain title
+                let xt = if open.is_some() || vis_main[i] { tr("apps.alternatives").to_string() } else { trf("apps.alternatives_in", &[&self.titles[i]]) };
+                x.set_title(&glib::markup_escape_text(&xt));
+            }
         }
         for (t, v) in self.tiles.iter().zip(&vis) {
             t.child.set_visible(*v);
@@ -140,9 +155,8 @@ impl Ui {
     /// Each tile's count line: the apps it lists, and how many are chosen (wizard) or installed
     /// (control center), with the pending changes.
     fn update_tiles(&self) {
-        let more = self.more.is_active();
         for (gi, t) in self.tiles.iter().enumerate() {
-            let rows: Vec<&Row> = self.rows.iter().filter(|r| r.group == gi && (more || !r.extra || r.check.is_active())).collect();
+            let rows: Vec<&Row> = self.rows.iter().filter(|r| r.group == gi).collect();
             let mut text = trn("tiles.apps", rows.len(), &[]);
             match self.mode {
                 Mode::Wizard => {
@@ -460,26 +474,17 @@ fn cat_icon(id: &str) -> String {
     format!("studio-{n}-symbolic")
 }
 
-fn header_tools(ui_search: &gtk::SearchEntry, more: &gtk::Switch) -> gtk::Box {
+fn header_tools(ui_search: &gtk::SearchEntry) -> gtk::Box {
     let bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     ui_search.set_hexpand(true);
     ui_search.set_placeholder_text(Some(tr("apps.search")));
     bar.append(ui_search);
-    let ml = gtk::Label::new(Some(tr("apps.show_more")));
-    ml.add_css_class("dim");
-    let mb = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    mb.append(&ml);
-    more.set_valign(gtk::Align::Center);
-    more.update_property(&[gtk::accessible::Property::Label(tr("apps.show_more"))]);
-    mb.append(more);
-    bar.append(&mb);
     bar
 }
 
 fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<Ui> {
     let search = gtk::SearchEntry::new();
-    let more = gtk::Switch::new();
-    body.append(&header_tools(&search, &more));
+    body.append(&header_tools(&search));
     *st.search.borrow_mut() = Some(search.clone());
     let counter = label("", &["dim", "numeric"]);
     let review = widgets::pill_button(tr("apps.review"), true);
@@ -507,27 +512,31 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
 
     let mut rows = vec![];
     let mut groups = vec![];
+    let mut xgroups = vec![];
     let sel: BTreeSet<String> = match mode {
         Mode::Wizard => st.ch.borrow().apps.clone(),
         Mode::Center => ctx.installed.keys().cloned().collect(),
     };
-    for c in &ctx.cat.categories {
-        let apps: Vec<&App> = ctx.cat.apps.iter().filter(|a| a.category == c.id).collect();
-        if apps.is_empty() {
-            continue;
-        }
+    // every app in exactly one tile: its category's, else "Other" (Catalog::groups)
+    for (c, apps) in ctx.cat.groups() {
         let lang = crate::i18n::lang();
-        let gname = widgets::cat_name(&c.id, c.name_in(lang));
+        let (cid, cicon, cname) = match c {
+            Some(c) => (c.id.as_str(), c.icon.as_str(), c.name_in(lang)),
+            None => ("other", "", tr("cat.other")),
+        };
+        let gname = widgets::cat_name(cid, cname);
         let g = widgets::group(&gname, "");
         let gi = groups.len();
-        let tile = crate::tiles::Tile::new(&cat_icon(&c.id), &gname, "");
+        let tile = crate::tiles::Tile::new(&cat_icon(cid), &gname, "");
         // an app whose own icon is nowhere on this PC shows its category's (the theme's colour
         // icon, else the tile's symbolic one), never a blank
-        let fallback = if gtk::gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(&c.icon)) { c.icon.clone() } else { cat_icon(&c.id) };
+        let fallback = if !cicon.is_empty() && gtk::gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(cicon)) { cicon.to_string() } else { cat_icon(cid) };
         grid.append(&tile.child);
         tiles.push(tile);
         titles.push(gname.clone());
-        descs.push(crate::i18n::try_tr(&format!("cat.{}.d", c.id)).unwrap_or("").to_string());
+        descs.push(crate::i18n::try_tr(&format!("cat.{cid}.d")).unwrap_or("").to_string());
+        // the alternatives (apps-extra.toml) under their own heading, below the main apps
+        let xg = apps.iter().any(|a| a.extra).then(|| widgets::group(tr("apps.alternatives"), tr("apps.alternatives_d")));
         for a in apps {
             let desc = a.description_in(lang);
             let name = crate::i18n::app_name(a);
@@ -550,13 +559,20 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
             if !a.notes.is_empty() {
                 row.set_tooltip_text(Some(a.notes_in(lang)));
             }
-            g.add(&row);
+            match (&xg, a.extra) {
+                (Some(x), true) => x.add(&row),
+                _ => g.add(&row),
+            }
             // English and the translation both find it
-            let hay = format!("{} {} {} {} {} {} {} {}", a.id, a.name, name, a.description, desc, a.tags.join(" "), gname, c.name).to_lowercase();
+            let hay = format!("{} {} {} {} {} {} {} {}", a.id, a.name, name, a.description, desc, a.tags.join(" "), gname, c.map_or("other", |c| c.name.as_str())).to_lowercase();
             rows.push(Row { id: a.id.clone(), row, check, hay, extra: a.extra, group: gi });
         }
         body.append(&g);
         groups.push(g);
+        if let Some(x) = &xg {
+            body.append(x);
+        }
+        xgroups.push(xg);
     }
     body.append(&empty);
     body.append(&roles_box);
@@ -564,8 +580,8 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         mode,
         rows,
         groups,
+        xgroups,
         search,
-        more,
         counter,
         syncing: Cell::new(false),
         install: RefCell::new(BTreeSet::new()),
@@ -603,7 +619,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
     });
     // screenshots and tests: ANDALUS_CENTER_OPEN=<category id> opens that category
     if let Ok(want) = std::env::var("ANDALUS_CENTER_OPEN") {
-        let gi = ctx.cat.categories.iter().filter(|c| ctx.cat.apps.iter().any(|a| a.category == c.id)).position(|c| c.id == want);
+        let gi = ctx.cat.groups().iter().position(|(c, _)| c.map_or("other", |c| c.id.as_str()) == want);
         if gi.is_some() {
             ui.open.set(gi);
         }
@@ -613,12 +629,6 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
     ui.update_counter(st, ctx);
     let u = Rc::downgrade(&ui);
     ui.search.connect_search_changed(move |_| {
-        if let Some(u) = u.upgrade() {
-            u.filter();
-        }
-    });
-    let u = Rc::downgrade(&ui);
-    ui.more.connect_active_notify(move |_| {
         if let Some(u) = u.upgrade() {
             u.filter();
         }
