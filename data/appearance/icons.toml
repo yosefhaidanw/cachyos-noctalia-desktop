@@ -167,16 +167,16 @@ choice = "icons"
 desktops = ["any"]
 requires_apps = ["icons-qogir"]
 risk = ["desktop", "package"]
-preview = { kind = "icons", theme = "Qogir-dark" }
+preview = { kind = "icons", theme = "Qogir-Dark" }
 [[tweak.action]]
 type = "theme"
 kind = "icons"
-name = "Qogir-dark"
+name = "Qogir-Dark"
 [[tweak.action]]
 type = "gsettings"
 schema = "org.gnome.desktop.interface"
 key = "icon-theme"
-value = "'Qogir-dark'"
+value = "'Qogir-Dark'"
 
 [[tweak]]
 id = "look-icons-colloid"
@@ -187,16 +187,16 @@ choice = "icons"
 desktops = ["any"]
 requires_apps = ["icons-colloid"]
 risk = ["desktop", "package"]
-preview = { kind = "icons", theme = "Colloid-dark" }
+preview = { kind = "icons", theme = "Colloid-Dark" }
 [[tweak.action]]
 type = "theme"
 kind = "icons"
-name = "Colloid-dark"
+name = "Colloid-Dark"
 [[tweak.action]]
 type = "gsettings"
 schema = "org.gnome.desktop.interface"
 key = "icon-theme"
-value = "'Colloid-dark'"
+value = "'Colloid-Dark'"
 
 [[tweak]]
 id = "look-icons-breeze"

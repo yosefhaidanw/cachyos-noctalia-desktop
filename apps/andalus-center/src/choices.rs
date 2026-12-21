@@ -30,6 +30,10 @@ pub struct Choices {
     pub defaults: BTreeMap<String, String>,
     pub tweaks: BTreeSet<String>,
     pub skip_aur: bool,
+    /// the Look step's preset ("keep" = change nothing; docs/14 §5.1)
+    pub look_preset: String,
+    /// look choice group -> the option picked by hand (beats the preset's)
+    pub look_picks: BTreeMap<String, String>,
 }
 
 impl Choices {
@@ -65,11 +69,40 @@ impl Choices {
                 self.tweaks.insert(d.id.clone());
             }
         }
+        self.look_preset = if andalus { "andalus".into() } else { "keep".into() };
+        // screenshots and UI tests: ANDALUS_CENTER_LOOK=<preset>[,<option>…] chooses on the Look step
+        if let Ok(v) = std::env::var("ANDALUS_CENTER_LOOK") {
+            for (i, x) in v.split(',').map(str::trim).filter(|x| !x.is_empty()).enumerate() {
+                match ctx.tweak(x).and_then(|t| t.choice.clone()) {
+                    Some(g) => {
+                        self.look_picks.insert(g, x.to_string());
+                    }
+                    None if i == 0 && ctx.look.preset(x).is_some() => self.look_preset = x.to_string(),
+                    None => {}
+                }
+            }
+        }
         if andalus {
             for s in [Section::Apps, Section::Gaming, Section::System, Section::Desktop] {
                 self.set_andalus(ctx, s, true);
             }
         }
+    }
+
+    /// The look option the wizard will set for a group: picked by hand, else the preset's
+    /// (None: the group is left as it is).
+    pub fn look_choice(&self, ctx: &Ctx, group: &str) -> Option<String> {
+        if let Some(o) = self.look_picks.get(group) {
+            return Some(o.clone());
+        }
+        let picks = ctx.look.picks(&self.look_preset).unwrap_or_default();
+        picks.into_iter().find(|id| ctx.tweak(id).and_then(|t| t.choice.as_deref()) == Some(group))
+    }
+
+    /// Choose a look preset: the hand-picked options go.
+    pub fn set_look_preset(&mut self, id: &str) {
+        self.look_preset = id.to_string();
+        self.look_picks.clear();
     }
 
     pub fn preset_apps(ctx: &Ctx, id: &str) -> BTreeSet<String> {
@@ -216,8 +249,8 @@ impl Choices {
             keep: self.keep.iter().cloned().collect(),
             defaults: self.defaults.iter().filter(|(_, a)| self.apps.contains(*a)).map(|(r, a)| (r.clone(), a.clone())).collect(),
             remove: vec![],
-            // the Look page fills this with a look preset (docs/14 M3)
-            look: None,
+            // the Look step: its preset, and the options picked by hand (they beat the preset's)
+            look: (!self.look_preset.is_empty() && self.look_preset != "keep").then(|| self.look_preset.clone()),
             // in the order of the tweak files; a single step that a chosen bundle already does is
             // left to the bundle (the plan would do it once anyway)
             tweaks: ctx
@@ -225,6 +258,7 @@ impl Choices {
                 .iter()
                 .filter(|t| self.tweaks.contains(&t.id) && !ctx.included_in(&t.id).is_some_and(|b| self.tweaks.contains(&b.id)))
                 .map(|t| t.id.clone())
+                .chain(self.look_picks.values().cloned())
                 .collect(),
         }
     }

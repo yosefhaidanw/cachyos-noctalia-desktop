@@ -25,12 +25,15 @@ type Fill = Rc<RefCell<Option<Box<dyn FnOnce(&Rc<Studio>, &Rc<Ctx>, &gtk::Box)>>
 type Handler = Box<dyn Fn(&Rc<Studio>)>;
 
 /// The wizard, in order (docs/10 §5).
-pub const STEPS: &[&str] = &["welcome", "preflight", "drivers", "gaming", "apps", "system", "desktop", "review", "apply", "done"];
+pub const STEPS: &[&str] = &["welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done"];
+/// The Review step: the step list moves freely up to it, never past it.
+pub const REVIEW: usize = 8;
 /// The control center's sidebar.
 pub const CENTER: &[(&str, &str)] = &[
     ("dashboard", "studio-user-home-symbolic"),
     ("center-apps", "studio-view-grid-symbolic"),
     ("tweaks", "studio-preferences-system-symbolic"),
+    ("center-look", "studio-preferences-desktop-appearance-symbolic"),
     ("history", "studio-document-open-recent-symbolic"),
     ("profiles", "studio-x-office-address-book-symbolic"),
     ("eac", "studio-input-gaming-symbolic"),
@@ -183,7 +186,7 @@ impl Studio {
             None => "welcome".into(),
         };
         if let Some(i) = STEPS.iter().position(|s| *s == first) {
-            st.max_step.set(i.min(7));
+            st.max_step.set(i.min(REVIEW));
         }
         st.rebuild_to(&first);
         st
@@ -436,7 +439,7 @@ impl Studio {
                 if st.mode.get() == Mode::Wizard {
                     let i = STEPS.iter().position(|s| *s == p).unwrap_or(0);
                     // free movement up to Review; Apply and Done only through the buttons
-                    if i <= st.max_step.get() && i <= 7 && !st.running.get() && st.result.borrow().is_none() {
+                    if i <= st.max_step.get() && i <= REVIEW && !st.running.get() && st.result.borrow().is_none() {
                         st.go(&p);
                     }
                 } else if *st.page.borrow() != p {
@@ -584,7 +587,7 @@ impl Studio {
                         // connect_row_activated: up to Review, not from Apply / Done or after them)
                         let open = idx != cur
                             && idx <= self.max_step.get()
-                            && idx <= 7
+                            && idx <= REVIEW
                             && !matches!(page, "apply" | "done")
                             && !self.running.get()
                             && self.result.borrow().is_none();
@@ -843,6 +846,7 @@ pub fn page_title(p: &str) -> &'static str {
         "gaming" => tr("page.gaming"),
         "apps" => tr("page.apps"),
         "system" => tr("page.system"),
+        "look" => tr("page.look"),
         "desktop" => tr("page.desktop"),
         "review" => tr("page.review"),
         "apply" => tr("page.apply"),
@@ -850,6 +854,7 @@ pub fn page_title(p: &str) -> &'static str {
         "dashboard" => tr("page.dashboard"),
         "center-apps" => tr("page.apps"),
         "tweaks" => tr("page.tweaks"),
+        "center-look" => tr("page.center_look"),
         "history" => tr("page.history"),
         "profiles" => tr("page.profiles"),
         "eac" => tr("page.eac"),

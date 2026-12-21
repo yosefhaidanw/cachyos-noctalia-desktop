@@ -35,10 +35,16 @@ fn tweak_name(ctx: &Ctx, id: &str, en: &str) -> String {
     }
 }
 
+/// Is this plan entry a desktop look option (its own group on this page)?
+fn is_look(ctx: &Ctx, id: &str) -> bool {
+    ctx.tweak(id).is_some_and(Ctx::is_look)
+}
+
 /// The plan's tweak actions, sorted into the review groups: (kind, description, tweak name).
+/// Look options are left out: `look_group` lists them.
 fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(Kind, String, String)> {
     let mut v = vec![];
-    for tc in &plan.tweaks {
+    for tc in plan.tweaks.iter().filter(|tc| !is_look(ctx, &tc.id)) {
         let name = tweak_name(ctx, &tc.id, &tc.name);
         let actions: Vec<Action> = match tc.id.strip_prefix("app:") {
             Some(app) => ctx.cat.app(app).map(|a| a.setup.clone()).unwrap_or_default(),
@@ -51,6 +57,72 @@ fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(Kind, String, String)> {
         }
     }
     v
+}
+
+/// The look changes, one row per part: "Icons: Papirus", what it needs, and (opened) each
+/// setting it writes. Returns the group, the number of settings and (row, group, its subtitle)
+/// for `look_now`.
+type LookRows = Vec<(adw::ExpanderRow, String, String, String)>;
+fn look_group(ctx: &Ctx, plan: &Plan) -> Option<(adw::PreferencesGroup, usize, LookRows)> {
+    let lang = crate::i18n::lang();
+    let items: Vec<_> = plan.tweaks.iter().filter(|tc| is_look(ctx, &tc.id)).collect();
+    if items.is_empty() {
+        return None;
+    }
+    let g = widgets::group(&trf("rev.look", &[&items.len()]), tr("rev.look_d"));
+    let mut n = 0;
+    let mut rows = vec![];
+    for tc in items {
+        let Some(t) = ctx.tweak(&tc.id) else { continue };
+        let part = t.choice.as_deref().and_then(|c| ctx.look.choice(c)).map(|c| c.name_in(lang).to_string()).unwrap_or_default();
+        let opt = t.name_in(lang);
+        let opt = if crate::i18n::is_arabic() && !opt.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) { format!("\u{2068}{opt}\u{2069}") } else { opt.to_string() };
+        let row = adw::ExpanderRow::new();
+        row.set_use_markup(false);
+        row.set_title(&if part.is_empty() { opt.clone() } else { format!("{part}: {opt}") });
+        let mut sub = trf("rev.look_steps", &[&tc.actions.len()]);
+        let apps: Vec<String> = t.requires_apps.iter().filter(|a| !ctx.installed.contains_key(a.as_str())).filter_map(|a| ctx.cat.app(a)).map(crate::i18n::app_name).collect();
+        if !apps.is_empty() {
+            sub = format!("{sub} · {}", trf("rev.look_pkgs", &[&apps.join(if crate::i18n::is_arabic() { "، " } else { ", " })]));
+        }
+        row.set_subtitle(&sub);
+        row.add_prefix(&widgets::sym("studio-preferences-desktop-appearance-symbolic"));
+        for &i in &tc.actions {
+            if let Some(a) = t.actions.get(i) {
+                let r = widgets::action_row(&tx(&a.text()), "");
+                r.add_css_class("plan-step");
+                row.add_row(&r);
+            }
+        }
+        n += tc.actions.len();
+        g.add(&row);
+        if let Some(c) = &t.choice {
+            rows.push((row, c.clone(), sub, t.id.clone()));
+        }
+    }
+    Some((g, n, rows))
+}
+
+/// What each look part is now, read off the UI thread, put in front of its subtitle.
+fn look_now(st: &Rc<Studio>, ctx: &Rc<Ctx>, rows: LookRows) {
+    let (look, tw, sys) = (ctx.look.clone(), ctx.tweaks.clone(), ctx.sys.clone());
+    let groups: Vec<String> = rows.iter().map(|r| r.1.clone()).collect();
+    let ctx = ctx.clone();
+    st.spawn(async move {
+        let now = engine::bg(move || groups.iter().map(|g| (g.clone(), look.current(g, &tw, &sys))).collect::<Vec<_>>()).await;
+        for ((row, _, sub, id), (g, c)) in rows.iter().zip(now) {
+            // already this option, with a few of its settings still different
+            if c.option.as_ref() == Some(id) {
+                row.set_subtitle(&format!("{} · {sub}", tr("rev.look_partly")));
+                continue;
+            }
+            let name = c.option.as_deref().and_then(|o| ctx.tweak(o)).map(|t| t.name_in(crate::i18n::lang()).to_string()).or(c.value.filter(|v| !v.is_empty()).map(|v| widgets::ltr(&v)));
+            let name = name.or_else(|| ctx.look.default_option(&g, &ctx.tweaks).map(|t| t.name_in(crate::i18n::lang()).to_string()));
+            if let Some(n) = name {
+                row.set_subtitle(&format!("{} · {sub}", trf("rev.look_now", &[&n])));
+            }
+        }
+    });
 }
 
 /// A removed package by name: the catalog app or the distribution's own app it belongs to, else
@@ -141,7 +213,8 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         // summary; the settings tile counts the rows the lists below show (one per change, plus
         // one per default app), not the tweaks they come from
         let set = settings(ctx, plan);
-        let n_settings = set.len() + plan.defaults.len();
+        let look = look_group(ctx, plan);
+        let n_settings = set.len() + plan.defaults.len() + look.as_ref().map_or(0, |l| l.1);
         let pk_add = plan.pacman.len() + plan.aur.len() + plan.flatpak.len();
         let row = widgets::stats(&[
             (plan.apps.len().to_string(), tr("rev.s_apps")),
@@ -174,6 +247,10 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         if !plan.pacman.is_empty() || !plan.aur.is_empty() || plan.has_drivers() {
             let n = label(tr("rev.update_first"), &["page-note"]);
             body.append(&n);
+        }
+        if let Some((g, _, rows)) = look {
+            body.append(&g);
+            look_now(st, ctx, rows);
         }
         if !plan.apps.is_empty() {
             let g = widgets::group(&trf("rev.apps", &[&plan.apps.len()]), "");
