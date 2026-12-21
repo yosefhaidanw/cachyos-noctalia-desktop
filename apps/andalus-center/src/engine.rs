@@ -71,10 +71,16 @@ impl Ctx {
         self.states.get(id).cloned().unwrap_or(TState::Unknown(vec![]))
     }
 
+    /// Look options (data/appearance, one choice group each): the Look page's, never a switch on
+    /// the other pages.
+    pub fn is_look(t: &Tweak) -> bool {
+        t.choice.is_some()
+    }
+
     /// Tweaks shown on the Desktop page: the Andalus desktop experience.
     pub fn is_desktop(t: &Tweak) -> bool {
         let c = t.category.as_str();
-        c.starts_with("desktop") || matches!(c, "andalus" | "shell" | "theme" | "theming" | "shortcuts" | "noctalia" | "look")
+        !Self::is_look(t) && (c.starts_with("desktop") || matches!(c, "andalus" | "shell" | "theme" | "theming" | "shortcuts" | "noctalia"))
     }
 
     pub fn is_gaming(t: &Tweak) -> bool {
@@ -99,7 +105,7 @@ impl Ctx {
     }
 
     pub fn system_tweaks(&self) -> Vec<&Tweak> {
-        self.tweaks.iter().filter(|t| !Self::is_desktop(t) && !Self::is_gaming(t) && !Self::is_driver(t) && !Self::is_browser(t)).collect()
+        self.tweaks.iter().filter(|t| !Self::is_desktop(t) && !Self::is_gaming(t) && !Self::is_driver(t) && !Self::is_browser(t) && !Self::is_look(t)).collect()
     }
 
     pub fn browser_tweaks(&self) -> Vec<&Tweak> {
@@ -114,7 +120,7 @@ impl Ctx {
     /// and its single steps), if any.
     pub fn included_in(&self, id: &str) -> Option<&Tweak> {
         let t = self.tweak(id)?;
-        self.tweaks.iter().find(|b| b.actions.len() > t.actions.len() && b.includes(t))
+        self.tweaks.iter().find(|b| (!b.included.is_empty() || b.actions.len() > t.actions.len()) && b.includes_in(t, &self.tweaks))
     }
 }
 
@@ -234,10 +240,19 @@ pub fn load() -> Result<Ctx, String> {
     }
     let installed = cat.apps.iter().filter_map(|a| plan::installed_via(a, &sys).map(|v| (a.id.clone(), v))).collect();
     // checks call systemctl, kreadconfig6, chwd and task scripts: run them side by side
-    let states: HashMap<String, TState> = std::thread::scope(|s| {
+    let mut states: HashMap<String, TState> = std::thread::scope(|s| {
         let hs: Vec<_> = tw.iter().map(|t| s.spawn(|| (t.id.clone(), tweak_state(t, &sys)))).collect();
         hs.into_iter().filter_map(|h| h.join().ok()).collect()
     });
+    // a tweak with `includes` (kde-settings, the Andalus desktop) also counts its included parts
+    for t in tw.iter().filter(|t| !t.included.is_empty()) {
+        if matches!(states.get(&t.id), Some(TState::NotApplicable(_)) | None) {
+            continue;
+        }
+        let parts = t.included.iter().filter_map(|i| states.get(i).cloned()).collect();
+        let own = states[&t.id].clone();
+        states.insert(t.id.clone(), andalus_core::tweaks::combine_states(own, parts));
+    }
     let hw = hardware(&sys);
     let helper = andalus_core::apply::helper_available();
     let pre = preflight(&sys, &hw, helper);

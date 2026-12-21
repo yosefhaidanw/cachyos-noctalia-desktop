@@ -12,7 +12,8 @@
 //! description = "…"
 //! notes = "…"
 //!
-//! [tweak.keyd-win-search]      # also: preset.<id>, profile.<file stem>
+//! [tweak.keyd-win-search]      # also: preset.<id>, profile.<file stem>, look_section.<id>,
+//!                              # look_choice.<id>, look_preset.<id>
 //! name = "…"
 //! description = "…"
 //!
@@ -434,7 +435,7 @@ mod tests {
             "category" => &["name", "description"],
             "app" => &["name", "description", "notes"],
             "tweak" => &["name", "description", "notes"],
-            "preset" | "profile" => &["name", "description"],
+            "preset" | "profile" | "look_section" | "look_choice" | "look_preset" => &["name", "description"],
             "role" | "distro" => &["name"],
             _ => &[],
         }
@@ -475,6 +476,19 @@ mod tests {
         }
         for r in &cat.roles {
             put(format!("role.{}.name", r.id), &r.name);
+        }
+        let look = crate::look::load().expect("appearance");
+        for x in &look.sections {
+            put(format!("look_section.{}.name", x.id), &x.name);
+            put(format!("look_section.{}.description", x.id), &x.description);
+        }
+        for x in &look.choices {
+            put(format!("look_choice.{}.name", x.id), &x.name);
+            put(format!("look_choice.{}.description", x.id), &x.description);
+        }
+        for x in &look.presets {
+            put(format!("look_preset.{}.name", x.id), &x.name);
+            put(format!("look_preset.{}.description", x.id), &x.description);
         }
         w
     }

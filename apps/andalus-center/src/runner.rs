@@ -286,6 +286,10 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
                     }
                 }
             }
+            // the running session picks up the new look (KWin, fonts, styles) without a new login
+            for e in apply::notify_after(&work.user) {
+                send(&tx, Msg::Log(format!("  · {e}")));
+            }
             let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": work.run, "plan": plan, "failures": failures, "by": "andalus-center" }));
             crate::config::remember_profile(&profile, setup);
         }
@@ -300,6 +304,9 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
                         step(&tx, &key, StepState::Failed, Some(er));
                     }
                 }
+            }
+            for e in apply::notify_after_undo(&undo.user) {
+                send(&tx, Msg::Log(format!("  · {e}")));
             }
         }
     }

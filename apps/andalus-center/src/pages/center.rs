@@ -15,10 +15,11 @@ pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
     st.fill_when_ready(&body, |st, ctx, body| {
         let total_apps = ctx.cat.apps.len();
         let have_apps = ctx.cat.apps.iter().filter(|a| ctx.installed.contains_key(&a.id)).count();
-        let applied = ctx.tweaks.iter().filter(|t| ctx.state(&t.id) == TState::Applied).count();
+        let plain: Vec<_> = ctx.tweaks.iter().filter(|t| !crate::engine::Ctx::is_look(t)).collect();
+        let applied = plain.iter().filter(|t| ctx.state(&t.id) == TState::Applied).count();
         let row = widgets::stats(&[
             (format!("{have_apps} / {total_apps}"), tr("dash.apps")),
-            (format!("{applied} / {}", ctx.tweaks.len()), tr("dash.tweaks")),
+            (format!("{applied} / {}", plain.len()), tr("dash.tweaks")),
             (ctx.sys.packages.len().to_string(), tr("dash.packages")),
             (ctx.sys.flatpaks.len().to_string(), tr("dash.flatpaks")),
         ]);
@@ -140,7 +141,8 @@ fn replace_prefix(holder: &gtk::Box, w: gtk::Widget) {
 pub fn tweaks(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page(tr("ctw.title"), tr("ctw.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
-        let all: Vec<_> = ctx.tweaks.iter().collect();
+        // the look options have their own page (docs/14 M3)
+        let all: Vec<_> = ctx.tweaks.iter().filter(|t| !crate::engine::Ctx::is_look(t)).collect();
         tweakrow::grouped(st, ctx, body, &all, RowMode::Apply, Rc::new(|| {}));
     });
     sc.upcast()
