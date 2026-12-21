@@ -218,13 +218,12 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 risk = ["desktop"]
 preview = { kind = "style", style = "kvantum", theme = "Default" }
+# no theme line is Kvantum's default (and reads as this option before Kvantum was ever set up)
 [[tweak.action]]
-type = "keyfile"
-path = "~/.config/Kvantum/kvantum.kvconfig"
-section = "General"
+type = "kconfig_unset"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
 key = "theme"
-value = "Default"
-sep = "="
 
 [[tweak]]
 id = "look-kvantum-arc-dark"
@@ -238,13 +237,11 @@ requires_apps = ["kvantum"]
 risk = ["desktop", "package"]
 preview = { kind = "style", style = "kvantum", theme = "KvArcDark" }
 [[tweak.action]]
-type = "keyfile"
-path = "~/.config/Kvantum/kvantum.kvconfig"
-section = "General"
+type = "kconfig"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
 key = "theme"
 value = "KvArcDark"
-sep = "="
-create = true
 
 [[tweak]]
 id = "look-kvantum-gnome-dark"
@@ -258,13 +255,11 @@ requires_apps = ["kvantum"]
 risk = ["desktop", "package"]
 preview = { kind = "style", style = "kvantum", theme = "KvGnomeDark" }
 [[tweak.action]]
-type = "keyfile"
-path = "~/.config/Kvantum/kvantum.kvconfig"
-section = "General"
+type = "kconfig"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
 key = "theme"
 value = "KvGnomeDark"
-sep = "="
-create = true
 
 [[tweak]]
 id = "look-kvantum-mojave"
@@ -278,13 +273,11 @@ requires_apps = ["kvantum"]
 risk = ["desktop", "package"]
 preview = { kind = "style", style = "kvantum", theme = "KvMojave" }
 [[tweak.action]]
-type = "keyfile"
-path = "~/.config/Kvantum/kvantum.kvconfig"
-section = "General"
+type = "kconfig"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
 key = "theme"
 value = "KvMojave"
-sep = "="
-create = true
 
 [[tweak]]
 id = "look-kvantum-materia-dark"
@@ -301,10 +294,8 @@ preview = { kind = "style", style = "kvantum", theme = "MateriaDark" }
 type = "packages"
 install = ["kvantum-theme-materia"]
 [[tweak.action]]
-type = "keyfile"
-path = "~/.config/Kvantum/kvantum.kvconfig"
-section = "General"
+type = "kconfig"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
 key = "theme"
 value = "MateriaDark"
-sep = "="
-create = true
