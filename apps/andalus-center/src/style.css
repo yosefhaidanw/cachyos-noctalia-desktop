@@ -1,0 +1,218 @@
+/* Andalus Center, design language "Ink & Paper".
+   Neutral greys; black (white in dark) is the only accent; colour only for status words and icons.
+   Light by default; the neutral dark tokens are in style-dark.css, added on top while libadwaita is
+   dark. Both load above user CSS (USER + 10/11), so a desktop theme that redefines libadwaita's
+   colours (Noctalia's gtk.css) cannot tint the app. Everything else is libadwaita's own widgets. */
+
+/* ---------- tokens: light (default) ---------- */
+:root {
+  --ink: #18181b;
+  --ink-2: #52525b;          /* secondary text: 7.7:1 on white, 7.1:1 on #f5f5f5 */
+  --ink-3: #63636b;          /* captions, counters: >= 5.0:1 on white, canvas and rail */
+  --hairline: rgba(0, 0, 0, 0.09);
+  --hairline-strong: rgba(0, 0, 0, 0.16);
+  --surface: #ffffff;
+  --canvas: #f5f5f5;
+  --rail: #ededed;
+  --subtle: rgba(0, 0, 0, 0.045);
+  --tile: #ececec;           /* monogram tiles */
+
+  --accent-bg-color: #18181b;
+  --accent-fg-color: #ffffff;
+  --accent-color: #18181b;
+  --window-bg-color: #f5f5f5;
+  --window-fg-color: #18181b;
+  --view-bg-color: #ffffff;
+  --view-fg-color: #18181b;
+  --headerbar-bg-color: #f5f5f5;
+  --headerbar-fg-color: #18181b;
+  --headerbar-backdrop-color: #f5f5f5;
+  --headerbar-shade-color: rgba(0, 0, 0, 0.07);
+  --sidebar-bg-color: #ededed;
+  --sidebar-fg-color: #18181b;
+  --sidebar-backdrop-color: #f0f0f0;
+  --sidebar-border-color: rgba(0, 0, 0, 0.07);
+  --sidebar-shade-color: rgba(0, 0, 0, 0.05);
+  --secondary-sidebar-bg-color: #ededed;
+  --card-bg-color: #ffffff;
+  --card-fg-color: #18181b;
+  --card-shade-color: rgba(0, 0, 0, 0.07);
+  --popover-bg-color: #ffffff;
+  --popover-fg-color: #18181b;
+  --dialog-bg-color: #f5f5f5;
+  --dialog-fg-color: #18181b;
+  --active-toggle-bg-color: #ffffff;
+  --active-toggle-fg-color: #18181b;
+  --success-color: #1a7f37;  /* 5.1:1 on white */
+  --warning-color: #8a5a00;  /* 5.9:1 */
+  --error-color: #c0262d;    /* 5.9:1 */
+  --success-bg-color: #1a7f37;
+  --warning-bg-color: #8a5a00;
+  --error-bg-color: #c0262d;
+  --destructive-bg-color: #c0262d;
+  --destructive-fg-color: #ffffff;
+  --destructive-color: #c0262d;
+  --dim-opacity: 0.72;       /* libadwaita's 55 % gives 3.9:1 on white; 72 % gives 7.0:1 */
+}
+
+/* ---------- type ---------- */
+/* The app brings its own faces and does not follow the desktop's font, so it reads the same on
+   every machine. All from ttf-ibm-plex (a dependency of the package):
+   - Latin UI: IBM Plex Sans, a sober grotesque with open, distinct shapes (Il1, 0O) made for
+     interfaces; Arabic: IBM Plex Sans Arabic, drawn as its companion (same weights and rhythm,
+     and its Latin is Plex Sans, so mixed lines stay one voice);
+   - page titles in English: IBM Plex Serif, the calm editorial pairing of a serif for headings
+     with a sans for controls (the feel of Claude's desktop app); Arabic titles stay in the sans;
+   - commands and logs: IBM Plex Mono.
+   `*` (not only `window`) so a desktop theme's `* { font-family }` cannot replace it. */
+window, tooltip { font-size: 10.5pt; }
+* { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; font-feature-settings: "kern"; }
+*:dir(rtl) { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; }
+.monospace, .mono, .chip, .log-view, .log-view text, .cmd, .cmd text {
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.page-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: 21pt; font-weight: 500; letter-spacing: -0.005em; }
+.page-sub { color: var(--ink-2); font-size: 10.5pt; }
+.page-note { color: var(--ink-2); font-size: 9.5pt; }
+.hero-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: 27pt; font-weight: 500; letter-spacing: -0.01em; }
+.hero-sub { font-size: 11.5pt; color: var(--ink-2); }
+/* Arabic: the sans at a firm weight, never tracked (Arabic letters join) */
+:dir(rtl) .page-title, :dir(rtl) .hero-title { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; font-weight: 700; letter-spacing: 0; }
+:dir(rtl) .page-title { font-size: 19pt; }
+:dir(rtl) .hero-title { font-size: 24pt; }
+.numeric, .stat-value, .step-counter, .step-num { font-feature-settings: "tnum"; }
+
+/* ---------- surfaces ---------- */
+/* cards and boxed lists: a hairline, no glow, no tint */
+.card, .boxed-list {
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.03);
+  border-radius: 12px;
+}
+.card.inset { padding: 16px 18px; }
+row .row-icon { color: var(--ink-2); }
+row.property .title { color: var(--ink-2); }
+
+/* a notice: card + status icon; the words stay in the text colour */
+.callout { padding: 12px 16px; }
+.callout-title { font-weight: 600; }
+.callout-text { color: var(--ink-2); font-size: 9.5pt; }
+
+banner > revealer > widget { background-color: var(--subtle); color: var(--ink); }
+
+/* ---------- sidebar ---------- */
+.studio-sidebar { background-color: var(--rail); }
+.studio-sidebar .brand-sub { font-size: 9pt; color: var(--ink-3); }
+.studio-sidebar list { background: transparent; }
+
+.step-row { padding: 5px 8px; margin: 0 6px; }
+.step-num {
+  min-width: 22px; min-height: 22px; border-radius: 999px;
+  font-size: 8.5pt; font-weight: 600;
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.step-label { color: var(--ink-2); }
+.step-row.current .step-num { background-color: var(--ink); color: var(--canvas); box-shadow: none; }
+.step-row.current .step-label { color: var(--ink); font-weight: 600; }
+.step-row.done .step-num { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.step-row.done .step-label { color: var(--ink); }
+.step-row.locked .step-label, .step-row.locked .step-num { opacity: 0.6; }
+
+/* ---------- welcome ---------- */
+.point-icon { color: var(--ink); }
+.point-title { font-weight: 600; font-size: 10.5pt; }
+.point-text { color: var(--ink-2); font-size: 9.5pt; }
+
+/* ---------- figures ---------- */
+.stat { padding: 14px 16px; }
+.stat-label { color: var(--ink-2); font-size: 9pt; }
+.stat-value { font-size: 18pt; font-weight: 600; letter-spacing: -0.01em; }
+
+/* ---------- tags, status words, chips ---------- */
+.badge {
+  border-radius: 6px; padding: 1px 7px; font-size: 8.5pt; font-weight: 500;
+  color: var(--ink-2); background: none;
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+.badge.danger { color: var(--error-color); box-shadow: inset 0 0 0 1px currentColor; }
+.status { font-size: 9pt; font-weight: 500; }
+.risk { color: var(--ink-3); font-size: 9pt; }
+.risk.level-fail { color: var(--error-color); }
+
+.chip {
+  border-radius: 6px; padding: 2px 8px; font-family: "IBM Plex Mono", monospace; font-size: 9pt;
+  background-color: var(--subtle); color: var(--ink);
+}
+.chip.del { color: var(--error-color); }
+.keycap {
+  border-radius: 6px; padding: 2px 8px; font-size: 9pt; font-weight: 500; color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong), inset 0 -1px 0 var(--hairline-strong);
+}
+
+.level-ok { color: var(--success-color); }
+.level-warn { color: var(--warning-color); }
+.level-fail { color: var(--error-color); }
+.level-info { color: var(--ink-2); }
+
+/* an app without an icon of its own: its first letter on a quiet tile */
+.monogram {
+  border-radius: 8px; background-color: var(--tile); color: var(--ink-2);
+  font-size: 12pt; font-weight: 600;
+}
+
+/* ---------- review / apply / done ---------- */
+.mono { font-family: "IBM Plex Mono", monospace; font-size: 9.5pt; }
+.plan-text { color: var(--ink-2); }
+.log-view, .log-view text { background-color: var(--surface); color: var(--ink-2); font-family: "IBM Plex Mono", monospace; font-size: 9pt; }
+.log-frame { border-radius: 12px; border: none; box-shadow: 0 0 0 1px var(--hairline); }
+progressbar > trough > progress { background-color: var(--ink); }
+progressbar > trough { background-color: var(--subtle); min-height: 6px; }
+.dot { min-width: 8px; min-height: 8px; border-radius: 999px; background-color: var(--hairline-strong); margin: 6px; }
+statuspage.done-ok image.icon { color: var(--success-color); opacity: 1; -gtk-icon-size: 64px; }
+statuspage.done-warn image.icon { color: var(--warning-color); opacity: 1; -gtk-icon-size: 64px; }
+
+/* the Apply overview: always in view above the steps */
+.apply-headline { font-weight: 600; font-size: 12pt; }
+.apply-percent { font-size: 17pt; font-weight: 500; color: var(--ink); font-feature-settings: "tnum"; }
+.apply-foot { border-top: 1px solid var(--hairline); padding-top: 10px; }
+.apply-steps { border-top: 1px solid var(--hairline); }
+.phase-chip { font-size: 9.5pt; color: var(--ink-3); }
+.phase-chip.phase-active { color: var(--ink); font-weight: 600; }
+.phase-chip.phase-done { color: var(--ink-2); }
+.phase-chip.phase-failed { color: var(--error-color); }
+.phase-status { color: var(--ink-3); font-size: 9pt; }
+.step-time { color: var(--ink-3); font-size: 9pt; font-feature-settings: "tnum"; }
+row.running label.title { font-weight: 600; }
+row.failed label.subtitle { color: var(--error-color); opacity: 1; }
+.failed-line { color: var(--error-color); }
+
+/* the anti-cheat guide: numbered step cards, commands with a copy button */
+.eac-step { padding: 16px 18px; }
+.eac-step-title { font-weight: 600; font-size: 11pt; }
+.eac-step.done .eac-step-title { color: var(--ink-2); }
+.eac-step .step-num { min-width: 22px; min-height: 22px; border-radius: 999px; font-size: 8.5pt; font-weight: 600; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.eac-step.done .step-num { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.eac-step .callout { box-shadow: none; background-color: var(--subtle); }
+.cmd {
+  border-radius: 8px; padding: 4px 4px 4px 12px;
+  background-color: var(--subtle); color: var(--ink); font-size: 9.5pt;
+}
+
+/* ---------- action bar and buttons ---------- */
+.actionbar-bottom { padding: 12px 20px; border-top: 1px solid var(--hairline); background-color: var(--canvas); }
+.step-counter { color: var(--ink-3); font-size: 9pt; }
+/* standard rectangles, not pills: one primary (ink) per screen */
+button.nav-button { border-radius: 8px; padding: 7px 20px; min-height: 22px; font-weight: 600; }
+
+/* presets: a quiet segmented choice */
+.preset-toggle { border-radius: 8px; padding: 5px 12px; font-weight: 500; background: none; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.preset-toggle:hover { background-color: var(--subtle); }
+.preset-toggle:checked { background-color: var(--ink); color: var(--canvas); box-shadow: none; }
+
+.tweak-title { font-weight: 600; }
+.tweak-desc { color: var(--ink-2); font-size: 9.5pt; }
+.dim { color: var(--ink-2); }
+/* empty states: a quiet icon */
+statuspage image.icon { color: var(--ink-3); }

@@ -1,4 +1,4 @@
-# Andalus Hub - roles: the job an app does
+# Andalus Center - roles: the job an app does
 #
 # A catalog app with `role = "<id>"` (apps.toml, apps-extra.toml) does one of these jobs. When the
 # user chooses it:

@@ -2,7 +2,7 @@
 name = "andalus"
 version = "0.6.0"
 edition = "2021"
-description = "Andalus Hub command line: catalog, system, tweaks, plan (dry-run)"
+description = "Andalus Center command line: catalog, system, tweaks, plan (dry-run)"
 license = "MIT"
 
 [dependencies]

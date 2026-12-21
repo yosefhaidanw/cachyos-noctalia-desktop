@@ -85,7 +85,7 @@ pub fn touch(what: &str) {
     let _ = fs::write(paths::auto_state_file(), serde_json::to_vec(&s).unwrap_or_default());
 }
 
-/// Installed from the andalus-studio package alone (no Andalus Hub to set it up): turn on the
+/// Installed from the andalus-studio package alone (no Andalus Center to set it up): turn on the
 /// package's user unit once, so the app is resident from the next login (instant shortcut, the
 /// automatic changes). Only once per user: a later `systemctl --user disable` is respected.
 /// Runs on a worker thread of the resident instance.
@@ -100,7 +100,7 @@ pub fn enable_service_once() {
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .unwrap_or_default();
-    // "enabled" (by Andalus Hub, or by hand), "masked", "static"…: leave it as it is
+    // "enabled" (by Andalus Center, or by hand), "masked", "static"…: leave it as it is
     let ok = match state.as_str() {
         "disabled" => std::process::Command::new("systemctl")
             .args(["--user", "enable", unit])

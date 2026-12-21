@@ -1,4 +1,4 @@
-# Andalus Studio's resident instance (package andalus-studio). Enabled for a user by Andalus Hub,
+# Andalus Studio's resident instance (package andalus-studio). Enabled for a user by Andalus Center,
 # or by the app itself the first time it runs (once; `systemctl --user disable` is respected).
 [Unit]
 Description=Andalus Studio (wallpaper picker, transitions, automatic changes)

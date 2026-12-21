@@ -2,7 +2,7 @@
 name = "andalus-helper"
 version = "0.6.0"
 edition = "2021"
-description = "Andalus Hub root helper: runs a validated job of typed operations (pkexec)"
+description = "Andalus Center root helper: runs a validated job of typed operations (pkexec)"
 license = "MIT"
 
 [dependencies]

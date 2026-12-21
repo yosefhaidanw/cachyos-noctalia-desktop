@@ -1,6 +1,6 @@
 # 09 — Andalus Studio: wallpapers, desktop layouts, taskbars (Win+Alt+W / L / B)
 
-> Names: 0.3 "Andalus Studio" (id andalus-studio), 0.4-0.5 "Andalus Desktop", from 0.6 **Andalus Studio** again (id andalus-desktop kept); the setup app is **Andalus Hub**.
+> Names: 0.3 "Andalus Studio" (id andalus-studio), 0.4-0.5 "Andalus Desktop", from 0.6 **Andalus Studio** again (id andalus-desktop kept); the setup app is **Andalus Center**.
 > The installer retires the 0.3 build's `~/.local/bin/andalus-studio`, unit and launchers and
 > moves its data; re-run `scripts/apply-shortcuts.py` afterwards.
 

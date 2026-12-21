@@ -12,7 +12,7 @@
 #  4. Brave = default browser.
 #  5. WhatsApp as a Brave app (PWA, policy WebAppInstallForceList; app-id is derived from the URL so it
 #     is the same on every machine): renamed "WhatsApp", menu metadata, autostart at login.
-# The profile part (2-5) is data/tasks/brave-user.sh, which Andalus Hub also runs (its root tweak
+# The profile part (2-5) is data/tasks/brave-user.sh, which Andalus Center also runs (its root tweak
 # brave-debloat installs the policy file).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"

@@ -11,5 +11,5 @@ if present; then
 fi
 if [ "$CHECK" = 1 ]; then differ "the Win11 icon theme is missing (catalog app: Win11 Icon Theme)"; finish; fi
 if [ "$DRY" = 1 ]; then echo "would ask for the catalog app Win11 Icon Theme (AUR win11-icon-theme-git)"; exit 0; fi
-echo "Win11 icons: not installed. Add the app \"Win11 Icon Theme\" (AUR) in Andalus Hub, then run this again." >&2
+echo "Win11 icons: not installed. Add the app \"Win11 Icon Theme\" (AUR) in Andalus Center, then run this again." >&2
 exit 1

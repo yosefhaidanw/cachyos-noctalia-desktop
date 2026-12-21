@@ -12,8 +12,8 @@ pkgbase = andalus
 	source = andalus::git+https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
 	sha256sums = SKIP
 
-pkgname = andalus-hub
-	pkgdesc = Andalus Hub: set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop
+pkgname = andalus-center
+	pkgdesc = Andalus Center: set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop
 	license = MIT
 	license = CC-BY-SA-3.0
 	depends = gtk4
@@ -35,7 +35,13 @@ pkgname = andalus-hub
 
 pkgname = andalus-studio
 	pkgdesc = Andalus Studio: wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia
+	license = MIT
+	license = OFL-1.1
 	depends = gtk4
 	depends = gtk4-layer-shell
 	optdepends = noctalia-shell: desktop layouts, taskbars and wallpaper theming
-	optdepends = andalus-hub: sets up the whole Andalus desktop around it
+	optdepends = inter-font: the app's UI font and the layouts' clocks
+	optdepends = noto-fonts: Noto Serif Display (titles, the Signature layout)
+	optdepends = pipewire: the sound bars of the Horizon and Resonance layouts (pw-record)
+	optdepends = libnotify: notifications
+	optdepends = andalus-center: sets up the whole Andalus desktop around it

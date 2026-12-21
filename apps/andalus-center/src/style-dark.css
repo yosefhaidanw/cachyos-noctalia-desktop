@@ -1,0 +1,51 @@
+/* Andalus Center, neutral dark tokens: loaded above style.css while libadwaita is dark
+   (an app-level provider does not get prefers-color-scheme from libadwaita here). */
+:root {
+  --ink: #ededed;
+  --ink-2: #a1a1aa;        /* 6.6:1 on #1c1c1c, 6.1:1 on #242424 */
+  --ink-3: #8b8b93;        /* 5.0:1 on #1c1c1c, 4.6:1 on #242424 */
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --surface: #242424;
+  --canvas: #1c1c1c;
+  --rail: #171717;
+  --subtle: rgba(255, 255, 255, 0.05);
+  --tile: #2f2f2f;
+
+  --accent-bg-color: #ededed;
+  --accent-fg-color: #111111;
+  --accent-color: #ededed;
+  --window-bg-color: #1c1c1c;
+  --window-fg-color: #ededed;
+  --view-bg-color: #1c1c1c;
+  --view-fg-color: #ededed;
+  --headerbar-bg-color: #1c1c1c;
+  --headerbar-fg-color: #ededed;
+  --headerbar-backdrop-color: #1c1c1c;
+  --headerbar-shade-color: rgba(0, 0, 0, 0.36);
+  --sidebar-bg-color: #171717;
+  --sidebar-fg-color: #ededed;
+  --sidebar-backdrop-color: #171717;
+  --sidebar-border-color: rgba(255, 255, 255, 0.06);
+  --sidebar-shade-color: rgba(0, 0, 0, 0.25);
+  --secondary-sidebar-bg-color: #171717;
+  --card-bg-color: #242424;
+  --card-fg-color: #ededed;
+  --card-shade-color: rgba(0, 0, 0, 0.36);
+  --popover-bg-color: #2a2a2a;
+  --popover-fg-color: #ededed;
+  --dialog-bg-color: #242424;
+  --dialog-fg-color: #ededed;
+  --active-toggle-bg-color: #3a3a3a;
+  --active-toggle-fg-color: #ededed;
+  --success-color: #57c47a;
+  --warning-color: #d9b049;
+  --error-color: #f2777a;
+  --success-bg-color: #2f8a4b;
+  --warning-bg-color: #9a7413;
+  --error-bg-color: #c43a40;
+  --destructive-bg-color: #d33b42;
+  --destructive-fg-color: #ffffff;
+  --destructive-color: #f2777a;
+  --dim-opacity: 0.68;
+}

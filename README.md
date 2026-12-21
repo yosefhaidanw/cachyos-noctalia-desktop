@@ -5,10 +5,10 @@ look and shortcuts, wallpaper-driven colors for the whole system, one app per ro
 everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #196).
 
 ## Use it
-- **With Andalus Hub (recommended):** the setup app does all of it on a fresh CachyOS:
+- **With Andalus Center (recommended):** the setup app does all of it on a fresh CachyOS:
   drivers, apps, gaming, system settings and the Andalus desktop. It shows the plan first, asks
   for the password once per run, takes a snapshot, and can undo settings. Install and use:
-  [`docs/13-andalus-hub.md`](docs/13-andalus-hub.md).
+  [`docs/13-andalus-center.md`](docs/13-andalus-center.md).
 
   ```bash
   git clone https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
@@ -36,10 +36,10 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/07-windows-side.md` | Windows Bluetooth + Fast Startup steps (done by the user in Windows) |
 | `docs/08-dual-boot-stability.md` | Secure Boot surprises, disappearing disks, Bluetooth pairing in dual boot |
 | `docs/09-andalus-desktop.md` | **Andalus Studio** (own Rust app): slanted wallpaper carousel on Win+Alt+W, eight desktop-widget layouts on Win+Alt+L (previewed over your wallpaper), six taskbar styles on Win+Alt+B, animated wallpaper transitions, automatic changes, reviewed plugins |
-| `docs/10-andalus-platform-plan.md` | **Andalus Hub 1.0** plan: one setup app for a fresh CachyOS (apps, drivers, gaming, tweaks, the Andalus desktop) |
+| `docs/10-andalus-platform-plan.md` | **Andalus Center 1.0** plan: one setup app for a fresh CachyOS (apps, drivers, gaming, tweaks, the Andalus desktop) |
 | `docs/11-andalus-core.md` | its engine (phase 2): catalog, profiles, typed tweaks, read-only system probe, `andalus plan` dry runs |
 | `docs/12-andalus-helper.md` | applying plans: the root helper (pkexec, typed and validated operations), `andalus apply / undo / history`, packaging |
-| `docs/13-andalus-hub.md` | **Andalus Hub**: install (PKGBUILD), the setup wizard, the control center, undo |
+| `docs/13-andalus-center.md` | **Andalus Center**: install (PKGBUILD), the setup wizard, the control center, undo |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |

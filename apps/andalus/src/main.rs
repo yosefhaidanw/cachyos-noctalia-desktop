@@ -1,4 +1,4 @@
-//! andalus — Andalus Hub from the terminal (docs/10-andalus-platform-plan.md). Read-only so far:
+//! andalus — Andalus Center from the terminal (docs/10-andalus-platform-plan.md). Read-only so far:
 //!
 //!   andalus system                         what this machine is (OS, packages, services)
 //!   andalus catalog [category|search]      the app catalog, ✓ = installed here
@@ -196,7 +196,7 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
         println!("  ! {n}");
     }
     if !w.job.ops.is_empty() && !apply::helper_available() {
-        return Err("the system part needs the installed andalus-hub package (andalus-helper + polkit)".into());
+        return Err("the system part needs the installed andalus-center package (andalus-helper + polkit)".into());
     }
     if !confirm("\nApply these changes?", yes)? {
         println!("nothing changed");

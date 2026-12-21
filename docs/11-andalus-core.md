@@ -1,4 +1,4 @@
-# 11 — Andalus Hub core: catalog, profiles, tweaks, plans (phase 2)
+# 11 — Andalus Center core: catalog, profiles, tweaks, plans (phase 2)
 
 Phase 2 of [the plan](10-andalus-platform-plan.md). The engine under the coming setup app is
 `crates/andalus-core`, and `apps/andalus` is its command line, `andalus`. Both only **read** the

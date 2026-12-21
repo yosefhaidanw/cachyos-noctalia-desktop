@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Andalus Center icon (24 px, drawn for this size): the A of Andalus drawn as a pointed horseshoe arch: two compass arcs, centred either side of the axis, meet in a point and run back inward below their centres; the crossbar sits on the springline. Paper on ink. Original artwork (hand-written geometry), MIT like the rest of the project. -->
+  <rect x="1.5" y="1.5" width="21" height="21" rx="5.5" fill="#1c1c1e"/>
+  <rect x="1.75" y="1.75" width="20.5" height="20.5" rx="5.25" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="0.5"/>
+  <path fill="none" stroke="#f7f7f5" stroke-width="2" stroke-linejoin="miter" stroke-miterlimit="10" d="M9 18V14A4.89 4.89 0 0 1 12 7A4.89 4.89 0 0 1 15 14V18M9 14H15"/>
+</svg>

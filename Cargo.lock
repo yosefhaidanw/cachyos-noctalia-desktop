@@ -35,6 +35,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "andalus-center"
+version = "0.6.0"
+dependencies = [
+ "andalus-core",
+ "async-channel",
+ "gtk4",
+ "libadwaita",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "andalus-core"
 version = "0.6.0"
 dependencies = [
@@ -62,18 +74,6 @@ name = "andalus-helper"
 version = "0.6.0"
 dependencies = [
  "andalus-core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "andalus-hub"
-version = "0.6.0"
-dependencies = [
- "andalus-core",
- "async-channel",
- "gtk4",
- "libadwaita",
  "serde",
  "serde_json",
 ]

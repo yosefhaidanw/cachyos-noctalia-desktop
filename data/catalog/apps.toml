@@ -1,4 +1,4 @@
-# Andalus Hub - application catalog
+# Andalus Center - application catalog
 # Target: CachyOS (Arch) - KDE Plasma 6 Wayland - AMD GPU
 # Verified 2026-12-21 against the local synced pacman DB (core/extra/multilib + cachyos repos),
 # AUR via `paru -Si -a`, and Flathub via `flatpak remote-ls flathub`.

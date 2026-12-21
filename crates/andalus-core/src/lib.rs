@@ -1,4 +1,4 @@
-//! Andalus Hub core (docs/10-andalus-platform-plan.md).
+//! Andalus Center core (docs/10-andalus-platform-plan.md).
 //!
 //! Everything here runs as the user and only *reads* the system: the catalog of apps and presets,
 //! profiles (what a machine should look like), tweaks (typed system/desktop settings, each with a

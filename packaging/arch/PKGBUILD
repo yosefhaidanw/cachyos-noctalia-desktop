@@ -1,17 +1,17 @@
 # Andalus: two apps from one source tree, installable on their own.
-#   andalus-hub     the setup app and control center for CachyOS / Arch (andalus, andalus-hub, andalus-helper)
+#   andalus-center     the setup app and control center for CachyOS / Arch (andalus, andalus-center, andalus-helper)
 #   andalus-studio  wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia (andalus-desktop)
 # Build from GitHub:            makepkg -si
 # Build from a local checkout:  ANDALUS_SRC="git+file:///path/to/repo" makepkg -si
-# One of them only:             makepkg -s, then: sudo pacman -U andalus-hub-*.pkg.tar.zst
+# One of them only:             makepkg -s, then: sudo pacman -U andalus-center-*.pkg.tar.zst
 pkgbase=andalus
-pkgname=(andalus-hub andalus-studio)
+pkgname=(andalus-center andalus-studio)
 pkgver=0.6.0
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
 license=('MIT')
-makedepends=('cargo' 'git' 'glib2')  # glib-compile-resources (andalus-hub's icons)
+makedepends=('cargo' 'git' 'glib2')  # glib-compile-resources (andalus-center's icons)
 options=('!lto' '!debug')
 source=("$pkgbase::${ANDALUS_SRC:-git+$url.git}")
 sha256sums=('SKIP')
@@ -29,20 +29,20 @@ build() {
   # in panic messages are remapped, and andalus_packaged drops the repository's data/ fallback
   # (andalus-core's data.rs; the package uses /usr/share/andalus)
   export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --cfg andalus_packaged"
-  cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop -p andalus-hub
+  cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop -p andalus-center
 }
 
 check() {
   cd "$pkgbase"
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target ANDALUS_DATA="$srcdir/$pkgbase/data"
-  cargo test --frozen --release -p andalus-core -p andalus-hub
+  cargo test --frozen --release -p andalus-core -p andalus-center
 }
 
-package_andalus-hub() {
-  pkgdesc="Andalus Hub: set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop"
+package_andalus-center() {
+  pkgdesc="Andalus Center: set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop"
   license=('MIT' 'CC-BY-SA-3.0')  # CC-BY-SA-3.0: the bundled Adwaita symbolic icons (see NOTICE)
   depends=('gtk4' 'libadwaita' 'polkit' 'pacman' 'kconfig' 'xdg-utils' 'iproute2'
-           'ttf-ibm-plex')  # IBM Plex: Andalus Hub's UI font (Latin and Arabic)
+           'ttf-ibm-plex')  # IBM Plex: Andalus Center's UI font (Latin and Arabic)
   optdepends=('andalus-studio: wallpapers, layouts and taskbars (needed by the Andalus desktop)'
               'paru: apps from the AUR'
               'flatpak: apps from Flathub'
@@ -53,11 +53,11 @@ package_andalus-hub() {
   conflicts=('andalus-studio<0.6')  # up to 0.5, "andalus-studio" was this setup app
   cd "$pkgbase"
   install -Dm755 target/release/andalus "$pkgdir/usr/bin/andalus"
-  install -Dm755 target/release/andalus-hub "$pkgdir/usr/bin/andalus-hub"
-  install -Dm644 apps/andalus-hub/data/org.andalus.Hub.desktop "$pkgdir/usr/share/applications/org.andalus.Hub.desktop"
-  _icons andalus-hub
+  install -Dm755 target/release/andalus-center "$pkgdir/usr/bin/andalus-center"
+  install -Dm644 apps/andalus-center/data/org.andalus.Center.desktop "$pkgdir/usr/share/applications/org.andalus.Center.desktop"
+  _icons andalus-center
   install -Dm755 target/release/andalus-helper "$pkgdir/usr/lib/andalus/andalus-helper"
-  install -Dm644 packaging/polkit/org.andalus.hub.policy "$pkgdir/usr/share/polkit-1/actions/org.andalus.hub.policy"
+  install -Dm644 packaging/polkit/org.andalus.center.policy "$pkgdir/usr/share/polkit-1/actions/org.andalus.center.policy"
 
   # data the helper trusts: root-owned, read-only
   local d="$pkgdir/usr/share/andalus"
@@ -80,7 +80,7 @@ package_andalus-hub() {
   find "$d" -type d -exec chmod 755 {} + ; find "$d" -type f -exec chmod 644 {} +
 
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 apps/andalus-hub/data/icons/NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE.adwaita-icons"
+  install -Dm644 apps/andalus-center/data/icons/NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE.adwaita-icons"
 }
 
 package_andalus-studio() {
@@ -92,7 +92,7 @@ package_andalus-studio() {
               'noto-fonts: Noto Serif Display (titles, the Signature layout)'
               'pipewire: the sound bars of the Horizon and Resonance layouts (pw-record)'
               'libnotify: notifications'
-              'andalus-hub: sets up the whole Andalus desktop around it')
+              'andalus-center: sets up the whole Andalus desktop around it')
   cd "$pkgbase"
   install -Dm755 target/release/andalus-desktop "$pkgdir/usr/bin/andalus-desktop"
   _icons andalus-desktop

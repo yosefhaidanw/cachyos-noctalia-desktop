@@ -3,7 +3,7 @@
 <img src="data/andalus-desktop.svg" width="96" alt="Andalus Studio icon">
 
 Slanted-card wallpaper carousel with animated transitions, desktop-layout switcher and taskbar
-styles, for **KDE Plasma (Wayland) + Noctalia**. Installed by the andalus-studio package; part of the Andalus desktop that Andalus Hub sets up (internal id
+styles, for **KDE Plasma (Wayland) + Noctalia**. Installed by the andalus-studio package; part of the Andalus desktop that Andalus Center sets up (internal id
 and binary: andalus-desktop).
 Rust, GTK 4, `gtk4-layer-shell`. Full documentation: [`docs/09-andalus-desktop.md`](../../docs/09-andalus-desktop.md).
 
@@ -23,7 +23,7 @@ Andalus Studio is self-contained: give a friend this repository (or just `apps/a
   and the app is a wallpaper picker with animated transitions.
 - **Wallpapers:** `~/Pictures/Wallpapers` by default (subfolders become categories), or any folder
   set in the settings (**S** → Wallpaper folder).
-- **Install on its own:** the `andalus-studio` package (`packaging/arch/PKGBUILD`; Andalus Hub is
+- **Install on its own:** the `andalus-studio` package (`packaging/arch/PKGBUILD`; Andalus Center is
   not needed). It brings the launchers with default shortcuts (Win+Alt+W / L / B), the resident
   user unit (the app enables it once, at its first start), and the layouts, their preview layers
   and the Smooch font in `/usr/share/andalus-studio` and `/usr/share/fonts`. The app reads those
@@ -38,7 +38,7 @@ Andalus Studio is self-contained: give a friend this repository (or just `apps/a
 - Then bind keys to `andalus-desktop wallpapers`, `layouts` and `bars` (on KDE:
   `python3 scripts/apply-shortcuts.py`).
 
-Icon: `data/andalus-desktop.svg`: an S drawn from the same pointed horseshoe arch as Andalus Hub's A
+Icon: `data/andalus-desktop.svg`: an S drawn from the same pointed horseshoe arch as Andalus Center's A
 (ink on a paper tile; the Hub is paper on ink), with hand-drawn 16/24/32 px versions and a symbolic
 one in `data/hicolor/`.
 

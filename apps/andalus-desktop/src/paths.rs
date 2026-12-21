@@ -55,7 +55,7 @@ pub fn system_data_dir() -> PathBuf {
 }
 
 /// Layout definitions: the user's ~/.config/desktop-layouts/layouts.toml when it exists (made by
-/// Andalus Hub, or copied there to edit), else the package's default.
+/// Andalus Center, or copied there to edit), else the package's default.
 pub fn layouts_file() -> PathBuf {
     if let Some(v) = env::var_os("DESKTOP_LAYOUTS") {
         return PathBuf::from(v);
