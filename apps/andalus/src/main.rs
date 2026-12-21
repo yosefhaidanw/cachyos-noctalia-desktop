@@ -274,6 +274,7 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
     }
     if !w.user.is_empty() {
         println!("\nYour settings:");
+        apply::capture_before(&w.run, &w.user);
         for st in &w.user {
             match apply::run_user_step(&w.run, st) {
                 Ok(()) => println!("      ✓ {}", st.action.describe()),

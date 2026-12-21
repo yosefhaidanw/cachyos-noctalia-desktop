@@ -103,6 +103,7 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
 
 /* ---------- sidebar ---------- */
 .studio-sidebar { background-color: var(--rail); }
+.studio-sidebar .brand-name { font-weight: 700; font-size: 12pt; }
 .studio-sidebar .brand-sub { font-size: 9pt; color: var(--ink-3); }
 .studio-sidebar list { background: transparent; }
 

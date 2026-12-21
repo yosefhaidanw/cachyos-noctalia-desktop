@@ -79,3 +79,20 @@ pub fn tomls(dir: &Path) -> Vec<PathBuf> {
 pub fn read(p: &Path) -> crate::Result<String> {
     std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))
 }
+
+#[cfg(test)]
+mod tests {
+    /// Every directory under `data/` goes into the package's /usr/share/andalus: v0.7.0 shipped
+    /// without `data/appearance`, and every page of Andalus Center then failed to load its data.
+    #[test]
+    fn package_ships_every_data_dir() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let Ok(pkgbuild) = std::fs::read_to_string(root.join("packaging/arch/PKGBUILD")) else { return };
+        let Ok(dirs) = std::fs::read_dir(root.join("data")) else { return };
+        let line = pkgbuild.lines().find(|l| l.contains("cp -r") && l.contains("data/catalog")).expect("the PKGBUILD copies data/");
+        for d in dirs.flatten().filter(|d| d.path().is_dir()) {
+            let name = format!("data/{}", d.file_name().to_string_lossy());
+            assert!(line.split_whitespace().any(|w| w == name), "packaging/arch/PKGBUILD does not install {name}");
+        }
+    }
+}

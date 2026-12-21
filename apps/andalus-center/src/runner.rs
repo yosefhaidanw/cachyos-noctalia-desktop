@@ -274,6 +274,7 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
             if !work.late.is_empty() {
                 failures += late_removals(&work, &tx);
             }
+            apply::capture_before(&work.run, &work.user);
             for (i, s) in work.user.iter().enumerate() {
                 let key = format!("user:{i}");
                 step(&tx, &key, StepState::Running, None);

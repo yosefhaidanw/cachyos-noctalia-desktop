@@ -994,10 +994,28 @@ Fixed in M7:
   read as "custom"); the Konsole profile installs its font; Review's "Already in place" names use
   the UI face.
 
-Open: the KDE Material You Colors run can still change `ColorScheme` before other steps of the same
-run journal it (only that option starts it); Konsole writes `DefaultProfile=Profile 1.profile` on
-its first start, which then reads as "Set by hand"; with buttons on the left the sidebar title is
-shortened ("Andalus Ce…").
+Closed after M7 (wt/center-left):
+
+- a run journals the values from before it: `apply::capture_before` reads every setting of the
+  run's user steps before the first one runs (KDE Material You Colors, started by the colours
+  task, at once writes the colour scheme, the icon theme, Klassy's outline colour and Konsole's
+  default profile);
+- `DefaultProfile=Profile 1.profile` is written by KDE Material You Colors, not by Konsole: it
+  creates that profile with only a name, `Parent=FALLBACK/` and `ColorScheme=MaterialYou`; such a
+  profile (or a missing file) reads as Konsole's default, a profile with more in it as set by hand;
+- with buttons on the reading-start side the sidebar's name moves under its header bar (follows
+  `gtk-decoration-layout` live; `ANDALUS_CENTER_DECORATION_LAYOUT` for screenshots);
+- macOS circles: Klassy's defaults (`ShowCloseBackgroundNormally*=false`) left the close button as
+  a bare white ✕; the option now sets the close circle and hides the glyphs until hover (the mock
+  already drew it so); Windows 11 and Rounded unset those keys (Klassy's defaults, the reference PC);
+- names checked against the packages: `Papirus-Dark` (papirus-icon-theme), `Fira Code`
+  (ttf-fira-code), `Vazirmatn`, `Amiri`, `Cairo`, `Tajawal` (the AUR packages' upstream fonts,
+  `fc-scan`): all as in the data;
+- the v0.7.0 package did not ship `data/appearance` (PKGBUILD), so every page of the installed
+  Andalus Center showed "could not load its data" (missing `fontconfig-arabic.conf`); a test now
+  checks that the PKGBUILD installs every `data/` directory. Launching through `gtk-launch`,
+  `gio launch` and a Noctalia-style detached start (setsid, no tty) all opened the window in the
+  VM, also on a first run in Arabic and with an instance already running.
 
 ## 12. الخلاصة بالعربية
 

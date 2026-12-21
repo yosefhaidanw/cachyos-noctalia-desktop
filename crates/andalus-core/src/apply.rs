@@ -353,6 +353,61 @@ fn set_default_app(desktop: &str, mime: &str) -> Result<()> {
     if st.success() { Ok(()) } else { Err(format!("xdg-mime default {desktop} {mime} failed")) }
 }
 
+/// The values from before a run, read once before its first user step ([`capture_before`]).
+static PRE_RUN: std::sync::Mutex<Option<(String, PreRun)>> = std::sync::Mutex::new(None);
+
+/// (journal kind, journal key) → the value before the run
+type PreRun = std::collections::HashMap<(String, String), Option<String>>;
+
+/// Read the settings a run's user steps will change before any of them runs, so that the journal
+/// holds the values from before the run even when an earlier step changes them first: the task of
+/// "colours from the wallpaper" starts KDE Material You Colors, which at once writes its own colour
+/// scheme (and Konsole colours, …) while the run goes on. Call it before the first
+/// [`run_user_step`] of `run`.
+pub fn capture_before(run: &str, steps: &[UserStep]) {
+    use crate::settings as st;
+    let mut m = std::collections::HashMap::new();
+    for s in steps {
+        match &s.action {
+            Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => {
+                let groups = group.list();
+                m.entry(("kconfig".to_string(), format!("{file}|{}|{key}", groups.join("/")))).or_insert_with(|| settings_kread(file, &groups, key));
+            }
+            Action::Gsettings { schema, key, .. } => {
+                m.entry(("gsettings".to_string(), format!("{schema}|{key}"))).or_insert_with(|| st::gsettings_get(schema, key));
+            }
+            Action::Keyfile { path, section, key, .. } => {
+                if let Some(text) = st::user_path(path).and_then(|t| std::fs::read_to_string(t).ok()) {
+                    m.entry(("keyfile".to_string(), format!("{path}|{section}|{key}"))).or_insert_with(|| st::keyfile_get(&text, section, key));
+                }
+            }
+            Action::Theme { kind, .. } => {
+                if let Some((f, g, k, _)) = st::theme_kind(kind) {
+                    m.entry(("theme".to_string(), kind.clone())).or_insert_with(|| theme_before(kind, st::kread_opt(f, g, k)));
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Ok(mut p) = PRE_RUN.lock() {
+        *p = Some((run.to_string(), m));
+    }
+}
+
+/// What to journal as "before": the value read by [`capture_before`] for this run, else `live`.
+fn pre_run(run: &str, kind: &str, key: &str, live: Option<String>) -> Option<String> {
+    let p = PRE_RUN.lock().ok();
+    match p.as_ref().and_then(|p| p.as_ref()).filter(|(r, _)| r == run).and_then(|(_, m)| m.get(&(kind.to_string(), key.to_string()))) {
+        Some(v) => v.clone(),
+        None => live,
+    }
+}
+
+/// A theme's journal value: a cursor records its size too ("name|size"), undo puts both back.
+fn theme_before(kind: &str, old: Option<String>) -> Option<String> {
+    if kind == "cursor" { old.map(|n| format!("{n}|{}", crate::settings::cursor_size_now().unwrap_or(24))) } else { old }
+}
+
 /// Apply one user-side action, journalling what it replaces.
 pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
     match &s.action {
@@ -368,7 +423,9 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
                 Some(v) if v == "\u{1}unset" => None,
                 other => other,
             };
-            journal(&Entry { run: run.into(), time: now(), kind: "kconfig".into(), key: format!("{file}|{}|{key}", groups.join("/")), before });
+            let jkey = format!("{file}|{}|{key}", groups.join("/"));
+            let before = pre_run(run, "kconfig", &jkey, before);
+            journal(&Entry { run: run.into(), time: now(), kind: "kconfig".into(), key: jkey, before });
             let mut w = a.clone();
             w.push(value.clone());
             status_ok("kwriteconfig6", &w)
@@ -467,18 +524,21 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
         }
         Action::KconfigUnset { file, group, key } => {
             let groups = group.list();
-            let before = settings_kread(file, &groups, key);
-            if before.is_none() {
+            let live = settings_kread(file, &groups, key);
+            if live.is_none() {
                 return Ok(());
             }
-            journal(&Entry { run: run.into(), time: now(), kind: "kconfig".into(), key: format!("{file}|{}|{key}", groups.join("/")), before });
+            let jkey = format!("{file}|{}|{key}", groups.join("/"));
+            let before = pre_run(run, "kconfig", &jkey, live);
+            journal(&Entry { run: run.into(), time: now(), kind: "kconfig".into(), key: jkey, before });
             let mut a = kargs(file, &groups, key);
             a.push("--delete".into());
             status_ok("kwriteconfig6", &a)
         }
         Action::Gsettings { schema, key, value } => {
-            let before = crate::settings::gsettings_get(schema, key);
-            journal(&Entry { run: run.into(), time: now(), kind: "gsettings".into(), key: format!("{schema}|{key}"), before });
+            let jkey = format!("{schema}|{key}");
+            let before = pre_run(run, "gsettings", &jkey, crate::settings::gsettings_get(schema, key));
+            journal(&Entry { run: run.into(), time: now(), kind: "gsettings".into(), key: jkey, before });
             crate::settings::gsettings_set(schema, key, value)
         }
         Action::Keyfile { path, section, key, value, sep, create } => {
@@ -496,8 +556,9 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
                 }
                 Err(e) => return Err(format!("{}: {e}", target.display())),
             };
-            let before = crate::settings::keyfile_get(&text, section, key);
-            journal(&Entry { run: run.into(), time: now(), kind: "keyfile".into(), key: format!("{path}|{section}|{key}"), before });
+            let jkey = format!("{path}|{section}|{key}");
+            let before = pre_run(run, "keyfile", &jkey, crate::settings::keyfile_get(&text, section, key));
+            journal(&Entry { run: run.into(), time: now(), kind: "keyfile".into(), key: jkey, before });
             write_atomic(&target, &crate::settings::keyfile_set(&text, section, key, Some(value), sep))
         }
         Action::Template { path, source, vars } => {
@@ -555,8 +616,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             use crate::settings as st;
             let (f, g, k, _) = st::theme_kind(kind).ok_or_else(|| format!("unknown theme kind {kind}"))?;
             let old = st::kread_opt(f, g, k);
-            // a cursor records its size too ("name|size"): undo puts both back
-            let before = if kind == "cursor" { old.clone().map(|n| format!("{n}|{}", st::cursor_size_now().unwrap_or(24))) } else { old.clone() };
+            let before = pre_run(run, "theme", kind, theme_before(kind, old.clone()));
             journal(&Entry { run: run.into(), time: now(), kind: "theme".into(), key: kind.clone(), before });
             let name = if name.is_empty() { old.unwrap_or_else(|| "breeze_cursors".into()) } else { name.clone() };
             st::apply_theme(kind, Some(&name), (*size > 0).then_some(*size))
@@ -870,6 +930,21 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn journal_uses_values_from_before_the_run() {
+        let mut m = std::collections::HashMap::new();
+        m.insert(("kconfig".to_string(), "kdeglobals|General|ColorScheme".to_string()), None);
+        m.insert(("theme".to_string(), "colors".to_string()), Some("BreezeLight".to_string()));
+        *super::PRE_RUN.lock().unwrap() = Some(("r1".into(), m));
+        // KDE Material You Colors changed them during the run: the journal keeps the old values
+        assert_eq!(super::pre_run("r1", "kconfig", "kdeglobals|General|ColorScheme", Some("MaterialYouDark".into())), None);
+        assert_eq!(super::pre_run("r1", "theme", "colors", Some("MaterialYouDark".into())).as_deref(), Some("BreezeLight"));
+        // not captured, or another run: what is read now
+        assert_eq!(super::pre_run("r1", "gsettings", "x|y", Some("a".into())).as_deref(), Some("a"));
+        assert_eq!(super::pre_run("r2", "theme", "colors", Some("b".into())).as_deref(), Some("b"));
+        *super::PRE_RUN.lock().unwrap() = None;
+    }
+
     use super::*;
     use crate::plan::{Removal, TweakChange};
 
