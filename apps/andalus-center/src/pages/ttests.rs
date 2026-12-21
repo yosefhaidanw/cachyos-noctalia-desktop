@@ -420,7 +420,7 @@ fn figure(value: &str, caption: &str) -> (gtk::Box, gtk::Label, gtk::Label) {
     // the label is left to right already: bidi isolates around a value would flip its sign
     v.connect_label_notify(|l| {
         let t = l.label();
-        let plain: String = t.chars().filter(|c| !matches!(c, '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}')).collect();
+        let plain = widgets::plain(&t);
         if plain != t.as_str() {
             l.set_label(&plain);
         }
@@ -479,6 +479,15 @@ fn details(text: &str) -> gtk::Expander {
     l.set_margin_top(6);
     e.set_child(Some(&l));
     e
+}
+
+/// "3 keys work", and words instead of "0 keys work" before the first one.
+fn tested_n(key: &'static str, n: usize) -> String {
+    if n == 0 {
+        crate::i18n::try_tr(&format!("{key}_0")).map_or_else(|| trn(key, n, &[]), str::to_string)
+    } else {
+        trn(key, n, &[])
+    }
 }
 
 fn ms(v: f64) -> String {
@@ -1138,7 +1147,7 @@ fn wifi_start(st: &Rc<Studio>, r: &Rc<TRow>) {
                 if let Some(x) = l.rx_mbit {
                     parts.push(trf("tt.wifi_rate", &[&widgets::ltr(&format!("{x:.0} Mbit/s"))]));
                 }
-                info.set_label(&parts.join("  ·  "));
+                info.set_label(&rtl(parts.join("  ·  ")));
                 last2.set(Some(l.signal_dbm));
             }
             None => {
@@ -1786,13 +1795,27 @@ fn pad_start(st: &Rc<Studio>, r: &Rc<TRow>) {
     keys.set_row_spacing(6);
     keys.set_column_spacing(6);
     let mut caps: BTreeMap<u16, gtk::Label> = BTreeMap::new();
-    for &c in PAD_BUTTONS.iter().chain([0x220u16, 0x221, 0x222, 0x223].iter()) {
+    for &c in PAD_BUTTONS {
         let l = gtk::Label::new(tt::pad_button(c));
         l.add_css_class("tt-key");
         keys.append(&l);
         caps.insert(c, l);
     }
     trig.append(&keys);
+    // the d-pad as the cross it is, under the left stick (where a pad has it)
+    let dpad = gtk::Grid::new();
+    dpad.add_css_class("tt-dpad");
+    dpad.set_row_spacing(3);
+    dpad.set_column_spacing(3);
+    dpad.set_halign(gtk::Align::Center);
+    dpad.set_margin_top(8);
+    for (c, x, y) in [(0x220u16, 1, 0), (0x222, 0, 1), (0x223, 2, 1), (0x221, 1, 2)] {
+        let l = gtk::Label::new(tt::pad_button(c));
+        l.add_css_class("tt-key");
+        dpad.attach(&l, x, y, 1, 1);
+        caps.insert(c, l);
+    }
+    ls.append(&dpad);
     pic.append(&ls);
     pic.append(&trig);
     pic.append(&rs);
@@ -1996,12 +2019,12 @@ fn keyboard_start(st: &Rc<Studio>, r: &Rc<TRow>) {
             x += w as i32;
         }
     }
-    let (fig, val, cap) = figure("—", tr("tt.kbd_press"));
+    let (fig, val, cap) = figure("…", tr("tt.kbd_press"));
     val.set_width_chars(6);
     force_ltr(&grid);
     r.add(&fig);
     r.add(&grid);
-    let count = note(&trn("tt.kbd_count", 0, &[]));
+    let count = note(&tested_n("tt.kbd_count", 0));
     r.add(&count);
     let tested: Rc<RefCell<BTreeSet<u32>>> = Rc::new(RefCell::new(BTreeSet::new()));
     let k = gtk::EventControllerKey::new();
@@ -2018,7 +2041,7 @@ fn keyboard_start(st: &Rc<Studio>, r: &Rc<TRow>) {
         val.set_label(&widgets::ltr(&name));
         cap.set_label(&widgets::ltr(&format!("{} {ev}", tr("tt.kbd_code"))));
         t2.borrow_mut().insert(code);
-        count.set_label(&trn("tt.kbd_count", t2.borrow().len(), &[]));
+        count.set_label(&tested_n("tt.kbd_count", t2.borrow().len()));
         // every key is the test's while it runs (Tab, arrows and Esc included)
         glib::Propagation::Stop
     });
@@ -2039,7 +2062,7 @@ fn keyboard_start(st: &Rc<Studio>, r: &Rc<TRow>) {
             let n = tested.borrow().len();
             glib::idle_add_local_once(move || {
                 if !r.running() {
-                    r.finish(if n > 0 { Some(Level::Ok) } else { None }, &trn("tt.kbd_count", n, &[]));
+                    r.finish(if n > 0 { Some(Level::Ok) } else { None }, &tested_n("tt.kbd_count", n));
                 }
             });
         }
@@ -2209,7 +2232,7 @@ fn mouse_start(st: &Rc<Studio>, r: &Rc<TRow>) {
             let n = seen.borrow().len();
             glib::idle_add_local_once(move || {
                 if !r.running() {
-                    r.finish(if n > 0 { Some(Level::Ok) } else { None }, &trn("tt.mouse_count", n, &[]));
+                    r.finish(if n > 0 { Some(Level::Ok) } else { None }, &tested_n("tt.mouse_count", n));
                 }
             });
         }
@@ -2380,7 +2403,8 @@ fn cpu_start(st: &Rc<Studio>, r: &Rc<TRow>) {
                 return;
             }
             v2.set_label(&widgets::ltr(&format!("{score:.0}")));
-            c2.set_label(&trn("tt.cpu_threads", n, &[]));
+            // the figure stays the score: its caption names it, then the threads it ran on
+            c2.set_label(&format!("{} · {}", tr("tt.cpu_score"), trn("tt.cpu_threads", n, &[])));
             match hot {
                 Some(h) => {
                     v1.set_label(&widgets::ltr(&format!("{h:.0} °C")));

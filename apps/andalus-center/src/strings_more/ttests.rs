@@ -56,7 +56,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tt.heard_right", "Played on the right only. Heard it from the left? The channels are swapped.", "شُغّل على اليمين فقط. سمعته من اليسار؟ القناتان معكوستان."),
     ("tt.heard_both", "Played on both sides. Nothing? Check the volume and the output above.", "شُغّل على الجهتين. لم تسمع شيئًا؟ تحقق من مستوى الصوت والمخرج أعلاه."),
     ("tt.play_failed", "The sound could not be played on this output.", "تعذّر تشغيل الصوت على هذا المخرج."),
-    ("tt.mic_hint", "Press Start and say a few words: you hear them back after five seconds.", "اضغط ابدأ وقل بضع كلمات: ستسمعها بعد خمس ثوانٍ."),
+    ("tt.mic_hint", "Say a few words while it records: you hear them back after five seconds.", "قل بضع كلمات أثناء التسجيل: ستسمعها بعد خمس ثوانٍ."),
     ("tt.mic_listening", "Listening: speak now", "يستمع: تحدّث الآن"),
     ("tt.mic_playing", "Playing back what it heard…", "يعيد تشغيل ما سمعه…"),
     ("tt.mic_loudest", "Loudest moment", "أعلى لحظة"),
@@ -133,6 +133,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // input
     ("tt.kbd_press", "Press any key", "اضغط أي مفتاح"),
     ("tt.kbd_code", "code", "الرمز"),
+    ("tt.kbd_count_0", "No key tested yet", "لم يُختبر أي مفتاح بعد"),
+    ("tt.mouse_count_0", "No button tested yet", "لم يُختبر أي زر بعد"),
     ("tt.mouse_hint", "Click here with every button, double-click, and scroll", "انقر هنا بكل زر، وانقر نقرًا مزدوجًا، ومرّر العجلة"),
     ("tt.m_left", "Left", "الأيسر"),
     ("tt.m_middle", "Middle", "الأوسط"),
@@ -156,7 +158,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tt.cpu_hottest", "Hottest", "الأعلى"),
     ("tt.cpu_score", "Score", "النتيجة"),
     ("tt.cpu_note", "All cores work at full speed; the fans may get louder.", "تعمل كل الأنوية بأقصى سرعة؛ قد يعلو صوت المراوح."),
-    ("tt.cpu_ok", "The processor held full load below its heat limit (up to 95 °C is normal for many).", "تحمّل المعالج الحمل الكامل دون حدّ الحرارة (حتى 95 °C طبيعي لكثير منها)."),
+    ("tt.cpu_ok", "The processor held full load below its heat limit (up to 95 °C is normal for many).", "تحمّل المعالج الحمل الكامل دون حدّ الحرارة (حتى 95 درجة مئوية طبيعي لكثير منها)."),
     ("tt.cpu_hot", "At its heat limit under load, so it slows down: check the cooler and the fans.", "بلغ حدّ الحرارة تحت الحمل فيبطئ نفسه: افحص المبرّد والمراوح."),
     ("tt.cpu_nosensor", "The processor held full load (no temperature sensor found).", "تحمّل المعالج الحمل الكامل (لم يُعثر على مستشعر حرارة)."),
 ];
