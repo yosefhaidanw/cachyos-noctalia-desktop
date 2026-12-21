@@ -118,7 +118,7 @@ cx = 944
 cy = 702
 w = 200
 h = 28
-settings = { title = "CPU", description = "", color = "on_surface", background = false, opacity = 0.6, font_family = "Inter Display", shadow = true }
+settings = { title = "CPU", description = "", color = "on_surface", background = false, opacity = 0.92, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "pill-gpu"
@@ -136,7 +136,7 @@ cx = 1168
 cy = 702
 w = 200
 h = 28
-settings = { title = "GPU", description = "", color = "on_surface", background = false, opacity = 0.6, font_family = "Inter Display", shadow = true }
+settings = { title = "GPU", description = "", color = "on_surface", background = false, opacity = 0.92, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "pill-ram"
@@ -154,7 +154,7 @@ cx = 1392
 cy = 702
 w = 200
 h = 28
-settings = { title = "RAM", description = "", color = "on_surface", background = false, opacity = 0.6, font_family = "Inter Display", shadow = true }
+settings = { title = "RAM", description = "", color = "on_surface", background = false, opacity = 0.92, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "pill-vram"
@@ -172,7 +172,7 @@ cx = 1616
 cy = 702
 w = 200
 h = 28
-settings = { title = "VRAM", description = "", color = "on_surface", background = false, opacity = 0.6, font_family = "Inter Display", shadow = true }
+settings = { title = "VRAM", description = "", color = "on_surface", background = false, opacity = 0.92, font_family = "Inter Display", shadow = true }
 
 [[layout.widget]]
 id = "calendar"
