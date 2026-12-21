@@ -65,6 +65,38 @@ pub fn backdrop_image(path: &Path) -> Option<(Vec<u8>, u32, u32, f32)> {
     Some((b.into_raw(), BLUR_W, BLUR_H, dim))
 }
 
+/// The last desktop backdrop, kept on disk (~170 KB): the next open shows it at once, before the
+/// current wallpaper is decoded, and when no wallpaper can be found or read at all.
+fn persisted_file() -> PathBuf {
+    crate::paths::cache_dir().join("backdrop.bin")
+}
+
+fn save_persisted(b: &[u8], w: u32, h: u32, dim: f32) {
+    let mut out = Vec::with_capacity(16 + b.len());
+    out.extend_from_slice(b"ABD1");
+    out.extend_from_slice(&w.to_le_bytes());
+    out.extend_from_slice(&h.to_le_bytes());
+    out.extend_from_slice(&dim.to_le_bytes());
+    out.extend_from_slice(b);
+    let f = persisted_file();
+    let _ = std::fs::create_dir_all(crate::paths::cache_dir());
+    let tmp = f.with_extension("tmp");
+    if std::fs::write(&tmp, out).is_ok() {
+        let _ = std::fs::rename(tmp, f);
+    }
+}
+
+fn load_persisted() -> Option<(Vec<u8>, u32, u32, f32)> {
+    let d = std::fs::read(persisted_file()).ok()?;
+    if d.len() < 16 || &d[..4] != b"ABD1" {
+        return None;
+    }
+    let u = |i: usize| u32::from_le_bytes(d[i..i + 4].try_into().unwrap());
+    let (w, h) = (u(4), u(8));
+    let dim = f32::from_le_bytes(d[12..16].try_into().ok()?);
+    (d.len() == 16 + (w * h * 3) as usize && w > 0 && h > 0).then(|| (d[16..].to_vec(), w, h, dim))
+}
+
 /// Static monochrome film grain, zero-mean: white or black pixels with a triangular-distributed
 /// alpha (straight alpha), tiled over the whole stage.
 fn grain_texture() -> gdk::Texture {
@@ -115,6 +147,8 @@ mod bimp {
         /// called (from idle) when the stage's width changes: the toolbar fits itself to it
         pub on_width: RefCell<Option<WidthFn>>,
         pub width: Cell<i32>,
+        /// the pictures shown are the desktop's: keep the last one on disk (see `persisted_file`)
+        pub persist: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -164,22 +198,44 @@ impl Backdrop {
     /// Cached; decoded on a worker the first time.
     pub fn show_image(&self, path: Option<PathBuf>) {
         let imp = self.imp();
-        if *imp.want.borrow() == path {
+        if *imp.want.borrow() == path && (path.is_some() || imp.cur.borrow().is_some()) {
             return;
         }
         imp.want.replace(path.clone());
+        let persist = imp.persist.get();
         let Some(p) = path else {
-            self.set_shot(None);
+            // no picture found: the desktop's last one rather than nothing
+            self.set_shot(if persist { self.persisted() } else { None });
             return;
         };
         if let Some(s) = imp.cache.borrow().get(&p).cloned() {
             self.set_shot(Some(s));
             return;
         }
+        if persist && imp.cur.borrow().is_none() {
+            // the last desktop backdrop while this one is decoded (the same picture, usually)
+            if let Some(s) = self.persisted() {
+                self.set_shot(Some(s));
+            }
+        }
         let this = self.downgrade();
         glib::spawn_future_local(async move {
             let q = p.clone();
-            let Ok(Some((b, w, h, dim))) = gtk::gio::spawn_blocking(move || backdrop_image(&q)).await else {
+            let res = gtk::gio::spawn_blocking(move || {
+                let r = backdrop_image(&q);
+                if let (Some((b, w, h, dim)), true) = (r.as_ref(), persist) {
+                    save_persisted(b, *w, *h, *dim);
+                }
+                r
+            })
+            .await;
+            let Ok(Some((b, w, h, dim))) = res else {
+                // unreadable picture: keep what is shown (the last backdrop), never black
+                if let Some(this) = this.upgrade() {
+                    if this.imp().cur.borrow().is_none() && persist {
+                        this.set_shot(this.persisted());
+                    }
+                }
                 return;
             };
             let Some(this) = this.upgrade() else { return };
@@ -229,6 +285,16 @@ impl Backdrop {
                 glib::ControlFlow::Continue
             }
         });
+    }
+
+    /// Keep the shown pictures as the desktop's last backdrop (the Wallpapers tab), or not.
+    pub fn set_persist(&self, on: bool) {
+        self.imp().persist.set(on);
+    }
+
+    fn persisted(&self) -> Option<Shot> {
+        let (b, w, h, dim) = load_persisted()?;
+        Some((rgb_texture(b, w, h), dim))
     }
 
     /// Call `f` with the stage's width whenever it changes (the screen's width: it fills it).
