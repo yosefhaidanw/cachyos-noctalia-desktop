@@ -485,6 +485,59 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
                 c => return Err(format!("{tool} {action} failed (exit {c})")),
             }
         }
+        RootOp::EacRemove => {
+            use andalus_core::eac;
+            pacman_free()?;
+            // the firmware entry is the person's to delete (efibootmgr, shown in the Center):
+            // with it still there, GRUB would list it again and the firmware would start nothing
+            if capture("efibootmgr", &[]).is_some_and(|o| o.lines().any(|l| l.starts_with("Boot") && l.contains(eac::EAC_LABEL))) {
+                return Err(format!("the \"{}\" firmware boot entry still exists: delete it first (efibootmgr -b <number> -B)", eac::EAC_LABEL));
+            }
+            let mounts = std::fs::read_to_string("/proc/self/mounts").map_err(|e| e.to_string())?;
+            let installed: Vec<String> = capture("pacman", &["-Qq"]).unwrap_or_default().lines().map(str::to_string).collect();
+            let machine_id = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
+            let plan = eac::removal(Path::new("/"), &mounts, &installed, &machine_id);
+            if plan.is_empty() {
+                return Ok(false);
+            }
+            if !plan.packages.is_empty() {
+                // -s also takes dependencies nothing else needs: nothing protected may be among them
+                let mut q = vec!["-Rs", "--print", "--print-format", "%n", "--"];
+                q.extend(plan.packages.iter().map(String::as_str));
+                let set = capture("pacman", &q).unwrap_or_default();
+                if let Some(p) = set.split_whitespace().find(|p| !eac::eac_package(p) && andalus_core::job::protected(p)) {
+                    return Err(format!("removing these would also remove the protected package '{p}': refused"));
+                }
+                let mut a = vec!["-Rns", "--noconfirm", "--"];
+                a.extend(plan.packages.iter().map(String::as_str));
+                run(i, "pacman", &a)?;
+            }
+            let esp = eac::esp_mount(&mounts).unwrap_or_default();
+            for p in &plan.paths {
+                if !eac::removable(p, &esp) {
+                    return Err(format!("{p}: not an Easy Anti-Cheat file: refused"));
+                }
+                let target = Path::new(p);
+                match std::fs::symlink_metadata(target) {
+                    Ok(m) if m.file_type().is_symlink() => return Err(format!("{p} is a symbolic link: not touching it")),
+                    Ok(m) if m.is_dir() => std::fs::remove_dir_all(target).map_err(|e| format!("{p}: {e}"))?,
+                    Ok(_) => std::fs::remove_file(target).map_err(|e| format!("{p}: {e}"))?,
+                    // gone with the packages
+                    Err(_) => continue,
+                }
+                emit(&Event::Log { index: i, line: format!("removed {p}") });
+            }
+            if plan.grub_menu {
+                run(i, "grub-mkconfig", &["-o", "/boot/grub/grub.cfg"])?;
+            }
+        }
+        RootOp::EacStatus => {
+            let prog = Path::new("/usr/bin/eac-status");
+            root_only(prog).map_err(|e| format!("eac-status (cachyos-settings): {e}"))?;
+            // read-only; exit 1 only means it found problems, which its lines say
+            let c = run_code(i, "/usr/bin/eac-status", &[])?;
+            emit(&Event::Log { index: i, line: format!("exit {c}") });
+        }
         RootOp::GroupAdd { group } => {
             let user = caller().ok_or("cannot tell which user asked (run through pkexec)")?;
             let line = capture("getent", &["group", group]).unwrap_or_default();

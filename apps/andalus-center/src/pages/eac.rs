@@ -4,13 +4,16 @@
 //! First one or two questions (what you want to play, whether Windows is on this PC: detected and
 //! pre-selected, remembered in `~/.config/andalus/eac.json`), then only the steps that apply,
 //! each with what this PC shows right now. Everything is read without root (sysfs, efivars, the
-//! udev database, the pacman database); the root steps are commands to copy, never run by the
-//! center. Follows `eac-setup` from cachyos-settings and
+//! udev database, the pacman database). Three root steps run from here through the root helper
+//! (eac_run.rs: the system update, the read-only `eac-status`, taking the setup out); the steps
+//! that change the firmware (`eac-setup` itself, `eac-setup boot`, deleting the firmware boot
+//! entry) stay commands to copy. Follows `eac-setup` from cachyos-settings and
 //! https://wiki.cachyos.org/configuration/easy_anti_cheat/
 use crate::engine::{self, Level};
 use crate::i18n::{tr, trf};
 use crate::studio::{Mode, Studio};
 use crate::widgets::{self, label};
+use super::eac_run::{self, What};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use serde::{Deserialize, Serialize};
@@ -417,7 +420,7 @@ fn st_word(s: St) -> (&'static str, Level) {
 }
 
 /// A command to run in a terminal, with a copy button.
-fn command(st: &Rc<Studio>, cmd: &str) -> gtk::Box {
+pub(super) fn command(st: &Rc<Studio>, cmd: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     b.add_css_class("cmd");
     b.set_direction(gtk::TextDirection::Ltr);
@@ -668,6 +671,16 @@ impl Ctx {
     fn flow(&self) -> gtk::Box {
         self.flow.upgrade().unwrap_or_default()
     }
+
+    /// After a step the Center ran: read the PC again and show the page for it.
+    fn recheck(self: &Rc<Self>) -> Rc<dyn Fn()> {
+        let (st, body) = (Rc::downgrade(&self.st), self.body.clone());
+        Rc::new(move || {
+            if let (Some(st), Some(body)) = (st.upgrade(), body.upgrade()) {
+                load(&st, &body);
+            }
+        })
+    }
 }
 
 fn fill(st: &Rc<Studio>, body: &gtk::Box, e: Eac) {
@@ -880,13 +893,17 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     if !done {
         if !e.settings_ok {
             p(&b, tr("eac.s_setup_update"));
-            b.append(&command(st, "sudo pacman -Syu"));
+            let items = vec![(eac_run::CHANGES, tr("eac7.update_i1").to_string()), (eac_run::STAYS, tr("eac7.update_i2").to_string())];
+            let ok = if e.in_eac { Err(tr("eac7.not_in_eac")) } else { Ok(()) };
+            b.append(&eac_run::run_box(st, What::Update, tr("eac7.update_btn"), &["sudo pacman -Syu".to_string()], items, ok, ctx.recheck()));
         }
         if !fw1 {
             p(&b, tr("eac.s_setup_wait"));
         }
         p(&b, tr("eac.s_setup_d"));
         b.append(&command(st, "sudo eac-setup"));
+        // not run from here: it enrols keys in the firmware and makes its boot entry
+        b.append(&manual_note(tr("eac7.setup_manual")));
         if windows {
             p(&b, tr("eac.s_setup_win"));
         }
@@ -939,6 +956,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     let (c, b) = step(next(), tr("eac.s_boot"), if e.in_eac { St::Done } else if done && sb_on && e.tpm2 && e.iommu { St::Todo } else { St::Info });
     p(&b, tr("eac.s_boot_d"));
     b.append(&command(st, "sudo eac-setup boot"));
+    b.append(&manual_note(tr("eac7.boot_manual")));
     if e.launcher {
         p(&b, tr("eac.s_boot_menu"));
     }
@@ -952,7 +970,8 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
         p(&b, &trf("eac.s_boot_menu_no", &[&bm]));
     }
     p(&b, tr("eac.s_status_d"));
-    b.append(&command(st, "sudo eac-status"));
+    let ok = if e.settings_ok { Ok(()) } else { Err(tr("eac7.status_needs")) };
+    b.append(&eac_run::run_box(st, What::Status, tr("eac7.status_btn"), &["sudo eac-status".to_string()], vec![], ok, ctx.recheck()));
     steps.append(&c);
 
     // ---- back
@@ -963,16 +982,18 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
 
     // ---- taking it out again
     if e.anything_installed() {
-        flow.append(&remove_card(st, e));
+        flow.append(&remove_card(ctx));
     }
 
     notes(ctx);
     alternatives(ctx, windows);
 }
 
-/// The commands that take the EAC setup out again, for what is on this PC (tested in a VM with
-/// Limine; docs/06).
-fn remove_card(st: &Rc<Studio>, e: &Eac) -> gtk::Box {
+/// Taking the EAC setup out again (tested in a VM with Limine; docs/06): the firmware entry by
+/// the person (a command to copy: the Center never changes firmware variables), then the rest in
+/// one Remove through the root helper, with the commands it stands for one click away.
+fn remove_card(ctx: &Rc<Ctx>) -> gtk::Box {
+    let (st, e) = (&ctx.st, &ctx.e);
     let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
     card.add_css_class("card");
     card.add_css_class("inset");
@@ -985,7 +1006,32 @@ fn remove_card(st: &Rc<Studio>, e: &Eac) -> gtk::Box {
     if let Some(num) = &e.eac_entry {
         p(&b, tr("eac.rm_entry"));
         b.append(&command(st, &format!("sudo efibootmgr -b {num} -B")));
+        b.append(&manual_note(tr("eac7.rm_entry_manual")));
     }
+    let (items, cmds) = removal_list(e);
+    p(&b, tr("eac7.rm_rest"));
+    let ok = if e.in_eac {
+        Err(tr("eac7.not_in_eac"))
+    } else if e.eac_entry.is_some() {
+        Err(tr("eac7.rm_entry_first"))
+    } else {
+        Ok(())
+    };
+    b.append(&eac_run::run_box(st, What::Remove, tr("eac7.remove_btn"), &cmds, items, ok, ctx.recheck()));
+    p(&b, tr("eac.rm_keys"));
+    ex.set_child(Some(&b));
+    if std::env::var("ANDALUS_CENTER_EAC_RUN").is_ok_and(|v| v.starts_with("remove")) {
+        ex.set_expanded(true);
+    }
+    card.append(&ex);
+    card
+}
+
+/// What Remove takes out on this PC, in words for the confirmation, and as the commands it stands
+/// for (the root helper finds the same itself: andalus_core::eac::removal).
+fn removal_list(e: &Eac) -> (Vec<(&'static str, String)>, Vec<String>) {
+    let mut items = vec![];
+    let mut cmds = vec![];
     let mut pkgs: Vec<&str> = vec![];
     if e.eac_kernel {
         pkgs.push("linux-cachyos-eac");
@@ -998,33 +1044,49 @@ fn remove_card(st: &Rc<Studio>, e: &Eac) -> gtk::Box {
         pkgs.push("systemd-boot-cachyos-signed");
     }
     if !pkgs.is_empty() {
-        p(&b, tr("eac.rm_pkgs"));
-        b.append(&command(st, &format!("sudo pacman -Rns {}", pkgs.join(" "))));
+        items.push((eac_run::GOES, trf("eac7.rm_i_pkgs", &[&widgets::ltr(&pkgs.join(", "))])));
+        cmds.push(format!("sudo pacman -Rns {}", pkgs.join(" ")));
     }
     let esp = if e.esp.is_empty() { "/boot" } else { e.esp.as_str() };
-    p(&b, tr("eac.rm_files"));
-    if e.boot_manager == "systemd-boot" {
+    let files = if e.boot_manager == "systemd-boot" {
         // its loader/ directory is the system's own boot menu: only the EAC entry goes
-        b.append(&command(st, &format!("sudo rm -f {esp}/loader/entries/cachyos-eac.conf {LAUNCHER}")));
+        vec![format!("{esp}/loader/entries/cachyos-eac.conf")]
     } else {
         // this systemd-boot only starts EAC: its directory and its loader.conf go too; with GRUB
         // also the EAC kernel's copy on the ESP
-        let mut files = format!("{esp}/EFI/cachyos-eac {esp}/loader/entries/cachyos-eac.conf {esp}/loader/loader.conf {LAUNCHER}");
+        let mut f = vec![format!("{esp}/EFI/cachyos-eac"), format!("{esp}/loader/entries/cachyos-eac.conf"), format!("{esp}/loader/loader.conf")];
         let id = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
         if e.boot_manager == "grub" && !id.trim().is_empty() {
-            files.push_str(&format!(" {esp}/{}/linux-cachyos-eac", id.trim()));
+            f.push(format!("{esp}/{}/linux-cachyos-eac", id.trim()));
         }
-        b.append(&command(st, &format!("sudo rm -rf {files}")));
-    }
+        f
+    };
+    items.push((eac_run::GOES, trf("eac7.rm_i_files", &[&widgets::ltr(&files.join(", "))])));
+    items.push((eac_run::GOES, tr("eac7.rm_i_launcher").to_string()));
+    cmds.push(format!("sudo rm -rf {} {LAUNCHER}", files.join(" ")));
     if e.boot_manager == "grub" {
         // GRUB lists the firmware entries in its menu: build it again without "CachyOS EAC"
-        p(&b, tr("eac.rm_grub"));
-        b.append(&command(st, "sudo grub-mkconfig -o /boot/grub/grub.cfg"));
+        items.push((eac_run::CHANGES, tr("eac7.rm_i_grub").to_string()));
+        cmds.push("sudo grub-mkconfig -o /boot/grub/grub.cfg".into());
     }
-    p(&b, tr("eac.rm_keys"));
-    ex.set_child(Some(&b));
-    card.append(&ex);
-    card
+    items.push((eac_run::STAYS, tr("eac7.rm_i_kept").to_string()));
+    (items, cmds)
+}
+
+/// A quiet line under a command the Center does not run itself, saying why.
+fn manual_note(text: &str) -> gtk::Box {
+    let r = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    r.add_css_class("eac-manual");
+    let i = gtk::Image::from_icon_name("studio-utilities-terminal-symbolic");
+    i.add_css_class("dimmed");
+    i.set_valign(gtk::Align::Start);
+    i.set_margin_top(1);
+    r.append(&i);
+    let l = label(text, &["eac-manual-text"]);
+    l.set_wrap(true);
+    l.set_hexpand(true);
+    r.append(&l);
+    r
 }
 
 fn notes(ctx: &Rc<Ctx>) {

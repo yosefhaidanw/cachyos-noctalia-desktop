@@ -13,6 +13,7 @@ pub mod desktop;
 pub mod done;
 pub mod drivers;
 pub mod eac;
+pub mod eac_run;
 pub mod gaming;
 pub mod launch;
 pub mod look;
