@@ -75,6 +75,10 @@ pub struct Choice {
     /// options are told apart by their preview `family`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub fontconfig: String,
+    /// live values the desktop no longer knows and replaces by its stock behaviour (a window
+    /// switcher removed in Plasma 6: KWin shows its default grid): they read as the stock option
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stale: Vec<String>,
 }
 
 fn yes() -> bool {
@@ -265,11 +269,17 @@ impl Look {
             .filter(|o| o.actions.iter().any(|a| a.target() == target && a.wanted_value().is_some() && a.wanted_value() == live))
             .collect();
         let option = match matching.len() {
-            0 => None,
+            0 => live.as_deref().and_then(|l| self.stale_option(choice, l, tweaks)),
             1 => Some(matching[0].id.clone()),
             _ => matching.iter().find(|o| o.state(sys) == crate::tweaks::TweakState::Applied).or(matching.first()).map(|o| o.id.clone()),
         };
         Current { option, value }
+    }
+
+    /// A live value the desktop no longer knows (the group's `stale` list) means its stock option.
+    pub fn stale_option(&self, choice: &str, live: &str, tweaks: &[Tweak]) -> Option<String> {
+        self.choice(choice).filter(|c| c.stale.iter().any(|s| s == live))?;
+        self.default_option(choice, tweaks).map(|o| o.id.clone())
     }
 
     /// The preset whose every pick is in effect now (None: custom). `current` = the result of
@@ -503,6 +513,61 @@ mod tests {
         assert_eq!(option_for_family("Noto Naskh Arabic", &opts).as_deref(), Some("look-arabic-naskh"));
         assert_eq!(option_for_family("noto sans arabic", &opts).as_deref(), Some("look-arabic-noto-sans"));
         assert_eq!(option_for_family("DejaVu Sans", &opts), None);
+    }
+
+    /// Alt+Tab (data/appearance/switcher.toml): every layout Plasma 6.8 ships, once; the
+    /// kdeplasma-addons ones install it; the presets pick what their names promise; a removed
+    /// layout reads as KWin's fallback, the grid.
+    #[test]
+    fn window_switcher_wiring() {
+        use crate::tweaks::Action;
+        let l = load().unwrap();
+        let t = crate::tweaks::load().unwrap();
+        let opts = l.options("window-switcher", &t);
+        let mut layouts = BTreeSet::new();
+        for o in &opts {
+            let mut value = None;
+            for a in &o.actions {
+                match a {
+                    Action::Kconfig { file, group, key, value: v } if file == "kwinrc" && key == "LayoutName" => {
+                        assert_eq!(group.list(), vec!["TabBox".to_string()], "{}", o.id);
+                        value = Some(v.clone());
+                    }
+                    Action::Packages { install, .. } => assert_eq!(install, &vec!["kdeplasma-addons".to_string()], "{}", o.id),
+                    _ => panic!("{}: unexpected action {a:?}", o.id),
+                }
+            }
+            let v = value.unwrap_or_else(|| panic!("{} sets no LayoutName", o.id));
+            // thumbnail_grid comes with KWin itself, the others with kdeplasma-addons
+            let addons = o.actions.iter().any(|a| matches!(a, Action::Packages { .. }));
+            assert_eq!(addons, v != "thumbnail_grid", "{}: kdeplasma-addons", o.id);
+            assert!(layouts.insert(v.clone()), "{v} twice");
+            assert_eq!(o.default, v == "thumbnail_grid", "{}: KWin's default is the grid", o.id);
+        }
+        let shipped: BTreeSet<String> = ["thumbnail_grid", "big_icons", "compact", "sidebar", "coverswitch", "flipswitch"].map(String::from).into();
+        assert_eq!(layouts, shipped);
+        for (g, key, values) in [("switcher-windows", "DesktopMode", ["1", "0"]), ("switcher-highlight", "HighlightWindows", ["true", "false"])] {
+            let got: Vec<String> = l
+                .options(g, &t)
+                .iter()
+                .flat_map(|o| o.actions.iter())
+                .filter_map(|a| match a {
+                    Action::Kconfig { file, key: k, value, .. } if file == "kwinrc" && k == key => Some(value.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(got, values.map(String::from).to_vec(), "{g}");
+        }
+        let pick = |preset: &str, group: &str| l.picks(preset).unwrap().into_iter().find(|id| t.iter().any(|x| &x.id == id && x.choice.as_deref() == Some(group)));
+        assert_eq!(pick("windows", "window-switcher").as_deref(), Some("look-switcher-grid"));
+        assert_eq!(pick("macos", "window-switcher").as_deref(), Some("look-switcher-icons"));
+        assert_eq!(pick("andalus", "window-switcher").as_deref(), Some("look-switcher-cover"));
+        assert_eq!(pick("kde", "window-switcher").as_deref(), Some("look-switcher-grid"));
+        // CachyOS's kdedefaults still name the Breeze switcher removed in Plasma 6
+        assert_eq!(l.stale_option("window-switcher", "org.kde.breeze.desktop", &t).as_deref(), Some("look-switcher-grid"));
+        assert_eq!(l.stale_option("window-switcher", "some.store.switcher", &t), None, "an installed store layout stays itself");
+        assert_eq!(l.stale_option("switcher-windows", "org.kde.breeze.desktop", &t), None);
+        assert!(!l.choice("window-switcher").unwrap().stale.iter().any(|s| layouts.contains(s)), "a stale value is never a shipped layout");
     }
 
     #[test]

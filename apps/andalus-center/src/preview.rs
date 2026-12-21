@@ -572,6 +572,9 @@ pub fn painter(lc: &LookCtx, t: &Tweak, tweaks: &[Tweak]) -> Option<Painter> {
         "fastfetch" => fastfetch_card(v("style")),
         "blur" => blur_card(v("strength")),
         "animation" => animation_card(v("effect") == "magiclamp"),
+        "switcher" => switcher_card(v("style")),
+        "switcher-scope" => scope_card(v("scope") == "all"),
+        "switcher-highlight" => highlight_card(v("on") == "true"),
         "gtk" => {
             let dark = v("theme").to_lowercase().contains("dark");
             paint(move |cr, w, h| gtk_window(cr, w, h, dark))
@@ -1009,6 +1012,312 @@ fn animation_card(lamp: bool) -> Painter {
                 let _ = cr.paint_with_alpha([1.0, 0.55, 0.3][i]);
             }
         }
+    })
+}
+
+// ------------------------------------------------------------------------------- window switcher
+
+/// The apps of the switcher pictures: one colour each (title bar and icon), so a window and its
+/// entry in the switcher read as the same thing.
+const SW_APPS: [Rgb; 4] = [(0.24, 0.53, 0.92), (0.93, 0.49, 0.22), (0.30, 0.68, 0.44), (0.60, 0.42, 0.86)];
+const SW_ACCENT: Rgb = (0.24, 0.53, 0.92);
+
+/// A small window: light body, its app's colour as the title bar, two lines of content.
+fn sw_window(cr: &gtk::cairo::Context, (x, y, w, h): (f64, f64, f64, f64), c: Rgb, alpha: f64) {
+    cr.push_group();
+    let r = (w.min(h) * 0.12).clamp(2.0, 6.0);
+    rounded(cr, x, y, w, h, r);
+    cr.save().ok();
+    cr.clip_preserve();
+    cr.set_source_rgb(0.97, 0.97, 0.98);
+    let _ = cr.fill();
+    let tb = (h * 0.18).max(3.0);
+    cr.rectangle(x, y, w, tb);
+    cr.set_source_rgb(c.0, c.1, c.2);
+    let _ = cr.fill();
+    cr.set_source_rgba(0.1, 0.1, 0.12, 0.13);
+    for (i, f) in [0.62, 0.44].iter().enumerate() {
+        let ly = y + tb + h * 0.16 + i as f64 * h * 0.18;
+        if ly + 2.0 < y + h - 2.0 {
+            rounded(cr, x + w * 0.12, ly, w * f, (h * 0.07).max(1.5), 1.0);
+            let _ = cr.fill();
+        }
+    }
+    cr.restore().ok();
+    rounded(cr, x + 0.5, y + 0.5, w - 1.0, h - 1.0, r);
+    cr.set_source_rgba(0.0, 0.0, 0.0, 0.22);
+    cr.set_line_width(1.0);
+    let _ = cr.stroke();
+    let _ = cr.pop_group_to_source();
+    let _ = cr.paint_with_alpha(alpha);
+}
+
+/// An app icon: a rounded square in the app's colour with a light mark.
+fn sw_icon(cr: &gtk::cairo::Context, cx: f64, cy: f64, s: f64, c: Rgb) {
+    rounded(cr, cx - s / 2.0, cy - s / 2.0, s, s, s * 0.26);
+    cr.set_source_rgb(c.0, c.1, c.2);
+    let _ = cr.fill();
+    cr.arc(cx, cy, s * 0.2, 0.0, std::f64::consts::TAU);
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.9);
+    let _ = cr.fill();
+}
+
+/// The switcher's own dark, slightly translucent panel.
+fn sw_panel(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64) {
+    rounded(cr, x, y, w, h, 7.0);
+    cr.set_source_rgba(0.12, 0.12, 0.14, 0.92);
+    let _ = cr.fill_preserve();
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.10);
+    cr.set_line_width(1.0);
+    let _ = cr.stroke();
+}
+
+/// The highlight behind the selected entry.
+fn sw_selected(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64) {
+    rounded(cr, x, y, w, h, 4.0);
+    cr.set_source_rgba(SW_ACCENT.0, SW_ACCENT.1, SW_ACCENT.2, 0.38);
+    let _ = cr.fill_preserve();
+    cr.set_source_rgb(SW_ACCENT.0, SW_ACCENT.1, SW_ACCENT.2);
+    cr.set_line_width(1.2);
+    let _ = cr.stroke();
+}
+
+/// A window title in the switcher: a short light line.
+fn sw_caption(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, a: f64) {
+    rounded(cr, x, y, w, 3.0, 1.5);
+    cr.set_source_rgba(1.0, 1.0, 1.0, a);
+    let _ = cr.fill();
+}
+
+/// The desk with two windows on it, behind the switcher.
+fn sw_desk(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    rounded(cr, 0.0, 0.0, w, h, 9.0);
+    cr.clip();
+    backdrop(cr, w, h);
+    sw_window(cr, (w * 0.06, h * 0.10, w * 0.42, h * 0.62), SW_APPS[2], 1.0);
+    sw_window(cr, (w * 0.50, h * 0.22, w * 0.44, h * 0.66), SW_APPS[0], 1.0);
+}
+
+/// One window-switcher layout (KWin's tabbox) as it shows over the desk.
+fn switcher_card(style: &str) -> Painter {
+    let style = style.to_string();
+    paint(move |cr, w, h| {
+        cr.save().ok();
+        match style.as_str() {
+            // three live thumbnails in a row, icon and title under each
+            "grid" => {
+                sw_desk(cr, w, h);
+                let tw = ((w - 56.0) / 3.0).min(54.0);
+                let th = tw * 0.68;
+                let (pw, ph) = (3.0 * tw + 4.0 * 8.0, th + 30.0);
+                let (px, py) = ((w - pw) / 2.0, (h - ph) / 2.0);
+                sw_panel(cr, px, py, pw, ph);
+                for (i, &app) in SW_APPS.iter().enumerate().take(3) {
+                    let x = px + 8.0 + i as f64 * (tw + 8.0);
+                    if i == 1 {
+                        sw_selected(cr, x - 4.0, py + 4.0, tw + 8.0, ph - 8.0);
+                    }
+                    sw_window(cr, (x, py + 8.0, tw, th), app, 1.0);
+                    sw_icon(cr, x + tw / 2.0, py + 8.0 + th, 9.0, app);
+                    sw_caption(cr, x + tw * 0.2, py + th + 19.0, tw * 0.6, if i == 1 { 0.95 } else { 0.55 });
+                }
+            }
+            // big app icons in a row, the selected one's title under the row
+            "icons" => {
+                sw_desk(cr, w, h);
+                let n = 4;
+                let s = ((w - 60.0) / n as f64 - 10.0).min(26.0);
+                let (pw, ph) = (n as f64 * (s + 10.0) + 10.0, s + 30.0);
+                let (px, py) = ((w - pw) / 2.0, (h - ph) / 2.0);
+                sw_panel(cr, px, py, pw, ph);
+                for (i, &app) in SW_APPS.iter().enumerate().take(n) {
+                    let cx = px + 10.0 + i as f64 * (s + 10.0) + s / 2.0;
+                    if i == 1 {
+                        sw_selected(cr, cx - s / 2.0 - 4.0, py + 5.0, s + 8.0, s + 8.0);
+                    }
+                    sw_icon(cr, cx, py + 9.0 + s / 2.0, s, app);
+                }
+                sw_caption(cr, px + pw * 0.3, py + ph - 11.0, pw * 0.4, 0.95);
+            }
+            // a small list: icon and title per line
+            "compact" => {
+                sw_desk(cr, w, h);
+                let (pw, row) = ((w * 0.46).clamp(70.0, 120.0), 14.0);
+                let ph = 4.0 * row + 10.0;
+                let (px, py) = ((w - pw) / 2.0, (h - ph) / 2.0);
+                sw_panel(cr, px, py, pw, ph);
+                for i in 0..4 {
+                    let y = py + 5.0 + i as f64 * row;
+                    if i == 1 {
+                        sw_selected(cr, px + 4.0, y, pw - 8.0, row);
+                    }
+                    sw_icon(cr, px + 13.0, y + row / 2.0, 9.0, SW_APPS[i]);
+                    sw_caption(cr, px + 23.0, y + row / 2.0 - 1.5, (pw - 34.0) * [0.8, 0.65, 0.9, 0.55][i], if i == 1 { 0.95 } else { 0.6 });
+                }
+            }
+            // a tall list on the left edge; the selected window itself beside it
+            "sidebar" => {
+                rounded(cr, 0.0, 0.0, w, h, 9.0);
+                cr.clip();
+                backdrop(cr, w, h);
+                let sw = (w * 0.38).clamp(56.0, 110.0);
+                sw_window(cr, (sw + (w - sw) * 0.12, h * 0.14, (w - sw) * 0.76, h * 0.72), SW_APPS[1], 1.0);
+                cr.rectangle(0.0, 0.0, sw, h);
+                cr.set_source_rgba(0.12, 0.12, 0.14, 0.92);
+                let _ = cr.fill();
+                // each entry: the window's picture, its icon and title under it
+                let (row, th) = (30.0, 17.0);
+                for i in 0..3 {
+                    let y = 3.0 + i as f64 * row;
+                    if i == 1 {
+                        sw_selected(cr, 3.0, y, sw - 6.0, row - 2.0);
+                    }
+                    let tw = th * 1.5;
+                    sw_window(cr, (sw / 2.0 - tw / 2.0, y + 2.0, tw, th), SW_APPS[i], 1.0);
+                    sw_icon(cr, 11.0, y + th + 6.5, 7.0, SW_APPS[i]);
+                    sw_caption(cr, 18.0, y + th + 5.0, (sw - 28.0) * [0.8, 0.65, 0.9][i], if i == 1 { 0.95 } else { 0.6 });
+                }
+            }
+            // a carousel: the selected window facing, its neighbours turned away
+            "cover" => {
+                sw_dim(cr, w, h);
+                let (cw, ch) = ((w * 0.34).min(84.0), (h * 0.50).min(54.0));
+                let (cx, cy) = (w / 2.0, h * 0.44);
+                for (side, i) in [(-1.0, 0usize), (1.0, 2usize)] {
+                    cr.save().ok();
+                    cr.translate(cx + side * cw * 0.78, cy);
+                    // turned away: narrower, the far edge raised (a shear on the vertical)
+                    cr.transform(gtk::cairo::Matrix::new(0.55, side * 0.16, 0.0, 0.86, 0.0, 0.0));
+                    sw_window(cr, (-cw / 2.0, -ch / 2.0, cw, ch), SW_APPS[i], 0.75);
+                    cr.restore().ok();
+                }
+                sw_window(cr, (cx - cw / 2.0, cy - ch / 2.0, cw, ch), SW_APPS[1], 1.0);
+                // the reflection on the floor
+                cr.save().ok();
+                cr.rectangle(cx - cw / 2.0, cy + ch / 2.0 + 1.0, cw, ch * 0.22);
+                cr.clip();
+                cr.translate(0.0, 2.0 * (cy + ch / 2.0) + 1.0);
+                cr.scale(1.0, -1.0);
+                sw_window(cr, (cx - cw / 2.0, cy - ch / 2.0, cw, ch), SW_APPS[1], 0.18);
+                cr.restore().ok();
+                sw_icon(cr, cx - 16.0, h - 10.0, 9.0, SW_APPS[1]);
+                sw_caption(cr, cx - 9.0, h - 11.5, 28.0, 0.95);
+            }
+            // a deck of cards leaning back, the selected one in front
+            "flip" => {
+                sw_dim(cr, w, h);
+                let (cw, ch) = ((w * 0.32).min(78.0), (h * 0.44).min(48.0));
+                // KWin's deck: the front card low on the right, the others up and to the left
+                for k in (0..4).rev() {
+                    let t = k as f64;
+                    cr.save().ok();
+                    cr.translate(w * 0.62 - t * 17.0, h * 0.57 - t * 9.0);
+                    cr.transform(gtk::cairo::Matrix::new(0.84, 0.16, 0.0, 0.92, 0.0, 0.0));
+                    sw_window(cr, (-cw / 2.0, -ch / 2.0, cw, ch), SW_APPS[(k + 1) % 4], 1.0 - t * 0.2);
+                    cr.restore().ok();
+                }
+                sw_icon(cr, w / 2.0 - 16.0, h - 10.0, 9.0, SW_APPS[1]);
+                sw_caption(cr, w / 2.0 - 9.0, h - 11.5, 28.0, 0.95);
+            }
+            _ => sw_desk(cr, w, h),
+        }
+        cr.restore().ok();
+    })
+}
+
+/// The full-screen layouts darken the whole desk.
+fn sw_dim(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    rounded(cr, 0.0, 0.0, w, h, 9.0);
+    cr.clip();
+    backdrop(cr, w, h);
+    cr.set_source_rgba(0.06, 0.06, 0.08, 0.80);
+    let _ = cr.paint();
+}
+
+/// Two virtual desktops above the switcher: the switcher lists the windows of the current one
+/// (outlined) or of both.
+fn scope_card(all: bool) -> Painter {
+    paint(move |cr, w, h| {
+        let (_, _, ink) = neutral();
+        cr.save().ok();
+        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.clip();
+        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.04);
+        let _ = cr.paint();
+        let dw = ((w - 36.0) / 2.0).min(86.0);
+        let dh = (dw * 0.5).min(h * 0.46);
+        let gap = 10.0;
+        let x0 = (w - 2.0 * dw - gap) / 2.0;
+        for d in 0..2 {
+            let x = x0 + d as f64 * (dw + gap);
+            cr.save().ok();
+            rounded(cr, x, 8.0, dw, dh, 5.0);
+            cr.clip();
+            cr.translate(x, 8.0);
+            backdrop(cr, dw, dh);
+            sw_window(cr, (dw * 0.08, dh * 0.14, dw * 0.50, dh * 0.70), SW_APPS[2 * d], 1.0);
+            sw_window(cr, (dw * 0.44, dh * 0.26, dw * 0.48, dh * 0.66), SW_APPS[2 * d + 1], 1.0);
+            cr.restore().ok();
+            rounded(cr, x - 1.5, 6.5, dw + 3.0, dh + 3.0, 6.0);
+            if d == 0 {
+                cr.set_source_rgb(SW_ACCENT.0, SW_ACCENT.1, SW_ACCENT.2);
+                cr.set_line_width(2.0);
+            } else {
+                cr.set_source_rgba(ink.0, ink.1, ink.2, 0.25);
+                cr.set_line_width(1.0);
+            }
+            let _ = cr.stroke();
+        }
+        // the switcher strip: one icon per window it lists
+        let n = if all { 4 } else { 2 };
+        let s = 12.0;
+        let pw = n as f64 * (s + 8.0) + 8.0;
+        let (px, py) = ((w - pw) / 2.0, 8.0 + dh + 10.0);
+        let ph = (h - py - 6.0).min(s + 10.0);
+        sw_panel(cr, px, py, pw, ph);
+        for (i, &app) in SW_APPS.iter().enumerate().take(n) {
+            sw_icon(cr, px + 8.0 + i as f64 * (s + 8.0) + s / 2.0, py + ph / 2.0, s, app);
+        }
+        cr.restore().ok();
+    })
+}
+
+/// While switching: the selected window brought to the front with the others faded, or the
+/// windows left as they are.
+fn highlight_card(on: bool) -> Painter {
+    paint(move |cr, w, h| {
+        cr.save().ok();
+        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.clip();
+        backdrop(cr, w, h);
+        let wins = [(w * 0.06, h * 0.08, w * 0.40, h * 0.56, 0usize), (w * 0.30, h * 0.16, w * 0.40, h * 0.56, 1), (w * 0.54, h * 0.06, w * 0.40, h * 0.56, 2)];
+        // the selected window (the middle app) is the one under the others when nothing changes
+        let order: [usize; 3] = if on { [0, 2, 1] } else { [1, 0, 2] };
+        for i in order {
+            let (x, y, ww, wh, c) = wins[i];
+            let a = if on && i != 1 { 0.22 } else { 1.0 };
+            sw_window(cr, (x, y, ww, wh), SW_APPS[c], a);
+            if on && i != 1 {
+                rounded(cr, x + 0.5, y + 0.5, ww - 1.0, wh - 1.0, 5.0);
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.55);
+                cr.set_line_width(1.0);
+                cr.set_dash(&[3.0, 2.0], 0.0);
+                let _ = cr.stroke();
+                cr.set_dash(&[], 0.0);
+            }
+        }
+        let s = 11.0;
+        let pw = 3.0 * (s + 8.0) + 8.0;
+        let (px, py) = ((w - pw) / 2.0, h - s - 16.0);
+        sw_panel(cr, px, py, pw, s + 10.0);
+        for (i, &app) in SW_APPS.iter().enumerate().take(3) {
+            let cx = px + 8.0 + i as f64 * (s + 8.0) + s / 2.0;
+            if i == 1 {
+                sw_selected(cr, cx - s / 2.0 - 3.0, py + 2.0, s + 6.0, s + 6.0);
+            }
+            sw_icon(cr, cx, py + 5.0 + s / 2.0, s, app);
+        }
+        cr.restore().ok();
     })
 }
 
