@@ -11,6 +11,7 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
     let start = Instant::now();
     let idle_since = std::cell::Cell::new(None::<Instant>);
     let scrolled = std::cell::Cell::new(false);
+    let tries = std::cell::Cell::new(0u32);
     let at = std::env::var("ANDALUS_CENTER_SHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).map(Duration::from_millis);
     let st = st.clone();
     // the real pointer may rest over the window while it is shown: no hover states in the picture
@@ -36,6 +37,35 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
         if due {
             match capture(st.win.upcast_ref(), &path) {
                 Ok(()) => println!("{path}"),
+                // a page that animates (a live meter) is often between layout and drawing: take
+                // the picture right after the next frame is painted instead
+                Err(e) if e == "nothing was drawn" && tries.get() == 0 => {
+                    tries.set(1);
+                    if let Some(fc) = st.win.frame_clock() {
+                        let (st2, path2) = (st.clone(), path.clone());
+                        let id: Rc<std::cell::RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
+                        let id2 = id.clone();
+                        let h = fc.connect_after_paint(move |fc| {
+                            let r = capture(st2.win.upcast_ref(), &path2);
+                            if r.as_ref().is_err_and(|e| e == "nothing was drawn") {
+                                return;
+                            }
+                            match r {
+                                Ok(()) => println!("{path2}"),
+                                Err(e) => eprintln!("andalus-center: screenshot: {e}"),
+                            }
+                            if let Some(h) = id2.borrow_mut().take() {
+                                fc.disconnect(h);
+                            }
+                            st2.win.close();
+                            st2.app.quit();
+                        });
+                        id.replace(Some(h));
+                        st.win.queue_draw();
+                        return glib::ControlFlow::Break;
+                    }
+                    eprintln!("andalus-center: screenshot: {e}");
+                }
                 Err(e) => eprintln!("andalus-center: screenshot: {e}"),
             }
             st.win.close();
