@@ -231,7 +231,7 @@ impl Ui {
         let brand = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         brand.add_css_class("andalus-brand");
         let logo = gtk::Image::from_icon_name("andalus-desktop");
-        logo.set_pixel_size(28);
+        logo.set_pixel_size(32); // the pendant is narrower than a tile: 32 uses its hand-drawn 32 px file
         let word = gtk::Label::new(Some("Andalus"));
         let studio = gtk::Label::new(Some("STUDIO"));
         studio.add_css_class("studio");
