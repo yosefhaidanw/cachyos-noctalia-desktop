@@ -172,6 +172,10 @@ struct Written {
     existed: bool,
     mode: Option<u32>,
     hash: String,
+    /// a greeter file: [`andalus_core::login::greeter_fingerprint`] of what was written (the
+    /// greeter adds keys of its own when it starts; those do not count as a change)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    keys: Option<Vec<String>>,
 }
 
 fn manifest_path(run: &str) -> PathBuf {
@@ -323,7 +327,7 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             let old_mode = std::fs::metadata(&target).map(|m| m.mode() & 0o7777).ok();
             let m = mode.as_deref().map(|m| u32::from_str_radix(m, 8).unwrap_or(0o644)).unwrap_or(0o644);
             write_atomic(&target, &bytes, m)?;
-            manifest_add(run_id, &Written { path: path.clone(), existed, mode: old_mode, hash: andalus_core::tweaks::task_hash(&bytes) })?;
+            manifest_add(run_id, &Written { path: path.clone(), existed, mode: old_mode, hash: andalus_core::tweaks::task_hash(&bytes), keys: None })?;
             emit(&Event::Log { index: i, line: format!("wrote {path}") });
         }
         RootOp::RestoreFile { run: r, path, .. } => {
@@ -331,7 +335,11 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             let w = manifest(r).into_iter().rev().find(|w| &w.path == path).ok_or_else(|| format!("run {r} did not write {path}: refused"))?;
             let target = PathBuf::from(path);
             let now = std::fs::read(&target).ok();
-            if now.as_deref().map(andalus_core::tweaks::task_hash).as_deref() != Some(w.hash.as_str()) && now.is_some() {
+            let same_keys = || {
+                let text = String::from_utf8_lossy(now.as_deref().unwrap_or_default()).to_string();
+                w.keys.as_deref().is_some_and(|k| andalus_core::login::greeter_unchanged(path, &text, k))
+            };
+            if now.as_deref().map(andalus_core::tweaks::task_hash).as_deref() != Some(w.hash.as_str()) && now.is_some() && !same_keys() {
                 return Err(format!("{path} was changed since run {r}: not touching it"));
             }
             if w.existed {
@@ -431,7 +439,8 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
                         emit(&Event::Log { index: i, line: format!("removed {}", c.path) });
                     }
                 }
-                manifest_add(run_id, &Written { path: c.path.clone(), existed, mode: old_mode, hash })?;
+                let keys = andalus_core::login::greeter_fingerprint(&c.path, c.content.as_deref().unwrap_or(""));
+                manifest_add(run_id, &Written { path: c.path.clone(), existed, mode: old_mode, hash, keys })?;
                 changed = true;
             }
             if !changed {

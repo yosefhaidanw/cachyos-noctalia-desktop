@@ -119,6 +119,7 @@ pub fn managed_paths() -> Vec<String> {
 }
 
 /// Colour groups of a KDE colour scheme (kdeglobals and `.colors` files).
+/// (Not `ColorEffects:*`: the greeter writes those itself when it starts.)
 const COLOR_GROUPS: &[&str] = &[
     "Colors:Button",
     "Colors:Complementary",
@@ -142,7 +143,7 @@ pub fn allowed(file: &str, group: &str, key: &str) -> bool {
     }
     match (file, group) {
         ("kdeglobals", "General") => {
-            ["ColorScheme", "AccentColor", "font", "fixed", "menuFont", "smallestReadableFont", "toolBarFont"].contains(&key)
+            ["ColorScheme", "ColorSchemeHash", "AccentColor", "font", "fixed", "menuFont", "smallestReadableFont", "toolBarFont"].contains(&key)
         }
         ("kdeglobals", "WM") => true,
         ("kdeglobals", "Icons") => key == "Theme",
@@ -209,7 +210,13 @@ pub fn render_ini(keys: &[LoginKey], file: &str) -> String {
 /// (a new colour scheme), other keys one by one.
 pub fn merge(base: Vec<LoginKey>, over: &[LoginKey]) -> Vec<LoginKey> {
     let replaced: Vec<&str> = over.iter().filter(|k| k.group.starts_with("Colors:") || k.group == "WM").map(|k| k.group.as_str()).collect();
-    let mut v: Vec<LoginKey> = base.into_iter().filter(|k| !(k.file == "kdeglobals" && replaced.contains(&k.group.as_str()))).collect();
+    // a new scheme name: the old scheme's hash would tell the greeter its colours are current
+    let new_scheme = over.iter().any(|k| k.group == "General" && k.key == "ColorScheme");
+    let mut v: Vec<LoginKey> = base
+        .into_iter()
+        .filter(|k| !(k.file == "kdeglobals" && replaced.contains(&k.group.as_str())))
+        .filter(|k| !(new_scheme && k.group == "General" && k.key == "ColorSchemeHash"))
+        .collect();
     for o in over {
         match v.iter_mut().find(|k| k.file == o.file && k.group == o.group && k.key == o.key) {
             Some(k) => k.value = o.value.clone(),
@@ -376,6 +383,29 @@ pub fn sddm_theme_installed(root: &Path, theme: &str) -> bool {
     crate::settings::valid_theme_name(theme) && root.join("usr/share/sddm/themes").join(theme).join("metadata.desktop").is_file()
 }
 
+/// The appearance keys of a greeter file that the greeter does not recompute (fonts, scheme
+/// name, icons, style, pointer, Plasma style), one `[group]key=value` line each, sorted. None for
+/// a path that is not a greeter file. See [`greeter_unchanged`].
+pub fn greeter_fingerprint(path: &str, text: &str) -> Option<Vec<String>> {
+    let file = GREETER_FILES.iter().find(|f| [Manager::Sddm, Manager::PlasmaLogin].iter().any(|m| path == format!("{}/.config/{f}", m.home())))?;
+    let mut keys: Vec<String> = filter_ini(file, text)
+        .into_iter()
+        .filter(|k| !(k.group.starts_with("Colors:") || k.group == "WM" || k.key == "ColorSchemeHash"))
+        .map(|k| format!("[{}]{}={}", k.group, k.key, k.value))
+        .collect();
+    keys.sort();
+    Some(keys)
+}
+
+/// Is a greeter file still as Andalus wrote it (`written` = [`greeter_fingerprint`] then)? The
+/// greeter rewrites its own files when it starts: KConfig sorts them, adds keys of its own,
+/// recomputes the colours from the scheme's name and drops keys equal to the look-and-feel
+/// defaults. So it is unchanged when every appearance key now is one Andalus wrote; a new font or
+/// pointer (System Settings' "Apply Plasma settings" ran since) is a change.
+pub fn greeter_unchanged(path: &str, now: &str, written: &[String]) -> bool {
+    greeter_fingerprint(path, now).is_some_and(|n| n.iter().all(|l| written.contains(l)))
+}
+
 /// One file the helper writes (`Some` content) or removes (`None`), with its owner.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileChange {
@@ -531,13 +561,13 @@ mod tests {
         std::fs::write(f, body).unwrap();
     }
 
-    const KDEGLOBALS: &str = "[$Version]\nupdate_info=x\n\n[Colors:Header][Inactive]\nBackgroundNormal=30,30,30\n\n[Colors:Window]\nBackgroundNormal=20,20,20\n\n[General]\nColorScheme=BreezeDark\nfont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nBrowserApplication=brave.desktop\nTerminalApplication=ghostty\n\n[KDE]\nwidgetStyle=Darkly\nLookAndFeelPackage=org.kde.breezedark.desktop\n\n[Icons]\nTheme=klassy-dark\n\n[KFileDialog Settings]\nRecent Files=/home/x/secret.txt\n";
+    const KDEGLOBALS: &str = "[$Version]\nupdate_info=x\n\n[Colors:Header][Inactive]\nBackgroundNormal=30,30,30\n\n[Colors:Window]\nBackgroundNormal=20,20,20\n\n[General]\nColorScheme=BreezeDark\nColorSchemeHash=abc\nfont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nBrowserApplication=brave.desktop\nTerminalApplication=ghostty\n\n[KDE]\nwidgetStyle=Darkly\nLookAndFeelPackage=org.kde.breezedark.desktop\n\n[Icons]\nTheme=klassy-dark\n\n[KFileDialog Settings]\nRecent Files=/home/x/secret.txt\n";
 
     #[test]
     fn only_appearance_keys_reach_the_greeter() {
         let k = filter_ini("kdeglobals", KDEGLOBALS);
         let names: Vec<String> = k.iter().map(|k| format!("{}/{}", k.group, k.key)).collect();
-        assert_eq!(names, ["Colors:Header][Inactive/BackgroundNormal", "Colors:Window/BackgroundNormal", "General/ColorScheme", "General/font", "KDE/widgetStyle", "Icons/Theme"]);
+        assert_eq!(names, ["Colors:Header][Inactive/BackgroundNormal", "Colors:Window/BackgroundNormal", "General/ColorScheme", "General/ColorSchemeHash", "General/font", "KDE/widgetStyle", "Icons/Theme"]);
         assert!(!allowed("kdeglobals", "General", "TerminalApplication") && !allowed("kdeglobals", "KFileDialog Settings", "Recent Files"));
         assert!(!allowed("kwinrc", "Plugins", "x") && !allowed("kcminputrc", "Keyboard", "NumLock") && !allowed("kdeglobals", "General", "font[$e]"));
         assert!(!valid_value("a\nb") && !valid_value("[General]") && valid_value("Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"));
@@ -554,6 +584,7 @@ mod tests {
         assert_eq!(get(&m, "kdeglobals", "Colors:Window", "BackgroundNormal"), None, "the old scheme's colours are gone");
         assert_eq!(get(&m, "kdeglobals", "Colors:Header][Inactive", "BackgroundNormal"), Some("30,30,30"), "a group the new scheme lacks stays");
         assert_eq!(get(&m, "kdeglobals", "General", "ColorScheme"), Some("Nord"));
+        assert_eq!(get(&m, "kdeglobals", "General", "ColorSchemeHash"), None, "the old scheme's hash goes with it");
         assert_eq!(get(&m, "kcminputrc", "Mouse", "cursorTheme"), Some("Bibata-Modern-Classic"));
         assert_eq!(get(&m, "kdeglobals", "General", "font"), Some("Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"));
     }
@@ -629,6 +660,20 @@ mod tests {
         assert_eq!(plymouth_current(&r).as_deref(), Some("cachyos"));
         put(&r, "/usr/share/plymouth/themes/spinner/spinner.plymouth", "x");
         assert!(plymouth_theme_installed(&r, "spinner") && !plymouth_theme_installed(&r, "bgrt") && !plymouth_theme_installed(&r, "../x"));
+    }
+
+    #[test]
+    fn the_greeter_may_add_its_own_keys() {
+        let p = "/var/lib/plasmalogin/.config/kdeglobals";
+        let ours = render_ini(&filter_ini("kdeglobals", KDEGLOBALS), "kdeglobals");
+        let written = greeter_fingerprint(p, &ours).unwrap();
+        // KConfig's rewrite: sorted groups and keys, its own keys added, our comment gone, the
+        // colours recomputed, a key equal to the look-and-feel default (the scheme) dropped
+        let rewritten = "[ColorEffects:Disabled]\nColor=56,56,56\n\n[Colors:Header][Inactive]\nBackgroundNormal=30,30,30\n\n[Colors:Window]\nBackgroundNormal=239,240,241\n\n[General]\nColorSchemeHash=abc\nfont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n\n[Icons]\nTheme=klassy-dark\n\n[KDE]\nframeContrast=0.2\nwidgetStyle=Darkly\n";
+        assert!(greeter_unchanged(p, rewritten, &written));
+        assert!(!greeter_unchanged(p, &rewritten.replace("Inter,10", "Hack,10"), &written), "a changed font is a change");
+        assert!(!greeter_unchanged(p, &format!("{rewritten}\n[Icons]\nTheme=Papirus\n"), &written));
+        assert_eq!(greeter_fingerprint("/etc/sddm.conf.d/kde_settings.conf", ""), None);
     }
 
     #[test]
