@@ -45,13 +45,35 @@ pub fn last_profile() -> Option<Profile> {
     if !p.exists() {
         return None;
     }
-    Profile::find(&p.to_string_lossy()).ok()
+    let mut prof = Profile::find(&p.to_string_lossy()).ok()?;
+    if let Ok(cat) = andalus_core::catalog::Catalog::load() {
+        tidy(&mut prof, &cat);
+    }
+    Some(prof)
 }
 
 /// Merge `p` into the remembered profile (apps, presets and tweaks accumulate; a full setup run
 /// replaces it).
 pub fn remember_profile(p: &Profile, replace: bool) {
-    let mut cur = if replace { None } else { last_profile() }.unwrap_or_default();
+    let cat = andalus_core::catalog::Catalog::load().unwrap_or_default();
+    let cur = merge(if replace { None } else { last_profile() }, p, replace, &cat);
+    let d = dir();
+    if std::fs::create_dir_all(&d).is_ok() {
+        let _ = std::fs::write(d.join("last-profile.toml"), cur.to_toml());
+    }
+}
+
+/// The catalog apps whose main package (the first repo or AUR one) is `pkg`.
+fn apps_of_package<'a>(cat: &'a andalus_core::catalog::Catalog, pkg: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+    cat.apps.iter().filter(move |a| a.packages.pacman.first().or(a.packages.aur.first()).is_some_and(|m| m == pkg)).map(|a| a.id.as_str())
+}
+
+/// The remembered profile after a run of `p`. A removed app leaves `apps` and goes to `exclude`
+/// (so a preset no longer brings it back); an app chosen again leaves `exclude` and its packages
+/// leave `remove`. In the end nothing the profile selects is also in its `remove` list, so the
+/// dashboard never plans to remove a chosen app.
+pub fn merge(cur: Option<Profile>, p: &Profile, replace: bool, cat: &andalus_core::catalog::Catalog) -> Profile {
+    let mut cur = cur.unwrap_or_default();
     if replace || cur.name.is_empty() {
         cur = p.clone();
     } else {
@@ -75,6 +97,16 @@ pub fn remember_profile(p: &Profile, replace: bool) {
             if !cur.remove.contains(x) {
                 cur.remove.push(x.clone());
             }
+            // the app it was: out of the selection for good
+            for id in apps_of_package(cat, x) {
+                if p.apps.iter().any(|a| a == id) {
+                    continue;
+                }
+                cur.apps.retain(|a| a != id);
+                if !cur.exclude.iter().any(|e| e == id) {
+                    cur.exclude.push(id.to_string());
+                }
+            }
         }
         cur.replace_defaults |= p.replace_defaults;
         cur.set_defaults |= p.set_defaults;
@@ -85,11 +117,80 @@ pub fn remember_profile(p: &Profile, replace: bool) {
         }
         cur.defaults.extend(p.defaults.iter().map(|(r, a)| (r.clone(), a.clone())));
     }
+    tidy(&mut cur, cat);
     if cur.name.is_empty() {
         cur.name = "Andalus Center".into();
     }
-    let d = dir();
-    if std::fs::create_dir_all(&d).is_ok() {
-        let _ = std::fs::write(d.join("last-profile.toml"), cur.to_toml());
+    cur
+}
+
+/// What the profile selects is never also in its `remove` list (an app installed again after a
+/// removal, or a profile remembered before this rule).
+fn tidy(cur: &mut Profile, cat: &andalus_core::catalog::Catalog) {
+    if let Ok(sel) = cur.selected_apps(cat) {
+        let chosen: std::collections::BTreeSet<&String> =
+            sel.iter().filter_map(|id| cat.app(id)).flat_map(|a| a.packages.pacman.iter().chain(&a.packages.aur)).collect();
+        cur.remove.retain(|r| !chosen.contains(r));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use andalus_core::catalog::Catalog;
+
+    const CAT: &str = r#"
+[[category]]
+id = "x"
+name = "X"
+[[app]]
+id = "ark"
+name = "Ark"
+description = "d"
+category = "x"
+source = "repo"
+packages.pacman = ["ark"]
+recommended = true
+[[app]]
+id = "vlc"
+name = "VLC"
+description = "d"
+category = "x"
+source = "repo"
+packages.pacman = ["vlc", "vlc-plugins-all"]
+recommended = true
+[[preset]]
+id = "essentials"
+name = "E"
+apps = ["ark", "vlc"]
+"#;
+
+    fn base() -> Profile {
+        Profile { name: "Andalus Center setup".into(), presets: vec!["essentials".into()], replace_defaults: true, ..Default::default() }
+    }
+
+    #[test]
+    fn a_removed_app_leaves_the_selection_and_comes_back_when_installed_again() {
+        let cat = Catalog::parse(CAT).unwrap();
+        // the control center removes Ark
+        let rm = Profile { name: "Apps".into(), remove: vec!["ark".into()], ..Default::default() };
+        let cur = merge(Some(base()), &rm, false, &cat);
+        assert_eq!(cur.remove, ["ark"]);
+        assert_eq!(cur.exclude, ["ark"]);
+        let sel = cur.selected_apps(&cat).unwrap();
+        assert!(!sel.contains("ark"), "no drift: the dashboard does not plan 'remove ark' while Ark is chosen");
+        // ... and installs it again: chosen, not excluded, not removed
+        let add = Profile { name: "Apps".into(), apps: vec!["ark".into()], ..Default::default() };
+        let cur = merge(Some(cur), &add, false, &cat);
+        assert!(cur.selected_apps(&cat).unwrap().contains("ark"));
+        assert!(cur.exclude.is_empty() && cur.remove.is_empty(), "{cur:?}");
+    }
+
+    #[test]
+    fn an_old_profile_with_a_chosen_app_in_remove_is_repaired() {
+        let cat = Catalog::parse(CAT).unwrap();
+        let old = Profile { remove: vec!["ark".into(), "kate".into()], ..base() };
+        let cur = merge(Some(old), &Profile { name: "x".into(), tweaks: vec!["t".into()], ..Default::default() }, false, &cat);
+        assert_eq!(cur.remove, ["kate"], "a package of a chosen app is never in remove");
     }
 }
