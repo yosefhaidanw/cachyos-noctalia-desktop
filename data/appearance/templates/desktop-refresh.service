@@ -1,0 +1,14 @@
+# Andalus (tweak desktop-refresh): "Refresh Desktop" in the Plasma desktop's right-click menu.
+# Runs before Plasma's desktop at every login so its copy of the desktop follows Plasma updates.
+[Unit]
+Description=Andalus: Refresh Desktop in the desktop right-click menu
+Before=plasma-plasmashell.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash %h/.local/share/andalus/desktop-refresh.sh start
+ExecStop=/bin/bash %h/.local/share/andalus/desktop-refresh.sh stop
+
+[Install]
+WantedBy=plasma-workspace.target
