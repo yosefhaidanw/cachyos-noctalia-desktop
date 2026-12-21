@@ -603,6 +603,16 @@ pub fn task_marker(script: &str) -> PathBuf {
     crate::state::dir().join("tasks").join(format!("{script}.done"))
 }
 
+/// The task can put back what it changed (`--undo`): its script sets `TASK_CAN_UNDO=1` on a line
+/// of its own before it sources lib/common.sh.
+pub fn task_can_undo(script: &str) -> bool {
+    valid_task(script) && std::fs::read_to_string(data::dir().join("tasks").join(script)).is_ok_and(|t| script_can_undo(&t))
+}
+
+fn script_can_undo(text: &str) -> bool {
+    text.lines().take_while(|l| !l.trim_start().starts_with("source ")).any(|l| l.trim() == "TASK_CAN_UNDO=1")
+}
+
 /// Task scripts: a plain file name in data/tasks (no path).
 pub fn valid_task(script: &str) -> bool {
     !script.is_empty() && script.len() <= 64 && script.ends_with(".sh") && script.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) && !script.starts_with('.')
@@ -1460,6 +1470,53 @@ mod tests {
             assert!(!bundle.includes_in(get(id), &t), "andalus-desktop should not include {id}");
         }
         assert!(bundle.included.contains(&"look-icons-andalus".to_string()) && bundle.included.contains(&"kde-desktop-basics".to_string()));
+    }
+
+    #[test]
+    fn task_undo_marker() {
+        assert!(script_can_undo("#!/usr/bin/env bash\n# x\nTASK_CAN_UNDO=1\nsource \"$(dirname \"$0\")/lib/common.sh\"\n"));
+        // only before common.sh is sourced (common.sh reads it), and only as its own line
+        assert!(!script_can_undo("source lib/common.sh\nTASK_CAN_UNDO=1\n"));
+        assert!(!script_can_undo("# TASK_CAN_UNDO=1 is not set here\nsource lib/common.sh\n"));
+        assert!(task_can_undo("window-buttons.sh"));
+        assert!(!task_can_undo("gtk-theme.sh"));
+        assert!(!task_can_undo("../window-buttons.sh"));
+    }
+
+    #[test]
+    fn unified_window_buttons_is_wired() {
+        let t = load().expect("tweaks load");
+        let tw = t.iter().find(|x| x.id == "unified-window-buttons").expect("tweak");
+        assert_eq!(tw.category, "desktop");
+        assert!(tw.actions.iter().any(|a| matches!(a, Action::Task { script } if script == "window-buttons.sh")));
+        assert!(data::dir().join("tasks/window-buttons.sh").is_file());
+        // the task comes after the Klassy keys it reads
+        let last = tw.actions.last().unwrap();
+        assert!(matches!(last, Action::Task { .. }));
+        let kv = |k: &str| tw.actions.iter().find_map(|a| match a {
+            Action::Kconfig { key, value, .. } if key == k => Some(value.clone()),
+            _ => None,
+        });
+        assert_eq!(kv("PercentMaximizedTopBottomMargins").as_deref(), Some("100"));
+        assert_eq!(kv("FullHeightButtonWidthMarginLeft"), kv("FullHeightButtonWidthMarginRight"));
+        // the Andalus title-bar style agrees with it (else each would undo the other)
+        let win11 = t.iter().find(|x| x.id == "look-klassy-win11").expect("look-klassy-win11");
+        for a in &tw.actions {
+            if let Action::Kconfig { file, key, value, .. } = a {
+                if file != "klassy/klassyrc" {
+                    continue;
+                }
+                for b in &win11.actions {
+                    if let Action::Kconfig { file: f2, key: k2, value: v2, .. } = b {
+                        if f2 == file && k2 == key {
+                            assert_eq!(v2, value, "look-klassy-win11 {key}");
+                        }
+                    }
+                }
+            }
+        }
+        let prof = std::fs::read_to_string(data::dir().join("profiles/andalus.toml")).unwrap();
+        assert!(prof.contains("\"unified-window-buttons\""), "recommended: in the Andalus profile");
     }
 
     #[test]

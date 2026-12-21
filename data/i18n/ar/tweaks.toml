@@ -159,3 +159,8 @@ notes = "مطابق لخيار المظهر look-arabic-naskh (يتحقق اخت
 name = "تطبيقات GTK بمظهر سطح المكتب"
 description = "سمة adw-gtk3 الداكنة لتطبيقات GTK 3 و4 (Thunar وLoupe وPapers وغيرها) بألوان سطح المكتب وأزرار نوافذ مربعة بطراز ويندوز."
 notes = "مطابق لخيار المظهر look-gtk-adw-dark (يتحقق اختبار من تطابقهما)."
+
+[tweak.unified-window-buttons]
+name = "أزرار نوافذ موحّدة"
+description = "التصغير والتكبير والإغلاق بالشكل نفسه في كل نافذة: عرض 46 بكسل وارتفاع شريط العنوان، ملاصقة للزاوية، بنفس التمرير والإغلاق الأحمر، وكذلك عند التكبير. تتطابق تطبيقات KDE وGTK 3/4 وlibadwaita، وتنتقل متصفحات Chromium وFirefox وVS Code وVesktop إلى شريط عنوان النظام."
+notes = "يُبقي Klassy ارتفاع شريط العنوان ثابتًا عند التكبير (كان يصغر فقط للنوافذ المكبّرة لحظة إعادة تحميل إعداداته) وعرض كل زر 46 بكسل، ويُولَّد ملف window-controls.css لـ GTK بالمقاس نفسه (data/tasks/window-buttons.sh، ويستعمله أيضًا gtk-apps-match). يحصل Brave وChrome وChromium وEdge على «استخدام شريط عنوان النظام وحدوده» في كل ملف شخصي: المتصفح المفتوح ينتظر حتى يُغلق ثم تُطبَّق الميزة مرة أخرى. ويحصل Firefox وLibreWolf وFloorp وZen وWaterfox على browser.tabs.inTitlebar = 0 في user.js (سطر مُعلَّم)، وVS Code وVSCodium على window.titleBarStyle = native، وVesktop على nativeTitleBar (أعد تشغيلها). أما Discord وClaude وSteam وObsidian فترسم أزرارها بنفسها وليس فيها خيار لشريط عنوان النظام يعمل على Wayland، فتبقى مختلفة. التراجع يعيد كل إعداد كما كان؛ والنسخ الاحتياطية في ‎~/Backups/andalus-window-buttons-<time>/‎."

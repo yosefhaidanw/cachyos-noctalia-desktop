@@ -57,7 +57,7 @@ klassy/klassyrc|Windeco|MatchTitleBarToApplicationColor|true
 klassy/klassyrc|Windeco|WindowCornerRadius|12
 klassy/klassyrc|ButtonSizing|ButtonCornerRadius|Custom
 klassy/klassyrc|ButtonSizing|ButtonCustomCornerRadius|0
-klassy/klassyrc|ButtonSizing|FullHeightButtonWidthMarginLeft|4
+klassy/klassyrc|ButtonSizing|FullHeightButtonWidthMarginLeft|15
 klassy/klassyrc|ButtonSizing|FullHeightButtonWidthMarginRight|15
 klassy/klassyrc|ButtonColors|ButtonBackgroundColorsActive|TitleBarTextNegativeClose
 klassy/klassyrc|ButtonColors|ButtonBackgroundColorsInactive|TitleBarTextNegativeClose
@@ -75,8 +75,8 @@ klassy/klassyrc|ButtonSizing|FullHeightButtonSpacingLeft|0
 klassy/klassyrc|ButtonSizing|FullHeightButtonSpacingRight|0
 klassy/klassyrc|ButtonSizing|LockFullHeightButtonSpacingLeftRight|true
 klassy/klassyrc|ButtonSizing|IntegratedRoundedRectangleBottomPadding|1
-klassy/klassyrc|ButtonColors|ButtonOverrideColorsActiveClose|{\"BackgroundHover\":[\"NegativeFullySaturated\"],\"BackgroundPress\":[\"NegativeSaturated\",80]}
-klassy/klassyrc|ButtonColors|ButtonOverrideColorsInactiveClose|{\"BackgroundHover\":[\"NegativeFullySaturated\"],\"BackgroundPress\":[\"NegativeSaturated\",80]}
+klassy/klassyrc|ButtonColors|ButtonOverrideColorsActiveClose|{\"BackgroundHover\":[196,43,28],\"BackgroundPress\":[178,42,27],\"IconHover\":[255,255,255],\"IconPress\":[255,255,255]}
+klassy/klassyrc|ButtonColors|ButtonOverrideColorsInactiveClose|{\"BackgroundHover\":[196,43,28],\"BackgroundPress\":[178,42,27],\"IconHover\":[255,255,255],\"IconPress\":[255,255,255]}
 klassy/klassyrc|ButtonColors|OnPoorIconContrastActive|Nothing
 klassy/klassyrc|ButtonColors|OnPoorIconContrastInactive|Nothing
 klassy/klassyrc|ButtonBehaviour|ShowOutlineOnHoverActive|false
@@ -88,7 +88,7 @@ klassy/klassyrc|ButtonBehaviour|ShowCloseOutlineOnHoverInactive|false
 klassy/klassyrc|ButtonBehaviour|ShowCloseOutlineOnPressActive|false
 klassy/klassyrc|ButtonBehaviour|ShowCloseOutlineOnPressInactive|false
 klassy/klassyrc|TitleBarSpacing|LockTitleBarLeftRightMargins|false
-klassy/klassyrc|TitleBarSpacing|PercentMaximizedTopBottomMargins|50
+klassy/klassyrc|TitleBarSpacing|PercentMaximizedTopBottomMargins|100
 klassy/klassyrc|WindowOutlineStyle|ColorizeWindowOutlineWithButton|false
 klassy/klassyrc|WindowOutlineStyle|LockWindowOutlineStyleActiveInactive|true
 klassy/klassyrc|WindowOutlineStyle|WindowOutlineStyleActive|WindowOutlineCustomColor

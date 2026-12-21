@@ -9,6 +9,7 @@
 #   --check     read-only: exit 0 = this machine already matches, 1 = the task would change something,
 #               2 = cannot tell. The differences go to stderr.
 #   --dry-run   (tasks that download) say what would be done, change nothing
+#   --undo      (tasks that set TASK_CAN_UNDO=1 before sourcing this) put back what the task changed
 set -euo pipefail
 shopt -s nullglob
 
@@ -23,12 +24,13 @@ fi
 F="$ANDALUS_FILES"; D="$ANDALUS_DATA"
 export ANDALUS_FILES ANDALUS_DATA
 
-CHECK=0; DRY=0
+CHECK=0; DRY=0; UNDO=0
 case "${1:-}" in
   --check) CHECK=1 ;;
   --dry-run) DRY=1 ;;
+  --undo) [ "${TASK_CAN_UNDO:-0}" = 1 ] || { echo "$TASK: no --undo" >&2; exit 2; }; UNDO=1 ;;
   "") ;;
-  *) echo "usage: $TASK.sh [--check|--dry-run]" >&2; exit 2 ;;
+  *) echo "usage: $TASK.sh [--check|--dry-run${TASK_CAN_UNDO:+|--undo}]" >&2; exit 2 ;;
 esac
 [ "$(id -u)" -ne 0 ] || { echo "$TASK: run as the desktop user, not root" >&2; exit 2; }
 [ -n "${HOME:-}" ] && [ -d "$HOME" ] || { echo "$TASK: HOME is not set" >&2; exit 2; }
