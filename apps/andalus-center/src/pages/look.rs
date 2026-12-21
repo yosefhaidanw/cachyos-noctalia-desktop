@@ -548,7 +548,10 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
         head.append(&cb);
         let nl = label(&name, &["choice-name"]);
         nl.set_hexpand(true);
-        nl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        // a long name wraps (never cut); its natural width stays small so four cards fit a line
+        nl.set_wrap(true);
+        nl.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        nl.set_max_width_chars(12);
         head.append(&nl);
         if current.as_deref() == Some(t.id.as_str()) {
             head.append(&widgets::status(tr("look.in_use"), Level::Ok));
@@ -576,7 +579,8 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
             let d = label(desc, &["choice-desc"]);
             d.set_lines(2);
             d.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            d.set_max_width_chars(20);
+            // bounds the natural width only (the line wraps to the card): four cards fit a line
+            d.set_max_width_chars(16);
             text.append(&d);
         }
         let unavailable = matches!(ctx.state(&t.id), TState::Unavailable(_));
@@ -631,7 +635,7 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
     fb.set_max_children_per_line(if wide_grid { 2 } else if n == 3 { 3 } else { 4 });
     let mut child = fb.first_child();
     while let Some(c) = child {
-        c.set_size_request(if wide_grid { 300 } else { 168 }, -1);
+        c.set_size_request(if wide_grid { 300 } else { 150 }, -1);
         child = c.next_sibling();
     }
     let row = gtk::ListBoxRow::new();

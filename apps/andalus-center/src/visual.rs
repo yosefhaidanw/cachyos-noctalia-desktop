@@ -94,6 +94,9 @@ pub fn thumb(t: &Tweak) -> gtk::Widget {
     w.set_vexpand(true);
     w.set_valign(gtk::Align::Center);
     w.set_halign(gtk::Align::Center);
+    if w.has_css_class("tw-on-dark") {
+        holder.add_css_class("on-dark");
+    }
     holder.append(&w);
     // a picture of the desktop: never mirrored
     holder.set_direction(gtk::TextDirection::Ltr);
@@ -201,20 +204,56 @@ fn picture(t: &Tweak) -> Option<gtk::Widget> {
             v.upcast()
         }
         "keyd-win-search" => keys(&["Win"]),
+        // the dark variant's light icons, on dark
         "win11-icons" => {
-            let it = gtk::IconTheme::new();
-            it.set_theme_name(Some("Win11-dark"));
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-            for (name, fb) in preview::ICONS.iter().take(3) {
-                let p = it.lookup_icon(name, fb, 24, 2, gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty());
-                let i = gtk::Image::from_paintable(Some(&p));
-                i.set_pixel_size(24);
-                b.append(&i);
-            }
-            b.upcast()
+            let w = win11_icons();
+            w.add_css_class("tw-on-dark");
+            w
         }
         _ => return None,
     })
+}
+
+/// Three Win11 icons: live when the theme is installed, else cut from its pre-rendered preview
+/// (data/appearance/previews/icons: twelve 32 px icons 10 px apart, at 2×).
+fn win11_icons() -> gtk::Widget {
+    const THEME: &str = "Win11-dark";
+    let installed = crate::lookdata::icon_dirs().iter().any(|d| d.join(THEME).join("index.theme").is_file());
+    if installed {
+        let it = gtk::IconTheme::new();
+        it.set_theme_name(Some(THEME));
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        for (name, fb) in preview::ICONS.iter().take(3) {
+            let p = it.lookup_icon(name, fb, 24, 2, gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty());
+            let i = gtk::Image::from_paintable(Some(&p));
+            i.set_pixel_size(24);
+            b.append(&i);
+        }
+        return b.upcast();
+    }
+    let path = andalus_core::data::dir().join("appearance/previews").join(preview::asset_path("icons", THEME));
+    let Some(a) = std::fs::read(path).ok().and_then(|b| crate::lookdata::decode_webp(&b)) else {
+        let i = gtk::Image::from_icon_name("studio-applications-graphics-symbolic");
+        i.set_pixel_size(24);
+        return i.upcast();
+    };
+    let tex = gdk::MemoryTexture::new(
+        a.width as i32,
+        a.height as i32,
+        if a.alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 },
+        &gtk::glib::Bytes::from(&a.pixels[..]),
+        (a.width * if a.alpha { 4 } else { 3 }) as usize,
+    );
+    // the first three icons: 3 × 84 − 20 px of the 2× image, shown at 1×
+    let snap = gtk::Snapshot::new();
+    let full = gtk::graphene::Rect::new(0.0, 0.0, a.width as f32 / 2.0, a.height as f32 / 2.0);
+    snap.push_clip(&gtk::graphene::Rect::new(0.0, 0.0, 116.0, 32.0));
+    snap.append_texture(&tex, &full);
+    snap.pop();
+    let Some(pt) = snap.to_paintable(Some(&gtk::graphene::Size::new(116.0, 32.0))) else { return gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast() };
+    let pic = gtk::Picture::for_paintable(&pt);
+    pic.set_can_shrink(false);
+    pic.upcast()
 }
 
 fn ink() -> Rgb {
@@ -405,6 +444,7 @@ pub fn facts(t: &Tweak) -> Option<gtk::Box> {
         let l = label(text, &["tw-fact"]);
         if bad {
             l.add_css_class("level-fail");
+            i.add_css_class("level-fail");
         }
         f.append(&l);
         f.set_tooltip_text(tip);

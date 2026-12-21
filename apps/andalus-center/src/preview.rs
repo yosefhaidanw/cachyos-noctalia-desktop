@@ -1,8 +1,11 @@
-//! Previews of look options (docs/14 §7): font specimens, icon grids, a title-bar mock with the
-//! window buttons, colour swatches, cursor samples, a terminal and a translucency sample, and the
-//! small screens of the preset cards. Installed fonts and themes are shown live; others from the
-//! images in data/appearance/previews (made in a VM by scripts/render-look-previews.sh). An option
-//! whose preview kind is unknown simply has none.
+//! Previews of look options (docs/14 §7), drawn as they will look: on the Look page each option is
+//! a card with a "stage" on top (font specimens in the font itself, icon grids, title bars with
+//! their buttons, a window in a colour scheme, pointers at their size, terminals in their theme,
+//! opacity and padding, blur, the minimise animation, login, splash and boot screens, controls in
+//! an application or Plasma style), and each group's row starts with a small picture of the option
+//! in effect. The preset cards' small screens are here too. Installed fonts and themes are shown
+//! live; others from the images in data/appearance/previews (made in a VM by
+//! scripts/render-look-previews.sh). An option whose preview kind is unknown simply has none.
 use crate::lookdata::{CursorImg, LookCtx};
 use adw::prelude::*;
 use andalus_core::tweaks::Tweak;
@@ -1168,7 +1171,7 @@ fn style_look(kind: &str, style: &str, theme: &str) -> StyleLook {
         ("plasma", _, "breeze-dark") => ((c(32, 35, 38), c(41, 44, 48), c(61, 174, 233), c(252, 252, 252)), 4.0),
         ("plasma", _, "klassy-dark") => ((c(30, 31, 34), c(44, 45, 49), c(88, 140, 222), c(232, 232, 232)), 8.0),
         ("plasma", _, _) => ((c(35, 38, 43), c(45, 49, 55), c(42, 130, 218), c(240, 240, 240)), 7.0),
-        (_, "Darkly", _) => ((c(35, 38, 43), c(45, 49, 55), c(42, 130, 218), c(240, 240, 240)), 7.0),
+        (_, "Darkly", _) => ((c(35, 38, 43), c(45, 49, 55), c(42, 130, 218), c(240, 240, 240)), 10.0),
         (_, "Klassy", _) => ((c(30, 31, 34), c(44, 45, 49), c(88, 140, 222), c(232, 232, 232)), 9.0),
         _ => ((c(32, 35, 38), c(41, 44, 48), c(61, 174, 233), c(252, 252, 252)), 3.0),
     };

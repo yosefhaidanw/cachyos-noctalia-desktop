@@ -41,3 +41,6 @@ button.tw-more:hover { color: var(--ink); }
 
 /* ---------- Desktop look: the option in effect, at the start of a group's row ---------- */
 .group-thumb { border-radius: 7px; background-color: var(--subtle); margin: 7px 0; min-width: 64px; min-height: 40px; }
+.tw-facts image.level-fail { color: var(--error-color); }
+/* a picture of something light-on-dark (the dark icon theme): the tile turns dark under it */
+.tw-thumb.on-dark { background-color: #26272b; }
