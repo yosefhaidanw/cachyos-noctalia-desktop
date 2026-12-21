@@ -11,6 +11,7 @@ use gtk::{gdk, glib, graphene, gsk, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Size of the blurred copy (the GPU scales it up; the blur hides the low resolution).
 const BLUR_W: u32 = 320;
@@ -99,6 +100,8 @@ type Shot = (gdk::Texture, f32);
 mod bimp {
     use super::*;
 
+    pub type WidthFn = Rc<dyn Fn(i32)>;
+
     #[derive(Default)]
     pub struct Backdrop {
         pub cur: RefCell<Option<Shot>>,
@@ -109,6 +112,9 @@ mod bimp {
         pub cache: RefCell<HashMap<PathBuf, Shot>>,
         pub ticking: Cell<bool>,
         pub grain: RefCell<Option<gdk::Texture>>,
+        /// called (from idle) when the stage's width changes: the toolbar fits itself to it
+        pub on_width: RefCell<Option<WidthFn>>,
+        pub width: Cell<i32>,
     }
 
     #[glib::object_subclass]
@@ -123,6 +129,16 @@ mod bimp {
     impl WidgetImpl for Backdrop {
         fn snapshot(&self, snap: &gtk::Snapshot) {
             self.obj().draw(snap);
+        }
+
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.parent_size_allocate(width, height, baseline);
+            if self.width.replace(width) != width {
+                if let Some(f) = self.on_width.borrow().clone() {
+                    // not during the allocation itself: the callback changes what is visible
+                    glib::idle_add_local_once(move || f(width));
+                }
+            }
         }
     }
 }
@@ -215,6 +231,11 @@ impl Backdrop {
         });
     }
 
+    /// Call `f` with the stage's width whenever it changes (the screen's width: it fills it).
+    pub fn connect_width(&self, f: impl Fn(i32) + 'static) {
+        self.imp().on_width.replace(Some(Rc::new(f)));
+    }
+
     /// Free GPU memory while hidden.
     pub fn clear(&self) {
         let imp = self.imp();
@@ -242,6 +263,16 @@ fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, 
     }
     let full = graphene::Rect::new(0.0, 0.0, w, h);
     snap.append_color(&gdk::RGBA::new(BASE.0, BASE.1, BASE.2, 1.0), &full);
+    // no picture at all (no wallpaper found): a calm neutral gradient instead of plain black,
+    // a soft light from the top left
+    if prev.is_none() && cur.is_none() {
+        let calm = [
+            gsk::ColorStop::new(0.0, gdk::RGBA::new(0.20, 0.21, 0.24, 1.0)),
+            gsk::ColorStop::new(0.55, gdk::RGBA::new(0.09, 0.095, 0.11, 1.0)),
+            gsk::ColorStop::new(1.0, gdk::RGBA::new(BASE.0, BASE.1, BASE.2, 1.0)),
+        ];
+        snap.append_radial_gradient(&full, &graphene::Point::new(w * 0.3, h * 0.15), w * 0.9, h * 1.1, 0.0, 1.0, &calm);
+    }
     // slightly larger than the screen: the blurred edges never show
     let big = graphene::Rect::new(-w * 0.03, -h * 0.03, w * 1.06, h * 1.06);
     // fading to nothing: the old picture dims out instead of popping

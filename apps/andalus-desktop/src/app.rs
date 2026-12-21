@@ -92,6 +92,18 @@ struct Ui {
     mode_bars: gtk::ToggleButton,
     hint_wall: gtk::Box,
     hint_lay: gtk::Box,
+    /// key hints left out on narrow screens
+    hint_extras: Vec<gtk::Widget>,
+    bar: gtk::Box,
+    brand_word: gtk::Label,
+    brand_studio: gtk::Label,
+    /// the colour swatches: in the toolbar, or in `colors_btn`'s popover on narrow screens
+    swatch_box: gtk::Box,
+    colors_btn: gtk::MenuButton,
+    colors_pop: gtk::Popover,
+    colors_dot: gtk::CssProvider,
+    /// how compact the toolbar is (see `fit`): 0 full, 1 medium, 2 narrow
+    fit_level: std::cell::Cell<u8>,
     filter_buttons: Vec<(String, gtk::ToggleButton)>,
     folders: gtk::DropDown,
     folder_names: RefCell<Vec<String>>,
@@ -148,6 +160,9 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
                        letter-spacing: 0.5px; color: @window_fg_color; }
 .andalus-brand label.studio { font-family: "Inter Display", "Inter", sans-serif; font-size: 10px; font-weight: 700;
                               letter-spacing: 3px; color: alpha(@window_fg_color, 0.55); margin-left: 6px; margin-top: 3px; }
+.andalus-bar.compact button:not(.swatch) { padding: 2px 9px; }
+.andalus-bar .colors-dot { min-width: 18px; min-height: 18px; border-radius: 6px; }
+.andalus-swatches { padding: 6px; }
 .andalus-count { font-size: 13px; color: alpha(@window_fg_color, 0.65); margin: 0 6px; font-feature-settings: "tnum"; }
 "#;
 
@@ -174,11 +189,13 @@ fn icon_button(icon: &str, tip: &str) -> gtk::ToggleButton {
     b
 }
 
-/// A row of key chips and what they do.
-fn hints(keys: &[(&str, &str)]) -> gtk::Box {
+/// A row of key chips and what they do; also the items for the keys in `extra` (left out on
+/// narrow screens).
+fn hints(keys: &[(&str, &str)], extra: &[&str]) -> (gtk::Box, Vec<gtk::Widget>) {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 22);
     row.add_css_class("andalus-hints");
     row.set_halign(gtk::Align::Center);
+    let mut extras = vec![];
     for (k, what) in keys {
         let item = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let kb = gtk::Label::new(Some(k));
@@ -186,8 +203,27 @@ fn hints(keys: &[(&str, &str)]) -> gtk::Box {
         item.append(&kb);
         item.append(&gtk::Label::new(Some(what)));
         row.append(&item);
+        if extra.contains(k) {
+            extras.push(item.upcast());
+        }
     }
-    row
+    (row, extras)
+}
+
+/// Screen widths (logical pixels) below which the toolbar gets more compact: the brand shows
+/// its icon only and the search field is shorter; then the colour swatches go into one button
+/// and the less used key hints are left out. Measured with `render-ui` at 1280, 1366 and 1920.
+const FIT_MEDIUM: i32 = 1760;
+const FIT_NARROW: i32 = 1500;
+
+pub fn fit_level(width: i32) -> u8 {
+    if width >= FIT_MEDIUM {
+        0
+    } else if width >= FIT_NARROW {
+        1
+    } else {
+        2
+    }
 }
 
 fn sep() -> gtk::Separator {
@@ -197,7 +233,8 @@ fn sep() -> gtk::Separator {
 }
 
 impl Ui {
-    fn build(app: &gtk::Application) -> Rc<Ui> {
+    /// `layer`: the real overlay (layer shell); false = a plain window (`render-ui`).
+    fn build(app: &gtk::Application, layer: bool) -> Rc<Ui> {
         let provider = gtk::CssProvider::new();
         provider.load_from_string(CSS);
         gtk::style_context_add_provider_for_display(
@@ -209,14 +246,16 @@ impl Ui {
         let window = gtk::ApplicationWindow::new(app);
         window.add_css_class("andalus");
         window.set_title(Some("Andalus Studio"));
-        window.init_layer_shell();
-        window.set_layer(Layer::Overlay);
-        window.set_namespace(Some("andalus-desktop"));
-        for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
-            window.set_anchor(e, true);
+        if layer {
+            window.init_layer_shell();
+            window.set_layer(Layer::Overlay);
+            window.set_namespace(Some("andalus-desktop"));
+            for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+                window.set_anchor(e, true);
+            }
+            window.set_exclusive_zone(-1);
+            window.set_keyboard_mode(KeyboardMode::Exclusive);
         }
-        window.set_exclusive_zone(-1);
-        window.set_keyboard_mode(KeyboardMode::Exclusive);
 
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.add_css_class("andalus-root");
@@ -238,6 +277,7 @@ impl Ui {
         brand.append(&logo);
         brand.append(&word);
         brand.append(&studio);
+        brand.set_tooltip_text(Some("Andalus Studio"));
         bar.append(&brand);
         bar.append(&sep());
 
@@ -261,6 +301,7 @@ impl Ui {
         wall_tools.append(&fav_b);
         filter_buttons.push(("all".to_string(), all_b.clone()));
         filter_buttons.push(("favorites".to_string(), fav_b));
+        let swatch_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         for (name, hex) in COLORS {
             let b = gtk::ToggleButton::new();
             b.add_css_class("swatch");
@@ -271,9 +312,25 @@ impl Ui {
             p.load_from_string(&format!("button.swatch {{ background-color: {hex}; }}"));
             #[allow(deprecated)]
             b.style_context().add_provider(&p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
-            wall_tools.append(&b);
+            swatch_box.append(&b);
             filter_buttons.push((name.to_string(), b));
         }
+        wall_tools.append(&swatch_box);
+        // narrow screens: the swatches in a popover behind one button showing the colour filter
+        let colors_pop = gtk::Popover::new();
+        colors_pop.add_css_class("andalus-swatches");
+        let colors_btn = gtk::MenuButton::new();
+        let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        dot.add_css_class("colors-dot");
+        let colors_dot = gtk::CssProvider::new();
+        #[allow(deprecated)]
+        dot.style_context().add_provider(&colors_dot, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+        colors_btn.set_child(Some(&dot));
+        colors_btn.set_popover(Some(&colors_pop));
+        colors_btn.set_tooltip_text(Some("Colour (Tab)"));
+        colors_btn.set_focusable(false);
+        colors_btn.set_visible(false);
+        wall_tools.append(&colors_btn);
         wall_tools.append(&sep());
         let folders = gtk::DropDown::from_strings(&["All folders"]);
         folders.set_focusable(false);
@@ -303,11 +360,18 @@ impl Ui {
         title.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let subtitle = gtk::Label::new(None);
         subtitle.add_css_class("andalus-sub");
-        let hint_wall = hints(&[
-            ("← →", "browse"), ("Enter", "apply"), ("Space", "apply, stay open"), ("P", "peek"), ("Tab", "colour"),
-            ("G", "grid"), ("F", "favourite"), ("R", "random"), ("/", "search"), ("S", "settings"), ("Esc", "close"),
-        ]);
-        let hint_lay = hints(&[("← →", "browse"), ("Enter", "apply"), ("Space", "apply and stay"), ("S", "settings"), ("Esc", "close")]);
+        // long texts (the empty state's folder path) wrap instead of running off the screen
+        subtitle.set_wrap(true);
+        subtitle.set_justify(gtk::Justification::Center);
+        subtitle.set_max_width_chars(110);
+        let (hint_wall, hint_extras) = hints(
+            &[
+                ("← →", "browse"), ("Enter", "apply"), ("Space", "apply, stay open"), ("P", "peek"), ("Tab", "colour"),
+                ("G", "grid"), ("F", "favourite"), ("R", "random"), ("/", "search"), ("S", "settings"), ("Esc", "close"),
+            ],
+            &["Tab", "G", "R", "/"],
+        );
+        let (hint_lay, _) = hints(&[("← →", "browse"), ("Enter", "apply"), ("Space", "apply and stay"), ("S", "settings"), ("Esc", "close")], &[]);
         hint_lay.set_visible(false);
         let hint = gtk::Box::new(gtk::Orientation::Vertical, 0);
         hint.append(&hint_wall);
@@ -339,6 +403,15 @@ impl Ui {
             mode_bars,
             hint_wall,
             hint_lay,
+            hint_extras,
+            bar,
+            brand_word: word,
+            brand_studio: studio,
+            swatch_box,
+            colors_btn,
+            colors_pop,
+            colors_dot,
+            fit_level: std::cell::Cell::new(0),
             filter_buttons,
             folders,
             folder_names: RefCell::new(vec![]),
@@ -392,12 +465,23 @@ impl Ui {
             let u = ui.clone();
             let name = name.clone();
             b.connect_toggled(move |b| {
+                if b.is_active() {
+                    u.show_filter_colour(&name);
+                    u.colors_pop.popdown();
+                }
                 if b.is_active() && u.ui.borrow().filter != name {
                     u.ui.borrow_mut().filter = name.clone();
                     u.refilter(true);
                 }
             });
         }
+        // the toolbar fits the screen it is on
+        let w = Rc::downgrade(ui);
+        ui.backdrop.connect_width(move |width| {
+            if let Some(u) = w.upgrade() {
+                u.fit(width);
+            }
+        });
         let u = ui.clone();
         ui.folders.connect_selected_notify(move |d| {
             let names = u.folder_names.borrow().clone();
@@ -582,6 +666,50 @@ impl Ui {
         }
     }
 
+    /// Make the toolbar fit `width` (see `fit_level`): everything at full width; the brand's
+    /// words and some search width go first, then the swatches move into one button and the less
+    /// used key hints are left out.
+    fn fit(&self, width: i32) {
+        let level = fit_level(width);
+        if self.fit_level.replace(level) == level && self.bar.has_css_class("fitted") {
+            return;
+        }
+        self.bar.add_css_class("fitted");
+        self.brand_word.set_visible(level == 0);
+        self.brand_studio.set_visible(level == 0);
+        self.search.set_width_chars(if level == 0 { 16 } else { 10 });
+        if level >= 1 {
+            self.bar.add_css_class("compact");
+        } else {
+            self.bar.remove_css_class("compact");
+        }
+        let in_pop = self.swatch_box.parent().is_some_and(|p| p.is::<gtk::Popover>() || p.ancestor(gtk::Popover::static_type()).is_some());
+        if level == 2 && !in_pop {
+            self.wall_tools.remove(&self.swatch_box);
+            self.colors_pop.set_child(Some(&self.swatch_box));
+        } else if level < 2 && in_pop {
+            self.colors_pop.set_child(None::<&gtk::Widget>);
+            // back in its place: after All and Favorites
+            let after = self.filter_buttons.get(1).map(|(_, b)| b.clone().upcast::<gtk::Widget>());
+            self.wall_tools.insert_child_after(&self.swatch_box, after.as_ref());
+        }
+        self.colors_btn.set_visible(level == 2);
+        for h in &self.hint_extras {
+            h.set_visible(level < 2);
+        }
+        let f = self.ui.borrow().filter.clone();
+        self.show_filter_colour(&f);
+    }
+
+    /// The colour button (narrow screens) shows the colour filter: its colour, or all of them.
+    fn show_filter_colour(&self, filter: &str) {
+        let bg = match COLORS.iter().find(|(n, _)| *n == filter) {
+            Some((_, hex)) => hex.to_string(),
+            None => format!("linear-gradient(135deg, {})", COLORS.iter().map(|(_, h)| *h).collect::<Vec<_>>().join(", ")),
+        };
+        self.colors_dot.load_from_string(&format!(".colors-dot {{ background: {bg}; }}"));
+    }
+
     fn cycle_filter(&self, back: bool) {
         let names: Vec<String> = self.filter_buttons.iter().map(|(n, _)| n.clone()).collect();
         let cur = self.ui.borrow().filter.clone();
@@ -701,6 +829,11 @@ impl Ui {
         self.count.set_text(&if n == 0 { "0".into() } else { format!("{} / {}", i + 1, n) });
         let Some(it) = self.carousel.focused() else {
             let wall_mode = *self.mode.borrow() == Mode::Wallpapers;
+            if wall_mode {
+                // nothing to browse: still the desktop's own wallpaper behind (or the calm
+                // gradient when there is none), never a black screen
+                self.backdrop.show_image(self.bg_wall.borrow().clone());
+            }
             if wall_mode && self.walls.borrow().is_empty() && *self.indexing.borrow() == 0 {
                 // first run, or an empty folder
                 self.title.set_text("No wallpapers yet");
@@ -1300,7 +1433,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         }
         let existing = u2.borrow().clone();
         let ui = existing.unwrap_or_else(|| {
-            let u = Ui::build(app);
+            let u = Ui::build(app, true);
             *u2.borrow_mut() = Some(u.clone());
             u
         });
@@ -1337,6 +1470,61 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         glib::ExitCode::SUCCESS
     });
     app.run_with_args(&argv)
+}
+
+/// (not in --help) The picker drawn at `w`×`h` into a PNG, for checking its layout at different
+/// screen sizes: a plain window instead of the layer-shell overlay, so it also runs on a headless
+/// display (`GDK_BACKEND=broadway`), never over the desktop. Captured once the library is indexed.
+pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String> {
+    let app = gtk::Application::builder().application_id("org.andalus.Desktop.Render").flags(gio::ApplicationFlags::NON_UNIQUE).build();
+    let result: Rc<RefCell<Result<(), String>>> = Rc::new(RefCell::new(Err("not rendered".into())));
+    let r2 = result.clone();
+    app.connect_activate(move |app| {
+        let ui = Ui::build(app, false);
+        ui.window.set_decorated(false);
+        ui.window.set_default_size(w, h);
+        ui.window.set_resizable(false);
+        ui.show(mode);
+        // every tab, as with Noctalia running (the widest toolbar), unless ANDALUS_RENDER_TABS=0
+        if std::env::var("ANDALUS_RENDER_TABS").as_deref() != Ok("0") {
+            ui.mode_lay.set_visible(true);
+            ui.mode_bars.set_visible(true);
+        }
+        let (ui, app, out, r3) = (ui.clone(), app.clone(), out.clone(), r2.clone());
+        let start = std::time::Instant::now();
+        glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
+            let t = start.elapsed().as_millis();
+            if (*ui.indexing.borrow() > 0 || t < 2500) && t < 30_000 {
+                return glib::ControlFlow::Continue;
+            }
+            if std::env::var_os("ANDALUS_DEBUG").is_some() {
+                eprintln!("render-ui: {}x{} mapped={} visible={}", ui.window.width(), ui.window.height(), ui.window.is_mapped(), ui.window.is_visible());
+            }
+            *r3.borrow_mut() = capture(ui.window.upcast_ref(), &out);
+            app.quit();
+            glib::ControlFlow::Break
+        });
+    });
+    app.run_with_args(&[std::env::args().next().unwrap_or_default()]);
+    let r = result.borrow().clone();
+    r
+}
+
+/// The window's own drawing (never the screen) to a PNG.
+fn capture(win: &gtk::Widget, out: &Path) -> Result<(), String> {
+    let (w, h) = (win.width(), win.height());
+    if w <= 0 || h <= 0 {
+        return Err("the window has no size".into());
+    }
+    let paint = gtk::WidgetPaintable::new(Some(win));
+    let snap = gtk::Snapshot::new();
+    paint.snapshot(&snap, w as f64, h as f64);
+    let node = snap.to_node().ok_or("nothing was drawn")?;
+    let r = gtk::gsk::CairoRenderer::new();
+    r.realize_for_display(&win.display()).map_err(|e| e.to_string())?;
+    let tex = r.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
+    r.unrealize();
+    tex.save_to_png(out).map_err(|e| e.to_string())
 }
 
 /// Run the application with explicit arguments (forwarded to the resident instance if any).
