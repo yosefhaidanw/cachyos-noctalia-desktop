@@ -511,7 +511,7 @@ pub fn apply_async(id: String) {
     std::thread::spawn(move || {
         if let Err(e) = apply(&id, false) {
             eprintln!("andalus-desktop: taskbar: {e}");
-            noctalia::notify("dialog-error", "Taskbar not changed", &e);
+            noctalia::notify("dialog-error", crate::i18n::t("Taskbar not changed", "لم يتغيّر شريط المهام"), &e);
         }
     });
 }

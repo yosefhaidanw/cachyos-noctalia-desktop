@@ -20,15 +20,16 @@ use std::time::Duration;
 type Done = Box<dyn FnOnce()>;
 
 /// Every effect; "random" picks one of these each time.
-pub const KINDS: &[(&str, &str)] = &[
-    ("wipe", "Slanted wipe"),
-    ("circle", "Growing circle"),
-    ("blinds", "Slanted blinds"),
-    ("split", "Split open"),
-    ("wave", "Wave"),
-    ("tiles", "Tiles"),
-    ("zoom", "Zoom dissolve"),
-    ("fade", "Fade"),
+/// (id, English name, Arabic name)
+pub const KINDS: &[(&str, &str, &str)] = &[
+    ("wipe", "Slanted wipe", "مسح مائل"),
+    ("circle", "Growing circle", "دائرة تتسع"),
+    ("blinds", "Slanted blinds", "ستائر مائلة"),
+    ("split", "Split open", "انفتاح من الوسط"),
+    ("wave", "Wave", "موجة"),
+    ("tiles", "Tiles", "مربعات"),
+    ("zoom", "Zoom dissolve", "تكبير وذوبان"),
+    ("fade", "Fade", "تلاشٍ"),
 ];
 
 // Timeline (measured with ANDALUS_TRACE=1, which logs frame times):

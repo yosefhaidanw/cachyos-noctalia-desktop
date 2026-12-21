@@ -34,7 +34,7 @@ pub const CSS: &str = r#"
 
 /// Give a built panel the UI language's direction, all the way down (GTK does not pass a
 /// direction on to children added later). Key chips (class "ltr") stay left to right.
-fn set_direction_deep(w: &gtk::Widget) {
+pub fn set_direction_deep(w: &gtk::Widget) {
     if w.has_css_class("ltr") {
         return;
     }

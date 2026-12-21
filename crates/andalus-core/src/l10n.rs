@@ -55,6 +55,32 @@ impl Lang {
     pub const TRANSLATED: &'static [Lang] = &[Lang::Ar];
 }
 
+/// The language of the whole session, as gettext picks it: the messages locale is the first set of
+/// `LC_ALL`, `LC_MESSAGES`, `LANG`; under a real locale (not C/POSIX) the first entry of
+/// `LANGUAGE` (what KDE's System Settings › Language writes) takes precedence. Arabic only when
+/// that says Arabic; English for everything else, including no locale at all.
+pub fn session_lang() -> Lang {
+    session_lang_from(|k| std::env::var(k).ok())
+}
+
+/// [`session_lang`] over any environment (for tests).
+pub fn session_lang_from(get: impl Fn(&str) -> Option<String>) -> Lang {
+    let set = |k: &str| get(k).filter(|v| !v.trim().is_empty());
+    let Some(msgs) = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| set(k)) else { return Lang::En };
+    let base = msgs.split(['.', '@']).next().unwrap_or("");
+    if base == "C" || base == "POSIX" {
+        return Lang::En;
+    }
+    let first = set("LANGUAGE").and_then(|l| l.split(':').find(|x| !x.trim().is_empty()).map(str::to_string));
+    if is_ar_code(first.as_deref().unwrap_or(&msgs)) { Lang::Ar } else { Lang::En }
+}
+
+/// "ar", "ar_EG", "ar_EG.UTF-8", "ar@latin"… but not "arn" (Mapudungun) or "en".
+pub fn is_ar_code(code: &str) -> bool {
+    let c = code.trim();
+    c.strip_prefix("ar").is_some_and(|rest| rest.is_empty() || rest.starts_with(['_', '.', '@', '-']))
+}
+
 /// `kind.id.field` → text, for every file of `data/i18n/<lang>/`.
 pub type Table = HashMap<String, String>;
 
@@ -403,6 +429,28 @@ pub(crate) fn templates_in_sources() -> Vec<(String, String, String)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn session_lang_follows_the_messages_locale() {
+        use super::{session_lang_from, Lang};
+        let env = |pairs: &'static [(&'static str, &'static str)]| move |k: &str| pairs.iter().find(|p| p.0 == k).map(|p| p.1.to_string());
+        assert_eq!(session_lang_from(env(&[])), Lang::En);
+        assert_eq!(session_lang_from(env(&[("LANG", "en_US.UTF-8")])), Lang::En);
+        assert_eq!(session_lang_from(env(&[("LANG", "ar_EG.UTF-8")])), Lang::Ar);
+        assert_eq!(session_lang_from(env(&[("LANG", "en_US.UTF-8"), ("LC_MESSAGES", "ar_SA.UTF-8")])), Lang::Ar);
+        assert_eq!(session_lang_from(env(&[("LANG", "ar_EG.UTF-8"), ("LC_MESSAGES", "en_US.UTF-8")])), Lang::En);
+        assert_eq!(session_lang_from(env(&[("LANG", "ar_EG.UTF-8"), ("LC_ALL", "en_US.UTF-8")])), Lang::En);
+        // formats only (LC_TIME, LC_NUMERIC…) never change the language
+        assert_eq!(session_lang_from(env(&[("LANG", "en_US.UTF-8"), ("LC_TIME", "ar_EG.UTF-8")])), Lang::En);
+        // LANGUAGE: its first entry wins under a real locale, not under C
+        assert_eq!(session_lang_from(env(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "ar:en")])), Lang::Ar);
+        assert_eq!(session_lang_from(env(&[("LANG", "ar_EG.UTF-8"), ("LANGUAGE", "en_US:ar")])), Lang::En);
+        assert_eq!(session_lang_from(env(&[("LANG", "C.UTF-8"), ("LANGUAGE", "ar")])), Lang::En);
+        assert_eq!(session_lang_from(env(&[("LANGUAGE", "ar")])), Lang::En);
+        assert_eq!(session_lang_from(env(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "")])), Lang::En);
+        assert_eq!(session_lang_from(env(&[("LANG", "arn_CL.UTF-8")])), Lang::En);
+        assert_eq!(session_lang_from(env(&[("LANG", "ar")])), Lang::Ar);
+    }
+
     use super::*;
     use crate::catalog::Catalog;
     use std::collections::{BTreeMap, BTreeSet};

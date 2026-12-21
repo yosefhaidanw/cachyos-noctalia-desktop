@@ -121,7 +121,7 @@ pub struct Studio {
 impl Studio {
     pub fn new(app: &adw::Application, args: Args) -> Rc<Studio> {
         let settings = Settings::load();
-        let lang = args.lang.clone().unwrap_or_else(|| settings.language.clone());
+        let lang = args.lang.clone().unwrap_or_else(|| effective_language(&settings.language).to_string());
         apply_language(&lang);
         let win = adw::ApplicationWindow::builder()
             .application(app)
@@ -880,6 +880,16 @@ impl Studio {
         for i in 0..CENTER.len() {
             self.app.set_accels_for_action(&format!("win.goto({i})"), &[&format!("<Ctrl>{}", i + 1)]);
         }
+    }
+}
+
+/// The language the window opens in: the one picked in its menu or on the welcome page, else the
+/// session's (Arabic only when the whole system is Arabic, English otherwise).
+pub fn effective_language(saved: &str) -> &'static str {
+    match saved {
+        "ar" => "ar",
+        "en" => "en",
+        _ => andalus_core::l10n::session_lang().code(),
     }
 }
 
