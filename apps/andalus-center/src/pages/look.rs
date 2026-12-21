@@ -12,7 +12,7 @@
 //! thread (`lookdata::load`).
 use crate::engine::{self, Ctx, Level, TState};
 use crate::i18n::{tr, trf};
-use crate::lookdata::LookCtx;
+use crate::lookdata::{LookCtx, LOGIN_MATCH};
 use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -73,8 +73,6 @@ struct GroupUi {
     reapply: bool,
 }
 
-/// The option that copies the user's look to the login screen: applying it again updates it.
-const LOGIN_MATCH: &str = "look-login-match";
 
 struct Card {
     id: String,
@@ -185,7 +183,8 @@ impl Page {
             for (id, cb) in g.checks.borrow().iter() {
                 cb.set_active(Some(id) == chosen.as_ref());
             }
-            let again = g.reapply && self.center && !self.sel.borrow().contains_key(&g.id) && self.current(&g.id).as_deref() == Some(LOGIN_MATCH);
+            // the login screen copies the look, and the look changed since: offer to copy it again
+            let again = g.reapply && self.center && self.lc.login_outdated && !self.sel.borrow().contains_key(&g.id) && self.current(&g.id).as_deref() == Some(LOGIN_MATCH);
             let sub = self.subtitle(&g.id);
             g.row.set_subtitle(&if again { format!("{sub}\n{}", tr("look.login_again")) } else { sub });
             if let Some(b) = &g.apply {

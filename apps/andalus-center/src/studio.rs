@@ -386,7 +386,7 @@ impl Studio {
         let wizard = self.mode.get() == Mode::Wizard;
         // sidebar
         let brand = adw::WindowTitle::new(tr("app.name"), if wizard { tr("shell.setup") } else { tr("shell.center") });
-        let side_head = adw::HeaderBar::builder().show_end_title_buttons(false).show_start_title_buttons(false).title_widget(&brand).build();
+        let side_head = adw::HeaderBar::builder().title_widget(&brand).build();
         let list = gtk::ListBox::new();
         list.add_css_class("navigation-sidebar");
         list.set_selection_mode(if wizard { gtk::SelectionMode::None } else { gtk::SelectionMode::Single });
@@ -463,7 +463,7 @@ impl Studio {
 
         // content
         let title = adw::WindowTitle::new("", "");
-        let head = adw::HeaderBar::builder().title_widget(&title).show_start_title_buttons(false).build();
+        let head = adw::HeaderBar::builder().title_widget(&title).build();
         head.pack_end(&self.menu());
         let stack = gtk::Stack::new();
         stack.set_transition_duration(150);

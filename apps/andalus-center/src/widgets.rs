@@ -233,11 +233,12 @@ pub fn chips(items: &[String], kind: &str) -> adw::WrapBox {
     for it in items {
         let l = gtk::Label::new(Some(it));
         l.add_css_class("chip");
-        // package names stay in the mono face; names in words (spaces, Arabic) use the UI face
-        if it.contains(' ') || has_arabic(it) {
+        // package names stay in the mono face; names in words (spaces, Arabic, or a list of names:
+        // kind "names") use the UI face
+        if kind == "names" || it.contains(' ') || has_arabic(it) {
             l.add_css_class("chip-text");
         }
-        if !kind.is_empty() {
+        if !kind.is_empty() && kind != "names" {
             l.add_css_class(kind);
         }
         l.set_selectable(true);
@@ -462,6 +463,8 @@ pub fn date(secs: &str) -> String {
         .and_then(|t| glib::DateTime::from_unix_local(t).ok())
         .and_then(|d| d.format("%Y-%m-%d %H:%M").ok())
         .map(|s| s.to_string())
+        // left to right inside Arabic text (else "2026-12-21 11:43" shows as "11:43 21-12-2026")
+        .map(|s| ltr(&s))
         .unwrap_or_else(|| secs.to_string())
 }
 

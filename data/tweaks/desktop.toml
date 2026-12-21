@@ -391,7 +391,7 @@ type = "packages"
 install = ["noto-fonts"]
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "Noto Naskh Arabic" }
 

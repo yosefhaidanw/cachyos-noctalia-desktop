@@ -11,7 +11,7 @@ packages, so you can install either one alone or both.
 
 | App | Package | What it does | Guide |
 |---|---|---|---|
-| **Andalus Center** (مركز أندلس) | `andalus-center` | Sets up a fresh CachyOS or Arch in one go: drivers, apps, gaming, system settings and, if you want, the Andalus desktop. A setup wizard first, a control center afterwards (apps, tweaks, history with undo, profiles, the Fortnite / Easy Anti-Cheat guide). English and Arabic. Also brings the `andalus` command line and the root helper | [`docs/13`](docs/13-andalus-center.md) |
+| **Andalus Center** (مركز أندلس) | `andalus-center` | Sets up a fresh CachyOS or Arch in one go: drivers, apps, gaming, system settings and, if you want, the Andalus desktop. A setup wizard first, a control center afterwards (apps, tweaks, desktop look with presets — Andalus, Windows-like, macOS-like, KDE defaults — previews, the login screen, save / load a look, history with undo, profiles, the Fortnite / Easy Anti-Cheat guide). English and Arabic. Also brings the `andalus` command line and the root helper | [`docs/13`](docs/13-andalus-center.md) |
 | **Andalus Studio** (استوديو أندلس) | `andalus-studio` | Wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia: a slanted wallpaper carousel (Win+Alt+W), eight desktop layouts (Win+Alt+L), six taskbar styles (Win+Alt+B), animated wallpaper transitions, automatic changes. Works without Andalus Center | [`docs/09`](docs/09-andalus-desktop.md) |
 
 The Andalus desktop that Andalus Center sets up uses Andalus Studio, so install both for the full

@@ -275,8 +275,12 @@ choice = "konsole-profile"
 desktops = ["kde"]
 only_if = ["plasma6"]
 when_installed = ["konsole"]
-risk = ["desktop", "file"]
+risk = ["desktop", "file", "package"]
 preview = { kind = "terminal", profile = "Andalus", opacity = "0.90" }
+# the profile's font
+[[tweak.action]]
+type = "packages"
+install = ["ttf-jetbrains-mono-nerd"]
 [[tweak.action]]
 type = "template"
 path = "~/.local/share/konsole/Andalus.colorscheme"

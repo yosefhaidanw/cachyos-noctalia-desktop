@@ -354,6 +354,7 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
     for e in apply::notify_after_undo(&u.user) {
         println!("      · {e}");
     }
+    apply::record_undo(&run, &u.job.run, failures);
     if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
 

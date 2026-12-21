@@ -29,6 +29,9 @@ pub struct GroupRun {
     pub alone: bool,
 }
 
+/// The option that copies the user's look to the login screen: applying it again updates it.
+pub const LOGIN_MATCH: &str = "look-login-match";
+
 pub struct LookCtx {
     pub look: Arc<Look>,
     /// a Plasma 6 session (KDE-only groups are shown)
@@ -50,6 +53,9 @@ pub struct LookCtx {
     pub assets: BTreeMap<String, Asset>,
     /// render every preview live (the preview renderer, where everything is installed)
     pub force_live: bool,
+    /// the login screen copies the desktop look (look-login-match) but no longer matches it:
+    /// "Apply again" is offered
+    pub login_outdated: bool,
 }
 
 /// A decoded preview image (RGBA or RGB, straight alpha).
@@ -129,7 +135,9 @@ pub fn load(look: Arc<Look>, tweaks: Arc<Vec<Tweak>>, sys: Arc<System>) -> Resul
     let dir = andalus_core::data::dir().join("appearance/previews");
     let assets = wanted.into_iter().filter_map(|rel| std::fs::read(dir.join(&rel)).ok().and_then(|b| decode_webp(&b)).map(|a| (rel, a))).collect();
     let force_live = std::env::var_os("ANDALUS_CENTER_LIVE_PREVIEWS").is_some();
-    Ok(LookCtx { look, plasma, currents, fonts, icon_themes, cursors, palettes, runs, current_cursor, assets, force_live })
+    let login_outdated = currents.values().any(|c| c.option.as_deref() == Some(LOGIN_MATCH))
+        && tweaks.iter().find(|t| t.id == LOGIN_MATCH).is_some_and(|t| t.state(&sys) != andalus_core::tweaks::TweakState::Applied);
+    Ok(LookCtx { look, plasma, currents, fonts, icon_themes, cursors, palettes, runs, current_cursor, assets, force_live, login_outdated })
 }
 
 fn font_families() -> BTreeSet<String> {
@@ -318,6 +326,21 @@ fn changed_now(e: &Entry) -> bool {
             let before = e.before.as_deref().map(|b| b.split('|').next().unwrap_or(b).to_string());
             return andalus_core::settings::kread_opt(f, g, k) != before;
         }
+        // the file as it was: there was none, or the run's backup of it
+        "user_file" => {
+            let now = std::fs::read(andalus_core::data::expand(&e.key)).ok();
+            return match &e.before {
+                None => now.is_some(),
+                // the backup Undo would copy back (as apply::undo_user finds it)
+                Some(r) => match std::fs::read(andalus_core::state::dir().join("backups").join(r).join(e.key.trim_start_matches("~/"))) {
+                    Ok(b) => now.as_deref() != Some(b.as_slice()),
+                    Err(_) => true,
+                },
+            };
+        }
+        "plymouth" => {
+            return andalus_core::login::plymouth_current(std::path::Path::new("/")) != e.before;
+        }
         "keyfile" => {
             let f: Vec<&str> = e.key.splitn(3, '|').collect();
             if f.len() != 3 {
@@ -358,6 +381,9 @@ fn group_runs(look: &Look, tweaks: &[Tweak], currents: &BTreeMap<String, Current
     runs.sort();
     runs.dedup();
     runs.reverse();
+    // neither an undo (its root steps are journalled too) nor a run undone already
+    let (undos, undone) = apply::undo_records();
+    runs.retain(|r| !undos.contains(r) && !undone.contains(r));
     let planned = run_tweaks();
     let group_of = |id: &str| tweaks.iter().find(|t| t.id == id).and_then(|t| t.choice.clone());
     let mut out = BTreeMap::new();

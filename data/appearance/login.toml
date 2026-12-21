@@ -164,6 +164,20 @@ type = "plymouth"
 theme = "cachyos"
 
 [[tweak]]
+id = "look-boot-cachyos-anim"
+name = "CachyOS animated"
+description = "The animated CachyOS logo (what newer CachyOS installs start with)."
+category = "look"
+choice = "boot-splash"
+desktops = ["any"]
+only_if = ["plymouth"]
+risk = ["root", "boot"]
+preview = { kind = "boot", theme = "cachyos-bootanimation" }
+[[tweak.action]]
+type = "plymouth"
+theme = "cachyos-bootanimation"
+
+[[tweak]]
 id = "look-boot-spinner"
 name = "Spinner"
 description = "A small spinner on black, nothing else."
