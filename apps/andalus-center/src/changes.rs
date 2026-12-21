@@ -54,7 +54,7 @@ pub fn category_icon(cat: &str) -> &'static str {
         "performance" => "studio-power-profile-performance-symbolic",
         "gaming" => "studio-input-gaming-symbolic",
         "security" => "studio-security-high-symbolic",
-        "devices" | "drivers" | "hardware" => "studio-video-display-symbolic",
+        "devices" | "drivers" | "hardware" => "studio-cpu-symbolic",
         "desktop" => "studio-preferences-desktop-appearance-symbolic",
         "input" => "studio-input-keyboard-symbolic",
         "browser" => "studio-web-browser-symbolic",
@@ -71,9 +71,16 @@ pub fn tweak_icon(ctx: &Ctx, id: &str, size: i32) -> gtk::Widget {
     }
     let name = match id {
         "defaults" => "studio-object-select-symbolic",
-        _ => ctx.tweak(id).map_or("studio-preferences-system-symbolic", |t| category_icon(&t.category)),
+        _ => ctx.tweak(id).map_or("studio-preferences-system-symbolic", crate::visual::icon_of),
     };
     sym_bubble(name)
+}
+
+/// How many settings a plan changes, counted the way Review, the confirm dialog and Done all
+/// count them: one per setting (tweak or app setup, whatever number of steps it has; look parts
+/// included) and one for all the default apps together.
+pub fn settings_count(plan: &andalus_core::plan::Plan) -> usize {
+    plan.tweaks.len() + usize::from(!plan.defaults.is_empty())
 }
 
 /// A symbolic icon on a soft square (a setting), the size of an app icon.
@@ -184,7 +191,7 @@ impl Card {
         // a small natural width: the grid sizes its columns from it, the cards then share the line
         c.set_max_width_chars(22);
         c.set_width_chars(10);
-        c.set_lines(2);
+        c.set_lines(1);
         c.set_ellipsize(gtk::pango::EllipsizeMode::End);
         c.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         c.set_visible(!caption.is_empty());
@@ -217,6 +224,70 @@ impl Card {
         self.caption.set_tooltip_text(Some(s));
         self.caption.set_visible(!s.is_empty());
     }
+}
+
+/// A summary tile: a large icon with its state mark and the name under it (Done's installed
+/// apps: a grid to scan in two seconds, not a wall of descriptions).
+pub fn icon_tile(icon: gtk::Widget, name: &str, mark: Mark, tooltip: Option<&str>) -> gtk::FlowBoxChild {
+    let child = gtk::FlowBoxChild::new();
+    child.set_focusable(false);
+    child.add_css_class("chg-icon-tile");
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let ov = gtk::Overlay::new();
+    ov.set_halign(gtk::Align::Center);
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    holder.set_size_request(48, 48);
+    icon.set_halign(gtk::Align::Center);
+    icon.set_valign(gtk::Align::Center);
+    icon.set_vexpand(true);
+    holder.append(&icon);
+    ov.set_child(Some(&holder));
+    if matches!(mark, Mark::Done | Mark::Same | Mark::Failed | Mark::Remove) {
+        let m = gtk::Stack::new();
+        m.add_css_class("chg-mark");
+        m.add_css_class(&format!("chg-{}", mark.name()));
+        m.set_halign(gtk::Align::End);
+        m.set_valign(gtk::Align::End);
+        let w: gtk::Widget = if mark == Mark::Failed {
+            let bang = gtk::Label::new(Some("!"));
+            bang.add_css_class("chg-bang");
+            bang.upcast()
+        } else {
+            let i = gtk::Image::from_icon_name(if mark == Mark::Remove { "studio-list-remove-symbolic" } else { "studio-object-select-symbolic" });
+            i.set_pixel_size(10);
+            i.upcast()
+        };
+        m.add_child(&w);
+        ov.add_overlay(&m);
+    }
+    v.append(&ov);
+    let t = label(name, &["chg-icon-name"]);
+    t.set_xalign(0.5);
+    t.set_justify(gtk::Justification::Center);
+    t.set_lines(2);
+    t.set_wrap(true);
+    t.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    t.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    t.set_max_width_chars(12);
+    t.set_width_chars(8);
+    v.append(&t);
+    child.set_child(Some(&v));
+    child.set_tooltip_text(Some(tooltip.unwrap_or(name)));
+    child
+}
+
+/// Icon tiles side by side: up to six a line.
+pub fn icon_grid() -> gtk::FlowBox {
+    let f = gtk::FlowBox::new();
+    f.set_selection_mode(gtk::SelectionMode::None);
+    f.set_homogeneous(true);
+    f.set_min_children_per_line(3);
+    f.set_max_children_per_line(6);
+    f.set_column_spacing(8);
+    f.set_row_spacing(8);
+    f.set_valign(gtk::Align::Start);
+    f.add_css_class("chg-grid");
+    f
 }
 
 /// Cards side by side: two to three a line, as wide as the page allows.
@@ -252,6 +323,12 @@ pub fn section(title: &str, count: usize, hint: &str, child: &impl IsA<gtk::Widg
     b.append(&head);
     if !hint.is_empty() {
         b.append(&label(hint, &["chg-hint"]));
+    }
+    // one or two cards are a short list, not a lone card in a three-column grid
+    if let Some(fb) = child.as_ref().downcast_ref::<gtk::FlowBox>() {
+        if (1..=2).contains(&count) && fb.first_child().is_some_and(|c| c.has_css_class("chg-card")) {
+            fb.set_max_children_per_line(1);
+        }
     }
     b.append(child);
     b
@@ -295,9 +372,13 @@ pub fn removed(ctx: &Ctx, plan: &Plan) -> Vec<Removed> {
     v
 }
 
-/// An app's card caption: where it comes from (when not the repositories), else what it is.
+/// An app's card caption, one short line: where it comes from (when not the repositories) and
+/// its category. What it does is the card's tooltip ([`app_tooltip`]).
 pub fn app_caption(ctx: &Ctx, id: &str, via: &str) -> String {
-    let what = ctx.cat.app(id).map(|a| one_line(a.description_in(crate::i18n::lang()))).unwrap_or_default();
+    let what = ctx.cat.app(id).map(|a| {
+        let c = ctx.cat.categories.iter().find(|c| c.id == a.category);
+        widgets::cat_name(&a.category, c.map_or("", |c| c.name_in(crate::i18n::lang())))
+    }).unwrap_or_default();
     let from = match via {
         "aur" => tr("a6.via_aur"),
         "flatpak" => tr("a6.via_flatpak"),
@@ -309,6 +390,11 @@ pub fn app_caption(ctx: &Ctx, id: &str, via: &str) -> String {
         (false, true) => from.to_string(),
         (false, false) => format!("{from} · {what}"),
     }
+}
+
+/// An app's card tooltip: the first sentence of its description.
+pub fn app_tooltip(ctx: &Ctx, id: &str) -> Option<String> {
+    ctx.cat.app(id).map(|a| one_line(a.description_in(crate::i18n::lang()))).filter(|s| !s.is_empty())
 }
 
 /// A setting's one line: what it does, from its description.
@@ -339,9 +425,49 @@ pub struct Report {
 
 /// The first line of an error, short enough to read in a row; the whole text is in the log.
 pub fn short_reason(s: &str) -> String {
+    if let Some(k) = reason_key(s) {
+        return crate::i18n::tr(k).to_string();
+    }
+    let l = raw_reason(s);
+    // Arabic never shows a tool's English line as the reason: the line is in Details
+    if crate::i18n::is_arabic() && !l.is_empty() {
+        return crate::i18n::tr("p6.r_other").to_string();
+    }
+    l
+}
+
+/// The first line of a failure, as the tool wrote it (for tooltips and the log).
+pub fn raw_reason(s: &str) -> String {
     let l = s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     let l = l.trim_start_matches("error: ").trim_start_matches("Error: ");
     if l.chars().count() > 140 { l.chars().take(138).collect::<String>() + "…" } else { l.to_string() }
+}
+
+/// A known failure, in words (string key); None for one we do not recognise.
+pub fn reason_key(s: &str) -> Option<&'static str> {
+    let l = s.to_lowercase();
+    let has = |k: &[&str]| k.iter().any(|k| l.contains(k));
+    Some(if has(&["simulated failure"]) {
+        "p6.r_simulated"
+    } else if has(&["target not found", "could not find", "no such package"]) {
+        "p6.r_not_found"
+    } else if has(&["could not resolve host", "failed to retrieve", "failed to connect", "timed out", "network is unreachable", "download failed"]) {
+        "p6.r_network"
+    } else if has(&["unable to lock database", "db.lck"]) {
+        "p6.r_locked"
+    } else if has(&["not enough free disk space", "no space left"]) {
+        "p6.r_disk"
+    } else if has(&["exists in filesystem", "conflicting files"]) {
+        "p6.r_conflict"
+    } else if has(&["signature", "invalid or corrupted package", "unknown trust"]) {
+        "p6.r_signature"
+    } else if has(&["not authorized", "authentication", "dismissed", "request dismissed", "password"]) {
+        "p6.r_password"
+    } else if has(&["unresolvable", "breaks dependency", "could not satisfy dependencies"]) {
+        "p6.r_deps"
+    } else {
+        return None;
+    })
 }
 
 #[cfg(test)]
@@ -360,7 +486,11 @@ mod tests {
 
     #[test]
     fn short_reason_is_the_first_line() {
-        assert_eq!(short_reason("\nerror: target not found: foo\nmore"), "target not found: foo");
-        assert!(short_reason(&"y".repeat(300)).ends_with('…'));
+        assert_eq!(raw_reason("\nerror: target not found: foo\nmore"), "target not found: foo");
+        assert!(raw_reason(&"y".repeat(300)).ends_with('…'));
+        assert_eq!(reason_key("error: target not found: foo"), Some("p6.r_not_found"));
+        assert_eq!(reason_key("error: failed to retrieve some files"), Some("p6.r_network"));
+        assert_eq!(reason_key("error: failed to commit transaction (conflicting files)\nfoo: /usr/bin/x exists in filesystem"), Some("p6.r_conflict"));
+        assert_eq!(reason_key("something new"), None);
     }
 }

@@ -48,7 +48,6 @@ struct Ui {
     remove: RefCell<BTreeSet<String>>,
     keep: RefCell<BTreeSet<String>>,
     defaults: RefCell<BTreeMap<String, String>>,
-    review: gtk::Button,
     /// "Default apps": the role sets of the selection
     roles_box: gtk::Box,
     /// installed apps the role list will remove (checked rows)
@@ -219,8 +218,10 @@ impl Ui {
             }
             Mode::Center => {
                 let (i, r) = (self.install.borrow().len(), self.remove.borrow().len());
-                self.counter.set_label(&trf("apps.center_counter", &[&i, &(r + rr)]));
-                self.review.set_sensitive(i + r > 0);
+                let t = trf("apps.center_counter", &[&i, &(r + rr)]);
+                self.counter.set_label(&t);
+                // the bottom bar comes with the first change: "2 to install · 1 to remove  [Review]"
+                st.pending_bar((i + r > 0).then_some(t.as_str()), tr("apps.review"));
             }
         }
         self.update_tiles();
@@ -450,7 +451,7 @@ fn cat_icon(id: &str) -> String {
         "office" => "x-office-document",
         "notes" => "document-edit",
         "desktop" => "computer",
-        "archive" => "package-x-generic",
+        "archive" => "archive",
         "media" => "folder-music",
         "production" => "camera-video",
         "graphics" => "applications-graphics",
@@ -458,16 +459,16 @@ fn cat_icon(id: &str) -> String {
         "gaming" => "input-gaming",
         "gaming-tools" => "power-profile-performance",
         "emulators" => "media-optical",
-        "hardware" => "input-mouse",
-        "development" => "applications-utilities",
+        "hardware" => "cpu",
+        "development" => "code",
         "terminal" => "utilities-terminal",
         "system" => "applications-system",
         "security" => "security-high",
         "sync" => "folder-download",
         "fonts" => "font-x-generic",
         "theming" => "preferences-desktop-appearance",
-        "virtualization" => "network-server",
-        "education" => "x-office-address-book",
+        "virtualization" => "vm",
+        "education" => "education",
         "ai" => "applications-science",
         _ => "view-grid",
     };
@@ -487,14 +488,11 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
     body.append(&header_tools(&search));
     *st.search.borrow_mut() = Some(search.clone());
     let counter = label("", &["dim", "numeric"]);
-    let review = widgets::pill_button(tr("apps.review"), true);
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     counter.set_hexpand(true);
     line.append(&counter);
-    if mode == Mode::Center {
-        review.set_sensitive(false);
-        line.append(&review);
-    }
+    // the control center's pending changes and Review are in the bottom bar (Studio::pending_bar)
+    line.set_visible(mode == Mode::Wizard);
     body.append(&line);
     let roles_box = gtk::Box::new(gtk::Orientation::Vertical, 16);
     let empty = label(tr("apps.no_match"), &["dim"]);
@@ -528,13 +526,18 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         let g = widgets::group(&gname, "");
         let gi = groups.len();
         let tile = crate::tiles::Tile::new(&cat_icon(cid), &gname, "");
+        // the short name on the tile; the full one in its tooltip and under the opened heading
+        let full = crate::i18n::try_tr(&format!("catf.{cid}")).filter(|f| *f != gname).map(str::to_string);
+        if let Some(f) = &full {
+            tile.child.set_tooltip_text(Some(f));
+        }
         // an app whose own icon is nowhere on this PC shows its category's (the theme's colour
         // icon, else the tile's symbolic one), never a blank
         let fallback = if !cicon.is_empty() && gtk::gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(cicon)) { cicon.to_string() } else { cat_icon(cid) };
         grid.append(&tile.child);
         tiles.push(tile);
         titles.push(gname.clone());
-        descs.push(crate::i18n::try_tr(&format!("cat.{cid}.d")).unwrap_or("").to_string());
+        descs.push(crate::i18n::try_tr(&format!("cat.{cid}.d")).map(str::to_string).or(full).unwrap_or_default());
         // the alternatives (apps-extra.toml) under their own heading, below the main apps
         let xg = apps.iter().any(|a| a.extra).then(|| widgets::group(tr("apps.alternatives"), tr("apps.alternatives_d")));
         for a in apps {
@@ -588,7 +591,6 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         remove: RefCell::new(BTreeSet::new()),
         keep: RefCell::new(BTreeSet::new()),
         defaults: RefCell::new(BTreeMap::new()),
-        review,
         roles_box,
         role_removals: Cell::new(0),
         empty,
@@ -760,7 +762,7 @@ pub fn center(st: &Rc<Studio>) -> gtk::Widget {
         let w = Rc::downgrade(st);
         let c = ctx.clone();
         let u = Rc::downgrade(&ui);
-        ui.review.connect_clicked(move |_| {
+        st.on_next(move || {
             let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
             let apps: Vec<String> = u.install.borrow().iter().cloned().collect();
             let mut remove = vec![];

@@ -1,6 +1,6 @@
 //! 4. Drivers: chwd (CachyOS's hardware tool) picks the driver profile; microcode; kernel.
 use crate::engine::TState;
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 use crate::studio::Studio;
 use crate::widgets;
 use adw::prelude::*;
@@ -41,24 +41,29 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 
         let g = widgets::group(tr("drv.hardware"), "");
         for gpu in &hw.gpus {
-            let r = widgets::property_row(tr("pre.graphics"), gpu);
-            r.add_prefix(&widgets::sym("studio-video-display-symbolic"));
+            // the marketing name; lspci's whole line in the tooltip
+            let r = widgets::property_row(tr("pre.graphics"), &super::dashinfo::short_gpu(gpu));
+            r.set_tooltip_text(Some(gpu));
+            r.add_prefix(&widgets::sym("studio-gpu-symbolic"));
             g.add(&r);
         }
         let prof = widgets::property_row(tr("drv.profiles"), "");
-        prof.add_prefix(&widgets::sym("studio-package-x-generic-symbolic"));
+        prof.add_prefix(&widgets::sym("studio-layers-symbolic"));
         if !hw.chwd_available {
             prof.set_subtitle(tr("drv.no_chwd"));
         } else if hw.chwd_installed.is_empty() {
             prof.set_subtitle(tr("drv.no_profiles"));
         } else {
-            prof.set_subtitle(&hw.chwd_installed.join(" · "));
+            prof.set_subtitle(&widgets::driver_sets(&hw.chwd_installed));
+            prof.set_tooltip_text(Some(&format!("chwd: {}", hw.chwd_installed.join(", "))));
         }
         g.add(&prof);
         let cpu = widgets::property_row(tr("pre.cpu"), &hw.cpu);
-        cpu.add_prefix(&widgets::sym("studio-computer-symbolic"));
+        cpu.add_prefix(&widgets::sym("studio-cpu-symbolic"));
         if let Some((pkg, ok)) = &hw.microcode {
-            cpu.add_suffix(&if *ok { widgets::status(&trf("drv.microcode_ok", &[pkg]), crate::engine::Level::Ok) } else { widgets::status(&trf("drv.microcode_missing", &[pkg]), crate::engine::Level::Warn) });
+            let s = if *ok { widgets::status(tr("p6.microcode_ok"), crate::engine::Level::Ok) } else { widgets::status(tr("p6.microcode_missing"), crate::engine::Level::Warn) };
+            s.set_tooltip_text(Some(pkg));
+            cpu.add_suffix(&s);
         }
         g.add(&cpu);
         body.append(&g);

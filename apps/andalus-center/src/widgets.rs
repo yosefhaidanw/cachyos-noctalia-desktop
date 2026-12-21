@@ -139,12 +139,32 @@ pub fn banner(text: &str) -> adw::Banner {
     b
 }
 
-/// The column every page uses: centred, at most `PAGE_WIDTH` wide.
-pub const PAGE_WIDTH: i32 = 800;
+/// The column every page uses: centred, at most `PAGE_WIDTH` wide. Text pages and tile-grid pages
+/// share it, so a page's title never jumps sideways when the sidebar switches pages.
+pub const PAGE_WIDTH: i32 = 920;
 
 pub fn clamp(child: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWindow {
-    let clamp = adw::Clamp::builder().maximum_size(width).tightening_threshold(width.min(640)).child(child).build();
+    // no easing below the maximum: the column is the window's width (less the margins) up to
+    // `width`, the same on every page
+    let clamp = adw::Clamp::builder().maximum_size(width).tightening_threshold(width).child(child).build();
     gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).vexpand(true).build()
+}
+
+/// The first descendant (to `depth` levels) with a CSS class.
+pub fn find_class(w: &impl IsA<gtk::Widget>, class: &str, depth: u32) -> Option<gtk::Widget> {
+    let mut c = w.as_ref().first_child();
+    while let Some(ch) = c {
+        if ch.has_css_class(class) {
+            return Some(ch);
+        }
+        if depth > 0 {
+            if let Some(f) = find_class(&ch, class, depth - 1) {
+                return Some(f);
+            }
+        }
+        c = ch.next_sibling();
+    }
+    None
 }
 
 /// A page: scrolled, clamped column with its title and one sentence. Returns (page, body).
@@ -478,6 +498,11 @@ pub fn app_icon(app: &andalus_core::catalog::App, size: i32) -> gtk::Widget {
 
 /// [`app_icon`] with the category icon to fall back on (the catalog's `[[category]] icon`).
 pub fn app_icon_or(app: &andalus_core::catalog::App, fallback: &str, size: i32) -> gtk::Widget {
+    // font packages share one theme icon ("Aa Aa" side by side read like a bug): each gets a
+    // specimen of what it adds instead
+    if let Some(glyph) = font_glyph(app) {
+        return font_bubble(glyph, size);
+    }
     let fb = (!fallback.is_empty() && gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(fallback))).then(|| fallback.to_string());
     match resolve_app_icon(app).or(fb) {
         Some(n) if n.starts_with('/') => {
@@ -492,6 +517,35 @@ pub fn app_icon_or(app: &andalus_core::catalog::App, fallback: &str, size: i32) 
         }
         None => monogram(&app.name, size).upcast(),
     }
+}
+
+/// What a font package's bubble shows: its script or its kind (None: not a font package).
+fn font_glyph(app: &andalus_core::catalog::App) -> Option<&'static str> {
+    let font = app.icon == "preferences-desktop-font" || app.id.starts_with("fonts-") || app.id.starts_with("font-") && app.id != "font-manager";
+    if !font {
+        return None;
+    }
+    Some(match app.id.as_str() {
+        "fonts-core" => "文",
+        "fonts-arabic" | "font-vazirmatn" | "font-amiri" | "font-cairo" | "font-tajawal" => "أب",
+        "fonts-nerd" => "{ }",
+        "fonts-ui" => "Ag",
+        "fonts-ms" => "Wi",
+        _ => "Aa",
+    })
+}
+
+fn font_bubble(glyph: &str, size: i32) -> gtk::Widget {
+    let l = gtk::Label::new(Some(glyph));
+    l.add_css_class("font-bubble");
+    l.set_size_request(size, size);
+    l.set_valign(gtk::Align::Center);
+    l.set_halign(gtk::Align::Center);
+    // the glyph scales with the bubble (32 px card icons, 48 px Done grid)
+    let attrs = gtk::pango::AttrList::new();
+    attrs.insert(gtk::pango::AttrSize::new_size_absolute(size * gtk::pango::SCALE * 2 / 5));
+    l.set_attributes(Some(&attrs));
+    l.upcast()
 }
 
 pub fn monogram(name: &str, size: i32) -> gtk::Label {
@@ -567,6 +621,78 @@ pub fn stats(items: &[(String, &str)]) -> gtk::FlowBox {
         f.append(&child);
     }
     f
+}
+
+/// Regroup a flow box's cards so a line never ends with a lone card: 4 cards go as two pairs
+/// (4 in a line, or 2 + 2), 6 as two threes, 8 as two fours; other counts flow one by one.
+/// `min_w` is one card's smallest width, `gap` the box's column spacing.
+pub fn balance_grid(fb: &gtk::FlowBox, min_w: i32, gap: i32) {
+    let mut cards: Vec<gtk::Widget> = vec![];
+    let mut c = fb.first_child();
+    while let Some(ch) = c {
+        c = ch.next_sibling();
+        if let Some(w) = ch.downcast_ref::<gtk::FlowBoxChild>().and_then(|fc| fc.child()) {
+            if let Some(fc) = ch.downcast_ref::<gtk::FlowBoxChild>() {
+                fc.set_child(None::<&gtk::Widget>);
+            }
+            cards.push(w);
+        }
+        fb.remove(&ch);
+    }
+    let n = cards.len();
+    let g = match n {
+        4 => 2,
+        6 => 3,
+        8 => 4,
+        _ => 1,
+    };
+    for chunk in cards.chunks(g) {
+        let fc = gtk::FlowBoxChild::new();
+        fc.set_focusable(false);
+        if g == 1 {
+            fc.set_child(Some(&chunk[0]));
+            fc.set_size_request(min_w, -1);
+        } else {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, gap);
+            b.set_homogeneous(true);
+            for w in chunk {
+                w.set_hexpand(true);
+                b.append(w);
+            }
+            fc.set_child(Some(&b));
+            fc.set_size_request(min_w * g as i32 + gap * (g as i32 - 1), -1);
+        }
+        fb.append(&fc);
+    }
+    if g > 1 {
+        fb.set_min_children_per_line(1);
+        fb.set_max_children_per_line((n / g) as u32);
+        fb.set_row_spacing(fb.column_spacing());
+    }
+}
+
+/// A chwd driver profile in words: "amd" → "AMD (open source)", "nvidia-open-dkms" → "NVIDIA
+/// (open kernel modules)"; unknown names as they are.
+pub fn driver_set_name(id: &str) -> String {
+    let l = id.to_lowercase();
+    if l.starts_with("nvidia-open") {
+        return crate::i18n::tr("p6.drv_nvidia_open").to_string();
+    }
+    if l.starts_with("nvidia") {
+        return crate::i18n::tr("p6.drv_nvidia").to_string();
+    }
+    for (k, v) in [("amd", "AMD"), ("intel", "Intel"), ("radeon", "AMD"), ("vm", "VM")] {
+        if l == k || l.starts_with(&format!("{k}-")) {
+            return crate::i18n::trf("p6.drv_open", &[&v]);
+        }
+    }
+    ltr(id)
+}
+
+/// The installed driver sets in words, joined.
+pub fn driver_sets(ids: &[String]) -> String {
+    let v: Vec<String> = ids.iter().map(|i| driver_set_name(i)).collect();
+    v.join(if crate::i18n::is_arabic() { "، " } else { ", " })
 }
 
 /// A compact button for the end of a row.

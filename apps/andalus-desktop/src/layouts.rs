@@ -20,6 +20,8 @@ pub struct Layout {
     pub id: String,
     pub name: String,
     pub description: String,
+    /// the description in Arabic (`description_ar`; empty in an older copy of layouts.toml)
+    pub description_ar: String,
     pub icon: String,
     pub plugins: Vec<String>,
     pub raw: Value,
@@ -58,6 +60,7 @@ pub fn load() -> Result<Doc, String> {
             id: s(&l, "id"),
             name: s(&l, "name"),
             description: s(&l, "description"),
+            description_ar: s(&l, "description_ar"),
             icon: s(&l, "icon"),
             plugins: l
                 .get("plugins")

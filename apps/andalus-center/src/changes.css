@@ -1,34 +1,41 @@
 /* The change flow (changes.rs): Review, the confirm dialog, Apply and Done show what a run
    installs, removes and sets as small cards. Ink & Paper: no tint; colour only on the state marks. */
 .chg-section { margin-top: 4px; }
-.chg-head { font-weight: 600; font-size: 11pt; }
+.chg-head { font-weight: 600; font-size: var(--fs-title); }
 .chg-count {
-  font-size: 8.5pt; font-weight: 600;
-  padding: 1px 7px; border-radius: 99px;
+  font-size: var(--fs-caption); font-weight: 600;
+  padding: 1px 7px; border-radius: var(--r-pill);
   background-color: var(--subtle); color: var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
-.chg-hint { color: var(--ink-2); font-size: 9.5pt; }
+.chg-hint { color: var(--ink-2); font-size: var(--fs-meta); }
 flowbox.chg-grid { padding: 1px; }
 flowboxchild.chg-card {
   padding: 9px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background-color: var(--card-bg-color);
   box-shadow: 0 0 0 1px var(--hairline);
 }
-.chg-title { font-weight: 600; font-size: 10pt; }
-.chg-caption { color: var(--ink-2); font-size: 8.5pt; }
+flowboxchild.chg-icon-tile {
+  padding: 12px 6px 10px;
+  border-radius: var(--r-card);
+  background-color: var(--card-bg-color);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.chg-icon-name { font-size: var(--fs-caption); font-weight: 600; }
+.chg-title { font-weight: 600; font-size: var(--fs-body); }
+.chg-caption { color: var(--ink-2); font-size: var(--fs-caption); }
 :dir(rtl) .chg-title, :dir(rtl) .chg-caption { padding-top: 1px; padding-bottom: 1px; }
 .chg-bubble {
   min-width: 32px; min-height: 32px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background-color: var(--tile);
   color: var(--ink);
 }
 /* the state mark: a small round badge on the icon's corner */
 stack.chg-mark {
   min-width: 16px; min-height: 16px;
-  border-radius: 99px;
+  border-radius: var(--r-pill);
   margin: 0 -3px -3px 0;
   background-color: var(--card-bg-color);
   box-shadow: 0 0 0 1.5px var(--card-bg-color);
@@ -48,15 +55,16 @@ flowboxchild.chg-card.chg-remove .chg-title { color: var(--ink-2); }
 
 /* the confirm dialog's summary */
 .chg-confirm { margin-top: 6px; }
-.chg-confirm-line { font-size: 10pt; }
+.chg-confirm-line { font-size: var(--fs-body); }
 .chg-confirm-line image { color: var(--ink-2); }
-.chg-confirm-more { color: var(--ink-2); font-size: 9pt; font-weight: 600; }
+.chg-confirm-more { color: var(--ink-2); font-size: var(--fs-caption); font-weight: 600; }
 
 /* Done: the headline card */
 .chg-hero { padding: 18px 20px; }
-.chg-hero-icon { min-width: 44px; min-height: 44px; border-radius: 99px; }
+.chg-hero-icon { min-width: 44px; min-height: 44px; border-radius: var(--r-pill); }
+.chg-hero-icon.big { min-width: 64px; min-height: 64px; }
 .chg-hero-icon.ok { background-color: alpha(var(--success-color), 0.12); color: var(--success-color); }
 .chg-hero-icon.warn { background-color: alpha(var(--warning-color), 0.13); color: var(--warning-color); }
-.chg-hero-title { font-size: 15pt; font-weight: 700; }
+.chg-hero-title { font-size: var(--fs-section); font-weight: 700; }
 .chg-hero-facts { color: var(--ink-2); }
-.chg-failed-row .subtitle { color: var(--error-color); }
+.chg-failed-row .subtitle { color: var(--ink-2); }

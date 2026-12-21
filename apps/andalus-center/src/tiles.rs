@@ -10,14 +10,14 @@ use gtk::gdk;
 pub fn load_css() {
     let Some(d) = gdk::Display::default() else { return };
     let p = gtk::CssProvider::new();
-    p.load_from_string(concat!(include_str!("tiles.css"), include_str!("center6.css")));
+    p.load_from_string(include_str!("tiles.css"));
     gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 12);
 }
 
 /// The column width of a page with a tile grid: four tiles a line in a wide window.
 const TILE_MIN: i32 = 200;
 
-pub const GRID_PAGE_WIDTH: i32 = 1040;
+pub const GRID_PAGE_WIDTH: i32 = crate::widgets::PAGE_WIDTH;
 
 /// The grid: two to four tiles a line (each at least `TILE_MIN` wide), as the page allows.
 pub fn grid() -> gtk::FlowBox {

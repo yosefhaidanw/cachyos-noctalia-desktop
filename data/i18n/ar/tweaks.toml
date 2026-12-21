@@ -50,7 +50,7 @@ description = "يتوقف CachyOS Hello عن الظهور عند تسجيل ال
 
 # ------------------------------------------------------------------ gaming
 [tweak.ntsync]
-name = "NTSync لـ Wine وProton"
+name = "NTSync: ألعاب ويندوز أسرع عبر Proton"
 description = "تحميل وحدة النواة ntsync عند الإقلاع، لتستخدم ألعاب Wine وProton مزامنة NT من النواة (أسرع وتقطّع أقل)."
 notes = "CachyOS يحمّلها أصلًا (الحزمة cachyos-settings تضع ‎/usr/lib/modules-load.d/ntsync.conf)، فتُعدّ هناك مطبّقة؛ وntsync-autoload (من extra) يفعل الشيء نفسه على Arch العادي. للتحقق: ls /dev/ntsync. ويستخدمها Proton-CachyOS افتراضيًا (PROTON_NO_NTSYNC=1 يعطّلها)."
 

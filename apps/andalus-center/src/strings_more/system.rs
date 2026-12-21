@@ -2,7 +2,7 @@
 //! strings.rs: key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
     // the System page
-    ("sys.sub2", "How this PC runs, stays safe and starts. Each setting says what it changes; what is already in place is marked.", "كيف يعمل هذا الحاسوب ويبقى آمنًا ويبدأ. يوضّح كل إعداد ما يغيّره، وما هو مطبَّق مسبقًا مُعلَّم."),
+    ("sys.sub2", "Speed, safety and start-up. What is already in place is marked.", "السرعة والأمان والإقلاع. ما هو مطبَّق مسبقًا مُعلَّم."),
     ("sys.summary", "{} of {} in place on this PC", "{} من {} مطبَّقة على هذا الحاسوب"),
     // sections (tweak categories by id): a title and a one-line subtitle
     ("tsec.performance", "Power & Performance", "الطاقة والأداء"),
@@ -25,9 +25,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tcat.browser", "Brave browser", "متصفح Brave"),
     ("tcat.drivers", "Drivers", "التعريفات"),
     // the CPU scheduler row (read-only: the choice is CachyOS Kernel Manager's)
-    ("sys.sched", "CPU scheduler (sched-ext)", "مُجدوِل المعالج (sched-ext)"),
-    ("sys.sched_on", "{} is running. Change it in CachyOS Kernel Manager.", "يعمل {} الآن. يمكن تغييره من «مدير النواة» في CachyOS."),
-    ("sys.sched_off", "The kernel's default scheduler is in use. CachyOS Kernel Manager can start a sched-ext scheduler such as scx_lavd or scx_bpfland.", "يُستخدم مُجدوِل النواة الافتراضي. يمكن لـ«مدير النواة» في CachyOS تشغيل مُجدوِل sched-ext مثل scx_lavd أو scx_bpfland عند الحاجة."),
+    ("sys.sched", "CPU scheduler", "مُجدوِل المعالج"),
+    ("sys.sched_on", "{} is running. Change it in Kernel Manager.", "يعمل {} الآن. يمكن تغييره من «مدير النواة»."),
+    ("sys.sched_off", "The standard scheduler is in use. Advanced: pick another one in Kernel Manager.", "يُستخدم المُجدوِل القياسي. متقدّم: اختر مُجدولًا آخر من «مدير النواة»."),
     ("sys.sched_open", "Kernel Manager", "مدير النواة"),
     // why a setting is not available here (tweak conditions, data/tweaks only_if)
     ("cond.not-laptop", "Desktop PCs only: a laptop keeps its balanced profile", "لأجهزة سطح المكتب فقط: يحتفظ الحاسوب المحمول بوضعه المتوازن"),

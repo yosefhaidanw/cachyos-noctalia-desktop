@@ -66,38 +66,38 @@ order = 20
 
 [[category]]
 id = "office"
-name = "Office & Productivity"
+name = "Office"
 icon = "applications-office"
 order = 30
 
 [[category]]
 id = "notes"
-name = "Notes, Tasks & Knowledge"
+name = "Notes & Tasks"
 icon = "accessories-text-editor"
 order = 32
 
 [[category]]
 id = "desktop"
-name = "Desktop Defaults"
+name = "Desktop Basics"
 icon = "preferences-desktop-default-applications"
 order = 35
 description = "Core desktop apps (file manager, terminal, viewers) - the swaps that make a stock CachyOS feel like the reference setup."
 
 [[category]]
 id = "archive"
-name = "Archive Tools"
+name = "Archives"
 icon = "package-x-generic"
 order = 40
 
 [[category]]
 id = "media"
-name = "Media Playback & Music"
+name = "Music & Video"
 icon = "applications-multimedia"
 order = 50
 
 [[category]]
 id = "production"
-name = "Video & Audio Production"
+name = "Media Studio"
 icon = "applications-multimedia"
 order = 55
 
@@ -109,19 +109,19 @@ order = 60
 
 [[category]]
 id = "cad"
-name = "CAD, 3D Printing & Electronics"
+name = "3D & CAD"
 icon = "applications-engineering"
 order = 62
 
 [[category]]
 id = "gaming"
-name = "Gaming - Launchers & Compatibility"
+name = "Game Launchers"
 icon = "applications-games"
 order = 70
 
 [[category]]
 id = "gaming-tools"
-name = "Gaming - Performance & Overlays"
+name = "Game Tools"
 icon = "input-gaming"
 order = 72
 
@@ -133,7 +133,7 @@ order = 74
 
 [[category]]
 id = "hardware"
-name = "Hardware, GPU & Peripherals"
+name = "Hardware"
 icon = "preferences-devices"
 order = 76
 
@@ -145,25 +145,25 @@ order = 80
 
 [[category]]
 id = "terminal"
-name = "Terminal & CLI"
+name = "Terminal"
 icon = "utilities-terminal"
 order = 85
 
 [[category]]
 id = "system"
-name = "System Utilities"
+name = "System Tools"
 icon = "applications-system"
 order = 90
 
 [[category]]
 id = "security"
-name = "Security & Privacy"
+name = "Security"
 icon = "security-high"
 order = 100
 
 [[category]]
 id = "sync"
-name = "Downloads, Sharing & Sync"
+name = "Downloads & Sync"
 icon = "folder-download"
 order = 110
 
@@ -181,13 +181,13 @@ order = 125
 
 [[category]]
 id = "virtualization"
-name = "Virtualization & Remote"
+name = "Virtual Machines"
 icon = "computer"
 order = 130
 
 [[category]]
 id = "education"
-name = "Education & Science"
+name = "Education"
 icon = "applications-education"
 order = 135
 

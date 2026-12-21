@@ -35,7 +35,7 @@ pub const CENTER: &[(&str, &str)] = &[
     ("tweaks", "studio-preferences-system-symbolic"),
     ("center-look", "studio-preferences-desktop-appearance-symbolic"),
     ("history", "studio-document-open-recent-symbolic"),
-    ("profiles", "studio-x-office-address-book-symbolic"),
+    ("profiles", "studio-profile-symbolic"),
     ("eac", "studio-input-gaming-symbolic"),
 ];
 
@@ -647,6 +647,22 @@ impl Studio {
         self.serial.set(n);
         let name = format!("{page}-{n}");
         sh.stack.add_named(&w, Some(&name));
+        // the header bar's title only once the page's own heading has scrolled away (it said
+        // everything twice); pages without a heading keep it
+        sh.title.remove_css_class("title-away");
+        if let Some(sc) = w.downcast_ref::<gtk::ScrolledWindow>() {
+            if crate::widgets::find_class(sc, "page-title", 6).is_some() {
+                sh.title.add_css_class("title-away");
+                let t = sh.title.clone();
+                sc.vadjustment().connect_value_changed(move |a| {
+                    if a.value() > 48.0 {
+                        t.remove_css_class("title-away");
+                    } else {
+                        t.add_css_class("title-away");
+                    }
+                });
+            }
+        }
         // a short crossfade, no slides (calm; nothing to follow with the eyes)
         let tr_kind = if old.is_empty() { gtk::StackTransitionType::None } else { gtk::StackTransitionType::Crossfade };
         sh.stack.set_visible_child_full(&name, tr_kind);
@@ -740,6 +756,28 @@ impl Studio {
     pub fn show_back(&self, on: bool) {
         if let Some(sh) = self.shell.borrow().as_ref() {
             sh.back.set_visible(on);
+        }
+    }
+
+    /// The header bar's title, for a page whose state changes it (Apply → Finished).
+    pub fn set_page_title(&self, t: &str) {
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.title.set_title(t);
+        }
+    }
+
+    /// A control center page's pending changes (Apps): the bottom bar shows what is pending and
+    /// one button, and only while something is pending (`None` hides it). The button runs
+    /// `on_next`.
+    pub fn pending_bar(&self, text: Option<&str>, button: &str) {
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.bar.set_visible(text.is_some());
+            sh.counter.set_label(text.unwrap_or(""));
+            sh.back.set_visible(false);
+            sh.next.set_label(button);
+            sh.next.set_visible(true);
+            sh.next.set_sensitive(true);
+            sh.next.add_css_class("suggested-action");
         }
     }
 
@@ -973,6 +1011,32 @@ thread_local! {
     static STUDIO: RefCell<Option<Rc<Studio>>> = const { RefCell::new(None) };
 }
 
+/// The sidebar's footer: a small "?" that tells, on hover (tooltip) or click (popover), that
+/// Andalus works with the distribution's own tools. Start-aligned, so it sits in the reading
+/// corner in both directions.
+fn foot_help() -> gtk::MenuButton {
+    let text = tr("shell.foot");
+    let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    pop_box.add_css_class("foot-help-pop");
+    let h = crate::widgets::label(tr("p6.foot_head"), &["heading"]);
+    h.set_xalign(0.0);
+    pop_box.append(&h);
+    let l = crate::widgets::label(text, &["dim"]);
+    l.set_wrap(true);
+    l.set_max_width_chars(32);
+    l.set_xalign(0.0);
+    pop_box.append(&l);
+    let pop = gtk::Popover::builder().child(&pop_box).position(gtk::PositionType::Top).build();
+    let b = gtk::MenuButton::builder().icon_name("studio-help-circle-symbolic").popover(&pop).halign(gtk::Align::Start).build();
+    b.add_css_class("flat");
+    b.add_css_class("circular");
+    b.add_css_class("foot-help");
+    // the tooltip names what the button opens; the popover says it
+    b.set_tooltip_text(Some(tr("p6.foot_tip")));
+    b.update_property(&[gtk::accessible::Property::Label(tr("p6.foot_tip")), gtk::accessible::Property::Description(text)]);
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::{buttons_on_start, right_layout};
@@ -1003,29 +1067,4 @@ mod tests {
         assert!(!buttons_on_start("icon:close"));
         assert!(!buttons_on_start(""));
     }
-}
-
-/// The sidebar's footer: a small "?" that tells, on hover (tooltip) or click (popover), that
-/// Andalus works with the distribution's own tools. Start-aligned, so it sits in the reading
-/// corner in both directions.
-fn foot_help() -> gtk::MenuButton {
-    let text = tr("shell.foot");
-    let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    pop_box.add_css_class("foot-help-pop");
-    let h = crate::widgets::label(tr("welcome.t1"), &["heading"]);
-    h.set_xalign(0.0);
-    pop_box.append(&h);
-    let l = crate::widgets::label(text, &["dim"]);
-    l.set_wrap(true);
-    l.set_max_width_chars(32);
-    l.set_xalign(0.0);
-    pop_box.append(&l);
-    let pop = gtk::Popover::builder().child(&pop_box).position(gtk::PositionType::Top).build();
-    let b = gtk::MenuButton::builder().icon_name("studio-help-circle-symbolic").popover(&pop).halign(gtk::Align::Start).build();
-    b.add_css_class("flat");
-    b.add_css_class("circular");
-    b.add_css_class("foot-help");
-    b.set_tooltip_text(Some(text));
-    b.update_property(&[gtk::accessible::Property::Label(tr("welcome.t1")), gtk::accessible::Property::Description(text)]);
-    b
 }

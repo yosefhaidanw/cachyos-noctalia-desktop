@@ -14,7 +14,9 @@ use std::path::Path;
 pub struct Preset {
     pub id: &'static str,
     pub name: &'static str,
+    /// one line under the card (≤ 60 characters), English and Arabic
     pub blurb: &'static str,
+    pub blurb_ar: &'static str,
     /// bar name(s) in `[bar] order` (detects the preset in a config without our markers)
     pub bar: &'static str,
     pub toml: &'static str,
@@ -24,42 +26,48 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         id: "glass-pill",
         name: "Glass Pill",
-        blurb: "A floating glass pill at the bottom; capsules grouped by role; hides until you need it",
+        blurb: "A floating glass pill at the bottom that hides until needed",
+        blurb_ar: "كبسولة زجاجية عائمة في الأسفل تختفي حتى تحتاجها",
         bar: "main",
         toml: include_str!("../../../data/bars/01-glass-pill.toml"),
     },
     Preset {
         id: "islands",
         name: "Islands",
-        blurb: "Glass islands along the bottom: tools and performance · your apps · status, with the clock as an accent pill",
+        blurb: "Glass islands along the bottom: tools, apps and status",
+        blurb_ar: "جزر زجاجية في الأسفل: الأدوات والتطبيقات والحالة",
         bar: "islands",
         toml: include_str!("../../../data/bars/02-islands.toml"),
     },
     Preset {
         id: "centered",
         name: "Centered",
-        blurb: "A full-width bar at the bottom with start and apps in the middle, the Windows 11 way",
+        blurb: "A full-width bottom bar with start and apps in the middle",
+        blurb_ar: "شريط بعرض الشاشة في الأسفل، البدء والتطبيقات في الوسط",
         bar: "centered",
         toml: include_str!("../../../data/bars/03-centered.toml"),
     },
     Preset {
         id: "cupertino",
         name: "Cupertino",
-        blurb: "A slim menu bar on top and a magnifying dock with your pinned and open apps at the bottom, the macOS way",
+        blurb: "A slim menu bar on top and a magnifying dock below",
+        blurb_ar: "شريط قوائم رفيع في الأعلى ورصيف مُكبِّر في الأسفل",
         bar: "menubar",
         toml: include_str!("../../../data/bars/04-cupertino.toml"),
     },
     Preset {
         id: "minimal",
         name: "Minimal",
-        blurb: "A thin solid strip on top: workspaces, the time and a few status icons",
+        blurb: "A thin strip on top: workspaces, time and status icons",
+        blurb_ar: "شريط رفيع في الأعلى: مساحات العمل والوقت والحالة",
         bar: "minimal",
         toml: include_str!("../../../data/bars/05-minimal.toml"),
     },
     Preset {
         id: "side-rail",
         name: "Side Rail",
-        blurb: "A floating vertical glass rail on the left or right edge (taskbar settings); hides until you need it",
+        blurb: "A floating glass rail on a side edge; hides until needed",
+        blurb_ar: "شريط زجاجي عمودي عائم على أحد الجانبين، يختفي حتى تحتاجه",
         bar: "rail",
         toml: include_str!("../../../data/bars/06-side-rail.toml"),
     },
@@ -69,7 +77,7 @@ const BEGIN: &str = "# >>> andalus-desktop taskbar:";
 const END: &str = "# <<< andalus-desktop taskbar";
 
 /// Not listed: no bar at all (the reference shot of scripts/capture-layout-previews.py --bars).
-const NONE: Preset = Preset { id: "none", name: "No taskbar", blurb: "", bar: "", toml: "[bar]\norder = []\n" };
+const NONE: Preset = Preset { id: "none", name: "No taskbar", blurb: "", blurb_ar: "", bar: "", toml: "[bar]\norder = []\n" };
 
 pub fn find(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|p| p.id == id).or((id == NONE.id).then_some(&NONE))

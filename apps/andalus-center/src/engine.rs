@@ -204,19 +204,23 @@ fn preflight(sys: &System, hw: &Hardware, helper: bool) -> Vec<PreCheck> {
     let snapper = sys.installed("snapper");
     let snap_pac = sys.installed("snap-pac");
     let lvl = if fs == "btrfs" && snapper { Level::Ok } else { Level::Warn };
+    // the tools by name when present; a missing one says so in words (no ✓/✗ glyphs: the UI
+    // face drew them like a square-root sign)
     let mut d = vec![if fs.is_empty() { "?".to_string() } else { fs }];
-    d.push(format!("snapper {}", if snapper { "✓" } else { "✗" }));
-    d.push(format!("snap-pac {}", if snap_pac { "✓" } else { "✗" }));
+    for (tool, ok) in [("snapper", snapper), ("snap-pac", snap_pac)] {
+        d.push(if ok { tool.to_string() } else { crate::i18n::trf("p6.tool_missing", &[&tool]) });
+    }
     v.push(PreCheck { key: "pre.snapshots", level: lvl, detail: d.join(" · ") });
     let lvl = if sys.os_id == "cachyos" { Level::Ok } else if sys.is_arch() { Level::Warn } else { Level::Fail };
     v.push(PreCheck { key: "pre.os", level: lvl, detail: format!("{} · {}", sys.os_name, sys.kernel) });
-    let gpu = if hw.gpus.is_empty() { "?".to_string() } else { hw.gpus.join(" · ") };
+    // the cards' marketing names and the driver set in words (lspci's lines: the Drivers page tooltip)
+    let gpu = if hw.gpus.is_empty() { "?".to_string() } else { hw.gpus.iter().map(|g| crate::pages::dashinfo::short_gpu(g)).collect::<Vec<_>>().join(" · ") };
     let chwd = if !hw.chwd_available {
-        "chwd ✗".to_string()
+        crate::i18n::tr("drv.no_chwd").to_string()
     } else if hw.chwd_installed.is_empty() {
-        "chwd: –".to_string()
+        crate::i18n::tr("p6.no_driver_set").to_string()
     } else {
-        format!("chwd: {}", hw.chwd_installed.join(", "))
+        format!("{}: {}", crate::i18n::tr("drv.profiles"), crate::widgets::driver_sets(&hw.chwd_installed))
     };
     v.push(PreCheck { key: "pre.gpu", level: if hw.chwd_available { Level::Ok } else { Level::Warn }, detail: format!("{gpu}\n{chwd}") });
     // the PC's own battery (not a mouse or headset: those have scope "Device"), and no mains power

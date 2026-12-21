@@ -59,6 +59,8 @@ pub struct Work {
     pub late: Vec<LateRemoval>,
     /// things that could not be turned into ops (shown, not done)
     pub notes: Vec<crate::l10n::Text>,
+    /// for each op of `job.ops`, the tweak it comes from (None: packages, snapshot, update)
+    pub op_tweak: Vec<Option<String>>,
 }
 
 pub fn new_run_id() -> String {
@@ -124,6 +126,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     };
     // the same task, key, file, service or firewall rule in two tweaks runs once, the first time
     let mut seen = std::collections::HashSet::new();
+    let mut tagged: Vec<(RootOp, String)> = vec![];
     for tc in &plan.tweaks {
         let Some(t) = all_tweaks.iter().find(|t| t.id == tc.id) else {
             w.notes.push(t!("note_unknown_tweak", "{}: unknown tweak", &tc.id));
@@ -141,6 +144,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 w.user.push(UserStep { tweak: t.id.clone(), action: a.clone(), notify: t.notify.clone() });
                 continue;
             }
+            let before = ops.len();
             match a {
                 Action::Service { unit, state, .. } => ops.push(RootOp::Service { unit: unit.clone(), state: *state }),
                 Action::File { .. } => ops.push(RootOp::TweakFile { tweak: t.id.clone(), index: i }),
@@ -167,6 +171,11 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 Action::Plymouth { theme } => ops.push(RootOp::PlymouthTheme { theme: theme.clone() }),
                 _ => {} // user actions
             }
+            if ops.len() > before {
+                if let Some(o) = ops.last() {
+                    tagged.push((o.clone(), t.id.clone()));
+                }
+            }
         }
     }
     // the role defaults come last, after the desktop tasks (default-apps.sh sets its own choices)
@@ -187,6 +196,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     if !ops.is_empty() {
         ops.insert(0, RootOp::Snapshot { description: format!("andalus: before {}", plan.profile.chars().take(60).collect::<String>()) });
     }
+    w.op_tweak = ops.iter().map(|o| tagged.iter().find(|(x, _)| x == o).map(|(_, t)| t.clone())).collect();
     w.job.ops = ops;
     w
 }
@@ -996,6 +1006,9 @@ value = "Darkly"
         assert_eq!(kinds, ["snapshot", "upgrade", "install", "flatpak", "remove", "tweak_file", "service"], "removals after every installation");
         assert_eq!(w.user.len(), 1, "the KDE key is done as the user");
         assert!(w.job.validate(&tw()).is_ok(), "{:?}", w.job.validate(&tw()));
+        // every op says which setting it belongs to: the service is shown under "K", not as raw text
+        let owners: Vec<Option<&str>> = w.op_tweak.iter().map(Option::as_deref).collect();
+        assert_eq!(owners, [None, None, None, None, None, Some("k"), Some("k")]);
     }
 
     fn change(id: &str, via: &str, items: &[&str]) -> crate::plan::AppChange {

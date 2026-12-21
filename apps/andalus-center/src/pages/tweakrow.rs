@@ -35,7 +35,7 @@ pub fn state_label(s: &TState) -> Option<gtk::Label> {
     match s {
         TState::Applied => Some(widgets::status(tr("tw.applied"), Level::Ok)),
         TState::Needed(_) => None,
-        TState::Unknown(_) => Some(widgets::status(tr("tw.unknown"), Level::Warn)),
+        TState::Unknown(_) => Some(widgets::status(tr("tw.unknown"), Level::Info)),
         TState::NotApplicable(p) => Some(widgets::status(&trf("tw.needs", &[&widgets::ltr(&p.join(", "))]), Level::Info)),
         TState::Unavailable(_) => Some(widgets::status(tr("tw.unavailable"), Level::Info)),
     }
@@ -154,15 +154,16 @@ fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_ch
         meta.set_child_spacing(10);
         meta.set_line_spacing(4);
         meta.set_margin_top(3);
-        if sel.is_some_and(|s| (s.recommended)(&t.id)) {
-            meta.append(&widgets::badge(tr("tiles.recommended"), ""));
-        }
+        // one meta line: the status pill first, then "Recommended", then the neutral facts
         // "not available here" + the reason below, when the tweak's own condition says why
         let reason = if matches!(state, TState::Unavailable(_)) { unavailable_reason(ctx, t) } else { None };
         if reason.is_some() {
             meta.append(&widgets::status(tr("tw.unavailable_here"), Level::Info));
         } else if let Some(l) = state_label(&state) {
             meta.append(&l);
+        }
+        if sel.is_some_and(|s| (s.recommended)(&t.id)) && state != TState::Applied {
+            meta.append(&widgets::badge(tr("tiles.recommended"), ""));
         }
         if let Some(f) = crate::visual::facts(t) {
             meta.append(&f);
@@ -202,6 +203,18 @@ fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_ch
                         cb();
                     }
                 });
+                if fixed {
+                    // done already (or impossible here): no switch that looks "off" — a check for
+                    // applied, nothing when it cannot be done (the meta line says why)
+                    sw.set_visible(false);
+                    if applied {
+                        let ok = gtk::Image::from_icon_name("studio-object-select-symbolic");
+                        ok.add_css_class("tw-applied-check");
+                        ok.set_valign(gtk::Align::Center);
+                        ok.set_tooltip_text(Some(tr("p6.applied_tip")));
+                        h.append(&ok);
+                    }
+                }
                 h.append(&sw);
                 row.set_activatable(!fixed);
                 if tweaks.iter().any(|x| ctx.included_in(&x.id).is_some_and(|b| b.id == t.id)) {

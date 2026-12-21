@@ -114,6 +114,50 @@ fn facts(r: &changes::Report, took: u64) -> String {
     v.join("  ·  ")
 }
 
+/// Done with nothing done: a check, one line, what to do next.
+fn empty_state(st: &Rc<Studio>) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    b.add_css_class("done-empty");
+    b.set_halign(gtk::Align::Center);
+    b.set_margin_top(56);
+    b.set_margin_bottom(12);
+    let ic = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    ic.add_css_class("chg-hero-icon");
+    ic.add_css_class("ok");
+    ic.add_css_class("big");
+    ic.set_halign(gtk::Align::Center);
+    ic.set_vexpand(false);
+    let i = gtk::Image::from_icon_name("studio-object-select-symbolic");
+    i.set_pixel_size(28);
+    i.set_vexpand(true);
+    ic.append(&i);
+    b.append(&ic);
+    let t = widgets::label(tr("done.none"), &["chg-hero-title"]);
+    t.set_xalign(0.5);
+    t.set_justify(gtk::Justification::Center);
+    t.set_accessible_role(gtk::AccessibleRole::Heading);
+    b.append(&t);
+    let d = widgets::label(tr("p6.done_none_d"), &["chg-hero-facts"]);
+    d.set_xalign(0.5);
+    d.set_justify(gtk::Justification::Center);
+    d.set_max_width_chars(48);
+    b.append(&d);
+    if st.mode.get() == Mode::Center {
+        let btn = gtk::Button::with_label(tr("p6.done_to_review"));
+        btn.add_css_class("pill");
+        btn.set_halign(gtk::Align::Center);
+        btn.set_margin_top(6);
+        let w = Rc::downgrade(st);
+        btn.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                st.go("review");
+            }
+        });
+        b.append(&btn);
+    }
+    b
+}
+
 fn card_section(body: &gtk::Box, title: &str, hint: &str, cards: Vec<changes::Card>) {
     if cards.is_empty() {
         return;
@@ -143,8 +187,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     col.set_margin_start(24);
     col.set_margin_end(24);
 
+    // nothing ran (opened directly, or the plan was empty): a quiet note, no empty card
+    if r.is_none() {
+        col.append(&empty_state(st));
+    }
     // the headline: how it went, and the run in one line
     let hero = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    hero.set_visible(r.is_some());
+    hero.set_vexpand(false);
     hero.add_css_class("card");
     hero.add_css_class("chg-hero");
     let ic = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -154,6 +204,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let i = gtk::Image::from_icon_name(if ok { "studio-object-select-symbolic" } else { "studio-dialog-warning-symbolic" });
     i.set_pixel_size(22);
     i.set_vexpand(true);
+    // the icon fills its round tile; the tile itself never stretches the hero
+    ic.set_vexpand(false);
     ic.append(&i);
     hero.append(&ic);
     let words = gtk::Box::new(gtk::Orientation::Vertical, 3);
@@ -197,6 +249,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         for (whats, why, tweak) in &groups {
             let what = whats.join(sep);
             let row = widgets::action_row(&what, &changes::short_reason(why));
+            row.set_tooltip_text(Some(&changes::raw_reason(why)));
             row.set_title_lines(2);
             row.add_css_class("chg-failed-row");
             let icon: gtk::Widget = match (tweak, &ctx) {
@@ -239,17 +292,16 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if let Some(ctx) = &ctx {
         let failed_apps: Vec<changes::Card> = report.apps.iter().filter(|a| a.2 == Mark::Failed).map(|(id, n, _)| changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, tr("a6.st_not_installed"), Mark::Failed)).collect();
         card_section(&col, tr("a6.d_not_installed"), "", failed_apps);
-        let installed: Vec<changes::Card> = report
-            .apps
-            .iter()
-            .filter(|a| matches!(a.2, Mark::Done | Mark::Same))
-            .map(|(id, n, m)| {
-                // the section says it was installed: the card says what the app is
-                let cap = if *m == Mark::Same { tr("a6.st_had").to_string() } else { changes::app_caption(ctx, id, "") };
-                changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, &cap, *m)
-            })
-            .collect();
-        card_section(&col, tr("a6.d_installed"), "", installed);
+        // installed: an icon grid with the state mark; "already installed" says so in the tooltip
+        let installed: Vec<&(String, String, Mark)> = report.apps.iter().filter(|a| matches!(a.2, Mark::Done | Mark::Same)).collect();
+        if !installed.is_empty() {
+            let g = changes::icon_grid();
+            for (id, n, m) in &installed {
+                let tip = if *m == Mark::Same { format!("{n} · {}", tr("a6.st_had")) } else { changes::app_tooltip(ctx, id).map_or(n.clone(), |d| format!("{n} · {d}")) };
+                g.append(&changes::icon_tile(changes::app_icon(ctx, Some(id), n, 48), n, *m, Some(&tip)));
+            }
+            col.append(&changes::section(tr("a6.d_installed"), installed.len(), "", &g));
+        }
         let removed: Vec<changes::Card> = report
             .removed
             .iter()

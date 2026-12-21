@@ -31,7 +31,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("look.bundle_d", "It is chosen on the Desktop step. What you pick here replaces its parts.", "إنه مختار في خطوة سطح المكتب، وما تختاره هنا يحلّ محلّ أجزائه."),
     // groups and options
     ("look.change", "{} → {}", "{} ← {}"),
-    ("look.set_by_hand", "Set by hand: {}", "مضبوط يدويًّا: {}"),
+    ("look.set_by_hand", "Custom: {}", "مخصّص: {}"),
     ("look.unreadable", "Cannot be read here", "تتعذّر قراءته هنا"),
     ("look.apply", "Apply", "تطبيق"),
     ("look.apply_tip", "Review and apply this part", "راجِع هذا الجزء وطبّقه"),
@@ -40,12 +40,11 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("look.history", "History", "السجل"),
     ("look.history_tip", "Changed together with other settings on {}: undo it from History", "تغيّر مع إعدادات أخرى في {}: تراجَع عنه من السجل"),
     ("look.b_andalus", "Andalus", "أندلس"),
-    ("look.b_default", "KDE default", "افتراضي KDE"),
-    ("look.b_community", "Community", "مجتمعي"),
+    ("look.b_default", "Plasma default", "افتراضي Plasma"),
     ("look.preview_later", "Preview after installing", "تظهر المعاينة بعد التثبيت"),
     ("look.preview_none", "No preview", "لا معاينة"),
     ("look.from_wallpaper", "Made from your wallpaper", "تُستخرج من خلفية الشاشة"),
-    ("look.buttons_note", "As on screen: minimise, maximise and close stay on the right with Arabic too.", "كما تظهر على الشاشة: يبقى التصغير والتكبير والإغلاق على اليمين مع العربية أيضًا."),
+    ("look.buttons_note", "Minimise, maximise and close always stay on the right.", "كما تظهر على الشاشة: يبقى التصغير والتكبير والإغلاق على اليمين مع العربية أيضًا."),
     ("look.unavailable", "Not available on this desktop", "غير متاح على سطح المكتب هذا"),
     // Review
     ("rev.look", "Desktop look ({})", "مظهر سطح المكتب ({})"),

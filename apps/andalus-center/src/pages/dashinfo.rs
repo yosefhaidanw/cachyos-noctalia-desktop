@@ -60,6 +60,40 @@ pub struct Health {
     pub disks: Vec<Disk>,
     /// the running kernel when its modules are gone (a newer kernel was installed)
     pub restart: Option<String>,
+    /// when the last full system update started ("YYYY-MM-DD HH:MM", from pacman's log)
+    pub last_update: Option<String>,
+}
+
+/// The last "starting full system upgrade" in pacman's log: its date ("2026-12-20T09:14:03+0100"
+/// → "2026-12-20 09:14:03"). Read-only; the log is read from its end.
+pub fn parse_last_upgrade(log: &str) -> Option<String> {
+    let line = log.lines().rev().find(|l| l.contains("starting full system upgrade"))?;
+    let stamp = line.strip_prefix('[')?.split(']').next()?;
+    let (date, rest) = stamp.split_once('T').or_else(|| stamp.split_once(' '))?;
+    let time: String = rest.chars().take(8).collect();
+    Some(format!("{date} {time}"))
+}
+
+fn last_update() -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open("/var/log/pacman.log").ok()?;
+    // the last 2 MB hold months of updates
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(2 << 20))).ok()?;
+    let mut buf = vec![];
+    f.read_to_end(&mut buf).ok()?;
+    parse_last_upgrade(&String::from_utf8_lossy(&buf))
+}
+
+/// A unit's `systemctl status` (read-only), for the failed-service details.
+pub fn unit_status(unit: &str) -> String {
+    if fake() {
+        return format!("× {unit} - Bluetooth service\n     Loaded: loaded\n     Active: failed (Result: exit-code)\n\n(simulated)");
+    }
+    if !unit.chars().all(|c| c.is_ascii_alphanumeric() || "-_.@:\\".contains(c)) {
+        return String::new();
+    }
+    run("systemctl", &["status", "--no-pager", "--lines=12", "--", unit], 5).map(|(_, o)| o).unwrap_or_default()
 }
 
 /// A command with a deadline: (exit code, stdout). None when it could not run or took too long.
@@ -223,6 +257,7 @@ pub fn health() -> Health {
             failed_units: vec!["bluetooth.service".into()],
             disks: disks(),
             restart: Some("6.18.2-1-cachyos".into()),
+            last_update: gtk::glib::DateTime::now_local().and_then(|d| d.add_days(-9)).ok().and_then(|d| d.format("%Y-%m-%d %H:%M:%S").ok()).map(|s| s.to_string()),
         };
     }
     let (snap, failed) = std::thread::scope(|s| {
@@ -230,7 +265,7 @@ pub fn health() -> Health {
         let b = s.spawn(failed_units);
         (a.join().unwrap_or(Snap::On), b.join().unwrap_or_default())
     });
-    Health { snap, failed_units: failed, disks: disks(), restart: restart_due() }
+    Health { snap, failed_units: failed, disks: disks(), restart: restart_due(), last_update: last_update() }
 }
 
 /// Seconds since boot.
@@ -286,6 +321,13 @@ pub fn short_cpu(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn last_full_upgrade_from_the_log() {
+        let log = "[2026-12-01T10:00:00+0100] [PACMAN] starting full system upgrade\n[2026-12-01T10:01:00+0100] [ALPM] upgraded vlc (1-1 -> 1-2)\n[2026-12-20T09:14:03+0100] [PACMAN] starting full system upgrade\n[2026-12-21T08:00:00+0100] [PACMAN] Running 'pacman -S vlc'\n";
+        assert_eq!(parse_last_upgrade(log).as_deref(), Some("2026-12-20 09:14:03"));
+        assert_eq!(parse_last_upgrade("[2026-12-21T08:00:00+0100] [PACMAN] Running 'pacman -S vlc'"), None);
+    }
 
     #[test]
     fn update_lines_are_parsed() {

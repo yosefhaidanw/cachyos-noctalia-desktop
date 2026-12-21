@@ -10,23 +10,6 @@ use andalus_core::plan::Plan;
 use andalus_core::tweaks::Action;
 use std::rc::Rc;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Files,
-    Services,
-    System,
-    User,
-}
-
-fn kind(a: &Action) -> Kind {
-    match a {
-        Action::File { .. } if a.needs_root() => Kind::Files,
-        Action::Service { user: false, .. } => Kind::Services,
-        _ if !a.needs_root() => Kind::User,
-        _ => Kind::System,
-    }
-}
-
 /// A tweak's name in the current language (`app:<id>` = an app's setup).
 fn tweak_name(ctx: &Ctx, id: &str, en: &str) -> String {
     let lang = crate::i18n::lang();
@@ -41,9 +24,10 @@ fn is_look(ctx: &Ctx, id: &str) -> bool {
     ctx.tweak(id).is_some_and(Ctx::is_look)
 }
 
-/// The plan's tweak actions, sorted into the review groups: (kind, description, tweak name).
-/// Look options are left out: `look_group` lists them.
-fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(Kind, String, String)> {
+/// The plan's settings for "Technical details", one entry per setting (never one per step):
+/// (tweak id, name, what its steps do, needs the password). Look options are left out:
+/// `look_group` lists them.
+fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(String, String, Vec<String>, bool)> {
     let mut v = vec![];
     for tc in plan.tweaks.iter().filter(|tc| !is_look(ctx, &tc.id)) {
         let name = tweak_name(ctx, &tc.id, &tc.name);
@@ -51,11 +35,16 @@ fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(Kind, String, String)> {
             Some(app) => ctx.cat.app(app).map(|a| a.setup.clone()).unwrap_or_default(),
             None => ctx.tweak(&tc.id).map(|t| t.actions.clone()).unwrap_or_default(),
         };
+        let mut ops: Vec<String> = vec![];
         for &i in &tc.actions {
             if let Some(a) = actions.get(i) {
-                v.push((kind(a), tx(&a.text()), name.clone()));
+                let t = tx(&a.text());
+                if !ops.contains(&t) {
+                    ops.push(t);
+                }
             }
         }
+        v.push((tc.id.clone(), name, ops, tc.root));
     }
     v
 }
@@ -265,18 +254,17 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             st.show_next(false);
         }
     } else {
-        // summary; the settings tile counts the rows the lists below show (one per change, plus
-        // one per default app), not the tweaks they come from
+        // summary; the settings tile counts like the confirm dialog and Done (changes::settings_count)
         let set = settings(ctx, plan);
         let look = look_group(ctx, plan);
-        // one per setting (a tweak), default app and look part: what the cards below show
         let tweaks_shown: Vec<&andalus_core::plan::TweakChange> = plan.tweaks.iter().filter(|tc| !is_look(ctx, &tc.id)).collect();
-        let n_settings = plan.tweaks.len() + plan.defaults.len();
+        let n_settings = changes::settings_count(plan);
         let pk_add = plan.pacman.len() + plan.aur.len() + plan.flatpak.len();
+        let set_label = if plan.defaults.is_empty() { tr("rev.s_settings").to_string() } else { format!("{} · {}", tr("rev.s_settings"), tr("p6.incl_defaults")) };
         let row = widgets::stats(&[
             (plan.apps.len().to_string(), tr("rev.s_apps")),
-            (format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")),
-            (n_settings.to_string(), tr("rev.s_settings")),
+            (if plan.remove.is_empty() { format!("+{pk_add}") } else { format!("+{pk_add}  −{}", plan.remove.len()) }, tr("rev.s_packages")),
+            (n_settings.to_string(), &set_label),
             // paru asks again (sudo, in its terminal) for the AUR builds
             ((if plan.paru_asks_password() && !st.ch.borrow().skip_aur {
                 tr("rev.pw_aur")
@@ -316,7 +304,9 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                     Some(t) => trf("rev.app_needed", &[&tx(t)]),
                     None => changes::app_caption(ctx, &a.id, &a.via),
                 };
-                g.append(&changes::Card::new(changes::app_icon(ctx, Some(&a.id), &name, 32), &name, &cap, Mark::None).child);
+                let card = changes::Card::new(changes::app_icon(ctx, Some(&a.id), &name, 32), &name, &cap, Mark::None);
+                card.child.set_tooltip_text(changes::app_tooltip(ctx, &a.id).as_deref());
+                g.append(&card.child);
             }
             body.append(&changes::section(tr("a6.r_install"), plan.apps.len(), "", &g));
         }
@@ -395,28 +385,29 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(crate::i18n::app_name).unwrap_or_else(|| id.clone()), widgets::ltr(url))).collect();
             tech.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "studio-web-browser-symbolic", ""));
         }
-        for (k, title, desc, icon) in [
-            (Kind::Files, "rev.files", "rev.files_d", "studio-text-x-generic-symbolic"),
-            (Kind::Services, "rev.services", "rev.services_d", "studio-system-run-symbolic"),
-            (Kind::System, "rev.system", "rev.system_d", "studio-preferences-system-symbolic"),
-            (Kind::User, "rev.user", "rev.user_d", "studio-user-home-symbolic"),
-        ] {
-            let rows: Vec<(String, String)> = set.iter().filter(|(kk, _, _)| *kk == k).map(|(_, d, n)| (d.clone(), n.clone())).collect();
-            if !rows.is_empty() {
-                let t = match title {
-                    "rev.files" => trf("rev.files", &[&rows.len()]),
-                    "rev.services" => trf("rev.services", &[&rows.len()]),
-                    "rev.system" => trf("rev.system", &[&rows.len()]),
-                    _ => trf("rev.user", &[&rows.len()]),
-                };
-                let d = match desc {
-                    "rev.files_d" => tr("rev.files_d"),
-                    "rev.services_d" => tr("rev.services_d"),
-                    "rev.system_d" => tr("rev.system_d"),
-                    _ => tr("rev.user_d"),
-                };
-                tech.append(&list_group(&t, d, &rows, icon, ""));
+        if !set.is_empty() {
+            // one row per setting with its own icon; its steps (services, files, keys) in the subtitle
+            let g = widgets::group(&trf("p6.tech_settings", &[&set.len()]), tr("p6.tech_settings_d"));
+            for (id, name, ops, root) in &set {
+                let r = widgets::action_row(name, &ops.join("\n"));
+                r.set_subtitle_lines(0);
+                r.add_prefix(&changes::tweak_icon(ctx, id, 32));
+                if *root {
+                    let lock = widgets::sym("studio-system-lock-screen-symbolic");
+                    lock.add_css_class("dim-label");
+                    lock.set_tooltip_text(Some(tr("a6.r_lock")));
+                    r.add_suffix(&lock);
+                }
+                g.add(&r);
             }
+            if !plan.defaults.is_empty() {
+                let lines: Vec<String> = plan.defaults.iter().map(|d| tx(&d.action.text())).collect();
+                let r = widgets::action_row(tr("a6.r_defaults"), &lines.join("\n"));
+                r.set_subtitle_lines(0);
+                r.add_prefix(&changes::tweak_icon(ctx, "defaults", 32));
+                g.add(&r);
+            }
+            tech.append(&g);
         }
         let l = label(&plan.to_string(), &["mono", "plan-text"]);
         l.set_selectable(true);
@@ -480,7 +471,15 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         body.append(&list_group(tr("rev.unknown"), tr("rev.unknown_d"), &rows, "studio-dialog-question-symbolic", "level-info"));
     }
     if !plan.suggestions.is_empty() {
-        let rows: Vec<(String, String)> = plan.suggestions.iter().map(|w| (tx(w), String::new())).collect();
+        // a known suggestion in plain words; the command-level text stays in "as text" below
+        let rows: Vec<(String, String)> = plan
+            .suggestions
+            .iter()
+            .map(|w| match (w.key, w.arg_in(0, crate::i18n::lang())) {
+                ("repo_now", Some(app)) => (trf("p6.repo_now", &[&app]), String::new()),
+                _ => (tx(w), String::new()),
+            })
+            .collect();
         body.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "studio-dialog-information-symbolic", "level-info"));
     }
     if !plan.tweaks_ok.is_empty() || !plan.tweaks_skipped.is_empty() || !plan.tweaks_covered.is_empty() {

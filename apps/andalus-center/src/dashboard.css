@@ -6,38 +6,29 @@
 .dash-head { padding: 16px 14px 16px 18px; }
 .dash-head:dir(rtl) { padding: 16px 18px 16px 14px; }
 .dash-head-icon { min-width: 28px; min-height: 28px; }
-.dash-headline { font-size: 13.5pt; font-weight: 600; }
-.dash-checked { color: var(--ink-3); font-size: 9pt; }
+.dash-headline { font-size: var(--fs-section); font-weight: 600; }
+.dash-checked { color: var(--ink-3); font-size: var(--fs-caption); }
 .dash-status > list.boxed-list.dash-checks {
-  box-shadow: none; border-radius: 0 0 12px 12px; background: none;
+  box-shadow: none; border-radius: 0 0 var(--r-card) var(--r-card); background: none;
   border-top: 1px solid var(--hairline);
 }
-.dash-status > list.boxed-list.dash-checks > row:last-child { border-radius: 0 0 12px 12px; }
-row.dash-detail .title { font-family: "IBM Plex Mono", monospace; font-size: 9.5pt; }
-row.dash-detail .subtitle { font-family: "IBM Plex Mono", monospace; font-size: 9pt; }
+.dash-status > list.boxed-list.dash-checks > row:last-child { border-radius: 0 0 var(--r-card) var(--r-card); }
+row.dash-detail .title { font-family: "IBM Plex Mono", monospace; font-size: var(--fs-meta); }
+row.dash-detail .subtitle { font-family: "IBM Plex Mono", monospace; font-size: var(--fs-caption); }
 
-/* quick actions: quiet buttons, the icon in ink */
-.dash-actions > flowboxchild { padding: 0; margin: 0; }
-button.dash-action {
-  padding: 11px 14px; border-radius: 12px;
-  background-color: var(--surface); color: var(--ink);
-  box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.03);
-}
-button.dash-action:hover { background-color: var(--surface); box-shadow: 0 0 0 1px var(--hairline-strong), 0 2px 6px rgba(0, 0, 0, 0.05); }
-button.dash-action:active { background-color: var(--subtle); }
-.dash-action-icon { color: var(--ink-2); }
-.dash-action-label { font-weight: 500; }
+/* the checks' buttons share one width, so they line up */
+list.dash-checks row button { min-width: 112px; }
 
 /* This PC */
 .dash-pc { padding: 18px 20px; }
-.dash-pc-icon { min-width: 44px; min-height: 44px; border-radius: 12px; background-color: var(--subtle); color: var(--ink-2); }
-.dash-pc-name { font-size: 13.5pt; font-weight: 600; }
-.dash-k { color: var(--ink-3); font-size: 9pt; }
+.dash-pc-icon { min-width: 44px; min-height: 44px; border-radius: var(--r-card); background-color: var(--subtle); color: var(--ink-2); }
+.dash-pc-name { font-size: var(--fs-section); font-weight: 600; }
+.dash-k { color: var(--ink-3); font-size: var(--fs-caption); }
 .dash-v { color: var(--ink); }
 .dash-storage-k { font-weight: 500; }
-.dash-foot { color: var(--ink-3); font-size: 9pt; }
-levelbar.dash-disk > trough { min-height: 8px; padding: 0; border-radius: 999px; background-color: var(--subtle); box-shadow: none; }
-levelbar.dash-disk > trough > block { min-height: 8px; border-radius: 999px; border: none; box-shadow: none; }
+.dash-foot { color: var(--ink-3); font-size: var(--fs-caption); }
+levelbar.dash-disk > trough { min-height: 8px; padding: 0; border-radius: var(--r-pill); background-color: var(--subtle); box-shadow: none; }
+levelbar.dash-disk > trough > block { min-height: 8px; border-radius: var(--r-pill); border: none; box-shadow: none; }
 levelbar.dash-disk > trough > block.filled { background-color: var(--ink); }
 levelbar.dash-disk > trough > block.empty { background: none; }
 levelbar.dash-disk.low > trough > block.filled { background-color: var(--warning-color); }

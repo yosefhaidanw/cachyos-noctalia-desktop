@@ -81,5 +81,5 @@ widget_spacing = 8
 type = "tray"
 drawer = true
 detached_panel = true
-drawer_columns = 4
+drawer_columns = 6   # one row for up to six background apps (4 left a 4 + 1 orphan)
 drawer_item_size = 24
