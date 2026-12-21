@@ -626,6 +626,11 @@ mod tests {
         assert!(ts("network", "check").is_err());
         assert!(ts("../network", "restart").is_err());
         assert!(ts("network", "restart; rm").is_err());
+        // the shared library, script verbs, option-like or odd ids, a script-run package action
+        for (t, a) in [("lib", "restart"), ("network", "detect"), ("network", "-x"), ("network", "--help"), ("Network", "restart"), ("network", "restart\n"), ("network", ""), ("", "restart"), ("network/../wifi", "reload"), ("steam", "install-32bit"), ("thumbnails", "clear")] {
+            assert!(ts(t, a).is_err(), "{t} {a}");
+        }
+        assert!(ts("wifi", "reload").is_ok());
         assert!(RootOp::PlymouthTheme { theme: "-R".into() }.validate(&[]).is_err());
         // restore: the login screen's own files, nothing else
         assert!(RootOp::RestoreFile { run: "1".into(), path: "/var/lib/plasmalogin/.config/kdeglobals".into(), existed: true }.validate(&[]).is_ok());
