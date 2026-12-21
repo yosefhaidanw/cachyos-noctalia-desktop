@@ -68,7 +68,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (ok, title, desc) = match &r {
         Some(s) if s.failed == 0 && s.undo => (true, tr("done.undo_ok").to_string(), trf("done.counts", &[&s.done, &s.skipped, &s.failed])),
         Some(s) if s.failed == 0 => (true, if wizard { tr("done.ok_setup").to_string() } else { tr("done.ok").to_string() }, trf("done.counts", &[&s.done, &s.skipped, &s.failed])),
-        Some(s) => (false, crate::i18n::trn("done.fail", s.failed as usize, &[]), format!("{}\n{}", trf("done.counts", &[&s.done, &s.skipped, &s.failed]), tr("done.fail_d"))),
+        Some(s) => (false, crate::i18n::trn("done.fail", s.failed, &[]), format!("{}\n{}", trf("done.counts", &[&s.done, &s.skipped, &s.failed]), tr("done.fail_d"))),
         None => (true, tr("done.none").to_string(), String::new()),
     };
     let page = adw::StatusPage::builder()

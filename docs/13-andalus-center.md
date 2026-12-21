@@ -145,6 +145,12 @@ its gaming apps and settings (Gaming), its system settings (System), the full An
 (Desktop). The switch shows on when everything it stands for is chosen or already done.
 `andalus-center --preset andalus` turns it on everywhere.
 
+### When the data cannot be loaded
+
+Every page waits for the same data (catalog, tweaks, this PC's state). If it cannot be loaded,
+each page that waits shows the error and a **Retry** button instead of a spinner that never ends;
+Retry loads it again. An Apply that was waiting stops with the error; nothing is changed.
+
 ### The Apply page
 
 - At the top: step *n* of *m*, the percentage, the time taken so far and a rough time left.

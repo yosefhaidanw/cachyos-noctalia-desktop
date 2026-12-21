@@ -18,6 +18,10 @@ use std::rc::Rc;
 pub const APP_ID: &str = "org.andalus.Center";
 
 type Waiter = Box<dyn FnOnce(&Rc<Studio>, &Rc<Ctx>)>;
+/// Called instead when the context could not be loaded.
+type FailWaiter = Box<dyn FnOnce(&Rc<Studio>)>;
+/// What `fill_when_ready` fills a page with, kept for Retry.
+type Fill = Rc<RefCell<Option<Box<dyn FnOnce(&Rc<Studio>, &Rc<Ctx>, &gtk::Box)>>>>;
 type Handler = Box<dyn Fn(&Rc<Studio>)>;
 
 /// The wizard, in order (docs/10 §5).
@@ -84,6 +88,7 @@ pub struct Studio {
     pub settings: RefCell<Settings>,
     pub ctx: RefCell<Option<Rc<Ctx>>>,
     waiters: RefCell<Vec<Waiter>>,
+    fail_waiters: RefCell<Vec<FailWaiter>>,
     pub ch: RefCell<Choices>,
     pub mode: Cell<Mode>,
     pub page: RefCell<String>,
@@ -136,6 +141,7 @@ impl Studio {
             settings: RefCell::new(settings),
             ctx: RefCell::new(None),
             waiters: RefCell::new(vec![]),
+            fail_waiters: RefCell::new(vec![]),
             ch: RefCell::new(Choices::default()),
             mode: Cell::new(mode),
             page: RefCell::new(String::new()),
@@ -208,38 +214,90 @@ impl Studio {
                     let ctx = Rc::new(ctx);
                     st.ch.borrow_mut().init_from(&ctx, &st.args.presets);
                     *st.ctx.borrow_mut() = Some(ctx.clone());
+                    st.fail_waiters.borrow_mut().clear();
                     let ws: Vec<_> = st.waiters.borrow_mut().drain(..).collect();
                     for w in ws {
                         w(&st, &ctx);
                     }
                 }
                 Err(e) => {
+                    // nobody waits forever: the waiters are dropped (an awaited `ctx_ready` gets
+                    // None) and every page still loading shows the error with Retry
                     *st.ctx_error.borrow_mut() = Some(e.clone());
-                    let d = adw::AlertDialog::new(Some(tr("err.load")), Some(&e));
-                    d.add_response("close", tr("common.close"));
-                    d.present(Some(&st.win));
+                    st.waiters.borrow_mut().clear();
+                    let fs: Vec<_> = st.fail_waiters.borrow_mut().drain(..).collect();
+                    for f in fs {
+                        f(&st);
+                    }
                 }
             }
         });
     }
 
-    /// Call `f` with the context now, or as soon as it is loaded.
+    /// Call `f` with the context now, or as soon as it is loaded; never when loading failed
+    /// (`f` is dropped then).
     pub fn with_ctx(self: &Rc<Self>, f: impl FnOnce(&Rc<Studio>, &Rc<Ctx>) + 'static) {
         let c = self.ctx.borrow().clone();
         match c {
             Some(c) => f(self, &c),
+            None if self.ctx_error.borrow().is_some() => {}
             None => self.waiters.borrow_mut().push(Box::new(f)),
         }
     }
 
-    /// Fill `body` once the context is there (a spinner until then).
+    /// Fill `body` once the context is there (a spinner until then). When it cannot be loaded:
+    /// the error and a Retry button, which loads it again and then fills `body`.
     pub fn fill_when_ready(self: &Rc<Self>, body: &gtk::Box, f: impl FnOnce(&Rc<Studio>, &Rc<Ctx>, &gtk::Box) + 'static) {
+        let f: Fill = Rc::new(RefCell::new(Some(Box::new(f))));
+        self.fill_or_fail(body, f);
+    }
+
+    fn fill_or_fail(self: &Rc<Self>, body: &gtk::Box, f: Fill) {
+        if self.ctx.borrow().is_none() && self.ctx_error.borrow().is_some() {
+            self.show_load_error(body, f);
+            return;
+        }
         let spin = crate::widgets::spinner_box(tr("common.looking"));
         body.append(&spin);
-        let b = body.clone();
+        let (b, s, f2) = (body.clone(), spin.clone(), f.clone());
         self.with_ctx(move |st, ctx| {
+            b.remove(&s);
+            if let Some(f) = f2.borrow_mut().take() {
+                f(st, ctx, &b);
+            }
+        });
+        let b = body.clone();
+        self.fail_waiters.borrow_mut().push(Box::new(move |st| {
             b.remove(&spin);
-            f(st, ctx, &b);
+            st.show_load_error(&b, f);
+        }));
+    }
+
+    /// The context could not be loaded: what went wrong, and Retry.
+    fn show_load_error(self: &Rc<Self>, body: &gtk::Box, f: Fill) {
+        let why = self.ctx_error.borrow().clone().unwrap_or_default();
+        let page = adw::StatusPage::builder()
+            .icon_name("studio-dialog-warning-symbolic")
+            .title(tr("err.load"))
+            .description(glib::markup_escape_text(&format!("{}\n\n{}", crate::widgets::ltr(&why), tr("err.load_d"))))
+            .build();
+        page.add_css_class("compact");
+        let retry = gtk::Button::with_label(tr("err.retry"));
+        retry.add_css_class("pill");
+        retry.add_css_class("suggested-action");
+        retry.set_halign(gtk::Align::Center);
+        page.set_child(Some(&retry));
+        body.append(&page);
+        let w = Rc::downgrade(self);
+        let b = body.clone();
+        retry.connect_clicked(move |_| {
+            let Some(st) = w.upgrade() else { return };
+            b.remove(&page);
+            // one new load for every page that shows the error
+            if st.ctx_error.borrow_mut().take().is_some() {
+                st.load_ctx();
+            }
+            st.fill_or_fail(&b, f.clone());
         });
     }
 

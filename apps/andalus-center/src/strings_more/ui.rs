@@ -64,4 +64,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("done.simulated", "Simulation, nothing to undo", "محاكاة، لا شيء للتراجع عنه"),
     ("ap.ph_web", "Web apps", "تطبيقات الويب"),
     ("ap.phd_web", "Launchers that open a website in Brave as an app of its own.", "مشغّلات تفتح موقعًا في Brave كأنه تطبيق مستقل."),
+    ("err.load_d", "Nothing was changed. Retry, or start Andalus Center again from a terminal to see more.", "لم يتغير شيء. أعد المحاولة، أو شغّل مركز أندلس من الطرفية لترى تفاصيل أكثر."),
+    ("err.retry", "Retry", "أعد المحاولة"),
 ];

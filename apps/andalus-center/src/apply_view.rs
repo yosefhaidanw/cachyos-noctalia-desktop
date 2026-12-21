@@ -216,7 +216,11 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
         let task = match pending {
             Some(Pending::Undo { run }) => crate::engine::bg(move || Task::Undo { undo: apply::plan_undo(&run), run }).await,
             other => {
-                let ctx = st2.ctx_ready().await;
+                let Some(ctx) = st2.ctx_ready().await else {
+                    let why = st2.ctx_error.borrow().clone().unwrap_or_default();
+                    v2.fail_early(&st2, &format!("{}: {}", tr("err.load"), crate::widgets::ltr(&why)));
+                    return;
+                };
                 let (profile, setup) = match other {
                     Some(Pending::Profile { profile, setup, .. }) => (profile, setup),
                     _ => {
@@ -844,13 +848,13 @@ impl ApplyView {
 }
 
 impl Studio {
-    /// The context, once loaded.
-    pub async fn ctx_ready(self: &Rc<Self>) -> Rc<crate::engine::Ctx> {
+    /// The context, once loaded; None when it could not be loaded.
+    pub async fn ctx_ready(self: &Rc<Self>) -> Option<Rc<crate::engine::Ctx>> {
         let (tx, rx) = async_channel::bounded(1);
         self.with_ctx(move |_, c| {
             let _ = tx.try_send(c.clone());
         });
-        rx.recv().await.expect("the context loads")
+        rx.recv().await.ok()
     }
 
     /// Reload the context after a change (the old one stays usable until the new one is there).
