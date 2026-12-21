@@ -1,6 +1,6 @@
 # 09 — Andalus Studio: wallpapers, desktop layouts, taskbars (Win+Alt+W / L / B)
 
-> Names: 0.3 "Andalus Studio" (id andalus-studio), 0.4-0.5 "Andalus Desktop", from 0.6 **Andalus Studio** again (id andalus-desktop kept); the setup app is **Andalus Center**.
+> Names: 0.3 "Andalus Studio" (id andalus-studio), 0.4-0.5 "Andalus Desktop", from 0.6 **Andalus Studio** (استوديو أندلس) again, as its own package `andalus-studio` (binary and internal id `andalus-desktop` kept). Up to 0.5 the package `andalus-studio` was the setup app, which is now **Andalus Center** ([docs/13](13-andalus-center.md)).
 > The installer retires the 0.3 build's `~/.local/bin/andalus-studio`, unit and launchers and
 > moves its data; re-run `scripts/apply-shortcuts.py` afterwards.
 
@@ -8,15 +8,15 @@
 full-screen overlay with slanted image cards, in the style of the
 "wallpaper carousel" pickers in other Wayland setups. It does three jobs:
 
-- **Wallpapers.** You browse `~/Pictures/Wallpapers` as a carousel or a grid, on a near-black
-  "studio stage": the focused wallpaper only lights it (a soft halo behind the card and a pool of
-  light on the floor under the carousel), with a vignette and a faint film grain. Filters: colour, favourites, folder and search. Hold **P** to see the
+- **Wallpapers.** You browse `~/Pictures/Wallpapers` as a carousel or a grid. Behind the cards is
+  your desktop's current wallpaper, softly blurred and dimmed, like a frosted pane over your own
+  desktop. Filters: colour, favourites, folder and search. Hold **P** to see the
   focused wallpaper full screen. **Enter** makes the card grow into the wallpaper (its slant
   straightens as it fills the screen). Applying goes through Noctalia, so the whole colour theme
   follows it.
 - **Desktop layouts.** You pick one of eight ready-made Noctalia desktop-widget layouts. Each
   card shows the layout drawn over *your current wallpaper*, so you see the real result. Behind the
-  cards (Layouts and Taskbars tabs) the focused card fills the screen, blurred and darkened.
+  cards (Layouts and Taskbars tabs) the focused card fills the screen, softly blurred and dimmed.
 - **Taskbars.** Six bar styles for Noctalia's bar (Glass Pill, Islands, Centered, Cupertino,
   Minimal, Side Rail). Each card shows the whole screen with that bar over your wallpaper.
   See [Taskbars](#taskbars) below.
@@ -28,7 +28,8 @@ full-screen overlay with slanted image cards, in the style of the
 It replaces Noctalia's own wallpaper panel on Win+Alt+W. It also replaces the earlier Python
 `desktop-layout` script, which cycled layouts blindly. The app runs resident in the background,
 started at login as a systemd user unit (`andalus-desktop.service`, `--daemon`, restarted if it
-ever crashes), so it opens instantly. The bar's wallpaper button opens it too (left click:
+ever crashes), so it opens instantly. With the package, the app enables that unit itself the
+first time it runs (once per user; a later `systemctl --user disable` is respected). The bar's wallpaper button opens it too (left click:
 wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the same shortcut again closes it.
 
 ![All eight layouts](images/layouts/overview.jpg)
@@ -54,13 +55,12 @@ wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the
 | **r** | jump to a random card |
 | **s** | settings: transition effect and speed, automatic changes |
 | **/** | search (file name, folder) |
-| 1 / 2 | Wallpapers / Layouts tab |
 | Esc, q, click on the dark background | close |
 | **Win+Alt+E** | fine-tune the current layout in Noctalia's own widget editor |
 
 Toolbar, left to right:
 
-- Wallpapers | Layouts tab.
+- Wallpapers | Layouts | Taskbars tabs.
 - All.
 - Favourites.
 - 8 colour swatches: red, orange, yellow, green, blue, purple, pink, mono.
@@ -76,6 +76,8 @@ Toolbar, left to right:
     every day, plus at login, after sleep and after the screen was locked. The new wallpaper is picked
     at random from the filter and folder last used in the picker.
   - **Change the desktop layout automatically:** the same options; a random other layout.
+  - **Wallpaper folder:** the library root (Enter to use it; subfolders become categories; empty =
+    `~/Pictures/Wallpapers`). Takes effect when the picker is reopened.
   - **Use the same wallpaper on the lock screen** (on by default): every change also writes
     `~/.config/kscreenlockerrc` `[Greeter][Wallpaper][org.kde.image][General] Image`, so KDE's
     lock screen shows the desktop wallpaper (blurred by Breeze when the password box appears).
@@ -104,6 +106,7 @@ andalus-desktop wallpapers --settings     open with the settings popover
 andalus-desktop --daemon                  start resident without showing (systemd unit; runs the
                                          automatic changes)
 andalus-desktop --quit                    stop the resident instance
+andalus-desktop render-backdrop <img> <out.png>   render the picker backdrop offscreen (for checking)
 ```
 
 ## The layouts
@@ -158,9 +161,47 @@ python3 "$REPO/scripts/capture-layout-previews.py" --repo music  # one layout
 `--repo` also refreshes the repo copies and `docs/images/layouts/*.jpg` (over the current
 wallpaper).
 
+## Install
+
+Two ways, with the same result for the user:
+
+- **Package** `andalus-studio` (from a release or `packaging/arch/PKGBUILD`, see the
+  [README](../README.md#the-two-apps)). It works on its own; Andalus Center is not needed. It
+  depends only on `gtk4` and `gtk4-layer-shell`; `noctalia-shell` (layouts, taskbars, theming),
+  `inter-font`, `noto-fonts`, `pipewire` (the sound bars) and `libnotify` are optional. On KDE,
+  Win+Alt+L stays taken by "Switch to Last-Used Keyboard Layout" until it is cleared
+  (`scripts/apply-shortcuts.py`, or Andalus Center's shortcuts step).
+- **From the repository**, into your home folder: `scripts/install-andalus-desktop.sh` (see
+  [Rebuild on a fresh install](#rebuild-on-a-fresh-install)).
+
+Andalus Center's "Andalus Studio app" step (part of the Andalus desktop) runs
+`data/tasks/andalus-desktop.sh`. When the package is installed, the task uses the package's
+launchers, unit, layouts and font, and removes copies that an earlier run or the repository
+installer put in the home folder (backed up; data files only when unchanged). Without the package
+it installs everything into the home folder as before. Either way it also sets up the lock screen,
+the reviewed plugins and the wallpaper index for that user.
+
+What the package installs:
+
+| Path | What |
+|---|---|
+| `/usr/bin/andalus-desktop` | the app |
+| `/usr/share/applications/andalus-desktop.desktop` | the launcher |
+| `/usr/share/applications/andalus-desktop-{wallpapers,layouts,bars}.desktop` | hidden launchers with default shortcuts (`X-KDE-Shortcuts=Meta+Alt+W/L/B`) and Arabic names |
+| `/usr/lib/systemd/user/andalus-desktop.service` | the resident instance (`--daemon`) |
+| `/usr/share/andalus-studio/layouts.toml` | the eight layouts |
+| `/usr/share/andalus-studio/overlays/`, `bar-overlays/` | the preview layers of the layouts and taskbars |
+| `/usr/share/fonts/andalus-studio/Smooch-Regular.ttf` | the Signature layout's script font (licence in `/usr/share/licenses/andalus-studio/`) |
+| `/usr/share/fontconfig/conf.avail/61-andalus-display-fonts.conf` | no synthetic bold on the layouts' thin faces (enabled through `conf.default`) |
+| `/usr/share/icons/hicolor/…/andalus-desktop.svg` | the icon (scalable, 16/24/32 px, symbolic) |
+
+The app reads `/usr/share/andalus-studio` only where you have no own copy:
+`~/.config/desktop-layouts/layouts.toml` and `~/.local/share/andalus-desktop/{overlays,bar-overlays}/`
+win. To edit the layouts, copy the package's `layouts.toml` there.
+
 ## Files
 
-| Repo path | Installed to | What |
+| Repo path | Installed to (repository install) | What |
 |---|---|---|
 | `apps/andalus-desktop/` | `~/.local/bin/andalus-desktop` | the app: Rust source, `Cargo.toml`, `Cargo.lock` |
 | `dotfiles/.config/desktop-layouts/layouts.toml` | `~/.config/desktop-layouts/layouts.toml` | every layout: widgets, boxes, settings, plugin settings |
@@ -198,6 +239,7 @@ Environment overrides:
 - `ANDALUS_WALLPAPERS` sets the library root. The default is `~/Pictures/Wallpapers`: files at
   the root plus one level of folders, and each folder becomes a filter.
 - `DESKTOP_LAYOUTS` sets the layouts file.
+- `ANDALUS_STUDIO_DATA` replaces `/usr/share/andalus-studio` (the package's defaults).
 - `ANDALUS_TRACE=1` (on the resident instance) logs every transition's frame times and stutters
   (`trace: … median 5.56 ms, hitches in@73:16.9`); `ANDALUS_DEMO=grow|peek` runs the card-grow
   or the peek 1.5 s after the picker opens. Both are for testing and screenshots.
@@ -225,10 +267,16 @@ KWin supports `zwlr_layer_shell_v1`. The cards are drawn by one custom widget (`
 - Stores a thumbnail and colour tags, keyed by path and mtime. 621 images take about 15 s the
   first time; after that only new files are processed. New files show up while the window is
   open.
-- **Colour tags:** the image is reduced to 64x36 and converted to HSV. Grey and dark pixels are
-  skipped. Hue buckets are weighted by saturation² × √value. A wallpaper gets up to 3 colours,
-  each at ≥ 30 % of the strongest. "Mono" is assigned when under 8 % of pixels are vivid, or added
-  when under 20 % are.
+- **Colour tags** are computed in OKLab / OKLCh, where equal steps look equal and the hue does not
+  drift with lightness (HSV tagged dark, cool shadows "blue": 401 of 639 wallpapers were blue).
+  The thumbnail is reduced to 96x54. Near-black and near-white pixels are ignored, and a pixel only
+  counts as coloured when its chroma is clearly above grey (so dark Nord / Catppuccin backgrounds
+  stay grey). Each coloured pixel votes for its hue bucket with weight (excess chroma)^1.7, so
+  vivid areas count more than large, barely tinted ones. The strongest bucket is the colour; a
+  second one needs half its weight and a quarter of all colour. Mostly grey pictures are "mono"
+  (muted ones get "mono" as well), and a neutral picture with a small vivid accent (a red sun) is
+  "mono" plus that colour. Index version 5: an older index is recomputed from its existing
+  thumbnails (under a second for 639 images).
 
 **Applying a wallpaper.** The app runs `noctalia msg wallpaper-set <file>`. Noctalia (with
 `[wallpaper] enabled = false`) has Plasma draw the image and regenerates the Material colour
@@ -275,8 +323,12 @@ Space applies with the normal effect and keeps the picker open.
 
 **Picker backdrop and peek** (`stage.rs`):
 
-- **Backdrop:** the focused card's thumbnail, shrunk to 240x135, blurred on a worker thread,
-  scaled up by the GPU, darkened, and cross-faded over 0.32 s as you browse.
+- **Backdrop:** on the Wallpapers tab, the wallpaper that is on the desktop now; on the Layouts
+  and Taskbars tabs, the focused card. The picture is shrunk to 320x180, blurred on a worker thread
+  (sigma 6, so it stays recognisable), scaled up by the GPU and cross-faded over 0.32 s when it
+  changes. It is dimmed by its own brightness (a near-black layer of 12-55 %: bright pictures
+  more, dark ones hardly at all), a little more behind the toolbar and the caption, with a light
+  vignette and a faint film grain against banding.
 - **Peek (hold P):** draws the screen-size image above the UI, fading in over 0.22 s.
 
 The desktop widgets share that layer and sit under the surface during the effect: they fade out
@@ -531,7 +583,9 @@ shown. This is expected: its settings stay stored for next time.
 
 ## Rebuild on a fresh install
 
-After Phase E of `docs/01-build-guide.md` (Noctalia running in the Plasma session):
+The simplest way is the `andalus-studio` package (see [Install](#install)), or Andalus Center's
+Andalus desktop, which sets up everything around it. By hand, from the repository, after Phase E
+of `docs/01-build-guide.md` (Noctalia running in the Plasma session):
 
 ```bash
 sudo pacman -S --needed rust gtk4 gtk4-layer-shell ttf-fira-sans python-numpy python-pillow
@@ -556,7 +610,7 @@ Other requirements:
 
 Verify:
 
-1. Win+Alt+W opens the dark overlay with slanted cards. Enter on a card changes the wallpaper and
+1. Win+Alt+W opens the overlay with slanted cards over your blurred wallpaper. Enter on a card changes the wallpaper and
    the theme colours.
 2. Win+Alt+L shows eight layout cards drawn over the current wallpaper. Enter switches the
    desktop.

@@ -39,7 +39,7 @@ Andalus Studio is self-contained: give a friend this repository (or just `apps/a
   `python3 scripts/apply-shortcuts.py`).
 
 Icon: `data/andalus-desktop.svg`: an S drawn from the same pointed horseshoe arch as Andalus Center's A
-(ink on a paper tile; the Hub is paper on ink), with hand-drawn 16/24/32 px versions and a symbolic
+(ink on a paper tile; Andalus Center's is paper on ink), with hand-drawn 16/24/32 px versions and a symbolic
 one in `data/hicolor/`.
 
 ## Build

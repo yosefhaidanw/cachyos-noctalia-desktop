@@ -4,19 +4,74 @@ A reproducible, documented CachyOS desktop: **KDE Plasma 6 (Wayland) + Noctalia 
 look and shortcuts, wallpaper-driven colors for the whole system, one app per role, snapshots
 everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #196).
 
+## The two apps
+
+This repo has two apps of its own (Rust, GTK 4). They are built from one PKGBUILD and ship as two
+packages, so you can install either one alone or both.
+
+| App | Package | What it does | Guide |
+|---|---|---|---|
+| **Andalus Center** (مركز أندلس) | `andalus-center` | Sets up a fresh CachyOS or Arch in one go: drivers, apps, gaming, system settings and, if you want, the Andalus desktop. A setup wizard first, a control center afterwards (apps, tweaks, history with undo, profiles, the Fortnite / Easy Anti-Cheat guide). English and Arabic. Also brings the `andalus` command line and the root helper | [`docs/13`](docs/13-andalus-center.md) |
+| **Andalus Studio** (استوديو أندلس) | `andalus-studio` | Wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia: a slanted wallpaper carousel (Win+Alt+W), eight desktop layouts (Win+Alt+L), six taskbar styles (Win+Alt+B), animated wallpaper transitions, automatic changes. Works without Andalus Center | [`docs/09`](docs/09-andalus-desktop.md) |
+
+The Andalus desktop that Andalus Center sets up uses Andalus Studio, so install both for the full
+desktop. Names before 0.6: the setup app was called "Andalus Studio" (package `andalus-studio`
+0.5.0) and the wallpaper app "Andalus Desktop". Upgrading from 0.5:
+[docs/13 → Upgrade from 0.5](docs/13-andalus-center.md#upgrade-from-05).
+
+### Install from a release
+
+Download the package files from the
+[Releases](https://github.com/yosefhaidanw/cachyos-noctalia-desktop/releases) page, then install
+one or both in a single command:
+
+```bash
+sudo pacman -U andalus-center-*.pkg.tar.zst andalus-studio-*.pkg.tar.zst
+```
+
+(Release 0.5.0 has a single package, `andalus-studio`, which was the setup app.)
+
+### Build from source
+
+You need `base-devel` and `git` (CachyOS has both). `makepkg` compiles the apps (a few minutes) and
+runs the tests.
+
+```bash
+git clone https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
+```
+
+Both apps:
+
+```bash
+cd cachyos-noctalia-desktop/packaging/arch && makepkg -si
+```
+
+Only one of them: build without installing, then install the one you want (here Andalus Studio):
+
+```bash
+cd cachyos-noctalia-desktop/packaging/arch && makepkg -s
+```
+
+```bash
+sudo pacman -U andalus-studio-*.pkg.tar.zst
+```
+
+The PKGBUILD builds from GitHub. To build your local checkout instead, add
+`ANDALUS_SRC="git+file:///path/to/the/clone"` before `makepkg`.
+
+### Screenshots
+
+Andalus Studio's eight desktop layouts and six taskbars:
+
+![The eight desktop layouts](docs/images/layouts/overview.jpg)
+
+![The six taskbars](docs/images/bars/overview.jpg)
+
 ## Use it
 - **With Andalus Center (recommended):** the setup app does all of it on a fresh CachyOS:
   drivers, apps, gaming, system settings and the Andalus desktop. It shows the plan first, asks
-  for the password once per run, takes a snapshot, and can undo settings. Install and use:
-  [`docs/13-andalus-center.md`](docs/13-andalus-center.md).
-
-  ```bash
-  git clone https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
-  ```
-
-  ```bash
-  cd cachyos-noctalia-desktop/packaging/arch && makepkg -si
-  ```
+  for the password once per run, takes a snapshot, and can undo settings. Install it as above;
+  how to use it: [`docs/13-andalus-center.md`](docs/13-andalus-center.md).
 - **With an AI on another PC:** copy this repo there and paste [`AI-PROMPT.md`](AI-PROMPT.md) into the
   AI session. It diagnoses the PC (boot menu, health), repairs it, rebuilds this desktop, verifies,
   and creates a golden-seed snapshot.
@@ -35,11 +90,11 @@ everywhere. Built and verified on the reference PC on 2026-12-19 (golden seed #1
 | `docs/06-fortnite-eac-optional.md` | Fortnite / EAC Linux v2 on CachyOS (eac-setup, bootloader matrix, GIGABYTE notes) |
 | `docs/07-windows-side.md` | Windows Bluetooth + Fast Startup steps (done by the user in Windows) |
 | `docs/08-dual-boot-stability.md` | Secure Boot surprises, disappearing disks, Bluetooth pairing in dual boot |
-| `docs/09-andalus-desktop.md` | **Andalus Studio** (own Rust app): slanted wallpaper carousel on Win+Alt+W, eight desktop-widget layouts on Win+Alt+L (previewed over your wallpaper), six taskbar styles on Win+Alt+B, animated wallpaper transitions, automatic changes, reviewed plugins |
-| `docs/10-andalus-platform-plan.md` | **Andalus Center 1.0** plan: one setup app for a fresh CachyOS (apps, drivers, gaming, tweaks, the Andalus desktop) |
-| `docs/11-andalus-core.md` | its engine (phase 2): catalog, profiles, typed tweaks, read-only system probe, `andalus plan` dry runs |
+| `docs/09-andalus-desktop.md` | **Andalus Studio** (own Rust app, package `andalus-studio`): slanted wallpaper carousel on Win+Alt+W, eight desktop-widget layouts on Win+Alt+L (previewed over your wallpaper), six taskbar styles on Win+Alt+B, animated wallpaper transitions, automatic changes, reviewed plugins, standalone install |
+| `docs/10-andalus-platform-plan.md` | the plan behind **Andalus Center**: one setup app for a fresh CachyOS (apps, drivers, gaming, tweaks, the Andalus desktop), phases and what 0.6 changed |
+| `docs/11-andalus-core.md` | its engine: catalog, app roles and default apps, profiles, typed tweaks, translations (`data/i18n/ar`), read-only system probe, `andalus plan` dry runs |
 | `docs/12-andalus-helper.md` | applying plans: the root helper (pkexec, typed and validated operations), `andalus apply / undo / history`, packaging |
-| `docs/13-andalus-center.md` | **Andalus Center**: install (PKGBUILD), the setup wizard, the control center, undo |
+| `docs/13-andalus-center.md` | **Andalus Center**: install (release or PKGBUILD), upgrade from 0.5, the setup wizard, the control center, undo |
 | `docs/history/` | the original plan and change log, decision by decision |
 | `dotfiles/` | portable config files (home-relative); some are reference-only, see restore script |
 | `system/etc/keyd/default.conf` | Win tap → search |
@@ -69,6 +124,8 @@ Noctalia (noctalia-dev/noctalia), Darkly, Klassy, kde-material-you-colors, Win11
 Caelestia Thunar CSS (adapted), Fluent icon theme (vinceliuice, GPL-3.0). Noctalia plugins used by the desktop
 layouts (ClearClock by nirusaki, Mond by styrish, Quran Widget by mezoahmedii, Process Monitor by
 yahya637) are downloaded by Noctalia, not stored here.
+Andalus Center's interface font, IBM Plex (Sans, Sans Arabic, Serif, Mono; SIL OFL 1.1), comes from the
+`ttf-ibm-plex` package and is not stored here.
 Their licenses apply to their content.
 Bundled here unmodified, each with its licence file: the fonts Smooch (The Smooch Project Authors), FN Octahedron
 (Fox Nóvak) and Poppins (Indian Type Foundry), all SIL OFL 1.1; the Andalus lock screen is KDE's lock screen QML
