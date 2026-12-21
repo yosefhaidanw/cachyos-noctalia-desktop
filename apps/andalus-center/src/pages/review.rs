@@ -138,12 +138,15 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             st.show_next(false);
         }
     } else {
-        // summary
+        // summary; the settings tile counts the rows the lists below show (one per change, plus
+        // one per default app), not the tweaks they come from
+        let set = settings(ctx, plan);
+        let n_settings = set.len() + plan.defaults.len();
         let pk_add = plan.pacman.len() + plan.aur.len() + plan.flatpak.len();
         let row = widgets::stats(&[
             (plan.apps.len().to_string(), tr("rev.s_apps")),
             (format!("+{pk_add}  −{}", plan.remove.len()), tr("rev.s_packages")),
-            ((plan.tweaks.len() + plan.defaults.len()).to_string(), tr("rev.s_settings")),
+            (n_settings.to_string(), tr("rev.s_settings")),
             // paru asks again (sudo, in its terminal) for the AUR builds
             ((if plan.paru_asks_password() && !st.ch.borrow().skip_aur {
                 tr("rev.pw_aur")
@@ -264,7 +267,6 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(crate::i18n::app_name).unwrap_or_else(|| id.clone()), widgets::ltr(url))).collect();
             body.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "studio-web-browser-symbolic", ""));
         }
-        let set = settings(ctx, plan);
         for (k, title, desc, icon) in [
             (Kind::Files, "rev.files", "rev.files_d", "studio-text-x-generic-symbolic"),
             (Kind::Services, "rev.services", "rev.services_d", "studio-system-run-symbolic"),
@@ -294,7 +296,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         st.next_sensitive(!blocked);
         let w = Rc::downgrade(st);
         let needs_root = plan.needs_root();
-        let (n_aur, n_remove, n_settings) = (plan.aur.len(), plan.remove.len(), plan.tweaks.len() + plan.defaults.len());
+        let (n_aur, n_remove) = (plan.aur.len(), plan.remove.len());
         let removing = if plan.remove.is_empty() { String::new() } else { trf("rev.confirm_remove", &[&removed_names(ctx, plan)]) };
         st.on_next(move || {
             let Some(st) = w.upgrade() else { return };
