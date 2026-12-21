@@ -107,6 +107,7 @@ pub fn phase_title(p: Phase) -> &'static str {
         Phase::Update => tr("ap.ph_update"),
         Phase::Packages => tr("ap.ph_packages"),
         Phase::Aur => tr("ap.ph_aur"),
+        Phase::Replaced => tr("ap.ph_replaced"),
         Phase::Settings => tr("ap.ph_settings"),
         Phase::Desktop => tr("ap.ph_desktop"),
     }
@@ -119,6 +120,7 @@ fn phase_desc(p: Phase, undo: bool) -> &'static str {
         Phase::Update => tr("ap.phd_update"),
         Phase::Packages => tr("ap.phd_packages"),
         Phase::Aur => tr("ap.phd_aur"),
+        Phase::Replaced => tr("ap.phd_replaced"),
         Phase::Settings => tr("ap.phd_settings"),
         Phase::Desktop => tr("ap.phd_desktop"),
     }
@@ -587,8 +589,8 @@ impl ApplyView {
                         self.reveal(r.row.upcast_ref(), false);
                     }
                 }
-                StepState::Done => r.row.set_subtitle(&r.info.detail),
-                StepState::Skipped => r.row.set_subtitle(tr("apply.already")),
+                StepState::Done => r.row.set_subtitle(detail.as_deref().unwrap_or(&r.info.detail)),
+                StepState::Skipped => r.row.set_subtitle(detail.as_deref().filter(|d| !d.is_empty()).unwrap_or(tr("apply.already"))),
                 StepState::Failed => {
                     r.row.add_css_class("failed");
                     r.row.set_subtitle(&detail.clone().unwrap_or_else(|| tr("apply.failed").into()));

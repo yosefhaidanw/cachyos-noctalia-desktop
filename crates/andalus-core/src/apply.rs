@@ -1,10 +1,15 @@
 //! Turning a [`Plan`] into changes, and undoing them.
 //!
 //! - **Root part** → one [`Job`] for `andalus-helper`, started once through pkexec. Its order is:
-//!   snapshot, `-Syu`, the pacman transaction, removals, Flatpak, root tweak actions.
-//! - **User part** → done here as the user: AUR through paru (interactive, so its prompts and
-//!   PKGBUILD review stay with the user), KDE keys, user units, files in `~`, default apps, web
+//!   snapshot, `-Syu`, the pacman transaction, Flatpak, removals, root tweak actions. The helper
+//!   skips the removals when an installation before them failed, so an app is never removed
+//!   while what replaces it is missing.
+//! - **User part** → done here as the user: web apps, AUR through paru (interactive, so its
+//!   prompts and PKGBUILD review stay with the user), KDE keys, user units, files in `~`, default
 //!   apps.
+//! - **Late removals** → apps replaced by an AUR build or a web app are removed in a second root
+//!   step ([`late_job`]) after those are set up, and only when the replacement is really there;
+//!   otherwise they stay, with a note.
 //!
 //! Every change records the state before it in `~/.local/state/andalus/journal.jsonl`. Root changes
 //! report it through [`Event::Before`]. `undo` reads the journal back.
@@ -27,6 +32,20 @@ pub struct UserStep {
     pub action: Action,
 }
 
+/// A removal that waits for the app replacing it, which is set up after the root job (an AUR
+/// build or a web app): done by [`late_job`] once that app is there, else kept.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LateRemoval {
+    pub package: String,
+    /// the replacing app: catalog id and name
+    pub app: String,
+    pub name: String,
+    /// it is installed when all of these packages are (an AUR build) ...
+    pub packages: Vec<String>,
+    /// ... or when this web app has a launcher
+    pub url: Option<String>,
+}
+
 #[derive(Debug, Default)]
 pub struct Work {
     pub run: String,
@@ -34,6 +53,8 @@ pub struct Work {
     pub aur: Vec<String>,
     pub user: Vec<UserStep>,
     pub webapps: Vec<(String, String, String)>,
+    /// removals that wait for an AUR build or a web app (a second root step, [`late_job`])
+    pub late: Vec<LateRemoval>,
     /// things that could not be turned into ops (shown, not done)
     pub notes: Vec<crate::l10n::Text>,
 }
@@ -58,11 +79,30 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     if !plan.pacman.is_empty() {
         ops.push(RootOp::Install { packages: plan.pacman.clone() });
     }
-    if !plan.remove.is_empty() {
-        ops.push(RootOp::Remove { packages: plan.remove.iter().map(|r| r.package.clone()).collect() });
-    }
     if !plan.flatpak.is_empty() {
         ops.push(RootOp::Flatpak { apps: plan.flatpak.clone() });
+    }
+    // removals after every installation of the root job (the helper skips them when one failed);
+    // what an AUR build or a web app replaces waits for it (a second root step after those)
+    let mut now = vec![];
+    for r in &plan.remove {
+        let by = r.replaced_by.as_deref().and_then(|id| plan.apps.iter().find(|a| a.id == id));
+        match by {
+            Some(a) if a.via == "aur" || a.via == "webapp" => {
+                let app = cat.app(&a.id);
+                let packages = match (a.via.as_str(), app) {
+                    ("aur", Some(x)) if !x.packages.aur.is_empty() => x.packages.aur.clone(),
+                    ("aur", _) => a.items.clone(),
+                    _ => vec![],
+                };
+                let url = if a.via == "webapp" { app.and_then(|x| x.webapp.as_ref().map(|w| w.url.clone())).or_else(|| a.items.first().cloned()) } else { None };
+                w.late.push(LateRemoval { package: r.package.clone(), app: a.id.clone(), name: a.name.clone(), packages, url });
+            }
+            _ => now.push(r.package.clone()),
+        }
+    }
+    if !now.is_empty() {
+        ops.push(RootOp::Remove { packages: now });
     }
     w.aur = plan.aur.clone();
     for (id, url) in &plan.webapps {
@@ -125,6 +165,38 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     }
     w.job.ops = ops;
     w
+}
+
+/// Is the app a [`LateRemoval`] waits for installed now (its AUR packages, or its web app)?
+pub fn replacement_installed(l: &LateRemoval) -> bool {
+    let pkgs = l.packages.iter().all(|p| crate::job::valid_package(p) && crate::system::output("pacman", &["-Qq", p], 10).is_some_and(|o| o.trim() == p.as_str()));
+    let web = l.url.as_deref().is_none_or(crate::plan::webapp_installed);
+    (!l.packages.is_empty() || l.url.is_some()) && pkgs && web
+}
+
+/// The second root step: the late removals whose replacement `installed` says is there now (a
+/// snapshot first when the run had no root job of its own). The others stay, each with a note.
+pub fn late_job(w: &Work, installed: impl Fn(&LateRemoval) -> bool) -> (Option<Job>, Vec<crate::l10n::Text>) {
+    let mut ready: Vec<String> = vec![];
+    let mut notes = vec![];
+    for l in &w.late {
+        if installed(l) {
+            if !ready.contains(&l.package) {
+                ready.push(l.package.clone());
+            }
+        } else {
+            notes.push(t!("kept_not_installed", "{} stays installed: {} was not installed", l.package.as_str(), crate::l10n::Arg::data("app", &l.app, "name", &l.name)));
+        }
+    }
+    if ready.is_empty() {
+        return (None, notes);
+    }
+    let mut ops = vec![];
+    if w.job.ops.is_empty() {
+        ops.push(RootOp::Snapshot { description: "andalus: before removing replaced apps".into() });
+    }
+    ops.push(RootOp::Remove { packages: ready });
+    (Some(Job { run: w.run.clone(), ops }), notes)
 }
 
 /// Journal line (`~/.local/state/andalus/journal.jsonl`).
@@ -561,7 +633,7 @@ value = "Darkly"
         let plan = Plan {
             profile: "p".into(),
             pacman: vec!["keyd".into(), "vlc".into()],
-            remove: vec![Removal { package: "dolphin".into(), reason: "r".into() }],
+            remove: vec![Removal { package: "dolphin".into(), reason: "r".into(), replaced_by: None }],
             flatpak: vec!["com.usebottles.bottles".into()],
             tweaks: vec![TweakChange { id: "k".into(), name: "K".into(), root: true, risk: vec![], steps: vec![], actions: vec![1, 2, 3] }],
             ..Default::default()
@@ -569,9 +641,57 @@ value = "Darkly"
         let cat = Catalog::parse("").unwrap();
         let w = prepare(&plan, &tw(), &cat);
         let kinds: Vec<String> = w.job.ops.iter().map(|o| serde_json::to_value(o).unwrap()["op"].as_str().unwrap().to_string()).collect();
-        assert_eq!(kinds, ["snapshot", "upgrade", "install", "remove", "flatpak", "tweak_file", "service"]);
+        assert_eq!(kinds, ["snapshot", "upgrade", "install", "flatpak", "remove", "tweak_file", "service"], "removals after every installation");
         assert_eq!(w.user.len(), 1, "the KDE key is done as the user");
         assert!(w.job.validate(&tw()).is_ok(), "{:?}", w.job.validate(&tw()));
+    }
+
+    fn change(id: &str, via: &str, items: &[&str]) -> crate::plan::AppChange {
+        crate::plan::AppChange { id: id.into(), name: id.to_uppercase(), via: via.into(), items: items.iter().map(|s| s.to_string()).collect(), needed_by: None }
+    }
+
+    fn removal(pkg: &str, by: Option<&str>) -> Removal {
+        Removal { package: pkg.into(), reason: "r".into(), replaced_by: by.map(str::to_string) }
+    }
+
+    #[test]
+    fn removals_wait_for_aur_and_webapp_replacements() {
+        let plan = Plan {
+            profile: "p".into(),
+            pacman: vec!["thunar".into()],
+            aur: vec!["ghostty-git".into()],
+            apps: vec![change("thunar", "repo", &["thunar"]), change("ghostty", "aur", &["ghostty-git"]), change("chat", "webapp", &["https://chat.example.org"])],
+            remove: vec![removal("dolphin", Some("thunar")), removal("konsole", Some("ghostty")), removal("kate", None), removal("old-chat", Some("chat")), removal("ark", Some("not-in-this-run"))],
+            ..Default::default()
+        };
+        let w = prepare(&plan, &[], &Catalog::parse("").unwrap());
+        let removed: Vec<&RootOp> = w.job.ops.iter().filter(|o| matches!(o, RootOp::Remove { .. })).collect();
+        assert_eq!(removed, [&RootOp::Remove { packages: vec!["dolphin".into(), "kate".into(), "ark".into()] }], "repo replacements, plain removals and already installed apps in the root job");
+        assert_eq!(w.late.iter().map(|l| l.package.as_str()).collect::<Vec<_>>(), ["konsole", "old-chat"]);
+        assert_eq!(w.late[0].packages, ["ghostty-git"]);
+        assert_eq!(w.late[1].url.as_deref(), Some("https://chat.example.org"));
+        // nothing installed: nothing removed, a note for each
+        let (job, notes) = late_job(&w, |_| false);
+        assert!(job.is_none());
+        assert_eq!(notes.len(), 2);
+        assert!(notes[0].to_string().contains("konsole") && notes[0].to_string().contains("GHOSTTY"), "{}", notes[0]);
+        // only Ghostty made it: only Konsole goes, in the same run (journal and undo)
+        let (job, notes) = late_job(&w, |l| l.app == "ghostty");
+        let job = job.unwrap();
+        assert_eq!(job.run, w.run);
+        assert_eq!(job.ops, [RootOp::Remove { packages: vec!["konsole".into()] }]);
+        assert!(job.validate(&[]).is_ok());
+        assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
+    fn a_late_removal_alone_gets_its_snapshot() {
+        let plan = Plan { profile: "p".into(), apps: vec![change("chat", "webapp", &["https://chat.example.org"])], remove: vec![removal("old-chat", Some("chat"))], ..Default::default() };
+        let w = prepare(&plan, &[], &Catalog::parse("").unwrap());
+        assert!(w.job.ops.is_empty());
+        let (job, _) = late_job(&w, |_| true);
+        let kinds: Vec<String> = job.unwrap().ops.iter().map(|o| serde_json::to_value(o).unwrap()["op"].as_str().unwrap().to_string()).collect();
+        assert_eq!(kinds, ["snapshot", "remove"]);
     }
 
     #[test]

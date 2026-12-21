@@ -233,6 +233,23 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
             }
         }
     }
+    // what the AUR builds and web apps replace goes only once they are installed
+    if !w.late.is_empty() {
+        let (job, kept) = apply::late_job(&w, apply::replacement_installed);
+        for k in &kept {
+            println!("\n  · {k}");
+        }
+        if let Some(job) = job {
+            println!("\nRemoving the apps they replace (you will be asked for your password again)…");
+            match apply::run_root(&job, show_event) {
+                Ok((_, f)) => failures += f,
+                Err(e) => {
+                    eprintln!("andalus: {e}");
+                    failures += 1;
+                }
+            }
+        }
+    }
     if !w.user.is_empty() {
         println!("\nYour settings:");
         for st in &w.user {

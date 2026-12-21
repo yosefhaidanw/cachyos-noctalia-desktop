@@ -56,4 +56,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ap.aur_num", "A choice between variants of a package: press Enter for the default.", "اختيار بين نسخ من الحزمة: اضغط Enter لاختيار الافتراضي."),
     ("ap.aur_end", "The window closes by itself", "تُغلق النافذة من تلقاء نفسها"),
     ("ap.aur_end_d", "When everything is installed, the terminal closes and this page carries on. Its messages are in English.", "عند اكتمال التثبيت تُغلق النافذة الطرفية وتتابع هذه الصفحة. رسائلها باللغة الإنجليزية."),
+    // ------------------------------------------------------------------ fixes: late removals
+    ("ap.ph_replaced", "Replaced apps", "التطبيقات المستبدَلة"),
+    ("ap.phd_replaced", "Apps that an AUR build or a web app replaces are removed only once that app is installed. Your password is asked once more.", "التطبيقات التي يحل محلها تطبيق من AUR أو تطبيق ويب لا تُزال إلا بعد تثبيت بديلها. ستُطلب كلمة المرور مرة أخرى."),
 ];

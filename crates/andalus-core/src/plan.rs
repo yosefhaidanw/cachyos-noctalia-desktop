@@ -30,6 +30,10 @@ pub struct Removal {
     pub package: String,
     /// keys: `replaced_by` (arg 0 = the app's name), `in_profile`, `orphan`, `by_tweak`
     pub reason: Text,
+    /// the catalog app that replaces it (a role's default, or an app whose `replaces` names it):
+    /// the package is only removed once that app is installed (see [`crate::apply::prepare`])
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<String>,
 }
 
 /// An app that becomes the default for its role (a user-side step, no root).
@@ -146,7 +150,7 @@ impl Plan {
 }
 
 /// Is a web app (Brave PWA) set up: a launcher or a Brave policy mentions its URL host.
-fn webapp_installed(url: &str) -> bool {
+pub fn webapp_installed(url: &str) -> bool {
     let host = url.split("://").nth(1).unwrap_or(url).split('/').next().unwrap_or(url);
     let dirs = [data::home().join(".local/share/applications"), "/etc/brave/policies/managed".into()];
     dirs.iter().any(|d| {
@@ -340,7 +344,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             let app = cat.app(id).unwrap();
             for r in &app.replaces {
                 if sys.packages.contains_key(r) && !wanted.contains(r) && !plan.remove.iter().any(|x| &x.package == r) {
-                    plan.remove.push(Removal { package: r.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(app)) });
+                    plan.remove.push(Removal { package: r.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(app)), replaced_by: Some(app.id.clone()) });
                 }
             }
         }
@@ -356,7 +360,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                 if profile.replace_defaults && !keep && o.removable() {
                     for p in &o.packages {
                         if !wanted.contains(p) && !plan.remove.iter().any(|x| &x.package == p) {
-                            plan.remove.push(Removal { package: p.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(def)) });
+                            plan.remove.push(Removal { package: p.clone(), reason: t!("replaced_by", "replaced by {}", app_arg(def)), replaced_by: Some(def.id.clone()) });
                         }
                     }
                     continue;
@@ -394,7 +398,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     }
     for r in &profile.remove {
         if sys.packages.contains_key(r) && !plan.remove.iter().any(|x| &x.package == r) {
-            plan.remove.push(Removal { package: r.clone(), reason: t!("in_profile", "listed in the profile") });
+            plan.remove.push(Removal { package: r.clone(), reason: t!("in_profile", "listed in the profile"), replaced_by: None });
         }
     }
 
@@ -470,7 +474,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                         }
                         for r in rm {
                             pkg_by.insert(r.clone(), my_name.clone());
-                            plan.remove.push(Removal { package: r, reason: t!("by_tweak", "tweak {}", Arg::data("tweak", &t.id, "name", &t.id)) });
+                            plan.remove.push(Removal { package: r, reason: t!("by_tweak", "tweak {}", Arg::data("tweak", &t.id, "name", &t.id)), replaced_by: None });
                         }
                         continue;
                     }
@@ -485,7 +489,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                                 continue;
                             }
                             if !crate::job::protected(r) && !plan.remove.iter().any(|x| x.package == r) {
-                                plan.remove.push(Removal { package: r.to_string(), reason: t!("orphan", "orphan (no longer needed)") });
+                                plan.remove.push(Removal { package: r.to_string(), reason: t!("orphan", "orphan (no longer needed)"), replaced_by: None });
                             }
                         }
                     } else {

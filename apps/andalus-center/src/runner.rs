@@ -29,11 +29,13 @@ pub enum Phase {
     Update,
     Packages,
     Aur,
+    /// apps an AUR build or a web app replaces: removed once those are installed
+    Replaced,
     Settings,
     Desktop,
 }
 
-pub const PHASES: &[Phase] = &[Phase::Snapshot, Phase::Update, Phase::Packages, Phase::Aur, Phase::Settings, Phase::Desktop];
+pub const PHASES: &[Phase] = &[Phase::Snapshot, Phase::Update, Phase::Packages, Phase::Aur, Phase::Replaced, Phase::Settings, Phase::Desktop];
 
 #[derive(Debug, Clone)]
 pub struct StepInfo {
@@ -175,6 +177,10 @@ impl Task {
                 for (id, name, url) in &work.webapps {
                     v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Packages, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2 });
                 }
+                if !work.late.is_empty() {
+                    let pk: Vec<&str> = work.late.iter().map(|l| l.package.as_str()).collect();
+                    v.push(StepInfo { key: "late".into(), phase: Phase::Replaced, title: crate::i18n::trf("ap.t_remove", &[&pk.len()]), detail: crate::widgets::ltr(&pk.join(" ")), estimate: 10 });
+                }
                 for (i, s) in work.user.iter().enumerate() {
                     let (name, desktop) = names.get(&s.tweak).cloned().unwrap_or_else(|| (s.tweak.clone(), false));
                     let estimate = if matches!(s.action, andalus_core::tweaks::Action::Task { .. }) { 20 } else { 1 };
@@ -262,6 +268,9 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
                     }
                 }
             }
+            if !work.late.is_empty() {
+                failures += late_removals(&work, &tx);
+            }
             for (i, s) in work.user.iter().enumerate() {
                 let key = format!("user:{i}");
                 step(&tx, &key, StepState::Running, None);
@@ -293,6 +302,48 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
         }
     }
     send(&tx, Msg::Finished { failures });
+}
+
+/// The second root step: what the AUR builds and web apps replace, once they are installed
+/// (`apply::late_job`). Returns the number of failures.
+fn late_removals(work: &Work, tx: &Tx) -> usize {
+    step(tx, "late", StepState::Running, None);
+    let (job, notes) = apply::late_job(work, apply::replacement_installed);
+    let kept: Vec<String> = notes.iter().map(crate::i18n::tx).collect();
+    for n in &kept {
+        send(tx, Msg::Log(format!("  · {n}")));
+    }
+    let Some(job) = job else {
+        // nothing to remove: every replacement is missing, so every app stays
+        step(tx, "late", StepState::Skipped, Some(kept.join("\n")));
+        return 0;
+    };
+    send(tx, Msg::Log(format!("pkexec {} ({} steps)", andalus_core::job::HELPER_PATH, job.ops.len())));
+    let mut error = None;
+    let r = apply::run_root(&job, |e| match e {
+        Event::Log { line, .. } => send(tx, Msg::Log(format!("      {line}"))),
+        Event::Done { ok: false, error: e, .. } => error = Some(e.clone().unwrap_or_default()),
+        _ => {}
+    });
+    match (r, error) {
+        (Ok((_, 0)), None) => {
+            let mut d = crate::widgets::ltr(&job.ops.iter().filter_map(|o| if let RootOp::Remove { packages } = o { Some(packages.join(" ")) } else { None }).collect::<Vec<_>>().join(" "));
+            for k in &kept {
+                d.push('\n');
+                d.push_str(k);
+            }
+            step(tx, "late", StepState::Done, Some(d));
+            0
+        }
+        (Ok(_), e) | (Err(_), e @ Some(_)) => {
+            step(tx, "late", StepState::Failed, e.or(Some(String::new())));
+            1
+        }
+        (Err(e), None) => {
+            step(tx, "late", StepState::Failed, Some(e));
+            1
+        }
+    }
 }
 
 fn nap(ms: u64) {

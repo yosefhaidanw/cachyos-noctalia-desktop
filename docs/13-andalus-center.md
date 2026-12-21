@@ -143,7 +143,12 @@ its gaming apps and settings (Gaming), its system settings (System), the full An
 ### The Apply page
 
 - At the top: step *n* of *m*, the percentage, the time taken so far and a rough time left.
-- A strip of phases: Snapshot, System update, Packages, AUR, Settings, Desktop.
+- A strip of phases: Snapshot, System update, Packages, AUR, Replaced apps, Settings, Desktop.
+- Apps are only removed once what replaces them is installed. If the system update, the
+  package installation or the Flatpak installation fails, nothing is removed. An app that an AUR
+  build or a web app replaces (the "Replaced apps" phase) is removed after that build, in a second
+  step that asks for the password once more, and only if the build really installed; otherwise
+  it stays and the step says why.
 - Every step, grouped by phase, with its state and how long it took.
 - When a step fails, the others continue; the failures are named under the overview and on Done.
 
