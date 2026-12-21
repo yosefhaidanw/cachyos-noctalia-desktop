@@ -37,8 +37,8 @@ pub const CENTER: &[(&str, &str)] = &[
     ("history", "studio-document-open-recent-symbolic"),
     ("profiles", "studio-profile-symbolic"),
     ("eac", "studio-input-gaming-symbolic"),
-    ("launch", "studio-media-playback-start-symbolic"),
-    ("troubleshoot", "studio-tools-symbolic"),
+    ("launch", "studio-utilities-terminal-symbolic"),
+    ("troubleshoot", "studio-troubleshoot-symbolic"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -592,8 +592,8 @@ impl Studio {
                 }
             }
             // sidebar state
-            // pages outside the step list belong to a step (the anti-cheat guide to Gaming)
-            let step_page = if page == "eac" { "gaming" } else { page };
+            // pages outside the step list belong to a step (the anti-cheat guide, Game launch options to Gaming)
+            let step_page = if matches!(page, "eac" | "launch") { "gaming" } else { page };
             for (p, r) in &sh.rows {
                 if wizard {
                     let child = r.child();
@@ -716,8 +716,8 @@ impl Studio {
         if self.mode.get() == Mode::Center {
             let p = self.center_return.borrow().clone();
             self.go(&p);
-        } else if self.page.borrow().as_str() == "eac" {
-            // the anti-cheat guide is opened from Gaming
+        } else if matches!(self.page.borrow().as_str(), "eac" | "launch") {
+            // the anti-cheat guide and Game launch options are opened from Gaming
             self.go("gaming");
         } else if let Some(i) = self.page_index() {
             if i > 0 {

@@ -8,7 +8,7 @@
 //! PROTON_NO_NTSYNC), the CachyOS wiki gaming page (game-performance, the order of a line),
 //! MangoHud's README (keys, MANGOHUD_CONFIG, read_cfg, no_display, fps_limit), gamescope's README.
 //! Lines that exist only to run cracked copies (DLL overrides such as OnlineFix64 / steam_api64)
-//! are deliberately not offered.
+//! are deliberately not offered, here or on the Gaming page.
 use crate::i18n::{tr, trf};
 use crate::studio::Studio;
 use crate::widgets::{self, label};
@@ -217,8 +217,30 @@ fn steps() -> gtk::Widget {
         b.append(&t);
         fb.append(&b);
     }
-    widgets::balance_grid(&fb, 220, 8);
+    widgets::balance_grid(&fb, 200, 8);
     fb.upcast()
+}
+
+/// A key combination as keycaps, e.g. [Right Shift] + [F12]; read left to right in Arabic too.
+pub fn keys(combo: &[&str]) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    b.set_valign(gtk::Align::Center);
+    b.set_direction(gtk::TextDirection::Ltr);
+    for (i, k) in combo.iter().enumerate() {
+        if i > 0 {
+            b.append(&label("+", &["dim-label"]));
+        }
+        let c = gtk::Label::new(Some(k));
+        c.add_css_class("keycap");
+        b.append(&c);
+    }
+    b.update_property(&[gtk::accessible::Property::Label(&combo.join(" + "))]);
+    b
+}
+
+/// The overlay's show / hide keys (MangoHud's default toggle_hud).
+pub fn toggle_keys() -> gtk::Box {
+    keys(&[tr("lo.key_rshift"), "F12"])
 }
 
 /// A ready line: name, one sentence, the line, Copy.
@@ -262,6 +284,11 @@ fn install_row(st: &Rc<Studio>, title: &str, desc: &str, app: &'static str) -> a
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page(tr("lo.title"), tr("lo.sub"));
+    if st.mode.get() == crate::studio::Mode::Wizard {
+        // reached from Gaming: Back returns there
+        st.show_back(true);
+        st.show_next(false);
+    }
     let spin = widgets::spinner_box(tr("common.looking"));
     body.append(&spin);
     let (st2, body2) = (st.clone(), body.clone());
@@ -274,37 +301,46 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
-    // where it goes
-    let g = widgets::group(tr("lo.where"), "");
-    g.add(&steps());
-    body.append(&g);
-
-    // the builder: the line on top, the switches under it
+    // the line first: it is what the page is for
     let o = Rc::new(RefCell::new(Opts {
         mangohud: here.mangohud,
         perf: if here.game_performance { "game-performance".into() } else if here.gamemode { "gamemoderun".into() } else { String::new() },
         hdr_wsi: here.nvidia && here.nvidia_major.is_some_and(|m| m < 595),
         ..Default::default()
     }));
-    let g = widgets::group(tr("lo.builder"), tr("lo.builder_d"));
-    let line_box = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let line_box = gtk::Box::new(gtk::Orientation::Vertical, 10);
     line_box.add_css_class("card");
     line_box.add_css_class("lo-line");
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let lv = gtk::Box::new(gtk::Orientation::Vertical, 6);
     lv.set_hexpand(true);
     lv.append(&label(tr("lo.your_line"), &["lo-line-label"]));
     let line = cmd_label(&compose(&o.borrow()), false);
     lv.append(&line);
-    line_box.append(&lv);
+    top.append(&lv);
     let o2 = o.clone();
-    line_box.append(&copy_button(st, Rc::new(move || compose(&o2.borrow())), true));
-    g.add(&line_box);
+    top.append(&copy_button(st, Rc::new(move || compose(&o2.borrow())), true));
+    line_box.append(&top);
+    // the question everyone has about the overlay, answered where the line is
+    let hint = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    hint.add_css_class("lo-hint");
+    hint.append(&label(tr("lo.hint_toggle"), &["lo-hint-text"]));
+    hint.append(&toggle_keys());
+    hint.set_visible(here.mangohud);
+    line_box.append(&hint);
+    body.append(&line_box);
+
+    // where it goes
+    let g = widgets::group(tr("lo.where"), "");
+    g.add(&steps());
     body.append(&g);
 
-    let list = widgets::boxed_list();
     let refresh: Rc<dyn Fn()> = {
-        let (o, line) = (o.clone(), line.clone());
-        Rc::new(move || line.set_label(&compose(&o.borrow())))
+        let (o, line, hint) = (o.clone(), line.clone(), hint.clone());
+        Rc::new(move || {
+            line.set_label(&compose(&o.borrow()));
+            hint.set_visible(o.borrow().mangohud);
+        })
     };
     // a switch bound to one field of the options
     let switch = |title: &str, desc: &str, on: bool, set: fn(&mut Opts, bool)| -> adw::SwitchRow {
@@ -316,10 +352,11 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
         });
         r
     };
+    // the options for every game
+    let g = widgets::group(tr("lo.builder"), tr("lo.builder_d"));
     if here.mangohud {
-        list.append(&switch(tr("lo.o_mangohud"), tr("lo.o_mangohud_d"), true, |o, v| o.mangohud = v));
-        let hid = switch(tr("lo.o_hidden"), tr("lo.o_hidden_d"), false, |o, v| o.hidden = v);
-        list.append(&hid);
+        g.add(&switch(tr("lo.o_mangohud"), tr("lo.o_mangohud_d"), true, |o, v| o.mangohud = v));
+        g.add(&switch(tr("lo.o_hidden"), tr("lo.o_hidden_d"), false, |o, v| o.hidden = v));
         // frame limit (MangoHud)
         let names: Vec<String> = LIMITS.iter().map(|l| if *l == 0 { tr("lo.o_limit_off").to_string() } else { format!("{l} FPS") }).collect();
         let sl = gtk::StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>());
@@ -330,9 +367,9 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
             o3.borrow_mut().limit = LIMITS.get(c.selected() as usize).copied().unwrap_or(0);
             f();
         });
-        list.append(&cr);
+        g.add(&cr);
     } else {
-        list.append(&install_row(st, tr("lo.o_mangohud"), tr("lo.o_mangohud_d"), "mangohud"));
+        g.add(&install_row(st, tr("lo.o_mangohud"), tr("lo.o_mangohud_d"), "mangohud"));
     }
     if here.game_performance || here.gamemode {
         let d = if here.game_performance { tr("lo.o_perf_cachy") } else { tr("lo.o_perf_gamemode") };
@@ -343,69 +380,38 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
             o4.borrow_mut().perf = if r.is_active() { tool.to_string() } else { String::new() };
             f();
         });
-        list.append(&r);
+        g.add(&r);
     } else {
-        list.append(&install_row(st, tr("lo.o_perf"), tr("lo.o_perf_gamemode"), "gamemode"));
+        g.add(&install_row(st, tr("lo.o_perf"), tr("lo.o_perf_gamemode"), "gamemode"));
     }
-    list.append(&switch(tr("lo.o_wayland"), &format!("{} · {}", tr("lo.o_wayland_d"), tr("lo.ge_cachy")), false, |o, v| o.wayland = v));
-    let hdr_d = format!("{} · {}", if here.hdr_screen { tr("lo.o_hdr_screen") } else { tr("lo.o_hdr_noscreen") }, tr("lo.o_hdr_d"));
-    list.append(&switch(tr("lo.o_hdr"), &hdr_d, false, |o, v| o.hdr = v));
-    if here.amd {
-        list.append(&switch(tr("lo.o_fsr4"), &format!("{} · {}", tr("lo.o_fsr4_d"), tr("lo.ge_cachy")), false, |o, v| o.fsr4 = v));
-    }
-    if here.nvidia {
-        list.append(&switch(tr("lo.o_dlss"), &format!("{} · {}", tr("lo.o_dlss_d"), tr("lo.ge_cachy")), false, |o, v| o.dlss = v));
-    }
-    list.append(&switch(tr("lo.o_fsr1"), &format!("{} · {}", tr("lo.o_fsr1_d"), tr("lo.ge_only")), false, |o, v| o.fsr1 = v));
-    list.append(&switch(tr("lo.o_cache"), &format!("{} · {}", tr("lo.o_cache_d"), tr("lo.cachy_only")), false, |o, v| o.cache = v));
-    let lg = widgets::group("", "");
-    lg.add(&list);
-    body.append(&lg);
-    let note = label(tr("lo.order"), &["lo-note"]);
-    body.append(&note);
-
-    // ready lines
-    let g = widgets::group(tr("lo.ready"), tr("lo.ready_d"));
-    let rl = widgets::boxed_list();
-    let perf = if here.game_performance { "game-performance " } else if here.gamemode { "gamemoderun " } else { "" };
-    let mango = if here.mangohud { "mangohud " } else { "" };
-    if !perf.is_empty() || !mango.is_empty() {
-        rl.append(&ready_row(st, tr("lo.r_everyday"), tr("lo.r_everyday_d"), &format!("{perf}{mango}%command%")));
-    }
-    let wsi = if here.nvidia && here.nvidia_major.is_some_and(|m| m < 595) { "ENABLE_HDR_WSI=1 " } else { "" };
-    rl.append(&ready_row(st, tr("lo.r_hdr"), &format!("{} · {}", tr("lo.r_hdr_d"), tr("lo.ge_cachy")), &format!("PROTON_ENABLE_WAYLAND=1 DXVK_HDR=1 {wsi}%command%")));
-    if here.gamescope {
-        rl.append(&ready_row(st, tr("lo.r_hdr_gs"), tr("lo.r_hdr_gs_d"), "DXVK_HDR=1 gamescope -f --hdr-enabled -- %command%"));
-    }
-    if here.mangohud {
-        rl.append(&ready_row(st, tr("lo.r_hidden"), tr("lo.r_hidden_d"), "MANGOHUD_CONFIG=read_cfg,no_display mangohud %command%"));
-    }
-    if here.amd {
-        rl.append(&ready_row(st, tr("lo.r_fsr4"), &format!("{} · {}", tr("lo.o_fsr4_d"), tr("lo.ge_cachy")), "PROTON_FSR4_UPGRADE=1 %command%"));
-    }
-    if here.nvidia {
-        rl.append(&ready_row(st, tr("lo.r_dlss"), &format!("{} · {}", tr("lo.o_dlss_d"), tr("lo.ge_cachy")), "PROTON_DLSS_UPGRADE=1 %command%"));
-    }
-    rl.append(&ready_row(st, tr("lo.r_ntsync"), tr("lo.r_ntsync_d"), "PROTON_NO_NTSYNC=1 %command%"));
-    rl.append(&ready_row(st, tr("lo.r_log"), tr("lo.r_log_d"), "PROTON_LOG=1 %command%"));
-    rl.append(&ready_row(st, tr("lo.r_wined3d"), tr("lo.r_wined3d_d"), "PROTON_USE_WINED3D=1 %command%"));
-    g.add(&rl);
     body.append(&g);
+    // the options that need a newer Proton: said once, not on every row
+    let g = widgets::group(tr("lo.proton"), tr("lo.proton_d"));
+    let hdr_d = if here.hdr_screen { tr("lo.o_hdr_screen") } else { tr("lo.o_hdr_noscreen") };
+    g.add(&switch(tr("lo.o_hdr"), &format!("{hdr_d} · {}", tr("lo.o_hdr_d")), false, |o, v| o.hdr = v));
+    g.add(&switch(tr("lo.o_wayland"), tr("lo.o_wayland_d"), false, |o, v| o.wayland = v));
+    if here.amd {
+        g.add(&switch(tr("lo.o_fsr4"), tr("lo.o_fsr4_d"), false, |o, v| o.fsr4 = v));
+    }
+    if here.nvidia {
+        g.add(&switch(tr("lo.o_dlss"), tr("lo.o_dlss_d"), false, |o, v| o.dlss = v));
+    }
+    g.add(&switch(tr("lo.o_fsr1"), &format!("{} · {}", tr("lo.o_fsr1_d"), tr("lo.ge_only")), false, |o, v| o.fsr1 = v));
+    g.add(&switch(tr("lo.o_cache"), &format!("{} · {}", tr("lo.o_cache_d"), tr("lo.cachy_only")), false, |o, v| o.cache = v));
+    body.append(&g);
+    body.append(&label(tr("lo.order"), &["lo-note"]));
 
-    // MangoHud: its keys, its file, a simple setup
+    // MangoHud: its keys, its file, a simple setup (before the ready lines: people look for it)
     let g = widgets::group(tr("lo.mango"), tr("lo.mango_d"));
-    for (keys, what) in [("Shift_R + F12", tr("lo.k_toggle")), ("Shift_R + F11", tr("lo.k_position")), ("Shift_L + F1", tr("lo.k_limit")), ("Shift_L + F2", tr("lo.k_log")), ("Shift_L + F4", tr("lo.k_reload"))] {
+    let rs = tr("lo.key_rshift");
+    let ls = tr("lo.key_lshift");
+    for (combo, what) in [([rs, "F12"], tr("lo.k_toggle")), ([rs, "F11"], tr("lo.k_position")), ([ls, "F1"], tr("lo.k_limit")), ([ls, "F2"], tr("lo.k_log")), ([ls, "F4"], tr("lo.k_reload"))] {
         let r = widgets::action_row(what, "");
-        let k = gtk::Label::new(Some(keys));
-        k.add_css_class("keycap");
-        k.set_valign(gtk::Align::Center);
-        k.set_direction(gtk::TextDirection::Ltr);
-        r.add_suffix(&k);
+        r.add_suffix(&keys(&combo));
         g.add(&r);
     }
-    let f = widgets::action_row(tr("lo.mango_file"), tr("lo.mango_file_d"));
-    f.set_subtitle_lines(3);
-    g.add(&f);
+    let fl = widgets::boxed_list();
+    fl.append(&ready_row(st, tr("lo.mango_file"), tr("lo.mango_file_d"), "~/.config/MangoHud/MangoHud.conf"));
     if here.mangohud {
         let w = widgets::action_row(tr("lo.mango_write"), tr("lo.mango_write_d"));
         w.add_prefix(&widgets::sym("studio-document-save-symbolic"));
@@ -418,11 +424,55 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
         });
         w.add_suffix(&b);
         w.set_activatable_widget(Some(&b));
-        g.add(&w);
+        fl.append(&w);
     } else {
-        g.add(&install_row(st, "MangoHud", tr("lo.o_mangohud_d"), "mangohud"));
+        fl.append(&install_row(st, "MangoHud", tr("lo.o_mangohud_d"), "mangohud"));
     }
     body.append(&g);
+    let fg = widgets::group("", "");
+    fg.add(&fl);
+    body.append(&fg);
+
+    // ready lines
+    let g = widgets::group(tr("lo.ready"), tr("lo.ready_d"));
+    let rl = widgets::boxed_list();
+    if here.mangohud || here.game_performance || here.gamemode {
+        rl.append(&ready_row(st, tr("lo.r_everyday"), tr("lo.r_everyday_d"), &recommended(&here)));
+    }
+    let wsi = if here.nvidia && here.nvidia_major.is_some_and(|m| m < 595) { "ENABLE_HDR_WSI=1 " } else { "" };
+    let perf = if here.game_performance { "game-performance " } else if here.gamemode { "gamemoderun " } else { "" };
+    let mango = if here.mangohud { "mangohud " } else { "" };
+    rl.append(&ready_row(st, tr("lo.r_hdr"), &format!("{} · {}", tr("lo.r_hdr_d"), tr("lo.ge_cachy")), &format!("PROTON_ENABLE_WAYLAND=1 DXVK_HDR=1 {wsi}{perf}{mango}%command%")));
+    if here.gamescope {
+        rl.append(&ready_row(st, tr("lo.r_hdr_gs"), tr("lo.r_hdr_gs_d"), "DXVK_HDR=1 gamescope -f --hdr-enabled -- %command%"));
+    }
+    if here.mangohud {
+        rl.append(&ready_row(st, tr("lo.r_hidden"), tr("lo.r_hidden_d"), &format!("MANGOHUD_CONFIG=read_cfg,no_display {perf}mangohud %command%")));
+    }
+    if here.amd {
+        rl.append(&ready_row(st, tr("lo.r_fsr4"), &format!("{} · {}", tr("lo.o_fsr4_d"), tr("lo.ge_cachy")), "PROTON_FSR4_UPGRADE=1 %command%"));
+    }
+    if here.nvidia {
+        rl.append(&ready_row(st, tr("lo.r_dlss"), &format!("{} · {}", tr("lo.o_dlss_d"), tr("lo.ge_cachy")), "PROTON_DLSS_UPGRADE=1 %command%"));
+    }
+    rl.append(&ready_row(st, tr("lo.r_ntsync"), tr("lo.r_ntsync_d"), "PROTON_NO_NTSYNC=1 %command%"));
+    rl.append(&ready_row(st, tr("lo.r_log"), tr("lo.r_log_d"), "PROTON_LOG=1 %command%"));
+    rl.append(&ready_row(st, tr("lo.r_wined3d"), tr("lo.r_wined3d_d"), "PROTON_USE_WINED3D=1 %command%"));
+    g.add(&rl);
+    body.append(&g);
+}
+
+/// The line for every game on this PC: performance mode and the overlay, each only when it is
+/// installed (a wrapper Steam cannot find stops the game from starting).
+pub fn recommended(here: &Here) -> String {
+    let perf = if here.game_performance { "game-performance " } else if here.gamemode { "gamemoderun " } else { "" };
+    let mango = if here.mangohud { "mangohud " } else { "" };
+    format!("{perf}{mango}%command%")
+}
+
+/// What `recommended` needs, without the slower GPU and screen probes.
+pub fn tools_here() -> Here {
+    Here { mangohud: have("mangohud"), game_performance: have("game-performance"), gamemode: have("gamemoderun"), ..Default::default() }
 }
 
 /// The simple MangoHud setup this page writes.
@@ -517,6 +567,17 @@ mod tests {
         let b = write_mango(&p).unwrap().expect("a backup");
         assert_eq!(std::fs::read_to_string(&b).unwrap(), "fps\n");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn recommended_uses_only_what_is_here() {
+        let h = Here { mangohud: true, game_performance: true, gamemode: true, ..Default::default() };
+        assert_eq!(recommended(&h), "game-performance mangohud %command%");
+        let h = Here { mangohud: true, ..Default::default() };
+        assert_eq!(recommended(&h), "mangohud %command%");
+        let h = Here { gamemode: true, ..Default::default() };
+        assert_eq!(recommended(&h), "gamemoderun %command%");
+        assert!(!recommended(&Here::default()).contains("WINEDLLOVERRIDES"));
     }
 
     #[test]

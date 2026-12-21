@@ -29,7 +29,9 @@
 //! off some letters; the default is "manual", docs/14 §13.10).
 //! ANDALUS_CENTER_TS_RUN=<tool,…|all> runs those Troubleshoot checks when the page opens (with
 //! ANDALUS_CENTER_OPEN=<area>); ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then opens that fix's
-//! confirmation (screenshots).
+//! confirmation (screenshots); ANDALUS_CENTER_DETAILS=<tool> opens that tool's Details.
+//! ANDALUS_CENTER_TS_FAKE=<dir> runs no Troubleshoot script: every tool fits and a check prints
+//! <dir>/<tool>.txt (ANDALUS_CENTER_TS_FAKE_SLOW=<ms>: each run takes that long).
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 mod apply_view;

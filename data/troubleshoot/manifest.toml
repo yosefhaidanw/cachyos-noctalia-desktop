@@ -92,7 +92,7 @@ id = "audio-crackle"
 group = "sound"
 icon = "studio-audio-input-microphone-symbolic"
 name = { en = "Crackling sound", ar = "تقطّع الصوت أو طقطقته" }
-desc = { en = "Larger audio buffers for PipeWire", ar = "ذاكرة صوت مؤقتة أكبر لـ PipeWire" }
+desc = { en = "Larger audio buffers for PipeWire", ar = "ذاكرة صوت مؤقتة أكبر في PipeWire" }
 action = [
   { id = "raise", on_offer = true, name = { en = "Use larger buffers", ar = "استعمال ذاكرة أكبر" }, desc = { en = "Smallest buffer 1024 (Arch Wiki fix); a little more delay", ar = "أصغر حجم 1024 (حل ويكي آرش)؛ تأخير أكبر قليلًا" } },
   { id = "undo", on_offer = true, name = { en = "Back to the default", ar = "العودة إلى الافتراضي" }, desc = { en = "Removes the larger-buffer setting", ar = "يزيل إعداد الذاكرة الأكبر" } },
@@ -463,7 +463,7 @@ net_wifi_hard_blocked = { en = "Wi‑Fi is switched off by a hardware switch or 
 net_wifi_blocked = { en = "Wi‑Fi is switched off (blocked).", ar = "الواي فاي مطفأ (محظور)." }
 net_no_route = { en = "Not connected to any network.", ar = "غير متصل بأي شبكة." }
 net_gateway_ok = { en = "The router answers.", ar = "الموجّه يستجيب." }
-net_gateway_quiet = { en = "The router does not answer pings (many do not).", ar = "الموجّه لا يستجيب لـ ping (كثير منها لا يستجيب)." }
+net_gateway_quiet = { en = "The router does not answer pings (many do not).", ar = "الموجّه لا يردّ على اختبار ping (كثير منها لا يردّ)." }
 net_internet_ok = { en = "The internet is reachable.", ar = "الإنترنت متاح." }
 net_no_internet = { en = "The internet is not reachable.", ar = "لا يمكن الوصول إلى الإنترنت." }
 net_dns_ok = { en = "Website names are found.", ar = "أسماء المواقع تُحلّ بنجاح." }
@@ -505,7 +505,7 @@ disp_hdr_toggled = { en = "HDR was switched off and on.", ar = "أُطفئ HDR �
 # graphics
 gpu_found = { en = "{} uses the {} driver.", ar = "{} يستعمل التعريف {}." }
 gpu_nvidia_mismatch = { en = "NVIDIA's kernel module ({}) and its apps ({}) differ: restart the PC.", ar = "وحدة NVIDIA في النواة ({}) وتطبيقاتها ({}) مختلفة: أعد تشغيل الحاسوب." }
-gpu_nvidia_modeset = { en = "NVIDIA kernel mode setting is off (needed for Wayland).", ar = "ضبط الوضع في النواة لـ NVIDIA معطّل (ضروري لـ Wayland)." }
+gpu_nvidia_modeset = { en = "NVIDIA kernel mode setting is off (needed for Wayland).", ar = "ضبط وضع النواة في تعريف NVIDIA معطّل (يحتاجه Wayland)." }
 gpu_nouveau = { en = "The open nouveau driver is in use; games run better with NVIDIA's driver.", ar = "التعريف المفتوح nouveau مستعمل؛ الألعاب أفضل مع تعريف NVIDIA." }
 gpu_no_driver = { en = "The {} GPU has no driver loaded.", ar = "بطاقة {} بلا تعريف محمّل." }
 gpu_radeon_old = { en = "The old radeon driver is in use (older cards only).", ar = "التعريف القديم radeon مستعمل (للبطاقات القديمة فقط)." }
@@ -519,12 +519,12 @@ gpu_vk_software = { en = "Vulkan runs on the processor only (no GPU driver).", a
 gpu_vk_none = { en = "No Vulkan device was found.", ar = "لم يُعثر على جهاز Vulkan." }
 # steam
 steam_multilib_ok = { en = "32-bit repository (multilib) is on.", ar = "مستودع 32 بت (multilib) مفعّل." }
-steam_no_multilib = { en = "The 32-bit repository (multilib) is off: Steam cannot work.", ar = "مستودع 32 بت (multilib) معطّل: لا يمكن لـ Steam أن يعمل." }
+steam_no_multilib = { en = "The 32-bit repository (multilib) is off: Steam cannot work.", ar = "مستودع 32 بت (multilib) معطّل: لن يعمل Steam." }
 steam_lib32_missing = { en = "32-bit graphics parts are missing: {}.", ar = "مكوّنات رسوميات 32 بت ناقصة: {}." }
 steam_lib32_ok = { en = "The 32-bit graphics parts are installed.", ar = "مكوّنات رسوميات 32 بت مثبّتة." }
 steam_flatpak = { en = "Steam from Flatpak brings its own 32-bit parts.", ar = "Steam من Flatpak يأتي بمكوّنات 32 بت الخاصة به." }
-steam_udev_ok = { en = "Controller rules for Steam are installed.", ar = "قواعد اليدّات لـ Steam مثبّتة." }
-steam_udev_missing = { en = "Controller rules for Steam are missing (package steam-devices).", ar = "قواعد اليدّات لـ Steam ناقصة (الحزمة steam-devices)." }
+steam_udev_ok = { en = "Controller rules for Steam are installed.", ar = "قواعد Steam لليدّات مثبّتة." }
+steam_udev_missing = { en = "Controller rules for Steam are missing (package steam-devices).", ar = "قواعد Steam لليدّات ناقصة (الحزمة steam-devices)." }
 steam_low_space = { en = "Only {} free for games.", ar = "المساحة الحرة للألعاب {} فقط." }
 steam_never_started = { en = "Steam has not been started yet on this account.", ar = "لم يُشغَّل Steam بعد على هذا الحساب." }
 steam_running = { en = "Steam is running now.", ar = "Steam يعمل الآن." }
@@ -662,7 +662,7 @@ input_no_keyboard = { en = "No keyboard was found.", ar = "لم يُعثر عل�
 input_touchpad = { en = "Touchpad: {}.", ar = "لوحة اللمس: {}." }
 input_layouts = { en = "Keyboard layouts: {}.", ar = "تخطيطات لوحة المفاتيح: {}." }
 input_layout_default = { en = "The default keyboard layout is used.", ar = "يُستعمل تخطيط لوحة المفاتيح الافتراضي." }
-input_switch_key = { en = "Switch layouts with Meta+Alt+K or the keyboard icon in the panel.", ar = "بدّل التخطيطات بـ Meta+Alt+K أو بأيقونة لوحة المفاتيح في اللوحة." }
+input_switch_key = { en = "Switch layouts with Meta+Alt+K or the keyboard icon in the panel.", ar = "بدّل التخطيطات بالضغط على Meta+Alt+K أو بأيقونة لوحة المفاتيح في اللوحة." }
 # printers
 print_running = { en = "The print service runs.", ar = "خدمة الطباعة تعمل." }
 print_off = { en = "The print service is off.", ar = "خدمة الطباعة متوقفة." }

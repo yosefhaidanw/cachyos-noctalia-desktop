@@ -5,7 +5,8 @@
 .ts-card row.ts-head label.title { font-weight: 600; }
 .ts-card row.ts-finding { min-height: 42px; }
 .ts-card row.ts-finding label.title { font-weight: 400; }
-.ts-card row.ts-fix label.title { font-weight: 400; color: var(--ink-2); }
+.ts-card row.ts-fix label.title { font-weight: 500; }
+.ts-card button.ts-run { min-width: 76px; }
 .ts-card row.ts-fixed label.title { font-weight: 600; }
 .ts-facts { margin: 10px 12px; }
 .ts-fact { border-radius: var(--r-chip); padding: 3px 9px; background-color: var(--subtle); }
@@ -13,6 +14,7 @@
 .ts-fact-value { color: var(--ink); font-size: var(--fs-caption); font-weight: 500; }
 .ts-raw { color: var(--ink-2); font-size: var(--fs-caption); }
 .cat-tile-sub.level-warn { color: var(--warning-color); }
+.cat-tile-sub.level-fail { color: var(--error-color); }
 :dir(rtl) .ts-fact-key, :dir(rtl) .ts-fact-value { padding-top: 1px; padding-bottom: 1px; }
 
 /* launch options: the composed line */
@@ -34,3 +36,6 @@ row.lo-ready { padding: 10px 12px; }
 .lo-note { color: var(--ink-3); font-size: var(--fs-caption); }
 .lo-need { color: var(--ink-3); font-size: var(--fs-caption); }
 :dir(rtl) .lo-ready-title, :dir(rtl) .lo-ready-desc, :dir(rtl) .lo-step-text { padding-top: 2px; padding-bottom: 2px; }
+/* the overlay's keys, under the line */
+.lo-hint { padding-top: 10px; border-top: 1px solid var(--hairline); }
+.lo-hint-text { color: var(--ink-2); font-size: var(--fs-meta); }

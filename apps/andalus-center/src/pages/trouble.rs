@@ -56,6 +56,9 @@ struct Ui {
     back: gtk::Button,
     list_box: gtk::Box,
     check_all: gtk::Button,
+    /// inside an area: "Check all" for its tools
+    area_bar: gtk::Box,
+    check_area: gtk::Button,
     open: Cell<Option<usize>>,
     state: RefCell<HashMap<String, ToolState>>,
     /// the card of each shown tool, rebuilt from its state
@@ -103,8 +106,34 @@ fn level_word(l: TLevel) -> &'static str {
     }
 }
 
+/// Screenshots and tests: ANDALUS_CENTER_TS_FAKE=<dir> runs no script. Every tool fits, a
+/// check prints `<dir>/<tool>.txt` (the scripts' protocol; missing = nothing found), a fix
+/// prints `<dir>/<tool>.<action>.txt`; ANDALUS_CENTER_TS_FAKE_SLOW=<ms> makes each run take that
+/// long (the running state).
+fn fake() -> Option<std::path::PathBuf> {
+    std::env::var_os("ANDALUS_CENTER_TS_FAKE").filter(|v| !v.is_empty()).map(Into::into)
+}
+
+fn fake_run(dir: &std::path::Path, tool: &str, arg: &str) -> Result<(i32, Report), String> {
+    if let Some(ms) = std::env::var("ANDALUS_CENTER_TS_FAKE_SLOW").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+    let f = if arg == "check" { format!("{tool}.txt") } else { format!("{tool}.{arg}.txt") };
+    Ok((0, trouble::parse(&std::fs::read_to_string(dir.join(f)).unwrap_or_default())))
+}
+
+fn run_user(tool: &str, arg: &str) -> Result<(i32, Report), String> {
+    match fake() {
+        Some(d) => fake_run(&d, tool, arg),
+        None => trouble::run_user(tool, arg),
+    }
+}
+
 /// The tools of this PC: every tool whose `detect` exits 0 (in parallel; each is quick).
 fn detect(m: &Manifest) -> Vec<bool> {
+    if fake().is_some() {
+        return vec![true; m.tool.len()];
+    }
     let handles: Vec<_> = m.tool.iter().map(|t| {
         let id = t.id.clone();
         std::thread::spawn(move || trouble::applies(&id))
@@ -173,6 +202,16 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>) {
     let (crumb, back, crumb_title, crumb_desc) = tiles::crumb(tr("ts.all"));
     crumb.set_visible(false);
     body.append(&crumb);
+    let area_bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    area_bar.add_css_class("cat-actions");
+    let ah = label(tr("ts.check_area_d"), &["page-note"]);
+    ah.set_hexpand(true);
+    ah.set_valign(gtk::Align::Center);
+    area_bar.append(&ah);
+    let check_area = widgets::pill_button(tr("ts.check_area"), true);
+    area_bar.append(&check_area);
+    area_bar.set_visible(false);
+    body.append(&area_bar);
     let list_box = gtk::Box::new(gtk::Orientation::Vertical, 14);
     body.append(&list_box);
     let ui = Rc::new(Ui {
@@ -188,6 +227,8 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>) {
         back,
         list_box,
         check_all,
+        area_bar,
+        check_area,
         open: Cell::new(None),
         state: RefCell::new(HashMap::new()),
         cards: RefCell::new(HashMap::new()),
@@ -214,6 +255,15 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>) {
             }
         }
     });
+    let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
+    ui.check_area.connect_clicked(move |_| {
+        let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
+        let Some((_, ids)) = u.open.get().and_then(|i| u.groups.get(i)) else { return };
+        let ids: Vec<String> = ids.iter().map(|i| u.m.tool[*i].id.clone()).collect();
+        for id in ids {
+            run_check(&st, &u, &id);
+        }
+    });
     // screenshots and tests: ANDALUS_CENTER_OPEN=<area> opens it, ANDALUS_CENTER_TS_RUN=<tools|all>
     // runs those checks, ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then asks that fix's question
     let first = std::env::var("ANDALUS_CENTER_OPEN").ok().and_then(|w| ui.groups.iter().position(|(g, _)| *g == w));
@@ -235,6 +285,7 @@ fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
         i.set_visible(g.is_none());
     }
     ui.crumb.set_visible(g.is_some());
+    ui.area_bar.set_visible(g.is_some());
     widgets::clear(&ui.list_box);
     ui.cards.borrow_mut().clear();
     if let Some(i) = g {
@@ -271,15 +322,20 @@ fn update_tiles(ui: &Ui) {
             continue;
         }
         let n: usize = checked.iter().map(|r| r.statuses.iter().filter(|s| s.level >= TLevel::Warn).count()).sum();
+        let fail = checked.iter().any(|r| r.worst() == TLevel::Fail);
         tile.set_sub(&if n == 0 { tr("ts.all_fine").to_string() } else { trn("ts.n_attention", n, &[]) });
-        tile.sub.remove_css_class("level-warn");
+        for c in ["level-warn", "level-fail"] {
+            tile.sub.remove_css_class(c);
+        }
         if n > 0 {
-            tile.sub.add_css_class("level-warn");
+            tile.sub.add_css_class(if fail { "level-fail" } else { "level-warn" });
         }
     }
     let busy = state.values().any(|s| s.running.is_some());
     ui.check_all.set_sensitive(!busy);
     ui.check_all.set_label(if busy { tr("ts.checking_all") } else { tr("ts.check_all") });
+    ui.check_area.set_sensitive(!busy);
+    ui.check_area.set_label(if busy { tr("ts.checking_all") } else { tr("ts.check_area") });
 }
 
 fn run_check(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
@@ -296,7 +352,7 @@ fn run_check(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
     let (st2, u, id2) = (st.clone(), Rc::downgrade(ui), id.to_string());
     st.spawn(async move {
         let i3 = id2.clone();
-        let r = engine::bg(move || trouble::run_user(&i3, "check")).await;
+        let r = engine::bg(move || run_user(&i3, "check")).await;
         let Some(ui) = u.upgrade() else { return };
         {
             let mut s = ui.state.borrow_mut();
@@ -354,9 +410,10 @@ fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
         head.add_suffix(&sp);
         let l = label(if running.as_deref() == Some("check") { tr("ts.checking") } else { tr("ts.working") }, &["dim-label"]);
         l.set_valign(gtk::Align::Center);
+        l.set_wrap(false);
         head.add_suffix(&l);
     } else {
-        let b = widgets::pill_button(if check.is_some() { tr("ts.check_again") } else { tr("ts.check") }, check.is_none());
+        let b = widgets::pill_button(if check.is_some() { tr("ts.check_again") } else { tr("ts.check") }, false);
         let (w, u, id2) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string());
         b.connect_clicked(move |_| {
             if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
@@ -427,26 +484,7 @@ fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
         }
         // the fixes that fit what was found
         for a in fixes(t, Some(c)) {
-            // the row says what it does, the button does it
-            let r = widgets::action_row(&lt(&a.desc), "");
-            r.add_css_class("ts-fix");
-            r.add_prefix(&widgets::sym(if a.root { "studio-system-lock-screen-symbolic" } else { "studio-tools-symbolic" }));
-            if a.root {
-                r.set_tooltip_text(Some(tr("ts.admin")));
-            }
-            let b = widgets::row_button(&lt(&a.name));
-            if a.destructive {
-                b.add_css_class("destructive-action");
-            }
-            b.set_sensitive(running.is_none());
-            let (w, u, id2, aid) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string(), a.id.clone());
-            b.connect_clicked(move |_| {
-                if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
-                    ask(&st, &u, &id2, &aid);
-                }
-            });
-            r.add_suffix(&b);
-            list.append(&r);
+            list.append(&fix_row(st, ui, id, a, running.is_none()));
         }
         // the raw output
         let raw: Vec<&String> = s.and_then(|s| s.fixed.as_ref()).map(|f| f.report.raw.iter().collect::<Vec<_>>()).unwrap_or_default().into_iter().chain(c.raw.iter()).collect();
@@ -455,6 +493,10 @@ fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
             ex.set_title(tr("ts.details"));
             ex.set_subtitle(tr("ts.details_d"));
             ex.add_css_class("ts-details");
+            // screenshots: ANDALUS_CENTER_DETAILS=<tool id> opens its Details
+            if std::env::var("ANDALUS_CENTER_DETAILS").is_ok_and(|v| v == id) {
+                ex.set_expanded(true);
+            }
             // the last lines only: a long log would make the page heavy
             let start = raw.len().saturating_sub(300);
             let text: String = raw[start..].iter().map(|l| l.as_str()).collect::<Vec<_>>().join("\n");
@@ -477,24 +519,35 @@ fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
     } else if running.is_none() {
         // not checked yet: the fixes that are always there, so a known problem is one click
         for a in fixes(t, None) {
-            let r = widgets::action_row(&lt(&a.desc), "");
-            r.add_css_class("ts-fix");
-            r.add_prefix(&widgets::sym(if a.root { "studio-system-lock-screen-symbolic" } else { "studio-tools-symbolic" }));
-            let b = widgets::row_button(&lt(&a.name));
-            if a.destructive {
-                b.add_css_class("destructive-action");
-            }
-            let (w, u, id2, aid) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string(), a.id.clone());
-            b.connect_clicked(move |_| {
-                if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
-                    ask(&st, &u, &id2, &aid);
-                }
-            });
-            r.add_suffix(&b);
-            list.append(&r);
+            list.append(&fix_row(st, ui, id, a, true));
         }
     }
     card.append(&list);
+}
+
+/// A fix: its name and one line, a lock when it asks for the password, one Run button. The
+/// buttons look alike (a column of red buttons reads as danger before anything happened); the
+/// question before a fix that removes something is where red belongs.
+fn fix_row(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, a: &trouble::Action, sensitive: bool) -> adw::ActionRow {
+    let r = widgets::action_row(&lt(&a.name), &lt(&a.desc));
+    r.add_css_class("ts-fix");
+    r.add_prefix(&widgets::sym(if a.root { "studio-system-lock-screen-symbolic" } else { "studio-tools-symbolic" }));
+    if a.root {
+        r.set_tooltip_text(Some(tr("ts.admin")));
+    }
+    let b = widgets::row_button(tr("ts.run"));
+    b.add_css_class("ts-run");
+    b.update_property(&[gtk::accessible::Property::Label(&lt(&a.name))]);
+    b.set_sensitive(sensitive);
+    let (w, u, id2, aid) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string(), a.id.clone());
+    b.connect_clicked(move |_| {
+        if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
+            ask(&st, &u, &id2, &aid);
+        }
+    });
+    r.add_suffix(&b);
+    r.set_activatable_widget(Some(&b));
+    r
 }
 
 /// Before a fix: a question when it removes something, installs packages or has its own
@@ -634,7 +687,11 @@ fn run_fix(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str, items: Vec<Stri
     st.spawn(async move {
         let (i3, a3) = (id2.clone(), aid.clone());
         let out: FixOut = engine::bg(move || match (a.kind, a.root) {
-            (Kind::Script, false) => match trouble::run_user(&i3, &a3) {
+            _ if fake().is_some() => match fake().map(|d| fake_run(&d, &i3, &a3)) {
+                Some(Ok((_, rep))) => (rep, None, false),
+                _ => (Report::default(), None, true),
+            },
+            (Kind::Script, false) => match run_user(&i3, &a3) {
                 Ok((0, rep)) => (rep, None, false),
                 Ok((3, rep)) => (rep, None, true),
                 Ok((_, rep)) => {
