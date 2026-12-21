@@ -25,7 +25,7 @@ fn sched_ext() -> Option<String> {
 
 /// A read-only row under the performance settings: which CPU scheduler runs, and where to change
 /// it (CachyOS Kernel Manager; Andalus does not pick one).
-fn scheduler_row(st: &Rc<Studio>) -> Option<gtk::ListBoxRow> {
+pub(crate) fn scheduler_row(st: &Rc<Studio>) -> Option<gtk::ListBoxRow> {
     if !std::path::Path::new("/sys/kernel/sched_ext").exists() {
         return None;
     }

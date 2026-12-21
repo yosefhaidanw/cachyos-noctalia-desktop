@@ -1,0 +1,28 @@
+/* Category tiles (tiles.rs): the Apps and Tweaks pages' grids. Uses the tokens of style.css. */
+flowbox.cat-grid { padding: 2px; }
+flowboxchild.cat-tile {
+  padding: 10px 12px;
+  border-radius: 12px;
+  outline-offset: 2px;
+}
+flowboxchild.cat-tile:hover { background-color: mix(var(--surface), var(--ink), 0.04); box-shadow: 0 0 0 1px var(--hairline-strong); }
+flowboxchild.cat-tile:active { background-color: mix(var(--surface), var(--ink), 0.08); }
+.cat-tile-icon {
+  min-width: 36px; min-height: 36px;
+  border-radius: 9px;
+  background-color: var(--tile);
+  color: var(--ink);
+}
+.cat-tile-title { font-weight: 600; font-size: 10.5pt; }
+.cat-tile-desc { color: var(--ink-2); font-size: 9pt; }
+.cat-tile-sub { color: var(--ink-3); font-size: 9pt; }
+/* Arabic letters reach higher and lower than Latin: room above and below every line */
+:dir(rtl) .cat-tile-title, :dir(rtl) .cat-tile-desc, :dir(rtl) .cat-tile-sub, :dir(rtl) .cat-crumb-title { padding-top: 2px; padding-bottom: 2px; }
+
+.cat-crumb-title { font-weight: 700; font-size: 14pt; }
+button.cat-back { padding: 4px 10px 4px 6px; font-weight: 500; color: var(--ink-2); }
+button.cat-back:hover { color: var(--ink); }
+:dir(rtl) button.cat-back { padding: 4px 6px 4px 10px; }
+
+/* a category's actions (Tweaks): apply the recommended / the checked ones */
+.cat-actions { margin-top: 2px; }

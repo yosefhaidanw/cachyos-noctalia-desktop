@@ -1,11 +1,10 @@
-//! A tweak as a row: name, description, state, risk badges, and a switch (wizard) or an Apply
-//! button (control center).
+//! A tweak as a row: name, description, state, risk badges, and a switch (wizard) or a check box
+//! (control center's Tweaks page, see pages/tweaks.rs).
 use crate::engine::{Ctx, Level, TState};
 use crate::i18n::{tr, trf};
 use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
-use andalus_core::profile::Profile;
 use andalus_core::tweaks::Tweak;
 use std::rc::Rc;
 
@@ -13,8 +12,21 @@ use std::rc::Rc;
 pub enum RowMode {
     /// a switch bound to the wizard's choices
     Choose,
-    /// an Apply button that opens the Review page for this one tweak
-    Apply,
+    /// a check box that adds the tweak to a selection (the Tweaks page applies the checked ones
+    /// together); see [`list_select`]
+    Select,
+}
+
+/// The checked tweaks of a [`RowMode::Select`] list, and which ones get the "Recommended" badge.
+#[derive(Clone)]
+pub struct Selection {
+    pub set: Rc<std::cell::RefCell<std::collections::BTreeSet<String>>>,
+    pub recommended: Rc<dyn Fn(&str) -> bool>,
+}
+
+/// A list of check-box rows: checking one adds it to `sel`; `on_change` runs after each change.
+pub fn list_select(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], sel: &Selection, on_change: Rc<dyn Fn()>) -> gtk::ListBox {
+    build(st, ctx, tweaks, RowMode::Select, on_change, Some(sel))
 }
 
 /// The state of a tweak in words; nothing when it simply is not applied yet (the switch or the
@@ -67,12 +79,17 @@ type SyncFn = Rc<dyn Fn(&str, bool)>;
 
 /// A boxed list of tweak rows. `on_change` runs after a switch changed the choices.
 pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>) -> gtk::ListBox {
+    build(st, ctx, tweaks, mode, on_change, None)
+}
+
+fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>, sel: Option<&Selection>) -> gtk::ListBox {
     let lb = widgets::boxed_list();
     let mut switches: Vec<(gtk::ListBoxRow, gtk::Switch)> = vec![];
     let mut bundles: Vec<(String, gtk::Switch)> = vec![];
     let mut included: Vec<Included> = vec![];
     // set while a bundle switch moves the rows it includes: not a choice of the user
     let syncing = Rc::new(std::cell::Cell::new(false));
+    let mut checks: Vec<(gtk::ListBoxRow, gtk::CheckButton)> = vec![];
     for t in tweaks {
         let state = ctx.state(&t.id);
         let row = gtk::ListBoxRow::new();
@@ -92,6 +109,9 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
         meta.set_child_spacing(10);
         meta.set_line_spacing(4);
         meta.set_margin_top(2);
+        if sel.is_some_and(|s| (s.recommended)(&t.id)) {
+            meta.append(&widgets::badge(tr("tiles.recommended"), ""));
+        }
         // "not available here" + the reason below, when the tweak's own condition says why
         let reason = if matches!(state, TState::Unavailable(_)) { unavailable_reason(ctx, t) } else { None };
         if reason.is_some() {
@@ -151,23 +171,29 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
                 }
                 switches.push((row.clone(), sw));
             }
-            RowMode::Apply => {
-                if !applied {
-                    let b = widgets::row_button(tr("tw.apply"));
-                    let id = t.id.clone();
-                    let en_name = t.name.clone();
-                    let name = name.clone();
-                    let w = Rc::downgrade(st);
-                    b.connect_clicked(move |_| {
-                        if let Some(st) = w.upgrade() {
-                            // the profile keeps the English name (it names the snapshot)
-                            let p = Profile { name: en_name.clone(), tweaks: vec![id.clone()], ..Default::default() };
-                            st.review(p, name.clone());
-                        }
-                    });
-                    h.append(&b);
+            RowMode::Select => {
+                if !fixed {
+                    let ck = gtk::CheckButton::new();
+                    ck.set_valign(gtk::Align::Center);
+                    ck.update_property(&[gtk::accessible::Property::Label(&name)]);
+                    if let Some(s) = sel {
+                        ck.set_active(s.set.borrow().contains(&t.id));
+                        let (set, id, cb) = (s.set.clone(), t.id.clone(), on_change.clone());
+                        ck.connect_toggled(move |c| {
+                            if c.is_active() {
+                                set.borrow_mut().insert(id.clone());
+                            } else {
+                                set.borrow_mut().remove(&id);
+                            }
+                            cb();
+                        });
+                    }
+                    h.append(&ck);
+                    row.set_activatable(true);
+                    checks.push((row.clone(), ck));
+                } else {
+                    row.set_activatable(false);
                 }
-                row.set_activatable(false);
             }
         }
         row.set_child(Some(&h));
@@ -178,6 +204,9 @@ pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on
             if sw.is_sensitive() {
                 sw.set_active(!sw.is_active());
             }
+        }
+        if let Some((_, ck)) = checks.iter().find(|(r, _)| r == row) {
+            ck.set_active(!ck.is_active());
         }
     });
     // a bundle that is on shows the single steps it already contains as included
@@ -227,15 +256,4 @@ pub fn categories<'a>(tweaks: &[&'a Tweak]) -> Vec<&'a str> {
     }
     cats.sort_by_key(|c| CATEGORY_ORDER.iter().position(|o| o == c).unwrap_or(CATEGORY_ORDER.len()));
     cats
-}
-
-/// Tweaks grouped by category, one titled boxed list each, in section order.
-pub fn grouped(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>) {
-    for c in categories(tweaks) {
-        let ts: Vec<&Tweak> = tweaks.iter().copied().filter(|t| t.category == c).collect();
-        let (name, desc) = section_text(c);
-        let g = widgets::group(&name, &desc);
-        g.add(&list(st, ctx, &ts, mode, on_change.clone()));
-        body.append(&g);
-    }
 }
