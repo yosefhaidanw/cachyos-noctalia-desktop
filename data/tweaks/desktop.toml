@@ -1,4 +1,5 @@
-# Desktop tweaks (user). The first four are typed KDE config keys (a subset of data/tasks/kde-settings.sh).
+# Desktop tweaks (user). The first four are typed KDE config keys (a subset of the Andalus look,
+# data/appearance; each brings the packages and apps it needs, so they work on a fresh system).
 # The rest run the desktop tasks in data/tasks/ (as the user, with --check for the dry run; see
 # docs/11 "Content (phase 4)"). "andalus-desktop" is the whole Andalus desktop in one tweak; the
 # single steps are offered on their own too. The wallpaper collection (~1.4 GB) is separate.
@@ -11,8 +12,9 @@ id = "kde-look"
 name = "Darkly look"
 description = "Darkly application style and Plasma theme, Klassy icons, Ghostty as terminal, OSD off, Darkly corners and translucency."
 category = "desktop"
-risk = ["desktop"]
-when_installed = ["darkly-bin"]
+risk = ["desktop", "package"]
+# Darkly for the style, Klassy (+ the Win11 icons it builds on) for the klassy-dark icons
+requires_apps = ["darkly", "klassy", "icons-win11"]
 [[tweak.action]]
 type = "kconfig"
 file = "kdeglobals"
@@ -97,8 +99,10 @@ id = "kde-fonts"
 name = "Inter + JetBrains Mono fonts"
 description = "Inter for the interface, JetBrains Mono Nerd Font for code and terminals."
 category = "desktop"
-risk = ["desktop"]
-when_installed = ["inter-font"]
+risk = ["desktop", "package"]
+[[tweak.action]]
+type = "packages"
+install = ["inter-font", "ttf-jetbrains-mono-nerd", "noto-fonts", "noto-fonts-emoji"]
 [[tweak.action]]
 type = "kconfig"
 file = "kdeglobals"
@@ -190,8 +194,8 @@ id = "window-decoration"
 name = "Klassy window decorations"
 description = "Klassy title bars without borders; menu on the left, minimise/maximise/close on the right."
 category = "desktop"
-risk = ["desktop"]
-when_installed = ["klassy"]
+risk = ["desktop", "package"]
+requires_apps = ["klassy"]
 [[tweak.action]]
 type = "kconfig"
 file = "kwinrc"
@@ -234,16 +238,15 @@ value = "IAX"
 [[tweak]]
 id = "andalus-desktop"
 name = "Andalus desktop experience"
-description = "KDE Plasma + Noctalia set up like the reference PC: shell, themes, icons, fonts, Windows-style shortcuts, menus, default apps and Andalus Studio."
+description = "KDE Plasma + Noctalia set up like the reference PC: the Andalus look (fonts, Klassy buttons, Darkly, colours, icons, pointer), shell, Windows-style shortcuts, menus, default apps and Andalus Studio."
 category = "desktop"
 risk = ["root", "package", "desktop", "file", "service"]
-notes = "Runs, in order: dotfiles, noctalia, win11-icons (checks the Win11 icon theme from the catalog app, AUR), kde-settings, icon-overrides, launcher-entries, default-apps, andalus-desktop, shortcuts, desktop-menu (removes Plasma's panels, restarts plasmashell). Replaced files are backed up in ~/Backups/andalus-<task>-<time>/. Brings the catalog apps Klassy, Darkly, KDE Material You Colors and Win11 Icon Theme (AUR, through paru) and Bibata. Includes keyd-win-search (a bare Win tap opens search). Log out and in once afterwards."
-# the theme parts only the AUR has (Klassy title bars + icon themes, Darkly style, colours from the
-# wallpaper, the Win11 icons Klassy builds on) and the Bibata cursor: added to the plan with this tweak
-requires_apps = ["klassy", "darkly", "material-you", "bibata", "icons-win11"]
+notes = "Includes the Andalus look preset (data/appearance: one option per look group, journalled and undoable; the apps it needs come with it: Klassy, Darkly, KDE Material You Colors, Win11 Icon Theme from the AUR through paru, Bibata) and the KDE desktop basics (Ghostty as terminal, us+ara layouts, the Plasma OSD off). Then runs dotfiles, noctalia, launcher-entries, default-apps, andalus-desktop, shortcuts, desktop-menu (removes Plasma's panels, restarts plasmashell). Replaced files are backed up in ~/Backups/andalus-<task>-<time>/. Includes keyd-win-search (a bare Win tap opens search). Log out and in once afterwards."
+# the look comes from data/appearance (a look option the user picks instead wins over the preset's)
+includes = ["look:andalus", "kde-desktop-basics"]
 [[tweak.action]]
 type = "packages"
-install = ["noctalia", "ghostty", "thunar", "python-dbus", "adw-gtk-theme", "bibata-cursor-theme", "inter-font", "ttf-jetbrains-mono-nerd", "noto-fonts", "ttf-fira-sans", "git", "keyd"]
+install = ["noctalia", "ghostty", "thunar", "python-dbus", "inter-font", "noto-fonts", "ttf-fira-sans", "git", "keyd"]
 [[tweak.action]]
 type = "file"
 path = "/etc/keyd/default.conf"
@@ -260,15 +263,6 @@ type = "task"
 script = "noctalia.sh"
 [[tweak.action]]
 type = "task"
-script = "win11-icons.sh"
-[[tweak.action]]
-type = "task"
-script = "kde-settings.sh"
-[[tweak.action]]
-type = "task"
-script = "icon-overrides.sh"
-[[tweak.action]]
-type = "task"
 script = "launcher-entries.sh"
 [[tweak.action]]
 type = "task"
@@ -282,6 +276,62 @@ script = "shortcuts.sh"
 [[tweak.action]]
 type = "task"
 script = "desktop-menu.sh"
+
+[[tweak]]
+id = "kde-desktop-basics"
+name = "KDE desktop basics"
+description = "Ghostty as KDE's terminal, English + Arabic keyboard layouts, Plasma's OSD off (Noctalia draws it), Win+D minimises all, the bare Win key left to keyd."
+category = "desktop"
+risk = ["desktop"]
+only_if = ["plasma6"]
+notes = "The non-look part of data/tasks/kde-settings.sh, as typed keys (journalled, undoable)."
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "TerminalApplication"
+value = "ghostty"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "General"
+key = "TerminalService"
+value = "com.mitchellh.ghostty.desktop"
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "AnimationDurationFactor"
+value = "1.0"
+[[tweak.action]]
+type = "kconfig"
+file = "plasmarc"
+group = "OSD"
+key = "Enabled"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "kxkbrc"
+group = "Layout"
+key = "Use"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kxkbrc"
+group = "Layout"
+key = "LayoutList"
+value = "us,ara"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "minimizeallEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig_unset"
+file = "kwinrc"
+group = "ModifierOnlyShortcuts"
+key = "Meta"
 
 [[tweak]]
 id = "andalus-wallpapers"
@@ -312,8 +362,8 @@ script = "noctalia.sh"
 
 [[tweak]]
 id = "desktop-dotfiles"
-name = "App configs (GTK, Ghostty, fish, Thunar)"
-description = "GTK window controls, Ghostty, fish + starship, Arabic font rule, Thunar actions and settings, Material You colours, maintenance scripts."
+name = "App configs (Ghostty, fish, Thunar)"
+description = "Ghostty, fish + starship, Thunar actions and settings, maintenance scripts. (GTK apps, the Arabic font and the colours are their own settings now.)"
 category = "desktop"
 risk = ["desktop", "file"]
 [[tweak.action]]
@@ -323,14 +373,83 @@ script = "dotfiles.sh"
 [[tweak]]
 id = "kde-settings"
 name = "KDE look, fonts and input"
-description = "Darkly style, Klassy Win11-style title bars, Inter / JetBrains Mono, Bibata cursor, blur, us+ara layouts, GTK apps themed to match."
+description = "The Andalus look (Darkly, Klassy Win11-style title bars, Inter / JetBrains Mono, Bibata, blur, GTK apps to match) plus us+ara layouts and Ghostty as terminal."
 category = "desktop"
-risk = ["desktop"]
-notes = "Superset of the kde-look, kde-fonts, kwin-effects and window-decoration tweaks."
-requires_apps = ["klassy", "darkly", "bibata", "icons-win11"]
+risk = ["desktop", "package"]
+notes = "Superset of the kde-look, kde-fonts, kwin-effects and window-decoration tweaks: the Andalus look preset (data/appearance) and the KDE desktop basics, journalled and undoable. data/tasks/kde-settings.sh does the same by hand."
+includes = ["look:andalus", "kde-desktop-basics"]
+
+[[tweak]]
+id = "arabic-font"
+name = "Arabic font (Noto Naskh)"
+description = "Arabic text in sans-serif and serif faces uses Noto Naskh Arabic; slight hinting. Other Arabic fonts are in Desktop look."
+category = "desktop"
+risk = ["desktop", "package"]
+notes = "The same as the look option look-arabic-naskh (a test keeps them equal)."
+[[tweak.action]]
+type = "packages"
+install = ["noto-fonts"]
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "Noto Naskh Arabic" }
+
+[[tweak]]
+id = "gtk-apps-match"
+name = "GTK apps match the desktop"
+description = "adw-gtk3 dark for GTK 3 and 4 apps (Thunar, Loupe, Papers, …) with the desktop's colours and square Windows-style window buttons."
+category = "desktop"
+risk = ["desktop", "package", "file"]
+notes = "The same as the look option look-gtk-adw-dark (a test keeps them equal)."
+[[tweak.action]]
+type = "packages"
+install = ["adw-gtk-theme"]
 [[tweak.action]]
 type = "task"
-script = "kde-settings.sh"
+script = "gtk-theme.sh"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "gtk-theme"
+value = "'adw-gtk3-dark'"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "color-scheme"
+value = "'prefer-dark'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "adw-gtk3-dark"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "adw-gtk3-dark"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "true"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "true"
+sep = "="
+create = true
 
 [[tweak]]
 id = "win11-icons"

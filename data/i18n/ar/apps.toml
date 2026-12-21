@@ -426,7 +426,7 @@ description = "سمة أيقونات ملوّنة مستوحاة من Windows 11
 
 [app.icons-win11]
 description = "أيقونات ملوّنة بطراز Windows 11، تُبنى عليها سمات الأيقونات التي يولّدها Klassy (سطح مكتب أندلس)."
-notes = "الحاسوب المرجعي حصل عليها من المثبّت الأصلي في ‎~/.local/share/icons؛ والتثبيتات الجديدة تستخدم حزمة AUR (يُراجَع PKGBUILD في paru)."
+notes = "تبني حزمة AUR السمة من المستودع الأصلي (يُراجَع PKGBUILD في paru). وسمة أيقونات klassy-dark التي يولّدها Klassy (مظهر أندلس) ترث Win11-dark."
 
 [app.bibata]
 description = "سمة مؤشرات متحركة بطراز Material."

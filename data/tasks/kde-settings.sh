@@ -5,6 +5,10 @@
 # keyboard layouts, the bare Win key left to keyd, and the same theme for GTK apps (gsettings).
 # Then Klassy regenerates its icon themes and KWin reloads. Run inside the Plasma session.
 # Only the keys listed here are written (kwriteconfig6); nothing else in those files changes.
+# Since docs/14 the same look is data: the "andalus" look preset (data/appearance/) plus the
+# kde-desktop-basics tweak, which the Andalus desktop and the kde-settings tweak include (journalled,
+# undoable). This script stays for running by hand; a test checks that the preset sets every key
+# listed here. With KDE Material You Colors installed, the colours come from the wallpaper.
 source "$(dirname "$0")/lib/common.sh"
 have kreadconfig6 && have kwriteconfig6 || { [ "$CHECK" = 1 ] && cannot "kreadconfig6/kwriteconfig6 missing (package kconfig)"; echo "missing kwriteconfig6 (package kconfig)" >&2; exit 1; }
 
@@ -67,6 +71,34 @@ klassy/klassyrc|TitleBarSpacing|TitleAlignment|AlignLeft
 klassy/klassyrc|TitleBarSpacing|TitleBarTopMargin|7
 klassy/klassyrc|TitleBarSpacing|TitleBarBottomMargin|7
 klassy/klassyrc|TitleBarSpacing|TitleBarLeftMargin|4
+klassy/klassyrc|ButtonSizing|FullHeightButtonSpacingLeft|0
+klassy/klassyrc|ButtonSizing|FullHeightButtonSpacingRight|0
+klassy/klassyrc|ButtonSizing|LockFullHeightButtonSpacingLeftRight|true
+klassy/klassyrc|ButtonSizing|IntegratedRoundedRectangleBottomPadding|1
+klassy/klassyrc|ButtonColors|ButtonOverrideColorsActiveClose|{\"BackgroundHover\":[\"NegativeFullySaturated\"],\"BackgroundPress\":[\"NegativeSaturated\",80]}
+klassy/klassyrc|ButtonColors|ButtonOverrideColorsInactiveClose|{\"BackgroundHover\":[\"NegativeFullySaturated\"],\"BackgroundPress\":[\"NegativeSaturated\",80]}
+klassy/klassyrc|ButtonColors|OnPoorIconContrastActive|Nothing
+klassy/klassyrc|ButtonColors|OnPoorIconContrastInactive|Nothing
+klassy/klassyrc|ButtonBehaviour|ShowOutlineOnHoverActive|false
+klassy/klassyrc|ButtonBehaviour|ShowOutlineOnHoverInactive|false
+klassy/klassyrc|ButtonBehaviour|ShowOutlineOnPressActive|false
+klassy/klassyrc|ButtonBehaviour|ShowOutlineOnPressInactive|false
+klassy/klassyrc|ButtonBehaviour|ShowCloseOutlineOnHoverActive|false
+klassy/klassyrc|ButtonBehaviour|ShowCloseOutlineOnHoverInactive|false
+klassy/klassyrc|ButtonBehaviour|ShowCloseOutlineOnPressActive|false
+klassy/klassyrc|ButtonBehaviour|ShowCloseOutlineOnPressInactive|false
+klassy/klassyrc|TitleBarSpacing|LockTitleBarLeftRightMargins|false
+klassy/klassyrc|TitleBarSpacing|PercentMaximizedTopBottomMargins|50
+klassy/klassyrc|WindowOutlineStyle|ColorizeWindowOutlineWithButton|false
+klassy/klassyrc|WindowOutlineStyle|LockWindowOutlineStyleActiveInactive|true
+klassy/klassyrc|WindowOutlineStyle|WindowOutlineStyleActive|WindowOutlineCustomColor
+klassy/klassyrc|WindowOutlineStyle|WindowOutlineStyleInactive|WindowOutlineCustomColor
+klassy/klassyrc|WindowOutlineStyle|WindowOutlineCustomColorOpacityActive|100
+klassy/klassyrc|WindowOutlineStyle|WindowOutlineCustomColorOpacityInactive|100
+klassy/klassyrc|WindowOutlineStyle|WindowOutlineContrastFromColorSchemeActive|false
+klassy/klassyrc|WindowOutlineStyle|WindowOutlineContrastFromColorSchemeInactive|false
+klassy/klassyrc|WindowOutlineStyle|WindowOutlineContrastOpacityActive|25
+klassy/klassyrc|WindowOutlineStyle|WindowOutlineContrastOpacityInactive|25
 klassy/klassyrc|SystemIconGeneration|KlassyDarkIconThemeInherits|Win11-dark
 klassy/klassyrc|SystemIconGeneration|KlassyIconThemeInherits|Win11
 kcminputrc|Mouse|cursorTheme|Bibata-Modern-Classic
@@ -107,6 +139,22 @@ if have gsettings && user_bus; then
   done <<< "$GSET"
 elif [ "$CHECK" = 0 ]; then
   echo "  (no session bus: GTK gsettings skipped)"
+fi
+
+# colours from the wallpaper: KDE Material You Colors makes the MaterialYouDark scheme once it has run
+scheme="$DATA_HOME/color-schemes/MaterialYouDark.colors"
+if have kde-material-you-colors && [ "$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)" != MaterialYouDark ]; then
+  if [ "$CHECK" = 1 ]; then differ "kdeglobals [General] ColorScheme=MaterialYouDark (colours from the wallpaper)"
+  else
+    if [ ! -f "$scheme" ] && user_bus; then
+      pgrep -f kde-material-you-colors >/dev/null 2>&1 || setsid -f kde-material-you-colors >/dev/null 2>&1 < /dev/null
+      for _ in $(seq 40); do [ -f "$scheme" ] && break; sleep 0.5; done
+    fi
+    if [ -f "$scheme" ] && have plasma-apply-colorscheme; then plasma-apply-colorscheme MaterialYouDark >/dev/null 2>&1 || kwriteconfig6 --file kdeglobals --group General --key ColorScheme MaterialYouDark
+    elif [ -f "$scheme" ]; then kwriteconfig6 --file kdeglobals --group General --key ColorScheme MaterialYouDark
+    else echo "  Material You colours follow at the next login (kde-material-you-colors autostart)"; fi
+    echo "  kdeglobals [General] ColorScheme=MaterialYouDark"
+  fi
 fi
 
 # Klassy generates klassy / klassy-dark (inheriting Win11) from klassyrc

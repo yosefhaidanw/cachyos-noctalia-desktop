@@ -83,8 +83,8 @@ description = "أشرطة عناوين Klassy بلا حدود؛ القائمة �
 
 [tweak.andalus-desktop]
 name = "تجربة سطح مكتب أندلس"
-description = "KDE Plasma مع Noctalia مُعدّان كما في الحاسوب المرجعي: الواجهة والسمات والأيقونات والخطوط واختصارات بطراز Windows والقوائم والتطبيقات الافتراضية وأندلس ستوديو."
-notes = "ينفّذ بالترتيب: dotfiles وnoctalia وwin11-icons (يتحقق من سمة أيقونات Win11 من تطبيق الكتالوج، AUR) وkde-settings وicon-overrides وlauncher-entries وdefault-apps وandalus-desktop وshortcuts وdesktop-menu (يزيل لوحات Plasma ويعيد تشغيل plasmashell). الملفات المستبدلة تُحفظ احتياطيًا في ‎~/Backups/andalus-<task>-<time>/‎. يجلب من الكتالوج Klassy وDarkly وKDE Material You Colors وWin11 Icon Theme (من AUR عبر paru) وBibata. يتضمن keyd-win-search (نقرة Win المفردة تفتح البحث). سجّل الخروج ثم الدخول مرة واحدة بعد ذلك."
+description = "KDE Plasma مع Noctalia مُعدّان كما في الحاسوب المرجعي: مظهر أندلس (الخطوط وأزرار Klassy وDarkly والألوان والأيقونات والمؤشر) والواجهة واختصارات بطراز Windows والقوائم والتطبيقات الافتراضية وأندلس ستوديو."
+notes = "يتضمن نمط مظهر أندلس الجاهز (data/appearance: خيار واحد لكل مجموعة مظهر، يُسجَّل ويمكن التراجع عنه؛ وتأتي معه التطبيقات التي يحتاجها: Klassy وDarkly وKDE Material You Colors وWin11 Icon Theme من AUR عبر paru، وBibata) وأساسيات سطح مكتب KDE (Ghostty طرفيةً، وتخطيطا us وara، وإيقاف مؤشرات Plasma على الشاشة). ثم ينفّذ dotfiles وnoctalia وlauncher-entries وdefault-apps وandalus-desktop وshortcuts وdesktop-menu (يزيل لوحات Plasma ويعيد تشغيل plasmashell). الملفات المستبدلة تُحفظ احتياطيًا في ‎~/Backups/andalus-<task>-<time>/‎. يتضمن keyd-win-search (نقرة Win المفردة تفتح البحث). سجّل الخروج ثم الدخول مرة واحدة بعد ذلك."
 
 [tweak.andalus-wallpapers]
 name = "مجموعة خلفيات أندلس (تنزيل 1.4 GB)"
@@ -96,13 +96,13 @@ name = "واجهة Noctalia"
 description = "Noctalia فوق Plasma بإعدادات أندلس (ألوان من الخلفية، ولوحات زجاجية، وشريط مهام عائم)، تبدأ مع الجلسة."
 
 [tweak.desktop-dotfiles]
-name = "إعدادات التطبيقات (GTK وGhostty وfish وThunar)"
-description = "أزرار نوافذ GTK، وGhostty، وfish مع starship، وقاعدة الخط العربي، وإجراءات Thunar وإعداداته، وألوان Material You، وسكربتات الصيانة."
+name = "إعدادات التطبيقات (Ghostty وfish وThunar)"
+description = "Ghostty، وfish مع starship، وإجراءات Thunar وإعداداته، وسكربتات الصيانة. (تطبيقات GTK والخط العربي والألوان صارت إعدادات مستقلة.)"
 
 [tweak.kde-settings]
 name = "مظهر KDE وخطوطه والإدخال"
-description = "نمط Darkly، وأشرطة عناوين Klassy بطراز Win11، وخطا Inter وJetBrains Mono، ومؤشر Bibata، والتمويه، وتخطيطا لوحة المفاتيح us وara، وتطبيقات GTK بمظهر متناسق."
-notes = "يشمل إعدادات kde-look وkde-fonts وkwin-effects وwindow-decoration كلها."
+description = "مظهر أندلس (Darkly، وأشرطة عناوين Klassy بطراز Win11، وخطا Inter وJetBrains Mono، ومؤشر Bibata، والتمويه، وتطبيقات GTK بمظهر متناسق) مع تخطيطي لوحة المفاتيح us وara وGhostty طرفيةً."
+notes = "يشمل إعدادات kde-look وkde-fonts وkwin-effects وwindow-decoration كلها: نمط مظهر أندلس الجاهز (data/appearance) وأساسيات سطح مكتب KDE، ويُسجَّل كل ذلك ويمكن التراجع عنه. ويفعل data/tasks/kde-settings.sh الشيء نفسه يدويًا."
 
 [tweak.win11-icons]
 name = "سمة أيقونات Win11"
@@ -139,3 +139,18 @@ notes = "البرنامج نفسه يأتي مع الحزمة andalus-studio. ع
 name = "Brave: حماية صارمة وإضافات وتطبيق WhatsApp"
 description = "Shields في الوضع الصارم، وبلا عناصر في صفحة اللسان الجديد، وPrivacy Badger وConsent-O-Matic، وBrave متصفحًا افتراضيًا، وWhatsApp تطبيقًا يبدأ عند تسجيل الدخول."
 notes = "يجب إغلاق Brave. يكمّل brave-debloat (السياسة). أما uBlock Origin ففعّله يدويًا من brave://settings/extensions/v2."
+
+[tweak.kde-desktop-basics]
+name = "أساسيات سطح مكتب KDE"
+description = "Ghostty طرفيةً في KDE، وتخطيطا لوحة المفاتيح الإنجليزي والعربي، وإيقاف مؤشرات Plasma على الشاشة (يرسمها Noctalia)، وWin+D يصغّر كل النوافذ، وترك مفتاح Win المفرد لـ keyd."
+notes = "الجزء غير المتعلق بالمظهر من data/tasks/kde-settings.sh، كمفاتيح مكتوبة (تُسجَّل ويمكن التراجع عنها)."
+
+[tweak.arabic-font]
+name = "الخط العربي (Noto Naskh)"
+description = "يُعرض النص العربي في الخطوط بلا زوائد وبزوائد بخط Noto Naskh Arabic، مع تلميح خفيف. والخطوط العربية الأخرى في «مظهر سطح المكتب»."
+notes = "مطابق لخيار المظهر look-arabic-naskh (يتحقق اختبار من تطابقهما)."
+
+[tweak.gtk-apps-match]
+name = "تطبيقات GTK بمظهر سطح المكتب"
+description = "سمة adw-gtk3 الداكنة لتطبيقات GTK 3 و4 (Thunar وLoupe وPapers وغيرها) بألوان سطح المكتب وأزرار نوافذ مربعة بطراز ويندوز."
+notes = "مطابق لخيار المظهر look-gtk-adw-dark (يتحقق اختبار من تطابقهما)."

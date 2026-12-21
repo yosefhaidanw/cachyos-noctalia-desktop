@@ -17,6 +17,8 @@
 #                          On CachyOS "extra" packages are usually served from the
 #                          cachyos-extra-v3/v4/znver4 rebuild repos - never hardcode the repo in install cmds.
 #   packages.aur           AUR packages (installed with paru; only if user enables AUR)
+#   packages.aur_fallback  AUR packages used instead of packages.pacman when those are not in the
+#                          enabled repos (CachyOS-only themes on plain Arch)
 #   packages.flatpak       Flathub app id (fallback, or preferred when source = "flatpak")
 #   packages.apt           reserved for a future Debian port (empty for now)
 #   webapp.url             for source = "webapp": create a PWA launcher (Brave/Chromium --app=URL)
@@ -45,7 +47,7 @@ target = "cachyos"
 required = ["id", "name", "description", "category", "source", "recommended"]
 sources = ["repo", "aur", "flatpak", "webapp", "meta"]
 install_order = ["repo", "aur", "flatpak", "webapp"]  # batch: one pacman txn, one paru txn, one flatpak txn
-optional = ["icon", "packages.pacman", "packages.repo", "packages.aur", "packages.flatpak", "packages.apt", "webapp.url", "installed_on_reference", "role", "desktop", "replaces", "conflicts", "requires", "proprietary", "license", "setup", "notes", "verified", "tags"]
+optional = ["icon", "packages.pacman", "packages.repo", "packages.aur", "packages.aur_fallback", "packages.flatpak", "packages.apt", "webapp.url", "installed_on_reference", "role", "desktop", "replaces", "conflicts", "requires", "proprietary", "license", "setup", "notes", "verified", "tags"]
 
 # ---------------------------------------------------------------------------
 # Categories
@@ -2046,9 +2048,9 @@ icon = "preferences-desktop-icons"
 source = "aur"
 packages.aur = ["win11-icon-theme-git"]
 recommended = false
-installed_on_reference = false
+installed_on_reference = true
 license = "GPL-3.0"
-notes = "The reference PC has it from the upstream installer in ~/.local/share/icons; new installs use the AUR package (PKGBUILD reviewed in paru)."
+notes = "The AUR package builds the theme from the upstream repository (PKGBUILD reviewed in paru). Klassy's klassy-dark icon theme (the Andalus look) inherits Win11-dark."
 
 [[app]]
 id = "bibata"
@@ -2059,6 +2061,8 @@ icon = "preferences-cursors"
 source = "repo"
 packages.pacman = ["bibata-cursor-theme"]
 packages.repo = "cachyos"
+# only the CachyOS repositories ship it: plain Arch builds nothing, it takes the prebuilt AUR package
+packages.aur_fallback = ["bibata-cursor-theme-bin"]
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"

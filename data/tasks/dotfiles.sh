@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Andalus app configs: GTK 3/4 (window controls, Thunar look, empty stand-ins for the color files
-# other programs write later), Ghostty, fish + starship, Arabic font
-# rule, Thunar (custom actions, shortcuts, settings), KDE Material You Colors (+ autostart), the
+# Andalus app configs: Ghostty, fish + starship, Thunar (custom actions, shortcuts, settings), the
 # maintenance scripts in ~/Scripts with their launchers, and a few launcher overrides.
+# The look moved out (docs/14): GTK themes and window controls are gtk-theme.sh and the look options
+# of data/appearance (gtk-theme group), the Arabic font rule and KDE Material You Colors are look
+# options too (arabic-font, colors groups).
 # Replaced files go to ~/Backups/andalus-dotfiles-<time>/. Window/view state that the apps rewrite
 # themselves (Thunar's last-* properties, commented default accelerators, starship's generated
 # Noctalia palette) is not compared.
@@ -14,12 +15,8 @@ S="$F/dotfiles"
 dest() { case "$1" in .config/*) echo "$CFG/${1#.config/}" ;; .local/share/*) echo "$DATA_HOME/${1#.local/share/}" ;; *) echo "$HOME/$1" ;; esac; }
 
 plain=(
-  .config/gtk-3.0/gtk.css .config/gtk-3.0/window-controls.css .config/gtk-3.0/thunar-caelestia.css .config/gtk-3.0/settings.ini
-  .config/gtk-4.0/gtk.css .config/gtk-4.0/window-controls.css .config/gtk-4.0/settings.ini
   .config/ghostty/config .config/fish/config.fish
-  .config/fontconfig/conf.d/60-arabic-naskh.conf
   .config/Thunar/uca.xml
-  .config/kde-material-you-colors/config.conf .config/autostart/kde-material-you-colors.desktop
 )
 launchers=(thunar org.kde.filelight org.kde.kwrite)
 for s in "$S"/Scripts/*.sh; do launchers+=("$(basename "$s" .sh)"); done
@@ -31,24 +28,6 @@ for l in "${launchers[@]}"; do
   [ -f "$S/.local/share/applications/$l.desktop" ] && sync_file "$S/.local/share/applications/$l.desktop" "$APPS/$l.desktop" 644 render
 done
 
-# gtk.css imports files that other programs write later: colors.css (KDE Material You Colors) and
-# noctalia.css (Noctalia's theme template). Until they exist, every GTK app prints "Theme parser
-# error ... No such file". A neutral empty one stands in; an existing file is never replaced.
-gtk_placeholders() {
-  local v f t
-  for v in gtk-3.0 gtk-4.0; do
-    while IFS= read -r f; do
-      case "$f" in ""|*/*|.*|*[!A-Za-z0-9._-]*) continue ;; esac
-      [ -e "$S/.config/$v/$f" ] && continue   # shipped with the dotfiles (synced above)
-      t="$CFG/$v/$f"
-      { [ -e "$t" ] || [ -L "$t" ]; } && continue
-      if [ "$CHECK" = 1 ]; then differ "${t/#$HOME/\~} (empty until its program writes it)"; continue; fi
-      mkdir -p "$CFG/$v"
-      printf '/* Andalus: empty until the program that themes GTK writes this file */\n' > "$t"
-    done < <(sed -n -E "s/^@import[[:space:]]+(url\()?['\"]([^'\"]+)['\"]\)?;.*/\2/p" "$S/.config/$v/gtk.css")
-  done
-}
-gtk_placeholders
 
 # starship: the [palettes.noctalia] block and below is written by Noctalia's starship template
 st_src="$S/.config/starship.toml"; st="$CFG/starship.toml"
