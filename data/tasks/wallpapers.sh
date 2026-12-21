@@ -93,7 +93,7 @@ tail -n +2 "$MANIFEST" | while IFS=$'\t' read -r cat file _ lic author page url;
   if [ $fails -ge 3 ]; then echo "  skipped $cat/$file (the server is busy; run again later)"; continue; fi
   mkdir -p "$out/$cat"
   if timeout 300 curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 30 --max-time 240 \
-       --retry 2 --retry-delay 5 --retry-max-time 60 -A "andalus-wallpapers/1.0" -o "$out/$cat/$file.part" "$url"; then
+       --retry 2 --retry-delay 5 --retry-max-time 60 -A "andalus-wallpapers/1.0 (+https://github.com/yosefhaidanw/cachyos-noctalia-desktop)" -o "$out/$cat/$file.part" "$url"; then
     mv "$out/$cat/$file.part" "$out/$cat/$file"; fails=0
   else
     rm -f "$out/$cat/$file.part"; echo "  skipped $cat/$file"; fails=$((fails + 1))
