@@ -100,7 +100,7 @@ packaging/                  PKGBUILDs, polkit policy, systemd units
    microcode check, optional LTS kernel; opens the CachyOS kernel manager for advanced choices.
 5. **Gaming** (optional) — `cachyos-gaming-meta` + `cachyos-gaming-applications` (Steam,
    proton-cachyos, umu, wine-cachyos, protontricks, gamescope, Lutris, Heroic, MangoHud, goverlay),
-   LACT, ntsync, the MangoHud config, the Steam launch-option tip (`WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b" PROTON_LOCAL_SHADER_CACHE=1 game-performance mangohud %command%`),
+   LACT, ntsync, the MangoHud config, the Steam launch-option tip (`game-performance mangohud %command%`, built from what is installed; more lines on the Game launch options page),
    optional EAC (docs/06).
 6. **Apps** — the catalog (categories, search, recommended badges, presets *Essentials / Gamer /
    Creator / Andalus*), with **"replace the defaults"**: the one-app-per-role table of docs/02
