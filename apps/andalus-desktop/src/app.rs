@@ -3,7 +3,7 @@
 //! and runs the automatic changes (auto.rs) and wallpaper transitions (transition.rs).
 use crate::carousel::{Carousel, Item, View};
 use crate::library::{self, Wallpaper, COLORS};
-use crate::{auto, bars, layouts, noctalia, paths, preview, settings, stage, transition};
+use crate::{auto, bars, layouts, noctalia, panels, paths, preview, settings, stage, transition};
 use gtk::{gdk, gio, glib, graphene, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde::{Deserialize, Serialize};
@@ -109,6 +109,14 @@ struct Ui {
     folder_names: RefCell<Vec<String>>,
     view_btn: gtk::ToggleButton,
     settings_btn: gtk::MenuButton,
+    /// the settings popover's pages: "general", "taskbar"
+    settings_stack: gtk::Stack,
+    help_btn: gtk::Button,
+    /// the keyboard shortcuts card, over the picker while shown
+    card_layer: gtk::Box,
+    card_open: std::cell::Cell<bool>,
+    /// the last open request (page, time): a shortcut that arrives twice opens once
+    last_request: std::cell::Cell<Option<(Mode, std::time::Instant)>>,
     count: gtk::Label,
     mode: RefCell<Mode>,
     ui: RefCell<UiState>,
@@ -163,6 +171,7 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
 .andalus-bar.compact button:not(.swatch) { padding: 2px 9px; }
 .andalus-bar .colors-dot { min-width: 18px; min-height: 18px; border-radius: 6px; }
 .andalus-swatches { padding: 6px; }
+.andalus-card-layer { background-color: alpha(black, 0.45); }
 .andalus-count { font-size: 13px; color: alpha(@window_fg_color, 0.65); margin: 0 6px; font-feature-settings: "tnum"; }
 "#;
 
@@ -236,7 +245,7 @@ impl Ui {
     /// `layer`: the real overlay (layer shell); false = a plain window (`render-ui`).
     fn build(app: &gtk::Application, layer: bool) -> Rc<Ui> {
         let provider = gtk::CssProvider::new();
-        provider.load_from_string(CSS);
+        provider.load_from_string(&format!("{CSS}{}", panels::CSS));
         gtk::style_context_add_provider_for_display(
             &gdk::Display::default().expect("no display"),
             &provider,
@@ -347,7 +356,11 @@ impl Ui {
         count.add_css_class("andalus-count");
         bar.append(&count);
         bar.append(&sep());
-        let settings_btn = settings_button();
+        let help_btn = gtk::Button::from_icon_name("input-keyboard-symbolic");
+        help_btn.set_tooltip_text(Some(crate::i18n::t("Keyboard shortcuts  ( ? )", "اختصارات لوحة المفاتيح  ( ? )")));
+        help_btn.set_focusable(false);
+        bar.append(&help_btn);
+        let (settings_btn, settings_stack, settings_help) = settings_button();
         bar.append(&settings_btn);
         root.append(&bar);
 
@@ -388,6 +401,11 @@ impl Ui {
         let stage_box = gtk::Overlay::new();
         stage_box.set_child(Some(&backdrop));
         stage_box.add_overlay(&root);
+        // the shortcuts card: a dim layer with the card in the middle
+        let card_layer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        card_layer.add_css_class("andalus-card-layer");
+        card_layer.set_visible(false);
+        stage_box.add_overlay(&card_layer);
         stage_box.add_overlay(&hero);
         window.set_child(Some(&stage_box));
 
@@ -417,6 +435,11 @@ impl Ui {
             folder_names: RefCell::new(vec![]),
             view_btn,
             settings_btn,
+            settings_stack,
+            help_btn,
+            card_layer,
+            card_open: std::cell::Cell::new(false),
+            last_request: std::cell::Cell::new(None),
             count,
             mode: RefCell::new(Mode::Wallpapers),
             ui: RefCell::new(load_ui_state()),
@@ -437,6 +460,13 @@ impl Ui {
         });
         *ui.me.borrow_mut() = Rc::downgrade(&ui);
         Ui::connect(&ui);
+        let u = ui.clone();
+        ui.help_btn.connect_clicked(move |_| u.show_card());
+        let u = ui.clone();
+        settings_help.connect_clicked(move |_| {
+            u.settings_btn.popdown();
+            u.show_card();
+        });
         ui
     }
 
@@ -574,6 +604,16 @@ impl Ui {
         if self.growing.get() {
             return glib::Propagation::Stop;
         }
+        if self.card_open.get() {
+            // the card's own button and check box take Tab / Space; Esc and Enter close it
+            return match key {
+                Key::Escape | Key::Return | Key::KP_Enter | Key::question | Key::F1 => {
+                    self.close_card();
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
+            };
+        }
         // the settings popover (folder field, dropdowns) or any other text field keeps its keys
         let popover_open = self.settings_btn.popover().is_some_and(|p| p.is_visible());
         let in_search = self.search.has_focus() || self.search.focus_child().is_some();
@@ -641,6 +681,7 @@ impl Ui {
                     self.search.grab_focus();
                 }
             }
+            Key::question | Key::F1 => self.show_card(),
             Key::_1 => self.mode_wall.set_active(true),
             Key::_2 => self.mode_lay.set_active(true),
             Key::_3 => self.mode_bars.set_active(true),
@@ -648,6 +689,36 @@ impl Ui {
         }
         self.update_caption();
         glib::Propagation::Stop
+    }
+
+    /// The keyboard shortcuts card (panels.rs) over the picker.
+    fn show_card(&self) {
+        if self.card_open.replace(true) {
+            return;
+        }
+        while let Some(c) = self.card_layer.first_child() {
+            self.card_layer.remove(&c);
+        }
+        let me = self.me.borrow().clone();
+        let card = panels::shortcuts_card(move || {
+            if let Some(u) = me.upgrade() {
+                u.close_card();
+            }
+        });
+        card.set_vexpand(true);
+        self.card_layer.append(&card);
+        self.card_layer.set_visible(true);
+        self.carousel.set_can_target(false);
+    }
+
+    fn close_card(&self) {
+        self.card_open.set(false);
+        self.card_layer.set_visible(false);
+        while let Some(c) = self.card_layer.first_child() {
+            self.card_layer.remove(&c);
+        }
+        self.carousel.set_can_target(true);
+        self.carousel.grab_focus();
     }
 
     fn mode_button(&self, m: Mode) -> &gtk::ToggleButton {
@@ -740,6 +811,8 @@ impl Ui {
 
     fn set_mode(&self, m: Mode) {
         *self.mode.borrow_mut() = m;
+        self.backdrop.set_persist(m == Mode::Wallpapers);
+        self.settings_stack.set_visible_child_name(if m == Mode::Bars { "taskbar" } else { "general" });
         self.wall_tools.set_visible(m == Mode::Wallpapers);
         self.hint_wall.set_visible(m == Mode::Wallpapers);
         self.hint_lay.set_visible(m != Mode::Wallpapers);
@@ -865,10 +938,21 @@ impl Ui {
 
     /// Picture for the Wallpapers tab's backdrop: the wallpaper on the desktop now (or `applied`),
     /// as its cached thumbnail when indexed (fast), else the file itself.
+    /// Whoever set it: Noctalia (asked over IPC, else its saved settings), Andalus Studio, or
+    /// Plasma (noctalia::current_wallpaper). A path that no longer exists is skipped.
     fn backdrop_wall(&self, applied: Option<&Path>) -> Option<PathBuf> {
-        let cur = applied.map(Path::to_path_buf).or_else(|| noctalia::current_wallpaper().map(PathBuf::from))?;
-        let thumb = self.walls.borrow().iter().find(|w| w.path == cur).map(|w| w.thumb.clone());
-        thumb.filter(|t| t.exists()).or_else(|| cur.exists().then_some(cur))
+        let candidates = applied
+            .map(Path::to_path_buf)
+            .into_iter()
+            .chain(noctalia::current_wallpaper().map(PathBuf::from))
+            .chain(noctalia::noctalia_saved_wallpaper());
+        for cur in candidates {
+            let thumb = self.walls.borrow().iter().find(|w| w.path == cur).map(|w| w.thumb.clone());
+            if let Some(p) = thumb.filter(|t| t.exists()).or_else(|| cur.is_file().then_some(cur)) {
+                return Some(p);
+            }
+        }
+        None
     }
 
     /// Decode the focused wallpaper at screen size once browsing pauses (for grow and peek).
@@ -1073,6 +1157,9 @@ impl Ui {
 
     fn hide(&self) {
         save_ui_state(&self.ui.borrow());
+        if self.card_open.get() {
+            self.close_card();
+        }
         self.fading.set(false);
         self.window.set_visible(false);
         self.carousel.drop_textures();
@@ -1173,6 +1260,9 @@ impl Ui {
         }
         self.window.present();
         self.carousel.grab_focus();
+        if panels::card_due() {
+            self.show_card();
+        }
         // test hook (screenshots of the animations): ANDALUS_DEMO=grow|peek on the resident instance
         if let Ok(demo) = std::env::var("ANDALUS_DEMO") {
             let me = self.clone();
@@ -1213,7 +1303,9 @@ fn wall_item(w: &Wallpaper) -> Item {
     }
 }
 
-fn settings_button() -> gtk::MenuButton {
+/// The settings button and its popover: General (transitions, automatic changes, folder) and
+/// Taskbar pages (the open tab picks the page); also the General page's shortcuts button.
+fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     let st = Rc::new(RefCell::new(settings::load()));
     let grid = gtk::Grid::new();
     grid.set_row_spacing(10);
@@ -1366,15 +1458,37 @@ fn settings_button() -> gtk::MenuButton {
     note.set_xalign(0.0);
     note.set_margin_top(6);
     grid.attach(&note, 0, row, 2, 1);
+    row += 1;
+    let help = gtk::Button::with_label(crate::i18n::t("Keyboard shortcuts…", "اختصارات لوحة المفاتيح…"));
+    help.set_halign(gtk::Align::Start);
+    help.set_margin_top(10);
+    grid.attach(&help, 0, row, 2, 1);
 
+    let stack = gtk::Stack::new();
+    stack.set_vhomogeneous(false);
+    stack.set_hhomogeneous(false);
+    stack.add_titled(&grid, Some("general"), crate::i18n::t("General", "عام"));
+    let tb = panels::taskbar_page();
+    tb.set_margin_top(14);
+    tb.set_margin_bottom(14);
+    tb.set_margin_start(16);
+    tb.set_margin_end(16);
+    stack.add_titled(&tb, Some("taskbar"), crate::i18n::t("Taskbar", "شريط المهام"));
+    let switcher = gtk::StackSwitcher::new();
+    switcher.set_stack(Some(&stack));
+    switcher.set_halign(gtk::Align::Center);
+    switcher.set_margin_top(10);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    body.append(&switcher);
+    body.append(&stack);
     let pop = gtk::Popover::new();
-    pop.set_child(Some(&grid));
+    pop.set_child(Some(&body));
     let b = gtk::MenuButton::new();
     b.set_icon_name("emblem-system-symbolic");
-    b.set_tooltip_text(Some("Transitions and automatic changes"));
+    b.set_tooltip_text(Some("Settings: transitions, automatic changes, taskbar  ( S )"));
     b.set_focusable(false);
     b.set_popover(Some(&pop));
-    b
+    (b, stack, help)
 }
 
 pub fn run(initial: Mode) -> glib::ExitCode {
@@ -1427,6 +1541,11 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
             std::mem::forget(app.hold());
             auto::start(app, args.iter().any(|a| a == "--daemon"));
             crate::visual::watch(app);
+            // the global shortcuts can be left broken by an update on a running session: mend them
+            if std::env::var_os("ANDALUS_NO_SHORTCUT_REPAIR").is_none() {
+                std::thread::spawn(crate::shortcuts::doctor);
+            }
+            restart_when_updated(u2.clone());
         }
         if args.iter().any(|a| a == "--daemon") {
             return glib::ExitCode::SUCCESS; // autostart: wait in the background, show nothing
@@ -1447,6 +1566,13 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
                 ui.growing.get(),
                 *ui.mode.borrow()
             );
+        }
+        // a shortcut can arrive twice (KDE runs the launcher, and a key repeat): one open only
+        let now = std::time::Instant::now();
+        let twice = ui.last_request.get().is_some_and(|(m, t)| m == mode && now.duration_since(t).as_millis() < 400);
+        ui.last_request.set(Some((mode, now)));
+        if twice {
+            return glib::ExitCode::SUCCESS;
         }
         // same shortcut again while open on the same tab closes it (toggle)
         if args.iter().any(|a| a == "--settings") {
@@ -1472,6 +1598,28 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
     app.run_with_args(&argv)
 }
 
+/// The resident instance outlives package updates: once its program file was replaced (an
+/// update of andalus-studio), start the new one in its place while the picker is closed, so
+/// fixes arrive without logging out. (Same process id: the systemd unit keeps tracking it.)
+fn restart_when_updated(ui: Rc<RefCell<Option<Rc<Ui>>>>) {
+    let Ok(exe) = std::fs::read_link("/proc/self/exe") else { return };
+    glib::timeout_add_seconds_local(20, move || {
+        let replaced = std::fs::read_link("/proc/self/exe").map(|p| p.to_string_lossy().ends_with(" (deleted)")).unwrap_or(false);
+        if !replaced || !exe.exists() {
+            return glib::ControlFlow::Continue;
+        }
+        if ui.borrow().as_ref().is_some_and(|u| u.window.is_visible()) || crate::transition::busy() {
+            return glib::ControlFlow::Continue; // not while in use: try again in 20 s
+        }
+        eprintln!("andalus-desktop: updated on disk; restarting the resident instance");
+        // exec replaces the process: its windows and its bus name go with it
+        use std::os::unix::process::CommandExt;
+        let err = std::process::Command::new(&exe).arg("--daemon").exec();
+        eprintln!("andalus-desktop: restart failed: {err}");
+        glib::ControlFlow::Break
+    });
+}
+
 /// (not in --help) The picker drawn at `w`×`h` into a PNG, for checking its layout at different
 /// screen sizes: a plain window instead of the layer-shell overlay, so it also runs on a headless
 /// display (`GDK_BACKEND=broadway`), never over the desktop. Captured once the library is indexed.
@@ -1489,6 +1637,19 @@ pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String>
         if std::env::var("ANDALUS_RENDER_TABS").as_deref() != Ok("0") {
             ui.mode_lay.set_visible(true);
             ui.mode_bars.set_visible(true);
+        }
+        // ANDALUS_RENDER_PANEL=taskbar: the settings popover's Taskbar page, drawn as a card
+        // (a popover is a surface of its own, outside this capture)
+        if std::env::var("ANDALUS_RENDER_PANEL").as_deref() == Ok("taskbar") {
+            ui.close_card();
+            let page = panels::taskbar_page();
+            page.add_css_class("andalus-card");
+            page.set_halign(gtk::Align::Center);
+            page.set_valign(gtk::Align::Center);
+            page.set_vexpand(true);
+            page.set_width_request(560);
+            ui.card_layer.append(&page);
+            ui.card_layer.set_visible(true);
         }
         let (ui, app, out, r3) = (ui.clone(), app.clone(), out.clone(), r2.clone());
         let start = std::time::Instant::now();
