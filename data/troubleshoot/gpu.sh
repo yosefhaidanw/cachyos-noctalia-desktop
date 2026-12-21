@@ -67,7 +67,9 @@ case "${1:-check}" in
         pkg mesa && fact ts_mesa "$(pacman -Q mesa | cut -d' ' -f2 | sed 's/^[0-9]*://; s/-[0-9.]*$//')"
         if pkg amdvlk && has_gpu amd; then say warn gpu_amdvlk; fi
         m=$(missing)
-        if [ -n "$m" ]; then
+        known=$(gpu_vendors | grep -cxE 'amd|nvidia|intel')
+        if [ "$known" = 0 ]; then :
+        elif [ -n "$m" ]; then
             say warn gpu_vk_missing "$(echo "$m" | tr '\n' ' ' | sed 's/ $//')"
             for p in $m; do item install-vulkan "$p"; done
             offer install-vulkan

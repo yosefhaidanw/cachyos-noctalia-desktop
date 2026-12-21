@@ -53,6 +53,9 @@ case "${1:-check}" in
                 else
                     say info boot_kernel "$base" "$ver"
                 fi
+            else
+                # the boot partition is only readable by root here
+                say ok boot_kernel "$base" "$ver"
             fi
         done < <(kernels)
         [ $n = 0 ] && say warn boot_no_kernels

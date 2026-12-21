@@ -25,6 +25,8 @@ server() {
 restart() {
     case $(server) in
         pipewire)
+            # several restarts in a row hit systemd's start limit: clear it first
+            systemctl --user reset-failed pipewire.service pipewire-pulse.service wireplumber.service 2>/dev/null
             run systemctl --user restart pipewire.socket pipewire.service
             # pipewire-pulse and wireplumber follow pipewire, restarted on their own as well
             systemctl --user cat pipewire-pulse.service >/dev/null 2>&1 && run systemctl --user restart pipewire-pulse.socket pipewire-pulse.service
@@ -72,11 +74,13 @@ case "${1:-check}" in
         echo "\$ pactl info"; timeout 5 pactl info 2>&1
         sink=$(timeout 5 pactl get-default-sink 2>/dev/null)
         src=$(timeout 5 pactl get-default-source 2>/dev/null)
+        case $src in @*) src= ;; esac
         sinkdesc=$(timeout 5 pactl list sinks 2>/dev/null | awk -v n="$sink" '/^\tName: /{f=($2==n)} f&&/^\tDescription: /{sub(/^\tDescription: /,""); print; exit}')
         srcdesc=$(timeout 5 pactl list sources 2>/dev/null | awk -v n="$src" '/^\tName: /{f=($2==n)} f&&/^\tDescription: /{sub(/^\tDescription: /,""); print; exit}')
         nsinks=$(timeout 5 pactl list short sinks 2>/dev/null | grep -vc auto_null)
         echo "\$ pactl list short sinks"; timeout 5 pactl list short sinks 2>&1
         echo "\$ pactl list short sources"; timeout 5 pactl list short sources 2>&1
+        case $sink in @*) sink= ;; esac
         if [ -z "$sink" ] || [ "$sink" = auto_null ] || [ "$nsinks" = 0 ]; then
             say fail audio_no_output
         else
@@ -122,6 +126,7 @@ case "${1:-check}" in
         vol=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d %)
         [ "${vol:-100}" -le 5 ] && run pactl set-sink-volume @DEFAULT_SINK@ 50%
         src=$(pactl get-default-source 2>/dev/null)
+        case $src in @*) src= ;; esac
         [ -n "$src" ] && [ "${src%.monitor}" = "$src" ] && run pactl set-source-mute @DEFAULT_SOURCE@ 0
         say done audio_unmuted
         ;;

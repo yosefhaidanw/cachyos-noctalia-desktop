@@ -6,6 +6,13 @@
 conf() { echo "$(uhome)/.config/pipewire/pipewire.conf.d/60-andalus-quantum.conf"; }
 pconf() { echo "$(uhome)/.config/pipewire/pipewire-pulse.conf.d/60-andalus-quantum.conf"; }
 
+pw_restart() {
+    systemctl --user reset-failed pipewire.service pipewire-pulse.service wireplumber.service 2>/dev/null
+    run systemctl --user restart pipewire.service pipewire-pulse.service
+    sleep 1
+    user_unit_active pipewire.service || { say fail audio_restart_failed PipeWire; exit 1; }
+}
+
 case "${1:-check}" in
     detect)
         have pipewire && (user_unit_active pipewire.service || systemctl --user is-enabled --quiet pipewire.socket 2>/dev/null) || exit 3
@@ -25,6 +32,8 @@ case "${1:-check}" in
         if [ -f "$(conf)" ]; then
             say ok crackle_raised
             offer undo
+        elif [ "${minq:-0}" -ge 1024 ] 2>/dev/null; then
+            say ok crackle_raised
         else
             say info crackle_hint
             offer raise
@@ -47,13 +56,13 @@ pulse.properties = {
 C
         echo "wrote $(conf)"
         echo "wrote $(pconf)"
-        run systemctl --user restart pipewire.service pipewire-pulse.service
+        pw_restart
         say done crackle_now_raised
         ;;
     undo)
         if [ ! -f "$(conf)" ] && [ ! -f "$(pconf)" ]; then exit 3; fi
         run rm -f "$(conf)" "$(pconf)"
-        run systemctl --user restart pipewire.service pipewire-pulse.service
+        pw_restart
         say done crackle_undone
         ;;
     *) exit 2 ;;

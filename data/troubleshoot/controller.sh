@@ -16,7 +16,7 @@ case "${1:-check}" in
         [ -d /proc/bus/input ] || exit 3
         ;;
     check)
-        pads=$(awk '/^N: Name=/{n=$0; sub(/^N: Name="/,"",n); sub(/"$/,"",n)} /^H: Handlers=.*js[0-9]/{print n}' /proc/bus/input/devices 2>/dev/null | grep -viE 'keyd|virtual|ydotool|uinput' | sort -u)
+        pads=$(awk '/^N: Name=/{n=$0; sub(/^N: Name="/,"",n); sub(/"$/,"",n)} /^H: Handlers=.*js[0-9]/{print n}' /proc/bus/input/devices 2>/dev/null | grep -viE 'keyd|virtual|ydotool|uinput|tablet|touchpad|pen' | sort -u)
         if [ -n "$pads" ]; then
             while read -r p; do say ok pad_found "$p"; done <<< "$pads"
         else
