@@ -1,0 +1,129 @@
+/* Andalus: Thunar like Windows 11 File Explorer (look only). Written by the "Thunar like File
+   Explorer" tweak (data/tasks/thunar-explorer.sh); its undo puts the empty stand-in back.
+   Loaded after thunar-caelestia.css, so it overrides that look; colours come from the GTK theme. */
+
+/* one flat surface: no cards, margins or fade-in animations (windows open at once) */
+.thunar .frame.standard-view,
+.thunar .sidebar,
+.thunar statusbar {
+    animation: none;
+    opacity: 1;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+.thunar .titlebar { padding: 0; }
+
+/* the command bar: back / forward / up / refresh, the address bar, search */
+.thunar toolbar {
+    padding: 6px 8px;
+    background: @window_bg_color;
+}
+.thunar toolbar .image-button,
+.thunar toolbar button.flat {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    margin: 0 2px;
+    border-radius: 6px;
+    transition: none;
+}
+.thunar toolbar .image-button:hover { background: alpha(@window_fg_color, 0.07); }
+.thunar toolbar .image-button:active { background: alpha(@window_fg_color, 0.04); }
+
+/* the address bar: one rounded field with the folders as flat crumbs */
+.thunar .path-bar {
+    background: alpha(@window_fg_color, 0.06);
+    border: 1px solid alpha(@window_fg_color, 0.08);
+    border-radius: 6px;
+    margin: 0 6px;
+    padding: 0 4px;
+}
+.thunar .path-bar-button,
+.thunar .location-button.path-bar-button:not(:checked),
+.thunar .location-button.toggle:checked,
+.thunar .path-bar-button.toggle:checked,
+.thunar .location-button.toggle + .location-button.toggle:checked {
+    background: none;
+    color: @window_fg_color;
+    padding: 4px 8px;
+    margin: 0;
+    border-radius: 4px;
+    box-shadow: none;
+    transition: none;
+    font-weight: normal;
+}
+.thunar .location-button.path-bar-button:not(:checked):hover,
+.thunar .path-bar-button:hover {
+    background: alpha(@window_fg_color, 0.08);
+    color: @window_fg_color;
+}
+.thunar entry {
+    min-height: 30px;
+    border-radius: 6px;
+}
+
+/* the navigation pane: small rows, a soft fill and an accent pill on the selected place */
+.thunar .sidebar,
+.thunar .sidebar .view {
+    background: @window_bg_color;
+}
+.thunar .sidebar { border-right: 1px solid alpha(@window_fg_color, 0.08); }
+.thunar .sidebar:dir(rtl) { border-right: none; border-left: 1px solid alpha(@window_fg_color, 0.08); }
+.thunar .sidebar .view {
+    padding: 5px 6px;
+    border-radius: 4px;
+    transition: none;
+}
+.thunar .sidebar .view:hover { background: alpha(@window_fg_color, 0.05); }
+.thunar .sidebar .view:selected,
+.thunar .sidebar .view:selected:focus {
+    background: alpha(@window_fg_color, 0.09);
+    color: @window_fg_color;
+    box-shadow: inset 3px 0 0 0 @accent_color;
+}
+.thunar .sidebar .view:dir(rtl):selected,
+.thunar .sidebar .view:dir(rtl):selected:focus { box-shadow: inset -3px 0 0 0 @accent_color; }
+.thunar .sidebar .view header button,
+.thunar .sidebar label.heading { font-weight: 600; }
+
+/* the file list: flat, rows a little taller, rounded soft selection */
+.thunar .frame.standard-view,
+.thunar .frame.standard-view .view:not(.rubberband) {
+    background-color: @view_bg_color;
+}
+.thunar .frame.standard-view .view:not(.rubberband) * { background-color: transparent; }
+.thunar .standard-view treeview.view { padding: 0; }
+.thunar .standard-view treeview.view:hover { background: alpha(@window_fg_color, 0.04); }
+.thunar .frame.standard-view .view:selected,
+.thunar .frame.standard-view .view *:selected,
+.thunar .frame.standard-view .view:selected:focus {
+    background-color: alpha(@accent_color, 0.18);
+    color: @view_fg_color;
+    border-radius: 4px;
+}
+.thunar .standard-view treeview header button {
+    background: @view_bg_color;
+    border: none;
+    border-right: 1px solid alpha(@window_fg_color, 0.08);
+    padding: 4px 10px;
+    font-weight: normal;
+    color: alpha(@view_fg_color, 0.75);
+}
+.thunar .standard-view treeview header button:hover { background: alpha(@window_fg_color, 0.05); }
+.thunar .standard-view iconview.view:selected { border-radius: 4px; }
+
+/* the status bar: one quiet line */
+.thunar statusbar {
+    background: @window_bg_color;
+    color: alpha(@window_fg_color, 0.8);
+    padding: 2px 12px;
+    font-size: 0.92em;
+    border-top: 1px solid alpha(@window_fg_color, 0.06);
+}
+
+/* tabs (Ctrl+T): flat, the open one filled */
+.thunar header.top { margin: 0; padding: 0 6px; background: @window_bg_color; }
+.thunar header.top tabs .reorderable-page { transition: none; border-radius: 6px 6px 0 0; padding: 4px 12px; }
+.thunar header.top tabs .reorderable-page:checked { background: @view_bg_color; color: @view_fg_color; }
