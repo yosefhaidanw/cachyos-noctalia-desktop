@@ -166,7 +166,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
     }
 }
 
-fn confirm_undo(st: &Rc<Studio>, run: String) {
+pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
     let st2 = st.clone();
     st.spawn(async move {
         let r = run.clone();

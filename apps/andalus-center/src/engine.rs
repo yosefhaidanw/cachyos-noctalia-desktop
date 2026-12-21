@@ -60,6 +60,8 @@ pub struct Ctx {
     pub helper: bool,
     /// the Andalus Studio app (andalus-studio package) is installed: the desktop needs it
     pub studio: bool,
+    /// the desktop look: sections, choice groups, presets (data/appearance)
+    pub look: Arc<andalus_core::look::Look>,
 }
 
 impl Ctx {
@@ -93,7 +95,8 @@ impl Ctx {
     }
 
     pub fn is_driver(t: &Tweak) -> bool {
-        t.id == "drivers" || t.category == "drivers" || t.actions.iter().all(|a| matches!(a, tweaks::Action::Drivers))
+        // a tweak made only of `includes` (kde-settings) has no actions: not a driver step
+        t.id == "drivers" || t.category == "drivers" || (!t.actions.is_empty() && t.actions.iter().all(|a| matches!(a, tweaks::Action::Drivers)))
     }
 
     pub fn desktop_tweaks(&self) -> Vec<&Tweak> {
@@ -262,7 +265,8 @@ pub fn load() -> Result<Ctx, String> {
     let reference_tweaks = known("reference");
     let andalus_tweaks = known("andalus");
     let studio = tweaks::studio_installed();
-    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper, studio })
+    let look = Arc::new(andalus_core::look::load()?);
+    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper, studio, look })
 }
 
 /// plan::build on a worker thread.

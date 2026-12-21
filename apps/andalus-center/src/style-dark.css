@@ -49,3 +49,6 @@
   --destructive-color: #f2777a;
   --dim-opacity: 0.68;
 }
+
+/* pre-rendered font specimens are dark ink on transparent: light ink here */
+.specimen-img { filter: invert(0.93); }

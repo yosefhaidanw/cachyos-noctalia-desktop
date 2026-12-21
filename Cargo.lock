@@ -41,6 +41,7 @@ dependencies = [
  "andalus-core",
  "async-channel",
  "gtk4",
+ "image-webp",
  "libadwaita",
  "serde",
  "serde_json",

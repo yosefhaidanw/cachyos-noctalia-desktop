@@ -221,3 +221,19 @@ statuspage image.icon { color: var(--ink-3); }
 
 /* stat tiles: the gap between two pairs equals the gap inside a pair (flowboxchild has padding) */
 .stats > flowboxchild { padding: 0; margin: 0; }
+
+/* ---------- desktop look (Look step, Desktop look page) ---------- */
+flowbox.preset-grid > flowboxchild { padding: 0; }
+button.preset-card {
+  padding: 10px 10px 12px 10px; border-radius: 14px;
+  background-color: var(--surface); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+button.preset-card:hover { box-shadow: 0 0 0 1px var(--hairline-strong), 0 2px 6px rgba(0, 0, 0, 0.05); }
+button.preset-card.selected { box-shadow: 0 0 0 2px var(--ink); }
+button.preset-card .heading { font-size: 11pt; }
+.preset-desc { color: var(--ink-2); font-size: 9pt; font-weight: 400; }
+.preset-screen { border-radius: 9px; }
+.specimen { color: var(--ink); }
+.preview-note { color: var(--ink-3); font-size: 9pt; }
+row.look-option .tweak-title { font-weight: 500; }

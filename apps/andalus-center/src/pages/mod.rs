@@ -12,6 +12,7 @@ pub mod done;
 pub mod drivers;
 pub mod eac;
 pub mod gaming;
+pub mod look;
 pub mod preflight;
 pub mod review;
 pub mod system;
@@ -26,6 +27,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "gaming" => gaming::build(st),
         "apps" => apps::wizard(st),
         "system" => system::build(st),
+        "look" => look::wizard(st),
         "desktop" => desktop::build(st),
         "review" => review::build(st),
         "apply" => crate::apply_view::page(st),
@@ -33,6 +35,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "dashboard" => center::dashboard(st),
         "center-apps" => apps::center(st),
         "tweaks" => center::tweaks(st),
+        "center-look" => look::center(st),
         "history" => center::history(st),
         "profiles" => center::profiles(st),
         "eac" => eac::build(st),

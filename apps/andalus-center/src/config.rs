@@ -57,10 +57,30 @@ pub fn last_profile() -> Option<Profile> {
 /// replaces it).
 pub fn remember_profile(p: &Profile, replace: bool) {
     let cat = andalus_core::catalog::Catalog::load().unwrap_or_default();
-    let cur = merge(if replace { None } else { last_profile() }, p, replace, &cat);
+    let mut cur = merge(if replace { None } else { last_profile() }, p, replace, &cat);
+    if let (Ok(tw), Ok(look)) = (andalus_core::tweaks::load(), andalus_core::look::load()) {
+        merge_look(&mut cur, p, &tw, &look);
+    }
     let d = dir();
     if std::fs::create_dir_all(&d).is_ok() {
         let _ = std::fs::write(d.join("last-profile.toml"), cur.to_toml());
+    }
+}
+
+/// One option per look group in the remembered profile (docs/14): a newer look preset replaces the
+/// older one and the options it sets; a newer option replaces the older one of its group. Without
+/// this the dashboard would plan two icon themes after the user tried two.
+pub fn merge_look(cur: &mut Profile, p: &Profile, tw: &[andalus_core::tweaks::Tweak], look: &andalus_core::look::Look) {
+    let group_of = |id: &str| tw.iter().find(|t| t.id == id).and_then(|t| t.choice.clone());
+    if let Some(pre) = p.look.as_deref().filter(|x| *x != "keep") {
+        cur.look = Some(pre.to_string());
+        let groups: Vec<String> = look.picks(pre).unwrap_or_default().iter().filter_map(|id| group_of(id)).collect();
+        cur.tweaks.retain(|y| p.tweaks.contains(y) || group_of(y).is_none_or(|g| !groups.contains(&g)));
+    }
+    for x in &p.tweaks {
+        if let Some(g) = group_of(x) {
+            cur.tweaks.retain(|y| y == x || group_of(y).as_deref() != Some(g.as_str()));
+        }
     }
 }
 
@@ -225,6 +245,25 @@ apps = ["ark", "vlc"]
         let cur = merge(Some(cur), &add, false, &cat);
         assert!(cur.selected_apps(&cat).unwrap().contains("ark"));
         assert!(cur.exclude.is_empty() && cur.remove.is_empty(), "{cur:?}");
+    }
+
+    #[test]
+    fn the_remembered_profile_keeps_one_option_per_look_group() {
+        // this repository's data, not an installed (older) copy
+        andalus_core::data::force_dir(std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data")));
+        let tw = andalus_core::tweaks::load().unwrap();
+        let look = andalus_core::look::load().unwrap();
+        let mut cur = Profile { tweaks: vec!["look-icons-papirus".into(), "firewall".into()], ..base() };
+        // later: Breeze icons from the Look page
+        let p = Profile { tweaks: vec!["look-icons-breeze".into()], ..Default::default() };
+        cur.tweaks.push("look-icons-breeze".into());
+        merge_look(&mut cur, &p, &tw, &look);
+        assert_eq!(cur.tweaks, ["firewall", "look-icons-breeze"]);
+        // later still: the macOS preset replaces the icon pick (it sets icons too)
+        let p = Profile { look: Some("macos".into()), ..Default::default() };
+        merge_look(&mut cur, &p, &tw, &look);
+        assert_eq!(cur.look.as_deref(), Some("macos"));
+        assert_eq!(cur.tweaks, ["firewall"]);
     }
 
     #[test]

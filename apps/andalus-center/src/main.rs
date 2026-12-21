@@ -2,24 +2,31 @@
 //!
 //!   andalus-center                         the wizard on first run, the control center afterwards
 //!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
-//!                                          system desktop review apply done | dashboard
-//!                                          center-apps tweaks history profiles eac
+//!                                          system look desktop review apply done | dashboard
+//!                                          center-apps tweaks center-look history profiles eac
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
 //!   andalus-center --screenshot <file.png> render the window to a PNG once it is idle, then quit
 //!   andalus-center --size <W>x<H>          window size
+//!   andalus-center --render-previews <dir> write the look previews of what is installed here as
+//!                                          WebP (scripts/render-look-previews.sh, in a VM)
 //!
 //! ANDALUS_CENTER_FAKE_APPLY=1 makes the Apply page play a simulated event stream instead of
 //! calling pkexec, paru or the user steps; the value may also contain `fail` (one step fails),
 //! `slow` (about real-world pacing) and `aur` (adds an AUR step), e.g. `slow-aur-fail`.
 //! ANDALUS_CENTER_SHOT_AT=<ms> takes the --screenshot at that moment (mid-run);
 //! ANDALUS_CENTER_SHOT_SCROLL=<px> scrolls the page down first.
+//! ANDALUS_CENTER_LOOK_EXPAND=<group,…> opens those groups of the Look page (screenshots);
+//! ANDALUS_CENTER_LOOK=<preset>[,<option>…] chooses them on the Look step (screenshots, tests).
 mod apply_view;
 mod choices;
 mod config;
 mod engine;
 mod i18n;
+mod lookdata;
 mod pages;
+mod preview;
+mod render;
 mod runner;
 mod shot;
 mod strings;
@@ -36,10 +43,12 @@ pub struct Args {
     pub lang: Option<String>,
     pub presets: Vec<String>,
     pub size: Option<(i32, i32)>,
+    /// --render-previews <dir>
+    pub render: Option<String>,
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "drivers", "gaming", "apps", "system", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "history", "profiles", "eac",
+    "welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac",
 ];
 
 fn help() -> String {
@@ -68,6 +77,7 @@ fn parse_args() -> Result<Option<Args>, String> {
                 a.lang = Some(l);
             }
             "--preset" => a.presets.push(val("--preset")?),
+            "--render-previews" => a.render = Some(val("--render-previews")?),
             "--size" => {
                 let s = val("--size")?;
                 let (w, h) = s.split_once('x').ok_or("--size is <W>x<H>")?;
@@ -93,7 +103,7 @@ fn main() -> glib::ExitCode {
         }
     };
     let mut flags = gio::ApplicationFlags::empty();
-    if args.screenshot.is_some() || args.page.is_some() {
+    if args.screenshot.is_some() || args.page.is_some() || args.render.is_some() {
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
     // the bundled symbolic icons (data/icons, compiled by build.rs)
@@ -103,7 +113,10 @@ fn main() -> glib::ExitCode {
     }
     let app = adw::Application::builder().application_id(studio::APP_ID).flags(flags).build();
     app.connect_startup(|_| widgets::load_css());
-    app.connect_activate(move |app| studio::activate(app, args.clone()));
+    app.connect_activate(move |app| match args.render.clone() {
+        Some(dir) => render::run(app, dir),
+        None => studio::activate(app, args.clone()),
+    });
     // our own arguments are parsed above; GApplication only gets the program name
     app.run_with_args(&[std::env::args().next().unwrap_or_else(|| "andalus-center".into())])
 }
