@@ -46,9 +46,11 @@ fn group_text(g: &str) -> (String, String) {
     (t.unwrap_or(st), d.unwrap_or(sd))
 }
 
-/// Something still to do here: not applied, and possible on this PC.
+/// Something still to do here: not applied, and possible on this PC now. A tweak waiting for an
+/// app (`when_installed`, e.g. Brave's settings without Brave) is skipped by the plan, so it is
+/// not offered as "recommended, not applied" again and again.
 fn open_here(ctx: &Ctx, id: &str) -> bool {
-    !matches!(ctx.state(id), TState::Applied | TState::Unavailable(_))
+    !matches!(ctx.state(id), TState::Applied | TState::Unavailable(_) | TState::NotApplicable(_))
 }
 
 struct Ui {

@@ -12,9 +12,32 @@ PY="$F/scripts/apply-shortcuts.py"
 have python3 || { [ "$CHECK" = 1 ] && cannot "python3 is missing"; echo "python3 is missing" >&2; exit 1; }
 
 if [ "$CHECK" = 1 ]; then
-  python3 -I - "$PY" "$CFG/kglobalshortcutsrc" <<'PY'
-import ast, sys, re
-src, rc = sys.argv[1], sys.argv[2]
+  python3 -I - "$PY" "$CFG/kglobalshortcutsrc" "$DATA_HOME" "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" <<'PY'
+import ast, os, sys, re
+src, rc, data_home, data_dirs = sys.argv[1:5]
+
+def launcher_default(comp):
+    """The keys a launcher brings itself (X-KDE-Shortcuts in its .desktop file, the first one in
+    XDG order). KDE keeps such a launcher's key out of kglobalshortcutsrc while it is unchanged:
+    a missing entry there means "the launcher's own keys", not "no key"."""
+    for d in [data_home] + [x for x in data_dirs.split(":") if x]:
+        path = os.path.join(d, "applications", comp)
+        if not os.path.isfile(path):
+            continue
+        entry = False
+        try:
+            text = open(path, encoding="utf-8").read().splitlines()
+        except OSError:
+            return None
+        for l in text:
+            l = l.strip()
+            if l.startswith("["):
+                entry = l == "[Desktop Entry]"
+            elif entry and l.startswith("X-KDE-Shortcuts="):
+                return [k.strip() for k in l.split("=", 1)[1].split(",") if k.strip()]
+        return None
+    return None
+
 # the SHORTCUTS literal of apply-shortcuts.py, read without importing it (no dbus needed)
 table = None
 for node in ast.parse(open(src).read()).body:
@@ -41,6 +64,10 @@ for comp, action, friendly, keys in table:
     if comp.endswith(".desktop"):
         v = groups.get("services][" + comp, {}).get(action)
         active = v
+        if v is None and action == "_launch":
+            d = launcher_default(comp)
+            if d is not None:
+                active = "\\t".join(d)
     else:
         v = groups.get(comp, {}).get(action)
         active = None if v is None else v.split(",")[0]
