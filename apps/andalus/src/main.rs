@@ -347,7 +347,8 @@ fn export() -> Result<(), String> {
         name: format!("{} export", host.trim()),
         description: "Exported with `andalus profile export`".into(),
         apps,
-        replace_defaults: true,
+        // importing it on another PC never removes that PC's own apps
+        replace_defaults: false,
         set_defaults: true,
         defaults,
         tweaks: applied,
