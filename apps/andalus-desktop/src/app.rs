@@ -318,9 +318,9 @@ impl Ui {
         bar.append(&brand);
         bar.append(&sep());
 
-        let mode_wall = gtk::ToggleButton::with_label("Wallpapers");
-        let mode_lay = gtk::ToggleButton::with_label("Layouts");
-        let mode_bars = gtk::ToggleButton::with_label("Taskbars");
+        let mode_wall = gtk::ToggleButton::with_label(t("Wallpapers", "الخلفيات"));
+        let mode_lay = gtk::ToggleButton::with_label(t("Layouts", "التخطيطات"));
+        let mode_bars = gtk::ToggleButton::with_label(t("Taskbars", "أشرطة المهام"));
         mode_lay.set_group(Some(&mode_wall));
         mode_bars.set_group(Some(&mode_wall));
         for b in [&mode_wall, &mode_lay, &mode_bars] {
