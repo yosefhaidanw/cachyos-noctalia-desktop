@@ -64,6 +64,13 @@ impl Tile {
         v.set_valign(gtk::Align::Start);
         let t = label(name, &["cat-tile-title"]);
         t.set_max_width_chars(16);
+        if desc.is_empty() {
+            // a name-only tile (Apps) stays one line, so every tile is short and all
+            // the categories fit on one screen; the tooltip carries the full name
+            t.set_wrap(false);
+            t.set_lines(1);
+            t.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        }
         v.append(&t);
         if !desc.is_empty() {
             let d = label(desc, &["cat-tile-desc"]);
