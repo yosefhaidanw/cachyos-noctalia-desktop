@@ -20,7 +20,8 @@
 //!   device runs at), a volume wedge in the album colour, the volume and the microphone (sound.rs).
 //! - **storage** (Vantage, left, opposite the calendar): the drives with used / size and a meter
 //!   (warm above 90 %), and the network the PC is on with its rate (sysstat.rs).
-//! - **day** (Script, under the clock; frameless): a hand-written greeting in the weekday's colour,
+//! - **day** (Script, under the clock; frameless): the weekday and the part of the day hand-written
+//!   in the layout's colour ("Tuesday evening"; ClearClock's own weekday, across the digits, is off),
 //!   the day as a line from midnight to midnight with the hours gone inked in and a dot at now, the
 //!   week and day of the year and what is left of today.
 //!
@@ -422,14 +423,17 @@ fn storage_card(p: &mut Painter, disks: &[sysstat::Disk], net: &sysstat::Net, th
     }
 }
 
-/// "Good evening" for the hour.
-pub fn greeting(hour: i32) -> &'static str {
-    match hour {
-        5..=11 => "Good morning",
-        12..=16 => "Good afternoon",
-        17..=21 => "Good evening",
-        _ => "Good night",
-    }
+/// Script's hand-written line: the weekday and the part of the day ("Tuesday evening"). The
+/// weekday lives here, under the clock, not across its digits (ClearClock's own day is off).
+pub fn day_phrase(weekday: i32, hour: i32) -> String {
+    const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    let part = match hour {
+        5..=11 => "morning",
+        12..=16 => "afternoon",
+        17..=21 => "evening",
+        _ => "night",
+    };
+    format!("{} {part}", DAYS[(weekday.clamp(1, 7) - 1) as usize])
 }
 
 /// "7 h 12 min left today", "45 min left today".
@@ -443,14 +447,16 @@ pub fn left_today(minute_of_day: i32) -> String {
     }
 }
 
-/// Script's day line, under the clock: a hand-written greeting in the weekday's colour, the day
+/// Script's day line, under the clock: the weekday and the part of the day, hand-written in the
+/// layout's colour ("Tuesday evening"), the day
 /// as a fine line from midnight to midnight (hour ticks, the part already gone inked in), a dot
 /// at the time now, the week and day of the year on the left and what is left of today on the
 /// right. Frameless, like the clock above it.
 fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]: [f64; 4]) {
     let s = p.s;
     let light = [0.96, 0.965, 0.97];
-    let dim = rgba(light, 0.66);
+    // (the small labels: ≥ 11 px on a 1080p screen, untracked, sentence case: readable)
+    let dim = rgba(light, 0.8);
     let minute = now.hour() * 60 + now.minute();
     let shadowed = |p: &mut Painter, t: &str, font: &str, px: f64, sp: f64, tx: f64, ty: f64, tw: f64, al: u8, col: gdk::RGBA, tnum: bool| {
         p.snap.push_blur(6.0 * s);
@@ -458,7 +464,7 @@ fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]
         p.snap.pop();
         p.text(t, font, px, sp, tx, ty, tw, al, col, tnum);
     };
-    shadowed(p, greeting(now.hour()), "Smooch", 72.0, 0.0, x, y - 6.0 * s, w / s, 1, rgba(tint, 0.96), false);
+    shadowed(p, &day_phrase(now.day_of_week(), now.hour()), "Smooch", 80.0, 0.0, x, y - 12.0 * s, w / s, 1, rgba(tint, 0.96), false);
     // the line
     let ly = y + 104.0 * s;
     let (x0, x1) = (x, x + w);
@@ -475,7 +481,7 @@ fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]
         let th = if major { 12.0 } else { 6.0 } * s;
         p.fill(&p.rrect(tx - 0.75 * s, ly - th / 2.0, 1.5 * s, th, 0.75 * s), rgba(light, if major { 0.5 } else { 0.26 }));
         if major && hr > 0 && hr < 24 {
-            shadowed(p, &format!("{hr:02}"), "Inter Display Medium", 12.0, 1.0, tx - 30.0 * s, ly + 14.0 * s, 60.0, 1, rgba(light, 0.55), true);
+            shadowed(p, &format!("{hr:02}"), "Inter Display Medium", 14.0, 0.5, tx - 30.0 * s, ly + 14.0 * s, 60.0, 1, rgba(light, 0.68), true);
         }
     }
     // the part of the day already gone: ink that gets darker toward now
@@ -497,10 +503,14 @@ fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]
     p.fill(&p.rrect(xn - r * 0.4, ly - r * 0.4, 0.8 * r, 0.8 * r, r * 0.4), rgba([1.0; 3], 0.9));
     // the week and the day of the year · what is left of today
     let days = if glib::DateTime::from_local(now.year(), 12, 31, 0, 0, 0.0).map(|d| d.day_of_year()).unwrap_or(365) == 366 { 366 } else { 365 };
-    let left = format!("WEEK {}  ·  DAY {} OF {days}", now.week_of_year(), now.day_of_year());
-    let by = ly + 46.0 * s;
-    shadowed(p, &left, "Inter Display Medium", 12.0, 4.0, x0, by, w / s, 0, dim, true);
-    shadowed(p, &left_today(minute).to_uppercase(), "Inter Display Medium", 12.0, 4.0, x0, by, w / s, 2, dim, true);
+    let left = format!("Week {}  ·  Day {} of {days}", now.week_of_year(), now.day_of_year());
+    let by = ly + 42.0 * s;
+    shadowed(p, &left, "Inter Display Medium", 16.0, 0.3, x0, by, w / s, 0, dim, true);
+    let mut today = left_today(minute);
+    if let Some(c) = today.get_mut(0..1) {
+        c.make_ascii_uppercase();
+    }
+    shadowed(p, &today, "Inter Display Medium", 16.0, 0.3, x0, by, w / s, 2, dim, true);
 }
 
 fn pct(v: f64) -> String {
@@ -673,10 +683,9 @@ mod tests {
         assert_eq!(mode2("sound", ""), "sound");
         assert_eq!(mode2("storage", "none"), "");
         assert_eq!(mode2("", ""), "");
-        assert_eq!(greeting(7), "Good morning");
-        assert_eq!(greeting(13), "Good afternoon");
-        assert_eq!(greeting(19), "Good evening");
-        assert_eq!(greeting(0), "Good night");
+        assert_eq!(day_phrase(2, 19), "Tuesday evening");
+        assert_eq!(day_phrase(7, 1), "Sunday night");
+        assert_eq!(day_phrase(1, 8), "Monday morning");
         assert_eq!(left_today(16 * 60 + 48), "7 h 12 min left today");
         assert_eq!(left_today(23 * 60 + 15), "45 min left today");
     }

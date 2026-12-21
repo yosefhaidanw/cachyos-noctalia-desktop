@@ -191,9 +191,11 @@ description = "A bold clock, a hand-written weekday and the day as a line"
 description_ar = "ساعة عريضة، يوم الأسبوع بخط اليد، واليوم كخط زمني"
 icon = "preferences-system-time"
 plugins = ["nirusaki/clearclock"]   # runs only while this layout is shown
-# under the clock, drawn by Andalus Studio (src/card.rs "day"): a greeting in the weekday's script
-# and colour ("Good evening"), the day as a fine line from midnight to midnight with the hours gone
-# inked in and a dot at now, the week and day of the year and what is left of today. Up to 0.7.3 a
+# under the clock, drawn by Andalus Studio (src/card.rs "day"): the weekday and the part of the day
+# hand-written in the layout's colour ("Tuesday evening"), under the digits, not across them
+# (ClearClock's own weekday, showDayDisplay, is off since 0.7.4: it covered the clock); the day
+# as a fine line from midnight to midnight with the hours gone inked in and a dot at now; the
+# week and day of the year and what is left of today. Up to 0.7.3 a
 # media player stood at the bottom (it also showed YouTube videos). Settings › General ›
 # "Second card" can hide it.
 visual = { style = "plain", card2 = "day", card2_color = "#7FD0E0", card2_cx = 1280, card2_cy = 805, card2_w = 1100, card2_h = 170 }
@@ -205,7 +207,7 @@ cx = 1280
 cy = 430
 w = 1200
 h = 460
-settings = { adaptiveColors = false, adaptiveGradients = false, frostedGlass = false, clockFontColor = "#F4F6F8", dayFontColor = "#7FD0E0", dateFontColor = "#DDE3E8", clockUse24hFormat = true, clockSeparator = ":", clockFontSize = 220, dayFontSize = 110, dateCustomDateFormat = "%-d %B %Y", dateLetterSpacing = 6, dateFontSize = 26 }
+settings = { adaptiveColors = false, adaptiveGradients = false, frostedGlass = false, clockFontColor = "#F4F6F8", dayFontColor = "#7FD0E0", dateFontColor = "#DDE3E8", clockUse24hFormat = true, clockSeparator = ":", clockFontSize = 220, showDayDisplay = false, dayFontSize = 110, dateCustomDateFormat = "%-d %B %Y", dateLetterSpacing = 6, dateFontSize = 26 }
 
 # ─────────────────────────────────────────────────────────────── 5. Signature
 [[layout]]
