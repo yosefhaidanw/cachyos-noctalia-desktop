@@ -36,13 +36,15 @@ pub(crate) fn scheduler_row(st: &Rc<Studio>) -> Option<gtk::ListBoxRow> {
     // laid out like the tweak rows above it (tweakrow::list)
     let row = gtk::ListBoxRow::new();
     row.set_activatable(false);
-    let h = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    let h = gtk::Box::new(gtk::Orientation::Horizontal, 14);
     h.set_margin_top(12);
     h.set_margin_bottom(12);
-    h.set_margin_start(14);
+    h.set_margin_start(12);
     h.set_margin_end(14);
+    h.append(&crate::visual::scheduler_picture());
     let v = gtk::Box::new(gtk::Orientation::Vertical, 3);
     v.set_hexpand(true);
+    v.set_valign(gtk::Align::Center);
     v.append(&widgets::label(tr("sys.sched"), &["tweak-title"]));
     v.append(&widgets::label(&sub, &["tweak-desc"]));
     h.append(&v);
