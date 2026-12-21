@@ -273,6 +273,18 @@ pub fn group_keys(look: &Look, choice: &str, tweaks: &[Tweak]) -> BTreeSet<(Stri
                 Action::Task { script } => {
                     s.insert(("task".into(), script.clone()));
                 }
+                Action::RemoveFile { path } => {
+                    s.insert(("user_file".into(), path.clone()));
+                }
+                // the helper journals the greeter's files and the SDDM config as root files
+                Action::LoginScreen { .. } => {
+                    for p in andalus_core::login::managed_paths() {
+                        s.insert(("file".into(), p));
+                    }
+                }
+                Action::Plymouth { .. } => {
+                    s.insert(("plymouth".into(), "theme".into()));
+                }
                 _ => {}
             }
         }
