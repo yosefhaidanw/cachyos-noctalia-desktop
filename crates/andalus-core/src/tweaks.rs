@@ -155,6 +155,24 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "is_zero")]
         size: u32,
     },
+    /// the login screen (root, docs/14 §4.8; [`crate::login`]): SDDM or Plasma Login Manager.
+    /// `theme` = an SDDM theme in /usr/share/sddm/themes (ignored by Plasma Login Manager, which
+    /// has none); `sync` = copy the desktop's pointer, fonts, colours, icons and Plasma style to
+    /// the greeter (read when the run starts, with this run's own picks on top); `reset` = take
+    /// back what Andalus set, so the system's own login screen shows again
+    LoginScreen {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        theme: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sync: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reset: bool,
+    },
+    /// the Plymouth boot splash (root): `plymouth-set-default-theme -R`, which rebuilds the
+    /// initramfs (slow). Only where Plymouth is already in the boot image.
+    Plymouth { theme: String },
+    /// remove a user file (`~/…`); it is backed up first and Undo puts it back
+    RemoveFile { path: String },
 }
 
 fn eq_sep() -> String {
@@ -451,7 +469,7 @@ pub fn combine_states(own: TweakState, included: Vec<TweakState>) -> TweakState 
 
 /// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
 /// holds, the tweak counts as applied whatever its actions say).
-pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos"];
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth"];
 
 /// A KDE Plasma 6 session (or at least Plasma 6's config tools): `XDG_CURRENT_DESKTOP` names KDE
 /// and kwriteconfig6 is installed. `ANDALUS_FAKE_DESKTOP=gnome|kde` pretends (tests, screenshots).
@@ -530,6 +548,15 @@ pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
         "plasma6" => {
             if plasma6() { Ok(()) } else { Err(t!("cond_no_plasma6", "needs KDE Plasma 6")) }
         }
+        "kde-login" => match crate::login::manager() {
+            Some(_) => Ok(()),
+            None => Err(t!("cond_no_kde_login", "the login screen is not SDDM or Plasma Login Manager")),
+        },
+        "sddm" => match crate::login::manager() {
+            Some(crate::login::Manager::Sddm) => Ok(()),
+            _ => Err(t!("cond_no_sddm", "SDDM is not the login screen here")),
+        },
+        "plymouth" => crate::login::plymouth_in_use(std::path::Path::new("/")).map_err(|why| t!("no_plymouth", "the boot splash needs Plymouth in the boot image ({})", why)),
         "cachyos-repos" => {
             if sys.repo_of.values().any(|r| r.starts_with("cachyos")) { Ok(()) } else { Err(t!("cond_no_cachyos", "needs the CachyOS repositories")) }
         }
@@ -680,6 +707,8 @@ impl Action {
             Action::Service { user, .. } => !user,
             Action::File { path, .. } => !path.starts_with("~/"),
             Action::Kconfig { .. } | Action::KconfigUnset { .. } | Action::Gsettings { .. } | Action::Keyfile { .. } | Action::Template { .. } | Action::Font { .. } | Action::Theme { .. } => false,
+            Action::LoginScreen { .. } | Action::Plymouth { .. } => true,
+            Action::RemoveFile { .. } => false,
         }
     }
 
@@ -727,6 +756,19 @@ impl Action {
                     return Err(format!("bad gsettings key {schema} {key}"));
                 }
             }
+            Action::LoginScreen { theme, sync, reset } => {
+                if !theme.is_empty() && !st::valid_theme_name(theme) || *reset && (*sync || !theme.is_empty()) || !*reset && !*sync && theme.is_empty() {
+                    return Err(format!("bad login_screen (theme {theme:?}, sync {sync}, reset {reset}): reset alone, or a theme and/or sync"));
+                }
+            }
+            Action::Plymouth { theme } => {
+                if !st::valid_theme_name(theme) {
+                    return Err(format!("bad plymouth theme {theme:?}"));
+                }
+            }
+            Action::RemoveFile { path } if st::user_path(path).is_none() => {
+                return Err(format!("remove_file path must be ~/…: {path}"));
+            }
             _ => {}
         }
         Ok(())
@@ -740,7 +782,9 @@ impl Action {
             Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => format!("kconfig|{file}|{}|{key}", group.list().join("/")),
             Action::Gsettings { schema, key, .. } => format!("gsettings|{schema}|{key}"),
             Action::Keyfile { path, section, key, .. } => format!("keyfile|{path}|{section}|{key}"),
-            Action::Template { path, .. } => format!("template|{path}"),
+            Action::Template { path, .. } | Action::RemoveFile { path } => format!("template|{path}"),
+            Action::LoginScreen { .. } => "login|screen".into(),
+            Action::Plymouth { .. } => "plymouth|theme".into(),
             Action::Font { role, family, .. } => format!("font|{role}|{}", if family.is_empty() { "size" } else { "family" }),
             Action::Theme { kind, name, .. } => format!("theme|{kind}|{}", if name.is_empty() { "size" } else { "name" }),
             Action::File { path, .. } => format!("file|{path}"),
@@ -759,6 +803,9 @@ impl Action {
             Action::Font { family, size, .. } => if family.is_empty() { size.to_string() } else { family.clone() },
             Action::Theme { name, size, .. } => if name.is_empty() { size.to_string() } else { name.clone() },
             Action::File { source, .. } => String::from_utf8_lossy(&std::fs::read(source_path(source)).ok()?).to_string(),
+            Action::RemoveFile { .. } => String::new(),
+            Action::LoginScreen { theme, sync, reset } => crate::login::wanted(theme, *sync, *reset),
+            Action::Plymouth { theme } => theme.clone(),
             _ => return None,
         })
     }
@@ -780,7 +827,15 @@ impl Action {
             }
             Action::Gsettings { schema, key, .. } => st::gsettings_get(schema, key).map(|v| st::gvariant_norm(&v)),
             Action::Keyfile { path, section, key, .. } => st::keyfile_get(&std::fs::read_to_string(st::user_path(path)?).ok()?, section, key),
-            Action::Template { path, .. } | Action::File { path, .. } => std::fs::read_to_string(data::expand(path)).ok(),
+            Action::File { path, .. } => std::fs::read_to_string(data::expand(path)).ok(),
+            // a missing file reads as "" (what removing it sets)
+            Action::Template { path, .. } | Action::RemoveFile { path } => match std::fs::read_to_string(data::expand(path)) {
+                Ok(t) => Some(t),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(String::new()),
+                Err(_) => None,
+            },
+            Action::LoginScreen { .. } => Some(crate::login::live(std::path::Path::new("/"))),
+            Action::Plymouth { .. } => crate::login::plymouth_current(std::path::Path::new("/")),
             Action::Font { role, family, .. } => {
                 let (keys, gkey, _, _) = st::font_role(role)?;
                 let now = st::kread_opt("kdeglobals", keys[0].group, keys[0].key)
@@ -834,6 +889,14 @@ impl Action {
                 t!("keyfile", "{}: {}", path, format!("{s}{key} = {value}"))
             }
             Action::Template { path, .. } => t!("template_write", "write {}", path),
+            Action::RemoveFile { path } => t!("file_remove", "remove {} (a copy is kept for Undo)", path),
+            Action::LoginScreen { theme, sync, reset } => match (*reset, *sync) {
+                (true, _) => t!("login_reset", "login screen: back to the system's own settings"),
+                (false, true) if theme.is_empty() => t!("login_sync", "login screen: your pointer, fonts, colours and icons"),
+                (false, true) => t!("login_sync_theme", "login screen: theme {} with your pointer, fonts, colours and icons", theme),
+                (false, false) => t!("login_theme", "login screen: theme {}", theme),
+            },
+            Action::Plymouth { theme } => t!("plymouth_theme", "boot splash: {} (rebuilds the boot image; takes a minute)", theme),
             Action::KconfigUnset { file, group, key } => t!("kconfig_unset", "{} (removed)", format!("{file} [{}] {key}", group.list().join("]["))),
             Action::Font { role, family, size } => {
                 let what = match (family.is_empty(), *size) {
@@ -983,6 +1046,25 @@ impl Action {
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(t!("file_missing", "{} is missing", path)),
                     Err(e) => Check::Unknown(t!("path_err", "{}: {}", path, e.to_string())),
                 }
+            }
+            Action::LoginScreen { theme, sync, reset } => crate::login::check(self, theme, *sync, *reset),
+            Action::Plymouth { theme } => {
+                let root = std::path::Path::new("/");
+                if let Err(why) = crate::login::plymouth_in_use(root) {
+                    return Check::Unavailable(t!("no_plymouth", "the boot splash needs Plymouth in the boot image ({})", why));
+                }
+                if !crate::login::plymouth_theme_installed(root, theme) {
+                    return Check::Unavailable(t!("plymouth_missing", "the boot splash theme {} is not installed", theme));
+                }
+                match crate::login::plymouth_current(root) {
+                    Some(t) if t == *theme => Check::Ok,
+                    Some(t) => Check::Needed(t!("now", "{} (now: {})", self.text(), t)),
+                    None => Check::Needed(self.text()),
+                }
+            }
+            Action::RemoveFile { path } => {
+                let Some(p) = crate::settings::user_path(path) else { return Check::Unknown(t!("path_err", "{}: {}", path, "not under ~/")) };
+                if p.exists() { Check::Needed(self.text()) } else { Check::Ok }
             }
             Action::Font { role, family, size } => {
                 use crate::settings as st;

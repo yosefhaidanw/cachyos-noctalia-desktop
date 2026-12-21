@@ -52,6 +52,22 @@ pub enum RootOp {
     UfwDelete { ports: String, proto: String, from: String },
     /// add the *calling* user (pkexec's PKEXEC_UID, not a name from the job) to a group
     GroupAdd { group: String },
+    /// the login screen ([`crate::login`]): SDDM's theme keys and the greeter's own appearance
+    /// files, from allow-listed keys only; `reset` takes back what Andalus set. Every file is
+    /// backed up first (undo: [`RootOp::RestoreFile`]).
+    LoginScreen {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        theme: String,
+        #[serde(default)]
+        sync: bool,
+        #[serde(default)]
+        reset: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keys: Vec<crate::login::LoginKey>,
+    },
+    /// `plymouth-set-default-theme -R <theme>`: an installed theme, only where Plymouth is in the
+    /// boot image (rebuilds the initramfs)
+    PlymouthTheme { theme: String },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -159,6 +175,12 @@ const WRITABLE: &[&str] = &[
     "/etc/xdg/autostart/",
     "/etc/skel/",
 ];
+
+/// A path [`RootOp::RestoreFile`] may put back: a tweak file's directory, or one of the login
+/// screen's files ([`crate::login::managed_paths`]).
+pub fn restorable_path(p: &str) -> bool {
+    writable_path(p) || crate::login::managed_paths().iter().any(|m| m == p)
+}
 
 /// An absolute, normalised path inside an allow-listed directory (no `..`, no `//`, not the dir itself).
 pub fn writable_path(p: &str) -> bool {
@@ -295,8 +317,33 @@ impl RootOp {
                 if !valid_run(run) {
                     return bad("run id", run);
                 }
-                if !writable_path(path) {
+                if !restorable_path(path) {
                     return Err(format!("{path} is not in a directory the helper may write"));
+                }
+            }
+            RootOp::LoginScreen { theme, sync, reset, keys } => {
+                if !theme.is_empty() && !crate::settings::valid_theme_name(theme) {
+                    return bad("login screen theme", theme);
+                }
+                if *reset && (*sync || !theme.is_empty() || !keys.is_empty()) {
+                    return Err("a login screen reset takes nothing else".into());
+                }
+                if !*reset && !*sync && theme.is_empty() {
+                    return Err("a login screen change needs a theme or sync".into());
+                }
+                if !*sync && !keys.is_empty() {
+                    return Err("login screen keys only with sync".into());
+                }
+                if keys.len() > 500 {
+                    return Err("too many login screen keys".into());
+                }
+                if let Some(k) = keys.iter().find(|k| !crate::login::valid_key(k)) {
+                    return Err(format!("login screen key not allowed: {} [{}] {}", k.file, k.group, k.key));
+                }
+            }
+            RootOp::PlymouthTheme { theme } => {
+                if !crate::settings::valid_theme_name(theme) {
+                    return bad("boot splash theme", theme);
                 }
             }
             RootOp::PowerProfile { profile } => {
@@ -365,6 +412,13 @@ impl RootOp {
             RootOp::GroupAdd { group } => t!("op_group", "add you to the '{}' group", group),
             RootOp::UfwEnable => t!("op_ufw_enable", "firewall on"),
             RootOp::UfwDisable => t!("op_ufw_disable", "firewall off (as it was before)"),
+            RootOp::LoginScreen { theme, sync, reset, .. } => match (*reset, *sync) {
+                (true, _) => t!("login_reset", "login screen: back to the system's own settings"),
+                (false, true) if theme.is_empty() => t!("login_sync", "login screen: your pointer, fonts, colours and icons"),
+                (false, true) => t!("login_sync_theme", "login screen: theme {} with your pointer, fonts, colours and icons", theme),
+                (false, false) => t!("login_theme", "login screen: theme {}", theme),
+            },
+            RootOp::PlymouthTheme { theme } => t!("plymouth_theme", "boot splash: {} (rebuilds the boot image; takes a minute)", theme),
         }
     }
 }
@@ -529,6 +583,32 @@ mod tests {
         assert!(RootOp::RestoreFile { run: "1700000000".into(), path: "/etc/keyd/default.conf".into(), existed: true }.validate(&[]).is_ok());
         assert!(RootOp::RestoreFile { run: "../x".into(), path: "/etc/keyd/default.conf".into(), existed: true }.validate(&[]).is_err());
         assert!(RootOp::RestoreFile { run: "1".into(), path: "/etc/shadow".into(), existed: true }.validate(&[]).is_err());
+    }
+
+    #[test]
+    fn login_screen_and_boot_splash_ops() {
+        use crate::login::LoginKey;
+        let ok = |keys: Vec<LoginKey>| RootOp::LoginScreen { theme: "breeze".into(), sync: true, reset: false, keys };
+        assert!(ok(vec![LoginKey::new("kcminputrc", "Mouse", "cursorTheme", "Bibata-Modern-Classic")]).validate(&[]).is_ok());
+        for bad in [
+            LoginKey::new("kdeglobals", "General", "TerminalApplication", "sh -c id"),
+            LoginKey::new("kwinrc", "Plugins", "blurEnabled", "true"),
+            LoginKey::new("kcminputrc", "Mouse", "cursorTheme", "x\n[General]"),
+            LoginKey::new("../../etc/shadow", "Mouse", "cursorTheme", "x"),
+        ] {
+            assert!(ok(vec![bad.clone()]).validate(&[]).is_err(), "{bad:?}");
+        }
+        assert!(RootOp::LoginScreen { theme: "../x".into(), sync: false, reset: false, keys: vec![] }.validate(&[]).is_err());
+        assert!(RootOp::LoginScreen { theme: String::new(), sync: false, reset: true, keys: vec![] }.validate(&[]).is_ok());
+        assert!(RootOp::LoginScreen { theme: "breeze".into(), sync: false, reset: true, keys: vec![] }.validate(&[]).is_err());
+        assert!(RootOp::LoginScreen { theme: String::new(), sync: false, reset: false, keys: vec![] }.validate(&[]).is_err());
+        assert!(RootOp::PlymouthTheme { theme: "cachyos".into() }.validate(&[]).is_ok());
+        assert!(RootOp::PlymouthTheme { theme: "-R".into() }.validate(&[]).is_err());
+        // restore: the login screen's own files, nothing else
+        assert!(RootOp::RestoreFile { run: "1".into(), path: "/var/lib/plasmalogin/.config/kdeglobals".into(), existed: true }.validate(&[]).is_ok());
+        assert!(RootOp::RestoreFile { run: "1".into(), path: "/etc/sddm.conf.d/kde_settings.conf".into(), existed: true }.validate(&[]).is_ok());
+        assert!(RootOp::RestoreFile { run: "1".into(), path: "/var/lib/plasmalogin/.bashrc".into(), existed: true }.validate(&[]).is_err());
+        assert!(RootOp::RestoreFile { run: "1".into(), path: "/etc/sddm.conf".into(), existed: true }.validate(&[]).is_err());
     }
 
     #[test]

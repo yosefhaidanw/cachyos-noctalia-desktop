@@ -109,7 +109,7 @@ value = "Klassy"
 [[tweak]]
 id = "look-style-kvantum"
 name = "Kvantum"
-description = "SVG theme engine for community themes (choose a theme in Kvantum Manager)."
+description = "SVG theme engine: apps take the look of a Kvantum theme (pick one under \"Kvantum theme\"). Not Darkly: Darkly is a style of its own and ignores Kvantum themes."
 category = "look"
 choice = "app-style"
 desktops = ["kde"]
@@ -195,3 +195,107 @@ preview = { kind = "plasma", theme = "klassy-dark" }
 type = "theme"
 kind = "plasma"
 name = "klassy-dark"
+
+# --- Kvantum theme (used only with the Kvantum application style) ------------------------------
+
+[[choice]]
+id = "kvantum-theme"
+section = "style"
+name = "Kvantum theme"
+description = "Only used when the application style is Kvantum. Darkly and Breeze draw apps themselves and ignore it. Presets leave it alone."
+desktops = ["kde"]
+order = 3
+presets = false
+
+[[tweak]]
+id = "look-kvantum-default"
+name = "Kvantum default"
+description = "Kvantum's own built-in theme."
+category = "look"
+choice = "kvantum-theme"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "style", style = "kvantum", theme = "Default" }
+# no theme line is Kvantum's default (and reads as this option before Kvantum was ever set up)
+[[tweak.action]]
+type = "kconfig_unset"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
+key = "theme"
+
+[[tweak]]
+id = "look-kvantum-arc-dark"
+name = "Arc Dark"
+description = "Flat dark grey with blue highlights (KvArcDark, ships with Kvantum)."
+category = "look"
+choice = "kvantum-theme"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["kvantum"]
+risk = ["desktop", "package"]
+preview = { kind = "style", style = "kvantum", theme = "KvArcDark" }
+[[tweak.action]]
+type = "kconfig"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
+key = "theme"
+value = "KvArcDark"
+
+[[tweak]]
+id = "look-kvantum-gnome-dark"
+name = "GNOME Dark"
+description = "Looks like GNOME's dark Adwaita (KvGnomeDark, ships with Kvantum)."
+category = "look"
+choice = "kvantum-theme"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["kvantum"]
+risk = ["desktop", "package"]
+preview = { kind = "style", style = "kvantum", theme = "KvGnomeDark" }
+[[tweak.action]]
+type = "kconfig"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
+key = "theme"
+value = "KvGnomeDark"
+
+[[tweak]]
+id = "look-kvantum-mojave"
+name = "Mojave"
+description = "macOS-like dark theme with translucency (KvMojave, ships with Kvantum)."
+category = "look"
+choice = "kvantum-theme"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["kvantum"]
+risk = ["desktop", "package"]
+preview = { kind = "style", style = "kvantum", theme = "KvMojave" }
+[[tweak.action]]
+type = "kconfig"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
+key = "theme"
+value = "KvMojave"
+
+[[tweak]]
+id = "look-kvantum-materia-dark"
+name = "Materia Dark"
+description = "Material Design, dark (kvantum-theme-materia from the repositories)."
+category = "look"
+choice = "kvantum-theme"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["kvantum"]
+risk = ["desktop", "package"]
+preview = { kind = "style", style = "kvantum", theme = "MateriaDark" }
+[[tweak.action]]
+type = "packages"
+install = ["kvantum-theme-materia"]
+[[tweak.action]]
+type = "kconfig"
+file = "Kvantum/kvantum.kvconfig"
+group = "General"
+key = "theme"
+value = "MateriaDark"

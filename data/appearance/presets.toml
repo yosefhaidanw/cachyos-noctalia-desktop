@@ -27,6 +27,9 @@ picks = [
   "look-term-comfortable",
   "look-effects-andalus",
   "look-minimize-magiclamp",
+  "look-ghostty-noctalia",
+  "look-login-match",
+  "look-splash-breeze",
 ]
 
 [[preset]]
@@ -105,6 +108,9 @@ picks = [
   "look-term-tight",
   "look-effects-plasma",
   "look-minimize-squash",
+  "look-ghostty-default",
+  "look-login-stock",
+  "look-splash-breeze",
 ]
 
 [[preset]]
@@ -113,3 +119,13 @@ name = "Keep current"
 description = "Change nothing in the look."
 order = 5
 picks = []
+
+# "Export / import my look": a page part that is a tool, not choice groups (Look::export /
+# Look::import, `andalus look export|import`).
+[[section]]
+id = "share"
+name = "Save and share"
+description = "Save the look in effect now to a file, and load such a file again, on this PC or another. Only the choices on this page are saved."
+order = 20
+icon = "document-save-symbolic"
+tool = "export-import"

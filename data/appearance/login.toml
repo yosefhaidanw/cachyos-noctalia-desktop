@@ -1,0 +1,178 @@
+# Desktop look: login screen, splash screen and boot splash (docs/14 §4.8). The login screen and the
+# boot splash are system-wide: they go through the root helper (`login_screen`, `plymouth`
+# actions; crates/andalus-core/src/login.rs), are backed up and undone like every other change.
+
+[[section]]
+id = "login"
+name = "Login and start-up"
+description = "The login screen, the splash screen after logging in, and the boot animation."
+order = 10
+icon = "system-log-out-symbolic"
+
+# --- login screen (SDDM or Plasma Login Manager) -------------------------------------------------
+
+[[choice]]
+id = "login-screen"
+section = "login"
+name = "Login screen"
+description = "Give the login screen the desktop's pointer, fonts, colours and icons (SDDM or Plasma Login Manager). Needs the administrator password; shown from the next login."
+desktops = ["any"]
+order = 1
+system = true
+
+[[tweak]]
+id = "look-login-stock"
+name = "System default"
+description = "The login screen as the system sets it up. Takes back what Andalus copied there; settings made in System Settings stay."
+category = "look"
+choice = "login-screen"
+default = true
+desktops = ["any"]
+only_if = ["kde-login"]
+risk = ["root", "file"]
+preview = { kind = "login", match = "false" }
+[[tweak.action]]
+type = "login_screen"
+reset = true
+
+[[tweak]]
+id = "look-login-match"
+name = "Match the desktop"
+description = "Breeze login screen with your pointer, fonts, colours, icons and Plasma style, like System Settings' \"Apply Plasma settings\" (the Andalus login screen). Choose it again after changing the look to copy the new one."
+category = "look"
+choice = "login-screen"
+desktops = ["any"]
+only_if = ["kde-login"]
+risk = ["root", "file"]
+preview = { kind = "login", match = "true" }
+[[tweak.action]]
+type = "login_screen"
+theme = "breeze"
+sync = true
+
+[[tweak]]
+id = "look-login-breeze"
+name = "Breeze, no copy"
+description = "SDDM's Breeze theme with its own pointer, fonts and colours (SDDM only)."
+category = "look"
+choice = "login-screen"
+desktops = ["any"]
+only_if = ["sddm"]
+risk = ["root", "file"]
+preview = { kind = "login", match = "false", theme = "breeze" }
+[[tweak.action]]
+type = "login_screen"
+theme = "breeze"
+
+# --- splash screen after login (ksplash) ---------------------------------------------------------
+
+[[choice]]
+id = "splash"
+section = "login"
+name = "Splash screen"
+description = "What shows while the desktop starts after logging in."
+desktops = ["kde"]
+order = 2
+
+[[tweak]]
+id = "look-splash-breeze"
+name = "Breeze"
+description = "Plasma's own splash screen (the Andalus choice)."
+category = "look"
+choice = "splash"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "splash", theme = "org.kde.breeze.desktop" }
+[[tweak.action]]
+type = "kconfig"
+file = "ksplashrc"
+group = "KSplash"
+key = "Theme"
+value = "org.kde.breeze.desktop"
+[[tweak.action]]
+type = "kconfig"
+file = "ksplashrc"
+group = "KSplash"
+key = "Engine"
+value = "KSplashQML"
+
+[[tweak]]
+id = "look-splash-none"
+name = "None"
+description = "No splash screen: the desktop appears as soon as it is ready (a little faster)."
+category = "look"
+choice = "splash"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "splash", theme = "None" }
+[[tweak.action]]
+type = "kconfig"
+file = "ksplashrc"
+group = "KSplash"
+key = "Theme"
+value = "None"
+[[tweak.action]]
+type = "kconfig"
+file = "ksplashrc"
+group = "KSplash"
+key = "Engine"
+value = "none"
+
+# --- boot splash (Plymouth) ----------------------------------------------------------------------
+
+[[choice]]
+id = "boot-splash"
+section = "login"
+name = "Boot animation"
+description = "The animation while the PC starts (Plymouth). Only where Plymouth is already set up, as on CachyOS. Needs the administrator password and rebuilds the boot image, which takes a minute or two. Presets leave it alone."
+desktops = ["any"]
+order = 3
+presets = false
+system = true
+slow = true
+
+[[tweak]]
+id = "look-boot-bgrt"
+name = "Firmware logo"
+description = "The PC maker's logo with a spinner (Plymouth's default, bgrt)."
+category = "look"
+choice = "boot-splash"
+default = true
+desktops = ["any"]
+only_if = ["plymouth"]
+risk = ["root", "boot"]
+preview = { kind = "boot", theme = "bgrt" }
+[[tweak.action]]
+type = "plymouth"
+theme = "bgrt"
+
+[[tweak]]
+id = "look-boot-cachyos"
+name = "CachyOS"
+description = "The CachyOS boot animation (CachyOS's default; the Andalus PC keeps it)."
+category = "look"
+choice = "boot-splash"
+desktops = ["any"]
+only_if = ["plymouth"]
+risk = ["root", "boot"]
+preview = { kind = "boot", theme = "cachyos" }
+[[tweak.action]]
+type = "plymouth"
+theme = "cachyos"
+
+[[tweak]]
+id = "look-boot-spinner"
+name = "Spinner"
+description = "A small spinner on black, nothing else."
+category = "look"
+choice = "boot-splash"
+desktops = ["any"]
+only_if = ["plymouth"]
+risk = ["root", "boot"]
+preview = { kind = "boot", theme = "spinner" }
+[[tweak.action]]
+type = "plymouth"
+theme = "spinner"
