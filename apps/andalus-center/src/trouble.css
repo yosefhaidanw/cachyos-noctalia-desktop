@@ -5,6 +5,7 @@
 .ts-card row.ts-head label.title { font-weight: 600; }
 .ts-card row.ts-finding { min-height: 42px; }
 .ts-card row.ts-finding label.title { font-weight: 400; }
+.ts-finding-box { margin: 10px 12px; }
 .ts-card row.ts-fix label.title { font-weight: 500; }
 .ts-card button.ts-run { min-width: 76px; }
 .ts-card row.ts-fixed label.title { font-weight: 600; }
@@ -75,6 +76,7 @@ button.tt-side label { font-size: var(--fs-meta); font-weight: 500; }
 .tt-key.on { background-color: var(--subtle); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-3); }
 .tt-key.down { background-color: var(--ink); color: var(--surface); box-shadow: none; transition: none; }
 .tt-kbd { margin-top: 4px; }
+.tt-dpad .tt-key { min-width: 26px; }
 .tt-pad-area { border-radius: var(--r-control); background-color: var(--subtle); padding: 18px 12px; min-height: 120px; }
 .tt-fps-area { border-radius: var(--r-control); background-color: var(--subtle); }
 .tt-details > title > label { color: var(--ink-2); font-size: var(--fs-meta); }

@@ -558,7 +558,8 @@ impl ApplyView {
                 };
                 // a package step: how many, the names in the tooltip (the apps have their cards
                 // with icons above); never a wrapped line of package names
-                let names: Vec<&str> = s.detail.trim_matches(|c: char| c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{2066}'..='\u{2069}')).split_whitespace().collect();
+                let detail = widgets::plain(&s.detail);
+                let names: Vec<&str> = detail.trim_matches(|c: char| c.is_control()).split_whitespace().collect();
                 let pkg_step = matches!(s.phase, Phase::Packages | Phase::Replaced) && s.tweak.is_none() && !names.is_empty() && names.iter().all(|p| andalus_core::job::valid_package(p) || p.contains('.'));
                 let sub = if !caption.is_empty() {
                     caption.clone()
@@ -569,7 +570,7 @@ impl ApplyView {
                 };
                 let row = widgets::action_row(&s.title, &sub);
                 if pkg_step {
-                    row.set_tooltip_text(Some(&s.detail));
+                    row.set_tooltip_text(Some(&detail));
                 }
                 row.set_title_lines(2);
                 row.set_subtitle_lines(2);

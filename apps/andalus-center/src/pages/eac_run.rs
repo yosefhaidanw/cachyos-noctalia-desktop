@@ -126,9 +126,8 @@ fn ask(st: &Rc<Studio>, what: What, items: Vec<(&'static str, String)>, after: R
             i.set_valign(gtk::Align::Start);
             i.set_margin_top(2);
             r.append(&i);
-            let l = label(it, &["eac-run-item"]);
-            l.set_wrap(true);
-            l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            // names and paths as labels of their own: a wrapped Arabic line never cuts one
+            let l = widgets::rich(it, &["eac-run-item"]);
             l.set_hexpand(true);
             r.append(&l);
             list.append(&r);
