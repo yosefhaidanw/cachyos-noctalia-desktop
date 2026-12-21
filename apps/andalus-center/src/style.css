@@ -53,6 +53,24 @@
   --destructive-fg-color: #ffffff;
   --destructive-color: #c0262d;
   --dim-opacity: 0.72;       /* libadwaita's 55 % gives 3.9:1 on white; 72 % gives 7.0:1 */
+
+  /* the shared scale: every stylesheet of the app (tiles, look6, changes, dashboard) uses these,
+     never its own literal sizes. Four radii ... */
+  --r-chip: 6px;             /* chips, badges, keycaps */
+  --r-control: 8px;          /* thumbnails, icon bubbles, inner panels */
+  --r-card: 12px;            /* cards, boxed lists, tiles */
+  --r-pill: 999px;           /* round marks, counts, bars */
+  /* ... and one type ramp */
+  --fs-caption: 9pt;         /* badges, counters, meta lines */
+  --fs-meta: 9.5pt;          /* secondary sentences, notes */
+  --fs-body: 10.5pt;
+  --fs-title: 11.5pt;        /* card and section titles */
+  --fs-section: 14pt;        /* headlines inside a page */
+  --fs-display: 18pt;        /* figures */
+  --fs-page: 21pt;
+  --fs-page-ar: 19pt;
+  --fs-hero: 27pt;
+  --fs-hero-ar: 24pt;
 }
 
 /* ---------- type ---------- */
@@ -72,15 +90,15 @@ window, tooltip { font-size: 10.5pt; }
   font-family: "IBM Plex Mono", monospace;
 }
 
-.page-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: 21pt; font-weight: 500; letter-spacing: -0.005em; }
-.page-sub { color: var(--ink-2); font-size: 10.5pt; }
-.page-note { color: var(--ink-2); font-size: 9.5pt; }
-.hero-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: 27pt; font-weight: 500; letter-spacing: -0.01em; }
-.hero-sub { font-size: 11.5pt; color: var(--ink-2); }
+.page-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: var(--fs-page); font-weight: 500; letter-spacing: -0.005em; }
+.page-sub { color: var(--ink-2); font-size: var(--fs-body); }
+.page-note { color: var(--ink-2); font-size: var(--fs-meta); }
+.hero-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: var(--fs-hero); font-weight: 500; letter-spacing: -0.01em; }
+.hero-sub { font-size: var(--fs-title); color: var(--ink-2); }
 /* Arabic: the sans at a firm weight, never tracked (Arabic letters join) */
 :dir(rtl) .page-title, :dir(rtl) .hero-title { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; font-weight: 700; letter-spacing: 0; }
-:dir(rtl) .page-title { font-size: 19pt; }
-:dir(rtl) .hero-title { font-size: 24pt; }
+:dir(rtl) .page-title { font-size: var(--fs-page-ar); }
+:dir(rtl) .hero-title { font-size: var(--fs-hero-ar); }
 .numeric, .stat-value, .step-counter, .step-num { font-feature-settings: "tnum"; }
 
 /* ---------- surfaces ---------- */
@@ -88,7 +106,7 @@ window, tooltip { font-size: 10.5pt; }
 .card, .boxed-list {
   background-color: var(--surface);
   box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.03);
-  border-radius: 12px;
+  border-radius: var(--r-card);
 }
 .card.inset { padding: 16px 18px; }
 row .row-icon { color: var(--ink-2); }
@@ -97,20 +115,20 @@ row.property .title { color: var(--ink-2); }
 /* a notice: card + status icon; the words stay in the text colour */
 .callout { padding: 12px 16px; }
 .callout-title { font-weight: 600; }
-.callout-text { color: var(--ink-2); font-size: 9.5pt; }
+.callout-text { color: var(--ink-2); font-size: var(--fs-meta); }
 
 banner > revealer > widget { background-color: var(--subtle); color: var(--ink); }
 
 /* ---------- sidebar ---------- */
 .studio-sidebar { background-color: var(--rail); }
-.studio-sidebar .brand-name { font-weight: 700; font-size: 12pt; }
-.studio-sidebar .brand-sub { font-size: 9pt; color: var(--ink-3); }
+.studio-sidebar .brand-name { font-weight: 700; font-size: var(--fs-title); }
+.studio-sidebar .brand-sub { font-size: var(--fs-caption); color: var(--ink-3); }
 .studio-sidebar list { background: transparent; }
 
 .step-row { padding: 5px 8px; margin: 0 6px; }
 .step-num {
-  min-width: 22px; min-height: 22px; border-radius: 999px;
-  font-size: 8.5pt; font-weight: 600;
+  min-width: 22px; min-height: 22px; border-radius: var(--r-pill);
+  font-size: var(--fs-caption); font-weight: 600;
   color: var(--ink-3);
   box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
@@ -123,34 +141,34 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
 
 /* ---------- welcome ---------- */
 .point-icon { color: var(--ink); }
-.point-title { font-weight: 600; font-size: 10.5pt; }
-.point-text { color: var(--ink-2); font-size: 9.5pt; }
+.point-title { font-weight: 600; font-size: var(--fs-body); }
+.point-text { color: var(--ink-2); font-size: var(--fs-meta); }
 
 /* ---------- figures ---------- */
 .stat { padding: 14px 16px; }
-.stat-label { color: var(--ink-2); font-size: 9pt; }
-.stat-value { font-size: 18pt; font-weight: 600; letter-spacing: -0.01em; }
+.stat-label { color: var(--ink-2); font-size: var(--fs-caption); }
+.stat-value { font-size: var(--fs-display); font-weight: 600; letter-spacing: -0.01em; }
 
 /* ---------- tags, status words, chips ---------- */
 .badge {
-  border-radius: 6px; padding: 1px 7px; font-size: 8.5pt; font-weight: 500;
+  border-radius: var(--r-chip); padding: 1px 7px; font-size: var(--fs-caption); font-weight: 500;
   color: var(--ink-2); background: none;
   box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 .badge.danger { color: var(--error-color); box-shadow: inset 0 0 0 1px currentColor; }
-.status { font-size: 9pt; font-weight: 500; }
-.risk { color: var(--ink-3); font-size: 9pt; }
+.status { font-size: var(--fs-caption); font-weight: 500; }
+.risk { color: var(--ink-3); font-size: var(--fs-caption); }
 .risk.level-fail { color: var(--error-color); }
 
 .chip {
-  border-radius: 6px; padding: 2px 8px; font-family: "IBM Plex Mono", monospace; font-size: 9pt;
+  border-radius: var(--r-chip); padding: 2px 8px; font-family: "IBM Plex Mono", monospace; font-size: var(--fs-caption);
   background-color: var(--subtle); color: var(--ink);
 }
-.chip.chip-text { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; font-size: 9.5pt; }
+.chip.chip-text { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; font-size: var(--fs-meta); }
 .chip.chip-text:dir(rtl) { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; }
 .chip.del { color: var(--error-color); }
 .keycap {
-  border-radius: 6px; padding: 2px 8px; font-size: 9pt; font-weight: 500; color: var(--ink-2);
+  border-radius: var(--r-chip); padding: 2px 8px; font-size: var(--fs-caption); font-weight: 500; color: var(--ink-2);
   box-shadow: inset 0 0 0 1px var(--hairline-strong), inset 0 -1px 0 var(--hairline-strong);
 }
 
@@ -161,73 +179,73 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
 
 /* an app without an icon of its own: its first letter on a quiet tile */
 .monogram {
-  border-radius: 8px; background-color: var(--tile); color: var(--ink-2);
-  font-size: 12pt; font-weight: 600;
+  border-radius: var(--r-control); background-color: var(--tile); color: var(--ink-2);
+  font-size: var(--fs-title); font-weight: 600;
 }
 /* a font package: a specimen of the script or kind it adds */
 .font-bubble {
-  border-radius: 8px; background-color: var(--tile); color: var(--ink);
+  border-radius: var(--r-control); background-color: var(--tile); color: var(--ink);
   font-weight: 600;
 }
 
 /* ---------- review / apply / done ---------- */
-.mono { font-family: "IBM Plex Mono", monospace; font-size: 9.5pt; }
+.mono { font-family: "IBM Plex Mono", monospace; font-size: var(--fs-meta); }
 .plan-text { color: var(--ink-2); }
-.log-view, .log-view text { background-color: var(--surface); color: var(--ink-2); font-family: "IBM Plex Mono", monospace; font-size: 9pt; }
-.log-frame { border-radius: 12px; border: none; box-shadow: 0 0 0 1px var(--hairline); }
+.log-view, .log-view text { background-color: var(--surface); color: var(--ink-2); font-family: "IBM Plex Mono", monospace; font-size: var(--fs-caption); }
+.log-frame { border-radius: var(--r-card); border: none; box-shadow: 0 0 0 1px var(--hairline); }
 progressbar > trough > progress { background-color: var(--ink); }
 progressbar > trough { background-color: var(--subtle); min-height: 6px; }
-.dot { min-width: 8px; min-height: 8px; border-radius: 999px; background-color: var(--hairline-strong); margin: 6px; }
+.dot { min-width: 8px; min-height: 8px; border-radius: var(--r-pill); background-color: var(--hairline-strong); margin: 6px; }
 statuspage.done-ok image.icon { color: var(--success-color); opacity: 1; -gtk-icon-size: 64px; }
 statuspage.done-warn image.icon { color: var(--warning-color); opacity: 1; -gtk-icon-size: 64px; }
 
 /* the Apply overview: always in view above the steps */
-.apply-headline { font-weight: 600; font-size: 12pt; }
-.apply-percent { font-size: 17pt; font-weight: 500; color: var(--ink); font-feature-settings: "tnum"; }
+.apply-headline { font-weight: 600; font-size: var(--fs-title); }
+.apply-percent { font-size: var(--fs-display); font-weight: 500; color: var(--ink); font-feature-settings: "tnum"; }
 .apply-foot { border-top: 1px solid var(--hairline); padding-top: 10px; }
 .apply-steps { border-top: 1px solid var(--hairline); }
-.phase-chip { font-size: 9.5pt; color: var(--ink-3); }
+.phase-chip { font-size: var(--fs-meta); color: var(--ink-3); }
 .phase-chip.phase-active { color: var(--ink); font-weight: 600; }
 .phase-chip.phase-done { color: var(--ink-2); }
 .phase-chip.phase-failed { color: var(--error-color); }
-.phase-status { color: var(--ink-3); font-size: 9pt; }
-.step-time { color: var(--ink-3); font-size: 9pt; font-feature-settings: "tnum"; }
+.phase-status { color: var(--ink-3); font-size: var(--fs-caption); }
+.step-time { color: var(--ink-3); font-size: var(--fs-caption); font-feature-settings: "tnum"; }
 row.running label.title { font-weight: 600; }
 row.failed label.subtitle { color: var(--error-color); opacity: 1; }
 .failed-line { color: var(--error-color); }
 
 /* the anti-cheat guide: numbered step cards, commands with a copy button */
 .eac-step { padding: 16px 18px; }
-.eac-step-title { font-weight: 600; font-size: 11pt; }
+.eac-step-title { font-weight: 600; font-size: var(--fs-title); }
 .eac-step.done .eac-step-title { color: var(--ink-2); }
-.eac-step .step-num { min-width: 22px; min-height: 22px; border-radius: 999px; font-size: 8.5pt; font-weight: 600; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.eac-step .step-num { min-width: 22px; min-height: 22px; border-radius: var(--r-pill); font-size: var(--fs-caption); font-weight: 600; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .eac-step.done .step-num { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .eac-step .callout { box-shadow: none; background-color: var(--subtle); }
 .eac-questions { padding: 18px 20px; }
-.eac-q-title { font-weight: 600; font-size: 11pt; }
-.eac-q-hint { color: var(--ink-3); font-size: 9pt; }
+.eac-q-title { font-weight: 600; font-size: var(--fs-title); }
+.eac-q-hint { color: var(--ink-3); font-size: var(--fs-caption); }
 .eac-answer { padding: 7px 14px; }
 .eac-facts { padding: 2px 0 4px 0; }
 .eac-fact-title { font-weight: 500; }
-.eac-fact-value { color: var(--ink-2); font-size: 9.5pt; }
+.eac-fact-value { color: var(--ink-2); font-size: var(--fs-meta); }
 .cmd {
-  border-radius: 8px; padding: 4px 4px 4px 12px;
-  background-color: var(--subtle); color: var(--ink); font-size: 9.5pt;
+  border-radius: var(--r-control); padding: 4px 4px 4px 12px;
+  background-color: var(--subtle); color: var(--ink); font-size: var(--fs-meta);
 }
 
 /* ---------- action bar and buttons ---------- */
 .actionbar-bottom { padding: 12px 20px; border-top: 1px solid var(--hairline); background-color: var(--canvas); }
-.step-counter { color: var(--ink-3); font-size: 9pt; }
+.step-counter { color: var(--ink-3); font-size: var(--fs-caption); }
 /* standard rectangles, not pills: one primary (ink) per screen */
-button.nav-button { border-radius: 8px; padding: 7px 20px; min-height: 22px; font-weight: 600; }
+button.nav-button { border-radius: var(--r-control); padding: 7px 20px; min-height: 22px; font-weight: 600; }
 
 /* presets: a quiet segmented choice */
-.preset-toggle { border-radius: 8px; padding: 5px 12px; font-weight: 500; background: none; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.preset-toggle { border-radius: var(--r-control); padding: 5px 12px; font-weight: 500; background: none; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
 .preset-toggle:hover { background-color: var(--subtle); }
 .preset-toggle:checked { background-color: var(--ink); color: var(--canvas); box-shadow: none; }
 
 .tweak-title { font-weight: 600; }
-.tweak-desc { color: var(--ink-2); font-size: 9.5pt; }
+.tweak-desc { color: var(--ink-2); font-size: var(--fs-meta); }
 .dim { color: var(--ink-2); }
 /* empty states: a quiet icon */
 statuspage image.icon { color: var(--ink-3); }
@@ -238,15 +256,26 @@ statuspage image.icon { color: var(--ink-3); }
 /* ---------- desktop look (Look step, Desktop look page) ---------- */
 flowbox.preset-grid > flowboxchild { padding: 0; }
 button.preset-card {
-  padding: 10px 10px 12px 10px; border-radius: 14px;
+  padding: 10px 10px 12px 10px; border-radius: var(--r-card);
   background-color: var(--surface); color: var(--ink);
   box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 button.preset-card:hover { box-shadow: 0 0 0 1px var(--hairline-strong), 0 2px 6px rgba(0, 0, 0, 0.05); }
 button.preset-card.selected { box-shadow: 0 0 0 2px var(--ink); }
-button.preset-card .heading { font-size: 11pt; }
-.preset-desc { color: var(--ink-2); font-size: 9pt; font-weight: 400; }
-.preset-screen { border-radius: 9px; }
+button.preset-card .heading { font-size: var(--fs-title); }
+.preset-desc { color: var(--ink-2); font-size: var(--fs-caption); font-weight: 400; }
+.preset-screen { border-radius: var(--r-control); }
 .specimen { color: var(--ink); }
-.preview-note { color: var(--ink-3); font-size: 9pt; }
+.preview-note { color: var(--ink-3); font-size: var(--fs-caption); }
 row.look-option .tweak-title { font-weight: 500; }
+
+/* the sidebar footer's "?" (studio.rs foot_help) */
+.studio-sidebar .foot-help { min-width: 28px; min-height: 28px; padding: 0; color: var(--ink-3); }
+.studio-sidebar .foot-help:hover { color: var(--ink); }
+.foot-help-pop { padding: 6px 4px; }
+
+/* a disabled primary button reads lighter than an enabled secondary one, never as a heavy grey
+   block (a button with nothing to do is usually hidden instead) */
+button.suggested-action:disabled, button.pill.suggested-action:disabled {
+  background-color: var(--subtle); color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--hairline);
+}

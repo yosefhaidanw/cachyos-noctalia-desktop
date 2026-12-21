@@ -743,6 +743,21 @@ impl Studio {
         }
     }
 
+    /// A control center page's pending changes (Apps): the bottom bar shows what is pending and
+    /// one button, and only while something is pending (`None` hides it). The button runs
+    /// `on_next`.
+    pub fn pending_bar(&self, text: Option<&str>, button: &str) {
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.bar.set_visible(text.is_some());
+            sh.counter.set_label(text.unwrap_or(""));
+            sh.back.set_visible(false);
+            sh.next.set_label(button);
+            sh.next.set_visible(true);
+            sh.next.set_sensitive(true);
+            sh.next.add_css_class("suggested-action");
+        }
+    }
+
     pub fn on_next(&self, f: impl Fn() + 'static) {
         *self.on_next.borrow_mut() = Some(Rc::new(f));
     }

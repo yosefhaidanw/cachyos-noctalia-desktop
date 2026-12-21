@@ -1006,6 +1006,9 @@ value = "Darkly"
         assert_eq!(kinds, ["snapshot", "upgrade", "install", "flatpak", "remove", "tweak_file", "service"], "removals after every installation");
         assert_eq!(w.user.len(), 1, "the KDE key is done as the user");
         assert!(w.job.validate(&tw()).is_ok(), "{:?}", w.job.validate(&tw()));
+        // every op says which setting it belongs to: the service is shown under "K", not as raw text
+        let owners: Vec<Option<&str>> = w.op_tweak.iter().map(Option::as_deref).collect();
+        assert_eq!(owners, [None, None, None, None, None, Some("k"), Some("k")]);
     }
 
     fn change(id: &str, via: &str, items: &[&str]) -> crate::plan::AppChange {

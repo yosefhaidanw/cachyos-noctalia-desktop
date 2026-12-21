@@ -139,11 +139,14 @@ pub fn banner(text: &str) -> adw::Banner {
     b
 }
 
-/// The column every page uses: centred, at most `PAGE_WIDTH` wide.
-pub const PAGE_WIDTH: i32 = 800;
+/// The column every page uses: centred, at most `PAGE_WIDTH` wide. Text pages and tile-grid pages
+/// share it, so a page's title never jumps sideways when the sidebar switches pages.
+pub const PAGE_WIDTH: i32 = 920;
 
 pub fn clamp(child: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWindow {
-    let clamp = adw::Clamp::builder().maximum_size(width).tightening_threshold(width.min(640)).child(child).build();
+    // no easing below the maximum: the column is the window's width (less the margins) up to
+    // `width`, the same on every page
+    let clamp = adw::Clamp::builder().maximum_size(width).tightening_threshold(width).child(child).build();
     gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).vexpand(true).build()
 }
 

@@ -393,7 +393,7 @@ impl ApplyView {
         attention.set_visible(false);
         card.append(&attention);
         top.append(&card);
-        let topc = adw::Clamp::builder().maximum_size(widgets::PAGE_WIDTH).tightening_threshold(640).child(&top).build();
+        let topc = adw::Clamp::builder().maximum_size(widgets::PAGE_WIDTH).tightening_threshold(widgets::PAGE_WIDTH).child(&top).build();
         widget.append(&topc);
 
         let body = gtk::Box::new(gtk::Orientation::Vertical, 24);

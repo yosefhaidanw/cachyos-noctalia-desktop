@@ -64,11 +64,57 @@ struct Ui {
     back: gtk::Button,
     /// the opened group's actions and list
     actions: gtk::Box,
+    hint: gtk::Label,
     rec_btn: gtk::Button,
     sel_btn: gtk::Button,
     list_box: gtk::Box,
     open: Cell<Option<usize>>,
     sel: Selection,
+    /// the page's title and sentence: hidden while a group is open (the group's own title is
+    /// the heading then, and the first setting moves up)
+    intro: Option<gtk::Widget>,
+    /// the recommended settings "Apply recommended" really changes here (None: still checking)
+    todo: RefCell<Option<BTreeSet<String>>>,
+}
+
+/// What "Apply recommended" does on this PC, read from the plan it makes: the settings it changes
+/// (`todo`, in the candidates' order) and the ones that cannot be done here, with why. Already
+/// in place, covered by another setting or unverifiable-but-fine: neither (never "not applied").
+pub(crate) struct RecState {
+    pub todo: Vec<String>,
+    pub not_here: Vec<(String, andalus_core::l10n::Text)>,
+}
+
+pub(crate) fn rec_state(plan: &andalus_core::plan::Plan, candidates: &[String]) -> RecState {
+    let todo = candidates.iter().filter(|id| plan.tweaks.iter().any(|tc| &tc.id == *id)).cloned().collect();
+    let mut not_here: Vec<(String, andalus_core::l10n::Text)> = vec![];
+    for (id, why) in &plan.tweaks_skipped {
+        if candidates.contains(id) && !not_here.iter().any(|(x, _)| x == id) && !plan.tweaks.iter().any(|tc| &tc.id == id) {
+            not_here.push((id.clone(), why.clone()));
+        }
+    }
+    RecState { todo, not_here }
+}
+
+/// The summary card's lines: which recommended settings are left (by name), and which cannot be
+/// done on this PC (by name, with why, in a tooltip).
+fn summary(ctx: &Ctx, b: &gtk::Box, rs: &RecState) {
+    let name = |id: &str| ctx.tweak(id).map(|t| t.name_in(crate::i18n::lang()).to_string()).unwrap_or_else(|| id.to_string());
+    if rs.todo.is_empty() {
+        b.append(&label(tr("tiles.rec_done"), &["tweak-desc"]));
+    } else {
+        b.append(&label(&trn("tiles.rec_left", rs.todo.len(), &[]), &["tweak-desc"]));
+        let names: Vec<String> = rs.todo.iter().map(|id| name(id)).collect();
+        b.append(&widgets::chips(&names, "names"));
+    }
+    if !rs.not_here.is_empty() {
+        let names: Vec<String> = rs.not_here.iter().map(|(id, _)| name(id)).collect();
+        let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
+        let l = label(&trf("p6.rec_not_here", &[&names.join(sep)]), &["tweak-desc", "dim-label"]);
+        let why: Vec<String> = rs.not_here.iter().map(|(id, why)| format!("{}: {}", name(id), crate::i18n::tx(why))).collect();
+        l.set_tooltip_text(Some(&why.join("\n")));
+        b.append(&l);
+    }
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
@@ -93,32 +139,40 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             .filter(|(_, ts)| !ts.is_empty())
             .collect();
 
-        // the whole recommended set, like winutil's "Standard" preset
+        // the whole recommended set, like winutil's "Standard" preset. What is left to do comes
+        // from the plan "Apply recommended" makes (checked on a worker thread), so the count, the
+        // names and what the button applies always agree, and what cannot be done on this PC is
+        // never counted as "not applied"
         let top = gtk::Box::new(gtk::Orientation::Vertical, 16);
         let usable = all.iter().filter(|t| !matches!(ctx.state(&t.id), TState::Unavailable(_) | TState::NotApplicable(_))).count();
         let done = all.iter().filter(|t| ctx.state(&t.id) == TState::Applied).count();
-        let todo_rec: Vec<String> = rec.iter().filter(|id| all.iter().any(|t| &&t.id == id) && open_here(ctx, id)).cloned().collect();
+        let candidates: Vec<String> = rec.iter().filter(|id| all.iter().any(|t| &&t.id == id) && !matches!(ctx.state(id), TState::Applied | TState::NotApplicable(_))).cloned().collect();
         let card = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         card.add_css_class("card");
         card.add_css_class("inset");
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        card.add_css_class("tw-summary");
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
         v.set_hexpand(true);
         v.append(&label(&trf("tiles.tw_state", &[&done, &usable]), &["tweak-title"]));
-        v.append(&label(&if todo_rec.is_empty() { tr("tiles.rec_done").to_string() } else { trn("tiles.rec_left", todo_rec.len(), &[]) }, &["tweak-desc"]));
+        let detail = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        v.append(&detail);
         card.append(&v);
-        if !todo_rec.is_empty() {
-            let b = widgets::pill_button(tr("tiles.rec_all"), false);
-            b.set_valign(gtk::Align::Center);
-            let (w, ids) = (Rc::downgrade(st), todo_rec.clone());
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    review(&st, ids.clone(), tr("tiles.rec_profile"));
-                }
-            });
-            card.append(&b);
-        }
+        let rec_all = widgets::pill_button(tr("tiles.rec_all"), false);
+        rec_all.set_valign(gtk::Align::Center);
+        rec_all.set_visible(false);
+        card.append(&rec_all);
         top.append(&card);
         body.append(&top);
+        let todo_ids: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(vec![]));
+        let (w, ids) = (Rc::downgrade(st), todo_ids.clone());
+        rec_all.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                let ids = ids.borrow().clone();
+                if !ids.is_empty() {
+                    review(&st, ids, tr("tiles.rec_profile"));
+                }
+            }
+        });
 
         let grid = tiles::grid();
         grid.update_property(&[gtk::accessible::Property::Label(tr("tiles.tw_grid"))]);
@@ -126,13 +180,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         for (g, ids) in &groups {
             let icon = GROUPS.iter().find(|(x, _)| x == g).map(|(_, i)| *i).unwrap_or("preferences-system");
             let (name, desc) = group_text(g);
-            let tile = Tile::new(&format!("studio-{icon}-symbolic"), &name, &desc);
-            let applied = ids.iter().filter(|id| ctx.state(id) == TState::Applied).count();
-            let mut sub = trn("tiles.settings", ids.len(), &[]);
-            if applied > 0 {
-                sub = format!("{sub} · {}", trf("tiles.n_applied", &[&applied]));
+            // like the Apps tiles: icon, name, one meta line; the description is in the tooltip
+            // and under the opened group's title
+            let tile = Tile::new(&format!("studio-{icon}-symbolic"), &name, "");
+            if !desc.is_empty() {
+                tile.child.set_tooltip_text(Some(&desc));
             }
-            tile.set_sub(&sub);
+            let applied = ids.iter().filter(|id| ctx.state(id) == TState::Applied).count();
+            tile.set_sub(&trf("p6.n_of_applied", &[&applied, &ids.len()]));
             grid.append(&tile.child);
             tl.push(tile);
         }
@@ -159,7 +214,31 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 
         let r2 = rec.clone();
         let sel = Selection { set: Rc::new(RefCell::new(BTreeSet::new())), recommended: Rc::new(move |id: &str| r2.contains(id)) };
-        let ui = Rc::new(Ui { groups, tiles: tl, grid, top, crumb, crumb_title, crumb_desc, back, actions, rec_btn, sel_btn, list_box, open: Cell::new(None), sel });
+        let ui = Rc::new(Ui { groups, tiles: tl, grid, top, crumb, crumb_title, crumb_desc, back, actions, hint, rec_btn, sel_btn, list_box, open: Cell::new(None), sel, intro: body.first_child(), todo: RefCell::new(None) });
+        if candidates.is_empty() {
+            *ui.todo.borrow_mut() = Some(BTreeSet::new());
+            detail.append(&label(tr("tiles.rec_done"), &["tweak-desc"]));
+        } else {
+            let checking = label(tr("p6.rec_checking"), &["tweak-desc", "dim-label"]);
+            detail.append(&checking);
+            let (c, u) = (ctx.clone(), Rc::downgrade(&ui));
+            st.spawn(async move {
+                let p = Profile { name: "Tweaks".into(), tweaks: candidates.clone(), ..Default::default() };
+                let plan = crate::engine::plan(&c, p).await;
+                let Some(u) = u.upgrade() else { return };
+                widgets::clear(&detail);
+                let rs = match &plan {
+                    Ok(plan) => rec_state(plan, &candidates),
+                    // the plan could not be made: the checks' own word
+                    Err(_) => RecState { todo: candidates.iter().filter(|id| open_here(&c, id)).cloned().collect(), not_here: vec![] },
+                };
+                summary(&c, &detail, &rs);
+                rec_all.set_visible(!rs.todo.is_empty());
+                *todo_ids.borrow_mut() = rs.todo.clone();
+                *u.todo.borrow_mut() = Some(rs.todo.iter().cloned().collect());
+                update_buttons(&c, &u);
+            });
+        }
 
         let (w, c, u) = (Rc::downgrade(st), ctx.clone(), Rc::downgrade(&ui));
         ui.grid.connect_child_activated(move |_, child| {
@@ -202,9 +281,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     sc.upcast()
 }
 
-/// The group's recommended tweaks that are still to do here.
+/// The group's recommended tweaks that are still to do here (the plan's word once it is known).
 fn recommended_open(ctx: &Ctx, ui: &Ui, i: usize) -> Vec<String> {
-    ui.groups[i].1.iter().filter(|id| (ui.sel.recommended)(id) && open_here(ctx, id)).cloned().collect()
+    let todo = ui.todo.borrow();
+    ui.groups[i].1.iter().filter(|id| (ui.sel.recommended)(id) && todo.as_ref().map_or_else(|| open_here(ctx, id), |t| t.contains(*id))).cloned().collect()
 }
 
 fn update_buttons(ctx: &Ctx, ui: &Ui) {
@@ -214,13 +294,19 @@ fn update_buttons(ctx: &Ctx, ui: &Ui) {
     ui.rec_btn.set_visible(r > 0);
     let n = ui.groups[i].1.iter().filter(|id| ui.sel.set.borrow().contains(*id)).count();
     ui.sel_btn.set_label(&trf("tiles.sel_apply", &[&n]));
-    ui.sel_btn.set_sensitive(n > 0);
+    // nothing checked: no button at all (a disabled one only adds weight)
+    ui.sel_btn.set_visible(n > 0);
+    let all_in = ui.groups[i].1.iter().all(|id| matches!(ctx.state(id), TState::Applied | TState::NotApplicable(_) | TState::Unavailable(_)));
+    ui.hint.set_label(if all_in { tr("p6.all_applied_here") } else { tr("tiles.tw_hint") });
 }
 
 fn open(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>, g: Option<usize>) {
     let was = ui.open.replace(g);
     ui.grid.set_visible(g.is_none());
     ui.top.set_visible(g.is_none());
+    if let Some(i) = &ui.intro {
+        i.set_visible(g.is_none());
+    }
     ui.crumb.set_visible(g.is_some());
     ui.actions.set_visible(g.is_some());
     widgets::clear(&ui.list_box);
@@ -259,4 +345,38 @@ fn open(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>, g: Option<usize>) {
 fn review(st: &Rc<Studio>, ids: Vec<String>, title: &str) {
     let p = Profile { name: "Tweaks".into(), tweaks: ids, ..Default::default() };
     st.review(p, title.to_string());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use andalus_core::l10n::Text;
+    use andalus_core::plan::{Plan, TweakChange};
+
+    fn change(id: &str) -> TweakChange {
+        TweakChange { id: id.into(), name: id.into(), root: false, risk: vec![], steps: vec![], actions: vec![0] }
+    }
+
+    /// The owner kept pressing "Apply recommended" because the count never reached 0: the count
+    /// now comes from the very plan the button applies.
+    #[test]
+    fn recommended_count_is_what_the_button_plans() {
+        let candidates: Vec<String> = ["a", "b", "c", "d", "e"].iter().map(|s| s.to_string()).collect();
+        let plan = Plan {
+            tweaks: vec![change("b"), change("e")],
+            // fine already (its checks could not say "applied", the plan finds nothing to do)
+            tweaks_ok: vec!["a".into()],
+            // not possible on this PC: never counted as "not applied"
+            tweaks_skipped: vec![("c".into(), Text::plain("needs Brave"))],
+            // done by another setting of the same run
+            tweaks_covered: vec![("d".into(), Text::plain("B"))],
+            ..Default::default()
+        };
+        let rs = rec_state(&plan, &candidates);
+        assert_eq!(rs.todo, ["b", "e"], "only what Apply recommended changes is left");
+        assert_eq!(rs.not_here.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c"]);
+        // applying it all: the next plan has nothing left, so the count is 0
+        let after = Plan { tweaks_ok: candidates.clone(), ..Default::default() };
+        assert!(rec_state(&after, &candidates).todo.is_empty());
+    }
 }

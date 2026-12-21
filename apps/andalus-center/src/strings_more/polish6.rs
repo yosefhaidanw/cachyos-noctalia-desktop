@@ -33,4 +33,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // Done with nothing done
     ("p6.done_none_d", "Your PC is as it was. Pick apps or settings, then review them here.", "حاسوبك كما كان. اختر تطبيقات أو إعدادات ثم راجعها هنا."),
     ("p6.done_to_review", "Back to Review", "العودة إلى المراجعة"),
+    // Tweaks: what "Apply recommended" really does here
+    ("p6.rec_checking", "Checking what is left to do…", "جارٍ التحقق مما بقي…"),
+    ("p6.rec_not_here", "Not possible on this PC: {}", "غير ممكن على هذا الحاسوب: {}"),
+    ("p6.n_of_applied", "{} of {} applied", "{} من {} مطبّقة"),
+    ("p6.all_applied_here", "Everything here is applied.", "كل ما هنا مطبّق."),
 ];
