@@ -812,6 +812,7 @@ impl Ui {
     fn set_mode(&self, m: Mode) {
         *self.mode.borrow_mut() = m;
         self.backdrop.set_persist(m == Mode::Wallpapers);
+        self.carousel.set_straight(m == Mode::Bars);
         self.settings_stack.set_visible_child_name(if m == Mode::Bars { "taskbar" } else { "general" });
         self.wall_tools.set_visible(m == Mode::Wallpapers);
         self.hint_wall.set_visible(m == Mode::Wallpapers);
