@@ -114,6 +114,14 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
         let name = cat.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
         w.webapps.push((id.clone(), name, url.clone()));
     }
+    // the login screen copies the desktop's look: this run's own picks count (they are set by the
+    // user steps, after the root part)
+    let login_keys = || {
+        let acts: Vec<&Action> = plan.tweaks.iter().filter_map(|tc| all_tweaks.iter().find(|t| t.id == tc.id).map(|t| (t, tc))).flat_map(|(t, tc)| tc.actions.iter().filter_map(|&i| t.actions.get(i))).collect();
+        let base = crate::login::user_keys();
+        let (over, notes) = crate::login::overrides(&acts, &base);
+        (crate::login::merge(base, &over), notes)
+    };
     // the same task, key, file, service or firewall rule in two tweaks runs once, the first time
     let mut seen = std::collections::HashSet::new();
     for tc in &plan.tweaks {
@@ -146,6 +154,17 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                     None => w.notes.push(t!("note_no_lan", "{}: no local network found for the firewall rule {}", crate::l10n::Arg::data("tweak", &t.id, "name", &t.id), ports)),
                 },
                 Action::Packages { .. } => {} // merged into the transactions by the plan
+                Action::LoginScreen { theme, sync, reset } => {
+                    let keys = if *sync {
+                        let (k, notes) = login_keys();
+                        w.notes.extend(notes.into_iter().map(|n| t!("note_login", "{}", n)));
+                        k
+                    } else {
+                        vec![]
+                    };
+                    ops.push(RootOp::LoginScreen { theme: theme.clone(), sync: *sync, reset: *reset, keys });
+                }
+                Action::Plymouth { theme } => ops.push(RootOp::PlymouthTheme { theme: theme.clone() }),
                 _ => {} // user actions
             }
         }
@@ -210,7 +229,8 @@ pub struct Entry {
     pub run: String,
     pub time: u64,
     /// service | user_service | file | user_file | power_profile | ufw | ufw_state | kconfig |
-    /// default_app | group | packages | removed | drivers | task | gsettings | keyfile | theme
+    /// default_app | group | packages | removed | drivers | task | gsettings | keyfile | theme |
+    /// plymouth
     pub kind: String,
     pub key: String,
     /// the state before (None = did not exist / unset)
@@ -484,6 +504,21 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             let body = crate::settings::render_source(source, vars)?;
             write_user_file(run, path, body.as_bytes())
         }
+        Action::RemoveFile { path } => {
+            let target = crate::settings::user_path(path).ok_or_else(|| format!("refusing path {path}"))?;
+            if !target.exists() {
+                return Ok(());
+            }
+            let bk = state::dir().join("backups").join(run).join(path.trim_start_matches("~/"));
+            if !bk.exists() {
+                if let Some(d) = bk.parent() {
+                    std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+                }
+                std::fs::copy(&target, &bk).map_err(|e| e.to_string())?;
+            }
+            journal(&Entry { run: run.into(), time: now(), kind: "user_file".into(), key: path.clone(), before: Some(run.to_string()) });
+            std::fs::remove_file(&target).map_err(|e| format!("{}: {e}", target.display()))
+        }
         Action::Font { role, family, size } => {
             use crate::settings as st;
             let (keys, gkey, def_family, def_size) = st::font_role(role).ok_or_else(|| format!("unknown font role {role}"))?;
@@ -704,6 +739,12 @@ pub fn plan_undo(run: &str) -> Undo {
                 }
             }
             "group" => not.push(t!("undo_group", "group membership stays: {}", &e.key)),
+            // the boot splash theme from before (the boot image is rebuilt again)
+            "plymouth" => {
+                if let Some(t) = &e.before {
+                    ops.push(RootOp::PlymouthTheme { theme: t.clone() });
+                }
+            }
             "task" => not.push(t!("undo_task", "desktop task {} is not undone automatically (its own backups are in ~/.local/state)", &e.key)),
             _ => user.push(e.clone()),
         }
@@ -931,6 +972,26 @@ value = "Darkly"
         let kinds: Vec<String> = w.job.ops.iter().map(|o| serde_json::to_value(o).unwrap()["op"].as_str().unwrap().to_string()).collect();
         assert_eq!(kinds, ["snapshot", "upgrade", "drivers"]);
         assert!(w.job.validate(&tws).is_ok(), "{:?}", w.job.validate(&tws));
+    }
+
+    #[test]
+    fn the_login_screen_gets_this_runs_own_pointer_and_font() {
+        let all = crate::tweaks::load().unwrap();
+        let ch = |id: &str| {
+            let t = all.iter().find(|t| t.id == id).unwrap();
+            TweakChange { id: id.into(), name: id.into(), root: false, risk: vec![], steps: vec![], actions: (0..t.actions.len()).collect() }
+        };
+        let plan = Plan { profile: "p".into(), tweaks: vec![ch("look-cursor-whitesur"), ch("look-cursor-size-48"), ch("look-font-fira"), ch("look-login-match"), ch("look-boot-spinner")], ..Default::default() };
+        let w = prepare(&plan, &all, &Catalog::parse("").unwrap());
+        let Some(RootOp::LoginScreen { theme, sync, reset, keys }) = w.job.ops.iter().find(|o| matches!(o, RootOp::LoginScreen { .. })) else { panic!("{:?}", w.job.ops) };
+        assert_eq!((theme.as_str(), *sync, *reset), ("breeze", true, false));
+        let get = |f: &str, g: &str, k: &str| keys.iter().find(|x| x.file == f && x.group == g && x.key == k).map(|x| x.value.clone());
+        assert_eq!(get("kcminputrc", "Mouse", "cursorTheme").as_deref(), Some("WhiteSur-cursors"));
+        assert_eq!(get("kcminputrc", "Mouse", "cursorSize").as_deref(), Some("48"));
+        assert!(get("kdeglobals", "General", "font").is_some_and(|f| f.starts_with("Fira Sans,")), "{:?}", get("kdeglobals", "General", "font"));
+        assert!(w.job.ops.contains(&RootOp::PlymouthTheme { theme: "spinner".into() }));
+        assert!(w.job.validate(&all).is_ok(), "{:?}", w.job.validate(&all));
+        assert_eq!(w.job.ops[0], RootOp::Snapshot { description: "andalus: before p".into() }, "a snapshot first");
     }
 
     #[test]

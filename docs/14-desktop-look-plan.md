@@ -851,9 +851,67 @@ bars, blur off, squash, 11 pt) then undone run by run: every value back as befor
 PC only read-only commands ran: `andalus look` reads back the Andalus preset for every group
 except the Arabic font (its file name is new).
 
-Open: Konsole profile (M6); SDDM/Plymouth (M5); a `hinting` group (deferred); on GNOME the
+Open: a `hinting` group (deferred); on GNOME the
 KDE half of an "any" option is listed as skipped in the plan (harmless, the GSettings half
 applies); undo of a colour pick does not restart KDE Material You Colors (next login does).
+
+### 13.7 M5 and M6 (as built)
+
+**What the PCs run.** The reference PC and the VM use **Plasma Login Manager** (plasma-login-manager
+6.8, `plasmalogin.service`, greeter user `plasmalogin`, home `/var/lib/plasmalogin`), not SDDM. Its
+look comes from the greeter user's own `~/.config` (kdeglobals, kcminputrc, plasmarc), which is
+what its System Settings page "Apply Plasma settings" copies. SDDM keeps `[Theme]` in
+`/etc/sddm.conf.d/kde_settings.conf` and the same files under `/var/lib/sddm/.config` (what
+sddm-kcm's sync writes). `andalus_core::login` handles both; the helper picks the manager from
+`display-manager.service`, never from the job.
+
+**Data** (`data/appearance/login.toml`, section `login`):
+
+- `login-screen` (`system = true`): `look-login-stock` (default: remove what Andalus wrote),
+  `look-login-match` (Breeze theme + the user's pointer, fonts, colours, icons and Plasma style,
+  read at apply time and overridden by the look picked in the same run), `look-login-breeze` (SDDM
+  only: the Breeze theme, no copy). Conditions `kde-login`, `sddm`.
+- `splash` (KDE): Breeze / none (`ksplashrc`).
+- `boot-splash` (`presets = false`, `system`, `slow`): firmware logo (bgrt, default), CachyOS,
+  spinner; condition `plymouth`.
+- `terminal.toml`: `terminal-theme` (Ghostty: default, Noctalia, Adwaita Dark, Catppuccin, Nord,
+  TokyoNight), `konsole-profile` (Andalus profile + colour scheme, or Konsole's own),
+  `fastfetch` (stock = remove `~/.config/fastfetch/config.jsonc`, Andalus, minimal).
+- `style.toml`: `kvantum-theme` (default, Arc Dark, GNOME Dark, Mojave, Materia Dark), and the
+  Kvantum style's description now says Darkly ignores Kvantum themes.
+- `presets.toml`: section `share` with `tool = "export-import"`.
+
+**New fields** (look.rs): section `tool` (a section with no groups that the UI fills with a
+tool); choice `presets` (default true; false = presets never touch it, e.g. boot splash, Konsole,
+fastfetch, Kvantum theme), `system` (needs the password: show a badge), `slow` (takes a minute:
+say so before Apply). `Look::problems` checks them.
+
+**New actions:** `login_screen { theme, sync, reset }` and `plymouth { theme }` (root, see
+docs/12), `remove_file { path }` (user, `~/` only, backed up and undone like a template). Undo kind
+`plymouth`.
+
+**Export / import:** `Look::export(&tweaks, &sys) -> String` (TOML: `andalus_look = 1`,
+`picks = [...]`, `[custom]` values no option sets, as comments for the reader) and
+`Look::import(&text, &tweaks) -> Result<(Vec<String> ids, Vec<String> warnings), String>`; apply
+the ids as a `Profile` like any pick. CLI: `andalus look export <file|->`,
+`andalus look import <file> [--plan] [--yes]`.
+
+**For the UI (apps/andalus-center, not changed here):** render the `share` section as two
+buttons (Save my look… / Load a look…, file chooser, then the usual plan dialog); a `system`
+group shows a lock badge, a `slow` group a "takes a minute" note; after the user changes the look,
+`look-login-match` is not re-run by itself (show "Apply again to update the login screen" when it
+is the current option). Strings needed (English + Arabic): "Save my look…", "Load a look…",
+"Look saved", "This look file is from a newer Andalus", "Skipped unknown options: …".
+
+**Tested in the VM** (Plasma Login Manager, Plymouth with limine-mkinitcpio): match → the greeter
+(shown with `SwitchToGreeter`, captured with QMP `screendump`) uses the user's font (Inter, then
+Fira Sans in the same run as the font pick), pointer, Darkly widgets and icons; stock and undo
+bring back the original files byte for byte, also after the greeter rewrote them; spinner →
+initramfs rebuilt in 6 s, undo back to the old theme; Breeze/none splash, Ghostty Nord, Konsole
+profile, fastfetch layouts and Kvantum themes applied and undone; export → change → import put the
+look back; a bad version, two picks of one group and unknown ids are refused or skipped. The
+helper refuses non-allow-listed keys, theme names with `/` or `;`, reset with keys, and restores
+of greeter files it did not write.
 
 ## 12. الخلاصة بالعربية
 
@@ -896,3 +954,9 @@ applies); undo of a colour pick does not restart KDE Material You Colors (next l
 تثبيت الحزم المطلوبة، وإضافة مفاتيح Klassy الناقصة، وضبط مخطط الألوان، وفصل خط العربية
 وتوافق GTK كإعدادين مستقلين. بعدها تأتي مراحل المحرك والبيانات والواجهة والمعاينات وإعدادات
 النظام والاختبار في الآلة الافتراضية.
+
+**ما بُني في M5 وM6 (§13.7):** شاشة الدخول (مطابقة سطح المكتب: المؤشر والخطوط والألوان
+والأيقونات، على SDDM وعلى Plasma Login Manager الذي يعمل على جهاز المرجع)، وشاشة البداية،
+وشاشة الإقلاع Plymouth (تعيد بناء initramfs بأداة التوزيعة فقط، دون لمس محمّل الإقلاع)، وألوان
+Ghostty وملف Konsole وتخطيط fastfetch وسمات Kvantum، و«حفظ مظهري ومشاركته»
+(`andalus look export` / `import`). كل ذلك يُتراجع عنه من السجل، وجُرّب في الآلة الافتراضية.

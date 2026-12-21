@@ -20,6 +20,7 @@ pub mod catalog;
 pub mod data;
 pub mod job;
 pub mod l10n;
+pub mod login;
 pub mod look;
 pub mod plan;
 pub mod profile;

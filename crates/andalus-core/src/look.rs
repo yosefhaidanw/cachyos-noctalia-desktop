@@ -41,6 +41,10 @@ pub struct Section {
     /// a symbolic icon name for the UI
     #[serde(default)]
     pub icon: String,
+    /// a section that is a tool, not choice groups: "export-import" = save the current picks to
+    /// a file and load them again ([`Look::export`], [`Look::import`])
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tool: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -56,6 +60,20 @@ pub struct Choice {
     pub desktops: Vec<String>,
     #[serde(default)]
     pub order: i32,
+    /// presets leave this group alone (`false`: the boot splash, the Kvantum theme, …): none picks
+    /// from it, and "KDE defaults" does not reset it
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub presets: bool,
+    /// changing it needs the administrator password (the login screen, the boot splash)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub system: bool,
+    /// changing it is slow (the boot splash rebuilds the boot image)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub slow: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -101,6 +119,9 @@ pub struct Current {
     /// the raw live value of the group's main setting (for "Custom: …"), when it is short text
     pub value: Option<String>,
 }
+
+/// The format version of [`Look::export`] files (`andalus_look = 1`).
+pub const EXPORT_VERSION: u32 = 1;
 
 pub fn load() -> Result<Look> {
     let mut l = Look::default();
@@ -202,13 +223,13 @@ impl Look {
         // the group's main setting: the first action of the strongest kind (the colours option
         // "from the wallpaper" starts with a template, its colour scheme is what tells them apart)
         let rank = |a: &Action| match a {
-            Action::Theme { .. } => 0,
+            Action::Theme { .. } | Action::LoginScreen { .. } | Action::Plymouth { .. } => 0,
             Action::Font { .. } => 1,
             Action::Kconfig { .. } => 2,
             Action::Gsettings { .. } => 3,
             Action::KconfigUnset { .. } => 4,
             Action::Keyfile { .. } => 5,
-            Action::Template { .. } => 6,
+            Action::Template { .. } | Action::RemoveFile { .. } => 6,
             _ => 9,
         };
         let main = opts.first().and_then(|o| o.actions.iter().filter(|a| a.target().is_some() && rank(a) < 9).min_by_key(|a| rank(a)));
@@ -243,6 +264,70 @@ impl Look {
         })
     }
 
+    /// "Export my look" (konsave-like, but only Andalus's own choices): a TOML file with the
+    /// option in effect in every group, read live. Groups set by hand to a value no option sets
+    /// are listed under `[custom]` for information (an import skips them).
+    pub fn export(&self, tweaks: &[Tweak], sys: &System) -> String {
+        let mut picks = vec![];
+        let mut custom = vec![];
+        for c in &self.choices {
+            let now = self.current(&c.id, tweaks, sys);
+            match (now.option, now.value) {
+                (Some(o), _) => picks.push((o, c.name.replace('\n', " "))),
+                (None, Some(v)) if !v.is_empty() => custom.push((c.id.clone(), v)),
+                _ => {}
+            }
+        }
+        let mut out = String::from("# Andalus desktop look (andalus look export).\n# Put it back, on this PC or another: andalus look import <this file>\n\n");
+        out.push_str(&format!("andalus_look = {EXPORT_VERSION}\npicks = [\n"));
+        for (o, name) in &picks {
+            out.push_str(&format!("  {},  # {name}\n", toml::Value::String(o.clone())));
+        }
+        out.push_str("]\n");
+        if !custom.is_empty() {
+            out.push_str("\n# set by hand to a value no option sets (not imported)\n[custom]\n");
+            for (g, v) in custom {
+                out.push_str(&format!("{g} = {}\n", toml::Value::String(v)));
+            }
+        }
+        out
+    }
+
+    /// Read an exported look: the option ids to apply (one per group, data order), and warnings
+    /// for ids this version does not know (skipped). A file that is not an export, or names two
+    /// options of one group, is an error.
+    pub fn import(&self, text: &str, tweaks: &[Tweak]) -> Result<(Vec<String>, Vec<String>)> {
+        #[derive(Deserialize)]
+        struct Export {
+            andalus_look: u32,
+            #[serde(default)]
+            picks: Vec<String>,
+        }
+        let e: Export = toml::from_str(text).map_err(|e| format!("not an Andalus look file: {e}"))?;
+        if e.andalus_look != EXPORT_VERSION {
+            return Err(format!("look file version {} (this Andalus reads {EXPORT_VERSION})", e.andalus_look));
+        }
+        let mut ids: Vec<String> = vec![];
+        let mut groups = BTreeSet::new();
+        let mut warnings = vec![];
+        for id in e.picks {
+            match tweaks.iter().find(|t| t.id == id).and_then(|t| t.choice.clone()) {
+                Some(c) if self.choice(&c).is_some() => {
+                    if !groups.insert(c.clone()) {
+                        return Err(format!("the look file picks two options of the group '{c}'"));
+                    }
+                    ids.push(id);
+                }
+                _ => warnings.push(format!("unknown look option '{id}' (skipped)")),
+            }
+        }
+        if ids.is_empty() {
+            return Err("the look file picks nothing".into());
+        }
+        ids.sort_by_key(|id| tweaks.iter().find(|t| &t.id == id).and_then(|t| t.choice.as_deref()).map_or(usize::MAX, |c| self.choice_rank(c)));
+        Ok((ids, warnings))
+    }
+
     /// Consistency problems (empty = fine): unknown sections and groups, groups without exactly
     /// one default or with fewer than two options, presets with unknown or two options of one
     /// group, `repo_only` presets that need the AUR, look options outside a group.
@@ -252,6 +337,14 @@ impl Look {
         for s in &self.sections {
             if !ids.insert(format!("s:{}", s.id)) {
                 v.push(format!("duplicate look section '{}'", s.id));
+            }
+            let groups = self.choices_in(&s.id).len();
+            match s.tool.as_str() {
+                "" if groups == 0 => v.push(format!("section {}: no choice groups", s.id)),
+                "" => {}
+                "export-import" if groups == 0 => {}
+                "export-import" => v.push(format!("section {}: a tool section has no choice groups", s.id)),
+                t => v.push(format!("section {}: unknown tool '{t}'", s.id)),
             }
         }
         for c in &self.choices {
@@ -272,6 +365,10 @@ impl Look {
             for o in &opts {
                 if c.kde_only() && !o.only_if.iter().any(|x| x == "plasma6") {
                     v.push(format!("{}: a KDE-only group's option needs only_if = [\"plasma6\"]", o.id));
+                }
+                let sys_opt = o.actions.iter().any(|a| matches!(a, Action::LoginScreen { .. } | Action::Plymouth { .. }));
+                if c.system != sys_opt {
+                    v.push(format!("{}: group {} says system = {}, but the option {} the login screen or boot splash", o.id, c.id, c.system, if sys_opt { "changes" } else { "does not change" }));
                 }
             }
         }
@@ -304,6 +401,9 @@ impl Look {
                 if !groups.insert(c.clone()) {
                     v.push(format!("preset {}: two options of group '{c}'", p.id));
                 }
+                if self.choice(c).is_some_and(|g| !g.presets) {
+                    v.push(format!("preset {}: group '{c}' is left out of presets", p.id));
+                }
                 if p.repo_only {
                     for a in &t.requires_apps {
                         if cat.app(a).is_some_and(|x| x.source == Source::Aur) {
@@ -334,12 +434,37 @@ mod tests {
         assert!(l.picks("keep").unwrap().is_empty(), "keep current changes nothing");
         // "KDE defaults" is exactly every group's stock option
         let kde: BTreeSet<String> = l.picks("kde").unwrap().into_iter().collect();
-        let defaults: BTreeSet<String> = l.choices.iter().filter_map(|c| l.default_option(&c.id, &t)).map(|o| o.id.clone()).collect();
+        let defaults: BTreeSet<String> = l.choices.iter().filter(|c| c.presets).filter_map(|c| l.default_option(&c.id, &t)).map(|o| o.id.clone()).collect();
         assert_eq!(kde, defaults);
         // the Andalus preset sets every group
         let andalus: BTreeSet<String> = l.picks("andalus").unwrap().iter().filter_map(|id| t.iter().find(|x| &x.id == id)?.choice.clone()).collect();
-        let all: BTreeSet<String> = l.choices.iter().map(|c| c.id.clone()).collect();
-        assert_eq!(andalus, all, "the Andalus preset picks one option of every group");
+        let all: BTreeSet<String> = l.choices.iter().filter(|c| c.presets).map(|c| c.id.clone()).collect();
+        assert_eq!(andalus, all, "the Andalus preset picks one option of every group presets may set");
+    }
+
+    #[test]
+    fn export_and_import_round_trip() {
+        let l = load().unwrap();
+        let t = crate::tweaks::load().unwrap();
+        let mut text = String::from("andalus_look = 1\npicks = [\n");
+        for id in l.picks("macos").unwrap() {
+            text.push_str(&format!("  \"{id}\",  # x\n"));
+        }
+        text.push_str("  \"look-from-the-future\",\n]\n[custom]\nicons = \"Papirus-Dark\"\n");
+        let (ids, w) = l.import(&text, &t).unwrap();
+        let want: BTreeSet<String> = l.picks("macos").unwrap().into_iter().collect();
+        assert_eq!(ids.iter().cloned().collect::<BTreeSet<_>>(), want);
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(l.import("andalus_look = 2\npicks = [\"look-font-inter\"]\n", &t).is_err());
+        assert!(l.import("picks = []\n", &t).is_err());
+        assert!(l.import("andalus_look = 1\npicks = [\"look-font-inter\", \"look-font-noto\"]\n", &t).is_err(), "two of one group");
+        assert!(l.import("andalus_look = 1\npicks = [\"kde-desktop-basics\"]\n", &t).is_err(), "not a look option");
+        // what export writes is what import reads (the live values here are whatever this PC has)
+        let s = crate::system::System::default();
+        let out = l.export(&t, &s);
+        assert!(out.starts_with("# Andalus desktop look"));
+        let parsed: toml::Value = toml::from_str(&out).unwrap();
+        assert_eq!(parsed["andalus_look"].as_integer(), Some(1));
     }
 
     #[test]

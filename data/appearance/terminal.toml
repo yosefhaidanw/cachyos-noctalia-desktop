@@ -4,7 +4,7 @@
 [[section]]
 id = "terminal"
 name = "Terminal"
-description = "Ghostty's window: transparency and spacing."
+description = "Ghostty's window and colours, a Konsole profile, and fastfetch."
 order = 8
 icon = "utilities-terminal-symbolic"
 
@@ -135,3 +135,215 @@ type = "keyfile"
 path = "~/.config/ghostty/config"
 key = "window-padding-balance"
 value = "true"
+
+# --- Ghostty colours (docs/14 §4.9) --------------------------------------------------------------
+
+[[choice]]
+id = "terminal-theme"
+section = "terminal"
+name = "Terminal colours"
+description = "Ghostty's colour theme. Ghostty ships hundreds; these are a calm few."
+desktops = ["any"]
+order = 3
+
+[[tweak]]
+id = "look-ghostty-default"
+name = "Ghostty default"
+description = "Ghostty's own colours."
+category = "look"
+choice = "terminal-theme"
+default = true
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", theme = "" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "theme"
+value = ""
+
+[[tweak]]
+id = "look-ghostty-noctalia"
+name = "From the wallpaper"
+description = "Colours from the wallpaper, kept up to date by the Noctalia shell (the Andalus terminal). Needs Noctalia."
+category = "look"
+choice = "terminal-theme"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", theme = "noctalia" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "theme"
+value = "noctalia"
+
+[[tweak]]
+id = "look-ghostty-adwaita"
+name = "Adwaita Dark"
+description = "GNOME's dark terminal colours: neutral greys."
+category = "look"
+choice = "terminal-theme"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", theme = "Adwaita Dark" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "theme"
+value = "Adwaita Dark"
+
+[[tweak]]
+id = "look-ghostty-catppuccin"
+name = "Catppuccin Mocha"
+description = "Soft pastel colours on a dark blue-grey."
+category = "look"
+choice = "terminal-theme"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", theme = "Catppuccin Mocha" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "theme"
+value = "Catppuccin Mocha"
+
+[[tweak]]
+id = "look-ghostty-nord"
+name = "Nord"
+description = "Cool, muted arctic blues."
+category = "look"
+choice = "terminal-theme"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", theme = "Nord" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "theme"
+value = "Nord"
+
+[[tweak]]
+id = "look-ghostty-tokyonight"
+name = "Tokyo Night"
+description = "Deep night blue with bright accents."
+category = "look"
+choice = "terminal-theme"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", theme = "TokyoNight" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "theme"
+value = "TokyoNight"
+
+# --- Konsole profile -----------------------------------------------------------------------------
+
+[[choice]]
+id = "konsole-profile"
+section = "terminal"
+name = "Konsole"
+description = "For people who keep KDE's terminal: a profile that looks like the Andalus terminal. Presets leave it alone."
+desktops = ["kde"]
+order = 4
+presets = false
+
+[[tweak]]
+id = "look-konsole-default"
+name = "Konsole default"
+description = "Konsole's built-in profile."
+category = "look"
+choice = "konsole-profile"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+when_installed = ["konsole"]
+risk = ["desktop"]
+preview = { kind = "terminal", profile = "default" }
+[[tweak.action]]
+type = "kconfig_unset"
+file = "konsolerc"
+group = "Desktop Entry"
+key = "DefaultProfile"
+
+[[tweak]]
+id = "look-konsole-andalus"
+name = "Andalus"
+description = "JetBrains Mono 12, dark colours at 90 % with blur behind, roomy margins and a bar cursor (new Konsole windows)."
+category = "look"
+choice = "konsole-profile"
+desktops = ["kde"]
+only_if = ["plasma6"]
+when_installed = ["konsole"]
+risk = ["desktop", "file"]
+preview = { kind = "terminal", profile = "Andalus", opacity = "0.90" }
+[[tweak.action]]
+type = "template"
+path = "~/.local/share/konsole/Andalus.colorscheme"
+source = "konsole-andalus.colorscheme"
+[[tweak.action]]
+type = "template"
+path = "~/.local/share/konsole/Andalus.profile"
+source = "konsole-andalus.profile"
+[[tweak.action]]
+type = "kconfig"
+file = "konsolerc"
+group = "Desktop Entry"
+key = "DefaultProfile"
+value = "Andalus.profile"
+
+# --- fastfetch -----------------------------------------------------------------------------------
+
+[[choice]]
+id = "fastfetch"
+section = "terminal"
+name = "fastfetch"
+description = "What `fastfetch` shows about the system. Presets leave it alone."
+desktops = ["any"]
+order = 5
+presets = false
+
+[[tweak]]
+id = "look-fastfetch-stock"
+name = "fastfetch default"
+description = "fastfetch's own output: removes ~/.config/fastfetch/config.jsonc (a copy is kept; Undo puts it back)."
+category = "look"
+choice = "fastfetch"
+default = true
+desktops = ["any"]
+when_installed = ["fastfetch"]
+risk = ["file"]
+preview = { kind = "fastfetch", style = "stock" }
+[[tweak.action]]
+type = "remove_file"
+path = "~/.config/fastfetch/config.jsonc"
+
+[[tweak]]
+id = "look-fastfetch-andalus"
+name = "Andalus"
+description = "A small logo and one tidy column: system, desktop, hardware."
+category = "look"
+choice = "fastfetch"
+desktops = ["any"]
+when_installed = ["fastfetch"]
+risk = ["file"]
+preview = { kind = "fastfetch", style = "andalus" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/fastfetch/config.jsonc"
+source = "fastfetch-andalus.jsonc"
+
+[[tweak]]
+id = "look-fastfetch-minimal"
+name = "Minimal"
+description = "No logo, five lines: system, kernel, desktop, memory, uptime."
+category = "look"
+choice = "fastfetch"
+desktops = ["any"]
+when_installed = ["fastfetch"]
+risk = ["file"]
+preview = { kind = "fastfetch", style = "minimal" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/fastfetch/config.jsonc"
+source = "fastfetch-minimal.jsonc"

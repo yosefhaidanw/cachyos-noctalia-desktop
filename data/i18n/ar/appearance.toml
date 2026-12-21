@@ -198,7 +198,7 @@ description = "نمط التطبيقات الذي يأتي مع Klassy."
 
 [tweak.look-style-kvantum]
 name = "Kvantum"
-description = "محرك سمات SVG لسمات المجتمع (اختر سمة من Kvantum Manager)."
+description = "محرّك سمات SVG: تأخذ التطبيقات مظهر سمة Kvantum (اخترها في «سمة Kvantum»). ليس Darkly: فـDarkly نمط مستقل يتجاهل سمات Kvantum."
 
 [look_choice.plasma-style]
 name = "نمط Plasma"
@@ -378,7 +378,7 @@ description = "سمة GTK الأصلية (افتراضية GNOME)."
 
 [look_section.terminal]
 name = "الطرفية"
-description = "نافذة Ghostty: الشفافية والمسافات."
+description = "نافذة Ghostty وألوانها، وملف تعريف Konsole، وfastfetch."
 
 [look_choice.terminal-opacity]
 name = "شفافية الطرفية"
@@ -459,3 +459,143 @@ description = "مظهر Plasma الأصلي: Breeze في كل شيء، وNoto Sa
 [look_preset.keep]
 name = "الإبقاء على الحالي"
 description = "لا تغيّر شيئًا في المظهر."
+
+# --- login screen, splash screen, boot splash (data/appearance/login.toml) ---
+
+[look_section.login]
+name = "شاشة الدخول والإقلاع"
+description = "شاشة الدخول، وشاشة البداية بعد تسجيل الدخول، وحركة الإقلاع."
+
+[look_choice.login-screen]
+name = "شاشة الدخول"
+description = "امنح شاشة الدخول مؤشر سطح المكتب وخطوطه وألوانه وأيقوناته (SDDM أو Plasma Login Manager). تحتاج إلى كلمة مرور المدير، وتظهر من تسجيل الدخول التالي."
+
+[tweak.look-login-stock]
+name = "إعداد النظام"
+description = "شاشة الدخول كما يُعدّها النظام. يُستعاد ما نسخه أندلس إليها، وتبقى إعدادات «إعدادات النظام» كما هي."
+
+[tweak.look-login-match]
+name = "مطابقة سطح المكتب"
+description = "شاشة دخول Breeze بمؤشرك وخطوطك وألوانك وأيقوناتك ونمط Plasma، مثل «تطبيق إعدادات Plasma» في إعدادات النظام (شاشة دخول أندلس). اخترها من جديد بعد تغيير المظهر لنسخ المظهر الجديد."
+
+[tweak.look-login-breeze]
+name = "Breeze دون نسخ"
+description = "سمة Breeze في SDDM بمؤشرها وخطوطها وألوانها الخاصة (SDDM فقط)."
+
+[look_choice.splash]
+name = "شاشة البداية"
+description = "ما يظهر أثناء بدء سطح المكتب بعد تسجيل الدخول."
+
+[tweak.look-splash-breeze]
+name = "Breeze"
+description = "شاشة بداية Plasma نفسها (اختيار أندلس)."
+
+[tweak.look-splash-none]
+name = "بلا شاشة بداية"
+description = "بلا شاشة بداية: يظهر سطح المكتب فور جاهزيته (أسرع قليلًا)."
+
+[look_choice.boot-splash]
+name = "حركة الإقلاع"
+description = "الحركة التي تظهر أثناء بدء تشغيل الجهاز (Plymouth). فقط حيث يكون Plymouth مُعدًّا من قبل، كما في CachyOS. تحتاج إلى كلمة مرور المدير وتعيد بناء صورة الإقلاع، وهذا يستغرق دقيقة أو دقيقتين. لا تغيّرها المجموعات الجاهزة."
+
+[tweak.look-boot-bgrt]
+name = "شعار اللوحة الأم"
+description = "شعار الشركة المصنّعة مع مؤشر دوّار (افتراضي Plymouth،‏ bgrt)."
+
+[tweak.look-boot-cachyos]
+name = "CachyOS"
+description = "حركة إقلاع CachyOS (افتراضي CachyOS؛ ويُبقيها جهاز أندلس)."
+
+[tweak.look-boot-spinner]
+name = "مؤشر دوّار"
+description = "مؤشر دوّار صغير على خلفية سوداء، لا غير."
+
+# --- terminal colours, Konsole, fastfetch (data/appearance/terminal.toml) ---
+
+[look_choice.terminal-theme]
+name = "ألوان الطرفية"
+description = "سمة ألوان Ghostty. يأتي Ghostty بمئات السمات، وهذه بضع سمات هادئة منها."
+
+[tweak.look-ghostty-default]
+name = "افتراضي Ghostty"
+description = "ألوان Ghostty نفسها."
+
+[tweak.look-ghostty-noctalia]
+name = "من الخلفية"
+description = "ألوان مأخوذة من الخلفية، تحدّثها واجهة Noctalia دائمًا (طرفية أندلس). تحتاج إلى Noctalia."
+
+[tweak.look-ghostty-adwaita]
+name = "Adwaita Dark"
+description = "ألوان طرفية GNOME الداكنة: رماديات محايدة."
+
+[tweak.look-ghostty-catppuccin]
+name = "Catppuccin Mocha"
+description = "ألوان باستيل ناعمة على رمادي مائل إلى الزرقة."
+
+[tweak.look-ghostty-nord]
+name = "Nord"
+description = "زرقة قطبية باردة وهادئة."
+
+[tweak.look-ghostty-tokyonight]
+name = "Tokyo Night"
+description = "أزرق ليلي عميق مع ألوان إبراز ساطعة."
+
+[look_choice.konsole-profile]
+name = "Konsole"
+description = "لمن يُبقي طرفية KDE: ملف تعريف يشبه طرفية أندلس. لا تغيّره المجموعات الجاهزة."
+
+[tweak.look-konsole-default]
+name = "افتراضي Konsole"
+description = "ملف التعريف المدمج في Konsole."
+
+[tweak.look-konsole-andalus]
+name = "أندلس"
+description = "خط JetBrains Mono بحجم 12، وألوان داكنة بشفافية 90 ٪ مع تمويه خلفها، وهوامش واسعة، ومؤشر عمودي (لنوافذ Konsole الجديدة)."
+
+[look_choice.fastfetch]
+name = "fastfetch"
+description = "ما يعرضه الأمر `fastfetch` عن النظام. لا تغيّره المجموعات الجاهزة."
+
+[tweak.look-fastfetch-stock]
+name = "افتراضي fastfetch"
+description = "مخرجات fastfetch نفسها: يحذف ‎~/.config/fastfetch/config.jsonc (تُحفظ نسخة، والتراجع يعيده)."
+
+[tweak.look-fastfetch-andalus]
+name = "أندلس"
+description = "شعار صغير وعمود واحد مرتّب: النظام وسطح المكتب والعتاد."
+
+[tweak.look-fastfetch-minimal]
+name = "مختصر"
+description = "بلا شعار، خمسة أسطر: النظام والنواة وسطح المكتب والذاكرة ومدة التشغيل."
+
+# --- Kvantum theme (data/appearance/style.toml) ---
+
+[look_choice.kvantum-theme]
+name = "سمة Kvantum"
+description = "تُستخدم فقط حين يكون نمط التطبيقات Kvantum. أما Darkly وBreeze فيرسمان التطبيقات بنفسيهما ويتجاهلانها. لا تغيّرها المجموعات الجاهزة."
+
+[tweak.look-kvantum-default]
+name = "افتراضي Kvantum"
+description = "السمة المدمجة في Kvantum."
+
+[tweak.look-kvantum-arc-dark]
+name = "Arc Dark"
+description = "رمادي داكن مسطّح مع إبراز أزرق (KvArcDark، تأتي مع Kvantum)."
+
+[tweak.look-kvantum-gnome-dark]
+name = "GNOME Dark"
+description = "تشبه Adwaita الداكنة في GNOME ‏(KvGnomeDark، تأتي مع Kvantum)."
+
+[tweak.look-kvantum-mojave]
+name = "Mojave"
+description = "سمة داكنة تشبه macOS مع شفافية (KvMojave، تأتي مع Kvantum)."
+
+[tweak.look-kvantum-materia-dark]
+name = "Materia Dark"
+description = "تصميم Material داكن (الحزمة kvantum-theme-materia من المستودعات)."
+
+# --- save and share (data/appearance/presets.toml) ---
+
+[look_section.share]
+name = "الحفظ والمشاركة"
+description = "احفظ المظهر الحالي في ملف، ثم حمّل هذا الملف من جديد على هذا الجهاز أو على جهاز آخر. تُحفظ اختيارات هذه الصفحة فقط."
