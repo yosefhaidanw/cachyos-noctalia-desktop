@@ -260,11 +260,11 @@ while IFS='|' read -r pref proc name; do
   [ "$cur" = false ] && continue
   [ "$cur" = ERROR ] && { [ "$CHECK" = 1 ] && cannot "$name: cannot read ${pref/#$HOME/\~}"; echo "  $name: cannot read ${pref/#$HOME/\~}" >&2; continue; }
   if [ "$CHECK" = 1 ]; then
-    if running "$proc"; then differ "$name: system title bar (waiting: close $name, then apply again)"
+    if running "$proc"; then differ "$name: system title bar, $(basename "$(dirname "$pref")") (waiting: close $name, then apply again)"
     else differ "$name: system title bar (${pref/#$HOME/\~})"; fi
     continue
   fi
-  if running "$proc"; then WAITING+=("$name"); continue; fi
+  if running "$proc"; then w="|$(IFS="|"; echo "${WAITING[*]}")|"; [[ "$w" == *"|$name|"* ]] || WAITING+=("$name"); continue; fi
   backup "$pref"
   record "json	$pref	chromium	$cur"
   json_tool set chromium "$pref" false
