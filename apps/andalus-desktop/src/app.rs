@@ -128,6 +128,8 @@ struct Ui {
     backdrop: stage::Backdrop,
     /// picture behind the Wallpapers tab (the desktop's wallpaper), looked up when the tab opens
     bg_wall: RefCell<Option<PathBuf>>,
+    /// the newest live-preview request (see `preview_backdrop`)
+    preview_gen: std::cell::Cell<u32>,
     hero: stage::Hero,
     me: RefCell<std::rc::Weak<Ui>>,
     /// screen-size texture of the focused wallpaper (+ decode ms), prefetched while browsing
@@ -450,6 +452,7 @@ impl Ui {
             indexing: RefCell::new(0),
             backdrop,
             bg_wall: RefCell::new(None),
+            preview_gen: std::cell::Cell::new(0),
             hero,
             me: RefCell::new(std::rc::Weak::new()),
             full: RefCell::new(None),
@@ -821,8 +824,11 @@ impl Ui {
         // Taskbars), softly blurred; see update_caption
         match m {
             Mode::Wallpapers => {
+                // first the desktop's own wallpaper (kept as the last backdrop for the next
+                // open); the live preview takes over from the focused card
                 let bg = self.backdrop_wall(None);
-                self.bg_wall.replace(bg);
+                self.bg_wall.replace(bg.clone());
+                self.backdrop.show_image(bg);
                 let grid = self.ui.borrow().view == "grid";
                 self.carousel.set_view(if grid { View::Grid } else { View::Slices });
                 self.refilter(false);
@@ -930,11 +936,42 @@ impl Ui {
             self.ui.borrow_mut().last = Some(PathBuf::from(&it.key));
         }
         if *self.mode.borrow() == Mode::Wallpapers {
-            self.backdrop.show_image(self.bg_wall.borrow().clone());
+            self.preview_backdrop(&it);
             self.prefetch(PathBuf::from(&it.key));
         } else {
             self.backdrop.show_image(it.thumb.clone());
         }
+    }
+
+    /// Live preview: the backdrop follows the focused wallpaper once browsing pauses (150 ms), so
+    /// fast scrolling does not cross-fade through every card. Its neighbours are decoded ahead.
+    /// Only the picker's own backdrop changes: the real wallpaper (and with it Noctalia's colour
+    /// theme, the lock screen and the history) changes on Enter/Space only, so Esc, a click
+    /// outside or a crash leave the desktop exactly as it was.
+    fn preview_backdrop(&self, it: &Item) {
+        let i = self.carousel.focus_index();
+        let near: Vec<PathBuf> = {
+            let shown = self.shown.borrow();
+            [i + 1, i.wrapping_sub(1), i + 2, i.wrapping_sub(2)]
+                .iter()
+                .filter_map(|j| shown.get(*j))
+                .map(|w| w.thumb.clone())
+                .filter(|t| t.exists())
+                .collect()
+        };
+        let pic = it.thumb.clone().filter(|t| t.exists()).or_else(|| Some(PathBuf::from(&it.key)));
+        let gen = self.preview_gen.get().wrapping_add(1);
+        self.preview_gen.set(gen);
+        let Some(me) = self.me.borrow().upgrade() else { return };
+        // the first card on open is the desktop's own wallpaper: no wait
+        let wait = if self.backdrop.has_picture() { 150 } else { 0 };
+        glib::timeout_add_local_once(std::time::Duration::from_millis(wait), move || {
+            if me.preview_gen.get() != gen || *me.mode.borrow() != Mode::Wallpapers || !me.window.is_visible() {
+                return;
+            }
+            me.backdrop.show_preview(pic);
+            me.backdrop.prefetch(near);
+        });
     }
 
     /// Picture for the Wallpapers tab's backdrop: the wallpaper on the desktop now (or `applied`),
@@ -1644,6 +1681,14 @@ pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String>
         if std::env::var("ANDALUS_RENDER_TABS").as_deref() != Ok("0") {
             ui.mode_lay.set_visible(true);
             ui.mode_bars.set_visible(true);
+        }
+        // ANDALUS_RENDER_MOVE=n: browse n cards on (the live preview behind follows)
+        if let Some(n) = std::env::var("ANDALUS_RENDER_MOVE").ok().and_then(|v| v.parse::<i64>().ok()) {
+            let u = ui.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
+                u.carousel.move_by(n);
+                u.update_caption();
+            });
         }
         // ANDALUS_RENDER_PANEL=taskbar: the settings popover's Taskbar page, drawn as a card
         // (a popover is a surface of its own, outside this capture)

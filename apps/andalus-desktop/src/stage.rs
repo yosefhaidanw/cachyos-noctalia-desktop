@@ -2,8 +2,9 @@
 //! - `Backdrop`, under the UI: a wallpaper softly blurred over the whole screen and lightly
 //!   dimmed (more for bright pictures, a little more at the top and bottom where the toolbar and
 //!   the caption are), cross-fading when it changes, with a faint film grain against banding.
-//!   Wallpapers tab: the wallpaper that is on the desktop now, so the picker reads as a frosted
-//!   pane over your own desktop. Layouts and Taskbars tabs: the focused card.
+//!   Wallpapers tab: the focused wallpaper (a live preview while browsing: it starts as the one
+//!   on the desktop now, so the picker opens as a frosted pane over your own desktop). Layouts
+//!   and Taskbars tabs: the focused card.
 //! - `Hero`, above the UI: the focused card growing into the full-screen wallpaper when applied
 //!   with Enter (the slant straightens as it grows), and the full-screen peek (hold P).
 use gtk::subclass::prelude::*;
@@ -142,6 +143,8 @@ mod bimp {
         pub mix: Cell<f64>,
         pub want: RefCell<Option<PathBuf>>,
         pub cache: RefCell<HashMap<PathBuf, Shot>>,
+        /// pictures being decoded by `prefetch`
+        pub loading: RefCell<std::collections::HashSet<PathBuf>>,
         pub ticking: Cell<bool>,
         pub grain: RefCell<Option<gdk::Texture>>,
         /// called (from idle) when the stage's width changes: the toolbar fits itself to it
@@ -197,12 +200,54 @@ impl Backdrop {
     /// Show the image at `path` (a thumbnail or the wallpaper itself), blurred and dimmed.
     /// Cached; decoded on a worker the first time.
     pub fn show_image(&self, path: Option<PathBuf>) {
+        self.show(path, self.imp().persist.get());
+    }
+
+    /// Show a wallpaper the user is only looking at (the live preview while browsing): like
+    /// `show_image`, but never kept as the desktop's last backdrop.
+    pub fn show_preview(&self, path: Option<PathBuf>) {
+        self.show(path, false);
+    }
+
+    /// Decode pictures into the cache without showing them (the neighbours of the focused card,
+    /// so moving on shows them at once). At most a few at a time; already cached ones are skipped.
+    pub fn prefetch(&self, paths: Vec<PathBuf>) {
+        let imp = self.imp();
+        for p in paths {
+            if imp.cache.borrow().contains_key(&p) || !imp.loading.borrow_mut().insert(p.clone()) {
+                continue;
+            }
+            let this = self.downgrade();
+            glib::spawn_future_local(async move {
+                let q = p.clone();
+                let res = gtk::gio::spawn_blocking(move || backdrop_image(&q)).await;
+                let Some(this) = this.upgrade() else { return };
+                this.imp().loading.borrow_mut().remove(&p);
+                if let Ok(Some((b, w, h, dim))) = res {
+                    this.remember(p.clone(), (rgb_texture(b, w, h), dim));
+                    if this.imp().want.borrow().as_ref() == Some(&p) {
+                        let s = this.imp().cache.borrow().get(&p).cloned();
+                        this.set_shot(s);
+                    }
+                }
+            });
+        }
+    }
+
+    fn remember(&self, p: PathBuf, s: Shot) {
+        let mut c = self.imp().cache.borrow_mut();
+        if c.len() > 64 {
+            c.clear();
+        }
+        c.insert(p, s);
+    }
+
+    fn show(&self, path: Option<PathBuf>, persist: bool) {
         let imp = self.imp();
         if *imp.want.borrow() == path && (path.is_some() || imp.cur.borrow().is_some()) {
             return;
         }
         imp.want.replace(path.clone());
-        let persist = imp.persist.get();
         let Some(p) = path else {
             // no picture found: the desktop's last one rather than nothing
             self.set_shot(if persist { self.persisted() } else { None });
@@ -211,6 +256,9 @@ impl Backdrop {
         if let Some(s) = imp.cache.borrow().get(&p).cloned() {
             self.set_shot(Some(s));
             return;
+        }
+        if imp.loading.borrow().contains(&p) {
+            return; // a prefetch is decoding it: shown when it lands (it checks `want`)
         }
         if persist && imp.cur.borrow().is_none() {
             // the last desktop backdrop while this one is decoded (the same picture, usually)
@@ -241,13 +289,7 @@ impl Backdrop {
             let Some(this) = this.upgrade() else { return };
             let s = (rgb_texture(b, w, h), dim);
             let imp = this.imp();
-            {
-                let mut c = imp.cache.borrow_mut();
-                if c.len() > 64 {
-                    c.clear();
-                }
-                c.insert(p.clone(), s.clone());
-            }
+            this.remember(p.clone(), s.clone());
             // only if still wanted (fast browsing skips the ones passed by)
             if imp.want.borrow().as_ref() == Some(&p) {
                 this.set_shot(Some(s));
@@ -287,6 +329,11 @@ impl Backdrop {
         });
     }
 
+    /// A picture is shown or on its way.
+    pub fn has_picture(&self) -> bool {
+        self.imp().want.borrow().is_some() || self.imp().cur.borrow().is_some()
+    }
+
     /// Keep the shown pictures as the desktop's last backdrop (the Wallpapers tab), or not.
     pub fn set_persist(&self, on: bool) {
         self.imp().persist.set(on);
@@ -309,6 +356,7 @@ impl Backdrop {
         imp.prev.replace(None);
         imp.want.replace(None);
         imp.cache.borrow_mut().clear();
+        imp.loading.borrow_mut().clear();
     }
 
     fn draw(&self, snap: &gtk::Snapshot) {
