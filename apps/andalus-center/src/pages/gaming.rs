@@ -23,7 +23,8 @@ fn adds(st: &Rc<Studio>, ctx: &Ctx, into: &gtk::Box) {
     let head = if on { trf("game.adds_on", &[&missing.len(), &present]) } else { trf("game.adds_off", &[&extra.len(), &missing.len()]) };
     into.append(&label(&head, &["callout-text"]));
     if !missing.is_empty() {
-        into.append(&widgets::chips(&missing, if on { "add" } else { "" }));
+        // app names: always the UI face (a one-word name in the mono face looked like a package)
+        into.append(&widgets::chips(&missing, "names"));
     }
 }
 

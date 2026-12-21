@@ -156,7 +156,15 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 .badge.danger { color: var(--error-color); box-shadow: inset 0 0 0 1px currentColor; }
-.status { font-size: var(--fs-caption); font-weight: 500; }
+/* a status is a pill with a light tint of its colour: Applied, Not available here, Unknown */
+.status {
+  font-size: var(--fs-caption); font-weight: 500;
+  padding: 1px 7px; border-radius: var(--r-chip);
+}
+.status.level-ok { background-color: alpha(var(--success-color), 0.10); }
+.status.level-warn { background-color: alpha(var(--warning-color), 0.12); }
+.status.level-fail { background-color: alpha(var(--error-color), 0.10); }
+.status.level-info { background-color: var(--subtle); }
 .risk { color: var(--ink-3); font-size: var(--fs-caption); }
 .risk.level-fail { color: var(--error-color); }
 

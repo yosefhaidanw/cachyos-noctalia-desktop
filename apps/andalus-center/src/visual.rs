@@ -1081,9 +1081,9 @@ pub fn facts(t: &Tweak) -> Option<gtk::Box> {
         i.set_pixel_size(12);
         f.append(&i);
         let l = label(text, &["tw-fact"]);
+        // facts are neutral; only "cannot be undone" is a (amber) warning pill, never red
         if bad {
-            l.add_css_class("level-fail");
-            i.add_css_class("level-fail");
+            f.add_css_class("tw-fact-warn");
         }
         f.append(&l);
         f.set_tooltip_text(tip);
@@ -1098,7 +1098,7 @@ pub fn facts(t: &Tweak) -> Option<gtk::Box> {
     }
     for r in ["kernel", "boot"] {
         if has(r) {
-            b.append(&fact("studio-system-reboot-symbolic", crate::i18n::try_tr(&format!("risk.{r}")).unwrap_or(r), crate::i18n::try_tr(&format!("risk.{r}.tip")), true));
+            b.append(&fact("studio-system-reboot-symbolic", crate::i18n::try_tr(&format!("risk.{r}")).unwrap_or(r), crate::i18n::try_tr(&format!("risk.{r}.tip")), false));
         }
     }
     if t.actions.iter().any(|a| matches!(a, andalus_core::tweaks::Action::RemoveOrphans)) {

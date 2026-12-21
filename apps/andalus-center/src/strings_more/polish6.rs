@@ -38,4 +38,5 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("p6.rec_not_here", "Not possible on this PC: {}", "غير ممكن على هذا الحاسوب: {}"),
     ("p6.n_of_applied", "{} of {} applied", "{} من {} مطبّقة"),
     ("p6.all_applied_here", "Everything here is applied.", "كل ما هنا مطبّق."),
+    ("p6.applied_tip", "Already applied on this PC", "مطبّق على هذا الحاسوب"),
 ];
