@@ -159,7 +159,11 @@ impl Card {
         let sp = adw::Spinner::new();
         sp.set_size_request(12, 12);
         m.add_named(&sp, Some("working"));
-        for (n, icon) in [("done", "studio-object-select-symbolic"), ("same", "studio-object-select-symbolic"), ("failed", "studio-dialog-error-symbolic"), ("remove", "studio-list-remove-symbolic"), ("lock", "studio-system-lock-screen-symbolic")] {
+        // failed: an exclamation mark, so it never looks like the minus of a removal
+        let bang = gtk::Label::new(Some("!"));
+        bang.add_css_class("chg-bang");
+        m.add_named(&bang, Some("failed"));
+        for (n, icon) in [("done", "studio-object-select-symbolic"), ("same", "studio-object-select-symbolic"), ("remove", "studio-list-remove-symbolic"), ("lock", "studio-system-lock-screen-symbolic")] {
             let i = gtk::Image::from_icon_name(icon);
             i.set_pixel_size(10);
             m.add_named(&i, Some(n));

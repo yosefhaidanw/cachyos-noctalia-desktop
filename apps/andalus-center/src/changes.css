@@ -39,6 +39,7 @@ stack.chg-mark.chg-same { background-color: var(--tile); color: var(--ink-2); }
 stack.chg-mark.chg-failed { background-color: var(--error-color); color: white; }
 stack.chg-mark.chg-remove { background-color: var(--error-color); color: white; }
 stack.chg-mark.chg-working { background-color: var(--card-bg-color); }
+stack.chg-mark .chg-bang { font-weight: 800; font-size: 8pt; }
 stack.chg-mark.chg-lock { background-color: var(--tile); color: var(--ink); }
 /* waiting: quiet until its turn; failed and removed: an outline in the status colour */
 flowboxchild.chg-card.chg-waiting > box { opacity: 0.55; }

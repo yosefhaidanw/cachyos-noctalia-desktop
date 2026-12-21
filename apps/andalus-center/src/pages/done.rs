@@ -181,8 +181,23 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     // what failed, by name, first: why, its log, and a way to try again
     if !report.failed.is_empty() {
         let list = widgets::boxed_list();
+        // steps that failed for the same reason (the password was refused: every system step) are
+        // one row: their names, then the reason once
+        let mut groups: Vec<(Vec<String>, String, Option<String>)> = vec![];
         for (what, why, tweak) in &report.failed {
-            let row = widgets::action_row(what, &changes::short_reason(why));
+            match groups.iter_mut().find(|g| g.1 == *why) {
+                Some(g) => {
+                    g.0.push(what.clone());
+                    g.2 = None;
+                }
+                None => groups.push((vec![what.clone()], why.clone(), tweak.clone())),
+            }
+        }
+        let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
+        for (whats, why, tweak) in &groups {
+            let what = whats.join(sep);
+            let row = widgets::action_row(&what, &changes::short_reason(why));
+            row.set_title_lines(2);
             row.add_css_class("chg-failed-row");
             let icon: gtk::Widget = match (tweak, &ctx) {
                 (Some(t), Some(c)) => changes::tweak_icon(c, t, 32),
@@ -190,7 +205,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             };
             row.add_prefix(&icon);
             let b = widgets::row_button(tr("a6.see_log"));
-            let (w, what, why, log) = (Rc::downgrade(st), what.clone(), why.clone(), report.log.clone());
+            let (w, why, log) = (Rc::downgrade(st), why.clone(), report.log.clone());
             b.connect_clicked(move |_| {
                 if let Some(st) = w.upgrade() {
                     log_dialog(&st, &what, &why, &log);
@@ -218,7 +233,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             row.set_activatable_widget(Some(&b));
             list.append(&row);
         }
-        col.append(&changes::section(tr("ap.attention"), report.failed.len(), "", &list));
+        col.append(&changes::section(tr("ap.attention"), groups.len(), "", &list));
     }
 
     if let Some(ctx) = &ctx {
@@ -239,7 +254,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             .removed
             .iter()
             .map(|(id, n, m)| {
-                let (mark, word) = if *m == Mark::Failed { (Mark::Failed, tr("a6.st_not_removed")) } else { (Mark::Remove, tr("a6.st_removed")) };
+                let (mark, word) = match m {
+                    Mark::Failed => (Mark::Failed, tr("a6.st_not_removed")),
+                    Mark::Waiting => (Mark::Waiting, tr("a6.st_not_run")),
+                    _ => (Mark::Remove, tr("a6.st_removed")),
+                };
                 changes::Card::new(changes::app_icon(ctx, id.as_deref(), n, 32), n, word, mark)
             })
             .collect();
@@ -262,7 +281,13 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             })
             .collect();
         let undo = r.as_ref().is_some_and(|s| s.undo);
-        card_section(&col, if undo { tr("a6.d_undone") } else { tr("a6.d_settings") }, "", settings);
+        let all_set = report.settings.iter().all(|s| matches!(s.2, Mark::Done | Mark::Same));
+        let title = match (undo, all_set) {
+            (true, _) => tr("a6.d_undone"),
+            (false, true) => tr("a6.d_settings"),
+            (false, false) => tr("a6.r_settings"),
+        };
+        card_section(&col, title, "", settings);
         let left: Vec<changes::Card> = report.apps_not_run.iter().map(|(id, n)| changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, tr("a6.st_not_run"), Mark::Waiting)).collect();
         card_section(&col, tr("a6.d_left_out"), tr("a6.d_left_out_d"), left);
     }
@@ -270,7 +295,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     // what next: restart, undo / history, export, the desktop app; the run's facts last
     let g = widgets::group(tr("a6.next"), "");
     if let Some(s) = &r {
-        if s.packages_changed && !s.simulated {
+        // only when a package step went through (not when the password was refused)
+        let changed = report.apps.iter().any(|a| a.2 == Mark::Done) || report.removed.iter().any(|r| matches!(r.2, Mark::Done | Mark::Same)) || (report.apps.is_empty() && report.removed.is_empty());
+        if s.packages_changed && !s.simulated && changed {
             let rb = widgets::action_row(tr("done.reboot"), tr("done.reboot_d"));
             let i = gtk::Image::from_icon_name("studio-system-reboot-symbolic");
             i.add_css_class("level-warn");
