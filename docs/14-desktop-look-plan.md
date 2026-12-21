@@ -1,0 +1,739 @@
+# 14 — Desktop look in Andalus Center: study and plan
+
+Status: **plan only** (nothing implemented). Written 2026-12-21 from a read-only inventory of the
+reference PC (CachyOS, Plasma 6.8.4, KWin 6.8.4) and of this repository at `064b720`.
+
+**The problem.** Someone who installs a fresh CachyOS, a fresh Arch or another Arch derivative and
+opens Andalus Center cannot get the reference PC's *look* piece by piece. The fonts, the
+Windows-style window buttons, the icon packs, the cursor, the colours and the GTK theme come only
+as part of the all-or-nothing **Andalus desktop experience** tweak. The four small tweaks that look
+like they offer these pieces skip themselves on a fresh system. Nothing lets the user *choose*:
+another icon pack, macOS-style buttons, another Arabic font. Nothing covers the login screen,
+the splash screen or the boot splash.
+
+This document has five parts:
+
+1. An exact inventory of the reference look, and how each piece maps to packages, config keys and
+   the repo (§1).
+2. What is automated today, what is missing, and what is only inside the bundle (§2).
+3. How other tools organise an appearance section (§3).
+4. The proposed **Look** section, item by item (§4), with the data model, engine work, previews,
+   Arabic, undo and tests (§5–§9).
+5. Milestones (§10), the master table (§11) and an Arabic summary (§12).
+
+Sources of truth used here:
+
+- Repo packages: `pacman -Si` on the reference PC (CachyOS repos + Arch `core`/`extra`). An
+  `extra/` prefix was checked separately to see what plain Arch has.
+- AUR packages: AUR RPC v5 (`/rpc/v5/info`), 2026-12-21.
+- Config: the user's files in `~/.config`, `/etc`, `/usr/lib/sddm/sddm.conf.d`, read only.
+
+Nothing was installed or changed, and no screenshot was taken.
+
+---
+
+## 1. Inventory of the reference look
+
+| # | Piece | Value on the reference PC | Where it lives | Package (repo) |
+|---|---|---|---|---|
+| 1 | UI font | Inter 10 (`Inter,10,-1,5,400,…`), menu/toolbar the same, smallest Inter 8 | `kdeglobals [General] font/menuFont/toolBarFont/smallestReadableFont` | `inter-font` (extra) |
+| 2 | Window title font | Inter 10 SemiBold (weight 600) | `kdeglobals [WM] activeFont` | `inter-font` |
+| 3 | Monospace | JetBrainsMono Nerd Font 10 (KDE), 12 in Ghostty, ligatures on | `kdeglobals [General] fixed`, `~/.config/ghostty/config font-family` | `ttf-jetbrains-mono-nerd` (extra) |
+| 4 | Arabic font | **Noto Naskh Arabic** preferred for `sans-serif`, slight hinting, antialias | `~/.config/fontconfig/conf.d/60-arabic-naskh.conf` | `noto-fonts` (extra; also ships Noto Sans Arabic, Noto Kufi Arabic, the UI variants) |
+| 5 | Emoji | Noto Color Emoji | fontconfig default | `noto-fonts-emoji` (extra) |
+| 6 | Display faces (layouts, clocks) | Inter Display, Fira Sans Compressed, Noto Serif Display, Smooch (bundled, OFL) | `61-andalus-display-fonts.conf`, `~/.local/share/fonts/andalus/` | `inter-font`, `ttf-fira-sans`, `noto-fonts`; Smooch in `dotfiles/` |
+| 7 | GTK font | `Inter 10` | gsettings `org.gnome.desktop.interface font-name`; `gtk-3.0/4.0 settings.ini` | — |
+| 8 | Window decoration | **Klassy**, no borders | `kwinrc [org.kde.kdecoration2] library=org.kde.klassy theme=Klassy BorderSize=None BorderSizeAuto=false` | `klassy` (AUR 6.7.4, 44 votes; also `klassy-bin`) |
+| 9 | Button layout | Left `M` (window menu), right `IAX` (minimise, maximise, close): **Windows order** | `kwinrc [org.kde.kdecoration2] ButtonsOnLeft=M ButtonsOnRight=IAX` | — |
+| 10 | Button style | `FullHeightRectangle`, square corners (`ButtonCustomCornerRadius=0`), **system-icon glyphs** at 16 px, fine lines, translucent title bar (75 %), red close on hover (`NegativeFullySaturated`), 12 px window corners, outline in the accent colour | `~/.config/klassy/klassyrc` (≈60 keys in 9 groups) | `klassy` |
+| 11 | GTK window buttons | `icon:minimize,maximize,close`; 46×34 square buttons, red close `#c42b1c` on hover (Win11 look) | gsettings `org.gnome.desktop.wm.preferences button-layout`; `gtk-3.0/4.0 settings.ini gtk-decoration-layout`; `gtk-3.0/4.0/window-controls.css` | — |
+| 12 | Application style | **Darkly** (12 px corners, translucent menus 78 %, bars 85 %, tabs 90 %) | `kdeglobals [KDE] widgetStyle=Darkly`; `~/.config/darklyrc` | `darkly-bin` (AUR 0.5.49, 29 votes; source build `darkly`) |
+| 13 | Plasma style | `darkly` | `plasmarc [Theme] name=darkly` | `darkly-bin` |
+| 14 | Colours | **MaterialYouDark**, generated from the wallpaper (scheme variant 5, frame contrast 0.2, title bar/toolbar opacity 92, Klassy outline on) | `kdeglobals [General] ColorScheme=MaterialYouDark`; `~/.local/share/color-schemes/MaterialYou*.colors`; `~/.config/kde-material-you-colors/config.conf`; autostart entry | `kde-material-you-colors` + `python-materialyoucolor` (AUR) |
+| 15 | Global theme | `org.kde.breezedark.desktop` (only a base; every part is overridden) | `kdeglobals [KDE] LookAndFeelPackage` | `plasma-workspace` |
+| 16 | Icons | **klassy-dark**, generated by Klassy, inheriting **Win11-dark**, plus Andalus overrides (Win11 Explorer for Thunar, Discord, btop) | `kdeglobals [Icons] Theme=klassy-dark`; `klassyrc [SystemIconGeneration]`; `/usr/share/icons/klassy-dark` + `~/.local/share/icons/klassy-dark/andalus/scalable` | `klassy` + `win11-icon-theme-git` (AUR r88; the PC also has `fluent-icon-theme-git`) |
+| 17 | Cursor | **Bibata-Modern-Classic**, 24 px (KDE + GTK) | `kcminputrc [Mouse] cursorTheme/cursorSize`; gsettings `cursor-theme`; `settings.ini` | `bibata-cursor-theme` (**cachyos repo only**; Arch: AUR `bibata-cursor-theme` 90 votes or `bibata-cursor-theme-bin`) |
+| 18 | GTK theme | **adw-gtk3-dark**, prefer-dark; `colors.css` written by `kde-gtk-config` from the Plasma colours; `noctalia.css` from Noctalia's gtk3/gtk4 templates | gsettings `gtk-theme`, `color-scheme`; `gtk-3.0/4.0/gtk.css` imports | `adw-gtk-theme`, `kde-gtk-config` (extra) |
+| 19 | Kvantum | **not used** (no `~/.config/Kvantum`) | — | — |
+| 20 | Translucency | KWin blur strength 8, noise 2, contrast, magic lamp, minimise-all | `kwinrc [Plugins] [Effect-blur]` | `kwin` |
+| 21 | Splash screen | Breeze (`org.kde.breeze.desktop`) | `ksplashrc [KSplash] Theme` | `plasma-workspace` |
+| 22 | Lock screen | Andalus Studio's lock screen (KWin drop-in `andalus-lock.conf`); Plasma's greeter wallpaper set | `kscreenlockerrc`; `~/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf` | `andalus-studio` |
+| 23 | Login screen (SDDM) | **Breeze, stock**, cursor `capitaine-cursors` (CachyOS default in `/usr/lib/sddm/sddm.conf.d/general.conf`); no `/etc/sddm.conf.d` | system | `sddm` (cachyos / extra) |
+| 24 | Boot splash | Plymouth `cachyos`, `splash` on the kernel command line | `/etc/plymouth/plymouthd.conf [Daemon] Theme=cachyos` | `cachyos-plymouth-theme` (cachyos) |
+| 25 | Shell (Noctalia) | Font `Inter` (shell), `Inter Display` (desktop clocks), corner scale 1.3, colours from the wallpaper (`m3-content`), syncs the Plasma colour scheme | `~/.config/noctalia/config.toml`, `~/.local/state/noctalia/settings.toml` | `noctalia` (cachyos and **extra**) |
+| 26 | Terminal | Ghostty: JetBrainsMono NF 12, 90 % opacity + blur, padding 14/10, bar cursor, colours from Noctalia; fish + starship (Noctalia palette). Konsole not used. | `~/.config/ghostty/config`, `starship.toml`, `fish/config.fish` | `ghostty` (extra), `starship` (extra) |
+| 27 | fastfetch | installed, **no config** (stock output) | — | `fastfetch` (extra) |
+
+Not in use but installed: the CachyOS Nord / Emerald global themes, Klassy's own look-and-feel
+packages (`org.kde.klassydark*panel`), Fluent icons, Breeze cursors, and many Nerd fonts (Cascadia,
+Meslo, Fantasque, IBM Plex incl. **IBM Plex Sans Arabic**, Hack).
+
+## 2. What the repo already does, and the gaps
+
+### 2.1 Automated today
+
+| Piece | Where | How it is offered |
+|---|---|---|
+| Inter / JetBrains Mono keys | `kde-settings.sh`, tweak `kde-fonts` | `kde-fonts` has `when_installed = ["inter-font"]` and installs nothing |
+| Darkly style + Plasma style + klassy-dark icons | `kde-settings.sh`, tweak `kde-look` | `kde-look` has `when_installed = ["darkly-bin"]` and no `requires_apps` |
+| Klassy decoration + `M`/`IAX` | `kde-settings.sh`, tweak `window-decoration` | `when_installed = ["klassy"]`, no `requires_apps` |
+| ≈26 klassyrc keys | `kde-settings.sh` only | bundle / `kde-settings` tweak |
+| Bibata cursor | `kde-settings.sh` only | bundle / `kde-settings`; catalog app `bibata` = `cachyos` repo only |
+| GTK gsettings (theme, icons, fonts, button layout) | `kde-settings.sh` only | the same |
+| GTK settings.ini, window-controls.css | `dotfiles.sh` | tweak `desktop-dotfiles`, mixed with Ghostty, fish, Thunar, scripts |
+| Arabic fontconfig rule | `dotfiles.sh` | the same |
+| Material You colours config + autostart | `dotfiles.sh` | the same |
+| Win11 icons, icon overrides | `win11-icons.sh`, `icon-overrides.sh` | bundle + own tweaks |
+| Packages `inter-font`, `ttf-jetbrains-mono-nerd`, `noto-fonts`, `adw-gtk-theme`, `bibata-cursor-theme` | tweak `andalus-desktop` `packages` action | **only** the bundle installs them |
+| Theme catalog apps | `klassy`, `darkly`, `material-you`, `gtk-integration`, `icons-fluent`, `icons-win11`, `bibata`, `icons-papirus`, `kvantum` | installing an app does not apply it |
+
+### 2.2 Gaps found (ordered by impact)
+
+1. **The small tweaks are dead on a fresh system.** `kde-fonts`, `kde-look` and
+   `window-decoration` are `NotApplicable` until the package is installed or "incoming"
+   (`Tweak::applicable`, `plan.rs:429`). None of them installs it or lists it in `requires_apps`.
+   A user who picks "Inter + JetBrains Mono fonts" without the bundle gets "needs inter-font".
+2. **No choice anywhere.** There is one font set, one button layout (`M` | `IAX`), one icon theme
+   (klassy-dark), one cursor and one app style. Papirus, Fluent and Kvantum are installable, but
+   nothing applies them.
+3. **The exact window-button look is not reproduced.** `kde-settings.sh` writes 26 of the ≈60
+   live `klassyrc` keys. Missing: `[ButtonColors] ButtonOverrideColors{Active,Inactive}Close`
+   (the red close hover), `OnPoorIconContrast*`, `[ButtonSizing] FullHeightButtonSpacing*`,
+   `LockFullHeightButtonSpacingLeftRight`, `IntegratedRoundedRectangleBottomPadding`,
+   `[ButtonBehaviour] Show*Outline*` (8 keys), `[TitleBarSpacing]
+   LockTitleBarLeftRightMargins`, `PercentMaximizedTopBottomMargins`, and the
+   `[WindowOutlineStyle]` group. Some of these may equal Klassy's defaults; diff against a fresh
+   `klassyrc` in the VM. `dotfiles/.config/klassy/klassyrc` is an older, unused snapshot with
+   other outline colours.
+4. **The colour scheme is never set.** No tweak writes `kdeglobals [General] ColorScheme`. It
+   appears only after `kde-material-you-colors` (autostarted by `dotfiles.sh`) runs once. Without
+   that app the user stays on Breeze colours under Darkly.
+5. **Arch is not covered for the cursor.** `bibata-cursor-theme` is only in the `cachyos` repo.
+   On plain Arch the catalog app fails. AUR has `bibata-cursor-theme` and `bibata-cursor-theme-bin`.
+6. **Login screen mismatch.** SDDM shows Breeze with **capitaine** cursors and default fonts, not
+   Bibata and Inter. No task touches SDDM, the splash screen (`ksplashrc`) or Plymouth.
+7. **The Arabic font is hidden** inside `desktop-dotfiles` together with fish, Ghostty and Thunar.
+   It has no alternative (IBM Plex Sans Arabic is installed, Vazirmatn and Amiri are in the AUR).
+8. **No desktop guard.** On GNOME, Xfce or Hyprland, `kde-settings.sh` fails ("missing
+   kwriteconfig6"). The GTK half (gsettings, fonts, cursor, icons) would work there but is not
+   offered on its own.
+9. **Undo is weak.** `task` steps are "not undone automatically". The look comes almost entirely
+   from tasks, so Undo cannot bring back Breeze. The typed `kconfig` actions are journalled and
+   *can* be undone.
+10. **No previews.** The Desktop page shows text rows. A user cannot see a font, an icon set or a
+    button layout before choosing it.
+
+## 3. How others organise it (research)
+
+- **KDE System Settings → Colours & Themes.** Global Theme, Colours (accent from wallpaper),
+  Application Style (+ "Configure GNOME/GTK Application Style"), Plasma Style, Window Decorations
+  (theme grid + a drag-and-drop *Titlebar Buttons* editor on a mock title bar), Fonts (General,
+  Fixed width, Small, Toolbar, Menu, Window title; anti-aliasing, sub-pixel, hinting; force DPI),
+  Icons, Cursors (size), Splash Screen, Login Screen (SDDM, with "Apply Plasma settings" that copies
+  fonts/colours/cursor to the greeter), Boot Splash (`plymouth-kcm`). This is the model for *which
+  keys* to write. It is too deep for a first-run wizard.
+- **GNOME Tweaks.** Fonts (interface, document, monospace, hinting, antialiasing, scale factor),
+  Appearance (cursor, icons, legacy-apps theme), and *Windows Titlebars → Titlebar Buttons*:
+  Maximise/Minimise switches + Placement **Left/Right**. Its two-control button UI is the right
+  level of simplicity.
+- **Linux Mint Themes.** A *simple* page (mode: light/mixed/dark; an accent-colour grid with
+  thumbnails) and an *advanced* page (mouse pointer, applications, icons, desktop), each a grid of
+  **preview images**, not names.
+- **Zorin Appearance / Layout.** Big **mock screenshots** of "Windows-like / macOS-like / GNOME"
+  layouts. A single click sets panel position, button side and more. This is the right pattern for
+  button-layout presets.
+- **Garuda (Welcome / Garuda Rani, dr460nized).** Ships a complete opinionated look as one preset
+  (Sweet + Kvantum + BeautyLine icons + fonts), with "reset to dr460nized" and "switch to stock
+  Plasma". The Andalus preset should behave the same way, and also be undoable to stock.
+- **CachyOS Hello.** Has no appearance section (its tweaks are system toggles). CachyOS themes ship
+  as packages (`cachyos-kde-settings`, Nord/Emerald). Andalus Center fills this gap on CachyOS.
+- **Nobara Welcome / Bazzite (`ujust`, Bazzite Portal).** Mostly system tasks. Bazzite keeps theme
+  changes as named, reversible recipes. That is the right granularity for undo.
+- **Plasma rices (Reddit r/unixporn, KDE Store).** Usually published as a component list (decoration,
+  style, colours, icons, cursor, fonts, Kvantum, SDDM). `konsave` (AUR) saves and loads such a set.
+  This is the model for "export my look" (§10 M6).
+
+**Takeaways:**
+
+- Show presets first (Andalus, Windows-like, macOS-like, KDE stock).
+- Then add one row per component with visual pickers.
+- Keep the deep keys out of the UI. They belong in data.
+- Make every change undoable to the state it replaced.
+
+## 4. The proposed **Look** section, item by item
+
+Name it **Look** (EN) / **المظهر** in the wizard step list. The control-center sidebar entry
+is **Desktop look** / **مظهر سطح المكتب**. The menu already has "Appearance" for the app's own
+light/dark mode (`menu.appearance`), so that word must not be reused.
+
+Each group below lists: options → packages → how it is applied → undo → limits.
+"Apply" commands are what the engine runs as the user. Keys are written with typed `kconfig` /
+new `gsettings` actions so the journal can undo them. `plasma-apply-*` and
+`/usr/lib/plasma-changeicons` only *notify* the running session (all present on the reference PC).
+
+### 4.1 Fonts
+
+- **UI font** (radio, each with a live specimen in EN + AR):
+  - Inter (`inter-font`, extra), recommended.
+  - Noto Sans (`noto-fonts`), the KDE default.
+  - IBM Plex Sans (`ttf-ibm-plex`, extra).
+  - Fira Sans (`ttf-fira-sans`, extra).
+  - Adwaita Sans (`adwaita-fonts`, extra).
+  - Size: 9 / 10 / 11.
+- **Monospace font:**
+  - JetBrainsMono Nerd Font (`ttf-jetbrains-mono-nerd`), recommended.
+  - Cascadia Code NF (`ttf-cascadia-code-nerd`).
+  - Fira Code (`ttf-fira-code`).
+  - GeistMono NF (`otf-geist-mono-nerd`).
+  - Hack (`ttf-hack`).
+  - All of these are in extra.
+- **Arabic font** (sets the fontconfig preference for `sans-serif` and `serif`; the specimen is
+  Arabic text):
+  - **Noto Naskh Arabic** (`noto-fonts`), the Andalus choice.
+  - Noto Sans Arabic / Noto Kufi Arabic (`noto-fonts`).
+  - IBM Plex Sans Arabic (`ttf-ibm-plex`).
+  - Vazirmatn (AUR `vazirmatn-fonts` 33.003).
+  - Amiri (AUR `ttf-amiri` 1.003, for reading text).
+  - Cairo (AUR `ttf-cairo`).
+  - Tajawal (AUR `ttf-tajawal`, 1 vote: mark "community").
+- **Emoji:** `noto-fonts-emoji` (always installed with any set) and `ttf-nerd-fonts-symbols` for
+  bar glyphs.
+- **Rendering:** hinting slight/none/full and antialiasing (the fontconfig rule in the same user
+  file). Scale is left to KDE's display settings.
+- **Apply:**
+  - `kdeglobals [General] font, menuFont, toolBarFont, smallestReadableFont, fixed` and
+    `[WM] activeFont` (weight 600).
+  - gsettings `org.gnome.desktop.interface font-name`, `monospace-font-name`.
+  - `~/.config/fontconfig/conf.d/60-andalus-arabic.conf`, rendered from a template with the
+    chosen family.
+  - Ghostty `font-family` (one-line edit task).
+  - Noctalia `[shell] font_family`.
+  - Then `fc-cache -f` and a `KGlobalSettings notifyChange(FontChanged=1, 0)` D-Bus signal (verify
+    in the VM; otherwise "log out to finish").
+- **Undo:** kconfig and gsettings are journalled. The fontconfig file is a user file with backup
+  and restore. Packages stay installed (fonts are harmless).
+- **Non-KDE:** gsettings + fontconfig work on any desktop. The KDE keys are hidden there.
+
+### 4.2 Window buttons and title bars
+
+- **Layout preset** (a mock title bar drawn in GTK, see §7):
+
+  | Preset | KWin `ButtonsOnLeft` / `ButtonsOnRight` | GTK `button-layout` |
+  |---|---|---|
+  | **Windows** (Andalus) | `M` / `IAX` | `icon:minimize,maximize,close` |
+  | Windows, no menu icon | `` / `IAX` | `:minimize,maximize,close` |
+  | macOS | `XIA` / `` | `close,minimize,maximize:` |
+  | GNOME (close only) | `M` / `X` | `appmenu:close` |
+  | KDE default | `MS` / `HIAX` | `icon:minimize,maximize,close` |
+
+  KWin letters: `M` menu, `S` all desktops, `H` help, `I` minimise, `A` maximise, `X` close,
+  `F` keep above, `B` keep below, `L` shade, `N` application menu. Advanced, optional: two
+  switches "Minimise" / "Maximise" and a Left/Right choice, as in GNOME Tweaks.
+- **Decoration:**
+  - **Klassy** (AUR `klassy`), Andalus.
+  - Breeze (stock, always there).
+  - Darkly's decoration is not proposed: Darkly ships a style, not a KWin decoration.
+- **Button style** (Klassy only), presets of `klassyrc` key sets:
+  - "Windows 11" = the reference PC's ≈60 keys (gap 3 fixed).
+  - "Rounded pills" (`ButtonShape=IntegratedRoundedRectangle`).
+  - "macOS circles" (`ButtonShape=Circle`, coloured traffic lights).
+  - Title-bar height: compact / normal / tall, via `TitleBarTopMargin`/`BottomMargin` 4 / 7 / 10.
+- **GTK side:**
+  - gsettings `button-layout`.
+  - `gtk-decoration-layout` in `settings.ini`.
+  - `window-controls.css`, which ships per style ("windows" square 46×34 red close; "pills";
+    "circles").
+- **Apply:** kconfig keys, then `qdbus6 org.kde.KWin /KWin reconfigure`. With Klassy, if the
+  icon theme is a Klassy one, `klassy-settings -g` follows.
+- **Undo:** journalled keys. The CSS file is restored from backup.
+- **Non-KDE:** GTK half only. On GNOME, gsettings `button-layout` is the native mechanism.
+
+### 4.3 Application and Plasma style
+
+- **Options:**
+  - **Darkly** (AUR `darkly-bin`; `darkly` builds from source), Andalus. Its `darklyrc` has
+    presets for corner radius and translucency.
+  - Breeze (stock).
+  - Kvantum (`kvantum`, cachyos/extra) with a theme (`kvantum-theme-materia` extra,
+    `kvantum-theme-libadwaita-git` / `kvantum-theme-catppuccin-git` AUR): advanced, "community".
+  - Klassy also ships an app style (`Klassy`), for completeness.
+- **Plasma style:** follows the choice (darkly, breeze-dark, klassy-dark). Apply with
+  `plasma-apply-desktoptheme <name>`.
+- **Apply:** `kdeglobals [KDE] widgetStyle`, then `notifyChange(StyleChanged=2)`. Running apps
+  change on restart.
+- **Undo:** journalled.
+- **Non-KDE:** hidden. Qt apps outside Plasma need `qt6ct`, which is out of scope.
+
+### 4.4 Colours
+
+- **Options:**
+  - **From the wallpaper** (Material You): AUR `kde-material-you-colors` +
+    `python-materialyoucolor`, `config.conf` from `dotfiles/`, and the autostart entry. Light/dark
+    and the scheme variant come from Noctalia's wallpaper colours.
+  - Breeze Dark / Breeze Light (stock).
+  - Darkly / Klassy Dark (ship with those packages).
+  - CachyOS Nord (CachyOS only, `cachyos-nord-kde-theme-git`, shown only if available).
+- **Apply:** `plasma-apply-colorscheme <name>`. It writes `kdeglobals [General] ColorScheme` and
+  the palette groups. Journal the `ColorScheme` key; Undo re-applies the old name with the same
+  command. For Material You: install, then run `kde-material-you-colors --stop` /
+  `kde-material-you-colors -d` once, set its autostart, and write `ColorScheme=MaterialYouDark`
+  (gap 4).
+- **Conflict:** Noctalia `sync_color_scheme = true` and Material You both colour Plasma. Today the
+  repo keeps Noctalia for Ghostty/GTK css templates and Material You for KDE (comment in
+  `noctalia/config.toml`). The Look page must show "Colours from the wallpaper" as **one** switch
+  that configures both consistently, not two competing ones.
+- **GTK follows automatically:** `kde-gtk-config` writes `gtk-3.0/4.0/colors.css` from the
+  scheme.
+
+### 4.5 Icons (grid previews)
+
+- **Options:**
+
+  | Option | Packages | Notes |
+  |---|---|---|
+  | **Andalus (klassy-dark + Win11 + overrides)** | `klassy`, `win11-icon-theme-git` (AUR r88, 5 votes) | generated by `klassy-settings -g`; overrides from `icon-overrides.sh` |
+  | Win11 | `win11-icon-theme-git` | plain theme |
+  | Fluent | `fluent-icon-theme-git` (AUR) | colour variants `Fluent-<colour>-dark` |
+  | Papirus | `papirus-icon-theme` (extra) + optional `papirus-folders` (AUR) for folder colour | the most complete; safe default on any distro |
+  | Tela Circle | `tela-circle-icon-theme-git` (AUR) | colour variants |
+  | WhiteSur | `whitesur-icon-theme` (AUR 2026.09.10) | macOS look |
+  | Qogir / Colloid | `qogir-icon-theme`, `colloid-icon-theme-git` (AUR) | optional, "community" |
+  | Breeze | `breeze-icons` | stock |
+
+- **Apply:**
+  - `/usr/lib/plasma-changeicons <theme>` (writes `kdeglobals [Icons] Theme` and notifies).
+  - Journal the key.
+  - gsettings `icon-theme`; `gtk-icon-theme-name` in `settings.ini`.
+  - Noctalia picks it up itself.
+  - With Klassy's "system icon" buttons, also `klassyrc [SystemIconGeneration]
+    KlassyDarkIconThemeInherits=<theme>-dark` + `klassy-settings -g`. This is how the Andalus
+    preset is made, and it works for Fluent/Papirus too.
+- **Undo:** journalled. Packages stay.
+- **Non-KDE:** gsettings only.
+- **Risk:** the `-git` AUR themes build from GitHub HEAD. paru shows the PKGBUILD (as today).
+
+### 4.6 Cursor
+
+- **Options:**
+  - **Bibata Modern Classic** (Andalus), plus Modern Ice/Amber and Original variants.
+  - Breeze (`breeze-cursors`).
+  - Capitaine (`capitaine-cursors` extra).
+  - Adwaita.
+  - Size: 24 / 32 / 48.
+- **Packages:**
+  - CachyOS: `bibata-cursor-theme` (cachyos repo).
+  - Arch: AUR `bibata-cursor-theme-bin` (prebuilt, 36 votes) as a **fallback** (gap 5; needs
+    §6.3).
+- **Apply:**
+  - `plasma-apply-cursortheme <name> --size <n>` (live). Journal `kcminputrc [Mouse]` keys.
+  - gsettings `cursor-theme`, `cursor-size`.
+  - `~/.icons/default/index.theme` `Inherits=<name>` for X11/XWayland stragglers.
+  - SDDM cursor (§4.8).
+- **Non-KDE:** gsettings + index.theme.
+
+### 4.7 GTK apps match
+
+- **One switch (on by default on KDE):**
+  - `adw-gtk-theme` + `kde-gtk-config` (extra; catalog `gtk-integration` already lists them).
+  - gsettings `gtk-theme=adw-gtk3-dark|adw-gtk3`, `color-scheme=prefer-dark|default`.
+  - `settings.ini` (GTK3/4).
+  - The `gtk.css` import chain with the placeholder files (`dotfiles.sh` logic moves here).
+- **Split from `desktop-dotfiles`:** this is the GTK part of the current task. Ghostty, fish and
+  Thunar stay in "App configs".
+- **Non-KDE:** still useful on GNOME/Xfce for adw-gtk3 in GTK3 apps (colors.css then comes from
+  nobody, so skip the `kde-gtk-config` part).
+
+### 4.8 Login screen, splash, boot splash (system-wide, root)
+
+- **Login screen (SDDM):**
+  - Keep the **Breeze** theme (Plasma 6 ships it). Make it match the desktop with
+    `/etc/sddm.conf.d/50-andalus.conf`: `[Theme] Current=breeze`,
+    `CursorTheme=Bibata-Modern-Classic`, `CursorSize=24`, `Font=Inter,10`.
+  - Optionally add the "Sync Plasma settings" equivalent: copy `kdeglobals` colours and fonts to
+    `/var/lib/sddm/.config/kdeglobals` and set the greeter background in
+    `/usr/share/sddm/themes/breeze/theme.conf.user`.
+  - Uses the existing `TweakFile` / `RestoreFile` root ops for files under `/etc`. The
+    `/var/lib/sddm` copy and `theme.conf.user` need a new helper op (§6.4).
+  - Other themes (`sddm-astronaut-theme` AUR, 4 votes; `sddm-theme-noctalia-git` AUR, 2 votes):
+    advanced, "community", not in the Andalus preset.
+- **Splash screen (after login):** Breeze (Andalus), *None* (`ksplashrc [KSplash] Engine=none`,
+  faster with Noctalia), or the CachyOS splash if present. kconfig, journalled.
+- **Lock screen:** already Andalus Studio's (tweak `andalus-desktop-app`). The Look page links to it
+  and offers "Plasma lock screen wallpaper = current wallpaper" (`kscreenlockerrc`) for users
+  without Studio.
+- **Boot splash (Plymouth):**
+  - CachyOS already ships `cachyos` + `splash`. Show it read-only ("CachyOS boot animation:
+    active").
+  - Offer only `cachyos` / `bgrt` / `spinner` via `plymouth-set-default-theme -R <t>`. This
+    rebuilds the initramfs, so it is a new root op, a snapshot first, and marked "boot" risk.
+  - On plain Arch without plymouth in the initramfs hooks: show "not set up", never edit
+    `mkinitcpio.conf` / kernel parameters from here (docs/04 boot-repair lessons).
+
+### 4.9 Terminal and prompt look
+
+- **Ghostty:**
+  - Font follows 4.1 (monospace).
+  - Opacity 100 / 90 / 80 + blur.
+  - Padding.
+  - Colours from Noctalia (when Noctalia is on) or a fixed theme otherwise.
+  - Small keyed edits to `~/.config/ghostty/config` via a new `keyfile` action (§6.2). The whole
+    file is no longer replaced.
+- **Konsole** (for users who keep it): a profile `Andalus.profile` with the same font/opacity
+  (`~/.local/share/konsole/`) and `konsolerc DefaultProfile`.
+- **Prompt:** starship on/off (already in dotfiles). **fastfetch:** an optional small config with
+  the Andalus logo is a nice-to-have. The reference PC has none, so it is not in the Andalus preset.
+
+### 4.10 Translucency and effects
+
+The existing `kwin-effects` tweak (blur 8, noise 2, contrast, magic lamp) moves here as a
+"Translucency" switch with three levels (off / subtle / Andalus). It is paired with Darkly and
+Klassy opacity keys.
+
+## 5. UX
+
+### 5.1 Wizard
+
+- **New step "Look" between "system" and "desktop":**
+  `welcome, preflight, drivers, gaming, apps, system, look, desktop, review, apply, done`.
+  The look is independent of Noctalia and Studio (Desktop step), so it gets its own step. Users
+  who skip the Andalus desktop can still get the fonts, buttons and icons.
+- **Top: four preset cards** with a mock thumbnail each:
+  - **Andalus** (exactly the reference PC).
+  - **Windows-like** (Breeze + Windows button order + Papirus + Bibata + Inter; repo packages
+    only, no AUR).
+  - **macOS-like** (Klassy circles left + WhiteSur icons).
+  - **Keep current** (default when the user chose no Andalus profile).
+
+  Picking a card fills the rows below, the same way the Andalus card does on the Desktop page
+  (`pages/andalus.rs`). Changing a row turns the card into "Custom".
+- **Below: one `AdwExpanderRow` per group (§4.1–4.10).** The collapsed row shows the current
+  choice ("Inter 10 · JetBrains Mono · Noto Naskh"). Expanded, it shows the picker with previews.
+- **Desktop step:** "Andalus desktop experience" stops carrying the look. It keeps Noctalia,
+  Studio, shortcuts, menus and default apps, and *requires* the Andalus look preset only when
+  that preset is chosen (§6.5).
+
+### 5.2 Control center
+
+- **New sidebar entry `look`** (icon `studio-preferences-desktop-appearance-symbolic`), after
+  "Tweaks". It shows the same groups in *Apply* mode, with the current live value read back
+  (`kreadconfig6` / gsettings) and a per-group "Apply" and "Undo" button.
+- A **"Reset to KDE defaults"** row: the Breeze preset, and the way back for people who tried the
+  Andalus look.
+- The `Ctrl+1…N` page shortcuts shift by one. Update `keys.pages` and the shortcuts dialog.
+
+### 5.3 Unsupported environments
+
+- **Not Plasma 6** (`XDG_CURRENT_DESKTOP` lacks `KDE`, or `kwriteconfig6` is missing): show only
+  Fonts, Icons, Cursor, GTK buttons and GTK theme. Hide the KDE groups behind a notice: "These
+  options need KDE Plasma 6."
+- **Not Arch-like** (`!sys.is_arch()`): the whole page shows "Not supported on this system yet",
+  as other pages do.
+- **AUR items:** an "AUR" badge (existing widget). When paru is missing, the plan already adds it.
+  Say so on the card ("Andalus uses 4 AUR packages").
+
+## 6. Data model and engine work
+
+### 6.1 Data: `data/appearance/*.toml`
+
+One file per group (`fonts.toml`, `buttons.toml`, `style.toml`, `colors.toml`, `icons.toml`,
+`cursor.toml`, `gtk.toml`, `login.toml`, `terminal.toml`, `effects.toml`) plus `presets.toml`.
+Each option is a normal **tweak** (so plan, check, journal, undo, de-duplication and the CLI all
+work unchanged), with three new optional fields:
+
+```toml
+[[tweak]]
+id = "look-icons-papirus"
+name = "Papirus"
+description = "Flat, complete icon theme; folder colours."
+category = "look"
+choice = "icons"                 # NEW: radio group; selecting it deselects the others
+desktops = ["any"]               # NEW: "kde" (needs Plasma 6) | "gtk" | "any"
+preview = { kind = "icons", theme = "Papirus-Dark", image = "appearance/previews/papirus.webp" }  # NEW
+requires_apps = ["icons-papirus"]
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "Icons"
+key = "Theme"
+value = "Papirus-Dark"
+notify = "icons"                 # NEW on kconfig: run the matching plasma-apply / changeicons / notifyChange once at the end
+[[tweak.action]]
+type = "gsettings"               # NEW action
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'Papirus-Dark'"
+```
+
+`presets.toml`:
+
+```toml
+[[preset]]
+id = "andalus"
+name = "Andalus"
+picks = ["look-fonts-inter", "look-mono-jetbrains", "look-arabic-naskh", "look-buttons-windows",
+         "look-klassy-win11", "look-style-darkly", "look-colors-materialyou", "look-icons-andalus",
+         "look-cursor-bibata-classic", "look-gtk-adw", "look-login-match", "look-splash-breeze",
+         "look-effects-andalus"]
+```
+
+Rules for the data:
+
+- Every key that `kde-settings.sh` writes today moves into these files as typed actions. The task
+  keeps only what cannot be typed: `klassy-settings -g`, the Meta modifier-only removal.
+- `kde-settings.sh` then becomes a thin wrapper for the CLI and the bundle. It can be generated
+  from the TOML, or simply kept and checked by a test that the two lists agree.
+- Stock options (Breeze, Noto Sans, Adwaita cursor) exist as real tweaks with stock values. Choosing
+  them is a normal apply, and they are the Undo target for "Reset to KDE defaults".
+- Validation (`data/catalog/validate.py` / an andalus-core test):
+  - every `choice` group has exactly one `default`;
+  - every `requires_apps` id exists;
+  - every preset pick exists and picks at most one option per choice group.
+
+### 6.2 New engine actions (andalus-core)
+
+| Action | What | Check | Journal / undo |
+|---|---|---|---|
+| `gsettings {schema,key,value}` | `gsettings set` (session bus) | `gsettings get` equals; schema/key exists, else Unavailable | old value; undo sets it back |
+| `kconfig … notify = "<kind>"` | after all kconfig steps, one call per kind: `plasma-apply-colorscheme`, `plasma-apply-cursortheme`, `/usr/lib/plasma-changeicons`, `plasma-apply-desktoptheme`, `qdbus6 org.kde.KWin /KWin reconfigure`, `KGlobalSettings.notifyChange` | — | undo calls the same notifier with the old value |
+| `keyfile {path,key,value,sep}` | one `key = value` line in a user INI-ish file (Ghostty, Noctalia TOML scalar, `settings.ini`) | line equals | old line; undo restores |
+| `template {path,source,vars}` | user file rendered from `data/appearance/templates/*` (fontconfig Arabic rule, window-controls.css) | rendered content equals | existing `user_file` backup/restore |
+| condition `plasma6` (in `CONDITIONS`) | `XDG_CURRENT_DESKTOP` contains KDE and `kwriteconfig6` on PATH | — | — |
+
+The UI must use `desktops` to hide options; the engine must use `only_if = ["plasma6"]` so the CLI
+never plans KDE keys on GNOME.
+
+### 6.3 Package fallback (Arch vs CachyOS)
+
+Add `packages.aur_fallback` to catalog apps: used only when no enabled repo has
+`packages.pacman` (`sys.repo_of`). Apply it to:
+
+- `bibata` → `["bibata-cursor-theme-bin"]`;
+- `noctalia` (cachyos + extra: fine);
+- any future CachyOS-only theme.
+
+The plan shows which one it chose.
+
+### 6.4 Helper (root) additions
+
+- **SDDM:** `/etc/sddm.conf.d/50-andalus.conf` via the existing `TweakFile` (path allow-listed by
+  the tweak data the helper already looks up), with `RestoreFile` for undo.
+- **New op `SddmSync { user }`:** copies the calling user's `kdeglobals` colour/font keys
+  (allow-listed groups only) to `/var/lib/sddm/.config/kdeglobals` (owner `sddm`). It writes
+  `theme.conf.user` with `background=` only from a path under the user's
+  `~/Pictures/Wallpapers` or the Andalus data dir, copied to `/usr/share/sddm/themes/breeze/`.
+  Backed up, restorable.
+- **New op `PlymouthTheme { theme }`:** `plymouth-set-default-theme -R` for a theme from a fixed
+  list. Snapshot first. Undo re-runs with the old theme. CachyOS only, unless `plymouth` is already
+  in `/etc/mkinitcpio.conf` HOOKS.
+
+### 6.5 The bundle
+
+`andalus-desktop` drops `kde-settings.sh`, `win11-icons.sh` and `icon-overrides.sh` and the theme
+packages. The Andalus profile gains `look = "andalus"` (preset id), which the plan expands to the
+preset's tweak ids. Old profiles that list `andalus-desktop` alone keep working: a compatibility
+rule maps "andalus-desktop selected, no look preset" to the Andalus look. The quick-fix milestone
+(M0) also makes the small tweaks usable before any of this lands.
+
+## 7. Previews
+
+- **Font specimens:** a GTK label per option with Pango attributes `font_desc = "<family> <size>"`,
+  showing "The quick brown fox 0123", "مرحبًا بك في أندلس ١٢٣" and for monospace a code line with
+  ligatures `=> != ===`.
+  - Installed font: live rendering.
+  - Not installed: a pre-rendered **WebP strip** in `data/appearance/previews/fonts/` (rendered
+    once in the VM by `scripts/render-look-previews.sh` from the packages; all candidate fonts are
+    OFL/Apache, so images are fine to ship with credit). Never download at run time.
+- **Icon grid:** 12 fixed names (folder, documents, downloads, terminal, browser, settings,
+  text-editor, image-viewer, video, music, trash, system-file-manager) at 48 px.
+  - Installed theme: from a `gtk::IconTheme` with `set_theme_name` (does not touch the session
+    theme).
+  - Not installed: a pre-rendered WebP grid (GPL themes: keep the licence + source note in
+    `previews/CREDITS.md`).
+- **Button-layout mock:** a pure GTK widget, so no assets and it works in RTL. A 360×36 rounded
+  bar with the window title and the buttons in preset order and style (square 46 px / pill /
+  circles). Close turns red on hover, like the real thing. The same widget also previews the GTK
+  layout.
+- **Cursor:** `XcursorLibrary` is not available from GTK. Use pre-rendered 32 px PNGs (arrow, hand,
+  text, busy) per variant, rendered in the VM with `xcur2png`.
+- **Colours:** palette swatches read from the `.colors` file (Window, View, Selection, Button).
+  Material You gets a sample generated from the current wallpaper (the app already has the
+  wallpaper path).
+- **Preset cards:** small composited thumbnails (desktop + one window), rendered in the VM with
+  `andalus-center --page look --screenshot` style hooks.
+- **Screenshots for docs:** `andalus-center --page look --lang en|ar --size 1280x860 --screenshot`.
+
+## 8. Arabic and RTL
+
+- New strings live only in `apps/andalus-center/src/strings_more/look.rs` (key, English, Arabic).
+  Group titles:
+  - Fonts = الخطوط
+  - Window buttons = أزرار النوافذ
+  - Application style = نمط التطبيقات
+  - Colours = الألوان
+  - Icons = الأيقونات
+  - Pointer = مؤشر الفأرة
+  - GTK apps = تطبيقات GTK
+  - Login and start-up = شاشة الدخول والإقلاع
+  - Terminal = الطرفية
+  - Translucency = الشفافية
+
+  Product names (Klassy, Darkly, Papirus, Bibata, Inter) stay Latin.
+- Option names and descriptions from `data/appearance/*.toml` get Arabic in `data/i18n/ar/` like
+  tweaks do today.
+- **RTL:**
+  - The button mock must **not** mirror: KWin keeps buttons on their side in RTL sessions. Draw it
+    with `set_direction(Ltr)` and say so in the caption ("on the right side of the title bar").
+  - The Arabic specimen uses the candidate Arabic font itself, so users see the real shaping.
+- The Arabic-font group is shown **first** when the UI language is Arabic.
+
+## 9. Undo and testing
+
+### 9.1 Undo
+
+- Every typed action is journalled with its old value. "Undo this run" in History brings back the
+  exact previous look, including the notifiers.
+- "Reset to KDE defaults" is a preset apply, not an undo, so it works even after the journal is
+  gone.
+- Packages are never removed by Undo (as today). Fonts and themes left behind are harmless. The
+  Look page lists "installed but unused" themes with a Remove button that goes through the normal
+  plan.
+
+### 9.2 Testing in the VM (never on the reference PC)
+
+1. **Unit tests (andalus-core):**
+   - parse all `data/appearance` files;
+   - check that choice groups are exclusive;
+   - check that the preset "andalus" equals the key list of today's `kde-settings.sh` (no
+     regression);
+   - `gsettings` / `keyfile` check + undo round-trips in a temporary HOME
+     (`XDG_CONFIG_HOME=/tmp/...`, `GSETTINGS_BACKEND=keyfile`).
+2. **Plan tests:**
+   - fresh-system fixture (no klassy, no inter-font). The Andalus preset plans the AUR apps +
+     packages + keys; `kde-look` no longer reports "needs darkly-bin".
+   - Arch fixture (no `cachyos` repo): bibata resolves to `bibata-cursor-theme-bin`.
+   - GNOME fixture: no kconfig steps.
+3. **UI:** `ANDALUS_CENTER_FAKE_APPLY=1 andalus-center --page look --lang en|ar --size 1280x860
+   --screenshot …` for each preset card. Check the mock and specimens in RTL.
+4. **VM matrix** (snapshots):
+   - fresh CachyOS KDE;
+   - fresh Arch + Plasma (archinstall "KDE");
+   - CachyOS GNOME (only the GTK groups shown).
+
+   In each: apply Andalus, log out/in, compare `kreadconfig6`/gsettings/`klassyrc` against the
+   reference values (§1) with a script (`scripts/verify.sh` extended). Then Undo, and check that
+   the Breeze defaults are back. Then apply "Windows-like" (no AUR) and check that no paru is
+   needed.
+5. **SDDM / Plymouth:** only in the VM; reboot and look at the greeter cursor/font. The Plymouth
+   op runs with a snapshot.
+
+## 10. Milestones
+
+| M | Content | Estimate |
+|---|---|---|
+| **M0 Quick fixes** (no new UI) | `kde-fonts` installs `inter-font`, `ttf-jetbrains-mono-nerd`, `noto-fonts`, `noto-fonts-emoji` (`packages` action instead of `when_installed`); `kde-look` and `window-decoration` get `requires_apps` (`darkly` / `klassy`) instead of `when_installed`; add the ≈30 missing `klassyrc` keys (after a defaults diff in the VM); set `ColorScheme` when Material You is chosen; split "Arabic font" and "GTK apps match" out of `desktop-dotfiles` as their own tweaks; `bibata` AUR fallback (needs 6.3: small); fix the stale `icons-win11` note | 1.5 days |
+| **M1 Engine** | `gsettings`, `keyfile`, `template` actions; `notify`; `choice` / `desktops` / `preview` fields; `plasma6` condition; `aur_fallback`; validation + tests | 3 days |
+| **M2 Data** | `data/appearance/*.toml` for §4.1–4.7, 4.9, 4.10; presets Andalus / Windows-like / macOS-like / KDE defaults; move `kde-settings.sh` keys; Arabic names | 2 days |
+| **M3 UI** | wizard step `look`, control-center page, preset cards, expander rows, read-back of live values, per-group Apply/Undo, unsupported notices; `strings_more/look.rs` | 4 days |
+| **M4 Previews** | font specimen widget, icon-grid widget, button mock, colour swatches; `scripts/render-look-previews.sh` (VM) + WebP assets + CREDITS | 3 days |
+| **M5 System-wide** | SDDM conf.d + `SddmSync` helper op; splash; Plymouth op (CachyOS); docs/12 update | 2.5 days |
+| **M6 Extras** (optional) | Konsole profile; fastfetch config; Kvantum themes; "Export / import my look" (a TOML of the current picks, konsave-like) | 2 days |
+| **M7 QA** | VM matrix (§9.2), screenshots EN/AR, docs/13 user guide section | 2 days |
+
+Total ≈ 18 working days. M0 alone already fixes the user's complaint on fresh installs.
+
+## 11. Master table: every item, packages verified
+
+R = in a repo (`pacman -Si`), A = AUR (RPC v5). CachyOS-only means not in Arch `extra`.
+
+| Group | Option | Packages (verified 2026-12-21) | Source | Apply via | Andalus preset | Non-KDE |
+|---|---|---|---|---|---|---|
+| Fonts | Inter | `inter-font` | R extra | kdeglobals + gsettings | ✔ | gsettings |
+| Fonts | Noto Sans | `noto-fonts` | R extra | same | | ✔ |
+| Fonts | IBM Plex Sans | `ttf-ibm-plex` | R extra | same | | ✔ |
+| Fonts | Fira Sans | `ttf-fira-sans` | R extra | same | | ✔ |
+| Fonts | Adwaita Sans | `adwaita-fonts` | R extra | same | | ✔ |
+| Mono | JetBrainsMono NF | `ttf-jetbrains-mono-nerd` | R extra | kdeglobals `fixed`, gsettings, Ghostty | ✔ | ✔ |
+| Mono | Cascadia Code NF | `ttf-cascadia-code-nerd` | R extra | same | | ✔ |
+| Mono | Fira Code | `ttf-fira-code` | R extra | same | | ✔ |
+| Mono | GeistMono NF | `otf-geist-mono-nerd` | R extra | same | | ✔ |
+| Mono | Hack | `ttf-hack` | R extra | same | | ✔ |
+| Arabic | Noto Naskh Arabic | `noto-fonts` | R extra | fontconfig template | ✔ | ✔ |
+| Arabic | Noto Sans / Kufi Arabic | `noto-fonts` | R extra | fontconfig | | ✔ |
+| Arabic | IBM Plex Sans Arabic | `ttf-ibm-plex` | R extra | fontconfig | | ✔ |
+| Arabic | Vazirmatn | `vazirmatn-fonts` 33.003 | A | fontconfig | | ✔ |
+| Arabic | Amiri | `ttf-amiri` 1.003 (22 votes) | A | fontconfig | | ✔ |
+| Arabic | Cairo / Tajawal | `ttf-cairo` 3.116, `ttf-tajawal` 1.0 | A (1 vote each) | fontconfig | | ✔ |
+| Emoji/symbols | Noto Color Emoji, Nerd symbols | `noto-fonts-emoji`, `ttf-nerd-fonts-symbols` | R extra | fontconfig default | ✔ | ✔ |
+| Buttons | Windows `M`/`IAX` | — | kwinrc + gsettings + css | kconfig, gsettings, template | ✔ | GTK only |
+| Buttons | macOS / GNOME / KDE default | — | same | same | | GTK only |
+| Decoration | Klassy | `klassy` 6.7.4 (44 votes) / `klassy-bin` | A | kwinrc, klassyrc | ✔ | ✘ |
+| Decoration | Breeze | `breeze` (kwin) | R | kwinrc | | ✘ |
+| App style | Darkly | `darkly-bin` 0.5.49 (29 votes) / `darkly` | A | kdeglobals, darklyrc, plasmarc | ✔ | ✘ |
+| App style | Breeze | `breeze` | R | kdeglobals | | ✘ |
+| App style | Kvantum | `kvantum` (+ `kvantum-theme-materia` R; `kvantum-theme-libadwaita-git`, `kvantum-theme-catppuccin-git` A) | R cachyos/extra | kdeglobals `widgetStyle=kvantum`, `~/.config/Kvantum/kvantum.kvconfig` | | ✘ |
+| Colours | Material You | `kde-material-you-colors` 2.3.0 + `python-materialyoucolor` | A | config.conf + autostart + `plasma-apply-colorscheme MaterialYouDark` | ✔ | ✘ |
+| Colours | Breeze Dark/Light | `plasma-workspace` / `breeze` | R | `plasma-apply-colorscheme` | | ✘ |
+| Colours | CachyOS Nord | `cachyos-nord-kde-theme-git` | R cachyos only | same | | ✘ |
+| Icons | Andalus (klassy-dark ← Win11-dark + overrides) | `klassy`, `win11-icon-theme-git` r88 (5 votes) | A | `plasma-changeicons`, klassyrc, `klassy-settings -g`, `icon-overrides.sh` | ✔ | gsettings (theme exists system-wide) |
+| Icons | Win11 | `win11-icon-theme-git` | A | `plasma-changeicons` + gsettings | | ✔ |
+| Icons | Fluent | `fluent-icon-theme-git` (10 votes) | A | same | | ✔ |
+| Icons | Papirus | `papirus-icon-theme` (+ `papirus-folders` A) | R extra | same | | ✔ |
+| Icons | Tela Circle | `tela-circle-icon-theme-git` (11 votes) | A | same | | ✔ |
+| Icons | WhiteSur | `whitesur-icon-theme` 2026.09.10 (13 votes) | A | same | | ✔ |
+| Icons | Qogir / Colloid | `qogir-icon-theme`, `colloid-icon-theme-git` | A | same | | ✔ |
+| Cursor | Bibata Modern Classic (+variants) | `bibata-cursor-theme` / fallback `bibata-cursor-theme-bin` 2.0.7 | R cachyos only / A | `plasma-apply-cursortheme`, gsettings, `~/.icons/default` | ✔ | ✔ |
+| Cursor | Capitaine | `capitaine-cursors` | R extra | same | | ✔ |
+| Cursor | Breeze | `breeze-cursors` | R | same | | ✔ |
+| GTK | adw-gtk3 + KDE colours | `adw-gtk-theme`, `kde-gtk-config` | R extra | gsettings, settings.ini, gtk.css chain | ✔ | adw-gtk3 only |
+| Login | SDDM Breeze matched | `sddm`, `sddm-kcm` (optional) | R cachyos/extra | `/etc/sddm.conf.d/50-andalus.conf` (+ `SddmSync`) | ✔ | ✔ if SDDM |
+| Login | astronaut / noctalia greeter | `sddm-astronaut-theme`, `sddm-theme-noctalia-git` | A (4 / 2 votes) | conf.d `Current=` | | ✔ if SDDM |
+| Splash | Breeze / None | `plasma-workspace` | R | `ksplashrc` | ✔ (Breeze) | ✘ |
+| Boot splash | cachyos / bgrt / spinner | `plymouth`, `cachyos-plymouth-theme` | R (theme cachyos only) | `PlymouthTheme` op | (keep CachyOS) | ✔ |
+| Lock | Andalus Studio lock | `andalus-studio` | Andalus repo | existing tweak | ✔ | ✘ |
+| Terminal | Ghostty look | `ghostty` | R extra | `keyfile` on ghostty/config | ✔ | ✔ |
+| Terminal | Konsole profile | `konsole` | R | profile file | | ✘ |
+| Prompt | starship | `starship` | R extra | existing dotfiles | ✔ | ✔ |
+| Effects | Blur/contrast/magic lamp | `kwin` | R | kwinrc + reconfigure | ✔ | ✘ |
+| Shell | Noctalia font | `noctalia` | R cachyos + extra | `keyfile` on noctalia/config.toml | ✔ | Noctalia only |
+
+## 12. الخلاصة بالعربية
+
+**ما الناقص اليوم:**
+
+- يُطبَّق مظهر جهاز المرجع (Inter وJetBrains Mono وخط النسخ العربي Noto Naskh، وأزرار
+  النوافذ بترتيب ويندوز «تصغير، تكبير، إغلاق» على اليمين عبر Klassy، ونمط Darkly، وألوان
+  Material You من الخلفية، وأيقونات klassy-dark المبنية على Win11، ومؤشر Bibata، وسمة
+  adw-gtk3 لتطبيقات GTK) كحزمة واحدة فقط داخل «تجربة سطح مكتب أندلس».
+- الإعدادات الصغيرة الموجودة (الخطوط، مظهر Darkly، زخرفة Klassy) لا تعمل على نظام جديد،
+  لأنها تشترط أن تكون الحزمة مثبّتة مسبقًا ولا تثبّتها بنفسها.
+- لا يوجد أي اختيار: خط واحد، وترتيب أزرار واحد، وأيقونات واحدة.
+- نحو ثلاثين مفتاحًا من إعدادات Klassy لا تُنسخ، ومنها لون زر الإغلاق الأحمر عند المرور.
+- مخطط الألوان لا يُضبط أبدًا.
+- مؤشر Bibata غير متاح على Arch العادي (موجود في مستودع CachyOS فقط).
+- شاشة الدخول SDDM تبقى بمؤشر capitaine وخطوط افتراضية.
+- خط العربية مخفي داخل «إعدادات التطبيقات».
+- التراجع لا يعمل لأن كل شيء يتم عبر سكربتات.
+
+**المقترح:**
+
+- خطوة جديدة في المعالج اسمها «المظهر» بين «النظام» و«سطح المكتب»، وصفحة «مظهر سطح المكتب» في
+  مركز التحكم.
+- في الأعلى أربع بطاقات جاهزة: **أندلس** (نسخة طبق الأصل من جهازك)، و«شبيه ويندوز» (من
+  المستودعات فقط بلا AUR)، و«شبيه macOS»، و«الإبقاء على الحالي».
+- تحتها مجموعات قابلة للتوسيع: الخطوط (واجهة، ثابتة العرض، عربية مع عينة حيّة، رموز تعبيرية)،
+  وأزرار النوافذ (ويندوز / macOS / GNOME مع نموذج حيّ لشريط العنوان)، ونمط التطبيقات،
+  والألوان، والأيقونات (شبكة معاينة: أندلس، Win11، Fluent، Papirus، Tela، WhiteSur)، والمؤشر
+  وحجمه، وتوافق تطبيقات GTK، وشاشة الدخول وشاشة البداية وشاشة الإقلاع، والطرفية، والشفافية.
+- كل خيار هو tweak عادي في `data/appearance/*.toml` بحقول جديدة: `choice` (اختيار واحد من
+  المجموعة) و`desktops` (KDE فقط أو أي سطح مكتب) و`preview`.
+- إضافات المحرك: إجراءات جديدة `gsettings` و`keyfile` و`template`، وإشعار الجلسة عبر
+  `plasma-apply-*`، وبديل AUR للحزم الموجودة في CachyOS فقط، وعمليتان جديدتان للمساعد الجذري
+  (مزامنة SDDM، وسمة Plymouth).
+- كل تغيير يُسجَّل بقيمته القديمة، فيعمل التراجع، مع زر «العودة إلى إعدادات KDE الافتراضية».
+- على GNOME وغيره تظهر الأجزاء التي تعمل فقط (الخطوط، الأيقونات، المؤشر، أزرار GTK). وعلى
+  الأنظمة غير المبنية على Arch تظهر رسالة «غير مدعوم بعد».
+
+**المراحل:** نحو 18 يوم عمل. المرحلة M0 (يوم ونصف) تُصلح المشكلة فورًا على التثبيتات الجديدة:
+تثبيت الحزم المطلوبة، وإضافة مفاتيح Klassy الناقصة، وضبط مخطط الألوان، وفصل خط العربية
+وتوافق GTK كإعدادين مستقلين. بعدها تأتي مراحل المحرك والبيانات والواجهة والمعاينات وإعدادات
+النظام والاختبار في الآلة الافتراضية.
