@@ -855,6 +855,43 @@ Open: Konsole profile (M6); SDDM/Plymouth (M5); a `hinting` group (deferred); on
 KDE half of an "any" option is listed as skipped in the plan (harmless, the GSettings half
 applies); undo of a colour pick does not restart KDE Material You Colors (next login does).
 
+### 13.7 The Look UI and previews (M3–M4, as built)
+
+- **Where.** Wizard step `look` (between `system` and `desktop`; `studio::REVIEW` replaces the
+  old hard-coded index) and control-center page `center-look` ("Desktop look", after Tweaks).
+  Both are `apps/andalus-center/src/pages/look.rs`; strings in `strings_more/look.rs`.
+  `--page look|center-look` work with the usual `--lang/--size/--screenshot` hooks;
+  `ANDALUS_CENTER_LOOK_EXPAND=<group,…|all>` opens groups, `ANDALUS_CENTER_LOOK=<preset>[,<option>…]`
+  chooses on the Look step (screenshots of Review).
+- **Generic.** Sections, groups, options, presets and previews come from the data only
+  (`Ctx.look` + the tweaks); a group of a new section shows without code. Groups are hidden with
+  `look::shown(desktops, plasma6)` (a notice says how many); the Arabic font group comes first
+  in Arabic.
+- **Off the UI thread** (`lookdata::load`): `Look::current` per group (in parallel), `fc-list`,
+  the icon theme directories, cursor files (an own Xcursor reader, so pointers are drawn live),
+  `.colors` palettes, the journal (per-group Undo) and the decoded preview images.
+- **Wizard.** `Choices.look_preset` ("keep" unless `--preset andalus`) + `look_picks` (group →
+  option, only when it differs from what the preset or the PC gives) → `Profile.look` + tweak ids.
+  If a chosen bundle includes look options (Andalus desktop), a notice says that the picks
+  replace its parts.
+- **Control center.** Picking another option shows that group's Apply → `Profile { tweaks:
+  [option] }` → Review. A preset card → `Profile { look: Some(id) }` → Review. Undo: the newest run
+  whose journal entries touch the group's keys (`lookdata::group_keys`) and that is still in
+  effect; if that run changed only this group, Undo opens History's undo dialog for it, else a
+  History button. `config::merge_look` keeps one option per group in the remembered profile.
+- **Review.** A "Desktop look (n)" group: one expander per part ("Icons: Papirus", "Now: …",
+  what it needs), its settings inside; these actions are no longer repeated under "Your
+  settings".
+- **Previews** (`preview.rs`): font specimens (Pango attributes, the font itself), icon grids
+  (12 icons through a private `gtk::IconTheme`), cursors (Xcursor), a Cairo title bar for button
+  layouts, Klassy styles, decorations and title-bar heights (never mirrored; red close on hover),
+  swatches, a terminal / blur sample, a GTK window sample, and the preset cards' small screens.
+  What is not installed is shown from `data/appearance/previews/{fonts,icons,cursors}/*.webp`
+  (lossless, 2×; font images are ink on transparent and inverted in dark mode), made by
+  `scripts/render-look-previews.sh` in the VM (downloads + unpacks the packages into a temporary
+  root, no install; `andalus-center --render-previews <dir>` draws them with the same widgets;
+  `CREDITS.md` from the packages' `.PKGINFO`).
+
 ## 12. الخلاصة بالعربية
 
 **ما الناقص اليوم:**
