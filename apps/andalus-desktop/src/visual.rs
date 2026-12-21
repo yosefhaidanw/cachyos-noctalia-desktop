@@ -834,6 +834,8 @@ fn show(app: &gtk::Application, cfg: Cfg) {
         gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
     let view: Visual = glib::Object::new();
+    // the desktop's text is English and left to right, also when Andalus is in Arabic
+    view.set_direction(gtk::TextDirection::Ltr);
     {
         let c = rgb(app::accent_from_theme());
         let mut st = view.imp().st.borrow_mut();
@@ -1022,6 +1024,7 @@ pub fn render(id: &str, w: i32, h: i32, wall: PathBuf, out: PathBuf, what: &str)
     let what = what.to_string();
     app.connect_activate(move |app| {
         let view: Visual = glib::Object::new();
+        view.set_direction(gtk::TextDirection::Ltr);
         {
             let c = rgb(app::accent_from_theme());
             let mut st = view.imp().st.borrow_mut();

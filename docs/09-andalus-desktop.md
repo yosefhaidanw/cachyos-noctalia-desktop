@@ -497,6 +497,14 @@ song. Settings › General › *Side card on Horizon and Resonance*: as the layo
 the song / the system only / nothing (`settings.json` `side_card`). While idle the card is redrawn
 every 2 s (the rest of the surface stays still).
 
+The desktop's own text is always English, left to right, with Western digits: the side card, the
+Resonance clock and its date (`MONDAY · 21 DECEMBER` from fixed English names, not the session's
+`LC_TIME`). Andalus Center's language only changes the app windows (0.7.2 showed the card in
+Arabic when Andalus Center was set to Arabic). Noctalia's own widgets (the calendar, the Horizon
+clock plugin) format dates with the session locale: the calendar's top line is Noctalia's
+`[shell] date_format = "%A, %x"`, "Monday, 12/21/2026" with `en_US`; with a Malaysian `LC_TIME`
+`%x` already holds the weekday, so it reads "Isnin, Isnin 21 Dis 2026".
+
 **Liquid-glass clock** (`glassclock.rs`), after the iOS 26 lock-screen glass clock and the
 watchOS 26 Flow face; the digit change follows Fliqlo's idea that each minute is an event. It is
 Inter Display Bold at 330 px with tabular digits and its own round colon. The glyphs are a mask
