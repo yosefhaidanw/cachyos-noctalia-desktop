@@ -201,7 +201,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     ic.add_css_class("chg-hero-icon");
     ic.add_css_class(if ok { "ok" } else { "warn" });
     ic.set_valign(gtk::Align::Center);
-    let i = gtk::Image::from_icon_name(if ok { "studio-object-select-symbolic" } else { "studio-dialog-warning-symbolic" });
+    let i = gtk::Image::from_icon_name(if ok { "studio-object-select-symbolic" } else { "studio-exclamation-symbolic" });
     i.set_pixel_size(22);
     i.set_vexpand(true);
     // the icon fills its round tile; the tile itself never stretches the hero

@@ -1267,7 +1267,7 @@ pub fn facts(t: &Tweak) -> Option<gtk::Box> {
         }
     }
     if t.actions.iter().any(|a| matches!(a, andalus_core::tweaks::Action::RemoveOrphans)) {
-        b.append(&fact("studio-dialog-warning-symbolic", crate::i18n::tr("tw.irreversible"), None, true));
+        b.append(&fact("studio-status-attention-symbolic", crate::i18n::tr("tw.irreversible"), None, true));
     }
     b.first_child().is_some().then_some(b)
 }

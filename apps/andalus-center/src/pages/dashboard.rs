@@ -83,14 +83,22 @@ struct Check {
     act: Option<Act>,
     /// (title, subtitle) rows shown when the check is opened (the updates)
     details: Vec<(String, String)>,
+    /// an icon of its own instead of the level's (updates, restart), with its colour class
+    icon: Option<(&'static str, &'static str)>,
+    /// its place in the list when not the level's (see [`rank`])
+    prio: Option<u8>,
 }
 
 impl Check {
     fn new(level: Level, title: &str, sub: &str) -> Check {
-        Check { level: Some(level), title: title.into(), sub: sub.into(), act: None, details: vec![] }
+        Check { level: Some(level), title: title.into(), sub: sub.into(), act: None, details: vec![], icon: None, prio: None }
     }
     fn pending(title: &str) -> Check {
-        Check { level: None, title: title.into(), sub: String::new(), act: None, details: vec![] }
+        Check { level: None, title: title.into(), sub: String::new(), act: None, details: vec![], icon: None, prio: None }
+    }
+    fn icon(mut self, name: &'static str, class: &'static str) -> Check {
+        self.icon = Some((name, class));
+        self
     }
     fn act(mut self, a: Act) -> Check {
         self.act = Some(a);
@@ -98,16 +106,29 @@ impl Check {
     }
 }
 
-/// Problems first; then what is still being checked, notes, and what is fine.
+/// Problems first; then important updates, what is still being checked, notes, and what is fine.
 fn rank(l: Option<Level>) -> u8 {
     match l {
         Some(Level::Fail) => 0,
         Some(Level::Warn) => 1,
-        None => 2,
-        Some(Level::Info) => 3,
-        Some(Level::Ok) => 4,
+        None => 3,
+        Some(Level::Info) => 4,
+        Some(Level::Ok) => 5,
     }
 }
+
+/// Where a check goes in the list: its own place (important updates: 2) or its level's.
+fn place(c: &Check) -> u8 {
+    c.prio.unwrap_or_else(|| rank(c.level))
+}
+
+/// Ordinary updates (neutral), important ones (ink, their own icon), and the restart after a
+/// kernel update (the attention colour): the update rows' icons.
+const ICON_UPDATES: (&str, &str) = ("studio-update-symbolic", "level-info");
+const ICON_IMPORTANT: (&str, &str) = ("studio-update-important-symbolic", "level-notice");
+const ICON_RESTART: (&str, &str) = ("studio-system-reboot-symbolic", "level-warn");
+/// CachyOS's announcements (big changes are posted there first)
+const NEWS_URL: &str = "https://cachyos.org/blog/";
 
 struct Board {
     st: Weak<Studio>,
@@ -119,6 +140,8 @@ struct Board {
     storage: gtk::Box,
     /// "Last full update: 9 days ago", under the storage
     foot: gtk::Label,
+    /// the good-practice line under the checks, while updates are waiting
+    tip: gtk::Box,
     /// check id (fixed order within a rank) -> check
     checks: RefCell<BTreeMap<&'static str, Check>>,
     profile: Option<(Profile, String)>,
@@ -175,6 +198,8 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) -> Rc<Board> {
     let list = widgets::boxed_list();
     list.add_css_class("dash-checks");
     card.append(&list);
+    let tip = update_tip(st);
+    card.append(&tip);
     body.append(&card);
     let storage = gtk::Box::new(gtk::Orientation::Vertical, 14);
     let profile = crate::config::last_profile().map(|p| {
@@ -194,6 +219,7 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) -> Rc<Board> {
             f.set_visible(false);
             f
         },
+        tip,
         checks: RefCell::default(),
         profile,
         checked_at: RefCell::default(),
@@ -245,7 +271,7 @@ impl Board {
     fn render(self: &Rc<Self>) {
         let checks = self.checks.borrow();
         let mut v: Vec<&Check> = checks.values().collect();
-        v.sort_by_key(|c| rank(c.level));
+        v.sort_by_key(|c| place(c));
         let pending = v.iter().any(|c| c.level.is_none());
         let fails = v.iter().filter(|c| c.level == Some(Level::Fail)).count();
         let n = v.iter().filter(|c| matches!(c.level, Some(Level::Warn | Level::Fail))).count();
@@ -285,7 +311,18 @@ impl Board {
                 s.set_valign(gtk::Align::Center);
                 s.upcast()
             }
-            Some(l) => widgets::level_icon(l).upcast(),
+            Some(l) => match c.icon {
+                Some((name, class)) => {
+                    let i = widgets::level_icon(l);
+                    i.set_icon_name(Some(name));
+                    for k in ["level-ok", "level-warn", "level-fail", "level-info"] {
+                        i.remove_css_class(k);
+                    }
+                    i.add_css_class(class);
+                    i.upcast()
+                }
+                None => widgets::level_icon(l).upcast(),
+            },
         };
         let button = c.act.as_ref().and_then(|a| self.button(a));
         if c.details.is_empty() {
@@ -415,7 +452,7 @@ impl Board {
     }
 
     fn show_health(self: &Rc<Self>, h: &Health) {
-        self.set("2-restart", h.restart.as_ref().map(|k| Check::new(Level::Warn, tr("dash6.restart"), &trf("dash6.restart_d", &[&ltr(k)]))));
+        self.set("0-restart", h.restart.as_ref().map(|k| Check::new(Level::Warn, tr("dash6.restart"), &trf("dash6.restart_d", &[&ltr(k)])).icon(ICON_RESTART.0, ICON_RESTART.1)));
         let snap = match &h.snap {
             Snap::Last(date, desc) => {
                 let age = age_secs(date);
@@ -512,30 +549,137 @@ impl Board {
 
     fn show_updates(self: &Rc<Self>, at: &str, u: &Updates) {
         self.checked_at.replace(at.to_string());
+        let (imp, rest) = dashinfo::split_updates(&u.repo);
         let n = u.total();
-        let c = if n == 0 && u.failed {
-            Check::new(Level::Info, tr("dash6.upd_fail"), tr("dash6.upd_fail_d"))
-        } else if n == 0 {
-            Check::new(Level::Ok, tr("dash6.upd_none"), tr("dash6.upd_none_d"))
+        self.tip.set_visible(n > 0);
+        if n == 0 {
+            let c = if u.failed { Check::new(Level::Info, tr("dash6.upd_fail"), tr("dash6.upd_fail_d")) } else { Check::new(Level::Ok, tr("dash6.upd_none"), tr("dash6.upd_none_d")) };
+            self.set("1-updates", Some(c));
+            self.set("1-updates-imp", None);
+            self.render();
+            return;
+        }
+        // the important ones by name, with the Update button
+        if imp.is_empty() {
+            self.set("1-updates-imp", None);
         } else {
-            let src = match (u.repo.len(), u.aur.len()) {
+            let names = dashinfo::important_names(&imp);
+            let mut c = Check::new(Level::Info, &important_title(&names), tr("dash7.imp_d")).icon(ICON_IMPORTANT.0, ICON_IMPORTANT.1).act(Act::Update);
+            c.prio = Some(2);
+            c.details = details(imp.iter().map(|(_, p)| p), &[]);
+            self.set("1-updates-imp", Some(c));
+        }
+        // everything else, quietly: the repositories' and the AUR's
+        let others = rest.len() + u.aur.len();
+        if others == 0 {
+            self.set("1-updates", None);
+        } else {
+            let title = if imp.is_empty() { trn("dash6.updates", others, &[]) } else { trn("dash7.others", others, &[]) };
+            let src = match (rest.len(), u.aur.len()) {
                 (_, 0) => tr("dash6.upd_repo").to_string(),
                 (0, _) => tr("dash6.upd_aur").to_string(),
                 (r, a) => trf("dash6.upd_src", &[&r, &a]),
             };
-            let mut c = Check::new(Level::Warn, &trn("dash6.updates", n, &[]), &src).act(Act::Update);
-            const SHOWN: usize = 40;
-            let arrow = if crate::i18n::is_arabic() { "←" } else { "→" };
-            let all: Vec<_> = u.repo.iter().chain(&u.aur).collect();
-            c.details = all.iter().take(SHOWN).map(|p| (ltr(&p.name), format!("{} {arrow} {}", ltr(&p.old), ltr(&p.new)))).collect();
-            if all.len() > SHOWN {
-                c.details.push((trn("dash6.more", all.len() - SHOWN, &[]), String::new()));
+            let mut c = Check::new(Level::Info, &title, &src).icon(ICON_UPDATES.0, ICON_UPDATES.1);
+            if imp.is_empty() {
+                c = c.act(Act::Update);
             }
-            c
-        };
-        self.set("1-updates", Some(c));
+            c.details = details(rest.iter(), &u.aur);
+            self.set("1-updates", Some(c));
+        }
         self.render();
     }
+}
+
+/// The packages of an update row: name, "old → new" (AUR ones marked), at most 40.
+fn details<'a>(repo: impl Iterator<Item = &'a dashinfo::Update>, aur: &'a [dashinfo::Update]) -> Vec<(String, String)> {
+    const SHOWN: usize = 40;
+    let arrow = if crate::i18n::is_arabic() { "←" } else { "→" };
+    let all: Vec<(&dashinfo::Update, bool)> = repo.map(|p| (p, false)).chain(aur.iter().map(|p| (p, true))).collect();
+    let mut v: Vec<(String, String)> = all
+        .iter()
+        .take(SHOWN)
+        .map(|(p, is_aur)| {
+            let name = if *is_aur { format!("{} · AUR", p.name) } else { p.name.clone() };
+            (ltr(&name), format!("{} {arrow} {}", ltr(&p.old), ltr(&p.new)))
+        })
+        .collect();
+    if all.len() > SHOWN {
+        v.push((trn("dash6.more", all.len() - SHOWN, &[]), String::new()));
+    }
+    v
+}
+
+/// "Kernel 7.3.11 and Mesa are waiting"; three names at most, then "and 2 more".
+fn important_title(names: &[dashinfo::Name]) -> String {
+    use dashinfo::Name;
+    let word = |n: &Name| -> String {
+        match n {
+            Name::Kernel(v) => trf("dash7.kernel_v", &[&ltr(v)]),
+            Name::Nvidia => tr("dash7.nvidia").into(),
+            Name::Vulkan => tr("dash7.vulkan").into(),
+            Name::Keyrings => tr("dash7.keyrings").into(),
+            Name::Firmware => tr("dash7.firmware").into(),
+            Name::Microcode => tr("dash7.microcode").into(),
+            Name::Plain(p) => ltr(p),
+        }
+    };
+    let words: Vec<String> = names.iter().map(word).collect();
+    let (sep, and) = (tr("dash7.sep"), tr("dash7.and"));
+    let list = if words.len() > 3 {
+        format!("{} {}", words[..2].join(sep), trn("dash6.more", words.len() - 2, &[]))
+    } else {
+        match words.as_slice() {
+            [] => String::new(),
+            [a] => a.clone(),
+            [rest @ .., last] => format!("{}{and}{last}", rest.join(sep)),
+        }
+    };
+    let t = if names.len() == 1 && !matches!(names[0], Name::Keyrings | Name::Vulkan) { trf("dash7.imp_one", &[&list]) } else { trf("dash7.imp_many", &[&list]) };
+    // English starts with a capital ("Kernel 7.3.11 …"); a product name keeps its own ("systemd")
+    if matches!(names.first(), Some(Name::Plain(_))) {
+        return t;
+    }
+    let mut c = t.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => t,
+    }
+}
+
+/// One quiet line of good practice under the checks, while updates are waiting: how often, the
+/// news before big ones, a snapshot first.
+fn update_tip(st: &Rc<Studio>) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    b.add_css_class("dash-tip");
+    let i = gtk::Image::from_icon_name("studio-tip-symbolic");
+    i.set_pixel_size(16);
+    i.set_valign(gtk::Align::Center);
+    i.add_css_class("level-info");
+    b.append(&i);
+    let l = widgets::label(tr("dash7.tip"), &["dash-tip-text"]);
+    l.set_wrap(true);
+    l.set_hexpand(true);
+    l.set_valign(gtk::Align::Center);
+    b.append(&l);
+    let news = gtk::Button::with_label(tr("dash7.news"));
+    news.add_css_class("flat");
+    news.add_css_class("dash-tip-link");
+    news.set_valign(gtk::Align::Center);
+    news.set_tooltip_text(Some(NEWS_URL));
+    let w = Rc::downgrade(st);
+    news.connect_clicked(move |_| {
+        let Some(st) = w.upgrade() else { return };
+        let st2 = st.clone();
+        gtk::UriLauncher::new(NEWS_URL).launch(Some(&st.win), gio::Cancellable::NONE, move |r| {
+            if let Err(e) = r {
+                st2.toast(&e.to_string());
+            }
+        });
+    });
+    b.append(&news);
+    b.set_visible(false);
+    b
 }
 
 /// Seconds since a local "YYYY-MM-DD HH:MM:SS".
@@ -649,7 +793,8 @@ fn this_pc(ctx: &Rc<Ctx>, storage: &gtk::Box, foot: &gtk::Label) -> gtk::Box {
     head.append(&tile);
     let t = gtk::Box::new(gtk::Orientation::Vertical, 2);
     t.set_valign(gtk::Align::Center);
-    let name = if ctx.hostname.is_empty() { "—".to_string() } else { ctx.hostname.clone() };
+    // screenshots (ANDALUS_CENTER_FAKE_DASH) show no real machine name
+    let name = if dashinfo::fake() { "andalus-pc".to_string() } else if ctx.hostname.is_empty() { "—".to_string() } else { ctx.hostname.clone() };
     t.append(&widgets::label(&name, &["dash-pc-name"]));
     let sys = [ctx.sys.os_name.clone(), desktop_name(&ctx.sys.desktop)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
     t.append(&widgets::label(&sys, &["dash-k"]));
@@ -788,6 +933,23 @@ mod tests {
         let mut v = [Some(Level::Ok), None, Some(Level::Info), Some(Level::Fail), Some(Level::Warn)];
         v.sort_by_key(|l| rank(*l));
         assert_eq!(v, [Some(Level::Fail), Some(Level::Warn), None, Some(Level::Info), Some(Level::Ok)]);
+        // important updates: after problems, before what is still being checked
+        let mut imp = Check::new(Level::Info, "", "");
+        imp.prio = Some(2);
+        assert!(place(&imp) > rank(Some(Level::Warn)) && place(&imp) < rank(None));
+    }
+
+    #[test]
+    fn important_updates_in_words() {
+        use dashinfo::Name;
+        assert_eq!(important_title(&[Name::Kernel("7.3.11".into()), Name::Plain("Mesa".into())]), "Kernel 7.3.11 and Mesa are waiting");
+        assert_eq!(important_title(&[Name::Nvidia]), "NVIDIA driver is waiting");
+        assert_eq!(important_title(&[Name::Plain("systemd".into())]), "systemd is waiting");
+        assert_eq!(important_title(&[Name::Kernel("7.3.11".into()), Name::Plain("Mesa".into()), Name::Keyrings]), "Kernel 7.3.11, Mesa and package keyrings are waiting");
+        assert_eq!(
+            important_title(&[Name::Kernel("7.3.11".into()), Name::Plain("Mesa".into()), Name::Keyrings, Name::Firmware]),
+            "Kernel 7.3.11, Mesa and 2 more are waiting"
+        );
     }
 
     #[test]

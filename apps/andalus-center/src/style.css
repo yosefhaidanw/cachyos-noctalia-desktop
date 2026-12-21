@@ -299,3 +299,10 @@ button.preset-card.preset-keep { padding-top: 10px; padding-bottom: 10px; }
 /* the header bar's title fades in once the page heading has scrolled away */
 windowtitle { transition: opacity 150ms ease-out; }
 windowtitle.title-away { opacity: 0; }
+/* Easy Anti-Cheat: steps the Center runs (Run, then the command one click away) */
+.eac-run { margin-top: 2px; }
+.eac-run-why { color: var(--ink-3); font-size: var(--fs-meta); }
+.eac-cmd-expander > title { color: var(--ink-2); font-size: var(--fs-meta); }
+.eac-manual-text { color: var(--ink-3); font-size: var(--fs-meta); }
+.eac-run-item { font-size: var(--fs-meta); }
+.eac-run-now { font-weight: 500; }

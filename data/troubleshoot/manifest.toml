@@ -45,7 +45,7 @@ desc = { en = "Disk full, failed services, clock", ar = "قرص ممتلئ، خ�
 
 [[group]]
 id = "updates"
-icon = "studio-software-update-available-symbolic"
+icon = "studio-update-symbolic"
 name = { en = "Updates & Packages", ar = "التحديثات والحزم" }
 desc = { en = "Update errors, keys, mirrors", ar = "أخطاء التحديث، المفاتيح، المرايا" }
 
@@ -211,7 +211,7 @@ action = [
 [[tool]]
 id = "failed-units"
 group = "system"
-icon = "studio-dialog-warning-symbolic"
+icon = "studio-status-attention-symbolic"
 name = { en = "Failed services", ar = "خدمات متعطّلة" }
 desc = { en = "Services that did not start, in words", ar = "الخدمات التي لم تبدأ، بكلمات واضحة" }
 action = [

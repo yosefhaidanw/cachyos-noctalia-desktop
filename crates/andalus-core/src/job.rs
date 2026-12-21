@@ -71,6 +71,13 @@ pub enum RootOp {
     /// a troubleshooting fix: `bash <data>/troubleshoot/<tool>.sh <action>`, only an action the
     /// (root-owned) manifest marks `root` ([`crate::trouble`]); the script finds what to fix itself
     Troubleshoot { tool: String, action: String },
+    /// Easy Anti-Cheat: take out what `eac-setup` put on this PC ([`crate::eac::removal`]: its
+    /// packages, its files on the EFI system partition, its app-menu entry, the GRUB menu). The
+    /// helper finds all of it itself; it never touches firmware variables and refuses while the
+    /// "CachyOS EAC" firmware boot entry still exists.
+    EacRemove,
+    /// Easy Anti-Cheat: `eac-status` (cachyos-settings), a read-only check, its output as log lines
+    EacStatus,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -259,7 +266,7 @@ impl RootOp {
                     return bad("snapshot description", description);
                 }
             }
-            RootOp::Upgrade | RootOp::Drivers | RootOp::UfwEnable | RootOp::UfwDisable => {}
+            RootOp::Upgrade | RootOp::Drivers | RootOp::UfwEnable | RootOp::UfwDisable | RootOp::EacRemove | RootOp::EacStatus => {}
             RootOp::Install { packages } | RootOp::Remove { packages } => {
                 if packages.is_empty() || packages.len() > 500 {
                     return Err("package list is empty or too long".into());
@@ -432,6 +439,8 @@ impl RootOp {
                 (false, false) => t!("login_theme", "login screen: theme {}", theme),
             },
             RootOp::Troubleshoot { tool, action } => t!("op_troubleshoot", "troubleshoot {}: {}", tool, action),
+            RootOp::EacRemove => t!("op_eac_remove", "Easy Anti-Cheat: remove the EAC setup"),
+            RootOp::EacStatus => t!("op_eac_status", "Easy Anti-Cheat: check the setup (eac-status)"),
             RootOp::PlymouthTheme { theme } => t!("plymouth_theme", "boot splash: {} (rebuilds the boot image; takes a minute)", theme),
         }
     }

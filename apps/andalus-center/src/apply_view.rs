@@ -149,13 +149,13 @@ fn icon_stack(size: i32) -> gtk::Stack {
     let sp = adw::Spinner::new();
     sp.set_size_request(size.min(16), size.min(16));
     s.add_named(&sp, Some("running"));
-    let ok = gtk::Image::from_icon_name("studio-object-select-symbolic");
+    let ok = gtk::Image::from_icon_name("studio-status-ok-symbolic");
     ok.add_css_class("level-ok");
     s.add_named(&ok, Some("done"));
-    let sk = gtk::Image::from_icon_name("studio-object-select-symbolic");
+    let sk = gtk::Image::from_icon_name("studio-status-ok-symbolic");
     sk.add_css_class("dimmed");
     s.add_named(&sk, Some("skipped"));
-    let f = gtk::Image::from_icon_name("studio-dialog-error-symbolic");
+    let f = gtk::Image::from_icon_name("studio-status-problem-symbolic");
     f.add_css_class("level-fail");
     s.add_named(&f, Some("failed"));
     s.set_visible_child_name("pending");
@@ -258,7 +258,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
     // directly (`--page apply` / `--page done`); a real apply only ever comes from Review
     let synth = pending.is_none() && st.fake.is_some() && st.mode.get() == Mode::Wizard;
     if pending.is_none() && !synth {
-        let s = adw::StatusPage::builder().icon_name("studio-dialog-information-symbolic").title(tr("apply.nothing")).description(tr("apply.nothing_desc")).build();
+        let s = adw::StatusPage::builder().icon_name("studio-status-info-symbolic").title(tr("apply.nothing")).description(tr("apply.nothing_desc")).build();
         st.show_next(false);
         return s.upcast();
     }
@@ -362,7 +362,7 @@ impl ApplyView {
         let sp = adw::Spinner::new();
         sp.set_size_request(22, 22);
         state_icon.add_named(&sp, Some("running"));
-        for (name, icon, class) in [("ok", "studio-object-select-symbolic", "level-ok"), ("warn", "studio-dialog-warning-symbolic", "level-warn")] {
+        for (name, icon, class) in [("ok", "studio-status-ok-symbolic", "level-ok"), ("warn", "studio-status-attention-symbolic", "level-warn")] {
             let i = gtk::Image::from_icon_name(icon);
             i.set_pixel_size(24);
             i.add_css_class(class);
