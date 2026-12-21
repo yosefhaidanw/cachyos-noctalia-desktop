@@ -9,8 +9,9 @@ full-screen overlay with slanted image cards, in the style of the
 "wallpaper carousel" pickers in other Wayland setups. It does three jobs:
 
 - **Wallpapers.** You browse `~/Pictures/Wallpapers` as a carousel or a grid. Behind the cards is
-  your desktop's current wallpaper, softly blurred and dimmed, like a frosted pane over your own
-  desktop. Filters: colour, favourites, folder and search. Hold **P** to see the
+  a **live preview**: it opens on your desktop's current wallpaper, softly blurred and dimmed, like
+  a frosted pane over your own desktop, and follows the focused wallpaper as you move left and
+  right. **Esc** (or a click outside) closes without changing anything. Filters: colour, favourites, folder and search. Hold **P** to see the
   focused wallpaper full screen. **Enter** makes the card grow into the wallpaper (its slant
   straightens as it fills the screen). Applying goes through Noctalia, so the whole colour theme
   follows it.
@@ -153,6 +154,9 @@ andalus-desktop --daemon                  start resident without showing (system
                                          automatic changes)
 andalus-desktop --quit                    stop the resident instance
 andalus-desktop render-backdrop <img> <out.png>   render the picker backdrop offscreen (for checking)
+andalus-desktop render-visual <layout> <W>x<H> <wallpaper> <out.png> [music|video|idle]
+                                         a layout's own visual (clock, lines, side card) with a
+                                         demo signal, as a transparent PNG (also headless)
 andalus-desktop render-ui <wallpapers|layouts|bars> <W>x<H> <out.png>
                                          the picker at a screen size, drawn into a PNG (a plain
                                          window; run it in a headless compositor, e.g.
@@ -167,11 +171,11 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | id | Name | Widgets |
 |---|---|---|
 | `clean` | Canvas (default) | No widgets: just the wallpaper. |
-| `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). A symmetric bottom row with both cards in the corners (as in Vantage): the media card (left), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
+| `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). A symmetric bottom row with both cards in the corners (as in Vantage): the **side card** (left, see *Side card* below; up to 0.7.0 a media-player widget that also showed videos), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
 | `lockscreen` | Vantage | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar in the bottom-right corner and the media card mirrored in the bottom-left one (same size, hidden when nothing plays). |
 | `clearclock` | Script | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
 | `stretched` | Signature | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
-| `music` | Resonance | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. No plugins. |
+| `music` | Resonance | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. A **side card** bottom left (*Side card* below): the system at a glance, the song while music plays (then the centred title is left out). No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
 | `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. Plugin `yahya637/process-monitor` (top apps by CPU/RAM/GPU). |
 
@@ -379,7 +383,17 @@ Space applies with the normal effect and keeps the picker open.
 
 **Picker backdrop and peek** (`stage.rs`):
 
-- **Backdrop:** on the Wallpapers tab, the wallpaper that is on the desktop now; on the Layouts
+- **Live preview (Wallpapers tab):** the backdrop opens on the wallpaper that is on the desktop
+  now and then follows the focused card: after a 150 ms pause (fast scrolling does not cross-fade
+  through every card), from the card's thumbnail, with the two neighbours on each side decoded
+  ahead. Only the picker's own backdrop changes. The real wallpaper, Noctalia's colour theme
+  (Material You), the lock screen and the history change on **Enter**/**Space** only, so **Esc**,
+  a click outside, closing it from the shortcut, or a crash leave the desktop exactly as it was:
+  there is nothing to restore. (Switching Plasma's real wallpaper per card was not done: the
+  picker covers the screen, so it would not be seen, and every switch would make Plasma decode and
+  cross-fade a full image and Noctalia re-theme.) The preview is never saved as the persisted
+  "last desktop backdrop".
+- **Backdrop:** on the Wallpapers tab, the focused wallpaper (above); on the Layouts
   and Taskbars tabs, the focused card. The picture is shrunk to 320x180, blurred on a worker thread
   (sigma 6, so it stays recognisable), scaled up by the GPU and cross-faded over 0.32 s when it
   changes. It is dimmed by its own brightness (a near-black layer of 12-55 %: bright pictures
@@ -458,6 +472,31 @@ spectrum bars) or a table that starts from one of them and overrides parts (desi
 2560x1440 canvas): `visual = { style = "bars", y = 1250, width = 1000, amplitude = 210 }`.
 Also: `aura`, `title`, `clock`, `bars` (true/false), `lines`, `cx`, `clock_y`.
 
+**Side card** (`card.rs`, `sysstat.rs`). Horizon and Resonance have a card in the bottom-left
+corner, drawn by Andalus Studio on the layout's visual surface (`visual = { …, card = "music" }`;
+`card_style`, `card_cx`, `card_cy`, `card_w`, `card_h` in design units). It replaces Horizon's
+media-player widget, which showed whatever played, a YouTube video included. Community rices
+(Plasma, Rainmeter, Noctalia) fill such a corner with weather, an agenda, system stats or a
+now-playing card. Weather needs a location (Noctalia's `[location]` is empty here, and auto-locate
+asks a web service), the calendar has no event source, so the card shows what is always there:
+
+- **System** (`card = "system"`): CPU, GPU and memory load, CPU and GPU temperature, uptime. Read
+  from `/proc/stat`, `/proc/meminfo`, `/sys/class/drm/card*/device/gpu_busy_percent` and the
+  hwmon sensors (`k10temp`/`zenpower`/`coretemp`, `amdgpu`) every 2 s; nothing is run or sent.
+- **Music** (`card = "music"`, the default of both layouts): the system card, and while **music**
+  plays the song instead: album art (local files only, as for the aura), title, artist, progress.
+  Music = a music player, or a music site in a browser (YouTube Music, Spotify, SoundCloud,
+  Deezer, Apple Music, Tidal, Bandcamp); a plain YouTube tab or a film in mpv/VLC is not
+  (`mpris::looks_like_music`). The two cross-fade over 0.6 s.
+
+Looks: **calm** (Horizon) is a glass card like Noctalia's calendar on the other side (the theme's
+surface colour at 58 %, radius 24, Inter Display, thin accent meters). **eq** (Resonance) is smoked
+glass with level bars standing like a spectrum in the album colour, the serif italic title, a small
+live spectrum and the progress; Resonance leaves its centred title out while the card shows the
+song. Settings › General › *Side card on Horizon and Resonance*: as the layout does / the system and
+the song / the system only / nothing (`settings.json` `side_card`). While idle the card is redrawn
+every 2 s (the rest of the surface stays still).
+
 **Liquid-glass clock** (`glassclock.rs`), after the iOS 26 lock-screen glass clock and the
 watchOS 26 Flow face; the digit change follows Fliqlo's idea that each minute is an event. It is
 Inter Display Bold at 330 px with tabular digits and its own round colon. The glyphs are a mask
@@ -486,11 +525,11 @@ forwarded to the resident process and toggles it.
 | Preset | Look |
 |---|---|
 | **Glass Pill** | the default: a floating glass pill at the bottom, capsules grouped by role (launcher + wallpapers + CPU · media · apps · tray · keyboard/network/bluetooth/volume · clock · control center); hides until the pointer reaches the edge |
-| **Islands** | an invisible 44 px top bar holding content-sized glass islands: tools and performance (launcher, wallpapers, CPU, media) · apps · status (tray, keyboard, network, bluetooth, volume, notifications) · an accent pill with the clock and control center. Clicks between the islands reach the windows below |
+| **Islands** | an invisible 44 px bar along the bottom (up to 0.7.0: the top) holding content-sized glass islands: tools and performance (launcher, wallpapers, CPU, media) · apps · status (tray, keyboard, network, bluetooth, volume, notifications) · an accent pill with the clock and control center. Clicks between the islands reach the windows below |
 | **Centered** | Windows 11: a flat full-width 48 px bar at the bottom; CPU + media on the left, start + apps in the middle, two-line clock on the right |
-| **Cupertino** | macOS: a 32 px translucent menu bar on top (start, the focused app, status, clock) and Noctalia's magnifying dock at the bottom |
+| **Cupertino** | macOS: a 32 px translucent menu bar on top (start, the focused app, status, clock) and Noctalia's magnifying dock at the bottom, always shown, with your pinned apps and the open ones (dots under running apps) |
 | **Minimal** | a 30 px solid strip on top: workspaces, the time, a few status icons |
-| **Side Rail** | a floating vertical glass rail on the left edge; hides until needed |
+| **Side Rail** | a floating vertical glass rail on the left or right edge (taskbar settings › Side Rail edge); hides until needed |
 
 **Taskbar settings** (gear → Taskbar, EN/AR): how the taskbar behaves, the same for every style
 (before, each style decided: Glass Pill and Side Rail hid themselves, the others never did). Each
@@ -511,6 +550,22 @@ supports (its `bar` schema):
 | Shape: floating (away from the edge) / attached to the edge | `margin_edge`, `margin_ends`, `radius` |
 | Background: solid / 85 / 70 / 50 % | `background_opacity` (Islands keeps its invisible bar) |
 | Screens: every screen / the main screen only | `[bar.<name>.monitor."<connector>"] enabled = false` |
+| Side Rail edge: left (default) / right (only the Side Rail style; a Position choice wins) | `position` of `[bar.rail]` |
+
+**Cupertino's dock** (fixed after 0.7.0). It did not show reliably and never showed pinned apps:
+
+- the preset had the dock on `auto_hide = true`, so it hid and only came back when the pointer was
+  held at the very bottom edge (`auto_hide_reveal_delay_ms`), and with windows open it looked
+  missing;
+- Noctalia keeps the dock's pinned list (`[dock] pinned`, desktop entry ids) apart from the
+  taskbar's (`[widget.taskbar] pinned`, which Noctalia saves in `~/.local/state/noctalia/settings.toml`),
+  and the dock's starts empty.
+
+Now the dock stays on screen (`auto_hide = false`, `reserve_space = true`, `show_running = true`;
+the "When windows are open" setting still applies to it), and applying the preset copies the
+taskbar's pinned apps (state file first, else the config) into `[dock] pinned`. Pins made on the
+dock itself are saved by Noctalia in its state file, which wins over the config. Checked in the
+VM: pinned (Thunar, Dolphin, Brave) and open apps (Kate, Ghostty, with dots).
 
 A hidden taskbar comes back when the pointer touches its edge (Noctalia's own reveal). Every
 combination of the six styles was checked with `noctalia config validate`.
