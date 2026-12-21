@@ -148,7 +148,10 @@ its gaming apps and settings (Gaming), its system settings (System), the full An
 ### The Apply page
 
 - At the top: step *n* of *m*, the percentage, the time taken so far and a rough time left.
-- A strip of phases: Snapshot, System update, Packages, AUR, Replaced apps, Settings, Desktop.
+- A strip of phases: Snapshot, System update, Packages, AUR, Web apps, Replaced apps, Settings,
+  Desktop. Web apps are made after the AUR builds and shown there (they used to be listed under
+  Packages). The system settings that need root run in the first password step, before the AUR
+  builds, but are shown under Settings.
 - Apps are only removed once what replaces them is installed. If the system update, the
   package installation or the Flatpak installation fails, nothing is removed. An app that an AUR
   build or a web app replaces (the "Replaced apps" phase) is removed after that build, in a second

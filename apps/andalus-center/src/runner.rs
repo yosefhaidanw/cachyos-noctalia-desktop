@@ -29,13 +29,15 @@ pub enum Phase {
     Update,
     Packages,
     Aur,
+    /// web-app launchers: made after the AUR builds, so the strip shows them where they run
+    Web,
     /// apps an AUR build or a web app replaces: removed once those are installed
     Replaced,
     Settings,
     Desktop,
 }
 
-pub const PHASES: &[Phase] = &[Phase::Snapshot, Phase::Update, Phase::Packages, Phase::Aur, Phase::Replaced, Phase::Settings, Phase::Desktop];
+pub const PHASES: &[Phase] = &[Phase::Snapshot, Phase::Update, Phase::Packages, Phase::Aur, Phase::Web, Phase::Replaced, Phase::Settings, Phase::Desktop];
 
 #[derive(Debug, Clone)]
 pub struct StepInfo {
@@ -175,7 +177,7 @@ impl Task {
                     });
                 }
                 for (id, name, url) in &work.webapps {
-                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Packages, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2 });
+                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Web, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2 });
                 }
                 if !work.late.is_empty() {
                     let pk: Vec<&str> = work.late.iter().map(|l| l.package.as_str()).collect();

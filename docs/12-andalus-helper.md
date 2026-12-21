@@ -119,7 +119,7 @@ lock, the full data-tree check, and catalog id/name checks on the user side.
    3. one pacman transaction;
    4. Flatpak;
    5. removals (skipped when 2, 3 or 4 failed), except those that wait for an AUR build or a web
-      app (step 5 below);
+      app (step 4 below);
    6. drivers;
    7. root tweak actions.
 2. **AUR:** `paru -S --needed --noprovides --sudoloop …` in a terminal window, interactive, so
