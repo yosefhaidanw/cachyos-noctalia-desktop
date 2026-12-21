@@ -159,12 +159,41 @@ pub fn current_wallpaper() -> Option<String> {
             }
         }
     }
-    // without Noctalia: the last one we set, else Plasma's own setting
+    // Noctalia not answering (not running, busy, or not installed): the last one we set, what
+    // Noctalia saved, else Plasma's own setting
     let mine = std::fs::read_to_string(crate::paths::state_dir().join("wallpaper")).ok().map(|s| s.trim().to_string());
-    if let Some(s) = mine.filter(|s| Path::new(s).exists()) {
+    if let Some(s) = mine.filter(|s| Path::new(s).is_file()) {
         return Some(s);
     }
+    if let Some(p) = noctalia_saved_wallpaper() {
+        return Some(p.to_string_lossy().to_string());
+    }
     plasma_wallpaper().map(|p| p.to_string_lossy().to_string())
+}
+
+/// The wallpaper in Noctalia's own files: ~/.local/state/noctalia/settings.toml (`[wallpaper.last]`,
+/// then a monitor's), else `[wallpaper.default]` of ~/.config/noctalia/config.toml.
+pub fn noctalia_saved_wallpaper() -> Option<std::path::PathBuf> {
+    saved_wallpaper_in(&crate::paths::noctalia_settings(), &config_home().join("noctalia/config.toml"))
+}
+
+fn saved_wallpaper_in(settings: &Path, config: &Path) -> Option<std::path::PathBuf> {
+    let read = |f: &Path| std::fs::read_to_string(f).ok().and_then(|t| t.parse::<toml::Table>().ok());
+    let path_of = |v: Option<&toml::Value>| v.and_then(|t| t.get("path")).and_then(|p| p.as_str()).map(std::path::PathBuf::from);
+    let mut found = vec![];
+    if let Some(t) = read(settings) {
+        if let Some(w) = t.get("wallpaper") {
+            found.push(path_of(w.get("last")));
+            if let Some(m) = w.get("monitors").and_then(|m| m.as_table()) {
+                found.extend(m.values().map(|v| path_of(Some(v))));
+            }
+            found.push(path_of(w.get("default")));
+        }
+    }
+    if let Some(t) = read(config) {
+        found.push(path_of(t.get("wallpaper").and_then(|w| w.get("default"))));
+    }
+    found.into_iter().flatten().find(|p| p.is_file())
 }
 
 fn config_home() -> std::path::PathBuf {
@@ -271,6 +300,21 @@ mod tests {
         assert_eq!(pick_package_image(&v(&["1920x1080.jpg", "3840x2160.jpg", "1080x1920.jpg"])).as_deref(), Some("1920x1080.jpg"), "the one nearest 2560 wide");
         assert_eq!(pick_package_image(&v(&["3840x2180.png"])).as_deref(), Some("3840x2180.png"));
         assert_eq!(pick_package_image(&v(&["readme.txt"])), None);
+    }
+
+    #[test]
+    fn noctalia_files_give_the_wallpaper() {
+        let d = std::env::temp_dir().join(format!("andalus-noct-{}", std::process::id()));
+        let pic = d.join("pic.jpg");
+        std::fs::create_dir_all(d.join("state/noctalia")).unwrap();
+        std::fs::write(&pic, b"x").unwrap();
+        std::fs::write(
+            d.join("state/noctalia/settings.toml"),
+            format!("[wallpaper]\nfill_mode = \"center\"\n[wallpaper.last]\npath = \"{}\"\n[wallpaper.monitors.DP-3]\npath = \"/nope.jpg\"\n", pic.display()),
+        )
+        .unwrap();
+        assert_eq!(saved_wallpaper_in(&d.join("state/noctalia/settings.toml"), &d.join("none.toml")), Some(pic));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

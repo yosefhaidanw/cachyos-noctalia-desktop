@@ -365,6 +365,11 @@ fn ensure_css() {
 
 /// Change the wallpaper to `new` with an animated transition, then call `done`.
 /// Falls back to a plain change when transitions are off, the screen is locked, or decoding fails.
+/// A transition is on screen.
+pub fn busy() -> bool {
+    RUNNING.with(|r| r.borrow().is_some())
+}
+
 pub fn play(app: &gtk::Application, new: PathBuf, done: impl FnOnce() + 'static) {
     let st = settings::load();
     settings::touch("wall");

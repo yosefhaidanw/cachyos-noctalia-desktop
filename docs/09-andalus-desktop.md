@@ -38,10 +38,11 @@ wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the
 
 | Key / entry | Action |
 |---|---|
-| **Win+Alt+W** | open on the wallpapers (again = close) |
-| **Win+Alt+L** | open on the desktop layouts (again = close) |
-| **Win+Alt+B** | open on the taskbars (again = close) |
+| **Win+Alt+W** | open on the wallpapers (again = close; open on another tab = switch to it) |
+| **Win+Alt+L** | open on the desktop layouts (same) |
+| **Win+Alt+B** | open on the taskbars (same) |
 | 1 / 2 / 3 | switch tab: wallpapers / layouts / taskbars |
+| **?** / F1 / keyboard button | the shortcuts card (also shown the first time the picker opens) |
 | Launcher → **Andalus Studio** | same; right-click: Wallpapers / Desktop layouts / Random wallpaper |
 | ← → (h l), wheel, hover | move between cards |
 | ↑ ↓ (j k) | rows, in grid view |
@@ -68,7 +69,14 @@ Toolbar, left to right:
 - Grid toggle.
 - Search.
 - Position counter.
-- **Settings** (gear, or `s`):
+- **Keyboard shortcuts** (keyboard icon, `?` or F1): a card with the three global shortcuts and
+  the picker's keys, in English or Arabic (the language chosen in Andalus Center, else the
+  session's). Shown by itself the first time the picker opens, until "Don't show this again" is
+  left ticked (`~/.local/state/andalus-desktop/shortcuts-card-seen`). When a shortcut does not
+  work yet, or KDE uses the key for something else (Win+Alt+L is "Switch to Last-Used Keyboard
+  Layout" on a fresh KDE), the card says so; for a taken key it offers **Use it for Andalus
+  Studio**, which frees the key and gives it to the launcher.
+- **Settings** (gear, or `s`), two pages; the Taskbars tab opens the Taskbar page:
   - **Wallpaper transition:** Random (a different effect each time, never the same twice in a
     row) or one fixed effect, or Off (Plasma's plain fade).
   - **Speed:** Quick, Normal, Slow or Very slow (0.8 to 2.6 s).
@@ -104,6 +112,31 @@ The caption under the cards shows:
 Win+Alt+L used to be KDE's "Switch to Last-Used Keyboard Layout". With exactly two keyboard
 layouts (us, ara) that is the same as **Win+Space**, so `apply-shortcuts.py` clears it.
 
+### How the shortcuts stay working (`src/shortcuts.rs`)
+
+The keys belong to the launchers `andalus-desktop-{wallpapers,layouts,bars}.desktop`
+(`X-KDE-Shortcuts`); KDE's kglobalaccel (inside KWin) builds a component from each and runs the
+launcher on the key. On a running session this breaks in two ways, both seen on real machines:
+
+- kglobalaccel keeps the launcher's *file path*. Replacing a copy in `~/.local/share/applications`
+  by the package's (the Andalus Studio task does) leaves the component pointing at a deleted file:
+  the key is caught and nothing opens (KWin logs `Error opening service …`), or the component is
+  inactive, until the next login. Registering the shortcut over D-Bus before KDE built the
+  component (`doRegister`) makes a plain component that never starts the launcher.
+- a key held by another action (see above) leaves the launcher without a key.
+
+The resident instance checks the three at start (`andalus-desktop shortcuts` shows the same) and
+rebuilds a broken component: it unregisters it, then makes KDE's application database change twice
+(a short-lived copy of the launcher in `~/.local/share/applications`, then without it), which is
+when kglobalaccel drops old components and builds new ones. A key the user set in System Settings
+is kept. A key taken by another action is never taken silently: the shortcuts card asks (or
+`andalus-desktop shortcuts claim`). keyd's `leftmeta = overload(meta, macro(leftmeta+s))` does not
+interfere: a Win held with other keys is a plain Meta (checked in the test VM).
+
+The resident instance also restarts itself (same process, so systemd keeps tracking it) once a
+package update replaced its program file, as soon as the picker is closed: before, an update only
+took effect at the next login, so an old copy kept running with old bugs.
+
 ## CLI
 
 ```text
@@ -113,6 +146,8 @@ andalus-desktop bar list|current|next|prev|show [id]
 andalus-desktop bar set <id> [--dry-run]   switch the taskbar (--dry-run prints the config)
 andalus-desktop wall set <path> | random [--filtered] | current   (with the transition)
 andalus-desktop index                     build thumbnails + colour index now
+andalus-desktop shortcuts [check|repair|claim]   the three global shortcuts: state, rebuild a
+                                         broken one, take a key another action holds
 andalus-desktop wallpapers --settings     open with the settings popover
 andalus-desktop --daemon                  start resident without showing (systemd unit; runs the
                                          automatic changes)
@@ -457,6 +492,29 @@ forwarded to the resident process and toggles it.
 | **Minimal** | a 30 px solid strip on top: workspaces, the time, a few status icons |
 | **Side Rail** | a floating vertical glass rail on the left edge; hides until needed |
 
+**Taskbar settings** (gear → Taskbar, EN/AR): how the taskbar behaves, the same for every style
+(before, each style decided: Glass Pill and Side Rail hid themselves, the others never did). Each
+choice starts at "As the taskbar style does" (nothing changes); a change is saved in
+`settings.json` (`taskbar`) and the taskbar in use is re-applied at once. Only what Noctalia 5.8
+supports (its `bar` schema):
+
+| Setting | Noctalia keys |
+|---|---|
+| When windows are open: always visible / hide while windows are open (shown on an empty desktop) / always hide until needed | `auto_hide`, `smart_auto_hide` (bar and dock) |
+| Room for windows (visible bar): windows stop at it / go under it | `reserve_space` |
+| Hiding: at once / after a moment / after a second | `auto_hide_delay_ms` |
+| Make room for it only while it is shown | `auto_hide_reserve_space` |
+| Show it for a moment when switching desktops | `show_on_workspace_switch` |
+| Keep it above full-screen apps | `layer = "overlay"` |
+| Position: bottom / top / left / right | `position` |
+| Size: compact / large | `scale` × 0.88 / 1.15 |
+| Shape: floating (away from the edge) / attached to the edge | `margin_edge`, `margin_ends`, `radius` |
+| Background: solid / 85 / 70 / 50 % | `background_opacity` (Islands keeps its invisible bar) |
+| Screens: every screen / the main screen only | `[bar.<name>.monitor."<connector>"] enabled = false` |
+
+A hidden taskbar comes back when the pointer touches its edge (Noctalia's own reveal). Every
+combination of the six styles was checked with `noctalia config validate`.
+
 How switching works (`src/bars.rs`):
 
 - Only the bar part of `~/.config/noctalia/config.toml` changes: every `[bar…]` table, the
@@ -476,7 +534,8 @@ How switching works (`src/bars.rs`):
   and shadows.
 - The cards: each preset's bar layer (`bar-overlays/<id>.png`, captured on an empty desktop with
   auto-hide off and without the media and window-title widgets) drawn over the current
-  wallpaper, shown as a framed screen inside the card so the edges are not cut off.
+  wallpaper. The Taskbars tab draws upright, rounded 16:9 cards (not slanted), each a whole
+  miniature screen, so a bar is seen where it really sits.
   Re-capture: `python3 scripts/capture-layout-previews.py --bars --repo` (about 50 s; windows are
   minimized and the wallpaper flashes black/white, then everything is restored).
 

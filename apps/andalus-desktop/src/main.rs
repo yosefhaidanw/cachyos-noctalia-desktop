@@ -1,10 +1,11 @@
 //! Andalus Studio — slanted-card wallpaper carousel, desktop layouts and taskbar presets for
 //! KDE Plasma + Noctalia. Internal id and binary: andalus-desktop (its 0.3 build was the binary andalus-studio; 0.4-0.5 showed the name "Andalus Desktop").
 //!
-//!   andalus-desktop [wallpapers|layouts|bars] open the overlay (same command again closes it)
+//!   andalus-desktop [wallpapers|layouts|bars] open the overlay on that page (the same page again closes it)
 //!   andalus-desktop layout next|prev|set <id>|list|current
 //!   andalus-desktop bar next|prev|set <id>|list|current|show [id]   (Noctalia taskbar presets)
 //!   andalus-desktop wall set <path> | random [--filtered] | current   (animated transition)
+//!   andalus-desktop shortcuts [check|repair|claim]   the three global shortcuts (Win+Alt+W/L/B)
 //!   andalus-desktop index                     build thumbnails + colour index now
 //!   andalus-desktop --daemon                  start resident without showing (autostart)
 //!   andalus-desktop --quit                    stop the resident instance
@@ -12,15 +13,18 @@ mod app;
 mod audio;
 mod carousel;
 mod glassclock;
+mod i18n;
 mod layouts;
 mod mpris;
 mod library;
 mod noctalia;
+mod panels;
 mod paths;
 mod auto;
 mod bars;
 mod preview;
 mod settings;
+mod shortcuts;
 mod stage;
 mod transition;
 mod visual;
@@ -57,6 +61,7 @@ fn main() -> ExitCode {
         Some("layout") => layouts::cli(&args[1..]),
         Some("bar") => bars::cli(&args[1..]),
         Some("wall") => wall(&args[1..]),
+        Some("shortcuts") => shortcuts::cli(&args[1..]),
         Some("index") => {
             let n = library::refresh().len();
             println!("{n} wallpapers indexed");

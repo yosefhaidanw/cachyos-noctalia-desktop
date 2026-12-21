@@ -119,8 +119,144 @@ fn has_dock(toml: &str) -> bool {
     toml.lines().filter_map(header).any(|h| h == "dock")
 }
 
+/// Set `key = value` in the table `[name]` of a TOML text (line based: the presets are plain).
+/// The key's line is replaced, else added right after the header. No-op without the table.
+fn set_key(text: &str, name: &str, key: &str, value: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(h) = lines.iter().position(|l| header(l).as_deref() == Some(name) && !l.trim_start().starts_with("[[")) else {
+        return text.to_string();
+    };
+    let end = lines[h + 1..].iter().position(|l| header(l).is_some()).map_or(lines.len(), |e| h + 1 + e);
+    let is_key = |l: &str| {
+        let t = l.trim_start();
+        t.strip_prefix(key).is_some_and(|r| r.trim_start().starts_with('='))
+    };
+    let line = format!("{key} = {value}");
+    let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+    match (h + 1..end).find(|i| is_key(lines[*i])) {
+        Some(i) => out[i] = line,
+        None => out.insert(h + 1, line),
+    }
+    out.join("\n")
+}
+
+/// A number of `[name]`'s `key` in a TOML text.
+fn get_num(text: &str, name: &str, key: &str) -> Option<f64> {
+    let t: toml::Table = text.parse().ok()?;
+    let mut v = toml::Value::Table(t);
+    for part in name.split('.') {
+        v = v.get(part)?.clone();
+    }
+    match v.get(key)? {
+        toml::Value::Float(f) => Some(*f),
+        toml::Value::Integer(i) => Some(*i as f64),
+        _ => None,
+    }
+}
+
+/// The preset's TOML with the taskbar settings (settings.rs `Taskbar`) applied to its bar (and
+/// its dock): the same behaviour whichever style is chosen. `others`: connectors of the screens
+/// other than the first (for "primary screen only").
+pub fn tune(body: &str, p: &Preset, t: &crate::settings::Taskbar, others: &[String]) -> String {
+    let mut s = body.to_string();
+    if p.bar.is_empty() {
+        return s;
+    }
+    let bar = format!("bar.{}", p.bar);
+    let dock = has_dock(body).then_some("dock");
+    let tables: Vec<&str> = std::iter::once(bar.as_str()).chain(dock).collect();
+    let fl = |x: f64| format!("{:.2}", x);
+    for name in &tables {
+        let hides = match t.visibility.as_str() {
+            "always" => {
+                s = set_key(&s, name, "auto_hide", "false");
+                s = set_key(&s, name, "smart_auto_hide", "false");
+                if *name == bar {
+                    s = set_key(&s, name, "reserve_space", if t.space == "overlap" { "false" } else { "true" });
+                }
+                false
+            }
+            v @ ("smart" | "auto") => {
+                s = set_key(&s, name, "auto_hide", if v == "auto" { "true" } else { "false" });
+                s = set_key(&s, name, "smart_auto_hide", if v == "smart" { "true" } else { "false" });
+                s = set_key(&s, name, "reserve_space", "false");
+                if *name == bar {
+                    s = set_key(&s, name, "auto_hide_reserve_space", if t.reserve_while_shown { "true" } else { "false" });
+                }
+                true
+            }
+            _ => {
+                if t.space == "overlap" || t.space == "reserve" {
+                    let auto = body.lines().any(|l| l.trim_start().starts_with("auto_hide = true"));
+                    if !auto && *name == bar {
+                        s = set_key(&s, name, "reserve_space", if t.space == "overlap" { "false" } else { "true" });
+                    }
+                }
+                true
+            }
+        };
+        if hides {
+            // (the dock has no hide delay, only a reveal delay: left as the style has it)
+            if let (Some(ms), true) = (t.delay_ms, *name == bar) {
+                s = set_key(&s, name, "auto_hide_delay_ms", &ms.min(600_000).to_string());
+            }
+            if *name == bar && !t.show_on_workspace_switch {
+                s = set_key(&s, name, "show_on_workspace_switch", "false");
+            }
+        }
+        if t.above_fullscreen {
+            s = set_key(&s, name, "layer", "\"overlay\"");
+        }
+    }
+    if matches!(t.position.as_str(), "top" | "bottom" | "left" | "right") {
+        s = set_key(&s, &bar, "position", &format!("\"{}\"", t.position));
+    }
+    let scale = get_num(body, &bar, "scale").unwrap_or(1.0);
+    match t.size.as_str() {
+        "compact" => s = set_key(&s, &bar, "scale", &fl((scale * 0.88).clamp(0.5, 4.0))),
+        "large" => s = set_key(&s, &bar, "scale", &fl((scale * 1.15).clamp(0.5, 4.0))),
+        _ => {}
+    }
+    match t.shape.as_str() {
+        "floating" => {
+            let m = get_num(body, &bar, "margin_edge").unwrap_or(0.0).max(10.0);
+            let r = get_num(body, &bar, "radius").unwrap_or(0.0).max(16.0);
+            s = set_key(&s, &bar, "margin_edge", &(m as i64).to_string());
+            s = set_key(&s, &bar, "radius", &(r as i64).to_string());
+            if get_num(body, &bar, "margin_ends").unwrap_or(0.0) == 0.0 {
+                s = set_key(&s, &bar, "margin_ends", "1");
+            }
+        }
+        "attached" => {
+            s = set_key(&s, &bar, "margin_edge", "0");
+            s = set_key(&s, &bar, "margin_ends", "0");
+            s = set_key(&s, &bar, "radius", "0");
+        }
+        _ => {}
+    }
+    // a style with an invisible bar (Islands: only its capsules show) keeps it invisible
+    if let Some(o) = t.opacity {
+        if get_num(body, &bar, "background_opacity").unwrap_or(1.0) > 0.0 {
+            s = set_key(&s, &bar, "background_opacity", &fl(o.clamp(0.0, 1.0) as f64));
+        }
+    }
+    if t.screens == "primary" {
+        for c in others {
+            for name in &tables {
+                s.push_str(&format!("\n\n[{name}.monitor.\"{c}\"]\nenabled = false"));
+            }
+        }
+    }
+    s
+}
+
 /// The config text with `preset` in place of the current bar setup.
 pub fn render(config: &str, p: &Preset, pinned: bool) -> String {
+    render_tuned(config, p, pinned, None)
+}
+
+/// [`render`], with the taskbar settings applied to the preset (not for preview captures).
+pub fn render_tuned(config: &str, p: &Preset, pinned: bool, tuning: Option<(&crate::settings::Taskbar, &[String])>) -> String {
     let widgets = preset_widgets();
     let with_dock = has_dock(p.toml);
     // 1. drop our previous block
@@ -164,6 +300,9 @@ pub fn render(config: &str, p: &Preset, pinned: bool) -> String {
         out.pop();
     }
     let mut body = p.toml.trim_end().to_string();
+    if let Some((t, others)) = tuning {
+        body = tune(&body, p, t, others);
+    }
     if pinned {
         // preview captures: keep auto-hiding bars on screen...
         body = body
@@ -242,10 +381,15 @@ fn validate(path: &Path) -> Result<(), String> {
 }
 
 pub fn apply(id: &str, pinned: bool) -> Result<(), String> {
+    // one at a time (settings changes re-apply from worker threads)
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let p = find(id).ok_or_else(|| format!("unknown taskbar '{id}' (see: andalus-desktop bar list)"))?;
     let file = config_file();
     let old = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let new = render(&old, p, pinned);
+    let t = crate::settings::load().taskbar;
+    let others = crate::layouts::other_outputs();
+    let new = if pinned { render(&old, p, true) } else { render_tuned(&old, p, false, Some((&t, &others))) };
     if new == old {
         return Ok(());
     }
@@ -267,6 +411,14 @@ pub fn apply(id: &str, pinned: bool) -> Result<(), String> {
     c.args(["msg", "config-reload"]);
     let _ = noctalia::run_cmd(&mut c, 5);
     Ok(())
+}
+
+/// The taskbar settings changed: apply them to the taskbar in use (a no-op without one of ours).
+pub fn reapply_async() {
+    let cur = current();
+    if find(&cur).is_some_and(|p| p.id != NONE.id) {
+        apply_async(cur);
+    }
 }
 
 /// Apply on a worker thread (validation + reload take ~0.5 s); errors become a notification.
@@ -300,7 +452,9 @@ pub fn cli(args: &[String]) -> Result<(), String> {
                 // print the config it would write, change nothing
                 let p = find(id).ok_or("unknown taskbar")?;
                 let old = fs::read_to_string(config_file()).map_err(|e| e.to_string())?;
-                print!("{}", render(&old, p, pinned));
+                let t = crate::settings::load().taskbar;
+                let others = crate::layouts::other_outputs();
+                print!("{}", if pinned { render(&old, p, true) } else { render_tuned(&old, p, false, Some((&t, &others))) });
                 return Ok(());
             }
             apply(id, pinned)
@@ -358,6 +512,46 @@ mod tests {
             assert!(!s.lines().any(|l| l.starts_with("auto_hide = true")), "{}", p.id);
             assert!(!s.contains("\"media\""), "{}", p.id);
             assert!(s.parse::<toml::Table>().is_ok(), "{}", p.id);
+        }
+    }
+
+    #[test]
+    fn taskbar_settings_apply_to_every_style() {
+        use crate::settings::Taskbar;
+        let t = Taskbar { visibility: "smart".into(), delay_ms: Some(800), position: "top".into(), size: "large".into(), shape: "attached".into(), opacity: Some(0.5), screens: "primary".into(), ..Taskbar::default() };
+        for p in PRESETS {
+            let out = render_tuned(BASE, p, false, Some((&t, &["HDMI-A-1".to_string()])));
+            let doc: toml::Table = out.parse().unwrap_or_else(|e| panic!("{}: {e}\n{out}", p.id));
+            let b = &doc["bar"][p.bar];
+            assert_eq!(b["smart_auto_hide"].as_bool(), Some(true), "{}", p.id);
+            assert_eq!(b["auto_hide"].as_bool(), Some(false), "{}", p.id);
+            assert_eq!(b["reserve_space"].as_bool(), Some(false), "{}", p.id);
+            assert_eq!(b["auto_hide_delay_ms"].as_integer(), Some(800), "{}", p.id);
+            assert_eq!(b["position"].as_str(), Some("top"), "{}", p.id);
+            assert_eq!(b["margin_edge"].as_integer(), Some(0), "{}", p.id);
+            assert_eq!(b["monitor"]["HDMI-A-1"]["enabled"].as_bool(), Some(false), "{}", p.id);
+            let scale = get_num(p.toml, &format!("bar.{}", p.bar), "scale").unwrap_or(1.0);
+            assert!((b["scale"].as_float().unwrap() - scale * 1.15).abs() < 0.01, "{}", p.id);
+            if p.id == "islands" {
+                assert_eq!(b["background_opacity"].as_float(), Some(0.0), "islands keeps its invisible bar");
+            } else {
+                assert_eq!(b["background_opacity"].as_float(), Some(0.5), "{}", p.id);
+            }
+            if p.id == "cupertino" {
+                assert_eq!(doc["dock"]["smart_auto_hide"].as_bool(), Some(true));
+            }
+        }
+        // always shown: no hiding anywhere, windows stop at the bar
+        let t = Taskbar { visibility: "always".into(), ..Taskbar::default() };
+        for p in PRESETS {
+            let doc: toml::Table = render_tuned(BASE, p, false, Some((&t, &[]))).parse().unwrap();
+            let b = &doc["bar"][p.bar];
+            assert_eq!(b["auto_hide"].as_bool(), Some(false), "{}", p.id);
+            assert_eq!(b["reserve_space"].as_bool(), Some(true), "{}", p.id);
+        }
+        // the defaults change nothing
+        for p in PRESETS {
+            assert_eq!(render_tuned(BASE, p, false, Some((&Taskbar::default(), &[]))), render(BASE, p, false), "{}", p.id);
         }
     }
 

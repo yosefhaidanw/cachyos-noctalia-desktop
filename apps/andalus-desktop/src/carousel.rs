@@ -1,5 +1,7 @@
 //! The slanted-card carousel (and grid) widget, drawn with GSK on the GPU.
-//! Cards are parallelograms: only the outline is slanted, the picture inside is not.
+//! Cards are parallelograms: only the outline is slanted, the picture inside is not. Straight
+//! mode (the Taskbars tab) draws upright, rounded 16:9 cards instead: a whole miniature screen
+//! each, so a taskbar on any edge is seen where it really is.
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, prelude::*};
 use std::cell::{Cell, RefCell};
@@ -41,6 +43,8 @@ pub struct State {
     pub view: View,
     pub accent: gdk::RGBA,
     pub hover: Option<usize>,
+    /// upright cards (no slant)
+    pub straight: bool,
     textures: HashMap<PathBuf, gdk::Texture>,
     pending: std::collections::HashSet<PathBuf>,
     failed: std::collections::HashSet<PathBuf>,
@@ -60,6 +64,7 @@ impl Default for State {
             view: View::Slices,
             accent: gdk::RGBA::new(0.64, 0.6, 0.7, 1.0),
             hover: None,
+            straight: false,
             textures: HashMap::new(),
             pending: Default::default(),
             failed: Default::default(),
@@ -126,6 +131,18 @@ impl Default for Carousel {
 
 fn rgba(r: f32, g: f32, b: f32, a: f32) -> gdk::RGBA {
     gdk::RGBA::new(r, g, b, a)
+}
+
+/// A card's outline: the parallelogram, or (no slant) a rounded rectangle.
+fn outline(x: f64, yb: f64, w: f64, h: f64, k: f64) -> gsk::Path {
+    if k != 0.0 {
+        return para(x, yb, w, h, k);
+    }
+    let r = (h * 0.035).clamp(4.0, 18.0) as f32;
+    let rect = graphene::Rect::new(x as f32, (yb - h) as f32, w as f32, h as f32);
+    let pb = gsk::PathBuilder::new();
+    pb.add_rounded_rect(&gsk::RoundedRect::from_rect(rect, r));
+    pb.to_path()
 }
 
 fn para(x: f64, yb: f64, w: f64, h: f64, k: f64) -> gsk::Path {
@@ -223,6 +240,12 @@ impl Carousel {
 
     pub fn set_view(&self, v: View) {
         self.state().view = v;
+        self.queue_draw();
+    }
+
+    /// Upright, rounded cards (true) or slanted ones.
+    pub fn set_straight(&self, on: bool) {
+        self.state().straight = on;
         self.queue_draw();
     }
 
@@ -348,7 +371,9 @@ impl Carousel {
         }
         match st.view {
             View::Slices => {
-                let (fw, sw, h, k, gap) = (FOCUS_W * s, STRIP_W * s, CARD_H * s, SKEW * s, GAP * s);
+                let k = if st.straight { 0.0 } else { SKEW * s };
+                let gap = if st.straight { GAP * 1.6 * s } else { GAP * s };
+                let (fw, sw, h) = (FOCUS_W * s, STRIP_W * s, CARD_H * s);
                 let width_of = |i: usize| {
                     let d = (i as f64 - st.pos).abs();
                     sw + (fw - sw) * (1.0 - d).clamp(0.0, 1.0)
@@ -385,7 +410,8 @@ impl Carousel {
             }
             View::Grid => {
                 let cols = self.grid_cols();
-                let (cw, ch, k, gap) = (GRID_W * s, GRID_H * s, GRID_SKEW * s, GRID_GAP * s);
+                let k = if st.straight { 0.0 } else { GRID_SKEW * s };
+                let (cw, ch, gap) = (GRID_W * s, GRID_H * s, GRID_GAP * s);
                 let total = cols as f64 * (cw + gap) - gap + k;
                 let x0 = (wd - total) / 2.0;
                 let y0 = 30.0 * s - st.scroll;
@@ -482,12 +508,12 @@ impl Carousel {
         order.sort_by(|a, b| b.t.partial_cmp(&a.t).unwrap());
         for c in order {
             let item = st.items[c.i].clone();
-            let path = para(c.x, c.yb, c.w, c.h, c.k);
+            let path = outline(c.x, c.yb, c.w, c.h, c.k);
             let focused = c.t < 0.01;
             // soft shadow under the focused card
             if focused {
                 snap.push_blur(26.0);
-                snap.append_fill(&para(c.x, c.yb + 14.0, c.w, c.h, c.k), gsk::FillRule::Winding, &rgba(0.0, 0.0, 0.0, 0.55));
+                snap.append_fill(&outline(c.x, c.yb + 14.0, c.w, c.h, c.k), gsk::FillRule::Winding, &rgba(0.0, 0.0, 0.0, 0.55));
                 snap.pop();
             }
             snap.push_fill(&path, gsk::FillRule::Winding);

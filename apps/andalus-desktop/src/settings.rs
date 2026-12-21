@@ -15,6 +15,54 @@ pub struct Auto {
     pub on_lock: bool,
 }
 
+/// How the Noctalia taskbar behaves, the same for every taskbar style (bars.rs applies it on top
+/// of the style). An empty value keeps what the style itself does.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Taskbar {
+    /// "" | "always" (always shown) | "smart" (hides while windows are open on the desktop, shows
+    /// on an empty desktop) | "auto" (hides whenever the pointer leaves it)
+    pub visibility: String,
+    /// always shown: "" | "reserve" (windows stop at the taskbar) | "overlap" (windows go under it)
+    pub space: String,
+    /// hiding: windows make room for it only while it is shown
+    pub reserve_while_shown: bool,
+    /// hiding: wait this long after the pointer leaves (ms); None = the style's
+    pub delay_ms: Option<u32>,
+    /// hiding: show it for a moment when switching virtual desktops
+    pub show_on_workspace_switch: bool,
+    /// stay above full-screen windows (Noctalia's "overlay" layer)
+    pub above_fullscreen: bool,
+    /// "" | "top" | "bottom" | "left" | "right"
+    pub position: String,
+    /// "" | "compact" | "large"
+    pub size: String,
+    /// "" | "floating" (away from the edge) | "attached" (on the edge, square)
+    pub shape: String,
+    /// background opacity 0..1; None = the style's
+    pub opacity: Option<f32>,
+    /// "all" screens, or "primary" (the first) only
+    pub screens: String,
+}
+
+impl Default for Taskbar {
+    fn default() -> Self {
+        Taskbar {
+            visibility: String::new(),
+            space: String::new(),
+            reserve_while_shown: false,
+            delay_ms: None,
+            show_on_workspace_switch: true,
+            above_fullscreen: false,
+            position: String::new(),
+            size: String::new(),
+            shape: String::new(),
+            opacity: None,
+            screens: "all".into(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -27,6 +75,8 @@ pub struct Settings {
     pub lockscreen_follows: bool,
     /// wallpaper folder; empty = ~/Pictures/Wallpapers (subfolders become categories)
     pub wallpapers: String,
+    /// taskbar behaviour, applied to every taskbar style
+    pub taskbar: Taskbar,
 }
 
 impl Default for Settings {
@@ -38,6 +88,7 @@ impl Default for Settings {
             layout: Auto::default(),
             lockscreen_follows: true,
             wallpapers: String::new(),
+            taskbar: Taskbar::default(),
         }
     }
 }

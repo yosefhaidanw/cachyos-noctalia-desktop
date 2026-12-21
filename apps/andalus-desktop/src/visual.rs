@@ -795,21 +795,58 @@ fn hide() {
     }
 }
 
+thread_local!(static SYNCED: RefCell<Option<(String, Option<Cfg>)>> = const { RefCell::new(None) });
+
+/// Show what the current layout asks for, and only that: switching from Resonance to any other
+/// layout removes its clock, aura and lines (the window goes; a layout with lines of its own gets
+/// a fresh configuration). Idempotent.
 fn sync(app: &gtk::Application) {
     let id = layouts::current();
     let want = layouts::load()
         .ok()
         .and_then(|d| d.layouts.into_iter().find(|l| l.id == id))
         .and_then(|l| l.raw.get("visual").and_then(Cfg::from_toml));
+    if std::env::var_os("ANDALUS_DEBUG").is_some() {
+        eprintln!("andalus-desktop: visual for layout {id:?}: {:?}", want.as_ref().map(|c| (c.clock, c.aura, c.bars)));
+    }
+    SYNCED.with(|s| *s.borrow_mut() = Some((id, want.clone())));
     match want {
-        Some(cfg) => show(app, cfg),
+        Some(cfg) => {
+            // another visual's leftovers (the glass clock's last frame, the aura) must not stay
+            let replace = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.imp().st.borrow().cfg.clone()))
+                .flatten()
+                .is_some_and(|old| old.clock != cfg.clock || old.aura != cfg.aura || old.bars != cfg.bars);
+            if replace {
+                hide();
+            }
+            show(app, cfg)
+        }
         None => hide(),
     }
+}
+
+/// Is the visual on screen what the current layout asks for? (for tests and the safety check)
+fn in_sync() -> bool {
+    let id = layouts::current();
+    SYNCED.with(|s| s.borrow().as_ref().is_some_and(|(sid, _)| *sid == id))
 }
 
 /// Follow the current layout (resident instance only).
 pub fn watch(app: &gtk::Application) {
     sync(app);
+    // the folder must exist for the file monitor to see the first layout switch of a new user
+    if let Some(d) = paths::layout_state().parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    // a missed file event (the file replaced, the folder made later) must not leave another
+    // layout's visual on the desktop: check now and then too
+    let a = app.clone();
+    glib::timeout_add_seconds_local(4, move || {
+        if !in_sync() {
+            sync(&a);
+        }
+        glib::ControlFlow::Continue
+    });
     let f = gio::File::for_path(paths::layout_state());
     let Ok(mon) = f.monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>) else { return };
     let a = app.clone();
