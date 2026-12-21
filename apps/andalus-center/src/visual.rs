@@ -558,9 +558,9 @@ fn ntsync(cr: &gtk::cairo::Context, w: f64, h: f64) {
     card(cr, w * 0.40, h * 0.36, w * 0.46, h * 0.52);
     lines(cr, w * 0.40 + 9.0, h * 0.36 + 19.0, &[34.0, 24.0, 28.0], 0.22);
     let (cx, cy) = (w * 0.5, h * 0.5);
-    badge(cr, cx, cy, 16.0);
+    badge(cr, cx, cy, 18.0);
     set(cr, view, 1.0);
-    circling(cr, cx, cy, 8.5, 2.6, true);
+    circling(cr, cx, cy, 9.5, 2.8, true);
 }
 
 /// A game pad at (cx, cy), `s` its scale, in the current colour; the buttons cut out in `hole`.
@@ -967,9 +967,11 @@ fn browser(cr: &gtk::cairo::Context, w: f64, h: f64, user: bool) {
 /// An app icon swapped for a better one.
 fn icon_swap(cr: &gtk::cairo::Context, w: f64, h: f64) {
     let (_, view, ink) = preview::neutral();
-    let s = 34.0;
-    let (ox, nx, y) = (w * 0.16, w * 0.84 - s - 4.0, h / 2.0 - s / 2.0);
-    rounded(cr, ox, y + 3.0, s - 6.0, s - 6.0, 4.0);
+    let (so, sn, arrow) = (32.0, 46.0, 24.0);
+    let ox = (w - (so + 12.0 + arrow + 12.0 + sn)) / 2.0;
+    let nx = ox + so + 24.0 + arrow;
+    let (oy, ny) = (h / 2.0 - so / 2.0, h / 2.0 - sn / 2.0);
+    rounded(cr, ox, oy, so, so, 6.0);
     set(cr, ink, 0.06);
     let _ = cr.fill_preserve();
     set(cr, ink, 0.3);
@@ -978,26 +980,28 @@ fn icon_swap(cr: &gtk::cairo::Context, w: f64, h: f64) {
     let _ = cr.stroke();
     cr.set_dash(&[], 0.0);
     // the arrow
-    let (ax0, ax1) = (ox + s + 2.0, nx - 10.0);
+    let (ax0, ax1) = (ox + so + 12.0, nx - 12.0);
     cr.set_line_width(2.5);
     cr.set_line_cap(gtk::cairo::LineCap::Round);
     cr.move_to(ax0, h / 2.0);
-    cr.line_to(ax1, h / 2.0);
+    cr.line_to(ax1 - 5.0, h / 2.0);
     set(cr, ink, 0.45);
     let _ = cr.stroke();
-    cr.move_to(ax1 + 5.0, h / 2.0);
-    cr.line_to(ax1 - 2.0, h / 2.0 - 6.0);
-    cr.line_to(ax1 - 2.0, h / 2.0 + 6.0);
+    cr.move_to(ax1, h / 2.0);
+    cr.line_to(ax1 - 7.0, h / 2.0 - 6.0);
+    cr.line_to(ax1 - 7.0, h / 2.0 + 6.0);
     cr.close_path();
     let _ = cr.fill();
-    // the new icon: a rounded tile with a mark, a spark at its corner
-    rounded(cr, nx, y - 2.0, s + 4.0, s + 4.0, 9.0);
+    // the new icon: a tile with a folder on it, a spark at its corner
+    rounded(cr, nx, ny, sn, sn, 11.0);
     set(cr, ink, 0.85);
     let _ = cr.fill();
-    cr.arc(nx + (s + 4.0) / 2.0, y + s / 2.0, 8.0, 0.0, std::f64::consts::TAU);
+    let (fx, fy, fw, fh) = (nx + 11.0, ny + 14.0, sn - 22.0, sn - 27.0);
+    rounded(cr, fx, fy, fw * 0.45, 6.0, 2.0);
+    rounded(cr, fx, fy + 3.0, fw, fh, 3.0);
     set(cr, view, 1.0);
     let _ = cr.fill();
-    let (sx, sy, r) = (nx + s + 9.0, y - 6.0, 6.0);
+    let (sx, sy, r) = (nx + sn + 5.0, ny - 1.0, 6.0);
     cr.move_to(sx, sy - r);
     cr.curve_to(sx + 1.0, sy - 1.0, sx + 1.0, sy - 1.0, sx + r, sy);
     cr.curve_to(sx + 1.0, sy + 1.0, sx + 1.0, sy + 1.0, sx, sy + r);
