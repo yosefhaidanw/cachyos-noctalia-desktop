@@ -47,6 +47,8 @@ A job is JSON on the helper's stdin: a run id and a list of operations.
 - `ufw_allow`, `ufw_enable`, `ufw_delete`, `ufw_disable` (takes no argument; only planned by undo, when
   the journal says the firewall was off before that run)
 - `group_add`
+- `login_screen` (theme, sync, reset, keys) and `plymouth_theme` (theme): the login screen and
+  the boot splash (docs/14 §4.8, §13.7)
 
 There is no operation that runs a command line or a script. An unknown `op` is rejected when the
 job is parsed.
@@ -74,10 +76,12 @@ cannot pick arbitrary ones.
 | files | named as *tweak id + action number*. The helper looks both up in its own root-owned data (`/usr/share/andalus`), so the content and the target never come from the caller. The target must be inside an allow-listed directory (`WRITABLE` in job.rs): `/etc/keyd/`, `/etc/brave/policies/managed/`, `/etc/sysctl.d/`, `/etc/modprobe.d/`, `/etc/modules-load.d/`, `/etc/udev/rules.d/`, `/etc/environment.d/`, `/etc/security/limits.d/`, `/etc/systemd/journald.conf.d/`, `/etc/systemd/zram-generator.conf.d/`, `/etc/ufw/applications.d/`, `/etc/xdg/autostart/`, `/etc/skel/`; absolute, normalised, never the directory itself; mode four octal digits, not world-writable, no setuid. Symbolic links are not replaced. The source may not leave the data directory |
 | firewall | only private networks (10/8, 172.16/12, 192.168/16); only port/protocol pairs named in the data (LocalSend, KDE Connect) |
 | groups | allow-list (gamemode, docker, libvirt, vboxusers, …; never wheel/root/sudo) and named in the data; the user is the one pkexec reports (`PKEXEC_UID`), not a name in the job |
-| restores | only files the helper itself wrote in that run (a manifest in the backup directory), only if unchanged since; with the original mode |
+| restores | only files the helper itself wrote in that run (a manifest in the backup directory), only if unchanged since; with the original mode (and owner, for a greeter file). Paths: the writable directories above plus the login-screen files |
 | order | at most one snapshot, and only as the first op; `install` / `drivers` only after `upgrade` (a drivers-only run gets the `upgrade` too: chwd installs packages) |
 | power profile | power-saver, balanced, performance; one the hardware does not offer (`powerprofilesctl list`) is skipped, not failed. The current value is the daemon's saved choice (`/var/lib/power-profiles-daemon/state.ini`), not a temporary hold by GameMode |
 | run id | digits only (it names the backup directory) |
+| login screen | the display manager is the one `display-manager.service` points at (SDDM or Plasma Login Manager), never a name in the job. `theme` is a plain name (`a-z A-Z 0-9 . _ -`) and must exist under `/usr/share/sddm/themes/` (SDDM); `reset` takes nothing else; `keys` only with `sync`, at most 500, each from an allow-list (`login::allowed`): kdeglobals `[General]` ColorScheme/AccentColor/the five font keys, `[WM]`, `[Icons] Theme`, `[KDE] widgetStyle/contrast`, `[Colors:*]`; kcminputrc `[Mouse] cursorTheme/cursorSize`; plasmarc `[Theme] name`. Values one line, no control characters, ≤ 300 bytes. The helper filters the keys again and drops a pointer, icon or Plasma theme that is not installed system-wide (the greeter cannot read `~`). Files it may write: the greeter's own `~/.config/{kdeglobals,kcminputrc,plasmarc}` (SDDM `/var/lib/sddm`, Plasma Login Manager `/var/lib/plasmalogin`; directories created 0700 for the greeter user, symbolic links refused, files 0644 owned by the greeter user), `/etc/sddm.conf.d/kde_settings.conf` `[Theme]` Current/CursorTheme/CursorSize/Font only, and the marker `/var/lib/andalus/login-screen.conf` |
+| boot splash | a plain theme name that exists under `/usr/share/plymouth/themes/`; only when Plymouth is in use (the tool is installed and the `plymouth` hook is in mkinitcpio's HOOKS, conf.d included, or a dracut module); runs `plymouth-set-default-theme <theme> --rebuild-initrd`, which rebuilds the initramfs with the distro's own tool (limine-mkinitcpio, mkinitcpio, dracut, booster). Nothing else: no bootloader, kernel command line or ESP change |
 
 **As root, the helper also:**
 
@@ -150,6 +154,8 @@ Every change records the state before it in `~/.local/state/andalus/journal.json
 | services | set back to their previous state |
 | files | restored from the backup, or removed if they did not exist before |
 | power profile | set back to the previous profile |
+| login screen | the greeter files and the marker restored or removed (kind `file`). The greeter rewrites its own files when it starts (KConfig sorts them, adds keys and recomputes the colours from the scheme), so for a greeter file "unchanged since" means its appearance keys are still the ones Andalus wrote (`login::greeter_unchanged`; the manifest keeps them) |
+| boot splash | `plymouth_theme` with the theme before (kind `plymouth`; the initramfs is rebuilt again) |
 | firewall rules | deleted |
 | firewall on (`ufw_enable`) | `ufw disable`, when it was off before the run (the helper reports `ufw_state`) |
 | KDE keys | old value written back, or the key deleted |
