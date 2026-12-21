@@ -1158,29 +1158,11 @@ impl Studio {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use StepState::*;
-
-    #[test]
-    fn combined_state() {
-        assert_eq!(combined(&[None, None], false), None);
-        assert_eq!(combined(&[Some(Done), None], false), Some(Running));
-        assert_eq!(combined(&[Some(Done), Some(Running)], false), Some(Running));
-        assert_eq!(combined(&[Some(Done), Some(Failed)], false), Some(Failed));
-        assert_eq!(combined(&[Some(Skipped), Some(Skipped)], false), Some(Skipped));
-        assert_eq!(combined(&[Some(Skipped), Some(Done)], false), Some(Done));
-        // a stopped run: what ran decides
-        assert_eq!(combined(&[Some(Done), None], true), Some(Done));
-    }
-}
-
 /// A pacman/snapper/flatpak progress line in words, for a running step's subtitle (None: not a
 /// known one; the log keeps every raw line).
 fn friendly_line(line: &str) -> Option<String> {
     let l = line.trim().trim_start_matches(":: ").trim_start_matches("==> ").to_lowercase();
-    let pkg = |prefix: &str| line.trim().split_whitespace().nth(prefix.split_whitespace().count()).map(|p| crate::widgets::ltr(p.trim_end_matches("...").trim_end_matches('…')));
+    let pkg = |prefix: &str| line.split_whitespace().nth(prefix.split_whitespace().count()).map(|p| crate::widgets::ltr(p.trim_end_matches("...").trim_end_matches('…')));
     let key = if l.starts_with("synchronizing package databases") || l.starts_with("synchronising package databases") {
         "p6.l_sync"
     } else if l.starts_with("starting full system upgrade") {
@@ -1203,4 +1185,22 @@ fn friendly_line(line: &str) -> Option<String> {
         return None;
     };
     Some(crate::i18n::tr(key).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use StepState::*;
+
+    #[test]
+    fn combined_state() {
+        assert_eq!(combined(&[None, None], false), None);
+        assert_eq!(combined(&[Some(Done), None], false), Some(Running));
+        assert_eq!(combined(&[Some(Done), Some(Running)], false), Some(Running));
+        assert_eq!(combined(&[Some(Done), Some(Failed)], false), Some(Failed));
+        assert_eq!(combined(&[Some(Skipped), Some(Skipped)], false), Some(Skipped));
+        assert_eq!(combined(&[Some(Skipped), Some(Done)], false), Some(Done));
+        // a stopped run: what ran decides
+        assert_eq!(combined(&[Some(Done), None], true), Some(Done));
+    }
 }

@@ -1011,6 +1011,32 @@ thread_local! {
     static STUDIO: RefCell<Option<Rc<Studio>>> = const { RefCell::new(None) };
 }
 
+/// The sidebar's footer: a small "?" that tells, on hover (tooltip) or click (popover), that
+/// Andalus works with the distribution's own tools. Start-aligned, so it sits in the reading
+/// corner in both directions.
+fn foot_help() -> gtk::MenuButton {
+    let text = tr("shell.foot");
+    let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    pop_box.add_css_class("foot-help-pop");
+    let h = crate::widgets::label(tr("p6.foot_head"), &["heading"]);
+    h.set_xalign(0.0);
+    pop_box.append(&h);
+    let l = crate::widgets::label(text, &["dim"]);
+    l.set_wrap(true);
+    l.set_max_width_chars(32);
+    l.set_xalign(0.0);
+    pop_box.append(&l);
+    let pop = gtk::Popover::builder().child(&pop_box).position(gtk::PositionType::Top).build();
+    let b = gtk::MenuButton::builder().icon_name("studio-help-circle-symbolic").popover(&pop).halign(gtk::Align::Start).build();
+    b.add_css_class("flat");
+    b.add_css_class("circular");
+    b.add_css_class("foot-help");
+    // the tooltip names what the button opens; the popover says it
+    b.set_tooltip_text(Some(tr("p6.foot_tip")));
+    b.update_property(&[gtk::accessible::Property::Label(tr("p6.foot_tip")), gtk::accessible::Property::Description(text)]);
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::{buttons_on_start, right_layout};
@@ -1041,30 +1067,4 @@ mod tests {
         assert!(!buttons_on_start("icon:close"));
         assert!(!buttons_on_start(""));
     }
-}
-
-/// The sidebar's footer: a small "?" that tells, on hover (tooltip) or click (popover), that
-/// Andalus works with the distribution's own tools. Start-aligned, so it sits in the reading
-/// corner in both directions.
-fn foot_help() -> gtk::MenuButton {
-    let text = tr("shell.foot");
-    let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    pop_box.add_css_class("foot-help-pop");
-    let h = crate::widgets::label(tr("p6.foot_head"), &["heading"]);
-    h.set_xalign(0.0);
-    pop_box.append(&h);
-    let l = crate::widgets::label(text, &["dim"]);
-    l.set_wrap(true);
-    l.set_max_width_chars(32);
-    l.set_xalign(0.0);
-    pop_box.append(&l);
-    let pop = gtk::Popover::builder().child(&pop_box).position(gtk::PositionType::Top).build();
-    let b = gtk::MenuButton::builder().icon_name("studio-help-circle-symbolic").popover(&pop).halign(gtk::Align::Start).build();
-    b.add_css_class("flat");
-    b.add_css_class("circular");
-    b.add_css_class("foot-help");
-    // the tooltip names what the button opens; the popover says it
-    b.set_tooltip_text(Some(tr("p6.foot_tip")));
-    b.update_property(&[gtk::accessible::Property::Label(tr("p6.foot_tip")), gtk::accessible::Property::Description(text)]);
-    b
 }

@@ -753,28 +753,6 @@ fn last_change(st: &Rc<Studio>) -> adw::PreferencesGroup {
     h
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn problems_come_first() {
-        let mut v = [Some(Level::Ok), None, Some(Level::Info), Some(Level::Fail), Some(Level::Warn)];
-        v.sort_by_key(|l| rank(*l));
-        assert_eq!(v, [Some(Level::Fail), Some(Level::Warn), None, Some(Level::Info), Some(Level::Ok)]);
-    }
-
-    #[test]
-    fn ages_in_words() {
-        assert_eq!(ago(30), "just now");
-        assert_eq!(ago(10 * 60), "10 minutes ago");
-        assert_eq!(ago(3 * 3600), "3 hours ago");
-        assert_eq!(ago(9 * 86_400), "9 days ago");
-        assert_eq!(uptime_text(3 * 3600 + 12 * 60), "3 h 12 min");
-        assert_eq!(uptime_text(2 * 86_400 + 4 * 3600), "2 d 4 h");
-    }
-}
-
 /// A failed service's status (read-only `systemctl status`), and how to try it again.
 fn services_dialog(st: &Rc<Studio>, units: Vec<String>) {
     let d = adw::AlertDialog::new(Some(&trn("dash6.failed", units.len(), &[])), Some(tr("p6.svc_d")));
@@ -799,4 +777,26 @@ fn services_dialog(st: &Rc<Studio>, units: Vec<String>) {
         let text = engine::bg(move || units.iter().map(|u| dashinfo::unit_status(u)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")).await;
         l.set_label(if text.trim().is_empty() { tr("a6.no_log") } else { &text });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn problems_come_first() {
+        let mut v = [Some(Level::Ok), None, Some(Level::Info), Some(Level::Fail), Some(Level::Warn)];
+        v.sort_by_key(|l| rank(*l));
+        assert_eq!(v, [Some(Level::Fail), Some(Level::Warn), None, Some(Level::Info), Some(Level::Ok)]);
+    }
+
+    #[test]
+    fn ages_in_words() {
+        assert_eq!(ago(30), "just now");
+        assert_eq!(ago(10 * 60), "10 minutes ago");
+        assert_eq!(ago(3 * 3600), "3 hours ago");
+        assert_eq!(ago(9 * 86_400), "9 days ago");
+        assert_eq!(uptime_text(3 * 3600 + 12 * 60), "3 h 12 min");
+        assert_eq!(uptime_text(2 * 86_400 + 4 * 3600), "2 d 4 h");
+    }
 }
