@@ -105,8 +105,16 @@ COMPONENT_NAMES = {
 def main():
     bus = dbus.SessionBus()
     ka = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+    comps = {str(c) for c in ka.allComponents()}
     for comp, action, friendly, keys in SHORTCUTS:
         if comp in LEGACY and not registered(comp):
+            continue
+        # A launcher's shortcut lives in a component KDE builds from the launcher itself. Registering
+        # it here first would make a plain component that only signals and never starts the launcher:
+        # leave a missing one to KDE (andalus-desktop repairs and checks its own: `shortcuts repair`).
+        path = "/component/" + "".join(c if c.isalnum() else "_" for c in comp)
+        if comp.startswith("andalus-desktop-") and path not in comps:
+            print(f"{comp:42} {action:34} -> left to KDE (from the launcher)")
             continue
         cname = COMPONENT_NAMES.get(comp, friendly)
         aid = dbus.Array([comp, action, cname, friendly], signature="s")

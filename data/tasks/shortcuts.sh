@@ -57,4 +57,7 @@ fi
 user_bus && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}${XDG_RUNTIME_DIR:-}" ] || { echo "shortcuts: needs the Plasma session (D-Bus); log in and run again" >&2; exit 1; }
 python3 -I -c 'import dbus' 2>/dev/null || { echo "shortcuts: python-dbus is missing (sudo pacman -S python-dbus)" >&2; exit 1; }
 kbuildsycoca6 >/dev/null 2>&1 || true   # the launchers must be known to KDE first
-python3 -I "$PY"
+python3 -I "$PY" || exit $?
+# Andalus Studio's three shortcuts: make sure KDE runs the installed launchers (an update can leave
+# them pointing at a removed copy until the next login)
+if command -v andalus-desktop >/dev/null 2>&1; then andalus-desktop shortcuts repair || true; fi
