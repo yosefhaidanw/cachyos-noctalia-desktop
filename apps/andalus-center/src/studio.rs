@@ -66,8 +66,8 @@ pub struct Summary {
     pub undo: bool,
     /// seconds the run took
     pub took: u64,
-    /// (step, why) of each failed step
-    pub failed_steps: Vec<(String, String)>,
+    /// item by item: apps, removals, settings, failures and the log (Done page)
+    pub report: Option<Rc<crate::changes::Report>>,
 }
 
 struct Shell {

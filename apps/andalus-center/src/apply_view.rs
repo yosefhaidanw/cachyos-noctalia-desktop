@@ -4,6 +4,7 @@
 //! for the paru terminal, and the log. The work runs on a worker thread (runner.rs); its messages
 //! arrive through an async channel, so the UI never blocks.
 use crate::i18n::{tr, trf};
+use crate::changes::{self, Mark};
 use crate::runner::{self, Msg, Phase, StepInfo, StepState, Task, TweakNames, PHASES};
 use crate::studio::{Mode, Pending, Studio, Summary};
 use crate::widgets;
@@ -24,13 +25,51 @@ pub fn tweak_title(t: &Tweak) -> String {
     t.name_in(crate::i18n::lang())
 }
 
+/// One row of the step list: a single step, or every step of one setting (a tweak's changes
+/// are one row, not one row per file or key).
 struct StepRow {
-    info: StepInfo,
+    title: String,
+    phase: Phase,
+    /// the technical line shown when it is done (a single step's detail)
+    detail: String,
+    tweak: Option<String>,
+    keys: Vec<String>,
     row: adw::ActionRow,
     icon: gtk::Stack,
     time: gtk::Label,
-    state: Cell<Option<StepState>>,
     started: Cell<Option<Instant>>,
+    /// why it failed (the first failed step's message)
+    reason: RefCell<Option<String>>,
+}
+
+/// An app's card on the Apply page and the step keys that install (or remove) it.
+struct ItemUi {
+    id: Option<String>,
+    name: String,
+    keys: Vec<String>,
+    card: changes::Card,
+    remove: bool,
+}
+
+/// Where a group of steps stands: running if one runs, else failed / done once all ended.
+fn combined(states: &[Option<StepState>], fin: bool) -> Option<StepState> {
+    if states.contains(&Some(StepState::Running)) {
+        return Some(StepState::Running);
+    }
+    let ended = states.iter().filter(|s| s.is_some()).count();
+    if ended == 0 {
+        return None;
+    }
+    if ended < states.len() && !fin {
+        return Some(StepState::Running);
+    }
+    if states.contains(&Some(StepState::Failed)) {
+        Some(StepState::Failed)
+    } else if states.iter().flatten().all(|s| *s == StepState::Skipped) {
+        Some(StepState::Skipped)
+    } else {
+        Some(StepState::Done)
+    }
 }
 
 struct PhaseUi {
@@ -46,7 +85,16 @@ pub struct ApplyView {
     pub widget: gtk::Box,
     body: gtk::Box,
     steps_sc: gtk::ScrolledWindow,
-    rows: RefCell<HashMap<String, StepRow>>,
+    rows: RefCell<Vec<StepRow>>,
+    /// step key -> its row
+    by_key: RefCell<HashMap<String, usize>>,
+    info: RefCell<HashMap<String, StepInfo>>,
+    kstate: RefCell<HashMap<String, StepState>>,
+    kstart: RefCell<HashMap<String, Instant>>,
+    items: RefCell<Vec<ItemUi>>,
+    /// (app id, name) of the apps in the plan that no step installs this time (AUR turned off)
+    not_run: RefCell<Vec<(String, String)>>,
+    ctx: RefCell<Option<Rc<crate::engine::Ctx>>>,
     order: RefCell<Vec<String>>,
     phases: RefCell<Vec<PhaseUi>>,
     total: Cell<usize>,
@@ -374,7 +422,14 @@ impl ApplyView {
             widget,
             body,
             steps_sc,
-            rows: RefCell::new(HashMap::new()),
+            rows: RefCell::new(vec![]),
+            by_key: RefCell::new(HashMap::new()),
+            info: RefCell::new(HashMap::new()),
+            kstate: RefCell::new(HashMap::new()),
+            kstart: RefCell::new(HashMap::new()),
+            items: RefCell::new(vec![]),
+            not_run: RefCell::new(vec![]),
+            ctx: RefCell::new(st.ctx.borrow().clone()),
             order: RefCell::new(vec![]),
             phases: RefCell::new(vec![]),
             total: Cell::new(0),
@@ -446,9 +501,19 @@ impl ApplyView {
             Task::Apply { work, .. } => work.aur.clone(),
             Task::Undo { .. } => vec![],
         };
-        // one group per phase, in the phase order; steps keep their run order inside
+        if self.ctx.borrow().is_none() {
+            *self.ctx.borrow_mut() = st.ctx.borrow().clone();
+        }
+        // the apps first, as cards with their icons: what most people look for
+        if let (Task::Apply { plan, work, .. }, Some(ctx)) = (&task, self.ctx.borrow().clone()) {
+            self.app_cards(&ctx, plan, work, &steps);
+        }
+        // one group per phase, in the phase order; steps keep their run order inside; the steps
+        // of one setting share a row
         let mut phases = vec![];
         let mut rows = self.rows.borrow_mut();
+        let mut by_key = self.by_key.borrow_mut();
+        let ctx = self.ctx.borrow().clone();
         for ph in PHASES {
             let mine: Vec<&StepInfo> = steps.iter().filter(|s| s.phase == *ph).collect();
             if mine.is_empty() {
@@ -459,8 +524,24 @@ impl ApplyView {
             status.set_wrap(false);
             status.set_valign(gtk::Align::End);
             g.set_header_suffix(Some(&status));
+            let merge = matches!(ph, Phase::Settings | Phase::Desktop);
+            let first = rows.len();
             for s in &mine {
-                let row = widgets::action_row(&s.title, &s.detail);
+                if merge {
+                    let same = (first..rows.len()).find(|&i| rows[i].title == s.title && rows[i].tweak == s.tweak);
+                    if let Some(i) = same {
+                        rows[i].keys.push(s.key.clone());
+                        by_key.insert(s.key.clone(), i);
+                        continue;
+                    }
+                }
+                // a setting says what it does; a package step lists its packages
+                let caption = match (&s.tweak, &ctx) {
+                    (Some(t), Some(c)) => changes::tweak_caption(c, t),
+                    _ => String::new(),
+                };
+                let sub = if caption.is_empty() { s.detail.clone() } else { caption.clone() };
+                let row = widgets::action_row(&s.title, &sub);
                 row.set_title_lines(2);
                 row.set_subtitle_lines(2);
                 let icon = icon_stack(24);
@@ -470,7 +551,19 @@ impl ApplyView {
                 time.set_wrap(false);
                 row.add_suffix(&time);
                 g.add(&row);
-                rows.insert(s.key.clone(), StepRow { info: (*s).clone(), row, icon, time, state: Cell::new(None), started: Cell::new(None) });
+                by_key.insert(s.key.clone(), rows.len());
+                rows.push(StepRow {
+                    title: s.title.clone(),
+                    phase: s.phase,
+                    detail: if caption.is_empty() { s.detail.clone() } else { caption },
+                    tweak: s.tweak.clone(),
+                    keys: vec![s.key.clone()],
+                    row,
+                    icon,
+                    time,
+                    started: Cell::new(None),
+                    reason: RefCell::new(None),
+                });
             }
             if *ph == Phase::Aur && !aur.is_empty() {
                 let guide = aur_guide(&aur, true);
@@ -487,11 +580,13 @@ impl ApplyView {
             self.strip.append(&chip);
             phases.push(PhaseUi { phase: *ph, group: g.clone(), keys: mine.iter().map(|s| s.key.clone()).collect(), status, chip, chip_icon });
         }
+        *self.info.borrow_mut() = steps.iter().map(|s| (s.key.clone(), s.clone())).collect();
         *self.order.borrow_mut() = steps.iter().map(|s| s.key.clone()).collect();
         drop(rows);
+        drop(by_key);
         self.phases.replace(phases);
         self.total.set(steps.len());
-        let exp = gtk::Expander::new(Some(tr("apply.show_log")));
+        let exp = gtk::Expander::new(Some(tr("a6.show_details")));
         let sc = gtk::ScrolledWindow::builder().child(&self.logview).min_content_height(220).max_content_height(320).build();
         let frame = gtk::Frame::new(None);
         frame.add_css_class("log-frame");
@@ -537,6 +632,136 @@ impl ApplyView {
         });
     }
 
+    /// What the run did, item by item.
+    fn report(&self) -> changes::Report {
+        let ks = self.kstate.borrow();
+        let mark = |keys: &[String]| match combined(&keys.iter().map(|k| ks.get(k).copied()).collect::<Vec<_>>(), true) {
+            None => Mark::Waiting,
+            Some(StepState::Running) => Mark::Working,
+            Some(StepState::Done) => Mark::Done,
+            Some(StepState::Skipped) => Mark::Same,
+            Some(StepState::Failed) => Mark::Failed,
+        };
+        let mut r = changes::Report::default();
+        for it in self.items.borrow().iter() {
+            let m = mark(&it.keys);
+            if it.remove {
+                r.removed.push((it.id.clone(), it.name.clone(), m));
+            } else if m == Mark::Waiting {
+                r.apps_not_run.push((it.id.clone().unwrap_or_default(), it.name.clone()));
+            } else {
+                r.apps.push((it.id.clone().unwrap_or_default(), it.name.clone(), m));
+            }
+        }
+        r.apps_not_run.extend(self.not_run.borrow().iter().cloned());
+        for row in self.rows.borrow().iter() {
+            let m = mark(&row.keys);
+            let why = row.reason.borrow().clone().unwrap_or_default();
+            if matches!(row.phase, Phase::Settings | Phase::Desktop) {
+                r.settings.push((row.tweak.clone(), row.title.clone(), m, why.clone()));
+            }
+            if m == Mark::Failed {
+                // a package step's apps have their own cards; the row names the step
+                r.failed.push((row.title.clone(), why, row.tweak.clone()));
+            }
+        }
+        r.log = self.log.text(&self.log.start_iter(), &self.log.end_iter(), false).to_string();
+        r
+    }
+
+    /// The apps this run installs and removes, as cards whose mark follows the steps that do it.
+    fn app_cards(&self, ctx: &crate::engine::Ctx, plan: &andalus_core::plan::Plan, work: &andalus_core::apply::Work, steps: &[StepInfo]) {
+        use andalus_core::job::RootOp;
+        let has = |k: &str| steps.iter().any(|s| s.key == k);
+        let (mut inst, mut rem): (HashMap<&str, String>, HashMap<&str, String>) = (HashMap::new(), HashMap::new());
+        for (i, op) in work.job.ops.iter().enumerate() {
+            match op {
+                RootOp::Install { packages } => packages.iter().for_each(|p| {
+                    inst.entry(p.as_str()).or_insert(format!("root:{i}"));
+                }),
+                RootOp::Flatpak { apps } => apps.iter().for_each(|p| {
+                    inst.entry(p.as_str()).or_insert(format!("root:{i}"));
+                }),
+                RootOp::Remove { packages } => packages.iter().for_each(|p| {
+                    rem.entry(p.as_str()).or_insert(format!("root:{i}"));
+                }),
+                _ => {}
+            }
+        }
+        if has("aur") {
+            work.aur.iter().for_each(|p| {
+                inst.entry(p.as_str()).or_insert_with(|| "aur".into());
+            });
+        }
+        if has("late") {
+            work.late.iter().for_each(|l| {
+                rem.entry(l.package.as_str()).or_insert_with(|| "late".into());
+            });
+        }
+        let mut items = self.items.borrow_mut();
+        let mut not_run = vec![];
+        let add = changes::grid();
+        for a in &plan.apps {
+            let mut keys: Vec<String> = a.items.iter().filter_map(|p| inst.get(p.as_str()).cloned()).collect();
+            if a.via == "webapp" && has(&format!("web:{}", a.id)) {
+                keys.push(format!("web:{}", a.id));
+            }
+            keys.dedup();
+            let name = ctx.cat.app(&a.id).map(crate::i18n::app_name).unwrap_or_else(|| a.name.clone());
+            if keys.is_empty() {
+                not_run.push((a.id.clone(), name));
+                continue;
+            }
+            let card = changes::Card::new(changes::app_icon(ctx, Some(&a.id), &name, 32), &name, tr("a6.st_wait"), Mark::Waiting);
+            add.append(&card.child);
+            items.push(ItemUi { id: Some(a.id.clone()), name, keys, card, remove: false });
+        }
+        let gone = changes::removed(ctx, plan);
+        let rm = changes::grid();
+        for r in gone {
+            let mut keys: Vec<String> = r.packages.iter().filter_map(|p| rem.get(p.as_str()).cloned()).collect();
+            keys.dedup();
+            if keys.is_empty() {
+                continue;
+            }
+            let card = changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 32), &r.name, tr("a6.st_rm_wait"), Mark::Remove);
+            rm.append(&card.child);
+            items.push(ItemUi { id: r.app.clone(), name: r.name, keys, card, remove: true });
+        }
+        let n_add = items.iter().filter(|i| !i.remove).count();
+        let n_rm = items.len() - n_add;
+        if n_add > 0 {
+            self.body.append(&changes::section(tr("a6.ap_apps"), n_add, "", &add));
+        }
+        if n_rm > 0 {
+            self.body.append(&changes::section(tr("a6.ap_removing"), n_rm, "", &rm));
+        }
+        self.not_run.replace(not_run);
+    }
+
+    /// The cards of the items that `key` belongs to follow its state.
+    fn update_items(&self, key: &str) {
+        let ks = self.kstate.borrow();
+        let fin = self.finished.get();
+        for it in self.items.borrow().iter().filter(|i| i.keys.iter().any(|k| k == key)) {
+            let states: Vec<Option<StepState>> = it.keys.iter().map(|k| ks.get(k).copied()).collect();
+            let (mark, word) = match (combined(&states, fin), it.remove) {
+                (None, false) => (Mark::Waiting, tr("a6.st_wait")),
+                (None, true) => (Mark::Remove, tr("a6.st_rm_wait")),
+                (Some(StepState::Running), false) => (Mark::Working, tr("a6.st_installing")),
+                (Some(StepState::Running), true) => (Mark::Working, tr("a6.st_removing")),
+                (Some(StepState::Done), false) => (Mark::Done, tr("a6.st_installed")),
+                (Some(StepState::Done), true) => (Mark::Remove, tr("a6.st_removed")),
+                (Some(StepState::Skipped), false) => (Mark::Same, tr("a6.st_had")),
+                (Some(StepState::Skipped), true) => (Mark::Remove, tr("a6.st_removed")),
+                (Some(StepState::Failed), false) => (Mark::Failed, tr("a6.st_not_installed")),
+                (Some(StepState::Failed), true) => (Mark::Failed, tr("a6.st_not_removed")),
+            };
+            it.card.set_mark(mark);
+            it.card.set_caption(word);
+        }
+    }
+
     /// Scroll the step list so `w` is in view (`top`: to the top of the list), once laid out.
     fn reveal(&self, w: &gtk::Widget, top: bool) {
         let (sc, body, w) = (self.steps_sc.clone(), self.body.clone(), w.clone());
@@ -565,25 +790,43 @@ impl ApplyView {
     }
 
     fn set_state(&self, key: &str, state: StepState, detail: Option<String>) {
+        let Some(info) = self.info.borrow().get(key).cloned() else { return };
+        let prev = self.kstate.borrow_mut().insert(key.to_string(), state);
+        if state == StepState::Running {
+            self.kstart.borrow_mut().insert(key.to_string(), Instant::now());
+        }
         {
             let rows = self.rows.borrow();
-            let Some(r) = rows.get(key) else { return };
-            let prev = r.state.replace(Some(state));
-            r.icon.set_visible_child_name(match state {
-                StepState::Running => "running",
-                StepState::Done => "done",
-                StepState::Skipped => "skipped",
-                StepState::Failed => "failed",
+            let Some(r) = self.by_key.borrow().get(key).and_then(|&i| rows.get(i)) else { return };
+            let ks = self.kstate.borrow();
+            let states: Vec<Option<StepState>> = r.keys.iter().map(|k| ks.get(k).copied()).collect();
+            drop(ks);
+            let many = r.keys.len() > 1;
+            let row_state = combined(&states, self.finished.get());
+            r.icon.set_visible_child_name(match row_state {
+                None => "pending",
+                Some(StepState::Running) => "running",
+                Some(StepState::Done) => "done",
+                Some(StepState::Skipped) => "skipped",
+                Some(StepState::Failed) => "failed",
             });
             r.row.remove_css_class("failed");
             r.row.remove_css_class("running");
-            match state {
-                StepState::Running => {
-                    r.started.set(Some(Instant::now()));
+            if state == StepState::Failed && r.reason.borrow().is_none() {
+                r.reason.replace(Some(detail.clone().unwrap_or_else(|| tr("apply.failed").into())));
+            }
+            match row_state {
+                Some(StepState::Running) => {
+                    if r.started.get().is_none() {
+                        r.started.set(Some(Instant::now()));
+                    }
                     r.row.add_css_class("running");
-                    r.row.set_subtitle(tr("apply.in_progress"));
-                    if r.info.phase == Phase::Aur {
-                        r.row.set_subtitle(&trf("ap.aur_open", &[&r.info.detail]));
+                    if state == StepState::Running {
+                        // one plain line: what is being done now (a setting's own change)
+                        r.row.set_subtitle(if many { &info.detail } else { tr("apply.in_progress") });
+                    }
+                    if r.phase == Phase::Aur && state == StepState::Running {
+                        r.row.set_subtitle(&trf("ap.aur_open", &[&info.detail]));
                         if let Some(g) = self.aur_guide.borrow().as_ref() {
                             g.set_expanded(true);
                         }
@@ -591,18 +834,23 @@ impl ApplyView {
                         if let Some(p) = self.phases.borrow().iter().find(|p| p.phase == Phase::Aur) {
                             self.reveal(p.group.upcast_ref(), true);
                         }
-                    } else {
-                        self.reveal(r.row.upcast_ref(), false);
+                    } else if state == StepState::Running {
+                        // installing apps: their cards stay in view, not the package row
+                        let card = self.items.borrow().iter().find(|i| i.keys.iter().any(|k| k == key)).map(|i| i.card.child.clone().upcast::<gtk::Widget>());
+                        self.reveal(&card.unwrap_or_else(|| r.row.clone().upcast()), false);
                     }
                 }
-                StepState::Done => r.row.set_subtitle(detail.as_deref().unwrap_or(&r.info.detail)),
-                StepState::Skipped => r.row.set_subtitle(detail.as_deref().filter(|d| !d.is_empty()).unwrap_or(tr("apply.already"))),
-                StepState::Failed => {
+                Some(StepState::Done) => r.row.set_subtitle(if many { &r.detail } else { detail.as_deref().unwrap_or(&r.detail) }),
+                Some(StepState::Skipped) => r.row.set_subtitle(detail.as_deref().filter(|d| !d.is_empty() && !many).unwrap_or(tr("apply.already"))),
+                Some(StepState::Failed) => {
                     r.row.add_css_class("failed");
-                    r.row.set_subtitle(&detail.clone().unwrap_or_else(|| tr("apply.failed").into()));
+                    let why = r.reason.borrow().clone().unwrap_or_default();
+                    r.row.set_subtitle(&changes::short_reason(&why));
+                    r.row.set_tooltip_text(Some(&why));
                 }
+                None => {}
             }
-            if state != StepState::Running {
+            if matches!(row_state, Some(StepState::Done | StepState::Skipped | StepState::Failed)) {
                 if let Some(t0) = r.started.get() {
                     r.time.set_label(&clock((t0.elapsed().as_millis() as u64).div_ceil(1000)));
                 }
@@ -617,16 +865,18 @@ impl ApplyView {
                 }
                 self.counts.set((d, s, f));
                 if state == StepState::Failed {
-                    self.append_log(&format!("  ✗ {}: {}", r.info.title, detail.unwrap_or_default()));
+                    self.append_log(&format!("  ✗ {}: {}", info.title, detail.unwrap_or_default()));
                 }
             }
         }
+        self.update_items(key);
         self.refresh();
     }
 
     /// Overview, phase strip and group headers from the step states.
     fn refresh(&self) {
-        let rows = self.rows.borrow();
+        let ks = self.kstate.borrow();
+        let info = self.info.borrow();
         let total = self.total.get().max(1);
         let (d, s, f) = self.counts.get();
         let finished = d + s + f;
@@ -635,7 +885,7 @@ impl ApplyView {
             let frac = finished as f64 / total as f64;
             self.progress.set_fraction(frac);
             self.percent.set_label(&widgets::ltr(&format!("{} %", (frac * 100.0).round() as u32)));
-            let running = self.order.borrow().iter().find_map(|k| rows.get(k).filter(|r| r.state.get() == Some(StepState::Running)).map(|r| r.info.title.clone()));
+            let running = self.order.borrow().iter().find(|k| ks.get(*k) == Some(&StepState::Running)).and_then(|k| info.get(k)).map(|i| i.title.clone());
             let n = (finished + 1).min(total);
             let now = match (&running, self.waiting.get()) {
                 (_, true) => tr("apply.waiting_terminal").to_string(),
@@ -646,7 +896,7 @@ impl ApplyView {
             self.current.set_label(&if now.is_empty() { String::new() } else { trf("ap.now", &[&n, &total, &now]) });
         }
         for p in self.phases.borrow().iter() {
-            let states: Vec<Option<StepState>> = p.keys.iter().map(|k| rows.get(k).and_then(|r| r.state.get())).collect();
+            let states: Vec<Option<StepState>> = p.keys.iter().map(|k| ks.get(k).copied()).collect();
             let done = states.iter().filter(|s| matches!(s, Some(StepState::Done | StepState::Skipped))).count();
             let failed = states.iter().filter(|s| **s == Some(StepState::Failed)).count();
             let running = states.contains(&Some(StepState::Running));
@@ -677,20 +927,23 @@ impl ApplyView {
                 p.status.add_css_class("level-fail");
             }
         }
-        drop(rows);
+        drop(ks);
+        drop(info);
         self.tick();
     }
 
     /// Seconds still to go, roughly: the estimates of the steps not finished (the running one
     /// less the time it has had already, but never below a few seconds).
     fn remaining(&self) -> u64 {
-        let rows = self.rows.borrow();
-        rows.values()
-            .map(|r| match r.state.get() {
-                None => r.info.estimate as u64,
+        let (ks, start) = (self.kstate.borrow(), self.kstart.borrow());
+        self.info
+            .borrow()
+            .values()
+            .map(|i| match ks.get(&i.key) {
+                None => i.estimate as u64,
                 Some(StepState::Running) => {
-                    let est = r.info.estimate as u64;
-                    let had = r.started.get().map_or(0, |t| t.elapsed().as_secs());
+                    let est = i.estimate as u64;
+                    let had = start.get(&i.key).map_or(0, |t| t.elapsed().as_secs());
                     est.saturating_sub(had).max(est / 6).max(5)
                 }
                 _ => 0,
@@ -714,8 +967,9 @@ impl ApplyView {
         };
         self.time.set_label(&trf("ap.time", &[&el, &rest]));
         // the running row shows how long it has been at it
-        for r in self.rows.borrow().values() {
-            if r.state.get() == Some(StepState::Running) {
+        let ks = self.kstate.borrow();
+        for r in self.rows.borrow().iter() {
+            if r.keys.iter().any(|k| ks.get(k) == Some(&StepState::Running)) {
                 if let Some(s) = r.started.get() {
                     r.time.set_label(&clock(s.elapsed().as_secs()));
                 }
@@ -731,8 +985,11 @@ impl ApplyView {
             }
             Msg::Root(Event::Log { index, line }) => {
                 self.append_log(&format!("      {line}"));
-                if let Some(r) = self.rows.borrow().get(&format!("root:{index}")) {
-                    if r.state.get() == Some(StepState::Running) {
+                let key = format!("root:{index}");
+                let running = self.kstate.borrow().get(&key) == Some(&StepState::Running);
+                let rows = self.rows.borrow();
+                if let Some(r) = self.by_key.borrow().get(&key).and_then(|&i| rows.get(i)) {
+                    if running && r.keys.len() == 1 {
                         r.row.set_subtitle(&line);
                     }
                 }
@@ -753,9 +1010,9 @@ impl ApplyView {
             Msg::Root(Event::Before { .. }) => {}
             Msg::RootError(e) => {
                 self.append_log(&format!("✗ {e}"));
-                let keys: Vec<String> = self.rows.borrow().keys().filter(|k| k.starts_with("root:")).cloned().collect();
+                let keys: Vec<String> = self.info.borrow().keys().filter(|k| k.starts_with("root:")).cloned().collect();
                 for k in keys {
-                    let fin = self.rows.borrow().get(&k).and_then(|r| r.state.get()).is_some_and(|s| s != StepState::Running);
+                    let fin = self.kstate.borrow().get(&k).is_some_and(|s| *s != StepState::Running);
                     if !fin {
                         self.set_state(&k, StepState::Failed, Some(e.clone()));
                     }
@@ -791,14 +1048,12 @@ impl ApplyView {
         self.headline.set_label(&if failed == 0 { tr("apply.finished_ok").to_string() } else { crate::i18n::trn("apply.finished_fail", failed, &[]) });
         self.current.set_label(&trf("apply.counts", &[&done, &skipped, &failed]));
         self.time.set_label(&trf("ap.took", &[&clock(took)]));
-        // the failed steps, named, right under the overview
-        let mut failed_steps = vec![];
-        for k in self.order.borrow().iter() {
-            if let Some(r) = self.rows.borrow().get(k) {
-                if r.state.get() == Some(StepState::Failed) {
-                    failed_steps.push((r.info.title.clone(), r.row.subtitle().map(|s| s.to_string()).unwrap_or_default()));
-                }
-            }
+        // what each row and card ended as, for the overview and the Done page
+        let report = self.report();
+        let failed_steps: Vec<(String, String)> = report.failed.iter().map(|(t, why, _)| (t.clone(), changes::short_reason(why))).collect();
+        let keys: Vec<String> = self.order.borrow().clone();
+        for k in &keys {
+            self.update_items(k);
         }
         if !failed_steps.is_empty() {
             widgets::clear(&self.attention);
@@ -822,7 +1077,7 @@ impl ApplyView {
             simulated,
             undo: self.undo,
             took,
-            failed_steps,
+            report: Some(Rc::new(report)),
         }));
         if *st.page.borrow() == "apply" {
             st.next_sensitive(true);
@@ -866,5 +1121,23 @@ impl Studio {
                 *st.ctx.borrow_mut() = Some(Rc::new(ctx));
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use StepState::*;
+
+    #[test]
+    fn combined_state() {
+        assert_eq!(combined(&[None, None], false), None);
+        assert_eq!(combined(&[Some(Done), None], false), Some(Running));
+        assert_eq!(combined(&[Some(Done), Some(Running)], false), Some(Running));
+        assert_eq!(combined(&[Some(Done), Some(Failed)], false), Some(Failed));
+        assert_eq!(combined(&[Some(Skipped), Some(Skipped)], false), Some(Skipped));
+        assert_eq!(combined(&[Some(Skipped), Some(Done)], false), Some(Done));
+        // a stopped run: what ran decides
+        assert_eq!(combined(&[Some(Done), None], true), Some(Done));
     }
 }

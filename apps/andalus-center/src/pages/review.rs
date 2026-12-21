@@ -1,5 +1,6 @@
 //! Step 9, Review: the full plan, grouped (packages ±, Flatpak, AUR, files, services, user
 //! settings, warnings) and whether a password will be asked. Nothing changes until "Apply".
+use crate::changes::{self, Mark};
 use crate::engine::{self, Ctx};
 use crate::i18n::{tr, trf, tx};
 use crate::studio::{Mode, Pending, Studio};
@@ -183,8 +184,62 @@ fn chip_group(title: &str, desc: &str, items: &[String], kind: &str) -> adw::Pre
     g
 }
 
+/// The confirm dialog's content: the icons of the apps to install, then one line each for what is
+/// installed, removed (by name) and set, and the password.
+fn confirm_summary(ctx: &Ctx, apps: &[&(String, String, bool)], removing: &str, n_settings: usize, pw: Option<&str>) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    b.add_css_class("chg-confirm");
+    if !apps.is_empty() {
+        let strip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        strip.set_halign(gtk::Align::Center);
+        const SHOWN: usize = 8;
+        for (id, name, _) in apps.iter().take(SHOWN) {
+            let i = changes::app_icon(ctx, Some(id), name, 28);
+            i.set_tooltip_text(Some(name));
+            strip.append(&i);
+        }
+        if apps.len() > SHOWN {
+            let more = label(&format!("+{}", apps.len() - SHOWN), &["chg-confirm-more"]);
+            more.set_direction(gtk::TextDirection::Ltr);
+            more.set_valign(gtk::Align::Center);
+            more.set_wrap(false);
+            strip.append(&more);
+        }
+        b.append(&strip);
+    }
+    let line = |icon: &str, text: &str, class: &str| {
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        h.add_css_class("chg-confirm-line");
+        let i = gtk::Image::from_icon_name(icon);
+        i.set_valign(gtk::Align::Start);
+        i.set_margin_top(2);
+        if !class.is_empty() {
+            i.add_css_class(class);
+        }
+        h.append(&i);
+        let l = label(text, &[]);
+        l.set_hexpand(true);
+        h.append(&l);
+        h
+    };
+    if !apps.is_empty() {
+        b.append(&line("studio-folder-download-symbolic", &trf("a6.c_install", &[&apps.len()]), ""));
+    }
+    if !removing.is_empty() {
+        b.append(&line("studio-list-remove-symbolic", removing, "level-fail"));
+    }
+    if n_settings > 0 {
+        b.append(&line("studio-preferences-system-symbolic", &trf("a6.c_settings", &[&n_settings]), ""));
+    }
+    if let Some(pw) = pw {
+        b.append(&line("studio-system-lock-screen-symbolic", pw, ""));
+    }
+    b
+}
+
 fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
     let wizard = st.mode.get() == Mode::Wizard;
+    let mut tech_slot: Option<gtk::Expander> = None;
     if plan.is_empty() {
         let s = adw::StatusPage::builder()
             .icon_name("studio-object-select-symbolic")
@@ -214,7 +269,9 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         // one per default app), not the tweaks they come from
         let set = settings(ctx, plan);
         let look = look_group(ctx, plan);
-        let n_settings = set.len() + plan.defaults.len() + look.as_ref().map_or(0, |l| l.1);
+        // one per setting (a tweak), default app and look part: what the cards below show
+        let tweaks_shown: Vec<&andalus_core::plan::TweakChange> = plan.tweaks.iter().filter(|tc| !is_look(ctx, &tc.id)).collect();
+        let n_settings = plan.tweaks.len() + plan.defaults.len();
         let pk_add = plan.pacman.len() + plan.aur.len() + plan.flatpak.len();
         let row = widgets::stats(&[
             (plan.apps.len().to_string(), tr("rev.s_apps")),
@@ -248,75 +305,56 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             let n = label(tr("rev.update_first"), &["page-note"]);
             body.append(&n);
         }
+        // the apps first, as cards with their icons; then removals, default apps, settings and
+        // the look; package names, files and services are under "Technical details"
+        if !plan.apps.is_empty() {
+            let g = changes::grid();
+            for a in &plan.apps {
+                let name = ctx.cat.app(&a.id).map(crate::i18n::app_name).unwrap_or_else(|| a.name.clone());
+                // an app the profile did not pick says which chosen setting needs it
+                let cap = match &a.needed_by {
+                    Some(t) => trf("rev.app_needed", &[&tx(t)]),
+                    None => changes::app_caption(ctx, &a.id, &a.via),
+                };
+                g.append(&changes::Card::new(changes::app_icon(ctx, Some(&a.id), &name, 32), &name, &cap, Mark::None).child);
+            }
+            body.append(&changes::section(tr("a6.r_install"), plan.apps.len(), "", &g));
+        }
+        let gone = changes::removed(ctx, plan);
+        if !gone.is_empty() {
+            let g = changes::grid();
+            for r in &gone {
+                g.append(&changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 32), &r.name, &r.why, Mark::Remove).child);
+            }
+            body.append(&changes::section(tr("a6.r_remove"), gone.len(), tr("rev.remove_d"), &g));
+        }
+        if !plan.defaults.is_empty() {
+            let g = changes::grid();
+            for d in &plan.defaults {
+                let name = ctx.cat.app(&d.app).map(crate::i18n::app_name).unwrap_or_else(|| d.name.clone());
+                let role = super::apps::role_name(ctx, &d.role);
+                let kept: Vec<String> = d.kept.iter().map(tx).collect();
+                let cap = if kept.is_empty() { role.to_string() } else { format!("{role} · {}", trf("rev.default_kept", &[&kept.join(if crate::i18n::is_arabic() { "، " } else { ", " })])) };
+                g.append(&changes::Card::new(changes::app_icon(ctx, Some(&d.app), &name, 32), &name, &cap, Mark::None).child);
+            }
+            body.append(&changes::section(tr("a6.r_defaults"), plan.defaults.len(), tr("rev.defaults_d"), &g));
+        }
+        if !tweaks_shown.is_empty() {
+            let g = changes::grid();
+            for tc in &tweaks_shown {
+                let name = tweak_name(ctx, &tc.id, &tc.name);
+                let card = changes::Card::new(changes::tweak_icon(ctx, &tc.id, 32), &name, &changes::tweak_caption(ctx, &tc.id), if tc.root { Mark::Lock } else { Mark::None });
+                if tc.root {
+                    card.child.set_tooltip_text(Some(tr("a6.r_lock")));
+                }
+                g.append(&card.child);
+            }
+            let hint = if tweaks_shown.iter().any(|t| t.root) { tr("a6.r_settings_d") } else { "" };
+            body.append(&changes::section(tr("a6.r_settings"), tweaks_shown.len(), hint, &g));
+        }
         if let Some((g, _, rows)) = look {
             body.append(&g);
             look_now(st, ctx, rows);
-        }
-        if !plan.apps.is_empty() {
-            let g = widgets::group(&trf("rev.apps", &[&plan.apps.len()]), "");
-            for a in &plan.apps {
-                // an app the profile did not pick says which chosen setting needs it
-                let items = widgets::ltr(&a.items.join("  "));
-                let sub = match &a.needed_by {
-                    Some(t) => format!("{items}\n{}", trf("rev.app_needed", &[&tx(t)])),
-                    None => items,
-                };
-                let r = widgets::action_row(&ctx.cat.app(&a.id).map(crate::i18n::app_name).unwrap_or_else(|| a.name.clone()), &sub);
-                r.set_subtitle_lines(3);
-                // a plan is a list of names: no app icons here
-                // where it comes from, only when it is not the repositories
-                let via = match a.via.as_str() {
-                    "aur" => Some("AUR"),
-                    "flatpak" => Some("Flatpak"),
-                    "webapp" => Some(tr("apps.webapp")),
-                    _ => None,
-                };
-                if let Some(v) = via {
-                    r.add_suffix(&widgets::badge(v, ""));
-                }
-                g.add(&r);
-            }
-            body.append(&g);
-        }
-        if !plan.pacman.is_empty() {
-            body.append(&chip_group(&trf("rev.pacman", &[&plan.pacman.len()]), tr("rev.pacman_d"), &plan.pacman, "add"));
-        }
-        if !plan.remove.is_empty() {
-            let rows: Vec<(String, String)> = plan
-                .remove
-                .iter()
-                .map(|r| {
-                    let why = match r.reason.key {
-                        "replaced_by" => trf("apps.replaced_by", &[&r.reason.arg_in(0, crate::i18n::lang()).unwrap_or_default()]),
-                        "in_profile" => tr("rev.why_profile").into(),
-                        "orphan" => tr("rev.why_orphan").into(),
-                        _ => tx(&r.reason),
-                    };
-                    // the app by name; its package and the reason below
-                    let name = removed_name(ctx, &r.package);
-                    let pkg = widgets::ltr(&r.package);
-                    if name == pkg { (name, why) } else { (name, format!("{pkg} · {why}")) }
-                })
-                .collect();
-            body.append(&list_group(&trf("rev.remove", &[&plan.remove.len()]), tr("rev.remove_d"), &rows, "studio-list-remove-symbolic", "level-fail"));
-        }
-        // one default app per job, and what stays installed beside it
-        if !plan.defaults.is_empty() {
-            let rows: Vec<(String, String)> = plan
-                .defaults
-                .iter()
-                .map(|d| {
-                    let role = super::apps::role_name(ctx, &d.role);
-                    let name = ctx.cat.app(&d.app).map(crate::i18n::app_name).unwrap_or_else(|| d.name.clone());
-                    let kept: Vec<String> = d.kept.iter().map(tx).collect();
-                    let sub = if kept.is_empty() { tr("rev.default_d").to_string() } else { trf("rev.default_kept", &[&kept.join(if crate::i18n::is_arabic() { "، " } else { ", " })]) };
-                    (format!("{role}: {name}"), sub)
-                })
-                .collect();
-            body.append(&list_group(&trf("rev.defaults", &[&rows.len()]), tr("rev.defaults_d"), &rows, "studio-object-select-symbolic", ""));
-        }
-        if !plan.flatpak.is_empty() {
-            body.append(&chip_group(&trf("rev.flatpak", &[&plan.flatpak.len()]), tr("rev.flatpak_d"), &plan.flatpak, "add"));
         }
         if !plan.aur.is_empty() {
             let g = chip_group(&trf("rev.aur", &[&plan.aur.len()]), tr("rev.aur_d"), &plan.aur, "add");
@@ -340,9 +378,22 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             g.add(&crate::apply_view::aur_guide(&plan.aur, false));
             body.append(&g);
         }
+        // the technical side, for whoever wants to check it: packages, files, services
+        let tech = gtk::Box::new(gtk::Orientation::Vertical, 20);
+        tech.set_margin_top(12);
+        if !plan.pacman.is_empty() {
+            tech.append(&chip_group(&trf("rev.pacman", &[&plan.pacman.len()]), tr("rev.pacman_d"), &plan.pacman, "add"));
+        }
+        if !plan.flatpak.is_empty() {
+            tech.append(&chip_group(&trf("rev.flatpak", &[&plan.flatpak.len()]), tr("rev.flatpak_d"), &plan.flatpak, "add"));
+        }
+        if !plan.remove.is_empty() {
+            let pk: Vec<String> = plan.remove.iter().map(|r| r.package.clone()).collect();
+            tech.append(&chip_group(&trf("rev.remove", &[&pk.len()]), tr("rev.remove_d"), &pk, "del"));
+        }
         if !plan.webapps.is_empty() {
             let rows: Vec<(String, String)> = plan.webapps.iter().map(|(id, url)| (ctx.cat.app(id).map(crate::i18n::app_name).unwrap_or_else(|| id.clone()), widgets::ltr(url))).collect();
-            body.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "studio-web-browser-symbolic", ""));
+            tech.append(&list_group(&trf("rev.web", &[&rows.len()]), tr("rev.web_d"), &rows, "studio-web-browser-symbolic", ""));
         }
         for (k, title, desc, icon) in [
             (Kind::Files, "rev.files", "rev.files_d", "studio-text-x-generic-symbolic"),
@@ -364,32 +415,38 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                     "rev.system_d" => tr("rev.system_d"),
                     _ => tr("rev.user_d"),
                 };
-                body.append(&list_group(&t, d, &rows, icon, ""));
+                tech.append(&list_group(&t, d, &rows, icon, ""));
             }
         }
+        let l = label(&plan.to_string(), &["mono", "plan-text"]);
+        l.set_selectable(true);
+        l.set_direction(gtk::TextDirection::Ltr);
+        let pt = gtk::Expander::new(Some(tr("rev.as_text")));
+        l.set_margin_top(8);
+        pt.set_child(Some(&l));
+        tech.append(&pt);
+        let exp = gtk::Expander::new(Some(tr("a6.r_tech")));
+        exp.add_css_class("chg-tech");
+        exp.set_child(Some(&tech));
+        tech_slot = Some(exp);
         st.set_next(tr("rev.apply"), "suggested");
         // like `andalus apply`: no system part without the installed helper (a simulation may run)
         let blocked = plan.needs_root() && !ctx.helper && st.fake.is_none();
         st.next_sensitive(!blocked);
         let w = Rc::downgrade(st);
         let needs_root = plan.needs_root();
-        let (n_aur, n_remove) = (plan.aur.len(), plan.remove.len());
+        let n_aur = plan.aur.len();
         let removing = if plan.remove.is_empty() { String::new() } else { trf("rev.confirm_remove", &[&removed_names(ctx, plan)]) };
-        st.on_next(move || {
+        let apps: Vec<(String, String, bool)> = plan.apps.iter().map(|a| (a.id.clone(), ctx.cat.app(&a.id).map(crate::i18n::app_name).unwrap_or_else(|| a.name.clone()), a.via == "aur")).collect();
+        let ctx2 = ctx.clone();
+        let confirm: Rc<dyn Fn()> = Rc::new(move || {
             let Some(st) = w.upgrade() else { return };
             // the AUR switch may have been turned off after the plan was shown
             let skip_aur = st.ch.borrow().skip_aur;
-            let add = if skip_aur { pk_add - n_aur } else { pk_add };
-            let summary = trf("rev.confirm_d", &[&add, &n_remove, &n_settings]);
             let pw = if n_aur > 0 && !skip_aur { tr("rev.confirm_pw_aur") } else { tr("rev.confirm_pw") };
-            let mut body = summary;
-            if !removing.is_empty() {
-                body = format!("{body}\n\n{removing}");
-            }
-            if needs_root {
-                body = format!("{body}\n\n{pw}");
-            }
-            let d = adw::AlertDialog::new(Some(tr("rev.confirm")), Some(&body));
+            let apps: Vec<&(String, String, bool)> = apps.iter().filter(|a| !(skip_aur && a.2)).collect();
+            let d = adw::AlertDialog::new(Some(tr("rev.confirm")), Some(tr("a6.c_body")));
+            d.set_extra_child(Some(&confirm_summary(&ctx2, &apps, &removing, n_settings, needs_root.then_some(pw))));
             d.add_response("cancel", tr("common.cancel"));
             d.add_response("apply", tr("rev.apply"));
             d.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
@@ -406,6 +463,12 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             });
             d.present(Some(&st.win));
         });
+        let c = confirm.clone();
+        st.on_next(move || c());
+        // screenshots: `ANDALUS_CENTER_SHOT_CONFIRM=1` opens the confirm dialog once the plan is shown
+        if st.fake.is_some() && std::env::var_os("ANDALUS_CENTER_SHOT_CONFIRM").is_some() {
+            gtk::glib::idle_add_local_once(move || confirm());
+        }
     }
     // what could not be checked, warnings, suggestions, what is already fine
     if !plan.warnings.is_empty() {
@@ -427,13 +490,18 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         items.extend(plan.tweaks_skipped.iter().map(|(id, why)| format!("{} ({}) — {}", name(id), tx(why), tr("rev.not_here"))));
         body.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, "names"));
     }
-    let exp = gtk::Expander::new(Some(tr("rev.as_text")));
-    let l = label(&plan.to_string(), &["mono", "plan-text"]);
-    l.set_selectable(true);
-    l.set_margin_top(8);
-    l.set_direction(gtk::TextDirection::Ltr);
-    exp.set_child(Some(&l));
-    body.append(&exp);
+    match tech_slot {
+        Some(exp) => body.append(&exp),
+        None => {
+            let exp = gtk::Expander::new(Some(tr("rev.as_text")));
+            let l = label(&plan.to_string(), &["mono", "plan-text"]);
+            l.set_selectable(true);
+            l.set_margin_top(8);
+            l.set_direction(gtk::TextDirection::Ltr);
+            exp.set_child(Some(&l));
+            body.append(&exp);
+        }
+    }
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {

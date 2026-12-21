@@ -49,6 +49,8 @@ pub struct StepInfo {
     pub detail: String,
     /// a rough duration, seconds
     pub estimate: u32,
+    /// the tweak it belongs to (settings steps), for its icon and for one row per tweak
+    pub tweak: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -125,6 +127,10 @@ pub fn aur_total(pkgs: &[String]) -> (u32, u32) {
 
 fn root_step(i: usize, op: &RootOp, names: &TweakNames) -> StepInfo {
     use crate::i18n::tr;
+    let tweak = match op {
+        RootOp::TweakFile { tweak, .. } => Some(tweak.clone()),
+        _ => None,
+    };
     let (phase, title, detail, estimate): (Phase, String, String, u32) = match op {
         RootOp::Snapshot { description } => (Phase::Snapshot, tr("ap.t_snapshot").into(), format!("snapper · {}", crate::widgets::ltr(description)), 8),
         RootOp::Upgrade => (Phase::Update, tr("ap.t_upgrade").into(), "pacman -Syu".into(), 150),
@@ -138,7 +144,7 @@ fn root_step(i: usize, op: &RootOp, names: &TweakNames) -> StepInfo {
         }
         _ => (Phase::Settings, crate::i18n::tx(&op.text()), String::new(), 3),
     };
-    StepInfo { key: format!("root:{i}"), phase, title, detail, estimate }
+    StepInfo { key: format!("root:{i}"), phase, title, detail, estimate, tweak }
 }
 
 impl Task {
@@ -174,14 +180,15 @@ impl Task {
                         title: crate::i18n::trn("ap.t_aur", work.aur.len(), &[]),
                         detail: crate::widgets::ltr(&work.aur.join(" ")),
                         estimate: (lo + hi) / 2,
+                        tweak: None,
                     });
                 }
                 for (id, name, url) in &work.webapps {
-                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Web, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2 });
+                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Web, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2, tweak: None });
                 }
                 if !work.late.is_empty() {
                     let pk: Vec<&str> = work.late.iter().map(|l| l.package.as_str()).collect();
-                    v.push(StepInfo { key: "late".into(), phase: Phase::Replaced, title: crate::i18n::trn("ap.t_remove", pk.len(), &[]), detail: crate::widgets::ltr(&pk.join(" ")), estimate: 10 });
+                    v.push(StepInfo { key: "late".into(), phase: Phase::Replaced, title: crate::i18n::trn("ap.t_remove", pk.len(), &[]), detail: crate::widgets::ltr(&pk.join(" ")), estimate: 10, tweak: None });
                 }
                 for (i, s) in work.user.iter().enumerate() {
                     let (name, desktop) = names.get(&s.tweak).cloned().unwrap_or_else(|| (s.tweak.clone(), false));
@@ -192,6 +199,7 @@ impl Task {
                         title: name,
                         detail: crate::i18n::tx(&s.action.text()),
                         estimate,
+                        tweak: Some(s.tweak.clone()),
                     });
                 }
             }
@@ -199,7 +207,7 @@ impl Task {
                 for (i, e) in undo.user.iter().enumerate() {
                     let to = crate::pages::center::undo_to(&e.kind, e.before.as_deref());
                     let title = crate::widgets::ltr(&crate::pages::center::key_text(&e.kind, &e.key));
-                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title, detail: format!("{} {} {to}", crate::pages::center::kind_name(&e.kind), if crate::i18n::is_arabic() { "←" } else { "→" }), estimate: 1 });
+                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title, detail: format!("{} {} {to}", crate::pages::center::kind_name(&e.kind), if crate::i18n::is_arabic() { "←" } else { "→" }), estimate: 1, tweak: None });
                 }
             }
         }
