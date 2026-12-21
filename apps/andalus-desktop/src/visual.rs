@@ -45,14 +45,23 @@ pub struct Cfg {
     /// draw rounded spectrum bars (mirrored, with a reflection and falling peak caps) instead of
     /// the silk lines
     pub bars: bool,
+    /// the side card (`card.rs`): "" none, "system" (the system at a glance), "music" (what
+    /// plays, only when it is music; otherwise the system card). Settings › "Side card" can
+    /// change it for every layout that has one.
+    pub card: String,
+    /// "calm" (a glass card like Noctalia's calendar) or "eq" (frameless, level bars like a
+    /// spectrum, in the album colour)
+    pub card_style: String,
+    /// the card's box: centre and size (design units)
+    pub card_box: [f64; 4],
 }
 
 impl Cfg {
     fn style(style: &str) -> Option<Cfg> {
         match style {
-            "music" => Some(Cfg { aura: true, title: true, lines: 7, y: 1290.0, cx: 1280.0, width: 1840.0, amplitude: 115.0, clock: true, clock_y: 690.0, bars: false }),
-            "silk" => Some(Cfg { aura: false, title: false, lines: 5, y: 1290.0, cx: 1280.0, width: 1400.0, amplitude: 90.0, clock: false, clock_y: 690.0, bars: false }),
-            "bars" => Some(Cfg { aura: false, title: false, lines: 1, y: 1290.0, cx: 1280.0, width: 1000.0, amplitude: 170.0, clock: false, clock_y: 690.0, bars: true }),
+            "music" => Some(Cfg { aura: true, title: true, lines: 7, y: 1290.0, cx: 1280.0, width: 1840.0, amplitude: 115.0, clock: true, clock_y: 690.0, bars: false, card: String::new(), card_style: "eq".into(), card_box: [300.0, 1050.0, 480.0, 300.0] }),
+            "silk" => Some(Cfg { aura: false, title: false, lines: 5, y: 1290.0, cx: 1280.0, width: 1400.0, amplitude: 90.0, clock: false, clock_y: 690.0, bars: false, card: String::new(), card_style: "calm".into(), card_box: [220.0, 1120.0, 380.0, 340.0] }),
+            "bars" => Some(Cfg { aura: false, title: false, lines: 1, y: 1290.0, cx: 1280.0, width: 1000.0, amplitude: 170.0, clock: false, clock_y: 690.0, bars: true, card: String::new(), card_style: "calm".into(), card_box: [220.0, 1120.0, 380.0, 340.0] }),
             _ => None,
         }
     }
@@ -75,6 +84,12 @@ impl Cfg {
         if let Some(x) = flag("clock") { c.clock = x; }
         if let Some(x) = num("clock_y") { c.clock_y = x; }
         if let Some(x) = flag("bars") { c.bars = x; }
+        let text = |k: &str| t.get(k).and_then(|x| x.as_str()).map(String::from);
+        if let Some(x) = text("card") { c.card = x; }
+        if let Some(x) = text("card_style") { c.card_style = x; }
+        for (i, k) in ["card_cx", "card_cy", "card_w", "card_h"].iter().enumerate() {
+            if let Some(x) = num(k) { c.card_box[i] = x; }
+        }
         Some(c)
     }
 }
@@ -107,10 +122,38 @@ pub struct St {
     title_prev: (String, String),
     title_mix: f64,
     cfg: Option<Cfg>,
+    /// the side card: what plays, the system sample, the art, music shown 0..1
+    pub card: crate::card::CardSt,
 }
 
 fn demo() -> bool {
     std::env::var_os("ANDALUS_VISUAL_DEMO").is_some()
+}
+
+/// The demo's track: music, unless ANDALUS_VISUAL_DEMO=video (then the side card shows the
+/// system, as for a YouTube video). ANDALUS_VISUAL_DEMO_ART: a picture as its album art.
+fn demo_track() -> mpris::NowPlaying {
+    let video = std::env::var("ANDALUS_VISUAL_DEMO").as_deref() == Ok("video");
+    let art = std::env::var("ANDALUS_VISUAL_DEMO_ART").map(|p| format!("file://{p}")).unwrap_or_default();
+    mpris::NowPlaying {
+        title: if video { "A talk about cities".into() } else { "Andalusian Nights".into() },
+        artist: if video { "Some channel".into() } else { "Demo signal".into() },
+        art_url: art,
+        playing: true,
+        music: !video,
+        length_us: 225_000_000,
+        position_us: 83_000_000,
+    }
+}
+
+/// System samples for the side card (sysstat.rs keeps the last CPU counters).
+fn sample_stats() -> crate::sysstat::Stats {
+    if demo() {
+        return crate::sysstat::demo();
+    }
+    static S: std::sync::Mutex<Option<crate::sysstat::Sampler>> = std::sync::Mutex::new(None);
+    let mut g = S.lock().unwrap_or_else(|e| e.into_inner());
+    g.get_or_insert_with(Default::default).sample()
 }
 
 /// Test signal for screenshots without playing sound: a slow, music-like spectrum.
@@ -297,6 +340,53 @@ impl Visual {
         });
     }
 
+    /// What plays, for the side card (every poll; also with nothing playing). Music art is
+    /// decoded once per track, off the UI thread.
+    fn feed_card(&self, np: Option<mpris::NowPlaying>) {
+        let want_art = np.as_ref().filter(|n| n.music).and_then(|n| art_path(n).map(|p| (n.art_url.clone(), p)));
+        {
+            let mut st = self.imp().st.borrow_mut();
+            st.card.np = np;
+            st.card.np_at = glib::monotonic_time();
+            st.card.choice = crate::settings::load().side_card;
+            // nothing animates while idle: go straight to the card that should show
+            if !st.ticking {
+                let want = st.cfg.as_ref().is_some_and(|c| st.card.music_wanted(&crate::card::mode(&c.card, &st.card.choice)));
+                st.card.music_mix = if want { 1.0 } else { 0.0 };
+            }
+        }
+        if let Some((key, path)) = want_art {
+            if self.imp().st.borrow().card.art.as_ref().is_none_or(|(k, _)| *k != key) {
+                let this = self.downgrade();
+                glib::spawn_future_local(async move {
+                    let Ok(Some((px, w, h))) = gio::spawn_blocking(move || {
+                        let img = image::open(&path).ok()?.resize_to_fill(256, 256, image::imageops::FilterType::Triangle).to_rgba8();
+                        let (w, h) = img.dimensions();
+                        Some((img.into_raw(), w, h))
+                    })
+                    .await
+                    else {
+                        return;
+                    };
+                    let Some(this) = this.upgrade() else { return };
+                    let tex: gdk::Texture =
+                        gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(px), (w * 4) as usize).upcast();
+                    this.imp().st.borrow_mut().card.art = Some((key, tex));
+                    this.queue_draw();
+                });
+            }
+        }
+        if self.card_shown() {
+            self.queue_draw();
+        }
+    }
+
+    /// The current layout has a side card on screen.
+    fn card_shown(&self) -> bool {
+        let st = self.imp().st.borrow();
+        st.cfg.as_ref().is_some_and(|c| !crate::card::mode(&c.card, &st.card.choice).is_empty())
+    }
+
     fn set_active(&self, on: bool) {
         let imp = self.imp();
         if on && imp.audio.borrow().is_none() && !demo() {
@@ -395,13 +485,17 @@ impl Visual {
         }
         st.color_mix = (st.color_mix + dt / 1.2).min(1.0);
         st.title_mix = (st.title_mix + dt / 1.2).min(1.0);
+        let want = st.cfg.as_ref().is_some_and(|c| st.card.music_wanted(&crate::card::mode(&c.card, &st.card.choice)));
+        let target = if want { 1.0 } else { 0.0 };
+        st.card.music_mix = if target > st.card.music_mix { (st.card.music_mix + dt / 0.6).min(1.0) } else { (st.card.music_mix - dt / 0.6).max(0.0) };
         let e = st.color_mix * st.color_mix * (3.0 - 2.0 * st.color_mix);
         for c in 0..3 {
             st.color[c] = st.color_from[c] + (st.color_to[c] - st.color_from[c]) * e;
         }
         // a player that says "Playing" but is silent (muted tab, paused stream) does not keep the
         // frame clock running: the 1.2 s poll restarts the tick and sound brings it back
-        playing || lv > 0.0 || self.imp().glass.borrow().animating(now)
+        let card_moving = st.card.music_mix != target;
+        playing || lv > 0.0 || card_moving || self.imp().glass.borrow().animating(now)
     }
 
     /// Mirrored rounded bars (bass in the middle), a faint reflection under the baseline and
@@ -480,7 +574,7 @@ impl Visual {
     }
 
     fn draw(&self, snap: &gtk::Snapshot) {
-        let st = self.imp().st.borrow();
+        let mut st = self.imp().st.borrow_mut();
         if let Some(cfg) = st.cfg.as_ref().filter(|c| c.clock) {
             let (w, h) = (self.width() as f64, self.height() as f64);
             let frame = crate::glassclock::Frame {
@@ -495,6 +589,28 @@ impl Visual {
                 moving: st.ticking && st.level > 0.01,
             };
             self.imp().glass.borrow_mut().draw(self.upcast_ref(), snap, &frame);
+        }
+        // ── the side card (card.rs): drawn while idle too
+        let card_mode = st.cfg.as_ref().map(|c| crate::card::mode(&c.card, &st.card.choice)).unwrap_or_default();
+        if let Some(cfg) = st.cfg.clone().filter(|_| !card_mode.is_empty()) {
+            let (w, h) = (self.width() as f64, self.height() as f64);
+            let (sx, sy) = (w / 2560.0, h / 1440.0);
+            let [cx, cy, cw, ch] = cfg.card_box;
+            let (color, bands) = (st.color, st.bands.clone());
+            crate::card::draw(
+                snap,
+                crate::card::Frame {
+                    widget: self.upcast_ref(),
+                    st: &mut st.card,
+                    mode: &card_mode,
+                    style: &cfg.card_style,
+                    rect: [(cx - cw / 2.0) * sx, (cy - ch / 2.0) * sy, cw * sy, ch * sy],
+                    s: sy,
+                    color,
+                    now: glib::monotonic_time(),
+                    bands: &bands,
+                },
+            );
         }
         if st.level <= 0.001 {
             return;
@@ -588,7 +704,8 @@ impl Visual {
         };
         let fs = |px: f64| (px * sy).round().max(8.0);
         let tm = st.title_mix * st.title_mix * (3.0 - 2.0 * st.title_mix);
-        let title_pairs = if cfg.title { vec![(&st.title_prev, 1.0 - tm), (&st.title, tm)] } else { vec![] };
+        // (a music side card shows the track itself)
+        let title_pairs = if cfg.title && card_mode != "music" { vec![(&st.title_prev, 1.0 - tm), (&st.title, tm)] } else { vec![] };
         for ((ti, ar), a) in title_pairs {
             text(ti, &format!("Noto Serif Display Light Italic {}px", fs(40.0)), 0, 1012.0 * sy, 0.92 * a * ease);
             text(&ar.to_uppercase(), &format!("Inter Display Medium {}px", fs(15.0)), (5.0 * sy).round() as i32, 1066.0 * sy, 0.62 * a * ease);
@@ -756,6 +873,25 @@ fn show(app: &gtk::Application, cfg: Cfg) {
             glib::ControlFlow::Continue
         });
     }
+    // the side card: a system sample every 2 s (only while the layout has a card)
+    {
+        let v = view.downgrade();
+        let first = std::cell::Cell::new(true);
+        glib::timeout_add_local(Duration::from_millis(2000), move || {
+            let Some(view) = v.upgrade() else { return glib::ControlFlow::Break };
+            if !view.card_shown() && !first.replace(false) {
+                return glib::ControlFlow::Continue;
+            }
+            let v2 = view.downgrade();
+            glib::spawn_future_local(async move {
+                let Ok(stats) = gio::spawn_blocking(sample_stats).await else { return };
+                let Some(view) = v2.upgrade() else { return };
+                view.imp().st.borrow_mut().card.stats = stats;
+                view.queue_draw();
+            });
+            glib::ControlFlow::Continue
+        });
+    }
     // what is playing: checked every 1.2 s off the UI thread
     if !POLL.with(|p| p.replace(true)) {
         glib::timeout_add_local(Duration::from_millis(1200), || {
@@ -766,22 +902,25 @@ fn show(app: &gtk::Application, cfg: Cfg) {
             // the wallpaper behind the glass clock: re-read every ~6 s
             if POLLS.with(|c| { let n = c.get() + 1; c.set(n); n % 5 == 0 }) {
                 refresh_wall(&view);
+                // the theme follows the wallpaper: the card's colours too
+                view.imp().st.borrow_mut().card.theme = None;
             }
             glib::spawn_future_local(async move {
                 let np = if demo() {
-                    Some(mpris::NowPlaying { title: "Andalusian Nights".into(), artist: "Demo signal".into(), art_url: String::new(), playing: true })
+                    Some(demo_track())
                 } else {
                     gio::spawn_blocking(mpris::now_playing).await.ok().flatten()
                 };
                 // ANDALUS_VISUAL_STILL: never react (overlay captures for the layout cards)
                 let np = np.filter(|_| std::env::var_os("ANDALUS_VISUAL_STILL").is_none());
-                match np {
+                match np.as_ref() {
                     Some(np) if np.playing => {
-                        view.set_track(&np);
+                        view.set_track(np);
                         view.set_active(true);
                     }
                     _ => view.set_active(false),
                 }
+                view.feed_card(np);
             });
             glib::ControlFlow::Continue
         });
@@ -856,4 +995,72 @@ pub fn watch(app: &gtk::Application) {
         }
     });
     std::mem::forget(mon);
+}
+
+/// `render-visual`: a layout's visual surface in a plain window, with the demo signal, drawn
+/// into a transparent PNG (for the layout cards' overlays and screenshots; run it in a headless
+/// compositor). `what`: "music" (a music track plays), "video" (a video plays: the side card
+/// shows the system) or "idle" (nothing plays).
+pub fn render(id: &str, w: i32, h: i32, wall: PathBuf, out: PathBuf, what: &str) -> Result<(), String> {
+    std::env::set_var("ANDALUS_VISUAL_DEMO", if what == "video" { "video" } else { "1" });
+    let cfg = layouts::load()
+        .map_err(|e| e.to_string())?
+        .layouts
+        .into_iter()
+        .find(|l| l.id == id)
+        .ok_or_else(|| format!("no layout '{id}'"))?
+        .raw
+        .get("visual")
+        .and_then(Cfg::from_toml)
+        .ok_or_else(|| format!("layout '{id}' has no visual"))?;
+    let app = gtk::Application::builder()
+        .application_id("org.andalus.Desktop.RenderVisual")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    let result: std::rc::Rc<RefCell<Result<(), String>>> = std::rc::Rc::new(RefCell::new(Err("not rendered".into())));
+    let r2 = result.clone();
+    let what = what.to_string();
+    app.connect_activate(move |app| {
+        let view: Visual = glib::Object::new();
+        {
+            let c = rgb(app::accent_from_theme());
+            let mut st = view.imp().st.borrow_mut();
+            (st.color, st.color_from, st.color_to, st.color_mix) = (c, c, c, 1.0);
+            st.cfg = Some(cfg.clone());
+            st.card.stats = crate::sysstat::demo();
+        }
+        if let Some((px, bw, bh)) = crate::stage::blurred(&wall) {
+            let tex: gdk::Texture =
+                gdk::MemoryTexture::new(bw as i32, bh as i32, gdk::MemoryFormat::R8g8b8, &glib::Bytes::from_owned(px), (bw * 3) as usize).upcast();
+            let mut g = view.imp().glass.borrow_mut();
+            g.wall = Some(tex);
+            g.wall_key = wall.to_string_lossy().to_string();
+        }
+        let p = gtk::CssProvider::new();
+        p.load_from_string("window.andalus-visual { background: none; }");
+        if let Some(d) = gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        }
+        let win = gtk::Window::new();
+        win.set_application(Some(app));
+        win.add_css_class("andalus-visual");
+        win.set_decorated(false);
+        win.set_default_size(w, h);
+        win.set_child(Some(&view));
+        win.present();
+        let np = (what != "idle").then(demo_track);
+        if let Some(np) = np.as_ref() {
+            view.set_track(np);
+            view.set_active(true);
+        }
+        view.feed_card(np);
+        let (app, out, r3, v) = (app.clone(), out.clone(), r2.clone(), view.clone());
+        glib::timeout_add_local_once(Duration::from_millis(3500), move || {
+            *r3.borrow_mut() = app::capture(v.upcast_ref(), &out);
+            app.quit();
+        });
+    });
+    app.run_with_args(&[std::env::args().next().unwrap_or_default()]);
+    let r = result.borrow().clone();
+    r
 }

@@ -31,7 +31,7 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         id: "islands",
         name: "Islands",
-        blurb: "Glass islands on top: tools and performance · your apps · status, with the clock as an accent pill",
+        blurb: "Glass islands along the bottom: tools and performance · your apps · status, with the clock as an accent pill",
         bar: "islands",
         toml: include_str!("../../../data/bars/02-islands.toml"),
     },
@@ -45,7 +45,7 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         id: "cupertino",
         name: "Cupertino",
-        blurb: "A slim menu bar on top and a magnifying dock at the bottom, the macOS way",
+        blurb: "A slim menu bar on top and a magnifying dock with your pinned and open apps at the bottom, the macOS way",
         bar: "menubar",
         toml: include_str!("../../../data/bars/04-cupertino.toml"),
     },
@@ -59,7 +59,7 @@ pub const PRESETS: &[Preset] = &[
     Preset {
         id: "side-rail",
         name: "Side Rail",
-        blurb: "A floating vertical glass rail on the left edge; hides until you need it",
+        blurb: "A floating vertical glass rail on the left or right edge (taskbar settings); hides until you need it",
         bar: "rail",
         toml: include_str!("../../../data/bars/06-side-rail.toml"),
     },
@@ -210,6 +210,8 @@ pub fn tune(body: &str, p: &Preset, t: &crate::settings::Taskbar, others: &[Stri
     }
     if matches!(t.position.as_str(), "top" | "bottom" | "left" | "right") {
         s = set_key(&s, &bar, "position", &format!("\"{}\"", t.position));
+    } else if p.id == "side-rail" && t.rail_side == "right" {
+        s = set_key(&s, &bar, "position", "\"right\"");
     }
     let scale = get_num(body, &bar, "scale").unwrap_or(1.0);
     match t.size.as_str() {
@@ -336,6 +338,50 @@ pub fn render_tuned(config: &str, p: &Preset, pinned: bool, tuning: Option<(&cra
     s
 }
 
+/// Noctalia's state file (what its settings window and right-click menus change).
+fn state_file() -> std::path::PathBuf {
+    let base = match std::env::var_os("XDG_STATE_HOME") {
+        Some(v) if !v.is_empty() => std::path::PathBuf::from(v),
+        _ => paths::expand_home("~/.local/state"),
+    };
+    base.join("noctalia/settings.toml")
+}
+
+/// The apps pinned to the taskbar (`[widget.taskbar] pinned`: the state file wins over the
+/// config, as in Noctalia).
+pub fn taskbar_pins(config: &str, state: &str) -> Vec<String> {
+    let pins = |text: &str| -> Option<Vec<String>> {
+        let t: toml::Table = text.parse().ok()?;
+        let a = t.get("widget")?.get("taskbar")?.get("pinned")?.as_array()?;
+        Some(a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+    };
+    pins(state).or_else(|| pins(config)).unwrap_or_default()
+}
+
+/// A preset with a dock (Cupertino) shows the taskbar's pinned apps in it: Noctalia keeps the
+/// dock's own list (`[dock] pinned`) apart, and it starts empty. Pins made on the dock itself
+/// (Noctalia saves those in its state file, which wins) stay as they are.
+pub fn with_dock_pins(text: &str, p: &Preset, pins: &[String]) -> String {
+    if !has_dock(p.toml) || pins.is_empty() {
+        return text.to_string();
+    }
+    let list = pins.iter().map(|s| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))).collect::<Vec<_>>().join(", ");
+    set_key(text, "dock", "pinned", &format!("[{list}]"))
+}
+
+/// The config `apply` writes: the preset, tuned, with the dock's pinned apps.
+fn build(old: &str, p: &Preset, pinned: bool) -> String {
+    let new = if pinned {
+        render(old, p, true)
+    } else {
+        let t = crate::settings::load().taskbar;
+        let others = crate::layouts::other_outputs();
+        render_tuned(old, p, false, Some((&t, &others)))
+    };
+    let state = fs::read_to_string(state_file()).unwrap_or_default();
+    with_dock_pins(&new, p, &taskbar_pins(old, &state))
+}
+
 /// The preset on screen: our marker, else recognised by the bar names in `[bar] order`.
 pub fn current() -> String {
     let Ok(t) = fs::read_to_string(config_file()) else { return String::new() };
@@ -387,9 +433,7 @@ pub fn apply(id: &str, pinned: bool) -> Result<(), String> {
     let p = find(id).ok_or_else(|| format!("unknown taskbar '{id}' (see: andalus-desktop bar list)"))?;
     let file = config_file();
     let old = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let t = crate::settings::load().taskbar;
-    let others = crate::layouts::other_outputs();
-    let new = if pinned { render(&old, p, true) } else { render_tuned(&old, p, false, Some((&t, &others))) };
+    let new = build(&old, p, pinned);
     if new == old {
         return Ok(());
     }
@@ -452,9 +496,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
                 // print the config it would write, change nothing
                 let p = find(id).ok_or("unknown taskbar")?;
                 let old = fs::read_to_string(config_file()).map_err(|e| e.to_string())?;
-                let t = crate::settings::load().taskbar;
-                let others = crate::layouts::other_outputs();
-                print!("{}", if pinned { render(&old, p, true) } else { render_tuned(&old, p, false, Some((&t, &others))) });
+                print!("{}", build(&old, p, pinned));
                 return Ok(());
             }
             apply(id, pinned)
@@ -490,7 +532,7 @@ mod tests {
         let isl = find("islands").unwrap();
         let a = render(BASE, isl, false);
         assert!(a.contains("[theme]") && a.contains("[widget.clock]") && a.contains("[plugins]"));
-        assert!(!a.contains("position = \"bottom\""));
+        assert_eq!(count(&a, "bar.main"), 0, "the old bar is gone");
         assert_eq!(count(&a, "bar"), 1);
         assert!(a.contains("[dock]\nenabled = false\nicon_size = 40"));
         // switching again replaces the block instead of adding one
@@ -553,6 +595,51 @@ mod tests {
         for p in PRESETS {
             assert_eq!(render_tuned(BASE, p, false, Some((&Taskbar::default(), &[]))), render(BASE, p, false), "{}", p.id);
         }
+    }
+
+    #[test]
+    fn side_rail_goes_right_when_asked() {
+        use crate::settings::Taskbar;
+        let rail = find("side-rail").unwrap();
+        let pos = |t: &Taskbar| -> String {
+            let doc: toml::Table = render_tuned(BASE, rail, false, Some((t, &[]))).parse().unwrap();
+            doc["bar"]["rail"]["position"].as_str().unwrap().to_string()
+        };
+        assert_eq!(pos(&Taskbar::default()), "left");
+        assert_eq!(pos(&Taskbar { rail_side: "right".into(), ..Taskbar::default() }), "right");
+        // the general Position choice wins
+        assert_eq!(pos(&Taskbar { rail_side: "right".into(), position: "top".into(), ..Taskbar::default() }), "top");
+        // other styles ignore it
+        let doc: toml::Table = render_tuned(BASE, find("glass-pill").unwrap(), false, Some((&Taskbar { rail_side: "right".into(), ..Taskbar::default() }, &[]))).parse().unwrap();
+        assert_eq!(doc["bar"]["main"]["position"].as_str(), Some("bottom"));
+    }
+
+    #[test]
+    fn islands_sit_at_the_bottom() {
+        let doc: toml::Table = render(BASE, find("islands").unwrap(), false).parse().unwrap();
+        assert_eq!(doc["bar"]["islands"]["position"].as_str(), Some("bottom"));
+    }
+
+    #[test]
+    fn cupertino_dock_shows_and_has_the_taskbar_pins() {
+        let state = "[widget.taskbar]\npinned = [ \"thunar\", \"brave-browser\" ]\n";
+        let config = "[widget.taskbar]\npinned = [\"old\"]\n";
+        let pins = taskbar_pins(config, state);
+        assert_eq!(pins, vec!["thunar", "brave-browser"]);
+        assert_eq!(taskbar_pins(config, ""), vec!["old"]);
+        let cup = find("cupertino").unwrap();
+        let out = with_dock_pins(&render(BASE, cup, false), cup, &pins);
+        let doc: toml::Table = out.parse().unwrap();
+        let dock = &doc["dock"];
+        assert_eq!(dock["enabled"].as_bool(), Some(true));
+        assert_eq!(dock["auto_hide"].as_bool(), Some(false), "the dock stays on screen");
+        assert_eq!(dock["show_running"].as_bool(), Some(true));
+        let got: Vec<&str> = dock["pinned"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
+        assert_eq!(got, vec!["thunar", "brave-browser"]);
+        // no dock in other styles: nothing added
+        let pill = find("glass-pill").unwrap();
+        let p = render(BASE, pill, false);
+        assert_eq!(with_dock_pins(&p, pill, &pins), p);
     }
 
     #[test]

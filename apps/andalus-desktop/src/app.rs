@@ -128,6 +128,8 @@ struct Ui {
     backdrop: stage::Backdrop,
     /// picture behind the Wallpapers tab (the desktop's wallpaper), looked up when the tab opens
     bg_wall: RefCell<Option<PathBuf>>,
+    /// the newest live-preview request (see `preview_backdrop`)
+    preview_gen: std::cell::Cell<u32>,
     hero: stage::Hero,
     me: RefCell<std::rc::Weak<Ui>>,
     /// screen-size texture of the focused wallpaper (+ decode ms), prefetched while browsing
@@ -174,6 +176,15 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
 .andalus-card-layer { background-color: alpha(black, 0.45); }
 .andalus-count { font-size: 13px; color: alpha(@window_fg_color, 0.65); margin: 0 6px; font-feature-settings: "tnum"; }
 "#;
+
+/// A colour of Noctalia's GTK theme (`@define-color <name> …` in gtk-4.0/noctalia.css).
+pub fn theme_color(name: &str) -> Option<gdk::RGBA> {
+    let css = std::fs::read_to_string(dirs_gtk4().join("noctalia.css")).ok()?;
+    let pre = format!("@define-color {name} ");
+    css.lines()
+        .find_map(|l| l.strip_prefix(pre.as_str()).map(|v| v.trim_end_matches(';').trim().to_string()))
+        .and_then(|v| gdk::RGBA::parse(&v).ok())
+}
 
 pub fn accent_from_theme() -> gdk::RGBA {
     let css = std::fs::read_to_string(dirs_gtk4().join("noctalia.css")).unwrap_or_default();
@@ -450,6 +461,7 @@ impl Ui {
             indexing: RefCell::new(0),
             backdrop,
             bg_wall: RefCell::new(None),
+            preview_gen: std::cell::Cell::new(0),
             hero,
             me: RefCell::new(std::rc::Weak::new()),
             full: RefCell::new(None),
@@ -821,8 +833,11 @@ impl Ui {
         // Taskbars), softly blurred; see update_caption
         match m {
             Mode::Wallpapers => {
+                // first the desktop's own wallpaper (kept as the last backdrop for the next
+                // open); the live preview takes over from the focused card
                 let bg = self.backdrop_wall(None);
-                self.bg_wall.replace(bg);
+                self.bg_wall.replace(bg.clone());
+                self.backdrop.show_image(bg);
                 let grid = self.ui.borrow().view == "grid";
                 self.carousel.set_view(if grid { View::Grid } else { View::Slices });
                 self.refilter(false);
@@ -930,11 +945,42 @@ impl Ui {
             self.ui.borrow_mut().last = Some(PathBuf::from(&it.key));
         }
         if *self.mode.borrow() == Mode::Wallpapers {
-            self.backdrop.show_image(self.bg_wall.borrow().clone());
+            self.preview_backdrop(&it);
             self.prefetch(PathBuf::from(&it.key));
         } else {
             self.backdrop.show_image(it.thumb.clone());
         }
+    }
+
+    /// Live preview: the backdrop follows the focused wallpaper once browsing pauses (150 ms), so
+    /// fast scrolling does not cross-fade through every card. Its neighbours are decoded ahead.
+    /// Only the picker's own backdrop changes: the real wallpaper (and with it Noctalia's colour
+    /// theme, the lock screen and the history) changes on Enter/Space only, so Esc, a click
+    /// outside or a crash leave the desktop exactly as it was.
+    fn preview_backdrop(&self, it: &Item) {
+        let i = self.carousel.focus_index();
+        let near: Vec<PathBuf> = {
+            let shown = self.shown.borrow();
+            [i + 1, i.wrapping_sub(1), i + 2, i.wrapping_sub(2)]
+                .iter()
+                .filter_map(|j| shown.get(*j))
+                .map(|w| w.thumb.clone())
+                .filter(|t| t.exists())
+                .collect()
+        };
+        let pic = it.thumb.clone().filter(|t| t.exists()).or_else(|| Some(PathBuf::from(&it.key)));
+        let gen = self.preview_gen.get().wrapping_add(1);
+        self.preview_gen.set(gen);
+        let Some(me) = self.me.borrow().upgrade() else { return };
+        // the first card on open is the desktop's own wallpaper: no wait
+        let wait = if self.backdrop.has_picture() { 150 } else { 0 };
+        glib::timeout_add_local_once(std::time::Duration::from_millis(wait), move || {
+            if me.preview_gen.get() != gen || *me.mode.borrow() != Mode::Wallpapers || !me.window.is_visible() {
+                return;
+            }
+            me.backdrop.show_preview(pic);
+            me.backdrop.prefetch(near);
+        });
     }
 
     /// Picture for the Wallpapers tab's backdrop: the wallpaper on the desktop now (or `applied`),
@@ -1321,9 +1367,21 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         l.set_xalign(0.0);
         l
     };
+    // the General page's fields over the file as it is now (the Taskbar page saves its own part)
     let save = {
         let st = st.clone();
-        move || settings::save(&st.borrow())
+        move || {
+            let g = st.borrow();
+            let mut all = settings::load();
+            all.transition = g.transition.clone();
+            all.transition_ms = g.transition_ms;
+            all.wall = g.wall.clone();
+            all.layout = g.layout.clone();
+            all.lockscreen_follows = g.lockscreen_follows;
+            all.wallpapers = g.wallpapers.clone();
+            all.side_card = g.side_card.clone();
+            settings::save(&all);
+        }
     };
 
     // transition
@@ -1412,6 +1470,33 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         grid.attach(&checks, 0, row, 2, 1);
         row += 1;
     }
+    // the side card of Horizon and Resonance (card.rs)
+    let h = head(crate::i18n::t("Side card on Horizon and Resonance", "البطاقة الجانبية في Horizon وResonance"));
+    h.set_margin_top(10);
+    grid.attach(&h, 0, row, 2, 1);
+    row += 1;
+    let cards: [(&str, &str, &str); 4] = [
+        ("", "As the layout does (the system; the song while music plays)", "كما في التخطيط (النظام، والأغنية أثناء تشغيل الموسيقى)"),
+        ("music", "The system; the song while music plays", "النظام، والأغنية أثناء تشغيل الموسيقى"),
+        ("system", "The system only", "النظام فقط"),
+        ("none", "Nothing", "لا شيء"),
+    ];
+    let names: Vec<&str> = cards.iter().map(|c| crate::i18n::t(c.1, c.2)).collect();
+    let sc = gtk::DropDown::from_strings(&names);
+    sc.set_selected(cards.iter().position(|c| c.0 == st.borrow().side_card).unwrap_or(0) as u32);
+    sc.set_tooltip_text(Some(crate::i18n::t(
+        "Videos (a YouTube tab) never take the card: only music does",
+        "الفيديو (مثل يوتيوب) لا يظهر في البطاقة: الموسيقى فقط",
+    )));
+    {
+        let (st, save) = (st.clone(), save.clone());
+        sc.connect_selected_notify(move |d| {
+            st.borrow_mut().side_card = cards[d.selected() as usize].0.to_string();
+            save();
+        });
+    }
+    grid.attach(&sc, 0, row, 2, 1);
+    row += 1;
     let lock = gtk::CheckButton::with_label("Use the same wallpaper on the lock screen");
     lock.set_active(st.borrow().lockscreen_follows);
     lock.set_margin_top(10);
@@ -1645,6 +1730,14 @@ pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String>
             ui.mode_lay.set_visible(true);
             ui.mode_bars.set_visible(true);
         }
+        // ANDALUS_RENDER_MOVE=n: browse n cards on (the live preview behind follows)
+        if let Some(n) = std::env::var("ANDALUS_RENDER_MOVE").ok().and_then(|v| v.parse::<i64>().ok()) {
+            let u = ui.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
+                u.carousel.move_by(n);
+                u.update_caption();
+            });
+        }
         // ANDALUS_RENDER_PANEL=taskbar: the settings popover's Taskbar page, drawn as a card
         // (a popover is a surface of its own, outside this capture)
         if std::env::var("ANDALUS_RENDER_PANEL").as_deref() == Ok("taskbar") {
@@ -1679,7 +1772,7 @@ pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String>
 }
 
 /// The window's own drawing (never the screen) to a PNG.
-fn capture(win: &gtk::Widget, out: &Path) -> Result<(), String> {
+pub fn capture(win: &gtk::Widget, out: &Path) -> Result<(), String> {
     let (w, h) = (win.width(), win.height());
     if w <= 0 || h <= 0 {
         return Err("the window has no size".into());

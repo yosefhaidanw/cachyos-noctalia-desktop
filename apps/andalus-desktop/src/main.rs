@@ -22,10 +22,12 @@ mod panels;
 mod paths;
 mod auto;
 mod bars;
+mod card;
 mod preview;
 mod settings;
 mod shortcuts;
 mod stage;
+mod sysstat;
 mod transition;
 mod visual;
 
@@ -83,6 +85,17 @@ fn main() -> ExitCode {
             match (size, args.get(3)) {
                 (Some((w, h)), Some(out)) => app::render_ui(mode, w, h, PathBuf::from(out)),
                 _ => Err("usage: render-ui <wallpapers|layouts|bars> <W>x<H> <out.png>".into()),
+            }
+        }
+        // (not in --help) a layout's visual surface (clock, lines, side card) with a demo signal,
+        // as a transparent PNG: render-visual <layout> <W>x<H> <wallpaper> <out.png> [music|video|idle]
+        Some("render-visual") => {
+            let size = args.get(2).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+            match (args.get(1), size, args.get(3), args.get(4)) {
+                (Some(id), Some((w, h)), Some(wall), Some(out)) => {
+                    visual::render(id, w, h, PathBuf::from(wall), PathBuf::from(out), args.get(5).map(String::as_str).unwrap_or("music"))
+                }
+                _ => Err("usage: render-visual <layout> <W>x<H> <wallpaper> <out.png> [music|video|idle]".into()),
             }
         }
         Some("-h") | Some("--help") | Some("help") => {

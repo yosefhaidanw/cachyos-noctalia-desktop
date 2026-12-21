@@ -64,7 +64,20 @@ pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Op
 /// the whole screen: the Taskbars tab shows upright 16:9 cards (carousel straight mode).
 pub fn bar_cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Option<PathBuf>> {
     let plain = wall.map(|w| wallpaper_source(w, walls).1);
-    compose(ids, wall, walls, &paths::bar_overlays_dirs(), &paths::bar_cards_dir(), |_| plain.clone())
+    let t = crate::settings::load().taskbar;
+    let names: Vec<String> = ids.iter().map(|id| bar_overlay_name(id, &t)).collect();
+    compose(&names, wall, walls, &paths::bar_overlays_dirs(), &paths::bar_cards_dir(), |_| plain.clone())
+}
+
+/// The overlay that shows a taskbar style as the settings place it: the Side Rail on the right
+/// edge has its own (`side-rail-right.png`).
+pub fn bar_overlay_name(id: &str, t: &crate::settings::Taskbar) -> String {
+    let right = t.position == "right" || (t.position.is_empty() && t.rail_side == "right");
+    if id == "side-rail" && right {
+        "side-rail-right".into()
+    } else {
+        id.to_string()
+    }
 }
 
 fn compose(
@@ -118,4 +131,20 @@ fn compose(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn side_rail_card_follows_the_setting() {
+        let mut t = crate::settings::Taskbar::default();
+        assert_eq!(bar_overlay_name("side-rail", &t), "side-rail");
+        t.rail_side = "right".into();
+        assert_eq!(bar_overlay_name("side-rail", &t), "side-rail-right");
+        assert_eq!(bar_overlay_name("islands", &t), "islands");
+        t.position = "left".into();
+        assert_eq!(bar_overlay_name("side-rail", &t), "side-rail");
+    }
 }
