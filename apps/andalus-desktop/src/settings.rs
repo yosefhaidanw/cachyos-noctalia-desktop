@@ -80,6 +80,9 @@ pub struct Settings {
     pub wallpapers: String,
     /// taskbar behaviour, applied to every taskbar style
     pub taskbar: Taskbar,
+    /// the side card of the layouts that have one (Horizon, Resonance; card.rs): "" = each
+    /// layout's own, "system", "music" (music when it plays, else the system), "none"
+    pub side_card: String,
 }
 
 impl Default for Settings {
@@ -92,6 +95,7 @@ impl Default for Settings {
             lockscreen_follows: true,
             wallpapers: String::new(),
             taskbar: Taskbar::default(),
+            side_card: String::new(),
         }
     }
 }

@@ -22,13 +22,16 @@ widget = []
 [[layout]]
 id = "mond"
 name = "Horizon"
-description = "A wide-spaced weekday, date and time; sound bars between the music card and the calendar"
+description = "A wide-spaced weekday, date and time; sound bars between a system card (the song while music plays) and the calendar"
 icon = "preferences-desktop-font"
 plugins = ["styrish/modernclock"]   # runs only while this layout is shown
-# symmetric bottom row: music card (left) · sound bars (centre) · calendar (right).
+# symmetric bottom row: side card (left) · sound bars (centre) · calendar (right).
 # The bars are drawn by Andalus Studio (src/visual.rs, style "bars"): mirrored rounded bars coloured
 # from the album art, a faint reflection and slowly falling peak caps; invisible while silent.
-visual = { style = "bars", y = 1285, width = 1400, amplitude = 250 }
+# The side card too (src/card.rs, "calm": a glass card like the calendar): the system at a glance
+# (CPU, GPU, memory, temperatures, uptime); while *music* plays (not a video) the song, its art and
+# progress. card = "system" keeps the system card; Studio's settings can change it for all layouts.
+visual = { style = "bars", y = 1285, width = 1400, amplitude = 250, card = "music", card_style = "calm" }
 
 [[layout.widget]]
 id = "mond"
@@ -38,15 +41,6 @@ cy = 340
 w = 1100
 h = 300
 settings = { background = false }
-
-[[layout.widget]]
-id = "media"
-type = "media_player"
-cx = 220
-cy = 1120
-w = 380
-h = 340
-settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = false, hide_when_no_media = true, font_family = "Inter Display" }
 
 [[layout.widget]]
 id = "calendar"
@@ -254,12 +248,14 @@ settings = { background = false, clock_style = "digital", format = "{:%A   ·   
 [[layout]]
 id = "music"
 name = "Resonance"
-description = "A liquid-glass clock over an album-art glow, with silk lines that ripple with the sound"
+description = "A liquid-glass clock over an album-art glow, silk lines that ripple with the sound, and a side card"
 icon = "audio-x-generic"
-# drawn entirely by Andalus Studio (src/visual.rs, src/glassclock.rs): a liquid-glass 3D clock with
-# a spaced date (always shown), and while music plays an aura from the album art, a ridgeline of
-# 7 silk lines that move with the audio, and the track title.
-visual = "music"
+# drawn entirely by Andalus Studio (src/visual.rs, src/glassclock.rs, src/card.rs): a liquid-glass
+# 3D clock with a spaced date (always shown); while sound plays an aura from the album art and a
+# ridgeline of 7 silk lines that move with it. The side card ("eq": frameless level bars in the
+# album colour) shows the system at a glance; while *music* plays (not a video) the song: art,
+# serif title, a small live spectrum and the progress.
+visual = { style = "music", card = "music", width = 1640 }
 
 # ─────────────────────────────────────────────────────────────── 7. Quran
 [[layout]]

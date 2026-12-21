@@ -10,6 +10,41 @@ pub struct NowPlaying {
     /// file:// or http(s):// URL from mpris:artUrl (only file:// is read; nothing is downloaded)
     pub art_url: String,
     pub playing: bool,
+    /// music rather than a video: a music player, or a browser tab of a music site (YouTube
+    /// Music, Spotify, SoundCloud, Deezer…); a plain YouTube or other video tab is not
+    pub music: bool,
+    /// track length and position (µs), 0 when the player does not say
+    pub length_us: i64,
+    pub position_us: i64,
+}
+
+/// Players that are browsers (their tabs may be videos).
+fn is_browser(bus_name: &str) -> bool {
+    let n = bus_name.to_ascii_lowercase();
+    ["chromium", "chrome", "brave", "firefox", "vivaldi", "opera", "edge", "plasma-browser-integration", "librewolf", "zen", "epiphany", "falkon", "qutebrowser"]
+        .iter()
+        .any(|b| n.contains(b))
+}
+
+/// Video players: never "music".
+fn is_video_player(bus_name: &str) -> bool {
+    let n = bus_name.to_ascii_lowercase();
+    ["vlc", "mpv", "celluloid", "totem", "haruna", "smplayer", "kodi", "showtime", "clapper"].iter().any(|b| n.contains(b))
+}
+
+/// Is this track music? `raw_title` is the title as the player gave it (with " - YouTube Music"…).
+pub fn looks_like_music(bus_name: &str, raw_title: &str, url: &str) -> bool {
+    let music_sites = ["music.youtube.com", "open.spotify.com", "soundcloud.com", "deezer.com", "music.apple.com", "tidal.com", "bandcamp.com"];
+    let music_suffixes = [" - YouTube Music", " | Spotify", " - SoundCloud", " - Deezer"];
+    if is_browser(bus_name) {
+        return music_sites.iter().any(|s| url.contains(s)) || music_suffixes.iter().any(|s| raw_title.trim_end().ends_with(s));
+    }
+    if is_video_player(bus_name) {
+        // mpv/VLC playing an audio file is music; a film is not
+        let u = url.to_ascii_lowercase();
+        return [".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav", ".aac"].iter().any(|e| u.ends_with(e));
+    }
+    true
 }
 
 fn call(bus: &gio::DBusConnection, dest: &str, path: &str, iface: &str, method: &str, args: Option<&glib::Variant>) -> Option<glib::Variant> {
@@ -69,11 +104,17 @@ pub fn now_playing() -> Option<NowPlaying> {
         }
         let Some(meta) = prop(&bus, &p, "Metadata") else { continue };
         let meta = glib::VariantDict::new(Some(&meta));
+        let raw = meta_str(&meta, "xesam:title");
+        let url = meta_str(&meta, "xesam:url");
+        let num = |v: Option<glib::Variant>| v.and_then(|v| v.get::<i64>().or_else(|| v.get::<u64>().map(|u| u as i64))).unwrap_or(0);
         let np = NowPlaying {
-            title: clean_title(&meta_str(&meta, "xesam:title")),
+            title: clean_title(&raw),
             artist: meta_str(&meta, "xesam:artist"),
             art_url: meta_str(&meta, "mpris:artUrl"),
             playing: status == "Playing",
+            music: looks_like_music(&p, &raw, &url),
+            length_us: num(meta.lookup_value("mpris:length", None)),
+            position_us: num(prop(&bus, &p, "Position")),
         };
         if np.playing {
             return Some(np);
@@ -81,4 +122,20 @@ pub fn now_playing() -> Option<NowPlaying> {
         best.get_or_insert(np);
     }
     best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn music_or_video() {
+        let brave = "org.mpris.MediaPlayer2.brave.instance123";
+        assert!(!looks_like_music(brave, "Some talk - YouTube", "https://www.youtube.com/watch?v=x"));
+        assert!(looks_like_music(brave, "Song - YouTube Music", ""));
+        assert!(looks_like_music(brave, "Song", "https://open.spotify.com/track/1"));
+        assert!(looks_like_music("org.mpris.MediaPlayer2.spotify", "Song", ""));
+        assert!(!looks_like_music("org.mpris.MediaPlayer2.mpv", "film", "file:///v/film.mkv"));
+        assert!(looks_like_music("org.mpris.MediaPlayer2.mpv", "song", "file:///m/song.flac"));
+    }
 }

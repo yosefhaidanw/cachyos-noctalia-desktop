@@ -177,6 +177,15 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
 .andalus-count { font-size: 13px; color: alpha(@window_fg_color, 0.65); margin: 0 6px; font-feature-settings: "tnum"; }
 "#;
 
+/// A colour of Noctalia's GTK theme (`@define-color <name> …` in gtk-4.0/noctalia.css).
+pub fn theme_color(name: &str) -> Option<gdk::RGBA> {
+    let css = std::fs::read_to_string(dirs_gtk4().join("noctalia.css")).ok()?;
+    let pre = format!("@define-color {name} ");
+    css.lines()
+        .find_map(|l| l.strip_prefix(pre.as_str()).map(|v| v.trim_end_matches(';').trim().to_string()))
+        .and_then(|v| gdk::RGBA::parse(&v).ok())
+}
+
 pub fn accent_from_theme() -> gdk::RGBA {
     let css = std::fs::read_to_string(dirs_gtk4().join("noctalia.css")).unwrap_or_default();
     css.lines()
@@ -1358,9 +1367,21 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         l.set_xalign(0.0);
         l
     };
+    // the General page's fields over the file as it is now (the Taskbar page saves its own part)
     let save = {
         let st = st.clone();
-        move || settings::save(&st.borrow())
+        move || {
+            let g = st.borrow();
+            let mut all = settings::load();
+            all.transition = g.transition.clone();
+            all.transition_ms = g.transition_ms;
+            all.wall = g.wall.clone();
+            all.layout = g.layout.clone();
+            all.lockscreen_follows = g.lockscreen_follows;
+            all.wallpapers = g.wallpapers.clone();
+            all.side_card = g.side_card.clone();
+            settings::save(&all);
+        }
     };
 
     // transition
@@ -1449,6 +1470,33 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         grid.attach(&checks, 0, row, 2, 1);
         row += 1;
     }
+    // the side card of Horizon and Resonance (card.rs)
+    let h = head(crate::i18n::t("Side card on Horizon and Resonance", "البطاقة الجانبية في Horizon وResonance"));
+    h.set_margin_top(10);
+    grid.attach(&h, 0, row, 2, 1);
+    row += 1;
+    let cards: [(&str, &str, &str); 4] = [
+        ("", "As the layout does (the system; the song while music plays)", "كما في التخطيط (النظام، والأغنية أثناء تشغيل الموسيقى)"),
+        ("music", "The system; the song while music plays", "النظام، والأغنية أثناء تشغيل الموسيقى"),
+        ("system", "The system only", "النظام فقط"),
+        ("none", "Nothing", "لا شيء"),
+    ];
+    let names: Vec<&str> = cards.iter().map(|c| crate::i18n::t(c.1, c.2)).collect();
+    let sc = gtk::DropDown::from_strings(&names);
+    sc.set_selected(cards.iter().position(|c| c.0 == st.borrow().side_card).unwrap_or(0) as u32);
+    sc.set_tooltip_text(Some(crate::i18n::t(
+        "Videos (a YouTube tab) never take the card: only music does",
+        "الفيديو (مثل يوتيوب) لا يظهر في البطاقة: الموسيقى فقط",
+    )));
+    {
+        let (st, save) = (st.clone(), save.clone());
+        sc.connect_selected_notify(move |d| {
+            st.borrow_mut().side_card = cards[d.selected() as usize].0.to_string();
+            save();
+        });
+    }
+    grid.attach(&sc, 0, row, 2, 1);
+    row += 1;
     let lock = gtk::CheckButton::with_label("Use the same wallpaper on the lock screen");
     lock.set_active(st.borrow().lockscreen_follows);
     lock.set_margin_top(10);
@@ -1724,7 +1772,7 @@ pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String>
 }
 
 /// The window's own drawing (never the screen) to a PNG.
-fn capture(win: &gtk::Widget, out: &Path) -> Result<(), String> {
+pub fn capture(win: &gtk::Widget, out: &Path) -> Result<(), String> {
     let (w, h) = (win.width(), win.height());
     if w <= 0 || h <= 0 {
         return Err("the window has no size".into());
