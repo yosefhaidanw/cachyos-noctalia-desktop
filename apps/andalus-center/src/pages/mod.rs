@@ -14,10 +14,12 @@ pub mod done;
 pub mod drivers;
 pub mod eac;
 pub mod gaming;
+pub mod launch;
 pub mod look;
 pub mod preflight;
 pub mod review;
 pub mod system;
+pub mod trouble;
 pub mod tweakrow;
 pub mod tweaks;
 pub mod welcome;
@@ -42,6 +44,8 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "history" => center::history(st),
         "profiles" => center::profiles(st),
         "eac" => eac::build(st),
+        "troubleshoot" => trouble::build(st),
+        "launch" => launch::build(st),
         _ => welcome::build(st),
     }
 }

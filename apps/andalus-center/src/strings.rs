@@ -122,7 +122,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("game.tweaks_d", "Applied only when their app is installed or selected.", "تُطبَّق فقط عند تثبيت تطبيقها أو اختياره."),
     ("game.tips", "Good to know", "معلومات مفيدة"),
     ("game.launch", "Steam launch option", "خيار تشغيل Steam"),
-    ("game.launch_d", "Paste into a game's Properties → Launch options for the performance governor and the MangoHud overlay.", "الصقه في خصائص اللعبة ← خيارات التشغيل لتفعيل وضع الأداء وواجهة MangoHud."),
     ("game.eac", "Games with anti-cheat", "الألعاب ذات أنظمة مكافحة الغش"),
     ("game.eac_d", "Many work on Linux through Proton; check areweanticheatyet.com for a given game.", "يعمل كثير منها على لينكس عبر Proton؛ راجع areweanticheatyet.com للعبة بعينها."),
     // ------------------------------------------------------------------ apps

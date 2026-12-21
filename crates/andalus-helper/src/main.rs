@@ -110,6 +110,14 @@ fn run(index: usize, prog: &str, args: &[&str]) -> Result<(), String> {
     if st.success() { Ok(()) } else { Err(format!("{prog} failed ({st})")) }
 }
 
+/// `run`, returning the exit code instead of failing on a non-zero one.
+fn run_code(index: usize, prog: &str, args: &[&str]) -> Result<i32, String> {
+    match run(index, prog, args) {
+        Ok(()) => Ok(0),
+        Err(e) => e.rsplit_once("exit status: ").and_then(|(_, c)| c.trim_end_matches(')').parse().ok()).ok_or(e),
+    }
+}
+
 fn capture(prog: &str, args: &[&str]) -> Option<String> {
     Command::new(prog)
         .args(args)
@@ -462,6 +470,20 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             emit(&Event::Before { index: i, kind: "plymouth".into(), key: "theme".into(), value: Some(before) });
             // Plymouth's own tool: plymouthd.conf, then the distribution's initramfs generator
             run(i, "plymouth-set-default-theme", &[theme, "--rebuild-initrd"])?;
+        }
+        RootOp::Troubleshoot { tool, action } => {
+            // validated against the root-owned manifest; the script is in the trusted data dir
+            let script = Path::new(DATA).join("troubleshoot").join(format!("{tool}.sh"));
+            if !script.is_file() {
+                return Err(format!("{} is missing", script.display()));
+            }
+            let s = script.to_string_lossy().to_string();
+            // exit 3: nothing to do here
+            match run_code(i, "/usr/bin/bash", &[&s, action])? {
+                0 => {}
+                3 => return Ok(false),
+                c => return Err(format!("{tool} {action} failed (exit {c})")),
+            }
         }
         RootOp::GroupAdd { group } => {
             let user = caller().ok_or("cannot tell which user asked (run through pkexec)")?;

@@ -32,15 +32,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("rev.default_d", "Becomes the default for this job", "يصبح الافتراضي لهذه المهمة"),
     ("rev.default_kept", "{} stay installed, no longer the default", "يبقى مثبّتًا دون أن يكون افتراضيًا: {}"),
     // Steam launch option
-    ("launch.how", "Steam → right-click a game → Properties → Launch options: paste this line. It works for every game.", "في Steam: انقر بزر الفأرة الأيمن على اللعبة ← الخصائص ← خيارات التشغيل، والصق هذا السطر. يصلح لكل الألعاب."),
-    ("launch.parts", "What each part does", "وظيفة كل جزء"),
-    ("launch.dll", "Wine/Proton load these DLLs from the game's own folder first (mod loaders, OnlineFix, Steam API replacements) and skip the Steam overlay's DLL, which often crashes or stutters games.", "يجعل Wine وProton يحمّلان هذه المكتبات من مجلد اللعبة أولًا (أدوات التعديل وOnlineFix وبدائل Steam API)، ويتجاوز مكتبة واجهة Steam التي كثيرًا ما تسبّب التعطّل أو التقطّع."),
-    ("launch.cache", "Each game keeps its own shader cache, so shaders are compiled once and stutter is gone on the next start.", "تحتفظ كل لعبة بذاكرة مظلّلات خاصة بها، فتُترجَم المظلّلات مرة واحدة ويختفي التقطّع في المرات التالية."),
-    ("launch.perf", "CachyOS's wrapper (from cachyos-settings): the performance power profile while the game runs, then back.", "أداة CachyOS (من حزمة cachyos-settings): تفعّل وضع الأداء أثناء اللعب ثم تعيد الوضع السابق."),
-    ("launch.mango", "The MangoHud overlay: FPS, frame time, CPU/GPU load and temperatures. Right Shift+F12 shows or hides it.", "واجهة MangoHud: معدّل الإطارات وزمن الإطار وحِمل المعالج وبطاقة الرسوميات وحرارتهما. يُظهرها Shift الأيمن+F12 أو يخفيها."),
-    ("launch.command", "Steam puts the game's own command here.", "يضع Steam هنا أمر تشغيل اللعبة نفسها."),
-    ("launch.no_perf", "game-performance is not on this PC", "الأمر game-performance غير موجود على هذا الحاسوب"),
-    ("launch.no_perf_d", "It comes with cachyos-settings on CachyOS. On plain Arch, leave “game-performance” out of the line (or use gamemoderun).", "يأتي مع حزمة cachyos-settings في CachyOS. على Arch العادي احذف «game-performance» من السطر (أو استخدم gamemoderun)."),
+    ("launch.how", "Copy it, then in Steam: right-click a game → Properties → Launch Options.", "انسخه، ثم في Steam: انقر يمينًا على اللعبة ← الخصائص ← خيارات التشغيل."),
+    ("launch.more", "HDR, frame limit, the overlay's keys and more", "HDR وحد الإطارات ومفاتيح طبقة الأداء والمزيد"),
+    ("launch.open", "Open", "فتح"),
     // profiles: where an export goes and what it is for
     ("profx.sub", "A profile is your setup in one small file: the apps, their default roles and the settings. Export it here, then import it on another PC to set that one up the same way.", "الملف الشخصي هو إعدادك في ملف صغير واحد: التطبيقات وأدوارها الافتراضية والإعدادات. صدّره هنا، ثم استورده على حاسوب آخر ليُجهَّز بالطريقة نفسها."),
     ("profx.this_d", "Move your setup to another PC, or keep it as a backup.", "انقل إعدادك إلى حاسوب آخر، أو احتفظ به نسخةً احتياطية."),

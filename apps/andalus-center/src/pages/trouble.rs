@@ -1,0 +1,719 @@
+//! Troubleshoot: problem areas as category tiles; inside an area, one card per tool (only the
+//! tools whose `detect` says they fit this PC). A tool checks first (read-only, in plain words,
+//! with the raw output under Details), then offers the fixes that apply to what it found. Fixes
+//! that remove something ask first and list what goes; root fixes go through the root helper
+//! (pkexec), package installs and removals through its Install / Remove operations
+//! (andalus_core::trouble explains the tools).
+use crate::engine;
+use crate::i18n::{is_arabic, lang, tr, trn};
+use crate::studio::Studio;
+use crate::tiles::{self, Tile};
+use crate::widgets::{self, label};
+use adw::prelude::*;
+use andalus_core::job::{Event, Job, RootOp};
+use andalus_core::trouble::{self, Kind, Level as TLevel, Manifest, Report, Tool};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
+
+/// The styles of this page and of Game launch options (kept out of style.css).
+pub fn load_css() {
+    let Some(d) = gtk::gdk::Display::default() else { return };
+    let p = gtk::CssProvider::new();
+    p.load_from_string(include_str!("../trouble.css"));
+    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 13);
+}
+
+/// The last fix of a tool: its action, what it printed, and whether it went through.
+#[derive(Clone)]
+struct Fixed {
+    action: String,
+    report: Report,
+    /// None = done; Some(text) = failed or cancelled, in words
+    error: Option<String>,
+    nothing: bool,
+}
+
+#[derive(Default)]
+struct ToolState {
+    check: Option<Report>,
+    fixed: Option<Fixed>,
+    /// "check" or an action id while it runs
+    running: Option<String>,
+}
+
+struct Ui {
+    m: Rc<Manifest>,
+    /// (group id, indexes into m.tool) for the groups with a tool that fits here
+    groups: Vec<(String, Vec<usize>)>,
+    tiles: Vec<Tile>,
+    grid: gtk::FlowBox,
+    top: gtk::Box,
+    intro: Option<gtk::Widget>,
+    crumb: gtk::Box,
+    crumb_title: gtk::Label,
+    crumb_desc: gtk::Label,
+    back: gtk::Button,
+    list_box: gtk::Box,
+    check_all: gtk::Button,
+    /// inside an area: "Check all" for its tools
+    area_bar: gtk::Box,
+    check_area: gtk::Button,
+    open: Cell<Option<usize>>,
+    state: RefCell<HashMap<String, ToolState>>,
+    /// the card of each shown tool, rebuilt from its state
+    cards: RefCell<HashMap<String, gtk::Box>>,
+}
+
+/// A manifest text in the UI's language; an Arabic one that starts with a Latin word keeps
+/// its paragraph right to left.
+fn lt(l: &trouble::L) -> String {
+    let s = l.get(lang()).to_string();
+    if is_arabic() {
+        andalus_core::l10n::rtl_start(s)
+    } else {
+        s
+    }
+}
+
+/// A finding in words: the arguments (names, paths, sizes) stay left to right in Arabic.
+fn msg(m: &Manifest, key: &str, args: &[String]) -> String {
+    let args: Vec<String> = args.iter().map(|a| widgets::ltr(a)).collect();
+    let s = m.text(key, &args, lang());
+    if is_arabic() {
+        andalus_core::l10n::rtl_start(s)
+    } else {
+        s
+    }
+}
+
+fn level(l: TLevel) -> engine::Level {
+    match l {
+        TLevel::Ok | TLevel::Done => engine::Level::Ok,
+        TLevel::Info => engine::Level::Info,
+        TLevel::Warn => engine::Level::Warn,
+        TLevel::Fail => engine::Level::Fail,
+    }
+}
+
+fn level_word(l: TLevel) -> &'static str {
+    match l {
+        TLevel::Ok => tr("ts.lv_ok"),
+        TLevel::Done => tr("ts.lv_done"),
+        TLevel::Info => tr("ts.lv_info"),
+        TLevel::Warn => tr("ts.lv_warn"),
+        TLevel::Fail => tr("ts.lv_fail"),
+    }
+}
+
+/// Screenshots and tests: ANDALUS_CENTER_TS_FAKE=<dir> runs no script. Every tool fits, a
+/// check prints `<dir>/<tool>.txt` (the scripts' protocol; missing = nothing found), a fix
+/// prints `<dir>/<tool>.<action>.txt`; ANDALUS_CENTER_TS_FAKE_SLOW=<ms> makes each run take that
+/// long (the running state).
+fn fake() -> Option<std::path::PathBuf> {
+    std::env::var_os("ANDALUS_CENTER_TS_FAKE").filter(|v| !v.is_empty()).map(Into::into)
+}
+
+fn fake_run(dir: &std::path::Path, tool: &str, arg: &str) -> Result<(i32, Report), String> {
+    if let Some(ms) = std::env::var("ANDALUS_CENTER_TS_FAKE_SLOW").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+    let f = if arg == "check" { format!("{tool}.txt") } else { format!("{tool}.{arg}.txt") };
+    Ok((0, trouble::parse(&std::fs::read_to_string(dir.join(f)).unwrap_or_default())))
+}
+
+fn run_user(tool: &str, arg: &str) -> Result<(i32, Report), String> {
+    match fake() {
+        Some(d) => fake_run(&d, tool, arg),
+        None => trouble::run_user(tool, arg),
+    }
+}
+
+/// The tools of this PC: every tool whose `detect` exits 0 (in parallel; each is quick).
+fn detect(m: &Manifest) -> Vec<bool> {
+    if fake().is_some() {
+        return vec![true; m.tool.len()];
+    }
+    let handles: Vec<_> = m.tool.iter().map(|t| {
+        let id = t.id.clone();
+        std::thread::spawn(move || trouble::applies(&id))
+    }).collect();
+    handles.into_iter().map(|h| h.join().unwrap_or(false)).collect()
+}
+
+pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    let (sc, body) = widgets::page_w(tr("ts.title"), tr("ts.sub"), tiles::GRID_PAGE_WIDTH);
+    let spin = widgets::spinner_box(tr("common.looking"));
+    body.append(&spin);
+    let (st2, body2) = (st.clone(), body.clone());
+    st.spawn(async move {
+        let r = engine::bg(|| Manifest::load().map(|m| {
+            let fits = detect(&m);
+            (m, fits)
+        })).await;
+        body2.remove(&spin);
+        let (m, fits) = match r {
+            Ok(x) => x,
+            Err(e) => {
+                body2.append(&widgets::notice(engine::Level::Fail, tr("ts.load_failed"), &e));
+                return;
+            }
+        };
+        fill(&st2, &body2, Rc::new(m), fits);
+    });
+    sc.upcast()
+}
+
+fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>) {
+    let mut groups: Vec<(String, Vec<usize>)> = vec![];
+    for g in &m.group {
+        let ids: Vec<usize> = m.tool.iter().enumerate().filter(|(i, t)| t.group == g.id && fits[*i]).map(|(i, _)| i).collect();
+        if !ids.is_empty() {
+            groups.push((g.id.clone(), ids));
+        }
+    }
+    // "Check this PC": every check at once, the tiles then say what to look at
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    top.add_css_class("cat-actions");
+    let hints = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    hints.set_hexpand(true);
+    hints.set_valign(gtk::Align::Center);
+    hints.append(&label(tr("ts.check_all_d"), &["page-note"]));
+    // tools that do not fit this PC (no Bluetooth adapter, no printer service…) are not shown
+    if fits.iter().any(|f| !*f) {
+        hints.append(&label(tr("ts.hidden"), &["page-note"]));
+    }
+    top.append(&hints);
+    let check_all = widgets::pill_button(tr("ts.check_all"), true);
+    top.append(&check_all);
+    body.append(&top);
+
+    let grid = tiles::grid();
+    grid.update_property(&[gtk::accessible::Property::Label(tr("ts.grid"))]);
+    let mut tl = vec![];
+    for (gid, ids) in &groups {
+        let Some(g) = m.group.iter().find(|g| &g.id == gid) else { continue };
+        let tile = Tile::new(&g.icon, &lt(&g.name), &lt(&g.desc));
+        tile.set_sub(&trn("ts.n_tools", ids.len(), &[]));
+        grid.append(&tile.child);
+        tl.push(tile);
+    }
+    body.append(&grid);
+    let (crumb, back, crumb_title, crumb_desc) = tiles::crumb(tr("ts.all"));
+    crumb.set_visible(false);
+    body.append(&crumb);
+    let area_bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    area_bar.add_css_class("cat-actions");
+    let ah = label(tr("ts.check_area_d"), &["page-note"]);
+    ah.set_hexpand(true);
+    ah.set_valign(gtk::Align::Center);
+    area_bar.append(&ah);
+    let check_area = widgets::pill_button(tr("ts.check_area"), true);
+    area_bar.append(&check_area);
+    area_bar.set_visible(false);
+    body.append(&area_bar);
+    let list_box = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    body.append(&list_box);
+    let ui = Rc::new(Ui {
+        m,
+        groups,
+        tiles: tl,
+        grid,
+        top,
+        intro: body.first_child(),
+        crumb,
+        crumb_title,
+        crumb_desc,
+        back,
+        list_box,
+        check_all,
+        area_bar,
+        check_area,
+        open: Cell::new(None),
+        state: RefCell::new(HashMap::new()),
+        cards: RefCell::new(HashMap::new()),
+    });
+    let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
+    ui.grid.connect_child_activated(move |_, child| {
+        let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
+        if let Some(i) = u.tiles.iter().position(|t| &t.child == child) {
+            open(&st, &u, Some(i));
+        }
+    });
+    let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
+    ui.back.connect_clicked(move |_| {
+        if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
+            open(&st, &u, None);
+        }
+    });
+    let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
+    ui.check_all.connect_clicked(move |_| {
+        if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
+            let all: Vec<String> = u.groups.iter().flat_map(|(_, ids)| ids.iter().map(|i| u.m.tool[*i].id.clone())).collect();
+            for id in all {
+                run_check(&st, &u, &id);
+            }
+        }
+    });
+    let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
+    ui.check_area.connect_clicked(move |_| {
+        let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
+        let Some((_, ids)) = u.open.get().and_then(|i| u.groups.get(i)) else { return };
+        let ids: Vec<String> = ids.iter().map(|i| u.m.tool[*i].id.clone()).collect();
+        for id in ids {
+            run_check(&st, &u, &id);
+        }
+    });
+    // screenshots and tests: ANDALUS_CENTER_OPEN=<area> opens it, ANDALUS_CENTER_TS_RUN=<tools|all>
+    // runs those checks, ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then asks that fix's question
+    let first = std::env::var("ANDALUS_CENTER_OPEN").ok().and_then(|w| ui.groups.iter().position(|(g, _)| *g == w));
+    open(st, &ui, first);
+    if let Ok(v) = std::env::var("ANDALUS_CENTER_TS_RUN") {
+        let ids: Vec<String> = ui.groups.iter().flat_map(|(_, ids)| ids.iter().map(|i| ui.m.tool[*i].id.clone())).filter(|id| v == "all" || v.split(',').any(|x| x == id)).collect();
+        for id in ids {
+            run_check(st, &ui, &id);
+        }
+    }
+    st.keep(ui);
+}
+
+fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
+    let was = ui.open.replace(g);
+    ui.grid.set_visible(g.is_none());
+    ui.top.set_visible(g.is_none());
+    if let Some(i) = &ui.intro {
+        i.set_visible(g.is_none());
+    }
+    ui.crumb.set_visible(g.is_some());
+    ui.area_bar.set_visible(g.is_some());
+    widgets::clear(&ui.list_box);
+    ui.cards.borrow_mut().clear();
+    if let Some(i) = g {
+        let (gid, ids) = &ui.groups[i];
+        if let Some(gr) = ui.m.group.iter().find(|x| &x.id == gid) {
+            ui.crumb_title.set_label(&lt(&gr.name));
+            ui.crumb_desc.set_label(&lt(&gr.desc));
+        }
+        for &ti in ids {
+            let t = &ui.m.tool[ti];
+            let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            ui.list_box.append(&card);
+            ui.cards.borrow_mut().insert(t.id.clone(), card);
+            render(st, ui, &t.id);
+        }
+        tiles::scroll_top(&ui.grid);
+        ui.back.grab_focus();
+    } else {
+        tiles::scroll_top(&ui.grid);
+        if let Some(t) = was.and_then(|w| ui.tiles.get(w)) {
+            t.child.grab_focus();
+        }
+    }
+}
+
+/// The tiles' count lines: "3 tools" until checked, then what to look at.
+fn update_tiles(ui: &Ui) {
+    let state = ui.state.borrow();
+    for (i, (_, ids)) in ui.groups.iter().enumerate() {
+        let checked: Vec<&Report> = ids.iter().filter_map(|t| state.get(&ui.m.tool[*t].id).and_then(|s| s.check.as_ref())).collect();
+        let Some(tile) = ui.tiles.get(i) else { continue };
+        if checked.is_empty() {
+            tile.set_sub(&trn("ts.n_tools", ids.len(), &[]));
+            continue;
+        }
+        let n: usize = checked.iter().map(|r| r.statuses.iter().filter(|s| s.level >= TLevel::Warn).count()).sum();
+        let fail = checked.iter().any(|r| r.worst() == TLevel::Fail);
+        tile.set_sub(&if n == 0 { tr("ts.all_fine").to_string() } else { trn("ts.n_attention", n, &[]) });
+        for c in ["level-warn", "level-fail"] {
+            tile.sub.remove_css_class(c);
+        }
+        if n > 0 {
+            tile.sub.add_css_class(if fail { "level-fail" } else { "level-warn" });
+        }
+    }
+    let busy = state.values().any(|s| s.running.is_some());
+    ui.check_all.set_sensitive(!busy);
+    ui.check_all.set_label(if busy { tr("ts.checking_all") } else { tr("ts.check_all") });
+    ui.check_area.set_sensitive(!busy);
+    ui.check_area.set_label(if busy { tr("ts.checking_all") } else { tr("ts.check_area") });
+}
+
+fn run_check(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
+    {
+        let mut s = ui.state.borrow_mut();
+        let e = s.entry(id.to_string()).or_default();
+        if e.running.is_some() {
+            return;
+        }
+        e.running = Some("check".into());
+    }
+    render(st, ui, id);
+    update_tiles(ui);
+    let (st2, u, id2) = (st.clone(), Rc::downgrade(ui), id.to_string());
+    st.spawn(async move {
+        let i3 = id2.clone();
+        let r = engine::bg(move || run_user(&i3, "check")).await;
+        let Some(ui) = u.upgrade() else { return };
+        {
+            let mut s = ui.state.borrow_mut();
+            let e = s.entry(id2.clone()).or_default();
+            e.running = None;
+            e.check = Some(match r {
+                Ok((_, rep)) => rep,
+                Err(e) => Report { raw: vec![e], ..Default::default() },
+            });
+        }
+        render(&st2, &ui, &id2);
+        update_tiles(&ui);
+        // a confirmation to look at (screenshots)
+        if let Ok(v) = std::env::var("ANDALUS_CENTER_TS_CONFIRM") {
+            if let Some((t, a)) = v.split_once('/') {
+                if t == id2 {
+                    ask(&st2, &ui, &id2, a);
+                }
+            }
+        }
+    });
+}
+
+/// The fixes to show: the tool's actions, those marked `on_offer` only when the check offered them.
+fn fixes<'a>(t: &'a Tool, check: Option<&Report>) -> Vec<&'a trouble::Action> {
+    t.action.iter().filter(|a| !a.on_offer || check.is_some_and(|c| c.offers.contains(&a.id))).collect()
+}
+
+fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
+    let Some(card) = ui.cards.borrow().get(id).cloned() else { return };
+    let Some(t) = ui.m.tool(id) else { return };
+    widgets::clear(&card);
+    let state = ui.state.borrow();
+    let s = state.get(id);
+    let running = s.and_then(|s| s.running.clone());
+    let check = s.and_then(|s| s.check.as_ref());
+    let list = widgets::boxed_list();
+    list.add_css_class("ts-card");
+
+    // the tool: picture, name, one line, Check
+    let head = widgets::action_row(&lt(&t.name), &lt(&t.desc));
+    head.add_css_class("ts-head");
+    head.add_prefix(&crate::changes::sym_bubble(&t.icon));
+    if let Some(c) = check {
+        if running.is_none() {
+            let w = c.worst();
+            let pill = widgets::status(level_word(w), level(w));
+            head.add_suffix(&pill);
+        }
+    }
+    if running.is_some() {
+        let sp = adw::Spinner::new();
+        sp.set_size_request(20, 20);
+        sp.set_valign(gtk::Align::Center);
+        head.add_suffix(&sp);
+        let l = label(if running.as_deref() == Some("check") { tr("ts.checking") } else { tr("ts.working") }, &["dim-label"]);
+        l.set_valign(gtk::Align::Center);
+        l.set_wrap(false);
+        head.add_suffix(&l);
+    } else {
+        let b = widgets::pill_button(if check.is_some() { tr("ts.check_again") } else { tr("ts.check") }, false);
+        let (w, u, id2) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string());
+        b.connect_clicked(move |_| {
+            if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
+                run_check(&st, &u, &id2);
+            }
+        });
+        head.add_suffix(&b);
+        head.set_activatable_widget(Some(&b));
+    }
+    list.append(&head);
+
+    // the last fix, in words
+    if let Some(f) = s.and_then(|s| s.fixed.as_ref()) {
+        let (lv, text) = match (&f.error, f.nothing) {
+            (Some(e), _) => (engine::Level::Fail, e.clone()),
+            (None, true) => (engine::Level::Info, tr("ts.nothing_to_do").to_string()),
+            (None, false) => {
+                let done: Vec<String> = f.report.statuses.iter().map(|x| msg(&ui.m, &x.key, &x.args)).collect();
+                (if f.report.worst() >= TLevel::Warn { level(f.report.worst()) } else { engine::Level::Ok }, if done.is_empty() { tr("ts.fixed").to_string() } else { done.join("\n") })
+            }
+        };
+        let an = t.action(&f.action).map(|a| lt(&a.name)).unwrap_or_default();
+        let r = widgets::action_row(&an, &text);
+        r.add_css_class("ts-fixed");
+        r.add_prefix(&widgets::level_icon(lv));
+        r.set_subtitle_lines(6);
+        list.append(&r);
+    }
+
+    if let Some(c) = check {
+        if c.statuses.is_empty() && c.facts.is_empty() {
+            let r = widgets::action_row(tr("ts.nothing_found"), "");
+            r.add_prefix(&widgets::level_icon(engine::Level::Ok));
+            list.append(&r);
+        }
+        // the findings, worst first
+        let mut sts = c.statuses.clone();
+        sts.sort_by_key(|x| std::cmp::Reverse(x.level));
+        for x in &sts {
+            let r = widgets::action_row(&msg(&ui.m, &x.key, &x.args), "");
+            r.set_title_lines(4);
+            r.add_css_class("ts-finding");
+            r.add_prefix(&widgets::level_icon(level(x.level)));
+            list.append(&r);
+        }
+        // the facts as small chips: "Driver  btusb"
+        if !c.facts.is_empty() {
+            let wb = adw::WrapBox::new();
+            wb.set_child_spacing(6);
+            wb.set_line_spacing(6);
+            wb.add_css_class("ts-facts");
+            for (k, v) in &c.facts {
+                let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+                b.add_css_class("ts-fact");
+                b.append(&label(&msg(&ui.m, k, &[]), &["ts-fact-key"]));
+                let vl = label(&widgets::ltr(v), &["ts-fact-value"]);
+                vl.set_wrap(false);
+                vl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                vl.set_max_width_chars(40);
+                vl.set_tooltip_text(Some(v));
+                b.append(&vl);
+                wb.append(&b);
+            }
+            let row = gtk::ListBoxRow::new();
+            row.set_activatable(false);
+            row.set_child(Some(&wb));
+            list.append(&row);
+        }
+        // the fixes that fit what was found
+        for a in fixes(t, Some(c)) {
+            list.append(&fix_row(st, ui, id, a, running.is_none()));
+        }
+        // the raw output
+        let raw: Vec<&String> = s.and_then(|s| s.fixed.as_ref()).map(|f| f.report.raw.iter().collect::<Vec<_>>()).unwrap_or_default().into_iter().chain(c.raw.iter()).collect();
+        if !raw.is_empty() {
+            let ex = adw::ExpanderRow::new();
+            ex.set_title(tr("ts.details"));
+            ex.set_subtitle(tr("ts.details_d"));
+            ex.add_css_class("ts-details");
+            // screenshots: ANDALUS_CENTER_DETAILS=<tool id> opens its Details
+            if std::env::var("ANDALUS_CENTER_DETAILS").is_ok_and(|v| v == id) {
+                ex.set_expanded(true);
+            }
+            // the last lines only: a long log would make the page heavy
+            let start = raw.len().saturating_sub(300);
+            let text: String = raw[start..].iter().map(|l| l.as_str()).collect::<Vec<_>>().join("\n");
+            let l = label(&text, &["mono", "ts-raw"]);
+            l.set_selectable(true);
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk::pango::WrapMode::Char);
+            l.set_direction(gtk::TextDirection::Ltr);
+            l.set_xalign(0.0);
+            l.set_margin_top(10);
+            l.set_margin_bottom(10);
+            l.set_margin_start(14);
+            l.set_margin_end(14);
+            let row = gtk::ListBoxRow::new();
+            row.set_activatable(false);
+            row.set_child(Some(&l));
+            ex.add_row(&row);
+            list.append(&ex);
+        }
+    } else if running.is_none() {
+        // not checked yet: the fixes that are always there, so a known problem is one click
+        for a in fixes(t, None) {
+            list.append(&fix_row(st, ui, id, a, true));
+        }
+    }
+    card.append(&list);
+}
+
+/// A fix: its name and one line, a lock when it asks for the password, one Run button. The
+/// buttons look alike (a column of red buttons reads as danger before anything happened); the
+/// question before a fix that removes something is where red belongs.
+fn fix_row(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, a: &trouble::Action, sensitive: bool) -> adw::ActionRow {
+    let r = widgets::action_row(&lt(&a.name), &lt(&a.desc));
+    r.add_css_class("ts-fix");
+    r.add_prefix(&widgets::sym(if a.root { "studio-system-lock-screen-symbolic" } else { "studio-tools-symbolic" }));
+    if a.root {
+        r.set_tooltip_text(Some(tr("ts.admin")));
+    }
+    let b = widgets::row_button(tr("ts.run"));
+    b.add_css_class("ts-run");
+    b.update_property(&[gtk::accessible::Property::Label(&lt(&a.name))]);
+    b.set_sensitive(sensitive);
+    let (w, u, id2, aid) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string(), a.id.clone());
+    b.connect_clicked(move |_| {
+        if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
+            ask(&st, &u, &id2, &aid);
+        }
+    });
+    r.add_suffix(&b);
+    r.set_activatable_widget(Some(&b));
+    r
+}
+
+/// Before a fix: a question when it removes something, installs packages or has its own
+/// confirmation text; the items (paths, packages) listed, packages to remove each with a tick.
+fn ask(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str) {
+    let Some(t) = ui.m.tool(id) else { return };
+    let Some(a) = t.action(action) else { return };
+    let items: Vec<trouble::Item> = ui.state.borrow().get(id).and_then(|s| s.check.as_ref()).map(|c| c.items_for(action).into_iter().cloned().collect()).unwrap_or_default();
+    let needs_items = a.kind != Kind::Script;
+    if needs_items && items.is_empty() {
+        // nothing listed (not checked yet): check first
+        run_check(st, ui, id);
+        return;
+    }
+    if a.confirm.is_none() && !a.destructive && a.kind == Kind::Script {
+        run_fix(st, ui, id, action, vec![]);
+        return;
+    }
+    let mut body = a.confirm.as_ref().map(lt).unwrap_or_default();
+    if a.kind == Kind::InstallPackages {
+        body.push_str(&format!("\n\n{}", tr("ts.install_note")));
+    }
+    if a.root {
+        body.push_str(&format!("\n\n{}", tr("ts.pw_note")));
+    }
+    let d = adw::AlertDialog::new(Some(&lt(&a.name)), Some(&body));
+    let chosen: Rc<RefCell<BTreeSet<String>>> = Rc::new(RefCell::new(items.iter().map(|i| i.text.clone()).collect()));
+    if !items.is_empty() {
+        let lb = widgets::boxed_list();
+        for it in &items {
+            let r = widgets::action_row(&widgets::ltr(&it.text), &it.detail);
+            r.set_title_lines(2);
+            if a.kind == Kind::RemovePackages {
+                // every package can be kept
+                let cb = gtk::CheckButton::new();
+                cb.set_active(true);
+                cb.set_valign(gtk::Align::Center);
+                let (c, name) = (chosen.clone(), it.text.clone());
+                cb.connect_toggled(move |b| {
+                    if b.is_active() {
+                        c.borrow_mut().insert(name.clone());
+                    } else {
+                        c.borrow_mut().remove(&name);
+                    }
+                });
+                r.add_prefix(&cb);
+                r.set_activatable_widget(Some(&cb));
+            }
+            lb.append(&r);
+        }
+        let sw = gtk::ScrolledWindow::new();
+        sw.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+        sw.set_propagate_natural_height(true);
+        sw.set_max_content_height(260);
+        sw.set_child(Some(&lb));
+        d.set_extra_child(Some(&sw));
+    }
+    d.add_response("cancel", tr("common.cancel"));
+    let go = if a.destructive { tr("ts.confirm_remove") } else { tr("ts.confirm_go") };
+    d.add_response("go", go);
+    d.set_response_appearance("go", if a.destructive { adw::ResponseAppearance::Destructive } else { adw::ResponseAppearance::Suggested });
+    d.set_default_response(Some("cancel"));
+    d.set_close_response("cancel");
+    let (w, u, id2, aid) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string(), action.to_string());
+    d.connect_response(None, move |_, resp| {
+        if resp != "go" {
+            return;
+        }
+        let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
+        let picked: Vec<String> = chosen.borrow().iter().cloned().collect();
+        if needs_items && picked.is_empty() {
+            st.toast(tr("ts.confirm_none"));
+            return;
+        }
+        run_fix(&st, &u, &id2, &aid, picked);
+    });
+    d.present(Some(&st.win));
+}
+
+/// What a fix did: (report, error in words, nothing to do).
+type FixOut = (Report, Option<String>, bool);
+
+fn root_job(ops: Vec<RootOp>) -> FixOut {
+    if !andalus_core::apply::helper_available() {
+        return (Report::default(), Some(tr("ts.no_helper").to_string()), false);
+    }
+    let run = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0).to_string();
+    let job = Job { run, ops };
+    let mut text = String::new();
+    let (mut failed, mut skipped, mut total) = (vec![], 0, 0);
+    let r = andalus_core::apply::run_root(&job, |e| match e {
+        Event::Log { line, .. } => {
+            text.push_str(line);
+            text.push('\n');
+        }
+        Event::Done { ok, skipped: sk, error, .. } => {
+            total += 1;
+            if *sk {
+                skipped += 1;
+            }
+            if !ok {
+                failed.push(error.clone().unwrap_or_default());
+            }
+        }
+        _ => {}
+    });
+    let mut rep = trouble::parse(&text);
+    match r {
+        Err(e) if e.contains("cancelled") => (rep, Some(tr("ts.cancelled").to_string()), false),
+        Err(e) => {
+            rep.raw.push(e);
+            (rep, Some(tr("ts.failed").to_string()), false)
+        }
+        Ok(_) if !failed.is_empty() => {
+            rep.raw.extend(failed);
+            // the script's own words when it said what failed
+            let said = rep.statuses.iter().any(|s| s.level == TLevel::Fail);
+            (rep, if said { None } else { Some(tr("ts.failed").to_string()) }, false)
+        }
+        Ok(_) => (rep, None, total > 0 && skipped == total),
+    }
+}
+
+fn run_fix(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str, items: Vec<String>) {
+    let Some(a) = ui.m.tool(id).and_then(|t| t.action(action)).cloned() else { return };
+    {
+        let mut s = ui.state.borrow_mut();
+        let e = s.entry(id.to_string()).or_default();
+        if e.running.is_some() {
+            return;
+        }
+        e.running = Some(action.to_string());
+    }
+    render(st, ui, id);
+    update_tiles(ui);
+    let (st2, u, id2, aid) = (st.clone(), Rc::downgrade(ui), id.to_string(), action.to_string());
+    st.spawn(async move {
+        let (i3, a3) = (id2.clone(), aid.clone());
+        let out: FixOut = engine::bg(move || match (a.kind, a.root) {
+            _ if fake().is_some() => match fake().map(|d| fake_run(&d, &i3, &a3)) {
+                Some(Ok((_, rep))) => (rep, None, false),
+                _ => (Report::default(), None, true),
+            },
+            (Kind::Script, false) => match run_user(&i3, &a3) {
+                Ok((0, rep)) => (rep, None, false),
+                Ok((3, rep)) => (rep, None, true),
+                Ok((_, rep)) => {
+                    let said = rep.statuses.iter().any(|s| s.level == TLevel::Fail);
+                    (rep, if said { None } else { Some(tr("ts.failed").to_string()) }, false)
+                }
+                Err(e) => (Report { raw: vec![e.clone()], ..Default::default() }, Some(e), false),
+            },
+            (Kind::Script, true) => root_job(vec![RootOp::Troubleshoot { tool: i3, action: a3 }]),
+            // a full update first: installing from a stale package list is a partial upgrade
+            (Kind::InstallPackages, _) => root_job(vec![RootOp::Upgrade, RootOp::Install { packages: items }]),
+            (Kind::RemovePackages, _) => root_job(vec![RootOp::Remove { packages: items }]),
+        })
+        .await;
+        let Some(ui) = u.upgrade() else { return };
+        {
+            let mut s = ui.state.borrow_mut();
+            let e = s.entry(id2.clone()).or_default();
+            e.running = None;
+            e.fixed = Some(Fixed { action: aid, report: out.0, error: out.1, nothing: out.2 });
+        }
+        // look again: the card shows what the fix changed
+        run_check(&st2, &ui, &id2);
+    });
+}

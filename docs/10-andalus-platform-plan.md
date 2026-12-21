@@ -100,7 +100,7 @@ packaging/                  PKGBUILDs, polkit policy, systemd units
    microcode check, optional LTS kernel; opens the CachyOS kernel manager for advanced choices.
 5. **Gaming** (optional) — `cachyos-gaming-meta` + `cachyos-gaming-applications` (Steam,
    proton-cachyos, umu, wine-cachyos, protontricks, gamescope, Lutris, Heroic, MangoHud, goverlay),
-   LACT, ntsync, the MangoHud config, the Steam launch-option tip (`WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b" PROTON_LOCAL_SHADER_CACHE=1 game-performance mangohud %command%`),
+   LACT, ntsync, the MangoHud config, the Steam launch-option tip (`game-performance mangohud %command%`, built from what is installed; more lines on the Game launch options page),
    optional EAC (docs/06).
 6. **Apps** — the catalog (categories, search, recommended badges, presets *Essentials / Gamer /
    Creator / Andalus*), with **"replace the defaults"**: the one-app-per-role table of docs/02
@@ -220,7 +220,7 @@ What 0.6.0 changed against the plan above:
 - **App roles and default apps** (`data/catalog/roles.toml`, §6 "replace the defaults"): the app
   chosen for a job becomes its default; the other installed apps of that job are listed, each to
   remove or keep (docs/11).
-- **Steam launch option** with `WINEDLLOVERRIDES`, `PROTON_LOCAL_SHADER_CACHE=1`,
+- **Steam launch option** with `PROTON_LOCAL_SHADER_CACHE=1`,
   `game-performance` and `mangohud` (§5), explained on the Gaming page.
 - **Arabic for all data** (`data/i18n/ar`): apps, categories, roles, tweaks, presets, profiles and
   the engine's texts, with coverage tests (docs/11).

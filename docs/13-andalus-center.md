@@ -105,11 +105,10 @@ Open **Andalus Center** from the app launcher (or run `andalus-center`). The set
 4. **Gaming** — the Gamer app set (Steam, Proton tools, Lutris, Heroic, MangoHud, …) and gaming
    settings (NTSync, MangoHud layout, LACT, the gamemode group; the gamemode group only while
    ananicy-cpp is off, as CachyOS advises). The Steam launch option recommended for every game
-   (copy button):
-   `WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b" PROTON_LOCAL_SHADER_CACHE=1 game-performance mangohud %command%`
-   (mod/loader DLLs from the game folder and no Steam-overlay DLL, a shader cache per game,
-   CachyOS's `game-performance` wrapper from cachyos-settings, and the MangoHud overlay). When
-   `game-performance` is missing (plain Arch) the page says so: leave it out of the line. A link
+   (copy button), built from what is installed: `game-performance` (else `gamemoderun`) and
+   `mangohud`, then `%command%` — a wrapper Steam cannot find would stop the game. A row opens
+   Game launch options (HDR, frame limit, the overlay's keys). Lines that only serve cracked
+   copies (DLL overrides of the Steam API) are not offered anywhere. A link
    opens the [Fortnite / Easy Anti-Cheat guide](#fortnite-and-easy-anti-cheat).
 5. **Apps** — the catalog by category, with presets (Essentials, Gamer, Creator) and **default
    apps**: every app has a job (role: browser, terminal, file manager, …,

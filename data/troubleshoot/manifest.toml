@@ -1,0 +1,677 @@
+# Andalus Center — Troubleshoot (crates/andalus-core/src/trouble.rs explains the format).
+#
+# Every tool is <id>.sh next to this file: `detect` (exit 3 = not on this PC), `check`
+# (read-only), and the actions below. `root` actions run through the root helper, which only
+# accepts a tool and an action listed here. `on_offer` actions show only when `check` offered
+# them. `destructive` actions ask first and list what goes. Messages: [msg] at the end.
+
+# ---------------------------------------------------------------- groups
+
+[[group]]
+id = "sound"
+icon = "studio-audio-volume-high-symbolic"
+name = { en = "Sound", ar = "الصوت" }
+desc = { en = "No sound, muted, crackling", ar = "لا صوت، كتم، تقطّع" }
+
+[[group]]
+id = "network"
+icon = "studio-network-wireless-symbolic"
+name = { en = "Network & Wi‑Fi", ar = "الشبكة والواي فاي" }
+desc = { en = "No internet, Wi‑Fi drops", ar = "لا إنترنت، انقطاع الواي فاي" }
+
+[[group]]
+id = "bluetooth"
+icon = "studio-bluetooth-symbolic"
+name = { en = "Bluetooth", ar = "البلوتوث" }
+desc = { en = "Off, missing, will not pair", ar = "مطفأ، مختفٍ، لا يقترن" }
+
+[[group]]
+id = "display"
+icon = "studio-video-display-symbolic"
+name = { en = "Screens", ar = "الشاشات" }
+desc = { en = "Wrong refresh rate, HDR, black screen", ar = "تردد خاطئ، HDR، شاشة سوداء" }
+
+[[group]]
+id = "games"
+icon = "studio-input-gaming-symbolic"
+name = { en = "Graphics & Games", ar = "الرسوميات والألعاب" }
+desc = { en = "Drivers, Steam, stutter, controllers", ar = "التعريفات، Steam، التقطيع، اليدّات" }
+
+[[group]]
+id = "system"
+icon = "studio-drive-harddisk-symbolic"
+name = { en = "System & Storage", ar = "النظام والتخزين" }
+desc = { en = "Disk full, failed services, clock", ar = "قرص ممتلئ، خدمات متعطّلة، الساعة" }
+
+[[group]]
+id = "updates"
+icon = "studio-software-update-available-symbolic"
+name = { en = "Updates & Packages", ar = "التحديثات والحزم" }
+desc = { en = "Update errors, keys, mirrors", ar = "أخطاء التحديث، المفاتيح، المرايا" }
+
+[[group]]
+id = "boot"
+icon = "studio-system-reboot-symbolic"
+name = { en = "Boot & Sleep", ar = "الإقلاع والسكون" }
+desc = { en = "Boot menu, kernels, sleep and wake", ar = "قائمة الإقلاع، الأنوية، السكون والاستيقاظ" }
+
+[[group]]
+id = "desktop"
+icon = "studio-preferences-desktop-appearance-symbolic"
+name = { en = "Desktop", ar = "سطح المكتب" }
+desc = { en = "Panel gone, icons, file previews", ar = "اختفاء اللوحة، الأيقونات، معاينات الملفات" }
+
+[[group]]
+id = "input"
+icon = "studio-input-keyboard-symbolic"
+name = { en = "Keyboard & Mouse", ar = "لوحة المفاتيح والفأرة" }
+desc = { en = "Devices, layouts, input method", ar = "الأجهزة، التخطيطات، طريقة الإدخال" }
+
+[[group]]
+id = "printers"
+icon = "studio-printer-symbolic"
+name = { en = "Printers", ar = "الطابعات" }
+desc = { en = "Print service, stuck jobs", ar = "خدمة الطباعة، مهام عالقة" }
+
+# ---------------------------------------------------------------- sound
+
+[[tool]]
+id = "audio"
+group = "sound"
+icon = "studio-audio-volume-high-symbolic"
+name = { en = "No sound", ar = "لا يوجد صوت" }
+desc = { en = "Checks the sound server, output and mute", ar = "يفحص خادم الصوت والمخرج والكتم" }
+action = [
+  { id = "restart", name = { en = "Restart sound", ar = "إعادة تشغيل الصوت" }, desc = { en = "Restarts PipeWire or PulseAudio; apps reconnect by themselves", ar = "يعيد تشغيل PipeWire أو PulseAudio، وتعود التطبيقات للاتصال تلقائيًا" } },
+  { id = "unmute", on_offer = true, name = { en = "Unmute", ar = "إلغاء الكتم" }, desc = { en = "Unmutes the speakers and microphone", ar = "يلغي كتم السماعات والميكروفون" } },
+  { id = "reset-state", on_offer = true, destructive = true, name = { en = "Forget sound settings", ar = "نسيان إعدادات الصوت" }, desc = { en = "WirePlumber forgets the remembered devices and volumes", ar = "ينسى WirePlumber الأجهزة ومستويات الصوت المحفوظة" }, confirm = { en = "WirePlumber's remembered devices and volumes are moved aside (kept as a backup) and sound restarts. Choose your output again afterwards.", ar = "تُنقل أجهزة WirePlumber ومستويات الصوت المحفوظة جانبًا (تبقى نسخة احتياطية) ويُعاد تشغيل الصوت. اختر جهاز الإخراج من جديد بعدها." } },
+]
+
+[[tool]]
+id = "audio-crackle"
+group = "sound"
+icon = "studio-audio-input-microphone-symbolic"
+name = { en = "Crackling sound", ar = "تقطّع الصوت أو طقطقته" }
+desc = { en = "Larger audio buffers for PipeWire", ar = "ذاكرة صوت مؤقتة أكبر في PipeWire" }
+action = [
+  { id = "raise", on_offer = true, name = { en = "Use larger buffers", ar = "استعمال ذاكرة أكبر" }, desc = { en = "Smallest buffer 1024 (Arch Wiki fix); a little more delay", ar = "أصغر حجم 1024 (حل ويكي آرش)؛ تأخير أكبر قليلًا" } },
+  { id = "undo", on_offer = true, name = { en = "Back to the default", ar = "العودة إلى الافتراضي" }, desc = { en = "Removes the larger-buffer setting", ar = "يزيل إعداد الذاكرة الأكبر" } },
+]
+
+# ---------------------------------------------------------------- network
+
+[[tool]]
+id = "network"
+group = "network"
+icon = "studio-network-wired-symbolic"
+name = { en = "No internet", ar = "لا يوجد إنترنت" }
+desc = { en = "Checks the connection, router and names", ar = "يفحص الاتصال والموجّه وأسماء المواقع" }
+action = [
+  { id = "restart", root = true, name = { en = "Restart the network", ar = "إعادة تشغيل الشبكة" }, desc = { en = "Restarts the network manager and clears the name cache", ar = "يعيد تشغيل مدير الشبكة ويمسح ذاكرة الأسماء" } },
+  { id = "flush-dns", root = true, on_offer = true, name = { en = "Clear name cache", ar = "مسح ذاكرة الأسماء" }, desc = { en = "Forgets cached website addresses (DNS)", ar = "ينسى عناوين المواقع المخزّنة (DNS)" } },
+]
+
+[[tool]]
+id = "wifi"
+group = "network"
+icon = "studio-network-wireless-symbolic"
+name = { en = "Wi‑Fi not working", ar = "الواي فاي لا يعمل" }
+desc = { en = "Checks the card, its driver and radio", ar = "يفحص البطاقة وتعريفها والإشارة" }
+action = [
+  { id = "unblock", root = true, on_offer = true, name = { en = "Switch Wi‑Fi on", ar = "تشغيل الواي فاي" }, desc = { en = "Lifts the software block on the radio", ar = "يرفع الحظر البرمجي عن الإشارة" } },
+  { id = "reload", root = true, on_offer = true, name = { en = "Reload the driver", ar = "إعادة تحميل التعريف" }, desc = { en = "Unloads and loads the Wi‑Fi driver, then reconnects", ar = "يفرّغ تعريف الواي فاي ويحمّله ثم يعيد الاتصال" } },
+]
+
+# ---------------------------------------------------------------- bluetooth
+
+[[tool]]
+id = "bluetooth"
+group = "bluetooth"
+icon = "studio-bluetooth-symbolic"
+name = { en = "Bluetooth not working", ar = "البلوتوث لا يعمل" }
+desc = { en = "Checks the adapter, driver and service", ar = "يفحص المحوّل والتعريف والخدمة" }
+action = [
+  { id = "power-on", on_offer = true, name = { en = "Switch on", ar = "تشغيل" }, desc = { en = "Powers the Bluetooth adapter on", ar = "يشغّل محوّل البلوتوث" } },
+  { id = "restart", root = true, name = { en = "Restart Bluetooth", ar = "إعادة تشغيل البلوتوث" }, desc = { en = "Unblocks the radio and restarts the service", ar = "يرفع حظر الإشارة ويعيد تشغيل الخدمة" } },
+  { id = "reload", root = true, on_offer = true, name = { en = "Reload the driver", ar = "إعادة تحميل التعريف" }, desc = { en = "Unloads and loads the adapter's driver", ar = "يفرّغ تعريف المحوّل ويحمّله" } },
+]
+
+# ---------------------------------------------------------------- screens
+
+[[tool]]
+id = "display"
+group = "display"
+icon = "studio-video-display-symbolic"
+name = { en = "Screen looks wrong", ar = "الشاشة لا تبدو صحيحة" }
+desc = { en = "Refresh rate, resolution or HDR after sleep", ar = "التردد أو الدقة أو HDR بعد السكون" }
+action = [
+  { id = "reapply", on_offer = true, name = { en = "Re-apply the mode", ar = "إعادة تطبيق الوضع" }, desc = { en = "Switches the refresh rate briefly and back", ar = "يبدّل التردد لحظة ثم يعيده" } },
+  { id = "hdr-toggle", on_offer = true, name = { en = "Switch HDR off and on", ar = "إطفاء HDR وتشغيله" }, desc = { en = "Fixes washed-out or too dark HDR", ar = "يصلح ألوان HDR الباهتة أو الداكنة" } },
+]
+
+# ---------------------------------------------------------------- graphics & games
+
+[[tool]]
+id = "gpu"
+group = "games"
+icon = "studio-gpu-symbolic"
+name = { en = "Graphics driver", ar = "تعريف الرسوميات" }
+desc = { en = "Checks the GPU driver and Vulkan", ar = "يفحص تعريف بطاقة الرسوميات وVulkan" }
+action = [
+  { id = "install-vulkan", root = true, on_offer = true, kind = "install_packages", name = { en = "Install Vulkan drivers", ar = "تثبيت تعريفات Vulkan" }, desc = { en = "Updates the system, then adds the missing drivers", ar = "يحدّث النظام ثم يضيف التعريفات الناقصة" }, confirm = { en = "The system is updated first (installing on an old package list breaks things), then these are installed:", ar = "يُحدَّث النظام أولًا (التثبيت على قائمة حزم قديمة يسبّب أعطالًا)، ثم تُثبَّت هذه الحزم:" } },
+]
+
+[[tool]]
+id = "steam"
+group = "games"
+icon = "studio-applications-games-symbolic"
+name = { en = "Steam will not start", ar = "Steam لا يعمل" }
+desc = { en = "32-bit parts, controller rules, caches", ar = "مكوّنات 32 بت، قواعد اليدّات، الذاكرة المؤقتة" }
+action = [
+  { id = "install-32bit", root = true, on_offer = true, kind = "install_packages", name = { en = "Install what is missing", ar = "تثبيت الناقص" }, desc = { en = "Updates the system, then adds the missing parts", ar = "يحدّث النظام ثم يضيف المكوّنات الناقصة" }, confirm = { en = "The system is updated first, then these are installed:", ar = "يُحدَّث النظام أولًا، ثم تُثبَّت هذه الحزم:" } },
+  { id = "clear-cache", on_offer = true, destructive = true, name = { en = "Clear Steam's cache", ar = "مسح ذاكرة Steam المؤقتة" }, desc = { en = "Fixes a store or download that hangs; games stay", ar = "يصلح تعلّق المتجر أو التنزيل؛ الألعاب تبقى" }, confirm = { en = "Steam's web and download cache is deleted. Your games and saves stay. Close Steam first.", ar = "تُحذف ذاكرة Steam المؤقتة للويب والتنزيل. تبقى ألعابك وحفظاتك. أغلق Steam أولًا." } },
+]
+
+[[tool]]
+id = "shader-cache"
+group = "games"
+icon = "studio-edit-clear-all-symbolic"
+name = { en = "Games stutter or crash", ar = "تقطيع الألعاب أو انهيارها" }
+desc = { en = "Clears shader caches after a driver update", ar = "يمسح ذاكرة الظلال بعد تحديث التعريف" }
+action = [
+  { id = "clear", on_offer = true, destructive = true, name = { en = "Clear shader caches", ar = "مسح ذاكرة الظلال" }, desc = { en = "They rebuild; the first start of a game is slower", ar = "تُبنى من جديد؛ أول تشغيل للعبة أبطأ" }, confirm = { en = "These caches are emptied. They are rebuilt by themselves; each game starts slower once. Close Steam and games first.", ar = "تُفرَّغ هذه الذاكرة المؤقتة وتُبنى من جديد تلقائيًا؛ تبدأ كل لعبة أبطأ مرة واحدة. أغلق Steam والألعاب أولًا." } },
+]
+
+[[tool]]
+id = "controller"
+group = "games"
+icon = "studio-input-gaming-symbolic"
+name = { en = "Controller not detected", ar = "اليدّ غير مكتشفة" }
+desc = { en = "Checks pads, udev rules and drivers", ar = "يفحص اليدّات وقواعد udev والتعريفات" }
+action = [
+  { id = "reload", root = true, name = { en = "Reload device rules", ar = "إعادة تحميل قواعد الأجهزة" }, desc = { en = "Applies the controller rules without a restart", ar = "يطبّق قواعد اليدّات دون إعادة تشغيل" } },
+]
+
+# ---------------------------------------------------------------- system & storage
+
+[[tool]]
+id = "disk-space"
+group = "system"
+icon = "studio-drive-harddisk-symbolic"
+name = { en = "Disk full", ar = "القرص ممتلئ" }
+desc = { en = "What takes room, and what can go", ar = "ما الذي يشغل المساحة، وما يمكن حذفه" }
+action = [
+  { id = "clean-packages", root = true, on_offer = true, destructive = true, name = { en = "Remove old package files", ar = "حذف ملفات الحزم القديمة" }, desc = { en = "Keeps the newest two of each package", ar = "يُبقي أحدث نسختين من كل حزمة" }, confirm = { en = "Downloaded package files are deleted: all but the newest two of each, and those of removed apps. Installed apps are not touched.", ar = "تُحذف ملفات الحزم المنزّلة: كل شيء عدا أحدث نسختين من كل حزمة، وملفات التطبيقات المزالة. لا تُمسّ التطبيقات المثبّتة." } },
+  { id = "vacuum-journal", root = true, on_offer = true, destructive = true, name = { en = "Shrink the system log", ar = "تقليص سجل النظام" }, desc = { en = "Keeps the last 4 weeks, at most 200 MB", ar = "يُبقي آخر 4 أسابيع وبحد أقصى 200 ميغابايت" }, confirm = { en = "Older system log entries are deleted (kept: the last 4 weeks, at most 200 MB).", ar = "تُحذف سجلات النظام الأقدم (يبقى: آخر 4 أسابيع وبحد أقصى 200 ميغابايت)." } },
+  { id = "clear-thumbnails", on_offer = true, destructive = true, name = { en = "Clear thumbnails", ar = "مسح الصور المصغّرة" }, desc = { en = "File previews are made again when needed", ar = "تُنشأ معاينات الملفات من جديد عند الحاجة" }, confirm = { en = "The saved file previews are deleted; they are made again when needed.", ar = "تُحذف معاينات الملفات المحفوظة، وتُنشأ من جديد عند الحاجة." } },
+  { id = "empty-trash", on_offer = true, destructive = true, name = { en = "Empty the bin", ar = "إفراغ سلة المهملات" }, desc = { en = "Deletes the files in the bin for good", ar = "يحذف ملفات السلة نهائيًا" }, confirm = { en = "Everything in the bin is deleted for good. This cannot be undone.", ar = "يُحذف كل ما في السلة نهائيًا. لا يمكن التراجع عن هذا." } },
+  { id = "remove-orphans", root = true, on_offer = true, destructive = true, kind = "remove_packages", name = { en = "Remove unneeded packages", ar = "إزالة الحزم غير المطلوبة" }, desc = { en = "Installed as a dependency, needed by nothing now", ar = "ثُبّتت كاعتمادية ولا يحتاجها شيء الآن" }, confirm = { en = "These packages were installed for something else and nothing needs them now. Keep any you use yourself: remove the tick next to it.", ar = "ثُبّتت هذه الحزم من أجل شيء آخر ولا يحتاجها شيء الآن. أبقِ ما تستعمله بنفسك بإزالة علامة الاختيار بجانبه." } },
+]
+
+[[tool]]
+id = "failed-units"
+group = "system"
+icon = "studio-dialog-warning-symbolic"
+name = { en = "Failed services", ar = "خدمات متعطّلة" }
+desc = { en = "Services that did not start, in words", ar = "الخدمات التي لم تبدأ، بكلمات واضحة" }
+action = [
+  { id = "retry", root = true, on_offer = true, name = { en = "Try again", ar = "المحاولة مجددًا" }, desc = { en = "Starts the failed system services once more", ar = "يشغّل خدمات النظام المتعطّلة مرة أخرى" } },
+  { id = "retry-user", on_offer = true, name = { en = "Try yours again", ar = "إعادة محاولة خدماتك" }, desc = { en = "Starts your failed services once more", ar = "يشغّل خدماتك المتعطّلة مرة أخرى" } },
+]
+
+[[tool]]
+id = "btrfs"
+group = "system"
+icon = "studio-media-optical-symbolic"
+name = { en = "File system health", ar = "سلامة نظام الملفات" }
+desc = { en = "Btrfs errors, space and scrub", ar = "أخطاء Btrfs والمساحة والفحص" }
+action = [
+  { id = "scrub", root = true, on_offer = true, name = { en = "Check every block", ar = "فحص كل الكتل" }, desc = { en = "Runs a scrub in the background", ar = "يشغّل فحصًا كاملًا في الخلفية" } },
+  { id = "balance", root = true, on_offer = true, name = { en = "Free half-empty space", ar = "تحرير المساحة نصف الفارغة" }, desc = { en = "Packs half-empty data chunks together", ar = "يجمع كتل البيانات نصف الفارغة معًا" } },
+]
+
+[[tool]]
+id = "trim"
+group = "system"
+icon = "studio-drive-harddisk-symbolic"
+name = { en = "SSD trim", ar = "تقليم SSD" }
+desc = { en = "Keeps the SSD fast over time", ar = "يحافظ على سرعة SSD مع الوقت" }
+action = [
+  { id = "trim-now", root = true, name = { en = "Trim now", ar = "التقليم الآن" }, desc = { en = "Tells the SSD which blocks are free", ar = "يخبر SSD بالكتل الفارغة" } },
+  { id = "enable-timer", root = true, on_offer = true, name = { en = "Trim every week", ar = "التقليم أسبوعيًا" }, desc = { en = "Switches the weekly trim on", ar = "يفعّل التقليم الأسبوعي" } },
+]
+
+[[tool]]
+id = "time"
+group = "system"
+icon = "studio-preferences-system-time-symbolic"
+name = { en = "Wrong time", ar = "الوقت غير صحيح" }
+desc = { en = "Clock sync, time zone, dual boot", ar = "مزامنة الساعة، المنطقة الزمنية، الإقلاع المزدوج" }
+action = [
+  { id = "sync", root = true, name = { en = "Sync the clock", ar = "مزامنة الساعة" }, desc = { en = "Switches network time on and syncs now", ar = "يفعّل وقت الشبكة ويزامن الآن" } },
+]
+
+[[tool]]
+id = "fonts"
+group = "system"
+icon = "studio-font-x-generic-symbolic"
+name = { en = "Fonts look wrong", ar = "الخطوط لا تظهر بشكل صحيح" }
+desc = { en = "Boxes instead of letters, a new font missing", ar = "مربعات بدل الحروف، أو خط جديد لا يظهر" }
+action = [
+  { id = "rebuild", name = { en = "Rebuild the font cache", ar = "إعادة بناء ذاكرة الخطوط" }, desc = { en = "Apps see newly installed fonts", ar = "تتعرّف التطبيقات على الخطوط المثبّتة حديثًا" } },
+]
+
+# ---------------------------------------------------------------- updates & packages
+
+[[tool]]
+id = "packages"
+group = "updates"
+icon = "studio-package-x-generic-symbolic"
+name = { en = "Package health", ar = "سلامة الحزم" }
+desc = { en = "Updates, missing files, broken dependencies", ar = "التحديثات، الملفات الناقصة، الاعتماديات المكسورة" }
+action = [
+  { id = "update", root = true, name = { en = "Update everything", ar = "تحديث كل شيء" }, desc = { en = "A full system update (pacman -Syu)", ar = "تحديث كامل للنظام (pacman -Syu)" }, confirm = { en = "The whole system is updated now. This can take a few minutes; restart afterwards if the kernel changed.", ar = "يُحدَّث النظام كله الآن. قد يستغرق ذلك بضع دقائق؛ أعد التشغيل بعدها إن تغيّرت النواة." } },
+  { id = "reinstall", root = true, on_offer = true, name = { en = "Repair broken packages", ar = "إصلاح الحزم المعطوبة" }, desc = { en = "Updates, then reinstalls packages with missing files", ar = "يحدّث ثم يعيد تثبيت الحزم ذات الملفات الناقصة" }, confirm = { en = "The system is updated, then the packages with missing files are installed again.", ar = "يُحدَّث النظام، ثم يُعاد تثبيت الحزم التي تنقصها ملفات." } },
+]
+
+[[tool]]
+id = "pacman-lock"
+group = "updates"
+icon = "studio-system-lock-screen-symbolic"
+name = { en = "\"Unable to lock database\"", ar = "«تعذّر قفل قاعدة البيانات»" }
+desc = { en = "A lock left by an interrupted update", ar = "قفل تركه تحديث انقطع" }
+action = [
+  { id = "remove-lock", root = true, on_offer = true, destructive = true, name = { en = "Remove the lock", ar = "إزالة القفل" }, desc = { en = "Only when no update is running", ar = "فقط عندما لا يعمل أي تحديث" }, confirm = { en = "The left-over lock file is deleted (no package manager is running now).", ar = "يُحذف ملف القفل المتبقي (لا يعمل أي مدير حزم الآن)." } },
+]
+
+[[tool]]
+id = "keyring"
+group = "updates"
+icon = "studio-dialog-password-symbolic"
+name = { en = "Signature errors", ar = "أخطاء التوقيع" }
+desc = { en = "\"Invalid or corrupted package (PGP)\"", ar = "«حزمة غير صالحة أو تالفة (PGP)»" }
+action = [
+  { id = "refresh", root = true, name = { en = "Refresh the keys", ar = "تحديث المفاتيح" }, desc = { en = "New keyrings first, then the full update", ar = "سلاسل المفاتيح الجديدة أولًا ثم التحديث الكامل" }, confirm = { en = "Pacman's keys are refreshed, the newest keyring packages are installed, and the rest of the system is updated (never a partial update).", ar = "تُحدَّث مفاتيح pacman وتُثبَّت أحدث حزم المفاتيح، ثم يُحدَّث باقي النظام (لا تحديث جزئي أبدًا)." } },
+]
+
+[[tool]]
+id = "mirrors"
+group = "updates"
+icon = "studio-web-browser-symbolic"
+name = { en = "Slow or failing downloads", ar = "تنزيلات بطيئة أو فاشلة" }
+desc = { en = "Ranks the download mirrors by speed", ar = "يرتّب مرايا التنزيل حسب السرعة" }
+action = [
+  { id = "rank", root = true, on_offer = true, name = { en = "Find the fastest mirrors", ar = "البحث عن أسرع المرايا" }, desc = { en = "Tests mirrors and saves the best (a few minutes)", ar = "يختبر المرايا ويحفظ الأفضل (بضع دقائق)" }, confirm = { en = "The mirrors are tested and the mirror lists are rewritten with the fastest ones. This takes a few minutes.", ar = "تُختبر المرايا وتُعاد كتابة قوائمها بالأسرع. يستغرق ذلك بضع دقائق." } },
+]
+
+[[tool]]
+id = "flatpak"
+group = "updates"
+icon = "studio-view-grid-symbolic"
+name = { en = "Flatpak apps", ar = "تطبيقات Flatpak" }
+desc = { en = "An app will not start or update", ar = "تطبيق لا يبدأ أو لا يتحدّث" }
+action = [
+  { id = "repair", root = true, on_offer = true, name = { en = "Repair Flatpak", ar = "إصلاح Flatpak" }, desc = { en = "Checks and fixes the system installation", ar = "يفحص التثبيت العام ويصلحه" } },
+  { id = "repair-user", on_offer = true, name = { en = "Repair your apps", ar = "إصلاح تطبيقاتك" }, desc = { en = "Checks and fixes your own installation", ar = "يفحص تثبيتك الخاص ويصلحه" } },
+  { id = "remove-unused", root = true, destructive = true, name = { en = "Remove unused runtimes", ar = "إزالة البيئات غير المستعملة" }, desc = { en = "Runtimes no installed app needs", ar = "بيئات لا يحتاجها أي تطبيق مثبّت" }, confirm = { en = "Flatpak runtimes and extensions that no installed app uses are removed.", ar = "تُزال بيئات Flatpak وإضافاتها التي لا يستعملها أي تطبيق مثبّت." } },
+]
+
+# ---------------------------------------------------------------- boot & sleep
+
+[[tool]]
+id = "boot"
+group = "boot"
+icon = "studio-system-reboot-symbolic"
+name = { en = "Boot problems", ar = "مشكلات الإقلاع" }
+desc = { en = "Boot menu and kernels after an update", ar = "قائمة الإقلاع والأنوية بعد التحديث" }
+action = [
+  { id = "rebuild", root = true, name = { en = "Rebuild boot images", ar = "إعادة بناء صور الإقلاع" }, desc = { en = "Makes the initramfs of every kernel again", ar = "ينشئ initramfs لكل نواة من جديد" }, confirm = { en = "The boot image (initramfs) of every installed kernel is made again. This takes a minute.", ar = "تُنشأ صورة الإقلاع (initramfs) لكل نواة مثبّتة من جديد. يستغرق ذلك دقيقة." } },
+  { id = "update-menu", root = true, on_offer = true, name = { en = "Update the boot menu", ar = "تحديث قائمة الإقلاع" }, desc = { en = "Writes the boot loader's menu again", ar = "يكتب قائمة محمّل الإقلاع من جديد" }, confirm = { en = "The boot menu is written again from the installed kernels.", ar = "تُكتب قائمة الإقلاع من جديد من الأنوية المثبّتة." } },
+]
+
+[[tool]]
+id = "sleep"
+group = "boot"
+icon = "studio-power-profile-performance-symbolic"
+name = { en = "Sleep and wake", ar = "السكون والاستيقاظ" }
+desc = { en = "Will not sleep, wakes at once, black screen", ar = "لا ينام، يستيقظ فورًا، شاشة سوداء" }
+action = [
+  { id = "nvidia-services", root = true, on_offer = true, name = { en = "Enable NVIDIA sleep", ar = "تفعيل سكون NVIDIA" }, desc = { en = "NVIDIA's suspend and resume services", ar = "خدمات NVIDIA للسكون والاستئناف" } },
+]
+
+# ---------------------------------------------------------------- desktop
+
+[[tool]]
+id = "plasma"
+group = "desktop"
+icon = "studio-preferences-desktop-appearance-symbolic"
+name = { en = "Panel or desktop frozen", ar = "اللوحة أو سطح المكتب متجمّد" }
+desc = { en = "Restart Plasma; windows stay open", ar = "إعادة تشغيل Plasma؛ النوافذ تبقى مفتوحة" }
+action = [
+  { id = "restart-shell", name = { en = "Restart the desktop", ar = "إعادة تشغيل سطح المكتب" }, desc = { en = "Restarts the panel and desktop; apps keep running", ar = "يعيد تشغيل اللوحة وسطح المكتب؛ التطبيقات تستمر" } },
+  { id = "restart-kwin", on_offer = true, name = { en = "Restart window manager", ar = "إعادة تشغيل مدير النوافذ" }, desc = { en = "X11 only: restarts KWin", ar = "على X11 فقط: يعيد تشغيل KWin" } },
+  { id = "clear-cache", on_offer = true, destructive = true, name = { en = "Clear Plasma caches", ar = "مسح ذاكرة Plasma المؤقتة" }, desc = { en = "Fixes wrong icons or theme after an update", ar = "يصلح الأيقونات أو السمة الخاطئة بعد التحديث" }, confirm = { en = "Plasma's caches are deleted and rebuilt. Restart the desktop or log out and in afterwards.", ar = "تُحذف ذاكرة Plasma المؤقتة وتُبنى من جديد. أعد تشغيل سطح المكتب أو سجّل الخروج والدخول بعدها." } },
+]
+
+[[tool]]
+id = "thumbnails"
+group = "desktop"
+icon = "studio-system-search-symbolic"
+name = { en = "No file previews", ar = "لا توجد معاينات للملفات" }
+desc = { en = "Pictures, videos and PDFs in Dolphin", ar = "الصور والفيديو وPDF في Dolphin" }
+action = [
+  { id = "install", root = true, on_offer = true, kind = "install_packages", name = { en = "Install preview plug-ins", ar = "تثبيت إضافات المعاينة" }, desc = { en = "Updates the system, then adds the plug-ins", ar = "يحدّث النظام ثم يضيف الإضافات" }, confirm = { en = "The system is updated first, then these are installed:", ar = "يُحدَّث النظام أولًا، ثم تُثبَّت هذه الحزم:" } },
+  { id = "clear", on_offer = true, destructive = true, name = { en = "Clear thumbnails", ar = "مسح الصور المصغّرة" }, desc = { en = "Previews are made again when needed", ar = "تُنشأ المعاينات من جديد عند الحاجة" }, confirm = { en = "The saved file previews are deleted; they are made again when needed.", ar = "تُحذف معاينات الملفات المحفوظة، وتُنشأ من جديد عند الحاجة." } },
+]
+
+# ---------------------------------------------------------------- input
+
+[[tool]]
+id = "input"
+group = "input"
+icon = "studio-input-keyboard-symbolic"
+name = { en = "Keyboard and mouse", ar = "لوحة المفاتيح والفأرة" }
+desc = { en = "Devices, layouts and input method", ar = "الأجهزة والتخطيطات وطريقة الإدخال" }
+
+# ---------------------------------------------------------------- printers
+
+[[tool]]
+id = "printer"
+group = "printers"
+icon = "studio-printer-symbolic"
+name = { en = "Printer not working", ar = "الطابعة لا تعمل" }
+desc = { en = "Print service, printers and jobs", ar = "خدمة الطباعة والطابعات والمهام" }
+action = [
+  { id = "start", root = true, on_offer = true, name = { en = "Start printing", ar = "تشغيل الطباعة" }, desc = { en = "Starts the print service and printer discovery", ar = "يشغّل خدمة الطباعة واكتشاف الطابعات" } },
+  { id = "cancel-jobs", root = true, on_offer = true, destructive = true, name = { en = "Cancel stuck jobs", ar = "إلغاء المهام العالقة" }, desc = { en = "Cancels every waiting print job", ar = "يلغي كل مهام الطباعة المنتظرة" }, confirm = { en = "Every waiting print job is cancelled.", ar = "تُلغى كل مهام الطباعة المنتظرة." } },
+]
+
+# ---------------------------------------------------------------- messages ({} = an argument)
+
+[msg]
+ts_need_root = { en = "This step needs administrator rights.", ar = "تحتاج هذه الخطوة إلى صلاحيات المدير." }
+# facts (labels)
+ts_server = { en = "Sound server", ar = "خادم الصوت" }
+ts_output = { en = "Output", ar = "المخرج" }
+ts_input = { en = "Input", ar = "المدخل" }
+ts_rate = { en = "Sample rate", ar = "معدل العيّنات" }
+ts_quantum = { en = "Buffer", ar = "حجم الذاكرة" }
+ts_min_quantum = { en = "Smallest buffer", ar = "أصغر ذاكرة" }
+ts_manager = { en = "Network manager", ar = "مدير الشبكة" }
+ts_dns = { en = "Name service", ar = "خدمة الأسماء" }
+ts_gateway = { en = "Router", ar = "الموجّه" }
+ts_interface = { en = "Card", ar = "البطاقة" }
+ts_driver = { en = "Driver", ar = "التعريف" }
+ts_adapter = { en = "Adapter", ar = "المحوّل" }
+ts_screens = { en = "Screens", ar = "الشاشات" }
+ts_session = { en = "Session", ar = "الجلسة" }
+ts_nvidia_kind = { en = "NVIDIA module", ar = "وحدة NVIDIA" }
+ts_nvidia_module = { en = "Module version", ar = "إصدار الوحدة" }
+ts_mesa = { en = "Mesa", ar = "Mesa" }
+ts_steam = { en = "Steam", ar = "Steam" }
+ts_pkg_cache = { en = "Package files", ar = "ملفات الحزم" }
+ts_journal = { en = "System log", ar = "سجل النظام" }
+ts_user_cache = { en = "Your cache", ar = "ذاكرتك المؤقتة" }
+ts_snapshots = { en = "Snapshots", ar = "اللقطات" }
+ts_btrfs_data = { en = "Data", ar = "البيانات" }
+ts_btrfs_meta = { en = "Metadata", ar = "البيانات الوصفية" }
+ts_btrfs_unallocated = { en = "Unallocated", ar = "غير مخصّص" }
+ts_last_scrub = { en = "Last check", ar = "آخر فحص" }
+ts_timezone = { en = "Time zone", ar = "المنطقة الزمنية" }
+ts_fonts = { en = "Fonts", ar = "الخطوط" }
+ts_last_update = { en = "Last full update", ar = "آخر تحديث كامل" }
+ts_foreign = { en = "AUR / other packages", ar = "حزم AUR وغيرها" }
+ts_lock_age = { en = "Lock age", ar = "عمر القفل" }
+ts_keyring = { en = "Keyring", ar = "سلسلة المفاتيح" }
+ts_tool = { en = "Tool", ar = "الأداة" }
+ts_flatpak_apps = { en = "Flatpak apps", ar = "تطبيقات Flatpak" }
+ts_loader = { en = "Boot loader", ar = "محمّل الإقلاع" }
+ts_initramfs = { en = "Boot image tool", ar = "أداة صورة الإقلاع" }
+ts_running = { en = "Running kernel", ar = "النواة العاملة" }
+ts_sleep_mode = { en = "Sleep mode", ar = "نمط السكون" }
+ts_plasma = { en = "Plasma", ar = "Plasma" }
+ts_thumbs = { en = "Thumbnails", ar = "الصور المصغّرة" }
+ts_keyboards = { en = "Keyboards", ar = "لوحات المفاتيح" }
+ts_mice = { en = "Mice", ar = "الفئران" }
+ts_input_method = { en = "Input method", ar = "طريقة الإدخال" }
+ts_printers = { en = "Printers", ar = "الطابعات" }
+ts_default_printer = { en = "Default printer", ar = "الطابعة الافتراضية" }
+# sound
+audio_no_server = { en = "No sound server was found (PipeWire or PulseAudio).", ar = "لم يُعثر على خادم صوت (PipeWire أو PulseAudio)." }
+audio_no_pactl = { en = "pactl is missing, so the output could not be checked (package libpulse).", ar = "الأداة pactl غير موجودة، فلم يُفحص المخرج (الحزمة libpulse)." }
+audio_not_running = { en = "The sound server is not answering. Restart sound.", ar = "خادم الصوت لا يستجيب. أعد تشغيل الصوت." }
+audio_no_output = { en = "No sound output device: only a dummy output is there.", ar = "لا يوجد جهاز إخراج للصوت: يوجد مخرج وهمي فقط." }
+audio_out_muted = { en = "{} is muted.", ar = "{} مكتوم." }
+audio_out_low = { en = "{} is turned down to {}.", ar = "صوت {} منخفض إلى {}." }
+audio_out_ok = { en = "Sound goes to {} at {}.", ar = "يخرج الصوت إلى {} بمستوى {}." }
+audio_in_muted = { en = "The microphone {} is muted.", ar = "الميكروفون {} مكتوم." }
+audio_no_input = { en = "No microphone is chosen.", ar = "لم يُختر أي ميكروفون." }
+audio_unit_down = { en = "{} is not running.", ar = "{} لا يعمل." }
+audio_restarted = { en = "{} was restarted.", ar = "أُعيد تشغيل {}." }
+audio_restart_failed = { en = "{} did not start again.", ar = "لم يبدأ {} من جديد." }
+audio_unmuted = { en = "Speakers and microphone are on.", ar = "السماعات والميكروفون يعملان." }
+audio_state_none = { en = "Nothing remembered to forget.", ar = "لا توجد إعدادات محفوظة لنسيانها." }
+audio_state_reset = { en = "Remembered sound settings were moved to {}.", ar = "نُقلت إعدادات الصوت المحفوظة إلى {}." }
+crackle_hint = { en = "Default buffers. If sound crackles or cuts out, use larger ones.", ar = "الذاكرة بحجمها الافتراضي. إن تقطّع الصوت أو طقطق فاستعمل حجمًا أكبر." }
+crackle_raised = { en = "Larger audio buffers are in use.", ar = "الذاكرة الصوتية الأكبر مستعملة." }
+crackle_now_raised = { en = "Larger buffers are on; sound was restarted.", ar = "فُعّلت الذاكرة الأكبر وأُعيد تشغيل الصوت." }
+crackle_undone = { en = "Back to the default buffers.", ar = "عادت الذاكرة إلى حجمها الافتراضي." }
+# network
+net_no_manager = { en = "No network manager is running.", ar = "لا يعمل أي مدير شبكة." }
+net_wifi_hard_blocked = { en = "Wi‑Fi is switched off by a hardware switch or key.", ar = "الواي فاي مطفأ بمفتاح أو زر في الجهاز." }
+net_wifi_blocked = { en = "Wi‑Fi is switched off (blocked).", ar = "الواي فاي مطفأ (محظور)." }
+net_no_route = { en = "Not connected to any network.", ar = "غير متصل بأي شبكة." }
+net_gateway_ok = { en = "The router answers.", ar = "الموجّه يستجيب." }
+net_gateway_quiet = { en = "The router does not answer pings (many do not).", ar = "الموجّه لا يردّ على اختبار ping (كثير منها لا يردّ)." }
+net_internet_ok = { en = "The internet is reachable.", ar = "الإنترنت متاح." }
+net_no_internet = { en = "The internet is not reachable.", ar = "لا يمكن الوصول إلى الإنترنت." }
+net_dns_ok = { en = "Website names are found.", ar = "أسماء المواقع تُحلّ بنجاح." }
+net_dns_fail = { en = "The internet works but website names are not found (DNS).", ar = "الإنترنت يعمل لكن أسماء المواقع لا تُحلّ (DNS)." }
+net_restarted = { en = "{} was restarted.", ar = "أُعيد تشغيل {}." }
+net_dns_flushed = { en = "The name cache was cleared.", ar = "مُسحت ذاكرة الأسماء." }
+# wi-fi
+wifi_no_card = { en = "No Wi‑Fi card is visible to the system.", ar = "لا توجد بطاقة واي فاي ظاهرة للنظام." }
+wifi_hard_blocked = { en = "Wi‑Fi is off by a hardware switch or key; use it first.", ar = "الواي فاي مطفأ بمفتاح أو زر في الجهاز؛ استعمله أولًا." }
+wifi_blocked = { en = "Wi‑Fi is switched off (blocked).", ar = "الواي فاي مطفأ (محظور)." }
+wifi_radio_off = { en = "Wi‑Fi is turned off in the network settings.", ar = "الواي فاي مطفأ في إعدادات الشبكة." }
+wifi_connected_to = { en = "Connected to {}.", ar = "متصل بـ {}." }
+wifi_connected = { en = "Connected.", ar = "متصل." }
+wifi_not_connected = { en = "Not connected to a Wi‑Fi network.", ar = "غير متصل بشبكة واي فاي." }
+wifi_builtin = { en = "The driver is built into the kernel and cannot be reloaded.", ar = "التعريف مدمج في النواة ولا يمكن إعادة تحميله." }
+wifi_unblocked = { en = "Wi‑Fi is on.", ar = "الواي فاي يعمل." }
+wifi_no_module = { en = "The Wi‑Fi driver could not be found.", ar = "تعذّر العثور على تعريف الواي فاي." }
+wifi_unload_failed = { en = "{} could not be unloaded (in use).", ar = "تعذّر تفريغ {} (قيد الاستعمال)." }
+wifi_reloaded = { en = "The driver {} was reloaded. Connect again if needed.", ar = "أُعيد تحميل التعريف {}. اتصل من جديد إن لزم." }
+# bluetooth
+bt_no_adapter = { en = "No Bluetooth adapter is visible to the system.", ar = "لا يوجد محوّل بلوتوث ظاهر للنظام." }
+bt_hard_blocked = { en = "Bluetooth is off by a hardware switch or key.", ar = "البلوتوث مطفأ بمفتاح أو زر في الجهاز." }
+bt_blocked = { en = "Bluetooth is switched off (blocked).", ar = "البلوتوث مطفأ (محظور)." }
+bt_no_bluez = { en = "The Bluetooth service is not installed (package bluez).", ar = "خدمة البلوتوث غير مثبّتة (الحزمة bluez)." }
+bt_service_ok = { en = "The Bluetooth service runs.", ar = "خدمة البلوتوث تعمل." }
+bt_service_down = { en = "The Bluetooth service is not running.", ar = "خدمة البلوتوث لا تعمل." }
+bt_powered = { en = "Bluetooth is on.", ar = "البلوتوث يعمل." }
+bt_off = { en = "Bluetooth is off.", ar = "البلوتوث مطفأ." }
+bt_now_on = { en = "Bluetooth is on now.", ar = "البلوتوث يعمل الآن." }
+bt_restarted = { en = "Bluetooth was restarted.", ar = "أُعيد تشغيل البلوتوث." }
+bt_no_module = { en = "The Bluetooth driver could not be found.", ar = "تعذّر العثور على تعريف البلوتوث." }
+bt_reloaded = { en = "The driver {} was reloaded.", ar = "أُعيد تحميل التعريف {}." }
+# screens
+disp_output = { en = "{}: {}", ar = "{}: {}" }
+disp_hdr_on = { en = "HDR is on for {}.", ar = "HDR مفعّل على {}." }
+disp_none = { en = "No screen is reported as on.", ar = "لا توجد شاشة مُبلَّغ أنها تعمل." }
+disp_reapplied = { en = "The screen mode was applied again.", ar = "أُعيد تطبيق وضع الشاشة." }
+disp_hdr_toggled = { en = "HDR was switched off and on.", ar = "أُطفئ HDR ثم شُغّل." }
+# graphics
+gpu_found = { en = "{} uses the {} driver.", ar = "{} يستعمل التعريف {}." }
+gpu_nvidia_mismatch = { en = "NVIDIA's kernel module ({}) and its apps ({}) differ: restart the PC.", ar = "وحدة NVIDIA في النواة ({}) وتطبيقاتها ({}) مختلفة: أعد تشغيل الحاسوب." }
+gpu_nvidia_modeset = { en = "NVIDIA kernel mode setting is off (needed for Wayland).", ar = "ضبط وضع النواة في تعريف NVIDIA معطّل (يحتاجه Wayland)." }
+gpu_nouveau = { en = "The open nouveau driver is in use; games run better with NVIDIA's driver.", ar = "التعريف المفتوح nouveau مستعمل؛ الألعاب أفضل مع تعريف NVIDIA." }
+gpu_no_driver = { en = "The {} GPU has no driver loaded.", ar = "بطاقة {} بلا تعريف محمّل." }
+gpu_radeon_old = { en = "The old radeon driver is in use (older cards only).", ar = "التعريف القديم radeon مستعمل (للبطاقات القديمة فقط)." }
+gpu_dkms_missing = { en = "The NVIDIA module was not built for kernel {}.", ar = "لم تُبنَ وحدة NVIDIA للنواة {}." }
+gpu_reboot_kernel = { en = "The kernel was updated: restart to use the new one.", ar = "حُدّثت النواة: أعد التشغيل لاستعمال الجديدة." }
+gpu_amdvlk = { en = "AMDVLK is installed next to RADV; games may pick it by mistake.", ar = "AMDVLK مثبّت إلى جانب RADV؛ قد تختاره الألعاب خطأً." }
+gpu_vk_missing = { en = "Vulkan drivers are missing: {}.", ar = "تعريفات Vulkan ناقصة: {}." }
+gpu_vk_ok = { en = "The Vulkan drivers for this GPU are installed.", ar = "تعريفات Vulkan لهذه البطاقة مثبّتة." }
+gpu_no_multilib = { en = "The 32-bit repository (multilib) is off; Steam needs it.", ar = "مستودع 32 بت (multilib) معطّل؛ يحتاجه Steam." }
+gpu_vk_software = { en = "Vulkan runs on the processor only (no GPU driver).", ar = "Vulkan يعمل على المعالج فقط (لا تعريف للبطاقة)." }
+gpu_vk_none = { en = "No Vulkan device was found.", ar = "لم يُعثر على جهاز Vulkan." }
+# steam
+steam_multilib_ok = { en = "32-bit repository (multilib) is on.", ar = "مستودع 32 بت (multilib) مفعّل." }
+steam_no_multilib = { en = "The 32-bit repository (multilib) is off: Steam cannot work.", ar = "مستودع 32 بت (multilib) معطّل: لن يعمل Steam." }
+steam_lib32_missing = { en = "32-bit graphics parts are missing: {}.", ar = "مكوّنات رسوميات 32 بت ناقصة: {}." }
+steam_lib32_ok = { en = "The 32-bit graphics parts are installed.", ar = "مكوّنات رسوميات 32 بت مثبّتة." }
+steam_flatpak = { en = "Steam from Flatpak brings its own 32-bit parts.", ar = "Steam من Flatpak يأتي بمكوّنات 32 بت الخاصة به." }
+steam_udev_ok = { en = "Controller rules for Steam are installed.", ar = "قواعد Steam لليدّات مثبّتة." }
+steam_udev_missing = { en = "Controller rules for Steam are missing (package steam-devices).", ar = "قواعد Steam لليدّات ناقصة (الحزمة steam-devices)." }
+steam_low_space = { en = "Only {} free for games.", ar = "المساحة الحرة للألعاب {} فقط." }
+steam_never_started = { en = "Steam has not been started yet on this account.", ar = "لم يُشغَّل Steam بعد على هذا الحساب." }
+steam_running = { en = "Steam is running now.", ar = "Steam يعمل الآن." }
+steam_close_first = { en = "Close Steam first, then try again.", ar = "أغلق Steam أولًا ثم حاول مجددًا." }
+steam_cache_cleared = { en = "Steam's cache was cleared.", ar = "مُسحت ذاكرة Steam المؤقتة." }
+shader_size = { en = "Shader caches take {}.", ar = "ذاكرة الظلال تشغل {}." }
+shader_empty = { en = "The shader caches are empty.", ar = "ذاكرة الظلال فارغة." }
+shader_cleared = { en = "{} of shader caches were cleared.", ar = "مُسح {} من ذاكرة الظلال." }
+# controllers
+pad_found = { en = "Connected: {}.", ar = "متصل: {}." }
+pad_none = { en = "No controller is connected right now.", ar = "لا توجد يدّ متصلة الآن." }
+pad_rules_ok = { en = "Controller rules are installed.", ar = "قواعد اليدّات مثبّتة." }
+pad_rules_missing = { en = "Controller rules are missing (package steam-devices).", ar = "قواعد اليدّات ناقصة (الحزمة steam-devices)." }
+pad_xone_ok = { en = "The Xbox wireless adapter driver is installed.", ar = "تعريف محوّل Xbox اللاسلكي مثبّت." }
+pad_xone_missing = { en = "An Xbox wireless adapter is plugged in; it needs the xone driver.", ar = "محوّل Xbox لاسلكي موصول؛ يحتاج إلى التعريف xone." }
+pad_no_uinput = { en = "The uinput device is missing (Steam Input needs it).", ar = "الجهاز uinput غير موجود (يحتاجه Steam Input)." }
+pad_uinput_ro = { en = "Steam Input cannot use uinput until you log in again.", ar = "لا يستطيع Steam Input استعمال uinput حتى تسجّل الدخول من جديد." }
+pad_reloaded = { en = "Device rules were reloaded. Plug the controller in again.", ar = "أُعيد تحميل قواعد الأجهزة. أعد توصيل اليدّ." }
+# disk space
+disk_full_root = { en = "The system disk is full: {} used, {} free.", ar = "قرص النظام ممتلئ: المستعمل {} والحر {}." }
+disk_full_home = { en = "The disk with your files is full: {} used, {} free.", ar = "قرص ملفاتك ممتلئ: المستعمل {} والحر {}." }
+disk_nearly_full_root = { en = "The system disk is nearly full: {} used, {} free.", ar = "قرص النظام شبه ممتلئ: المستعمل {} والحر {}." }
+disk_nearly_full_home = { en = "The disk with your files is nearly full: {} used, {} free.", ar = "قرص ملفاتك شبه ممتلئ: المستعمل {} والحر {}." }
+disk_ok_root = { en = "The system disk has {} free.", ar = "في قرص النظام {} مساحة حرة." }
+disk_ok_home = { en = "The disk with your files has {} free.", ar = "في قرص ملفاتك {} مساحة حرة." }
+disk_old_packages = { en = "Old package files: {}, taking {}.", ar = "ملفات حزم قديمة: {}، تشغل {}." }
+disk_orphans = { en = "Packages nothing needs any more: {}.", ar = "حزم لم يعد يحتاجها أي شيء: {}." }
+disk_packages_cleaned = { en = "Old package files were removed.", ar = "حُذفت ملفات الحزم القديمة." }
+disk_journal_cleaned = { en = "The system log was shrunk.", ar = "قُلّص سجل النظام." }
+disk_freed = { en = "{} freed.", ar = "تحرّر {}." }
+# services
+units_none = { en = "No service has failed.", ar = "لا توجد خدمة متعطّلة." }
+units_failed = { en = "A service failed: {}.", ar = "تعطّلت خدمة: {}." }
+units_failed_user = { en = "One of your services failed: {}.", ar = "تعطّلت إحدى خدماتك: {}." }
+units_recovered = { en = "{} runs now.", ar = "{} تعمل الآن." }
+units_still_failed = { en = "{} failed again; see Details.", ar = "تعطّلت {} مجددًا؛ انظر التفاصيل." }
+# btrfs
+btrfs_errors = { en = "Read/write errors recorded by Btrfs: {}. Back up your files.", ar = "أخطاء قراءة/كتابة سجّلها Btrfs: {}. انسخ ملفاتك احتياطيًا." }
+btrfs_no_errors = { en = "No read or write errors recorded.", ar = "لا أخطاء قراءة أو كتابة مسجّلة." }
+btrfs_unallocated = { en = "Only {} unallocated; packing half-empty space helps.", ar = "غير المخصّص {} فقط؛ يفيد جمع المساحة نصف الفارغة." }
+btrfs_never_scrubbed = { en = "No full check has been run yet.", ar = "لم يُشغَّل أي فحص كامل بعد." }
+btrfs_scrub_running = { en = "A full check is running.", ar = "فحص كامل قيد التشغيل." }
+btrfs_scrub_clean = { en = "The last full check found no errors.", ar = "لم يجد الفحص الكامل الأخير أي أخطاء." }
+btrfs_scrub_errors = { en = "The last full check found errors: back up your files.", ar = "وجد الفحص الكامل الأخير أخطاء: انسخ ملفاتك احتياطيًا." }
+btrfs_scrub_started = { en = "A full check started; it runs in the background.", ar = "بدأ فحص كامل؛ يعمل في الخلفية." }
+btrfs_balanced = { en = "Half-empty space was packed together.", ar = "جُمعت المساحة نصف الفارغة." }
+# trim
+trim_timer = { en = "The weekly trim is on.", ar = "التقليم الأسبوعي مفعّل." }
+trim_discard = { en = "The file system trims as it goes (discard).", ar = "نظام الملفات يقلّم أثناء العمل (discard)." }
+trim_off = { en = "The SSD is never trimmed.", ar = "لا يُقلَّم SSD أبدًا." }
+trim_done = { en = "The SSD was trimmed.", ar = "قُلّم SSD." }
+trim_timer_on = { en = "The weekly trim is on now.", ar = "التقليم الأسبوعي مفعّل الآن." }
+# time
+time_synced = { en = "The clock is in sync.", ar = "الساعة متزامنة." }
+time_not_synced = { en = "The clock is not in sync yet.", ar = "الساعة غير متزامنة بعد." }
+time_ntp_off = { en = "Network time is off.", ar = "وقت الشبكة معطّل." }
+time_local_rtc = { en = "The hardware clock keeps local time (a Windows dual-boot setting).", ar = "ساعة الجهاز تحفظ الوقت المحلي (إعداد للإقلاع المزدوج مع Windows)." }
+time_now_synced = { en = "The clock is in sync now.", ar = "الساعة متزامنة الآن." }
+time_sync_pending = { en = "Network time is on; the clock syncs in a moment.", ar = "وقت الشبكة مفعّل؛ تتزامن الساعة بعد لحظات." }
+# fonts
+fonts_arabic = { en = "Arabic fonts are installed.", ar = "الخطوط العربية مثبّتة." }
+fonts_no_arabic = { en = "No Arabic font is installed.", ar = "لا يوجد خط عربي مثبّت." }
+fonts_emoji = { en = "An emoji font is installed.", ar = "خط الرموز التعبيرية مثبّت." }
+fonts_no_emoji = { en = "No emoji font is installed.", ar = "لا يوجد خط للرموز التعبيرية." }
+fonts_rebuilt = { en = "The font cache was rebuilt.", ar = "أُعيد بناء ذاكرة الخطوط." }
+# packages
+pkg_restart_kernel = { en = "The kernel was updated: restart the PC.", ar = "حُدّثت النواة: أعد تشغيل الحاسوب." }
+pkg_updates = { en = "Updates waiting: {}.", ar = "تحديثات بالانتظار: {}." }
+pkg_up_to_date = { en = "Everything is up to date.", ar = "كل شيء محدّث." }
+pkg_deps_missing = { en = "Some packages miss what they need; update everything.", ar = "تنقص بعض الحزم ما تحتاجه؛ حدّث كل شيء." }
+pkg_deps_ok = { en = "No missing dependencies.", ar = "لا توجد اعتماديات ناقصة." }
+pkg_broken = { en = "Packages with missing files: {}.", ar = "حزم تنقصها ملفات: {}." }
+pkg_files_ok = { en = "No package has missing files.", ar = "لا توجد حزمة تنقصها ملفات." }
+pkg_pacnew = { en = "New config files (.pacnew) to merge: {}.", ar = "ملفات إعدادات جديدة (.pacnew) تنتظر الدمج: {}." }
+pkg_update_failed = { en = "The update failed; see Details.", ar = "فشل التحديث؛ انظر التفاصيل." }
+pkg_updated = { en = "The system is up to date.", ar = "النظام محدّث." }
+pkg_reinstalled = { en = "Packages installed again: {}.", ar = "حزم أُعيد تثبيتها: {}." }
+pkg_broken_foreign = { en = "The broken packages come from the AUR; rebuild them with paru.", ar = "الحزم المعطوبة من AUR؛ أعد بناءها باستعمال paru." }
+# lock
+lock_none = { en = "The package database is not locked.", ar = "قاعدة بيانات الحزم غير مقفلة." }
+lock_in_use = { en = "{} is running: wait for it to finish.", ar = "{} يعمل: انتظر حتى ينتهي." }
+lock_stale = { en = "A lock is left over from an update that was cut off.", ar = "بقي قفل من تحديث انقطع." }
+lock_removed = { en = "The lock was removed. Updates work again.", ar = "أُزيل القفل. تعمل التحديثات من جديد." }
+lock_busy = { en = "The package database is locked; see \"Unable to lock database\".", ar = "قاعدة بيانات الحزم مقفلة؛ انظر «تعذّر قفل قاعدة البيانات»." }
+# keys
+key_missing = { en = "{} is not installed.", ar = "{} غير مثبّتة." }
+key_newer = { en = "{} {} is available.", ar = "يتوفّر {} {}." }
+key_dir_ok = { en = "Pacman's keys are set up.", ar = "مفاتيح pacman مُعدّة." }
+key_dir_missing = { en = "Pacman's keys are not set up.", ar = "مفاتيح pacman غير مُعدّة." }
+key_clock = { en = "The clock is not in sync; signatures can fail because of it.", ar = "الساعة غير متزامنة؛ قد تفشل التواقيع بسبب ذلك." }
+key_recent_errors = { en = "Recent updates failed with signature errors.", ar = "فشلت تحديثات حديثة بأخطاء توقيع." }
+key_failed = { en = "The keyrings could not be installed; see Details.", ar = "تعذّر تثبيت سلاسل المفاتيح؛ انظر التفاصيل." }
+key_update_failed = { en = "The keys are new, but the update failed; see Details.", ar = "المفاتيح جديدة لكن التحديث فشل؛ انظر التفاصيل." }
+key_refreshed = { en = "Keys refreshed and the system updated.", ar = "حُدّثت المفاتيح والنظام." }
+# mirrors
+mirrors_list = { en = "{}: {} mirrors, last ranked {} days ago.", ar = "{}: عدد المرايا {}، آخر ترتيب قبل {} يوم." }
+mirrors_empty = { en = "{} has no mirror switched on.", ar = "لا توجد مرآة مفعّلة في {}." }
+mirrors_errors = { en = "Recent downloads failed or were too slow.", ar = "فشلت تنزيلات حديثة أو كانت بطيئة جدًا." }
+mirrors_no_tool = { en = "No mirror ranking tool is installed (reflector).", ar = "لا توجد أداة لترتيب المرايا مثبّتة (reflector)." }
+mirrors_failed = { en = "Ranking the mirrors failed; see Details.", ar = "فشل ترتيب المرايا؛ انظر التفاصيل." }
+mirrors_ranked = { en = "The fastest mirrors were saved.", ar = "حُفظت أسرع المرايا." }
+# flatpak
+flatpak_flathub = { en = "Flathub is set up.", ar = "Flathub مُعدّ." }
+flatpak_no_flathub = { en = "Flathub is not set up.", ar = "Flathub غير مُعدّ." }
+flatpak_repaired = { en = "Flatpak was checked and repaired.", ar = "فُحص Flatpak وأُصلح." }
+flatpak_unused_removed = { en = "Unused runtimes were removed.", ar = "أُزيلت البيئات غير المستعملة." }
+# boot
+boot_restart_kernel = { en = "The kernel was updated: restart the PC (USB and Wi‑Fi may fail until then).", ar = "حُدّثت النواة: أعد تشغيل الحاسوب (قد يتعطّل USB والواي فاي حتى ذلك)." }
+boot_kernel = { en = "{} ({}) is installed.", ar = "{} ({}) مثبّتة." }
+boot_no_initramfs = { en = "{} has no boot image: rebuild the boot images.", ar = "{} بلا صورة إقلاع: أعد بناء صور الإقلاع." }
+boot_no_kernels = { en = "No kernel package was found.", ar = "لم يُعثر على حزمة نواة." }
+boot_loader_unknown = { en = "The boot loader could not be recognised.", ar = "تعذّر التعرّف على محمّل الإقلاع." }
+boot_failed = { en = "That failed; see Details.", ar = "فشل ذلك؛ انظر التفاصيل." }
+boot_no_generator = { en = "No boot image tool is installed.", ar = "لا توجد أداة مثبّتة لصورة الإقلاع." }
+boot_no_menu_tool = { en = "No tool to update the boot menu was found.", ar = "لم يُعثر على أداة لتحديث قائمة الإقلاع." }
+boot_rebuilt = { en = "The boot images were rebuilt.", ar = "أُعيد بناء صور الإقلاع." }
+boot_menu_updated = { en = "The boot menu was updated.", ar = "حُدّثت قائمة الإقلاع." }
+boot_refind_auto = { en = "rEFInd finds kernels by itself.", ar = "يعثر rEFInd على الأنوية تلقائيًا." }
+# sleep
+sleep_s2idle_deep = { en = "Light sleep (s2idle) is used; deep sleep is also possible.", ar = "يُستعمل السكون الخفيف (s2idle)؛ السكون العميق ممكن أيضًا." }
+sleep_ok = { en = "Sleep is set up as usual; nothing went wrong this boot.", ar = "السكون مضبوط كالمعتاد، ولم يحدث خطأ منذ آخر إقلاع." }
+sleep_nvidia_services = { en = "NVIDIA sleep services are off: {}.", ar = "خدمات سكون NVIDIA معطّلة: {}." }
+sleep_nvidia_ok = { en = "NVIDIA sleep services are on.", ar = "خدمات سكون NVIDIA مفعّلة." }
+sleep_nvidia_preserve = { en = "NVIDIA does not keep video memory over sleep (black screen on wake).", ar = "لا تحفظ NVIDIA ذاكرة الفيديو أثناء السكون (شاشة سوداء عند الاستيقاظ)." }
+sleep_no_hibernate = { en = "No swap on disk: hibernation is not possible.", ar = "لا توجد ذاكرة تبديل على القرص: السبات غير ممكن." }
+sleep_errors = { en = "The last sleep logged errors; see Details.", ar = "سجّل آخر سكون أخطاء؛ انظر التفاصيل." }
+sleep_none_yet = { en = "The PC has not slept since it started.", ar = "لم ينم الحاسوب منذ تشغيله." }
+sleep_nvidia_enabled = { en = "NVIDIA sleep services are on now.", ar = "خدمات سكون NVIDIA مفعّلة الآن." }
+# plasma
+plasma_running = { en = "The Plasma desktop runs.", ar = "سطح مكتب Plasma يعمل." }
+plasma_not_running = { en = "The Plasma desktop (plasmashell) is not running.", ar = "سطح مكتب Plasma (plasmashell) لا يعمل." }
+plasma_restarted = { en = "The desktop was restarted.", ar = "أُعيد تشغيل سطح المكتب." }
+plasma_kwin_restarted = { en = "The window manager was restarted.", ar = "أُعيد تشغيل مدير النوافذ." }
+plasma_cache_cleared = { en = "Plasma's caches were cleared. Restart the desktop.", ar = "مُسحت ذاكرة Plasma المؤقتة. أعد تشغيل سطح المكتب." }
+thumbs_missing = { en = "Preview plug-ins are missing: {}.", ar = "إضافات المعاينة ناقصة: {}." }
+thumbs_plugins_ok = { en = "Preview plug-ins are installed.", ar = "إضافات المعاينة مثبّتة." }
+# input
+input_no_keyboard = { en = "No keyboard was found.", ar = "لم يُعثر على لوحة مفاتيح." }
+input_touchpad = { en = "Touchpad: {}.", ar = "لوحة اللمس: {}." }
+input_layouts = { en = "Keyboard layouts: {}.", ar = "تخطيطات لوحة المفاتيح: {}." }
+input_layout_default = { en = "The default keyboard layout is used.", ar = "يُستعمل تخطيط لوحة المفاتيح الافتراضي." }
+input_switch_key = { en = "Switch layouts with Meta+Alt+K or the keyboard icon in the panel.", ar = "بدّل التخطيطات بالضغط على Meta+Alt+K أو بأيقونة لوحة المفاتيح في اللوحة." }
+# printers
+print_running = { en = "The print service runs.", ar = "خدمة الطباعة تعمل." }
+print_off = { en = "The print service is off.", ar = "خدمة الطباعة متوقفة." }
+print_none = { en = "No printer is set up yet.", ar = "لم تُعدّ أي طابعة بعد." }
+print_disabled = { en = "{} is paused.", ar = "{} متوقفة مؤقتًا." }
+print_jobs = { en = "Print jobs waiting: {}.", ar = "مهام طباعة بالانتظار: {}." }
+print_avahi_off = { en = "Network printer discovery (Avahi) is off.", ar = "اكتشاف طابعات الشبكة (Avahi) متوقف." }
+print_started = { en = "Printing is on.", ar = "الطباعة تعمل." }
+print_cancelled = { en = "The print jobs were cancelled.", ar = "أُلغيت مهام الطباعة." }

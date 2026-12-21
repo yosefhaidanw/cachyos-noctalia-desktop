@@ -11,10 +11,11 @@ pub mod look_qa;
 pub mod plural;
 pub mod polish6;
 pub mod system;
+pub mod trouble;
 pub mod ui;
 pub mod wallpaper;
 
 /// Every table, strings.rs first.
 pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    crate::strings::STRINGS.iter().chain(apply6::STRINGS).chain(apps::STRINGS).chain(center6::STRINGS).chain(dash6::STRINGS).chain(eac::STRINGS).chain(grids::STRINGS).chain(look::STRINGS).chain(look6::STRINGS).chain(look_qa::STRINGS).chain(system::STRINGS).chain(ui::STRINGS).chain(wallpaper::STRINGS).chain(polish6::STRINGS)
+    crate::strings::STRINGS.iter().chain(apply6::STRINGS).chain(apps::STRINGS).chain(center6::STRINGS).chain(dash6::STRINGS).chain(eac::STRINGS).chain(grids::STRINGS).chain(look::STRINGS).chain(look6::STRINGS).chain(look_qa::STRINGS).chain(system::STRINGS).chain(ui::STRINGS).chain(wallpaper::STRINGS).chain(polish6::STRINGS).chain(trouble::STRINGS)
 }
