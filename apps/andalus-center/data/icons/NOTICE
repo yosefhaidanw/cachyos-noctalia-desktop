@@ -1,14 +1,10 @@
-Most symbolic icons in scalable/actions/ (studio-*-symbolic.svg) are copies of icons from the
-Adwaita icon theme (adwaita-icon-theme 51, the GNOME Project), unmodified except for the
-"studio-" prefix of their file names. The prefix keeps them from being replaced by the user's
-icon theme, so Andalus Center looks the same under any theme.
+The symbolic icons in scalable/actions/ (studio-*-symbolic.svg) are drawn for Andalus Center in
+one style: a 16 px grid, 1.5 px lines with round ends, outlines rather than solid shapes. The
+"studio-" prefix keeps them from being replaced by the user's icon theme, so Andalus Center
+looks the same under any theme. They are under the Andalus project's own license.
 
-Copyright: the GNOME Project, https://gitlab.gnome.org/GNOME/adwaita-icon-theme
-License: CC-BY-SA-3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
-         or LGPL-3.0-only, at your option (the terms of adwaita-icon-theme).
+Most are written by scripts/center-icons.py (edit the drawing there and run it again); the
+status set (studio-status-*, studio-update*, studio-tip, studio-help-circle, studio-exclamation)
+and studio-cpu were drawn the same way by hand and are the reference for the style.
 
 They are compiled into the andalus-center binary as a GResource (see build.rs).
-
-Drawn for Andalus Center in the same style (16 px grid, filled shapes, 2 px lines), under the
-Andalus project's own license: studio-archive, studio-code, studio-cpu, studio-education,
-studio-gpu, studio-layers, studio-profile, studio-tools and studio-vm (-symbolic.svg).
