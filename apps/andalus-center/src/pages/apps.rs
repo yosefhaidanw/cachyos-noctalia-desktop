@@ -5,7 +5,7 @@
 //! and remove apps.
 use crate::choices::{Choices, Section};
 use crate::engine::Ctx;
-use crate::i18n::{tr, trf};
+use crate::i18n::{tr, trf, trn};
 use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -52,6 +52,18 @@ struct Ui {
     /// installed apps the role list will remove (checked rows)
     role_removals: Cell<usize>,
     empty: gtk::Label,
+    /// the category tiles (one per group, same order) and the bar above an opened category
+    grid: gtk::FlowBox,
+    tiles: Vec<crate::tiles::Tile>,
+    crumb: gtk::Box,
+    crumb_title: gtk::Label,
+    crumb_desc: gtk::Label,
+    back: gtk::Button,
+    /// the group names (a group shows its name in search results, the bar says it when opened)
+    titles: Vec<String>,
+    descs: Vec<String>,
+    /// the opened category (a group index); None = the tiles
+    open: Cell<Option<usize>>,
     /// runs after the selection changed (the wizard's Andalus card follows it)
     on_change: RefCell<Option<Rc<dyn Fn()>>>,
 }
@@ -89,10 +101,14 @@ fn source_name(v: &str) -> &'static str {
 }
 
 impl Ui {
+    /// What shows: with a search, the matching apps of every category; else the tiles, or the
+    /// opened category's list under its back bar.
     fn filter(&self) {
         let q = self.search.text().to_lowercase();
         let q = q.trim();
         let more = self.more.is_active() || !q.is_empty();
+        let open = if q.is_empty() { self.open.get() } else { None };
+        let tiles = q.is_empty() && open.is_none();
         let mut vis = vec![false; self.groups.len()];
         for r in &self.rows {
             // a chosen (or installed) app stays visible even when it is one of the "more" apps
@@ -102,10 +118,71 @@ impl Ui {
                 vis[r.group] = true;
             }
         }
-        for (g, v) in self.groups.iter().zip(&vis) {
-            g.set_visible(*v);
+        for (i, (g, v)) in self.groups.iter().zip(&vis).enumerate() {
+            g.set_visible(*v && !tiles && open.is_none_or(|o| o == i));
+            // the bar names the opened category; search results name their group
+            g.set_title(&if open.is_some() { String::new() } else { glib::markup_escape_text(&self.titles[i]).to_string() });
         }
-        self.empty.set_visible(!vis.iter().any(|v| *v));
+        for (t, v) in self.tiles.iter().zip(&vis) {
+            t.child.set_visible(*v);
+        }
+        self.grid.set_visible(tiles);
+        self.crumb.set_visible(open.is_some());
+        if let Some(o) = open {
+            self.crumb_title.set_label(&self.titles[o]);
+            self.crumb_desc.set_label(&self.descs[o]);
+            self.crumb_desc.set_visible(!self.descs[o].is_empty());
+        }
+        self.empty.set_visible(!tiles && !vis.iter().enumerate().any(|(i, v)| *v && open.is_none_or(|o| o == i)));
+        self.update_tiles();
+    }
+
+    /// Each tile's count line: the apps it lists, and how many are chosen (wizard) or installed
+    /// (control center), with the pending changes.
+    fn update_tiles(&self) {
+        let more = self.more.is_active();
+        for (gi, t) in self.tiles.iter().enumerate() {
+            let rows: Vec<&Row> = self.rows.iter().filter(|r| r.group == gi && (more || !r.extra || r.check.is_active())).collect();
+            let mut text = trn("tiles.apps", rows.len(), &[]);
+            match self.mode {
+                Mode::Wizard => {
+                    let n = rows.iter().filter(|r| r.check.is_active()).count();
+                    if n > 0 {
+                        text = format!("{text} · {}", trf("tiles.n_chosen", &[&n]));
+                    }
+                }
+                Mode::Center => {
+                    let (inst, rem) = (self.install.borrow(), self.remove.borrow());
+                    let n = rows.iter().filter(|r| r.check.is_active() && !inst.contains(&r.id)).count() + rows.iter().filter(|r| rem.contains(&r.id)).count();
+                    if n > 0 {
+                        text = format!("{text} · {}", trf("tiles.n_installed", &[&n]));
+                    }
+                    let c = rows.iter().filter(|r| inst.contains(&r.id) || rem.contains(&r.id)).count();
+                    if c > 0 {
+                        text = format!("{text} · {}", trn("tiles.changes", c, &[]));
+                    }
+                }
+            }
+            t.set_sub(&text);
+        }
+    }
+
+    /// Open a category (None: back to the tiles), at the top of the page.
+    fn open_cat(&self, g: Option<usize>) {
+        let was = self.open.replace(g);
+        self.filter();
+        crate::tiles::scroll_top(&self.grid);
+        match (g, was) {
+            (Some(_), _) => {
+                self.back.grab_focus();
+            }
+            (None, Some(w)) => {
+                if let Some(t) = self.tiles.get(w) {
+                    t.child.grab_focus();
+                }
+            }
+            _ => {}
+        }
     }
 
     fn sync_checks(&self, st: &Studio) {
@@ -132,6 +209,7 @@ impl Ui {
                 self.review.set_sensitive(i + r > 0);
             }
         }
+        self.update_tiles();
     }
 
     /// The apps whose roles count: the wizard's choice, or what the control center installs.
@@ -350,6 +428,38 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
     }
 }
 
+/// A category's tile icon (the app's own symbolic set, the same under any icon theme).
+fn cat_icon(id: &str) -> String {
+    let n = match id {
+        "browsers" => "web-browser",
+        "communication" => "chat-message-new",
+        "office" => "x-office-document",
+        "notes" => "document-edit",
+        "desktop" => "computer",
+        "archive" => "package-x-generic",
+        "media" => "folder-music",
+        "production" => "camera-video",
+        "graphics" => "applications-graphics",
+        "cad" => "applications-engineering",
+        "gaming" => "input-gaming",
+        "gaming-tools" => "power-profile-performance",
+        "emulators" => "media-optical",
+        "hardware" => "input-mouse",
+        "development" => "applications-utilities",
+        "terminal" => "utilities-terminal",
+        "system" => "applications-system",
+        "security" => "security-high",
+        "sync" => "folder-download",
+        "fonts" => "font-x-generic",
+        "theming" => "preferences-desktop-appearance",
+        "virtualization" => "network-server",
+        "education" => "x-office-address-book",
+        "ai" => "applications-science",
+        _ => "view-grid",
+    };
+    format!("studio-{n}-symbolic")
+}
+
 fn header_tools(ui_search: &gtk::SearchEntry, more: &gtk::Switch) -> gtk::Box {
     let bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     ui_search.set_hexpand(true);
@@ -382,11 +492,18 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
     }
     body.append(&line);
     let roles_box = gtk::Box::new(gtk::Orientation::Vertical, 16);
-    body.append(&roles_box);
     let empty = label(tr("apps.no_match"), &["dim"]);
     empty.set_halign(gtk::Align::Center);
     empty.set_visible(false);
-    body.append(&empty);
+    let grid = crate::tiles::grid();
+    grid.update_property(&[gtk::accessible::Property::Label(tr("tiles.apps_grid"))]);
+    body.append(&grid);
+    let (crumb, back, crumb_title, crumb_desc) = crate::tiles::crumb(tr("tiles.all_apps"));
+    crumb.set_visible(false);
+    body.append(&crumb);
+    let mut tiles = vec![];
+    let mut titles = vec![];
+    let mut descs = vec![];
 
     let mut rows = vec![];
     let mut groups = vec![];
@@ -403,12 +520,20 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         let gname = widgets::cat_name(&c.id, c.name_in(lang));
         let g = widgets::group(&gname, "");
         let gi = groups.len();
+        let tile = crate::tiles::Tile::new(&cat_icon(&c.id), &gname, "");
+        // an app whose own icon is nowhere on this PC shows its category's (the theme's colour
+        // icon, else the tile's symbolic one), never a blank
+        let fallback = if gtk::gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(&c.icon)) { c.icon.clone() } else { cat_icon(&c.id) };
+        grid.append(&tile.child);
+        tiles.push(tile);
+        titles.push(gname.clone());
+        descs.push(crate::i18n::try_tr(&format!("cat.{}.d", c.id)).unwrap_or("").to_string());
         for a in apps {
             let desc = a.description_in(lang);
             let name = crate::i18n::app_name(a);
             let row = widgets::action_row(&name, desc);
             row.set_subtitle_lines(2);
-            row.add_prefix(&widgets::app_icon(a, 32));
+            row.add_prefix(&widgets::app_icon_or(a, &fallback, 32));
             row.add_suffix(&badges(a, ctx.installed.get(&a.id).copied()));
             let check = gtk::CheckButton::new();
             check.set_valign(gtk::Align::Center);
@@ -433,6 +558,8 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         body.append(&g);
         groups.push(g);
     }
+    body.append(&empty);
+    body.append(&roles_box);
     let ui = Rc::new(Ui {
         mode,
         rows,
@@ -449,8 +576,38 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         roles_box,
         role_removals: Cell::new(0),
         empty,
+        grid,
+        tiles,
+        crumb,
+        crumb_title,
+        crumb_desc,
+        back,
+        titles,
+        descs,
+        open: Cell::new(None),
         on_change: RefCell::new(None),
     });
+    let u = Rc::downgrade(&ui);
+    ui.grid.connect_child_activated(move |_, child| {
+        if let Some(u) = u.upgrade() {
+            if let Some(i) = u.tiles.iter().position(|t| &t.child == child) {
+                u.open_cat(Some(i));
+            }
+        }
+    });
+    let u = Rc::downgrade(&ui);
+    ui.back.connect_clicked(move |_| {
+        if let Some(u) = u.upgrade() {
+            u.open_cat(None);
+        }
+    });
+    // screenshots and tests: ANDALUS_CENTER_OPEN=<category id> opens that category
+    if let Ok(want) = std::env::var("ANDALUS_CENTER_OPEN") {
+        let gi = ctx.cat.categories.iter().filter(|c| ctx.cat.apps.iter().any(|a| a.category == c.id)).position(|c| c.id == want);
+        if gi.is_some() {
+            ui.open.set(gi);
+        }
+    }
     ui.filter();
     render_roles(st, ctx, &ui);
     ui.update_counter(st, ctx);
@@ -508,7 +665,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
 }
 
 pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("apps.title"), tr("apps.sub"));
+    let (sc, body) = widgets::page_w(tr("apps.title"), tr("apps.sub"), crate::tiles::GRID_PAGE_WIDTH);
     st.fill_when_ready(&body, |st, ctx, body| {
         // the Andalus choice, then the other presets
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 24);
@@ -587,7 +744,7 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 pub fn center(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("capps.title"), tr("capps.sub"));
+    let (sc, body) = widgets::page_w(tr("capps.title"), tr("capps.sub"), crate::tiles::GRID_PAGE_WIDTH);
     st.fill_when_ready(&body, |st, ctx, body| {
         let ui = build_ui(st, ctx, body, Mode::Center);
         let w = Rc::downgrade(st);

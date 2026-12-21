@@ -1,5 +1,5 @@
-//! The control center: Dashboard, Tweaks, History (with Undo), Profiles. (Apps is in apps.rs.)
-use super::tweakrow::{self, RowMode};
+//! The control center: Dashboard, History (with Undo), Profiles. (Apps is in apps.rs, Tweaks in
+//! tweaks.rs.)
 use crate::engine::{self, Level, TState};
 use crate::i18n::{tr, trf};
 use crate::studio::{Mode, Pending, Studio};
@@ -136,16 +136,6 @@ pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
 fn replace_prefix(holder: &gtk::Box, w: gtk::Widget) {
     widgets::clear(holder);
     holder.append(&w);
-}
-
-pub fn tweaks(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("ctw.title"), tr("ctw.sub"));
-    st.fill_when_ready(&body, |st, ctx, body| {
-        // the look options have their own page (docs/14 M3)
-        let all: Vec<_> = ctx.tweaks.iter().filter(|t| !crate::engine::Ctx::is_look(t)).collect();
-        tweakrow::grouped(st, ctx, body, &all, RowMode::Apply, Rc::new(|| {}));
-    });
-    sc.upcast()
 }
 
 pub(crate) fn kind_name(k: &str) -> &'static str {

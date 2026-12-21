@@ -149,6 +149,11 @@ pub fn clamp(child: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWindow {
 
 /// A page: scrolled, clamped column with its title and one sentence. Returns (page, body).
 pub fn page(title: &str, subtitle: &str) -> (gtk::ScrolledWindow, gtk::Box) {
+    page_w(title, subtitle, PAGE_WIDTH)
+}
+
+/// [`page`] with its own column width (the Apps and Tweaks pages' tile grids use more).
+pub fn page_w(title: &str, subtitle: &str, width: i32) -> (gtk::ScrolledWindow, gtk::Box) {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 24);
     body.set_margin_top(32);
     body.set_margin_bottom(40);
@@ -162,7 +167,7 @@ pub fn page(title: &str, subtitle: &str) -> (gtk::ScrolledWindow, gtk::Box) {
         txt.append(&label(subtitle, &["page-sub"]));
     }
     body.append(&txt);
-    (clamp(&body, PAGE_WIDTH), body)
+    (clamp(&body, width), body)
 }
 
 pub fn group(title: &str, desc: &str) -> adw::PreferencesGroup {
@@ -332,6 +337,7 @@ fn find_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
     if !app.packages.flatpak.is_empty() {
         keys.push(app.packages.flatpak.clone());
     }
+    keys.retain(|k| !k.is_empty());
     let mut variants: Vec<String> = vec![];
     for k in &keys {
         let k = k.to_lowercase();
@@ -345,12 +351,135 @@ fn find_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
             }
         }
     }
-    variants.into_iter().find(|v| has(v))
+    if let Some(v) = variants.iter().find(|v| has(v)) {
+        return Some(v.clone());
+    }
+    // not installed yet, so its own icon is not on this PC: the software catalogs' copies
+    // (Flathub's appstream, Arch's appstream data), then other icon themes installed here
+    if let Some(f) = appstream_icon(app) {
+        return Some(f);
+    }
+    let names: Vec<&String> = keys.iter().chain(&variants).collect();
+    other_theme_icon(&names)
 }
 
-/// A catalog app's icon at `size`: the real one, else a neutral monogram tile (its first letter).
+/// Icon folders of the Flathub appstream data (system and user installation), and of
+/// archlinux-appstream-data (Discover's catalog), largest size first.
+fn appstream_dirs() -> Vec<std::path::PathBuf> {
+    let home = andalus_core::data::home();
+    let mut out = vec![];
+    for base in [std::path::PathBuf::from("/var/lib/flatpak/appstream"), home.join(".local/share/flatpak/appstream")] {
+        let Ok(remotes) = std::fs::read_dir(&base) else { continue };
+        for r in remotes.flatten() {
+            let Ok(arches) = std::fs::read_dir(r.path()) else { continue };
+            for a in arches.flatten() {
+                for size in ["128x128", "64x64"] {
+                    let d = a.path().join("active/icons").join(size);
+                    if d.is_dir() {
+                        out.push(d);
+                    }
+                }
+            }
+        }
+    }
+    for base in ["/usr/share/swcatalog/icons", "/usr/share/app-info/icons"] {
+        let Ok(rd) = std::fs::read_dir(base) else { continue };
+        for r in rd.flatten() {
+            for size in ["128x128", "64x64"] {
+                let d = r.path().join(size);
+                if d.is_dir() {
+                    out.push(d);
+                }
+            }
+        }
+    }
+    out
+}
+
+thread_local! {
+    /// file stem (lowercase; Arch's `<package>_<desktop id>` also under its package) -> path
+    static APPSTREAM_ICONS: std::cell::OnceCell<std::rc::Rc<std::collections::HashMap<String, String>>> = const { std::cell::OnceCell::new() };
+}
+
+fn appstream_icons() -> std::rc::Rc<std::collections::HashMap<String, String>> {
+    APPSTREAM_ICONS.with(|c| {
+        c.get_or_init(|| {
+            let mut m = std::collections::HashMap::new();
+            for d in appstream_dirs() {
+                let Ok(rd) = std::fs::read_dir(&d) else { continue };
+                for e in rd.flatten() {
+                    let p = e.path();
+                    let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()) else { continue };
+                    let path = p.to_string_lossy().to_string();
+                    if let Some((pkg, id)) = stem.split_once('_') {
+                        m.entry(pkg.to_string()).or_insert_with(|| path.clone());
+                        m.entry(id.to_string()).or_insert_with(|| path.clone());
+                    }
+                    m.entry(stem).or_insert(path);
+                }
+            }
+            std::rc::Rc::new(m)
+        })
+        .clone()
+    })
+}
+
+fn appstream_icon(app: &andalus_core::catalog::App) -> Option<String> {
+    let map = appstream_icons();
+    let mut keys: Vec<String> = vec![app.packages.flatpak.clone(), app.icon.clone(), app.desktop.clone()];
+    keys.extend(app.packages.pacman.iter().cloned());
+    keys.extend(app.packages.aur.iter().map(|p| p.trim_end_matches("-bin").trim_end_matches("-git").to_string()));
+    keys.iter().filter(|k| !k.is_empty()).find_map(|k| map.get(&k.to_lowercase()).cloned())
+}
+
+/// Full-colour icon themes that carry app icons for apps that are not installed, tried in order
+/// when they are installed here (the current theme was asked first).
+const OTHER_THEMES: &[&str] = &["Papirus", "Papirus-Dark", "breeze", "Fluent", "WhiteSur", "Win11", "Adwaita", "hicolor"];
+
+thread_local! {
+    static THEMES: std::cell::OnceCell<Vec<gtk::IconTheme>> = const { std::cell::OnceCell::new() };
+}
+
+fn other_theme_icon(names: &[&String]) -> Option<String> {
+    THEMES.with(|c| {
+        let themes = c.get_or_init(|| {
+            let current = gtk::Settings::default().and_then(|s| s.gtk_icon_theme_name()).map(|s| s.to_string()).unwrap_or_default();
+            let dirs = [std::path::PathBuf::from("/usr/share/icons"), andalus_core::data::home().join(".local/share/icons")];
+            OTHER_THEMES
+                .iter()
+                .filter(|t| **t != current && dirs.iter().any(|d| d.join(t).join("index.theme").is_file()))
+                .map(|t| {
+                    let th = gtk::IconTheme::new();
+                    th.set_theme_name(Some(t));
+                    th
+                })
+                .collect()
+        });
+        for th in themes {
+            for n in names.iter().filter(|n| !n.is_empty() && !n.starts_with('/')) {
+                if !th.has_icon(n) {
+                    continue;
+                }
+                let p = th.lookup_icon(n, &[], 128, 1, gtk::TextDirection::None, gtk::IconLookupFlags::empty());
+                if let Some(f) = p.file().and_then(|f| f.path()) {
+                    return Some(f.to_string_lossy().to_string());
+                }
+            }
+        }
+        None
+    })
+}
+
+/// A catalog app's icon at `size`: the real one, else its category's icon, else a neutral
+/// monogram tile (its first letter).
 pub fn app_icon(app: &andalus_core::catalog::App, size: i32) -> gtk::Widget {
-    match resolve_app_icon(app) {
+    app_icon_or(app, "", size)
+}
+
+/// [`app_icon`] with the category icon to fall back on (the catalog's `[[category]] icon`).
+pub fn app_icon_or(app: &andalus_core::catalog::App, fallback: &str, size: i32) -> gtk::Widget {
+    let fb = (!fallback.is_empty() && gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(fallback))).then(|| fallback.to_string());
+    match resolve_app_icon(app).or(fb) {
         Some(n) if n.starts_with('/') => {
             let i = gtk::Image::from_file(&n);
             i.set_pixel_size(size);

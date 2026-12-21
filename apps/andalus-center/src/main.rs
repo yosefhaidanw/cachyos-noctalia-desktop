@@ -16,6 +16,7 @@
 //! `slow` (about real-world pacing) and `aur` (adds an AUR step), e.g. `slow-aur-fail`.
 //! ANDALUS_CENTER_SHOT_AT=<ms> takes the --screenshot at that moment (mid-run);
 //! ANDALUS_CENTER_SHOT_SCROLL=<px> scrolls the page down first.
+//! ANDALUS_CENTER_OPEN=<id> opens that category of the Apps page / group of the Tweaks page;
 //! ANDALUS_CENTER_LOOK_EXPAND=<group,…> opens those groups of the Look page (screenshots);
 //! ANDALUS_CENTER_LOOK=<preset>[,<option>…] chooses them on the Look step (screenshots, tests).
 //! ANDALUS_CENTER_DECORATION_LAYOUT=<layout> stands in for the desktop's gtk-decoration-layout for
@@ -36,6 +37,7 @@ mod shot;
 mod strings;
 mod strings_more;
 mod studio;
+mod tiles;
 mod widgets;
 
 use gtk::{gio, glib, prelude::*};
@@ -116,7 +118,10 @@ fn main() -> glib::ExitCode {
         Err(e) => eprintln!("andalus-center: icons: {e}"),
     }
     let app = adw::Application::builder().application_id(studio::APP_ID).flags(flags).build();
-    app.connect_startup(|_| widgets::load_css());
+    app.connect_startup(|_| {
+        widgets::load_css();
+        tiles::load_css();
+    });
     app.connect_activate(move |app| match args.render.clone() {
         Some(dir) => render::run(app, dir),
         None => studio::activate(app, args.clone()),

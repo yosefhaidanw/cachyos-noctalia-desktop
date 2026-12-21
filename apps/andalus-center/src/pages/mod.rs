@@ -17,6 +17,7 @@ pub mod preflight;
 pub mod review;
 pub mod system;
 pub mod tweakrow;
+pub mod tweaks;
 pub mod welcome;
 
 pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
@@ -34,7 +35,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "done" => done::build(st),
         "dashboard" => center::dashboard(st),
         "center-apps" => apps::center(st),
-        "tweaks" => center::tweaks(st),
+        "tweaks" => tweaks::build(st),
         "center-look" => look::center(st),
         "history" => center::history(st),
         "profiles" => center::profiles(st),
