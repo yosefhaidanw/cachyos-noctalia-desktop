@@ -204,6 +204,38 @@ fn write_atomic(target: &Path, bytes: &[u8], mode: u32) -> Result<(), String> {
     })
 }
 
+/// uid and gid of a system user (from /etc/passwd).
+fn user_ids(name: &str) -> Result<(u32, u32), String> {
+    let passwd = std::fs::read_to_string("/etc/passwd").map_err(|e| e.to_string())?;
+    passwd
+        .lines()
+        .find_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            (f.len() > 3 && f[0] == name).then(|| Some((f[2].parse().ok()?, f[3].parse().ok()?))).flatten()
+        })
+        .ok_or_else(|| format!("no system user '{name}'"))
+}
+
+/// A real directory (not a symbolic link), created owned by `ids` when it is missing.
+fn real_dir(p: &Path, ids: (u32, u32)) -> Result<(), String> {
+    match std::fs::symlink_metadata(p) {
+        Ok(m) if m.file_type().is_dir() => Ok(()),
+        Ok(_) => Err(format!("{} is not a plain directory: not writing into it", p.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+            std::os::unix::fs::chown(p, Some(ids.0), Some(ids.1)).map_err(|e| format!("{}: {e}", p.display()))
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// The greeter user owning a login-screen file (its home is under /var/lib/<user>).
+fn greeter_of(path: &str) -> Option<&'static str> {
+    use andalus_core::login::Manager;
+    [Manager::Sddm, Manager::PlasmaLogin].into_iter().find(|m| path.starts_with(&format!("{}/", m.home()))).map(|m| m.user())
+}
+
 /// Execute one validated op. `Ok(true)` = done, `Ok(false)` = nothing to do (skipped).
 fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<bool, String> {
     if dry {
@@ -306,6 +338,11 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
                 let src = Path::new(BACKUP_DIR).join(r).join(path.trim_start_matches('/'));
                 let bytes = std::fs::read(&src).map_err(|e| format!("no saved copy {}: {e}", src.display()))?;
                 write_atomic(&target, &bytes, w.mode.unwrap_or(0o644))?;
+                // the greeter's own files go back to the greeter user
+                if let Some(u) = greeter_of(path) {
+                    let ids = user_ids(u)?;
+                    std::os::unix::fs::chown(&target, Some(ids.0), Some(ids.1)).map_err(|e| format!("{path}: {e}"))?;
+                }
             } else if now.is_some() {
                 std::fs::remove_file(&target).map_err(|e| e.to_string())?;
             } else {
@@ -354,6 +391,68 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             for a in ufw_args(&["delete", "allow"], ports, proto, from) {
                 run(i, "ufw", &a)?;
             }
+        }
+        RootOp::LoginScreen { theme, sync, reset, keys } => {
+            use andalus_core::login;
+            let mgr = login::manager_in(Path::new("/")).ok_or("the login screen is not SDDM or Plasma Login Manager: nothing to change")?;
+            // validated already; filtered again so nothing else can reach the greeter's files
+            let keys: Vec<login::LoginKey> = keys.iter().filter(|k| login::valid_key(k)).cloned().collect();
+            let (changes, notes) = login::login_changes(Path::new("/"), mgr, theme, *sync, *reset, &keys)?;
+            for n in notes {
+                emit(&Event::Log { index: i, line: n });
+            }
+            let ids = user_ids(mgr.user())?;
+            let mut changed = false;
+            for c in changes {
+                let target = PathBuf::from(&c.path);
+                let now = std::fs::read(&target).ok();
+                if now.as_deref() == c.content.as_deref().map(str::as_bytes) {
+                    continue;
+                }
+                if c.owner.is_some() {
+                    // the greeter's home and its ~/.config: plain directories, never links
+                    real_dir(Path::new(mgr.home()), ids).map_err(|e| format!("{e} (is {} set up?)", mgr.name()))?;
+                    real_dir(&Path::new(mgr.home()).join(".config"), ids)?;
+                }
+                let existed = backup(run_id, &target)?;
+                emit(&Event::Before { index: i, kind: "file".into(), key: c.path.clone(), value: existed.then(|| run_id.to_string()) });
+                let old_mode = std::fs::metadata(&target).map(|m| m.mode() & 0o7777).ok();
+                let hash = andalus_core::tweaks::task_hash(c.content.as_deref().unwrap_or("").as_bytes());
+                match &c.content {
+                    Some(t) => {
+                        write_atomic(&target, t.as_bytes(), 0o644)?;
+                        if c.owner.is_some() {
+                            std::os::unix::fs::chown(&target, Some(ids.0), Some(ids.1)).map_err(|e| format!("{}: {e}", c.path))?;
+                        }
+                        emit(&Event::Log { index: i, line: format!("wrote {}", c.path) });
+                    }
+                    None => {
+                        std::fs::remove_file(&target).map_err(|e| format!("{}: {e}", c.path))?;
+                        emit(&Event::Log { index: i, line: format!("removed {}", c.path) });
+                    }
+                }
+                manifest_add(run_id, &Written { path: c.path.clone(), existed, mode: old_mode, hash })?;
+                changed = true;
+            }
+            if !changed {
+                return Ok(false);
+            }
+            emit(&Event::Log { index: i, line: format!("{}: shown at the next login screen", mgr.name()) });
+        }
+        RootOp::PlymouthTheme { theme } => {
+            use andalus_core::login;
+            let root = Path::new("/");
+            login::plymouth_in_use(root)?;
+            if !login::plymouth_theme_installed(root, theme) {
+                return Err(format!("the boot splash theme '{theme}' is not installed in /usr/share/plymouth/themes"));
+            }
+            let before = login::plymouth_current(root).unwrap_or_default();
+            if before == *theme {
+                return Ok(false);
+            }
+            emit(&Event::Before { index: i, kind: "plymouth".into(), key: "theme".into(), value: Some(before) });
+            // Plymouth's own tool: plymouthd.conf, then the distribution's initramfs generator
+            run(i, "plymouth-set-default-theme", &[theme, "--rebuild-initrd"])?;
         }
         RootOp::GroupAdd { group } => {
             let user = caller().ok_or("cannot tell which user asked (run through pkexec)")?;

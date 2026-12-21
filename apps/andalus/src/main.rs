@@ -15,6 +15,8 @@
 //!   andalus look show <group|preset>       one group's options, or what a preset picks
 //!   andalus look plan <preset|option>      what choosing it would change (dry run)
 //!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
+//!   andalus look export <file|->           save the look in effect now (one option per group) as TOML
+//!   andalus look import <file> [--plan] [--yes]  apply a saved look (--plan: only show what changes)
 use andalus_core::apply;
 use andalus_core::catalog::Catalog;
 use andalus_core::job;
@@ -151,7 +153,10 @@ fn tweaks_cmd() -> Result<(), String> {
 
 fn plan_cmd(args: &[String]) -> Result<(), String> {
     let spec = args.iter().find(|a| !a.starts_with("--")).ok_or("usage: andalus plan <profile> [--json]")?;
-    let prof = Profile::find(spec)?;
+    plan_profile(Profile::find(spec)?, args)
+}
+
+fn plan_profile(prof: Profile, args: &[String]) -> Result<(), String> {
     let cat = Catalog::load()?;
     let ts = tweaks::load()?;
     let s = System::probe();
@@ -193,9 +198,12 @@ fn show_event(e: &job::Event) {
 }
 
 fn apply_cmd(args: &[String]) -> Result<(), String> {
-    let yes = args.iter().any(|a| a == "--yes" || a == "-y");
     let spec = args.iter().find(|a| !a.starts_with('-')).ok_or("usage: andalus apply <profile> [--yes]")?;
-    let prof = Profile::find(spec)?;
+    apply_profile(Profile::find(spec)?, args)
+}
+
+fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
+    let yes = args.iter().any(|a| a == "--yes" || a == "-y");
     let cat = Catalog::load()?;
     let ts = tweaks::load()?;
     let s = System::probe();
@@ -438,7 +446,29 @@ fn look_cmd(args: &[String]) -> Result<(), String> {
             rest.extend(args.iter().skip(1).filter(|a| a.starts_with('-')).cloned());
             if cmd == "plan" { plan_cmd(&rest) } else { apply_cmd(&rest) }
         }
-        Some(x) => Err(format!("unknown look command '{x}' (list, show, plan, apply)")),
+        Some("export") => {
+            let file = what.ok_or("usage: andalus look export <file|->")?;
+            let text = l.export(&ts, &System::probe());
+            if file == "-" {
+                print!("{text}");
+            } else {
+                std::fs::write(file, &text).map_err(|e| format!("{file}: {e}"))?;
+                println!("saved the look to {file} (andalus look import {file} puts it back)");
+            }
+            Ok(())
+        }
+        Some("import") => {
+            let file = what.ok_or("usage: andalus look import <file> [--plan] [--yes]")?;
+            let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+            let (ids, warnings) = l.import(&text, &ts)?;
+            for w in &warnings {
+                println!("  ! {w}");
+            }
+            let prof = Profile { name: format!("look from {}", std::path::Path::new(file).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()), tweaks: ids, ..Default::default() };
+            let flags: Vec<String> = args.iter().skip(1).filter(|a| a.starts_with('-')).cloned().collect();
+            if flags.iter().any(|a| a == "--plan") { plan_profile(prof, &flags) } else { apply_profile(prof, &flags) }
+        }
+        Some(x) => Err(format!("unknown look command '{x}' (list, show, plan, apply, export, import)")),
     }
 }
 
