@@ -387,6 +387,32 @@ impl Studio {
         // sidebar
         let brand = adw::WindowTitle::new(tr("app.name"), if wizard { tr("shell.setup") } else { tr("shell.center") });
         let side_head = adw::HeaderBar::builder().title_widget(&brand).build();
+        // With the window buttons on the sidebar's side (macOS layout "close,minimize,maximize:")
+        // they take about half of the sidebar's header bar and the centred name would be cut
+        // ("Andalus Ce…"): the name then moves under the header bar, aligned to the reading start.
+        let brand_below = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        brand_below.add_css_class("brand-below");
+        brand_below.set_margin_start(18);
+        brand_below.set_margin_end(18);
+        brand_below.set_margin_bottom(6);
+        brand_below.append(&crate::widgets::label(tr("app.name"), &["brand-name"]));
+        brand_below.append(&crate::widgets::label(if wizard { tr("shell.setup") } else { tr("shell.center") }, &["brand-sub"]));
+        let place_brand = {
+            let (side_head, brand, brand_below) = (side_head.clone(), brand.clone(), brand_below.clone());
+            move |settings: &gtk::Settings| {
+                let below = buttons_on_start(settings.gtk_decoration_layout().as_deref().unwrap_or(""));
+                brand_below.set_visible(below);
+                if below {
+                    side_head.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
+                } else {
+                    side_head.set_title_widget(Some(&brand));
+                }
+            }
+        };
+        if let Some(settings) = gtk::Settings::default() {
+            place_brand(&settings);
+            settings.connect_gtk_decoration_layout_notify(move |s| place_brand(s));
+        }
         let list = gtk::ListBox::new();
         list.add_css_class("navigation-sidebar");
         list.set_selection_mode(if wizard { gtk::SelectionMode::None } else { gtk::SelectionMode::Single });
@@ -457,7 +483,10 @@ impl Studio {
         side_foot.append(&foot_l);
         let side = adw::ToolbarView::new();
         side.add_top_bar(&side_head);
-        side.set_content(Some(&side_scroll));
+        let side_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        side_body.append(&brand_below);
+        side_body.append(&side_scroll);
+        side.set_content(Some(&side_body));
         side.add_bottom_bar(&side_foot);
         side.add_css_class("studio-sidebar");
 
@@ -862,6 +891,13 @@ pub fn page_title(p: &str) -> &'static str {
     }
 }
 
+/// Whether a `gtk-decoration-layout` puts any window button before the title (at the reading
+/// start: the left in English, the right in Arabic), e.g. macOS's "close,minimize,maximize:".
+fn buttons_on_start(layout: &str) -> bool {
+    let start = layout.split(':').next().unwrap_or("");
+    start.split(',').any(|b| matches!(b.trim(), "close" | "minimize" | "maximize"))
+}
+
 pub fn activate(app: &adw::Application, args: Args) {
     if let Some(w) = app.active_window() {
         w.present();
@@ -871,6 +907,13 @@ pub fn activate(app: &adw::Application, args: Args) {
     // ANDALUS_CENTER_SCHEME=light|dark|system overrides it for one run (screenshots, tests).
     let look = std::env::var("ANDALUS_CENTER_SCHEME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| Settings::load().appearance);
     apply_appearance(&look);
+    // ANDALUS_CENTER_DECORATION_LAYOUT=<gtk-decoration-layout> overrides where the window buttons
+    // go for one run (screenshots of the macOS layout, "close,minimize,maximize:")
+    if let Some(l) = std::env::var("ANDALUS_CENTER_DECORATION_LAYOUT").ok().filter(|v| !v.is_empty()) {
+        if let Some(s) = gtk::Settings::default() {
+            s.set_gtk_decoration_layout(Some(&l));
+        }
+    }
     let st = Studio::new(app, args);
     st.win.present();
     if let Some(path) = st.args.screenshot.clone() {
@@ -882,4 +925,20 @@ pub fn activate(app: &adw::Application, args: Args) {
 
 thread_local! {
     static STUDIO: RefCell<Option<Rc<Studio>>> = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::buttons_on_start;
+
+    #[test]
+    fn decoration_layout_sides() {
+        assert!(buttons_on_start("close,minimize,maximize:"));
+        assert!(buttons_on_start("close:appmenu"));
+        assert!(buttons_on_start("close,minimize"));
+        assert!(!buttons_on_start("appmenu:minimize,maximize,close"));
+        assert!(!buttons_on_start(":close"));
+        assert!(!buttons_on_start("icon:close"));
+        assert!(!buttons_on_start(""));
+    }
 }

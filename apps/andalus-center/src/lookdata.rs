@@ -429,7 +429,7 @@ mod tests {
             b.extend((pos as u32).to_le_bytes());
             let mut c = vec![];
             for v in [36, 0xfffd_0002, *s, 1, *s, *s, 0, 0, 50] {
-                c.extend((v as u32).to_le_bytes());
+                c.extend(v.to_le_bytes());
             }
             c.extend(vec![0xffu8; (s * s * 4) as usize]);
             pos += c.len();

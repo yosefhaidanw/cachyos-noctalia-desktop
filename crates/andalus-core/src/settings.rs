@@ -63,6 +63,42 @@ fn section_span(lines: &[&str], section: &str) -> Option<(usize, usize)> {
 }
 
 /// The value of the first `key = value` line of `section` ("" = before any `[header]`), trimmed.
+/// Whether Konsole's `DefaultProfile` names a profile that only stands for the built-in one. KDE
+/// Material You Colors, when no default profile is set, writes `DefaultProfile=Profile 1.profile`
+/// and creates that profile with nothing but a name, `Parent=FALLBACK/` and its own colour scheme
+/// (konsole_utils.py `create_profile`); a missing file makes Konsole use the built-in profile.
+pub fn konsole_profile_is_stock(name: &str) -> bool {
+    if name.is_empty() || name.contains('/') || !name.ends_with(".profile") {
+        return false;
+    }
+    let path = crate::data::home().join(".local/share/konsole").join(name);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => konsole_profile_text_is_stock(&text),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+fn konsole_profile_text_is_stock(text: &str) -> bool {
+    let mut section = String::new();
+    for l in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        if l.starts_with('[') {
+            section = l.to_string();
+            continue;
+        }
+        let Some((k, v)) = l.split_once('=') else { return false };
+        let ok = match (section.as_str(), k.trim()) {
+            ("[General]", "Name") => true,
+            ("[General]", "Parent") => v.trim() == "FALLBACK/",
+            ("[Appearance]", "ColorScheme") => matches!(v.trim(), "MaterialYou" | "MaterialYouAlt"),
+            _ => false,
+        };
+        if !ok {
+            return false;
+        }
+    }
+    true
+}
+
 pub fn keyfile_get(text: &str, section: &str, key: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
     let (s, e) = section_span(&lines, section)?;
@@ -426,6 +462,18 @@ fn run(prog: &str, args: &[&str]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn konsole_first_start_profile_is_stock() {
+        assert!(super::konsole_profile_text_is_stock("[General]\nName=Profile 1\nParent=FALLBACK/\n"));
+        // as KDE Material You Colors writes it
+        assert!(super::konsole_profile_text_is_stock("[General]\nName=Profile 1\nParent=FALLBACK/\n\n[Appearance]\nColorScheme=MaterialYou\n\n"));
+        assert!(!super::konsole_profile_text_is_stock("[Appearance]\nColorScheme=MaterialYou\nFont=Hack,11\n[General]\nName=Profile 1\nParent=FALLBACK/\n"));
+        assert!(super::konsole_profile_text_is_stock(""));
+        assert!(!super::konsole_profile_text_is_stock("[General]\nName=Mine\nParent=FALLBACK/\n\n[Appearance]\nColorScheme=Breeze\n"));
+        assert!(!super::konsole_profile_text_is_stock("[General]\nName=Mine\nParent=FALLBACK/\nCommand=/bin/zsh\n"));
+        assert!(!super::konsole_profile_is_stock("../x.profile"));
+    }
+
     use super::*;
 
     #[test]

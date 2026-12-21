@@ -823,7 +823,10 @@ impl Action {
                 a.extend(["--key".to_string(), key.clone(), "--default".into(), "\u{1}unset".into()]);
                 let ar: Vec<&str> = a.iter().map(String::as_str).collect();
                 let v = output("kreadconfig6", &ar, 5)?.trim_end_matches('\n').to_string();
-                (v != "\u{1}unset").then_some(v).or_else(|| matches!(self, Action::KconfigUnset { .. }).then(String::new))
+                // KDE Material You Colors writes `DefaultProfile=Profile 1.profile` (an empty
+                // profile with its colours over the built-in one): still Konsole's default
+                let stock = file == "konsolerc" && key == "DefaultProfile" && st::konsole_profile_is_stock(&v);
+                (v != "\u{1}unset" && !stock).then_some(v).or_else(|| matches!(self, Action::KconfigUnset { .. }).then(String::new))
             }
             Action::Gsettings { schema, key, .. } => st::gsettings_get(schema, key).map(|v| st::gvariant_norm(&v)),
             Action::Keyfile { path, section, key, .. } => st::keyfile_get(&std::fs::read_to_string(st::user_path(path)?).ok()?, section, key),

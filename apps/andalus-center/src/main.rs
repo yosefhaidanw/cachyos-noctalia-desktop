@@ -18,6 +18,8 @@
 //! ANDALUS_CENTER_SHOT_SCROLL=<px> scrolls the page down first.
 //! ANDALUS_CENTER_LOOK_EXPAND=<group,…> opens those groups of the Look page (screenshots);
 //! ANDALUS_CENTER_LOOK=<preset>[,<option>…] chooses them on the Look step (screenshots, tests).
+//! ANDALUS_CENTER_DECORATION_LAYOUT=<layout> sets gtk-decoration-layout for this run, e.g.
+//! "close,minimize,maximize:" (window buttons on the left, as macOS).
 mod apply_view;
 mod choices;
 mod config;
