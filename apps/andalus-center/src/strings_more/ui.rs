@@ -59,4 +59,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // ------------------------------------------------------------------ fixes: late removals
     ("ap.ph_replaced", "Replaced apps", "التطبيقات المستبدَلة"),
     ("ap.phd_replaced", "Apps that an AUR build or a web app replaces are removed only once that app is installed. Your password is asked once more.", "التطبيقات التي يحل محلها تطبيق من AUR أو تطبيق ويب لا تُزال إلا بعد تثبيت بديلها. ستُطلب كلمة المرور مرة أخرى."),
+    // ------------------------------------------------------------------ fixes: removals by name
+    ("rev.will_remove", "Will remove", "ستُزال هذه التطبيقات"),
+    ("rev.confirm_remove", "Will remove: {}", "ستُزال: {}"),
 ];

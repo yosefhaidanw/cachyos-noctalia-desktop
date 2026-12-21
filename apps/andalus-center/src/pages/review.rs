@@ -53,6 +53,36 @@ fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(Kind, String, String)> {
     v
 }
 
+/// A removed package by name: the catalog app or the distribution's own app it belongs to, else
+/// the package itself.
+fn removed_name(ctx: &Ctx, pkg: &str) -> String {
+    if let Some(a) = ctx.cat.apps.iter().find(|a| a.packages.pacman.iter().chain(&a.packages.aur).any(|p| p == pkg)) {
+        return crate::i18n::app_name(a);
+    }
+    if let Some(p) = ctx.cat.preinstalled.iter().find(|p| p.packages.iter().any(|x| x == pkg)) {
+        let n = p.name_in(crate::i18n::lang());
+        return if n.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) { n.to_string() } else { widgets::ltr(n) };
+    }
+    widgets::ltr(pkg)
+}
+
+/// Every app the plan removes, by name, once each, in plan order: "Konsole, Dolphin, …".
+pub fn removed_names(ctx: &Ctx, plan: &Plan) -> String {
+    let mut v: Vec<String> = vec![];
+    for r in &plan.remove {
+        let n = removed_name(ctx, &r.package);
+        if !v.contains(&n) {
+            v.push(n);
+        }
+    }
+    if crate::i18n::is_arabic() {
+        // right to left even when every name is Latin (the first one on the right)
+        format!("\u{200f}{}", v.join("، "))
+    } else {
+        v.join(", ")
+    }
+}
+
 fn list_group(title: &str, desc: &str, rows: &[(String, String)], icon: &str, icon_class: &str) -> adw::PreferencesGroup {
     let g = widgets::group(title, desc);
     for (t, s) in rows {
@@ -126,6 +156,10 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         ]);
         row.add_css_class("plan-summary");
         body.append(&row);
+        // removals are ticked by default (checked = removed): say by name what goes, before anything else
+        if !plan.remove.is_empty() {
+            body.append(&widgets::notice(engine::Level::Warn, tr("rev.will_remove"), &removed_names(ctx, plan)));
+        }
         if plan.needs_root() && !ctx.helper {
             let msg = if st.fake.is_some() { tr("rev.no_helper_fake") } else { tr("rev.no_helper") };
             body.append(&widgets::notice(engine::Level::Warn, "", msg));
@@ -174,7 +208,10 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                         "orphan" => tr("rev.why_orphan").into(),
                         _ => tx(&r.reason),
                     };
-                    (r.package.clone(), why)
+                    // the app by name; its package and the reason below
+                    let name = removed_name(ctx, &r.package);
+                    let pkg = widgets::ltr(&r.package);
+                    if name == pkg { (name, why) } else { (name, format!("{pkg} · {why}")) }
                 })
                 .collect();
             body.append(&list_group(&trf("rev.remove", &[&plan.remove.len()]), tr("rev.remove_d"), &rows, "studio-list-remove-symbolic", "level-fail"));
@@ -254,6 +291,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         let w = Rc::downgrade(st);
         let needs_root = plan.needs_root();
         let (n_aur, n_remove, n_settings) = (plan.aur.len(), plan.remove.len(), plan.tweaks.len() + plan.defaults.len());
+        let removing = if plan.remove.is_empty() { String::new() } else { trf("rev.confirm_remove", &[&removed_names(ctx, plan)]) };
         st.on_next(move || {
             let Some(st) = w.upgrade() else { return };
             // the AUR switch may have been turned off after the plan was shown
@@ -261,7 +299,13 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
             let add = if skip_aur { pk_add - n_aur } else { pk_add };
             let summary = trf("rev.confirm_d", &[&add, &n_remove, &n_settings]);
             let pw = if n_aur > 0 && !skip_aur { tr("rev.confirm_pw_aur") } else { tr("rev.confirm_pw") };
-            let body = if needs_root { format!("{summary}\n\n{pw}") } else { summary };
+            let mut body = summary;
+            if !removing.is_empty() {
+                body = format!("{body}\n\n{removing}");
+            }
+            if needs_root {
+                body = format!("{body}\n\n{pw}");
+            }
             let d = adw::AlertDialog::new(Some(tr("rev.confirm")), Some(&body));
             d.add_response("cancel", tr("common.cancel"));
             d.add_response("apply", tr("rev.apply"));

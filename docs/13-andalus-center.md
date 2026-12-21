@@ -129,7 +129,9 @@ Open **Andalus Center** from the app launcher (or run `andalus-center`). The set
 7. **Desktop** — the Andalus desktop, optional, or its single parts (Noctalia, KDE settings,
    icons, shortcuts, the Win-key search with keyd, Andalus Studio, the wallpaper collection, …).
 8. **Review** — the full plan: packages to add and remove, default apps, files, services,
-   settings, and whether a password is needed.
+   settings, and whether a password is needed. When anything is removed, a notice at the top
+   names the apps ("Will remove: Konsole, Dolphin, …"), and the confirmation dialog repeats it.
+   An app that is chosen is never removed, whatever else asks for it.
 9. **Apply** — see below.
 10. **Done** — the run id for undo, any failed steps by name, the time taken, and a profile
     export.
@@ -174,7 +176,7 @@ After the first run, the same window is a **control center**:
 | Section | What it does |
 |---|---|
 | Dashboard | this PC at a glance, and the profile you applied last compared with the PC now |
-| Apps | install or remove apps, with the same default-app handling as the wizard |
+| Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
 | Tweaks | apply single settings |
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here |

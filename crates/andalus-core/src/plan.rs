@@ -532,6 +532,19 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             plan.tweaks.push(TweakChange { id: format!("app:{id}"), name: format!("{}: setup", app.name), root, risk: vec![], steps, actions: idx });
         }
     }
+    // the selection wins: a package that a chosen app keeps or brings is never removed, whatever
+    // a profile's `remove` list (an old remembered profile) or a tweak says
+    let mut dropped = vec![];
+    plan.remove.retain(|r| {
+        let chosen = wanted.contains(&r.package) || pacman.contains(&r.package) || aur.contains(&r.package);
+        if chosen {
+            dropped.push(r.package.clone());
+        }
+        !chosen
+    });
+    for p in dropped {
+        plan.warnings.push(t!("remove_chosen", "{} is not removed: a chosen app needs it", p.as_str()));
+    }
     plan.pacman = pacman.into_iter().collect();
     plan.aur = aur.into_iter().collect();
     plan.flatpak = flatpak.into_iter().collect();
@@ -911,6 +924,20 @@ packages = ["andalus-test-haruna"]
         assert!(plan.remove.is_empty(), "{plan}");
         assert_eq!(plan.kept[0].reason.to_string(), "needed by andalus-test-meta");
         assert_eq!(plan.warnings.len(), 1);
+    }
+
+    #[test]
+    fn a_chosen_app_is_never_removed() {
+        // a remembered profile that once removed Thunar and now has it again (presets + remove)
+        let cat = Catalog::parse(CAT).unwrap();
+        let prof = Profile { name: "t".into(), presets: vec!["p".into()], remove: vec!["thunar".into(), "gvfs".into(), "dolphin".into()], ..Default::default() };
+        let plan = build(&prof, &cat, &[], &sys(&["thunar", "gvfs", "steam", "noto-fonts", "bottles", "dolphin"])).unwrap();
+        assert_eq!(plan.remove.iter().map(|r| r.package.as_str()).collect::<Vec<_>>(), ["dolphin"], "{plan}");
+        assert_eq!(plan.warnings.len(), 2, "{plan}");
+        // not installed yet and listed for removal: installed, not removed
+        let plan = build(&prof, &cat, &[], &sys(&["dolphin"])).unwrap();
+        assert!(plan.pacman.contains(&"thunar".to_string()));
+        assert!(!plan.remove.iter().any(|r| r.package == "thunar"), "{plan}");
     }
 
     #[test]
