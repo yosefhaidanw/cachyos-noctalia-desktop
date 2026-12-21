@@ -182,7 +182,7 @@ After the first run, the same window is a **control center**:
 | Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
 | Tweaks | apply single settings |
 | History | past runs, each change with its value from before, and **Undo** for each run |
-| Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`) |
+| Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
 | Fortnite & anti-cheat | the Easy Anti-Cheat guide below |
 
 A profile is one small TOML file: the catalog apps, the default app for each job and the

@@ -1,7 +1,7 @@
 //! Strings added for the apps work (same format as strings.rs: key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
     // the Andalus choice (Apps, Gaming, System, Desktop)
-    ("preset.andalus", "Andalus", "أندلس"),
+    ("preset.andalus", "Andalus apps", "تطبيقات أندلس"),
     ("andalus.title", "Andalus", "أندلس"),
     ("andalus.badge", "Like the Andalus PC", "مثل حاسوب أندلس"),
     ("andalus.apps_d", "The {} apps of the Andalus reference PC plus Free Download Manager, with Brave hardened as there.", "تطبيقات حاسوب أندلس المرجعي ({}) ومعها Free Download Manager، ومتصفح Brave محصّنًا كما هناك."),

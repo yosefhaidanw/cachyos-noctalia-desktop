@@ -2566,7 +2566,7 @@ apps = ["gimp", "photopea", "krita", "inkscape", "darktable", "digikam", "blende
 
 [[preset]]
 id = "andalus"
-name = "Andalus"
-description = "The apps of the Andalus reference PC (installed_on_reference = true), plus Free Download Manager."
+name = "Andalus apps"
+description = "Every app installed on the Andalus reference PC, plus Free Download Manager."
 dynamic = "installed_on_reference"
 apps = ["free-download-manager"]
