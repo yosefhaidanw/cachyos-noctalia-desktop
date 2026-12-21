@@ -28,6 +28,7 @@
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 mod apply_view;
+mod changes;
 mod choices;
 mod config;
 mod engine;
@@ -129,6 +130,7 @@ fn main() -> glib::ExitCode {
     app.connect_startup(|_| {
         widgets::load_css();
         tiles::load_css();
+        changes::load_css();
     });
     app.connect_activate(move |app| match args.render.clone() {
         Some(dir) => render::run(app, dir),

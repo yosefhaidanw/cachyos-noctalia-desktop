@@ -1,4 +1,6 @@
-//! 10. Done: summary, run id, export profile, reboot hint.
+//! Step 10, Done: how the run went, then what it did item by item (apps with their icons,
+//! removals, settings), what failed with its log and a way to try again, and what comes next.
+use crate::changes::{self, Mark};
 use crate::i18n::{tr, trf};
 use crate::studio::{Mode, Pending, Studio};
 use crate::widgets;
@@ -62,46 +64,254 @@ fn saved_dialog(st: &Rc<Studio>, file: &gio::File, path: &std::path::Path) {
     d.present(Some(&st.win));
 }
 
+/// The run's log in a dialog (from a failed item's "Details").
+fn log_dialog(st: &Rc<Studio>, title: &str, why: &str, log: &str) {
+    let d = adw::AlertDialog::new(Some(title), Some(why));
+    let l = widgets::label(if log.trim().is_empty() { tr("a6.no_log") } else { log }, &["mono", "plan-text"]);
+    l.set_selectable(true);
+    l.set_direction(gtk::TextDirection::Ltr);
+    l.set_xalign(0.0);
+    l.set_valign(gtk::Align::Start);
+    l.set_margin_start(10);
+    l.set_margin_end(10);
+    l.set_margin_top(8);
+    l.set_margin_bottom(8);
+    let sc = gtk::ScrolledWindow::builder().child(&l).min_content_height(260).max_content_height(360).min_content_width(520).build();
+    let f = gtk::Frame::new(None);
+    f.add_css_class("log-frame");
+    f.set_child(Some(&sc));
+    d.set_extra_child(Some(&f));
+    d.add_response("close", tr("common.close"));
+    d.set_close_response("close");
+    d.present(Some(&st.win));
+    // the end of the log is where the failure is
+    let adj = sc.vadjustment();
+    glib::idle_add_local_once(move || adj.set_value(adj.upper()));
+}
+
+/// "Installed: 11 · Settings: 7 · Took 4 s": the run in one line.
+fn facts(r: &changes::Report, took: u64) -> String {
+    let n = |m: &[Mark], v: &[Mark]| v.iter().filter(|x| m.contains(x)).count();
+    let apps: Vec<Mark> = r.apps.iter().map(|a| a.2).collect();
+    let sets: Vec<Mark> = r.settings.iter().map(|a| a.2).collect();
+    let rm: Vec<Mark> = r.removed.iter().map(|a| a.2).collect();
+    let mut v = vec![];
+    let installed = n(&[Mark::Done], &apps);
+    if installed > 0 {
+        v.push(trf("a6.f_installed", &[&installed]));
+    }
+    let removed = n(&[Mark::Done, Mark::Same, Mark::Remove], &rm);
+    if removed > 0 {
+        v.push(trf("a6.f_removed", &[&removed]));
+    }
+    let set = n(&[Mark::Done, Mark::Same], &sets);
+    if set > 0 {
+        v.push(trf("a6.f_settings", &[&set]));
+    }
+    if took > 0 {
+        v.push(trf("a6.f_took", &[&crate::apply_view::duration_words(took)]));
+    }
+    v.join("  ·  ")
+}
+
+fn card_section(body: &gtk::Box, title: &str, hint: &str, cards: Vec<changes::Card>) {
+    if cards.is_empty() {
+        return;
+    }
+    let g = changes::grid();
+    let n = cards.len();
+    for c in cards {
+        g.append(&c.child);
+    }
+    body.append(&changes::section(title, n, hint, &g));
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let r = st.result.borrow().clone();
     let wizard = st.mode.get() == Mode::Wizard;
-    let (ok, title, desc) = match &r {
-        Some(s) if s.failed == 0 && s.undo => (true, tr("done.undo_ok").to_string(), trf("done.counts", &[&s.done, &s.skipped, &s.failed])),
-        Some(s) if s.failed == 0 => (true, if wizard { tr("done.ok_setup").to_string() } else { tr("done.ok").to_string() }, trf("done.counts", &[&s.done, &s.skipped, &s.failed])),
-        Some(s) => (false, crate::i18n::trn("done.fail", s.failed, &[]), format!("{}\n{}", trf("done.counts", &[&s.done, &s.skipped, &s.failed]), tr("done.fail_d"))),
-        None => (true, tr("done.none").to_string(), String::new()),
+    let ctx = st.ctx.borrow().clone();
+    let report = r.as_ref().and_then(|s| s.report.clone()).unwrap_or_default();
+    let (ok, title) = match &r {
+        Some(s) if s.failed == 0 && s.undo => (true, tr("done.undo_ok").to_string()),
+        Some(s) if s.failed == 0 => (true, if wizard { tr("done.ok_setup").to_string() } else { tr("done.ok").to_string() }),
+        Some(s) => (false, crate::i18n::trn("done.fail", s.failed, &[])),
+        None => (true, tr("done.none").to_string()),
     };
-    let page = adw::StatusPage::builder()
-        .icon_name(if ok { "studio-object-select-symbolic" } else { "studio-dialog-warning-symbolic" })
-        .title(&title)
-        .description(glib::markup_escape_text(&desc))
-        .build();
-    page.add_css_class(if ok { "done-ok" } else { "done-warn" });
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    // what failed, by name, first
-    if let Some(s) = r.as_ref().filter(|s| !s.failed_steps.is_empty()) {
-        let f = widgets::group(tr("ap.attention"), "");
-        for (t, why) in &s.failed_steps {
-            let row = widgets::action_row(t, why);
-            row.add_css_class("failed");
-            row.add_prefix(&widgets::level_icon(crate::engine::Level::Fail));
-            f.add(&row);
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 22);
+    col.set_margin_top(28);
+    col.set_margin_bottom(40);
+    col.set_margin_start(24);
+    col.set_margin_end(24);
+
+    // the headline: how it went, and the run in one line
+    let hero = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    hero.add_css_class("card");
+    hero.add_css_class("chg-hero");
+    let ic = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    ic.add_css_class("chg-hero-icon");
+    ic.add_css_class(if ok { "ok" } else { "warn" });
+    ic.set_valign(gtk::Align::Center);
+    let i = gtk::Image::from_icon_name(if ok { "studio-object-select-symbolic" } else { "studio-dialog-warning-symbolic" });
+    i.set_pixel_size(22);
+    i.set_vexpand(true);
+    ic.append(&i);
+    hero.append(&ic);
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 3);
+    words.set_valign(gtk::Align::Center);
+    words.set_hexpand(true);
+    let t = widgets::label(&title, &["chg-hero-title"]);
+    t.set_accessible_role(gtk::AccessibleRole::Heading);
+    words.append(&t);
+    let line = match &r {
+        Some(s) => {
+            let f = facts(&report, s.took);
+            if f.is_empty() { trf("done.counts", &[&s.done, &s.skipped, &s.failed]) } else { f }
         }
-        col.append(&f);
+        None => String::new(),
+    };
+    if !line.is_empty() {
+        words.append(&widgets::label(&line, &["chg-hero-facts"]));
     }
-    let g = widgets::group(tr("done.details"), "");
+    if !ok {
+        words.append(&widgets::label(tr("a6.fail_rest"), &["chg-hero-facts"]));
+    }
+    hero.append(&words);
+    col.append(&hero);
+
+    // what failed, by name, first: why, its log, and a way to try again
+    if !report.failed.is_empty() {
+        let list = widgets::boxed_list();
+        for (what, why, tweak) in &report.failed {
+            let row = widgets::action_row(what, &changes::short_reason(why));
+            row.add_css_class("chg-failed-row");
+            let icon: gtk::Widget = match (tweak, &ctx) {
+                (Some(t), Some(c)) => changes::tweak_icon(c, t, 32),
+                _ => changes::sym_bubble("studio-package-x-generic-symbolic"),
+            };
+            row.add_prefix(&icon);
+            let b = widgets::row_button(tr("a6.see_log"));
+            let (w, what, why, log) = (Rc::downgrade(st), what.clone(), why.clone(), report.log.clone());
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    log_dialog(&st, &what, &why, &log);
+                }
+            });
+            row.add_suffix(&b);
+            list.append(&row);
+        }
+        // the same choices again: Review plans only what is still missing
+        let can_retry = matches!(st.pending.borrow().as_ref(), Some(Pending::Profile { .. })) && !r.as_ref().is_some_and(|s| s.undo);
+        if can_retry {
+            let row = widgets::action_row(tr("a6.retry"), tr("a6.retry_d"));
+            row.add_prefix(&changes::sym_bubble("studio-view-refresh-symbolic"));
+            let b = widgets::row_button(tr("a6.retry_btn"));
+            b.add_css_class("suggested-action");
+            let w = Rc::downgrade(st);
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    st.apply.replace(None);
+                    st.result.replace(None);
+                    st.go("review");
+                }
+            });
+            row.add_suffix(&b);
+            row.set_activatable_widget(Some(&b));
+            list.append(&row);
+        }
+        col.append(&changes::section(tr("ap.attention"), report.failed.len(), "", &list));
+    }
+
+    if let Some(ctx) = &ctx {
+        let failed_apps: Vec<changes::Card> = report.apps.iter().filter(|a| a.2 == Mark::Failed).map(|(id, n, _)| changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, tr("a6.st_not_installed"), Mark::Failed)).collect();
+        card_section(&col, tr("a6.d_not_installed"), "", failed_apps);
+        let installed: Vec<changes::Card> = report
+            .apps
+            .iter()
+            .filter(|a| matches!(a.2, Mark::Done | Mark::Same))
+            .map(|(id, n, m)| {
+                // the section says it was installed: the card says what the app is
+                let cap = if *m == Mark::Same { tr("a6.st_had").to_string() } else { changes::app_caption(ctx, id, "") };
+                changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, &cap, *m)
+            })
+            .collect();
+        card_section(&col, tr("a6.d_installed"), "", installed);
+        let removed: Vec<changes::Card> = report
+            .removed
+            .iter()
+            .map(|(id, n, m)| {
+                let (mark, word) = if *m == Mark::Failed { (Mark::Failed, tr("a6.st_not_removed")) } else { (Mark::Remove, tr("a6.st_removed")) };
+                changes::Card::new(changes::app_icon(ctx, id.as_deref(), n, 32), n, word, mark)
+            })
+            .collect();
+        card_section(&col, tr("a6.d_removed"), "", removed);
+        let settings: Vec<changes::Card> = report
+            .settings
+            .iter()
+            .map(|(id, n, m, why)| {
+                let icon = match id {
+                    Some(t) => changes::tweak_icon(ctx, t, 32),
+                    None => changes::sym_bubble("studio-preferences-system-symbolic"),
+                };
+                let cap = match m {
+                    Mark::Failed => changes::short_reason(why),
+                    Mark::Same => tr("a6.st_set_had").to_string(),
+                    Mark::Waiting => tr("a6.st_not_run").to_string(),
+                    _ => id.as_deref().map(|t| changes::tweak_caption(ctx, t)).filter(|c| !c.is_empty()).unwrap_or_else(|| tr("a6.st_set").to_string()),
+                };
+                changes::Card::new(icon, n, &cap, if *m == Mark::Waiting { Mark::Waiting } else { *m })
+            })
+            .collect();
+        let undo = r.as_ref().is_some_and(|s| s.undo);
+        card_section(&col, if undo { tr("a6.d_undone") } else { tr("a6.d_settings") }, "", settings);
+        let left: Vec<changes::Card> = report.apps_not_run.iter().map(|(id, n)| changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, tr("a6.st_not_run"), Mark::Waiting)).collect();
+        card_section(&col, tr("a6.d_left_out"), tr("a6.d_left_out_d"), left);
+    }
+
+    // what next: restart, undo / history, export, the desktop app; the run's facts last
+    let g = widgets::group(tr("a6.next"), "");
     if let Some(s) = &r {
-        if s.took > 0 {
-            let t = widgets::property_row(tr("done.took"), &crate::apply_view::duration_words(s.took));
-            t.add_prefix(&widgets::sym("studio-system-run-symbolic"));
-            g.add(&t);
+        if s.packages_changed && !s.simulated {
+            let rb = widgets::action_row(tr("done.reboot"), tr("done.reboot_d"));
+            let i = gtk::Image::from_icon_name("studio-system-reboot-symbolic");
+            i.add_css_class("level-warn");
+            rb.add_prefix(&i);
+            g.add(&rb);
+        }
+        if !s.undo && !s.simulated && !wizard {
+            let u = widgets::action_row(tr("a6.undo"), tr("a6.undo_d"));
+            u.add_prefix(&widgets::sym("studio-edit-undo-symbolic"));
+            let b = widgets::row_button(tr("hist.undo_btn"));
+            let (w, run) = (Rc::downgrade(st), s.run.clone());
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    super::center::confirm_undo(&st, run.clone());
+                }
+            });
+            u.add_suffix(&b);
+            g.add(&u);
+        }
+        if !wizard {
+            let h = widgets::action_row(tr("a6.history"), tr("a6.history_d"));
+            h.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
+            let b = widgets::row_button(tr("done.open"));
+            let w = Rc::downgrade(st);
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    st.apply.replace(None);
+                    st.pending.replace(None);
+                    st.go("history");
+                }
+            });
+            h.add_suffix(&b);
+            h.set_activatable_widget(Some(&b));
+            g.add(&h);
         }
         let run = widgets::property_row(tr("done.run"), &s.run);
-        run.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
-        if st.fake.is_some() {
+        run.add_prefix(&widgets::sym("studio-system-run-symbolic"));
+        if s.simulated {
             // a simulation changed nothing and left nothing to undo
             run.add_suffix(&widgets::badge(tr("done.simulated"), ""));
-        } else if !s.undo {
+        } else if wizard && !s.undo {
             let undo_hint = gtk::Label::new(Some(&format!("andalus undo {}", s.run)));
             undo_hint.add_css_class("chip");
             undo_hint.set_valign(gtk::Align::Center);
@@ -109,13 +319,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             run.add_suffix(&undo_hint);
         }
         g.add(&run);
-        if s.packages_changed {
-            let rb = widgets::action_row(tr("done.reboot"), tr("done.reboot_d"));
-            let i = gtk::Image::from_icon_name("studio-system-reboot-symbolic");
-            i.add_css_class("level-warn");
-            rb.add_prefix(&i);
-            g.add(&rb);
-        }
     }
     // export the profile that was applied
     let profile = match st.pending.borrow().as_ref() {
@@ -151,7 +354,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         g.add(&d);
     }
     col.append(&g);
-    page.set_child(Some(&adw::Clamp::builder().maximum_size(widgets::PAGE_WIDTH - 160).child(&col).build()));
 
     st.show_back(false);
     if wizard {
@@ -178,7 +380,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if r.as_ref().is_some_and(|s| s.simulated) {
         out.append(&widgets::banner(tr("apply.simulated")));
     }
-    page.set_vexpand(true);
-    out.append(&page);
+    out.append(&widgets::clamp(&col, widgets::PAGE_WIDTH));
     out.upcast()
 }

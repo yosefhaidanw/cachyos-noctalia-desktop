@@ -1,0 +1,362 @@
+//! The change flow's shared pieces (Review, the confirm dialog, Apply and Done): what a plan
+//! installs, removes and sets, shown as small cards with the app's own icon or the setting's
+//! group icon, so a run can be checked at a glance. The package lists, files and the raw log stay
+//! one click away on each page.
+use crate::engine::Ctx;
+use crate::i18n::tr;
+use crate::widgets::{self, label};
+use adw::prelude::*;
+use andalus_core::plan::Plan;
+use gtk::gdk;
+
+pub fn load_css() {
+    let Some(d) = gdk::Display::default() else { return };
+    let p = gtk::CssProvider::new();
+    p.load_from_string(include_str!("changes.css"));
+    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 13);
+}
+
+/// Where an item stands: before (Review), while it runs (Apply) and after (Done).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    /// Review: nothing shown on the icon
+    None,
+    Waiting,
+    Working,
+    Done,
+    /// already in place, nothing to do
+    Same,
+    Failed,
+    /// will be / was removed
+    Remove,
+    /// Review: changes system files (asks for the password)
+    Lock,
+}
+
+impl Mark {
+    fn name(self) -> &'static str {
+        match self {
+            Mark::None => "none",
+            Mark::Waiting => "waiting",
+            Mark::Working => "working",
+            Mark::Done => "done",
+            Mark::Same => "same",
+            Mark::Failed => "failed",
+            Mark::Remove => "remove",
+            Mark::Lock => "lock",
+        }
+    }
+}
+
+/// The group icon of a tweak's category (the Tweaks page's tiles use the same set).
+pub fn category_icon(cat: &str) -> &'static str {
+    match cat {
+        "performance" => "studio-power-profile-performance-symbolic",
+        "gaming" => "studio-input-gaming-symbolic",
+        "security" => "studio-security-high-symbolic",
+        "devices" | "drivers" | "hardware" => "studio-video-display-symbolic",
+        "desktop" => "studio-preferences-desktop-appearance-symbolic",
+        "input" => "studio-input-keyboard-symbolic",
+        "browser" => "studio-web-browser-symbolic",
+        "maintenance" => "studio-edit-clear-all-symbolic",
+        _ => "studio-preferences-system-symbolic",
+    }
+}
+
+/// The icon for a setting: an app's setup shows the app, a tweak its group; `defaults` (the
+/// default apps) a check.
+pub fn tweak_icon(ctx: &Ctx, id: &str, size: i32) -> gtk::Widget {
+    if let Some(app) = id.strip_prefix("app:").and_then(|a| ctx.cat.app(a)) {
+        return widgets::app_icon(app, size);
+    }
+    let name = match id {
+        "defaults" => "studio-object-select-symbolic",
+        _ => ctx.tweak(id).map_or("studio-preferences-system-symbolic", |t| category_icon(&t.category)),
+    };
+    sym_bubble(name)
+}
+
+/// A symbolic icon on a soft square (a setting), the size of an app icon.
+pub fn sym_bubble(name: &str) -> gtk::Widget {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    b.add_css_class("chg-bubble");
+    b.set_size_request(32, 32);
+    b.set_valign(gtk::Align::Center);
+    b.set_halign(gtk::Align::Center);
+    let i = gtk::Image::from_icon_name(name);
+    i.set_pixel_size(16);
+    i.set_vexpand(true);
+    i.set_valign(gtk::Align::Center);
+    b.append(&i);
+    b.upcast()
+}
+
+/// An app's icon by catalog id, else a monogram of its name.
+pub fn app_icon(ctx: &Ctx, id: Option<&str>, name: &str, size: i32) -> gtk::Widget {
+    match id.and_then(|i| ctx.cat.app(i)) {
+        Some(a) => widgets::app_icon(a, size),
+        None => widgets::monogram(name, size).upcast(),
+    }
+}
+
+/// The first sentence of a description, short enough for a card's second line.
+pub fn one_line(s: &str) -> String {
+    let s = s.trim();
+    // a sentence ends at ". " before a capital (not "incl. Arabic"), or at "؛ ", a new line or " — "
+    let mut end = s.len();
+    for (i, _) in s.match_indices(". ") {
+        let word = s[..i].rsplit(' ').next().unwrap_or("");
+        if ["incl", "e.g", "i.e", "etc", "vs", "approx"].contains(&word) {
+            continue;
+        }
+        if s[i + 2..].chars().next().is_some_and(|c| c.is_uppercase() || ('\u{0600}'..='\u{06FF}').contains(&c)) {
+            end = end.min(i);
+            break;
+        }
+    }
+    for p in ["؛ ", "\n", " — "] {
+        if let Some(i) = s.find(p) {
+            end = end.min(i);
+        }
+    }
+    let mut t = s[..end].trim_end_matches('.').to_string();
+    if t.chars().count() > 90 {
+        t = t.chars().take(88).collect::<String>().trim_end().to_string() + "…";
+    }
+    t
+}
+
+/// A card: icon (with a state mark at its corner), a name and one or two lines under it.
+pub struct Card {
+    pub child: gtk::FlowBoxChild,
+    mark: gtk::Stack,
+    caption: gtk::Label,
+}
+
+impl Card {
+    pub fn new(icon: gtk::Widget, title: &str, caption: &str, mark: Mark) -> Card {
+        let child = gtk::FlowBoxChild::new();
+        child.set_focusable(false);
+        child.add_css_class("chg-card");
+        // three a line in the page's column, two in a narrow window
+        child.set_size_request(210, -1);
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let ov = gtk::Overlay::new();
+        ov.set_valign(gtk::Align::Center);
+        let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        holder.set_size_request(36, 36);
+        icon.set_halign(gtk::Align::Center);
+        icon.set_valign(gtk::Align::Center);
+        icon.set_vexpand(true);
+        holder.append(&icon);
+        ov.set_child(Some(&holder));
+        let m = gtk::Stack::new();
+        m.add_css_class("chg-mark");
+        m.set_halign(gtk::Align::End);
+        m.set_valign(gtk::Align::End);
+        m.add_named(&gtk::Box::new(gtk::Orientation::Horizontal, 0), Some("none"));
+        m.add_named(&gtk::Box::new(gtk::Orientation::Horizontal, 0), Some("waiting"));
+        let sp = adw::Spinner::new();
+        sp.set_size_request(12, 12);
+        m.add_named(&sp, Some("working"));
+        for (n, icon) in [("done", "studio-object-select-symbolic"), ("same", "studio-object-select-symbolic"), ("failed", "studio-dialog-error-symbolic"), ("remove", "studio-list-remove-symbolic"), ("lock", "studio-system-lock-screen-symbolic")] {
+            let i = gtk::Image::from_icon_name(icon);
+            i.set_pixel_size(10);
+            m.add_named(&i, Some(n));
+        }
+        ov.add_overlay(&m);
+        h.append(&ov);
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 1);
+        v.set_valign(gtk::Align::Center);
+        v.set_hexpand(true);
+        let t = label(title, &["chg-title"]);
+        t.set_wrap(false);
+        t.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        t.set_max_width_chars(18);
+        t.set_width_chars(8);
+        t.set_tooltip_text(Some(title));
+        v.append(&t);
+        let c = label(caption, &["chg-caption"]);
+        // a small natural width: the grid sizes its columns from it, the cards then share the line
+        c.set_max_width_chars(22);
+        c.set_width_chars(10);
+        c.set_lines(2);
+        c.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        c.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        c.set_visible(!caption.is_empty());
+        if !caption.is_empty() {
+            c.set_tooltip_text(Some(caption));
+        }
+        v.append(&c);
+        h.append(&v);
+        child.set_child(Some(&h));
+        let card = Card { child, mark: m, caption: c };
+        card.set_mark(mark);
+        card
+    }
+
+    pub fn set_mark(&self, mark: Mark) {
+        self.mark.set_visible_child_name(mark.name());
+        self.mark.set_visible(!matches!(mark, Mark::None | Mark::Waiting));
+        for m in [Mark::Waiting, Mark::Working, Mark::Done, Mark::Same, Mark::Failed, Mark::Remove, Mark::Lock] {
+            self.child.remove_css_class(&format!("chg-{}", m.name()));
+            self.mark.remove_css_class(&format!("chg-{}", m.name()));
+        }
+        if mark != Mark::None {
+            self.child.add_css_class(&format!("chg-{}", mark.name()));
+            self.mark.add_css_class(&format!("chg-{}", mark.name()));
+        }
+    }
+
+    pub fn set_caption(&self, s: &str) {
+        self.caption.set_label(s);
+        self.caption.set_tooltip_text(Some(s));
+        self.caption.set_visible(!s.is_empty());
+    }
+}
+
+/// Cards side by side: two to three a line, as wide as the page allows.
+pub fn grid() -> gtk::FlowBox {
+    let f = gtk::FlowBox::new();
+    f.set_selection_mode(gtk::SelectionMode::None);
+    f.set_homogeneous(true);
+    f.set_min_children_per_line(1);
+    f.set_max_children_per_line(3);
+    f.set_column_spacing(8);
+    f.set_row_spacing(8);
+    f.set_valign(gtk::Align::Start);
+    f.add_css_class("chg-grid");
+    f
+}
+
+/// A section: its title with a count, an optional line under it, then `child`.
+pub fn section(title: &str, count: usize, hint: &str, child: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    b.add_css_class("chg-section");
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let t = label(title, &["chg-head"]);
+    t.set_wrap(false);
+    t.set_accessible_role(gtk::AccessibleRole::Heading);
+    head.append(&t);
+    if count > 0 {
+        let n = gtk::Label::new(Some(&count.to_string()));
+        n.add_css_class("chg-count");
+        n.add_css_class("numeric");
+        n.set_valign(gtk::Align::Center);
+        head.append(&n);
+    }
+    b.append(&head);
+    if !hint.is_empty() {
+        b.append(&label(hint, &["chg-hint"]));
+    }
+    b.append(child);
+    b
+}
+
+/// A removed app (one entry per app, its packages together).
+#[derive(Debug, Clone)]
+pub struct Removed {
+    pub name: String,
+    pub app: Option<String>,
+    pub why: String,
+    pub packages: Vec<String>,
+}
+
+/// The plan's removals by app: the catalog app or the distribution's own app a package belongs
+/// to, else the package itself; in plan order.
+pub fn removed(ctx: &Ctx, plan: &Plan) -> Vec<Removed> {
+    let lang = crate::i18n::lang();
+    let mut v: Vec<Removed> = vec![];
+    for r in &plan.remove {
+        let app = ctx.cat.apps.iter().find(|a| a.packages.pacman.iter().chain(&a.packages.aur).any(|p| p == &r.package));
+        let name = if let Some(a) = app {
+            crate::i18n::app_name(a)
+        } else if let Some(p) = ctx.cat.preinstalled.iter().find(|p| p.packages.iter().any(|x| x == &r.package)) {
+            let n = p.name_in(lang);
+            if n.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) { n.to_string() } else { widgets::ltr(n) }
+        } else {
+            widgets::ltr(&r.package)
+        };
+        let why = match r.reason.key {
+            "replaced_by" => crate::i18n::trf("apps.replaced_by", &[&r.reason.arg_in(0, lang).unwrap_or_default()]),
+            "in_profile" => tr("rev.why_profile").into(),
+            "orphan" => tr("rev.why_orphan").into(),
+            _ => crate::i18n::tx(&r.reason),
+        };
+        match v.iter_mut().find(|x| x.name == name) {
+            Some(x) => x.packages.push(r.package.clone()),
+            None => v.push(Removed { name, app: app.map(|a| a.id.clone()), why, packages: vec![r.package.clone()] }),
+        }
+    }
+    v
+}
+
+/// An app's card caption: where it comes from (when not the repositories), else what it is.
+pub fn app_caption(ctx: &Ctx, id: &str, via: &str) -> String {
+    let what = ctx.cat.app(id).map(|a| one_line(a.description_in(crate::i18n::lang()))).unwrap_or_default();
+    let from = match via {
+        "aur" => tr("a6.via_aur"),
+        "flatpak" => tr("a6.via_flatpak"),
+        "webapp" => tr("apps.webapp"),
+        _ => "",
+    };
+    match (from.is_empty(), what.is_empty()) {
+        (true, _) => what,
+        (false, true) => from.to_string(),
+        (false, false) => format!("{from} · {what}"),
+    }
+}
+
+/// A setting's one line: what it does, from its description.
+pub fn tweak_caption(ctx: &Ctx, id: &str) -> String {
+    if let Some(app) = id.strip_prefix("app:") {
+        return ctx.cat.app(app).map(|_| tr("a6.app_setup").to_string()).unwrap_or_default();
+    }
+    if id == "defaults" {
+        return tr("a6.defaults_cap").to_string();
+    }
+    ctx.tweak(id).map(|t| one_line(t.description_in(crate::i18n::lang()))).unwrap_or_default()
+}
+
+/// What a finished run did, for the Done page.
+#[derive(Debug, Clone, Default)]
+pub struct Report {
+    /// (catalog app id, name, how it ended)
+    pub apps: Vec<(String, String, Mark)>,
+    /// apps that were not tried (the AUR builds when turned off, or a stopped run)
+    pub apps_not_run: Vec<(String, String)>,
+    pub removed: Vec<(Option<String>, String, Mark)>,
+    /// (tweak id, name, how it ended, why it failed)
+    pub settings: Vec<(Option<String>, String, Mark, String)>,
+    /// (what, why, the icon: an app id or a tweak id)
+    pub failed: Vec<(String, String, Option<String>)>,
+    pub log: String,
+}
+
+/// The first line of an error, short enough to read in a row; the whole text is in the log.
+pub fn short_reason(s: &str) -> String {
+    let l = s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let l = l.trim_start_matches("error: ").trim_start_matches("Error: ");
+    if l.chars().count() > 140 { l.chars().take(138).collect::<String>() + "…" } else { l.to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_line_keeps_the_first_sentence() {
+        assert_eq!(one_line("Plays everything. Also DVDs."), "Plays everything");
+        // an abbreviation or a lower-case word after the dot is not a sentence end
+        assert_eq!(one_line("Noto fonts incl. CJK and emoji"), "Noto fonts incl. CJK and emoji");
+        assert_eq!(one_line("Version 2.0. Fast"), "Version 2.0");
+        assert_eq!(one_line("Short — and the rest"), "Short");
+        assert!(one_line(&"x".repeat(200)).chars().count() <= 90);
+    }
+
+    #[test]
+    fn short_reason_is_the_first_line() {
+        assert_eq!(short_reason("\nerror: target not found: foo\nmore"), "target not found: foo");
+        assert!(short_reason(&"y".repeat(300)).ends_with('…'));
+    }
+}
