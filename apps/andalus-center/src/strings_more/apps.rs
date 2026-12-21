@@ -44,7 +44,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // profiles: where an export goes and what it is for
     ("profx.sub", "A profile is your setup in one small file: the apps, their default roles and the settings. Export it here, then import it on another PC to set that one up the same way.", "الملف الشخصي هو إعدادك في ملف صغير واحد: التطبيقات وأدوارها الافتراضية والإعدادات. صدّره هنا، ثم استورده على حاسوب آخر ليُجهَّز بالطريقة نفسها."),
     ("profx.this_d", "Move your setup to another PC, or keep it as a backup.", "انقل إعدادك إلى حاسوب آخر، أو احتفظ به نسخةً احتياطية."),
-    ("profx.export_d", "Saves the catalog apps on this PC, which app is the default for each job and the settings already applied, as a .toml file (in Documents unless you choose another folder).", "يحفظ تطبيقات الكتالوج الموجودة على هذا الحاسوب، والتطبيق الافتراضي لكل مهمة، والإعدادات المطبّقة، في ملف ‎.toml (في مجلد المستندات ما لم تختر مجلدًا آخر)."),
+    ("profx.export_d", "Save your apps and settings to a file.", "احفظ تطبيقاتك وإعداداتك في ملف."),
     ("profx.import_d", "Open a profile file (for example one exported on your other PC) and review what it would change here. Nothing changes until you apply.", "افتح ملفًا شخصيًا (مثل ملف صدّرته من حاسوبك الآخر) وراجع ما سيغيّره هنا. لا يتغير شيء حتى تطبّق."),
     ("profx.done_export_d", "Save what you just set up as a profile file, to set up another PC the same way.", "احفظ ما جهّزته الآن في ملف شخصي لتجهيز حاسوب آخر بالطريقة نفسها."),
     ("profx.saved", "Profile saved", "حُفظ الملف الشخصي"),

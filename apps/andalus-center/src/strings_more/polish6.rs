@@ -75,4 +75,10 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("p6.drv_nvidia", "NVIDIA", "NVIDIA"),
     ("p6.no_driver_set", "None needed", "لا حاجة لها"),
     ("p6.tool_missing", "{} missing", "{} غير موجود"),
+    ("p6.repo_now", "{} can now come from the official repositories.", "يتوفر {} الآن من المستودعات الرسمية."),
+    ("p6.with_look", "a desktop look", "مظهر لسطح المكتب"),
+    ("p6.welcome_promise", "You see the whole plan before anything changes, and History can undo it.", "ترى الخطة كاملة قبل أي تغيير، ويمكنك التراجع عنها من «السجل»."),
+    ("p6.foot_tip", "About the tools Andalus uses", "عن الأدوات التي يستخدمها أندلس"),
+    ("p6.foot_head", "Your distro's own tools", "أدوات توزيعتك نفسها"),
+    ("p6.eac_root", "Run this in a terminal yourself; it asks for your password. Andalus never runs it for you.", "شغّل هذا الأمر بنفسك في الطرفية؛ سيطلب كلمة المرور. أندلس لا يشغّله نيابة عنك."),
 ];

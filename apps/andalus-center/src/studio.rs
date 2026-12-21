@@ -1034,7 +1034,7 @@ fn foot_help() -> gtk::MenuButton {
     let text = tr("shell.foot");
     let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
     pop_box.add_css_class("foot-help-pop");
-    let h = crate::widgets::label(tr("welcome.t1"), &["heading"]);
+    let h = crate::widgets::label(tr("p6.foot_head"), &["heading"]);
     h.set_xalign(0.0);
     pop_box.append(&h);
     let l = crate::widgets::label(text, &["dim"]);
@@ -1047,7 +1047,8 @@ fn foot_help() -> gtk::MenuButton {
     b.add_css_class("flat");
     b.add_css_class("circular");
     b.add_css_class("foot-help");
-    b.set_tooltip_text(Some(text));
-    b.update_property(&[gtk::accessible::Property::Label(tr("welcome.t1")), gtk::accessible::Property::Description(text)]);
+    // the tooltip names what the button opens; the popover says it
+    b.set_tooltip_text(Some(tr("p6.foot_tip")));
+    b.update_property(&[gtk::accessible::Property::Label(tr("p6.foot_tip")), gtk::accessible::Property::Description(text)]);
     b
 }

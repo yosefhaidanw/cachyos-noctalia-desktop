@@ -35,7 +35,7 @@ pub fn state_label(s: &TState) -> Option<gtk::Label> {
     match s {
         TState::Applied => Some(widgets::status(tr("tw.applied"), Level::Ok)),
         TState::Needed(_) => None,
-        TState::Unknown(_) => Some(widgets::status(tr("tw.unknown"), Level::Warn)),
+        TState::Unknown(_) => Some(widgets::status(tr("tw.unknown"), Level::Info)),
         TState::NotApplicable(p) => Some(widgets::status(&trf("tw.needs", &[&widgets::ltr(&p.join(", "))]), Level::Info)),
         TState::Unavailable(_) => Some(widgets::status(tr("tw.unavailable"), Level::Info)),
     }

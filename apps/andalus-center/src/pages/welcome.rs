@@ -30,24 +30,6 @@ pub fn logo(size: i32) -> gtk::Widget {
     svg_logo(include_bytes!("../../data/andalus-center.svg"), "andalus-center", size)
 }
 
-fn point(icon: &str, title: &str, text: &str) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    b.add_css_class("point");
-    b.set_hexpand(true);
-    let i = gtk::Image::from_icon_name(icon);
-    i.set_pixel_size(20);
-    i.add_css_class("point-icon");
-    i.set_margin_bottom(4);
-    b.append(&i);
-    for (t, c) in [(title, "point-title"), (text, "point-text")] {
-        let l = label(t, &[c]);
-        l.set_xalign(0.5);
-        l.set_justify(gtk::Justification::Center);
-        b.append(&l);
-    }
-    b
-}
-
 /// Welcome: a calm centred column — logo, title, one line, language, three points.
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -96,16 +78,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     });
     body.append(&tg);
 
-    let sep = gtk::Separator::new(gtk::Orientation::Horizontal);
-    sep.set_margin_top(40);
-    sep.set_margin_bottom(32);
-    body.append(&sep);
-    let points = gtk::Box::new(gtk::Orientation::Horizontal, 24);
-    points.set_homogeneous(true);
-    points.append(&point("studio-tools-symbolic", tr("welcome.t1"), tr("welcome.t1d")));
-    points.append(&point("studio-view-list-bullet-symbolic", tr("welcome.t2"), tr("welcome.t2d")));
-    points.append(&point("studio-edit-undo-symbolic", tr("welcome.t3"), tr("welcome.t3d")));
-    body.append(&points);
+    // what to expect, in one line (the three-column row read like a landing page)
+    let promise = label(tr("p6.welcome_promise"), &["hero-note"]);
+    promise.set_xalign(0.5);
+    promise.set_justify(gtk::Justification::Center);
+    promise.set_margin_top(36);
+    body.append(&promise);
 
     if st.settings.borrow().setup_done {
         let b = gtk::Button::with_label(tr("welcome.to_center"));

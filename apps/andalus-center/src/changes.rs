@@ -324,6 +324,12 @@ pub fn section(title: &str, count: usize, hint: &str, child: &impl IsA<gtk::Widg
     if !hint.is_empty() {
         b.append(&label(hint, &["chg-hint"]));
     }
+    // one or two cards are a short list, not a lone card in a three-column grid
+    if let Some(fb) = child.as_ref().downcast_ref::<gtk::FlowBox>() {
+        if (1..=2).contains(&count) && fb.first_child().is_some_and(|c| c.has_css_class("chg-card")) {
+            fb.set_max_children_per_line(1);
+        }
+    }
     b.append(child);
     b
 }

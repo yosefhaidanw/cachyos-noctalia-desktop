@@ -55,12 +55,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // ------------------------------------------------------------------ welcome
     ("welcome.title", "Welcome to Andalus Center", "مرحبًا بك في مركز أندلس"),
     ("welcome.sub", "Set up this PC in a few calm steps: drivers, apps, settings and, if you like, the Andalus desktop.", "جهّز هذا الحاسوب في خطوات هادئة: التعريفات والتطبيقات والإعدادات، وسطح مكتب أندلس إن شئت."),
-    ("welcome.t1", "Your distro's tools", "أدوات توزيعتك"),
-    ("welcome.t1d", "Drivers through chwd, packages through pacman and paru. Nothing reinvented.", "التعريفات عبر chwd، والحزم عبر pacman وparu. لا شيء يُعاد اختراعه."),
-    ("welcome.t2", "You review everything", "تراجع كل شيء"),
-    ("welcome.t2d", "A full plan — packages, files, services, settings — before anything happens.", "خطة كاملة — حزم وملفات وخدمات وإعدادات — قبل أن يحدث أي شيء."),
-    ("welcome.t3", "Undo any time", "تراجع في أي وقت"),
-    ("welcome.t3d", "Each run keeps the values from before it. History puts them back.", "يحفظ كل تشغيل القيم السابقة له، وتعيدها صفحة «السجل»."),
     ("welcome.start", "Get started", "لنبدأ"),
     ("welcome.to_center", "Already set up? Open the control center", "أنهيت الإعداد؟ افتح مركز التحكم"),
     // ------------------------------------------------------------------ preflight
@@ -166,7 +160,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("sys.none", "No system settings found in data/tweaks.", "لا توجد إعدادات نظام في data/tweaks."),
     ("tw.applied", "Applied", "مطبّق"),
     ("tw.not_applied", "Not applied", "غير مطبّق"),
-    ("tw.unknown", "Needs root to check", "يتطلب صلاحيات الجذر للفحص"),
+    ("tw.unknown", "Checked when you apply", "يُفحص عند التطبيق"),
     ("tw.needs", "Needs {}", "يتطلب {}"),
     ("tw.unavailable", "Not available on this hardware", "غير متاح على هذا الجهاز"),
     ("tw.included", "Included in {}", "مضمَّن في: {}"),
@@ -391,7 +385,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("prof.title", "Profiles", "الملفات الشخصية"),
     ("prof.sub", "A profile is a list of apps and settings: export this PC, or bring another one here.", "الملف الشخصي قائمة تطبيقات وإعدادات: صدّر هذا الحاسوب، أو استورد ملفًا آخر هنا."),
     ("prof.this", "This PC", "هذا الحاسوب"),
-    ("prof.export", "Export this machine", "تصدير هذا الجهاز"),
+    ("prof.export", "Export this PC…", "تصدير هذا الحاسوب…"),
     ("prof.export_d", "The catalog apps it has and the settings already applied, as a TOML profile.", "تطبيقات الكتالوج الموجودة عليه والإعدادات المطبّقة، في ملف TOML."),
     ("prof.export_btn", "Export…", "تصدير…"),
     ("prof.export_title", "Export a profile", "تصدير ملف شخصي"),
@@ -406,7 +400,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("prof.last", "Applied last", "آخر ما طُبّق"),
     ("prof.show_plan", "Show plan", "عرض الخطة"),
     ("prof.k_preset", "App preset", "مجموعة تطبيقات"),
-    ("prof.k_profile", "Profile", "ملف شخصي"),
     // ------------------------------------------------------------------ catalog categories
     ("cat.browsers", "Browsers", "المتصفحات"),
     ("cat.communication", "Communication", "التواصل"),

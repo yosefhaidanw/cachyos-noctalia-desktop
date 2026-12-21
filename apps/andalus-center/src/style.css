@@ -140,9 +140,7 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
 .step-row.locked .step-label, .step-row.locked .step-num { opacity: 0.6; }
 
 /* ---------- welcome ---------- */
-.point-icon { color: var(--ink); }
-.point-title { font-weight: 600; font-size: var(--fs-body); }
-.point-text { color: var(--ink-2); font-size: var(--fs-meta); }
+.hero-note { color: var(--ink-2); font-size: var(--fs-body); }
 
 /* ---------- figures ---------- */
 .stat { padding: 14px 16px; }
@@ -234,7 +232,11 @@ row.failed label.subtitle { color: var(--error-color); opacity: 1; }
 .eac-questions { padding: 18px 20px; }
 .eac-q-title { font-weight: 600; font-size: var(--fs-title); }
 .eac-q-hint { color: var(--ink-3); font-size: var(--fs-caption); }
-.eac-answer { padding: 7px 14px; }
+.eac-answer { padding: 12px 14px; border-radius: var(--r-card); background-color: var(--card-bg-color); box-shadow: inset 0 0 0 1px var(--hairline-strong); font-weight: 500; }
+.eac-answer:hover { background-color: var(--subtle); }
+.eac-answer:checked { background-color: var(--card-bg-color); box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
+.eac-answer-pic { color: var(--ink-2); }
+.eac-answer:checked .eac-answer-pic { color: var(--ink); }
 .eac-facts { padding: 2px 0 4px 0; }
 .eac-fact-title { font-weight: 500; }
 .eac-fact-value { color: var(--ink-2); font-size: var(--fs-meta); }
@@ -257,8 +259,9 @@ button.nav-button { border-radius: var(--r-control); padding: 7px 20px; min-heig
 .tweak-title { font-weight: 600; }
 .tweak-desc { color: var(--ink-2); font-size: var(--fs-meta); }
 .dim { color: var(--ink-2); }
-/* empty states: a quiet icon */
-statuspage image.icon { color: var(--ink-3); }
+/* empty states: a quiet 64px glyph, the same on every page */
+statuspage image.icon { color: var(--ink); opacity: .35; -gtk-icon-size: 64px; }
+statuspage { padding-top: 24px; padding-bottom: 24px; }
 
 /* stat tiles: the gap between two pairs equals the gap inside a pair (flowboxchild has padding) */
 .stats > flowboxchild { padding: 0; margin: 0; }

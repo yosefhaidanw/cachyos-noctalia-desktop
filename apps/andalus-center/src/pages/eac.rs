@@ -421,6 +421,10 @@ fn command(st: &Rc<Studio>, cmd: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     b.add_css_class("cmd");
     b.set_direction(gtk::TextDirection::Ltr);
+    // where a root command appears, say whose it is to run (not in the page intro)
+    if cmd.starts_with("sudo ") {
+        b.set_tooltip_text(Some(tr("p6.eac_root")));
+    }
     let l = gtk::Label::new(Some(&format!("$ {cmd}")));
     // a command reads left to right in Arabic too
     l.set_direction(gtk::TextDirection::Ltr);
@@ -584,9 +588,27 @@ fn question(title: &str, hint: &str, options: &[(&str, &str)], chosen: Option<&s
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let on = Rc::new(on);
     let mut first: Option<gtk::ToggleButton> = None;
+    row.set_homogeneous(true);
     for (id, text) in options {
-        let b = gtk::ToggleButton::with_label(text);
-        b.add_css_class("preset-toggle");
+        // a choice card: a picture and the answer, so it reads as a choice, not a command
+        let icon = match *id {
+            "eac" => "studio-security-high-symbolic",
+            "proton" => "studio-input-gaming-symbolic",
+            "yes" => "studio-layers-symbolic",
+            _ => "studio-computer-symbolic",
+        };
+        let inner = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let pic = gtk::Image::from_icon_name(icon);
+        pic.set_pixel_size(24);
+        pic.add_css_class("eac-answer-pic");
+        inner.append(&pic);
+        let l = label(text, &["eac-answer-text"]);
+        l.set_wrap(true);
+        l.set_valign(gtk::Align::Center);
+        inner.append(&l);
+        let b = gtk::ToggleButton::new();
+        b.set_child(Some(&inner));
+        b.update_property(&[gtk::accessible::Property::Label(text)]);
         b.add_css_class("eac-answer");
         match &first {
             Some(f) => b.set_group(Some(f)),

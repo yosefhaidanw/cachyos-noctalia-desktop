@@ -242,10 +242,32 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
         }
         let g = widgets::group(tr("prof.known"), tr("prof.known_d"));
         for (name, p, last, preset) in list {
-            let sub = if last { tr("prof.last").to_string() } else { p.description.clone() };
+            // what it holds, counted; the description (an ingredient list) in the tooltip
+            let mut apps: std::collections::BTreeSet<String> = p.apps.iter().cloned().collect();
+            for pid in &p.presets {
+                apps.extend(ctx.cat.preset_apps(pid).unwrap_or_default());
+            }
+            let mut parts = vec![];
+            if !apps.is_empty() {
+                parts.push(crate::i18n::trn("tiles.apps", apps.len(), &[]));
+            }
+            if !p.tweaks.is_empty() {
+                parts.push(crate::i18n::trn("tiles.settings", p.tweaks.len(), &[]));
+            }
+            if p.look.is_some() {
+                parts.push(tr("p6.with_look").to_string());
+            }
+            let counts = parts.join(" · ");
+            let sub = if last { format!("{} · {counts}", tr("prof.last")) } else if counts.is_empty() { p.description.clone() } else { counts };
             let r = widgets::action_row(&name, &sub);
+            if !p.description.is_empty() {
+                r.set_tooltip_text(Some(&p.description));
+            }
             r.add_prefix(&crate::visual::profile_picture(&ctx.cat, &ctx.tweaks, &p, if last { "studio-starred-symbolic" } else { "studio-profile-symbolic" }));
-            r.add_suffix(&widgets::badge(if preset { tr("prof.k_preset") } else { tr("prof.k_profile") }, ""));
+            // on a page called Profiles only the different kind is marked
+            if preset {
+                r.add_suffix(&widgets::badge(tr("prof.k_preset"), ""));
+            }
             let b = widgets::row_button(tr("prof.show_plan"));
             let w = Rc::downgrade(st);
             b.connect_clicked(move |_| {

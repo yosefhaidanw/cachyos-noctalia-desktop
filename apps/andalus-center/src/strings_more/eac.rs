@@ -5,7 +5,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("eac.link_d", "A short guide: two questions, then only the steps your PC needs for games with Easy Anti-Cheat (such as Fortnite).", "دليل قصير: سؤالان، ثم الخطوات التي يحتاجها حاسوبك فقط للألعاب التي تستعمل Easy Anti-Cheat (مثل Fortnite)."),
     ("eac.link_btn", "Open the guide", "فتح الدليل"),
     ("eac.title", "Easy Anti-Cheat (EAC)", "مكافحة الغش \u{2066}Easy Anti-Cheat (EAC)\u{2069}"),
-    ("eac.sub", "Answer two questions and the guide shows only the steps that apply to you, each with what this PC shows right now. Commands that need root are yours to run.", "أجب عن سؤالين ليعرض الدليل الخطوات التي تخصّك فقط، ومع كل خطوة ما يظهر على هذا الحاسوب الآن. الأوامر التي تحتاج صلاحيات الجذر تنفّذها أنت."),
+    ("eac.sub", "Answer two questions; the guide shows only the steps that apply to you.", "أجب عن سؤالين، ويعرض الدليل الخطوات التي تخصّك فقط."),
     ("eac.recheck", "Check again", "إعادة الفحص"),
     // the questions
     ("eac.q_game", "What do you want to play?", "ماذا تريد أن تلعب؟"),

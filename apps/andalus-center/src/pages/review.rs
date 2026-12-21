@@ -471,7 +471,15 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         body.append(&list_group(tr("rev.unknown"), tr("rev.unknown_d"), &rows, "studio-dialog-question-symbolic", "level-info"));
     }
     if !plan.suggestions.is_empty() {
-        let rows: Vec<(String, String)> = plan.suggestions.iter().map(|w| (tx(w), String::new())).collect();
+        // a known suggestion in plain words; the command-level text stays in "as text" below
+        let rows: Vec<(String, String)> = plan
+            .suggestions
+            .iter()
+            .map(|w| match (w.key, w.arg_in(0, crate::i18n::lang())) {
+                ("repo_now", Some(app)) => (trf("p6.repo_now", &[&app]), String::new()),
+                _ => (tx(w), String::new()),
+            })
+            .collect();
         body.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "studio-dialog-information-symbolic", "level-info"));
     }
     if !plan.tweaks_ok.is_empty() || !plan.tweaks_skipped.is_empty() || !plan.tweaks_covered.is_empty() {
