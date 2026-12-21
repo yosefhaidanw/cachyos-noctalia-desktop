@@ -326,7 +326,7 @@ pub fn apply_async(id: String) {
             apply(&doc, l)
         });
         if let Err(e) = res {
-            noctalia::notify("dialog-error", "Layout failed", &e);
+            noctalia::notify("dialog-error", crate::i18n::t("Layout failed", "تعذّر تطبيق التخطيط"), &e);
         }
     });
 }

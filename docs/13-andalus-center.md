@@ -97,7 +97,9 @@ layouts, and the copies an earlier run put in your home folder are removed (back
 Open **Andalus Center** from the app launcher (or run `andalus-center`). The setup wizard:
 
 1. **Welcome** — English or Arabic (the Arabic interface is right-to-left, and every app, category,
-   setting and plan step has an Arabic text). Nothing changes yet.
+   setting and plan step has an Arabic text). Until one is picked here or in the main menu, the
+   window follows the session: Arabic only when the system's language is Arabic, English
+   otherwise. Nothing changes yet.
 2. **Check** — internet, disk space, pacman lock, snapshots, GPU and its driver profile.
 3. **Drivers** — CachyOS's `chwd` picks the driver profile for your GPU, as CachyOS Hello does.
    The system is updated first (`pacman -Syu`), also when drivers are the only change. Without

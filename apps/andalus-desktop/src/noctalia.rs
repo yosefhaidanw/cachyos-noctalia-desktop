@@ -114,7 +114,11 @@ pub fn set_wallpaper(path: &Path) -> bool {
     } else if have("swww") {
         quiet(Command::new("swww").args(["img", "--transition-type", "none"]).arg(path))
     } else {
-        notify("dialog-error", "Cannot set the wallpaper", "Needs Noctalia, KDE Plasma or swww");
+        notify(
+            "dialog-error",
+            crate::i18n::t("Cannot set the wallpaper", "تعذّر تعيين الخلفية"),
+            crate::i18n::t("Needs Noctalia, KDE Plasma or swww", "يحتاج Noctalia أو KDE Plasma أو swww"),
+        );
         false
     };
     if ok {
@@ -328,7 +332,7 @@ mod tests {
 pub fn notify(icon: &str, title: &str, body: &str) {
     let icon = if icon.is_empty() { "preferences-desktop-wallpaper" } else { icon };
     let _ = Command::new("notify-send")
-        .args(["-a", "Andalus Studio", "-i", icon, "-t", "1800", title, body])
+        .args(["-a", crate::i18n::app_name(), "-i", icon, "-t", "1800", title, body])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();

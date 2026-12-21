@@ -180,7 +180,7 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
 .andalus-hints { font-size: 12.5px; color: alpha(white, 0.55); }
 .andalus-hints .kbd { font-size: 11.5px; font-weight: 700; color: alpha(white, 0.88); background-color: alpha(white, 0.10);
                       border: 1px solid alpha(white, 0.16); border-bottom-width: 2px; border-radius: 7px;
-                      padding: 1px 7px; margin-right: 6px; min-width: 12px; }
+                      padding: 1px 7px; min-width: 12px; }
 .andalus-brand { margin: 0 6px 0 2px; }
 .andalus-brand label { font-family: "Noto Serif Display", "Noto Serif", serif; font-size: 17px; font-weight: 600;
                        letter-spacing: 0.5px; color: @window_fg_color; }
@@ -232,9 +232,11 @@ fn hints(keys: &[(&str, &str)], extra: &[&str]) -> (gtk::Box, Vec<gtk::Widget>) 
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 22);
     row.add_css_class("andalus-hints");
     row.set_halign(gtk::Align::Center);
+    row.set_direction(crate::i18n::direction());
     let mut extras = vec![];
     for (k, what) in keys {
-        let item = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let item = gtk::Box::new(gtk::Orientation::Horizontal, 6); // (spacing, not a margin: mirrors in Arabic)
+        item.set_direction(crate::i18n::direction());
         let kb = gtk::Label::new(Some(k));
         kb.add_css_class("kbd");
         item.append(&kb);
@@ -282,7 +284,7 @@ impl Ui {
 
         let window = gtk::ApplicationWindow::new(app);
         window.add_css_class("andalus");
-        window.set_title(Some("Andalus Studio"));
+        window.set_title(Some(crate::i18n::app_name()));
         if layer {
             window.init_layer_shell();
             window.set_layer(Layer::Overlay);
@@ -314,7 +316,7 @@ impl Ui {
         brand.append(&logo);
         brand.append(&word);
         brand.append(&studio);
-        brand.set_tooltip_text(Some("Andalus Studio"));
+        brand.set_tooltip_text(Some(crate::i18n::app_name()));
         bar.append(&brand);
         bar.append(&sep());
 
@@ -441,12 +443,30 @@ impl Ui {
         subtitle.set_max_width_chars(90);
         let (hint_wall, hint_extras) = hints(
             &[
-                ("← →", "browse"), ("Enter", "apply"), ("Space", "apply, stay open"), ("P", "peek"), ("Tab", "colour"),
-                ("G", "grid"), ("F", "favourite"), ("R", "random"), ("/", "search"), ("S", "settings"), ("Esc", "close"),
+                ("← →", t("browse", "التنقل")),
+                ("Enter", t("apply", "تطبيق")),
+                ("Space", t("apply, stay open", "تطبيق مع البقاء")),
+                ("P", t("peek", "معاينة")),
+                ("Tab", t("colour", "اللون")),
+                ("G", t("grid", "الشبكة")),
+                ("F", t("favourite", "مفضلة")),
+                ("R", t("random", "عشوائي")),
+                ("/", t("search", "بحث")),
+                ("S", t("settings", "الإعدادات")),
+                ("Esc", t("close", "إغلاق")),
             ],
             &["Tab", "G", "R", "/"],
         );
-        let (hint_lay, _) = hints(&[("← →", "browse"), ("Enter", "apply"), ("Space", "apply and stay"), ("S", "settings"), ("Esc", "close")], &[]);
+        let (hint_lay, _) = hints(
+            &[
+                ("← →", t("browse", "التنقل")),
+                ("Enter", t("apply", "تطبيق")),
+                ("Space", t("apply and stay", "تطبيق مع البقاء")),
+                ("S", t("settings", "الإعدادات")),
+                ("Esc", t("close", "إغلاق")),
+            ],
+            &[],
+        );
         hint_lay.set_visible(false);
         let hint = gtk::Box::new(gtk::Orientation::Vertical, 0);
         hint.append(&hint_wall);
@@ -909,6 +929,7 @@ impl Ui {
 
     fn set_mode(&self, m: Mode) {
         *self.mode.borrow_mut() = m;
+        SHOWN_MODE.with(|c| c.set(m));
         self.backdrop.set_persist(m == Mode::Wallpapers);
         self.carousel.set_straight(m == Mode::Bars);
         self.settings_stack.set_visible_child_name(if m == Mode::Bars { "taskbar" } else { "general" });
@@ -1031,7 +1052,7 @@ impl Ui {
         let star = if self.favs.borrow().contains(&it.key) { "★  " } else { "" };
         self.title.set_text(&format!("{star}{}", it.title));
         let idx = *self.indexing.borrow();
-        let extra = if idx > 0 { format!("    ·    indexing {idx} new wallpapers…") } else { String::new() };
+        let extra = if idx > 0 { format!("    ·    {}", t("indexing {} new wallpapers…", "فهرسة {} خلفية جديدة…").replace("{}", &idx.to_string())) } else { String::new() };
         // (a wallpaper's caption carries its category as tracked caps: markup, see wall_item)
         let extra = glib::markup_escape_text(&extra);
         if *self.mode.borrow() == Mode::Wallpapers {
@@ -1289,12 +1310,13 @@ impl Ui {
         if close {
             self.hide();
         } else {
-            self.subtitle.set_text(if *self.mode.borrow() != Mode::Wallpapers { "Applying…" } else { "Applied" });
+            let (applying, applied) = (t("Applying…", "جارٍ التطبيق…"), t("Applied", "طُبِّق"));
+            self.subtitle.set_text(if *self.mode.borrow() != Mode::Wallpapers { applying } else { applied });
             // the layout switch runs in the background (Noctalia reloads its widgets in ~1 s)
             let sub = self.subtitle.downgrade();
             glib::timeout_add_local_once(std::time::Duration::from_millis(1600), move || {
-                if let Some(s) = sub.upgrade().filter(|s| s.text() == "Applying…") {
-                    s.set_text("Applied");
+                if let Some(s) = sub.upgrade().filter(|s| s.text() == applying) {
+                    s.set_text(applied);
                 }
             });
         }
@@ -1470,7 +1492,7 @@ fn short_folder(p: &Path) -> String {
 }
 
 fn wall_item(w: &Wallpaper) -> Item {
-    let cat = if w.category.is_empty() { "Wallpapers".to_string() } else { w.category.clone() };
+    let cat = if w.category.is_empty() { t("Wallpapers", "الخلفيات").to_string() } else { w.category.clone() };
     Item {
         key: w.path.to_string_lossy().to_string(),
         title: w.name.clone(),
@@ -1522,10 +1544,10 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     };
 
     // transition
-    grid.attach(&head("Wallpaper transition"), 0, 0, 2, 1);
-    let mut names = vec!["Random (different each time)".to_string()];
-    names.extend(transition::KINDS.iter().map(|k| k.1.to_string()));
-    names.push("Off (Plasma fade)".to_string());
+    grid.attach(&head(t("Wallpaper transition", "انتقال الخلفية")), 0, 0, 2, 1);
+    let mut names = vec![t("Random (different each time)", "عشوائي (مختلف في كل مرة)").to_string()];
+    names.extend(transition::KINDS.iter().map(|k| t(k.1, k.2).to_string()));
+    names.push(t("Off (Plasma fade)", "متوقف (تلاشي Plasma)").to_string());
     let keys: Vec<String> = std::iter::once("random".to_string())
         .chain(transition::KINDS.iter().map(|k| k.0.to_string()))
         .chain(std::iter::once("off".to_string()))
@@ -1541,7 +1563,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         });
     }
     grid.attach(&tr, 0, 1, 1, 1);
-    let speeds = [("Quick", 800u32), ("Normal", 1200), ("Slow", 1800), ("Very slow", 2600)];
+    let speeds = [(t("Quick", "سريع"), 800u32), (t("Normal", "عادي"), 1200), (t("Slow", "بطيء"), 1800), (t("Very slow", "بطيء جدًا"), 2600)];
     let sp = gtk::DropDown::from_strings(&speeds.iter().map(|s| s.0).collect::<Vec<_>>());
     let cur_ms = st.borrow().transition_ms;
     sp.set_selected(speeds.iter().position(|s| s.1 >= cur_ms).unwrap_or(1) as u32);
@@ -1556,17 +1578,20 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
 
     // automatic changes
     let intervals = [
-        ("Never on a timer", 0u32),
-        ("Every 15 minutes", 15),
-        ("Every 20 minutes", 20),
-        ("Every 30 minutes", 30),
-        ("Every hour", 60),
-        ("Every 3 hours", 180),
-        ("Every 6 hours", 360),
-        ("Every day", 1440),
+        (t("Never on a timer", "بلا مؤقت"), 0u32),
+        (t("Every 15 minutes", "كل 15 دقيقة"), 15),
+        (t("Every 20 minutes", "كل 20 دقيقة"), 20),
+        (t("Every 30 minutes", "كل 30 دقيقة"), 30),
+        (t("Every hour", "كل ساعة"), 60),
+        (t("Every 3 hours", "كل 3 ساعات"), 180),
+        (t("Every 6 hours", "كل 6 ساعات"), 360),
+        (t("Every day", "كل يوم"), 1440),
     ];
     let mut row = 2;
-    for (what, title) in [("wall", "Change the wallpaper automatically"), ("layout", "Change the desktop layout automatically")] {
+    for (what, title) in [
+        ("wall", t("Change the wallpaper automatically", "تغيير الخلفية تلقائيًا")),
+        ("layout", t("Change the desktop layout automatically", "تغيير تخطيط سطح المكتب تلقائيًا")),
+    ] {
         let h = head(title);
         h.set_margin_top(10);
         grid.attach(&h, 0, row, 2, 1);
@@ -1586,7 +1611,11 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         grid.attach(&dd, 0, row, 2, 1);
         row += 1;
         let checks = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        for (key, label, on) in [("login", "At login", a.on_login), ("wake", "After sleep", a.on_wake), ("lock", "After the screen was locked", a.on_lock)] {
+        for (key, label, on) in [
+            ("login", t("At login", "عند تسجيل الدخول"), a.on_login),
+            ("wake", t("After sleep", "بعد السكون"), a.on_wake),
+            ("lock", t("After the screen was locked", "بعد قفل الشاشة"), a.on_lock),
+        ] {
             let c = gtk::CheckButton::with_label(label);
             c.set_active(on);
             let (st, save) = (st.clone(), save.clone());
@@ -1659,7 +1688,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     }
     grid.attach(&sc2, 0, row, 2, 1);
     row += 1;
-    let lock = gtk::CheckButton::with_label("Use the same wallpaper on the lock screen");
+    let lock = gtk::CheckButton::with_label(t("Use the same wallpaper on the lock screen", "الخلفية نفسها على شاشة القفل"));
     lock.set_active(st.borrow().lockscreen_follows);
     lock.set_margin_top(10);
     {
@@ -1677,14 +1706,18 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     grid.attach(&lock, 0, row, 2, 1);
     row += 1;
     // wallpaper folder (typed: a file chooser would open under this full-screen overlay)
-    let h = head("Wallpaper folder");
+    let h = head(t("Wallpaper folder", "مجلد الخلفيات"));
     h.set_margin_top(10);
     grid.attach(&h, 0, row, 2, 1);
     row += 1;
     let folder = gtk::Entry::new();
     folder.set_placeholder_text(Some("~/Pictures/Wallpapers"));
     folder.set_text(&st.borrow().wallpapers);
-    folder.set_tooltip_text(Some("Enter to use it. Subfolders become categories. Empty = ~/Pictures/Wallpapers"));
+    folder.add_css_class("ltr"); // a path reads left to right in both languages
+    folder.set_tooltip_text(Some(t(
+        "Enter to use it. Subfolders become categories. Empty = ~/Pictures/Wallpapers",
+        "اضغط Enter لاستخدامه. المجلدات الفرعية تصبح فئات. فارغ = ~/Pictures/Wallpapers",
+    )));
     {
         let (st, save) = (st.clone(), save.clone());
         folder.connect_activate(move |e| {
@@ -1693,7 +1726,11 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
                 e.remove_css_class("error");
                 st.borrow_mut().wallpapers = t;
                 save();
-                noctalia::notify("folder-pictures", "Wallpaper folder saved", "Close and reopen Andalus Studio to browse it");
+                noctalia::notify(
+                    "folder-pictures",
+                    crate::i18n::t("Wallpaper folder saved", "حُفظ مجلد الخلفيات"),
+                    crate::i18n::t("Close and reopen Andalus Studio to browse it", "أغلق استوديو أندلس وافتحه مجددًا لتصفّحه"),
+                );
             } else {
                 e.add_css_class("error");
             }
@@ -1701,7 +1738,10 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     }
     grid.attach(&folder, 0, row, 2, 1);
     row += 1;
-    let note = gtk::Label::new(Some("Wallpapers are picked from the filter and folder last used here."));
+    let note = gtk::Label::new(Some(t(
+        "Wallpapers are picked from the filter and folder last used here.",
+        "تُختار الخلفيات من آخر تصفية ومجلد استُخدما هنا.",
+    )));
     note.add_css_class("dim-label");
     note.set_xalign(0.0);
     note.set_margin_top(6);
@@ -1711,6 +1751,39 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     help.set_halign(gtk::Align::Start);
     help.set_margin_top(10);
     grid.attach(&help, 0, row, 2, 1);
+    row += 1;
+    // the language, small and last: the system's (English unless the session is Arabic) or a fixed one
+    let lang_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    lang_row.add_css_class("andalus-lang");
+    lang_row.set_margin_top(14);
+    let ll = gtk::Label::new(Some(t("Language", "اللغة")));
+    ll.add_css_class("dim-label");
+    lang_row.append(&ll);
+    let sys = if crate::i18n::session_is_arabic(|k| std::env::var(k).ok()) { "العربية" } else { "English" };
+    let sys_label = format!("{} ({sys})", t("System", "النظام"));
+    const LANGS: [&str; 3] = ["", "en", "ar"];
+    let lang = gtk::DropDown::from_strings(&[sys_label.as_str(), "English", "العربية"]);
+    lang.set_selected(LANGS.iter().position(|l| *l == st.borrow().language).unwrap_or(0) as u32);
+    lang.set_tooltip_text(Some(t("Andalus Studio reopens in the chosen language", "يُعاد فتح استوديو أندلس باللغة المختارة")));
+    lang_row.append(&lang);
+    let lnote = gtk::Label::new(Some(t("Reopens at once", "يُعاد فتحه فورًا")));
+    lnote.add_css_class("dim-label");
+    lnote.add_css_class("andalus-lang-note");
+    lang_row.append(&lnote);
+    {
+        let st = st.clone();
+        lang.connect_selected_notify(move |d| {
+            let choice = LANGS[(d.selected() as usize).min(2)];
+            st.borrow_mut().language = choice.to_string();
+            let mut all = settings::load();
+            all.language = choice.to_string();
+            settings::save(&all);
+            if crate::i18n::decide(choice, |k| std::env::var(k).ok()) != crate::i18n::is_arabic() {
+                relaunch();
+            }
+        });
+    }
+    grid.attach(&lang_row, 0, row, 2, 1);
 
     let stack = gtk::Stack::new();
     stack.set_vhomogeneous(false);
@@ -1728,15 +1801,64 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     switcher.set_margin_top(10);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     body.append(&switcher);
-    body.append(&stack);
+    // on short screens (768 px) the General page is taller than the room under the toolbar:
+    // it scrolls there instead of being cut off at the screen's edge
+    let scroll = gtk::ScrolledWindow::new();
+    scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
+    scroll.set_propagate_natural_height(true);
+    scroll.set_propagate_natural_width(true);
+    let screen_h = gdk::Display::default()
+        .and_then(|d| d.monitors().item(0))
+        .and_then(|m| m.downcast::<gdk::Monitor>().ok())
+        .map_or(1080, |m| m.geometry().height());
+    scroll.set_max_content_height((screen_h - 180).max(360));
+    scroll.set_child(Some(&stack));
+    body.append(&scroll);
+    if crate::i18n::is_arabic() {
+        panels::set_direction_deep(body.upcast_ref());
+    }
     let pop = gtk::Popover::new();
     pop.set_child(Some(&body));
     let b = gtk::MenuButton::new();
     b.set_icon_name("emblem-system-symbolic");
-    b.set_tooltip_text(Some("Settings: transitions, automatic changes, taskbar  ( S )"));
+    b.set_tooltip_text(Some(t("Settings: transitions, automatic changes, taskbar  ( S )", "الإعدادات: الانتقالات والتغيير التلقائي وشريط المهام  ( S )")));
     b.set_focusable(false);
     b.set_popover(Some(&pop));
     (b, stack, help)
+}
+
+thread_local! {
+    /// the page the picker shows (or showed last), for reopening it after a language change
+    static SHOWN_MODE: std::cell::Cell<Mode> = const { std::cell::Cell::new(Mode::Wallpapers) };
+    /// this process is the resident instance (not a render-ui run): it may restart itself
+    static RESIDENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A new language: the texts are built once per process, so the resident instance starts again
+/// in its place (same process id, like after an update) and reopens the picker on the same page
+/// with the settings open. Waits for a running wallpaper transition.
+fn relaunch() {
+    if !RESIDENT.with(|r| r.get()) {
+        return;
+    }
+    let mode = SHOWN_MODE.with(|m| m.get());
+    glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
+        if crate::transition::busy() {
+            return glib::ControlFlow::Continue;
+        }
+        let exe = std::fs::read_link("/proc/self/exe").map(|p| PathBuf::from(p.to_string_lossy().trim_end_matches(" (deleted)")));
+        let Ok(exe) = exe else { return glib::ControlFlow::Break };
+        let page = match mode {
+            Mode::Wallpapers => "wallpapers",
+            Mode::Layouts => "layouts",
+            Mode::Bars => "bars",
+        };
+        eprintln!("andalus-desktop: language changed; restarting the resident instance");
+        use std::os::unix::process::CommandExt;
+        let err = std::process::Command::new(&exe).args([page, "--settings"]).exec();
+        eprintln!("andalus-desktop: restart failed: {err}");
+        glib::ControlFlow::Break
+    });
 }
 
 pub fn run(initial: Mode) -> glib::ExitCode {
@@ -1773,10 +1895,18 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         }
         if !gtk4_layer_shell::is_supported() {
             eprintln!("andalus-desktop: this compositor has no wlr-layer-shell (GNOME?); it needs KDE Plasma, Hyprland, Sway, niri…");
-            crate::noctalia::notify("dialog-error", "Andalus Studio", "This desktop has no layer-shell support (needed for the full-screen picker).");
+            crate::noctalia::notify(
+                "dialog-error",
+                crate::i18n::app_name(),
+                t(
+                    "This desktop has no layer-shell support (needed for the full-screen picker).",
+                    "سطح المكتب هذا لا يدعم layer-shell (يحتاجه المنتقي بملء الشاشة).",
+                ),
+            );
             return glib::ExitCode::FAILURE;
         }
         if first.replace(false) {
+            RESIDENT.with(|r| r.set(true));
             // layout switches run on a worker thread: detect the monitor here, on the GTK thread,
             // and again whenever monitors change
             crate::layouts::remember_output();
@@ -1912,6 +2042,24 @@ pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String>
             page.set_width_request(560);
             ui.card_layer.append(&page);
             ui.card_layer.set_visible(true);
+        }
+        // ANDALUS_RENDER_PANEL=general: the settings popover's General page, the same way
+        if std::env::var("ANDALUS_RENDER_PANEL").as_deref() == Ok("general") {
+            ui.close_card();
+            let (b, _, _) = settings_button();
+            if let Some(body) = b.popover().and_then(|p| {
+                let c = p.child();
+                p.set_child(None::<&gtk::Widget>);
+                c
+            }) {
+                body.add_css_class("andalus-card");
+                body.set_halign(gtk::Align::Center);
+                body.set_valign(gtk::Align::Center);
+                body.set_vexpand(true);
+                body.set_width_request(560);
+                ui.card_layer.append(&body);
+                ui.card_layer.set_visible(true);
+            }
         }
         let (ui, app, out, r3) = (ui.clone(), app.clone(), out.clone(), r2.clone());
         let start = std::time::Instant::now();

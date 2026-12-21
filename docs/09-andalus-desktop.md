@@ -70,9 +70,16 @@ Toolbar, left to right:
 - Grid toggle.
 - Search.
 - Position counter.
+- **Language:** every text of the Studio is English or Arabic. Settings › General › Language (the
+  small choice at the end): **System** (the default: Arabic only when the session's messages
+  locale is Arabic — `LC_ALL`, else `LC_MESSAGES`, else `LANG`, with the first entry of
+  `LANGUAGE` first, as gettext and KDE's Language setting use it; Arabic formats such as `LC_TIME`
+  alone keep English), **English** or **العربية**, saved as `"language"` in
+  `~/.config/andalus-desktop/settings.json`. A new choice restarts the resident instance at once
+  and reopens the picker with the settings. Andalus Center's own language no longer changes the
+  Studio. `ANDALUS_LANG=en|ar` overrides both for one run.
 - **Keyboard shortcuts** (keyboard icon, `?` or F1): a card with the three global shortcuts and
-  the picker's keys, in English or Arabic (the language chosen in Andalus Center, else the
-  session's). Shown by itself the first time the picker opens, until "Don't show this again" is
+  the picker's keys, in the Studio's language (below). Shown by itself the first time the picker opens, until "Don't show this again" is
   left ticked (`~/.local/state/andalus-desktop/shortcuts-card-seen`). When a shortcut does not
   work yet, or KDE uses the key for something else (Win+Alt+L is "Switch to Last-Used Keyboard
   Layout" on a fresh KDE), the card says so; for a taken key it offers **Use it for Andalus

@@ -86,6 +86,8 @@ pub struct Settings {
     /// the second card of the layouts that have one (Resonance: sound, Vantage: storage and
     /// network, Script: the day line; card.rs `draw2`): "" = each layout's own, "none"
     pub second_card: String,
+    /// the Studio's language: "" = the system's (English unless the session is Arabic), "en", "ar"
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -100,6 +102,7 @@ impl Default for Settings {
             taskbar: Taskbar::default(),
             side_card: String::new(),
             second_card: String::new(),
+            language: String::new(),
         }
     }
 }
