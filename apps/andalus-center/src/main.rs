@@ -4,6 +4,7 @@
 //!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system look desktop review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
+//!                                          troubleshoot launch
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
 //!   andalus-center --screenshot <file.png> render the window to a PNG once it is idle, then quit
@@ -26,6 +27,9 @@
 //! this run, e.g. "close,minimize,maximize:"; the window buttons stay on the right anyway.
 //! ANDALUS_CENTER_FONT_RENDERING=automatic keeps GTK's automatic font rendering (it cuts the top
 //! off some letters; the default is "manual", docs/14 §13.10).
+//! ANDALUS_CENTER_TS_RUN=<tool,…|all> runs those Troubleshoot checks when the page opens (with
+//! ANDALUS_CENTER_OPEN=<area>); ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then opens that fix's
+//! confirmation (screenshots).
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 mod apply_view;
@@ -61,7 +65,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac",
+    "welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac", "troubleshoot", "launch",
 ];
 
 fn help() -> String {
@@ -134,6 +138,7 @@ fn main() -> glib::ExitCode {
         tiles::load_css();
         visual::load_css();
         changes::load_css();
+        pages::trouble::load_css();
     });
     app.connect_activate(move |app| match args.render.clone() {
         Some(dir) => render::run(app, dir),

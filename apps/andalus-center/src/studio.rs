@@ -37,6 +37,8 @@ pub const CENTER: &[(&str, &str)] = &[
     ("history", "studio-document-open-recent-symbolic"),
     ("profiles", "studio-profile-symbolic"),
     ("eac", "studio-input-gaming-symbolic"),
+    ("launch", "studio-media-playback-start-symbolic"),
+    ("troubleshoot", "studio-tools-symbolic"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -968,6 +970,8 @@ pub fn page_title(p: &str) -> &'static str {
         "history" => tr("page.history"),
         "profiles" => tr("page.profiles"),
         "eac" => tr("page.eac"),
+        "troubleshoot" => tr("page.troubleshoot"),
+        "launch" => tr("page.launch"),
         _ => "",
     }
 }

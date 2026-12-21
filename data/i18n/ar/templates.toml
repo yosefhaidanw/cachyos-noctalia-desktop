@@ -145,3 +145,4 @@ no_plymouth = "شاشة الإقلاع تحتاج إلى وجود Plymouth في 
 note_login = "{}"
 plymouth_missing = "سمة شاشة الإقلاع {} غير مثبّتة"
 plymouth_theme = "شاشة الإقلاع: {} (يُعاد بناء صورة الإقلاع؛ يستغرق دقيقة)"
+op_troubleshoot = "استكشاف الأعطال {}: {}"

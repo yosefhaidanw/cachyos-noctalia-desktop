@@ -68,6 +68,9 @@ pub enum RootOp {
     /// `plymouth-set-default-theme -R <theme>`: an installed theme, only where Plymouth is in the
     /// boot image (rebuilds the initramfs)
     PlymouthTheme { theme: String },
+    /// a troubleshooting fix: `bash <data>/troubleshoot/<tool>.sh <action>`, only an action the
+    /// (root-owned) manifest marks `root` ([`crate::trouble`]); the script finds what to fix itself
+    Troubleshoot { tool: String, action: String },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -381,6 +384,16 @@ impl RootOp {
                     return bad("group (not on the allow-list)", group);
                 }
             }
+            RootOp::Troubleshoot { tool, action } => {
+                if !crate::trouble::valid_id(tool) || !crate::trouble::valid_id(action) {
+                    return bad("troubleshooting tool", &format!("{tool} {action}"));
+                }
+                let m = crate::trouble::Manifest::load()?;
+                let ok = m.tool(tool).and_then(|t| t.action(action)).is_some_and(|a| a.root && a.kind == crate::trouble::Kind::Script);
+                if !ok {
+                    return Err(format!("{tool} {action} is not a root troubleshooting action"));
+                }
+            }
         }
         Ok(())
     }
@@ -418,6 +431,7 @@ impl RootOp {
                 (false, true) => t!("login_sync_theme", "login screen: theme {} with your pointer, fonts, colours and icons", theme),
                 (false, false) => t!("login_theme", "login screen: theme {}", theme),
             },
+            RootOp::Troubleshoot { tool, action } => t!("op_troubleshoot", "troubleshoot {}: {}", tool, action),
             RootOp::PlymouthTheme { theme } => t!("plymouth_theme", "boot splash: {} (rebuilds the boot image; takes a minute)", theme),
         }
     }
@@ -603,6 +617,15 @@ mod tests {
         assert!(RootOp::LoginScreen { theme: "breeze".into(), sync: false, reset: true, keys: vec![] }.validate(&[]).is_err());
         assert!(RootOp::LoginScreen { theme: String::new(), sync: false, reset: false, keys: vec![] }.validate(&[]).is_err());
         assert!(RootOp::PlymouthTheme { theme: "cachyos".into() }.validate(&[]).is_ok());
+        // troubleshooting: only root actions the manifest lists
+        let ts = |t: &str, a: &str| RootOp::Troubleshoot { tool: t.into(), action: a.into() }.validate(&[]);
+        assert!(ts("network", "restart").is_ok());
+        assert!(ts("disk-space", "clean-packages").is_ok());
+        assert!(ts("audio", "restart").is_err(), "a user action");
+        assert!(ts("disk-space", "remove-orphans").is_err(), "a package action goes through Remove");
+        assert!(ts("network", "check").is_err());
+        assert!(ts("../network", "restart").is_err());
+        assert!(ts("network", "restart; rm").is_err());
         assert!(RootOp::PlymouthTheme { theme: "-R".into() }.validate(&[]).is_err());
         // restore: the login screen's own files, nothing else
         assert!(RootOp::RestoreFile { run: "1".into(), path: "/var/lib/plasmalogin/.config/kdeglobals".into(), existed: true }.validate(&[]).is_ok());
