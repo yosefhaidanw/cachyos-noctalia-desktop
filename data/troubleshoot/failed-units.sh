@@ -18,12 +18,12 @@ case "${1:-check}" in
                 n=$((n + 1))
                 if [ $scope = user ]; then
                     d=$(systemctl --user show -p Description --value "$u" 2>/dev/null)
-                    say warn units_failed_user "$u" "${d:-$u}"
+                    say warn units_failed_user "${d:-$u}"
                     offer retry-user
                     echo "\$ journalctl --user -u $u -n 8"; journalctl --user -u "$u" -b -n 8 --no-pager -q -o short 2>&1
                 else
                     d=$(systemctl show -p Description --value "$u" 2>/dev/null)
-                    say warn units_failed "$u" "${d:-$u}"
+                    say warn units_failed "${d:-$u}"
                     offer retry
                     echo "\$ journalctl -u $u -n 8"; journalctl -u "$u" -b -n 8 --no-pager -q -o short 2>&1
                 fi

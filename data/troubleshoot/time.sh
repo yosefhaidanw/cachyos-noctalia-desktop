@@ -15,16 +15,23 @@ case "${1:-check}" in
         local_rtc=$(timedatectl show -p LocalRTC --value 2>/dev/null)
         [ -n "$tz" ] && fact ts_timezone "$tz"
         if [ "$sync" = yes ]; then say ok time_synced
-        elif [ "$ntp" = yes ]; then say warn time_not_synced; offer sync
+        elif [ "$ntp" = yes ] || unit_active chronyd.service || unit_active ntpd.service || unit_active openntpd.service; then say warn time_not_synced; offer sync
         else say warn time_ntp_off; offer sync
         fi
         [ "$local_rtc" = yes ] && say info time_local_rtc
         ;;
     sync)
         need_root
-        run timedatectl set-ntp true
-        if unit_active chronyd.service; then run chronyc makestep
-        elif systemctl cat systemd-timesyncd.service >/dev/null 2>&1; then run systemctl restart systemd-timesyncd.service
+        # chrony conflicts with systemd-timesyncd (which `timedatectl set-ntp` starts): keep chrony
+        if unit_active chronyd.service || systemctl is-enabled --quiet chronyd.service 2>/dev/null; then
+            unit_active chronyd.service || run systemctl start chronyd.service
+            run chronyc -a makestep
+        elif unit_active ntpd.service || unit_active openntpd.service; then
+            say info time_sync_pending
+            exit 0
+        else
+            run timedatectl set-ntp true
+            systemctl cat systemd-timesyncd.service >/dev/null 2>&1 && run systemctl restart systemd-timesyncd.service
         fi
         sleep 5
         if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ]; then say done time_now_synced; else say info time_sync_pending; fi

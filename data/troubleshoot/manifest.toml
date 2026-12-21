@@ -429,7 +429,6 @@ ts_loader = { en = "Boot loader", ar = "محمّل الإقلاع" }
 ts_initramfs = { en = "Boot image tool", ar = "أداة صورة الإقلاع" }
 ts_running = { en = "Running kernel", ar = "النواة العاملة" }
 ts_sleep_mode = { en = "Sleep mode", ar = "نمط السكون" }
-ts_wakeup = { en = "Can wake the PC", ar = "يمكنه إيقاظ الحاسوب" }
 ts_plasma = { en = "Plasma", ar = "Plasma" }
 ts_thumbs = { en = "Thumbnails", ar = "الصور المصغّرة" }
 ts_keyboards = { en = "Keyboards", ar = "لوحات المفاتيح" }
@@ -544,9 +543,12 @@ pad_no_uinput = { en = "The uinput device is missing (Steam Input needs it).", a
 pad_uinput_ro = { en = "Steam Input cannot use uinput until you log in again.", ar = "لا يستطيع Steam Input استعمال uinput حتى تسجّل الدخول من جديد." }
 pad_reloaded = { en = "Device rules were reloaded. Plug the controller in again.", ar = "أُعيد تحميل قواعد الأجهزة. أعد توصيل اليدّ." }
 # disk space
-disk_full = { en = "{} is full: {} used, {} free.", ar = "{} ممتلئ: المستعمل {} والحر {}." }
-disk_nearly_full = { en = "{} is nearly full: {} used, {} free.", ar = "{} شبه ممتلئ: المستعمل {} والحر {}." }
-disk_ok = { en = "{}: {} free.", ar = "{}: المساحة الحرة {}." }
+disk_full_root = { en = "The system disk is full: {} used, {} free.", ar = "قرص النظام ممتلئ: المستعمل {} والحر {}." }
+disk_full_home = { en = "The disk with your files is full: {} used, {} free.", ar = "قرص ملفاتك ممتلئ: المستعمل {} والحر {}." }
+disk_nearly_full_root = { en = "The system disk is nearly full: {} used, {} free.", ar = "قرص النظام شبه ممتلئ: المستعمل {} والحر {}." }
+disk_nearly_full_home = { en = "The disk with your files is nearly full: {} used, {} free.", ar = "قرص ملفاتك شبه ممتلئ: المستعمل {} والحر {}." }
+disk_ok_root = { en = "The system disk has {} free.", ar = "في قرص النظام {} مساحة حرة." }
+disk_ok_home = { en = "The disk with your files has {} free.", ar = "في قرص ملفاتك {} مساحة حرة." }
 disk_old_packages = { en = "Old package files: {}, taking {}.", ar = "ملفات حزم قديمة: {}، تشغل {}." }
 disk_orphans = { en = "Packages nothing needs any more: {}.", ar = "حزم لم يعد يحتاجها أي شيء: {}." }
 disk_packages_cleaned = { en = "Old package files were removed.", ar = "حُذفت ملفات الحزم القديمة." }
@@ -554,8 +556,8 @@ disk_journal_cleaned = { en = "The system log was shrunk.", ar = "قُلّص س�
 disk_freed = { en = "{} freed.", ar = "تحرّر {}." }
 # services
 units_none = { en = "No service has failed.", ar = "لا توجد خدمة متعطّلة." }
-units_failed = { en = "{} failed: {}.", ar = "تعطّلت {}: {}." }
-units_failed_user = { en = "{} (yours) failed: {}.", ar = "تعطّلت {} (خدمتك): {}." }
+units_failed = { en = "A service failed: {}.", ar = "تعطّلت خدمة: {}." }
+units_failed_user = { en = "One of your services failed: {}.", ar = "تعطّلت إحدى خدماتك: {}." }
 units_recovered = { en = "{} runs now.", ar = "{} تعمل الآن." }
 units_still_failed = { en = "{} failed again; see Details.", ar = "تعطّلت {} مجددًا؛ انظر التفاصيل." }
 # btrfs
@@ -642,6 +644,7 @@ boot_menu_updated = { en = "The boot menu was updated.", ar = "حُدّثت قا
 boot_refind_auto = { en = "rEFInd finds kernels by itself.", ar = "يعثر rEFInd على الأنوية تلقائيًا." }
 # sleep
 sleep_s2idle_deep = { en = "Light sleep (s2idle) is used; deep sleep is also possible.", ar = "يُستعمل السكون الخفيف (s2idle)؛ السكون العميق ممكن أيضًا." }
+sleep_ok = { en = "Sleep is set up as usual; nothing went wrong this boot.", ar = "السكون مضبوط كالمعتاد، ولم يحدث خطأ منذ آخر إقلاع." }
 sleep_nvidia_services = { en = "NVIDIA sleep services are off: {}.", ar = "خدمات سكون NVIDIA معطّلة: {}." }
 sleep_nvidia_ok = { en = "NVIDIA sleep services are on.", ar = "خدمات سكون NVIDIA مفعّلة." }
 sleep_nvidia_preserve = { en = "NVIDIA does not keep video memory over sleep (black screen on wake).", ar = "لا تحفظ NVIDIA ذاكرة الفيديو أثناء السكون (شاشة سوداء عند الاستيقاظ)." }

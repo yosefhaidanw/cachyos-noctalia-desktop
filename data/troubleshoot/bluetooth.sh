@@ -72,7 +72,7 @@ case "${1:-check}" in
         order=$(unload_order "$mod")
         run systemctl stop bluetooth.service
         for x in $order; do
-            run modprobe -r "$x" || { say fail wifi_unload_failed "$x"; run modprobe "$mod"; run systemctl start bluetooth.service; exit 1; }
+            run modprobe -r "$x" || { say fail wifi_unload_failed "$x"; for y in $(echo "$order" | tac); do modprobe "$y" 2>/dev/null; done; run systemctl start bluetooth.service; exit 1; }
         done
         sleep 1
         for x in $(echo "$order" | tac); do run modprobe "$x"; done

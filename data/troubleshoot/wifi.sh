@@ -20,7 +20,8 @@ case "${1:-check}" in
         read -r soft hard < <(rfkill_state wlan)
         if [ -z "$i" ]; then
             say fail wifi_no_card
-            offer reload
+            # a card that is only switched off by software shows up again once unblocked
+            [ "$soft" = 1 ] && [ "$hard" != 1 ] && offer unblock
             exit 0
         fi
         mod=$(dev_module "/sys/class/net/$i/device")
@@ -76,7 +77,8 @@ case "${1:-check}" in
         echo "unload order: $(echo "$order" | tr '\n' ' ')"
         m=$(net_manager)
         for x in $order; do
-            run modprobe -r "$x" || { say fail wifi_unload_failed "$x"; run modprobe "$mod"; exit 1; }
+            # put back what was already unloaded (driver first) before giving up
+            run modprobe -r "$x" || { say fail wifi_unload_failed "$x"; for y in $(echo "$order" | tac); do modprobe "$y" 2>/dev/null; done; exit 1; }
         done
         sleep 1
         # load in reverse: the driver first, then what used it
@@ -89,6 +91,7 @@ case "${1:-check}" in
             NetworkManager) run systemctl restart NetworkManager.service; sleep 3; have nmcli && run nmcli radio wifi on ;;
             iwd) run systemctl restart iwd.service ;;
             systemd-networkd) unit_active iwd.service && run systemctl restart iwd.service; run systemctl restart systemd-networkd.service ;;
+            dhcpcd) unit_active iwd.service && run systemctl restart iwd.service; for u in $(dhcpcd_units); do run systemctl restart "$u"; done ;;
         esac
         sleep 2
         if [ -n "$(ifaces)" ]; then say done wifi_reloaded "$mod"; else say fail wifi_no_card; exit 1; fi

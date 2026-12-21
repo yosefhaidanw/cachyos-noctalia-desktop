@@ -7,7 +7,7 @@
 //! WINE_FULLSCREEN_FSR), the Valve Proton README (PROTON_LOG, PROTON_USE_WINED3D,
 //! PROTON_NO_NTSYNC), the CachyOS wiki gaming page (game-performance, the order of a line),
 //! MangoHud's README (keys, MANGOHUD_CONFIG, read_cfg, no_display, fps_limit), gamescope's README.
-//! Lines that exist only to run cracked copies (DLL overrides such as OnlineFix64 / steam_api64)
+//! Lines that exist only to run cracked copies (DLL overrides of the Steam API and the like)
 //! are deliberately not offered, here or on the Gaming page.
 use crate::i18n::{tr, trf};
 use crate::studio::Studio;
@@ -24,6 +24,8 @@ pub struct Here {
     pub nvidia: bool,
     /// the NVIDIA driver's major version (HDR on Wayland needs 595+ without the Vulkan HDR layer)
     pub nvidia_major: Option<u32>,
+    /// the Vulkan HDR layer (VkLayer_hdr_wsi, ENABLE_HDR_WSI=1) is installed
+    pub hdr_layer: bool,
     pub hdr_screen: bool,
     pub mangohud: bool,
     pub game_performance: bool,
@@ -64,12 +66,25 @@ pub fn probe() -> Here {
         amd,
         nvidia,
         nvidia_major,
+        hdr_layer: hdr_layer(),
         hdr_screen,
         mangohud: have("mangohud"),
         game_performance: have("game-performance"),
         gamemode: have("gamemoderun"),
         gamescope: have("gamescope"),
     }
+}
+
+/// The Vulkan HDR layer's manifest (vk-hdr-layer): without it ENABLE_HDR_WSI does nothing.
+fn hdr_layer() -> bool {
+    ["/usr/share/vulkan/implicit_layer.d", "/usr/share/vulkan/explicit_layer.d", "/etc/vulkan/implicit_layer.d"].iter().any(|d| {
+        std::fs::read_dir(d).is_ok_and(|rd| rd.flatten().any(|e| e.file_name().to_string_lossy().to_ascii_lowercase().contains("hdr_wsi")))
+    })
+}
+
+/// NVIDIA before 595 shows HDR through the Vulkan HDR layer (proton-cachyos README), when it is there.
+pub fn wants_hdr_wsi(h: &Here) -> bool {
+    h.nvidia && h.hdr_layer && h.nvidia_major.is_some_and(|m| m < 595)
 }
 
 fn strip_ansi(s: &str) -> String {
@@ -305,7 +320,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
     let o = Rc::new(RefCell::new(Opts {
         mangohud: here.mangohud,
         perf: if here.game_performance { "game-performance".into() } else if here.gamemode { "gamemoderun".into() } else { String::new() },
-        hdr_wsi: here.nvidia && here.nvidia_major.is_some_and(|m| m < 595),
+        hdr_wsi: wants_hdr_wsi(&here),
         ..Default::default()
     }));
     let line_box = gtk::Box::new(gtk::Orientation::Vertical, 10);
@@ -439,7 +454,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
     if here.mangohud || here.game_performance || here.gamemode {
         rl.append(&ready_row(st, tr("lo.r_everyday"), tr("lo.r_everyday_d"), &recommended(&here)));
     }
-    let wsi = if here.nvidia && here.nvidia_major.is_some_and(|m| m < 595) { "ENABLE_HDR_WSI=1 " } else { "" };
+    let wsi = if wants_hdr_wsi(&here) { "ENABLE_HDR_WSI=1 " } else { "" };
     let perf = if here.game_performance { "game-performance " } else if here.gamemode { "gamemoderun " } else { "" };
     let mango = if here.mangohud { "mangohud " } else { "" };
     rl.append(&ready_row(st, tr("lo.r_hdr"), &format!("{} · {}", tr("lo.r_hdr_d"), tr("lo.ge_cachy")), &format!("PROTON_ENABLE_WAYLAND=1 DXVK_HDR=1 {wsi}{perf}{mango}%command%")));
@@ -552,7 +567,7 @@ mod tests {
         // never the cracked-copy overrides, %command% exactly once
         for line in [compose(&o), compose(&Opts::default())] {
             assert_eq!(line.matches("%command%").count(), 1);
-            assert!(!line.contains("WINEDLLOVERRIDES"));
+            assert!(!line.contains("DLLOVERRIDES"));
         }
     }
 
@@ -577,7 +592,16 @@ mod tests {
         assert_eq!(recommended(&h), "mangohud %command%");
         let h = Here { gamemode: true, ..Default::default() };
         assert_eq!(recommended(&h), "gamemoderun %command%");
-        assert!(!recommended(&Here::default()).contains("WINEDLLOVERRIDES"));
+        assert!(!recommended(&Here::default()).contains("DLLOVERRIDES"));
+    }
+
+    #[test]
+    fn hdr_layer_only_when_it_helps() {
+        let h = Here { nvidia: true, nvidia_major: Some(580), hdr_layer: true, ..Default::default() };
+        assert!(wants_hdr_wsi(&h));
+        assert!(!wants_hdr_wsi(&Here { hdr_layer: false, ..h.clone() }), "no layer: the variable does nothing");
+        assert!(!wants_hdr_wsi(&Here { nvidia_major: Some(595), ..h.clone() }));
+        assert!(!wants_hdr_wsi(&Here { nvidia: false, amd: true, ..h }));
     }
 
     #[test]

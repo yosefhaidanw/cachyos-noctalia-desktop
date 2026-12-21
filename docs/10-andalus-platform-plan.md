@@ -220,7 +220,7 @@ What 0.6.0 changed against the plan above:
 - **App roles and default apps** (`data/catalog/roles.toml`, §6 "replace the defaults"): the app
   chosen for a job becomes its default; the other installed apps of that job are listed, each to
   remove or keep (docs/11).
-- **Steam launch option** with `WINEDLLOVERRIDES`, `PROTON_LOCAL_SHADER_CACHE=1`,
+- **Steam launch option** with `PROTON_LOCAL_SHADER_CACHE=1`,
   `game-performance` and `mangohud` (§5), explained on the Gaming page.
 - **Arabic for all data** (`data/i18n/ar`): apps, categories, roles, tweaks, presets, profiles and
   the engine's texts, with coverage tests (docs/11).

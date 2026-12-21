@@ -50,15 +50,18 @@ unit_active() { systemctl is-active --quiet "$1" 2>/dev/null; }
 user_unit_active() { systemctl --user is-active --quiet "$1" 2>/dev/null; }
 # a process of this name runs (any user)
 running() { pgrep -x "$1" >/dev/null 2>&1; }
-# the network manager in use: NetworkManager, iwd, systemd-networkd, connman or none
+# the network manager in use: NetworkManager, systemd-networkd, iwd, connman, dhcpcd or none
 net_manager() {
     if unit_active NetworkManager.service; then echo NetworkManager
     elif unit_active systemd-networkd.service; then echo systemd-networkd
     elif unit_active iwd.service; then echo iwd
     elif unit_active connman.service; then echo connman
+    elif running dhcpcd; then echo dhcpcd
     else echo none
     fi
 }
+# the running dhcpcd units (dhcpcd.service or dhcpcd@<interface>.service)
+dhcpcd_units() { systemctl list-units --state=active --plain --no-legend 'dhcpcd*.service' 2>/dev/null | awk '{print $1}'; }
 # GPUs: one line "<vendor> <kernel driver> <pci slot>" per card (amd / nvidia / intel / other)
 gpus() {
     local c d v drv

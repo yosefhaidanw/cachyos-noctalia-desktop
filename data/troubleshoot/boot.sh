@@ -4,6 +4,13 @@
 . "$(dirname "$0")/lib.sh"
 
 loader() {
+    # the loader that started this boot says its name (Boot Loader Interface: systemd-boot, Limine)
+    local li
+    li=$(tr -d '\000' < /sys/firmware/efi/efivars/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f 2>/dev/null | tr -cd '[:print:]')
+    case $li in
+        *systemd-boot*) echo systemd-boot; return ;;
+        *[Ll]imine*) echo limine; return ;;
+    esac
     if [ -f /boot/grub/grub.cfg ] || [ -d /boot/grub ]; then echo grub
     elif [ -d /boot/loader/entries ] || [ -d /efi/loader/entries ] || [ -f /boot/loader/loader.conf ] || [ -f /efi/loader/loader.conf ]; then echo systemd-boot
     elif [ -f /boot/limine.conf ] || [ -f /boot/limine/limine.conf ] || [ -f /boot/EFI/limine/limine.conf ] || pkg limine; then echo limine
@@ -63,10 +70,17 @@ case "${1:-check}" in
         [ "$l" = grub ] && [ -r /boot/grub/grub.cfg ] && { echo "\$ grep menuentry /boot/grub/grub.cfg"; grep -E "^menuentry|^\s*submenu" /boot/grub/grub.cfg 2>&1 | cut -c1-120; }
         [ "$l" = unknown ] && say info boot_loader_unknown
         offer rebuild
-        [ "$l" != unknown ] && offer update-menu
+        [ "$l" = refind ] && say info boot_refind_auto
+        case $l in unknown|refind) ;; *) offer update-menu ;; esac
         ;;
     rebuild)
         need_root
+        # Limine on CachyOS/Arch: limine-mkinitcpio-hook builds the images and the menu entries
+        if [ "$(loader)" = limine ] && have limine-mkinitcpio; then
+            run limine-mkinitcpio || { say fail boot_failed; exit 1; }
+            say done boot_rebuilt
+            exit 0
+        fi
         case $(gen) in
             mkinitcpio) run mkinitcpio -P || { say fail boot_failed; exit 1; } ;;
             dracut)
@@ -94,7 +108,8 @@ case "${1:-check}" in
                 else say fail boot_no_menu_tool; exit 1
                 fi
                 ;;
-            refind) have refind-install && run refind-mkdefault; say info boot_refind_auto ;;
+            # rEFInd finds the kernels in /boot by itself; nothing to write
+            refind) say info boot_refind_auto; exit 3 ;;
             *) say fail boot_loader_unknown; exit 1 ;;
         esac
         say done boot_menu_updated

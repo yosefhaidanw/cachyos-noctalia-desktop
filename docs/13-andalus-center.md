@@ -108,7 +108,7 @@ Open **Andalus Center** from the app launcher (or run `andalus-center`). The set
    (copy button), built from what is installed: `game-performance` (else `gamemoderun`) and
    `mangohud`, then `%command%` — a wrapper Steam cannot find would stop the game. A row opens
    Game launch options (HDR, frame limit, the overlay's keys). Lines that only serve cracked
-   copies (Online-Fix / steam_api DLL overrides) are not offered anywhere. A link
+   copies (DLL overrides of the Steam API) are not offered anywhere. A link
    opens the [Fortnite / Easy Anti-Cheat guide](#fortnite-and-easy-anti-cheat).
 5. **Apps** — the catalog by category, with presets (Essentials, Gamer, Creator) and **default
    apps**: every app has a job (role: browser, terminal, file manager, …,

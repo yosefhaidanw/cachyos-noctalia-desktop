@@ -79,9 +79,10 @@ case "${1:-check}" in
         repo_on multilib || say warn gpu_no_multilib
         if have vulkaninfo; then
             echo "\$ vulkaninfo --summary"
-            timeout 15 vulkaninfo --summary 2>&1 | sed -n '/^Devices:/,$p'
-            if timeout 15 vulkaninfo --summary 2>/dev/null | grep -q "deviceName"; then
-                timeout 15 vulkaninfo --summary 2>/dev/null | grep -q "PHYSICAL_DEVICE_TYPE_CPU" && ! timeout 15 vulkaninfo --summary 2>/dev/null | grep -qE "PHYSICAL_DEVICE_TYPE_(DISCRETE|INTEGRATED)_GPU" && say warn gpu_vk_software
+            vs=$(timeout 15 vulkaninfo --summary 2>&1)
+            echo "$vs" | sed -n '/^Devices:/,$p'
+            if echo "$vs" | grep -q "deviceName"; then
+                echo "$vs" | grep -q "PHYSICAL_DEVICE_TYPE_CPU" && ! echo "$vs" | grep -qE "PHYSICAL_DEVICE_TYPE_(DISCRETE|INTEGRATED)_GPU" && say warn gpu_vk_software
             else
                 say fail gpu_vk_none
             fi

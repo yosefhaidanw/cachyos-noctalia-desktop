@@ -14,6 +14,10 @@ restart_manager() {
             ;;
         iwd) run systemctl restart iwd.service ;;
         connman) run systemctl restart connman.service ;;
+        dhcpcd)
+            unit_active iwd.service && run systemctl restart iwd.service
+            for u in $(dhcpcd_units); do run systemctl restart "$u"; done
+            ;;
         *)
             # nothing running: start the one that is installed
             for u in NetworkManager.service systemd-networkd.service iwd.service; do

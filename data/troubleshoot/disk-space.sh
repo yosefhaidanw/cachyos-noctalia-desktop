@@ -17,10 +17,16 @@ case "${1:-check}" in
             pct=$(df --output=pcent "$m" 2>/dev/null | tail -1 | tr -dc 0-9)
             avail=$(df -B1 --output=avail "$m" 2>/dev/null | tail -1 | tr -d ' ')
             [ -n "$pct" ] || continue
-            if [ "$pct" -ge 97 ]; then say fail disk_full "$m" "$pct%" "$(human "$avail")"
-            elif [ "$pct" -ge 90 ]; then say warn disk_nearly_full "$m" "$pct%" "$(human "$avail")"
-            else say ok disk_ok "$m" "$(human "$avail")"
-            fi
+            # in words: the system disk (/) or the disk with your files (/home)
+            a=$(human "$avail")
+            case $m:$((pct >= 97 ? 2 : pct >= 90 ? 1 : 0)) in
+                /:2) say fail disk_full_root "$pct%" "$a" ;;
+                /:1) say warn disk_nearly_full_root "$pct%" "$a" ;;
+                /:0) say ok disk_ok_root "$a" ;;
+                *:2) say fail disk_full_home "$pct%" "$a" ;;
+                *:1) say warn disk_nearly_full_home "$pct%" "$a" ;;
+                *) say ok disk_ok_home "$a" ;;
+            esac
         done
         # old package files: everything but the newest two of each, and all of removed packages
         if [ -d /var/cache/pacman/pkg ]; then
@@ -41,11 +47,11 @@ case "${1:-check}" in
                 offer clean-packages
             fi
         fi
-        j=$(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGT]?B?' | head -1)
-        if [ -n "$j" ]; then
-            fact ts_journal "$j"
-            jb=$(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGT]' | head -1 | numfmt --from=iec 2>/dev/null | cut -d. -f1)
-            if [ "${jb:-0}" -gt 314572800 ]; then item vacuum-journal "/var/log/journal" "$j"; offer vacuum-journal; fi
+        # "Archived and active journals take up 44.8M in the file system."
+        jb=$(journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGT]?B?' | head -1 | sed 's/B$//' | numfmt --from=iec 2>/dev/null | cut -d. -f1)
+        if [ -n "$jb" ]; then
+            fact ts_journal "$(human "$jb")"
+            if [ "$jb" -gt 314572800 ]; then item vacuum-journal "/var/log/journal" "$(human "$jb")"; offer vacuum-journal; fi
         fi
         h=$(uhome)
         t=$h/.cache/thumbnails
