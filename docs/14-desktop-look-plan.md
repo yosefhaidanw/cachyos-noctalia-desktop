@@ -940,6 +940,13 @@ of greeter files it did not write.
 - **Review.** A "Desktop look (n)" group: one expander per part ("Icons: Papirus", "Now: …",
   what it needs), its settings inside; these actions are no longer repeated under "Your
   settings".
+- **M5–M6 in the UI.** The `share` section (tool `export-import`): Save my look… (`Look::export`
+  to a file, ~/Documents) and Load a look… (`Look::import`; control center → Review of the options
+  that differ, wizard → they become the picks; toasts for a newer file version and skipped ids).
+  `system` groups show a lock badge "Needs your password", `slow` ones "Takes about a minute".
+  While `look-login-match` is in effect its group offers "Apply again" with the hint to update the
+  login screen. Undo per group uses the run records (`runs/*-apply.json`) to tell groups that share
+  a key apart (interface font and its size).
 - **Previews** (`preview.rs`): font specimens (Pango attributes, the font itself), icon grids
   (12 icons through a private `gtk::IconTheme`), cursors (Xcursor), a Cairo title bar for button
   layouts, Klassy styles, decorations and title-bar heights (never mirrored; red close on hover),
