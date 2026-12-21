@@ -85,7 +85,7 @@ package_andalus-center() {
 
 package_andalus-studio() {
   pkgdesc="Andalus Studio: wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia"
-  license=('MIT' 'OFL-1.1')  # OFL-1.1: the bundled Smooch font
+  license=('MIT' 'OFL-1.1')  # OFL-1.1: the bundled display fonts (Smooch, FN Octahedron, Poppins, Outfit, Kitab)
   depends=('gtk4' 'gtk4-layer-shell')
   optdepends=('noctalia-shell: desktop layouts, taskbars and wallpaper theming'
               "inter-font: the app's UI font and the layouts' clocks"
@@ -108,14 +108,20 @@ package_andalus-studio() {
   install -Dm644 dotfiles/.config/desktop-layouts/layouts.toml "$d/layouts.toml"
   install -Dm644 -t "$d/overlays" dotfiles/.local/share/andalus-desktop/overlays/*.png
   install -Dm644 -t "$d/bar-overlays" dotfiles/.local/share/andalus-desktop/bar-overlays/*.png
-  # the Signature layout's script font, and no synthetic bold on the layouts' thin display faces
-  install -Dm644 dotfiles/.local/share/fonts/andalus/Smooch-Regular.ttf "$pkgdir/usr/share/fonts/andalus-studio/Smooch-Regular.ttf"
+  # the layouts' display fonts (SIL OFL): Smooch (Signature, Script), FN Octahedron and Poppins
+  # (Horizon), Outfit (Script), Kitab (Quran). Their plugins only register their own copies inside
+  # Noctalia at run time; installed, the families resolve whatever happens to that registration.
+  # And no synthetic bold on the layouts' thin display faces.
+  local f
+  for f in dotfiles/.local/share/fonts/andalus/*.{ttf,otf}; do
+    install -Dm644 "$f" "$pkgdir/usr/share/fonts/andalus-studio/$(basename "$f")"
+  done
   install -Dm644 dotfiles/.config/fontconfig/conf.d/61-andalus-display-fonts.conf \
     "$pkgdir/usr/share/fontconfig/conf.avail/61-andalus-display-fonts.conf"
   install -d "$pkgdir/usr/share/fontconfig/conf.default"
   ln -s ../conf.avail/61-andalus-display-fonts.conf "$pkgdir/usr/share/fontconfig/conf.default/61-andalus-display-fonts.conf"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 dotfiles/.local/share/fonts/andalus/Smooch-OFL.txt "$pkgdir/usr/share/licenses/$pkgname/Smooch-OFL.txt"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" dotfiles/.local/share/fonts/andalus/*-OFL.txt
 }
 
 # app icons: scalable, hand-drawn small sizes and symbolic

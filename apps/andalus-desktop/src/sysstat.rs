@@ -1,6 +1,8 @@
-//! A small, read-only system sampler for the layouts' side card (visual.rs): CPU and GPU load,
-//! memory in use, CPU and GPU temperature and the uptime, read from /proc and sysfs. Nothing is
-//! run, stored or sent; one sample costs a few file reads (every 2 s while a card is shown).
+//! A small, read-only system sampler for the layouts' cards (visual.rs, card.rs): CPU and GPU
+//! load, memory in use, CPU and GPU temperature and the uptime; the drives (Vantage's storage
+//! card: statvfs of the mounted disks) and the network rate (/proc/net/dev). Read from /proc and
+//! sysfs; nothing is run, stored or sent; one sample costs a few file reads (every 2 s while a
+//! card is shown).
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -126,6 +128,174 @@ impl Sampler {
     }
 }
 
+/// A mounted drive for the storage card.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Disk {
+    /// "System", "Home" or the mount point's last part ("Shared", "Games")
+    pub name: String,
+    pub used: u64,
+    pub total: u64,
+}
+
+/// The network the default route goes through, and its rate (bytes/s).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Net {
+    /// "Wi-Fi", "Ethernet", or "" when offline
+    pub kind: String,
+    pub down: f64,
+    pub up: f64,
+}
+
+/// Filesystems that are drives the user fills (not the EFI partition, snaps or RAM disks).
+fn is_drive(dev: &str, mnt: &str, fs: &str) -> bool {
+    dev.starts_with("/dev/")
+        && !dev.starts_with("/dev/loop")
+        && !["vfat", "squashfs", "iso9660", "udf", "erofs"].contains(&fs)
+        && !(mnt.starts_with("/boot") || mnt.starts_with("/efi") || mnt.starts_with("/snap") || mnt.starts_with("/var/") || mnt.starts_with("/proc") || mnt.starts_with("/sys"))
+}
+
+fn drive_name(mnt: &str) -> String {
+    match mnt {
+        "/" => "System".into(),
+        "/home" => "Home".into(),
+        _ => {
+            let last = mnt.trim_end_matches('/').rsplit('/').next().unwrap_or(mnt);
+            // octal escapes of /proc/mounts (\040 = space)
+            let last = last.replace("\\040", " ");
+            let mut c = last.chars();
+            match c.next() {
+                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+                None => mnt.to_string(),
+            }
+        }
+    }
+}
+
+/// (device, mount point, name) of the drives in /proc/mounts: one per device (btrfs subvolumes
+/// share one), "/" first, then "/home", then the others in mount order; at most `max`.
+pub fn drive_mounts(mounts: &str, max: usize) -> Vec<(String, String, String)> {
+    let mut v: Vec<(String, String, String)> = vec![];
+    for l in mounts.lines() {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        if f.len() < 3 || !is_drive(f[0], f[1], f[2]) {
+            continue;
+        }
+        let rank = |m: &str| match m { "/" => 0, "/home" => 1, _ => 2 };
+        match v.iter().position(|d| d.0 == f[0]) {
+            // the same device again (a subvolume): keep the better-known mount point
+            Some(i) if rank(f[1]) < rank(&v[i].1) => v[i] = (f[0].into(), f[1].into(), drive_name(f[1])),
+            Some(_) => {}
+            None => v.push((f[0].into(), f[1].into(), drive_name(f[1]))),
+        }
+    }
+    v.sort_by_key(|d| match d.1.as_str() { "/" => 0, "/home" => 1, _ => 2 });
+    v.truncate(max);
+    v
+}
+
+fn statvfs(path: &str) -> Option<(u64, u64)> {
+    let c = std::ffi::CString::new(path).ok()?;
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a valid C string and a zeroed struct for the kernel to fill
+    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+        return None;
+    }
+    let bs = s.f_frsize as u64;
+    let total = s.f_blocks as u64 * bs;
+    let free = s.f_bavail as u64 * bs;
+    (total > 0).then(|| (total.saturating_sub(free), total))
+}
+
+/// The drives with their use (at most 3).
+pub fn disks() -> Vec<Disk> {
+    let mounts = read(Path::new("/proc/mounts")).unwrap_or_default();
+    drive_mounts(&mounts, 3)
+        .into_iter()
+        .filter_map(|(_, m, name)| statvfs(&m).map(|(used, total)| Disk { name, used, total }))
+        .collect()
+}
+
+/// The interface of the default route (/proc/net/route).
+pub fn default_iface(route: &str) -> Option<String> {
+    route.lines().skip(1).find_map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        (f.len() > 2 && f[1] == "00000000").then(|| f[0].to_string())
+    })
+}
+
+/// (rx, tx) bytes of an interface in /proc/net/dev.
+pub fn iface_bytes(dev: &str, iface: &str) -> Option<(u64, u64)> {
+    dev.lines().find_map(|l| {
+        let (name, rest) = l.split_once(':')?;
+        if name.trim() != iface {
+            return None;
+        }
+        let v: Vec<u64> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        (v.len() >= 9).then(|| (v[0], v[8]))
+    })
+}
+
+/// Keeps the previous byte counters (the rate is a difference between two samples).
+#[derive(Default)]
+pub struct NetSampler {
+    prev: Option<(String, u64, u64, std::time::Instant)>,
+}
+
+impl NetSampler {
+    pub fn sample(&mut self) -> Net {
+        let Some(iface) = read(Path::new("/proc/net/route")).as_deref().and_then(default_iface) else {
+            self.prev = None;
+            return Net::default();
+        };
+        let kind = if Path::new(&format!("/sys/class/net/{iface}/wireless")).exists() { "Wi-Fi" } else { "Ethernet" };
+        let mut n = Net { kind: kind.into(), ..Default::default() };
+        if let Some((rx, tx)) = read(Path::new("/proc/net/dev")).as_deref().and_then(|d| iface_bytes(d, &iface)) {
+            let now = std::time::Instant::now();
+            if let Some((pi, prx, ptx, at)) = self.prev.as_ref() {
+                let dt = now.duration_since(*at).as_secs_f64();
+                if *pi == iface && dt > 0.2 {
+                    n.down = rx.saturating_sub(*prx) as f64 / dt;
+                    n.up = tx.saturating_sub(*ptx) as f64 / dt;
+                }
+            }
+            self.prev = Some((iface, rx, tx, now));
+        }
+        n
+    }
+}
+
+/// "348 GB", "1.2 TB" (decimal units, as file managers and drive labels use).
+pub fn size_text(b: u64) -> String {
+    let gb = b as f64 / 1e9;
+    if gb >= 1000.0 {
+        format!("{:.1} TB", gb / 1000.0)
+    } else if gb >= 10.0 {
+        format!("{gb:.0} GB")
+    } else {
+        format!("{gb:.1} GB")
+    }
+}
+
+/// "1.2 MB/s", "48 KB/s", "0 KB/s".
+pub fn rate_text(bps: f64) -> String {
+    if bps >= 1e6 {
+        format!("{:.1} MB/s", bps / 1e6)
+    } else {
+        format!("{:.0} KB/s", bps / 1e3)
+    }
+}
+
+/// Demo drives and network (ANDALUS_VISUAL_DEMO).
+pub fn demo_disks() -> (Vec<Disk>, Net) {
+    (
+        vec![
+            Disk { name: "System".into(), used: 348_000_000_000, total: 884_000_000_000 },
+            Disk { name: "Shared".into(), used: 512_000_000_000, total: 1_000_000_000_000 },
+        ],
+        Net { kind: "Wi-Fi".into(), down: 2_400_000.0, up: 48_000.0 },
+    )
+}
+
 /// A fixed sample for screenshots (ANDALUS_VISUAL_DEMO).
 pub fn demo() -> Stats {
     Stats { cpu: 0.23, ram: 0.41, gpu: Some(0.12), cpu_temp: Some(47.0), gpu_temp: Some(41.0), uptime_s: 3 * 3600 + 12 * 60, ram_used_gib: 12.6, ram_total_gib: 31.2 }
@@ -156,6 +326,24 @@ mod tests {
         assert_eq!(uptime_text(3 * 3600 + 12 * 60), "3 h 12 min");
         assert_eq!(uptime_text(600), "10 min");
         assert_eq!(uptime_text(2 * 86_400 + 4 * 3600), "2 d 4 h");
+    }
+
+    #[test]
+    fn drives_and_network() {
+        let m = "/dev/nvme0n1p2 / btrfs rw 0 0\n/dev/nvme0n1p2 /home btrfs rw 0 0\n/dev/nvme0n1p1 /boot/efi vfat rw 0 0\n\
+                 tmpfs /tmp tmpfs rw 0 0\n/dev/nvme0n1p2 /var/log btrfs rw 0 0\n/dev/sda1 /mnt/shared ntfs3 rw 0 0\n\
+                 /dev/loop0 /snap/x squashfs ro 0 0\n/dev/sdb1 /run/media/me/My\\040Games ext4 rw 0 0\n";
+        let d = drive_mounts(m, 3);
+        let names: Vec<&str> = d.iter().map(|x| x.2.as_str()).collect();
+        assert_eq!(names, ["System", "Shared", "My Games"]);
+        let route = "Iface\tDestination\tGateway\nwlan0\t0000A8C0\t00000000\nwlan0\t00000000\t0100A8C0\n";
+        assert_eq!(default_iface(route).as_deref(), Some("wlan0"));
+        let dev = "Inter-|\n face |\n    lo: 10 1 0 0 0 0 0 0 10 1 0 0 0 0 0 0\n wlan0: 1359 11 0 0 0 0 0 0 345 5 0 6 0 0 0 0\n";
+        assert_eq!(iface_bytes(dev, "wlan0"), Some((1359, 345)));
+        assert_eq!(size_text(348_000_000_000), "348 GB");
+        assert_eq!(size_text(1_200_000_000_000), "1.2 TB");
+        assert_eq!(rate_text(2_400_000.0), "2.4 MB/s");
+        assert_eq!(rate_text(48_000.0), "48 KB/s");
     }
 
     #[test]

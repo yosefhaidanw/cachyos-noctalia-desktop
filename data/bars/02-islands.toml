@@ -1,6 +1,8 @@
 # Andalus bar preset: Islands
 # Invisible full-width bottom bar; content-sized glass islands (start / center / end lanes).
-# Gaps between islands are click-through. Needs no [widget.*] overrides beyond the shared base.
+# Gaps between islands are click-through. Its own tray (`isl-tray`): the drawer opens as a floating
+# island of its own (Noctalia's attached drawer grows out of the bar's edge in the bar's colour, which
+# is invisible here: it showed as a differently coloured tab, flat and cut off at the bottom).
 [bar]
 order = ["islands"]
 
@@ -54,7 +56,7 @@ padding = 12
 # Right island: tray + connectivity + audio + notifications
 [[bar.islands.capsule_group]]
 id = "isl-status"
-members = ["tray", "keyboard_layout", "network", "bluetooth", "volume", "notifications"]
+members = ["isl-tray", "keyboard_layout", "network", "bluetooth", "volume", "notifications"]
 fill = "surface_container"
 opacity = 0.86
 border = "outline_variant"
@@ -71,3 +73,13 @@ foreground = "on_primary_container"
 opacity = 0.92
 padding = 12
 widget_spacing = 8
+
+# The tray of the status island. Its drawer (the background apps: Steam, Claude, updates, …) is a
+# detached panel: a rounded, bordered card of the panel glass above the button, like the islands.
+# Andalus Studio copies the pinned apps of [widget.tray] here when it applies the preset.
+[widget.isl-tray]
+type = "tray"
+drawer = true
+detached_panel = true
+drawer_columns = 4
+drawer_item_size = 24

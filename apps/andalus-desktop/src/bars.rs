@@ -369,6 +369,38 @@ pub fn with_dock_pins(text: &str, p: &Preset, pins: &[String]) -> String {
     set_key(text, "dock", "pinned", &format!("[{list}]"))
 }
 
+/// The apps pinned to the tray (`[widget.tray] pinned`: the state file wins over the config).
+pub fn tray_pins(config: &str, state: &str) -> Option<Vec<String>> {
+    let pins = |text: &str| -> Option<Vec<String>> {
+        let t: toml::Table = text.parse().ok()?;
+        let a = t.get("widget")?.get("tray")?.get("pinned")?.as_array()?;
+        Some(a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+    };
+    pins(state).or_else(|| pins(config))
+}
+
+/// A preset with its own tray (Islands: `[widget.isl-tray]`, for its detached drawer) keeps the
+/// apps pinned on the shared tray: Noctalia keeps pins per tray widget. Pins made on the preset's
+/// own tray are saved by Noctalia in its state file, which wins.
+pub fn with_tray_pins(text: &str, p: &Preset, pins: Option<&[String]>) -> String {
+    let Some(pins) = pins else { return text.to_string() };
+    let mut out = text.to_string();
+    for h in p.toml.lines().filter_map(header).filter(|h| h.starts_with("widget.") && h != "widget.tray") {
+        let typ = p.toml.parse::<toml::Table>().ok().and_then(|t| {
+            let mut v = toml::Value::Table(t);
+            for part in h.split('.') {
+                v = v.get(part)?.clone();
+            }
+            v.get("type").and_then(|x| x.as_str()).map(String::from)
+        });
+        if typ.as_deref() == Some("tray") {
+            let list = pins.iter().map(|s| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))).collect::<Vec<_>>().join(", ");
+            out = set_key(&out, &h, "pinned", &format!("[{list}]"));
+        }
+    }
+    out
+}
+
 /// The config `apply` writes: the preset, tuned, with the dock's pinned apps.
 fn build(old: &str, p: &Preset, pinned: bool) -> String {
     let new = if pinned {
@@ -379,6 +411,7 @@ fn build(old: &str, p: &Preset, pinned: bool) -> String {
         render_tuned(old, p, false, Some((&t, &others)))
     };
     let state = fs::read_to_string(state_file()).unwrap_or_default();
+    let new = with_tray_pins(&new, p, tray_pins(old, &state).as_deref());
     with_dock_pins(&new, p, &taskbar_pins(old, &state))
 }
 
@@ -640,6 +673,31 @@ mod tests {
         let pill = find("glass-pill").unwrap();
         let p = render(BASE, pill, false);
         assert_eq!(with_dock_pins(&p, pill, &pins), p);
+    }
+
+    #[test]
+    fn islands_tray_drawer_is_detached_and_keeps_the_pins() {
+        let p = find("islands").unwrap();
+        let config = "[widget.tray]\ntype = \"tray\"\npinned = [\"discord\", \"steam\"]\n";
+        let state = "";
+        let out = render(config, p, false);
+        let out = with_tray_pins(&out, p, tray_pins(config, state).as_deref());
+        let t: toml::Table = out.parse().unwrap();
+        let tray = &t["widget"]["isl-tray"];
+        assert_eq!(tray["detached_panel"].as_bool(), Some(true));
+        let got: Vec<&str> = tray["pinned"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
+        assert_eq!(got, ["discord", "steam"]);
+        // the shared tray is left alone, and the island uses its own
+        assert!(t["widget"]["tray"].get("detached_panel").is_none());
+        assert!(out.contains("\"isl-tray\""));
+        // pins changed in Noctalia's state file win
+        let state = "[widget.tray]\npinned = [\"steam\"]\n";
+        let out2 = with_tray_pins(&render(config, p, false), p, tray_pins(config, state).as_deref());
+        assert!(out2.contains("pinned = [\"steam\"]"));
+        // another preset (no tray of its own) is unchanged
+        let g = find("glass-pill").unwrap();
+        let r = render(config, g, false);
+        assert_eq!(with_tray_pins(&r, g, Some(&["x".to_string()])), r);
     }
 
     #[test]

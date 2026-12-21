@@ -54,14 +54,52 @@ pub struct Cfg {
     pub card_style: String,
     /// the card's box: centre and size (design units)
     pub card_box: [f64; 4],
+    /// the second card (`card.rs` `draw2`): "" none, "sound" (Resonance: the output and its
+    /// volume), "storage" (Vantage: the drives and the network), "day" (Script: the day line).
+    /// Settings › "Second card" can hide it.
+    pub card2: String,
+    pub card2_style: String,
+    pub card2_box: [f64; 4],
+    /// the second card's colour ("#7FD0E0"); None = the album colour / the theme's accent
+    pub card2_tint: Option<[f64; 3]>,
 }
 
 impl Cfg {
+    /// Nothing drawn: the base of the "plain" style and of the others' second-card fields.
+    fn none() -> Cfg {
+        Cfg {
+            aura: false,
+            title: false,
+            lines: 0,
+            y: 1290.0,
+            cx: 1280.0,
+            width: 1400.0,
+            amplitude: 90.0,
+            clock: false,
+            clock_y: 690.0,
+            bars: false,
+            card: String::new(),
+            card_style: "calm".into(),
+            card_box: [220.0, 1120.0, 380.0, 340.0],
+            card2: String::new(),
+            card2_style: String::new(),
+            card2_box: [2340.0, 1120.0, 380.0, 340.0],
+            card2_tint: None,
+        }
+    }
+
+    /// Does anything of this visual move with the sound (and so need the audio capture)?
+    pub fn uses_sound(&self) -> bool {
+        self.aura || self.title || self.bars || self.lines > 0 || self.clock
+    }
+
     fn style(style: &str) -> Option<Cfg> {
         match style {
-            "music" => Some(Cfg { aura: true, title: true, lines: 7, y: 1290.0, cx: 1280.0, width: 1840.0, amplitude: 115.0, clock: true, clock_y: 690.0, bars: false, card: String::new(), card_style: "eq".into(), card_box: [300.0, 1050.0, 480.0, 300.0] }),
-            "silk" => Some(Cfg { aura: false, title: false, lines: 5, y: 1290.0, cx: 1280.0, width: 1400.0, amplitude: 90.0, clock: false, clock_y: 690.0, bars: false, card: String::new(), card_style: "calm".into(), card_box: [220.0, 1120.0, 380.0, 340.0] }),
-            "bars" => Some(Cfg { aura: false, title: false, lines: 1, y: 1290.0, cx: 1280.0, width: 1000.0, amplitude: 170.0, clock: false, clock_y: 690.0, bars: true, card: String::new(), card_style: "calm".into(), card_box: [220.0, 1120.0, 380.0, 340.0] }),
+            "music" => Some(Cfg { aura: true, title: true, lines: 7, y: 1290.0, cx: 1280.0, width: 1840.0, amplitude: 115.0, clock: true, clock_y: 690.0, bars: false, card: String::new(), card_style: "eq".into(), card_box: [300.0, 1050.0, 480.0, 300.0], ..Cfg::none() }),
+            "silk" => Some(Cfg { aura: false, title: false, lines: 5, y: 1290.0, cx: 1280.0, width: 1400.0, amplitude: 90.0, clock: false, clock_y: 690.0, bars: false, card: String::new(), card_style: "calm".into(), card_box: [220.0, 1120.0, 380.0, 340.0], ..Cfg::none() }),
+            "bars" => Some(Cfg { aura: false, title: false, lines: 1, y: 1290.0, cx: 1280.0, width: 1000.0, amplitude: 170.0, clock: false, clock_y: 690.0, bars: true, card: String::new(), card_style: "calm".into(), card_box: [220.0, 1120.0, 380.0, 340.0], ..Cfg::none() }),
+            // only the cards (Vantage, Script): no clock, aura, title or lines, and no sound capture
+            "plain" | "none" => Some(Cfg::none()),
             _ => None,
         }
     }
@@ -90,9 +128,25 @@ impl Cfg {
         for (i, k) in ["card_cx", "card_cy", "card_w", "card_h"].iter().enumerate() {
             if let Some(x) = num(k) { c.card_box[i] = x; }
         }
+        if let Some(x) = text("card2") { c.card2 = x; }
+        if let Some(x) = text("card2_style") { c.card2_style = x; }
+        for (i, k) in ["card2_cx", "card2_cy", "card2_w", "card2_h"].iter().enumerate() {
+            if let Some(x) = num(k) { c.card2_box[i] = x; }
+        }
+        if let Some(x) = text("card2_color").and_then(|h| hex_rgb(&h)) { c.card2_tint = Some(x); }
         Some(c)
     }
 }
+/// "#7FD0E0" → [0.5, 0.82, 0.88]
+fn hex_rgb(h: &str) -> Option<[f64; 3]> {
+    let h = h.trim().trim_start_matches('#');
+    if h.len() != 6 {
+        return None;
+    }
+    let c = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok().map(|v| v as f64 / 255.0);
+    Some([c(0)?, c(2)?, c(4)?])
+}
+
 const SNAP_US: i64 = 90_000;
 const AURA_PX: u32 = 256;
 
@@ -154,6 +208,30 @@ fn sample_stats() -> crate::sysstat::Stats {
     static S: std::sync::Mutex<Option<crate::sysstat::Sampler>> = std::sync::Mutex::new(None);
     let mut g = S.lock().unwrap_or_else(|e| e.into_inner());
     g.get_or_insert_with(Default::default).sample()
+}
+
+/// What the second card shows, sampled with the system (off the UI thread).
+enum Extra {
+    Sound(Option<crate::sound::Output>),
+    Storage(Vec<crate::sysstat::Disk>, crate::sysstat::Net),
+    Nothing,
+}
+
+fn sample_extra(kind: &str) -> Extra {
+    match kind {
+        "sound" if demo() => Extra::Sound(Some(crate::sound::demo())),
+        "sound" => Extra::Sound(crate::sound::sample()),
+        "storage" if demo() => {
+            let (d, n) = crate::sysstat::demo_disks();
+            Extra::Storage(d, n)
+        }
+        "storage" => {
+            static N: std::sync::Mutex<Option<crate::sysstat::NetSampler>> = std::sync::Mutex::new(None);
+            let net = N.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).sample();
+            Extra::Storage(crate::sysstat::disks(), net)
+        }
+        _ => Extra::Nothing,
+    }
 }
 
 /// Test signal for screenshots without playing sound: a slow, music-like spectrum.
@@ -348,7 +426,9 @@ impl Visual {
             let mut st = self.imp().st.borrow_mut();
             st.card.np = np;
             st.card.np_at = glib::monotonic_time();
-            st.card.choice = crate::settings::load().side_card;
+            let set = crate::settings::load();
+            st.card.choice = set.side_card;
+            st.card.choice2 = set.second_card;
             // nothing animates while idle: go straight to the card that should show
             if !st.ticking {
                 let want = st.cfg.as_ref().is_some_and(|c| st.card.music_wanted(&crate::card::mode(&c.card, &st.card.choice)));
@@ -384,11 +464,21 @@ impl Visual {
     /// The current layout has a side card on screen.
     fn card_shown(&self) -> bool {
         let st = self.imp().st.borrow();
-        st.cfg.as_ref().is_some_and(|c| !crate::card::mode(&c.card, &st.card.choice).is_empty())
+        st.cfg.as_ref().is_some_and(|c| !crate::card::mode(&c.card, &st.card.choice).is_empty() || !self.card2_kind().is_empty())
+    }
+
+    /// The second card on screen now ("" none).
+    fn card2_kind(&self) -> String {
+        let st = self.imp().st.try_borrow();
+        let Ok(st) = st else { return String::new() };
+        st.cfg.as_ref().map(|c| crate::card::mode2(&c.card2, &st.card.choice2)).unwrap_or_default()
     }
 
     fn set_active(&self, on: bool) {
         let imp = self.imp();
+        // a visual of cards only (Vantage, Script) has nothing that moves with the sound: no
+        // capture, no frame clock
+        let on = on && imp.st.borrow().cfg.as_ref().is_some_and(|c| c.uses_sound());
         if on && imp.audio.borrow().is_none() && !demo() {
             imp.audio.replace(Some(audio::subscribe()));
         }
@@ -612,6 +702,27 @@ impl Visual {
                 },
             );
         }
+        // ── the second card (card.rs draw2): drawn while idle too
+        let kind2 = st.cfg.as_ref().map(|c| crate::card::mode2(&c.card2, &st.card.choice2)).unwrap_or_default();
+        if let Some(cfg) = st.cfg.clone().filter(|_| !kind2.is_empty()) {
+            let (w, h) = (self.width() as f64, self.height() as f64);
+            let (sx, sy) = (w / 2560.0, h / 1440.0);
+            let [cx, cy, cw, ch] = cfg.card2_box;
+            let style = if cfg.card2_style.is_empty() { cfg.card_style.clone() } else { cfg.card2_style.clone() };
+            let color = cfg.card2_tint.unwrap_or(st.color);
+            crate::card::draw2(
+                snap,
+                crate::card::Frame2 {
+                    widget: self.upcast_ref(),
+                    st: &mut st.card,
+                    kind: &kind2,
+                    style: &style,
+                    rect: [(cx - cw / 2.0) * sx, (cy - ch / 2.0) * sy, cw * sy, ch * sy],
+                    s: sy,
+                    color,
+                },
+            );
+        }
         if st.level <= 0.001 {
             return;
         }
@@ -717,7 +828,7 @@ impl Visual {
         }
         // ── silk ridgeline
         let n = st.bands.len();
-        if n < 4 {
+        if n < 4 || cfg.lines == 0 {
             return;
         }
         let [r, g, b] = st.color;
@@ -885,10 +996,19 @@ fn show(app: &gtk::Application, cfg: Cfg) {
                 return glib::ControlFlow::Continue;
             }
             let v2 = view.downgrade();
+            let kind2 = view.card2_kind();
             glib::spawn_future_local(async move {
-                let Ok(stats) = gio::spawn_blocking(sample_stats).await else { return };
+                let Ok((stats, extra)) = gio::spawn_blocking(move || (sample_stats(), sample_extra(&kind2))).await else { return };
                 let Some(view) = v2.upgrade() else { return };
-                view.imp().st.borrow_mut().card.stats = stats;
+                {
+                    let mut st = view.imp().st.borrow_mut();
+                    st.card.stats = stats;
+                    match extra {
+                        Extra::Sound(o) => st.card.sound = o,
+                        Extra::Storage(d, n) => (st.card.disks, st.card.net) = (d, n),
+                        Extra::Nothing => {}
+                    }
+                }
                 view.queue_draw();
             });
             glib::ControlFlow::Continue
@@ -1031,6 +1151,8 @@ pub fn render(id: &str, w: i32, h: i32, wall: PathBuf, out: PathBuf, what: &str)
             (st.color, st.color_from, st.color_to, st.color_mix) = (c, c, c, 1.0);
             st.cfg = Some(cfg.clone());
             st.card.stats = crate::sysstat::demo();
+            st.card.sound = Some(crate::sound::demo());
+            (st.card.disks, st.card.net) = crate::sysstat::demo_disks();
         }
         if let Some((px, bw, bh)) = crate::stage::blurred(&wall) {
             let tex: gdk::Texture =

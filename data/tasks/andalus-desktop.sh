@@ -142,7 +142,8 @@ else
   for p in "$S"/.local/share/andalus-desktop/bar-overlays/*.png; do sync_file "$p" "$DATA_HOME/andalus-desktop/bar-overlays/$(basename "$p")"; done
 fi
 
-# 5. display fonts of the layouts (Smooch, SIL OFL) + no synthetic bold on thin/script faces
+# 5. display fonts of the layouts (SIL OFL: Smooch, FN Octahedron, Poppins, Outfit, Kitab; their plugins
+#    only register them inside Noctalia at run time) + no synthetic bold on thin/script faces
 fonts_changed=$CHANGED; CHANGED=0
 fc_conf=61-andalus-display-fonts.conf
 if [ $PKG = 1 ]; then

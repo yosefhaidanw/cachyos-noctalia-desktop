@@ -83,6 +83,9 @@ pub struct Settings {
     /// the side card of the layouts that have one (Horizon, Resonance; card.rs): "" = each
     /// layout's own, "system", "music" (music when it plays, else the system), "none"
     pub side_card: String,
+    /// the second card of the layouts that have one (Resonance: sound, Vantage: storage and
+    /// network, Script: the day line; card.rs `draw2`): "" = each layout's own, "none"
+    pub second_card: String,
 }
 
 impl Default for Settings {
@@ -96,6 +99,7 @@ impl Default for Settings {
             wallpapers: String::new(),
             taskbar: Taskbar::default(),
             side_card: String::new(),
+            second_card: String::new(),
         }
     }
 }

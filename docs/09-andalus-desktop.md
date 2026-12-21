@@ -171,11 +171,11 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | id | Name | Widgets |
 |---|---|---|
 | `clean` | Canvas (default) | No widgets: just the wallpaper. |
-| `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins). A symmetric bottom row with both cards in the corners (as in Vantage): the **side card** (left, see *Side card* below; up to 0.7.0 a media-player widget that also showed videos), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
-| `lockscreen` | Vantage | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar in the bottom-right corner and the media card mirrored in the bottom-left one (same size, hidden when nothing plays). |
-| `clearclock` | Script | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Media player bottom-centre. |
+| `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins; both fonts installed with Andalus Studio, see *Display fonts* below). A symmetric bottom row with both cards in the corners (as in Vantage): the **side card** (left, see *Side card* below; up to 0.7.0 a media-player widget that also showed videos), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
+| `lockscreen` | Vantage | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar in the bottom-right corner and, mirrored in the bottom-left one (same size and glass), the **storage card** drawn by Andalus Studio (`visual = { style = "plain", card2 = "storage", … }`, see *Second card*): the drives and the network. Up to 0.7.3 a media card stood there, which also showed YouTube videos. |
+| `clearclock` | Script | Plugin `nirusaki/clearclock`: a huge Outfit clock with a hand-written weekday (Smooch) across it in teal `#7FD0E0`, and a spaced date. Under it the **day line** drawn by Andalus Studio (`card2 = "day"`, see *Second card*): a hand-written greeting in the same Smooch and teal, the day as a line from midnight to midnight, the week and day of the year and what is left of today. Up to 0.7.3 a media player stood at the bottom. |
 | `stretched` | Signature | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
-| `music` | Resonance | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. A **side card** bottom left (*Side card* below): the system at a glance, the song while music plays (then the centred title is left out). No plugins. |
+| `music` | Resonance | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. A **side card** bottom left (*Side card* below): the system at a glance, the song while music plays (then the centred title is left out); mirrored bottom right, the **sound card** (*Second card*). Both sit a little lower than up to 0.7.3. No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
 | `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. Plugin `yahya637/process-monitor` (top apps by CPU/RAM/GPU). |
 
@@ -246,7 +246,7 @@ What the package installs:
 | `/usr/lib/systemd/user/andalus-desktop.service` | the resident instance (`--daemon`) |
 | `/usr/share/andalus-studio/layouts.toml` | the eight layouts |
 | `/usr/share/andalus-studio/overlays/`, `bar-overlays/` | the preview layers of the layouts and taskbars |
-| `/usr/share/fonts/andalus-studio/Smooch-Regular.ttf` | the Signature layout's script font (licence in `/usr/share/licenses/andalus-studio/`) |
+| `/usr/share/fonts/andalus-studio/` | the layouts' display fonts (SIL OFL 1.1, licences in `/usr/share/licenses/andalus-studio/`): Smooch (Signature, Script), FN Octahedron and Poppins (Horizon), Outfit (Script), Kitab (Quran) |
 | `/usr/share/fontconfig/conf.avail/61-andalus-display-fonts.conf` | no synthetic bold on the layouts' thin faces (enabled through `conf.default`) |
 | `/usr/share/icons/hicolor/…/andalus-desktop.svg` | the icon (scalable, 16/24/32 px, symbolic) |
 
@@ -269,7 +269,7 @@ win. To edit the layouts, copy the package's `layouts.toml` there.
 | `scripts/capture-layout-previews.py` | — | re-creates the overlays and the docs images (`--bars`: the taskbar ones) |
 | `scripts/install-andalus-desktop.sh` | — | builds and installs everything above, fits the layouts to the primary output, enables every plugin once, indexes wallpapers, applies `clean` |
 | `scripts/apply-shortcuts.py` | — | binds Win+Alt+W / Win+Alt+L / Win+Alt+B, unbinds Noctalia's wallpaper launcher, clears the conflicting KDE action |
-| `dotfiles/.local/share/fonts/andalus/` | `~/.local/share/fonts/andalus/` | Smooch (SIL OFL 1.1, with its licence), the Stretched clock |
+| `dotfiles/.local/share/fonts/andalus/` | `~/.local/share/fonts/andalus/` | the layouts' display fonts (SIL OFL 1.1, each with its licence): Smooch, FN Octahedron, Poppins, Outfit, Kitab |
 | `dotfiles/.config/fontconfig/conf.d/61-andalus-display-fonts.conf` | `~/.config/fontconfig/conf.d/` | Noctalia's clock always asks for bold; this keeps Smooch and the thin faces of Noto Serif Display, Fira Sans Compressed and Inter Display from being synthetically thickened |
 | `dotfiles/.local/share/plasma/shells/org.kde.plasma.desktop.andalus/` | `~/.local/share/plasma/shells/` | the Andalus lock screen (see below) |
 | `dotfiles/.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf` | `~/.config/systemd/user/plasma-kwin_wayland.service.d/` | selects it for the screen locker only |
@@ -497,6 +497,50 @@ song. Settings › General › *Side card on Horizon and Resonance*: as the layo
 the song / the system only / nothing (`settings.json` `side_card`). While idle the card is redrawn
 every 2 s (the rest of the surface stays still).
 
+**Second card** (`card.rs` `draw2`, `sound.rs`, `sysstat.rs`; added after 0.7.3). Three layouts get a
+second element drawn on the same surface, in the same glass and type, where it balances the first
+(`visual = { …, card2 = "…", card2_style, card2_cx, card2_cy, card2_w, card2_h, card2_color }`).
+A media player used to stand in two of these places; it also showed YouTube videos, and it was
+empty most of the time. Each one now shows something that is always there and works offline:
+
+- **Sound** (Resonance, bottom right, the mirror of the side card): where the sound goes and how
+  loud. The default output's short name in the serif italic of the track title ("Studio
+  Headphones"), how it is connected (USB, Bluetooth, HDMI, built-in) and, while the device is open, the
+  format it runs at (`OUTPUT · 48 kHz · 24-BIT`); a wedge of 24 rising bars lit up to the volume in
+  the album colour (grey when muted); the volume and the microphone (`OFF` when muted). Read with
+  `wpctl get-volume` / `wpctl inspect` and `/proc/asound/card*/pcm*p/sub0/hw_params`; nothing is
+  changed. A music layout is where the output matters: which headset, how loud, is the mic open.
+- **Storage** (Vantage, bottom left, the mirror of the calendar): the pills above show the load,
+  the card shows what they do not: each drive (one per device, `/` = System, `/home` = Home, else
+  the mount's name, at most 3, no EFI/snaps) with used / size and a meter that turns warm above
+  90 %, and the network the default route goes through (Wi-Fi / Ethernet / offline) with its
+  download and upload rate. `statvfs`, `/proc/mounts`, `/proc/net/route`, `/proc/net/dev`.
+- **The day** (Script, under the clock, frameless): the layout is a typographic one (a hand-written
+  weekday across a bold clock), so its addition is written too: a greeting in the same Smooch
+  and teal (`Good morning` 5-11 h, `Good afternoon` 12-16 h, `Good evening` 17-21 h, else
+  `Good night`), the day as a fine line from midnight to midnight with hour ticks (06, 12, 18), the
+  hours gone inked in the teal and a dot at now, and under it `WEEK 52 · DAY 356 OF 365` and
+  `7 H 12 MIN LEFT TODAY`.
+
+Layouts with only cards (`style = "plain"`) draw no clock, aura or lines and never capture sound.
+Settings › General › *Second card on Resonance, Vantage and Script*: as the layout does / nothing
+(`settings.json` `second_card`).
+
+**Display fonts** (fixed after 0.7.3). Horizon's weekday is FN Octahedron and its date and time
+Poppins, Script's clock Outfit, Quran's ayah Kitab: fonts that come inside their Noctalia plugins,
+which register them in Noctalia's own process at run time (`noctalia.loadFont`, fontconfig
+"application fonts"); nothing else on the system knows these families. When that registration
+is gone, the plugin asks for "FN OCTAHEDRON" by name and fontconfig falls back to the generic
+sans-serif: with Andalus Center's Arabic font rule (`55-andalus-arabic.conf`, Noto Naskh Arabic
+first for sans-serif) and a new interface font (Noctalia's live font swap rebuilds its font
+cache) this showed after the font settings arrived: the user's running Noctalia showed Horizon
+with neither Octahedron nor Poppins open, the weekday in a plain face. (A headless session did not
+lose them, so the exact trigger is not certain.) The fix does not depend on the trigger: Andalus
+Studio now installs these fonts (`/usr/share/fonts/andalus-studio/`, or
+`~/.local/share/fonts/andalus/` from the repository), so the families resolve by name whatever
+happens to the plugin's registration and whatever the global font settings are. A running Noctalia
+picks them up at its next start (log out and in once).
+
 The desktop's own text is always English, left to right, with Western digits: the side card, the
 Resonance clock and its date (`MONDAY · 21 DECEMBER` from fixed English names, not the session's
 `LC_TIME`). Andalus Center's language only changes the app windows (0.7.2 showed the card in
@@ -533,7 +577,7 @@ forwarded to the resident process and toggles it.
 | Preset | Look |
 |---|---|
 | **Glass Pill** | the default: a floating glass pill at the bottom, capsules grouped by role (launcher + wallpapers + CPU · media · apps · tray · keyboard/network/bluetooth/volume · clock · control center); hides until the pointer reaches the edge |
-| **Islands** | an invisible 44 px bar along the bottom (up to 0.7.0: the top) holding content-sized glass islands: tools and performance (launcher, wallpapers, CPU, media) · apps · status (tray, keyboard, network, bluetooth, volume, notifications) · an accent pill with the clock and control center. Clicks between the islands reach the windows below |
+| **Islands** | an invisible 44 px bar along the bottom (up to 0.7.0: the top) holding content-sized glass islands: tools and performance (launcher, wallpapers, CPU, media) · apps · status (tray, keyboard, network, bluetooth, volume, notifications) · an accent pill with the clock and control center. Clicks between the islands reach the windows below. The tray's drawer (the apps running in the background) opens as a floating island of its own (see below) |
 | **Centered** | Windows 11: a flat full-width 48 px bar at the bottom; CPU + media on the left, start + apps in the middle, two-line clock on the right |
 | **Cupertino** | macOS: a 32 px translucent menu bar on top (start, the focused app, status, clock) and Noctalia's magnifying dock at the bottom, always shown, with your pinned apps and the open ones (dots under running apps) |
 | **Minimal** | a 30 px solid strip on top: workspaces, the time, a few status icons |
@@ -559,6 +603,17 @@ supports (its `bar` schema):
 | Background: solid / 85 / 70 / 50 % | `background_opacity` (Islands keeps its invisible bar) |
 | Screens: every screen / the main screen only | `[bar.<name>.monitor."<connector>"] enabled = false` |
 | Side Rail edge: left (default) / right (only the Side Rail style; a Position choice wins) | `position` of `[bar.rail]` |
+
+**Islands' tray drawer** (fixed after 0.7.3). Noctalia's tray drawer is by default *attached*: a
+panel that grows out of the bar's edge, in the bar's colour, with flared corners where it meets the
+bar. On Islands the bar itself is invisible, so the drawer showed as a tab in another colour
+(the panel colour, not the islands' `surface_container`), flat and cut off where it met the
+invisible bar, next to the island it belongs to. The preset now has its own tray widget
+(`[widget.isl-tray]`, `type = "tray"`) with `detached_panel = true` (a floating, rounded,
+bordered panel above the button, in the same glass as the islands), 4 columns and 24 px icons;
+the shared `[widget.tray]` of the other styles is untouched. Noctalia keeps pins per tray widget,
+so applying Islands copies the apps pinned on the shared tray (Noctalia's state file first, then
+the config) into it; pins made on the island's tray are saved by Noctalia and win.
 
 **Cupertino's dock** (fixed after 0.7.0). It did not show reliably and never showed pinned apps:
 
