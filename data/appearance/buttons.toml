@@ -1398,6 +1398,9 @@ file = "klassy/klassyrc"
 group = "TitleBarSpacing"
 key = "TitleBarBottomMargin"
 value = "4"
+[[tweak.action]]
+type = "task"
+script = "gtk-buttons-height.sh"
 
 [[tweak]]
 id = "look-titlebar-normal"
@@ -1422,6 +1425,9 @@ file = "klassy/klassyrc"
 group = "TitleBarSpacing"
 key = "TitleBarBottomMargin"
 value = "7"
+[[tweak.action]]
+type = "task"
+script = "gtk-buttons-height.sh"
 
 [[tweak]]
 id = "look-titlebar-tall"
@@ -1446,3 +1452,6 @@ file = "klassy/klassyrc"
 group = "TitleBarSpacing"
 key = "TitleBarBottomMargin"
 value = "10"
+[[tweak.action]]
+type = "task"
+script = "gtk-buttons-height.sh"
