@@ -22,7 +22,7 @@ const GROUPS: &[(&str, &str)] = &[
     ("performance", "power-profile-performance"),
     ("gaming", "input-gaming"),
     ("security", "security-high"),
-    ("hardware", "video-display"),
+    ("hardware", "cpu"),
     ("desktop", "preferences-desktop-appearance"),
     ("input", "input-keyboard"),
     ("browser", "web-browser"),

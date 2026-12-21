@@ -35,7 +35,7 @@ pub const CENTER: &[(&str, &str)] = &[
     ("tweaks", "studio-preferences-system-symbolic"),
     ("center-look", "studio-preferences-desktop-appearance-symbolic"),
     ("history", "studio-document-open-recent-symbolic"),
-    ("profiles", "studio-x-office-address-book-symbolic"),
+    ("profiles", "studio-profile-symbolic"),
     ("eac", "studio-input-gaming-symbolic"),
 ];
 

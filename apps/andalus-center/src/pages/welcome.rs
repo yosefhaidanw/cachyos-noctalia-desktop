@@ -102,7 +102,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     body.append(&sep);
     let points = gtk::Box::new(gtk::Orientation::Horizontal, 24);
     points.set_homogeneous(true);
-    points.append(&point("studio-package-x-generic-symbolic", tr("welcome.t1"), tr("welcome.t1d")));
+    points.append(&point("studio-tools-symbolic", tr("welcome.t1"), tr("welcome.t1d")));
     points.append(&point("studio-view-list-bullet-symbolic", tr("welcome.t2"), tr("welcome.t2d")));
     points.append(&point("studio-edit-undo-symbolic", tr("welcome.t3"), tr("welcome.t3d")));
     body.append(&points);

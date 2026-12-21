@@ -53,14 +53,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 
         let h = widgets::group(tr("pre.hardware"), "");
         let cpu = widgets::property_row(tr("pre.cpu"), &ctx.hw.cpu);
-        cpu.add_prefix(&widgets::sym("studio-computer-symbolic"));
+        cpu.add_prefix(&widgets::sym("studio-cpu-symbolic"));
         h.add(&cpu);
         let mem = widgets::property_row(tr("pre.memory"), &format!("{:.1} GiB", ctx.hw.memory_gb));
         mem.add_prefix(&widgets::sym("studio-drive-harddisk-symbolic"));
         h.add(&mem);
         for gpu in &ctx.hw.gpus {
             let r = widgets::property_row(tr("pre.graphics"), gpu);
-            r.add_prefix(&widgets::sym("studio-video-display-symbolic"));
+            r.add_prefix(&widgets::sym("studio-gpu-symbolic"));
             h.add(&r);
         }
         let pk = widgets::property_row(tr("pre.packages"), &trf("pre.packages_d", &[&ctx.sys.packages.len(), &ctx.sys.packages.values().filter(|p| p.explicit).count(), &ctx.sys.flatpaks.len()]));
