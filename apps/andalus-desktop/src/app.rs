@@ -233,7 +233,7 @@ impl Ui {
         let logo = gtk::Image::from_icon_name("andalus-desktop");
         logo.set_pixel_size(28);
         let word = gtk::Label::new(Some("Andalus"));
-        let studio = gtk::Label::new(Some("DESKTOP"));
+        let studio = gtk::Label::new(Some("STUDIO"));
         studio.add_css_class("studio");
         brand.append(&logo);
         brand.append(&word);
