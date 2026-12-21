@@ -582,7 +582,7 @@ script = "win11-icons.sh"
 [[tweak]]
 id = "icon-overrides"
 name = "App icon overrides"
-description = "Windows 11 Explorer icon for Thunar, plus Discord and btop icons, on top of the klassy-dark icon theme."
+description = "Windows 11 Explorer icon for Thunar, plus a btop icon, on top of the klassy-dark icon theme."
 category = "desktop"
 risk = ["desktop", "file"]
 when_installed = ["klassy"]
@@ -590,6 +590,29 @@ requires_apps = ["klassy", "icons-win11"]
 [[tweak.action]]
 type = "task"
 script = "icon-overrides.sh"
+
+[[tweak]]
+id = "brand-app-icons"
+name = "Current WhatsApp, Discord and Teams icons"
+description = "Today's icons for WhatsApp (the Brave app), Discord and Microsoft Teams (teams-for-linux) in the launcher and the taskbar, instead of the old Win11 ones and Teams' \"T with a penguin\"."
+category = "desktop"
+risk = ["desktop", "file"]
+notes = "The WhatsApp mark is downloaded when applied (Simple Icons, CC0, pinned version and sha256) and drawn into your home only; WhatsApp, Discord and Teams are trademarks of their owners. Teams uses the Fluent icon theme's icon (GPL-3.0), Discord its own package's icon. Restart Noctalia or log out to see them everywhere."
+[[tweak.action]]
+type = "task"
+script = "brand-icons.sh"
+
+[[tweak]]
+id = "thunar-explorer"
+name = "Thunar like File Explorer"
+description = "Thunar looks and works like the Windows 11 File Explorer: details view, back/forward/up/refresh with the address bar and search, Quick access folders, This PC and Network in the side pane, Copy as path (Ctrl+Shift+C), flat Win11-style look."
+category = "desktop"
+risk = ["desktop", "file"]
+when_installed = ["thunar"]
+notes = "Only the look and habits change; Thunar stays as fast as it is (folders no longer count their items, thumbnails only for local files up to 256 MB, no fade-in animations). Close every Thunar window to see the new look. Undo puts every setting, bookmark, action and file back."
+[[tweak.action]]
+type = "task"
+script = "thunar-explorer.sh"
 
 [[tweak]]
 id = "windows-shortcuts"
