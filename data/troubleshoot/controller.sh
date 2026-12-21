@@ -23,7 +23,10 @@ case "${1:-check}" in
             say info pad_none
         fi
         rules=$(ls /usr/lib/udev/rules.d/ /etc/udev/rules.d/ 2>/dev/null)
-        if echo "$rules" | grep -q 'steam-input'; then say ok pad_rules_ok; else say warn pad_rules_missing; fi
+        # the rules matter once there is a pad or Steam; otherwise saying so is only noise
+        if echo "$rules" | grep -q 'steam-input'; then say ok pad_rules_ok
+        elif [ -n "$pads" ] || [ -n "$(steam_kinds)" ]; then say warn pad_rules_missing
+        fi
         echo "\$ ls udev rules"; echo "$rules" | grep -iE 'steam|game|controller|sony|nintendo|8bitdo|xbox|hid' 
         # Xbox wireless adapter: the xone driver
         if usb_has 045e:02e6 || usb_has 045e:02fe || usb_has 045e:02f9 || usb_has 045e:091e; then
@@ -35,7 +38,6 @@ case "${1:-check}" in
             say warn pad_no_uinput
             offer reload
         fi
-        [ -n "$pads" ] || offer reload
         [ -e /dev/uinput ] && offer reload
         ;;
     reload)
