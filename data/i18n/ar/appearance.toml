@@ -434,7 +434,7 @@ description = "تنساب النوافذ إلى شريط المهام كالما
 
 [tweak.look-minimize-squash]
 name = "الانكماش"
-description = "تنكمش النوافذ إلى شريط المهام (افتراضي Plasma)."
+description = "تنكمش النوافذ إلى شريط المهام."
 
 [look_preset.andalus]
 name = "أندلس"
@@ -457,6 +457,62 @@ name = "الإبقاء على الحالي"
 description = "لا تغيّر شيئًا في المظهر."
 
 # --- login screen, splash screen, boot splash (data/appearance/login.toml) ---
+
+[look_section.switcher]
+name = "مبدّل النوافذ (Alt+Tab)"
+description = "كيف يعرض Alt+Tab نوافذك المفتوحة."
+
+[look_choice.window-switcher]
+name = "شكل المبدّل"
+description = "الصورة التي يعرضها Alt+Tab ما دمت تضغط Alt."
+
+[tweak.look-switcher-grid]
+name = "شبكة مصغّرات"
+description = "صور حيّة للنوافذ في شبكة، كما في ويندوز."
+
+[tweak.look-switcher-icons]
+name = "أيقونات كبيرة"
+description = "أيقونات التطبيقات في صف واسمها تحتها، كما في macOS."
+
+[tweak.look-switcher-compact]
+name = "قائمة مدمجة"
+description = "قائمة صغيرة من الأيقونات والعناوين؛ الأخفّ."
+
+[tweak.look-switcher-sidebar]
+name = "شريط جانبي"
+description = "قائمة على جانب الشاشة، والنافذة نفسها تظهر بجانبها."
+
+[tweak.look-switcher-cover]
+name = "دوّارة ثلاثية الأبعاد"
+description = "تدور النوافذ على دوّارة ثلاثية الأبعاد؛ أثقل قليلًا على الرسوميات."
+
+[tweak.look-switcher-flip]
+name = "رزمة بطاقات"
+description = "رزمة نوافذ ثلاثية الأبعاد تقلّبها؛ أثقل قليلًا على الرسوميات."
+
+[look_choice.switcher-windows]
+name = "النوافذ المعروضة"
+description = "أيّ النوافذ يمرّ عليها Alt+Tab."
+
+[tweak.look-switcher-this-desktop]
+name = "هذا السطح فقط"
+description = "نوافذ سطح المكتب الافتراضي الذي أنت عليه فقط."
+
+[tweak.look-switcher-all-desktops]
+name = "كل الأسطح"
+description = "نوافذ كل أسطح المكتب الافتراضية؛ اختيار إحداها ينقلك إليها."
+
+[look_choice.switcher-highlight]
+name = "النافذة المحددة"
+description = "هل تتقدّم النافذة التي أنت عليها بينما تبهت البقية."
+
+[tweak.look-switcher-highlight-on]
+name = "تقديمها"
+description = "تظهر النافذة المحددة في مكانها وتبهت البقية."
+
+[tweak.look-switcher-highlight-off]
+name = "تركها كما هي"
+description = "تبقى النوافذ مكانها ويتغيّر المبدّل وحده. أخفّ قليلًا."
 
 [look_section.login]
 name = "شاشة الدخول والإقلاع"

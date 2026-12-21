@@ -27,6 +27,9 @@ picks = [
   "look-term-comfortable",
   "look-effects-andalus",
   "look-minimize-magiclamp",
+  "look-switcher-cover",
+  "look-switcher-this-desktop",
+  "look-switcher-highlight-on",
   "look-ghostty-noctalia",
   "look-login-match",
   "look-splash-breeze",
@@ -54,6 +57,9 @@ picks = [
   "look-gtk-adw-dark",
   "look-effects-plasma",
   "look-minimize-squash",
+  "look-switcher-grid",
+  "look-switcher-this-desktop",
+  "look-switcher-highlight-on",
 ]
 
 [[preset]]
@@ -81,6 +87,9 @@ picks = [
   "look-term-comfortable",
   "look-effects-andalus",
   "look-minimize-magiclamp",
+  "look-switcher-icons",
+  "look-switcher-this-desktop",
+  "look-switcher-highlight-off",
 ]
 
 [[preset]]
@@ -108,6 +117,9 @@ picks = [
   "look-term-tight",
   "look-effects-plasma",
   "look-minimize-squash",
+  "look-switcher-grid",
+  "look-switcher-this-desktop",
+  "look-switcher-highlight-on",
   "look-ghostty-default",
   "look-login-stock",
   "look-splash-breeze",

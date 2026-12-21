@@ -1,0 +1,227 @@
+# Desktop look: the window switcher (Alt+Tab). KWin's [TabBox] settings in kwinrc, reloaded at the
+# end of the run (KWin reconfigure, no logout). Plasma 6.8 ships six layouts: thumbnail_grid (KWin,
+# the default) and big_icons, compact, sidebar, coverswitch, flipswitch (kdeplasma-addons). The
+# Plasma 5 layouts (informative, text, thumbnails, present_windows) and the old Breeze look-and-feel
+# switcher are gone: KWin then falls back to the grid, so such a value reads as the grid (`stale`).
+# Every option writes its value into ~/.config/kwinrc: CachyOS's kdedefaults still name the
+# removed Breeze switcher, which an unset key would fall back to.
+
+[[section]]
+id = "switcher"
+name = "Window switcher (Alt+Tab)"
+description = "How Alt+Tab shows your open windows."
+order = 10
+icon = "studio-view-grid-symbolic"
+
+[[choice]]
+id = "window-switcher"
+section = "switcher"
+name = "Switcher style"
+description = "The picture Alt+Tab shows while you hold Alt."
+desktops = ["kde"]
+order = 1
+stale = ["org.kde.breeze.desktop", "informative", "text", "thumbnails", "present_windows"]
+
+[[tweak]]
+id = "look-switcher-grid"
+name = "Thumbnail grid"
+description = "Live pictures of the windows in a grid, like Windows."
+category = "look"
+choice = "window-switcher"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher", style = "grid" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "LayoutName"
+value = "thumbnail_grid"
+
+[[tweak]]
+id = "look-switcher-icons"
+name = "Large icons"
+description = "App icons in a row with the name below, like macOS."
+category = "look"
+choice = "window-switcher"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher", style = "icons" }
+[[tweak.action]]
+type = "packages"
+install = ["kdeplasma-addons"]
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "LayoutName"
+value = "big_icons"
+
+[[tweak]]
+id = "look-switcher-compact"
+name = "Compact list"
+description = "A small list of icons and titles; the lightest."
+category = "look"
+choice = "window-switcher"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher", style = "compact" }
+[[tweak.action]]
+type = "packages"
+install = ["kdeplasma-addons"]
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "LayoutName"
+value = "compact"
+
+[[tweak]]
+id = "look-switcher-sidebar"
+name = "Sidebar"
+description = "A list along the side of the screen; the window itself shows beside it."
+category = "look"
+choice = "window-switcher"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher", style = "sidebar" }
+[[tweak.action]]
+type = "packages"
+install = ["kdeplasma-addons"]
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "LayoutName"
+value = "sidebar"
+
+[[tweak]]
+id = "look-switcher-cover"
+name = "Cover switch"
+description = "Windows turn on a 3D carousel; a little heavier on graphics."
+category = "look"
+choice = "window-switcher"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher", style = "cover" }
+[[tweak.action]]
+type = "packages"
+install = ["kdeplasma-addons"]
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "LayoutName"
+value = "coverswitch"
+
+[[tweak]]
+id = "look-switcher-flip"
+name = "Flip switch"
+description = "A 3D stack of windows you flip through; a little heavier on graphics."
+category = "look"
+choice = "window-switcher"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher", style = "flip" }
+[[tweak.action]]
+type = "packages"
+install = ["kdeplasma-addons"]
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "LayoutName"
+value = "flipswitch"
+
+[[choice]]
+id = "switcher-windows"
+section = "switcher"
+name = "Windows listed"
+description = "Which windows Alt+Tab goes through."
+desktops = ["kde"]
+order = 2
+
+[[tweak]]
+id = "look-switcher-this-desktop"
+name = "This desktop"
+description = "Only the windows of the virtual desktop you are on."
+category = "look"
+choice = "switcher-windows"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher-scope", scope = "desktop" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "DesktopMode"
+value = "1"
+
+[[tweak]]
+id = "look-switcher-all-desktops"
+name = "All desktops"
+description = "The windows of every virtual desktop; picking one takes you there."
+category = "look"
+choice = "switcher-windows"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher-scope", scope = "all" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "DesktopMode"
+value = "0"
+
+[[choice]]
+id = "switcher-highlight"
+section = "switcher"
+name = "Selected window"
+description = "Whether the window you are on comes to the front while the others fade."
+desktops = ["kde"]
+order = 3
+
+[[tweak]]
+id = "look-switcher-highlight-on"
+name = "Bring to front"
+description = "The selected window shows in place; the others fade."
+category = "look"
+choice = "switcher-highlight"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher-highlight", on = "true" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "HighlightWindows"
+value = "true"
+
+[[tweak]]
+id = "look-switcher-highlight-off"
+name = "Leave as is"
+description = "The windows stay where they are; only the switcher changes. A little lighter."
+category = "look"
+choice = "switcher-highlight"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "switcher-highlight", on = "false" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "TabBox"
+key = "HighlightWindows"
+value = "false"

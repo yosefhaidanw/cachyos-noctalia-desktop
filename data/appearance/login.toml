@@ -6,7 +6,7 @@
 id = "login"
 name = "Login and start-up"
 description = "The login screen, the splash screen after logging in, and the boot animation."
-order = 10
+order = 11
 icon = "system-log-out-symbolic"
 
 # --- login screen (SDDM or Plasma Login Manager) -------------------------------------------------
