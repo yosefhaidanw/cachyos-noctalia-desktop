@@ -285,13 +285,18 @@ KWin supports `zwlr_layer_shell_v1`. The cards are drawn by one custom widget (`
   open.
 - **Colour tags** are computed in OKLab / OKLCh, where equal steps look equal and the hue does not
   drift with lightness (HSV tagged dark, cool shadows "blue": 401 of 639 wallpapers were blue).
-  The thumbnail is reduced to 96x54. Near-black and near-white pixels are ignored, and a pixel only
-  counts as coloured when its chroma is clearly above grey (so dark Nord / Catppuccin backgrounds
-  stay grey). Each coloured pixel votes for its hue bucket with weight (excess chroma)^1.7, so
-  vivid areas count more than large, barely tinted ones. The strongest bucket is the colour; a
-  second one needs half its weight and a quarter of all colour. Mostly grey pictures are "mono"
-  (muted ones get "mono" as well), and a neutral picture with a small vivid accent (a red sun) is
-  "mono" plus that colour. Index version 5: an older index is recomputed from its existing
+  The thumbnail is reduced to 96x54 and every pixel counts by the **area** it covers (vividness
+  only softens the weight), so a small saturated sun, logo or anime accent no longer outvotes a
+  large sky. Near-black and near-white pixels are ignored; a pixel counts as coloured in
+  proportion to its chroma above grey. Hue sectors follow how colours are named: dark wine is red
+  but light rose is pink, terracotta, rust, beige and sand are orange, dark yellow is olive (green)
+  or brown (orange), magenta is pink. The largest coloured area is the colour, a second one when it
+  is nearly as large; muted pictures also get "mono". Pictures with little coloured area are
+  "mono", plus an accent covering at least 6% of the picture, or plus a coherent warm/green tint
+  (a foggy forest, rocks in shade); a strong tint becomes the colour. Cool blue-violet tints never
+  count, so dark Nord / Catppuccin backgrounds and cool photo shadows stay grey. Checked against
+  hand labels of a 639-image library: wrong main colour in 16 images (2.5%), against 168 with index
+  version 4 and 49 with version 5. Index version 6: an older index is recomputed from its existing
   thumbnails (under a second for 639 images).
 
 **Applying a wallpaper.** The app runs `noctalia msg wallpaper-set <file>`. Noctalia (with

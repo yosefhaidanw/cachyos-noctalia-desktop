@@ -44,8 +44,9 @@ struct Index {
     version: u32,
     items: HashMap<String, Wallpaper>,
 }
-/// 5: colour tags computed in OKLCh (`classify`); older indexes are rebuilt.
-const INDEX_VERSION: u32 = 5;
+/// 6: colour tags by perceived area (`analyze`); older indexes are rebuilt (their thumbnails are
+/// kept, only the colours are recomputed).
+const INDEX_VERSION: u32 = 6;
 
 pub fn fnv1a(s: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -119,31 +120,39 @@ fn save_index(items: &[Wallpaper]) {
 
 // ───────────────────────────── colour tags
 //
-// Computed in OKLab/OKLCh (perceptual: equal steps look equal, hue does not drift with lightness),
-// on a 96x54 copy of the thumbnail:
-// - a pixel "has a colour" when its chroma is clearly above grey (`chroma_floor`); near-black and
-//   near-white pixels never do (their hue is noise: cool shadows used to make most photos "blue");
-// - each coloured pixel votes for its hue bucket with weight (excess chroma)^1.7, so vivid areas
-//   count more than large, barely tinted ones;
-// - the strongest bucket is the colour; a second one only when it is at least half as strong and a
-//   quarter of all colour; pictures that are mostly grey are "mono" (plus "mono" for muted ones);
-// - a neutral picture with a small, vivid accent (a red sun, a neon logo) is "mono" + that accent.
-// Checked by eye on a 640-image collection with per-colour contact sheets.
+// "The colour of a wallpaper" as a person would name it, computed in OKLab/OKLCh (perceptual: equal
+// steps look equal, hue does not drift with lightness) on a 96x54 copy of the thumbnail:
+// - every pixel weighs by the AREA it covers, not by how vivid it is: a small saturated sun, logo or
+//   anime accent must not outvote a large sky (chroma only softens the weight a little);
+// - a pixel counts as coloured in proportion to its chroma above grey (0.03 → 0.08); near-black and
+//   near-white pixels never do (their hue is noise);
+// - hue sectors follow how colours are named, not plain hue angles: dark wine/rose is red but light
+//   rose is pink, muted red-browns (terracotta, rust) and beige/sand are orange, dark yellow is olive
+//   (green) or brown (orange), magenta is pink;
+// - the largest coloured area is the colour; a second one when it is nearly as large (and at least
+//   8% of the picture); mostly coloured-but-muted pictures also get "mono";
+// - pictures with little coloured area are "mono", plus an accent covering at least 6% of the
+//   picture, or plus the colour of a coherent tint (a foggy green forest, brown rocks in shade);
+//   a strong, coherent warm/green tint makes the tint the colour. Cool tints (blue-violet) never
+//   count as a tint: dark theme backgrounds (Nord, Catppuccin, Tokyo Night) and cool photo shadows
+//   stay grey.
+// Tuned by eye on a 639-image collection against hand labels, with per-colour contact sheets.
 
 /// Start of each bucket's hue range in OKLCh degrees, in `COLORS` order; pink wraps past 360 to
-/// red's start. Reference hues: red 29, orange 71, gold 95, yellow 110, lime 142, cyan 195,
-/// blue 264, blue-violet 301, magenta 328, hot pink 352.
-const HUE_EDGES: [f32; 7] = [12.0, 45.0, 85.0, 118.0, 185.0, 285.0, 338.0];
-/// Share of coloured pixels under which a picture is "mono", and under which it is also "mono".
-const MONO_FRAC: f32 = 0.10;
-const MUTED_FRAC: f32 = 0.25;
-/// Accents on a neutral picture: minimum chroma and area.
-const ACCENT_C: f32 = 0.075;
-const ACCENT_FRAC: f32 = 0.01;
-
-fn hue_bucket(h: f32) -> usize {
-    (0..7).rev().find(|i| h >= HUE_EDGES[*i]).unwrap_or(6)
-}
+/// red's start. Reference hues: wine/rose 7, crimson 20, red 29, coral 40, brown 55, orange 70,
+/// gold 95, yellow 110, green 142, teal/cyan 195, blue 264, violet 301, magenta 328, hot pink 352.
+const HUE_EDGES: [f32; 7] = [15.0, 38.0, 90.0, 118.0, 190.0, 285.0, 318.0];
+const RED: usize = 0;
+const ORANGE: usize = 1;
+const YELLOW: usize = 2;
+const GREEN: usize = 3;
+const PINK: usize = 6;
+/// Share of coloured area under which a picture is "mono", and under which it is also "mono".
+const MONO_FRAC: f32 = 0.18;
+const MUTED_FRAC: f32 = 0.35;
+/// Accent on a mono picture, and second colour: minimum share of the picture.
+const ACCENT_FRAC: f32 = 0.06;
+const SECOND_FRAC: f32 = 0.08;
 
 /// sRGB (0..255) → OKLab (L 0..1, a, b).
 fn oklab(p: &[u8]) -> [f32; 3] {
@@ -162,70 +171,104 @@ fn oklab(p: &[u8]) -> [f32; 3] {
     ]
 }
 
-/// Chroma a pixel of lightness `l` needs to count as coloured (dark navy/purple-grey theme
-/// backgrounds such as Nord, Catppuccin or Tokyo Night stay grey).
-fn chroma_floor(l: f32) -> f32 {
-    0.034 + 0.012 * l
+/// Colour bucket (index into `COLORS`, never mono) of a colour with lightness `l`, chroma `c`
+/// and hue `h` (degrees).
+fn bucket(h: f32, l: f32, c: f32) -> usize {
+    let mut i = (0..7).rev().find(|i| h >= HUE_EDGES[*i]).unwrap_or(PINK);
+    if (h < HUE_EDGES[0] || h >= 345.0) && l < 0.6 {
+        i = RED; // wine, dark rose
+    }
+    if i == RED && h >= 28.0 && c < 0.10 {
+        i = ORANGE; // terracotta, rust, sand in shade
+    }
+    if i == YELLOW && l < 0.45 {
+        i = if h >= 100.0 { GREEN } else { ORANGE }; // olive, brown
+    }
+    if i == YELLOW && c < 0.06 && h < 100.0 {
+        i = ORANGE; // beige, sand, cream
+    }
+    if i == RED && h < 30.0 && l > 0.72 && c < 0.10 {
+        i = PINK; // blush, light salmon
+    }
+    i
 }
 
-/// Weight of a pixel by its lightness: 0 for near-black (< 0.10) and near-white (> 0.96).
+/// Weight of a pixel by its lightness: 0 for near-black (< 0.06) and near-white (> 0.985).
 fn light_gate(l: f32) -> f32 {
-    ((l - 0.10) / 0.06).clamp(0.0, 1.0) * ((0.96 - l) / 0.03).clamp(0.0, 1.0)
+    ((l - 0.06) / 0.10).clamp(0.0, 1.0) * ((0.985 - l) / 0.055).clamp(0.0, 1.0)
 }
 
-fn top2(h: &[f32; 7]) -> (usize, usize) {
-    let mut o: Vec<usize> = (0..7).collect();
-    o.sort_by(|a, b| h[*b].total_cmp(&h[*a]));
-    (o[0], o[1])
-}
-
-fn classify(img: &image::RgbImage) -> Vec<String> {
+/// Colour tags (primary first) and the share of the picture per bucket (`COLORS` order; mono =
+/// the uncoloured rest).
+fn analyze(img: &image::RgbImage) -> (Vec<String>, [f32; 8]) {
     let small = image::imageops::resize(img, 96, 54, FilterType::Triangle);
-    let name = |i: usize| COLORS[i].0.to_string();
     let n = (small.width() * small.height()).max(1) as f32;
-    let (mut hist, mut acc) = ([0f32; 7], [0f32; 7]);
-    let (mut vivid, mut acc_n) = (0f32, 0f32);
+    // per bucket: perceptual weight (area, softened by chroma) and plain coloured area
+    let (mut weight, mut area) = ([0f32; 7], [0f32; 7]);
+    // gated mean (a, b) and mean chroma, for the tint of muted pictures
+    let (mut ma, mut mb, mut mc) = (0f32, 0f32, 0f32);
+    let mut ls = Vec::with_capacity(n as usize);
     for p in small.pixels() {
         let [l, a, b] = oklab(&p.0);
+        ls.push(l);
         let gate = light_gate(l);
         if gate <= 0.0 {
             continue;
         }
         let c = a.hypot(b);
-        let bucket = hue_bucket(b.atan2(a).to_degrees().rem_euclid(360.0));
-        let floor = chroma_floor(l);
-        if c >= floor {
-            vivid += gate;
-            hist[bucket] += gate * (c - floor * 0.5).powf(1.7);
+        ma += gate * a;
+        mb += gate * b;
+        mc += gate * c;
+        let w = gate * ((c - 0.03) / 0.05).clamp(0.0, 1.0);
+        if w <= 0.0 {
+            continue;
         }
-        if c >= ACCENT_C {
-            acc_n += gate;
-            acc[bucket] += gate * c;
+        let i = bucket(b.atan2(a).to_degrees().rem_euclid(360.0), l, c);
+        weight[i] += w * (c / 0.12).min(1.0).sqrt();
+        area[i] += w;
+    }
+    area.iter_mut().for_each(|v| *v /= n);
+    let coloured: f32 = area.iter().sum();
+    let mut shares = [0f32; 8];
+    shares[..7].copy_from_slice(&area);
+    shares[7] = (1.0 - coloured).max(0.0);
+
+    let name = |i: usize| COLORS[i].0.to_string();
+    let mut order: Vec<usize> = (0..7).collect();
+    order.sort_by(|a, b| weight[*b].total_cmp(&weight[*a]));
+    let (i, j) = (order[0], order[1]);
+    if coloured >= MONO_FRAC {
+        let mut out = vec![name(i)];
+        if weight[j] >= 0.45 * weight[i] && area[j] >= SECOND_FRAC {
+            out.push(name(j));
         }
-    }
-    let total: f32 = hist.iter().sum();
-    if vivid / n < MONO_FRAC || total <= 1e-6 {
-        let mut out = vec!["mono".to_string()];
-        let t: f32 = acc.iter().sum();
-        if acc_n / n >= ACCENT_FRAC && t > 0.0 {
-            let (i, j) = top2(&acc);
-            if acc[i] >= 0.55 * t {
-                out.push(name(i));
-            } else if acc[j] >= 0.28 * t && acc[i] + acc[j] >= 0.65 * t {
-                out.extend([name(i), name(j)]);
-            }
+        if coloured < MUTED_FRAC {
+            out.push("mono".into()); // muted pictures also belong to the grey filter
         }
-        return out;
+        return (out, shares);
     }
-    let (i, j) = top2(&hist);
-    let mut out = vec![name(i)];
-    if hist[j] >= 0.5 * hist[i] && hist[j] >= 0.25 * total {
-        out.push(name(j));
+    // little coloured area: look at the overall tint
+    let (ma, mb, mc) = (ma / n, mb / n, mc / n);
+    let tint = ma.hypot(mb);
+    let hue = mb.atan2(ma).to_degrees().rem_euclid(360.0);
+    let mid = ls.len() / 2;
+    let median_l = *ls.select_nth_unstable_by(mid, f32::total_cmp).1;
+    let cool = (220.0..315.0).contains(&hue);
+    let strong = 0.02 + if median_l > 0.8 { 0.012 } else { 0.0 }; // cream and paper need more
+    if tint >= strong && tint >= 0.7 * mc && !cool {
+        return (vec![name(bucket(hue, median_l, tint)), "mono".into()], shares);
     }
-    if vivid / n < MUTED_FRAC {
-        out.push("mono".into()); // muted pictures also belong to the grey filter
+    let mut out = vec!["mono".to_string()];
+    if area[i] >= ACCENT_FRAC {
+        out.push(name(i));
+    } else if tint >= 0.011 && tint >= 0.5 * mc && (20.0..200.0).contains(&hue) {
+        out.push(name(bucket(hue, median_l, tint)));
     }
-    out
+    (out, shares)
+}
+
+fn classify(img: &image::RgbImage) -> Vec<String> {
+    analyze(img).0
 }
 
 fn process(path: &Path, category: &str, mt: u64, old: Option<&Wallpaper>) -> Option<Wallpaper> {
@@ -344,21 +387,144 @@ mod tests {
         let flat = |c: [u8; 3]| classify(&img(|_, _| c));
         assert_eq!(flat([220, 30, 40]), ["red"]);
         assert_eq!(flat([255, 150, 0]), ["orange"]);
+        assert_eq!(flat([240, 210, 0]), ["yellow"]);
         assert_eq!(flat([40, 160, 60]), ["green"]);
         assert_eq!(flat([30, 100, 230]), ["blue"]);
         assert_eq!(flat([138, 43, 226]), ["purple"]);
         assert_eq!(flat([255, 105, 180]), ["pink"]);
         assert_eq!(flat([128, 128, 128]), ["mono"]);
-        // dark theme backgrounds (Catppuccin, Nord) are grey, not blue or purple
+        // dark theme backgrounds (Catppuccin, Nord, Tokyo Night) are grey, not blue or purple
         assert_eq!(flat([0x1e, 0x1e, 0x2e]), ["mono"]);
         assert_eq!(flat([0x2e, 0x34, 0x40]), ["mono"]);
-        // a red sun on a dark background: grey + the accent
-        let sun = img(|x, y| if (x as i32 - 96).pow(2) + (y as i32 - 54).pow(2) < 15 * 15 { [210, 30, 30] } else { [0x1e, 0x1e, 0x2e] });
-        assert_eq!(classify(&sun), ["mono", "red"]);
-        // half red, half blue: both
+        assert_eq!(flat([0x1a, 0x1b, 0x26]), ["mono"]);
+        // how colours are named: brown and terracotta are orange, light rose is pink, dark wine is
+        // red, dark olive is green, magenta is pink
+        assert_eq!(flat([140, 80, 30]), ["orange"]);
+        assert_eq!(flat([190, 100, 70]), ["orange"]);
+        assert_eq!(flat([245, 180, 200]), ["pink"]);
+        assert_eq!(flat([110, 20, 50]), ["red"]);
+        assert_eq!(flat([85, 90, 20]), ["green"]);
+        assert_eq!(flat([230, 90, 230]), ["pink"]);
+        // teal water is blue, turquoise-green is green
+        assert_eq!(flat([0, 110, 140]), ["blue"]);
+        assert_eq!(flat([40, 170, 120]), ["green"]);
+    }
+
+    fn disc(r: i32, fg: [u8; 3], bg: [u8; 3]) -> image::RgbImage {
+        img(|x, y| if (x as i32 - 96).pow(2) + (y as i32 - 54).pow(2) < r * r { fg } else { bg })
+    }
+
+    #[test]
+    fn area_beats_vividness() {
+        // a large dark-blue sky with a small, vivid orange sun is blue
+        assert_eq!(classify(&disc(14, [255, 140, 0], [20, 45, 110])), ["blue"]);
+        // a tiny accent on a grey picture does not colour it…
+        assert_eq!(classify(&disc(12, [210, 30, 30], [0x1e, 0x1e, 0x2e])), ["mono"]);
+        // …a clear one is added to it
+        assert_eq!(classify(&disc(26, [210, 30, 30], [0x1e, 0x1e, 0x2e])), ["mono", "red"]);
+        // a mostly black picture with a few small neon bits stays mono
+        let bits = img(|x, y| if x % 48 < 4 && y % 27 < 4 { [255, 0, 200] } else { [8, 8, 10] });
+        assert_eq!(classify(&bits), ["mono"]);
+    }
+
+    #[test]
+    fn muted_and_tinted() {
+        // a foggy green forest: low chroma everywhere, but clearly green
+        let fog = img(|x, y| {
+            let v = 70 + ((x * 7 + y * 13) % 60) as u8;
+            [v - 8, v + 4, v - 6]
+        });
+        let tags = classify(&fog);
+        assert!(tags.contains(&"green".to_string()) && tags.contains(&"mono".to_string()), "{tags:?}");
+        // brown rocks in shade: orange (and mono); faintly brown ones: mono + orange
+        let rocks = |t: u8| {
+            img(move |x, y| {
+                let v = 90 + ((x * 5 + y * 11) % 50) as u8;
+                [v + t, v, v - t]
+            })
+        };
+        assert_eq!(classify(&rocks(16)), ["orange", "mono"]);
+        assert_eq!(classify(&rocks(10)), ["mono", "orange"]);
+        // a cool grey photo (slightly blue shadows) stays grey
+        let grey = img(|x, y| {
+            let v = 60 + ((x * 3 + y * 7) % 120) as u8;
+            [v, v + 2, v + 6]
+        });
+        assert_eq!(classify(&grey), ["mono"]);
+        // white paper with a faint cream tone is grey, not yellow
+        assert_eq!(classify(&img(|_, _| [246, 244, 236])), ["mono"]);
+    }
+
+    #[test]
+    fn two_colours() {
         let split = img(|x, _| if x < 96 { [220, 30, 40] } else { [30, 100, 230] });
         let mut tags = classify(&split);
         tags.sort();
         assert_eq!(tags, ["blue", "red"]);
+        // a small second colour is not a tag
+        let mostly = img(|x, _| if x < 12 { [220, 30, 40] } else { [30, 100, 230] });
+        assert_eq!(classify(&mostly), ["blue"]);
+    }
+}
+
+/// Colour-classifier harness (not a regular test): classifies every image under
+/// `ANDALUS_HARNESS_DIR` (read-only), caching 960x540 thumbnails in `ANDALUS_HARNESS_THUMBS`, and
+/// writes `path \t thumb \t tags \t top shares` lines to `ANDALUS_HARNESS_OUT`.
+/// `cargo test -p andalus-desktop --release harness -- --ignored --nocapture`
+#[cfg(test)]
+mod harness {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn harness() {
+        let (Ok(dir), Ok(thumbs), Ok(out)) =
+            (std::env::var("ANDALUS_HARNESS_DIR"), std::env::var("ANDALUS_HARNESS_THUMBS"), std::env::var("ANDALUS_HARNESS_OUT"))
+        else {
+            return;
+        };
+        let mut files = Vec::new();
+        for e in walk(Path::new(&dir)) {
+            if is_image(&e) {
+                files.push(e);
+            }
+        }
+        files.sort();
+        let t0 = std::time::Instant::now();
+        let lines: Vec<String> = files
+            .par_iter()
+            .filter_map(|p| {
+                let key = p.to_string_lossy().to_string();
+                let th = Path::new(&thumbs).join(format!("{:016x}.jpg", fnv1a(&key)));
+                let rgb = match image::open(&th) {
+                    Ok(t) => t.to_rgb8(),
+                    Err(_) => {
+                        let rgb = image::open(p).ok()?.resize_to_fill(THUMB_W, THUMB_H, FilterType::Triangle).to_rgb8();
+                        rgb.save(&th).ok()?;
+                        rgb
+                    }
+                };
+                let (tags, s) = analyze(&rgb);
+                let mut o: Vec<usize> = (0..8).collect();
+                o.sort_by(|a, b| s[*b].total_cmp(&s[*a]));
+                let top: Vec<String> = o[..3].iter().map(|i| format!("{} {:.0}%", COLORS[*i].0, s[*i] * 100.0)).collect();
+                Some(format!("{key}\t{}\t{}\t{}", th.display(), tags.join("+"), top.join(", ")))
+            })
+            .collect();
+        eprintln!("classified {} images in {:?}", lines.len(), t0.elapsed());
+        fs::write(out, lines.join("\n") + "\n").unwrap();
+    }
+
+    fn walk(d: &Path) -> Vec<PathBuf> {
+        let mut v = Vec::new();
+        for e in fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                v.extend(walk(&p));
+            } else {
+                v.push(p);
+            }
+        }
+        v
     }
 }
