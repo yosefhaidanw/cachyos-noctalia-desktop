@@ -647,6 +647,22 @@ impl Studio {
         self.serial.set(n);
         let name = format!("{page}-{n}");
         sh.stack.add_named(&w, Some(&name));
+        // the header bar's title only once the page's own heading has scrolled away (it said
+        // everything twice); pages without a heading keep it
+        sh.title.remove_css_class("title-away");
+        if let Some(sc) = w.downcast_ref::<gtk::ScrolledWindow>() {
+            if crate::widgets::find_class(sc, "page-title", 6).is_some() {
+                sh.title.add_css_class("title-away");
+                let t = sh.title.clone();
+                sc.vadjustment().connect_value_changed(move |a| {
+                    if a.value() > 48.0 {
+                        t.remove_css_class("title-away");
+                    } else {
+                        t.add_css_class("title-away");
+                    }
+                });
+            }
+        }
         // a short crossfade, no slides (calm; nothing to follow with the eyes)
         let tr_kind = if old.is_empty() { gtk::StackTransitionType::None } else { gtk::StackTransitionType::Crossfade };
         sh.stack.set_visible_child_full(&name, tr_kind);

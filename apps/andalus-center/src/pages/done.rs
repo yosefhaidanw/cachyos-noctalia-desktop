@@ -249,6 +249,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         for (whats, why, tweak) in &groups {
             let what = whats.join(sep);
             let row = widgets::action_row(&what, &changes::short_reason(why));
+            row.set_tooltip_text(Some(&changes::raw_reason(why)));
             row.set_title_lines(2);
             row.add_css_class("chg-failed-row");
             let icon: gtk::Widget = match (tweak, &ctx) {

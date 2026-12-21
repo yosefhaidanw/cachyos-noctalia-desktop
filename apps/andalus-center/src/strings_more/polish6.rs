@@ -81,4 +81,15 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("p6.foot_tip", "About the tools Andalus uses", "عن الأدوات التي يستخدمها أندلس"),
     ("p6.foot_head", "Your distro's own tools", "أدوات توزيعتك نفسها"),
     ("p6.eac_root", "Run this in a terminal yourself; it asks for your password. Andalus never runs it for you.", "شغّل هذا الأمر بنفسك في الطرفية؛ سيطلب كلمة المرور. أندلس لا يشغّله نيابة عنك."),
+    // failures in words (the tool's line stays in the tooltip and the log)
+    ("p6.r_simulated", "A simulated problem (nothing was changed)", "مشكلة محاكاة (لم يتغير شيء)"),
+    ("p6.r_not_found", "Not found in the repositories", "غير موجود في المستودعات"),
+    ("p6.r_network", "Could not download: check the internet connection", "تعذّر التنزيل: تحقّق من الاتصال بالإنترنت"),
+    ("p6.r_locked", "Another package manager was running", "كان مدير حزم آخر يعمل"),
+    ("p6.r_disk", "Not enough free disk space", "لا توجد مساحة كافية على القرص"),
+    ("p6.r_conflict", "Conflicts with files already on this PC", "يتعارض مع ملفات موجودة على هذا الحاسوب"),
+    ("p6.r_signature", "A package's signature could not be checked", "تعذّر التحقق من توقيع إحدى الحزم"),
+    ("p6.r_password", "The password was not given", "لم تُدخل كلمة المرور"),
+    ("p6.r_deps", "Its dependencies could not be resolved", "تعذّر حلّ اعتمادياته"),
+    ("p6.r_other", "Something went wrong; Details has the log", "حدث خطأ؛ السجل في «التفاصيل»"),
 ];

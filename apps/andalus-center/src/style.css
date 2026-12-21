@@ -295,3 +295,7 @@ button.suggested-action:disabled, button.pill.suggested-action:disabled {
 
 /* the wizard's "Keep the current look": a slim card under the preset grid */
 button.preset-card.preset-keep { padding-top: 10px; padding-bottom: 10px; }
+
+/* the header bar's title fades in once the page heading has scrolled away */
+windowtitle { transition: opacity 150ms ease-out; }
+windowtitle.title-away { opacity: 0; }

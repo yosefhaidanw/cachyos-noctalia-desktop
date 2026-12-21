@@ -150,6 +150,23 @@ pub fn clamp(child: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).vexpand(true).build()
 }
 
+/// The first descendant (to `depth` levels) with a CSS class.
+pub fn find_class(w: &impl IsA<gtk::Widget>, class: &str, depth: u32) -> Option<gtk::Widget> {
+    let mut c = w.as_ref().first_child();
+    while let Some(ch) = c {
+        if ch.has_css_class(class) {
+            return Some(ch);
+        }
+        if depth > 0 {
+            if let Some(f) = find_class(&ch, class, depth - 1) {
+                return Some(f);
+            }
+        }
+        c = ch.next_sibling();
+    }
+    None
+}
+
 /// A page: scrolled, clamped column with its title and one sentence. Returns (page, body).
 pub fn page(title: &str, subtitle: &str) -> (gtk::ScrolledWindow, gtk::Box) {
     page_w(title, subtitle, PAGE_WIDTH)

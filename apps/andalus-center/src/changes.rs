@@ -425,9 +425,49 @@ pub struct Report {
 
 /// The first line of an error, short enough to read in a row; the whole text is in the log.
 pub fn short_reason(s: &str) -> String {
+    if let Some(k) = reason_key(s) {
+        return crate::i18n::tr(k).to_string();
+    }
+    let l = raw_reason(s);
+    // Arabic never shows a tool's English line as the reason: the line is in Details
+    if crate::i18n::is_arabic() && !l.is_empty() {
+        return crate::i18n::tr("p6.r_other").to_string();
+    }
+    l
+}
+
+/// The first line of a failure, as the tool wrote it (for tooltips and the log).
+pub fn raw_reason(s: &str) -> String {
     let l = s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     let l = l.trim_start_matches("error: ").trim_start_matches("Error: ");
     if l.chars().count() > 140 { l.chars().take(138).collect::<String>() + "…" } else { l.to_string() }
+}
+
+/// A known failure, in words (string key); None for one we do not recognise.
+pub fn reason_key(s: &str) -> Option<&'static str> {
+    let l = s.to_lowercase();
+    let has = |k: &[&str]| k.iter().any(|k| l.contains(k));
+    Some(if has(&["simulated failure"]) {
+        "p6.r_simulated"
+    } else if has(&["target not found", "could not find", "no such package"]) {
+        "p6.r_not_found"
+    } else if has(&["could not resolve host", "failed to retrieve", "failed to connect", "timed out", "network is unreachable", "download failed"]) {
+        "p6.r_network"
+    } else if has(&["unable to lock database", "db.lck"]) {
+        "p6.r_locked"
+    } else if has(&["not enough free disk space", "no space left"]) {
+        "p6.r_disk"
+    } else if has(&["exists in filesystem", "conflicting files"]) {
+        "p6.r_conflict"
+    } else if has(&["signature", "invalid or corrupted package", "unknown trust"]) {
+        "p6.r_signature"
+    } else if has(&["not authorized", "authentication", "dismissed", "request dismissed", "password"]) {
+        "p6.r_password"
+    } else if has(&["unresolvable", "breaks dependency", "could not satisfy dependencies"]) {
+        "p6.r_deps"
+    } else {
+        return None;
+    })
 }
 
 #[cfg(test)]
@@ -446,7 +486,11 @@ mod tests {
 
     #[test]
     fn short_reason_is_the_first_line() {
-        assert_eq!(short_reason("\nerror: target not found: foo\nmore"), "target not found: foo");
-        assert!(short_reason(&"y".repeat(300)).ends_with('…'));
+        assert_eq!(raw_reason("\nerror: target not found: foo\nmore"), "target not found: foo");
+        assert!(raw_reason(&"y".repeat(300)).ends_with('…'));
+        assert_eq!(reason_key("error: target not found: foo"), Some("p6.r_not_found"));
+        assert_eq!(reason_key("error: failed to retrieve some files"), Some("p6.r_network"));
+        assert_eq!(reason_key("error: failed to commit transaction (conflicting files)\nfoo: /usr/bin/x exists in filesystem"), Some("p6.r_conflict"));
+        assert_eq!(reason_key("something new"), None);
     }
 }
