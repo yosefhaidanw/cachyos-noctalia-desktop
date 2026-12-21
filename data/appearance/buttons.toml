@@ -1,11 +1,12 @@
-# Desktop look: window buttons and title bars (docs/14 §4.2). KWin letters: M menu, S all
-# desktops, H help, I minimise, A maximise, X close. The KDE keys need Plasma (elsewhere they are
-# Unavailable and only the GTK half applies).
+# Desktop look: window buttons and title bars (docs/14 §4.2). Every layout keeps minimise,
+# maximise and close on the right (docs/14 §13.10): no option puts them on the left. KWin letters:
+# M menu, S all desktops, H help, I minimise, A maximise, X close. The KDE keys need Plasma
+# (elsewhere they are Unavailable and only the GTK half applies).
 
 [[section]]
 id = "buttons"
 name = "Window buttons"
-description = "Where the minimise, maximise and close buttons sit, and how title bars look."
+description = "Which buttons the title bars have, and how they look. Minimise, maximise and close always sit on the right."
 order = 2
 icon = "window-symbolic"
 
@@ -13,7 +14,7 @@ icon = "window-symbolic"
 id = "button-layout"
 section = "buttons"
 name = "Button layout"
-description = "The order and side of the title-bar buttons, for KDE and GTK apps."
+description = "Which title-bar buttons KDE and GTK apps show; minimise, maximise and close stay on the right."
 desktops = ["any"]
 order = 1
 
@@ -62,8 +63,8 @@ create = true
 
 [[tweak]]
 id = "look-buttons-windows-plain"
-name = "Windows, no menu icon"
-description = "Minimise, maximise, close on the right, nothing on the left."
+name = "Clean"
+description = "Minimise, maximise, close on the right, nothing on the left (the macOS-like look's layout)."
 category = "look"
 choice = "button-layout"
 desktops = ["any"]
@@ -100,49 +101,6 @@ path = "~/.config/gtk-4.0/settings.ini"
 section = "Settings"
 key = "gtk-decoration-layout"
 value = ":minimize,maximize,close"
-sep = "="
-create = true
-
-[[tweak]]
-id = "look-buttons-macos"
-name = "macOS"
-description = "Close, minimise, maximise on the left."
-category = "look"
-choice = "button-layout"
-desktops = ["any"]
-risk = ["desktop"]
-preview = { kind = "buttons", left = "XIA", right = "", gtk = "close,minimize,maximize:" }
-[[tweak.action]]
-type = "kconfig"
-file = "kwinrc"
-group = "org.kde.kdecoration2"
-key = "ButtonsOnLeft"
-value = "XIA"
-[[tweak.action]]
-type = "kconfig"
-file = "kwinrc"
-group = "org.kde.kdecoration2"
-key = "ButtonsOnRight"
-value = ""
-[[tweak.action]]
-type = "gsettings"
-schema = "org.gnome.desktop.wm.preferences"
-key = "button-layout"
-value = "'close,minimize,maximize:'"
-[[tweak.action]]
-type = "keyfile"
-path = "~/.config/gtk-3.0/settings.ini"
-section = "Settings"
-key = "gtk-decoration-layout"
-value = "close,minimize,maximize:"
-sep = "="
-create = true
-[[tweak.action]]
-type = "keyfile"
-path = "~/.config/gtk-4.0/settings.ini"
-section = "Settings"
-key = "gtk-decoration-layout"
-value = "close,minimize,maximize:"
 sep = "="
 create = true
 

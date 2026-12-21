@@ -331,6 +331,8 @@ impl Look {
         let mut groups = BTreeSet::new();
         let mut warnings = vec![];
         for id in e.picks {
+            // older looks: the left-side macOS layout is gone (buttons stay on the right)
+            let id = if id == "look-buttons-macos" { "look-buttons-windows-plain".to_string() } else { id };
             match tweaks.iter().find(|t| t.id == id).and_then(|t| t.choice.clone()) {
                 Some(c) if self.choice(&c).is_some() => {
                     if !groups.insert(c.clone()) {
@@ -482,6 +484,8 @@ mod tests {
         assert!(l.import("picks = []\n", &t).is_err());
         assert!(l.import("andalus_look = 1\npicks = [\"look-font-inter\", \"look-font-noto\"]\n", &t).is_err(), "two of one group");
         assert!(l.import("andalus_look = 1\npicks = [\"kde-desktop-basics\"]\n", &t).is_err(), "not a look option");
+        let (ids, w) = l.import("andalus_look = 1\npicks = [\"look-buttons-macos\"]\n", &t).unwrap();
+        assert_eq!((ids, w.len()), (vec!["look-buttons-windows-plain".to_string()], 0), "the old left layout becomes the right one");
         // what export writes is what import reads (the live values here are whatever this PC has)
         let s = crate::system::System::default();
         let out = l.export(&t, &s);

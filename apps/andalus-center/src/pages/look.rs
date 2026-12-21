@@ -400,7 +400,7 @@ fn preview_screen(page: &Page, preset: &str, picks: &[&Tweak]) -> gtk::Widget {
     let style = if deco == "Breeze" { crate::preview::Style::Breeze } else { crate::preview::Style::from(&pv(pick("klassy-style"), "style").unwrap_or_default()) };
     let scheme = pv(pick("colors"), "scheme").unwrap_or_else(|| "BreezeDark".into());
     let palette = crate::preview::palette_of(lc, &scheme);
-    let dock = left.contains('X');
+    let dock = style == crate::preview::Style::Circles;
     crate::preview::screen(crate::preview::Screen { bar: crate::preview::Bar { left, right, style, margin: 7.0 }, palette, dock })
 }
 
