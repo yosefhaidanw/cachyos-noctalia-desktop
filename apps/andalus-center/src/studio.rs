@@ -120,7 +120,7 @@ impl Studio {
         apply_language(&lang);
         let win = adw::ApplicationWindow::builder()
             .application(app)
-            .title("Andalus Center")
+            .title(tr("app.name"))
             .icon_name("andalus-center")
             .default_width(args.size.map_or(1180, |s| s.0))
             .default_height(args.size.map_or(800, |s| s.1))
@@ -382,7 +382,7 @@ impl Studio {
     fn build_shell(self: &Rc<Self>) -> Shell {
         let wizard = self.mode.get() == Mode::Wizard;
         // sidebar
-        let brand = adw::WindowTitle::new("Andalus Center", if wizard { tr("shell.setup") } else { tr("shell.center") });
+        let brand = adw::WindowTitle::new(tr("app.name"), if wizard { tr("shell.setup") } else { tr("shell.center") });
         let side_head = adw::HeaderBar::builder().show_end_title_buttons(false).show_start_title_buttons(false).title_widget(&brand).build();
         let list = gtk::ListBox::new();
         list.add_css_class("navigation-sidebar");
