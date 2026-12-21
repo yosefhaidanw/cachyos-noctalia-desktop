@@ -1102,3 +1102,58 @@ pub fn facts(t: &Tweak) -> Option<gtk::Box> {
     }
     b.first_child().is_some().then_some(b)
 }
+
+/// A profile's picture: the icons of up to three of its apps, overlapping a little (its own apps
+/// first, then its presets' in their order); a profile of settings only shows the icons of their
+/// groups; `fallback` (a symbolic) when it has neither.
+pub fn profile_picture(cat: &andalus_core::catalog::Catalog, tweaks: &[Tweak], p: &andalus_core::profile::Profile, fallback: &str) -> gtk::Widget {
+    const SIZE: i32 = 26;
+    const STEP: i32 = 20;
+    let mut ids: Vec<&str> = p.apps.iter().map(String::as_str).collect();
+    for pid in &p.presets {
+        let mut cur = cat.preset(pid);
+        let mut hops = 0;
+        while let Some(pr) = cur {
+            ids.extend(pr.apps.iter().map(String::as_str));
+            if pr.dynamic.as_deref() == Some("installed_on_reference") {
+                ids.extend(cat.apps.iter().filter(|a| a.installed_on_reference).map(|a| a.id.as_str()));
+            }
+            hops += 1;
+            cur = pr.extends.as_deref().filter(|_| hops < 8).and_then(|e| cat.preset(e));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    let mut all: Vec<_> = ids.into_iter().filter(|id| seen.insert(*id)).filter_map(|id| cat.app(id)).collect();
+    // apps people open first; looks, fonts and bundles last
+    all.sort_by_key(|a| matches!(a.source, andalus_core::catalog::Source::Meta) || matches!(a.category.as_str(), "theming" | "fonts"));
+    let apps: Vec<_> = all.into_iter().filter(|a| crate::widgets::resolve_app_icon(a).is_some()).take(3).collect();
+    let f = gtk::Fixed::new();
+    let width = SIZE + 2 * STEP;
+    f.set_size_request(width, SIZE);
+    f.set_valign(gtk::Align::Center);
+    f.set_direction(gtk::TextDirection::Ltr);
+    if apps.is_empty() {
+        let mut syms: Vec<&str> = vec![];
+        for id in &p.tweaks {
+            let s = tweaks.iter().find(|t| &t.id == id).map(|t| crate::changes::category_icon(&t.category));
+            if let Some(s) = s.filter(|s| !syms.contains(s)) {
+                syms.push(s);
+            }
+        }
+        syms.truncate(3);
+        if syms.is_empty() {
+            syms.push(fallback);
+        }
+        let gap = (width - 16 * syms.len() as i32) / (syms.len() as i32 + 1);
+        for (i, s) in syms.iter().enumerate() {
+            f.put(&crate::widgets::sym(s), (gap + i as i32 * (16 + gap)) as f64, ((SIZE - 16) / 2) as f64);
+        }
+        return f.upcast();
+    }
+    // centred, the first app on top
+    let x0 = (width - (SIZE + (apps.len() as i32 - 1) * STEP)) / 2;
+    for (i, a) in apps.iter().enumerate().rev() {
+        f.put(&crate::widgets::app_icon(a, SIZE), (x0 + i as i32 * STEP) as f64, 0.0);
+    }
+    f.upcast()
+}
