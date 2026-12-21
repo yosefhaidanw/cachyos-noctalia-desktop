@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Andalus app configs: GTK 3/4 (window controls, Thunar look), Ghostty, fish + starship, Arabic font
+# Andalus app configs: GTK 3/4 (window controls, Thunar look, empty stand-ins for the color files
+# other programs write later), Ghostty, fish + starship, Arabic font
 # rule, Thunar (custom actions, shortcuts, settings), KDE Material You Colors (+ autostart), the
 # maintenance scripts in ~/Scripts with their launchers, and a few launcher overrides.
 # Replaced files go to ~/Backups/andalus-dotfiles-<time>/. Window/view state that the apps rewrite
@@ -29,6 +30,25 @@ for s in "$S"/Scripts/*.sh; do sync_file "$s" "$HOME/Scripts/$(basename "$s")" 7
 for l in "${launchers[@]}"; do
   [ -f "$S/.local/share/applications/$l.desktop" ] && sync_file "$S/.local/share/applications/$l.desktop" "$APPS/$l.desktop" 644 render
 done
+
+# gtk.css imports files that other programs write later: colors.css (KDE Material You Colors) and
+# noctalia.css (Noctalia's theme template). Until they exist, every GTK app prints "Theme parser
+# error ... No such file". A neutral empty one stands in; an existing file is never replaced.
+gtk_placeholders() {
+  local v f t
+  for v in gtk-3.0 gtk-4.0; do
+    while IFS= read -r f; do
+      case "$f" in ""|*/*|.*|*[!A-Za-z0-9._-]*) continue ;; esac
+      [ -e "$S/.config/$v/$f" ] && continue   # shipped with the dotfiles (synced above)
+      t="$CFG/$v/$f"
+      { [ -e "$t" ] || [ -L "$t" ]; } && continue
+      if [ "$CHECK" = 1 ]; then differ "${t/#$HOME/\~} (empty until its program writes it)"; continue; fi
+      mkdir -p "$CFG/$v"
+      printf '/* Andalus: empty until the program that themes GTK writes this file */\n' > "$t"
+    done < <(sed -n -E "s/^@import[[:space:]]+(url\()?['\"]([^'\"]+)['\"]\)?;.*/\2/p" "$S/.config/$v/gtk.css")
+  done
+}
+gtk_placeholders
 
 # starship: the [palettes.noctalia] block and below is written by Noctalia's starship template
 st_src="$S/.config/starship.toml"; st="$CFG/starship.toml"
