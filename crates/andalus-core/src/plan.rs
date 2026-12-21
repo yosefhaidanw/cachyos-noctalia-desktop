@@ -169,6 +169,9 @@ pub fn installed_via(app: &App, sys: &System) -> Option<&'static str> {
     if !p.aur.is_empty() && p.aur.iter().all(|x| sys.installed(x)) {
         return Some("aur");
     }
+    if !p.aur_fallback.is_empty() && p.aur_fallback.iter().all(|x| sys.installed(x)) {
+        return Some("aur");
+    }
     if !p.flatpak.is_empty() && sys.flatpaks.contains(&p.flatpak) {
         return Some("flatpak");
     }
@@ -199,9 +202,9 @@ impl Checks {
 /// Catalog apps the selected tweaks need (`requires_apps`), with the name of the first tweak that
 /// needs each. A tweak whose actions all pass already brings nothing: whatever it needs is
 /// evidently there (e.g. Win11 icons from the upstream installer instead of the AUR package).
-fn required_apps(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System, checks: &mut Checks, warnings: &mut Vec<Text>) -> Result<BTreeMap<String, Text>> {
+fn required_apps(profile: &Profile, ids: &[String], cat: &Catalog, tweaks: &[Tweak], sys: &System, checks: &mut Checks, warnings: &mut Vec<Text>) -> Result<BTreeMap<String, Text>> {
     let mut req: BTreeMap<String, Text> = BTreeMap::new();
-    for tid in &profile.tweaks {
+    for tid in ids {
         let Some(t) = tweaks.iter().find(|t| &t.id == tid) else { continue };
         if t.requires_apps.is_empty() {
             continue;
@@ -222,6 +225,62 @@ fn required_apps(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &Syste
     Ok(req)
 }
 
+/// The tweak ids a profile means, in the order they run: its look preset's options (`look`) and
+/// each tweak's `includes` before the tweak itself, every id once. Look options: one per choice
+/// group; a pick the profile names itself wins over an included one (the user chose Papirus,
+/// the Andalus desktop includes the Andalus icons), and the last named pick wins between two
+/// (with a warning). Look options run in the Look page's group order (GTK theme before the icons
+/// and fonts that edit its settings.ini).
+pub fn expand_tweaks(profile: &Profile, tweaks: &[Tweak], warnings: &mut Vec<Text>) -> Result<Vec<String>> {
+    let find = |id: &str| tweaks.iter().find(|t| t.id == id);
+    let mut out: Vec<String> = vec![];
+    // (id, named by the profile itself)
+    let mut picks: Vec<(String, bool)> = vec![];
+    let push = |id: &str, explicit: bool, out: &mut Vec<String>, picks: &mut Vec<(String, bool)>| {
+        if find(id).is_some_and(|t| t.choice.is_some()) {
+            picks.push((id.to_string(), explicit));
+        } else if !out.iter().any(|x| x == id) {
+            out.push(id.to_string());
+        }
+    };
+    let look = if profile.look.is_some() || tweaks.iter().any(|t| t.choice.is_some()) { Some(crate::look::load()?) } else { None };
+    if let (Some(p), Some(l)) = (&profile.look, &look) {
+        for id in l.picks(p)? {
+            push(&id, false, &mut out, &mut picks);
+        }
+    }
+    for tid in &profile.tweaks {
+        let t = find(tid).ok_or_else(|| format!("profile '{}': unknown tweak '{tid}'", profile.name))?;
+        for inc in &t.included {
+            push(inc, false, &mut out, &mut picks);
+        }
+        push(tid, true, &mut out, &mut picks);
+    }
+    // one option per group: named beats included, later beats earlier
+    let mut chosen: Vec<(String, String, bool)> = vec![]; // (group, id, explicit)
+    for (id, explicit) in picks {
+        let group = find(&id).and_then(|t| t.choice.clone()).unwrap_or_default();
+        match chosen.iter_mut().find(|c| c.0 == group) {
+            Some(c) if c.1 == id => c.2 |= explicit,
+            Some(c) if explicit || !c.2 => {
+                if explicit && c.2 {
+                    warnings.push(t!("two_picks", "two options of one look group: {} replaces {}", Arg::data("tweak", &id, "name", &id), Arg::data("tweak", &c.1, "name", &c.1)));
+                }
+                *c = (group, id, explicit);
+            }
+            Some(_) => {}
+            None => chosen.push((group, id, explicit)),
+        }
+    }
+    if let Some(l) = &look {
+        chosen.sort_by_key(|c| l.choice_rank(&c.0));
+    }
+    // the look first: the tweaks that include it (the Andalus desktop) build on it
+    let mut v: Vec<String> = chosen.into_iter().map(|c| c.1).collect();
+    v.extend(out);
+    Ok(v)
+}
+
 pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -> Result<Plan> {
     let mut plan = Plan { profile: profile.name.clone(), ..Default::default() };
     if !sys.is_arch() {
@@ -229,8 +288,11 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     }
     let mut checks = Checks::default();
     let mut selected = profile.selected_apps(cat)?;
+    // the profile's tweaks with what they include (the Andalus desktop's look), one option per
+    // look group
+    let ids = expand_tweaks(profile, tweaks, &mut plan.warnings)?;
     // apps the selected tweaks need, plus what those apps require in turn
-    let mut required_by = required_apps(profile, cat, tweaks, sys, &mut checks, &mut plan.warnings)?;
+    let mut required_by = required_apps(profile, &ids, cat, tweaks, sys, &mut checks, &mut plan.warnings)?;
     required_by.retain(|id, _| !selected.contains(id));
     let mut todo: Vec<String> = required_by.keys().cloned().collect();
     while let Some(id) = todo.pop() {
@@ -286,7 +348,10 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             continue;
         }
         let p = &app.packages;
+        // a repo package that only some distributions ship (CachyOS): its AUR stand-in elsewhere
+        let repo_missing = !p.pacman.is_empty() && p.pacman.iter().any(|x| !sys.installed(x) && !sys.repo_of.contains_key(x));
         let (via, items): (&str, Vec<String>) = match app.source {
+            Source::Repo | Source::Meta if repo_missing && !p.aur_fallback.is_empty() => ("aur", p.aur_fallback.iter().filter(|x| !sys.installed(x)).cloned().collect()),
             Source::Repo | Source::Meta if !p.pacman.is_empty() => {
                 ("repo", p.pacman.iter().filter(|x| !sys.installed(x)).cloned().collect())
             }
@@ -313,7 +378,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                 pacman.extend(items.iter().cloned());
             }
             "aur" => {
-                wanted.extend(p.aur.iter().cloned());
+                wanted.extend(p.aur.iter().chain(&p.aur_fallback).cloned());
                 aur.extend(items.iter().cloned());
             }
             "flatpak" => {
@@ -406,7 +471,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     let mut incoming: BTreeSet<String> = pacman.iter().chain(aur.iter()).cloned().collect();
     // packages that tweaks install count as incoming for `when_installed` of later tweaks
     let mut profile_wants: BTreeSet<String> = BTreeSet::new();
-    for tid in &profile.tweaks {
+    for tid in &ids {
         if let Some(t) = tweaks.iter().find(|t| &t.id == tid) {
             for a in &t.actions {
                 if let Action::Packages { install, .. } = a {
@@ -424,7 +489,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     let mut seen: HashMap<String, Text> = HashMap::new();
     // packages a tweak put in the transactions -> its name
     let mut pkg_by: HashMap<String, Text> = HashMap::new();
-    for tid in &profile.tweaks {
+    for tid in &ids {
         let t = tweaks.iter().find(|t| &t.id == tid).ok_or_else(|| format!("profile '{}': unknown tweak '{tid}'", profile.name))?;
         if !t.applicable(sys, &incoming) {
             plan.tweaks_skipped.push((t.id.clone(), t!("needs_pkgs", "needs {}", t.when_installed.join(", "))));
@@ -738,6 +803,37 @@ apps = ["thunar", "steam", "bottles"]
         let plan = build(&prof, &cat, &[], &sys(&["thunar", "gvfs", "steam", "noto-fonts", "bottles"])).unwrap();
         assert!(plan.is_empty(), "{plan}");
         assert_eq!(plan.apps_present, 4);
+    }
+
+    #[test]
+    fn a_cachyos_only_package_falls_back_to_the_aur() {
+        let cat = Catalog::parse(r#"
+[[category]]
+id = "x"
+name = "X"
+[[app]]
+id = "bibata"
+name = "Bibata"
+description = "d"
+category = "x"
+source = "repo"
+packages.pacman = ["bibata-cursor-theme"]
+packages.aur_fallback = ["bibata-cursor-theme-bin"]
+recommended = false
+"#)
+        .unwrap();
+        let prof = Profile { name: "t".into(), apps: vec!["bibata".into()], ..Default::default() };
+        // plain Arch: not in the repos, so the AUR build
+        let plan = build(&prof, &cat, &[], &sys(&[])).unwrap();
+        assert!(plan.pacman.is_empty() && plan.aur == vec!["bibata-cursor-theme-bin"], "{plan}");
+        // CachyOS: the repo package
+        let mut s = sys(&[]);
+        s.repo_of.insert("bibata-cursor-theme".into(), "cachyos".into());
+        let plan = build(&prof, &cat, &[], &s).unwrap();
+        assert!(plan.aur.is_empty() && plan.pacman == vec!["bibata-cursor-theme"], "{plan}");
+        // the AUR build installed counts as the app
+        assert_eq!(installed_via(&cat.apps[0], &sys(&["bibata-cursor-theme-bin"])), Some("aur"));
+        assert!(build(&prof, &cat, &[], &sys(&["bibata-cursor-theme-bin"])).unwrap().is_empty());
     }
 
     const AUR_CAT: &str = r#"

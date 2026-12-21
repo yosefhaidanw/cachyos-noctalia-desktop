@@ -11,6 +11,10 @@
 //!   andalus history                        past runs with recorded changes
 //!   andalus undo [run] [--yes]             put back what a run changed (default: the last one)
 //!   andalus profile export                 this machine as a profile (catalog apps + applied tweaks)
+//!   andalus look                           desktop look groups, their options and what is set now
+//!   andalus look show <group|preset>       one group's options, or what a preset picks
+//!   andalus look plan <preset|option>      what choosing it would change (dry run)
+//!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
 use andalus_core::apply;
 use andalus_core::catalog::Catalog;
 use andalus_core::job;
@@ -55,11 +59,27 @@ fn catalog(args: &[String]) -> Result<(), String> {
         let mut bad = cat.problems();
         for a in &cat.apps {
             for p in &a.packages.pacman {
-                if !s.repo_of.contains_key(p) && !s.installed(p) {
+                // a CachyOS-only package with an AUR fallback is fine on plain Arch
+                if !s.repo_of.contains_key(p) && !s.installed(p) && a.packages.aur_fallback.is_empty() {
                     bad.push(format!("{}: '{p}' is not in the enabled repositories", a.id));
                 }
             }
         }
+        // tweaks (and look options): the packages they install, and the desktop look's own rules
+        let ts = tweaks::load()?;
+        for t in &ts {
+            for a in &t.actions {
+                if let tweaks::Action::Packages { install, .. } = a {
+                    for p in install {
+                        if !s.repo_of.contains_key(p) && !s.installed(p) && !t.only_if.iter().any(|c| c == "cachyos-repos") {
+                            bad.push(format!("tweak {}: '{p}' is not in the enabled repositories", t.id));
+                        }
+                    }
+                }
+            }
+        }
+        let look = andalus_core::look::load()?;
+        bad.extend(look.problems(&ts, &cat));
         if bad.is_empty() {
             println!("catalog OK: {} apps, {} categories, {} presets", cat.apps.len(), cat.categories.len(), cat.presets.len());
             return Ok(());
@@ -116,7 +136,7 @@ fn tweaks_cmd() -> Result<(), String> {
     let s = System::probe();
     for t in &ts {
         // the same evaluation as Andalus Center (only_if, done_if, then the actions)
-        let state = match t.state(&s) {
+        let state = match t.state_with(&s, &ts) {
             TweakState::Applied => "✓",
             TweakState::Needed(_) => "·",
             TweakState::Unknown(_) => "?",
@@ -256,6 +276,9 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
             }
         }
     }
+    for e in apply::notify_after(&w.user) {
+        println!("      · {e}");
+    }
     let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": w.run, "plan": p, "failures": failures }));
     println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{} failed", plural(failures, "step", "steps")) });
     println!("undo with: andalus undo {}", w.run);
@@ -320,6 +343,9 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
             failures += 1;
         }
     }
+    for e in apply::notify_after_undo(&u.user) {
+        println!("      · {e}");
+    }
     if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
 
@@ -329,11 +355,19 @@ fn export() -> Result<(), String> {
     let s = System::probe();
     let none = Default::default();
     let apps: Vec<String> = cat.apps.iter().filter(|a| installed_via(a, &s).is_some()).map(|a| a.id.clone()).collect();
-    let applied: Vec<String> = ts
+    let mut applied: Vec<String> = ts
         .iter()
-        .filter(|t| t.applicable(&s, &none) && t.actions.iter().all(|a| a.check(&s) == Check::Ok))
+        .filter(|t| t.choice.is_none() && t.applicable(&s, &none))
+        .filter(|t| if t.included.is_empty() { t.actions.iter().all(|a| a.check(&s) == Check::Ok) } else { t.state_with(&s, &ts) == TweakState::Applied })
         .map(|t| t.id.clone())
         .collect();
+    // the look as it is now: the option in effect in each group (none when set by hand)
+    let look = andalus_core::look::load()?;
+    for c in &look.choices {
+        if let Some(o) = look.current(&c.id, &ts, &s).option {
+            applied.insert(0, o);
+        }
+    }
     let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
     // the same default app per role on the next PC, where this one has several of a role
     let defaults = andalus_core::roles::current_defaults(&cat, &apps.iter().cloned().collect());
@@ -352,6 +386,62 @@ fn export() -> Result<(), String> {
     Ok(())
 }
 
+fn look_cmd(args: &[String]) -> Result<(), String> {
+    use andalus_core::look;
+    let l = look::load()?;
+    let ts = tweaks::load()?;
+    let plasma = tweaks::plasma6();
+    let what = args.iter().skip(1).find(|a| !a.starts_with('-'));
+    match args.first().map(String::as_str) {
+        None | Some("list") => {
+            let s = System::probe();
+            for sec in &l.sections {
+                println!("\n{}", sec.name);
+                for c in l.choices_in(&sec.id) {
+                    let shown = if look::shown(&c.desktops, plasma) { "" } else { "  (KDE Plasma only)" };
+                    let now = l.current(&c.id, &ts, &s);
+                    let now = match (&now.option, &now.value) {
+                        (Some(o), _) => o.clone(),
+                        (None, Some(v)) => format!("custom: {v}"),
+                        (None, None) => "?".into(),
+                    };
+                    println!("  {:20} now {:30}{}", c.id, now, shown);
+                }
+            }
+            println!("\nPresets (andalus look plan <id>):");
+            for p in &l.presets {
+                println!("  {:10} {}", p.id, p.description);
+            }
+            Ok(())
+        }
+        Some("show") => {
+            let id = what.ok_or("usage: andalus look show <group|preset>")?;
+            if let Some(p) = l.preset(id) {
+                println!("{} — {}", p.name, p.description);
+                for o in &p.picks {
+                    let t = ts.iter().find(|t| &t.id == o).ok_or(format!("unknown option {o}"))?;
+                    println!("  {:20} {:28} {}", t.choice.as_deref().unwrap_or(""), t.id, t.name);
+                }
+                return Ok(());
+            }
+            let c = l.choice(id).ok_or(format!("no look group or preset '{id}' (andalus look)"))?;
+            println!("{} — {}", c.name, c.description);
+            for o in l.options(&c.id, &ts) {
+                let d = if o.default { " (default)" } else { "" };
+                println!("  {:28} {}{}  {}", o.id, o.name, d, o.description);
+            }
+            Ok(())
+        }
+        Some(cmd @ ("plan" | "apply")) => {
+            let id = what.ok_or("usage: andalus look plan|apply <preset|option>")?;
+            let mut rest: Vec<String> = vec![format!("look:{id}")];
+            rest.extend(args.iter().skip(1).filter(|a| a.starts_with('-')).cloned());
+            if cmd == "plan" { plan_cmd(&rest) } else { apply_cmd(&rest) }
+        }
+        Some(x) => Err(format!("unknown look command '{x}' (list, show, plan, apply)")),
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let rest = args.get(1..).unwrap_or(&[]);
@@ -364,6 +454,7 @@ fn main() -> ExitCode {
         Some("apply") => apply_cmd(rest),
         Some("history") => history(),
         Some("undo") => undo_cmd(rest),
+        Some("look") => look_cmd(rest),
         Some("profile") if rest.first().map(String::as_str) == Some("export") => export(),
         _ => {
             println!("{}", help());

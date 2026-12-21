@@ -1,0 +1,242 @@
+# Desktop look: GTK apps (docs/14 §4.7). The GTK theme and light/dark preference through GSettings
+# and settings.ini; gtk-theme.sh adds the gtk.css chain with Andalus' window controls and the
+# placeholders for colour files that kde-gtk-config and Noctalia write later.
+
+[[section]]
+id = "gtk"
+name = "GTK apps"
+description = "Make GTK and GNOME apps (Thunar, Loupe, Papers, …) match the desktop."
+order = 7
+icon = "applications-system-symbolic"
+
+[[choice]]
+id = "gtk-theme"
+section = "gtk"
+name = "GTK theme"
+description = "The theme GTK 3 and GTK 4 apps use."
+desktops = ["any"]
+order = 1
+
+[[tweak]]
+id = "look-gtk-adw-dark"
+name = "adw-gtk3 dark"
+description = "libadwaita's look for GTK 3 too, dark, with the desktop's colours and square Windows-style window buttons (the Andalus GTK look)."
+category = "look"
+choice = "gtk-theme"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "gtk", theme = "adw-gtk3-dark" }
+[[tweak.action]]
+type = "packages"
+install = ["adw-gtk-theme"]
+[[tweak.action]]
+type = "task"
+script = "gtk-theme.sh"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "gtk-theme"
+value = "'adw-gtk3-dark'"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "color-scheme"
+value = "'prefer-dark'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "adw-gtk3-dark"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "adw-gtk3-dark"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "true"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "true"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-gtk-adw-light"
+name = "adw-gtk3 light"
+description = "libadwaita's look for GTK 3 too, light."
+category = "look"
+choice = "gtk-theme"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "gtk", theme = "adw-gtk3" }
+[[tweak.action]]
+type = "packages"
+install = ["adw-gtk-theme"]
+[[tweak.action]]
+type = "task"
+script = "gtk-theme.sh"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "gtk-theme"
+value = "'adw-gtk3'"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "color-scheme"
+value = "'default'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "adw-gtk3"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "adw-gtk3"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "false"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "false"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-gtk-breeze"
+name = "Breeze"
+description = "KDE Plasma's GTK theme."
+category = "look"
+choice = "gtk-theme"
+default = true
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "gtk", theme = "Breeze" }
+[[tweak.action]]
+type = "packages"
+install = ["breeze-gtk"]
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "gtk-theme"
+value = "'Breeze'"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "color-scheme"
+value = "'default'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "Breeze"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "Breeze"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "false"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "false"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-gtk-adwaita"
+name = "Adwaita"
+description = "GTK's own theme (GNOME's default)."
+category = "look"
+choice = "gtk-theme"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "gtk", theme = "Adwaita" }
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "gtk-theme"
+value = "'Adwaita'"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "color-scheme"
+value = "'default'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "Adwaita"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-theme-name"
+value = "Adwaita"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "false"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-application-prefer-dark-theme"
+value = "false"
+sep = "="
+create = true

@@ -1,0 +1,485 @@
+//! Helpers behind the desktop-look actions of [`crate::tweaks::Action`] (docs/14 §6.2): GSettings
+//! keys, `key = value` lines in user files, files rendered from templates, KDE font strings,
+//! Plasma themes applied through `plasma-apply-*`, and the session notifications that make a
+//! change visible without logging out.
+//!
+//! Everything here runs as the user and only touches the user's own files and settings. Reads
+//! (`*_get`, `live_*`) never change anything; the writers are called by [`crate::apply`] after it
+//! has journalled the value they replace.
+use crate::system::output;
+use crate::{data, Result};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+// --- gsettings -----------------------------------------------------------------------------------
+
+/// A GSettings value as `gsettings get` prints it, made comparable: whitespace runs collapsed
+/// (kde-gtk-config writes `'Inter  10'`), outer whitespace trimmed.
+pub fn gvariant_norm(v: &str) -> String {
+    v.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Does this GSettings key exist here (`gsettings writable` answers for installed schemas only)?
+pub fn gsettings_has(schema: &str, key: &str) -> bool {
+    output("gsettings", &["writable", schema, key], 5).is_some()
+}
+
+/// `gsettings get` (None: gsettings missing, or no such schema / key).
+pub fn gsettings_get(schema: &str, key: &str) -> Option<String> {
+    output("gsettings", &["get", schema, key], 5).map(|v| v.trim().to_string())
+}
+
+pub fn gsettings_set(schema: &str, key: &str, value: &str) -> Result<()> {
+    run("gsettings", &["set", schema, key, value])
+}
+
+// --- keyfile lines -------------------------------------------------------------------------------
+
+/// The section header line of `section` (`Settings` → `[Settings]`; "" = the top of the file,
+/// before any header).
+fn header(section: &str) -> String {
+    format!("[{section}]")
+}
+
+fn line_key(l: &str) -> Option<&str> {
+    let t = l.trim_start();
+    if t.starts_with('#') || t.starts_with(';') || t.starts_with('[') {
+        return None;
+    }
+    t.split_once('=').map(|(k, _)| k.trim())
+}
+
+/// Line indices `[start, end)` of a section's body (None: the section is not there).
+fn section_span(lines: &[&str], section: &str) -> Option<(usize, usize)> {
+    let is_header = |l: &str| l.trim_start().starts_with('[');
+    let start = if section.is_empty() {
+        0
+    } else {
+        lines.iter().position(|l| l.trim() == header(section))? + 1
+    };
+    let end = lines[start..].iter().position(|l| is_header(l)).map_or(lines.len(), |i| start + i);
+    Some((start, end))
+}
+
+/// The value of the first `key = value` line of `section` ("" = before any `[header]`), trimmed.
+pub fn keyfile_get(text: &str, section: &str, key: &str) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let (s, e) = section_span(&lines, section)?;
+    lines[s..e].iter().find(|l| line_key(l) == Some(key)).and_then(|l| l.split_once('=')).map(|(_, v)| v.trim().to_string())
+}
+
+/// `text` with the first `key` line of `section` set to `value` (its own spacing around `=`
+/// kept), or added at the end of the section with `sep` (the section is added when missing);
+/// `None` removes the line. Everything else stays byte for byte.
+pub fn keyfile_set(text: &str, section: &str, key: &str, value: Option<&str>, sep: &str) -> String {
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let view: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let span = section_span(&view, section);
+    let found = span.and_then(|(s, e)| (s..e).find(|&i| line_key(&lines[i]) == Some(key)));
+    match (found, value) {
+        (Some(i), Some(v)) => {
+            let (k, _) = lines[i].split_once('=').unwrap_or((key, ""));
+            // "key = old" keeps " = ", "key=old" keeps "="
+            let after = lines[i].split_once('=').map(|(_, r)| r.len() - r.trim_start().len()).unwrap_or(0);
+            let pad = " ".repeat(after);
+            lines[i] = format!("{k}={pad}{v}");
+        }
+        (Some(i), None) => {
+            lines.remove(i);
+        }
+        (None, Some(v)) => {
+            let new = format!("{key}{sep}{v}");
+            match span {
+                Some((s, e)) => {
+                    // after the section's last non-empty line
+                    let mut at = e;
+                    while at > s && lines[at - 1].trim().is_empty() {
+                        at -= 1;
+                    }
+                    lines.insert(at, new);
+                }
+                None => {
+                    if !lines.is_empty() && !lines.last().is_some_and(|l| l.trim().is_empty()) && !section.is_empty() {
+                        lines.push(String::new());
+                    }
+                    if !section.is_empty() {
+                        lines.push(header(section));
+                    }
+                    lines.push(new);
+                }
+            }
+        }
+        (None, None) => {}
+    }
+    let mut out = lines.join("\n");
+    if text.ends_with('\n') || text.is_empty() {
+        out.push('\n');
+    }
+    out
+}
+
+/// Keyfile paths: `~/…` only (the helper never writes them; they are the user's files).
+pub fn user_path(p: &str) -> Option<PathBuf> {
+    p.starts_with("~/").then(|| data::expand(p)).filter(|x| !x.starts_with("/nonexistent"))
+}
+
+// --- templates -----------------------------------------------------------------------------------
+
+/// A template under `data/appearance/templates/` (plain file name, no path).
+pub fn template_path(source: &str) -> Option<PathBuf> {
+    let ok = !source.is_empty() && !source.starts_with('.') && source.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    ok.then(|| data::dir().join("appearance/templates").join(source))
+}
+
+/// Values must not be able to change the file's structure (XML, CSS, INI).
+pub fn valid_var(v: &str) -> bool {
+    v.len() <= 200 && !v.chars().any(|c| c.is_control() || "<>&\"'{}\\;".contains(c))
+}
+
+/// `{{name}}` → value. Errors: an unknown placeholder left over, or an unsafe value.
+pub fn render(template: &str, vars: &BTreeMap<String, String>) -> Result<String> {
+    let mut out = template.to_string();
+    for (k, v) in vars {
+        if !valid_var(v) {
+            return Err(format!("template value for {k} is not allowed: {v:?}"));
+        }
+        out = out.replace(&format!("{{{{{k}}}}}"), v);
+    }
+    if let Some(i) = out.find("{{") {
+        let name: String = out[i + 2..].chars().take_while(|c| *c != '}').collect();
+        return Err(format!("template placeholder {{{{{name}}}}} has no value"));
+    }
+    Ok(out)
+}
+
+pub fn render_source(source: &str, vars: &BTreeMap<String, String>) -> Result<String> {
+    let p = template_path(source).ok_or_else(|| format!("invalid template name {source:?}"))?;
+    render(&data::read(&p)?, vars)
+}
+
+// --- fonts ---------------------------------------------------------------------------------------
+
+/// One KDE font key a font role writes: (group, key, size offset, weight).
+pub struct KdeFontKey {
+    pub group: &'static str,
+    pub key: &'static str,
+    /// added to the role's size (the smallest readable font is 2 pt smaller)
+    pub offset: i32,
+    pub weight: u32,
+}
+
+/// The keys of a font role: `ui` = the interface (general, menus, toolbars, the smallest readable
+/// size, window titles in semi-bold, GTK's interface font), `mono` = fixed width.
+pub fn font_role(role: &str) -> Option<(&'static [KdeFontKey], &'static str, &'static str, u32)> {
+    const UI: &[KdeFontKey] = &[
+        KdeFontKey { group: "General", key: "font", offset: 0, weight: 400 },
+        KdeFontKey { group: "General", key: "menuFont", offset: 0, weight: 400 },
+        KdeFontKey { group: "General", key: "toolBarFont", offset: 0, weight: 400 },
+        KdeFontKey { group: "General", key: "smallestReadableFont", offset: -2, weight: 400 },
+        KdeFontKey { group: "WM", key: "activeFont", offset: 0, weight: 600 },
+    ];
+    const MONO: &[KdeFontKey] = &[KdeFontKey { group: "General", key: "fixed", offset: 0, weight: 400 }];
+    // (KDE keys, GSettings key, Plasma's default family, default size)
+    match role {
+        "ui" => Some((UI, "font-name", "Noto Sans", 10)),
+        "mono" => Some((MONO, "monospace-font-name", "Hack", 10)),
+        _ => None,
+    }
+}
+
+/// (family, size) of a Qt font string `Inter,10,-1,5,400,…` (Qt 5 strings too).
+pub fn qt_font(v: &str) -> Option<(String, f32)> {
+    let mut it = v.split(',');
+    let fam = it.next()?.trim().to_string();
+    let size: f32 = it.next()?.trim().parse().ok()?;
+    (!fam.is_empty()).then_some((fam, size))
+}
+
+/// The Qt 6 font string KDE writes for a family, size and weight.
+pub fn qt_font_string(family: &str, size: u32, weight: u32) -> String {
+    format!("{family},{size},-1,5,{weight},0,0,0,0,0,0,0,0,0,0,1")
+}
+
+/// (family, size) of a GSettings font value `'Inter 10'` / `'Inter  10'`.
+pub fn gtk_font(v: &str) -> Option<(String, f32)> {
+    let s = gvariant_norm(v.trim().trim_matches('\''));
+    let (fam, size) = s.rsplit_once(' ')?;
+    Some((fam.to_string(), size.parse().ok()?))
+}
+
+pub fn gtk_font_string(family: &str, size: u32) -> String {
+    format!("'{family} {size}'")
+}
+
+/// Font families and sizes allowed in data (they go into config strings).
+pub fn valid_family(f: &str) -> bool {
+    !f.is_empty() && f.len() <= 64 && f.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '-')
+}
+
+/// The wanted value of one font key, given what is there now: the family and/or size the action
+/// sets, the rest kept from `now` (else Plasma's defaults).
+pub fn font_target(now: Option<(String, f32)>, family: &str, size: u32, def_family: &str, def_size: u32, offset: i32) -> (String, u32) {
+    let fam = if !family.is_empty() { family.to_string() } else { now.as_ref().map(|n| n.0.clone()).unwrap_or_else(|| def_family.to_string()) };
+    let sz = if size > 0 {
+        (size as i32 + offset).max(6) as u32
+    } else {
+        now.map(|n| n.1.round() as u32).unwrap_or((def_size as i32 + offset).max(6) as u32)
+    };
+    (fam, sz)
+}
+
+/// Does a font key's current value already have what the action wants?
+pub fn font_ok(now: Option<(String, f32)>, family: &str, size: u32, offset: i32) -> bool {
+    match now {
+        None => false,
+        Some((f, s)) => (family.is_empty() || f == family) && (size == 0 || (s.round() as i32) == (size as i32 + offset).max(6)),
+    }
+}
+
+// --- Plasma themes -------------------------------------------------------------------------------
+
+/// What a `theme` action of `kind` controls: (file, group, key, the tool that applies it live).
+pub fn theme_kind(kind: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
+    match kind {
+        "colors" => Some(("kdeglobals", "General", "ColorScheme", "plasma-apply-colorscheme")),
+        "cursor" => Some(("kcminputrc", "Mouse", "cursorTheme", "plasma-apply-cursortheme")),
+        "icons" => Some(("kdeglobals", "Icons", "Theme", "plasma-changeicons")),
+        "plasma" => Some(("plasmarc", "Theme", "name", "plasma-apply-desktoptheme")),
+        _ => None,
+    }
+}
+
+pub const THEME_KINDS: &[&str] = &["colors", "cursor", "icons", "plasma"];
+
+/// Theme and icon names allowed in data (they become command arguments).
+pub fn valid_theme_name(n: &str) -> bool {
+    !n.is_empty() && n.len() <= 64 && !n.starts_with('-') && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.+".contains(&b))
+}
+
+/// `plasma-changeicons` is not on PATH (libexec).
+fn tool_path(tool: &str) -> Option<String> {
+    if tool == "plasma-changeicons" {
+        return ["/usr/lib/plasma-changeicons", "/usr/libexec/plasma-changeicons", "/usr/lib/libexec/plasma-changeicons"].iter().find(|p| std::path::Path::new(p).exists()).map(|p| p.to_string());
+    }
+    crate::system::have(tool).then(|| tool.to_string())
+}
+
+/// kreadconfig6 of one key ("" for an unset key; None: kreadconfig6 missing).
+pub fn kread(file: &str, group: &str, key: &str, default: Option<&str>) -> Option<String> {
+    let mut a = vec!["--file", file, "--group", group, "--key", key];
+    if let Some(d) = default {
+        a.extend(["--default", d]);
+    }
+    output("kreadconfig6", &a, 5).map(|v| v.trim_end_matches('\n').to_string())
+}
+
+/// kreadconfig6 with a sentinel default: None = unset (or no kreadconfig6).
+pub fn kread_opt(file: &str, group: &str, key: &str) -> Option<String> {
+    kread(file, group, key, Some("\u{1}unset")).filter(|v| v != "\u{1}unset")
+}
+
+pub fn kwrite(file: &str, group: &str, key: &str, value: Option<&str>) -> Result<()> {
+    let mut a = vec!["--file", file, "--group", group, "--key", key];
+    match value {
+        Some(v) => a.push(v),
+        None => a.push("--delete"),
+    }
+    run("kwriteconfig6", &a)
+}
+
+/// The current cursor size ("" = unset = Plasma's 24).
+pub fn cursor_size_now() -> Option<u32> {
+    let v = kread("kcminputrc", "Mouse", "cursorSize", Some("24"))?;
+    Some(v.trim().parse().unwrap_or(24))
+}
+
+/// Apply a theme now: the Plasma tool (it writes the key and tells the running session), else the
+/// key alone (no Plasma session: it is used from the next login). `name` None = unset the key.
+pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<()> {
+    let (file, group, key, tool) = theme_kind(kind).ok_or_else(|| format!("unknown theme kind {kind:?}"))?;
+    let Some(name) = name else {
+        kwrite(file, group, key, None)?;
+        if kind == "cursor" {
+            kwrite(file, group, "cursorSize", None)?;
+        }
+        return Ok(());
+    };
+    if !valid_theme_name(name) {
+        return Err(format!("refusing theme name {name:?}"));
+    }
+    let in_session = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() && (std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some());
+    if let (Some(t), true) = (tool_path(tool), in_session) {
+        let mut args = vec![name.to_string()];
+        if let (Some(s), "cursor") = (size, kind) {
+            args.extend(["--size".to_string(), s.to_string()]);
+        }
+        let ok = Command::new(&t).args(&args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        // the tools refuse a theme that "is already set" (the key says so) and fail without a
+        // running Plasma: the key is then written directly, so the result is the same
+        if ok && kread(file, group, key, None).is_some_and(|v| v == name) {
+            if let (Some(s), "cursor") = (size, kind) {
+                if cursor_size_now() != Some(s) {
+                    kwrite(file, group, "cursorSize", Some(&s.to_string()))?;
+                }
+            }
+            return Ok(());
+        }
+    }
+    kwrite(file, group, key, Some(name))?;
+    if let (Some(s), "cursor") = (size, kind) {
+        kwrite(file, group, "cursorSize", Some(&s.to_string()))?;
+    }
+    Ok(())
+}
+
+// --- session notifications -----------------------------------------------------------------------
+
+/// Notifications a change can ask for, run once each after all the user steps of a run (and of
+/// an undo), in this order.
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "font-changed", "style", "kwin", "menus", "material-you-stop"];
+
+/// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
+/// icon themes for [SystemIconGeneration], running Qt apps restyle for the widget style.
+pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<&'static str> {
+    let mut v = vec![];
+    match file {
+        "kwinrc" => v.push("kwin"),
+        "klassy/klassyrc" => {
+            if group == "SystemIconGeneration" {
+                v.push("klassy");
+            }
+            v.push("kwin");
+        }
+        "darklyrc" => v.push("style"),
+        "kdeglobals" if group == "KDE" && key == "widgetStyle" => v.push("style"),
+        _ => {}
+    }
+    v
+}
+
+/// The notifications a user file implies (fontconfig rules → the font cache).
+pub fn notify_for_path(path: &str) -> Vec<&'static str> {
+    if path.starts_with("~/.config/fontconfig/") { vec!["fonts"] } else { vec![] }
+}
+
+/// Run one notification (missing tools and a missing session are fine: the change then shows at
+/// the next login).
+pub fn notify(kind: &str) -> Result<()> {
+    let quiet = |prog: &str, args: &[&str]| -> Result<()> {
+        if !crate::system::have(prog) {
+            return Ok(());
+        }
+        let st = Command::new(prog).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("{prog}: {e}"))?;
+        if st.success() { Ok(()) } else { Err(format!("{prog} {} failed", args.join(" "))) }
+    };
+    let signal = |n: &str| -> Result<()> {
+        // KGlobalSettings::ChangeType: FontChanged = 1, StyleChanged = 2
+        quiet("dbus-send", &["--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", &format!("int32:{n}"), "int32:0"])
+    };
+    match kind {
+        "fonts" => quiet("fc-cache", &["-f"]),
+        "klassy" => quiet("klassy-settings", &["-g"]),
+        "font-changed" => signal("1"),
+        "style" => signal("2"),
+        "kwin" => {
+            if crate::system::have("qdbus6") {
+                quiet("qdbus6", &["org.kde.KWin", "/KWin", "reconfigure"])
+            } else {
+                quiet("dbus-send", &["--session", "--dest=org.kde.KWin", "--type=method_call", "/KWin", "org.kde.KWin.reconfigure"])
+            }
+        }
+        "menus" => quiet("kbuildsycoca6", &[]),
+        // colours chosen by hand: the wallpaper-colour daemon would put its own back
+        "material-you-stop" => {
+            if crate::system::output("pgrep", &["-f", "kde-material-you-colors"], 3).is_some() {
+                quiet("kde-material-you-colors", &["--stop"])
+            } else {
+                Ok(())
+            }
+        }
+        other => Err(format!("unknown notification {other:?}")),
+    }
+}
+
+/// `notify` for each kind, in [`NOTIFY`] order; the failures.
+pub fn notify_all(kinds: &std::collections::BTreeSet<String>) -> Vec<String> {
+    NOTIFY.iter().filter(|k| kinds.contains(**k)).filter_map(|k| notify(k).err()).collect()
+}
+
+fn run(prog: &str, args: &[&str]) -> Result<()> {
+    let st = Command::new(prog).args(args).stdin(Stdio::null()).status().map_err(|e| format!("{prog}: {e}"))?;
+    if st.success() { Ok(()) } else { Err(format!("{prog} {} failed", args.join(" "))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyfile_lines() {
+        let ghostty = "# Ghostty\ntheme = noctalia\n\n# --- Font ---\nfont-family = JetBrainsMono Nerd Font\nfont-size = 12\nfont-feature = calt\n";
+        assert_eq!(keyfile_get(ghostty, "", "font-family").as_deref(), Some("JetBrainsMono Nerd Font"));
+        assert_eq!(keyfile_get(ghostty, "", "missing"), None);
+        let t = keyfile_set(ghostty, "", "font-family", Some("Fira Code"), " = ");
+        assert_eq!(t, ghostty.replace("JetBrainsMono Nerd Font", "Fira Code"), "only that value changes");
+        let t2 = keyfile_set(&t, "", "background-opacity", Some("0.90"), " = ");
+        assert!(t2.ends_with("font-feature = calt\nbackground-opacity = 0.90\n"), "{t2}");
+        assert_eq!(keyfile_set(&t2, "", "background-opacity", None, " = "), t, "removing it gives the file back");
+        // sections (GTK settings.ini, Noctalia's TOML)
+        let ini = "[Settings]\ngtk-theme-name=Breeze\ngtk-font-name=Noto Sans,  10\n";
+        assert_eq!(keyfile_get(ini, "Settings", "gtk-theme-name").as_deref(), Some("Breeze"));
+        assert_eq!(keyfile_get(ini, "", "gtk-theme-name"), None, "not at the top level");
+        let s = keyfile_set(ini, "Settings", "gtk-theme-name", Some("adw-gtk3-dark"), "=");
+        assert_eq!(s, "[Settings]\ngtk-theme-name=adw-gtk3-dark\ngtk-font-name=Noto Sans,  10\n");
+        let toml = "# x\n[shell]\nfont_family = \"Inter\"\ncorner_radius_scale = 1.3\n\n[shell.screen_corners]\nfont_family = \"other\"\n";
+        assert_eq!(keyfile_get(toml, "shell", "font_family").as_deref(), Some("\"Inter\""));
+        let s = keyfile_set(toml, "shell", "font_family", Some("\"Noto Sans\""), " = ");
+        assert!(s.contains("[shell]\nfont_family = \"Noto Sans\"\n") && s.contains("[shell.screen_corners]\nfont_family = \"other\""), "{s}");
+        // a new file / a new section
+        assert_eq!(keyfile_set("", "Icon Theme", "Inherits", Some("Bibata-Modern-Classic"), "="), "[Icon Theme]\nInherits=Bibata-Modern-Classic\n");
+        assert_eq!(keyfile_set("[A]\nx=1\n", "B", "y", Some("2"), "="), "[A]\nx=1\n\n[B]\ny=2\n");
+        // the new line goes at the end of its section, before the blank line
+        assert_eq!(keyfile_set("[A]\nx=1\n\n[B]\n", "A", "y", Some("2"), "="), "[A]\nx=1\ny=2\n\n[B]\n");
+    }
+
+    #[test]
+    fn fonts() {
+        assert_eq!(qt_font("Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"), Some(("Inter".into(), 10.0)));
+        assert_eq!(qt_font("Noto Sans,10,-1,5,50,0,0,0,0,0"), Some(("Noto Sans".into(), 10.0)));
+        assert_eq!(qt_font_string("Inter", 10, 600), "Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1");
+        assert_eq!(gtk_font("'Inter  10'"), Some(("Inter".into(), 10.0)));
+        assert_eq!(gtk_font("'JetBrainsMono Nerd Font 10'"), Some(("JetBrainsMono Nerd Font".into(), 10.0)));
+        // family only: the size stays; size only: the family stays; unset: Plasma's defaults
+        assert_eq!(font_target(Some(("Noto Sans".into(), 11.0)), "Inter", 0, "Noto Sans", 10, 0), ("Inter".into(), 11));
+        assert_eq!(font_target(Some(("Inter".into(), 10.0)), "", 11, "Noto Sans", 10, -2), ("Inter".into(), 9));
+        assert_eq!(font_target(None, "Inter", 0, "Noto Sans", 10, -2), ("Inter".into(), 8));
+        assert!(font_ok(Some(("Inter".into(), 8.0)), "Inter", 10, -2));
+        assert!(!font_ok(Some(("Inter".into(), 10.0)), "Inter", 10, -2));
+        assert!(font_ok(Some(("Inter".into(), 12.0)), "Inter", 0, 0));
+        assert!(!font_ok(None, "Inter", 0, 0));
+        assert!(valid_family("JetBrainsMono Nerd Font") && !valid_family("x,1") && !valid_family("a'b"));
+    }
+
+    #[test]
+    fn templates() {
+        let mut v = BTreeMap::new();
+        v.insert("family".to_string(), "Noto Naskh Arabic".to_string());
+        assert_eq!(render("<family>{{family}}</family>", &v).unwrap(), "<family>Noto Naskh Arabic</family>");
+        assert!(render("{{other}}", &v).is_err());
+        v.insert("family".to_string(), "x</family><dir>/".to_string());
+        assert!(render("{{family}}", &v).is_err(), "no markup through a value");
+        assert!(template_path("fontconfig-arabic.conf").is_some() && template_path("../x").is_none() && template_path("a/b").is_none());
+    }
+
+    #[test]
+    fn notifications_by_key() {
+        assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "blurEnabled"), ["kwin"]);
+        assert_eq!(notify_for_kconfig("klassy/klassyrc", "SystemIconGeneration", "KlassyDarkIconThemeInherits"), ["klassy", "kwin"]);
+        assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "widgetStyle"), ["style"]);
+        assert!(notify_for_kconfig("kdeglobals", "General", "TerminalApplication").is_empty());
+        assert_eq!(notify_for_path("~/.config/fontconfig/conf.d/65-andalus-arabic.conf"), ["fonts"]);
+        assert!(valid_theme_name("Bibata-Modern-Classic") && !valid_theme_name("--help") && !valid_theme_name("a b"));
+        assert!(gvariant_norm(" 'Inter  10' ") == "'Inter 10'");
+    }
+}

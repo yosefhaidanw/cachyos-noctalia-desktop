@@ -23,6 +23,10 @@ pub struct Packages {
     pub repo: String,
     #[serde(default)]
     pub aur: Vec<String>,
+    /// AUR packages used only when no enabled repository has `pacman` (Bibata is in the CachyOS
+    /// repositories only; plain Arch gets `bibata-cursor-theme-bin` from the AUR)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aur_fallback: Vec<String>,
     #[serde(default)]
     pub flatpak: String,
     #[serde(default)]
@@ -246,6 +250,9 @@ impl Catalog {
                 || a.webapp.is_some();
             if !has {
                 v.push(format!("{}: nothing to install", a.id));
+            }
+            if !a.packages.aur_fallback.is_empty() && a.packages.pacman.is_empty() {
+                v.push(format!("{}: aur_fallback without packages.pacman", a.id));
             }
             if a.source == Source::Webapp && a.webapp.is_none() {
                 v.push(format!("{}: source webapp without webapp.url", a.id));

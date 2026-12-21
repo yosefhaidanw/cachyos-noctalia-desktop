@@ -1,0 +1,452 @@
+# Desktop look: fonts (docs/14 §4.1). Every option is a tweak with `choice` = its group; see
+# docs/14 "Implementation notes" for the schema. The `font` action sets KDE's font keys and GTK's
+# GSettings font (family or size, the other part kept); Noctalia and Ghostty follow through
+# `keyfile` lines when their config exists.
+
+[[section]]
+id = "fonts"
+name = "Fonts"
+description = "Interface, fixed-width and Arabic fonts, with their size."
+order = 1
+icon = "preferences-desktop-font-symbolic"
+
+[[choice]]
+id = "ui-font"
+section = "fonts"
+name = "Interface font"
+description = "Menus, buttons, window titles and GTK apps."
+desktops = ["any"]
+order = 1
+
+[[tweak]]
+id = "look-font-inter"
+name = "Inter"
+description = "Clean, very legible on screen; the Andalus font."
+category = "look"
+choice = "ui-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Inter" }
+[[tweak.action]]
+type = "packages"
+install = ["inter-font"]
+[[tweak.action]]
+type = "font"
+role = "ui"
+family = "Inter"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/noctalia/config.toml"
+section = "shell"
+key = "font_family"
+value = "\"Inter\""
+
+[[tweak]]
+id = "look-font-noto"
+name = "Noto Sans"
+description = "KDE Plasma's own font; covers almost every script."
+category = "look"
+choice = "ui-font"
+default = true
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Noto Sans" }
+[[tweak.action]]
+type = "packages"
+install = ["noto-fonts"]
+[[tweak.action]]
+type = "font"
+role = "ui"
+family = "Noto Sans"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/noctalia/config.toml"
+section = "shell"
+key = "font_family"
+value = "\"Noto Sans\""
+
+[[tweak]]
+id = "look-font-ibm-plex"
+name = "IBM Plex Sans"
+description = "Technical, slightly condensed; has an Arabic companion."
+category = "look"
+choice = "ui-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "IBM Plex Sans" }
+[[tweak.action]]
+type = "packages"
+install = ["ttf-ibm-plex"]
+[[tweak.action]]
+type = "font"
+role = "ui"
+family = "IBM Plex Sans"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/noctalia/config.toml"
+section = "shell"
+key = "font_family"
+value = "\"IBM Plex Sans\""
+
+[[tweak]]
+id = "look-font-fira"
+name = "Fira Sans"
+description = "Friendly humanist sans, made for small screens."
+category = "look"
+choice = "ui-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Fira Sans" }
+[[tweak.action]]
+type = "packages"
+install = ["ttf-fira-sans"]
+[[tweak.action]]
+type = "font"
+role = "ui"
+family = "Fira Sans"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/noctalia/config.toml"
+section = "shell"
+key = "font_family"
+value = "\"Fira Sans\""
+
+[[tweak]]
+id = "look-font-adwaita"
+name = "Adwaita Sans"
+description = "GNOME's interface font (based on Inter)."
+category = "look"
+choice = "ui-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Adwaita Sans" }
+[[tweak.action]]
+type = "packages"
+install = ["adwaita-fonts"]
+[[tweak.action]]
+type = "font"
+role = "ui"
+family = "Adwaita Sans"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/noctalia/config.toml"
+section = "shell"
+key = "font_family"
+value = "\"Adwaita Sans\""
+
+[[choice]]
+id = "ui-font-size"
+section = "fonts"
+name = "Interface font size"
+description = "The size of the interface font; the smallest text is 2 points smaller."
+desktops = ["any"]
+order = 2
+
+[[tweak]]
+id = "look-font-size-9"
+name = "Small (9 pt)"
+description = "Interface text at 9 points."
+category = "look"
+choice = "ui-font-size"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "font-size", size = "9" }
+[[tweak.action]]
+type = "font"
+role = "ui"
+size = 9
+
+[[tweak]]
+id = "look-font-size-10"
+name = "Normal (10 pt)"
+description = "Interface text at 10 points."
+category = "look"
+choice = "ui-font-size"
+default = true
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "font-size", size = "10" }
+[[tweak.action]]
+type = "font"
+role = "ui"
+size = 10
+
+[[tweak]]
+id = "look-font-size-11"
+name = "Large (11 pt)"
+description = "Interface text at 11 points."
+category = "look"
+choice = "ui-font-size"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "font-size", size = "11" }
+[[tweak.action]]
+type = "font"
+role = "ui"
+size = 11
+
+[[choice]]
+id = "mono-font"
+section = "fonts"
+name = "Fixed-width font"
+description = "Terminals and code; Ghostty follows when it is set up."
+desktops = ["any"]
+order = 3
+
+[[tweak]]
+id = "look-mono-jetbrains"
+name = "JetBrainsMono Nerd Font"
+description = "Tall letters, ligatures, Nerd Font symbols; the Andalus font."
+category = "look"
+choice = "mono-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "JetBrainsMono Nerd Font", sample = "code" }
+[[tweak.action]]
+type = "packages"
+install = ["ttf-jetbrains-mono-nerd"]
+[[tweak.action]]
+type = "font"
+role = "mono"
+family = "JetBrainsMono Nerd Font"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "font-family"
+value = "JetBrainsMono Nerd Font"
+
+[[tweak]]
+id = "look-mono-cascadia"
+name = "Cascadia Code NF"
+description = "Windows Terminal's font, with ligatures and Nerd Font symbols."
+category = "look"
+choice = "mono-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "CaskaydiaCove Nerd Font", sample = "code" }
+[[tweak.action]]
+type = "packages"
+install = ["ttf-cascadia-code-nerd"]
+[[tweak.action]]
+type = "font"
+role = "mono"
+family = "CaskaydiaCove Nerd Font"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "font-family"
+value = "CaskaydiaCove Nerd Font"
+
+[[tweak]]
+id = "look-mono-fira-code"
+name = "Fira Code"
+description = "Popular coding font with ligatures."
+category = "look"
+choice = "mono-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Fira Code", sample = "code" }
+[[tweak.action]]
+type = "packages"
+install = ["ttf-fira-code"]
+[[tweak.action]]
+type = "font"
+role = "mono"
+family = "Fira Code"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "font-family"
+value = "Fira Code"
+
+[[tweak]]
+id = "look-mono-geist"
+name = "GeistMono Nerd Font"
+description = "Modern geometric coding font with Nerd Font symbols."
+category = "look"
+choice = "mono-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "GeistMono Nerd Font", sample = "code" }
+[[tweak.action]]
+type = "packages"
+install = ["otf-geist-mono-nerd"]
+[[tweak.action]]
+type = "font"
+role = "mono"
+family = "GeistMono Nerd Font"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "font-family"
+value = "GeistMono Nerd Font"
+
+[[tweak]]
+id = "look-mono-hack"
+name = "Hack"
+description = "KDE Plasma's own fixed-width font."
+category = "look"
+choice = "mono-font"
+default = true
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Hack", sample = "code" }
+[[tweak.action]]
+type = "packages"
+install = ["ttf-hack"]
+[[tweak.action]]
+type = "font"
+role = "mono"
+family = "Hack"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "font-family"
+value = "Hack"
+
+[[choice]]
+id = "arabic-font"
+section = "fonts"
+name = "Arabic font"
+description = "The face Arabic text uses wherever an app asks for a sans-serif or serif font."
+desktops = ["any"]
+order = 4
+
+[[tweak]]
+id = "look-arabic-naskh"
+name = "Noto Naskh Arabic"
+description = "Classic Naskh, easy to read in long text; the Andalus choice."
+category = "look"
+choice = "arabic-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Noto Naskh Arabic", sample = "arabic" }
+[[tweak.action]]
+type = "packages"
+install = ["noto-fonts"]
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "Noto Naskh Arabic" }
+
+[[tweak]]
+id = "look-arabic-noto-sans"
+name = "Noto Sans Arabic"
+description = "Simple modern sans-serif; what most systems show by default."
+category = "look"
+choice = "arabic-font"
+default = true
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Noto Sans Arabic", sample = "arabic" }
+[[tweak.action]]
+type = "packages"
+install = ["noto-fonts"]
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "Noto Sans Arabic" }
+
+[[tweak]]
+id = "look-arabic-kufi"
+name = "Noto Kufi Arabic"
+description = "Geometric Kufi, good for headings and interfaces."
+category = "look"
+choice = "arabic-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Noto Kufi Arabic", sample = "arabic" }
+[[tweak.action]]
+type = "packages"
+install = ["noto-fonts"]
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "Noto Kufi Arabic" }
+
+[[tweak]]
+id = "look-arabic-ibm-plex"
+name = "IBM Plex Sans Arabic"
+description = "Matches IBM Plex Sans; clear at small sizes."
+category = "look"
+choice = "arabic-font"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "IBM Plex Sans Arabic", sample = "arabic" }
+[[tweak.action]]
+type = "packages"
+install = ["ttf-ibm-plex"]
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "IBM Plex Sans Arabic" }
+
+[[tweak]]
+id = "look-arabic-vazirmatn"
+name = "Vazirmatn"
+description = "Modern sans-serif made for screens (AUR)."
+category = "look"
+choice = "arabic-font"
+desktops = ["any"]
+requires_apps = ["font-vazirmatn"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Vazirmatn", sample = "arabic" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "Vazirmatn" }
+
+[[tweak]]
+id = "look-arabic-amiri"
+name = "Amiri"
+description = "Traditional Naskh for reading books and Quranic text (AUR)."
+category = "look"
+choice = "arabic-font"
+desktops = ["any"]
+requires_apps = ["font-amiri"]
+risk = ["desktop", "package"]
+preview = { kind = "font", family = "Amiri", sample = "arabic" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "Amiri" }
+
+[[tweak]]
+id = "look-arabic-cairo"
+name = "Cairo"
+description = "Contemporary sans-serif (AUR, community package)."
+category = "look"
+choice = "arabic-font"
+desktops = ["any"]
+requires_apps = ["font-cairo"]
+risk = ["desktop", "package"]
+community = true
+preview = { kind = "font", family = "Cairo", sample = "arabic" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "Cairo" }
+
+[[tweak]]
+id = "look-arabic-tajawal"
+name = "Tajawal"
+description = "Light geometric sans-serif (AUR, community package)."
+category = "look"
+choice = "arabic-font"
+desktops = ["any"]
+requires_apps = ["font-tajawal"]
+risk = ["desktop", "package"]
+community = true
+preview = { kind = "font", family = "Tajawal", sample = "arabic" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+source = "fontconfig-arabic.conf"
+vars = { family = "Tajawal" }

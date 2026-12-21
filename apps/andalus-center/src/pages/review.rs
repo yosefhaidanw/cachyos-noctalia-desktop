@@ -21,7 +21,7 @@ fn kind(a: &Action) -> Kind {
     match a {
         Action::File { .. } if a.needs_root() => Kind::Files,
         Action::Service { user: false, .. } => Kind::Services,
-        Action::Kconfig { .. } | Action::DefaultApp { .. } | Action::Task { .. } | Action::File { .. } | Action::Service { .. } => Kind::User,
+        _ if !a.needs_root() => Kind::User,
         _ => Kind::System,
     }
 }

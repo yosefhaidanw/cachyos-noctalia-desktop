@@ -1,0 +1,166 @@
+# Desktop look: colours (docs/14 §4.4). `theme` actions apply the scheme with
+# plasma-apply-colorscheme (journalled: Undo re-applies the previous scheme). Colours chosen by
+# hand stop KDE Material You Colors (it would put its own back) and switch off its autostart.
+
+[[section]]
+id = "colors"
+name = "Colours"
+description = "The colour scheme of apps, title bars and Plasma."
+order = 4
+icon = "preferences-desktop-color-symbolic"
+
+[[choice]]
+id = "colors"
+section = "colors"
+name = "Colour scheme"
+description = "Fixed colours, or colours made from the wallpaper."
+desktops = ["kde"]
+order = 1
+
+[[tweak]]
+id = "look-colors-materialyou"
+name = "From the wallpaper"
+description = "KDE Material You Colors makes a dark scheme from the wallpaper and follows it when it changes (the Andalus colours)."
+category = "look"
+choice = "colors"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["material-you"]
+risk = ["desktop", "package"]
+preview = { kind = "colors", scheme = "wallpaper" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/kde-material-you-colors/config.conf"
+source = "material-you.conf"
+[[tweak.action]]
+type = "template"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+source = "material-you-autostart.desktop"
+[[tweak.action]]
+type = "task"
+script = "material-you.sh"
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "MaterialYouDark"
+
+[[tweak]]
+id = "look-colors-breeze-dark"
+name = "Breeze Dark"
+description = "Plasma's dark colours."
+category = "look"
+choice = "colors"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+notify = ["material-you-stop"]
+preview = { kind = "colors", scheme = "BreezeDark" }
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "BreezeDark"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+section = "Desktop Entry"
+key = "Hidden"
+value = "true"
+sep = "="
+
+[[tweak]]
+id = "look-colors-breeze-light"
+name = "Breeze Light"
+description = "Plasma's light colours (its default)."
+category = "look"
+choice = "colors"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+notify = ["material-you-stop"]
+preview = { kind = "colors", scheme = "BreezeLight" }
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "BreezeLight"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+section = "Desktop Entry"
+key = "Hidden"
+value = "true"
+sep = "="
+
+[[tweak]]
+id = "look-colors-darkly"
+name = "Darkly"
+description = "The dark scheme that comes with Darkly."
+category = "look"
+choice = "colors"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["darkly"]
+risk = ["desktop", "package"]
+notify = ["material-you-stop"]
+preview = { kind = "colors", scheme = "Darkly" }
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "Darkly"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+section = "Desktop Entry"
+key = "Hidden"
+value = "true"
+sep = "="
+
+[[tweak]]
+id = "look-colors-klassy-dark"
+name = "Klassy Dark"
+description = "The dark scheme that comes with Klassy."
+category = "look"
+choice = "colors"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+notify = ["material-you-stop"]
+preview = { kind = "colors", scheme = "KlassyDark" }
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "KlassyDark"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+section = "Desktop Entry"
+key = "Hidden"
+value = "true"
+sep = "="
+
+[[tweak]]
+id = "look-colors-nord"
+name = "CachyOS Nord"
+description = "CachyOS's Nord colours (CachyOS repositories only)."
+category = "look"
+choice = "colors"
+desktops = ["kde"]
+only_if = ["cachyos-repos", "plasma6"]
+risk = ["desktop", "package"]
+notify = ["material-you-stop"]
+preview = { kind = "colors", scheme = "CachyOSNord" }
+[[tweak.action]]
+type = "packages"
+install = ["cachyos-nord-kde-theme-git"]
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "CachyOSNord"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+section = "Desktop Entry"
+key = "Hidden"
+value = "true"
+sep = "="

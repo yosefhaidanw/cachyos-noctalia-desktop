@@ -30,6 +30,8 @@ use std::process::{Command, Stdio};
 pub struct UserStep {
     pub tweak: String,
     pub action: Action,
+    /// the tweak's own session notifications (`notify` in the data), run by [`notify_after`]
+    pub notify: Vec<String>,
 }
 
 /// A removal that waits for the app replacing it, which is set up after the root job (an AUR
@@ -60,7 +62,10 @@ pub struct Work {
 }
 
 pub fn new_run_id() -> String {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0).to_string()
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    // two runs in one second (two look options picked quickly) stay two runs for Undo
+    let last = runs().first().and_then(|r| r.parse::<u64>().ok()).unwrap_or(0);
+    now.max(last + 1).to_string()
 }
 
 fn resolve_from(from: &str, lan: &Option<String>) -> Option<String> {
@@ -125,7 +130,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 continue;
             }
             if !a.needs_root() {
-                w.user.push(UserStep { tweak: t.id.clone(), action: a.clone() });
+                w.user.push(UserStep { tweak: t.id.clone(), action: a.clone(), notify: t.notify.clone() });
                 continue;
             }
             match a {
@@ -141,14 +146,14 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                     None => w.notes.push(t!("note_no_lan", "{}: no local network found for the firewall rule {}", crate::l10n::Arg::data("tweak", &t.id, "name", &t.id), ports)),
                 },
                 Action::Packages { .. } => {} // merged into the transactions by the plan
-                Action::Kconfig { .. } | Action::DefaultApp { .. } | Action::RoleDefault { .. } | Action::Task { .. } => {}
+                _ => {} // user actions
             }
         }
     }
     // the role defaults come last, after the desktop tasks (default-apps.sh sets its own choices)
     for d in &plan.defaults {
         if seen.insert(d.action.dedup_key()) {
-            w.user.push(UserStep { tweak: "defaults".into(), action: d.action.clone() });
+            w.user.push(UserStep { tweak: "defaults".into(), action: d.action.clone(), notify: vec![] });
         }
     }
     // a root op that two different actions turn into (a file both tweaks name) is done once too
@@ -205,7 +210,7 @@ pub struct Entry {
     pub run: String,
     pub time: u64,
     /// service | user_service | file | user_file | power_profile | ufw | ufw_state | kconfig |
-    /// default_app | group | packages | removed | drivers | task
+    /// default_app | group | packages | removed | drivers | task | gsettings | keyfile | theme
     pub kind: String,
     pub key: String,
     /// the state before (None = did not exist / unset)
@@ -407,7 +412,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             };
             for (key, value) in keys {
                 let k = Action::Kconfig { file: "kdeglobals".into(), group: crate::tweaks::OneOrMany::One("General".into()), key: key.into(), value };
-                if let Err(e) = run_user_step(run, &UserStep { tweak: s.tweak.clone(), action: k }) {
+                if let Err(e) = run_user_step(run, &UserStep { tweak: s.tweak.clone(), action: k, notify: vec![] }) {
                     errors.push(e);
                 }
             }
@@ -440,8 +445,177 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             }
             std::fs::write(&m, crate::tweaks::task_hash(&body)).map_err(|e| e.to_string())
         }
+        Action::KconfigUnset { file, group, key } => {
+            let groups = group.list();
+            let before = settings_kread(file, &groups, key);
+            if before.is_none() {
+                return Ok(());
+            }
+            journal(&Entry { run: run.into(), time: now(), kind: "kconfig".into(), key: format!("{file}|{}|{key}", groups.join("/")), before });
+            let mut a = kargs(file, &groups, key);
+            a.push("--delete".into());
+            status_ok("kwriteconfig6", &a)
+        }
+        Action::Gsettings { schema, key, value } => {
+            let before = crate::settings::gsettings_get(schema, key);
+            journal(&Entry { run: run.into(), time: now(), kind: "gsettings".into(), key: format!("{schema}|{key}"), before });
+            crate::settings::gsettings_set(schema, key, value)
+        }
+        Action::Keyfile { path, section, key, value, sep, create } => {
+            let target = crate::settings::user_path(path).ok_or_else(|| format!("refusing path {path}"))?;
+            let text = match std::fs::read_to_string(&target) {
+                Ok(t) => t,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && !create => return Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    // a new file: undo removes it again
+                    journal(&Entry { run: run.into(), time: now(), kind: "user_file".into(), key: path.clone(), before: None });
+                    if let Some(d) = target.parent() {
+                        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+                    }
+                    String::new()
+                }
+                Err(e) => return Err(format!("{}: {e}", target.display())),
+            };
+            let before = crate::settings::keyfile_get(&text, section, key);
+            journal(&Entry { run: run.into(), time: now(), kind: "keyfile".into(), key: format!("{path}|{section}|{key}"), before });
+            write_atomic(&target, &crate::settings::keyfile_set(&text, section, key, Some(value), sep))
+        }
+        Action::Template { path, source, vars } => {
+            let body = crate::settings::render_source(source, vars)?;
+            write_user_file(run, path, body.as_bytes())
+        }
+        Action::Font { role, family, size } => {
+            use crate::settings as st;
+            let (keys, gkey, def_family, def_size) = st::font_role(role).ok_or_else(|| format!("unknown font role {role}"))?;
+            let mut errors = vec![];
+            if crate::system::have("kreadconfig6") {
+                for k in keys {
+                    let before = st::kread_opt("kdeglobals", k.group, k.key);
+                    let now = before.as_deref().and_then(st::qt_font);
+                    if st::font_ok(now.clone(), family, *size, k.offset) {
+                        continue;
+                    }
+                    let (f, sz) = st::font_target(now, family, *size, def_family, def_size, k.offset);
+                    journal(&Entry { run: run.into(), time: now_ts(), kind: "kconfig".into(), key: format!("kdeglobals|{}|{}", k.group, k.key), before });
+                    if let Err(e) = st::kwrite("kdeglobals", k.group, k.key, Some(&st::qt_font_string(&f, sz, k.weight))) {
+                        errors.push(e);
+                    }
+                }
+            }
+            let schema = "org.gnome.desktop.interface";
+            if crate::system::have("gsettings") && st::gsettings_has(schema, gkey) {
+                let before = st::gsettings_get(schema, gkey);
+                let now = before.as_deref().and_then(st::gtk_font);
+                if !st::font_ok(now.clone(), family, *size, 0) {
+                    let (f, sz) = st::font_target(now, family, *size, def_family, def_size, 0);
+                    journal(&Entry { run: run.into(), time: now_ts(), kind: "gsettings".into(), key: format!("{schema}|{gkey}"), before });
+                    if let Err(e) = st::gsettings_set(schema, gkey, &st::gtk_font_string(&f, sz)) {
+                        errors.push(e);
+                    }
+                }
+            }
+            if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+        }
+        Action::Theme { kind, name, size } => {
+            use crate::settings as st;
+            let (f, g, k, _) = st::theme_kind(kind).ok_or_else(|| format!("unknown theme kind {kind}"))?;
+            let old = st::kread_opt(f, g, k);
+            // a cursor records its size too ("name|size"): undo puts both back
+            let before = if kind == "cursor" { old.clone().map(|n| format!("{n}|{}", st::cursor_size_now().unwrap_or(24))) } else { old.clone() };
+            journal(&Entry { run: run.into(), time: now(), kind: "theme".into(), key: kind.clone(), before });
+            let name = if name.is_empty() { old.unwrap_or_else(|| "breeze_cursors".into()) } else { name.clone() };
+            st::apply_theme(kind, Some(&name), (*size > 0).then_some(*size))
+        }
         other => Err(format!("not a user action: {}", other.describe())),
     }
+}
+
+fn now_ts() -> u64 {
+    now()
+}
+
+/// kreadconfig6 of a key in nested groups (None: unset).
+fn settings_kread(file: &str, groups: &[String], key: &str) -> Option<String> {
+    let mut a = kargs(file, groups, key);
+    a.extend(["--default".into(), "\u{1}unset".into()]);
+    let ar: Vec<&str> = a.iter().map(String::as_str).collect();
+    output("kreadconfig6", &ar, 5).map(|v| v.trim_end_matches('\n').to_string()).filter(|v| v != "\u{1}unset")
+}
+
+fn write_atomic(target: &Path, body: &str) -> Result<()> {
+    let tmp = target.with_extension("andalus-new");
+    std::fs::write(&tmp, body).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, target).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+/// A whole user file (`~/…`), backed up first (once per run) and journalled as `user_file`.
+fn write_user_file(run: &str, path: &str, bytes: &[u8]) -> Result<()> {
+    let target = data::expand(path);
+    let existed = target.exists();
+    let bk = state::dir().join("backups").join(run).join(path.trim_start_matches("~/"));
+    // a second write in the same run keeps the first backup: that one is the original
+    if existed && !bk.exists() {
+        if let Some(d) = bk.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::copy(&target, &bk).map_err(|e| e.to_string())?;
+    }
+    journal(&Entry { run: run.into(), time: now(), kind: "user_file".into(), key: path.to_string(), before: existed.then(|| run.to_string()) });
+    if let Some(d) = target.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+/// The session notifications the user steps of a run imply (their keys and files, plus the
+/// tweaks' own `notify`), for [`notify_after`].
+pub fn notify_kinds(steps: &[UserStep]) -> std::collections::BTreeSet<String> {
+    use crate::settings as st;
+    let mut k = std::collections::BTreeSet::new();
+    for s in steps {
+        k.extend(s.notify.iter().cloned());
+        let v: Vec<&str> = match &s.action {
+            Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => st::notify_for_kconfig(file, &group.list().join("/"), key),
+            Action::Template { path, .. } | Action::File { path, .. } | Action::Keyfile { path, .. } => st::notify_for_path(path),
+            Action::Font { .. } => vec!["font-changed", "kwin"],
+            _ => vec![],
+        };
+        k.extend(v.into_iter().map(str::to_string));
+    }
+    k
+}
+
+/// Tell the running session about the changes of these steps, once per kind (KWin reconfigure,
+/// font cache, Klassy icons, …). Call it after every user step of a run; the failures (a missing
+/// tool or session is not one).
+pub fn notify_after(steps: &[UserStep]) -> Vec<String> {
+    crate::settings::notify_all(&notify_kinds(steps))
+}
+
+/// The same after an undo, from the journal entries it put back.
+pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
+    use crate::settings as st;
+    let mut k = std::collections::BTreeSet::new();
+    for e in entries {
+        let v: Vec<&str> = match e.kind.as_str() {
+            "kconfig" => {
+                let f: Vec<&str> = e.key.splitn(3, '|').collect();
+                if f.len() == 3 {
+                    let mut v = st::notify_for_kconfig(f[0], f[1], f[2]);
+                    if f[0] == "kdeglobals" && f[2].to_lowercase().contains("font") || f[2] == "fixed" {
+                        v.push("font-changed");
+                    }
+                    v
+                } else {
+                    vec![]
+                }
+            }
+            "user_file" | "keyfile" => st::notify_for_path(e.key.split('|').next().unwrap_or("")),
+            _ => vec![],
+        };
+        k.extend(v.into_iter().map(str::to_string));
+    }
+    st::notify_all(&k)
 }
 
 /// A Brave web-app launcher in ~/.local/share/applications.
@@ -584,6 +758,37 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
                 }
             }
         },
+        "gsettings" => {
+            let (schema, key) = e.key.split_once('|').ok_or("bad journal entry")?;
+            match &e.before {
+                Some(v) => crate::settings::gsettings_set(schema, key, v),
+                None => status_ok("gsettings", &["reset".into(), schema.into(), key.into()]),
+            }
+        }
+        "keyfile" => {
+            let f: Vec<&str> = e.key.splitn(3, '|').collect();
+            if f.len() != 3 {
+                return Err("bad journal entry".into());
+            }
+            let target = crate::settings::user_path(f[0]).ok_or("bad journal entry")?;
+            let text = match std::fs::read_to_string(&target) {
+                Ok(t) => t,
+                // the file is gone (an undo of its creation came first): nothing to put back
+                Err(_) => return Ok(()),
+            };
+            write_atomic(&target, &crate::settings::keyfile_set(&text, f[1], f[2], e.before.as_deref(), " = "))
+        }
+        "theme" => {
+            let kind = e.key.as_str();
+            match e.before.as_deref() {
+                Some(b) if kind == "cursor" => {
+                    let (n, sz) = b.split_once('|').unwrap_or((b, "24"));
+                    crate::settings::apply_theme(kind, Some(n), sz.parse().ok())
+                }
+                Some(b) => crate::settings::apply_theme(kind, Some(b), None),
+                None => crate::settings::apply_theme(kind, None, None),
+            }
+        }
         k => {
             let _ = run;
             Err(format!("cannot undo '{k}' here"))

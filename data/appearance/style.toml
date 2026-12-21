@@ -1,0 +1,197 @@
+# Desktop look: application style and Plasma style (docs/14 §4.3). Running Qt apps take a new
+# style when they restart.
+
+[[section]]
+id = "style"
+name = "Application style"
+description = "How Qt/KDE apps and Plasma's own panels and popups are drawn."
+order = 3
+icon = "applications-graphics-symbolic"
+
+[[choice]]
+id = "app-style"
+section = "style"
+name = "Application style"
+description = "The widget style of Qt and KDE apps."
+desktops = ["kde"]
+order = 1
+
+[[tweak]]
+id = "look-style-darkly"
+name = "Darkly"
+description = "Modern style with rounded corners (12 px) and translucent menus, menu bars, toolbars and tabs (the Andalus style)."
+category = "look"
+choice = "app-style"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["darkly"]
+risk = ["desktop", "package"]
+preview = { kind = "style", style = "Darkly" }
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "widgetStyle"
+value = "Darkly"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Common"
+key = "CornerRadius"
+value = "12"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Common"
+key = "MenuItemHeight"
+value = "8"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Style"
+key = "MenuOpacity"
+value = "78"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Style"
+key = "MenuBarOpacity"
+value = "85"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Style"
+key = "ToolBarOpacity"
+value = "85"
+[[tweak.action]]
+type = "kconfig"
+file = "darklyrc"
+group = "Style"
+key = "TabBarOpacity"
+value = "90"
+
+[[tweak]]
+id = "look-style-breeze"
+name = "Breeze"
+description = "KDE Plasma's own style."
+category = "look"
+choice = "app-style"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "style", style = "Breeze" }
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "widgetStyle"
+value = "Breeze"
+
+[[tweak]]
+id = "look-style-klassy"
+name = "Klassy"
+description = "The application style that comes with Klassy."
+category = "look"
+choice = "app-style"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "style", style = "Klassy" }
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "widgetStyle"
+value = "Klassy"
+
+[[tweak]]
+id = "look-style-kvantum"
+name = "Kvantum"
+description = "SVG theme engine for community themes (choose a theme in Kvantum Manager)."
+category = "look"
+choice = "app-style"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["kvantum"]
+risk = ["desktop", "package"]
+community = true
+preview = { kind = "style", style = "kvantum" }
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "widgetStyle"
+value = "kvantum"
+
+[[choice]]
+id = "plasma-style"
+section = "style"
+name = "Plasma style"
+description = "Plasma's own panels, popups and widgets."
+desktops = ["kde"]
+order = 2
+
+[[tweak]]
+id = "look-plasma-darkly"
+name = "Darkly"
+description = "Matches the Darkly application style (Andalus)."
+category = "look"
+choice = "plasma-style"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["darkly"]
+risk = ["desktop", "package"]
+preview = { kind = "plasma", theme = "darkly" }
+[[tweak.action]]
+type = "theme"
+kind = "plasma"
+name = "darkly"
+
+[[tweak]]
+id = "look-plasma-breeze-dark"
+name = "Breeze Dark"
+description = "Plasma's dark style."
+category = "look"
+choice = "plasma-style"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "plasma", theme = "breeze-dark" }
+[[tweak.action]]
+type = "theme"
+kind = "plasma"
+name = "breeze-dark"
+
+[[tweak]]
+id = "look-plasma-default"
+name = "Breeze"
+description = "Plasma's own style (follows the colours)."
+category = "look"
+choice = "plasma-style"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "plasma", theme = "default" }
+[[tweak.action]]
+type = "theme"
+kind = "plasma"
+name = "default"
+
+[[tweak]]
+id = "look-plasma-klassy-dark"
+name = "Klassy Dark"
+description = "The dark Plasma style that comes with Klassy."
+category = "look"
+choice = "plasma-style"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "plasma", theme = "klassy-dark" }
+[[tweak.action]]
+type = "theme"
+kind = "plasma"
+name = "klassy-dark"

@@ -107,6 +107,64 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         if_installed: Vec<String>,
     },
+    /// one GSettings key of the session (`gsettings set`); `value` is GVariant text: `'Inter 10'`,
+    /// `24`, `true`. A schema or key that is not installed makes the action Unavailable.
+    Gsettings { schema: String, key: String, value: String },
+    /// one `key = value` line of a user file (`~/…`: Ghostty's config, a TOML scalar of
+    /// Noctalia's config, GTK's settings.ini). `section` "" = before any `[header]`. A missing file
+    /// is left alone (nothing to configure) unless `create`.
+    Keyfile {
+        path: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        section: String,
+        key: String,
+        value: String,
+        /// written between key and value on a new line (an existing line keeps its own spacing)
+        #[serde(default = "eq_sep", skip_serializing_if = "is_eq_sep")]
+        sep: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        create: bool,
+    },
+    /// a user file (`~/…`) rendered from `data/appearance/templates/<source>`, `{{name}}` replaced
+    /// by `vars` (the Arabic fontconfig rule, CSS)
+    Template {
+        path: String,
+        source: String,
+        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+        vars: std::collections::BTreeMap<String, String>,
+    },
+    /// remove one KDE config key (kwriteconfig6 --delete)
+    KconfigUnset { file: String, group: OneOrMany, key: String },
+    /// a font role (`ui`: interface, menus, toolbars, smallest, window titles, GTK's interface
+    /// font; `mono`: fixed width, GTK's monospace font): the family and/or the size, the other part
+    /// kept from each key's current value
+    Font {
+        role: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        family: String,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        size: u32,
+    },
+    /// a Plasma theme applied live: `kind` colors (plasma-apply-colorscheme), cursor
+    /// (plasma-apply-cursortheme), icons (plasma-changeicons), plasma (plasma-apply-desktoptheme).
+    /// `name` "" keeps the current theme (a cursor size alone); `size` only for cursors.
+    Theme {
+        kind: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        size: u32,
+    },
+}
+
+fn eq_sep() -> String {
+    " = ".into()
+}
+fn is_eq_sep(s: &str) -> bool {
+    s == " = "
+}
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 fn any() -> String {
@@ -116,7 +174,17 @@ fn lan() -> String {
     "lan".into()
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+/// What a look option shows before it is chosen (docs/14 §7): `kind` = font | icons | buttons |
+/// cursor | colors | image, the rest is free-form (`family`, `theme`, `left`, `right`, `image`, …)
+/// for the UI to read.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct Preview {
+    pub kind: String,
+    #[serde(flatten)]
+    pub values: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Tweak {
     pub id: String,
     pub name: String,
@@ -145,6 +213,32 @@ pub struct Tweak {
     pub notes: String,
     #[serde(rename = "action", default)]
     pub actions: Vec<Action>,
+    /// look options (data/appearance): the choice group it belongs to; choosing it replaces the
+    /// other options of the group (see [`crate::look`])
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<String>,
+    /// the group's stock option (Plasma's / GTK's own value): what "KDE defaults" picks
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub default: bool,
+    /// where it works: "kde" (KDE Plasma 6), "gtk" (GTK settings, any desktop), "any"; empty = any
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub desktops: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<Preview>,
+    /// a community package with few users (few AUR votes): shown with a badge
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub community: bool,
+    /// other tweaks this one brings, planned before it: tweak ids, or `look:<preset>` for every
+    /// option of a look preset (the Andalus desktop includes `look:andalus`)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub includes: Vec<String>,
+    /// session notifications after a run that changed this tweak ([`crate::settings::NOTIFY`]),
+    /// beyond the ones its keys imply
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notify: Vec<String>,
+    /// `includes` resolved to tweak ids, nested includes first (filled by [`load`])
+    #[serde(skip)]
+    pub included: Vec<String>,
 }
 
 /// A whole tweak's state on this PC (`Tweak::state`).
@@ -182,9 +276,12 @@ struct TweakFile {
     tweak: Vec<Tweak>,
 }
 
+/// Every tweak: `data/tweaks/*.toml`, then the look options of `data/appearance/*.toml`, with
+/// `includes` resolved.
 pub fn load() -> Result<Vec<Tweak>> {
     let mut v = vec![];
-    for p in data::tomls(&data::dir().join("tweaks")) {
+    let files = data::tomls(&data::dir().join("tweaks")).into_iter().chain(data::tomls(&data::dir().join("appearance")));
+    for p in files {
         let f: TweakFile = toml::from_str(&data::read(&p)?).map_err(|e| format!("{}: {e}", p.display()))?;
         v.extend(f.tweak);
     }
@@ -193,14 +290,63 @@ pub fn load() -> Result<Vec<Tweak>> {
         if !ids.insert(t.id.clone()) {
             return Err(format!("duplicate tweak id '{}'", t.id));
         }
-        if t.actions.is_empty() {
+        if t.actions.is_empty() && t.includes.is_empty() {
             return Err(format!("tweak '{}' has no action", t.id));
         }
         if let Some(c) = t.only_if.iter().chain(&t.done_if).find(|c| !CONDITIONS.contains(&c.as_str())) {
             return Err(format!("tweak '{}': unknown condition '{c}'", t.id));
         }
+        if let Some(n) = t.notify.iter().find(|n| !crate::settings::NOTIFY.contains(&n.as_str())) {
+            return Err(format!("tweak '{}': unknown notification '{n}'", t.id));
+        }
+        if let Some(d) = t.desktops.iter().find(|d| !["kde", "gtk", "any"].contains(&d.as_str())) {
+            return Err(format!("tweak '{}': unknown desktop '{d}' (kde, gtk, any)", t.id));
+        }
+        for a in &t.actions {
+            a.validate().map_err(|e| format!("tweak '{}': {e}", t.id))?;
+        }
     }
+    resolve_includes(&mut v)?;
     Ok(v)
+}
+
+/// Fill [`Tweak::included`]: `look:<preset>` → the preset's picks; nested includes first, each id
+/// once; unknown ids and loops are errors.
+pub fn resolve_includes(v: &mut [Tweak]) -> Result<()> {
+    if v.iter().all(|t| t.includes.is_empty()) {
+        return Ok(());
+    }
+    let look = crate::look::load()?;
+    let direct: std::collections::HashMap<String, Vec<String>> = v.iter().map(|t| (t.id.clone(), t.includes.clone())).collect();
+    fn walk(id: &str, direct: &std::collections::HashMap<String, Vec<String>>, look: &crate::look::Look, out: &mut Vec<String>, path: &mut Vec<String>) -> Result<()> {
+        if path.iter().any(|p| p == id) {
+            return Err(format!("tweak includes loop: {} -> {id}", path.join(" -> ")));
+        }
+        path.push(id.to_string());
+        for inc in direct.get(id).map(Vec::as_slice).unwrap_or(&[]) {
+            let ids: Vec<String> = match inc.strip_prefix("look:") {
+                Some(p) => look.picks(p)?,
+                None => vec![inc.clone()],
+            };
+            for i in ids {
+                if !direct.contains_key(&i) {
+                    return Err(format!("tweak '{id}': includes unknown tweak '{i}'"));
+                }
+                walk(&i, direct, look, out, path)?;
+                if !out.contains(&i) {
+                    out.push(i);
+                }
+            }
+        }
+        path.pop();
+        Ok(())
+    }
+    for t in v.iter_mut() {
+        let mut out = vec![];
+        walk(&t.id, &direct, &look, &mut out, &mut vec![])?;
+        t.included = out;
+    }
+    Ok(())
 }
 
 /// Tweaks plus one synthetic tweak `app:<id>` per catalog app with `setup` actions (applied when
@@ -212,13 +358,8 @@ pub fn with_apps(mut tweaks: Vec<Tweak>, cat: &crate::catalog::Catalog) -> Vec<T
             name: format!("{}: setup", a.name),
             description: format!("Set up {} after installing it", a.name),
             category: "apps".into(),
-            risk: vec![],
-            when_installed: vec![],
-            requires_apps: vec![],
-            only_if: vec![],
-            done_if: vec![],
-            notes: String::new(),
             actions: a.setup.clone(),
+            ..Default::default()
         });
     }
     tweaks
@@ -284,9 +425,44 @@ pub fn chwd_installed() -> Option<Vec<String>> {
     crate::system::output_c("chwd", &["--list-installed"], 15).map(|t| chwd_names(&t))
 }
 
+/// One state for a tweak and the tweaks it includes: Needed if any part is (their reasons
+/// together), then Unknown, then Unavailable (only when nothing else is left), else Applied.
+/// Included parts that are not applicable here (a KDE option on GNOME) do not count.
+pub fn combine_states(own: TweakState, included: Vec<TweakState>) -> TweakState {
+    let (mut needed, mut unknown, mut unavailable) = (vec![], vec![], vec![]);
+    for s in std::iter::once(own).chain(included) {
+        match s {
+            TweakState::Needed(v) => needed.extend(v),
+            TweakState::Unknown(v) => unknown.extend(v),
+            TweakState::Unavailable(v) => unavailable.extend(v),
+            TweakState::Applied | TweakState::NotApplicable(_) => {}
+        }
+    }
+    if !needed.is_empty() {
+        TweakState::Needed(needed)
+    } else if !unknown.is_empty() {
+        TweakState::Unknown(unknown)
+    } else if !unavailable.is_empty() {
+        TweakState::Unavailable(unavailable)
+    } else {
+        TweakState::Applied
+    }
+}
+
 /// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
 /// holds, the tweak counts as applied whatever its actions say).
-pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio"];
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos"];
+
+/// A KDE Plasma 6 session (or at least Plasma 6's config tools): `XDG_CURRENT_DESKTOP` names KDE
+/// and kwriteconfig6 is installed. `ANDALUS_FAKE_DESKTOP=gnome|kde` pretends (tests, screenshots).
+pub fn plasma6() -> bool {
+    match std::env::var("ANDALUS_FAKE_DESKTOP").ok().as_deref() {
+        Some("kde") => return true,
+        Some(d) if !d.is_empty() => return false,
+        _ => {}
+    }
+    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|x| x.eq_ignore_ascii_case("KDE"))) && crate::system::have("kwriteconfig6")
+}
 
 /// Desktop tasks that only work when a condition holds: their action is Unavailable (with the
 /// condition's reason) instead of failing at apply time.
@@ -350,6 +526,12 @@ pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
                     "needs the Andalus Studio app, which is not installed: get the andalus-studio package from the Andalus releases on GitHub, or build it with makepkg in packaging/arch"
                 ))
             }
+        }
+        "plasma6" => {
+            if plasma6() { Ok(()) } else { Err(t!("cond_no_plasma6", "needs KDE Plasma 6")) }
+        }
+        "cachyos-repos" => {
+            if sys.repo_of.values().any(|r| r.starts_with("cachyos")) { Ok(()) } else { Err(t!("cond_no_cachyos", "needs the CachyOS repositories")) }
         }
         other => Err(t!("cond_unknown", "unknown condition {}", format!("{other:?}"))),
     }
@@ -497,7 +679,123 @@ impl Action {
             Action::Drivers | Action::RemoveOrphans => true,
             Action::Service { user, .. } => !user,
             Action::File { path, .. } => !path.starts_with("~/"),
-            Action::Kconfig { .. } => false,
+            Action::Kconfig { .. } | Action::KconfigUnset { .. } | Action::Gsettings { .. } | Action::Keyfile { .. } | Action::Template { .. } | Action::Font { .. } | Action::Theme { .. } => false,
+        }
+    }
+
+    /// Data checks made when the tweaks load: names that become command arguments or file paths.
+    pub fn validate(&self) -> std::result::Result<(), String> {
+        use crate::settings as st;
+        match self {
+            Action::Keyfile { path, key, value, sep, .. } => {
+                if st::user_path(path).is_none() {
+                    return Err(format!("keyfile path must be ~/…: {path}"));
+                }
+                if key.is_empty() || key.contains(['=', '\n']) || value.contains('\n') || !sep.contains('=') {
+                    return Err(format!("bad keyfile line {key:?} {value:?}"));
+                }
+            }
+            Action::Template { path, source, vars } => {
+                if st::user_path(path).is_none() {
+                    return Err(format!("template path must be ~/…: {path}"));
+                }
+                match st::template_path(source) {
+                    Some(p) if p.is_file() => {}
+                    _ => return Err(format!("missing template data/appearance/templates/{source}")),
+                }
+                st::render_source(source, vars)?;
+            }
+            Action::Font { role, family, size } => {
+                if st::font_role(role).is_none() {
+                    return Err(format!("unknown font role {role:?} (ui, mono)"));
+                }
+                if family.is_empty() && *size == 0 || !family.is_empty() && !st::valid_family(family) || *size > 72 {
+                    return Err(format!("bad font {family:?} {size}"));
+                }
+            }
+            Action::Theme { kind, name, size } => {
+                if st::theme_kind(kind).is_none() {
+                    return Err(format!("unknown theme kind {kind:?} ({})", st::THEME_KINDS.join(", ")));
+                }
+                if name.is_empty() && (*size == 0 || kind != "cursor") || !name.is_empty() && !st::valid_theme_name(name) || *size > 0 && kind != "cursor" {
+                    return Err(format!("bad theme {kind} {name:?} {size}"));
+                }
+            }
+            Action::Gsettings { schema, key, .. } => {
+                let ok = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+                if !ok(schema) || !ok(key) {
+                    return Err(format!("bad gsettings key {schema} {key}"));
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// What the action sets, without the value: two actions with the same target are two choices
+    /// for one setting (look read-back, [`crate::look::Look::current`]). None for actions that are
+    /// not one setting (packages, tasks, …).
+    pub fn target(&self) -> Option<String> {
+        Some(match self {
+            Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => format!("kconfig|{file}|{}|{key}", group.list().join("/")),
+            Action::Gsettings { schema, key, .. } => format!("gsettings|{schema}|{key}"),
+            Action::Keyfile { path, section, key, .. } => format!("keyfile|{path}|{section}|{key}"),
+            Action::Template { path, .. } => format!("template|{path}"),
+            Action::Font { role, family, .. } => format!("font|{role}|{}", if family.is_empty() { "size" } else { "family" }),
+            Action::Theme { kind, name, .. } => format!("theme|{kind}|{}", if name.is_empty() { "size" } else { "name" }),
+            Action::File { path, .. } => format!("file|{path}"),
+            _ => return None,
+        })
+    }
+
+    /// The value this action sets, comparable with [`Action::live_value`] of the same target.
+    pub fn wanted_value(&self) -> Option<String> {
+        Some(match self {
+            Action::Kconfig { value, .. } => value.clone(),
+            Action::KconfigUnset { .. } => String::new(),
+            Action::Gsettings { value, .. } => crate::settings::gvariant_norm(value),
+            Action::Keyfile { value, .. } => value.clone(),
+            Action::Template { source, vars, .. } => crate::settings::render_source(source, vars).ok()?,
+            Action::Font { family, size, .. } => if family.is_empty() { size.to_string() } else { family.clone() },
+            Action::Theme { name, size, .. } => if name.is_empty() { size.to_string() } else { name.clone() },
+            Action::File { source, .. } => String::from_utf8_lossy(&std::fs::read(source_path(source)).ok()?).to_string(),
+            _ => return None,
+        })
+    }
+
+    /// The live value of this action's target here, read now (None: unset, or cannot be read).
+    pub fn live_value(&self) -> Option<String> {
+        use crate::settings as st;
+        match self {
+            Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => {
+                let g = group.list();
+                let mut a = vec!["--file".to_string(), file.clone()];
+                for x in &g {
+                    a.extend(["--group".to_string(), x.clone()]);
+                }
+                a.extend(["--key".to_string(), key.clone(), "--default".into(), "\u{1}unset".into()]);
+                let ar: Vec<&str> = a.iter().map(String::as_str).collect();
+                let v = output("kreadconfig6", &ar, 5)?.trim_end_matches('\n').to_string();
+                (v != "\u{1}unset").then_some(v).or_else(|| matches!(self, Action::KconfigUnset { .. }).then(String::new))
+            }
+            Action::Gsettings { schema, key, .. } => st::gsettings_get(schema, key).map(|v| st::gvariant_norm(&v)),
+            Action::Keyfile { path, section, key, .. } => st::keyfile_get(&std::fs::read_to_string(st::user_path(path)?).ok()?, section, key),
+            Action::Template { path, .. } | Action::File { path, .. } => std::fs::read_to_string(data::expand(path)).ok(),
+            Action::Font { role, family, .. } => {
+                let (keys, gkey, _, _) = st::font_role(role)?;
+                let now = st::kread_opt("kdeglobals", keys[0].group, keys[0].key)
+                    .and_then(|v| st::qt_font(&v))
+                    .or_else(|| st::gsettings_get("org.gnome.desktop.interface", gkey).and_then(|v| st::gtk_font(&v)))?;
+                Some(if family.is_empty() { (now.1.round() as u32).to_string() } else { now.0 })
+            }
+            Action::Theme { kind, name, .. } => {
+                if name.is_empty() {
+                    return st::cursor_size_now().map(|s| s.to_string());
+                }
+                let (f, g, k, _) = st::theme_kind(kind)?;
+                st::kread_opt(f, g, k)
+            }
+            _ => None,
         }
     }
 
@@ -530,6 +828,30 @@ impl Action {
             Action::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),
             Action::RemoveOrphans => t!("remove_orphans", "remove orphaned packages"),
             Action::Task { script } => t!("task", "desktop task {}", script),
+            Action::Gsettings { schema, key, value } => t!("gsettings", "{}", format!("gsettings {schema} {key} {value}")),
+            Action::Keyfile { path, section, key, value, .. } => {
+                let s = if section.is_empty() { String::new() } else { format!("[{section}] ") };
+                t!("keyfile", "{}: {}", path, format!("{s}{key} = {value}"))
+            }
+            Action::Template { path, .. } => t!("template_write", "write {}", path),
+            Action::KconfigUnset { file, group, key } => t!("kconfig_unset", "{} (removed)", format!("{file} [{}] {key}", group.list().join("]["))),
+            Action::Font { role, family, size } => {
+                let what = match (family.is_empty(), *size) {
+                    (false, 0) => family.clone(),
+                    (true, n) => format!("{n} pt"),
+                    (false, n) => format!("{family} {n} pt"),
+                };
+                if role == "mono" { t!("font_mono", "fixed-width font: {}", what) } else { t!("font_ui", "interface font: {}", what) }
+            }
+            Action::Theme { kind, name, size } => {
+                let n = if name.is_empty() { format!("{size} px") } else if *size > 0 { format!("{name} {size} px") } else { name.clone() };
+                match kind.as_str() {
+                    "colors" => t!("theme_colors", "colour scheme: {}", n),
+                    "cursor" => t!("theme_cursor", "pointer: {}", n),
+                    "icons" => t!("theme_icons", "icons: {}", n),
+                    _ => t!("theme_plasma", "Plasma style: {}", n),
+                }
+            }
             Action::UfwAllow { ports, proto, from, comment, .. } => {
                 let from = if from == "lan" { Arg::Text(t!("lan", "lan")) } else { Arg::from(from) };
                 let proto = proto_arg(proto);
@@ -600,11 +922,103 @@ impl Action {
                 }
                 args.push("--key".into());
                 args.push(key.clone());
+                // an empty value must be written, not just missing: KWin's ButtonsOnRight has a
+                // non-empty default ("HIAX") that a missing key falls back to
+                if value.is_empty() {
+                    args.extend(["--default".into(), "\u{1}unset".into()]);
+                }
                 let a: Vec<&str> = args.iter().map(String::as_str).collect();
                 match output("kreadconfig6", &a, 5) {
+                    Some(v) if v.trim_end_matches('\n') == "\u{1}unset" => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), "")),
                     Some(v) if v.trim_end_matches('\n') == value => Check::Ok,
                     Some(v) => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), v.trim())),
-                    None => Check::Unknown(t!("tool_missing", "{} is not available", "kreadconfig6")),
+                    None => Check::Unavailable(t!("needs_kde", "needs KDE Plasma ({} is missing)", "kreadconfig6")),
+                }
+            }
+            Action::KconfigUnset { .. } => {
+                if !crate::system::have("kreadconfig6") {
+                    return Check::Unavailable(t!("needs_kde", "needs KDE Plasma ({} is missing)", "kreadconfig6"));
+                }
+                match self.live_value() {
+                    Some(v) if !v.is_empty() => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), v)),
+                    _ => Check::Ok,
+                }
+            }
+            Action::Gsettings { schema, key, value } => {
+                use crate::settings as st;
+                if !crate::system::have("gsettings") {
+                    return Check::Unavailable(t!("tool_missing", "{} is not available", "gsettings"));
+                }
+                if !st::gsettings_has(schema, key) {
+                    return Check::Unavailable(t!("gsettings_missing", "GSettings key {} is not installed here", format!("{schema} {key}")));
+                }
+                match st::gsettings_get(schema, key) {
+                    Some(v) if st::gvariant_norm(&v) == st::gvariant_norm(value) => Check::Ok,
+                    Some(v) => Check::Needed(t!("now", "{} (now: {})", self.text(), st::gvariant_norm(&v))),
+                    None => Check::Unknown(t!("gsettings_no_answer", "gsettings did not answer for {}", format!("{schema} {key}"))),
+                }
+            }
+            Action::Keyfile { path, section, key, value, create, .. } => {
+                let Some(p) = crate::settings::user_path(path) else { return Check::Unknown(t!("path_err", "{}: {}", path, "not under ~/")) };
+                match std::fs::read_to_string(&p) {
+                    Ok(t) => match crate::settings::keyfile_get(&t, section, key) {
+                        Some(v) if v == *value => Check::Ok,
+                        Some(v) => Check::Needed(t!("now", "{} (now: {})", self.text(), v)),
+                        None => Check::Needed(self.text()),
+                    },
+                    // the program it configures is not set up here: nothing to change
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound && !create => Check::Ok,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(self.text()),
+                    Err(e) => Check::Unknown(t!("path_err", "{}: {}", path, e.to_string())),
+                }
+            }
+            Action::Template { path, source, vars } => {
+                let want = match crate::settings::render_source(source, vars) {
+                    Ok(w) => w,
+                    Err(e) => return Check::Unknown(t!("source_err", "source {}: {}", source, e)),
+                };
+                match std::fs::read_to_string(data::expand(path)) {
+                    Ok(have) if have == want => Check::Ok,
+                    Ok(_) => Check::Needed(t!("file_differs", "{} differs from {}", path, source)),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(t!("file_missing", "{} is missing", path)),
+                    Err(e) => Check::Unknown(t!("path_err", "{}: {}", path, e.to_string())),
+                }
+            }
+            Action::Font { role, family, size } => {
+                use crate::settings as st;
+                let Some((keys, gkey, _, _)) = st::font_role(role) else { return Check::Unknown(self.text()) };
+                let kde = crate::system::have("kreadconfig6");
+                let gtk = crate::system::have("gsettings") && st::gsettings_has("org.gnome.desktop.interface", gkey);
+                if !kde && !gtk {
+                    return Check::Unavailable(t!("needs_kde_or_gtk", "needs KDE Plasma or GSettings"));
+                }
+                let mut wrong = vec![];
+                if kde {
+                    for k in keys {
+                        let now = st::kread_opt("kdeglobals", k.group, k.key).and_then(|v| st::qt_font(&v));
+                        if !st::font_ok(now, family, *size, k.offset) {
+                            wrong.push(k.key.to_string());
+                        }
+                    }
+                }
+                if gtk && !st::font_ok(st::gsettings_get("org.gnome.desktop.interface", gkey).and_then(|v| st::gtk_font(&v)), family, *size, 0) {
+                    wrong.push(gkey.to_string());
+                }
+                if wrong.is_empty() { Check::Ok } else { Check::Needed(t!("now", "{} (now: {})", self.text(), format!("{} to change", wrong.join(", ")))) }
+            }
+            Action::Theme { kind, name, size } => {
+                use crate::settings as st;
+                let Some((f, g, k, _)) = st::theme_kind(kind) else { return Check::Unknown(self.text()) };
+                if !crate::system::have("kreadconfig6") {
+                    return Check::Unavailable(t!("needs_kde", "needs KDE Plasma ({} is missing)", "kreadconfig6"));
+                }
+                let name_ok = name.is_empty() || st::kread_opt(f, g, k).as_deref() == Some(name.as_str());
+                let size_ok = *size == 0 || st::cursor_size_now() == Some(*size);
+                if name_ok && size_ok {
+                    Check::Ok
+                } else {
+                    let now = st::kread_opt(f, g, k).unwrap_or_default();
+                    Check::Needed(if now.is_empty() { t!("now_none", "{} (now: none)", self.text()) } else { t!("now", "{} (now: {})", self.text(), now) })
                 }
             }
             Action::PowerProfile { profile } => {
@@ -795,10 +1209,52 @@ impl Tweak {
         }
     }
 
+    /// [`Tweak::state`] counting the tweaks this one includes (`includes`): a tweak made only of
+    /// includes (kde-settings) is Applied when they all are. `all` = the loaded tweaks.
+    pub fn state_with(&self, sys: &System, all: &[Tweak]) -> TweakState {
+        let own = self.state(sys);
+        if self.included.is_empty() || matches!(own, TweakState::NotApplicable(_)) {
+            return own;
+        }
+        let states: Vec<TweakState> = self.included.iter().filter_map(|id| all.iter().find(|t| &t.id == id)).map(|t| t.state(sys)).collect();
+        combine_states(own, states)
+    }
+
+    /// [`Tweak::includes`], with the tweaks this one includes counted as its own: the Andalus
+    /// desktop does everything the Arabic-font tweak does through its look option.
+    pub fn includes_in(&self, other: &Tweak, all: &[Tweak]) -> bool {
+        if self.includes(other) {
+            return true;
+        }
+        if self.id == other.id || self.included.is_empty() {
+            return false;
+        }
+        // a tweak made only of includes: all of them among ours
+        if !other.included.is_empty() && !other.included.iter().all(|i| self.included.contains(i) || *i == self.id) {
+            return false;
+        }
+        let mut merged = self.clone();
+        for id in &self.included {
+            if let Some(t) = all.iter().find(|t| &t.id == id) {
+                merged.actions.extend(t.actions.iter().cloned());
+                merged.requires_apps.extend(t.requires_apps.iter().cloned());
+            }
+        }
+        merged.included.clear();
+        merged.id = format!("{}+", self.id);
+        other.actions.is_empty() && !other.included.is_empty() || merged.includes(other)
+    }
+
     /// Does this tweak already do everything `other` does (a bundle and one of its single steps)?
     /// Package actions count by name: `other`'s packages must all be among this tweak's.
     pub fn includes(&self, other: &Tweak) -> bool {
-        if self.id == other.id || other.actions.is_empty() {
+        if self.id == other.id {
+            return false;
+        }
+        if self.included.contains(&other.id) {
+            return true;
+        }
+        if other.actions.is_empty() {
             return false;
         }
         let (mut inst, mut rem) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
@@ -912,12 +1368,13 @@ mod tests {
         let t = load().expect("tweaks load");
         let get = |id: &str| t.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("tweak {id}"));
         let bundle = get("andalus-desktop");
-        for id in ["noctalia-shell", "desktop-dotfiles", "kde-settings", "win11-icons", "icon-overrides", "windows-shortcuts", "desktop-menu", "launcher-cleanup", "default-apps", "andalus-desktop-app", "keyd-win-search"] {
-            assert!(bundle.includes(get(id)), "andalus-desktop should include {id}");
+        for id in ["noctalia-shell", "desktop-dotfiles", "kde-settings", "kde-desktop-basics", "arabic-font", "gtk-apps-match", "icon-overrides", "windows-shortcuts", "desktop-menu", "launcher-cleanup", "default-apps", "andalus-desktop-app", "keyd-win-search"] {
+            assert!(bundle.includes_in(get(id), &t), "andalus-desktop should include {id}");
         }
-        for id in ["andalus-wallpapers", "brave-user", "kde-look", "andalus-desktop"] {
-            assert!(!bundle.includes(get(id)), "andalus-desktop should not include {id}");
+        for id in ["andalus-wallpapers", "brave-user", "andalus-desktop", "look-icons-papirus"] {
+            assert!(!bundle.includes_in(get(id), &t), "andalus-desktop should not include {id}");
         }
+        assert!(bundle.included.contains(&"look-icons-andalus".to_string()) && bundle.included.contains(&"kde-desktop-basics".to_string()));
     }
 
     #[test]

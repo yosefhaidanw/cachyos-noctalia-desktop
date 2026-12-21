@@ -10,7 +10,8 @@
 //! keep = ["konsole"]             # ...except these: they stay installed, only not the default
 //! set_defaults = true            # make each chosen app the default for its role
 //! remove = ["kate"]              # extra packages to remove
-//! tweaks = ["keyd-win-search"]   # tweak ids (data/tweaks)
+//! tweaks = ["keyd-win-search"]   # tweak ids (data/tweaks, data/appearance)
+//! look = "andalus"               # a look preset (data/appearance/presets.toml): its options
 //!
 //! [defaults]                     # which app, when several chosen apps share a role
 //! terminal = "kitty"
@@ -39,6 +40,9 @@ pub struct Profile {
     pub remove: Vec<String>,
     #[serde(default)]
     pub tweaks: Vec<String>,
+    /// a look preset id: its options are planned like tweaks (before `tweaks`, which win over it)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
     /// make each chosen app the default for its role (browser, terminal, ...: roles.toml)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub set_defaults: bool,
@@ -53,10 +57,20 @@ pub struct Profile {
 }
 
 impl Profile {
-    /// `path/to/file.toml`, a profile id from data/profiles, or `preset:<id>`.
+    /// `path/to/file.toml`, a profile id from data/profiles, `preset:<id>` (catalog preset), or
+    /// `look:<id>` (a look preset, or one look option / tweak id).
     pub fn find(spec: &str) -> Result<Profile> {
         if let Some(p) = spec.strip_prefix("preset:") {
             return Ok(Profile { name: format!("preset {p}"), presets: vec![p.to_string()], ..Default::default() });
+        }
+        if let Some(p) = spec.strip_prefix("look:") {
+            if crate::look::load()?.preset(p).is_some() {
+                return Ok(Profile { name: format!("look {p}"), look: Some(p.to_string()), ..Default::default() });
+            }
+            if crate::tweaks::load()?.iter().any(|t| t.id == p) {
+                return Ok(Profile { name: format!("look {p}"), tweaks: vec![p.to_string()], ..Default::default() });
+            }
+            return Err(format!("unknown look preset or option '{p}' (andalus look list)"));
         }
         let path = Path::new(spec);
         let file = if path.extension().is_some_and(|x| x == "toml") || path.exists() {

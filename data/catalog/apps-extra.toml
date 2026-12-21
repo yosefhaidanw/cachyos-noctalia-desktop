@@ -3957,3 +3957,113 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
+
+# --- Look options (docs/14: data/appearance) that only the AUR has ----------------------------------
+
+[[app]]
+id = "icons-tela"
+name = "Tela Circle Icons"
+description = "Round, colourful icon theme with colour variants."
+category = "theming"
+icon = "preferences-desktop-icons"
+source = "aur"
+packages.aur = ["tela-circle-icon-theme-git"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "icons-whitesur"
+name = "WhiteSur Icons"
+description = "macOS-style icon theme."
+category = "theming"
+icon = "preferences-desktop-icons"
+source = "aur"
+packages.aur = ["whitesur-icon-theme"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "icons-qogir"
+name = "Qogir Icons"
+description = "Flat, colourful icon theme."
+category = "theming"
+icon = "preferences-desktop-icons"
+source = "aur"
+packages.aur = ["qogir-icon-theme"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "icons-colloid"
+name = "Colloid Icons"
+description = "Soft, rounded icon theme with colour variants."
+category = "theming"
+icon = "preferences-desktop-icons"
+source = "aur"
+packages.aur = ["colloid-icon-theme-git"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "cursor-whitesur"
+name = "WhiteSur Cursors"
+description = "macOS-style pointer theme."
+category = "theming"
+icon = "preferences-cursors"
+source = "aur"
+packages.aur = ["whitesur-cursor-theme-git"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "font-vazirmatn"
+name = "Vazirmatn"
+description = "Modern Arabic-script sans-serif typeface, clear on screen."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "aur"
+packages.aur = ["vazirmatn-fonts"]
+recommended = false
+installed_on_reference = false
+license = "OFL-1.1"
+
+[[app]]
+id = "font-amiri"
+name = "Amiri"
+description = "Classic Naskh typeface for reading Arabic text."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "aur"
+packages.aur = ["ttf-amiri"]
+recommended = false
+installed_on_reference = false
+license = "OFL-1.1"
+
+[[app]]
+id = "font-cairo"
+name = "Cairo"
+description = "Contemporary Arabic sans-serif typeface."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "aur"
+packages.aur = ["ttf-cairo"]
+recommended = false
+installed_on_reference = false
+license = "OFL-1.1"
+
+[[app]]
+id = "font-tajawal"
+name = "Tajawal"
+description = "Light, geometric Arabic sans-serif typeface."
+category = "fonts"
+icon = "preferences-desktop-font"
+source = "aur"
+packages.aur = ["ttf-tajawal"]
+recommended = false
+installed_on_reference = false
+license = "OFL-1.1"

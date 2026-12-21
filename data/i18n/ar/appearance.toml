@@ -1,0 +1,461 @@
+# Arabic for data/appearance (docs/14): look sections, groups, presets and options.
+
+[look_section.fonts]
+name = "الخطوط"
+description = "خطوط الواجهة والخط الثابت العرض والخط العربي، مع الحجم."
+
+[look_choice.ui-font]
+name = "خط الواجهة"
+description = "القوائم والأزرار وعناوين النوافذ وتطبيقات GTK."
+
+[tweak.look-font-inter]
+name = "Inter"
+description = "خط واضح جدًا على الشاشة؛ خط أندلس."
+
+[tweak.look-font-noto]
+name = "Noto Sans"
+description = "خط KDE Plasma الافتراضي؛ يغطي كل الكتابات تقريبًا."
+
+[tweak.look-font-ibm-plex]
+name = "IBM Plex Sans"
+description = "خط تقني مضغوط قليلًا، وله نسخة عربية مرافقة."
+
+[tweak.look-font-fira]
+name = "Fira Sans"
+description = "خط إنساني ودود صُمّم للشاشات الصغيرة."
+
+[tweak.look-font-adwaita]
+name = "Adwaita Sans"
+description = "خط واجهة GNOME (مبني على Inter)."
+
+[look_choice.ui-font-size]
+name = "حجم خط الواجهة"
+description = "حجم خط الواجهة؛ وأصغر نص أصغر منه بنقطتين."
+
+[tweak.look-font-size-9]
+name = "صغير (9 نقاط)"
+description = "نص الواجهة بحجم 9 نقاط."
+
+[tweak.look-font-size-10]
+name = "عادي (10 نقاط)"
+description = "نص الواجهة بحجم 10 نقاط."
+
+[tweak.look-font-size-11]
+name = "كبير (11 نقطة)"
+description = "نص الواجهة بحجم 11 نقطة."
+
+[look_choice.mono-font]
+name = "الخط الثابت العرض"
+description = "للطرفيات والشيفرة البرمجية؛ ويتبعه Ghostty إن كان مُعدًّا."
+
+[tweak.look-mono-jetbrains]
+name = "JetBrainsMono Nerd Font"
+description = "حروف طويلة وربطات ورموز Nerd Font؛ خط أندلس."
+
+[tweak.look-mono-cascadia]
+name = "Cascadia Code NF"
+description = "خط Windows Terminal مع الربطات ورموز Nerd Font."
+
+[tweak.look-mono-fira-code]
+name = "Fira Code"
+description = "خط برمجة شائع مع الربطات."
+
+[tweak.look-mono-geist]
+name = "GeistMono Nerd Font"
+description = "خط برمجة هندسي حديث مع رموز Nerd Font."
+
+[tweak.look-mono-hack]
+name = "Hack"
+description = "الخط الثابت العرض الافتراضي في KDE Plasma."
+
+[look_choice.arabic-font]
+name = "الخط العربي"
+description = "الخط الذي يُعرض به النص العربي حيثما طلب التطبيق خطًا بلا زوائد أو بزوائد."
+
+[tweak.look-arabic-naskh]
+name = "Noto Naskh Arabic"
+description = "نسخ كلاسيكي سهل القراءة في النصوص الطويلة؛ اختيار أندلس."
+
+[tweak.look-arabic-noto-sans]
+name = "Noto Sans Arabic"
+description = "خط حديث بسيط بلا زوائد؛ ما تعرضه معظم الأنظمة افتراضيًا."
+
+[tweak.look-arabic-kufi]
+name = "Noto Kufi Arabic"
+description = "كوفي هندسي، مناسب للعناوين والواجهات."
+
+[tweak.look-arabic-ibm-plex]
+name = "IBM Plex Sans Arabic"
+description = "يتناسق مع IBM Plex Sans، وواضح في الأحجام الصغيرة."
+
+[tweak.look-arabic-vazirmatn]
+name = "Vazirmatn"
+description = "خط حديث بلا زوائد صُمّم للشاشات (AUR)."
+
+[tweak.look-arabic-amiri]
+name = "Amiri"
+description = "نسخ تقليدي لقراءة الكتب والنصوص القرآنية (AUR)."
+
+[tweak.look-arabic-cairo]
+name = "Cairo"
+description = "خط معاصر بلا زوائد (AUR، حزمة مجتمعية)."
+
+[tweak.look-arabic-tajawal]
+name = "Tajawal"
+description = "خط هندسي خفيف بلا زوائد (AUR، حزمة مجتمعية)."
+
+[look_section.buttons]
+name = "أزرار النوافذ"
+description = "مكان أزرار التصغير والتكبير والإغلاق، وشكل أشرطة العنوان."
+
+[look_choice.button-layout]
+name = "ترتيب الأزرار"
+description = "ترتيب أزرار شريط العنوان وجهتها، لتطبيقات KDE وGTK."
+
+[tweak.look-buttons-windows]
+name = "ويندوز"
+description = "قائمة النافذة يسارًا، والتصغير والتكبير والإغلاق يمينًا (ترتيب أندلس)."
+
+[tweak.look-buttons-windows-plain]
+name = "ويندوز بلا أيقونة القائمة"
+description = "التصغير والتكبير والإغلاق يمينًا، ولا شيء يسارًا."
+
+[tweak.look-buttons-macos]
+name = "macOS"
+description = "الإغلاق والتصغير والتكبير يسارًا."
+
+[tweak.look-buttons-gnome]
+name = "GNOME"
+description = "زر إغلاق فقط على اليمين."
+
+[tweak.look-buttons-kde]
+name = "افتراضي KDE"
+description = "ترتيب KDE Plasma نفسه: القائمة وكل أسطح المكتب يسارًا، والمساعدة والتصغير والتكبير والإغلاق يمينًا."
+
+[look_choice.decoration]
+name = "أشرطة العنوان"
+description = "زخرفة النوافذ التي ترسم أشرطة العنوان وأزرارها."
+
+[tweak.look-deco-klassy]
+name = "Klassy"
+description = "أشرطة عنوان قابلة للتخصيص بلا حدود (أشرطة أندلس)."
+
+[tweak.look-deco-breeze]
+name = "Breeze"
+description = "أشرطة عنوان KDE Plasma الافتراضية بحدود عادية."
+
+[look_choice.klassy-style]
+name = "شكل الأزرار"
+description = "كيف يرسم Klassy الأزرار (يحتاج أشرطة عنوان Klassy)."
+
+[tweak.look-klassy-win11]
+name = "ويندوز 11"
+description = "أزرار مربعة بكامل الارتفاع بأيقونات النظام، وإغلاق أحمر عند المرور، وشريط عنوان شفاف، وزوايا نوافذ 12 بكسل (أزرار أندلس)."
+
+[tweak.look-klassy-pills]
+name = "مستديرة"
+description = "نمط Klassy الافتراضي: أزرار مستديرة داخل شريط العنوان."
+
+[tweak.look-klassy-circles]
+name = "دوائر macOS"
+description = "دوائر صغيرة ملوّنة (إشارات المرور)، والعنوان في الوسط."
+
+[look_choice.titlebar-height]
+name = "ارتفاع شريط العنوان"
+description = "المسافة فوق العنوان وتحته (Klassy)."
+
+[tweak.look-titlebar-compact]
+name = "مضغوط"
+description = "4 بكسل فوق العنوان وتحته."
+
+[tweak.look-titlebar-normal]
+name = "عادي"
+description = "7 بكسل فوق العنوان وتحته."
+
+[tweak.look-titlebar-tall]
+name = "مرتفع"
+description = "10 بكسل فوق العنوان وتحته."
+
+[look_section.style]
+name = "نمط التطبيقات"
+description = "كيف تُرسم تطبيقات Qt وKDE ولوحات Plasma ونوافذه المنبثقة."
+
+[look_choice.app-style]
+name = "نمط التطبيقات"
+description = "نمط عناصر تطبيقات Qt وKDE."
+
+[tweak.look-style-darkly]
+name = "Darkly"
+description = "نمط حديث بزوايا مستديرة (12 بكسل) وقوائم وأشرطة أدوات وألسنة شفافة (نمط أندلس)."
+
+[tweak.look-style-breeze]
+name = "Breeze"
+description = "نمط KDE Plasma الافتراضي."
+
+[tweak.look-style-klassy]
+name = "Klassy"
+description = "نمط التطبيقات الذي يأتي مع Klassy."
+
+[tweak.look-style-kvantum]
+name = "Kvantum"
+description = "محرك سمات SVG لسمات المجتمع (اختر سمة من Kvantum Manager)."
+
+[look_choice.plasma-style]
+name = "نمط Plasma"
+description = "لوحات Plasma ونوافذه المنبثقة وأدواته."
+
+[tweak.look-plasma-darkly]
+name = "Darkly"
+description = "يتناسق مع نمط تطبيقات Darkly (أندلس)."
+
+[tweak.look-plasma-breeze-dark]
+name = "Breeze الداكن"
+description = "نمط Plasma الداكن."
+
+[tweak.look-plasma-default]
+name = "Breeze"
+description = "نمط Plasma الافتراضي (يتبع الألوان)."
+
+[tweak.look-plasma-klassy-dark]
+name = "Klassy الداكن"
+description = "نمط Plasma الداكن الذي يأتي مع Klassy."
+
+[look_section.colors]
+name = "الألوان"
+description = "مخطط ألوان التطبيقات وأشرطة العنوان وPlasma."
+
+[look_choice.colors]
+name = "مخطط الألوان"
+description = "ألوان ثابتة، أو ألوان مستخرجة من الخلفية."
+
+[tweak.look-colors-materialyou]
+name = "من الخلفية"
+description = "يصنع KDE Material You Colors مخططًا داكنًا من الخلفية ويتبعها كلما تغيّرت (ألوان أندلس)."
+
+[tweak.look-colors-breeze-dark]
+name = "Breeze الداكن"
+description = "ألوان Plasma الداكنة."
+
+[tweak.look-colors-breeze-light]
+name = "Breeze الفاتح"
+description = "ألوان Plasma الفاتحة (الافتراضية)."
+
+[tweak.look-colors-darkly]
+name = "Darkly"
+description = "المخطط الداكن الذي يأتي مع Darkly."
+
+[tweak.look-colors-klassy-dark]
+name = "Klassy الداكن"
+description = "المخطط الداكن الذي يأتي مع Klassy."
+
+[tweak.look-colors-nord]
+name = "CachyOS Nord"
+description = "ألوان Nord من CachyOS (مستودعات CachyOS فقط)."
+
+[look_section.icons]
+name = "الأيقونات"
+description = "سمة أيقونات التطبيقات والملفات وسطح المكتب."
+
+[look_choice.icons]
+name = "سمة الأيقونات"
+description = "تعرض المعاينة بعض الأيقونات الشائعة من كل سمة."
+
+[tweak.look-icons-andalus]
+name = "أندلس"
+description = "سمة klassy-dark من Klassy مبنية على أيقونات Windows 11، مع أيقونات أندلس لـ Thunar وDiscord وbtop."
+
+[tweak.look-icons-win11]
+name = "ويندوز 11"
+description = "أيقونات ملوّنة بطراز Windows 11."
+
+[tweak.look-icons-fluent]
+name = "Fluent"
+description = "أيقونات Fluent المستوحاة من Windows 11."
+
+[tweak.look-icons-papirus]
+name = "Papirus"
+description = "سمة أيقونات مسطّحة وشاملة جدًا (من المستودعات)."
+
+[tweak.look-icons-tela]
+name = "Tela Circle"
+description = "أيقونات دائرية ملوّنة."
+
+[tweak.look-icons-whitesur]
+name = "WhiteSur"
+description = "أيقونات بطراز macOS."
+
+[tweak.look-icons-qogir]
+name = "Qogir"
+description = "أيقونات مسطّحة ملوّنة."
+
+[tweak.look-icons-colloid]
+name = "Colloid"
+description = "أيقونات ناعمة مستديرة."
+
+[tweak.look-icons-breeze]
+name = "Breeze"
+description = "أيقونات KDE Plasma الافتراضية."
+
+[look_section.cursor]
+name = "مؤشر الفأرة"
+description = "مؤشر الفأرة وحجمه."
+
+[look_choice.cursor]
+name = "سمة المؤشر"
+description = "شكل مؤشر الفأرة في كل مكان."
+
+[tweak.look-cursor-bibata-classic]
+name = "Bibata Modern Classic"
+description = "أسود مستدير متحرك (مؤشر أندلس)."
+
+[tweak.look-cursor-bibata-ice]
+name = "Bibata Modern Ice"
+description = "أبيض مستدير متحرك."
+
+[tweak.look-cursor-bibata-amber]
+name = "Bibata Modern Amber"
+description = "كهرماني مستدير متحرك."
+
+[tweak.look-cursor-bibata-original]
+name = "Bibata Original Classic"
+description = "أسود بأطراف حادة، متحرك."
+
+[tweak.look-cursor-breeze]
+name = "Breeze"
+description = "مؤشر KDE Plasma الافتراضي."
+
+[tweak.look-cursor-capitaine]
+name = "Capitaine"
+description = "مؤشر شبيه بـ macOS (تستخدمه شاشة دخول CachyOS)."
+
+[tweak.look-cursor-adwaita]
+name = "Adwaita"
+description = "مؤشر GNOME."
+
+[tweak.look-cursor-whitesur]
+name = "WhiteSur"
+description = "مؤشر بطراز macOS (AUR)."
+
+[look_choice.cursor-size]
+name = "حجم المؤشر"
+description = "المؤشر الأكبر أسهل في الإيجاد على الشاشات الكبيرة."
+
+[tweak.look-cursor-size-24]
+name = "عادي (24 بكسل)"
+description = "مؤشر بحجم 24 بكسل."
+
+[tweak.look-cursor-size-32]
+name = "كبير (32 بكسل)"
+description = "مؤشر بحجم 32 بكسل."
+
+[tweak.look-cursor-size-48]
+name = "كبير جدًا (48 بكسل)"
+description = "مؤشر بحجم 48 بكسل."
+
+[look_section.gtk]
+name = "تطبيقات GTK"
+description = "اجعل تطبيقات GTK وGNOME (Thunar وLoupe وPapers وغيرها) تتناسق مع سطح المكتب."
+
+[look_choice.gtk-theme]
+name = "سمة GTK"
+description = "السمة التي تستخدمها تطبيقات GTK 3 وGTK 4."
+
+[tweak.look-gtk-adw-dark]
+name = "adw-gtk3 الداكن"
+description = "مظهر libadwaita لتطبيقات GTK 3 أيضًا، داكنًا، بألوان سطح المكتب وأزرار نوافذ مربعة بطراز ويندوز (مظهر GTK في أندلس)."
+
+[tweak.look-gtk-adw-light]
+name = "adw-gtk3 الفاتح"
+description = "مظهر libadwaita لتطبيقات GTK 3 أيضًا، فاتحًا."
+
+[tweak.look-gtk-breeze]
+name = "Breeze"
+description = "سمة GTK من KDE Plasma."
+
+[tweak.look-gtk-adwaita]
+name = "Adwaita"
+description = "سمة GTK الأصلية (افتراضية GNOME)."
+
+[look_section.terminal]
+name = "الطرفية"
+description = "نافذة Ghostty: الشفافية والمسافات."
+
+[look_choice.terminal-opacity]
+name = "شفافية الطرفية"
+description = "مقدار ما يظهر من سطح المكتب خلف Ghostty."
+
+[tweak.look-term-solid]
+name = "معتمة"
+description = "بلا شفافية (افتراضي Ghostty)."
+
+[tweak.look-term-glass]
+name = "زجاجية"
+description = "عتامة 90 ٪ مع تمويه خلفها (طرفية أندلس)."
+
+[tweak.look-term-clear]
+name = "شفافة"
+description = "عتامة 80 ٪ مع تمويه خلفها."
+
+[look_choice.terminal-padding]
+name = "مسافات الطرفية"
+description = "المسافة بين حافة النافذة والنص."
+
+[tweak.look-term-tight]
+name = "ضيقة"
+description = "2 بكسل (افتراضي Ghostty)."
+
+[tweak.look-term-comfortable]
+name = "مريحة"
+description = "14 × 10 بكسل، متوازنة (طرفية أندلس)."
+
+[look_section.effects]
+name = "الشفافية"
+description = "التمويه خلف الأسطح الشفافة وحركة التصغير."
+
+[look_choice.translucency]
+name = "التمويه"
+description = "التمويه والتباين خلف اللوحات والقوائم وأشرطة العنوان الشفافة."
+
+[tweak.look-effects-off]
+name = "معطّل"
+description = "بلا تمويه: تُظهر الأسطح الشفافة سطح المكتب بوضوح."
+
+[tweak.look-effects-plasma]
+name = "افتراضي Plasma"
+description = "قوة التمويه الافتراضية في Plasma."
+
+[tweak.look-effects-andalus]
+name = "ناعم"
+description = "تمويه أخف (القوة 8) مع قليل من التشويش، فيبقى النص خلفه مقروءًا (تمويه أندلس)."
+
+[look_choice.minimize-animation]
+name = "حركة التصغير"
+description = "كيف تذهب النوافذ إلى شريط المهام."
+
+[tweak.look-minimize-magiclamp]
+name = "المصباح السحري"
+description = "تنساب النوافذ إلى شريط المهام كالمارد (أندلس)."
+
+[tweak.look-minimize-squash]
+name = "الانكماش"
+description = "تنكمش النوافذ إلى شريط المهام (افتراضي Plasma)."
+
+[look_preset.andalus]
+name = "أندلس"
+description = "مطابق تمامًا لحاسوب أندلس المرجعي: Inter، وأزرار Klassy بطراز ويندوز 11، وDarkly، وألوان من الخلفية، وأيقونات أندلس، وBibata."
+
+[look_preset.windows]
+name = "شبيه ويندوز"
+description = "ترتيب أزرار ويندوز، وBreeze الداكن، وأيقونات Papirus، ومؤشر Bibata، وخط Inter؛ من حزم المستودعات فقط، بلا AUR."
+
+[look_preset.macos]
+name = "شبيه macOS"
+description = "أزرار دائرية ملوّنة على اليسار، وأيقونات ومؤشر WhiteSur، وDarkly الشفاف."
+
+[look_preset.kde]
+name = "افتراضيات KDE"
+description = "مظهر Plasma الأصلي: Breeze في كل شيء، وNoto Sans، وHack. طريق العودة بعد تجربة مظهر آخر."
+
+[look_preset.keep]
+name = "الإبقاء على الحالي"
+description = "لا تغيّر شيئًا في المظهر."

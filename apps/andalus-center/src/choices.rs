@@ -216,6 +216,8 @@ impl Choices {
             keep: self.keep.iter().cloned().collect(),
             defaults: self.defaults.iter().filter(|(_, a)| self.apps.contains(*a)).map(|(r, a)| (r.clone(), a.clone())).collect(),
             remove: vec![],
+            // the Look page fills this with a look preset (docs/14 M3)
+            look: None,
             // in the order of the tweak files; a single step that a chosen bundle already does is
             // left to the bundle (the plan would do it once anyway)
             tweaks: ctx

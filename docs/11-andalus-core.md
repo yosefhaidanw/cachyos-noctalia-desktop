@@ -17,11 +17,12 @@ target/release/andalus plan reference     # this PC against the reference profil
 |---|---|
 | `andalus system` | OS, kernel, desktop; installed / explicit / foreign package counts; flatpaks; enabled units |
 | `andalus catalog [category\|text]` | the app catalog by category. `✓ repo/aur/flatpak/webapp` = installed here, `★` = recommended. A search also shows the "Show more" alternatives |
-| `andalus catalog check` | catalog consistency, plus every repo package name checked against the enabled repositories |
+| `andalus catalog check` | catalog consistency, every repo package name checked against the enabled repositories (CachyOS-only packages with an `aur_fallback` pass), the packages of every tweak, and the look data (`Look::problems`) |
 | `andalus presets` | catalog presets and built-in profiles |
 | `andalus tweaks` | every tweak and its state, evaluated as in Andalus Center (`Tweak::state`: `when_installed`, then `only_if` / `done_if`, then the actions): `✓` applied, `·` not applied, `?` cannot check without root, `n/a` its package is missing or this PC cannot do it (an `only_if` fails) |
 | `andalus plan <profile> [--json]` | the dry run. `<profile>` = a TOML file, a profile id from `data/profiles`, or `preset:<id>` |
-| `andalus profile export` | this machine as a profile: the catalog apps it has and the tweaks already applied (with `replace_defaults = false`: importing it never removes the other PC's apps) |
+| `andalus profile export` | this machine as a profile: the catalog apps it has, the tweaks already applied and the look option in effect per group (with `replace_defaults = false`: importing it never removes the other PC's apps) |
+| `andalus look` | the desktop look groups (docs/14) and the option in effect in each; `look show <group\|preset>`; `look plan\|apply <preset\|option> [--yes]` (same path as `apply look:<id>`, journalled) |
 
 `plan` is a dry run and writes nothing. `apply` saves its run in `~/.local/state/andalus/runs/<time>-apply.json`.
 
@@ -36,7 +37,8 @@ target/release/andalus plan reference     # this PC against the reference profil
 | `tweaks/system.toml` | the System page, by category: performance (power profile, CachyOS services), security (firewall + LAN sharing), devices (Bluetooth), maintenance (Hello autostart, orphans); plus `drivers` (its own page) |
 | `tweaks/gaming.toml` | NTSync, MangoHud layout, gamemode group, LACT |
 | `tweaks/browser.toml` | Brave: the managed policy (root) and the profile settings (user); shown on the Apps page |
-| `tweaks/desktop.toml` | the Andalus desktop and its single steps (tasks), keyd (Win key = search), and the typed KDE tweaks: Darkly look, fonts, KWin effects, Klassy decorations (from `scripts/apply-kde-settings.sh`) |
+| `tweaks/desktop.toml` | the Andalus desktop and its single steps (tasks), keyd (Win key = search), the typed KDE tweaks (Darkly look, fonts, KWin effects, Klassy decorations; each brings its packages / apps), `kde-desktop-basics`, `arabic-font`, `gtk-apps-match` |
+| `appearance/*.toml` | the desktop look (docs/14 §13): sections, choice groups, options (tweaks with `choice`) and presets; `appearance/templates/` for `template` actions |
 | `i18n/ar/*.toml` | Arabic for all of the above (see [Translations](#translations)) |
 | `profiles/reference.toml` | the reference machine |
 | `bars/*.toml` | the taskbar presets (Andalus Studio, docs/09) |
@@ -60,6 +62,12 @@ helper only executes these types, with their arguments validated.
 | `default_app` | `desktop`, `mime` | `xdg-mime query default` |
 | `remove_orphans` | – | `pacman -Qdtq`, without protected packages; cannot be undone |
 | `task` | `script` (in `data/tasks/`) | the task's own `--check` until it has run once (see *Tasks* below) |
+| `kconfig_unset` | `file`, `group`, `key` | key absent (`kreadconfig6`) |
+| `gsettings` | `schema`, `key`, `value` (GVariant text) | `gsettings get`, normalised |
+| `keyfile` | `path` (`~/…`), `section`, `key`, `value`, `sep`, `create` | that one line of the file |
+| `template` | `path` (`~/…`), `source` (`appearance/templates/`), `vars` | rendered file, byte for byte |
+| `font` | `role` (ui / mono), `family`, `size` | KDE font keys of the role + GSettings font |
+| `theme` | `kind` (colors / icons / cursor / plasma), `name`, `size` | the KDE key; applied with the `plasma-apply-*` tools in a session |
 | `role_default` | made by the plan, not written in data | see step 4 of *How a plan is made* below |
 
 Other tweak fields:
@@ -76,6 +84,15 @@ Other tweak fields:
 - `done_if` names conditions of which one holding means the tweak is already in effect another way:
   `ntsync-module` (`/dev/ntsync` or a modules-load.d entry; CachyOS loads it itself).
 - `notes` is free text (shown as the row's tooltip in English).
+- `includes` = other tweak ids or `look:<preset>`: done as part of this tweak (expanded when the
+  plan is made; a look option the user names wins over the preset's for its group).
+  `Tweak::state_with` counts them in the state.
+- Look fields (docs/14 §13): `choice`, `default`, `desktops`, `preview`, `community`, and
+  `notify` (reloads after the run: fonts, font-changed, style, kwin, klassy, menus,
+  material-you-stop). Conditions `plasma6` and `cachyos-repos` join `only_if`.
+- Every new action kind is undoable: the old value goes to the journal before the write
+  (`~/.local/state/andalus/journal.jsonl`, kinds `kconfig`, `gsettings`, `keyfile`, `theme`,
+  `user_file`).
 
 Example:
 

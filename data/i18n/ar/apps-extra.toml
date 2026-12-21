@@ -890,3 +890,30 @@ description = "مبدّل خلفيات بمصادر على الإنترنت وم
 
 [app.font-manager]
 description = "معاينة الخطوط وتثبيتها ومقارنتها وتنظيمها."
+
+[app.icons-tela]
+description = "أيقونات دائرية ملوّنة بعدة ألوان."
+
+[app.icons-whitesur]
+description = "سمة أيقونات بطراز macOS."
+
+[app.icons-qogir]
+description = "سمة أيقونات مسطّحة ملوّنة."
+
+[app.icons-colloid]
+description = "سمة أيقونات ناعمة مستديرة بعدة ألوان."
+
+[app.cursor-whitesur]
+description = "سمة مؤشرات بطراز macOS."
+
+[app.font-vazirmatn]
+description = "خط عربي حديث بلا زوائد، واضح على الشاشة."
+
+[app.font-amiri]
+description = "خط نسخ كلاسيكي لقراءة النصوص العربية."
+
+[app.font-cairo]
+description = "خط عربي معاصر بلا زوائد."
+
+[app.font-tajawal]
+description = "خط عربي هندسي خفيف بلا زوائد."

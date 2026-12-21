@@ -1,0 +1,1394 @@
+# Desktop look: window buttons and title bars (docs/14 §4.2). KWin letters: M menu, S all
+# desktops, H help, I minimise, A maximise, X close. The KDE keys need Plasma (elsewhere they are
+# Unavailable and only the GTK half applies).
+
+[[section]]
+id = "buttons"
+name = "Window buttons"
+description = "Where the minimise, maximise and close buttons sit, and how title bars look."
+order = 2
+icon = "window-symbolic"
+
+[[choice]]
+id = "button-layout"
+section = "buttons"
+name = "Button layout"
+description = "The order and side of the title-bar buttons, for KDE and GTK apps."
+desktops = ["any"]
+order = 1
+
+[[tweak]]
+id = "look-buttons-windows"
+name = "Windows"
+description = "Window menu on the left; minimise, maximise, close on the right (the Andalus layout)."
+category = "look"
+choice = "button-layout"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "buttons", left = "M", right = "IAX", gtk = "icon:minimize,maximize,close" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnLeft"
+value = "M"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnRight"
+value = "IAX"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.wm.preferences"
+key = "button-layout"
+value = "'icon:minimize,maximize,close'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = "icon:minimize,maximize,close"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = "icon:minimize,maximize,close"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-buttons-windows-plain"
+name = "Windows, no menu icon"
+description = "Minimise, maximise, close on the right, nothing on the left."
+category = "look"
+choice = "button-layout"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "buttons", left = "", right = "IAX", gtk = ":minimize,maximize,close" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnLeft"
+value = ""
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnRight"
+value = "IAX"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.wm.preferences"
+key = "button-layout"
+value = "':minimize,maximize,close'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = ":minimize,maximize,close"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = ":minimize,maximize,close"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-buttons-macos"
+name = "macOS"
+description = "Close, minimise, maximise on the left."
+category = "look"
+choice = "button-layout"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "buttons", left = "XIA", right = "", gtk = "close,minimize,maximize:" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnLeft"
+value = "XIA"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnRight"
+value = ""
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.wm.preferences"
+key = "button-layout"
+value = "'close,minimize,maximize:'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = "close,minimize,maximize:"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = "close,minimize,maximize:"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-buttons-gnome"
+name = "GNOME"
+description = "Only a close button on the right."
+category = "look"
+choice = "button-layout"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "buttons", left = "M", right = "X", gtk = "appmenu:close" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnLeft"
+value = "M"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnRight"
+value = "X"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.wm.preferences"
+key = "button-layout"
+value = "'appmenu:close'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = "appmenu:close"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = "appmenu:close"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-buttons-kde"
+name = "KDE default"
+description = "KDE Plasma's own layout: menu and all-desktops on the left; help, minimise, maximise, close on the right."
+category = "look"
+choice = "button-layout"
+default = true
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "buttons", left = "MS", right = "HIAX", gtk = "icon:minimize,maximize,close" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnLeft"
+value = "MS"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "ButtonsOnRight"
+value = "HIAX"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.wm.preferences"
+key = "button-layout"
+value = "'icon:minimize,maximize,close'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = "icon:minimize,maximize,close"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-decoration-layout"
+value = "icon:minimize,maximize,close"
+sep = "="
+create = true
+
+[[choice]]
+id = "decoration"
+section = "buttons"
+name = "Title bars"
+description = "The window decoration that draws title bars and their buttons."
+desktops = ["kde"]
+order = 2
+
+[[tweak]]
+id = "look-deco-klassy"
+name = "Klassy"
+description = "Highly configurable title bars without borders (the Andalus title bars)."
+category = "look"
+choice = "decoration"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "decoration", theme = "Klassy" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "library"
+value = "org.kde.klassy"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "theme"
+value = "Klassy"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "BorderSize"
+value = "None"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "BorderSizeAuto"
+value = "false"
+
+[[tweak]]
+id = "look-deco-breeze"
+name = "Breeze"
+description = "KDE Plasma's own title bars with normal borders."
+category = "look"
+choice = "decoration"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "decoration", theme = "Breeze" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "library"
+value = "org.kde.breeze"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "theme"
+value = "Breeze"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "BorderSize"
+value = "Normal"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "BorderSizeAuto"
+value = "true"
+
+[[choice]]
+id = "klassy-style"
+section = "buttons"
+name = "Button style"
+description = "How Klassy draws the buttons (needs Klassy title bars)."
+desktops = ["kde"]
+order = 3
+
+[[tweak]]
+id = "look-klassy-win11"
+name = "Windows 11"
+description = "Square full-height buttons with system icons, a red close on hover, a translucent title bar and 12 px window corners (the Andalus buttons)."
+category = "look"
+choice = "klassy-style"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "buttons", style = "win11" }
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "ButtonShape"
+value = "FullHeightRectangle"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "ButtonIconStyle"
+value = "SystemIconTheme"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "SystemIconSize"
+value = "SystemIcon16"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "IconSize"
+value = "Medium"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "BoldButtonIcons"
+value = "Fine"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "BoldTitle"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "DrawTitleBarSeparator"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "MatchTitleBarToApplicationColor"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "WindowCornerRadius"
+value = "12"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "ButtonCornerRadius"
+value = "Custom"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "ButtonCustomCornerRadius"
+value = "0"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonWidthMarginLeft"
+value = "4"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonWidthMarginRight"
+value = "15"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonSpacingLeft"
+value = "0"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonSpacingRight"
+value = "0"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "LockFullHeightButtonSpacingLeftRight"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "IntegratedRoundedRectangleBottomPadding"
+value = "1"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundColorsActive"
+value = "TitleBarTextNegativeClose"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundColorsInactive"
+value = "TitleBarTextNegativeClose"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundOpacityActive"
+value = "10"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundOpacityInactive"
+value = "10"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonOverrideColorsActiveClose"
+value = "{\"BackgroundHover\":[\"NegativeFullySaturated\"],\"BackgroundPress\":[\"NegativeSaturated\",80]}"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonOverrideColorsInactiveClose"
+value = "{\"BackgroundHover\":[\"NegativeFullySaturated\"],\"BackgroundPress\":[\"NegativeSaturated\",80]}"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "OnPoorIconContrastActive"
+value = "Nothing"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "OnPoorIconContrastInactive"
+value = "Nothing"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnHoverActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnHoverInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnPressActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnPressInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnHoverActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnHoverInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnPressActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnPressInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowBackgroundNormallyActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowBackgroundNormallyInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OverrideTitleBarOpacityActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OverrideTitleBarOpacityInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "TitleBarOpacityActive"
+value = "75"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OpaqueMaximizedTitleBars"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleAlignment"
+value = "AlignLeft"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarLeftMargin"
+value = "4"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "LockTitleBarLeftRightMargins"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "PercentMaximizedTopBottomMargins"
+value = "50"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "ColorizeWindowOutlineWithButton"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "LockWindowOutlineStyleActiveInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineStyleActive"
+value = "WindowOutlineCustomColor"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineStyleInactive"
+value = "WindowOutlineCustomColor"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineCustomColorOpacityActive"
+value = "100"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineCustomColorOpacityInactive"
+value = "100"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastFromColorSchemeActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastFromColorSchemeInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastOpacityActive"
+value = "25"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastOpacityInactive"
+value = "25"
+
+[[tweak]]
+id = "look-klassy-pills"
+name = "Rounded"
+description = "Klassy's own style: rounded buttons inside the title bar."
+category = "look"
+choice = "klassy-style"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "buttons", style = "pills" }
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "ButtonShape"
+value = "IntegratedRoundedRectangle"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "ButtonIconStyle"
+value = "CairnDynamic"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "SystemIconSize"
+value = "SystemIcon16"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "IconSize"
+value = "LargeMedium"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "BoldButtonIcons"
+value = "BoldActiveHiDpi"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "BoldTitle"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "DrawTitleBarSeparator"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "MatchTitleBarToApplicationColor"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "WindowCornerRadius"
+value = "4"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "ButtonCornerRadius"
+value = "SameAsWindow"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "ButtonCustomCornerRadius"
+value = "2.5"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonWidthMarginLeft"
+value = "7"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonWidthMarginRight"
+value = "10"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonSpacingLeft"
+value = "2"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonSpacingRight"
+value = "3"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "LockFullHeightButtonSpacingLeftRight"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "IntegratedRoundedRectangleBottomPadding"
+value = "1.5"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundColorsActive"
+value = "AccentNegativeClose"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundColorsInactive"
+value = "AccentNegativeClose"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundOpacityActive"
+value = "85"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundOpacityInactive"
+value = "85"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonOverrideColorsActiveClose"
+value = ""
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonOverrideColorsInactiveClose"
+value = ""
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "OnPoorIconContrastActive"
+value = "TitleBarBackground"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "OnPoorIconContrastInactive"
+value = "TitleBarBackground"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnHoverActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnHoverInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnPressActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnPressInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnHoverActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnHoverInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnPressActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnPressInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowBackgroundNormallyActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowBackgroundNormallyInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OverrideTitleBarOpacityActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OverrideTitleBarOpacityInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "TitleBarOpacityActive"
+value = "100"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OpaqueMaximizedTitleBars"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleAlignment"
+value = "AlignCenterFullWidth"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarLeftMargin"
+value = "0"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "LockTitleBarLeftRightMargins"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "PercentMaximizedTopBottomMargins"
+value = "85"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "ColorizeWindowOutlineWithButton"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "LockWindowOutlineStyleActiveInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineStyleActive"
+value = "Contrast"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineStyleInactive"
+value = "Contrast"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineCustomColorOpacityActive"
+value = "60"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineCustomColorOpacityInactive"
+value = "60"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastFromColorSchemeActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastFromColorSchemeInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastOpacityActive"
+value = "20"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastOpacityInactive"
+value = "20"
+
+[[tweak]]
+id = "look-klassy-circles"
+name = "macOS circles"
+description = "Small coloured circles (traffic lights), title in the middle."
+category = "look"
+choice = "klassy-style"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "buttons", style = "circles" }
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "ButtonShape"
+value = "SmallCircle"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "ButtonIconStyle"
+value = "CairnDynamic"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "SystemIconSize"
+value = "SystemIcon16"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "IconSize"
+value = "LargeMedium"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "BoldButtonIcons"
+value = "BoldActiveHiDpi"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "BoldTitle"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "DrawTitleBarSeparator"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "MatchTitleBarToApplicationColor"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "WindowCornerRadius"
+value = "4"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "ButtonCornerRadius"
+value = "SameAsWindow"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "ButtonCustomCornerRadius"
+value = "2.5"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonWidthMarginLeft"
+value = "7"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonWidthMarginRight"
+value = "10"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonSpacingLeft"
+value = "2"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonSpacingRight"
+value = "3"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "LockFullHeightButtonSpacingLeftRight"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "IntegratedRoundedRectangleBottomPadding"
+value = "1.5"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundColorsActive"
+value = "AccentTrafficLights"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundColorsInactive"
+value = "AccentTrafficLights"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundOpacityActive"
+value = "100"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonBackgroundOpacityInactive"
+value = "100"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonOverrideColorsActiveClose"
+value = ""
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonOverrideColorsInactiveClose"
+value = ""
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "OnPoorIconContrastActive"
+value = "TitleBarBackground"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "OnPoorIconContrastInactive"
+value = "TitleBarBackground"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnHoverActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnHoverInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnPressActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowOutlineOnPressInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnHoverActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnHoverInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnPressActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowCloseOutlineOnPressInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowBackgroundNormallyActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonBehaviour"
+key = "ShowBackgroundNormallyInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OverrideTitleBarOpacityActive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OverrideTitleBarOpacityInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "TitleBarOpacityActive"
+value = "100"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarOpacity"
+key = "OpaqueMaximizedTitleBars"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleAlignment"
+value = "AlignCenterFullWidth"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarLeftMargin"
+value = "0"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "LockTitleBarLeftRightMargins"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "PercentMaximizedTopBottomMargins"
+value = "85"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "ColorizeWindowOutlineWithButton"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "LockWindowOutlineStyleActiveInactive"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineStyleActive"
+value = "Contrast"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineStyleInactive"
+value = "Contrast"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineCustomColorOpacityActive"
+value = "60"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineCustomColorOpacityInactive"
+value = "60"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastFromColorSchemeActive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastFromColorSchemeInactive"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastOpacityActive"
+value = "20"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "WindowOutlineStyle"
+key = "WindowOutlineContrastOpacityInactive"
+value = "20"
+
+[[choice]]
+id = "titlebar-height"
+section = "buttons"
+name = "Title-bar height"
+description = "The space above and below the title (Klassy)."
+desktops = ["kde"]
+order = 4
+
+[[tweak]]
+id = "look-titlebar-compact"
+name = "Compact"
+description = "4 px above and below the title."
+category = "look"
+choice = "titlebar-height"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "titlebar", margin = "4" }
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarTopMargin"
+value = "4"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarBottomMargin"
+value = "4"
+
+[[tweak]]
+id = "look-titlebar-normal"
+name = "Normal"
+description = "7 px above and below the title."
+category = "look"
+choice = "titlebar-height"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "titlebar", margin = "7" }
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarTopMargin"
+value = "7"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarBottomMargin"
+value = "7"
+
+[[tweak]]
+id = "look-titlebar-tall"
+name = "Tall"
+description = "10 px above and below the title."
+category = "look"
+choice = "titlebar-height"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy"]
+risk = ["desktop", "package"]
+preview = { kind = "titlebar", margin = "10" }
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarTopMargin"
+value = "10"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "TitleBarBottomMargin"
+value = "10"
