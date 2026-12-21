@@ -38,9 +38,9 @@ Andalus Studio is self-contained: give a friend this repository (or just `apps/a
 - Then bind keys to `andalus-desktop wallpapers`, `layouts` and `bars` (on KDE:
   `python3 scripts/apply-shortcuts.py`).
 
-Icon: `data/andalus-desktop.svg`: an S drawn from the same pointed horseshoe arch as Andalus Center's A
-(ink on a paper tile; Andalus Center's is paper on ink), with hand-drawn 16/24/32 px versions and a symbolic
-one in `data/hicolor/`.
+Icon: `data/andalus-desktop.svg`: the equatorium, a brass pendant with an eccentric orbit, an epicycle, a
+brass planet and the thread (Andalus Center's pendant carries al-Zarqālī's universal plate), with hand-drawn
+16/24/32 px versions and a symbolic one in `data/hicolor/` (see `docs/brand/README.md`).
 
 ## Build
 
