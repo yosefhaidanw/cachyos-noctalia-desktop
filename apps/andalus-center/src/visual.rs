@@ -43,7 +43,8 @@ pub fn icon_of(t: &Tweak) -> &'static str {
         "brave-debloat" | "brave-user" => "web-browser",
         "launcher-cleanup" => "view-grid",
         "default-apps" => "document-open",
-        "icon-overrides" => "applications-graphics",
+        "icon-overrides" | "brand-app-icons" => "applications-graphics",
+        "thunar-explorer" => "document-open",
         "andalus-desktop-app" => "preferences-desktop-appearance",
         "kde-desktop-basics" => "input-keyboard",
         _ => match t.category.as_str() {
@@ -230,6 +231,8 @@ fn picture(t: &Tweak) -> Option<gtk::Widget> {
         "brave-debloat" => mini(|cr, w, h| browser(cr, w, h, false)),
         "brave-user" => mini(|cr, w, h| browser(cr, w, h, true)),
         "icon-overrides" => mini(icon_swap),
+        "brand-app-icons" => mini(app_tiles),
+        "thunar-explorer" => mini(explorer),
         "kde-desktop-basics" => {
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             let term = gtk::DrawingArea::new();
@@ -1023,6 +1026,152 @@ fn icon_swap(cr: &gtk::cairo::Context, w: f64, h: f64) {
     cr.curve_to(sx + 1.0, sy + 1.0, sx + 1.0, sy + 1.0, sx, sy + r);
     cr.curve_to(sx - 1.0, sy + 1.0, sx - 1.0, sy + 1.0, sx - r, sy);
     cr.curve_to(sx - 1.0, sy - 1.0, sx - 1.0, sy - 1.0, sx, sy - r);
+    set(cr, ink, 0.6);
+    let _ = cr.fill();
+}
+
+/// A file manager window drawn like the Windows 11 File Explorer: back / forward / up and the
+/// address bar on top, the folders pane with its selected place (an accent pill), the details list
+/// with its column header and one selected row.
+fn explorer(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    let ink = ink();
+    let (x, y, ww, wh) = (12.0, 9.0, w - 24.0, h - 18.0);
+    card(cr, x, y, ww, wh);
+    // the command bar: three arrows, the address field, the search glass
+    let by = y + 19.0;
+    cr.set_line_width(1.6);
+    cr.set_line_cap(gtk::cairo::LineCap::Round);
+    cr.set_line_join(gtk::cairo::LineJoin::Round);
+    for (i, (dx, dy)) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0)].iter().enumerate() {
+        let cx = x + 10.0 + i as f64 * 10.0;
+        if *dy == 0.0 {
+            cr.move_to(cx - 2.0 * dx, by - 3.0);
+            cr.line_to(cx + 1.5 * dx, by);
+            cr.line_to(cx - 2.0 * dx, by + 3.0);
+        } else {
+            cr.move_to(cx - 3.0, by + 2.0);
+            cr.line_to(cx, by - 1.5);
+            cr.line_to(cx + 3.0, by + 2.0);
+        }
+        set(cr, ink, if i == 0 { 0.75 } else { 0.4 });
+        let _ = cr.stroke();
+    }
+    let (ax, aw) = (x + 39.0, ww - 62.0);
+    rounded(cr, ax, by - 5.0, aw, 10.0, 3.0);
+    set(cr, ink, 0.08);
+    let _ = cr.fill();
+    rounded(cr, ax + 4.0, by - 1.5, 16.0, 3.0, 1.5);
+    rounded(cr, ax + 24.0, by - 1.5, 14.0, 3.0, 1.5);
+    set(cr, ink, 0.45);
+    let _ = cr.fill();
+    cr.arc(x + ww - 13.0, by - 0.8, 2.8, 0.0, std::f64::consts::TAU);
+    cr.move_to(x + ww - 11.0, by + 1.2);
+    cr.line_to(x + ww - 8.5, by + 3.7);
+    set(cr, ink, 0.6);
+    let _ = cr.stroke();
+    // the folders pane and its edge
+    let top = by + 9.0;
+    let pw = 40.0;
+    cr.rectangle(x + pw, top, 1.0, y + wh - top - 3.0);
+    set(cr, ink, 0.1);
+    let _ = cr.fill();
+    for i in 0..6 {
+        let ry = top + 5.0 + i as f64 * 9.5;
+        if i == 2 {
+            rounded(cr, x + 3.0, ry - 3.0, pw - 6.0, 9.0, 2.5);
+            set(cr, ink, 0.1);
+            let _ = cr.fill();
+            rounded(cr, x + 3.0, ry - 1.0, 2.0, 5.0, 1.0);
+            set(cr, ink, 0.85);
+            let _ = cr.fill();
+        }
+        rounded(cr, x + 8.0, ry, 4.0, 3.0, 1.0);
+        set(cr, ink, 0.5);
+        let _ = cr.fill();
+        rounded(cr, x + 14.0, ry, [18.0, 14.0, 20.0, 16.0, 13.0, 17.0][i], 3.0, 1.5);
+        set(cr, ink, if i == 2 { 0.7 } else { 0.32 });
+        let _ = cr.fill();
+    }
+    // the details list: a header, then rows (Name, Date modified, Size)
+    let lx = x + pw + 5.0;
+    let cols = [lx, lx + 40.0, lx + 70.0];
+    for (c, l) in cols.iter().zip([16.0, 20.0, 10.0]) {
+        rounded(cr, *c, top + 4.0, l, 3.0, 1.5);
+        set(cr, ink, 0.3);
+        let _ = cr.fill();
+    }
+    for r in 0..5 {
+        let ry = top + 14.0 + r as f64 * 9.0;
+        if r == 1 {
+            rounded(cr, lx - 2.0, ry - 3.0, x + ww - lx - 2.0, 9.0, 2.5);
+            set(cr, ink, 0.12);
+            let _ = cr.fill();
+        }
+        rounded(cr, cols[0], ry, 4.0, 3.0, 1.0);
+        set(cr, ink, 0.55);
+        let _ = cr.fill();
+        for (c, l) in cols.iter().zip([[26.0, 22.0, 30.0, 18.0, 24.0][r] - 6.0, 22.0, 8.0]) {
+            let cx = if *c == cols[0] { c + 6.0 } else { *c };
+            rounded(cr, cx, ry, l, 3.0, 1.5);
+            set(cr, ink, if r == 1 { 0.62 } else { 0.3 });
+            let _ = cr.fill();
+        }
+    }
+}
+
+/// A taskbar with three app tiles, the middle one just renewed (a spark at its corner).
+fn app_tiles(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    let (_, view, ink) = preview::neutral();
+    let (bw, bh) = (w * 0.8, 40.0);
+    let (bx, by) = ((w - bw) / 2.0, (h - bh) / 2.0);
+    rounded(cr, bx, by, bw, bh, bh / 2.0);
+    set(cr, ink, 0.08);
+    let _ = cr.fill();
+    let r = 13.0;
+    let gap = bw / 4.0;
+    cr.set_line_width(2.0);
+    cr.set_line_cap(gtk::cairo::LineCap::Round);
+    cr.set_line_join(gtk::cairo::LineJoin::Round);
+    for i in 0..3 {
+        let (cx, cy) = (bx + gap * (i as f64 + 1.0), by + bh / 2.0);
+        cr.arc(cx, cy, r, 0.0, std::f64::consts::TAU);
+        set(cr, ink, [0.7, 0.85, 0.55][i]);
+        let _ = cr.fill();
+        set(cr, view, 1.0);
+        match i {
+            // a speech bubble
+            0 => {
+                cr.arc(cx, cy - 0.5, 5.0, 0.0, std::f64::consts::TAU);
+                let _ = cr.stroke();
+                cr.move_to(cx - 4.5, cy + 2.5);
+                cr.line_to(cx - 6.0, cy + 6.0);
+                cr.line_to(cx - 2.0, cy + 4.5);
+                let _ = cr.stroke();
+            }
+            // two eyes
+            1 => {
+                for dx in [-2.8, 2.8] {
+                    cr.arc(cx + dx, cy, 1.8, 0.0, std::f64::consts::TAU);
+                    let _ = cr.fill();
+                }
+            }
+            // a letter
+            _ => {
+                cr.move_to(cx - 4.5, cy - 4.0);
+                cr.line_to(cx + 4.5, cy - 4.0);
+                cr.move_to(cx, cy - 4.0);
+                cr.line_to(cx, cy + 5.0);
+                let _ = cr.stroke();
+            }
+        }
+    }
+    // the spark
+    let (sx, sy, s) = (bx + gap * 2.0 + r + 3.0, by + bh / 2.0 - r - 1.0, 5.0);
+    cr.move_to(sx, sy - s);
+    cr.curve_to(sx + 1.0, sy - 1.0, sx + 1.0, sy - 1.0, sx + s, sy);
+    cr.curve_to(sx + 1.0, sy + 1.0, sx + 1.0, sy + 1.0, sx, sy + s);
+    cr.curve_to(sx - 1.0, sy + 1.0, sx - 1.0, sy + 1.0, sx - s, sy);
+    cr.curve_to(sx - 1.0, sy - 1.0, sx - 1.0, sy - 1.0, sx, sy - s);
     set(cr, ink, 0.6);
     let _ = cr.fill();
 }
