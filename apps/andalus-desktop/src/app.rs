@@ -1573,6 +1573,9 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         let twice = ui.last_request.get().is_some_and(|(m, t)| m == mode && now.duration_since(t).as_millis() < 400);
         ui.last_request.set(Some((mode, now)));
         if twice {
+            if std::env::var_os("ANDALUS_DEBUG").is_some() {
+                eprintln!("andalus-desktop: same request again within 400 ms: ignored");
+            }
             return glib::ExitCode::SUCCESS;
         }
         // same shortcut again while open on the same tab closes it (toggle)
@@ -1593,6 +1596,9 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
                 ui.hide(); // still fading out from the last apply: reset, then open fresh
             }
             ui.show(mode);
+        }
+        if std::env::var_os("ANDALUS_DEBUG").is_some() {
+            eprintln!("andalus-desktop: now visible={} mode={:?}", ui.window.is_visible(), *ui.mode.borrow());
         }
         glib::ExitCode::SUCCESS
     });
