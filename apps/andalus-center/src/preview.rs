@@ -1293,7 +1293,12 @@ pub fn group_thumb(lc: &LookCtx, t: Option<&Tweak>, tweaks: &[Tweak], by_hand: O
     let Some(t) = t else {
         match by_hand {
             Some(("font", family, kind)) => holder.append(&sample(family, kind)),
-            Some(("icons", theme, _)) if lc.has_icons(theme) => holder.append(&icon_pair(theme)),
+            Some(("icons", theme, _)) if lc.has_icons(theme) => {
+                if is_dark_theme(theme) {
+                    holder.add_css_class("on-dark");
+                }
+                holder.append(&icon_pair(theme));
+            }
             _ => {}
         }
         return holder.upcast();
@@ -1308,7 +1313,13 @@ pub fn group_thumb(lc: &LookCtx, t: Option<&Tweak>, tweaks: &[Tweak], by_hand: O
             l.add_css_class("specimen");
             Some(l.upcast())
         }
-        "icons" if lc.has_icons(v("theme")) => Some(icon_pair(v("theme")).upcast()),
+        "icons" if lc.has_icons(v("theme")) => {
+            // a dark theme's light glyphs on a dark tile: on the light card they were invisible
+            if is_dark_theme(v("theme")) {
+                holder.add_css_class("on-dark");
+            }
+            Some(icon_pair(v("theme")).upcast())
+        }
         "cursor" | "cursor-size" => {
             let theme = if p.kind == "cursor" { Some(v("theme").to_string()) } else { lc.current_cursor.clone() };
             let want: u32 = if p.kind == "cursor" { 24 } else { v("size").parse().unwrap_or(24) };
@@ -1340,6 +1351,12 @@ pub fn group_thumb(lc: &LookCtx, t: Option<&Tweak>, tweaks: &[Tweak], by_hand: O
         holder.append(&c);
     }
     holder.upcast()
+}
+
+/// A dark icon theme (light glyphs): breeze-dark, Papirus-Dark, klassy-dark…
+fn is_dark_theme(theme: &str) -> bool {
+    let t = theme.to_lowercase();
+    t.ends_with("-dark") || t.ends_with("_dark") || t.ends_with("dark")
 }
 
 /// A folder and a document icon of a theme, side by side.

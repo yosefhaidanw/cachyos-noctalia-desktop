@@ -287,3 +287,6 @@ row.look-option .tweak-title { font-weight: 500; }
 button.suggested-action:disabled, button.pill.suggested-action:disabled {
   background-color: var(--subtle); color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--hairline);
 }
+
+/* the wizard's "Keep the current look": a slim card under the preset grid */
+button.preset-card.preset-keep { padding-top: 10px; padding-bottom: 10px; }

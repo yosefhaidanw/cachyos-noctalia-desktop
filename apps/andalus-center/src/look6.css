@@ -43,7 +43,7 @@ button.tw-more:hover { color: var(--ink); }
 /* ---------- Desktop look: the option in effect, at the start of a group's row ---------- */
 .group-thumb { border-radius: var(--r-chip); background-color: var(--subtle); margin: 7px 0; min-width: 64px; min-height: 40px; }
 /* a picture of something light-on-dark (the dark icon theme): the tile turns dark under it */
-.tw-thumb.on-dark { background-color: #26272b; }
+.tw-thumb.on-dark, .group-thumb.on-dark { background-color: #26272b; }
 
 /* an applied setting in the wizard: a check where the switch would be (never a grey switch that
    reads as "off"); a setting a bundle already includes keeps its switch on, in ink */

@@ -606,6 +606,54 @@ pub fn stats(items: &[(String, &str)]) -> gtk::FlowBox {
     f
 }
 
+/// Regroup a flow box's cards so a line never ends with a lone card: 4 cards go as two pairs
+/// (4 in a line, or 2 + 2), 6 as two threes, 8 as two fours; other counts flow one by one.
+/// `min_w` is one card's smallest width, `gap` the box's column spacing.
+pub fn balance_grid(fb: &gtk::FlowBox, min_w: i32, gap: i32) {
+    let mut cards: Vec<gtk::Widget> = vec![];
+    let mut c = fb.first_child();
+    while let Some(ch) = c {
+        c = ch.next_sibling();
+        if let Some(w) = ch.downcast_ref::<gtk::FlowBoxChild>().and_then(|fc| fc.child()) {
+            if let Some(fc) = ch.downcast_ref::<gtk::FlowBoxChild>() {
+                fc.set_child(None::<&gtk::Widget>);
+            }
+            cards.push(w);
+        }
+        fb.remove(&ch);
+    }
+    let n = cards.len();
+    let g = match n {
+        4 => 2,
+        6 => 3,
+        8 => 4,
+        _ => 1,
+    };
+    for chunk in cards.chunks(g) {
+        let fc = gtk::FlowBoxChild::new();
+        fc.set_focusable(false);
+        if g == 1 {
+            fc.set_child(Some(&chunk[0]));
+            fc.set_size_request(min_w, -1);
+        } else {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, gap);
+            b.set_homogeneous(true);
+            for w in chunk {
+                w.set_hexpand(true);
+                b.append(w);
+            }
+            fc.set_child(Some(&b));
+            fc.set_size_request(min_w * g as i32 + gap * (g as i32 - 1), -1);
+        }
+        fb.append(&fc);
+    }
+    if g > 1 {
+        fb.set_min_children_per_line(1);
+        fb.set_max_children_per_line((n / g) as u32);
+        fb.set_row_spacing(fb.column_spacing());
+    }
+}
+
 /// A compact button for the end of a row.
 pub fn row_button(text: &str) -> gtk::Button {
     let b = gtk::Button::with_label(text);

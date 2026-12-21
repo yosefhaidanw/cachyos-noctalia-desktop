@@ -39,4 +39,11 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("p6.n_of_applied", "{} of {} applied", "{} من {} مطبّقة"),
     ("p6.all_applied_here", "Everything here is applied.", "كل ما هنا مطبّق."),
     ("p6.applied_tip", "Already applied on this PC", "مطبّق على هذا الحاسوب"),
+    // Desktop look presets: what each feels like (the ingredients are in the card's tooltip)
+    ("pdesc.andalus", "The reference look: calm dark, Windows-style buttons.", "المظهر المرجعي: داكن هادئ وأزرار على طريقة ويندوز."),
+    ("pdesc.windows", "Familiar if you come from Windows.", "مألوف لمن يأتي من ويندوز."),
+    ("pdesc.macos", "Coloured round buttons, translucent panels.", "أزرار دائرية ملوّنة ولوحات شفافة."),
+    ("pdesc.kde", "Plain Plasma, the way back.", "Plasma كما هو، طريق العودة."),
+    ("pdesc.keep", "Leave the look as it is now.", "اترك المظهر كما هو الآن."),
+    ("p6.community_tip", "Made by the community, not by KDE or Andalus.", "من صنع المجتمع، لا من KDE ولا من أندلس."),
 ];

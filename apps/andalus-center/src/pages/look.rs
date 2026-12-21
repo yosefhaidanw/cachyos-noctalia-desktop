@@ -190,6 +190,12 @@ impl Page {
             if let Some(b) = &g.apply {
                 b.set_visible(again || self.sel.borrow().contains_key(&g.id));
                 b.set_label(if again { tr("look.apply_again") } else { tr("look.apply") });
+                // "Apply again" is an offer, not the page's main action: a quiet button
+                if again {
+                    b.remove_css_class("suggested-action");
+                } else {
+                    b.add_css_class("suggested-action");
+                }
             }
         }
         self.syncing.set(false);
@@ -300,11 +306,12 @@ fn presets(st: &Rc<Studio>, page: &Rc<Page>) -> adw::PreferencesGroup {
     fb.set_selection_mode(gtk::SelectionMode::None);
     fb.set_homogeneous(true);
     fb.set_min_children_per_line(2);
-    // the wizard has five cards (3 + 2), the control center four (one row when there is room)
-    fb.set_max_children_per_line(if page.center { 4 } else { 3 });
+    // four cards: one line when there is room, else 2 + 2 (balance_grid); "keep" is a row below
+    fb.set_max_children_per_line(4);
     fb.set_column_spacing(12);
     fb.set_row_spacing(12);
     let in_use = lc.look.current_preset(&lc.currents, &ctx.tweaks).map(|p| p.id.clone());
+    let mut keep: Option<gtk::Button> = None;
     for p in &lc.look.presets {
         // shown here: options this desktop can use
         let picks: Vec<&Tweak> = p.picks.iter().filter_map(|id| ctx.tweak(id)).collect();
@@ -327,7 +334,10 @@ fn presets(st: &Rc<Studio>, page: &Rc<Page>) -> adw::PreferencesGroup {
         }
         top.append(&state);
         v.append(&top);
-        let d = label(p.description_in(lang()), &["preset-desc"]);
+        // a short line of what it feels like; the ingredients in the tooltip
+        let short = crate::i18n::try_tr(&format!("pdesc.{}", p.id)).unwrap_or(p.description_in(lang()));
+        let d = label(short, &["preset-desc"]);
+        b.set_tooltip_text(Some(p.description_in(lang())));
         d.set_lines(3);
         d.set_max_width_chars(18);
         d.set_width_chars(16);
@@ -375,13 +385,29 @@ fn presets(st: &Rc<Studio>, page: &Rc<Page>) -> adw::PreferencesGroup {
         if page.center && p.id == "keep" {
             continue;
         }
+        page.cards.borrow_mut().push(Card { id: p.id.clone(), widget: b.clone(), state });
+        // the wizard's "Keep the current look": a slim row under the cards, not a fifth card
+        if p.id == "keep" {
+            b.add_css_class("preset-keep");
+            if let Some(stage) = v.first_child() {
+                stage.set_visible(false);
+            }
+            d.set_lines(1);
+            keep = Some(b);
+            continue;
+        }
         let child = gtk::FlowBoxChild::new();
         child.set_focusable(false);
         child.set_child(Some(&b));
         fb.append(&child);
-        page.cards.borrow_mut().push(Card { id: p.id.clone(), widget: b, state });
     }
-    g.add(&fb);
+    widgets::balance_grid(&fb, 170, 12);
+    let col = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    col.append(&fb);
+    if let Some(k) = keep {
+        col.append(&k);
+    }
+    g.add(&col);
     g
 }
 
@@ -563,14 +589,16 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
         if andalus.contains(&t.id) {
             tags.append(&widgets::badge(tr("look.b_andalus"), ""));
         }
-        if t.default {
+        // "Plasma default", unless the name already says so
+        if t.default && !name.to_lowercase().contains("default") && !name.contains("افتراضي") {
             tags.append(&widgets::badge(tr("look.b_default"), ""));
         }
         if t.requires_apps.iter().any(|a| ctx.cat.app(a).is_some_and(|x| x.source == Source::Aur)) {
             tags.append(&widgets::badge("AUR", ""));
         }
+        // a community theme: said in the tooltip, not as an unexplained badge
         if t.community {
-            tags.append(&widgets::badge(tr("look.b_community"), ""));
+            card.set_tooltip_text(Some(tr("p6.community_tip")));
         }
         if tags.first_child().is_some() {
             text.append(&tags);
@@ -633,18 +661,24 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
     let n = ui.checks.borrow().len() as u32;
     fb.set_min_children_per_line(if wide_grid { 1 } else { 2 });
     fb.set_max_children_per_line(if wide_grid { 2 } else if n == 3 { 3 } else { 4 });
-    let mut child = fb.first_child();
-    while let Some(c) = child {
-        c.set_size_request(if wide_grid { 300 } else { 150 }, -1);
-        child = c.next_sibling();
+    // never a lone card on a line: 4 cards as 4 or 2 + 2 (never 3 + 1), at every width and in
+    // both languages
+    if wide_grid {
+        let mut child = fb.first_child();
+        while let Some(c) = child {
+            c.set_size_request(300, -1);
+            child = c.next_sibling();
+        }
+    } else {
+        widgets::balance_grid(&fb, 150, 10);
     }
     let row = gtk::ListBoxRow::new();
     row.set_activatable(false);
     row.add_css_class("choice-row");
     let v = gtk::Box::new(gtk::Orientation::Vertical, 8);
     v.append(&fb);
-    // right to left: say that the mock is not mirrored on purpose
-    if buttons_note && crate::i18n::is_arabic() {
+    // where the buttons sit, said once (under the cards; in Arabic also: the mock is not mirrored)
+    if buttons_note {
         v.append(&label(tr("look.buttons_note"), &["dim", "caption"]));
     }
     row.set_child(Some(&v));

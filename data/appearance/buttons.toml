@@ -6,7 +6,7 @@
 [[section]]
 id = "buttons"
 name = "Window buttons"
-description = "Which buttons the title bars have, and how they look. Minimise, maximise and close always sit on the right."
+description = "Which buttons the title bars have, and how they look."
 order = 2
 icon = "window-symbolic"
 
