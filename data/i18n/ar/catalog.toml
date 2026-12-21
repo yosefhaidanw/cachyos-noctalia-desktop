@@ -89,12 +89,12 @@ name = "المبدع"
 description = "الأساسيات مع أدوات الصور والتصميم والفيديو والصوت والبث."
 
 [preset.andalus]
-name = "أندلس"
-description = "تطبيقات حاسوب أندلس المرجعي (installed_on_reference = true)، ومعها Free Download Manager."
+name = "تطبيقات أندلس"
+description = "كل التطبيقات المثبّتة على حاسوب أندلس المرجعي، ومعها Free Download Manager."
 
 # ---------------------------------------------------------------- profiles (data/profiles/<id>.toml)
 [profile.andalus]
-name = "أندلس"
+name = "أندلس (الإعداد الكامل)"
 description = "من CachyOS جديد إلى حاسوب أندلس المرجعي: تطبيقاته ومعها Free Download Manager، والتعريفات، وإعدادات النظام والألعاب، ومتصفح Brave محصّنًا، وNoctalia مع سطح مكتب أندلس وخلفياته."
 
 [profile.gamer]

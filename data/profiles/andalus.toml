@@ -4,7 +4,7 @@
 # Gwenview, Haruna, Firefox, ...), drivers, its system and gaming settings, Brave debloated, and the
 # complete Andalus desktop (Noctalia, themes, shortcuts, Andalus Studio) with its wallpaper collection
 # (~1.4 GB). `andalus plan andalus` shows what it would change.
-name = "Andalus"
+name = "Andalus (full setup)"
 description = "Fresh CachyOS to the Andalus reference PC: its apps + Free Download Manager, drivers, system and gaming settings, hardened Brave, Noctalia + the Andalus desktop and wallpapers."
 presets = ["andalus"]
 # the desktop's theme parts that only the AUR has (Klassy title bars + icons, Darkly style, colours from the wallpaper)

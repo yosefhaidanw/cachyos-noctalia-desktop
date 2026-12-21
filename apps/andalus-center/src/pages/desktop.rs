@@ -33,6 +33,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         tx.append(&feats);
         intro.append(&tx);
         body.append(&intro);
+        // not in any repository: say so before anything is chosen, not when Apply fails
+        if !ctx.studio {
+            body.append(&widgets::notice(crate::engine::Level::Warn, tr("desk.no_studio"), tr("desk.no_studio_d")));
+        }
         if tws.is_empty() {
             body.append(&label(tr("desk.none"), &["dim"]));
             return;

@@ -348,7 +348,7 @@ impl RootOp {
         match self {
             RootOp::Snapshot { description } => t!("op_snapshot", "snapshot: {}", description),
             RootOp::Upgrade => t!("op_upgrade", "update the system (pacman -Syu)"),
-            RootOp::Install { packages } => t!("op_install", "install {} package(s): {}", packages.len(), packages.join(" ")),
+            RootOp::Install { packages } => t!("op_install", "install packages ({}): {}", packages.len(), packages.join(" ")),
             RootOp::Remove { packages } => t!("op_remove", "remove {}", packages.join(" ")),
             RootOp::Flatpak { apps } => t!("op_flatpak", "flatpak install {}", apps.join(" ")),
             RootOp::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),
@@ -392,6 +392,43 @@ impl Job {
             }
         }
         Ok(())
+    }
+}
+
+/// What the helper skips after a failure, op by op (pure, so it is tested here):
+///
+/// - after a failed `pacman -Syu`: installs and drivers (that would be a partial upgrade);
+/// - after a failed (or skipped) update, install or Flatpak install: removals. A removal is planned
+///   for an app that a new one replaces (Konsole when Ghostty is chosen), so it must never happen
+///   while the replacement may be missing; plain removals follow the same rule.
+#[derive(Debug, Default, Clone)]
+pub struct Guard {
+    upgrade_failed: bool,
+    install_failed: bool,
+}
+
+impl Guard {
+    /// `Some(why)` when `op` must be skipped (reported as failed, nothing runs).
+    pub fn skip(&self, op: &RootOp) -> Option<&'static str> {
+        match op {
+            RootOp::Install { .. } | RootOp::Drivers if self.upgrade_failed => Some("skipped: the system update before it failed"),
+            RootOp::Remove { .. } if self.upgrade_failed || self.install_failed => {
+                Some("skipped: an installation before it failed, so nothing is removed (the apps it would replace may be missing)")
+            }
+            _ => None,
+        }
+    }
+
+    /// Record how `op` ended (`ok` = done or nothing to do; a skipped op counts as failed).
+    pub fn done(&mut self, op: &RootOp, ok: bool) {
+        if ok {
+            return;
+        }
+        match op {
+            RootOp::Upgrade => self.upgrade_failed = true,
+            RootOp::Install { .. } | RootOp::Flatpak { .. } => self.install_failed = true,
+            _ => {}
+        }
     }
 }
 
@@ -492,6 +529,39 @@ mod tests {
         assert!(RootOp::RestoreFile { run: "1700000000".into(), path: "/etc/keyd/default.conf".into(), existed: true }.validate(&[]).is_ok());
         assert!(RootOp::RestoreFile { run: "../x".into(), path: "/etc/keyd/default.conf".into(), existed: true }.validate(&[]).is_err());
         assert!(RootOp::RestoreFile { run: "1".into(), path: "/etc/shadow".into(), existed: true }.validate(&[]).is_err());
+    }
+
+    #[test]
+    fn removals_are_skipped_after_a_failed_installation() {
+        let rm = RootOp::Remove { packages: vec!["konsole".into()] };
+        let inst = RootOp::Install { packages: vec!["ghostty".into()] };
+        let fp = RootOp::Flatpak { apps: vec!["com.usebottles.bottles".into()] };
+        let svc = RootOp::Service { unit: "ufw.service".into(), state: UnitState::Enabled };
+        // all fine: nothing skipped
+        let mut g = Guard::default();
+        for op in [&RootOp::Upgrade, &inst, &fp] {
+            assert!(g.skip(op).is_none());
+            g.done(op, true);
+        }
+        assert!(g.skip(&rm).is_none());
+        // the update failed: the install and the removal are skipped, settings still run
+        let mut g = Guard::default();
+        g.done(&RootOp::Upgrade, false);
+        assert!(g.skip(&inst).is_some() && g.skip(&RootOp::Drivers).is_some());
+        assert!(g.skip(&rm).is_some());
+        assert!(g.skip(&svc).is_none());
+        // the install failed (or a Flatpak): no removal
+        for failed in [&inst, &fp] {
+            let mut g = Guard::default();
+            g.done(&RootOp::Upgrade, true);
+            g.done(failed, false);
+            assert!(g.skip(&rm).is_some(), "{failed:?}");
+            assert!(g.skip(&svc).is_none());
+        }
+        // a failed setting does not stop removals
+        let mut g = Guard::default();
+        g.done(&svc, false);
+        assert!(g.skip(&rm).is_none());
     }
 
     #[test]

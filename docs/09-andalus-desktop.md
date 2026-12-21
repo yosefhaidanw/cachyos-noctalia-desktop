@@ -84,6 +84,17 @@ Toolbar, left to right:
     The login screen (Plasma Login Manager) is system-wide: System Settings → Login Screen →
     *Apply Plasma Settings* copies the current wallpaper there (asks for the password).
 
+The toolbar fits the screen's width (logical pixels, from 1280x720 up):
+
+- 1760 and wider: everything as above.
+- 1500 to 1759: the brand shows only its icon, the search field is shorter, the buttons are tighter.
+- Below 1500: also the 8 swatches move into one colour button (it shows the active colour, or all of
+  them), and the hints for Tab, G, R and / are left out of the hint row (the keys still work).
+
+With no wallpapers yet, the backdrop still shows the desktop's wallpaper: Noctalia's, the last one
+set here, Plasma's `Image=`, or the default of the Plasma global theme (`Next` on Breeze); only
+when there is none at all a calm grey gradient.
+
 The caption under the cards shows:
 
 - the name;
@@ -107,6 +118,11 @@ andalus-desktop --daemon                  start resident without showing (system
                                          automatic changes)
 andalus-desktop --quit                    stop the resident instance
 andalus-desktop render-backdrop <img> <out.png>   render the picker backdrop offscreen (for checking)
+andalus-desktop render-ui <wallpapers|layouts|bars> <W>x<H> <out.png>
+                                         the picker at a screen size, drawn into a PNG (a plain
+                                         window; run it in a headless compositor, e.g.
+                                         `kwin_wayland --virtual --width W --height H`, never over
+                                         the desktop)
 ```
 
 ## The layouts

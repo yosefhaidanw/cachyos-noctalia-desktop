@@ -20,8 +20,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         };
         let (t, d) = match lvl {
             Level::Ok => (tr("pre.all_ok").to_string(), tr("pre.all_ok_d").to_string()),
-            Level::Warn => (trf("pre.some_warn", &[&warn]), tr("pre.some_warn_d").to_string()),
-            _ => (trf("pre.some_fail", &[&bad]), tr("pre.some_fail_d").to_string()),
+            Level::Warn => (crate::i18n::trn("pre.some_warn", warn, &[]), tr("pre.some_warn_d").to_string()),
+            _ => (crate::i18n::trn("pre.some_fail", bad, &[]), tr("pre.some_fail_d").to_string()),
         };
         body.append(&widgets::notice(lvl, &t, &d));
 

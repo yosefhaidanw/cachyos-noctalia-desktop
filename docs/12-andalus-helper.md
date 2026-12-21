@@ -76,7 +76,7 @@ cannot pick arbitrary ones.
 | groups | allow-list (gamemode, docker, libvirt, vboxusers, …; never wheel/root/sudo) and named in the data; the user is the one pkexec reports (`PKEXEC_UID`), not a name in the job |
 | restores | only files the helper itself wrote in that run (a manifest in the backup directory), only if unchanged since; with the original mode |
 | order | at most one snapshot, and only as the first op; `install` / `drivers` only after `upgrade` (a drivers-only run gets the `upgrade` too: chwd installs packages) |
-| power profile | power-saver, balanced, performance; one the hardware does not offer (`powerprofilesctl list`) is skipped, not failed |
+| power profile | power-saver, balanced, performance; one the hardware does not offer (`powerprofilesctl list`) is skipped, not failed. The current value is the daemon's saved choice (`/var/lib/power-profiles-daemon/state.ini`), not a temporary hold by GameMode |
 | run id | digits only (it names the backup directory) |
 
 **As root, the helper also:**
@@ -89,8 +89,13 @@ cannot pick arbitrary ones.
 
 **Order and failures:**
 
-- If `pacman -Syu` fails, later installs are skipped, because installing without the full
-  update would be a partial upgrade.
+- If `pacman -Syu` fails, later installs and drivers are skipped, because installing without
+  the full update would be a partial upgrade.
+- If the update, the pacman transaction or the Flatpak install fails (or is skipped), the
+  removals after it are skipped too. A removal is often a replacement (Konsole goes because
+  Ghostty is chosen), so it never happens while the app replacing it may be missing; plain
+  removals (a profile's list, orphans) follow the same rule. A skipped op is reported as failed,
+  with the reason. The rule lives in `andalus_core::job::Guard` and is unit-tested there.
 - Any other failure is reported and the run continues.
 
 `andalus-helper --check` validates a job as any user and prints what would run. The tests feed it
@@ -112,15 +117,22 @@ lock, the full data-tree check, and catalog id/name checks on the user side.
    1. snapshot;
    2. `pacman -Syu`;
    3. one pacman transaction;
-   4. removals;
-   5. Flatpak;
+   4. Flatpak;
+   5. removals (skipped when 2, 3 or 4 failed), except those that wait for an AUR build or a web
+      app (step 4 below);
    6. drivers;
    7. root tweak actions.
 2. **AUR:** `paru -S --needed --noprovides --sudoloop …` in a terminal window, interactive, so
    its prompts and the PKGBUILD review stay with the user (`--noprovides`: the exact packages are
    named; `--sudoloop`: one sudo prompt, before the build). Andalus Center waits for it.
 3. **Web apps:** a launcher that opens the URL in Brave as an app.
-4. **User settings:** KDE keys (`kwriteconfig6`), user units, files in `~`, default apps (role
+4. **Removals that waited**, as root through the helper again (a second job of the same run, so
+   the journal and undo treat it as one run; the password is asked once more): an app that an
+   AUR build or a web app replaces is removed only when that replacement is installed now
+   (`pacman -Qq` for its packages, its launcher for a web app). If it is not, the app stays and
+   the run says so ("Konsole stays installed: Ghostty was not installed"). This job has a
+   snapshot of its own only when the run had no first job.
+5. **User settings:** KDE keys (`kwriteconfig6`), user units, files in `~`, default apps (role
    defaults: MIME types and kdeglobals browser / terminal), desktop tasks.
 
 ## Undo

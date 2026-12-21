@@ -107,6 +107,8 @@ pub fn phase_title(p: Phase) -> &'static str {
         Phase::Update => tr("ap.ph_update"),
         Phase::Packages => tr("ap.ph_packages"),
         Phase::Aur => tr("ap.ph_aur"),
+        Phase::Web => tr("ap.ph_web"),
+        Phase::Replaced => tr("ap.ph_replaced"),
         Phase::Settings => tr("ap.ph_settings"),
         Phase::Desktop => tr("ap.ph_desktop"),
     }
@@ -119,6 +121,8 @@ fn phase_desc(p: Phase, undo: bool) -> &'static str {
         Phase::Update => tr("ap.phd_update"),
         Phase::Packages => tr("ap.phd_packages"),
         Phase::Aur => tr("ap.phd_aur"),
+        Phase::Web => tr("ap.phd_web"),
+        Phase::Replaced => tr("ap.phd_replaced"),
         Phase::Settings => tr("ap.phd_settings"),
         Phase::Desktop => tr("ap.phd_desktop"),
     }
@@ -212,7 +216,11 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
         let task = match pending {
             Some(Pending::Undo { run }) => crate::engine::bg(move || Task::Undo { undo: apply::plan_undo(&run), run }).await,
             other => {
-                let ctx = st2.ctx_ready().await;
+                let Some(ctx) = st2.ctx_ready().await else {
+                    let why = st2.ctx_error.borrow().clone().unwrap_or_default();
+                    v2.fail_early(&st2, &format!("{}: {}", tr("err.load"), crate::widgets::ltr(&why)));
+                    return;
+                };
                 let (profile, setup) = match other {
                     Some(Pending::Profile { profile, setup, .. }) => (profile, setup),
                     _ => {
@@ -587,8 +595,8 @@ impl ApplyView {
                         self.reveal(r.row.upcast_ref(), false);
                     }
                 }
-                StepState::Done => r.row.set_subtitle(&r.info.detail),
-                StepState::Skipped => r.row.set_subtitle(tr("apply.already")),
+                StepState::Done => r.row.set_subtitle(detail.as_deref().unwrap_or(&r.info.detail)),
+                StepState::Skipped => r.row.set_subtitle(detail.as_deref().filter(|d| !d.is_empty()).unwrap_or(tr("apply.already"))),
                 StepState::Failed => {
                     r.row.add_css_class("failed");
                     r.row.set_subtitle(&detail.clone().unwrap_or_else(|| tr("apply.failed").into()));
@@ -780,7 +788,7 @@ impl ApplyView {
         self.skip.set_visible(false);
         self.waiting.set(false);
         self.state_icon.set_visible_child_name(if failed == 0 { "ok" } else { "warn" });
-        self.headline.set_label(&if failed == 0 { tr("apply.finished_ok").to_string() } else { trf("apply.finished_fail", &[&failed]) });
+        self.headline.set_label(&if failed == 0 { tr("apply.finished_ok").to_string() } else { crate::i18n::trn("apply.finished_fail", failed, &[]) });
         self.current.set_label(&trf("apply.counts", &[&done, &skipped, &failed]));
         self.time.set_label(&trf("ap.took", &[&clock(took)]));
         // the failed steps, named, right under the overview
@@ -840,13 +848,13 @@ impl ApplyView {
 }
 
 impl Studio {
-    /// The context, once loaded.
-    pub async fn ctx_ready(self: &Rc<Self>) -> Rc<crate::engine::Ctx> {
+    /// The context, once loaded; None when it could not be loaded.
+    pub async fn ctx_ready(self: &Rc<Self>) -> Option<Rc<crate::engine::Ctx>> {
         let (tx, rx) = async_channel::bounded(1);
         self.with_ctx(move |_, c| {
             let _ = tx.try_send(c.clone());
         });
-        rx.recv().await.expect("the context loads")
+        rx.recv().await.ok()
     }
 
     /// Reload the context after a change (the old one stays usable until the new one is there).

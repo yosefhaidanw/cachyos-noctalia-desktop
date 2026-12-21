@@ -1,11 +1,10 @@
 //! Everything the GUI needs from andalus-core, computed off the UI thread: the probed system, the
 //! catalog, the tweaks with their current state, preflight checks and plans.
 use andalus_core::catalog::Catalog;
-use andalus_core::l10n::Text;
 use andalus_core::plan::{self, Plan};
 use andalus_core::profile::Profile;
 use andalus_core::system::{have, output, System};
-use andalus_core::tweaks::{self, Check, Tweak};
+use andalus_core::tweaks::{self, Tweak};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,19 +14,8 @@ pub async fn bg<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T 
     gtk::gio::spawn_blocking(f).await.unwrap_or_else(|_| panic!("worker thread panicked"))
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum TState {
-    /// every action already in the wanted state
-    Applied,
-    /// these changes are needed
-    Needed(Vec<Text>),
-    /// some checks cannot be made without root
-    Unknown(Vec<Text>),
-    /// needs these packages first
-    NotApplicable(Vec<String>),
-    /// this hardware cannot do it (e.g. no "performance" power profile)
-    Unavailable(Vec<Text>),
-}
+/// A tweak's state (shared with the CLI: `Tweak::state`).
+pub use andalus_core::tweaks::TweakState as TState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -70,6 +58,8 @@ pub struct Ctx {
     /// the tweaks of the Andalus profile (data/profiles/andalus.toml)
     pub andalus_tweaks: Vec<String>,
     pub helper: bool,
+    /// the Andalus Studio app (andalus-studio package) is installed: the desktop needs it
+    pub studio: bool,
 }
 
 impl Ctx {
@@ -129,34 +119,7 @@ impl Ctx {
 }
 
 pub fn tweak_state(t: &Tweak, sys: &System) -> TState {
-    if !t.applicable(sys, &BTreeSet::new()) {
-        return TState::NotApplicable(t.when_installed.iter().filter(|p| !sys.installed(p)).cloned().collect());
-    }
-    match t.precheck(sys) {
-        Some(Check::Unavailable(why)) => return TState::Unavailable(vec![why]),
-        Some(_) => return TState::Applied,
-        None => {}
-    }
-    let mut needed = vec![];
-    let mut unknown = vec![];
-    let mut unavailable = vec![];
-    for a in &t.actions {
-        match a.check(sys) {
-            Check::Ok => {}
-            Check::Needed(d) => needed.push(d),
-            Check::Unknown(d) => unknown.push(d),
-            Check::Unavailable(d) => unavailable.push(d),
-        }
-    }
-    if !needed.is_empty() {
-        TState::Needed(needed)
-    } else if !unknown.is_empty() {
-        TState::Unknown(unknown)
-    } else if !unavailable.is_empty() {
-        TState::Unavailable(unavailable)
-    } else {
-        TState::Applied
-    }
+    t.state(sys)
 }
 
 fn hardware(sys: &System) -> Hardware {
@@ -283,7 +246,8 @@ pub fn load() -> Result<Ctx, String> {
     let known = |id: &str| -> Vec<String> { Profile::find(id).map(|p| p.tweaks.into_iter().filter(|t| ids.contains(t.as_str())).collect()).unwrap_or_default() };
     let reference_tweaks = known("reference");
     let andalus_tweaks = known("andalus");
-    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper })
+    let studio = tweaks::studio_installed();
+    Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper, studio })
 }
 
 /// plan::build on a worker thread.
@@ -302,10 +266,30 @@ pub fn export_from(cat: &Catalog, tweaks: &[Tweak], states: &HashMap<String, TSt
         name: format!("{hostname} export"),
         description: "Exported from Andalus Center (Profiles → Export)".into(),
         apps,
-        replace_defaults: true,
+        // never "remove every other app of the role" on the PC that imports it: that PC's own
+        // apps are its owner's business (the defaults still follow this PC)
+        replace_defaults: false,
         set_defaults: true,
         defaults,
         tweaks: applied,
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_export_never_removes_apps_on_the_importing_pc() {
+        let cat = Catalog::parse("[[category]]\nid = \"x\"\nname = \"X\"\n[[app]]\nid = \"vlc\"\nname = \"VLC\"\ndescription = \"d\"\ncategory = \"x\"\nsource = \"repo\"\nrecommended = true\npackages.pacman = [\"vlc\"]\n").unwrap();
+        let installed: HashMap<String, &'static str> = [("vlc".to_string(), "repo")].into_iter().collect();
+        let p = export_from(&cat, &[], &HashMap::new(), &installed, "pc");
+        assert_eq!(p.apps, ["vlc"]);
+        assert!(!p.replace_defaults, "importing it elsewhere must not remove that PC's apps");
+        assert!(p.remove.is_empty());
+        assert!(p.set_defaults);
+        // and it says so in the file
+        assert!(!p.to_toml().contains("replace_defaults = true"));
     }
 }

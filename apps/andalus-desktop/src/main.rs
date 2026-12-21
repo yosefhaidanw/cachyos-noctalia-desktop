@@ -67,6 +67,19 @@ fn main() -> ExitCode {
             (Some(img), Some(out)) => stage::render_png(img.as_ref(), out.as_ref(), 1920, 1080),
             _ => Err("usage: render-backdrop <image> <out.png>".into()),
         },
+        // (not in --help) the picker at a screen size, offscreen-capable: render-ui <mode> <W>x<H> <out.png>
+        Some("render-ui") => {
+            let mode = match args.get(1).map(String::as_str) {
+                Some("layouts") => app::Mode::Layouts,
+                Some("bars") => app::Mode::Bars,
+                _ => app::Mode::Wallpapers,
+            };
+            let size = args.get(2).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+            match (size, args.get(3)) {
+                (Some((w, h)), Some(out)) => app::render_ui(mode, w, h, PathBuf::from(out)),
+                _ => Err("usage: render-ui <wallpapers|layouts|bars> <W>x<H> <out.png>".into()),
+            }
+        }
         Some("-h") | Some("--help") | Some("help") => {
             println!("{}", include_str!("main.rs").lines().take_while(|l| l.starts_with("//!")).map(|l| l.trim_start_matches("//!").trim_start_matches(' ')).collect::<Vec<_>>().join("\n"));
             Ok(())

@@ -19,11 +19,11 @@ target/release/andalus plan reference     # this PC against the reference profil
 | `andalus catalog [category\|text]` | the app catalog by category. `✓ repo/aur/flatpak/webapp` = installed here, `★` = recommended. A search also shows the "Show more" alternatives |
 | `andalus catalog check` | catalog consistency, plus every repo package name checked against the enabled repositories |
 | `andalus presets` | catalog presets and built-in profiles |
-| `andalus tweaks` | every tweak and its state: `✓` applied, `·` not applied, `?` cannot check without root, `n/a` its package is missing |
+| `andalus tweaks` | every tweak and its state, evaluated as in Andalus Center (`Tweak::state`: `when_installed`, then `only_if` / `done_if`, then the actions): `✓` applied, `·` not applied, `?` cannot check without root, `n/a` its package is missing or this PC cannot do it (an `only_if` fails) |
 | `andalus plan <profile> [--json]` | the dry run. `<profile>` = a TOML file, a profile id from `data/profiles`, or `preset:<id>` |
-| `andalus profile export` | this machine as a profile: the catalog apps it has and the tweaks already applied |
+| `andalus profile export` | this machine as a profile: the catalog apps it has and the tweaks already applied (with `replace_defaults = false`: importing it never removes the other PC's apps) |
 
-Every `plan` run is saved in `~/.local/state/andalus/runs/<time>-plan.json` for the History page.
+`plan` is a dry run and writes nothing. `apply` saves its run in `~/.local/state/andalus/runs/<time>-apply.json`.
 
 ## Data (`data/`)
 
@@ -52,7 +52,7 @@ helper only executes these types, with their arguments validated.
 | `service` | `unit`, `state` = enabled / disabled / masked, `user` | `systemctl [--user] is-enabled` |
 | `file` | `path`, `source` (relative to the repo / data root), `mode` | byte-for-byte compare |
 | `kconfig` | `file`, `group` (string or list for nested groups), `key`, `value` | `kreadconfig6` |
-| `power_profile` | `profile` | `powerprofilesctl get` |
+| `power_profile` | `profile` | `Profile=` in `/var/lib/power-profiles-daemon/state.ini` (the saved choice; GameMode's temporary holds do not count), else `powerprofilesctl get` |
 | `ufw_allow` | `ports` ("53317", "1714:1764"), `proto` (any/tcp/udp), `from` ("lan" = the network this PC is on now, or a CIDR), `comment`, `if_installed` (any of these packages / Flatpak ids, else nothing to do) | `/etc/ufw/user.rules` (world-readable); "any" also matches separate tcp + udp rules |
 | `drivers` | – | `chwd --list` / `--list-installed` in the C locale (chwd translates its tables); a device counts as served when any of its non-fallback profiles is installed; no chwd = unavailable ("CachyOS only") |
 | `ufw_enable` | – | `ENABLED=yes` in `/etc/ufw/ufw.conf` |

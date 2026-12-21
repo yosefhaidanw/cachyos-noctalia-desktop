@@ -375,11 +375,14 @@ pub fn stat(value: &str, label_text: &str) -> gtk::Box {
     b.add_css_class("card");
     b.add_css_class("stat");
     b.set_hexpand(true);
-    // figures such as "+24 −0" or "50 / 185" read left to right in Arabic too (the label's
-    // direction, and a left-to-right isolate U+2066 … U+2069 around the text)
-    let v = label(&format!("\u{2066}{value}\u{2069}"), &["stat-value"]);
-    v.set_direction(gtk::TextDirection::Ltr);
-    v.set_xalign(if crate::i18n::is_arabic() { 1.0 } else { 0.0 });
+    let v = label(&stat_text(value), &["stat-value"]);
+    // the figure at the start of the tile like its label (GTK mirrors xalign for right to left)
+    if has_arabic(value) {
+        v.set_xalign(0.0);
+    } else {
+        v.set_direction(gtk::TextDirection::Ltr);
+        v.set_xalign(if crate::i18n::is_arabic() { 1.0 } else { 0.0 });
+    }
     // never cut a figure: a narrow window puts the tiles on two lines instead (see `stats`)
     v.set_wrap(false);
     // the label first, then the figure: a reader scans the names
@@ -388,10 +391,30 @@ pub fn stat(value: &str, label_text: &str) -> gtk::Box {
     b
 }
 
+fn has_arabic(s: &str) -> bool {
+    s.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c) || ('\u{0750}'..='\u{077f}').contains(&c))
+}
+
+/// A stat figure as shown: figures such as "+24 −0" or "50 / 185" read left to right in Arabic
+/// too. Pango finds a line's direction from its first strong letter, and a figure has none (signs
+/// and digits are weak), so in an Arabic window "+12 −0" came out as "0− 12+": a left-to-right
+/// mark (U+200E, a strong letter) at both ends anchors it. A value in words (Arabic) is left as
+/// it is.
+pub fn stat_text(value: &str) -> String {
+    if has_arabic(value) {
+        value.to_string()
+    } else {
+        format!("\u{200e}{value}\u{200e}")
+    }
+}
+
 /// A row of `stat` tiles of equal width; a narrow window shows them two by two instead of cutting
 /// the figures (the tiles go in pairs, and the pairs wrap).
 pub fn stats(items: &[(String, &str)]) -> gtk::FlowBox {
     let f = gtk::FlowBox::new();
+    // flowboxchild has its own padding: without `.stats` (style.css) the gap between two pairs
+    // was wider than the gap inside a pair
+    f.add_css_class("stats");
     f.set_homogeneous(true);
     f.set_selection_mode(gtk::SelectionMode::None);
     f.set_min_children_per_line(1);
@@ -471,5 +494,17 @@ pub fn ltr(text: &str) -> String {
         format!("\u{2066}\u{200e}{text}\u{200e}\u{2069}")
     } else {
         text.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn figures_are_anchored_left_to_right_words_are_not() {
+        assert_eq!(stat_text("+12  −0"), "\u{200e}+12  −0\u{200e}");
+        assert_eq!(stat_text("50 / 185"), "\u{200e}50 / 185\u{200e}");
+        assert_eq!(stat_text("مرة واحدة"), "مرة واحدة");
     }
 }

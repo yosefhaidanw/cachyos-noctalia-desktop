@@ -68,7 +68,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (ok, title, desc) = match &r {
         Some(s) if s.failed == 0 && s.undo => (true, tr("done.undo_ok").to_string(), trf("done.counts", &[&s.done, &s.skipped, &s.failed])),
         Some(s) if s.failed == 0 => (true, if wizard { tr("done.ok_setup").to_string() } else { tr("done.ok").to_string() }, trf("done.counts", &[&s.done, &s.skipped, &s.failed])),
-        Some(s) => (false, trf("done.fail", &[&s.failed]), format!("{}\n{}", trf("done.counts", &[&s.done, &s.skipped, &s.failed]), tr("done.fail_d"))),
+        Some(s) => (false, crate::i18n::trn("done.fail", s.failed, &[]), format!("{}\n{}", trf("done.counts", &[&s.done, &s.skipped, &s.failed]), tr("done.fail_d"))),
         None => (true, tr("done.none").to_string(), String::new()),
     };
     let page = adw::StatusPage::builder()
@@ -98,11 +98,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
         let run = widgets::property_row(tr("done.run"), &s.run);
         run.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
-        let undo_hint = gtk::Label::new(Some(&format!("andalus undo {}", s.run)));
-        undo_hint.add_css_class("chip");
-        undo_hint.set_valign(gtk::Align::Center);
-        undo_hint.set_selectable(true);
-        if !s.undo {
+        if st.fake.is_some() {
+            // a simulation changed nothing and left nothing to undo
+            run.add_suffix(&widgets::badge(tr("done.simulated"), ""));
+        } else if !s.undo {
+            let undo_hint = gtk::Label::new(Some(&format!("andalus undo {}", s.run)));
+            undo_hint.add_css_class("chip");
+            undo_hint.set_valign(gtk::Align::Center);
+            undo_hint.set_selectable(true);
             run.add_suffix(&undo_hint);
         }
         g.add(&run);

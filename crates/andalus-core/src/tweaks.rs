@@ -147,6 +147,22 @@ pub struct Tweak {
     pub actions: Vec<Action>,
 }
 
+/// A whole tweak's state on this PC (`Tweak::state`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum TweakState {
+    /// every action already in the wanted state (or a `done_if` holds)
+    Applied,
+    /// these changes are needed
+    Needed(Vec<Text>),
+    /// some checks cannot be made without root
+    Unknown(Vec<Text>),
+    /// needs these packages first (`when_installed`)
+    NotApplicable(Vec<String>),
+    /// this PC cannot do it (an `only_if` fails, e.g. no "performance" power profile)
+    Unavailable(Vec<Text>),
+}
+
+/// The result of one action's check.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "status", content = "detail", rename_all = "snake_case")]
 pub enum Check {
@@ -270,7 +286,21 @@ pub fn chwd_installed() -> Option<Vec<String>> {
 
 /// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
 /// holds, the tweak counts as applied whatever its actions say).
-pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module"];
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio"];
+
+/// Desktop tasks that only work when a condition holds: their action is Unavailable (with the
+/// condition's reason) instead of failing at apply time.
+const TASK_NEEDS: &[(&str, &str)] = &[("andalus-desktop.sh", "andalus-studio")];
+
+/// The Andalus Studio app (`andalus-desktop`, from the andalus-studio package, or a build of the
+/// repository in ~/.local/bin) is installed. `ANDALUS_CENTER_FAKE_NO_STUDIO=1` pretends it is not
+/// (screenshots and UI tests).
+pub fn studio_installed() -> bool {
+    if std::env::var_os("ANDALUS_CENTER_FAKE_NO_STUDIO").is_some_and(|v| !v.is_empty() && v != "0") {
+        return false;
+    }
+    data::home().join(".local/bin/andalus-desktop").is_file() || crate::system::have("andalus-desktop")
+}
 
 /// DMI chassis types of portable machines (SMBIOS: portable, laptop, notebook, hand held, sub
 /// notebook, tablet, convertible, detachable).
@@ -310,6 +340,16 @@ pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
         }
         "ntsync-module" => {
             if std::path::Path::new("/dev/ntsync").exists() || module_autoloaded("ntsync") { Ok(()) } else { Err(t!("cond_ntsync", "the ntsync module is not loaded at boot")) }
+        }
+        "andalus-studio" => {
+            if studio_installed() {
+                Ok(())
+            } else {
+                Err(t!(
+                    "cond_no_studio",
+                    "needs the Andalus Studio app, which is not installed: get the andalus-studio package from the Andalus releases on GitHub, or build it with makepkg in packaging/arch"
+                ))
+            }
         }
         other => Err(t!("cond_unknown", "unknown condition {}", format!("{other:?}"))),
     }
@@ -367,6 +407,27 @@ fn private_net(cidr: &str) -> bool {
     let ip = cidr.split('/').next().unwrap_or("");
     let o: Vec<u8> = ip.split('.').filter_map(|x| x.parse().ok()).collect();
     o.len() == 4 && (o[0] == 10 || (o[0] == 172 && (16..32).contains(&o[1])) || (o[0] == 192 && o[1] == 168))
+}
+
+/// power-profiles-daemon's saved state (world-readable): the profile chosen last, which it
+/// restores at boot.
+pub const PPD_STATE: &str = "/var/lib/power-profiles-daemon/state.ini";
+
+/// `Profile=` of the `[State]` group of [`PPD_STATE`].
+pub fn saved_power_profile(ini: &str) -> Option<String> {
+    let mut in_state = false;
+    for l in ini.lines() {
+        let l = l.trim();
+        if l.starts_with('[') {
+            in_state = l == "[State]";
+        } else if in_state {
+            if let Some(v) = l.strip_prefix("Profile=") {
+                let v = v.trim();
+                return (!v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).then(|| v.to_string());
+            }
+        }
+    }
+    None
 }
 
 /// Profile names in `powerprofilesctl list` ("* performance:" / "  balanced:"; the indented
@@ -547,8 +608,11 @@ impl Action {
                 }
             }
             Action::PowerProfile { profile } => {
-                // the daemon keeps the last choice across reboots in its state file
-                match output("powerprofilesctl", &["get"], 5) {
+                // the daemon keeps the last choice across reboots in its state file: that is the
+                // setting (GameMode or the desktop may hold another profile for a while, which
+                // `powerprofilesctl get` would show); the live value only when there is no file
+                let saved = std::fs::read_to_string(PPD_STATE).ok().and_then(|t| saved_power_profile(&t));
+                match saved.or_else(|| output("powerprofilesctl", &["get"], 5)) {
                     Some(v) if v.trim() == profile => Check::Ok,
                     Some(v) => {
                         // a VM or a "placeholder" platform driver offers only balanced + power-saver
@@ -601,7 +665,7 @@ impl Action {
                 match (crate::system::output_c("chwd", &["--list"], 15), chwd_installed()) {
                     (Some(avail), Some(installed)) => {
                         let missing = chwd_missing(&avail, &installed);
-                        if missing.is_empty() { Check::Ok } else { Check::Needed(t!("chwd_missing", "chwd profile(s) {}", missing.join(", "))) }
+                        if missing.is_empty() { Check::Ok } else { Check::Needed(t!("chwd_missing", "missing chwd profiles: {}", missing.join(", "))) }
                     }
                     _ => Check::Unknown(t!("chwd_no_answer", "chwd did not answer")),
                 }
@@ -609,7 +673,7 @@ impl Action {
             Action::RemoveOrphans => match output("pacman", &["-Qdtq"], 15) {
                 Some(o) => {
                     let v: Vec<&str> = o.split_whitespace().filter(|p| !crate::job::protected(p)).collect();
-                    if v.is_empty() { Check::Ok } else { Check::Needed(t!("orphans", "remove {} orphan(s): {}", v.len(), v.join(" "))) }
+                    if v.is_empty() { Check::Ok } else { Check::Needed(t!("orphans", "remove orphaned packages ({}): {}", v.len(), v.join(" "))) }
                 }
                 // pacman -Qdtq exits 1 when there are none
                 None => Check::Ok,
@@ -617,6 +681,11 @@ impl Action {
             Action::Task { script } => {
                 if !valid_task(script) {
                     return Check::Unknown(t!("task_invalid", "invalid task name {}", format!("{script:?}")));
+                }
+                if let Some((_, c)) = TASK_NEEDS.iter().find(|(t, _)| t == script) {
+                    if let Err(why) = condition(c, sys) {
+                        return Check::Unavailable(why);
+                    }
                 }
                 let p = data::dir().join("tasks").join(script);
                 // the script's own read-only `--check` decides (0 = already so, 1 = changes needed); the
@@ -694,6 +763,38 @@ impl Tweak {
         None
     }
 
+    /// The tweak's state on this PC, the same for Andalus Center and the `andalus` CLI: packages
+    /// it needs (`when_installed`), then its own conditions (`only_if`, `done_if`), then every
+    /// action's check.
+    pub fn state(&self, sys: &System) -> TweakState {
+        if !self.applicable(sys, &std::collections::BTreeSet::new()) {
+            return TweakState::NotApplicable(self.when_installed.iter().filter(|p| !sys.installed(p)).cloned().collect());
+        }
+        match self.precheck(sys) {
+            Some(Check::Unavailable(why)) => return TweakState::Unavailable(vec![why]),
+            Some(_) => return TweakState::Applied,
+            None => {}
+        }
+        let (mut needed, mut unknown, mut unavailable) = (vec![], vec![], vec![]);
+        for a in &self.actions {
+            match a.check(sys) {
+                Check::Ok => {}
+                Check::Needed(d) => needed.push(d),
+                Check::Unknown(d) => unknown.push(d),
+                Check::Unavailable(d) => unavailable.push(d),
+            }
+        }
+        if !needed.is_empty() {
+            TweakState::Needed(needed)
+        } else if !unknown.is_empty() {
+            TweakState::Unknown(unknown)
+        } else if !unavailable.is_empty() {
+            TweakState::Unavailable(unavailable)
+        } else {
+            TweakState::Applied
+        }
+    }
+
     /// Does this tweak already do everything `other` does (a bundle and one of its single steps)?
     /// Package actions count by name: `other`'s packages must all be among this tweak's.
     pub fn includes(&self, other: &Tweak) -> bool {
@@ -736,6 +837,15 @@ impl Tweak {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_saved_power_profile_is_read_from_the_state_file() {
+        let ini = "[State]\nbattery_aware=true\nCpuDriver=amd_pstate\nPlatformDriver=placeholder\nProfile=performance\n\n[Actions]\ntrickle_charge=true\n";
+        assert_eq!(saved_power_profile(ini).as_deref(), Some("performance"));
+        assert_eq!(saved_power_profile("[Actions]\nProfile=balanced\n"), None, "only [State]");
+        assert_eq!(saved_power_profile("[State]\nProfile=\n"), None);
+        assert_eq!(saved_power_profile(""), None);
+    }
 
     #[test]
     fn shipped_tweaks_parse() {
@@ -858,5 +968,34 @@ mod condition_tests {
         assert_eq!(t.precheck(&sys), None, "ananicy-cpp off: check the actions");
         sys.services.insert("ananicy-cpp.service".into());
         assert!(matches!(t.precheck(&sys), Some(Check::Unavailable(_))));
+    }
+
+    #[test]
+    fn the_state_honours_only_if_and_done_if() {
+        // a package that is not installed: Needed, unless a condition says otherwise
+        let tw = |extra: &str| -> Tweak {
+            toml::from_str(&format!("id = \"x\"\nname = \"X\"\ndescription = \"d\"\ncategory = \"c\"\n{extra}\n[[action]]\ntype = \"packages\"\ninstall = [\"zzz-not-there\"]\n")).unwrap()
+        };
+        let mut sys = System::default();
+        assert!(matches!(tw("").state(&sys), TweakState::Needed(_)));
+        assert_eq!(tw("done_if = [\"no-ananicy\"]").state(&sys), TweakState::Applied);
+        sys.services.insert("ananicy-cpp.service".into());
+        assert!(matches!(tw("only_if = [\"no-ananicy\"]").state(&sys), TweakState::Unavailable(_)));
+        assert!(matches!(tw("when_installed = [\"steam\"]").state(&sys), TweakState::NotApplicable(p) if p == ["steam"]));
+    }
+
+    #[test]
+    fn the_studio_task_is_unavailable_without_andalus_studio() {
+        // (the only test that reads this variable)
+        std::env::set_var("ANDALUS_CENTER_FAKE_NO_STUDIO", "1");
+        let sys = System::default();
+        assert!(!studio_installed());
+        let why = match (Action::Task { script: "andalus-desktop.sh".into() }).check(&sys) {
+            Check::Unavailable(w) => w.to_string(),
+            other => panic!("{other:?}"),
+        };
+        assert!(why.contains("andalus-studio") && why.contains("makepkg"), "{why}");
+        assert!(condition("andalus-studio", &sys).is_err());
+        std::env::remove_var("ANDALUS_CENTER_FAKE_NO_STUDIO");
     }
 }

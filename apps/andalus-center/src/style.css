@@ -216,3 +216,6 @@ button.nav-button { border-radius: 8px; padding: 7px 20px; min-height: 22px; fon
 .dim { color: var(--ink-2); }
 /* empty states: a quiet icon */
 statuspage image.icon { color: var(--ink-3); }
+
+/* stat tiles: the gap between two pairs equals the gap inside a pair (flowboxchild has padding) */
+.stats > flowboxchild { padding: 0; margin: 0; }

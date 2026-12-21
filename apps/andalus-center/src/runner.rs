@@ -29,11 +29,15 @@ pub enum Phase {
     Update,
     Packages,
     Aur,
+    /// web-app launchers: made after the AUR builds, so the strip shows them where they run
+    Web,
+    /// apps an AUR build or a web app replaces: removed once those are installed
+    Replaced,
     Settings,
     Desktop,
 }
 
-pub const PHASES: &[Phase] = &[Phase::Snapshot, Phase::Update, Phase::Packages, Phase::Aur, Phase::Settings, Phase::Desktop];
+pub const PHASES: &[Phase] = &[Phase::Snapshot, Phase::Update, Phase::Packages, Phase::Aur, Phase::Web, Phase::Replaced, Phase::Settings, Phase::Desktop];
 
 #[derive(Debug, Clone)]
 pub struct StepInfo {
@@ -120,13 +124,13 @@ pub fn aur_total(pkgs: &[String]) -> (u32, u32) {
 }
 
 fn root_step(i: usize, op: &RootOp, names: &TweakNames) -> StepInfo {
-    use crate::i18n::{tr, trf};
+    use crate::i18n::tr;
     let (phase, title, detail, estimate): (Phase, String, String, u32) = match op {
         RootOp::Snapshot { description } => (Phase::Snapshot, tr("ap.t_snapshot").into(), format!("snapper · {}", crate::widgets::ltr(description)), 8),
         RootOp::Upgrade => (Phase::Update, tr("ap.t_upgrade").into(), "pacman -Syu".into(), 150),
-        RootOp::Install { packages } => (Phase::Packages, trf("ap.t_install", &[&packages.len()]), crate::widgets::ltr(&packages.join(" ")), 20 + 4 * packages.len() as u32),
-        RootOp::Remove { packages } => (Phase::Packages, trf("ap.t_remove", &[&packages.len()]), crate::widgets::ltr(&packages.join(" ")), 8 + packages.len() as u32),
-        RootOp::Flatpak { apps } => (Phase::Packages, trf("ap.t_flatpak", &[&apps.len()]), crate::widgets::ltr(&apps.join(" ")), 30 + 45 * apps.len() as u32),
+        RootOp::Install { packages } => (Phase::Packages, crate::i18n::trn("ap.t_install", packages.len(), &[]), crate::widgets::ltr(&packages.join(" ")), 20 + 4 * packages.len() as u32),
+        RootOp::Remove { packages } => (Phase::Packages, crate::i18n::trn("ap.t_remove", packages.len(), &[]), crate::widgets::ltr(&packages.join(" ")), 8 + packages.len() as u32),
+        RootOp::Flatpak { apps } => (Phase::Packages, crate::i18n::trn("ap.t_flatpak", apps.len(), &[]), crate::widgets::ltr(&apps.join(" ")), 30 + 45 * apps.len() as u32),
         RootOp::Drivers => (Phase::Packages, tr("ap.t_drivers").into(), "chwd --autoconfigure".into(), 60),
         RootOp::TweakFile { tweak, .. } => {
             let (name, desktop) = names.get(tweak).cloned().unwrap_or_else(|| (tweak.clone(), false));
@@ -167,13 +171,17 @@ impl Task {
                     v.push(StepInfo {
                         key: "aur".into(),
                         phase: Phase::Aur,
-                        title: crate::i18n::trf("ap.t_aur", &[&work.aur.len()]),
+                        title: crate::i18n::trn("ap.t_aur", work.aur.len(), &[]),
                         detail: crate::widgets::ltr(&work.aur.join(" ")),
                         estimate: (lo + hi) / 2,
                     });
                 }
                 for (id, name, url) in &work.webapps {
-                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Packages, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2 });
+                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Web, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2 });
+                }
+                if !work.late.is_empty() {
+                    let pk: Vec<&str> = work.late.iter().map(|l| l.package.as_str()).collect();
+                    v.push(StepInfo { key: "late".into(), phase: Phase::Replaced, title: crate::i18n::trn("ap.t_remove", pk.len(), &[]), detail: crate::widgets::ltr(&pk.join(" ")), estimate: 10 });
                 }
                 for (i, s) in work.user.iter().enumerate() {
                     let (name, desktop) = names.get(&s.tweak).cloned().unwrap_or_else(|| (s.tweak.clone(), false));
@@ -262,6 +270,9 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
                     }
                 }
             }
+            if !work.late.is_empty() {
+                failures += late_removals(&work, &tx);
+            }
             for (i, s) in work.user.iter().enumerate() {
                 let key = format!("user:{i}");
                 step(&tx, &key, StepState::Running, None);
@@ -293,6 +304,48 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
         }
     }
     send(&tx, Msg::Finished { failures });
+}
+
+/// The second root step: what the AUR builds and web apps replace, once they are installed
+/// (`apply::late_job`). Returns the number of failures.
+fn late_removals(work: &Work, tx: &Tx) -> usize {
+    step(tx, "late", StepState::Running, None);
+    let (job, notes) = apply::late_job(work, apply::replacement_installed);
+    let kept: Vec<String> = notes.iter().map(crate::i18n::tx).collect();
+    for n in &kept {
+        send(tx, Msg::Log(format!("  · {n}")));
+    }
+    let Some(job) = job else {
+        // nothing to remove: every replacement is missing, so every app stays
+        step(tx, "late", StepState::Skipped, Some(kept.join("\n")));
+        return 0;
+    };
+    send(tx, Msg::Log(format!("pkexec {} ({} steps)", andalus_core::job::HELPER_PATH, job.ops.len())));
+    let mut error = None;
+    let r = apply::run_root(&job, |e| match e {
+        Event::Log { line, .. } => send(tx, Msg::Log(format!("      {line}"))),
+        Event::Done { ok: false, error: e, .. } => error = Some(e.clone().unwrap_or_default()),
+        _ => {}
+    });
+    match (r, error) {
+        (Ok((_, 0)), None) => {
+            let mut d = crate::widgets::ltr(&job.ops.iter().filter_map(|o| if let RootOp::Remove { packages } = o { Some(packages.join(" ")) } else { None }).collect::<Vec<_>>().join(" "));
+            for k in &kept {
+                d.push('\n');
+                d.push_str(k);
+            }
+            step(tx, "late", StepState::Done, Some(d));
+            0
+        }
+        (Ok(_), e) | (Err(_), e @ Some(_)) => {
+            step(tx, "late", StepState::Failed, e.or(Some(String::new())));
+            1
+        }
+        (Err(e), None) => {
+            step(tx, "late", StepState::Failed, Some(e));
+            1
+        }
+    }
 }
 
 fn nap(ms: u64) {
@@ -392,11 +445,21 @@ printf '%sThe window closes by itself when everything is installed.%s\n\n' "$D" 
 export PARU_PAGER=less
 export LESS='-R -F -X -Ps Build files - press q to close this viewer and continue$'
 paru -S --needed --noprovides --sudoloop "$@"; s=$?
-echo "$s" > "$st"
+echo "$s" > "$st.tmp" && mv -f "$st.tmp" "$st"
 echo
 if [ "$s" -eq 0 ]; then echo "Done. This window closes in a few seconds."; sleep 4
 else echo "paru exited with code $s. Press Enter to close this window."; read -r _; fi
 "#;
+
+/// paru's exit code from the status file; None = not written completely yet (the script writes a
+/// temporary file and renames it, but an empty or partial read is still "not ready", never a failure).
+fn status_code(t: &str) -> Option<i32> {
+    let t = t.trim();
+    if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    t.parse().ok()
+}
 
 pub fn terminal() -> Option<&'static str> {
     TERMINALS.iter().map(|(t, _)| *t).find(|t| have(t))
@@ -432,13 +495,12 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &d
         .map_err(|e| format!("{term}: {e}"))?;
     let mut exited = false;
     loop {
-        if let Ok(t) = std::fs::read_to_string(&status) {
+        if let Some(code) = std::fs::read_to_string(&status).ok().and_then(|t| status_code(&t)) {
             if !exited {
                 std::thread::spawn(move || {
                     let _ = child.wait();
                 });
             }
-            let code: i32 = t.trim().parse().unwrap_or(-1);
             return if code == 0 { Ok(()) } else { Err(format!("paru exited with code {code}")) };
         }
         if cancel.load(Ordering::Relaxed) {
@@ -458,5 +520,27 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &d
             }
         }
         nap(300);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_status_file_is_not_a_failure() {
+        assert_eq!(status_code(""), None, "read before paru's exit code was written");
+        assert_eq!(status_code("\n"), None);
+        assert_eq!(status_code("1"), Some(1));
+        assert_eq!(status_code("0\n"), Some(0));
+        assert_eq!(status_code("130\n"), Some(130));
+        assert_eq!(status_code("garbage"), None);
+    }
+
+    #[test]
+    fn the_paru_script_writes_its_status_atomically() {
+        assert!(PARU_SCRIPT.contains(r#"> "$st.tmp" && mv -f "$st.tmp" "$st""#));
+        let ok = std::process::Command::new("bash").args(["-n", "-c", PARU_SCRIPT]).status().map(|s| s.success()).unwrap_or(true);
+        assert!(ok, "bash -n");
     }
 }

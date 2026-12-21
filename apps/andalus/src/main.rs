@@ -18,7 +18,7 @@ use andalus_core::system::output;
 use andalus_core::plan::{self, installed_via};
 use andalus_core::profile::Profile;
 use andalus_core::system::System;
-use andalus_core::tweaks::{self, Check};
+use andalus_core::tweaks::{self, Check, TweakState};
 use std::process::ExitCode;
 
 fn help() -> String {
@@ -67,7 +67,7 @@ fn catalog(args: &[String]) -> Result<(), String> {
         for b in &bad {
             println!("  ! {b}");
         }
-        return Err(format!("{} problem(s)", bad.len()));
+        return Err(plural(bad.len(), "problem", "problems"));
     }
     let s = System::probe();
     let q = args.first().map(|a| a.to_lowercase());
@@ -114,24 +114,18 @@ fn presets() -> Result<(), String> {
 fn tweaks_cmd() -> Result<(), String> {
     let ts = tweaks::load()?;
     let s = System::probe();
-    let none = Default::default();
     for t in &ts {
-        let state = if !t.applicable(&s, &none) {
-            "n/a".to_string()
-        } else {
-            let checks: Vec<Check> = t.actions.iter().map(|a| a.check(&s)).collect();
-            if checks.iter().all(|c| *c == Check::Ok) {
-                "✓".into()
-            } else if checks.iter().any(|c| matches!(c, Check::Needed(_))) {
-                "·".into()
-            } else {
-                "?".into()
-            }
+        // the same evaluation as Andalus Center (only_if, done_if, then the actions)
+        let state = match t.state(&s) {
+            TweakState::Applied => "✓",
+            TweakState::Needed(_) => "·",
+            TweakState::Unknown(_) => "?",
+            TweakState::NotApplicable(_) | TweakState::Unavailable(_) => "n/a",
         };
         let root = if t.needs_root() { "root" } else { "user" };
         println!("  {state:3} {:22} {:5} {:11} {}", t.id, root, t.category, t.name);
     }
-    println!("\n  ✓ applied   · not applied   ? cannot check without root   n/a needs a package");
+    println!("\n  ✓ applied   · not applied   ? cannot check without root   n/a needs a package, or not possible on this PC");
     Ok(())
 }
 
@@ -147,7 +141,7 @@ fn plan_cmd(args: &[String]) -> Result<(), String> {
     } else {
         print!("{p}");
     }
-    let _ = andalus_core::state::record_run("plan", &p);
+    // a dry run: no run record (only apply and undo write one)
     Ok(())
 }
 
@@ -233,6 +227,23 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
             }
         }
     }
+    // what the AUR builds and web apps replace goes only once they are installed
+    if !w.late.is_empty() {
+        let (job, kept) = apply::late_job(&w, apply::replacement_installed);
+        for k in &kept {
+            println!("\n  · {k}");
+        }
+        if let Some(job) = job {
+            println!("\nRemoving the apps they replace (you will be asked for your password again)…");
+            match apply::run_root(&job, show_event) {
+                Ok((_, f)) => failures += f,
+                Err(e) => {
+                    eprintln!("andalus: {e}");
+                    failures += 1;
+                }
+            }
+        }
+    }
     if !w.user.is_empty() {
         println!("\nYour settings:");
         for st in &w.user {
@@ -246,9 +257,9 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
         }
     }
     let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": w.run, "plan": p, "failures": failures }));
-    println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{failures} step(s) failed") });
+    println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{} failed", plural(failures, "step", "steps")) });
     println!("undo with: andalus undo {}", w.run);
-    if failures == 0 { Ok(()) } else { Err(format!("{failures} step(s) failed")) }
+    if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
 
 fn history() -> Result<(), String> {
@@ -260,7 +271,7 @@ fn history() -> Result<(), String> {
     for r in runs {
         let n = j.iter().filter(|e| e.run == r).count();
         let when = output("date", &["-d", &format!("@{r}"), "+%Y-%m-%d %H:%M"], 2).unwrap_or_default();
-        println!("  {r}  {}  {n} change(s)", when.trim());
+        println!("  {r}  {}  {}", when.trim(), plural(n, "change", "changes"));
     }
     Ok(())
 }
@@ -309,7 +320,7 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
             failures += 1;
         }
     }
-    if failures == 0 { Ok(()) } else { Err(format!("{failures} step(s) failed")) }
+    if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
 
 fn export() -> Result<(), String> {
@@ -330,7 +341,8 @@ fn export() -> Result<(), String> {
         name: format!("{} export", host.trim()),
         description: "Exported with `andalus profile export`".into(),
         apps,
-        replace_defaults: true,
+        // importing it on another PC never removes that PC's own apps
+        replace_defaults: false,
         set_defaults: true,
         defaults,
         tweaks: applied,
@@ -365,4 +377,9 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// "1 step", "3 steps".
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
 }

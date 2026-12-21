@@ -128,8 +128,13 @@ Open **Andalus Center** from the app launcher (or run `andalus-center`). The set
    already in place is marked, and what cannot apply here says why.
 7. **Desktop** — the Andalus desktop, optional, or its single parts (Noctalia, KDE settings,
    icons, shortcuts, the Win-key search with keyd, Andalus Studio, the wallpaper collection, …).
+   Andalus Center cannot install the `andalus-studio` package (it is in no repository): when it
+   is missing, this page and Review say so and where to get it, and the Andalus Studio parts are
+   marked unavailable instead of failing during Apply.
 8. **Review** — the full plan: packages to add and remove, default apps, files, services,
-   settings, and whether a password is needed.
+   settings, and whether a password is needed. When anything is removed, a notice at the top
+   names the apps ("Will remove: Konsole, Dolphin, …"), and the confirmation dialog repeats it.
+   An app that is chosen is never removed, whatever else asks for it.
 9. **Apply** — see below.
 10. **Done** — the run id for undo, any failed steps by name, the time taken, and a profile
     export.
@@ -140,10 +145,24 @@ its gaming apps and settings (Gaming), its system settings (System), the full An
 (Desktop). The switch shows on when everything it stands for is chosen or already done.
 `andalus-center --preset andalus` turns it on everywhere.
 
+### When the data cannot be loaded
+
+Every page waits for the same data (catalog, tweaks, this PC's state). If it cannot be loaded,
+each page that waits shows the error and a **Retry** button instead of a spinner that never ends;
+Retry loads it again. An Apply that was waiting stops with the error; nothing is changed.
+
 ### The Apply page
 
 - At the top: step *n* of *m*, the percentage, the time taken so far and a rough time left.
-- A strip of phases: Snapshot, System update, Packages, AUR, Settings, Desktop.
+- A strip of phases: Snapshot, System update, Packages, AUR, Web apps, Replaced apps, Settings,
+  Desktop. Web apps are made after the AUR builds and shown there (they used to be listed under
+  Packages). The system settings that need root run in the first password step, before the AUR
+  builds, but are shown under Settings.
+- Apps are only removed once what replaces them is installed. If the system update, the
+  package installation or the Flatpak installation fails, nothing is removed. An app that an AUR
+  build or a web app replaces (the "Replaced apps" phase) is removed after that build, in a second
+  step that asks for the password once more, and only if the build really installed; otherwise
+  it stays and the step says why.
 - Every step, grouped by phase, with its state and how long it took.
 - When a step fails, the others continue; the failures are named under the overview and on Done.
 
@@ -169,10 +188,10 @@ After the first run, the same window is a **control center**:
 | Section | What it does |
 |---|---|
 | Dashboard | this PC at a glance, and the profile you applied last compared with the PC now |
-| Apps | install or remove apps, with the same default-app handling as the wizard |
+| Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
 | Tweaks | apply single settings |
 | History | past runs, each change with its value from before, and **Undo** for each run |
-| Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here |
+| Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
 | Fortnite & anti-cheat | the Easy Anti-Cheat guide below |
 
 A profile is one small TOML file: the catalog apps, the default app for each job and the

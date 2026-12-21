@@ -83,6 +83,35 @@ pub fn trf(key: &'static str, args: &[&dyn std::fmt::Display]) -> String {
     out
 }
 
+/// A text with a count: the English singular or plural, or the Arabic form for `n`
+/// (strings_more/plural.rs). `{n}` is the count, each `{}` the next argument.
+pub fn trn(key: &'static str, n: usize, args: &[&dyn std::fmt::Display]) -> String {
+    plural_in(key, n, args, is_arabic())
+}
+
+fn plural_in(key: &str, n: usize, args: &[&dyn std::fmt::Display], arabic: bool) -> String {
+    use crate::strings_more::plural::{arabic_form, PLURALS};
+    let Some((_, en, ar)) = PLURALS.iter().find(|(k, _, _)| *k == key) else {
+        if cfg!(debug_assertions) {
+            eprintln!("andalus-center: missing plural '{key}'");
+        }
+        return format!("{key} {n}");
+    };
+    let form = if arabic { ar[arabic_form(n as u64)] } else { en[usize::from(n != 1)] };
+    let mut out = String::new();
+    let mut it = args.iter();
+    let mut rest = form.replace("{n}", &n.to_string());
+    while let Some(p) = rest.find("{}") {
+        out.push_str(&rest[..p]);
+        if let Some(a) = it.next() {
+            out.push_str(&a.to_string());
+        }
+        rest = rest[p + 2..].to_string();
+    }
+    out.push_str(&rest);
+    if arabic { andalus_core::l10n::rtl_start(out) } else { out }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,6 +124,26 @@ mod tests {
             assert!(!en.is_empty() && !ar.is_empty(), "{k}: missing a translation");
             assert_eq!(en.matches("{}").count(), ar.matches("{}").count(), "{k}: placeholders differ");
         }
+        for (k, en, ar) in crate::strings_more::plural::PLURALS {
+            assert!(seen.insert(*k), "duplicate key {k}");
+            let args = en[1].matches("{}").count();
+            assert!(en.iter().chain(ar).all(|s| !s.is_empty() && s.matches("{}").count() == args), "{k}: placeholders differ");
+            // the singular and the dual name the number in words; the others show it
+            assert!(en[1].contains("{n}") && ar[3..].iter().all(|s| s.contains("{n}")), "{k}: the count is missing");
+            assert!(!ar[1].contains("{n}") && !ar[2].contains("{n}"), "{k}: Arabic one/two say it in words");
+        }
+    }
+
+    #[test]
+    fn arabic_plural_forms_follow_the_last_two_digits() {
+        use crate::strings_more::plural::arabic_form;
+        let f: Vec<usize> = [0, 1, 2, 3, 10, 11, 99, 100, 101, 102, 103, 111, 1000].iter().map(|&n| arabic_form(n)).collect();
+        assert_eq!(f, [0, 1, 2, 3, 3, 4, 4, 5, 5, 5, 3, 4, 5]);
+        assert_eq!(plural_in("done.fail", 1, &[], false), "Finished with 1 problem");
+        assert_eq!(plural_in("done.fail", 3, &[], false), "Finished with 3 problems");
+        assert_eq!(plural_in("hist.changes", 1, &[&"r7"], false), "1 change · run r7");
+        assert_eq!(plural_in("done.fail", 2, &[], true), "انتهى مع مشكلتين");
+        assert_eq!(plural_in("done.fail", 12, &[], true), "انتهى مع 12 مشكلةً");
     }
 
     #[test]
@@ -112,11 +161,12 @@ mod tests {
                 continue;
             }
             let t = std::fs::read_to_string(&p).unwrap();
-            for pat in ["tr(\"", "trf(\""] {
+            for pat in ["tr(\"", "trf(\"", "trn(\""] {
                 for (i, _) in t.match_indices(pat) {
                     let s = &t[i + pat.len()..];
                     let k = &s[..s.find('"').unwrap()];
-                    if table().get(k).is_none() {
+                    let known = if pat == "trn(\"" { crate::strings_more::plural::PLURALS.iter().any(|p| p.0 == k) } else { table().get(k).is_some() };
+                    if !known {
                         missing.push(format!("{}: {k}", p.file_name().unwrap().to_string_lossy()));
                     }
                 }

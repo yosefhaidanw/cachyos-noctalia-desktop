@@ -65,7 +65,7 @@ for line in open(rc, encoding="utf-8").read().splitlines(keepends=True):
         out.append(line)
 open(rc, "w", encoding="utf-8").write("".join(out))
 PY
-  echo "  removed Plasma panel(s): ${todo_panels[*]}"
+  if [ ${#todo_panels[@]} = 1 ]; then echo "  removed Plasma panel: ${todo_panels[*]}"; else echo "  removed Plasma panels: ${todo_panels[*]}"; fi
 fi
 [ $live = 0 ] || systemctl --user start plasma-plasmashell
 backup_note

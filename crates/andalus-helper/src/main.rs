@@ -2,8 +2,9 @@
 //!
 //! Started by the user side through `pkexec /usr/lib/andalus/andalus-helper` (polkit action
 //! `org.andalus.center.apply`, one authentication per run). Reads one JSON [`Job`] on stdin, checks
-//! every op (see `andalus_core::job`) and runs them in order. It keeps going after a failed op and
-//! writes JSON-line [`Event`]s on stdout.
+//! every op (see `andalus_core::job`) and runs them in order. It keeps going after a failed op
+//! (but skips installs after a failed update, and removals after a failed update or install:
+//! `andalus_core::job::Guard`) and writes JSON-line [`Event`]s on stdout.
 //!
 //!   andalus-helper            run the job on stdin (root only, installed copy only)
 //!   andalus-helper --check    validate the job on stdin and print what would run (any user)
@@ -312,7 +313,9 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             }
         }
         RootOp::PowerProfile { profile } => {
-            let before = capture("powerprofilesctl", &["get"]).unwrap_or_default();
+            // the saved choice, not a temporary hold (GameMode): see andalus_core::tweaks::PPD_STATE
+            let saved = std::fs::read_to_string(andalus_core::tweaks::PPD_STATE).ok().and_then(|t| andalus_core::tweaks::saved_power_profile(&t));
+            let before = saved.or_else(|| capture("powerprofilesctl", &["get"])).unwrap_or_default();
             if before == *profile {
                 return Ok(false);
             }
@@ -437,15 +440,16 @@ fn main() -> ExitCode {
     };
     let total = job.ops.len();
     let (mut ok, mut failed, mut skipped) = (0, 0, 0);
-    let mut upgrade_failed = false;
+    // installing on top of a failed full upgrade would be a partial upgrade; removing after a
+    // failed installation could leave the PC without the app that replaces the removed one
+    let mut guard = andalus_core::job::Guard::default();
     for (i, op) in job.ops.iter().enumerate() {
         emit(&Event::Start { index: i, total, what: op.describe() });
-        // installing on top of a failed full upgrade would be a partial upgrade
-        let r = if upgrade_failed && matches!(op, RootOp::Install { .. } | RootOp::Drivers) {
-            Err("skipped: the system update before it failed".into())
-        } else {
-            exec(i, op, &job.run, &tw, check_only)
+        let r = match guard.skip(op) {
+            Some(why) => Err(why.to_string()),
+            None => exec(i, op, &job.run, &tw, check_only),
         };
+        guard.done(op, r.is_ok());
         match r {
             Ok(true) => {
                 ok += 1;
@@ -457,9 +461,6 @@ fn main() -> ExitCode {
             }
             Err(e) => {
                 failed += 1;
-                if matches!(op, RootOp::Upgrade) {
-                    upgrade_failed = true;
-                }
                 emit(&Event::Done { index: i, ok: false, skipped: false, error: Some(e) });
             }
         }

@@ -1,0 +1,90 @@
+//! Texts with a count (`crate::i18n::trn`): the English singular and plural, and the six Arabic
+//! forms (CLDR: zero, one, two, few = 3–10, many = 11–99, other = 100, 101, 102, …; the last two
+//! digits decide). `{n}` is the count, `{}` the further arguments in order.
+pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
+
+pub const PLURALS: &[Plural] = &[
+    (
+        "pre.some_warn",
+        ["1 thing to look at", "{n} things to look at"],
+        ["لا شيء يستحق الانتباه", "أمر واحد يستحق الانتباه", "أمران يستحقان الانتباه", "{n} أمور تستحق الانتباه", "{n} أمرًا يستحق الانتباه", "{n} أمر يستحق الانتباه"],
+    ),
+    (
+        "pre.some_fail",
+        ["1 problem to fix first", "{n} problems to fix first"],
+        ["لا مشكلات يجب حلها", "مشكلة واحدة يجب حلها أولًا", "مشكلتان يجب حلهما أولًا", "{n} مشكلات يجب حلها أولًا", "{n} مشكلةً يجب حلها أولًا", "{n} مشكلة يجب حلها أولًا"],
+    ),
+    (
+        "apply.finished_fail",
+        ["Finished — 1 step needs attention", "Finished — {n} steps need attention"],
+        [
+            "انتهى — لا خطوات تحتاج إلى انتباه",
+            "انتهى — خطوة واحدة تحتاج إلى انتباه",
+            "انتهى — خطوتان تحتاجان إلى انتباه",
+            "انتهى — {n} خطوات تحتاج إلى انتباه",
+            "انتهى — {n} خطوةً تحتاج إلى انتباه",
+            "انتهى — {n} خطوة تحتاج إلى انتباه",
+        ],
+    ),
+    (
+        "done.fail",
+        ["Finished with 1 problem", "Finished with {n} problems"],
+        ["انتهى دون مشكلات", "انتهى مع مشكلة واحدة", "انتهى مع مشكلتين", "انتهى مع {n} مشكلات", "انتهى مع {n} مشكلةً", "انتهى مع {n} مشكلة"],
+    ),
+    (
+        "dash.pending",
+        ["1 change pending", "{n} changes pending"],
+        ["لا تغييرات معلّقة", "تغيير واحد معلّق", "تغييران معلّقان", "{n} تغييرات معلّقة", "{n} تغييرًا معلّقًا", "{n} تغيير معلّق"],
+    ),
+    (
+        "hist.changes",
+        ["1 change · run {}", "{n} changes · run {}"],
+        ["لا تغييرات · التشغيل {}", "تغيير واحد · التشغيل {}", "تغييران · التشغيل {}", "{n} تغييرات · التشغيل {}", "{n} تغييرًا · التشغيل {}", "{n} تغيير · التشغيل {}"],
+    ),
+    (
+        "ap.t_install",
+        ["Install 1 package", "Install {n} packages"],
+        ["تثبيت الحزم", "تثبيت حزمة واحدة", "تثبيت حزمتين", "تثبيت {n} حزم", "تثبيت {n} حزمةً", "تثبيت {n} حزمة"],
+    ),
+    (
+        "ap.t_remove",
+        ["Remove 1 package", "Remove {n} packages"],
+        ["إزالة الحزم", "إزالة حزمة واحدة", "إزالة حزمتين", "إزالة {n} حزم", "إزالة {n} حزمةً", "إزالة {n} حزمة"],
+    ),
+    (
+        "ap.t_flatpak",
+        ["Install 1 Flatpak app", "Install {n} Flatpak apps"],
+        [
+            "تثبيت تطبيقات Flatpak",
+            "تثبيت تطبيق واحد من Flatpak",
+            "تثبيت تطبيقين من Flatpak",
+            "تثبيت {n} تطبيقات من Flatpak",
+            "تثبيت {n} تطبيقًا من Flatpak",
+            "تثبيت {n} تطبيق من Flatpak",
+        ],
+    ),
+    (
+        "ap.t_aur",
+        ["Build and install 1 AUR package", "Build and install {n} AUR packages"],
+        [
+            "بناء حزم AUR وتثبيتها",
+            "بناء حزمة واحدة من AUR وتثبيتها",
+            "بناء حزمتين من AUR وتثبيتهما",
+            "بناء {n} حزم من AUR وتثبيتها",
+            "بناء {n} حزمةً من AUR وتثبيتها",
+            "بناء {n} حزمة من AUR وتثبيتها",
+        ],
+    ),
+];
+
+/// Which of the six Arabic forms `n` takes (CLDR plural rules for Arabic).
+pub fn arabic_form(n: u64) -> usize {
+    match (n, n % 100) {
+        (0, _) => 0,
+        (1, _) => 1,
+        (2, _) => 2,
+        (_, 3..=10) => 3,
+        (_, 11..=99) => 4,
+        _ => 5,
+    }
+}

@@ -149,7 +149,16 @@ impl Ui {
         }
     }
 
+    /// The control center lists installed catalog apps checked (= they stay): such an app is
+    /// never removed for its role unless the user unchecks it there too.
+    fn center_row(&self, id: &str) -> Option<&Row> {
+        if self.mode == Mode::Center { self.rows.iter().find(|r| r.id == id) } else { None }
+    }
+
     fn kept(&self, st: &Studio, id: &str) -> bool {
+        if self.center_row(id).is_some() {
+            return !self.remove.borrow().contains(id);
+        }
         match self.mode {
             Mode::Wizard => st.ch.borrow().keep.contains(id),
             Mode::Center => self.keep.borrow().contains(id),
@@ -157,6 +166,18 @@ impl Ui {
     }
 
     fn set_kept(&self, st: &Studio, id: &str, keep: bool) {
+        if let Some(r) = self.center_row(id) {
+            // the same choice as its row in the list (checked = stays installed)
+            if keep {
+                self.remove.borrow_mut().remove(id);
+            } else {
+                self.remove.borrow_mut().insert(id.to_string());
+            }
+            self.syncing.set(true);
+            r.check.set_active(keep);
+            self.syncing.set(false);
+            return;
+        }
         let mut w = match self.mode {
             Mode::Wizard => std::cell::RefMut::map(st.ch.borrow_mut(), |c| &mut c.keep),
             Mode::Center => self.keep.borrow_mut(),
@@ -246,7 +267,8 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
     widgets::clear(&ui.roles_box);
     let sel = ui.selected(st);
     let sets: Vec<RoleSet> = roles::role_sets(&ctx.cat, &ctx.sys, &sel, &ui.defaults(st)).into_iter().filter(|s| !s.others.is_empty() || s.chosen.len() > 1).collect();
-    let n: usize = sets.iter().flat_map(|s| &s.others).filter(|o| o.removable() && !ui.kept(st, &o.id)).count();
+    // (the control center counts its catalog apps among the apps to remove already)
+    let n: usize = sets.iter().flat_map(|s| &s.others).filter(|o| o.removable() && !ui.kept(st, &o.id) && ui.center_row(&o.id).is_none()).count();
     ui.role_removals.set(n);
     if sets.is_empty() {
         // the wizard says what will appear here; the control center shows nothing until it matters
@@ -316,8 +338,10 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
                 let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
                 u.set_kept(&st, &oc.id, !b.is_active());
                 r2.set_subtitle(&other_state(&oc, b.is_active(), has_default));
-                let n = u.role_removals.get();
-                u.role_removals.set(if b.is_active() { n + 1 } else { n.saturating_sub(1) });
+                if u.center_row(&oc.id).is_none() {
+                    let n = u.role_removals.get();
+                    u.role_removals.set(if b.is_active() { n + 1 } else { n.saturating_sub(1) });
+                }
                 u.update_counter(&st, &c);
             });
             g.add(&row);
@@ -585,7 +609,10 @@ pub fn center(st: &Rc<Studio>) -> gtk::Widget {
                 }
             }
             // what the newly installed apps replace by role (the checked rows of "Default apps")
-            let keep: Vec<String> = u.keep.borrow().iter().cloned().collect();
+            // and never an installed app that is still checked in the list
+            let mut keep: BTreeSet<String> = u.keep.borrow().clone();
+            keep.extend(c.installed.keys().filter(|id| !u.remove.borrow().contains(*id)).cloned());
+            let keep: Vec<String> = keep.into_iter().collect();
             let defaults = u.defaults.borrow().clone();
             let p = Profile { name: tr("capps.profile").into(), apps, remove, replace_defaults: true, set_defaults: true, keep, defaults, ..Default::default() };
             st.review(p, tr("capps.profile").into());

@@ -429,6 +429,7 @@ description = "Wallpaper carousel (Win+Alt+W), 8 desktop layouts (Win+Alt+L), 6 
 category = "desktop"
 risk = ["root", "package", "desktop", "file", "service"]
 notes = "The program itself comes with the andalus-studio package. Layout widgets need Noctalia; the lock screen is for KDE Plasma 6.8."
+only_if = ["andalus-studio"]
 [[tweak.action]]
 type = "packages"
 install = ["inter-font", "noto-fonts", "ttf-fira-sans"]   # the layouts' clock and text faces

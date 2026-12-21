@@ -3,11 +3,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // ------------------------------------------------------------------ apply: steps and phases
     ("ap.t_snapshot", "Safety snapshot", "لقطة احتياطية"),
     ("ap.t_upgrade", "Update the system", "تحديث النظام"),
-    ("ap.t_install", "Install {} packages", "تثبيت الحزم ({})"),
-    ("ap.t_remove", "Remove {} packages", "إزالة الحزم ({})"),
-    ("ap.t_flatpak", "Install {} Flatpak apps", "تثبيت تطبيقات Flatpak ({})"),
     ("ap.t_drivers", "Set up the drivers", "إعداد التعريفات"),
-    ("ap.t_aur", "Build and install {} AUR packages", "بناء حزم AUR وتثبيتها ({})"),
     ("ap.ph_snapshot", "Snapshot", "اللقطة"),
     ("ap.ph_update", "System update", "تحديث النظام"),
     ("ap.ph_packages", "Packages", "الحزم"),
@@ -56,4 +52,18 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ap.aur_num", "A choice between variants of a package: press Enter for the default.", "اختيار بين نسخ من الحزمة: اضغط Enter لاختيار الافتراضي."),
     ("ap.aur_end", "The window closes by itself", "تُغلق النافذة من تلقاء نفسها"),
     ("ap.aur_end_d", "When everything is installed, the terminal closes and this page carries on. Its messages are in English.", "عند اكتمال التثبيت تُغلق النافذة الطرفية وتتابع هذه الصفحة. رسائلها باللغة الإنجليزية."),
+    // ------------------------------------------------------------------ fixes: late removals
+    ("ap.ph_replaced", "Replaced apps", "التطبيقات المستبدَلة"),
+    ("ap.phd_replaced", "Apps that an AUR build or a web app replaces are removed only once that app is installed. Your password is asked once more.", "التطبيقات التي يحل محلها تطبيق من AUR أو تطبيق ويب لا تُزال إلا بعد تثبيت بديلها. ستُطلب كلمة المرور مرة أخرى."),
+    // ------------------------------------------------------------------ fixes: removals by name
+    ("rev.will_remove", "Will remove", "ستُزال هذه التطبيقات"),
+    ("rev.confirm_remove", "Will remove: {}", "ستُزال: {}"),
+    // ------------------------------------------------------------------ fixes: Andalus Studio missing
+    ("desk.no_studio", "Andalus Studio is not installed", "تطبيق أندلس ستوديو غير مثبّت"),
+    ("desk.no_studio_d", "The wallpapers, layouts and taskbars come with the andalus-studio package, which Andalus Center cannot install (it is in no repository). Download it from the Releases page of the Andalus project on GitHub and install it with pacman -U, or build it with makepkg in packaging/arch. Until then those parts are left out; everything else here works.", "الخلفيات والتخطيطات وأشرطة المهام تأتي مع الحزمة andalus-studio، ولا يستطيع مركز أندلس تثبيتها لأنها ليست في أي مستودع. نزّلها من صفحة الإصدارات (Releases) لمشروع أندلس على GitHub وثبّتها بالأمر \u{2066}pacman -U\u{2069}، أو ابنِها بالأمر makepkg في المجلد packaging/arch. إلى ذلك الحين تُستثنى هذه الأجزاء، ويعمل كل ما عداها."),
+    ("done.simulated", "Simulation, nothing to undo", "محاكاة، لا شيء للتراجع عنه"),
+    ("ap.ph_web", "Web apps", "تطبيقات الويب"),
+    ("ap.phd_web", "Launchers that open a website in Brave as an app of its own.", "مشغّلات تفتح موقعًا في Brave كأنه تطبيق مستقل."),
+    ("err.load_d", "Nothing was changed. Retry, or start Andalus Center again from a terminal to see more.", "لم يتغير شيء. أعد المحاولة، أو شغّل مركز أندلس من الطرفية لترى تفاصيل أكثر."),
+    ("err.retry", "Retry", "أعد المحاولة"),
 ];

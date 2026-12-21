@@ -164,12 +164,121 @@ pub fn current_wallpaper() -> Option<String> {
     if let Some(s) = mine.filter(|s| Path::new(s).exists()) {
         return Some(s);
     }
-    let rc = crate::paths::expand_home("~/.config/plasma-org.kde.plasma.desktop-appletsrc");
-    let text = std::fs::read_to_string(rc).ok()?;
-    text.lines()
-        .filter_map(|l| l.strip_prefix("Image="))
-        .map(|v| v.trim_start_matches("file://").to_string())
-        .find(|p| Path::new(p).exists())
+    plasma_wallpaper().map(|p| p.to_string_lossy().to_string())
+}
+
+fn config_home() -> std::path::PathBuf {
+    match std::env::var_os("XDG_CONFIG_HOME") {
+        Some(v) if !v.is_empty() => v.into(),
+        _ => crate::paths::expand_home("~/.config"),
+    }
+}
+
+/// `key=` of `[group]` in an INI-style text.
+fn ini_value(text: &str, group: &str, key: &str) -> Option<String> {
+    let mut inside = false;
+    for l in text.lines() {
+        let l = l.trim();
+        if l.starts_with('[') {
+            inside = l == format!("[{group}]");
+        } else if inside {
+            if let Some(v) = l.strip_prefix(key).and_then(|r| r.strip_prefix('=')) {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Plasma's wallpaper: the `Image=` of the desktop (a file, or a wallpaper package such as
+/// "Next"), else the default of the global theme (look-and-feel), which is what a fresh KDE shows
+/// without ever writing it down.
+fn plasma_wallpaper() -> Option<std::path::PathBuf> {
+    let rc = std::fs::read_to_string(config_home().join("plasma-org.kde.plasma.desktop-appletsrc")).unwrap_or_default();
+    if let Some(p) = rc.lines().filter_map(|l| l.trim().strip_prefix("Image=")).find_map(resolve_image) {
+        return Some(p);
+    }
+    let globals = [config_home().join("kdeglobals"), "/etc/xdg/kdeglobals".into()];
+    let lnf = globals
+        .iter()
+        .find_map(|f| std::fs::read_to_string(f).ok().and_then(|t| ini_value(&t, "KDE", "LookAndFeelPackage")))
+        .unwrap_or_else(|| "org.kde.breeze.desktop".into());
+    let image = (!lnf.contains('/'))
+        .then(|| {
+            [crate::paths::expand_home("~/.local/share/plasma/look-and-feel"), "/usr/share/plasma/look-and-feel".into()]
+                .iter()
+                .find_map(|d| std::fs::read_to_string(d.join(&lnf).join("contents/defaults")).ok())
+                .and_then(|t| ini_value(&t, "Wallpaper", "Image"))
+        })
+        .flatten();
+    resolve_image(image.as_deref().unwrap_or("Next"))
+}
+
+/// A picture from `Image=`: a file (`file://` or a path), or a wallpaper package (its folder, or
+/// a name in ~/.local/share/wallpapers or /usr/share/wallpapers) → its best landscape picture.
+pub fn resolve_image(v: &str) -> Option<std::path::PathBuf> {
+    let v = v.trim().trim_start_matches("file://");
+    if v.is_empty() {
+        return None;
+    }
+    let p = Path::new(v);
+    if p.is_file() {
+        return Some(p.to_path_buf());
+    }
+    let dir = if p.is_absolute() {
+        p.to_path_buf()
+    } else if !v.contains('/') && !v.starts_with('.') {
+        [crate::paths::expand_home("~/.local/share/wallpapers"), "/usr/share/wallpapers".into()].into_iter().map(|d| d.join(v)).find(|d| d.is_dir())?
+    } else {
+        return None;
+    };
+    let images = dir.join("contents/images");
+    let names: Vec<String> = std::fs::read_dir(&images).ok()?.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    pick_package_image(&names).map(|n| images.join(n))
+}
+
+/// From a wallpaper package's `WxH.ext` pictures: a landscape one closest to 16:9, and of those
+/// the one nearest 2560 px wide (enough for a blurred backdrop, quick to decode).
+pub fn pick_package_image(names: &[String]) -> Option<String> {
+    let size = |n: &str| -> Option<(u32, u32)> {
+        let stem = n.rsplit_once('.').map(|x| x.0)?;
+        let (w, h) = stem.split_once('x')?;
+        Some((w.parse().ok()?, h.parse().ok()?))
+    };
+    let pics = names.iter().filter(|n| {
+        let l = n.to_lowercase();
+        [".png", ".jpg", ".jpeg", ".webp"].iter().any(|x| l.ends_with(x))
+    });
+    pics.min_by_key(|n| match size(n) {
+        Some((w, h)) if w >= h && h > 0 => {
+            let aspect = ((w as f64 / h as f64 - 16.0 / 9.0).abs() * 1000.0) as u64;
+            (0, aspect, (w as i64 - 2560).unsigned_abs())
+        }
+        Some(_) => (1, 0, 0),
+        None => (2, 0, 0),
+    })
+    .cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_package_gives_its_landscape_16_9_picture() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(pick_package_image(&v(&["1440x2960.png", "5120x2880.png", "7680x2160.png"])).as_deref(), Some("5120x2880.png"));
+        assert_eq!(pick_package_image(&v(&["1920x1080.jpg", "3840x2160.jpg", "1080x1920.jpg"])).as_deref(), Some("1920x1080.jpg"), "the one nearest 2560 wide");
+        assert_eq!(pick_package_image(&v(&["3840x2180.png"])).as_deref(), Some("3840x2180.png"));
+        assert_eq!(pick_package_image(&v(&["readme.txt"])), None);
+    }
+
+    #[test]
+    fn ini_values_by_group() {
+        let t = "[General]\nImage=x\n[Wallpaper]\nImage=Next\n";
+        assert_eq!(ini_value(t, "Wallpaper", "Image").as_deref(), Some("Next"));
+        assert_eq!(ini_value(t, "KDE", "Image"), None);
+    }
 }
 
 pub fn notify(icon: &str, title: &str, body: &str) {
