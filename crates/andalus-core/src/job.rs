@@ -348,7 +348,7 @@ impl RootOp {
         match self {
             RootOp::Snapshot { description } => t!("op_snapshot", "snapshot: {}", description),
             RootOp::Upgrade => t!("op_upgrade", "update the system (pacman -Syu)"),
-            RootOp::Install { packages } => t!("op_install", "install {} package(s): {}", packages.len(), packages.join(" ")),
+            RootOp::Install { packages } => t!("op_install", "install packages ({}): {}", packages.len(), packages.join(" ")),
             RootOp::Remove { packages } => t!("op_remove", "remove {}", packages.join(" ")),
             RootOp::Flatpak { apps } => t!("op_flatpak", "flatpak install {}", apps.join(" ")),
             RootOp::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),

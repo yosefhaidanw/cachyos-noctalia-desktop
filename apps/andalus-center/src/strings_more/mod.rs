@@ -1,6 +1,7 @@
 //! Further string tables, one file per area so parallel work does not collide in strings.rs.
 pub mod apps;
 pub mod eac;
+pub mod plural;
 pub mod system;
 pub mod ui;
 pub mod wallpaper;

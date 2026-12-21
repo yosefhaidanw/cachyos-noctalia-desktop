@@ -782,7 +782,7 @@ impl ApplyView {
         self.skip.set_visible(false);
         self.waiting.set(false);
         self.state_icon.set_visible_child_name(if failed == 0 { "ok" } else { "warn" });
-        self.headline.set_label(&if failed == 0 { tr("apply.finished_ok").to_string() } else { trf("apply.finished_fail", &[&failed]) });
+        self.headline.set_label(&if failed == 0 { tr("apply.finished_ok").to_string() } else { crate::i18n::trn("apply.finished_fail", failed, &[]) });
         self.current.set_label(&trf("apply.counts", &[&done, &skipped, &failed]));
         self.time.set_label(&trf("ap.took", &[&clock(took)]));
         // the failed steps, named, right under the overview

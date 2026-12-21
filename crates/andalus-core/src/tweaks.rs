@@ -649,7 +649,7 @@ impl Action {
                 match (crate::system::output_c("chwd", &["--list"], 15), chwd_installed()) {
                     (Some(avail), Some(installed)) => {
                         let missing = chwd_missing(&avail, &installed);
-                        if missing.is_empty() { Check::Ok } else { Check::Needed(t!("chwd_missing", "chwd profile(s) {}", missing.join(", "))) }
+                        if missing.is_empty() { Check::Ok } else { Check::Needed(t!("chwd_missing", "missing chwd profiles: {}", missing.join(", "))) }
                     }
                     _ => Check::Unknown(t!("chwd_no_answer", "chwd did not answer")),
                 }
@@ -657,7 +657,7 @@ impl Action {
             Action::RemoveOrphans => match output("pacman", &["-Qdtq"], 15) {
                 Some(o) => {
                     let v: Vec<&str> = o.split_whitespace().filter(|p| !crate::job::protected(p)).collect();
-                    if v.is_empty() { Check::Ok } else { Check::Needed(t!("orphans", "remove {} orphan(s): {}", v.len(), v.join(" "))) }
+                    if v.is_empty() { Check::Ok } else { Check::Needed(t!("orphans", "remove orphaned packages ({}): {}", v.len(), v.join(" "))) }
                 }
                 // pacman -Qdtq exits 1 when there are none
                 None => Check::Ok,

@@ -39,5 +39,5 @@ for app in "${ORDER[@]}"; do
 done
 # KDE caches the associations: rebuild once (xdg-mime's generic branch does not)
 [ "$CHECK" = 1 ] || [ "$set_n" = 0 ] || kbuildsycoca6 >/dev/null 2>&1 || true
-[ "$CHECK" = 1 ] || echo "Default apps: $set_n type(s) set (files=Thunar images=Loupe pdf=Papers video=Showtime audio=Audacious web=Brave text=Kate)"
+[ "$CHECK" = 1 ] || echo "Default apps: $(plural "$set_n" type types) set (files=Thunar images=Loupe pdf=Papers video=Showtime audio=Audacious web=Brave text=Kate)"
 finish

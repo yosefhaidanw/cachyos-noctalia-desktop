@@ -122,13 +122,13 @@ pub fn aur_total(pkgs: &[String]) -> (u32, u32) {
 }
 
 fn root_step(i: usize, op: &RootOp, names: &TweakNames) -> StepInfo {
-    use crate::i18n::{tr, trf};
+    use crate::i18n::tr;
     let (phase, title, detail, estimate): (Phase, String, String, u32) = match op {
         RootOp::Snapshot { description } => (Phase::Snapshot, tr("ap.t_snapshot").into(), format!("snapper · {}", crate::widgets::ltr(description)), 8),
         RootOp::Upgrade => (Phase::Update, tr("ap.t_upgrade").into(), "pacman -Syu".into(), 150),
-        RootOp::Install { packages } => (Phase::Packages, trf("ap.t_install", &[&packages.len()]), crate::widgets::ltr(&packages.join(" ")), 20 + 4 * packages.len() as u32),
-        RootOp::Remove { packages } => (Phase::Packages, trf("ap.t_remove", &[&packages.len()]), crate::widgets::ltr(&packages.join(" ")), 8 + packages.len() as u32),
-        RootOp::Flatpak { apps } => (Phase::Packages, trf("ap.t_flatpak", &[&apps.len()]), crate::widgets::ltr(&apps.join(" ")), 30 + 45 * apps.len() as u32),
+        RootOp::Install { packages } => (Phase::Packages, crate::i18n::trn("ap.t_install", packages.len(), &[]), crate::widgets::ltr(&packages.join(" ")), 20 + 4 * packages.len() as u32),
+        RootOp::Remove { packages } => (Phase::Packages, crate::i18n::trn("ap.t_remove", packages.len(), &[]), crate::widgets::ltr(&packages.join(" ")), 8 + packages.len() as u32),
+        RootOp::Flatpak { apps } => (Phase::Packages, crate::i18n::trn("ap.t_flatpak", apps.len(), &[]), crate::widgets::ltr(&apps.join(" ")), 30 + 45 * apps.len() as u32),
         RootOp::Drivers => (Phase::Packages, tr("ap.t_drivers").into(), "chwd --autoconfigure".into(), 60),
         RootOp::TweakFile { tweak, .. } => {
             let (name, desktop) = names.get(tweak).cloned().unwrap_or_else(|| (tweak.clone(), false));
@@ -169,7 +169,7 @@ impl Task {
                     v.push(StepInfo {
                         key: "aur".into(),
                         phase: Phase::Aur,
-                        title: crate::i18n::trf("ap.t_aur", &[&work.aur.len()]),
+                        title: crate::i18n::trn("ap.t_aur", work.aur.len(), &[]),
                         detail: crate::widgets::ltr(&work.aur.join(" ")),
                         estimate: (lo + hi) / 2,
                     });
@@ -179,7 +179,7 @@ impl Task {
                 }
                 if !work.late.is_empty() {
                     let pk: Vec<&str> = work.late.iter().map(|l| l.package.as_str()).collect();
-                    v.push(StepInfo { key: "late".into(), phase: Phase::Replaced, title: crate::i18n::trf("ap.t_remove", &[&pk.len()]), detail: crate::widgets::ltr(&pk.join(" ")), estimate: 10 });
+                    v.push(StepInfo { key: "late".into(), phase: Phase::Replaced, title: crate::i18n::trn("ap.t_remove", pk.len(), &[]), detail: crate::widgets::ltr(&pk.join(" ")), estimate: 10 });
                 }
                 for (i, s) in work.user.iter().enumerate() {
                     let (name, desktop) = names.get(&s.tweak).cloned().unwrap_or_else(|| (s.tweak.clone(), false));

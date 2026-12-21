@@ -3,11 +3,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // ------------------------------------------------------------------ apply: steps and phases
     ("ap.t_snapshot", "Safety snapshot", "لقطة احتياطية"),
     ("ap.t_upgrade", "Update the system", "تحديث النظام"),
-    ("ap.t_install", "Install {} packages", "تثبيت الحزم ({})"),
-    ("ap.t_remove", "Remove {} packages", "إزالة الحزم ({})"),
-    ("ap.t_flatpak", "Install {} Flatpak apps", "تثبيت تطبيقات Flatpak ({})"),
     ("ap.t_drivers", "Set up the drivers", "إعداد التعريفات"),
-    ("ap.t_aur", "Build and install {} AUR packages", "بناء حزم AUR وتثبيتها ({})"),
     ("ap.ph_snapshot", "Snapshot", "اللقطة"),
     ("ap.ph_update", "System update", "تحديث النظام"),
     ("ap.ph_packages", "Packages", "الحزم"),

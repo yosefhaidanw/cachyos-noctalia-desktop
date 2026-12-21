@@ -28,8 +28,8 @@ credits_ok=1; [ -s "$out/CREDITS.txt" ] || credits_ok=0
 
 if [ "$CHECK" = 1 ] || [ "$DRY" = 1 ]; then
   [ ${#base_missing[@]} = 0 ] || differ "download dharmx/walls + D3Ext/aesthetic-wallpapers (~1.2 GB) for: ${base_missing[*]}"
-  [ ${#extras_missing[@]} = 0 ] || differ "download ${#extras_missing[@]} reviewed extra wallpaper(s) (Wikimedia/ESA/ESO/NASA, ~240 MB total)"
-  [ ${#excluded_here[@]} = 0 ] || differ "move ${#excluded_here[@]} reviewed-out wallpaper(s) to the backup folder"
+  [ ${#extras_missing[@]} = 0 ] || differ "download $(plural ${#extras_missing[@]} "reviewed extra wallpaper" "reviewed extra wallpapers") (Wikimedia/ESA/ESO/NASA, ~240 MB total)"
+  [ ${#excluded_here[@]} = 0 ] || differ "move $(plural ${#excluded_here[@]} "reviewed-out wallpaper" "reviewed-out wallpapers") to the backup folder"
   [ $credits_ok = 1 ] || differ "write ~/Pictures/Wallpapers/CREDITS.txt"
   [ "$DRY" = 0 ] || { [ "$DIFFS" = 0 ] && echo "nothing to download"; exit 0; }
   finish

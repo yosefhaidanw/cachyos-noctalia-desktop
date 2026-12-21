@@ -61,7 +61,7 @@ pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
                         }
                         Ok(plan) => {
                             let n = plan.apps.len() + plan.remove.len() + plan.tweaks.len() + plan.pacman.len().min(1);
-                            status2.set_title(&trf("dash.pending", &[&n]));
+                            status2.set_title(&crate::i18n::trn("dash.pending", n, &[]));
                             status2.set_subtitle(&trf("dash.pending_d", &[&name]));
                             replace_prefix(&pre2, widgets::level_icon(engine::Level::Warn).upcast());
                             let b = widgets::pill_button(tr("dash.review"), true);
@@ -111,7 +111,7 @@ pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
             match runs.first() {
                 Some(r) => {
                     let n = journal.iter().filter(|e| &e.run == r).count();
-                    let row = widgets::action_row(&widgets::date(r), &trf("hist.changes", &[&n, r]));
+                    let row = widgets::action_row(&widgets::date(r), &crate::i18n::trn("hist.changes", n, &[r]));
                     row.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
                     let b = widgets::row_button(tr("dash.history"));
                     let w = Rc::downgrade(&st3);
@@ -222,7 +222,7 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             let entries: Vec<_> = journal.iter().filter(|e| &e.run == r && once.insert((e.kind.as_str(), e.key.as_str()))).collect();
             let ex = adw::ExpanderRow::new();
             ex.set_title(&widgets::date(r));
-            ex.set_subtitle(&trf("hist.changes", &[&entries.len(), r]));
+            ex.set_subtitle(&crate::i18n::trn("hist.changes", entries.len(), &[r]));
             ex.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
             // the newest run starts open
             ex.set_expanded(n == 0);

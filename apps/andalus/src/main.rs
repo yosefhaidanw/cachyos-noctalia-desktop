@@ -67,7 +67,7 @@ fn catalog(args: &[String]) -> Result<(), String> {
         for b in &bad {
             println!("  ! {b}");
         }
-        return Err(format!("{} problem(s)", bad.len()));
+        return Err(plural(bad.len(), "problem", "problems"));
     }
     let s = System::probe();
     let q = args.first().map(|a| a.to_lowercase());
@@ -263,9 +263,9 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
         }
     }
     let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": w.run, "plan": p, "failures": failures }));
-    println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{failures} step(s) failed") });
+    println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{} failed", plural(failures, "step", "steps")) });
     println!("undo with: andalus undo {}", w.run);
-    if failures == 0 { Ok(()) } else { Err(format!("{failures} step(s) failed")) }
+    if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
 
 fn history() -> Result<(), String> {
@@ -277,7 +277,7 @@ fn history() -> Result<(), String> {
     for r in runs {
         let n = j.iter().filter(|e| e.run == r).count();
         let when = output("date", &["-d", &format!("@{r}"), "+%Y-%m-%d %H:%M"], 2).unwrap_or_default();
-        println!("  {r}  {}  {n} change(s)", when.trim());
+        println!("  {r}  {}  {}", when.trim(), plural(n, "change", "changes"));
     }
     Ok(())
 }
@@ -326,7 +326,7 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
             failures += 1;
         }
     }
-    if failures == 0 { Ok(()) } else { Err(format!("{failures} step(s) failed")) }
+    if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
 
 fn export() -> Result<(), String> {
@@ -383,4 +383,9 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// "1 step", "3 steps".
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
 }

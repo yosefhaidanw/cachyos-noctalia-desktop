@@ -42,11 +42,13 @@ DIFFS=0
 differ() { echo "  would change: $*" >&2; DIFFS=$((DIFFS + 1)); }
 # cannot <why>: check mode cannot tell
 cannot() { echo "  cannot tell: $*" >&2; exit 2; }
+# plural <n> <singular> <plural>: "1 change", "3 changes"
+plural() { if [ "$1" = 1 ]; then echo "$1 $2"; else echo "$1 $3"; fi; }
 # end of a task: in check mode exit 0/1 by the recorded differences
 finish() {
   if [ "$CHECK" = 1 ]; then
     [ "$DIFFS" = 0 ] && { echo "$TASK: up to date" >&2; exit 0; }
-    echo "$TASK: $DIFFS change(s) needed" >&2; exit 1
+    echo "$TASK: $(plural "$DIFFS" change changes) needed" >&2; exit 1
   fi
   exit 0
 }
