@@ -98,11 +98,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
         let run = widgets::property_row(tr("done.run"), &s.run);
         run.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
-        let undo_hint = gtk::Label::new(Some(&format!("andalus undo {}", s.run)));
-        undo_hint.add_css_class("chip");
-        undo_hint.set_valign(gtk::Align::Center);
-        undo_hint.set_selectable(true);
-        if !s.undo {
+        if st.fake.is_some() {
+            // a simulation changed nothing and left nothing to undo
+            run.add_suffix(&widgets::badge(tr("done.simulated"), ""));
+        } else if !s.undo {
+            let undo_hint = gtk::Label::new(Some(&format!("andalus undo {}", s.run)));
+            undo_hint.add_css_class("chip");
+            undo_hint.set_valign(gtk::Align::Center);
+            undo_hint.set_selectable(true);
             run.add_suffix(&undo_hint);
         }
         g.add(&run);
