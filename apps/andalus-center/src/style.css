@@ -202,6 +202,8 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
 .log-view, .log-view text { background-color: var(--surface); color: var(--ink-2); font-family: "IBM Plex Mono", monospace; font-size: var(--fs-caption); }
 .log-frame { border-radius: var(--r-card); border: none; box-shadow: 0 0 0 1px var(--hairline); }
 progressbar > trough > progress { background-color: var(--ink); }
+/* finished with problems: amber, not the ink of "all went well" (red only for a failed run) */
+progressbar.with-problems > trough > progress { background-color: var(--warning-color); }
 progressbar > trough { background-color: var(--subtle); min-height: 6px; }
 .dot { min-width: 8px; min-height: 8px; border-radius: var(--r-pill); background-color: var(--hairline-strong); margin: 6px; }
 statuspage.done-ok image.icon { color: var(--success-color); opacity: 1; -gtk-icon-size: 64px; }

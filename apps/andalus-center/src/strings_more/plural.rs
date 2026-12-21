@@ -4,6 +4,9 @@
 pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
 
 pub const PLURALS: &[Plural] = &[
+    // Apply: the page title once a run ended with problems
+    ("p6.finished_n", ["Finished with 1 problem", "Finished with {n} problems"], ["انتهى", "انتهى مع مشكلة واحدة", "انتهى مع مشكلتين", "انتهى مع {n} مشكلات", "انتهى مع {n} مشكلةً", "انتهى مع {n} مشكلة"]),
+    ("p6.n_packages", ["1 package", "{n} packages"], ["لا حزم", "حزمة واحدة", "حزمتان", "{n} حزم", "{n} حزمةً", "{n} حزمة"]),
     // category tiles (Apps, Tweaks)
     ("tiles.apps", ["1 app", "{n} apps"], ["لا تطبيقات", "تطبيق واحد", "تطبيقان", "{n} تطبيقات", "{n} تطبيقًا", "{n} تطبيق"]),
     ("tiles.changes", ["1 change", "{n} changes"], ["لا تغييرات", "تغيير واحد", "تغييران", "{n} تغييرات", "{n} تغييرًا", "{n} تغيير"]),

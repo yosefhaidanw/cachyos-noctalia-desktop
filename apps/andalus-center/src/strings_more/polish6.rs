@@ -46,4 +46,20 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("pdesc.kde", "Plain Plasma, the way back.", "Plasma كما هو، طريق العودة."),
     ("pdesc.keep", "Leave the look as it is now.", "اترك المظهر كما هو الآن."),
     ("p6.community_tip", "Made by the community, not by KDE or Andalus.", "من صنع المجتمع، لا من KDE ولا من أندلس."),
+    // Apply: the title when it is over
+    ("p6.finished", "Finished", "انتهى"),
+    ("p6.finished_short", "Finished with problems", "انتهى مع مشكلات"),
+    // Apply: the steps and the tools' progress lines in words
+    ("p6.d_snapshot", "A restore point, to go back if you need to", "نقطة استعادة للرجوع إليها عند الحاجة"),
+    ("p6.d_upgrade", "Every installed package to its latest version", "كل الحزم المثبّتة إلى أحدث إصدار"),
+    ("p6.d_drivers", "The drivers CachyOS picks for your hardware", "التعريفات التي تختارها CachyOS لعتادك"),
+    ("p6.l_sync", "Checking for new versions…", "جارٍ البحث عن إصدارات جديدة…"),
+    ("p6.l_upgrade", "Updating the system…", "جارٍ تحديث النظام…"),
+    ("p6.l_resolve", "Working out what is needed…", "جارٍ تحديد ما يلزم…"),
+    ("p6.l_download", "Downloading…", "جارٍ التنزيل…"),
+    ("p6.l_check", "Checking the packages…", "جارٍ فحص الحزم…"),
+    ("p6.l_hooks", "Finishing up…", "جارٍ إنهاء العمل…"),
+    ("p6.l_installing", "Installing {}…", "جارٍ تثبيت {}…"),
+    ("p6.l_removing", "Removing {}…", "جارٍ إزالة {}…"),
+    ("p6.l_snapshot", "Making the restore point…", "جارٍ إنشاء نقطة الاستعادة…"),
 ];

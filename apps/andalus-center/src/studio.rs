@@ -743,6 +743,13 @@ impl Studio {
         }
     }
 
+    /// The header bar's title, for a page whose state changes it (Apply → Finished).
+    pub fn set_page_title(&self, t: &str) {
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.title.set_title(t);
+        }
+    }
+
     /// A control center page's pending changes (Apps): the bottom bar shows what is pending and
     /// one button, and only while something is pending (`None` hides it). The button runs
     /// `on_next`.

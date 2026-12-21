@@ -18,7 +18,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ap.phd_aur", "paru builds these in a terminal window. It needs you there for a moment — the steps below say what to press.", "يبني paru هذه الحزم في نافذة طرفية، ويحتاج إليك هناك لحظات — الخطوات أدناه توضح ما تضغطه."),
     ("ap.phd_settings", "System and personal settings. The previous values are recorded, so History can put them back.", "إعدادات النظام وإعداداتك الشخصية. تُحفظ القيم السابقة ليتمكن «السجل» من إرجاعها."),
     ("ap.phd_desktop", "The look and layout of your desktop, made as you in your session.", "مظهر سطح مكتبك وتخطيطه، يُطبَّق باسمك وفي جلستك."),
-    ("ap.now", "Step {} of {} · {}", "الخطوة {} من {} · {}"),
+    ("ap.now", "{} · {} of {} tasks", "{} · المهمة {} من {}"),
     ("ap.n_of", "{} of {}", "{} من {}"),
     ("ap.n_failed", "{} failed", "فشل: {}"),
     ("ap.st_done", "Done", "تم"),

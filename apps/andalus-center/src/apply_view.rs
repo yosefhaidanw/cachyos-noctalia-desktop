@@ -83,6 +83,9 @@ struct PhaseUi {
 
 pub struct ApplyView {
     pub widget: gtk::Box,
+    /// the page title ("Applying" → "Finished") and its sentence (hidden while it runs)
+    page_title: gtk::Label,
+    page_sub: gtk::Label,
     body: gtk::Box,
     steps_sc: gtk::ScrolledWindow,
     rows: RefCell<Vec<StepRow>>,
@@ -334,7 +337,8 @@ impl ApplyView {
         let t = widgets::label(title, &["page-title"]);
         t.set_accessible_role(gtk::AccessibleRole::Heading);
         txt.append(&t);
-        txt.append(&widgets::label(sub, &["page-sub"]));
+        let page_sub = widgets::label(sub, &["page-sub"]);
+        txt.append(&page_sub);
         top.append(&txt);
 
         let card = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -420,6 +424,8 @@ impl ApplyView {
         });
         ApplyView {
             widget,
+            page_title: t,
+            page_sub,
             body,
             steps_sc,
             rows: RefCell::new(vec![]),
@@ -540,8 +546,21 @@ impl ApplyView {
                     (Some(t), Some(c)) => changes::tweak_caption(c, t),
                     _ => String::new(),
                 };
-                let sub = if caption.is_empty() { s.detail.clone() } else { caption.clone() };
+                // a package step: how many, the names in the tooltip (the apps have their cards
+                // with icons above); never a wrapped line of package names
+                let names: Vec<&str> = s.detail.trim_matches(|c: char| c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{2066}'..='\u{2069}')).split_whitespace().collect();
+                let pkg_step = matches!(s.phase, Phase::Packages | Phase::Replaced) && s.tweak.is_none() && !names.is_empty() && names.iter().all(|p| andalus_core::job::valid_package(p) || p.contains('.'));
+                let sub = if !caption.is_empty() {
+                    caption.clone()
+                } else if pkg_step {
+                    crate::i18n::trn("p6.n_packages", names.len(), &[])
+                } else {
+                    s.detail.clone()
+                };
                 let row = widgets::action_row(&s.title, &sub);
+                if pkg_step {
+                    row.set_tooltip_text(Some(&s.detail));
+                }
                 row.set_title_lines(2);
                 row.set_subtitle_lines(2);
                 let icon = icon_stack(24);
@@ -555,7 +574,7 @@ impl ApplyView {
                 rows.push(StepRow {
                     title: s.title.clone(),
                     phase: s.phase,
-                    detail: if caption.is_empty() { s.detail.clone() } else { caption },
+                    detail: sub.clone(),
                     tweak: s.tweak.clone(),
                     keys: vec![s.key.clone()],
                     row,
@@ -595,6 +614,8 @@ impl ApplyView {
         exp.set_child(Some(&frame));
         self.body.append(&exp);
         self.headline.set_label(if self.undo { tr("apply.running_undo") } else { tr("apply.running") });
+        // while it runs the overview is all that matters: more room for the steps at 700 px
+        self.page_sub.set_visible(false);
         self.started.set(Some(Instant::now()));
         self.refresh();
         // the clock: once a second while it runs (not counted as busy)
@@ -884,7 +905,7 @@ impl ApplyView {
         if !fin {
             let frac = finished as f64 / total as f64;
             self.progress.set_fraction(frac);
-            self.percent.set_label(&widgets::ltr(&format!("{} %", (frac * 100.0).round() as u32)));
+            self.percent.set_label(&crate::i18n::percent((frac * 100.0).round() as u32));
             let running = self.order.borrow().iter().find(|k| ks.get(*k) == Some(&StepState::Running)).and_then(|k| info.get(k)).map(|i| i.title.clone());
             let n = (finished + 1).min(total);
             let now = match (&running, self.waiting.get()) {
@@ -893,7 +914,8 @@ impl ApplyView {
                 (None, _) if self.started.get().is_some() => tr("apply.in_progress").to_string(),
                 (None, _) => String::new(),
             };
-            self.current.set_label(&if now.is_empty() { String::new() } else { trf("ap.now", &[&n, &total, &now]) });
+            // one counter on this page: the tasks ("Step n of 11" is the wizard's, in the footer)
+            self.current.set_label(&if now.is_empty() { String::new() } else { trf("ap.now", &[&now, &n, &total]) });
         }
         for p in self.phases.borrow().iter() {
             let states: Vec<Option<StepState>> = p.keys.iter().map(|k| ks.get(k).copied()).collect();
@@ -990,7 +1012,13 @@ impl ApplyView {
                 let rows = self.rows.borrow();
                 if let Some(r) = self.by_key.borrow().get(&key).and_then(|&i| rows.get(i)) {
                     if running && r.keys.len() == 1 {
-                        r.row.set_subtitle(&line);
+                        // the tool's line in words when it is a known one; the raw text stays in
+                        // the log (and in English only: no pacman English in the Arabic page)
+                        if let Some(t) = friendly_line(&line) {
+                            r.row.set_subtitle(&t);
+                        } else if !crate::i18n::is_arabic() {
+                            r.row.set_subtitle(&line);
+                        }
                     }
                 }
             }
@@ -1041,7 +1069,13 @@ impl ApplyView {
         let failed = failed.max(failures);
         let took = self.started.get().map_or(0, |t| t.elapsed().as_secs());
         self.progress.set_fraction(1.0);
-        self.percent.set_label(&widgets::ltr(&format!("{} %", 100)));
+        self.percent.set_label(&crate::i18n::percent(100));
+        // the title says it is over; the bar turns amber when something needs attention
+        self.page_title.set_label(&if failed == 0 { tr("p6.finished").to_string() } else { crate::i18n::trn("p6.finished_n", failed, &[]) });
+        st.set_page_title(if failed == 0 { tr("p6.finished") } else { tr("p6.finished_short") });
+        if failed > 0 {
+            self.progress.add_css_class("with-problems");
+        }
         self.skip.set_visible(false);
         self.waiting.set(false);
         self.state_icon.set_visible_child_name(if failed == 0 { "ok" } else { "warn" });
@@ -1140,4 +1174,33 @@ mod tests {
         // a stopped run: what ran decides
         assert_eq!(combined(&[Some(Done), None], true), Some(Done));
     }
+}
+
+/// A pacman/snapper/flatpak progress line in words, for a running step's subtitle (None: not a
+/// known one; the log keeps every raw line).
+fn friendly_line(line: &str) -> Option<String> {
+    let l = line.trim().trim_start_matches(":: ").trim_start_matches("==> ").to_lowercase();
+    let pkg = |prefix: &str| line.trim().split_whitespace().nth(prefix.split_whitespace().count()).map(|p| crate::widgets::ltr(p.trim_end_matches("...").trim_end_matches('…')));
+    let key = if l.starts_with("synchronizing package databases") || l.starts_with("synchronising package databases") {
+        "p6.l_sync"
+    } else if l.starts_with("starting full system upgrade") {
+        "p6.l_upgrade"
+    } else if l.starts_with("resolving dependencies") || l.starts_with("looking for conflicting packages") {
+        "p6.l_resolve"
+    } else if l.starts_with("retrieving packages") || l.starts_with("downloading") {
+        "p6.l_download"
+    } else if l.starts_with("checking keys") || l.starts_with("checking package integrity") || l.starts_with("loading package files") || l.starts_with("checking for file conflicts") || l.starts_with("checking available disk space") {
+        "p6.l_check"
+    } else if l.starts_with("running post-transaction hooks") || l.starts_with("running pre-transaction hooks") {
+        "p6.l_hooks"
+    } else if l.starts_with("installing ") || l.starts_with("upgrading ") || l.starts_with("reinstalling ") {
+        return pkg("installing").map(|p| crate::i18n::trf("p6.l_installing", &[&p]));
+    } else if l.starts_with("removing ") {
+        return pkg("removing").map(|p| crate::i18n::trf("p6.l_removing", &[&p]));
+    } else if l.contains("snapshot") {
+        "p6.l_snapshot"
+    } else {
+        return None;
+    };
+    Some(crate::i18n::tr(key).to_string())
 }

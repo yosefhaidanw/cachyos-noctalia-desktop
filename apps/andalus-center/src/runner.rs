@@ -132,12 +132,13 @@ fn root_step(i: usize, op: &RootOp, names: &TweakNames, owner: Option<&String>) 
         _ => owner.cloned(),
     };
     let (phase, title, detail, estimate): (Phase, String, String, u32) = match op {
-        RootOp::Snapshot { description } => (Phase::Snapshot, tr("ap.t_snapshot").into(), format!("snapper · {}", crate::widgets::ltr(description)), 8),
-        RootOp::Upgrade => (Phase::Update, tr("ap.t_upgrade").into(), "pacman -Syu".into(), 150),
+        // words for the steps everyone sees; the commands are in the log and the plan as text
+        RootOp::Snapshot { .. } => (Phase::Snapshot, tr("ap.t_snapshot").into(), tr("p6.d_snapshot").into(), 8),
+        RootOp::Upgrade => (Phase::Update, tr("ap.t_upgrade").into(), tr("p6.d_upgrade").into(), 150),
         RootOp::Install { packages } => (Phase::Packages, crate::i18n::trn("ap.t_install", packages.len(), &[]), crate::widgets::ltr(&packages.join(" ")), 20 + 4 * packages.len() as u32),
         RootOp::Remove { packages } => (Phase::Packages, crate::i18n::trn("ap.t_remove", packages.len(), &[]), crate::widgets::ltr(&packages.join(" ")), 8 + packages.len() as u32),
         RootOp::Flatpak { apps } => (Phase::Packages, crate::i18n::trn("ap.t_flatpak", apps.len(), &[]), crate::widgets::ltr(&apps.join(" ")), 30 + 45 * apps.len() as u32),
-        RootOp::Drivers => (Phase::Packages, tr("ap.t_drivers").into(), "chwd --autoconfigure".into(), 60),
+        RootOp::Drivers => (Phase::Packages, tr("ap.t_drivers").into(), tr("p6.d_drivers").into(), 60),
         RootOp::TweakFile { tweak, .. } => {
             let (name, desktop) = names.get(tweak).cloned().unwrap_or_else(|| (tweak.clone(), false));
             (if desktop { Phase::Desktop } else { Phase::Settings }, name, crate::i18n::tx(&op.text()), 1)
