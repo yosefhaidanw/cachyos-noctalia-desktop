@@ -1,142 +1,14 @@
-//! The control center: Dashboard, History (with Undo), Profiles. (Apps is in apps.rs, Tweaks in
-//! tweaks.rs.)
-use crate::engine::{self, Level, TState};
+//! The control center: History (with Undo), Profiles. (The Dashboard is in dashboard.rs, Apps in
+//! apps.rs, Tweaks in tweaks.rs.)
+use crate::engine::{self, Level};
 use crate::i18n::{tr, trf};
-use crate::studio::{Mode, Pending, Studio};
+use crate::studio::{Pending, Studio};
 use crate::widgets;
 use adw::prelude::*;
 use andalus_core::apply;
 use andalus_core::profile::Profile;
 use gtk::{gio, glib};
 use std::rc::Rc;
-
-pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("dash.title"), tr("dash.sub"));
-    st.fill_when_ready(&body, |st, ctx, body| {
-        let total_apps = ctx.cat.apps.len();
-        let have_apps = ctx.cat.apps.iter().filter(|a| ctx.installed.contains_key(&a.id)).count();
-        let plain: Vec<_> = ctx.tweaks.iter().filter(|t| !crate::engine::Ctx::is_look(t)).collect();
-        let applied = plain.iter().filter(|t| ctx.state(&t.id) == TState::Applied).count();
-        let row = widgets::stats(&[
-            (format!("{have_apps} / {total_apps}"), tr("dash.apps")),
-            (format!("{applied} / {}", plain.len()), tr("dash.tweaks")),
-            (ctx.sys.packages.len().to_string(), tr("dash.packages")),
-            (ctx.sys.flatpaks.len().to_string(), tr("dash.flatpaks")),
-        ]);
-        body.append(&row);
-
-        // profile status
-        let g = widgets::group(tr("dash.profile"), tr("dash.profile_d"));
-        let status = widgets::action_row(tr("dash.checking"), "");
-        let pre = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        pre.set_valign(gtk::Align::Center);
-        pre.append(&adw::Spinner::new());
-        status.add_prefix(&pre);
-        g.add(&status);
-        body.append(&g);
-        match crate::config::last_profile() {
-            None => {
-                status.set_title(tr("dash.no_profile"));
-                status.set_subtitle(tr("dash.no_profile_d"));
-                let b = widgets::pill_button(tr("dash.start_setup"), true);
-                b.set_valign(gtk::Align::Center);
-                let w = Rc::downgrade(st);
-                b.connect_clicked(move |_| {
-                    if let Some(st) = w.upgrade() {
-                        st.set_mode(Mode::Wizard, "welcome");
-                    }
-                });
-                status.add_suffix(&b);
-                replace_prefix(&pre, widgets::level_icon(engine::Level::Info).upcast());
-            }
-            Some(p) => {
-                let (st2, ctx2, status2, pre2) = (st.clone(), ctx.clone(), status.clone(), pre.clone());
-                st.spawn(async move {
-                    let name = crate::config::display_name(&p.name);
-                    let r = engine::plan(&ctx2, p.clone()).await;
-                    match r {
-                        Ok(plan) if plan.is_empty() => {
-                            status2.set_title(tr("dash.match"));
-                            status2.set_subtitle(&trf("dash.match_d", &[&name]));
-                            replace_prefix(&pre2, widgets::level_icon(engine::Level::Ok).upcast());
-                        }
-                        Ok(plan) => {
-                            let n = plan.apps.len() + plan.remove.len() + plan.tweaks.len() + plan.pacman.len().min(1);
-                            status2.set_title(&crate::i18n::trn("dash.pending", n, &[]));
-                            status2.set_subtitle(&trf("dash.pending_d", &[&name]));
-                            replace_prefix(&pre2, widgets::level_icon(engine::Level::Warn).upcast());
-                            let b = widgets::pill_button(tr("dash.review"), true);
-                            b.set_valign(gtk::Align::Center);
-                            let w = Rc::downgrade(&st2);
-                            b.connect_clicked(move |_| {
-                                if let Some(st) = w.upgrade() {
-                                    st.review(p.clone(), name.clone());
-                                }
-                            });
-                            status2.add_suffix(&b);
-                        }
-                        Err(e) => {
-                            status2.set_title(tr("dash.error"));
-                            status2.set_subtitle(&e);
-                            replace_prefix(&pre2, widgets::level_icon(engine::Level::Fail).upcast());
-                        }
-                    }
-                });
-            }
-        }
-
-        // this PC
-        let s = widgets::group(tr("dash.system"), "");
-        let host = if ctx.hostname.is_empty() { "—".to_string() } else { ctx.hostname.clone() };
-        for (icon, t, v) in [
-            ("studio-computer-symbolic", tr("dash.host"), host),
-            ("studio-applications-system-symbolic", tr("dash.os"), format!("{} · {}", ctx.sys.os_name, ctx.sys.kernel)),
-            ("studio-preferences-desktop-appearance-symbolic", tr("dash.desktop"), if ctx.sys.desktop.is_empty() { "—".into() } else { ctx.sys.desktop.clone() }),
-            ("studio-computer-symbolic", tr("pre.cpu"), ctx.hw.cpu.clone()),
-            ("studio-video-display-symbolic", tr("pre.graphics"), ctx.hw.gpus.join(" · ")),
-            ("studio-package-x-generic-symbolic", tr("drv.profiles"), if ctx.hw.chwd_installed.is_empty() { "—".into() } else { ctx.hw.chwd_installed.join(", ") }),
-            ("studio-drive-harddisk-symbolic", tr("pre.memory"), format!("{:.1} GiB", ctx.hw.memory_gb)),
-        ] {
-            let r = widgets::property_row(t, &v);
-            r.add_prefix(&widgets::sym(icon));
-            s.add(&r);
-        }
-        body.append(&s);
-
-        // last change
-        let h = widgets::group(tr("dash.last"), "");
-        let st3 = st.clone();
-        let h2 = h.clone();
-        st.spawn(async move {
-            let (runs, journal) = engine::bg(|| (apply::runs(), apply::read_journal())).await;
-            match runs.first() {
-                Some(r) => {
-                    let n = journal.iter().filter(|e| &e.run == r).count();
-                    let row = widgets::action_row(&widgets::date(r), &crate::i18n::trn("hist.changes", n, &[r]));
-                    row.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
-                    let b = widgets::row_button(tr("dash.history"));
-                    let w = Rc::downgrade(&st3);
-                    b.connect_clicked(move |_| {
-                        if let Some(st) = w.upgrade() {
-                            st.go("history");
-                        }
-                    });
-                    row.add_suffix(&b);
-                    h2.add(&row);
-                }
-                None => h2.add(&widgets::action_row(tr("hist.none"), tr("hist.none_d"))),
-            }
-        });
-        body.append(&h);
-    });
-    sc.upcast()
-}
-
-/// Swap the icon in a row's prefix holder.
-fn replace_prefix(holder: &gtk::Box, w: gtk::Widget) {
-    widgets::clear(holder);
-    holder.append(&w);
-}
 
 pub(crate) fn kind_name(k: &str) -> &'static str {
     match k {

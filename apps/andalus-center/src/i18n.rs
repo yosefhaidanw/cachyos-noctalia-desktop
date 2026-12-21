@@ -90,8 +90,8 @@ pub fn trn(key: &'static str, n: usize, args: &[&dyn std::fmt::Display]) -> Stri
 }
 
 fn plural_in(key: &str, n: usize, args: &[&dyn std::fmt::Display], arabic: bool) -> String {
-    use crate::strings_more::plural::{arabic_form, PLURALS};
-    let Some((_, en, ar)) = PLURALS.iter().find(|(k, _, _)| *k == key) else {
+    use crate::strings_more::plural::arabic_form;
+    let Some((_, en, ar)) = crate::strings_more::plural::all().find(|(k, _, _)| *k == key) else {
         if cfg!(debug_assertions) {
             eprintln!("andalus-center: missing plural '{key}'");
         }
@@ -124,7 +124,7 @@ mod tests {
             assert!(!en.is_empty() && !ar.is_empty(), "{k}: missing a translation");
             assert_eq!(en.matches("{}").count(), ar.matches("{}").count(), "{k}: placeholders differ");
         }
-        for (k, en, ar) in crate::strings_more::plural::PLURALS {
+        for (k, en, ar) in crate::strings_more::plural::all() {
             assert!(seen.insert(*k), "duplicate key {k}");
             let args = en[1].matches("{}").count();
             assert!(en.iter().chain(ar).all(|s| !s.is_empty() && s.matches("{}").count() == args), "{k}: placeholders differ");
@@ -165,7 +165,7 @@ mod tests {
                 for (i, _) in t.match_indices(pat) {
                     let s = &t[i + pat.len()..];
                     let k = &s[..s.find('"').unwrap()];
-                    let known = if pat == "trn(\"" { crate::strings_more::plural::PLURALS.iter().any(|p| p.0 == k) } else { table().get(k).is_some() };
+                    let known = if pat == "trn(\"" { crate::strings_more::plural::all().any(|p| p.0 == k) } else { table().get(k).is_some() };
                     if !known {
                         missing.push(format!("{}: {k}", p.file_name().unwrap().to_string_lossy()));
                     }
