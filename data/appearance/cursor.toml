@@ -1,0 +1,490 @@
+# Desktop look: mouse pointer (docs/14 §4.6). KDE: plasma-apply-cursortheme (journalled); GTK:
+# GSettings + settings.ini; X11/XWayland apps: ~/.icons/default/index.theme.
+
+[[section]]
+id = "cursor"
+name = "Pointer"
+description = "The mouse pointer and its size."
+order = 6
+icon = "input-mouse-symbolic"
+
+[[choice]]
+id = "cursor"
+section = "cursor"
+name = "Pointer theme"
+description = "The look of the mouse pointer everywhere."
+desktops = ["any"]
+order = 1
+
+[[tweak]]
+id = "look-cursor-bibata-classic"
+name = "Bibata Modern Classic"
+description = "Black, rounded, animated (the Andalus pointer)."
+category = "look"
+choice = "cursor"
+desktops = ["any"]
+requires_apps = ["bibata"]
+risk = ["desktop", "package"]
+preview = { kind = "cursor", theme = "Bibata-Modern-Classic" }
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+name = "Bibata-Modern-Classic"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-theme"
+value = "'Bibata-Modern-Classic'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.icons/default/index.theme"
+section = "Icon Theme"
+key = "Inherits"
+value = "Bibata-Modern-Classic"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Bibata-Modern-Classic"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Bibata-Modern-Classic"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-bibata-ice"
+name = "Bibata Modern Ice"
+description = "White, rounded, animated."
+category = "look"
+choice = "cursor"
+desktops = ["any"]
+requires_apps = ["bibata"]
+risk = ["desktop", "package"]
+preview = { kind = "cursor", theme = "Bibata-Modern-Ice" }
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+name = "Bibata-Modern-Ice"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-theme"
+value = "'Bibata-Modern-Ice'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.icons/default/index.theme"
+section = "Icon Theme"
+key = "Inherits"
+value = "Bibata-Modern-Ice"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Bibata-Modern-Ice"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Bibata-Modern-Ice"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-bibata-amber"
+name = "Bibata Modern Amber"
+description = "Amber, rounded, animated."
+category = "look"
+choice = "cursor"
+desktops = ["any"]
+requires_apps = ["bibata"]
+risk = ["desktop", "package"]
+preview = { kind = "cursor", theme = "Bibata-Modern-Amber" }
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+name = "Bibata-Modern-Amber"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-theme"
+value = "'Bibata-Modern-Amber'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.icons/default/index.theme"
+section = "Icon Theme"
+key = "Inherits"
+value = "Bibata-Modern-Amber"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Bibata-Modern-Amber"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Bibata-Modern-Amber"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-bibata-original"
+name = "Bibata Original Classic"
+description = "Black with sharp tips, animated."
+category = "look"
+choice = "cursor"
+desktops = ["any"]
+requires_apps = ["bibata"]
+risk = ["desktop", "package"]
+preview = { kind = "cursor", theme = "Bibata-Original-Classic" }
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+name = "Bibata-Original-Classic"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-theme"
+value = "'Bibata-Original-Classic'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.icons/default/index.theme"
+section = "Icon Theme"
+key = "Inherits"
+value = "Bibata-Original-Classic"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Bibata-Original-Classic"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Bibata-Original-Classic"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-breeze"
+name = "Breeze"
+description = "KDE Plasma's own pointer."
+category = "look"
+choice = "cursor"
+default = true
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "cursor", theme = "breeze_cursors" }
+[[tweak.action]]
+type = "packages"
+install = ["breeze-cursors"]
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+name = "breeze_cursors"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-theme"
+value = "'breeze_cursors'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.icons/default/index.theme"
+section = "Icon Theme"
+key = "Inherits"
+value = "breeze_cursors"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "breeze_cursors"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "breeze_cursors"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-capitaine"
+name = "Capitaine"
+description = "macOS-like pointer (CachyOS's login screen uses it)."
+category = "look"
+choice = "cursor"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "cursor", theme = "capitaine-cursors" }
+[[tweak.action]]
+type = "packages"
+install = ["capitaine-cursors"]
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+name = "capitaine-cursors"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-theme"
+value = "'capitaine-cursors'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.icons/default/index.theme"
+section = "Icon Theme"
+key = "Inherits"
+value = "capitaine-cursors"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "capitaine-cursors"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "capitaine-cursors"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-adwaita"
+name = "Adwaita"
+description = "GNOME's pointer."
+category = "look"
+choice = "cursor"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "cursor", theme = "Adwaita" }
+[[tweak.action]]
+type = "packages"
+install = ["adwaita-cursors"]
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+name = "Adwaita"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-theme"
+value = "'Adwaita'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.icons/default/index.theme"
+section = "Icon Theme"
+key = "Inherits"
+value = "Adwaita"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Adwaita"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "Adwaita"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-whitesur"
+name = "WhiteSur"
+description = "macOS-style pointer (AUR)."
+category = "look"
+choice = "cursor"
+desktops = ["any"]
+requires_apps = ["cursor-whitesur"]
+risk = ["desktop", "package"]
+preview = { kind = "cursor", theme = "WhiteSur-cursors" }
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+name = "WhiteSur-cursors"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-theme"
+value = "'WhiteSur-cursors'"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.icons/default/index.theme"
+section = "Icon Theme"
+key = "Inherits"
+value = "WhiteSur-cursors"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "WhiteSur-cursors"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-name"
+value = "WhiteSur-cursors"
+sep = "="
+create = true
+
+[[choice]]
+id = "cursor-size"
+section = "cursor"
+name = "Pointer size"
+description = "Bigger pointers are easier to find on large screens."
+desktops = ["any"]
+order = 2
+
+[[tweak]]
+id = "look-cursor-size-24"
+name = "Normal (24 px)"
+description = "A 24 px pointer."
+category = "look"
+choice = "cursor-size"
+default = true
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "cursor-size", size = "24" }
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+size = 24
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-size"
+value = "24"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-size"
+value = "24"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-size"
+value = "24"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-size-32"
+name = "Large (32 px)"
+description = "A 32 px pointer."
+category = "look"
+choice = "cursor-size"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "cursor-size", size = "32" }
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+size = 32
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-size"
+value = "32"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-size"
+value = "32"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-size"
+value = "32"
+sep = "="
+create = true
+
+[[tweak]]
+id = "look-cursor-size-48"
+name = "Very large (48 px)"
+description = "A 48 px pointer."
+category = "look"
+choice = "cursor-size"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "cursor-size", size = "48" }
+[[tweak.action]]
+type = "theme"
+kind = "cursor"
+size = 48
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "cursor-size"
+value = "48"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-3.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-size"
+value = "48"
+sep = "="
+create = true
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/gtk-4.0/settings.ini"
+section = "Settings"
+key = "gtk-cursor-theme-size"
+value = "48"
+sep = "="
+create = true

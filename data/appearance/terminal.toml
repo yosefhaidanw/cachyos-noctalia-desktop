@@ -1,0 +1,137 @@
+# Desktop look: the Ghostty terminal (docs/14 §4.9): single lines of ~/.config/ghostty/config, only
+# when Ghostty is set up (a missing config is left alone). Its font follows the fixed-width font.
+
+[[section]]
+id = "terminal"
+name = "Terminal"
+description = "Ghostty's window: transparency and spacing."
+order = 8
+icon = "utilities-terminal-symbolic"
+
+[[choice]]
+id = "terminal-opacity"
+section = "terminal"
+name = "Terminal transparency"
+description = "How much of the desktop shows through Ghostty."
+desktops = ["any"]
+order = 1
+
+[[tweak]]
+id = "look-term-solid"
+name = "Solid"
+description = "No transparency (Ghostty's default)."
+category = "look"
+choice = "terminal-opacity"
+default = true
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", opacity = "1" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "background-opacity"
+value = "1"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "background-blur"
+value = "false"
+
+[[tweak]]
+id = "look-term-glass"
+name = "Glass"
+description = "90 % opacity with blur behind (the Andalus terminal)."
+category = "look"
+choice = "terminal-opacity"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", opacity = "0.90" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "background-opacity"
+value = "0.90"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "background-blur"
+value = "true"
+
+[[tweak]]
+id = "look-term-clear"
+name = "Clear"
+description = "80 % opacity with blur behind."
+category = "look"
+choice = "terminal-opacity"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", opacity = "0.80" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "background-opacity"
+value = "0.80"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "background-blur"
+value = "true"
+
+[[choice]]
+id = "terminal-padding"
+section = "terminal"
+name = "Terminal spacing"
+description = "Space between the window edge and the text."
+desktops = ["any"]
+order = 2
+
+[[tweak]]
+id = "look-term-tight"
+name = "Tight"
+description = "2 px (Ghostty's default)."
+category = "look"
+choice = "terminal-padding"
+default = true
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", padding = "2" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "window-padding-x"
+value = "2"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "window-padding-y"
+value = "2"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "window-padding-balance"
+value = "false"
+
+[[tweak]]
+id = "look-term-comfortable"
+name = "Comfortable"
+description = "14 × 10 px, balanced (the Andalus terminal)."
+category = "look"
+choice = "terminal-padding"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", padding = "14" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "window-padding-x"
+value = "14"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "window-padding-y"
+value = "10"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "window-padding-balance"
+value = "true"

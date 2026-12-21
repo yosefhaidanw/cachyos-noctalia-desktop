@@ -1,0 +1,222 @@
+# Desktop look: icon themes (docs/14 §4.5). On KDE the theme is applied with plasma-changeicons
+# (journalled); GTK apps get the same name through GSettings and settings.ini.
+
+[[section]]
+id = "icons"
+name = "Icons"
+description = "The icon theme of apps, files and the desktop."
+order = 5
+icon = "preferences-desktop-icons-symbolic"
+
+[[choice]]
+id = "icons"
+section = "icons"
+name = "Icon theme"
+description = "Previews show a few common icons of each theme."
+desktops = ["any"]
+order = 1
+
+[[tweak]]
+id = "look-icons-andalus"
+name = "Andalus"
+description = "Klassy's klassy-dark built on the Windows 11 icons, with the Andalus icons for Thunar, Discord and btop."
+category = "look"
+choice = "icons"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy", "icons-win11"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "klassy-dark" }
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "SystemIconGeneration"
+key = "KlassyDarkIconThemeInherits"
+value = "Win11-dark"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "SystemIconGeneration"
+key = "KlassyIconThemeInherits"
+value = "Win11"
+[[tweak.action]]
+type = "task"
+script = "klassy-icons.sh"
+[[tweak.action]]
+type = "task"
+script = "icon-overrides.sh"
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "klassy-dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'klassy-dark'"
+
+[[tweak]]
+id = "look-icons-win11"
+name = "Windows 11"
+description = "Colourful Windows 11-style icons."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+requires_apps = ["icons-win11"]
+risk = ["desktop", "package"]
+community = true
+preview = { kind = "icons", theme = "Win11-dark" }
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "Win11-dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'Win11-dark'"
+
+[[tweak]]
+id = "look-icons-fluent"
+name = "Fluent"
+description = "Windows 11-inspired Fluent icons."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+requires_apps = ["icons-fluent"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "Fluent-dark" }
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "Fluent-dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'Fluent-dark'"
+
+[[tweak]]
+id = "look-icons-papirus"
+name = "Papirus"
+description = "Flat, very complete icon theme (in the repositories)."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "Papirus-Dark" }
+[[tweak.action]]
+type = "packages"
+install = ["papirus-icon-theme"]
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "Papirus-Dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'Papirus-Dark'"
+
+[[tweak]]
+id = "look-icons-tela"
+name = "Tela Circle"
+description = "Round, colourful icons."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+requires_apps = ["icons-tela"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "Tela-circle-dark" }
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "Tela-circle-dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'Tela-circle-dark'"
+
+[[tweak]]
+id = "look-icons-whitesur"
+name = "WhiteSur"
+description = "macOS-style icons."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+requires_apps = ["icons-whitesur"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "WhiteSur-dark" }
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "WhiteSur-dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'WhiteSur-dark'"
+
+[[tweak]]
+id = "look-icons-qogir"
+name = "Qogir"
+description = "Flat, colourful icons."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+requires_apps = ["icons-qogir"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "Qogir-dark" }
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "Qogir-dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'Qogir-dark'"
+
+[[tweak]]
+id = "look-icons-colloid"
+name = "Colloid"
+description = "Soft, rounded icons."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+requires_apps = ["icons-colloid"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "Colloid-dark" }
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "Colloid-dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'Colloid-dark'"
+
+[[tweak]]
+id = "look-icons-breeze"
+name = "Breeze"
+description = "KDE Plasma's own icons."
+category = "look"
+choice = "icons"
+default = true
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "breeze" }
+[[tweak.action]]
+type = "packages"
+install = ["breeze-icons"]
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "breeze"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'breeze'"

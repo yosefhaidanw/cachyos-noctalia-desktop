@@ -1,0 +1,174 @@
+# Desktop look: translucency and window animations (docs/14 §4.10): KWin effects, reloaded at the
+# end of the run (KWin reconfigure).
+
+[[section]]
+id = "effects"
+name = "Translucency"
+description = "Blur behind translucent surfaces and the minimise animation."
+order = 9
+icon = "preferences-desktop-effects-symbolic"
+
+[[choice]]
+id = "translucency"
+section = "effects"
+name = "Blur"
+description = "Blur and contrast behind translucent panels, menus and title bars."
+desktops = ["kde"]
+order = 1
+
+[[tweak]]
+id = "look-effects-off"
+name = "Off"
+description = "No blur: translucent surfaces show the desktop sharp."
+category = "look"
+choice = "translucency"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "blur", strength = "0" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "blurEnabled"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "contrastEnabled"
+value = "false"
+[[tweak.action]]
+type = "kconfig_unset"
+file = "kwinrc"
+group = "Effect-blur"
+key = "BlurStrength"
+[[tweak.action]]
+type = "kconfig_unset"
+file = "kwinrc"
+group = "Effect-blur"
+key = "NoiseStrength"
+
+[[tweak]]
+id = "look-effects-plasma"
+name = "Plasma default"
+description = "Plasma's own blur strength."
+category = "look"
+choice = "translucency"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "blur", strength = "default" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "blurEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "contrastEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig_unset"
+file = "kwinrc"
+group = "Effect-blur"
+key = "BlurStrength"
+[[tweak.action]]
+type = "kconfig_unset"
+file = "kwinrc"
+group = "Effect-blur"
+key = "NoiseStrength"
+
+[[tweak]]
+id = "look-effects-andalus"
+name = "Soft"
+description = "Lighter blur (strength 8) with a little noise, so text behind stays readable (the Andalus blur)."
+category = "look"
+choice = "translucency"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "blur", strength = "8" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "blurEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "contrastEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Effect-blur"
+key = "BlurStrength"
+value = "8"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Effect-blur"
+key = "NoiseStrength"
+value = "2"
+
+[[choice]]
+id = "minimize-animation"
+section = "effects"
+name = "Minimise animation"
+description = "How windows go to the taskbar."
+desktops = ["kde"]
+order = 2
+
+[[tweak]]
+id = "look-minimize-magiclamp"
+name = "Magic lamp"
+description = "Windows flow into the taskbar like a genie (Andalus)."
+category = "look"
+choice = "minimize-animation"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "animation", effect = "magiclamp" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "magiclampEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "squashEnabled"
+value = "false"
+
+[[tweak]]
+id = "look-minimize-squash"
+name = "Squash"
+description = "Windows shrink into the taskbar (Plasma's default)."
+category = "look"
+choice = "minimize-animation"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "animation", effect = "squash" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "magiclampEnabled"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "squashEnabled"
+value = "true"

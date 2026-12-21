@@ -1,0 +1,115 @@
+# Desktop look presets (docs/14 §5.1): one option per choice group. Groups a preset leaves out
+# keep their current value. "andalus" is the reference PC exactly; "kde" is every group's stock
+# option (checked by a test); "keep" changes nothing.
+
+[[preset]]
+id = "andalus"
+name = "Andalus"
+description = "Exactly the Andalus reference PC: Inter, Klassy Windows 11 buttons, Darkly, colours from the wallpaper, Andalus icons, Bibata."
+order = 1
+picks = [
+  "look-font-inter",
+  "look-font-size-10",
+  "look-mono-jetbrains",
+  "look-arabic-naskh",
+  "look-buttons-windows",
+  "look-deco-klassy",
+  "look-klassy-win11",
+  "look-titlebar-normal",
+  "look-style-darkly",
+  "look-plasma-darkly",
+  "look-colors-materialyou",
+  "look-icons-andalus",
+  "look-cursor-bibata-classic",
+  "look-cursor-size-24",
+  "look-gtk-adw-dark",
+  "look-term-glass",
+  "look-term-comfortable",
+  "look-effects-andalus",
+  "look-minimize-magiclamp",
+]
+
+[[preset]]
+id = "windows"
+name = "Windows-like"
+description = "Windows button order, Breeze dark, Papirus icons, Bibata pointer and Inter; repository packages only, nothing from the AUR."
+order = 2
+repo_only = true
+picks = [
+  "look-font-inter",
+  "look-font-size-10",
+  "look-mono-cascadia",
+  "look-arabic-noto-sans",
+  "look-buttons-windows",
+  "look-deco-breeze",
+  "look-style-breeze",
+  "look-plasma-breeze-dark",
+  "look-colors-breeze-dark",
+  "look-icons-papirus",
+  "look-cursor-bibata-classic",
+  "look-cursor-size-24",
+  "look-gtk-adw-dark",
+  "look-effects-plasma",
+  "look-minimize-squash",
+]
+
+[[preset]]
+id = "macos"
+name = "macOS-like"
+description = "Coloured circle buttons on the left, WhiteSur icons and pointer, translucent Darkly."
+order = 3
+picks = [
+  "look-font-inter",
+  "look-font-size-10",
+  "look-mono-jetbrains",
+  "look-arabic-ibm-plex",
+  "look-buttons-macos",
+  "look-deco-klassy",
+  "look-klassy-circles",
+  "look-titlebar-normal",
+  "look-style-darkly",
+  "look-plasma-darkly",
+  "look-colors-breeze-dark",
+  "look-icons-whitesur",
+  "look-cursor-whitesur",
+  "look-cursor-size-24",
+  "look-gtk-adw-dark",
+  "look-term-glass",
+  "look-term-comfortable",
+  "look-effects-andalus",
+  "look-minimize-magiclamp",
+]
+
+[[preset]]
+id = "kde"
+name = "KDE defaults"
+description = "Plasma's own look: Breeze everywhere, Noto Sans, Hack. The way back after trying another look."
+order = 4
+picks = [
+  "look-font-noto",
+  "look-font-size-10",
+  "look-mono-hack",
+  "look-arabic-noto-sans",
+  "look-buttons-kde",
+  "look-deco-breeze",
+  "look-klassy-pills",
+  "look-titlebar-compact",
+  "look-style-breeze",
+  "look-plasma-default",
+  "look-colors-breeze-light",
+  "look-icons-breeze",
+  "look-cursor-breeze",
+  "look-cursor-size-24",
+  "look-gtk-breeze",
+  "look-term-solid",
+  "look-term-tight",
+  "look-effects-plasma",
+  "look-minimize-squash",
+]
+
+[[preset]]
+id = "keep"
+name = "Keep current"
+description = "Change nothing in the look."
+order = 5
+picks = []
