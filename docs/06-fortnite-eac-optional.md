@@ -51,6 +51,34 @@ Mode), boot CachyOS, re-run that command. Check: `sudo sbctl list-enrolled-keys`
 `CachyOS EAC CA` in db. Never sign the EAC kernel or the CachyOS-signed systemd-boot with sbctl
 (`eac-status` would report "has 2 signatures").
 
+## Removing it again (tested with Limine)
+The wiki has no uninstall section. What worked in the test VM (Limine, Secure Boot on), run in the
+normal boot:
+1. `sudo efibootmgr -b <NNNN> -B` — the "CachyOS EAC" firmware entry (`efibootmgr | grep "CachyOS EAC"`).
+2. `sudo pacman -Rns linux-cachyos-eac systemd-boot-cachyos-signed` (plus any
+   `linux-cachyos-eac-*` module packages, and `cachyos-eac-grub-hook` with GRUB). Limine's hook
+   removes the kernel's copy on the ESP and its menu entry.
+3. `sudo rm -rf /boot/EFI/cachyos-eac /boot/loader/entries/cachyos-eac.conf /boot/loader/loader.conf
+   /usr/local/share/applications/cachyos-eac-boot.desktop` (ESP at /boot). With systemd-boot as
+   the main boot manager only `loader/entries/cachyos-eac.conf` and the menu entry go.
+The keys stay enrolled (harmless; the normal boot is signed and Microsoft's keys are in db), so
+the system keeps starting with Secure Boot on. Running `eac-setup` again afterwards sets it all up
+again ("CachyOS EAC CA is already enrolled"). The GRUB and systemd-boot variants were not tested.
+
+## How the Andalus Center guide was tested (2026-12-21)
+QEMU/KVM, OVMF with Secure Boot (`OVMF_CODE.secboot.4m.fd`, empty keys = Setup Mode), an emulated
+Intel IOMMU (DMAR table), CachyOS with Limine, on a throw-away overlay of the test disk. No TPM
+could be emulated (no swtpm), so `eac-setup` stops at "No TPM 2.0 found" as it should, and the
+rest was run with that one check removed from a copy of the script. Verified independently: sbctl
+status / list-enrolled-keys (PK, KEK, db with Microsoft's keys and CachyOS EAC CA), efivars
+SecureBoot/SetupMode, efibootmgr (Boot0002 "CachyOS EAC" at the end of BootOrder), the packages,
+the files on the ESP, the signatures (sbverify), Secure Boot on after the firmware visit with the
+normal Limine boot still starting, `eac-setup boot` → kernel `*-cachyos-eac` with lockdown
+integrity, BPF LSM, sig_enforce, kexec disabled, `eac-status` all OK except the two TPM lines; a
+plain restart returns to Limine; removal as above. Windows could only be simulated (an MSR
+partition, a BitLocker header, a "Windows Boot Manager" entry) to test the detection; BitLocker
+asking for its key, Windows starting under the new keys and a real TPM were not tested.
+
 ## After BIOS updates / resets
 Firmware may drop the "CachyOS EAC" entry or reset keys → re-run `sudo eac-setup` (keys stay in
 `/var/lib/sbctl`; back that directory up to external storage — it is a secret, never commit it).

@@ -262,14 +262,33 @@ Fortnite's Linux beta needs Easy Anti-Cheat v2, which only runs in a locked-down
 Boot, TPM 2.0, IOMMU). CachyOS ships it as the EAC environment, set up by `eac-setup` from
 cachyos-settings (1.4.4 or newer). The guide (control center, or the link on Gaming):
 
-- reads, without a password, what this PC has: UEFI, Secure Boot and Setup Mode, TPM 2.0, IOMMU,
-  whether the CachyOS EAC key is trusted, the cachyos-settings version, the EAC boot entry,
-  NVIDIA and other DKMS modules, Windows (BitLocker) and LUKS;
-- walks through eight steps: before you start, firmware settings (TPM, IOMMU, Setup Mode), run
-  `eac-setup`, firmware settings (Secure Boot on), install the Epic Games Launcher, start the EAC
-  environment, check it with `eac-status`, back to your normal system;
+- asks first, then shows only what applies. **What do you want to play?** Fortnite (or another
+  game that asks for the EAC boot), or another game with Easy Anti-Cheat; the second answer needs
+  no setup (Proton in the normal system) and gets a short "how to play" instead of the steps.
+  **Is Windows also installed?** Pre-selected from what the PC shows (the "Windows Boot Manager"
+  firmware entry, Microsoft reserved or Windows recovery partitions, a BitLocker partition), with
+  the reason under the answer. Only "yes" brings the BitLocker recovery-key notice, the check that
+  Microsoft's keys are enrolled, "start Windows once to check it" and the Windows way to play. The
+  answers are kept in `~/.config/andalus/eac.json` and can be changed at any time; until the first
+  answer only the first question shows (or "Fortnite" is pre-selected when part of the EAC setup is
+  already on the PC);
+- reads, without a password, what this PC has, and shows it inside each step: UEFI, Secure Boot and
+  Setup Mode, TPM 2.0, IOMMU, which keys are in the firmware's db (CachyOS EAC CA, sbctl's own
+  key, Microsoft's Windows CA), the boot manager that started the system (LoaderInfo, the
+  BootCurrent entry, else what is installed), the cachyos-settings version, the EAC kernel, the
+  "CachyOS EAC" firmware entry (with its number) or eac-setup's menu entry, NVIDIA and other DKMS
+  modules, LUKS and the Epic Games Launcher. The summary at the top names the next step;
+- steps: before you start, firmware settings (TPM, IOMMU, Setup Mode), run `eac-setup`, firmware
+  settings (Secure Boot on), install the Epic Games Launcher, start the EAC environment and check
+  it with `eac-status`, back to your normal system; then, when anything of it is installed, a
+  folded "Remove the EAC setup" with the commands for this PC (the entry number, the installed
+  packages, the ESP path);
 - shows each root command to copy into a terminal. Andalus Center never runs them itself. It can
-  restart into the firmware settings after asking.
+  restart into the firmware settings after asking (`systemctl reboot --firmware-setup`, allowed
+  for the user of the active session).
+
+For testing: `andalus-center --eac-state` prints what the guide reads (JSON);
+`ANDALUS_CENTER_EAC_STATE=<file>` renders the page from such a file.
 
 Background and the bootloader matrix: [docs/06](06-fortnite-eac-optional.md).
 
