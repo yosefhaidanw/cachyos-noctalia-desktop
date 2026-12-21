@@ -3,7 +3,8 @@
 Phase 2 of [the plan](10-andalus-platform-plan.md). The engine under the coming setup app is
 `crates/andalus-core`, and `apps/andalus` is its command line, `andalus`. Both only **read** the
 system: they work out what a profile would change and show it. Nothing is installed or changed.
-The restricted root helper that applies a plan is phase 3.
+Applying a plan (`andalus apply`, the root helper, undo) is phase 3: [docs/12](12-andalus-helper.md).
+Both ship in the `andalus-center` package.
 
 ```bash
 cargo build --release -p andalus          # from the repo root
@@ -29,11 +30,14 @@ Every `plan` run is saved in `~/.local/state/andalus/runs/<time>-plan.json` for 
 | Path | What |
 |---|---|
 | `catalog/apps.toml` | 156 apps in 24 categories, plus 4 presets (Essentials, Gamer, Creator, Andalus = the reference PC's apps + Free Download Manager; the old id `reference` still resolves). The schema is in the file's header |
-| `catalog/roles.toml` | the jobs an app can do (browser, terminal, file manager, text editor, image/video/music player, document viewer, office, archive manager, torrent, mail, system monitor) with their MIME types, plus the distribution apps the catalog does not list (Haruna, Cachy Browser, Plasma System Monitor, …) |
-| `catalog/apps-extra.toml` | 279 alternatives and community-popular suggestions (the "Show more" list; search also finds them) |
+| `catalog/roles.toml` | the 13 jobs an app can do (browser, terminal, file manager, text editor, image/video/music player, document viewer, office, archive manager, torrent client, mail, system monitor) with their MIME types, plus the distribution apps the catalog does not list (`[[preinstalled]]`: Haruna, Cachy Browser, Plasma System Monitor, KMail, GNOME's apps, …) |
+| `catalog/apps-extra.toml` | 278 alternatives and community-popular suggestions (the "Show more" list; search also finds them) |
 | `catalog/validate.py` | standalone checker for the catalog: pacman DB, `paru -Si`, Flathub. Run it in a scratch folder holding `catalog.toml` (apps.toml + apps-extra.toml concatenated), `installed.txt` (`pacman -Qq`), `archofficial.txt` (`pacman -Slq core extra multilib`) and `flathub.txt` (`flatpak remote-ls flathub --app --columns=application,name`) |
-| `tweaks/system.toml` | root tweaks: keyd, power profile, CachyOS services, firewall + LAN sharing, Bluetooth, LACT, Brave policy |
-| `tweaks/desktop.toml` | user tweaks: Darkly look, fonts, KWin effects, Klassy decorations (from `scripts/apply-kde-settings.sh`) |
+| `tweaks/system.toml` | the System page, by category: performance (power profile, CachyOS services), security (firewall + LAN sharing), devices (Bluetooth), maintenance (Hello autostart, orphans); plus `drivers` (its own page) |
+| `tweaks/gaming.toml` | NTSync, MangoHud layout, gamemode group, LACT |
+| `tweaks/browser.toml` | Brave: the managed policy (root) and the profile settings (user); shown on the Apps page |
+| `tweaks/desktop.toml` | the Andalus desktop and its single steps (tasks), keyd (Win key = search), and the typed KDE tweaks: Darkly look, fonts, KWin effects, Klassy decorations (from `scripts/apply-kde-settings.sh`) |
+| `i18n/ar/*.toml` | Arabic for all of the above (see [Translations](#translations)) |
 | `profiles/reference.toml` | the reference machine |
 | `bars/*.toml` | the taskbar presets (Andalus Studio, docs/09) |
 
@@ -51,6 +55,12 @@ helper only executes these types, with their arguments validated.
 | `power_profile` | `profile` | `powerprofilesctl get` |
 | `ufw_allow` | `ports` ("53317", "1714:1764"), `proto` (any/tcp/udp), `from` ("lan" = the network this PC is on now, or a CIDR), `comment`, `if_installed` (any of these packages / Flatpak ids, else nothing to do) | `/etc/ufw/user.rules` (world-readable); "any" also matches separate tcp + udp rules |
 | `drivers` | – | `chwd --list` / `--list-installed` in the C locale (chwd translates its tables); a device counts as served when any of its non-fallback profiles is installed; no chwd = unavailable ("CachyOS only") |
+| `ufw_enable` | – | `ENABLED=yes` in `/etc/ufw/ufw.conf` |
+| `group_add` | `group` | the user's groups (group database) |
+| `default_app` | `desktop`, `mime` | `xdg-mime query default` |
+| `remove_orphans` | – | `pacman -Qdtq`, without protected packages; cannot be undone |
+| `task` | `script` (in `data/tasks/`) | the task's own `--check` until it has run once (see *Tasks* below) |
+| `role_default` | made by the plan, not written in data | see step 4 of *How a plan is made* below |
 
 Other tweak fields:
 
@@ -105,6 +115,29 @@ tweaks = ["keyd-win-search"]
 [defaults]                     # several chosen apps of one role: which one is the default
 terminal = "kitty"
 ```
+
+### Translations
+
+English is the data itself and the templates in the code (`crates/andalus-core/src/l10n.rs`), so
+English output never depends on a file. Arabic lives in `data/i18n/ar/`; all files of a language
+are merged into one table keyed `kind.id.field`:
+
+| File | What |
+|---|---|
+| `catalog.toml` | categories, presets, profiles |
+| `apps.toml`, `apps-extra.toml` | app descriptions and notes |
+| `app-names.toml` | app names that describe rather than name a product (`WhatsApp (تطبيق ويب)`); brands stay as they are |
+| `roles.toml` | role names and the distribution apps of `roles.toml` |
+| `tweaks.toml` | tweak names, descriptions and notes |
+| `templates.toml` | the texts the engine generates: plan steps, checks, warnings, removal reasons, helper operations, apply and undo notes (`[template]`, by the key of `t!("key", "English", …)`; `{}` or `{1}`…`{9}` for arguments) |
+
+A missing translation falls back to English. Engine texts are `l10n::Text` values (a template key,
+the English template and typed arguments) rendered in the user's language by Andalus Center.
+Package names, paths and commands stay as they are and are isolated left-to-right inside Arabic
+text; right-to-left text that starts with a Latin word gets a right-to-left mark. The tests check
+that every Arabic file parses and names existing ids, that every template has one English and one
+Arabic text, and that Arabic covers all data (apps, categories, roles, tweaks, presets, profiles;
+distribution apps optional). The `andalus` command line prints English.
 
 ## How a plan is made (`plan::build`)
 
@@ -172,6 +205,8 @@ The machine-independent tests are `cargo test -p andalus-core` (they always read
 - a system that already matches gets an empty plan;
 - the pacman `desc` parser;
 - the private-network check used by `ufw_allow`.
+- the chwd table parser, with English and Arabic output;
+- the translations (see *Translations* above).
 
 ## Content (phase 4)
 
@@ -225,19 +260,29 @@ nothing. There was no session bus, and `pkill`/`systemctl`/`noctalia` were stubs
 - **`desktop.toml`**: the typed kconfig tweaks as before, plus:
   - **`andalus-desktop`**: the whole desktop. It installs the repo packages it needs (noctalia,
     ghostty, thunar, python-dbus, adw-gtk-theme, bibata, inter, JetBrains Mono Nerd, noto, fira
-    sans, git), then runs the tasks in order: dotfiles → noctalia → win11-icons → kde-settings →
+    sans, git, keyd), installs keyd's config (a bare Win tap opens search; a press held longer
+    than `overload_tap_timeout = 300` ms is not a tap), then runs the tasks in order: dotfiles → noctalia → win11-icons → kde-settings →
     icon-overrides → launcher-entries → default-apps → andalus-desktop → shortcuts →
     desktop-menu.
   - **`andalus-wallpapers`**: the 1.4 GB collection, kept separate on purpose.
   - The single steps, each on its own: `noctalia-shell`, `desktop-dotfiles`, `kde-settings`,
     `win11-icons`, `icon-overrides`, `windows-shortcuts`, `desktop-menu`, `launcher-cleanup`,
-    `default-apps`, `andalus-desktop-app`, `brave-user`.
+    `default-apps`, `andalus-desktop-app`, `keyd-win-search`. `andalus-desktop-app` needs the
+    `andalus-studio` package (or `scripts/install-andalus-desktop.sh`): the task stops with "it
+    comes with the andalus-studio package" when the app is missing.
+- **`browser.toml`**: `brave-debloat` (the policy file; HTTPS upgrades Standard, so plain-HTTP
+  pages such as a router's still open) and `brave-user` (the profile part), shown on the Apps page.
 - **`gaming.toml`**:
   - `ntsync` installs `ntsync-autoload`, from extra. On CachyOS, `cachyos-settings` already loads
     the module through `/usr/lib/modules-load.d/ntsync.conf`, so this tweak adds no `/etc` file.
   - `mangohud-config` (task).
-  - `gamemode-group` (`group_add`; gamemode's polkit rule trusts that group).
-- **`system.toml`**: `hello-autostart-off` (category cleanup).
+  - `gamemode-group` (`group_add`; gamemode's polkit rule trusts that group). `only_if =
+    ["no-ananicy"]`: CachyOS advises against GameMode together with ananicy-cpp.
+  - `gpu-control-lact` (moved here from system.toml).
+- **`system.toml`**: `hello-autostart-off` and `remove-orphans` (category maintenance).
+  `cachyos-services` enables ananicy-cpp and scx_loader and says plainly that scx_loader starts
+  no scheduler by itself: the scheduler is chosen in CachyOS Kernel Manager, and the System page
+  shows the running one read-only.
 
 ### Profiles
 
@@ -276,14 +321,10 @@ nothing. There was no session bus, and `pkill`/`systemctl`/`noctalia` were stubs
   could not be applied yet (Noctalia not running, Brave never started), the task exits 0 with a
   note, and only a changed task file brings it back.
 
-## Still to do in later phases
+## Still to do
 
-- **Phase 3:**
-  - `andalus-helper`, which executes a plan as root through pkexec with typed, validated actions.
-  - Snapshots before every apply.
-  - Writing the undo journal (`state::journal`).
-  - The catalog's `post_install_root` / `post_install_user` entries are still shell strings from
-    the research catalog. They become typed actions before the helper runs them, for example
-    `group_add` and `default_app`.
+- **Phase 3** is done ([docs/12](12-andalus-helper.md)): the helper, snapshots before every apply
+  and the undo journal. The catalog's old `post_install_root` / `post_install_user` shell strings
+  are gone; an app's extra steps are typed `setup` actions (the same types as tweaks).
 - **Phase 4:** done above, except that the tasks are not yet converted into typed actions (for
   example `kconfig` and `default_app`), and there are no migrations yet.

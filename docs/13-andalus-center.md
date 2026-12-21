@@ -1,24 +1,38 @@
 # 13 — Andalus Center: install and use
 
-Andalus Center sets up a fresh CachyOS (KDE Plasma edition), or another Arch system, in one go:
-drivers, apps, gaming, system settings and, if you want, the Andalus desktop (Noctalia, themes,
-Windows-style shortcuts, Andalus Studio with its layouts, taskbars and wallpapers).
+Andalus Center (مركز أندلس) sets up a fresh CachyOS (KDE Plasma edition), or another Arch system,
+in one go: drivers, apps, gaming, system settings and, if you want, the Andalus desktop (Noctalia,
+themes, Windows-style shortcuts, Andalus Studio with its layouts, taskbars and wallpapers).
 
 **Safety:**
 
 - It shows everything before it changes anything.
-- It asks for your password once per run.
+- It asks for your password once per run (paru asks again when there are AUR packages).
 - It takes a snapshot first.
 - It can undo the settings it changed.
 
 How it works inside: [docs/10](10-andalus-platform-plan.md) (the plan),
-[docs/11](11-andalus-core.md) (catalog, profiles, tweaks, plans) and
+[docs/11](11-andalus-core.md) (catalog, roles, profiles, tweaks, plans) and
 [docs/12](12-andalus-helper.md) (the root helper, apply, undo).
 
 ## Install
 
-You need a CachyOS or Arch system with internet, and the `base-devel` and `git` packages, which
-CachyOS has by default. The package is built from this repository on your PC:
+Andalus Center is the package `andalus-center`. The wallpaper, layout and taskbar app, **Andalus
+Studio**, is a separate package, `andalus-studio` ([docs/09](09-andalus-desktop.md)). The
+Andalus desktop needs it: install both if you want that desktop. Both come from one PKGBUILD,
+`packaging/arch/PKGBUILD` (pkgbase `andalus`).
+
+**From a release.** Download the package files from the
+[Releases](https://github.com/yosefhaidanw/cachyos-noctalia-desktop/releases) page, then:
+
+```bash
+sudo pacman -U andalus-center-*.pkg.tar.zst andalus-studio-*.pkg.tar.zst
+```
+
+Leave out `andalus-studio-*` if you only want the setup app.
+
+**From source.** You need internet and the `base-devel` and `git` packages, which CachyOS has by
+default:
 
 ```bash
 git clone https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
@@ -28,69 +42,161 @@ git clone https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
 cd cachyos-noctalia-desktop/packaging/arch && makepkg -si
 ```
 
-`makepkg` builds the package (a few minutes: it compiles the Rust code) and runs its tests. Then it
-asks for your password to install it. The package installs:
+`makepkg` builds both packages (a few minutes: it compiles the Rust code) and runs the tests.
+Then it asks for your password and installs both. For one package only, run `makepkg -s` and
+then `sudo pacman -U andalus-center-*.pkg.tar.zst`. The PKGBUILD builds what is on GitHub; for
+your local clone, put `ANDALUS_SRC="git+file:///path/to/the/clone"` before `makepkg`.
+
+`andalus-center` installs:
 
 | Path | What |
 |---|---|
-| `/usr/bin/andalus-center` | the app |
+| `/usr/bin/andalus-center` | the app (app id `org.andalus.Center`) |
 | `/usr/bin/andalus` | the same engine on the command line |
-| `/usr/bin/andalus-desktop` | the wallpaper, layout and taskbar switcher |
 | `/usr/lib/andalus/andalus-helper` | the only part that runs as root |
-| `/usr/share/andalus/` | the catalog, tweaks, profiles and desktop files (read-only) |
-| `/usr/share/polkit-1/actions/` | the polkit rule for the password prompt |
+| `/usr/share/andalus/` | the catalog, tweaks, profiles, Arabic texts and desktop files (read-only) |
+| `/usr/share/polkit-1/actions/org.andalus.center.policy` | the polkit action `org.andalus.center.apply` (the password prompt) |
 
-To update later, run `git pull` in the clone, then `makepkg -si` again in `packaging/arch`. To
-remove the package: `sudo pacman -R andalus-center`. The changes it made stay; undo them first if
-you want them gone.
+It depends on `ttf-ibm-plex`: the interface uses IBM Plex Sans and Plex Sans Arabic for all text,
+whatever the desktop font is, IBM Plex Serif for English page titles and IBM Plex Mono for commands
+and logs. `paru`, `flatpak`, `snapper`, `ufw`, `power-profiles-daemon`, `noctalia-shell` and
+`andalus-studio` are optional; a plan adds paru and flatpak itself when it needs them.
+
+To update later: install the newer release files the same way, or `git pull` in the clone and
+`makepkg -si` again in `packaging/arch`. To remove it: `sudo pacman -R andalus-center`. The
+changes it made stay; undo them first if you want them gone.
+
+### Upgrade from 0.5
+
+Up to 0.5, the setup app was called "Andalus Studio" and came as the package `andalus-studio`
+(release v0.5.0), which also contained the wallpaper app. From 0.6:
+
+| 0.5 | 0.6 |
+|---|---|
+| package `andalus-studio`: setup app + wallpaper app | package `andalus-center`: the setup app, `andalus`, the helper |
+| | package `andalus-studio`: only the wallpaper app (Andalus Studio) |
+
+`andalus-center` conflicts with `andalus-studio` older than 0.6, so install both new packages in
+one command:
+
+```bash
+sudo pacman -U andalus-center-*.pkg.tar.zst andalus-studio-*.pkg.tar.zst
+```
+
+From source, `git pull` and `makepkg -si` do the same. Installing only the new `andalus-center`
+makes pacman offer to remove the old `andalus-studio`, which takes the wallpaper app with it until
+you install the new `andalus-studio`.
+
+Your settings (`~/.config/andalus/`) and your run history with its undo journal
+(`~/.local/state/andalus/`) stay where they were. If the Desktop page lists **Andalus Studio
+app** as not applied, apply it once: the desktop then uses the package's launchers, user unit and
+layouts, and the copies an earlier run put in your home folder are removed (backed up).
 
 ## Use
 
 Open **Andalus Center** from the app launcher (or run `andalus-center`). The setup wizard:
 
-1. **Welcome** — English or Arabic (the Arabic interface is right-to-left). Nothing changes yet.
+1. **Welcome** — English or Arabic (the Arabic interface is right-to-left, and every app, category,
+   setting and plan step has an Arabic text). Nothing changes yet.
 2. **Check** — internet, disk space, pacman lock, snapshots, GPU and its driver profile.
 3. **Drivers** — CachyOS's `chwd` picks the driver profile for your GPU, as CachyOS Hello does.
-4. **Gaming** — the Gamer app set (Steam, Proton tools, Lutris, Heroic, MangoHud, …), gaming
-   tweaks, and the Steam launch option recommended for every game (copy button):
+   The system is updated first (`pacman -Syu`), also when drivers are the only change. Without
+   chwd (plain Arch) the page says "Drivers: CachyOS only" and the drivers stay as they are.
+4. **Gaming** — the Gamer app set (Steam, Proton tools, Lutris, Heroic, MangoHud, …) and gaming
+   settings (NTSync, MangoHud layout, LACT, the gamemode group; the gamemode group only while
+   ananicy-cpp is off, as CachyOS advises). The Steam launch option recommended for every game
+   (copy button):
    `WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b" PROTON_LOCAL_SHADER_CACHE=1 game-performance mangohud %command%`
    (mod/loader DLLs from the game folder and no Steam-overlay DLL, a shader cache per game,
-   CachyOS's `game-performance` wrapper from cachyos-settings — leave it out on plain Arch — and
-   the MangoHud overlay).
-5. **Apps** — the catalog by category, with presets (Essentials, Gamer, Creator) and **Default
-   apps**: every app has a job (role: browser, terminal, file manager, …, `data/catalog/roles.toml`).
-   The app you choose becomes the default for its job, and the other installed apps of that job
-   (Konsole when you choose Ghostty, also the distribution's own apps the catalog does not list)
-   appear right away, checked: checked = removed, unchecked = stays installed, no longer the
-   default. Several chosen apps of one job: pick the default. The control center's Apps page does
-   the same for the apps it installs.
+   CachyOS's `game-performance` wrapper from cachyos-settings, and the MangoHud overlay). When
+   `game-performance` is missing (plain Arch) the page says so: leave it out of the line. A link
+   opens the [Fortnite / Easy Anti-Cheat guide](#fortnite-and-easy-anti-cheat).
+5. **Apps** — the catalog by category, with presets (Essentials, Gamer, Creator) and **default
+   apps**: every app has a job (role: browser, terminal, file manager, …,
+   `data/catalog/roles.toml`). The app you choose becomes the default for its job, and the other
+   installed apps of that job (Konsole when you choose Ghostty, also the distribution's own apps
+   the catalog does not list) appear right away, checked: checked = removed, unchecked = stays
+   installed, no longer the default. Several chosen apps of one job: pick the default. Brave's
+   settings (the hardening policy, with HTTPS upgrades set to Standard so a router's HTTP page
+   still opens, and the profile settings) are on this page, under the browser.
+6. **System** — four sections: **Power & Performance** (performance power profile on desktop PCs,
+   ananicy-cpp and scx_loader; a read-only row shows the CPU scheduler, which you choose in
+   CachyOS Kernel Manager), **Security & Network** (firewall on; LocalSend and KDE Connect
+   reachable from your local network only, and only when installed), **Devices** (Bluetooth, when
+   there is an adapter) and **Startup & Maintenance** (CachyOS Hello's autostart, orphan
+   removal, marked "Cannot be undone"). Each item shows a badge for what it touches, what is
+   already in place is marked, and what cannot apply here says why.
+7. **Desktop** — the Andalus desktop, optional, or its single parts (Noctalia, KDE settings,
+   icons, shortcuts, the Win-key search with keyd, Andalus Studio, the wallpaper collection, …).
+8. **Review** — the full plan: packages to add and remove, default apps, files, services,
+   settings, and whether a password is needed.
+9. **Apply** — see below.
+10. **Done** — the run id for undo, any failed steps by name, the time taken, and a profile
+    export.
 
-**Andalus** — the Apps, Gaming, System and Desktop pages start with one "Andalus" switch that sets
-that part up like the Andalus reference PC: its apps plus Free Download Manager, its gaming apps
-and settings, its system settings, the full Andalus desktop. `andalus-center --preset andalus` turns it
-on everywhere.
-6. **System** — performance, Win-key search, firewall with LAN sharing, Brave hardening, … Each
-   item shows a badge for what it touches, and what is already in place is marked.
-7. **Desktop** — the Andalus desktop, optional.
-8. **Review** — the full plan: packages to add and remove, files, services, settings, and whether
-   a password is needed.
-9. **Apply** — every step as it runs. When one fails, the others continue.
-10. **Done** — the run id for undo, and a profile export.
+**Andalus presets.** The Apps, Gaming, System and Desktop pages start with one "Andalus" switch
+that sets that part up like the Andalus reference PC: its apps plus Free Download Manager (Apps),
+its gaming apps and settings (Gaming), its system settings (System), the full Andalus desktop
+(Desktop). The switch shows on when everything it stands for is chosen or already done.
+`andalus-center --preset andalus` turns it on everywhere.
 
-**Packages from the AUR** (for example, some themes) are built by `paru` in a terminal window, so
-you can read their build files before they install.
+### The Apply page
+
+- At the top: step *n* of *m*, the percentage, the time taken so far and a rough time left.
+- A strip of phases: Snapshot, System update, Packages, AUR, Settings, Desktop.
+- Every step, grouped by phase, with its state and how long it took.
+- When a step fails, the others continue; the failures are named under the overview and on Done.
+
+**Packages from the AUR** (some themes, for example) are built by `paru` in a terminal window,
+so you can read their build files before they install. The Review and Apply pages explain what
+to press there, and so does the top of the terminal:
+
+| paru shows | Do |
+|---|---|
+| a question ending in `[Y/n]` | press Enter (the capital letter is the default) |
+| a password prompt | type it and press Enter; nothing appears while you type. Asked once, before the build |
+| a number choice between variants of a package | press Enter for the default |
+| the build files (PKGBUILD) in a viewer | read them if you like, then press `q` |
+
+Andalus Center runs `paru -S --needed --noprovides --sudoloop`: `--noprovides` because it names
+exact packages, so paru does not ask which provider to use; `--sudoloop` so the password is asked
+once, early, and not again after a long build. The window closes by itself when paru is done.
+
+### The control center
 
 After the first run, the same window is a **control center**:
 
 | Section | What it does |
 |---|---|
-| Dashboard | system summary |
-| Apps | install or remove apps |
+| Dashboard | this PC at a glance, and the profile you applied last compared with the PC now |
+| Apps | install or remove apps, with the same default-app handling as the wizard |
 | Tweaks | apply single settings |
-| History | past runs, and **Undo** for each |
-| Profiles | export this PC's choices as a file (a save dialog that starts in ~/Documents, then "Open folder"); import a file from another PC to reproduce it |
+| History | past runs, each change with its value from before, and **Undo** for each run |
+| Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here |
+| Fortnite & anti-cheat | the Easy Anti-Cheat guide below |
 
-**From the terminal:**
+A profile is one small TOML file: the catalog apps, the default app for each job and the
+settings already applied. Copy it to another PC (USB stick, cloud, LocalSend) and open it there
+under Profiles → Import a profile. The window menu can start the setup wizard again.
+
+### Fortnite and Easy Anti-Cheat
+
+Fortnite's Linux beta needs Easy Anti-Cheat v2, which only runs in a locked-down boot (Secure
+Boot, TPM 2.0, IOMMU). CachyOS ships it as the EAC environment, set up by `eac-setup` from
+cachyos-settings (1.4.4 or newer). The guide (control center, or the link on Gaming):
+
+- reads, without a password, what this PC has: UEFI, Secure Boot and Setup Mode, TPM 2.0, IOMMU,
+  whether the CachyOS EAC key is trusted, the cachyos-settings version, the EAC boot entry,
+  NVIDIA and other DKMS modules, Windows (BitLocker) and LUKS;
+- walks through eight steps: before you start, firmware settings (TPM, IOMMU, Setup Mode), run
+  `eac-setup`, firmware settings (Secure Boot on), install the Epic Games Launcher, start the EAC
+  environment, check it with `eac-status`, back to your normal system;
+- shows each root command to copy into a terminal. Andalus Center never runs them itself. It can
+  restart into the firmware settings after asking.
+
+Background and the bootloader matrix: [docs/06](06-fortnite-eac-optional.md).
+
+### From the terminal
 
 ```bash
 andalus plan andalus          # what the full Andalus profile would change here (changes nothing)
@@ -104,13 +210,21 @@ andalus apply andalus         # do it (asks first)
 andalus undo                  # put back what the last run changed
 ```
 
+`andalus-center --page <name> --lang en|ar` opens a page directly; `andalus-center --help` lists
+the pages and the test switches.
+
 ## Notes
 
 - **Back up before a big change.** A snapper snapshot is taken before each run (when snapper is
   set up, as on CachyOS), but a snapshot is not a backup.
 - **Undo:**
   - Installed packages are not removed by undo. They are listed, so you can remove them yourself.
+  - Removed packages (orphans, replaced apps) are listed with the `pacman -S` line that reinstalls
+    them.
+  - Driver profiles stay installed; `chwd -r <profile>` removes one.
   - Group membership is not undone either.
+  - The firewall is turned off again if it was off before that run.
+  - Default apps are put back.
   - Desktop tasks keep their own backups in `~/Backups/andalus-*`.
 - **After applying the Andalus desktop**, log out and in once.
 - **For testers:** run `andalus plan <profile>` first and send the output along with any problem.

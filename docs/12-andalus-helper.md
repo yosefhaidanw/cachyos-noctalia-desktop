@@ -71,7 +71,7 @@ cannot pick arbitrary ones.
 | removals | never a protected package: base, glibc, systemd, pacman, sudo, kernels (`linux*`), firmware, bootloaders, NVIDIA drivers, microcode, snapper, NetworkManager, Plasma/KWin, chwd, mesa, lvm2/mdadm/cryptsetup/zfs, dbus, pam, … As root, the whole set `pacman -Rs` would take is checked first, because dependencies leave with it |
 | Flatpak ids | reverse-DNS with three or more parts; installed from Flathub only |
 | units | known suffix (`.service`, `.timer`, …), safe characters, **named in the data**; masking only where the data masks (so no `debug-shell.service`, no masking dbus or the display manager) |
-| files | named as *tweak id + action number*. The helper looks both up in its own root-owned data (`/usr/share/andalus`), so the content and the target never come from the caller. The target must be in an allow-listed `/etc` directory (keyd, Brave policies, sysctl.d, modprobe.d, modules-load.d, udev rules, …). Symbolic links are not replaced. The source may not leave the data directory |
+| files | named as *tweak id + action number*. The helper looks both up in its own root-owned data (`/usr/share/andalus`), so the content and the target never come from the caller. The target must be inside an allow-listed directory (`WRITABLE` in job.rs): `/etc/keyd/`, `/etc/brave/policies/managed/`, `/etc/sysctl.d/`, `/etc/modprobe.d/`, `/etc/modules-load.d/`, `/etc/udev/rules.d/`, `/etc/environment.d/`, `/etc/security/limits.d/`, `/etc/systemd/journald.conf.d/`, `/etc/systemd/zram-generator.conf.d/`, `/etc/ufw/applications.d/`, `/etc/xdg/autostart/`, `/etc/skel/`; absolute, normalised, never the directory itself; mode four octal digits, not world-writable, no setuid. Symbolic links are not replaced. The source may not leave the data directory |
 | firewall | only private networks (10/8, 172.16/12, 192.168/16); only port/protocol pairs named in the data (LocalSend, KDE Connect) |
 | groups | allow-list (gamemode, docker, libvirt, vboxusers, …; never wheel/root/sudo) and named in the data; the user is the one pkexec reports (`PKEXEC_UID`), not a name in the job |
 | restores | only files the helper itself wrote in that run (a manifest in the backup directory), only if unchanged since; with the original mode |
@@ -116,11 +116,12 @@ lock, the full data-tree check, and catalog id/name checks on the user side.
    5. Flatpak;
    6. drivers;
    7. root tweak actions.
-2. **AUR:** `paru -S --needed …`, interactive, so its prompts and the PKGBUILD review stay with
-   the user.
+2. **AUR:** `paru -S --needed --noprovides --sudoloop …` in a terminal window, interactive, so
+   its prompts and the PKGBUILD review stay with the user (`--noprovides`: the exact packages are
+   named; `--sudoloop`: one sudo prompt, before the build). Andalus Center waits for it.
 3. **Web apps:** a launcher that opens the URL in Brave as an app.
-4. **User settings:** KDE keys (`kwriteconfig6`), user units, files in `~`, default apps, desktop
-   tasks.
+4. **User settings:** KDE keys (`kwriteconfig6`), user units, files in `~`, default apps (role
+   defaults: MIME types and kdeglobals browser / terminal), desktop tasks.
 
 ## Undo
 
@@ -158,11 +159,16 @@ The snapper snapshot taken before every run covers all of it.
 
 ## Package (packaging/)
 
-`packaging/arch/PKGBUILD` builds `andalus`, `andalus-helper` and `andalus-desktop`. It installs:
+`packaging/arch/PKGBUILD` (pkgbase `andalus`, version 0.6.0) builds `andalus`, `andalus-helper`,
+`andalus-center` and `andalus-desktop` once, runs the core and Andalus Center tests in `check()`,
+and splits the result into two packages:
 
-- the helper to `/usr/lib/andalus/`;
-- the data to `/usr/share/andalus/` (root-owned, read-only);
-- the polkit policy.
+| Package | Contents |
+|---|---|
+| `andalus-center` | `/usr/bin/andalus-center`, `/usr/bin/andalus`, the helper in `/usr/lib/andalus/`, the data in `/usr/share/andalus/` (root-owned, read-only: catalog, tweaks, profiles, `i18n`, bars, wallpapers list, tasks, the files tweaks install, the dotfiles and icons the tasks read), the polkit policy `org.andalus.center.policy`, the launcher `org.andalus.Center.desktop` and icons. Conflicts with `andalus-studio` < 0.6, which was the setup app |
+| `andalus-studio` | Andalus Studio alone (docs/09): `/usr/bin/andalus-desktop`, launchers, the user unit, `/usr/share/andalus-studio/` (layouts and preview layers), the Smooch font and its fontconfig rule. It needs nothing from `andalus-center` |
+
+The helper never removes either package: both are in its protected list.
 
 From a local checkout:
 
@@ -180,5 +186,5 @@ Verified on 2026-12-21:
 - the extracted package's binaries and data give the same results as the repository;
 - `andalus plan reference` is empty, all tweaks show as applied, and the catalog is OK.
 
-**Still open:** an install through the helper as root. That needs root, which is not available on
-this PC outside an approved session. The VM test of phase 6 covers it.
+An install through the helper as root was tested in the phase 6 VM (a fresh CachyOS: install,
+apply, undo; release notes of v0.5.0). It is not run on the reference PC.
