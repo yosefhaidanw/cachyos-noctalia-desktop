@@ -49,6 +49,7 @@ pub fn last_profile() -> Option<Profile> {
     if let Ok(cat) = andalus_core::catalog::Catalog::load() {
         tidy(&mut prof, &cat);
     }
+    rename_legacy(&mut prof);
     Some(prof)
 }
 
@@ -118,10 +119,26 @@ pub fn merge(cur: Option<Profile>, p: &Profile, replace: bool, cat: &andalus_cor
         cur.defaults.extend(p.defaults.iter().map(|(r, a)| (r.clone(), a.clone())));
     }
     tidy(&mut cur, cat);
+    rename_legacy(&mut cur);
     if cur.name.is_empty() {
         cur.name = "Andalus Center".into();
     }
     cur
+}
+
+/// The app was called Andalus Studio, then Andalus Hub: a remembered profile that still has an old
+/// default name (or description) gets the current one. A name the user gave it stays.
+fn rename_legacy(cur: &mut Profile) {
+    for old in ["Andalus Studio", "Andalus Hub"] {
+        if cur.name == format!("{old} setup") {
+            cur.name = "Andalus Center setup".into();
+        } else if cur.name == old {
+            cur.name = "Andalus Center".into();
+        }
+        if cur.description == format!("Made with the {old} setup wizard") {
+            cur.description = "Made with the Andalus Center setup wizard".into();
+        }
+    }
 }
 
 /// What the profile selects is never also in its `remove` list (an app installed again after a
@@ -167,6 +184,20 @@ apps = ["ark", "vlc"]
 
     fn base() -> Profile {
         Profile { name: "Andalus Center setup".into(), presets: vec!["essentials".into()], replace_defaults: true, ..Default::default() }
+    }
+
+    #[test]
+    fn an_old_default_name_becomes_andalus_center_setup() {
+        let cat = Catalog::parse(CAT).unwrap();
+        let old = Profile { name: "Andalus Studio setup".into(), description: "Made with the Andalus Studio setup wizard".into(), ..base() };
+        let m = merge(Some(old), &Profile { apps: vec!["ark".into()], ..Default::default() }, false, &cat);
+        assert_eq!(m.name, "Andalus Center setup");
+        assert_eq!(m.description, "Made with the Andalus Center setup wizard");
+        let hub = Profile { name: "Andalus Hub setup".into(), ..base() };
+        assert_eq!(merge(Some(hub), &Profile::default(), false, &cat).name, "Andalus Center setup");
+        // a name of the user's own stays
+        let mine = Profile { name: "My PC".into(), ..base() };
+        assert_eq!(merge(Some(mine), &Profile::default(), false, &cat).name, "My PC");
     }
 
     #[test]
