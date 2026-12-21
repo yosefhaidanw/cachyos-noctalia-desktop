@@ -1,11 +1,10 @@
 //! Everything the GUI needs from andalus-core, computed off the UI thread: the probed system, the
 //! catalog, the tweaks with their current state, preflight checks and plans.
 use andalus_core::catalog::Catalog;
-use andalus_core::l10n::Text;
 use andalus_core::plan::{self, Plan};
 use andalus_core::profile::Profile;
 use andalus_core::system::{have, output, System};
-use andalus_core::tweaks::{self, Check, Tweak};
+use andalus_core::tweaks::{self, Tweak};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,19 +14,8 @@ pub async fn bg<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T 
     gtk::gio::spawn_blocking(f).await.unwrap_or_else(|_| panic!("worker thread panicked"))
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum TState {
-    /// every action already in the wanted state
-    Applied,
-    /// these changes are needed
-    Needed(Vec<Text>),
-    /// some checks cannot be made without root
-    Unknown(Vec<Text>),
-    /// needs these packages first
-    NotApplicable(Vec<String>),
-    /// this hardware cannot do it (e.g. no "performance" power profile)
-    Unavailable(Vec<Text>),
-}
+/// A tweak's state (shared with the CLI: `Tweak::state`).
+pub use andalus_core::tweaks::TweakState as TState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
@@ -131,34 +119,7 @@ impl Ctx {
 }
 
 pub fn tweak_state(t: &Tweak, sys: &System) -> TState {
-    if !t.applicable(sys, &BTreeSet::new()) {
-        return TState::NotApplicable(t.when_installed.iter().filter(|p| !sys.installed(p)).cloned().collect());
-    }
-    match t.precheck(sys) {
-        Some(Check::Unavailable(why)) => return TState::Unavailable(vec![why]),
-        Some(_) => return TState::Applied,
-        None => {}
-    }
-    let mut needed = vec![];
-    let mut unknown = vec![];
-    let mut unavailable = vec![];
-    for a in &t.actions {
-        match a.check(sys) {
-            Check::Ok => {}
-            Check::Needed(d) => needed.push(d),
-            Check::Unknown(d) => unknown.push(d),
-            Check::Unavailable(d) => unavailable.push(d),
-        }
-    }
-    if !needed.is_empty() {
-        TState::Needed(needed)
-    } else if !unknown.is_empty() {
-        TState::Unknown(unknown)
-    } else if !unavailable.is_empty() {
-        TState::Unavailable(unavailable)
-    } else {
-        TState::Applied
-    }
+    t.state(sys)
 }
 
 fn hardware(sys: &System) -> Hardware {

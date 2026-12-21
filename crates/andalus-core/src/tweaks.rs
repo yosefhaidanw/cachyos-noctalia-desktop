@@ -147,6 +147,22 @@ pub struct Tweak {
     pub actions: Vec<Action>,
 }
 
+/// A whole tweak's state on this PC (`Tweak::state`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum TweakState {
+    /// every action already in the wanted state (or a `done_if` holds)
+    Applied,
+    /// these changes are needed
+    Needed(Vec<Text>),
+    /// some checks cannot be made without root
+    Unknown(Vec<Text>),
+    /// needs these packages first (`when_installed`)
+    NotApplicable(Vec<String>),
+    /// this PC cannot do it (an `only_if` fails, e.g. no "performance" power profile)
+    Unavailable(Vec<Text>),
+}
+
+/// The result of one action's check.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "status", content = "detail", rename_all = "snake_case")]
 pub enum Check {
@@ -747,6 +763,38 @@ impl Tweak {
         None
     }
 
+    /// The tweak's state on this PC, the same for Andalus Center and the `andalus` CLI: packages
+    /// it needs (`when_installed`), then its own conditions (`only_if`, `done_if`), then every
+    /// action's check.
+    pub fn state(&self, sys: &System) -> TweakState {
+        if !self.applicable(sys, &std::collections::BTreeSet::new()) {
+            return TweakState::NotApplicable(self.when_installed.iter().filter(|p| !sys.installed(p)).cloned().collect());
+        }
+        match self.precheck(sys) {
+            Some(Check::Unavailable(why)) => return TweakState::Unavailable(vec![why]),
+            Some(_) => return TweakState::Applied,
+            None => {}
+        }
+        let (mut needed, mut unknown, mut unavailable) = (vec![], vec![], vec![]);
+        for a in &self.actions {
+            match a.check(sys) {
+                Check::Ok => {}
+                Check::Needed(d) => needed.push(d),
+                Check::Unknown(d) => unknown.push(d),
+                Check::Unavailable(d) => unavailable.push(d),
+            }
+        }
+        if !needed.is_empty() {
+            TweakState::Needed(needed)
+        } else if !unknown.is_empty() {
+            TweakState::Unknown(unknown)
+        } else if !unavailable.is_empty() {
+            TweakState::Unavailable(unavailable)
+        } else {
+            TweakState::Applied
+        }
+    }
+
     /// Does this tweak already do everything `other` does (a bundle and one of its single steps)?
     /// Package actions count by name: `other`'s packages must all be among this tweak's.
     pub fn includes(&self, other: &Tweak) -> bool {
@@ -920,6 +968,20 @@ mod condition_tests {
         assert_eq!(t.precheck(&sys), None, "ananicy-cpp off: check the actions");
         sys.services.insert("ananicy-cpp.service".into());
         assert!(matches!(t.precheck(&sys), Some(Check::Unavailable(_))));
+    }
+
+    #[test]
+    fn the_state_honours_only_if_and_done_if() {
+        // a package that is not installed: Needed, unless a condition says otherwise
+        let tw = |extra: &str| -> Tweak {
+            toml::from_str(&format!("id = \"x\"\nname = \"X\"\ndescription = \"d\"\ncategory = \"c\"\n{extra}\n[[action]]\ntype = \"packages\"\ninstall = [\"zzz-not-there\"]\n")).unwrap()
+        };
+        let mut sys = System::default();
+        assert!(matches!(tw("").state(&sys), TweakState::Needed(_)));
+        assert_eq!(tw("done_if = [\"no-ananicy\"]").state(&sys), TweakState::Applied);
+        sys.services.insert("ananicy-cpp.service".into());
+        assert!(matches!(tw("only_if = [\"no-ananicy\"]").state(&sys), TweakState::Unavailable(_)));
+        assert!(matches!(tw("when_installed = [\"steam\"]").state(&sys), TweakState::NotApplicable(p) if p == ["steam"]));
     }
 
     #[test]

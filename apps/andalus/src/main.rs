@@ -18,7 +18,7 @@ use andalus_core::system::output;
 use andalus_core::plan::{self, installed_via};
 use andalus_core::profile::Profile;
 use andalus_core::system::System;
-use andalus_core::tweaks::{self, Check};
+use andalus_core::tweaks::{self, Check, TweakState};
 use std::process::ExitCode;
 
 fn help() -> String {
@@ -114,24 +114,18 @@ fn presets() -> Result<(), String> {
 fn tweaks_cmd() -> Result<(), String> {
     let ts = tweaks::load()?;
     let s = System::probe();
-    let none = Default::default();
     for t in &ts {
-        let state = if !t.applicable(&s, &none) {
-            "n/a".to_string()
-        } else {
-            let checks: Vec<Check> = t.actions.iter().map(|a| a.check(&s)).collect();
-            if checks.iter().all(|c| *c == Check::Ok) {
-                "✓".into()
-            } else if checks.iter().any(|c| matches!(c, Check::Needed(_))) {
-                "·".into()
-            } else {
-                "?".into()
-            }
+        // the same evaluation as Andalus Center (only_if, done_if, then the actions)
+        let state = match t.state(&s) {
+            TweakState::Applied => "✓",
+            TweakState::Needed(_) => "·",
+            TweakState::Unknown(_) => "?",
+            TweakState::NotApplicable(_) | TweakState::Unavailable(_) => "n/a",
         };
         let root = if t.needs_root() { "root" } else { "user" };
         println!("  {state:3} {:22} {:5} {:11} {}", t.id, root, t.category, t.name);
     }
-    println!("\n  ✓ applied   · not applied   ? cannot check without root   n/a needs a package");
+    println!("\n  ✓ applied   · not applied   ? cannot check without root   n/a needs a package, or not possible on this PC");
     Ok(())
 }
 
@@ -147,7 +141,7 @@ fn plan_cmd(args: &[String]) -> Result<(), String> {
     } else {
         print!("{p}");
     }
-    let _ = andalus_core::state::record_run("plan", &p);
+    // a dry run: no run record (only apply and undo write one)
     Ok(())
 }
 

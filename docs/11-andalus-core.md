@@ -19,11 +19,11 @@ target/release/andalus plan reference     # this PC against the reference profil
 | `andalus catalog [category\|text]` | the app catalog by category. `✓ repo/aur/flatpak/webapp` = installed here, `★` = recommended. A search also shows the "Show more" alternatives |
 | `andalus catalog check` | catalog consistency, plus every repo package name checked against the enabled repositories |
 | `andalus presets` | catalog presets and built-in profiles |
-| `andalus tweaks` | every tweak and its state: `✓` applied, `·` not applied, `?` cannot check without root, `n/a` its package is missing |
+| `andalus tweaks` | every tweak and its state, evaluated as in Andalus Center (`Tweak::state`: `when_installed`, then `only_if` / `done_if`, then the actions): `✓` applied, `·` not applied, `?` cannot check without root, `n/a` its package is missing or this PC cannot do it (an `only_if` fails) |
 | `andalus plan <profile> [--json]` | the dry run. `<profile>` = a TOML file, a profile id from `data/profiles`, or `preset:<id>` |
 | `andalus profile export` | this machine as a profile: the catalog apps it has and the tweaks already applied (with `replace_defaults = false`: importing it never removes the other PC's apps) |
 
-Every `plan` run is saved in `~/.local/state/andalus/runs/<time>-plan.json` for the History page.
+`plan` is a dry run and writes nothing. `apply` saves its run in `~/.local/state/andalus/runs/<time>-apply.json`.
 
 ## Data (`data/`)
 
