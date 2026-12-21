@@ -67,6 +67,20 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("dash6.up_hm", "{} h {} min", "{} ساعة و{} دقيقة"),
     ("dash6.up_m", "{} min", "{} دقيقة"),
     ("dash6.just_now", "just now", "الآن"),
+    // updates by importance
+    ("dash7.imp_one", "{} is waiting", "{} بانتظار التحديث"),
+    ("dash7.imp_many", "{} are waiting", "{} بانتظار التحديث"),
+    ("dash7.imp_d", "Core parts of the system: update when you have a few minutes, then restart.", "أجزاء أساسية من النظام: حدّثها حين يتوفر لديك بضع دقائق، ثم أعد التشغيل."),
+    ("dash7.kernel_v", "kernel {}", "النواة {}"),
+    ("dash7.nvidia", "NVIDIA driver", "تعريف NVIDIA"),
+    ("dash7.vulkan", "Vulkan drivers", "تعريفات Vulkan"),
+    ("dash7.keyrings", "package keyrings", "مفاتيح توقيع الحزم"),
+    ("dash7.firmware", "firmware", "البرامج الثابتة"),
+    ("dash7.microcode", "processor microcode", "التحديث الدقيق للمعالج"),
+    ("dash7.sep", ", ", "، "),
+    ("dash7.and", " and ", " و"),
+    ("dash7.tip", "Update about once a week. Before big updates, read the news and take a snapshot.", "حدّث النظام مرة في الأسبوع تقريبًا. وقبل التحديثات الكبيرة اقرأ الأخبار وخذ لقطة."),
+    ("dash7.news", "News", "الأخبار"),
 ];
 
 pub const PLURALS: &[Plural] = &[
@@ -85,6 +99,7 @@ pub const PLURALS: &[Plural] = &[
         ["1 service failed", "{n} services failed"],
         ["لا خدمات متعطلة", "خدمة واحدة متعطلة", "خدمتان متعطلتان", "{n} خدمات متعطلة", "{n} خدمةً متعطلة", "{n} خدمة متعطلة"],
     ),
+    ("dash7.others", ["1 other update", "{n} other updates"], ["لا تحديثات أخرى", "تحديث آخر", "تحديثان آخران", "{n} تحديثات أخرى", "{n} تحديثًا آخر", "{n} تحديث آخر"]),
     ("dash6.more", ["and 1 more", "and {n} more"], ["لا شيء آخر", "وواحد آخر", "واثنان آخران", "و{n} أخرى", "و{n} أخرى", "و{n} أخرى"]),
     ("dash6.ago_min", ["1 minute ago", "{n} minutes ago"], ["الآن", "قبل دقيقة", "قبل دقيقتين", "قبل {n} دقائق", "قبل {n} دقيقة", "قبل {n} دقيقة"]),
     ("dash6.ago_h", ["1 hour ago", "{n} hours ago"], ["الآن", "قبل ساعة", "قبل ساعتين", "قبل {n} ساعات", "قبل {n} ساعة", "قبل {n} ساعة"]),

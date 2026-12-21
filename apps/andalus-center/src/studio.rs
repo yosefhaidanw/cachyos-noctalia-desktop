@@ -282,7 +282,7 @@ impl Studio {
     fn show_load_error(self: &Rc<Self>, body: &gtk::Box, f: Fill) {
         let why = self.ctx_error.borrow().clone().unwrap_or_default();
         let page = adw::StatusPage::builder()
-            .icon_name("studio-dialog-warning-symbolic")
+            .icon_name("studio-status-attention-symbolic")
             .title(tr("err.load"))
             .description(glib::markup_escape_text(&format!("{}\n\n{}", crate::widgets::ltr(&why), tr("err.load_d"))))
             .build();

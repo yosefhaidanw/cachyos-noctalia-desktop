@@ -92,10 +92,10 @@ pub fn risk_line(risks: &[String]) -> gtk::Box {
 
 pub fn level_icon(l: Level) -> gtk::Image {
     let (name, class) = match l {
-        Level::Ok => ("studio-object-select-symbolic", "level-ok"),
-        Level::Warn => ("studio-dialog-warning-symbolic", "level-warn"),
-        Level::Fail => ("studio-dialog-error-symbolic", "level-fail"),
-        Level::Info => ("studio-dialog-information-symbolic", "level-info"),
+        Level::Ok => ("studio-status-ok-symbolic", "level-ok"),
+        Level::Warn => ("studio-status-attention-symbolic", "level-warn"),
+        Level::Fail => ("studio-status-problem-symbolic", "level-fail"),
+        Level::Info => ("studio-status-info-symbolic", "level-info"),
     };
     let i = gtk::Image::from_icon_name(name);
     i.add_css_class(class);

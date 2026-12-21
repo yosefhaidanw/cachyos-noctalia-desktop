@@ -20,6 +20,111 @@ pub struct Update {
     pub new: String,
 }
 
+/// Why an update matters more than most: what it touches if something goes wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    /// linux, linux-cachyos, linux-cachyos-lts, … and their headers and modules
+    Kernel,
+    /// mesa, vulkan-*, nvidia*
+    Graphics,
+    /// systemd, glibc, pacman, the keyrings
+    Core,
+    /// openssl, openssh, sudo, polkit, …
+    Security,
+    /// linux-firmware*, processor microcode
+    Firmware,
+    /// the Plasma desktop's core (plasma-workspace, kwin, …)
+    Desktop,
+}
+
+const CORE: &[&str] = &["systemd", "systemd-libs", "systemd-sysvcompat", "glibc", "lib32-glibc", "pacman", "filesystem", "mkinitcpio", "dracut", "grub", "limine", "systemd-boot", "refind"];
+const SECURITY: &[&str] = &["openssl", "openssh", "sudo", "polkit", "gnupg", "pam", "shadow", "ca-certificates", "ca-certificates-mozilla", "nss", "gnutls", "cryptsetup"];
+const DESKTOP: &[&str] = &["plasma-workspace", "plasma-desktop", "kwin", "plasma-login", "plasmalogin", "sddm", "xorg-xwayland", "wayland"];
+
+/// The kind of an important update, or None for an ordinary one.
+pub fn importance(name: &str) -> Option<Kind> {
+    let n = name.strip_prefix("lib32-").unwrap_or(name);
+    if n.starts_with("linux-firmware") || n == "amd-ucode" || n == "intel-ucode" {
+        Some(Kind::Firmware)
+    } else if n == "linux" || (n.starts_with("linux-") && !n.starts_with("linux-api-headers") && !n.starts_with("linux-tools") && !n.starts_with("linux-docs")) {
+        Some(Kind::Kernel)
+    } else if n == "mesa" || n.starts_with("mesa-") || n.starts_with("vulkan-") || n.starts_with("nvidia") || n == "opencl-nvidia" {
+        Some(Kind::Graphics)
+    } else if n.ends_with("-keyring") || CORE.contains(&n) {
+        Some(Kind::Core)
+    } else if SECURITY.contains(&n) {
+        Some(Kind::Security)
+    } else if DESKTOP.contains(&n) {
+        Some(Kind::Desktop)
+    } else {
+        None
+    }
+}
+
+/// The repository updates split: (important ones, with their kind, sorted by kind; the rest).
+pub fn split_updates(repo: &[Update]) -> (Vec<(Kind, Update)>, Vec<Update>) {
+    let mut imp = vec![];
+    let mut rest = vec![];
+    for u in repo {
+        match importance(&u.name) {
+            Some(k) => imp.push((k, u.clone())),
+            None => rest.push(u.clone()),
+        }
+    }
+    imp.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.name.len().cmp(&b.1.name.len())).then(a.1.name.cmp(&b.1.name)));
+    (imp, rest)
+}
+
+/// "6.18.3-1" → "6.18.3"; "1:25.3.2-1" → "25.3.2" (no epoch, no package release).
+pub fn short_version(v: &str) -> String {
+    let v = v.split_once(':').map_or(v, |(_, r)| r);
+    v.rsplit_once('-').map_or(v, |(l, _)| l).to_string()
+}
+
+/// The names to show for the important updates, most important first, one per thing a person
+/// knows: ("Kernel 6.18.3", "Mesa", "NVIDIA driver", "systemd", …). The kernel's version is the
+/// main kernel package's (the shortest name: linux-cachyos, not linux-cachyos-headers).
+pub fn important_names(imp: &[(Kind, Update)]) -> Vec<Name> {
+    let mut v: Vec<Name> = vec![];
+    let mut push = |n: Name| {
+        if !v.contains(&n) {
+            v.push(n);
+        }
+    };
+    for (k, u) in imp {
+        let n = u.name.strip_prefix("lib32-").unwrap_or(&u.name);
+        match k {
+            Kind::Kernel => push(Name::Kernel(short_version(&u.new))),
+            Kind::Graphics if n.starts_with("nvidia") || n == "opencl-nvidia" => push(Name::Nvidia),
+            Kind::Graphics if n.starts_with("vulkan-") => push(Name::Vulkan),
+            Kind::Graphics => push(Name::Plain("Mesa".into())),
+            Kind::Core if n.ends_with("-keyring") => push(Name::Keyrings),
+            Kind::Core if n.starts_with("systemd") => push(Name::Plain("systemd".into())),
+            Kind::Firmware if n.ends_with("-ucode") => push(Name::Microcode),
+            Kind::Firmware => push(Name::Firmware),
+            Kind::Desktop if n == "kwin" || n.starts_with("plasma") => push(Name::Plain("Plasma".into())),
+            Kind::Core | Kind::Security | Kind::Desktop => push(Name::Plain(n.to_string())),
+        }
+    }
+    // the kernel once (its headers and modules have the same version)
+    let mut seen_kernel = false;
+    v.retain(|n| !matches!(n, Name::Kernel(_)) || !std::mem::replace(&mut seen_kernel, true));
+    v
+}
+
+/// A name in [`important_names`]: plain (a product name, the same in every language) or one the
+/// page words.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Name {
+    Kernel(String),
+    Nvidia,
+    Vulkan,
+    Keyrings,
+    Firmware,
+    Microcode,
+    Plain(String),
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Updates {
     pub repo: Vec<Update>,
@@ -152,7 +257,20 @@ pub fn updates() -> Updates {
     if fake() {
         let u = |n: &str, o: &str, w: &str| Update { name: n.into(), old: o.into(), new: w.into() };
         return Updates {
-            repo: vec![u("linux-cachyos", "6.18.2-1", "6.18.3-1"), u("mesa", "1:25.3.1-1", "1:25.3.2-1"), u("firefox", "146.0-1", "146.0.1-1"), u("plasma-workspace", "6.5.4-1", "6.5.5-1")],
+            repo: vec![
+                u("linux-cachyos", "7.3.10-1", "7.3.11-1"),
+                u("linux-cachyos-headers", "7.3.10-1", "7.3.11-1"),
+                u("mesa", "1:26.0.1-1", "1:26.0.2-1"),
+                u("lib32-mesa", "1:26.0.1-1", "1:26.0.2-1"),
+                u("firefox", "146.0-1", "146.0.1-1"),
+                u("vlc", "3.0.21-15", "3.0.21-16"),
+                u("python", "3.14.2-1", "3.14.3-1"),
+                u("noto-fonts", "1:2025.12.01-1", "1:2026.01.01-1"),
+                u("libreoffice-fresh", "25.8.3-1", "25.8.4-1"),
+                u("gtk4", "1:4.20.3-1", "1:4.20.4-1"),
+                u("ffmpeg", "2:8.0.1-2", "2:8.0.1-3"),
+                u("kio", "6.21.0-1", "6.22.0-1"),
+            ],
             aur: vec![u("localsend-bin", "1.18.2-2", "1.19.1-1")],
             failed: false,
         };
@@ -270,7 +388,7 @@ pub fn health() -> Health {
             ),
             failed_units: vec!["bluetooth.service".into()],
             disks: disks(),
-            restart: Some("6.18.2-1-cachyos".into()),
+            restart: Some("7.3.10-1-cachyos".into()),
             last_update: gtk::glib::DateTime::now_local().and_then(|d| d.add_days(-9)).ok().and_then(|d| d.format("%Y-%m-%d %H:%M:%S").ok()).map(|s| s.to_string()),
         };
     }
@@ -341,6 +459,45 @@ mod tests {
         let log = "[2026-12-01T10:00:00+0100] [PACMAN] starting full system upgrade\n[2026-12-01T10:01:00+0100] [ALPM] upgraded vlc (1-1 -> 1-2)\n[2026-12-20T09:14:03+0100] [PACMAN] starting full system upgrade\n[2026-12-21T08:00:00+0100] [PACMAN] Running 'pacman -S vlc'\n";
         assert_eq!(parse_last_upgrade(log).as_deref(), Some("2026-12-20 09:14:03"));
         assert_eq!(parse_last_upgrade("[2026-12-21T08:00:00+0100] [PACMAN] Running 'pacman -S vlc'"), None);
+    }
+
+    #[test]
+    fn important_updates_are_told_apart() {
+        for n in ["linux", "linux-cachyos", "linux-cachyos-lts", "linux-cachyos-headers", "linux-cachyos-nvidia-open", "linux-zen"] {
+            assert_eq!(importance(n), Some(Kind::Kernel), "{n}");
+        }
+        for n in ["mesa", "lib32-mesa", "vulkan-radeon", "lib32-vulkan-intel", "nvidia-utils", "nvidia-open-dkms", "lib32-nvidia-utils"] {
+            assert_eq!(importance(n), Some(Kind::Graphics), "{n}");
+        }
+        for n in ["systemd", "systemd-libs", "glibc", "lib32-glibc", "archlinux-keyring", "cachyos-keyring", "pacman"] {
+            assert_eq!(importance(n), Some(Kind::Core), "{n}");
+        }
+        for n in ["openssl", "openssh", "sudo", "polkit"] {
+            assert_eq!(importance(n), Some(Kind::Security), "{n}");
+        }
+        for n in ["linux-firmware", "linux-firmware-amdgpu", "amd-ucode"] {
+            assert_eq!(importance(n), Some(Kind::Firmware), "{n}");
+        }
+        for n in ["plasma-workspace", "kwin"] {
+            assert_eq!(importance(n), Some(Kind::Desktop), "{n}");
+        }
+        // ordinary ones, also those that only look like the above
+        for n in ["firefox", "linux-api-headers", "linux-tools-meta", "python-systemd", "openssl-1.1", "plasma-browser-integration", "libsystemd-ish", "kio"] {
+            assert_eq!(importance(n), None, "{n}");
+        }
+    }
+
+    #[test]
+    fn important_updates_are_named_once() {
+        let u = |n: &str, w: &str| Update { name: n.into(), old: "1".into(), new: w.into() };
+        let repo = [u("firefox", "146.0.1-1"), u("linux-cachyos-headers", "7.3.11-1"), u("lib32-mesa", "1:26.0.2-1"), u("mesa", "1:26.0.2-1"), u("linux-cachyos", "7.3.11-1"), u("cachyos-keyring", "3-1"), u("archlinux-keyring", "2026-1")];
+        let (imp, rest) = split_updates(&repo);
+        assert_eq!(rest.len(), 1);
+        assert_eq!(imp.first().map(|(_, u)| u.name.as_str()), Some("linux-cachyos"));
+        assert_eq!(important_names(&imp), [Name::Kernel("7.3.11".into()), Name::Plain("Mesa".into()), Name::Keyrings]);
+        assert_eq!(short_version("1:25.3.2-1"), "25.3.2");
+        let (imp, _) = split_updates(&[u("nvidia-utils", "1"), u("vulkan-radeon", "1"), u("openssh", "1"), u("kwin", "1"), u("plasma-workspace", "1"), u("linux-firmware", "1")]);
+        assert_eq!(important_names(&imp), [Name::Nvidia, Name::Vulkan, Name::Plain("openssh".into()), Name::Firmware, Name::Plain("Plasma".into())]);
     }
 
     #[test]

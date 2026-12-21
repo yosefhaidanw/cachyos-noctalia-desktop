@@ -32,3 +32,11 @@ levelbar.dash-disk > trough > block { min-height: 8px; border-radius: var(--r-pi
 levelbar.dash-disk > trough > block.filled { background-color: var(--ink); }
 levelbar.dash-disk > trough > block.empty { background: none; }
 levelbar.dash-disk.low > trough > block.filled { background-color: var(--warning-color); }
+
+/* the update rows: ordinary ones neutral, important ones in ink with their own icon */
+.level-notice { color: var(--ink); }
+/* good practice while updates wait: one quiet line under the checks */
+.dash-tip { padding: 8px 14px 10px 18px; border-top: 1px solid var(--hairline); }
+.dash-tip:dir(rtl) { padding: 8px 18px 10px 14px; }
+.dash-tip-text { color: var(--ink-2); font-size: var(--fs-meta); }
+.dash-tip-link { min-height: 28px; padding: 0 10px; font-size: var(--fs-meta); }
