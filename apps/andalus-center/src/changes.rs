@@ -71,9 +71,16 @@ pub fn tweak_icon(ctx: &Ctx, id: &str, size: i32) -> gtk::Widget {
     }
     let name = match id {
         "defaults" => "studio-object-select-symbolic",
-        _ => ctx.tweak(id).map_or("studio-preferences-system-symbolic", |t| category_icon(&t.category)),
+        _ => ctx.tweak(id).map_or("studio-preferences-system-symbolic", crate::visual::icon_of),
     };
     sym_bubble(name)
+}
+
+/// How many settings a plan changes, counted the way Review, the confirm dialog and Done all
+/// count them: one per setting (tweak or app setup, whatever number of steps it has; look parts
+/// included) and one for all the default apps together.
+pub fn settings_count(plan: &andalus_core::plan::Plan) -> usize {
+    plan.tweaks.len() + usize::from(!plan.defaults.is_empty())
 }
 
 /// A symbolic icon on a soft square (a setting), the size of an app icon.
@@ -184,7 +191,7 @@ impl Card {
         // a small natural width: the grid sizes its columns from it, the cards then share the line
         c.set_max_width_chars(22);
         c.set_width_chars(10);
-        c.set_lines(2);
+        c.set_lines(1);
         c.set_ellipsize(gtk::pango::EllipsizeMode::End);
         c.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         c.set_visible(!caption.is_empty());
@@ -217,6 +224,70 @@ impl Card {
         self.caption.set_tooltip_text(Some(s));
         self.caption.set_visible(!s.is_empty());
     }
+}
+
+/// A summary tile: a large icon with its state mark and the name under it (Done's installed
+/// apps: a grid to scan in two seconds, not a wall of descriptions).
+pub fn icon_tile(icon: gtk::Widget, name: &str, mark: Mark, tooltip: Option<&str>) -> gtk::FlowBoxChild {
+    let child = gtk::FlowBoxChild::new();
+    child.set_focusable(false);
+    child.add_css_class("chg-icon-tile");
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let ov = gtk::Overlay::new();
+    ov.set_halign(gtk::Align::Center);
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    holder.set_size_request(48, 48);
+    icon.set_halign(gtk::Align::Center);
+    icon.set_valign(gtk::Align::Center);
+    icon.set_vexpand(true);
+    holder.append(&icon);
+    ov.set_child(Some(&holder));
+    if matches!(mark, Mark::Done | Mark::Same | Mark::Failed | Mark::Remove) {
+        let m = gtk::Stack::new();
+        m.add_css_class("chg-mark");
+        m.add_css_class(&format!("chg-{}", mark.name()));
+        m.set_halign(gtk::Align::End);
+        m.set_valign(gtk::Align::End);
+        let w: gtk::Widget = if mark == Mark::Failed {
+            let bang = gtk::Label::new(Some("!"));
+            bang.add_css_class("chg-bang");
+            bang.upcast()
+        } else {
+            let i = gtk::Image::from_icon_name(if mark == Mark::Remove { "studio-list-remove-symbolic" } else { "studio-object-select-symbolic" });
+            i.set_pixel_size(10);
+            i.upcast()
+        };
+        m.add_child(&w);
+        ov.add_overlay(&m);
+    }
+    v.append(&ov);
+    let t = label(name, &["chg-icon-name"]);
+    t.set_xalign(0.5);
+    t.set_justify(gtk::Justification::Center);
+    t.set_lines(2);
+    t.set_wrap(true);
+    t.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    t.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    t.set_max_width_chars(12);
+    t.set_width_chars(8);
+    v.append(&t);
+    child.set_child(Some(&v));
+    child.set_tooltip_text(Some(tooltip.unwrap_or(name)));
+    child
+}
+
+/// Icon tiles side by side: up to six a line.
+pub fn icon_grid() -> gtk::FlowBox {
+    let f = gtk::FlowBox::new();
+    f.set_selection_mode(gtk::SelectionMode::None);
+    f.set_homogeneous(true);
+    f.set_min_children_per_line(3);
+    f.set_max_children_per_line(6);
+    f.set_column_spacing(8);
+    f.set_row_spacing(8);
+    f.set_valign(gtk::Align::Start);
+    f.add_css_class("chg-grid");
+    f
 }
 
 /// Cards side by side: two to three a line, as wide as the page allows.
@@ -295,9 +366,13 @@ pub fn removed(ctx: &Ctx, plan: &Plan) -> Vec<Removed> {
     v
 }
 
-/// An app's card caption: where it comes from (when not the repositories), else what it is.
+/// An app's card caption, one short line: where it comes from (when not the repositories) and
+/// its category. What it does is the card's tooltip ([`app_tooltip`]).
 pub fn app_caption(ctx: &Ctx, id: &str, via: &str) -> String {
-    let what = ctx.cat.app(id).map(|a| one_line(a.description_in(crate::i18n::lang()))).unwrap_or_default();
+    let what = ctx.cat.app(id).map(|a| {
+        let c = ctx.cat.categories.iter().find(|c| c.id == a.category);
+        widgets::cat_name(&a.category, c.map_or("", |c| c.name_in(crate::i18n::lang())))
+    }).unwrap_or_default();
     let from = match via {
         "aur" => tr("a6.via_aur"),
         "flatpak" => tr("a6.via_flatpak"),
@@ -309,6 +384,11 @@ pub fn app_caption(ctx: &Ctx, id: &str, via: &str) -> String {
         (false, true) => from.to_string(),
         (false, false) => format!("{from} · {what}"),
     }
+}
+
+/// An app's card tooltip: the first sentence of its description.
+pub fn app_tooltip(ctx: &Ctx, id: &str) -> Option<String> {
+    ctx.cat.app(id).map(|a| one_line(a.description_in(crate::i18n::lang()))).filter(|s| !s.is_empty())
 }
 
 /// A setting's one line: what it does, from its description.

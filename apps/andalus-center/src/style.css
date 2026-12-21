@@ -164,6 +164,11 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
   border-radius: 8px; background-color: var(--tile); color: var(--ink-2);
   font-size: 12pt; font-weight: 600;
 }
+/* a font package: a specimen of the script or kind it adds */
+.font-bubble {
+  border-radius: 8px; background-color: var(--tile); color: var(--ink);
+  font-weight: 600;
+}
 
 /* ---------- review / apply / done ---------- */
 .mono { font-family: "IBM Plex Mono", monospace; font-size: 9.5pt; }

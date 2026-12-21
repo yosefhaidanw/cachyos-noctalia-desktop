@@ -478,6 +478,11 @@ pub fn app_icon(app: &andalus_core::catalog::App, size: i32) -> gtk::Widget {
 
 /// [`app_icon`] with the category icon to fall back on (the catalog's `[[category]] icon`).
 pub fn app_icon_or(app: &andalus_core::catalog::App, fallback: &str, size: i32) -> gtk::Widget {
+    // font packages share one theme icon ("Aa Aa" side by side read like a bug): each gets a
+    // specimen of what it adds instead
+    if let Some(glyph) = font_glyph(app) {
+        return font_bubble(glyph, size);
+    }
     let fb = (!fallback.is_empty() && gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(fallback))).then(|| fallback.to_string());
     match resolve_app_icon(app).or(fb) {
         Some(n) if n.starts_with('/') => {
@@ -492,6 +497,35 @@ pub fn app_icon_or(app: &andalus_core::catalog::App, fallback: &str, size: i32) 
         }
         None => monogram(&app.name, size).upcast(),
     }
+}
+
+/// What a font package's bubble shows: its script or its kind (None: not a font package).
+fn font_glyph(app: &andalus_core::catalog::App) -> Option<&'static str> {
+    let font = app.icon == "preferences-desktop-font" || app.id.starts_with("fonts-") || app.id.starts_with("font-") && app.id != "font-manager";
+    if !font {
+        return None;
+    }
+    Some(match app.id.as_str() {
+        "fonts-core" => "文",
+        "fonts-arabic" | "font-vazirmatn" | "font-amiri" | "font-cairo" | "font-tajawal" => "أب",
+        "fonts-nerd" => "{ }",
+        "fonts-ui" => "Ag",
+        "fonts-ms" => "Wi",
+        _ => "Aa",
+    })
+}
+
+fn font_bubble(glyph: &str, size: i32) -> gtk::Widget {
+    let l = gtk::Label::new(Some(glyph));
+    l.add_css_class("font-bubble");
+    l.set_size_request(size, size);
+    l.set_valign(gtk::Align::Center);
+    l.set_halign(gtk::Align::Center);
+    // the glyph scales with the bubble (32 px card icons, 48 px Done grid)
+    let attrs = gtk::pango::AttrList::new();
+    attrs.insert(gtk::pango::AttrSize::new_size_absolute(size * gtk::pango::SCALE * 2 / 5));
+    l.set_attributes(Some(&attrs));
+    l.upcast()
 }
 
 pub fn monogram(name: &str, size: i32) -> gtk::Label {

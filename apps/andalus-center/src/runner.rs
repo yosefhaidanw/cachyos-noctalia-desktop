@@ -125,11 +125,11 @@ pub fn aur_total(pkgs: &[String]) -> (u32, u32) {
     pkgs.iter().map(|p| aur_estimate(p)).fold((60, 120), |(a, b), (l, h)| (a + l, b + h))
 }
 
-fn root_step(i: usize, op: &RootOp, names: &TweakNames) -> StepInfo {
+fn root_step(i: usize, op: &RootOp, names: &TweakNames, owner: Option<&String>) -> StepInfo {
     use crate::i18n::tr;
     let tweak = match op {
         RootOp::TweakFile { tweak, .. } => Some(tweak.clone()),
-        _ => None,
+        _ => owner.cloned(),
     };
     let (phase, title, detail, estimate): (Phase, String, String, u32) = match op {
         RootOp::Snapshot { description } => (Phase::Snapshot, tr("ap.t_snapshot").into(), format!("snapper · {}", crate::widgets::ltr(description)), 8),
@@ -142,7 +142,11 @@ fn root_step(i: usize, op: &RootOp, names: &TweakNames) -> StepInfo {
             let (name, desktop) = names.get(tweak).cloned().unwrap_or_else(|| (tweak.clone(), false));
             (if desktop { Phase::Desktop } else { Phase::Settings }, name, crate::i18n::tx(&op.text()), 1)
         }
-        _ => (Phase::Settings, crate::i18n::tx(&op.text()), String::new(), 3),
+        // a service, power profile, firewall rule… of a setting: shown under the setting's name
+        _ => match tweak.as_ref().and_then(|t| names.get(t)) {
+            Some((name, desktop)) => (if *desktop { Phase::Desktop } else { Phase::Settings }, name.clone(), crate::i18n::tx(&op.text()), 3),
+            None => (Phase::Settings, crate::i18n::tx(&op.text()), String::new(), 3),
+        },
     };
     StepInfo { key: format!("root:{i}"), phase, title, detail, estimate, tweak }
 }
@@ -169,7 +173,11 @@ impl Task {
             Task::Apply { names, .. } => names,
             Task::Undo { .. } => &empty,
         };
-        let mut v: Vec<StepInfo> = self.job().ops.iter().enumerate().map(|(i, o)| root_step(i, o, names)).collect();
+        let owners: &[Option<String>] = match self {
+            Task::Apply { work, .. } => &work.op_tweak,
+            Task::Undo { .. } => &[],
+        };
+        let mut v: Vec<StepInfo> = self.job().ops.iter().enumerate().map(|(i, o)| root_step(i, o, names, owners.get(i).and_then(Option::as_ref))).collect();
         match self {
             Task::Apply { work, .. } => {
                 if !work.aur.is_empty() {

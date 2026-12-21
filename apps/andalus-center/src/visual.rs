@@ -32,7 +32,7 @@ pub fn short(t: &Tweak) -> String {
 }
 
 /// The setting's own icon (bundled symbolic icons), for the tweaks without a picture.
-fn icon_of(t: &Tweak) -> &'static str {
+pub fn icon_of(t: &Tweak) -> &'static str {
     let name = match t.id.as_str() {
         "ntsync" | "gamemode-group" => "input-gaming",
         "firewall-lan-sharing" => "security-high",

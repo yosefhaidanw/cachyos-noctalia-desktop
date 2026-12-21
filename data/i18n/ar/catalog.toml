@@ -9,47 +9,47 @@ name = "المتصفحات"
 name = "التواصل"
 
 [category.office]
-name = "المكتب والإنتاجية"
+name = "المكتب"
 
 [category.notes]
-name = "الملاحظات والمهام والمعرفة"
+name = "الملاحظات والمهام"
 
 [category.desktop]
-name = "تطبيقات سطح المكتب الافتراضية"
+name = "أساسيات سطح المكتب"
 description = "تطبيقات سطح المكتب الأساسية (مدير الملفات والطرفية والعارضات): البدائل التي تجعل CachyOS الافتراضي يشبه الجهاز المرجعي."
 
 [category.archive]
-name = "أدوات الأرشفة والضغط"
+name = "الأرشيف والضغط"
 
 [category.media]
-name = "تشغيل الوسائط والموسيقى"
+name = "الموسيقى والفيديو"
 
 [category.production]
-name = "إنتاج الفيديو والصوت"
+name = "استوديو الوسائط"
 
 [category.graphics]
-name = "الرسوميات والصور"
+name = "الرسوم والصور"
 
 [category.cad]
-name = "التصميم الهندسي والطباعة ثلاثية الأبعاد والإلكترونيات"
+name = "التصميم ثلاثي الأبعاد"
 
 [category.gaming]
-name = "الألعاب: المشغّلات والتوافق"
+name = "مشغّلات الألعاب"
 
 [category.gaming-tools]
-name = "الألعاب: الأداء والطبقات المرئية"
+name = "أدوات الألعاب"
 
 [category.emulators]
 name = "المحاكيات"
 
 [category.hardware]
-name = "العتاد وبطاقة الرسوميات والملحقات"
+name = "العتاد"
 
 [category.development]
-name = "البرمجة والتطوير"
+name = "التطوير"
 
 [category.terminal]
-name = "الطرفية وأدوات سطر الأوامر"
+name = "الطرفية"
 
 [category.system]
 name = "أدوات النظام"
@@ -58,22 +58,22 @@ name = "أدوات النظام"
 name = "الأمان والخصوصية"
 
 [category.sync]
-name = "التنزيل والمشاركة والمزامنة"
+name = "التنزيل والمزامنة"
 
 [category.fonts]
 name = "الخطوط"
 
 [category.theming]
-name = "السمات والمظهر"
+name = "السمات"
 
 [category.virtualization]
-name = "المحاكاة الافتراضية والوصول عن بُعد"
+name = "الأجهزة الافتراضية"
 
 [category.education]
 name = "التعليم والعلوم"
 
 [category.ai]
-name = "أدوات الذكاء الاصطناعي"
+name = "الذكاء الاصطناعي"
 
 # ---------------------------------------------------------------- presets
 [preset.essentials]

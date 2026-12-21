@@ -528,13 +528,18 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         let g = widgets::group(&gname, "");
         let gi = groups.len();
         let tile = crate::tiles::Tile::new(&cat_icon(cid), &gname, "");
+        // the short name on the tile; the full one in its tooltip and under the opened heading
+        let full = crate::i18n::try_tr(&format!("catf.{cid}")).filter(|f| *f != gname).map(str::to_string);
+        if let Some(f) = &full {
+            tile.child.set_tooltip_text(Some(f));
+        }
         // an app whose own icon is nowhere on this PC shows its category's (the theme's colour
         // icon, else the tile's symbolic one), never a blank
         let fallback = if !cicon.is_empty() && gtk::gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(cicon)) { cicon.to_string() } else { cat_icon(cid) };
         grid.append(&tile.child);
         tiles.push(tile);
         titles.push(gname.clone());
-        descs.push(crate::i18n::try_tr(&format!("cat.{cid}.d")).unwrap_or("").to_string());
+        descs.push(crate::i18n::try_tr(&format!("cat.{cid}.d")).map(str::to_string).or(full).unwrap_or_default());
         // the alternatives (apps-extra.toml) under their own heading, below the main apps
         let xg = apps.iter().any(|a| a.extra).then(|| widgets::group(tr("apps.alternatives"), tr("apps.alternatives_d")));
         for a in apps {
