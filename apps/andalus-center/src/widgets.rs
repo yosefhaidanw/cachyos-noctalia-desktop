@@ -233,6 +233,10 @@ pub fn chips(items: &[String], kind: &str) -> adw::WrapBox {
     for it in items {
         let l = gtk::Label::new(Some(it));
         l.add_css_class("chip");
+        // package names stay in the mono face; names in words (spaces, Arabic) use the UI face
+        if it.contains(' ') || has_arabic(it) {
+            l.add_css_class("chip-text");
+        }
         if !kind.is_empty() {
             l.add_css_class(kind);
         }

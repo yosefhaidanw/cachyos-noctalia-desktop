@@ -51,7 +51,7 @@ pub fn dashboard(st: &Rc<Studio>) -> gtk::Widget {
             Some(p) => {
                 let (st2, ctx2, status2, pre2) = (st.clone(), ctx.clone(), status.clone(), pre.clone());
                 st.spawn(async move {
-                    let name = p.name.clone();
+                    let name = crate::config::display_name(&p.name);
                     let r = engine::plan(&ctx2, p.clone()).await;
                     match r {
                         Ok(plan) if plan.is_empty() => {
@@ -311,7 +311,7 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
         // (name, profile, remembered, catalog preset)
         let mut list: Vec<(String, Profile, bool, bool)> = vec![];
         if let Some(p) = crate::config::last_profile() {
-            list.push((p.name.clone(), p, true, false));
+            list.push((crate::config::display_name(&p.name), p, true, false));
         }
         let lang = crate::i18n::lang();
         for (id, mut p) in Profile::builtin() {

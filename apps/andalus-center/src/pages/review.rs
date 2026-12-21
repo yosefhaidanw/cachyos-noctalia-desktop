@@ -371,7 +371,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         st.set_next(tr("rev.apply"), "suggested");
         st.next_sensitive(false);
         if let Some(Pending::Profile { title, .. }) = st.pending.borrow().as_ref() {
-            body.append(&label(&trf("rev.for", &[title]), &["page-note"]));
+            body.append(&label(&trf("rev.for", &[&crate::config::display_name(title)]), &["page-note"]));
         }
     }
     st.fill_when_ready(&body, |st, ctx, body| {

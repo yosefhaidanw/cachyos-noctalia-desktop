@@ -126,6 +126,16 @@ pub fn merge(cur: Option<Profile>, p: &Profile, replace: bool, cat: &andalus_cor
     cur
 }
 
+/// A profile name as shown: the default names the app gives a remembered profile are shown in
+/// the window's language; a name the user chose is shown as it is.
+pub fn display_name(name: &str) -> String {
+    match name {
+        "Andalus Center setup" => crate::i18n::tr("prof.default_name").to_string(),
+        "Andalus Center" => crate::i18n::tr("app.name").to_string(),
+        _ => name.to_string(),
+    }
+}
+
 /// The app was called Andalus Studio, then Andalus Hub: a remembered profile that still has an old
 /// default name (or description) gets the current one. A name the user gave it stays.
 fn rename_legacy(cur: &mut Profile) {

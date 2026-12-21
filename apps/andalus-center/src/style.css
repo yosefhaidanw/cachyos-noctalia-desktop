@@ -145,6 +145,8 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
   border-radius: 6px; padding: 2px 8px; font-family: "IBM Plex Mono", monospace; font-size: 9pt;
   background-color: var(--subtle); color: var(--ink);
 }
+.chip.chip-text { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; font-size: 9.5pt; }
+.chip.chip-text:dir(rtl) { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; }
 .chip.del { color: var(--error-color); }
 .keycap {
   border-radius: 6px; padding: 2px 8px; font-size: 9pt; font-weight: 500; color: var(--ink-2);
