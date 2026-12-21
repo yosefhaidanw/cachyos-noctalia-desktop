@@ -1,0 +1,43 @@
+/* Picture-first settings (Desktop look options, Tweaks rows): the option or setting shown as it
+   will look, a short name, one line; the long text behind "Details" or in the tooltip. Uses the
+   tokens of style.css: hairlines, no glow, black (white in dark) as the only selection colour. */
+
+/* ---------- Desktop look: a group's options as cards ---------- */
+row.choice-row { padding: 12px 12px 14px 12px; background: none; }
+row.choice-row:hover { background: none; }
+flowbox.choice-grid > flowboxchild { padding: 0; }
+.choice-card {
+  border-radius: 12px; padding: 6px;
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+.choice-card:hover { box-shadow: 0 0 0 1px var(--hairline-strong); }
+.choice-card.selected { box-shadow: 0 0 0 2px var(--ink); }
+.choice-card:disabled { opacity: 0.55; }
+.choice-stage { border-radius: 8px; background-color: var(--subtle); }
+.choice-text { padding: 8px 4px 2px 4px; }
+.choice-name { font-weight: 600; }
+.choice-desc { color: var(--ink-2); font-size: 9pt; }
+:dir(rtl) .choice-name, :dir(rtl) .choice-desc { padding-top: 1px; padding-bottom: 1px; }
+
+/* ---------- Tweaks: a setting as a row with its picture ---------- */
+.tw-thumb {
+  min-width: 104px; min-height: 64px;
+  border-radius: 9px;
+  background-color: var(--subtle);
+}
+.tw-thumb image { color: var(--ink-2); }
+.tw-title { font-weight: 600; }
+.tw-short { color: var(--ink-2); font-size: 9.5pt; }
+:dir(rtl) .tw-title, :dir(rtl) .tw-short { padding-top: 1px; padding-bottom: 1px; }
+.tw-facts image { color: var(--ink-3); }
+.tw-fact { color: var(--ink-3); font-size: 9pt; }
+.tw-fact.level-fail { color: var(--error-color); }
+button.tw-more { padding: 0 6px; min-height: 22px; font-size: 9pt; font-weight: 500; color: var(--ink-2); }
+button.tw-more:hover { color: var(--ink); }
+.tw-details { padding: 10px 12px; border-radius: 8px; background-color: var(--subtle); }
+.tw-details-text { color: var(--ink-2); font-size: 9.5pt; }
+.tw-details-head { color: var(--ink); font-size: 9pt; font-weight: 600; }
+
+/* ---------- Desktop look: the option in effect, at the start of a group's row ---------- */
+.group-thumb { border-radius: 7px; background-color: var(--subtle); margin: 7px 0; min-width: 64px; min-height: 40px; }

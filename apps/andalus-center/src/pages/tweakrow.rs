@@ -41,17 +41,59 @@ pub fn state_label(s: &TState) -> Option<gtk::Label> {
     }
 }
 
-/// The row's tooltip: what the check found, then the tweak's notes (in the UI language).
-fn tooltip(s: &TState, t: &Tweak) -> Option<String> {
-    let mut v: Vec<String> = match s {
+/// "Details": a small button and what it opens below the row: the whole description, what the
+/// tweak changes (every risk in words), what the check found and the notes, in the UI language.
+fn details(s: &TState, t: &Tweak) -> (gtk::Button, gtk::Revealer) {
+    let lang = crate::i18n::lang();
+    let b = gtk::Button::new();
+    b.add_css_class("flat");
+    b.add_css_class("tw-more");
+    b.set_valign(gtk::Align::Center);
+    let bl = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let bt = label(tr("tw6.details"), &[]);
+    let arrow = gtk::Image::from_icon_name("pan-down-symbolic");
+    arrow.set_pixel_size(12);
+    bl.append(&bt);
+    bl.append(&arrow);
+    b.set_child(Some(&bl));
+    let rev = gtk::Revealer::new();
+    rev.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+    let d = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    d.add_css_class("tw-details");
+    d.set_margin_top(8);
+    d.append(&label(t.description_in(lang), &["tw-details-text"]));
+    // what it changes: every risk in words (each explained in its tooltip)
+    if !t.risk.is_empty() {
+        let w = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        w.append(&label(tr("tw6.what"), &["tw-details-head"]));
+        w.append(&widgets::risk_line(&t.risk));
+        d.append(&w);
+    }
+    let found: Vec<String> = match s {
         TState::Needed(v) | TState::Unknown(v) | TState::Unavailable(v) => v.iter().map(crate::i18n::tx).collect(),
         _ => vec![],
     };
-    let notes = t.notes_in(crate::i18n::lang());
-    if !notes.is_empty() {
-        v.push(notes.to_string());
+    let notes = t.notes_in(lang);
+    if !found.is_empty() || !notes.is_empty() {
+        d.append(&label(tr("tw6.notes"), &["tw-details-head"]));
+        for x in found.iter().map(String::as_str).chain((!notes.is_empty()).then_some(notes)) {
+            d.append(&label(x, &["tw-details-text"]));
+        }
     }
-    (!v.is_empty()).then(|| v.join("\n\n"))
+    rev.set_child(Some(&d));
+    b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("tw6.details"), t.name_in(lang)))]);
+    let (r2, bt2, a2) = (rev.clone(), bt.clone(), arrow.clone());
+    b.connect_clicked(move |_| {
+        let open = !r2.reveals_child();
+        r2.set_reveal_child(open);
+        bt2.set_label(if open { tr("tw6.less") } else { tr("tw6.details") });
+        a2.set_icon_name(Some(if open { "pan-up-symbolic" } else { "pan-down-symbolic" }));
+    });
+    // screenshots: ANDALUS_CENTER_DETAILS=<tweak id> opens its Details
+    if std::env::var("ANDALUS_CENTER_DETAILS").is_ok_and(|v| v == t.id) {
+        b.emit_clicked();
+    }
+    (b, rev)
 }
 
 /// Why a tweak is unavailable here, in the UI language: the first of its conditions that fails.
@@ -93,22 +135,25 @@ fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_ch
     for t in tweaks {
         let state = ctx.state(&t.id);
         let row = gtk::ListBoxRow::new();
-        let h = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        row.add_css_class("tw-row");
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         h.set_margin_top(12);
         h.set_margin_bottom(12);
-        h.set_margin_start(14);
+        h.set_margin_start(12);
         h.set_margin_end(14);
+        // a picture of what it gives (or its icon), the name, one short line; the rest in Details
+        h.append(&crate::visual::thumb(t));
         let v = gtk::Box::new(gtk::Orientation::Vertical, 3);
         v.set_hexpand(true);
+        v.set_valign(gtk::Align::Center);
         let lang = crate::i18n::lang();
         let name = t.name_in(lang);
-        let title = label(&name, &["tweak-title"]);
-        v.append(&title);
-        v.append(&label(t.description_in(lang), &["tweak-desc"]));
+        v.append(&label(&name, &["tw-title"]));
+        v.append(&label(&crate::visual::short(t), &["tw-short"]));
         let meta = adw::WrapBox::new();
         meta.set_child_spacing(10);
         meta.set_line_spacing(4);
-        meta.set_margin_top(2);
+        meta.set_margin_top(3);
         if sel.is_some_and(|s| (s.recommended)(&t.id)) {
             meta.append(&widgets::badge(tr("tiles.recommended"), ""));
         }
@@ -119,13 +164,11 @@ fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_ch
         } else if let Some(l) = state_label(&state) {
             meta.append(&l);
         }
-        if !t.risk.is_empty() {
-            meta.append(&widgets::risk_line(&t.risk));
+        if let Some(f) = crate::visual::facts(t) {
+            meta.append(&f);
         }
-        // removing orphans cannot be put back by Undo: say so before the switch is on
-        if t.actions.iter().any(|a| matches!(a, andalus_core::tweaks::Action::RemoveOrphans)) {
-            meta.append(&widgets::badge(tr("tw.irreversible"), "danger"));
-        }
+        let (more, more_rev) = details(&state, t);
+        meta.append(&more);
         v.append(&meta);
         if let Some(why) = &reason {
             v.append(&label(why, &["dim", "caption"]));
@@ -134,10 +177,8 @@ fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_ch
         let note = label(&trf("tw.included", &[&bundle.map(|b| b.name_in(lang)).unwrap_or_default()]), &["dim", "caption"]);
         note.set_visible(false);
         v.append(&note);
+        v.append(&more_rev);
         h.append(&v);
-        if let Some(tip) = tooltip(&state, t) {
-            row.set_tooltip_text(Some(&tip));
-        }
         let applied = state == TState::Applied;
         // nothing to switch on: done already, or this hardware cannot do it
         let fixed = applied || matches!(state, TState::Unavailable(_));

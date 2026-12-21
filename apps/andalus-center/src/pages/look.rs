@@ -410,6 +410,16 @@ fn group_row(st: &Rc<Studio>, page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
     row.set_title(c.name_in(lang()));
     row.set_subtitle_lines(2);
     row.set_tooltip_text(Some(c.description_in(lang())).filter(|d| !d.is_empty()));
+    // the option in effect, as a picture: the page reads at a glance with every group closed
+    let now = page.current(&c.id);
+    // a font or icon theme set by hand still shows as itself
+    let opts = page.lc.look.options(&c.id, &page.ctx.tweaks);
+    let first = opts.first().and_then(|t| t.preview.as_ref());
+    let kind = first.map(|p| p.kind.clone()).unwrap_or_default();
+    let sample = first.and_then(|p| p.values.get("sample").cloned()).unwrap_or_default();
+    let hand = page.lc.currents.get(&c.id).and_then(|v| v.value.clone()).filter(|v| !v.is_empty());
+    let by_hand = hand.as_deref().map(|h| (kind.as_str(), h, sample.as_str()));
+    row.add_prefix(&crate::preview::group_thumb(&page.lc, now.as_deref().and_then(|id| page.tweak(id)), &page.ctx.tweaks, by_hand));
     let mut apply = None;
     // what Apply will ask for: the password (login screen, boot splash), a minute (boot image)
     if c.system {
@@ -486,7 +496,8 @@ fn group_row(st: &Rc<Studio>, page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
     ui
 }
 
-/// The option rows of a group: a radio, the name with its tags, one line, the preview.
+/// The options of a group as cards in a grid (like the preset cards): the option drawn as it will
+/// look, a radio with its name, its tags and one short line (the whole text in the tooltip).
 fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
     let ctx = &page.ctx;
     let lc = &page.lc;
@@ -495,69 +506,98 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
     let current = page.current(group);
     let mut lead: Option<gtk::CheckButton> = None;
     let mut buttons_note = false;
+    let fb = gtk::FlowBox::new();
+    fb.add_css_class("choice-grid");
+    fb.set_selection_mode(gtk::SelectionMode::None);
+    fb.set_homogeneous(true);
+    fb.set_column_spacing(10);
+    fb.set_row_spacing(10);
+    fb.set_valign(gtk::Align::Start);
+    let mut wide_grid = false;
     for t in opts {
         if !andalus_core::look::shown(&t.desktops, lc.plasma) {
             continue;
         }
-        let row = gtk::ListBoxRow::new();
-        row.add_css_class("look-option");
-        let h = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-        h.set_margin_top(12);
-        h.set_margin_bottom(12);
-        h.set_margin_start(14);
-        h.set_margin_end(14);
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        card.add_css_class("choice-card");
+        let preview = crate::preview::card_preview(lc, t, &ctx.tweaks);
+        if let Some((w, wide)) = &preview {
+            wide_grid |= *wide;
+            let stage = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            stage.add_css_class("choice-stage");
+            stage.set_overflow(gtk::Overflow::Hidden);
+            stage.append(w);
+            card.append(&stage);
+            buttons_note |= t.preview.as_ref().is_some_and(|p| p.kind == "buttons" && p.values.contains_key("left"));
+        }
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        text.add_css_class("choice-text");
+        // a taller neighbour in the line makes room below the text, not in the picture
+        text.set_vexpand(true);
+        text.set_valign(gtk::Align::Start);
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let cb = gtk::CheckButton::new();
-        cb.set_valign(gtk::Align::Start);
-        cb.set_margin_top(1);
+        cb.set_valign(gtk::Align::Center);
         match &lead {
             Some(l) => cb.set_group(Some(l)),
             None => lead = Some(cb.clone()),
         }
         let name = opt_name(t);
-        cb.update_property(&[gtk::accessible::Property::Label(&name)]);
-        h.append(&cb);
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 3);
-        v.set_hexpand(true);
-        let top = adw::WrapBox::new();
-        top.set_child_spacing(8);
-        top.set_line_spacing(4);
-        top.append(&label(&name, &["tweak-title"]));
+        let desc = t.description_in(lang());
+        cb.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(desc)]);
+        head.append(&cb);
+        let nl = label(&name, &["choice-name"]);
+        nl.set_hexpand(true);
+        nl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        head.append(&nl);
         if current.as_deref() == Some(t.id.as_str()) {
-            top.append(&widgets::status(tr("look.in_use"), Level::Ok));
+            head.append(&widgets::status(tr("look.in_use"), Level::Ok));
         }
+        text.append(&head);
+        let tags = adw::WrapBox::new();
+        tags.set_child_spacing(6);
+        tags.set_line_spacing(4);
         if andalus.contains(&t.id) {
-            top.append(&widgets::badge(tr("look.b_andalus"), ""));
+            tags.append(&widgets::badge(tr("look.b_andalus"), ""));
         }
         if t.default {
-            top.append(&widgets::badge(tr("look.b_default"), ""));
+            tags.append(&widgets::badge(tr("look.b_default"), ""));
         }
-        let aur = t.requires_apps.iter().any(|a| ctx.cat.app(a).is_some_and(|x| x.source == Source::Aur));
-        if aur {
-            top.append(&widgets::badge("AUR", ""));
+        if t.requires_apps.iter().any(|a| ctx.cat.app(a).is_some_and(|x| x.source == Source::Aur)) {
+            tags.append(&widgets::badge("AUR", ""));
         }
         if t.community {
-            top.append(&widgets::badge(tr("look.b_community"), ""));
+            tags.append(&widgets::badge(tr("look.b_community"), ""));
         }
-        v.append(&top);
-        let desc = t.description_in(lang());
+        if tags.first_child().is_some() {
+            text.append(&tags);
+        }
         if !desc.is_empty() {
-            v.append(&label(desc, &["tweak-desc"]));
+            let d = label(desc, &["choice-desc"]);
+            d.set_lines(2);
+            d.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            d.set_max_width_chars(20);
+            text.append(&d);
         }
         let unavailable = matches!(ctx.state(&t.id), TState::Unavailable(_));
         if unavailable {
-            v.append(&label(tr("look.unavailable"), &["dim", "caption"]));
+            text.append(&label(tr("look.unavailable"), &["dim", "caption"]));
         }
-        if let Some(p) = crate::preview::for_option(lc, t, &ctx.tweaks) {
-            let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            holder.add_css_class("look-preview");
-            holder.set_margin_top(8);
-            holder.append(&p);
-            v.append(&holder);
-            buttons_note |= t.preview.as_ref().is_some_and(|p| p.kind == "buttons" && p.values.contains_key("left"));
+        card.append(&text);
+        if !desc.is_empty() {
+            card.set_tooltip_text(Some(desc));
         }
-        h.append(&v);
-        row.set_child(Some(&h));
-        row.set_sensitive(!unavailable);
+        card.set_sensitive(!unavailable);
+        {
+            let c = card.clone();
+            cb.connect_toggled(move |b| {
+                if b.is_active() {
+                    c.add_css_class("selected");
+                } else {
+                    c.remove_css_class("selected");
+                }
+            });
+        }
         let (w, gid, oid) = (Rc::downgrade(page), group.to_string(), t.id.clone());
         cb.connect_toggled(move |b| {
             if b.is_active() {
@@ -566,7 +606,7 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
                 }
             }
         });
-        // the whole row picks it
+        // the whole card picks it
         let click = gtk::GestureClick::new();
         let c2 = cb.clone();
         click.connect_released(move |g, _, x, y| {
@@ -577,22 +617,34 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
             }
             c2.set_active(true);
         });
-        row.add_controller(click);
-        ui.row.add_row(&row);
+        card.add_controller(click);
+        let child = gtk::FlowBoxChild::new();
+        child.set_focusable(false);
+        child.set_child(Some(&card));
+        fb.append(&child);
         ui.checks.borrow_mut().push((t.id.clone(), cb));
     }
+    // fonts and icon themes need room for a line of text or a row of icons; four narrow cards share
+    // a line when there is room, three stay three (no card alone on a second line)
+    let n = ui.checks.borrow().len() as u32;
+    fb.set_min_children_per_line(if wide_grid { 1 } else { 2 });
+    fb.set_max_children_per_line(if wide_grid { 2 } else if n == 3 { 3 } else { 4 });
+    let mut child = fb.first_child();
+    while let Some(c) = child {
+        c.set_size_request(if wide_grid { 300 } else { 168 }, -1);
+        child = c.next_sibling();
+    }
+    let row = gtk::ListBoxRow::new();
+    row.set_activatable(false);
+    row.add_css_class("choice-row");
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    v.append(&fb);
     // right to left: say that the mock is not mirrored on purpose
     if buttons_note && crate::i18n::is_arabic() {
-        let r = gtk::ListBoxRow::new();
-        r.set_activatable(false);
-        let l = label(tr("look.buttons_note"), &["dim", "caption"]);
-        l.set_margin_top(8);
-        l.set_margin_bottom(8);
-        l.set_margin_start(14);
-        l.set_margin_end(14);
-        r.set_child(Some(&l));
-        ui.row.add_row(&r);
+        v.append(&label(tr("look.buttons_note"), &["dim", "caption"]));
     }
+    row.set_child(Some(&v));
+    ui.row.add_row(&row);
 }
 
 /// The `export-import` tool section: "Save my look…" writes `Look::export` (the option in effect
