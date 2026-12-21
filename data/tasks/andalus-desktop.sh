@@ -13,6 +13,11 @@ S="$F/dotfiles"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"; STATE="${XDG_STATE_HOME:-$HOME/.local/state}"
 
 BIN="${ANDALUS_DESKTOP_BIN:-}"
+# the andalus-studio package wins: a copy an earlier install left in ~/.local/bin would otherwise
+# hide it (it comes first in PATH and its user unit overrides the package's), so the app would
+# never update. That copy is retired below (backed up).
+SYS_BIN="${ANDALUS_STUDIO_BIN:-/usr/bin/andalus-desktop}"
+[ -n "$BIN" ] || { [ -x "$SYS_BIN" ] && BIN="$SYS_BIN"; } || true
 [ -n "$BIN" ] || { [ -x "$HOME/.local/bin/andalus-desktop" ] && BIN="$HOME/.local/bin/andalus-desktop"; } || true
 [ -n "$BIN" ] || BIN="$(command -v andalus-desktop || true)"
 if [ -z "$BIN" ]; then
@@ -71,6 +76,15 @@ launchers=(andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts an
 if [ $PKG = 1 ]; then
   drop "$icon"
   for l in "${launchers[@]}"; do drop "$APPS/$l.desktop"; done
+  # an old copy of the app itself (scripts/install-andalus-desktop.sh or an early test build)
+  if [ -f "$HOME/.local/bin/andalus-desktop" ]; then
+    if [ "$CHECK" = 1 ]; then differ "retire ~/.local/bin/andalus-desktop (an older copy that hides the package's app)"
+    else
+      "$HOME/.local/bin/andalus-desktop" --quit >/dev/null 2>&1 || true
+      backup "$HOME/.local/bin/andalus-desktop"; rm -f "$HOME/.local/bin/andalus-desktop"; CHANGED=1
+      echo "  removed ~/.local/bin/andalus-desktop (an older copy; the package provides the app)"
+    fi
+  fi
 else
   if [ -f "$icon_src" ]; then sync_file "$icon_src" "$icon"
   elif [ -f "$icon" ] && [ -f /usr/share/icons/hicolor/scalable/apps/andalus-desktop.svg ]; then

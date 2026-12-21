@@ -1,10 +1,10 @@
 //! Strings added for the eac work (same format as strings.rs: key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("page.eac", "Fortnite & anti-cheat", "\u{200f}Fortnite ومكافحة الغش"),
-    ("eac.link", "Fortnite and Easy Anti-Cheat", "\u{200f}Fortnite وEasy Anti-Cheat"),
-    ("eac.link_d", "A step-by-step guide to the separate, locked-down boot that Fortnite's Linux beta needs.", "دليل خطوة بخطوة إلى الإقلاع المنفصل المُحكَم الذي تحتاجه نسخة Fortnite التجريبية على لينكس."),
+    ("page.eac", "Easy Anti-Cheat", "مكافحة الغش \u{2066}EAC\u{2069}"),
+    ("eac.link", "Easy Anti-Cheat (EAC)", "مكافحة الغش \u{2066}Easy Anti-Cheat (EAC)\u{2069}"),
+    ("eac.link_d", "A step-by-step guide to the separate, locked-down boot that games with Easy Anti-Cheat v2 (such as Fortnite) need.", "دليل خطوة بخطوة إلى الإقلاع المنفصل المُحكَم الذي تحتاجه الألعاب التي تستعمل Easy Anti-Cheat v2 (مثل Fortnite)."),
     ("eac.link_btn", "Open the guide", "فتح الدليل"),
-    ("eac.title", "Fortnite & Easy Anti-Cheat", "\u{200f}Fortnite وEasy Anti-Cheat"),
+    ("eac.title", "Easy Anti-Cheat (EAC)", "مكافحة الغش \u{2066}Easy Anti-Cheat (EAC)\u{2069}"),
     ("eac.sub", "Fortnite's Linux beta needs Easy Anti-Cheat v2, which only runs in a locked-down boot: Secure Boot, TPM 2.0 and IOMMU. CachyOS ships it as the EAC environment, next to your normal system. These steps take you there and back; the commands that need root are yours to run.", "تحتاج نسخة Fortnite التجريبية على لينكس إلى Easy Anti-Cheat v2، ولا يعمل إلا في إقلاع مُحكَم: Secure Boot وTPM 2.0 وIOMMU. توفّره CachyOS باسم «بيئة EAC» إلى جانب نظامك المعتاد. هذه الخطوات توصلك إليها وتعيدك منها، والأوامر التي تحتاج صلاحيات الجذر تنفّذها أنت."),
     ("eac.recheck", "Check again", "إعادة الفحص"),
     ("eac.sum_in", "You are in the EAC environment", "أنت الآن في بيئة EAC"),
