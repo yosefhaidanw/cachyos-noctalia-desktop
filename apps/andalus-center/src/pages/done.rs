@@ -9,7 +9,7 @@ use gtk::{gio, glib};
 use std::rc::Rc;
 
 /// Where a profile is saved first: ~/Documents (the XDG documents folder), else the home folder.
-fn documents_dir() -> std::path::PathBuf {
+pub(crate) fn documents_dir() -> std::path::PathBuf {
     let d = glib::user_special_dir(glib::UserDirectory::Documents).unwrap_or_else(|| glib::home_dir().join("Documents"));
     if d.is_dir() { d } else { glib::home_dir() }
 }

@@ -16,6 +16,7 @@ use crate::lookdata::LookCtx;
 use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
+use gtk::gio;
 use andalus_core::catalog::Source;
 use andalus_core::look::Choice;
 use andalus_core::profile::Profile;
@@ -67,7 +68,13 @@ struct GroupUi {
     /// built on first expansion: (option id, its radio)
     checks: RefCell<Vec<(String, gtk::CheckButton)>>,
     apply: Option<gtk::Button>,
+    /// the option reads the rest of the look when applied (look-login-match): Apply stays
+    /// offered while it is in effect, to bring it up to date
+    reapply: bool,
 }
+
+/// The option that copies the user's look to the login screen: applying it again updates it.
+const LOGIN_MATCH: &str = "look-login-match";
 
 struct Card {
     id: String,
@@ -178,9 +185,12 @@ impl Page {
             for (id, cb) in g.checks.borrow().iter() {
                 cb.set_active(Some(id) == chosen.as_ref());
             }
-            g.row.set_subtitle(&self.subtitle(&g.id));
+            let again = g.reapply && self.center && !self.sel.borrow().contains_key(&g.id) && self.current(&g.id).as_deref() == Some(LOGIN_MATCH);
+            let sub = self.subtitle(&g.id);
+            g.row.set_subtitle(&if again { format!("{sub}\n{}", tr("look.login_again")) } else { sub });
             if let Some(b) = &g.apply {
-                b.set_visible(self.sel.borrow().contains_key(&g.id));
+                b.set_visible(again || self.sel.borrow().contains_key(&g.id));
+                b.set_label(if again { tr("look.apply_again") } else { tr("look.apply") });
             }
         }
         self.syncing.set(false);
@@ -259,6 +269,10 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
     }
     let expand: Vec<String> = std::env::var("ANDALUS_CENTER_LOOK_EXPAND").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
     for sec in &lc.look.sections {
+        if sec.tool == "export-import" {
+            body.append(&share(st, &page, sec));
+            continue;
+        }
         let groups = lc.groups(&sec.id, crate::i18n::is_arabic());
         if groups.is_empty() {
             continue;
@@ -398,6 +412,21 @@ fn group_row(st: &Rc<Studio>, page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
     row.set_subtitle_lines(2);
     row.set_tooltip_text(Some(c.description_in(lang())).filter(|d| !d.is_empty()));
     let mut apply = None;
+    // what Apply will ask for: the password (login screen, boot splash), a minute (boot image)
+    if c.system {
+        let b = widgets::badge(tr("look.b_system"), "");
+        b.set_tooltip_text(Some(tr("look.b_system_tip")));
+        let bx = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        bx.set_valign(gtk::Align::Center);
+        bx.append(&widgets::sym("studio-system-lock-screen-symbolic"));
+        bx.append(&b);
+        row.add_suffix(&bx);
+    }
+    if c.slow {
+        let b = widgets::badge(tr("look.b_slow"), "");
+        b.set_tooltip_text(Some(tr("look.b_slow_tip")));
+        row.add_suffix(&b);
+    }
     if page.center {
         let b = widgets::row_button(tr("look.apply"));
         b.add_css_class("suggested-action");
@@ -407,7 +436,8 @@ fn group_row(st: &Rc<Studio>, page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
         let gname = c.name_in(lang()).to_string();
         b.connect_clicked(move |_| {
             let (Some(page), Some(st)) = (w.upgrade(), ws.upgrade()) else { return };
-            let Some(opt) = page.sel.borrow().get(&gid).cloned() else { return };
+            // nothing picked: "Apply again" of the option in effect (look-login-match)
+            let Some(opt) = page.sel.borrow().get(&gid).cloned().or_else(|| page.current(&gid).filter(|o| o == LOGIN_MATCH)) else { return };
             let Some(t) = page.tweak(&opt) else { return };
             // the profile keeps the English names (they name the snapshot)
             let prof = Profile { name: format!("Look: {}", t.name), tweaks: vec![opt.clone()], ..Default::default() };
@@ -431,7 +461,8 @@ fn group_row(st: &Rc<Studio>, page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
             row.add_suffix(&b);
         }
     }
-    let ui = Rc::new(GroupUi { id: c.id.clone(), row: row.clone(), checks: RefCell::new(vec![]), apply });
+    let reapply = page.lc.look.options(&c.id, &page.ctx.tweaks).iter().any(|t| t.id == LOGIN_MATCH);
+    let ui = Rc::new(GroupUi { id: c.id.clone(), row: row.clone(), checks: RefCell::new(vec![]), apply, reapply });
     // the options (and their previews) are made when the group opens
     let built = Rc::new(Cell::new(false));
     let (w, wu, cid) = (Rc::downgrade(page), Rc::downgrade(&ui), c.id.clone());
@@ -563,4 +594,122 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
         r.set_child(Some(&l));
         ui.row.add_row(&r);
     }
+}
+
+/// The `export-import` tool section: "Save my look…" writes `Look::export` (the option in effect
+/// in every group) to a file, "Load a look…" reads one with `Look::import`; the control center
+/// then reviews and applies its options like any pick, the wizard takes them as its picks.
+fn share(st: &Rc<Studio>, page: &Rc<Page>, sec: &andalus_core::look::Section) -> adw::PreferencesGroup {
+    let g = widgets::group(sec.name_in(lang()), sec.description_in(lang()));
+    if page.center {
+        let r = widgets::action_row(tr("look.save"), tr("look.save_d"));
+        r.add_prefix(&widgets::sym("studio-document-save-symbolic"));
+        let b = widgets::row_button(tr("look.save_btn"));
+        let (ws, wp) = (Rc::downgrade(st), Rc::downgrade(page));
+        b.connect_clicked(move |_| {
+            let (Some(st), Some(page)) = (ws.upgrade(), wp.upgrade()) else { return };
+            save_look(&st, &page);
+        });
+        r.add_suffix(&b);
+        r.set_activatable_widget(Some(&b));
+        g.add(&r);
+    }
+    let r = widgets::action_row(tr("look.load"), if page.center { tr("look.load_d") } else { tr("look.load_dw") });
+    r.add_prefix(&widgets::sym("studio-document-open-symbolic"));
+    let b = widgets::row_button(tr("look.load_btn"));
+    let (ws, wp) = (Rc::downgrade(st), Rc::downgrade(page));
+    b.connect_clicked(move |_| {
+        let (Some(st), Some(page)) = (ws.upgrade(), wp.upgrade()) else { return };
+        load_look(&st, &page);
+    });
+    r.add_suffix(&b);
+    r.set_activatable_widget(Some(&b));
+    g.add(&r);
+    g
+}
+
+fn toml_filter() -> gio::ListStore {
+    let f = gtk::FileFilter::new();
+    f.add_pattern("*.toml");
+    f.set_name(Some(tr("look.filter")));
+    let fl = gio::ListStore::new::<gtk::FileFilter>();
+    fl.append(&f);
+    fl
+}
+
+fn save_look(st: &Rc<Studio>, page: &Rc<Page>) {
+    let d = gtk::FileDialog::builder().title(tr("look.save")).initial_name("andalus-look.toml").initial_folder(&gio::File::for_path(super::done::documents_dir())).modal(true).build();
+    d.set_filters(Some(&toml_filter()));
+    let st2 = st.clone();
+    let (look, tw, sys) = (page.lc.look.clone(), page.ctx.tweaks.clone(), page.ctx.sys.clone());
+    st.spawn(async move {
+        let Ok(file) = d.save_future(Some(&st2.win)).await else { return };
+        let Some(path) = file.path() else { return };
+        // reads every group's live value: off the UI thread
+        let r = engine::bg(move || std::fs::write(&path, look.export(&tw, &sys)).map_err(|e| e.to_string())).await;
+        match r {
+            Ok(()) => st2.toast(tr("look.saved")),
+            Err(e) => st2.toast(&e),
+        }
+    });
+}
+
+/// Why a look file was refused, in words: a newer format, or not a look file.
+fn import_error(e: &str) -> String {
+    if e.starts_with("look file version") {
+        tr("look.newer").to_string()
+    } else if e.contains("picks nothing") {
+        tr("look.empty").to_string()
+    } else {
+        trf("look.bad_file", &[&e])
+    }
+}
+
+fn load_look(st: &Rc<Studio>, page: &Rc<Page>) {
+    let d = gtk::FileDialog::builder().title(tr("look.load")).initial_folder(&gio::File::for_path(super::done::documents_dir())).modal(true).build();
+    d.set_filters(Some(&toml_filter()));
+    let st2 = st.clone();
+    let page = page.clone();
+    st.spawn(async move {
+        let Ok(file) = d.open_future(Some(&st2.win)).await else { return };
+        let Some(path) = file.path() else { return };
+        let (look, tw) = (page.lc.look.clone(), page.ctx.tweaks.clone());
+        let r = engine::bg(move || std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| look.import(&t, &tw))).await;
+        let (ids, warnings) = match r {
+            Ok(x) => x,
+            Err(e) => {
+                st2.toast(&import_error(&e));
+                return;
+            }
+        };
+        if !warnings.is_empty() {
+            // "unknown look option 'x' (skipped)" → x
+            let names: Vec<String> = warnings.iter().map(|w| w.split('\'').nth(1).unwrap_or(w).to_string()).collect();
+            st2.toast(&trf("look.skipped", &[&widgets::ltr(&names.join(", "))]));
+        }
+        if page.center {
+            // only what would change; the rest is already so
+            let todo: Vec<String> = ids.into_iter().filter(|id| page.tweak(id).and_then(|t| t.choice.as_deref()).is_none_or(|g| page.current(g).as_deref() != Some(id.as_str()))).collect();
+            if todo.is_empty() {
+                st2.toast(tr("look.same"));
+                return;
+            }
+            let prof = Profile { name: "Look: from a file".into(), tweaks: todo, ..Default::default() };
+            st2.review(prof, tr("look.load_title").to_string());
+        } else {
+            {
+                let mut ch = st2.ch.borrow_mut();
+                ch.set_look_preset("keep");
+                for id in ids {
+                    if let Some(g) = page.tweak(&id).and_then(|t| t.choice.clone()) {
+                        if page.current(&g).as_deref() != Some(id.as_str()) {
+                            ch.look_picks.insert(g, id);
+                        }
+                    }
+                }
+            }
+            page.sync();
+            st2.toast(tr("look.loaded"));
+        }
+    });
 }
