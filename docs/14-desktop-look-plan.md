@@ -758,7 +758,10 @@ Deliberate differences from the reference files: the Material You `config.conf` 
 `iconslight`/`iconsdark` lines (else KDE Material You Colors puts klassy-dark back whenever the
 wallpaper changes, overriding any other icon pick); the Klassy outline colours are not written
 (Material You tints them, `klassy_windeco_outline`); the Arabic rule is a new file
-`~/.config/fontconfig/conf.d/65-andalus-arabic.conf`, sorting after the old `60-arabic-naskh.conf`.
+`~/.config/fontconfig/conf.d/55-andalus-arabic.conf` (M7: was `65-…`; fontconfig's `<prefer>` inserts
+before the generic family, so the *first* rule read wins and a `65-` file lost to the old
+`60-arabic-naskh.conf`; checked with `fc-match` in the VM). The group has `fontconfig =
+"sans-serif:lang=ar"`: its read-back is what `fc-match` picks, matched to the options' preview family.
 Icon options write no `settings.ini` line (on KDE kde-gtk-config owns it and maps `breeze` to
 `breeze-dark`; a line would never settle).
 
@@ -956,6 +959,45 @@ of greeter files it did not write.
   `scripts/render-look-previews.sh` in the VM (downloads + unpacks the packages into a temporary
   root, no install; `andalus-center --render-previews <dir>` draws them with the same widgets;
   `CREDITS.md` from the packages' `.PKGINFO`).
+
+### 13.9 M7 QA (as tested, 2026-12-21)
+
+VM (CachyOS, Plasma 6.8, Plasma Login Manager), all through the GUI: each preset applied
+(Andalus, Windows-like with a repo package, macOS-like with two AUR builds in the paru terminal,
+KDE defaults), the desktop captured with QMP `screendump`, then undone from History; the KDE keys,
+GSettings, Ghostty lines, GTK `settings.ini`, fontconfig files and `andalus look` all came back to
+the values from before. Login screen "match" (greeter captured) and Apply again, undo; Save my look
+→ two parts changed → Load a look: Review showed exactly those two, Apply put them back.
+
+Fixed in M7:
+
+- the Arabic font rule lost to the old dotfiles' rule (see 13.1) and the group read "Noto Sans
+  Arabic" while Naskh was in effect (now `fc-match`);
+- Klassy button colours (macOS circles, Windows 11 buttons) did not change live: KWin's
+  reconfigure re-reads `klassyrc` but Klassy's colour cache only renews on its D-Bus signal
+  `/KlassyDecoration org.kde.Klassy.Style.updateDecorationColorCache`; notification
+  `klassy-colors` = reconfigure, the signal, reconfigure (also after an undo);
+- the colours option journalled the scheme *after* its task had started KDE Material You Colors
+  (so Undo put back that scheme, not the one from before): the `theme` action now comes first;
+  undoing colours stops the daemon (`material-you-stop`) unless the old scheme was its own;
+- per-group Undo offered to undo an undo (an undo's root steps are journalled under its own run
+  id) and runs already undone: undos are recorded (`runs/*-undo.json`, CLI and Center); History
+  marks them "Undone"; user files and the boot splash are compared with what Undo would restore;
+- "Apply again" for the login screen showed while the login screen already matched: it now shows
+  only when its check differs;
+- with buttons on the left (macOS layout) Andalus Center had no window buttons at all (both header
+  bars hid them): libadwaita's split-view handling now places them;
+- History / undo dialog in Arabic: lines start right to left, the arrow points the reading way,
+  dates and keys are isolated, keys read `kwinrc [Plugins] blurEnabled`, files say "its copy from
+  before" / "removed"; names for the look's journal kinds (GTK setting, theme, boot splash, …);
+- a "CachyOS animated" boot option (`cachyos-bootanimation`, what newer CachyOS installs use; it
+  read as "custom"); the Konsole profile installs its font; Review's "Already in place" names use
+  the UI face.
+
+Open: the KDE Material You Colors run can still change `ColorScheme` before other steps of the same
+run journal it (only that option starts it); Konsole writes `DefaultProfile=Profile 1.profile` on
+its first start, which then reads as "Set by hand"; with buttons on the left the sidebar title is
+shortened ("Andalus Ce…").
 
 ## 12. الخلاصة بالعربية
 

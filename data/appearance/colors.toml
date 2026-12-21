@@ -36,13 +36,15 @@ source = "material-you.conf"
 type = "template"
 path = "~/.config/autostart/kde-material-you-colors.desktop"
 source = "material-you-autostart.desktop"
-[[tweak.action]]
-type = "task"
-script = "material-you.sh"
+# the scheme first, so its journal holds the colours from before the run (the task starts KDE
+# Material You Colors, which applies its own scheme at once)
 [[tweak.action]]
 type = "theme"
 kind = "colors"
 name = "MaterialYouDark"
+[[tweak.action]]
+type = "task"
+script = "material-you.sh"
 
 [[tweak]]
 id = "look-colors-breeze-dark"

@@ -1,6 +1,6 @@
 //! The control center: Dashboard, Tweaks, History (with Undo), Profiles. (Apps is in apps.rs.)
 use super::tweakrow::{self, RowMode};
-use crate::engine::{self, TState};
+use crate::engine::{self, Level, TState};
 use crate::i18n::{tr, trf};
 use crate::studio::{Mode, Pending, Studio};
 use crate::widgets;
@@ -162,8 +162,47 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
         "removed" => tr("hist.k_removed"),
         "drivers" => tr("hist.k_drivers"),
         "ufw_state" => tr("hist.k_firewall"),
+        "gsettings" => tr("hist.k_gsettings"),
+        "keyfile" => tr("hist.k_keyfile"),
+        "theme" | "cursor" => tr("hist.k_theme"),
+        "plymouth" => tr("hist.k_plymouth"),
+        "webapp" => tr("hist.k_webapp"),
         _ => tr("hist.k_other"),
     }
+}
+
+/// A journal key in words: `kwinrc [Plugins] blurEnabled` (like the apply view), a file's
+/// `path [section] key`, a theme's kind; the rest as journalled.
+pub(crate) fn key_text(kind: &str, key: &str) -> String {
+    let f: Vec<&str> = key.splitn(3, '|').collect();
+    match (kind, f.as_slice()) {
+        ("kconfig", [file, group, k]) => format!("{file} [{}] {k}", group.replace('/', "][")),
+        ("keyfile", [path, "", k]) => format!("{path}: {k}"),
+        ("keyfile", [path, sec, k]) => format!("{path} [{sec}] {k}"),
+        ("gsettings", [schema, k]) => format!("{schema} {k}"),
+        _ => key.to_string(),
+    }
+}
+
+/// What Undo puts back, in words (files: their copy from before, or removed; keys: the old value
+/// or "unset").
+pub(crate) fn undo_to(kind: &str, before: Option<&str>) -> String {
+    match (kind, before) {
+        ("file" | "user_file", Some(_)) => tr("hist.u_restore").to_string(),
+        ("file" | "user_file", None) => tr("hist.u_remove").to_string(),
+        (_, Some(v)) => widgets::ltr(&short(v)),
+        (_, None) => tr("hist.u_unset").to_string(),
+    }
+}
+
+/// A journalled value for one line of the undo dialog: the first line, at most 60 characters.
+fn short(v: &str) -> String {
+    let first = v.lines().next().unwrap_or("");
+    let mut out: String = first.chars().take(60).collect();
+    if out.len() < first.len() || v.lines().nth(1).is_some() {
+        out.push('…');
+    }
+    out
 }
 
 pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
@@ -171,12 +210,17 @@ pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
     st.spawn(async move {
         let r = run.clone();
         let u = engine::bg(move || apply::plan_undo(&r)).await;
-        let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("• {}", crate::i18n::tx(&o.text()))).collect();
-        lines.extend(u.user.iter().map(|e| format!("• {} {} → {}", kind_name(&e.kind), widgets::ltr(&e.key), widgets::ltr(e.before.as_deref().unwrap_or("–")))));
+        // one paragraph per line, each in the UI's direction: in Arabic a line starts with a
+        // right-to-left mark (else a line whose first letter is Latin turns left to right), the
+        // arrow points the reading way and keys / values are isolated left-to-right fragments
+        let (start, arrow) = if crate::i18n::is_arabic() { ("\u{200f}• ", "←") } else { ("• ", "→") };
+        let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("{start}{}", crate::i18n::tx(&o.text()))).collect();
+        lines.extend(u.user.iter().map(|e| format!("{start}{} {} {arrow} {}", kind_name(&e.kind), widgets::ltr(&key_text(&e.kind, &e.key)), undo_to(&e.kind, e.before.as_deref()))));
         let nothing = u.job.ops.is_empty() && u.user.is_empty();
         let mut body = if nothing { tr("hist.undo_nothing").to_string() } else { lines.join("\n") };
         if !u.not_undone.is_empty() {
-            body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("· {}", crate::i18n::tx(n))).collect::<Vec<_>>().join("\n")));
+            let dot = if crate::i18n::is_arabic() { "\u{200f}· " } else { "· " };
+            body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("{dot}{}", crate::i18n::tx(n))).collect::<Vec<_>>().join("\n")));
         }
         if !u.job.ops.is_empty() {
             body.push_str(&format!("\n\n{}", tr("rev.confirm_pw")));
@@ -210,7 +254,7 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
     body.append(&spin);
     let (st2, body2) = (st.clone(), body.clone());
     st.spawn(async move {
-        let (runs, journal) = engine::bg(|| (apply::runs(), apply::read_journal())).await;
+        let (runs, journal, (_, undone)) = engine::bg(|| (apply::runs(), apply::read_journal(), apply::undo_records())).await;
         body2.remove(&spin);
         if runs.is_empty() {
             let s = adw::StatusPage::builder().icon_name("studio-document-open-recent-symbolic").title(tr("hist.none")).description(tr("hist.none_d")).build();
@@ -228,6 +272,12 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             ex.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
             // the newest run starts open
             ex.set_expanded(n == 0);
+            // undone already (from History or a page's Undo): say so; Undo stays for a retry
+            if undone.contains(r) {
+                let l = widgets::status(tr("hist.undone"), Level::Ok);
+                l.set_valign(gtk::Align::Center);
+                ex.add_suffix(&l);
+            }
             let b = widgets::row_button(tr("hist.undo_btn"));
             let w = Rc::downgrade(&st2);
             let run = r.clone();
@@ -244,7 +294,7 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
                     Some(v) => trf("hist.before", &[&widgets::ltr(v)]),
                     None => tr("hist.before_none").to_string(),
                 };
-                let row = widgets::action_row(&format!("{} · {}", kind_name(&e.kind), widgets::ltr(&e.key)), &before);
+                let row = widgets::action_row(&format!("{} · {}", kind_name(&e.kind), widgets::ltr(&key_text(&e.kind, &e.key))), &before);
                 ex.add_row(&row);
             }
             g.add(&ex);

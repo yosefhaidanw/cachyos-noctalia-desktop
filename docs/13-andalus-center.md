@@ -126,17 +126,19 @@ Open **Andalus Center** from the app launcher (or run `andalus-center`). The set
    there is an adapter) and **Startup & Maintenance** (CachyOS Hello's autostart, orphan
    removal, marked "Cannot be undone"). Each item shows a badge for what it touches, what is
    already in place is marked, and what cannot apply here says why.
-7. **Desktop** — the Andalus desktop, optional, or its single parts (Noctalia, KDE settings,
+7. **Look** — fonts, window buttons, icons, pointer, colours and more: start from a preset, change
+   any part, nothing changes before Review. See [Desktop look](#desktop-look).
+8. **Desktop** — the Andalus desktop, optional, or its single parts (Noctalia, KDE settings,
    icons, shortcuts, the Win-key search with keyd, Andalus Studio, the wallpaper collection, …).
    Andalus Center cannot install the `andalus-studio` package (it is in no repository): when it
    is missing, this page and Review say so and where to get it, and the Andalus Studio parts are
    marked unavailable instead of failing during Apply.
-8. **Review** — the full plan: packages to add and remove, default apps, files, services,
+9. **Review** — the full plan: packages to add and remove, default apps, files, services,
    settings, and whether a password is needed. When anything is removed, a notice at the top
    names the apps ("Will remove: Konsole, Dolphin, …"), and the confirmation dialog repeats it.
    An app that is chosen is never removed, whatever else asks for it.
-9. **Apply** — see below.
-10. **Done** — the run id for undo, any failed steps by name, the time taken, and a profile
+10. **Apply** — see below.
+11. **Done** — the run id for undo, any failed steps by name, the time taken, and a profile
     export.
 
 **Andalus presets.** The Apps, Gaming, System and Desktop pages start with one "Andalus" switch
@@ -190,6 +192,7 @@ After the first run, the same window is a **control center**:
 | Dashboard | this PC at a glance, and the profile you applied last compared with the PC now |
 | Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
 | Tweaks | apply single settings |
+| Desktop look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
 | Fortnite & anti-cheat | the Easy Anti-Cheat guide below |
@@ -197,6 +200,61 @@ After the first run, the same window is a **control center**:
 A profile is one small TOML file: the catalog apps, the default app for each job and the
 settings already applied. Copy it to another PC (USB stick, cloud, LocalSend) and open it there
 under Profiles → Import a profile. The window menu can start the setup wizard again.
+
+### Desktop look
+
+The wizard's **Look** step and the control center's **Desktop look** page set how the desktop
+looks. The page reads what is set now (every part shows its current value; a value set by hand
+that no option matches shows as "Set by hand: …") and changes nothing until you apply.
+
+**Presets** (one card each; the card in effect says "In use"):
+
+| Preset | What it sets |
+|---|---|
+| Andalus | the Andalus reference PC: Inter, Klassy title bars with Windows 11 buttons, Darkly, colours from the wallpaper (KDE Material You Colors), the Andalus icons, Bibata pointer, glass terminal, blur, magic lamp, the login screen matched to the desktop. Needs AUR packages on a fresh system |
+| Windows-like | Windows button order, Breeze title bars and style, Breeze Dark, Papirus icons, Bibata pointer, Inter. Repository packages only |
+| macOS-like | coloured circle buttons on the left (Klassy), WhiteSur icons and pointer (AUR), Inter with IBM Plex Sans Arabic, Breeze Dark with Darkly |
+| KDE defaults | Plasma's own look: Breeze everywhere, Noto Sans, Hack, the stock login screen. The way back after trying another look |
+
+A preset only sets the parts it names; the boot animation, the Kvantum theme, the Konsole
+profile and fastfetch are never touched by a preset ("Presets leave it alone").
+
+**Single parts.** Open a part (Fonts, Window buttons, Style, Colours, Icons, Pointer, GTK apps,
+Terminal, Translucency, Login and start-up), pick an option (each shows a preview: the font
+itself, the icons, the pointer, the title-bar buttons, the colours) and press that part's
+**Apply**. Review shows exactly what changes, then Apply runs it. Badges: **AUR** (built with
+paru, see above), **Community package**, **Default** (Plasma's stock option), **Andalus** (the
+reference PC's option). In Arabic the Arabic font comes first; the button previews are not mirrored
+on purpose (title-bar buttons are not mirrored in a right-to-left desktop either).
+
+**What needs a password.** Fonts, buttons, styles, colours, icons, pointer, GTK, terminal and
+effects are your own settings: no password, unless a package has to be installed first. Two parts
+are system-wide and show **Needs your password**: the **login screen** (match the desktop, or the
+system default) and the **boot animation** (Plymouth; **Takes about a minute**, the boot image is
+rebuilt). "Match the desktop" copies your pointer, fonts, colours, icons and Plasma style to the
+login screen at the moment you apply it; after you change the look, the login screen part says
+"Apply again to update the login screen" and offers **Apply again**. (With colours from the
+wallpaper the scheme is made during the run, so the first Apply asks for Apply again too.)
+
+**Undo.** Every apply is a run in **History**, with each value from before. A part that the
+newest run changed on its own shows **Undo** (the History undo dialog for that run); when the run
+changed more, the button is **History**. Undo puts back the settings and files exactly, also the
+login screen and the boot animation (password again); packages stay installed. Runs that were
+undone say **Undone** in History. Undo the newest run first: Andalus never overwrites a system file
+that a later run changed, and says so ("was changed since run …").
+
+**Save and share.** **Save my look…** writes the option in effect in every part to a small TOML
+file (in ~/Documents by default). **Load a look…** reads such a file, on this PC or another, and
+opens Review with only the parts that differ; the wizard takes them as its picks. A file from a
+newer Andalus, an empty file or one with two options for one part is refused; unknown options are
+skipped with a note. Values set by hand are listed in the file for information and not loaded.
+From the terminal: `andalus look`, `andalus look apply <preset|option>`, `andalus look export
+<file>`, `andalus look import <file>`.
+
+The Arabic font is read the way fontconfig really picks it (`fc-match 'sans-serif:lang=ar'`), so
+an older rule (the old dotfiles' `60-arabic-naskh.conf`) shows as what it is. Andalus's own rule
+is `~/.config/fontconfig/conf.d/55-andalus-arabic.conf`; it sorts before the old file, so the
+font you pick wins.
 
 ### Fortnite and Easy Anti-Cheat
 

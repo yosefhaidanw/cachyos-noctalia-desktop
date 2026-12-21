@@ -646,6 +646,9 @@ pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
                 }
             }
             "user_file" | "keyfile" => st::notify_for_path(e.key.split('|').next().unwrap_or("")),
+            // the colours from before were not the wallpaper's: KDE Material You Colors (started by
+            // the run) would put its own scheme back over them
+            "theme" if e.key == "colors" && e.before.as_deref() != Some("MaterialYouDark") => vec!["material-you-stop"],
             _ => vec![],
         };
         k.extend(v.into_iter().map(str::to_string));
@@ -694,6 +697,34 @@ pub struct Undo {
 fn run_entries(journal: Vec<Entry>, run: &str) -> Vec<Entry> {
     let mut once = std::collections::HashSet::new();
     journal.into_iter().filter(|e| e.run == run && once.insert((e.kind.clone(), e.key.clone()))).collect()
+}
+
+/// Note that `undo_run` undid `run` (`runs/*-undo.json`): the root steps of an undo are journalled
+/// under their own run id, and a page that offers "Undo" for the newest change of a setting must
+/// neither offer to undo an undo nor a run already undone ([`undo_records`]).
+pub fn record_undo(run: &str, undo_run: &str, failures: usize) {
+    let _ = state::record_run("undo", &serde_json::json!({ "run": undo_run, "undo_of": run, "failures": failures }));
+}
+
+/// (the run ids of undos, the runs they undid without a failure) from `runs/*-undo.json`.
+pub fn undo_records() -> (std::collections::BTreeSet<String>, std::collections::BTreeSet<String>) {
+    let (mut undos, mut undone) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+    let Ok(rd) = std::fs::read_dir(state::dir().join("runs")) else { return (undos, undone) };
+    for e in rd.flatten() {
+        if !e.file_name().to_string_lossy().ends_with("-undo.json") {
+            continue;
+        }
+        let Some(v) = std::fs::read(e.path()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { continue };
+        if let Some(r) = v.get("run").and_then(|r| r.as_str()) {
+            undos.insert(r.to_string());
+        }
+        // a failed (or cancelled) undo leaves the run in effect
+        let ok = v.get("failures").and_then(|f| f.as_u64()) == Some(0);
+        if let (Some(r), true) = (v.get("undo_of").and_then(|r| r.as_str()), ok) {
+            undone.insert(r.to_string());
+        }
+    }
+    (undos, undone)
 }
 
 pub fn plan_undo(run: &str) -> Undo {

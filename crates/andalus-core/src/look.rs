@@ -70,6 +70,11 @@ pub struct Choice {
     /// changing it is slow (the boot splash rebuilds the boot image)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub slow: bool,
+    /// a font group whose value is what fontconfig picks for this pattern (`sans-serif:lang=ar`),
+    /// not one file: older rules (the old dotfiles' `60-arabic-naskh.conf`) count too. The
+    /// options are told apart by their preview `family`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fontconfig: String,
 }
 
 fn yes() -> bool {
@@ -171,6 +176,18 @@ impl Preset {
     }
 }
 
+/// The option of a `fontconfig` group in effect: the family `fc-match` gives for the pattern,
+/// matched against the options' preview `family`.
+fn fontconfig_current(pattern: &str, opts: &[&Tweak]) -> Current {
+    let fam = crate::system::output("fc-match", &["-f", "%{family[0]}", pattern], 5).map(|f| f.trim().to_string()).filter(|f| !f.is_empty());
+    let Some(fam) = fam else { return Current { option: None, value: None } };
+    Current { option: option_for_family(&fam, opts), value: Some(fam) }
+}
+
+fn option_for_family(fam: &str, opts: &[&Tweak]) -> Option<String> {
+    opts.iter().find(|o| o.preview.as_ref().and_then(|p| p.values.get("family")).is_some_and(|f| f.eq_ignore_ascii_case(fam))).map(|o| o.id.clone())
+}
+
 /// Is a look option (or group) shown on this desktop? `plasma` = [`crate::tweaks::plasma6`].
 pub fn shown(desktops: &[String], plasma: bool) -> bool {
     plasma || desktops.is_empty() || desktops.iter().any(|d| d != "kde")
@@ -220,6 +237,9 @@ impl Look {
     /// the main setting alone (two options may share it).
     pub fn current(&self, choice: &str, tweaks: &[Tweak], sys: &System) -> Current {
         let opts = self.options(choice, tweaks);
+        if let Some(pattern) = self.choice(choice).map(|c| c.fontconfig.as_str()).filter(|p| !p.is_empty()) {
+            return fontconfig_current(pattern, &opts);
+        }
         // the group's main setting: the first action of the strongest kind (the colours option
         // "from the wallpaper" starts with a template, its colour scheme is what tells them apart)
         let rank = |a: &Action| match a {
@@ -363,6 +383,9 @@ impl Look {
                 v.push(format!("choice {}: {defaults} default options, needs exactly 1", c.id));
             }
             for o in &opts {
+                if !c.fontconfig.is_empty() && o.preview.as_ref().and_then(|p| p.values.get("family")).is_none() {
+                    v.push(format!("{}: an option of the fontconfig group {} needs a preview family", o.id, c.id));
+                }
                 if c.kde_only() && !o.only_if.iter().any(|x| x == "plasma6") {
                     v.push(format!("{}: a KDE-only group's option needs only_if = [\"plasma6\"]", o.id));
                 }
@@ -465,6 +488,17 @@ mod tests {
         assert!(out.starts_with("# Andalus desktop look"));
         let parsed: toml::Value = toml::from_str(&out).unwrap();
         assert_eq!(parsed["andalus_look"].as_integer(), Some(1));
+    }
+
+    #[test]
+    fn the_arabic_font_is_read_from_fontconfig() {
+        let l = load().unwrap();
+        let t = crate::tweaks::load().unwrap();
+        assert_eq!(l.choice("arabic-font").unwrap().fontconfig, "sans-serif:lang=ar");
+        let opts = l.options("arabic-font", &t);
+        assert_eq!(option_for_family("Noto Naskh Arabic", &opts).as_deref(), Some("look-arabic-naskh"));
+        assert_eq!(option_for_family("noto sans arabic", &opts).as_deref(), Some("look-arabic-noto-sans"));
+        assert_eq!(option_for_family("DejaVu Sans", &opts), None);
     }
 
     #[test]

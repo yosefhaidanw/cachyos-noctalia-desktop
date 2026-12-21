@@ -337,7 +337,7 @@ pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<
 
 /// Notifications a change can ask for, run once each after all the user steps of a run (and of
 /// an undo), in this order.
-pub const NOTIFY: &[&str] = &["fonts", "klassy", "font-changed", "style", "kwin", "menus", "material-you-stop"];
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "style", "kwin", "menus", "material-you-stop"];
 
 /// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
 /// icon themes for [SystemIconGeneration], running Qt apps restyle for the widget style.
@@ -349,6 +349,9 @@ pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<&'static st
             if group == "SystemIconGeneration" {
                 v.push("klassy");
             }
+            // Klassy keeps its button colours in a cache that a KWin reconfigure alone does not
+            // renew (seen in the VM: the macOS circles stayed plain glyphs until this signal)
+            v.push("klassy-colors");
             v.push("kwin");
         }
         "darklyrc" => v.push("style"),
@@ -380,6 +383,15 @@ pub fn notify(kind: &str) -> Result<()> {
     match kind {
         "fonts" => quiet("fc-cache", &["-f"]),
         "klassy" => quiet("klassy-settings", &["-g"]),
+        // what Klassy's own settings window sends after a change. Seen in the VM: KWin's reconfigure
+        // makes Klassy read its file again, this signal then renews its colour cache from it, and the
+        // "kwin" reconfigure that follows (always with it, NOTIFY order) redraws the title bars
+        "klassy-colors" => {
+            notify("kwin")?;
+            quiet("dbus-send", &["--session", "--type=signal", "/KlassyDecoration", "org.kde.Klassy.Style.updateDecorationColorCache"])?;
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            Ok(())
+        }
         "font-changed" => signal("1"),
         "style" => signal("2"),
         "kwin" => {
@@ -475,10 +487,11 @@ mod tests {
     #[test]
     fn notifications_by_key() {
         assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "blurEnabled"), ["kwin"]);
-        assert_eq!(notify_for_kconfig("klassy/klassyrc", "SystemIconGeneration", "KlassyDarkIconThemeInherits"), ["klassy", "kwin"]);
+        assert_eq!(notify_for_kconfig("klassy/klassyrc", "SystemIconGeneration", "KlassyDarkIconThemeInherits"), ["klassy", "klassy-colors", "kwin"]);
+        assert_eq!(notify_for_kconfig("klassy/klassyrc", "ButtonColors", "ButtonBackgroundColorsActive"), ["klassy-colors", "kwin"]);
         assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "widgetStyle"), ["style"]);
         assert!(notify_for_kconfig("kdeglobals", "General", "TerminalApplication").is_empty());
-        assert_eq!(notify_for_path("~/.config/fontconfig/conf.d/65-andalus-arabic.conf"), ["fonts"]);
+        assert_eq!(notify_for_path("~/.config/fontconfig/conf.d/55-andalus-arabic.conf"), ["fonts"]);
         assert!(valid_theme_name("Bibata-Modern-Classic") && !valid_theme_name("--help") && !valid_theme_name("a b"));
         assert!(gvariant_norm(" 'Inter  10' ") == "'Inter 10'");
     }

@@ -197,8 +197,9 @@ impl Task {
             }
             Task::Undo { undo, .. } => {
                 for (i, e) in undo.user.iter().enumerate() {
-                    let to = e.before.clone().unwrap_or_else(|| "–".into());
-                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title: crate::widgets::ltr(&e.key), detail: format!("{} → {}", crate::pages::center::kind_name(&e.kind), crate::widgets::ltr(&to)), estimate: 1 });
+                    let to = crate::pages::center::undo_to(&e.kind, e.before.as_deref());
+                    let title = crate::widgets::ltr(&crate::pages::center::key_text(&e.kind, &e.key));
+                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title, detail: format!("{} {} {to}", crate::pages::center::kind_name(&e.kind), if crate::i18n::is_arabic() { "←" } else { "→" }), estimate: 1 });
                 }
             }
         }
@@ -308,6 +309,7 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
             for e in apply::notify_after_undo(&undo.user) {
                 send(&tx, Msg::Log(format!("  · {e}")));
             }
+            apply::record_undo(&run, &undo.job.run, failures);
         }
     }
     send(&tx, Msg::Finished { failures });

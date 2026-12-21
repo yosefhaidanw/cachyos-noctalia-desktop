@@ -506,6 +506,10 @@ description = "شعار الشركة المصنّعة مع مؤشر دوّار (
 name = "CachyOS"
 description = "حركة إقلاع CachyOS (افتراضي CachyOS؛ ويُبقيها جهاز أندلس)."
 
+[tweak.look-boot-cachyos-anim]
+name = "شعار CachyOS المتحرّك"
+description = "شعار CachyOS المتحرّك (ما تبدأ به تثبيتات CachyOS الأحدث)."
+
 [tweak.look-boot-spinner]
 name = "مؤشر دوّار"
 description = "مؤشر دوّار صغير على خلفية سوداء، لا غير."

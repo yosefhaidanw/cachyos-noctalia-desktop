@@ -311,6 +311,8 @@ name = "Arabic font"
 description = "The face Arabic text uses wherever an app asks for a sans-serif or serif font."
 desktops = ["any"]
 order = 4
+# read back what fontconfig really picks (older rules from the old dotfiles count too)
+fontconfig = "sans-serif:lang=ar"
 
 [[tweak]]
 id = "look-arabic-naskh"
@@ -326,7 +328,7 @@ type = "packages"
 install = ["noto-fonts"]
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "Noto Naskh Arabic" }
 
@@ -345,7 +347,7 @@ type = "packages"
 install = ["noto-fonts"]
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "Noto Sans Arabic" }
 
@@ -363,7 +365,7 @@ type = "packages"
 install = ["noto-fonts"]
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "Noto Kufi Arabic" }
 
@@ -381,7 +383,7 @@ type = "packages"
 install = ["ttf-ibm-plex"]
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "IBM Plex Sans Arabic" }
 
@@ -397,7 +399,7 @@ risk = ["desktop", "package"]
 preview = { kind = "font", family = "Vazirmatn", sample = "arabic" }
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "Vazirmatn" }
 
@@ -413,7 +415,7 @@ risk = ["desktop", "package"]
 preview = { kind = "font", family = "Amiri", sample = "arabic" }
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "Amiri" }
 
@@ -430,7 +432,7 @@ community = true
 preview = { kind = "font", family = "Cairo", sample = "arabic" }
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "Cairo" }
 
@@ -447,6 +449,6 @@ community = true
 preview = { kind = "font", family = "Tajawal", sample = "arabic" }
 [[tweak.action]]
 type = "template"
-path = "~/.config/fontconfig/conf.d/65-andalus-arabic.conf"
+path = "~/.config/fontconfig/conf.d/55-andalus-arabic.conf"
 source = "fontconfig-arabic.conf"
 vars = { family = "Tajawal" }

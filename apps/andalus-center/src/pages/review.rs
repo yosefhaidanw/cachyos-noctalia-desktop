@@ -425,7 +425,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         let mut items: Vec<String> = plan.tweaks_ok.iter().map(|id| name(id)).collect();
         items.extend(plan.tweaks_covered.iter().map(|(id, by)| trf("rev.covered", &[&name(id), &tx(by)])));
         items.extend(plan.tweaks_skipped.iter().map(|(id, why)| format!("{} ({}) — {}", name(id), tx(why), tr("rev.not_here"))));
-        body.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, ""));
+        body.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, "names"));
     }
     let exp = gtk::Expander::new(Some(tr("rev.as_text")));
     let l = label(&plan.to_string(), &["mono", "plan-text"]);
