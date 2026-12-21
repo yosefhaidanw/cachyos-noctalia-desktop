@@ -15,6 +15,7 @@ height = 0
 id = "clean"
 name = "Canvas"
 description = "Just the wallpaper, nothing on it"
+description_ar = "الخلفية وحدها، بلا أي إضافات"
 icon = "user-desktop"
 widget = []
 
@@ -22,7 +23,8 @@ widget = []
 [[layout]]
 id = "mond"
 name = "Horizon"
-description = "A wide-spaced weekday, date and time; sound bars between a system card (the song while music plays) and the calendar"
+description = "A spaced weekday and time; sound bars, system and calendar"
+description_ar = "يوم ووقت متباعدان؛ موجات صوت وبطاقة نظام وتقويم"
 icon = "preferences-desktop-font"
 plugins = ["styrish/modernclock"]   # runs only while this layout is shown
 # symmetric bottom row: side card (left) · sound bars (centre) · calendar (right).
@@ -72,7 +74,8 @@ time_character = "-"
 [[layout]]
 id = "lockscreen"
 name = "Vantage"
-description = "Date over a big centred clock, live CPU, GPU, RAM and VRAM; your drives and network opposite the calendar"
+description = "A big clock with live CPU, GPU and RAM; drives and calendar"
+description_ar = "ساعة كبيرة مع المعالج والرسوميات والذاكرة؛ الأقراص والتقويم"
 icon = "preferences-desktop-screensaver"
 # bottom row: a storage card (left, drawn by Andalus Studio: src/card.rs "storage", the glass of the
 # calendar) mirrors the calendar (right). The pills above show the load; the card shows what the
@@ -184,7 +187,8 @@ settings = { background = true, background_opacity = 0.45, background_radius = 2
 [[layout]]
 id = "clearclock"
 name = "Script"
-description = "A bold clock with a hand-written weekday across it; a hand-written greeting and the day as a line"
+description = "A bold clock, a hand-written weekday and the day as a line"
+description_ar = "ساعة عريضة، يوم الأسبوع بخط اليد، واليوم كخط زمني"
 icon = "preferences-system-time"
 plugins = ["nirusaki/clearclock"]   # runs only while this layout is shown
 # under the clock, drawn by Andalus Studio (src/card.rs "day"): a greeting in the weekday's script
@@ -207,7 +211,8 @@ settings = { adaptiveColors = false, adaptiveGradients = false, frostedGlass = f
 [[layout]]
 id = "stretched"
 name = "Signature"
-description = "A giant hand-signed clock with soft depth, the date in a fine serif underneath"
+description = "A giant hand-signed clock with the date in a fine serif"
+description_ar = "ساعة كبيرة بتوقيع اليد، والتاريخ بخط رفيع تحتها"
 icon = "preferences-system-time"
 
 # depth: the same clock, dark and offset, drawn first (under the main one)
@@ -242,7 +247,8 @@ settings = { background = false, clock_style = "digital", format = "{:%A   ·   
 [[layout]]
 id = "music"
 name = "Resonance"
-description = "A liquid-glass clock over an album-art glow, silk lines that ripple with the sound, and a side card"
+description = "A glass clock on an album-art glow; lines ripple to sound"
+description_ar = "ساعة زجاجية فوق توهج الألبوم وخطوط تتموج مع الصوت"
 icon = "audio-x-generic"
 # drawn entirely by Andalus Studio (src/visual.rs, src/glassclock.rs, src/card.rs): a liquid-glass
 # 3D clock with a spaced date (always shown); while sound plays an aura from the album art and a
@@ -257,7 +263,8 @@ visual = { style = "music", card = "music", width = 1640, card_cy = 1110, card2 
 [[layout]]
 id = "quran"
 name = "Quran"
-description = "A random ayah with At-Tafsir Al-Muyassar under a fine, thin clock"
+description = "A random ayah with At-Tafsir Al-Muyassar under a thin clock"
+description_ar = "آية عشوائية مع التفسير الميسر تحت ساعة رفيعة"
 icon = "accessories-dictionary"
 plugins = ["mezoahmedii/quranwidget"]   # runs only while this layout is shown
 
@@ -293,6 +300,7 @@ settings = { refresh_interval = 30, show_translation = true, translation_edition
 id = "dashboard"
 name = "Dashboard"
 description = "Glass cards: clock, calendar, gauges, graphs, top processes"
+description_ar = "بطاقات زجاجية: ساعة وتقويم ومؤشرات ورسوم وأعلى العمليات"
 icon = "utilities-system-monitor"
 plugins = ["yahya637/process-monitor"]   # runs only while this layout is shown
 

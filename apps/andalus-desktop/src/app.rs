@@ -3,6 +3,7 @@
 //! and runs the automatic changes (auto.rs) and wallpaper transitions (transition.rs).
 use crate::carousel::{Carousel, Item, View};
 use crate::library::{self, Wallpaper, COLORS};
+use crate::i18n::t;
 use crate::{auto, bars, layouts, noctalia, panels, paths, preview, settings, stage, transition};
 use gtk::{gdk, gio, glib, graphene, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -102,6 +103,12 @@ struct Ui {
     colors_btn: gtk::MenuButton,
     colors_pop: gtk::Popover,
     colors_dot: gtk::CssProvider,
+    colors_palette: gtk::Grid,
+    colors_dot_w: gtk::Box,
+    /// the empty state's buttons (Open folder, Choose another folder)
+    empty_actions: gtk::Box,
+    open_folder: gtk::Button,
+    other_folder: gtk::Button,
     /// how compact the toolbar is (see `fit`): 0 full, 1 medium, 2 narrow
     fit_level: std::cell::Cell<u8>,
     filter_buttons: Vec<(String, gtk::ToggleButton)>,
@@ -160,7 +167,16 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
 .andalus-bar entry { min-height: 38px; border-radius: 13px; background-color: alpha(@window_fg_color, 0.07); }
 .andalus-bar dropdown > button { padding: 2px 10px; }
 .andalus-title { font-size: 34px; font-weight: 800; color: white; text-shadow: 0 2px 10px alpha(black, 0.7); }
-.andalus-sub { font-size: 15px; color: alpha(white, 0.78); letter-spacing: 2px; margin-top: 4px; }
+.andalus-sub { font-size: 15px; color: alpha(white, 0.78); margin-top: 4px; }
+.andalus-empty { margin-top: 18px; }
+.andalus-empty button { background-image: none; min-height: 36px; padding: 0 16px; border-radius: 12px; font-weight: 600; color: white;
+                        background-color: alpha(white, 0.12); border: 1px solid alpha(white, 0.16); box-shadow: none; }
+.andalus-empty button:hover { background-color: alpha(white, 0.20); }
+.andalus-empty button.suggested { background-image: none; background-color: alpha(white, 0.92); color: black; border-color: transparent; }
+.andalus-empty button.suggested:hover { background-color: white; }
+.andalus-bar .search-key { font-size: 11px; font-weight: 700; color: alpha(currentColor, 0.6);
+                           background-color: alpha(currentColor, 0.07); border: 1px solid alpha(currentColor, 0.16);
+                           border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; min-width: 8px; margin: 0 10px; }
 .andalus-hints { font-size: 12.5px; color: alpha(white, 0.55); }
 .andalus-hints .kbd { font-size: 11.5px; font-weight: 700; color: alpha(white, 0.88); background-color: alpha(white, 0.10);
                       border: 1px solid alpha(white, 0.16); border-bottom-width: 2px; border-radius: 7px;
@@ -172,6 +188,7 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
                               letter-spacing: 3px; color: alpha(@window_fg_color, 0.55); margin-left: 6px; margin-top: 3px; }
 .andalus-bar.compact button:not(.swatch) { padding: 2px 9px; }
 .andalus-bar .colors-dot { min-width: 18px; min-height: 18px; border-radius: 6px; }
+.andalus-bar .mini-swatch { min-width: 7px; min-height: 7px; border-radius: 4px; }
 .andalus-swatches { padding: 6px; }
 .andalus-card-layer { background-color: alpha(black, 0.45); }
 .andalus-count { font-size: 13px; color: alpha(@window_fg_color, 0.65); margin: 0 6px; font-feature-settings: "tnum"; }
@@ -314,8 +331,11 @@ impl Ui {
 
         let wall_tools = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         let mut filter_buttons = vec![];
-        let all_b = icon_button("view-app-grid-symbolic", "All");
-        let fav_b = icon_button("starred-symbolic", "Favorites (F or right-click to mark)");
+        // "All" is a word: the grid icon belongs to the view toggle further along
+        let all_b = gtk::ToggleButton::with_label(t("All", "الكل"));
+        all_b.set_tooltip_text(Some(t("All wallpapers", "كل الخلفيات")));
+        all_b.set_focusable(false);
+        let fav_b = icon_button("starred-symbolic", t("Favourites  (F, or right-click a card)", "المفضلة  (F، أو انقر بالزر الأيمن على البطاقة)"));
         fav_b.set_group(Some(&all_b));
         wall_tools.append(&all_b);
         wall_tools.append(&fav_b);
@@ -325,7 +345,7 @@ impl Ui {
         for (name, hex) in COLORS {
             let b = gtk::ToggleButton::new();
             b.add_css_class("swatch");
-            b.set_tooltip_text(Some(name));
+            b.set_tooltip_text(Some(colour_name(name)));
             b.set_focusable(false);
             b.set_group(Some(&all_b));
             let p = gtk::CssProvider::new();
@@ -340,28 +360,60 @@ impl Ui {
         let colors_pop = gtk::Popover::new();
         colors_pop.add_css_class("andalus-swatches");
         let colors_btn = gtk::MenuButton::new();
+        // a palette while no colour is picked, the picked colour's dot after
         let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         dot.add_css_class("colors-dot");
+        dot.set_valign(gtk::Align::Center);
         let colors_dot = gtk::CssProvider::new();
         #[allow(deprecated)]
         dot.style_context().add_provider(&colors_dot, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
-        colors_btn.set_child(Some(&dot));
+        // (drawn, not a theme icon: icon themes disagree on what "palette" looks like)
+        let palette = gtk::Grid::new();
+        palette.set_row_spacing(3);
+        palette.set_column_spacing(3);
+        palette.set_valign(gtk::Align::Center);
+        for (i, hex) in ["#FF4500", "#FFD700", "#32CD32", "#1E90FF"].iter().enumerate() {
+            let d = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            d.add_css_class("mini-swatch");
+            let p = gtk::CssProvider::new();
+            p.load_from_string(&format!(".mini-swatch {{ background-color: {hex}; }}"));
+            #[allow(deprecated)]
+            d.style_context().add_provider(&p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+            palette.attach(&d, (i % 2) as i32, (i / 2) as i32, 1, 1);
+        }
+        let colors_face = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        colors_face.append(&palette);
+        colors_face.append(&dot);
+        colors_btn.set_child(Some(&colors_face));
         colors_btn.set_popover(Some(&colors_pop));
-        colors_btn.set_tooltip_text(Some("Colour (Tab)"));
+        colors_btn.set_tooltip_text(Some(t("Filter by colour  (Tab)", "تصفية حسب اللون  (Tab)")));
         colors_btn.set_focusable(false);
         colors_btn.set_visible(false);
         wall_tools.append(&colors_btn);
         wall_tools.append(&sep());
-        let folders = gtk::DropDown::from_strings(&["All folders"]);
+        let folders = gtk::DropDown::from_strings(&[t("All folders", "كل المجلدات")]);
         folders.set_focusable(false);
         wall_tools.append(&folders);
-        let view_btn = icon_button("view-grid-symbolic", "Grid view (G)");
+        let view_btn = icon_button("view-grid-symbolic", t("Grid view  (G)", "عرض شبكي  (G)"));
         wall_tools.append(&view_btn);
         wall_tools.append(&sep());
         let search = gtk::SearchEntry::new();
-        search.set_placeholder_text(Some("Search  ( / )"));
+        search.set_placeholder_text(Some(t("Search", "بحث")));
         search.set_width_chars(16);
-        wall_tools.append(&search);
+        // its key as a small chip at the far end, while the field is empty
+        let search_box = gtk::Overlay::new();
+        search_box.set_child(Some(&search));
+        let search_key = gtk::Label::new(Some("/"));
+        search_key.add_css_class("search-key");
+        search_key.set_halign(gtk::Align::End);
+        search_key.set_valign(gtk::Align::Center);
+        search_key.set_can_target(false);
+        search_box.add_overlay(&search_key);
+        {
+            let k = search_key.clone();
+            search.connect_search_changed(move |s| k.set_visible(s.text().is_empty()));
+        }
+        wall_tools.append(&search_box);
         bar.append(&wall_tools);
         let count = gtk::Label::new(None);
         count.add_css_class("andalus-count");
@@ -384,10 +436,9 @@ impl Ui {
         title.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let subtitle = gtk::Label::new(None);
         subtitle.add_css_class("andalus-sub");
-        // long texts (the empty state's folder path) wrap instead of running off the screen
-        subtitle.set_wrap(true);
-        subtitle.set_justify(gtk::Justification::Center);
-        subtitle.set_max_width_chars(110);
+        // one line (captions are kept short; a long one ends in …)
+        subtitle.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        subtitle.set_max_width_chars(90);
         let (hint_wall, hint_extras) = hints(
             &[
                 ("← →", "browse"), ("Enter", "apply"), ("Space", "apply, stay open"), ("P", "peek"), ("Tab", "colour"),
@@ -402,8 +453,22 @@ impl Ui {
         hint.append(&hint_lay);
         hint.set_margin_top(14);
         hint.set_margin_bottom(70);
+        // nothing to browse yet: open the folder, or pick another one in the settings
+        let empty_actions = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        empty_actions.add_css_class("andalus-empty");
+        empty_actions.set_halign(gtk::Align::Center);
+        empty_actions.set_direction(crate::i18n::direction());
+        let open_folder = gtk::Button::with_label(t("Open folder", "فتح المجلد"));
+        open_folder.add_css_class("suggested");
+        open_folder.set_focusable(false);
+        let other_folder = gtk::Button::with_label(t("Choose another folder", "اختيار مجلد آخر"));
+        other_folder.set_focusable(false);
+        empty_actions.append(&open_folder);
+        empty_actions.append(&other_folder);
+        empty_actions.set_visible(false);
         root.append(&title);
         root.append(&subtitle);
+        root.append(&empty_actions);
         root.append(&hint);
         // blurred focused wallpaper under the UI, the growing card / peek above it
         let backdrop = stage::Backdrop::default();
@@ -440,6 +505,11 @@ impl Ui {
             colors_btn,
             colors_pop,
             colors_dot,
+            colors_palette: palette,
+            colors_dot_w: dot,
+            empty_actions,
+            open_folder,
+            other_folder,
             fit_level: std::cell::Cell::new(0),
             filter_buttons,
             folders,
@@ -479,6 +549,20 @@ impl Ui {
             u.settings_btn.popdown();
             u.show_card();
         });
+        // the empty state: open the wallpaper folder (made if missing) in the file manager and
+        // step aside so it is seen; or the settings, where the folder is typed
+        let u = ui.clone();
+        ui.open_folder.connect_clicked(move |_| {
+            let dir = crate::paths::wallpapers_root();
+            let _ = std::fs::create_dir_all(&dir);
+            let uri = gio::File::for_path(&dir).uri();
+            match gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>) {
+                Ok(()) => u.hide(),
+                Err(e) => eprintln!("andalus-desktop: open {}: {e}", dir.display()),
+            }
+        });
+        let u = ui.clone();
+        ui.other_folder.connect_clicked(move |_| u.settings_btn.popup());
         ui
     }
 
@@ -784,13 +868,15 @@ impl Ui {
         self.show_filter_colour(&f);
     }
 
-    /// The colour button (narrow screens) shows the colour filter: its colour, or all of them.
+    /// The colour button (narrow screens) shows the colour filter: a palette while none is
+    /// picked, else the picked colour.
     fn show_filter_colour(&self, filter: &str) {
-        let bg = match COLORS.iter().find(|(n, _)| *n == filter) {
-            Some((_, hex)) => hex.to_string(),
-            None => format!("linear-gradient(135deg, {})", COLORS.iter().map(|(_, h)| *h).collect::<Vec<_>>().join(", ")),
-        };
-        self.colors_dot.load_from_string(&format!(".colors-dot {{ background: {bg}; }}"));
+        let hex = COLORS.iter().find(|(n, _)| *n == filter).map(|(_, h)| *h);
+        self.colors_palette.set_visible(hex.is_none());
+        self.colors_dot_w.set_visible(hex.is_some());
+        if let Some(hex) = hex {
+            self.colors_dot.load_from_string(&format!(".colors-dot {{ background: {hex}; }}"));
+        }
     }
 
     fn cycle_filter(&self, back: bool) {
@@ -858,7 +944,11 @@ impl Ui {
                             .map(|(l, thumb)| Item {
                                 key: l.id.clone(),
                                 title: l.name.clone(),
-                                subtitle: l.description.clone(),
+                                subtitle: if crate::i18n::is_arabic() && !l.description_ar.is_empty() {
+                                    l.description_ar.clone()
+                                } else {
+                                    l.description.clone()
+                                },
                                 thumb,
                             })
                             .collect()
@@ -879,8 +969,8 @@ impl Ui {
                     .zip(thumbs)
                     .map(|(p, thumb)| Item {
                         key: p.id.to_string(),
-                        title: if p.id == cur { format!("{}  ·  in use", p.name) } else { p.name.to_string() },
-                        subtitle: p.blurb.to_string(),
+                        title: if p.id == cur { format!("{}  ·  {}", p.name, t("in use", "مستخدم")) } else { p.name.to_string() },
+                        subtitle: t(p.blurb, p.blurb_ar).to_string(),
                         thumb,
                     })
                     .collect();
@@ -916,6 +1006,9 @@ impl Ui {
         let n = self.item_count();
         let i = self.carousel.focus_index();
         self.count.set_text(&if n == 0 { "0".into() } else { format!("{} / {}", i + 1, n) });
+        let empty = *self.mode.borrow() == Mode::Wallpapers && self.walls.borrow().is_empty() && *self.indexing.borrow() == 0;
+        self.empty_actions.set_visible(empty);
+        self.hint_wall.set_visible(*self.mode.borrow() == Mode::Wallpapers && !empty);
         let Some(it) = self.carousel.focused() else {
             let wall_mode = *self.mode.borrow() == Mode::Wallpapers;
             if wall_mode {
@@ -923,15 +1016,14 @@ impl Ui {
                 // gradient when there is none), never a black screen
                 self.backdrop.show_image(self.bg_wall.borrow().clone());
             }
-            if wall_mode && self.walls.borrow().is_empty() && *self.indexing.borrow() == 0 {
-                // first run, or an empty folder
-                self.title.set_text("No wallpapers yet");
-                self.subtitle.set_text(&format!(
-                    "Put images in {}  (subfolders become categories), or choose another folder in the settings  ( S )",
-                    crate::paths::wallpapers_root().display()
-                ));
+            if empty {
+                // first run, or an empty folder: a short hint (the folder as the user knows it,
+                // never a long absolute path) and the two ways on, as buttons
+                self.title.set_text(t("No wallpapers yet", "لا توجد خلفيات بعد"));
+                let folder = short_folder(&crate::paths::wallpapers_root());
+                self.subtitle.set_text(&t("Add images to {}", "أضف صورًا إلى {}").replace("{}", &folder));
             } else {
-                self.title.set_text(if wall_mode { "Nothing matches" } else { "" });
+                self.title.set_text(if wall_mode { t("Nothing matches", "لا شيء يطابق") } else { "" });
                 self.subtitle.set_text("");
             }
             return;
@@ -940,7 +1032,13 @@ impl Ui {
         self.title.set_text(&format!("{star}{}", it.title));
         let idx = *self.indexing.borrow();
         let extra = if idx > 0 { format!("    ·    indexing {idx} new wallpapers…") } else { String::new() };
-        self.subtitle.set_text(&format!("{}{}", it.subtitle, extra));
+        // (a wallpaper's caption carries its category as tracked caps: markup, see wall_item)
+        let extra = glib::markup_escape_text(&extra);
+        if *self.mode.borrow() == Mode::Wallpapers {
+            self.subtitle.set_markup(&format!("{}{}", it.subtitle, extra));
+        } else {
+            self.subtitle.set_text(&format!("{}{}", it.subtitle, extra));
+        }
         if *self.mode.borrow() == Mode::Wallpapers {
             self.ui.borrow_mut().last = Some(PathBuf::from(&it.key));
         }
@@ -1245,7 +1343,7 @@ impl Ui {
         let mut names = vec![String::new()];
         names.extend(cats.iter().cloned());
         let labels: Vec<&str> =
-            std::iter::once("All folders").chain(cats.iter().map(|s| s.as_str())).collect();
+            std::iter::once(t("All folders", "كل المجلدات")).chain(cats.iter().map(|s| s.as_str())).collect();
         *self.folder_names.borrow_mut() = names.clone();
         self.folders.set_model(Some(&gtk::StringList::new(&labels)));
         let cat = self.ui.borrow().category.clone();
@@ -1340,12 +1438,50 @@ fn latin_key(c: &gtk::EventControllerKey, key: gdk::Key, code: u32, mods: gdk::M
         .unwrap_or(key)
 }
 
+/// A colour filter's name in the UI language.
+fn colour_name(c: &str) -> &str {
+    match c {
+        "red" => t("red", "أحمر"),
+        "orange" => t("orange", "برتقالي"),
+        "yellow" => t("yellow", "أصفر"),
+        "green" => t("green", "أخضر"),
+        "blue" => t("blue", "أزرق"),
+        "purple" => t("purple", "بنفسجي"),
+        "pink" => t("pink", "وردي"),
+        "mono" => t("mono", "أحادي"),
+        other => other,
+    }
+}
+
+/// A folder as the user knows it: relative to the home folder ("Pictures/Wallpapers"), else
+/// its last two parts ("…/media/Wallpapers"); never a long absolute path.
+fn short_folder(p: &Path) -> String {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    if let Ok(rel) = p.strip_prefix(&home) {
+        if !rel.as_os_str().is_empty() && !home.as_os_str().is_empty() {
+            return rel.display().to_string();
+        }
+    }
+    let parts: Vec<String> = p.components().rev().take(2).map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
+    match parts.as_slice() {
+        [last, parent] => format!("…/{parent}/{last}"),
+        _ => p.display().to_string(),
+    }
+}
+
 fn wall_item(w: &Wallpaper) -> Item {
     let cat = if w.category.is_empty() { "Wallpapers".to_string() } else { w.category.clone() };
     Item {
         key: w.path.to_string_lossy().to_string(),
         title: w.name.clone(),
-        subtitle: format!("{}    ·    {}×{}    ·    {}", cat.to_uppercase(), w.width, w.height, w.colors.join(" + ")),
+        // Pango markup: the category is a short caps label (tracked), the rest plain text
+        subtitle: format!(
+            "<span letter_spacing=\"1600\">{}</span>    ·    {}×{}    ·    {}",
+            glib::markup_escape_text(&cat.to_uppercase()),
+            w.width,
+            w.height,
+            glib::markup_escape_text(&w.colors.iter().map(|c| colour_name(c)).collect::<Vec<_>>().join(" + "))
+        ),
         thumb: Some(w.thumb.clone()),
     }
 }
@@ -1511,8 +1647,8 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     let sc2 = gtk::DropDown::from_strings(&names);
     sc2.set_selected(seconds.iter().position(|c| c.0 == st.borrow().second_card).unwrap_or(0) as u32);
     sc2.set_tooltip_text(Some(crate::i18n::t(
-        "Resonance: where the sound goes and how loud. Vantage: the drives and the network. Script: a greeting and the day as a line",
-        "Resonance: إلى أين يذهب الصوت ومستواه. Vantage: الأقراص والشبكة. Script: تحية واليوم كخط زمني",
+        "Resonance: where the sound goes and how loud. Vantage: the drives and the network. Script: the weekday, hand-written, and the day as a line",
+        "Resonance: إلى أين يذهب الصوت ومستواه. Vantage: الأقراص والشبكة. Script: يوم الأسبوع بخط اليد واليوم كخط زمني",
     )));
     {
         let (st, save) = (st.clone(), save.clone());
