@@ -101,10 +101,26 @@ fn primary_output() -> Option<(String, f64, f64)> {
     remember_output()
 }
 
+static OTHERS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Connectors of the screens after the first (for "taskbar on the main screen only").
+pub fn other_outputs() -> Vec<String> {
+    if !gtk::is_initialized() && gtk::init().is_ok() {
+        remember_output(); // the command line: this is the main thread
+    }
+    OTHERS.lock().map(|o| o.clone()).unwrap_or_default()
+}
+
 /// Ask GDK now (GTK thread only) and remember the answer for worker threads.
 pub fn remember_output() -> Option<(String, f64, f64)> {
     use gtk::prelude::*;
     let mons = gtk::gdk::Display::default()?.monitors();
+    let others: Vec<String> = (1..mons.n_items())
+        .filter_map(|i| mons.item(i)?.downcast::<gtk::gdk::Monitor>().ok()?.connector().map(|c| c.to_string()))
+        .collect();
+    if let Ok(mut o) = OTHERS.lock() {
+        *o = others;
+    }
     let m = mons.item(0)?.downcast::<gtk::gdk::Monitor>().ok()?;
     let g = m.geometry();
     let v = (m.connector()?.to_string(), g.width() as f64, g.height() as f64);
