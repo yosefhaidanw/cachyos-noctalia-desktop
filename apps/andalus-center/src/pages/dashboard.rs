@@ -70,6 +70,8 @@ enum Act {
     Review,
     Setup,
     Snapshots,
+    /// the failed units: their status in a dialog
+    Services(Vec<String>),
 }
 
 #[derive(Clone)]
@@ -115,6 +117,8 @@ struct Board {
     head_sub: gtk::Label,
     list: gtk::ListBox,
     storage: gtk::Box,
+    /// "Last full update: 9 days ago", under the storage
+    foot: gtk::Label,
     /// check id (fixed order within a rank) -> check
     checks: RefCell<BTreeMap<&'static str, Check>>,
     profile: Option<(Profile, String)>,
@@ -126,9 +130,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page(tr("dash.title"), tr("dash6.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let board = status_card(st, ctx, body);
-        body.append(&actions(st));
         let g = widgets::group(tr("dash.system"), "");
-        g.add(&this_pc(ctx, &board.storage));
+        g.add(&this_pc(ctx, &board.storage, &board.foot));
         body.append(&g);
         body.append(&last_change(st));
         st.keep(board.clone());
@@ -186,6 +189,11 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) -> Rc<Board> {
         head_sub: sub,
         list,
         storage,
+        foot: {
+            let f = widgets::label("", &["dash-foot"]);
+            f.set_visible(false);
+            f
+        },
         checks: RefCell::default(),
         profile,
         checked_at: RefCell::default(),
@@ -216,7 +224,7 @@ impl Board {
         } else if hw.chwd_installed.is_empty() {
             Check::new(Level::Warn, tr("dash6.drv_none"), tr("dash6.drv_none_d"))
         } else {
-            Check::new(Level::Ok, tr("dash6.drv_ok"), &trf("dash6.drv_ok_d", &[&ltr(&hw.chwd_installed.join(", "))]))
+            Check::new(Level::Ok, tr("dash6.drv_ok"), &trf("dash6.drv_ok_d", &[&widgets::driver_sets(&hw.chwd_installed)]))
         };
         self.set("6-drivers", Some(drv));
         let ucode = match &hw.microcode {
@@ -314,6 +322,7 @@ impl Board {
                 gio::DesktopAppInfo::new(SNAPSHOT_APP)?;
                 tr("dash6.snaps")
             }
+            Act::Services(_) => tr("p6.details"),
         };
         let b = widgets::pill_button(text, false);
         let (w, a) = (Rc::downgrade(self), a.clone());
@@ -331,6 +340,7 @@ impl Board {
             Act::Update => update_system(&st),
             Act::Snapshots => open_snapshots(&st),
             Act::Setup => st.set_mode(Mode::Wizard, "welcome"),
+            Act::Services(units) => services_dialog(&st, units.clone()),
             Act::Review => {
                 if let Some((p, name)) = &self.profile {
                     st.review(p.clone(), name.clone());
@@ -410,7 +420,12 @@ impl Board {
             Snap::Last(date, desc) => {
                 let age = age_secs(date);
                 let rel = age.map(ago).unwrap_or_else(|| ltr(date));
-                let desc = if desc.is_empty() { String::new() } else { ltr(desc) };
+                // snapper's own words for its automatic snapshots say nothing to a user
+                let desc = match desc.as_str() {
+                    "" => String::new(),
+                    "timeline" | "boot" => tr("p6.snap_auto").to_string(),
+                    d => ltr(d),
+                };
                 if age.is_some_and(|a| a > SNAP_OLD_DAYS * 86_400) {
                     Check::new(Level::Warn, &trf("dash6.snap_last", &[&rel]), &trf("dash6.snap_old_d", &[&desc])).act(Act::Snapshots)
                 } else {
@@ -429,11 +444,17 @@ impl Board {
         let svc = if h.failed_units.is_empty() {
             Check::new(Level::Ok, tr("dash6.svc_ok"), tr("dash6.svc_ok_d"))
         } else {
-            Check::new(Level::Fail, &trn("dash6.failed", h.failed_units.len(), &[]), &ltr(&h.failed_units.join(", ")))
+            Check::new(Level::Fail, &trn("dash6.failed", h.failed_units.len(), &[]), &ltr(&h.failed_units.join(", "))).act(Act::Services(h.failed_units.clone()))
         };
         self.set("5-services", Some(svc));
         self.render();
         fill_storage(&self.storage, &h.disks);
+        let foot = match h.last_update.as_deref().and_then(age_secs) {
+            Some(a) => trf("p6.last_update", &[&ago(a)]),
+            None => String::new(),
+        };
+        self.foot.set_label(&foot);
+        self.foot.set_visible(!foot.is_empty());
     }
 
     // ------------------------------------------------------------ updates
@@ -575,57 +596,6 @@ fn open_snapshots(st: &Rc<Studio>) {
     }
 }
 
-// ---------------------------------------------------------------- quick actions
-
-type QuickAction = Box<dyn Fn(&Rc<Studio>)>;
-
-fn actions(st: &Rc<Studio>) -> adw::PreferencesGroup {
-    let g = widgets::group(tr("dash6.actions"), "");
-    let f = gtk::FlowBox::new();
-    f.add_css_class("dash-actions");
-    f.set_selection_mode(gtk::SelectionMode::None);
-    f.set_homogeneous(true);
-    f.set_min_children_per_line(2);
-    f.set_max_children_per_line(4);
-    f.set_column_spacing(10);
-    f.set_row_spacing(10);
-    let mut items: Vec<(&str, &str, QuickAction)> = vec![("studio-system-run-symbolic", tr("dash6.a_update"), Box::new(update_system))];
-    if gio::DesktopAppInfo::new(SNAPSHOT_APP).is_some() {
-        items.push(("studio-document-open-recent-symbolic", tr("dash6.a_snapshots"), Box::new(open_snapshots)));
-    }
-    items.push(("studio-view-grid-symbolic", tr("dash6.a_apps"), Box::new(|st| st.go("center-apps"))));
-    items.push(("studio-preferences-desktop-appearance-symbolic", tr("dash6.a_look"), Box::new(|st| st.go("center-look"))));
-    for (icon, text, f2) in items {
-        let b = gtk::Button::new();
-        b.add_css_class("dash-action");
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        let i = gtk::Image::from_icon_name(icon);
-        i.add_css_class("dash-action-icon");
-        row.append(&i);
-        let l = gtk::Label::new(Some(text));
-        l.set_xalign(0.0);
-        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        l.add_css_class("dash-action-label");
-        row.append(&l);
-        b.set_child(Some(&row));
-        b.set_tooltip_text(Some(text));
-        let w = Rc::downgrade(st);
-        b.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                f2(&st);
-            }
-        });
-        let child = gtk::FlowBoxChild::new();
-        child.set_focusable(false);
-        child.set_child(Some(&b));
-        f.append(&child);
-    }
-    g.add(&f);
-    g
-}
-
-// ---------------------------------------------------------------- this PC
-
 fn fact(k: &str, v: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
     b.set_hexpand(true);
@@ -662,7 +632,7 @@ fn desktop_name(d: &str) -> String {
     [d, session].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
 
-fn this_pc(ctx: &Rc<Ctx>, storage: &gtk::Box) -> gtk::Box {
+fn this_pc(ctx: &Rc<Ctx>, storage: &gtk::Box, foot: &gtk::Label) -> gtk::Box {
     let card = gtk::Box::new(gtk::Orientation::Vertical, 18);
     card.add_css_class("card");
     card.add_css_class("dash-pc");
@@ -695,7 +665,7 @@ fn this_pc(ctx: &Rc<Ctx>, storage: &gtk::Box) -> gtk::Box {
         (tr("dash6.memory"), if hw.memory_gb > 0.0 { trf("dash6.gib", &[&((hw.memory_gb / 2.0).ceil() * 2.0)]) } else { String::new() }),
         (tr("dash6.kernel"), ctx.sys.kernel.clone()),
         (tr("dash6.uptime"), uptime_text(dashinfo::uptime())),
-        (tr("dash6.drivers"), if hw.chwd_installed.is_empty() { String::new() } else { hw.chwd_installed.join(", ") }),
+        (tr("dash6.drivers"), if hw.chwd_installed.is_empty() { String::new() } else { widgets::driver_sets(&hw.chwd_installed) }),
     ];
     let grid = gtk::Grid::new();
     grid.set_column_spacing(24);
@@ -716,10 +686,8 @@ fn this_pc(ctx: &Rc<Ctx>, storage: &gtk::Box) -> gtk::Box {
     s.set_halign(gtk::Align::Start);
     storage.append(&s);
     card.append(storage);
-    // the counts, demoted to one quiet line
-    let have_apps = ctx.cat.apps.iter().filter(|a| ctx.installed.contains_key(&a.id)).count();
-    let foot = widgets::label(&trf("dash6.foot", &[&ctx.sys.packages.len(), &ctx.sys.flatpaks.len(), &have_apps]), &["dash-foot"]);
-    card.append(&foot);
+    // what a user acts on, not package counts: how long since the last full update
+    card.append(foot);
     card
 }
 
@@ -805,4 +773,30 @@ mod tests {
         assert_eq!(uptime_text(3 * 3600 + 12 * 60), "3 h 12 min");
         assert_eq!(uptime_text(2 * 86_400 + 4 * 3600), "2 d 4 h");
     }
+}
+
+/// A failed service's status (read-only `systemctl status`), and how to try it again.
+fn services_dialog(st: &Rc<Studio>, units: Vec<String>) {
+    let d = adw::AlertDialog::new(Some(&trn("dash6.failed", units.len(), &[])), Some(tr("p6.svc_d")));
+    let l = widgets::label(tr("rev.working"), &["mono", "plan-text"]);
+    l.set_selectable(true);
+    l.set_direction(gtk::TextDirection::Ltr);
+    l.set_xalign(0.0);
+    l.set_valign(gtk::Align::Start);
+    l.set_margin_start(10);
+    l.set_margin_end(10);
+    l.set_margin_top(8);
+    l.set_margin_bottom(8);
+    let sc = gtk::ScrolledWindow::builder().child(&l).min_content_height(200).max_content_height(320).min_content_width(520).build();
+    let f = gtk::Frame::new(None);
+    f.add_css_class("log-frame");
+    f.set_child(Some(&sc));
+    d.set_extra_child(Some(&f));
+    d.add_response("close", tr("common.close"));
+    d.set_close_response("close");
+    d.present(Some(&st.win));
+    st.spawn(async move {
+        let text = engine::bg(move || units.iter().map(|u| dashinfo::unit_status(u)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")).await;
+        l.set_label(if text.trim().is_empty() { tr("a6.no_log") } else { &text });
+    });
 }

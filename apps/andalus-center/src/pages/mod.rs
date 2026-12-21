@@ -8,7 +8,7 @@ pub mod andalus;
 pub mod apps;
 pub mod center;
 pub mod dashboard;
-mod dashinfo;
+pub(crate) mod dashinfo;
 pub mod desktop;
 pub mod done;
 pub mod drivers;

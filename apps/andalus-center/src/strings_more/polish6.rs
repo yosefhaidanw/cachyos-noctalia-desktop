@@ -62,4 +62,17 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("p6.l_installing", "Installing {}…", "جارٍ تثبيت {}…"),
     ("p6.l_removing", "Removing {}…", "جارٍ إزالة {}…"),
     ("p6.l_snapshot", "Making the restore point…", "جارٍ إنشاء نقطة الاستعادة…"),
+    // Dashboard
+    ("p6.details", "Details", "التفاصيل"),
+    ("p6.svc_d", "What the system says about it. Restarting the PC often fixes it; if not, search for the service's name.", "ما يقوله النظام عنها. غالبًا ما تحلّ إعادة تشغيل الحاسوب المشكلة؛ وإلا فابحث عن اسم الخدمة."),
+    ("p6.snap_auto", "automatic", "تلقائية"),
+    ("p6.last_update", "Last full update: {}", "آخر تحديث كامل: {}"),
+    // drivers in words (chwd's profile names and lspci strings stay in tooltips)
+    ("p6.microcode_ok", "CPU microcode installed", "تحديثات المعالج مثبّتة"),
+    ("p6.microcode_missing", "CPU microcode missing", "تحديثات المعالج غير مثبّتة"),
+    ("p6.drv_open", "{} (open source)", "{} (مفتوحة المصدر)"),
+    ("p6.drv_nvidia_open", "NVIDIA (open kernel modules)", "NVIDIA (وحدات نواة مفتوحة)"),
+    ("p6.drv_nvidia", "NVIDIA", "NVIDIA"),
+    ("p6.no_driver_set", "None needed", "لا حاجة لها"),
+    ("p6.tool_missing", "{} missing", "{} غير موجود"),
 ];

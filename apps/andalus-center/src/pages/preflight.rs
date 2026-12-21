@@ -46,7 +46,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 Level::Fail => tr("pre.fail"),
                 Level::Info => tr("pre.info"),
             };
-            r.add_suffix(&widgets::status(word, c.level));
+            // a passing check has its green mark already: a word only for what needs a look
+            if c.level != Level::Ok {
+                r.add_suffix(&widgets::status(word, c.level));
+            }
             g.add(&r);
         }
         body.append(&g);

@@ -654,6 +654,30 @@ pub fn balance_grid(fb: &gtk::FlowBox, min_w: i32, gap: i32) {
     }
 }
 
+/// A chwd driver profile in words: "amd" → "AMD (open source)", "nvidia-open-dkms" → "NVIDIA
+/// (open kernel modules)"; unknown names as they are.
+pub fn driver_set_name(id: &str) -> String {
+    let l = id.to_lowercase();
+    if l.starts_with("nvidia-open") {
+        return crate::i18n::tr("p6.drv_nvidia_open").to_string();
+    }
+    if l.starts_with("nvidia") {
+        return crate::i18n::tr("p6.drv_nvidia").to_string();
+    }
+    for (k, v) in [("amd", "AMD"), ("intel", "Intel"), ("radeon", "AMD"), ("vm", "VM")] {
+        if l == k || l.starts_with(&format!("{k}-")) {
+            return crate::i18n::trf("p6.drv_open", &[&v]);
+        }
+    }
+    ltr(id)
+}
+
+/// The installed driver sets in words, joined.
+pub fn driver_sets(ids: &[String]) -> String {
+    let v: Vec<String> = ids.iter().map(|i| driver_set_name(i)).collect();
+    v.join(if crate::i18n::is_arabic() { "، " } else { ", " })
+}
+
 /// A compact button for the end of a row.
 pub fn row_button(text: &str) -> gtk::Button {
     let b = gtk::Button::with_label(text);
