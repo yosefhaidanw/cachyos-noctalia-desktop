@@ -696,6 +696,165 @@ R = in a repo (`pacman -Si`), A = AUR (RPC v5). CachyOS-only means not in Arch `
 | Effects | Blur/contrast/magic lamp | `kwin` | R | kwinrc + reconfigure | ✔ | ✘ |
 | Shell | Noctalia font | `noctalia` | R cachyos + extra | `keyfile` on noctalia/config.toml | ✔ | Noctalia only |
 
+## 13. Implementation notes (M0–M2, as built)
+
+What exists now in `crates/andalus-core` and `data/`, for the agents doing M3–M6. The design above
+stands; where the build differs, this section wins.
+
+### 13.1 Data: `data/appearance/*.toml`
+
+One file per section (`fonts`, `buttons`, `style`, `colors`, `icons`, `cursor`, `gtk`,
+`terminal`, `effects`) plus `presets.toml`. Each file may hold three kinds of table:
+
+```toml
+[[section]]            # a page part, in `order`
+id = "fonts"
+name = "Fonts"
+description = "…"
+order = 1
+icon = "preferences-desktop-font-symbolic"
+
+[[choice]]             # a group: exactly one of its options is in effect
+id = "ui-font"
+section = "fonts"
+name = "Interface font"
+description = "…"
+desktops = ["any"]     # "kde" = shown only in a Plasma 6 session; "any" = shown everywhere
+order = 1
+
+[[tweak]]              # an option = an ordinary tweak (same schema as data/tweaks) with:
+id = "look-font-inter"
+name = "Inter"
+description = "…"
+category = "look"      # always "look": the other pages never show these
+choice = "ui-font"     # its group
+default = true         # Plasma's stock value; exactly one per group (the "KDE defaults" preset)
+desktops = ["any"]
+only_if = ["plasma6"]  # required on every option of a "kde" group
+requires_apps = ["klassy"]          # AUR theme apps (paru) — or a `packages` action for repo ones
+community = true       # third-party / AUR community package: the UI may badge it
+notify = ["material-you-stop"]      # extra reloads after the run (see 13.3)
+preview = { kind = "font", family = "Inter" }   # free-form strings for the M4 previews
+[[tweak.action]]
+type = "font"
+role = "ui"
+family = "Inter"
+```
+
+`presets.toml`: `[[preset]] id, name, description, order, picks = [option ids], repo_only`. A
+preset picks at most one option per group; groups it leaves out keep their value. `andalus` = the
+reference PC (a test checks it writes every key of `data/tasks/kde-settings.sh`), `windows` =
+`repo_only` (a test rejects AUR `requires_apps`), `macos`, `kde` = every group's `default`
+(tested), `keep` = no picks. Templates for `template` actions live in `data/appearance/templates/`.
+
+Groups today (19): fonts — `ui-font`, `ui-font-size`, `mono-font`, `arabic-font`; buttons —
+`button-layout`, `decoration`\*, `klassy-style`\*, `titlebar-height`\*; style — `app-style`\*,
+`plasma-style`\*; colours — `colors`\*; icons — `icons`; cursor — `cursor`, `cursor-size`; gtk —
+`gtk-theme`; terminal — `terminal-opacity`, `terminal-padding`; effects — `translucency`\*,
+`minimize-animation`\* (\* = KDE only). Sizes are their own groups (a `font` / `theme` action with a
+size and no name), so "Inter at 11 pt" is two picks.
+
+Deliberate differences from the reference files: the Material You `config.conf` template has no
+`iconslight`/`iconsdark` lines (else KDE Material You Colors puts klassy-dark back whenever the
+wallpaper changes, overriding any other icon pick); the Klassy outline colours are not written
+(Material You tints them, `klassy_windeco_outline`); the Arabic rule is a new file
+`~/.config/fontconfig/conf.d/65-andalus-arabic.conf`, sorting after the old `60-arabic-naskh.conf`.
+Icon options write no `settings.ini` line (on KDE kde-gtk-config owns it and maps `breeze` to
+`breeze-dark`; a line would never settle).
+
+### 13.2 New actions (all user steps, journalled, no root)
+
+| `type` | Fields | Check / apply / undo |
+|---|---|---|
+| `gsettings` | `schema`, `key`, `value` (GVariant text: `"'Inter 10'"`, `"24"`) | `gsettings get` (normalised: kde-gtk-config's double spaces); unavailable when gsettings or the key is missing; undo sets the old value or `gsettings reset` |
+| `keyfile` | `path` (`~/…` only), `section` ("" = top of file), `key`, `value`, `sep` (default `" = "`; `"="` for INI), `create` | one line of an INI-like file, the rest untouched; a missing file is left alone unless `create`; undo restores or removes the line (and a created file) |
+| `template` | `path` (`~/…`), `source` (file in `appearance/templates/`), `vars` (`{{name}}`) | the rendered file compared byte for byte; backup + undo like `file` |
+| `kconfig_unset` | `file`, `group`, `key` | the key must be absent; undo writes the old value |
+| `font` | `role` = ui / mono, `family` and/or `size` | all KDE keys of the role (General font/menuFont/toolBarFont/smallestReadableFont −2 pt, WM activeFont 600 weight; or General fixed) plus GSettings `font-name` / `monospace-font-name`; the part not given is kept; each key journalled |
+| `theme` | `kind` = colors / icons / cursor / plasma, `name`, `size` (cursor only) | the KDE key (`kdeglobals [General] ColorScheme`, `[Icons] Theme`, `kcminputrc [Mouse] cursorTheme/cursorSize`, `plasmarc [Theme] name`); applied with `plasma-apply-colorscheme` / `plasma-changeicons` / `plasma-apply-cursortheme` / `plasma-apply-desktoptheme` in a session (verified afterwards), else kwriteconfig6; undo re-applies the old theme the same way |
+
+`kconfig` with an empty `value` now counts a missing key as different (KWin's `ButtonsOnRight`
+falls back to `HIAX`). `kconfig` without kreadconfig6 is Unavailable ("needs KDE Plasma"), no
+longer Unknown. Every action has `target()` (what it sets, without the value), `wanted_value()`
+and `live_value()` for read-back.
+
+New tweak fields: `choice`, `default`, `desktops`, `preview`, `community`, `notify`, and
+`includes = ["look:<preset>", "<tweak id>", …]` (expanded at load into `Tweak::included`,
+nested first, loops rejected). New conditions: `plasma6` (`XDG_CURRENT_DESKTOP` has KDE and
+kwriteconfig6 exists; `ANDALUS_FAKE_DESKTOP=kde|gnome` pretends), `cachyos-repos`. Catalog:
+`packages.aur_fallback` = AUR names used when the repo packages are not in the enabled repos
+(Bibata on plain Arch); an installed fallback counts as the app.
+
+### 13.3 Reloads (`notify`)
+
+After a run's user steps, `apply::notify_after(&work.user)` (and `notify_after_undo` after an
+undo) runs each reload once: `fonts` (fc-cache), `font-changed` / `style` (KGlobalSettings
+notifyChange over D-Bus), `kwin` (`org.kde.KWin /KWin reconfigure`), `klassy`
+(`klassy-settings -g`), `menus` (kbuildsycoca6), `material-you-stop`. They are derived from what
+was written (kwinrc → kwin, klassyrc → kwin, fontconfig → fonts, …) plus the tweak's `notify`.
+Both front ends already call them (CLI `apply`/`undo`, Center runner).
+
+### 13.4 How a profile picks the look (`plan::expand_tweaks`)
+
+`Profile.look = "<preset>"`, `includes`, and plain tweak ids all end up as tweak ids. One option
+per group: a named option beats one that comes from a preset or an `includes`; between equals the
+later wins (two named ones give the warning `two_picks`). Look options come first, in section and
+group order, then the other tweaks. `Profile::find("look:<preset|option>")` builds a one-line
+profile, so the whole apply/undo path is shared.
+
+The Andalus desktop bundle (`andalus-desktop`) and `kde-settings` now `includes =
+["look:andalus", "kde-desktop-basics"]`; the theme packages and `kde-settings.sh`,
+`win11-icons.sh`, `icon-overrides.sh` left the bundle (they are in the look options). A choice the
+user makes in the Look page replaces the preset's option for that group. `Tweak::state_with` /
+`tweaks::combine_states` give an includes-only tweak the state of its parts; `includes_in` makes
+"already part of the Andalus desktop" work through includes.
+
+### 13.5 API for the Look UI (M3)
+
+```rust
+use andalus_core::look::{self, Look, Current};
+let look: Look = look::load()?;               // sections, choices, presets (sorted)
+let tweaks = andalus_core::tweaks::load()?;   // options are ordinary tweaks
+for sec in &look.sections {                   // sec.name_in(lang), sec.description_in(lang)
+    for c in look.choices_in(&sec.id) {       // hide when !look::shown(&c.desktops, tweaks::plasma6())
+        let opts = look.options(&c.id, &tweaks);          // in data order; o.default, o.preview
+        let now: Current = look.current(&c.id, &tweaks, &sys); // now.option (id) / now.value (live text)
+    }
+}
+look.current_preset(&currents, &tweaks)       // the preset fully in effect, or None = "custom"
+look.picks("macos")                           // option ids of a preset
+look.default_option("icons", &tweaks)
+```
+
+`current` reads the group's main setting (theme, then font, kconfig, gsettings, …) live, every
+call; `value` is the raw current value when no option matches (show "Custom: …"). To apply,
+build a `Profile { tweaks: vec![option ids], look: Some(preset) or None, .. }` (or
+`Profile::find("look:…")`) and use the normal `plan::build` → `apply::prepare` → run path;
+packages and AUR apps come through the plan. Undo is the normal History/`apply::plan_undo(run)`;
+each apply is its own run (run ids no longer collide within one second). Names and descriptions
+in Arabic: `data/i18n/ar/appearance.toml` (`look_section.*`, `look_choice.*`, `look_preset.*`,
+`tweak.<option>.*`).
+
+CLI: `andalus look` (groups and what is set now), `andalus look show <group|preset>`,
+`andalus look plan|apply <preset|option> [--yes]`. `andalus catalog check` also checks the look
+data (`Look::problems`) and every tweak package name against the repos.
+
+### 13.6 Tested
+
+Unit tests (andalus-core): keyfile edits, fonts, templates, notifications, look consistency,
+presets, kde-settings.sh coverage, bundle includes, M0 equality (`arabic-font` =
+`look-arabic-naskh`, `gtk-apps-match` = `look-gtk-adw-dark`), profile expansion, AUR fallback.
+VM (CachyOS, Plasma 6.x): every action kind applied and undone in a temporary HOME with
+`GSETTINGS_BACKEND=keyfile` (files, keys and created files all restored), and 11 KDE groups applied
+live in the session (Breeze style/colours/icons/cursor, Klassy circles, macOS buttons, tall title
+bars, blur off, squash, 11 pt) then undone run by run: every value back as before. On the reference
+PC only read-only commands ran: `andalus look` reads back the Andalus preset for every group
+except the Arabic font (its file name is new).
+
+Open: Konsole profile (M6); SDDM/Plymouth (M5); a `hinting` group (deferred); on GNOME the
+KDE half of an "any" option is listed as skipped in the plan (harmless, the GSettings half
+applies); undo of a colour pick does not restart KDE Material You Colors (next login does).
+
 ## 12. الخلاصة بالعربية
 
 **ما الناقص اليوم:**
