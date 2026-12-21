@@ -54,7 +54,7 @@ pub fn category_icon(cat: &str) -> &'static str {
         "performance" => "studio-power-profile-performance-symbolic",
         "gaming" => "studio-input-gaming-symbolic",
         "security" => "studio-security-high-symbolic",
-        "devices" | "drivers" | "hardware" => "studio-video-display-symbolic",
+        "devices" | "drivers" | "hardware" => "studio-cpu-symbolic",
         "desktop" => "studio-preferences-desktop-appearance-symbolic",
         "input" => "studio-input-keyboard-symbolic",
         "browser" => "studio-web-browser-symbolic",

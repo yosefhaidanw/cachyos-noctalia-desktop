@@ -244,7 +244,7 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
         for (name, p, last, preset) in list {
             let sub = if last { tr("prof.last").to_string() } else { p.description.clone() };
             let r = widgets::action_row(&name, &sub);
-            r.add_prefix(&widgets::sym(if last { "studio-starred-symbolic" } else if preset { "studio-view-grid-symbolic" } else { "studio-x-office-address-book-symbolic" }));
+            r.add_prefix(&crate::visual::profile_picture(&ctx.cat, &ctx.tweaks, &p, if last { "studio-starred-symbolic" } else { "studio-profile-symbolic" }));
             r.add_suffix(&widgets::badge(if preset { tr("prof.k_preset") } else { tr("prof.k_profile") }, ""));
             let b = widgets::row_button(tr("prof.show_plan"));
             let w = Rc::downgrade(st);

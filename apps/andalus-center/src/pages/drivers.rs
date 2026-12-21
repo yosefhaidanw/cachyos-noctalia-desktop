@@ -42,11 +42,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let g = widgets::group(tr("drv.hardware"), "");
         for gpu in &hw.gpus {
             let r = widgets::property_row(tr("pre.graphics"), gpu);
-            r.add_prefix(&widgets::sym("studio-video-display-symbolic"));
+            r.add_prefix(&widgets::sym("studio-gpu-symbolic"));
             g.add(&r);
         }
         let prof = widgets::property_row(tr("drv.profiles"), "");
-        prof.add_prefix(&widgets::sym("studio-package-x-generic-symbolic"));
+        prof.add_prefix(&widgets::sym("studio-layers-symbolic"));
         if !hw.chwd_available {
             prof.set_subtitle(tr("drv.no_chwd"));
         } else if hw.chwd_installed.is_empty() {
@@ -56,7 +56,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
         g.add(&prof);
         let cpu = widgets::property_row(tr("pre.cpu"), &hw.cpu);
-        cpu.add_prefix(&widgets::sym("studio-computer-symbolic"));
+        cpu.add_prefix(&widgets::sym("studio-cpu-symbolic"));
         if let Some((pkg, ok)) = &hw.microcode {
             cpu.add_suffix(&if *ok { widgets::status(&trf("drv.microcode_ok", &[pkg]), crate::engine::Level::Ok) } else { widgets::status(&trf("drv.microcode_missing", &[pkg]), crate::engine::Level::Warn) });
         }
