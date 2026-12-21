@@ -171,6 +171,21 @@ fn palette(name: &str) -> Vec<Rgb> {
     preview::known_palette(name).unwrap_or_default().into_iter().map(preview::rgb).collect()
 }
 
+/// Three windows (a KDE app, a GTK app, a browser) with the very same buttons; the front one's
+/// close is hovered.
+fn unified_buttons(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    preview::backdrop(cr, w, h);
+    let bar = || Bar { left: String::new(), right: "IAX".into(), style: Style::Win11, margin: 4.0 };
+    let (win, view, ink) = preview::neutral();
+    let tint = |c: Rgb, d: f64| (c.0 + d, c.1 + d, c.2 + d);
+    let rects = [(w * 0.05, h * 0.07, w * 0.58, h * 0.5), (w * 0.22, h * 0.25, w * 0.58, h * 0.5), (w * 0.39, h * 0.43, w * 0.56, h * 0.5)];
+    for (i, r) in rects.iter().enumerate() {
+        let d = [-0.03, 0.0, 0.03][i];
+        let hover = (i == 2).then_some((r.0 + r.2 - 18.0, r.1 + 8.0));
+        preview::draw_window(cr, &bar(), *r, hover, (tint(win, d), tint(view, d), ink));
+    }
+}
+
 /// The pictures: what the desktop looks like after the tweak, a gauge, a chart, keys.
 fn picture(t: &Tweak) -> Option<gtk::Widget> {
     let win11 = || Bar { left: "M".into(), right: "IAX".into(), style: Style::Win11, margin: 7.0 };
@@ -198,6 +213,7 @@ fn picture(t: &Tweak) -> Option<gtk::Widget> {
             mini(move |cr, w, h| preview::paint_terminal(cr, w, h, &t))
         }
         "gtk-apps-match" => mini(|cr, w, h| preview::gtk_window(cr, w, h, true)),
+        "unified-window-buttons" => mini(unified_buttons),
         "andalus-wallpapers" => mini(frames),
         "desktop-menu" => mini(|cr, w, h| context_menu(cr, w, h, false)),
         "desktop-refresh" => mini(|cr, w, h| context_menu(cr, w, h, true)),

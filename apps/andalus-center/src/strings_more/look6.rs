@@ -24,6 +24,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tws.kde-settings", "The Andalus look, keyboards and terminal together", "مظهر أندلس ولوحات المفاتيح والطرفية معًا"),
     ("tws.arabic-font", "A clear Naskh for Arabic text everywhere", "خط نسخ واضح للنص العربي في كل مكان"),
     ("tws.gtk-apps-match", "GTK apps turn dark to match the desktop", "تطبيقات GTK داكنة لتطابق سطح المكتب"),
+    ("tws.unified-window-buttons", "The same window buttons in every app", "أزرار النوافذ نفسها في كل تطبيق"),
     ("tws.win11-icons", "Windows 11 style app and folder icons", "أيقونات تطبيقات ومجلدات بنمط ويندوز 11"),
     ("tws.icon-overrides", "Better icons for Thunar, Discord and btop", "أيقونات أجمل لـ Thunar وDiscord وbtop"),
     ("tws.windows-shortcuts", "Win+E, Win+D, Ctrl+Shift+Esc and the rest", "اختصارات ويندوز المعتادة مثل Win+E وWin+D"),

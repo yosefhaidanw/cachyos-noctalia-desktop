@@ -16,7 +16,7 @@ tweaks = [
   "keyd-win-search", "performance-power", "cachyos-services", "firewall-lan-sharing", "bluetooth",
   "gpu-control-lact", "brave-debloat", "brave-user",
   "ntsync", "mangohud-config",
-  "andalus-desktop", "andalus-wallpapers",
+  "andalus-desktop", "unified-window-buttons", "andalus-wallpapers",
   "hello-autostart-off",
 ]
 # not "remove-orphans": it would also take fonts the desktop uses but nothing depends on (ttf-fira-sans)

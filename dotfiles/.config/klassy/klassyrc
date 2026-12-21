@@ -13,8 +13,8 @@ ButtonBackgroundColorsActive=TitleBarTextNegativeClose
 ButtonBackgroundColorsInactive=TitleBarTextNegativeClose
 ButtonBackgroundOpacityActive=10
 ButtonBackgroundOpacityInactive=10
-ButtonOverrideColorsActiveClose={"BackgroundHover":["NegativeFullySaturated"],"BackgroundPress":["NegativeSaturated",80]}
-ButtonOverrideColorsInactiveClose={"BackgroundHover":["NegativeFullySaturated"],"BackgroundPress":["NegativeSaturated",80]}
+ButtonOverrideColorsActiveClose={"BackgroundHover":[196,43,28],"BackgroundPress":[178,42,27],"IconHover":[255,255,255],"IconPress":[255,255,255]}
+ButtonOverrideColorsInactiveClose={"BackgroundHover":[196,43,28],"BackgroundPress":[178,42,27],"IconHover":[255,255,255],"IconPress":[255,255,255]}
 OnPoorIconContrastActive=Nothing
 OnPoorIconContrastInactive=Nothing
 
@@ -23,7 +23,7 @@ ButtonCornerRadius=Custom
 ButtonCustomCornerRadius=0
 FullHeightButtonSpacingLeft=0
 FullHeightButtonSpacingRight=0
-FullHeightButtonWidthMarginLeft=4
+FullHeightButtonWidthMarginLeft=15
 FullHeightButtonWidthMarginRight=15
 IntegratedRoundedRectangleBottomPadding=1
 LockFullHeightButtonSpacingLeftRight=true
@@ -44,7 +44,7 @@ TitleBarOpacityActive=75
 
 [TitleBarSpacing]
 LockTitleBarLeftRightMargins=false
-PercentMaximizedTopBottomMargins=50
+PercentMaximizedTopBottomMargins=100
 TitleAlignment=AlignLeft
 TitleBarBottomMargin=7
 TitleBarLeftMargin=4

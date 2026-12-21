@@ -452,6 +452,120 @@ sep = "="
 create = true
 
 [[tweak]]
+id = "unified-window-buttons"
+name = "Unified window buttons"
+description = "Minimise, maximise and close look the same in every window: 46 px wide, as tall as the title bar, flush in the corner, the same hover and red close, also when maximised. KDE, GTK 3/4 and libadwaita apps match; Chromium browsers, Firefox, VS Code and Vesktop switch to the system title bar."
+category = "desktop"
+risk = ["desktop", "file", "package"]
+requires_apps = ["klassy"]
+notes = "Klassy keeps the title bar the same height when maximised (it used to shrink only for windows maximised when its settings were reloaded) and every button 46 px wide; GTK's window-controls.css is generated to the same size (data/tasks/window-buttons.sh, also used by gtk-apps-match). Brave, Chrome, Chromium and Edge get \"Use system title bar and borders\" in every profile: a browser that is open waits until it is closed and the tweak is applied again. Firefox, LibreWolf, Floorp, Zen and Waterfox get browser.tabs.inTitlebar = 0 in user.js (marked line), VS Code / VSCodium window.titleBarStyle = native, Vesktop nativeTitleBar (restart them). Discord, Claude, Steam and Obsidian draw their own buttons and have no system-title-bar option that works on Wayland: they stay different. Undo puts every setting back; backups in ~/Backups/andalus-window-buttons-<time>/."
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "library"
+value = "org.kde.klassy"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "org.kde.kdecoration2"
+key = "theme"
+value = "Klassy"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "ButtonShape"
+value = "FullHeightRectangle"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "ButtonIconStyle"
+value = "SystemIconTheme"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "SystemIconSize"
+value = "SystemIcon16"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "DrawTitleBarSeparator"
+value = "false"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "Windeco"
+key = "WindowCornerRadius"
+value = "12"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "ButtonCornerRadius"
+value = "Custom"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "ButtonCustomCornerRadius"
+value = "0"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonWidthMarginLeft"
+value = "15"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonWidthMarginRight"
+value = "15"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "CloseFullHeightButtonWidthMarginRelative"
+value = "100"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonSpacingLeft"
+value = "0"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonSizing"
+key = "FullHeightButtonSpacingRight"
+value = "0"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "TitleBarSpacing"
+key = "PercentMaximizedTopBottomMargins"
+value = "100"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonOverrideColorsActiveClose"
+value = "{\"BackgroundHover\":[196,43,28],\"BackgroundPress\":[178,42,27],\"IconHover\":[255,255,255],\"IconPress\":[255,255,255]}"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "ButtonColors"
+key = "ButtonOverrideColorsInactiveClose"
+value = "{\"BackgroundHover\":[196,43,28],\"BackgroundPress\":[178,42,27],\"IconHover\":[255,255,255],\"IconPress\":[255,255,255]}"
+[[tweak.action]]
+type = "task"
+script = "window-buttons.sh"
+
+[[tweak]]
 id = "win11-icons"
 name = "Win11 icon theme"
 description = "Checks that the Win11 icon theme is installed (catalog app Win11 Icon Theme, AUR); Klassy's icon themes build on it."

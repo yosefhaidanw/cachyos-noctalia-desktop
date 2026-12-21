@@ -846,6 +846,9 @@ pub fn plan_undo(run: &str) -> Undo {
                     ops.push(RootOp::PlymouthTheme { theme: t.clone() });
                 }
             }
+            // a task that can put its changes back (`TASK_CAN_UNDO=1`, `--undo`) is undone like a
+            // user setting; the others keep their backups
+            "task" if crate::tweaks::task_can_undo(&e.key) => user.push(e.clone()),
             "task" => not.push(t!("undo_task", "desktop task {} is not undone automatically (its own backups are in ~/.local/state)", &e.key)),
             _ => user.push(e.clone()),
         }
@@ -930,6 +933,26 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
                 Some(b) => crate::settings::apply_theme(kind, Some(b), None),
                 None => crate::settings::apply_theme(kind, None, None),
             }
+        }
+        "task" => {
+            if !crate::tweaks::valid_task(&e.key) {
+                return Err("bad journal entry".into());
+            }
+            let p = data::dir().join("tasks").join(&e.key);
+            let st = Command::new("bash")
+                .arg(&p)
+                .arg("--undo")
+                .env("ANDALUS_FILES", data::files_root())
+                .env("ANDALUS_DATA", data::dir())
+                .stdin(Stdio::null())
+                .status()
+                .map_err(|er| format!("bash: {er}"))?;
+            if !st.success() {
+                return Err(format!("{} --undo failed ({st})", e.key));
+            }
+            // the next apply runs the task again
+            let _ = std::fs::remove_file(crate::tweaks::task_marker(&e.key));
+            Ok(())
         }
         k => {
             let _ = run;
