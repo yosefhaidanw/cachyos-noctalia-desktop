@@ -21,6 +21,7 @@ pub mod preflight;
 pub mod review;
 pub mod system;
 pub mod trouble;
+pub mod ttests;
 pub mod tweakrow;
 pub mod tweaks;
 pub mod welcome;

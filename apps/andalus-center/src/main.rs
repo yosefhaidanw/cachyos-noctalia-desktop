@@ -32,6 +32,8 @@
 //! confirmation (screenshots); ANDALUS_CENTER_DETAILS=<tool> opens that tool's Details.
 //! ANDALUS_CENTER_TS_FAKE=<dir> runs no Troubleshoot script: every tool fits and a check prints
 //! <dir>/<tool>.txt (ANDALUS_CENTER_TS_FAKE_SLOW=<ms>: each run takes that long).
+//! ANDALUS_CENTER_TT_FAKE=1 runs the Troubleshoot tests on canned devices and results (no program,
+//! no device, no sound); ANDALUS_CENTER_TT_RUN=<test,…|all> starts those tests when the area opens.
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 mod apply_view;

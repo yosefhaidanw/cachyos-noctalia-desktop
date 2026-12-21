@@ -63,6 +63,9 @@ struct Ui {
     state: RefCell<HashMap<String, ToolState>>,
     /// the card of each shown tool, rebuilt from its state
     cards: RefCell<HashMap<String, gtk::Box>>,
+    /// the hands-on tests that fit this PC, and those of the open area (dropping them stops them)
+    tt_fits: BTreeSet<&'static str>,
+    tests: RefCell<Option<Rc<crate::pages::ttests::Tests>>>,
 }
 
 /// A manifest text in the UI's language; an Arabic one that starts with a Latin word keeps
@@ -148,23 +151,24 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (st2, body2) = (st.clone(), body.clone());
     st.spawn(async move {
         let r = engine::bg(|| Manifest::load().map(|m| {
+            let tests = std::thread::spawn(crate::pages::ttests::fitting);
             let fits = detect(&m);
-            (m, fits)
+            (m, (fits, tests.join().unwrap_or_default()))
         })).await;
         body2.remove(&spin);
-        let (m, fits) = match r {
+        let (m, (fits, tt_fits)) = match r {
             Ok(x) => x,
             Err(e) => {
                 body2.append(&widgets::notice(engine::Level::Fail, tr("ts.load_failed"), &e));
                 return;
             }
         };
-        fill(&st2, &body2, Rc::new(m), fits);
+        fill(&st2, &body2, Rc::new(m), fits, tt_fits);
     });
     sc.upcast()
 }
 
-fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>) {
+fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>, tt_fits: BTreeSet<&'static str>) {
     let mut groups: Vec<(String, Vec<usize>)> = vec![];
     for g in &m.group {
         let ids: Vec<usize> = m.tool.iter().enumerate().filter(|(i, t)| t.group == g.id && fits[*i]).map(|(i, _)| i).collect();
@@ -232,6 +236,8 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>) {
         open: Cell::new(None),
         state: RefCell::new(HashMap::new()),
         cards: RefCell::new(HashMap::new()),
+        tt_fits,
+        tests: RefCell::new(None),
     });
     let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
     ui.grid.connect_child_activated(move |_, child| {
@@ -279,6 +285,10 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>) {
 
 fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
     let was = ui.open.replace(g);
+    // the tests of the area that was open stop here
+    if let Some(t) = ui.tests.take() {
+        t.stop_all();
+    }
     ui.grid.set_visible(g.is_none());
     ui.top.set_visible(g.is_none());
     if let Some(i) = &ui.intro {
@@ -300,6 +310,12 @@ fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
             ui.list_box.append(&card);
             ui.cards.borrow_mut().insert(t.id.clone(), card);
             render(st, ui, &t.id);
+        }
+        // under the checks: the tests of this area
+        if let Some((w, t)) = crate::pages::ttests::card(st, gid, &ui.tt_fits) {
+            w.set_margin_top(10);
+            ui.list_box.append(&w);
+            ui.tests.replace(Some(t));
         }
         tiles::scroll_top(&ui.grid);
         ui.back.grab_focus();

@@ -30,6 +30,7 @@ pub mod settings;
 pub mod state;
 pub mod system;
 pub mod trouble;
+pub mod ttest;
 pub mod tweaks;
 
 pub type Result<T> = std::result::Result<T, String>;

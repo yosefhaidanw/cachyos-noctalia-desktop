@@ -39,3 +39,46 @@ row.lo-ready { padding: 10px 12px; }
 /* the overlay's keys, under the line */
 .lo-hint { padding-top: 10px; border-top: 1px solid var(--hairline); }
 .lo-hint-text { color: var(--ink-2); font-size: var(--fs-meta); }
+
+/* ---------- hands-on tests (pages/ttests.rs) ---------- */
+.tt-section { margin-top: 6px; }
+.tt-title { font-size: var(--fs-title); font-weight: 600; color: var(--ink); }
+.tt-card button.tt-go { min-width: 86px; }
+.tt-body { padding: 4px 16px 16px 60px; }
+.tt-body:dir(rtl) { padding: 4px 60px 16px 16px; }
+.tt-note { color: var(--ink-2); font-size: var(--fs-meta); }
+.tt-dim { color: var(--ink-3); font-size: var(--fs-caption); }
+.tt-line-text { font-size: var(--fs-body); }
+:dir(rtl) .tt-line-text, :dir(rtl) .tt-note { padding-top: 1px; padding-bottom: 1px; }
+.tt-figures { margin: 2px 0; }
+.tt-figure-value { font-size: var(--fs-display); font-weight: 600; color: var(--ink); font-feature-settings: "tnum"; }
+.tt-figure-caption { color: var(--ink-3); font-size: var(--fs-caption); }
+/* the meters: one ink bar on a quiet trough, like the dashboard's disks */
+levelbar.tt-meter > trough { min-height: 10px; padding: 0; border-radius: var(--r-pill); background-color: var(--subtle); box-shadow: none; border: none; }
+levelbar.tt-meter > trough > block { min-height: 10px; border-radius: var(--r-pill); border: none; box-shadow: none; }
+levelbar.tt-meter > trough > block.filled { background-color: var(--ink); }
+levelbar.tt-meter > trough > block.empty { background: none; }
+progressbar.tt-progress > trough { min-height: 4px; border-radius: var(--r-pill); background-color: var(--subtle); }
+progressbar.tt-progress > trough > progress { min-height: 4px; border-radius: var(--r-pill); background-color: var(--ink-2); }
+progressbar.tt-progress > text { color: var(--ink-3); font-size: var(--fs-caption); }
+.tt-device-key { color: var(--ink-3); font-size: var(--fs-caption); font-weight: 600; }
+.tt-device-name { font-size: var(--fs-meta); }
+/* the speaker sides: three large buttons */
+button.tt-side { min-height: 52px; border-radius: var(--r-control); padding: 8px; }
+button.tt-side label { font-size: var(--fs-meta); font-weight: 500; }
+/* keycaps that light: .on = worked once, .down = held now */
+.tt-key {
+  border-radius: var(--r-chip); padding: 5px 4px; min-height: 18px; font-size: var(--fs-caption); font-weight: 500; color: var(--ink-2);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong), inset 0 -1px 0 var(--hairline-strong);
+  transition: background-color 120ms ease-out;
+}
+.tt-key.on { background-color: var(--subtle); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink-3); }
+.tt-key.down { background-color: var(--ink); color: var(--surface); box-shadow: none; transition: none; }
+.tt-kbd { margin-top: 4px; }
+.tt-pad-area { border-radius: var(--r-control); background-color: var(--subtle); padding: 18px 12px; min-height: 120px; }
+.tt-fps-area { border-radius: var(--r-control); background-color: var(--subtle); }
+.tt-details > title > label { color: var(--ink-2); font-size: var(--fs-meta); }
+/* the full-screen tests */
+window.tt-full { background-color: #000; color: #fff; }
+.tt-full-figure { font-size: 30pt; font-weight: 700; color: #fff; background-color: rgba(0, 0, 0, 0.55); border-radius: var(--r-card); padding: 12px 22px; }
+.tt-full-hint { color: #fff; background-color: rgba(0, 0, 0, 0.6); border-radius: var(--r-pill); padding: 8px 16px; font-size: var(--fs-meta); }
