@@ -7,6 +7,8 @@ use std::rc::Rc;
 pub mod andalus;
 pub mod apps;
 pub mod center;
+pub mod dashboard;
+mod dashinfo;
 pub mod desktop;
 pub mod done;
 pub mod drivers;
@@ -33,7 +35,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "review" => review::build(st),
         "apply" => crate::apply_view::page(st),
         "done" => done::build(st),
-        "dashboard" => center::dashboard(st),
+        "dashboard" => dashboard::build(st),
         "center-apps" => apps::center(st),
         "tweaks" => tweaks::build(st),
         "center-look" => look::center(st),

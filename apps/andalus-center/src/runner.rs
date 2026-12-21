@@ -475,6 +475,19 @@ pub fn terminal() -> Option<&'static str> {
     TERMINALS.iter().map(|(t, _)| *t).find(|t| have(t))
 }
 
+/// Open the user's terminal running `bash -c script` and return at once (the Dashboard's
+/// "Update system": the password prompt and pacman's questions stay with the user).
+pub fn open_in_terminal(script: &str) -> Result<(), String> {
+    let Some((term, pre)) = TERMINALS.iter().find(|(t, _)| have(t)) else {
+        return Err("no terminal emulator found".into());
+    };
+    let mut child = Command::new(term).args(*pre).args(["bash", "-c", script]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("{term}: {e}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 /// paru in the user's terminal (sudo prompts and PKGBUILD review stay with the user); waits for it.
 pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &dyn Fn(String)) -> Result<(), String> {
     if let Some(bad) = pkgs.iter().find(|p| !andalus_core::job::valid_package(p)) {

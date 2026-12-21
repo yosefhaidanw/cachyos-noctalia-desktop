@@ -1,0 +1,329 @@
+//! What the Dashboard reads about this PC: pending updates (checkupdates, paru -Qua), the last
+//! snapshot, failed services, disk space, whether a restart is due. Everything here is read-only
+//! and runs on a worker thread; the results are cached for the session (see dashboard.rs).
+//!
+//! ANDALUS_CENTER_FAKE_DASH=1 stands in sample results (updates, an old snapshot, a failed
+//! service, a restart due) for screenshots, without running anything.
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+pub fn fake() -> bool {
+    std::env::var("ANDALUS_CENTER_FAKE_DASH").is_ok_and(|v| !v.is_empty() && v != "0")
+}
+
+/// One pending update: name, installed version, new version.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Update {
+    pub name: String,
+    pub old: String,
+    pub new: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Updates {
+    pub repo: Vec<Update>,
+    pub aur: Vec<Update>,
+    /// the repositories could not be checked (offline, no checkupdates)
+    pub failed: bool,
+}
+
+impl Updates {
+    pub fn total(&self) -> usize {
+        self.repo.len() + self.aur.len()
+    }
+}
+
+/// The newest snapshot as far as an unprivileged user can tell.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Snap {
+    /// (local time "YYYY-MM-DD HH:MM:SS", description)
+    Last(String, String),
+    /// snapper is set up for / but its list is not readable here
+    On,
+    /// no snapper configuration for /
+    Off,
+}
+
+#[derive(Debug, Clone)]
+pub struct Disk {
+    pub mount: String,
+    pub size: u64,
+    pub used: u64,
+    pub avail: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct Health {
+    pub snap: Snap,
+    pub failed_units: Vec<String>,
+    pub disks: Vec<Disk>,
+    /// the running kernel when its modules are gone (a newer kernel was installed)
+    pub restart: Option<String>,
+}
+
+/// A command with a deadline: (exit code, stdout). None when it could not run or took too long.
+fn run(prog: &str, args: &[&str], secs: u64) -> Option<(i32, String)> {
+    let mut child = Command::new(prog).args(args).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = std::io::Read::read_to_string(&mut out, &mut s);
+        s
+    });
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => return Some((st.code().unwrap_or(-1), reader.join().ok()?)),
+            Ok(None) if start.elapsed() < Duration::from_secs(secs) => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+/// `name old -> new` lines (checkupdates, paru -Qua; paru may add "[ignored]").
+pub fn parse_updates(text: &str) -> Vec<Update> {
+    text.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            match f.as_slice() {
+                [name, old, "->", new, ..] => Some(Update { name: name.to_string(), old: old.to_string(), new: new.to_string() }),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// checkupdates (a private copy of the sync databases: the system's are not touched) and, with
+/// paru, the AUR. Both run side by side.
+pub fn updates() -> Updates {
+    if fake() {
+        let u = |n: &str, o: &str, w: &str| Update { name: n.into(), old: o.into(), new: w.into() };
+        return Updates {
+            repo: vec![u("linux-cachyos", "6.18.2-1", "6.18.3-1"), u("mesa", "1:25.3.1-1", "1:25.3.2-1"), u("firefox", "146.0-1", "146.0.1-1"), u("plasma-workspace", "6.5.4-1", "6.5.5-1")],
+            aur: vec![u("localsend-bin", "1.18.2-2", "1.19.1-1")],
+            failed: false,
+        };
+    }
+    let aur = std::thread::spawn(|| if andalus_core::system::have("paru") { run("paru", &["-Qua"], 60).map(|(_, o)| parse_updates(&o)).unwrap_or_default() } else { vec![] });
+    // checkupdates: 0 = updates, 2 = none, anything else = could not check
+    let (repo, failed) = match run("checkupdates", &[], 90) {
+        Some((0, o)) => (parse_updates(&o), false),
+        Some((2, _)) => (vec![], false),
+        _ => (vec![], true),
+    };
+    Updates { repo, aur: aur.join().unwrap_or_default(), failed }
+}
+
+/// The newest "YYYY-MM-DD HH:MM:SS" in a grub-btrfs menu (`submenu '| date | snapshot | type |
+/// description |'`), with its description.
+pub fn parse_grub_btrfs(text: &str) -> Option<(String, String)> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.trim_start();
+            let rest = l.strip_prefix("submenu '|")?;
+            let f: Vec<&str> = rest.split('|').map(str::trim).collect();
+            let date = *f.first()?;
+            is_datetime(date).then(|| (date.to_string(), f.get(3).map(|s| s.trim_end_matches('\'').trim().to_string()).unwrap_or_default()))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+}
+
+/// snapper's CSV list (`--csvout list --columns date,description`, ISO dates): the newest row.
+pub fn parse_snapper_csv(text: &str) -> Option<(String, String)> {
+    text.lines()
+        .skip(1)
+        .filter_map(|l| {
+            let (date, desc) = l.split_once(',').unwrap_or((l, ""));
+            is_datetime(date).then(|| (date.to_string(), desc.trim_matches('"').to_string()))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+}
+
+fn is_datetime(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 19 && b.iter().enumerate().all(|(i, c)| match i {
+        4 | 7 => *c == b'-',
+        10 => *c == b' ',
+        13 | 16 => *c == b':',
+        _ => c.is_ascii_digit(),
+    })
+}
+
+fn snapshot() -> Snap {
+    if !Path::new("/etc/snapper/configs/root").exists() {
+        return Snap::Off;
+    }
+    // snapper itself when the user may list snapshots, else the boot menu's copy of the list
+    let from_snapper = run("snapper", &["--iso", "--csvout", "-c", "root", "list", "--columns", "date,description"], 10).and_then(|(c, o)| (c == 0).then_some(o)).and_then(|o| parse_snapper_csv(&o));
+    let from_grub = || std::fs::read_to_string("/boot/grub/grub-btrfs.cfg").ok().and_then(|t| parse_grub_btrfs(&t));
+    match from_snapper.or_else(from_grub) {
+        Some((d, desc)) => Snap::Last(d, desc),
+        None => Snap::On,
+    }
+}
+
+/// Failed units, system and user (`systemctl --failed`).
+pub fn parse_failed(text: &str) -> Vec<String> {
+    text.lines().filter_map(|l| l.split_whitespace().find(|w| *w != "●" && *w != "*").map(str::to_string)).collect()
+}
+
+fn failed_units() -> Vec<String> {
+    let mut v = vec![];
+    for user in [false, true] {
+        let mut a = vec!["--failed", "--no-legend", "--plain", "--no-pager"];
+        if user {
+            a.insert(0, "--user");
+        }
+        if let Some((_, o)) = run("systemctl", &a, 5) {
+            v.extend(parse_failed(&o));
+        }
+    }
+    v.dedup();
+    v
+}
+
+/// / and /home (once when they share a filesystem, as on btrfs).
+fn disks() -> Vec<Disk> {
+    let Some((_, o)) = run("df", &["-B1", "--output=source,target,size,used,avail", "/", "/home"], 5) else { return vec![] };
+    let mut seen = vec![];
+    let mut v = vec![];
+    for l in o.lines().skip(1) {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        let [src, target, size, used, avail] = f.as_slice() else { continue };
+        if seen.contains(src) {
+            continue;
+        }
+        seen.push(*src);
+        if let (Ok(size), Ok(used), Ok(avail)) = (size.parse(), used.parse(), avail.parse()) {
+            v.push(Disk { mount: target.to_string(), size, used, avail });
+        }
+    }
+    v
+}
+
+fn restart_due() -> Option<String> {
+    let running = std::fs::read_to_string("/proc/sys/kernel/osrelease").ok()?.trim().to_string();
+    let modules = Path::new("/usr/lib/modules");
+    (modules.is_dir() && !running.is_empty() && !modules.join(&running).is_dir()).then_some(running)
+}
+
+pub fn health() -> Health {
+    if fake() {
+        return Health {
+            // three weeks ago: old enough to be pointed out
+            snap: Snap::Last(
+                gtk::glib::DateTime::now_local().and_then(|d| d.add_days(-21)).ok().and_then(|d| d.format("%Y-%m-%d %H:%M:%S").ok()).map(|s| s.to_string()).unwrap_or_default(),
+                "andalus: before Tweaks".into(),
+            ),
+            failed_units: vec!["bluetooth.service".into()],
+            disks: disks(),
+            restart: Some("6.18.2-1-cachyos".into()),
+        };
+    }
+    let (snap, failed) = std::thread::scope(|s| {
+        let a = s.spawn(snapshot);
+        let b = s.spawn(failed_units);
+        (a.join().unwrap_or(Snap::On), b.join().unwrap_or_default())
+    });
+    Health { snap, failed_units: failed, disks: disks(), restart: restart_due() }
+}
+
+/// Seconds since boot.
+pub fn uptime() -> u64 {
+    std::fs::read_to_string("/proc/uptime").ok().and_then(|s| s.split('.').next()?.parse().ok()).unwrap_or(0)
+}
+
+/// A graphics card's lspci name, short: "AMD Radeon RX 9070/9070 XT/9070 GRE" for "Advanced
+/// Micro Devices, Inc. [AMD/ATI] Navi 48 [Radeon RX 9070/9070 XT/9070 GRE]".
+pub fn short_gpu(s: &str) -> String {
+    let vendor = if s.contains("AMD") || s.starts_with("Advanced Micro Devices") {
+        "AMD"
+    } else if s.contains("NVIDIA") {
+        "NVIDIA"
+    } else if s.starts_with("Intel") {
+        "Intel"
+    } else {
+        ""
+    };
+    // the model is the last [bracket] (lspci's marketing name) unless that is the vendor tag
+    let model = match (s.rfind('['), s.rfind(']')) {
+        (Some(a), Some(b)) if b > a + 1 && &s[a + 1..b] != "AMD/ATI" => s[a + 1..b].to_string(),
+        (Some(_), Some(b)) => s[b + 1..].trim().to_string(),
+        _ => s.to_string(),
+    };
+    if vendor.is_empty() || model.starts_with(vendor) {
+        model
+    } else {
+        format!("{vendor} {model}")
+    }
+}
+
+/// "AMD Ryzen 7 9800X3D 8-Core Processor" → "AMD Ryzen 7 9800X3D".
+pub fn short_cpu(s: &str) -> String {
+    let mut t = s.replace("(R)", "").replace("(TM)", "");
+    if let Some(p) = t.find(" @ ") {
+        t.truncate(p);
+    }
+    for suffix in [" Processor", " CPU"] {
+        if let Some(x) = t.strip_suffix(suffix) {
+            t = x.to_string();
+        }
+    }
+    // "… 8-Core" at the end
+    if let Some((head, last)) = t.rsplit_once(' ') {
+        if last.ends_with("-Core") {
+            t = head.to_string();
+        }
+    }
+    t.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_lines_are_parsed() {
+        let u = parse_updates("zsh 5.9.2-2 -> 5.9.3-2\nbottles 2:67.7-1 -> 2:67.12-1 [ignored]\n:: noise\n");
+        assert_eq!(u.len(), 2);
+        assert_eq!(u[1], Update { name: "bottles".into(), old: "2:67.7-1".into(), new: "2:67.12-1".into() });
+    }
+
+    #[test]
+    fn the_newest_grub_btrfs_entry_wins() {
+        let t = "menuentry '|         Date        |  Snapshot  |  Type  |  Description  |' { echo }\n\
+                 submenu '| 2026-12-20 10:00:00 | @/.snapshots/280/snapshot | pre | pacman -Syu |' {\n\
+                 submenu '| 2026-12-22 00:11:05 | @/.snapshots/284/snapshot | single | andalus: before Tweaks                     |' {\n\
+                 \x20   submenu '| 2026-12-22 00:11:05 | @/.snapshots/284/snapshot | single | andalus: before Tweaks |' { echo }\n";
+        assert_eq!(parse_grub_btrfs(t), Some(("2026-12-22 00:11:05".into(), "andalus: before Tweaks".into())));
+        assert_eq!(parse_grub_btrfs("nothing here"), None);
+    }
+
+    #[test]
+    fn snapper_csv_newest_row() {
+        let t = "date,description\n,current\n2026-12-01 08:00:00,first\n2026-12-21 19:30:02,\"pacman -Syu\"\n";
+        assert_eq!(parse_snapper_csv(t), Some(("2026-12-21 19:30:02".into(), "pacman -Syu".into())));
+    }
+
+    #[test]
+    fn failed_units_skip_the_bullet() {
+        assert_eq!(parse_failed("● bluetooth.service loaded failed failed Bluetooth\nfoo.timer loaded failed failed Foo\n"), ["bluetooth.service", "foo.timer"]);
+        assert!(parse_failed("").is_empty());
+    }
+
+    #[test]
+    fn gpu_and_cpu_names_are_short() {
+        assert_eq!(short_gpu("Advanced Micro Devices, Inc. [AMD/ATI] Navi 48 [Radeon RX 9070/9070 XT/9070 GRE]"), "AMD Radeon RX 9070/9070 XT/9070 GRE");
+        assert_eq!(short_gpu("NVIDIA Corporation AD104 [GeForce RTX 4070]"), "NVIDIA GeForce RTX 4070");
+        assert_eq!(short_gpu("Intel Corporation Alder Lake-P GT2 [Iris Xe Graphics]"), "Intel Iris Xe Graphics");
+        assert_eq!(short_gpu("Red Hat, Inc. Virtio 1.0 GPU"), "Red Hat, Inc. Virtio 1.0 GPU");
+        assert_eq!(short_cpu("AMD Ryzen 7 9800X3D 8-Core Processor"), "AMD Ryzen 7 9800X3D");
+        assert_eq!(short_cpu("Intel(R) Core(TM) i7-12700H CPU @ 2.30GHz"), "Intel Core i7-12700H");
+        assert_eq!(short_cpu("QEMU Virtual CPU version 2.5+"), "QEMU Virtual CPU version 2.5+");
+    }
+}
