@@ -93,7 +93,21 @@ pub fn unit_status(unit: &str) -> String {
     if !unit.chars().all(|c| c.is_ascii_alphanumeric() || "-_.@:\\".contains(c)) {
         return String::new();
     }
-    run("systemctl", &["status", "--no-pager", "--lines=12", "--", unit], 5).map(|(_, o)| o).unwrap_or_default()
+    // the failed list holds system and user units: a user unit is unknown to the system manager
+    // (nothing on stdout), so it is asked for in the user's own manager then
+    let status = |user: bool| {
+        let mut a = vec!["status", "--no-pager", "--lines=12", "--", unit];
+        if user {
+            a.insert(0, "--user");
+        }
+        run("systemctl", &a, 5).map(|(_, o)| o).unwrap_or_default()
+    };
+    let s = status(false);
+    if s.trim().is_empty() {
+        status(true)
+    } else {
+        s
+    }
 }
 
 /// A command with a deadline: (exit code, stdout). None when it could not run or took too long.

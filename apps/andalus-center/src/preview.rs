@@ -249,16 +249,24 @@ fn button_rects(bar: &Bar, width: f64, th: f64) -> Vec<(char, f64, f64, f64, f64
         Style::Breeze => (18.0, 18.0, 8.0, 10.0),
     };
     let y = (th - bh) / 2.0;
+    let wide = |c: char| if c == 'M' && bar.style == Style::Win11 { 34.0 } else { bw };
+    // a small card cannot hold six full-size buttons: they shrink together, so the left and the
+    // right group never run into each other (KDE's default "MS" + "HIAX" mixed both sides)
+    let n = bar.left.chars().count() + bar.right.chars().count();
+    let need: f64 = bar.left.chars().chain(bar.right.chars()).map(wide).sum::<f64>() + gap * n.saturating_sub(2) as f64;
+    let room = width - 2.0 * pad - 16.0;
+    let k = if need > room && room > 0.0 { room / need } else { 1.0 };
+    let (gap, wide) = (gap * k, |c: char| wide(c) * k);
     let mut v = vec![];
     let mut x = pad;
     for c in bar.left.chars() {
-        let w = if c == 'M' && bar.style == Style::Win11 { 34.0 } else { bw };
+        let w = wide(c);
         v.push((c, x, y, w, bh));
         x += w + gap;
     }
     let mut x = width - pad;
     for c in bar.right.chars().rev() {
-        let w = if c == 'M' && bar.style == Style::Win11 { 34.0 } else { bw };
+        let w = wide(c);
         x -= w;
         v.push((c, x, y, w, bh));
         x -= gap;
@@ -1374,4 +1382,24 @@ fn icon_pair(theme: &str) -> gtk::Box {
         b.append(&i);
     }
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// KDE's default layout (menu and all-desktops left; help, minimise, maximise, close right)
+    /// in a narrow option card: the right group ran over the left one ("■? • –  □ ×").
+    #[test]
+    fn button_groups_never_overlap() {
+        for style in [Style::Win11, Style::Pills, Style::Circles, Style::Breeze] {
+            for width in [120.0, 170.0, 400.0] {
+                let bar = Bar { left: "MS".into(), right: "HIAX".into(), style, margin: 7.0 };
+                let r = button_rects(&bar, width, 30.0);
+                let left_end = r.iter().take(2).map(|b| b.1 + b.3).fold(0.0, f64::max);
+                let right_start = r.iter().skip(2).map(|b| b.1).fold(f64::MAX, f64::min);
+                assert!(left_end < right_start, "{style:?} at {width}: {left_end} >= {right_start}");
+            }
+        }
+    }
 }

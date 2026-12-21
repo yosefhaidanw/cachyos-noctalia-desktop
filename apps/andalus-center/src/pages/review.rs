@@ -54,7 +54,6 @@ fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(String, String, Vec<String>, bool)> 
 /// for `look_now`.
 type LookRows = Vec<(adw::ExpanderRow, String, String, String)>;
 fn look_group(ctx: &Ctx, plan: &Plan) -> Option<(adw::PreferencesGroup, usize, LookRows)> {
-    let lang = crate::i18n::lang();
     let items: Vec<_> = plan.tweaks.iter().filter(|tc| is_look(ctx, &tc.id)).collect();
     if items.is_empty() {
         return None;
@@ -64,12 +63,9 @@ fn look_group(ctx: &Ctx, plan: &Plan) -> Option<(adw::PreferencesGroup, usize, L
     let mut rows = vec![];
     for tc in items {
         let Some(t) = ctx.tweak(&tc.id) else { continue };
-        let part = t.choice.as_deref().and_then(|c| ctx.look.choice(c)).map(|c| c.name_in(lang).to_string()).unwrap_or_default();
-        let opt = t.name_in(lang);
-        let opt = if crate::i18n::is_arabic() && !opt.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) { format!("\u{2068}{opt}\u{2069}") } else { opt.to_string() };
         let row = adw::ExpanderRow::new();
         row.set_use_markup(false);
-        row.set_title(&if part.is_empty() { opt.clone() } else { format!("{part}: {opt}") });
+        row.set_title(&crate::apply_view::tweak_title(t, &ctx.look));
         let mut sub = trf("rev.look_steps", &[&tc.actions.len()]);
         let apps: Vec<String> = t.requires_apps.iter().filter(|a| !ctx.installed.contains_key(a.as_str())).filter_map(|a| ctx.cat.app(a)).map(crate::i18n::app_name).collect();
         if !apps.is_empty() {

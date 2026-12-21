@@ -84,11 +84,20 @@ PY
 fi
 
 # extras: one file per manifest row (category, file, size, license, author, page, URL)
+# Bounded: a rate-limited server (Wikimedia answers bursts with 429, then stalls the connection
+# with 0 bytes) must not hold the whole apply. A file that does not come is skipped; after three
+# in a row the rest wait for the next run (only what is missing is fetched then).
+fails=0
 tail -n +2 "$MANIFEST" | while IFS=$'\t' read -r cat file _ lic author page url; do
   [ -s "$out/$cat/$file" ] && continue
+  if [ $fails -ge 3 ]; then echo "  skipped $cat/$file (the server is busy; run again later)"; continue; fi
   mkdir -p "$out/$cat"
-  curl -fsSL --retry 3 --retry-delay 5 -A "andalus-wallpapers/1.0" -o "$out/$cat/$file.part" "$url" \
-    && mv "$out/$cat/$file.part" "$out/$cat/$file" || { rm -f "$out/$cat/$file.part"; echo "  skipped $cat/$file"; }
+  if timeout 300 curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 30 --max-time 240 \
+       --retry 2 --retry-delay 5 --retry-max-time 60 -A "andalus-wallpapers/1.0" -o "$out/$cat/$file.part" "$url"; then
+    mv "$out/$cat/$file.part" "$out/$cat/$file"; fails=0
+  else
+    rm -f "$out/$cat/$file.part"; echo "  skipped $cat/$file"; fails=$((fails + 1))
+  fi
   sleep 1   # Wikimedia rate-limits bursts
 done
 python3 -I - "$MANIFEST" "$out/CREDITS.txt" <<'PY'
@@ -106,4 +115,12 @@ PY
 bin="$HOME/.local/bin/andalus-desktop"; [ -x "$bin" ] || bin="$(command -v andalus-desktop || true)"
 [ -z "$bin" ] || "$bin" index >/dev/null 2>&1 || true
 backup_note
+# extras the server did not give this time: said, and not reported as done (the setting stays
+# "not applied" until they are here, so the next run fetches only those)
+left=0
+while IFS=$'\t' read -r cat file _; do [ -s "$out/$cat/$file" ] || left=$((left + 1)); done < <(tail -n +2 "$MANIFEST")
+if [ $left -gt 0 ]; then
+  echo "Wallpapers: $(plural $left "extra wallpaper" "extra wallpapers") could not be downloaded now (the server is busy); apply again later to fetch the rest." >&2
+  exit 1
+fi
 echo "Wallpapers: done ($out)."

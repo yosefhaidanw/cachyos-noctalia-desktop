@@ -21,8 +21,18 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// A tweak's name for the step list (one place, so a translated name can be used here too).
-pub fn tweak_title(t: &Tweak) -> String {
-    t.name_in(crate::i18n::lang())
+/// A setting's name on Apply and Done. A look part names its group too, as Review does
+/// ("Title bars: Normal"): the option's name alone ("Normal", "Darkly") is ambiguous next to the
+/// other parts of the same look.
+pub fn tweak_title(t: &Tweak, look: &andalus_core::look::Look) -> String {
+    let lang = crate::i18n::lang();
+    let opt = t.name_in(lang);
+    let Some(part) = t.choice.as_deref().and_then(|c| look.choice(c)).map(|c| c.name_in(lang).to_string()).filter(|p| !p.is_empty()) else {
+        return opt.to_string();
+    };
+    // a Latin option name inside an Arabic line keeps its own direction
+    let opt = if crate::i18n::is_arabic() && !opt.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) { format!("\u{2068}{opt}\u{2069}") } else { opt.to_string() };
+    format!("{part}: {opt}")
 }
 
 /// One row of the step list: a single step, or every step of one setting (a tweak's changes
@@ -296,7 +306,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                         }
                     },
                 };
-                let (tw, cat) = (ctx.tweaks.clone(), ctx.cat.clone());
+                let (tw, cat, look) = (ctx.tweaks.clone(), ctx.cat.clone(), ctx.look.clone());
                 crate::engine::bg(move || {
                     let mut plan = plan;
                     if skip_aur {
@@ -307,7 +317,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                     }
                     let all = tweaks::with_apps((*tw).clone(), &cat);
                     let work = apply::prepare(&plan, &all, &cat);
-                    let mut names: TweakNames = all.iter().map(|t| (t.id.clone(), (tweak_title(t), t.category == "desktop"))).collect();
+                    let mut names: TweakNames = all.iter().map(|t| (t.id.clone(), (tweak_title(t, &look), t.category == "desktop"))).collect();
                     // plan.defaults run as user steps of the pseudo-tweak "defaults" (apply::prepare)
                     names.insert("defaults".into(), (crate::i18n::tr("roles.title").to_string(), false));
                     Task::Apply { work: Box::new(work), plan: Box::new(plan), profile, setup, names }
@@ -1191,6 +1201,20 @@ fn friendly_line(line: &str) -> Option<String> {
 mod tests {
     use super::*;
     use StepState::*;
+
+    /// Done listed the look parts by their option name alone: "Darkly" twice (application and
+    /// Plasma style), "Normal" twice (title bar, pointer size). They carry their group now, as on
+    /// Review.
+    #[test]
+    fn look_parts_name_their_group() {
+        let (Ok(look), Ok(tw)) = (andalus_core::look::load(), andalus_core::tweaks::load()) else { return };
+        let title = |id: &str| tw.iter().find(|t| t.id == id).map(|t| tweak_title(t, &look));
+        let (Some(a), Some(b)) = (title("look-style-darkly"), title("look-plasma-darkly")) else { return };
+        assert_ne!(a, b);
+        assert!(a.ends_with(": Darkly") && b.ends_with(": Darkly"), "{a} / {b}");
+        // a setting outside the look keeps its own name
+        assert_eq!(title("ntsync").as_deref(), tw.iter().find(|t| t.id == "ntsync").map(|t| t.name.as_str()));
+    }
 
     #[test]
     fn combined_state() {

@@ -54,7 +54,7 @@ pub fn icon_of(t: &Tweak) -> &'static str {
             "maintenance" => "edit-clear-all",
             "browser" => "web-browser",
             "input" => "input-mouse",
-            "desktop" => "preferences-desktop-appearance",
+            "desktop" | "look" => "preferences-desktop-appearance",
             _ => "preferences-system",
         },
     };
