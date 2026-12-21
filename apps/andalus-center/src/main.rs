@@ -10,6 +10,8 @@
 //!   andalus-center --size <W>x<H>          window size
 //!   andalus-center --render-previews <dir> write the look previews of what is installed here as
 //!                                          WebP (scripts/render-look-previews.sh, in a VM)
+//!   andalus-center --eac-state             print what the Easy Anti-Cheat guide reads on this PC
+//!                                          (JSON), then quit
 //!
 //! ANDALUS_CENTER_FAKE_APPLY=1 makes the Apply page play a simulated event stream instead of
 //! calling pkexec, paru or the user steps; the value may also contain `fail` (one step fails),
@@ -23,6 +25,8 @@
 //! this run, e.g. "close,minimize,maximize:"; the window buttons stay on the right anyway.
 //! ANDALUS_CENTER_FONT_RENDERING=automatic keeps GTK's automatic font rendering (it cuts the top
 //! off some letters; the default is "manual", docs/14 §13.10).
+//! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
+//! `--eac-state` instead of this PC (screenshots of other machines' states).
 mod apply_view;
 mod choices;
 mod config;
@@ -88,6 +92,10 @@ fn parse_args() -> Result<Option<Args>, String> {
                 let s = val("--size")?;
                 let (w, h) = s.split_once('x').ok_or("--size is <W>x<H>")?;
                 a.size = Some((w.parse().map_err(|_| "bad width")?, h.parse().map_err(|_| "bad height")?));
+            }
+            "--eac-state" => {
+                pages::eac::print_state();
+                return Ok(None);
             }
             "-h" | "--help" => {
                 println!("{}", help());
