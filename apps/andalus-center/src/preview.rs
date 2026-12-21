@@ -103,8 +103,8 @@ pub fn for_option(lc: &LookCtx, t: &Tweak, tweaks: &[Tweak]) -> Option<gtk::Widg
             l.upcast()
         }
         "icons" => icon_grid(lc, v("theme")),
-        // macOS circles sit on the left, the other styles in the Windows layout
-        "buttons" if v("style") == "circles" => titlebar(Bar { left: "XIA".into(), right: String::new(), style: Style::Circles, margin: 7.0 }),
+        // the buttons always sit on the right: the macOS circles too (docs/14 §13.10)
+        "buttons" if v("style") == "circles" => titlebar(Bar { left: String::new(), right: "IAX".into(), style: Style::Circles, margin: 7.0 }),
         "buttons" if !v("style").is_empty() => titlebar(Bar { left: "M".into(), right: "IAX".into(), style: Style::from(v("style")), margin: 7.0 }),
         "buttons" => titlebar(Bar { left: v("left").into(), right: v("right").into(), style: if v("left").contains('X') { Style::Circles } else { Style::Win11 }, margin: 7.0 }),
         "decoration" => titlebar(Bar { left: "M".into(), right: "IAX".into(), style: if v("theme") == "Breeze" { Style::Breeze } else { Style::Win11 }, margin: 7.0 }),

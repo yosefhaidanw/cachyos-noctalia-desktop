@@ -221,14 +221,13 @@ new `gsettings` actions so the journal can undo them. `plasma-apply-*` and
   | Preset | KWin `ButtonsOnLeft` / `ButtonsOnRight` | GTK `button-layout` |
   |---|---|---|
   | **Windows** (Andalus) | `M` / `IAX` | `icon:minimize,maximize,close` |
-  | Windows, no menu icon | `` / `IAX` | `:minimize,maximize,close` |
-  | macOS | `XIA` / `` | `close,minimize,maximize:` |
+  | Clean (also the macOS-like preset) | `` / `IAX` | `:minimize,maximize,close` |
   | GNOME (close only) | `M` / `X` | `appmenu:close` |
   | KDE default | `MS` / `HIAX` | `icon:minimize,maximize,close` |
 
   KWin letters: `M` menu, `S` all desktops, `H` help, `I` minimise, `A` maximise, `X` close,
-  `F` keep above, `B` keep below, `L` shade, `N` application menu. Advanced, optional: two
-  switches "Minimise" / "Maximise" and a Left/Right choice, as in GNOME Tweaks.
+  `F` keep above, `B` keep below, `L` shade, `N` application menu. Minimise, maximise and close
+  are **always on the right** (§13.10): there is no left layout and no Left/Right choice.
 - **Decoration:**
   - **Klassy** (AUR `klassy`), Andalus.
   - Breeze (stock, always there).
@@ -401,7 +400,7 @@ Klassy opacity keys.
   - **Andalus** (exactly the reference PC).
   - **Windows-like** (Breeze + Windows button order + Papirus + Bibata + Inter; repo packages
     only, no AUR).
-  - **macOS-like** (Klassy circles left + WhiteSur icons).
+  - **macOS-like** (Klassy circles, on the right like every layout, + WhiteSur icons).
   - **Keep current** (default when the user chose no Andalus profile).
 
   Picking a card fills the rows below, the same way the Andalus card does on the Desktop page
@@ -1004,7 +1003,8 @@ Closed after M7 (wt/center-left):
   creates that profile with only a name, `Parent=FALLBACK/` and `ColorScheme=MaterialYou`; such a
   profile (or a missing file) reads as Konsole's default, a profile with more in it as set by hand;
 - with buttons on the reading-start side the sidebar's name moves under its header bar (follows
-  `gtk-decoration-layout` live; `ANDALUS_CENTER_DECORATION_LAYOUT` for screenshots);
+  `gtk-decoration-layout` live; `ANDALUS_CENTER_DECORATION_LAYOUT` for screenshots); since §13.10
+  that is the Arabic UI, where the buttons on the right share the sidebar's header bar;
 - macOS circles: Klassy's defaults (`ShowCloseBackgroundNormally*=false`) left the close button as
   a bare white ✕; the option now sets the close circle and hides the glyphs until hover (the mock
   already drew it so); Windows 11 and Rounded unset those keys (Klassy's defaults, the reference PC);
@@ -1016,6 +1016,32 @@ Closed after M7 (wt/center-left):
   checks that the PKGBUILD installs every `data/` directory. Launching through `gtk-launch`,
   `gio launch` and a Noctalia-style detached start (setsid, no tty) all opened the window in the
   VM, also on a first run in Arabic and with an instance already running.
+
+### 13.10 Window buttons always on the right; text no longer cut at the top (wt/buttons)
+
+- **Rule:** minimise, maximise and close sit on the right of every title bar, in English and
+  Arabic, with every preset. Nothing may move them to the left.
+- **Data:** the left-side `look-buttons-macos` option is gone; the macOS-like preset picks
+  `look-buttons-windows-plain` (now named "Clean": `` / `IAX`, `:minimize,maximize,close`) and
+  keeps its Klassy circles. `Look::import` reads `look-buttons-macos` in older look files as
+  `look-buttons-windows-plain`. The circles mock and the macOS card draw the circles on the right.
+- **Andalus Center:** GTK puts the part of `gtk-decoration-layout` before ':' at the reading start
+  (the right in Arabic), so a right-to-left window mirrored the buttons to the left.
+  `studio::pin_window_buttons` sets this process's layout to the desktop's buttons on the right
+  (`:minimize,maximize,close`, mirrored to `close,maximize,minimize:` in Arabic) at start, on every
+  language switch and whenever the desktop's value changes. The desktop's own setting is never
+  written. In Arabic the buttons share the sidebar's header bar (the sidebar is on the right), so
+  the name moves under it; in English it stays in the header bar. Andalus Studio is a layer-shell
+  overlay with no window buttons.
+- **Known limit:** another GTK app with its own title bar, run in an Arabic *session* locale,
+  still mirrors the layout the look writes (GTK has no "always right" layout string; it would need
+  a language-aware value). KWin title bars keep their side.
+- **Cut-off text:** with GTK 4.16+'s default "automatic" font rendering, the GL and Vulkan
+  renderers cut the top pixel row off capitals and Arabic marks (the hamza in «أولويات», "Tweaks",
+  "Easy Anti-Cheat", "OBS Studio"; Cairo draws them whole). Andalus Center sets
+  `gtk-font-rendering=manual` for itself (the desktop's hinting and antialiasing), which draws
+  whole glyphs; `ANDALUS_CENTER_FONT_RENDERING=automatic` brings the old rendering back for
+  comparison.
 
 ## 12. الخلاصة بالعربية
 
@@ -1064,3 +1090,8 @@ Closed after M7 (wt/center-left):
 وشاشة الإقلاع Plymouth (تعيد بناء initramfs بأداة التوزيعة فقط، دون لمس محمّل الإقلاع)، وألوان
 Ghostty وملف Konsole وتخطيط fastfetch وسمات Kvantum، و«حفظ مظهري ومشاركته»
 (`andalus look export` / `import`). كل ذلك يُتراجع عنه من السجل، وجُرّب في الآلة الافتراضية.
+
+**أزرار النوافذ على اليمين دائمًا (§13.10):** التصغير والتكبير والإغلاق على اليمين في كل الأنماط
+وباللغتين؛ حُذف ترتيب macOS على اليسار (يأخذ نمط «شبيه macOS» الترتيب «بسيط» مع الدوائر الملوّنة)،
+ويثبّت مركز أندلس الأزرار على اليمين في واجهته العربية. وصار يرسم النص كاملًا بعد أن كان يقطع
+أعلى الحروف والهمزات (`gtk-font-rendering=manual` لنفسه فقط).

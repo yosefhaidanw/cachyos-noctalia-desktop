@@ -106,23 +106,19 @@ description = "خط هندسي خفيف بلا زوائد (AUR، حزمة مجت
 
 [look_section.buttons]
 name = "أزرار النوافذ"
-description = "مكان أزرار التصغير والتكبير والإغلاق، وشكل أشرطة العنوان."
+description = "أيّ الأزرار في أشرطة العنوان وشكلها. يبقى التصغير والتكبير والإغلاق على اليمين دائمًا."
 
 [look_choice.button-layout]
 name = "ترتيب الأزرار"
-description = "ترتيب أزرار شريط العنوان وجهتها، لتطبيقات KDE وGTK."
+description = "أزرار شريط العنوان التي تظهر في تطبيقات KDE وGTK؛ يبقى التصغير والتكبير والإغلاق على اليمين."
 
 [tweak.look-buttons-windows]
 name = "ويندوز"
 description = "قائمة النافذة يسارًا، والتصغير والتكبير والإغلاق يمينًا (ترتيب أندلس)."
 
 [tweak.look-buttons-windows-plain]
-name = "ويندوز بلا أيقونة القائمة"
-description = "التصغير والتكبير والإغلاق يمينًا، ولا شيء يسارًا."
-
-[tweak.look-buttons-macos]
-name = "macOS"
-description = "الإغلاق والتصغير والتكبير يسارًا."
+name = "بسيط"
+description = "التصغير والتكبير والإغلاق يمينًا، ولا شيء يسارًا (ترتيب مظهر macOS)."
 
 [tweak.look-buttons-gnome]
 name = "GNOME"
@@ -450,7 +446,7 @@ description = "ترتيب أزرار ويندوز، وBreeze الداكن، وأ
 
 [look_preset.macos]
 name = "شبيه macOS"
-description = "أزرار دائرية ملوّنة على اليسار، وأيقونات ومؤشر WhiteSur، وDarkly الشفاف."
+description = "أزرار دائرية ملوّنة (على اليمين ككل مظاهر أندلس)، وأيقونات ومؤشر WhiteSur، وDarkly الشفاف."
 
 [look_preset.kde]
 name = "افتراضيات KDE"

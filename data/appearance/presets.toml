@@ -59,14 +59,14 @@ picks = [
 [[preset]]
 id = "macos"
 name = "macOS-like"
-description = "Coloured circle buttons on the left, WhiteSur icons and pointer, translucent Darkly."
+description = "Coloured circle buttons (on the right, like every Andalus look), WhiteSur icons and pointer, translucent Darkly."
 order = 3
 picks = [
   "look-font-inter",
   "look-font-size-10",
   "look-mono-jetbrains",
   "look-arabic-ibm-plex",
-  "look-buttons-macos",
+  "look-buttons-windows-plain",
   "look-deco-klassy",
   "look-klassy-circles",
   "look-titlebar-normal",

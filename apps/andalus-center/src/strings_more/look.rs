@@ -45,7 +45,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("look.preview_later", "Preview after installing", "تظهر المعاينة بعد التثبيت"),
     ("look.preview_none", "No preview", "لا معاينة"),
     ("look.from_wallpaper", "Made from your wallpaper", "تُستخرج من خلفية الشاشة"),
-    ("look.buttons_note", "As on screen: the buttons keep their side with Arabic too.", "كما تظهر على الشاشة: تبقى الأزرار في جهتها مع العربية أيضًا."),
+    ("look.buttons_note", "As on screen: minimise, maximise and close stay on the right with Arabic too.", "كما تظهر على الشاشة: يبقى التصغير والتكبير والإغلاق على اليمين مع العربية أيضًا."),
     ("look.unavailable", "Not available on this desktop", "غير متاح على سطح المكتب هذا"),
     // Review
     ("rev.look", "Desktop look ({})", "مظهر سطح المكتب ({})"),

@@ -387,9 +387,10 @@ impl Studio {
         // sidebar
         let brand = adw::WindowTitle::new(tr("app.name"), if wizard { tr("shell.setup") } else { tr("shell.center") });
         let side_head = adw::HeaderBar::builder().title_widget(&brand).build();
-        // With the window buttons on the sidebar's side (macOS layout "close,minimize,maximize:")
-        // they take about half of the sidebar's header bar and the centred name would be cut
-        // ("Andalus Ce…"): the name then moves under the header bar, aligned to the reading start.
+        // The window buttons always sit on the right (`pin_window_buttons`). In Arabic the sidebar is
+        // on the right too, so they share the sidebar's header bar and take about half of it: the
+        // centred name would be cut ("مركز أند…"), so it moves under the header bar, aligned to the
+        // reading start.
         let brand_below = gtk::Box::new(gtk::Orientation::Vertical, 0);
         brand_below.add_css_class("brand-below");
         brand_below.set_margin_start(18);
@@ -847,6 +848,49 @@ pub fn apply_language(lang: &str) {
     let ar = lang == "ar";
     crate::i18n::set_arabic(ar);
     gtk::Widget::set_default_direction(if ar { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
+    pin_window_buttons();
+}
+
+/// Keep the window buttons on the right whatever the desktop's `gtk-decoration-layout` or the
+/// language: GTK puts the part before ':' at the reading start, which is the right in Arabic, so
+/// the layout is mirrored there. Only this process's GTK settings change, never the desktop's.
+pub fn pin_window_buttons() {
+    if let Some(s) = gtk::Settings::default() {
+        let cur = s.gtk_decoration_layout().map(|g| g.to_string()).unwrap_or_default();
+        let want = right_layout(&cur, gtk::Widget::default_direction() == gtk::TextDirection::Rtl);
+        if cur != want {
+            s.set_gtk_decoration_layout(Some(&want));
+        }
+    }
+}
+
+/// GTK's "automatic" font rendering (GTK 4.16 and later) cuts the top pixel row off capitals and
+/// Arabic marks with the GL and Vulkan renderers ("Tweaks", "Easy Anti-Cheat", "OBS Studio";
+/// the Cairo renderer draws them whole). "manual" renders with the desktop's own hinting and
+/// antialiasing settings, which draws the whole glyph. Only this process changes.
+fn crisp_text(s: &gtk::Settings) {
+    if std::env::var("ANDALUS_CENTER_FONT_RENDERING").as_deref() == Ok("automatic") {
+        return;
+    }
+    if let Some(p) = s.find_property("gtk-font-rendering") {
+        if let Some(v) = glib::EnumClass::with_type(p.value_type()).and_then(|c| c.to_value_by_nick("manual")) {
+            s.set_property_from_value("gtk-font-rendering", &v);
+        }
+    }
+}
+
+/// `layout`'s window buttons (minimise, maximise, close: the ones it has, all three if it has no
+/// close button), always in that order on the right of the title bar. `rtl`: the window is right
+/// to left, where GTK puts the part before ':' on the right.
+fn right_layout(layout: &str, rtl: bool) -> String {
+    let has = |b: &str| layout.split([':', ',']).any(|x| x.trim() == b);
+    let mut buttons: Vec<&str> = if has("close") { ["minimize", "maximize", "close"].into_iter().filter(|b| has(b)).collect() } else { vec!["minimize", "maximize", "close"] };
+    if rtl {
+        buttons.reverse();
+        format!("{}:", buttons.join(","))
+    } else {
+        format!(":{}", buttons.join(","))
+    }
 }
 
 /// "light" (also for anything unknown), "dark" or "system".
@@ -892,7 +936,7 @@ pub fn page_title(p: &str) -> &'static str {
 }
 
 /// Whether a `gtk-decoration-layout` puts any window button before the title (at the reading
-/// start: the left in English, the right in Arabic), e.g. macOS's "close,minimize,maximize:".
+/// start: the right in Arabic, where `right_layout` puts them there).
 fn buttons_on_start(layout: &str) -> bool {
     let start = layout.split(':').next().unwrap_or("");
     start.split(',').any(|b| matches!(b.trim(), "close" | "minimize" | "maximize"))
@@ -907,12 +951,15 @@ pub fn activate(app: &adw::Application, args: Args) {
     // ANDALUS_CENTER_SCHEME=light|dark|system overrides it for one run (screenshots, tests).
     let look = std::env::var("ANDALUS_CENTER_SCHEME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| Settings::load().appearance);
     apply_appearance(&look);
-    // ANDALUS_CENTER_DECORATION_LAYOUT=<gtk-decoration-layout> overrides where the window buttons
-    // go for one run (screenshots of the macOS layout, "close,minimize,maximize:")
-    if let Some(l) = std::env::var("ANDALUS_CENTER_DECORATION_LAYOUT").ok().filter(|v| !v.is_empty()) {
-        if let Some(s) = gtk::Settings::default() {
+    // ANDALUS_CENTER_DECORATION_LAYOUT=<gtk-decoration-layout> stands in for the desktop's layout
+    // for one run (tests: the buttons stay on the right even with "close,minimize,maximize:")
+    if let Some(s) = gtk::Settings::default() {
+        crisp_text(&s);
+        if let Some(l) = std::env::var("ANDALUS_CENTER_DECORATION_LAYOUT").ok().filter(|v| !v.is_empty()) {
             s.set_gtk_decoration_layout(Some(&l));
         }
+        // the desktop may change it later (another look, a GNOME setting): pin it again
+        s.connect_gtk_decoration_layout_notify(|_| pin_window_buttons());
     }
     let st = Studio::new(app, args);
     st.win.present();
@@ -929,7 +976,23 @@ thread_local! {
 
 #[cfg(test)]
 mod tests {
-    use super::buttons_on_start;
+    use super::{buttons_on_start, right_layout};
+
+    #[test]
+    fn window_buttons_stay_on_the_right() {
+        for l in ["icon:minimize,maximize,close", "close,minimize,maximize:", "", "close,maximize,minimize:icon", ":minimize,maximize,close"] {
+            assert_eq!(right_layout(l, false), ":minimize,maximize,close", "{l}");
+            assert_eq!(right_layout(l, true), "close,maximize,minimize:", "{l}");
+            assert!(!buttons_on_start(&right_layout(l, false)));
+            // Arabic: before ':' is the right, the sidebar's side (its name moves below)
+            assert!(buttons_on_start(&right_layout(l, true)));
+        }
+        assert_eq!(right_layout("appmenu:close", false), ":close");
+        assert_eq!(right_layout("close:appmenu", true), "close:");
+        assert_eq!(right_layout("icon:", false), ":minimize,maximize,close");
+        // idempotent: pinning again after a language change only mirrors it
+        assert_eq!(right_layout(&right_layout("appmenu:close", true), false), ":close");
+    }
 
     #[test]
     fn decoration_layout_sides() {
