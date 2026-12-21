@@ -62,5 +62,12 @@ magnification = true
 magnification_scale = 1.5
 show_dots = true
 launcher_position = "start"
-auto_hide = true
-reserve_space = false
+show_running = true              # open apps that are not pinned
+# Always on screen, like the macOS default (hidden docks only came back when the pointer was held
+# at the very bottom edge, so with windows open the dock looked missing). The taskbar settings'
+# "When windows are open" choice still applies to the dock.
+auto_hide = false
+smart_auto_hide = false
+reserve_space = true
+# pinned = [...] is added when the preset is applied: the apps pinned to the taskbar (Noctalia
+# keeps the dock's own list apart, and it starts empty)

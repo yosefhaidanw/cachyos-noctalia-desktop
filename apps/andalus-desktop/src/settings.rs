@@ -43,6 +43,8 @@ pub struct Taskbar {
     pub opacity: Option<f32>,
     /// "all" screens, or "primary" (the first) only
     pub screens: String,
+    /// the Side Rail style's edge: "left" (default) | "right" (the Position choice above wins)
+    pub rail_side: String,
 }
 
 impl Default for Taskbar {
@@ -59,6 +61,7 @@ impl Default for Taskbar {
             shape: String::new(),
             opacity: None,
             screens: "all".into(),
+            rail_side: "left".into(),
         }
     }
 }

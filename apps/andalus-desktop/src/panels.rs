@@ -330,6 +330,12 @@ pub fn taskbar_page() -> gtk::Box {
         ("right", "Right", "يمين"),
     ];
     pick!(("Position", "الموضع"), &POS, tb.position, |t, v| t.position = v.to_string());
+    static RAIL: [(&str, &str, &str); 2] = [("left", "Left edge", "الحافة اليسرى"), ("right", "Right edge", "الحافة اليمنى")];
+    let rail = pick!(("Side Rail edge", "حافة الشريط الجانبي"), &RAIL, tb.rail_side, |t, v| t.rail_side = v.to_string());
+    rail.set_tooltip_text(Some(t(
+        "Which side the Side Rail style sits on (a Position other than the style's own wins)",
+        "الجانب الذي يظهر عليه نمط الشريط الجانبي (يتقدّم عليه اختيار «الموضع» إن غيّرته)",
+    )));
     static SIZE: [(&str, &str, &str); 3] = [STYLE, ("compact", "Compact", "مدمج"), ("large", "Large", "كبير")];
     pick!(("Size", "الحجم"), &SIZE, tb.size, |t, v| t.size = v.to_string());
     static SHAPE: [(&str, &str, &str); 3] = [

@@ -1,11 +1,11 @@
 # Andalus bar preset: Islands
-# Invisible full-width top bar; three content-sized glass islands (start / center / end lanes).
+# Invisible full-width bottom bar; content-sized glass islands (start / center / end lanes).
 # Gaps between islands are click-through. Needs no [widget.*] overrides beyond the shared base.
 [bar]
 order = ["islands"]
 
 [bar.islands]
-position = "top"
+position = "bottom"
 thickness = 44
 scale = 1.15
 margin_edge = 8
