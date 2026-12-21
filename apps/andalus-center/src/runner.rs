@@ -443,11 +443,21 @@ printf '%sThe window closes by itself when everything is installed.%s\n\n' "$D" 
 export PARU_PAGER=less
 export LESS='-R -F -X -Ps Build files - press q to close this viewer and continue$'
 paru -S --needed --noprovides --sudoloop "$@"; s=$?
-echo "$s" > "$st"
+echo "$s" > "$st.tmp" && mv -f "$st.tmp" "$st"
 echo
 if [ "$s" -eq 0 ]; then echo "Done. This window closes in a few seconds."; sleep 4
 else echo "paru exited with code $s. Press Enter to close this window."; read -r _; fi
 "#;
+
+/// paru's exit code from the status file; None = not written completely yet (the script writes a
+/// temporary file and renames it, but an empty or partial read is still "not ready", never a failure).
+fn status_code(t: &str) -> Option<i32> {
+    let t = t.trim();
+    if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    t.parse().ok()
+}
 
 pub fn terminal() -> Option<&'static str> {
     TERMINALS.iter().map(|(t, _)| *t).find(|t| have(t))
@@ -483,13 +493,12 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &d
         .map_err(|e| format!("{term}: {e}"))?;
     let mut exited = false;
     loop {
-        if let Ok(t) = std::fs::read_to_string(&status) {
+        if let Some(code) = std::fs::read_to_string(&status).ok().and_then(|t| status_code(&t)) {
             if !exited {
                 std::thread::spawn(move || {
                     let _ = child.wait();
                 });
             }
-            let code: i32 = t.trim().parse().unwrap_or(-1);
             return if code == 0 { Ok(()) } else { Err(format!("paru exited with code {code}")) };
         }
         if cancel.load(Ordering::Relaxed) {
@@ -509,5 +518,27 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &d
             }
         }
         nap(300);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_status_file_is_not_a_failure() {
+        assert_eq!(status_code(""), None, "read before paru's exit code was written");
+        assert_eq!(status_code("\n"), None);
+        assert_eq!(status_code("1"), Some(1));
+        assert_eq!(status_code("0\n"), Some(0));
+        assert_eq!(status_code("130\n"), Some(130));
+        assert_eq!(status_code("garbage"), None);
+    }
+
+    #[test]
+    fn the_paru_script_writes_its_status_atomically() {
+        assert!(PARU_SCRIPT.contains(r#"> "$st.tmp" && mv -f "$st.tmp" "$st""#));
+        let ok = std::process::Command::new("bash").args(["-n", "-c", PARU_SCRIPT]).status().map(|s| s.success()).unwrap_or(true);
+        assert!(ok, "bash -n");
     }
 }
