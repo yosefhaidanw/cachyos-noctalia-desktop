@@ -1380,6 +1380,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
             all.lockscreen_follows = g.lockscreen_follows;
             all.wallpapers = g.wallpapers.clone();
             all.side_card = g.side_card.clone();
+            all.second_card = g.second_card.clone();
             settings::save(&all);
         }
     };
@@ -1496,6 +1497,31 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         });
     }
     grid.attach(&sc, 0, row, 2, 1);
+    row += 1;
+    // the second card of Resonance, Vantage and Script (card.rs draw2)
+    let h = head(crate::i18n::t("Second card on Resonance, Vantage and Script", "البطاقة الثانية في Resonance وVantage وScript"));
+    h.set_margin_top(10);
+    grid.attach(&h, 0, row, 2, 1);
+    row += 1;
+    let seconds: [(&str, &str, &str); 2] = [
+        ("", "As the layout does (sound · storage and network · the day)", "كما في التخطيط (الصوت · التخزين والشبكة · اليوم)"),
+        ("none", "Nothing", "لا شيء"),
+    ];
+    let names: Vec<&str> = seconds.iter().map(|c| crate::i18n::t(c.1, c.2)).collect();
+    let sc2 = gtk::DropDown::from_strings(&names);
+    sc2.set_selected(seconds.iter().position(|c| c.0 == st.borrow().second_card).unwrap_or(0) as u32);
+    sc2.set_tooltip_text(Some(crate::i18n::t(
+        "Resonance: where the sound goes and how loud. Vantage: the drives and the network. Script: a greeting and the day as a line",
+        "Resonance: إلى أين يذهب الصوت ومستواه. Vantage: الأقراص والشبكة. Script: تحية واليوم كخط زمني",
+    )));
+    {
+        let (st, save) = (st.clone(), save.clone());
+        sc2.connect_selected_notify(move |d| {
+            st.borrow_mut().second_card = seconds[d.selected() as usize].0.to_string();
+            save();
+        });
+    }
+    grid.attach(&sc2, 0, row, 2, 1);
     row += 1;
     let lock = gtk::CheckButton::with_label("Use the same wallpaper on the lock screen");
     lock.set_active(st.borrow().lockscreen_follows);

@@ -72,8 +72,14 @@ time_character = "-"
 [[layout]]
 id = "lockscreen"
 name = "Vantage"
-description = "Date over a big centred clock, live CPU, GPU, RAM and VRAM; music and calendar in the corners"
+description = "Date over a big centred clock, live CPU, GPU, RAM and VRAM; your drives and network opposite the calendar"
 icon = "preferences-desktop-screensaver"
+# bottom row: a storage card (left, drawn by Andalus Studio: src/card.rs "storage", the glass of the
+# calendar) mirrors the calendar (right). The pills above show the load; the card shows what the
+# pills do not: how full each drive is (a warm meter above 90 %) and the network with its rate.
+# Up to 0.7.3 a media card stood there (it also showed YouTube videos). Settings › General ›
+# "Second card" can hide it.
+visual = { style = "plain", card2 = "storage", card2_cx = 220, card2_cy = 1120, card2_w = 380, card2_h = 340 }
 
 [[layout.widget]]
 id = "date"
@@ -174,22 +180,19 @@ w = 380
 h = 340
 settings = { background = true, background_opacity = 0.45, background_radius = 24, show_events = false, show_week_numbers = false, font_family = "Inter Display" }
 
-[[layout.widget]]
-id = "media"
-type = "media_player"
-cx = 220
-cy = 1120
-w = 380
-h = 340
-settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
-
 # ─────────────────────────────────────────────────────────────── 4. Script
 [[layout]]
 id = "clearclock"
 name = "Script"
-description = "A bold clock with a hand-written weekday across it"
+description = "A bold clock with a hand-written weekday across it; a hand-written greeting and the day as a line"
 icon = "preferences-system-time"
 plugins = ["nirusaki/clearclock"]   # runs only while this layout is shown
+# under the clock, drawn by Andalus Studio (src/card.rs "day"): a greeting in the weekday's script
+# and colour ("Good evening"), the day as a fine line from midnight to midnight with the hours gone
+# inked in and a dot at now, the week and day of the year and what is left of today. Up to 0.7.3 a
+# media player stood at the bottom (it also showed YouTube videos). Settings › General ›
+# "Second card" can hide it.
+visual = { style = "plain", card2 = "day", card2_color = "#7FD0E0", card2_cx = 1280, card2_cy = 805, card2_w = 1100, card2_h = 170 }
 
 [[layout.widget]]
 id = "clearclock"
@@ -199,15 +202,6 @@ cy = 430
 w = 1200
 h = 460
 settings = { adaptiveColors = false, adaptiveGradients = false, frostedGlass = false, clockFontColor = "#F4F6F8", dayFontColor = "#7FD0E0", dateFontColor = "#DDE3E8", clockUse24hFormat = true, clockSeparator = ":", clockFontSize = 220, dayFontSize = 110, dateCustomDateFormat = "%-d %B %Y", dateLetterSpacing = 6, dateFontSize = 26 }
-
-[[layout.widget]]
-id = "media"
-type = "media_player"
-cx = 1280
-cy = 1230
-w = 640
-h = 140
-settings = { background = true, background_opacity = 0.45, background_radius = 24, layout = "horizontal", album_art_background = true, audio_visualizer = true, hide_when_no_media = true, font_family = "Inter Display" }
 
 # ─────────────────────────────────────────────────────────────── 5. Signature
 [[layout]]
@@ -255,7 +249,9 @@ icon = "audio-x-generic"
 # ridgeline of 7 silk lines that move with it. The side card ("eq": frameless level bars in the
 # album colour) shows the system at a glance; while *music* plays (not a video) the song: art,
 # serif title, a small live spectrum and the progress.
-visual = { style = "music", card = "music", width = 1640 }
+# The sound card (right, "sound": the output's name and link, its format, a volume wedge, the
+# microphone) mirrors the side card; both sit a little lower than up to 0.7.3 (cy 1050).
+visual = { style = "music", card = "music", width = 1640, card_cy = 1110, card2 = "sound", card2_style = "eq", card2_cx = 2260, card2_cy = 1110, card2_w = 480, card2_h = 300 }
 
 # ─────────────────────────────────────────────────────────────── 7. Quran
 [[layout]]

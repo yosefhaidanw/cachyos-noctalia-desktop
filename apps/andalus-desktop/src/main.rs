@@ -27,6 +27,7 @@ mod preview;
 mod settings;
 mod shortcuts;
 mod stage;
+mod sound;
 mod sysstat;
 mod transition;
 mod visual;

@@ -14,10 +14,20 @@
 //! - **eq** (Resonance): no frame; the meters stand up like spectrum bars in the album colour,
 //!   with the serif italic title of the Resonance clock.
 //!
+//! A **second card** (`card2` in a layout's `visual`; `draw2`), in the same glass, mirrors the first
+//! one or the calendar:
+//! - **sound** (Resonance, right): the default output (name, USB/Bluetooth/HDMI, the format the
+//!   device runs at), a volume wedge in the album colour, the volume and the microphone (sound.rs).
+//! - **storage** (Vantage, left, opposite the calendar): the drives with used / size and a meter
+//!   (warm above 90 %), and the network the PC is on with its rate (sysstat.rs).
+//! - **day** (Script, under the clock; frameless): a hand-written greeting in the weekday's colour,
+//!   the day as a line from midnight to midnight with the hours gone inked in and a dot at now, the
+//!   week and day of the year and what is left of today.
+//!
 //! Always English, left to right, with Western digits, whatever the language of Andalus Center or
 //! the session: the desktop's own text (the clocks, Noctalia's calendar) is English too.
-use crate::{mpris, sysstat};
-use gtk::{gdk, graphene, gsk, pango, prelude::*};
+use crate::{mpris, sound, sysstat};
+use gtk::{gdk, glib, graphene, gsk, pango, prelude::*};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -34,6 +44,12 @@ pub struct CardSt {
     pub choice: String,
     pub theme: Option<Theme>,
     pub layouts: HashMap<String, pango::Layout>,
+    /// the second card's data (Resonance: sound; Vantage: storage and network)
+    pub sound: Option<sound::Output>,
+    pub disks: Vec<sysstat::Disk>,
+    pub net: sysstat::Net,
+    /// the settings' choice for the second card ("" = the layout's own, "none")
+    pub choice2: String,
 }
 
 impl CardSt {
@@ -52,6 +68,15 @@ pub fn mode(layout: &str, choice: &str) -> String {
         "system" | "music" => choice.to_string(),
         "none" => String::new(),
         _ => layout.to_string(),
+    }
+}
+
+/// The second card shown for a layout's `card2` and the user's choice in the settings.
+pub fn mode2(layout: &str, choice: &str) -> String {
+    if choice == "none" {
+        String::new()
+    } else {
+        layout.to_string()
     }
 }
 
@@ -187,32 +212,7 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
     let theme = f.st.theme.get_or_insert_with(Theme::current).clone();
     let th = &theme;
     let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s };
-    if calm {
-        // the glass card (as Noctalia's calendar on the other side)
-        // (a little denser than the calendar's 45 %: small text must stay readable on bright
-        // wallpapers, and Noctalia's own widgets get a compositor blur behind them)
-        let r = p.rrect(x, y, w, h, 24.0 * s);
-        snap.push_blur(18.0 * s);
-        p.fill(&p.rrect(x, y + 6.0 * s, w, h, 24.0 * s), rgba([0.0; 3], 0.22));
-        snap.pop();
-        p.fill(&r, rgba(th.surface, 0.58));
-        snap.append_border(&r, &[1.0; 4], &[rgba([1.0; 3], 0.07); 4]);
-    } else {
-        // smoked glass, darker at the bottom (Resonance's aura rises from there)
-        let r = p.rrect(x, y, w, h, 30.0 * s);
-        snap.push_blur(24.0 * s);
-        p.fill(&p.rrect(x, y + 8.0 * s, w, h, 30.0 * s), rgba([0.0; 3], 0.25));
-        snap.pop();
-        snap.push_rounded_clip(&r);
-        snap.append_linear_gradient(
-            r.bounds(),
-            &graphene::Point::new(0.0, y as f32),
-            &graphene::Point::new(0.0, (y + h) as f32),
-            &[gsk::ColorStop::new(0.0, rgba([0.04, 0.04, 0.06], 0.40)), gsk::ColorStop::new(1.0, rgba([0.02, 0.02, 0.03], 0.55))],
-        );
-        snap.pop();
-        snap.append_border(&r, &[1.0; 4], &[rgba([1.0; 3], 0.09); 4]);
-    }
+    frame(&p, calm, th, [x, y, w, h]);
     let stats = f.st.stats.clone();
     let np = f.st.np.clone();
     let art = f.st.art.clone();
@@ -238,6 +238,269 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
             snap.pop();
         }
     }
+}
+
+/// The card's glass: calm = like Noctalia's calendar; eq = smoked glass, darker at the bottom.
+fn frame(p: &Painter, calm: bool, th: &Theme, [x, y, w, h]: [f64; 4]) {
+    let (s, snap) = (p.s, p.snap);
+    if calm {
+        // the glass card (as Noctalia's calendar on the other side)
+        // (a little denser than the calendar's 45 %: small text must stay readable on bright
+        // wallpapers, and Noctalia's own widgets get a compositor blur behind them)
+        let r = p.rrect(x, y, w, h, 24.0 * s);
+        snap.push_blur(18.0 * s);
+        p.fill(&p.rrect(x, y + 6.0 * s, w, h, 24.0 * s), rgba([0.0; 3], 0.22));
+        snap.pop();
+        p.fill(&r, rgba(th.surface, 0.58));
+        snap.append_border(&r, &[1.0; 4], &[rgba([1.0; 3], 0.07); 4]);
+    } else {
+        // smoked glass, darker at the bottom (Resonance's aura rises from there)
+        let r = p.rrect(x, y, w, h, 30.0 * s);
+        snap.push_blur(24.0 * s);
+        p.fill(&p.rrect(x, y + 8.0 * s, w, h, 30.0 * s), rgba([0.0; 3], 0.25));
+        snap.pop();
+        snap.push_rounded_clip(&r);
+        snap.append_linear_gradient(
+            r.bounds(),
+            &graphene::Point::new(0.0, y as f32),
+            &graphene::Point::new(0.0, (y + h) as f32),
+            &[gsk::ColorStop::new(0.0, rgba([0.04, 0.04, 0.06], 0.50)), gsk::ColorStop::new(1.0, rgba([0.02, 0.02, 0.03], 0.62))],
+        );
+        snap.pop();
+        snap.append_border(&r, &[1.0; 4], &[rgba([1.0; 3], 0.09); 4]);
+    }
+}
+
+/// Everything the second card needs for one frame.
+pub struct Frame2<'a> {
+    pub widget: &'a gtk::Widget,
+    pub st: &'a mut CardSt,
+    /// "sound", "storage" or "day"
+    pub kind: &'a str,
+    pub style: &'a str,
+    pub rect: [f64; 4],
+    pub s: f64,
+    /// the album colour (eq style) or the layout's own tint (the day line)
+    pub color: [f64; 3],
+}
+
+/// The second card: Resonance's sound card, Vantage's storage card, Script's day line.
+pub fn draw2(snap: &gtk::Snapshot, f: Frame2) {
+    let theme = f.st.theme.get_or_insert_with(Theme::current).clone();
+    let (sound, disks, net) = (f.st.sound.clone(), f.st.disks.clone(), f.st.net.clone());
+    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s: f.s };
+    let calm = f.style != "eq";
+    match f.kind {
+        "sound" => {
+            frame(&p, calm, &theme, f.rect);
+            sound_card(&mut p, sound.as_ref(), &theme, calm, f.color, f.rect);
+        }
+        "storage" => {
+            frame(&p, calm, &theme, f.rect);
+            storage_card(&mut p, &disks, &net, &theme, calm, f.rect);
+        }
+        "day" => {
+            // (screenshots: a fixed morning, as in the layout preview; ANDALUS_VISUAL_DEMO)
+            let now = if std::env::var_os("ANDALUS_VISUAL_DEMO").is_some() {
+                glib::DateTime::from_local(2026, 12, 20, 7, 43, 0.0).ok()
+            } else {
+                glib::DateTime::now_local().ok()
+            };
+            if let Some(now) = now {
+                day_line(&mut p, &now, f.color, f.rect);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Resonance's right card, the mirror of the system card: where the sound goes (the output's
+/// name, how it is connected, the format it runs at) and how loud: a volume wedge of rising bars
+/// in the album colour, the volume and the microphone.
+fn sound_card(p: &mut Painter, o: Option<&sound::Output>, th: &Theme, calm: bool, color: [f64; 3], [x, y, w, _h]: [f64; 4]) {
+    let s = p.s;
+    let (fg, tone) = if calm { (th.fg, th.accent) } else { ([0.965, 0.945, 0.92], color) };
+    let light = rgba(fg, 0.94);
+    let dim = rgba(fg, 0.6);
+    let Some(o) = o else {
+        p.text("SOUND", "Inter Display Medium", 13.0, 5.0, x, y + 26.0 * s, w / s, 1, dim, false);
+        p.text("No output", "Noto Serif Display Light Italic", 30.0, 0.0, x + 30.0 * s, y + 110.0 * s, w / s - 60.0, 1, light, false);
+        return;
+    };
+    let head = if o.format.is_empty() { "OUTPUT".to_string() } else { format!("OUTPUT  ·  {}", o.format.to_uppercase().replace("KHZ", "kHz")) };
+    p.text(&head, "Inter Display Medium", 13.0, 5.0, x, y + 26.0 * s, w / s, 1, dim, false);
+    p.text(&o.name, "Noto Serif Display Light Italic", 30.0, 0.0, x + 30.0 * s, y + 58.0 * s, w / s - 60.0, 1, light, false);
+    let link = match (o.link.is_empty(), o.muted) {
+        (true, false) => String::new(),
+        (true, true) => "MUTED".into(),
+        (false, false) => o.link.to_uppercase(),
+        (false, true) => format!("{}  ·  MUTED", o.link.to_uppercase()),
+    };
+    p.text(&link, "Inter Display Medium", 12.0, 4.0, x, y + 106.0 * s, w / s, 1, dim, false);
+    // the wedge: 24 bars rising left to right, lit up to the volume
+    let n = 24usize;
+    let (x0, x1) = (x + 30.0 * s, x + w - 30.0 * s);
+    let pitch = (x1 - x0) / n as f64;
+    let bw = pitch * 0.5;
+    let base = y + 216.0 * s;
+    let (hmin, hmax) = (12.0 * s, 78.0 * s);
+    let lit = (o.volume.clamp(0.0, 1.0) * n as f64).round() as usize;
+    let on = gsk::PathBuilder::new();
+    let off = gsk::PathBuilder::new();
+    for i in 0..n {
+        let hh = hmin + (hmax - hmin) * i as f64 / (n - 1) as f64;
+        let r = p.rrect(x0 + i as f64 * pitch + (pitch - bw) / 2.0, base - hh, bw, hh, bw / 2.0);
+        if i < lit { on.add_rounded_rect(&r) } else { off.add_rounded_rect(&r) }
+    }
+    let area = graphene::Rect::new(x0 as f32, (base - hmax) as f32, (x1 - x0) as f32, hmax as f32);
+    p.snap.push_fill(&off.to_path(), gsk::FillRule::Winding);
+    p.snap.append_color(&rgba([1.0; 3], 0.10), &area);
+    p.snap.pop();
+    p.snap.push_fill(&on.to_path(), gsk::FillRule::Winding);
+    if o.muted {
+        p.snap.append_color(&rgba(fg, 0.28), &area);
+    } else {
+        p.snap.append_linear_gradient(
+            &area,
+            &graphene::Point::new(x0 as f32, 0.0),
+            &graphene::Point::new(x1 as f32, 0.0),
+            &[gsk::ColorStop::new(0.0, rgba(tone, 0.55)), gsk::ColorStop::new(1.0, rgba(tone, 0.98))],
+        );
+    }
+    p.snap.pop();
+    let half = (w / s - 60.0) / 2.0;
+    let vol = if o.muted { "OFF".to_string() } else { format!("{:.0}", o.volume * 100.0) };
+    p.text(&vol, "Inter Display SemiBold", 24.0, 0.0, x0, base + 12.0 * s, half, 0, light, true);
+    p.text("VOLUME", "Inter Display Medium", 12.0, 3.0, x0, base + 46.0 * s, half, 0, dim, false);
+    if let Some((mv, mm)) = o.mic {
+        let mx = x0 + half * s;
+        let mic = if mm { "OFF".to_string() } else { format!("{:.0}", mv * 100.0) };
+        p.text(&mic, "Inter Display SemiBold", 24.0, 0.0, mx, base + 12.0 * s, half, 2, light, true);
+        p.text("MICROPHONE", "Inter Display Medium", 12.0, 3.0, mx, base + 46.0 * s, half, 2, dim, false);
+    }
+}
+
+/// Vantage's left card, the mirror of the calendar: the drives (used / size, a meter that turns
+/// warm above 90 %) and the network the PC is on, with its rate.
+fn storage_card(p: &mut Painter, disks: &[sysstat::Disk], net: &sysstat::Net, th: &Theme, calm: bool, [x, y, w, h]: [f64; 4]) {
+    let s = p.s;
+    let pad = 28.0 * s;
+    let inner = w / s - 56.0;
+    let fg = if calm { th.fg } else { [0.965, 0.945, 0.92] };
+    let dim = rgba(fg, 0.62);
+    p.text("STORAGE", "Inter Display Medium", 13.0, 4.0, x + pad, y + 26.0 * s, inner, 0, dim, false);
+    // the rows share the room between the title and the network line, centred in it
+    let n = disks.len().clamp(1, 3) as f64;
+    let step = if n >= 3.0 { 60.0 } else { 78.0 } * s;
+    let room = (h - 70.0 * s - 66.0 * s).max(0.0);
+    let top = y + 70.0 * s + ((room - (n - 1.0) * step - 34.0 * s) / 2.0).max(0.0);
+    for (i, d) in disks.iter().take(3).enumerate() {
+        let ry = top + i as f64 * step;
+        let f = if d.total > 0 { d.used as f64 / d.total as f64 } else { 0.0 };
+        p.text(&d.name, "Inter Display Medium", 15.0, 1.0, x + pad, ry, inner, 0, rgba(fg, 0.88), false);
+        let val = format!("{} / {}", sysstat::size_text(d.used), sysstat::size_text(d.total));
+        p.text(&val, "Inter Display SemiBold", 15.0, 0.0, x + pad, ry, inner, 2, rgba(fg, 0.96), true);
+        let by = ry + 28.0 * s;
+        let bw = w - 2.0 * pad;
+        let bh = 6.0 * s;
+        p.fill(&p.rrect(x + pad, by, bw, bh, bh / 2.0), rgba(fg, 0.13));
+        let col = if f > 0.9 { [0.96, 0.58, 0.46] } else { th.accent };
+        p.fill(&p.rrect(x + pad, by, (bw * f.clamp(0.0, 1.0)).max(bh), bh, bh / 2.0), rgba(col, 0.95));
+    }
+    if disks.is_empty() {
+        p.text("No drives found", "Inter Display", 15.0, 0.0, x + pad, top, inner, 0, rgba(fg, 0.7), false);
+    }
+    // the network, along the bottom (where the system card has the temperatures)
+    let ny = y + h - 50.0 * s;
+    p.fill(&p.rrect(x + pad, ny - 16.0 * s, w - 2.0 * pad, 1.0 * s, 0.0), rgba(fg, 0.10));
+    if net.kind.is_empty() {
+        p.text("OFFLINE", "Inter Display Medium", 13.0, 4.0, x + pad, ny, inner, 0, dim, false);
+    } else {
+        p.text(&net.kind.to_uppercase(), "Inter Display Medium", 13.0, 4.0, x + pad, ny, inner, 0, dim, false);
+        let rate = format!("↓ {}    ↑ {}", sysstat::rate_text(net.down), sysstat::rate_text(net.up));
+        p.text(&rate, "Inter Display", 13.0, 0.5, x + pad, ny, inner, 2, rgba(fg, 0.82), true);
+    }
+}
+
+/// "Good evening" for the hour.
+pub fn greeting(hour: i32) -> &'static str {
+    match hour {
+        5..=11 => "Good morning",
+        12..=16 => "Good afternoon",
+        17..=21 => "Good evening",
+        _ => "Good night",
+    }
+}
+
+/// "7 h 12 min left today", "45 min left today".
+pub fn left_today(minute_of_day: i32) -> String {
+    let left = (24 * 60 - minute_of_day).max(0);
+    let (h, m) = (left / 60, left % 60);
+    if h == 0 {
+        format!("{m} min left today")
+    } else {
+        format!("{h} h {m} min left today")
+    }
+}
+
+/// Script's day line, under the clock: a hand-written greeting in the weekday's colour, the day
+/// as a fine line from midnight to midnight (hour ticks, the part already gone inked in), a dot
+/// at the time now, the week and day of the year on the left and what is left of today on the
+/// right. Frameless, like the clock above it.
+fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]: [f64; 4]) {
+    let s = p.s;
+    let light = [0.96, 0.965, 0.97];
+    let dim = rgba(light, 0.66);
+    let minute = now.hour() * 60 + now.minute();
+    let shadowed = |p: &mut Painter, t: &str, font: &str, px: f64, sp: f64, tx: f64, ty: f64, tw: f64, al: u8, col: gdk::RGBA, tnum: bool| {
+        p.snap.push_blur(6.0 * s);
+        p.text(t, font, px, sp, tx, ty + 2.0 * s, tw, al, rgba([0.0; 3], 0.45 * col.alpha() as f64), tnum);
+        p.snap.pop();
+        p.text(t, font, px, sp, tx, ty, tw, al, col, tnum);
+    };
+    shadowed(p, greeting(now.hour()), "Smooch", 72.0, 0.0, x, y - 6.0 * s, w / s, 1, rgba(tint, 0.96), false);
+    // the line
+    let ly = y + 104.0 * s;
+    let (x0, x1) = (x, x + w);
+    let frac = minute as f64 / (24.0 * 60.0);
+    let xn = x0 + (x1 - x0) * frac;
+    let lw = 2.0 * s;
+    p.snap.push_blur(5.0 * s);
+    p.fill(&p.rrect(x0, ly - lw / 2.0 + 1.5 * s, x1 - x0, lw, lw / 2.0), rgba([0.0; 3], 0.35));
+    p.snap.pop();
+    p.fill(&p.rrect(x0, ly - lw / 2.0, x1 - x0, lw, lw / 2.0), rgba(light, 0.22));
+    for hr in 0..=24 {
+        let tx = x0 + (x1 - x0) * hr as f64 / 24.0;
+        let major = hr % 6 == 0;
+        let th = if major { 12.0 } else { 6.0 } * s;
+        p.fill(&p.rrect(tx - 0.75 * s, ly - th / 2.0, 1.5 * s, th, 0.75 * s), rgba(light, if major { 0.5 } else { 0.26 }));
+        if major && hr > 0 && hr < 24 {
+            shadowed(p, &format!("{hr:02}"), "Inter Display Medium", 12.0, 1.0, tx - 30.0 * s, ly + 14.0 * s, 60.0, 1, rgba(light, 0.55), true);
+        }
+    }
+    // the part of the day already gone: ink that gets darker toward now
+    let ink = p.rrect(x0, ly - 1.75 * s, (xn - x0).max(3.5 * s), 3.5 * s, 1.75 * s);
+    p.snap.push_rounded_clip(&ink);
+    p.snap.append_linear_gradient(
+        ink.bounds(),
+        &graphene::Point::new(x0 as f32, 0.0),
+        &graphene::Point::new(xn.max(x0 + 1.0) as f32, 0.0),
+        &[gsk::ColorStop::new(0.0, rgba(tint, 0.25)), gsk::ColorStop::new(1.0, rgba(tint, 0.98))],
+    );
+    p.snap.pop();
+    // now
+    let r = 7.0 * s;
+    p.snap.push_blur(10.0 * s);
+    p.fill(&p.rrect(xn - r * 1.6, ly - r * 1.6, r * 3.2, r * 3.2, r * 1.6), rgba(tint, 0.55));
+    p.snap.pop();
+    p.fill(&p.rrect(xn - r, ly - r, 2.0 * r, 2.0 * r, r), rgba(tint, 1.0));
+    p.fill(&p.rrect(xn - r * 0.4, ly - r * 0.4, 0.8 * r, 0.8 * r, r * 0.4), rgba([1.0; 3], 0.9));
+    // the week and the day of the year · what is left of today
+    let days = if glib::DateTime::from_local(now.year(), 12, 31, 0, 0, 0.0).map(|d| d.day_of_year()).unwrap_or(365) == 366 { 366 } else { 365 };
+    let left = format!("WEEK {}  ·  DAY {} OF {days}", now.week_of_year(), now.day_of_year());
+    let by = ly + 46.0 * s;
+    shadowed(p, &left, "Inter Display Medium", 12.0, 4.0, x0, by, w / s, 0, dim, true);
+    shadowed(p, &left_today(minute).to_uppercase(), "Inter Display Medium", 12.0, 4.0, x0, by, w / s, 2, dim, true);
 }
 
 fn pct(v: f64) -> String {
@@ -407,5 +670,14 @@ mod tests {
         assert!(st.music_wanted("music"));
         assert!(!st.music_wanted("system"));
         assert_eq!(mmss(83_000_000), "1:23");
+        assert_eq!(mode2("sound", ""), "sound");
+        assert_eq!(mode2("storage", "none"), "");
+        assert_eq!(mode2("", ""), "");
+        assert_eq!(greeting(7), "Good morning");
+        assert_eq!(greeting(13), "Good afternoon");
+        assert_eq!(greeting(19), "Good evening");
+        assert_eq!(greeting(0), "Good night");
+        assert_eq!(left_today(16 * 60 + 48), "7 h 12 min left today");
+        assert_eq!(left_today(23 * 60 + 15), "45 min left today");
     }
 }
