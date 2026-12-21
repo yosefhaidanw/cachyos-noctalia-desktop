@@ -13,6 +13,9 @@
 //!   surface colour at 45 %, radius 24, Inter Display, thin rounded meters in the accent colour.
 //! - **eq** (Resonance): no frame; the meters stand up like spectrum bars in the album colour,
 //!   with the serif italic title of the Resonance clock.
+//!
+//! Always English, left to right, with Western digits, whatever the language of Andalus Center or
+//! the session: the desktop's own text (the clocks, Noctalia's calendar) is English too.
 use crate::{mpris, sysstat};
 use gtk::{gdk, graphene, gsk, pango, prelude::*};
 use std::collections::HashMap;
@@ -178,7 +181,6 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
     }
     let m = f.st.music_mix.clamp(0.0, 1.0);
     let m = m * m * (3.0 - 2.0 * m);
-    let ar = crate::i18n::is_arabic();
     let [x, y, w, h] = f.rect;
     let s = f.s;
     let calm = f.style != "eq";
@@ -217,9 +219,9 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
     if m < 0.999 {
         snap.push_opacity(1.0 - m);
         if calm {
-            system_calm(&mut p, &stats, th, [x, y, w, h], ar);
+            system_calm(&mut p, &stats, th, [x, y, w, h]);
         } else {
-            system_eq(&mut p, &stats, th, f.color, [x, y, w, h], ar);
+            system_eq(&mut p, &stats, th, f.color, [x, y, w, h]);
         }
         snap.pop();
     }
@@ -239,22 +241,22 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
 }
 
 fn pct(v: f64) -> String {
-    format!("{:.0} %", (v * 100.0).round())
+    format!("{:.0}%", (v * 100.0).round())
 }
 
-fn system_calm(p: &mut Painter, st: &sysstat::Stats, th: &Theme, [x, y, w, _h]: [f64; 4], ar: bool) {
+fn system_calm(p: &mut Painter, st: &sysstat::Stats, th: &Theme, [x, y, w, _h]: [f64; 4]) {
     let s = p.s;
     let pad = 28.0 * s;
     let inner = w / s - 56.0;
     let dim = rgba(th.fg, 0.62);
-    p.text(if ar { "النظام" } else { "SYSTEM" }, "Inter Display Medium", 13.0, 4.0, x + pad, y + 26.0 * s, inner, 0, dim, false);
-    let up = format!("{} {}", if ar { "يعمل منذ" } else { "up" }, sysstat::uptime_text(st.uptime_s, ar));
+    p.text("SYSTEM", "Inter Display Medium", 13.0, 4.0, x + pad, y + 26.0 * s, inner, 0, dim, false);
+    let up = format!("up {}", sysstat::uptime_text(st.uptime_s));
     p.text(&up, "Inter Display", 13.0, 0.5, x + pad, y + 26.0 * s, inner, 2, dim, true);
     let mut rows: Vec<(&str, f64, String)> = vec![("CPU", st.cpu, pct(st.cpu))];
     if let Some(g) = st.gpu {
         rows.push(("GPU", g, pct(g)));
     }
-    rows.push((if ar { "الذاكرة" } else { "RAM" }, st.ram, format!("{:.1} / {:.0} GB", st.ram_used_gib, st.ram_total_gib)));
+    rows.push(("RAM", st.ram, format!("{:.1} / {:.0} GB", st.ram_used_gib, st.ram_total_gib)));
     let top = y + 70.0 * s;
     let step = if rows.len() == 3 { 64.0 } else { 88.0 } * s;
     for (i, (label, v, val)) in rows.iter().enumerate() {
@@ -277,7 +279,7 @@ fn system_calm(p: &mut Painter, st: &sysstat::Stats, th: &Theme, [x, y, w, _h]: 
     }
 }
 
-fn system_eq(p: &mut Painter, st: &sysstat::Stats, th: &Theme, color: [f64; 3], [x, y, w, h]: [f64; 4], ar: bool) {
+fn system_eq(p: &mut Painter, st: &sysstat::Stats, th: &Theme, color: [f64; 3], [x, y, w, h]: [f64; 4]) {
     let s = p.s;
     let light = rgba([0.965, 0.945, 0.92], 0.92);
     let dim = rgba([0.965, 0.945, 0.92], 0.6);
@@ -285,11 +287,11 @@ fn system_eq(p: &mut Painter, st: &sysstat::Stats, th: &Theme, color: [f64; 3], 
     if let Some(g) = st.gpu {
         cols.push(("GPU", g, format!("{:.0}", g * 100.0)));
     }
-    cols.push((if ar { "ذاكرة" } else { "RAM" }, st.ram, format!("{:.0}", st.ram * 100.0)));
+    cols.push(("RAM", st.ram, format!("{:.0}", st.ram * 100.0)));
     if let Some(t) = st.cpu_temp {
         cols.push(("°C", (t / 100.0).clamp(0.0, 1.0), format!("{t:.0}")));
     }
-    let up = format!("{}  ·  {}", if ar { "النظام" } else { "SYSTEM" }, sysstat::uptime_text(st.uptime_s, ar));
+    let up = format!("SYSTEM  ·  {}", sysstat::uptime_text(st.uptime_s));
     p.text(&up.to_uppercase(), "Inter Display Medium", 13.0, 5.0, x, y + 26.0 * s, w / s, 1, dim, false);
     let n = cols.len() as f64;
     let pitch = (w - 60.0 * s) / n;

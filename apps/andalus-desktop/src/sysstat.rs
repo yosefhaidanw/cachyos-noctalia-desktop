@@ -132,15 +132,12 @@ pub fn demo() -> Stats {
 }
 
 /// "3 h 12 min", "2 d 4 h", "45 min".
-pub fn uptime_text(s: u64, ar: bool) -> String {
+pub fn uptime_text(s: u64) -> String {
     let (d, h, m) = (s / 86_400, (s % 86_400) / 3600, (s % 3600) / 60);
-    match (d, h, ar) {
-        (0, 0, false) => format!("{m} min"),
-        (0, 0, true) => format!("{m} د"),
-        (0, _, false) => format!("{h} h {m} min"),
-        (0, _, true) => format!("{h} س {m} د"),
-        (_, _, false) => format!("{d} d {h} h"),
-        (_, _, true) => format!("{d} ي {h} س"),
+    match (d, h) {
+        (0, 0) => format!("{m} min"),
+        (0, _) => format!("{h} h {m} min"),
+        _ => format!("{d} d {h} h"),
     }
 }
 
@@ -156,9 +153,9 @@ mod tests {
         let (f, used, total) = mem(mi).unwrap();
         assert!((f - 0.25).abs() < 1e-9);
         assert!(used > 7.6 && used < 7.7 && total > 30.5 && total < 30.6);
-        assert_eq!(uptime_text(3 * 3600 + 12 * 60, false), "3 h 12 min");
-        assert_eq!(uptime_text(600, false), "10 min");
-        assert_eq!(uptime_text(2 * 86_400 + 4 * 3600, false), "2 d 4 h");
+        assert_eq!(uptime_text(3 * 3600 + 12 * 60), "3 h 12 min");
+        assert_eq!(uptime_text(600), "10 min");
+        assert_eq!(uptime_text(2 * 86_400 + 4 * 3600), "2 d 4 h");
     }
 
     #[test]

@@ -49,12 +49,19 @@ fn ease_in_out(t: f64) -> f64 {
     if t < 0.5 { 4.0 * t * t * t } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 }
 }
 
+/// "MONDAY   ·   21 DECEMBER": always English (the session's LC_TIME would give other names).
 fn date_text() -> String {
-    gtk::glib::DateTime::now_local()
-        .ok()
-        .and_then(|d| d.format("%A   ·   %d %B").ok())
-        .map(|s| s.to_uppercase())
-        .unwrap_or_default()
+    gtk::glib::DateTime::now_local().ok().map(|d| en_date(d.day_of_week(), d.day_of_month(), d.month())).unwrap_or_default()
+}
+
+/// The date line from ISO weekday (1 = Monday), day and month (1 = January), in English.
+fn en_date(weekday: i32, day: i32, month: i32) -> String {
+    const DAYS: [&str; 7] = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+    const MONTHS: [&str; 12] =
+        ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+    let wd = DAYS[((weekday - 1).clamp(0, 6)) as usize];
+    let mo = MONTHS[((month - 1).clamp(0, 11)) as usize];
+    format!("{wd}   ·   {day:02} {mo}")
 }
 
 fn rgba(c: [f64; 3], a: f64) -> gdk::RGBA {
@@ -64,7 +71,8 @@ fn rgba(c: [f64; 3], a: f64) -> gdk::RGBA {
 impl GlassClock {
     /// Call about once a second; true when the minute changed (an animation should run).
     pub fn tick_time(&mut self, now: i64) -> bool {
-        let mut t = gtk::glib::DateTime::now_local().ok().and_then(|d| d.format("%H:%M").ok()).map(|s| s.to_string()).unwrap_or_default();
+        // Western digits whatever the locale
+        let mut t = gtk::glib::DateTime::now_local().ok().map(|d| format!("{:02}:{:02}", d.hour(), d.minute())).unwrap_or_default();
         if std::env::var_os("ANDALUS_VISUAL_DEMO").is_some() {
             // test: a "minute" every 4 s, so the change animation can be watched
             let n = (gtk::glib::monotonic_time() / 4_000_000) % 60;
@@ -383,5 +391,14 @@ impl GlassClock {
             snap.pop();
         }
         snap.restore();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_date_is_english() {
+        assert_eq!(super::en_date(1, 21, 12), "MONDAY   ·   21 DECEMBER");
+        assert_eq!(super::en_date(7, 3, 1), "SUNDAY   ·   03 JANUARY");
     }
 }
