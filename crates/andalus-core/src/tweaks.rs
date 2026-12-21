@@ -369,6 +369,27 @@ fn private_net(cidr: &str) -> bool {
     o.len() == 4 && (o[0] == 10 || (o[0] == 172 && (16..32).contains(&o[1])) || (o[0] == 192 && o[1] == 168))
 }
 
+/// power-profiles-daemon's saved state (world-readable): the profile chosen last, which it
+/// restores at boot.
+pub const PPD_STATE: &str = "/var/lib/power-profiles-daemon/state.ini";
+
+/// `Profile=` of the `[State]` group of [`PPD_STATE`].
+pub fn saved_power_profile(ini: &str) -> Option<String> {
+    let mut in_state = false;
+    for l in ini.lines() {
+        let l = l.trim();
+        if l.starts_with('[') {
+            in_state = l == "[State]";
+        } else if in_state {
+            if let Some(v) = l.strip_prefix("Profile=") {
+                let v = v.trim();
+                return (!v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).then(|| v.to_string());
+            }
+        }
+    }
+    None
+}
+
 /// Profile names in `powerprofilesctl list` ("* performance:" / "  balanced:"; the indented
 /// "CpuDriver: …" lines below each are details).
 pub fn power_profiles(list: &str) -> Vec<String> {
@@ -547,8 +568,11 @@ impl Action {
                 }
             }
             Action::PowerProfile { profile } => {
-                // the daemon keeps the last choice across reboots in its state file
-                match output("powerprofilesctl", &["get"], 5) {
+                // the daemon keeps the last choice across reboots in its state file: that is the
+                // setting (GameMode or the desktop may hold another profile for a while, which
+                // `powerprofilesctl get` would show); the live value only when there is no file
+                let saved = std::fs::read_to_string(PPD_STATE).ok().and_then(|t| saved_power_profile(&t));
+                match saved.or_else(|| output("powerprofilesctl", &["get"], 5)) {
                     Some(v) if v.trim() == profile => Check::Ok,
                     Some(v) => {
                         // a VM or a "placeholder" platform driver offers only balanced + power-saver
@@ -736,6 +760,15 @@ impl Tweak {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_saved_power_profile_is_read_from_the_state_file() {
+        let ini = "[State]\nbattery_aware=true\nCpuDriver=amd_pstate\nPlatformDriver=placeholder\nProfile=performance\n\n[Actions]\ntrickle_charge=true\n";
+        assert_eq!(saved_power_profile(ini).as_deref(), Some("performance"));
+        assert_eq!(saved_power_profile("[Actions]\nProfile=balanced\n"), None, "only [State]");
+        assert_eq!(saved_power_profile("[State]\nProfile=\n"), None);
+        assert_eq!(saved_power_profile(""), None);
+    }
 
     #[test]
     fn shipped_tweaks_parse() {

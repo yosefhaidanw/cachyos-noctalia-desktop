@@ -313,7 +313,9 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             }
         }
         RootOp::PowerProfile { profile } => {
-            let before = capture("powerprofilesctl", &["get"]).unwrap_or_default();
+            // the saved choice, not a temporary hold (GameMode): see andalus_core::tweaks::PPD_STATE
+            let saved = std::fs::read_to_string(andalus_core::tweaks::PPD_STATE).ok().and_then(|t| andalus_core::tweaks::saved_power_profile(&t));
+            let before = saved.or_else(|| capture("powerprofilesctl", &["get"])).unwrap_or_default();
             if before == *profile {
                 return Ok(false);
             }

@@ -76,7 +76,7 @@ cannot pick arbitrary ones.
 | groups | allow-list (gamemode, docker, libvirt, vboxusers, …; never wheel/root/sudo) and named in the data; the user is the one pkexec reports (`PKEXEC_UID`), not a name in the job |
 | restores | only files the helper itself wrote in that run (a manifest in the backup directory), only if unchanged since; with the original mode |
 | order | at most one snapshot, and only as the first op; `install` / `drivers` only after `upgrade` (a drivers-only run gets the `upgrade` too: chwd installs packages) |
-| power profile | power-saver, balanced, performance; one the hardware does not offer (`powerprofilesctl list`) is skipped, not failed |
+| power profile | power-saver, balanced, performance; one the hardware does not offer (`powerprofilesctl list`) is skipped, not failed. The current value is the daemon's saved choice (`/var/lib/power-profiles-daemon/state.ini`), not a temporary hold by GameMode |
 | run id | digits only (it names the backup directory) |
 
 **As root, the helper also:**

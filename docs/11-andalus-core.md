@@ -52,7 +52,7 @@ helper only executes these types, with their arguments validated.
 | `service` | `unit`, `state` = enabled / disabled / masked, `user` | `systemctl [--user] is-enabled` |
 | `file` | `path`, `source` (relative to the repo / data root), `mode` | byte-for-byte compare |
 | `kconfig` | `file`, `group` (string or list for nested groups), `key`, `value` | `kreadconfig6` |
-| `power_profile` | `profile` | `powerprofilesctl get` |
+| `power_profile` | `profile` | `Profile=` in `/var/lib/power-profiles-daemon/state.ini` (the saved choice; GameMode's temporary holds do not count), else `powerprofilesctl get` |
 | `ufw_allow` | `ports` ("53317", "1714:1764"), `proto` (any/tcp/udp), `from` ("lan" = the network this PC is on now, or a CIDR), `comment`, `if_installed` (any of these packages / Flatpak ids, else nothing to do) | `/etc/ufw/user.rules` (world-readable); "any" also matches separate tcp + udp rules |
 | `drivers` | – | `chwd --list` / `--list-installed` in the C locale (chwd translates its tables); a device counts as served when any of its non-fallback profiles is installed; no chwd = unavailable ("CachyOS only") |
 | `ufw_enable` | – | `ENABLED=yes` in `/etc/ufw/ufw.conf` |
