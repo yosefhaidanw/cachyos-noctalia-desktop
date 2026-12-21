@@ -522,6 +522,28 @@ type = "task"
 script = "desktop-menu.sh"
 
 [[tweak]]
+id = "desktop-refresh"
+name = "Refresh in the desktop's right-click menu"
+description = "Adds \"Refresh Desktop\" to the menu you get by right-clicking the desktop, as on Windows. Browsers (Reload) and file managers (F5) already have their own."
+category = "desktop"
+risk = ["desktop", "file", "service"]
+notes = "Plasma's desktop has the action (F5 on the desktop) but not in its menu. A small user service keeps a copy of Plasma's desktop with the item added, made fresh from the installed Plasma at every login; a Plasma version whose menu differs keeps its own menu. Restarts plasmashell once. Undo removes the copy."
+only_if = ["plasma6"]
+[[tweak.action]]
+type = "template"
+path = "~/.local/share/andalus/desktop-refresh.sh"
+source = "desktop-refresh.sh"
+[[tweak.action]]
+type = "template"
+path = "~/.config/systemd/user/andalus-desktop-refresh.service"
+source = "desktop-refresh.service"
+[[tweak.action]]
+type = "service"
+unit = "andalus-desktop-refresh.service"
+state = "enabled"
+user = true
+
+[[tweak]]
 id = "launcher-cleanup"
 name = "Tidy app launcher"
 description = "Hide developer tools, test apps, duplicates and terminal-only tools from the app launcher. Nothing is uninstalled."

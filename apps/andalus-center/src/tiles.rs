@@ -10,7 +10,7 @@ use gtk::gdk;
 pub fn load_css() {
     let Some(d) = gdk::Display::default() else { return };
     let p = gtk::CssProvider::new();
-    p.load_from_string(include_str!("tiles.css"));
+    p.load_from_string(concat!(include_str!("tiles.css"), include_str!("center6.css")));
     gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 12);
 }
 

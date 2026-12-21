@@ -227,6 +227,28 @@ impl Catalog {
         Ok(out)
     }
 
+    /// The catalog as the Apps page lists it: every category that has apps, in order, each with
+    /// all of its apps (the main ones first, then the "Show more" alternatives), and last an
+    /// "Other" group (`None`) for apps whose category is missing or unknown. Every app is in
+    /// exactly one group, so the groups always add up to the whole catalog.
+    pub fn groups(&self) -> Vec<(Option<&Category>, Vec<&App>)> {
+        let mut out: Vec<(Option<&Category>, Vec<&App>)> = vec![];
+        for c in &self.categories {
+            let mut apps: Vec<&App> = self.apps.iter().filter(|a| a.category == c.id).collect();
+            if apps.is_empty() || out.iter().any(|(k, _)| k.is_some_and(|k| k.id == c.id)) {
+                continue;
+            }
+            apps.sort_by_key(|a| a.extra);
+            out.push((Some(c), apps));
+        }
+        let mut other: Vec<&App> = self.apps.iter().filter(|a| !self.categories.iter().any(|c| c.id == a.category)).collect();
+        if !other.is_empty() {
+            other.sort_by_key(|a| a.extra);
+            out.push((None, other));
+        }
+        out
+    }
+
     /// Consistency problems (empty = fine): duplicate ids, unknown categories / app references,
     /// presets that do not resolve, apps without anything to install.
     pub fn problems(&self) -> Vec<String> {
@@ -313,5 +335,27 @@ mod tests {
         assert_eq!(c.preset_apps("reference").unwrap(), andalus, "the old id still works");
         assert!(c.roles.len() >= 10 && c.roles.iter().any(|r| r.id == "terminal"));
         assert!(c.app("ghostty").and_then(|a| a.role.as_deref()) == Some("terminal"));
+    }
+
+    #[test]
+    fn groups_cover_the_whole_catalog() {
+        let c = Catalog::load().expect("catalog loads");
+        let g = c.groups();
+        let total: usize = g.iter().map(|(_, a)| a.len()).sum();
+        assert_eq!(total, c.apps.len(), "the category tiles add up to every app");
+        assert!(c.apps.iter().any(|a| a.extra), "the alternatives are counted too");
+        // within a group the main apps come before the alternatives
+        for (_, apps) in &g {
+            assert!(apps.windows(2).all(|w| !(w[0].extra && !w[1].extra)));
+        }
+        // an app with an unknown category lands in "Other" instead of vanishing
+        let mut c2 = Catalog::parse(
+            "[[category]]\nid = \"a\"\nname = \"A\"\n\n[[app]]\nid = \"x\"\nname = \"X\"\ndescription = \"\"\ncategory = \"a\"\nsource = \"repo\"\nrecommended = false\n\n[[app]]\nid = \"y\"\nname = \"Y\"\ndescription = \"\"\ncategory = \"zzz\"\nsource = \"repo\"\nrecommended = false\n",
+        )
+        .unwrap();
+        c2.reindex();
+        let g2 = c2.groups();
+        assert_eq!(g2.len(), 2);
+        assert!(g2[1].0.is_none() && g2[1].1[0].id == "y");
     }
 }
