@@ -274,8 +274,7 @@ fn expand(env: &Env, s: &str) -> Option<String> {
         let next;
         if v[p + 1] != '$' {
             let mut end = p + 1;
-            let name: String;
-            if v[end] == '{' {
+            let name: String = if v[end] == '{' {
                 while end < v.len() && v[end] != '}' {
                     end += 1;
                 }
@@ -283,7 +282,7 @@ fn expand(env: &Env, s: &str) -> Option<String> {
                     return None;
                 }
                 end += 1;
-                name = v[p + 2..end - 1].iter().collect();
+                v[p + 2..end - 1].iter().collect()
             } else {
                 while end < v.len() && (v[end].is_ascii_alphanumeric() || v[end] == '_') {
                     end += 1;
@@ -291,8 +290,8 @@ fn expand(env: &Env, s: &str) -> Option<String> {
                 if end < v.len() && !v[end].is_ascii() {
                     return None;
                 }
-                name = v[p + 1..end].iter().collect();
-            }
+                v[p + 1..end].iter().collect()
+            };
             let val = if name.is_empty() { String::new() } else { env(&name).ok()?.unwrap_or_default() };
             let val: Vec<char> = val.chars().collect();
             next = p + val.len();
