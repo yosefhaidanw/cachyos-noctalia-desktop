@@ -459,14 +459,17 @@ impl Visual {
     /// decoded once per track, off the UI thread.
     fn feed_card(&self, np: Option<mpris::NowPlaying>) {
         let want_art = np.as_ref().filter(|n| n.music).and_then(|n| art_path(n).map(|p| (n.art_url.clone(), p)));
+        let changed;
         {
             let seen = self.system_seen();
             let mut st = self.imp().st.borrow_mut();
+            let (choice, choice2) = card_choices();
+            // a playing track's position moves on: drawn each time, as before
+            changed = st.card.np != np || np.as_ref().is_some_and(|n| n.playing) || st.card.choice != choice || st.card.choice2 != choice2;
             st.card.np = np;
             st.card.np_at = glib::monotonic_time();
-            let set = crate::settings::load();
-            st.card.choice = set.side_card;
-            st.card.choice2 = set.second_card;
+            st.card.choice = choice;
+            st.card.choice2 = choice2;
             // nothing animates while idle: go straight to the card that should show
             if !st.ticking {
                 let want = st.cfg.as_ref().is_some_and(|c| st.card.music_wanted(&crate::card::mode(&c.card, &st.card.choice)));
@@ -499,12 +502,12 @@ impl Visual {
                 });
             }
         }
-        if self.card_shown() {
+        // nothing of the card changed (nothing plays, or the same paused track): no redraw
+        if changed && self.card_shown() {
             self.ask_draw();
         }
     }
 
-    /// The current layout has a side card on screen.
     /// The system card is on screen (or fading in): not while the side card shows the music
     /// that plays.
     fn system_seen(&self) -> bool {
@@ -514,6 +517,7 @@ impl Visual {
         !mode.is_empty() && (st.card.music_mix < 0.999 || !st.card.music_wanted(&mode))
     }
 
+    /// The current layout has a side card on screen.
     fn card_shown(&self) -> bool {
         let st = self.imp().st.borrow();
         st.cfg.as_ref().is_some_and(|c| !crate::card::mode(&c.card, &st.card.choice).is_empty() || !self.card2_kind().is_empty())
@@ -1031,17 +1035,11 @@ fn show(app: &gtk::Application, cfg: Cfg) {
     win.present();
     WIN.with(|w| *w.borrow_mut() = Some((win, view.clone())));
     refresh_wall(&view);
-    // the clock: a new minute starts its change animation (nothing is redrawn in between)
-    {
+    // the clock: a new minute starts its change animation (nothing is redrawn in between); a
+    // layout without the clock has no timer (a change of `clock` makes a new window)
+    if view.imp().st.borrow().cfg.as_ref().is_some_and(|c| c.clock) {
         let v = view.downgrade();
-        glib::timeout_add_local(Duration::from_millis(1000), move || {
-            let Some(view) = v.upgrade() else { return glib::ControlFlow::Break };
-            let clock = view.imp().st.borrow().cfg.as_ref().is_some_and(|c| c.clock);
-            if clock && view.imp().glass.borrow_mut().tick_time(glib::monotonic_time()) {
-                view.ensure_ticking();
-            }
-            glib::ControlFlow::Continue
-        });
+        glib::timeout_add_local_once(Duration::from_millis(1000), move || clock_timer(v));
     }
     // the side card: a system sample every 2 s (only while the layout has a card)
     {
@@ -1190,6 +1188,40 @@ fn poll_players(view: &Visual) {
         }
         view.feed_card(np);
     });
+}
+
+/// The clock's timer: wakes just after each new minute, and every 5 s at most (a clock change or
+/// a wake from sleep shows within 5 s; it woke every second before).
+fn clock_timer(v: glib::WeakRef<Visual>) {
+    let Some(view) = v.upgrade() else { return };
+    if view.imp().glass.borrow_mut().tick_time(glib::monotonic_time()) {
+        view.ensure_ticking();
+    }
+    let ms = if demo() {
+        1000 // the demo's "minute" is 4 s
+    } else {
+        let into = glib::DateTime::now_local().map(|d| d.second() as u64 * 1000 + d.microsecond() as u64 / 1000).unwrap_or(0);
+        (60_000 - into.min(59_999) + 20).min(5000)
+    };
+    glib::timeout_add_local_once(Duration::from_millis(ms), move || clock_timer(v));
+}
+
+/// The settings' side and second card choices, read again only when settings.json changed.
+fn card_choices() -> (String, String) {
+    thread_local! {
+        static LAST: RefCell<Option<(Option<(std::time::SystemTime, u64, u64)>, String, String)>> = const { RefCell::new(None) };
+    }
+    use std::os::unix::fs::MetadataExt;
+    let key = std::fs::metadata(crate::paths::settings_file()).ok().and_then(|m| Some((m.modified().ok()?, m.len(), m.ino())));
+    LAST.with(|l| {
+        let mut l = l.borrow_mut();
+        if let Some((_, a, b)) = l.as_ref().filter(|(k, _, _)| key.is_some() && *k == key) {
+            return (a.clone(), b.clone());
+        }
+        let set = crate::settings::load();
+        *l = Some((key, set.side_card.clone(), set.second_card.clone()));
+        (set.side_card, set.second_card)
+    })
 }
 
 /// A system sample (and the second card's) for the cards, off the UI thread.
