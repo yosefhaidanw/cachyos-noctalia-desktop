@@ -246,7 +246,7 @@ fn steps() -> gtk::Widget {
     fb.upcast()
 }
 
-/// A key combination as keycaps, e.g. [Right Shift] + [F12]; read left to right in Arabic too.
+/// A key combination as keycaps, e.g. [Ctrl] + [Shift] + [F10]; read left to right in Arabic too.
 pub fn keys(combo: &[&str]) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     b.set_valign(gtk::Align::Center);
@@ -263,9 +263,10 @@ pub fn keys(combo: &[&str]) -> gtk::Box {
     b
 }
 
-/// The overlay's show / hide keys (MangoHud's default toggle_hud).
+/// The overlay's show / hide keys (toggle_hud in MANGO_CONF and the mangohud-config tweak).
+/// Not F12: Steam takes screenshots on F12 whatever else is held.
 pub fn toggle_keys() -> gtk::Box {
-    keys(&[tr("lo.key_rshift"), "F12"])
+    keys(&[tr("lo.key_lctrl"), tr("lo.key_lshift"), "F10"])
 }
 
 /// A ready line: name, one sentence, the line, Copy.
@@ -429,9 +430,9 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
 
     // MangoHud: its keys, its file, a simple setup (before the ready lines: people look for it)
     let g = widgets::group(tr("lo.mango"), tr("lo.mango_d"));
-    let rs = tr("lo.key_rshift");
+    let lc = tr("lo.key_lctrl");
     let ls = tr("lo.key_lshift");
-    for (combo, what) in [([rs, "F12"], tr("lo.k_toggle")), ([rs, "F11"], tr("lo.k_position")), ([ls, "F1"], tr("lo.k_limit")), ([ls, "F2"], tr("lo.k_log")), ([ls, "F4"], tr("lo.k_reload"))] {
+    for (combo, what) in [([lc, ls, "F10"], tr("lo.k_toggle")), ([lc, ls, "F8"], tr("lo.k_position")), ([lc, ls, "F7"], tr("lo.k_limit")), ([lc, ls, "F6"], tr("lo.k_log")), ([lc, ls, "F4"], tr("lo.k_reload"))] {
         let r = widgets::action_row(what, "");
         r.add_suffix(&keys(&combo));
         g.add(&r);
@@ -504,9 +505,14 @@ pub fn tools_here() -> Here {
 
 /// The simple MangoHud setup this page writes.
 pub const MANGO_CONF: &str = "# Andalus Center (Game launch options): a simple MangoHud setup.\n\
-# Right Shift + F12 shows or hides it; delete no_display to see it from the start.\n\
+# Left Ctrl + Left Shift + F10 shows or hides it; delete no_display to see it from the start.\n\
+# (Not F12: Steam takes a screenshot on F12. Not F5/F9: quick save/load in many games.)\n\
 no_display\n\
-toggle_hud=Shift_R+F12\n\
+toggle_hud=Control_L+Shift_L+F10\n\
+toggle_hud_position=Control_L+Shift_L+F8\n\
+toggle_fps_limit=Control_L+Shift_L+F7\n\
+toggle_logging=Control_L+Shift_L+F6\n\
+reload_cfg=Control_L+Shift_L+F4\n\
 position=top-left\n\
 fps\n\
 frametime\n\
@@ -591,7 +597,7 @@ mod tests {
         let p = d.join("MangoHud/MangoHud.conf");
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(write_mango(&p).unwrap(), None);
-        assert!(std::fs::read_to_string(&p).unwrap().contains("toggle_hud=Shift_R+F12"));
+        assert!(std::fs::read_to_string(&p).unwrap().contains("toggle_hud=Control_L+Shift_L+F10"));
         std::fs::write(&p, "fps\n").unwrap();
         let b = write_mango(&p).unwrap().expect("a backup");
         assert_eq!(std::fs::read_to_string(&b).unwrap(), "fps\n");

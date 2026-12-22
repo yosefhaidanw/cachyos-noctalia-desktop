@@ -75,6 +75,14 @@ for comp, action, friendly, keys in table:
     if sorted(have) != sorted(keys):
         print(f"  would change: {comp} / {action}: {', '.join(have) or 'none'} -> {', '.join(keys) or 'none'}", file=sys.stderr)
         need += 1
+# keys this table gives out that another action still holds (KDE would fire only one of them)
+import importlib.util
+spec = importlib.util.spec_from_file_location("apply_shortcuts", src)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+for comp, action, _c, _f, keep, clash in mod.conflicts(mod.read_rc(rc), table):
+    print(f"  would free: {comp} / {action}: {', '.join(clash)} (also used by Andalus)", file=sys.stderr)
+    need += 1
 print(f"shortcuts: {need} change(s) needed" if need else "shortcuts: up to date", file=sys.stderr)
 sys.exit(1 if need else 0)
 PY

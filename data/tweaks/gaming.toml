@@ -17,7 +17,7 @@ install = ["ntsync-autoload"]
 [[tweak]]
 id = "mangohud-config"
 name = "MangoHud overlay layout"
-description = "A compact MangoHud overlay (FPS, frame time, CPU/GPU load and temperatures, RAM/VRAM); Right Shift+F12 shows/hides it."
+description = "A compact MangoHud overlay (FPS, frame time, CPU/GPU load and temperatures, RAM/VRAM); Ctrl+Shift+F10 shows/hides it (no clash with Steam's F12 screenshot)."
 category = "gaming"
 risk = ["desktop", "file"]
 when_installed = ["mangohud"]

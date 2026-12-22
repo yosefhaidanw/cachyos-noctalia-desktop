@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # MangoHud overlay config (~/.config/MangoHud/MangoHud.conf: FPS, frame time, CPU/GPU load and
-# temperatures, toggled with Right Shift+F12; logs in ~/MangoHud). Use it in Steam with the launch
+# temperatures, toggled with Ctrl+Shift+F10; logs in ~/MangoHud). Use it in Steam with the launch
 # option `game-performance mangohud %command%` (or `mangohud %command%`).
 source "$(dirname "$0")/lib/common.sh"
 sync_file "$F/dotfiles/.config/MangoHud/MangoHud.conf" "$CFG/MangoHud/MangoHud.conf" 644 render

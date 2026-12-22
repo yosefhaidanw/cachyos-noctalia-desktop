@@ -9,13 +9,11 @@ Safe to re-run. A bare Win tap is handled by keyd (system/etc/keyd/default.conf)
 """
 import os
 
-import dbus
-
 META, ALT, SHIFT, CTRL = 0x10000000, 0x08000000, 0x02000000, 0x04000000
 K = {
     "Tab": 0x01000001, "Esc": 0x01000000, "Print": 0x01000009, "Space": 0x20,
     "Up": 0x01000013, "Down": 0x01000015, "Left": 0x01000012, "Right": 0x01000014,
-    "F1": 0x01000030, "F4": 0x01000033,
+    **{f"F{n}": 0x01000030 + n - 1 for n in range(1, 13)},
 }
 
 def key(spec):
@@ -102,7 +100,49 @@ COMPONENT_NAMES = {
     "org.kde.krunner.desktop": "KRunner",
 }
 
+def rc_path():
+    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "kglobalshortcutsrc")
+
+def read_rc(path=None):
+    """kglobalshortcutsrc as {group: {action: value}} (missing file -> {})."""
+    groups, cur = {}, None
+    try:
+        lines = open(path or rc_path(), encoding="utf-8").read().splitlines()
+    except OSError:
+        return groups
+    for l in lines:
+        t = l.strip()
+        if t.startswith("[") and t.endswith("]"):
+            cur = groups.setdefault(t[1:-1], {})
+        elif cur is not None and "=" in l:
+            k, v = l.split("=", 1)
+            cur[k] = v
+    return groups
+
+def conflicts(groups, table=SHORTCUTS):
+    """Other actions that hold one of the keys this table gives out (KDE then fires only one of
+    them, e.g. Plasma's own Alt+F1 launcher widget or Meta+A "next activity").
+    Returns [(component, action, component name, friendly name, keys to keep, keys taken)]."""
+    ours = {(c, a) for c, a, _, _ in table}
+    taken = {k.lower() for _, _, _, keys in table for k in keys}
+    out = []
+    for g, entries in groups.items():
+        services = g.startswith("services][")
+        comp = g[len("services]["):] if services else g
+        cname = entries.get("_k_friendly_name", comp)
+        for action, v in entries.items():
+            if action == "_k_friendly_name" or (comp, action) in ours:
+                continue
+            parts = v.split(",")
+            have = [k for k in parts[0].split("\\t") if k and k != "none"]
+            clash = [k for k in have if k.lower() in taken]
+            if clash:
+                friendly = parts[2] if len(parts) > 2 else action
+                out.append((comp, action, cname, friendly, [k for k in have if k.lower() not in taken], clash))
+    return out
+
 def main():
+    import dbus
     bus = dbus.SessionBus()
     ka = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
     comps = {str(c) for c in ka.allComponents()}
@@ -126,6 +166,18 @@ def main():
         ka.setForeignShortcutKeys(aid, arr)
         got = [hex(int(x)) for x in ka.shortcut(aid)]
         print(f"{comp:42} {action:34} -> {', '.join(keys) or 'none'}   {got}")
+    # Free the keys above where something else still holds them (only those keys; its other keys stay)
+    for comp, action, cname, friendly, keep, clash in conflicts(read_rc()):
+        try:
+            codes = [key(k) for k in keep]
+        except ValueError:
+            print(f"{comp:42} {action:34} holds {', '.join(clash)}: left alone (other keys not understood)")
+            continue
+        aid = dbus.Array([comp, action, cname, friendly], signature="s")
+        ka.doRegister(aid)
+        arr = dbus.Array([dbus.Struct((dbus.Array([c, 0, 0, 0], signature="i"),), signature=None) for c in codes], signature="(ai)")
+        ka.setForeignShortcutKeys(aid, arr)
+        print(f"{comp:42} {action:34} freed {', '.join(clash)} -> {', '.join(keep) or 'none'}")
 
 if __name__ == "__main__":
     main()
