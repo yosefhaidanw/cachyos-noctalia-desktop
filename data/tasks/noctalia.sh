@@ -125,6 +125,7 @@ fi
 
 # 4. user unit, enabled for the Plasma Wayland session; no old autostart in parallel
 unit="$CFG/systemd/user/noctalia.service"
+restart=$CHANGED   # the config, launchers or wizard changed: restart as before
 sync_file "$S/.config/systemd/user/noctalia.service" "$unit"
 if [ "$CHECK" = 1 ]; then
   [ ! -f "$unit" ] || unit_enabled "$unit" || differ "enable noctalia.service (user)"
@@ -134,8 +135,13 @@ else
   unit_enabled "$unit" && [ "$CHANGED" = 0 ] || enable_unit "$unit"
   refresh_menus
   backup_note
-  if [ "$CHANGED" = 1 ] && user_bus && have noctalia; then
+  # Only the unit changed (0.7.9: Slice=session.slice): enable_unit reloaded systemd and the shell
+  # moves at the next login. Restarting now would stop every app still running inside the old
+  # noctalia.service, the Andalus Center doing this apply among them.
+  if [ "$restart" = 1 ] && user_bus && have noctalia; then
     systemctl --user restart noctalia.service 2>/dev/null || true
+  elif [ "$CHANGED" = 1 ] && [ -n "$(sed -n 's/^Slice=//p' "$unit")" ] && user_bus && have noctalia; then
+    echo "  noctalia.service moves to $(sed -n 's/^Slice=//p' "$unit") at the next login"
   fi
 fi
 finish

@@ -12,6 +12,10 @@ After=umbriel.service
 After=wayland-session-waitenv.service
 
 [Service]
+# Andalus: the shell is part of the desktop, next to Plasma's own shell and KWin (systemd.special(7)),
+# not among the apps, so a busy app cannot make the bar or the launcher stutter. Apps it starts get
+# their own units in app.slice (launch_apps_as_systemd_services in config.toml).
+Slice=session.slice
 Type=notify
 ExecStart=/usr/bin/noctalia
 Restart=on-failure
