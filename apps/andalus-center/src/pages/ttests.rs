@@ -178,7 +178,7 @@ impl Drop for Tests {
 thread_local! {
     /// The tests of the open area (the page may outlive its last view: nothing else stops them
     /// when another page opens or the window closes).
-    static OPEN: RefCell<std::rc::Weak<Tests>> = RefCell::new(std::rc::Weak::new());
+    static OPEN: RefCell<std::rc::Weak<Tests>> = const { RefCell::new(std::rc::Weak::new()) };
 }
 
 /// Stop the tests of the open area, if any (another page opens, the window closes).
