@@ -777,6 +777,8 @@ plugin code runs at all.
 | `mezoahmedii/quranwidget` | 1.0.1 | Quran | HTTP GET `api.alquran.cloud` (ayah + tafsir); `xdg-open quran.com` on click | nothing personal is sent |
 | `yahya637/process-monitor` | 1.0.4 | Dashboard | runs its own `sampler.py` reading `/proc` and amdgpu sysfs | read-only sampling; kill/stop buttons need a second click |
 
+Patched in place by the andalus-desktop task (`data/tasks/lib/procmon-patch.py`): upstream's watchdog timed silence with the wall clock, so after every sleep it started one more sampler and never stopped the old ones (4 at once after a day, ~1.1 % of a core). The watchdog now counts its own ticks, and a new sampler ends the previous loop through `$XDG_RUNTIME_DIR/noctalia-process-monitor.pid`. A plugin version without the exact upstream text is left untouched.
+
 `[plugins].auto_update = "official"` is set in `~/.config/noctalia/config.toml`:
 
 - Official plugins update by themselves.
