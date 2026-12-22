@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "Andalus" }],
+        "Description": "Alt+F4 closes the active window; on the desktop it opens the power menu.",
+        "Description[ar]": "يغلق Alt+F4 النافذة النشطة، وعلى سطح المكتب يفتح قائمة الطاقة.",
+        "EnabledByDefault": false,
+        "Icon": "system-shutdown",
+        "Id": "andalus-altf4",
+        "License": "MIT",
+        "Name": "Andalus: Alt+F4 like Windows",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

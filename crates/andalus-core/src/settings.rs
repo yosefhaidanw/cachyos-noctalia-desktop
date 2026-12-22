@@ -373,28 +373,86 @@ pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<
 
 /// Notifications a change can ask for, run once each after all the user steps of a run (and of
 /// an undo), in this order.
-pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "style", "kwin", "menus", "material-you-stop"];
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop"];
 
 /// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
-/// icon themes for [SystemIconGeneration], running Qt apps restyle for the widget style.
-pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<&'static str> {
-    let mut v = vec![];
+/// icon themes for [SystemIconGeneration]. None for the widget style: KDE's "style changed" signal
+/// makes open apps swap it at once, and that crashes some (Dolphin, every time from Darkly to
+/// Breeze: QApplication::setStyle in the VM, Qt 6 / Plasma 6.8). An app takes it when it is opened
+/// again, and the Done page says so ([`crate::tweaks::Tweak::takes_effect`]).
+pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    let mut push = |k: &str| v.push(k.to_string());
     match file {
-        "kwinrc" => v.push("kwin"),
+        "kwinrc" => {
+            push("kwin");
+            if let Some(e) = effect_of(group, key) {
+                push(&format!("{EFFECT}{e}"));
+            }
+        }
         "klassy/klassyrc" => {
             if group == "SystemIconGeneration" {
-                v.push("klassy");
+                push("klassy");
             }
             // Klassy keeps its button colours in a cache that a KWin reconfigure alone does not
             // renew (seen in the VM: the macOS circles stayed plain glyphs until this signal)
-            v.push("klassy-colors");
-            v.push("kwin");
+            push("klassy-colors");
+            push("kwin");
         }
-        "darklyrc" => v.push("style"),
-        "kdeglobals" if group == "KDE" && key == "widgetStyle" => v.push("style"),
         _ => {}
     }
     v
+}
+
+/// A notification for one KWin effect: `effect:<name>`, after the others.
+const EFFECT: &str = "effect:";
+
+/// The KWin effect a kwinrc key belongs to: `[Plugins] <name>Enabled` or `[Effect-<name>]`.
+fn effect_of<'a>(group: &'a str, key: &'a str) -> Option<&'a str> {
+    let name = if group == "Plugins" { key.strip_suffix("Enabled")? } else { group.strip_prefix("Effect-")? };
+    (!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).then_some(name)
+}
+
+/// Should the effect run, from its `[Plugins]` value (None = not set: KWin's own default, known for
+/// the effects Andalus offers)?
+fn effect_wanted(name: &str, value: Option<&str>) -> Option<bool> {
+    match value {
+        Some(v) => Some(v == "true"),
+        None => match name {
+            "blur" | "contrast" | "squash" => Some(true),
+            "magiclamp" => Some(false),
+            _ => None,
+        },
+    }
+}
+
+/// KWin's reconfigure reads kwinrc again but neither starts nor stops effects (blur, the minimise
+/// animation): seen in the VM, they only changed at the next login. Ask for each one by name; the
+/// ones to stop first, so two minimise animations never run together. An effect this KWin or
+/// graphics card does not have just stays off.
+fn sync_effects(names: &[&str]) {
+    let call = |method: &str, name: &str| {
+        let mut c = Command::new("qdbus6");
+        c.args(["org.kde.KWin", "/Effects", &format!("org.kde.kwin.Effects.{method}"), name]).stdin(Stdio::null()).stderr(Stdio::null());
+        c.output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+    };
+    let wanted: Vec<(&str, Option<bool>)> = names
+        .iter()
+        .map(|n| {
+            let v = crate::system::output("kreadconfig6", &["--file", "kwinrc", "--group", "Plugins", "--key", &format!("{n}Enabled")], 3);
+            (*n, effect_wanted(n, v.as_deref().map(str::trim).filter(|v| !v.is_empty())))
+        })
+        .collect();
+    for (n, _) in wanted.iter().filter(|w| w.1 == Some(false)) {
+        call("unloadEffect", n);
+    }
+    for (n, w) in wanted.iter().filter(|w| w.1 != Some(false)) {
+        if call("isEffectLoaded", n) == "true" {
+            call("reconfigureEffect", n);
+        } else if *w == Some(true) {
+            call("loadEffect", n);
+        }
+    }
 }
 
 /// The notifications a user file implies (fontconfig rules → the font cache).
@@ -413,7 +471,7 @@ pub fn notify(kind: &str) -> Result<()> {
         if st.success() { Ok(()) } else { Err(format!("{prog} {} failed", args.join(" "))) }
     };
     let signal = |n: &str| -> Result<()> {
-        // KGlobalSettings::ChangeType: FontChanged = 1, StyleChanged = 2
+        // KGlobalSettings::ChangeType: FontChanged = 1 (StyleChanged = 2 is never sent, see above)
         quiet("dbus-send", &["--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", &format!("int32:{n}"), "int32:0"])
     };
     match kind {
@@ -429,7 +487,6 @@ pub fn notify(kind: &str) -> Result<()> {
             Ok(())
         }
         "font-changed" => signal("1"),
-        "style" => signal("2"),
         "kwin" => {
             if crate::system::have("qdbus6") {
                 quiet("qdbus6", &["org.kde.KWin", "/KWin", "reconfigure"])
@@ -450,9 +507,14 @@ pub fn notify(kind: &str) -> Result<()> {
     }
 }
 
-/// `notify` for each kind, in [`NOTIFY`] order; the failures.
+/// `notify` for each kind, in [`NOTIFY`] order, then the KWin effects; the failures.
 pub fn notify_all(kinds: &std::collections::BTreeSet<String>) -> Vec<String> {
-    NOTIFY.iter().filter(|k| kinds.contains(**k)).filter_map(|k| notify(k).err()).collect()
+    let errors = NOTIFY.iter().filter(|k| kinds.contains(**k)).filter_map(|k| notify(k).err()).collect();
+    let effects: Vec<&str> = kinds.iter().filter_map(|k| k.strip_prefix(EFFECT)).collect();
+    if !effects.is_empty() && crate::system::have("qdbus6") {
+        sync_effects(&effects);
+    }
+    errors
 }
 
 fn run(prog: &str, args: &[&str]) -> Result<()> {
@@ -534,10 +596,16 @@ mod tests {
 
     #[test]
     fn notifications_by_key() {
-        assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "blurEnabled"), ["kwin"]);
+        assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "blurEnabled"), ["kwin", "effect:blur"]);
+        assert_eq!(notify_for_kconfig("kwinrc", "Effect-blur", "BlurStrength"), ["kwin", "effect:blur"]);
+        assert_eq!(notify_for_kconfig("kwinrc", "TabBox", "LayoutName"), ["kwin"]);
+        assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "x y;Enabled"), ["kwin"]);
+        assert!(effect_wanted("magiclamp", None) == Some(false) && effect_wanted("blur", None) == Some(true));
+        assert!(effect_wanted("blur", Some("false")) == Some(false) && effect_wanted("minimizeall", None).is_none());
         assert_eq!(notify_for_kconfig("klassy/klassyrc", "SystemIconGeneration", "KlassyDarkIconThemeInherits"), ["klassy", "klassy-colors", "kwin"]);
         assert_eq!(notify_for_kconfig("klassy/klassyrc", "ButtonColors", "ButtonBackgroundColorsActive"), ["klassy-colors", "kwin"]);
-        assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "widgetStyle"), ["style"]);
+        // never the style signal: it crashes open apps
+        assert!(notify_for_kconfig("kdeglobals", "KDE", "widgetStyle").is_empty() && notify_for_kconfig("darklyrc", "Style", "x").is_empty());
         assert!(notify_for_kconfig("kdeglobals", "General", "TerminalApplication").is_empty());
         assert_eq!(notify_for_path("~/.config/fontconfig/conf.d/55-andalus-arabic.conf"), ["fonts"]);
         assert!(valid_theme_name("Bibata-Modern-Classic") && !valid_theme_name("--help") && !valid_theme_name("a b"));

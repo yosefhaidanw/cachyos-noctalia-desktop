@@ -16,10 +16,18 @@ K = {
     **{f"F{n}": 0x01000030 + n - 1 for n in range(1, 13)},
 }
 
+# The key itself when a shortcut is modifiers only ("Alt+Shift": hold Alt, tap Shift, or the other
+# way round; KWin fires it on release, and only when no other key was pressed in between)
+MODIFIER_KEY = {"Shift": 0x01000020, "Ctrl": 0x01000021, "Meta": 0x01000022, "Alt": 0x01000023}
+
 def key(spec):
     """'Meta+Shift+S' -> Qt key code int."""
     code = 0
-    for part in spec.split("+"):
+    parts = [p.strip() for p in spec.split("+")]
+    if len(parts) > 1 and all(p in MODIFIER_KEY for p in parts):
+        *held, last = parts
+        return sum({"Meta": META, "Alt": ALT, "Shift": SHIFT, "Ctrl": CTRL}[p] for p in held) | MODIFIER_KEY[last]
+    for part in parts:
         p = part.strip()
         if p == "Meta": code |= META
         elif p == "Alt": code |= ALT
@@ -49,7 +57,7 @@ SHORTCUTS = [
     ("plasmashell", "activate application launcher", "Activate Application Launcher", []),
     ("plasmashell", "show-on-mouse-pos", "Show Clipboard Items at Mouse Position", []),
     # Keyboard layout
-    ("KDE Keyboard Layout Switcher", "Switch to Next Keyboard Layout", "Switch to Next Keyboard Layout", ["Meta+Space"]),
+    ("KDE Keyboard Layout Switcher", "Switch to Next Keyboard Layout", "Switch to Next Keyboard Layout", ["Meta+Space", "Alt+Shift"]),
     # Meta+Alt+L opens Andalus Studio's layouts; with two layouts "last-used" == "next" (Meta+Space)
     ("KDE Keyboard Layout Switcher", "Switch to Last-Used Keyboard Layout", "Switch to Last-Used Keyboard Layout", []),
     # Apps (desktop-file components use action "_launch")
@@ -75,6 +83,17 @@ SHORTCUTS = [
     ("andalus-desktop-layouts.desktop", "_launch", "Andalus Studio: Layouts", ["Meta+Alt+L"]),
     ("andalus-desktop-bars.desktop", "_launch", "Andalus Studio: Taskbars", ["Meta+Alt+B"]),
 ]
+
+# The "Alt+F4 like Windows" tweak (data/tasks/alt-f4.sh) moves Alt+F4 to its own KWin script.
+ALT_F4 = "Andalus Close Window or Power Menu"
+
+def effective(groups):
+    """SHORTCUTS for this machine: with the Alt+F4 tweak on, its action keeps the key."""
+    held = groups.get("kwin", {}).get(ALT_F4, "").split(",")[0].split("\\t")
+    if "Alt+F4" not in held:
+        return SHORTCUTS
+    return [(c, a, f, [] if (c, a) == ("kwin", "Window Close") else k) for c, a, f, k in SHORTCUTS] + [
+        ("kwin", ALT_F4, "Close Window, or Power Menu on the Desktop", ["Alt+F4"])]
 
 # Launchers that no longer exist: their keys are only freed where an older version registered them.
 # Registering them on a fresh system would create empty groups in kglobalshortcutsrc.
@@ -146,7 +165,8 @@ def main():
     bus = dbus.SessionBus()
     ka = dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
     comps = {str(c) for c in ka.allComponents()}
-    for comp, action, friendly, keys in SHORTCUTS:
+    table = effective(read_rc())
+    for comp, action, friendly, keys in table:
         if comp in LEGACY and not registered(comp):
             continue
         # A launcher's shortcut lives in a component KDE builds from the launcher itself. Registering
@@ -167,7 +187,7 @@ def main():
         got = [hex(int(x)) for x in ka.shortcut(aid)]
         print(f"{comp:42} {action:34} -> {', '.join(keys) or 'none'}   {got}")
     # Free the keys above where something else still holds them (only those keys; its other keys stay)
-    for comp, action, cname, friendly, keep, clash in conflicts(read_rc()):
+    for comp, action, cname, friendly, keep, clash in conflicts(read_rc(), table):
         try:
             codes = [key(k) for k in keep]
         except ValueError:

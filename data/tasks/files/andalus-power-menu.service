@@ -1,0 +1,7 @@
+# Alt+F4 on the desktop (KWin script andalus-altf4): Noctalia's power menu, or Plasma's own screen
+[Unit]
+Description=Power menu (Alt+F4 on the desktop)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'pgrep -u "$$(id -u)" -x noctalia >/dev/null && noctalia msg panel-toggle session || exec dbus-send --session --print-reply --dest=org.kde.LogoutPrompt /LogoutPrompt org.kde.LogoutPrompt.promptAll'

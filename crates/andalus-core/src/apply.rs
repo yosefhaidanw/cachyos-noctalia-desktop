@@ -702,8 +702,10 @@ pub fn notify_kinds(steps: &[UserStep]) -> std::collections::BTreeSet<String> {
     let mut k = std::collections::BTreeSet::new();
     for s in steps {
         k.extend(s.notify.iter().cloned());
+        if let Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } = &s.action {
+            k.extend(st::notify_for_kconfig(file, &group.list().join("/"), key));
+        }
         let v: Vec<&str> = match &s.action {
-            Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => st::notify_for_kconfig(file, &group.list().join("/"), key),
             Action::Template { path, .. } | Action::File { path, .. } | Action::Keyfile { path, .. } => st::notify_for_path(path),
             Action::Font { .. } => vec!["font-changed", "kwin"],
             _ => vec![],
@@ -729,14 +731,12 @@ pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
             "kconfig" => {
                 let f: Vec<&str> = e.key.splitn(3, '|').collect();
                 if f.len() == 3 {
-                    let mut v = st::notify_for_kconfig(f[0], f[1], f[2]);
+                    k.extend(st::notify_for_kconfig(f[0], f[1], f[2]));
                     if f[0] == "kdeglobals" && f[2].to_lowercase().contains("font") || f[2] == "fixed" {
-                        v.push("font-changed");
+                        k.insert("font-changed".to_string());
                     }
-                    v
-                } else {
-                    vec![]
                 }
+                vec![]
             }
             "user_file" | "keyfile" => st::notify_for_path(e.key.split('|').next().unwrap_or("")),
             // the colours from before were not the wallpaper's: KDE Material You Colors (started by

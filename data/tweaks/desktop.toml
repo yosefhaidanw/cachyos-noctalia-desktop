@@ -274,6 +274,11 @@ script = "andalus-desktop.sh"
 type = "task"
 script = "shortcuts.sh"
 [[tweak.action]]
+type = "service"
+unit = "andalus-shortcuts.service"
+state = "enabled"
+user = true
+[[tweak.action]]
 type = "task"
 script = "desktop-menu.sh"
 
@@ -617,7 +622,7 @@ script = "thunar-explorer.sh"
 [[tweak]]
 id = "windows-shortcuts"
 name = "Windows-style shortcuts"
-description = "Win+E files, Win+S search, Win+A/N/V/X panels, Win+D, Win+arrows, Ctrl+Shift+Esc, Print, Win+Alt+W/L/B for Andalus Studio."
+description = "Shift+Alt or Win+Space switches the keyboard language; Win+E files, Win+S search, Win+A/N/V/X panels, Win+D, Win+arrows, Ctrl+Shift+Esc, Print, Win+Alt+W/L/B for Andalus Studio."
 category = "desktop"
 risk = ["root", "package", "desktop"]
 notes = "Applied through KDE's shortcut service: needs the Plasma session. The bare Win tap (search) is the keyd-win-search tweak."
@@ -628,6 +633,56 @@ install = ["python-dbus"]
 type = "task"
 script = "shortcuts.sh"
 
+[[tweak]]
+id = "shortcut-guard"
+name = "Shortcuts that never die"
+description = "Alt+Tab, Win+Tab, Alt+F4 and the language keys come back by themselves when KDE stops answering them."
+category = "desktop"
+risk = ["service"]
+only_if = ["plasma6"]
+notes = "When a second KWin runs in your session and closes (some test and development tools start one), KDE takes KWin's shortcuts out of use until you log in again. A small user service notices within a second and puts them back, with your own keys. It sleeps the rest of the time (about 2 MB of memory). By hand: andalus shortcuts fix, or Troubleshoot > Keyboard and mouse."
+[[tweak.action]]
+type = "service"
+unit = "andalus-shortcuts.service"
+state = "enabled"
+user = true
+
+[[tweak]]
+id = "alt-f4-power"
+name = "Alt+F4 on the desktop: power menu"
+description = "Alt+F4 still closes the window in front; with only the desktop in front it offers Shut Down, Restart and Log Out, as on Windows."
+category = "desktop"
+risk = ["root", "package", "desktop", "file"]
+only_if = ["plasma6"]
+notes = "A small KWin script. It opens Noctalia's power menu, or Plasma's own when Noctalia is not running. Needs the Plasma session. Undo gives Alt+F4 back to KWin and keeps the script in ~/Backups."
+[[tweak.action]]
+type = "packages"
+install = ["python-dbus"]
+[[tweak.action]]
+type = "task"
+script = "alt-f4.sh"
+
+[[tweak]]
+id = "numlock-on"
+name = "Number pad always on"
+description = "NumLock is on from the login screen and after every restart; press the key to turn it off until the next start."
+category = "desktop"
+risk = ["root", "desktop", "file"]
+only_if = ["plasma6"]
+[[tweak.action]]
+type = "kconfig"
+file = "kcminputrc"
+group = "Keyboard"
+key = "NumLock"
+value = "0"
+[[tweak.action]]
+type = "file"
+path = "/etc/xdg/kcminputrc"
+source = "system/etc/xdg/kcminputrc"
+[[tweak.action]]
+type = "file"
+path = "/etc/sddm.conf.d/andalus-numlock.conf"
+source = "system/etc/sddm.conf.d/andalus-numlock.conf"
 
 [[tweak]]
 id = "keyd-win-search"

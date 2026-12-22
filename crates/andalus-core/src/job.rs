@@ -186,14 +186,22 @@ const WRITABLE: &[&str] = &[
     "/etc/skel/",
 ];
 
+/// Single files it may write outside those: NumLock at the login screen (the KDE default every
+/// account and Plasma's greeter start from, and SDDM's own setting).
+const WRITABLE_FILES: &[&str] = &["/etc/xdg/kcminputrc", "/etc/sddm.conf.d/andalus-numlock.conf"];
+
 /// A path [`RootOp::RestoreFile`] may put back: a tweak file's directory, or one of the login
 /// screen's files ([`crate::login::managed_paths`]).
 pub fn restorable_path(p: &str) -> bool {
     writable_path(p) || crate::login::managed_paths().iter().any(|m| m == p)
 }
 
-/// An absolute, normalised path inside an allow-listed directory (no `..`, no `//`, not the dir itself).
+/// An absolute, normalised path inside an allow-listed directory (no `..`, no `//`, not the dir
+/// itself), or one of the allow-listed files.
 pub fn writable_path(p: &str) -> bool {
+    if WRITABLE_FILES.contains(&p) {
+        return true;
+    }
     let path = Path::new(p);
     path.is_absolute()
         && !p.contains("//")
@@ -596,6 +604,9 @@ mod tests {
             ("/etc/passwd", "x"),
             ("/etc/keyd/../sudoers", "x"),
             ("/etc/keyd/", "x"),
+            ("/etc/xdg/kcminputrc2", "x"),
+            ("/etc/xdg/kdeglobals", "x"),
+            ("/etc/sddm.conf.d/x.conf", "x"),
             ("/usr/bin/pacman", "x"),
             ("etc/keyd/x.conf", "x"),
             ("/etc/keyd/x.conf", "../../etc/shadow"),

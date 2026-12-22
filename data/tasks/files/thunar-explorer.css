@@ -88,6 +88,14 @@
 .thunar .sidebar .view header button,
 .thunar .sidebar label.heading { font-weight: 600; }
 
+/* Thunar paints the selection itself with these two theme colours (its own renderer ignores
+   .view:selected), and a Material You accent is pale: white names on it were unreadable. A calm
+   tint of the accent keeps the text colour as it is, on dark and light themes. */
+@define-color theme_selected_bg_color mix(@view_bg_color, @accent_color, 0.30);
+@define-color theme_selected_fg_color @view_fg_color;
+@define-color theme_unfocused_selected_bg_color mix(@view_bg_color, @accent_color, 0.20);
+@define-color theme_unfocused_selected_fg_color @view_fg_color;
+
 /* the file list: flat, rows a little taller, rounded soft selection */
 .thunar .frame.standard-view,
 .thunar .frame.standard-view .view:not(.rubberband) {

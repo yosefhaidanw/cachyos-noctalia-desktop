@@ -1,0 +1,3 @@
+# Andalus: NumLock on from the login screen on (tweak numlock-on). An account's own setting wins.
+[Keyboard]
+NumLock=0

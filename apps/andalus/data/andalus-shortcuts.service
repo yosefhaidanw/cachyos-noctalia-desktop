@@ -1,0 +1,16 @@
+# Keeps KDE's global shortcuts (Alt+Tab, Win+Tab, Alt+F4, keyboard layout) alive: a second KWin that
+# closes on this session takes them out of use. Enabled by Andalus Center's "Shortcuts that never die".
+[Unit]
+Description=Andalus shortcut guard
+Documentation=https://github.com/yosefhaidanw/cachyos-noctalia-desktop
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Slice=session.slice
+ExecStart=/usr/bin/andalus shortcuts guard
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

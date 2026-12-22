@@ -1,5 +1,6 @@
 #!/bin/bash
-# Keyboard, mouse and touchpad: what is connected, the keyboard layouts and the input method.
+# Keyboard, mouse and touchpad: what is connected, the keyboard layouts and the input method;
+# KDE's global shortcuts (Alt+Tab, …) when they stop answering.
 . "$(dirname "$0")/lib.sh"
 
 case "${1:-check}" in
@@ -22,7 +23,17 @@ case "${1:-check}" in
         [ -z "$l" ] && have localectl && l=$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: //p')
         if [ -n "$l" ]; then say ok input_layouts "$l"; else say info input_layout_default; fi
         case "$l/${XDG_CURRENT_DESKTOP:-}" in *,*/*KDE*) say info input_switch_key ;; esac
+        if have andalus && case "${XDG_CURRENT_DESKTOP:-}" in *KDE*) true ;; *) false ;; esac; then
+            echo "\$ andalus shortcuts check"
+            if out=$(andalus shortcuts check 2>&1); then say ok input_shortcuts_ok
+            else case "$out" in *"out of use"*) say fail input_shortcuts_dead ;; esac; fi
+            echo "$out"
+            offer fix-shortcuts
+        fi
         for im in fcitx5 ibus-daemon; do running "$im" && fact ts_input_method "$im"; done
+        ;;
+    fix-shortcuts)
+        if run andalus shortcuts fix; then say done input_shortcuts_fixed; else say fail input_shortcuts_dead; exit 1; fi
         ;;
     *) exit 2 ;;
 esac

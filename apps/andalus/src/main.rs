@@ -15,8 +15,11 @@
 //!   andalus look show <group|preset>       one group's options, or what a preset picks
 //!   andalus look plan <preset|option>      what choosing it would change (dry run)
 //!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
+//!   andalus shortcuts [check|fix]          do KDE's global shortcuts answer; put dead ones back in use
 //!   andalus look export <file|->           save the look in effect now (one option per group) as TOML
 //!   andalus look import <file> [--plan] [--yes]  apply a saved look (--plan: only show what changes)
+mod shortcuts;
+
 use andalus_core::apply;
 use andalus_core::catalog::Catalog;
 use andalus_core::job;
@@ -491,6 +494,7 @@ fn main() -> ExitCode {
         Some("history") => history(),
         Some("undo") => undo_cmd(rest),
         Some("look") => look_cmd(rest),
+        Some("shortcuts") => shortcuts::cmd(rest),
         Some("profile") if rest.first().map(String::as_str) == Some("export") => export(),
         _ => {
             println!("{}", help());

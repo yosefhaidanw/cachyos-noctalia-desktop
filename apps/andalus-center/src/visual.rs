@@ -262,6 +262,14 @@ fn picture(t: &Tweak) -> Option<gtk::Widget> {
             v.upcast()
         }
         "keyd-win-search" => keys(&["Win"]),
+        "shortcut-guard" => {
+            let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
+            v.append(&keys(&["Alt", "Tab"]));
+            v.append(&keys(&["Win", "Tab"]));
+            v.upcast()
+        }
+        "alt-f4-power" => keys(&["Alt", "F4"]),
+        "numlock-on" => keys(&["1", "2", "3"]),
         // the dark variant's light icons, on dark
         "win11-icons" => {
             let w = win11_icons();

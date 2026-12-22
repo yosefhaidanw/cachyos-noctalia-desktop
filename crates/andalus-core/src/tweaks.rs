@@ -1255,7 +1255,46 @@ impl Action {
     }
 }
 
+/// When a change can be seen, from soonest to latest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TakesEffect {
+    Now,
+    /// new windows have it; an app that was open takes it when it is opened again
+    Reopen,
+    /// after logging out and in (the login screen itself, group membership, session services)
+    Login,
+    Restart,
+}
+
+impl Action {
+    fn takes_effect(&self) -> TakesEffect {
+        use TakesEffect::*;
+        let gtk = |p: &str| p.contains("/gtk-3.0/") || p.contains("/gtk-4.0/");
+        match self {
+            Action::Drivers | Action::Plymouth { .. } => Restart,
+            Action::File { path, .. } if path.starts_with("/etc/modprobe.d/") || path.starts_with("/etc/modules-load.d/") => Restart,
+            Action::GroupAdd { .. } | Action::LoginScreen { .. } => Login,
+            Action::File { path, .. } if path.starts_with("/etc/environment.d/") => Login,
+            Action::Kconfig { file, .. } | Action::KconfigUnset { file, .. } if file == "ksplashrc" => Login,
+            // the desktop's own shell and its launchers (their notes say the same)
+            Action::Task { script } if script == "noctalia.sh" => Login,
+            Action::Task { script } if ["gtk-theme.sh", "gtk-buttons-height.sh", "window-buttons.sh", "thunar-explorer.sh", "brave-user.sh", "dotfiles.sh"].contains(&script.as_str()) => Reopen,
+            Action::Kconfig { file, key, .. } | Action::KconfigUnset { file, key, .. } if key == "widgetStyle" || ["darklyrc", "konsolerc", "Kvantum/kvantum.kvconfig"].contains(&file.as_str()) => Reopen,
+            Action::Theme { kind, .. } if kind == "cursor" || kind == "icons" => Reopen,
+            Action::Font { .. } | Action::Gsettings { .. } => Reopen,
+            Action::Keyfile { path, .. } if gtk(path) || path.contains("/ghostty/") => Reopen,
+            Action::Template { path, .. } if gtk(path) || path.contains("/fontconfig/") => Reopen,
+            _ => Now,
+        }
+    }
+}
+
 impl Tweak {
+    /// When all of it can be seen.
+    pub fn takes_effect(&self) -> TakesEffect {
+        self.actions.iter().map(Action::takes_effect).max().unwrap_or(TakesEffect::Now)
+    }
+
     /// Applies here? (`when_installed` packages present now or in `incoming`)
     pub fn applicable(&self, sys: &System, incoming: &std::collections::BTreeSet<String>) -> bool {
         self.when_installed.iter().all(|p| sys.installed(p) || incoming.contains(p))
@@ -1477,6 +1516,23 @@ mod tests {
             assert!(!bundle.includes_in(get(id), &t), "andalus-desktop should not include {id}");
         }
         assert!(bundle.included.contains(&"look-icons-andalus".to_string()) && bundle.included.contains(&"kde-desktop-basics".to_string()));
+    }
+
+    #[test]
+    fn when_a_change_shows() {
+        use TakesEffect::*;
+        let t = load().expect("tweaks load");
+        let when = |id: &str| t.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("tweak {id}")).takes_effect();
+        for id in ["look-effects-off", "look-minimize-magiclamp", "look-switcher-grid", "look-klassy-circles", "shortcut-guard", "alt-f4-power", "windows-shortcuts", "numlock-on"] {
+            assert_eq!(when(id), Now, "{id}");
+        }
+        for id in ["look-style-breeze", "look-font-inter", "look-gtk-adw-dark", "look-cursor-breeze", "thunar-explorer", "look-arabic-amiri"] {
+            assert_eq!(when(id), Reopen, "{id}");
+        }
+        for id in ["look-login-match", "look-splash-none", "gamemode-group", "noctalia-shell", "andalus-desktop"] {
+            assert_eq!(when(id), Login, "{id}");
+        }
+        assert_eq!(when("look-boot-bgrt"), Restart);
     }
 
     #[test]

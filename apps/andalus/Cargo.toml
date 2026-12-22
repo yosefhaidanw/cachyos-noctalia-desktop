@@ -1,6 +1,6 @@
 [package]
 name = "andalus"
-version = "0.7.11"
+version = "0.7.12"
 edition = "2021"
 description = "Andalus Center command line: catalog, system, tweaks, plan (dry-run)"
 license = "MIT"
@@ -8,3 +8,4 @@ license = "MIT"
 [dependencies]
 andalus-core = { path = "../../crates/andalus-core" }
 serde_json = "1"
+gio = "0.21"

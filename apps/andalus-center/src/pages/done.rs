@@ -362,6 +362,34 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             rb.add_prefix(&i);
             g.add(&rb);
         }
+        // settings that do not show everywhere at once: say which, and what makes them show
+        if let (Some(ctx), false) = (&ctx, s.simulated) {
+            use andalus_core::tweaks::TakesEffect::{Login, Reopen, Restart};
+            for (when, title, text, icon) in [
+                (Reopen, "done.reopen", "done.reopen_d", "studio-view-refresh-symbolic"),
+                (Login, "done.login", "done.login_d", "studio-system-log-out-symbolic"),
+                (Restart, "done.restart", "done.restart_d", "studio-system-reboot-symbolic"),
+            ] {
+                let names: Vec<&str> = report
+                    .settings
+                    .iter()
+                    .filter(|x| x.2 == Mark::Done)
+                    .filter(|x| x.0.as_deref().and_then(|id| ctx.tweak(id)).is_some_and(|t| t.takes_effect() == when))
+                    .map(|x| x.1.as_str())
+                    .collect();
+                if names.is_empty() {
+                    continue;
+                }
+                let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
+                let shown = names.iter().take(3).copied().collect::<Vec<_>>().join(sep);
+                let more = if names.len() > 3 { format!("{shown} +{}", names.len() - 3) } else { shown };
+                let row = widgets::action_row(tr(title), &format!("{}\n{more}", tr(text)));
+                row.set_subtitle_lines(3);
+                row.set_tooltip_text(Some(&names.join(sep)));
+                row.add_prefix(&widgets::sym(icon));
+                g.add(&row);
+            }
+        }
         if !s.undo && !s.simulated && !wizard {
             let u = widgets::action_row(tr("a6.undo"), tr("a6.undo_d"));
             u.add_prefix(&widgets::sym("studio-edit-undo-symbolic"));

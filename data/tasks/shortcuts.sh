@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Windows-style global shortcuts: Win+E files, Win+S search, Win+A control center, Win+V clipboard,
 # Win+X power menu, Win+D minimise all, Win+arrows tiling, Win+Tab overview, Ctrl+Shift+Esc Mission
-# Center, Print / Win+Shift+S screenshots, Alt+Space / Win+R KRunner, Win+Space keyboard layout,
+# Center, Print / Win+Shift+S screenshots, Alt+Space / Win+R KRunner, Win+Space and Alt+Shift keyboard layout,
 # Win+Alt+W / L / B Andalus Studio (wallpapers, layouts, taskbars).
 # The table is scripts/apply-shortcuts.py (applied through KDE's kglobalaccel D-Bus API, so it needs
 # the Plasma session and python-dbus). The check reads ~/.config/kglobalshortcutsrc.
@@ -13,7 +13,8 @@ have python3 || { [ "$CHECK" = 1 ] && cannot "python3 is missing"; echo "python3
 
 if [ "$CHECK" = 1 ]; then
   python3 -I - "$PY" "$CFG/kglobalshortcutsrc" "$DATA_HOME" "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" <<'PY'
-import ast, os, sys, re
+import os, sys, re
+sys.dont_write_bytecode = True
 src, rc, data_home, data_dirs = sys.argv[1:5]
 
 def launcher_default(comp):
@@ -38,13 +39,11 @@ def launcher_default(comp):
         return None
     return None
 
-# the SHORTCUTS literal of apply-shortcuts.py, read without importing it (no dbus needed)
-table = None
-for node in ast.parse(open(src).read()).body:
-    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "SHORTCUTS" for t in node.targets):
-        table = ast.literal_eval(node.value)
-if table is None:
-    sys.exit(2)
+# the table of apply-shortcuts.py (it imports dbus only when it applies)
+import importlib.util
+spec = importlib.util.spec_from_file_location("apply_shortcuts", src)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
 groups, cur = {}, None
 try:
     lines = open(rc, encoding="utf-8").read().splitlines()
@@ -57,6 +56,7 @@ for l in lines:
     elif cur is not None and "=" in l:
         k, v = l.split("=", 1)
         cur[k] = v
+table = mod.effective(groups)
 need = 0
 for comp, action, friendly, keys in table:
     # desktop-file components live in [services][<file>] with only the active keys;
@@ -76,10 +76,6 @@ for comp, action, friendly, keys in table:
         print(f"  would change: {comp} / {action}: {', '.join(have) or 'none'} -> {', '.join(keys) or 'none'}", file=sys.stderr)
         need += 1
 # keys this table gives out that another action still holds (KDE would fire only one of them)
-import importlib.util
-spec = importlib.util.spec_from_file_location("apply_shortcuts", src)
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
 for comp, action, _c, _f, keep, clash in mod.conflicts(mod.read_rc(rc), table):
     print(f"  would free: {comp} / {action}: {', '.join(clash)} (also used by Andalus)", file=sys.stderr)
     need += 1

@@ -33,7 +33,7 @@ const GROUPS: &[(&str, &str)] = &[
 /// "Hardware & drivers" and the keyboard settings leave the long desktop list.
 fn group_of(t: &Tweak) -> &str {
     match (t.id.as_str(), t.category.as_str()) {
-        ("windows-shortcuts" | "keyd-win-search", _) => "input",
+        ("windows-shortcuts" | "keyd-win-search" | "shortcut-guard" | "alt-f4-power" | "numlock-on", _) => "input",
         (_, "devices" | "drivers") => "hardware",
         (_, c) => c,
     }

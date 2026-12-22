@@ -74,9 +74,16 @@ fn details(s: &TState, t: &Tweak) -> (gtk::Button, gtk::Revealer) {
         _ => vec![],
     };
     let notes = t.notes_in(lang);
-    if !found.is_empty() || !notes.is_empty() {
+    use andalus_core::tweaks::TakesEffect;
+    let when = match t.takes_effect() {
+        TakesEffect::Now => None,
+        TakesEffect::Reopen => Some(tr("tw.when_reopen")),
+        TakesEffect::Login => Some(tr("tw.when_login")),
+        TakesEffect::Restart => Some(tr("tw.when_restart")),
+    };
+    if !found.is_empty() || !notes.is_empty() || when.is_some() {
         d.append(&label(tr("tw6.notes"), &["tw-details-head"]));
-        for x in found.iter().map(String::as_str).chain((!notes.is_empty()).then_some(notes)) {
+        for x in when.into_iter().chain(found.iter().map(String::as_str)).chain((!notes.is_empty()).then_some(notes)) {
             d.append(&label(x, &["tw-details-text"]));
         }
     }

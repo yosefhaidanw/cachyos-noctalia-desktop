@@ -6,7 +6,7 @@
 # One of them only:             makepkg -s, then: sudo pacman -U andalus-center-*.pkg.tar.zst
 pkgbase=andalus
 pkgname=(andalus-center andalus-studio)
-pkgver=0.7.11
+pkgver=0.7.12
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
@@ -83,6 +83,7 @@ package_andalus-center() {
   cd "$pkgbase"
   install -Dm755 target/release/andalus "$pkgdir/usr/bin/andalus"
   install -Dm755 target/release/andalus-center "$pkgdir/usr/bin/andalus-center"
+  install -Dm644 apps/andalus/data/andalus-shortcuts.service "$pkgdir/usr/lib/systemd/user/andalus-shortcuts.service"
   install -Dm644 apps/andalus-center/data/org.andalus.Center.desktop "$pkgdir/usr/share/applications/org.andalus.Center.desktop"
   _icons andalus-center
   install -Dm755 target/release/andalus-helper "$pkgdir/usr/lib/andalus/andalus-helper"
@@ -95,6 +96,8 @@ package_andalus-center() {
   rm -f "$d/catalog/validate.py"
   # files that tweaks install (sources are relative to /usr/share/andalus)
   install -Dm644 system/etc/keyd/default.conf "$d/system/etc/keyd/default.conf"
+  install -Dm644 system/etc/xdg/kcminputrc "$d/system/etc/xdg/kcminputrc"
+  install -Dm644 system/etc/sddm.conf.d/andalus-numlock.conf "$d/system/etc/sddm.conf.d/andalus-numlock.conf"
   install -Dm644 system/etc/modules-load.d/i2c-dev.conf "$d/system/etc/modules-load.d/i2c-dev.conf"
   install -Dm644 brave/policies/andalus-brave.json "$d/brave/policies/andalus-brave.json"
   # what the desktop tasks (tasks/*.sh, run as the user with ANDALUS_FILES=/usr/share/andalus) read:
