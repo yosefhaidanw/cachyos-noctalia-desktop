@@ -34,6 +34,14 @@
   and KDE silently falls back to *another* app (folders opened in Filelight). Re-run
   `set-default-apps.sh` after any removal and check with `xdg-mime query default inode/directory`.
 - Launchers that call `konsole -e` break after Konsole is removed → use `ghostty -e`.
+- Ghostty opens a "Configuration errors" window (Reload does not help) when its config names a theme
+  file that does not exist yet: `theme = noctalia` is written by Noctalia only on its first colour
+  change. `dotfiles.sh` puts a neutral copy there first, and the Center's AUR window runs Ghostty with
+  `--config-default-files=false` (Konsole first, when it is still installed).
+- The AUR window: the script writes its shell's pid, then paru's exit code. A pid that is gone with no
+  exit code is a closed window (some terminals hand the window to a running instance and exit at
+  once, so the terminal's own process says nothing): the Center asks "Try again / Skip" instead of
+  waiting forever.
 - `xdg-mime` prints `qtpaths: command not found` on Plasma 6 — harmless.
 
 ## Process / safety

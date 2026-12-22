@@ -246,8 +246,12 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
             failures += 1;
         }
     }
-    for (id, name, url) in &w.webapps {
-        match apply::install_webapp(&w.run, id, name, url) {
+    for (id, name, url, icon) in &w.webapps {
+        if andalus_core::plan::webapp_by_policy(url) {
+            println!("\nweb app {name}: Brave installs it (its policy) the first time it starts");
+            continue;
+        }
+        match apply::install_webapp(&w.run, id, name, url, icon.as_deref()) {
             Ok(p) => println!("\nweb app {name}: {}", p.display()),
             Err(e) => {
                 println!("\nweb app {name}: ✗ {e}");

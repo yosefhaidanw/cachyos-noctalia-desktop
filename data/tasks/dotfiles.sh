@@ -22,6 +22,13 @@ for s in "$S"/Scripts/*.sh; do launchers+=("$(basename "$s" .sh)"); done
 
 [ "$CHECK" = 1 ] || echo "Andalus app configs:"
 for rel in "${plain[@]}"; do sync_file "$S/$rel" "$(dest "$rel")" 644 render; done
+# Ghostty's config names the Noctalia theme, which Noctalia writes on its first colour change:
+# until then this neutral copy keeps Ghostty from opening its "configuration errors" window
+gt="$CFG/ghostty/themes/noctalia"
+if [ ! -e "$gt" ]; then
+  if [ "$CHECK" = 1 ]; then differ "Ghostty theme (until Noctalia writes its own)"
+  else mkdir -p "${gt%/*}" && cp "$S/.config/ghostty/themes/noctalia" "$gt"; fi
+fi
 # Thunar custom actions: Andalus' actions are in the file; actions added later (by the user, or the
 # "Copy as path" of thunar-explorer.sh) stay
 uca_src="$S/.config/Thunar/uca.xml"; uca="$CFG/Thunar/uca.xml"

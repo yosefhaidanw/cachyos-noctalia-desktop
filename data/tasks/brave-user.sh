@@ -69,7 +69,8 @@ if [ "$CHECK" = 1 ]; then
   finish
 fi
 
-if pgrep -x brave >/dev/null; then echo "Close Brave first." >&2; exit 1; fi
+# 75 (EX_TEMPFAIL): Andalus Center asks the person to close Brave and runs this again
+if pgrep -x brave >/dev/null; then echo "Close Brave first." >&2; exit 75; fi
 mkdir -p "$prof/External Extensions"
 for id in "${EXT[@]}"; do printf '%s\n' "$EXT_JSON" > "$prof/External Extensions/$id.json"; done
 if [ -f "$pref" ]; then

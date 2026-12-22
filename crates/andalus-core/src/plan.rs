@@ -160,6 +160,15 @@ pub fn webapp_installed(url: &str) -> bool {
     })
 }
 
+/// Does a Brave policy install this web app (`WebAppInstallForceList`, brave-debloat): Brave makes
+/// its own launcher the first time it starts, so a second launcher would only be a duplicate.
+pub fn webapp_by_policy(url: &str) -> bool {
+    let host = url.split("://").nth(1).unwrap_or(url).split('/').next().unwrap_or(url);
+    std::fs::read_dir("/etc/brave/policies/managed")
+        .map(|rd| rd.flatten().any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains("WebAppInstallForceList") && t.contains(host))))
+        .unwrap_or(false)
+}
+
 /// Which variant of an app is installed, if any.
 pub fn installed_via(app: &App, sys: &System) -> Option<&'static str> {
     let p = &app.packages;

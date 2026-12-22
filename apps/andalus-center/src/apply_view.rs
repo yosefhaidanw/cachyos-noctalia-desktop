@@ -123,6 +123,14 @@ pub struct ApplyView {
     log: gtk::TextBuffer,
     logview: gtk::TextView,
     skip: gtk::Button,
+    /// the run's question (try again / skip) and where the answer goes
+    ask_box: gtk::Box,
+    ask_title: gtk::Label,
+    ask_body: gtk::Label,
+    ask_tx: Rc<RefCell<Option<async_channel::Sender<bool>>>>,
+    asking: Rc<Cell<bool>>,
+    /// how long each finished step took, seconds (the estimates of the rest follow the pace)
+    kdur: RefCell<HashMap<String, u64>>,
     counts: Cell<(usize, usize, usize)>,
     pub finished: Cell<bool>,
     cancel: Arc<AtomicBool>,
@@ -403,6 +411,36 @@ impl ApplyView {
         skip.set_tooltip_text(Some(tr("apply.stop_waiting_tip")));
         foot.append(&skip);
         card.append(&foot);
+        let ask_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        ask_box.add_css_class("apply-ask");
+        ask_box.set_visible(false);
+        let ask_title = widgets::label("", &["callout-title"]);
+        let ask_body = widgets::label("", &["callout-text"]);
+        ask_body.set_wrap(true);
+        ask_box.append(&ask_title);
+        ask_box.append(&ask_body);
+        let ask_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        ask_row.set_halign(gtk::Align::End);
+        ask_row.set_margin_top(4);
+        let ask_skip = gtk::Button::with_label(tr("ap.ask_skip"));
+        let ask_retry = gtk::Button::with_label(tr("ap.ask_retry"));
+        ask_retry.add_css_class("suggested-action");
+        ask_row.append(&ask_skip);
+        ask_row.append(&ask_retry);
+        ask_box.append(&ask_row);
+        card.append(&ask_box);
+        let ask_tx: Rc<RefCell<Option<async_channel::Sender<bool>>>> = Rc::new(RefCell::new(None));
+        let asking = Rc::new(Cell::new(false));
+        for (b, again) in [(&ask_retry, true), (&ask_skip, false)] {
+            let (tx, bx, asking) = (ask_tx.clone(), ask_box.clone(), asking.clone());
+            b.connect_clicked(move |_| {
+                if let Some(t) = tx.borrow().as_ref() {
+                    let _ = t.send_blocking(again);
+                }
+                asking.set(false);
+                bx.set_visible(false);
+            });
+        }
         let attention = gtk::Box::new(gtk::Orientation::Vertical, 6);
         attention.set_visible(false);
         card.append(&attention);
@@ -461,6 +499,12 @@ impl ApplyView {
             log,
             logview,
             skip,
+            ask_box,
+            ask_title,
+            ask_body,
+            ask_tx,
+            asking,
+            kdur: RefCell::new(HashMap::new()),
             counts: Cell::new((0, 0, 0)),
             finished: Cell::new(false),
             cancel,
@@ -644,9 +688,11 @@ impl ApplyView {
         });
         self.ticker.replace(Some(id));
         let (tx, rx) = async_channel::unbounded::<Msg>();
+        let (atx, arx) = async_channel::unbounded::<bool>();
+        self.ask_tx.replace(Some(atx));
         let cancel = self.cancel.clone();
         let fake = st.fake;
-        std::thread::spawn(move || runner::run(task, tx, cancel, fake));
+        std::thread::spawn(move || runner::run(task, tx, arx, cancel, fake));
         let me = self.clone();
         let st2 = st.clone();
         st.spawn(async move {
@@ -826,6 +872,10 @@ impl ApplyView {
         let prev = self.kstate.borrow_mut().insert(key.to_string(), state);
         if state == StepState::Running {
             self.kstart.borrow_mut().insert(key.to_string(), Instant::now());
+        } else if prev == Some(StepState::Running) {
+            if let Some(t) = self.kstart.borrow().get(key) {
+                self.kdur.borrow_mut().insert(key.to_string(), t.elapsed().as_secs());
+            }
         }
         {
             let rows = self.rows.borrow();
@@ -967,15 +1017,25 @@ impl ApplyView {
 
     /// Seconds still to go, roughly: the estimates of the steps not finished (the running one
     /// less the time it has had already, but never below a few seconds).
+    /// The estimates follow the pace of the finished steps: a fast connection makes the rest
+    /// shorter too (the AUR window is left out: it waits for the person).
     fn remaining(&self) -> u64 {
         let (ks, start) = (self.kstate.borrow(), self.kstart.borrow());
-        self.info
-            .borrow()
-            .values()
+        let info = self.info.borrow();
+        let (mut est, mut took) = (0u64, 0u64);
+        for (k, d) in self.kdur.borrow().iter() {
+            if let Some(i) = info.get(k).filter(|i| i.estimate >= 20 && i.phase != Phase::Aur) {
+                est += i.estimate as u64;
+                took += d;
+            }
+        }
+        let pace = if est >= 60 { (took as f64 / est as f64).clamp(0.3, 1.5) } else { 1.0 };
+        let scaled = |i: &StepInfo| if i.phase == Phase::Aur { i.estimate as u64 } else { (i.estimate as f64 * pace) as u64 };
+        info.values()
             .map(|i| match ks.get(&i.key) {
-                None => i.estimate as u64,
+                None => scaled(i),
                 Some(StepState::Running) => {
-                    let est = i.estimate as u64;
+                    let est = scaled(i);
                     let had = start.get(&i.key).map_or(0, |t| t.elapsed().as_secs());
                     est.saturating_sub(had).max(est / 6).max(5)
                 }
@@ -991,7 +1051,9 @@ impl ApplyView {
         }
         let el = clock(t0.elapsed().as_secs());
         let left = self.remaining();
-        let rest = if self.waiting.get() {
+        let rest = if self.asking.get() {
+            tr("ap.left_ask").to_string()
+        } else if self.waiting.get() {
             tr("ap.left_you").to_string()
         } else if left < 60 {
             tr("ap.left_soon").to_string()
@@ -1064,6 +1126,17 @@ impl ApplyView {
                 self.skip.set_visible(on);
                 self.skip.set_sensitive(true);
                 self.refresh();
+            }
+            Msg::Ask { title, body } => {
+                self.append_log(&format!("? {title}"));
+                self.ask_title.set_label(&title);
+                self.ask_body.set_label(&body);
+                self.asking.set(true);
+                self.ask_box.set_visible(true);
+                self.tick();
+                if let Some(w) = self.widget.root().and_downcast::<gtk::Window>() {
+                    w.present();
+                }
             }
             Msg::Finished { failures } => self.finish(st, failures),
         }

@@ -53,7 +53,8 @@ pub struct Work {
     pub job: Job,
     pub aur: Vec<String>,
     pub user: Vec<UserStep>,
-    pub webapps: Vec<(String, String, String)>,
+    /// (id, name, url, icon)
+    pub webapps: Vec<(String, String, String, Option<String>)>,
     /// removals that wait for an AUR build or a web app (a second root step, [`late_job`])
     pub late: Vec<LateRemoval>,
     /// things that could not be turned into ops (shown, not done)
@@ -113,7 +114,8 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     w.aur = plan.aur.clone();
     for (id, url) in &plan.webapps {
         let name = cat.app(id).map(|a| a.name.clone()).unwrap_or_else(|| id.clone());
-        w.webapps.push((id.clone(), name, url.clone()));
+        let icon = cat.app(id).map(|a| a.icon.clone()).filter(|i| !i.is_empty());
+        w.webapps.push((id.clone(), name, url.clone(), icon));
     }
     // the login screen copies the desktop's look: this run's own picks count (they are set by the
     // user steps, after the root part)
@@ -515,15 +517,24 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             let p = data::dir().join("tasks").join(script);
             let body = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
             journal(&Entry { run: run.into(), time: now(), kind: "task".into(), key: script.clone(), before: None });
-            let st = Command::new("bash")
+            // stderr is kept for the error (and passed on): "failed (exit status: 1)" alone says nothing
+            let out = Command::new("bash")
                 .arg(&p)
                 .env("ANDALUS_FILES", data::files_root())
                 .env("ANDALUS_DATA", data::dir())
                 .stdin(Stdio::null())
-                .status()
+                .stderr(Stdio::piped())
+                .output()
                 .map_err(|e| format!("bash: {e}"))?;
-            if !st.success() {
-                return Err(format!("{script} failed ({st})"));
+            let err = String::from_utf8_lossy(&out.stderr);
+            eprint!("{err}");
+            let tail: Vec<&str> = err.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+            let tail = tail[tail.len().saturating_sub(4)..].join(" · ");
+            if out.status.code() == Some(BUSY_CODE) {
+                return Err(format!("{BUSY}{tail}"));
+            }
+            if !out.status.success() {
+                return Err(if tail.is_empty() { format!("{script} failed ({})", out.status) } else { format!("{script} failed ({}): {tail}", out.status) });
             }
             let m = crate::tweaks::task_marker(script);
             if let Some(d) = m.parent() {
@@ -726,7 +737,20 @@ pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
 }
 
 /// A Brave web-app launcher in ~/.local/share/applications.
-pub fn install_webapp(run: &str, id: &str, name: &str, url: &str) -> Result<PathBuf> {
+/// A task's exit code for "an app must be closed first" (EX_TEMPFAIL): the caller may ask and retry.
+pub const BUSY_CODE: i32 = 75;
+/// The start of `run_user_step`'s error for such a task; the task's message follows.
+pub const BUSY: &str = "busy: ";
+
+/// The window class Brave gives `--app=<url>` windows (`brave-<host>__<path>-Default`), so the
+/// taskbar ties the window to its launcher; None for URLs with a path.
+fn brave_app_class(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    path.is_empty().then(|| format!("brave-{host}__-Default"))
+}
+
+pub fn install_webapp(run: &str, id: &str, name: &str, url: &str, icon: Option<&str>) -> Result<PathBuf> {
     if !url.starts_with("https://") || url.contains(char::is_whitespace) || url.contains(['"', '\'', '`', '$', '\\', '%']) {
         return Err(format!("refusing web app URL {url:?}"));
     }
@@ -734,9 +758,10 @@ pub fn install_webapp(run: &str, id: &str, name: &str, url: &str) -> Result<Path
         return Err(format!("refusing web app id/name {id:?}"));
     }
     let p = data::home().join(format!(".local/share/applications/andalus-webapp-{id}.desktop"));
-    let body = format!(
-        "[Desktop Entry]\nType=Application\nName={name}\nComment=Web app ({url})\nExec=brave --app={url}\nIcon=web-browser\nCategories=Network;\nStartupWMClass=andalus-webapp-{id}\n"
-    );
+    // the app's own icon (the generic web-browser one is Edge's logo in some icon themes)
+    let icon = icon.filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))).unwrap_or("web-browser");
+    let class = brave_app_class(url).unwrap_or_else(|| format!("andalus-webapp-{id}"));
+    let body = format!("[Desktop Entry]\nType=Application\nName={name}\nComment=Web app ({url})\nExec=brave --app={url}\nIcon={icon}\nCategories=Network;\nStartupWMClass={class}\n");
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }

@@ -61,6 +61,9 @@ pub enum Msg {
     Log(String),
     /// waiting for the terminal that runs paru (the UI offers "Stop waiting")
     Waiting(bool),
+    /// the run waits for a choice: try again (true) or skip (false), sent back on the run's reply
+    /// channel (the AUR window was closed or failed, Brave is open…)
+    Ask { title: String, body: String },
     Finished { failures: usize },
 }
 
@@ -90,8 +93,15 @@ pub fn fake_mode() -> Option<Fake> {
     }
 }
 
-/// A rough build time for an AUR package, seconds (low, high): repackaged binaries are quick,
-/// a few well-known source builds take minutes.
+/// How much longer a build takes here than on an 8-thread PC (0.5 to 2).
+fn build_scale() -> f32 {
+    let n = std::thread::available_parallelism().map_or(4, |n| n.get()) as f32;
+    (8.0 / n).clamp(0.5, 2.0)
+}
+
+/// A rough build time for an AUR package, seconds (low, high): repackaged binaries, themes, fonts,
+/// QML applets and Python packages take seconds; a few well-known source builds take minutes
+/// (scaled by the CPU's threads).
 pub fn aur_estimate(pkg: &str) -> (u32, u32) {
     const HEAVY: &[(&str, u32, u32)] = &[
         ("pcsx2", 900, 2400),
@@ -109,20 +119,35 @@ pub fn aur_estimate(pkg: &str) -> (u32, u32) {
     ];
     const PREBUILT: &[&str] = &[
         "google-chrome", "spotify", "zoom", "wps-office", "jetbrains-toolbox", "masterpdfeditor", "plex-desktop",
-        "bitwig-studio", "game-devices-udev", "ttf-amiri", "papirus-folders", "zapzap", "quickemu",
+        "bitwig-studio", "game-devices-udev", "ttf-amiri", "papirus-folders", "zapzap", "quickemu", "kde-material-you-colors",
     ];
+    // packaged files, no compiler: themes, icons, cursors, fonts, QML applets, Python
+    const QUICK_PREFIX: &[&str] = &["plasma6-applets-", "plasma6-wallpapers-", "plasma6-themes-", "python-", "ttf-", "otf-", "kvantum-theme-"];
+    const QUICK_SUFFIX: &[&str] = &["-icon-theme", "-icon-theme-git", "-icons", "-icons-git", "-cursor-theme", "-cursors", "-gtk-theme", "-theme", "-theme-git", "-fonts"];
+    let scale = |(lo, hi): (u32, u32)| ((lo as f32 * build_scale()) as u32, (hi as f32 * build_scale()) as u32);
     if let Some((_, lo, hi)) = HEAVY.iter().find(|(n, _, _)| *n == pkg) {
-        return (*lo, *hi);
+        return scale((*lo, *hi));
     }
     if pkg.ends_with("-bin") || pkg.ends_with("-appimage") || PREBUILT.contains(&pkg) {
         return (20, 90);
     }
-    (120, 600)
+    if QUICK_PREFIX.iter().any(|p| pkg.starts_with(p)) || QUICK_SUFFIX.iter().any(|x| pkg.ends_with(x)) {
+        return (15, 60);
+    }
+    scale((90, 420))
 }
 
 /// The whole AUR step (low, high), seconds, with time for the questions in the terminal.
 pub fn aur_total(pkgs: &[String]) -> (u32, u32) {
-    pkgs.iter().map(|p| aur_estimate(p)).fold((60, 120), |(a, b), (l, h)| (a + l, b + h))
+    pkgs.iter().map(|p| aur_estimate(p)).fold((45, 120), |(a, b), (l, h)| (a + l, b + h))
+}
+
+/// User tasks that only download files nothing else reads (the wallpapers): started right after
+/// the root job and run alongside the AUR window and the other settings.
+pub const BACKGROUND_TASKS: &[&str] = &["wallpapers.sh"];
+
+fn background_task(s: &apply::UserStep) -> bool {
+    matches!(&s.action, andalus_core::tweaks::Action::Task { script } if BACKGROUND_TASKS.contains(&script.as_str()))
 }
 
 fn root_step(i: usize, op: &RootOp, names: &TweakNames, owner: Option<&String>) -> StepInfo {
@@ -192,7 +217,7 @@ impl Task {
                         tweak: None,
                     });
                 }
-                for (id, name, url) in &work.webapps {
+                for (id, name, url, _) in &work.webapps {
                     v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Web, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2, tweak: None });
                 }
                 if !work.late.is_empty() {
@@ -201,7 +226,13 @@ impl Task {
                 }
                 for (i, s) in work.user.iter().enumerate() {
                     let (name, desktop) = names.get(&s.tweak).cloned().unwrap_or_else(|| (s.tweak.clone(), false));
-                    let estimate = if matches!(s.action, andalus_core::tweaks::Action::Task { .. }) { 20 } else { 1 };
+                    let estimate = if background_task(s) {
+                        30
+                    } else if matches!(s.action, andalus_core::tweaks::Action::Task { .. }) {
+                        20
+                    } else {
+                        1
+                    };
                     v.push(StepInfo {
                         key: format!("user:{i}"),
                         phase: if desktop { Phase::Desktop } else { Phase::Settings },
@@ -233,6 +264,14 @@ impl Task {
 }
 
 type Tx = async_channel::Sender<Msg>;
+/// the answers to `Msg::Ask`: true = try again
+pub type Answers = async_channel::Receiver<bool>;
+
+/// Ask the person (the run waits): try again or skip. A closed window answers "skip".
+fn ask(tx: &Tx, answers: &Answers, title: String, body: String) -> bool {
+    send(tx, Msg::Ask { title, body });
+    answers.recv_blocking().unwrap_or(false)
+}
 
 fn send(tx: &Tx, m: Msg) {
     let _ = tx.send_blocking(m);
@@ -243,9 +282,9 @@ fn step(tx: &Tx, key: &str, state: StepState, detail: Option<String>) {
 }
 
 /// Run the task on the current (worker) thread.
-pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
+pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
     if let Some(f) = fake {
-        return simulate(&task, &tx, &cancel, f);
+        return simulate(&task, &tx, &answers, &cancel, f);
     }
     let mut failures = 0;
     let job = task.job().clone();
@@ -261,23 +300,60 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
     }
     match task {
         Task::Apply { work, plan, profile, setup, .. } => {
+            // the wallpaper download runs alongside everything that follows
+            let bg: Vec<(usize, std::thread::JoinHandle<Result<(), String>>)> = work
+                .user
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| background_task(s))
+                .map(|(i, s)| {
+                    step(&tx, &format!("user:{i}"), StepState::Running, None);
+                    send(&tx, Msg::Log(format!("$ {} (in the background)", s.action.describe())));
+                    let (run, s) = (work.run.clone(), s.clone());
+                    (i, std::thread::spawn(move || apply::run_user_step(&run, &s)))
+                })
+                .collect();
             if !work.aur.is_empty() {
+                use crate::i18n::{tr, trf};
                 step(&tx, "aur", StepState::Running, None);
-                send(&tx, Msg::Waiting(true));
-                let r = paru_in_terminal(&work.aur, &work.run, &cancel, &|l| send(&tx, Msg::Log(l)));
-                send(&tx, Msg::Waiting(false));
-                match r {
-                    Ok(()) => step(&tx, "aur", StepState::Done, None),
-                    Err(e) => {
+                loop {
+                    send(&tx, Msg::Waiting(true));
+                    let r = paru_in_terminal(&work.aur, &work.run, &cancel, &|l| send(&tx, Msg::Log(l)));
+                    send(&tx, Msg::Waiting(false));
+                    let why = match r {
+                        AurEnd::Ok => {
+                            step(&tx, "aur", StepState::Done, None);
+                            break;
+                        }
+                        AurEnd::Stopped | AurEnd::Error(_) => {
+                            failures += 1;
+                            let e = if let AurEnd::Error(e) = r { e } else { tr("ap.aur_stopped").to_string() };
+                            step(&tx, "aur", StepState::Failed, Some(e));
+                            break;
+                        }
+                        AurEnd::Closed => tr("ap.aur_closed").to_string(),
+                        AurEnd::NotOpened => tr("ap.aur_not_opened").to_string(),
+                        AurEnd::Failed(code) => trf("ap.aur_failed", &[&code]),
+                    };
+                    send(&tx, Msg::Log(format!("  ✗ {why}")));
+                    if !ask(&tx, &answers, tr("ap.aur_ask").into(), why) {
                         failures += 1;
-                        step(&tx, "aur", StepState::Failed, Some(e));
+                        step(&tx, "aur", StepState::Failed, Some(tr("ap.aur_skipped").into()));
+                        break;
                     }
+                    send(&tx, Msg::Log("  ↻ again".into()));
                 }
             }
-            for (id, name, url) in &work.webapps {
+            for (id, name, url, icon) in &work.webapps {
                 let key = format!("web:{id}");
                 step(&tx, &key, StepState::Running, None);
-                match apply::install_webapp(&work.run, id, name, url) {
+                // the Brave policy of this run (brave-debloat) installs it as Brave's own app
+                if andalus_core::plan::webapp_by_policy(url) {
+                    send(&tx, Msg::Log(format!("web app {name}: Brave installs it (policy)")));
+                    step(&tx, &key, StepState::Skipped, Some(crate::i18n::tr("ap.web_by_brave").into()));
+                    continue;
+                }
+                match apply::install_webapp(&work.run, id, name, url, icon.as_deref()) {
                     Ok(p) => {
                         send(&tx, Msg::Log(format!("web app {name}: {}", p.display())));
                         step(&tx, &key, StepState::Done, None);
@@ -293,10 +369,38 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
             }
             apply::capture_before(&work.run, &work.user);
             for (i, s) in work.user.iter().enumerate() {
+                if bg.iter().any(|(j, _)| *j == i) {
+                    continue;
+                }
                 let key = format!("user:{i}");
                 step(&tx, &key, StepState::Running, None);
                 send(&tx, Msg::Log(format!("$ {}", s.action.describe())));
-                match apply::run_user_step(&work.run, s) {
+                loop {
+                    match apply::run_user_step(&work.run, s) {
+                        Ok(()) => step(&tx, &key, StepState::Done, None),
+                        // a task that needs an app closed first (Brave): ask, then try again
+                        Err(e) if e.starts_with(apply::BUSY) => {
+                            let msg = e[apply::BUSY.len()..].trim().to_string();
+                            send(&tx, Msg::Log(format!("  ! {msg}")));
+                            let body = busy_text(s, &msg);
+                            if ask(&tx, &answers, crate::i18n::tr("ap.busy_ask").into(), body) {
+                                continue;
+                            }
+                            failures += 1;
+                            step(&tx, &key, StepState::Failed, Some(msg));
+                        }
+                        Err(e) => {
+                            failures += 1;
+                            send(&tx, Msg::Log(format!("  ✗ {e}")));
+                            step(&tx, &key, StepState::Failed, Some(e));
+                        }
+                    }
+                    break;
+                }
+            }
+            for (i, h) in bg {
+                let key = format!("user:{i}");
+                match h.join().unwrap_or_else(|_| Err("the task stopped unexpectedly".into())) {
                     Ok(()) => step(&tx, &key, StepState::Done, None),
                     Err(e) => {
                         failures += 1;
@@ -331,6 +435,14 @@ pub fn run(task: Task, tx: Tx, cancel: Arc<AtomicBool>, fake: Option<Fake>) {
         }
     }
     send(&tx, Msg::Finished { failures });
+}
+
+/// What to tell the person when a task needs an app closed (the task's own line is English).
+fn busy_text(s: &apply::UserStep, msg: &str) -> String {
+    match &s.action {
+        andalus_core::tweaks::Action::Task { script } if script == "brave-user.sh" => crate::i18n::tr("ap.close_brave").into(),
+        _ => crate::i18n::trf("ap.busy_other", &[&msg]),
+    }
 }
 
 /// The second root step: what the AUR builds and web apps replace, once they are installed
@@ -381,7 +493,7 @@ fn nap(ms: u64) {
 
 /// The simulated event stream (FAKE_APPLY): the same steps, nothing executed. `slow` takes a
 /// fraction of each step's estimate, so the page can be looked at while it runs.
-fn simulate(task: &Task, tx: &Tx, cancel: &AtomicBool, fake: Fake) {
+fn simulate(task: &Task, tx: &Tx, answers: &Answers, cancel: &AtomicBool, fake: Fake) {
     let job = task.job();
     let steps = task.steps();
     let total = job.ops.len();
@@ -433,6 +545,12 @@ fn simulate(task: &Task, tx: &Tx, cancel: &AtomicBool, fake: Fake) {
                 nap(100);
             }
             send(tx, Msg::Waiting(false));
+            // `fail`: the window "was closed" once, to show the question
+            if fake.fail && !ask(tx, answers, crate::i18n::tr("ap.aur_ask").into(), crate::i18n::tr("ap.aur_closed").into()) {
+                failures += 1;
+                step(tx, &s.key, StepState::Failed, Some(crate::i18n::tr("ap.aur_skipped").into()));
+                continue;
+            }
         } else {
             send(tx, Msg::Log(format!("[simulated] {}", s.detail)));
             nap(if fake.slow { dur(s) } else { 300 });
@@ -443,10 +561,13 @@ fn simulate(task: &Task, tx: &Tx, cancel: &AtomicBool, fake: Fake) {
 }
 
 /// Terminal emulators in order of preference, with the arguments that come before the command.
+/// Konsole first: it comes with Plasma, so it is there and tested before this run installs
+/// anything (Ghostty may be minutes old). Ghostty without the user's config: a config error (a
+/// theme file that only Noctalia writes later) would open its error dialog over paru.
 const TERMINALS: &[(&str, &[&str])] = &[
-    ("xdg-terminal-exec", &[]),
-    ("ghostty", &["-e"]),
     ("konsole", &["-e"]),
+    ("ghostty", &["--config-default-files=false", "-e"]),
+    ("xdg-terminal-exec", &[]),
     ("kgx", &["--"]),
     ("alacritty", &["-e"]),
     ("kitty", &[]),
@@ -459,6 +580,7 @@ const TERMINALS: &[(&str, &[&str])] = &[
 /// use; `--sudoloop`: the password is asked once, early, not again after a long build. Review of
 /// the build files stays on (a safety feature): less shows a line saying how to leave it.
 const PARU_SCRIPT: &str = r#"st="$1"; shift
+echo $$ > "$st.pid.tmp" && mv -f "$st.pid.tmp" "$st.pid"
 B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
 printf '%sAndalus Center%s - installing from the AUR: %s\n' "$B" "$R" "$*"
 printf '%s%s%s\n\n' "$D" "$ANDALUS_AUR_TIME" "$R"
@@ -505,24 +627,51 @@ pub fn open_in_terminal(script: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// How the AUR window ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AurEnd {
+    Ok,
+    /// paru exited with this code
+    Failed(i32),
+    /// the window was closed before paru finished
+    Closed,
+    /// the terminal never ran the script
+    NotOpened,
+    /// "Stop waiting"
+    Stopped,
+    /// nothing to wait for (no paru, no terminal, a bad name)
+    Error(String),
+}
+
+fn alive(pid: u32) -> bool {
+    std::path::Path::new(&format!("/proc/{pid}")).exists()
+}
+
 /// paru in the user's terminal (sudo prompts and PKGBUILD review stay with the user); waits for it.
-pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &dyn Fn(String)) -> Result<(), String> {
+/// The script writes its shell's pid first and paru's exit code last: a pid that is gone without
+/// an exit code is a closed window, whichever terminal it was (some hand the window to a running
+/// instance and exit at once, so the terminal's own process says nothing).
+pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &dyn Fn(String)) -> AurEnd {
     if let Some(bad) = pkgs.iter().find(|p| !andalus_core::job::valid_package(p)) {
-        return Err(format!("invalid package name {bad:?}"));
+        return AurEnd::Error(format!("invalid package name {bad:?}"));
     }
     if !have("paru") {
-        return Err("paru is not installed".into());
+        return AurEnd::Error("paru is not installed".into());
     }
     let Some((term, pre)) = TERMINALS.iter().find(|(t, _)| have(t)) else {
-        return Err(format!("no terminal emulator found: run `paru -S --needed {}` yourself", pkgs.join(" ")));
+        return AurEnd::Error(format!("no terminal emulator found: run `paru -S --needed {}` yourself", pkgs.join(" ")));
     };
     let dir = andalus_core::state::dir().join("tmp");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return AurEnd::Error(e.to_string());
+    }
     let status = dir.join(format!("paru-{run}.status"));
+    let pidf = dir.join(format!("paru-{run}.status.pid"));
     let _ = std::fs::remove_file(&status);
+    let _ = std::fs::remove_file(&pidf);
     log(format!("$ {term} … paru -S --needed --noprovides --sudoloop {}", pkgs.join(" ")));
     let (lo, hi) = aur_total(pkgs);
-    let mut child = Command::new(term)
+    let spawned = Command::new(term)
         .env("ANDALUS_AUR_TIME", format!("This usually takes {} to {} minutes.", lo.div_ceil(60), hi.div_ceil(60)))
         .args(*pre)
         .args(["bash", "-c", PARU_SCRIPT, "andalus-aur"])
@@ -531,36 +680,50 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &d
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("{term}: {e}"))?;
+        .spawn();
+    let mut child = match spawned {
+        Ok(c) => c,
+        Err(e) => return AurEnd::Error(format!("{term}: {e}")),
+    };
+    let t0 = std::time::Instant::now();
     let mut exited = false;
-    loop {
-        if let Some(code) = std::fs::read_to_string(&status).ok().and_then(|t| status_code(&t)) {
-            if !exited {
-                std::thread::spawn(move || {
-                    let _ = child.wait();
-                });
-            }
-            return if code == 0 { Ok(()) } else { Err(format!("paru exited with code {code}")) };
+    let code = || std::fs::read_to_string(&status).ok().and_then(|t| status_code(&t));
+    let end = loop {
+        if let Some(c) = code() {
+            break if c == 0 { AurEnd::Ok } else { AurEnd::Failed(c) };
         }
         if cancel.load(Ordering::Relaxed) {
-            return Err("stopped waiting for the terminal".into());
+            break AurEnd::Stopped;
         }
         if !exited {
-            if let Ok(Some(st)) = child.try_wait() {
+            if let Ok(Some(_)) = child.try_wait() {
                 exited = true;
-                // a terminal that hands the window to a running instance exits at once: keep
-                // waiting for the status file; a failing one never ran the script
-                if !st.success() {
-                    nap(800);
-                    if !status.exists() {
-                        return Err(format!("{term} exited ({st}) before paru finished"));
-                    }
-                }
             }
         }
+        match std::fs::read_to_string(&pidf).ok().and_then(|t| t.trim().parse::<u32>().ok()) {
+            Some(pid) if !alive(pid) => {
+                // the exit code is written just before the shell ends: look once more
+                nap(500);
+                break match code() {
+                    Some(0) => AurEnd::Ok,
+                    Some(c) => AurEnd::Failed(c),
+                    None => AurEnd::Closed,
+                };
+            }
+            Some(_) => {}
+            // no script yet: a terminal that failed, or one that never showed a window
+            None if (exited && t0.elapsed() > Duration::from_secs(5)) || t0.elapsed() > Duration::from_secs(60) => break AurEnd::NotOpened,
+            None => {}
+        }
         nap(300);
+    };
+    if !exited {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
     }
+    let _ = std::fs::remove_file(&pidf);
+    end
 }
 
 #[cfg(test)]
@@ -580,7 +743,64 @@ mod tests {
     #[test]
     fn the_paru_script_writes_its_status_atomically() {
         assert!(PARU_SCRIPT.contains(r#"> "$st.tmp" && mv -f "$st.tmp" "$st""#));
+        assert!(PARU_SCRIPT.starts_with("st=\"$1\"; shift\necho $$ > \"$st.pid.tmp\""), "the pid comes first");
         let ok = std::process::Command::new("bash").args(["-n", "-c", PARU_SCRIPT]).status().map(|s| s.success()).unwrap_or(true);
         assert!(ok, "bash -n");
+    }
+
+    #[test]
+    fn themes_applets_and_python_are_quick_builds() {
+        for p in ["plasma6-applets-panel-colorizer", "win11-icon-theme-git", "python-materialyoucolor", "darkly-bin", "kde-material-you-colors", "bibata-cursor-theme"] {
+            assert!(aur_estimate(p).1 <= 90, "{p}");
+        }
+        assert!(aur_estimate("klassy").0 >= 120);
+    }
+
+    /// The AUR wait with stand-in programs (a "terminal" that hands the window over and exits at
+    /// once, like some real ones, and a "paru"): finished, failed, and a window closed mid-way.
+    /// It changes PATH and XDG_STATE_HOME for the whole test process: `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_aur_wait_tells_a_closed_window_from_a_finished_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = std::env::temp_dir().join(format!("andalus-aur-test-{}", std::process::id()));
+        let bin = tmp.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let put = |name: &str, body: &str| {
+            let p = bin.join(name);
+            std::fs::write(&p, body).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        put("konsole", "#!/bin/sh\n[ \"$1\" = -e ] && shift\n\"$@\" </dev/null >/dev/null 2>&1 &\nexit 0\n");
+        put("paru", "#!/bin/sh\ncase \"$(cat \"$FAKE_PARU\")\" in ok) exit 0;; fail) exit 3;; *) echo $$ > \"$FAKE_PARU.pid\"; exec sleep 30;; esac\n");
+        let mode = tmp.join("mode");
+        std::env::set_var("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+        std::env::set_var("XDG_STATE_HOME", tmp.join("state"));
+        std::env::set_var("FAKE_PARU", &mode);
+        let cancel = AtomicBool::new(false);
+        let pkgs = vec!["some-pkg".to_string()];
+        std::fs::write(&mode, "ok").unwrap();
+        assert_eq!(paru_in_terminal(&pkgs, "t1", &cancel, &|_| {}), AurEnd::Ok);
+        std::fs::write(&mode, "fail").unwrap();
+        assert_eq!(paru_in_terminal(&pkgs, "t2", &cancel, &|_| {}), AurEnd::Failed(3));
+        std::fs::write(&mode, "hang").unwrap();
+        let pidf = tmp.join("state/andalus/tmp/paru-t3.status.pid");
+        let closer = std::thread::spawn(move || {
+            for _ in 0..50 {
+                if let Some(pid) = std::fs::read_to_string(&pidf).ok().and_then(|t| t.trim().parse::<i32>().ok()) {
+                    std::thread::sleep(Duration::from_millis(300));
+                    // what closing the window does: the shell gets SIGHUP
+                    let _ = Command::new("kill").args(["-HUP", &pid.to_string()]).status();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        });
+        assert_eq!(paru_in_terminal(&pkgs, "t3", &cancel, &|_| {}), AurEnd::Closed);
+        closer.join().unwrap();
+        if let Ok(pid) = std::fs::read_to_string(tmp.join("mode.pid")) {
+            let _ = Command::new("kill").arg(pid.trim()).status();
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
