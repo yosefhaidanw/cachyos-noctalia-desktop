@@ -116,6 +116,8 @@ pub struct Studio {
     kept: RefCell<Option<Rc<dyn std::any::Any>>>,
     /// `--page done` with FAKE_APPLY: play the apply, then show Done
     pub auto_done: Cell<bool>,
+    /// the current shell's watch on the window-button layout (a rebuilt shell replaces it)
+    brand_watch: RefCell<Option<glib::SignalHandlerId>>,
 }
 
 impl Studio {
@@ -165,6 +167,7 @@ impl Studio {
             ctx_error: RefCell::new(None),
             kept: RefCell::new(None),
             auto_done: Cell::new(false),
+            brand_watch: RefCell::new(None),
         });
         st.install_actions();
         let w = Rc::downgrade(&st);
@@ -435,7 +438,11 @@ impl Studio {
         };
         if let Some(settings) = gtk::Settings::default() {
             place_brand(&settings);
-            settings.connect_gtk_decoration_layout_notify(move |s| place_brand(s));
+            // the old shell's handler would keep that whole shell alive
+            let id = settings.connect_gtk_decoration_layout_notify(move |s| place_brand(s));
+            if let Some(old) = self.brand_watch.replace(Some(id)) {
+                settings.disconnect(old);
+            }
         }
         let list = gtk::ListBox::new();
         list.add_css_class("navigation-sidebar");
