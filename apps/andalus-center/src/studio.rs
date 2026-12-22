@@ -112,8 +112,9 @@ pub struct Studio {
     pub search: RefCell<Option<gtk::SearchEntry>>,
     serial: Cell<u32>,
     pub ctx_error: RefCell<Option<String>>,
-    /// state of the current page that its widgets only hold weakly (dropped on navigation)
-    kept: RefCell<Option<Rc<dyn std::any::Any>>>,
+    /// state of the current page that its widgets only hold weakly (dropped on navigation);
+    /// a page may keep several (the wizard's Apps page: its list and the Andalus card)
+    kept: RefCell<Vec<Rc<dyn std::any::Any>>>,
     /// `--page done` with FAKE_APPLY: play the apply, then show Done
     pub auto_done: Cell<bool>,
     /// the current shell's watch on the window-button layout (a rebuilt shell replaces it)
@@ -165,7 +166,7 @@ impl Studio {
             search: RefCell::new(None),
             serial: Cell::new(0),
             ctx_error: RefCell::new(None),
-            kept: RefCell::new(None),
+            kept: RefCell::new(vec![]),
             auto_done: Cell::new(false),
             brand_watch: RefCell::new(None),
         });
@@ -590,7 +591,7 @@ impl Studio {
         }
         *self.on_next.borrow_mut() = None;
         *self.search.borrow_mut() = None;
-        self.kept.replace(None);
+        self.kept.borrow_mut().clear();
         // the Troubleshoot tests stop with their page
         crate::pages::ttests::stop_open();
         {
@@ -823,9 +824,9 @@ impl Studio {
         *self.on_next.borrow_mut() = Some(Rc::new(f));
     }
 
-    /// Keep page state alive until the next navigation.
+    /// Keep page state alive until the next navigation (in addition to what the page keeps already).
     pub fn keep<T: 'static>(&self, v: Rc<T>) {
-        self.kept.replace(Some(v));
+        self.kept.borrow_mut().push(v);
     }
 
     pub fn toast(&self, text: &str) {
