@@ -41,6 +41,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tws.gpu-control-lact", "Set GPU clocks, fans and power", "اضبط تردد بطاقة الرسوميات ومراوحها وطاقتها"),
     ("tws.performance-power", "Full speed on desktop PCs, kept after a restart", "أقصى سرعة للحواسيب المكتبية، وتبقى بعد إعادة التشغيل"),
     ("tws.cachyos-services", "Games and apps first, background work after", "الألعاب والتطبيقات أولًا، والأعمال الخلفية بعدها"),
+    ("tws.scx-loader", "Ready for the CPU scheduler you pick", "جاهز لجدولة المعالج التي تختارها"),
     ("tws.firewall-lan-sharing", "Blocks incoming connections; sharing at home still works", "يمنع الاتصالات الواردة، وتبقى المشاركة في المنزل تعمل"),
     ("tws.bluetooth", "Headphones and controllers connect by themselves", "السماعات ووحدات التحكم تتصل تلقائيًا"),
     ("tws.drivers", "The right graphics driver for this PC", "تعريف الرسوميات المناسب لهذا الحاسوب"),

@@ -2,4 +2,4 @@
 # the desktop is left as it is.
 name = "Minimal"
 description = "Drivers, firewall with LAN sharing, Bluetooth and CachyOS's performance services; apps and desktop untouched."
-tweaks = ["drivers", "firewall-lan-sharing", "cachyos-services", "bluetooth", "hello-autostart-off"]
+tweaks = ["drivers", "firewall-lan-sharing", "cachyos-services", "scx-loader", "bluetooth", "hello-autostart-off"]

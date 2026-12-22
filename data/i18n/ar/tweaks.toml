@@ -12,9 +12,14 @@ description = "يعمل المعالج وبطاقة الرسوميات في وض
 notes = "يحفظ power-profiles-daemon الاختيار في ملف حالته؛ وتفعيل الخدمة يطبّقه عند الإقلاع، قبل أن يطلب أي سطح مكتب غيره."
 
 [tweak.cachyos-services]
-name = "خدمة أولويات العمليات والجدولة"
-description = "يمنح ananicy-cpp الألعاب وتطبيقات سطح المكتب أولوية على أعمال الخلفية؛ ويكون scx_loader جاهزًا لجدولة المعالج sched-ext التي تختارها في CachyOS Kernel Manager."
-notes = "تفعيل scx_loader لا يشغّل جدولة بنفسه: يشغّل ما عُيّن default_sched في إعداده (CachyOS Kernel Manager > sched-ext). يترك أندلس هذا الاختيار لـ Kernel Manager. وفق ويكي CachyOS: يعمل ananicy-cpp عادةً جيدًا مع جداول sched-ext؛ أوقفه أولًا إن لاحظت تجمّدًا، ولا تجمعه مع GameMode."
+name = "أولويات العمليات (ananicy-cpp)"
+description = "يمنح ananicy-cpp الألعاب وتطبيقات سطح المكتب أولوية على أعمال الخلفية."
+notes = "تتبع كلفته عدد البرامج التي تبدأ: على الحاسوب المرجعي أقل من 0.1 % من نواة واحدة في الهدوء، ونحو 2 % أثناء بناء كبير يشغّل آلاف العمليات (1.2 % في المتوسط خلال يوم من 5 ساعات من البناء والألعاب). وفق ويكي CachyOS: يعمل ananicy-cpp عادةً جيدًا مع جداول sched-ext؛ أوقفه أولًا إن لاحظت تجمّدًا، ولا تجمعه مع GameMode."
+
+[tweak.scx-loader]
+name = "خدمة جدولة sched-ext"
+description = "يكون scx_loader جاهزًا لجدولة المعالج sched-ext التي تختارها في CachyOS Kernel Manager."
+notes = "تفعيل scx_loader لا يشغّل جدولة بنفسه: يشغّل ما عُيّن default_sched في إعداده (CachyOS Kernel Manager > sched-ext). يترك أندلس هذا الاختيار لـ Kernel Manager. وبلا جدولة مختارة فهو ينتظر فقط (بلا استهلاك يُقاس للمعالج، ونحو 6 ميغابايت من الذاكرة)."
 
 [tweak.firewall-lan-sharing]
 name = "تشغيل الجدار الناري مع السماح بالمشاركة المحلية"

@@ -193,6 +193,7 @@ fn picture(t: &Tweak) -> Option<gtk::Widget> {
     Some(match t.id.as_str() {
         "performance-power" => mini(gauge),
         "cachyos-services" => mini(priorities),
+        "scx-loader" => mini(cpu_cores),
         "mangohud-config" => mini(overlay),
         "gpu-control-lact" => mini(fan_curve),
         "kde-look" => {
@@ -348,6 +349,26 @@ fn priorities(cr: &gtk::cairo::Context, w: f64, h: f64) {
         cr.set_source_rgba(ink.0, ink.1, ink.2, *a);
         let _ = cr.fill();
         rounded(cr, 42.0, y + 1.0, (w - 64.0) * len, 10.0, 5.0);
+        let _ = cr.fill();
+    }
+}
+
+/// Eight cores, each with a task the scheduler placed on it: busy ones dark, idle ones light.
+fn cpu_cores(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    let ink = ink();
+    let (cols, rows, gap) = (4.0, 2.0, 6.0);
+    let side = ((w - 24.0 - gap * (cols - 1.0)) / cols).min((h - 16.0 - gap * (rows - 1.0)) / rows);
+    let x0 = (w - (side * cols + gap * (cols - 1.0))) / 2.0;
+    let y0 = (h - (side * rows + gap * (rows - 1.0))) / 2.0;
+    for i in 0..8 {
+        let (c, r) = ((i % 4) as f64, (i / 4) as f64);
+        let (x, y) = (x0 + c * (side + gap), y0 + r * (side + gap));
+        rounded(cr, x, y, side, side, 4.0);
+        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.14);
+        let _ = cr.fill();
+        let load = [0.85, 0.55, 0.3, 0.7, 0.2, 0.6, 0.4, 0.25][i];
+        rounded(cr, x + 3.0, y + side - 3.0 - (side - 6.0) * load, side - 6.0, (side - 6.0) * load, 2.0);
+        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.3 + 0.55 * load);
         let _ = cr.fill();
     }
 }
