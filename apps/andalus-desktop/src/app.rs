@@ -1991,7 +1991,9 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
 /// fixes arrive without logging out. (Same process id: the systemd unit keeps tracking it.)
 fn restart_when_updated(ui: Rc<RefCell<Option<Rc<Ui>>>>) {
     let Ok(exe) = std::fs::read_link("/proc/self/exe") else { return };
-    glib::timeout_add_seconds_local(20, move || {
+    // the binary is watched (an update replaces it); checked every 20 s only without file
+    // monitoring, and while the picker or a transition is in use
+    let check: Rc<dyn Fn() -> glib::ControlFlow> = Rc::new(move || {
         let replaced = std::fs::read_link("/proc/self/exe").map(|p| p.to_string_lossy().ends_with(" (deleted)")).unwrap_or(false);
         if !replaced || !exe.exists() {
             return glib::ControlFlow::Continue;
@@ -2006,6 +2008,40 @@ fn restart_when_updated(ui: Rc<RefCell<Option<Rc<Ui>>>>) {
         eprintln!("andalus-desktop: restart failed: {err}");
         glib::ControlFlow::Break
     });
+    let poll = {
+        let check = check.clone();
+        move || {
+            let check = check.clone();
+            glib::timeout_add_seconds_local(20, move || check())
+        }
+    };
+    let watched = std::fs::read_link("/proc/self/exe").ok().and_then(|p| gio::File::for_path(p).monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>).ok());
+    let Some(mon) = watched else {
+        poll();
+        return;
+    };
+    // an update writes the new binary in several steps: look 3 s after the last event
+    let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::default();
+    let polling = Rc::new(std::cell::Cell::new(false));
+    mon.connect_changed(move |_, _, _, _| {
+        if polling.get() {
+            return;
+        }
+        if let Some(id) = pending.borrow_mut().take() {
+            id.remove();
+        }
+        let (check, pending2, polling, poll) = (check.clone(), pending.clone(), polling.clone(), poll.clone());
+        let id = glib::timeout_add_seconds_local_once(3, move || {
+            pending2.borrow_mut().take();
+            if check() == glib::ControlFlow::Continue && std::fs::read_link("/proc/self/exe").is_ok_and(|p| p.to_string_lossy().ends_with(" (deleted)")) {
+                // replaced but in use: the 20 s checks take over
+                polling.set(true);
+                poll();
+            }
+        });
+        *pending.borrow_mut() = Some(id);
+    });
+    std::mem::forget(mon);
 }
 
 /// (not in --help) The picker drawn at `w`×`h` into a PNG, for checking its layout at different
