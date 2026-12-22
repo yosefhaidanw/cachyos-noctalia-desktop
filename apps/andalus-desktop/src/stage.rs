@@ -43,7 +43,7 @@ fn ease_out(t: f64) -> f64 {
 }
 
 fn blur_rgb(path: &Path, sigma: f32) -> Option<image::RgbImage> {
-    let img = image::open(path).ok()?;
+    let img = crate::library::open_image(path)?;
     let small = img.resize_to_fill(BLUR_W, BLUR_H, image::imageops::FilterType::Triangle).to_rgb8();
     Some(image::imageops::blur(&small, sigma))
 }
@@ -80,10 +80,27 @@ fn save_persisted(b: &[u8], w: u32, h: u32, dim: f32) {
     out.extend_from_slice(&dim.to_le_bytes());
     out.extend_from_slice(b);
     let f = persisted_file();
+    // the same backdrop as on disk (the usual case: the desktop's wallpaper did not change): no
+    // rewrite of the ~170 KB file at each open of the picker
+    use std::hash::{Hash, Hasher};
+    let hash = |d: &[u8]| {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        d.hash(&mut h);
+        h.finish()
+    };
+    static SAVED: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);
+    let mut saved = SAVED.lock().unwrap_or_else(|e| e.into_inner());
+    let h = hash(&out);
+    if saved.is_none() {
+        *saved = std::fs::read(&f).ok().map(|d| hash(&d));
+    }
+    if *saved == Some(h) && f.exists() {
+        return;
+    }
     let _ = std::fs::create_dir_all(crate::paths::cache_dir());
     let tmp = f.with_extension("tmp");
-    if std::fs::write(&tmp, out).is_ok() {
-        let _ = std::fs::rename(tmp, f);
+    if std::fs::write(&tmp, out).is_ok() && std::fs::rename(tmp, &f).is_ok() {
+        *saved = Some(h);
     }
 }
 

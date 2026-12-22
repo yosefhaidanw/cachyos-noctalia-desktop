@@ -26,6 +26,7 @@ pub struct Stats {
 pub struct Sampler {
     prev: Option<(u64, u64)>,
     hwmon: Option<(Option<PathBuf>, Option<PathBuf>)>,
+    gpu: Option<f64>,
 }
 
 fn read(p: &Path) -> Option<String> {
@@ -104,7 +105,9 @@ fn temp(p: &Option<PathBuf>) -> Option<f64> {
 }
 
 impl Sampler {
-    pub fn sample(&mut self) -> Stats {
+    /// `gpu`: read the GPU load (reading it wakes a discrete GPU that runtime power management put
+    /// to sleep); else the last reading is kept, so whatever shows it keeps its rows.
+    pub fn sample_with(&mut self, gpu: bool) -> Stats {
         let mut s = Stats::default();
         if let Some(c) = read(Path::new("/proc/stat")).as_deref().and_then(cpu_counters) {
             if let Some(p) = self.prev {
@@ -116,7 +119,10 @@ impl Sampler {
         if let Some((f, used, total)) = read(Path::new("/proc/meminfo")).as_deref().and_then(mem) {
             (s.ram, s.ram_used_gib, s.ram_total_gib) = (f, used, total);
         }
-        s.gpu = gpu_busy();
+        if gpu {
+            self.gpu = gpu_busy();
+        }
+        s.gpu = self.gpu;
         let (c, g) = self.hwmon.get_or_insert_with(find_hwmon).clone();
         s.cpu_temp = temp(&c);
         s.gpu_temp = temp(&g);
@@ -349,8 +355,8 @@ mod tests {
     #[test]
     fn samples_this_machine() {
         let mut s = Sampler::default();
-        let _ = s.sample();
-        let b = s.sample();
+        let _ = s.sample_with(true);
+        let b = s.sample_with(true);
         assert!((0.0..=1.0).contains(&b.cpu) && (0.0..=1.0).contains(&b.ram));
     }
 }

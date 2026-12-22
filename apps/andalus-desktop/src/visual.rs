@@ -201,13 +201,14 @@ fn demo_track() -> mpris::NowPlaying {
 }
 
 /// System samples for the side card (sysstat.rs keeps the last CPU counters).
-fn sample_stats() -> crate::sysstat::Stats {
+/// `gpu`: the system card can be seen (see `Visual::system_seen`), so the GPU load is read too.
+fn sample_stats(gpu: bool) -> crate::sysstat::Stats {
     if demo() {
         return crate::sysstat::demo();
     }
     static S: std::sync::Mutex<Option<crate::sysstat::Sampler>> = std::sync::Mutex::new(None);
     let mut g = S.lock().unwrap_or_else(|e| e.into_inner());
-    g.get_or_insert_with(Default::default).sample()
+    g.get_or_insert_with(Default::default).sample_with(gpu)
 }
 
 /// What the second card shows, sampled with the system (off the UI thread).
@@ -259,6 +260,12 @@ mod imp {
         pub layouts: RefCell<std::collections::HashMap<String, gtk::pango::Layout>>,
         pub last_draw: Cell<i64>,
         pub glass: RefCell<crate::glassclock::GlassClock>,
+        /// when a frame was last painted, and when the oldest unanswered redraw was asked for:
+        /// KWin sends no frames to a surface that windows cover completely (see `covered`)
+        pub painted: Cell<i64>,
+        pub asked: Cell<i64>,
+        /// samples were skipped while covered: take them at the next painted frame
+        pub starved: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -272,6 +279,20 @@ mod imp {
 
     impl WidgetImpl for Visual {
         fn snapshot(&self, snap: &gtk::Snapshot) {
+            self.painted.set(glib::monotonic_time());
+            if self.starved.replace(false) {
+                // on screen again after being covered: fresh samples now, not at the next tick
+                if std::env::var_os("ANDALUS_DEBUG").is_some() {
+                    eprintln!("andalus-desktop: visual on screen again: sampling now");
+                }
+                let v = self.obj().downgrade();
+                glib::idle_add_local_once(move || {
+                    if let Some(v) = v.upgrade() {
+                        super::sample_card(&v);
+                        super::poll_players(&v);
+                    }
+                });
+            }
             self.obj().draw(snap);
         }
     }
@@ -337,7 +358,7 @@ fn pick_color(img: &image::RgbImage) -> Option<[f64; 3]> {
 
 /// Blurred, saturated, round (soft-edged) RGBA blob of the art, and its colour.
 fn build_aura(path: &Path) -> Option<(Vec<u8>, Option<[f64; 3]>)> {
-    let img = image::open(path).ok()?;
+    let img = crate::library::open_image(path)?;
     let sq = img.resize_to_fill(AURA_PX, AURA_PX, image::imageops::FilterType::Triangle).to_rgb8();
     let color = pick_color(&sq);
     let mut b = image::imageops::blur(&sq, 14.0);
@@ -374,6 +395,22 @@ fn art_path(np: &mpris::NowPlaying) -> Option<PathBuf> {
 }
 
 impl Visual {
+    /// `queue_draw`, remembering when a frame was asked for (see `covered`).
+    fn ask_draw(&self) {
+        let imp = self.imp();
+        if imp.asked.get() <= imp.painted.get() {
+            imp.asked.set(glib::monotonic_time());
+        }
+        self.queue_draw();
+    }
+
+    /// Covered by windows: a frame asked for over 1.5 s ago was never painted. The samples for the
+    /// cards and the players are then skipped (nothing of them can be seen) until a frame is painted.
+    fn covered(&self) -> bool {
+        let imp = self.imp();
+        imp.asked.get() > imp.painted.get() && glib::monotonic_time() - imp.asked.get() > 1_500_000
+    }
+
     fn set_track(&self, np: &mpris::NowPlaying) {
         // no local art (e.g. a browser tab): the wallpaper the clock already knows, so this
         // 1.2 s poll never runs a subprocess on the UI thread
@@ -422,17 +459,26 @@ impl Visual {
     /// decoded once per track, off the UI thread.
     fn feed_card(&self, np: Option<mpris::NowPlaying>) {
         let want_art = np.as_ref().filter(|n| n.music).and_then(|n| art_path(n).map(|p| (n.art_url.clone(), p)));
+        let changed;
         {
+            let seen = self.system_seen();
             let mut st = self.imp().st.borrow_mut();
+            let (choice, choice2) = card_choices();
+            // a playing track's position moves on: drawn each time, as before
+            changed = st.card.np != np || np.as_ref().is_some_and(|n| n.playing) || st.card.choice != choice || st.card.choice2 != choice2;
             st.card.np = np;
             st.card.np_at = glib::monotonic_time();
-            let set = crate::settings::load();
-            st.card.choice = set.side_card;
-            st.card.choice2 = set.second_card;
+            st.card.choice = choice;
+            st.card.choice2 = choice2;
             // nothing animates while idle: go straight to the card that should show
             if !st.ticking {
                 let want = st.cfg.as_ref().is_some_and(|c| st.card.music_wanted(&crate::card::mode(&c.card, &st.card.choice)));
                 st.card.music_mix = if want { 1.0 } else { 0.0 };
+            }
+            drop(st);
+            // the system card comes back (the music stopped): its GPU load was not read meanwhile
+            if !seen && self.system_seen() {
+                sample_card(self);
             }
         }
         if let Some((key, path)) = want_art {
@@ -440,7 +486,7 @@ impl Visual {
                 let this = self.downgrade();
                 glib::spawn_future_local(async move {
                     let Ok(Some((px, w, h))) = gio::spawn_blocking(move || {
-                        let img = image::open(&path).ok()?.resize_to_fill(256, 256, image::imageops::FilterType::Triangle).to_rgba8();
+                        let img = crate::library::open_image(&path)?.resize_to_fill(256, 256, image::imageops::FilterType::Triangle).to_rgba8();
                         let (w, h) = img.dimensions();
                         Some((img.into_raw(), w, h))
                     })
@@ -452,13 +498,23 @@ impl Visual {
                     let tex: gdk::Texture =
                         gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(px), (w * 4) as usize).upcast();
                     this.imp().st.borrow_mut().card.art = Some((key, tex));
-                    this.queue_draw();
+                    this.ask_draw();
                 });
             }
         }
-        if self.card_shown() {
-            self.queue_draw();
+        // nothing of the card changed (nothing plays, or the same paused track): no redraw
+        if changed && self.card_shown() {
+            self.ask_draw();
         }
+    }
+
+    /// The system card is on screen (or fading in): not while the side card shows the music
+    /// that plays.
+    fn system_seen(&self) -> bool {
+        let st = self.imp().st.borrow();
+        let Some(c) = st.cfg.as_ref() else { return false };
+        let mode = crate::card::mode(&c.card, &st.card.choice);
+        !mode.is_empty() && (st.card.music_mix < 0.999 || !st.card.music_wanted(&mode))
     }
 
     /// The current layout has a side card on screen.
@@ -506,7 +562,7 @@ impl Visual {
             }
             let go = w.step(now);
             w.imp().last_draw.set(now);
-            w.queue_draw();
+            w.ask_draw();
             if go {
                 glib::ControlFlow::Continue
             } else {
@@ -761,6 +817,10 @@ impl Visual {
         };
         if cfg.aura && st.aura.is_some() {
             let full = graphene::Rect::new(0.0, 0.0, w as f32, h as f32);
+            // the mask is transparent above 45 % of the height: clip there, so the offscreen
+            // passes of the mask cover only the lower part of the screen (same pixels)
+            let top = (h * 0.45).floor() as f32;
+            snap.push_clip(&graphene::Rect::new(0.0, top, w as f32, h as f32 - top));
             snap.push_mask(gsk::MaskMode::Alpha);
             let stops = [
                 gsk::ColorStop::new(0.0, gdk::RGBA::new(1.0, 1.0, 1.0, 0.0)),
@@ -780,6 +840,7 @@ impl Visual {
             if let Some(t) = st.aura.as_ref() {
                 draw_aura(t, base * st.aura_mix);
             }
+            snap.pop();
             snap.pop();
         }
 
@@ -928,7 +989,7 @@ fn refresh_wall(view: &Visual) {
         g.wall = Some(tex);
         g.wall_key = path;
         drop(g);
-        view.queue_draw();
+        view.ask_draw();
     });
 }
 
@@ -936,7 +997,7 @@ fn show(app: &gtk::Application, cfg: Cfg) {
     if let Some(v) = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.clone())) {
         v.imp().st.borrow_mut().cfg = Some(cfg);
         refresh_wall(&v);
-        v.queue_draw();
+        v.ask_draw();
         return;
     }
     let p = gtk::CssProvider::new();
@@ -974,17 +1035,11 @@ fn show(app: &gtk::Application, cfg: Cfg) {
     win.present();
     WIN.with(|w| *w.borrow_mut() = Some((win, view.clone())));
     refresh_wall(&view);
-    // the clock: a new minute starts its change animation (nothing is redrawn in between)
-    {
+    // the clock: a new minute starts its change animation (nothing is redrawn in between); a
+    // layout without the clock has no timer (a change of `clock` makes a new window)
+    if view.imp().st.borrow().cfg.as_ref().is_some_and(|c| c.clock) {
         let v = view.downgrade();
-        glib::timeout_add_local(Duration::from_millis(1000), move || {
-            let Some(view) = v.upgrade() else { return glib::ControlFlow::Break };
-            let clock = view.imp().st.borrow().cfg.as_ref().is_some_and(|c| c.clock);
-            if clock && view.imp().glass.borrow_mut().tick_time(glib::monotonic_time()) {
-                view.ensure_ticking();
-            }
-            glib::ControlFlow::Continue
-        });
+        glib::timeout_add_local_once(Duration::from_millis(1000), move || clock_timer(v));
     }
     // the side card: a system sample every 2 s (only while the layout has a card)
     {
@@ -995,64 +1050,208 @@ fn show(app: &gtk::Application, cfg: Cfg) {
             if !view.card_shown() && !first.replace(false) {
                 return glib::ControlFlow::Continue;
             }
-            let v2 = view.downgrade();
-            let kind2 = view.card2_kind();
-            glib::spawn_future_local(async move {
-                let Ok((stats, extra)) = gio::spawn_blocking(move || (sample_stats(), sample_extra(&kind2))).await else { return };
-                let Some(view) = v2.upgrade() else { return };
-                {
-                    let mut st = view.imp().st.borrow_mut();
-                    st.card.stats = stats;
-                    match extra {
-                        Extra::Sound(o) => st.card.sound = o,
-                        Extra::Storage(d, n) => (st.card.disks, st.card.net) = (d, n),
-                        Extra::Nothing => {}
-                    }
+            if view.covered() {
+                if !view.imp().starved.replace(true) && std::env::var_os("ANDALUS_DEBUG").is_some() {
+                    eprintln!("andalus-desktop: visual covered by windows: samples paused");
                 }
-                view.queue_draw();
-            });
+                return glib::ControlFlow::Continue;
+            }
+            sample_card(&view);
             glib::ControlFlow::Continue
         });
     }
-    // what is playing: checked every 1.2 s off the UI thread
+    // what is playing: checked every 1.2 s; the players are asked (off the UI thread) only after
+    // one of them signalled a change, else every 10 s (see `unchanged_players`)
     if !POLL.with(|p| p.replace(true)) {
-        glib::timeout_add_local(Duration::from_millis(1200), || {
+        let watch = watch_players();
+        let watch = RefCell::new(Some(watch));
+        glib::timeout_add_local(Duration::from_millis(1200), move || {
             let Some(view) = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.clone())) else {
                 POLL.with(|p| p.set(false));
+                if let Some(w) = watch.borrow_mut().take() {
+                    unwatch_players(w);
+                }
                 return glib::ControlFlow::Break;
             };
-            // the wallpaper behind the glass clock: re-read every ~6 s
-            if POLLS.with(|c| { let n = c.get() + 1; c.set(n); n % 5 == 0 }) {
-                refresh_wall(&view);
-                // the theme follows the wallpaper: the card's colours too
-                view.imp().st.borrow_mut().card.theme = None;
+            if view.covered() {
+                // nothing of it can be seen: no player questions, no audio capture
+                view.imp().starved.set(true);
+                view.imp().audio.replace(None);
+                return glib::ControlFlow::Continue;
             }
-            glib::spawn_future_local(async move {
-                let np = if demo() {
-                    Some(demo_track())
-                } else {
-                    gio::spawn_blocking(mpris::now_playing).await.ok().flatten()
-                };
-                // ANDALUS_VISUAL_STILL: never react (overlay captures for the layout cards)
-                let np = np.filter(|_| std::env::var_os("ANDALUS_VISUAL_STILL").is_none());
-                match np.as_ref() {
-                    Some(np) if np.playing => {
-                        view.set_track(np);
-                        view.set_active(true);
-                    }
-                    _ => view.set_active(false),
-                }
-                view.feed_card(np);
-            });
+            poll_players(&view);
             glib::ControlFlow::Continue
         });
     }
+}
+
+thread_local! {
+    /// the players' last answer (monotonic µs) and whether one signalled a change since
+    static LAST_NP: RefCell<Option<(i64, Option<mpris::NowPlaying>)>> = const { RefCell::new(None) };
+    static PLAYERS_CHANGED: Cell<bool> = const { Cell::new(true) };
+}
+
+/// Ask the players again at least this often (players that do not signal everything).
+const PLAYERS_RECHECK_US: i64 = 10_000_000;
+
+/// The last answer, carried forward, while no player signalled a change: the same as asking them
+/// (a playing track's position advances with the clock, as the card already assumes). None = ask.
+fn unchanged_players() -> Option<Option<mpris::NowPlaying>> {
+    if PLAYERS_CHANGED.with(|c| c.replace(false)) {
+        return None;
+    }
+    let (at, np) = LAST_NP.with(|l| l.borrow().clone())?;
+    let now = glib::monotonic_time();
+    if now - at >= PLAYERS_RECHECK_US {
+        return None;
+    }
+    Some(np.map(|mut n| {
+        if n.playing && n.position_us > 0 {
+            n.position_us += now - at;
+            if n.length_us > 0 {
+                n.position_us = n.position_us.min(n.length_us);
+            }
+        }
+        n
+    }))
+}
+
+/// Session-bus subscriptions that mark the players' state as changed: a player appearing or going
+/// (NameOwnerChanged), its status, track or rate changing (PropertiesChanged), a seek (Seeked).
+fn watch_players() -> Option<(gio::DBusConnection, Vec<gio::SignalSubscriptionId>)> {
+    PLAYERS_CHANGED.with(|c| c.set(true));
+    let bus = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>).ok()?;
+    let mark = |_: &gio::DBusConnection, _: &str, _: &str, _: &str, _: &str, _: &glib::Variant| PLAYERS_CHANGED.with(|c| c.set(true));
+    #[allow(deprecated)]
+    let ids = vec![
+        bus.signal_subscribe(
+            Some("org.freedesktop.DBus"),
+            Some("org.freedesktop.DBus"),
+            Some("NameOwnerChanged"),
+            Some("/org/freedesktop/DBus"),
+            Some("org.mpris.MediaPlayer2"),
+            gio::DBusSignalFlags::MATCH_ARG0_NAMESPACE,
+            mark,
+        ),
+        bus.signal_subscribe(
+            None,
+            Some("org.freedesktop.DBus.Properties"),
+            Some("PropertiesChanged"),
+            Some("/org/mpris/MediaPlayer2"),
+            Some("org.mpris.MediaPlayer2.Player"),
+            gio::DBusSignalFlags::NONE,
+            mark,
+        ),
+        bus.signal_subscribe(None, Some("org.mpris.MediaPlayer2.Player"), Some("Seeked"), Some("/org/mpris/MediaPlayer2"), None, gio::DBusSignalFlags::NONE, mark),
+    ];
+    Some((bus, ids))
+}
+
+fn unwatch_players(w: Option<(gio::DBusConnection, Vec<gio::SignalSubscriptionId>)>) {
+    if let Some((bus, ids)) = w {
+        for id in ids {
+            #[allow(deprecated)]
+            bus.signal_unsubscribe(id);
+        }
+    }
+    LAST_NP.with(|l| l.borrow_mut().take());
+}
+
+/// What is playing (asked only after a change, see `unchanged_players`) and, every ~6 s, the
+/// wallpaper behind the glass clock.
+fn poll_players(view: &Visual) {
+    let view = view.clone();
+    // the wallpaper behind the glass clock: re-read every ~6 s
+    if POLLS.with(|c| { let n = c.get() + 1; c.set(n); n % 5 == 0 }) {
+        refresh_wall(&view);
+        // the theme follows the wallpaper: the card's colours too
+        view.imp().st.borrow_mut().card.theme = None;
+    }
+    glib::spawn_future_local(async move {
+        let np = if demo() {
+            Some(demo_track())
+        } else if let Some(np) = unchanged_players() {
+            np
+        } else {
+            let np = gio::spawn_blocking(mpris::now_playing).await.ok().flatten();
+            LAST_NP.with(|l| *l.borrow_mut() = Some((glib::monotonic_time(), np.clone())));
+            np
+        };
+        // ANDALUS_VISUAL_STILL: never react (overlay captures for the layout cards)
+        let np = np.filter(|_| std::env::var_os("ANDALUS_VISUAL_STILL").is_none());
+        match np.as_ref() {
+            Some(np) if np.playing => {
+                view.set_track(np);
+                view.set_active(true);
+            }
+            _ => view.set_active(false),
+        }
+        view.feed_card(np);
+    });
+}
+
+/// The clock's timer: wakes just after each new minute, and every 5 s at most (a clock change or
+/// a wake from sleep shows within 5 s; it woke every second before).
+fn clock_timer(v: glib::WeakRef<Visual>) {
+    let Some(view) = v.upgrade() else { return };
+    if view.imp().glass.borrow_mut().tick_time(glib::monotonic_time()) {
+        view.ensure_ticking();
+    }
+    let ms = if demo() {
+        1000 // the demo's "minute" is 4 s
+    } else {
+        let into = glib::DateTime::now_local().map(|d| d.second() as u64 * 1000 + d.microsecond() as u64 / 1000).unwrap_or(0);
+        (60_000 - into.min(59_999) + 20).min(5000)
+    };
+    glib::timeout_add_local_once(Duration::from_millis(ms), move || clock_timer(v));
+}
+
+/// The settings' side and second card choices, read again only when settings.json changed.
+fn card_choices() -> (String, String) {
+    /// settings.json's modification time, size and inode
+    type Key = Option<(std::time::SystemTime, u64, u64)>;
+    thread_local! {
+        static LAST: RefCell<Option<(Key, String, String)>> = const { RefCell::new(None) };
+    }
+    use std::os::unix::fs::MetadataExt;
+    let key = std::fs::metadata(crate::paths::settings_file()).ok().and_then(|m| Some((m.modified().ok()?, m.len(), m.ino())));
+    LAST.with(|l| {
+        let mut l = l.borrow_mut();
+        if let Some((_, a, b)) = l.as_ref().filter(|(k, _, _)| key.is_some() && *k == key) {
+            return (a.clone(), b.clone());
+        }
+        let set = crate::settings::load();
+        *l = Some((key, set.side_card.clone(), set.second_card.clone()));
+        (set.side_card, set.second_card)
+    })
+}
+
+/// A system sample (and the second card's) for the cards, off the UI thread.
+fn sample_card(view: &Visual) {
+    let v2 = view.downgrade();
+    let kind2 = view.card2_kind();
+    let gpu = view.system_seen();
+    glib::spawn_future_local(async move {
+        let Ok((stats, extra)) = gio::spawn_blocking(move || (sample_stats(gpu), sample_extra(&kind2))).await else { return };
+        let Some(view) = v2.upgrade() else { return };
+        {
+            let mut st = view.imp().st.borrow_mut();
+            st.card.stats = stats;
+            match extra {
+                Extra::Sound(o) => st.card.sound = o,
+                Extra::Storage(d, n) => (st.card.disks, st.card.net) = (d, n),
+                Extra::Nothing => {}
+            }
+        }
+        view.ask_draw();
+    });
 }
 
 fn hide() {
     if let Some((w, v)) = WIN.with(|w| w.borrow_mut().take()) {
         v.imp().audio.replace(None);
         w.destroy();
+        crate::sound::stop();
     }
 }
 
@@ -1099,21 +1298,34 @@ pub fn watch(app: &gtk::Application) {
     if let Some(d) = paths::layout_state().parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    // a missed file event (the file replaced, the folder made later) must not leave another
-    // layout's visual on the desktop: check now and then too
+    // the folder is watched, not only the file: a replaced file (renamed over it) or one made
+    // later is seen too, so no periodic check is needed (it woke the process every 4 s)
+    let state = paths::layout_state();
+    let name = state.file_name().map(|n| n.to_os_string());
+    let mon = state.parent().and_then(|d| gio::File::for_path(d).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, None::<&gio::Cancellable>).ok());
+    let Some(mon) = mon else {
+        // no file monitoring at all: check now and then instead
+        let a = app.clone();
+        glib::timeout_add_seconds_local(4, move || {
+            if !in_sync() {
+                sync(&a);
+            }
+            glib::ControlFlow::Continue
+        });
+        return;
+    };
     let a = app.clone();
-    glib::timeout_add_seconds_local(4, move || {
-        if !in_sync() {
-            sync(&a);
+    mon.connect_changed(move |_, f, other, ev| {
+        let ours = |f: Option<&gio::File>| f.and_then(|f| f.basename()).is_some_and(|b| Some(b.into_os_string()) == name);
+        if !(ours(Some(f)) || ours(other)) {
+            return;
         }
-        glib::ControlFlow::Continue
-    });
-    let f = gio::File::for_path(paths::layout_state());
-    let Ok(mon) = f.monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>) else { return };
-    let a = app.clone();
-    mon.connect_changed(move |_, _, _, ev| {
-        if matches!(ev, gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Created | gio::FileMonitorEvent::Changed) {
-            sync(&a);
+        match ev {
+            gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Created | gio::FileMonitorEvent::MovedIn | gio::FileMonitorEvent::Renamed => sync(&a),
+            // written in place: once it is complete (ChangesDoneHint); a deletion or a partial
+            // write only when the id really differs
+            _ if !in_sync() => sync(&a),
+            _ => {}
         }
     });
     std::mem::forget(mon);

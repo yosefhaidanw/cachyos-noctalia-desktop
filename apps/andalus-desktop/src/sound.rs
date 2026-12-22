@@ -1,9 +1,15 @@
 //! Where the sound goes, for Resonance's sound card (card.rs): the default output (its short
 //! name, how it is connected, the volume, muted or not), the microphone's state, and the format
 //! the output device runs at. Read-only: `wpctl get-volume` / `wpctl inspect` (WirePlumber) and
-//! the ALSA `hw_params` files in /proc/asound. Sampled every 2 s, only while the card is shown.
+//! the ALSA `hw_params` files in /proc/asound. Asked every 2 s, only while the card is shown; the
+//! `wpctl` calls run again only after PipeWire reports a change (`pactl subscribe`, one idle
+//! process while the card is shown) or every 30 s; the ALSA format is a file read every time.
+use std::io::BufRead;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Output {
@@ -94,13 +100,114 @@ fn alsa_format(card: &str) -> String {
     String::new()
 }
 
-pub fn sample() -> Option<Output> {
+fn sample_now() -> Option<(Output, String)> {
     let (volume, muted) = parse_volume(&run(&["get-volume", "@DEFAULT_AUDIO_SINK@"])?)?;
     let inspect = run(&["inspect", "@DEFAULT_AUDIO_SINK@"]).unwrap_or_default();
     let name = prop(&inspect, "node.nick").filter(|s| !s.is_empty()).or_else(|| prop(&inspect, "node.description")).unwrap_or_else(|| "Speakers".into());
     let mic = run(&["get-volume", "@DEFAULT_AUDIO_SOURCE@"]).as_deref().and_then(parse_volume);
-    let format = prop(&inspect, "api.alsa.pcm.card").map(|c| alsa_format(&c)).unwrap_or_default();
-    Some(Output { name, link: link(&inspect), volume, muted, mic, format })
+    let card = prop(&inspect, "api.alsa.pcm.card").unwrap_or_default();
+    let format = if card.is_empty() { String::new() } else { alsa_format(&card) };
+    Some((Output { name, link: link(&inspect), volume, muted, mic, format }, card))
+}
+
+/// Does a `pactl subscribe` line mean the output, the microphone or the default device changed?
+/// ("Event 'change' on sink #56", "Event 'new' on source #60", "Event 'change' on server #-1")
+pub fn event_matters(line: &str) -> bool {
+    [" on sink", " on source", " on server", " on card"].iter().any(|k| line.contains(k))
+}
+
+/// The last sample and whether PipeWire changed something since (set by the watcher).
+struct Cache {
+    last: Option<(Instant, Option<Output>, String)>,
+    /// the running `pactl subscribe` (its generation, so a reader that ends late never touches a newer one)
+    watcher: Option<(u64, Child)>,
+    gen: u64,
+    /// pactl is missing or the watcher ended: sample every time, as before
+    no_watcher: bool,
+}
+
+static CACHE: Mutex<Cache> = Mutex::new(Cache { last: None, watcher: None, gen: 0, no_watcher: false });
+static DIRTY: AtomicBool = AtomicBool::new(true);
+const RESAMPLE: Duration = Duration::from_secs(30);
+
+fn start_watcher(c: &mut Cache) {
+    if c.watcher.is_some() || c.no_watcher {
+        return;
+    }
+    let child = Command::new("pactl").arg("subscribe").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+    let Ok(mut child) = child else {
+        c.no_watcher = true;
+        return;
+    };
+    let Some(out) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        c.no_watcher = true;
+        return;
+    };
+    c.gen += 1;
+    let gen = c.gen;
+    c.watcher = Some((gen, child));
+    DIRTY.store(true, Ordering::SeqCst);
+    let started = Instant::now();
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(out).lines() {
+            let Ok(line) = line else { break };
+            if event_matters(&line) {
+                DIRTY.store(true, Ordering::SeqCst);
+            }
+        }
+        // pactl ended (stopped by `stop`, or PipeWire went away): sample every time until restarted
+        DIRTY.store(true, Ordering::SeqCst);
+        let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if c.watcher.as_ref().is_some_and(|w| w.0 == gen) {
+            if let Some((_, mut ch)) = c.watcher.take() {
+                let _ = ch.kill();
+                let _ = ch.wait();
+            }
+            // it could not even start (no PipeWire-Pulse): do not respawn it every 2 s
+            if started.elapsed() < Duration::from_secs(5) {
+                c.no_watcher = true;
+            }
+        }
+    });
+}
+
+/// The output now (off the UI thread).
+pub fn sample() -> Option<Output> {
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    start_watcher(&mut c);
+    let watching = c.watcher.is_some();
+    if let Some((at, out, card)) = c.last.as_ref() {
+        if watching && !DIRTY.load(Ordering::SeqCst) && at.elapsed() < RESAMPLE {
+            // nothing changed: only the device format can (a stream opened or closed it)
+            let mut out = out.clone();
+            if let Some(o) = out.as_mut().filter(|_| !card.is_empty()) {
+                o.format = alsa_format(card);
+            }
+            return out;
+        }
+    }
+    DIRTY.store(false, Ordering::SeqCst);
+    let now = sample_now();
+    let (out, card) = match now {
+        Some((o, card)) => (Some(o), card),
+        None => (None, String::new()),
+    };
+    c.last = Some((Instant::now(), out.clone(), card));
+    out
+}
+
+/// The card is gone: stop watching PipeWire.
+pub fn stop() {
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, mut ch)) = c.watcher.take() {
+        let _ = ch.kill();
+        let _ = ch.wait();
+    }
+    c.last = None;
+    c.no_watcher = false;
+    DIRTY.store(true, Ordering::SeqCst);
 }
 
 /// A fixed output for screenshots (ANDALUS_VISUAL_DEMO).
@@ -126,5 +233,10 @@ mod tests {
         assert_eq!(format_of("access: MMAP_INTERLEAVED\nformat: S24_3LE\nrate: 48000 (48000/1)\n").as_deref(), Some("48 kHz · 24-bit"));
         assert_eq!(format_of("format: S16_LE\nrate: 44100 (44100/1)\n").as_deref(), Some("44.1 kHz · 16-bit"));
         assert_eq!(format_of("closed\n"), None);
+        assert!(event_matters("Event 'change' on sink #56"));
+        assert!(event_matters("Event 'change' on server #-1"));
+        assert!(event_matters("Event 'new' on source #60"));
+        assert!(!event_matters("Event 'new' on client #12"));
     }
 }
+

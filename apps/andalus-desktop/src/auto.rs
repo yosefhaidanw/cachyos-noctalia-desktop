@@ -1,10 +1,13 @@
 //! Automatic changes, run by the resident instance: a new wallpaper and/or desktop layout every N
 //! minutes, at login, after waking from sleep, or after the screen was locked (settings::Auto).
-//! Timer = a 30 s check against the time of the last change, so it survives suspend and restarts.
+//! Timer = armed for the time of the last change + the interval (re-armed when the settings
+//! change, after waking, and at least every 5 min), so it survives suspend and restarts; none at
+//! all while no interval is set.
 //! Wake = logind PrepareForSleep(false) on the system bus; lock = org.freedesktop.ScreenSaver
 //! ActiveChanged on the session bus (KDE's screen locker). Lock and wake changes are made when
 //! the screen is unlocked, so the transition is seen; a suspend that also locks changes once.
-use crate::{app, layouts, settings, transition};
+use crate::{app, layouts, paths, settings, transition};
+use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -62,6 +65,69 @@ fn run(app: &gtk::Application, whys: &[Why]) {
     }
 }
 
+thread_local! {
+    static TIMER: RefCell<Option<glib::SourceId>> = const { RefCell::new(None) };
+}
+
+/// Seconds until an interval change is due (0: due now; None: no interval set).
+fn due_in(s: &settings::Settings) -> Option<u64> {
+    let left = |every: u32, what: &str| (every > 0).then(|| (every as u64 * 60).saturating_sub(settings::since(what)));
+    [left(s.wall.every_min, "wall"), left(s.layout.every_min, "layout")].into_iter().flatten().min()
+}
+
+/// The interval changes that are due (as the 30 s check did before).
+fn tick(app: &gtk::Application) {
+    let s = settings::load();
+    if s.wall.every_min > 0 && settings::since("wall") >= s.wall.every_min as u64 * 60 && !transition::locked() {
+        change_wallpaper(app);
+    }
+    if s.layout.every_min > 0 && settings::since("layout") >= s.layout.every_min as u64 * 60 {
+        change_layout();
+    }
+}
+
+/// (Re)arm the interval timer for the next due change.
+fn arm(app: &gtk::Application) {
+    if let Some(id) = TIMER.with(|t| t.borrow_mut().take()) {
+        id.remove();
+    }
+    let Some(left) = due_in(&settings::load()) else { return };
+    // still due (the screen is locked, or the change did not happen): look again in 30 s; at most
+    // 5 min ahead, as the time of the last change is wall-clock time (clock changes, suspend)
+    let secs = if left == 0 { 30 } else { left.min(300) as u32 };
+    let a = app.clone();
+    let id = glib::timeout_add_seconds_local_once(secs, move || {
+        TIMER.with(|t| t.borrow_mut().take());
+        tick(&a);
+        arm(&a);
+    });
+    TIMER.with(|t| *t.borrow_mut() = Some(id));
+}
+
+/// Re-arm the timer when the settings file changes (written in place or replaced).
+fn watch_settings(app: &gtk::Application) {
+    let file = paths::settings_file();
+    let _ = std::fs::create_dir_all(file.parent().unwrap_or(&file));
+    let name = file.file_name().map(|n| n.to_os_string());
+    let Some(mon) = file.parent().and_then(|d| gio::File::for_path(d).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, None::<&gio::Cancellable>).ok()) else {
+        // no file monitoring: check every 30 s instead
+        let a = app.clone();
+        glib::timeout_add_seconds_local(30, move || {
+            arm(&a);
+            glib::ControlFlow::Continue
+        });
+        return;
+    };
+    let a = app.clone();
+    mon.connect_changed(move |_, f, other, _| {
+        let ours = |f: Option<&gio::File>| f.and_then(|f| f.basename()).is_some_and(|b| Some(b.into_os_string()) == name);
+        if ours(Some(f)) || ours(other) {
+            arm(&a);
+        }
+    });
+    std::mem::forget(mon);
+}
+
 /// Start the timers and listeners (once, in the resident instance).
 pub fn start(app: &gtk::Application, at_login: bool) {
     settings::migrate_slideshow();
@@ -71,17 +137,8 @@ pub fn start(app: &gtk::Application, at_login: bool) {
         glib::timeout_add_local_once(Duration::from_secs(4), move || run(&a, &[Why::Login]));
     }
     // interval timer
-    let a = app.clone();
-    glib::timeout_add_local(Duration::from_secs(30), move || {
-        let s = settings::load();
-        if s.wall.every_min > 0 && settings::since("wall") >= s.wall.every_min as u64 * 60 && !transition::locked() {
-            change_wallpaper(&a);
-        }
-        if s.layout.every_min > 0 && settings::since("layout") >= s.layout.every_min as u64 * 60 {
-            change_layout();
-        }
-        glib::ControlFlow::Continue
-    });
+    arm(app);
+    watch_settings(app);
     // Lock and wake are remembered and run at unlock. Without a lock (wake with lock-on-resume
     // off) they run at once. Events within 10 s (monotonic clock: suspend time does not count)
     // are one burst.
@@ -100,7 +157,7 @@ pub fn start(app: &gtk::Application, at_login: bool) {
         }
     };
     if let Ok(sys) = gio::bus_get_sync(gio::BusType::System, None::<&gio::Cancellable>) {
-        let (f, pend) = (fire.clone(), pending.clone());
+        let (f, pend, a) = (fire.clone(), pending.clone(), app.clone());
         #[allow(deprecated)]
         let id = sys.signal_subscribe(
             Some("org.freedesktop.login1"),
@@ -112,6 +169,8 @@ pub fn start(app: &gtk::Application, at_login: bool) {
             move |_, _, _, _, _, params| {
                 if let Some((false,)) = params.get::<(bool,)>() {
                     let (f, pend) = (f.clone(), pend.clone());
+                    // the interval counts wall-clock time: the time asleep too
+                    arm(&a);
                     // give the session (and the locker) a moment to come back
                     glib::timeout_add_local_once(Duration::from_secs(2), move || {
                         if transition::locked() {

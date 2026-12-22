@@ -57,6 +57,12 @@ pub fn fnv1a(s: &str) -> u64 {
     h
 }
 
+/// Decode a picture by its content, not its name: a PNG saved as .jpg (common with downloaded
+/// wallpapers) used to fail, was never indexed and was tried again at every open of the picker.
+pub fn open_image(path: &Path) -> Option<image::DynamicImage> {
+    image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()
+}
+
 fn mtime(p: &Path) -> u64 {
     fs::metadata(p)
         .and_then(|m| m.modified())
@@ -279,7 +285,7 @@ fn process(path: &Path, category: &str, mt: u64, old: Option<&Wallpaper>) -> Opt
     let (rgb, width, height) = match old.filter(|_| thumb.exists()).and_then(|o| Some((image::open(&thumb).ok()?, o))) {
         Some((t, o)) => (t.to_rgb8(), o.width, o.height),
         None => {
-            let img = image::open(path).ok()?;
+            let img = open_image(path)?;
             let (width, height) = (img.width(), img.height());
             let rgb = img.resize_to_fill(THUMB_W, THUMB_H, FilterType::Triangle).to_rgb8();
             let _ = fs::create_dir_all(paths::thumbs_dir());
