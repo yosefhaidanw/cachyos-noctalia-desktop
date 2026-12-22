@@ -861,7 +861,18 @@ pub fn rich(text: &str, classes: &[&str]) -> gtk::Widget {
     let mut last: Option<gtk::Widget> = None;
     for (t, is_tech, joined) in pieces {
         let w: gtk::Widget = if is_tech {
-            tech(&t, classes).upcast()
+            // one line: whole where it fits, else cut in the middle. A wrap box gives a piece wider
+            // than a line only its minimum width, so that is a short name's worth (a wrapping
+            // label would get no room at all)
+            let l = tech(&t, classes);
+            l.set_wrap(false);
+            l.set_max_width_chars(-1);
+            if t.chars().count() > 24 {
+                l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                l.set_width_chars(18);
+                l.set_tooltip_text(Some(&t));
+            }
+            l.upcast()
         } else {
             let l = label(&t, classes);
             l.set_wrap(false);

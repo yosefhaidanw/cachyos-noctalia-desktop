@@ -135,7 +135,7 @@ fn ask(st: &Rc<Studio>, what: What, items: Vec<(&'static str, String)>, after: R
         let sw = gtk::ScrolledWindow::new();
         sw.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         sw.set_propagate_natural_height(true);
-        sw.set_max_content_height(240);
+        sw.set_max_content_height(300);
         sw.set_child(Some(&list));
         d.set_extra_child(Some(&sw));
     }

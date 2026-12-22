@@ -1235,7 +1235,7 @@ fn sw_dim(cr: &gtk::cairo::Context, w: f64, h: f64) {
 }
 
 /// Two virtual desktops above the switcher: the switcher lists the windows of the current one
-/// (outlined) or of both.
+/// or of both (the listed desktops outlined).
 fn scope_card(all: bool) -> Painter {
     paint(move |cr, w, h| {
         let (_, _, ink) = neutral();
@@ -1259,7 +1259,8 @@ fn scope_card(all: bool) -> Painter {
             sw_window(cr, (dw * 0.44, dh * 0.26, dw * 0.48, dh * 0.66), SW_APPS[2 * d + 1], 1.0);
             cr.restore().ok();
             rounded(cr, x - 1.5, 6.5, dw + 3.0, dh + 3.0, 6.0);
-            if d == 0 {
+            // the desktops the switcher lists are outlined: the current one, or both
+            if d == 0 || all {
                 cr.set_source_rgb(SW_ACCENT.0, SW_ACCENT.1, SW_ACCENT.2);
                 cr.set_line_width(2.0);
             } else {

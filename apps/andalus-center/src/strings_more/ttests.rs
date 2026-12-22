@@ -84,7 +84,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tt.speed_now", "Now", "الآن"),
     ("tt.speed_avg", "Average", "المتوسط"),
     ("tt.speed_got", "Downloaded", "تم تنزيله"),
-    ("tt.speed_note", "Downloads from Cloudflare's speed test ({}) for ten seconds; a very fast connection uses up to 1 GB.", "ينزّل من اختبار السرعة لدى Cloudflare ({}) لعشر ثوانٍ؛ قد يستهلك الاتصال السريع جدًا حتى 1 غيغابايت."),
+    ("tt.speed_note", "Downloads from {} for ten seconds: up to 1 GB on a very fast line.", "ينزّل من {} لعشر ثوانٍ: حتى 1 غيغابايت على اتصال سريع جدًا."),
     ("tt.speed_ok", "The download works at a usable speed.", "التنزيل يعمل بسرعة جيدة."),
     ("tt.speed_slow", "Slow: under 5 Mbit/s.", "بطيء: أقل من 5 Mbit/s."),
     ("tt.speed_fail", "The download did not work.", "لم ينجح التنزيل."),
