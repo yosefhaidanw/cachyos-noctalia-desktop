@@ -43,6 +43,7 @@ mod config;
 mod engine;
 mod i18n;
 mod lookdata;
+mod mem;
 mod pages;
 mod preview;
 mod render;
@@ -119,6 +120,7 @@ fn parse_args() -> Result<Option<Args>, String> {
 }
 
 fn main() -> glib::ExitCode {
+    mem::tune();
     let args = match parse_args() {
         Ok(Some(a)) => a,
         Ok(None) => return glib::ExitCode::SUCCESS,

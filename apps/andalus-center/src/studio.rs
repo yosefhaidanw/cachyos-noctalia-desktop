@@ -683,11 +683,17 @@ impl Studio {
         glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
             let vis = stack.visible_child();
             let mut c = stack.first_child();
+            let mut removed = false;
             while let Some(ch) = c {
                 c = ch.next_sibling();
                 if Some(&ch) != vis.as_ref() {
                     stack.remove(&ch);
+                    removed = true;
                 }
+            }
+            // the old page is freed now: hand its memory back
+            if removed {
+                crate::mem::trim();
             }
         });
         drop(guard);
