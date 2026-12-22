@@ -22,19 +22,48 @@ prepare() {
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
+# the same flags for build() and check(): the tests run the shipped code (same CPU level, packaged data
+# path) and reuse the build scripts and proc-macros (the crates themselves are rebuilt with panic=unwind)
+_rustflags() {
+  # Packages travel to other PCs, so they target x86-64-v2 (every x86-64 CPU since about 2009),
+  # never the build machine: CachyOS's makepkg.conf.d/rust.conf adds "-C target-cpu=native", which on
+  # an AVX-512 CPU made binaries that crash (SIGILL) on most other CPUs. A package only for this PC:
+  # ANDALUS_CPU=native makepkg -si (or x86-64-v3, ...).
+  # (makepkg's own flags are kept once, so a second call gives the same string)
+  _makepkg_rustflags=${_makepkg_rustflags-${RUSTFLAGS:-}}
+  RUSTFLAGS=$(sed -E 's/(^|[[:space:]])-C[[:space:]]*target-(cpu|feature)=[^[:space:]]*//g' <<<"$_makepkg_rustflags")
+  # no build paths in the binaries (makepkg: "Package contains reference to $srcdir"): source paths
+  # in panic messages are remapped, and andalus_packaged drops the repository's data/ fallback
+  # (andalus-core's data.rs; the package uses /usr/share/andalus).
+  # pack-relative-relocs: compact relocations (DT_RELR, glibc 2.36+), as makepkg's LDFLAGS do for C
+  # packages (rustc ignores LDFLAGS): andalus-center 200 KB smaller, andalus-desktop 120 KB.
+  export RUSTFLAGS="$RUSTFLAGS -C target-cpu=${ANDALUS_CPU:-x86-64-v2} -C link-arg=-Wl,-z,pack-relative-relocs --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --cfg andalus_packaged"
+}
+
 build() {
   cd "$pkgbase"
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target
-  # no build paths in the binaries (makepkg: "Package contains reference to $srcdir"): source paths
-  # in panic messages are remapped, and andalus_packaged drops the repository's data/ fallback
-  # (andalus-core's data.rs; the package uses /usr/share/andalus)
-  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/build --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --cfg andalus_packaged"
+  _rustflags
   cargo build --frozen --release -p andalus -p andalus-helper -p andalus-desktop -p andalus-center
+  # guard: a portable build has no BMI1/BMI2 instruction (they come only with x86-64-v3 and newer;
+  # measured: v1/v2 builds 0, v3 350-3400 per binary, native 570-4000). AVX/AVX-512 code that the
+  # libraries pick at run time after checking the CPU (rustfft, zune-jpeg, memchr) is allowed.
+  local cpu=${ANDALUS_CPU:-x86-64-v2} b n
+  if [[ $cpu == x86-64 || $cpu == x86-64-v2 ]]; then
+    for b in andalus andalus-helper andalus-desktop andalus-center; do
+      n=$(objdump -d --no-show-raw-insn "target/release/$b" | grep -cE '\b(shlx|shrx|sarx|andn|bzhi|pdep|pext|rorx|mulx)\b' || true)
+      if (( n > 0 )); then
+        echo "target/release/$b has $n x86-64-v3 instructions but should run on any $cpu CPU" >&2
+        return 1
+      fi
+    done
+  fi
 }
 
 check() {
   cd "$pkgbase"
   export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target ANDALUS_DATA="$srcdir/$pkgbase/data"
+  _rustflags
   cargo test --frozen --release -p andalus-core -p andalus-center
 }
 

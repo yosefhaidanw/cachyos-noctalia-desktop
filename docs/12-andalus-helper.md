@@ -198,6 +198,13 @@ ANDALUS_SRC="git+file://$HOME/Projects/cachyos-noctalia-desktop" makepkg -si
 `--cfg andalus_packaged`, which drops the repository's `data/` fallback in andalus-core. The
 binaries then hold no build path (makepkg's "Package contains reference to $srcdir").
 
+It also replaces any `-C target-cpu` from makepkg.conf (CachyOS sets `native`) with
+`-C target-cpu=x86-64-v2`, or `$ANDALUS_CPU` if set: a package built on an AVX-512 machine with
+`native` crashed (SIGILL) on most other CPUs. After the build, a guard fails if a portable binary
+holds x86-64-v3 instructions (BMI1/BMI2); AVX code that libraries choose at run time after checking
+the CPU is fine. `-z pack-relative-relocs` (DT_RELR) makes the binaries 3-4% smaller.
+`check()` uses the same flags, so the tests run the code as shipped.
+
 Verified on 2026-12-21:
 
 - the package builds, and its `check()` runs the core tests;

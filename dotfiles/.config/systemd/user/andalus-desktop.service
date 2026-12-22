@@ -5,6 +5,9 @@ PartOf=graphical-session.target
 After=graphical-session.target noctalia.service
 
 [Service]
+# part of the desktop (it draws the wallpaper transitions and the picker): next to Plasma's shell and
+# KWin, not among the apps, so a busy app cannot make a transition stutter (systemd.special(7))
+Slice=session.slice
 ExecStart=%h/.local/bin/andalus-desktop --daemon
 Restart=on-failure
 RestartSec=2

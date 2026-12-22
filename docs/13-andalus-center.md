@@ -45,7 +45,9 @@ cd cachyos-noctalia-desktop/packaging/arch && makepkg -si
 `makepkg` builds both packages (a few minutes: it compiles the Rust code) and runs the tests.
 Then it asks for your password and installs both. For one package only, run `makepkg -s` and
 then `sudo pacman -U andalus-center-*.pkg.tar.zst`. The PKGBUILD builds what is on GitHub; for
-your local clone, put `ANDALUS_SRC="git+file:///path/to/the/clone"` before `makepkg`.
+your local clone, put `ANDALUS_SRC="git+file:///path/to/the/clone"` before `makepkg`. The packages
+target `x86-64-v2` (any x86-64 CPU from about 2009 on), so they can be shared; `ANDALUS_CPU=native`
+before `makepkg` builds them for this PC only.
 
 `andalus-center` installs:
 
