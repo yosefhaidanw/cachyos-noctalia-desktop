@@ -274,6 +274,12 @@ impl Studio {
                 f(st, ctx, &b);
             }
         });
+        // already filled: no failure can come any more. (A waiter kept here would hold the page's
+        // body, and with it every row, for the rest of the run: `fail_waiters` is only emptied
+        // by a load.)
+        if self.ctx.borrow().is_some() {
+            return;
+        }
         let b = body.clone();
         self.fail_waiters.borrow_mut().push(Box::new(move |st| {
             b.remove(&spin);
