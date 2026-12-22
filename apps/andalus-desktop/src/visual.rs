@@ -797,6 +797,10 @@ impl Visual {
         };
         if cfg.aura && st.aura.is_some() {
             let full = graphene::Rect::new(0.0, 0.0, w as f32, h as f32);
+            // the mask is transparent above 45 % of the height: clip there, so the offscreen
+            // passes of the mask cover only the lower part of the screen (same pixels)
+            let top = (h * 0.45).floor() as f32;
+            snap.push_clip(&graphene::Rect::new(0.0, top, w as f32, h as f32 - top));
             snap.push_mask(gsk::MaskMode::Alpha);
             let stops = [
                 gsk::ColorStop::new(0.0, gdk::RGBA::new(1.0, 1.0, 1.0, 0.0)),
@@ -816,6 +820,7 @@ impl Visual {
             if let Some(t) = st.aura.as_ref() {
                 draw_aura(t, base * st.aura_mix);
             }
+            snap.pop();
             snap.pop();
         }
 
