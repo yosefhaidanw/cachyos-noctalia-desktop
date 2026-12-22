@@ -201,13 +201,14 @@ fn demo_track() -> mpris::NowPlaying {
 }
 
 /// System samples for the side card (sysstat.rs keeps the last CPU counters).
-fn sample_stats() -> crate::sysstat::Stats {
+/// `gpu`: the system card can be seen (see `Visual::system_seen`), so the GPU load is read too.
+fn sample_stats(gpu: bool) -> crate::sysstat::Stats {
     if demo() {
         return crate::sysstat::demo();
     }
     static S: std::sync::Mutex<Option<crate::sysstat::Sampler>> = std::sync::Mutex::new(None);
     let mut g = S.lock().unwrap_or_else(|e| e.into_inner());
-    g.get_or_insert_with(Default::default).sample()
+    g.get_or_insert_with(Default::default).sample_with(gpu)
 }
 
 /// What the second card shows, sampled with the system (off the UI thread).
@@ -459,6 +460,7 @@ impl Visual {
     fn feed_card(&self, np: Option<mpris::NowPlaying>) {
         let want_art = np.as_ref().filter(|n| n.music).and_then(|n| art_path(n).map(|p| (n.art_url.clone(), p)));
         {
+            let seen = self.system_seen();
             let mut st = self.imp().st.borrow_mut();
             st.card.np = np;
             st.card.np_at = glib::monotonic_time();
@@ -469,6 +471,11 @@ impl Visual {
             if !st.ticking {
                 let want = st.cfg.as_ref().is_some_and(|c| st.card.music_wanted(&crate::card::mode(&c.card, &st.card.choice)));
                 st.card.music_mix = if want { 1.0 } else { 0.0 };
+            }
+            drop(st);
+            // the system card comes back (the music stopped): its GPU load was not read meanwhile
+            if !seen && self.system_seen() {
+                sample_card(self);
             }
         }
         if let Some((key, path)) = want_art {
@@ -498,6 +505,15 @@ impl Visual {
     }
 
     /// The current layout has a side card on screen.
+    /// The system card is on screen (or fading in): not while the side card shows the music
+    /// that plays.
+    fn system_seen(&self) -> bool {
+        let st = self.imp().st.borrow();
+        let Some(c) = st.cfg.as_ref() else { return false };
+        let mode = crate::card::mode(&c.card, &st.card.choice);
+        !mode.is_empty() && (st.card.music_mix < 0.999 || !st.card.music_wanted(&mode))
+    }
+
     fn card_shown(&self) -> bool {
         let st = self.imp().st.borrow();
         st.cfg.as_ref().is_some_and(|c| !crate::card::mode(&c.card, &st.card.choice).is_empty() || !self.card2_kind().is_empty())
@@ -1180,8 +1196,9 @@ fn poll_players(view: &Visual) {
 fn sample_card(view: &Visual) {
     let v2 = view.downgrade();
     let kind2 = view.card2_kind();
+    let gpu = view.system_seen();
     glib::spawn_future_local(async move {
-        let Ok((stats, extra)) = gio::spawn_blocking(move || (sample_stats(), sample_extra(&kind2))).await else { return };
+        let Ok((stats, extra)) = gio::spawn_blocking(move || (sample_stats(gpu), sample_extra(&kind2))).await else { return };
         let Some(view) = v2.upgrade() else { return };
         {
             let mut st = view.imp().st.borrow_mut();
