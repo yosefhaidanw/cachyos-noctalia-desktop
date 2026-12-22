@@ -1247,21 +1247,34 @@ pub fn watch(app: &gtk::Application) {
     if let Some(d) = paths::layout_state().parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    // a missed file event (the file replaced, the folder made later) must not leave another
-    // layout's visual on the desktop: check now and then too
+    // the folder is watched, not only the file: a replaced file (renamed over it) or one made
+    // later is seen too, so no periodic check is needed (it woke the process every 4 s)
+    let state = paths::layout_state();
+    let name = state.file_name().map(|n| n.to_os_string());
+    let mon = state.parent().and_then(|d| gio::File::for_path(d).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, None::<&gio::Cancellable>).ok());
+    let Some(mon) = mon else {
+        // no file monitoring at all: check now and then instead
+        let a = app.clone();
+        glib::timeout_add_seconds_local(4, move || {
+            if !in_sync() {
+                sync(&a);
+            }
+            glib::ControlFlow::Continue
+        });
+        return;
+    };
     let a = app.clone();
-    glib::timeout_add_seconds_local(4, move || {
-        if !in_sync() {
-            sync(&a);
+    mon.connect_changed(move |_, f, other, ev| {
+        let ours = |f: Option<&gio::File>| f.and_then(|f| f.basename()).is_some_and(|b| Some(b.into_os_string()) == name);
+        if !(ours(Some(f)) || ours(other)) {
+            return;
         }
-        glib::ControlFlow::Continue
-    });
-    let f = gio::File::for_path(paths::layout_state());
-    let Ok(mon) = f.monitor_file(gio::FileMonitorFlags::NONE, None::<&gio::Cancellable>) else { return };
-    let a = app.clone();
-    mon.connect_changed(move |_, _, _, ev| {
-        if matches!(ev, gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Created | gio::FileMonitorEvent::Changed) {
-            sync(&a);
+        match ev {
+            gio::FileMonitorEvent::ChangesDoneHint | gio::FileMonitorEvent::Created | gio::FileMonitorEvent::MovedIn | gio::FileMonitorEvent::Renamed => sync(&a),
+            // written in place: once it is complete (ChangesDoneHint); a deletion or a partial
+            // write only when the id really differs
+            _ if !in_sync() => sync(&a),
+            _ => {}
         }
     });
     std::mem::forget(mon);
