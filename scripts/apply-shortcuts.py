@@ -8,6 +8,7 @@ Requires: python-dbus. The noctalia-*.desktop files from dotfiles/ must already 
 Safe to re-run. A bare Win tap is handled by keyd (system/etc/keyd/default.conf), not here.
 """
 import os
+import re
 
 META, ALT, SHIFT, CTRL = 0x10000000, 0x08000000, 0x02000000, 0x04000000
 K = {
@@ -87,13 +88,17 @@ SHORTCUTS = [
 # The "Alt+F4 like Windows" tweak (data/tasks/alt-f4.sh) moves Alt+F4 to its own KWin script.
 ALT_F4 = "Andalus Close Window or Power Menu"
 
-def effective(groups):
-    """SHORTCUTS for this machine: with the Alt+F4 tweak on, its action keeps the key."""
+def effective(groups, kwinrc=None):
+    """SHORTCUTS for this machine: with the Alt+F4 tweak on, its action keeps the key. With its
+    KWin script switched off nothing would answer, so the key goes back to Window Close."""
+    path = kwinrc or os.path.join(os.path.dirname(rc_path()), "kwinrc")
+    if read_rc(path).get("Plugins", {}).get("andalus-altf4Enabled") != "true":
+        return SHORTCUTS
     held = groups.get("kwin", {}).get(ALT_F4, "").split(",")[0].split("\\t")
     if "Alt+F4" not in held:
         return SHORTCUTS
     return [(c, a, f, [] if (c, a) == ("kwin", "Window Close") else k) for c, a, f, k in SHORTCUTS] + [
-        ("kwin", ALT_F4, "Close Window, or Power Menu on the Desktop", ["Alt+F4"])]
+        ("kwin", ALT_F4, "Close Window or Open the Power Menu", ["Alt+F4"])]
 
 # Launchers that no longer exist: their keys are only freed where an older version registered them.
 # Registering them on a fresh system would create empty groups in kglobalshortcutsrc.
@@ -152,11 +157,11 @@ def conflicts(groups, table=SHORTCUTS):
         for action, v in entries.items():
             if action == "_k_friendly_name" or (comp, action) in ours:
                 continue
-            parts = v.split(",")
+            parts = re.split(r"(?<!\\),", v)   # KConfig writes a comma inside a name as \\,
             have = [k for k in parts[0].split("\\t") if k and k != "none"]
             clash = [k for k in have if k.lower() in taken]
             if clash:
-                friendly = parts[2] if len(parts) > 2 else action
+                friendly = parts[2].replace("\\\\,", ",") if len(parts) > 2 else action
                 out.append((comp, action, cname, friendly, [k for k in have if k.lower() not in taken], clash))
     return out
 

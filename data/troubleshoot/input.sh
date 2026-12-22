@@ -28,6 +28,7 @@ case "${1:-check}" in
             if out=$(andalus shortcuts check 2>&1); then say ok input_shortcuts_ok
             else case "$out" in *"out of use"*) say fail input_shortcuts_dead ;; esac; fi
             echo "$out"
+            # offered when all looks well too: KDE does not show a partial loss
             offer fix-shortcuts
         fi
         for im in fcitx5 ibus-daemon; do running "$im" && fact ts_input_method "$im"; done

@@ -1275,6 +1275,8 @@ impl Action {
             Action::File { path, .. } if path.starts_with("/etc/modprobe.d/") || path.starts_with("/etc/modules-load.d/") => Restart,
             Action::GroupAdd { .. } | Action::LoginScreen { .. } => Login,
             Action::File { path, .. } if path.starts_with("/etc/environment.d/") => Login,
+            // KWin and the login screen read NumLock as they start
+            Action::Kconfig { file, .. } | Action::KconfigUnset { file, .. } if file == "kcminputrc" => Login,
             Action::Kconfig { file, .. } | Action::KconfigUnset { file, .. } if file == "ksplashrc" => Login,
             // the desktop's own shell and its launchers (their notes say the same)
             Action::Task { script } if script == "noctalia.sh" => Login,
@@ -1523,13 +1525,13 @@ mod tests {
         use TakesEffect::*;
         let t = load().expect("tweaks load");
         let when = |id: &str| t.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("tweak {id}")).takes_effect();
-        for id in ["look-effects-off", "look-minimize-magiclamp", "look-switcher-grid", "look-klassy-circles", "shortcut-guard", "alt-f4-power", "windows-shortcuts", "numlock-on"] {
+        for id in ["look-effects-off", "look-minimize-magiclamp", "look-switcher-grid", "look-klassy-circles", "shortcut-guard", "alt-f4-power", "windows-shortcuts"] {
             assert_eq!(when(id), Now, "{id}");
         }
         for id in ["look-style-breeze", "look-font-inter", "look-gtk-adw-dark", "look-cursor-breeze", "thunar-explorer", "look-arabic-amiri"] {
             assert_eq!(when(id), Reopen, "{id}");
         }
-        for id in ["look-login-match", "look-splash-none", "gamemode-group", "noctalia-shell", "andalus-desktop"] {
+        for id in ["numlock-on", "look-login-match", "look-splash-none", "gamemode-group", "noctalia-shell", "andalus-desktop"] {
             assert_eq!(when(id), Login, "{id}");
         }
         assert_eq!(when("look-boot-bgrt"), Restart);

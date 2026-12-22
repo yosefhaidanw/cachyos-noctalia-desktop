@@ -8,9 +8,15 @@ function isWindow(w) {
         && !w.criticalNotification && !w.onScreenDisplay && w.resourceClass != "noctalia";
 }
 
-registerShortcut("Andalus Close Window or Power Menu", "Close Window, or Power Menu on the Desktop", "Alt+F4", function () {
-    var w = workspace.activeWindow;
+// KWin repeats a held key: without this, holding Alt+F4 flips the menu open and shut, or closes the
+// last window and runs on into the menu
+var last = 0;
+
+registerShortcut("Andalus Close Window or Power Menu", "Close Window or Open the Power Menu", "Alt+F4", function () {
+    var w = workspace.activeWindow, now = Date.now(), held = now - last < 800;  // (a held key starts repeating after 600 ms)
+    last = now;
     if (!isWindow(w)) {
+        if (held) return;
         callDBus("org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
                  "StartUnit", "andalus-power-menu.service", "replace");
     } else if (w.closeable) {

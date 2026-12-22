@@ -355,40 +355,43 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if let Some(s) = &r {
         // only when a package step went through (not when the password was refused)
         let changed = report.apps.iter().any(|a| a.2 == Mark::Done) || report.removed.iter().any(|r| matches!(r.2, Mark::Done | Mark::Same)) || (report.apps.is_empty() && report.removed.is_empty());
-        if s.packages_changed && !s.simulated && changed {
+        let reboot = s.packages_changed && !s.simulated && changed;
+        // settings that do not show everywhere at once: say which, and what makes them show
+        use andalus_core::tweaks::TakesEffect::{Login, Reopen, Restart};
+        let names = |when| -> Vec<&str> {
+            let Some(ctx) = &ctx else { return vec![] };
+            let shows = |id: &str| ctx.tweak(id).is_some_and(|t| t.takes_effect() == when);
+            report.settings.iter().filter(|x| x.2 == Mark::Done && x.0.as_deref().is_some_and(shows)).map(|x| x.1.as_str()).collect()
+        };
+        let (mut login, mut restart) = (names(Login), names(Restart));
+        // a restart is a new login too: one thing to do, not two
+        if reboot || !restart.is_empty() {
+            login.append(&mut restart);
+            restart = std::mem::take(&mut login);
+        }
+        if reboot && restart.is_empty() {
             let rb = widgets::action_row(tr("done.reboot"), tr("done.reboot_d"));
             let i = gtk::Image::from_icon_name("studio-system-reboot-symbolic");
             i.add_css_class("level-warn");
             rb.add_prefix(&i);
             g.add(&rb);
         }
-        // settings that do not show everywhere at once: say which, and what makes them show
-        if let (Some(ctx), false) = (&ctx, s.simulated) {
-            use andalus_core::tweaks::TakesEffect::{Login, Reopen, Restart};
-            for (when, title, text, icon) in [
-                (Reopen, "done.reopen", "done.reopen_d", "studio-view-refresh-symbolic"),
-                (Login, "done.login", "done.login_d", "studio-system-log-out-symbolic"),
-                (Restart, "done.restart", "done.restart_d", "studio-system-reboot-symbolic"),
-            ] {
-                let names: Vec<&str> = report
-                    .settings
-                    .iter()
-                    .filter(|x| x.2 == Mark::Done)
-                    .filter(|x| x.0.as_deref().and_then(|id| ctx.tweak(id)).is_some_and(|t| t.takes_effect() == when))
-                    .map(|x| x.1.as_str())
-                    .collect();
-                if names.is_empty() {
-                    continue;
-                }
-                let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
-                let shown = names.iter().take(3).copied().collect::<Vec<_>>().join(sep);
-                let more = if names.len() > 3 { format!("{shown} +{}", names.len() - 3) } else { shown };
-                let row = widgets::action_row(tr(title), &format!("{}\n{more}", tr(text)));
-                row.set_subtitle_lines(3);
-                row.set_tooltip_text(Some(&names.join(sep)));
-                row.add_prefix(&widgets::sym(icon));
-                g.add(&row);
+        for (names, title, text, icon) in [
+            (names(Reopen), "done.reopen", "done.reopen_d", "studio-view-refresh-symbolic"),
+            (login, "done.login", "done.login_d", "studio-system-log-out-symbolic"),
+            (restart, "done.restart", if reboot { "done.reboot_d" } else { "done.restart_d" }, "studio-system-reboot-symbolic"),
+        ] {
+            if names.is_empty() {
+                continue;
             }
+            // the mark keeps a list that starts with a Latin name right to left in Arabic
+            let (sep, mark) = if crate::i18n::is_arabic() { ("، ", "\u{200f}") } else { (", ", "") };
+            let list = if names.len() > 4 { format!("{} {}", names[..3].join(sep), crate::i18n::trn("dash6.more", names.len() - 3, &[])) } else { names.join(sep) };
+            let row = widgets::action_row(tr(title), &format!("{}\n{mark}{list}", tr(text)));
+            row.set_subtitle_lines(4);
+            row.set_tooltip_text(Some(&format!("{mark}{}", names.join(sep))));
+            row.add_prefix(&widgets::sym(icon));
+            g.add(&row);
         }
         if !s.undo && !s.simulated && !wizard {
             let u = widgets::action_row(tr("a6.undo"), tr("a6.undo_d"));

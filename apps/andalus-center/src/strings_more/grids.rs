@@ -33,7 +33,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tgrp.desktop", "Desktop", "سطح المكتب"),
     ("tgrp.desktop.d", "The Andalus desktop, its themes, fonts and effects.", "سطح مكتب أندلس وسماته وخطوطه وتأثيراته."),
     ("tgrp.input", "Keyboard", "لوحة المفاتيح"),
-    ("tgrp.input.d", "Windows-style shortcuts and the Win key.", "اختصارات على طريقة ويندوز ومفتاح Win."),
+    ("tgrp.input.d", "Windows-style shortcuts, the language keys and the number pad.", "اختصارات على طريقة ويندوز، ومفاتيح اللغة، ولوحة الأرقام."),
     ("tgrp.browser", "Brave browser", "متصفح Brave"),
     ("tgrp.browser.d", "A quieter, more private Brave.", "متصفح Brave أهدأ وأكثر خصوصية."),
     ("tgrp.maintenance", "Maintenance", "الصيانة"),

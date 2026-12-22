@@ -65,7 +65,7 @@ desc = { en = "Panel gone, icons, file previews", ar = "اختفاء اللوح�
 id = "input"
 icon = "studio-input-keyboard-symbolic"
 name = { en = "Keyboard & Mouse", ar = "لوحة المفاتيح والفأرة" }
-desc = { en = "Devices, layouts, input method", ar = "الأجهزة، التخطيطات، طريقة الإدخال" }
+desc = { en = "Devices, layouts, shortcuts, input method", ar = "الأجهزة، التخطيطات، الاختصارات، طريقة الإدخال" }
 
 [[group]]
 id = "printers"
@@ -668,9 +668,9 @@ input_no_keyboard = { en = "No keyboard was found.", ar = "لم يُعثر عل�
 input_touchpad = { en = "Touchpad: {}.", ar = "لوحة اللمس: {}." }
 input_layouts = { en = "Keyboard layouts: {}.", ar = "تخطيطات لوحة المفاتيح: {}." }
 input_layout_default = { en = "The default keyboard layout is used.", ar = "يُستعمل تخطيط لوحة المفاتيح الافتراضي." }
-input_switch_key = { en = "Switch layouts with Shift+Alt or Win+Space (the tweak Windows-style shortcuts), or KDE's own Meta+Alt+K.", ar = "بدّل التخطيطات بـ Shift+Alt أو Win+Space (إعداد «اختصارات بطراز Windows»)، أو بمفتاح KDE وهو Meta+Alt+K." }
+input_switch_key = { en = "Switch layouts with Shift+Alt or Win+Space (turn on \"Windows-style shortcuts\" in Tweaks > Keyboard), or with KDE's own Win+Alt+K.", ar = "بدّل التخطيطات بـ Shift+Alt أو Win+Space (فعّل «اختصارات بطراز Windows» من «التحسينات» > «لوحة المفاتيح»)، أو باختصار KDE نفسه Win+Alt+K." }
 input_shortcuts_ok = { en = "KDE's shortcuts (Alt+Tab, Win+Tab, Alt+F4) are working.", ar = "اختصارات KDE ‏(Alt+Tab وWin+Tab وAlt+F4) تعمل." }
-input_shortcuts_dead = { en = "KDE has stopped answering Alt+Tab, Win+Tab and the other KWin shortcuts. Repair them below; the tweak Shortcuts that never die keeps it from coming back.", ar = "توقّف KDE عن الاستجابة لـ Alt+Tab وWin+Tab وبقية اختصارات KWin. أصلحها من الأسفل، والإعداد «اختصارات لا تتعطّل» يمنع عودة المشكلة." }
+input_shortcuts_dead = { en = "KDE has stopped answering Alt+Tab, Win+Tab and other window shortcuts. Repair them below. To have this done automatically, turn on \"Shortcuts that repair themselves\" in Tweaks > Keyboard.", ar = "توقّف KDE عن الاستجابة لـ Alt+Tab وWin+Tab وبقية اختصارات النوافذ. أصلحها من الأسفل، ولإصلاحها تلقائيًا فعّل «اختصارات تُصلح نفسها» من «التحسينات» > «لوحة المفاتيح»." }
 input_shortcuts_fixed = { en = "The shortcuts are back in use.", ar = "عادت الاختصارات إلى العمل." }
 # printers
 print_running = { en = "The print service runs.", ar = "خدمة الطباعة تعمل." }

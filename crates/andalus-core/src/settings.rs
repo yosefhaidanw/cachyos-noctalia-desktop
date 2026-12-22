@@ -432,9 +432,8 @@ fn effect_wanted(name: &str, value: Option<&str>) -> Option<bool> {
 /// graphics card does not have just stays off.
 fn sync_effects(names: &[&str]) {
     let call = |method: &str, name: &str| {
-        let mut c = Command::new("qdbus6");
-        c.args(["org.kde.KWin", "/Effects", &format!("org.kde.kwin.Effects.{method}"), name]).stdin(Stdio::null()).stderr(Stdio::null());
-        c.output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+        let out = crate::system::output("qdbus6", &["org.kde.KWin", "/Effects", &format!("org.kde.kwin.Effects.{method}"), name], 5);
+        out.map(|o| o.trim().to_string()).unwrap_or_default()
     };
     let wanted: Vec<(&str, Option<bool>)> = names
         .iter()

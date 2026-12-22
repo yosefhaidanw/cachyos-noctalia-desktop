@@ -138,6 +138,8 @@ fn keycap(text: &str) -> gtk::Label {
 /// A row of key caps, "+" between them.
 fn keys(caps: &[&str]) -> gtk::Widget {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 3);
+    // a shortcut reads left to right in Arabic too: Alt + Tab
+    b.set_direction(gtk::TextDirection::Ltr);
     for (i, k) in caps.iter().enumerate() {
         if i > 0 {
             b.append(&label("+", &["dim", "caption"]));
@@ -269,7 +271,7 @@ fn picture(t: &Tweak) -> Option<gtk::Widget> {
             v.upcast()
         }
         "alt-f4-power" => keys(&["Alt", "F4"]),
-        "numlock-on" => keys(&["1", "2", "3"]),
+        "numlock-on" => keys(&["Num"]),
         // the dark variant's light icons, on dark
         "win11-icons" => {
             let w = win11_icons();

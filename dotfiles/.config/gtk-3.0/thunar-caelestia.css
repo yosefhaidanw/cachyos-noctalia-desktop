@@ -58,13 +58,14 @@
 
 /* Thunar paints the selection itself with these two theme colours (its own renderer ignores
    .view:selected), and a Material You accent is pale: white names on it were unreadable. A calm
-   tint of the accent keeps the text colour as it is, on dark and light themes. */
-@define-color theme_selected_bg_color mix(@view_bg_color, @accent_color, 0.30);
-@define-color theme_selected_fg_color @view_fg_color;
-@define-color theme_unfocused_selected_bg_color mix(@view_bg_color, @accent_color, 0.20);
-@define-color theme_unfocused_selected_fg_color @view_fg_color;
+   tint of the text colour stays readable with any accent, on dark and light themes. Only names
+   every GTK 3 theme defines (Breeze has no @accent_color: the selection would vanish). */
+@define-color theme_selected_bg_color mix(@theme_base_color, @theme_text_color, 0.25);
+@define-color theme_selected_fg_color @theme_text_color;
+@define-color theme_unfocused_selected_bg_color mix(@theme_base_color, @theme_text_color, 0.17);
+@define-color theme_unfocused_selected_fg_color @theme_text_color;
 .thunar .frame.standard-view .view *:selected {
-    color: @view_fg_color;
+    color: @theme_text_color;
 }
 
 .thunar .rubberband {

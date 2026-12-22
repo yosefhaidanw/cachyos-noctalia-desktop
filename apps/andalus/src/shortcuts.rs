@@ -39,7 +39,9 @@ fn active(bus: &gio::DBusConnection, path: &str) -> Option<bool> {
     call(bus, ACCEL, path, "org.kde.kglobalaccel.Component", "isActive", None).ok()?.child_value(0).get::<bool>()
 }
 
-/// Mark every shortcut of a component present again; how many.
+/// Mark every shortcut of a component present again; how many. KDE does not tell which ones were
+/// present, so an action a switched-off KWin script left behind is marked too; with a key of its
+/// own it holds that key until the next login.
 fn repair(bus: &gio::DBusConnection, path: &str) -> Result<usize> {
     let infos = call(bus, ACCEL, path, "org.kde.kglobalaccel.Component", "allShortcutInfos", None)?.child_value(0);
     let none = Variant::array_from_iter_with_type(VariantTy::INT32, std::iter::empty::<Variant>());
@@ -55,19 +57,28 @@ fn repair(bus: &gio::DBusConnection, path: &str) -> Result<usize> {
     Ok(n)
 }
 
-/// Repair the components that are out of use (`all`: every one KDE knows); what was repaired.
-fn repair_dead(bus: &gio::DBusConnection, all: bool) -> Vec<String> {
-    let mut done = vec![];
-    for (path, name) in COMPONENTS {
-        match active(bus, path) {
-            Some(a) if !a || all => match repair(bus, path) {
-                Ok(n) => done.push(format!("{name}: {n} shortcuts back in use")),
-                Err(e) => eprintln!("andalus shortcuts: {name}: {e}"),
-            },
-            _ => {}
+/// The components KDE knows, when one of them is out of use. They die together, but one shortcut
+/// the other KWin did not have (a KWin script's) keeps "KWin" looking alive while Alt+Tab is dead:
+/// one dead component means both need the repair.
+fn dead(bus: &gio::DBusConnection) -> Vec<&'static (&'static str, &'static str)> {
+    let known: Vec<_> = COMPONENTS.iter().filter_map(|c| active(bus, c.0).map(|a| (c, a))).collect();
+    if known.iter().any(|(_, a)| !a) { known.into_iter().map(|(c, _)| c).collect() } else { vec![] }
+}
+
+/// Repair when a component is out of use (`all`: in any case); false = a part failed.
+fn repair_dead(bus: &gio::DBusConnection, all: bool) -> bool {
+    let todo = if all { COMPONENTS.iter().filter(|c| active(bus, c.0).is_some()).collect() } else { dead(bus) };
+    let mut ok = true;
+    for (path, name) in todo {
+        match repair(bus, path) {
+            Ok(n) => println!("{name}: {n} shortcuts in use"),
+            Err(e) => {
+                eprintln!("andalus shortcuts: {name}: {e}");
+                ok = false;
+            }
         }
     }
-    done
+    ok
 }
 
 fn check() -> Result<()> {
@@ -75,7 +86,7 @@ fn check() -> Result<()> {
     if active(&bus, COMPONENTS[0].0).is_none() {
         return Err("KWin's shortcuts are not there (not a Plasma session?)".into());
     }
-    let dead: Vec<&str> = COMPONENTS.iter().filter(|(p, _)| active(&bus, p) == Some(false)).map(|(_, n)| *n).collect();
+    let dead: Vec<&str> = dead(&bus).iter().map(|c| c.1).collect();
     if dead.is_empty() {
         println!("shortcuts: working");
         Ok(())
@@ -89,8 +100,8 @@ fn fix() -> Result<()> {
     active(&bus, COMPONENTS[0].0).ok_or("KWin's shortcuts are not there (not a Plasma session?)")?;
     // left on by a settings window that closed while it was recording a key
     let _ = call(&bus, ACCEL, "/kglobalaccel", "org.kde.KGlobalAccel", "blockGlobalShortcuts", Some(&(false,).to_variant()));
-    for l in repair_dead(&bus, true) {
-        println!("{l}");
+    if !repair_dead(&bus, true) {
+        return Err("not everything could be repaired; log out and in".into());
     }
     check()
 }
@@ -141,8 +152,9 @@ impl Guard {
     }
 
     fn look(&self, bus: &gio::DBusConnection) {
-        for l in repair_dead(bus, self.full.replace(false)) {
-            println!("{l}");
+        if !repair_dead(bus, self.full.replace(false)) {
+            // again at the next look
+            self.full.set(true);
         }
     }
 }
@@ -177,6 +189,8 @@ fn guard() -> Result<()> {
             g.appeared(&bus, n);
         }
     }
+    // whatever happened before the guard ran cannot be seen from the outside: once in any case
+    g.full.set(true);
     g.look(&bus);
     let (me, b) = (g.clone(), bus.clone());
     glib::timeout_add_seconds_local(60, move || {

@@ -258,7 +258,7 @@ new `gsettings` actions so the journal can undo them. `plasma-apply-*` and
   - Klassy also ships an app style (`Klassy`), for completeness.
 - **Plasma style:** follows the choice (darkly, breeze-dark, klassy-dark). Apply with
   `plasma-apply-desktoptheme <name>`.
-- **Apply:** `kdeglobals [KDE] widgetStyle`, then `notifyChange(StyleChanged=2)`. Running apps
+- **Apply:** `kdeglobals [KDE] widgetStyle` (since 0.7.12 without `notifyChange(StyleChanged=2)`: it crashed open Dolphin windows). Running apps
   change on restart.
 - **Undo:** journalled.
 - **Non-KDE:** hidden. Qt apps outside Plasma need `qt6ct`, which is out of scope.
@@ -790,8 +790,9 @@ kwriteconfig6 exists; `ANDALUS_FAKE_DESKTOP=kde|gnome` pretends), `cachyos-repos
 ### 13.3 Reloads (`notify`)
 
 After a run's user steps, `apply::notify_after(&work.user)` (and `notify_after_undo` after an
-undo) runs each reload once: `fonts` (fc-cache), `font-changed` / `style` (KGlobalSettings
-notifyChange over D-Bus), `kwin` (`org.kde.KWin /KWin reconfigure`), `klassy`
+undo) runs each reload once: `fonts` (fc-cache), `font-changed` (KGlobalSettings
+notifyChange over D-Bus), `kwin` (`org.kde.KWin /KWin reconfigure`), `effect:<name>` (load, unload or
+reconfigure one KWin effect: reconfigure alone never starts or stops them), `klassy`
 (`klassy-settings -g`), `menus` (kbuildsycoca6), `material-you-stop`. They are derived from what
 was written (kwinrc → kwin, klassyrc → kwin, fontconfig → fonts, …) plus the tweak's `notify`.
 Both front ends already call them (CLI `apply`/`undo`, Center runner).

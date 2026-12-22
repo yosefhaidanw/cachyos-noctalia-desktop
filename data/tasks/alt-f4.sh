@@ -50,6 +50,7 @@ if [ "$UNDO" = 1 ]; then
   kwriteconfig6 --file kwinrc --group Plugins --key "${ID}Enabled" --type bool false
   kwin /Scripting org.kde.kwin.Scripting.unloadScript "$ID" >/dev/null 2>&1 || true
   move_key "$ACTION" "$ACTION" "Window Close" "Close Window" forget
+  for _ in $(seq 20); do case "$(keys_of "Window Close")" in *Alt+F4*) break ;; esac; sleep 0.2; done
   old="$HOME/Backups/andalus-$TASK-undo-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$old"
   [ ! -d "$SCRIPT" ] || mv "$SCRIPT" "$old/"
@@ -76,6 +77,8 @@ kwin /KWin org.kde.KWin.reconfigure >/dev/null
 for _ in $(seq 25); do loaded && break; sleep 0.2; done
 loaded || { echo "alt-f4: KWin did not load the script; Alt+F4 stays as it was" >&2; exit 1; }
 sleep 0.3   # the script registers its action as it starts
-move_key "Window Close" "Close Window" "$ACTION" "Close Window, or Power Menu on the Desktop" || { echo "alt-f4: Alt+F4 could not be moved" >&2; exit 1; }
+move_key "Window Close" "Close Window" "$ACTION" "Close Window or Open the Power Menu" || { echo "alt-f4: Alt+F4 could not be moved" >&2; exit 1; }
+# KDE writes its key file a moment later: wait, so a check right after this sees it
+for _ in $(seq 20); do case "$(keys_of "$ACTION")" in *Alt+F4*) break ;; esac; sleep 0.2; done
 backup_note
 echo "alt-f4: Alt+F4 closes the window, and opens the power menu on the desktop"
