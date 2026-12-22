@@ -276,7 +276,7 @@ impl View {
 
 /// Decode `path` and cover-crop it to w x h (what Plasma's default "Scaled and Cropped" shows).
 fn decode(path: &Path, w: u32, h: u32) -> Option<(Vec<u8>, u32, u32)> {
-    let img = image::open(path).ok()?;
+    let img = crate::library::open_image(path)?;
     let img = img.resize_to_fill(w, h, image::imageops::FilterType::Triangle).to_rgb8();
     let (iw, ih) = img.dimensions();
     Some((img.into_raw(), iw, ih))

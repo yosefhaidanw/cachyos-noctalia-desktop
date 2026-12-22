@@ -357,7 +357,7 @@ fn pick_color(img: &image::RgbImage) -> Option<[f64; 3]> {
 
 /// Blurred, saturated, round (soft-edged) RGBA blob of the art, and its colour.
 fn build_aura(path: &Path) -> Option<(Vec<u8>, Option<[f64; 3]>)> {
-    let img = image::open(path).ok()?;
+    let img = crate::library::open_image(path)?;
     let sq = img.resize_to_fill(AURA_PX, AURA_PX, image::imageops::FilterType::Triangle).to_rgb8();
     let color = pick_color(&sq);
     let mut b = image::imageops::blur(&sq, 14.0);
@@ -476,7 +476,7 @@ impl Visual {
                 let this = self.downgrade();
                 glib::spawn_future_local(async move {
                     let Ok(Some((px, w, h))) = gio::spawn_blocking(move || {
-                        let img = image::open(&path).ok()?.resize_to_fill(256, 256, image::imageops::FilterType::Triangle).to_rgba8();
+                        let img = crate::library::open_image(&path)?.resize_to_fill(256, 256, image::imageops::FilterType::Triangle).to_rgba8();
                         let (w, h) = img.dimensions();
                         Some((img.into_raw(), w, h))
                     })

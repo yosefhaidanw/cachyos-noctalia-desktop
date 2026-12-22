@@ -43,7 +43,7 @@ fn ease_out(t: f64) -> f64 {
 }
 
 fn blur_rgb(path: &Path, sigma: f32) -> Option<image::RgbImage> {
-    let img = image::open(path).ok()?;
+    let img = crate::library::open_image(path)?;
     let small = img.resize_to_fill(BLUR_W, BLUR_H, image::imageops::FilterType::Triangle).to_rgb8();
     Some(image::imageops::blur(&small, sigma))
 }

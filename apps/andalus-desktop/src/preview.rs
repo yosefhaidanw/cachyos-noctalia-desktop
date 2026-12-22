@@ -20,7 +20,7 @@ fn mtime(p: &Path) -> u64 {
 
 /// 960x540 cover-crop of an image, as RGBA.
 fn cover(path: &Path) -> Option<RgbaImage> {
-    let img = image::open(path).ok()?;
+    let img = crate::library::open_image(path)?;
     Some(img.resize_to_fill(THUMB_W, THUMB_H, FilterType::Triangle).to_rgba8())
 }
 
