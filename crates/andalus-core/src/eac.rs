@@ -4,7 +4,8 @@
 //! The same code makes the Center's confirmation (what will change) and the helper's work, so the
 //! two cannot differ. Only a fixed set is ever touched:
 //!
-//! - the packages eac-setup installs ([`eac_package`]);
+//! - the packages eac-setup installs ([`eac_package`]), but not the CachyOS-signed systemd-boot
+//!   where systemd-boot is the system's own boot manager (eac-setup made it the one that starts);
 //! - on the EFI system partition: `loader/entries/cachyos-eac.conf`, and where systemd-boot is
 //!   only there for EAC (Limine, rEFInd, GRUB) its own `EFI/cachyos-eac/` and the
 //!   `loader/loader.conf` eac-setup wrote (only when it still says `default cachyos-eac.conf`);
@@ -87,7 +88,12 @@ pub fn removal(root: &Path, mounts: &str, installed: &[String], machine_id: &str
     if let Some(esp) = esp_mount(mounts) {
         let e = at(&esp);
         let mut cand: Vec<String> = vec![format!("{esp}/loader/entries/cachyos-eac.conf")];
-        if !system_sdboot(&e) {
+        if system_sdboot(&e) {
+            // eac-setup put the CachyOS-signed systemd-boot in place of the system's own; without
+            // the package, the next `bootctl update` would install an unsigned one that Secure
+            // Boot then refuses to start
+            r.packages.retain(|p| p != "systemd-boot-cachyos-signed");
+        } else {
             cand.push(format!("{esp}/EFI/cachyos-eac"));
             // eac-setup's own menu settings: only while they are still its words
             let lc = format!("{esp}/loader/loader.conf");
@@ -205,8 +211,11 @@ mod tests {
         touch(&r, "/boot/loader/entries/cachyos-eac.conf", "x");
         touch(&r, "/boot/loader/entries/linux-cachyos.conf", "x");
         touch(&r, "/boot/loader/loader.conf", "default cachyos-eac.conf\n");
-        let x = removal(&r, MOUNTS, &[], ID);
+        let installed: Vec<String> = ["linux-cachyos-eac", "systemd-boot-cachyos-signed"].map(String::from).to_vec();
+        let x = removal(&r, MOUNTS, &installed, ID);
         assert_eq!(x.paths, ["/boot/loader/entries/cachyos-eac.conf"]);
+        // the signed systemd-boot is now the system's boot manager: it stays
+        assert_eq!(x.packages, ["linux-cachyos-eac"]);
         let _ = std::fs::remove_dir_all(&r);
     }
 

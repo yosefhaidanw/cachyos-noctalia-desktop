@@ -293,6 +293,15 @@ pub fn pick_package_image(names: &[String]) -> Option<String> {
     .cloned()
 }
 
+pub fn notify(icon: &str, title: &str, body: &str) {
+    let icon = if icon.is_empty() { "preferences-desktop-wallpaper" } else { icon };
+    let _ = Command::new("notify-send")
+        .args(["-a", crate::i18n::app_name(), "-i", icon, "-t", "1800", title, body])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,13 +336,4 @@ mod tests {
         assert_eq!(ini_value(t, "Wallpaper", "Image").as_deref(), Some("Next"));
         assert_eq!(ini_value(t, "KDE", "Image"), None);
     }
-}
-
-pub fn notify(icon: &str, title: &str, body: &str) {
-    let icon = if icon.is_empty() { "preferences-desktop-wallpaper" } else { icon };
-    let _ = Command::new("notify-send")
-        .args(["-a", crate::i18n::app_name(), "-i", icon, "-t", "1800", title, body])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
 }

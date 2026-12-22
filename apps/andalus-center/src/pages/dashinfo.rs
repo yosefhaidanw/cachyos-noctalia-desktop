@@ -46,7 +46,7 @@ pub fn importance(name: &str) -> Option<Kind> {
     let n = name.strip_prefix("lib32-").unwrap_or(name);
     if n.starts_with("linux-firmware") || n == "amd-ucode" || n == "intel-ucode" {
         Some(Kind::Firmware)
-    } else if n == "linux" || (n.starts_with("linux-") && !n.starts_with("linux-api-headers") && !n.starts_with("linux-tools") && !n.starts_with("linux-docs")) {
+    } else if n == "linux" || (n.starts_with("linux-") && !["linux-api-headers", "linux-tools", "linux-docs", "linux-atm"].iter().any(|x| n.starts_with(x))) {
         Some(Kind::Kernel)
     } else if n == "mesa" || n.starts_with("mesa-") || n.starts_with("vulkan-") || n.starts_with("nvidia") || n == "opencl-nvidia" {
         Some(Kind::Graphics)
@@ -485,6 +485,35 @@ mod tests {
         for n in ["firefox", "linux-api-headers", "linux-tools-meta", "python-systemd", "openssl-1.1", "plasma-browser-integration", "libsystemd-ish", "kio"] {
             assert_eq!(importance(n), None, "{n}");
         }
+    }
+
+    #[test]
+    fn importance_edge_cases() {
+        // every CachyOS kernel flavour, its headers and the 32-bit / module packages
+        for n in ["linux-cachyos-bore", "linux-cachyos-lts-headers", "linux-cachyos-rc", "linux-headers", "linux-lts", "linux-cachyos-zfs"] {
+            assert_eq!(importance(n), Some(Kind::Kernel), "{n}");
+        }
+        for n in ["lib32-vulkan-radeon", "vulkan-icd-loader", "opencl-nvidia", "lib32-opencl-nvidia", "nvidia-dkms"] {
+            assert_eq!(importance(n), Some(Kind::Graphics), "{n}");
+        }
+        for n in ["lib32-systemd", "systemd-sysvcompat", "mkinitcpio", "limine", "filesystem"] {
+            assert_eq!(importance(n), Some(Kind::Core), "{n}");
+        }
+        // firmware before kernel: linux-firmware-* is not a kernel
+        for n in ["intel-ucode", "linux-firmware-nvidia", "linux-firmware-whence"] {
+            assert_eq!(importance(n), Some(Kind::Firmware), "{n}");
+        }
+        // minor libraries and look-alikes stay ordinary: a kernel line must not say "Kernel 2.5.2"
+        for n in ["linux-atm", "linux-docs", "lib32-libdrm", "libdrm", "glib2", "glibmm", "libsystemd-compat", "zlib"] {
+            assert_eq!(importance(n), None, "{n}");
+        }
+        let u = |n: &str, w: &str| Update { name: n.into(), old: "1".into(), new: w.into() };
+        let (imp, rest) = split_updates(&[u("linux-atm", "2.5.2-9"), u("linux-cachyos", "7.3.11-1"), u("libdrm", "2.4.130-1")]);
+        assert_eq!(important_names(&imp), [Name::Kernel("7.3.11".into())]);
+        assert_eq!(rest.len(), 2);
+        // nothing important: an empty list, every update ordinary
+        let (imp, rest) = split_updates(&[u("zlib", "1"), u("glib2", "2")]);
+        assert!(imp.is_empty() && important_names(&imp).is_empty() && rest.len() == 2);
     }
 
     #[test]

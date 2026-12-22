@@ -181,6 +181,17 @@ if [ "$UNDO" = 1 ]; then
         else rm -f "$CSS"; fi ;;
     esac
   done < <(tac "$MANIFEST")
+  # files the first apply created: gone again when nothing but this task's part was in them
+  while IFS='|' read -r kind f; do
+    [ "$kind" = new ] && [ -f "$f" ] || continue
+    case "$f" in
+      *.xml) grep -qE '<(property|action)[ >]' "$f" && continue ;;
+      *) grep -q '[^[:space:]]' "$f" && continue ;;
+    esac
+    rm -f "$f"
+    d="$(dirname "$f")"
+    while [ "${d#"$CFG"/}" != "$d" ] && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
+  done < "$MANIFEST"
   rm -f "$MANIFEST" "$STATE/thunar-explorer.css.before"
   echo "  done"; reopen_note
   exit 0
@@ -196,6 +207,12 @@ if [ "$CHECK" = 0 ]; then
 fi
 recorded() { [ -f "$MANIFEST" ] && grep -q "^$1|$2|" "$MANIFEST" 2>/dev/null; }
 recorded1() { [ -f "$MANIFEST" ] && grep -qxF "$1|$2" "$MANIFEST" 2>/dev/null; }
+if [ "$CHECK" = 0 ]; then
+  # files that are not there yet (undo takes them away again when they hold nothing else)
+  for f in "$XML" "$BOOKMARKS" "$UCA" "$ACCELS" "$GTKCSS"; do
+    [ -e "$f" ] || recorded1 new "$f" || echo "new|$f" >> "$MANIFEST"
+  done
+fi
 
 n_props=0
 for e in "${PROPS[@]}"; do

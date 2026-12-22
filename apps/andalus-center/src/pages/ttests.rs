@@ -175,6 +175,19 @@ impl Drop for Tests {
     }
 }
 
+thread_local! {
+    /// The tests of the open area (the page may outlive its last view: nothing else stops them
+    /// when another page opens or the window closes).
+    static OPEN: RefCell<std::rc::Weak<Tests>> = const { RefCell::new(std::rc::Weak::new()) };
+}
+
+/// Stop the tests of the open area, if any (another page opens, the window closes).
+pub fn stop_open() {
+    if let Some(t) = OPEN.with(|o| o.borrow().upgrade()) {
+        t.stop_all();
+    }
+}
+
 impl Tests {
     pub fn stop_all(&self) {
         for r in &self.rows {
@@ -192,6 +205,11 @@ impl TRow {
     fn halt(&self) {
         if let Some(r) = self.run.borrow_mut().take() {
             r.stop();
+            // the disk test's file goes now, not when its worker gets round to it (the window
+            // may be closing: the worker would not)
+            if self.def.id == "disk" && !fake() {
+                tt::clean_disk_tests(&tt::cache_dir(), true);
+            }
         }
         let c: Vec<_> = self.cleanup.borrow_mut().drain(..).collect();
         for f in c {
@@ -319,6 +337,7 @@ pub fn card(st: &Rc<Studio>, group: &str, fits: &BTreeSet<&'static str>) -> Opti
     }
     outer.append(&list);
     let tests = Rc::new(Tests { rows });
+    OPEN.with(|o| *o.borrow_mut() = Rc::downgrade(&tests));
     // screenshots: ANDALUS_CENTER_TT_RUN starts tests when the area opens
     if let Ok(v) = std::env::var("ANDALUS_CENTER_TT_RUN") {
         for r in &tests.rows {

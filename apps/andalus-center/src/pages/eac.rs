@@ -1040,7 +1040,9 @@ fn removal_list(e: &Eac) -> (Vec<(&'static str, String)>, Vec<String>) {
     if e.eac_grub_hook {
         pkgs.push("cachyos-eac-grub-hook");
     }
-    if e.eac_sdboot {
+    // with systemd-boot as the system's own boot manager the signed one stays (it is what starts
+    // the PC under Secure Boot now; andalus_core::eac::removal keeps it too)
+    if e.eac_sdboot && e.boot_manager != "systemd-boot" {
         pkgs.push("systemd-boot-cachyos-signed");
     }
     if !pkgs.is_empty() {
