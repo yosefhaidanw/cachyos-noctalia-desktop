@@ -246,11 +246,15 @@ pub fn load() -> Result<Ctx, String> {
         }
     }
     let installed = cat.apps.iter().filter_map(|a| plan::installed_via(a, &sys).map(|v| (a.id.clone(), v))).collect();
-    // checks call systemctl, kreadconfig6, chwd and task scripts: run them side by side
+    // checks call systemctl, kreadconfig6, chwd and task scripts: run them side by side, each task
+    // script or GSettings key once (several tweaks share them; nothing changes meanwhile)
+    sys.memo = Some(Default::default());
     let mut states: HashMap<String, TState> = std::thread::scope(|s| {
         let hs: Vec<_> = tw.iter().map(|t| s.spawn(|| (t.id.clone(), tweak_state(t, &sys)))).collect();
         hs.into_iter().filter_map(|h| h.join().ok()).collect()
     });
+    // later reads (Look page, plans) are live again
+    sys.memo = None;
     // a tweak with `includes` (kde-settings, the Andalus desktop) also counts its included parts
     for t in tw.iter().filter(|t| !t.included.is_empty()) {
         if matches!(states.get(&t.id), Some(TState::NotApplicable(_)) | None) {

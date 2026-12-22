@@ -1032,10 +1032,10 @@ impl Action {
                 if !crate::system::have("gsettings") {
                     return Check::Unavailable(t!("tool_missing", "{} is not available", "gsettings"));
                 }
-                if !st::gsettings_has(schema, key) {
+                if !sys.gsettings_has(schema, key) {
                     return Check::Unavailable(t!("gsettings_missing", "GSettings key {} is not installed here", format!("{schema} {key}")));
                 }
-                match st::gsettings_get(schema, key) {
+                match sys.gsettings_get(schema, key) {
                     Some(v) if st::gvariant_norm(&v) == st::gvariant_norm(value) => Check::Ok,
                     Some(v) => Check::Needed(t!("now", "{} (now: {})", self.text(), st::gvariant_norm(&v))),
                     None => Check::Unknown(t!("gsettings_no_answer", "gsettings did not answer for {}", format!("{schema} {key}"))),
@@ -1090,7 +1090,7 @@ impl Action {
                 use crate::settings as st;
                 let Some((keys, gkey, _, _)) = st::font_role(role) else { return Check::Unknown(self.text()) };
                 let kde = crate::system::have("kreadconfig6");
-                let gtk = crate::system::have("gsettings") && st::gsettings_has("org.gnome.desktop.interface", gkey);
+                let gtk = crate::system::have("gsettings") && sys.gsettings_has("org.gnome.desktop.interface", gkey);
                 if !kde && !gtk {
                     return Check::Unavailable(t!("needs_kde_or_gtk", "needs KDE Plasma or GSettings"));
                 }
@@ -1103,7 +1103,7 @@ impl Action {
                         }
                     }
                 }
-                if gtk && !st::font_ok(st::gsettings_get("org.gnome.desktop.interface", gkey).and_then(|v| st::gtk_font(&v)), family, *size, 0) {
+                if gtk && !st::font_ok(sys.gsettings_get("org.gnome.desktop.interface", gkey).and_then(|v| st::gtk_font(&v)), family, *size, 0) {
                     wrong.push(gkey.to_string());
                 }
                 if wrong.is_empty() { Check::Ok } else { Check::Needed(t!("now", "{} (now: {})", self.text(), format!("{} to change", wrong.join(", ")))) }
@@ -1207,7 +1207,7 @@ impl Action {
                 // the script's own read-only `--check` decides (0 = already so, 1 = changes needed); the
                 // marker of a successful run only counts when the check cannot tell
                 match std::fs::read(&p) {
-                    Ok(b) => match task_check(&p) {
+                    Ok(b) => match sys.task_memo(script, || task_check(&p)) {
                         Some(0) => Check::Ok,
                         Some(1) => Check::Needed(self.text()),
                         _ if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,
