@@ -26,18 +26,30 @@ state = "enabled"
 type = "power_profile"
 profile = "performance"
 
+# The id stays "cachyos-services" (profiles, history): until 0.7.8 this tweak also enabled scx_loader,
+# which is its own tweak now (scx-loader). Both read their state from the services, so a PC that had
+# the old tweak applied shows both as applied.
 [[tweak]]
 id = "cachyos-services"
-name = "Process priorities and scheduler service"
-description = "ananicy-cpp gives games and desktop apps priority over background work; scx_loader is ready for a sched-ext CPU scheduler, which you pick in CachyOS Kernel Manager."
+name = "Process priorities (ananicy-cpp)"
+description = "ananicy-cpp gives games and desktop apps priority over background work."
 category = "performance"
 risk = ["root", "service"]
-when_installed = ["ananicy-cpp", "scx-tools"]
-notes = "Enabling scx_loader does not start a scheduler by itself: it starts the one set as default_sched in its config (CachyOS Kernel Manager > sched-ext). Andalus leaves that choice to Kernel Manager. CachyOS wiki: ananicy-cpp is usually fine with sched-ext schedulers; turn it off first if you see stalls, and do not combine it with GameMode."
+when_installed = ["ananicy-cpp"]
+notes = "Its cost follows how many programs start: on the reference PC under 0.1 % of one CPU core when quiet, about 2 % while a large build starts thousands of processes (1.2 % on average over a 5-hour day of builds and games). CachyOS wiki: ananicy-cpp is usually fine with sched-ext schedulers; turn it off first if you see stalls, and do not combine it with GameMode."
 [[tweak.action]]
 type = "service"
 unit = "ananicy-cpp.service"
 state = "enabled"
+
+[[tweak]]
+id = "scx-loader"
+name = "sched-ext scheduler service"
+description = "scx_loader is ready for a sched-ext CPU scheduler, which you pick in CachyOS Kernel Manager."
+category = "performance"
+risk = ["root", "service"]
+when_installed = ["scx-tools"]
+notes = "Enabling scx_loader does not start a scheduler by itself: it starts the one set as default_sched in its config (CachyOS Kernel Manager > sched-ext). Andalus leaves that choice to Kernel Manager. Without a scheduler chosen it only waits (no measurable CPU, about 6 MB of memory)."
 [[tweak.action]]
 type = "service"
 unit = "scx_loader.service"

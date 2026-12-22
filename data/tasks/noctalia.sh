@@ -21,6 +21,7 @@ conf_matches() {
   python3 -I - "$conf_src" "$conf" "$HOME" <<'PY'
 import sys, tomllib
 src, cur, home = sys.argv[1:4]
+ADDED_IN_PLACE = ("launch_apps_as_systemd_services",)
 want = tomllib.loads(open(src).read().replace("/home/akrab", home))
 try:
     have = tomllib.loads(open(cur).read())
@@ -36,6 +37,9 @@ for t in (want, have):
 for key, default in (("telemetry_enabled", False),):
     if key not in have.get("shell", {}) and want.get("shell", {}).get(key) == default:
         want["shell"].pop(key)
+# keys added to an existing config in place (step 1b), so they never cause a whole-file replace
+for key in ADDED_IN_PLACE:
+    want.get("shell", {}).pop(key, None)
 def missing(w, h, path=""):
     out = []
     for k, v in w.items():
@@ -52,9 +56,52 @@ for k in m[:10]:
 sys.exit(1 if m else 0)
 PY
 }
+# 1b. when step 1 keeps the user's file, settings added after a release go into it in place, so the
+#     rest of it (taskbar preset, wallpaper, own edits) stays: 0.7.9 launch_apps_as_systemd_services
+#     (apps get their own systemd unit and survive a Noctalia restart). Noctalia reloads config.toml by
+#     itself; no restart here, so an app started from Noctalia before this (Andalus Center) keeps running.
+add_in_place() {  # add_in_place 1|0: prints the keys missing (1) or adds them and prints them (0)
+  [ -f "$conf" ] || return 0
+  python3 -I - "$conf" "$1" <<'PY'
+import sys, tomllib, os, re
+path, check = sys.argv[1], sys.argv[2] == "1"
+want = {"launch_apps_as_systemd_services": "true"}
+text = open(path).read()
+try:
+    have = tomllib.loads(text).get("shell", {})
+except Exception:
+    sys.exit(0)  # unreadable: step 1 replaces the file
+todo = [k for k in want if k not in have]
+if not todo:
+    sys.exit(0)
+if not check:
+    lines = text.split("\n")
+    add = [f"{k} = {want[k]}" for k in todo]
+    at = next((i for i, l in enumerate(lines) if re.fullmatch(r"\s*\[shell\]\s*(#.*)?", l)), None)
+    if at is None:
+        lines += ["", "[shell]"] + add
+    else:
+        lines[at + 1:at + 1] = add
+    new = "\n".join(lines)
+    tomllib.loads(new)  # never write a file Noctalia cannot read
+    tmp = path + ".andalus-new"
+    with open(tmp, "w") as f:
+        f.write(new)
+    os.chmod(tmp, os.stat(path).st_mode & 0o777)
+    os.replace(tmp, path)
+print(" ".join(todo))
+PY
+}
 if ! conf_matches; then
   if [ "$CHECK" = 1 ]; then differ "~/.config/noctalia/config.toml (Andalus settings)"
   else sync_file "$conf_src" "$conf" 644 render; fi
+elif added="$(add_in_place 1)" && [ -n "$added" ]; then
+  if [ "$CHECK" = 1 ]; then differ "~/.config/noctalia/config.toml: add $added"
+  elif [ "$DRY" = 1 ]; then echo "  would add to ~/.config/noctalia/config.toml: $added"
+  else
+    backup "$conf"
+    added="$(add_in_place 0)" && echo "  ~/.config/noctalia/config.toml: added $added (Noctalia reloads it by itself)"
+  fi
 fi
 
 # 2. hidden launchers for the shortcuts
@@ -78,6 +125,7 @@ fi
 
 # 4. user unit, enabled for the Plasma Wayland session; no old autostart in parallel
 unit="$CFG/systemd/user/noctalia.service"
+restart=$CHANGED   # the config, launchers or wizard changed: restart as before
 sync_file "$S/.config/systemd/user/noctalia.service" "$unit"
 if [ "$CHECK" = 1 ]; then
   [ ! -f "$unit" ] || unit_enabled "$unit" || differ "enable noctalia.service (user)"
@@ -87,8 +135,13 @@ else
   unit_enabled "$unit" && [ "$CHANGED" = 0 ] || enable_unit "$unit"
   refresh_menus
   backup_note
-  if [ "$CHANGED" = 1 ] && user_bus && have noctalia; then
+  # Only the unit changed (0.7.9: Slice=session.slice): enable_unit reloaded systemd and the shell
+  # moves at the next login. Restarting now would stop every app still running inside the old
+  # noctalia.service, the Andalus Center doing this apply among them.
+  if [ "$restart" = 1 ] && user_bus && have noctalia; then
     systemctl --user restart noctalia.service 2>/dev/null || true
+  elif [ "$CHANGED" = 1 ] && [ -n "$(sed -n 's/^Slice=//p' "$unit")" ] && user_bus && have noctalia; then
+    echo "  noctalia.service moves to $(sed -n 's/^Slice=//p' "$unit") at the next login"
   fi
 fi
 finish

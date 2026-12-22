@@ -297,9 +297,12 @@ nothing. There was no session bus, and `pkill`/`systemctl`/`noctalia` were stubs
     ["no-ananicy"]`: CachyOS advises against GameMode together with ananicy-cpp.
   - `gpu-control-lact` (moved here from system.toml).
 - **`system.toml`**: `hello-autostart-off` and `remove-orphans` (category maintenance).
-  `cachyos-services` enables ananicy-cpp and scx_loader and says plainly that scx_loader starts
-  no scheduler by itself: the scheduler is chosen in CachyOS Kernel Manager, and the System page
-  shows the running one read-only.
+  `cachyos-services` enables ananicy-cpp (its notes give its measured cost: under 0.1 % of a core
+  when quiet, about 2 % during big builds) and `scx-loader` enables scx_loader (split in 0.7.9 so
+  either can be kept alone; both read their state from the services, so a PC that had the old
+  combined tweak shows both applied). scx-loader says plainly that scx_loader starts no scheduler by
+  itself: the scheduler is chosen in CachyOS Kernel Manager, and the System page shows the running
+  one read-only.
 
 ### Profiles
 

@@ -13,7 +13,7 @@ replace_defaults = true
 set_defaults = true
 tweaks = [
   "drivers",
-  "keyd-win-search", "performance-power", "cachyos-services", "firewall-lan-sharing", "bluetooth",
+  "keyd-win-search", "performance-power", "cachyos-services", "scx-loader", "firewall-lan-sharing", "bluetooth",
   "gpu-control-lact", "brave-debloat", "brave-user",
   "ntsync", "mangohud-config",
   "andalus-desktop", "unified-window-buttons", "andalus-wallpapers",
