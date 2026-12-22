@@ -1053,6 +1053,7 @@ fn hide() {
     if let Some((w, v)) = WIN.with(|w| w.borrow_mut().take()) {
         v.imp().audio.replace(None);
         w.destroy();
+        crate::sound::stop();
     }
 }
 
