@@ -967,7 +967,10 @@ impl ApplyView {
             let frac = finished as f64 / total as f64;
             self.progress.set_fraction(frac);
             self.percent.set_label(&crate::i18n::percent((frac * 100.0).round() as u32));
-            let running = self.order.borrow().iter().find(|k| ks.get(*k) == Some(&StepState::Running)).and_then(|k| info.get(k)).map(|i| i.title.clone());
+            // "now" is the step in line, not the download running alongside (unless it is all that is left)
+            let order = self.order.borrow();
+            let run_of = |bg: bool| order.iter().filter(|k| ks.get(*k) == Some(&StepState::Running)).filter_map(|k| info.get(k)).find(|i| i.background == bg);
+            let running = run_of(false).or_else(|| run_of(true)).map(|i| i.title.clone());
             let n = (finished + 1).min(total);
             let now = match (&running, self.waiting.get()) {
                 (_, true) => tr("apply.waiting_terminal").to_string(),
@@ -1024,15 +1027,15 @@ impl ApplyView {
         let info = self.info.borrow();
         let (mut est, mut took) = (0u64, 0u64);
         for (k, d) in self.kdur.borrow().iter() {
-            if let Some(i) = info.get(k).filter(|i| i.estimate >= 20 && i.phase != Phase::Aur) {
+            if let Some(i) = info.get(k).filter(|i| i.estimate >= 20 && i.phase != Phase::Aur && !i.background) {
                 est += i.estimate as u64;
                 took += d;
             }
         }
         let pace = if est >= 60 { (took as f64 / est as f64).clamp(0.3, 1.5) } else { 1.0 };
         let scaled = |i: &StepInfo| if i.phase == Phase::Aur { i.estimate as u64 } else { (i.estimate as f64 * pace) as u64 };
-        info.values()
-            .map(|i| match ks.get(&i.key) {
+        // a background step runs alongside the rest: whichever ends later counts
+        let left = |i: &StepInfo| match ks.get(&i.key) {
                 None => scaled(i),
                 Some(StepState::Running) => {
                     let est = scaled(i);
@@ -1040,8 +1043,10 @@ impl ApplyView {
                     est.saturating_sub(had).max(est / 6).max(5)
                 }
                 _ => 0,
-            })
-            .sum()
+            };
+        let main: u64 = info.values().filter(|i| !i.background).map(left).sum();
+        let bg = info.values().filter(|i| i.background).map(left).max().unwrap_or(0);
+        main.max(bg)
     }
 
     fn tick(&self) {

@@ -51,6 +51,8 @@ pub struct StepInfo {
     pub estimate: u32,
     /// the tweak it belongs to (settings steps), for its icon and for one row per tweak
     pub tweak: Option<String>,
+    /// runs alongside the other steps (the wallpaper download)
+    pub background: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -174,7 +176,7 @@ fn root_step(i: usize, op: &RootOp, names: &TweakNames, owner: Option<&String>) 
             None => (Phase::Settings, crate::i18n::tx(&op.text()), String::new(), 3),
         },
     };
-    StepInfo { key: format!("root:{i}"), phase, title, detail, estimate, tweak }
+    StepInfo { key: format!("root:{i}"), phase, title, detail, estimate, tweak, background: false }
 }
 
 impl Task {
@@ -215,19 +217,21 @@ impl Task {
                         detail: crate::widgets::ltr(&work.aur.join(" ")),
                         estimate: (lo + hi) / 2,
                         tweak: None,
+                        background: false,
                     });
                 }
                 for (id, name, url, _) in &work.webapps {
-                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Web, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2, tweak: None });
+                    v.push(StepInfo { key: format!("web:{id}"), phase: Phase::Web, title: name.clone(), detail: crate::widgets::ltr(url), estimate: 2, tweak: None, background: false });
                 }
                 if !work.late.is_empty() {
                     let pk: Vec<&str> = work.late.iter().map(|l| l.package.as_str()).collect();
-                    v.push(StepInfo { key: "late".into(), phase: Phase::Replaced, title: crate::i18n::trn("ap.t_remove", pk.len(), &[]), detail: crate::widgets::ltr(&pk.join(" ")), estimate: 10, tweak: None });
+                    v.push(StepInfo { key: "late".into(), phase: Phase::Replaced, title: crate::i18n::trn("ap.t_remove", pk.len(), &[]), detail: crate::widgets::ltr(&pk.join(" ")), estimate: 10, tweak: None, background: false });
                 }
                 for (i, s) in work.user.iter().enumerate() {
                     let (name, desktop) = names.get(&s.tweak).cloned().unwrap_or_else(|| (s.tweak.clone(), false));
+                    // about 1.7 GB of wallpapers
                     let estimate = if background_task(s) {
-                        30
+                        600
                     } else if matches!(s.action, andalus_core::tweaks::Action::Task { .. }) {
                         20
                     } else {
@@ -240,6 +244,7 @@ impl Task {
                         detail: crate::i18n::tx(&s.action.text()),
                         estimate,
                         tweak: Some(s.tweak.clone()),
+                        background: background_task(s),
                     });
                 }
             }
@@ -247,7 +252,7 @@ impl Task {
                 for (i, e) in undo.user.iter().enumerate() {
                     let to = crate::pages::center::undo_to(&e.kind, e.before.as_deref());
                     let title = crate::widgets::ltr(&crate::pages::center::key_text(&e.kind, &e.key));
-                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title, detail: format!("{} {} {to}", crate::pages::center::kind_name(&e.kind), if crate::i18n::is_arabic() { "←" } else { "→" }), estimate: 1, tweak: None });
+                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title, detail: format!("{} {} {to}", crate::pages::center::kind_name(&e.kind), if crate::i18n::is_arabic() { "←" } else { "→" }), estimate: 1, tweak: None, background: false });
                 }
             }
         }
@@ -316,9 +321,11 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
             if !work.aur.is_empty() {
                 use crate::i18n::{tr, trf};
                 step(&tx, "aur", StepState::Running, None);
+                // a terminal that did not open is not tried again: the next one in the list is
+                let mut broken: Vec<&str> = vec![];
                 loop {
                     send(&tx, Msg::Waiting(true));
-                    let r = paru_in_terminal(&work.aur, &work.run, &cancel, &|l| send(&tx, Msg::Log(l)));
+                    let r = paru_in_terminal(&work.aur, &work.run, &broken, &cancel, &|l| send(&tx, Msg::Log(l)));
                     send(&tx, Msg::Waiting(false));
                     let why = match r {
                         AurEnd::Ok => {
@@ -332,7 +339,10 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
                             break;
                         }
                         AurEnd::Closed => tr("ap.aur_closed").to_string(),
-                        AurEnd::NotOpened => tr("ap.aur_not_opened").to_string(),
+                        AurEnd::NotOpened(term) => {
+                            broken.push(term);
+                            tr("ap.aur_not_opened").to_string()
+                        }
                         AurEnd::Failed(code) => trf("ap.aur_failed", &[&code]),
                     };
                     send(&tx, Msg::Log(format!("  ✗ {why}")));
@@ -635,8 +645,8 @@ pub enum AurEnd {
     Failed(i32),
     /// the window was closed before paru finished
     Closed,
-    /// the terminal never ran the script
-    NotOpened,
+    /// this terminal never ran the script
+    NotOpened(&'static str),
     /// "Stop waiting"
     Stopped,
     /// nothing to wait for (no paru, no terminal, a bad name)
@@ -651,14 +661,17 @@ fn alive(pid: u32) -> bool {
 /// The script writes its shell's pid first and paru's exit code last: a pid that is gone without
 /// an exit code is a closed window, whichever terminal it was (some hand the window to a running
 /// instance and exit at once, so the terminal's own process says nothing).
-pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &dyn Fn(String)) -> AurEnd {
+pub fn paru_in_terminal(pkgs: &[String], run: &str, broken: &[&str], cancel: &AtomicBool, log: &dyn Fn(String)) -> AurEnd {
+    if cancel.load(Ordering::Relaxed) {
+        return AurEnd::Stopped;
+    }
     if let Some(bad) = pkgs.iter().find(|p| !andalus_core::job::valid_package(p)) {
         return AurEnd::Error(format!("invalid package name {bad:?}"));
     }
     if !have("paru") {
         return AurEnd::Error("paru is not installed".into());
     }
-    let Some((term, pre)) = TERMINALS.iter().find(|(t, _)| have(t)) else {
+    let Some((term, pre)) = TERMINALS.iter().find(|(t, _)| have(t) && !broken.contains(t)) else {
         return AurEnd::Error(format!("no terminal emulator found: run `paru -S --needed {}` yourself", pkgs.join(" ")));
     };
     let dir = andalus_core::state::dir().join("tmp");
@@ -712,7 +725,7 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, cancel: &AtomicBool, log: &d
             }
             Some(_) => {}
             // no script yet: a terminal that failed, or one that never showed a window
-            None if (exited && t0.elapsed() > Duration::from_secs(5)) || t0.elapsed() > Duration::from_secs(60) => break AurEnd::NotOpened,
+            None if (exited && t0.elapsed() > Duration::from_secs(5)) || t0.elapsed() > Duration::from_secs(60) => break AurEnd::NotOpened(term),
             None => {}
         }
         nap(300);
@@ -780,9 +793,9 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let pkgs = vec!["some-pkg".to_string()];
         std::fs::write(&mode, "ok").unwrap();
-        assert_eq!(paru_in_terminal(&pkgs, "t1", &cancel, &|_| {}), AurEnd::Ok);
+        assert_eq!(paru_in_terminal(&pkgs, "t1", &[], &cancel, &|_| {}), AurEnd::Ok);
         std::fs::write(&mode, "fail").unwrap();
-        assert_eq!(paru_in_terminal(&pkgs, "t2", &cancel, &|_| {}), AurEnd::Failed(3));
+        assert_eq!(paru_in_terminal(&pkgs, "t2", &[], &cancel, &|_| {}), AurEnd::Failed(3));
         std::fs::write(&mode, "hang").unwrap();
         let pidf = tmp.join("state/andalus/tmp/paru-t3.status.pid");
         let closer = std::thread::spawn(move || {
@@ -796,7 +809,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(100));
             }
         });
-        assert_eq!(paru_in_terminal(&pkgs, "t3", &cancel, &|_| {}), AurEnd::Closed);
+        assert_eq!(paru_in_terminal(&pkgs, "t3", &[], &cancel, &|_| {}), AurEnd::Closed);
         closer.join().unwrap();
         if let Ok(pid) = std::fs::read_to_string(tmp.join("mode.pid")) {
             let _ = Command::new("kill").arg(pid.trim()).status();

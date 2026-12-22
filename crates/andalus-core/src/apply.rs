@@ -252,7 +252,8 @@ fn journal(e: &Entry) {
     let d = state::dir();
     let _ = std::fs::create_dir_all(&d);
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(d.join("journal.jsonl")) {
-        let _ = writeln!(f, "{}", serde_json::to_string(e).unwrap_or_default());
+        // one write (O_APPEND keeps it whole): a background task writes alongside the main steps
+        let _ = f.write_all(format!("{}\n", serde_json::to_string(e).unwrap_or_default()).as_bytes());
     }
 }
 
@@ -517,24 +518,36 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             let p = data::dir().join("tasks").join(script);
             let body = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
             journal(&Entry { run: run.into(), time: now(), kind: "task".into(), key: script.clone(), before: None });
-            // stderr is kept for the error (and passed on): "failed (exit status: 1)" alone says nothing
-            let out = Command::new("bash")
+            // stdout goes through as before; stderr is passed on line by line and its last lines
+            // kept for the error ("failed (exit status: 1)" alone says nothing)
+            let mut child = Command::new("bash")
                 .arg(&p)
                 .env("ANDALUS_FILES", data::files_root())
                 .env("ANDALUS_DATA", data::dir())
                 .stdin(Stdio::null())
                 .stderr(Stdio::piped())
-                .output()
+                .spawn()
                 .map_err(|e| format!("bash: {e}"))?;
-            let err = String::from_utf8_lossy(&out.stderr);
-            eprint!("{err}");
-            let tail: Vec<&str> = err.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-            let tail = tail[tail.len().saturating_sub(4)..].join(" · ");
-            if out.status.code() == Some(BUSY_CODE) {
+            let mut last: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+            if let Some(err) = child.stderr.take() {
+                use std::io::BufRead;
+                for l in std::io::BufReader::new(err).lines().map_while(std::result::Result::ok) {
+                    eprintln!("{l}");
+                    if !l.trim().is_empty() {
+                        if last.len() == 4 {
+                            last.pop_front();
+                        }
+                        last.push_back(l.trim().to_string());
+                    }
+                }
+            }
+            let st = child.wait().map_err(|e| format!("bash: {e}"))?;
+            let tail = Vec::from(last).join(" · ");
+            if st.code() == Some(BUSY_CODE) {
                 return Err(format!("{BUSY}{tail}"));
             }
-            if !out.status.success() {
-                return Err(if tail.is_empty() { format!("{script} failed ({})", out.status) } else { format!("{script} failed ({}): {tail}", out.status) });
+            if !st.success() {
+                return Err(if tail.is_empty() { format!("{script} failed ({st})") } else { format!("{script} failed ({st}): {tail}") });
             }
             let m = crate::tweaks::task_marker(script);
             if let Some(d) = m.parent() {
