@@ -40,8 +40,14 @@ pub fn export_dialog(st: &Rc<Studio>, profile: Profile, name: &str) {
 
 /// "Profile saved": the path, how to use it on another PC, and Open folder.
 fn saved_dialog(st: &Rc<Studio>, file: &gio::File, path: &std::path::Path) {
-    let body = format!("{}\n\n{}", widgets::ltr(&path.display().to_string()), tr("profx.saved_d"));
-    let d = adw::AlertDialog::new(Some(tr("profx.saved")), Some(&body));
+    // the path as a left-to-right label of its own under the text (a path inside a wrapped
+    // Arabic sentence shows its pieces out of order)
+    let d = adw::AlertDialog::new(Some(tr("profx.saved")), Some(tr("profx.saved_d")));
+    let p = widgets::tech(&path.display().to_string(), &["mono", "saved-path"]);
+    p.set_selectable(true);
+    p.set_xalign(0.5);
+    p.set_justify(gtk::Justification::Center);
+    d.set_extra_child(Some(&p));
     d.add_response("close", tr("common.close"));
     d.add_response("folder", tr("profx.open_folder"));
     d.set_response_appearance("folder", adw::ResponseAppearance::Suggested);

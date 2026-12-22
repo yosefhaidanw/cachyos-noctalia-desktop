@@ -1751,11 +1751,11 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     help.set_halign(gtk::Align::Start);
     help.set_margin_top(10);
     grid.attach(&help, 0, row, 2, 1);
-    row += 1;
-    // the language, small and last: the system's (English unless the session is Arabic) or a fixed one
+    // the language, one small line at the top (seen without scrolling on a short screen): the
+    // system's (English unless the session is Arabic) or a fixed one
     let lang_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     lang_row.add_css_class("andalus-lang");
-    lang_row.set_margin_top(14);
+    lang_row.set_margin_bottom(4);
     let ll = gtk::Label::new(Some(t("Language", "اللغة")));
     ll.add_css_class("dim-label");
     lang_row.append(&ll);
@@ -1783,7 +1783,8 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
             }
         });
     }
-    grid.attach(&lang_row, 0, row, 2, 1);
+    grid.insert_row(0);
+    grid.attach(&lang_row, 0, 0, 2, 1);
 
     let stack = gtk::Stack::new();
     stack.set_vhomogeneous(false);

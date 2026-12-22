@@ -748,15 +748,159 @@ pub fn launch(st: &crate::studio::Studio, prog: &str) {
 }
 
 /// Technical text (a path, a unit, "53317|tcp|192.168.1.0/24") kept left to right inside Arabic
-/// sentences: a left-to-right isolate (U+2066 … U+2069). Unchanged in English.
+/// sentences: a left-to-right isolate (U+2066 … U+2069), its names glued (`glue`) so a wrapped
+/// line never cuts one in two. Unchanged in English. Where such text is long or the sentence
+/// wraps, show it with `rich` (a label of its own) instead.
 pub fn ltr(text: &str) -> String {
     if crate::i18n::is_arabic() {
         // the marks inside the isolate keep neutral ends ("(default=1)") left to right where the
         // isolate itself is not honoured
-        format!("\u{2066}\u{200e}{text}\u{200e}\u{2069}")
+        format!("\u{2066}\u{200e}{}\u{200e}\u{2069}", glue(text))
     } else {
         text.to_string()
     }
+}
+
+const LRI: char = '\u{2066}';
+const PDI: char = '\u{2069}';
+/// Word joiner: no line break here.
+const WJ: char = '\u{2060}';
+
+/// A technical name in one piece: a word joiner next to every punctuation mark inside a name
+/// ("/etc/sddm.conf", "linux-cachyos", "kwinrc[TabBox]"), so a line breaks only at the spaces
+/// between names. A line cut inside a left-to-right name in a right-to-left sentence shows its
+/// pieces in the wrong order ("sddm.conf.d/" over "/etc/").
+pub fn glue(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() * 2);
+    let mut prev: Option<char> = None;
+    for c in text.chars() {
+        if let Some(p) = prev {
+            let inside = !p.is_whitespace() && !c.is_whitespace() && p != WJ && c != WJ;
+            if inside && (!p.is_alphanumeric() || !c.is_alphanumeric()) {
+                out.push(WJ);
+            }
+        }
+        out.push(c);
+        prev = Some(c);
+    }
+    out
+}
+
+/// The plain text of a string built with `ltr`: no isolates, marks or word joiners (tooltips,
+/// accessible names, a label that is left to right itself).
+pub fn plain(text: &str) -> String {
+    text.chars().filter(|c| !matches!(c, '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}' | '\u{2060}')).collect()
+}
+
+/// Technical text on its own: a label that is always left to right (a path, package names), on
+/// the reading side of the line. Long text breaks between characters inside it, never with an
+/// added hyphen.
+pub fn tech(text: &str, classes: &[&str]) -> gtk::Label {
+    let l = label(&plain(text), classes);
+    l.add_css_class("tech");
+    l.set_direction(gtk::TextDirection::Ltr);
+    l.set_xalign(if crate::i18n::is_arabic() { 1.0 } else { 0.0 });
+    l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    let attrs = gtk::pango::AttrList::new();
+    attrs.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
+    l.set_attributes(Some(&attrs));
+    l
+}
+
+/// A sentence that may wrap and holds technical text (`ltr`). In Arabic each technical part is a
+/// label of its own, left to right, and the words flow right to left around it: a wrapped line
+/// never cuts a path or a name, and never shows its pieces in the wrong order. A list ("a, b, c")
+/// becomes one part per name. Without technical parts, and in English, a plain label.
+pub fn rich(text: &str, classes: &[&str]) -> gtk::Widget {
+    if !crate::i18n::is_arabic() || !text.contains(LRI) {
+        return label(text, classes).upcast();
+    }
+    let wb = adw::WrapBox::new();
+    wb.add_css_class("rich");
+    wb.set_child_spacing(4);
+    wb.set_line_spacing(2);
+    wb.set_hexpand(true);
+    wb.update_property(&[gtk::accessible::Property::Label(&plain(text))]);
+    // pieces in reading order: (text, technical, joined to the piece before without a space)
+    let mut pieces: Vec<(String, bool, bool)> = vec![];
+    let mut rest = text;
+    let mut spaced = true;
+    while !rest.is_empty() {
+        let (words, tech_part, after) = match rest.find(LRI) {
+            Some(i) => {
+                let t = &rest[i + LRI.len_utf8()..];
+                let j = t.find(PDI).unwrap_or(t.len());
+                (&rest[..i], Some(&t[..j]), t.get(j + PDI.len_utf8()..).unwrap_or(""))
+            }
+            None => (rest, None, ""),
+        };
+        let words = plain(words);
+        let mut first = true;
+        for w in words.split_whitespace() {
+            let joined = first && !spaced && !words.starts_with(char::is_whitespace);
+            pieces.push((w.to_string(), false, joined));
+            first = false;
+        }
+        if !words.is_empty() {
+            spaced = words.ends_with(char::is_whitespace);
+        }
+        if let Some(t) = tech_part {
+            let t = plain(t);
+            let items: Vec<&str> = t.split(", ").collect();
+            let n = items.len();
+            for (k, it) in items.into_iter().enumerate() {
+                let it = if k + 1 < n { format!("{it},") } else { it.to_string() };
+                pieces.push((it, true, k == 0 && !spaced && !pieces.is_empty()));
+            }
+            spaced = false;
+        }
+        rest = after;
+    }
+    // a piece joined to the one before ("و" + a name, a name + "،") shares its box: no gap
+    let mut unit: Option<gtk::Box> = None;
+    let mut last: Option<gtk::Widget> = None;
+    for (t, is_tech, joined) in pieces {
+        let w: gtk::Widget = if is_tech {
+            // one line: whole where it fits, else cut in the middle. A wrap box gives a piece wider
+            // than a line only its minimum width, so that is a short name's worth (a wrapping
+            // label would get no room at all)
+            let l = tech(&t, classes);
+            l.set_wrap(false);
+            l.set_max_width_chars(-1);
+            if t.chars().count() > 24 {
+                l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                l.set_width_chars(18);
+                l.set_tooltip_text(Some(&t));
+            }
+            l.upcast()
+        } else {
+            let l = label(&t, classes);
+            l.set_wrap(false);
+            l.upcast()
+        };
+        match (joined, last.take()) {
+            (true, Some(prev)) => {
+                let u = match unit.take() {
+                    Some(u) => u,
+                    None => {
+                        let u = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                        wb.remove(&prev);
+                        u.append(&prev);
+                        wb.append(&u);
+                        u
+                    }
+                };
+                u.append(&w);
+                unit = Some(u);
+            }
+            _ => {
+                unit = None;
+                wb.append(&w);
+            }
+        }
+        last = Some(w);
+    }
+    wb.upcast()
 }
 
 #[cfg(test)]
@@ -768,5 +912,13 @@ mod tests {
         assert_eq!(stat_text("+12  −0"), "\u{200e}+12  −0\u{200e}");
         assert_eq!(stat_text("50 / 185"), "\u{200e}50 / 185\u{200e}");
         assert_eq!(stat_text("مرة واحدة"), "مرة واحدة");
+    }
+
+    #[test]
+    fn names_are_glued_spaces_still_break() {
+        assert_eq!(glue("/etc/x.conf"), "/\u{2060}etc\u{2060}/\u{2060}x\u{2060}.\u{2060}conf");
+        assert_eq!(glue("a-b, c"), "a\u{2060}-\u{2060}b\u{2060}, c");
+        assert_eq!(glue("abc 12"), "abc 12");
+        assert_eq!(plain(&format!("\u{2066}\u{200e}{}\u{200e}\u{2069}", glue("/etc/x"))), "/etc/x");
     }
 }

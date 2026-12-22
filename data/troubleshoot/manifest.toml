@@ -90,7 +90,7 @@ action = [
 [[tool]]
 id = "audio-crackle"
 group = "sound"
-icon = "studio-audio-input-microphone-symbolic"
+icon = "studio-audio-wave-symbolic"
 name = { en = "Crackling sound", ar = "تقطّع الصوت أو طقطقته" }
 desc = { en = "Larger audio buffers for PipeWire", ar = "ذاكرة صوت مؤقتة أكبر في PipeWire" }
 action = [

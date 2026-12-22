@@ -469,7 +469,24 @@ fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
         let mut sts = c.statuses.clone();
         sts.sort_by_key(|x| std::cmp::Reverse(x.level));
         for x in &sts {
-            let r = widgets::action_row(&msg(&ui.m, &x.key, &x.args), "");
+            let text = msg(&ui.m, &x.key, &x.args);
+            if is_arabic() && !x.args.is_empty() {
+                // a finding with names or paths in it: they are labels of their own, so a
+                // wrapped Arabic line never cuts one in two (widgets::rich)
+                let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+                b.add_css_class("ts-finding-box");
+                let i = widgets::level_icon(level(x.level));
+                i.set_valign(gtk::Align::Center);
+                b.append(&i);
+                b.append(&widgets::rich(&text, &["ts-finding-text"]));
+                let r = gtk::ListBoxRow::new();
+                r.set_activatable(false);
+                r.add_css_class("ts-finding");
+                r.set_child(Some(&b));
+                list.append(&r);
+                continue;
+            }
+            let r = widgets::action_row(&text, "");
             r.set_title_lines(4);
             r.add_css_class("ts-finding");
             r.add_prefix(&widgets::level_icon(level(x.level)));
@@ -485,9 +502,10 @@ fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
                 let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
                 b.add_css_class("ts-fact");
                 b.append(&label(&msg(&ui.m, k, &[]), &["ts-fact-key"]));
-                let vl = label(&widgets::ltr(v), &["ts-fact-value"]);
+                // a left-to-right label of its own: an isolate in a cut-short label loses its order
+                let vl = widgets::tech(v, &["ts-fact-value"]);
                 vl.set_wrap(false);
-                vl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                vl.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
                 vl.set_max_width_chars(40);
                 vl.set_tooltip_text(Some(v));
                 b.append(&vl);

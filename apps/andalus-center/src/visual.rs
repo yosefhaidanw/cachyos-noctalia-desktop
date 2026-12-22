@@ -1034,6 +1034,7 @@ fn icon_swap(cr: &gtk::cairo::Context, w: f64, h: f64) {
 /// address bar on top, the folders pane with its selected place (an accent pill), the details list
 /// with its column header and one selected row.
 fn explorer(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    const FOLDER: (f64, f64, f64) = (0.96, 0.74, 0.27);
     let ink = ink();
     let (x, y, ww, wh) = (12.0, 9.0, w - 24.0, h - 18.0);
     card(cr, x, y, ww, wh);
@@ -1085,8 +1086,9 @@ fn explorer(cr: &gtk::cairo::Context, w: f64, h: f64) {
             set(cr, ink, 0.85);
             let _ = cr.fill();
         }
-        rounded(cr, x + 8.0, ry, 4.0, 3.0, 1.0);
-        set(cr, ink, 0.5);
+        // File Explorer's yellow folders: the one thing that says "Explorer" at this size
+        rounded(cr, x + 7.5, ry - 0.5, 5.0, 4.0, 1.0);
+        cr.set_source_rgb(FOLDER.0, FOLDER.1, FOLDER.2);
         let _ = cr.fill();
         rounded(cr, x + 14.0, ry, [18.0, 14.0, 20.0, 16.0, 13.0, 17.0][i], 3.0, 1.5);
         set(cr, ink, if i == 2 { 0.7 } else { 0.32 });
@@ -1107,8 +1109,8 @@ fn explorer(cr: &gtk::cairo::Context, w: f64, h: f64) {
             set(cr, ink, 0.12);
             let _ = cr.fill();
         }
-        rounded(cr, cols[0], ry, 4.0, 3.0, 1.0);
-        set(cr, ink, 0.55);
+        rounded(cr, cols[0] - 0.5, ry - 0.5, 5.0, 4.0, 1.0);
+        cr.set_source_rgb(FOLDER.0, FOLDER.1, FOLDER.2);
         let _ = cr.fill();
         for (c, l) in cols.iter().zip([[26.0, 22.0, 30.0, 18.0, 24.0][r] - 6.0, 22.0, 8.0]) {
             let cx = if *c == cols[0] { c + 6.0 } else { *c };
@@ -1119,61 +1121,54 @@ fn explorer(cr: &gtk::cairo::Context, w: f64, h: f64) {
     }
 }
 
-/// A taskbar with three app tiles, the middle one just renewed (a spark at its corner).
+/// A taskbar with three app tiles in their own colours (WhatsApp, Discord, Teams).
 fn app_tiles(cr: &gtk::cairo::Context, w: f64, h: f64) {
-    let (_, view, ink) = preview::neutral();
+    let (_, _, ink) = preview::neutral();
     let (bw, bh) = (w * 0.8, 40.0);
     let (bx, by) = ((w - bw) / 2.0, (h - bh) / 2.0);
     rounded(cr, bx, by, bw, bh, bh / 2.0);
     set(cr, ink, 0.08);
     let _ = cr.fill();
-    let r = 13.0;
+    // today's icons as they sit in the taskbar: a tile in each app's own colour, a white sign
+    let s = 26.0;
     let gap = bw / 4.0;
+    const TILES: [(f64, f64, f64); 3] = [(0.15, 0.83, 0.40), (0.35, 0.40, 0.95), (0.38, 0.39, 0.78)];
     cr.set_line_width(2.0);
     cr.set_line_cap(gtk::cairo::LineCap::Round);
     cr.set_line_join(gtk::cairo::LineJoin::Round);
-    for i in 0..3 {
+    for (i, c) in TILES.iter().enumerate() {
         let (cx, cy) = (bx + gap * (i as f64 + 1.0), by + bh / 2.0);
-        cr.arc(cx, cy, r, 0.0, std::f64::consts::TAU);
-        set(cr, ink, [0.7, 0.85, 0.55][i]);
+        rounded(cr, cx - s / 2.0, cy - s / 2.0, s, s, 7.0);
+        cr.set_source_rgb(c.0, c.1, c.2);
         let _ = cr.fill();
-        set(cr, view, 1.0);
+        cr.set_source_rgb(1.0, 1.0, 1.0);
         match i {
             // a speech bubble
             0 => {
-                cr.arc(cx, cy - 0.5, 5.0, 0.0, std::f64::consts::TAU);
+                cr.arc(cx, cy - 0.5, 5.5, 0.0, std::f64::consts::TAU);
                 let _ = cr.stroke();
-                cr.move_to(cx - 4.5, cy + 2.5);
-                cr.line_to(cx - 6.0, cy + 6.0);
-                cr.line_to(cx - 2.0, cy + 4.5);
+                cr.move_to(cx - 4.8, cy + 2.8);
+                cr.line_to(cx - 6.2, cy + 6.2);
+                cr.line_to(cx - 2.2, cy + 4.9);
                 let _ = cr.stroke();
             }
-            // two eyes
+            // a face: two eyes
             1 => {
-                for dx in [-2.8, 2.8] {
-                    cr.arc(cx + dx, cy, 1.8, 0.0, std::f64::consts::TAU);
+                for dx in [-3.0, 3.0] {
+                    cr.arc(cx + dx, cy, 2.0, 0.0, std::f64::consts::TAU);
                     let _ = cr.fill();
                 }
             }
             // a letter
             _ => {
-                cr.move_to(cx - 4.5, cy - 4.0);
-                cr.line_to(cx + 4.5, cy - 4.0);
-                cr.move_to(cx, cy - 4.0);
-                cr.line_to(cx, cy + 5.0);
+                cr.move_to(cx - 5.0, cy - 4.5);
+                cr.line_to(cx + 5.0, cy - 4.5);
+                cr.move_to(cx, cy - 4.5);
+                cr.line_to(cx, cy + 5.5);
                 let _ = cr.stroke();
             }
         }
     }
-    // the spark
-    let (sx, sy, s) = (bx + gap * 2.0 + r + 3.0, by + bh / 2.0 - r - 1.0, 5.0);
-    cr.move_to(sx, sy - s);
-    cr.curve_to(sx + 1.0, sy - 1.0, sx + 1.0, sy - 1.0, sx + s, sy);
-    cr.curve_to(sx + 1.0, sy + 1.0, sx + 1.0, sy + 1.0, sx, sy + s);
-    cr.curve_to(sx - 1.0, sy + 1.0, sx - 1.0, sy + 1.0, sx - s, sy);
-    cr.curve_to(sx - 1.0, sy - 1.0, sx - 1.0, sy - 1.0, sx, sy - s);
-    set(cr, ink, 0.6);
-    let _ = cr.fill();
 }
 
 /// A terminal window with its prompt (the picture of Ghostty in "kde-desktop-basics").
