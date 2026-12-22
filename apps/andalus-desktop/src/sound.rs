@@ -111,9 +111,11 @@ fn sample_now() -> Option<(Output, String)> {
 }
 
 /// Does a `pactl subscribe` line mean the output, the microphone or the default device changed?
-/// ("Event 'change' on sink #56", "Event 'new' on source #60", "Event 'change' on server #-1")
+/// ("Event 'change' on sink #56", "Event 'new' on source #60", "Event 'change' on server #-1").
+/// Streams ("sink-input", "source-output": every app that starts or stops a sound, the sound
+/// bars' own recording) change none of what the card shows.
 pub fn event_matters(line: &str) -> bool {
-    [" on sink", " on source", " on server", " on card"].iter().any(|k| line.contains(k))
+    [" on sink #", " on source #", " on server #", " on card #"].iter().any(|k| line.contains(k))
 }
 
 /// The last sample and whether PipeWire changed something since (set by the watcher).
@@ -237,6 +239,9 @@ mod tests {
         assert!(event_matters("Event 'change' on server #-1"));
         assert!(event_matters("Event 'new' on source #60"));
         assert!(!event_matters("Event 'new' on client #12"));
+        assert!(!event_matters("Event 'new' on sink-input #812"));
+        assert!(!event_matters("Event 'change' on source-output #90"));
+        assert!(event_matters("Event 'change' on card #47"));
     }
 }
 
