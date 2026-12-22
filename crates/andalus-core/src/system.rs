@@ -242,23 +242,78 @@ fn unit_files(user: bool) -> BTreeSet<String> {
         .collect()
 }
 
+/// package -> repo: `pacman -Sl`, or the copy saved after the last run while pacman's
+/// configuration and sync databases are unchanged (the list only changes with them: -Sl reads
+/// nothing else; ~170 ms and 25k lines otherwise).
+fn repo_list() -> BTreeMap<String, String> {
+    let key = sync_key();
+    let cache = crate::state::dir().join("repo-of.cache");
+    if let Some(k) = &key {
+        if let Ok(t) = std::fs::read_to_string(&cache) {
+            if let Some(body) = t.strip_prefix(k.as_str()).and_then(|r| r.strip_prefix('\n')) {
+                return body.lines().filter_map(|l| l.split_once(' ')).map(|(n, r)| (n.to_string(), r.to_string())).collect();
+            }
+        }
+    }
+    let Some(out) = output("pacman", &["-Sl"], 30) else { return BTreeMap::new() };
+    let m: BTreeMap<String, String> = out
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            let repo = it.next()?;
+            let name = it.next()?;
+            Some((name.to_string(), repo.to_string()))
+        })
+        .collect();
+    // the key again: a database synced meanwhile makes this copy stale at once
+    if let Some(k) = key.filter(|k| sync_key().as_ref() == Some(k)) {
+        let mut t = String::with_capacity(m.len() * 24 + k.len() + 1);
+        t.push_str(&k);
+        t.push('\n');
+        for (n, r) in &m {
+            t.push_str(n);
+            t.push(' ');
+            t.push_str(r);
+            t.push('\n');
+        }
+        let tmp = cache.with_extension(format!("tmp{}", std::process::id()));
+        if std::fs::create_dir_all(crate::state::dir()).is_ok() && std::fs::write(&tmp, t).is_ok() && std::fs::rename(&tmp, &cache).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+    m
+}
+
+/// What `pacman -Sl` depends on: pacman.conf and the files it may include (/etc/pacman.d), and the
+/// sync databases (name, size, modification time each). None when pacman.conf moves the
+/// databases (DBPath) or cannot be read: then no copy is used.
+fn sync_key() -> Option<String> {
+    let conf = std::fs::read_to_string("/etc/pacman.conf").ok()?;
+    if conf.lines().any(|l| l.trim_start().starts_with("DBPath")) {
+        return None;
+    }
+    let stamp = |p: &Path| -> Option<String> {
+        let m = std::fs::metadata(p).ok()?;
+        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some(format!("{}:{}:{}.{}", p.display(), m.len(), t.as_secs(), t.subsec_nanos()))
+    };
+    let mut parts = vec!["repo-of 1".to_string(), stamp(Path::new("/etc/pacman.conf"))?];
+    for dir in ["/etc/pacman.d", "/var/lib/pacman/sync"] {
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+        files.sort();
+        for f in files {
+            parts.push(stamp(&f)?);
+        }
+    }
+    Some(parts.join("|"))
+}
+
 impl System {
     pub fn probe() -> System {
         // the commands (pacman -Sl ~170 ms, flatpak, id, systemctl) side by side, the local
         // database meanwhile
         std::thread::scope(|s| {
-            let repo_of = s.spawn(|| {
-                output("pacman", &["-Sl"], 30)
-                    .unwrap_or_default()
-                    .lines()
-                    .filter_map(|l| {
-                        let mut it = l.split_whitespace();
-                        let repo = it.next()?;
-                        let name = it.next()?;
-                        Some((name.to_string(), repo.to_string()))
-                    })
-                    .collect::<BTreeMap<String, String>>()
-            });
+            let repo_of = s.spawn(repo_list);
             let has_flatpak = have("flatpak");
             let flatpaks = s.spawn(move || {
                 if has_flatpak {
