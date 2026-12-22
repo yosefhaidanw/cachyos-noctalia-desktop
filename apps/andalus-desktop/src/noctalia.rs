@@ -13,23 +13,56 @@ fn have(bin: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Noctalia's IPC socket in the runtime folder (`noctalia-<WAYLAND_DISPLAY>.sock`), if any.
+fn ipc_socket() -> Option<std::path::PathBuf> {
+    let rt = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    if let Some(d) = std::env::var_os("WAYLAND_DISPLAY").filter(|d| !d.is_empty()) {
+        let p = rt.join(format!("noctalia-{}.sock", d.to_string_lossy()));
+        return p.exists().then_some(p);
+    }
+    std::fs::read_dir(&rt).ok()?.flatten().map(|e| e.path()).find(|p| {
+        let n = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        n.starts_with("noctalia-") && n.ends_with(".sock") && !n.contains("dmenu")
+    })
+}
+
 /// Noctalia is installed and answering (re-checked at most every 20 s: it can start after us).
+/// The check runs `noctalia msg` (~10 ms, a 28 MB program): on the GTK thread the answer comes
+/// from its IPC socket instead and the real check is refreshed on a worker, so opening the picker
+/// never waits for a subprocess.
 pub fn available() -> bool {
     use std::sync::Mutex;
     use std::time::Instant;
     static C: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
-    if let Ok(g) = C.lock() {
-        if let Some((t, v)) = *g {
-            if t.elapsed().as_secs() < 20 {
-                return v;
-            }
+    static INSTALLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static REFRESHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !*INSTALLED.get_or_init(|| have("noctalia")) {
+        return false;
+    }
+    let cached = C.lock().ok().and_then(|g| *g);
+    if let Some((t, v)) = cached {
+        if t.elapsed().as_secs() < 20 {
+            return v;
         }
     }
-    let v = have("noctalia") && run(Command::new("noctalia").args(["msg", "wallpaper-get"]), 2, false).is_some_and(|(ok, _)| ok);
-    if let Ok(mut g) = C.lock() {
-        *g = Some((Instant::now(), v));
+    let check = || {
+        let v = run(Command::new("noctalia").args(["msg", "wallpaper-get"]), 2, false).is_some_and(|(ok, _)| ok);
+        if let Ok(mut g) = C.lock() {
+            *g = Some((Instant::now(), v));
+        }
+        v
+    };
+    if gtk::is_initialized_main_thread() {
+        if !REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            std::thread::spawn(move || {
+                check();
+                REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
+            });
+        }
+        // until the worker answers: the last answer when there is one, else the socket
+        return cached.map(|c| c.1).unwrap_or_else(|| ipc_socket().is_some());
     }
-    v
+    check()
 }
 
 /// Last known wallpaper for a moment: the picker, the visual and transitions all ask, often
@@ -153,6 +186,11 @@ pub fn current_wallpaper() -> Option<String> {
         }
     }
     if available() {
+        // Noctalia writes the wallpaper to its state file when it changes: read it there (a stat,
+        // and a parse when it changed) instead of asking over IPC (a subprocess, ~10 ms)
+        if let Some(s) = state_file_wallpaper() {
+            return Some(s);
+        }
         if let Some((_, out)) = run(Command::new("noctalia").args(["msg", "wallpaper-get"]), 2, true) {
             let s = out.trim().to_string();
             if !s.is_empty() {
@@ -173,6 +211,45 @@ pub fn current_wallpaper() -> Option<String> {
         return Some(p.to_string_lossy().to_string());
     }
     plasma_wallpaper().map(|p| p.to_string_lossy().to_string())
+}
+
+/// The wallpaper on screen as Noctalia's state file has it: the one monitor's entry (or
+/// `[wallpaper.last]` when there is none). None — ask Noctalia instead — when the file is missing or
+/// unreadable, or with several monitors (which one `wallpaper-get` means is Noctalia's choice).
+/// Parsed again only when the file changed.
+fn state_file_wallpaper() -> Option<String> {
+    use std::sync::Mutex;
+    use std::time::SystemTime;
+    type Parsed = (SystemTime, u64, Vec<String>, Option<String>);
+    static PARSED: Mutex<Option<Parsed>> = Mutex::new(None);
+    let screens = crate::layouts::remembered_screens()?;
+    let f = crate::paths::noctalia_settings();
+    let meta = std::fs::metadata(&f).ok()?;
+    let (mtime, len) = (meta.modified().ok()?, meta.len());
+    let mut g = PARSED.lock().ok()?;
+    if let Some((m, l, sc, v)) = g.as_ref() {
+        if (*m, *l) == (mtime, len) && *sc == screens {
+            return v.clone();
+        }
+    }
+    let v = std::fs::read_to_string(&f).ok().and_then(|t| wallpaper_in_state(&t, &screens));
+    *g = Some((mtime, len, screens, v.clone()));
+    v
+}
+
+/// See `state_file_wallpaper`: the text of ~/.local/state/noctalia/settings.toml and the screens'
+/// connectors → the wallpaper. Only with one screen, and only when the file's monitor entries are
+/// that screen's (or there are none: then `[wallpaper.last]`).
+fn wallpaper_in_state(text: &str, screens: &[String]) -> Option<String> {
+    let [screen] = screens else { return None };
+    let t = text.parse::<toml::Table>().ok()?;
+    let w = t.get("wallpaper")?;
+    let path_of = |v: &toml::Value| v.get("path").and_then(|p| p.as_str()).filter(|s| !s.is_empty()).map(String::from);
+    match w.get("monitors").and_then(|m| m.as_table()).filter(|m| !m.is_empty()) {
+        Some(m) if m.len() == 1 => m.get(screen.as_str()).and_then(path_of),
+        Some(_) => None,
+        None => w.get("last").and_then(path_of),
+    }
 }
 
 /// The wallpaper in Noctalia's own files: ~/.local/state/noctalia/settings.toml (`[wallpaper.last]`,
@@ -328,6 +405,20 @@ mod tests {
         .unwrap();
         assert_eq!(saved_wallpaper_in(&d.join("state/noctalia/settings.toml"), &d.join("none.toml")), Some(pic));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_state_file_gives_the_wallpaper_on_one_screen_only() {
+        let one = "[wallpaper]\nfill_mode = \"center\"\n[wallpaper.default]\npath = \"/d.jpg\"\n[wallpaper.last]\npath = \"/l.jpg\"\n[wallpaper.monitors.DP-3]\npath = \"/m.jpg\"\n[[wallpaper.favorite]]\npath = \"/f.jpg\"\n";
+        let dp = ["DP-3".to_string()];
+        assert_eq!(wallpaper_in_state(one, &dp).as_deref(), Some("/m.jpg"));
+        assert_eq!(wallpaper_in_state(one, &["eDP-1".to_string()]), None, "another screen's entry: ask Noctalia");
+        assert_eq!(wallpaper_in_state(one, &["DP-3".to_string(), "HDMI-1".to_string()]), None, "two screens: ask Noctalia");
+        let two = format!("{one}[wallpaper.monitors.HDMI-1]\npath = \"/n.jpg\"\n");
+        assert_eq!(wallpaper_in_state(&two, &dp), None, "entries for two screens: ask Noctalia");
+        assert_eq!(wallpaper_in_state("[wallpaper]\n[wallpaper.last]\npath = \"/l.jpg\"\n", &dp).as_deref(), Some("/l.jpg"));
+        assert_eq!(wallpaper_in_state("[bar]\nx = 1\n", &dp), None);
+        assert_eq!(wallpaper_in_state("not toml [", &dp), None);
     }
 
     #[test]

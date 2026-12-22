@@ -114,6 +114,15 @@ pub fn other_outputs() -> Vec<String> {
     OTHERS.lock().map(|o| o.clone()).unwrap_or_default()
 }
 
+/// The connectors of all screens as last seen on the GTK thread (first = primary); None before
+/// `remember_output` ran (the command line).
+pub fn remembered_screens() -> Option<Vec<String>> {
+    let first = DETECTED.lock().ok()?.as_ref()?.0.clone();
+    let mut v = vec![first];
+    v.extend(OTHERS.lock().map(|o| o.clone()).unwrap_or_default());
+    Some(v)
+}
+
 /// Ask GDK now (GTK thread only) and remember the answer for worker threads.
 pub fn remember_output() -> Option<(String, f64, f64)> {
     use gtk::prelude::*;
