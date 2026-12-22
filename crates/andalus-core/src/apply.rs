@@ -17,7 +17,6 @@ use crate::catalog::Catalog;
 use crate::job::{lan_cidr, Event, Job, RootOp, HELPER_PATH};
 use crate::plan::Plan;
 use crate::state;
-use crate::system::output;
 use crate::tweaks::{Action, Tweak, UnitState};
 use crate::{data, Result};
 use serde::{Deserialize, Serialize};
@@ -428,7 +427,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             // kreadconfig6 prints "" for unset keys; tell them apart with a default sentinel
             let mut probe = ar.clone();
             probe.extend(["--default", "\u{1}unset"]);
-            let before = output("kreadconfig6", &probe, 5).map(|v| v.trim_end_matches('\n').to_string());
+            let before = crate::kconfig::kreadconfig6(&probe).map(|v| v.trim_end_matches('\n').to_string());
             let before = match before {
                 Some(v) if v == "\u{1}unset" => None,
                 other => other,
@@ -644,7 +643,7 @@ fn settings_kread(file: &str, groups: &[String], key: &str) -> Option<String> {
     let mut a = kargs(file, groups, key);
     a.extend(["--default".into(), "\u{1}unset".into()]);
     let ar: Vec<&str> = a.iter().map(String::as_str).collect();
-    output("kreadconfig6", &ar, 5).map(|v| v.trim_end_matches('\n').to_string()).filter(|v| v != "\u{1}unset")
+    crate::kconfig::kreadconfig6(&ar).map(|v| v.trim_end_matches('\n').to_string()).filter(|v| v != "\u{1}unset")
 }
 
 fn write_atomic(target: &Path, body: &str) -> Result<()> {

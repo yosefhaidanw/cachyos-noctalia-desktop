@@ -307,7 +307,7 @@ pub fn kread(file: &str, group: &str, key: &str, default: Option<&str>) -> Optio
     if let Some(d) = default {
         a.extend(["--default", d]);
     }
-    output("kreadconfig6", &a, 5).map(|v| v.trim_end_matches('\n').to_string())
+    crate::kconfig::kreadconfig6(&a).map(|v| v.trim_end_matches('\n').to_string())
 }
 
 /// kreadconfig6 with a sentinel default: None = unset (or no kreadconfig6).

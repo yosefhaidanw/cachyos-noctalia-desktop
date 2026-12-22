@@ -839,7 +839,7 @@ impl Action {
                 }
                 a.extend(["--key".to_string(), key.clone(), "--default".into(), "\u{1}unset".into()]);
                 let ar: Vec<&str> = a.iter().map(String::as_str).collect();
-                let v = output("kreadconfig6", &ar, 5)?.trim_end_matches('\n').to_string();
+                let v = crate::kconfig::kreadconfig6(&ar)?.trim_end_matches('\n').to_string();
                 // KDE Material You Colors writes `DefaultProfile=Profile 1.profile` (an empty
                 // profile with its colours over the built-in one): still Konsole's default
                 let stock = file == "konsolerc" && key == "DefaultProfile" && st::konsole_profile_is_stock(&v);
@@ -1011,7 +1011,7 @@ impl Action {
                     args.extend(["--default".into(), "\u{1}unset".into()]);
                 }
                 let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                match output("kreadconfig6", &a, 5) {
+                match crate::kconfig::kreadconfig6(&a) {
                     Some(v) if v.trim_end_matches('\n') == "\u{1}unset" => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), "")),
                     Some(v) if v.trim_end_matches('\n') == value => Check::Ok,
                     Some(v) => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), v.trim())),
@@ -1168,7 +1168,7 @@ impl Action {
                     _ => None,
                 };
                 if let Some(k) = kde_key {
-                    if output("kreadconfig6", &["--file", "kdeglobals", "--group", "General", "--key", k], 5).map(|v| v.trim().to_string()).as_deref() != Some(main.id.as_str()) {
+                    if crate::kconfig::kreadconfig6(&["--file", "kdeglobals", "--group", "General", "--key", k]).map(|v| v.trim().to_string()).as_deref() != Some(main.id.as_str()) {
                         wrong.push(format!("kdeglobals {k}"));
                     }
                 }

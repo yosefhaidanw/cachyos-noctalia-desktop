@@ -212,7 +212,7 @@ pub fn current_defaults(cat: &Catalog, apps: &BTreeSet<String>) -> BTreeMap<Stri
             continue;
         }
         let now = if role.kde == "terminal" {
-            output("kreadconfig6", &["--file", "kdeglobals", "--group", "General", "--key", "TerminalService"], 5).map(|v| v.trim().to_string())
+            crate::kconfig::kreadconfig6(&["--file", "kdeglobals", "--group", "General", "--key", "TerminalService"]).map(|v| v.trim().to_string())
         } else if !role.probe.is_empty() {
             current_default(&role.probe)
         } else {
