@@ -63,11 +63,15 @@ fn wall(args: &[String]) -> Result<(), String> {
 /// and `malloc_trim` could not give it back. A fixed threshold (setting it turns the dynamic
 /// raise off) keeps every large buffer in its own mapping, returned to the system on free.
 /// Measured over 6 open/close cycles: 62 → 120…331 MB anonymous memory before, flat 33 MB after.
+/// Fixing the mmap threshold also fixes the trim threshold at 128 KiB, so a heap's free top was
+/// handed back and faulted in again every frame of the sound bars (+2000 page faults/s); 4 MiB
+/// keeps that at the default's rate with the same memory after close.
 fn fixed_mmap_threshold() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // SAFETY: mallopt only changes the allocator's tuning; called before any other thread exists
     unsafe {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
+        libc::mallopt(libc::M_TRIM_THRESHOLD, 4 * 1024 * 1024);
     }
 }
 
