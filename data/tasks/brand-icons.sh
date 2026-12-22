@@ -65,11 +65,14 @@ if [ "$UNDO" = 1 ]; then
   while IFS='|' read -r kind path had; do
     [ "$kind" = file ] || continue
     if [ "$had" = 1 ] && [ -f "$STATE/before/${path#/}" ]; then mkdir -p "$(dirname "$path")"; cp -f "$STATE/before/${path#/}" "$path"
-    else rm -f "$path"; fi
+    else
+      rm -f "$path"
+      # the size folders this task made, now empty (only the ones above this file, under hicolor)
+      d="$(dirname "$path")"
+      while [ "${d#"$HI"/}" != "$d" ] && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
+    fi
   done < <(tac "$MANIFEST")
   rm -rf "$STATE"
-  # the size folders this task made, now empty
-  [ ! -d "$HI" ] || find "$HI" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
   kbuildsycoca6 >/dev/null 2>&1 || true
   echo "  done (restart Noctalia or log out to refresh the cached icons)"
   exit 0
