@@ -92,35 +92,53 @@ fn compose(
     // decoded at most once, and only when a card is not cached yet
     let base: std::sync::OnceLock<Option<RgbaImage>> = std::sync::OnceLock::new();
     let _ = fs::create_dir_all(dir);
-    let out: Vec<Option<PathBuf>> = ids
-        .par_iter()
+    // cards already made (and the fallbacks) at once; only the missing ones are composed, in
+    // parallel as before but in threads that end with the call (the global pool kept a thread per
+    // CPU alive in the resident instance for good)
+    let steps: Vec<Result<Option<PathBuf>, (PathBuf, PathBuf, &String)>> = ids
+        .iter()
         .map(|id| {
-            let Some((key, src_path)) = src.as_ref() else { return fallback(id) };
+            let Some((key, _)) = src.as_ref() else { return Ok(fallback(id)) };
             let Some(ov) = overlays.iter().map(|d| d.join(format!("{id}.png"))).find(|p| p.exists()) else {
-                return fallback(id);
+                return Ok(fallback(id));
             };
             let h = fnv1a(&format!("{key}|{}:{}", ov.display(), mtime(&ov)));
             let file = dir.join(format!("{id}-{h:016x}.jpg"));
             if file.exists() {
-                return Some(file);
+                return Ok(Some(file));
             }
-            let Some(img) = base.get_or_init(|| cover(src_path)).as_ref() else { return fallback(id) };
-            let over = image::open(&ov).ok()?.to_rgba8();
-            let over = if over.dimensions() == (THUMB_W, THUMB_H) {
-                over
-            } else {
-                image::imageops::resize(&over, THUMB_W, THUMB_H, FilterType::Triangle)
-            };
-            let mut card = img.clone();
-            blend(&mut card, &over);
-            let rgb = image::DynamicImage::ImageRgba8(card).to_rgb8();
-            let tmp = file.with_extension("tmp");
-            let mut f = fs::File::create(&tmp).ok()?;
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, 88).encode_image(&rgb).ok()?;
-            fs::rename(&tmp, &file).ok()?;
-            Some(file)
+            Err((ov, file, id))
         })
         .collect();
+    let make = |(ov, file, id): &(PathBuf, PathBuf, &String)| -> Option<PathBuf> {
+        let (_, src_path) = src.as_ref()?;
+        let Some(img) = base.get_or_init(|| cover(src_path)).as_ref() else { return fallback(id) };
+        let over = image::open(ov).ok()?.to_rgba8();
+        let over = if over.dimensions() == (THUMB_W, THUMB_H) {
+            over
+        } else {
+            image::imageops::resize(&over, THUMB_W, THUMB_H, FilterType::Triangle)
+        };
+        let mut card = img.clone();
+        blend(&mut card, &over);
+        let rgb = image::DynamicImage::ImageRgba8(card).to_rgb8();
+        let tmp = file.with_extension("tmp");
+        let mut f = fs::File::create(&tmp).ok()?;
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, 88).encode_image(&rgb).ok()?;
+        fs::rename(&tmp, file).ok()?;
+        Some(file.clone())
+    };
+    let todo: Vec<&(PathBuf, PathBuf, &String)> = steps.iter().filter_map(|s| s.as_ref().err()).collect();
+    let made: Vec<Option<PathBuf>> = match todo.len() {
+        0 => Vec::new(),
+        1 => vec![make(todo[0])],
+        n => match rayon::ThreadPoolBuilder::new().num_threads(n.min(std::thread::available_parallelism().map_or(4, |p| p.get()))).build() {
+            Ok(pool) => pool.install(|| todo.par_iter().map(|t| make(t)).collect()),
+            Err(_) => todo.iter().map(|t| make(t)).collect(),
+        },
+    };
+    let mut made = made.into_iter();
+    let out: Vec<Option<PathBuf>> = steps.into_iter().map(|s| s.unwrap_or_else(|_| made.next().flatten())).collect();
     // keep only the cards just used
     let keep: std::collections::HashSet<PathBuf> = out.iter().flatten().cloned().collect();
     if let Ok(rd) = fs::read_dir(dir) {
