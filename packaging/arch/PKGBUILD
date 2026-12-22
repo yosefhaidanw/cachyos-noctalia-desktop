@@ -22,7 +22,8 @@ prepare() {
   cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
-# the same flags for build() and check(), so the tests reuse the built crates and test the shipped code
+# the same flags for build() and check(): the tests run the shipped code (same CPU level, packaged data
+# path) and reuse the build scripts and proc-macros (the crates themselves are rebuilt with panic=unwind)
 _rustflags() {
   # Packages travel to other PCs, so they target x86-64-v2 (every x86-64 CPU since about 2009),
   # never the build machine: CachyOS's makepkg.conf.d/rust.conf adds "-C target-cpu=native", which on

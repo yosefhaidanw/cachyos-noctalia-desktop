@@ -203,7 +203,7 @@ It also replaces any `-C target-cpu` from makepkg.conf (CachyOS sets `native`) w
 `native` crashed (SIGILL) on most other CPUs. After the build, a guard fails if a portable binary
 holds x86-64-v3 instructions (BMI1/BMI2); AVX code that libraries choose at run time after checking
 the CPU is fine. `-z pack-relative-relocs` (DT_RELR) makes the binaries 3-4% smaller.
-`check()` uses the same flags, so the tests reuse the built crates.
+`check()` uses the same flags, so the tests run the code as shipped.
 
 Verified on 2026-12-21:
 
