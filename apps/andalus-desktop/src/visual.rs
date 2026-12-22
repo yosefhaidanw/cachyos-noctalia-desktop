@@ -1014,11 +1014,17 @@ fn show(app: &gtk::Application, cfg: Cfg) {
             glib::ControlFlow::Continue
         });
     }
-    // what is playing: checked every 1.2 s off the UI thread
+    // what is playing: checked every 1.2 s; the players are asked (off the UI thread) only after
+    // one of them signalled a change, else every 10 s (see `players_changed`)
     if !POLL.with(|p| p.replace(true)) {
-        glib::timeout_add_local(Duration::from_millis(1200), || {
+        let watch = watch_players();
+        let watch = RefCell::new(Some(watch));
+        glib::timeout_add_local(Duration::from_millis(1200), move || {
             let Some(view) = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.clone())) else {
                 POLL.with(|p| p.set(false));
+                if let Some(w) = watch.borrow_mut().take() {
+                    unwatch_players(w);
+                }
                 return glib::ControlFlow::Break;
             };
             // the wallpaper behind the glass clock: re-read every ~6 s
@@ -1030,8 +1036,12 @@ fn show(app: &gtk::Application, cfg: Cfg) {
             glib::spawn_future_local(async move {
                 let np = if demo() {
                     Some(demo_track())
+                } else if let Some(np) = unchanged_players() {
+                    np
                 } else {
-                    gio::spawn_blocking(mpris::now_playing).await.ok().flatten()
+                    let np = gio::spawn_blocking(mpris::now_playing).await.ok().flatten();
+                    LAST_NP.with(|l| *l.borrow_mut() = Some((glib::monotonic_time(), np.clone())));
+                    np
                 };
                 // ANDALUS_VISUAL_STILL: never react (overlay captures for the layout cards)
                 let np = np.filter(|_| std::env::var_os("ANDALUS_VISUAL_STILL").is_none());
@@ -1047,6 +1057,78 @@ fn show(app: &gtk::Application, cfg: Cfg) {
             glib::ControlFlow::Continue
         });
     }
+}
+
+thread_local! {
+    /// the players' last answer (monotonic µs) and whether one signalled a change since
+    static LAST_NP: RefCell<Option<(i64, Option<mpris::NowPlaying>)>> = const { RefCell::new(None) };
+    static PLAYERS_CHANGED: Cell<bool> = const { Cell::new(true) };
+}
+
+/// Ask the players again at least this often (players that do not signal everything).
+const PLAYERS_RECHECK_US: i64 = 10_000_000;
+
+/// The last answer, carried forward, while no player signalled a change: the same as asking them
+/// (a playing track's position advances with the clock, as the card already assumes). None = ask.
+fn unchanged_players() -> Option<Option<mpris::NowPlaying>> {
+    if PLAYERS_CHANGED.with(|c| c.replace(false)) {
+        return None;
+    }
+    let (at, np) = LAST_NP.with(|l| l.borrow().clone())?;
+    let now = glib::monotonic_time();
+    if now - at >= PLAYERS_RECHECK_US {
+        return None;
+    }
+    Some(np.map(|mut n| {
+        if n.playing && n.position_us > 0 {
+            n.position_us += now - at;
+            if n.length_us > 0 {
+                n.position_us = n.position_us.min(n.length_us);
+            }
+        }
+        n
+    }))
+}
+
+/// Session-bus subscriptions that mark the players' state as changed: a player appearing or going
+/// (NameOwnerChanged), its status, track or rate changing (PropertiesChanged), a seek (Seeked).
+fn watch_players() -> Option<(gio::DBusConnection, Vec<gio::SignalSubscriptionId>)> {
+    PLAYERS_CHANGED.with(|c| c.set(true));
+    let bus = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>).ok()?;
+    let mark = |_: &gio::DBusConnection, _: &str, _: &str, _: &str, _: &str, _: &glib::Variant| PLAYERS_CHANGED.with(|c| c.set(true));
+    #[allow(deprecated)]
+    let ids = vec![
+        bus.signal_subscribe(
+            Some("org.freedesktop.DBus"),
+            Some("org.freedesktop.DBus"),
+            Some("NameOwnerChanged"),
+            Some("/org/freedesktop/DBus"),
+            Some("org.mpris.MediaPlayer2"),
+            gio::DBusSignalFlags::MATCH_ARG0_NAMESPACE,
+            mark,
+        ),
+        bus.signal_subscribe(
+            None,
+            Some("org.freedesktop.DBus.Properties"),
+            Some("PropertiesChanged"),
+            Some("/org/mpris/MediaPlayer2"),
+            Some("org.mpris.MediaPlayer2.Player"),
+            gio::DBusSignalFlags::NONE,
+            mark,
+        ),
+        bus.signal_subscribe(None, Some("org.mpris.MediaPlayer2.Player"), Some("Seeked"), Some("/org/mpris/MediaPlayer2"), None, gio::DBusSignalFlags::NONE, mark),
+    ];
+    Some((bus, ids))
+}
+
+fn unwatch_players(w: Option<(gio::DBusConnection, Vec<gio::SignalSubscriptionId>)>) {
+    if let Some((bus, ids)) = w {
+        for id in ids {
+            #[allow(deprecated)]
+            bus.signal_unsubscribe(id);
+        }
+    }
+    LAST_NP.with(|l| l.borrow_mut().take());
 }
 
 fn hide() {
