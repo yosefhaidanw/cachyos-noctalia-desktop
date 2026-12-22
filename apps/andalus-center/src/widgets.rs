@@ -418,12 +418,21 @@ fn appstream_dirs() -> Vec<std::path::PathBuf> {
 
 thread_local! {
     /// file stem (lowercase; Arch's `<package>_<desktop id>` also under its package) -> path
-    static APPSTREAM_ICONS: std::cell::OnceCell<std::rc::Rc<std::collections::HashMap<String, String>>> = const { std::cell::OnceCell::new() };
+    static APPSTREAM_ICONS: std::cell::RefCell<Option<std::rc::Rc<std::collections::HashMap<String, String>>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Drop the lookups behind [`resolve_app_icon`] that only the apps lists need: the other icon
+/// themes (their indexes are ~13 MB) and the software catalogs' icon lists. The answers already
+/// found stay.
+pub fn release_icon_lookups() {
+    THEMES.with(|c| c.borrow_mut().take());
+    APPSTREAM_ICONS.with(|c| c.borrow_mut().take());
 }
 
 fn appstream_icons() -> std::rc::Rc<std::collections::HashMap<String, String>> {
     APPSTREAM_ICONS.with(|c| {
-        c.get_or_init(|| {
+        c.borrow_mut()
+            .get_or_insert_with(|| {
             let mut m = std::collections::HashMap::new();
             for d in appstream_dirs() {
                 let Ok(rd) = std::fs::read_dir(&d) else { continue };
@@ -457,12 +466,13 @@ fn appstream_icon(app: &andalus_core::catalog::App) -> Option<String> {
 const OTHER_THEMES: &[&str] = &["Papirus", "Papirus-Dark", "breeze", "Fluent", "WhiteSur", "Win11", "Adwaita", "hicolor"];
 
 thread_local! {
-    static THEMES: std::cell::OnceCell<Vec<gtk::IconTheme>> = const { std::cell::OnceCell::new() };
+    static THEMES: std::cell::RefCell<Option<std::rc::Rc<Vec<gtk::IconTheme>>>> = const { std::cell::RefCell::new(None) };
 }
 
 fn other_theme_icon(names: &[&String]) -> Option<String> {
-    THEMES.with(|c| {
-        let themes = c.get_or_init(|| {
+    let themes = THEMES.with(|c| {
+        c.borrow_mut()
+            .get_or_insert_with(|| {
             let current = gtk::Settings::default().and_then(|s| s.gtk_icon_theme_name()).map(|s| s.to_string()).unwrap_or_default();
             let dirs = [std::path::PathBuf::from("/usr/share/icons"), andalus_core::data::home().join(".local/share/icons")];
             OTHER_THEMES
@@ -473,21 +483,23 @@ fn other_theme_icon(names: &[&String]) -> Option<String> {
                     th.set_theme_name(Some(t));
                     th
                 })
-                .collect()
-        });
-        for th in themes {
-            for n in names.iter().filter(|n| !n.is_empty() && !n.starts_with('/')) {
-                if !th.has_icon(n) {
-                    continue;
-                }
-                let p = th.lookup_icon(n, &[], 128, 1, gtk::TextDirection::None, gtk::IconLookupFlags::empty());
-                if let Some(f) = p.file().and_then(|f| f.path()) {
-                    return Some(f.to_string_lossy().to_string());
-                }
+                .collect::<Vec<_>>()
+                .into()
+            })
+            .clone()
+    });
+    for th in themes.iter() {
+        for n in names.iter().filter(|n| !n.is_empty() && !n.starts_with('/')) {
+            if !th.has_icon(n) {
+                continue;
+            }
+            let p = th.lookup_icon(n, &[], 128, 1, gtk::TextDirection::None, gtk::IconLookupFlags::empty());
+            if let Some(f) = p.file().and_then(|f| f.path()) {
+                return Some(f.to_string_lossy().to_string());
             }
         }
-        None
-    })
+    }
+    None
 }
 
 /// A catalog app's icon at `size`: the real one, else its category's icon, else a neutral

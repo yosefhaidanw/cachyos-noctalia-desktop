@@ -31,6 +31,9 @@ struct Row {
     hay: String,
     extra: bool,
     group: usize,
+    /// the app's icon, made the first time the row is on screen (most of the 400+ rows never
+    /// are; their icons were most of the page's memory)
+    icon: RefCell<Option<Box<dyn FnOnce() -> gtk::Widget>>>,
 }
 
 struct Ui {
@@ -114,6 +117,11 @@ impl Ui {
         for r in &self.rows {
             let show = q.is_empty() || r.hay.contains(q);
             r.row.set_visible(show);
+            if show && !tiles && open.is_none_or(|o| o == r.group) {
+                if let Some(icon) = r.icon.borrow_mut().take() {
+                    r.row.add_prefix(&icon());
+                }
+            }
             if show {
                 if r.extra {
                     vis_x[r.group] = true;
@@ -545,7 +553,11 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
             let name = crate::i18n::app_name(a);
             let row = widgets::action_row(&name, desc);
             row.set_subtitle_lines(2);
-            row.add_prefix(&widgets::app_icon_or(a, &fallback, 32));
+            let (cx, id, fb) = (ctx.clone(), a.id.clone(), fallback.clone());
+            let icon: Box<dyn FnOnce() -> gtk::Widget> = Box::new(move || match cx.cat.app(&id) {
+                Some(a) => widgets::app_icon_or(a, &fb, 32),
+                None => widgets::monogram(&id, 32).upcast(),
+            });
             row.add_suffix(&badges(a, ctx.installed.get(&a.id).copied()));
             let check = gtk::CheckButton::new();
             check.set_valign(gtk::Align::Center);
@@ -568,7 +580,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
             }
             // English and the translation both find it
             let hay = format!("{} {} {} {} {} {} {} {}", a.id, a.name, name, a.description, desc, a.tags.join(" "), gname, c.map_or("other", |c| c.name.as_str())).to_lowercase();
-            rows.push(Row { id: a.id.clone(), row, check, hay, extra: a.extra, group: gi });
+            rows.push(Row { id: a.id.clone(), row, check, hay, extra: a.extra, group: gi, icon: RefCell::new(Some(icon)) });
         }
         body.append(&g);
         groups.push(g);
@@ -674,6 +686,14 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         });
     }
     ui
+}
+
+impl Drop for Ui {
+    fn drop(&mut self) {
+        // the page is gone: the icon lookups it needed (other icon themes, the software catalogs'
+        // icon lists) are made again when asked
+        widgets::release_icon_lookups();
+    }
 }
 
 pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
