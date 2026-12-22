@@ -70,12 +70,17 @@ fn run_output(cmd: &mut Command, secs: u64) -> Option<String> {
         .spawn()
         .ok()?;
     let mut out = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
     let reader = std::thread::spawn(move || {
         let mut s = String::new();
         let _ = std::io::Read::read_to_string(&mut out, &mut s);
+        let _ = tx.send(());
         s
     });
     let start = std::time::Instant::now();
+    let limit = std::time::Duration::from_secs(secs);
+    // the output ends when the program does (no polling meanwhile); then the exit status below
+    let _ = rx.recv_timeout(limit);
     loop {
         match child.try_wait() {
             Ok(Some(st)) => {

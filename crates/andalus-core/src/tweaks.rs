@@ -569,23 +569,30 @@ pub fn any_installed(sys: &System, list: &[String], incoming: &std::collections:
     list.is_empty() || list.iter().any(|p| sys.installed(p) || sys.flatpaks.contains(p) || incoming.contains(p))
 }
 
-/// `bash <task> --check` with a 30 s limit; the exit code.
+/// `bash <task> --check` with a 30 s limit; the exit code. Only the code is read, so a task may stop
+/// at its first difference (`ANDALUS_CHECK_QUICK`; listing them all is for a check run by hand).
 fn task_check(p: &std::path::Path) -> Option<i32> {
     let mut c = std::process::Command::new("bash")
         .arg(p)
         .arg("--check")
         .env("ANDALUS_FILES", data::files_root())
         .env("ANDALUS_DATA", data::dir())
+        .env("ANDALUS_CHECK_QUICK", "1")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
         .ok()?;
     let start = std::time::Instant::now();
+    // most checks end within a few ms: look again soon at first, then every 20 ms
+    let mut nap = 1;
     loop {
         match c.try_wait() {
             Ok(Some(st)) => return st.code(),
-            Ok(None) if start.elapsed().as_secs() < 30 => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Ok(None) if start.elapsed().as_secs() < 30 => {
+                std::thread::sleep(std::time::Duration::from_millis(nap));
+                nap = (nap * 2).min(20);
+            }
             _ => {
                 let _ = c.kill();
                 let _ = c.wait();
