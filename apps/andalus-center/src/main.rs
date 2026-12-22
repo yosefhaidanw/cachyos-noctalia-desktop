@@ -139,7 +139,13 @@ fn main() -> glib::ExitCode {
         Err(e) => eprintln!("andalus-center: icons: {e}"),
     }
     let app = adw::Application::builder().application_id(studio::APP_ID).flags(flags).build();
-    app.connect_startup(|_| {
+    // the primary instance only (a second launch just raises the open window): read the system
+    // while GTK builds the window
+    let early = args.render.is_none();
+    app.connect_startup(move |_| {
+        if early {
+            engine::load_early();
+        }
         widgets::load_css();
         tiles::load_css();
         visual::load_css();

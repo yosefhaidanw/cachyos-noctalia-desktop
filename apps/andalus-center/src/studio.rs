@@ -216,10 +216,22 @@ impl Studio {
 
     pub fn load_ctx(self: &Rc<Self>) {
         let st = self.clone();
+        let early = engine::take_early();
         self.spawn(async move {
-            match engine::bg(engine::load).await {
+            let loaded = match early {
+                Some(rx) => engine::bg(move || rx.recv().unwrap_or_else(|_| engine::load())).await,
+                None => engine::bg(engine::load).await,
+            };
+            match loaded {
                 Ok(ctx) => {
                     let ctx = Rc::new(ctx);
+                    // the wizard's preflight checks, ready before its page is reached
+                    if st.mode.get() == Mode::Wizard {
+                        let c = ctx.clone();
+                        st.spawn(async move {
+                            c.preflight().await;
+                        });
+                    }
                     st.ch.borrow_mut().init_from(&ctx, &st.args.presets);
                     *st.ctx.borrow_mut() = Some(ctx.clone());
                     st.fail_waiters.borrow_mut().clear();
