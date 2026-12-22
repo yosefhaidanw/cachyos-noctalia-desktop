@@ -19,9 +19,21 @@ desktop. Names before 0.6: the setup app was called "Andalus Studio" (package `a
 0.5.0) and the wallpaper app "Andalus Desktop". Upgrading from 0.5:
 [docs/13 → Upgrade from 0.5](docs/13-andalus-center.md#upgrade-from-05).
 
+### Install with one command
+
+On CachyOS (or another Arch-based system), open a terminal and run, as your normal user:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yosefhaidanw/cachyos-noctalia-desktop/main/install.sh | bash
+```
+
+It downloads the latest release, checks it against `SHA256SUMS`, installs both packages with
+pacman (it asks for your password once) and opens Andalus Center, which guides you through the
+rest. Run the same command again to update. Read it first: [`install.sh`](install.sh).
+
 ### Install from a release
 
-Download the package files from the
+Download the package files (do not unpack them) from the
 [Releases](https://github.com/yosefhaidanw/cachyos-noctalia-desktop/releases) page, then install
 one or both in a single command:
 
