@@ -59,6 +59,9 @@ sudo pacman -U andalus-studio-*.pkg.tar.zst
 The PKGBUILD builds from GitHub. To build your local checkout instead, add
 `ANDALUS_SRC="git+file:///path/to/the/clone"` before `makepkg`.
 
+The packages run on any x86-64 CPU from about 2009 on (`x86-64-v2`), so you can share them. A
+package only for your own PC can use all of its CPU: `ANDALUS_CPU=native makepkg -si`.
+
 ### Screenshots
 
 Andalus Studio's eight desktop layouts and six taskbars:
