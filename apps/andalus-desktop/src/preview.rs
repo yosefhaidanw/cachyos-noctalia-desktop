@@ -95,7 +95,9 @@ fn compose(
     // cards already made (and the fallbacks) at once; only the missing ones are composed, in
     // parallel as before but in threads that end with the call (the global pool kept a thread per
     // CPU alive in the resident instance for good)
-    let steps: Vec<Result<Option<PathBuf>, (PathBuf, PathBuf, &String)>> = ids
+    // Ok = the card (or the fallback); Err = (overlay, card file, id) still to compose
+    type Step<'a> = Result<Option<PathBuf>, (PathBuf, PathBuf, &'a String)>;
+    let steps: Vec<Step> = ids
         .iter()
         .map(|id| {
             let Some((key, _)) = src.as_ref() else { return Ok(fallback(id)) };

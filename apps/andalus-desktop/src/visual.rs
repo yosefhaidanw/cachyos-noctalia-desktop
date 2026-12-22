@@ -1208,8 +1208,10 @@ fn clock_timer(v: glib::WeakRef<Visual>) {
 
 /// The settings' side and second card choices, read again only when settings.json changed.
 fn card_choices() -> (String, String) {
+    /// settings.json's modification time, size and inode
+    type Key = Option<(std::time::SystemTime, u64, u64)>;
     thread_local! {
-        static LAST: RefCell<Option<(Option<(std::time::SystemTime, u64, u64)>, String, String)>> = const { RefCell::new(None) };
+        static LAST: RefCell<Option<(Key, String, String)>> = const { RefCell::new(None) };
     }
     use std::os::unix::fs::MetadataExt;
     let key = std::fs::metadata(crate::paths::settings_file()).ok().and_then(|m| Some((m.modified().ok()?, m.len(), m.ino())));
