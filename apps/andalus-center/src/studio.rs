@@ -116,6 +116,8 @@ pub struct Studio {
     kept: RefCell<Option<Rc<dyn std::any::Any>>>,
     /// `--page done` with FAKE_APPLY: play the apply, then show Done
     pub auto_done: Cell<bool>,
+    /// the current shell's watch on the window-button layout (a rebuilt shell replaces it)
+    brand_watch: RefCell<Option<glib::SignalHandlerId>>,
 }
 
 impl Studio {
@@ -165,6 +167,7 @@ impl Studio {
             ctx_error: RefCell::new(None),
             kept: RefCell::new(None),
             auto_done: Cell::new(false),
+            brand_watch: RefCell::new(None),
         });
         st.install_actions();
         let w = Rc::downgrade(&st);
@@ -216,10 +219,22 @@ impl Studio {
 
     pub fn load_ctx(self: &Rc<Self>) {
         let st = self.clone();
+        let early = engine::take_early();
         self.spawn(async move {
-            match engine::bg(engine::load).await {
+            let loaded = match early {
+                Some(rx) => engine::bg(move || rx.recv().unwrap_or_else(|_| engine::load())).await,
+                None => engine::bg(engine::load).await,
+            };
+            match loaded {
                 Ok(ctx) => {
                     let ctx = Rc::new(ctx);
+                    // the wizard's preflight checks, ready before its page is reached
+                    if st.mode.get() == Mode::Wizard {
+                        let c = ctx.clone();
+                        st.spawn(async move {
+                            c.preflight().await;
+                        });
+                    }
                     st.ch.borrow_mut().init_from(&ctx, &st.args.presets);
                     *st.ctx.borrow_mut() = Some(ctx.clone());
                     st.fail_waiters.borrow_mut().clear();
@@ -274,6 +289,12 @@ impl Studio {
                 f(st, ctx, &b);
             }
         });
+        // already filled: no failure can come any more. (A waiter kept here would hold the page's
+        // body, and with it every row, for the rest of the run: `fail_waiters` is only emptied
+        // by a load.)
+        if self.ctx.borrow().is_some() {
+            return;
+        }
         let b = body.clone();
         self.fail_waiters.borrow_mut().push(Box::new(move |st| {
             b.remove(&spin);
@@ -417,7 +438,11 @@ impl Studio {
         };
         if let Some(settings) = gtk::Settings::default() {
             place_brand(&settings);
-            settings.connect_gtk_decoration_layout_notify(move |s| place_brand(s));
+            // the old shell's handler would keep that whole shell alive
+            let id = settings.connect_gtk_decoration_layout_notify(move |s| place_brand(s));
+            if let Some(old) = self.brand_watch.replace(Some(id)) {
+                settings.disconnect(old);
+            }
         }
         let list = gtk::ListBox::new();
         list.add_css_class("navigation-sidebar");
@@ -677,11 +702,17 @@ impl Studio {
         glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
             let vis = stack.visible_child();
             let mut c = stack.first_child();
+            let mut removed = false;
             while let Some(ch) = c {
                 c = ch.next_sibling();
                 if Some(&ch) != vis.as_ref() {
                     stack.remove(&ch);
+                    removed = true;
                 }
+            }
+            // the old page is freed now: hand its memory back
+            if removed {
+                crate::mem::trim();
             }
         });
         drop(guard);

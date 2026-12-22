@@ -40,6 +40,67 @@ pub struct System {
     pub groups: BTreeSet<String>,
     pub has_paru: bool,
     pub has_flatpak: bool,
+    /// Off (None) unless a caller turns it on for one pass over the checks: see [`Memo`].
+    #[serde(skip)]
+    pub memo: Option<std::sync::Arc<Memo>>,
+}
+
+/// Answers shared by the checks of one pass over all tweaks: a task script or GSettings key that
+/// several tweaks ask about is read once (Center's start-up asks some task checks five times).
+/// Only for a pass that ends before anything is changed; a new probe starts without one.
+#[derive(Default)]
+pub struct Memo {
+    pub tasks: Cells<Option<i32>>,
+    pub gsettings: Cells<Option<String>>,
+    pub gsettings_has: Cells<bool>,
+}
+
+impl std::fmt::Debug for Memo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Memo")
+    }
+}
+
+/// One answer per key, computed once even when several threads ask at the same time.
+pub struct Cells<V>(std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::OnceLock<V>>>>);
+
+impl<V> Default for Cells<V> {
+    fn default() -> Self {
+        Cells(Default::default())
+    }
+}
+
+impl<V: Clone> Cells<V> {
+    pub fn get(&self, key: &str, f: impl FnOnce() -> V) -> V {
+        let cell = self.0.lock().unwrap_or_else(|e| e.into_inner()).entry(key.to_string()).or_default().clone();
+        cell.get_or_init(f).clone()
+    }
+}
+
+impl System {
+    /// `f()`, or the answer this pass already has for `key` (see [`Memo`]).
+    pub fn task_memo(&self, key: &str, f: impl FnOnce() -> Option<i32>) -> Option<i32> {
+        match &self.memo {
+            Some(m) => m.tasks.get(key, f),
+            None => f(),
+        }
+    }
+
+    pub fn gsettings_get(&self, schema: &str, key: &str) -> Option<String> {
+        let f = || crate::settings::gsettings_get(schema, key);
+        match &self.memo {
+            Some(m) => m.gsettings.get(&format!("{schema} {key}"), f),
+            None => f(),
+        }
+    }
+
+    pub fn gsettings_has(&self, schema: &str, key: &str) -> bool {
+        let f = || crate::settings::gsettings_has(schema, key);
+        match &self.memo {
+            Some(m) => m.gsettings_has.get(&format!("{schema} {key}"), f),
+            None => f(),
+        }
+    }
 }
 
 /// Run a command with a deadline; stdout on success.
@@ -70,12 +131,17 @@ fn run_output(cmd: &mut Command, secs: u64) -> Option<String> {
         .spawn()
         .ok()?;
     let mut out = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
     let reader = std::thread::spawn(move || {
         let mut s = String::new();
         let _ = std::io::Read::read_to_string(&mut out, &mut s);
+        let _ = tx.send(());
         s
     });
     let start = std::time::Instant::now();
+    let limit = std::time::Duration::from_secs(secs);
+    // the output ends when the program does (no polling meanwhile); then the exit status below
+    let _ = rx.recv_timeout(limit);
     loop {
         match child.try_wait() {
             Ok(Some(st)) => {
@@ -176,52 +242,120 @@ fn unit_files(user: bool) -> BTreeSet<String> {
         .collect()
 }
 
+/// package -> repo: `pacman -Sl`, or the copy saved after the last run while pacman's
+/// configuration and sync databases are unchanged (the list only changes with them: -Sl reads
+/// nothing else; ~170 ms and 25k lines otherwise).
+fn repo_list() -> BTreeMap<String, String> {
+    let key = sync_key();
+    let cache = crate::state::dir().join("repo-of.cache");
+    if let Some(k) = &key {
+        if let Ok(t) = std::fs::read_to_string(&cache) {
+            if let Some(body) = t.strip_prefix(k.as_str()).and_then(|r| r.strip_prefix('\n')) {
+                return body.lines().filter_map(|l| l.split_once(' ')).map(|(n, r)| (n.to_string(), r.to_string())).collect();
+            }
+        }
+    }
+    let Some(out) = output("pacman", &["-Sl"], 30) else { return BTreeMap::new() };
+    let m: BTreeMap<String, String> = out
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            let repo = it.next()?;
+            let name = it.next()?;
+            Some((name.to_string(), repo.to_string()))
+        })
+        .collect();
+    // the key again: a database synced meanwhile makes this copy stale at once
+    if let Some(k) = key.filter(|k| sync_key().as_ref() == Some(k)) {
+        let mut t = String::with_capacity(m.len() * 24 + k.len() + 1);
+        t.push_str(&k);
+        t.push('\n');
+        for (n, r) in &m {
+            t.push_str(n);
+            t.push(' ');
+            t.push_str(r);
+            t.push('\n');
+        }
+        let tmp = cache.with_extension(format!("tmp{}", std::process::id()));
+        if std::fs::create_dir_all(crate::state::dir()).is_ok() && std::fs::write(&tmp, t).is_ok() && std::fs::rename(&tmp, &cache).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+    m
+}
+
+/// What `pacman -Sl` depends on: pacman.conf and the files it may include (/etc/pacman.d), and the
+/// sync databases (name, size, modification time each). None when pacman.conf moves the
+/// databases (DBPath) or cannot be read: then no copy is used.
+fn sync_key() -> Option<String> {
+    let conf = std::fs::read_to_string("/etc/pacman.conf").ok()?;
+    if conf.lines().any(|l| l.trim_start().starts_with("DBPath")) {
+        return None;
+    }
+    let stamp = |p: &Path| -> Option<String> {
+        let m = std::fs::metadata(p).ok()?;
+        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some(format!("{}:{}:{}.{}", p.display(), m.len(), t.as_secs(), t.subsec_nanos()))
+    };
+    let mut parts = vec!["repo-of 1".to_string(), stamp(Path::new("/etc/pacman.conf"))?];
+    for dir in ["/etc/pacman.d", "/var/lib/pacman/sync"] {
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+        files.sort();
+        for f in files {
+            parts.push(stamp(&f)?);
+        }
+    }
+    Some(parts.join("|"))
+}
+
 impl System {
     pub fn probe() -> System {
-        let (os_id, os_like, os_name) = os_release();
-        let (packages, provides) = local_packages(Path::new("/var/lib/pacman/local"));
-        let repo_of = output("pacman", &["-Sl"], 30)
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|l| {
-                let mut it = l.split_whitespace();
-                let repo = it.next()?;
-                let name = it.next()?;
-                Some((name.to_string(), repo.to_string()))
-            })
-            .collect();
-        let has_flatpak = have("flatpak");
-        let flatpaks = if has_flatpak {
-            output("flatpak", &["list", "--app", "--columns=application"], 15)
-                .unwrap_or_default()
-                .lines()
-                .map(|l| l.trim().to_string())
-                .filter(|l| !l.is_empty())
-                .collect()
-        } else {
-            BTreeSet::new()
-        };
-        // the group database (`id -nG <user>`), not this session's groups: a group added since the
-        // login counts (the session only gets it at the next login)
-        let user = output("id", &["-un"], 5).unwrap_or_default().trim().to_string();
-        let groups = if user.is_empty() { output("id", &["-nG"], 5) } else { output("id", &["-nG", &user], 5) };
-        let groups = groups.unwrap_or_default().split_whitespace().map(String::from).collect();
-        System {
-            os_id,
-            os_like,
-            os_name,
-            kernel: std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default().trim().to_string(),
-            desktop: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
-            packages,
-            repo_of,
-            provides,
-            flatpaks,
-            services: unit_files(false),
-            user_services: unit_files(true),
-            groups,
-            has_paru: have("paru"),
-            has_flatpak,
-        }
+        // the commands (pacman -Sl ~170 ms, flatpak, id, systemctl) side by side, the local
+        // database meanwhile
+        std::thread::scope(|s| {
+            let repo_of = s.spawn(repo_list);
+            let has_flatpak = have("flatpak");
+            let flatpaks = s.spawn(move || {
+                if has_flatpak {
+                    output("flatpak", &["list", "--app", "--columns=application"], 15)
+                        .unwrap_or_default()
+                        .lines()
+                        .map(|l| l.trim().to_string())
+                        .filter(|l| !l.is_empty())
+                        .collect()
+                } else {
+                    BTreeSet::new()
+                }
+            });
+            // the group database (`id -nG <user>`), not this session's groups: a group added since
+            // the login counts (the session only gets it at the next login)
+            let groups = s.spawn(|| {
+                let user = output("id", &["-un"], 5).unwrap_or_default().trim().to_string();
+                let groups = if user.is_empty() { output("id", &["-nG"], 5) } else { output("id", &["-nG", &user], 5) };
+                groups.unwrap_or_default().split_whitespace().map(String::from).collect::<BTreeSet<String>>()
+            });
+            let services = s.spawn(|| unit_files(false));
+            let user_services = s.spawn(|| unit_files(true));
+            let (os_id, os_like, os_name) = os_release();
+            let (packages, provides) = local_packages(Path::new("/var/lib/pacman/local"));
+            System {
+                os_id,
+                os_like,
+                os_name,
+                kernel: std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default().trim().to_string(),
+                desktop: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+                packages,
+                repo_of: repo_of.join().unwrap_or_default(),
+                provides,
+                flatpaks: flatpaks.join().unwrap_or_default(),
+                services: services.join().unwrap_or_default(),
+                user_services: user_services.join().unwrap_or_default(),
+                groups: groups.join().unwrap_or_default(),
+                has_paru: have("paru"),
+                has_flatpak,
+                memo: None,
+            }
+        })
     }
 
     pub fn installed(&self, pkg: &str) -> bool {

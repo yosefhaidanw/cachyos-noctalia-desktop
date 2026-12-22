@@ -6,8 +6,10 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 use std::rc::Rc;
 
-/// An SVG logo drawn by GTK at `size` (the icon theme's copy when the bytes cannot be read).
-pub fn svg_logo(bytes: &'static [u8], fallback: &str, size: i32) -> gtk::Widget {
+/// A logo at `size`: its 128 px PNG (drawn from the SVG at build time, see build.rs), else the SVG
+/// itself, else the icon theme's copy.
+pub fn svg_logo(png: &'static [u8], svg: &'static [u8], fallback: &str, size: i32) -> gtk::Widget {
+    let bytes = if png.is_empty() { svg } else { png };
     match gdk::Texture::from_bytes(&glib::Bytes::from_static(bytes)) {
         // an Image at a fixed pixel size: exactly `size`, centred, no stretching
         Ok(t) => {
@@ -27,7 +29,7 @@ pub fn svg_logo(bytes: &'static [u8], fallback: &str, size: i32) -> gtk::Widget 
 }
 
 pub fn logo(size: i32) -> gtk::Widget {
-    svg_logo(include_bytes!("../../data/andalus-center.svg"), "andalus-center", size)
+    svg_logo(include_bytes!(concat!(env!("OUT_DIR"), "/andalus-center-128.png")), include_bytes!("../../data/andalus-center.svg"), "andalus-center", size)
 }
 
 /// Welcome: a calm centred column — logo, title, one line, language, three points.

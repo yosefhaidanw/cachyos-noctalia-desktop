@@ -51,7 +51,10 @@ pub struct Ctx {
     pub states: HashMap<String, TState>,
     /// app id -> how it is installed ("repo", "aur", "flatpak", "webapp")
     pub installed: HashMap<String, &'static str>,
-    pub pre: Vec<PreCheck>,
+    /// the setup wizard's preflight checks (one of them connects to the internet): read right
+    /// after the context when the wizard is open, else when its page is first shown
+    /// ([`Ctx::preflight`])
+    pub pre: Arc<std::sync::OnceLock<Vec<PreCheck>>>,
     pub hw: Hardware,
     pub hostname: String,
     pub reference_tweaks: Vec<String>,
@@ -65,6 +68,15 @@ pub struct Ctx {
 }
 
 impl Ctx {
+    /// The preflight checks, read now (off the UI thread) unless the context has them already.
+    pub async fn preflight(&self) -> Vec<PreCheck> {
+        if let Some(v) = self.pre.get() {
+            return v.clone();
+        }
+        let (cell, sys, hw, helper) = (self.pre.clone(), self.sys.clone(), self.hw.clone(), self.helper);
+        bg(move || cell.get_or_init(|| preflight(&sys, &hw, helper)).clone()).await
+    }
+
     pub fn tweak(&self, id: &str) -> Option<&Tweak> {
         self.tweaks.iter().find(|t| t.id == id)
     }
@@ -234,7 +246,31 @@ fn preflight(sys: &System, hw: &Hardware, helper: bool) -> Vec<PreCheck> {
     v
 }
 
-/// The whole context, computed on a worker thread.
+/// A scoped thread's result; its panic goes on in this thread.
+fn joined<T>(r: std::thread::Result<T>) -> T {
+    r.unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
+type Loaded = std::sync::mpsc::Receiver<Result<Ctx, String>>;
+
+/// A load started at application start-up, before the window is built (see [`take_early`]).
+static EARLY: std::sync::Mutex<Option<Loaded>> = std::sync::Mutex::new(None);
+
+/// Start loading the context now, on its own thread.
+pub fn load_early() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(load());
+    });
+    *EARLY.lock().unwrap_or_else(|e| e.into_inner()) = Some(rx);
+}
+
+/// The load [`load_early`] started, once.
+pub fn take_early() -> Option<Loaded> {
+    EARLY.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// The whole context, computed on a worker thread (the preflight checks later: [`Ctx::preflight`]).
 pub fn load() -> Result<Ctx, String> {
     let cat = Catalog::load()?;
     let tw = tweaks::load()?;
@@ -246,11 +282,20 @@ pub fn load() -> Result<Ctx, String> {
         }
     }
     let installed = cat.apps.iter().filter_map(|a| plan::installed_via(a, &sys).map(|v| (a.id.clone(), v))).collect();
-    // checks call systemctl, kreadconfig6, chwd and task scripts: run them side by side
-    let mut states: HashMap<String, TState> = std::thread::scope(|s| {
+    // checks call systemctl, kreadconfig6, chwd and task scripts: run them side by side, each task
+    // script or GSettings key once (several tweaks share them; nothing changes meanwhile)
+    sys.memo = Some(Default::default());
+    // the hardware (lspci, chwd) and the look catalog meanwhile
+    let (mut states, hw, look): (HashMap<String, TState>, _, _) = std::thread::scope(|s| {
+        let hw = s.spawn(|| hardware(&sys));
+        let look = s.spawn(andalus_core::look::load);
         let hs: Vec<_> = tw.iter().map(|t| s.spawn(|| (t.id.clone(), tweak_state(t, &sys)))).collect();
-        hs.into_iter().filter_map(|h| h.join().ok()).collect()
+        let states = hs.into_iter().filter_map(|h| h.join().ok()).collect();
+        (states, joined(hw.join()), joined(look.join()))
     });
+    let look = Arc::new(look?);
+    // later reads (Look page, plans) are live again
+    sys.memo = None;
     // a tweak with `includes` (kde-settings, the Andalus desktop) also counts its included parts
     for t in tw.iter().filter(|t| !t.included.is_empty()) {
         if matches!(states.get(&t.id), Some(TState::NotApplicable(_)) | None) {
@@ -260,16 +305,14 @@ pub fn load() -> Result<Ctx, String> {
         let own = states[&t.id].clone();
         states.insert(t.id.clone(), andalus_core::tweaks::combine_states(own, parts));
     }
-    let hw = hardware(&sys);
     let helper = andalus_core::apply::helper_available();
-    let pre = preflight(&sys, &hw, helper);
+    let pre = Default::default();
     let hostname = std::fs::read_to_string("/etc/hostname").unwrap_or_default().trim().to_string();
     let ids: BTreeSet<&str> = tw.iter().map(|t| t.id.as_str()).collect();
     let known = |id: &str| -> Vec<String> { Profile::find(id).map(|p| p.tweaks.into_iter().filter(|t| ids.contains(t.as_str())).collect()).unwrap_or_default() };
     let reference_tweaks = known("reference");
     let andalus_tweaks = known("andalus");
     let studio = tweaks::studio_installed();
-    let look = Arc::new(andalus_core::look::load()?);
     Ok(Ctx { sys: Arc::new(sys), cat: Arc::new(cat), tweaks: Arc::new(tw), states, installed, pre, hw, hostname, reference_tweaks, andalus_tweaks, helper, studio, look })
 }
 

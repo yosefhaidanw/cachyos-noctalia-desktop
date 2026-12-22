@@ -20,6 +20,7 @@ pub mod catalog;
 pub mod data;
 pub mod eac;
 pub mod job;
+pub mod kconfig;
 pub mod l10n;
 pub mod login;
 pub mod look;

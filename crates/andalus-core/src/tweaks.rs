@@ -569,23 +569,30 @@ pub fn any_installed(sys: &System, list: &[String], incoming: &std::collections:
     list.is_empty() || list.iter().any(|p| sys.installed(p) || sys.flatpaks.contains(p) || incoming.contains(p))
 }
 
-/// `bash <task> --check` with a 30 s limit; the exit code.
+/// `bash <task> --check` with a 30 s limit; the exit code. Only the code is read, so a task may stop
+/// at its first difference (`ANDALUS_CHECK_QUICK`; listing them all is for a check run by hand).
 fn task_check(p: &std::path::Path) -> Option<i32> {
     let mut c = std::process::Command::new("bash")
         .arg(p)
         .arg("--check")
         .env("ANDALUS_FILES", data::files_root())
         .env("ANDALUS_DATA", data::dir())
+        .env("ANDALUS_CHECK_QUICK", "1")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
         .ok()?;
     let start = std::time::Instant::now();
+    // most checks end within a few ms: look again soon at first, then every 20 ms
+    let mut nap = 1;
     loop {
         match c.try_wait() {
             Ok(Some(st)) => return st.code(),
-            Ok(None) if start.elapsed().as_secs() < 30 => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Ok(None) if start.elapsed().as_secs() < 30 => {
+                std::thread::sleep(std::time::Duration::from_millis(nap));
+                nap = (nap * 2).min(20);
+            }
             _ => {
                 let _ = c.kill();
                 let _ = c.wait();
@@ -832,7 +839,7 @@ impl Action {
                 }
                 a.extend(["--key".to_string(), key.clone(), "--default".into(), "\u{1}unset".into()]);
                 let ar: Vec<&str> = a.iter().map(String::as_str).collect();
-                let v = output("kreadconfig6", &ar, 5)?.trim_end_matches('\n').to_string();
+                let v = crate::kconfig::kreadconfig6(&ar)?.trim_end_matches('\n').to_string();
                 // KDE Material You Colors writes `DefaultProfile=Profile 1.profile` (an empty
                 // profile with its colours over the built-in one): still Konsole's default
                 let stock = file == "konsolerc" && key == "DefaultProfile" && st::konsole_profile_is_stock(&v);
@@ -1004,7 +1011,7 @@ impl Action {
                     args.extend(["--default".into(), "\u{1}unset".into()]);
                 }
                 let a: Vec<&str> = args.iter().map(String::as_str).collect();
-                match output("kreadconfig6", &a, 5) {
+                match crate::kconfig::kreadconfig6(&a) {
                     Some(v) if v.trim_end_matches('\n') == "\u{1}unset" => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), "")),
                     Some(v) if v.trim_end_matches('\n') == value => Check::Ok,
                     Some(v) => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), v.trim())),
@@ -1025,10 +1032,10 @@ impl Action {
                 if !crate::system::have("gsettings") {
                     return Check::Unavailable(t!("tool_missing", "{} is not available", "gsettings"));
                 }
-                if !st::gsettings_has(schema, key) {
+                if !sys.gsettings_has(schema, key) {
                     return Check::Unavailable(t!("gsettings_missing", "GSettings key {} is not installed here", format!("{schema} {key}")));
                 }
-                match st::gsettings_get(schema, key) {
+                match sys.gsettings_get(schema, key) {
                     Some(v) if st::gvariant_norm(&v) == st::gvariant_norm(value) => Check::Ok,
                     Some(v) => Check::Needed(t!("now", "{} (now: {})", self.text(), st::gvariant_norm(&v))),
                     None => Check::Unknown(t!("gsettings_no_answer", "gsettings did not answer for {}", format!("{schema} {key}"))),
@@ -1083,7 +1090,7 @@ impl Action {
                 use crate::settings as st;
                 let Some((keys, gkey, _, _)) = st::font_role(role) else { return Check::Unknown(self.text()) };
                 let kde = crate::system::have("kreadconfig6");
-                let gtk = crate::system::have("gsettings") && st::gsettings_has("org.gnome.desktop.interface", gkey);
+                let gtk = crate::system::have("gsettings") && sys.gsettings_has("org.gnome.desktop.interface", gkey);
                 if !kde && !gtk {
                     return Check::Unavailable(t!("needs_kde_or_gtk", "needs KDE Plasma or GSettings"));
                 }
@@ -1096,7 +1103,7 @@ impl Action {
                         }
                     }
                 }
-                if gtk && !st::font_ok(st::gsettings_get("org.gnome.desktop.interface", gkey).and_then(|v| st::gtk_font(&v)), family, *size, 0) {
+                if gtk && !st::font_ok(sys.gsettings_get("org.gnome.desktop.interface", gkey).and_then(|v| st::gtk_font(&v)), family, *size, 0) {
                     wrong.push(gkey.to_string());
                 }
                 if wrong.is_empty() { Check::Ok } else { Check::Needed(t!("now", "{} (now: {})", self.text(), format!("{} to change", wrong.join(", ")))) }
@@ -1161,7 +1168,7 @@ impl Action {
                     _ => None,
                 };
                 if let Some(k) = kde_key {
-                    if output("kreadconfig6", &["--file", "kdeglobals", "--group", "General", "--key", k], 5).map(|v| v.trim().to_string()).as_deref() != Some(main.id.as_str()) {
+                    if crate::kconfig::kreadconfig6(&["--file", "kdeglobals", "--group", "General", "--key", k]).map(|v| v.trim().to_string()).as_deref() != Some(main.id.as_str()) {
                         wrong.push(format!("kdeglobals {k}"));
                     }
                 }
@@ -1200,7 +1207,7 @@ impl Action {
                 // the script's own read-only `--check` decides (0 = already so, 1 = changes needed); the
                 // marker of a successful run only counts when the check cannot tell
                 match std::fs::read(&p) {
-                    Ok(b) => match task_check(&p) {
+                    Ok(b) => match sys.task_memo(script, || task_check(&p)) {
                         Some(0) => Check::Ok,
                         Some(1) => Check::Needed(self.text()),
                         _ if std::fs::read_to_string(task_marker(script)).is_ok_and(|h| h.trim() == task_hash(&b)) => Check::Ok,

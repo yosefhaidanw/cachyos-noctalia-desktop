@@ -17,7 +17,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let intro = gtk::Box::new(gtk::Orientation::Horizontal, 20);
         intro.add_css_class("card");
         intro.add_css_class("inset");
-        intro.append(&super::welcome::svg_logo(include_bytes!("../../../andalus-desktop/data/andalus-desktop.svg"), "andalus-desktop", 64));
+        intro.append(&super::welcome::svg_logo(include_bytes!(concat!(env!("OUT_DIR"), "/andalus-desktop-128.png")), include_bytes!("../../../andalus-desktop/data/andalus-desktop.svg"), "andalus-desktop", 64));
         let tx = gtk::Box::new(gtk::Orientation::Vertical, 6);
         tx.set_hexpand(true);
         tx.set_valign(gtk::Align::Center);
