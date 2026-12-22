@@ -551,6 +551,25 @@ pub fn free_bytes(p: &Path) -> Option<u64> {
     String::from_utf8_lossy(&o.stdout).lines().nth(1)?.trim().parse().ok()
 }
 
+/// The disk test's files (`disk-test-<pid>-<n>.bin`) in `dir` that are left over: those of
+/// programs no longer running (a Center closed mid-test), and this program's own when `own`
+/// (the area or the window is closed: a running test's file is unlinked, its space freed when
+/// the test ends).
+pub fn clean_disk_tests(dir: &Path, own: bool) {
+    let me = std::process::id().to_string();
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let Some(pid) = name.strip_prefix("disk-test-").and_then(|r| r.strip_suffix(".bin")).and_then(|r| r.split('-').next()) else { continue };
+        if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        if (own && pid == me) || (pid != me && !Path::new("/proc").join(pid).exists()) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 /// Removes the test file however the test ends.
 struct Remove(PathBuf);
 impl Drop for Remove {
@@ -565,7 +584,10 @@ impl Drop for Remove {
 pub fn disk_test(dir: &Path, mb: usize, stop: &AtomicBool, progress: &dyn Fn(DiskPhase, f64)) -> Result<(f64, f64), String> {
     use std::os::unix::fs::OpenOptionsExt;
     const CHUNK: usize = 4 << 20;
-    let path = dir.join(format!("disk-test-{}.bin", std::process::id()));
+    // one file a run: a stopped run that is still syncing never meets the next one's file
+    static RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    clean_disk_tests(dir, false);
+    let path = dir.join(format!("disk-test-{}-{}.bin", std::process::id(), RUN.fetch_add(1, Ordering::Relaxed)));
     let _guard = Remove(path.clone());
     let chunks = (mb << 20) / CHUNK;
     // pseudo-random bytes: btrfs and zstd would compress zeros to nothing
@@ -958,7 +980,18 @@ mod tests {
         stop.store(true, Ordering::Relaxed);
         assert!(disk_test(&d, 8, &stop, &|_, _| {}).is_err());
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
-        std::fs::remove_dir(&d).unwrap();
+        // left-over files: a program that is gone (pid 0 never names a running program here)
+        // and our own; other names stay
+        for n in ["disk-test-0-1.bin", &format!("disk-test-{}-9.bin", std::process::id()), "disk-test-x.bin", "keep.bin"] {
+            std::fs::write(d.join(n), b"x").unwrap();
+        }
+        clean_disk_tests(&d, false);
+        let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        assert_eq!(left, vec![format!("disk-test-{}-9.bin", std::process::id()), "disk-test-x.bin".into(), "keep.bin".into()]);
+        clean_disk_tests(&d, true);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2);
+        std::fs::remove_dir_all(&d).unwrap();
         let stop = AtomicBool::new(false);
         let (score, n) = cpu_bench(0.3, &stop, &|_| {});
         assert!(score > 0.0 && n >= 1);

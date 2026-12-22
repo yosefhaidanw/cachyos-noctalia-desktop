@@ -174,6 +174,9 @@ impl Studio {
                     st.toast(tr("toast.busy"));
                     return glib::Propagation::Stop;
                 }
+                // running Troubleshoot tests stop their programs (a vkcube window, a recording)
+                // instead of outliving the Center
+                crate::pages::ttests::stop_open();
             }
             glib::Propagation::Proceed
         });
@@ -563,6 +566,8 @@ impl Studio {
         *self.on_next.borrow_mut() = None;
         *self.search.borrow_mut() = None;
         self.kept.replace(None);
+        // the Troubleshoot tests stop with their page
+        crate::pages::ttests::stop_open();
         {
             let sh = self.shell.borrow();
             let Some(sh) = sh.as_ref() else { return };
