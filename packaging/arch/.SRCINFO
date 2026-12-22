@@ -7,6 +7,7 @@ pkgbase = andalus
 	makedepends = cargo
 	makedepends = git
 	makedepends = glib2
+	makedepends = librsvg
 	options = !lto
 	options = !debug
 	source = andalus::git+https://github.com/yosefhaidanw/cachyos-noctalia-desktop.git
