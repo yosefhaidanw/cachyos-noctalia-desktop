@@ -4,7 +4,8 @@
 //!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system look desktop review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
-//!                                          troubleshoot launch
+//!                                          troubleshoot launch sensors perf games settings
+//!                                          part-cpu part-gpu part-ram part-disk part-fans part-battery
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
 //!   andalus-center --screenshot <file.png> render the window to a PNG once it is idle, then quit
@@ -39,13 +40,17 @@
 mod apply_view;
 mod changes;
 mod choices;
+mod column;
 mod config;
 mod engine;
+mod find;
+mod glyph;
 mod i18n;
 mod lookdata;
 mod mem;
 mod pages;
 mod preview;
+mod rail;
 mod render;
 mod runner;
 mod shot;
@@ -71,7 +76,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac", "troubleshoot", "launch", "sensors",
+    "welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac", "troubleshoot", "launch", "sensors", "perf", "games", "settings", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {

@@ -14,6 +14,7 @@ pub mod done;
 pub mod drivers;
 pub mod eac;
 pub mod eac_run;
+pub mod games;
 pub mod gaming;
 pub mod launch;
 pub mod look;
@@ -50,6 +51,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "troubleshoot" => trouble::build(st),
         "launch" => launch::build(st),
         "sensors" => sensors::build(st),
+        "games" => games::build(st),
         _ => welcome::build(st),
     }
 }
@@ -62,9 +64,10 @@ pub fn shortcuts_dialog(st: &Rc<Studio>) {
         (format!("{bwd}  ·  Ctrl+PgUp"), tr("keys.back")),
         ("Tab  ·  Shift+Tab".into(), tr("keys.tab")),
         ("Space  ·  Enter".into(), tr("keys.toggle")),
+        ("Ctrl+K".into(), tr("keys.find")),
+        ("Esc".into(), tr("keys.up")),
         ("Ctrl+F".into(), tr("keys.search")),
         ("Ctrl+1 … Ctrl+9  ·  Ctrl+0".into(), tr("keys.pages")),
-        ("F10".into(), tr("keys.menu")),
         ("Ctrl+W  ·  Ctrl+Q".into(), tr("keys.close")),
     ];
     let d = adw::Dialog::builder().title(tr("menu.shortcuts")).content_width(460).build();

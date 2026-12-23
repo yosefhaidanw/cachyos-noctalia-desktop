@@ -273,8 +273,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         });
         // the page title sits above the tiles: open the grid first
-        // screenshots and tests: ANDALUS_CENTER_OPEN=<group id> opens that group
-        let first = std::env::var("ANDALUS_CENTER_OPEN").ok().and_then(|w| ui.groups.iter().position(|(g, _)| *g == w));
+        // opened at a group, or at the group of a tweak
+        let first = st.take_at().and_then(|w| ui.groups.iter().position(|(g, ids)| *g == w || ids.contains(&w)));
         open(st, ctx, &ui, first);
         st.keep(ui);
     });

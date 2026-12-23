@@ -23,6 +23,12 @@ pub fn load_css() {
     let sm = adw::StyleManager::default();
     sync(&sm);
     sm.connect_dark_notify(sync);
+    // the redesigned window over all of them
+    if let Some(d) = gdk::Display::default() {
+        let p = gtk::CssProvider::new();
+        p.load_from_string(include_str!("frame.css"));
+        gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 14);
+    }
 }
 
 pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
@@ -35,6 +41,22 @@ pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
         l.add_css_class(c);
     }
     l
+}
+
+/// "Back", with the key that does the same.
+pub fn up_button() -> gtk::Button {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let g = crate::glyph::Glyph::new("chev-back", 18);
+    b.append(&g);
+    b.append(&gtk::Label::new(Some(crate::i18n::tr("nav.back"))));
+    let k = gtk::Label::new(Some("Esc"));
+    k.add_css_class("keycap");
+    b.append(&k);
+    let r = gtk::Button::builder().child(&b).halign(gtk::Align::Start).build();
+    r.add_css_class("flat");
+    r.add_css_class("up-button");
+    r.update_property(&[gtk::accessible::Property::Label(crate::i18n::tr("nav.back"))]);
+    r
 }
 
 /// A tag: a short neutral word in an outline ("AUR", "Recommended"). `kind` is "" or "danger".
@@ -139,32 +161,15 @@ pub fn banner(text: &str) -> adw::Banner {
     b
 }
 
-/// The column every page uses: centred, at most `PAGE_WIDTH` wide. Text pages and tile-grid pages
+/// The column every page uses: beside the rail, at most `PAGE_WIDTH` wide. Text pages and tile-grid pages
 /// share it, so a page's title never jumps sideways when the sidebar switches pages.
-pub const PAGE_WIDTH: i32 = 920;
+pub const PAGE_WIDTH: i32 = 1000;
 
 pub fn clamp(child: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWindow {
     // no easing below the maximum: the column is the window's width (less the margins) up to
     // `width`, the same on every page
-    let clamp = adw::Clamp::builder().maximum_size(width).tightening_threshold(width).child(child).build();
+    let clamp = crate::column::Column::new(child, width);
     gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).vexpand(true).build()
-}
-
-/// The first descendant (to `depth` levels) with a CSS class.
-pub fn find_class(w: &impl IsA<gtk::Widget>, class: &str, depth: u32) -> Option<gtk::Widget> {
-    let mut c = w.as_ref().first_child();
-    while let Some(ch) = c {
-        if ch.has_css_class(class) {
-            return Some(ch);
-        }
-        if depth > 0 {
-            if let Some(f) = find_class(&ch, class, depth - 1) {
-                return Some(f);
-            }
-        }
-        c = ch.next_sibling();
-    }
-    None
 }
 
 /// A page: scrolled, clamped column with its title and one sentence. Returns (page, body).
@@ -175,10 +180,10 @@ pub fn page(title: &str, subtitle: &str) -> (gtk::ScrolledWindow, gtk::Box) {
 /// [`page`] with its own column width (the Apps and Tweaks pages' tile grids use more).
 pub fn page_w(title: &str, subtitle: &str, width: i32) -> (gtk::ScrolledWindow, gtk::Box) {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 24);
-    body.set_margin_top(32);
+    body.set_margin_top(20);
     body.set_margin_bottom(40);
-    body.set_margin_start(24);
-    body.set_margin_end(24);
+    body.set_margin_start(26);
+    body.set_margin_end(28);
     let txt = gtk::Box::new(gtk::Orientation::Vertical, 4);
     let t = label(title, &["page-title"]);
     t.set_accessible_role(gtk::AccessibleRole::Heading);

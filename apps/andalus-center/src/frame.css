@@ -1,0 +1,125 @@
+/* The redesigned window ("the living machine"): ground, top bar, rail, and what every page shares.
+   Loaded above the pages' own stylesheets; colours only from the tokens (theme.rs). */
+:root {
+  --r-chip: 8px;
+  --r-control: 12px;
+  --r-card: 18px;
+  --fs-caption: 9.75pt;
+  --fs-meta: 10.25pt;
+  --fs-body: 11pt;
+  --fs-title: 12pt;
+  --fs-section: 15pt;
+  --fs-display: 20pt;
+  --fs-page: 26pt;
+  --fs-page-ar: 25pt;
+  --col: 424px;              /* the column beside the machine */
+}
+window, tooltip { font-size: 11pt; }
+
+/* ---------- ground ---------- */
+window.background, dialog.background { background-color: var(--canvas); color: var(--ink); }
+.app-ground { background-color: var(--canvas); }
+.app-ground.with-stage { background-image: linear-gradient(to right, var(--canvas) 0, var(--canvas) 462px, var(--room) 672px, var(--room) 100%); }
+.app-ground.with-stage:dir(rtl) { background-image: linear-gradient(to left, var(--canvas) 0, var(--canvas) 462px, var(--room) 672px, var(--room) 100%); }
+
+.app-ground.with-stage.small { background-image: linear-gradient(to right, var(--canvas) 0, var(--canvas) 370px, var(--room) 580px, var(--room) 100%); }
+.app-ground.with-stage.small:dir(rtl) { background-image: linear-gradient(to left, var(--canvas) 0, var(--canvas) 370px, var(--room) 580px, var(--room) 100%); }
+
+/* ---------- top bar ---------- */
+.top { min-height: 52px; padding: 0 10px 0 22px; }
+.find-button {
+  min-height: 36px; padding: 0 15px; border-radius: 18px;
+  background-color: var(--subtle); color: var(--ink-2); font-weight: 400; font-size: var(--fs-meta);
+  background-image: none; box-shadow: none;
+}
+.find-button:hover { background-color: color-mix(in srgb, var(--acc) 18%, transparent); color: var(--ink); }
+.find-key { color: var(--ink-3); font-size: var(--fs-caption); font-weight: 500; }
+.win-button { min-width: 34px; min-height: 34px; padding: 0; border-radius: 17px; background: none; box-shadow: none; color: var(--ink); }
+.win-button:hover, .win-button.close { background-color: var(--subtle); }
+.win-button.close:hover { background-color: var(--error-color); color: var(--canvas); }
+.top menubutton > button { min-height: 34px; min-width: 34px; padding: 0; border-radius: 17px; }
+
+/* ---------- rail ---------- */
+rail { padding: 12px 10px 14px 10px; }
+.rail-row {
+  min-height: 0; min-width: 0; padding: 0 13px; border-radius: 14px;
+  background: none; box-shadow: none; color: var(--ink-2); font-weight: 400; font-size: 11.25pt;
+}
+.rail-row:hover { background-color: color-mix(in srgb, var(--subtle) 70%, transparent); color: var(--ink); }
+.rail-row.current { background-color: var(--subtle); color: var(--ink); font-weight: 600; }
+.rail-row:focus-visible { outline: 2.5px solid var(--acc); outline-offset: -2px; }
+.rail-badge {
+  min-width: 20px; min-height: 20px; border-radius: 10px; padding: 0;
+  background-color: var(--need); color: var(--need-ink); font-weight: 600; font-size: 9.75pt;
+}
+.rail-count { color: var(--ink-3); font-size: var(--fs-caption); font-weight: 500; }
+popover.rail-menu > contents { padding: 8px; border-radius: 20px; min-width: 190px; }
+.rail-menu .rail-row { min-height: 44px; }
+
+/* the wizard's steps take the rail's place */
+.steps { padding: 10px 8px; }
+.steps list { background: none; }
+.steps row { border-radius: 14px; }
+.step-row.current .step-num { background-color: var(--acc); color: var(--acc-ink); }
+.step-row.done .step-num { color: var(--acc); box-shadow: inset 0 0 0 1.5px var(--acc); }
+
+.up-button { padding: 0 14px; min-height: 42px; border-radius: 21px; font-weight: 600; color: var(--ink); }
+.up-button .keycap { font-weight: 500; }
+
+/* ---------- search ---------- */
+.find-box { padding: 14px; }
+.find-entry { min-height: 48px; border-radius: 24px; padding: 0 16px; font-size: 12pt; background-color: var(--well); box-shadow: none; outline: none; }
+.find-entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
+.find-list { background: none; }
+.find-list > row { min-height: 48px; padding: 0 14px; border-radius: 14px; color: var(--ink); }
+.find-list > row:selected { background-color: var(--subtle); color: var(--ink); }
+.find-list > row glyph { color: var(--acc); }
+.find-title { font-weight: 500; }
+.find-kind { color: var(--ink-3); font-size: var(--fs-caption); }
+
+/* ---------- shared by every page ---------- */
+.page-title, :dir(rtl) .page-title, .hero-title, :dir(rtl) .hero-title { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; font-weight: 600; letter-spacing: 0; }
+:dir(rtl) .page-title, :dir(rtl) .hero-title { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; }
+
+/* lists lie on the ground: no box around them, a hairline between the rows */
+.boxed-list, list.boxed-list { background: none; box-shadow: none; border-radius: 0; }
+.boxed-list > row, .boxed-list > row.activatable { background-color: transparent; border-bottom: 1px solid var(--hairline); }
+.boxed-list > row:last-child { border-bottom: none; }
+.boxed-list > row.activatable:hover { background-color: var(--subtle); border-radius: 14px; }
+.boxed-list > row:focus-visible { outline: 2.5px solid var(--acc); outline-offset: -2px; border-radius: 14px; }
+row.way { min-height: 74px; }
+row.way glyph { color: var(--ink-2); }
+row.way .prefixes glyph { color: var(--acc); }
+row > .header > .title > .title, row label.title { font-weight: 600; }
+row label.subtitle { color: var(--ink-2); opacity: 1; font-size: var(--fs-meta); }
+preferencesgroup > box > .header h2, preferencesgroup .heading { font-size: var(--fs-title); font-weight: 600; }
+preferencesgroup .body { color: var(--ink-2); opacity: 1; }
+
+/* cards: a step lighter than the ground, no line */
+.card, flowboxchild.cat-tile, button.preset-card, .choice-card { background-color: color-mix(in srgb, var(--surface) 78%, transparent); box-shadow: inset 0 0 0 1px var(--hairline); }
+.card > list.boxed-list { padding: 0 6px; }
+button.preset-card:hover, .choice-card:hover, flowboxchild.cat-tile:hover { background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+button.preset-card.selected, .choice-card.selected { box-shadow: inset 0 0 0 2px var(--acc); }
+.cat-tile-icon { background-color: var(--subtle); color: var(--acc); border-radius: 12px; }
+flowboxchild.cat-tile { padding: 14px; }
+
+/* buttons: round ends; one filled one at most */
+button.nav-button, button.pill, button.text-button:not(.flat):not(.rail-row):not(.find-button) { border-radius: 21px; padding: 0 18px; min-height: 40px; font-weight: 600; }
+button.suggested-action { background-color: var(--acc); color: var(--acc-ink); box-shadow: none; }
+button.destructive-action { background-color: var(--error-color); color: var(--canvas); }
+.preset-toggle { border-radius: 20px; padding: 6px 16px; }
+.preset-toggle:checked { background-color: var(--acc); color: var(--acc-ink); }
+switch { background-color: var(--track); }
+switch:checked { background-color: var(--acc); }
+switch:checked > slider { background-color: var(--acc-ink); }
+checkbutton check:checked, checkbutton radio:checked { background-color: var(--acc); color: var(--acc-ink); }
+button:focus-visible, switch:focus-visible, checkbutton:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+progressbar > trough, levelbar > trough { background-color: var(--track); }
+progressbar > trough > progress, levelbar > trough > block.filled { background-color: var(--acc); }
+.actionbar-bottom { background-color: color-mix(in srgb, var(--surface) 60%, transparent); padding: 12px 24px; }
+.log-view, .log-view text { background-color: var(--well); }
+popover > contents { border-radius: 18px; }
+statuspage image.icon { color: var(--acc); opacity: .7; }
+
+entry, .cat-search { border-radius: 21px; min-height: 40px; padding: 0 14px; background-color: var(--well); }
+entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }

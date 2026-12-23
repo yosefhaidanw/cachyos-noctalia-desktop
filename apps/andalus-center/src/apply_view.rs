@@ -445,7 +445,7 @@ impl ApplyView {
         attention.set_visible(false);
         card.append(&attention);
         top.append(&card);
-        let topc = adw::Clamp::builder().maximum_size(widgets::PAGE_WIDTH).tightening_threshold(widgets::PAGE_WIDTH).child(&top).build();
+        let topc = crate::column::Column::new(&top, widgets::PAGE_WIDTH);
         widget.append(&topc);
 
         let body = gtk::Box::new(gtk::Orientation::Vertical, 24);
@@ -1161,7 +1161,6 @@ impl ApplyView {
         self.percent.set_label(&crate::i18n::percent(100));
         // the title says it is over; the bar turns amber when something needs attention
         self.page_title.set_label(&if failed == 0 { tr("p6.finished").to_string() } else { crate::i18n::trn("p6.finished_n", failed, &[]) });
-        st.set_page_title(if failed == 0 { tr("p6.finished") } else { tr("p6.finished_short") });
         if failed > 0 {
             self.progress.add_css_class("with-problems");
         }
