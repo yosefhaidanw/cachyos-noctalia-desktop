@@ -24,6 +24,7 @@ pub mod job;
 pub mod journal;
 pub mod kconfig;
 pub mod l10n;
+pub mod live;
 pub mod login;
 pub mod look;
 pub mod plan;

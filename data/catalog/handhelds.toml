@@ -1,0 +1,61 @@
+# Handheld game PCs, by the names their makers write into the firmware (/sys/class/dmi/id).
+# They have to be known by name: most report "Portable", "Tablet" or "Desktop" as their kind.
+#
+# An entry matches when everything it states is true; in a list, one is enough.
+#   vendor        the maker (sys_vendor or board_vendor), exactly, any case
+#   product       product_name, exactly
+#   board         board_name, exactly
+#   board_starts  board_name begins with this
+#   not_product   ... unless product_name is one of these
+#
+# Left out on purpose: GPD Win Max (G1619-*, a small clamshell: a laptop) and ROG Flow Z13 (a tablet
+# with a keyboard). Sources: InputPlumber's device files, the kernel's oxpec and gpd-fan drivers.
+
+[[handheld]]
+name = "Steam Deck"
+vendor = "Valve"
+product = ["Jupiter", "Galileo"]
+
+[[handheld]]
+name = "ROG Ally"
+board = ["RC71L", "RC72LA", "RC73XA", "RC73YA", "RC74XA"]
+
+[[handheld]]
+name = "Legion Go"
+vendor = "LENOVO"
+product = ["83E1", "83N0", "83N1", "83L3", "83N6", "83Q2", "83Q3"]
+
+[[handheld]]
+name = "MSI Claw"
+board = ["MS-1T41", "MS-1T52", "MS-1T8K"]
+
+[[handheld]]
+name = "Zotac Zone"
+board = ["G0A1W", "G1A1W"]
+
+[[handheld]]
+name = "GPD Win"
+vendor = "GPD"
+product = ["G1618-04", "G1618-05"]
+
+[[handheld]]
+name = "OneXPlayer"
+board_starts = ["ONEXPLAYER", "ONE XPLAYER"]
+
+[[handheld]]
+name = "AOKZOE"
+board_starts = ["AOKZOE"]
+
+# the maker's mini PCs are not handhelds (their names are from memory, not checked)
+[[handheld]]
+name = "AYANEO"
+vendor = "AYANEO"
+not_product = ["AM01", "AM01S", "AM02"]
+
+[[handheld]]
+name = "AYANEO"
+vendor = "AYADEVICE"
+
+[[handheld]]
+name = "AYN"
+vendor = "ayn"
