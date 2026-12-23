@@ -1,0 +1,502 @@
+//! The look of the desktop (control center): a desktop in small that shows at once what is chosen,
+//! ready looks under it, and beside it the parts of the look as tabs, every option as a card. A
+//! card only chooses; the raised bar reviews all that waits. The option in use has a tick.
+//!
+//! The live values, installed themes and preview images are read off the UI thread
+//! (`lookdata::load`).
+use super::home::{heading, short};
+use crate::engine::{self, Ctx, Level, TState};
+use crate::i18n::{lang, tr, trf};
+use crate::lookdata::{LookCtx, LOGIN_MATCH};
+use crate::mock::{self, Mock};
+use crate::pic::Pic;
+use crate::shelf::{self, Card, Head, Shelf};
+use crate::studio::Studio;
+use crate::theme::{self, Width};
+use crate::widgets::{self, label};
+use adw::prelude::*;
+use andalus_core::catalog::Source;
+use andalus_core::look::Choice;
+use andalus_core::tweaks::Tweak;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+/// The sections as tabs: what one changes first, first (unknown ones come after these).
+const TABS: [&str; 11] = ["colors", "icons", "fonts", "buttons", "cursor", "style", "gtk", "effects", "terminal", "switcher", "login"];
+
+/// A desktop in small is this wide by high.
+const SHAPE: f64 = 1.55;
+
+struct Section {
+    id: String,
+    groups: Vec<Choice>,
+}
+
+struct OptionCard {
+    group: String,
+    id: String,
+    card: Card,
+}
+
+struct Ui {
+    st: Weak<Studio>,
+    ctx: Rc<Ctx>,
+    lc: Rc<LookCtx>,
+    sections: Vec<Section>,
+    head: Rc<Head>,
+    shelf: Shelf,
+    open: Cell<usize>,
+    cards: RefCell<Vec<OptionCard>>,
+    /// the ready looks
+    ready: RefCell<Vec<(String, Card)>>,
+    preview: Pic,
+    /// what the option that was pressed last is
+    said: gtk::Label,
+    /// the group whose option the preview shows where the desktop in small cannot
+    near: RefCell<Option<String>>,
+}
+
+/// An option's name; a brand stays left to right inside Arabic.
+fn name_of(t: &Tweak) -> String {
+    let n = t.name_in(lang());
+    if crate::i18n::is_arabic() && !n.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) { widgets::ltr(&n) } else { n.to_string() }
+}
+
+/// The option in effect: the one whose value is set, or, when nothing is set at all (a fresh
+/// desktop: the key is unset), the group's stock option.
+fn current(ctx: &Ctx, lc: &LookCtx, group: &str) -> Option<String> {
+    let c = lc.currents.get(group)?;
+    c.option.clone().or_else(|| if c.value.as_deref().is_none_or(str::is_empty) { lc.look.default_option(group, &ctx.tweaks).map(|t| t.id.clone()) } else { None })
+}
+
+impl Ui {
+    fn now(&self, group: &str) -> Option<String> {
+        current(&self.ctx, &self.lc, group)
+    }
+
+    /// The login screen copies the look, and the look changed since.
+    fn again(&self, group: &str) -> bool {
+        self.lc.login_outdated && self.now(group).as_deref() == Some(LOGIN_MATCH)
+    }
+
+    /// What the page shows for a group: what was chosen, else what is.
+    fn shown(&self, st: &Studio, group: &str) -> Option<&Tweak> {
+        let id = st.waiting.borrow().look.get(group).cloned().or_else(|| self.now(group))?;
+        self.ctx.tweak(&id)
+    }
+
+    /// What a ready look sets here: its options for the parts this desktop has.
+    fn picks(&self, preset: &str) -> Vec<&Tweak> {
+        let Some(p) = self.lc.look.preset(preset) else { return vec![] };
+        p.picks
+            .iter()
+            .filter_map(|id| self.ctx.tweak(id))
+            .filter(|t| t.choice.as_ref().is_some_and(|g| self.sections.iter().any(|s| s.groups.iter().any(|c| c.id == *g))) && andalus_core::look::shown(&t.desktops, self.lc.plasma) && !matches!(self.ctx.state(&t.id), TState::Unavailable(_)))
+            .collect()
+    }
+
+    /// Choose options; one that is in effect already needs no change.
+    fn choose<'a>(&self, options: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        let Some(st) = self.st.upgrade() else { return };
+        for (group, id) in options {
+            let same = self.now(group).as_deref() == Some(id);
+            let mut w = st.waiting.borrow_mut();
+            if same {
+                w.look.remove(group);
+            } else {
+                w.look.insert(group.to_string(), id.to_string());
+            }
+        }
+        self.sync();
+    }
+
+    /// A card was pressed: chosen, or taken back.
+    fn press(&self, group: &str, id: &str) {
+        let Some(st) = self.st.upgrade() else { return };
+        self.near.replace(Some(group.to_string()));
+        if let Some(t) = self.ctx.tweak(id) {
+            self.say(t);
+        }
+        if st.waiting.borrow_mut().look.get(group).is_some_and(|x| x == id) {
+            st.waiting.borrow_mut().look.remove(group);
+            self.sync();
+        } else {
+            self.choose([(group, id)]);
+        }
+    }
+
+    /// What an option is, under the preview.
+    fn say(&self, t: &Tweak) {
+        let mut s = t.description_in(lang()).to_string();
+        if t.requires_apps.iter().any(|a| self.ctx.cat.app(a).is_some_and(|x| x.source == Source::Aur) && !self.ctx.installed.contains_key(a.as_str())) {
+            s = format!("{s} {}", tr("lk.from_aur"));
+        }
+        if t.community {
+            s = format!("{s} {}", tr("p6.community_tip"));
+        }
+        self.tell(&name_of(t), s.trim());
+    }
+
+    fn tell(&self, name: &str, what: &str) {
+        // (a line that begins with a brand still reads from the right in Arabic)
+        let mark = if crate::i18n::is_arabic() { "\u{200f}" } else { "" };
+        self.said.set_markup(&format!("{mark}<b>{}</b>  {}", gtk::glib::markup_escape_text(name), gtk::glib::markup_escape_text(what)));
+        self.said.set_tooltip_text(Some(what));
+    }
+
+    fn mock(&self, pick: impl Fn(&str) -> Option<String>) -> Pic {
+        Mock::new(&self.lc, |g| pick(g).and_then(|id| self.ctx.tweak(&id)), |g| self.lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty() && pick(g).is_none())).pic()
+    }
+
+    /// Show the choices again.
+    fn sync(&self) {
+        let Some(st) = self.st.upgrade() else { return };
+        let look = st.waiting.borrow().look.clone();
+        for c in self.cards.borrow().iter() {
+            c.card.choice(self.now(&c.group).as_deref() == Some(c.id.as_str()), look.get(&c.group).is_some_and(|x| *x == c.id));
+        }
+        let in_use = self.lc.look.current_preset(&self.lc.currents, &self.ctx.tweaks).map(|p| p.id.clone());
+        for (id, card) in self.ready.borrow().iter() {
+            let p = self.picks(id);
+            // chosen: some of it waits, and all of it is chosen or so already
+            let all = p.iter().all(|t| t.choice.as_ref().and_then(|g| self.shown(&st, g)).is_some_and(|x| x.id == t.id));
+            let some = p.iter().any(|t| t.choice.as_ref().is_some_and(|g| look.get(g) == Some(&t.id)));
+            card.choice(in_use.as_ref() == Some(id), all && some);
+        }
+        for (i, s) in self.sections.iter().enumerate() {
+            self.head.count(i, s.groups.iter().filter(|g| look.contains_key(&g.id)).count());
+        }
+        // what the desktop in small cannot show is shown alone
+        let s = &self.sections[self.open.get()];
+        let alone = matches!(s.id.as_str(), "switcher" | "login");
+        let near = self.near.borrow().clone().filter(|n| s.groups.iter().any(|g| g.id == *n)).or_else(|| s.groups.first().map(|g| g.id.clone()));
+        let pic = match near.filter(|_| alone).and_then(|g| self.shown(&st, &g)) {
+            Some(t) => mock::option(&self.lc, t, &self.ctx.tweaks),
+            None => self.mock(|g| self.shown(&st, g).map(|t| t.id.clone())),
+        };
+        self.preview.show(pic);
+        st.show_waiting();
+    }
+}
+
+/// The heading of a group: its name, what is known of it, and the way back from its last change.
+fn group_line(ui: &Rc<Ui>, st: &Rc<Studio>, c: &Choice) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("group-line");
+    let name = heading(c.name_in(lang()));
+    name.set_tooltip_text(Some(&c.description_in(lang())).filter(|d| !d.is_empty()).map(|x| x.as_ref()));
+    b.append(&name);
+    let mut notes: Vec<String> = vec![];
+    if let (None, Some(v)) = (ui.now(&c.id), ui.lc.currents.get(&c.id).and_then(|x| x.value.clone()).filter(|v| !v.is_empty())) {
+        notes.push(trf("look.set_by_hand", &[&widgets::ltr(&v)]));
+    }
+    if c.system {
+        notes.push(tr("look.b_system").into());
+    }
+    if c.slow {
+        notes.push(tr("look.b_slow").into());
+    }
+    if ui.again(&c.id) {
+        notes.push(tr("lk.login_old").into());
+    }
+    let n = short(&notes.join(" · "), "group-note");
+    n.set_hexpand(true);
+    b.append(&n);
+    let link = |text: &str| {
+        let l = gtk::Button::with_label(text);
+        l.add_css_class("flat");
+        l.add_css_class("more-link");
+        l.set_valign(gtk::Align::Center);
+        b.append(&l);
+        l
+    };
+    if ui.again(&c.id) {
+        let (u, g) = (Rc::downgrade(ui), c.id.clone());
+        link(tr("look.apply_again")).connect_clicked(move |_| {
+            let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
+            st.waiting.borrow_mut().look.insert(g.clone(), LOGIN_MATCH.into());
+            u.sync();
+        });
+    }
+    // a change of this part alone can be taken back here
+    if let Some(r) = ui.lc.runs.get(&c.id).filter(|r| r.alone) {
+        let l = link(tr("lk.undo"));
+        l.set_tooltip_text(Some(&trf("look.undo_tip", &[&widgets::date(&r.run)])));
+        let (w, run) = (Rc::downgrade(st), r.run.clone());
+        l.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                super::center::confirm_undo(&st, run.clone());
+            }
+        });
+    }
+    b
+}
+
+fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
+    ui.open.set(i);
+    ui.shelf.clear();
+    let s = &ui.sections[i];
+    st.waiting.borrow_mut().look_tab = Some(s.id.clone());
+    let sec = ui.lc.look.sections.iter().find(|x| x.id == s.id);
+    ui.head.say(sec.map(|x| x.name_in(lang())).unwrap_or(&s.id), sec.map(|x| x.description_in(lang())).unwrap_or(""));
+    let mut cards = vec![];
+    for c in &s.groups {
+        // one group whose name is the page's needs no heading, unless there is something to say
+        let line = group_line(ui, st, c);
+        let bare = s.groups.len() == 1 && !ui.again(&c.id) && !ui.lc.runs.get(&c.id).is_some_and(|r| r.alone) && ui.now(&c.id).is_some();
+        if !bare {
+            ui.shelf.put_line(&line);
+        }
+        for t in ui.lc.look.options(&c.id, &ui.ctx.tweaks) {
+            if !andalus_core::look::shown(&t.desktops, ui.lc.plasma) {
+                continue;
+            }
+            let face = gtk::Button::new();
+            let card = Card::new(&face, &mock::option(&ui.lc, t, &ui.ctx.tweaks), &name_of(t), None);
+            face.set_tooltip_text(Some(&t.description_in(lang())).filter(|d| !d.is_empty()).map(|x| x.as_ref()));
+            if matches!(ui.ctx.state(&t.id), TState::Unavailable(_)) {
+                card.set_sensitive(false);
+                face.set_tooltip_text(Some(tr("look.unavailable")));
+            }
+            let (u, g, id) = (Rc::downgrade(ui), c.id.clone(), t.id.clone());
+            face.connect_clicked(move |_| {
+                if let Some(u) = u.upgrade() {
+                    u.press(&g, &id);
+                }
+            });
+            ui.shelf.put(&card);
+            cards.push(OptionCard { group: c.id.clone(), id: t.id.clone(), card });
+        }
+    }
+    // many fonts: each a line of text with its name in one line
+    let fonts = s.id == "fonts";
+    ui.shelf.set_flat(if fonts { 1.45 } else { 1.0 });
+    if fonts {
+        cards.iter().for_each(|c| c.card.one_line());
+    }
+    ui.cards.replace(cards);
+    ui.said.set_label("");
+    if let Some(t) = s.groups.first().and_then(|g| ui.shown(st, &g.id)) {
+        ui.say(t);
+    }
+    ui.sync();
+}
+
+/// The ready looks, small, and the way to keep one's own.
+fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    b.add_css_class("ready");
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    line.add_css_class("group-line");
+    let h = heading(tr("lk.ready"));
+    h.set_hexpand(true);
+    line.append(&h);
+    for (text, tip, save) in [("lk.save", "look.save_d", true), ("lk.load", "look.load_d", false)] {
+        let l = gtk::Button::with_label(tr(text));
+        l.add_css_class("flat");
+        l.add_css_class("more-link");
+        l.set_tooltip_text(Some(tr(tip)));
+        let (u, w) = (Rc::downgrade(ui), Rc::downgrade(st));
+        l.connect_clicked(move |_| {
+            let (Some(u), Some(st)) = (u.upgrade(), w.upgrade()) else { return };
+            if save {
+                super::look::save_look(&st, &u.ctx, &u.lc);
+            } else {
+                let (ctx, lc, u) = (u.ctx.clone(), u.lc.clone(), Rc::downgrade(&u));
+                super::look::load_look(&st, &ctx, &lc, move |st, ids| {
+                    let Some(u) = u.upgrade() else { return };
+                    let got: Vec<(String, String)> = ids.into_iter().filter_map(|id| u.ctx.tweak(&id).and_then(|t| t.choice.clone()).map(|g| (g, id))).filter(|(g, id)| u.now(g).as_ref() != Some(id)).collect();
+                    if got.is_empty() {
+                        st.toast(tr("look.same"));
+                    }
+                    u.choose(got.iter().map(|(g, id)| (g.as_str(), id.as_str())));
+                });
+            }
+        });
+        line.append(&l);
+    }
+    b.append(&line);
+    let sh = Shelf::new(9.0, 6.0);
+    sh.set_gaps(0.6, 0.6);
+    let mut all = vec![];
+    for p in ui.lc.look.presets.iter().filter(|p| !p.picks.is_empty()) {
+        let own: Vec<(String, String)> = ui.picks(&p.id).iter().filter_map(|t| t.choice.clone().map(|g| (g, t.id.clone()))).collect();
+        let pic = ui.mock(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)));
+        let face = gtk::Button::new();
+        let card = Card::new(&face, &pic, p.name_in(lang()), None);
+        card.no_signs();
+        face.set_tooltip_text(Some(p.description_in(lang())));
+        let u = Rc::downgrade(ui);
+        let id = p.id.clone();
+        face.connect_clicked(move |_| {
+            let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
+            // pressed again, it is taken back
+            let back = own.iter().any(|(g, id)| st.waiting.borrow().look.get(g) == Some(id)) && own.iter().all(|(g, id)| u.shown(&st, g).is_some_and(|t| t.id == *id));
+            if back {
+                for (g, _) in &own {
+                    st.waiting.borrow_mut().look.remove(g);
+                }
+                u.sync();
+            } else {
+                u.choose(own.iter().map(|(g, id)| (g.as_str(), id.as_str())));
+            }
+            if let Some(p) = u.lc.look.preset(&id) {
+                u.tell(p.name_in(lang()), p.description_in(lang()));
+            }
+        });
+        sh.put(&card);
+        all.push((p.id.clone(), card));
+    }
+    let n = all.len();
+    ui.ready.replace(all);
+    let s2 = sh.downgrade();
+    theme::follow(&sh, move |w| {
+        if let Some(s) = s2.upgrade() {
+            // in a small window two by two
+            s.set_columns(9.0, 6.0, Some(if w == Width::Small { 2 } else { n.max(1) }));
+        }
+    });
+    b.append(&sh);
+    b
+}
+
+pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let at = st.take_at();
+    st.fill_when_ready(&holder, move |st, ctx, holder| {
+        if !ctx.sys.is_arch() {
+            holder.append(&widgets::notice(Level::Info, tr("look.unsupported"), tr("look.unsupported_d")));
+            return;
+        }
+        let spin = widgets::spinner_box(tr("look.reading"));
+        holder.append(&spin);
+        let (st2, ctx2, holder2) = (st.clone(), ctx.clone(), holder.clone());
+        let page = st.page.borrow().clone();
+        let (tw, sys, look) = (ctx.tweaks.clone(), ctx.sys.clone(), ctx.look.clone());
+        st.spawn(async move {
+            let r = engine::bg(move || crate::lookdata::load(look, tw, sys)).await;
+            holder2.remove(&spin);
+            // the user may have left the page meanwhile
+            if *st2.page.borrow() != page {
+                return;
+            }
+            match r {
+                Ok(lc) => show(&st2, &ctx2, &holder2, Rc::new(lc), at),
+                Err(e) => holder2.append(&label(&trf("look.error", &[&e]), &["level-fail"])),
+            }
+        });
+    });
+    holder.upcast()
+}
+
+fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: Option<String>) {
+    let mut ids: Vec<String> = TABS.iter().map(|s| s.to_string()).collect();
+    ids.extend(lc.look.sections.iter().map(|s| s.id.clone()).filter(|s| !TABS.contains(&s.as_str())));
+    let sections: Vec<Section> = ids
+        .into_iter()
+        .map(|id| Section { groups: lc.groups(&id, crate::i18n::is_arabic()).into_iter().cloned().collect(), id })
+        .filter(|s| !s.groups.is_empty())
+        .collect();
+    if sections.is_empty() {
+        return;
+    }
+    st.waiting_from_env(ctx);
+    // what was carried out meanwhile waits no longer
+    st.waiting.borrow_mut().look.retain(|g, id| current(ctx, &lc, g).as_ref() != Some(id) || (lc.login_outdated && id == LOGIN_MATCH));
+    let name = |s: &Section| crate::i18n::try_tr(&format!("lk.t_{}", s.id)).map(str::to_string).unwrap_or_else(|| lc.look.sections.iter().find(|x| x.id == s.id).map(|x| x.name_in(lang()).to_string()).unwrap_or_default());
+    let tabs: Vec<(String, Option<usize>)> = sections.iter().map(|s| (name(s), Some(0))).collect();
+    // opened at a section, a group or an option; else where one was
+    let last = st.waiting.borrow().look_tab.clone();
+    let has = |s: &Section, w: &String| s.id == *w || s.groups.iter().any(|g| g.id == *w || lc.look.options(&g.id, &ctx.tweaks).iter().any(|t| t.id == *w));
+    let first = at.as_ref().and_then(|w| sections.iter().position(|s| has(s, w))).or_else(|| last.and_then(|w| sections.iter().position(|s| has(s, &w)))).unwrap_or(0);
+    let slot: Rc<RefCell<Weak<Ui>>> = Rc::default();
+    let s2 = slot.clone();
+    let head = Head::new(&tabs, move |i| {
+        let u = s2.borrow().upgrade();
+        if let Some((u, st)) = u.and_then(|u| u.st.upgrade().map(|st| (u, st))) {
+            open(&u, &st, i);
+        }
+    });
+    let said = label("", &["look-said"]);
+    said.set_lines(2);
+    said.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    said.set_valign(gtk::Align::Start);
+    let preview = Pic::free(Box::new(|_, _, _, _| {}), 300.0);
+    preview.add_css_class("look-preview");
+    let (p, l) = (preview.downgrade(), said.downgrade());
+    theme::follow(&preview, move |w| {
+        let (Some(p), Some(l)) = (p.upgrade(), l.upgrade()) else { return };
+        // the ready looks are to be seen, too: in a small window, and in a very wide one, which is
+        // low for its width
+        p.set_shape(match w {
+            Width::Small => SHAPE * 1.33,
+            Width::Widest => SHAPE * 1.25,
+            _ => SHAPE,
+        });
+        l.set_visible(w != Width::Small);
+    });
+    let ui = Rc::new(Ui {
+        st: Rc::downgrade(st),
+        ctx: ctx.clone(),
+        lc,
+        sections,
+        head,
+        shelf: Shelf::new(13.0, 7.0),
+        open: Cell::new(first),
+        cards: RefCell::default(),
+        ready: RefCell::default(),
+        preview,
+        said,
+        near: RefCell::default(),
+    });
+    slot.replace(Rc::downgrade(&ui));
+    let left = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    left.add_css_class("look-court");
+    left.append(&ui.preview);
+    left.append(&ui.said);
+    left.append(&ready(&ui, st));
+    if !ui.lc.plasma && ui.lc.hidden_groups() > 0 {
+        left.append(&label(&trf("look.kde_hidden_d", &[&ui.lc.hidden_groups()]), &["group-note"]));
+    }
+    let scroll = |w: &gtk::Widget| {
+        let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(w).vexpand(true).hexpand(true).build();
+        s.add_css_class("shelf-in");
+        s
+    };
+    let g = gtk::Grid::new();
+    g.set_column_homogeneous(true);
+    g.add_css_class("look-grid");
+    g.attach(&scroll(left.upcast_ref()), 0, 0, 2, 1);
+    g.attach(&scroll(ui.shelf.upcast_ref()), 2, 0, 3, 1);
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    page.add_css_class("pg");
+    page.set_vexpand(true);
+    page.append(&ui.head.root);
+    page.append(&g);
+    holder.append(&page);
+    let u = Rc::downgrade(&ui);
+    st.waits(move || {
+        let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
+        // (what was said was about a choice that is gone)
+        u.said.set_label("");
+        if let Some(t) = u.sections[u.open.get()].groups.first().and_then(|g| u.shown(&st, &g.id)) {
+            u.say(t);
+        }
+        u.sync();
+    });
+    ui.head.light(first);
+    open(&ui, st, first);
+    // the one that was looked for
+    if let Some(id) = at {
+        let c = ui.cards.borrow().iter().find(|c| c.id == id || c.group == id).map(|c| c.card.clone());
+        if let Some(c) = c {
+            if let Some(t) = ctx.tweak(&id) {
+                ui.say(t);
+                c.mark("found", true);
+            }
+            c.grab();
+            shelf::show(&c);
+        }
+    }
+    st.keep(ui);
+}

@@ -2,7 +2,7 @@
 //! Devices, Startup & Maintenance), each with a one-line subtitle, risk badges and the current
 //! state, under the Andalus card (the reference PC's system settings in one switch). Gaming, the
 //! desktop, Brave and the drivers have their own pages.
-use super::tweakrow::{self, RowMode};
+use super::tweakrow;
 use crate::choices::Section;
 use crate::engine::{Ctx, TState};
 use crate::i18n::{tr, trf};
@@ -25,6 +25,17 @@ fn sched_ext() -> Option<String> {
 
 /// A read-only row under the performance settings: which CPU scheduler runs, and where to change
 /// it (CachyOS Kernel Manager; Andalus does not pick one).
+/// What the CPU scheduler is, where the tool that sets it is there to open.
+pub(crate) fn scheduler_state() -> Option<String> {
+    if !std::path::Path::new("/sys/kernel/sched_ext").exists() || !have("cachyos-kernel-manager") {
+        return None;
+    }
+    Some(match sched_ext() {
+        Some(n) => trf("sys.sched_on", &[&if n.is_empty() { "sched-ext".to_string() } else { n }]),
+        None => tr("sys.sched_off").to_string(),
+    })
+}
+
 pub(crate) fn scheduler_row(st: &Rc<Studio>) -> Option<gtk::ListBoxRow> {
     if !std::path::Path::new("/sys/kernel/sched_ext").exists() {
         return None;
@@ -115,7 +126,7 @@ fn sections(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tws: &[&Tweak], on_
         let ts: Vec<&Tweak> = tws.iter().copied().filter(|t| t.category == c).collect();
         let (title, desc) = tweakrow::section_text(c);
         let g = widgets::group(&title, &desc);
-        let list = tweakrow::list(st, ctx, &ts, RowMode::Choose, on_change.clone());
+        let list = tweakrow::list(st, ctx, &ts, on_change.clone());
         if c == "performance" {
             if let Some(r) = scheduler_row(st) {
                 list.append(&r);

@@ -22,10 +22,12 @@ pub mod machine;
 pub mod part;
 pub mod perf;
 pub mod look;
+pub mod looks;
 pub mod preflight;
 pub mod review;
 pub mod sensors;
 pub mod settings;
+pub mod shop;
 pub mod system;
 pub mod trouble;
 pub mod ttests;
@@ -47,9 +49,9 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "apply" => crate::apply_view::page(st),
         "done" => done::build(st),
         "status" => dashboard::build(st),
-        "center-apps" => apps::center(st),
+        "center-apps" => shop::build(st),
         "tweaks" => tweaks::build(st),
-        "center-look" => look::center(st),
+        "center-look" => looks::build(st),
         "history" => center::history(st),
         "profiles" => center::profiles(st),
         "eac" => eac::build(st),

@@ -18,20 +18,7 @@ pub const PLURALS: &[Plural] = &[
     ("p6.n_packages", ["1 package", "{n} packages"], ["لا حزم", "حزمة واحدة", "حزمتان", "{n} حزم", "{n} حزمةً", "{n} حزمة"]),
     // category tiles (Apps, Tweaks)
     ("tiles.apps", ["1 app", "{n} apps"], ["لا تطبيقات", "تطبيق واحد", "تطبيقان", "{n} تطبيقات", "{n} تطبيقًا", "{n} تطبيق"]),
-    ("tiles.changes", ["1 change", "{n} changes"], ["لا تغييرات", "تغيير واحد", "تغييران", "{n} تغييرات", "{n} تغييرًا", "{n} تغيير"]),
     ("tiles.settings", ["1 setting", "{n} settings"], ["لا إعدادات", "إعداد واحد", "إعدادان", "{n} إعدادات", "{n} إعدادًا", "{n} إعداد"]),
-    (
-        "tiles.rec_left",
-        ["1 recommended setting is not applied yet.", "{n} recommended settings are not applied yet."],
-        [
-            "لا إعدادات موصى بها متبقية.",
-            "إعداد واحد موصى به لم يُطبَّق بعد.",
-            "إعدادان موصى بهما لم يُطبَّقا بعد.",
-            "{n} إعدادات موصى بها لم تُطبَّق بعد.",
-            "{n} إعدادًا موصى به لم يُطبَّق بعد.",
-            "{n} إعداد موصى به لم يُطبَّق بعد.",
-        ],
-    ),
     (
         "pre.some_warn",
         ["1 thing to look at", "{n} things to look at"],

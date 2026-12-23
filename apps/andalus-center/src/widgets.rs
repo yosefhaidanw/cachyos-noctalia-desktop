@@ -522,6 +522,21 @@ pub fn app_icon_or(app: &andalus_core::catalog::App, fallback: &str, size: i32) 
     }
 }
 
+/// [`app_icon_or`] in the size the stylesheet gives `.app-pic`, which follows the window.
+pub fn app_pic(app: &andalus_core::catalog::App, fallback: &str) -> gtk::Widget {
+    let w = app_icon_or(app, fallback, 16);
+    if let Some(i) = w.downcast_ref::<gtk::Image>() {
+        i.set_pixel_size(-1);
+    }
+    if let Some(l) = w.downcast_ref::<gtk::Label>() {
+        l.set_size_request(-1, -1);
+        l.set_attributes(None);
+    }
+    w.set_valign(gtk::Align::Center);
+    w.add_css_class("app-pic");
+    w
+}
+
 /// What a font package's bubble shows: its script or its kind (None: not a font package).
 fn font_glyph(app: &andalus_core::catalog::App) -> Option<&'static str> {
     let font = app.icon == "preferences-desktop-font" || app.id.starts_with("fonts-") || app.id.starts_with("font-") && app.id != "font-manager";

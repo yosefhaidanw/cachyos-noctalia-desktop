@@ -1,41 +1,25 @@
-//! The desktop look (docs/14 §5): the wizard's Look step and the control center's Desktop look
-//! page. Preset cards first, then one expander per choice group, by section, all from the data
-//! (data/appearance): a new group or option appears without code changes.
-//!
-//! - Wizard: the cards and the options only choose (`Choices::look_preset`, `look_picks`); the
-//!   Review step plans them with the rest of the setup.
-//! - Control center: each group shows its live value, an Apply button once another option is
-//!   picked (Review → Apply → History, a password only when packages are needed) and Undo for the
-//!   newest run that changed it alone. A preset card opens the Review of the whole preset.
+//! The wizard's Look step (docs/14 §5): preset cards first, then one expander per choice group, by
+//! section, all from the data (data/appearance). The cards and the options only choose
+//! (`Choices::look_preset`, `look_picks`); the Review step plans them with the rest of the setup.
+//! (The control center's page is looks.rs.)
 //!
 //! The live values, installed fonts / icon / cursor themes and preview images are read off the UI
 //! thread (`lookdata::load`).
 use crate::engine::{self, Ctx, Level, TState};
 use crate::i18n::{tr, trf};
-use crate::lookdata::{LookCtx, LOGIN_MATCH};
+use crate::lookdata::LookCtx;
 use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use gtk::gio;
 use andalus_core::catalog::Source;
 use andalus_core::look::Choice;
-use andalus_core::profile::Profile;
 use andalus_core::tweaks::Tweak;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
 pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
-    build(st, false)
-}
-
-pub fn center(st: &Rc<Studio>) -> gtk::Widget {
-    build(st, true)
-}
-
-fn build(st: &Rc<Studio>, center: bool) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("look.title"), if center { tr("look.sub_c") } else { tr("look.sub") });
-    let at = if center { st.take_at() } else { None };
+    let (sc, body) = widgets::page(tr("look.title"), tr("look.sub"));
     st.fill_when_ready(&body, move |st, ctx, body| {
         if !ctx.sys.is_arch() {
             body.append(&widgets::notice(Level::Info, tr("look.unsupported"), tr("look.unsupported_d")));
@@ -54,7 +38,7 @@ fn build(st: &Rc<Studio>, center: bool) -> gtk::Widget {
                 return;
             }
             match r {
-                Ok(lc) => render(&st2, &ctx2, &body2, Rc::new(lc), center, at),
+                Ok(lc) => render(&st2, &ctx2, &body2, Rc::new(lc)),
                 Err(e) => body2.append(&label(&trf("look.error", &[&e]), &["level-fail"])),
             }
         });
@@ -68,12 +52,7 @@ struct GroupUi {
     row: adw::ExpanderRow,
     /// built on first expansion: (option id, its radio)
     checks: RefCell<Vec<(String, gtk::CheckButton)>>,
-    apply: Option<gtk::Button>,
-    /// the option reads the rest of the look when applied (look-login-match): Apply stays
-    /// offered while it is in effect, to bring it up to date
-    reapply: bool,
 }
-
 
 struct Card {
     id: String,
@@ -85,12 +64,9 @@ struct Page {
     st: Weak<Studio>,
     ctx: Rc<Ctx>,
     lc: Rc<LookCtx>,
-    center: bool,
-    /// control center: the option picked per group (not applied yet)
-    sel: RefCell<BTreeMap<String, String>>,
     groups: RefCell<Vec<Rc<GroupUi>>>,
     cards: RefCell<Vec<Card>>,
-    /// wizard: "your own mix" + reset
+    /// "your own mix" + reset
     custom: gtk::Box,
     custom_l: gtk::Label,
     syncing: Cell<bool>,
@@ -122,11 +98,8 @@ impl Page {
         c.option.clone().or_else(|| if c.value.as_deref().is_none_or(str::is_empty) { self.lc.look.default_option(group, &self.ctx.tweaks).map(|t| t.id.clone()) } else { None })
     }
 
-    /// The option this page will set (wizard) or has picked (control center); else the live one.
+    /// The option this page will set; else the live one.
     fn chosen(&self, group: &str) -> Option<String> {
-        if self.center {
-            return self.sel.borrow().get(group).cloned().or_else(|| self.current(group));
-        }
         let st = self.st.upgrade()?;
         let c = st.ch.borrow().look_choice(&self.ctx, group);
         c.or_else(|| self.current(group))
@@ -157,14 +130,7 @@ impl Page {
         if self.syncing.get() {
             return;
         }
-        if self.center {
-            let mut sel = self.sel.borrow_mut();
-            if self.current(group).as_deref() == Some(option) {
-                sel.remove(group);
-            } else {
-                sel.insert(group.into(), option.into());
-            }
-        } else if let Some(st) = self.st.upgrade() {
+        if let Some(st) = self.st.upgrade() {
             let mut ch = st.ch.borrow_mut();
             ch.look_picks.remove(group);
             // what the preset (or, with "keep", the PC) already gives needs no pick
@@ -176,7 +142,7 @@ impl Page {
         self.sync();
     }
 
-    /// Show the choices again: radios, subtitles, Apply buttons, cards.
+    /// Show the choices again: radios, subtitles, cards.
     fn sync(&self) {
         self.syncing.set(true);
         for g in self.groups.borrow().iter() {
@@ -184,25 +150,9 @@ impl Page {
             for (id, cb) in g.checks.borrow().iter() {
                 cb.set_active(Some(id) == chosen.as_ref());
             }
-            // the login screen copies the look, and the look changed since: offer to copy it again
-            let again = g.reapply && self.center && self.lc.login_outdated && !self.sel.borrow().contains_key(&g.id) && self.current(&g.id).as_deref() == Some(LOGIN_MATCH);
-            let sub = self.subtitle(&g.id);
-            g.row.set_subtitle(&if again { format!("{sub}\n{}", tr("look.login_again")) } else { sub });
-            if let Some(b) = &g.apply {
-                b.set_visible(again || self.sel.borrow().contains_key(&g.id));
-                b.set_label(if again { tr("look.apply_again") } else { tr("look.apply") });
-                // "Apply again" is an offer, not the page's main action: a quiet button
-                if again {
-                    b.remove_css_class("suggested-action");
-                } else {
-                    b.add_css_class("suggested-action");
-                }
-            }
+            g.row.set_subtitle(&self.subtitle(&g.id));
         }
         self.syncing.set(false);
-        if self.center {
-            return;
-        }
         let Some(st) = self.st.upgrade() else { return };
         let (preset, picks) = {
             let ch = st.ch.borrow();
@@ -228,7 +178,7 @@ impl Page {
     }
 }
 
-fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, center: bool, want: Option<String>) {
+fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>) {
     let custom = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     custom.add_css_class("card");
     custom.add_css_class("callout");
@@ -244,8 +194,6 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
         st: Rc::downgrade(st),
         ctx: ctx.clone(),
         lc: lc.clone(),
-        center,
-        sel: RefCell::new(BTreeMap::new()),
         groups: RefCell::new(vec![]),
         cards: RefCell::new(vec![]),
         custom: custom.clone(),
@@ -266,16 +214,12 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
         body.append(&widgets::notice(Level::Info, tr("look.kde_hidden"), &trf("look.kde_hidden_d", &[&lc.hidden_groups()])));
     }
     // the Andalus desktop (next step) includes the Andalus look
-    if !center && st.ch.borrow().tweaks.iter().any(|t| ctx.tweak(t).is_some_and(|x| x.included.iter().any(|i| ctx.tweak(i).is_some_and(|y| y.choice.is_some())))) {
+    if st.ch.borrow().tweaks.iter().any(|t| ctx.tweak(t).is_some_and(|x| x.included.iter().any(|i| ctx.tweak(i).is_some_and(|y| y.choice.is_some())))) {
         body.append(&widgets::notice(Level::Info, tr("look.bundle"), tr("look.bundle_d")));
     }
     body.append(&presets(st, &page));
-    if !center {
-        body.append(&custom);
-    }
+    body.append(&custom);
     let expand: Vec<String> = std::env::var("ANDALUS_CENTER_LOOK_EXPAND").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-    // an option found in the search: its group is open and in view
-    let mut found = None;
     let cols = crate::column::Cols::new();
     body.append(&cols);
     for sec in &lc.look.sections {
@@ -289,13 +233,9 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
         }
         let g = widgets::group(sec.name_in(lang()), sec.description_in(lang()));
         for c in groups {
-            let ui = group_row(st, &page, c);
+            let ui = group_row(&page, c);
             if expand.iter().any(|e| e == &c.id || e == "all") {
                 ui.row.set_expanded(true);
-            }
-            if want.as_ref().is_some_and(|w| *w == c.id || lc.look.options(&c.id, &ctx.tweaks).iter().any(|t| t.id == *w)) {
-                ui.row.set_expanded(true);
-                found = Some(ui.row.clone());
             }
             g.add(&ui.row);
         }
@@ -303,25 +243,13 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
     }
     page.sync();
     st.keep(page);
-    if let Some(r) = found {
-        // once the page has its place in the window
-        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
-            r.child_focus(gtk::DirectionType::TabForward);
-            // its options below it, not under the window's edge
-            let sc = r.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>();
-            if let Some((sc, y)) = sc.and_then(|sc| r.compute_point(&sc, &gtk::graphene::Point::new(0.0, 0.0)).map(|p| (sc, p.y()))) {
-                let a = sc.vadjustment();
-                a.set_value(a.value() + f64::from(y) - 90.0);
-            }
-        });
-    }
 }
 
 /// The preset cards (data/appearance/presets.toml), in a wrapping grid.
 fn presets(st: &Rc<Studio>, page: &Rc<Page>) -> adw::PreferencesGroup {
     let lc = &page.lc;
     let ctx = &page.ctx;
-    let g = widgets::group(tr("look.presets"), if page.center { tr("look.presets_dc") } else { tr("look.presets_d") });
+    let g = widgets::group(tr("look.presets"), tr("look.presets_d"));
     let fb = gtk::FlowBox::new();
     fb.add_css_class("preset-grid");
     fb.set_selection_mode(gtk::SelectionMode::None);
@@ -385,27 +313,13 @@ fn presets(st: &Rc<Studio>, page: &Rc<Page>) -> adw::PreferencesGroup {
         b.set_child(Some(&v));
         b.update_property(&[gtk::accessible::Property::Label(p.name_in(lang())), gtk::accessible::Property::Description(p.description_in(lang()))]);
         let id = p.id.clone();
-        let en = p.name.clone();
         let w = Rc::downgrade(page);
         let ws = Rc::downgrade(st);
         b.connect_clicked(move |_| {
             let (Some(page), Some(st)) = (w.upgrade(), ws.upgrade()) else { return };
-            if page.center {
-                if id == "keep" {
-                    return;
-                }
-                let local = page.lc.look.preset(&id).map(|p| p.name_in(lang()).to_string()).unwrap_or_else(|| id.clone());
-                let prof = Profile { name: format!("Look: {en}"), look: Some(id.clone()), ..Default::default() };
-                st.review(prof, trf("look.preset_title", &[&local]));
-            } else {
-                st.ch.borrow_mut().set_look_preset(&id);
-                page.sync();
-            }
+            st.ch.borrow_mut().set_look_preset(&id);
+            page.sync();
         });
-        // "keep" has nothing to apply in the control center
-        if page.center && p.id == "keep" {
-            continue;
-        }
         page.cards.borrow_mut().push(Card { id: p.id.clone(), widget: b.clone(), state });
         // the wizard's "Keep the current look": a slim row under the cards, not a fifth card
         if p.id == "keep" {
@@ -451,7 +365,7 @@ fn preview_screen(page: &Page, preset: &str, picks: &[&Tweak]) -> gtk::Widget {
     crate::preview::screen(crate::preview::Screen { bar: crate::preview::Bar { left, right, style, margin: 7.0 }, palette, dock })
 }
 
-fn group_row(st: &Rc<Studio>, page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
+fn group_row(page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
     let row = adw::ExpanderRow::new();
     row.set_use_markup(false);
     row.set_title(c.name_in(lang()));
@@ -467,7 +381,6 @@ fn group_row(st: &Rc<Studio>, page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
     let hand = page.lc.currents.get(&c.id).and_then(|v| v.value.clone()).filter(|v| !v.is_empty());
     let by_hand = hand.as_deref().map(|h| (kind.as_str(), h, sample.as_str()));
     row.add_prefix(&crate::preview::group_thumb(&page.lc, now.as_deref().and_then(|id| page.tweak(id)), &page.ctx.tweaks, by_hand));
-    let mut apply = None;
     // what Apply will ask for: the password (login screen, boot splash), a minute (boot image)
     if c.system {
         let b = widgets::badge(tr("look.b_system"), "");
@@ -483,42 +396,7 @@ fn group_row(st: &Rc<Studio>, page: &Rc<Page>, c: &Choice) -> Rc<GroupUi> {
         b.set_tooltip_text(Some(tr("look.b_slow_tip")));
         row.add_suffix(&b);
     }
-    if page.center {
-        let b = widgets::row_button(tr("look.apply"));
-        b.add_css_class("suggested-action");
-        b.set_tooltip_text(Some(tr("look.apply_tip")));
-        b.set_visible(false);
-        let (w, ws, gid) = (Rc::downgrade(page), Rc::downgrade(st), c.id.clone());
-        let gname = c.name_in(lang()).to_string();
-        b.connect_clicked(move |_| {
-            let (Some(page), Some(st)) = (w.upgrade(), ws.upgrade()) else { return };
-            // nothing picked: "Apply again" of the option in effect (look-login-match)
-            let Some(opt) = page.sel.borrow().get(&gid).cloned().or_else(|| page.current(&gid).filter(|o| o == LOGIN_MATCH)) else { return };
-            let Some(t) = page.tweak(&opt) else { return };
-            // the profile keeps the English names (they name the snapshot)
-            let prof = Profile { name: format!("Look: {}", t.name), tweaks: vec![opt.clone()], ..Default::default() };
-            st.review(prof, format!("{gname}: {}", opt_name(t)));
-        });
-        row.add_suffix(&b);
-        apply = Some(b);
-        if let Some(r) = page.lc.runs.get(&c.id) {
-            let date = widgets::date(&r.run);
-            let b = if r.alone { widgets::row_button(tr("look.undo")) } else { widgets::row_button(tr("look.history")) };
-            b.set_tooltip_text(Some(&if r.alone { trf("look.undo_tip", &[&date]) } else { trf("look.history_tip", &[&date]) }));
-            let (ws, run, alone) = (Rc::downgrade(st), r.run.clone(), r.alone);
-            b.connect_clicked(move |_| {
-                let Some(st) = ws.upgrade() else { return };
-                if alone {
-                    super::center::confirm_undo(&st, run.clone());
-                } else {
-                    st.go("history");
-                }
-            });
-            row.add_suffix(&b);
-        }
-    }
-    let reapply = page.lc.look.options(&c.id, &page.ctx.tweaks).iter().any(|t| t.id == LOGIN_MATCH);
-    let ui = Rc::new(GroupUi { id: c.id.clone(), row: row.clone(), checks: RefCell::new(vec![]), apply, reapply });
+    let ui = Rc::new(GroupUi { id: c.id.clone(), row: row.clone(), checks: RefCell::new(vec![])});
     // the options (and their previews) are made when the group opens
     let built = Rc::new(Cell::new(false));
     let (w, wu, cid) = (Rc::downgrade(page), Rc::downgrade(&ui), c.id.clone());
@@ -706,31 +584,17 @@ fn options(page: &Rc<Page>, ui: &Rc<GroupUi>, group: &str) {
     ui.row.add_row(&row);
 }
 
-/// The `export-import` tool section: "Save my look…" writes `Look::export` (the option in effect
-/// in every group) to a file, "Load a look…" reads one with `Look::import`; the control center
-/// then reviews and applies its options like any pick, the wizard takes them as its picks.
+/// The `export-import` tool section: "Load a look…" takes a file's options as the picks.
 fn share(st: &Rc<Studio>, page: &Rc<Page>, sec: &andalus_core::look::Section) -> adw::PreferencesGroup {
     let g = widgets::group(sec.name_in(lang()), sec.description_in(lang()));
-    if page.center {
-        let r = widgets::action_row(tr("look.save"), tr("look.save_d"));
-        r.add_prefix(&widgets::sym("studio-document-save-symbolic"));
-        let b = widgets::row_button(tr("look.save_btn"));
-        let (ws, wp) = (Rc::downgrade(st), Rc::downgrade(page));
-        b.connect_clicked(move |_| {
-            let (Some(st), Some(page)) = (ws.upgrade(), wp.upgrade()) else { return };
-            save_look(&st, &page);
-        });
-        r.add_suffix(&b);
-        r.set_activatable_widget(Some(&b));
-        g.add(&r);
-    }
-    let r = widgets::action_row(tr("look.load"), if page.center { tr("look.load_d") } else { tr("look.load_dw") });
+    let r = widgets::action_row(tr("look.load"), tr("look.load_dw"));
     r.add_prefix(&widgets::sym("studio-document-open-symbolic"));
     let b = widgets::row_button(tr("look.load_btn"));
     let (ws, wp) = (Rc::downgrade(st), Rc::downgrade(page));
     b.connect_clicked(move |_| {
         let (Some(st), Some(page)) = (ws.upgrade(), wp.upgrade()) else { return };
-        load_look(&st, &page);
+        let (ctx, lc) = (page.ctx.clone(), page.lc.clone());
+        load_look(&st, &ctx, &lc, move |st, ids| take(st, &page, ids));
     });
     r.add_suffix(&b);
     r.set_activatable_widget(Some(&b));
@@ -747,11 +611,12 @@ fn toml_filter() -> gio::ListStore {
     fl
 }
 
-fn save_look(st: &Rc<Studio>, page: &Rc<Page>) {
+/// Write the option in effect in every group to a file.
+pub(super) fn save_look(st: &Rc<Studio>, ctx: &Ctx, lc: &LookCtx) {
     let d = gtk::FileDialog::builder().title(tr("look.save")).initial_name("andalus-look.toml").initial_folder(&gio::File::for_path(super::done::documents_dir())).modal(true).build();
     d.set_filters(Some(&toml_filter()));
     let st2 = st.clone();
-    let (look, tw, sys) = (page.lc.look.clone(), page.ctx.tweaks.clone(), page.ctx.sys.clone());
+    let (look, tw, sys) = (lc.look.clone(), ctx.tweaks.clone(), ctx.sys.clone());
     st.spawn(async move {
         let Ok(file) = d.save_future(Some(&st2.win)).await else { return };
         let Some(path) = file.path() else { return };
@@ -775,51 +640,43 @@ fn import_error(e: &str) -> String {
     }
 }
 
-fn load_look(st: &Rc<Studio>, page: &Rc<Page>) {
+/// Ask for a look file and give its options to `done`.
+pub(super) fn load_look(st: &Rc<Studio>, ctx: &Ctx, lc: &LookCtx, done: impl Fn(&Rc<Studio>, Vec<String>) + 'static) {
     let d = gtk::FileDialog::builder().title(tr("look.load")).initial_folder(&gio::File::for_path(super::done::documents_dir())).modal(true).build();
     d.set_filters(Some(&toml_filter()));
     let st2 = st.clone();
-    let page = page.clone();
+    let (look, tw) = (lc.look.clone(), ctx.tweaks.clone());
     st.spawn(async move {
         let Ok(file) = d.open_future(Some(&st2.win)).await else { return };
         let Some(path) = file.path() else { return };
-        let (look, tw) = (page.lc.look.clone(), page.ctx.tweaks.clone());
         let r = engine::bg(move || std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| look.import(&t, &tw))).await;
-        let (ids, warnings) = match r {
-            Ok(x) => x,
-            Err(e) => {
-                st2.toast(&import_error(&e));
-                return;
-            }
-        };
-        if !warnings.is_empty() {
-            // "unknown look option 'x' (skipped)" → x
-            let names: Vec<String> = warnings.iter().map(|w| w.split('\'').nth(1).unwrap_or(w).to_string()).collect();
-            st2.toast(&trf("look.skipped", &[&widgets::ltr(&names.join(", "))]));
-        }
-        if page.center {
-            // only what would change; the rest is already so
-            let todo: Vec<String> = ids.into_iter().filter(|id| page.tweak(id).and_then(|t| t.choice.as_deref()).is_none_or(|g| page.current(g).as_deref() != Some(id.as_str()))).collect();
-            if todo.is_empty() {
-                st2.toast(tr("look.same"));
-                return;
-            }
-            let prof = Profile { name: "Look: from a file".into(), tweaks: todo, ..Default::default() };
-            st2.review(prof, tr("look.load_title").to_string());
-        } else {
-            {
-                let mut ch = st2.ch.borrow_mut();
-                ch.set_look_preset("keep");
-                for id in ids {
-                    if let Some(g) = page.tweak(&id).and_then(|t| t.choice.clone()) {
-                        if page.current(&g).as_deref() != Some(id.as_str()) {
-                            ch.look_picks.insert(g, id);
-                        }
-                    }
+        match r {
+            Ok((ids, warnings)) => {
+                if !warnings.is_empty() {
+                    // "unknown look option 'x' (skipped)" → x
+                    let names: Vec<String> = warnings.iter().map(|w| w.split('\'').nth(1).unwrap_or(w).to_string()).collect();
+                    st2.toast(&trf("look.skipped", &[&widgets::ltr(&names.join(", "))]));
                 }
+                done(&st2, ids);
             }
-            page.sync();
-            st2.toast(tr("look.loaded"));
+            Err(e) => st2.toast(&import_error(&e)),
         }
     });
+}
+
+/// The wizard takes a loaded look as its choices.
+fn take(st: &Rc<Studio>, page: &Rc<Page>, ids: Vec<String>) {
+    {
+        let mut ch = st.ch.borrow_mut();
+        ch.set_look_preset("keep");
+        for id in ids {
+            if let Some(g) = page.tweak(&id).and_then(|t| t.choice.clone()) {
+                if page.current(&g).as_deref() != Some(id.as_str()) {
+                    ch.look_picks.insert(g, id);
+                }
+            }
+        }
+    }
+    page.sync();
+    st.toast(tr("look.loaded"));
 }

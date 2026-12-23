@@ -2,8 +2,8 @@
 //! badges (each category lists all of its apps: the main ones, then "More choices"; apps of no
 //! known category are under "Other"), and "Default apps": for every job (role) the user chose an app for,
 //! the other installed apps of that job, checked = removed, unchecked = kept but no longer the
-//! default. The list follows the selection live. The control center uses the same page to install
-//! and remove apps.
+//! default. The list follows the selection live. (The control center's page is
+//! shop.rs.)
 use crate::choices::{Choices, Section};
 use crate::engine::Ctx;
 use crate::i18n::{tr, trf, trn};
@@ -11,18 +11,11 @@ use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::catalog::{App, Source};
-use andalus_core::profile::Profile;
 use andalus_core::roles::{self, Other, RoleSet};
 use gtk::glib;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::rc::Rc;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Wizard,
-    Center,
-}
 
 struct Row {
     id: String,
@@ -37,7 +30,6 @@ struct Row {
 }
 
 struct Ui {
-    mode: Mode,
     rows: Vec<Row>,
     groups: Vec<adw::PreferencesGroup>,
     /// per category, the group of its alternatives ("More choices"), if it has any
@@ -45,12 +37,6 @@ struct Ui {
     search: gtk::SearchEntry,
     counter: gtk::Label,
     syncing: Cell<bool>,
-    /// control center: apps to install / to remove, and the role choices (the wizard keeps
-    /// those in its Choices)
-    install: RefCell<BTreeSet<String>>,
-    remove: RefCell<BTreeSet<String>>,
-    keep: RefCell<BTreeSet<String>>,
-    defaults: RefCell<BTreeMap<String, String>>,
     /// "Default apps": the role sets of the selection
     roles_box: gtk::Box,
     /// installed apps the role list will remove (checked rows)
@@ -159,30 +145,14 @@ impl Ui {
         self.update_tiles();
     }
 
-    /// Each tile's count line: the apps it lists, and how many are chosen (wizard) or installed
-    /// (control center), with the pending changes.
+    /// Each tile's count line: the apps it lists, and how many are chosen.
     fn update_tiles(&self) {
         for (gi, t) in self.tiles.iter().enumerate() {
             let rows: Vec<&Row> = self.rows.iter().filter(|r| r.group == gi).collect();
             let mut text = trn("tiles.apps", rows.len(), &[]);
-            match self.mode {
-                Mode::Wizard => {
-                    let n = rows.iter().filter(|r| r.check.is_active()).count();
-                    if n > 0 {
-                        text = format!("{text} · {}", trf("tiles.n_chosen", &[&n]));
-                    }
-                }
-                Mode::Center => {
-                    let (inst, rem) = (self.install.borrow(), self.remove.borrow());
-                    let n = rows.iter().filter(|r| r.check.is_active() && !inst.contains(&r.id)).count() + rows.iter().filter(|r| rem.contains(&r.id)).count();
-                    if n > 0 {
-                        text = format!("{text} · {}", trf("tiles.n_installed", &[&n]));
-                    }
-                    let c = rows.iter().filter(|r| inst.contains(&r.id) || rem.contains(&r.id)).count();
-                    if c > 0 {
-                        text = format!("{text} · {}", trn("tiles.changes", c, &[]));
-                    }
-                }
+            let n = rows.iter().filter(|r| r.check.is_active()).count();
+            if n > 0 {
+                text = format!("{text} · {}", trf("tiles.n_chosen", &[&n]));
             }
             t.set_sub(&text);
         }
@@ -217,95 +187,23 @@ impl Ui {
 
     fn update_counter(&self, st: &Studio, ctx: &Ctx) {
         let rr = self.role_removals.get();
-        match self.mode {
-            Mode::Wizard => {
-                let ch = st.ch.borrow();
-                let missing = ch.apps.iter().filter(|a| !ctx.installed.contains_key(*a)).count();
-                let t = if rr == 0 { trf("apps.counter", &[&ch.apps.len(), &missing]) } else { trf("roles.counter", &[&ch.apps.len(), &missing, &rr]) };
-                self.counter.set_label(&t);
-            }
-            Mode::Center => {
-                let (i, r) = (self.install.borrow().len(), self.remove.borrow().len());
-                let t = trf("apps.center_counter", &[&i, &(r + rr)]);
-                self.counter.set_label(&t);
-                // the bottom bar comes with the first change: "2 to install · 1 to remove  [Review]"
-                st.pending_bar((i + r > 0).then_some(t.as_str()), tr("apps.review"));
-            }
-        }
+        let ch = st.ch.borrow();
+        let missing = ch.apps.iter().filter(|a| !ctx.installed.contains_key(*a)).count();
+        let t = if rr == 0 { trf("apps.counter", &[&ch.apps.len(), &missing]) } else { trf("roles.counter", &[&ch.apps.len(), &missing, &rr]) };
+        self.counter.set_label(&t);
         self.update_tiles();
     }
 
-    /// The apps whose roles count: the wizard's choice, or what the control center installs.
-    fn selected(&self, st: &Studio) -> BTreeSet<String> {
-        match self.mode {
-            Mode::Wizard => st.ch.borrow().apps.clone(),
-            Mode::Center => self.install.borrow().clone(),
-        }
-    }
-
-    fn defaults(&self, st: &Studio) -> BTreeMap<String, String> {
-        match self.mode {
-            Mode::Wizard => st.ch.borrow().defaults.clone(),
-            Mode::Center => self.defaults.borrow().clone(),
-        }
-    }
-
-    /// The control center lists installed catalog apps checked (= they stay): such an app is
-    /// never removed for its role unless the user unchecks it there too.
-    fn center_row(&self, id: &str) -> Option<&Row> {
-        if self.mode == Mode::Center { self.rows.iter().find(|r| r.id == id) } else { None }
-    }
-
     fn kept(&self, st: &Studio, id: &str) -> bool {
-        if self.center_row(id).is_some() {
-            return !self.remove.borrow().contains(id);
-        }
-        match self.mode {
-            Mode::Wizard => st.ch.borrow().keep.contains(id),
-            Mode::Center => self.keep.borrow().contains(id),
-        }
+        st.ch.borrow().keep.contains(id)
     }
 
     fn set_kept(&self, st: &Studio, id: &str, keep: bool) {
-        if let Some(r) = self.center_row(id) {
-            // the same choice as its row in the list (checked = stays installed)
-            if keep {
-                self.remove.borrow_mut().remove(id);
-            } else {
-                self.remove.borrow_mut().insert(id.to_string());
-            }
-            self.syncing.set(true);
-            r.check.set_active(keep);
-            self.syncing.set(false);
-            return;
-        }
-        let mut w = match self.mode {
-            Mode::Wizard => std::cell::RefMut::map(st.ch.borrow_mut(), |c| &mut c.keep),
-            Mode::Center => self.keep.borrow_mut(),
-        };
+        let mut ch = st.ch.borrow_mut();
         if keep {
-            w.insert(id.to_string());
+            ch.keep.insert(id.to_string());
         } else {
-            w.remove(id);
-        }
-    }
-
-    fn set_default(&self, st: &Studio, role: &str, app: &str) {
-        match self.mode {
-            Mode::Wizard => st.ch.borrow_mut().defaults.insert(role.into(), app.into()),
-            Mode::Center => self.defaults.borrow_mut().insert(role.into(), app.into()),
-        };
-    }
-
-    /// The control center's role choice for a newly checked app: the first one of its role.
-    fn center_toggled(&self, ctx: &Ctx, id: &str, on: bool) {
-        let Some(r) = ctx.cat.app(id).and_then(|a| a.role.clone()) else { return };
-        let mut d = self.defaults.borrow_mut();
-        let ok = d.get(&r).is_some_and(|x| self.install.borrow().contains(x));
-        if on && !ok {
-            d.insert(r, id.to_string());
-        } else if !on && d.get(&r).is_some_and(|x| x == id) {
-            d.remove(&r);
+            ch.keep.remove(id);
         }
     }
 }
@@ -366,17 +264,15 @@ fn other_icon(ctx: &Ctx, o: &Other) -> gtk::Widget {
 /// "Default apps": rebuilt from the current selection (cheap: no processes, no plan).
 fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
     widgets::clear(&ui.roles_box);
-    let sel = ui.selected(st);
-    let sets: Vec<RoleSet> = roles::role_sets(&ctx.cat, &ctx.sys, &sel, &ui.defaults(st)).into_iter().filter(|s| !s.others.is_empty() || s.chosen.len() > 1).collect();
-    // (the control center counts its catalog apps among the apps to remove already)
-    let n: usize = sets.iter().flat_map(|s| &s.others).filter(|o| o.removable() && !ui.kept(st, &o.id) && ui.center_row(&o.id).is_none()).count();
+    let (sel, defaults) = {
+        let ch = st.ch.borrow();
+        (ch.apps.clone(), ch.defaults.clone())
+    };
+    let sets: Vec<RoleSet> = roles::role_sets(&ctx.cat, &ctx.sys, &sel, &defaults).into_iter().filter(|s| !s.others.is_empty() || s.chosen.len() > 1).collect();
+    let n: usize = sets.iter().flat_map(|s| &s.others).filter(|o| o.removable() && !ui.kept(st, &o.id)).count();
     ui.role_removals.set(n);
     if sets.is_empty() {
-        // the wizard says what will appear here; the control center shows nothing until it matters
-        if ui.mode == Mode::Wizard {
-            let l = label(tr("roles.none"), &["page-note"]);
-            ui.roles_box.append(&l);
-        }
+        ui.roles_box.append(&label(tr("roles.none"), &["page-note"]));
         return;
     }
     let head = gtk::Box::new(gtk::Orientation::Vertical, 4);
@@ -405,7 +301,7 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
             dd.connect_selected_notify(move |d| {
                 let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
                 if let Some(a) = chosen.get(d.selected() as usize) {
-                    u.set_default(&st, &role, a);
+                    st.ch.borrow_mut().defaults.insert(role.clone(), a.clone());
                 }
                 // rebuild outside of the signal (it replaces this drop-down)
                 let (st, c, u) = (st.clone(), c.clone(), u.clone());
@@ -439,10 +335,8 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
                 let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
                 u.set_kept(&st, &oc.id, !b.is_active());
                 r2.set_subtitle(&other_state(&oc, b.is_active(), has_default));
-                if u.center_row(&oc.id).is_none() {
-                    let n = u.role_removals.get();
-                    u.role_removals.set(if b.is_active() { n + 1 } else { n.saturating_sub(1) });
-                }
+                let n = u.role_removals.get();
+                u.role_removals.set(if b.is_active() { n + 1 } else { n.saturating_sub(1) });
                 u.update_counter(&st, &c);
             });
             g.add(&row);
@@ -452,7 +346,7 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
 }
 
 /// A category's tile icon (the app's own symbolic set, the same under any icon theme).
-fn cat_icon(id: &str) -> String {
+pub(super) fn cat_icon(id: &str) -> String {
     let n = match id {
         "browsers" => "web-browser",
         "communication" => "chat-message-new",
@@ -491,7 +385,7 @@ fn header_tools(ui_search: &gtk::SearchEntry) -> gtk::Box {
     bar
 }
 
-fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Option<String>) -> Rc<Ui> {
+fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, at: Option<String>) -> Rc<Ui> {
     let search = gtk::SearchEntry::new();
     body.append(&header_tools(&search));
     *st.search.borrow_mut() = Some(search.clone());
@@ -499,8 +393,6 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Opt
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     counter.set_hexpand(true);
     line.append(&counter);
-    // the control center's pending changes and Review are in the bottom bar (Studio::pending_bar)
-    line.set_visible(mode == Mode::Wizard);
     body.append(&line);
     let roles_box = gtk::Box::new(gtk::Orientation::Vertical, 16);
     let empty = label(tr("apps.no_match"), &["dim"]);
@@ -519,10 +411,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Opt
     let mut rows = vec![];
     let mut groups = vec![];
     let mut xgroups = vec![];
-    let sel: BTreeSet<String> = match mode {
-        Mode::Wizard => st.ch.borrow().apps.clone(),
-        Mode::Center => ctx.installed.keys().cloned().collect(),
-    };
+    let sel: BTreeSet<String> = st.ch.borrow().apps.clone();
     // every app in exactly one tile: its category's, else "Other" (Catalog::groups)
     for (c, apps) in ctx.cat.groups() {
         let lang = crate::i18n::lang();
@@ -570,12 +459,6 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Opt
             check.update_property(&[gtk::accessible::Property::Label(&name)]);
             row.add_suffix(&check);
             row.set_activatable_widget(Some(&check));
-            // the control center removes packages only: a Flatpak or web app stays (for now)
-            if mode == Mode::Center && matches!(ctx.installed.get(&a.id), Some(&"flatpak") | Some(&"webapp")) {
-                check.set_sensitive(false);
-                row.set_activatable(false);
-                row.set_tooltip_text(Some(tr("capps.no_remove")));
-            }
             if !a.notes.is_empty() {
                 row.set_tooltip_text(Some(a.notes_in(lang)));
             }
@@ -597,17 +480,12 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Opt
     body.append(&empty);
     body.append(&roles_box);
     let ui = Rc::new(Ui {
-        mode,
         rows,
         groups,
         xgroups,
         search,
         counter,
         syncing: Cell::new(false),
-        install: RefCell::new(BTreeSet::new()),
-        remove: RefCell::new(BTreeSet::new()),
-        keep: RefCell::new(BTreeSet::new()),
-        defaults: RefCell::new(BTreeMap::new()),
         roles_box,
         role_removals: Cell::new(0),
         empty,
@@ -665,26 +543,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Opt
             if u.syncing.get() {
                 return;
             }
-            match u.mode {
-                Mode::Wizard => st.ch.borrow_mut().set_app(&c, &id, b.is_active()),
-                Mode::Center => {
-                    let installed = c.installed.contains_key(&id);
-                    if installed {
-                        if b.is_active() {
-                            u.remove.borrow_mut().remove(&id);
-                        } else {
-                            u.remove.borrow_mut().insert(id.clone());
-                        }
-                    } else {
-                        if b.is_active() {
-                            u.install.borrow_mut().insert(id.clone());
-                        } else {
-                            u.install.borrow_mut().remove(&id);
-                        }
-                        u.center_toggled(&c, &id, b.is_active());
-                    }
-                }
-            }
+            st.ch.borrow_mut().set_app(&c, &id, b.is_active());
             render_roles(&st, &c, &u);
             u.update_counter(&st, &c);
             let cb = u.on_change.borrow().clone();
@@ -738,7 +597,7 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
         pbox.set_line_spacing(8);
         pg.append(&pbox);
         body.append(&pg);
-        let ui = build_ui(st, ctx, &holder, Mode::Wizard, at);
+        let ui = build_ui(st, ctx, &holder, at);
         *ui_cell.borrow_mut() = Some(Rc::downgrade(&ui));
         // the card follows the hand-picked selection too
         let c2 = Rc::downgrade(&card);
@@ -784,43 +643,6 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
     sc.upcast()
 }
 
-pub fn center(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("capps.title"), tr("capps.sub"));
-    let at = st.take_at();
-    st.fill_when_ready(&body, move |st, ctx, body| {
-        let ui = build_ui(st, ctx, body, Mode::Center, at);
-        let w = Rc::downgrade(st);
-        let c = ctx.clone();
-        let u = Rc::downgrade(&ui);
-        st.on_next(move || {
-            let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
-            let apps: Vec<String> = u.install.borrow().iter().cloned().collect();
-            let mut remove = vec![];
-            for id in u.remove.borrow().iter() {
-                if let Some(a) = c.cat.app(id) {
-                    for p in a.packages.pacman.iter().chain(&a.packages.aur) {
-                        for real in c.sys.satisfied_by(p) {
-                            if !remove.contains(&real) {
-                                remove.push(real);
-                            }
-                        }
-                    }
-                }
-            }
-            // what the newly installed apps replace by role (the checked rows of "Default apps")
-            // and never an installed app that is still checked in the list
-            let mut keep: BTreeSet<String> = u.keep.borrow().clone();
-            keep.extend(c.installed.keys().filter(|id| !u.remove.borrow().contains(*id)).cloned());
-            let keep: Vec<String> = keep.into_iter().collect();
-            let defaults = u.defaults.borrow().clone();
-            let p = Profile { name: tr("capps.profile").into(), apps, remove, replace_defaults: true, set_defaults: true, keep, defaults, ..Default::default() };
-            st.review(p, tr("capps.profile").into());
-        });
-        st.keep(ui);
-    });
-    sc.upcast()
-}
-
 /// Brave's settings (the managed policy and the profile settings, data/tweaks/browser.toml) under
 /// the app list: they belong with the browser, not on the System page. Switches as on the other
 /// wizard pages; each applies only once Brave is installed or chosen.
@@ -830,6 +652,6 @@ fn browser_settings(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) {
         return;
     }
     let g = widgets::group(tr("apps.browser"), tr("apps.browser_d"));
-    g.add(&crate::column::split(&super::tweakrow::list(st, ctx, &tws, super::tweakrow::RowMode::Choose, Rc::new(|| {}))));
+    g.add(&crate::column::split(&super::tweakrow::list(st, ctx, &tws, super::Rc::new(|| {}))));
     body.append(&g);
 }

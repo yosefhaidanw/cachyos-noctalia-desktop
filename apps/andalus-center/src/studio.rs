@@ -15,6 +15,7 @@ use andalus_core::plan::Plan;
 use andalus_core::profile::Profile;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::rc::Rc;
 
@@ -67,6 +68,81 @@ pub struct Summary {
     pub report: Option<Rc<crate::changes::Report>>,
 }
 
+/// Chosen but not reviewed: it stays when another page is opened, until it is applied or dropped.
+#[derive(Default)]
+pub struct Waiting {
+    pub tweaks: BTreeSet<String>,
+    /// the look: an option for each group
+    pub look: std::collections::BTreeMap<String, String>,
+    /// catalog apps to install, and installed ones to remove
+    pub apps: BTreeSet<String>,
+    pub remove: BTreeSet<String>,
+    /// role -> the app of `apps` that becomes the default for it
+    pub defaults: std::collections::BTreeMap<String, String>,
+    /// other installed apps of these roles that are to go (ids of `roles::Other`)
+    pub replace: BTreeSet<String>,
+    /// the open tabs of the pages
+    pub tweaks_tab: Option<String>,
+    pub look_tab: Option<String>,
+    pub apps_tab: Option<String>,
+}
+
+impl Waiting {
+    pub fn len(&self) -> usize {
+        self.tweaks.len() + self.look.len() + self.apps_len()
+    }
+
+    /// What waits on the Apps page (a new default belongs to its app).
+    pub fn apps_len(&self) -> usize {
+        self.apps.len() + self.remove.len() + self.replace.len()
+    }
+
+    pub fn drop(&mut self) {
+        self.tweaks.clear();
+        self.look.clear();
+        self.drop_apps();
+    }
+
+    pub fn drop_apps(&mut self) {
+        self.apps.clear();
+        self.remove.clear();
+        self.defaults.clear();
+        self.replace.clear();
+    }
+
+    /// What waits, as the profile the review plans (its English name names the snapshot), and the
+    /// title of that review.
+    pub fn profile(&self, ctx: &Ctx) -> (Profile, String) {
+        // in the order of the data
+        let tweaks: Vec<String> = ctx.tweaks.iter().map(|t| &t.id).filter(|id| self.tweaks.contains(*id) || self.look.values().any(|l| l == *id)).cloned().collect();
+        let (name, title) = match (self.tweaks.is_empty(), self.look.is_empty()) {
+            (true, true) => ("Apps".to_string(), tr("capps.profile")),
+            _ if self.apps_len() > 0 => ("Changes".to_string(), tr("wait.title")),
+            (false, true) => ("Tweaks".to_string(), tr("page.tweaks")),
+            (true, false) if self.look.len() == 1 => (format!("Look: {}", tweaks.first().and_then(|id| ctx.tweak(id)).map_or("", |t| t.name.as_str())), tr("page.look")),
+            (true, false) => ("Look".to_string(), tr("page.look")),
+            _ => ("Changes".to_string(), tr("wait.title")),
+        };
+        let mut remove: Vec<String> = vec![];
+        for a in self.remove.iter().filter_map(|id| ctx.cat.app(id)) {
+            for real in a.packages.pacman.iter().chain(&a.packages.aur).flat_map(|p| ctx.sys.satisfied_by(p)) {
+                if !remove.contains(&real) {
+                    remove.push(real);
+                }
+            }
+        }
+        // the others of a role stay, except those that were chosen to go
+        let keep = if self.replace.is_empty() {
+            vec![]
+        } else {
+            let all = andalus_core::roles::role_sets(&ctx.cat, &ctx.sys, &self.apps, &self.defaults);
+            all.iter().flat_map(|s| &s.others).map(|o| o.id.clone()).filter(|id| !self.replace.contains(id)).collect()
+        };
+        let p = Profile { name, tweaks, apps: self.apps.iter().cloned().collect(), remove, replace_defaults: !self.replace.is_empty(), keep, defaults: self.defaults.clone(), ..Default::default() };
+        (p, title.to_string())
+    }
+}
+
 struct Shell {
     ground: Ground,
     root: gtk::Overlay,
@@ -78,6 +154,8 @@ struct Shell {
     back: gtk::Button,
     next: gtk::Button,
     counter: gtk::Label,
+    /// takes back what waits (the control center's pages)
+    drop: gtk::Button,
     /// the wizard's steps
     rows: Vec<(String, gtk::ListBoxRow)>,
     /// the control center's places
@@ -100,6 +178,9 @@ pub struct Studio {
     pub max_step: Cell<usize>,
     shell: RefCell<Option<Shell>>,
     on_next: RefCell<Option<Rc<dyn Fn()>>>,
+    on_drop: RefCell<Option<Rc<dyn Fn()>>>,
+    /// what was chosen on the control center's pages and not reviewed yet
+    pub waiting: RefCell<Waiting>,
     pub pending: RefCell<Option<Pending>>,
     /// the plan the Review page showed for `pending`
     pub plan: RefCell<Option<Plan>>,
@@ -169,6 +250,8 @@ impl Studio {
             max_step: Cell::new(0),
             shell: RefCell::new(None),
             on_next: RefCell::new(None),
+            on_drop: RefCell::new(None),
+            waiting: RefCell::default(),
             pending: RefCell::new(None),
             plan: RefCell::new(None),
             apply: RefCell::new(None),
@@ -641,9 +724,21 @@ impl Studio {
         counter.set_hexpand(true);
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         bar.add_css_class("actionbar-bottom");
+        let drop = gtk::Button::with_label(tr("wait.drop"));
+        drop.add_css_class("flat");
+        drop.add_css_class("more-link");
+        drop.set_visible(false);
         bar.append(&back);
         bar.append(&counter);
+        bar.append(&drop);
         bar.append(&next);
+        let w = Rc::downgrade(self);
+        drop.connect_clicked(move |_| {
+            let f = w.upgrade().and_then(|st| st.on_drop.borrow().clone());
+            if let Some(f) = f {
+                f();
+            }
+        });
         let w = Rc::downgrade(self);
         back.connect_clicked(move |_| {
             if let Some(st) = w.upgrade() {
@@ -666,7 +761,7 @@ impl Studio {
         content.append(&toast);
         content.append(&bar);
         main.append(&content);
-        Shell { ground, root, toast, stack, up, bar, back, next, counter, rows, rail }
+        Shell { ground, root, toast, stack, up, bar, back, next, counter, drop, rows, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -695,6 +790,7 @@ impl Studio {
             self.from.replace(old.clone());
         }
         *self.on_next.borrow_mut() = None;
+        *self.on_drop.borrow_mut() = None;
         *self.search.borrow_mut() = None;
         self.kept.borrow_mut().clear();
         // the Troubleshoot tests stop with their page
@@ -713,6 +809,8 @@ impl Studio {
             let i = STEPS.iter().position(|s| *s == page);
             sh.back.set_visible(wizard && i.is_some_and(|i| i > 0));
             sh.bar.set_visible(wizard || matches!(page, "review" | "apply" | "done"));
+            sh.bar.remove_css_class("waits");
+            sh.drop.set_visible(false);
             if wizard {
                 let n = i.map(|i| i + 1).unwrap_or(1);
                 let t = trf("shell.step_of", &[&n, &STEPS.len()]);
@@ -835,9 +933,11 @@ impl Studio {
         STEPS.iter().position(|s| *s == self.page.borrow().as_str())
     }
 
-    fn do_next(self: &Rc<Self>) {
+    pub fn do_next(self: &Rc<Self>) {
         let (vis, sens) = self.shell.borrow().as_ref().map(|s| (s.next.is_visible(), s.next.is_sensitive())).unwrap_or((false, false));
-        if !vis || !sens || !self.bar_visible() {
+        // (the Apps page has its own button for what waits, and no bar)
+        let own = self.page.borrow().as_str() == "center-apps" && self.waiting.borrow().len() > 0;
+        if !own && (!vis || !sens || !self.bar_visible()) {
             return;
         }
         let f = self.on_next.borrow().clone();
@@ -930,10 +1030,9 @@ impl Studio {
         true
     }
 
-    /// A control center page's pending changes (Apps): the bottom bar shows what is pending and
-    /// one button, and only while something is pending (`None` hides it). The button runs
-    /// `on_next`.
-    pub fn pending_bar(&self, text: Option<&str>, button: &str) {
+    /// The bottom bar shows what is pending and one button, and only while something is pending
+    /// (`None` hides it). The button runs `on_next`.
+    fn pending_bar(&self, text: Option<&str>, button: &str) {
         if let Some(sh) = self.shell.borrow().as_ref() {
             sh.bar.set_visible(text.is_some());
             sh.counter.set_label(text.unwrap_or(""));
@@ -943,6 +1042,71 @@ impl Studio {
             sh.next.set_sensitive(true);
             sh.next.add_css_class("suggested-action");
         }
+    }
+
+    /// The raised bar while something is chosen and not reviewed: what waits (`None` hides the
+    /// bar), "Discard" (runs `on_drop`) and "Review" (runs `on_next`).
+    pub fn wait_bar(&self, what: Option<&str>) {
+        self.pending_bar(what, tr("wait.review"));
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.bar.add_css_class("waits");
+            sh.counter.set_xalign(0.0);
+            sh.drop.set_visible(true);
+            sh.next.remove_css_class("suggested-action");
+            if let Some(w) = what {
+                sh.counter.set_markup(&format!("<b>{}</b>   {}", glib::markup_escape_text(w), glib::markup_escape_text(tr("wait.nothing_yet"))));
+            }
+        }
+    }
+
+    /// The raised bar, as long as something waits (whatever page it was chosen on).
+    pub fn show_waiting(&self) {
+        let n = self.waiting.borrow().len();
+        self.wait_bar((n > 0).then(|| crate::i18n::trn("wait.changes", n, &[])).as_deref());
+    }
+
+    /// (Pictures: ANDALUS_CENTER_WAIT=<tweak, look and app ids> are chosen already.)
+    pub fn waiting_from_env(&self, ctx: &Ctx) {
+        let Ok(ids) = std::env::var("ANDALUS_CENTER_WAIT") else { return };
+        let mut w = self.waiting.borrow_mut();
+        for id in ids.split(',') {
+            match (ctx.tweak(id), ctx.cat.app(id)) {
+                (Some(t), _) => match &t.choice {
+                    Some(g) => drop(w.look.insert(g.clone(), t.id.clone())),
+                    None => drop(w.tweaks.insert(t.id.clone())),
+                },
+                (None, Some(a)) if ctx.installed.contains_key(&a.id) => drop(w.remove.insert(a.id.clone())),
+                (None, Some(a)) => drop(w.apps.insert(a.id.clone())),
+                _ => {}
+            }
+        }
+    }
+
+    /// Forget all that waits.
+    pub fn drop_waiting(&self) {
+        let f = self.on_drop.borrow().clone();
+        if let Some(f) = f {
+            f();
+        }
+    }
+
+    /// The bar's buttons, on the pages where one chooses: "Discard" forgets all that waits (then
+    /// `again` shows the page anew), "Review" plans it.
+    pub fn waits(self: &Rc<Self>, again: impl Fn() + 'static) {
+        let w = Rc::downgrade(self);
+        *self.on_drop.borrow_mut() = Some(Rc::new(move || {
+            if let Some(st) = w.upgrade() {
+                st.waiting.borrow_mut().drop();
+                again();
+            }
+        }));
+        let w = Rc::downgrade(self);
+        self.on_next(move || {
+            let Some(st) = w.upgrade() else { return };
+            let Some(ctx) = st.ctx.borrow().clone() else { return };
+            let (p, title) = st.waiting.borrow().profile(&ctx);
+            st.review(p, title);
+        });
     }
 
     pub fn on_next(&self, f: impl Fn() + 'static) {

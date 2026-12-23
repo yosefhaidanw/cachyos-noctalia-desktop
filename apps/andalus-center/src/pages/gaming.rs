@@ -1,6 +1,6 @@
 //! 5. Gaming (optional): the Andalus choice, the Gamer preset, the gaming tweaks, the
 //!    recommended Steam launch option and the way to Game launch options.
-use super::tweakrow::{self, RowMode};
+use super::tweakrow;
 use crate::choices::{Choices, Section};
 use crate::engine::Ctx;
 use crate::i18n::{tr, trf};
@@ -130,7 +130,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                         f();
                     }
                 });
-                h.append(&crate::column::split(&tweakrow::list(&st, &c, &c.gaming_tweaks(), RowMode::Choose, cb)));
+                h.append(&crate::column::split(&tweakrow::list(&st, &c, &c.gaming_tweaks(), cb)));
             }
         };
         if !tws.is_empty() {

@@ -1,7 +1,7 @@
 //! 8. Desktop (optional): the Andalus desktop experience — whatever data/tweaks offers for it.
 //!    The Andalus card chooses all of it (like the reference PC); each item can be switched on its
 //!    own.
-use super::tweakrow::{self, RowMode};
+use super::tweakrow;
 use crate::choices::Section;
 use crate::i18n::tr;
 use crate::studio::Studio;
@@ -57,7 +57,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                         c.sync();
                     }
                 });
-                holder.append(&crate::column::split(&tweakrow::list(&st, &ctx, &ctx.desktop_tweaks(), RowMode::Choose, on_change)));
+                holder.append(&crate::column::split(&tweakrow::list(&st, &ctx, &ctx.desktop_tweaks(), on_change)));
             })
         };
         let f2 = fill.clone();

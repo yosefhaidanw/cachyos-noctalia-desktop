@@ -154,6 +154,8 @@ fn css(dark: bool) -> String {
     }
     // a room's back wall: by night a lamp stands low in it
     t("room", if dark { "radial-gradient(120% 95% at 50% 112%, #694726, transparent 72%), linear-gradient(#22180f, #38271a)" } else { "linear-gradient(165deg, var(--room0), var(--room1) 78%)" });
+    // (a card is a small room; its picture lies at the top, so the lamp would only blur the words)
+    t("tile-bg", if dark { "linear-gradient(#22180f, #46311d)" } else { "linear-gradient(165deg, var(--room0), var(--room1) 78%)" });
     let soft = format!("color-mix(in srgb, {} 14%, transparent)", k.act);
     let strong = format!("color-mix(in srgb, {} 30%, transparent)", k.ink);
     let hair = format!("color-mix(in srgb, {} 17%, transparent)", k.ink);

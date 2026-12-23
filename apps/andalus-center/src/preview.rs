@@ -50,7 +50,7 @@ pub fn asset_path(kind: &str, name: &str) -> String {
 }
 
 /// A pre-rendered image as a texture (decoded off the UI thread by lookdata).
-fn asset_texture(lc: &LookCtx, rel: &str) -> Option<gdk::Texture> {
+pub fn asset_texture(lc: &LookCtx, rel: &str) -> Option<gdk::Texture> {
     let a = lc.assets.get(rel)?;
     let (fmt, bpp) = if a.alpha { (gdk::MemoryFormat::R8g8b8a8, 4) } else { (gdk::MemoryFormat::R8g8b8, 3) };
     Some(gdk::MemoryTexture::new(a.width as i32, a.height as i32, fmt, &glib::Bytes::from(&a.pixels[..]), (a.width * bpp) as usize).upcast())
@@ -76,7 +76,7 @@ fn note(text: &str) -> gtk::Label {
 }
 
 /// The UI font family in use (for the font-size previews).
-fn ui_family(lc: &LookCtx, tweaks: &[Tweak]) -> String {
+pub fn ui_family(lc: &LookCtx, tweaks: &[Tweak]) -> String {
     lc.currents
         .get("ui-font")
         .and_then(|c| c.option.as_ref())
@@ -133,12 +133,12 @@ pub fn icon_grid(lc: &LookCtx, theme: &str) -> gtk::Widget {
     note(crate::i18n::tr("look.preview_later")).upcast()
 }
 
-fn cursor_texture(c: &CursorImg) -> gdk::Texture {
+pub fn cursor_texture(c: &CursorImg) -> gdk::Texture {
     gdk::MemoryTexture::new(c.width as i32, c.height as i32, gdk::MemoryFormat::B8g8r8a8Premultiplied, &glib::Bytes::from(&c.pixels[..]), (c.width * 4) as usize).upcast()
 }
 
 /// The image of the size nearest `want` (its natural size is the cursor's size on screen).
-fn nearest(imgs: &[CursorImg], want: u32) -> Option<&CursorImg> {
+pub fn nearest(imgs: &[CursorImg], want: u32) -> Option<&CursorImg> {
     imgs.iter().min_by_key(|c| (c.size as i64 - want as i64).abs())
 }
 
@@ -272,6 +272,15 @@ fn button_rects(bar: &Bar, width: f64, th: f64) -> Vec<(char, f64, f64, f64, f64
         x -= gap;
     }
     v
+}
+
+/// The free part of a title bar, between its two groups of buttons.
+pub fn title_room(bar: &Bar, width: f64) -> (f64, f64) {
+    let all = button_rects(bar, width, 30.0 + 2.0 * (bar.margin - 7.0));
+    let (left, right) = all.split_at(bar.left.chars().count());
+    let from = left.iter().map(|r| r.1 + r.3).fold(6.0, f64::max);
+    let to = right.iter().map(|r| r.1).fold(width - 6.0, f64::min);
+    (from, to)
 }
 
 fn glyph(cr: &gtk::cairo::Context, c: char, cx: f64, cy: f64, s: f64, ink: Rgb) {
@@ -799,7 +808,7 @@ pub fn paint_palette(cr: &gtk::cairo::Context, w: f64, h: f64, pal: &[Rgb], from
 // ---- terminals
 
 /// The colours of a terminal theme: background, text, prompt, accent.
-fn term_palette(theme: &str) -> (Rgb, Rgb, Rgb, Rgb) {
+pub fn term_palette(theme: &str) -> (Rgb, Rgb, Rgb, Rgb) {
     let c = |r: u8, g: u8, b: u8| rgb((r, g, b));
     match theme {
         "Adwaita Dark" => (c(29, 29, 32), c(255, 255, 255), c(51, 209, 122), c(98, 160, 234)),
@@ -815,9 +824,9 @@ fn term_palette(theme: &str) -> (Rgb, Rgb, Rgb, Rgb) {
 
 /// What a terminal option changes; the rest is the Andalus terminal.
 pub struct TermLook {
-    opacity: f64,
-    padding: f64,
-    theme: String,
+    pub opacity: f64,
+    pub padding: f64,
+    pub theme: String,
 }
 
 impl TermLook {
@@ -826,7 +835,7 @@ impl TermLook {
         TermLook { opacity: 0.92, padding: 10.0, theme: "noctalia".into() }
     }
 
-    fn of(v: &std::collections::BTreeMap<String, String>) -> TermLook {
+    pub fn of(v: &std::collections::BTreeMap<String, String>) -> TermLook {
         let theme = match (v.get("theme"), v.get("profile").map(String::as_str)) {
             (Some(t), _) => t.clone(),
             (None, Some("default")) => "konsole".into(),
@@ -841,17 +850,19 @@ impl TermLook {
 
 /// A calm desk behind translucent things: two tones and a few shapes that show through.
 pub fn backdrop(cr: &gtk::cairo::Context, w: f64, h: f64) {
-    cr.set_source_rgb(0.80, 0.76, 0.70);
+    // (by day or by night, like the page it is on)
+    let (sky, land, sun) = if dark() { ((0.15, 0.24, 0.30), (0.09, 0.16, 0.21), (0.90, 0.84, 0.70)) } else { ((0.80, 0.76, 0.70), (0.33, 0.42, 0.48), (0.86, 0.55, 0.36)) };
+    cr.set_source_rgb(sky.0, sky.1, sky.2);
     let _ = cr.paint();
     cr.move_to(0.0, h * 0.75);
     cr.line_to(w, h * 0.35);
     cr.line_to(w, h);
     cr.line_to(0.0, h);
     cr.close_path();
-    cr.set_source_rgb(0.33, 0.42, 0.48);
+    cr.set_source_rgb(land.0, land.1, land.2);
     let _ = cr.fill();
     cr.arc(w * 0.78, h * 0.30, h * 0.22, 0.0, std::f64::consts::TAU);
-    cr.set_source_rgb(0.86, 0.55, 0.36);
+    cr.set_source_rgb(sun.0, sun.1, sun.2);
     let _ = cr.fill();
 }
 

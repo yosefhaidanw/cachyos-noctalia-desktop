@@ -51,7 +51,8 @@ pub struct Profile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keep: Vec<String>,
     /// role -> app id, when several chosen apps share a role (else the reference PC's choice, a
-    /// recommended one, the first in the catalog)
+    /// recommended one, the first in the catalog). Without `set_defaults` only these roles change
+    /// their default
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub defaults: BTreeMap<String, String>,
 }

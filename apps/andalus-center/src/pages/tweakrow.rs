@@ -1,5 +1,5 @@
-//! A tweak as a row: name, description, state, risk badges, and a switch (wizard) or a check box
-//! (control center's Tweaks page, see pages/tweaks.rs).
+//! A tweak as a row of the setup wizard: name, description, state, risk badges and a switch. (The
+//! control center shows them as cards: pages/tweaks.rs.)
 use crate::engine::{Ctx, Level, TState};
 use crate::i18n::{tr, trf};
 use crate::studio::Studio;
@@ -7,27 +7,6 @@ use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::tweaks::Tweak;
 use std::rc::Rc;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum RowMode {
-    /// a switch bound to the wizard's choices
-    Choose,
-    /// a check box that adds the tweak to a selection (the Tweaks page applies the checked ones
-    /// together); see [`list_select`]
-    Select,
-}
-
-/// The checked tweaks of a [`RowMode::Select`] list, and which ones get the "Recommended" badge.
-#[derive(Clone)]
-pub struct Selection {
-    pub set: Rc<std::cell::RefCell<std::collections::BTreeSet<String>>>,
-    pub recommended: Rc<dyn Fn(&str) -> bool>,
-}
-
-/// A list of check-box rows: checking one adds it to `sel`; `on_change` runs after each change.
-pub fn list_select(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], sel: &Selection, on_change: Rc<dyn Fn()>) -> gtk::ListBox {
-    build(st, ctx, tweaks, RowMode::Select, on_change, Some(sel))
-}
 
 /// The state of a tweak in words; nothing when it simply is not applied yet (the switch or the
 /// Apply button says that).
@@ -41,35 +20,24 @@ pub fn state_label(s: &TState) -> Option<gtk::Label> {
     }
 }
 
-/// "Details": a small button and what it opens below the row: the whole description, what the
-/// tweak changes (every risk in words), what the check found and the notes, in the UI language.
-fn details(s: &TState, t: &Tweak) -> (gtk::Button, gtk::Revealer) {
+/// All there is to know about a tweak: the whole description, what it changes (every risk in
+/// words), what the check found and the notes.
+pub fn about(ctx: &Ctx, t: &Tweak) -> gtk::Box {
     let lang = crate::i18n::lang();
-    let b = gtk::Button::new();
-    b.add_css_class("flat");
-    b.add_css_class("tw-more");
-    b.set_valign(gtk::Align::Center);
-    let bl = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    let bt = label(tr("tw6.details"), &[]);
-    let arrow = gtk::Image::from_icon_name("pan-down-symbolic");
-    arrow.set_pixel_size(12);
-    bl.append(&bt);
-    bl.append(&arrow);
-    b.set_child(Some(&bl));
-    let rev = gtk::Revealer::new();
-    rev.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+    let s = ctx.state(&t.id);
     let d = gtk::Box::new(gtk::Orientation::Vertical, 6);
     d.add_css_class("tw-details");
-    d.set_margin_top(8);
+    if let Some(why) = matches!(s, TState::Unavailable(_)).then(|| unavailable_reason(ctx, t)).flatten() {
+        d.append(&label(&why, &["tw-details-head"]));
+    }
     d.append(&label(t.description_in(lang), &["tw-details-text"]));
-    // what it changes: every risk in words (each explained in its tooltip)
     if !t.risk.is_empty() {
         let w = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         w.append(&label(tr("tw6.what"), &["tw-details-head"]));
         w.append(&widgets::risk_line(&t.risk));
         d.append(&w);
     }
-    let found: Vec<String> = match s {
+    let found: Vec<String> = match &s {
         TState::Needed(v) | TState::Unknown(v) | TState::Unavailable(v) => v.iter().map(crate::i18n::tx).collect(),
         _ => vec![],
     };
@@ -87,8 +55,28 @@ fn details(s: &TState, t: &Tweak) -> (gtk::Button, gtk::Revealer) {
             d.append(&label(x, &["tw-details-text"]));
         }
     }
+    d
+}
+
+/// "Details": a small button and what it opens below the row.
+fn details(ctx: &Ctx, t: &Tweak) -> (gtk::Button, gtk::Revealer) {
+    let b = gtk::Button::new();
+    b.add_css_class("flat");
+    b.add_css_class("tw-more");
+    b.set_valign(gtk::Align::Center);
+    let bl = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    let bt = label(tr("tw6.details"), &[]);
+    let arrow = gtk::Image::from_icon_name("pan-down-symbolic");
+    arrow.set_pixel_size(12);
+    bl.append(&bt);
+    bl.append(&arrow);
+    b.set_child(Some(&bl));
+    let rev = gtk::Revealer::new();
+    rev.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+    let d = about(ctx, t);
+    d.set_margin_top(8);
     rev.set_child(Some(&d));
-    b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("tw6.details"), t.name_in(lang)))]);
+    b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("tw6.details"), t.name_in(crate::i18n::lang())))]);
     let (r2, bt2, a2) = (rev.clone(), bt.clone(), arrow.clone());
     b.connect_clicked(move |_| {
         let open = !r2.reveals_child();
@@ -96,10 +84,6 @@ fn details(s: &TState, t: &Tweak) -> (gtk::Button, gtk::Revealer) {
         bt2.set_label(if open { tr("tw6.less") } else { tr("tw6.details") });
         a2.set_icon_name(Some(if open { "pan-up-symbolic" } else { "pan-down-symbolic" }));
     });
-    // screenshots: ANDALUS_CENTER_DETAILS=<tweak id> opens its Details
-    if std::env::var("ANDALUS_CENTER_DETAILS").is_ok_and(|v| v == t.id) {
-        b.emit_clicked();
-    }
     (b, rev)
 }
 
@@ -127,18 +111,13 @@ struct Included {
 type SyncFn = Rc<dyn Fn(&str, bool)>;
 
 /// A boxed list of tweak rows. `on_change` runs after a switch changed the choices.
-pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>) -> gtk::ListBox {
-    build(st, ctx, tweaks, mode, on_change, None)
-}
-
-fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_change: Rc<dyn Fn()>, sel: Option<&Selection>) -> gtk::ListBox {
+pub fn list(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], on_change: Rc<dyn Fn()>) -> gtk::ListBox {
     let lb = widgets::boxed_list();
     let mut switches: Vec<(gtk::ListBoxRow, gtk::Switch)> = vec![];
     let mut bundles: Vec<(String, gtk::Switch)> = vec![];
     let mut included: Vec<Included> = vec![];
     // set while a bundle switch moves the rows it includes: not a choice of the user
     let syncing = Rc::new(std::cell::Cell::new(false));
-    let mut checks: Vec<(gtk::ListBoxRow, gtk::CheckButton)> = vec![];
     for t in tweaks {
         let state = ctx.state(&t.id);
         let row = gtk::ListBoxRow::new();
@@ -169,19 +148,16 @@ fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_ch
         } else if let Some(l) = state_label(&state) {
             meta.append(&l);
         }
-        if sel.is_some_and(|s| (s.recommended)(&t.id)) && state != TState::Applied {
-            meta.append(&widgets::badge(tr("tiles.recommended"), ""));
-        }
         if let Some(f) = crate::visual::facts(t) {
             meta.append(&f);
         }
-        let (more, more_rev) = details(&state, t);
+        let (more, more_rev) = details(ctx, t);
         meta.append(&more);
         v.append(&meta);
         if let Some(why) = &reason {
             v.append(&label(why, &["dim", "caption"]));
         }
-        let bundle = if mode == RowMode::Choose { ctx.included_in(&t.id).filter(|b| tweaks.iter().any(|x| x.id == b.id)) } else { None };
+        let bundle = ctx.included_in(&t.id).filter(|b| tweaks.iter().any(|x| x.id == b.id));
         let note = label(&trf("tw.included", &[&bundle.map(|b| b.name_in(lang)).unwrap_or_default()]), &["dim", "caption"]);
         note.set_visible(false);
         v.append(&note);
@@ -190,73 +166,45 @@ fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_ch
         let applied = state == TState::Applied;
         // nothing to switch on: done already, or this hardware cannot do it
         let fixed = applied || matches!(state, TState::Unavailable(_));
-        match mode {
-            RowMode::Choose => {
-                let sw = gtk::Switch::new();
-                sw.set_valign(gtk::Align::Center);
-                sw.set_active(applied || (!fixed && st.ch.borrow().tweaks.contains(&t.id)));
-                sw.set_sensitive(!fixed);
-                sw.update_property(&[gtk::accessible::Property::Label(&name)]);
-                let id = t.id.clone();
-                let w = Rc::downgrade(st);
-                let cb = on_change.clone();
-                let sy = syncing.clone();
-                sw.connect_active_notify(move |s| {
-                    if sy.get() {
-                        return;
-                    }
-                    if let Some(st) = w.upgrade() {
-                        st.ch.borrow_mut().set_tweak(&id, s.is_active());
-                        cb();
-                    }
-                });
-                if fixed {
-                    // done already (or impossible here): no switch that looks "off" — a check for
-                    // applied, nothing when it cannot be done (the meta line says why)
-                    sw.set_visible(false);
-                    if applied {
-                        let ok = gtk::Image::from_icon_name("studio-object-select-symbolic");
-                        ok.add_css_class("tw-applied-check");
-                        ok.set_valign(gtk::Align::Center);
-                        ok.set_tooltip_text(Some(tr("p6.applied_tip")));
-                        h.append(&ok);
-                    }
-                }
-                h.append(&sw);
-                row.set_activatable(!fixed);
-                if tweaks.iter().any(|x| ctx.included_in(&x.id).is_some_and(|b| b.id == t.id)) {
-                    bundles.push((t.id.clone(), sw.clone()));
-                }
-                if let Some(b) = bundle {
-                    included.push(Included { id: t.id.clone(), bundle: b.id.clone(), applied: fixed, row: row.clone(), sw: sw.clone(), note: note.clone() });
-                }
-                switches.push((row.clone(), sw));
+        let sw = gtk::Switch::new();
+        sw.set_valign(gtk::Align::Center);
+        sw.set_active(applied || (!fixed && st.ch.borrow().tweaks.contains(&t.id)));
+        sw.set_sensitive(!fixed);
+        sw.update_property(&[gtk::accessible::Property::Label(&name)]);
+        let id = t.id.clone();
+        let w = Rc::downgrade(st);
+        let cb = on_change.clone();
+        let sy = syncing.clone();
+        sw.connect_active_notify(move |s| {
+            if sy.get() {
+                return;
             }
-            RowMode::Select => {
-                if !fixed {
-                    let ck = gtk::CheckButton::new();
-                    ck.set_valign(gtk::Align::Center);
-                    ck.update_property(&[gtk::accessible::Property::Label(&name)]);
-                    if let Some(s) = sel {
-                        ck.set_active(s.set.borrow().contains(&t.id));
-                        let (set, id, cb) = (s.set.clone(), t.id.clone(), on_change.clone());
-                        ck.connect_toggled(move |c| {
-                            if c.is_active() {
-                                set.borrow_mut().insert(id.clone());
-                            } else {
-                                set.borrow_mut().remove(&id);
-                            }
-                            cb();
-                        });
-                    }
-                    h.append(&ck);
-                    row.set_activatable(true);
-                    checks.push((row.clone(), ck));
-                } else {
-                    row.set_activatable(false);
-                }
+            if let Some(st) = w.upgrade() {
+                st.ch.borrow_mut().set_tweak(&id, s.is_active());
+                cb();
+            }
+        });
+        if fixed {
+            // done already (or impossible here): no switch that looks "off" — a check for
+            // applied, nothing when it cannot be done (the meta line says why)
+            sw.set_visible(false);
+            if applied {
+                let ok = gtk::Image::from_icon_name("studio-object-select-symbolic");
+                ok.add_css_class("tw-applied-check");
+                ok.set_valign(gtk::Align::Center);
+                ok.set_tooltip_text(Some(tr("p6.applied_tip")));
+                h.append(&ok);
             }
         }
+        h.append(&sw);
+        row.set_activatable(!fixed);
+        if tweaks.iter().any(|x| ctx.included_in(&x.id).is_some_and(|b| b.id == t.id)) {
+            bundles.push((t.id.clone(), sw.clone()));
+        }
+        if let Some(b) = bundle {
+            included.push(Included { id: t.id.clone(), bundle: b.id.clone(), applied: fixed, row: row.clone(), sw: sw.clone(), note: note.clone() });
+        }
+        switches.push((row.clone(), sw));
         row.set_child(Some(&h));
         lb.append(&row);
     }
@@ -265,9 +213,6 @@ fn build(st: &Rc<Studio>, ctx: &Rc<Ctx>, tweaks: &[&Tweak], mode: RowMode, on_ch
             if sw.is_sensitive() {
                 sw.set_active(!sw.is_active());
             }
-        }
-        if let Some((_, ck)) = checks.iter().find(|(r, _)| r == row) {
-            ck.set_active(!ck.is_active());
         }
     });
     // a bundle that is on shows the single steps it already contains as included

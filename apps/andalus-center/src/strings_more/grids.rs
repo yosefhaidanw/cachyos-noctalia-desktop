@@ -3,23 +3,7 @@
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tiles.apps_grid", "App categories", "فئات التطبيقات"),
     ("tiles.all_apps", "All categories", "كل الفئات"),
-    ("tiles.tw_grid", "Setting groups", "مجموعات الإعدادات"),
-    ("tiles.all_tweaks", "All settings", "كل الإعدادات"),
-    (
-        "tiles.tw_sub",
-        "Every system and desktop setting Andalus knows, in groups. Open one, read what each setting does and apply the ones you want. You review every change first.",
-        "كل إعدادات النظام وسطح المكتب التي يعرفها أندلس، في مجموعات. افتح مجموعة، واقرأ ما يفعله كل إعداد، وطبّق ما تريد منها. تراجع كل تغيير قبل تطبيقه.",
-    ),
-    ("tiles.tw_state", "{} of {} settings are applied on this PC", "الإعدادات المطبّقة على هذا الحاسوب: {} من {}"),
-    ("tiles.rec_done", "Everything recommended is in place.", "كل الإعدادات الموصى بها مطبّقة."),
-    ("tiles.rec_all", "Apply recommended", "تطبيق الموصى به"),
-    ("tiles.rec_profile", "Recommended settings", "الإعدادات الموصى بها"),
-    ("tiles.rec_apply", "Apply recommended ({})", "تطبيق الموصى به ({})"),
-    ("tiles.sel_apply", "Apply checked ({})", "تطبيق المحدَّد ({})"),
-    ("tiles.tw_hint", "Check the settings you want, then apply them.", "حدّد الإعدادات التي تريدها، ثم طبّقها."),
     ("tiles.n_chosen", "{} chosen", "المختار: {}"),
-    ("tiles.n_installed", "{} installed", "المثبّت: {}"),
-    ("tiles.n_applied", "{} applied", "المطبّق: {}"),
     ("tiles.recommended", "Recommended", "موصى به"),
     // the setting groups of the Tweaks page
     ("tgrp.performance", "Performance", "الأداء"),

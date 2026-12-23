@@ -358,3 +358,177 @@ levelbar.heat block.empty, levelbar.use block.empty { background: none; }
 .row-num { font-size: 15.5pt; font-weight: 500; font-feature-settings: "tnum"; }
 .row-word { color: var(--ink-2); font-size: 11.25pt; }
 
+
+/* ---------- shelves: tweaks, look, apps ---------- */
+pic { color: var(--ink); }
+.shelf-head { padding: 0 0 1rem 0; }
+.shelf-title { font-size: 2.5rem; font-weight: 600; line-height: 1.2; }
+.shelf-title:dir(rtl) { line-height: 1.3; }
+.wide .shelf-title, .widest .shelf-title { font-size: 2.8rem; }
+.small .shelf-title { font-size: 1.75rem; }
+.shelf-line { min-height: 2.2rem; }
+.shelf-sub { font-size: 1.06rem; color: var(--ink-2); margin: 0 1rem 0 0; }
+.shelf-sub:dir(rtl) { margin: 0 0 0 1rem; }
+.small .shelf-sub { font-size: .95rem; }
+.tabs { margin: .35rem -.35rem 0 -.35rem; }
+button.tab {
+  background: none; box-shadow: none; border-radius: .3rem .3rem 0 0; min-height: 2.1rem; padding: 0 .1rem; margin: 0 .65rem 0 .25rem;
+  border-bottom: 3px solid transparent; color: var(--ink-2); font-weight: 400; font-size: .97rem;
+}
+button.tab:hover { color: var(--ink); border-bottom-color: var(--in2); }
+button.tab:checked { color: var(--ink); font-weight: 600; border-bottom-color: var(--act); }
+.small button.tab { font-size: .9rem; margin: 0 .5rem 0 .2rem; min-height: 1.9rem; }
+.tab-n { font-size: .82rem; margin: 0 .4rem 0 .4rem; color: var(--ink-2); }
+.small .shelf-head { padding-bottom: .6rem; }
+
+shelf { padding: .2rem .2rem .5rem .2rem; margin: 0 -.2rem; }
+tile {
+  border-radius: .5rem; background: var(--tile-bg); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim);
+}
+tile.waits, tile.picked { box-shadow: 0 0 0 2px var(--act); }
+tile.found { box-shadow: 0 0 0 3px var(--need); }
+button.card-face { padding: 0; margin: 0; min-height: 0; min-width: 0; border: none; background: none; box-shadow: none; border-radius: .5rem .5rem 0 0; font-weight: 400; color: var(--ink); }
+button.card-face:hover { background-color: var(--subtle); }
+button.card-face:focus-visible { outline: 2.5px solid var(--acc); outline-offset: -3px; }
+.card-name { font-size: .94rem; font-weight: 600; padding: .45rem .75rem 0 .75rem; }
+.card-line { font-size: .88rem; color: var(--ink-2); padding: .1rem .75rem 0 .75rem; }
+.card-foot { padding: .1rem .75rem .5rem .75rem; min-height: 1.6rem; }
+.card-foot glyph { color: var(--act); margin: 0 .35rem 0 0; }
+.card-foot:dir(rtl) glyph { margin: 0 0 0 .35rem; }
+.card-foot glyph:last-child { margin: 0; }
+.card-word { font-size: .84rem; font-weight: 600; }
+.card-word.quiet { font-weight: 400; color: var(--ink-2); }
+.small .card-name { font-size: .84rem; padding: .35rem .55rem 0 .55rem; }
+.small .card-line { font-size: .8rem; padding: .1rem .55rem 0 .55rem; }
+.small .card-foot { padding: .1rem .55rem .4rem .55rem; }
+.small .card-word { font-size: .78rem; }
+
+tile.lies .card-name { font-size: 1.12rem; padding: .8rem 1.1rem 0 1.1rem; }
+tile.lies .card-line { font-size: .94rem; line-height: 1.45; padding: .25rem 1.1rem .5rem 1.1rem; }
+tile.lies .card-foot { padding: .5rem 1.1rem .55rem 1.1rem; border-top: 1px solid var(--in2); }
+.small tile.lies .card-name { font-size: 1rem; padding: .5rem .8rem 0 .8rem; }
+.small tile.lies .card-line { font-size: .84rem; padding: .15rem .8rem .3rem .8rem; }
+
+switch.sw {
+  min-width: 2.9rem; min-height: 1.55rem; padding: 0; border-radius: .4rem; background: var(--room0);
+  box-shadow: inset 0 3px 6px -2px var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
+}
+switch.sw > slider { min-width: 1.15rem; min-height: 1.15rem; margin: .2rem; border-radius: .25rem; background: linear-gradient(var(--ledge0), var(--ledge1)); box-shadow: 0 1px 2px var(--ledge-sh); }
+switch.sw:checked { background: var(--act); }
+switch.sw.waits { background: none; box-shadow: inset 0 0 0 2px var(--act); }
+switch.sw.waits > slider { box-shadow: 0 0 0 1.5px var(--act); }
+.small switch.sw { min-width: 2.5rem; min-height: 1.4rem; }
+.small switch.sw > slider { min-width: 1rem; min-height: 1rem; }
+
+/* what waits for the review: the one raised bar */
+.actionbar-bottom.waits {
+  margin: 0 1.75rem 1.1rem 1.75rem; padding: .55rem 1.2rem; border-radius: .5rem; min-height: 2.6rem;
+  background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+}
+.waits .step-counter { margin: 0; color: var(--ledge-ink2); font-size: .94rem; }
+.waits button.more-link { color: var(--ledge-ink); }
+.waits button.nav-button { background: #125763; color: #fffaf0; min-height: 2.3rem; }
+.waits button.nav-button:hover { background: #0e4853; }
+.waits button:focus-visible { outline-color: #125763; }
+
+/* (the frame of a chosen card lies outside of it: room for it where the shelf is cut off) */
+scrolledwindow.shelf-in { margin: 0 -.2rem; }
+scrolledwindow.shelf-in > viewport > shelf { margin: 0; }
+.look-court { padding: 0 .2rem; }
+
+/* the look */
+.card-sign { color: var(--act); margin: .5rem .6rem 0 0; }
+.card-sign:dir(rtl) { margin: .5rem 0 0 .6rem; }
+.small .card-sign { margin: .35rem .45rem 0 0; }
+.small .card-sign:dir(rtl) { margin: .35rem 0 0 .45rem; }
+tile.now { box-shadow: inset 0 0 0 1.5px var(--act), 0 1.5px 0 var(--rim); }
+tile.now.picked { box-shadow: 0 0 0 2px var(--act); }
+.tab-n.waiting { color: var(--act); font-weight: 700; }
+.look-court { margin: .2rem 1.6rem .4rem 0; }
+.look-court:dir(rtl) { margin: .2rem 0 .4rem 1.6rem; }
+.small .look-court { margin-right: 1rem; }
+.small .look-court:dir(rtl) { margin-right: 0; margin-left: 1rem; }
+.look-preview { border-radius: .6rem; }
+.look-said { min-height: 2.9rem; margin: .5rem 0 .3rem 0; font-size: .92rem; color: var(--ink-2); }
+.small .look-said { min-height: 2.5rem; font-size: .82rem; }
+.group-line { min-height: 1.9rem; }
+.group-line .room-h { margin: 0; }
+.group-note { color: var(--ink-2); font-size: .88rem; margin: 0 .8rem; }
+.ready button.more-link { font-size: .88rem; }
+
+/* apps */
+.app-pic { -gtk-icon-size: 3.1rem; min-width: 3.1rem; min-height: 3.1rem; font-size: 1.25rem; }
+.small .app-pic { -gtk-icon-size: 2.5rem; min-width: 2.5rem; min-height: 2.5rem; font-size: 1.05rem; }
+.app-row { border-bottom: 1px solid var(--in2); padding: .15rem 0; }
+.app-row.found { box-shadow: 0 0 0 2.5px var(--need); border-radius: .4rem; }
+button.app-face { padding: .3rem .4rem; margin: 0; border-radius: .4rem; min-height: 0; font-weight: 400; background: none; box-shadow: none; color: var(--ink); }
+button.app-face:hover { background: var(--subtle); }
+.app-words { margin: 0 .85rem; }
+.app-name { font-size: 1.05rem; font-weight: 600; }
+.app-line { font-size: .86rem; color: var(--ink-2); }
+.small .app-name { font-size: .95rem; }
+.small .app-line { font-size: .8rem; }
+button.ledge.app-add { min-width: 2.35rem; min-height: 2.35rem; padding: 0; margin: 0 .35rem; }
+button.ledge.app-add.on { background: var(--act); color: var(--act-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
+button.app-add glyph { margin: 0; }
+.app-here { color: var(--act); font-size: .9rem; font-weight: 600; margin: 0 .5rem; }
+.app-here glyph { margin: 0 .25rem; }
+button.more-link.on { color: var(--need); }
+button.more-apps { margin: .6rem 0; }
+.more-h { margin: 1.1rem .4rem .3rem .4rem; }
+button.ledge.door { padding: .4rem .9rem; font-weight: 400; min-height: 3rem; }
+.door image { -gtk-icon-size: 1.7rem; color: var(--ledge-ink2); }
+.door .need-title, .set .need-title { font-size: 1.02rem; color: var(--ledge-ink); }
+.door .need-sub, .set .need-sub { font-size: .86rem; color: var(--ledge-ink2); }
+.basket { margin: .6rem 1.75rem 1.75rem 0; }
+.basket:dir(rtl) { margin: .6rem 0 1.75rem 1.75rem; }
+.basket label.basket-h { font-size: 1.3rem; }
+.basket-sub { font-size: .92rem; color: var(--ink-2); margin: .1rem 0 .7rem 0; }
+.basket-row { border-bottom: 1px solid var(--in2); padding: .4rem 0; }
+.basket .app-pic { -gtk-icon-size: 2.1rem; min-width: 2.1rem; min-height: 2.1rem; font-size: .9rem; }
+.basket-name { font-weight: 600; font-size: 1rem; margin: 0 .8rem; }
+.basket-row .basket-note { margin: 0 .8rem; }
+.basket-note { font-size: .88rem; color: var(--ink-2); margin: .3rem 0; }
+.basket-part { margin: 1.1rem 0 .3rem 0; }
+.basket-check { font-size: .92rem; margin: .3rem .5rem; }
+button.basket-go { background: #125763; color: #fffaf0; min-height: 2.7rem; border-radius: .45rem; font-weight: 600; margin: .5rem 0 .2rem 0; box-shadow: 0 2px 0 var(--ledge-sh); }
+button.basket-go:hover { background: #0e4853; }
+button.ledge.set { padding: .7rem 1rem; margin: 0 0 .75rem 0; font-weight: 400; }
+shelf button.ledge.set { margin: 0; }
+.set-n { font-size: .86rem; font-weight: 600; margin: .25rem 0 0 0; }
+.about-names { margin: 0 1rem; }
+.about-names .about-title { margin: 0; }
+.about-names .basket-sub { margin: 0; }
+.about-text { margin: .9rem 0 .3rem 0; line-height: 1.45; }
+.about-facts { margin: .5rem 0 0 0; font-weight: 600; font-size: .92rem; }
+.about-care { margin: .4rem 0 0 0; color: var(--need); font-size: .92rem; }
+
+/* all shortcuts */
+.keys { padding: .8rem 1.3rem .9rem 1.3rem; }
+.keys-sub { color: var(--ink-2); font-size: .88rem; margin: 0 1rem; }
+.key-cols > *:not(:last-child) { margin: 0 2rem 0 0; }
+.key-cols:dir(rtl) > *:not(:last-child) { margin: 0 0 0 2rem; }
+.key-group { font-size: .88rem; font-weight: 600; color: var(--ink-2); margin: .2rem 0 .25rem 0; }
+.key-row { min-height: 1.9rem; border-top: 1px solid var(--in2); font-size: .94rem; }
+.key-row.none { border-top-color: transparent; }
+.caps { margin: 0 0 0 .6rem; }
+.key-row:dir(rtl) .caps { margin: 0 .6rem 0 0; }
+.cap {
+  min-width: 1.1rem; min-height: 1.4rem; padding: 0 .42rem; margin: 0 0 2px .25rem; border-radius: .3rem; font-size: .78rem; font-weight: 600;
+  background: linear-gradient(var(--ledge0), var(--ledge1)); color: #2b1d12; box-shadow: 0 2px 0 var(--ledge-sh), inset 0 1px 0 rgba(255,255,255,.4);
+}
+.small .keys { padding: .45rem 1rem .5rem 1rem; }
+.small .key-cols > *:not(:last-child) { margin: 0 1rem 0 0; }
+.small .key-cols:dir(rtl) > *:not(:last-child) { margin: 0 0 0 1rem; }
+.small .key-row { min-height: 1.55rem; font-size: .8rem; }
+.small .cap { min-width: .85rem; min-height: 1.25rem; padding: 0 .28rem; margin-left: .24rem; font-size: .68rem; }
+
+/* what there is to know about one thing */
+.about-it { padding: 1.3rem 1.5rem 1.2rem 1.5rem; }
+.about-pic { border-radius: .4rem; }
+.about-title { font-size: 1.5rem; font-weight: 600; margin: .8rem 0 0 0; }
+.about-rec { color: var(--act); font-weight: 600; font-size: .92rem; }
+.about-it .tw-details { margin-top: .5rem; }
+.about-end { margin-top: 1.1rem; }

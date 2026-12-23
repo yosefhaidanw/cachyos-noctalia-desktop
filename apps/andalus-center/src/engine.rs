@@ -189,6 +189,16 @@ fn disk_free() -> Option<(u64, u64)> {
     Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
 }
 
+/// What pacman would download for these packages and what they need, in bytes (it only reads the
+/// package lists; None: one of them is unknown there).
+pub fn download_size(pkgs: &[String]) -> Option<u64> {
+    let mut args = vec!["-Sp", "--print-format", "%s", "--"];
+    args.extend(pkgs.iter().map(String::as_str));
+    let out = output("pacman", &args, 20)?;
+    let v: Vec<u64> = out.lines().filter_map(|l| l.trim().parse().ok()).collect();
+    (!v.is_empty()).then(|| v.iter().sum())
+}
+
 pub fn gib(b: u64) -> f64 {
     b as f64 / 1024.0 / 1024.0 / 1024.0
 }

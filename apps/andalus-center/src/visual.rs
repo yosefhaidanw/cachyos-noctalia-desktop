@@ -3,19 +3,15 @@
 //! and the facts that matter before applying (a password, packages, no way back) as small marks.
 //! The long description, the notes and every risk stay one click away ("Details").
 //! Presentation only: what a tweak does and how its state is read are in andalus-core.
+use crate::pic::{Paint, Pic};
 use crate::preview::{self, rounded, Bar, Rgb, Style};
 use crate::widgets::label;
 use adw::prelude::*;
 use andalus_core::tweaks::Tweak;
-use gtk::gdk;
 
 pub fn load_css() {
     crate::theme::sheet(include_str!("look6.css"), 13);
 }
-
-/// The thumbnail's size.
-const TW: i32 = 104;
-const TH: i32 = 64;
 
 /// The one line under a tweak's name: `tws.<id>` in the UI language, else the first sentence of
 /// its description (a tweak added later still reads well).
@@ -77,81 +73,32 @@ pub fn icon_of(t: &Tweak) -> &'static str {
     }
 }
 
+/// The picture of a tweak, as large as its card.
+pub fn pic(t: &Tweak) -> Pic {
+    Pic::tweak(&t.id, picture(t), icon_of(t))
+}
+
 /// The thumbnail at the start of a tweak's row.
 pub fn thumb(t: &Tweak) -> gtk::Widget {
-    frame(picture(t).unwrap_or_else(|| {
-        let i = gtk::Image::from_icon_name(icon_of(t));
-        i.set_pixel_size(24);
-        i.upcast()
-    }))
+    frame(pic(t))
 }
 
 /// The picture of the CPU scheduler row (pages/system.rs), which is not a tweak: a processor
 /// handing work out to queues.
 pub fn scheduler_picture() -> gtk::Widget {
-    frame(mini(scheduler))
+    frame(scheduler_pic())
 }
 
-/// A picture on the thumbnail's tile.
-fn frame(w: gtk::Widget) -> gtk::Widget {
-    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    holder.add_css_class("tw-thumb");
-    holder.set_size_request(TW, TH);
-    holder.set_valign(gtk::Align::Start);
-    holder.set_overflow(gtk::Overflow::Hidden);
-    w.set_vexpand(true);
-    w.set_valign(gtk::Align::Center);
-    w.set_halign(gtk::Align::Center);
-    if w.has_css_class("tw-on-dark") {
-        holder.add_css_class("on-dark");
-    }
-    holder.append(&w);
-    // a picture of the desktop: never mirrored
-    holder.set_direction(gtk::TextDirection::Ltr);
-    holder.upcast()
+pub fn scheduler_pic() -> Pic {
+    Pic::paint(Box::new(scheduler))
 }
 
-/// A drawing at the thumbnail's size; `f` draws at 1/0.62 of it (the look previews' scale).
-fn mini(f: impl Fn(&gtk::cairo::Context, f64, f64) + 'static) -> gtk::Widget {
-    let d = gtk::DrawingArea::new();
-    d.set_content_width(TW);
-    d.set_content_height(TH);
-    d.set_draw_func(move |_, cr, w, h| {
-        let s = 0.62;
-        rounded(cr, 0.0, 0.0, w as f64, h as f64, 9.0);
-        cr.clip();
-        cr.scale(s, s);
-        f(cr, w as f64 / s, h as f64 / s);
-    });
-    d.upcast()
-}
-
-fn keycap(text: &str) -> gtk::Label {
-    let l = label(text, &["keycap"]);
-    l.set_direction(gtk::TextDirection::Ltr);
-    l
-}
-
-/// A row of key caps, "+" between them.
-fn keys(caps: &[&str]) -> gtk::Widget {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 3);
-    // a shortcut reads left to right in Arabic too: Alt + Tab
-    b.set_direction(gtk::TextDirection::Ltr);
-    for (i, k) in caps.iter().enumerate() {
-        if i > 0 {
-            b.append(&label("+", &["dim", "caption"]));
-        }
-        b.append(&keycap(k));
-    }
-    b.upcast()
-}
-
-/// A text sample in a font (the app's own font stands in when it is not installed).
-fn specimen(family: &str, text: &str, size: f64) -> gtk::Label {
-    let l = gtk::Label::new(Some(text));
-    l.set_attributes(Some(&preview::font_attrs(family, size)));
-    l.add_css_class("specimen");
-    l
+/// A picture as small as a row's.
+fn frame(p: Pic) -> gtk::Widget {
+    let p = p.sized(6.5, 4.0);
+    p.add_css_class("tw-thumb");
+    p.set_valign(gtk::Align::Start);
+    p.upcast()
 }
 
 fn desk_window(cr: &gtk::cairo::Context, w: f64, h: f64, pal: &[Rgb], bar: Bar, floating: bool) {
@@ -186,139 +133,92 @@ fn unified_buttons(cr: &gtk::cairo::Context, w: f64, h: f64) {
     }
 }
 
-/// The pictures: what the desktop looks like after the tweak, a gauge, a chart, keys.
-fn picture(t: &Tweak) -> Option<gtk::Widget> {
+/// The pictures: what the desktop looks like after the tweak, a gauge, a chart (the keyboard's are
+/// in pic.rs).
+fn picture(t: &Tweak) -> Option<Paint> {
     let win11 = || Bar { left: "M".into(), right: "IAX".into(), style: Style::Win11, margin: 7.0 };
     Some(match t.id.as_str() {
-        "performance-power" => mini(gauge),
-        "cachyos-services" => mini(priorities),
-        "scx-loader" => mini(cpu_cores),
-        "mangohud-config" => mini(overlay),
-        "gpu-control-lact" => mini(fan_curve),
+        "performance-power" => Box::new(gauge),
+        "cachyos-services" => Box::new(priorities),
+        "scx-loader" => Box::new(cpu_cores),
+        "mangohud-config" => Box::new(overlay),
+        "gpu-control-lact" => Box::new(fan_curve),
         "kde-look" => {
             let pal = palette("Darkly");
-            mini(move |cr, w, h| desk_window(cr, w, h, &pal, win11(), false))
+            Box::new(move |cr, w, h| desk_window(cr, w, h, &pal, win11(), false))
         }
         "andalus-desktop" | "kde-settings" => {
             let pal = palette("wallpaper");
-            mini(move |cr, w, h| desk_window(cr, w, h, &pal, win11(), true))
+            Box::new(move |cr, w, h| desk_window(cr, w, h, &pal, win11(), true))
         }
-        "noctalia-shell" => mini(shell_bar),
-        "kwin-effects" => mini(|cr, w, h| preview::paint_blur(cr, w, h, 2.5)),
-        "window-decoration" => mini(move |cr, w, h| {
+        "noctalia-shell" => Box::new(shell_bar),
+        "kwin-effects" => Box::new(|cr, w, h| preview::paint_blur(cr, w, h, 2.5)),
+        "window-decoration" => Box::new(move |cr, w, h| {
             let (win, view, ink) = preview::neutral();
             preview::draw_window(cr, &win11(), (12.0, 14.0, w - 24.0, h - 28.0), None, (win, view, ink));
         }),
         "desktop-dotfiles" => {
             let t = preview::TermLook::andalus();
-            mini(move |cr, w, h| preview::paint_terminal(cr, w, h, &t))
+            Box::new(move |cr, w, h| preview::paint_terminal(cr, w, h, &t))
         }
-        "gtk-apps-match" => mini(|cr, w, h| preview::gtk_window(cr, w, h, true)),
-        "unified-window-buttons" => mini(unified_buttons),
-        "andalus-wallpapers" => mini(frames),
-        "desktop-menu" => mini(|cr, w, h| context_menu(cr, w, h, false)),
-        "desktop-refresh" => mini(|cr, w, h| context_menu(cr, w, h, true)),
-        "ntsync" => mini(ntsync),
-        "gamemode-group" => mini(gamemode),
-        "launcher-cleanup" => mini(launcher),
-        "default-apps" => mini(default_app),
-        "andalus-desktop-app" => mini(studio_app),
-        "firewall-lan-sharing" => mini(firewall),
-        "bluetooth" => mini(bluetooth),
-        "drivers" => mini(graphics_card),
-        "hello-autostart-off" => mini(autostart_off),
-        "remove-orphans" => mini(orphans),
-        "brave-debloat" => mini(|cr, w, h| browser(cr, w, h, false)),
-        "brave-user" => mini(|cr, w, h| browser(cr, w, h, true)),
-        "icon-overrides" => mini(icon_swap),
-        "brand-app-icons" => mini(app_tiles),
-        "thunar-explorer" => mini(explorer),
-        "kde-desktop-basics" => {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            let term = gtk::DrawingArea::new();
-            term.set_content_width(46);
-            term.set_content_height(34);
-            term.set_valign(gtk::Align::Center);
-            term.set_draw_func(|_, cr, w, h| terminal_glyph(cr, w as f64, h as f64));
-            b.append(&term);
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 4);
-            v.append(&keycap("EN"));
-            v.append(&keycap("ع"));
-            b.append(&v);
-            b.upcast()
-        }
-        "kde-fonts" => {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            b.append(&specimen("Inter", "Aa", 20.0));
-            b.append(&specimen("JetBrainsMono Nerd Font", "{ }", 16.0));
-            b.upcast()
-        }
-        "arabic-font" => specimen("Noto Naskh Arabic", "أبجد", 20.0).upcast(),
-        "windows-shortcuts" => {
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
-            v.append(&keys(&["Win", "E"]));
-            v.append(&keys(&["Win", "D"]));
-            v.upcast()
-        }
-        "keyd-win-search" => keys(&["Win"]),
-        "shortcut-guard" => {
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
-            v.append(&keys(&["Alt", "Tab"]));
-            v.append(&keys(&["Win", "Tab"]));
-            v.upcast()
-        }
-        "alt-f4-power" => keys(&["Alt", "F4"]),
-        "numlock-on" => keys(&["Num"]),
+        "gtk-apps-match" => Box::new(|cr, w, h| preview::gtk_window(cr, w, h, true)),
+        "unified-window-buttons" => Box::new(unified_buttons),
+        "andalus-wallpapers" => Box::new(frames),
+        "desktop-menu" => Box::new(|cr, w, h| context_menu(cr, w, h, false)),
+        "desktop-refresh" => Box::new(|cr, w, h| context_menu(cr, w, h, true)),
+        "ntsync" => Box::new(ntsync),
+        "gamemode-group" => Box::new(gamemode),
+        "launcher-cleanup" => Box::new(launcher),
+        "default-apps" => Box::new(default_app),
+        "andalus-desktop-app" => Box::new(studio_app),
+        "firewall-lan-sharing" => Box::new(firewall),
+        "bluetooth" => Box::new(bluetooth),
+        "drivers" => Box::new(graphics_card),
+        "hello-autostart-off" => Box::new(autostart_off),
+        "remove-orphans" => Box::new(orphans),
+        "brave-debloat" => Box::new(|cr, w, h| browser(cr, w, h, false)),
+        "brave-user" => Box::new(|cr, w, h| browser(cr, w, h, true)),
+        "icon-overrides" => Box::new(icon_swap),
+        "brand-app-icons" => Box::new(app_tiles),
+        "thunar-explorer" => Box::new(explorer),
         // the dark variant's light icons, on dark
-        "win11-icons" => {
-            let w = win11_icons();
-            w.add_css_class("tw-on-dark");
-            w
-        }
+        "win11-icons" => win11_icons()?,
         _ => return None,
     })
 }
 
-/// Three Win11 icons: live when the theme is installed, else cut from its pre-rendered preview
+/// Three Win11 icons on dark, cut from the theme's pre-rendered preview
 /// (data/appearance/previews/icons: twelve 32 px icons 10 px apart, at 2×).
-fn win11_icons() -> gtk::Widget {
-    const THEME: &str = "Win11-dark";
-    let installed = crate::lookdata::icon_dirs().iter().any(|d| d.join(THEME).join("index.theme").is_file());
-    if installed {
-        let it = gtk::IconTheme::new();
-        it.set_theme_name(Some(THEME));
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        for (name, fb) in preview::ICONS.iter().take(3) {
-            let p = it.lookup_icon(name, fb, 24, 2, gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty());
-            let i = gtk::Image::from_paintable(Some(&p));
-            i.set_pixel_size(24);
-            b.append(&i);
+fn win11_icons() -> Option<Paint> {
+    let path = andalus_core::data::dir().join("appearance/previews").join(preview::asset_path("icons", "Win11-dark"));
+    let a = crate::lookdata::decode_webp(&std::fs::read(path).ok()?)?;
+    let (n, step) = (3usize, if a.alpha { 4usize } else { 3 });
+    // the first three icons: 3 × 84 − 20 px of the 2× image
+    let (iw, ih) = ((n * 84 - 20).min(a.width as usize), 64.min(a.height as usize));
+    let img = gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, iw as i32, ih as i32).ok();
+    let mut img = img?;
+    let stride = img.stride() as usize;
+    {
+        let mut d = img.data().ok()?;
+        for y in 0..ih {
+            for x in 0..iw {
+                let p = &a.pixels[(y * a.width as usize + x) * step..];
+                let al = if a.alpha { u32::from(p[3]) } else { 255 };
+                let c = |v: u8| u32::from(v) * al / 255;
+                d[y * stride + x * 4..][..4].copy_from_slice(&(al << 24 | c(p[0]) << 16 | c(p[1]) << 8 | c(p[2])).to_ne_bytes());
+            }
         }
-        return b.upcast();
     }
-    let path = andalus_core::data::dir().join("appearance/previews").join(preview::asset_path("icons", THEME));
-    let Some(a) = std::fs::read(path).ok().and_then(|b| crate::lookdata::decode_webp(&b)) else {
-        let i = gtk::Image::from_icon_name("studio-applications-graphics-symbolic");
-        i.set_pixel_size(24);
-        return i.upcast();
-    };
-    let tex = gdk::MemoryTexture::new(
-        a.width as i32,
-        a.height as i32,
-        if a.alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 },
-        &gtk::glib::Bytes::from(&a.pixels[..]),
-        (a.width * if a.alpha { 4 } else { 3 }) as usize,
-    );
-    // the first three icons: 3 × 84 − 20 px of the 2× image, shown at 1×
-    let snap = gtk::Snapshot::new();
-    let full = gtk::graphene::Rect::new(0.0, 0.0, a.width as f32 / 2.0, a.height as f32 / 2.0);
-    snap.push_clip(&gtk::graphene::Rect::new(0.0, 0.0, 116.0, 32.0));
-    snap.append_texture(&tex, &full);
-    snap.pop();
-    let Some(pt) = snap.to_paintable(Some(&gtk::graphene::Size::new(116.0, 32.0))) else { return gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast() };
-    let pic = gtk::Picture::for_paintable(&pt);
-    pic.set_can_shrink(false);
-    pic.upcast()
+    Some(Box::new(move |cr, w, h| {
+        cr.set_source_rgb(0.13, 0.15, 0.18);
+        let _ = cr.paint();
+        let k = (w * 0.78 / iw as f64).min(h * 0.5 / ih as f64);
+        cr.translate((w - iw as f64 * k) / 2.0, (h - ih as f64 * k) / 2.0);
+        cr.scale(k, k);
+        if cr.set_source_surface(&img, 0.0, 0.0).is_ok() {
+            let _ = cr.paint();
+        }
+    }))
 }
 
 fn ink() -> Rgb {
@@ -1197,23 +1097,6 @@ fn app_tiles(cr: &gtk::cairo::Context, w: f64, h: f64) {
             }
         }
     }
-}
-
-/// A terminal window with its prompt (the picture of Ghostty in "kde-desktop-basics").
-fn terminal_glyph(cr: &gtk::cairo::Context, w: f64, h: f64) {
-    rounded(cr, 0.5, 0.5, w - 1.0, h - 1.0, 6.0);
-    cr.set_source_rgb(0.13, 0.14, 0.16);
-    let _ = cr.fill();
-    cr.set_source_rgb(0.92, 0.92, 0.92);
-    cr.set_line_width(2.2);
-    cr.set_line_cap(gtk::cairo::LineCap::Round);
-    cr.set_line_join(gtk::cairo::LineJoin::Round);
-    cr.move_to(9.0, h / 2.0 - 6.0);
-    cr.line_to(15.0, h / 2.0);
-    cr.line_to(9.0, h / 2.0 + 6.0);
-    cr.move_to(19.0, h / 2.0 + 6.0);
-    cr.line_to(29.0, h / 2.0 + 6.0);
-    let _ = cr.stroke();
 }
 
 /// The processor and the queues it hands work to.

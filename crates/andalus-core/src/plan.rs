@@ -476,10 +476,15 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         }
     }
     // roles: the chosen app becomes the default for its job, and the other installed apps of that
-    // job are removed (replace_defaults) unless the profile keeps them
-    if profile.set_defaults || profile.replace_defaults {
+    // job are removed (replace_defaults) unless the profile keeps them. Without set_defaults only
+    // the roles the profile names an app for change their default
+    if profile.set_defaults || profile.replace_defaults || !profile.defaults.is_empty() {
         for s in crate::roles::role_sets(cat, sys, &selected, &profile.defaults) {
             let (Some(role), Some(def)) = (cat.role(&s.role), cat.app(&s.default)) else { continue };
+            let default = profile.set_defaults || profile.defaults.get(&s.role) == Some(&s.default);
+            if !default && !profile.replace_defaults {
+                continue;
+            }
             let mut kept = vec![];
             for o in &s.others {
                 let keep = profile.keep.contains(&o.id);
@@ -507,7 +512,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                 plan.kept.push(Kept { role: s.role.clone(), name: name.clone(), reason });
                 kept.push(name);
             }
-            if profile.set_defaults && role.default_app {
+            if default && role.default_app {
                 let p = &def.packages;
                 let action = Action::RoleDefault {
                     role: role.clone(),
@@ -1182,6 +1187,18 @@ packages = ["andalus-test-haruna"]
         let prof = Profile { replace_defaults: false, ..role_profile(&["termx"]) };
         let plan = build(&prof, &cat, &[], &s).unwrap();
         assert!(plan.remove.is_empty() && plan.defaults.len() == 1, "{plan}");
+    }
+
+    #[test]
+    fn only_the_named_roles_change_their_default() {
+        let cat = Catalog::parse(ROLE_CAT).unwrap();
+        let s = role_sys(&["andalus-test-konsole"]);
+        let mut prof = Profile { replace_defaults: false, set_defaults: false, ..role_profile(&["termx"]) };
+        let plan = build(&prof, &cat, &[], &s).unwrap();
+        assert!(plan.defaults.is_empty() && plan.kept.is_empty() && plan.remove.is_empty(), "{plan}");
+        prof.defaults.insert("terminal".into(), "termx".into());
+        let plan = build(&prof, &cat, &[], &s).unwrap();
+        assert!(plan.defaults.len() == 1 && plan.remove.is_empty(), "{plan}");
     }
 
     #[test]

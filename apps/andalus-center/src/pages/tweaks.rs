@@ -1,35 +1,33 @@
-//! Control center, Tweaks: every system and desktop setting Andalus knows (the look options have
-//! their own page), as tiles of a few groups (Performance, Gaming, Security & network, …). A
-//! group opens its settings, each with one plain sentence, its state here and a "Recommended"
-//! badge (the Andalus reference PC's settings); the user checks what they want and applies it, or
-//! takes the group's recommended ones, always through the Review page. Like winutil's Tweaks tab
-//! (a recommended set, check boxes, one Run button) and CachyOS Hello's grouped toggles.
-use super::tweakrow::{self, Selection};
+//! Tweaks: every system and desktop setting Andalus knows (the look options have their own page).
+//! The heading says how many of the open group are on; under it the groups as tabs, and a card for
+//! every setting: a picture of what it gives, its name, whether it is on, and a switch. A switch
+//! only chooses: the raised bar then says how many changes wait, and nothing happens before the
+//! review. A card opens what there is to know. A small group has room to say it on the card.
+use super::home::{heading, room, short};
+use super::tweakrow;
 use crate::engine::{Ctx, TState};
+use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
+use crate::shelf::{self, Card, Head, Shelf};
 use crate::studio::Studio;
-use crate::tiles::{self, Tile};
+use crate::theme::{self, Width};
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::profile::Profile;
 use andalus_core::tweaks::Tweak;
+use gtk::glib;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
-/// The groups in tile order: (id, icon).
-const GROUPS: &[(&str, &str)] = &[
-    ("performance", "power-profile-performance"),
-    ("gaming", "input-gaming"),
-    ("security", "security-high"),
-    ("hardware", "cpu"),
-    ("desktop", "preferences-desktop-appearance"),
-    ("input", "input-keyboard"),
-    ("browser", "web-browser"),
-    ("maintenance", "edit-clear-all"),
-];
+/// The groups, the ones that matter most first (the home page recommends in this order).
+const GROUPS: [&str; 8] = ["performance", "gaming", "security", "hardware", "desktop", "input", "browser", "maintenance"];
+/// The same groups as tabs: what one looks for most, first.
+const TABS: [&str; 8] = ["input", "desktop", "performance", "gaming", "security", "hardware", "browser", "maintenance"];
 
-/// The tile a tweak belongs to: its data category, except that drivers and devices share
+/// Up to so many cards say what they do, instead of leaving the page empty.
+const FEW: usize = 4;
+
+/// The tab a tweak belongs to: its data category, except that drivers and devices share
 /// "Hardware & drivers" and the keyboard settings leave the long desktop list.
 fn group_of(t: &Tweak) -> &str {
     match (t.id.as_str(), t.category.as_str()) {
@@ -39,66 +37,19 @@ fn group_of(t: &Tweak) -> &str {
     }
 }
 
-fn group_text(g: &str) -> (String, String) {
-    let t = crate::i18n::try_tr(&format!("tgrp.{g}")).map(str::to_string);
-    let d = crate::i18n::try_tr(&format!("tgrp.{g}.d")).map(str::to_string);
-    let (st, sd) = tweakrow::section_text(g);
-    (t.unwrap_or(st), d.unwrap_or(sd))
+fn group_name(g: &str) -> String {
+    crate::i18n::try_tr(&format!("tgrp.{g}")).map(str::to_string).unwrap_or_else(|| tweakrow::section_text(g).0)
 }
 
-/// Something still to do here: not applied, and possible on this PC now. A tweak waiting for an
-/// app (`when_installed`, e.g. Brave's settings without Brave) is skipped by the plan, so it is
-/// not offered as "recommended, not applied" again and again.
-fn open_here(ctx: &Ctx, id: &str) -> bool {
-    !matches!(ctx.state(id), TState::Applied | TState::Unavailable(_) | TState::NotApplicable(_))
-}
-
-struct Ui {
-    groups: Vec<(String, Vec<String>)>,
-    tiles: Vec<Tile>,
-    grid: gtk::FlowBox,
-    top: gtk::Box,
-    crumb: gtk::Box,
-    crumb_title: gtk::Label,
-    crumb_desc: gtk::Label,
-    back: gtk::Button,
-    /// the opened group's actions and list
-    actions: gtk::Box,
-    hint: gtk::Label,
-    rec_btn: gtk::Button,
-    sel_btn: gtk::Button,
-    list_box: gtk::Box,
-    open: Cell<Option<usize>>,
-    sel: Selection,
-    /// the page's title and sentence: hidden while a group is open (the group's own title is
-    /// the heading then, and the first setting moves up)
-    intro: Option<gtk::Widget>,
-    /// the recommended settings "Apply recommended" really changes here (None: still checking)
-    todo: RefCell<Option<BTreeSet<String>>>,
-}
-
-/// What "Apply recommended" does on this PC, read from the plan it makes: the settings it changes
-/// (`todo`, in the candidates' order) and the ones that cannot be done here, with why. Already
-/// in place, covered by another setting or unverifiable-but-fine: neither (never "not applied").
-pub(crate) struct RecState {
-    pub todo: Vec<String>,
-    pub not_here: Vec<(String, andalus_core::l10n::Text)>,
-}
-
-pub(crate) fn rec_state(plan: &andalus_core::plan::Plan, candidates: &[String]) -> RecState {
-    let todo = candidates.iter().filter(|id| plan.tweaks.iter().any(|tc| &tc.id == *id)).cloned().collect();
-    let mut not_here: Vec<(String, andalus_core::l10n::Text)> = vec![];
-    for (id, why) in &plan.tweaks_skipped {
-        if candidates.contains(id) && !not_here.iter().any(|(x, _)| x == id) && !plan.tweaks.iter().any(|tc| &tc.id == id) {
-            not_here.push((id.clone(), why.clone()));
-        }
-    }
-    RecState { todo, not_here }
+/// The recommended settings the plan would really change here, in the candidates' order. Already in
+/// place, covered by another setting, or not possible on this PC: not among them.
+fn left_of(plan: &andalus_core::plan::Plan, candidates: &[String]) -> Vec<String> {
+    candidates.iter().filter(|id| plan.tweaks.iter().any(|tc| &tc.id == *id)).cloned().collect()
 }
 
 /// The recommended settings that are not on yet and could be, the groups in the tiles' order.
 fn candidates(ctx: &Ctx) -> Vec<String> {
-    let at = |t: &Tweak| GROUPS.iter().position(|(g, _)| *g == group_of(t)).unwrap_or(GROUPS.len());
+    let at = |t: &Tweak| GROUPS.iter().position(|g| *g == group_of(t)).unwrap_or(GROUPS.len());
     let mut v: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t) && ctx.andalus_tweaks.contains(&t.id) && !matches!(ctx.state(&t.id), TState::Applied | TState::NotApplicable(_))).collect();
     v.sort_by_key(|t| at(t));
     v.into_iter().map(|t| t.id.clone()).collect()
@@ -112,256 +63,478 @@ pub(crate) async fn recommended_left(ctx: &Rc<Ctx>) -> Vec<String> {
     }
     let p = Profile { name: "Tweaks".into(), tweaks: c.clone(), ..Default::default() };
     match crate::engine::plan(ctx, p).await {
-        Ok(plan) => rec_state(&plan, &c).todo,
+        Ok(plan) => left_of(&plan, &c),
         Err(_) => vec![],
     }
 }
 
-/// The summary card's lines: which recommended settings are left (by name), and which cannot be
-/// done on this PC (by name, with why, in a tooltip).
-fn summary(ctx: &Ctx, b: &gtk::Box, rs: &RecState) {
-    let name = |id: &str| ctx.tweak(id).map(|t| t.name_in(crate::i18n::lang()).to_string()).unwrap_or_else(|| id.to_string());
-    if rs.todo.is_empty() {
-        b.append(&label(tr("tiles.rec_done"), &["tweak-desc"]));
+/// Settings that are done once and then are not "running".
+fn once(t: &Tweak) -> bool {
+    matches!(t.id.as_str(), "remove-orphans" | "launcher-cleanup" | "default-apps" | "drivers" | "hello-autostart-off")
+}
+
+/// How a setting stands here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stand {
+    On,
+    Off,
+    /// chosen, not reviewed yet
+    Waits,
+    /// only the review can tell
+    Unsure,
+    /// this PC cannot have it (now)
+    Never,
+}
+
+fn stand(st: &Studio, ctx: &Ctx, id: &str) -> Stand {
+    match ctx.state(id) {
+        TState::Applied => Stand::On,
+        TState::Unavailable(_) | TState::NotApplicable(_) => Stand::Never,
+        _ if st.waiting.borrow().tweaks.contains(id) => Stand::Waits,
+        TState::Unknown(_) => Stand::Unsure,
+        TState::Needed(_) => Stand::Off,
+    }
+}
+
+/// "14 of 22 are on, one waits for your review."
+fn sentence(on: usize, of: usize, waits: usize) -> String {
+    let first = match on {
+        0 => tr("tk.none_on").to_string(),
+        n if n == of => tr("tk.all_on").to_string(),
+        _ => trf("tk.n_on", &[&on, &of]),
+    };
+    if waits == 0 { trf("tk.sentence", &[&first]) } else { trf("tk.sentence_w", &[&first, &trn("tk.wait", waits, &[])]) }
+}
+
+/// A card's foot: the state in a word, and the switch.
+struct Foot {
+    id: String,
+    once: bool,
+    card: Card,
+    word: gtk::Label,
+    clock: Glyph,
+    switch: gtk::Switch,
+    /// the page moves the switch, not the user
+    quiet: Rc<Cell<bool>>,
+}
+
+impl Foot {
+    fn show(&self, st: &Studio, ctx: &Ctx) {
+        let s = stand(st, ctx, &self.id);
+        self.word.set_label(&match (s, ctx.state(&self.id)) {
+            (Stand::On, _) => tr(if self.once { "tk.done" } else { "tk.on" }).to_string(),
+            (Stand::Off, _) => tr(if self.once { "tk.not_done" } else { "tk.off" }).to_string(),
+            (Stand::Waits, _) => tr("wait.word").into(),
+            (Stand::Unsure, _) => tr("tk.unsure").into(),
+            (Stand::Never, TState::NotApplicable(p)) => trf("tw.needs", &[&widgets::ltr(&p.join(", "))]),
+            (Stand::Never, _) => tr("tk.not_here").into(),
+        });
+        self.word.set_tooltip_text(Some(&self.word.text()));
+        self.clock.set_visible(s == Stand::Waits);
+        self.quiet.set(true);
+        self.switch.set_active(matches!(s, Stand::On | Stand::Waits));
+        self.quiet.set(false);
+        self.switch.set_visible(s != Stand::Never);
+        self.card.mark("waits", s == Stand::Waits);
+        for (c, on) in [("quiet", matches!(s, Stand::Off | Stand::Unsure | Stand::Never)), ("waits", s == Stand::Waits)] {
+            if on { self.word.add_css_class(c) } else { self.word.remove_css_class(c) }
+            if on { self.switch.add_css_class(c) } else { self.switch.remove_css_class(c) }
+        }
+    }
+}
+
+struct Ui {
+    st: std::rc::Weak<Studio>,
+    ctx: Rc<Ctx>,
+    /// the tabs with their tweaks
+    groups: Vec<(String, Vec<String>)>,
+    head: Rc<Head>,
+    shelf: Shelf,
+    open: Cell<usize>,
+    feet: RefCell<Vec<Rc<Foot>>>,
+    /// the recommended settings the plan would really change here (none: still being checked)
+    todo: RefCell<Option<Vec<String>>>,
+}
+
+impl Ui {
+    /// Choose a setting or take it back; it is only carried out by the review.
+    fn wait(&self, id: &str, on: bool) {
+        let Some(st) = self.st.upgrade() else { return };
+        if on {
+            st.waiting.borrow_mut().tweaks.insert(id.to_string());
+        } else {
+            st.waiting.borrow_mut().tweaks.remove(id);
+        }
+        self.sync();
+    }
+
+    /// The recommended ones of the open tab that could be chosen now.
+    fn recommended(&self, st: &Studio) -> Vec<String> {
+        let todo = self.todo.borrow();
+        let Some(todo) = todo.as_ref() else { return vec![] };
+        let ids = &self.groups[self.open.get()].1;
+        ids.iter().filter(|id| todo.contains(id) && matches!(stand(st, &self.ctx, id), Stand::Off | Stand::Unsure)).cloned().collect()
+    }
+
+    /// Say again what is on and what waits.
+    fn sync(&self) {
+        let Some(st) = self.st.upgrade() else { return };
+        for f in self.feet.borrow().iter() {
+            f.show(&st, &self.ctx);
+        }
+        let (g, ids) = &self.groups[self.open.get()];
+        let count = |s: Stand| ids.iter().filter(|id| stand(&st, &self.ctx, id) == s).count();
+        self.head.say(&group_name(g), &sentence(count(Stand::On), ids.len() - count(Stand::Never), count(Stand::Waits)));
+        let rec = self.recommended(&st).len();
+        self.head.set_link((rec > 0).then(|| trf("tk.pick_rec", &[&rec])).as_deref());
+        st.show_waiting();
+    }
+}
+
+/// The switch of a setting that is on: back to how it was, as far as that is known.
+fn turn_off(st: &Rc<Studio>, id: &str) {
+    let (w, id) = (Rc::downgrade(st), id.to_string());
+    st.spawn(async move {
+        let run = crate::engine::bg(move || crate::lookdata::tweak_run(&id)).await;
+        let Some(st) = w.upgrade() else { return };
+        match run {
+            Some(r) if r.alone => super::center::confirm_undo(&st, r.run),
+            r => {
+                let mixed = r.is_some();
+                let d = adw::AlertDialog::new(Some(tr(if mixed { "tk.off_mixed" } else { "tk.off_foreign" })), Some(tr(if mixed { "tk.off_mixed_d" } else { "tk.off_foreign_d" })));
+                d.add_response("close", tr("common.close"));
+                if mixed {
+                    d.add_response("history", tr("tk.history"));
+                    d.set_response_appearance("history", adw::ResponseAppearance::Suggested);
+                }
+                d.set_close_response("close");
+                let w = Rc::downgrade(&st);
+                d.connect_response(Some("history"), move |_, _| {
+                    if let Some(st) = w.upgrade() {
+                        st.go("history");
+                    }
+                });
+                d.present(Some(&st.win));
+            }
+        }
+    });
+}
+
+/// Everything there is to know about a setting, and its switch in words.
+fn details(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) {
+    let d = adw::Dialog::new();
+    d.set_content_width(theme::rem(34.0));
+    d.set_title(&t.name_in(crate::i18n::lang()));
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    b.add_css_class("about-it");
+    let pic = crate::visual::pic(t).sized(30.0, 13.5);
+    pic.add_css_class("about-pic");
+    b.append(&pic);
+    let title = label(&t.name_in(crate::i18n::lang()), &["about-title"]);
+    title.set_accessible_role(gtk::AccessibleRole::Heading);
+    b.append(&title);
+    let s = stand(st, &ui.ctx, &t.id);
+    if ui.ctx.andalus_tweaks.contains(&t.id) && s != Stand::On {
+        b.append(&label(tr("tiles.recommended"), &["about-rec"]));
+    }
+    b.append(&tweakrow::about(&ui.ctx, t));
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    line.add_css_class("about-end");
+    line.set_halign(gtk::Align::End);
+    let close = gtk::Button::with_label(tr("common.close"));
+    close.add_css_class("flat");
+    close.add_css_class("more-link");
+    let d2 = d.downgrade();
+    close.connect_clicked(move |_| {
+        if let Some(d) = d2.upgrade() {
+            d.close();
+        }
+    });
+    line.append(&close);
+    if s != Stand::Never {
+        let go = gtk::Button::with_label(tr(match s {
+            Stand::On => "tk.undo",
+            Stand::Waits => "tk.unchoose",
+            _ => "tk.choose",
+        }));
+        go.add_css_class("ledge");
+        let (u, w, d2, id) = (Rc::downgrade(ui), Rc::downgrade(st), d.downgrade(), t.id.clone());
+        go.connect_clicked(move |_| {
+            if let Some(d) = d2.upgrade() {
+                d.close();
+            }
+            let (Some(u), Some(st)) = (u.upgrade(), w.upgrade()) else { return };
+            if s == Stand::On { turn_off(&st, &id) } else { u.wait(&id, s != Stand::Waits) }
+        });
+        line.append(&go);
+        d.set_default_widget(Some(&go));
+        d.set_focus(Some(&go));
+    }
+    b.append(&line);
+    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build();
+    d.set_child(Some(&sc));
+    d.present(Some(&st.win));
+}
+
+fn foot(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) -> (gtk::Box, impl FnOnce(&Card) -> Rc<Foot>) {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("card-foot");
+    let clock = Glyph::new("clock", 17);
+    let word = short("", "card-word");
+    word.set_hexpand(true);
+    let sw = gtk::Switch::new();
+    sw.add_css_class("sw");
+    sw.set_valign(gtk::Align::Center);
+    sw.update_property(&[gtk::accessible::Property::Label(&t.name_in(crate::i18n::lang()))]);
+    b.append(&clock);
+    b.append(&word);
+    b.append(&sw);
+    let quiet = Rc::new(Cell::new(false));
+    let (u, w, q, id) = (Rc::downgrade(ui), Rc::downgrade(st), quiet.clone(), t.id.clone());
+    sw.connect_state_set(move |_, on| {
+        if q.get() {
+            return glib::Propagation::Proceed;
+        }
+        let (Some(u), Some(st)) = (u.upgrade(), w.upgrade()) else { return glib::Propagation::Stop };
+        if stand(&st, &u.ctx, &id) == Stand::On {
+            // it stays on until the undo is done
+            turn_off(&st, &id);
+        } else {
+            let id = id.clone();
+            let u = Rc::downgrade(&u);
+            glib::idle_add_local_once(move || {
+                if let Some(u) = u.upgrade() {
+                    u.wait(&id, on);
+                }
+            });
+            return glib::Propagation::Stop;
+        }
+        let u = Rc::downgrade(&u);
+        glib::idle_add_local_once(move || {
+            if let Some(u) = u.upgrade() {
+                u.sync();
+            }
+        });
+        glib::Propagation::Stop
+    });
+    let (id, once) = (t.id.clone(), once(t));
+    (b, move |card: &Card| Rc::new(Foot { id, once, card: card.clone(), word, clock, switch: sw, quiet }))
+}
+
+/// The CPU scheduler, which has a tool of its own instead of a switch.
+fn scheduler(st: &Rc<Studio>) -> Option<Card> {
+    let sub = super::system::scheduler_state()?;
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("card-foot");
+    let w = short(tr("tk.sched_open"), "card-word");
+    w.set_hexpand(true);
+    b.append(&w);
+    b.append(&Glyph::new("ext", 17));
+    let face = gtk::Button::new();
+    let c = Card::beside(&face, &crate::visual::scheduler_pic(), tr("sys.sched"), Some(b.upcast_ref()), move |_| sub.clone());
+    let w = Rc::downgrade(st);
+    face.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            widgets::launch(&st, "cachyos-kernel-manager");
+        }
+    });
+    Some(c)
+}
+
+/// Every shortcut the setup makes, by what it is for (docs/02-desktop-spec.md, section 8).
+const KEYS: [(&str, &[(&str, &str)]); 4] = [
+    ("key.g_windows", &[("Alt Tab", "key.switch"), ("Win Tab", "key.overview"), ("Alt F4", "key.close"), ("Win D", "key.desktop"), ("Win ↑ ↓", "key.max"), ("Win ← →", "key.half")]),
+    ("key.g_panels", &[("Win S", "key.search"), ("Win A", "key.control"), ("Win N", "key.notes"), ("Win V", "key.clip"), ("Win X", "key.power"), ("Win R", "key.run")]),
+    ("key.g_apps", &[("Win E", "key.files"), ("Ctrl Shift Esc", "key.monitor"), ("Print", "key.shot"), ("Win Shift S", "key.part"), ("Win Space", "key.lang"), ("Alt Shift", "key.lang2")]),
+    ("key.g_studio", &[("Win Alt W", "key.wall"), ("Win Alt L", "key.layouts"), ("Win Alt B", "key.bars"), ("Win Alt E", "key.widgets")]),
+];
+/// The rows of the longest column, and how much higher than its least a row would like to be (rem).
+const KEY_ROWS: f64 = 6.0;
+const KEY_MORE: f64 = 1.05;
+
+/// The room with all of them, a column for each kind.
+fn all_keys(ctx: &Ctx) -> gtk::Box {
+    let r = room();
+    r.add_css_class("keys");
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let h = heading(tr("tk.keys"));
+    line.append(&h);
+    let works = ctx.state("windows-shortcuts") == TState::Applied;
+    let name = ctx.tweak("windows-shortcuts").map(|t| t.name_in(crate::i18n::lang()).to_string()).unwrap_or_default();
+    let s = short(&if works { tr("tk.keys_on").to_string() } else { trf("tk.keys_off", &[&name]) }, "keys-sub");
+    s.set_hexpand(true);
+    line.append(&s);
+    r.append(&line);
+    let cols = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    // (each as wide as its words, what is left shared)
+    cols.set_vexpand(true);
+    cols.add_css_class("key-cols");
+    for (g, keys) in KEYS {
+        let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        c.set_hexpand(true);
+        c.append(&short(tr(g), "key-group"));
+        // every column has the same rows, so that they lie side by side
+        let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        rows.set_homogeneous(true);
+        rows.set_vexpand(true);
+        for i in 0..KEY_ROWS as usize {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            row.add_css_class("key-row");
+            if let Some((caps, what)) = keys.get(i) {
+                let w = short(tr(what), "key-what");
+                w.set_hexpand(true);
+                row.append(&w);
+                let k = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                // a shortcut reads left to right in Arabic too
+                k.set_direction(gtk::TextDirection::Ltr);
+                k.add_css_class("caps");
+                k.set_valign(gtk::Align::Center);
+                for cap in caps.split(' ') {
+                    let l = gtk::Label::new(Some(cap));
+                    l.add_css_class("cap");
+                    k.append(&l);
+                }
+                row.append(&k);
+            } else {
+                row.add_css_class("none");
+            }
+            rows.append(&row);
+        }
+        c.append(&rows);
+        cols.append(&c);
+    }
+    r.append(&cols);
+    r
+}
+
+/// Open a tab. The cards of a small group also say what the setting does.
+fn open_card(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
+    ui.open.set(i);
+    ui.shelf.clear();
+    ui.feet.borrow_mut().clear();
+    let (g, ids) = &ui.groups[i];
+    st.waiting.borrow_mut().tweaks_tab = Some(g.clone());
+    let few = ids.len() <= FEW;
+    let mut feet = vec![];
+    for t in ids.iter().filter_map(|id| ui.ctx.tweak(id)) {
+        let (b, done) = foot(ui, st, t);
+        let face = gtk::Button::new();
+        let pic = crate::visual::pic(t);
+        let c = if few {
+            // the whole description, in a small window the one line
+            let (all, one) = (t.description_in(crate::i18n::lang()).to_string(), crate::visual::short(t));
+            Card::beside(&face, &pic, &t.name_in(crate::i18n::lang()), Some(b.upcast_ref()), move |w| if w == Width::Small { one.clone() } else { all.clone() })
+        } else {
+            Card::new(&face, &pic, &t.name_in(crate::i18n::lang()), Some(b.upcast_ref()))
+        };
+        c.set_widget_name(&t.id);
+        let (u, w, id) = (Rc::downgrade(ui), Rc::downgrade(st), t.id.clone());
+        face.connect_clicked(move |_| {
+            let (Some(u), Some(st)) = (u.upgrade(), w.upgrade()) else { return };
+            if let Some(t) = u.ctx.tweak(&id) {
+                details(&u, &st, t);
+            }
+        });
+        ui.shelf.put(&c);
+        feet.push(done(&c));
+    }
+    if g == "performance" {
+        if let Some(c) = scheduler(st) {
+            ui.shelf.put(&c);
+        }
+    }
+    ui.feet.replace(feet);
+    if g == "input" {
+        ui.shelf.set_columns(17.0, 8.6, Some(ids.len()));
+        ui.shelf.put_below(&all_keys(&ui.ctx), KEY_ROWS * KEY_MORE);
+    } else if few {
+        ui.shelf.set_columns(34.0, 22.0, None);
     } else {
-        b.append(&label(&trn("tiles.rec_left", rs.todo.len(), &[]), &["tweak-desc"]));
-        let names: Vec<String> = rs.todo.iter().map(|id| name(id)).collect();
-        b.append(&widgets::chips(&names, "names"));
+        ui.shelf.set_columns(15.0, 8.6, None);
     }
-    if !rs.not_here.is_empty() {
-        let names: Vec<String> = rs.not_here.iter().map(|(id, _)| name(id)).collect();
-        let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
-        let l = label(&trf("p6.rec_not_here", &[&names.join(sep)]), &["tweak-desc", "dim-label"]);
-        let why: Vec<String> = rs.not_here.iter().map(|(id, why)| format!("{}: {}", name(id), crate::i18n::tx(why))).collect();
-        l.set_tooltip_text(Some(&why.join("\n")));
-        b.append(&l);
-    }
+    ui.sync();
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("ctw.title"), tr("tiles.tw_sub"));
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let at = st.take_at();
-    st.fill_when_ready(&body, move |st, ctx, body| {
+    st.fill_when_ready(&holder, move |st, ctx, holder| {
         let all: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t)).collect();
-        let rec: BTreeSet<String> = ctx.andalus_tweaks.iter().cloned().collect();
-        // the groups that have tweaks, in tile order (unknown categories at the end)
-        let mut ids: Vec<String> = GROUPS.iter().map(|(g, _)| g.to_string()).collect();
+        st.waiting_from_env(ctx);
+        // what was carried out meanwhile waits no longer
+        st.waiting.borrow_mut().tweaks.retain(|id| !matches!(ctx.state(id), TState::Applied | TState::Unavailable(_) | TState::NotApplicable(_)));
+        // the tabs that have tweaks (unknown categories at the end)
+        let mut names: Vec<String> = TABS.iter().map(|g| g.to_string()).collect();
         for t in &all {
-            let g = group_of(t).to_string();
-            if !ids.contains(&g) {
-                ids.push(g);
+            if !names.iter().any(|g| g == group_of(t)) {
+                names.push(group_of(t).to_string());
             }
         }
-        let groups: Vec<(String, Vec<String>)> = ids
+        let groups: Vec<(String, Vec<String>)> = names
             .into_iter()
             .map(|g| {
-                let ts = all.iter().filter(|t| group_of(t) == g).map(|t| t.id.clone()).collect::<Vec<_>>();
-                (g, ts)
+                let ids = all.iter().filter(|t| group_of(t) == g).map(|t| t.id.clone()).collect::<Vec<_>>();
+                (g, ids)
             })
-            .filter(|(_, ts)| !ts.is_empty())
+            .filter(|(_, ids)| !ids.is_empty())
             .collect();
-
-        // the whole recommended set, like winutil's "Standard" preset. What is left to do comes
-        // from the plan "Apply recommended" makes (checked on a worker thread), so the count, the
-        // names and what the button applies always agree, and what cannot be done on this PC is
-        // never counted as "not applied"
-        let top = gtk::Box::new(gtk::Orientation::Vertical, 16);
-        let usable = all.iter().filter(|t| !matches!(ctx.state(&t.id), TState::Unavailable(_) | TState::NotApplicable(_))).count();
-        let done = all.iter().filter(|t| ctx.state(&t.id) == TState::Applied).count();
-        let candidates = candidates(ctx);
-        let card = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-        card.add_css_class("card");
-        card.add_css_class("inset");
-        card.add_css_class("tw-summary");
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        v.set_hexpand(true);
-        v.append(&label(&trf("tiles.tw_state", &[&done, &usable]), &["tweak-title"]));
-        let detail = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        v.append(&detail);
-        card.append(&v);
-        let rec_all = widgets::pill_button(tr("tiles.rec_all"), false);
-        rec_all.set_valign(gtk::Align::Center);
-        rec_all.set_visible(false);
-        card.append(&rec_all);
-        top.append(&card);
-        body.append(&top);
-        let todo_ids: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(vec![]));
-        let (w, ids) = (Rc::downgrade(st), todo_ids.clone());
-        rec_all.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                let ids = ids.borrow().clone();
-                if !ids.is_empty() {
-                    review(&st, ids, tr("tiles.rec_profile"));
-                }
-            }
-        });
-
-        let grid = tiles::grid();
-        grid.update_property(&[gtk::accessible::Property::Label(tr("tiles.tw_grid"))]);
-        let mut tl = vec![];
-        for (g, ids) in &groups {
-            let icon = GROUPS.iter().find(|(x, _)| x == g).map(|(_, i)| *i).unwrap_or("preferences-system");
-            let (name, desc) = group_text(g);
-            // like the Apps tiles: icon, name, one meta line; the description is in the tooltip
-            // and under the opened group's title
-            let tile = Tile::new(&format!("studio-{icon}-symbolic"), &name, "");
-            if !desc.is_empty() {
-                tile.child.set_tooltip_text(Some(&desc));
-            }
-            let applied = ids.iter().filter(|id| ctx.state(id) == TState::Applied).count();
-            tile.set_sub(&trf("p6.n_of_applied", &[&applied, &ids.len()]));
-            grid.append(&tile.child);
-            tl.push(tile);
+        if groups.is_empty() {
+            return;
         }
-        tiles::settle(&grid);
-        body.append(&grid);
-
-        let (crumb, back, crumb_title, crumb_desc) = tiles::crumb(tr("tiles.all_tweaks"));
-        crumb.set_visible(false);
-        body.append(&crumb);
-        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        actions.add_css_class("cat-actions");
-        let hint = label(tr("tiles.tw_hint"), &["page-note"]);
-        hint.set_hexpand(true);
-        actions.append(&hint);
-        let rec_btn = widgets::pill_button("", false);
-        rec_btn.set_valign(gtk::Align::Center);
-        let sel_btn = widgets::pill_button("", true);
-        sel_btn.set_valign(gtk::Align::Center);
-        actions.append(&rec_btn);
-        actions.append(&sel_btn);
-        actions.set_visible(false);
-        body.append(&actions);
-        let list_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        body.append(&list_box);
-
-        let r2 = rec.clone();
-        let sel = Selection { set: Rc::new(RefCell::new(BTreeSet::new())), recommended: Rc::new(move |id: &str| r2.contains(id)) };
-        let ui = Rc::new(Ui { groups, tiles: tl, grid, top, crumb, crumb_title, crumb_desc, back, actions, hint, rec_btn, sel_btn, list_box, open: Cell::new(None), sel, intro: body.first_child(), todo: RefCell::new(None) });
-        if candidates.is_empty() {
-            *ui.todo.borrow_mut() = Some(BTreeSet::new());
-            detail.append(&label(tr("tiles.rec_done"), &["tweak-desc"]));
-        } else {
-            let checking = label(tr("p6.rec_checking"), &["tweak-desc", "dim-label"]);
-            detail.append(&checking);
-            let (c, u) = (ctx.clone(), Rc::downgrade(&ui));
-            st.spawn(async move {
-                let p = Profile { name: "Tweaks".into(), tweaks: candidates.clone(), ..Default::default() };
-                let plan = crate::engine::plan(&c, p).await;
-                let Some(u) = u.upgrade() else { return };
-                widgets::clear(&detail);
-                let rs = match &plan {
-                    Ok(plan) => rec_state(plan, &candidates),
-                    // the plan could not be made: the checks' own word
-                    Err(_) => RecState { todo: candidates.iter().filter(|id| open_here(&c, id)).cloned().collect(), not_here: vec![] },
-                };
-                summary(&c, &detail, &rs);
-                rec_all.set_visible(!rs.todo.is_empty());
-                *todo_ids.borrow_mut() = rs.todo.clone();
-                *u.todo.borrow_mut() = Some(rs.todo.iter().cloned().collect());
-                update_buttons(&c, &u);
-            });
+        let tabs: Vec<(String, Option<usize>)> = groups.iter().map(|(g, ids)| (group_name(g), Some(ids.len()))).collect();
+        // opened at a tab, or at a tweak; else where one was
+        let last = st.waiting.borrow().tweaks_tab.clone();
+        let first = at.as_ref().or(last.as_ref()).and_then(|w| groups.iter().position(|(g, ids)| g == w || ids.contains(w))).unwrap_or(0);
+        let shelf = Shelf::new(15.0, 8.6);
+        let slot: Rc<RefCell<std::rc::Weak<Ui>>> = Rc::default();
+        let s2 = slot.clone();
+        let head = Head::new(&tabs, move |i| {
+            let u = s2.borrow().upgrade();
+            if let Some((u, st)) = u.and_then(|u| u.st.upgrade().map(|st| (u, st))) {
+                open_card(&u, &st, i);
+            }
+        });
+        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), groups, head, shelf, open: Cell::new(first), feet: RefCell::default(), todo: RefCell::new(None) });
+        slot.replace(Rc::downgrade(&ui));
+        let page = shelf::page(&ui.head.root, &ui.shelf);
+        page.set_vexpand(true);
+        holder.append(&page);
+        let u = Rc::downgrade(&ui);
+        ui.head.link.connect_clicked(move |_| {
+            let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
+            let ids = u.recommended(&st);
+            st.waiting.borrow_mut().tweaks.extend(ids);
+            u.sync();
+        });
+        let u = Rc::downgrade(&ui);
+        st.waits(move || {
+            if let Some(u) = u.upgrade() {
+                u.sync();
+            }
+        });
+        ui.head.light(first);
+        open_card(&ui, st, first);
+        // the one that was looked for
+        if let Some(c) = at.and_then(|id| ui.feet.borrow().iter().find(|f| f.id == id).map(|f| f.card.clone())) {
+            c.mark("found", true);
+            c.grab();
+            shelf::show(&c);
         }
-
-        let (w, c, u) = (Rc::downgrade(st), ctx.clone(), Rc::downgrade(&ui));
-        ui.grid.connect_child_activated(move |_, child| {
-            let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
-            if let Some(i) = u.tiles.iter().position(|t| &t.child == child) {
-                open(&st, &c, &u, Some(i));
+        if let Some(t) = std::env::var("ANDALUS_CENTER_DETAILS").ok().and_then(|id| ctx.tweak(&id).cloned()) {
+            details(&ui, st, &t);
+        }
+        // which recommended ones are left is the plan's word (on a worker thread)
+        let (c, u) = (ctx.clone(), Rc::downgrade(&ui));
+        st.spawn(async move {
+            let left = recommended_left(&c).await;
+            if let Some(u) = u.upgrade() {
+                u.todo.replace(Some(left));
+                u.sync();
             }
         });
-        let (w, c, u) = (Rc::downgrade(st), ctx.clone(), Rc::downgrade(&ui));
-        ui.back.connect_clicked(move |_| {
-            if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
-                open(&st, &c, &u, None);
-            }
-        });
-        let (w, c, u) = (Rc::downgrade(st), ctx.clone(), Rc::downgrade(&ui));
-        ui.rec_btn.connect_clicked(move |_| {
-            let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
-            let ids = u.open.get().map(|i| recommended_open(&c, &u, i)).unwrap_or_default();
-            if !ids.is_empty() {
-                let name = u.open.get().map(|i| group_text(&u.groups[i].0).0).unwrap_or_default();
-                review(&st, ids, &name);
-            }
-        });
-        let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
-        ui.sel_btn.connect_clicked(move |_| {
-            let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
-            let Some(i) = u.open.get() else { return };
-            // the checked ones of this group, in the group's order
-            let ids: Vec<String> = u.groups[i].1.iter().filter(|id| u.sel.set.borrow().contains(*id)).cloned().collect();
-            if !ids.is_empty() {
-                review(&st, ids, &group_text(&u.groups[i].0).0);
-            }
-        });
-        // the page title sits above the tiles: open the grid first
-        // opened at a group, or at the group of a tweak
-        let first = at.and_then(|w| ui.groups.iter().position(|(g, ids)| *g == w || ids.contains(&w)));
-        open(st, ctx, &ui, first);
         st.keep(ui);
     });
-    sc.upcast()
-}
-
-/// The group's recommended tweaks that are still to do here (the plan's word once it is known).
-fn recommended_open(ctx: &Ctx, ui: &Ui, i: usize) -> Vec<String> {
-    let todo = ui.todo.borrow();
-    ui.groups[i].1.iter().filter(|id| (ui.sel.recommended)(id) && todo.as_ref().map_or_else(|| open_here(ctx, id), |t| t.contains(*id))).cloned().collect()
-}
-
-fn update_buttons(ctx: &Ctx, ui: &Ui) {
-    let Some(i) = ui.open.get() else { return };
-    let r = recommended_open(ctx, ui, i).len();
-    ui.rec_btn.set_label(&trf("tiles.rec_apply", &[&r]));
-    ui.rec_btn.set_visible(r > 0);
-    let n = ui.groups[i].1.iter().filter(|id| ui.sel.set.borrow().contains(*id)).count();
-    ui.sel_btn.set_label(&trf("tiles.sel_apply", &[&n]));
-    // nothing checked: no button at all (a disabled one only adds weight)
-    ui.sel_btn.set_visible(n > 0);
-    let all_in = ui.groups[i].1.iter().all(|id| matches!(ctx.state(id), TState::Applied | TState::NotApplicable(_) | TState::Unavailable(_)));
-    ui.hint.set_label(if all_in { tr("p6.all_applied_here") } else { tr("tiles.tw_hint") });
-}
-
-fn open(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>, g: Option<usize>) {
-    let was = ui.open.replace(g);
-    ui.grid.set_visible(g.is_none());
-    ui.top.set_visible(g.is_none());
-    if let Some(i) = &ui.intro {
-        i.set_visible(g.is_none());
-    }
-    ui.crumb.set_visible(g.is_some());
-    ui.actions.set_visible(g.is_some());
-    widgets::clear(&ui.list_box);
-    if let Some(i) = g {
-        let (gid, ids) = &ui.groups[i];
-        let (name, desc) = group_text(gid);
-        ui.crumb_title.set_label(&name);
-        ui.crumb_desc.set_label(&desc);
-        ui.crumb_desc.set_visible(!desc.is_empty());
-        let ts: Vec<&Tweak> = ids.iter().filter_map(|id| ctx.tweak(id)).collect();
-        let (c, u) = (ctx.clone(), Rc::downgrade(ui));
-        let changed: Rc<dyn Fn()> = Rc::new(move || {
-            if let Some(u) = u.upgrade() {
-                update_buttons(&c, &u);
-            }
-        });
-        let list = tweakrow::list_select(st, ctx, &ts, &ui.sel, changed);
-        if gid == "performance" {
-            if let Some(r) = super::system::scheduler_row(st) {
-                list.append(&r);
-            }
-        }
-        ui.list_box.append(&crate::column::split(&list));
-        update_buttons(ctx, ui);
-        tiles::scroll_top(&ui.grid);
-        ui.back.grab_focus();
-    } else {
-        tiles::scroll_top(&ui.grid);
-        if let Some(t) = was.and_then(|w| ui.tiles.get(w)) {
-            t.child.grab_focus();
-        }
-    }
+    holder.upcast()
 }
 
 /// The Review page for these tweaks (the profile keeps the English name: it names the snapshot).
@@ -375,6 +548,19 @@ mod tests {
     use super::*;
     use andalus_core::l10n::Text;
     use andalus_core::plan::{Plan, TweakChange};
+
+    #[test]
+    fn the_sentence_says_what_is_on_and_what_waits() {
+        assert_eq!(sentence(14, 22, 1), "14 of 22 are on, one waits for your review.");
+        assert_eq!(sentence(5, 5, 0), "Everything here is on.");
+        assert_eq!(sentence(0, 4, 2), "None of these is on yet, 2 wait for your review.");
+    }
+
+    #[test]
+    fn every_group_has_a_tab() {
+        let sort = |l: [&'static str; 8]| std::collections::BTreeSet::from(l);
+        assert_eq!(sort(TABS), sort(GROUPS));
+    }
 
     fn change(id: &str) -> TweakChange {
         TweakChange { id: id.into(), name: id.into(), root: false, risk: vec![], steps: vec![], actions: vec![0] }
@@ -395,11 +581,9 @@ mod tests {
             tweaks_covered: vec![("d".into(), Text::plain("B"))],
             ..Default::default()
         };
-        let rs = rec_state(&plan, &candidates);
-        assert_eq!(rs.todo, ["b", "e"], "only what Apply recommended changes is left");
-        assert_eq!(rs.not_here.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["c"]);
+        assert_eq!(left_of(&plan, &candidates), ["b", "e"], "only what the review would change is left");
         // applying it all: the next plan has nothing left, so the count is 0
         let after = Plan { tweaks_ok: candidates.clone(), ..Default::default() };
-        assert!(rec_state(&after, &candidates).todo.is_empty());
+        assert!(left_of(&after, &candidates).is_empty());
     }
 }
