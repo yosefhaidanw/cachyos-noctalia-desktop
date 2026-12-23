@@ -136,7 +136,7 @@ fn css(p: Palette, dark: bool) -> String {
     let err = if dark { "#ff9d8a" } else { "#a3271b" };
     t("error-color", err);
     t("destructive-color", err);
-    s.push_str("}\n");
+    s.push_str("}");
     s
 }
 

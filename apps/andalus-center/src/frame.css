@@ -103,8 +103,12 @@ button.preset-card.selected, .choice-card.selected { box-shadow: inset 0 0 0 2px
 .cat-tile-icon { background-color: var(--subtle); color: var(--acc); border-radius: 12px; }
 flowboxchild.cat-tile { padding: 14px; }
 
+/* a tool with its findings and fixes belongs together */
+.ts-card { background-color: color-mix(in srgb, var(--surface) 78%, transparent); box-shadow: inset 0 0 0 1px var(--hairline); border-radius: var(--r-card); padding: 0 6px; }
+
 /* buttons: round ends; one filled one at most */
 button.nav-button, button.pill, button.text-button:not(.flat):not(.rail-row):not(.find-button) { border-radius: 21px; padding: 0 18px; min-height: 40px; font-weight: 600; }
+button.suggested-action, button.image-text-button { border-radius: 21px; min-height: 38px; padding: 0 18px; }
 button.suggested-action { background-color: var(--acc); color: var(--acc-ink); box-shadow: none; }
 button.destructive-action { background-color: var(--error-color); color: var(--canvas); }
 .preset-toggle { border-radius: 20px; padding: 6px 16px; }
@@ -116,7 +120,7 @@ checkbutton check:checked, checkbutton radio:checked { background-color: var(--a
 button:focus-visible, switch:focus-visible, checkbutton:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 2px; }
 progressbar > trough, levelbar > trough { background-color: var(--track); }
 progressbar > trough > progress, levelbar > trough > block.filled { background-color: var(--acc); }
-.actionbar-bottom { background-color: color-mix(in srgb, var(--surface) 60%, transparent); padding: 12px 24px; }
+.actionbar-bottom { background: none; padding: 12px 24px; }
 .log-view, .log-view text { background-color: var(--well); }
 popover > contents { border-radius: 18px; }
 statuspage image.icon { color: var(--acc); opacity: .7; }

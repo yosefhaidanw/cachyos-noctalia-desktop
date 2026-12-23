@@ -51,6 +51,7 @@ pub fn up_button() -> gtk::Button {
     b.append(&gtk::Label::new(Some(crate::i18n::tr("nav.back"))));
     let k = gtk::Label::new(Some("Esc"));
     k.add_css_class("keycap");
+    k.set_valign(gtk::Align::Center);
     b.append(&k);
     let r = gtk::Button::builder().child(&b).halign(gtk::Align::Start).build();
     r.add_css_class("flat");

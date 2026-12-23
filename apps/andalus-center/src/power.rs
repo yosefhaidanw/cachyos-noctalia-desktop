@@ -94,7 +94,7 @@ impl Power {
     }
 
     pub fn offers(&self, mode: &str) -> bool {
-        self.offered.borrow().iter().any(|m| *m == mode)
+        self.offered.borrow().contains(&mode)
     }
 
     /// Ask for a mode; what the service then reports is what the window shows.
