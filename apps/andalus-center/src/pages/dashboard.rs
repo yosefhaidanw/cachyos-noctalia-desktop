@@ -1,4 +1,5 @@
-//! The Dashboard: how this PC is doing and what needs the user, in that order.
+//! How this PC is doing and what needs the user: the checks behind the home page's column
+//! (pages/home.rs shows them as a headline and a short list), and "All checks" with everything:
 //!
 //! 1. Status: one headline ("Everything looks good" / "2 things need your attention") over the
 //!    checks, problems first: updates, restart due, snapshots, disk space (only when low), failed
@@ -65,7 +66,7 @@ fn load_css() {
 }
 
 #[derive(Clone, PartialEq)]
-enum Act {
+pub enum Act {
     Update,
     Review,
     Setup,
@@ -75,12 +76,12 @@ enum Act {
 }
 
 #[derive(Clone)]
-struct Check {
+pub struct Check {
     /// None = still checking
-    level: Option<Level>,
-    title: String,
-    sub: String,
-    act: Option<Act>,
+    pub level: Option<Level>,
+    pub title: String,
+    pub sub: String,
+    pub act: Option<Act>,
     /// (title, subtitle) rows shown when the check is opened (the updates)
     details: Vec<(String, String)>,
     /// an icon of its own instead of the level's (updates, restart), with its colour class
@@ -118,7 +119,7 @@ fn rank(l: Option<Level>) -> u8 {
 }
 
 /// Where a check goes in the list: its own place (important updates: 2) or its level's.
-fn place(c: &Check) -> u8 {
+pub fn place(c: &Check) -> u8 {
     c.prio.unwrap_or_else(|| rank(c.level))
 }
 
@@ -130,7 +131,10 @@ const ICON_RESTART: (&str, &str) = ("studio-system-reboot-symbolic", "level-warn
 /// CachyOS's announcements (big changes are posted there first)
 const NEWS_URL: &str = "https://cachyos.org/blog/";
 
-struct Board {
+/// Shows the checks another way than the status card (the home page).
+pub type View = Box<dyn Fn(&Rc<Board>, &BTreeMap<&'static str, Check>)>;
+
+pub struct Board {
     st: Weak<Studio>,
     ctx: Rc<Ctx>,
     head_icon: gtk::Box,
@@ -146,11 +150,26 @@ struct Board {
     checks: RefCell<BTreeMap<&'static str, Check>>,
     profile: Option<(Profile, String)>,
     checked_at: RefCell<String>,
+    /// what draws the checks instead of the card
+    view: RefCell<Option<View>>,
+}
+
+/// The checks for another page: they are read as on "All checks" and given to `view` whenever one
+/// changes.
+pub fn checks(st: &Rc<Studio>, ctx: &Rc<Ctx>, view: View) -> Rc<Board> {
+    let board = status_card(st, ctx, &gtk::Box::new(gtk::Orientation::Vertical, 0));
+    board.view.replace(Some(view));
+    board.set_static_checks();
+    board.render();
+    board.load_profile();
+    board.load_health(false);
+    board.load_updates(false);
+    board
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     load_css();
-    let (sc, body) = widgets::page(tr("dash.title"), tr("dash6.sub"));
+    let (sc, body) = widgets::page(tr("page.status"), tr("dash6.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
         let board = status_card(st, ctx, body);
         let g = widgets::group(tr("dash.system"), "");
@@ -223,6 +242,7 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) -> Rc<Board> {
         checks: RefCell::default(),
         profile,
         checked_at: RefCell::default(),
+        view: RefCell::new(None),
     });
     let w = Rc::downgrade(&b);
     again.connect_clicked(move |_| {
@@ -268,8 +288,16 @@ impl Board {
         }
     }
 
+    pub fn checked_at(&self) -> String {
+        self.checked_at.borrow().clone()
+    }
+
     fn render(self: &Rc<Self>) {
         let checks = self.checks.borrow();
+        if let Some(v) = self.view.borrow().as_ref() {
+            v(self, &checks);
+            return;
+        }
         let mut v: Vec<&Check> = checks.values().collect();
         v.sort_by_key(|c| place(c));
         let pending = v.iter().any(|c| c.level.is_none());
@@ -350,7 +378,7 @@ impl Board {
         }
     }
 
-    fn button(self: &Rc<Self>, a: &Act) -> Option<gtk::Button> {
+    pub fn button(self: &Rc<Self>, a: &Act) -> Option<gtk::Button> {
         let text = match a {
             Act::Update => tr("dash6.update"),
             Act::Review => tr("dash.review"),
@@ -683,7 +711,7 @@ fn update_tip(st: &Rc<Studio>) -> gtk::Box {
 }
 
 /// Seconds since a local "YYYY-MM-DD HH:MM:SS".
-fn age_secs(date: &str) -> Option<i64> {
+pub fn age_secs(date: &str) -> Option<i64> {
     let n: Vec<i32> = date.split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty()).filter_map(|s| s.parse().ok()).collect();
     let [y, mo, d, h, mi, s] = n.as_slice() else { return None };
     let t = glib::DateTime::from_local(*y, *mo, *d, *h, *mi, f64::from(*s)).ok()?;
@@ -692,7 +720,7 @@ fn age_secs(date: &str) -> Option<i64> {
 }
 
 /// "5 minutes ago", "3 hours ago", "9 days ago".
-fn ago(secs: i64) -> String {
+pub fn ago(secs: i64) -> String {
     let s = secs.max(0) as usize;
     match s {
         0..90 => tr("dash6.just_now").to_string(),
@@ -703,7 +731,7 @@ fn ago(secs: i64) -> String {
 }
 
 /// Bytes in decimal units, as disks are sold: "538 GB", "1.9 TB".
-fn size(b: u64) -> String {
+pub fn size(b: u64) -> String {
     let gb = b as f64 / 1e9;
     let t = if gb >= 1000.0 { trf("dash6.tib", &[&format!("{:.1}", gb / 1000.0)]) } else { trf("dash6.gib", &[&format!("{gb:.0}")]) };
     if crate::i18n::is_arabic() {
@@ -733,7 +761,12 @@ read -r _"#;
     }
 }
 
-fn open_snapshots(st: &Rc<Studio>) {
+/// Whether the snapshot program is installed.
+pub fn has_snapshots_app() -> bool {
+    gio::DesktopAppInfo::new(SNAPSHOT_APP).is_some()
+}
+
+pub fn open_snapshots(st: &Rc<Studio>) {
     let Some(app) = gio::DesktopAppInfo::new(SNAPSHOT_APP) else { return };
     if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
         st.toast(&e.to_string());

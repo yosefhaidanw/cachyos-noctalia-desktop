@@ -272,8 +272,13 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>, tt_f
     });
     // screenshots and tests: ANDALUS_CENTER_OPEN=<area> opens it, ANDALUS_CENTER_TS_RUN=<tools|all>
     // runs those checks, ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then asks that fix's question
-    let first = std::env::var("ANDALUS_CENTER_OPEN").ok().and_then(|w| ui.groups.iter().position(|(g, _)| *g == w));
+    // (an area, or a tool: its area opens and the tool's check runs)
+    let at = st.take_at();
+    let first = at.as_ref().and_then(|w| ui.groups.iter().position(|(g, ids)| g == w || ids.iter().any(|i| ui.m.tool[*i].id == *w)));
     open(st, &ui, first);
+    if let Some(w) = at.filter(|w| ui.m.tool(w).is_some()) {
+        run_check(st, &ui, &w);
+    }
     if let Ok(v) = std::env::var("ANDALUS_CENTER_TS_RUN") {
         let ids: Vec<String> = ui.groups.iter().flat_map(|(_, ids)| ids.iter().map(|i| ui.m.tool[*i].id.clone())).filter(|id| v == "all" || v.split(',').any(|x| x == id)).collect();
         for id in ids {

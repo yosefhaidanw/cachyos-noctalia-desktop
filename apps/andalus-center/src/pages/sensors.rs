@@ -57,8 +57,13 @@ fn group_icon(g: Group) -> &'static str {
 }
 
 fn input_name(i: &Input) -> String {
-    let arg = if i.name.key == "raw" { ltr(&i.name.arg) } else { i.name.arg.clone() };
-    let t = try_tr(&format!("sn.{}", i.name.key)).unwrap_or("{}");
+    name_text(&i.name)
+}
+
+/// A reading's name in the window's language.
+pub fn name_text(n: &andalus_core::sensors::Name) -> String {
+    let arg = if n.key == "raw" { ltr(&n.arg) } else { n.arg.clone() };
+    let t = try_tr(&format!("sn.{}", n.key)).unwrap_or("{}");
     t.replacen("{}", &arg, 1).trim().to_string()
 }
 

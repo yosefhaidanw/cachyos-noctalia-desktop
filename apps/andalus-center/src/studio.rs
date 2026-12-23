@@ -5,6 +5,7 @@ use crate::choices::Choices;
 use crate::config::Settings;
 use crate::engine::{self, Ctx};
 use crate::i18n::{tr, trf};
+use crate::rail::{self, Rail};
 use crate::runner::Fake;
 use crate::Args;
 use adw::prelude::*;
@@ -14,6 +15,9 @@ use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::Rc;
+
+/// The height of the bar over everything.
+pub const TOP: i32 = 52;
 
 pub const APP_ID: &str = "org.andalus.Center";
 
@@ -28,19 +32,10 @@ type Handler = Box<dyn Fn(&Rc<Studio>)>;
 pub const STEPS: &[&str] = &["welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done"];
 /// The Review step: the step list moves freely up to it, never past it.
 pub const REVIEW: usize = 8;
-/// The control center's sidebar.
-pub const CENTER: &[(&str, &str)] = &[
-    ("dashboard", "studio-user-home-symbolic"),
-    ("center-apps", "studio-view-grid-symbolic"),
-    ("tweaks", "studio-preferences-system-symbolic"),
-    ("center-look", "studio-preferences-desktop-appearance-symbolic"),
-    ("history", "studio-document-open-recent-symbolic"),
-    ("profiles", "studio-profile-symbolic"),
-    ("eac", "studio-input-gaming-symbolic"),
-    ("launch", "studio-utilities-terminal-symbolic"),
-    ("troubleshoot", "studio-troubleshoot-symbolic"),
-    ("sensors", "studio-temperature-symbolic"),
-];
+/// A page of the control center: a place in the rail or a page opened from one (and not a step).
+pub fn is_center(page: &str) -> bool {
+    crate::rail::places().any(|p| p == crate::rail::place_of(page))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -74,16 +69,21 @@ pub struct Summary {
 }
 
 struct Shell {
-    root: adw::OverlaySplitView,
+    root: gtk::Overlay,
+    /// under the top bar (the machine's pages reach up behind it: the lamp hangs from the top)
+    content: gtk::Box,
     toast: adw::ToastOverlay,
     stack: gtk::Stack,
-    title: adw::WindowTitle,
+    /// "Back" above a page that is opened from another one
+    up: gtk::Button,
     bar: gtk::Box,
     back: gtk::Button,
     next: gtk::Button,
     counter: gtk::Label,
+    /// the wizard's steps
     rows: Vec<(String, gtk::ListBoxRow)>,
-    list: gtk::ListBox,
+    /// the control center's places
+    rail: Option<Rail>,
 }
 
 pub struct Studio {
@@ -112,14 +112,22 @@ pub struct Studio {
     pub center_return: RefCell<String>,
     pub search: RefCell<Option<gtk::SearchEntry>>,
     serial: Cell<u32>,
+    /// where on the page that opens next: a group, a tweak, a word to look for
+    open_at: RefCell<Option<String>>,
     pub ctx_error: RefCell<Option<String>>,
     /// state of the current page that its widgets only hold weakly (dropped on navigation);
     /// a page may keep several (the wizard's Apps page: its list and the Andalus card)
     kept: RefCell<Vec<Rc<dyn std::any::Any>>>,
     /// `--page done` with FAKE_APPLY: play the apply, then show Done
     pub auto_done: Cell<bool>,
-    /// the current shell's watch on the window-button layout (a rebuilt shell replaces it)
-    brand_watch: RefCell<Option<glib::SignalHandlerId>>,
+    /// where a part's page was opened from (home or Performance)
+    from: RefCell<String>,
+    /// how many things wait for the user on the home page (the rail's number)
+    needs: Cell<usize>,
+    /// the PC's power modes
+    pub power: Rc<crate::power::Power>,
+    /// the breakpoint for narrow windows is in place
+    narrow: Cell<bool>,
 }
 
 impl Studio {
@@ -137,7 +145,7 @@ impl Studio {
             .height_request(600)
             .build();
         let mode = match args.page.as_deref() {
-            Some(p) if CENTER.iter().any(|(c, _)| *c == p) => Mode::Center,
+            Some(p) if is_center(p) => Mode::Center,
             Some(_) => Mode::Wizard,
             None if settings.setup_done => Mode::Center,
             None => Mode::Wizard,
@@ -166,10 +174,14 @@ impl Studio {
             center_return: RefCell::new("dashboard".into()),
             search: RefCell::new(None),
             serial: Cell::new(0),
+            open_at: RefCell::new(None),
             ctx_error: RefCell::new(None),
             kept: RefCell::new(vec![]),
             auto_done: Cell::new(false),
-            brand_watch: RefCell::new(None),
+            from: RefCell::new("perf".into()),
+            needs: Cell::new(0),
+            power: crate::power::Power::new(),
+            narrow: Cell::new(false),
         });
         st.install_actions();
         let w = Rc::downgrade(&st);
@@ -185,6 +197,17 @@ impl Studio {
             }
             glib::Propagation::Proceed
         });
+        // Esc goes up; a popover, a dialog or a search field that uses it itself comes first
+        let esc = gtk::EventControllerKey::new();
+        esc.set_propagation_phase(gtk::PropagationPhase::Bubble);
+        let w = Rc::downgrade(&st);
+        esc.connect_key_pressed(move |_, k, _, m| {
+            if k == gtk::gdk::Key::Escape && m.is_empty() && w.upgrade().is_some_and(|st| st.go_up()) {
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        st.win.add_controller(esc);
         st.load_ctx();
         let first = match st.args.page.clone() {
             Some(p) if p == "done" && st.fake.is_some() => {
@@ -337,9 +360,31 @@ impl Studio {
     fn rebuild_to(self: &Rc<Self>, page: &str) {
         let shell = self.build_shell();
         self.win.set_content(Some(&shell.root));
+        self.watch_width(&shell.root);
         *self.shell.borrow_mut() = Some(shell);
         self.page.replace(String::new());
         self.go(page);
+    }
+
+    /// The class "small" on a narrow window's root (the ground's edge follows the column).
+    fn watch_width(&self, root: &gtk::Overlay) {
+        let set = |root: &gtk::Overlay, w: i32| if w > 0 && w < crate::column::NARROW { root.add_css_class("small") } else { root.remove_css_class("small") };
+        set(root, self.win.default_width());
+        // a breakpoint of a rebuilt shell would point to the old root: one per window, looked up late
+        if self.narrow.replace(true) {
+            return;
+        }
+        let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, f64::from(crate::column::NARROW - 1), adw::LengthUnit::Px));
+        for on in [true, false] {
+            let w = self.win.downgrade();
+            let f = move |_: &adw::Breakpoint| {
+                if let Some(r) = w.upgrade().and_then(|w| w.content()) {
+                    if on { r.add_css_class("small") } else { r.remove_css_class("small") }
+                }
+            };
+            if on { bp.connect_apply(f) } else { bp.connect_unapply(f) };
+        }
+        self.win.add_breakpoint(bp);
     }
 
     pub fn rebuild(self: &Rc<Self>) {
@@ -395,11 +440,7 @@ impl Studio {
         look.append(Some(tr("menu.system")), Some("win.appearance::system"));
         m.append_section(Some(tr("menu.appearance")), &look);
         let nav = gio::Menu::new();
-        if self.mode.get() == Mode::Center {
-            nav.append(Some(tr("menu.setup")), Some("win.setup"));
-        } else {
-            nav.append(Some(tr("menu.center")), Some("win.center"));
-        }
+        nav.append(Some(tr("menu.center")), Some("win.center"));
         m.append_section(None, &nav);
         let help = gio::Menu::new();
         help.append(Some(tr("menu.shortcuts")), Some("win.shortcuts"));
@@ -410,127 +451,136 @@ impl Studio {
         b
     }
 
-    fn build_shell(self: &Rc<Self>) -> Shell {
-        let wizard = self.mode.get() == Mode::Wizard;
-        // sidebar
-        let brand = adw::WindowTitle::new(tr("app.name"), if wizard { tr("shell.setup") } else { tr("shell.center") });
-        let side_head = adw::HeaderBar::builder().title_widget(&brand).build();
-        // The window buttons always sit on the right (`pin_window_buttons`). In Arabic the sidebar is
-        // on the right too, so they share the sidebar's header bar and take about half of it: the
-        // centred name would be cut ("مركز أند…"), so it moves under the header bar, aligned to the
-        // reading start.
-        let brand_below = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        brand_below.add_css_class("brand-below");
-        brand_below.set_margin_start(18);
-        brand_below.set_margin_end(18);
-        brand_below.set_margin_bottom(6);
-        brand_below.append(&crate::widgets::label(tr("app.name"), &["brand-name"]));
-        brand_below.append(&crate::widgets::label(if wizard { tr("shell.setup") } else { tr("shell.center") }, &["brand-sub"]));
-        let place_brand = {
-            let (side_head, brand, brand_below) = (side_head.clone(), brand.clone(), brand_below.clone());
-            move |settings: &gtk::Settings| {
-                let below = buttons_on_start(settings.gtk_decoration_layout().as_deref().unwrap_or(""));
-                brand_below.set_visible(below);
-                if below {
-                    side_head.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
-                } else {
-                    side_head.set_title_widget(Some(&brand));
-                }
-            }
-        };
-        if let Some(settings) = gtk::Settings::default() {
-            place_brand(&settings);
-            // the old shell's handler would keep that whole shell alive
-            let id = settings.connect_gtk_decoration_layout_notify(move |s| place_brand(s));
-            if let Some(old) = self.brand_watch.replace(Some(id)) {
-                settings.disconnect(old);
-            }
+    /// The bar over everything: the logo on the left, search in the middle, the window's buttons on
+    /// the right, in both languages. (The parts that are read keep the window's own direction.)
+    fn top_bar(self: &Rc<Self>, wizard: bool) -> gtk::WindowHandle {
+        let logo = crate::pages::welcome::logo(30);
+        logo.set_valign(gtk::Align::Center);
+        logo.set_tooltip_text(Some(tr("app.name")));
+        let end = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        end.set_direction(gtk::TextDirection::Ltr);
+        if wizard {
+            let m = self.menu();
+            m.set_valign(gtk::Align::Center);
+            m.set_margin_end(8);
+            end.append(&m);
         }
+        // the same three buttons in the same order under every desktop theme
+        for (icon, action, name) in [("win-min", "window.minimize", tr("win.minimize")), ("win-max", "window.toggle-maximized", tr("win.maximize")), ("win-close", "window.close", tr("common.close"))] {
+            let b = gtk::Button::builder().child(&crate::glyph::Glyph::new(icon, 18)).action_name(action).valign(gtk::Align::Center).focus_on_click(false).build();
+            b.add_css_class("win-button");
+            if action == "window.close" {
+                b.add_css_class("close");
+            }
+            b.update_property(&[gtk::accessible::Property::Label(name)]);
+            end.append(&b);
+        }
+        let c = gtk::CenterBox::new();
+        c.set_direction(gtk::TextDirection::Ltr);
+        c.add_css_class("top");
+        c.set_start_widget(Some(&logo));
+        c.set_end_widget(Some(&end));
+        if !wizard {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            b.append(&crate::glyph::Glyph::new("find", 18));
+            let l = gtk::Label::new(Some(tr("find.hint")));
+            l.set_xalign(0.0);
+            l.set_hexpand(true);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            b.append(&l);
+            let k = gtk::Label::new(Some("Ctrl K"));
+            k.add_css_class("find-key");
+            b.append(&k);
+            let f = gtk::Button::builder().child(&b).action_name("win.find").width_request(420).hexpand(false).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
+            f.add_css_class("find-button");
+            f.update_property(&[gtk::accessible::Property::Label(tr("find.hint"))]);
+            c.set_center_widget(Some(&f));
+        }
+        gtk::WindowHandle::builder().child(&c).build()
+    }
+
+    /// The wizard's steps, as a list.
+    fn step_list(self: &Rc<Self>) -> (gtk::ScrolledWindow, Vec<(String, gtk::ListBoxRow)>) {
         let list = gtk::ListBox::new();
         list.add_css_class("navigation-sidebar");
-        list.set_selection_mode(if wizard { gtk::SelectionMode::None } else { gtk::SelectionMode::Single });
+        list.set_selection_mode(gtk::SelectionMode::None);
         let mut rows = vec![];
-        if wizard {
-            for (i, s) in STEPS.iter().enumerate() {
-                let r = gtk::ListBoxRow::new();
-                let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-                b.add_css_class("step-row");
-                // the step's number, or a check once it is done
-                let n = gtk::Stack::new();
-                n.add_css_class("step-num");
-                n.set_valign(gtk::Align::Center);
-                n.set_halign(gtk::Align::Center);
-                n.add_named(&gtk::Label::new(Some(&(i + 1).to_string())), Some("num"));
-                let ck = gtk::Image::from_icon_name("studio-object-select-symbolic");
-                ck.set_pixel_size(12);
-                n.add_named(&ck, Some("check"));
-                b.append(&n);
-                let l = gtk::Label::new(Some(page_title(s)));
-                l.add_css_class("step-label");
-                l.set_xalign(0.0);
-                b.append(&l);
-                r.set_child(Some(&b));
-                r.update_property(&[gtk::accessible::Property::Label(&trf("shell.step_n", &[&(i + 1), &page_title(s)]))]);
-                list.append(&r);
-                rows.push((s.to_string(), r));
-            }
-        } else {
-            for (p, icon) in CENTER {
-                let r = gtk::ListBoxRow::new();
-                let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-                b.set_margin_top(4);
-                b.set_margin_bottom(4);
-                b.set_margin_start(4);
-                b.append(&crate::widgets::sym(icon));
-                let l = gtk::Label::new(Some(page_title(p)));
-                l.set_xalign(0.0);
-                b.append(&l);
-                r.set_child(Some(&b));
-                list.append(&r);
-                rows.push((p.to_string(), r));
-            }
+        for (i, s) in STEPS.iter().enumerate() {
+            let r = gtk::ListBoxRow::new();
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            b.add_css_class("step-row");
+            // the step's number, or a check once it is done
+            let n = gtk::Stack::new();
+            n.add_css_class("step-num");
+            n.set_valign(gtk::Align::Center);
+            n.set_halign(gtk::Align::Center);
+            n.add_named(&gtk::Label::new(Some(&(i + 1).to_string())), Some("num"));
+            let ck = gtk::Image::from_icon_name("studio-object-select-symbolic");
+            ck.set_pixel_size(12);
+            n.add_named(&ck, Some("check"));
+            b.append(&n);
+            let l = gtk::Label::new(Some(page_title(s)));
+            l.add_css_class("step-label");
+            l.set_xalign(0.0);
+            b.append(&l);
+            r.set_child(Some(&b));
+            r.update_property(&[gtk::accessible::Property::Label(&trf("shell.step_n", &[&(i + 1), &page_title(s)]))]);
+            list.append(&r);
+            rows.push((s.to_string(), r));
         }
         let w = Rc::downgrade(self);
         list.connect_row_activated(move |_, row| {
             let Some(st) = w.upgrade() else { return };
             let page = st.shell.borrow().as_ref().and_then(|sh| sh.rows.iter().find(|(_, r)| r == row).map(|(p, _)| p.clone()));
-            if let Some(p) = page {
-                if st.mode.get() == Mode::Wizard {
-                    let i = STEPS.iter().position(|s| *s == p).unwrap_or(0);
-                    // free movement up to Review; Apply and Done only through the buttons
-                    if i <= st.max_step.get() && i <= REVIEW && !st.running.get() && st.result.borrow().is_none() {
-                        st.go(&p);
-                    }
-                } else if *st.page.borrow() != p {
-                    st.go(&p);
-                }
+            let Some(p) = page else { return };
+            let i = STEPS.iter().position(|s| *s == p).unwrap_or(0);
+            // free movement up to Review; Apply and Done only through the buttons
+            if i <= st.max_step.get() && i <= REVIEW && !st.running.get() && st.result.borrow().is_none() {
+                st.go(&p);
             }
         });
-        let side_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&list).vexpand(true).build();
-        let side_foot = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        side_foot.set_margin_start(12);
-        side_foot.set_margin_end(12);
-        side_foot.set_margin_bottom(10);
-        side_foot.set_margin_top(8);
-        side_foot.append(&foot_help());
-        let side = adw::ToolbarView::new();
-        side.add_top_bar(&side_head);
-        let side_body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        side_body.append(&brand_below);
-        side_body.append(&side_scroll);
-        side.set_content(Some(&side_body));
-        side.add_bottom_bar(&side_foot);
-        side.add_css_class("studio-sidebar");
+        let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&list).width_request(232).build();
+        sc.add_css_class("steps");
+        (sc, rows)
+    }
+
+    fn build_shell(self: &Rc<Self>) -> Shell {
+        let wizard = self.mode.get() == Mode::Wizard;
+        let root = gtk::Overlay::new();
+        root.add_css_class("app-ground");
+        let main = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        root.set_child(Some(&main));
+        let top = self.top_bar(wizard);
+        top.set_valign(gtk::Align::Start);
+        root.add_overlay(&top);
+        let (mut rail, mut rows) = (None, vec![]);
+        if wizard {
+            let (list, r) = self.step_list();
+            list.set_margin_top(TOP);
+            main.append(&list);
+            rows = r;
+        } else {
+            let w = Rc::downgrade(self);
+            let r = Rail::new(move |page| {
+                if let Some(st) = w.upgrade() {
+                    if *st.page.borrow() != page {
+                        st.go(page);
+                    }
+                }
+            });
+            r.set_badge("dashboard", self.needs.get());
+            r.set_margin_top(TOP);
+            main.append(&r);
+            rail = Some(r);
+        }
 
         // content
-        let title = adw::WindowTitle::new("", "");
-        let head = adw::HeaderBar::builder().title_widget(&title).build();
-        head.pack_end(&self.menu());
         let stack = gtk::Stack::new();
         stack.set_transition_duration(150);
         stack.set_vexpand(true);
         let toast = adw::ToastOverlay::new();
         toast.set_child(Some(&stack));
+        toast.set_vexpand(true);
         let back = gtk::Button::with_label(tr("nav.back"));
         back.add_css_class("nav-button");
         back.set_tooltip_text(Some(tr("nav.back_tip")));
@@ -557,20 +607,16 @@ impl Studio {
                 st.do_next();
             }
         });
-        let content = adw::ToolbarView::new();
-        content.add_top_bar(&head);
-        content.set_content(Some(&toast));
-        content.add_bottom_bar(&bar);
-        content.set_bottom_bar_style(adw::ToolbarStyle::Flat);
-
-        let split = adw::OverlaySplitView::builder()
-            .sidebar(&side)
-            .content(&content)
-            .min_sidebar_width(230.0)
-            .max_sidebar_width(270.0)
-            .sidebar_width_fraction(0.22)
-            .build();
-        Shell { root: split, toast, stack, title, bar, back, next, counter, rows, list }
+        let up = crate::widgets::up_button();
+        up.set_action_name(Some("win.up"));
+        up.set_margin_start(20);
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.set_hexpand(true);
+        content.append(&up);
+        content.append(&toast);
+        content.append(&bar);
+        main.append(&content);
+        Shell { root, content, toast, stack, up, bar, back, next, counter, rows, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -587,8 +633,11 @@ impl Studio {
                 self.max_step.set(i);
             }
         }
-        if !wizard && CENTER.iter().any(|(c, _)| *c == page) {
+        if !wizard && is_center(page) {
             self.center_return.replace(page.to_string());
+        }
+        if page.starts_with("part-") && matches!(old.as_str(), "dashboard" | "perf") {
+            self.from.replace(old.clone());
         }
         *self.on_next.borrow_mut() = None;
         *self.search.borrow_mut() = None;
@@ -609,15 +658,12 @@ impl Studio {
             let i = STEPS.iter().position(|s| *s == page);
             sh.back.set_visible(wizard && i.is_some_and(|i| i > 0));
             sh.bar.set_visible(wizard || matches!(page, "review" | "apply" | "done"));
-            sh.title.set_title(page_title(page));
             if wizard {
                 let n = i.map(|i| i + 1).unwrap_or(1);
                 let t = trf("shell.step_of", &[&n, &STEPS.len()]);
                 sh.counter.set_label(&t);
-                sh.title.set_subtitle("");
             } else {
                 sh.counter.set_label("");
-                sh.title.set_subtitle("");
                 if page == "review" || page == "apply" || page == "done" {
                     sh.back.set_visible(page == "review");
                     sh.next.set_visible(true);
@@ -656,12 +702,21 @@ impl Studio {
                             && self.result.borrow().is_none();
                         r.set_activatable(open);
                     }
-                } else if p == page {
-                    sh.list.select_row(Some(r));
                 }
             }
-            if !wizard && !CENTER.iter().any(|(c, _)| *c == page) {
-                sh.list.unselect_all();
+            if let Some(r) = &sh.rail {
+                // Review, Apply and Done belong to the place they were opened from
+                let from = self.center_return.borrow();
+                r.select(if is_center(page) { page } else { &from });
+            }
+            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "launch"));
+            // the ground: dark behind the machine, calm behind everything else
+            if !wizard && crate::pages::machine::is_stage(page) {
+                sh.root.add_css_class("with-stage");
+                sh.content.set_margin_top(0);
+            } else {
+                sh.root.remove_css_class("with-stage");
+                sh.content.set_margin_top(TOP);
             }
         }
         let w = crate::pages::build(self, page);
@@ -681,22 +736,6 @@ impl Studio {
         self.serial.set(n);
         let name = format!("{page}-{n}");
         sh.stack.add_named(&w, Some(&name));
-        // the header bar's title only once the page's own heading has scrolled away (it said
-        // everything twice); pages without a heading keep it
-        sh.title.remove_css_class("title-away");
-        if let Some(sc) = w.downcast_ref::<gtk::ScrolledWindow>() {
-            if crate::widgets::find_class(sc, "page-title", 6).is_some() {
-                sh.title.add_css_class("title-away");
-                let t = sh.title.clone();
-                sc.vadjustment().connect_value_changed(move |a| {
-                    if a.value() > 48.0 {
-                        t.remove_css_class("title-away");
-                    } else {
-                        t.add_css_class("title-away");
-                    }
-                });
-            }
-        }
         // a short crossfade, no slides (calm; nothing to follow with the eyes)
         let tr_kind = if old.is_empty() { gtk::StackTransitionType::None } else { gtk::StackTransitionType::Crossfade };
         sh.stack.set_visible_child_full(&name, tr_kind);
@@ -722,6 +761,18 @@ impl Studio {
         if self.args.screenshot.is_none() {
             w.child_focus(gtk::DirectionType::TabForward);
         }
+    }
+
+    /// Open `page` at a place on it (see [`Studio::take_at`]).
+    pub fn go_at(self: &Rc<Self>, page: &str, at: Option<String>) {
+        self.open_at.replace(at);
+        self.go(page);
+    }
+
+    /// The place the page being built was opened at, once. ANDALUS_CENTER_OPEN stands in for it
+    /// (screenshots, tests).
+    pub fn take_at(&self) -> Option<String> {
+        self.open_at.take().or_else(|| std::env::var("ANDALUS_CENTER_OPEN").ok())
     }
 
     pub fn page_index(&self) -> Option<usize> {
@@ -799,11 +850,28 @@ impl Studio {
         }
     }
 
-    /// The header bar's title, for a page whose state changes it (Apply → Finished).
-    pub fn set_page_title(&self, t: &str) {
-        if let Some(sh) = self.shell.borrow().as_ref() {
-            sh.title.set_title(t);
+    /// How many things wait for the user on the home page.
+    pub fn set_needs(&self, n: usize) {
+        self.needs.set(n);
+        if let Some(r) = self.shell.borrow().as_ref().and_then(|s| s.rail.as_ref()) {
+            r.set_badge("dashboard", n);
         }
+    }
+
+    /// From a page that was opened from another one back to that one. False when there is none.
+    pub fn go_up(self: &Rc<Self>) -> bool {
+        if self.mode.get() != Mode::Center {
+            return false;
+        }
+        let page = self.page.borrow().clone();
+        let to = match page.as_str() {
+            "review" if !self.running.get() => self.center_return.borrow().clone(),
+            p if p.starts_with("part-") => self.from.borrow().clone(),
+            p if rail::place_of(p) != p => rail::place_of(p).to_string(),
+            _ => return false,
+        };
+        self.go(&to);
+        true
     }
 
     /// A control center page's pending changes (Apps): the bottom bar shows what is pending and
@@ -868,6 +936,14 @@ impl Studio {
                 }
             }),
         );
+        add(
+            "up",
+            Box::new(|st| {
+                st.go_up();
+            }),
+        );
+        add("find", Box::new(crate::find::open));
+        add("settings", Box::new(|st| if st.mode.get() == Mode::Center { st.go("settings") }));
         add("setup", Box::new(|st| st.set_mode(Mode::Wizard, "welcome")));
         add("center", Box::new(|st| st.set_mode(Mode::Center, "dashboard")));
         add("shortcuts", Box::new(crate::pages::shortcuts_dialog));
@@ -898,7 +974,7 @@ impl Studio {
         goto.connect_activate(move |_, v| {
             let (Some(st), Some(i)) = (w.upgrade(), v.and_then(|v| v.get::<i32>())) else { return };
             if st.mode.get() == Mode::Center {
-                if let Some((p, _)) = CENTER.get(i as usize) {
+                if let Some(p) = usize::try_from(i).ok().and_then(|i| rail::places().nth(i)) {
                     st.go(p);
                 }
             }
@@ -913,9 +989,11 @@ impl Studio {
         self.app.set_accels_for_action("win.next", &[fwd, "<Ctrl>Page_Down"]);
         self.app.set_accels_for_action("win.back", &[bwd, "<Ctrl>Page_Up"]);
         self.app.set_accels_for_action("win.search", &["<Ctrl>f"]);
+        self.app.set_accels_for_action("win.find", &["<Ctrl>k"]);
+        self.app.set_accels_for_action("win.settings", &["<Ctrl>comma"]);
         self.app.set_accels_for_action("win.close", &["<Ctrl>w", "<Ctrl>q"]);
         self.app.set_accels_for_action("win.shortcuts", &["<Ctrl>question", "F1"]);
-        for i in 0..CENTER.len() {
+        for i in 0..rail::places().count().min(10) {
             self.app.set_accels_for_action(&format!("win.goto({i})"), &[&format!("<Ctrl>{}", (i + 1) % 10)]);
         }
     }
@@ -980,21 +1058,21 @@ fn right_layout(layout: &str, rtl: bool) -> String {
     }
 }
 
-/// "light" (also for anything unknown), "dark" or "system".
+/// "light", "dark" or "system" (also when nothing was chosen yet).
 pub fn appearance_name(v: &str) -> &'static str {
     match v {
         "dark" => "dark",
-        "system" => "system",
-        _ => "light",
+        "light" => "light",
+        _ => "system",
     }
 }
 
-/// Light by default (the app's own neutral palette); dark, or whatever the system prefers.
+/// Light, dark, or whatever the system prefers.
 pub fn apply_appearance(v: &str) {
     adw::StyleManager::default().set_color_scheme(match appearance_name(v) {
         "dark" => adw::ColorScheme::ForceDark,
-        "system" => adw::ColorScheme::Default,
-        _ => adw::ColorScheme::ForceLight,
+        "light" => adw::ColorScheme::ForceLight,
+        _ => adw::ColorScheme::Default,
     });
 }
 
@@ -1011,25 +1089,22 @@ pub fn page_title(p: &str) -> &'static str {
         "review" => tr("page.review"),
         "apply" => tr("page.apply"),
         "done" => tr("page.done"),
-        "dashboard" => tr("page.dashboard"),
+        "dashboard" => tr("page.home"),
         "center-apps" => tr("page.apps"),
         "tweaks" => tr("page.tweaks"),
-        "center-look" => tr("page.center_look"),
+        "center-look" => tr("page.look"),
         "history" => tr("page.history"),
         "profiles" => tr("page.profiles"),
         "eac" => tr("page.eac"),
         "troubleshoot" => tr("page.troubleshoot"),
         "launch" => tr("page.launch"),
         "sensors" => tr("page.sensors"),
+        "perf" => tr("page.perf"),
+        "status" => tr("page.status"),
+        "games" => tr("page.games"),
+        "settings" => tr("page.settings"),
         _ => "",
     }
-}
-
-/// Whether a `gtk-decoration-layout` puts any window button before the title (at the reading
-/// start: the right in Arabic, where `right_layout` puts them there).
-fn buttons_on_start(layout: &str) -> bool {
-    let start = layout.split(':').next().unwrap_or("");
-    start.split(',').any(|b| matches!(b.trim(), "close" | "minimize" | "maximize"))
 }
 
 pub fn activate(app: &adw::Application, args: Args) {
@@ -1037,10 +1112,12 @@ pub fn activate(app: &adw::Application, args: Args) {
         w.present();
         return;
     }
-    // Appearance (main menu, saved in studio.json): light unless chosen otherwise.
+    // Appearance (Settings, saved in studio.json): like the system unless chosen otherwise.
     // ANDALUS_CENTER_SCHEME=light|dark|system overrides it for one run (screenshots, tests).
     let look = std::env::var("ANDALUS_CENTER_SCHEME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| Settings::load().appearance);
     apply_appearance(&look);
+    // ANDALUS_CENTER_PALETTE=<id>: another colour set for one run (screenshots)
+    crate::theme::start(crate::theme::Palette::from_id(&std::env::var("ANDALUS_CENTER_PALETTE").unwrap_or_else(|_| Settings::load().palette)));
     // ANDALUS_CENTER_DECORATION_LAYOUT=<gtk-decoration-layout> stands in for the desktop's layout
     // for one run (tests: the buttons stay on the right even with "close,minimize,maximize:")
     if let Some(s) = gtk::Settings::default() {
@@ -1064,60 +1141,20 @@ thread_local! {
     static STUDIO: RefCell<Option<Rc<Studio>>> = const { RefCell::new(None) };
 }
 
-/// The sidebar's footer: a small "?" that tells, on hover (tooltip) or click (popover), that
-/// Andalus works with the distribution's own tools. Start-aligned, so it sits in the reading
-/// corner in both directions.
-fn foot_help() -> gtk::MenuButton {
-    let text = tr("shell.foot");
-    let pop_box = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    pop_box.add_css_class("foot-help-pop");
-    let h = crate::widgets::label(tr("p6.foot_head"), &["heading"]);
-    h.set_xalign(0.0);
-    pop_box.append(&h);
-    let l = crate::widgets::label(text, &["dim"]);
-    l.set_wrap(true);
-    l.set_max_width_chars(32);
-    l.set_xalign(0.0);
-    pop_box.append(&l);
-    let pop = gtk::Popover::builder().child(&pop_box).position(gtk::PositionType::Top).build();
-    let b = gtk::MenuButton::builder().icon_name("studio-help-circle-symbolic").popover(&pop).halign(gtk::Align::Start).build();
-    b.add_css_class("flat");
-    b.add_css_class("circular");
-    b.add_css_class("foot-help");
-    // the tooltip names what the button opens; the popover says it
-    b.set_tooltip_text(Some(tr("p6.foot_tip")));
-    b.update_property(&[gtk::accessible::Property::Label(tr("p6.foot_tip")), gtk::accessible::Property::Description(text)]);
-    b
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{buttons_on_start, right_layout};
+    use super::right_layout;
 
     #[test]
     fn window_buttons_stay_on_the_right() {
         for l in ["icon:minimize,maximize,close", "close,minimize,maximize:", "", "close,maximize,minimize:icon", ":minimize,maximize,close"] {
             assert_eq!(right_layout(l, false), ":minimize,maximize,close", "{l}");
             assert_eq!(right_layout(l, true), "close,maximize,minimize:", "{l}");
-            assert!(!buttons_on_start(&right_layout(l, false)));
-            // Arabic: before ':' is the right, the sidebar's side (its name moves below)
-            assert!(buttons_on_start(&right_layout(l, true)));
         }
         assert_eq!(right_layout("appmenu:close", false), ":close");
         assert_eq!(right_layout("close:appmenu", true), "close:");
         assert_eq!(right_layout("icon:", false), ":minimize,maximize,close");
         // idempotent: pinning again after a language change only mirrors it
         assert_eq!(right_layout(&right_layout("appmenu:close", true), false), ":close");
-    }
-
-    #[test]
-    fn decoration_layout_sides() {
-        assert!(buttons_on_start("close,minimize,maximize:"));
-        assert!(buttons_on_start("close:appmenu"));
-        assert!(buttons_on_start("close,minimize"));
-        assert!(!buttons_on_start("appmenu:minimize,maximize,close"));
-        assert!(!buttons_on_start(":close"));
-        assert!(!buttons_on_start("icon:close"));
-        assert!(!buttons_on_start(""));
     }
 }

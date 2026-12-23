@@ -636,10 +636,13 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         }
     });
     // screenshots and tests: ANDALUS_CENTER_OPEN=<category id> opens that category
-    if let Ok(want) = std::env::var("ANDALUS_CENTER_OPEN") {
+    if let Some(want) = st.take_at() {
         let gi = ctx.cat.groups().iter().position(|(c, _)| c.map_or("other", |c| c.id.as_str()) == want);
         if gi.is_some() {
             ui.open.set(gi);
+        } else {
+            // an app's name, from the search over everything
+            ui.search.set_text(&want);
         }
     }
     ui.filter();

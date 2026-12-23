@@ -14,12 +14,17 @@ pub mod done;
 pub mod drivers;
 pub mod eac;
 pub mod eac_run;
+pub mod games;
 pub mod gaming;
+pub mod home;
 pub mod launch;
+pub mod machine;
+pub mod part;
 pub mod look;
 pub mod preflight;
 pub mod review;
 pub mod sensors;
+pub mod settings;
 pub mod system;
 pub mod trouble;
 pub mod ttests;
@@ -40,7 +45,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "review" => review::build(st),
         "apply" => crate::apply_view::page(st),
         "done" => done::build(st),
-        "dashboard" => dashboard::build(st),
+        "status" => dashboard::build(st),
         "center-apps" => apps::center(st),
         "tweaks" => tweaks::build(st),
         "center-look" => look::center(st),
@@ -50,6 +55,9 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "troubleshoot" => trouble::build(st),
         "launch" => launch::build(st),
         "sensors" => sensors::build(st),
+        "games" => games::build(st),
+        "settings" => settings::build(st),
+        p if machine::is_stage(p) => machine::build(st, p),
         _ => welcome::build(st),
     }
 }
@@ -62,9 +70,10 @@ pub fn shortcuts_dialog(st: &Rc<Studio>) {
         (format!("{bwd}  ·  Ctrl+PgUp"), tr("keys.back")),
         ("Tab  ·  Shift+Tab".into(), tr("keys.tab")),
         ("Space  ·  Enter".into(), tr("keys.toggle")),
+        ("Ctrl+K".into(), tr("keys.find")),
+        ("Esc".into(), tr("keys.up")),
         ("Ctrl+F".into(), tr("keys.search")),
         ("Ctrl+1 … Ctrl+9  ·  Ctrl+0".into(), tr("keys.pages")),
-        ("F10".into(), tr("keys.menu")),
         ("Ctrl+W  ·  Ctrl+Q".into(), tr("keys.close")),
     ];
     let d = adw::Dialog::builder().title(tr("menu.shortcuts")).content_width(460).build();
