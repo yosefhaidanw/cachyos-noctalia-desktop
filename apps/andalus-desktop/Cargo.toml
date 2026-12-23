@@ -1,11 +1,12 @@
 [package]
 name = "andalus-desktop"
-version = "0.7.12"
+version = "0.7.13"
 edition = "2021"
 description = "Wallpapers, desktop layouts and taskbars for KDE Plasma + Noctalia (Andalus Studio)"
 license = "MIT"
 
 [dependencies]
+andalus-core = { path = "../../crates/andalus-core" }
 gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
 gtk4-layer-shell = "0.6"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "rayon"] }

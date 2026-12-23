@@ -1,6 +1,6 @@
 # 15. Plan: fans, temperatures and an Andalus build of Mission Center
 
-Status: study only (2026-12-23). Nothing here is built yet.
+Status (2026-12-23): F1 is built (0.7.13). The rest is a plan.
 
 ## Fans, profiles and temperatures
 
@@ -28,11 +28,37 @@ never `acpi_enforce_resources=lax`.
 
 | Phase | Content | Size |
 |---|---|---|
-| F1 | "Temperatures and fans" page, read only, with clear names and the reasons above | small |
+| F1 (built) | "Temperatures and fans" page, read only, with clear names and the reasons above | small |
 | F2 | Quiet / Balanced / Performance switch | small |
 | F3 | Graphics card presets and curve through LACT | medium |
 | F4 | CoolerControl: install, one-time token, list and switch its modes | medium |
 | F5 | The right driver or tool for the detected hardware, opt-in (it87, nct6687, asusctl, LenovoLegionLinux, nbfc) | medium, needs testers |
+
+### F1: how the sensors are read
+
+Code: `crates/andalus-core/src/sensors.rs` (the reader, `andalus sensors`) and
+`apps/andalus-center/src/pages/sensors.rs`. Plain sysfs, because `sensors -j`, libsensors and the
+`sysinfo` crate read everything at once, and choosing what *not* to read is the safety of it.
+
+| Known problem | What we do |
+|---|---|
+| Reading wakes a sleeping graphics card (amdgpu before kernel 6.13, `xe`, `nvidia-smi`: KDE bug 497024) | the card's power state is looked at first; asleep = not read |
+| Reading resets the card's idle time, so it never falls asleep | a card that drives no screen is read at most every 15 s and three idle times; NVIDIA's not at all |
+| `asus_wmi_sensors` (ASUS X370/X399/B450/X470): polling can stop or max the fans (kernel docs) | never read |
+| `drivetemp` can keep a spinning disk from resting (kernel docs) | spinning disks are not read, SATA SSDs are |
+| Firmware reads (WMI, SMM, EC) are slow, some hang for seconds | every 10 s (drives every 20 s), one thread per device, never two questions at once |
+| Devices answer nonsense after sleep | 5 s of quiet after waking |
+| 0, 127, 255, -274 °C, limits of 65261 °C, floating AUXTIN inputs | not shown |
+
+Nothing is read while the window is minimised or the page is closed. There is one reader for the
+whole program, so opening the page often does not ask a slow device more often.
+
+Open:
+
+- a test on real laptops with a second AMD, NVIDIA or Intel card (all rules above were tested with
+  made-up devices and on one desktop);
+- starting Andalus Center runs `lspci` and `chwd` once for the drivers page, which can wake a
+  powered-down card for a few seconds. `sensors.rs` names cards without it (`pci_name`).
 
 ## Mission Center
 

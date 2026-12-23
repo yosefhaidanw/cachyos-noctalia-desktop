@@ -19,6 +19,7 @@ pub mod launch;
 pub mod look;
 pub mod preflight;
 pub mod review;
+pub mod sensors;
 pub mod system;
 pub mod trouble;
 pub mod ttests;
@@ -48,6 +49,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "eac" => eac::build(st),
         "troubleshoot" => trouble::build(st),
         "launch" => launch::build(st),
+        "sensors" => sensors::build(st),
         _ => welcome::build(st),
     }
 }
@@ -61,7 +63,7 @@ pub fn shortcuts_dialog(st: &Rc<Studio>) {
         ("Tab  ·  Shift+Tab".into(), tr("keys.tab")),
         ("Space  ·  Enter".into(), tr("keys.toggle")),
         ("Ctrl+F".into(), tr("keys.search")),
-        (format!("Ctrl+1 … Ctrl+{}", crate::studio::CENTER.len()), tr("keys.pages")),
+        ("Ctrl+1 … Ctrl+9  ·  Ctrl+0".into(), tr("keys.pages")),
         ("F10".into(), tr("keys.menu")),
         ("Ctrl+W  ·  Ctrl+Q".into(), tr("keys.close")),
     ];

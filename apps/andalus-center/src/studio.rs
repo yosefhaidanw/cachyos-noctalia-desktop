@@ -39,6 +39,7 @@ pub const CENTER: &[(&str, &str)] = &[
     ("eac", "studio-input-gaming-symbolic"),
     ("launch", "studio-utilities-terminal-symbolic"),
     ("troubleshoot", "studio-troubleshoot-symbolic"),
+    ("sensors", "studio-temperature-symbolic"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -915,7 +916,7 @@ impl Studio {
         self.app.set_accels_for_action("win.close", &["<Ctrl>w", "<Ctrl>q"]);
         self.app.set_accels_for_action("win.shortcuts", &["<Ctrl>question", "F1"]);
         for i in 0..CENTER.len() {
-            self.app.set_accels_for_action(&format!("win.goto({i})"), &[&format!("<Ctrl>{}", i + 1)]);
+            self.app.set_accels_for_action(&format!("win.goto({i})"), &[&format!("<Ctrl>{}", (i + 1) % 10)]);
         }
     }
 }
@@ -1019,6 +1020,7 @@ pub fn page_title(p: &str) -> &'static str {
         "eac" => tr("page.eac"),
         "troubleshoot" => tr("page.troubleshoot"),
         "launch" => tr("page.launch"),
+        "sensors" => tr("page.sensors"),
         _ => "",
     }
 }

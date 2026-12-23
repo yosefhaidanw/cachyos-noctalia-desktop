@@ -4,6 +4,12 @@
 pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
 
 pub const PLURALS: &[Plural] = &[
+    // Temperatures and fans: a board's connectors
+    (
+        "sn.zeros",
+        ["1 fan connector reads zero", "{n} fan connectors read zero"],
+        ["لا وصلات", "وصلة مروحة واحدة قراءتها صفر", "وصلتا مروحة قراءتهما صفر", "{n} وصلات مراوح قراءتها صفر", "{n} وصلة مروحة قراءتها صفر", "{n} وصلة مروحة قراءتها صفر"],
+    ),
     // Troubleshoot tiles
     ("ts.n_tools", ["1 tool", "{n} tools"], ["لا أدوات", "أداة واحدة", "أداتان", "{n} أدوات", "{n} أداةً", "{n} أداة"]),
     ("ts.n_attention", ["1 thing to look at", "{n} things to look at"], ["لا شيء يستحق الانتباه", "أمر واحد يستحق الانتباه", "أمران يستحقان الانتباه", "{n} أمور تستحق الانتباه", "{n} أمرًا يستحق الانتباه", "{n} أمر يستحق الانتباه"]),

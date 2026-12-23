@@ -26,6 +26,8 @@ pub struct Stats {
 pub struct Sampler {
     prev: Option<(u64, u64)>,
     hwmon: Option<(Option<PathBuf>, Option<PathBuf>)>,
+    /// samples since the sensors were looked for
+    looked: u32,
     gpu: Option<f64>,
 }
 
@@ -61,7 +63,7 @@ fn find_hwmon() -> (Option<PathBuf>, Option<PathBuf>) {
     let (mut cpu, mut gpu) = (None, None);
     let Ok(rd) = fs::read_dir("/sys/class/hwmon") else { return (None, None) };
     for e in rd.flatten() {
-        let d = e.path();
+        let Ok(d) = fs::canonicalize(e.path()) else { continue };
         let name = read(&d.join("name")).unwrap_or_default();
         let name = name.trim();
         // the input whose label names the package/die, else temp1
@@ -78,7 +80,8 @@ fn find_hwmon() -> (Option<PathBuf>, Option<PathBuf>) {
         match name {
             "k10temp" | "zenpower" if cpu.is_none() => cpu = pick(&["Tctl", "Tdie"]),
             "coretemp" if cpu.is_none() => cpu = pick(&["Package id 0"]),
-            "amdgpu" | "nouveau" | "nvidia" if gpu.is_none() => gpu = pick(&["edge"]),
+            // the card that drives the screen, not a laptop's sleeping second one
+            "amdgpu" | "nouveau" | "nvidia" if gpu.is_none() && andalus_core::sensors::free_to_read(&d.join("device")) => gpu = pick(&["edge"]),
             _ => {}
         }
     }
@@ -91,6 +94,10 @@ fn gpu_busy() -> Option<f64> {
     for e in rd.flatten() {
         let n = e.file_name().to_string_lossy().to_string();
         if !n.starts_with("card") || n.contains('-') {
+            continue;
+        }
+        // a laptop's second card: reading would wake it, or keep it awake
+        if !andalus_core::sensors::free_to_read(&e.path().join("device")) {
             continue;
         }
         if let Some(v) = read(&e.path().join("device/gpu_busy_percent")).and_then(|s| s.trim().parse::<f64>().ok()) {
@@ -123,9 +130,19 @@ impl Sampler {
             self.gpu = gpu_busy();
         }
         s.gpu = self.gpu;
+        // look again now and then: a card that slept at first, a screen plugged in, another place
+        // after sleep (the paths are the devices' real ones, so a stale one just does not exist)
+        self.looked += 1;
+        let gone = |p: &Option<PathBuf>| p.as_ref().is_none_or(|p| !p.exists());
+        if self.looked >= 30 && self.hwmon.as_ref().is_some_and(|(c, g)| gone(c) || gone(g)) {
+            self.hwmon = None;
+        }
+        if self.hwmon.is_none() {
+            self.looked = 0;
+        }
         let (c, g) = self.hwmon.get_or_insert_with(find_hwmon).clone();
         s.cpu_temp = temp(&c);
-        s.gpu_temp = temp(&g);
+        s.gpu_temp = g.as_ref().filter(|g| g.parent().is_some_and(|d| andalus_core::sensors::free_to_read(&d.join("device")))).and_then(|g| temp(&Some(g.clone())));
         s.uptime_s = read(Path::new("/proc/uptime"))
             .and_then(|u| u.split_whitespace().next().and_then(|x| x.parse::<f64>().ok()))
             .map(|x| x as u64)

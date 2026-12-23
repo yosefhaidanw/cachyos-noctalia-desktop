@@ -1,0 +1,7 @@
+/* Temperatures and fans (pages/sensors.rs). The line in a tile is ink, thin and quiet. */
+.sn-head { padding: 16px 18px; }
+.sn-headline { font-size: var(--fs-section); font-weight: 600; }
+.sn-foot { color: var(--ink-3); font-size: var(--fs-caption); }
+.sn-line { color: var(--ink-2); min-width: 60px; }
+.stat .stat-value.level-warn { color: var(--warning-color); }
+.stat .stat-value.level-fail { color: var(--error-color); }

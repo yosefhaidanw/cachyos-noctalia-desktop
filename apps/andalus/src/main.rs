@@ -16,6 +16,7 @@
 //!   andalus look plan <preset|option>      what choosing it would change (dry run)
 //!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
 //!   andalus shortcuts [check|fix]          do KDE's global shortcuts answer; put dead ones back in use
+//!   andalus sensors                        temperatures and fan speeds, read once
 //!   andalus look export <file|->           save the look in effect now (one option per group) as TOML
 //!   andalus look import <file> [--plan] [--yes]  apply a saved look (--plan: only show what changes)
 mod shortcuts;
@@ -481,6 +482,38 @@ fn look_cmd(args: &[String]) -> Result<(), String> {
     }
 }
 
+/// `andalus sensors`: what the Temperatures and fans page reads, once. Holds no serial numbers.
+fn sensors() -> andalus_core::Result<()> {
+    use andalus_core::sensors::{Kind, Monitor};
+    let have_hwmon = || std::fs::read_dir("/sys/class/hwmon").is_ok_and(|mut r| r.next().is_some());
+    let m = Monitor::start();
+    let mut all = vec![];
+    // the devices answer side by side; a slow one gets a few seconds, then it "is stuck"
+    for i in 0..70 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        all = m.latest();
+        if !m.pending() || (i >= 5 && all.is_empty() && !have_hwmon()) {
+            break;
+        }
+    }
+    if all.is_empty() {
+        println!("no sensors found");
+    }
+    for n in &all {
+        println!("{:?}  {}  {}  {:?}", n.device.group, n.device.driver, n.device.title, n.state);
+        for (i, v) in n.device.inputs.iter().zip(&n.values) {
+            let v = match (i.kind, v) {
+                (_, None) => "-".to_string(),
+                (Kind::Temp, Some(v)) => format!("{v:.1} C"),
+                (Kind::Fan, Some(v)) => format!("{v:.0} rpm"),
+                (Kind::FanPercent, Some(v)) => format!("{v:.0} %"),
+            };
+            println!("    {:<22} {:<12} {v}", i.file, format!("{} {}", i.name.key, i.name.arg).trim_end());
+        }
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let rest = args.get(1..).unwrap_or(&[]);
@@ -495,6 +528,7 @@ fn main() -> ExitCode {
         Some("undo") => undo_cmd(rest),
         Some("look") => look_cmd(rest),
         Some("shortcuts") => shortcuts::cmd(rest),
+        Some("sensors") => sensors(),
         Some("profile") if rest.first().map(String::as_str) == Some("export") => export(),
         _ => {
             println!("{}", help());

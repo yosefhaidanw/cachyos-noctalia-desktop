@@ -28,7 +28,7 @@ dependencies = [
 
 [[package]]
 name = "andalus"
-version = "0.7.12"
+version = "0.7.13"
 dependencies = [
  "andalus-core",
  "gio",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "andalus-center"
-version = "0.7.12"
+version = "0.7.13"
 dependencies = [
  "andalus-core",
  "async-channel",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "andalus-core"
-version = "0.7.12"
+version = "0.7.13"
 dependencies = [
  "serde",
  "serde_json",
@@ -59,8 +59,9 @@ dependencies = [
 
 [[package]]
 name = "andalus-desktop"
-version = "0.7.12"
+version = "0.7.13"
 dependencies = [
+ "andalus-core",
  "gtk4",
  "gtk4-layer-shell",
  "image",
@@ -74,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "andalus-helper"
-version = "0.7.12"
+version = "0.7.13"
 dependencies = [
  "andalus-core",
  "serde",
