@@ -4,14 +4,10 @@
 //! the arrow keys move between them, Enter or Space opens one).
 use crate::widgets::label;
 use adw::prelude::*;
-use gtk::gdk;
 
 /// The grid's own styles (kept out of style.css so other work on it does not collide).
 pub fn load_css() {
-    let Some(d) = gdk::Display::default() else { return };
-    let p = gtk::CssProvider::new();
-    p.load_from_string(include_str!("tiles.css"));
-    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 12);
+    crate::theme::sheet(include_str!("tiles.css"), 12);
 }
 
 /// A tile's smallest width.

@@ -164,7 +164,7 @@ impl Machine {
         }
     }
 
-    /// The commands of one of the lists: "body", "mirror" or "lights".
+    /// The commands of one of the lists: "body".
     pub fn list(&self, name: &str) -> impl Iterator<Item = &'static str> {
         let bit = self.bit;
         let head = format!("= {name}");
@@ -243,7 +243,8 @@ mod tests {
                 let b = Build { shape, gpu: n & 1 > 0, gpu_fans: (n >> 1) & 3, case_fans: (n >> 3) & 3 };
                 let m = Machine::new(b, n & 32 > 0);
                 assert!(m.k > 0.0 && !m.solids.is_empty(), "{b:?}");
-                for l in ["body", "mirror"] {
+                {
+                    let l = "body";
                     assert!(m.list(l).count() > 5, "{b:?} {l}");
                 }
                 for p in [Part::Cpu, Part::Ram, Part::Disk] {

@@ -1,187 +1,387 @@
-//! The app's colour sets (the owner's six), each for a dark and a light window, and the CSS that puts
-//! the chosen one over the tokens of style.css. Heat and warning colours keep their meaning in
-//! every set. The machine's drawing has its own table (stage/).
-use gtk::gdk;
-use std::cell::RefCell;
+//! The courtyard's colours, by day and by night, and the one scale everything follows: letters,
+//! rooms and gaps grow with the window ([`scale_for`]), so a page is the same page in a small window
+//! and on a 4K screen. The stylesheets are written once, in rem, pt and px; [`sheet`] loads them
+//! with their lengths multiplied by the scale. Colours only from the tokens here.
+use gtk::{gdk, prelude::*};
+use std::cell::{Cell, RefCell};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Palette {
-    #[default]
-    Glass,
-    Sand,
-    Mute,
-    Rose,
-    Olive,
-    Copper,
-}
-
-/// One set for one brightness. `g0` the darkest ground, `g1` the window, `g2` cards, `g3` tracks.
+/// One brightness of the house.
 #[derive(Debug, Clone, Copy)]
 pub struct Colors {
-    pub g0: &'static str,
-    pub g1: &'static str,
-    pub g2: &'static str,
-    pub g3: &'static str,
+    /// the floor in the light of the sky and away from it, and what the sun (or moon) lays on it
+    pub floor: &'static str,
+    pub floor2: &'static str,
+    pub sun: &'static str,
+    pub wall: &'static str,
+    pub rail: &'static str,
+    /// a room: its back wall above and below
+    pub room0: &'static str,
+    pub room1: &'static str,
+    /// shadows inside a room, strong and light, and the lit edge under it
+    pub dim: &'static str,
+    pub dim2: &'static str,
+    pub rim: &'static str,
     pub ink: &'static str,
     pub ink2: &'static str,
     pub ink3: &'static str,
-    pub hair: &'static str,
-    pub acc: &'static str,
-    pub acc_ink: &'static str,
-    pub acc_soft: &'static str,
+    /// what is raised: everything that can be pressed
+    pub ledge0: &'static str,
+    pub ledge1: &'static str,
+    pub ledge_sh: &'static str,
+    /// water: everything that is measured
+    pub water0: &'static str,
+    pub water1: &'static str,
+    pub water2: &'static str,
+    pub line: &'static str,
+    pub line2: &'static str,
+    pub on_water: &'static str,
+    pub act: &'static str,
+    pub act_ink: &'static str,
     pub need: &'static str,
     pub need_soft: &'static str,
     pub need_ink: &'static str,
-    pub well: &'static str,
+    pub error: &'static str,
+    pub ok: &'static str,
     pub hot: &'static str,
     pub warm: &'static str,
-    pub line: &'static str,
+    /// cards, popovers and fields of the pages that have no rooms yet
+    pub card: &'static str,
+    pub pop: &'static str,
+    pub well: &'static str,
 }
 
-const fn c(v: [&'static str; 18]) -> Colors {
-    Colors { g0: v[0], g1: v[1], g2: v[2], g3: v[3], ink: v[4], ink2: v[5], ink3: v[6], hair: v[7], acc: v[8], acc_ink: v[9], acc_soft: v[10], need: v[11], need_soft: v[12], need_ink: v[13], well: v[14], hot: v[15], warm: v[16], line: v[17] }
+/// Letters on a ledge: the ledges are light by night too.
+pub const LEDGE_INK: &str = "#2b1d12";
+pub const LEDGE_INK2: &str = "#4a3428";
+
+const DAY: Colors = Colors {
+    floor: "#e4cdb7",
+    floor2: "#d7bea7",
+    sun: "#fff4df",
+    wall: "#cdb29c",
+    rail: "#c9ad96",
+    room0: "#c3a78f",
+    room1: "#ddc6b1",
+    dim: "rgba(74, 36, 30, 0.44)",
+    dim2: "rgba(74, 36, 30, 0.17)",
+    rim: "rgba(255, 250, 240, 0.75)",
+    ink: "#2b1d12",
+    ink2: "#4a3428",
+    ink3: "#523b2e",
+    ledge0: "#fffaf0",
+    ledge1: "#f4e5cf",
+    ledge_sh: "rgba(84, 48, 18, 0.30)",
+    water0: "#21737d",
+    water1: "#0f4e5a",
+    water2: "#0a3943",
+    line: "#f4fffe",
+    line2: "#a5efe8",
+    on_water: "#f2fbfa",
+    act: "#125763",
+    act_ink: "#fffaf0",
+    need: "#852d14",
+    need_soft: "#f3d3bf",
+    need_ink: "#fffaf0",
+    error: "#8c1f14",
+    ok: "#17542a",
+    hot: "#b4441d",
+    warm: "#b57727",
+    card: "#dcc6b1",
+    pop: "#f7ebdb",
+    well: "#cfb6a0",
+};
+
+const NIGHT: Colors = Colors {
+    floor: "#172132",
+    floor2: "#121a28",
+    sun: "#2c3f5e",
+    wall: "#101724",
+    rail: "#0f1622",
+    room0: "#241a12",
+    room1: "#4a3421",
+    dim: "rgba(0, 0, 0, 0.62)",
+    dim2: "rgba(0, 0, 0, 0.35)",
+    rim: "rgba(160, 185, 225, 0.16)",
+    ink: "#f3eee6",
+    ink2: "#d4cdc4",
+    ink3: "#c4bcb1",
+    ledge0: "#f3d9ae",
+    ledge1: "#dfb983",
+    ledge_sh: "rgba(0, 0, 0, 0.5)",
+    water0: "#1d6673",
+    water1: "#0c3441",
+    water2: "#08232e",
+    line: "#c9f6f6",
+    line2: "#8fd9d6",
+    on_water: "#eefafa",
+    act: "#a5e1e2",
+    act_ink: "#0c2830",
+    need: "#ffb596",
+    need_soft: "#55291a",
+    need_ink: "#2b120a",
+    error: "#ffa796",
+    ok: "#8fdcae",
+    hot: "#f98455",
+    warm: "#e6b374",
+    card: "#33261b",
+    pop: "#2f241a",
+    well: "#1c1510",
+};
+
+pub fn colors(dark: bool) -> &'static Colors {
+    if dark { &NIGHT } else { &DAY }
 }
 
-/// (dark, light), in the order of [`Palette::ALL`].
-const COLORS: [(Colors, Colors); 6] = [
-    (
-        c(["#0a1115", "#101b21", "#17262e", "#203540", "#e9f1f3", "#a5b9c0", "#7f979f", "#ffffff17", "#a9dde2", "#08181c", "#a9dde21f", "#f2b765", "#f2b7651f", "#1d1203", "#0b151a", "#ec9560", "#e6b277", "#8fb0ba"]),
-        c(["#dfe7ea", "#eaf0f2", "#f8fbfb", "#cfdbdf", "#0e2129", "#40565f", "#526871", "#0e212922", "#0c5f6d", "#f4fbfb", "#0c5f6d17", "#8a4b00", "#8a4b0014", "#fff8ee", "#cddade", "#bd5a22", "#b06f1c", "#2f5564"]),
-    ),
-    (
-        c(["#0f1329", "#191d34", "#242944", "#323857", "#f4efe7", "#c6bcac", "#afa390", "#ffffff1a", "#e8d1a8", "#1f1401", "#e8d1a822", "#ffaa6f", "#ffaa6f22", "#241104", "#11142b", "#f98455", "#e6b374", "#c2ae8e"]),
-        c(["#e5dbcb", "#efe5d5", "#f9f3e9", "#d5cbb9", "#181d2f", "#494f63", "#515870", "#181d2f24", "#334190", "#f9fafe", "#33419019", "#8e421b", "#8e421b18", "#fef9f7", "#d5cbb9", "#ba451c", "#b57727", "#3d4b86"]),
-    ),
-    (
-        c(["#0b0b0c", "#141516", "#202021", "#2e2f30", "#eef0f3", "#bcbec0", "#a3a5a7", "#ffffff1a", "#eeeef0", "#151617", "#eeeef022", "#f0b55d", "#f0b55d22", "#201301", "#0c0d0e", "#f98455", "#e6b374", "#afb1b4"]),
-        c(["#e2e3e3", "#eceded", "#fafafa", "#d2d2d3", "#1d1e20", "#4e5053", "#58595c", "#1d1e2024", "#262628", "#f8fafe", "#26262819", "#8c4411", "#8c441118", "#fff9f5", "#d2d2d3", "#ba451c", "#b57727", "#4e5053"]),
-    ),
-    (
-        c(["#22080c", "#2d1216", "#3c1d21", "#4f2a2f", "#f8eded", "#cdb8b8", "#b79d9d", "#ffffff1a", "#ffbfb8", "#250e0d", "#ffbfb822", "#e6ba5a", "#e6ba5a22", "#1e1400", "#24090e", "#f98455", "#e6b374", "#cfa5a5"]),
-        c(["#ece0de", "#f6e9e8", "#fef9f8", "#ddcfcd", "#2c171b", "#61484c", "#6e5055", "#2c171b24", "#96233f", "#fef8f9", "#96233f19", "#824c01", "#824c0118", "#fef9f5", "#ddcfcd", "#ba451c", "#b57727", "#783846"]),
-    ),
-    (
-        c(["#0c1109", "#161b13", "#21271e", "#2f372c", "#eff1e8", "#bcc0ae", "#a3a793", "#ffffff1a", "#cadc83", "#141803", "#cadc8322", "#f4b261", "#f4b26122", "#211201", "#0e130b", "#f98455", "#e6b374", "#aeb595"]),
-        c(["#e0e1d3", "#eaebdd", "#f7f8ef", "#d0d1c2", "#19210f", "#495440", "#525e47", "#19210f24", "#466224", "#f9fbf7", "#46622419", "#8c4411", "#8c441118", "#fff9f5", "#d0d1c2", "#ba451c", "#b57727", "#475538"]),
-    ),
-    (
-        c(["#0c0a08", "#161311", "#211f1c", "#302d2a", "#f5efe7", "#c7bcac", "#b0a290", "#ffffff1a", "#dcb875", "#1f1401", "#dcb87522", "#ffaa6f", "#ffaa6f22", "#241104", "#0d0b09", "#f98455", "#e6b374", "#cdab7b"]),
-        c(["#d9d5cd", "#e3dfd7", "#efece7", "#cac5bc", "#291a0b", "#5e4c3c", "#695542", "#291a0b24", "#704813", "#fdf9f6", "#70481319", "#903e2f", "#903e2f18", "#fef9f8", "#cac5bc", "#ba451c", "#b57727", "#6a4723"]),
-    ),
-];
-
-impl Palette {
-    pub const ALL: [Palette; 6] = [Palette::Glass, Palette::Sand, Palette::Mute, Palette::Rose, Palette::Olive, Palette::Copper];
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Palette::Glass => "glass",
-            Palette::Sand => "sand",
-            Palette::Mute => "mute",
-            Palette::Rose => "rose",
-            Palette::Olive => "olive",
-            Palette::Copper => "copper",
-        }
-    }
-
-    /// The set saved in the settings; anything unknown is the first one.
-    pub fn from_id(id: &str) -> Palette {
-        Palette::ALL.into_iter().find(|s| s.id() == id).unwrap_or_default()
-    }
-
-    pub fn colors(self, dark: bool) -> &'static Colors {
-        let (d, l) = &COLORS[self as usize];
-        if dark { d } else { l }
-    }
+/// The colours the window has now.
+pub fn now() -> &'static Colors {
+    colors(adw::StyleManager::default().is_dark())
 }
 
-/// The window's tokens in this set.
-fn css(p: Palette, dark: bool) -> String {
-    let k = p.colors(dark);
-    let (g0, g1, g2, g3) = (k.g0, k.g1, k.g2, k.g3);
-    // the ground under the machine: a step darker than the window beside it
-    let room = if dark { format!("color-mix(in srgb, {g0} 66%, #000)") } else { format!("color-mix(in srgb, {g0} 94%, {})", k.line) };
-    let strong = if dark { "rgba(255, 255, 255, 0.20)".to_string() } else { format!("color-mix(in srgb, {} 26%, transparent)", k.ink) };
-    let ok = if dark { "#7fd3a0" } else { "#17602e" };
+pub fn rgba(c: &str) -> gdk::RGBA {
+    gdk::RGBA::parse(c).unwrap_or(gdk::RGBA::BLACK)
+}
+
+/// The window's tokens.
+fn css(dark: bool) -> String {
+    let k = colors(dark);
     let mut s = String::from(":root {\n");
     let mut t = |n: &str, v: &str| s.push_str(&format!("  --{n}: {v};\n"));
-    for (n, v) in [("ground", g0), ("canvas", g1), ("rail", g1), ("surface", g2), ("tile", g3), ("track", g3), ("well", k.well), ("room", &room)] {
+    for (n, v) in [("floor", k.floor), ("floor2", k.floor2), ("sun", k.sun), ("wall", k.wall), ("rail", k.rail), ("room0", k.room0), ("room1", k.room1), ("in", k.dim), ("in2", k.dim2), ("rim", k.rim)] {
         t(n, v);
     }
-    for (n, v) in [("ink", k.ink), ("ink-2", k.ink2), ("ink-3", k.ink3), ("hairline", k.hair), ("hairline-strong", &strong), ("subtle", k.acc_soft)] {
+    for (n, v) in [("ledge0", k.ledge0), ("ledge1", k.ledge1), ("ledge-sh", k.ledge_sh), ("ledge-ink", LEDGE_INK), ("ledge-ink2", LEDGE_INK2), ("act", k.act), ("act-ink", k.act_ink), ("on-water", k.on_water), ("water0", k.water0), ("water1", k.water1), ("water2", k.water2), ("line", k.line), ("line2", k.line2)] {
         t(n, v);
     }
-    for (n, v) in [("acc", k.acc), ("acc-ink", k.acc_ink), ("acc-soft", k.acc_soft), ("need", k.need), ("need-soft", k.need_soft), ("need-ink", k.need_ink), ("hot", k.hot), ("warm", k.warm)] {
+    // a room's back wall: by night a lamp stands low in it
+    t("room", if dark { "radial-gradient(120% 95% at 50% 112%, #694726, transparent 72%), linear-gradient(#22180f, #38271a)" } else { "linear-gradient(165deg, var(--room0), var(--room1) 78%)" });
+    let soft = format!("color-mix(in srgb, {} 14%, transparent)", k.act);
+    let strong = format!("color-mix(in srgb, {} 30%, transparent)", k.ink);
+    let hair = format!("color-mix(in srgb, {} 17%, transparent)", k.ink);
+    for (n, v) in [("ground", k.floor), ("canvas", k.floor), ("surface", k.card), ("tile", k.well), ("track", k.well), ("well", k.well), ("ink", k.ink), ("ink-2", k.ink2), ("ink-3", k.ink3)] {
+        t(n, v);
+    }
+    for (n, v) in [("hairline", hair.as_str()), ("hairline-strong", &strong), ("subtle", &soft), ("acc", k.act), ("acc-ink", k.act_ink), ("acc-soft", &soft)] {
+        t(n, v);
+    }
+    for (n, v) in [("need", k.need), ("need-soft", k.need_soft), ("need-ink", k.need_ink), ("hot", k.hot), ("warm", k.warm)] {
         t(n, v);
     }
     // libadwaita's names
-    for n in ["accent-bg-color", "accent-color"] {
-        t(n, k.acc);
+    for n in ["accent-bg-color", "accent-color", "active-toggle-bg-color"] {
+        t(n, k.act);
     }
-    t("accent-fg-color", k.acc_ink);
-    for n in ["window", "view", "headerbar", "sidebar", "secondary-sidebar", "dialog", "overview", "thumbnail"] {
-        t(&format!("{n}-bg-color"), g1);
+    for n in ["accent-fg-color", "active-toggle-fg-color"] {
+        t(n, k.act_ink);
+    }
+    for n in ["window", "view", "headerbar", "sidebar", "secondary-sidebar", "overview", "thumbnail"] {
+        t(&format!("{n}-bg-color"), k.floor);
         t(&format!("{n}-fg-color"), k.ink);
-        t(&format!("{n}-backdrop-color"), g1);
+        t(&format!("{n}-backdrop-color"), k.floor);
     }
-    for n in ["card", "popover"] {
-        t(&format!("{n}-bg-color"), g2);
+    for (n, v) in [("card", k.card), ("popover", k.pop), ("dialog", k.pop)] {
+        t(&format!("{n}-bg-color"), v);
         t(&format!("{n}-fg-color"), k.ink);
     }
-    t("active-toggle-bg-color", k.acc);
-    t("active-toggle-fg-color", k.acc_ink);
-    t("success-color", ok);
+    t("success-color", k.ok);
     t("warning-color", k.need);
-    // a failure is redder than a warning in every set
-    let err = if dark { "#ff9d8a" } else { "#a3271b" };
-    t("error-color", err);
-    t("destructive-color", err);
+    t("error-color", k.error);
+    t("destructive-color", k.error);
     s.push('}');
-    // the ground of each set's picture in the settings
-    for p in Palette::ALL {
-        let k = p.colors(dark);
-        s.push_str(&format!("\n.ground-{} {{ background-color: {}; }}", p.id(), k.g0));
-    }
     s
 }
 
-thread_local! {
-    static PROVIDER: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
+// ------------------------------------------------------------------------------------- the scale
+
+/// A window of this size is drawn at 1.
+const BASE: (f64, f64) = (1440.0, 900.0);
+/// The pages that still have their old measures (pt and px) were made for a smaller window.
+const OLD: f64 = 1.08;
+
+/// How large everything is in a window of this size, in small steps (each step is a new layout).
+pub fn scale_for(w: i32, h: i32) -> f64 {
+    let v = (f64::from(w) / BASE.0).min(f64::from(h) / BASE.1).max(0.01).powf(0.75);
+    ((v * 50.0).round() / 50.0).clamp(0.86, 2.0)
+}
+
+/// How much room there is for the letters' size: which arrangement a page takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Width {
+    Small,
+    Normal,
+    Wide,
+    Widest,
+}
+
+impl Width {
+    pub const ALL: [Width; 4] = [Width::Small, Width::Normal, Width::Wide, Width::Widest];
+
+    pub fn of(w: i32, u: f64) -> Width {
+        match f64::from(w) / u {
+            v if v < 1180.0 => Width::Small,
+            v if v < 1640.0 => Width::Normal,
+            v if v < 2250.0 => Width::Wide,
+            _ => Width::Widest,
+        }
+    }
+
+    /// Its class on the window's root.
+    pub fn class(self) -> &'static str {
+        ["small", "normal", "wide", "widest"][self as usize]
+    }
 }
 
 thread_local! {
-    static CURRENT: std::cell::Cell<Palette> = const { std::cell::Cell::new(Palette::Glass) };
+    static SCALE: Cell<f64> = const { Cell::new(1.0) };
+    /// the loaded stylesheets, to load again at another scale
+    static SHEETS: RefCell<Vec<(gtk::CssProvider, &'static str)>> = const { RefCell::new(vec![]) };
+    static TOKENS: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
 }
 
-/// The set in use.
-pub fn current() -> Palette {
-    CURRENT.with(|c| c.get())
+/// Told when the arrangement changes, as long as its widget lives.
+type Follower = (gtk::glib::WeakRef<gtk::Widget>, std::rc::Rc<dyn Fn(Width)>);
+
+thread_local! {
+    static WIDTH: Cell<Width> = const { Cell::new(Width::Normal) };
+    static FOLLOW: RefCell<Vec<Follower>> = const { RefCell::new(vec![]) };
 }
 
-/// Use `p` from now on and follow light and dark.
-pub fn start(p: Palette) {
-    set(p);
-    adw::StyleManager::default().connect_dark_notify(|sm| put(current(), sm.is_dark()));
+/// The window's arrangement now.
+pub fn width() -> Width {
+    WIDTH.get()
 }
 
-/// Another set, at once.
-pub fn set(p: Palette) {
-    CURRENT.with(|c| c.set(p));
-    put(p, adw::StyleManager::default().is_dark());
+pub fn set_width(w: Width) -> bool {
+    if WIDTH.replace(w) == w {
+        return false;
+    }
+    FOLLOW.with_borrow_mut(|l| l.retain(|(x, _)| x.upgrade().is_some()));
+    let l: Vec<_> = FOLLOW.with_borrow(|l| l.iter().map(|x| x.1.clone()).collect());
+    for f in l {
+        f(w);
+    }
+    true
 }
 
-fn put(p: Palette, dark: bool) {
-    let Some(d) = gdk::Display::default() else { return };
-    PROVIDER.with(|c| {
-        let mut c = c.borrow_mut();
-        let pr = c.get_or_insert_with(|| {
-            let pr = gtk::CssProvider::new();
-            // above style.css and style-dark.css
-            gtk::style_context_add_provider_for_display(&d, &pr, gtk::STYLE_PROVIDER_PRIORITY_USER + 13);
-            pr
-        });
-        pr.load_from_string(&css(p, dark));
+/// Call `f` now and whenever the arrangement changes, while `w` lives. It must hold its widgets weakly.
+pub fn follow(w: &impl IsA<gtk::Widget>, f: impl Fn(Width) + 'static) {
+    f(width());
+    FOLLOW.with_borrow_mut(|l| l.push((w.as_ref().downgrade(), std::rc::Rc::new(f))));
+}
+
+/// The scale now.
+pub fn u() -> f64 {
+    SCALE.get()
+}
+
+/// rem in pixels: the design's measure (16 pixels at scale 1).
+pub fn rem(v: f64) -> i32 {
+    (v * 16.0 * u()).round() as i32
+}
+
+/// A length of the old measures, in pixels now.
+pub fn px(v: i32) -> i32 {
+    (f64::from(v) * OLD * u()).round() as i32
+}
+
+/// Another scale: every stylesheet again. True when it changed (the layouts follow then).
+pub fn set_scale(v: f64) -> bool {
+    if SCALE.replace(v) == v {
+        return false;
+    }
+    SHEETS.with_borrow(|l| {
+        for (p, text) in l {
+            p.load_from_string(&scaled(text, v));
+        }
     });
+    true
+}
+
+/// Load a stylesheet whose lengths follow the scale.
+pub fn sheet(text: &'static str, priority: u32) {
+    let Some(d) = gdk::Display::default() else { return };
+    let p = gtk::CssProvider::new();
+    p.load_from_string(&scaled(text, u()));
+    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + priority);
+    SHEETS.with_borrow_mut(|l| l.push((p, text)));
+}
+
+/// The stylesheet with its lengths at scale `u`: rem is the design's measure (letters in points, so
+/// that they still follow the desktop's text size), pt and px the old one. Lines up to 2 px stay.
+fn scaled(css: &str, u: f64) -> String {
+    let b = css.as_bytes();
+    let mut out = String::with_capacity(css.len() + css.len() / 8);
+    // the property a value belongs to
+    let (mut prop, mut i, mut from) = ("", 0, 0);
+    let mut name = 0;
+    while i < b.len() {
+        match b[i] {
+            b'{' | b';' | b'}' => name = i + 1,
+            b':' if css.is_char_boundary(name) => prop = css[name..i].trim(),
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                i = css[i..].find("*/").map_or(b.len(), |n| i + n + 2);
+                name = i;
+                continue;
+            }
+            c if c.is_ascii_digit() || (c == b'.' && b.get(i + 1).is_some_and(u8::is_ascii_digit)) => {
+                let start = i;
+                while i < b.len() && (b[i].is_ascii_digit() || b[i] == b'.') {
+                    i += 1;
+                }
+                let end = i;
+                while i < b.len() && b[i].is_ascii_alphabetic() {
+                    i += 1;
+                }
+                let alone = start == 0 || !(b[start - 1].is_ascii_alphanumeric() || matches!(b[start - 1], b'_' | b'#')) && !(b[start - 1] == b'-' && start > 1 && (b[start - 2].is_ascii_alphanumeric() || b[start - 2] == b'-'));
+                let letters = prop.ends_with("font-size") || prop.starts_with("--fs-");
+                let new = match (&css[end..i], css[start..end].parse::<f64>()) {
+                    ("rem", Ok(v)) if letters => Some((v * 12.0 * u, "pt")),
+                    ("rem", Ok(v)) => Some((v * 16.0 * u, "px")),
+                    ("pt", Ok(v)) => Some((v * OLD * u, "pt")),
+                    ("px", Ok(v)) if v > 2.0 => Some((v * OLD * u, "px")),
+                    _ => None,
+                };
+                if let Some((v, unit)) = new.filter(|_| alone) {
+                    out.push_str(&css[from..start]);
+                    out.push_str(&format!("{v:.2}{unit}"));
+                    from = i;
+                }
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push_str(&css[from..]);
+    out
+}
+
+/// Put the colours on and follow day and night.
+pub fn start() {
+    let sm = adw::StyleManager::default();
+    let put = |dark: bool| {
+        let Some(d) = gdk::Display::default() else { return };
+        TOKENS.with_borrow_mut(|c| {
+            let p = c.get_or_insert_with(|| {
+                let p = gtk::CssProvider::new();
+                // above style.css and style-dark.css
+                gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 13);
+                p
+            });
+            p.load_from_string(&css(dark));
+        });
+    };
+    put(sm.is_dark());
+    sm.connect_dark_notify(move |sm| put(sm.is_dark()));
+}
+
+/// Lay everything under `w` out again (another scale: some widgets ask it for their size).
+pub fn again(w: &gtk::Widget) {
+    w.queue_resize();
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        again(&x);
+        c = x.next_sibling();
+    }
 }
 
 #[cfg(test)]
@@ -200,27 +400,49 @@ mod tests {
     }
 
     #[test]
-    fn every_set_is_readable() {
-        for p in Palette::ALL {
-            for dark in [true, false] {
-                let k = p.colors(dark);
-                let (err, ok) = if dark { ("#ff9d8a", "#7fd3a0") } else { ("#a3271b", "#17602e") };
-                for ground in [k.g0, k.g1, k.g2] {
-                    for (n, ink) in [("ink", k.ink), ("ink2", k.ink2), ("ink3", k.ink3), ("acc", k.acc), ("need", k.need), ("error", err), ("ok", ok)] {
-                        let c = contrast(ink, ground);
-                        assert!(c >= 4.5, "{} dark={dark}: {n} {ink} on {ground}: {c:.2}", p.id());
-                    }
+    fn day_and_night_are_readable() {
+        for dark in [true, false] {
+            let k = colors(dark);
+            for (g, ground) in [("floor", k.floor), ("floor2", k.floor2), ("sun", k.sun), ("rail", k.rail), ("room0", k.room0), ("room1", k.room1), ("card", k.card), ("pop", k.pop), ("well", k.well)] {
+                for (n, ink) in [("ink", k.ink), ("ink2", k.ink2), ("ink3", k.ink3)] {
+                    let c = contrast(ink, ground);
+                    assert!(c >= 4.5, "dark={dark}: {n} {ink} on {g} {ground}: {c:.2}");
                 }
-                assert!(contrast(k.acc_ink, k.acc) >= 4.5 && contrast(k.need_ink, k.need) >= 4.5, "{}", p.id());
             }
+            for (g, ground) in [("floor", k.floor), ("sun", k.sun), ("room1", k.room1), ("card", k.card), ("pop", k.pop)] {
+                for (n, ink) in [("act", k.act), ("need", k.need), ("error", k.error), ("ok", k.ok)] {
+                    let c = contrast(ink, ground);
+                    assert!(c >= 4.5, "dark={dark}: {n} {ink} on {g} {ground}: {c:.2}");
+                }
+            }
+            for l in [k.ledge0, k.ledge1] {
+                assert!(contrast(LEDGE_INK2, l) >= 4.5);
+            }
+            for w in [k.water0, k.water1, k.water2] {
+                assert!(contrast(k.on_water, w) >= 4.5, "{w}");
+            }
+            assert!(contrast(k.act_ink, k.act) >= 4.5 && contrast(k.need_ink, k.need) >= 4.5);
         }
     }
 
     #[test]
-    fn ids_round_trip() {
-        for p in Palette::ALL {
-            assert_eq!(Palette::from_id(p.id()), p);
-        }
-        assert_eq!(Palette::from_id("blueprint"), Palette::Glass);
+    fn lengths_follow_the_scale() {
+        assert_eq!(scaled("a { padding: 1rem .5rem; }", 2.0), "a { padding: 32.00px 16.00px; }");
+        assert_eq!(scaled("a { font-size: 1rem }", 1.5), "a { font-size: 18.00pt }");
+        assert_eq!(scaled(":root{--fs-body: 10pt;}", 1.0), ":root{--fs-body: 10.80pt;}");
+        // hairlines, colours, percentages, names and comments stay as they are
+        let same = "/* 12px */ .a2px { border: 1px solid #1c1c1c; margin: 0 -1.5px; width: 50%; color: var(--ink-2); opacity: .5; }";
+        assert_eq!(scaled(same, 2.0), same);
+        assert_eq!(scaled("a { margin: 0 -14px; }", 1.0), "a { margin: 0 -15.12px; }");
+        assert_eq!(scaled("a { width: calc(100% - 10px) }", 1.0), "a { width: calc(100% - 10.80px) }");
+    }
+
+    #[test]
+    fn a_window_has_its_scale_and_its_arrangement() {
+        assert_eq!(scale_for(1440, 900), 1.0);
+        assert_eq!(scale_for(860, 600), 0.86);
+        assert_eq!(scale_for(9000, 9000), 2.0);
+        let of = |w, h| Width::of(w, scale_for(w, h));
+        assert_eq!([of(860, 600), of(1300, 800), of(1440, 900), of(2560, 1440), of(3440, 1440)], [Width::Small, Width::Normal, Width::Normal, Width::Wide, Width::Widest]);
     }
 }

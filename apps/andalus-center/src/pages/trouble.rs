@@ -19,10 +19,7 @@ use std::rc::Rc;
 
 /// The styles of this page and of Game launch options (kept out of style.css).
 pub fn load_css() {
-    let Some(d) = gtk::gdk::Display::default() else { return };
-    let p = gtk::CssProvider::new();
-    p.load_from_string(include_str!("../trouble.css"));
-    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 13);
+    crate::theme::sheet(include_str!("../trouble.css"), 13);
 }
 
 /// The last fix of a tool: its action, what it printed, and whether it went through.

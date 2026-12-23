@@ -320,7 +320,6 @@ fn beside<'a>(m: &Machine, room: Room, tags: &[(&'a Tag, Spot)], wr: &Writer, le
     // more height than the drawing needs: the machine stands a little lower, not in the middle
     let extra = (sh - 848.0 * kf - 60.0).max(0.0);
     let big = kf.max(1.0);
-    let lamp = if m.flat { 42.0 } else { 34.0 } * if small { 0.85 } else { big } + extra * 0.12;
     let mut place = Place {
         w: room.w,
         h: room.h,
@@ -328,8 +327,6 @@ fn beside<'a>(m: &Machine, room: Room, tags: &[(&'a Tag, Spot)], wr: &Writer, le
         y: room.top + m.y * kf + m.off * (sh - extra) / 848.0 + extra * 0.4,
         k: m.k * kf,
         size: kf,
-        lamp: (room.w / 2.0, room.top + lamp, if kf > 1.0 { 58.0 * kf } else { (63.0 * kf).clamp(34.0, 58.0) }),
-        end: (room.bottom > 0.0).then_some(room.h - room.bottom),
     };
     if less < 1.0 {
         // towards its own middle, across and in height
@@ -462,8 +459,6 @@ fn rows(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
         y: y0 + (y1 - y0 - (oy1 - oy0) * k) / 2.0 - oy0 * k,
         k,
         size: k / m.k,
-        lamp: (mid, room.top + 24.0, half),
-        end: Some(y1 + if below > 0 { 24.0 } else { 60.0 }),
     };
     let mut out = Scene { place, labels: vec![], small: true };
     for (r, pair) in tags.chunks(2).enumerate() {
@@ -486,14 +481,13 @@ fn rows(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
     out
 }
 
-/// Only the machine under its lamp, as large as it fits, in the middle: the small pictures of the settings.
+/// Only the machine, as large as it fits, in the middle.
 pub fn fitted(m: &Machine, room: Room) -> Scene {
     let o = outline(m, &Place { k: 1.0, ..Default::default() });
     let ext = |g: fn(&(f64, f64)) -> f64| (o.iter().map(g).fold(f64::MAX, f64::min), o.iter().map(g).fold(f64::MIN, f64::max));
     let ((x0, x1), (y0, y1)) = (ext(|p| p.0), ext(|p| p.1));
     let (w, h) = (room.w, room.h - room.top);
-    let lamp = h * 0.08;
-    let (top, bottom) = (lamp + h * 0.07, h * 0.9);
+    let (top, bottom) = (h * 0.04, h * 0.94);
     let k = (w * 0.84 / (x1 - x0).max(1.0)).min((bottom - top) / (y1 - y0).max(1.0)).max(0.001);
     let place = Place {
         w: room.w,
@@ -502,8 +496,6 @@ pub fn fitted(m: &Machine, room: Room) -> Scene {
         y: room.top + (top + bottom) / 2.0 - (y0 + y1) / 2.0 * k,
         k,
         size: k / m.k,
-        lamp: (w / 2.0, room.top + lamp, ((x1 - x0) * k * 0.14).clamp(4.0, 58.0)),
-        end: None,
     };
     Scene { place, labels: vec![], small: true }
 }

@@ -7,9 +7,7 @@ pub fn load_css() {
     let Some(d) = gdk::Display::default() else { return };
     // the app's own symbolic icons (studio-*-symbolic): the same under any icon theme
     gtk::IconTheme::for_display(&d).add_resource_path("/org/andalus/Center/icons");
-    let p = gtk::CssProvider::new();
-    p.load_from_string(include_str!("style.css"));
-    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 10);
+    crate::theme::sheet(include_str!("style.css"), 10);
     // the dark tokens follow libadwaita's dark state (forced, or the system's when "system")
     let dark = gtk::CssProvider::new();
     dark.load_from_string(include_str!("style-dark.css"));
@@ -23,12 +21,8 @@ pub fn load_css() {
     let sm = adw::StyleManager::default();
     sync(&sm);
     sm.connect_dark_notify(sync);
-    // the redesigned window over all of them
-    if let Some(d) = gdk::Display::default() {
-        let p = gtk::CssProvider::new();
-        p.load_from_string(include_str!("frame.css"));
-        gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 14);
-    }
+    // the courtyard over all of them
+    crate::theme::sheet(include_str!("frame.css"), 14);
 }
 
 pub fn label(text: &str, classes: &[&str]) -> gtk::Label {

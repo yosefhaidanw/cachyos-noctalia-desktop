@@ -46,6 +46,7 @@ const PATHS: &[(&str, &str)] = &[
     ("sun", "M8.4 12a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0zM12 4v1.800M12 18.200V20M4 12h1.800M18.200 12H20M6.500 6.500l1.200 1.200M16.300 16.300l1.200 1.200M17.500 6.500l-1.200 1.200M7.700 16.300l-1.200 1.200"),
     ("tool", "M14.500 6.500a4 4 0 0 1 5-1L17 8l1 2 2.500-.5a4 4 0 0 1-5.500 4L8.500 20 5 16.500 11 10a4 4 0 0 1 3.500-3.500z"),
     ("tune", "M4 7h8.500M17.500 7H20M4 12h2.500M11.500 12H20M4 17h9.500M18.500 17H20M12.7 7a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0zM6.7 12a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0zM13.7 17a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0z"),
+    ("up", "M12 19V5M6.500 10.500 12 5l5.500 5.500"),
     ("undo", "M8 5 4.500 8.500 8 12M4.500 8.500H14a5 5 0 0 1 0 10H9"),
     ("warn", "M12 4.500 20.500 19h-17zM12 10v4.500M12 16.800v.1"),
 ];
@@ -76,14 +77,15 @@ mod imp {
 
     impl WidgetImpl for Glyph {
         fn measure(&self, _: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            (self.size.get(), self.size.get(), -1, -1)
+            let v = crate::theme::px(self.size.get());
+            (v, v, -1, -1)
         }
 
         fn snapshot(&self, sn: &gtk::Snapshot) {
             let w = self.obj();
             let path = self.path.borrow();
             let Some(p) = path.as_ref() else { return };
-            let k = self.size.get() as f32 / 24.0;
+            let k = crate::theme::px(self.size.get()) as f32 / 24.0;
             sn.save();
             sn.translate(&graphene::Point::new((w.width() as f32 - 24.0 * k) / 2.0, (w.height() as f32 - 24.0 * k) / 2.0));
             sn.scale(k, k);
@@ -105,7 +107,7 @@ glib::wrapper! {
 }
 
 impl Glyph {
-    /// The icon `name` at `size` pixels; an unknown name draws nothing.
+    /// The icon `name` at `size` pixels (at scale 1); an unknown name draws nothing.
     pub fn new(name: &str, size: i32) -> Glyph {
         let g: Glyph = glib::Object::new();
         let d = PATHS.iter().find(|(n, _)| *n == name).map(|(_, d)| *d);

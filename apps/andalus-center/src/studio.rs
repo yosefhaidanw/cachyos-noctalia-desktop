@@ -6,7 +6,9 @@ use crate::config::Settings;
 use crate::engine::{self, Ctx};
 use crate::i18n::{tr, trf};
 use crate::rail::{self, Rail};
+use crate::court::Ground;
 use crate::runner::Fake;
+use crate::theme;
 use crate::Args;
 use adw::prelude::*;
 use andalus_core::plan::Plan;
@@ -15,9 +17,6 @@ use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::Rc;
-
-/// The height of the bar over everything.
-pub const TOP: i32 = 52;
 
 pub const APP_ID: &str = "org.andalus.Center";
 
@@ -69,9 +68,8 @@ pub struct Summary {
 }
 
 struct Shell {
+    ground: Ground,
     root: gtk::Overlay,
-    /// under the top bar (the machine's pages reach up behind it: the lamp hangs from the top)
-    content: gtk::Box,
     toast: adw::ToastOverlay,
     stack: gtk::Stack,
     /// "Back" above a page that is opened from another one
@@ -128,8 +126,11 @@ pub struct Studio {
     needs: Cell<usize>,
     /// the PC's power modes
     pub power: Rc<crate::power::Power>,
-    /// the breakpoint for narrow windows is in place
-    narrow: Cell<bool>,
+    /// the window's new size is about to be followed, and when that last happened
+    fitting: Cell<bool>,
+    /// gives the search its width
+    find_width: RefCell<Option<Box<dyn Fn()>>>,
+    fitted: Cell<Option<std::time::Instant>>,
 }
 
 impl Studio {
@@ -184,7 +185,9 @@ impl Studio {
             from: RefCell::new("perf".into()),
             needs: Cell::new(0),
             power: crate::power::Power::new(),
-            narrow: Cell::new(false),
+            fitting: Cell::new(false),
+            find_width: RefCell::new(None),
+            fitted: Cell::new(None),
         });
         st.install_actions();
         let w = Rc::downgrade(&st);
@@ -361,40 +364,51 @@ impl Studio {
     // ---------------------------------------------------------------- shells
 
     fn rebuild_to(self: &Rc<Self>, page: &str) {
+        self.fit();
         let shell = self.build_shell();
         self.win.set_content(Some(&shell.root));
-        self.watch_width(&shell.root);
+        self.fit();
         *self.shell.borrow_mut() = Some(shell);
         self.page.replace(String::new());
         self.go(page);
     }
 
-    /// The class "small" on a narrow window's root, "wide" on a large one's (the ground's edge
-    /// follows the column, and the letters grow a little in a large window).
-    fn watch_width(&self, root: &gtk::Overlay) {
-        use crate::column::{NARROW, WIDE};
-        let w = if self.win.width() > 0 { self.win.width() } else { self.win.default_width() };
-        for (class, on) in [("small", w > 0 && w < NARROW), ("wide", w >= WIDE)] {
-            if on { root.add_css_class(class) } else { root.remove_css_class(class) }
+    /// The window's size decides how large everything is and how the pages are arranged
+    /// (theme.rs). True when something changed.
+    fn fit(&self) -> bool {
+        let (w, h) = if self.win.width() > 0 { (self.win.width(), self.win.height()) } else { self.win.default_size() };
+        let u = theme::scale_for(w, h);
+        let width = theme::Width::of(w, u);
+        let changed = theme::set_scale(u) | theme::set_width(width);
+        if let Some(r) = self.win.content() {
+            for c in theme::Width::ALL {
+                if c == width { r.add_css_class(c.class()) } else { r.remove_css_class(c.class()) }
+            }
         }
-        // a breakpoint of a rebuilt shell would point to the old root: one per window, looked up late
-        if self.narrow.replace(true) {
+        if let Some(f) = self.find_width.borrow().as_ref() {
+            f();
+        }
+        changed
+    }
+
+    /// The window got another size: follow it now, and while it is being dragged a few times a second.
+    fn resized(self: &Rc<Self>) {
+        if self.fitting.replace(true) {
             return;
         }
-        use adw::BreakpointConditionLengthType::{MaxWidth, MinWidth};
-        for (class, side, at) in [("small", MaxWidth, NARROW - 1), ("wide", MinWidth, WIDE)] {
-            let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(side, f64::from(at), adw::LengthUnit::Px));
-            for on in [true, false] {
-                let w = self.win.downgrade();
-                let f = move |_: &adw::Breakpoint| {
-                    if let Some(r) = w.upgrade().and_then(|w| w.content()) {
-                        if on { r.add_css_class(class) } else { r.remove_css_class(class) }
-                    }
-                };
-                if on { bp.connect_apply(f) } else { bp.connect_unapply(f) };
+        let since = self.fitted.get().map_or(u128::MAX, |t| t.elapsed().as_millis());
+        let wait = if since > 160 { 0 } else { 160 - since as u64 };
+        let w = Rc::downgrade(self);
+        glib::timeout_add_local_once(std::time::Duration::from_millis(wait), move || {
+            let Some(st) = w.upgrade() else { return };
+            st.fitting.set(false);
+            if st.fit() {
+                st.fitted.set(Some(std::time::Instant::now()));
+                if let Some(r) = st.win.content() {
+                    theme::again(&r);
+                }
             }
-            self.win.add_breakpoint(bp);
-        }
+        });
     }
 
     pub fn rebuild(self: &Rc<Self>) {
@@ -461,13 +475,13 @@ impl Studio {
         b
     }
 
-    /// The bar over everything: the logo on the left, search in the middle, the window's buttons on
-    /// the right, in both languages. (The parts that are read keep the window's own direction.)
+    /// The bar over everything: the logo on the left, the window's buttons on the right, in both
+    /// languages. The search lies in the middle of it.
     fn top_bar(self: &Rc<Self>, wizard: bool) -> gtk::WindowHandle {
-        let logo = crate::pages::welcome::logo(30);
+        let logo = crate::pages::welcome::logo(-1);
         logo.set_valign(gtk::Align::Center);
         logo.set_tooltip_text(Some(tr("app.name")));
-        let end = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        let end = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         end.set_direction(gtk::TextDirection::Ltr);
         if wizard {
             let m = self.menu();
@@ -477,7 +491,7 @@ impl Studio {
         }
         // the same three buttons in the same order under every desktop theme
         for (icon, action, name) in [("win-min", "window.minimize", tr("win.minimize")), ("win-max", "window.toggle-maximized", tr("win.maximize")), ("win-close", "window.close", tr("common.close"))] {
-            let b = gtk::Button::builder().child(&crate::glyph::Glyph::new(icon, 18)).action_name(action).valign(gtk::Align::Center).focus_on_click(false).build();
+            let b = gtk::Button::builder().child(&crate::glyph::Glyph::new(icon, 19)).action_name(action).valign(gtk::Align::Center).focus_on_click(false).build();
             b.add_css_class("win-button");
             if action == "window.close" {
                 b.add_css_class("close");
@@ -487,26 +501,36 @@ impl Studio {
         }
         let c = gtk::CenterBox::new();
         c.set_direction(gtk::TextDirection::Ltr);
-        c.add_css_class("top");
+        // (not "top": an overlay gives that class to whatever lies at its top)
+        c.add_css_class("topbar");
         c.set_start_widget(Some(&logo));
         c.set_end_widget(Some(&end));
-        if !wizard {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            b.append(&crate::glyph::Glyph::new("find", 18));
-            let l = gtk::Label::new(Some(tr("find.hint")));
-            l.set_xalign(0.0);
-            l.set_hexpand(true);
-            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            b.append(&l);
-            let k = gtk::Label::new(Some("Ctrl K"));
-            k.add_css_class("find-key");
-            b.append(&k);
-            let f = gtk::Button::builder().child(&b).action_name("win.find").width_request(420).hexpand(false).valign(gtk::Align::Center).halign(gtk::Align::Center).build();
-            f.add_css_class("find-button");
-            f.update_property(&[gtk::accessible::Property::Label(tr("find.hint"))]);
-            c.set_center_widget(Some(&f));
-        }
         gtk::WindowHandle::builder().child(&c).build()
+    }
+
+    /// The search, in the middle of the window whatever stands beside it.
+    fn find_button(self: &Rc<Self>) -> gtk::Button {
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        b.append(&crate::glyph::Glyph::new("find", 18));
+        let l = gtk::Label::new(Some(tr("find.hint")));
+        l.set_xalign(0.0);
+        l.set_hexpand(true);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        b.append(&l);
+        let k = gtk::Label::new(Some("Ctrl K"));
+        k.add_css_class("find-key");
+        b.append(&k);
+        let f = gtk::Button::builder().child(&b).action_name("win.find").valign(gtk::Align::Start).halign(gtk::Align::Center).build();
+        f.add_css_class("find-button");
+        f.update_property(&[gtk::accessible::Property::Label(tr("find.hint"))]);
+        let (w, find) = (Rc::downgrade(self), f.downgrade());
+        *self.find_width.borrow_mut() = Some(Box::new(move || {
+            if let (Some(st), Some(f)) = (w.upgrade(), find.upgrade()) {
+                let win = if st.win.width() > 0 { st.win.width() } else { st.win.default_size().0 };
+                f.set_size_request(theme::rem(34.0).min(win * 44 / 100), -1);
+            }
+        }));
+        f
     }
 
     /// The wizard's steps, as a list.
@@ -559,15 +583,29 @@ impl Studio {
         let root = gtk::Overlay::new();
         root.add_css_class("app-ground");
         let main = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        root.set_child(Some(&main));
+        let ground = Ground::new(&main);
+        let w = Rc::downgrade(self);
+        ground.on_size(move |_, _| {
+            if let Some(st) = w.upgrade() {
+                st.resized();
+            }
+        });
+        root.set_child(Some(&ground));
         let top = self.top_bar(wizard);
         top.set_valign(gtk::Align::Start);
         root.add_overlay(&top);
+        if !wizard {
+            root.add_overlay(&self.find_button());
+        }
         let (mut rail, mut rows) = (None, vec![]);
         if wizard {
             let (list, r) = self.step_list();
-            list.set_margin_top(TOP);
-            main.append(&list);
+            // (a scrolled window has no padding of its own)
+            list.set_vexpand(true);
+            let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            side.add_css_class("under-top");
+            side.append(&list);
+            main.append(&side);
             rows = r;
         } else {
             let w = Rc::downgrade(self);
@@ -579,7 +617,6 @@ impl Studio {
                 }
             });
             r.set_badge("dashboard", self.needs.get());
-            r.set_margin_top(TOP);
             main.append(&r);
             rail = Some(r);
         }
@@ -622,11 +659,12 @@ impl Studio {
         up.set_margin_start(20);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.set_hexpand(true);
+        content.add_css_class("under-top");
         content.append(&up);
         content.append(&toast);
         content.append(&bar);
         main.append(&content);
-        Shell { root, content, toast, stack, up, bar, back, next, counter, rows, rail }
+        Shell { ground, root, toast, stack, up, bar, back, next, counter, rows, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -725,13 +763,11 @@ impl Studio {
                 r.select(if is_center(page) { page } else { &from });
             }
             sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "launch"));
-            // the ground: dark behind the machine, calm behind everything else
-            if !wizard && crate::pages::machine::is_stage(page) {
-                sh.root.add_css_class("with-stage");
-                sh.content.set_margin_top(0);
+            // on the home page the light falls on the court, elsewhere down the whole page
+            if page == "dashboard" {
+                sh.ground.set_light(0.78, Some(crate::pages::home::court));
             } else {
-                sh.root.remove_css_class("with-stage");
-                sh.content.set_margin_top(TOP);
+                sh.ground.set_light(0.96, None);
             }
         }
         let w = crate::pages::build(self, page);
@@ -1133,8 +1169,7 @@ pub fn activate(app: &adw::Application, args: Args) {
     // ANDALUS_CENTER_SCHEME=light|dark|system overrides it for one run (screenshots, tests).
     let look = std::env::var("ANDALUS_CENTER_SCHEME").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| Settings::load().appearance);
     apply_appearance(&look);
-    // ANDALUS_CENTER_PALETTE=<id>: another colour set for one run (screenshots)
-    crate::theme::start(crate::theme::Palette::from_id(&std::env::var("ANDALUS_CENTER_PALETTE").unwrap_or_else(|_| Settings::load().palette)));
+    theme::start();
     // ANDALUS_CENTER_DECORATION_LAYOUT=<gtk-decoration-layout> stands in for the desktop's layout
     // for one run (tests: the buttons stay on the right even with "close,minimize,maximize:")
     if let Some(s) = gtk::Settings::default() {

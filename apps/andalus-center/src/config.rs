@@ -16,15 +16,9 @@ pub struct Settings {
     /// "light", "dark" or "system" (the default, also when empty)
     #[serde(default)]
     pub appearance: String,
-    /// the colour set (theme::Palette); empty = the first
-    #[serde(default)]
-    pub palette: String,
     /// the kind of PC the user picked (shape::Shape); empty = found by itself
     #[serde(default)]
     pub shape: String,
-    /// the lamp over the machine is off
-    #[serde(default)]
-    pub lamp_off: bool,
 }
 
 pub fn dir() -> PathBuf {

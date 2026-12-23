@@ -1,15 +1,13 @@
-//! Every colour of the stage, resolved from the design (data/colors.txt, made by `tools/pack.py`).
-use crate::theme::Palette;
+//! Every colour of the drawing of the PC (data/colors.txt, made by `tools/colors.js` from the design).
 use std::collections::HashMap;
 
 pub type Rgba = [f64; 4];
 
-/// The colours of one look: a colour set, dark or light, lamp on or off.
+/// The colours of one look, by night or by day.
 pub struct Colors {
     pub dark: bool,
     scene: HashMap<&'static str, Rgba>,
-    /// body, body of a flat machine, mirror image, mirror image of a flat machine
-    faces: [HashMap<&'static str, Rgba>; 4],
+    body: HashMap<&'static str, Rgba>,
 }
 
 fn hex(s: &str) -> Rgba {
@@ -19,26 +17,12 @@ fn hex(s: &str) -> Rgba {
 }
 
 impl Colors {
-    pub fn new(p: Palette, dark: bool, lit: bool) -> Colors {
-        let col = Palette::ALL.iter().position(|x| *x == p).unwrap_or(0) * 4 + if dark { 0 } else { 2 } + usize::from(!lit);
-        let mut c = Colors { dark, scene: HashMap::new(), faces: Default::default() };
+    pub fn new(dark: bool) -> Colors {
+        let mut c = Colors { dark, scene: HashMap::new(), body: HashMap::new() };
         for l in include_str!("data/colors.txt").lines().filter(|l| !l.starts_with('#')) {
             let mut w = l.split(' ');
-            let (Some(place), Some(name), Some(v)) = (w.next(), w.next(), w.nth(col)) else { continue };
-            // a block names only what differs from the block before it
-            let from = match place {
-                "body" => 0,
-                "flatbody" => 1,
-                "mirror" => 2,
-                "flatmirror" => 3,
-                _ => {
-                    c.scene.insert(name, hex(v));
-                    continue;
-                }
-            };
-            for f in &mut c.faces[from..] {
-                f.insert(name, hex(v));
-            }
+            let (Some(place), Some(name), Some(v)) = (w.next(), w.next(), w.nth(usize::from(!dark))) else { continue };
+            if place == "body" { &mut c.body } else { &mut c.scene }.insert(name, hex(v));
         }
         c
     }
@@ -48,8 +32,8 @@ impl Colors {
     }
 
     /// A colour of the machine itself.
-    pub fn face(&self, name: &str, flat: bool, mirror: bool) -> Rgba {
-        self.faces[flat as usize + 2 * mirror as usize].get(name).copied().unwrap_or_else(|| self.scene(name))
+    pub fn face(&self, name: &str) -> Rgba {
+        self.body.get(name).copied().unwrap_or_else(|| self.scene(name))
     }
 }
 
@@ -58,14 +42,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_set_has_its_own_colours() {
-        for dark in [true, false] {
-            for lit in [true, false] {
-                let all: Vec<_> = Palette::ALL.iter().map(|p| Colors::new(*p, dark, lit).scene("acc")).collect();
-                for (i, a) in all.iter().enumerate() {
-                    assert!(!all[..i].contains(a), "set {i}");
-                }
-            }
-        }
+    fn night_and_day_name_the_same_colours() {
+        let (n, d) = (Colors::new(true), Colors::new(false));
+        assert!(n.scene.len() > 20 && n.body.len() > 10);
+        assert!(n.scene.keys().all(|k| d.scene.contains_key(k)) && n.body.keys().all(|k| d.body.contains_key(k)));
+        assert_ne!(n.scene("acc"), d.scene("acc"));
     }
 }

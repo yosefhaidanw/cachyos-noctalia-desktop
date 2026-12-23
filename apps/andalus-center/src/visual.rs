@@ -10,10 +10,7 @@ use andalus_core::tweaks::Tweak;
 use gtk::gdk;
 
 pub fn load_css() {
-    let Some(d) = gdk::Display::default() else { return };
-    let p = gtk::CssProvider::new();
-    p.load_from_string(include_str!("look6.css"));
-    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 13);
+    crate::theme::sheet(include_str!("look6.css"), 13);
 }
 
 /// The thumbnail's size.

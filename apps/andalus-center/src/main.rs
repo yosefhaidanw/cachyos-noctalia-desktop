@@ -43,6 +43,7 @@ mod chart;
 mod choices;
 mod column;
 mod config;
+mod court;
 mod engine;
 mod find;
 mod glyph;

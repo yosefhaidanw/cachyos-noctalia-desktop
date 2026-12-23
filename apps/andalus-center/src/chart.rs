@@ -49,8 +49,7 @@ mod imp {
         fn snapshot(&self, sn: &gtk::Snapshot) {
             let w = self.obj();
             let width = w.width() as f32;
-            let k = crate::theme::current().colors(adw::StyleManager::default().is_dark());
-            let color = gdk::RGBA::parse(k.acc).unwrap_or(w.color());
+            let color = crate::theme::rgba(crate::theme::now().act);
             let dim = w.color();
             let (lo, hi) = self.scale.get();
             let right = width - 7.0;

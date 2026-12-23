@@ -7,7 +7,7 @@ use crate::studio::Studio;
 use crate::widgets::{self, label, ltr, stat_text};
 use adw::prelude::*;
 use andalus_core::sensors::{heat, laptop, overall, Device, Group, Heat, Input, Kind, Monitor, Now, Overall, State, Why};
-use gtk::{gdk, glib};
+use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
@@ -26,10 +26,7 @@ fn load_css() {
     if CSS.with(|c| c.replace(true)) {
         return;
     }
-    let Some(d) = gdk::Display::default() else { return };
-    let p = gtk::CssProvider::new();
-    p.load_from_string(include_str!("../sensors.css"));
-    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 12);
+    crate::theme::sheet(include_str!("../sensors.css"), 12);
 }
 
 fn group_name(g: Group) -> &'static str {

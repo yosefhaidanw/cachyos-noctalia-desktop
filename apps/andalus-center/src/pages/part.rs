@@ -9,7 +9,7 @@ use crate::engine;
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
 use crate::stage::Stage;
-use crate::studio::{Studio, TOP};
+use crate::studio::Studio;
 use crate::widgets::{self, label, ltr, stat_text};
 use adw::prelude::*;
 use andalus_core::live::{self, MemoryUser, Point, Values, Whose, HISTORY};
@@ -29,9 +29,7 @@ const MONITORS: [&str; 4] = ["org.kde.plasma-systemmonitor.desktop", "io.mission
 
 fn scroller(col: &gtk::Box) -> gtk::Widget {
     col.add_css_class("side");
-    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(col).vexpand(true).build();
-    sc.set_margin_top(TOP);
-    sc.upcast()
+    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(col).vexpand(true).build().upcast()
 }
 
 fn heading(col: &gtk::Box, text: &str) {

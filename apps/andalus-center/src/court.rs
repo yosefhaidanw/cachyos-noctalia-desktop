@@ -1,0 +1,626 @@
+//! What the courtyard is built from: [`Ground`], the floor with the light that falls on it;
+//! [`Water`], the last two minutes of what is measured; [`Basin`], how full something is; and
+//! [`Areas`], a page's rooms, arranged for the window's width. Rooms and ledges are classes in
+//! frame.css.
+use crate::theme::{self, Width};
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gtk::{gdk, glib, graphene, gsk};
+use std::cell::{Cell, RefCell};
+
+fn rgb(c: &str) -> [f64; 3] {
+    let k = theme::rgba(c);
+    [k.red(), k.green(), k.blue()].map(f64::from)
+}
+
+fn rect(x: f32, y: f32, w: f32, h: f32) -> graphene::Rect {
+    graphene::Rect::new(x, y, w, h)
+}
+
+fn faint(c: &str, a: f32) -> gdk::RGBA {
+    theme::rgba(c).with_alpha(a)
+}
+
+// --------------------------------------------------------------------------------- the ground
+
+/// What the floor's picture depends on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Floor {
+    w: i32,
+    h: i32,
+    dark: bool,
+    rtl: bool,
+    u: f64,
+    /// how far down the light reaches, and how wide the lit place is
+    reach: f64,
+    court: f64,
+}
+
+/// The floor is soft everywhere: it is painted this much smaller and shown larger.
+const COARSE: i32 = 4;
+
+/// The floor and the light on it: a wide beam from the corner beside the rail and a thin one next
+/// to it, both leaning into the page.
+fn floor(f: &Floor) -> (i32, i32, Vec<u8>) {
+    let k = theme::colors(f.dark);
+    let (near, far, sun) = (rgb(k.floor), rgb(k.floor2), rgb(k.sun));
+    let (w, h) = ((f.w / COARSE).max(1), (f.h / COARSE).max(1));
+    let (fw, fh) = (f64::from(f.w), f64::from(f.h));
+    let rail = 6.25 * 16.0 * f.u;
+    let long = f.court.min(fh * 1.25);
+    let end = fh * f.reach;
+    let (first, lean, soft) = (long * 0.56, 0.46, 18.0 * f.u);
+    let (bw, bh) = (first + (end + 40.0) * lean + 40.0, end + 40.0);
+    // 0 → 1 over an edge
+    let edge = |d: f64| {
+        let t = (d / soft * 0.5 + 0.5).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let mut px = Vec::with_capacity((w * h * 4) as usize);
+    for j in 0..h {
+        let y = (f64::from(j) + 0.5) * fh / f64::from(h);
+        for i in 0..w {
+            let x = (f64::from(i) + 0.5) * fw / f64::from(w);
+            // from the side where reading starts
+            let s = if f.rtl { fw - x } else { x };
+            let away = (((s - 0.38 * fw) / (0.75 * fw)).hypot((y - 0.58 * fh) / (0.85 * fh))).min(1.0);
+            let d = s - rail;
+            let t = (((d + 40.0) / bw - 0.1) * 0.65 + (y + 40.0) / bh) / 1.4225;
+            let fade = if t < 0.62 { 1.0 - 0.1 * (t / 0.62).max(0.0) } else { 0.9 - 0.7 * ((t - 0.62) / 0.38).min(1.0) };
+            let side = first + (y + 40.0) * lean;
+            let below = edge(end - y);
+            let wide = edge((side - d) * 0.91) * below * fade;
+            let thin = edge((d - side - long * 0.1) * 0.91) * edge((side + long * 0.155 - d) * 0.91) * below * 0.5;
+            let light = 1.0 - (1.0 - wide) * (1.0 - thin);
+            for c in 0..3 {
+                let base = near[c] + (far[c] - near[c]) * away;
+                px.push(((base + (sun[c] - base) * light) * 255.0).round() as u8);
+            }
+            px.push(255);
+        }
+    }
+    (w, h, px)
+}
+
+type Sized = Box<dyn Fn(i32, i32)>;
+/// The lit place's width in a window of that width.
+type Court = fn(i32) -> i32;
+/// (seconds ago, 0..1; none: no reading), oldest first.
+pub type Wave = Vec<(f64, Option<f64>)>;
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Ground {
+        pub reach: Cell<f64>,
+        pub court: Cell<Option<Court>>,
+        pub heard: RefCell<Option<Sized>>,
+        pub seen: Cell<(i32, i32)>,
+        pub(super) paint: RefCell<Option<(super::Floor, gdk::Texture)>>,
+        pub dark: Cell<Option<glib::SignalHandlerId>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Ground {
+        const NAME: &'static str = "AndalusGround";
+        type Type = super::Ground;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("ground");
+        }
+    }
+
+    impl ObjectImpl for Ground {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.reach.set(0.96);
+            let o = self.obj().downgrade();
+            self.dark.set(Some(adw::StyleManager::default().connect_dark_notify(move |_| {
+                if let Some(o) = o.upgrade() {
+                    o.queue_draw();
+                }
+            })));
+        }
+
+        fn dispose(&self) {
+            if let Some(id) = self.dark.take() {
+                adw::StyleManager::default().disconnect(id);
+            }
+            while let Some(c) = self.obj().first_child() {
+                c.unparent();
+            }
+        }
+    }
+
+    impl WidgetImpl for Ground {
+        fn request_mode(&self) -> gtk::SizeRequestMode {
+            self.obj().first_child().map_or(gtk::SizeRequestMode::ConstantSize, |c| c.request_mode())
+        }
+
+        fn measure(&self, o: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+            let m = self.obj().first_child().map_or((0, 0, -1, -1), |c| c.measure(o, for_size));
+            (m.0, m.1, -1, -1)
+        }
+
+        fn size_allocate(&self, w: i32, h: i32, _: i32) {
+            if let Some(c) = self.obj().first_child() {
+                c.size_allocate(&gtk::Allocation::new(0, 0, w, h), -1);
+            }
+            if self.seen.replace((w, h)) != (w, h) {
+                if let Some(f) = self.heard.borrow().as_ref() {
+                    f(w, h);
+                }
+            }
+        }
+
+        fn snapshot(&self, sn: &gtk::Snapshot) {
+            let o = self.obj();
+            let (w, h) = (o.width(), o.height());
+            let f = super::Floor {
+                w,
+                h,
+                dark: adw::StyleManager::default().is_dark(),
+                rtl: o.direction() == gtk::TextDirection::Rtl,
+                u: theme::u(),
+                reach: self.reach.get(),
+                court: f64::from(self.court.get().map_or(w, |f| f(w))),
+            };
+            if self.paint.borrow().as_ref().is_none_or(|(old, _)| *old != f) {
+                let (tw, th, px) = super::floor(&f);
+                let t = gdk::MemoryTexture::new(tw, th, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(px), tw as usize * 4);
+                self.paint.replace(Some((f, t.upcast())));
+            }
+            if let Some((_, t)) = self.paint.borrow().as_ref() {
+                sn.append_scaled_texture(t, gsk::ScalingFilter::Linear, &rect(0.0, 0.0, w as f32, h as f32));
+            }
+            self.parent_snapshot(sn);
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Water {
+        /// the first one lies on top
+        pub lines: RefCell<Vec<Wave>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Water {
+        const NAME: &'static str = "AndalusWater";
+        type Type = super::Water;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("water");
+            klass.set_accessible_role(gtk::AccessibleRole::Img);
+        }
+    }
+
+    impl ObjectImpl for Water {}
+
+    impl WidgetImpl for Water {
+        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
+            // (its smallest height is in the stylesheet)
+            if o == gtk::Orientation::Horizontal { (60, 200, -1, -1) } else { (0, 0, -1, -1) }
+        }
+
+        fn snapshot(&self, sn: &gtk::Snapshot) {
+            let o = self.obj();
+            let k = theme::now();
+            let u = theme::u() as f32;
+            let (w, h) = (o.width() as f32, o.height() as f32);
+            if w < 2.0 || h < 2.0 {
+                return;
+            }
+            let all = gsk::RoundedRect::from_rect(rect(0.0, 0.0, w, h), 0.4 * 16.0 * u);
+            sn.push_rounded_clip(&all);
+            let mid = h * 0.66;
+            // the readings stand above the highest wave
+            let up = (mid - 3.3 * 16.0 * u).max(mid * 0.28);
+            for (line, color, a) in self.lines.borrow().iter().zip([(k.line, 1.0f32), (k.line2, 0.72)]).rev().map(|(l, (c, a))| (l, c, a)) {
+                for part in super::pieces(line) {
+                    let pts: Vec<(f32, f32)> = part.iter().map(|(ago, v)| (w * (1.0 - (*ago / super::SPAN) as f32), (*v as f32).clamp(0.02, 1.0) * up)).collect();
+                    let low = pts.iter().map(|p| p.1).fold(f32::MAX, f32::min) * 0.55;
+                    let above: Vec<_> = pts.iter().map(|p| (p.0, mid - p.1)).collect();
+                    let under: Vec<_> = pts.iter().map(|p| (p.0, mid + 7.0 * u + (3.0 * u).max((p.1 - low) * 0.62))).collect();
+                    let stops = [gsk::ColorStop::new(0.0, faint(k.line, 0.28 * a)), gsk::ColorStop::new(1.0, faint(k.line, 0.0))];
+                    sn.push_fill(&super::curve(&under, Some(mid + 4.0 * u)), gsk::FillRule::Winding);
+                    sn.append_linear_gradient(&rect(0.0, mid, w, h - mid), &graphene::Point::new(0.0, mid), &graphene::Point::new(0.0, h), &stops);
+                    sn.pop();
+                    sn.append_fill(&super::curve(&above, Some(mid)), gsk::FillRule::Winding, &faint(color, 0.17 * a));
+                    let st = gsk::Stroke::new(2.4 * u);
+                    st.set_line_join(gsk::LineJoin::Round);
+                    st.set_line_cap(gsk::LineCap::Round);
+                    sn.append_stroke(&super::curve(&above, None), &st, &faint(color, a));
+                }
+            }
+            sn.append_color(&faint(k.line, 0.35), &rect(0.0, mid + 2.0 * u, w, 1.0));
+            // the light of the court passes over the water too
+            for (x0, x1, y0, y1, a) in [(0.42, 1.0, 0.34, 1.0, 0.075), (0.3, 0.345, 0.22, 0.265, 0.055)] {
+                let b = gsk::PathBuilder::new();
+                b.move_to(w * x0, 0.0);
+                b.line_to(w * x1, 0.0);
+                b.line_to(w * y1, h);
+                b.line_to(w * y0, h);
+                b.close();
+                sn.append_fill(&b.to_path(), gsk::FillRule::Winding, &gdk::RGBA::new(1.0, 1.0, 1.0, a));
+            }
+            sn.pop();
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Basin {
+        /// how full, 0..1; none: not known
+        pub full: Cell<Option<f64>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Basin {
+        const NAME: &'static str = "AndalusBasin";
+        type Type = super::Basin;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("basin");
+            klass.set_accessible_role(gtk::AccessibleRole::Img);
+        }
+    }
+
+    impl ObjectImpl for Basin {}
+
+    impl WidgetImpl for Basin {
+        fn snapshot(&self, sn: &gtk::Snapshot) {
+            let Some(full) = self.full.get() else { return };
+            let k = theme::now();
+            let (w, h) = (self.obj().width() as f32, self.obj().height() as f32);
+            let top = (h * (1.0 - full.clamp(0.0, 1.0) as f32)).round().min(h - 3.0);
+            sn.push_rounded_clip(&gsk::RoundedRect::from_rect(rect(0.0, 0.0, w, h), 0.3 * 16.0 * theme::u() as f32));
+            let stops = [gsk::ColorStop::new(0.0, theme::rgba(k.water0)), gsk::ColorStop::new(1.0, theme::rgba(k.water1))];
+            sn.append_linear_gradient(&rect(0.0, top, w, h - top), &graphene::Point::new(0.0, top), &graphene::Point::new(0.0, h), &stops);
+            sn.append_color(&theme::rgba(k.line), &rect(0.0, top, w, (1.7 * theme::u() as f32).round()));
+            sn.pop();
+        }
+    }
+
+    pub struct Areas {
+        pub kids: RefCell<Vec<(&'static str, gtk::Widget)>>,
+        pub pick: Cell<fn(Width) -> &'static Plan>,
+        pub gap: Cell<f64>,
+    }
+
+    impl Default for Areas {
+        fn default() -> Self {
+            const NONE: Plan = Plan { cols: &[Track::Fr(1.0)], rows: &[], map: &[] };
+            Areas { kids: RefCell::default(), pick: Cell::new(|_| &NONE), gap: Cell::new(1.1) }
+        }
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Areas {
+        const NAME: &'static str = "AndalusAreas";
+        type Type = super::Areas;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("areas");
+        }
+    }
+
+    impl ObjectImpl for Areas {
+        fn dispose(&self) {
+            self.kids.take();
+            while let Some(c) = self.obj().first_child() {
+                c.unparent();
+            }
+        }
+    }
+
+    /// A room and where it is: columns and rows from..to.
+    type Placed = (gtk::Widget, [usize; 2], [usize; 2]);
+
+    impl Areas {
+        /// The rooms with their cells, and those that have none now.
+        fn placed(&self, plan: &Plan) -> (Vec<Placed>, Vec<gtk::Widget>) {
+            let kids = self.kids.borrow();
+            let there = |n: &str| kids.iter().any(|(k, w)| *k == n && w.is_visible());
+            let map = settle(plan.map, &there);
+            let (mut on, mut off) = (vec![], vec![]);
+            for (n, w) in kids.iter() {
+                let cells: Vec<(usize, usize)> = map.iter().enumerate().flat_map(|(r, l)| l.iter().enumerate().filter(|(_, x)| *x == n).map(move |(c, _)| (c, r))).collect();
+                if cells.is_empty() || !w.is_visible() {
+                    off.push(w.clone());
+                    continue;
+                }
+                let span = |f: fn(&(usize, usize)) -> usize| [cells.iter().map(f).min().unwrap_or(0), cells.iter().map(f).max().unwrap_or(0) + 1];
+                on.push((w.clone(), span(|c| c.0), span(|c| c.1)));
+            }
+            (on, off)
+        }
+
+        fn columns(&self, plan: &Plan, w: i32) -> Vec<i32> {
+            let gap = theme::rem(self.gap.get());
+            let fixed: Vec<Option<i32>> = plan.cols.iter().map(|t| if let Track::Rem(v) = t { Some(theme::rem(*v)) } else { None }).collect();
+            let left = w - gap * (plan.cols.len() as i32 - 1) - fixed.iter().flatten().sum::<i32>();
+            share(left, plan.cols, &fixed, &vec![0; plan.cols.len()])
+        }
+
+        /// The rows' heights: what the rooms need, and in `height` pixels, when there are more, all of it.
+        fn lines(&self, plan: &Plan, on: &[Placed], cols: &[i32], height: Option<i32>) -> Vec<i32> {
+            let gap = theme::rem(self.gap.get());
+            let mut least: Vec<i32> = plan.rows.iter().map(|t| if let Track::Rem(v) = t { theme::rem(*v) } else { 0 }).collect();
+            let needs = |w: &gtk::Widget, c: &[usize; 2], auto: bool| {
+                let m = w.measure(gtk::Orientation::Vertical, extent(cols, c, gap));
+                if auto { m.1 } else { m.0 }
+            };
+            for (w, c, r) in on.iter().filter(|x| x.2[1] - x.2[0] == 1) {
+                let i = r[0];
+                least[i] = least[i].max(needs(w, c, matches!(plan.rows[i], Track::Auto)));
+            }
+            for (w, c, r) in on.iter().filter(|x| x.2[1] - x.2[0] > 1) {
+                let more = needs(w, c, false) - extent(&least, r, gap);
+                if more > 0 {
+                    // the free rows share what is missing by their weight, else the last one takes it
+                    let free: Vec<usize> = (r[0]..r[1]).filter(|i| matches!(plan.rows[*i], Track::Fr(_))).collect();
+                    if free.is_empty() {
+                        least[r[1] - 1] += more;
+                    } else {
+                        let of = |l: &[i32]| free.iter().map(|i| l[*i]).collect::<Vec<_>>();
+                        let tracks: Vec<Track> = free.iter().map(|i| plan.rows[*i]).collect();
+                        let now = of(&least);
+                        for (i, v) in free.iter().zip(share(now.iter().sum::<i32>() + more, &tracks, &vec![None; free.len()], &now)) {
+                            least[*i] = v;
+                        }
+                    }
+                }
+            }
+            let Some(h) = height else { return least };
+            let fixed: Vec<Option<i32>> = plan.rows.iter().zip(&least).map(|(t, l)| if matches!(t, Track::Fr(_)) { None } else { Some(*l) }).collect();
+            let left = h - gap * (plan.rows.len() as i32 - 1).max(0) - fixed.iter().flatten().sum::<i32>();
+            share(left, plan.rows, &fixed, &least)
+        }
+    }
+
+    impl WidgetImpl for Areas {
+        fn request_mode(&self) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(&self, o: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+            if o == gtk::Orientation::Horizontal {
+                return (200, 800, -1, -1);
+            }
+            let plan = (self.pick.get())(theme::width());
+            let (on, _) = self.placed(plan);
+            let cols = self.columns(plan, if for_size < 0 { 800 } else { for_size });
+            let rows = self.lines(plan, &on, &cols, None);
+            let h = rows.iter().sum::<i32>() + theme::rem(self.gap.get()) * (rows.len() as i32 - 1).max(0);
+            (h, h, -1, -1)
+        }
+
+        fn size_allocate(&self, w: i32, h: i32, _: i32) {
+            let plan = (self.pick.get())(theme::width());
+            let gap = theme::rem(self.gap.get());
+            let (on, off) = self.placed(plan);
+            for c in off {
+                c.set_child_visible(false);
+            }
+            let cols = self.columns(plan, w);
+            let rows = self.lines(plan, &on, &cols, Some(h));
+            let rtl = self.obj().direction() == gtk::TextDirection::Rtl;
+            for (c, x, y) in on {
+                let (cw, ch) = (extent(&cols, &x, gap), extent(&rows, &y, gap));
+                let from = |l: &[i32], n: usize| l[..n].iter().sum::<i32>() + gap * n as i32;
+                let at = from(&cols, x[0]);
+                c.set_child_visible(true);
+                let _ = (c.measure(gtk::Orientation::Horizontal, -1), c.measure(gtk::Orientation::Vertical, cw));
+                c.size_allocate(&gtk::Allocation::new(if rtl { w - at - cw } else { at }, from(&rows, y[0]), cw, ch), -1);
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Ground(ObjectSubclass<imp::Ground>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Ground {
+    pub fn new(child: &impl IsA<gtk::Widget>) -> Ground {
+        let o: Ground = glib::Object::new();
+        child.as_ref().set_parent(&o);
+        o
+    }
+
+    /// Hear the window's size when it changes.
+    pub fn on_size(&self, f: impl Fn(i32, i32) + 'static) {
+        self.imp().heard.replace(Some(Box::new(f)));
+    }
+
+    /// How far down the light reaches (0..1), and how wide the lit place is in a window of that
+    /// width (none: all of it).
+    pub fn set_light(&self, reach: f64, court: Option<Court>) {
+        self.imp().reach.set(reach);
+        self.imp().court.set(court);
+        self.queue_draw();
+    }
+}
+
+// ---------------------------------------------------------------------------------- the water
+
+/// The seconds the water shows.
+pub const SPAN: f64 = 120.0;
+
+/// The line without its gaps.
+fn pieces(line: &[(f64, Option<f64>)]) -> Vec<Vec<(f64, f64)>> {
+    line.split(|p| p.1.is_none()).filter(|p| p.len() > 1).map(|p| p.iter().filter_map(|(a, v)| v.map(|v| (*a, v))).collect()).collect()
+}
+
+/// A calm line through the points; `base`: closed down (or up) to there.
+fn curve(p: &[(f32, f32)], base: Option<f32>) -> gsk::Path {
+    let b = gsk::PathBuilder::new();
+    let at = |i: isize| p[i.clamp(0, p.len() as isize - 1) as usize];
+    b.move_to(p[0].0, p[0].1);
+    for i in 0..p.len() as isize - 1 {
+        let (a, c, d, e) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        b.cubic_to(c.0 + (d.0 - a.0) / 6.0, c.1 + (d.1 - a.1) / 6.0, d.0 - (e.0 - c.0) / 6.0, d.1 - (e.1 - c.1) / 6.0, d.0, d.1);
+    }
+    if let Some(y) = base {
+        b.line_to(p[p.len() - 1].0, y);
+        b.line_to(p[0].0, y);
+        b.close();
+    }
+    b.to_path()
+}
+
+glib::wrapper! {
+    pub struct Water(ObjectSubclass<imp::Water>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Water {
+    pub fn new(name: &str) -> Water {
+        let o: Water = glib::Object::new();
+        // time runs left to right in both languages
+        o.set_direction(gtk::TextDirection::Ltr);
+        o.update_property(&[gtk::accessible::Property::Label(name)]);
+        o
+    }
+
+    /// At most two lines, each as (seconds ago, 0..1), oldest first.
+    pub fn set(&self, lines: Vec<Wave>) {
+        self.imp().lines.replace(lines);
+        self.queue_draw();
+    }
+}
+
+glib::wrapper! {
+    pub struct Basin(ObjectSubclass<imp::Basin>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Basin {
+    pub fn new(name: &str) -> Basin {
+        let o: Basin = glib::Object::new();
+        o.update_property(&[gtk::accessible::Property::Label(name)]);
+        o
+    }
+
+    pub fn set(&self, full: Option<f64>) {
+        if self.imp().full.replace(full) != full {
+            self.queue_draw();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------- the rooms
+
+/// The size of a column or a row.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Track {
+    /// a share of what is left
+    Fr(f64),
+    Rem(f64),
+    /// as high as what is in it (rows)
+    Auto,
+}
+
+/// Where the rooms of a page are: a name in every cell, as in CSS's grid-template-areas.
+pub struct Plan {
+    pub cols: &'static [Track],
+    pub rows: &'static [Track],
+    pub map: &'static [&'static [&'static str]],
+}
+
+/// From..to with the gaps between.
+fn extent(l: &[i32], at: &[usize; 2], gap: i32) -> i32 {
+    l[at[0]..at[1]].iter().sum::<i32>() + gap * (at[1] - at[0]) as i32 - gap
+}
+
+/// `left` pixels among the free tracks by their weight, none below its least.
+fn share(left: i32, tracks: &[Track], fixed: &[Option<i32>], least: &[i32]) -> Vec<i32> {
+    let mut out: Vec<Option<i32>> = fixed.to_vec();
+    let mut left = left;
+    loop {
+        let open: Vec<(usize, f64)> = tracks.iter().enumerate().filter(|(i, _)| out[*i].is_none()).map(|(i, t)| (i, if let Track::Fr(f) = t { *f } else { 1.0 })).collect();
+        let sum: f64 = open.iter().map(|o| o.1).sum();
+        let part = |f: f64| (f64::from(left.max(0)) * f / sum) as i32;
+        if let Some((i, _)) = open.iter().find(|(i, f)| part(*f) < least[*i]) {
+            out[*i] = Some(least[*i]);
+            left -= least[*i];
+            continue;
+        }
+        let mut rest = left.max(0);
+        for (n, (i, f)) in open.iter().enumerate() {
+            let v = if n + 1 == open.len() { rest } else { part(*f) };
+            out[*i] = Some(v);
+            rest -= v;
+        }
+        return out.into_iter().map(|v| v.unwrap_or(0)).collect();
+    }
+}
+
+/// The map without the rooms that are not there: the room below takes the place, or the one above.
+fn settle(map: &[&[&'static str]], there: &dyn Fn(&str) -> bool) -> Vec<Vec<&'static str>> {
+    let mut m: Vec<Vec<&'static str>> = map.iter().map(|r| r.to_vec()).collect();
+    for c in 0..m.first().map_or(0, Vec::len) {
+        for r in (0..m.len()).rev().chain(0..m.len()) {
+            if there(m[r][c]) {
+                continue;
+            }
+            for n in [r.checked_add(1).filter(|n| *n < m.len()), r.checked_sub(1)].into_iter().flatten() {
+                // (one that spans several columns would no longer be a rectangle)
+                if there(m[n][c]) && m[n].iter().filter(|x| **x == m[n][c]).count() == 1 {
+                    m[r][c] = m[n][c];
+                    break;
+                }
+            }
+        }
+    }
+    m
+}
+
+glib::wrapper! {
+    pub struct Areas(ObjectSubclass<imp::Areas>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Areas {
+    /// `pick`: the plan for a window of this width.
+    pub fn new(gap: f64, pick: fn(Width) -> &'static Plan) -> Areas {
+        let o: Areas = glib::Object::new();
+        o.imp().gap.set(gap);
+        o.imp().pick.set(pick);
+        o
+    }
+
+    pub fn put(&self, name: &'static str, w: &impl IsA<gtk::Widget>) {
+        w.as_ref().set_parent(self);
+        self.imp().kids.borrow_mut().push((name, w.as_ref().clone()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Track::{Fr, Rem};
+
+    #[test]
+    fn free_tracks_share_what_is_left() {
+        assert_eq!(share(300, &[Fr(1.0), Rem(1.0), Fr(2.0)], &[None, Some(50), None], &[0, 0, 0]), [100, 50, 200]);
+        // one that needs more gets it, the others share the rest
+        assert_eq!(share(300, &[Fr(1.0), Fr(1.0), Fr(1.0)], &[None; 3], &[200, 0, 0]), [200, 50, 50]);
+        assert_eq!(share(-5, &[Fr(1.0)], &[None], &[40]), [40]);
+    }
+
+    #[test]
+    fn a_missing_room_leaves_no_hole() {
+        let map: &[&[&'static str]] = &[&["c", "m"], &["c", "s"], &["b", "h"]];
+        let without = |gone: &'static str| settle(map, &move |n: &str| n != gone);
+        assert_eq!(without("m"), [["c", "s"], ["c", "s"], ["b", "h"]]);
+        assert_eq!(without("b"), [["c", "m"], ["c", "s"], ["c", "h"]]);
+        assert_eq!(without("h"), [["c", "m"], ["c", "s"], ["b", "s"]]);
+        // a room over the whole width does not grow into one column
+        let wide: &[&[&'static str]] = &[&["c", "m", "e"], &["c", "s", "h"], &["b", "b", "b"]];
+        assert_eq!(settle(wide, &|n: &str| n != "h"), [["c", "m", "e"], ["c", "s", "e"], ["b", "b", "b"]]);
+    }
+
+    #[test]
+    fn a_gap_in_the_readings_stays_a_gap() {
+        let p = pieces(&[(5.0, Some(1.0)), (4.0, Some(2.0)), (3.0, None), (2.0, Some(1.0)), (1.0, Some(1.0)), (0.0, Some(3.0))]);
+        assert_eq!(p.iter().map(Vec::len).collect::<Vec<_>>(), [2, 3]);
+    }
+}

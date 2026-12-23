@@ -176,15 +176,84 @@ impl Power {
     }
 }
 
+impl Power {
+    /// The switch as a room of its own on the home page: a row per mode with what it means, side by
+    /// side and names only in a small window. Hidden while there is nothing to choose.
+    pub fn room(self: &Rc<Self>, st: &Rc<Studio>) -> gtk::Box {
+        let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        room.add_css_class("room");
+        let h = crate::widgets::label(tr("home.run"), &["room-h"]);
+        h.set_accessible_role(gtk::AccessibleRole::Heading);
+        room.append(&h);
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        list.add_css_class("run");
+        list.set_vexpand(true);
+        list.set_homogeneous(true);
+        list.set_accessible_role(gtk::AccessibleRole::RadioGroup);
+        list.update_property(&[gtk::accessible::Property::Label(tr("mode.title"))]);
+        room.append(&list);
+        let mut buttons: Vec<(&'static str, glib::WeakRef<gtk::ToggleButton>)> = vec![];
+        for (i, (id, key)) in MODES.iter().enumerate() {
+            let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            inner.append(&bars(i + 1));
+            let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            t.set_valign(gtk::Align::Center);
+            t.set_hexpand(true);
+            t.append(&crate::widgets::label(tr(key), &["run-name"]));
+            let what = tr(["mode.quiet_d", "mode.balanced_d", "mode.fast_d"][i]);
+            t.append(&crate::widgets::label(what, &["run-what"]));
+            inner.append(&t);
+            let tick = crate::glyph::Glyph::new("check", 20);
+            tick.add_css_class("run-tick");
+            inner.append(&tick);
+            let b = gtk::ToggleButton::builder().child(&inner).build();
+            b.add_css_class("run-row");
+            b.update_property(&[gtk::accessible::Property::Label(tr(key)), gtk::accessible::Property::Description(what)]);
+            if let Some(first) = buttons.first().and_then(|(_, f)| f.upgrade()) {
+                b.set_group(Some(&first));
+            }
+            let (me, w): (Weak<Power>, Weak<Studio>) = (Rc::downgrade(self), Rc::downgrade(st));
+            b.connect_clicked(move |_| {
+                if let (Some(me), Some(st)) = (me.upgrade(), w.upgrade()) {
+                    me.set(&st, id);
+                }
+            });
+            list.append(&b);
+            buttons.push((id, b.downgrade()));
+        }
+        let l = list.downgrade();
+        crate::theme::follow(&list, move |w| {
+            if let Some(l) = l.upgrade() {
+                l.set_orientation(if w == crate::theme::Width::Small { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
+            }
+        });
+        let rw = room.downgrade();
+        self.watch(move |me| {
+            let Some(room) = rw.upgrade() else { return false };
+            let active = me.active();
+            for (id, t) in &buttons {
+                let Some(t) = t.upgrade() else { continue };
+                t.set_visible(me.offers(id));
+                t.set_active(*id == active.as_str());
+            }
+            room.set_visible(me.offered.borrow().len() > 1);
+            room.set_tooltip_text(if me.held.get() { Some(tr("mode.held")) } else { None });
+            true
+        });
+        room
+    }
+}
+
 /// Three bars, `n` of them full.
 fn bars(n: usize) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("mode-bars");
     b.set_valign(gtk::Align::Center);
     b.set_direction(gtk::TextDirection::Ltr);
     for i in 0..3 {
         let x = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         x.add_css_class("mode-bar");
-        x.set_size_request(4, 5 + 5 * i);
+        x.add_css_class(["one", "two", "three"][i as usize]);
         x.set_valign(gtk::Align::End);
         if i as usize >= n {
             x.add_css_class("off");

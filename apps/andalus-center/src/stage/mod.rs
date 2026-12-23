@@ -1,17 +1,15 @@
-//! The stage: a drawing of this PC on a glass floor under a small lamp, with live values and parts
-//! that open their page.
+//! The stage: a drawing of this PC, with live values and parts that open their page.
 //!
 //! The drawing is a finished picture (paint.rs), made in a worker thread once per size, look and
 //! shape and then only shown again. Labels, lines and the light on a part are drawn over it, so a new
 //! value costs a few texts. Nothing runs while nothing changes.
-#![allow(dead_code)] // the home page and the part pages use it from redesign-e on
+#![allow(dead_code)] // the numbers on parts are for the Performance page
 mod colors;
 pub mod labels;
 pub mod list;
 mod paint;
 
 use crate::i18n::tr;
-use crate::theme::Palette;
 use adw::prelude::AnimationExt;
 use andalus_core::shape::{Part, Shape};
 use colors::{Colors, Rgba};
@@ -138,13 +136,6 @@ fn stroke(w: f64) -> gsk::Stroke {
     s
 }
 
-/// The colour the window has beside and behind the stage (`--room`), and the colour of the column
-/// next to it (`--g1`).
-pub fn ground(p: Palette, dark: bool) -> (gdk::RGBA, gdk::RGBA) {
-    let c = Colors::new(p, dark, true);
-    (rgba(c.scene("room"), 1.0), rgba(c.scene("g1"), 1.0))
-}
-
 type Heard = Rc<dyn Fn(Part)>;
 
 mod imp {
@@ -152,12 +143,13 @@ mod imp {
 
     pub struct Stage {
         pub build: Cell<Build>,
-        pub look: Cell<(Palette, bool)>,
-        pub lit: Cell<bool>,
+        pub dark: Cell<bool>,
         pub inset: Cell<i32>,
         pub reserve: Cell<i32>,
-        /// only the machine, for a small picture
+        /// only the machine, without labels
         pub plain: Cell<bool>,
+        /// and nothing to press on it: a small picture
+        pub still: Cell<bool>,
         pub tags: RefCell<Vec<Tag>>,
         pub marks: RefCell<Vec<(Part, u32)>>,
         /// the part whose page is open
@@ -194,11 +186,11 @@ mod imp {
             let build = Build { shape: Shape::Neutral, gpu: false, gpu_fans: 0, case_fans: 0 };
             Stage {
                 build: Cell::new(build),
-                look: Cell::new((Palette::default(), true)),
-                lit: Cell::new(true),
+                dark: Cell::new(true),
                 inset: Cell::new(0),
                 reserve: Cell::new(0),
                 plain: Cell::new(false),
+                still: Cell::new(false),
                 tags: RefCell::default(),
                 marks: RefCell::default(),
                 focus: Cell::default(),
@@ -207,7 +199,7 @@ mod imp {
                 pressed: Cell::default(),
                 heard: RefCell::default(),
                 machine: RefCell::new(Rc::new(Machine::new(build, false))),
-                colors: RefCell::new(Rc::new(Colors::new(Palette::default(), true, true))),
+                colors: RefCell::new(Rc::new(Colors::new(true))),
                 scene: RefCell::default(),
                 outlines: RefCell::default(),
                 window: RefCell::default(),
@@ -252,7 +244,7 @@ mod imp {
     impl WidgetImpl for Stage {
         fn measure(&self, o: gtk::Orientation, _for: i32) -> (i32, i32, i32, i32) {
             if self.plain.get() {
-                return (1, 180, -1, -1);
+                return (1, if self.still.get() { 180 } else { 1 }, -1, -1);
             }
             let inset = if o == gtk::Orientation::Vertical { self.inset.get() } else { 0 };
             let (min, nat) = if o == gtk::Orientation::Horizontal { (300, 880) } else { (400, 848) };
@@ -383,22 +375,12 @@ impl Stage {
         }
     }
 
-    pub fn set_look(&self, p: Palette, dark: bool) {
+    pub fn set_dark(&self, dark: bool) {
         let i = self.imp();
-        if i.look.replace((p, dark)) != (p, dark) {
-            i.colors.replace(Rc::new(Colors::new(p, dark, i.lit.get())));
+        if i.dark.replace(dark) != dark {
+            i.colors.replace(Rc::new(Colors::new(dark)));
             self.refresh();
             self.queue_draw();
-        }
-    }
-
-    /// The lamp switch: «الضوء على الجهاز».
-    pub fn set_light(&self, on: bool) {
-        let i = self.imp();
-        if i.lit.replace(on) != on {
-            let (p, dark) = i.look.get();
-            i.colors.replace(Rc::new(Colors::new(p, dark, on)));
-            self.refresh();
         }
     }
 
@@ -452,7 +434,7 @@ impl Stage {
         self.imp().heard.borrow_mut().push(Rc::new(f));
     }
 
-    /// A band at the bottom that stays free; the mirror image has faded out above it.
+    /// A band at the bottom that stays free.
     pub fn reserve_bottom(&self, px: i32) {
         if self.imp().reserve.replace(px.max(0)) != px.max(0) {
             self.queue_allocate();
@@ -466,9 +448,18 @@ impl Stage {
         }
     }
 
-    /// Only the machine under its lamp, fitted into any size: no labels, no buttons, no pointer.
+    /// Only the machine, fitted into any size, its parts still open their pages.
+    pub fn set_plain(&self, on: bool) {
+        if self.imp().plain.replace(on) != on {
+            self.sync_buttons();
+            self.queue_resize();
+        }
+    }
+
+    /// Only the machine: no labels, no buttons, no pointer.
     pub fn set_picture(&self, on: bool) {
         if self.imp().plain.replace(on) != on {
+            self.imp().still.set(on);
             self.set_can_target(!on);
             self.sync_buttons();
             self.queue_resize();
@@ -528,15 +519,13 @@ impl Stage {
         if place.w < 1.0 {
             return None;
         }
-        let (palette, dark) = i.look.get();
+        let dark = i.dark.get();
         let tags = i.tags.borrow();
         // a machine without this part has nothing of it in the picture either
         let has = |p: Part| i.machine.borrow().areas.iter().any(|a| a.part == p);
         Some(Spec {
             build: i.build.get(),
-            palette,
             dark,
-            lit: i.lit.get(),
             place,
             scale: self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale()),
             hot: tags.iter().filter(|t| t.tone == Tone::Alarm && has(t.part)).map(|t| t.part).collect(),
@@ -594,7 +583,6 @@ impl Stage {
         let i = self.imp();
         let (scene, c) = (i.scene.borrow().clone(), i.colors.borrow().clone());
         let outlines = i.outlines.borrow().clone();
-        let (w, h) = (self.width() as f32, self.height() as f32);
         let picture = i.picture.borrow().clone();
         let show = |s: &gtk::Snapshot| {
             let Some(p) = &picture else { return };
@@ -612,7 +600,15 @@ impl Stage {
                 s.restore();
             }
         };
-        show(s);
+        let focus = i.focus.get();
+        if focus.is_some() {
+            // the page of a part: the rest of the machine steps back, what lies behind it does not
+            s.push_opacity(if c.dark { 0.32 } else { 0.38 });
+            show(s);
+            s.pop();
+        } else {
+            show(s);
+        }
         let acc = c.scene("acc");
         let clip = i.window.borrow().clone();
         // draw something inside the opening of the case, for the parts that are behind it
@@ -626,14 +622,6 @@ impl Stage {
                 s.pop();
             }
         };
-        let focus = i.focus.get();
-        if focus.is_some() {
-            // the room comes nearer: all of the stage dims, softly towards the column
-            let (room, v) = (c.scene("room"), if c.dark { 0.7 } else { 0.66 });
-            let (from, to) = if self.direction() == gtk::TextDirection::Rtl { (w, 0.0) } else { (0.0, w) };
-            let stops = [gsk::ColorStop::new(0.0, rgba(room, 0.0)), gsk::ColorStop::new(0.17, rgba(room, v)), gsk::ColorStop::new(1.0, rgba(room, v))];
-            s.append_linear_gradient(&graphene::Rect::new(0.0, 0.0, w, h), &graphene::Point::new(from, 0.0), &graphene::Point::new(to, 0.0), &stops);
-        }
         for o in outlines.iter().filter(|o| Some(o.part) == focus) {
             let edge = stroke(2.6);
             if i.tags.borrow().iter().any(|t| t.part == o.part && t.tone == Tone::Quiet) {
@@ -723,9 +711,9 @@ impl Stage {
         if v <= 0.0 {
             return;
         }
-        let l = self.text(self.say(o.part), 14.0, pango::Weight::Semibold);
+        let l = self.text(self.say(o.part), 14.0 * crate::theme::u(), pango::Weight::Semibold);
         let (tw, th) = l.pixel_size();
-        let (w, h) = (tw as f64 + 28.0, 32.0);
+        let (w, h) = (tw as f64 + 28.0, th as f64 + 12.0);
         let b = &o.bounds;
         let x = (b.x() as f64 + b.width() as f64 / 2.0 - w / 2.0).min(self.width() as f64 - w - 8.0).max(8.0).round();
         let under = (b.y() + b.height()) as f64 + 10.0;
@@ -805,8 +793,8 @@ impl Stage {
         let m = i.machine.borrow().clone();
         let tags = i.tags.borrow().clone();
         let focus = i.focus.get();
-        let plain = i.plain.get();
-        let there = |p: Part| !plain && Some(p) != focus && (m.areas.iter().any(|a| a.part == p) || (focus.is_none() && tags.iter().any(|t| t.part == p) && m.spots.iter().any(|s| s.part == p)));
+        let still = i.still.get();
+        let there = |p: Part| !still && Some(p) != focus && (m.areas.iter().any(|a| a.part == p) || (focus.is_none() && tags.iter().any(|t| t.part == p) && m.spots.iter().any(|s| s.part == p)));
         i.buttons.borrow_mut().retain(|(p, b)| {
             if !there(*p) {
                 b.unparent();

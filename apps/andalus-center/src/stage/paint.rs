@@ -1,14 +1,13 @@
-//! Draws the picture of the stage: the machine, its mirror image in the glass, shadows and the lamp.
+//! Draws the picture of the stage: the machine and its shadow on the floor.
 //!
 //! It is drawn with cairo in a worker thread, once per size, look and shape; the widget shows the
 //! finished picture (every GTK renderer draws paths with cairo as well, so nothing is lost, and the
-//! window never waits). The numbers of light and floor are the design's (`stageE` in floor.js).
+//! window never waits).
 use super::colors::{Colors, Rgba};
 use super::list::{segments, Machine, Seg, Q};
 use super::Build;
-use crate::theme::Palette;
 use andalus_core::shape::Part;
-use gtk::cairo::{self, Context, Error, Filter, Format, ImageSurface, LinearGradient, Matrix, Operator, RadialGradient};
+use gtk::cairo::{self, Context, Error, Filter, Format, ImageSurface, LinearGradient, Matrix, RadialGradient};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
@@ -26,19 +25,13 @@ pub struct Place {
     pub k: f64,
     /// the size of the stage against the design's (1.0 = 880×848)
     pub size: f64,
-    /// the lamp: middle, height, half its length
-    pub lamp: (f64, f64, f64),
-    /// the mirror image is gone here
-    pub end: Option<f64>,
 }
 
 /// Everything the picture depends on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spec {
     pub build: Build,
-    pub palette: Palette,
     pub dark: bool,
-    pub lit: bool,
     pub place: Place,
     pub scale: f64,
     pub hot: Vec<Part>,
@@ -253,9 +246,9 @@ impl Painter<'_> {
     }
 
     /// Set the paint `name`; `unit` = the box of the element, for gradients.
-    fn ink(&self, cr: &Context, name: &str, alpha: f64, unit: Option<Matrix>, base: Matrix, mirror: bool) -> Res<bool> {
+    fn ink(&self, cr: &Context, name: &str, alpha: f64, unit: Option<Matrix>, base: Matrix) -> Res<bool> {
         let Some(g) = name.strip_prefix('#') else {
-            source(cr, self.c.face(name, self.m.flat, mirror), alpha);
+            source(cr, self.c.face(name), alpha);
             return Ok(true);
         };
         let Some(unit) = unit else { return Ok(false) };
@@ -292,7 +285,6 @@ impl Painter<'_> {
 
     /// Draw one of the machine's lists on `cr`, whose matrix is `base` (pixels of the widget).
     fn list(&self, cr: &Context, name: &str, base: Matrix) -> Res {
-        let mirror = name == "mirror";
         let plane = self.plane(base);
         let cells = self.m.list(name).filter(|l| l.starts_with("E charge ")).count() as f64;
         let mut cell = 0.0;
@@ -334,7 +326,7 @@ impl Painter<'_> {
                         1.0
                     };
                     if part > 0.0 {
-                        self.element(cr, base, plane, mirror, part, (fill, n(fo)), (stroke, n(sw), n(so)), extra, path)?;
+                        self.element(cr, base, plane, part, (fill, n(fo)), (stroke, n(sw), n(so)), extra, path)?;
                     }
                 }
                 _ => {}
@@ -344,7 +336,7 @@ impl Painter<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn element(&self, cr: &Context, base: Matrix, plane: Matrix, mirror: bool, part: f64, (fill, fo): (&'static str, f64), (stroke, sw, so): (&'static str, f64, f64), extra: &str, path: &str) -> Res {
+    fn element(&self, cr: &Context, base: Matrix, plane: Matrix, part: f64, (fill, fo): (&'static str, f64), (stroke, sw, so): (&'static str, f64, f64), extra: &str, path: &str) -> Res {
         let (mut unit, mut local, mut pull, mut dash) = (None, None, None, None);
         cr.set_fill_rule(cairo::FillRule::Winding);
         cr.set_line_cap(cairo::LineCap::Butt);
@@ -369,7 +361,7 @@ impl Painter<'_> {
             let own = Matrix::multiply(&m, &plane);
             cr.set_matrix(own);
             trace(cr, &segs);
-            self.ink(cr, &self.alive(stroke).0, so, unit, base, mirror)?;
+            self.ink(cr, &self.alive(stroke).0, so, unit, base)?;
             cr.set_matrix(own);
             cr.set_line_width(sw);
             cr.stroke()?;
@@ -380,7 +372,7 @@ impl Painter<'_> {
         trace(cr, &segs);
         cr.set_matrix(base);
         if fill != "-" {
-            self.ink(cr, &self.alive(fill).0, fo, unit, base, mirror)?;
+            self.ink(cr, &self.alive(fill).0, fo, unit, base)?;
             if part < 1.0 {
                 let keep = cr.copy_path()?;
                 cr.save()?;
@@ -405,7 +397,7 @@ impl Painter<'_> {
                 // the edges of a part that is too hot
                 (name, w, a) = ("ink".into(), 2.0, 1.0);
             }
-            self.ink(cr, &name, a, unit, base, mirror)?;
+            self.ink(cr, &name, a, unit, base)?;
             cr.set_line_width(w);
             if let Some((on, off)) = dash {
                 cr.set_dash(&[on, off], 0.0);
@@ -423,125 +415,33 @@ impl Painter<'_> {
             }
             cr.set_matrix(base);
             let unit = unit.map(|u| Matrix::multiply(&u, &Matrix::new(1.0, 0.0, 0.0, 1.0, dx, dy)));
-            self.ink(cr, &self.alive(fill).0, fo, unit, base, mirror)?;
+            self.ink(cr, &self.alive(fill).0, fo, unit, base)?;
             cr.fill()?;
-        }
-        Ok(())
-    }
-
-    /// The machine upside down in the glass: sharp and short, soft and longer.
-    fn mirror(&self) -> Res {
-        let (p, m, c, s) = (&self.spec.place, self.m, &self.c, self.spec.scale);
-        let z = p.k / m.k0;
-        let [a, corner, e, _] = m.floor.map(|f| self.at(f));
-        let top = a.1.min(e.1) - 40.0 * z;
-        let reach = m.reach * z;
-        let bottom = p.end.unwrap_or(p.h).min(corner.1 + reach * 1.6);
-        if bottom <= top {
-            return Ok(());
-        }
-        let area = [a.0 - 20.0, top, e.0 - a.0 + 40.0, bottom - top];
-        let (first, at, _) = self.layer(0.9, area)?;
-        let base = Matrix::new(s, 0.0, 0.0, s, -at.0 * s, -at.1 * s);
-        {
-            let cr = Context::new(&first)?;
-            cr.set_matrix(base);
-            self.list(&cr, "mirror", base)?;
-        }
-        first.flush();
-        let ro = if self.spec.lit { 1.0 } else { 0.72 };
-        let (near, far) = if c.dark {
-            ([(0.0, 0.54), (0.18, 0.34), (0.5, 0.11), (1.0, 0.0)], [(0.0, 0.1), (0.2, 0.3), (0.55, 0.12), (1.0, 0.0)])
-        } else {
-            ([(0.0, 0.42), (0.18, 0.25), (0.5, 0.08), (1.0, 0.0)], [(0.0, 0.1), (0.2, 0.24), (0.55, 0.09), (1.0, 0.0)])
-        };
-        let u = p.size.max(1.0);
-        for (sigma, fade, reach, alpha) in [(if c.dark { 2.4 } else { 4.0 } * u, far, reach * 1.45, 0.9 * ro), (if c.dark { 0.35 } else { 0.9 }, near, reach, ro)] {
-            let mut l = ImageSurface::create(Format::ARgb32, first.width(), first.height())?;
-            {
-                let cr = Context::new(&l)?;
-                cr.set_source_surface(&first, 0.0, 0.0)?;
-                cr.paint()?;
-            }
-            blur(&mut l, sigma * s)?;
-            {
-                let cr = Context::new(&l)?;
-                cr.set_matrix(base);
-                cr.set_operator(Operator::DestIn);
-                // it fades with the distance from the line where the machine stands, on both walls alike
-                let split = (corner.0 * s).round() / s;
-                for (x0, x1, slope) in [(at.0 - 1.0, split, (corner.1 - a.1) / (corner.0 - a.0)), (split, p.w + 100.0, (e.1 - corner.1) / (e.0 - corner.0))] {
-                    let n = reach / (1.0 + slope * slope);
-                    let g = LinearGradient::new(corner.0, corner.1, corner.0 - slope * n, corner.1 + n);
-                    stops(&g, &fade.map(|(o, v)| (o, [1.0; 4], v)));
-                    cr.save()?;
-                    cr.rectangle(x0, at.1 - 1.0, x1 - x0, p.h + 100.0);
-                    cr.clip();
-                    cr.set_source(&g)?;
-                    cr.paint()?;
-                    cr.restore()?;
-                }
-                if let Some(end) = p.end {
-                    let g = LinearGradient::new(0.0, end - 90.0, 0.0, end);
-                    stops(&g, &[(0.0, [1.0; 4], 1.0), (1.0, [1.0; 4], 0.0)]);
-                    cr.set_source(&g)?;
-                    cr.paint()?;
-                }
-            }
-            self.put(&l, at, 1.0, alpha)?;
         }
         Ok(())
     }
 
     fn all(&self) -> Res {
         let (spec, m, c, cr) = (self.spec, self.m, &self.c, &self.cr);
-        let (p, d, on) = (&spec.place, c.dark, spec.lit);
+        let (p, d) = (&spec.place, c.dark);
         let z = p.k / m.k0;
-        let u = p.size.max(1.0);
+        let u = p.size.max(0.4);
         let [a, corner, e, mid] = m.floor.map(|f| self.at(f));
-        let (cx, cy) = mid;
         let half = (e.0 - a.0) / 2.0;
-        let s = m.s;
-        let whole = [0.0, 0.0, p.w, p.h];
-        let (ax, ly, la) = p.lamp;
         let base = self.base();
         cr.set_matrix(base);
         cr.set_miter_limit(4.0);
 
-        // the light on the glass: two flat pools
-        let gl = c.scene("eGl");
-        let beam = c.scene("dBeam");
-        let pool = |col: Rgba, v: f64, cy: f64, r: f64, flat: f64| -> Res {
-            let f = |t: f64| ((-3.4 * t * t).exp() - (-3.4f64).exp()) / (1.0 - (-3.4f64).exp());
-            let g = RadialGradient::new(cx, cy, 0.0, cx, cy, r);
-            stops(&g, &(0..=9).map(|i| i as f64 / 9.0).map(|t| (t, col, v * f(t))).collect::<Vec<_>>());
-            cr.set_matrix(Matrix::multiply(&Matrix::new(1.0, 0.0, 0.0, flat, 0.0, cy * (1.0 - flat)), &base));
-            cr.set_source(&g)?;
-            cr.set_matrix(base);
-            cr.paint()
-        };
-        let r = (half * if m.aio { 1.9 } else { 2.15 }).min(2.0 * ax - cx).min(cx + 30.0);
-        let bright = match (on, d) {
-            (true, true) => 0.95,
-            (true, false) => 1.0,
-            (false, true) => 0.2,
-            _ => 0.35,
-        };
-        pool(gl, bright, cy + half * 0.1, r, s * 0.92)?;
-        if on {
-            pool(beam, if d { 0.2 } else { 0.8 }, cy + half * 0.12, r * 0.72, s * 0.9)?;
-        }
-
-        // the soft shadow the lamp throws
+        // the soft shadow on the floor: the light comes from above, a little from the front
         let umbra = c.scene("dUmb");
         let all: Vec<[f64; 3]> = m.solids.iter().flatten().copied().collect();
         let middle = |i: usize| {
             let v = all.iter().map(|q| q[i]);
             (v.clone().fold(f64::MAX, f64::min) + v.fold(f64::MIN, f64::max)) / 2.0
         };
-        let high = if d { 1500.0 } else { 1300.0 } / (p.k / p.size.max(0.01));
+        let high = 1400.0 / (p.k / p.size.max(0.01));
         let from = [middle(0) + high * 0.18, m.f0 + high, middle(2) + high * 0.41];
-        self.soft(16.0 * u, if d { 0.34 } else { 0.07 } * if on { 1.0 } else { 0.5 }, whole, |cr| {
+        self.soft(14.0 * u, if d { 0.5 } else { 0.26 }, [0.0, 0.0, p.w, p.h], |cr| {
             for solid in &m.solids {
                 let pts = solid.iter().map(|q| {
                     let t = high / (from[1] - q[1]).max(1.0);
@@ -554,116 +454,20 @@ impl Painter<'_> {
             cr.fill()
         })?;
 
-        self.mirror()?;
-
-        // where it touches the glass
-        let near = [a.0 - 10.0, a.1.min(e.1).min(cy) - half, e.0 - a.0 + 20.0, corner.1 - a.1.min(e.1).min(cy) + half + 20.0];
-        self.soft(2.6 * u, if d { 1.0 } else { 0.5 }, near, |cr| {
+        // where it touches the floor
+        let near = [a.0 - 10.0, a.1.min(e.1).min(mid.1) - half, e.0 - a.0 + 20.0, corner.1 - a.1.min(e.1).min(mid.1) + half + 20.0];
+        self.soft(2.6 * u, if d { 0.8 } else { 0.4 }, near, |cr| {
             let b = cr.matrix();
             cr.set_matrix(self.plane(b));
             trace(cr, &segments(m.foot));
             cr.set_matrix(b);
             source(cr, umbra, 1.0);
             cr.fill_preserve()?;
-            cr.set_line_width(6.0);
-            cr.stroke()
-        })?;
-        self.soft(1.1 * u, 1.0, near, |cr| {
-            poly(cr, &[a, corner, e]);
-            source(cr, umbra, if d { 0.95 } else { 0.4 });
-            cr.set_line_width(if m.flat { 5.0 } else { 3.0 } * z);
-            cr.set_line_join(cairo::LineJoin::Round);
+            cr.set_line_width(6.0 * z);
             cr.stroke()
         })?;
 
-        // the lamp hangs parallel to the machine
-        let (sin, cos) = 31f64.to_radians().sin_cos();
-        let (e1, e2) = ((1.0, sin * s / cos), (-sin, cos * s));
-        let small = (la / 40.0).clamp(0.5, 1.0) * u;
-        let deep = 9.0 * small;
-        let t = (4.5 * (1.0 - s * s).sqrt() + 1.5) * small;
-        let lamp = |x: f64, y: f64, v: f64| (ax + x * e1.0 + y * deep * e2.0, ly + x * e1.1 + y * deep * e2.1 + v);
-        let (lx, rx) = (lamp(-la, 1.0, t), lamp(la, 1.0, t));
-        let zw = half * 0.86;
-        let cone = |cr: &Context, m1: f64, m2: f64| {
-            poly(cr, &[(lx.0 + m1, lx.1), (cx - zw * m2, cy), (cx + zw * m2, cy), (rx.0 - m1, rx.1)]);
-            cr.close_path();
-        };
-        let tops = all.iter().map(|q| self.at(m.at(*q)).1).fold(f64::MAX, f64::min);
-        let wide = if la < 40.0 { 14.0 } else { 24.0 * u };
-        if on {
-            let ft = ((tops + 26.0 * z - ly) / (cy - ly)).clamp(0.12, 0.6);
-            let g = LinearGradient::new(0.0, ly, 0.0, cy);
-            let v = if d { [0.5, 0.26, 0.1, 0.045, 0.03] } else { [1.0, 0.8, 0.45, 0.2, 0.1] };
-            stops(&g, &[(0.0, beam, v[0]), (ft * 0.35, beam, v[1]), (ft, beam, v[2]), ((ft + 0.3).min(0.98), beam, v[3]), (1.0, beam, v[4])]);
-            self.soft(wide, 1.0, [cx - half * 1.1 - 60.0, ly.min(lx.1), half * 2.2 + 120.0, cy - ly], |cr| {
-                for (m1, m2) in [(-6.0, 1.16), (4.0, 0.86), (16.0, 0.5)] {
-                    cone(cr, m1, m2);
-                    cr.set_source(&g)?;
-                    cr.save()?;
-                    cr.clip();
-                    cr.paint_with_alpha(0.42)?;
-                    cr.restore()?;
-                }
-                Ok(())
-            })?;
-        }
-
-        self.list(cr, "body", base)?;
-        if on {
-            self.list(cr, "lights", base)?;
-            // the same light, thin, before the machine: it runs over the edge of the case
-            let (y0, y1) = (tops - 10.0, tops + 110.0 * z);
-            let g = LinearGradient::new(0.0, y0, 0.0, y1);
-            stops(&g, &[(0.0, beam, 0.0), (0.25, beam, if d { 0.2 } else { 0.7 }), (1.0, beam, 0.0)]);
-            self.soft(wide, if d { 0.5 } else { 0.35 }, [cx - half - 60.0, y0, half * 2.0 + 120.0, y1 - y0], |cr| {
-                cone(cr, 6.0, 0.8);
-                cr.set_source(&g)?;
-                cr.fill()
-            })?;
-
-            let wire = c.scene("eWire");
-            for x in [-0.6, 0.6] {
-                let q = lamp(la * x, 0.5, 0.0);
-                let g = LinearGradient::new(0.0, 0.0, 0.0, ly);
-                stops(&g, &[(0.0, wire, 0.55), (1.0, wire, 0.95)]);
-                // on whole pixels, or one of the two looks thicker
-                let qx = ((q.0 * spec.scale).floor() + 0.5) / spec.scale;
-                poly(cr, &[(qx, q.1), (qx, 0.0)]);
-                cr.set_source(&g)?;
-                cr.set_line_width(u.sqrt());
-                cr.stroke()?;
-            }
-            cr.set_line_join(cairo::LineJoin::Round);
-            cr.set_line_width(0.9);
-            let body: [(&str, &[Quad]); 2] = [
-                ("eLampT", &[[lamp(-la, 0.0, 0.0), lamp(la, 0.0, 0.0), lamp(la, 1.0, 0.0), lamp(-la, 1.0, 0.0)]]),
-                ("eLampS", &[[lamp(-la, 1.0, 0.0), lamp(la, 1.0, 0.0), rx, lx], [lamp(la, 0.0, 0.0), lamp(la, 1.0, 0.0), rx, lamp(la, 0.0, t)]]),
-            ];
-            for (col, faces) in body {
-                for f in faces {
-                    poly(cr, f);
-                    cr.close_path();
-                }
-                source(cr, c.scene(col), 1.0);
-                cr.fill_preserve()?;
-                source(cr, wire, 1.0);
-                cr.stroke()?;
-            }
-            let (bulb, tube) = (c.scene("eBulb"), [lx, rx, lamp(la, 0.0, t)]);
-            self.soft(2.6 * u, 1.0, [lx.0 - 6.0, ly - la, 2.0 * la + 24.0, 2.0 * la + 20.0], |cr| {
-                poly(cr, &tube);
-                source(cr, bulb, 0.4);
-                cr.set_line_width(5.0 * u);
-                cr.stroke()
-            })?;
-            poly(cr, &tube);
-            source(cr, bulb, 1.0);
-            cr.set_line_cap(cairo::LineCap::Round);
-            cr.set_line_width(if la < 40.0 { 1.3 } else { 2.0 * u });
-            cr.stroke()?;
-        }
-        Ok(())
+        self.list(cr, "body", base)
     }
 }
 
@@ -685,7 +489,7 @@ pub fn picture(spec: &Spec, stop: &AtomicBool) -> Option<Pixels> {
     let s = ImageSurface::create(Format::ARgb32, w.clamp(1.0, 16000.0) as i32, h.clamp(1.0, 16000.0) as i32).ok()?;
     let m = Machine::new(spec.build, !spec.asleep);
     {
-        let p = Painter { cr: Context::new(&s).ok()?, spec, m: &m, c: Colors::new(spec.palette, spec.dark, spec.lit), stop };
+        let p = Painter { cr: Context::new(&s).ok()?, spec, m: &m, c: Colors::new(spec.dark), stop };
         if let Err(e) = p.all() {
             eprintln!("andalus-center: the drawing of the PC: {e}");
         }

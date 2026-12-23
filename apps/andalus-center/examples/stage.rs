@@ -1,6 +1,6 @@
 //! Pictures and timings of the stage alone (development only, not part of the product):
-//! `cargo run --example stage -- out_dir "name;shape=laptop;gpu=1;fans=2;pal=rose;theme=light;w=880;h=900" …`
-//! Run it on a private bus and a virtual compositor. Keys: shape gpu gpufans fans pal theme light lang
+//! `cargo run --example stage -- out_dir "name;shape=laptop;gpu=1;fans=2;theme=light;w=880;h=900" …`
+//! Run it on a private bus and a virtual compositor. Keys: shape gpu gpufans fans theme lang
 //! w h inset reserve hover focus marks tags(design|long|hot|none) tab(times) enter picture bench. The job `sweep` checks the labels at many sizes, `cards` draws six small pictures.
 #![allow(dead_code)]
 #[path = "../src/i18n.rs"]
@@ -122,14 +122,14 @@ fn sweep() {
     }
 }
 
-/// The six cards of the settings at once.
+/// The cards of the settings, every shape at once.
 async fn cards(app: &adw::Application, out: &str) {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let all: Vec<Stage> = theme::Palette::ALL.iter().map(|p| {
+    let all: Vec<Stage> = Shape::ALL.iter().map(|shape| {
         let s = Stage::new();
         s.set_picture(true);
-        s.set_build(Build { shape: Shape::Laptop, gpu: true, gpu_fans: 0, case_fans: 2 });
-        s.set_look(*p, true);
+        s.set_build(Build { shape: *shape, gpu: true, gpu_fans: 0, case_fans: 2 });
+        s.set_dark(true);
         s.set_size_request(190, 196);
         line.append(&s);
         s
@@ -140,7 +140,7 @@ async fn cards(app: &adw::Application, out: &str) {
     while all.iter().any(|s| s.width() == 0 || s.is_drawing()) {
         frames(2).await;
     }
-    println!("six cards: {:?} from opening the window", t.elapsed());
+    println!("the cards: {:?} from opening the window", t.elapsed());
     frames(300).await;
     save(win.upcast_ref(), &format!("{out}/cards.png"));
     win.destroy();
@@ -173,12 +173,11 @@ async fn run(app: &adw::Application, out: &str, job: &str) {
     let shape = Shape::from_id(&get("shape", "tower")).expect("a shape");
     let desk = matches!(shape, Shape::Tower | Shape::Laptop);
     let b = Build { shape, gpu: num("gpu", desk as i32) > 0, gpu_fans: num("gpufans", 3) as u8, case_fans: num("fans", if shape == Shape::Laptop { 2 } else { 3 }) as u8 };
-    let (pal, dark) = (theme::Palette::from_id(&get("pal", "glass")), get("theme", "dark") == "dark");
+    let dark = get("theme", "dark") == "dark";
     adw::StyleManager::default().set_color_scheme(if dark { adw::ColorScheme::ForceDark } else { adw::ColorScheme::ForceLight });
     let s = Stage::new();
     s.set_build(b);
-    s.set_look(pal, dark);
-    s.set_light(get("light", "on") == "on");
+    s.set_dark(dark);
     s.set_inset_top(num("inset", 52));
     s.reserve_bottom(num("reserve", 102));
     let list = tags(&j, b);
@@ -188,9 +187,8 @@ async fn run(app: &adw::Application, out: &str, job: &str) {
     s.set_picture(num("picture", 0) > 0);
     s.set_focus(Part::from_id(&get("focus", "")));
     s.connect_part(|p| println!("opened {}", p.id()));
-    let (room, g1) = stage::ground(pal, dark);
     let css = gtk::CssProvider::new();
-    css.load_from_string(&format!("window.stage-test {{ background: linear-gradient(to {}, {g1} 0, {room} 60px, {room} 100%); }}", if i18n::is_arabic() { "left" } else { "right" }));
+    css.load_from_string(&format!("window.stage-test {{ background: {}; }}", theme::colors(dark).floor));
     gtk::style_context_add_provider_for_display(&s.display(), &css, gtk::STYLE_PROVIDER_PRIORITY_USER + 30);
     let win = gtk::Window::builder().application(app).decorated(false).default_width(num("w", 828)).default_height(num("h", 900)).child(&s).css_classes(["stage-test"]).build();
     win.set_focus_visible(false);

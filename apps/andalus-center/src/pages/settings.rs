@@ -1,10 +1,9 @@
-//! Settings of the app itself: colours and light, language, the shape of the PC, how changes are
+//! Settings of the app itself: day and night, language, the shape of the PC, how changes are
 //! kept safe, about. Every choice works at once and is saved in studio.json.
 use crate::column::split;
 use crate::glyph::Glyph;
 use crate::i18n::tr;
 use crate::studio::{self, Mode, Studio};
-use crate::theme::{self, Palette};
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::shape::Shape;
@@ -18,17 +17,6 @@ const SECTIONS: [(&str, &str, &str); 5] = [
     ("safety", "shield", "set.safety"),
     ("about", "help", "set.about"),
 ];
-
-pub fn palette_name(p: Palette) -> &'static str {
-    match p {
-        Palette::Glass => tr("pal.glass"),
-        Palette::Sand => tr("pal.sand"),
-        Palette::Mute => tr("pal.mute"),
-        Palette::Rose => tr("pal.rose"),
-        Palette::Olive => tr("pal.olive"),
-        Palette::Copper => tr("pal.copper"),
-    }
-}
 
 pub fn shape_name(s: Shape) -> &'static str {
     match s {
@@ -177,39 +165,6 @@ fn colors(st: &Rc<Studio>, b: &gtk::Box) {
     }
     top.append(&seg);
     b.append(&top);
-
-    let f = grid(tr("set.colors"));
-    let mut first: Option<gtk::ToggleButton> = None;
-    for p in Palette::ALL {
-        let t = choice(first.as_ref(), &super::machine::palette_picture(p), palette_name(p));
-        t.set_active(p == theme::current());
-        let w = Rc::downgrade(st);
-        t.connect_toggled(move |t| {
-            if let (true, Some(st)) = (t.is_active(), w.upgrade()) {
-                theme::set(p);
-                let mut s = st.settings.borrow_mut();
-                s.palette = p.id().into();
-                s.save();
-            }
-        });
-        put(&f, &t);
-        first.get_or_insert(t);
-    }
-    b.append(&f);
-    b.append(&label(tr("set.colors_d"), &["page-note"]));
-    let list = widgets::boxed_list();
-    let on = !st.settings.borrow().lamp_off;
-    let w = Rc::downgrade(st);
-    let r = adw::SwitchRow::builder().title(tr("set.lamp")).subtitle(tr("set.lamp_d")).active(on).build();
-    r.connect_active_notify(move |r| {
-        if let Some(st) = w.upgrade() {
-            let mut s = st.settings.borrow_mut();
-            s.lamp_off = !r.is_active();
-            s.save();
-        }
-    });
-    list.append(&r);
-    b.append(&split(&list));
 }
 
 fn language(st: &Rc<Studio>, b: &gtk::Box) {

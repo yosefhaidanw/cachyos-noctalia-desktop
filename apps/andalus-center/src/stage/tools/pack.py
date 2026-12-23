@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""pack.py design_dir: makes data/*.txt from the design pages (design_dir holds evalpage.py and e/index.html).
+"""pack.py design_dir: makes data/*.txt from the design pages (design_dir holds evalpage.py, e/index.html and f/index.html).
 
 The drawings are not written by hand: change the design, then run this again.
   data/<machine>.txt  one display list for all variants of a machine; how to read a line: list.rs
-  data/colors.txt     every colour, for the six colour sets, dark and light, lamp on and off"""
+  data/colors.txt     every colour, night and day"""
 import json, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -19,13 +19,12 @@ VARIANTS = {
     "aio": [""],
     "neutral": ["gpu=0", "gpu=1"],
 }
-PALETTES = ["glass", "sand", "mute", "rose", "olive", "copper"]
 
 
-def run(script, jobs):
+def run(script, jobs, page="e"):
     """{name: what the script returns}"""
     with tempfile.TemporaryDirectory() as t:
-        r = subprocess.run([sys.executable, str(design / "evalpage.py"), t, str(tools / script)] + [f"e/index.html?{q}={n}" for q, n in jobs], cwd=design)
+        r = subprocess.run([sys.executable, str(design / "evalpage.py"), t, str(tools / script)] + [f"{page}/index.html?{q}={n}" for q, n in jobs], cwd=design)
         if r.returncode:
             raise SystemExit(r.returncode)
         return {n: json.loads((Path(t) / n).read_text()) for _, n in jobs}
@@ -85,7 +84,7 @@ for kind, variants in VARIANTS.items():
                 lines.append(f"B {p} 1 {a['in']}")
         for p, t in m["mark"].items():
             lines.append(f"M {p} {t[0]} {t[1]}")
-    for part in ("body", "mirror", "lights"):
+    for part in ("body",):
         lines.append(f"= {part}")
         for s, l in merge([g[part] for g in got]):
             lines.append(("" if s == full else f"{s:x}") + "|" + l)
@@ -94,18 +93,10 @@ for kind, variants in VARIANTS.items():
     total += len(text)
     print(kind, len(got), "variants", len(text))
 
-looks = [(p, t, l) for p in PALETTES for t in ("dark", "light") for l in ("on", "off")]
-got = run("colors.js", [(f"page=home&floor=1&pal={p}&theme={t}&light={l}", f"{p}{t}{l}.json") for p, t, l in looks])
-rows = ["# columns: glass sand mute rose olive copper, each: dark lit, dark unlit, light lit, light unlit"]
-cells = [got[f"{p}{t}{l}.json"] for p, t, l in looks]
-for n in cells[0][0]:
-    rows.append(f"scene {n} " + " ".join(c[0][n] for c in cells))
-for i, where in enumerate(("body", "flatbody", "mirror", "flatmirror")):
-    for n in cells[0][1][i]:
-        v = [c[1][i][n] for c in cells]
-        if i and v == [c[1][i - 1][n] for c in cells]:
-            continue  # the same as in the block before
-        rows.append(f"{where} {n} " + " ".join(v))
+got = [run("colors.js", [(f"page=home&theme={t}", f"{t}.json")], "f")[f"{t}.json"] for t in ("dark", "light")]
+rows = ["# columns: night, day (the courtyard's colours, resolved from the design pages)"]
+for i, where in enumerate(("scene", "body")):
+    rows += [f"{where} {n} {got[0][i][n]} {got[1][i][n]}" for n in got[0][i]]
 text = "\n".join(rows) + "\n"
 (data / "colors.txt").write_text(text)
 print("colors", len(text), "together", total + len(text))

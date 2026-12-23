@@ -21,7 +21,7 @@ use crate::widgets::{self, ltr};
 use adw::prelude::*;
 use andalus_core::apply;
 use andalus_core::profile::Profile;
-use gtk::{gdk, gio, glib};
+use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
@@ -59,10 +59,7 @@ fn load_css() {
     if CSS.with(|c| c.replace(true)) {
         return;
     }
-    let Some(d) = gdk::Display::default() else { return };
-    let p = gtk::CssProvider::new();
-    p.load_from_string(include_str!("../dashboard.css"));
-    gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 12);
+    crate::theme::sheet(include_str!("../dashboard.css"), 12);
 }
 
 #[derive(Clone, PartialEq)]

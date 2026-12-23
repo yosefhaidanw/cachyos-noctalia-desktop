@@ -5,8 +5,7 @@ use super::part;
 use crate::column::{Duo, Foot};
 use crate::i18n::{tr, trf};
 use crate::stage::{Build, Stage, Tag, Tone};
-use crate::studio::{Studio, TOP};
-use crate::theme::{self, Palette};
+use crate::studio::Studio;
 use crate::widgets::{ltr, stat_text};
 use adw::prelude::*;
 use andalus_core::live::{self, Fan, Gpu, Live, Memory, Power, Speed, Temp, Values, Whose};
@@ -272,9 +271,9 @@ struct Look(Cell<Option<glib::SignalHandlerId>>);
 impl Look {
     fn follow(stage: &Stage) -> Rc<Look> {
         let m = adw::StyleManager::default();
-        stage.set_look(theme::current(), m.is_dark());
+        stage.set_dark(m.is_dark());
         let s = stage.clone();
-        Rc::new(Look(Cell::new(Some(m.connect_dark_notify(move |m| s.set_look(theme::current(), m.is_dark()))))))
+        Rc::new(Look(Cell::new(Some(m.connect_dark_notify(move |m| s.set_dark(m.is_dark()))))))
     }
 }
 
@@ -286,14 +285,10 @@ impl Drop for Look {
     }
 }
 
-pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
-    let here = page.strip_prefix("part-").and_then(Part::from_id);
-    let b = build_of(st);
+/// This PC, drawn in the window's colours; a part opens its page.
+pub(super) fn drawing(st: &Rc<Studio>) -> Stage {
     let stage = Stage::new();
-    stage.set_build(b);
-    stage.set_light(!st.settings.borrow().lamp_off);
-    stage.set_inset_top(TOP);
-    stage.set_focus(here);
+    stage.set_build(build_of(st));
     st.keep(Look::follow(&stage));
     let w = Rc::downgrade(st);
     stage.connect_part(move |p| {
@@ -301,14 +296,23 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
             st.go(&format!("part-{}", p.id()));
         }
     });
+    stage
+}
+
+pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
+    if page == "dashboard" {
+        return super::home::build(st);
+    }
+    let here = page.strip_prefix("part-").and_then(Part::from_id);
+    let b = build_of(st);
+    let stage = drawing(st);
+    stage.set_focus(here);
 
     let over = gtk::Overlay::new();
     over.set_child(Some(stage.upcast_ref::<gtk::Widget>()));
     if here.is_none() {
-        stage.reserve_bottom(104);
-        // (where there is no room for the link beside the switch, the settings have it all the same)
-        let link = (page == "dashboard").then(|| not_mine(st).upcast::<gtk::Widget>());
-        let foot = Foot::new(&st.power.switch(st, false), &st.power.switch(st, true), link.as_ref());
+        stage.reserve_bottom(crate::theme::px(104));
+        let foot = Foot::new(&st.power.switch(st, false), &st.power.switch(st, true), None);
         foot.set_valign(gtk::Align::End);
         foot.set_margin_bottom(24);
         foot.set_margin_start(14);
@@ -318,13 +322,9 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
 
     let live = readings();
     let first = live.latest();
-    let (side, update): (gtk::Widget, Update) = match (page, here) {
-        ("dashboard", _) => {
-            let s = stage.clone();
-            super::home::column(st, Rc::new(move |m| s.set_marks(m)))
-        }
-        (_, Some(p)) => part::page(st, p, &first),
-        _ => part::overview(st, &first, stage.clone()),
+    let (side, update): (gtk::Widget, Update) = match here {
+        Some(p) => part::page(st, p, &first),
+        None => part::overview(st, &first, stage.clone()),
     };
     let duo = Duo::new(&side, &over);
     watch(st, &duo, live, move |v| {
@@ -334,20 +334,9 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
     duo.upcast()
 }
 
-/// "Not the shape of my PC?", to the place where it is chosen.
-fn not_mine(st: &Rc<Studio>) -> gtk::Button {
-    let unsure = found().sure == shape::Sure::Low && st.settings.borrow().shape.is_empty();
-    let l = gtk::Label::new(Some(if unsure { tr("home.unknown") } else { tr("home.not_mine") }));
-    let b = gtk::Button::builder().child(&l).valign(gtk::Align::Center).build();
-    b.add_css_class("flat");
-    b.add_css_class("quiet-link");
-    let w = Rc::downgrade(st);
-    b.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            st.go_at("settings", Some("shape".into()));
-        }
-    });
-    b
+/// Give `f` the readings of this PC while `page` is on the screen.
+pub(super) fn follow(st: &Rc<Studio>, page: &impl IsA<gtk::Widget>, f: impl Fn(&Values) + 'static) {
+    watch(st, page, readings(), f);
 }
 
 /// Give `f` the readings while the page is on the screen; nothing is read while nobody looks.
@@ -387,10 +376,10 @@ fn watch(st: &Rc<Studio>, page: &impl IsA<gtk::Widget>, live: Rc<Live>, f: impl 
 
 // ------------------------------------------------------------------------- the settings' pictures
 
-fn picture(p: Palette, b: Build, ground: &str) -> gtk::Widget {
+fn picture(b: Build) -> gtk::Widget {
     let s = Stage::new();
     s.set_build(b);
-    s.set_look(p, adw::StyleManager::default().is_dark());
+    s.set_dark(adw::StyleManager::default().is_dark());
     s.set_picture(true);
     s.set_can_target(false);
     s.set_can_focus(false);
@@ -400,13 +389,13 @@ fn picture(p: Palette, b: Build, ground: &str) -> gtk::Widget {
     let w = gtk::Overlay::new();
     w.set_child(Some(&size));
     w.add_overlay(&s);
-    w.add_css_class(ground);
+    w.add_css_class("ground-now");
     w.set_accessible_role(gtk::AccessibleRole::Presentation);
     // light and dark change while the settings are open
     let weak = s.downgrade();
     let id = Cell::new(Some(adw::StyleManager::default().connect_dark_notify(move |m| {
         if let Some(s) = weak.upgrade() {
-            s.set_look(p, m.is_dark());
+            s.set_dark(m.is_dark());
         }
     })));
     // (not "unrealize": a section that was never opened is never realized)
@@ -418,14 +407,9 @@ fn picture(p: Palette, b: Build, ground: &str) -> gtk::Widget {
     w.upcast()
 }
 
-pub fn palette_picture(p: Palette) -> gtk::Widget {
-    let f = found();
-    picture(p, Build { shape: f.shape, gpu: f.gpu, gpu_fans: f.gpu_fans, case_fans: f.case_fans }, &format!("ground-{}", p.id()))
-}
-
 pub fn shape_picture(s: Shape) -> gtk::Widget {
     let f = found();
     // another shape than the one found: the drawing's usual parts
     let b = if s == f.shape { Build { shape: s, gpu: f.gpu, gpu_fans: f.gpu_fans, case_fans: f.case_fans } } else { Build { shape: s, gpu: s == Shape::Tower, gpu_fans: 2, case_fans: if s == Shape::Tower { 3 } else { 1 } } };
-    picture(theme::current(), b, "ground-now")
+    picture(b)
 }

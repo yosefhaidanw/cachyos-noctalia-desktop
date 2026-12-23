@@ -1,18 +1,18 @@
-//! The rail of the control center: one list of places in groups. A new place is one more line in
-//! [`GROUPS`]; what does not fit in a low window moves into "More" by itself, from the end of the
-//! middle group.
+//! The rail of the control center: every place, always in sight, each with its icon and its name.
+//! A new place is one more line in [`GROUPS`]; the rows get lower in a low window.
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf};
+use crate::theme::rem;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// (page, icon)
 type Place = (&'static str, &'static str);
 
-/// The places, in groups: always there, may move into "More", at the foot.
+/// The places, in groups; the last one stands at the foot.
 pub const GROUPS: [&[Place]; 3] = [
     &[("dashboard", "home"), ("center-apps", "apps"), ("perf", "perf"), ("troubleshoot", "tool")],
     &[("tweaks", "tune"), ("center-look", "look"), ("games", "game"), ("profiles", "prof"), ("history", "log")],
@@ -35,21 +35,19 @@ pub fn place_of(page: &str) -> &str {
     }
 }
 
-const ROW: i32 = 44;
-const GAP: i32 = 2;
-/// between two groups
-const SPLIT: i32 = 18;
-const WIDTH: i32 = 188;
+/// The rail's width and a row's height, in rem.
+pub const WIDTH: f64 = 6.25;
+const ROW: f64 = 4.1;
+const LEAST: f64 = 2.7;
+/// above the first row: the window's buttons or the logo
+const TOP: f64 = 3.4;
+const FOOT: f64 = 0.7;
+const SPLIT: f64 = 1.2;
 
-/// How many places of the middle group fit when `room` pixels are left for it (its rows only);
-/// when not all do, one row is kept for "More".
-fn fits(room: i32, n: usize) -> usize {
-    let rows = usize::try_from((room + GAP) / (ROW + GAP)).unwrap_or(0);
-    if rows >= n {
-        n
-    } else {
-        rows.saturating_sub(1)
-    }
+/// (a row's height, the space between the first two groups) in `room` pixels for `n` rows.
+fn rows(room: i32, n: i32, row: i32, split: i32) -> (i32, i32) {
+    let h = ((room - split / 3) / n).min(row);
+    (h, (room - n * h).clamp(0, split))
 }
 
 mod imp {
@@ -59,12 +57,6 @@ mod imp {
     pub struct Rail {
         /// per group its buttons, in order
         pub groups: RefCell<Vec<Vec<(&'static str, gtk::Button)>>>,
-        pub more: RefCell<Option<gtk::Button>>,
-        pub count: RefCell<Option<gtk::Label>>,
-        pub menu: RefCell<Option<gtk::Popover>>,
-        /// how many of the middle group are in the rail
-        pub shown: Cell<usize>,
-        pub current: RefCell<String>,
     }
 
     #[glib::object_subclass]
@@ -80,9 +72,6 @@ mod imp {
 
     impl ObjectImpl for Rail {
         fn dispose(&self) {
-            if let Some(p) = self.menu.take() {
-                p.unparent();
-            }
             while let Some(c) = self.obj().first_child() {
                 c.unparent();
             }
@@ -91,69 +80,34 @@ mod imp {
 
     impl WidgetImpl for Rail {
         fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            let g = self.groups.borrow();
             if o == gtk::Orientation::Horizontal {
-                let w = g.iter().flatten().map(|(_, b)| b.measure(o, -1).0).max().unwrap_or(0).max(WIDTH);
-                return (w, w, -1, -1);
+                return (rem(WIDTH), rem(WIDTH), -1, -1);
             }
-            let rows = |n: usize| n as i32 * (ROW + GAP);
-            let n: Vec<usize> = g.iter().map(Vec::len).collect();
-            let at = |i: usize| n.get(i).copied().unwrap_or(0);
-            // the middle group may shrink to "More" alone
-            (rows(at(0) + 1 + at(2)) + 2 * SPLIT, rows(at(0) + at(1) + at(2)) + 2 * SPLIT, -1, -1)
+            let n = places().count() as f64;
+            (rem(TOP + FOOT + n * LEAST), rem(TOP + FOOT + n * ROW + SPLIT), -1, -1)
         }
 
         fn size_allocate(&self, w: i32, h: i32, _: i32) {
             let g = self.groups.borrow();
-            let [top, mid, foot] = g.as_slice() else { return };
-            let put = |b: &gtk::Widget, y: i32| {
-                b.set_child_visible(true);
-                b.measure(gtk::Orientation::Horizontal, -1);
-                b.measure(gtk::Orientation::Vertical, w);
-                b.size_allocate(&gtk::Allocation::new(0, y, w, ROW), -1);
+            let n = g.iter().map(Vec::len).sum::<usize>() as i32;
+            let (row, split) = rows(h - rem(TOP) - rem(FOOT), n.max(1), rem(ROW), rem(SPLIT));
+            let bw = rem(5.4);
+            let put = |b: &gtk::Button, y: i32| {
+                let _ = (b.measure(gtk::Orientation::Horizontal, -1), b.measure(gtk::Orientation::Vertical, bw));
+                b.size_allocate(&gtk::Allocation::new((w - bw) / 2, y, bw, row), -1);
             };
-            let mut y = 0;
-            for (_, b) in top {
-                put(b.upcast_ref(), y);
-                y += ROW + GAP;
-            }
-            y += SPLIT - GAP;
-            let foot_h = foot.len() as i32 * (ROW + GAP) - GAP;
-            let n = fits(h - y - foot_h - SPLIT, mid.len());
-            for (i, (_, b)) in mid.iter().enumerate() {
-                if i < n {
-                    put(b.upcast_ref(), y);
-                    y += ROW + GAP;
-                } else {
-                    b.set_child_visible(false);
+            let mut y = rem(TOP);
+            for (i, group) in g.iter().enumerate() {
+                if i == g.len() - 1 {
+                    // the last group stands at the foot
+                    y = h - rem(FOOT) - row * group.len() as i32;
+                } else if i > 0 {
+                    y += split;
                 }
-            }
-            if let Some(m) = self.more.borrow().as_ref() {
-                if n < mid.len() {
-                    put(m.upcast_ref(), y);
-                } else {
-                    m.set_child_visible(false);
+                for (_, b) in group {
+                    put(b, y);
+                    y += row;
                 }
-            }
-            let mut y = h - foot_h;
-            for (_, b) in foot {
-                put(b.upcast_ref(), y);
-                y += ROW + GAP;
-            }
-            if self.shown.replace(n) != n {
-                if let Some(c) = self.count.borrow().as_ref() {
-                    c.set_text(&(mid.len() - n).to_string());
-                }
-                // a class change asks for a new layout: not from inside this one
-                let o = self.obj().downgrade();
-                glib::idle_add_local_once(move || {
-                    if let Some(o) = o.upgrade() {
-                        o.mark();
-                    }
-                });
-            }
-            if let Some(p) = self.menu.borrow().as_ref() {
-                p.present();
             }
         }
     }
@@ -163,18 +117,13 @@ glib::wrapper! {
     pub struct Rail(ObjectSubclass<imp::Rail>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-/// One row: icon and name, and what may stand at its end.
-fn row(icon: &str, name: &str) -> (gtk::Button, gtk::Box) {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    b.append(&Glyph::new(icon, 22));
-    let l = gtk::Label::new(Some(name));
-    l.set_xalign(0.0);
-    l.set_hexpand(true);
-    b.append(&l);
-    let r = gtk::Button::builder().child(&b).build();
-    r.add_css_class("rail-row");
-    r.update_property(&[gtk::accessible::Property::Label(name)]);
-    (r, b)
+/// The name in the rail: one word.
+fn short(page: &str) -> &'static str {
+    match page {
+        "troubleshoot" => tr("rail.fix"),
+        "profiles" => tr("rail.prof"),
+        p => crate::studio::page_title(p),
+    }
 }
 
 impl Rail {
@@ -182,36 +131,33 @@ impl Rail {
     pub fn new(go: impl Fn(&str) + 'static) -> Rail {
         let o: Rail = glib::Object::new();
         let go: Rc<dyn Fn(&str)> = Rc::new(go);
-        let imp = o.imp();
         let mut groups = vec![];
-        for (i, g) in GROUPS.iter().enumerate() {
+        for g in GROUPS {
             let mut v = vec![];
-            for (page, icon) in *g {
-                let (b, _) = row(icon, crate::studio::page_title(page));
+            for (page, icon) in g {
+                let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                inner.set_valign(gtk::Align::Center);
+                inner.append(&Glyph::new(icon, 20));
+                let l = gtk::Label::new(Some(short(page)));
+                l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                inner.append(&l);
+                let over = gtk::Overlay::new();
+                over.set_child(Some(&inner));
+                let b = gtk::Button::builder().child(&over).build();
+                b.add_css_class("rail-row");
+                let name = crate::studio::page_title(page);
+                if short(page) != name {
+                    b.set_tooltip_text(Some(name));
+                }
+                b.update_property(&[gtk::accessible::Property::Label(name)]);
                 let go = go.clone();
                 b.connect_clicked(move |_| go(page));
                 b.set_parent(&o);
                 v.push((*page, b));
             }
             groups.push(v);
-            if i == 1 {
-                let (b, inner) = row("more", tr("rail.more"));
-                let n = gtk::Label::new(None);
-                n.add_css_class("rail-count");
-                inner.append(&n);
-                b.set_parent(&o);
-                let (w, go) = (o.downgrade(), go.clone());
-                b.connect_clicked(move |b| {
-                    if let Some(o) = w.upgrade() {
-                        o.open_more(b, go.clone());
-                    }
-                });
-                imp.more.replace(Some(b));
-                imp.count.replace(Some(n));
-            }
         }
-        imp.groups.replace(groups);
-        imp.shown.set(GROUPS[1].len());
+        o.imp().groups.replace(groups);
         // up and down walk through the rail like a list
         let keys = gtk::EventControllerKey::new();
         let w = o.downgrade();
@@ -229,82 +175,31 @@ impl Rail {
         o
     }
 
-    /// The places that are in "More" now.
-    fn hidden(&self) -> &'static [Place] {
-        &GROUPS[1][self.imp().shown.get().min(GROUPS[1].len())..]
-    }
-
-    fn open_more(&self, at: &gtk::Button, go: Rc<dyn Fn(&str)>) {
-        if let Some(p) = self.imp().menu.take() {
-            p.unparent();
-        }
-        let b = gtk::Box::new(gtk::Orientation::Vertical, GAP);
-        let p = gtk::Popover::builder().child(&b).has_arrow(false).build();
-        p.add_css_class("rail-menu");
-        for (page, icon) in self.hidden() {
-            let (r, _) = row(icon, crate::studio::page_title(page));
-            if *self.imp().current.borrow() == *page {
-                r.add_css_class("current");
-            }
-            let (go, p) = (go.clone(), p.downgrade());
-            r.connect_clicked(move |_| {
-                if let Some(p) = p.upgrade() {
-                    p.popdown();
-                }
-                go(page);
-            });
-            b.append(&r);
-        }
-        p.set_position(if self.direction() == gtk::TextDirection::Rtl { gtk::PositionType::Left } else { gtk::PositionType::Right });
-        p.set_parent(self);
-        if let Some(r) = at.compute_bounds(self) {
-            p.set_pointing_to(Some(&gtk::gdk::Rectangle::new(r.x() as i32, r.y() as i32, r.width() as i32, r.height() as i32)));
-        }
-        p.popup();
-        self.imp().menu.replace(Some(p));
-    }
-
     /// Mark the place `page` belongs to.
     pub fn select(&self, page: &str) {
-        self.imp().current.replace(place_of(page).to_string());
-        self.mark();
-    }
-
-    fn mark(&self) {
-        let imp = self.imp();
-        let cur = imp.current.borrow();
-        let set = |b: &gtk::Button, on: bool| {
-            if on {
-                b.add_css_class("current");
-            } else {
-                b.remove_css_class("current");
-            }
-            b.update_state(&[gtk::accessible::State::Selected(Some(on))]);
-        };
-        for (p, b) in imp.groups.borrow().iter().flatten() {
-            set(b, *p == cur.as_str());
-        }
-        if let Some(m) = imp.more.borrow().as_ref() {
-            set(m, self.hidden().iter().any(|(p, _)| *p == cur.as_str()));
-        }
-    }
-
-    /// How many things wait for the user on `page`: a number at its end, nothing for 0.
-    pub fn set_badge(&self, page: &str, n: usize) {
+        let cur = place_of(page);
         for (p, b) in self.imp().groups.borrow().iter().flatten() {
-            if *p != page {
-                continue;
-            }
-            let Some(inner) = b.child().and_downcast::<gtk::Box>() else { continue };
-            if let Some(l) = inner.last_child().filter(|c| c.has_css_class("rail-badge")) {
-                inner.remove(&l);
+            let on = *p == cur;
+            if on { b.add_css_class("current") } else { b.remove_css_class("current") }
+            b.update_state(&[gtk::accessible::State::Selected(Some(on))]);
+        }
+    }
+
+    /// How many things wait for the user on `page`: a number on its icon, nothing for 0.
+    pub fn set_badge(&self, page: &str, n: usize) {
+        for (p, b) in self.imp().groups.borrow().iter().flatten().filter(|x| x.0 == page) {
+            let Some(over) = b.child().and_downcast::<gtk::Overlay>() else { continue };
+            if let Some(l) = over.last_child().filter(|c| c.has_css_class("rail-badge")) {
+                over.remove_overlay(&l);
             }
             let name = crate::studio::page_title(p);
             if n > 0 {
                 let l = gtk::Label::new(Some(&n.to_string()));
                 l.add_css_class("rail-badge");
-                l.set_valign(gtk::Align::Center);
-                inner.append(&l);
+                l.set_halign(gtk::Align::Center);
+                l.set_valign(gtk::Align::Start);
+                l.set_can_target(false);
+                over.add_overlay(&l);
                 b.update_property(&[gtk::accessible::Property::Label(&trf("rail.badge", &[&name, &n]))]);
             } else {
                 b.update_property(&[gtk::accessible::Property::Label(name)]);
@@ -318,13 +213,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_does_not_fit_goes_into_more() {
-        let h = |rows: i32| rows * (ROW + GAP) - GAP;
-        assert_eq!(fits(h(5), 5), 5);
-        assert_eq!(fits(h(5) - 1, 5), 3, "one row for More itself");
-        assert_eq!(fits(h(2), 5), 1);
-        assert_eq!(fits(h(1), 5), 0);
-        assert_eq!(fits(-10, 5), 0);
+    fn every_place_stays_in_sight() {
+        // room enough: rows of their full height, the groups apart
+        assert_eq!(rows(900, 10, 66, 19), (66, 19));
+        // a low window: lower rows, all of them there
+        for room in [400, 450, 520, 660, 670] {
+            let (h, s) = rows(room, 10, 66, 19);
+            assert!(10 * h + s <= room && h >= 38, "{room}: {h} {s}");
+        }
     }
 
     #[test]

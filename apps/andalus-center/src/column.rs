@@ -1,22 +1,20 @@
 //! Small layouts that follow the window: [`Cols`], a page's sections in as many columns as fit,
 //! [`Duo`], a column with the machine beside it, and [`Foot`], the line under the machine.
+use crate::theme::{px, width, Width};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-/// The column beside the machine, and in a window narrower than [`NARROW`].
-pub const COL: i32 = 424;
-pub const COL_SMALL: i32 = 330;
-/// Windows below this width get the small column (the window's width, rail included).
-pub const NARROW: i32 = 1250;
-/// Windows from this width on get the large column (and the class "wide": larger letters, tiles).
-pub const COL_WIDE: i32 = 540;
-pub const WIDE: i32 = 1800;
+/// The column beside the machine, and in a small window.
+const COL: i32 = 424;
+const COL_SMALL: i32 = 330;
 
 /// The space between two columns.
-const GAP: i32 = 36;
+fn gap() -> i32 {
+    px(36)
+}
 
 /// The column of each of these heights when they go into `n` columns in their order: the tallest
 /// column as short as possible, no column left empty while there is something to put in it.
@@ -91,15 +89,15 @@ mod imp {
             let kids = self.kids();
             let there = kids.iter().filter(|c| c.is_visible()).count() as i32;
             // one section alone keeps a column's width: a row's button stays near its text
-            let n = ((w + GAP) / (self.min.get() + GAP)).clamp(1, self.most.get().max(1)).min(there.max(2));
-            let cw = (w - GAP * (n - 1)) / n;
+            let n = ((w + gap()) / (px(self.min.get()) + gap())).clamp(1, self.most.get().max(1)).min(there.max(2));
+            let cw = (w - gap() * (n - 1)) / n;
             let hs: Vec<i32> = kids.iter().map(|c| if c.is_visible() { c.measure(gtk::Orientation::Vertical, cw).1 } else { 0 }).collect();
             let shown: Vec<bool> = hs.iter().map(|h| *h > 0).collect();
             let mut kept = self.kept.borrow_mut();
             let e = kept.entry(n).or_default();
             if e.0 != shown {
                 let some: Vec<i32> = hs.iter().copied().filter(|h| *h > 0).collect();
-                let mut at = even(&some, n as usize, self.row.get()).into_iter();
+                let mut at = even(&some, n as usize, px(self.row.get())).into_iter();
                 *e = (shown.clone(), shown.iter().map(|s| if *s { at.next().unwrap_or(0) } else { 0 }).collect());
             }
             let v = kids.into_iter().zip(hs).zip(&e.1).map(|((c, h), col)| (c, h, *col)).collect();
@@ -109,7 +107,7 @@ mod imp {
         fn heights(&self, n: i32, v: &[(gtk::Widget, i32, usize)]) -> i32 {
             let mut at = vec![0; n as usize];
             for (_, h, col) in v.iter().filter(|x| x.1 > 0) {
-                at[*col] += h + if at[*col] > 0 { self.row.get() } else { 0 };
+                at[*col] += h + if at[*col] > 0 { px(self.row.get()) } else { 0 };
             }
             at.into_iter().max().unwrap_or(0)
         }
@@ -141,8 +139,8 @@ mod imp {
                 if *h == 0 {
                     continue;
                 }
-                let x = *col as i32 * (cw + GAP);
-                let y = if at[*col] > 0 { at[*col] + self.row.get() } else { 0 };
+                let x = *col as i32 * (cw + gap());
+                let y = if at[*col] > 0 { at[*col] + px(self.row.get()) } else { 0 };
                 c.size_allocate(&gtk::Allocation::new(if rtl { w - cw - x } else { x }, y, cw, *h), -1);
                 at[*col] = y + h;
                 seams.push((c, v[i + 1..].iter().any(|x| x.1 > 0 && x.2 == *col)));
@@ -264,8 +262,7 @@ mod imp {
         fn size_allocate(&self, w: i32, h: i32, _: i32) {
             let o = self.obj();
             let Some(side) = o.first_child() else { return };
-            let win = o.root().map_or(w, |r| r.width());
-            let col = if win < NARROW { COL_SMALL } else if win < WIDE { COL } else { COL_WIDE };
+            let col = px(if width() == Width::Small { COL_SMALL } else { COL });
             let rtl = o.direction() == gtk::TextDirection::Rtl;
             side.measure(gtk::Orientation::Horizontal, -1);
             side.size_allocate(&gtk::Allocation::new(if rtl { w - col } else { 0 }, 0, col, h), -1);
@@ -284,7 +281,7 @@ glib::wrapper! {
 impl Cols {
     /// A page's sections, one under the other; in a wide window side by side.
     pub fn new() -> Cols {
-        Cols::with(600, 4, 24)
+        Cols::with(540, 4, 24)
     }
 
     fn with(min: i32, most: i32, row: i32) -> Cols {
@@ -316,7 +313,7 @@ impl Cols {
 /// A long list in parts, which go side by side in a wide window; it looks and works like one list
 /// (the arrow keys go from part to part, and `list` still hears which row was activated).
 pub fn split(list: &gtk::ListBox) -> Cols {
-    let cols = Cols::with(600, 4, 0);
+    let cols = Cols::with(540, 4, 0);
     cols.imp().list.set(true);
     let mut rows = vec![];
     while let Some(r) = list.row_at_index(0) {

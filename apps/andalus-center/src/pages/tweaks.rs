@@ -96,6 +96,27 @@ pub(crate) fn rec_state(plan: &andalus_core::plan::Plan, candidates: &[String]) 
     RecState { todo, not_here }
 }
 
+/// The recommended settings that are not on yet and could be, the groups in the tiles' order.
+fn candidates(ctx: &Ctx) -> Vec<String> {
+    let at = |t: &Tweak| GROUPS.iter().position(|(g, _)| *g == group_of(t)).unwrap_or(GROUPS.len());
+    let mut v: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t) && ctx.andalus_tweaks.contains(&t.id) && !matches!(ctx.state(&t.id), TState::Applied | TState::NotApplicable(_))).collect();
+    v.sort_by_key(|t| at(t));
+    v.into_iter().map(|t| t.id.clone()).collect()
+}
+
+/// Those of them that applying would really change here (the plan's word), for the home page.
+pub(crate) async fn recommended_left(ctx: &Rc<Ctx>) -> Vec<String> {
+    let c = candidates(ctx);
+    if c.is_empty() {
+        return c;
+    }
+    let p = Profile { name: "Tweaks".into(), tweaks: c.clone(), ..Default::default() };
+    match crate::engine::plan(ctx, p).await {
+        Ok(plan) => rec_state(&plan, &c).todo,
+        Err(_) => vec![],
+    }
+}
+
 /// The summary card's lines: which recommended settings are left (by name), and which cannot be
 /// done on this PC (by name, with why, in a tooltip).
 fn summary(ctx: &Ctx, b: &gtk::Box, rs: &RecState) {
@@ -147,7 +168,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let top = gtk::Box::new(gtk::Orientation::Vertical, 16);
         let usable = all.iter().filter(|t| !matches!(ctx.state(&t.id), TState::Unavailable(_) | TState::NotApplicable(_))).count();
         let done = all.iter().filter(|t| ctx.state(&t.id) == TState::Applied).count();
-        let candidates: Vec<String> = rec.iter().filter(|id| all.iter().any(|t| &&t.id == id) && !matches!(ctx.state(id), TState::Applied | TState::NotApplicable(_))).cloned().collect();
+        let candidates = candidates(ctx);
         let card = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         card.add_css_class("card");
         card.add_css_class("inset");
@@ -344,7 +365,7 @@ fn open(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>, g: Option<usize>) {
 }
 
 /// The Review page for these tweaks (the profile keeps the English name: it names the snapshot).
-fn review(st: &Rc<Studio>, ids: Vec<String>, title: &str) {
+pub(crate) fn review(st: &Rc<Studio>, ids: Vec<String>, title: &str) {
     let p = Profile { name: "Tweaks".into(), tweaks: ids, ..Default::default() };
     st.review(p, title.to_string());
 }
