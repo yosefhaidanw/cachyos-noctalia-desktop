@@ -222,3 +222,5 @@ levelbar.heat block.empty, levelbar.use block.empty { background: none; }
 
 .side .up-button { margin: 0 -12px 2px -12px; }
 .side .up-button { min-height: 40px; }
+.small .val-n { font-size: 15.5pt; }
+.small .val-w { font-size: 13pt; }

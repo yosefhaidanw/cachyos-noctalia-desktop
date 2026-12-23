@@ -95,6 +95,11 @@ pub fn space(b: u64) -> String {
     stat_text(&if g >= 1000.0 { format!("{:.1} TB", g / 1000.0) } else { format!("{g:.0} GB") })
 }
 
+/// A disk's name as people read it ("Micron_2400_…" has its spaces back).
+pub fn disk_name(model: &str) -> String {
+    ltr(&model.replace('_', " "))
+}
+
 /// A fan's speed: (value, its unit or "" when the value is a word).
 pub fn speed(f: &Fan) -> (String, &'static str) {
     match f.speed {
@@ -231,7 +236,7 @@ fn tags(v: &Values, b: &Build) -> Vec<Tag> {
             Part::Disk => {
                 if let Some(d) = v.system_disk() {
                     let s = d.spaces.first();
-                    t.sub = [d.model.as_deref().map(ltr), s.map(|s| trf("mach.of", &[&space(s.size)]))].into_iter().flatten().collect();
+                    t.sub = [d.model.as_deref().map(disk_name), s.map(|s| trf("mach.of", &[&space(s.size)]))].into_iter().flatten().collect();
                     t.bar = s.map(|s| s.used as f64 / s.size.max(1) as f64);
                 }
             }

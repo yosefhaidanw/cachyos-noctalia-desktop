@@ -1,7 +1,7 @@
 //! A part's own page beside the machine (its values, the last minutes, what one can do, where to
 //! look when something is wrong) and the overview of all parts. Values are readings or say that
 //! there is none; what is offered is what the PC's own services do.
-use super::machine::{celsius, found, installed, line, memory, part_icon, part_name, parts, percent, power_word, space, speed, Update};
+use super::machine::{celsius, disk_name, found, installed, line, memory, part_icon, part_name, parts, percent, power_word, space, speed, Update};
 use super::sensors::name_text;
 use crate::chart::Chart;
 use crate::column::Foot;
@@ -439,7 +439,7 @@ fn disk(st: &Rc<Studio>, col: &gtk::Box, first: &Values) -> Body {
             .iter()
             .skip(1)
             .map(|s| (ltr(&s.mount), s))
-            .chain(v.disks.iter().filter(|o| o.dev != d.dev).flat_map(|o| o.spaces.iter().map(|s| (o.model.as_deref().map(ltr).unwrap_or_else(|| ltr(&s.mount)), s))))
+            .chain(v.disks.iter().filter(|o| o.dev != d.dev).flat_map(|o| o.spaces.iter().map(|s| (o.model.as_deref().map(disk_name).unwrap_or_else(|| ltr(&s.mount)), s))))
             // the boot partition and the like say nothing to anybody
             .filter(|(_, s)| s.size > 5_000_000_000)
             .map(|(n, s)| (n, trf("part.free_of", &[&space(s.available), &space(s.size)])))
@@ -451,7 +451,7 @@ fn disk(st: &Rc<Studio>, col: &gtk::Box, first: &Values) -> Body {
             }
             shown.replace(rows);
         }
-        d.model.as_deref().map(ltr).unwrap_or_default()
+        d.model.as_deref().map(disk_name).unwrap_or_default()
     })
 }
 

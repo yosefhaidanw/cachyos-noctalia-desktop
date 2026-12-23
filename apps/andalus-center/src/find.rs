@@ -73,7 +73,7 @@ fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
     let typed = plain(q);
     // a place of this app found by one of its own words ("gpu") comes before programs with the
     // word in their name
-    let own = |h: &Hit| h.at.is_none() && plain(&h.words).split_whitespace().any(|w| w == typed.trim());
+    let own = |h: &Hit| h.icon != "apps" && h.at.is_none() && plain(&h.words).split_whitespace().any(|w| w == typed.trim());
     let mut v: Vec<(u32, usize, &Hit)> = all.iter().enumerate().filter_map(|(i, h)| score(q, &h.title, &h.words).map(|s| (if own(h) { 0 } else { s }, i, h))).collect();
     v.sort_by_key(|(s, i, _)| (*s, *i));
     v.into_iter().take(SHOWN).map(|(_, _, h)| h).collect()

@@ -193,13 +193,20 @@ After the first run, the same window is a **control center**:
 
 | Section | What it does |
 |---|---|
-| Dashboard | this PC at a glance, and the profile you applied last compared with the PC now |
+| Home | a drawing of this PC with live values (temperature, load, memory, disk, battery), what waits for you with its button, the power mode, and the last change with Undo. A click on a part opens its page. "All checks" has the full list and the profile you applied last compared with the PC now |
 | Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
+| Performance | every part with its value; each part's page shows the last two minutes, what you can do and where to look when something is wrong. "All sensors" lists every temperature and fan |
+| Troubleshoot | checks and repairs by area |
 | Tweaks | apply single settings |
-| Desktop look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
+| Look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
-| Fortnite & anti-cheat | the Easy Anti-Cheat guide below |
+| Games | game launch options, the Easy Anti-Cheat guide below, game troubleshooting and stores |
+| Settings | six colour sets, light and dark, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
+
+Ctrl+K searches pages, settings, tweaks, apps and repairs. Everything about the parts is read
+only: the app changes no voltage, clock or fan; the power mode is the desktop's own
+(power-profiles-daemon).
 
 A profile is one small TOML file: the catalog apps, the default app for each job and the
 settings already applied. Copy it to another PC (USB stick, cloud, LocalSend) and open it there

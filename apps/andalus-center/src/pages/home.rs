@@ -16,6 +16,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+/// Moves the hot box's bar.
+type Move = Box<dyn Fn(&Temp)>;
+
 /// What is told about the checks elsewhere: the numbers on the drawing.
 pub type Marks = Rc<dyn Fn(&[(Part, u32)])>;
 
@@ -189,11 +192,11 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
     });
     last_change(&st2, &last);
     let (w, shown) = (Rc::downgrade(st), Cell::new(None::<Part>));
-    let bar: RefCell<Option<Box<dyn Fn(&Temp)>>> = RefCell::default();
+    let bar: RefCell<Option<Move>> = RefCell::default();
     let update = move |v: &Values| {
         let Some(st) = w.upgrade() else { return };
         let gpu = v.main_gpu().and_then(|g| g.temp.as_ref());
-        let now = [(Part::Gpu, gpu), (Part::Cpu, v.cpu.temp.as_ref())].into_iter().find_map(|(p, t)| t.filter(|t| t.heat == Heat::Hot).map(|t| (p, t.clone())));
+        let now = [(Part::Gpu, gpu), (Part::Cpu, v.cpu.temp.as_ref())].into_iter().find_map(|(p, t)| t.filter(|t| t.heat == Heat::Hot).map(|t| (p, *t)));
         let part = now.as_ref().map(|(p, _)| *p);
         if part != shown.replace(part) {
             widgets::clear(&alarm);
@@ -211,7 +214,7 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
 
 /// "The graphics card is very hot", how near its limit it is, and what helps. Returns what moves
 /// the bar with the next readings.
-fn hot_box(st: &Rc<Studio>, p: Part, t: &Temp, cpu: &str, into: &gtk::Box) -> Box<dyn Fn(&Temp)> {
+fn hot_box(st: &Rc<Studio>, p: Part, t: &Temp, cpu: &str, into: &gtk::Box) -> Move {
     let title = label(tr(if p == Part::Gpu { "hot.gpu" } else { "hot.cpu" }), &["home-title", "hot-title"]);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     into.append(&title);
