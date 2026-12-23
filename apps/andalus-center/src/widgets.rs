@@ -755,7 +755,12 @@ pub fn cat_name(id: &str, fallback: &str) -> String {
 /// Start another program (the kernel manager, Andalus Studio) without waiting for it; a failure
 /// is shown as a toast. The child is reaped on a thread so it does not linger as a zombie.
 pub fn launch(st: &crate::studio::Studio, prog: &str) {
-    match std::process::Command::new(prog).spawn() {
+    launch_with(st, prog, &[]);
+}
+
+/// [`launch`] with arguments.
+pub fn launch_with(st: &crate::studio::Studio, prog: &str, args: &[&str]) {
+    match std::process::Command::new(prog).args(args).spawn() {
         Ok(mut c) => {
             std::thread::spawn(move || {
                 let _ = c.wait();

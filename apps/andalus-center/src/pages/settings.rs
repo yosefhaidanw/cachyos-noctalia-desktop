@@ -259,12 +259,9 @@ fn shape(st: &Rc<Studio>, b: &gtk::Box) {
         let w = Rc::downgrade(st);
         move |s: Option<Shape>| {
             if let Some(st) = w.upgrade() {
-                {
-                    let mut c = st.settings.borrow_mut();
-                    c.shape = s.map_or(String::new(), |s| s.id().to_string());
-                    c.save();
-                }
-                super::machine::reshape(&st);
+                let mut c = st.settings.borrow_mut();
+                c.shape = s.map_or(String::new(), |s| s.id().to_string());
+                c.save();
             }
         }
     };

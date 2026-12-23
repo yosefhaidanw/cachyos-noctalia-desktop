@@ -761,6 +761,11 @@ read -r _"#;
     }
 }
 
+/// Whether the snapshot program is installed.
+pub fn has_snapshots_app() -> bool {
+    gio::DesktopAppInfo::new(SNAPSHOT_APP).is_some()
+}
+
 pub fn open_snapshots(st: &Rc<Studio>) {
     let Some(app) = gio::DesktopAppInfo::new(SNAPSHOT_APP) else { return };
     if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {

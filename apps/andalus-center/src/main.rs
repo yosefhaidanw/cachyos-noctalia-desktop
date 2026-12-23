@@ -58,6 +58,7 @@ mod runner;
 mod shot;
 mod strings;
 mod strings_more;
+mod stage;
 mod studio;
 mod theme;
 mod tiles;

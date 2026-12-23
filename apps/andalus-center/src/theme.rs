@@ -137,6 +137,11 @@ fn css(p: Palette, dark: bool) -> String {
     t("error-color", err);
     t("destructive-color", err);
     s.push_str("}");
+    // the ground of each set's picture in the settings
+    for p in Palette::ALL {
+        let k = p.colors(dark);
+        s.push_str(&format!("\n.ground-{} {{ background-color: {}; }}", p.id(), k.g0));
+    }
     s
 }
 

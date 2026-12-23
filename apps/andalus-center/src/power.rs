@@ -14,11 +14,6 @@ const PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
 /// The service's names, from quiet to fast.
 const MODES: [(&str, &str); 3] = [("power-saver", "mode.quiet"), ("balanced", "mode.balanced"), ("performance", "mode.fast")];
 
-/// The mode's name in the window's language.
-pub fn mode_name(id: &str) -> &'static str {
-    MODES.iter().find(|(m, _)| *m == id).map_or("", |(_, k)| tr(k))
-}
-
 type Changed = Box<dyn Fn()>;
 
 /// What the service says now; one for the whole window.

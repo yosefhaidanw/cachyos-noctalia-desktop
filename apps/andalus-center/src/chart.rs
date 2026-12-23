@@ -13,9 +13,10 @@ mod imp {
 
     #[derive(Default)]
     pub struct Chart {
-        pub values: RefCell<Vec<Option<f64>>>,
-        /// how many places the whole width has
-        pub places: Cell<usize>,
+        /// (seconds ago, value), oldest first
+        pub values: RefCell<Vec<(f64, Option<f64>)>>,
+        /// the seconds the whole width stands for
+        pub span: Cell<f64>,
         pub scale: Cell<(f64, f64)>,
         pub unit: RefCell<String>,
         /// under the left and the right end
@@ -71,17 +72,16 @@ mod imp {
             let ends = self.ends.borrow();
             text(&ends.0, LEFT, PLOT + 13.0, false);
             text(&ends.1, right, PLOT + 13.0, true);
-            // the newest value at the right end, whatever the count
             let vals = self.values.borrow();
-            let n = self.places.get().max(vals.len()).max(2);
-            let x = |i: usize| right - (vals.len() - 1 - i) as f32 * (right - LEFT) / (n - 1) as f32;
+            let span = self.span.get().max(1.0);
+            let x = |ago: f64| (right - (ago / span) as f32 * (right - LEFT)).max(LEFT);
             let b = gsk::PathBuilder::new();
             let mut down = false;
-            for (i, v) in vals.iter().enumerate() {
+            for (ago, v) in vals.iter() {
                 match v {
-                    Some(v) if down => b.line_to(x(i), y(*v)),
+                    Some(v) if down => b.line_to(x(*ago), y(*v)),
                     Some(v) => {
-                        b.move_to(x(i), y(*v));
+                        b.move_to(x(*ago), y(*v));
                         down = true;
                     }
                     None => down = false,
@@ -91,7 +91,7 @@ mod imp {
             st.set_line_join(gsk::LineJoin::Round);
             st.set_line_cap(gsk::LineCap::Round);
             sn.append_stroke(&b.to_path(), &st, &color);
-            if let Some(Some(v)) = vals.last() {
+            if let Some((_, Some(v))) = vals.last() {
                 let b = gsk::PathBuilder::new();
                 b.add_circle(&graphene::Point::new(right, y(*v)), 4.5);
                 sn.append_fill(&b.to_path(), gsk::FillRule::Winding, &color);
@@ -118,14 +118,19 @@ impl Chart {
         c
     }
 
-    /// The values, oldest first; `places` = how many the full width stands for.
-    pub fn set(&self, values: Vec<Option<f64>>, places: usize) {
+    /// The values, oldest first, as (seconds ago, value); `span`: the seconds the width stands for;
+    /// `start`: the words under the left end, when they change.
+    pub fn set(&self, values: Vec<(f64, Option<f64>)>, span: f64, start: Option<String>) {
         let i = self.imp();
-        if *i.values.borrow() == values && i.places.get() == places {
-            return;
+        if let Some(s) = start {
+            i.ends.borrow_mut().0 = s;
         }
+        // a value above the scale lifts it to the next ten
+        let (lo, hi) = i.scale.get();
+        let top = values.iter().filter_map(|(_, v)| *v).fold(hi, f64::max);
+        i.scale.set((lo, if top > hi { (top / 10.0).ceil() * 10.0 } else { hi }));
         i.values.replace(values);
-        i.places.set(places);
+        i.span.set(span);
         self.queue_draw();
     }
 }

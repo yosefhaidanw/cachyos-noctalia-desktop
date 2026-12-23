@@ -9,7 +9,10 @@ use crate::studio::Studio;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::apply;
+use andalus_core::live::{Temp, Values};
+use andalus_core::sensors::Heat;
 use andalus_core::shape::Part;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -98,7 +101,7 @@ fn quiet(icon: &str, title: &str, sub: &str) -> gtk::Box {
     r
 }
 
-pub fn column(st: &Rc<Studio>, marks: Marks) -> gtk::Widget {
+pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Update) {
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     col.add_css_class("side");
     let title = label(tr("home.checking"), &["home-title"]);
@@ -106,9 +109,9 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> gtk::Widget {
     let sub = label("", &["home-sub"]);
     sub.set_visible(false);
     let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    // an overheated part comes before everything else (pages/machine.rs fills it)
+    // an overheated part comes before everything else
     let alarm = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    alarm.set_widget_name("alarm");
+    alarm.set_visible(false);
     let more = gtk::Button::builder().label(tr("home.all")).halign(gtk::Align::Start).build();
     more.add_css_class("flat");
     more.add_css_class("more-link");
@@ -184,7 +187,88 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> gtk::Widget {
         st.keep(b);
     });
     last_change(&st2, &last);
-    hold.upcast()
+    let (w, shown) = (Rc::downgrade(st), Cell::new(None::<Part>));
+    let bar: RefCell<Option<Box<dyn Fn(&Temp)>>> = RefCell::default();
+    let update = move |v: &Values| {
+        let Some(st) = w.upgrade() else { return };
+        let gpu = v.main_gpu().and_then(|g| g.temp.as_ref());
+        let now = [(Part::Gpu, gpu), (Part::Cpu, v.cpu.temp.as_ref())].into_iter().find_map(|(p, t)| t.filter(|t| t.heat == Heat::Hot).map(|t| (p, t.clone())));
+        let part = now.as_ref().map(|(p, _)| *p);
+        if part != shown.replace(part) {
+            widgets::clear(&alarm);
+            alarm.set_visible(part.is_some());
+            bar.replace(now.as_ref().map(|(p, t)| hot_box(&st, *p, t, v.cpu.name.as_deref().unwrap_or_default(), &alarm)));
+        }
+        if let (Some(f), Some((_, t))) = (bar.borrow().as_ref(), &now) {
+            f(t);
+        }
+    };
+    (hold.upcast(), Box::new(update))
+}
+
+/// "The graphics card is very hot", how near its limit it is, and what helps. Returns what moves
+/// the bar with the next readings.
+fn hot_box(st: &Rc<Studio>, p: Part, t: &Temp, cpu: &str, into: &gtk::Box) -> Box<dyn Fn(&Temp)> {
+    let title = label(tr(if p == Part::Gpu { "hot.gpu" } else { "hot.cpu" }), &["home-title", "hot-title"]);
+    title.set_accessible_role(gtk::AccessibleRole::Heading);
+    into.append(&title);
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    b.add_css_class("hot-box");
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let g = Glyph::new("warn", 24);
+    g.set_valign(gtk::Align::Start);
+    head.append(&g);
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let line = label("", &["need-title"]);
+    words.append(&line);
+    // the processors that are built to run at their limit under full load
+    let by_design = p == Part::Cpu && cpu.contains("Ryzen");
+    words.append(&label(tr(if by_design { "sn.hot_amd" } else { "sn.hot_d" }), &["need-sub"]));
+    head.append(&words);
+    b.append(&head);
+    let bar = gtk::LevelBar::new();
+    bar.add_css_class("heat");
+    for o in ["low", "high", "full"] {
+        bar.remove_offset_value(Some(o));
+    }
+    b.append(&bar);
+    let acts = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    if st.power.offers("power-saver") && st.power.active() != "power-saver" {
+        let q = gtk::Button::with_label(tr("hot.quiet"));
+        q.add_css_class("suggested-action");
+        let w = Rc::downgrade(st);
+        q.connect_clicked(move |q| {
+            if let Some(st) = w.upgrade() {
+                st.power.set(&st, "power-saver");
+                q.set_visible(false);
+            }
+        });
+        acts.append(&q);
+    }
+    let f = gtk::Button::with_label(tr("part.fans"));
+    let w = Rc::downgrade(st);
+    f.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            st.go("part-fans");
+        }
+    });
+    acts.append(&f);
+    b.append(&acts);
+    into.append(&b);
+    let show = move |t: &Temp| {
+        let deg = |v: f64| widgets::stat_text(&format!("{v:.0} °C"));
+        line.set_text(&match t.limit {
+            Some(l) => trf("hot.at_of", &[&deg(t.celsius), &deg(l)]),
+            None => trf("hot.at", &[&deg(t.celsius)]),
+        });
+        bar.set_visible(t.limit.is_some());
+        if let Some(l) = t.limit {
+            bar.set_value(((t.celsius - 30.0) / (l + 5.0 - 30.0)).clamp(0.0, 1.0));
+            bar.update_property(&[gtk::accessible::Property::Label(&line.text())]);
+        }
+    };
+    show(t);
+    Box::new(show)
 }
 
 /// "Last change, 2 hours ago" with Undo: the newest run that is still in effect.
