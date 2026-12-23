@@ -95,7 +95,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("part.battery", "Battery", "البطارية"),
     ("mach.no_reading", "No reading", "لا قراءة"),
     ("mach.load", "{} load", "الحمل {}"),
-    ("mach.near", "near its limit, {}", "قريب من حدّه {}"),
+    ("mach.near", "very hot from {} on", "ساخن جدًا من {} فما فوق"),
     ("mach.in_cpu", "Inside the processor", "داخل المعالج"),
     ("mach.no_card", "No separate card", "لا يوجد كرت منفصل"),
     ("mach.asleep_d", "We let it sleep", "لا نوقظه لنقرأه"),
@@ -111,7 +111,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // an overheated part
     ("hot.cpu", "The processor is very hot", "المعالج ساخن جدًا"),
     ("hot.gpu", "The graphics card is very hot", "كرت الشاشة ساخن جدًا"),
-    ("hot.at_of", "It is at {}, its limit is {}", "حرارته {}، وحدّه {}"),
+    ("hot.at_of", "It is at {}; from {} on it is too hot", "حرارته {}، ومن {} فما فوق حارّ أكثر من اللازم"),
     ("hot.at", "It is at {}", "حرارته {}"),
     ("hot.quiet", "Switch to quiet mode", "انتقل إلى الوضع الهادئ"),
     // the parts' pages

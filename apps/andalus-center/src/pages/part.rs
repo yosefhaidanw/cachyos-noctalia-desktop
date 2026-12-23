@@ -308,8 +308,9 @@ fn user_row(u: &MemoryUser, most: u64) -> gtk::Widget {
     bar.set_value(u.bytes as f64 / most.max(1) as f64);
     bar.set_accessible_role(gtk::AccessibleRole::Presentation);
     b.append(&bar);
-    let v = gtk::Label::new(Some(&memory(u.bytes)));
-    v.set_width_chars(7);
+    // shared memory is counted in full for programs of other users: "about"
+    let v = gtk::Label::new(Some(&if u.exact { memory(u.bytes) } else { stat_text(&format!("≈ {}", memory(u.bytes).trim_matches('\u{200e}'))) }));
+    v.set_width_chars(9);
     v.set_xalign(1.0);
     b.append(&v);
     b.upcast()
