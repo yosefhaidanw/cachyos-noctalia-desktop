@@ -398,7 +398,8 @@ mod imp {
             }
             let plan = (self.pick.get())(theme::width());
             let (on, _) = self.placed(plan);
-            let cols = self.columns(plan, if for_size < 0 { 800 } else { for_size });
+            // (asked for a width nobody will give it, it answers for one that can be)
+            let cols = self.columns(plan, if for_size < 0 { 800 } else { for_size.max(600) });
             let rows = self.lines(plan, &on, &cols, None);
             let h = rows.iter().sum::<i32>() + theme::rem(self.gap.get()) * (rows.len() as i32 - 1).max(0);
             (h, h, -1, -1)

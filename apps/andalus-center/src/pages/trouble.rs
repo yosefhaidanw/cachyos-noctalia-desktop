@@ -169,7 +169,7 @@ fn run_user(tool: &str, arg: &str) -> Result<(i32, Report), String> {
 }
 
 /// The tools of this PC: every tool whose `detect` exits 0 (in parallel; each is quick).
-fn detect(m: &Manifest) -> Vec<bool> {
+pub fn detect(m: &Manifest) -> Vec<bool> {
     if fake().is_some() {
         return vec![true; m.tool.len()];
     }

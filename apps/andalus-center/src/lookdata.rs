@@ -125,7 +125,8 @@ pub fn load(look: Arc<Look>, tweaks: Arc<Vec<Tweak>>, sys: Arc<System>) -> Resul
         cursor_names.insert(c.clone());
     }
     let cursors: BTreeMap<String, Vec<Vec<CursorImg>>> = cursor_names.into_iter().filter_map(|n| cursor_images(&n).map(|i| (n, i))).collect();
-    let palettes = preview("colors", "scheme").into_iter().filter_map(|n| palette(&n).map(|p| (n, p))).collect();
+    // (what is made from the wallpaper is a scheme with a name of its own)
+    let palettes = preview("colors", "scheme").into_iter().filter_map(|n| palette(if n == "wallpaper" { "MaterialYouDark" } else { &n }).map(|p| (n, p))).collect();
     let runs = group_runs(&look, &tweaks, &currents);
     // images of what this PC cannot show live
     let mut wanted: Vec<String> = vec![];

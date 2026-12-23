@@ -17,6 +17,7 @@ const PATHS: &[(&str, &str)] = &[
     ("chev-back", "M19 12H5M11 6l-6 6 6 6"),
     ("win-close", "M7.5 7.5l9 9M16.5 7.5l-9 9"),
     ("win-max", "M8.5 7h7a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1 -1.5 1.5h-7a1.5 1.5 0 0 1 -1.5 -1.5v-7a1.5 1.5 0 0 1 1.5 -1.5z"),
+    ("win-back", "M9.5 9.5v-1a1.5 1.5 0 0 1 1.5 -1.5h4.5a1.500 1.500 0 0 1 1.500 1.500v4.500a1.500 1.500 0 0 1 -1.500 1.500h-1M8.500 9.500h4.500a1.500 1.500 0 0 1 1.500 1.500v4.500a1.500 1.500 0 0 1 -1.500 1.500h-4.500a1.500 1.500 0 0 1 -1.500 -1.500v-4.500a1.500 1.500 0 0 1 1.500 -1.500z"),
     ("win-min", "M7 14h10"),
     ("clock", "M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0zM12 7v5.200l3.300 2"),
     ("cpu", "M8.5 6.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2zM10 10h4v4h-4zM9 3.500v3M15 3.500v3M9 17.500v3M15 17.500v3M3.500 9h3M3.500 15h3M17.500 9h3M17.500 15h3"),
@@ -59,6 +60,8 @@ mod imp {
     pub struct Glyph {
         pub path: RefCell<Option<gsk::Path>>,
         pub size: Cell<i32>,
+        /// the same size at every scale (the window's buttons)
+        pub fixed: Cell<bool>,
         /// mirrored in right-to-left windows (arrows)
         pub mirror: Cell<bool>,
     }
@@ -76,9 +79,15 @@ mod imp {
 
     impl ObjectImpl for Glyph {}
 
+    impl Glyph {
+        fn side(&self) -> i32 {
+            if self.fixed.get() { self.size.get() } else { crate::theme::px(self.size.get()) }
+        }
+    }
+
     impl WidgetImpl for Glyph {
         fn measure(&self, _: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            let v = crate::theme::px(self.size.get());
+            let v = self.side();
             (v, v, -1, -1)
         }
 
@@ -86,7 +95,7 @@ mod imp {
             let w = self.obj();
             let path = self.path.borrow();
             let Some(p) = path.as_ref() else { return };
-            let k = crate::theme::px(self.size.get()) as f32 / 24.0;
+            let k = self.side() as f32 / 24.0;
             sn.save();
             sn.translate(&graphene::Point::new((w.width() as f32 - 24.0 * k) / 2.0, (w.height() as f32 - 24.0 * k) / 2.0));
             sn.scale(k, k);
@@ -108,6 +117,13 @@ glib::wrapper! {
 }
 
 impl Glyph {
+    /// One that does not follow the app's scale.
+    pub fn fixed(name: &str, size: i32) -> Glyph {
+        let g = Glyph::new(name, size);
+        g.imp().fixed.set(true);
+        g
+    }
+
     /// The icon `name` at `size` pixels (at scale 1); an unknown name draws nothing.
     pub fn new(name: &str, size: i32) -> Glyph {
         let g: Glyph = glib::Object::new();

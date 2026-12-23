@@ -54,6 +54,11 @@ pub fn try_tr(key: &str) -> Option<&'static str> {
     table().get(key).map(|(en, ar)| if is_arabic() && !ar.is_empty() { *ar } else { *en })
 }
 
+/// A text in both languages, one per line (what the search looks through).
+pub fn pair(key: &str) -> String {
+    table().get(key).map(|(en, ar)| format!("{en}\n{ar}")).unwrap_or_default()
+}
+
 /// A percentage as each language writes it: "10%" in English, "10٪" in Arabic (no space).
 pub fn percent(n: u32) -> String {
     if is_arabic() { format!("\u{2066}{n}٪\u{2069}") } else { format!("{n}%") }

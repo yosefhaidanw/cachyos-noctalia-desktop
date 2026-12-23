@@ -6,7 +6,7 @@
 //! in effect. The preset cards' small screens are here too. Installed fonts and themes are shown
 //! live; others from the images in data/appearance/previews (made in a VM by
 //! scripts/render-look-previews.sh). An option whose preview kind is unknown simply has none.
-use crate::lookdata::{CursorImg, LookCtx};
+use crate::lookdata::{CursorImg, LookCtx, CURSOR_ROLES};
 use adw::prelude::*;
 use andalus_core::tweaks::Tweak;
 use gtk::{gdk, glib, pango};
@@ -142,6 +142,36 @@ pub fn nearest(imgs: &[CursorImg], want: u32) -> Option<&CursorImg> {
     imgs.iter().min_by_key(|c| (c.size as i64 - want as i64).abs())
 }
 
+/// The pointers of a theme that is not installed, from its pre-rendered row: 64 by 64 each.
+fn pointer_row(lc: &LookCtx, theme: &str) -> Vec<gdk::Texture> {
+    let Some(a) = lc.assets.get(&asset_path("cursors", theme)).filter(|a| a.alpha && a.width >= 364 && a.height >= 64) else { return vec![] };
+    let row = (a.width * 4) as usize;
+    (0..CURSOR_ROLES.len())
+        .map(|i| {
+            let from = i * 100 * 4;
+            let px: Vec<u8> = a.pixels.chunks(row).take(64).flat_map(|l| l[from..from + 64 * 4].iter().copied()).collect();
+            gdk::MemoryTexture::new(64, 64, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(px), 256).upcast()
+        })
+        .collect()
+}
+
+/// A theme's arrow, hand, text and busy pointer.
+pub fn pointers(lc: &LookCtx, theme: &str) -> Vec<gdk::Texture> {
+    match lc.cursors.get(theme) {
+        Some(r) => r.iter().filter_map(|i| nearest(i, 64)).map(cursor_texture).collect(),
+        None => pointer_row(lc, theme),
+    }
+}
+
+/// The arrow of a pointer theme at `size`, also of one that is not installed.
+pub fn pointer(lc: &LookCtx, theme: &str, size: u32) -> Option<(gdk::Texture, f64)> {
+    let t = match lc.cursors.get(theme) {
+        Some(r) => r.first().and_then(|i| nearest(i, size * 2)).map(cursor_texture),
+        None => pointer_row(lc, theme).into_iter().next(),
+    };
+    t.map(|t| (t, f64::from(size)))
+}
+
 /// Arrow, hand, text and busy cursors of a theme.
 pub fn cursor_row(lc: &LookCtx, theme: &str) -> gtk::Widget {
     if let Some(roles) = lc.cursors.get(theme) {
@@ -189,10 +219,13 @@ pub fn known_palette(scheme: &str) -> Option<Vec<(u8, u8, u8)>> {
 }
 
 pub fn palette_of(lc: &LookCtx, scheme: &str) -> Option<Vec<(u8, u8, u8)>> {
-    if scheme == "wallpaper" {
-        return known_palette(scheme);
-    }
     lc.palettes.get(scheme).cloned().or_else(|| known_palette(scheme))
+}
+
+/// A scheme's five colours, or Breeze Dark's.
+pub fn colors_of(lc: &LookCtx, scheme: &str) -> [Rgb; 5] {
+    let v: Vec<Rgb> = palette_of(lc, scheme).unwrap_or_default().into_iter().map(rgb).collect();
+    v.try_into().unwrap_or([rgb((32, 35, 38)), rgb((20, 22, 24)), rgb((41, 44, 48)), rgb((61, 174, 233)), rgb((252, 252, 252))])
 }
 
 pub fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
@@ -283,7 +316,8 @@ pub fn title_room(bar: &Bar, width: f64) -> (f64, f64) {
     (from, to)
 }
 
-fn glyph(cr: &gtk::cairo::Context, c: char, cx: f64, cy: f64, s: f64, ink: Rgb) {
+/// The sign on a title-bar button (KWin's letters).
+pub fn sign(cr: &gtk::cairo::Context, c: char, cx: f64, cy: f64, s: f64, ink: Rgb) {
     cr.set_source_rgb(ink.0, ink.1, ink.2);
     cr.set_line_width(1.1);
     match c {
@@ -328,6 +362,15 @@ pub type Colors = (Rgb, Rgb, Rgb);
 
 /// Draw a window at `(x0, y0, w, h)`: its title bar with the buttons of `bar`, a hint of content.
 pub fn draw_window(cr: &gtk::cairo::Context, bar: &Bar, (x0, y0, w, h): (f64, f64, f64, f64), hover: Option<(f64, f64)>, (win, view, ink): Colors) {
+    frame(cr, bar, (x0, y0, w, h), hover, (win, view, ink), true);
+}
+
+/// The same with nothing in it, at the corner.
+pub fn draw_bar(cr: &gtk::cairo::Context, bar: &Bar, (w, h): (f64, f64), colors: Colors) {
+    frame(cr, bar, (0.0, 0.0, w, h), None, colors, false);
+}
+
+fn frame(cr: &gtk::cairo::Context, bar: &Bar, (x0, y0, w, h): (f64, f64, f64, f64), hover: Option<(f64, f64)>, (win, view, ink): Colors, hint: bool) {
     let th = 30.0 + 2.0 * (bar.margin - 7.0);
     cr.save().ok();
     cr.translate(x0, y0);
@@ -343,7 +386,7 @@ pub fn draw_window(cr: &gtk::cairo::Context, bar: &Bar, (x0, y0, w, h): (f64, f6
     cr.set_source_rgba(ink.0, ink.1, ink.2, 0.10);
     let mut y = th + 12.0;
     let mut i = 0;
-    while y + 6.0 < h - 6.0 {
+    while hint && y + 6.0 < h - 6.0 {
         let lw = [0.62, 0.48, 0.70, 0.40][i % 4];
         rounded(cr, 14.0, y, (w - 28.0) * lw, 6.0, 3.0);
         let _ = cr.fill();
@@ -373,7 +416,7 @@ pub fn draw_window(cr: &gtk::cairo::Context, bar: &Bar, (x0, y0, w, h): (f64, f6
                     let _ = cr.fill();
                 }
                 let g = if hot && c == 'X' { (1.0, 1.0, 1.0) } else { ink };
-                glyph(cr, c, cx, cy, 4.5, g);
+                sign(cr, c, cx, cy, 4.5, g);
             }
             Style::Circles => {
                 let col = match c {
@@ -386,7 +429,7 @@ pub fn draw_window(cr: &gtk::cairo::Context, bar: &Bar, (x0, y0, w, h): (f64, f6
                 cr.set_source_rgb(col.0, col.1, col.2);
                 let _ = cr.fill();
                 if hot {
-                    glyph(cr, c, cx, cy, 2.6, (0.25, 0.1, 0.1));
+                    sign(cr, c, cx, cy, 2.6, (0.25, 0.1, 0.1));
                 }
             }
             Style::Breeze => {
@@ -400,7 +443,7 @@ pub fn draw_window(cr: &gtk::cairo::Context, bar: &Bar, (x0, y0, w, h): (f64, f6
                     let _ = cr.fill();
                 }
                 let g = if c == 'X' { (win.0, win.1, win.2) } else { ink };
-                glyph(cr, c, cx, cy, 3.5, g);
+                sign(cr, c, cx, cy, 3.5, g);
             }
         }
     }
@@ -531,19 +574,14 @@ pub fn painter(lc: &LookCtx, t: &Tweak, tweaks: &[Tweak]) -> Option<Painter> {
         "colors" => palette_window(palette_of(lc, v("scheme")), v("scheme") == "wallpaper"),
         "terminal" => terminal_card(TermLook::of(&p.values)),
         "fastfetch" => fastfetch_card(v("style")),
-        "blur" => blur_card(v("strength")),
-        "animation" => animation_card(v("effect") == "magiclamp"),
         "switcher" => switcher_card(v("style")),
         "switcher-scope" => scope_card(v("scope") == "all"),
         "switcher-highlight" => highlight_card(v("on") == "true"),
-        "gtk" => {
-            let dark = v("theme").to_lowercase().contains("dark");
-            paint(move |cr, w, h| gtk_window(cr, w, h, dark))
-        }
+        "gtk" => crate::desktop::gtk_card(v("theme"), &in_use(lc, tweaks)),
         "login" => login_card(lc, tweaks, v("match") == "true", v("theme") == "breeze"),
         "splash" => splash_card(v("theme") != "None"),
         "boot" => boot_card(v("theme")),
-        "style" | "plasma" => widgets_card(&style_look(p.kind.as_str(), v("style"), v("theme"))),
+        "style" => crate::desktop::style_card(&style_look("style", v("style"), v("theme"), &in_use(lc, tweaks))),
         // the title-bar kinds
         "buttons" | "decoration" | "titlebar" => {
             let bar = match (p.kind.as_str(), v("style")) {
@@ -715,13 +753,21 @@ pub fn paint_palette(cr: &gtk::cairo::Context, w: f64, h: f64, pal: &[Rgb], from
         let ww = (w - 24.0).min(240.0);
         let (x, y, wh) = ((w - ww) / 2.0, 10.0, h - 20.0);
         let bar = Bar { left: String::new(), right: "IAX".into(), style: Style::Breeze, margin: 4.0 };
-        draw_window(cr, &bar, (x, y, ww, wh), None, (win, view, ink));
-        // a sidebar in the window colour, the selected row, a button
+        cr.save().ok();
+        cr.translate(x, y);
+        draw_bar(cr, &bar, (ww, wh), (win, view, ink));
+        cr.restore().ok();
+        // a sidebar in the window colour, the selected row; two buttons that share the rest. All of
+        // it inside the window's corners
+        cr.save().ok();
+        rounded(cr, x + 1.0, y + 1.0, ww - 2.0, wh - 2.0, 8.0);
+        cr.clip();
         let top = y + 24.0;
-        cr.rectangle(x + 1.0, top, ww * 0.32, wh - 25.0);
+        let side = ww * 0.32;
+        cr.rectangle(x + 1.0, top, side, wh - 25.0);
         cr.set_source_rgb(win.0, win.1, win.2);
         let _ = cr.fill();
-        rounded(cr, x + 6.0, top + 8.0, ww * 0.32 - 12.0, 10.0, 3.0);
+        rounded(cr, x + 6.0, top + 8.0, side - 12.0, 10.0, 3.0);
         cr.set_source_rgb(sel.0, sel.1, sel.2);
         let _ = cr.fill();
         for i in 0..2 {
@@ -729,14 +775,20 @@ pub fn paint_palette(cr: &gtk::cairo::Context, w: f64, h: f64, pal: &[Rgb], from
             cr.set_source_rgba(ink.0, ink.1, ink.2, 0.35);
             let _ = cr.fill();
         }
-        let bx = x + ww * 0.32 + 10.0;
-        rounded(cr, bx, top + 32.0, 40.0, 13.0, 4.0);
+        let bx = x + side + 9.0;
+        for (i, part) in [0.62, 0.42].iter().enumerate() {
+            rounded(cr, bx, top + 9.0 + i as f64 * 11.0, (x + ww - 10.0 - bx) * if from_wallpaper { 0.5 } else { *part }, 5.0, 2.5);
+            cr.set_source_rgba(ink.0, ink.1, ink.2, 0.18);
+            let _ = cr.fill();
+        }
+        let bw = ((x + ww - 8.0 - bx - 6.0) / 2.0).min(44.0);
+        rounded(cr, bx + 0.5, top + 32.5, bw - 1.0, 12.0, 4.0);
         cr.set_source_rgb(button.0, button.1, button.2);
         let _ = cr.fill_preserve();
         cr.set_source_rgba(ink.0, ink.1, ink.2, 0.2);
         cr.set_line_width(1.0);
         let _ = cr.stroke();
-        rounded(cr, bx + 46.0, top + 32.0, 40.0, 13.0, 4.0);
+        rounded(cr, bx + bw + 6.0, top + 32.0, bw, 13.0, 4.0);
         cr.set_source_rgb(sel.0, sel.1, sel.2);
         let _ = cr.fill();
         if from_wallpaper {
@@ -754,6 +806,7 @@ pub fn paint_palette(cr: &gtk::cairo::Context, w: f64, h: f64, pal: &[Rgb], from
             cr.set_source_rgb(sel.0, sel.1, sel.2);
             let _ = cr.fill();
         }
+        cr.restore().ok();
     }
 }
 
@@ -825,9 +878,9 @@ fn terminal_card(t: TermLook) -> Painter {
 /// A terminal over the desk in a theme, at an opacity, with its padding.
 pub fn paint_terminal(cr: &gtk::cairo::Context, w: f64, h: f64, t: &TermLook) {
     {
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.rectangle(0.0, 0.0, w, h);
         cr.clip();
-        backdrop(cr, w, h);
+        crate::desktop::wallpaper(cr, w, h);
         let (bg, fg, prompt, accent) = term_palette(&t.theme);
         let (x, y, tw, th) = (14.0, 10.0, w - 28.0, h - 20.0);
         rounded(cr, x, y, tw, th, 7.0);
@@ -859,7 +912,7 @@ pub fn paint_terminal(cr: &gtk::cairo::Context, w: f64, h: f64, t: &TermLook) {
 fn fastfetch_card(style: &str) -> Painter {
     let style = style.to_string();
     paint(move |cr, w, h| {
-        let (bg, fg, prompt, accent) = term_palette("noctalia");
+        let (bg, fg, _, accent) = term_palette("noctalia");
         let (x, y, tw, th) = (14.0, 8.0, w - 28.0, h - 16.0);
         rounded(cr, x, y, tw, th, 7.0);
         cr.set_source_rgb(bg.0, bg.1, bg.2);
@@ -871,10 +924,11 @@ fn fastfetch_card(style: &str) -> Painter {
         };
         let mut tx = x + 10.0;
         if logo > 0.0 {
-            // a logo block in the distribution's colour
-            rounded(cr, tx, y + 9.0, logo, logo * 1.1, 4.0);
-            cr.set_source_rgb(prompt.0 * 0.6 + 0.1, prompt.1 * 0.7 + 0.2, prompt.2 * 0.5);
-            let _ = cr.fill();
+            // the distribution's ring
+            cr.set_line_width(logo * 0.17);
+            cr.arc(tx + logo / 2.0, y + 9.0 + logo / 2.0, logo * 0.40, 0.9, 5.6);
+            cr.set_source_rgb(0.09, 0.78, 0.70);
+            let _ = cr.stroke();
             tx += logo + 10.0;
         }
         let step = ((th - 14.0) / rows as f64).min(10.0);
@@ -890,20 +944,10 @@ fn fastfetch_card(style: &str) -> Painter {
     })
 }
 
-/// A panel over the desk: lines behind it sharp (no blur) or softened (blur).
-fn blur_card(strength: &str) -> Painter {
-    let radius = match strength {
-        "0" => 0.0,
-        "default" => 4.0,
-        _ => 2.5,
-    };
-    paint(move |cr, w, h| paint_blur(cr, w, h, radius))
-}
-
 /// A translucent panel over the desk, blurred by `radius` (0: sharp).
 pub fn paint_blur(cr: &gtk::cairo::Context, w: f64, h: f64, radius: f64) {
     {
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.rectangle(0.0, 0.0, w, h);
         cr.clip();
         backdrop(cr, w, h);
         let (px, py, pw, ph) = (w * 0.18, h * 0.2, w * 0.64, h * 0.6);
@@ -926,56 +970,14 @@ pub fn paint_blur(cr: &gtk::cairo::Context, w: f64, h: f64, radius: f64) {
         let _ = cr.paint();
         cr.restore().ok();
         // the panel's own content
+        let step = (pw - 16.0) / 4.0;
+        let s = 16.0f64.min(step - 5.0);
         for i in 0..4 {
-            rounded(cr, px + 12.0 + i as f64 * 26.0, py + ph / 2.0 - 8.0, 16.0, 16.0, 4.0);
+            rounded(cr, px + 8.0 + (i as f64 + 0.5) * step - s / 2.0, py + ph / 2.0 - s / 2.0, s, s, 4.0);
             cr.set_source_rgba(0.95, 0.95, 0.95, 0.9);
             let _ = cr.fill();
         }
     }
-}
-
-/// A window going down to its taskbar button: a genie funnel (magic lamp) or shrinking frames
-/// (squash).
-fn animation_card(lamp: bool) -> Painter {
-    paint(move |cr, w, h| {
-        let (win, view, ink) = neutral();
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
-        cr.clip();
-        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.04);
-        let _ = cr.paint();
-        // the taskbar and the window's button on it
-        cr.rectangle(0.0, h - 12.0, w, 12.0);
-        cr.set_source_rgb(win.0, win.1, win.2);
-        let _ = cr.fill();
-        let (bx, by) = (w * 0.62, h - 6.0);
-        rounded(cr, bx - 6.0, by - 4.0, 12.0, 8.0, 2.0);
-        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.6);
-        let _ = cr.fill();
-        let (x0, y0, ww, wh) = (w * 0.12, 8.0, w * 0.42, h * 0.50);
-        if lamp {
-            // the window, then its outline flowing into the button
-            cr.move_to(x0, y0 + wh);
-            cr.curve_to(x0, y0 + wh + 18.0, bx - 6.0, by - 24.0, bx - 5.0, by - 4.0);
-            cr.line_to(bx + 5.0, by - 4.0);
-            cr.curve_to(bx + 6.0, by - 20.0, x0 + ww, y0 + wh + 6.0, x0 + ww, y0 + wh);
-            cr.close_path();
-            cr.set_source_rgba(ink.0, ink.1, ink.2, 0.14);
-            let _ = cr.fill();
-            draw_window(cr, &Bar { left: String::new(), right: "IAX".into(), style: Style::Breeze, margin: 4.0 }, (x0, y0, ww, wh), None, (win, view, ink));
-        } else {
-            // three frames, smaller and lighter towards the button
-            for (i, s) in [1.0, 0.62, 0.30].iter().enumerate() {
-                let (cw, ch) = (ww * s, wh * s);
-                let t = i as f64 / 2.0;
-                let cx = x0 + ww / 2.0 + (bx - x0 - ww / 2.0) * t;
-                let cy = y0 + wh / 2.0 + (by - 10.0 - y0 - wh / 2.0) * t;
-                cr.push_group();
-                draw_window(cr, &Bar { left: String::new(), right: if i == 0 { "IAX".into() } else { String::new() }, style: Style::Breeze, margin: 4.0 }, (cx - cw / 2.0, cy - ch / 2.0, cw, ch), None, (win, view, ink));
-                let _ = cr.pop_group_to_source();
-                let _ = cr.paint_with_alpha([1.0, 0.55, 0.3][i]);
-            }
-        }
-    })
 }
 
 // ------------------------------------------------------------------------------- window switcher
@@ -1054,7 +1056,7 @@ fn sw_caption(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, a: f64) {
 
 /// The desk with two windows on it, behind the switcher.
 fn sw_desk(cr: &gtk::cairo::Context, w: f64, h: f64) {
-    rounded(cr, 0.0, 0.0, w, h, 9.0);
+    cr.rectangle(0.0, 0.0, w, h);
     cr.clip();
     backdrop(cr, w, h);
     sw_window(cr, (w * 0.06, h * 0.10, w * 0.42, h * 0.62), SW_APPS[2], 1.0);
@@ -1120,7 +1122,7 @@ fn switcher_card(style: &str) -> Painter {
             }
             // a tall list on the left edge; the selected window itself beside it
             "sidebar" => {
-                rounded(cr, 0.0, 0.0, w, h, 9.0);
+                cr.rectangle(0.0, 0.0, w, h);
                 cr.clip();
                 backdrop(cr, w, h);
                 let sw = (w * 0.38).clamp(56.0, 110.0);
@@ -1190,7 +1192,7 @@ fn switcher_card(style: &str) -> Painter {
 
 /// The full-screen layouts darken the whole desk.
 fn sw_dim(cr: &gtk::cairo::Context, w: f64, h: f64) {
-    rounded(cr, 0.0, 0.0, w, h, 9.0);
+    cr.rectangle(0.0, 0.0, w, h);
     cr.clip();
     backdrop(cr, w, h);
     cr.set_source_rgba(0.06, 0.06, 0.08, 0.80);
@@ -1203,7 +1205,7 @@ fn scope_card(all: bool) -> Painter {
     paint(move |cr, w, h| {
         let (_, _, ink) = neutral();
         cr.save().ok();
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.rectangle(0.0, 0.0, w, h);
         cr.clip();
         cr.set_source_rgba(ink.0, ink.1, ink.2, 0.04);
         let _ = cr.paint();
@@ -1251,7 +1253,7 @@ fn scope_card(all: bool) -> Painter {
 fn highlight_card(on: bool) -> Painter {
     paint(move |cr, w, h| {
         cr.save().ok();
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.rectangle(0.0, 0.0, w, h);
         cr.clip();
         backdrop(cr, w, h);
         let wins = [(w * 0.06, h * 0.08, w * 0.40, h * 0.56, 0usize), (w * 0.30, h * 0.16, w * 0.40, h * 0.56, 1), (w * 0.54, h * 0.06, w * 0.40, h * 0.56, 2)];
@@ -1303,30 +1305,20 @@ pub fn gtk_window(cr: &gtk::cairo::Context, w: f64, h: f64, is_dark: bool) {
     let _ = cr.fill();
 }
 
-/// The colours of the look in use (for the login screen that copies it).
-fn current_palette(lc: &LookCtx, tweaks: &[Tweak]) -> Vec<Rgb> {
-    lc.currents
-        .get("colors")
-        .and_then(|c| c.option.as_ref())
-        .and_then(|id| tweaks.iter().find(|t| &t.id == id))
-        .and_then(|t| t.preview.as_ref())
-        .and_then(|p| p.values.get("scheme"))
-        .and_then(|s| palette_of(lc, s))
-        .or_else(|| known_palette("wallpaper"))
-        .unwrap_or_default()
-        .into_iter()
-        .map(rgb)
-        .collect()
+/// The colours of the look in use.
+pub fn in_use(lc: &LookCtx, tweaks: &[Tweak]) -> [Rgb; 5] {
+    let of = |id: &String| tweaks.iter().find(|t| &t.id == id).and_then(|t| t.preview.as_ref()).and_then(|p| p.values.get("scheme").cloned());
+    colors_of(lc, &lc.currents.get("colors").and_then(|c| c.option.as_ref()).and_then(of).unwrap_or_else(|| "BreezeDark".into()))
 }
 
 /// A login screen: a picture, the user's circle, a password field. "Match" in the desktop's
 /// colours, Breeze in its blue, the system's own plain.
 fn login_card(lc: &LookCtx, tweaks: &[Tweak], matched: bool, breeze: bool) -> Painter {
-    let pal = current_palette(lc, tweaks);
+    let pal = in_use(lc, tweaks);
     paint(move |cr, w, h| {
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.rectangle(0.0, 0.0, w, h);
         cr.clip();
-        let (top, bottom, field, ink) = if matched && pal.len() >= 5 {
+        let (top, bottom, field, ink) = if matched {
             (pal[1], pal[0], pal[2], pal[4])
         } else if breeze {
             ((0.11, 0.30, 0.45), (0.06, 0.13, 0.22), (0.95, 0.95, 0.96), (1.0, 1.0, 1.0))
@@ -1340,26 +1332,34 @@ fn login_card(lc: &LookCtx, tweaks: &[Tweak], matched: bool, breeze: bool) -> Pa
         let _ = cr.paint();
         let cx = w / 2.0;
         cr.arc(cx, h * 0.32, 11.0, 0.0, std::f64::consts::TAU);
-        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.85);
+        if matched {
+            cr.set_source_rgb(pal[3].0, pal[3].1, pal[3].2);
+        } else {
+            cr.set_source_rgba(ink.0, ink.1, ink.2, 0.85);
+        }
         let _ = cr.fill();
         rounded(cr, cx - 22.0, h * 0.32 + 16.0, 44.0, 5.0, 2.5);
         cr.set_source_rgba(ink.0, ink.1, ink.2, 0.8);
         let _ = cr.fill();
         rounded(cr, cx - 40.0, h * 0.32 + 28.0, 80.0, 14.0, if matched { 7.0 } else { 3.0 });
         cr.set_source_rgba(field.0, field.1, field.2, if matched { 0.9 } else { 0.95 });
-        let _ = cr.fill();
+        let _ = cr.fill_preserve();
+        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.35);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
         for i in 0..5 {
             cr.arc(cx - 30.0 + i as f64 * 7.0, h * 0.32 + 35.0, 1.6, 0.0, std::f64::consts::TAU);
         }
-        cr.set_source_rgba(0.2, 0.2, 0.22, 0.8);
+        let dots = if matched { ink } else { (0.2, 0.2, 0.22) };
+        cr.set_source_rgba(dots.0, dots.1, dots.2, 0.8);
         let _ = cr.fill();
     })
 }
 
 /// Plasma's splash (a dark screen, a mark and a progress line) or straight to the desktop.
-fn splash_card(on: bool) -> Painter {
+pub fn splash_card(on: bool) -> Painter {
     paint(move |cr, w, h| {
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.rectangle(0.0, 0.0, w, h);
         cr.clip();
         if on {
             cr.set_source_rgb(0.12, 0.13, 0.15);
@@ -1388,10 +1388,10 @@ fn splash_card(on: bool) -> Painter {
 
 /// The boot screen: black, with the PC maker's logo and a spinner (bgrt), CachyOS's mark (still or
 /// with its motion), or only a spinner.
-fn boot_card(theme: &str) -> Painter {
+pub fn boot_card(theme: &str) -> Painter {
     let theme = theme.to_string();
     paint(move |cr, w, h| {
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
+        cr.rectangle(0.0, 0.0, w, h);
         cr.clip();
         cr.set_source_rgb(0.0, 0.0, 0.0);
         let _ = cr.paint();
@@ -1432,116 +1432,34 @@ fn boot_card(theme: &str) -> Painter {
     })
 }
 
-/// How an application or Plasma style looks: its colours and how round it is.
+/// How an application or Plasma style looks: its colours, how round it is, and how strong the lines
+/// round its buttons are.
 pub struct StyleLook {
-    pal: (Rgb, Rgb, Rgb, Rgb),
-    radius: f64,
-    plasma: bool,
+    /// window, raised, accent, text
+    pub pal: (Rgb, Rgb, Rgb, Rgb),
+    pub radius: f64,
+    pub edge: f64,
 }
 
-fn style_look(kind: &str, style: &str, theme: &str) -> StyleLook {
+/// `scheme`: the colours in use, which all styles take but those that bring their own.
+pub fn style_look(kind: &str, style: &str, theme: &str, scheme: &[Rgb; 5]) -> StyleLook {
     let c = |r: u8, g: u8, b: u8| rgb((r, g, b));
-    // window, raised, accent, text
-    let (pal, radius) = match (kind, style, theme) {
-        (_, "kvantum", "KvArcDark") => ((c(56, 60, 74), c(64, 69, 82), c(82, 148, 226), c(211, 218, 227)), 3.0),
-        (_, "kvantum", "KvGnomeDark") => ((c(36, 36, 36), c(48, 48, 48), c(53, 132, 228), c(238, 238, 236)), 6.0),
-        (_, "kvantum", "KvMojave") => ((c(40, 40, 40), c(56, 56, 56), c(10, 132, 255), c(230, 230, 230)), 6.0),
-        (_, "kvantum", "MateriaDark") => ((c(33, 33, 33), c(48, 48, 48), c(130, 177, 255), c(240, 240, 240)), 2.0),
-        (_, "kvantum", _) => ((c(232, 232, 232), c(248, 248, 248), c(51, 122, 183), c(40, 40, 40)), 4.0),
-        ("plasma", _, "default") => ((c(239, 240, 241), c(252, 252, 252), c(61, 174, 233), c(35, 38, 41)), 4.0),
-        ("plasma", _, "breeze-dark") => ((c(32, 35, 38), c(41, 44, 48), c(61, 174, 233), c(252, 252, 252)), 4.0),
-        ("plasma", _, "klassy-dark") => ((c(30, 31, 34), c(44, 45, 49), c(88, 140, 222), c(232, 232, 232)), 8.0),
-        ("plasma", _, _) => ((c(35, 38, 43), c(45, 49, 55), c(42, 130, 218), c(240, 240, 240)), 7.0),
-        (_, "Darkly", _) => ((c(35, 38, 43), c(45, 49, 55), c(42, 130, 218), c(240, 240, 240)), 10.0),
-        (_, "Klassy", _) => ((c(30, 31, 34), c(44, 45, 49), c(88, 140, 222), c(232, 232, 232)), 9.0),
-        _ => ((c(32, 35, 38), c(41, 44, 48), c(61, 174, 233), c(252, 252, 252)), 3.0),
+    let own = (scheme[0], scheme[2], scheme[3], scheme[4]);
+    let (pal, radius, edge) = match (kind, style, theme) {
+        (_, "kvantum", "KvArcDark") => ((c(56, 60, 74), c(64, 69, 82), c(82, 148, 226), c(211, 218, 227)), 3.0, 0.15),
+        (_, "kvantum", "KvGnomeDark") => ((c(36, 36, 36), c(48, 48, 48), c(53, 132, 228), c(238, 238, 236)), 6.0, 0.12),
+        (_, "kvantum", "KvMojave") => ((c(40, 40, 40), c(82, 82, 84), c(10, 132, 255), c(230, 230, 230)), 5.0, 0.0),
+        (_, "kvantum", "MateriaDark") => ((c(33, 33, 33), c(48, 48, 48), c(130, 177, 255), c(240, 240, 240)), 2.0, 0.0),
+        (_, "kvantum", _) => ((c(232, 232, 232), c(248, 248, 248), c(51, 122, 183), c(40, 40, 40)), 4.0, 0.25),
+        ("plasma", _, "breeze-dark") => ((c(32, 35, 38), c(41, 44, 48), c(61, 174, 233), c(252, 252, 252)), 4.0, 0.22),
+        ("plasma", _, "klassy-dark") => ((c(30, 31, 34), c(44, 45, 49), c(88, 140, 222), c(232, 232, 232)), 7.0, 0.25),
+        ("plasma", _, "darkly") => (own, 11.0, 0.0),
+        ("plasma", _, _) => (own, 4.0, 0.22),
+        (_, "Darkly", _) => (own, 9.0, 0.0),
+        (_, "Klassy", _) => (own, 6.0, 0.35),
+        _ => (own, 3.0, 0.25),
     };
-    StyleLook { pal, radius, plasma: kind == "plasma" }
-}
-
-/// Controls in a style: a button, a check box, a slider and a field (application style), or a
-/// panel with a pop-up (Plasma style).
-fn widgets_card(s: &StyleLook) -> Painter {
-    let (win, raised, accent, ink) = s.pal;
-    let (r, plasma) = (s.radius, s.plasma);
-    paint(move |cr, w, h| paint_widgets(cr, w, h, (win, raised, accent, ink), r, plasma))
-}
-
-/// Controls (or a Plasma pop-up over its panel) in colours (window, raised, accent, text) and a
-/// corner radius.
-pub fn paint_widgets(cr: &gtk::cairo::Context, w: f64, h: f64, (win, raised, accent, ink): (Rgb, Rgb, Rgb, Rgb), r: f64, plasma: bool) {
-    {
-        rounded(cr, 0.0, 0.0, w, h, 9.0);
-        cr.clip();
-        if plasma {
-            backdrop(cr, w, h);
-            // a pop-up over the panel
-            let (px, py, pw, ph) = (w * 0.22, 8.0, w * 0.56, h - 30.0);
-            rounded(cr, px, py, pw, ph, r);
-            cr.set_source_rgba(win.0, win.1, win.2, 0.96);
-            let _ = cr.fill();
-            for i in 0..3 {
-                let ly = py + 10.0 + i as f64 * 14.0;
-                if i == 0 {
-                    rounded(cr, px + 6.0, ly - 3.0, pw - 12.0, 12.0, r.min(4.0));
-                    cr.set_source_rgba(accent.0, accent.1, accent.2, 0.35);
-                    let _ = cr.fill();
-                }
-                rounded(cr, px + 12.0, ly, 8.0, 6.0, 2.0);
-                cr.set_source_rgb(accent.0, accent.1, accent.2);
-                let _ = cr.fill();
-                rounded(cr, px + 26.0, ly, pw * 0.5, 6.0, 3.0);
-                cr.set_source_rgba(ink.0, ink.1, ink.2, 0.7);
-                let _ = cr.fill();
-            }
-            cr.rectangle(0.0, h - 16.0, w, 16.0);
-            cr.set_source_rgba(win.0, win.1, win.2, 0.98);
-            let _ = cr.fill();
-            for i in 0..5 {
-                rounded(cr, w / 2.0 - 40.0 + i as f64 * 17.0, h - 12.0, 9.0, 9.0, 2.5);
-                cr.set_source_rgba(ink.0, ink.1, ink.2, if i == 1 { 0.9 } else { 0.45 });
-                let _ = cr.fill();
-            }
-            return;
-        }
-        cr.set_source_rgb(win.0, win.1, win.2);
-        let _ = cr.paint();
-        let x = 14.0;
-        // a button and a default button
-        rounded(cr, x, 12.0, 54.0, 18.0, r);
-        cr.set_source_rgb(raised.0, raised.1, raised.2);
-        let _ = cr.fill_preserve();
-        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.18);
-        cr.set_line_width(1.0);
-        let _ = cr.stroke();
-        rounded(cr, x + 62.0, 12.0, 54.0, 18.0, r);
-        cr.set_source_rgb(accent.0, accent.1, accent.2);
-        let _ = cr.fill();
-        // a check box, ticked, and its label
-        rounded(cr, x, 40.0, 13.0, 13.0, (r * 0.5).min(4.0));
-        cr.set_source_rgb(accent.0, accent.1, accent.2);
-        let _ = cr.fill();
-        cr.move_to(x + 3.0, 46.5);
-        cr.line_to(x + 5.5, 49.5);
-        cr.line_to(x + 10.0, 43.5);
-        cr.set_source_rgb(1.0, 1.0, 1.0);
-        cr.set_line_width(1.6);
-        let _ = cr.stroke();
-        rounded(cr, x + 20.0, 44.0, 60.0, 5.0, 2.5);
-        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.6);
-        let _ = cr.fill();
-        // a slider
-        let sw = (w - 2.0 * x).min(170.0);
-        rounded(cr, x, 68.0, sw, 4.0, 2.0);
-        cr.set_source_rgba(ink.0, ink.1, ink.2, 0.2);
-        let _ = cr.fill();
-        rounded(cr, x, 68.0, sw * 0.6, 4.0, 2.0);
-        cr.set_source_rgb(accent.0, accent.1, accent.2);
-        let _ = cr.fill();
-        cr.arc(x + sw * 0.6, 70.0, 6.0, 0.0, std::f64::consts::TAU);
-        cr.set_source_rgb(raised.0.max(0.85), raised.1.max(0.85), raised.2.max(0.85));
-        let _ = cr.fill();
-    }
+    StyleLook { pal, radius, edge }
 }
 
 #[cfg(test)]

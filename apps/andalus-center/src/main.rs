@@ -43,6 +43,7 @@ mod choices;
 mod column;
 mod config;
 mod court;
+mod desktop;
 mod engine;
 mod find;
 mod glyph;

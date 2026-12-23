@@ -476,8 +476,10 @@ impl Card {
         button.update_property(&[gtk::accessible::Property::Label(name)]);
         let o: Card = glib::Object::new();
         button.set_parent(&o);
-        if let Some(f) = foot {
-            f.set_parent(&o);
+        match foot {
+            Some(f) => f.set_parent(&o),
+            // the name is the last thing of the card
+            None => o.add_css_class("no-foot"),
         }
         let i = o.imp();
         i.button.replace(Some(button.clone().upcast()));

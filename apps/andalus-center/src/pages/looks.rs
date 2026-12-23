@@ -8,7 +8,8 @@ use super::home::{heading, short};
 use crate::engine::{self, Ctx, Level, TState};
 use crate::i18n::{lang, tr, trf};
 use crate::lookdata::{LookCtx, LOGIN_MATCH};
-use crate::mock::{self, Mock};
+use crate::desktop::Desk;
+use crate::mock;
 use crate::pic::Pic;
 use crate::shelf::{self, Card, Head, Shelf};
 use crate::studio::{Mode, Studio};
@@ -52,7 +53,9 @@ struct Ui {
     preview: Pic,
     /// what the option that was pressed last is
     said: gtk::Label,
-    /// the group whose option the preview shows where the desktop in small cannot
+    /// how far the preview's window is on its way into the panel
+    way: Rc<Cell<f64>>,
+    /// the group whose option was pressed last: the preview shows what it needs to be seen
     near: RefCell<Option<String>>,
 }
 
@@ -123,6 +126,10 @@ impl Ui {
         } else {
             self.choose([(group, id)]);
         }
+        self.way.set(0.0);
+        if group == "minimize-animation" {
+            Desk::play(&self.preview, &self.way);
+        }
     }
 
     /// What an option is, under the preview.
@@ -144,8 +151,8 @@ impl Ui {
         self.said.set_tooltip_text(Some(what));
     }
 
-    fn mock(&self, pick: impl Fn(&str) -> Option<String>) -> Pic {
-        Mock::new(&self.lc, |g| pick(g).and_then(|id| self.ctx.tweak(&id)), |g| self.lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty() && pick(g).is_none())).pic()
+    fn desk(&self, pick: impl Fn(&str) -> Option<String>, near: &str) -> Desk {
+        Desk::new(&self.lc, |g| pick(g).and_then(|id| self.ctx.tweak(&id)), |g| self.lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty() && pick(g).is_none()), near)
     }
 
     /// Show the choices again.
@@ -166,15 +173,10 @@ impl Ui {
         for (i, s) in self.sections.iter().enumerate() {
             self.head.count(i, s.groups.iter().filter(|g| look.contains_key(&g.id)).count());
         }
-        // what the desktop in small cannot show is shown alone
+        // what the open section is about is in sight: the switcher, the login screen, the fonts
         let s = &self.sections[self.open.get()];
-        let alone = matches!(s.id.as_str(), "switcher" | "login");
-        let near = self.near.borrow().clone().filter(|n| s.groups.iter().any(|g| g.id == *n)).or_else(|| s.groups.first().map(|g| g.id.clone()));
-        let pic = match near.filter(|_| alone).and_then(|g| self.shown(&st, &g)) {
-            Some(t) => mock::option(&self.lc, t, &self.ctx.tweaks),
-            None => self.mock(|g| self.shown(&st, g).map(|t| t.id.clone())),
-        };
-        self.preview.show(pic);
+        let near = self.near.borrow().clone().filter(|n| s.groups.iter().any(|g| g.id == *n)).or_else(|| s.groups.first().map(|g| g.id.clone())).unwrap_or_default();
+        self.preview.show(self.desk(|g| self.shown(&st, g).map(|t| t.id.clone()), &near).on_way(&self.way).pic());
         st.show_waiting();
     }
 }
@@ -270,6 +272,8 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     }
     // many fonts: each a line of text with its name in one line
     let fonts = s.id == "fonts";
+    // (a font's name is long)
+    ui.shelf.set_columns(13.0, if fonts { 8.6 } else { 7.0 }, None);
     ui.shelf.set_flat(if fonts { 1.45 } else { 1.0 });
     if fonts {
         cards.iter().for_each(|c| c.card.one_line());
@@ -321,7 +325,7 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     let mut all = vec![];
     for p in ui.lc.look.presets.iter().filter(|p| !p.picks.is_empty()) {
         let own: Vec<(String, String)> = ui.picks(&p.id).iter().filter_map(|t| t.choice.clone().map(|g| (g, t.id.clone()))).collect();
-        let pic = ui.mock(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)));
+        let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").pic();
         let face = gtk::Button::new();
         let card = Card::new(&face, &pic, p.name_in(lang()), None);
         card.no_signs();
@@ -447,6 +451,7 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
         ready: RefCell::default(),
         preview,
         said,
+        way: Rc::default(),
         near: RefCell::default(),
     });
     slot.replace(Rc::downgrade(&ui));
@@ -490,6 +495,7 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
         u.sync();
     });
     ui.head.light(first);
+    ui.near.replace(at.as_ref().and_then(|w| ui.sections[first].groups.iter().find(|g| g.id == *w || ui.lc.look.options(&g.id, &ctx.tweaks).iter().any(|t| t.id == *w))).map(|g| g.id.clone()));
     open(&ui, st, first);
     // the one that was looked for
     if let Some(id) = at {

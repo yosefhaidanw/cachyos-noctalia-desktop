@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 pub fn when_idle(st: &Rc<Studio>, path: String) {
+    walk(st);
     let start = Instant::now();
     let idle_since = std::cell::Cell::new(None::<Instant>);
     let scrolled = std::cell::Cell::new(false);
@@ -100,6 +101,38 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             return glib::ControlFlow::Break;
         }
         glib::ControlFlow::Continue
+    });
+}
+
+/// `ANDALUS_CENTER_WALK=<ms>`: from then on open one page after the other, there and back, and say how
+/// small the window could be on each and what became of it ("walk: …": a page that needs more room
+/// than the screen has makes the window lose its maximized state).
+pub fn walk(st: &Rc<Studio>) {
+    let Some(ms) = std::env::var("ANDALUS_CENTER_WALK").ok().and_then(|v| v.parse::<u64>().ok()) else { return };
+    let mut way = vec![];
+    for p in ["center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "settings", "status", "sensors", "part-cpu", "part-disk", "eac", "dashboard"] {
+        way.extend([p, "history"]);
+    }
+    let (st, n) = (st.clone(), std::cell::Cell::new(0usize));
+    let state = |st: &Rc<Studio>, p: &str| {
+        let m = |o| st.win.measure(o, -1).0;
+        eprintln!("walk: {p}: {}x{} least {}x{} maximized {} suspended {}", st.win.width(), st.win.height(), m(gtk::Orientation::Horizontal), m(gtk::Orientation::Vertical), st.win.is_maximized(), st.win.is_suspended());
+    };
+    glib::timeout_add_local_once(Duration::from_millis(ms), move || {
+        glib::timeout_add_local(Duration::from_millis(450), move || {
+            let i = n.replace(n.get() + 1);
+            if i > 0 {
+                state(&st, way[i - 1]);
+            }
+            match way.get(i) {
+                Some(p) => {
+                    st.go(p);
+                    state(&st, &format!("{p}, at once"));
+                    glib::ControlFlow::Continue
+                }
+                None => glib::ControlFlow::Break,
+            }
+        });
     });
 }
 

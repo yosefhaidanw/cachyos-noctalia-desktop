@@ -186,7 +186,9 @@ After the first run, the same window is a **control center**:
 | Games | one launch line for every game, built from the options you switch on (overlay, performance mode, frame limit, HDR, the "Steam DLL fix", …), with the overlay's keys and the way to the Easy Anti-Cheat guide below. Only what is installed goes into the line: a wrapper Steam cannot find would stop the game |
 | Settings | day, night or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
 
-Ctrl+K searches pages, settings, tweaks, apps and repairs. Everything about the parts is read
+Ctrl+K searches pages, settings, tweaks, looks, apps, repairs and tests. Type in English or in
+Arabic, whatever the app's language is: "screen" also finds الشاشات. What is found stands under the
+name of its place, in the app's language, and Enter opens it. Everything about the parts is read
 only: the app changes no voltage, clock or fan; the power mode is the desktop's own
 (power-profiles-daemon).
 
@@ -214,7 +216,10 @@ profile and fastfetch are never touched by a preset ("Presets leave it alone").
 
 **Single parts.** Open a part (Fonts, Window buttons, Style, Colours, Icons, Pointer, GTK apps,
 Terminal, Translucency, Login and start-up), pick an option (each shows a preview: the font
-itself, the icons, the pointer, the title-bar buttons, the colours) and press that part's
+itself, the icons, the pointer, the title-bar buttons, the colours) and see it on the small desktop
+beside the options: a Qt window, a GTK window, a terminal, a Plasma pop-up and the panel wear
+everything you have chosen; the minimise animation plays there, Alt+Tab
+and the login, splash and boot screens have a scene of their own. Then press that part's
 **Apply**. Review shows exactly what changes, then Apply runs it. Badges: **AUR** (built with
 paru, see above), **Community package**, **Default** (Plasma's stock option), **Andalus** (the
 reference PC's option). In Arabic the Arabic font comes first; the button previews are not mirrored

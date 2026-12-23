@@ -353,6 +353,11 @@ pub fn card(st: &Rc<Studio>, group: &str, fits: &BTreeSet<&'static str>) -> Opti
     Some((outer.upcast(), tests))
 }
 
+/// Every test with its area.
+pub fn all() -> impl Iterator<Item = (&'static str, &'static str)> {
+    DEFS.iter().map(|d| (d.id, d.group))
+}
+
 /// Which tests fit this PC (run off the UI thread: some look for programs and devices).
 pub fn fitting() -> BTreeSet<&'static str> {
     DEFS.iter().filter(|d| fake() || (d.fits)()).map(|d| d.id).collect()

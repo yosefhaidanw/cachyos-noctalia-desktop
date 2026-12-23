@@ -130,7 +130,7 @@ button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0
 .rec-what { font-size: .82rem; color: var(--ledge-ink2); }
 
 /* ---------- top bar ---------- */
-.topbar { min-height: 3.5rem; padding: 0 .5rem 0 1.75rem; }
+.topbar { min-height: 3.5rem; padding: 0 0 0 1.75rem; }
 .topbar > image { -gtk-icon-size: 2.1rem; }
 .find-button {
   margin-top: .65rem;
@@ -140,7 +140,8 @@ button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0
 }
 .find-button:hover { background: color-mix(in srgb, var(--well) 88%, transparent); color: var(--ink); }
 .find-key { color: var(--ink-2); font-size: .8rem; font-weight: 500; }
-.win-button { min-width: 1.75rem; min-height: 1.75rem; padding: 0; border-radius: .4rem; background: none; box-shadow: none; color: var(--ink-2); }
+/* (their size stands in studio.rs: it does not follow the scale) */
+.win-button { min-width: 0; min-height: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--ink-2); }
 .win-button:hover { background-color: var(--subtle); color: var(--ink); }
 .win-button.close:hover { background-color: var(--error-color); color: var(--floor); }
 .topbar menubutton > button { min-height: 2.1rem; min-width: 2.1rem; padding: 0; border-radius: .4rem; }
@@ -180,9 +181,10 @@ rail:dir(ltr) { background: linear-gradient(to left, var(--in2), transparent .5r
 .find-entry { min-height: 48px; border-radius: 24px; padding: 0 16px; font-size: 12pt; background-color: var(--well); box-shadow: none; outline: none; }
 .find-entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
 .find-list { background: none; }
-.find-list > row { min-height: 48px; padding: 0 14px; border-radius: 14px; color: var(--ink); }
+.find-list > row { min-height: 40px; padding: 0 14px; border-radius: 14px; color: var(--ink); }
 .find-list > row:selected { background-color: var(--subtle); color: var(--ink); }
-.find-list > row glyph { color: var(--acc); }
+.find-place { padding: .8rem .85rem .25rem .85rem; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
+.find-place glyph { color: var(--acc); }
 .find-title { font-weight: 500; }
 .find-kind { color: var(--ink-3); font-size: var(--fs-caption); }
 
@@ -370,6 +372,10 @@ button.card-face:focus-visible { outline: 2.5px solid var(--acc); outline-offset
 .card-word.quiet { font-weight: 400; color: var(--ink-2); }
 .small .card-name { font-size: .84rem; padding: .35rem .55rem 0 .55rem; }
 .small .card-line { font-size: .8rem; padding: .1rem .55rem 0 .55rem; }
+tile.no-foot .card-name { padding-top: .4rem; padding-bottom: .4rem; }
+.small tile.no-foot .card-name { padding-top: .3rem; padding-bottom: .3rem; }
+tile.no-foot .card-sign { margin-top: .45rem; }
+.small tile.no-foot .card-sign { margin-top: .3rem; }
 .small .card-foot { padding: .1rem .55rem .4rem .55rem; }
 .small .card-word { font-size: .78rem; }
 

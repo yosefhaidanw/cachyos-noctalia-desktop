@@ -1,30 +1,106 @@
-//! Search over everything (Ctrl+K): pages, settings, tweaks, checks and apps, in the language of
-//! the window or in English. It only opens the place; nothing is changed from here.
+//! Search over everything (Ctrl+K): pages, settings, tweaks, looks, fixes, tests and apps. It is
+//! typed in Arabic or in English, whatever the window's language is; what is found is always shown in
+//! the window's own, under the name of the place it is in. It only opens the place; nothing is
+//! changed from here.
 use crate::glyph::Glyph;
-use crate::i18n::{lang, tr};
+use crate::i18n::{lang, pair, tr, try_tr};
+use crate::pages::{machine, trouble, ttests, tweaks};
+use crate::rail;
 use crate::studio::Studio;
 use crate::widgets;
 use adw::prelude::*;
-use crate::pages::machine;
+use andalus_core::l10n::Lang;
 use andalus_core::shape::Part;
 use andalus_core::trouble::Manifest;
 use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-const SHOWN: usize = 30;
+/// So many of one place, when several places have something; and when it is one or two.
+const EACH: usize = 6;
+const ALONE: usize = 16;
+
+/// Words for the same thing: who types one of them also means the others.
+const SAME: &[&str] = &[
+    "screen display monitor شاشة شاشات عرض سكرين مونيتور",
+    "sound audio volume speaker speakers صوت سماعة سماعات ساوند سبيكر",
+    "microphone mic ميكروفون لاقط مايك",
+    "network internet wifi connection شبكة إنترنت نت واي فاي وايفاي اتصال نتورك",
+    "bluetooth بلوتوث",
+    "keyboard keys layout كيبورد لوحة مفاتيح",
+    "shortcut shortcuts hotkey اختصار اختصارات شورتكت",
+    "mouse pointer cursor ماوس فأرة مؤشر كيرسر",
+    "controller gamepad joystick يدة يدات ذراع كنترولر",
+    "font fonts text خط خطوط فونت",
+    "icon icons أيقونة أيقونات ايكون",
+    "color colour colors colours palette لون ألوان",
+    "theme style look appearance ثيم سمة نمط مظهر ستايل",
+    "wallpaper background خلفية ولبيبر",
+    "dark night داكن ليلي غامق",
+    "light day فاتح نهاري",
+    "transparency translucency opacity blur glass شفافية تمويه زجاج بلور",
+    "animation effect effects حركة تأثير تأثيرات انيميشن",
+    "window windows نافذة نوافذ",
+    "button buttons زر أزرار",
+    "taskbar panel dock شريط لوحة",
+    "terminal console shell طرفية",
+    "login lock password signin دخول قفل كلمة",
+    "boot startup start grub إقلاع بدء تشغيل بوت",
+    "sleep suspend wake hibernate سكون نوم استيقاظ إسبات",
+    "update updates upgrade تحديث تحديثات ابديت",
+    "package packages حزمة حزم",
+    "app apps program software تطبيق تطبيقات برنامج برامج",
+    "browser web متصفح ويب براوزر",
+    "game games gaming لعبة ألعاب جيمز قيمز جيمنج",
+    "performance speed fast slow أداء سرعة بطء بطيء بيرفورمانس",
+    "power energy battery طاقة بطارية شحن باور",
+    "temperature heat hot cooling حرارة سخونة تبريد",
+    "fan fans مروحة مراوح فان",
+    "processor cpu معالج",
+    "graphics gpu card رسوميات كرت بطاقة",
+    "memory ram swap ذاكرة رام",
+    "disk storage drive ssd space قرص تخزين مساحة",
+    "driver drivers تعريف تعريفات درايفر درايفرات",
+    "printer print طابعة طباعة",
+    "camera webcam كاميرا",
+    "file files folder ملف ملفات مجلد",
+    "backup snapshot restore نسخة لقطة استعادة احتياطي",
+    "undo history revert تراجع سجل",
+    "security firewall privacy أمان حماية جدار خصوصية",
+    "language arabic english لغة عربية إنجليزية",
+    "clock time date ساعة وقت تاريخ",
+    "video movie player فيديو أفلام مشغل",
+    "music موسيقى أغاني",
+    "photo picture image صورة صور",
+    "problem fix repair error مشكلة خلل عطل إصلاح أعطال",
+    "test check اختبار فحص",
+    "settings preferences options إعدادات خيارات ضبط سيتنجز",
+    "tweak tweaks optimize improve تحسين تحسينات",
+    "hdr",
+    "refresh hertz hz fps تردد إطارات",
+    "stutter lag latency تقطيع تأخير تعليق استجابة",
+];
 
 #[derive(Debug, Clone)]
 struct Hit {
+    /// shown, in the window's language
     title: String,
-    /// what it is, shown behind the title
-    kind: &'static str,
-    /// further words it is found by (the other language, the description)
+    /// its names in both languages
+    names: String,
+    /// more about where it is, shown behind the title
+    kind: String,
+    /// further words it is found by (descriptions, what it belongs to), in both languages
     words: String,
-    icon: &'static str,
     page: String,
     /// where on that page
     at: Option<String>,
+}
+
+impl Hit {
+    /// The place in the rail it is shown under.
+    fn place(&self) -> &str {
+        rail::place_of(&self.page)
+    }
 }
 
 /// Lower case; Arabic letters that people type either way made one; no vowel marks.
@@ -44,67 +120,127 @@ fn plain(s: &str) -> String {
         .collect()
 }
 
-/// How well a hit fits (lower is better); None = not at all. Every typed word has to be found.
-fn score(q: &str, title: &str, words: &str) -> Option<u32> {
-    let (q, t, w) = (plain(q), plain(title), plain(words));
-    let q = q.trim();
-    if q.is_empty() {
-        return None;
-    }
-    let starts = |hay: &str, x: &str| hay.split(|c: char| !c.is_alphanumeric()).any(|p| p.starts_with(x) || p.strip_prefix("ال").is_some_and(|p| p.starts_with(x)));
-    let mut sum = if t == q { 0 } else if t.starts_with(q) { 1 } else { 2 };
-    for x in q.split_whitespace() {
-        sum += if starts(&t, x) {
-            0
-        } else if t.contains(x) {
-            4
-        } else if starts(&w, x) {
-            8
-        } else if w.contains(x) && x.chars().count() > 2 {
-            16
-        } else {
-            return None;
-        };
-    }
-    Some(sum)
+/// A word without the article.
+fn bare(w: &str) -> &str {
+    w.strip_prefix("ال").filter(|r| r.chars().count() > 2).unwrap_or(w)
 }
 
+/// A typed word and what else it can mean, each with what that costs.
+fn meant(x: &str) -> Vec<(String, u32)> {
+    let x = bare(x);
+    let mut v = vec![(x.to_string(), 0)];
+    let long = x.chars().count();
+    // شاشه also finds شاشات
+    if let Some(stem) = x.strip_suffix('ه').filter(|_| long > 3) {
+        v.push((stem.to_string(), 1));
+    }
+    for l in SAME {
+        let words: Vec<String> = plain(l).split_whitespace().map(|w| bare(w).to_string()).collect();
+        if words.iter().any(|w| *w == x || long > 2 && w.starts_with(x)) {
+            v.extend(words.into_iter().filter(|w| w != x).map(|w| (w, 3)));
+        }
+    }
+    v
+}
+
+/// The typed text, ready to be compared.
+struct Query {
+    text: String,
+    words: Vec<Vec<(String, u32)>>,
+}
+
+impl Query {
+    fn new(q: &str) -> Query {
+        let text = plain(q).trim().to_string();
+        Query { words: text.split_whitespace().map(meant).collect(), text }
+    }
+
+    /// How well a hit fits (lower is better); None = not at all. Every typed word has to be found.
+    fn score(&self, names: &str, words: &str) -> Option<u32> {
+        if self.words.is_empty() {
+            return None;
+        }
+        let (names, w) = (plain(names), plain(words));
+        let q = &self.text;
+        let starts = |hay: &str, x: &str| hay.split(|c: char| !c.is_alphanumeric()).any(|p| p.starts_with(x) || p.strip_prefix("ال").is_some_and(|p| p.starts_with(x)));
+        let whole = |hay: &str, x: &str| hay.split(|c: char| !c.is_alphanumeric()).any(|p| p == x);
+        let one = |x: &str, meant: bool| {
+            // (a short word that was not typed itself has to be there whole: "fast", not "fastfetch")
+            if meant && x.is_ascii() && x.len() < 5 {
+                return if whole(&names, x) { Some(0) } else if whole(&w, x) { Some(8) } else { None };
+            }
+            let long = x.chars().count() > 2;
+            if starts(&names, x) {
+                Some(0)
+            } else if long && names.contains(x) {
+                Some(4)
+            } else if starts(&w, x) {
+                Some(8)
+            } else if long && w.contains(x) {
+                Some(16)
+            } else {
+                None
+            }
+        };
+        let mut sum = names.lines().map(|t| if t.trim() == q { 0 } else if t.trim().starts_with(q.as_str()) { 1 } else { 2 }).min().unwrap_or(2);
+        for x in &self.words {
+            sum += x.iter().filter_map(|(x, cost)| one(x, *cost > 1).map(|s| s + cost)).min()?;
+        }
+        Some(sum)
+    }
+}
+
+/// What fits, the place with the best of them first and each place's own together.
 fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
-    let typed = plain(q);
+    let q = Query::new(q);
     // a place of this app found by one of its own words ("gpu") comes before programs with the
-    // word in their name
-    let own = |h: &Hit| h.icon != "apps" && h.at.is_none() && plain(&h.words).split_whitespace().any(|w| w == typed.trim());
-    // (only the very name typed comes before that)
-    let mut v: Vec<(u32, usize, &Hit)> = all.iter().enumerate().filter_map(|(i, h)| score(q, &h.title, &h.words).map(|s| (if own(h) { s.min(1) } else { s }, i, h))).collect();
+    // word in their name (only the very name typed comes before that)
+    let own = |h: &Hit| h.page != "center-apps" && h.at.is_none() && plain(&h.words).split_whitespace().any(|w| w == q.text);
+    let mut v: Vec<(u32, usize, &Hit)> = all.iter().enumerate().filter_map(|(i, h)| q.score(&h.names, &h.words).map(|s| (if own(h) { s.min(1) } else { s }, i, h))).collect();
     v.sort_by_key(|(s, i, _)| (*s, *i));
-    v.into_iter().take(SHOWN).map(|(_, _, h)| h).collect()
+    let mut places: Vec<(&str, Vec<&Hit>)> = vec![];
+    for (_, _, h) in v {
+        match places.iter_mut().find(|(p, _)| *p == h.place()) {
+            Some((_, l)) => l.push(h),
+            None => places.push((h.place(), vec![h])),
+        }
+    }
+    let most = if places.len() > 2 { EACH } else { ALONE };
+    places.into_iter().flat_map(|(_, l)| l.into_iter().take(most)).collect()
+}
+
+/// Both languages of something that has a name in each.
+fn both(name: impl Fn(Lang) -> String) -> String {
+    format!("{}\n{}", name(Lang::En), name(Lang::Ar))
 }
 
 fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     let mut v = vec![];
-    for (page, icon, words) in [
-        ("dashboard", "home", "home dashboard status updates power mode quiet balanced تحديث الحالة لوحة وضع هادئ متوازن أداء"),
-        ("center-apps", "apps", "apps software install remove برامج تثبيت حذف"),
-        ("perf", "perf", "performance parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
-        ("sensors", "perf", "temperature heat fans sensors rpm حرارة سخونة مراوح"),
-        ("troubleshoot", "tool", "troubleshoot fix problem repair إصلاح مشكلة خلل"),
-        ("tweaks", "tune", "tweaks optimise تحسين"),
-        ("center-look", "look", "look theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
-        ("games", "game", "games gaming steam launch options mangohud gamemode proton ألعاب ستيم خيارات التشغيل"),
-        ("eac", "game", "easy anti-cheat eac مكافحة الغش"),
-        ("profiles", "prof", "profiles export import ملف شخصي"),
-        ("history", "log", "history undo changes تراجع سجل التغييرات"),
-        ("settings", "gear", "settings preferences إعدادات"),
+    for (page, words) in [
+        ("dashboard", "home dashboard updates power mode quiet balanced تحديث لوحة وضع هادئ متوازن"),
+        ("status", "status health checks failed services updates حالة صحة خدمات تحديث"),
+        ("center-apps", "install remove تثبيت حذف"),
+        ("perf", "parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
+        ("sensors", "sensors rpm سخونة"),
+        ("troubleshoot", "problem repair إصلاح مشكلة خلل أعطال"),
+        ("tweaks", "optimise تحسين"),
+        ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
+        ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
+        ("eac", "easy anti-cheat eac مكافحة الغش"),
+        ("profiles", "export import ملف شخصي تصدير استيراد"),
+        ("history", "undo changes تراجع التغييرات"),
+        ("settings", "preferences إعدادات"),
     ] {
-        v.push(Hit { title: crate::studio::page_title(page).into(), kind: tr("find.page"), words: words.into(), icon, page: page.into(), at: None });
+        let key = crate::studio::page_key(page);
+        v.push(Hit { title: crate::studio::page_title(page).into(), names: pair(key), kind: tr("find.page").into(), words: words.into(), page: page.into(), at: None });
     }
-    for (at, title, icon, words) in [
-        ("colors", tr("set.colors"), "look", "theme colours dark light لون ثيم داكن فاتح"),
-        ("language", tr("menu.language"), "globe", "language arabic english لغة عربي انجليزي"),
-        ("shape", tr("set.shape"), "shape", "shape tower laptop mini handheld شكل لابتوب برج"),
-        ("about", tr("set.about"), "help", "about version إصدار"),
+    for (at, key, words) in [
+        ("colors", "set.colors", "theme colours dark light لون ثيم داكن فاتح"),
+        ("language", "menu.language", "language arabic english لغة عربي انجليزي"),
+        ("shape", "set.shape", "shape tower laptop mini handheld شكل لابتوب برج"),
+        ("about", "set.about", "about version إصدار"),
     ] {
-        v.push(Hit { title: title.into(), kind: tr("page.settings"), words: words.into(), icon, page: "settings".into(), at: Some(at.into()) });
+        v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()) });
     }
     // the parts' own pages (a battery only where there is one)
     for (p, words) in [
@@ -116,69 +252,139 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         (Part::Battery, "battery charge limit health بطارية شحن"),
     ] {
         if p != Part::Battery || machine::found().battery {
-            v.push(Hit { title: machine::part_name(p).into(), kind: tr("page.perf"), words: words.into(), icon: machine::part_icon(p), page: format!("part-{}", p.id()), at: None });
+            let title = machine::part_name(p).to_string();
+            v.push(Hit { names: title.clone(), title, kind: String::new(), words: words.into(), page: format!("part-{}", p.id()), at: None });
         }
     }
     let ctx = st.ctx.borrow().clone();
-    if let Some(ctx) = ctx {
-        use andalus_core::l10n::Lang;
-        for t in ctx.tweaks.iter() {
-            let look = crate::engine::Ctx::is_look(t);
+    let Some(ctx) = ctx else { return v };
+    let plasma = andalus_core::tweaks::plasma6();
+    let groups: Vec<_> = ctx.look.choices.iter().filter(|c| andalus_core::look::shown(&c.desktops, plasma)).collect();
+    // the look: its sections, its groups, its options
+    for s in ctx.look.sections.iter().filter(|s| groups.iter().any(|c| c.section == s.id)) {
+        v.push(Hit {
+            title: s.name_in(lang()).into(),
+            names: both(|l| s.name_in(l).into()),
+            kind: String::new(),
+            words: both(|l| s.description_in(l).into()),
+            page: "center-look".into(),
+            at: Some(s.id.clone()),
+        });
+    }
+    for c in &groups {
+        // (a section's only group has the section's name)
+        if groups.iter().filter(|x| x.section == c.section).count() > 1 {
             v.push(Hit {
-                title: t.name_in(lang()).to_string(),
-                kind: if look { crate::studio::page_title("center-look") } else { tr("page.tweaks") },
-                words: format!("{} {} {}", t.name_in(Lang::En), t.name_in(Lang::Ar), t.description),
-                icon: if look { "look" } else { "tune" },
-                page: if look { "center-look" } else { "tweaks" }.into(),
-                at: Some(t.id.clone()),
+                title: c.name_in(lang()).into(),
+                names: both(|l| c.name_in(l).into()),
+                kind: ctx.look.sections.iter().find(|s| s.id == c.section).map(|s| s.name_in(lang()).to_string()).unwrap_or_default(),
+                words: both(|l| c.description_in(l).into()),
+                page: "center-look".into(),
+                at: Some(c.id.clone()),
             });
         }
-        for a in &ctx.cat.apps {
-            v.push(Hit {
-                title: crate::i18n::app_name(a),
-                kind: if ctx.installed.contains_key(&a.id) { tr("find.app_here") } else { tr("find.app") },
-                words: format!("{} {}", a.name, a.description),
-                icon: "apps",
-                page: "center-apps".into(),
-                at: Some(a.name.clone()),
-            });
+    }
+    for t in ctx.tweaks.iter() {
+        let look = crate::engine::Ctx::is_look(t);
+        let group = t.choice.as_ref().and_then(|g| groups.iter().find(|c| c.id == *g));
+        if look && group.is_none() {
+            continue;
         }
+        let of = |l: Lang| group.map(|c| c.name_in(l).to_string()).unwrap_or_default();
+        v.push(Hit {
+            title: t.name_in(lang()).to_string(),
+            names: both(|l| t.name_in(l).to_string()),
+            kind: if look { of(lang()) } else { tweaks::group_name(tweaks::group_of(t)) },
+            words: both(|l| format!("{} {}", t.description_in(l), if look { of(l) } else { String::new() })) + &if look { String::new() } else { pair(&format!("tgrp.{}", tweaks::group_of(t))) },
+            page: if look { "center-look" } else { "tweaks" }.into(),
+            at: Some(t.id.clone()),
+        });
+    }
+    for a in &ctx.cat.apps {
+        let cat = ctx.cat.categories.iter().find(|c| c.id == a.category);
+        let of = |l: Lang| cat.map(|c| c.name_in(l).to_string()).unwrap_or_default();
+        v.push(Hit {
+            title: crate::i18n::app_name(a),
+            names: both(|l| a.name_in(l).to_string()),
+            kind: if ctx.installed.contains_key(&a.id) { tr("find.here").to_string() } else { of(lang()) },
+            words: both(|l| format!("{} {}", a.description_in(l), of(l))),
+            page: "center-apps".into(),
+            at: Some(a.name.clone()),
+        });
     }
     v
 }
 
-/// The troubleshooting tools (their list is a file of its own).
-fn tools(m: &Manifest) -> Vec<Hit> {
+/// What the Fixes page has for this PC: its areas, their tools and tests (their list is a file of
+/// its own).
+fn fixes(m: &Manifest, fits: &[bool], tests: &std::collections::BTreeSet<&'static str>) -> Vec<Hit> {
     let l = lang();
-    m.tool
+    let area = |id: &str| m.group.iter().find(|g| g.id == id);
+    let here = |id: &str| m.tool.iter().zip(fits).any(|(t, f)| *f && t.group == id);
+    let mut v: Vec<Hit> = m
+        .group
         .iter()
-        .map(|t| Hit {
-            title: t.name.get(l).to_string(),
-            kind: tr("page.troubleshoot"),
-            words: format!("{} {} {} {}", t.name.en, t.name.ar, t.desc.en, t.desc.ar),
-            icon: "tool",
-            page: "troubleshoot".into(),
-            at: Some(t.id.clone()),
-        })
-        .collect()
+        .filter(|g| here(&g.id))
+        .map(|g| Hit { title: g.name.get(l).into(), names: both(|l| g.name.get(l).into()), kind: String::new(), words: both(|l| g.desc.get(l).into()), page: "troubleshoot".into(), at: Some(g.id.clone()) })
+        .collect();
+    v.extend(m.tool.iter().zip(fits).filter(|(_, f)| **f).map(|(t, _)| Hit {
+        title: t.name.get(l).into(),
+        names: both(|l| t.name.get(l).into()),
+        kind: area(&t.group).map(|g| g.name.get(l).to_string()).unwrap_or_default(),
+        words: both(|l| format!("{} {}", t.desc.get(l), area(&t.group).map_or("", |g| g.name.get(l)))),
+        page: "troubleshoot".into(),
+        at: Some(t.id.clone()),
+    }));
+    v.extend(ttests::all().filter(|(id, g)| tests.contains(id) && here(g)).map(|(id, g)| Hit {
+        title: try_tr(&format!("tt.{id}")).unwrap_or(id).into(),
+        names: pair(&format!("tt.{id}")),
+        kind: tr("find.test").into(),
+        words: format!("{} test check اختبار فحص", pair(&format!("tt.{id}_d"))),
+        page: "troubleshoot".into(),
+        at: Some(g.into()),
+    }));
+    v
 }
 
 fn row(h: &Hit) -> gtk::ListBoxRow {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-    b.append(&Glyph::new(h.icon, 20));
     let l = gtk::Label::new(Some(&h.title));
     l.set_xalign(0.0);
     l.set_hexpand(true);
     l.set_ellipsize(gtk::pango::EllipsizeMode::End);
     l.add_css_class("find-title");
     b.append(&l);
-    let k = gtk::Label::new(Some(h.kind));
-    k.add_css_class("find-kind");
-    b.append(&k);
+    let place = crate::studio::page_title(h.place());
+    let mut said = format!("{}, {place}", h.title);
+    if !h.kind.is_empty() {
+        let k = gtk::Label::new(Some(&h.kind));
+        k.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        k.add_css_class("find-kind");
+        b.append(&k);
+        said = format!("{said}, {}", h.kind);
+    }
     let r = gtk::ListBoxRow::new();
     r.set_child(Some(&b));
-    r.update_property(&[gtk::accessible::Property::Label(&format!("{}, {}", h.title, h.kind))]);
+    // (the list puts a place's name over its first row)
+    r.set_widget_name(h.place());
+    r.update_property(&[gtk::accessible::Property::Label(&said)]);
     r
+}
+
+/// The name of a place over what was found in it.
+fn over(row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>) {
+    let place = row.widget_name();
+    if before.is_some_and(|b| b.widget_name() == place) {
+        row.set_header(gtk::Widget::NONE);
+        return;
+    }
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    b.add_css_class("find-place");
+    if let Some(icon) = rail::icon(&place) {
+        b.append(&Glyph::new(icon, 16));
+    }
+    b.append(&gtk::Label::new(Some(crate::studio::page_title(&place))));
+    row.set_header(Some(&b));
 }
 
 pub fn open(st: &Rc<Studio>) {
@@ -190,6 +396,7 @@ pub fn open(st: &Rc<Studio>) {
     let list = gtk::ListBox::new();
     list.add_css_class("find-list");
     list.set_selection_mode(gtk::SelectionMode::Browse);
+    list.set_header_func(over);
     let none = widgets::label(tr("find.none"), &["dim"]);
     none.set_halign(gtk::Align::Center);
     none.set_margin_top(36);
@@ -225,6 +432,7 @@ pub fn open(st: &Rc<Studio>) {
                 list.append(&row(h));
             }
             list.select_row(list.row_at_index(0).as_ref());
+            sc.vadjustment().set_value(0.0);
             let empty = q.trim().is_empty();
             start.set_visible(empty);
             none.set_visible(!empty && v.is_empty());
@@ -281,7 +489,9 @@ pub fn open(st: &Rc<Studio>) {
             // keep it in view without taking the keyboard from the field
             if let (Some(sc), Some(b)) = (l.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>(), r.compute_bounds(&l)) {
                 let a = sc.vadjustment();
-                a.clamp_page(f64::from(b.y()), f64::from(b.y() + b.height()));
+                // (with the place's name, where it is over this row)
+                let head = r.header().map_or(0.0, |h| f64::from(h.height()));
+                a.clamp_page(f64::from(b.y()) - head, f64::from(b.y() + b.height()));
             }
         }
         glib::Propagation::Stop
@@ -293,10 +503,16 @@ pub fn open(st: &Rc<Studio>) {
             d.close();
         }
     });
-    // the tools' names come from a file: added when they are there
+    // what there is to fix comes from a file: added when it is there
     st.spawn(async move {
-        if let Ok(m) = crate::engine::bg(Manifest::load).await {
-            all.borrow_mut().extend(tools(&m));
+        let r = crate::engine::bg(|| {
+            Manifest::load().map(|m| {
+                let fits = trouble::detect(&m);
+                (m, fits, ttests::fitting())
+            })
+        });
+        if let Ok((m, fits, tests)) = r.await {
+            all.borrow_mut().extend(fixes(&m, &fits, &tests));
             fill();
         }
     });
@@ -308,26 +524,57 @@ pub fn open(st: &Rc<Studio>) {
 mod tests {
     use super::*;
 
+    fn score(q: &str, names: &str, words: &str) -> Option<u32> {
+        Query::new(q).score(names, words)
+    }
+
+    fn hit(t: &str, w: &str, page: &str) -> Hit {
+        Hit { title: t.into(), names: t.into(), kind: String::new(), words: w.into(), page: page.into(), at: Some(String::new()) }
+    }
+
     #[test]
     fn arabic_is_found_however_it_is_typed() {
         assert!(score("الالعاب", "الألعاب", "").is_some());
         assert!(score("العاب", "الألعاب", "").is_some(), "without the article");
+        assert!(score("الشاشة", "شاشة الدخول", "").is_some(), "with it");
         assert!(score("شاشه", "كرت الشاشة", "").is_some());
+        assert!(score("شاشة", "الشاشات", "").is_some(), "one of many");
         assert!(score("الشاشة سوداء", "الشاشة سوداء بعد التحديث", "").is_some());
         assert!(score("طابعة", "الألعاب", "games").is_none());
         assert!(score("  ", "الألعاب", "").is_none());
     }
 
     #[test]
+    fn either_language_finds_it() {
+        // (names that are only there in one language)
+        assert!(score("screen", "الشاشات", "").is_some());
+        assert!(score("الشاشة", "Screens", "").is_some());
+        assert!(score("scre", "الشاشات", "").is_some(), "while it is being typed");
+        assert!(score("font size", "حجم الخط", "size").is_some());
+        assert!(score("سكرين", "الشاشات", "").is_some(), "English in Arabic letters");
+        assert!(score("speed", "fastfetch", "").is_none());
+        // its own word is better than one of the same meaning
+        assert!(score("screen", "Screens\nالشاشات", "") < score("screen", "Monitor", ""));
+        for l in SAME {
+            assert!(l.split_whitespace().all(|w| !w.is_empty() && score(w, l, "").is_some()), "{l}");
+        }
+    }
+
+    #[test]
     fn the_name_comes_before_the_description() {
-        let h = |t: &str, w: &str| Hit { title: t.into(), kind: "", words: w.into(), icon: "apps", page: String::new(), at: None };
-        let all = [h("Discord", "chat for games on steam"), h("Steam", "games"), h("SteamTinkerLaunch", "")];
+        let all = [hit("Discord", "chat for games on steam", "center-apps"), hit("Steam", "games", "center-apps"), hit("SteamTinkerLaunch", "", "center-apps")];
         let v: Vec<&str> = best("steam", &all).iter().map(|h| h.title.as_str()).collect();
         assert_eq!(v, ["Steam", "SteamTinkerLaunch", "Discord"]);
-        // a place of the app found by its own word: after that very name, before longer names
-        let mut all = Vec::from(all);
-        all.insert(0, Hit { icon: "game", ..h("Game launch options", "steam proton") });
-        let v: Vec<&str> = best("steam", &all).iter().map(|h| h.title.as_str()).collect();
-        assert_eq!(v, ["Steam", "Game launch options", "SteamTinkerLaunch", "Discord"]);
+    }
+
+    #[test]
+    fn a_places_results_stand_together() {
+        let mut all = vec![hit("Steam", "", "center-apps"), hit("Steam stutters", "", "troubleshoot"), hit("Discord", "steam", "center-apps")];
+        all.push(Hit { at: None, ..hit("Games", "launch steam", "games") });
+        let v: Vec<(&str, &str)> = best("steam", &all).iter().map(|h| (h.place(), h.title.as_str())).collect();
+        assert_eq!(v, [("center-apps", "Steam"), ("center-apps", "Discord"), ("troubleshoot", "Steam stutters"), ("games", "Games")]);
+        // no place takes all the room
+        all.extend((0..40).map(|i| hit(&format!("Steam {i}"), "", "center-apps")));
+        assert_eq!(best("steam", &all).iter().filter(|h| h.place() == "center-apps").count(), EACH);
     }
 }

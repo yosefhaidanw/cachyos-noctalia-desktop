@@ -950,6 +950,10 @@ of greeter files it did not write.
   While `look-login-match` is in effect its group offers "Apply again" with the hint to update the
   login screen. Undo per group uses the run records (`runs/*-apply.json`) to tell groups that share
   a key apart (interface font and its size).
+- **The desktop beside the options** (`desktop.rs`): one drawn desktop that takes every group's option
+  in effect or chosen: colours, icons, fonts, buttons, pointer, Qt / Kvantum / Plasma / GTK style, blur,
+  terminal, fastfetch; the minimise animation played on it; scenes for Alt+Tab and for the login,
+  splash and boot screens.
 - **Previews** (`preview.rs`): font specimens (Pango attributes, the font itself), icon grids
   (12 icons through a private `gtk::IconTheme`), cursors (Xcursor), a Cairo title bar for button
   layouts, Klassy styles, decorations and title-bar heights (never mirrored; red close on hover),

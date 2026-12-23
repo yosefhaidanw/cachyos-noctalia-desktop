@@ -595,14 +595,28 @@ impl Studio {
             m.set_margin_end(8);
             end.append(&m);
         }
-        // the same three buttons in the same order under every desktop theme
+        // the same three buttons in the same order under every desktop theme, and of one size whatever
+        // the size of the window: they are the desktop's, not the page's
+        const SIDE: i32 = 28;
+        end.set_margin_end(6);
         for (icon, action, name) in [("win-min", "window.minimize", tr("win.minimize")), ("win-max", "window.toggle-maximized", tr("win.maximize")), ("win-close", "window.close", tr("common.close"))] {
-            let b = gtk::Button::builder().child(&crate::glyph::Glyph::new(icon, 19)).action_name(action).valign(gtk::Align::Center).focus_on_click(false).build();
+            let b = gtk::Button::builder().child(&crate::glyph::Glyph::fixed(icon, 24)).action_name(action).valign(gtk::Align::Center).focus_on_click(false).width_request(SIDE).height_request(SIDE).build();
             b.add_css_class("win-button");
+            b.update_property(&[gtk::accessible::Property::Label(name)]);
             if action == "window.close" {
                 b.add_css_class("close");
             }
-            b.update_property(&[gtk::accessible::Property::Label(name)]);
+            if action == "window.toggle-maximized" {
+                let w = b.downgrade();
+                let say = move |win: &adw::ApplicationWindow| {
+                    let Some(b) = w.upgrade() else { return };
+                    let big = win.is_maximized();
+                    b.set_child(Some(&crate::glyph::Glyph::fixed(if big { "win-back" } else { "win-max" }, 24)));
+                    b.update_property(&[gtk::accessible::Property::Label(tr(if big { "win.restore" } else { "win.maximize" }))]);
+                };
+                say(&self.win);
+                self.win.connect_maximized_notify(say);
+            }
             end.append(&b);
         }
         let c = gtk::CenterBox::new();
@@ -914,20 +928,19 @@ impl Studio {
         let w = crate::pages::build(self, page);
         let guard = self.shell.borrow();
         let Some(sh) = guard.as_ref() else { return };
-        if let Some(parent) = w.parent() {
-            match parent.downcast::<gtk::Stack>() {
-                Ok(s) => s.remove(&w),
-                Err(p) => {
-                    if let Ok(b) = p.downcast::<gtk::Box>() {
-                        b.remove(&w);
-                    }
-                }
-            }
+        // (the page of a running apply is kept: out of where it was)
+        match w.parent() {
+            Some(p) if p.is::<gtk::Viewport>() => p.downcast_ref::<gtk::Viewport>().into_iter().for_each(|v| v.set_child(gtk::Widget::NONE)),
+            Some(p) => p.downcast_ref::<gtk::Stack>().into_iter().for_each(|s| s.remove(&w)),
+            None => {}
         }
+        // how high a page would like to be is never the window's business: a page that asked for more
+        // than the screen has made the desktop take the maximized window down
+        let held = if w.is::<gtk::ScrolledWindow>() { w.clone() } else { gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&w).build().upcast() };
         let n = self.serial.get() + 1;
         self.serial.set(n);
         let name = format!("{page}-{n}");
-        sh.stack.add_named(&w, Some(&name));
+        sh.stack.add_named(&held, Some(&name));
         // a short crossfade, no slides (calm; nothing to follow with the eyes)
         let tr_kind = if old.is_empty() { gtk::StackTransitionType::None } else { gtk::StackTransitionType::Crossfade };
         sh.stack.set_visible_child_full(&name, tr_kind);
@@ -1385,32 +1398,40 @@ pub fn apply_appearance(v: &str) {
     });
 }
 
-pub fn page_title(p: &str) -> &'static str {
+/// The text that names a page.
+pub fn page_key(p: &str) -> &'static str {
     match p {
-        "welcome" => tr("page.welcome"),
-        "preflight" => tr("page.preflight"),
-        "gaming" => tr("page.gaming"),
-        "apps" => tr("page.apps"),
-        "system" => tr("page.system"),
-        "look" => tr("page.look"),
-        "desktop" => tr("page.desktop"),
-        "review" => tr("page.review"),
-        "apply" => tr("page.apply"),
-        "done" => tr("page.done"),
-        "dashboard" => tr("page.home"),
-        "center-apps" => tr("page.apps"),
-        "tweaks" => tr("page.tweaks"),
-        "center-look" => tr("page.look"),
-        "history" => tr("page.history"),
-        "profiles" => tr("page.profiles"),
-        "eac" => tr("page.eac"),
-        "troubleshoot" => tr("page.troubleshoot"),
-        "sensors" => tr("page.sensors"),
-        "perf" => tr("page.perf"),
-        "status" => tr("page.status"),
-        "games" => tr("page.games"),
-        "settings" => tr("page.settings"),
+        "welcome" => "page.welcome",
+        "preflight" => "page.preflight",
+        "gaming" => "page.gaming",
+        "apps" => "page.apps",
+        "system" => "page.system",
+        "look" => "page.look",
+        "desktop" => "page.desktop",
+        "review" => "page.review",
+        "apply" => "page.apply",
+        "done" => "page.done",
+        "dashboard" => "page.home",
+        "center-apps" => "page.apps",
+        "tweaks" => "page.tweaks",
+        "center-look" => "page.look",
+        "history" => "page.history",
+        "profiles" => "page.profiles",
+        "eac" => "page.eac",
+        "troubleshoot" => "page.troubleshoot",
+        "sensors" => "page.sensors",
+        "perf" => "page.perf",
+        "status" => "page.status",
+        "games" => "page.games",
+        "settings" => "page.settings",
         _ => "",
+    }
+}
+
+pub fn page_title(p: &str) -> &'static str {
+    match page_key(p) {
+        "" => "",
+        k => tr(k),
     }
 }
 

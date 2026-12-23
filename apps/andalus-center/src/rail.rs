@@ -12,16 +12,20 @@ use std::rc::Rc;
 /// (page, icon)
 type Place = (&'static str, &'static str);
 
-/// The places, in groups; the last one stands at the foot.
-pub const GROUPS: [&[Place]; 3] = [
-    &[("dashboard", "home"), ("center-apps", "apps"), ("perf", "perf"), ("troubleshoot", "tool")],
-    &[("tweaks", "tune"), ("center-look", "look"), ("games", "game"), ("profiles", "prof"), ("history", "log")],
+/// The places in one row, and Settings at the foot.
+pub const GROUPS: [&[Place]; 2] = [
+    &[("dashboard", "home"), ("center-apps", "apps"), ("perf", "perf"), ("troubleshoot", "tool"), ("tweaks", "tune"), ("center-look", "look"), ("games", "game"), ("profiles", "prof"), ("history", "log")],
     &[("settings", "gear")],
 ];
 
 /// Every place in the order of the rail (Ctrl+1 … Ctrl+0).
 pub fn places() -> impl Iterator<Item = &'static str> {
     GROUPS.iter().flat_map(|g| g.iter().map(|(p, _)| *p))
+}
+
+/// A place's icon.
+pub fn icon(place: &str) -> Option<&'static str> {
+    GROUPS.iter().flat_map(|g| g.iter()).find(|(p, _)| *p == place).map(|(_, i)| *i)
 }
 
 /// The place a page belongs to: itself, or where it is opened from.
@@ -42,12 +46,10 @@ const LEAST: f64 = 2.7;
 /// above the first row: the window's buttons or the logo
 const TOP: f64 = 3.4;
 const FOOT: f64 = 0.7;
-const SPLIT: f64 = 1.2;
 
-/// (a row's height, the space between the first two groups) in `room` pixels for `n` rows.
-fn rows(room: i32, n: i32, row: i32, split: i32) -> (i32, i32) {
-    let h = ((room - split / 3) / n).min(row);
-    (h, (room - n * h).clamp(0, split))
+/// A row's height in `room` pixels for `n` rows.
+fn row(room: i32, n: i32, most: i32) -> i32 {
+    (room / n).min(most)
 }
 
 mod imp {
@@ -84,13 +86,13 @@ mod imp {
                 return (rem(WIDTH), rem(WIDTH), -1, -1);
             }
             let n = places().count() as f64;
-            (rem(TOP + FOOT + n * LEAST), rem(TOP + FOOT + n * ROW + SPLIT), -1, -1)
+            (rem(TOP + FOOT + n * LEAST), rem(TOP + FOOT + n * ROW), -1, -1)
         }
 
         fn size_allocate(&self, w: i32, h: i32, _: i32) {
             let g = self.groups.borrow();
             let n = g.iter().map(Vec::len).sum::<usize>() as i32;
-            let (row, split) = rows(h - rem(TOP) - rem(FOOT), n.max(1), rem(ROW), rem(SPLIT));
+            let row = row(h - rem(TOP) - rem(FOOT), n.max(1), rem(ROW));
             let bw = rem(5.4);
             let put = |b: &gtk::Button, y: i32| {
                 let _ = (b.measure(gtk::Orientation::Horizontal, -1), b.measure(gtk::Orientation::Vertical, bw));
@@ -101,8 +103,6 @@ mod imp {
                 if i == g.len() - 1 {
                     // the last group stands at the foot
                     y = h - rem(FOOT) - row * group.len() as i32;
-                } else if i > 0 {
-                    y += split;
                 }
                 for (_, b) in group {
                     put(b, y);
@@ -214,12 +214,11 @@ mod tests {
 
     #[test]
     fn every_place_stays_in_sight() {
-        // room enough: rows of their full height, the groups apart
-        assert_eq!(rows(900, 10, 66, 19), (66, 19));
+        assert_eq!(row(900, 10, 66), 66);
         // a low window: lower rows, all of them there
         for room in [400, 450, 520, 660, 670] {
-            let (h, s) = rows(room, 10, 66, 19);
-            assert!(10 * h + s <= room && h >= 38, "{room}: {h} {s}");
+            let h = row(room, 10, 66);
+            assert!(10 * h <= room && h >= 38, "{room}: {h}");
         }
     }
 

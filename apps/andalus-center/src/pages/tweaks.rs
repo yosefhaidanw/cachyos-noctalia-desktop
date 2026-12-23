@@ -31,7 +31,7 @@ const FEW: usize = 4;
 
 /// The tab a tweak belongs to: its data category, except that drivers and devices share
 /// "Hardware & drivers" and the keyboard settings leave the long desktop list.
-fn group_of(t: &Tweak) -> &str {
+pub fn group_of(t: &Tweak) -> &str {
     match (t.id.as_str(), t.category.as_str()) {
         ("windows-shortcuts" | "keyd-win-search" | "shortcut-guard" | "alt-f4-power" | "numlock-on", _) => "input",
         (_, "devices" | "drivers") => "hardware",
@@ -39,7 +39,7 @@ fn group_of(t: &Tweak) -> &str {
     }
 }
 
-fn group_name(g: &str) -> String {
+pub fn group_name(g: &str) -> String {
     crate::i18n::try_tr(&format!("tgrp.{g}")).map(str::to_string).unwrap_or_else(|| tweakrow::section_text(g).0)
 }
 
