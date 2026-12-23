@@ -11,8 +11,6 @@ use gtk::cairo::{self, Context, Error, Filter, Format, ImageSurface, LinearGradi
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-/// A flat face with four corners.
-type Quad = [(f64, f64); 4];
 
 /// Where things stand on the stage, in pixels of the widget.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

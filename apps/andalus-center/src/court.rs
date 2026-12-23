@@ -178,10 +178,19 @@ mod imp {
         }
     }
 
-    #[derive(Default)]
     pub struct Water {
         /// the first one lies on top
         pub lines: RefCell<Vec<Wave>>,
+        /// the seconds the whole width stands for
+        pub span: Cell<f64>,
+        /// what the readings over it need at the top (rem)
+        pub free: Cell<f64>,
+    }
+
+    impl Default for Water {
+        fn default() -> Self {
+            Water { lines: RefCell::default(), span: Cell::new(super::SPAN), free: Cell::new(3.3) }
+        }
     }
 
     #[glib::object_subclass]
@@ -215,10 +224,10 @@ mod imp {
             sn.push_rounded_clip(&all);
             let mid = h * 0.66;
             // the readings stand above the highest wave
-            let up = (mid - 3.3 * 16.0 * u).max(mid * 0.28);
+            let up = (mid - self.free.get() as f32 * 16.0 * u).max(mid * 0.28);
             for (line, color, a) in self.lines.borrow().iter().zip([(k.line, 1.0f32), (k.line2, 0.72)]).rev().map(|(l, (c, a))| (l, c, a)) {
                 for part in super::pieces(line) {
-                    let pts: Vec<(f32, f32)> = part.iter().map(|(ago, v)| (w * (1.0 - (*ago / super::SPAN) as f32), (*v as f32).clamp(0.02, 1.0) * up)).collect();
+                    let pts: Vec<(f32, f32)> = part.iter().map(|(ago, v)| (w * (1.0 - (*ago / self.span.get()) as f32), (*v as f32).clamp(0.02, 1.0) * up)).collect();
                     let low = pts.iter().map(|p| p.1).fold(f32::MAX, f32::min) * 0.55;
                     let above: Vec<_> = pts.iter().map(|p| (p.0, mid - p.1)).collect();
                     let under: Vec<_> = pts.iter().map(|p| (p.0, mid + 7.0 * u + (3.0 * u).max((p.1 - low) * 0.62))).collect();
@@ -489,6 +498,99 @@ impl Water {
     }
 }
 
+/// One reading over the water: its name, the value, and something smaller after it.
+struct Read(gtk::Box, gtk::Label, gtk::Label);
+
+/// The water in its basin, with the readings above the waves and the time below them.
+pub struct Pool {
+    pub widget: gtk::Overlay,
+    water: Water,
+    reads: Vec<Read>,
+    start: gtk::Label,
+}
+
+impl Pool {
+    /// `reads`: the names; the first two have the colours of the two lines. `stacked`: each value
+    /// above its name (a narrow pool). `note`: what the lines show, when the readings do not say it.
+    pub fn new(name: &str, reads: &[&str], stacked: bool, note: &str) -> Pool {
+        let water = Water::new(name);
+        water.set_vexpand(true);
+        let over = gtk::Overlay::new();
+        over.add_css_class("pool");
+        over.set_overflow(gtk::Overflow::Visible);
+        over.set_child(Some(&water));
+        let tops = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        tops.add_css_class("reads");
+        if stacked {
+            tops.add_css_class("stacked");
+            tops.set_homogeneous(true);
+            water.imp().free.set(4.7);
+        }
+        tops.set_valign(gtk::Align::Start);
+        let list = reads.iter().enumerate().map(|(i, name)| {
+            let b = gtk::Box::new(if stacked { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 0);
+            b.add_css_class("read");
+            let n = gtk::Label::new(Some(name));
+            n.add_css_class(if i == 1 { "line-2" } else { "line-1" });
+            let (t, l) = (gtk::Label::new(None), gtk::Label::new(None));
+            t.add_css_class("read-n");
+            for x in if stacked { [&t, &n, &l] } else { [&n, &t, &l] } {
+                if stacked {
+                    x.set_xalign(0.0);
+                } else {
+                    x.set_valign(gtk::Align::Baseline);
+                }
+                b.append(x);
+            }
+            l.set_visible(false);
+            tops.append(&b);
+            Read(b, t, l)
+        });
+        let reads = list.collect();
+        if !note.is_empty() {
+            let l = gtk::Label::new(Some(note));
+            l.set_hexpand(true);
+            l.set_halign(gtk::Align::End);
+            l.set_valign(gtk::Align::Baseline);
+            tops.append(&l);
+        }
+        over.add_overlay(&tops);
+        // time runs left to right in both languages
+        let times = gtk::CenterBox::new();
+        times.set_direction(gtk::TextDirection::Ltr);
+        times.add_css_class("times");
+        times.set_valign(gtk::Align::End);
+        let start = gtk::Label::new(Some(crate::i18n::tr("part.two_min")));
+        times.set_start_widget(Some(&start));
+        times.set_end_widget(Some(&gtk::Label::new(Some(crate::i18n::tr("part.now")))));
+        over.add_overlay(&times);
+        for o in [tops.upcast_ref::<gtk::Widget>(), times.upcast_ref()] {
+            over.set_measure_overlay(o, true);
+            o.set_can_target(false);
+        }
+        Pool { widget: over, water, reads, start }
+    }
+
+    /// One reading; an empty value takes it away.
+    pub fn read(&self, i: usize, value: &str, after: &str) {
+        let Read(b, v, l) = &self.reads[i];
+        b.set_visible(!value.is_empty());
+        v.set_text(value);
+        l.set_text(after);
+        l.set_visible(!after.is_empty());
+    }
+
+    pub fn set(&self, lines: Vec<Wave>) {
+        self.water.set(lines);
+    }
+
+    /// The seconds the width stands for, and the words at its beginning.
+    pub fn set_span(&self, seconds: f64, words: &str) {
+        self.water.imp().span.set(seconds.max(1.0));
+        self.start.set_text(words);
+    }
+}
+
 glib::wrapper! {
     pub struct Basin(ObjectSubclass<imp::Basin>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
@@ -577,6 +679,18 @@ fn settle(map: &[&[&'static str]], there: &dyn Fn(&str) -> bool) -> Vec<Vec<&'st
 glib::wrapper! {
     pub struct Areas(ObjectSubclass<imp::Areas>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
+
+impl Plan {
+    /// How wide the free columns are in a window of this width: the light falls on them.
+    pub fn lit(&self, window: i32, gap: f64) -> i32 {
+        let rooms: f64 = self.cols.iter().map(|t| if let Track::Rem(v) = t { v + gap } else { 0.0 }).sum();
+        window - theme::rem(crate::rail::WIDTH + 2.0 * SIDE + rooms)
+    }
+}
+
+/// The page's space at both sides (as in frame.css), and between its rooms.
+const SIDE: f64 = 1.75;
+pub const GAP: f64 = 1.1;
 
 impl Areas {
     /// `pick`: the plan for a window of this width.

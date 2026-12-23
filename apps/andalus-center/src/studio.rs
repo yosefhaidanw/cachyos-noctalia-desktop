@@ -379,11 +379,13 @@ impl Studio {
         let (w, h) = if self.win.width() > 0 { (self.win.width(), self.win.height()) } else { self.win.default_size() };
         let u = theme::scale_for(w, h);
         let width = theme::Width::of(w, u);
-        let changed = theme::set_scale(u) | theme::set_width(width);
+        let short = theme::is_short(h, u);
+        let changed = theme::set_scale(u) | theme::set_room(width, short);
         if let Some(r) = self.win.content() {
             for c in theme::Width::ALL {
                 if c == width { r.add_css_class(c.class()) } else { r.remove_css_class(c.class()) }
             }
+            if short { r.add_css_class("short") } else { r.remove_css_class("short") }
         }
         if let Some(f) = self.find_width.borrow().as_ref() {
             f();
@@ -763,11 +765,12 @@ impl Studio {
                 r.select(if is_center(page) { page } else { &from });
             }
             sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "launch"));
-            // on the home page the light falls on the court, elsewhere down the whole page
-            if page == "dashboard" {
-                sh.ground.set_light(0.78, Some(crate::pages::home::court));
-            } else {
-                sh.ground.set_light(0.96, None);
+            // the light falls on the page's court, where it has one, else down the whole page
+            match page {
+                "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
+                "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
+                p if p.starts_with("part-") => sh.ground.set_light(0.96, Some(crate::pages::part::court)),
+                _ => sh.ground.set_light(0.96, None),
             }
         }
         let w = crate::pages::build(self, page);

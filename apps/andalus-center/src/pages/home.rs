@@ -5,7 +5,7 @@
 //! (pages/dashboard.rs, which also does the checking).
 use super::dashboard::{self, Act, Board, Check};
 use super::machine;
-use crate::court::{Areas, Basin, Plan, Track, Water, Wave};
+use crate::court::{Areas, Basin, Plan, Pool, Track, Wave, GAP};
 use crate::engine::{self, Level};
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
@@ -60,10 +60,6 @@ impl Says {
 
 // ----------------------------------------------------------------------------- where things are
 
-const GAP: f64 = 1.1;
-/// The page's space at both sides (as in frame.css).
-const SIDE: f64 = 1.75;
-
 /// c: the court, m: modes, s: memory and disk, e: the machine, h: changes, b: recommended.
 fn plan(w: Width) -> &'static Plan {
     use Track::{Auto, Fr, Rem};
@@ -81,9 +77,7 @@ fn plan(w: Width) -> &'static Plan {
 
 /// How wide the court is in a window of this width: the light falls on it.
 pub fn court(window: i32) -> i32 {
-    let p = plan(theme::width());
-    let rooms: f64 = p.cols.iter().map(|t| if let Track::Rem(v) = t { v + GAP } else { 0.0 }).sum();
-    window - theme::rem(crate::rail::WIDTH + 2.0 * SIDE + rooms)
+    plan(theme::width()).lit(window, GAP)
 }
 
 /// Show the first `n(width)` of these.
@@ -98,20 +92,20 @@ fn first(owner: &impl IsA<gtk::Widget>, list: Vec<gtk::Widget>, n: fn(Width) -> 
     });
 }
 
-fn heading(text: &str) -> gtk::Label {
+pub(super) fn heading(text: &str) -> gtk::Label {
     let l = label(text, &["room-h"]);
     l.set_accessible_role(gtk::AccessibleRole::Heading);
     l
 }
 
-fn room() -> gtk::Box {
+pub(super) fn room() -> gtk::Box {
     let r = gtk::Box::new(gtk::Orientation::Vertical, 0);
     r.add_css_class("room");
     r
 }
 
 /// One line that is cut when there is no room for it, whole in its tooltip.
-fn short(text: &str, class: &str) -> gtk::Label {
+pub(super) fn short(text: &str, class: &str) -> gtk::Label {
     let l = label(text, &[class]);
     l.set_wrap(false);
     l.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -159,84 +153,23 @@ fn thing(icon: &'static str, title: &str, sub: &str, button: Option<gtk::Button>
     r
 }
 
-/// The water with its two readings.
-struct Pool {
-    water: Water,
-    cpu: gtk::Label,
-    cpu_load: gtk::Label,
-    gpu: gtk::Box,
-    gpu_temp: gtk::Label,
-    gpu_load: gtk::Label,
-}
-
-fn pool() -> (gtk::Overlay, Pool) {
-    let water = Water::new(tr("part.chart_heat"));
-    water.set_vexpand(true);
-    let over = gtk::Overlay::new();
-    over.add_css_class("pool");
-    over.set_overflow(gtk::Overflow::Visible);
-    over.set_child(Some(&water));
-    let tops = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    tops.add_css_class("reads");
-    tops.set_valign(gtk::Align::Start);
-    let read = |name: &str, class: &str| {
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        b.add_css_class("read");
-        if class == "line-2" {
-            b.add_css_class("second");
-        }
-        let n = gtk::Label::new(Some(name));
-        n.add_css_class(class);
-        n.set_valign(gtk::Align::Baseline);
-        let (t, l) = (gtk::Label::new(None), gtk::Label::new(None));
-        t.add_css_class("read-n");
-        t.set_valign(gtk::Align::Baseline);
-        l.set_valign(gtk::Align::Baseline);
-        for x in [&n, &t, &l] {
-            b.append(x);
-        }
-        tops.append(&b);
-        (b, t, l)
-    };
-    let (_, cpu, cpu_load) = read(tr("part.cpu"), "line-1");
-    let (gpu, gpu_temp, gpu_load) = read(tr("part.gpu"), "line-2");
-    gpu.set_visible(false);
-    over.add_overlay(&tops);
-    // time runs left to right in both languages
-    let times = gtk::CenterBox::new();
-    times.set_direction(gtk::TextDirection::Ltr);
-    times.add_css_class("times");
-    times.set_valign(gtk::Align::End);
-    times.set_start_widget(Some(&gtk::Label::new(Some(tr("part.two_min")))));
-    times.set_end_widget(Some(&gtk::Label::new(Some(tr("part.now")))));
-    over.add_overlay(&times);
-    for o in [tops.upcast_ref::<gtk::Widget>(), times.upcast_ref()] {
-        over.set_measure_overlay(o, true);
-        o.set_can_target(false);
-    }
-    (over, Pool { water, cpu, cpu_load, gpu, gpu_temp, gpu_load })
-}
-
-/// The history on the water's scale: 25 °C is its surface, 95 °C the top.
-fn waves(h: &[Point]) -> Wave {
+/// A temperature's history on the water's scale: 25 °C is its surface, 95 °C the top.
+pub(super) fn waves(h: &[Point]) -> Wave {
     h.iter().map(|p| (p.ago.as_secs_f64(), p.value.map(|v| ((v - 25.0) / 70.0).clamp(0.0, 1.0)))).collect()
 }
 
-impl Pool {
-    fn set(&self, v: &Values) {
-        let temp = |p: Part| machine::line(p, v).value;
-        let load = |l: Option<f64>| l.map(machine::percent).unwrap_or_default();
-        self.cpu.set_text(&temp(Part::Cpu));
-        self.cpu_load.set_text(&load(v.cpu.load));
-        let mut lines = vec![waves(&v.cpu.history)];
-        self.gpu.set_visible(v.main_gpu().is_some());
-        if let Some(g) = v.main_gpu() {
-            self.gpu_temp.set_text(&temp(Part::Gpu));
-            self.gpu_load.set_text(&load(g.load));
+fn fill(pool: &Pool, v: &Values) {
+    let load = |l: Option<f64>| l.map(machine::percent).unwrap_or_default();
+    pool.read(0, &machine::line(Part::Cpu, v).value, &load(v.cpu.load));
+    let mut lines = vec![waves(&v.cpu.history)];
+    match v.main_gpu() {
+        Some(g) => {
+            pool.read(1, &machine::line(Part::Gpu, v).value, &load(g.load));
             lines.push(waves(&g.history));
         }
-        self.water.set(lines);
+        None => pool.read(1, "", ""),
     }
+    pool.set(lines);
 }
 
 fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
@@ -265,7 +198,8 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
     let load = gtk::Box::new(gtk::Orientation::Vertical, 0);
     title.set_visible(false);
     more.set_visible(false);
-    let (water, pool) = pool();
+    let pool = Pool::new(tr("part.chart_heat"), &[tr("part.cpu"), tr("part.gpu")], false, "");
+    let water = pool.widget.clone();
     for x in [alarm.upcast_ref::<gtk::Widget>(), load.upcast_ref(), title.upcast_ref(), sub.upcast_ref(), rows.upcast_ref(), more.upcast_ref(), water.upcast_ref()] {
         col.append(x);
     }
@@ -340,7 +274,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
     let (w, shown) = (Rc::downgrade(st), Cell::new(None::<Part>));
     let bar: RefCell<Option<Move>> = RefCell::default();
     let update = move |v: &Values| {
-        pool.set(v);
+        fill(&pool, v);
         let Some(st) = w.upgrade() else { return };
         let gpu = v.main_gpu().and_then(|g| g.temp.as_ref());
         let now = [(Part::Gpu, gpu), (Part::Cpu, v.cpu.temp.as_ref())].into_iter().find_map(|(p, t)| t.filter(|t| t.heat == Heat::Hot).map(|t| (p, *t)));
@@ -495,7 +429,6 @@ fn pc(st: &Rc<Studio>) -> gtk::Widget {
     let r = room();
     r.append(&heading(tr("home.pc")));
     let stage = machine::drawing(st);
-    stage.set_plain(true);
     stage.set_vexpand(true);
     r.append(&stage);
     r.upcast()

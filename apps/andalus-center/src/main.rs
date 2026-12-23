@@ -39,7 +39,6 @@
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 mod apply_view;
 mod changes;
-mod chart;
 mod choices;
 mod column;
 mod config;

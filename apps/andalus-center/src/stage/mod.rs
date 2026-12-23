@@ -1,12 +1,10 @@
 //! The stage: a drawing of this PC, with live values and parts that open their page.
 //!
 //! The drawing is a finished picture (paint.rs), made in a worker thread once per size, look and
-//! shape and then only shown again. Labels, lines and the light on a part are drawn over it, so a new
-//! value costs a few texts. Nothing runs while nothing changes.
-#![allow(dead_code)] // the numbers on parts are for the Performance page
+//! shape and then only shown again. The light on a part and the numbers are drawn over it. Nothing
+//! runs while nothing changes.
 mod colors;
-pub mod labels;
-pub mod list;
+mod list;
 mod paint;
 
 use crate::i18n::tr;
@@ -14,7 +12,6 @@ use adw::prelude::AnimationExt;
 use andalus_core::shape::{Part, Shape};
 use colors::{Colors, Rgba};
 use gtk::{gdk, glib, graphene, gsk, pango, prelude::*, subclass::prelude::*};
-use labels::{Ink, Room, Scene};
 use list::{segments, Machine, Seg};
 use paint::{Place, Spec};
 use std::cell::{Cell, RefCell};
@@ -22,28 +19,17 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// How a label speaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    Live,
-    /// no reading: a dashed line
-    Quiet,
-    /// a word instead of a number
-    Word,
-    /// near its limit
-    Alarm,
-}
-
-/// The label of a part.
+/// What a part says now: read out for its button, and its look in the drawing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tag {
     pub part: Part,
-    pub name: String,
-    pub value: String,
-    pub sub: Vec<String>,
-    /// 0..1
-    pub bar: Option<f64>,
-    pub tone: Tone,
+    pub text: String,
+    /// a battery's charge, 0..1
+    pub full: Option<f64>,
+    /// no reading: its outline is dashed
+    pub quiet: bool,
+    /// near its limit
+    pub alarm: bool,
 }
 
 /// What the machine is made of, as far as it can be seen.
@@ -84,10 +70,6 @@ thread_local! {
 
 fn rgba(c: Rgba, a: f64) -> gdk::RGBA {
     gdk::RGBA::new(c[0] as f32, c[1] as f32, c[2] as f32, (c[3] * a) as f32)
-}
-
-fn mix(a: Rgba, b: Rgba, t: f64) -> Rgba {
-    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
 }
 
 fn point(x: f64, y: f64) -> graphene::Point {
@@ -137,6 +119,7 @@ fn stroke(w: f64) -> gsk::Stroke {
 }
 
 type Heard = Rc<dyn Fn(Part)>;
+type Pointed = Box<dyn Fn(Option<Part>)>;
 
 mod imp {
     use super::*;
@@ -144,12 +127,10 @@ mod imp {
     pub struct Stage {
         pub build: Cell<Build>,
         pub dark: Cell<bool>,
-        pub inset: Cell<i32>,
-        pub reserve: Cell<i32>,
-        /// only the machine, without labels
-        pub plain: Cell<bool>,
-        /// and nothing to press on it: a small picture
+        /// nothing to press on it: a small picture
         pub still: Cell<bool>,
+        /// the page has a button for every part already: none for the keyboard here
+        pub silent: Cell<bool>,
         pub tags: RefCell<Vec<Tag>>,
         pub marks: RefCell<Vec<(Part, u32)>>,
         /// the part whose page is open
@@ -159,10 +140,11 @@ mod imp {
         pub outer: Cell<Option<Part>>,
         pub pressed: Cell<Option<Part>>,
         pub heard: RefCell<Vec<Heard>>,
+        pub pointed: RefCell<Option<Pointed>>,
 
         pub machine: RefCell<Rc<Machine>>,
         pub colors: RefCell<Rc<Colors>>,
-        pub scene: RefCell<Rc<Scene>>,
+        pub place: Cell<Place>,
         pub outlines: RefCell<Rc<Vec<Outline>>>,
         pub window: RefCell<Option<gsk::Path>>,
         pub buttons: RefCell<Vec<(Part, gtk::Button)>>,
@@ -187,10 +169,8 @@ mod imp {
             Stage {
                 build: Cell::new(build),
                 dark: Cell::new(true),
-                inset: Cell::new(0),
-                reserve: Cell::new(0),
-                plain: Cell::new(false),
                 still: Cell::new(false),
+                silent: Cell::new(false),
                 tags: RefCell::default(),
                 marks: RefCell::default(),
                 focus: Cell::default(),
@@ -198,9 +178,10 @@ mod imp {
                 outer: Cell::default(),
                 pressed: Cell::default(),
                 heard: RefCell::default(),
+                pointed: RefCell::default(),
                 machine: RefCell::new(Rc::new(Machine::new(build, false))),
                 colors: RefCell::new(Rc::new(Colors::new(true))),
-                scene: RefCell::default(),
+                place: Cell::default(),
                 outlines: RefCell::default(),
                 window: RefCell::default(),
                 buttons: RefCell::default(),
@@ -242,22 +223,17 @@ mod imp {
     }
 
     impl WidgetImpl for Stage {
-        fn measure(&self, o: gtk::Orientation, _for: i32) -> (i32, i32, i32, i32) {
-            if self.plain.get() {
-                return (1, if self.still.get() { 180 } else { 1 }, -1, -1);
-            }
-            let inset = if o == gtk::Orientation::Vertical { self.inset.get() } else { 0 };
-            let (min, nat) = if o == gtk::Orientation::Horizontal { (300, 880) } else { (400, 848) };
-            (min + inset, nat + inset, -1, -1)
+        fn measure(&self, _: gtk::Orientation, _for: i32) -> (i32, i32, i32, i32) {
+            (1, if self.still.get() { 180 } else { 1 }, -1, -1)
         }
 
         fn size_allocate(&self, _w: i32, _h: i32, _baseline: i32) {
             let o = self.obj();
             o.arrange();
-            let (scene, outlines) = (self.scene.borrow().clone(), self.outlines.borrow().clone());
+            let outlines = self.outlines.borrow().clone();
             for (part, b) in self.buttons.borrow().iter() {
                 let _ = b.measure(gtk::Orientation::Horizontal, -1);
-                b.size_allocate(&frame(&scene, &outlines, *part, self.focus.get().is_some()), -1);
+                b.size_allocate(&frame(&outlines, *part), -1);
             }
             o.refresh();
         }
@@ -286,13 +262,7 @@ mod imp {
             self.parent_unrealize();
         }
 
-        fn direction_changed(&self, previous: gtk::TextDirection) {
-            self.parent_direction_changed(previous);
-            self.obj().queue_allocate();
-        }
-
-        /// Tab goes through the parts in reading order: the side where reading starts, from top to
-        /// bottom, then what has no label, then the other side.
+        /// Tab goes through the parts.
         fn focus(&self, dir: gtk::DirectionType) -> bool {
             let o = self.obj();
             let step = match dir {
@@ -300,7 +270,7 @@ mod imp {
                 gtk::DirectionType::TabBackward | gtk::DirectionType::Up => -1,
                 _ => return self.parent_focus(dir),
             };
-            let order = o.order();
+            let order = o.imp().buttons.borrow().clone();
             let now = order.iter().position(|(_, b)| b.has_focus()).map(|i| i as i32);
             let next = match now {
                 Some(i) => i + step,
@@ -316,11 +286,38 @@ mod imp {
     }
 }
 
-/// The box of a part's button: its label, or the part itself.
-fn frame(scene: &Scene, outlines: &[Outline], part: Part, parts_only: bool) -> gtk::Allocation {
-    let label = scene.labels.iter().find(|l| l.part == part && !parts_only).map(|l| l.frame);
-    let [x, y, w, h] = label.or_else(|| outlines.iter().find(|o| o.part == part).map(|o| [o.bounds.x() as f64 - 4.0, o.bounds.y() as f64 - 4.0, o.bounds.width() as f64 + 8.0, o.bounds.height() as f64 + 8.0])).unwrap_or([0.0; 4]);
+/// The box of a part's button: the part itself.
+fn frame(outlines: &[Outline], part: Part) -> gtk::Allocation {
+    let [x, y, w, h] = outlines.iter().find(|o| o.part == part).map(|o| [o.bounds.x() - 4.0, o.bounds.y() - 4.0, o.bounds.width() + 8.0, o.bounds.height() + 8.0]).unwrap_or([0.0; 4]);
     gtk::Allocation::new(x as i32, y as i32, (w as i32).max(1), (h as i32).max(1))
+}
+
+/// The machine as large as it fits, in the middle.
+fn fitted(m: &Machine, w: f64, h: f64) -> Place {
+    let mut all: Vec<(f64, f64)> = m.solids.iter().flatten().map(|q| m.at(*q)).collect();
+    if let Some(first) = m.solids.first().filter(|_| m.flat) {
+        // a flat body has its true, rounded outline below and above (the grips of a handheld)
+        let up = (first.iter().map(|q| q[1]).fold(m.f0, f64::max) - m.f0) * (1.0 - m.s * m.s).sqrt();
+        for s in segments(m.foot) {
+            if let Seg::Move(x, y) | Seg::Line(x, y) | Seg::Curve(.., x, y) = s {
+                all.extend([(x, y), (x, y - up)]);
+            }
+        }
+    }
+    let ext = |g: fn(&(f64, f64)) -> f64| (all.iter().map(g).fold(f64::MAX, f64::min), all.iter().map(g).fold(f64::MIN, f64::max));
+    let ((x0, x1), (y0, y1)) = (ext(|p| p.0), ext(|p| p.1));
+    let (top, bottom) = (h * 0.04, h * 0.94);
+    let k = (w * 0.84 / (x1 - x0).max(1.0)).min((bottom - top) / (y1 - y0).max(1.0)).max(0.001);
+    Place { w, h, x: w / 2.0 - (x0 + x1) / 2.0 * k, y: (top + bottom) / 2.0 - (y0 + y1) / 2.0 * k, k, size: k / m.k }
+}
+
+/// A place at least `far` from the others, as near as can be to the one wanted.
+fn clear(others: &[(f64, f64)], want: (f64, f64), far: f64) -> (f64, f64) {
+    let free = |p: (f64, f64)| others.iter().all(|o| (o.0 - p.0).hypot(o.1 - p.1) >= far - 0.01);
+    if free(want) {
+        return want;
+    }
+    (1..40).flat_map(|n| (0..24).map(move |a| (f64::from(n) * far / 8.0, f64::from(a) * std::f64::consts::TAU / 24.0))).map(|(d, a)| (want.0 + d * a.cos(), want.1 + d * a.sin())).find(|p| free(*p)).unwrap_or(want)
 }
 
 impl Default for Stage {
@@ -384,35 +381,42 @@ impl Stage {
         }
     }
 
-    /// The labels. Cheap: the drawing stays, and a label keeps its place while its shape stays.
+    /// What the parts say now.
     pub fn set_tags(&self, tags: &[Tag]) {
         let i = self.imp();
         if *i.tags.borrow() == tags {
             return;
         }
-        let awake = |t: &[Tag]| t.iter().any(|t| t.part == Part::Gpu && t.tone != Tone::Quiet);
+        let awake = |t: &[Tag]| t.iter().any(|t| t.part == Part::Gpu && !t.quiet);
         let turned = awake(&i.tags.borrow()) != awake(tags);
         i.tags.replace(tags.to_vec());
         if turned && i.build.get().shape == Shape::Laptop {
             self.new_machine();
             return;
         }
-        let before: Vec<[f64; 4]> = i.scene.borrow().labels.iter().map(|l| l.frame).collect();
         self.sync_buttons();
         if self.width() > 0 {
-            self.arrange();
-            if i.scene.borrow().labels.iter().map(|l| l.frame).ne(before) {
-                self.queue_allocate();
-            }
             self.refresh();
             self.queue_draw();
         }
     }
 
-    /// Numbered diamonds on parts that need something.
+    /// Whether this part can be seen in the drawing.
+    pub fn shows(&self, part: Part) -> bool {
+        self.imp().machine.borrow().areas.iter().any(|a| a.part == part)
+    }
+
+    /// Where a part is in the drawing: graphics inside the processor are the processor's chip.
+    pub fn place_of(&self, part: Part) -> Part {
+        if part == Part::Gpu && !self.shows(part) { Part::Cpu } else { part }
+    }
+
+    /// Numbers on the parts: the same as on the page's rooms.
     pub fn set_marks(&self, marks: &[(Part, u32)]) {
-        self.imp().marks.replace(marks.to_vec());
-        self.queue_draw();
+        if *self.imp().marks.borrow() != marks {
+            self.imp().marks.replace(marks.to_vec());
+            self.queue_draw();
+        }
     }
 
     /// The page of a part: the rest dims, this part stays lit and outlined.
@@ -434,36 +438,25 @@ impl Stage {
         self.imp().heard.borrow_mut().push(Rc::new(f));
     }
 
-    /// A band at the bottom that stays free.
-    pub fn reserve_bottom(&self, px: i32) {
-        if self.imp().reserve.replace(px.max(0)) != px.max(0) {
-            self.queue_allocate();
-        }
-    }
-
-    /// The window's bar lies over the top: the wires begin at the edge, all else below `px`.
-    pub fn set_inset_top(&self, px: i32) {
-        if self.imp().inset.replace(px.max(0)) != px.max(0) {
-            self.queue_resize();
-        }
-    }
-
-    /// Only the machine, fitted into any size, its parts still open their pages.
-    pub fn set_plain(&self, on: bool) {
-        if self.imp().plain.replace(on) != on {
-            self.sync_buttons();
-            self.queue_resize();
-        }
-    }
-
-    /// Only the machine: no labels, no buttons, no pointer.
+    /// Only the machine: no buttons, no pointer.
     pub fn set_picture(&self, on: bool) {
-        if self.imp().plain.replace(on) != on {
-            self.imp().still.set(on);
+        if self.imp().still.replace(on) != on {
             self.set_can_target(!on);
             self.sync_buttons();
             self.queue_resize();
         }
+    }
+
+    /// The page has a button for every part already: the drawing takes the pointer only.
+    pub fn set_silent(&self, on: bool) {
+        if self.imp().silent.replace(on) != on {
+            self.sync_buttons();
+        }
+    }
+
+    /// Hear which part the pointer is on.
+    pub fn connect_pointed(&self, f: impl Fn(Option<Part>) + 'static) {
+        self.imp().pointed.replace(Some(Box::new(f)));
     }
 
     /// True while the picture is still being drawn (for screenshots).
@@ -477,7 +470,7 @@ impl Stage {
         let i = self.imp();
         let tags = i.tags.borrow();
         match tags.iter().find(|t| t.part == Part::Gpu) {
-            Some(t) => t.tone == Tone::Quiet,
+            Some(t) => t.quiet,
             None => i.build.get().shape == Shape::Laptop,
         }
     }
@@ -490,19 +483,17 @@ impl Stage {
         self.queue_draw();
     }
 
-    /// Places and texts for the size there is.
+    /// Places for the size there is.
     fn arrange(&self) {
         let i = self.imp();
         let m = i.machine.borrow().clone();
-        let room = Room { w: self.width() as f64, h: self.height() as f64, top: i.inset.get() as f64, bottom: i.reserve.get() as f64 };
-        if room.w < 1.0 || room.h - room.top < 1.0 {
+        let (w, h) = (f64::from(self.width()), f64::from(self.height()));
+        if w < 1.0 || h < 1.0 {
             return;
         }
-        let scene = if i.plain.get() { labels::fitted(&m, room) } else { labels::arrange(&m, room, &i.tags.borrow(), self.direction() == gtk::TextDirection::Rtl, &|s| self.create_pango_layout(Some(s))) };
-        let same = i.scene.borrow().place == scene.place && !i.outlines.borrow().is_empty();
-        let place = scene.place;
-        i.scene.replace(Rc::new(scene));
-        if !same || self.imp().outlines.borrow().len() != m.areas.len() {
+        let place = fitted(&m, w, h);
+        let same = i.place.replace(place) == place && !i.outlines.borrow().is_empty();
+        if !same || i.outlines.borrow().len() != m.areas.len() {
             let all = m.areas.iter().filter_map(|a| {
                 let path = on_stage(a.path, &place);
                 let inside = m.inside.iter().find(|b| b.part == a.part).map(|b| on_stage(b.path, &place));
@@ -515,7 +506,7 @@ impl Stage {
 
     fn spec(&self) -> Option<Spec> {
         let i = self.imp();
-        let place = i.scene.borrow().place;
+        let place = i.place.get();
         if place.w < 1.0 {
             return None;
         }
@@ -528,9 +519,9 @@ impl Stage {
             dark,
             place,
             scale: self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale()),
-            hot: tags.iter().filter(|t| t.tone == Tone::Alarm && has(t.part)).map(|t| t.part).collect(),
+            hot: tags.iter().filter(|t| t.alarm && has(t.part)).map(|t| t.part).collect(),
             asleep: self.asleep(),
-            charge: if has(Part::Battery) { tags.iter().find(|t| t.part == Part::Battery).and_then(|t| t.bar).map_or(20, |b| (b.clamp(0.0, 1.0) * 20.0).round() as u8) } else { 0 },
+            charge: if has(Part::Battery) { tags.iter().find(|t| t.part == Part::Battery).and_then(|t| t.full).map_or(20, |b| (b.clamp(0.0, 1.0) * 20.0).round() as u8) } else { 0 },
         })
     }
 
@@ -581,12 +572,12 @@ impl Stage {
 
     fn draw(&self, s: &gtk::Snapshot) {
         let i = self.imp();
-        let (scene, c) = (i.scene.borrow().clone(), i.colors.borrow().clone());
+        let (place, c) = (i.place.get(), i.colors.borrow().clone());
         let outlines = i.outlines.borrow().clone();
         let picture = i.picture.borrow().clone();
         let show = |s: &gtk::Snapshot| {
             let Some(p) = &picture else { return };
-            let (old, new) = (&p.spec.place, &scene.place);
+            let (old, new) = (&p.spec.place, &place);
             let area = graphene::Rect::new(0.0, 0.0, p.texture.width() as f32 / p.spec.scale as f32, p.texture.height() as f32 / p.spec.scale as f32);
             if old == new {
                 s.append_texture(&p.texture, &area);
@@ -599,6 +590,17 @@ impl Stage {
                 s.append_texture(&p.texture, &area);
                 s.restore();
             }
+        };
+        // the shadow runs out before the widget ends: no hard edge on the floor
+        let (w, h) = (self.width() as f32, self.height() as f32);
+        let all = graphene::Rect::new(0.0, 0.0, w, h);
+        let ends = [(0.0, 0.0), (0.09, 1.0), (0.91, 1.0), (1.0, 0.0)].map(|(at, a)| gsk::ColorStop::new(at, gdk::RGBA::new(0.0, 0.0, 0.0, a)));
+        let show = |s: &gtk::Snapshot| {
+            s.push_mask(gsk::MaskMode::Alpha);
+            s.append_linear_gradient(&all, &graphene::Point::new(0.0, 0.0), &graphene::Point::new(w, 0.0), &ends);
+            s.pop();
+            show(s);
+            s.pop();
         };
         let focus = i.focus.get();
         if focus.is_some() {
@@ -624,7 +626,7 @@ impl Stage {
         };
         for o in outlines.iter().filter(|o| Some(o.part) == focus) {
             let edge = stroke(2.6);
-            if i.tags.borrow().iter().any(|t| t.part == o.part && t.tone == Tone::Quiet) {
+            if i.tags.borrow().iter().any(|t| t.part == o.part && t.quiet) {
                 edge.set_dash(&[7.0, 6.0]); // it is there, but it tells nothing
             }
             for (path, clipped) in [(Some(&o.path), o.clipped), (o.inside.as_ref(), true)] {
@@ -649,59 +651,18 @@ impl Stage {
             }
         }
 
-        let labels: Vec<_> = scene.labels.iter().filter(|l| focus.is_none() || focus == Some(l.part)).collect();
-        let small = scene.small;
-        for l in &labels {
-            let v = lit(l.part);
-            let col = mix(c.scene(if l.alarm { "need" } else { "ink2" }), acc, v);
-            let wide = if l.alarm { 2.0 } else { 1.2 };
-            let line = stroke(wide + (2.2 - wide) * v);
-            if l.quiet {
-                line.set_dash(&[3.0, 5.0]);
-            }
-            s.append_stroke(&l.line, &line, &rgba(col, if l.quiet { 0.8 + 0.2 * v } else { 1.0 }));
-            let dot = circle(l.dot, if small { 5.5 } else { 7.0 });
-            s.append_fill(&dot, gsk::FillRule::Winding, &rgba(c.scene("g0"), 0.8));
-            s.append_stroke(&dot, &stroke(wide + (2.2 - wide) * v), &rgba(col, 1.0));
-            if !l.quiet {
-                s.append_fill(&circle(l.dot, if small { 2.2 } else { 2.8 }), gsk::FillRule::Winding, &rgba(col, 1.0));
-            }
+        if focus.is_none() {
+            self.draw_marks(s, &c);
         }
-        if focus.is_none() && !i.plain.get() {
-            self.draw_marks(s, &scene, &c);
-        }
-        for l in &labels {
-            // on its own page the part itself is lit; its label stays calm
-            let v = if focus == Some(l.part) { 0.0 } else { lit(l.part) };
-            for t in &l.texts {
-                let col = match t.ink {
-                    Ink::Name => mix(c.scene("ink2"), c.scene("ink"), v),
-                    Ink::Value => mix(c.scene("ink"), acc, v),
-                    Ink::Sub => c.scene("ink2"),
-                    Ink::Alarm => c.scene("need"),
-                };
-                s.save();
-                s.translate(&point(t.x, t.y));
-                s.append_layout(&t.layout, &rgba(col, 1.0));
-                s.restore();
-            }
-            if let Some((x, y, w, part)) = l.bar {
-                s.append_fill(&round_rect(x, y, w, 4.0, 2.0), gsk::FillRule::Winding, &rgba(c.scene("g3"), 1.0));
-                let full = w * part;
-                if full > 0.5 {
-                    let left = if self.direction() == gtk::TextDirection::Rtl { x + w - full } else { x };
-                    s.append_fill(&round_rect(left, y, full, 4.0, 2.0f64.min(full / 2.0)), gsk::FillRule::Winding, &rgba(acc, 1.0));
-                }
-            }
-        }
-        // the ring of the keyboard, around the label or the part
-        if focus.is_none() && self.keys_show() {
+        // the ring of the keyboard, around the part
+        if self.keys_show() {
             if let Some((p, _)) = i.buttons.borrow().iter().find(|(_, b)| b.has_focus()) {
-                let f = frame(&scene, &outlines, *p, false);
+                let f = frame(&outlines, *p);
                 s.append_stroke(&round_rect(f.x() as f64 - 1.0, f.y() as f64 - 1.0, f.width() as f64 + 2.0, f.height() as f64 + 2.0, 14.0), &stroke(2.5), &rgba(acc, 1.0));
             }
         }
-        for o in outlines.iter().filter(|o| Some(o.part) != focus) {
+        // (beside rooms with the same numbers the lit room says it)
+        for o in outlines.iter().filter(|o| Some(o.part) != focus && !i.silent.get()) {
             self.draw_word(s, o, lit(o.part), &c);
         }
     }
@@ -717,7 +678,7 @@ impl Stage {
         let b = &o.bounds;
         let x = (b.x() as f64 + b.width() as f64 / 2.0 - w / 2.0).min(self.width() as f64 - w - 8.0).max(8.0).round();
         let under = (b.y() + b.height()) as f64 + 10.0;
-        let low = self.height() as f64 - self.imp().reserve.get() as f64 - 4.0;
+        let low = self.height() as f64 - 4.0;
         let y = if under + h > low { b.y() as f64 - h - 10.0 } else { under }.round();
         s.push_opacity(v);
         s.append_fill(&round_rect(x, y, w, h, 16.0), gsk::FillRule::Winding, &rgba(c.scene("acc"), 1.0));
@@ -728,36 +689,27 @@ impl Stage {
         s.pop();
     }
 
-    fn draw_marks(&self, s: &gtk::Snapshot, scene: &Scene, c: &Colors) {
+    /// The numbers: each on its part, none on another one.
+    fn draw_marks(&self, s: &gtk::Snapshot, c: &Colors) {
         let i = self.imp();
-        let (m, p) = (i.machine.borrow().clone(), scene.place);
-        let z = if scene.small { 0.84 } else { 1.0 };
-        let marks = i.marks.borrow();
-        for (n, (part, number)) in marks.iter().enumerate() {
+        let (m, p) = (i.machine.borrow().clone(), i.place.get());
+        let r = 11.0 * crate::theme::u();
+        let mut at: Vec<(f64, f64)> = vec![];
+        for (part, number) in i.marks.borrow().iter() {
             let Some(o) = i.outlines.borrow().iter().find(|o| o.part == *part).map(|o| o.bounds) else { continue };
-            // beside the dot of the leader line, on the part, towards its middle; several in a row
-            let before = marks[..n].iter().filter(|x| x.0 == *part).count() as f64;
-            let dot = m.spots.iter().find(|s| s.part == *part).map(|s| (p.x + s.at.0 * p.k, p.y + s.at.1 * p.k));
-            let middle = ((o.x() + o.width() / 2.0) as f64, (o.y() + o.height() / 2.0) as f64);
-            let way = if dot.is_none_or(|d| middle.0 >= d.0) { 1.0 } else { -1.0 };
-            let (x, y) = match (m.marks.iter().find(|x| x.0 == *part), dot) {
-                (Some((_, q)), Some(d)) => ((p.x + q.0 * p.k).min(d.0 - 26.0 * z), p.y + q.1 * p.k),
-                (_, Some(d)) => (if (middle.0 - d.0).abs() < 30.0 * z { d.0 + way * 30.0 * z } else { middle.0 }, middle.1),
-                _ => middle,
-            };
-            s.save();
-            s.translate(&point(x + way * before * 40.0 * z, y));
-            s.scale(z as f32, z as f32);
-            s.save();
-            s.rotate(45.0);
-            let d = round_rect(-12.0, -12.0, 24.0, 24.0, 6.5);
-            s.append_fill(&d, gsk::FillRule::Winding, &rgba(c.scene("need"), 1.0));
-            s.append_stroke(&d, &stroke(3.0), &rgba(c.scene("g0"), 1.0));
-            s.restore();
-            let l = self.text(&number.to_string(), 15.0, pango::Weight::Bold);
+            let spot = m.spots.iter().find(|s| s.part == *part).map(|s| (p.x + s.at.0 * p.k, p.y + s.at.1 * p.k));
+            let (x, y) = spot.unwrap_or((f64::from(o.x() + o.width() / 2.0), f64::from(o.y() + o.height() / 2.0)));
+            let (x, y) = clear(&at, (x, y), 2.4 * r);
+            at.push((x, y));
+            let alarm = i.tags.borrow().iter().any(|t| t.part == *part && t.alarm);
+            let (fill, ink) = if alarm { ("need", "needInk") } else { ("acc", "accInk") };
+            s.append_fill(&circle((x, y), r + 2.4 * crate::theme::u()), gsk::FillRule::Winding, &rgba(c.scene("g0"), 1.0));
+            s.append_fill(&circle((x, y), r), gsk::FillRule::Winding, &rgba(c.scene(fill), 1.0));
+            let l = self.text(&number.to_string(), 14.0 * crate::theme::u(), pango::Weight::Bold);
             let (w, h) = l.pixel_size();
-            s.translate(&point(-w as f64 / 2.0, -h as f64 / 2.0));
-            s.append_layout(&l, &rgba(c.scene("needInk"), 1.0));
+            s.save();
+            s.translate(&point(x - f64::from(w) / 2.0, y - f64::from(h) / 2.0));
+            s.append_layout(&l, &rgba(c.scene(ink), 1.0));
             s.restore();
         }
     }
@@ -793,8 +745,8 @@ impl Stage {
         let m = i.machine.borrow().clone();
         let tags = i.tags.borrow().clone();
         let focus = i.focus.get();
-        let still = i.still.get();
-        let there = |p: Part| !still && Some(p) != focus && (m.areas.iter().any(|a| a.part == p) || (focus.is_none() && tags.iter().any(|t| t.part == p) && m.spots.iter().any(|s| s.part == p)));
+        let still = i.still.get() || i.silent.get();
+        let there = |p: Part| !still && Some(p) != focus && m.areas.iter().any(|a| a.part == p);
         i.buttons.borrow_mut().retain(|(p, b)| {
             if !there(*p) {
                 b.unparent();
@@ -818,18 +770,9 @@ impl Stage {
                 i.buttons.borrow_mut().push((p, b.clone()));
                 b
             });
-            let value = tags.iter().find(|t| t.part == p).map(|t| std::iter::once(&t.name).chain([&t.value]).chain(&t.sub).cloned().collect::<Vec<_>>().join(", ")).unwrap_or_default();
+            let value = tags.iter().find(|t| t.part == p).map(|t| t.text.clone()).unwrap_or_default();
             b.update_property(&[gtk::accessible::Property::Label(self.say(p)), gtk::accessible::Property::Description(&value)]);
         }
-    }
-
-    fn order(&self) -> Vec<(Part, gtk::Button)> {
-        let i = self.imp();
-        let scene = i.scene.borrow().clone();
-        let rtl = self.direction() == gtk::TextDirection::Rtl;
-        let mut l = i.buttons.borrow().clone();
-        l.sort_by_key(|(p, _)| scene.labels.iter().find(|l| l.part == *p).map_or(100_000, |l| if l.right == rtl { 0 } else { 200_000 } + l.frame[1] as i32));
-        l
     }
 
     fn open(&self, p: Part) {
@@ -845,19 +788,16 @@ impl Stage {
         let outlines = i.outlines.borrow();
         let q = point(x, y);
         let seen = i.window.borrow().as_ref().is_none_or(|w| w.in_fill(&q, gsk::FillRule::Winding));
-        let part = outlines.iter().rev().find(|o| (seen || !o.clipped) && o.path.in_fill(&q, gsk::FillRule::Winding)).map(|o| o.part);
-        let label = || {
-            let s = i.scene.borrow();
-            let l = s.labels.iter().filter(|_| focus.is_none()).find(|l| x >= l.frame[0] && y >= l.frame[1] && x < l.frame[0] + l.frame[2] && y < l.frame[1] + l.frame[3]);
-            l.map(|l| l.part)
-        };
-        part.or_else(label).filter(|p| Some(*p) != focus)
+        outlines.iter().rev().find(|o| (seen || !o.clipped) && o.path.in_fill(&q, gsk::FillRule::Winding)).map(|o| o.part).filter(|p| Some(*p) != focus)
     }
 
     fn point_at(&self, at: Option<(f64, f64)>) {
         let p = at.and_then(|(x, y)| self.part_at(x, y));
         if self.imp().hover.replace(p) != p {
             self.set_cursor_from_name(p.map(|_| "pointer"));
+            if let Some(f) = self.imp().pointed.borrow().as_ref() {
+                f(p);
+            }
             self.aim();
         }
     }
@@ -899,5 +839,33 @@ impl Stage {
         });
         fade.reset();
         fade.play();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_keep_clear_of_each_other() {
+        assert_eq!(clear(&[], (5.0, 5.0), 20.0), (5.0, 5.0));
+        let others = [(0.0, 0.0), (15.0, 0.0)];
+        let p = clear(&others, (2.0, 0.0), 20.0);
+        assert!(others.iter().all(|o| (o.0 - p.0).hypot(o.1 - p.1) >= 19.9));
+        assert!((p.0 - 2.0).hypot(p.1) < 40.0);
+    }
+
+    #[test]
+    fn a_machine_fits_into_any_size() {
+        for shape in Shape::ALL {
+            let m = Machine::new(Build { shape, gpu: true, gpu_fans: 2, case_fans: 2 }, true);
+            for (w, h) in [(300.0, 200.0), (1200.0, 500.0), (200.0, 900.0)] {
+                let p = fitted(&m, w, h);
+                for (x, y) in m.solids.iter().flatten().map(|q| m.at(*q)) {
+                    let (x, y) = (p.x + x * p.k, p.y + y * p.k);
+                    assert!(x >= -0.5 && y >= -0.5 && x <= w + 0.5 && y <= h + 0.5, "{shape:?} {w}x{h}: {x} {y}");
+                }
+            }
+        }
     }
 }

@@ -1,10 +1,9 @@
-//! The machine: the drawing with its live values beside the home page, the performance overview
-//! and the pages of the parts. This file joins the readings (andalus_core::live), the drawing
-//! (stage/) and the columns (home.rs, part.rs). Nothing here changes anything on the PC.
-use super::part;
-use crate::column::{Duo, Foot};
+//! The machine: the readings of this PC in words (andalus_core::live), its drawing (stage/), and what
+//! joins them on the pages that show it (home.rs, perf.rs, part.rs). Nothing here changes anything
+//! on the PC.
+use super::{part, perf};
 use crate::i18n::{tr, trf};
-use crate::stage::{Build, Stage, Tag, Tone};
+use crate::stage::{Build, Stage, Tag};
 use crate::studio::Studio;
 use crate::widgets::{ltr, stat_text};
 use adw::prelude::*;
@@ -141,10 +140,6 @@ fn hot(t: Option<&Temp>) -> bool {
     t.is_some_and(|t| t.heat == Heat::Hot)
 }
 
-fn load_text(l: Option<f64>) -> Option<String> {
-    l.map(|l| trf("mach.load", &[&percent(l)]))
-}
-
 fn inside(g: &Gpu) -> bool {
     g.separate == Some(false)
 }
@@ -190,74 +185,19 @@ pub fn line(p: Part, v: &Values) -> Line {
     }
 }
 
-/// The values on the drawing.
-fn tags(v: &Values, b: &Build) -> Vec<Tag> {
-    let mut out = vec![];
-    for p in parts(v, &found()) {
+/// What the parts say in the drawing.
+fn tags(v: &Values) -> Vec<Tag> {
+    let of = |p: Part| {
         let l = line(p, v);
-        let mut t = Tag { part: p, name: part_name(p).into(), value: l.value, sub: vec![], bar: None, tone: if l.word { Tone::Quiet } else { Tone::Live } };
-        match p {
-            Part::Cpu => {
-                t.bar = v.cpu.load.map(|l| l / 100.0);
-                if hot(v.cpu.temp.as_ref()) {
-                    t.tone = Tone::Alarm;
-                    t.sub = vec![tr("mach.hot").into()];
-                } else {
-                    t.sub = [Some(l.sub).filter(|s| !s.is_empty()), load_text(v.cpu.load)].into_iter().flatten().collect();
-                }
-            }
-            Part::Gpu => {
-                let Some(g) = v.main_gpu() else { continue };
-                if hot(g.temp.as_ref()) {
-                    t.tone = Tone::Alarm;
-                    t.sub = vec![tr("mach.hot").into()];
-                } else if inside(g) && b.shape == Shape::Tower {
-                    // no card to point at: say where the picture comes from
-                    t.value = tr("mach.in_cpu").into();
-                    t.tone = Tone::Word;
-                    t.sub = vec![tr("mach.no_card").into()];
-                } else if inside(g) {
-                    // the small shapes draw one chip for both
-                    continue;
-                } else if g.state == State::Asleep {
-                    t.sub = vec![l.sub, tr("mach.asleep_d").into()];
-                } else {
-                    t.bar = g.load.map(|l| l / 100.0);
-                    t.sub = [Some(l.sub).filter(|s| !s.is_empty()), load_text(g.load)].into_iter().flatten().collect();
-                }
-            }
-            Part::Ram => {
-                t.name = tr("mach.ram_used").into();
-                let total = installed(&v.memory);
-                t.sub = total.map(|x| trf("mach.of", &[&memory(x)])).into_iter().collect();
-                t.bar = v.memory.used.zip(total).map(|(u, t)| u as f64 / t.max(1) as f64);
-            }
-            Part::Disk => {
-                if let Some(d) = v.system_disk() {
-                    let s = d.spaces.first();
-                    t.sub = [d.model.as_deref().map(disk_name), s.map(|s| trf("mach.of", &[&space(s.size)]))].into_iter().flatten().collect();
-                    t.bar = s.map(|s| s.used as f64 / s.size.max(1) as f64);
-                }
-            }
-            Part::Fans => {
-                // a tower's fans speak for themselves; without a reading its label says nothing new
-                if l.word && b.shape == Shape::Tower && own_fans(v).next().is_none() {
-                    continue;
-                }
-                if l.word && own_fans(v).any(|f| f.stopped) {
-                    t.tone = Tone::Word;
-                }
-                t.sub = Some(l.sub).filter(|s| !s.is_empty()).into_iter().collect();
-            }
-            Part::Battery => {
-                t.bar = v.battery.as_ref().and_then(|b| b.percent).map(|p| p / 100.0);
-                t.sub = Some(l.sub).filter(|s| !s.is_empty()).into_iter().collect();
-            }
-        }
-        t.bar = t.bar.map(|b| b.clamp(0.0, 1.0));
-        out.push(t);
-    }
-    out
+        let alarm = match p {
+            Part::Cpu => hot(v.cpu.temp.as_ref()),
+            Part::Gpu => hot(v.main_gpu().and_then(|g| g.temp.as_ref())),
+            _ => false,
+        };
+        let text = [part_name(p), &l.value, &l.sub].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
+        Tag { part: p, text, full: v.battery.as_ref().filter(|_| p == Part::Battery).and_then(|b| b.percent).map(|p| (p / 100.0).clamp(0.0, 1.0)), quiet: l.word, alarm }
+    };
+    parts(v, &found()).into_iter().map(of).collect()
 }
 
 // -------------------------------------------------------------------------------------- page
@@ -303,35 +243,18 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
     if page == "dashboard" {
         return super::home::build(st);
     }
-    let here = page.strip_prefix("part-").and_then(Part::from_id);
-    let b = build_of(st);
-    let stage = drawing(st);
-    stage.set_focus(here);
-
-    let over = gtk::Overlay::new();
-    over.set_child(Some(stage.upcast_ref::<gtk::Widget>()));
-    if here.is_none() {
-        stage.reserve_bottom(crate::theme::px(104));
-        let foot = Foot::new(&st.power.switch(st, false), &st.power.switch(st, true), None);
-        foot.set_valign(gtk::Align::End);
-        foot.set_margin_bottom(24);
-        foot.set_margin_start(14);
-        foot.set_margin_end(14);
-        over.add_overlay(&foot);
-    }
-
-    let live = readings();
-    let first = live.latest();
-    let (side, update): (gtk::Widget, Update) = match here {
-        Some(p) => part::page(st, p, &first),
-        None => part::overview(st, &first, stage.clone()),
+    let (w, stage, update) = match page.strip_prefix("part-").and_then(Part::from_id) {
+        Some(p) => part::build(st, p),
+        None => perf::build(st),
     };
-    let duo = Duo::new(&side, &over);
-    watch(st, &duo, live, move |v| {
-        stage.set_tags(&tags(v, &b));
+    let live = readings();
+    // (what depends on the kind of this PC stands from the first picture on)
+    update(&live.latest());
+    watch(st, &w, live, move |v| {
+        stage.set_tags(&tags(v));
         update(v);
     });
-    duo.upcast()
+    w
 }
 
 /// Give `f` the readings of this PC while `page` is on the screen.
@@ -381,7 +304,6 @@ fn picture(b: Build) -> gtk::Widget {
     s.set_build(b);
     s.set_dark(adw::StyleManager::default().is_dark());
     s.set_picture(true);
-    s.set_can_target(false);
     s.set_can_focus(false);
     // the drawing takes the size of the card, never the other way round
     let size = gtk::Box::new(gtk::Orientation::Vertical, 0);

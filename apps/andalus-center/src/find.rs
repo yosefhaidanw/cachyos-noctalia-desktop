@@ -83,7 +83,7 @@ fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
 fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     let mut v = vec![];
     for (page, icon, words) in [
-        ("dashboard", "home", "home dashboard status updates تحديث الحالة لوحة"),
+        ("dashboard", "home", "home dashboard status updates power mode quiet balanced تحديث الحالة لوحة وضع هادئ متوازن أداء"),
         ("center-apps", "apps", "apps software install remove برامج تثبيت حذف"),
         ("perf", "perf", "performance parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
         ("sensors", "perf", "temperature heat fans sensors rpm حرارة سخونة مراوح"),

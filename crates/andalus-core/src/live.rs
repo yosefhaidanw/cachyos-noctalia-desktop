@@ -101,6 +101,8 @@ pub struct Cpu {
     pub ghz: Option<f64>,
     /// °C, two minutes
     pub history: Vec<Point>,
+    /// per cent, two minutes
+    pub loads: Vec<Point>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -125,6 +127,8 @@ pub struct Gpu {
     pub fan: Option<Speed>,
     /// °C, two minutes
     pub history: Vec<Point>,
+    /// per cent, two minutes
+    pub loads: Vec<Point>,
 }
 
 /// Bytes.
@@ -344,9 +348,11 @@ impl Readers {
     fn new(root: PathBuf, sensors: Arc<sensors::Shared>) -> Readers {
         let sh = Arc::new(Shared::default());
         let r = root.clone();
-        let mut last = None;
-        reader(&sh, |p| &mut p.cpu, move |_| {
-            let v = CpuNow { load: cpu_load(&r, &mut last), ghz: clock(&r) };
+        let (mut last, mut loads) = (None, Ring::new(HISTORY));
+        reader(&sh, |p| &mut p.cpu, move |gap| {
+            let load = cpu_load(&r, &mut last);
+            loads.push(SystemTime::now(), load, gap);
+            let v = CpuNow { load, ghz: clock(&r), loads: loads.clone() };
             // a load needs two looks: the second one soon
             let soon = v.load.is_none() && last.is_some();
             (v, if soon { Duration::from_millis(500) } else { EVERY })
@@ -437,6 +443,7 @@ fn put_together(p: &Parts, now: &[sensors::Now], waiting: bool) -> Values {
         load: c.and_then(|c| c.load),
         ghz: c.and_then(|c| c.ghz),
         history: kept.map(|k| k.temps.points()).unwrap_or_default(),
+        loads: c.map(|c| c.loads.points()).unwrap_or_default(),
     };
     let gpus = kept.map(|k| k.cards.iter().map(|c| c.with(now)).collect()).unwrap_or_default();
     let sensor = |at: &[PathBuf]| now.iter().find(|n| n.device.group == Group::Drive && at.iter().any(|a| n.device.dir.starts_with(a))).and_then(temp);
@@ -523,6 +530,7 @@ impl Ring {
 struct CpuNow {
     load: Option<f64>,
     ghz: Option<f64>,
+    loads: Ring,
 }
 
 fn read(p: &Path) -> Option<String> {
@@ -628,6 +636,7 @@ struct Card {
     driver: Option<String>,
     asleep: bool,
     temps: Ring,
+    loads: Ring,
 }
 
 struct Keeper {
@@ -661,8 +670,9 @@ impl Keeper {
         self.temps.push(at, cpu_temp(&now).map(|t| t.celsius), gap);
         for c in &mut self.cards {
             c.asleep = sensors::asleep_at(&c.dir);
-            let t = c.with(&now).temp.map(|t| t.celsius);
-            c.temps.push(at, t, gap);
+            let g = c.with(&now);
+            c.temps.push(at, g.temp.map(|t| t.celsius), gap);
+            c.loads.push(at, g.load, gap);
         }
         let memory = Memory { installed: self.installed.clone(), ..memory(&self.root) };
         Kept { cpu: self.cpu.clone(), portable: self.portable, memory, cards: self.cards.clone(), temps: self.temps.clone() }
@@ -678,7 +688,7 @@ impl Keeper {
                 continue;
             }
             let dir = fs::canonicalize(&d).unwrap_or(d.clone());
-            self.cards.push(Card { id: file_name(&d), name: card_name(&d), separate: separate(&d), driver, asleep: true, temps: Ring::new(HISTORY), dir });
+            self.cards.push(Card { id: file_name(&d), name: card_name(&d), separate: separate(&d), driver, asleep: true, temps: Ring::new(HISTORY), loads: Ring::new(HISTORY), dir });
         }
         self.cards.sort_by(|a, b| a.id.cmp(&b.id));
     }
@@ -711,6 +721,7 @@ impl Card {
             vram_total: load.vram_total,
             fan,
             history: self.temps.points(),
+            loads: self.loads.points(),
         }
     }
 }
@@ -1446,6 +1457,7 @@ mod tests {
         assert_eq!((v.cpu.load, v.cpu.ghz), (Some(15.0), Some(4.85)));
         assert_eq!(v.cpu.temp, Some(Temp { celsius: 64.0, limit: Some(95.0), heat: Heat::Normal }));
         assert_eq!(v.cpu.history.last().unwrap().value, Some(64.0));
+        assert_eq!(v.cpu.loads.last().unwrap().value, Some(15.0));
         let g = &v.gpus[0];
         assert_eq!((g.state, g.separate, g.driver.as_deref()), (State::Asleep, Some(true), Some("nvidia")));
         assert_eq!((g.temp, g.load, g.vram_used, g.fan), (None, None, None, None), "not asked");
@@ -1499,6 +1511,7 @@ mod tests {
         let g = l.latest().gpus.remove(0);
         assert_eq!((g.state, g.temp, g.load), (State::Asleep, None, None));
         assert_eq!(g.history.last().unwrap().value, None, "a gap");
+        assert_eq!(g.loads.last().unwrap().value, None, "a gap");
     }
 
     #[test]

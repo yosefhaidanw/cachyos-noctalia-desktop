@@ -98,6 +98,12 @@ impl Power {
         self.active.borrow().clone()
     }
 
+    /// The mode in words; empty while there is nothing to choose from.
+    pub fn name(&self) -> &'static str {
+        let active = self.active.borrow();
+        MODES.iter().find(|m| m.0 == active.as_str() && self.offered.borrow().len() > 1).map_or("", |m| tr(m.1))
+    }
+
     pub fn offers(&self, mode: &str) -> bool {
         self.offered.borrow().contains(&mode)
     }
@@ -125,59 +131,7 @@ impl Power {
         });
     }
 
-    /// The switch: one button per mode. Hidden while the service offers fewer than two.
-    /// `slim`: names only, for narrow places.
-    pub fn switch(self: &Rc<Self>, st: &Rc<Studio>, slim: bool) -> gtk::Box {
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        b.add_css_class("modes");
-        b.set_homogeneous(!slim);
-        if slim {
-            b.add_css_class("tight");
-        }
-        b.set_accessible_role(gtk::AccessibleRole::RadioGroup);
-        b.update_property(&[gtk::accessible::Property::Label(tr("mode.title"))]);
-        let mut buttons: Vec<(&'static str, glib::WeakRef<gtk::ToggleButton>)> = vec![];
-        for (i, (id, key)) in MODES.iter().enumerate() {
-            let inner = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            inner.set_halign(gtk::Align::Center);
-            if !slim {
-                inner.append(&bars(i + 1));
-            }
-            inner.append(&gtk::Label::new(Some(tr(key))));
-            let t = gtk::ToggleButton::builder().child(&inner).build();
-            t.add_css_class("mode");
-            t.update_property(&[gtk::accessible::Property::Label(tr(key))]);
-            if let Some(first) = buttons.first().and_then(|(_, f)| f.upgrade()) {
-                t.set_group(Some(&first));
-            }
-            let (me, w): (Weak<Power>, Weak<Studio>) = (Rc::downgrade(self), Rc::downgrade(st));
-            t.connect_clicked(move |_| {
-                if let (Some(me), Some(st)) = (me.upgrade(), w.upgrade()) {
-                    me.set(&st, id);
-                }
-            });
-            b.append(&t);
-            buttons.push((id, t.downgrade()));
-        }
-        let bw = b.downgrade();
-        self.watch(move |me| {
-            let Some(b) = bw.upgrade() else { return false };
-            let active = me.active();
-            for (id, t) in &buttons {
-                let Some(t) = t.upgrade() else { continue };
-                t.set_visible(me.offers(id));
-                t.set_active(*id == active.as_str());
-            }
-            b.set_visible(me.offered.borrow().len() > 1);
-            b.set_tooltip_text(if me.held.get() { Some(tr("mode.held")) } else { None });
-            true
-        });
-        b
-    }
-}
-
-impl Power {
-    /// The switch as a room of its own on the home page: a row per mode with what it means, side by
+    /// The switch, a room of the home page: a row per mode with what it means, side by
     /// side and names only in a small window. Hidden while there is nothing to choose.
     pub fn room(self: &Rc<Self>, st: &Rc<Studio>) -> gtk::Box {
         let room = gtk::Box::new(gtk::Orientation::Vertical, 0);

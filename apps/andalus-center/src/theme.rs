@@ -242,6 +242,7 @@ type Follower = (gtk::glib::WeakRef<gtk::Widget>, std::rc::Rc<dyn Fn(Width)>);
 
 thread_local! {
     static WIDTH: Cell<Width> = const { Cell::new(Width::Normal) };
+    static SHORT: Cell<bool> = const { Cell::new(false) };
     static FOLLOW: RefCell<Vec<Follower>> = const { RefCell::new(vec![]) };
 }
 
@@ -250,8 +251,17 @@ pub fn width() -> Width {
     WIDTH.get()
 }
 
-pub fn set_width(w: Width) -> bool {
-    if WIDTH.replace(w) == w {
+/// Whether the window is low for its letters: rows stand closer then.
+pub fn short() -> bool {
+    SHORT.get()
+}
+
+pub fn is_short(h: i32, u: f64) -> bool {
+    f64::from(h) / u < 880.0
+}
+
+pub fn set_room(w: Width, short: bool) -> bool {
+    if (WIDTH.replace(w), SHORT.replace(short)) == (w, short) {
         return false;
     }
     FOLLOW.with_borrow_mut(|l| l.retain(|(x, _)| x.upgrade().is_some()));

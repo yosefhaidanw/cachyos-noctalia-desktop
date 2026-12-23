@@ -20,6 +20,7 @@ pub mod home;
 pub mod launch;
 pub mod machine;
 pub mod part;
+pub mod perf;
 pub mod look;
 pub mod preflight;
 pub mod review;

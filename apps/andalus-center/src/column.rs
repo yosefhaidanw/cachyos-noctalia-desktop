@@ -1,15 +1,12 @@
 //! Small layouts that follow the window: [`Cols`], a page's sections in as many columns as fit,
 //! [`Duo`], a column with the machine beside it, and [`Foot`], the line under the machine.
-use crate::theme::{px, width, Width};
+use crate::theme::px;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-/// The column beside the machine, and in a small window.
-const COL: i32 = 424;
-const COL_SMALL: i32 = 330;
 
 /// The space between two columns.
 fn gap() -> i32 {
@@ -173,105 +170,6 @@ mod imp {
         }
     }
 
-    /// The line under the machine: the mode switch in the middle (the wide one or the tight one,
-    /// whichever fits) and a link at the end, left out where there is no room beside the switch.
-    #[derive(Default)]
-    pub struct Foot {}
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Foot {
-        const NAME: &'static str = "AndalusFoot";
-        type Type = super::Foot;
-        type ParentType = gtk::Widget;
-    }
-
-    impl ObjectImpl for Foot {
-        fn dispose(&self) {
-            while let Some(c) = self.obj().first_child() {
-                c.unparent();
-            }
-        }
-    }
-
-    impl WidgetImpl for Foot {
-        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            let kids: Vec<gtk::Widget> = std::iter::successors(self.obj().first_child(), |c| c.next_sibling()).collect();
-            let m: Vec<(i32, i32, i32, i32)> = kids.iter().map(|c| c.measure(o, -1)).collect();
-            if o == gtk::Orientation::Horizontal {
-                // as narrow as the tight switch, as wide as the first
-                (m.get(1).map_or(0, |x| x.0), m.first().map_or(0, |x| x.1), -1, -1)
-            } else {
-                let h = m.iter().map(|x| x.1).max().unwrap_or(0);
-                (h, h, -1, -1)
-            }
-        }
-
-        fn size_allocate(&self, w: i32, h: i32, _: i32) {
-            let o = self.obj();
-            let Some(wide) = o.first_child() else { return };
-            let Some(tight) = wide.next_sibling() else { return };
-            // (a hidden switch measures nothing: the link has the line to itself)
-            let (ww, tw) = (wide.measure(gtk::Orientation::Horizontal, -1).1, tight.measure(gtk::Orientation::Horizontal, -1).1);
-            let use_wide = ww <= w;
-            let cw = if use_wide { ww } else { tw };
-            for (c, cw, on) in [(&wide, ww, use_wide), (&tight, tw, !use_wide)] {
-                c.set_child_visible(on);
-                let ch = c.measure(gtk::Orientation::Vertical, cw).1.min(h);
-                c.size_allocate(&gtk::Allocation::new((w - cw) / 2, (h - ch) / 2, cw, ch), -1);
-            }
-            if let Some(l) = tight.next_sibling() {
-                let lw = l.measure(gtk::Orientation::Horizontal, -1).1;
-                let lh = l.measure(gtk::Orientation::Vertical, lw).1.min(h);
-                l.set_child_visible(lw + 8 <= if cw > 0 { (w - cw) / 2 } else { w });
-                let x = if o.direction() == gtk::TextDirection::Rtl { 0 } else { (w - lw).max(0) };
-                l.size_allocate(&gtk::Allocation::new(x, (h - lh) / 2, lw, lh), -1);
-            }
-        }
-    }
-
-    #[derive(Default)]
-    pub struct Duo {}
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Duo {
-        const NAME: &'static str = "AndalusDuo";
-        type Type = super::Duo;
-        type ParentType = gtk::Widget;
-    }
-
-    impl ObjectImpl for Duo {
-        fn dispose(&self) {
-            while let Some(c) = self.obj().first_child() {
-                c.unparent();
-            }
-        }
-    }
-
-    impl WidgetImpl for Duo {
-        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            let kids: Vec<gtk::Widget> = std::iter::successors(self.obj().first_child(), |c| c.next_sibling()).collect();
-            let m: Vec<(i32, i32, i32, i32)> = kids.iter().map(|c| c.measure(o, -1)).collect();
-            let get = |i: usize| m.get(i).map_or((0, 0), |x| (x.0, x.1));
-            if o == gtk::Orientation::Horizontal {
-                (COL_SMALL + get(1).0, COL + get(1).1, -1, -1)
-            } else {
-                (get(0).0.max(get(1).0), get(0).1.max(get(1).1), -1, -1)
-            }
-        }
-
-        fn size_allocate(&self, w: i32, h: i32, _: i32) {
-            let o = self.obj();
-            let Some(side) = o.first_child() else { return };
-            let col = px(if width() == Width::Small { COL_SMALL } else { COL });
-            let rtl = o.direction() == gtk::TextDirection::Rtl;
-            side.measure(gtk::Orientation::Horizontal, -1);
-            side.size_allocate(&gtk::Allocation::new(if rtl { w - col } else { 0 }, 0, col, h), -1);
-            if let Some(stage) = side.next_sibling() {
-                stage.measure(gtk::Orientation::Horizontal, -1);
-                stage.size_allocate(&gtk::Allocation::new(if rtl { 0 } else { col }, 0, (w - col).max(0), h), -1);
-            }
-        }
-    }
 }
 
 glib::wrapper! {
@@ -353,36 +251,6 @@ pub fn split(list: &gtk::ListBox) -> Cols {
         cols.append(&p);
     }
     cols
-}
-
-glib::wrapper! {
-    pub struct Duo(ObjectSubclass<imp::Duo>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
-impl Duo {
-    pub fn new(side: &impl IsA<gtk::Widget>, stage: &impl IsA<gtk::Widget>) -> Duo {
-        let o: Duo = glib::Object::new();
-        side.as_ref().set_parent(&o);
-        stage.as_ref().set_parent(&o);
-        o.set_overflow(gtk::Overflow::Hidden);
-        o
-    }
-}
-
-glib::wrapper! {
-    pub struct Foot(ObjectSubclass<imp::Foot>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
-impl Foot {
-    pub fn new(wide: &impl IsA<gtk::Widget>, tight: &impl IsA<gtk::Widget>, end: Option<&gtk::Widget>) -> Foot {
-        let o: Foot = glib::Object::new();
-        wide.as_ref().set_parent(&o);
-        tight.as_ref().set_parent(&o);
-        if let Some(e) = end {
-            e.set_parent(&o);
-        }
-        o
-    }
 }
 
 #[cfg(test)]
