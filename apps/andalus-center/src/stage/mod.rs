@@ -80,7 +80,7 @@ pub struct Outline {
 }
 
 thread_local! {
-    /// The last pictures: a part page shows the same machine as the home page.
+    /// The last pictures, the newest first: a part page shows the same machine as the home page.
     static PICTURES: RefCell<Vec<Rc<Picture>>> = const { RefCell::new(vec![]) };
 }
 
@@ -154,6 +154,8 @@ mod imp {
         pub lit: Cell<bool>,
         pub inset: Cell<i32>,
         pub reserve: Cell<i32>,
+        /// only the machine, for a small picture
+        pub plain: Cell<bool>,
         pub tags: RefCell<Vec<Tag>>,
         pub marks: RefCell<Vec<(Part, u32)>>,
         /// the part whose page is open
@@ -194,6 +196,7 @@ mod imp {
                 lit: Cell::new(true),
                 inset: Cell::new(0),
                 reserve: Cell::new(0),
+                plain: Cell::new(false),
                 tags: RefCell::default(),
                 marks: RefCell::default(),
                 focus: Cell::default(),
@@ -246,6 +249,9 @@ mod imp {
 
     impl WidgetImpl for Stage {
         fn measure(&self, o: gtk::Orientation, _for: i32) -> (i32, i32, i32, i32) {
+            if self.plain.get() {
+                return (1, 180, -1, -1);
+            }
             let inset = if o == gtk::Orientation::Vertical { self.inset.get() } else { 0 };
             let (min, nat) = if o == gtk::Orientation::Horizontal { (300, 880) } else { (400, 848) };
             (min + inset, nat + inset, -1, -1)
@@ -458,6 +464,15 @@ impl Stage {
         }
     }
 
+    /// Only the machine under its lamp, fitted into any size: no labels, no buttons, no pointer.
+    pub fn set_picture(&self, on: bool) {
+        if self.imp().plain.replace(on) != on {
+            self.set_can_target(!on);
+            self.sync_buttons();
+            self.queue_resize();
+        }
+    }
+
     /// True while the picture is still being drawn (for screenshots).
     pub fn is_drawing(&self) -> bool {
         self.imp().busy.get()
@@ -490,7 +505,7 @@ impl Stage {
         if room.w < 1.0 || room.h - room.top < 1.0 {
             return;
         }
-        let scene = labels::arrange(&m, room, &i.tags.borrow(), self.direction() == gtk::TextDirection::Rtl, &|s| self.create_pango_layout(Some(s)));
+        let scene = if i.plain.get() { labels::fitted(&m, room) } else { labels::arrange(&m, room, &i.tags.borrow(), self.direction() == gtk::TextDirection::Rtl, &|s| self.create_pango_layout(Some(s))) };
         let same = i.scene.borrow().place == scene.place && !i.outlines.borrow().is_empty();
         let place = scene.place;
         i.scene.replace(Rc::new(scene));
@@ -556,8 +571,14 @@ impl Stage {
                 let texture = gdk::MemoryTexture::new(p.width, p.height, gdk::MemoryFormat::B8g8r8a8Premultiplied, &glib::Bytes::from_owned(p.data), p.stride);
                 let p = Rc::new(Picture { spec, texture: texture.upcast() });
                 PICTURES.with_borrow_mut(|l| {
-                    l.truncate(2);
                     l.insert(0, p.clone());
+                    // no more than about 20 MB, and always the newest
+                    let mut sum = 0;
+                    l.retain(|p| {
+                        let one = p.texture.width() as i64 * p.texture.height() as i64;
+                        sum += one;
+                        sum == one || sum < 5_000_000
+                    });
                 });
                 i.picture.replace(Some(p));
                 o.queue_draw();
@@ -612,13 +633,17 @@ impl Stage {
             s.append_linear_gradient(&graphene::Rect::new(0.0, 0.0, w, h), &graphene::Point::new(from, 0.0), &graphene::Point::new(to, 0.0), &stops);
         }
         for o in outlines.iter().filter(|o| Some(o.part) == focus) {
+            let edge = stroke(2.6);
+            if i.tags.borrow().iter().any(|t| t.part == o.part && t.tone == Tone::Quiet) {
+                edge.set_dash(&[7.0, 6.0]); // it is there, but it tells nothing
+            }
             for (path, clipped) in [(Some(&o.path), o.clipped), (o.inside.as_ref(), true)] {
                 let Some(path) = path else { continue };
                 inside(s, clipped, &|s| {
                     s.push_fill(path, gsk::FillRule::Winding);
                     show(s);
                     s.pop();
-                    s.append_stroke(path, &stroke(2.6), &rgba(acc, 1.0));
+                    s.append_stroke(path, &edge, &rgba(acc, 1.0));
                 });
             }
         }
@@ -652,7 +677,7 @@ impl Stage {
                 s.append_fill(&circle(l.dot, if small { 2.2 } else { 2.8 }), gsk::FillRule::Winding, &rgba(col, 1.0));
             }
         }
-        if focus.is_none() {
+        if focus.is_none() && !i.plain.get() {
             self.draw_marks(s, &scene, &c);
         }
         for l in &labels {
@@ -778,7 +803,8 @@ impl Stage {
         let m = i.machine.borrow().clone();
         let tags = i.tags.borrow().clone();
         let focus = i.focus.get();
-        let there = |p: Part| Some(p) != focus && (m.areas.iter().any(|a| a.part == p) || (focus.is_none() && tags.iter().any(|t| t.part == p) && m.spots.iter().any(|s| s.part == p)));
+        let plain = i.plain.get();
+        let there = |p: Part| !plain && Some(p) != focus && (m.areas.iter().any(|a| a.part == p) || (focus.is_none() && tags.iter().any(|t| t.part == p) && m.spots.iter().any(|s| s.part == p)));
         i.buttons.borrow_mut().retain(|(p, b)| {
             if !there(*p) {
                 b.unparent();
