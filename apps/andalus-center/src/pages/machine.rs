@@ -2,7 +2,7 @@
 //! and the pages of the parts. This file joins the readings (andalus_core::live), the drawing
 //! (stage/) and the columns (home.rs, part.rs). Nothing here changes anything on the PC.
 use super::part;
-use crate::column::Duo;
+use crate::column::{Duo, Foot};
 use crate::i18n::{tr, trf};
 use crate::stage::{Build, Stage, Tag, Tone};
 use crate::studio::{Studio, TOP};
@@ -192,13 +192,12 @@ fn tags(v: &Values, b: &Build) -> Vec<Tag> {
     for p in parts(v, &found()) {
         let l = line(p, v);
         let mut t = Tag { part: p, name: part_name(p).into(), value: l.value, sub: vec![], bar: None, tone: if l.word { Tone::Quiet } else { Tone::Live } };
-        let near = |t: &Temp| t.limit.map(|l| trf("mach.near", &[&stat_text(&format!("{l:.0} °C"))]));
         match p {
             Part::Cpu => {
                 t.bar = v.cpu.load.map(|l| l / 100.0);
                 if hot(v.cpu.temp.as_ref()) {
                     t.tone = Tone::Alarm;
-                    t.sub = v.cpu.temp.as_ref().and_then(near).into_iter().collect();
+                    t.sub = vec![tr("mach.hot").into()];
                 } else {
                     t.sub = [Some(l.sub).filter(|s| !s.is_empty()), load_text(v.cpu.load)].into_iter().flatten().collect();
                 }
@@ -207,7 +206,7 @@ fn tags(v: &Values, b: &Build) -> Vec<Tag> {
                 let Some(g) = v.main_gpu() else { continue };
                 if hot(g.temp.as_ref()) {
                     t.tone = Tone::Alarm;
-                    t.sub = g.temp.as_ref().and_then(near).into_iter().collect();
+                    t.sub = vec![tr("mach.hot").into()];
                 } else if inside(g) && b.shape == Shape::Tower {
                     // no card to point at: say where the picture comes from
                     t.value = tr("mach.in_cpu").into();
@@ -302,15 +301,13 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
     over.set_child(Some(stage.upcast_ref::<gtk::Widget>()));
     if here.is_none() {
         stage.reserve_bottom(104);
-        let foot = gtk::CenterBox::new();
+        // (where there is no room for the link beside the switch, the settings have it all the same)
+        let link = (page == "dashboard").then(|| not_mine(st).upcast::<gtk::Widget>());
+        let foot = Foot::new(&st.power.switch(st, false), &st.power.switch(st, true), link.as_ref());
         foot.set_valign(gtk::Align::End);
         foot.set_margin_bottom(24);
-        foot.set_margin_start(22);
-        foot.set_margin_end(22);
-        foot.set_center_widget(Some(&st.power.switch(st)));
-        if page == "dashboard" {
-            foot.set_end_widget(Some(&not_mine(st)));
-        }
+        foot.set_margin_start(14);
+        foot.set_margin_end(14);
         over.add_overlay(&foot);
     }
 
@@ -336,7 +333,6 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
 fn not_mine(st: &Rc<Studio>) -> gtk::Button {
     let unsure = found().sure == shape::Sure::Low && st.settings.borrow().shape.is_empty();
     let l = gtk::Label::new(Some(if unsure { tr("home.unknown") } else { tr("home.not_mine") }));
-    l.set_ellipsize(gtk::pango::EllipsizeMode::End);
     let b = gtk::Button::builder().child(&l).valign(gtk::Align::Center).build();
     b.add_css_class("flat");
     b.add_css_class("quiet-link");

@@ -95,7 +95,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("part.battery", "Battery", "البطارية"),
     ("mach.no_reading", "No reading", "لا قراءة"),
     ("mach.load", "{} load", "الحمل {}"),
-    ("mach.near", "very hot from {} on", "ساخن جدًا من {} فما فوق"),
+    ("mach.hot", "Very hot", "ساخن جدًا"),
     ("mach.in_cpu", "Inside the processor", "داخل المعالج"),
     ("mach.no_card", "No separate card", "لا يوجد كرت منفصل"),
     ("mach.asleep_d", "We let it sleep", "لا نوقظه لنقرأه"),

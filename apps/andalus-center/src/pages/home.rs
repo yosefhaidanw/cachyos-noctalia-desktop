@@ -105,6 +105,7 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     col.add_css_class("side");
     let title = label(tr("home.checking"), &["home-title"]);
+    let second = title.clone();
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     let sub = label("", &["home-sub"]);
     sub.set_visible(false);
@@ -164,7 +165,7 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
         for (id, c) in &v {
             let updates = **id == "1-updates" && c.act == Some(Act::Update);
             if updates && !waits(c) {
-                let r = quiet("arrow", &c.title, &c.sub);
+                let r = quiet("clock", &c.title, &c.sub);
                 if let Some(b) = board.button(&Act::Update) {
                     b.set_valign(gtk::Align::Center);
                     r.append(&b);
@@ -197,6 +198,8 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
         if part != shown.replace(part) {
             widgets::clear(&alarm);
             alarm.set_visible(part.is_some());
+            // one headline at a time
+            second.set_css_classes(if part.is_some() { &["home-title", "second"] } else { &["home-title"] });
             bar.replace(now.as_ref().map(|(p, t)| hot_box(&st, *p, t, v.cpu.name.as_deref().unwrap_or_default(), &alarm)));
         }
         if let (Some(f), Some((_, t))) = (bar.borrow().as_ref(), &now) {

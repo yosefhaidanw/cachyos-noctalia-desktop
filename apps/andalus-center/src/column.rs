@@ -58,6 +58,62 @@ mod imp {
         }
     }
 
+    /// The line under the machine: the mode switch in the middle (the wide one or the tight one,
+    /// whichever fits) and a link at the end, left out where there is no room beside the switch.
+    #[derive(Default)]
+    pub struct Foot {}
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Foot {
+        const NAME: &'static str = "AndalusFoot";
+        type Type = super::Foot;
+        type ParentType = gtk::Widget;
+    }
+
+    impl ObjectImpl for Foot {
+        fn dispose(&self) {
+            while let Some(c) = self.obj().first_child() {
+                c.unparent();
+            }
+        }
+    }
+
+    impl WidgetImpl for Foot {
+        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
+            let kids: Vec<gtk::Widget> = std::iter::successors(self.obj().first_child(), |c| c.next_sibling()).collect();
+            let m: Vec<(i32, i32, i32, i32)> = kids.iter().map(|c| c.measure(o, -1)).collect();
+            if o == gtk::Orientation::Horizontal {
+                // as narrow as the tight switch, as wide as the first
+                (m.get(1).map_or(0, |x| x.0), m.first().map_or(0, |x| x.1), -1, -1)
+            } else {
+                let h = m.iter().map(|x| x.1).max().unwrap_or(0);
+                (h, h, -1, -1)
+            }
+        }
+
+        fn size_allocate(&self, w: i32, h: i32, _: i32) {
+            let o = self.obj();
+            let Some(wide) = o.first_child() else { return };
+            let Some(tight) = wide.next_sibling() else { return };
+            // (a hidden switch measures nothing: the link has the line to itself)
+            let (ww, tw) = (wide.measure(gtk::Orientation::Horizontal, -1).1, tight.measure(gtk::Orientation::Horizontal, -1).1);
+            let use_wide = ww <= w;
+            let cw = if use_wide { ww } else { tw };
+            for (c, cw, on) in [(&wide, ww, use_wide), (&tight, tw, !use_wide)] {
+                c.set_child_visible(on);
+                let ch = c.measure(gtk::Orientation::Vertical, cw).1.min(h);
+                c.size_allocate(&gtk::Allocation::new((w - cw) / 2, (h - ch) / 2, cw, ch), -1);
+            }
+            if let Some(l) = tight.next_sibling() {
+                let lw = l.measure(gtk::Orientation::Horizontal, -1).1;
+                let lh = l.measure(gtk::Orientation::Vertical, lw).1.min(h);
+                l.set_child_visible(lw + 8 <= if cw > 0 { (w - cw) / 2 } else { w });
+                let x = if o.direction() == gtk::TextDirection::Rtl { 0 } else { (w - lw).max(0) };
+                l.size_allocate(&gtk::Allocation::new(x, (h - lh) / 2, lw, lh), -1);
+            }
+        }
+    }
+
     #[derive(Default)]
     pub struct Duo {}
 
@@ -127,6 +183,22 @@ impl Duo {
         side.as_ref().set_parent(&o);
         stage.as_ref().set_parent(&o);
         o.set_overflow(gtk::Overflow::Hidden);
+        o
+    }
+}
+
+glib::wrapper! {
+    pub struct Foot(ObjectSubclass<imp::Foot>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Foot {
+    pub fn new(wide: &impl IsA<gtk::Widget>, tight: &impl IsA<gtk::Widget>, end: Option<&gtk::Widget>) -> Foot {
+        let o: Foot = glib::Object::new();
+        wide.as_ref().set_parent(&o);
+        tight.as_ref().set_parent(&o);
+        if let Some(e) = end {
+            e.set_parent(&o);
+        }
         o
     }
 }

@@ -134,6 +134,7 @@ entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
 .home-title { font-size: 32pt; font-weight: 600; line-height: 1.32; margin-bottom: 6px; }
 :dir(rtl) .home-title { font-size: 33pt; }
 .small .home-title { font-size: 22pt; }
+.home-title.second { font-size: 16pt; margin-top: 6px; }
 .home-sub { color: var(--ink-2); font-size: 12pt; margin-bottom: 12px; }
 .need { padding: 19px 0; border-top: 1px solid var(--hairline); }
 .need:first-child { border-top: none; }
@@ -151,6 +152,8 @@ entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
 /* the mode switch */
 .modes { padding: 5px; border-radius: 30px; background-color: var(--well); box-shadow: inset 0 0 0 1px var(--hairline); }
 .mode { min-height: 48px; padding: 0 22px; border-radius: 24px; background: none; box-shadow: none; color: var(--ink-2); font-size: 11.75pt; font-weight: 400; }
+.small .mode { min-height: 44px; padding: 0 14px; font-size: 11pt; }
+.modes.tight .mode { padding: 0 12px; font-size: 10.5pt; }
 .mode:hover { color: var(--ink); background-color: var(--subtle); }
 .mode:checked { background-color: var(--acc); color: var(--acc-ink); font-weight: 600; }
 .mode:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 2px; }

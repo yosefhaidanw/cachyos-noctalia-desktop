@@ -116,17 +116,23 @@ impl Power {
     }
 
     /// The switch: one button per mode. Hidden while the service offers fewer than two.
-    pub fn switch(self: &Rc<Self>, st: &Rc<Studio>) -> gtk::Box {
+    /// `slim`: names only, for narrow places.
+    pub fn switch(self: &Rc<Self>, st: &Rc<Studio>, slim: bool) -> gtk::Box {
         let b = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         b.add_css_class("modes");
-        b.set_homogeneous(true);
+        b.set_homogeneous(!slim);
+        if slim {
+            b.add_css_class("tight");
+        }
         b.set_accessible_role(gtk::AccessibleRole::RadioGroup);
         b.update_property(&[gtk::accessible::Property::Label(tr("mode.title"))]);
         let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = vec![];
         for (i, (id, key)) in MODES.iter().enumerate() {
             let inner = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             inner.set_halign(gtk::Align::Center);
-            inner.append(&bars(i + 1));
+            if !slim {
+                inner.append(&bars(i + 1));
+            }
             inner.append(&gtk::Label::new(Some(tr(key))));
             let t = gtk::ToggleButton::builder().child(&inner).build();
             t.add_css_class("mode");

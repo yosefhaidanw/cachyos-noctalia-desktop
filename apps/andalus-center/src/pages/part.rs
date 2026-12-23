@@ -205,7 +205,7 @@ type Body = Box<dyn Fn(&Values) -> String>;
 fn cpu(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     let vals = Vals::new(col);
     let chart = heat_chart(col);
-    let modes = st.power.switch(st);
+    let modes = st.power.switch(st, false);
     modes.add_css_class("slim");
     modes.set_margin_top(6);
     let h = label(tr("part.mode"), &["part-h"]);
