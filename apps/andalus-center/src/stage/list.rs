@@ -132,11 +132,11 @@ impl Machine {
                 }
             }
             "G" => {
-                for (p, n) in self.floor.iter_mut().zip(nums(rest).chunks_exact(2)) {
+                for (p, n) in self.floor.iter_mut().zip(nums(rest).as_chunks::<2>().0) {
                     *p = (n[0] / Q, n[1] / Q);
                 }
             }
-            "S" => self.solids.push(nums(rest).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect()),
+            "S" => self.solids.push(nums(rest).as_chunks::<3>().0.to_vec()),
             "O" => self.foot = rest,
             "I" => self.window = Some(rest),
             "T" | "A" | "B" | "M" => {
@@ -230,4 +230,27 @@ pub fn segments(path: &str) -> Vec<Seg> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_machine_has_a_drawing() {
+        for shape in Shape::ALL {
+            for n in 0..64u8 {
+                let b = Build { shape, gpu: n & 1 > 0, gpu_fans: (n >> 1) & 3, case_fans: (n >> 3) & 3 };
+                let m = Machine::new(b, n & 32 > 0);
+                assert!(m.k > 0.0 && !m.solids.is_empty(), "{b:?}");
+                for l in ["body", "mirror"] {
+                    assert!(m.list(l).count() > 5, "{b:?} {l}");
+                }
+                for p in [Part::Cpu, Part::Ram, Part::Disk] {
+                    assert!(m.spots.iter().any(|s| s.part == p) && m.areas.iter().any(|a| a.part == p), "{b:?} {p:?}");
+                }
+                assert!(m.areas.iter().chain(&m.inside).all(|a| segments(a.path).len() > 2), "{b:?}");
+            }
+        }
+    }
 }

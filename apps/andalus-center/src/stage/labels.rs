@@ -23,6 +23,9 @@ pub struct Text {
     pub ink: Ink,
 }
 
+/// A bar: left, top, length, how much of it is full.
+pub type Bar = (f64, f64, f64, f64);
+
 pub struct Label {
     pub part: Part,
     pub quiet: bool,
@@ -30,8 +33,7 @@ pub struct Label {
     pub line: gsk::Path,
     pub dot: (f64, f64),
     pub texts: Vec<Text>,
-    /// left, top, length, how much of it is full
-    pub bar: Option<(f64, f64, f64, f64)>,
+    pub bar: Option<Bar>,
     /// x, y, width, height of the whole label
     pub frame: [f64; 4],
     pub right: bool,
@@ -112,7 +114,18 @@ fn shorter(s: &str) -> Option<String> {
 
 /// A name with a number in Latin letters: a model, not a sentence.
 fn is_model(s: &str) -> bool {
-    !s.chars().any(arabic) && s.split(' ').skip(1).any(|w| w.chars().any(|c| c.is_ascii_digit()))
+    !s.chars().any(arabic) && (has_code(s) || s.split(' ').skip(1).any(|w| w.chars().any(|c| c.is_ascii_digit())))
+}
+
+/// Letters and digits in one word, as in "SN740" but not in "of 510 GB".
+fn has_code(s: &str) -> bool {
+    s.split(' ').any(|w| w.chars().any(|c| c.is_ascii_digit()) && w.chars().any(|c| c.is_ascii_alphabetic()))
+}
+
+/// A model without its last word, if that is a long one (an order code, "Laptop") and a number stays.
+fn without_code(s: &str) -> Option<&str> {
+    let (rest, last) = s.trim_end().rsplit_once(' ')?;
+    (last.chars().count() > 5 && rest.contains(' ') && is_model(rest)).then_some(rest)
 }
 
 struct Writer<'a> {
@@ -145,8 +158,13 @@ impl Writer<'_> {
             return l;
         }
         if is_model(s) {
-            if let Some(s) = shorter(s) {
-                l = self.layout(&s, px, weight);
+            let short = shorter(s).unwrap_or_else(|| s.to_string());
+            let mut s = short.as_str();
+            l = self.layout(s, px, weight);
+            while Self::width(&l) > w {
+                let Some(less) = without_code(s) else { break };
+                s = less;
+                l = self.layout(s, px, weight);
             }
             if Self::width(&l) > w {
                 l.set_ellipsize(pango::EllipsizeMode::Middle);
@@ -158,7 +176,7 @@ impl Writer<'_> {
             l = self.layout(s, (px * w / Self::width(&l) * 0.99).max(px * 0.85), weight);
         }
         if lines > 1 || Self::width(&l) > w {
-            l.set_wrap(pango::WrapMode::Word);
+            l.set_wrap(pango::WrapMode::WordChar);
             l.set_height(-lines);
             l.set_ellipsize(pango::EllipsizeMode::End);
             l.set_width((w * pango::SCALE as f64) as i32);
@@ -177,7 +195,7 @@ impl Writer<'_> {
         let s = pango::SCALE as f64;
         let (rx, rw, rh) = (r.x() as f64 / s, r.width() as f64 / s, r.height() as f64 / s);
         let left = if self.rtl { x + w - rw } else { x };
-        Text { layout, x: left - rx, y: y + (h - rh) / 2.0, ink }
+        Text { layout, x: (left - rx).round(), y: (y + (h - rh) / 2.0).round(), ink }
     }
 }
 
@@ -206,7 +224,7 @@ fn spread(want: &[(f64, f64, f64)], gap: f64, top: f64, bottom: f64) -> Vec<f64>
 }
 
 /// The outline of the machine on the stage.
-fn outline(m: &Machine, p: &Place) -> Vec<(f64, f64)> {
+pub fn outline(m: &Machine, p: &Place) -> Vec<(f64, f64)> {
     let mut o: Vec<(f64, f64)> = m.solids.iter().flatten().map(|q| m.at(*q)).collect();
     if let Some(first) = m.solids.first().filter(|_| m.flat) {
         // a flat body has its true, rounded outline below and above (the grips of a handheld)
@@ -221,7 +239,7 @@ fn outline(m: &Machine, p: &Place) -> Vec<(f64, f64)> {
 }
 
 /// How far the machine reaches to the left and right between two heights.
-fn reach(o: &[(f64, f64)], y0: f64, y1: f64) -> Option<(f64, f64)> {
+pub fn reach(o: &[(f64, f64)], y0: f64, y1: f64) -> Option<(f64, f64)> {
     let mut r: Option<(f64, f64)> = None;
     let mut add = |x: f64| r = Some(r.map_or((x, x), |(a, b)| (a.min(x), b.max(x))));
     for (i, &a) in o.iter().enumerate() {
@@ -255,7 +273,7 @@ pub fn arrange(m: &Machine, room: Room, tags: &[Tag], rtl: bool, new: &dyn Fn(&s
 }
 
 /// The texts of one label on its line at `y`: name and value above it, small print and bar below.
-fn write(wr: &Writer, f: &Font, t: &Tag, subs: &[(&String, i32)], bar: bool, x: f64, w: f64, y: f64) -> (Vec<Text>, Option<(f64, f64, f64, f64)>) {
+fn write(wr: &Writer, f: &Font, t: &Tag, subs: &[(&String, i32)], bar: bool, (x, w, y): (f64, f64, f64)) -> (Vec<Text>, Option<Bar>) {
     use pango::Weight;
     let word = matches!(t.tone, Tone::Quiet | Tone::Word);
     let alarm = t.tone == Tone::Alarm;
@@ -332,6 +350,10 @@ fn beside<'a>(m: &Machine, room: Room, tags: &[(&'a Tag, Spot)], wr: &Writer, le
     let normal = if small { 112.0 } else { 150.0 * g };
     let gap = if small { 6.0 } else { 10.0 };
     let body = outline(m, &place);
+    // the battery of a handheld lies behind its right grip: its line goes down beside the grip and
+    // turns below it
+    let under = |t: &Tag, s: &Spot| m.flat && s.right && t.part == Part::Battery;
+    let foot = body.iter().map(|p| p.1).fold(0.0, f64::max) + 26.0 * kf;
     let mut out = Scene { place, labels: vec![], small };
     let mut clear = true;
     for right in [false, true] {
@@ -346,12 +368,12 @@ fn beside<'a>(m: &Machine, room: Room, tags: &[(&'a Tag, Spot)], wr: &Writer, le
             let l: Vec<&String> = match level {
                 0 => t.sub.iter().collect(),
                 // how much of how much says more than the model; the load says more than the model
-                1 | 2 if matches!(t.part, Part::Ram | Part::Disk) && t.tone == Tone::Live => t.sub.iter().take(1).collect(),
+                1 | 2 if matches!(t.part, Part::Ram | Part::Disk) && t.tone == Tone::Live => t.sub.iter().find(|s| !has_code(s)).or(t.sub.last()).into_iter().collect(),
                 3 if t.tone != Tone::Alarm => vec![],
                 _ => t.sub.iter().rev().take(1).collect(),
             };
             // the room beside the machine where the label would like to stand
-            let y = place.y + spot.y * place.k;
+            let y = if under(t, spot) { foot } else { place.y + spot.y * place.k };
             let w = free(y - up, y + f.under + f.sub_h).min(normal).max(78.0);
             l.into_iter().map(|s| (s, if level < 2 { wr.lines(s, f.sub, w) } else { 1 })).collect()
         };
@@ -375,7 +397,7 @@ fn beside<'a>(m: &Machine, room: Room, tags: &[(&'a Tag, Spot)], wr: &Writer, le
         let want: Vec<(f64, f64, f64)> = mine
             .iter()
             .map(|t| {
-                let (y, low) = (place.y + t.1.y * place.k, below(t, level));
+                let (y, low) = (if under(t.0, &t.1) { foot } else { place.y + t.1.y * place.k }, below(t, level));
                 let need = need(t.0);
                 let near = (0..20).flat_map(|i| [y + 4.0 * i as f64, y - 4.0 * i as f64]);
                 let y = near.filter(|y| y - up >= top && y + low <= bottom).find(|y| free(y - up, y + low) >= need).unwrap_or(y);
@@ -407,8 +429,9 @@ fn beside<'a>(m: &Machine, room: Room, tags: &[(&'a Tag, Spot)], wr: &Writer, le
             let slant = ((y - at.1).abs() * 0.66).clamp(14.0, 170.0);
             let bend = spot.bend.filter(|_| !small).map(|b| place.x + b * place.k);
             let bend = if right { bend.unwrap_or(at.0 + slant).min(x - 10.0) } else { bend.unwrap_or(at.0 - slant).max(x + w + 10.0) };
+            let bend = if under(t, spot) { at.0 + (y - at.1).max(0.0) * 0.13 } else { bend };
             let line = path(&[at, (bend, y), (if right { room.w - edge } else { edge }, y)]);
-            let (texts, bar) = write(wr, &f, t, &print(tag, level), level < 2, x, w, y);
+            let (texts, bar) = write(wr, &f, t, &print(tag, level), level < 2, (x, w, y));
             out.labels.push(Label { part: t.part, quiet: t.tone == Tone::Quiet, alarm: t.tone == Tone::Alarm, line, dot: at, texts, bar, frame: [x - 6.0, y - up, w + 12.0, up + l.2 + 2.0], right });
         }
     }
@@ -456,7 +479,7 @@ fn rows(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
             let gx = if right { mid + lane } else { mid - lane };
             let end = if right { room.w - edge } else { edge };
             let line = if r > 0 { path(&[at, (gx, y1 + 8.0), (gx, y), (end, y)]) } else { path(&[at, (if right { x - 8.0 } else { x + w + 8.0 }, y), (end, y)]) };
-            let (texts, bar) = write(wr, &f, t, &[], false, x, w, y);
+            let (texts, bar) = write(wr, &f, t, &[], false, (x, w, y));
             out.labels.push(Label { part: t.part, quiet: t.tone == Tone::Quiet, alarm: t.tone == Tone::Alarm, line, dot: at, texts, bar, frame: [x - 6.0, y - up, w + 12.0, up + 4.0], right });
         }
     }
@@ -483,4 +506,39 @@ pub fn fitted(m: &Machine, room: Room) -> Scene {
         end: None,
     };
     Scene { place, labels: vec![], small: true }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_and_latin_names_are_isolated_in_arabic() {
+        assert_eq!(isolate("من 48 GB"), "من \u{2066}48 GB\u{2069}");
+        assert_eq!(isolate("المعالج"), "المعالج");
+        let once = isolate("الحمل 23 %");
+        assert_eq!(isolate(&once), once);
+    }
+
+    #[test]
+    fn a_model_keeps_what_says_most() {
+        assert_eq!(shorter("AMD Ryzen 7 9800X3D").as_deref(), Some("Ryzen 7 9800X3D"));
+        assert_eq!(shorter("Radeon RX 7900 XTX"), None);
+        assert_eq!(without_code("RTX 4060 Laptop"), Some("RTX 4060"));
+        assert_eq!(without_code("RTX 5070 Ti"), None);
+        assert_eq!(without_code("Ryzen Threadripper PRO 7995WX"), None);
+        assert!(is_model("Micron_2400_MTFDKBK512QFM") && is_model("990 PRO 1TB"));
+        assert!(!is_model("We let it sleep") && !is_model("من 48 GB"));
+        assert!(!has_code("of 510 GB"));
+    }
+
+    #[test]
+    fn labels_on_one_side_stay_apart_and_inside() {
+        let want = [(100.0, 60.0, 40.0), (110.0, 60.0, 40.0), (500.0, 60.0, 40.0)];
+        let y = spread(&want, 10.0, 20.0, 600.0);
+        assert!(y[0] - 60.0 >= 20.0 && y[2] + 40.0 <= 600.0);
+        assert!(y.windows(2).all(|p| p[1] - 60.0 >= p[0] + 40.0 + 9.99));
+        assert_eq!(y[2], 500.0);
+        assert!(spread(&[], 10.0, 0.0, 10.0).is_empty());
+    }
 }

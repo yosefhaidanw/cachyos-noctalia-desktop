@@ -6,8 +6,8 @@
 //! value costs a few texts. Nothing runs while nothing changes.
 #![allow(dead_code)] // the home page and the part pages use it from redesign-e on
 mod colors;
-mod labels;
-mod list;
+pub mod labels;
+pub mod list;
 mod paint;
 
 use crate::i18n::tr;
@@ -145,6 +145,8 @@ pub fn ground(p: Palette, dark: bool) -> (gdk::RGBA, gdk::RGBA) {
     (rgba(c.scene("room"), 1.0), rgba(c.scene("g1"), 1.0))
 }
 
+type Heard = Rc<dyn Fn(Part)>;
+
 mod imp {
     use super::*;
 
@@ -164,7 +166,7 @@ mod imp {
         pub hover: Cell<Option<Part>>,
         pub outer: Cell<Option<Part>>,
         pub pressed: Cell<Option<Part>>,
-        pub heard: RefCell<Vec<Rc<dyn Fn(Part)>>>,
+        pub heard: RefCell<Vec<Heard>>,
 
         pub machine: RefCell<Rc<Machine>>,
         pub colors: RefCell<Rc<Colors>>,

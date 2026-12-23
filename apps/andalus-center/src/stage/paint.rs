@@ -12,6 +12,9 @@ use gtk::cairo::{self, Context, Error, Filter, Format, ImageSurface, LinearGradi
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+/// A flat face with four corners.
+type Quad = [(f64, f64); 4];
+
 /// Where things stand on the stage, in pixels of the widget.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Place {
@@ -447,7 +450,7 @@ impl Painter<'_> {
         }
         first.flush();
         let ro = if self.spec.lit { 1.0 } else { 0.72 };
-        let (near, far): ([(f64, f64); 4], [(f64, f64); 4]) = if c.dark {
+        let (near, far) = if c.dark {
             ([(0.0, 0.54), (0.18, 0.34), (0.5, 0.11), (1.0, 0.0)], [(0.0, 0.1), (0.2, 0.3), (0.55, 0.12), (1.0, 0.0)])
         } else {
             ([(0.0, 0.42), (0.18, 0.25), (0.5, 0.08), (1.0, 0.0)], [(0.0, 0.1), (0.2, 0.24), (0.55, 0.09), (1.0, 0.0)])
@@ -633,7 +636,7 @@ impl Painter<'_> {
             }
             cr.set_line_join(cairo::LineJoin::Round);
             cr.set_line_width(0.9);
-            let body: [(&str, &[[(f64, f64); 4]]); 2] = [
+            let body: [(&str, &[Quad]); 2] = [
                 ("eLampT", &[[lamp(-la, 0.0, 0.0), lamp(la, 0.0, 0.0), lamp(la, 1.0, 0.0), lamp(-la, 1.0, 0.0)]]),
                 ("eLampS", &[[lamp(-la, 1.0, 0.0), lamp(la, 1.0, 0.0), rx, lx], [lamp(la, 0.0, 0.0), lamp(la, 1.0, 0.0), rx, lamp(la, 0.0, t)]]),
             ];
