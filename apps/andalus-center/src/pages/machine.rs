@@ -326,7 +326,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
     };
     let duo = Duo::new(&side, &over);
     watch(st, &duo, live, move |v| {
-        stage.set_tags(tags(v, &b));
+        stage.set_tags(&tags(v, &b));
         update(v);
     });
     duo.upcast()
