@@ -31,6 +31,7 @@ pub mod profile;
 pub mod roles;
 pub mod sensors;
 pub mod settings;
+pub mod shape;
 pub mod state;
 pub mod system;
 pub mod trouble;

@@ -52,6 +52,7 @@ mod shot;
 mod strings;
 mod strings_more;
 mod studio;
+mod theme;
 mod tiles;
 mod visual;
 mod widgets;
