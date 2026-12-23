@@ -1,7 +1,7 @@
 //! Where the machine, the lamp and the labels stand, for any size of the stage. Labels never cover
 //! each other: they move along their side, then drop what matters least; on a very narrow stage they
 //! stand in rows above and below the machine.
-use super::list::{Machine, Spot};
+use super::list::{segments, Machine, Seg, Spot};
 use super::paint::{hull, Place};
 use super::{Tag, Tone};
 use andalus_core::shape::Part;
@@ -110,6 +110,11 @@ fn shorter(s: &str) -> Option<String> {
     (less != s && !less.trim().is_empty()).then_some(less)
 }
 
+/// A name with a number in Latin letters: a model, not a sentence.
+fn is_model(s: &str) -> bool {
+    !s.chars().any(arabic) && s.split(' ').skip(1).any(|w| w.chars().any(|c| c.is_ascii_digit()))
+}
+
 struct Writer<'a> {
     new: &'a dyn Fn(&str) -> pango::Layout,
     rtl: bool,
@@ -132,10 +137,14 @@ impl Writer<'_> {
         l.extents().1.width() as f64 / pango::SCALE as f64
     }
 
-    /// The text no wider than `w`: a model loses its maker first, then the middle is left out.
-    fn fit(&self, s: &str, px: f64, weight: pango::Weight, w: f64) -> pango::Layout {
+    /// The text no wider than `w`. A model loses its maker first, then its middle: the number at its
+    /// end says most. Other text gets smaller, then goes on in a second line if it may, then ends early.
+    fn fit(&self, s: &str, px: f64, weight: pango::Weight, w: f64, lines: i32) -> pango::Layout {
         let mut l = self.layout(s, px, weight);
-        if Self::width(&l) > w {
+        if Self::width(&l) <= w {
+            return l;
+        }
+        if is_model(s) {
             if let Some(s) = shorter(s) {
                 l = self.layout(&s, px, weight);
             }
@@ -143,8 +152,23 @@ impl Writer<'_> {
                 l.set_ellipsize(pango::EllipsizeMode::Middle);
                 l.set_width((w * pango::SCALE as f64) as i32);
             }
+            return l;
+        }
+        if lines < 2 {
+            l = self.layout(s, (px * w / Self::width(&l) * 0.99).max(px * 0.85), weight);
+        }
+        if lines > 1 || Self::width(&l) > w {
+            l.set_wrap(pango::WrapMode::Word);
+            l.set_height(-lines);
+            l.set_ellipsize(pango::EllipsizeMode::End);
+            l.set_width((w * pango::SCALE as f64) as i32);
         }
         l
+    }
+
+    /// How many lines the small print takes at this width.
+    fn lines(&self, s: &str, px: f64, w: f64) -> i32 {
+        1 + i32::from(!is_model(s) && Self::width(&self.layout(s, px, pango::Weight::Normal)) > w)
     }
 
     /// The text at a height, against the side where reading starts.
@@ -183,7 +207,17 @@ fn spread(want: &[(f64, f64, f64)], gap: f64, top: f64, bottom: f64) -> Vec<f64>
 
 /// The outline of the machine on the stage.
 fn outline(m: &Machine, p: &Place) -> Vec<(f64, f64)> {
-    hull(m.solids.iter().flatten().map(|q| m.at(*q)).map(|(x, y)| (p.x + x * p.k, p.y + y * p.k)).collect())
+    let mut o: Vec<(f64, f64)> = m.solids.iter().flatten().map(|q| m.at(*q)).collect();
+    if let Some(first) = m.solids.first().filter(|_| m.flat) {
+        // a flat body has its true, rounded outline below and above (the grips of a handheld)
+        let up = (first.iter().map(|q| q[1]).fold(m.f0, f64::max) - m.f0) * (1.0 - m.s * m.s).sqrt();
+        for s in segments(m.foot) {
+            if let Seg::Move(x, y) | Seg::Line(x, y) | Seg::Curve(.., x, y) = s {
+                o.extend([(x, y), (x, y - up)]);
+            }
+        }
+    }
+    hull(o.into_iter().map(|(x, y)| (p.x + x * p.k, p.y + y * p.k)).collect())
 }
 
 /// How far the machine reaches to the left and right between two heights.
@@ -221,7 +255,7 @@ pub fn arrange(m: &Machine, room: Room, tags: &[Tag], rtl: bool, new: &dyn Fn(&s
 }
 
 /// The texts of one label on its line at `y`: name and value above it, small print and bar below.
-fn write(wr: &Writer, f: &Font, t: &Tag, subs: &[&String], bar: bool, x: f64, w: f64, y: f64) -> (Vec<Text>, Option<(f64, f64, f64, f64)>) {
+fn write(wr: &Writer, f: &Font, t: &Tag, subs: &[(&String, i32)], bar: bool, x: f64, w: f64, y: f64) -> (Vec<Text>, Option<(f64, f64, f64, f64)>) {
     use pango::Weight;
     let word = matches!(t.tone, Tone::Quiet | Tone::Word);
     let alarm = t.tone == Tone::Alarm;
@@ -230,24 +264,38 @@ fn write(wr: &Writer, f: &Font, t: &Tag, subs: &[&String], bar: bool, x: f64, w:
     let wide = Writer::width(&v);
     if wide > w {
         // a long value: smaller letters first
-        v = wr.fit(&t.value, (px * w / wide * 0.99).max(px * 0.62), weight, w);
+        v = wr.fit(&t.value, (px * w / wide * 0.99).max(px * 0.7), weight, w, 1);
     }
     let base = y - 5.0;
     let mut texts = vec![
-        wr.put(wr.fit(&t.name, f.name, Weight::Normal, w), x, w, base - f.value_h - 3.0 - f.name_h, f.name_h, Ink::Name),
+        wr.put(wr.fit(&t.name, f.name, Weight::Normal, w, 1), x, w, base - f.value_h - 3.0 - f.name_h, f.name_h, Ink::Name),
         wr.put(v, x, w, base - f.value_h, f.value_h, if alarm { Ink::Alarm } else if word { Ink::Sub } else { Ink::Value }),
     ];
     let mut at = y + f.under + 1.0;
-    for s in subs {
-        texts.push(wr.put(wr.fit(s, f.sub, if alarm { Weight::Semibold } else { Weight::Normal }, w), x, w, at, f.sub_h, if alarm { Ink::Alarm } else { Ink::Sub }));
-        at += f.sub_h;
+    for (s, n) in subs {
+        let (h, ink) = (f.sub_h * *n as f64, if alarm { Ink::Alarm } else { Ink::Sub });
+        texts.push(wr.put(wr.fit(s, f.sub, if alarm { Weight::Semibold } else { Weight::Normal }, w, *n), x, w, at, h, ink));
+        at += h;
     }
     let bar = t.bar.filter(|_| bar).map(|v| (x, at + 11.0, w, if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 }));
     (texts, bar)
 }
 
-/// The usual stage: labels at the left and right of the machine.
+/// The usual stage: labels at the left and right of the machine. Where they would touch it, the
+/// machine is drawn a little smaller.
 fn sides(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
+    let mut less = 1.0;
+    loop {
+        let (scene, clear) = beside(m, room, tags, wr, less);
+        if clear || less < 0.75 {
+            return scene;
+        }
+        less -= 0.04;
+    }
+}
+
+/// One try of `sides`; false when a label touches the machine.
+fn beside<'a>(m: &Machine, room: Room, tags: &[(&'a Tag, Spot)], wr: &Writer, less: f64) -> (Scene, bool) {
     let sh = room.h - room.top;
     let kf = (room.w / 880.0).min(sh / 848.0);
     let small = kf < 0.84;
@@ -255,7 +303,7 @@ fn sides(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
     let extra = (sh - 848.0 * kf - 60.0).max(0.0);
     let big = kf.max(1.0);
     let lamp = if m.flat { 42.0 } else { 34.0 } * if small { 0.85 } else { big } + extra * 0.12;
-    let place = Place {
+    let mut place = Place {
         w: room.w,
         h: room.h,
         x: room.w / 2.0 + m.x * kf,
@@ -265,6 +313,13 @@ fn sides(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
         lamp: (room.w / 2.0, room.top + lamp, if kf > 1.0 { 58.0 * kf } else { (63.0 * kf).clamp(34.0, 58.0) }),
         end: (room.bottom > 0.0).then_some(room.h - room.bottom),
     };
+    if less < 1.0 {
+        // towards its own middle, across and in height
+        let o = outline(m, &place);
+        let (y0, y1) = o.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
+        let (cx, cy) = (room.w / 2.0, (y0 + y1) / 2.0);
+        (place.x, place.y, place.k) = (cx + (place.x - cx) * less, cy + (place.y - cy) * less, place.k * less);
+    }
     // letters grow slower than the drawing
     let g = 1.0 + (big - 1.0) * 0.4;
     let f = if small {
@@ -278,46 +333,74 @@ fn sides(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
     let gap = if small { 6.0 } else { 10.0 };
     let body = outline(m, &place);
     let mut out = Scene { place, labels: vec![], small };
+    let mut clear = true;
     for right in [false, true] {
-        let mine: Vec<&(&Tag, Spot)> = tags.iter().filter(|t| t.1.right == right).collect();
+        let mine: Vec<&(&'a Tag, Spot)> = tags.iter().filter(|t| t.1.right == right).collect();
         if mine.is_empty() {
             continue;
         }
         // what fits: everything, the last line of the small print only, no bar, no small print
         let (top, bottom) = (room.top + 8.0, room.h - room.bottom - 6.0);
-        let subs = |t: &Tag, level: u8| -> usize {
-            match level {
-                0 => 0,
-                1 | 2 => t.sub.len().saturating_sub(1),
-                _ if t.tone == Tone::Alarm => t.sub.len().saturating_sub(1),
-                _ => t.sub.len(),
-            }
+        let free = |y0: f64, y1: f64| reach(&body, y0, y1).map_or(f64::MAX, |(a, b)| if right { room.w - edge - b } else { a - edge } - if right == wr.rtl { 5.0 } else { 10.0 }).min(room.w / 2.0 - edge);
+        let print = |(t, spot): &(&'a Tag, Spot), level: u8| -> Vec<(&'a String, i32)> {
+            let l: Vec<&String> = match level {
+                0 => t.sub.iter().collect(),
+                // how much of how much says more than the model; the load says more than the model
+                1 | 2 if matches!(t.part, Part::Ram | Part::Disk) && t.tone == Tone::Live => t.sub.iter().take(1).collect(),
+                3 if t.tone != Tone::Alarm => vec![],
+                _ => t.sub.iter().rev().take(1).collect(),
+            };
+            // the room beside the machine where the label would like to stand
+            let y = place.y + spot.y * place.k;
+            let w = free(y - up, y + f.under + f.sub_h).min(normal).max(78.0);
+            l.into_iter().map(|s| (s, if level < 2 { wr.lines(s, f.sub, w) } else { 1 })).collect()
         };
-        let below = |t: &Tag, level: u8| -> f64 {
-            let n = t.sub.len() - subs(t, level);
-            let print = if n > 0 { f.under + 1.0 + n as f64 * f.sub_h } else { 2.0 };
-            if t.bar.is_some() && level < 2 { print.max(f.under + 1.0) + 16.0 } else { print }
+        let below = |s: &(&'a Tag, Spot), level: u8| -> f64 {
+            let n: i32 = print(s, level).iter().map(|l| l.1).sum();
+            let t = s.0;
+            let low = if n > 0 { f.under + 1.0 + n as f64 * f.sub_h } else { 2.0 };
+            if t.bar.is_some() && level < 2 { low.max(f.under + 1.0) + 16.0 } else { low }
         };
         let mut level = small as u8;
-        while level < 3 && mine.iter().map(|t| up + below(t.0, level)).sum::<f64>() + gap * (mine.len() - 1) as f64 > bottom - top {
+        while level < 3 && mine.iter().map(|t| up + below(t, level)).sum::<f64>() + gap * (mine.len() - 1) as f64 > bottom - top {
             level += 1;
         }
-        let want: Vec<(f64, f64, f64)> = mine.iter().map(|t| (place.y + t.1.y * place.k, up, below(t.0, level))).collect();
+        // the width of name and value; for a number a usual one, so that nothing moves with the values
+        let need = |t: &Tag| -> f64 {
+            let word = matches!(t.tone, Tone::Quiet | Tone::Word);
+            let v = if word { wr.layout(&t.value, f.word, pango::Weight::Semibold) } else { wr.layout("88.8 GB", f.value, pango::Weight::Medium) };
+            Writer::width(&v).max(Writer::width(&wr.layout(&t.name, f.name, pango::Weight::Normal))).min(normal) * 0.9
+        };
+        // the wished height, or the nearest one where name and value stand clear of the machine
+        let want: Vec<(f64, f64, f64)> = mine
+            .iter()
+            .map(|t| {
+                let (y, low) = (place.y + t.1.y * place.k, below(t, level));
+                let need = need(t.0);
+                let near = (0..20).flat_map(|i| [y + 4.0 * i as f64, y - 4.0 * i as f64]);
+                let y = near.filter(|y| y - up >= top && y + low <= bottom).find(|y| free(y - up, y + low) >= need).unwrap_or(y);
+                (y, up, low)
+            })
+            .collect();
         let ys = spread(&want, gap, top, bottom);
-        // one width for the side: what the texts want, as far as the machine leaves room
-        let free = ys
+        // as wide as the text wants and the machine leaves room (what the text wants, what is free)
+        let widths: Vec<(f64, f64)> = mine
             .iter()
-            .zip(&want)
-            .filter_map(|(y, l)| reach(&body, y - l.1, y + l.2))
-            .map(|(a, b)| if right { room.w - edge - 10.0 - b } else { a - edge - 10.0 })
-            .fold(room.w / 2.0 - edge, f64::min);
-        let wish = mine
-            .iter()
-            .flat_map(|(t, _)| t.sub[subs(t, level)..].iter().map(|s| Writer::width(&wr.layout(&shorter(s).unwrap_or_else(|| s.clone()), f.sub, pango::Weight::Normal))).chain([Writer::width(&wr.layout(&t.name, f.name, pango::Weight::Normal))]))
-            .fold(normal, f64::max);
-        let w = wish.min(free).max(78.0);
-        let x = if right { room.w - edge - w } else { edge };
-        for ((t, spot), (y, l)) in mine.into_iter().zip(ys.iter().zip(&want)) {
+            .zip(ys.iter().zip(&want))
+            .map(|(t, (y, l))| {
+                let texts = print(t, level).into_iter().filter(|s| s.1 == 1).map(|(s, _)| (shorter(s).unwrap_or_else(|| s.to_string()), f.sub)).chain([(t.0.name.clone(), f.name)]);
+                (texts.map(|(s, px)| Writer::width(&wr.layout(&s, px, pango::Weight::Normal)).ceil() + 1.0).fold(normal, f64::max), free(y - l.1, y + l.2))
+            })
+            .collect();
+        clear &= widths.iter().zip(&mine).all(|(w, t)| w.1 >= need(t.0));
+        // where the text begins at the machine's side of the label, it begins at one line for all
+        let one = widths.iter().fold((0.0, f64::MAX), |a, b| (b.0.max(a.0), b.1.min(a.1)));
+        let inner = right != wr.rtl;
+        for ((tag, w), (y, l)) in mine.into_iter().zip(widths).zip(ys.iter().zip(&want)) {
+            let (t, spot) = tag;
+            let w = if inner { one } else { w };
+            let w = w.0.min(w.1).max(78.0);
+            let x = if right { room.w - edge - w } else { edge };
             let y = y.floor() + 0.5;
             let at = (place.x + spot.at.0 * place.k, place.y + spot.at.1 * place.k);
             // the line leaves the part at a slant and reaches the label level
@@ -325,11 +408,11 @@ fn sides(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
             let bend = spot.bend.filter(|_| !small).map(|b| place.x + b * place.k);
             let bend = if right { bend.unwrap_or(at.0 + slant).min(x - 10.0) } else { bend.unwrap_or(at.0 - slant).max(x + w + 10.0) };
             let line = path(&[at, (bend, y), (if right { room.w - edge } else { edge }, y)]);
-            let (texts, bar) = write(wr, &f, t, &t.sub[subs(t, level)..].iter().collect::<Vec<_>>(), level < 2, x, w, y);
+            let (texts, bar) = write(wr, &f, t, &print(tag, level), level < 2, x, w, y);
             out.labels.push(Label { part: t.part, quiet: t.tone == Tone::Quiet, alarm: t.tone == Tone::Alarm, line, dot: at, texts, bar, frame: [x - 6.0, y - up, w + 12.0, up + l.2 + 2.0], right });
         }
     }
-    out
+    (out, clear)
 }
 
 /// A very narrow stage: two labels above the machine, the others in pairs below it.
@@ -378,4 +461,26 @@ fn rows(m: &Machine, room: Room, tags: &[(&Tag, Spot)], wr: &Writer) -> Scene {
         }
     }
     out
+}
+
+/// Only the machine under its lamp, as large as it fits, in the middle: the small pictures of the settings.
+pub fn fitted(m: &Machine, room: Room) -> Scene {
+    let o = outline(m, &Place { k: 1.0, ..Default::default() });
+    let ext = |g: fn(&(f64, f64)) -> f64| (o.iter().map(g).fold(f64::MAX, f64::min), o.iter().map(g).fold(f64::MIN, f64::max));
+    let ((x0, x1), (y0, y1)) = (ext(|p| p.0), ext(|p| p.1));
+    let (w, h) = (room.w, room.h - room.top);
+    let lamp = h * 0.08;
+    let (top, bottom) = (lamp + h * 0.07, h * 0.9);
+    let k = (w * 0.84 / (x1 - x0).max(1.0)).min((bottom - top) / (y1 - y0).max(1.0)).max(0.001);
+    let place = Place {
+        w: room.w,
+        h: room.h,
+        x: w / 2.0 - (x0 + x1) / 2.0 * k,
+        y: room.top + (top + bottom) / 2.0 - (y0 + y1) / 2.0 * k,
+        k,
+        size: k / m.k,
+        lamp: (w / 2.0, room.top + lamp, ((x1 - x0) * k * 0.14).clamp(4.0, 58.0)),
+        end: None,
+    };
+    Scene { place, labels: vec![], small: true }
 }

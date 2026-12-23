@@ -119,6 +119,7 @@ async fn run(app: &adw::Application, out: &str, job: &str) {
     s.set_tags(&list);
     let marks: Vec<(Part, u32)> = get("marks", "").split(',').filter_map(|m| m.split_once(':')).filter_map(|(p, n)| Some((Part::from_id(p)?, n.parse().ok()?))).collect();
     s.set_marks(&marks);
+    s.set_picture(num("picture", 0) > 0);
     s.set_focus(Part::from_id(&get("focus", "")));
     s.connect_part(|p| println!("opened {}", p.id()));
     let (room, g1) = stage::ground(pal, dark);
