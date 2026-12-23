@@ -544,16 +544,8 @@ pub fn plymouth_current(root: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn root() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("andalus-login-{}-{}", std::process::id(), rand()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
-    fn rand() -> u64 {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static N: AtomicU64 = AtomicU64::new(0);
-        N.fetch_add(1, Ordering::Relaxed)
+    fn root() -> crate::scratch::Scratch {
+        crate::scratch::Scratch::new("login")
     }
     fn put(root: &Path, p: &str, body: &str) {
         let f = root.join(p.trim_start_matches('/'));

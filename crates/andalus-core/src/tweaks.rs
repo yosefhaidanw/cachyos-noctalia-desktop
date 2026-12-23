@@ -1758,8 +1758,7 @@ mod condition_tests {
 
     #[test]
     fn someones_own_keyd_is_seen_in_any_file() {
-        let d = std::env::temp_dir().join(format!("andalus-keyd-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::scratch::Scratch::new("keyd");
         assert_eq!(own_keyd(&d), None);
         std::fs::write(d.join("default.conf"), "# keyd: tap Win alone -> Win+S\n[ids]\n*\n").unwrap();
         std::fs::write(d.join("common"), "[main]\n").unwrap();
@@ -1820,7 +1819,7 @@ mod condition_tests {
         if std::process::Command::new("python3").arg("-V").output().is_err() || !script.is_file() {
             return;
         }
-        let d = std::env::temp_dir().join(format!("andalus-sc-{}", std::process::id()));
+        let d = crate::scratch::Scratch::new("shortcuts");
         let (home, sys) = (d.join("home"), d.join("sys"));
         std::fs::create_dir_all(home.join(".config")).unwrap();
         std::fs::create_dir_all(sys.join("applications")).unwrap();

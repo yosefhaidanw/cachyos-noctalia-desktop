@@ -8,7 +8,7 @@
 # pinned to the top-right corner of the header bar, with the same hover, red close and corner.
 
 # wb_font_px: the title font's height in px as Qt measures it (KDE [WM] activeFont), "" if unknown
-wb_font_px() {
+wb_font_px() (  # (a subshell: the trap is its own)
   local f fam pt px qml=/usr/lib/qt6/bin/qml
   f="$(kreadconfig6 --file kdeglobals --group WM --key activeFont 2>/dev/null || true)"
   [ -n "$f" ] || f="$(kreadconfig6 --file kdeglobals --group General --key font 2>/dev/null || true)"
@@ -16,7 +16,7 @@ wb_font_px() {
   IFS=, read -r fam pt px _ <<< "$f"
   case "$pt" in ''|-1) [ "${px:--1}" != -1 ] || return 0; px="$px" ;; *) px="$(awk -v p="$pt" 'BEGIN{printf "%.3f", p*96/72}')" ;; esac
   [ -x "$qml" ] || return 0
-  local tmp; tmp="$(mktemp -d)"
+  local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
   cat > "$tmp/fm.qml" <<'QML'
 import QtQuick
 Item {
@@ -25,8 +25,7 @@ Item {
 }
 QML
   QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen timeout 10 "$qml" "$tmp/fm.qml" -- "$fam" "$px" 2>&1 | sed -n 's/.*andalus-font-height \([0-9]\+\).*/\1/p' | head -1
-  rm -rf "$tmp"
-}
+)
 
 # wb_height: Klassy's title-bar (and button) height in px; 32 when Klassy is not in use
 wb_height() {

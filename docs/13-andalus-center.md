@@ -186,6 +186,15 @@ After the first run, the same window is a **control center**:
 | Games | one launch line for every game, built from the options you switch on (overlay, performance mode, frame limit, HDR, the "Steam DLL fix", …), with the overlay's keys and the way to the Easy Anti-Cheat guide below. Only what is installed goes into the line: a wrapper Steam cannot find would stop the game |
 | Settings | day, night or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
 
+**Fixes → System & Storage → Memory full of temporary files** answers "why is so much memory in use when no
+app uses it": `/tmp` lies in memory on most systems. It says how much, names what is large and which app
+uses it, and deletes only leftovers: yours, open in no program, untouched for a day, no sockets,
+locks or git projects. Shader caches are elsewhere and stay. Home mentions it when it is a lot (4 GB and
+a tenth of the memory, or 90 % of the space).
+
+Both apps are called by the system's language (Andalus Center / مركز أندلس), whatever language their
+windows are set to.
+
 Ctrl+K searches pages, settings, tweaks, looks, apps, repairs and tests. Type in English or in
 Arabic, whatever the app's language is: "screen" also finds الشاشات. What is found stands under the
 name of its place, in the app's language, and Enter opens it. Everything about the parts is read

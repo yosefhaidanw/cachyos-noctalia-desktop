@@ -169,9 +169,8 @@ pub fn kernels(root: &Path) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn tree(tag: &str, files: &[(&str, &str)]) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("andalus-guard-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+    fn tree(tag: &str, files: &[(&str, &str)]) -> crate::scratch::Scratch {
+        let d = crate::scratch::Scratch::new(tag);
         for (f, c) in files {
             let p = d.join(f);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();

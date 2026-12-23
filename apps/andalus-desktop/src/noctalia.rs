@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn noctalia_files_give_the_wallpaper() {
-        let d = std::env::temp_dir().join(format!("andalus-noct-{}", std::process::id()));
+        let d = std::env::current_exe().unwrap().with_file_name("scratch-noctalia");
         let pic = d.join("pic.jpg");
         std::fs::create_dir_all(d.join("state/noctalia")).unwrap();
         std::fs::write(&pic, b"x").unwrap();

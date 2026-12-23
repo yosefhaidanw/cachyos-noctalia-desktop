@@ -779,7 +779,7 @@ mod tests {
     #[ignore]
     fn the_aur_wait_tells_a_closed_window_from_a_finished_one() {
         use std::os::unix::fs::PermissionsExt;
-        let tmp = std::env::temp_dir().join(format!("andalus-aur-test-{}", std::process::id()));
+        let tmp = andalus_core::scratch::Scratch::new("aur");
         let bin = tmp.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let put = |name: &str, body: &str| {

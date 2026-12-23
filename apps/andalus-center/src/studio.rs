@@ -232,7 +232,7 @@ impl Studio {
         apply_language(&lang);
         let win = adw::ApplicationWindow::builder()
             .application(app)
-            .title(tr("app.name"))
+            .title(crate::i18n::own_name())
             .icon_name("andalus-center")
             .default_width(args.size.map_or(1180, |s| s.0))
             .default_height(args.size.map_or(800, |s| s.1))
@@ -586,7 +586,7 @@ impl Studio {
     fn top_bar(self: &Rc<Self>, wizard: bool) -> gtk::WindowHandle {
         let logo = crate::pages::welcome::logo(-1);
         logo.set_valign(gtk::Align::Center);
-        logo.set_tooltip_text(Some(tr("app.name")));
+        logo.set_tooltip_text(Some(crate::i18n::own_name()));
         let end = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         end.set_direction(gtk::TextDirection::Ltr);
         if wizard {

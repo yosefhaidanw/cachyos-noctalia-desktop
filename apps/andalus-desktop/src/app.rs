@@ -1732,7 +1732,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
                 noctalia::notify(
                     "folder-pictures",
                     crate::i18n::t("Wallpaper folder saved", "حُفظ مجلد الخلفيات"),
-                    crate::i18n::t("Close and reopen Andalus Studio to browse it", "أغلق استوديو أندلس وافتحه مجددًا لتصفّحه"),
+                    &crate::i18n::tn("Close and reopen {} to browse it", "أغلق {} وافتحه مجددًا لتصفّحه"),
                 );
             } else {
                 e.add_css_class("error");
@@ -1767,7 +1767,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     const LANGS: [&str; 3] = ["", "en", "ar"];
     let lang = gtk::DropDown::from_strings(&[sys_label.as_str(), "English", "العربية"]);
     lang.set_selected(LANGS.iter().position(|l| *l == st.borrow().language).unwrap_or(0) as u32);
-    lang.set_tooltip_text(Some(t("Andalus Studio reopens in the chosen language", "يُعاد فتح استوديو أندلس باللغة المختارة")));
+    lang.set_tooltip_text(Some(&crate::i18n::tn("{} reopens in the chosen language", "يُعاد فتح {} باللغة المختارة")));
     lang_row.append(&lang);
     let lnote = gtk::Label::new(Some(t("Reopens at once", "يُعاد فتحه فورًا")));
     lnote.add_css_class("dim-label");

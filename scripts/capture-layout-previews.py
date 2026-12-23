@@ -23,7 +23,9 @@ Usage: capture-layout-previews.py [--repo] [id ...]
          Shot on the empty Canvas layout, auto-hide off and without the media widget.
 Needs: python-pillow, python-numpy, spectacle, andalus-desktop.
 """
+import atexit
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,14 +62,17 @@ def shot(path):
 
 def kwin_script(name, js):
     """Run a one-shot KWin script; returns what it print()ed (read back from the journal)."""
-    f = Path(tempfile.mkstemp(prefix=name, suffix=".js")[1])
+    fd, f = tempfile.mkstemp(prefix=name, suffix=".js")
+    os.close(fd)
+    f = Path(f)
+    atexit.register(f.unlink, missing_ok=True)  # whatever ends this
     tag = f"ANDALUS_{name.upper()}_{os.getpid()}_{time.time_ns()}"
     f.write_text(js.replace("@TAG@", tag))
     sid = run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.loadScript", str(f), name)
     run("qdbus6", "org.kde.KWin", f"/Scripting/Script{sid}", "org.kde.kwin.Script.run")
     time.sleep(0.6)
     run("qdbus6", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting.unloadScript", name, check=False)
-    f.unlink()
+    f.unlink(missing_ok=True)
     log = run("journalctl", "--user", "-b", "--since=-30s", "-o", "cat", "--no-pager", check=False)
     out = [l.split(tag, 1)[1].strip() for l in log.splitlines() if tag in l]
     return out[-1] if out else ""
@@ -115,6 +120,7 @@ def main():
         compose(doc, run("noctalia", "msg", "wallpaper-get", check=False))
         return
     tmp = Path(tempfile.mkdtemp(prefix="andalus-capture-"))
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     black, white = tmp / "black.png", tmp / "white.png"
     Image.new("RGB", (sw, sh), (0, 0, 0)).save(black)
     Image.new("RGB", (sw, sh), (255, 255, 255)).save(white)
@@ -142,9 +148,6 @@ def main():
         time.sleep(1.0)
         if hidden:
             kwin_script("andalusrestore", RESTORE_JS.replace("@IDS@", hidden))
-        for f in tmp.iterdir():
-            f.unlink()
-        tmp.rmdir()
 
     if to_repo:
         compose(doc, wall)
@@ -174,6 +177,7 @@ def bars(ids, to_repo):
     BAR_OUT.mkdir(parents=True, exist_ok=True)
     sw, sh = 2560, 1440
     tmp = Path(tempfile.mkdtemp(prefix="andalus-capture-"))
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     black, white = tmp / "black.png", tmp / "white.png"
     Image.new("RGB", (sw, sh), (0, 0, 0)).save(black)
     Image.new("RGB", (sw, sh), (255, 255, 255)).save(white)

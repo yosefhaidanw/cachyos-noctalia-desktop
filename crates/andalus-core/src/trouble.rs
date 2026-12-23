@@ -519,14 +519,7 @@ mod tests {
     struct Fake {
         root: PathBuf,
         bin: PathBuf,
-    }
-
-    impl Drop for Fake {
-        fn drop(&mut self) {
-            if let Some(d) = self.root.parent() {
-                let _ = std::fs::remove_dir_all(d);
-            }
-        }
+        _base: crate::scratch::Scratch,
     }
 
     const KERNEL: &str = "### BEGIN /etc/grub.d/10_linux ###\nmenuentry 'Linux' $menuentry_id_option 'gnulinux-simple-AA' {\n\tlinux /boot/vmlinuz-linux root=x\n}\n### END /etc/grub.d/10_linux ###\n";
@@ -538,9 +531,8 @@ mod tests {
     impl Fake {
         fn new(name: &str) -> Fake {
             use std::os::unix::fs::PermissionsExt;
-            let base = std::env::temp_dir().join(format!("andalus-trouble-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&base);
-            let f = Fake { root: base.join("root"), bin: base.join("bin") };
+            let base = crate::scratch::Scratch::new(name);
+            let f = Fake { root: base.join("root"), bin: base.join("bin"), _base: base };
             std::fs::create_dir_all(&f.bin).unwrap();
             for (n, t) in [
                 ("id", "echo 0"),
@@ -820,5 +812,49 @@ mod tests {
         assert!(f.run("failed-units.sh", &["check"], &[]).1.offers.contains(&"retry".to_string()));
         assert_eq!(f.run("failed-units.sh", &["retry"], &[]).0, 0);
         assert_eq!(started(&f), ["restart cups.service"]);
+    }
+
+    /// Only what is certainly left over goes: not what is open, new, a git project, a socket, a lock.
+    #[test]
+    fn temporary_files_in_use_stay() {
+        let f = Fake::new("temp");
+        // the real df, find and awk; a made-up "tmpfs"
+        f.write("proc/self/mounts", "tmpfs /tmp tmpfs rw 0 0\n");
+        f.write("proc/meminfo", "MemTotal: 1000 kB\n");
+        for p in ["old/a/b", "old name/x", "run-11/x", "run-12/x", "open/file", "given/x", "work/.git/HEAD", "app.lock", ".X0-lock", "ssh-abc/x"] {
+            f.write(&format!("tmp/{p}"), "x");
+        }
+        f.write("tmp/new/x", "x");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(f.root.join("tmp/new/x")).unwrap().set_modified(later).unwrap();
+        let _sock = std::os::unix::net::UnixListener::bind(f.root.join("tmp/sock")).ok();
+        std::os::unix::fs::symlink(f.root.join("boot"), f.root.join("tmp/link")).unwrap();
+        // one program holds a file open, another was only told a path
+        let file = std::fs::File::open(f.root.join("tmp/open/file")).unwrap();
+        let mut told = Command::new("/usr/bin/sleep").arg("60").env("SOME_DIR", f.root.join("tmp/given")).stdin(Stdio::from(file)).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        // (a change time cannot be made up: here a "day" lies ten seconds ahead)
+        let env = [("ANDALUS_TEST_DAY", "-10")];
+        let (c, r) = f.run("temp-files.sh", &["check"], &env);
+        assert_eq!(c, 0, "{:?}", r.raw);
+        let mut items: Vec<&str> = r.items_for("clean").iter().map(|i| i.text.as_str()).collect();
+        items.sort();
+        assert_eq!(items, ["/tmp/link", "/tmp/old", "/tmp/old name", "/tmp/run-*"], "{:?}", r.raw);
+        // nothing is old enough on an ordinary day
+        let (_, r) = f.run("temp-files.sh", &["check"], &[]);
+        assert!(r.offers.iter().all(|o| o != "clean"), "{:?}", r.items);
+        let (c, r) = f.run("temp-files.sh", &["clean"], &env);
+        let _ = told.kill();
+        let _ = told.wait();
+        assert_eq!((c, r.worst()), (0, Level::Done), "{:?}", r.raw);
+        let mut left: Vec<String> = std::fs::read_dir(f.root.join("tmp")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n != "sock").collect();
+        left.sort();
+        assert_eq!(left, [".X0-lock", "app.lock", "given", "new", "open", "ssh-abc", "work"]);
+        assert!(f.root.join("boot/vmlinuz-linux").exists(), "a link goes, not what it leads to");
+        // nobody uses anything any more
+        let (_, r) = f.run("temp-files.sh", &["check"], &env);
+        let mut items: Vec<&str> = r.items_for("clean").iter().map(|i| i.text.as_str()).collect();
+        items.sort();
+        assert_eq!(items, ["/tmp/given", "/tmp/open"], "{:?}", r.raw);
     }
 }

@@ -30,6 +30,8 @@ pub mod look;
 pub mod plan;
 pub mod profile;
 pub mod roles;
+#[doc(hidden)]
+pub mod scratch;
 pub mod sensors;
 pub mod settings;
 pub mod shape;

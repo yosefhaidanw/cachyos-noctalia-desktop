@@ -970,8 +970,7 @@ mod tests {
 
     #[test]
     fn disk_and_cpu_quick() {
-        let d = std::env::temp_dir().join(format!("andalus-ttest-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::scratch::Scratch::new("disk");
         let stop = AtomicBool::new(false);
         let (w, r) = disk_test(&d, 8, &stop, &|_, _| {}).unwrap();
         assert!(w > 0.0 && r > 0.0);

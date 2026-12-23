@@ -159,11 +159,8 @@ pub fn under(root: &Path, abs: &str) -> PathBuf {
 mod tests {
     use super::*;
 
-    fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("andalus-eac-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+    fn tmp(name: &str) -> crate::scratch::Scratch {
+        crate::scratch::Scratch::new(name)
     }
 
     fn touch(root: &Path, abs: &str, text: &str) {

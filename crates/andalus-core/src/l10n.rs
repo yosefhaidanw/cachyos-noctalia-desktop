@@ -138,6 +138,24 @@ pub fn rtl_start(s: String) -> String {
     if starts_ltr(&s) { format!("\u{200F}{s}") } else { s }
 }
 
+/// The two apps are called what the system's language calls them (as the app menu, the window list
+/// and the task bar do), also when the window itself is set to Arabic: on an English system
+/// "Andalus Center" inside the Arabic texts too.
+pub fn own_names(ar: &str, system: Lang) -> String {
+    if system == Lang::Ar {
+        return ar.to_string();
+    }
+    let mut s = ar.to_string();
+    for (name, en) in [("مركز أندلس", "Andalus Center"), ("استوديو أندلس", "Andalus Studio")] {
+        // (a one-letter word stays joined to the name with a stroke: لاستوديو → لـ Andalus Studio)
+        for p in ["ل", "ب", "ك"] {
+            s = s.replace(&format!(" {p}{name}"), &format!(" {p}ـ {en}"));
+        }
+        s = s.replace(name, en);
+    }
+    s
+}
+
 fn table(lang: Lang) -> Option<&'static Table> {
     static AR: OnceLock<Table> = OnceLock::new();
     match lang {
@@ -145,7 +163,8 @@ fn table(lang: Lang) -> Option<&'static Table> {
         // a broken file only costs the translation, never the app
         Lang::Ar => Some(AR.get_or_init(|| {
             let t = load_dir(&crate::data::dir().join("i18n/ar")).unwrap_or_default();
-            t.into_iter().map(|(k, v)| (k, rtl_start(v))).collect()
+            let system = session_lang();
+            t.into_iter().map(|(k, v)| (k, rtl_start(own_names(&v, system)))).collect()
         })),
     }
 }
@@ -453,6 +472,14 @@ mod tests {
         assert_eq!(session_lang_from(env(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "")])), Lang::En);
         assert_eq!(session_lang_from(env(&[("LANG", "arn_CL.UTF-8")])), Lang::En);
         assert_eq!(session_lang_from(env(&[("LANG", "ar")])), Lang::Ar);
+    }
+
+    #[test]
+    fn the_apps_are_called_what_the_system_calls_them() {
+        assert_eq!(own_names("حول مركز أندلس", Lang::En), "حول Andalus Center");
+        assert_eq!(own_names("الاختصار صار لاستوديو أندلس.", Lang::En), "الاختصار صار لـ Andalus Studio.");
+        assert_eq!(own_names("حول مركز أندلس", Lang::Ar), "حول مركز أندلس");
+        assert_eq!(own_names("سطح مكتب أندلس", Lang::En), "سطح مكتب أندلس");
     }
 
     use super::*;

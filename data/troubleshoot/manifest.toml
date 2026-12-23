@@ -210,6 +210,17 @@ action = [
 ]
 
 [[tool]]
+id = "temp-files"
+group = "system"
+icon = "studio-edit-clear-all-symbolic"
+name = { en = "Memory full of temporary files", ar = "ملفات مؤقتة تملأ الذاكرة" }
+desc = { en = "What apps left in /tmp, which lies in memory", ar = "ما تركته التطبيقات في ‎/tmp، وهو جزء من الذاكرة" }
+action = [
+  { id = "clean", on_offer = true, destructive = true, name = { en = "Delete leftovers", ar = "حذف البقايا" }, desc = { en = "Only what no app uses, untouched for a day", ar = "فقط ما لا يستعمله أي تطبيق ولم يُمسّ منذ يوم" }, confirm = { en = "These temporary files are deleted for good. No app has them open and nothing touched them for a day. Games, shader files, settings and your own folders are not touched. A file of your own that you keep in /tmp: move it first.", ar = "تُحذف هذه الملفات المؤقتة نهائيًا. لا يفتحها أي تطبيق ولم يمسّها شيء منذ يوم. لا تُمسّ الألعاب ولا ملفات الظلال (shader) ولا الإعدادات ولا مجلداتك. إن كان لك ملف تحتفظ به في ‎/tmp فانقله أولًا." } },
+  { id = "open", on_offer = true, name = { en = "Open the largest", ar = "فتح الأكبر" }, desc = { en = "Shows its folder, to decide yourself", ar = "يعرض مجلده لتقرّر بنفسك" } },
+]
+
+[[tool]]
 id = "failed-units"
 group = "system"
 icon = "studio-status-attention-symbolic"
@@ -415,6 +426,8 @@ ts_mesa = { en = "Mesa", ar = "Mesa" }
 ts_steam = { en = "Steam", ar = "Steam" }
 ts_pkg_cache = { en = "Package files", ar = "ملفات الحزم" }
 ts_journal = { en = "System log", ar = "سجل النظام" }
+ts_temp_ram = { en = "In memory", ar = "في الذاكرة" }
+ts_temp_disk = { en = "On the disk", ar = "على القرص" }
 ts_user_cache = { en = "Your cache", ar = "ذاكرتك المؤقتة" }
 ts_snapshots = { en = "Snapshots", ar = "اللقطات" }
 ts_btrfs_data = { en = "Data", ar = "البيانات" }
@@ -571,6 +584,16 @@ disk_journal_cleaned = { en = "The system log was shrunk.", ar = "قُلّص س�
 disk_clean_failed = { en = "The clean-up failed; see Details.", ar = "فشل التنظيف؛ انظر التفاصيل." }
 disk_no_paccache = { en = "Old package files can be cleaned once the package pacman-contrib is installed.", ar = "يمكن تنظيف ملفات الحزم القديمة بعد تثبيت الحزمة pacman-contrib." }
 disk_not_all = { en = "Some files could not be deleted; {} freed. See Details.", ar = "تعذّر حذف بعض الملفات؛ تحرّر {}. انظر التفاصيل." }
+temp_full = { en = "The space for temporary files is {} full. Installing and building can fail.", ar = "مساحة الملفات المؤقتة ممتلئة بنسبة {}. قد يفشل التثبيت والبناء." }
+temp_heavy = { en = "Temporary files take {} of memory. No app shows this as its own.", ar = "تشغل الملفات المؤقتة {} من الذاكرة، ولا يظهر ذلك ضمن أي تطبيق." }
+temp_fine = { en = "Temporary files take {} of memory. That is normal.", ar = "تشغل الملفات المؤقتة {} من الذاكرة، وهذا طبيعي." }
+temp_on_disk = { en = "Temporary files lie on the disk here, not in memory: {}.", ar = "الملفات المؤقتة هنا على القرص لا في الذاكرة: {}." }
+temp_busy = { en = "{} ({}) stays: in use by {}.", ar = "يبقى {} ({}): يستعمله {}." }
+temp_recent = { en = "{} ({}) stays: used within the last day.", ar = "يبقى {} ({}): استُعمل خلال اليوم الأخير." }
+temp_git = { en = "{} ({}) stays: there is a git project in it.", ar = "يبقى {} ({}): فيه مشروع git." }
+temp_old = { en = "{} are leftovers that can go.", ar = "‏{} منها بقايا يمكن حذفها." }
+temp_restart = { en = "A restart empties all of it safely.", ar = "إعادة التشغيل تُفرّغها كلها بأمان." }
+temp_opened = { en = "Opened {}.", ar = "فُتح {}." }
 disk_freed = { en = "{} freed.", ar = "تحرّر {}." }
 # services
 units_none = { en = "No service has failed.", ar = "لا توجد خدمة متعطّلة." }

@@ -121,6 +121,7 @@ fn icon_of(id: &str) -> &'static str {
         "1-updates" | "1-updates-imp" => "up",
         "3-snapshots" => "snap",
         "4-disk" => "ssd",
+        "4-temp" => "ram",
         "5-services" => "tool",
         "6-drivers" => "gpu",
         "7-microcode" => "cpu",

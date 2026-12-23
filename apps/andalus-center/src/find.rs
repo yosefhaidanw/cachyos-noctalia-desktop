@@ -59,6 +59,8 @@ const SAME: &[&str] = &[
     "processor cpu معالج",
     "graphics gpu card رسوميات كرت بطاقة",
     "memory ram swap ذاكرة رام",
+    "temporary temp tmp junk leftover leftovers مؤقتة مؤقت تيمب قمامة بقايا",
+    "clean cleanup leftovers تنظيف بقايا",
     "disk storage drive ssd space قرص تخزين مساحة",
     "driver drivers تعريف تعريفات درايفر درايفرات",
     "printer print طابعة طباعة",

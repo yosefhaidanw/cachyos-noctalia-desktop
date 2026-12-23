@@ -983,9 +983,8 @@ mod tests {
     use super::*;
 
     /// A made-up /sys/class/hwmon: (dir, [(file, content)]).
-    fn tree(tag: &str, devs: &[(&str, &[(&str, &str)])]) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("andalus-hwmon-{tag}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+    fn tree(tag: &str, devs: &[(&str, &[(&str, &str)])]) -> crate::scratch::Scratch {
+        let root = crate::scratch::Scratch::new(tag);
         for (d, files) in devs {
             for (f, c) in *files {
                 let p = root.join(d).join(f);
@@ -1096,7 +1095,7 @@ mod tests {
     #[test]
     fn nothing_is_read_while_the_window_is_hidden() {
         let root = tree("hidden", &[("hwmon0", &[("name", "k10temp"), ("temp1_input", "50000"), ("temp1_label", "Tctl")])]);
-        let m = Monitor::start_in(root.clone());
+        let m = Monitor::start_in(root.to_path_buf());
         std::thread::sleep(Duration::from_millis(300));
         m.set_visible(false);
         fs::write(root.join("hwmon0/temp1_input"), "60000").unwrap();
@@ -1167,7 +1166,7 @@ mod tests {
         let root = tree("hang", &[("hwmon0", &[("name", "nct6775")]), ("hwmon1", &[("name", "k10temp"), ("temp1_input", "50000"), ("temp1_label", "Tctl")])]);
         let pipe = root.join("hwmon0/temp1_input");
         assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
-        let m = Monitor::start_in(root.clone());
+        let m = Monitor::start_in(root.to_path_buf());
         std::thread::sleep(Duration::from_millis(400));
         let v = m.latest();
         assert_eq!(v.iter().find(|n| n.device.driver == "k10temp").unwrap().values, [Some(50.0)]);
@@ -1213,7 +1212,7 @@ mod tests {
         let pipe = root.join("hwmon0/temp1_input");
         fs::remove_file(&pipe).unwrap();
         assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
-        let r = Reader::new(root.clone(), PathBuf::new());
+        let r = Reader::new(root.to_path_buf(), PathBuf::new());
         let threads = || fs::read_dir("/proc/self/task").unwrap().flatten().filter(|t| read(&t.path().join("wchan")).is_some_and(|w| w.contains("fifo"))).count();
         for _ in 0..10 {
             let m = Monitor::on(r.0.clone(), None);

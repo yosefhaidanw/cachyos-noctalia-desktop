@@ -163,6 +163,8 @@ pub struct Health {
     pub snap: Snap,
     pub failed_units: Vec<String>,
     pub disks: Vec<Disk>,
+    /// what temporary files hold of the memory, when that is a lot
+    pub temp: Option<u64>,
     /// the running kernel when its modules are gone (a newer kernel was installed)
     pub restart: Option<String>,
     /// when the last full system update started ("YYYY-MM-DD HH:MM", from pacman's log)
@@ -372,6 +374,24 @@ fn disks() -> Vec<Disk> {
     v
 }
 
+/// Temporary files in memory (/tmp as a tmpfs): how much, when it is a lot of it or the space for
+/// them is nearly full (the same limits as the tool data/troubleshoot/temp-files.sh).
+fn temp_in_ram() -> Option<u64> {
+    let mounts = std::fs::read_to_string("/proc/self/mounts").ok()?;
+    if mounts.lines().rfind(|l| l.split(' ').nth(1) == Some("/tmp"))?.split(' ').nth(2) != Some("tmpfs") {
+        return None;
+    }
+    let (_, o) = run("df", &["-B1", "--output=size,used", "/tmp"], 5)?;
+    let mut n = o.lines().nth(1)?.split_whitespace().filter_map(|x| x.parse::<u64>().ok());
+    let (size, used) = (n.next()?, n.next()?);
+    let memory = std::fs::read_to_string("/proc/meminfo").ok()?.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok())? * 1024;
+    temp_much(used, size, memory).then_some(used)
+}
+
+fn temp_much(used: u64, size: u64, memory: u64) -> bool {
+    (used >= 4 << 30 && used >= memory / 10) || (size > 0 && used >= size / 10 * 9)
+}
+
 fn restart_due() -> Option<String> {
     let running = std::fs::read_to_string("/proc/sys/kernel/osrelease").ok()?.trim().to_string();
     let modules = Path::new("/usr/lib/modules");
@@ -388,6 +408,7 @@ pub fn health() -> Health {
             ),
             failed_units: vec!["bluetooth.service".into()],
             disks: disks(),
+            temp: None,
             restart: Some("7.3.10-1-cachyos".into()),
             last_update: gtk::glib::DateTime::now_local().and_then(|d| d.add_days(-9)).ok().and_then(|d| d.format("%Y-%m-%d %H:%M:%S").ok()).map(|s| s.to_string()),
         };
@@ -397,7 +418,7 @@ pub fn health() -> Health {
         let b = s.spawn(failed_units);
         (a.join().unwrap_or(Snap::On), b.join().unwrap_or_default())
     });
-    Health { snap, failed_units: failed, disks: disks(), restart: restart_due(), last_update: last_update() }
+    Health { snap, failed_units: failed, disks: disks(), temp: temp_in_ram(), restart: restart_due(), last_update: last_update() }
 }
 
 /// Seconds since boot.
@@ -550,6 +571,15 @@ mod tests {
     fn snapper_csv_newest_row() {
         let t = "date,description\n,current\n2026-12-01 08:00:00,first\n2026-12-21 19:30:02,\"pacman -Syu\"\n";
         assert_eq!(parse_snapper_csv(t), Some(("2026-12-21 19:30:02".into(), "pacman -Syu".into())));
+    }
+
+    #[test]
+    fn temporary_files_are_mentioned_when_they_are_many() {
+        const G: u64 = 1 << 30;
+        assert!(temp_much(19 * G, 24 * G, 48 * G));
+        assert!(!temp_much(3 * G, 24 * G, 48 * G), "ordinary");
+        assert!(!temp_much(5 * G, 64 * G, 128 * G), "little of this memory");
+        assert!(temp_much(2 * G - 1, 2 * G, 4 * G), "nearly no room left");
     }
 
     #[test]

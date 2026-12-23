@@ -254,7 +254,7 @@ fn about(st: &Rc<Studio>) -> gtk::Box {
     h.append(&logo);
     let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
     t.set_valign(gtk::Align::Center);
-    t.append(&label(tr("app.name"), &["need-title"]));
+    t.append(&label(crate::i18n::own_name(), &["need-title"]));
     t.append(&label(&trf("set.version", &[&widgets::ltr(env!("CARGO_PKG_VERSION"))]), &["know-d"]));
     h.append(&t);
     b.append(&h);

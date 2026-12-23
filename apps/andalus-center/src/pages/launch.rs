@@ -268,9 +268,8 @@ mod tests {
 
     #[test]
     fn writes_mango_with_a_backup() {
-        let d = std::env::temp_dir().join(format!("andalus-mango-test-{}", std::process::id()));
+        let d = andalus_core::scratch::Scratch::new("mango");
         let p = d.join("MangoHud/MangoHud.conf");
-        let _ = std::fs::remove_dir_all(&d);
         assert_eq!(write_mango(&p).unwrap(), None);
         assert!(std::fs::read_to_string(&p).unwrap().contains("toggle_hud=Control_L+Shift_L+F10"));
         std::fs::write(&p, "fps\n").unwrap();

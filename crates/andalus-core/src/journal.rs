@@ -398,11 +398,8 @@ mod tests {
     use super::*;
     use tweaks::UnitNow;
 
-    fn dir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("andalus-journal-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+    fn dir(tag: &str) -> crate::scratch::Scratch {
+        crate::scratch::Scratch::new(tag)
     }
     fn e(kind: &str, key: &str, before: Option<&str>) -> Entry {
         Entry { run: "1".into(), time: 5, kind: kind.into(), key: key.into(), before: before.map(String::from), active: None }

@@ -1,6 +1,5 @@
 //! Strings added for the ui work (same format as strings.rs: key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("app.name", "Andalus Center", "مركز أندلس"),
     ("prof.default_name", "Andalus Center setup", "إعداد مركز أندلس"),
     // ------------------------------------------------------------------ apply: steps and phases
     ("ap.t_snapshot", "Safety snapshot", "لقطة احتياطية"),

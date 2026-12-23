@@ -57,9 +57,15 @@ pub fn direction() -> gtk::TextDirection {
     if is_arabic() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr }
 }
 
-/// The app's name in the UI language.
+/// The app's name: in the system's language, as in the app menu, whatever the window's own is.
 pub fn app_name() -> &'static str {
-    t("Andalus Studio", "استوديو أندلس")
+    static AR: OnceLock<bool> = OnceLock::new();
+    if *AR.get_or_init(|| session_is_arabic(|k| std::env::var(k).ok())) { "استوديو أندلس" } else { "Andalus Studio" }
+}
+
+/// [`t`] for a text with the app's name in it ("{}").
+pub fn tn(en: &'static str, ar: &'static str) -> String {
+    t(en, ar).replace("{}", app_name())
 }
 
 #[cfg(test)]

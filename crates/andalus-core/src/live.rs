@@ -1355,17 +1355,13 @@ fn unit_ids(unit: &str) -> Vec<String> {
 pub(crate) mod fake {
     use std::fs;
     use std::os::unix::fs::symlink;
-    use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::path::Path;
 
-    pub struct Tree(PathBuf);
+    pub struct Tree(crate::scratch::Scratch);
 
     impl Tree {
         pub fn new() -> Tree {
-            static N: AtomicU32 = AtomicU32::new(0);
-            let d = std::env::temp_dir().join(format!("andalus-live-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-            fs::create_dir_all(&d).unwrap();
-            Tree(d)
+            Tree(crate::scratch::Scratch::new("live"))
         }
         pub fn path(&self) -> &Path {
             &self.0
@@ -1396,12 +1392,6 @@ pub(crate) mod fake {
                 }
             }
             t
-        }
-    }
-
-    impl Drop for Tree {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
         }
     }
 }

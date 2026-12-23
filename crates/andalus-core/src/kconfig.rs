@@ -385,8 +385,7 @@ mod tests {
         if !crate::system::have("kreadconfig6") {
             return;
         }
-        let t = std::env::temp_dir().join(format!("andalus-kconfig-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&t);
+        let t = crate::scratch::Scratch::new("kconfig");
         let (home, kd, etc, other) = (t.join("home"), t.join("home/.config/kdedefaults"), t.join("etc"), t.join("other"));
         let cfg = home.join(".config");
         put(&etc.join("trc"), "[G]\netconly=e\nkdonly=etc\nover=etc\n[G2]\nx=etcx\n[Group With Space]\nk=etc\n");

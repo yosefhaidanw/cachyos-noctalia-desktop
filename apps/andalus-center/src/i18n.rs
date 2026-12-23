@@ -35,15 +35,24 @@ pub fn tx(t: &andalus_core::l10n::Text) -> String {
     t.render(lang())
 }
 
+/// This app's name: in the system's language, whatever the window's own is.
+pub fn own_name() -> &'static str {
+    match andalus_core::l10n::session_lang() {
+        andalus_core::l10n::Lang::Ar => "مركز أندلس",
+        andalus_core::l10n::Lang::En => "Andalus Center",
+    }
+}
+
 fn table() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
     static T: OnceLock<HashMap<&'static str, (&'static str, &'static str)>> = OnceLock::new();
     // an Arabic string that starts with a Latin word gets a right-to-left mark (once, kept for
     // the program's life): GTK picks a paragraph's direction from its first strong letter
     T.get_or_init(|| {
+        let system = andalus_core::l10n::session_lang();
         crate::strings_more::all()
             .map(|(k, en, ar)| {
-                let fixed = andalus_core::l10n::rtl_start(ar.to_string());
-                let ar: &'static str = if fixed.len() == ar.len() { ar } else { Box::leak(fixed.into_boxed_str()) };
+                let fixed = andalus_core::l10n::rtl_start(andalus_core::l10n::own_names(ar, system));
+                let ar: &'static str = if fixed == *ar { ar } else { Box::leak(fixed.into_boxed_str()) };
                 (*k, (*en, ar))
             })
             .collect()

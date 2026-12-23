@@ -154,7 +154,7 @@ pub fn merge(cur: Option<Profile>, p: &Profile, replace: bool, cat: &andalus_cor
 pub fn display_name(name: &str) -> String {
     match name {
         "Andalus Center setup" => crate::i18n::tr("prof.default_name").to_string(),
-        "Andalus Center" => crate::i18n::tr("app.name").to_string(),
+        "Andalus Center" => crate::i18n::own_name().to_string(),
         _ => name.to_string(),
     }
 }

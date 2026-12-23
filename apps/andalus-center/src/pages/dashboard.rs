@@ -69,6 +69,8 @@ pub enum Act {
     Snapshots,
     /// the failed units: their status in a dialog
     Services(Vec<String>),
+    /// the tool for temporary files, in Fixes
+    Temp,
 }
 
 #[derive(Clone)]
@@ -399,6 +401,7 @@ impl Board {
                 tr("dash6.snaps")
             }
             Act::Services(_) => tr("p6.details"),
+            Act::Temp => tr("dash6.temp_go"),
         };
         let b = widgets::pill_button(text, false);
         b.add_css_class("ledge");
@@ -417,6 +420,7 @@ impl Board {
             Act::Update => update_system(&st),
             Act::Snapshots => open_snapshots(&st),
             Act::Setup => st.set_mode(Mode::Wizard, "welcome"),
+            Act::Temp => st.go_at("troubleshoot", Some("temp-files".into())),
             Act::Services(units) => services_dialog(&st, units.clone()),
             Act::Review => {
                 if let Some((p, name)) = &self.profile {
@@ -518,6 +522,7 @@ impl Board {
             "4-disk",
             low.map(|d| Check::new(if d.avail < 5 << 30 { Level::Fail } else { Level::Warn }, tr("dash6.disk_low"), &trf("dash6.disk_low_d", &[&size(d.avail), &ltr(&d.mount)]))),
         );
+        self.set("4-temp", h.temp.map(|n| Check::new(Level::Warn, tr("dash6.temp"), &trf("dash6.temp_d", &[&size(n)])).act(Act::Temp)));
         let svc = if h.failed_units.is_empty() {
             Check::new(Level::Ok, tr("dash6.svc_ok"), tr("dash6.svc_ok_d"))
         } else {

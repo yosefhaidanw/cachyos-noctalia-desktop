@@ -4,7 +4,7 @@
 //! - the keyboard shortcuts card: shown the first time the picker opens, then on `?` / F1 or from
 //!   the settings. Lists the three global shortcuts and the keys inside the picker, and offers to
 //!   take Win+Alt+L back from KDE's keyboard layout switcher when it has it.
-use crate::i18n::{direction, is_arabic, t};
+use crate::i18n::{direction, is_arabic, t, tn};
 use crate::{bars, paths, settings, shortcuts};
 use gtk::{gio, glib, prelude::*};
 use std::cell::RefCell;
@@ -89,7 +89,7 @@ pub fn shortcuts_card(close: impl Fn() + 'static) -> gtk::Box {
     card.set_valign(gtk::Align::Center);
     card.set_width_request(560);
     card.append(&label(t("Keyboard shortcuts", "اختصارات لوحة المفاتيح"), "card-title"));
-    card.append(&label(t("Open Andalus Studio from anywhere:", "افتح استوديو أندلس من أي مكان:"), "card-note"));
+    card.append(&label(&tn("Open {} from anywhere:", "افتح {} من أي مكان:"), "card-note"));
     let grid = gtk::Grid::new();
     grid.set_row_spacing(10);
     grid.set_column_spacing(22);
@@ -179,7 +179,7 @@ fn fill_notice(notice: &gtk::Box) {
                         format!("{keys} is used by KDE for “{name}”.")
                     };
                     row.append(&label(&text, "card-what"));
-                    let b = gtk::Button::with_label(t("Use it for Andalus Studio", "استخدمه لاستوديو أندلس"));
+                    let b = gtk::Button::with_label(&tn("Use it for {}", "استخدمه لفتح {}"));
                     b.set_halign(gtk::Align::Start);
                     let idx = shortcuts::SPECS.iter().position(|x| x.launcher == s.launcher).unwrap_or(0);
                     let rw = row.downgrade();
@@ -193,7 +193,7 @@ fn fill_notice(notice: &gtk::Box) {
                                     r.remove(&c);
                                 }
                                 r.append(&label(
-                                    if ok { t("Done: the shortcut is Andalus Studio's now.", "تم: الاختصار صار لاستوديو أندلس.") } else { t("That did not work: change it in System Settings › Shortcuts.", "لم ينجح ذلك: غيّره من إعدادات النظام › الاختصارات.") },
+                                    &if ok { tn("Done: the shortcut opens {} now.", "تم: صار الاختصار يفتح {}.") } else { t("That did not work: change it in System Settings › Shortcuts.", "لم ينجح ذلك: غيّره من إعدادات النظام › الاختصارات.").to_string() },
                                     "card-what",
                                 ));
                             }
