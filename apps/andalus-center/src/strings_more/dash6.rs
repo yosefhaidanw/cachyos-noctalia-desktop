@@ -30,7 +30,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("dash6.snaps", "Snapshots", "اللقطات"),
     // disk
     ("dash6.temp", "Temporary files fill the memory", "ملفات مؤقتة تملأ الذاكرة"),
-    ("dash6.temp_d", "{} in /tmp; no app shows this as its own.", "‏{} في ‎/tmp، ولا تظهر ضمن أي تطبيق."),
+    ("dash6.temp_d", "{} of them is useless and can go.", "‏{} منها غير مفيد ويمكن حذفه."),
     ("dash6.temp_go", "Have a look", "افحصها"),
     ("dash6.disk_low", "Disk almost full", "القرص ممتلئ تقريبًا"),
     ("dash6.disk_low_d", "{} free on {}.", "المساحة الحرة {} على {}."),

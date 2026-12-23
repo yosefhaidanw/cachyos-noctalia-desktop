@@ -214,10 +214,9 @@ id = "temp-files"
 group = "system"
 icon = "studio-edit-clear-all-symbolic"
 name = { en = "Memory full of temporary files", ar = "ملفات مؤقتة تملأ الذاكرة" }
-desc = { en = "What apps left in /tmp, which lies in memory", ar = "ما تركته التطبيقات في ‎/tmp، وهو جزء من الذاكرة" }
+desc = { en = "Finds what is useless in /tmp and deletes it", ar = "يجد غير المفيد في ‎/tmp ويحذفه" }
 action = [
-  { id = "clean", on_offer = true, destructive = true, name = { en = "Delete leftovers", ar = "حذف البقايا" }, desc = { en = "Only what no app uses, untouched for a day", ar = "فقط ما لا يستعمله أي تطبيق ولم يُمسّ منذ يوم" }, confirm = { en = "These temporary files are deleted for good. No app has them open and nothing touched them for a day. Games, shader files, settings and your own folders are not touched. A file of your own that you keep in /tmp: move it first.", ar = "تُحذف هذه الملفات المؤقتة نهائيًا. لا يفتحها أي تطبيق ولم يمسّها شيء منذ يوم. لا تُمسّ الألعاب ولا ملفات الظلال (shader) ولا الإعدادات ولا مجلداتك. إن كان لك ملف تحتفظ به في ‎/tmp فانقله أولًا." } },
-  { id = "open", on_offer = true, name = { en = "Open the largest", ar = "فتح الأكبر" }, desc = { en = "Shows its folder, to decide yourself", ar = "يعرض مجلده لتقرّر بنفسك" } },
+  { id = "clean", on_offer = true, destructive = true, name = { en = "Delete what is useless", ar = "حذف غير المفيد" }, desc = { en = "Nothing that is in use or new", ar = "لا شيء مما يُستعمل الآن أو أُنشئ حديثًا" }, confirm = { en = "These are leftovers no app has touched for a day, and build files that are made again when needed. No app is using them now. Games, shader files, settings and your own folders are not touched. A file of your own that you keep in /tmp: move it first.", ar = "هذه بقايا لم يمسّها أي تطبيق منذ يوم، وملفات بناء يُعاد إنشاؤها عند الحاجة. لا يستعملها أي تطبيق الآن. لا تُمسّ الألعاب ولا ملفات الظلال (shader) ولا الإعدادات ولا مجلداتك. إن كان لك ملف تحتفظ به في ‎/tmp فانقله أولًا." } },
 ]
 
 [[tool]]
@@ -588,12 +587,9 @@ temp_full = { en = "The space for temporary files is {} full. Installing and bui
 temp_heavy = { en = "Temporary files take {} of memory. No app shows this as its own.", ar = "تشغل الملفات المؤقتة {} من الذاكرة، ولا يظهر ذلك ضمن أي تطبيق." }
 temp_fine = { en = "Temporary files take {} of memory. That is normal.", ar = "تشغل الملفات المؤقتة {} من الذاكرة، وهذا طبيعي." }
 temp_on_disk = { en = "Temporary files lie on the disk here, not in memory: {}.", ar = "الملفات المؤقتة هنا على القرص لا في الذاكرة: {}." }
-temp_busy = { en = "{} ({}) stays: in use by {}.", ar = "يبقى {} ({}): يستعمله {}." }
-temp_recent = { en = "{} ({}) stays: used within the last day.", ar = "يبقى {} ({}): استُعمل خلال اليوم الأخير." }
-temp_git = { en = "{} ({}) stays: there is a git project in it.", ar = "يبقى {} ({}): فيه مشروع git." }
-temp_old = { en = "{} are leftovers that can go.", ar = "‏{} منها بقايا يمكن حذفها." }
-temp_restart = { en = "A restart empties all of it safely.", ar = "إعادة التشغيل تُفرّغها كلها بأمان." }
-temp_opened = { en = "Opened {}.", ar = "فُتح {}." }
+temp_useless = { en = "{} of it is useless and can go.", ar = "‏{} منها غير مفيد ويمكن حذفه." }
+temp_nothing = { en = "Nothing useless found: the rest is in use or new.", ar = "لا يوجد شيء غير مفيد: الباقي مستعمل الآن أو حديث." }
+temp_restart = { en = "A restart empties /tmp, your own files in it too: move those first.", ar = "إعادة التشغيل تُفرّغ ‎/tmp كله، ومعه ملفاتك التي وضعتها فيه: انقلها أولًا." }
 disk_freed = { en = "{} freed.", ar = "تحرّر {}." }
 # services
 units_none = { en = "No service has failed.", ar = "لا توجد خدمة متعطّلة." }

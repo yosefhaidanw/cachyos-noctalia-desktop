@@ -825,21 +825,33 @@ mod tests {
             f.write(&format!("tmp/{p}"), "x");
         }
         f.write("tmp/new/x", "x");
+        // inside a folder in use: marked caches go, but not one in use, a changed one, a false mark
+        // or what lies beside them
+        let tag = "Signature: 8a477f597d28d172789f06886806bc55\n# made by a test\n";
+        for p in ["idle", "idle/inner", "my idle", "used", "changed", "gitty"] {
+            f.write(&format!("tmp/busy/{p}/CACHEDIR.TAG"), tag);
+        }
+        f.write("tmp/busy/false/CACHEDIR.TAG", "something else");
+        f.write("tmp/busy/work.txt", "x");
+        f.write("tmp/busy/gitty/.git/HEAD", "x");
+        f.write("tmp/busy/changed/x", "x");
+        f.write("tmp/old/cache/CACHEDIR.TAG", tag);
         let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
         std::fs::File::options().write(true).open(f.root.join("tmp/new/x")).unwrap().set_modified(later).unwrap();
+        std::fs::File::options().write(true).open(f.root.join("tmp/busy/changed/x")).unwrap().set_modified(later).unwrap();
         let _sock = std::os::unix::net::UnixListener::bind(f.root.join("tmp/sock")).ok();
         std::os::unix::fs::symlink(f.root.join("boot"), f.root.join("tmp/link")).unwrap();
         // one program holds a file open, another was only told a path
         let file = std::fs::File::open(f.root.join("tmp/open/file")).unwrap();
-        let mut told = Command::new("/usr/bin/sleep").arg("60").env("SOME_DIR", f.root.join("tmp/given")).stdin(Stdio::from(file)).spawn().unwrap();
+        let mut told = Command::new("/usr/bin/sleep").arg("60").env("SOME_DIR", f.root.join("tmp/given")).env("OTHER", f.root.join("tmp/busy/used/deep")).stdin(Stdio::from(file)).spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(100));
-        // (a change time cannot be made up: here a "day" lies ten seconds ahead)
-        let env = [("ANDALUS_TEST_DAY", "-10")];
+        // (a change time cannot be made up: here a "day" lies four minutes ahead and an "hour" ten seconds)
+        let env = [("ANDALUS_TEST_DAY", "-240")];
         let (c, r) = f.run("temp-files.sh", &["check"], &env);
         assert_eq!(c, 0, "{:?}", r.raw);
         let mut items: Vec<&str> = r.items_for("clean").iter().map(|i| i.text.as_str()).collect();
         items.sort();
-        assert_eq!(items, ["/tmp/link", "/tmp/old", "/tmp/old name", "/tmp/run-*"], "{:?}", r.raw);
+        assert_eq!(items, ["/tmp/busy/idle", "/tmp/busy/my idle", "/tmp/link", "/tmp/old", "/tmp/old name", "/tmp/run-*"], "{:?}", r.raw);
         // nothing is old enough on an ordinary day
         let (_, r) = f.run("temp-files.sh", &["check"], &[]);
         assert!(r.offers.iter().all(|o| o != "clean"), "{:?}", r.items);
@@ -849,12 +861,15 @@ mod tests {
         assert_eq!((c, r.worst()), (0, Level::Done), "{:?}", r.raw);
         let mut left: Vec<String> = std::fs::read_dir(f.root.join("tmp")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n != "sock").collect();
         left.sort();
-        assert_eq!(left, [".X0-lock", "app.lock", "given", "new", "open", "ssh-abc", "work"]);
+        assert_eq!(left, [".X0-lock", "app.lock", "busy", "given", "new", "open", "ssh-abc", "work"]);
+        let mut left: Vec<String> = std::fs::read_dir(f.root.join("tmp/busy")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["changed", "false", "gitty", "used", "work.txt"]);
         assert!(f.root.join("boot/vmlinuz-linux").exists(), "a link goes, not what it leads to");
         // nobody uses anything any more
         let (_, r) = f.run("temp-files.sh", &["check"], &env);
         let mut items: Vec<&str> = r.items_for("clean").iter().map(|i| i.text.as_str()).collect();
         items.sort();
-        assert_eq!(items, ["/tmp/given", "/tmp/open"], "{:?}", r.raw);
+        assert_eq!(items, ["/tmp/busy/used", "/tmp/given", "/tmp/open"], "{:?}", r.raw);
     }
 }

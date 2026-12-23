@@ -187,10 +187,12 @@ After the first run, the same window is a **control center**:
 | Settings | day, night or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
 
 **Fixes → System & Storage → Memory full of temporary files** answers "why is so much memory in use when no
-app uses it": `/tmp` lies in memory on most systems. It says how much, names what is large and which app
-uses it, and deletes only leftovers: yours, open in no program, untouched for a day, no sockets,
-locks or git projects. Shader caches are elsewhere and stay. Home mentions it when it is a lot (4 GB and
-a tenth of the memory, or 90 % of the space).
+app uses it": `/tmp` lies in memory on most systems. It finds what is useless there and offers only that:
+entries that are yours, open in no program, untouched for a day, without sockets, locks or git projects;
+and, also inside folders in use, build caches that their maker marked as replaceable (`CACHEDIR.TAG`), which
+no program uses and nothing changed for an hour. What is in use or new is not offered (it is in the details).
+Shader caches are elsewhere and stay. Home mentions it only when temporary files fill the memory (4 GB
+and a tenth of it, or 90 % of the space) and at least 1 GB of them can go.
 
 Both apps are called by the system's language (Andalus Center / مركز أندلس), whatever language their
 windows are set to.

@@ -522,7 +522,7 @@ impl Board {
             "4-disk",
             low.map(|d| Check::new(if d.avail < 5 << 30 { Level::Fail } else { Level::Warn }, tr("dash6.disk_low"), &trf("dash6.disk_low_d", &[&size(d.avail), &ltr(&d.mount)]))),
         );
-        self.set("4-temp", h.temp.map(|n| Check::new(Level::Warn, tr("dash6.temp"), &trf("dash6.temp_d", &[&size(n)])).act(Act::Temp)));
+        self.set("4-temp", h.temp.as_ref().map(|n| Check::new(Level::Warn, tr("dash6.temp"), &trf("dash6.temp_d", &[n])).act(Act::Temp)));
         let svc = if h.failed_units.is_empty() {
             Check::new(Level::Ok, tr("dash6.svc_ok"), tr("dash6.svc_ok_d"))
         } else {

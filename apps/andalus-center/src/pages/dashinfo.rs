@@ -163,8 +163,8 @@ pub struct Health {
     pub snap: Snap,
     pub failed_units: Vec<String>,
     pub disks: Vec<Disk>,
-    /// what temporary files hold of the memory, when that is a lot
-    pub temp: Option<u64>,
+    /// useless temporary files that can be deleted, when temporary files fill the memory ("13.3 GiB")
+    pub temp: Option<String>,
     /// the running kernel when its modules are gone (a newer kernel was installed)
     pub restart: Option<String>,
     /// when the last full system update started ("YYYY-MM-DD HH:MM", from pacman's log)
@@ -374,9 +374,10 @@ fn disks() -> Vec<Disk> {
     v
 }
 
-/// Temporary files in memory (/tmp as a tmpfs): how much, when it is a lot of it or the space for
-/// them is nearly full (the same limits as the tool data/troubleshoot/temp-files.sh).
-fn temp_in_ram() -> Option<u64> {
+/// Temporary files in memory (/tmp as a tmpfs), when they are a lot of it or the space for them is
+/// nearly full (the same limits as the tool data/troubleshoot/temp-files.sh): how much of them that
+/// tool finds useless. Files in use are nobody's task, so they are not mentioned.
+fn temp_in_ram() -> Option<String> {
     let mounts = std::fs::read_to_string("/proc/self/mounts").ok()?;
     if mounts.lines().rfind(|l| l.split(' ').nth(1) == Some("/tmp"))?.split(' ').nth(2) != Some("tmpfs") {
         return None;
@@ -385,7 +386,15 @@ fn temp_in_ram() -> Option<u64> {
     let mut n = o.lines().nth(1)?.split_whitespace().filter_map(|x| x.parse::<u64>().ok());
     let (size, used) = (n.next()?, n.next()?);
     let memory = std::fs::read_to_string("/proc/meminfo").ok()?.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok())? * 1024;
-    temp_much(used, size, memory).then_some(used)
+    if !temp_much(used, size, memory) {
+        return None;
+    }
+    let (_, report) = andalus_core::trouble::run_user("temp-files", "check").ok()?;
+    temp_useless(&report)
+}
+
+fn temp_useless(r: &andalus_core::trouble::Report) -> Option<String> {
+    r.statuses.iter().find(|s| s.key == "temp_useless")?.args.first().filter(|n| n.contains("GiB") || n.contains("TiB")).cloned()
 }
 
 fn temp_much(used: u64, size: u64, memory: u64) -> bool {
@@ -580,6 +589,10 @@ mod tests {
         assert!(!temp_much(3 * G, 24 * G, 48 * G), "ordinary");
         assert!(!temp_much(5 * G, 64 * G, 128 * G), "little of this memory");
         assert!(temp_much(2 * G - 1, 2 * G, 4 * G), "nearly no room left");
+        let r = |s: &str| temp_useless(&andalus_core::trouble::parse(s));
+        assert_eq!(r("@status\twarn\ttemp_heavy\t16.7 GiB\n@status\tinfo\ttemp_useless\t13.3 GiB").as_deref(), Some("13.3 GiB"));
+        assert_eq!(r("@status\twarn\ttemp_heavy\t16.7 GiB\n@status\tinfo\ttemp_useless\t3.0 MiB"), None, "not worth a word");
+        assert_eq!(r("@status\twarn\ttemp_heavy\t16.7 GiB\n@status\tok\ttemp_nothing"), None, "all of it in use");
     }
 
     #[test]
