@@ -4,6 +4,7 @@
 use super::machine::{celsius, found, installed, line, memory, part_icon, part_name, parts, percent, power_word, space, speed, Update};
 use super::sensors::name_text;
 use crate::chart::Chart;
+use crate::column::Foot;
 use crate::engine;
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
@@ -144,13 +145,28 @@ fn points(h: &[Point]) -> Vec<(f64, Option<f64>)> {
     h.iter().map(|p| (p.ago.as_secs_f64(), p.value)).collect()
 }
 
-fn heat_chart(col: &gtk::Box) -> Chart {
+/// The last two minutes of a temperature; not there while there is nothing to draw (a sleeping
+/// card, no sensor).
+struct HeatChart(gtk::Label, Chart);
+
+impl HeatChart {
+    fn set(&self, h: &[Point]) {
+        let any = h.iter().any(|p| p.value.is_some());
+        self.0.set_visible(any);
+        self.1.set_visible(any);
+        if any {
+            self.1.set(points(h), HISTORY.as_secs_f64(), None);
+        }
+    }
+}
+
+fn heat_chart(col: &gtk::Box) -> HeatChart {
     let l = label(tr("part.chart_heat"), &["part-h"]);
     col.append(&l);
     let c = Chart::new(tr("part.chart_heat"), 30.0, 90.0, "°", (tr("part.two_min"), tr("part.now")));
     c.set_margin_top(6);
     col.append(&c);
-    c
+    HeatChart(l, c)
 }
 
 pub fn page(st: &Rc<Studio>, p: Part, first: &Values) -> (gtk::Widget, Update) {
@@ -205,12 +221,14 @@ type Body = Box<dyn Fn(&Values) -> String>;
 fn cpu(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     let vals = Vals::new(col);
     let chart = heat_chart(col);
-    let modes = st.power.switch(st, false);
-    modes.add_css_class("slim");
-    modes.set_margin_top(6);
+    let (wide, tight) = (st.power.switch(st, false), st.power.switch(st, true));
+    wide.add_css_class("slim");
+    tight.add_css_class("slim");
     let h = label(tr("part.mode"), &["part-h"]);
     // the switch hides itself where the PC has no power modes; its heading goes with it
-    modes.bind_property("visible", &h, "visible").sync_create().build();
+    wide.bind_property("visible", &h, "visible").sync_create().build();
+    let modes = Foot::new(&wide, &tight, None);
+    modes.set_margin_top(6);
     col.append(&h);
     col.append(&modes);
     ways(col, tr("part.do"), vec![way(st, tr("part.tune_cpu"), tr("part.tune_cpu_d"), "chev", |st| st.go_at("tweaks", Some("performance".into())))]);
@@ -222,7 +240,7 @@ fn cpu(st: &Rc<Studio>, col: &gtk::Box) -> Body {
         let (l, lw) = read_or(c.load.map(percent));
         let (g, gw) = read_or(c.ghz.map(|g| stat_text(&format!("{g:.1} GHz"))));
         vals.set([(t, tr("part.temp"), tw), (l, tr("part.load"), lw), (g, tr("part.clock"), gw)]);
-        chart.set(points(&c.history), HISTORY.as_secs_f64(), None);
+        chart.set(&c.history);
         c.name.as_deref().map(ltr).unwrap_or_default()
     })
 }
@@ -256,7 +274,7 @@ fn gpu(st: &Rc<Studio>, col: &gtk::Box, first: &Values) -> Body {
             None => (String::new(), "", false),
         };
         vals.set([t, l, f]);
-        chart.set(points(&g.history), HISTORY.as_secs_f64(), None);
+        chart.set(&g.history);
         // its memory, and the other graphics of this PC
         let mut rows: Vec<(String, String)> = vec![];
         if let (Some(u), Some(t), true) = (g.vram_used, g.vram_total, g.separate != Some(false)) {
