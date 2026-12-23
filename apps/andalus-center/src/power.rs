@@ -14,7 +14,8 @@ const PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
 /// The service's names, from quiet to fast.
 const MODES: [(&str, &str); 3] = [("power-saver", "mode.quiet"), ("balanced", "mode.balanced"), ("performance", "mode.fast")];
 
-type Changed = Box<dyn Fn()>;
+/// Told about every change; false = what it shows is gone, forget it.
+type Changed = Box<dyn Fn(&Power) -> bool>;
 
 /// What the service says now; one for the whole window.
 pub struct Power {
@@ -79,9 +80,18 @@ impl Power {
     }
 
     fn tell(&self) {
-        for f in self.watchers.borrow().iter() {
-            f();
-        }
+        let mut v = self.watchers.take();
+        v.retain(|f| f(self));
+        // (one of them may have added another meanwhile)
+        v.append(&mut self.watchers.borrow_mut());
+        self.watchers.replace(v);
+    }
+
+    /// Call `f` now and after every change, as long as it returns true. It must hold its widgets
+    /// weakly.
+    pub fn watch(&self, f: impl Fn(&Power) -> bool + 'static) {
+        self.watchers.borrow_mut().push(Box::new(f));
+        self.tell();
     }
 
     pub fn active(&self) -> String {
@@ -126,7 +136,7 @@ impl Power {
         }
         b.set_accessible_role(gtk::AccessibleRole::RadioGroup);
         b.update_property(&[gtk::accessible::Property::Label(tr("mode.title"))]);
-        let mut buttons: Vec<(&'static str, gtk::ToggleButton)> = vec![];
+        let mut buttons: Vec<(&'static str, glib::WeakRef<gtk::ToggleButton>)> = vec![];
         for (i, (id, key)) in MODES.iter().enumerate() {
             let inner = gtk::Box::new(gtk::Orientation::Horizontal, 10);
             inner.set_halign(gtk::Align::Center);
@@ -137,8 +147,8 @@ impl Power {
             let t = gtk::ToggleButton::builder().child(&inner).build();
             t.add_css_class("mode");
             t.update_property(&[gtk::accessible::Property::Label(tr(key))]);
-            if let Some((_, first)) = buttons.first() {
-                t.set_group(Some(first));
+            if let Some(first) = buttons.first().and_then(|(_, f)| f.upgrade()) {
+                t.set_group(Some(&first));
             }
             let (me, w): (Weak<Power>, Weak<Studio>) = (Rc::downgrade(self), Rc::downgrade(st));
             t.connect_clicked(move |_| {
@@ -147,21 +157,21 @@ impl Power {
                 }
             });
             b.append(&t);
-            buttons.push((id, t));
+            buttons.push((id, t.downgrade()));
         }
-        let (me, bw) = (Rc::downgrade(self), b.downgrade());
-        let show = move || {
-            let (Some(me), Some(b)) = (me.upgrade(), bw.upgrade()) else { return };
-            let active = me.active.borrow();
+        let bw = b.downgrade();
+        self.watch(move |me| {
+            let Some(b) = bw.upgrade() else { return false };
+            let active = me.active();
             for (id, t) in &buttons {
+                let Some(t) = t.upgrade() else { continue };
                 t.set_visible(me.offers(id));
                 t.set_active(*id == active.as_str());
             }
             b.set_visible(me.offered.borrow().len() > 1);
             b.set_tooltip_text(if me.held.get() { Some(tr("mode.held")) } else { None });
-        };
-        show();
-        self.watchers.borrow_mut().push(Box::new(show));
+            true
+        });
         b
     }
 }

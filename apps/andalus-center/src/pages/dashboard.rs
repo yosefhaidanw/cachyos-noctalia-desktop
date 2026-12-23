@@ -88,14 +88,16 @@ pub struct Check {
     icon: Option<(&'static str, &'static str)>,
     /// its place in the list when not the level's (see [`rank`])
     prio: Option<u8>,
+    /// the check itself could not be done: nothing is known, which is not "fine"
+    pub unsure: bool,
 }
 
 impl Check {
     fn new(level: Level, title: &str, sub: &str) -> Check {
-        Check { level: Some(level), title: title.into(), sub: sub.into(), act: None, details: vec![], icon: None, prio: None }
+        Check { level: Some(level), title: title.into(), sub: sub.into(), act: None, details: vec![], icon: None, prio: None, unsure: false }
     }
     fn pending(title: &str) -> Check {
-        Check { level: None, title: title.into(), sub: String::new(), act: None, details: vec![], icon: None, prio: None }
+        Check { level: None, title: title.into(), sub: String::new(), act: None, details: vec![], icon: None, prio: None, unsure: false }
     }
     fn icon(mut self, name: &'static str, class: &'static str) -> Check {
         self.icon = Some((name, class));
@@ -104,6 +106,15 @@ impl Check {
     fn act(mut self, a: Act) -> Check {
         self.act = Some(a);
         self
+    }
+    fn unsure(mut self) -> Check {
+        self.unsure = true;
+        self
+    }
+    /// Whether it waits for the user: a problem, or an important update. (Ordinary updates come
+    /// every day here; they are mentioned, not counted.)
+    pub fn waits(&self) -> bool {
+        matches!(self.level, Some(Level::Warn | Level::Fail)) || (self.act == Some(Act::Update) && place(self) == 2)
     }
 }
 
@@ -266,7 +277,7 @@ impl Board {
     fn set_static_checks(&self) {
         let hw = &self.ctx.hw;
         let drv = if !hw.chwd_available {
-            Check::new(Level::Info, tr("dash6.drv_na"), tr("dash6.drv_na_d"))
+            Check::new(Level::Info, tr("dash6.drv_na"), tr("dash6.drv_na_d")).unsure()
         } else if hw.chwd_installed.is_empty() {
             Check::new(Level::Warn, tr("dash6.drv_none"), tr("dash6.drv_none_d"))
         } else {
@@ -302,7 +313,8 @@ impl Board {
         v.sort_by_key(|c| place(c));
         let pending = v.iter().any(|c| c.level.is_none());
         let fails = v.iter().filter(|c| c.level == Some(Level::Fail)).count();
-        let n = v.iter().filter(|c| matches!(c.level, Some(Level::Warn | Level::Fail))).count();
+        // the same number as on the home page
+        let n = v.iter().filter(|c| c.waits()).count();
         widgets::clear(&self.head_icon);
         let icon: gtk::Widget = if n == 0 && pending {
             let s = adw::Spinner::new();
@@ -445,7 +457,7 @@ impl Board {
         let c = match s {
             PlanState::Match => Check::new(Level::Ok, tr("dash.match"), &trf("dash.match_d", &[&name])),
             PlanState::Pending(n) => Check::new(Level::Warn, &trn("dash.pending", n, &[]), &trf("dash.pending_d", &[&name])).act(Act::Review),
-            PlanState::Error(e) => Check::new(Level::Info, tr("dash.error"), &e),
+            PlanState::Error(e) => Check::new(Level::Info, tr("dash.error"), &e).unsure(),
         };
         self.set("8-profile", Some(c));
         self.render();
@@ -581,7 +593,7 @@ impl Board {
         let n = u.total();
         self.tip.set_visible(n > 0);
         if n == 0 {
-            let c = if u.failed { Check::new(Level::Info, tr("dash6.upd_fail"), tr("dash6.upd_fail_d")) } else { Check::new(Level::Ok, tr("dash6.upd_none"), tr("dash6.upd_none_d")) };
+            let c = if u.failed { Check::new(Level::Info, tr("dash6.upd_fail"), tr("dash6.upd_fail_d")).unsure() } else { Check::new(Level::Ok, tr("dash6.upd_none"), tr("dash6.upd_none_d")) };
             self.set("1-updates", Some(c));
             self.set("1-updates-imp", None);
             self.render();

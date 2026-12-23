@@ -114,6 +114,8 @@ pub struct Studio {
     serial: Cell<u32>,
     /// where on the page that opens next: a group, a tweak, a word to look for
     open_at: RefCell<Option<String>>,
+    /// `open_at` was set for the opening that comes now
+    at_set: Cell<bool>,
     pub ctx_error: RefCell<Option<String>>,
     /// state of the current page that its widgets only hold weakly (dropped on navigation);
     /// a page may keep several (the wizard's Apps page: its list and the Andalus card)
@@ -175,6 +177,7 @@ impl Studio {
             search: RefCell::new(None),
             serial: Cell::new(0),
             open_at: RefCell::new(None),
+            at_set: Cell::new(false),
             ctx_error: RefCell::new(None),
             kept: RefCell::new(vec![]),
             auto_done: Cell::new(false),
@@ -622,7 +625,12 @@ impl Studio {
     // ---------------------------------------------------------------- navigation
 
     pub fn go(self: &Rc<Self>, page: &str) {
-        if self.running.get() && page != "apply" {
+        let refused = self.running.get() && page != "apply";
+        // a place nobody took is not meant for this page
+        if !self.at_set.take() || refused {
+            self.open_at.take();
+        }
+        if refused {
             self.toast(tr("toast.busy"));
             return;
         }
@@ -765,6 +773,7 @@ impl Studio {
 
     /// Open `page` at a place on it (see [`Studio::take_at`]).
     pub fn go_at(self: &Rc<Self>, page: &str, at: Option<String>) {
+        self.at_set.set(at.is_some());
         self.open_at.replace(at);
         self.go(page);
     }

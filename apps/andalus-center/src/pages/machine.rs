@@ -82,11 +82,10 @@ pub fn memory(b: u64) -> String {
     stat_text(&if g < 9.95 || (g < 99.95 && (g - g.round()).abs() > 0.05) { format!("{g:.1} GB") } else { format!("{g:.0} GB") })
 }
 
-/// What is installed, as sold: told by the firmware, else the usable size rounded up to the next
-/// even number (the firmware and the graphics keep a part for themselves).
+/// What is installed, when the firmware tells; else what the system can use (nothing guessed: the
+/// graphics of a handheld may keep several GB of it).
 pub fn installed(m: &Memory) -> Option<u64> {
-    let gib = 1u64 << 30;
-    m.installed.as_ref().map(|i| i.total).or_else(|| m.total.map(|t| t.div_ceil(2 * gib) * 2 * gib))
+    m.installed.as_ref().map(|i| i.total).or(m.total)
 }
 
 /// Space on a disk, in the units disks are sold in.
@@ -182,7 +181,8 @@ pub fn line(p: Part, v: &Values) -> Line {
                 let (value, unit) = speed(f);
                 Line { value, word: unit.is_empty(), sub: if unit.is_empty() { String::new() } else { unit.into() } }
             }
-            None => Line { sub: tr("mach.fans_untold").into(), ..no() },
+            // connectors that all read 0 are a report too
+            None => Line { sub: tr(if v.fans.case_reported == Some(true) { "mach.fans_zero" } else { "mach.fans_untold" }).into(), ..no() },
         },
         Part::Battery => match v.battery.as_ref().and_then(|b| b.percent.map(|p| (b, p))) {
             Some((b, p)) => Line { value: percent(p), word: false, sub: b.power.map(power_word).unwrap_or_default().into() },
@@ -403,9 +403,14 @@ fn picture(p: Palette, b: Build, ground: &str) -> gtk::Widget {
     w.add_css_class(ground);
     w.set_accessible_role(gtk::AccessibleRole::Presentation);
     // light and dark change while the settings are open
-    let weak = s.clone();
-    let id = Cell::new(Some(adw::StyleManager::default().connect_dark_notify(move |m| weak.set_look(p, m.is_dark()))));
-    w.connect_unrealize(move |_| {
+    let weak = s.downgrade();
+    let id = Cell::new(Some(adw::StyleManager::default().connect_dark_notify(move |m| {
+        if let Some(s) = weak.upgrade() {
+            s.set_look(p, m.is_dark());
+        }
+    })));
+    // (not "unrealize": a section that was never opened is never realized)
+    w.connect_destroy(move |_| {
         if let Some(id) = id.take() {
             adw::StyleManager::default().disconnect(id);
         }

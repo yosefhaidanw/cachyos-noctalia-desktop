@@ -188,7 +188,7 @@ pub fn page(st: &Rc<Studio>, p: Part, first: &Values) -> (gtk::Widget, Update) {
         Part::Cpu => cpu(st, &col),
         Part::Gpu => gpu(st, &col, first),
         Part::Ram => ram(st, &col),
-        Part::Disk => disk(st, &col, first),
+        Part::Disk => disk(st, &col),
         Part::Fans => fans(st, &col),
         Part::Battery => battery(st, &col),
     };
@@ -209,7 +209,9 @@ fn ways(col: &gtk::Box, name: &str, rows: Vec<gtk::Button>) {
     b.add_css_class("ways");
     for (i, r) in rows.iter().enumerate() {
         if i > 0 {
-            b.append(&hair());
+            let h = hair();
+            r.bind_property("visible", &h, "visible").sync_create().build();
+            b.append(&h);
         }
         b.append(r);
     }
@@ -396,7 +398,7 @@ fn ram(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     })
 }
 
-fn disk(st: &Rc<Studio>, col: &gtk::Box, first: &Values) -> Body {
+fn disk(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     let vals = Vals::new(col);
     let use_text = label("", &["part-h"]);
     col.append(&use_text);
@@ -411,21 +413,31 @@ fn disk(st: &Rc<Studio>, col: &gtk::Box, first: &Values) -> Body {
     others.set_margin_top(12);
     col.append(&others);
     let mut acts = vec![way(st, tr("part.disk_what"), tr("part.disk_what_d"), "chev", |st| st.go_at("troubleshoot", Some("disk-space".into())))];
-    let sys = first.system_disk();
-    if sys.is_none_or(|d| d.ssd != Some(false)) {
-        acts.push(way(st, tr("part.trim"), tr("part.trim_d"), "chev", |st| st.go_at("troubleshoot", Some("trim".into()))));
-    }
+    // (the first readings may still be on their way: what depends on the disk comes with them)
+    let trim = way(st, tr("part.trim"), tr("part.trim_d"), "chev", |st| st.go_at("troubleshoot", Some("trim".into())));
+    trim.set_visible(false);
+    acts.push(trim.clone());
     if super::dashboard::has_snapshots_app() {
         acts.push(way(st, tr("dash6.snaps"), tr("part.snaps_d"), "ext", super::dashboard::open_snapshots));
     }
     ways(col, tr("part.do"), acts);
-    if sys.and_then(|d| d.spaces.first()).is_some_and(|s| s.fs == "btrfs") {
-        ways(col, tr("part.wrong"), vec![repair(st, tr("part.fs"), tr("part.fs_d"), "btrfs")]);
-    }
+    let health = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    health.set_visible(false);
+    ways(&health, tr("part.wrong"), vec![repair(st, tr("part.fs"), tr("part.fs_d"), "btrfs")]);
+    col.append(&health);
     let shown = RefCell::new(vec![]);
     Box::new(move |v| {
-        let Some(d) = v.system_disk() else { return String::new() };
-        let s = d.spaces.first();
+        let sys = v.system_disk();
+        let s = sys.and_then(|d| d.spaces.first());
+        trim.set_visible(sys.is_some_and(|d| d.ssd == Some(true)));
+        health.set_visible(s.is_some_and(|s| s.fs == "btrfs"));
+        use_text.set_visible(s.is_some());
+        bar.set_visible(s.is_some());
+        // a live system, say: "/" is on no disk
+        let Some(d) = sys else {
+            vals.set([(tr("mach.no_reading").into(), "", true), (String::new(), "", false), (String::new(), "", false)]);
+            return String::new();
+        };
         let (f, fw) = read_or(s.map(|s| space(s.available)));
         let (t, tw) = read_or(d.temp.as_ref().map(celsius));
         vals.set([(f, tr("part.free"), fw), (t, tr("part.temp"), tw), (String::new(), "", false)]);
@@ -455,6 +467,16 @@ fn disk(st: &Rc<Studio>, col: &gtk::Box, first: &Values) -> Body {
     })
 }
 
+/// Why there is no line for the board's fans.
+#[derive(Clone, Copy, PartialEq)]
+enum Untold {
+    No,
+    /// no readings at all
+    Nothing,
+    /// every connector reads 0
+    Zero,
+}
+
 fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     list.set_margin_top(14);
@@ -476,11 +498,13 @@ fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
             })
             .collect();
         rows.dedup();
-        let untold = v.fans.case_reported == Some(false);
+        // no connector of the board, or all of them say 0 (nothing in them, or a fan at rest)
+        let still = v.fans.case_reported == Some(true) && !v.fans.list.iter().any(|f| f.whose != Whose::Graphics && !f.maybe_empty);
+        let untold = if v.fans.case_reported == Some(false) { Untold::Nothing } else if still { Untold::Zero } else { Untold::No };
         let now = Some((rows, untold));
         if *shown.borrow() != now {
             widgets::clear(&list);
-            let (rows, _) = now.as_ref().unwrap();
+            let (rows, untold) = now.as_ref().unwrap();
             for (n, s, value) in rows {
                 let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
                 b.add_css_class("fine");
@@ -497,7 +521,14 @@ fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
                 b.append(&vl);
                 list.append(&b);
             }
-            if untold {
+            if *untold == Untold::Zero {
+                let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
+                b.add_css_class("fine");
+                b.append(&label(tr("part.fans_zero"), &["need-title"]));
+                b.append(&label(tr("part.fans_zero_d"), &["need-sub"]));
+                list.append(&b);
+            }
+            if *untold == Untold::Nothing {
                 let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
                 b.add_css_class("fine");
                 let own = found().battery;
@@ -608,14 +639,14 @@ pub fn overview(st: &Rc<Studio>, first: &Values, stage: Stage) -> (gtk::Widget, 
     (scroller(&col), Box::new(update))
 }
 
-/// One sentence about all parts: only "within limits" when the processor answers.
+/// One sentence about the temperatures that were read; none about them without the processor's.
 fn headline(v: &Values) -> String {
     let temps = [(Part::Cpu, v.cpu.temp.as_ref()), (Part::Gpu, v.main_gpu().and_then(|g| g.temp.as_ref())), (Part::Disk, v.system_disk().and_then(|d| d.temp.as_ref()))];
     let worst = temps.iter().filter_map(|(p, t)| t.map(|t| (t.heat, *p))).max_by_key(|(h, _)| *h);
     match worst {
         Some((Heat::Hot, p)) => trf("sn.hot", &[&part_name(p)]),
         Some((Heat::Warm, p)) => trf("sn.warm", &[&part_name(p)]),
-        _ if v.cpu.temp.as_ref().is_some_and(|t| t.limit.is_some()) && !v.cpu.frozen => tr("perf.fine").into(),
+        _ if v.cpu.temp.as_ref().is_some_and(|t| t.limit.is_some()) && !v.cpu.frozen => tr("home.heat_ok").into(),
         _ => tr("perf.parts").into(),
     }
 }

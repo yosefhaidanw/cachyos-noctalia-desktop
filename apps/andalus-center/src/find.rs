@@ -74,7 +74,8 @@ fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
     // a place of this app found by one of its own words ("gpu") comes before programs with the
     // word in their name
     let own = |h: &Hit| h.icon != "apps" && h.at.is_none() && plain(&h.words).split_whitespace().any(|w| w == typed.trim());
-    let mut v: Vec<(u32, usize, &Hit)> = all.iter().enumerate().filter_map(|(i, h)| score(q, &h.title, &h.words).map(|s| (if own(h) { 0 } else { s }, i, h))).collect();
+    // (only the very name typed comes before that)
+    let mut v: Vec<(u32, usize, &Hit)> = all.iter().enumerate().filter_map(|(i, h)| score(q, &h.title, &h.words).map(|s| (if own(h) { s.min(1) } else { s }, i, h))).collect();
     v.sort_by_key(|(s, i, _)| (*s, *i));
     v.into_iter().take(SHOWN).map(|(_, _, h)| h).collect()
 }
@@ -211,10 +212,14 @@ pub fn open(st: &Rc<Studio>) {
 
     let all = Rc::new(RefCell::new(hits(st)));
     let shown: Rc<RefCell<Vec<Hit>>> = Rc::default();
+    // the text the list was made for (the field tells about typing a moment later)
+    let made: Rc<RefCell<Option<glib::GString>>> = Rc::default();
     let fill: Rc<dyn Fn()> = {
-        let (all, shown, list, entry, none, start, sc) = (all.clone(), shown.clone(), list.clone(), entry.clone(), none.clone(), start.clone(), sc.clone());
+        let (all, shown, made, list, entry, none, start, sc) = (all.clone(), shown.clone(), made.clone(), list.clone(), entry.downgrade(), none.clone(), start.clone(), sc.clone());
         Rc::new(move || {
+            let Some(entry) = entry.upgrade() else { return };
             let q = entry.text();
+            made.replace(Some(q.clone()));
             let v: Vec<Hit> = best(&q, &all.borrow()).into_iter().cloned().collect();
             list.remove_all();
             for h in &v {
@@ -229,8 +234,16 @@ pub fn open(st: &Rc<Studio>) {
         })
     };
     fill();
-    let f = fill.clone();
-    entry.connect_search_changed(move |_| f());
+    // after quick typing the list may still be the one of the text before
+    let catch_up = {
+        let fill = fill.clone();
+        move |e: &gtk::SearchEntry| {
+            if made.borrow().as_ref() != Some(&e.text()) {
+                fill();
+            }
+        }
+    };
+    entry.connect_search_changed(catch_up.clone());
     let go: Rc<dyn Fn(i32)> = {
         let (w, d, shown) = (Rc::downgrade(st), d.downgrade(), shown.clone());
         Rc::new(move |i| {
@@ -243,7 +256,8 @@ pub fn open(st: &Rc<Studio>) {
     let g = go.clone();
     list.connect_row_activated(move |_, r| g(r.index()));
     let (g, l) = (go, list.clone());
-    entry.connect_activate(move |_| {
+    entry.connect_activate(move |e| {
+        catch_up(e);
         if let Some(r) = l.selected_row() {
             g(r.index());
         }
@@ -306,5 +320,10 @@ mod tests {
         let all = [h("Discord", "chat for games on steam"), h("Steam", "games"), h("SteamTinkerLaunch", "")];
         let v: Vec<&str> = best("steam", &all).iter().map(|h| h.title.as_str()).collect();
         assert_eq!(v, ["Steam", "SteamTinkerLaunch", "Discord"]);
+        // a place of the app found by its own word: after that very name, before longer names
+        let mut all = Vec::from(all);
+        all.insert(0, Hit { icon: "game", ..h("Game launch options", "steam proton") });
+        let v: Vec<&str> = best("steam", &all).iter().map(|h| h.title.as_str()).collect();
+        assert_eq!(v, ["Steam", "Game launch options", "SteamTinkerLaunch", "Discord"]);
     }
 }

@@ -22,10 +22,38 @@ type Move = Box<dyn Fn(&Temp)>;
 /// What is told about the checks elsewhere: the numbers on the drawing.
 pub type Marks = Rc<dyn Fn(&[(Part, u32)])>;
 
-/// Whether a check waits for the user: a problem, or an important update. (Ordinary updates come
-/// every day here; they are mentioned, not counted.)
-fn waits(c: &Check) -> bool {
-    matches!(c.level, Some(Level::Warn | Level::Fail)) || (c.act == Some(Act::Update) && dashboard::place(c) == 2)
+/// What the headline is made of.
+#[derive(Default)]
+struct Says {
+    /// the checks have begun
+    ready: bool,
+    needs: usize,
+    failed: bool,
+    pending: bool,
+    /// a check could not be done
+    unsure: bool,
+    at: String,
+}
+
+impl Says {
+    fn title(&self, hot: bool) -> String {
+        match self.needs {
+            // "your PC is fine, one thing…" only when that is known
+            n if n > 0 && !self.failed && (hot || self.unsure) => trn("dash6.attention", n, &[]),
+            n if n > 0 => trn(if self.failed { "home.attention" } else { "home.waiting" }, n, &[]),
+            _ if self.pending => tr("home.checking").into(),
+            _ if self.unsure => tr("home.unsure").into(),
+            _ => tr("home.fine").into(),
+        }
+    }
+
+    fn sub(&self) -> String {
+        if self.unsure {
+            return tr("home.unsure_d").into();
+        }
+        let when = if self.at.is_empty() { String::new() } else { trf("home.checked", &[&ltr(&self.at)]) };
+        [tr("home.fine_d"), &when].join(" ")
+    }
 }
 
 /// Where on the machine a check belongs.
@@ -108,7 +136,6 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
     let col = gtk::Box::new(gtk::Orientation::Vertical, 0);
     col.add_css_class("side");
     let title = label(tr("home.checking"), &["home-title"]);
-    let second = title.clone();
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     let sub = label("", &["home-sub"]);
     sub.set_visible(false);
@@ -130,32 +157,42 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
     last.set_vexpand(true);
     last.set_valign(gtk::Align::End);
     last.set_visible(false);
-    for x in [alarm.upcast_ref::<gtk::Widget>(), title.upcast_ref(), sub.upcast_ref(), rows.upcast_ref(), more.upcast_ref(), last.upcast_ref()] {
+    // until what is installed is known (or the error, when it cannot be read)
+    let load = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    title.set_visible(false);
+    more.set_visible(false);
+    for x in [alarm.upcast_ref::<gtk::Widget>(), load.upcast_ref(), title.upcast_ref(), sub.upcast_ref(), rows.upcast_ref(), more.upcast_ref(), last.upcast_ref()] {
         col.append(x);
     }
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&col).build();
     sc.set_margin_top(crate::studio::TOP);
 
-    let w = Rc::downgrade(st);
+    // one headline at a time: beside "very hot" nothing is called fine
+    let hot = Rc::new(Cell::new(false));
+    let say: Rc<RefCell<Says>> = Rc::default();
+    let head: Rc<dyn Fn()> = {
+        let (title, sub, hot, say) = (title.clone(), sub.clone(), hot.clone(), say.clone());
+        Rc::new(move || {
+            let (s, hot) = (say.borrow(), hot.get());
+            title.set_text(&s.title(hot));
+            title.set_visible(s.ready && !(hot && s.needs == 0));
+            title.set_css_classes(if hot { &["home-title", "second"] } else { &["home-title"] });
+            sub.set_text(&s.sub());
+            sub.set_visible(s.ready && s.needs == 0 && !s.pending && !hot);
+        })
+    };
+    let (w, tell) = (Rc::downgrade(st), head.clone());
     let show = move |board: &Rc<Board>, checks: &BTreeMap<&'static str, Check>| {
         let Some(st) = w.upgrade() else { return };
         let mut v: Vec<(&&str, &Check)> = checks.iter().collect();
         v.sort_by_key(|(_, c)| dashboard::place(c));
-        let needs: Vec<_> = v.iter().filter(|(_, c)| waits(c)).collect();
+        let needs: Vec<_> = v.iter().filter(|(_, c)| c.waits()).collect();
         let pending = v.iter().any(|(_, c)| c.level.is_none());
         let n = needs.len();
         let failed = needs.iter().any(|(_, c)| c.level == Some(Level::Fail));
-        title.set_text(&if n > 0 {
-            trn(if failed { "home.attention" } else { "home.waiting" }, n, &[])
-        } else if pending {
-            tr("home.checking").to_string()
-        } else {
-            tr("home.fine").to_string()
-        });
-        let at = board.checked_at();
-        let when = if at.is_empty() { String::new() } else { trf("home.checked", &[&ltr(&at)]) };
-        sub.set_text(&[tr("home.fine_d"), &when].join(" "));
-        sub.set_visible(n == 0 && !pending);
+        let unsure = v.iter().any(|(_, c)| c.unsure);
+        say.replace(Says { ready: true, needs: n, failed, pending, unsure, at: board.checked_at() });
+        tell();
         widgets::clear(&rows);
         let small = st.win.width() > 0 && (st.win.width() < crate::column::NARROW || st.win.height() < 760);
         let mut on: Vec<(Part, u32)> = vec![];
@@ -167,13 +204,15 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
         }
         for (id, c) in &v {
             let updates = **id == "1-updates" && c.act == Some(Act::Update);
-            if updates && !waits(c) {
+            if updates && !c.waits() {
                 let r = quiet("clock", &c.title, &c.sub);
                 if let Some(b) = board.button(&Act::Update) {
                     b.set_valign(gtk::Align::Center);
                     r.append(&b);
                 }
                 rows.append(&r);
+            } else if c.unsure {
+                rows.append(&quiet("help", &c.title, &c.sub));
             } else if n == 0 && c.level == Some(Level::Ok) {
                 rows.append(&quiet("check", &c.title, ""));
             }
@@ -186,7 +225,9 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
     hold.append(&sc);
     sc.set_vexpand(true);
     // the context first (what is installed, the drivers), then the checks
-    st.with_ctx(move |st, ctx| {
+    let links = more.clone();
+    st.fill_when_ready(&load, move |st, ctx, _| {
+        links.set_visible(true);
         let b = dashboard::checks(st, ctx, Box::new(show));
         st.keep(b);
     });
@@ -201,8 +242,8 @@ pub fn column(st: &Rc<Studio>, marks: Marks) -> (gtk::Widget, super::machine::Up
         if part != shown.replace(part) {
             widgets::clear(&alarm);
             alarm.set_visible(part.is_some());
-            // one headline at a time
-            second.set_css_classes(if part.is_some() { &["home-title", "second"] } else { &["home-title"] });
+            hot.set(part.is_some());
+            head();
             bar.replace(now.as_ref().map(|(p, t)| hot_box(&st, *p, t, v.cpu.name.as_deref().unwrap_or_default(), &alarm)));
         }
         if let (Some(f), Some((_, t))) = (bar.borrow().as_ref(), &now) {
@@ -239,18 +280,22 @@ fn hot_box(st: &Rc<Studio>, p: Part, t: &Temp, cpu: &str, into: &gtk::Box) -> Mo
     }
     b.append(&bar);
     let acts = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    if st.power.offers("power-saver") && st.power.active() != "power-saver" {
-        let q = gtk::Button::with_label(tr("hot.quiet"));
-        q.add_css_class("suggested-action");
-        let w = Rc::downgrade(st);
-        q.connect_clicked(move |q| {
-            if let Some(st) = w.upgrade() {
-                st.power.set(&st, "power-saver");
-                q.set_visible(false);
-            }
-        });
-        acts.append(&q);
-    }
+    let q = gtk::Button::with_label(tr("hot.quiet"));
+    q.add_css_class("suggested-action");
+    let w = Rc::downgrade(st);
+    q.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            st.power.set(&st, "power-saver");
+        }
+    });
+    acts.append(&q);
+    // there while it would change something: it goes when the service has really switched
+    let q = q.downgrade();
+    st.power.watch(move |p| {
+        let Some(q) = q.upgrade() else { return false };
+        q.set_visible(p.offers("power-saver") && p.active() != "power-saver");
+        true
+    });
     let f = gtk::Button::with_label(tr("part.fans"));
     let w = Rc::downgrade(st);
     f.connect_clicked(move |_| {
@@ -309,4 +354,22 @@ fn last_change(st: &Rc<Studio>, b: &gtk::Box) {
         b.append(&u);
         b.set_visible(true);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fine_is_only_said_when_it_is_known() {
+        let fine = tr("home.fine");
+        assert_eq!(Says { ready: true, ..Says::default() }.title(false), fine);
+        assert_ne!(Says { ready: true, unsure: true, ..Says::default() }.title(false), fine);
+        assert_eq!(Says { ready: true, unsure: true, at: "11:02".into(), ..Says::default() }.sub(), tr("home.unsure_d"), "no time of a check that failed");
+        // "Your PC is fine, one thing needs you" neither beside a hot part nor after a failed check
+        let calm = Says { ready: true, needs: 1, ..Says::default() }.title(false);
+        for (hot, unsure) in [(true, false), (false, true)] {
+            assert_ne!(Says { ready: true, needs: 1, unsure, ..Says::default() }.title(hot), calm);
+        }
+    }
 }

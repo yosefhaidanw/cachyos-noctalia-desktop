@@ -266,11 +266,14 @@ fn shape(st: &Rc<Studio>, b: &gtk::Box) {
         }
     };
     for (s, t) in &all {
-        let (s, auto, save) = (*s, auto.clone(), save.clone());
+        // (weak: the switch holds these cards)
+        let (s, auto, save) = (*s, auto.downgrade(), save.clone());
         // a click is a choice of one's own, also on the shape that was found
         t.connect_clicked(move |t| {
             if t.is_active() {
-                auto.set_active(false);
+                if let Some(a) = auto.upgrade() {
+                    a.set_active(false);
+                }
                 save(Some(s));
             }
         });

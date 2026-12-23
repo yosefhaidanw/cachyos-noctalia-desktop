@@ -273,6 +273,9 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
         body.append(&custom);
     }
     let expand: Vec<String> = std::env::var("ANDALUS_CENTER_LOOK_EXPAND").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    // an option found in the search: its group is open and in view
+    let want = if center { st.take_at() } else { None };
+    let mut found = None;
     for sec in &lc.look.sections {
         if sec.tool == "export-import" {
             body.append(&share(st, &page, sec));
@@ -288,12 +291,22 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
             if expand.iter().any(|e| e == &c.id || e == "all") {
                 ui.row.set_expanded(true);
             }
+            if want.as_ref().is_some_and(|w| *w == c.id || lc.look.options(&c.id, &ctx.tweaks).iter().any(|t| t.id == *w)) {
+                ui.row.set_expanded(true);
+                found = Some(ui.row.clone());
+            }
             g.add(&ui.row);
         }
         body.append(&g);
     }
     page.sync();
     st.keep(page);
+    if let Some(r) = found {
+        // once the page has its place in the window
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+            r.child_focus(gtk::DirectionType::TabForward);
+        });
+    }
 }
 
 /// The preset cards (data/appearance/presets.toml), in a wrapping grid.

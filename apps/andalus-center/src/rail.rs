@@ -246,9 +246,11 @@ impl Rail {
             if *self.imp().current.borrow() == *page {
                 r.add_css_class("current");
             }
-            let (go, p) = (go.clone(), p.clone());
+            let (go, p) = (go.clone(), p.downgrade());
             r.connect_clicked(move |_| {
-                p.popdown();
+                if let Some(p) = p.upgrade() {
+                    p.popdown();
+                }
                 go(page);
             });
             b.append(&r);
