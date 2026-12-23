@@ -25,6 +25,43 @@ window.background, dialog.background { background-color: var(--canvas); color: v
 .app-ground.with-stage.small { background-image: linear-gradient(to right, var(--canvas) 0, var(--canvas) 370px, var(--room) 580px, var(--room) 100%); }
 .app-ground.with-stage.small:dir(rtl) { background-image: linear-gradient(to left, var(--canvas) 0, var(--canvas) 370px, var(--room) 580px, var(--room) 100%); }
 
+/* a large window (column::WIDE): the wide column beside the machine, and letters and tiles a little
+   larger, so that the page fills the window and not only spreads over it */
+.app-ground.with-stage.wide { background-image: linear-gradient(to right, var(--canvas) 0, var(--canvas) 578px, var(--room) 800px, var(--room) 100%); }
+.app-ground.with-stage.wide:dir(rtl) { background-image: linear-gradient(to left, var(--canvas) 0, var(--canvas) 578px, var(--room) 800px, var(--room) 100%); }
+.wide {
+  --fs-caption: 10.5pt;
+  --fs-meta: 11pt;
+  --fs-body: 12pt;
+  --fs-title: 13.25pt;
+  --fs-section: 17pt;
+  --fs-display: 23pt;
+  --fs-page: 31pt;
+  --fs-page-ar: 30pt;
+  font-size: 12pt;
+}
+.wide flowboxchild.cat-tile { padding: 22px; min-height: 64px; }
+.wide .preset-card drawingarea { min-height: 150px; }
+.wide .pick overlay > box { min-height: 270px; }
+.wide .cat-tile-icon { min-width: 46px; min-height: 46px; -gtk-icon-size: 25px; }
+.wide flowboxchild.chg-card { padding: 14px 16px; }
+.wide .home-title, .wide:dir(rtl) .home-title { font-size: 37pt; }
+.wide .home-title.second { font-size: 18pt; }
+.wide .hot-title { font-size: 30pt; }
+.wide .need-title { font-size: 13.5pt; }
+.wide .need-sub, .wide .part-quiet { font-size: 11.5pt; }
+.wide .part-title { font-size: 29pt; }
+.wide .part-model { font-size: 12.25pt; }
+.wide .part-h { font-size: 11.75pt; }
+.wide .val-n { font-size: 24pt; }
+.wide .val-w { font-size: 18pt; }
+.wide .val-k { font-size: 11.25pt; }
+.wide .row-num { font-size: 17.5pt; }
+.wide .row-word { font-size: 12.25pt; }
+.wide .rail-row { font-size: 12pt; }
+.wide .sections-side { min-width: 300px; }
+.wide .section-title { font-size: 20pt; }
+
 /* ---------- top bar ---------- */
 .top { min-height: 52px; padding: 0 10px 0 22px; }
 .find-button {
@@ -85,6 +122,9 @@ popover.rail-menu > contents { padding: 8px; border-radius: 20px; min-width: 190
 .boxed-list, list.boxed-list { background: none; box-shadow: none; border-radius: 0; }
 .boxed-list > row, .boxed-list > row.activatable { background-color: transparent; border-bottom: 1px solid var(--hairline); }
 .boxed-list > row:last-child { border-bottom: none; }
+/* one list in parts (column::split) */
+.boxed-list.part > row:last-child { border-bottom: 1px solid transparent; }
+.boxed-list.part.seam > row:last-child { border-bottom-color: var(--hairline); }
 .boxed-list > row.activatable:hover { background-color: var(--subtle); border-radius: 14px; }
 .boxed-list > row:focus-visible { outline: 2.5px solid var(--acc); outline-offset: -2px; border-radius: 14px; }
 row.way { min-height: 74px; }

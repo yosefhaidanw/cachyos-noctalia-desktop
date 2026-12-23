@@ -118,7 +118,7 @@ fn summary(ctx: &Ctx, b: &gtk::Box, rs: &RecState) {
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page_w(tr("ctw.title"), tr("tiles.tw_sub"), tiles::GRID_PAGE_WIDTH);
+    let (sc, body) = widgets::page(tr("ctw.title"), tr("tiles.tw_sub"));
     let at = st.take_at();
     st.fill_when_ready(&body, move |st, ctx, body| {
         let all: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t)).collect();
@@ -192,6 +192,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             grid.append(&tile.child);
             tl.push(tile);
         }
+        tiles::settle(&grid);
         body.append(&grid);
 
         let (crumb, back, crumb_title, crumb_desc) = tiles::crumb(tr("tiles.all_tweaks"));
@@ -330,7 +331,7 @@ fn open(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>, g: Option<usize>) {
                 list.append(&r);
             }
         }
-        ui.list_box.append(&list);
+        ui.list_box.append(&crate::column::split(&list));
         update_buttons(ctx, ui);
         tiles::scroll_top(&ui.grid);
         ui.back.grab_focus();

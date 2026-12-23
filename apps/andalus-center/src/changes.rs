@@ -290,7 +290,7 @@ pub fn icon_grid() -> gtk::FlowBox {
     f
 }
 
-/// Cards side by side: two to three a line, as wide as the page allows.
+/// Cards side by side, as many as the page allows ([`section`] says how many at most).
 pub fn grid() -> gtk::FlowBox {
     let f = gtk::FlowBox::new();
     f.set_selection_mode(gtk::SelectionMode::None);
@@ -328,7 +328,12 @@ pub fn section(title: &str, count: usize, hint: &str, child: &impl IsA<gtk::Widg
     if let Some(fb) = child.as_ref().downcast_ref::<gtk::FlowBox>() {
         if (1..=2).contains(&count) && fb.first_child().is_some_and(|c| c.has_css_class("chg-card")) {
             fb.set_max_children_per_line(1);
+            b.append(&crate::column::Cols::of(child));
+            return b;
         }
+        let most = crate::tiles::a_line(count);
+        // (icon tiles are narrow: as many as they fill the lines best, twice as many)
+        fb.set_max_children_per_line(if fb.first_child().is_some_and(|c| c.has_css_class("chg-card")) { most } else { most * 2 });
     }
     b.append(child);
     b

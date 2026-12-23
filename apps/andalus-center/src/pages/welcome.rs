@@ -101,5 +101,5 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         body.append(&b);
     }
     st.set_next(tr("welcome.start"), "suggested");
-    widgets::clamp(&body, 640).upcast()
+    widgets::scrolled(&adw::Clamp::builder().maximum_size(640).tightening_threshold(640).child(&body).build()).upcast()
 }

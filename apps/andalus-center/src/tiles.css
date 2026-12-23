@@ -12,6 +12,7 @@ flowboxchild.cat-tile:active { background-color: mix(var(--surface), var(--ink),
   border-radius: var(--r-control);
   background-color: var(--tile);
   color: var(--ink);
+  -gtk-icon-size: 20px;
 }
 .cat-tile-title { font-weight: 600; font-size: var(--fs-body); }
 .cat-tile-desc { color: var(--ink-2); font-size: var(--fs-caption); }

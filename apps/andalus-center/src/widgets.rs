@@ -162,25 +162,16 @@ pub fn banner(text: &str) -> adw::Banner {
     b
 }
 
-/// The column every page uses: beside the rail, at most `PAGE_WIDTH` wide. Text pages and tile-grid pages
-/// share it, so a page's title never jumps sideways when the sidebar switches pages.
-pub const PAGE_WIDTH: i32 = 1000;
-
-pub fn clamp(child: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWindow {
-    // no easing below the maximum: the column is the window's width (less the margins) up to
-    // `width`, the same on every page
-    let clamp = crate::column::Column::new(child, width);
-    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&clamp).vexpand(true).build()
+/// What a page scrolls: as wide as the window (the page's sections and grids share the width out).
+pub fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(child).vexpand(true).build()
 }
 
-/// A page: scrolled, clamped column with its title and one sentence. Returns (page, body).
+/// A page: scrolled, with its title and one sentence. Returns (page, body).
 pub fn page(title: &str, subtitle: &str) -> (gtk::ScrolledWindow, gtk::Box) {
-    page_w(title, subtitle, PAGE_WIDTH)
-}
-
-/// [`page`] with its own column width (the Apps and Tweaks pages' tile grids use more).
-pub fn page_w(title: &str, subtitle: &str, width: i32) -> (gtk::ScrolledWindow, gtk::Box) {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 24);
+    // as high as its content: room that is left stays below, not between the sections
+    body.set_valign(gtk::Align::Start);
     body.set_margin_top(20);
     body.set_margin_bottom(40);
     body.set_margin_start(26);
@@ -193,7 +184,7 @@ pub fn page_w(title: &str, subtitle: &str, width: i32) -> (gtk::ScrolledWindow, 
         txt.append(&label(subtitle, &["page-sub"]));
     }
     body.append(&txt);
-    (clamp(&body, width), body)
+    (scrolled(&body), body)
 }
 
 pub fn group(title: &str, desc: &str) -> adw::PreferencesGroup {

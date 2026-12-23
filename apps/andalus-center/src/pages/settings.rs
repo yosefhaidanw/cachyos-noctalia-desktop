@@ -1,5 +1,6 @@
 //! Settings of the app itself: colours and light, language, the shape of the PC, how changes are
 //! kept safe, about. Every choice works at once and is saved in studio.json.
+use crate::column::split;
 use crate::glyph::Glyph;
 use crate::i18n::tr;
 use crate::studio::{self, Mode, Studio};
@@ -75,7 +76,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             "safety" => safety(st, &body),
             _ => about(st, &body),
         }
-        stack.add_named(&widgets::clamp(&body, 960), Some(id));
+        stack.add_named(&widgets::scrolled(&body), Some(id));
     }
     let side = gtk::Box::new(gtk::Orientation::Vertical, 12);
     side.add_css_class("sections-side");
@@ -208,7 +209,7 @@ fn colors(st: &Rc<Studio>, b: &gtk::Box) {
         }
     });
     list.append(&r);
-    b.append(&list);
+    b.append(&split(&list));
 }
 
 fn language(st: &Rc<Studio>, b: &gtk::Box) {
@@ -233,7 +234,7 @@ fn language(st: &Rc<Studio>, b: &gtk::Box) {
         list.append(&r);
         first.get_or_insert(c);
     }
-    b.append(&list);
+    b.append(&split(&list));
 }
 
 fn shape(st: &Rc<Studio>, b: &gtk::Box) {
@@ -243,7 +244,7 @@ fn shape(st: &Rc<Studio>, b: &gtk::Box) {
     let list = widgets::boxed_list();
     let auto = adw::SwitchRow::builder().title(tr("shape.auto")).subtitle(crate::i18n::trf("shape.auto_d", &[&shape_name(found.shape)])).active(chosen.is_none()).build();
     list.append(&auto);
-    b.append(&list);
+    b.append(&split(&list));
     let f = grid(tr("set.shape"));
     let mut first: Option<gtk::ToggleButton> = None;
     let mut all = vec![];
@@ -315,10 +316,10 @@ fn safety(st: &Rc<Studio>, b: &gtk::Box) {
         r.add_css_class("way");
         list.append(&r);
     }
-    b.append(&list);
+    b.append(&split(&list));
     let list = widgets::boxed_list();
     list.append(&way(st, "log", tr("page.history"), tr("safe.history_d"), |st| st.go("history")));
-    b.append(&list);
+    b.append(&split(&list));
 }
 
 fn about(st: &Rc<Studio>, b: &gtk::Box) {
@@ -335,5 +336,5 @@ fn about(st: &Rc<Studio>, b: &gtk::Box) {
     list.append(&way(st, "tune", tr("menu.setup"), tr("set.setup_d"), |st| st.set_mode(Mode::Wizard, "welcome")));
     list.append(&way(st, "more", tr("menu.shortcuts"), "", super::shortcuts_dialog));
     list.append(&way(st, "help", tr("set.licence"), "", super::about_dialog));
-    b.append(&list);
+    b.append(&split(&list));
 }

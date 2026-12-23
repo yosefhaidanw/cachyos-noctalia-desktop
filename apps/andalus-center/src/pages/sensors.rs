@@ -294,7 +294,7 @@ fn build_view(body: &gtk::Box, all: &[Now], keep: &mut Kept) -> View {
     flow.add_css_class("stats");
     flow.set_homogeneous(true);
     flow.set_selection_mode(gtk::SelectionMode::None);
-    flow.set_max_children_per_line(2);
+    flow.set_max_children_per_line(4);
     flow.set_column_spacing(12);
     flow.set_row_spacing(12);
     let mut ts = vec![];
@@ -315,6 +315,10 @@ fn build_view(body: &gtk::Box, all: &[Now], keep: &mut Kept) -> View {
         body.append(&flow);
     }
 
+    let cols = crate::column::Cols::new();
+    let air = gtk::Box::new(gtk::Orientation::Vertical, 24);
+    cols.append(&air);
+    body.append(&cols);
     // the fans
     let mut rows = vec![];
     let reading = |i: &Input, name: String, device: usize, input: usize, fan_list: bool| {
@@ -339,11 +343,11 @@ fn build_view(body: &gtk::Box, all: &[Now], keep: &mut Kept) -> View {
     let zeros = widgets::action_row("", tr("sn.zeros_d"));
     fans.add(&zeros);
     if any_fan {
-        body.append(&fans);
+        air.append(&fans);
     }
     if !board_fan && all.iter().any(|n| n.device.group == Group::Cpu) {
         let (a, b) = if laptop() { ("sn.nofan_laptop", "sn.nofan_laptop_d") } else { ("sn.nofan", "sn.nofan_d") };
-        body.append(&widgets::notice(Level::Info, tr(a), tr(b)));
+        air.append(&widgets::notice(Level::Info, tr(a), tr(b)));
     }
 
     // everything
@@ -376,7 +380,7 @@ fn build_view(body: &gtk::Box, all: &[Now], keep: &mut Kept) -> View {
         g.add(&e);
         parts.push((e, v));
     }
-    body.append(&g);
+    cols.append(&g);
     View { devices: all.iter().map(|n| n.device.clone()).collect(), head, head_sub, head_icon, zeros, tiles: ts, rows, parts }
 }
 

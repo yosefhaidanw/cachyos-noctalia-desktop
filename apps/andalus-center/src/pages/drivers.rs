@@ -22,6 +22,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             Some(TState::Unavailable(_)) if !hw.chwd_available => (crate::engine::Level::Info, tr("drv.cachyos_only").to_string(), tr("drv.cachyos_only_d").to_string()),
             Some(TState::NotApplicable(_)) | Some(TState::Unavailable(_)) | None => (crate::engine::Level::Info, tr("drv.none").to_string(), tr("drv.none_d").to_string()),
         };
+        let cols = crate::column::Cols::new();
         body.append(&widgets::notice(lvl, &title, &text));
 
         if let (Some(t), Some(TState::Needed(_))) = (dt, &state) {
@@ -35,8 +36,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 }
             });
             g.add(&r);
-            body.append(&g);
-            body.append(&widgets::label(tr("drv.update_first"), &["page-note"]));
+            let part = gtk::Box::new(gtk::Orientation::Vertical, 14);
+            part.append(&g);
+            part.append(&widgets::label(tr("drv.update_first"), &["page-note"]));
+            cols.append(&part);
         }
 
         let g = widgets::group(tr("drv.hardware"), "");
@@ -66,7 +69,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             cpu.add_suffix(&s);
         }
         g.add(&cpu);
-        body.append(&g);
+        cols.append(&g);
 
         let k = widgets::group(tr("drv.kernel"), tr("drv.kernel_d"));
         let r = widgets::property_row(tr("drv.running"), &ctx.sys.kernel);
@@ -82,7 +85,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             r.add_suffix(&b);
         }
         k.add(&r);
-        body.append(&k);
+        cols.append(&k);
+        body.append(&cols);
     });
     sc.upcast()
 }

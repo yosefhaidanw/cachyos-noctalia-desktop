@@ -1,7 +1,9 @@
 //! `--screenshot <file>`: render the window itself to a PNG once nothing is loading, then quit.
 //! Only the app's own window is captured (no screen grab). `ANDALUS_CENTER_SHOT_AT=<ms>` takes it
 //! at that moment instead, busy or not (the Apply page mid-run); `ANDALUS_CENTER_SHOT_SCROLL=<px>`
-//! scrolls the page down that far first (to look at the lower part of a long page).
+//! scrolls the page down that far first (to look at the lower part of a long page);
+//! `ANDALUS_CENTER_SHOT_MAXIMIZE=<ms>[,<ms>]` maximizes the window at the first moment and restores
+//! it at the second (the pages must follow a window that changes its size while they are open).
 use crate::studio::Studio;
 use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
@@ -17,6 +19,15 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
     // the real pointer may rest over the window while it is shown: no hover states in the picture
     // (ANDALUS_CENTER_POINTER=1: tests that click)
     st.win.set_can_target(std::env::var_os("ANDALUS_CENTER_POINTER").is_some());
+    let max = std::env::var("ANDALUS_CENTER_SHOT_MAXIMIZE").unwrap_or_default();
+    for (i, ms) in max.split(',').filter_map(|v| v.trim().parse::<u64>().ok()).enumerate() {
+        let w = st.win.downgrade();
+        glib::timeout_add_local_once(Duration::from_millis(ms), move || {
+            if let Some(w) = w.upgrade() {
+                w.set_maximized(i == 0);
+            }
+        });
+    }
     glib::timeout_add_local(Duration::from_millis(200), move || {
         let now = Instant::now();
         if st.is_busy() {

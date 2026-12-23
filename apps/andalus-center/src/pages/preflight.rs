@@ -43,6 +43,8 @@ fn fill(ctx: &crate::engine::Ctx, body: &gtk::Box, pre: &[crate::engine::PreChec
     };
     body.append(&widgets::notice(lvl, &t, &d));
 
+    let cols = crate::column::Cols::new();
+    body.append(&cols);
     let g = widgets::group(tr("pre.checks"), "");
     for c in pre {
         let mut sub = c.detail.clone();
@@ -70,7 +72,7 @@ fn fill(ctx: &crate::engine::Ctx, body: &gtk::Box, pre: &[crate::engine::PreChec
         }
         g.add(&r);
     }
-    body.append(&g);
+    cols.append(&g);
 
     let h = widgets::group(tr("pre.hardware"), "");
     let cpu = widgets::property_row(tr("pre.cpu"), &ctx.hw.cpu);
@@ -87,5 +89,5 @@ fn fill(ctx: &crate::engine::Ctx, body: &gtk::Box, pre: &[crate::engine::PreChec
     let pk = widgets::property_row(tr("pre.packages"), &trf("pre.packages_d", &[&ctx.sys.packages.len(), &ctx.sys.packages.values().filter(|p| p.explicit).count(), &ctx.sys.flatpaks.len()]));
     pk.add_prefix(&widgets::sym("studio-package-x-generic-symbolic"));
     h.add(&pk);
-    body.append(&h);
+    cols.append(&h);
 }

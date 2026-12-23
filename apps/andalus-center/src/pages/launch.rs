@@ -378,6 +378,8 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
         });
         r
     };
+    let cols = crate::column::Cols::new();
+    body.append(&cols);
     // the options for every game
     let g = widgets::group(tr("lo.builder"), tr("lo.builder_d"));
     if here.mangohud {
@@ -411,7 +413,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
         g.add(&install_row(st, tr("lo.o_perf"), tr("lo.o_perf_gamemode"), "gamemode"));
     }
     g.add(&switch(tr("lo.o_dll"), tr("lo.o_dll_d"), false, |o, v| o.dll = v));
-    body.append(&g);
+    cols.append(&g);
     // the options that need a newer Proton: said once, not on every row
     let g = widgets::group(tr("lo.proton"), tr("lo.proton_d"));
     let hdr_d = if here.hdr_screen { tr("lo.o_hdr_screen") } else { tr("lo.o_hdr_noscreen") };
@@ -425,8 +427,10 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
     }
     g.add(&switch(tr("lo.o_fsr1"), &format!("{} · {}", tr("lo.o_fsr1_d"), tr("lo.ge_only")), false, |o, v| o.fsr1 = v));
     g.add(&switch(tr("lo.o_cache"), &format!("{} · {}", tr("lo.o_cache_d"), tr("lo.cachy_only")), false, |o, v| o.cache = v));
-    body.append(&g);
-    body.append(&label(tr("lo.order"), &["lo-note"]));
+    let part = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    part.append(&g);
+    part.append(&label(tr("lo.order"), &["lo-note"]));
+    cols.append(&part);
 
     // MangoHud: its keys, its file, a simple setup (before the ready lines: people look for it)
     let g = widgets::group(tr("lo.mango"), tr("lo.mango_d"));
@@ -455,10 +459,12 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
     } else {
         fl.append(&install_row(st, "MangoHud", tr("lo.o_mangohud_d"), "mangohud"));
     }
-    body.append(&g);
     let fg = widgets::group("", "");
     fg.add(&fl);
-    body.append(&fg);
+    let part = gtk::Box::new(gtk::Orientation::Vertical, 24);
+    part.append(&g);
+    part.append(&fg);
+    cols.append(&part);
 
     // ready lines
     let g = widgets::group(tr("lo.ready"), tr("lo.ready_d"));
@@ -487,7 +493,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, here: Here) {
     rl.append(&ready_row(st, tr("lo.r_log"), tr("lo.r_log_d"), "PROTON_LOG=1 %command%"));
     rl.append(&ready_row(st, tr("lo.r_wined3d"), tr("lo.r_wined3d_d"), "PROTON_USE_WINED3D=1 %command%"));
     g.add(&rl);
-    body.append(&g);
+    cols.append(&g);
 }
 
 /// The line for every game on this PC: performance mode and the overlay, each only when it is

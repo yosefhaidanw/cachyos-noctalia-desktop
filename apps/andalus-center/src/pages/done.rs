@@ -188,6 +188,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         None => (true, tr("done.none").to_string()),
     };
     let col = gtk::Box::new(gtk::Orientation::Vertical, 22);
+    col.set_valign(gtk::Align::Start);
     col.set_margin_top(28);
     col.set_margin_bottom(40);
     col.set_margin_start(24);
@@ -469,7 +470,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         d.set_activatable_widget(Some(&b));
         g.add(&d);
     }
-    col.append(&g);
+    col.append(&crate::column::Cols::of(&g));
 
     st.show_back(false);
     if wizard {
@@ -496,6 +497,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if r.as_ref().is_some_and(|s| s.simulated) {
         out.append(&widgets::banner(tr("apply.simulated")));
     }
-    out.append(&widgets::clamp(&col, widgets::PAGE_WIDTH));
+    out.append(&widgets::scrolled(&col));
     out.upcast()
 }

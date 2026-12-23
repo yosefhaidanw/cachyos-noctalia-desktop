@@ -57,7 +57,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                         c.sync();
                     }
                 });
-                holder.append(&tweakrow::list(&st, &ctx, &ctx.desktop_tweaks(), RowMode::Choose, on_change));
+                holder.append(&crate::column::split(&tweakrow::list(&st, &ctx, &ctx.desktop_tweaks(), RowMode::Choose, on_change)));
             })
         };
         let f2 = fill.clone();

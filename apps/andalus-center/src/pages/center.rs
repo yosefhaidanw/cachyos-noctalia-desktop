@@ -124,6 +124,7 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             return;
         }
         let g = widgets::group(&trf("hist.runs", &[&runs.len()]), "");
+        let list = widgets::boxed_list();
         for (n, r) in runs.iter().enumerate() {
             // each changed thing once (the first entry has the value from before the run)
             let mut once = std::collections::HashSet::new();
@@ -159,8 +160,9 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
                 let row = widgets::action_row(&format!("{} · {}", kind_name(&e.kind), widgets::ltr(&key_text(&e.kind, &e.key))), &before);
                 ex.add_row(&row);
             }
-            g.add(&ex);
+            list.append(&ex);
         }
+        g.add(&crate::column::split(&list));
         body2.append(&g);
     });
     sc.upcast()
@@ -220,7 +222,8 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
         im.add_suffix(&b);
         im.set_activatable_widget(Some(&b));
         g.add(&im);
-        body.append(&g);
+        let cols = crate::column::Cols::new();
+        cols.append(&g);
 
         // (name, profile, remembered, catalog preset)
         let mut list: Vec<(String, Profile, bool, bool)> = vec![];
@@ -279,7 +282,8 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
             r.set_activatable_widget(Some(&b));
             g.add(&r);
         }
-        body.append(&g);
+        cols.append(&g);
+        body.append(&cols);
     });
     sc.upcast()
 }

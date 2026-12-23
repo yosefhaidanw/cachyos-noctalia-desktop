@@ -14,12 +14,20 @@ pub fn load_css() {
     gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_USER + 12);
 }
 
-/// The column width of a page with a tile grid: four tiles a line in a wide window.
+/// A tile's smallest width.
 const TILE_MIN: i32 = 200;
 
-pub const GRID_PAGE_WIDTH: i32 = crate::widgets::PAGE_WIDTH;
+/// How many of `n` go on a line where there is room: four to six, with the last line as full as
+/// possible.
+pub fn a_line(n: usize) -> u32 {
+    if n <= 6 {
+        return n.max(4) as u32;
+    }
+    [6, 5, 4].into_iter().min_by_key(|m| (m - n % m) % m).unwrap_or(4) as u32
+}
 
-/// The grid: two to four tiles a line (each at least `TILE_MIN` wide), as the page allows.
+/// The grid: tiles side by side as the page allows (each at least `TILE_MIN` wide); once they are
+/// in it, [`settle`] says how many go on a line at most.
 pub fn grid() -> gtk::FlowBox {
     let f = gtk::FlowBox::new();
     f.set_selection_mode(gtk::SelectionMode::None);
@@ -33,6 +41,12 @@ pub fn grid() -> gtk::FlowBox {
     f
 }
 
+/// Up to so many tiles a line as they fill the lines best.
+pub fn settle(f: &gtk::FlowBox) {
+    let n = std::iter::successors(f.first_child(), |c| c.next_sibling()).count();
+    f.set_max_children_per_line(a_line(n));
+}
+
 /// One tile. `sub` is the count line, `desc` an optional sentence under the name.
 pub struct Tile {
     pub child: gtk::FlowBoxChild,
@@ -42,6 +56,10 @@ pub struct Tile {
 
 impl Tile {
     pub fn new(icon: &str, name: &str, desc: &str) -> Tile {
+        Tile::with(&gtk::Image::from_icon_name(icon), name, desc)
+    }
+
+    pub fn with(img: &impl IsA<gtk::Widget>, name: &str, desc: &str) -> Tile {
         let child = gtk::FlowBoxChild::new();
         child.add_css_class("cat-tile");
         child.add_css_class("card");
@@ -52,12 +70,10 @@ impl Tile {
         bubble.set_valign(gtk::Align::Start);
         bubble.set_size_request(36, 36);
         bubble.set_halign(gtk::Align::Start);
-        let img = gtk::Image::from_icon_name(icon);
-        img.set_pixel_size(20);
         img.set_vexpand(true);
         img.set_halign(gtk::Align::Center);
         img.set_valign(gtk::Align::Center);
-        bubble.append(&img);
+        bubble.append(img);
         h.append(&bubble);
         let v = gtk::Box::new(gtk::Orientation::Vertical, 2);
         v.set_hexpand(true);
@@ -121,5 +137,16 @@ pub fn crumb(back_text: &str) -> (gtk::Box, gtk::Button, gtk::Label, gtk::Label)
 pub fn scroll_top(w: &impl IsA<gtk::Widget>) {
     if let Some(sc) = w.ancestor(gtk::ScrolledWindow::static_type()).and_then(|a| a.downcast::<gtk::ScrolledWindow>().ok()) {
         sc.vadjustment().set_value(0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_last_line_of_tiles_is_as_full_as_possible() {
+        let want = [(1, 4), (4, 4), (5, 5), (6, 6), (8, 4), (9, 5), (10, 5), (11, 6), (12, 6), (24, 6)];
+        for (n, m) in want {
+            assert_eq!(super::a_line(n), m, "{n} tiles");
+        }
     }
 }

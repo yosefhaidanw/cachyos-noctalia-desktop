@@ -369,25 +369,32 @@ impl Studio {
         self.go(page);
     }
 
-    /// The class "small" on a narrow window's root (the ground's edge follows the column).
+    /// The class "small" on a narrow window's root, "wide" on a large one's (the ground's edge
+    /// follows the column, and the letters grow a little in a large window).
     fn watch_width(&self, root: &gtk::Overlay) {
-        let set = |root: &gtk::Overlay, w: i32| if w > 0 && w < crate::column::NARROW { root.add_css_class("small") } else { root.remove_css_class("small") };
-        set(root, self.win.default_width());
+        use crate::column::{NARROW, WIDE};
+        let w = if self.win.width() > 0 { self.win.width() } else { self.win.default_width() };
+        for (class, on) in [("small", w > 0 && w < NARROW), ("wide", w >= WIDE)] {
+            if on { root.add_css_class(class) } else { root.remove_css_class(class) }
+        }
         // a breakpoint of a rebuilt shell would point to the old root: one per window, looked up late
         if self.narrow.replace(true) {
             return;
         }
-        let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, f64::from(crate::column::NARROW - 1), adw::LengthUnit::Px));
-        for on in [true, false] {
-            let w = self.win.downgrade();
-            let f = move |_: &adw::Breakpoint| {
-                if let Some(r) = w.upgrade().and_then(|w| w.content()) {
-                    if on { r.add_css_class("small") } else { r.remove_css_class("small") }
-                }
-            };
-            if on { bp.connect_apply(f) } else { bp.connect_unapply(f) };
+        use adw::BreakpointConditionLengthType::{MaxWidth, MinWidth};
+        for (class, side, at) in [("small", MaxWidth, NARROW - 1), ("wide", MinWidth, WIDE)] {
+            let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(side, f64::from(at), adw::LengthUnit::Px));
+            for on in [true, false] {
+                let w = self.win.downgrade();
+                let f = move |_: &adw::Breakpoint| {
+                    if let Some(r) = w.upgrade().and_then(|w| w.content()) {
+                        if on { r.add_css_class(class) } else { r.remove_css_class(class) }
+                    }
+                };
+                if on { bp.connect_apply(f) } else { bp.connect_unapply(f) };
+            }
+            self.win.add_breakpoint(bp);
         }
-        self.win.add_breakpoint(bp);
     }
 
     pub fn rebuild(self: &Rc<Self>) {

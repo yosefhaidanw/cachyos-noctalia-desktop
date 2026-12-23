@@ -458,13 +458,15 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
         }
     }
     // what could not be checked, warnings, suggestions, what is already fine
+    let notes = crate::column::Cols::new();
+    body.append(&notes);
     if !plan.warnings.is_empty() {
         let rows: Vec<(String, String)> = plan.warnings.iter().map(|w| (tx(w), String::new())).collect();
-        body.append(&list_group(tr("rev.warnings"), "", &rows, "studio-status-attention-symbolic", "level-warn"));
+        notes.append(&list_group(tr("rev.warnings"), "", &rows, "studio-status-attention-symbolic", "level-warn"));
     }
     if !plan.unknown.is_empty() {
         let rows: Vec<(String, String)> = plan.unknown.iter().map(|(id, d)| (tx(d), tweak_name(ctx, id, id))).collect();
-        body.append(&list_group(tr("rev.unknown"), tr("rev.unknown_d"), &rows, "studio-help-circle-symbolic", "level-info"));
+        notes.append(&list_group(tr("rev.unknown"), tr("rev.unknown_d"), &rows, "studio-help-circle-symbolic", "level-info"));
     }
     if !plan.suggestions.is_empty() {
         // a known suggestion in plain words; the command-level text stays in "as text" below
@@ -476,14 +478,14 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, plan: &Plan) {
                 _ => (tx(w), String::new()),
             })
             .collect();
-        body.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "studio-tip-symbolic", "level-info"));
+        notes.append(&list_group(tr("rev.suggestions"), tr("rev.suggestions_d"), &rows, "studio-tip-symbolic", "level-info"));
     }
     if !plan.tweaks_ok.is_empty() || !plan.tweaks_skipped.is_empty() || !plan.tweaks_covered.is_empty() {
         let name = |id: &str| tweak_name(ctx, id, id);
         let mut items: Vec<String> = plan.tweaks_ok.iter().map(|id| name(id)).collect();
         items.extend(plan.tweaks_covered.iter().map(|(id, by)| trf("rev.covered", &[&name(id), &tx(by)])));
         items.extend(plan.tweaks_skipped.iter().map(|(id, why)| format!("{} ({}) — {}", name(id), tx(why), tr("rev.not_here"))));
-        body.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, "names"));
+        notes.append(&chip_group(tr("rev.already"), tr("rev.already_d"), &items, "names"));
     }
     match tech_slot {
         Some(exp) => body.append(&exp),

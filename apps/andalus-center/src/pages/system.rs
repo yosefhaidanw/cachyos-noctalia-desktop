@@ -109,6 +109,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 fn sections(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tws: &[&Tweak], on_change: Rc<dyn Fn()>) {
+    let cols = crate::column::Cols::new();
+    body.append(&cols);
     for c in tweakrow::categories(tws) {
         let ts: Vec<&Tweak> = tws.iter().copied().filter(|t| t.category == c).collect();
         let (title, desc) = tweakrow::section_text(c);
@@ -120,6 +122,6 @@ fn sections(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, tws: &[&Tweak], on_
             }
         }
         g.add(&list);
-        body.append(&g);
+        cols.append(&g);
     }
 }

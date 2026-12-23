@@ -445,15 +445,15 @@ impl ApplyView {
         attention.set_visible(false);
         card.append(&attention);
         top.append(&card);
-        let topc = crate::column::Column::new(&top, widgets::PAGE_WIDTH);
-        widget.append(&topc);
+        widget.append(&top);
 
         let body = gtk::Box::new(gtk::Orientation::Vertical, 24);
+        body.set_valign(gtk::Align::Start);
         body.set_margin_top(12);
         body.set_margin_bottom(40);
         body.set_margin_start(24);
         body.set_margin_end(24);
-        let steps_sc = widgets::clamp(&body, widgets::PAGE_WIDTH);
+        let steps_sc = widgets::scrolled(&body);
         steps_sc.add_css_class("apply-steps");
         widget.append(&steps_sc);
 
@@ -571,6 +571,8 @@ impl ApplyView {
         // one group per phase, in the phase order; steps keep their run order inside; the steps
         // of one setting share a row
         let mut phases = vec![];
+        let cols = crate::column::Cols::new();
+        self.body.append(&cols);
         let mut rows = self.rows.borrow_mut();
         let mut by_key = self.by_key.borrow_mut();
         let ctx = self.ctx.borrow().clone();
@@ -644,7 +646,7 @@ impl ApplyView {
                 g.add(&guide);
                 self.aur_guide.replace(Some(guide));
             }
-            self.body.append(&g);
+            cols.append(&g);
             // the strip: the phase's name with its state
             let chip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
             chip.add_css_class("phase-chip");

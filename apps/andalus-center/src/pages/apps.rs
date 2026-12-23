@@ -447,7 +447,7 @@ fn render_roles(st: &Rc<Studio>, ctx: &Rc<Ctx>, ui: &Rc<Ui>) {
             });
             g.add(&row);
         }
-        ui.roles_box.append(&g);
+        ui.roles_box.append(&crate::column::Cols::of(&g));
     }
 }
 
@@ -548,6 +548,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Opt
         descs.push(crate::i18n::try_tr(&format!("cat.{cid}.d")).map(str::to_string).or(full).unwrap_or_default());
         // the alternatives (apps-extra.toml) under their own heading, below the main apps
         let xg = apps.iter().any(|a| a.extra).then(|| widgets::group(tr("apps.alternatives"), tr("apps.alternatives_d")));
+        let (main, more) = (widgets::boxed_list(), widgets::boxed_list());
         for a in apps {
             let desc = a.description_in(lang);
             let name = crate::i18n::app_name(a);
@@ -578,21 +579,21 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Opt
             if !a.notes.is_empty() {
                 row.set_tooltip_text(Some(a.notes_in(lang)));
             }
-            match (&xg, a.extra) {
-                (Some(x), true) => x.add(&row),
-                _ => g.add(&row),
-            }
+            if a.extra { more.append(&row) } else { main.append(&row) }
             // English and the translation both find it
             let hay = format!("{} {} {} {} {} {} {} {}", a.id, a.name, name, a.description, desc, a.tags.join(" "), gname, c.map_or("other", |c| c.name.as_str())).to_lowercase();
             rows.push(Row { id: a.id.clone(), row, check, hay, extra: a.extra, group: gi, icon: RefCell::new(Some(icon)) });
         }
+        g.add(&crate::column::split(&main));
         body.append(&g);
         groups.push(g);
         if let Some(x) = &xg {
+            x.add(&crate::column::split(&more));
             body.append(x);
         }
         xgroups.push(xg);
     }
+    crate::tiles::settle(&grid);
     body.append(&empty);
     body.append(&roles_box);
     let ui = Rc::new(Ui {
@@ -704,7 +705,7 @@ impl Drop for Ui {
 }
 
 pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page_w(tr("apps.title"), tr("apps.sub"), crate::tiles::GRID_PAGE_WIDTH);
+    let (sc, body) = widgets::page(tr("apps.title"), tr("apps.sub"));
     let at = st.take_at();
     st.fill_when_ready(&body, move |st, ctx, body| {
         // the Andalus choice, then the other presets
@@ -784,7 +785,7 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 pub fn center(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page_w(tr("capps.title"), tr("capps.sub"), crate::tiles::GRID_PAGE_WIDTH);
+    let (sc, body) = widgets::page(tr("capps.title"), tr("capps.sub"));
     let at = st.take_at();
     st.fill_when_ready(&body, move |st, ctx, body| {
         let ui = build_ui(st, ctx, body, Mode::Center, at);
@@ -829,6 +830,6 @@ fn browser_settings(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) {
         return;
     }
     let g = widgets::group(tr("apps.browser"), tr("apps.browser_d"));
-    g.add(&super::tweakrow::list(st, ctx, &tws, super::tweakrow::RowMode::Choose, Rc::new(|| {})));
+    g.add(&crate::column::split(&super::tweakrow::list(st, ctx, &tws, super::tweakrow::RowMode::Choose, Rc::new(|| {}))));
     body.append(&g);
 }

@@ -4,6 +4,7 @@
 //! that remove something ask first and list what goes; root fixes go through the root helper
 //! (pkexec), package installs and removals through its Install / Remove operations
 //! (andalus_core::trouble explains the tools).
+use crate::column::Cols;
 use crate::engine;
 use crate::i18n::{is_arabic, lang, tr, trn};
 use crate::studio::Studio;
@@ -54,7 +55,7 @@ struct Ui {
     crumb_title: gtk::Label,
     crumb_desc: gtk::Label,
     back: gtk::Button,
-    list_box: gtk::Box,
+    list_box: Cols,
     check_all: gtk::Button,
     /// inside an area: "Check all" for its tools
     area_bar: gtk::Box,
@@ -145,7 +146,7 @@ fn detect(m: &Manifest) -> Vec<bool> {
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page_w(tr("ts.title"), tr("ts.sub"), tiles::GRID_PAGE_WIDTH);
+    let (sc, body) = widgets::page(tr("ts.title"), tr("ts.sub"));
     let spin = widgets::spinner_box(tr("common.looking"));
     body.append(&spin);
     let at = st.take_at();
@@ -203,6 +204,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
         grid.append(&tile.child);
         tl.push(tile);
     }
+    tiles::settle(&grid);
     body.append(&grid);
     let (crumb, back, crumb_title, crumb_desc) = tiles::crumb(tr("ts.all"));
     crumb.set_visible(false);
@@ -217,7 +219,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
     area_bar.append(&check_area);
     area_bar.set_visible(false);
     body.append(&area_bar);
-    let list_box = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    let list_box = Cols::new();
     body.append(&list_box);
     let ui = Rc::new(Ui {
         m,
@@ -301,7 +303,7 @@ fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
     }
     ui.crumb.set_visible(g.is_some());
     ui.area_bar.set_visible(g.is_some());
-    widgets::clear(&ui.list_box);
+    ui.list_box.clear();
     ui.cards.borrow_mut().clear();
     if let Some(i) = g {
         let (gid, ids) = &ui.groups[i];
@@ -318,7 +320,6 @@ fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
         }
         // under the checks: the tests of this area
         if let Some((w, t)) = crate::pages::ttests::card(st, gid, &ui.tt_fits) {
-            w.set_margin_top(10);
             ui.list_box.append(&w);
             ui.tests.replace(Some(t));
         }

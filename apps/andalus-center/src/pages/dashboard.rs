@@ -168,7 +168,7 @@ pub struct Board {
 /// The checks for another page: they are read as on "All checks" and given to `view` whenever one
 /// changes.
 pub fn checks(st: &Rc<Studio>, ctx: &Rc<Ctx>, view: View) -> Rc<Board> {
-    let board = status_card(st, ctx, &gtk::Box::new(gtk::Orientation::Vertical, 0));
+    let board = status_card(st, ctx, &crate::column::Cols::new());
     board.view.replace(Some(view));
     board.set_static_checks();
     board.render();
@@ -182,11 +182,13 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     load_css();
     let (sc, body) = widgets::page(tr("page.status"), tr("dash6.sub"));
     st.fill_when_ready(&body, |st, ctx, body| {
-        let board = status_card(st, ctx, body);
+        let cols = crate::column::Cols::new();
+        body.append(&cols);
+        let board = status_card(st, ctx, &cols);
         let g = widgets::group(tr("dash.system"), "");
         g.add(&this_pc(ctx, &board.storage, &board.foot));
-        body.append(&g);
-        body.append(&last_change(st));
+        cols.append(&g);
+        cols.append(&last_change(st));
         st.keep(board.clone());
         board.set_static_checks();
         board.render();
@@ -199,7 +201,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 
 // ---------------------------------------------------------------- status
 
-fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box) -> Rc<Board> {
+fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &crate::column::Cols) -> Rc<Board> {
     let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
     card.add_css_class("card");
     card.add_css_class("dash-status");

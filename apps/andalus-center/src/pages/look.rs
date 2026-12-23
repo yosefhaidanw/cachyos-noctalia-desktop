@@ -276,9 +276,11 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
     let expand: Vec<String> = std::env::var("ANDALUS_CENTER_LOOK_EXPAND").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
     // an option found in the search: its group is open and in view
     let mut found = None;
+    let cols = crate::column::Cols::new();
+    body.append(&cols);
     for sec in &lc.look.sections {
         if sec.tool == "export-import" {
-            body.append(&share(st, &page, sec));
+            cols.append(&share(st, &page, sec));
             continue;
         }
         let groups = lc.groups(&sec.id, crate::i18n::is_arabic());
@@ -297,7 +299,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
             }
             g.add(&ui.row);
         }
-        body.append(&g);
+        cols.append(&g);
     }
     page.sync();
     st.keep(page);

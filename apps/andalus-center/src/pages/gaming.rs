@@ -93,7 +93,7 @@ fn tips(st: &Rc<Studio>, body: &gtk::Box) {
     fn_row.add_suffix(&fb);
     fn_row.set_activatable_widget(Some(&fb));
     tips.add(&fn_row);
-    body.append(&tips);
+    body.append(&crate::column::Cols::of(&tips));
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
@@ -105,12 +105,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let desc = ctx.cat.preset("gamer").map(|p| p.description_in(crate::i18n::lang()).to_string()).unwrap_or_default();
         let r = widgets::switch_row(tr("game.switch"), &desc, st.ch.borrow().presets.contains("gamer"));
         g.add(&r);
-        body.append(&g);
+        let cols = crate::column::Cols::new();
+        cols.append(&g);
+        body.append(&cols);
         let list = gtk::Box::new(gtk::Orientation::Vertical, 10);
         list.add_css_class("card");
         list.add_css_class("inset");
         adds(st, ctx, &list);
-        body.append(&list);
+        cols.append(&list);
 
         let tws = ctx.gaming_tweaks();
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -128,7 +130,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                         f();
                     }
                 });
-                h.append(&tweakrow::list(&st, &c, &c.gaming_tweaks(), RowMode::Choose, cb));
+                h.append(&crate::column::split(&tweakrow::list(&st, &c, &c.gaming_tweaks(), RowMode::Choose, cb)));
             }
         };
         if !tws.is_empty() {

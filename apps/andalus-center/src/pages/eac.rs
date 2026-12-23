@@ -687,9 +687,11 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, e: Eac) {
     let qbox = gtk::Box::new(gtk::Orientation::Vertical, 18);
     qbox.add_css_class("card");
     qbox.add_css_class("eac-questions");
-    body.append(&qbox);
+    let cols = crate::column::Cols::new();
+    cols.append(&qbox);
     let flow = gtk::Box::new(gtk::Orientation::Vertical, 24);
-    body.append(&flow);
+    cols.append(&flow);
+    body.append(&cols);
     let ctx = Rc::new(Ctx { st: st.clone(), e, a: RefCell::new(Answers::load()), qbox: qbox.downgrade(), flow: flow.downgrade(), body: body.downgrade() });
     questions(&ctx);
     render(&ctx);
