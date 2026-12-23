@@ -305,6 +305,12 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
         // once the page has its place in the window
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
             r.child_focus(gtk::DirectionType::TabForward);
+            // its options below it, not under the window's edge
+            let sc = r.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>();
+            if let Some((sc, y)) = sc.and_then(|sc| r.compute_point(&sc, &gtk::graphene::Point::new(0.0, 0.0)).map(|p| (sc, p.y()))) {
+                let a = sc.vadjustment();
+                a.set_value(a.value() + f64::from(y) - 90.0);
+            }
         });
     }
 }
