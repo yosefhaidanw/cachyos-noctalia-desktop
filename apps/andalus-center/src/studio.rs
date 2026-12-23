@@ -574,6 +574,10 @@ impl Studio {
         m.append_section(None, &help);
         let b = gtk::MenuButton::builder().icon_name("studio-open-menu-symbolic").menu_model(&m).primary(true).tooltip_text(tr("menu.main")).build();
         b.update_property(&[gtk::accessible::Property::Label(tr("menu.main"))]);
+        // (the keyboard stops at the button inside it)
+        if let Some(i) = b.first_child() {
+            i.update_property(&[gtk::accessible::Property::Label(tr("menu.main"))]);
+        }
         b
     }
 
@@ -944,6 +948,9 @@ impl Studio {
                 crate::mem::trim();
             }
         });
+        // drawing something for the first time makes the graphics driver prepare it, in a hundred
+        // megabytes it is soon done with
+        glib::timeout_add_local_once(std::time::Duration::from_secs(3), crate::mem::trim);
         drop(guard);
         // keyboard focus goes into the new page
         if self.args.screenshot.is_none() {

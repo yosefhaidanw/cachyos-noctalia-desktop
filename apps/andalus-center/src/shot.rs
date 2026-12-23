@@ -5,7 +5,10 @@
 //! `ANDALUS_CENTER_SHOT_MAXIMIZE=<ms>[,<ms>]` maximizes the window at the first moment and restores
 //! it at the second (the pages must follow a window that changes its size while they are open).
 //! `ANDALUS_CENTER_SHOT_CHECK=1` says for the page in the picture what lies on top of something else,
-//! reaches out of the window or is cut off (stderr, one line each: "layout: …").
+//! reaches out of the window or is cut off (stderr, one line each: "layout: …"), and where every text
+//! and icon is and in what colour ("text: …"; whoever has the picture can measure how clear it is).
+//! `ANDALUS_CENTER_SHOT_CHECK=keys` then goes through the page with Tab and says what the keyboard does
+//! not reach, what has no name for a screen reader and what gets the focus out of sight ("keys: …").
 use crate::studio::Studio;
 use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
@@ -52,9 +55,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             for l in layout(st.win.upcast_ref()) {
                 eprintln!("layout: {l}");
             }
+            texts(st.win.upcast_ref(), st.win.upcast_ref(), 1.0);
         }
         if due {
-            match capture(st.win.upcast_ref(), &path) {
+            let shot = capture(st.win.upcast_ref(), &path);
+            if std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| v == "keys") {
+                keys(&st.win);
+            }
+            match shot {
                 Ok(()) => println!("{path}"),
                 // a page that animates (a live meter) is often between layout and drawing: take
                 // the picture right after the next frame is painted instead
@@ -205,4 +213,124 @@ fn layout(win: &gtk::Widget) -> Vec<String> {
         }
     }
     out
+}
+
+/// Where each text and icon on the screen is, its colour with everything that fades it, its size.
+fn texts(w: &gtk::Widget, root: &gtk::Widget, fade: f64) {
+    let fade = fade * w.opacity();
+    if !w.is_mapped() || !w.is_child_visible() || fade < 0.01 {
+        return;
+    }
+    let text = w.downcast_ref::<gtk::Label>().map(|l| l.text().replace('\n', " ")).filter(|t| !t.trim().is_empty());
+    if text.is_some() || w.css_name() == "glyph" {
+        if let Some(b) = w.compute_bounds(root) {
+            let c = w.color();
+            let f = w.pango_context().font_description().unwrap_or_default();
+            let px = f.size() as f64 / gtk::pango::SCALE as f64 * if f.is_size_absolute() { 1.0 } else { 96.0 / 72.0 };
+            let bold = f.weight() >= gtk::pango::Weight::Bold;
+            eprintln!(
+                "text: {:.0} {:.0} {:.0} {:.0} {:.3} {:.3} {:.3} {:.3} {px:.1} {} {} {}",
+                b.x(), b.y(), b.width(), b.height(), c.red(), c.green(), c.blue(), c.alpha() as f64 * fade,
+                if bold { "bold" } else { "plain" }, if w.is_sensitive() { "on" } else { "off" },
+                text.map_or("<icon>".into(), |t| t.chars().take(50).collect::<String>())
+            );
+        }
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        c = x.next_sibling();
+        texts(&x, root, fade);
+    }
+}
+
+/// Everything on the page that can be pressed or typed into.
+fn pressables(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+    if !w.is_mapped() || !w.is_child_visible() || !w.is_sensitive() {
+        return;
+    }
+    if w.is::<gtk::Button>() || w.is::<gtk::Switch>() || w.is::<gtk::Entry>() || w.is::<gtk::Text>() || w.is::<gtk::DropDown>() || w.is::<gtk::MenuButton>() || w.is::<gtk::Scale>() || w.downcast_ref::<gtk::ListBoxRow>().is_some_and(|r| r.is_activatable()) {
+        out.push(w.clone());
+        return;
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        c = x.next_sibling();
+        pressables(&x, out);
+    }
+}
+
+/// The first words in `w`, to know it by.
+fn words(w: &gtk::Widget) -> String {
+    if let Some(l) = w.downcast_ref::<gtk::Label>() {
+        return l.text().chars().take(40).collect();
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        c = x.next_sibling();
+        let t = words(&x);
+        if !t.trim().is_empty() {
+            return t;
+        }
+    }
+    String::new()
+}
+
+/// Tab from the start of the window until it comes round, and what that shows.
+fn keys(win: &adw::ApplicationWindow) {
+    let root: &gtk::Widget = win.upcast_ref();
+    let name = |w: &gtk::Widget| format!("{} {} \"{}\"", w.css_name(), w.css_classes().join("."), words(w));
+    gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
+    let mut way: Vec<gtk::Widget> = vec![];
+    let mut again = 0;
+    for _ in 0..1500 {
+        let moved = root.child_focus(gtk::DirectionType::TabForward);
+        let Some(f) = gtk::prelude::GtkWindowExt::focus(win) else { continue };
+        if way.last() == Some(&f) && again < 3 {
+            eprintln!("keys: stays ({moved}) at {}", name(&f));
+            again += 1;
+            continue;
+        }
+        again = 0;
+        if let Some(i) = way.iter().position(|w| *w == f) {
+            // (round to the start is right; anywhere else the focus is caught on the page)
+            if i > 0 {
+                eprintln!("keys: caught: from {} back to {}", way.last().map(&name).unwrap_or_default(), name(&f));
+            }
+            break;
+        }
+        // (the scrolled parts follow the focus)
+        while glib::MainContext::default().iteration(false) {}
+        let seen = f.compute_bounds(root).is_some_and(|b| {
+            let mut up = f.parent();
+            let mut ok = b.y() > -1.0 && b.y() < win.height() as f32 && b.x() > -1.0 && b.x() < win.width() as f32;
+            while let Some(p) = up {
+                if p.is::<gtk::Viewport>() {
+                    if let Some(v) = p.compute_bounds(root) {
+                        ok &= b.y() + b.height().min(v.height()) <= v.y() + v.height() + 4.0 && b.y() + b.height() >= v.y();
+                    }
+                }
+                up = p.parent();
+            }
+            ok
+        });
+        if !seen {
+            eprintln!("keys: out of sight: {}", name(&f));
+        }
+        if words(&f).trim().is_empty() && f.tooltip_text().is_none() && !gtk::test_accessible_has_property(&f, gtk::AccessibleProperty::Label) && !gtk::test_accessible_has_relation(&f, gtk::AccessibleRelation::LabelledBy) {
+            eprintln!("keys: no name: {}", name(&f));
+        }
+        way.push(f);
+    }
+    let mut all = vec![];
+    pressables(root, &mut all);
+    for w in &all {
+        if !way.iter().any(|f| f == w || f.is_ancestor(w)) {
+            eprintln!("keys: not reached: {}", name(w));
+        }
+    }
+    eprintln!("keys: {} stops, {} to press", way.len(), all.len());
+    for (i, f) in way.iter().enumerate() {
+        let b = f.compute_bounds(root).unwrap_or(graphene::Rect::new(0.0, 0.0, 0.0, 0.0));
+        eprintln!("way: {i} {:.0},{:.0} {}", b.x(), b.y(), name(f));
+    }
 }

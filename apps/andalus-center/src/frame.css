@@ -28,6 +28,8 @@ window.background, dialog.background { background-color: var(--canvas); color: v
   box-shadow: inset 0 1rem 1.5rem -.75rem var(--in), inset -.9rem 0 1.4rem -.9rem var(--in), inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim);
 }
 .room:dir(rtl) { box-shadow: inset 0 1rem 1.5rem -.75rem var(--in), inset .9rem 0 1.4rem -.9rem var(--in), inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim); }
+.room { --warning-color: var(--need-room); --error-color: var(--error-room); --success-color: var(--ok-room); }
+.room button.flat.more-link { color: var(--act-room); }
 .room-h { font-size: 1rem; font-weight: 600; }
 .thing-sub { font-size: .875rem; color: var(--ink-2); }
 
@@ -209,6 +211,8 @@ preferencesgroup .body { color: var(--ink-2); opacity: 1; }
 
 /* buttons: round ends; one filled one at most */
 button.nav-button, button.pill, button.text-button:not(.flat):not(.rail-row):not(.find-button) { border-radius: .5rem; padding: 0 18px; min-height: 40px; font-weight: 600; }
+.boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action), .room button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action) { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
+.boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action):hover, .room button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action):hover { background: var(--ledge0); }
 button.suggested-action, button.image-text-button { border-radius: .5rem; min-height: 38px; padding: 0 18px; }
 button.suggested-action { background-color: var(--acc); color: var(--acc-ink); box-shadow: none; }
 button.destructive-action { background-color: var(--error-color); color: var(--canvas); }
@@ -249,7 +253,7 @@ entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
 
 .doors > .door:not(:first-child) { margin-top: .7rem; }
 button.door { padding: .55rem 1.1rem; font-weight: 400; color: var(--ink); min-height: 0; }
-button.door:hover, button.door.lit { background: linear-gradient(var(--subtle), var(--subtle)), var(--room); }
+button.door:not(.ledge):hover, button.door.lit { background: linear-gradient(var(--subtle), var(--subtle)), var(--room); }
 .door-head > glyph { color: var(--act); margin: 0 .55rem 0 0; }
 .door-head:dir(rtl) > glyph { margin: 0 0 0 .55rem; }
 .door-head > glyph:last-child { color: var(--ink-2); margin: 0 .3rem; }
@@ -441,6 +445,7 @@ button.app-add glyph { margin: 0; }
 .app-here { color: var(--act); font-size: .9rem; font-weight: 600; margin: 0 .5rem; }
 .app-here glyph { margin: 0 .25rem; }
 button.more-link.on { color: var(--need); }
+.room button.flat.more-link.on { color: var(--need-room); }
 button.more-apps { margin: .6rem 0; }
 .more-h { margin: 1.1rem .4rem .3rem .4rem; }
 button.ledge.door { padding: .4rem .9rem; font-weight: 400; min-height: 3rem; }
@@ -472,7 +477,7 @@ shelf button.ledge.set { margin: 0; }
 
 /* all shortcuts */
 .keys { padding: .8rem 1.3rem .9rem 1.3rem; }
-.keys-sub { color: var(--ink-2); font-size: .88rem; margin: 0 1rem; }
+.keys-sub { color: var(--ink); font-size: .88rem; margin: 0 1rem; }
 .key-cols > *:not(:last-child) { margin: 0 2rem 0 0; }
 .key-cols:dir(rtl) > *:not(:last-child) { margin: 0 0 0 2rem; }
 .key-group { font-size: .88rem; font-weight: 600; color: var(--ink-2); margin: .2rem 0 .25rem 0; }

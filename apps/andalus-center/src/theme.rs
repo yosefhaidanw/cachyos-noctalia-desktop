@@ -75,7 +75,7 @@ const DAY: Colors = Colors {
     water1: "#0f4e5a",
     water2: "#0a3943",
     line: "#f4fffe",
-    line2: "#a5efe8",
+    line2: "#d8fbf7",
     on_water: "#f2fbfa",
     act: "#125763",
     act_ink: "#fffaf0",
@@ -112,7 +112,7 @@ const NIGHT: Colors = Colors {
     water1: "#0c3441",
     water2: "#08232e",
     line: "#c9f6f6",
-    line2: "#8fd9d6",
+    line2: "#c4f1ef",
     on_water: "#eefafa",
     act: "#a5e1e2",
     act_ink: "#0c2830",
@@ -142,6 +142,14 @@ pub fn rgba(c: &str) -> gdk::RGBA {
 }
 
 /// The window's tokens.
+const IN_ROOM: [&str; 4] = ["act-room", "need-room", "error-room", "ok-room"];
+
+/// `act`, `need`, `error` and `ok` for words in a room.
+fn in_room(dark: bool) -> [&'static str; 4] {
+    let k = colors(dark);
+    if dark { [k.act, k.need, k.error, k.ok] } else { ["#0b3c46", "#64200d", "#6f150d", "#0e3d1e"] }
+}
+
 fn css(dark: bool) -> String {
     let k = colors(dark);
     let mut s = String::from(":root {\n");
@@ -166,6 +174,10 @@ fn css(dark: bool) -> String {
         t(n, v);
     }
     for (n, v) in [("need", k.need), ("need-soft", k.need_soft), ("need-ink", k.need_ink), ("hot", k.hot), ("warm", k.warm)] {
+        t(n, v);
+    }
+    // words in a room: its wall is darker than the floor by day
+    for (n, v) in IN_ROOM.iter().zip(in_room(dark)) {
         t(n, v);
     }
     // libadwaita's names
@@ -426,6 +438,15 @@ mod tests {
                     let c = contrast(ink, ground);
                     assert!(c >= 4.5, "dark={dark}: {n} {ink} on {g} {ground}: {c:.2}");
                 }
+            }
+            for (n, ink) in IN_ROOM.iter().zip(in_room(dark)) {
+                for ground in [k.room0, k.room1, k.well] {
+                    let c = contrast(ink, ground);
+                    assert!(c >= 4.5, "dark={dark}: {n} {ink} on {ground}: {c:.2}");
+                }
+            }
+            for w in [k.water0, k.water1, k.water2] {
+                assert!(contrast(k.line2, w) >= 4.5, "line2 on {w}");
             }
             for l in [k.ledge0, k.ledge1] {
                 assert!(contrast(LEDGE_INK2, l) >= 4.5);
