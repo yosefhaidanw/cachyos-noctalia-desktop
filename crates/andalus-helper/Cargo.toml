@@ -1,6 +1,6 @@
 [package]
 name = "andalus-helper"
-version = "0.7.14"
+version = "0.8.0"
 edition = "2021"
 description = "Andalus Center root helper: runs a validated job of typed operations (pkexec)"
 license = "MIT"
