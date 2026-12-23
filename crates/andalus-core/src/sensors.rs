@@ -149,6 +149,27 @@ pub struct Now {
     pub heat: Vec<Heat>,
     /// a processor whose values have not moved at all for [`FROZEN`]: its sensor may have stopped
     pub frozen: bool,
+    /// a graphics card's load and memory, asked for in the same visit as its temperatures
+    pub load: Load,
+}
+
+/// What a graphics card's driver says about its work (amdgpu's files, NVIDIA's tool; Intel's
+/// drivers publish it for root only). Read together with the temperatures, so that a card that may
+/// fall asleep is not disturbed a second time.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Load {
+    pub percent: Option<f64>,
+    /// bytes
+    pub vram_used: Option<u64>,
+    pub vram_total: Option<u64>,
+}
+
+impl Load {
+    /// Only what can be true: a memory of nothing, or more in use than there is, is no answer.
+    fn checked(percent: Option<f64>, used: Option<u64>, total: Option<u64>) -> Load {
+        let total = total.filter(|t| *t > 0);
+        Load { percent: percent.filter(|p| (0.0..=100.0).contains(p)), vram_used: used.filter(|u| total.is_some_and(|t| *u <= t)), vram_total: total }
+    }
 }
 
 /// Whether a device must not be read at all.
@@ -288,7 +309,7 @@ fn believable(kind: Kind, group: Group, v: f64) -> bool {
 fn title_of(dir: &Path, group: Group) -> String {
     match group {
         Group::Cpu => {
-            let info = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+            let info = fs::read_to_string(crate::live::root().join("proc/cpuinfo")).unwrap_or_default();
             info.lines().find_map(|l| l.strip_prefix("model name")?.split_once(':')).map(|(_, n)| n.trim().to_string()).unwrap_or_default()
         }
         Group::Gpu => pci_name(&dir.join("device")),
@@ -298,7 +319,7 @@ fn title_of(dir: &Path, group: Group) -> String {
 
 /// "NVIDIA Corporation AD104 [GeForce RTX 4070]", as lspci names it, without asking the card (lspci
 /// reads its configuration, which powers a sleeping card up). Empty when the list does not know it.
-fn pci_name(dev: &Path) -> String {
+pub(crate) fn pci_name(dev: &Path) -> String {
     let id = |f: &str| read(&dev.join(f)).and_then(|v| v.strip_prefix("0x").map(str::to_lowercase)).unwrap_or_default();
     let (vendor, device) = (id("vendor"), id("device"));
     if vendor.is_empty() || device.is_empty() {
@@ -322,12 +343,18 @@ pub fn graphics_cards() -> Vec<Card> {
     graphics_cards_in(Path::new("/sys/bus/pci/devices"))
 }
 
-fn graphics_cards_in(root: &Path) -> Vec<Card> {
+/// The PCI devices that are display controllers: VGA (00), 3D (02) and other (80), as lspci names
+/// them. Their class is kept by the kernel.
+pub(crate) fn display_devices(root: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(root).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    dirs.retain(|d| read(&d.join("class")).is_some_and(|c| ["0x0300", "0x0302", "0x0380"].iter().any(|p| c.starts_with(p))));
     dirs.sort();
-    dirs.iter()
-        // display controllers: VGA (00), 3D (02) and other (80), as lspci names them
-        .filter(|d| read(&d.join("class")).is_some_and(|c| ["0x0300", "0x0302", "0x0380"].iter().any(|p| c.starts_with(p))))
+    dirs
+}
+
+fn graphics_cards_in(root: &Path) -> Vec<Card> {
+    display_devices(root)
+        .iter()
         .map(|d| {
             let id = |f: &str| read(&d.join(f)).map(|v| v.trim_start_matches("0x").to_lowercase()).unwrap_or_default();
             let (vendor, n) = (id("vendor"), pci_name(d));
@@ -345,8 +372,9 @@ fn pci_lookup(ids: &str, vendor: &str, device: &str) -> Option<String> {
 
 /// A laptop: by its case, or by a battery of its own (not a mouse's).
 pub fn laptop() -> bool {
-    let case = read(Path::new("/sys/class/dmi/id/chassis_type")).is_some_and(|t| matches!(t.as_str(), "8" | "9" | "10" | "11" | "14" | "30" | "31" | "32"));
-    case || fs::read_dir("/sys/class/power_supply").is_ok_and(|r| {
+    let root = crate::live::root();
+    let case = read(&root.join("sys/class/dmi/id/chassis_type")).is_some_and(|t| matches!(t.as_str(), "8" | "9" | "10" | "11" | "14" | "30" | "31" | "32"));
+    case || fs::read_dir(root.join("sys/class/power_supply")).is_ok_and(|r| {
         r.flatten().any(|e| read(&e.path().join("type")).as_deref() == Some("Battery") && read(&e.path().join("scope")).as_deref() != Some("Device"))
     })
 }
@@ -420,7 +448,7 @@ fn floating(label: &str) -> bool {
 
 /// Whether the device is powered down. The kernel keeps these states itself; asking for them wakes
 /// nothing.
-fn asleep_at(dev: &Path) -> bool {
+pub(crate) fn asleep_at(dev: &Path) -> bool {
     !matches!(read(&dev.join("power/runtime_status")).as_deref(), None | Some("active" | "unsupported"))
         || !matches!(read(&dev.join("power_state")).as_deref(), None | Some("D0" | "unknown"))
 }
@@ -465,9 +493,15 @@ pub fn free_to_read(dev: &Path) -> bool {
 
 /// Read a device once.
 pub fn sample(d: &Device) -> (State, Vec<Option<f64>>) {
+    let (state, values, _) = visit(d);
+    (state, values)
+}
+
+/// [`sample`], and a graphics card's load.
+fn visit(d: &Device) -> (State, Vec<Option<f64>>, Load) {
     let none = || vec![None; d.inputs.len()];
     if let Some(w) = d.avoided {
-        return (State::Avoided(w), none());
+        return (State::Avoided(w), none(), Load::default());
     }
     if d.smi {
         return sample_nvidia(d, laptop());
@@ -476,18 +510,23 @@ pub fn sample(d: &Device) -> (State, Vec<Option<f64>>) {
     for i in &d.inputs {
         // before every input: the device may fall asleep in between
         if asleep(&d.dir) {
-            return (State::Asleep, none());
+            return (State::Asleep, none(), Load::default());
         }
         let v = read(&d.dir.join(&i.file)).and_then(|s| s.parse::<f64>().ok());
         let v = v.map(|v| if i.kind == Kind::Temp { v / 1000.0 } else { v });
         out.push(v.filter(|v| believable(i.kind, d.group, *v)));
     }
-    (State::Ok, out)
+    let mut load = Load::default();
+    if d.driver == "amdgpu" {
+        let get = |f: &str| if asleep(&d.dir) { None } else { read(&d.dir.join("device").join(f)).and_then(|v| v.parse::<u64>().ok()) };
+        load = Load::checked(get("gpu_busy_percent").map(|p| p as f64), get("mem_info_vram_used"), get("mem_info_vram_total"));
+    }
+    (State::Ok, out, load)
 }
 
 /// NVIDIA's own driver publishes no hwmon: its tool is asked instead. The tool keeps the card
 /// awake (KDE bug 497024), so on a laptop only while the card drives a screen.
-const NVIDIA_ASK: &str = "temperature.gpu,temperature.memory,fan.speed";
+const NVIDIA_ASK: &str = "temperature.gpu,temperature.memory,fan.speed,utilization.gpu,memory.used,memory.total";
 
 /// The cards of NVIDIA's own driver, from what the kernel keeps about PCI devices.
 fn nvidia(pci: &Path) -> Vec<Device> {
@@ -522,22 +561,26 @@ fn nvidia_values(line: &str) -> Vec<Option<f64>> {
     line.trim().split(',').map(|v| v.trim().parse().ok()).collect()
 }
 
-fn sample_nvidia(d: &Device, laptop: bool) -> (State, Vec<Option<f64>>) {
+fn sample_nvidia(d: &Device, laptop: bool) -> (State, Vec<Option<f64>>, Load) {
     let none = vec![None; d.inputs.len()];
     if asleep_at(&d.dir) {
-        return (State::Asleep, none);
+        return (State::Asleep, none, Load::default());
     }
     if laptop && may_sleep(&d.dir) {
-        return (State::Avoided(Why::Battery), none);
+        return (State::Avoided(Why::Battery), none, Load::default());
     }
     let bus = d.dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let out = crate::system::output("nvidia-smi", &["-i", &bus, &format!("--query-gpu={NVIDIA_ASK}"), "--format=csv,noheader,nounits"], 5);
+    // a made-up card brings its answer along; a real one has no such file
+    let out = read(&d.dir.join("nvidia-smi")).or_else(|| crate::system::output("nvidia-smi", &["-i", &bus, &format!("--query-gpu={NVIDIA_ASK}"), "--format=csv,noheader,nounits"], 5));
     let mut v = out.as_deref().and_then(|o| o.lines().next()).map(nvidia_values).unwrap_or_default();
+    let more = |i: usize| v.get(d.inputs.len() + i).copied().flatten();
+    let mib = |i: usize| more(i).map(|m| (m * 1048576.0) as u64);
+    let load = Load::checked(more(0), mib(1), mib(2));
     v.resize(d.inputs.len(), None);
     for (v, i) in v.iter_mut().zip(&d.inputs) {
         *v = v.filter(|x| believable(i.kind, d.group, *x));
     }
-    (State::Ok, v)
+    (State::Ok, v, load)
 }
 
 pub fn heat(i: &Input, v: f64) -> Heat {
@@ -577,7 +620,7 @@ const FROZEN: Duration = Duration::from_secs(600);
 impl Slot {
     fn new(id: u64, d: Arc<Device>, found: bool) -> Slot {
         let n = d.inputs.len();
-        let now = Now { device: d, state: State::Waiting, values: vec![None; n], peak: vec![None; n], heat: vec![Heat::Normal; n], frozen: false };
+        let now = Now { device: d, state: State::Waiting, values: vec![None; n], peak: vec![None; n], heat: vec![Heat::Normal; n], frozen: false, load: Load::default() };
         Slot { id, now, found, asked: Some(Instant::now()), last: None, since: vec![[None; 2]; n], same: None }
     }
     fn stuck(&self) -> bool {
@@ -611,33 +654,38 @@ impl Slot {
 }
 
 #[derive(Default)]
-struct Shared {
+pub(crate) struct Shared {
     slots: Mutex<BTreeMap<PathBuf, Slot>>,
-    gate: Mutex<Gate>,
+    gate: Gate,
+}
+
+/// Holds the readers back while nobody looks (these, and the ones of [`crate::live`]).
+#[derive(Default)]
+pub(crate) struct Gate {
+    state: Mutex<Watched>,
     wake: Condvar,
 }
 
 #[derive(Default)]
-struct Gate {
+struct Watched {
     stop: bool,
     /// the pages that can be seen now; none = nothing is read
     eyes: usize,
 }
 
-impl Shared {
+impl Gate {
     /// Sleep for `d`, then for as long as nobody looks. None = time to stop; Some(true) = there was
     /// a break (nobody looked, or the computer slept).
-    fn pause(&self, d: Duration) -> Option<bool> {
+    pub(crate) fn pause(&self, d: Duration) -> Option<bool> {
         let (mono, wall) = (Instant::now(), SystemTime::now());
         if !self.wait(d) {
             return None;
         }
         let mut gap = false;
         {
-            let g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
             let g = self
                 .wake
-                .wait_while(g, |g| {
+                .wait_while(self.state(), |g| {
                     let idle = g.eyes == 0 && !g.stop;
                     gap |= idle;
                     idle
@@ -655,10 +703,24 @@ impl Shared {
         }
         Some(gap || slept)
     }
-    fn wait(&self, d: Duration) -> bool {
-        let g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
-        !self.wake.wait_timeout_while(g, d, |g| !g.stop).unwrap_or_else(|e| e.into_inner()).0.stop
+    fn state(&self) -> std::sync::MutexGuard<'_, Watched> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
+    fn wait(&self, d: Duration) -> bool {
+        !self.wake.wait_timeout_while(self.state(), d, |g| !g.stop).unwrap_or_else(|e| e.into_inner()).0.stop
+    }
+    pub(crate) fn look(&self, more: bool) {
+        let mut g = self.state();
+        g.eyes = if more { g.eyes + 1 } else { g.eyes.saturating_sub(1) };
+        self.wake.notify_all();
+    }
+    pub(crate) fn stop(&self) {
+        self.state().stop = true;
+        self.wake.notify_all();
+    }
+}
+
+impl Shared {
     fn slots(&self) -> std::sync::MutexGuard<'_, BTreeMap<PathBuf, Slot>> {
         self.slots.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -666,10 +728,30 @@ impl Shared {
     fn mine<T>(&self, dir: &Path, id: u64, f: impl FnOnce(&mut Slot) -> T) -> Option<T> {
         self.slots().get_mut(dir).filter(|s| s.id == id).map(f)
     }
-    fn look(&self, more: bool) {
-        let mut g = self.gate.lock().unwrap_or_else(|e| e.into_inner());
-        g.eyes = if more { g.eyes + 1 } else { g.eyes.saturating_sub(1) };
-        self.wake.notify_all();
+
+    fn pending(&self) -> bool {
+        let m = self.slots();
+        m.is_empty() || m.values().any(|s| s.now.state == State::Waiting && !s.stuck())
+    }
+
+    pub(crate) fn latest(&self) -> Vec<Now> {
+        let m = self.slots();
+        let mut v: Vec<Now> = m
+            .values()
+            .filter(|s| s.found || s.stuck())
+            .map(|s| {
+                let mut n = s.now.clone();
+                if s.stuck() {
+                    n.state = State::Stuck;
+                    n.values.iter_mut().for_each(|v| *v = None);
+                    n.heat.iter_mut().for_each(|h| *h = Heat::Normal);
+                    n.load = Load::default();
+                }
+                n
+            })
+            .collect();
+        v.sort_by(|a, b| (a.device.group, &a.device.driver, &a.device.dir).cmp(&(b.device.group, &b.device.driver, &b.device.dir)));
+        v
     }
 }
 
@@ -683,7 +765,7 @@ impl Reader {
         std::thread::spawn(move || {
             let mut id = 0;
             // devices come and go (a USB receiver, a driver loaded later, another place after sleep)
-            while s.pause(Duration::ZERO).is_some() {
+            while s.gate.pause(Duration::ZERO).is_some() {
                 let here = dirs(&root);
                 let cards = nvidia(&pci);
                 let mut m = s.slots();
@@ -699,7 +781,7 @@ impl Reader {
                     }
                 }
                 drop(m);
-                if !s.wait(Duration::from_secs(5)) {
+                if !s.gate.wait(Duration::from_secs(5)) {
                     return;
                 }
             }
@@ -708,10 +790,15 @@ impl Reader {
     }
 }
 
+impl Reader {
+    fn of(root: &Path) -> Reader {
+        Reader::new(root.join("sys/class/hwmon"), root.join("sys/bus/pci/devices"))
+    }
+}
+
 impl Drop for Reader {
     fn drop(&mut self) {
-        self.0.gate.lock().unwrap_or_else(|e| e.into_inner()).stop = true;
-        self.0.wake.notify_all();
+        self.0.gate.stop();
     }
 }
 
@@ -728,7 +815,7 @@ impl Monitor {
         let r = READER.get_or_init(|| match std::env::var_os("ANDALUS_HWMON") {
             // screenshots and tests: made-up devices
             Some(d) => Reader::new(d.into(), PathBuf::new()),
-            None => Reader::new("/sys/class/hwmon".into(), "/sys/bus/pci/devices".into()),
+            None => Reader::of(&crate::live::root()),
         });
         // "highest" counts from here
         for s in r.0.slots().values_mut() {
@@ -738,7 +825,7 @@ impl Monitor {
     }
 
     fn on(sh: Arc<Shared>, own: Option<Reader>) -> Monitor {
-        sh.look(true);
+        sh.gate.look(true);
         Monitor { sh, visible: std::cell::Cell::new(true), _own: own }
     }
 
@@ -748,37 +835,33 @@ impl Monitor {
         Monitor::on(r.0.clone(), Some(r))
     }
 
+    /// The devices of a made-up machine.
+    #[cfg(test)]
+    pub(crate) fn of(root: &Path) -> Monitor {
+        let r = Reader::of(root);
+        Monitor::on(r.0.clone(), Some(r))
+    }
+
+    /// The values without the eyes: for a thread that must not keep the readers going.
+    pub(crate) fn shared(&self) -> Arc<Shared> {
+        self.sh.clone()
+    }
+
     /// Whether somebody can see the values; while nobody can, nothing is read.
     pub fn set_visible(&self, visible: bool) {
         if self.visible.replace(visible) != visible {
-            self.sh.look(visible);
+            self.sh.gate.look(visible);
         }
     }
 
     /// Whether a device has not given its first answer yet (and is not given up on).
     pub fn pending(&self) -> bool {
-        let m = self.sh.slots();
-        m.is_empty() || m.values().any(|s| s.now.state == State::Waiting && !s.stuck())
+        self.sh.pending()
     }
 
     /// The latest values; never waits for a device.
     pub fn latest(&self) -> Vec<Now> {
-        let m = self.sh.slots();
-        let mut v: Vec<Now> = m
-            .values()
-            .filter(|s| s.found || s.stuck())
-            .map(|s| {
-                let mut n = s.now.clone();
-                if s.stuck() {
-                    n.state = State::Stuck;
-                    n.values.iter_mut().for_each(|v| *v = None);
-                    n.heat.iter_mut().for_each(|h| *h = Heat::Normal);
-                }
-                n
-            })
-            .collect();
-        v.sort_by(|a, b| (a.device.group, &a.device.driver, &a.device.dir).cmp(&(b.device.group, &b.device.driver, &b.device.dir)));
-        v
+        self.sh.latest()
     }
 }
 
@@ -791,7 +874,7 @@ impl Drop for Monitor {
 /// One device's thread.
 fn watch(sh: &Shared, dir: &Path, id: u64, card: Option<Device>) {
     // a disk just plugged in: its block device (does it spin?) comes a moment later
-    if read(&dir.join("name")).as_deref() == Some("drivetemp") && !dir.join("device/block").exists() && !sh.wait(Duration::from_secs(3)) {
+    if read(&dir.join("name")).as_deref() == Some("drivetemp") && !dir.join("device/block").exists() && !sh.gate.wait(Duration::from_secs(3)) {
         return;
     }
     let card = card.map(|mut c| {
@@ -824,9 +907,13 @@ fn watch(sh: &Shared, dir: &Path, id: u64, card: Option<Device>) {
         if sh.mine(dir, id, |s| s.asked = Some(began)).is_none() {
             return;
         }
-        let (state, values) = sample(&dev);
+        let (state, values, load) = visit(&dev);
         let took = began.elapsed();
-        if sh.mine(dir, id, |s| s.put(state, values, began, gap)).is_none() || dev.avoided.is_some() {
+        let put = |s: &mut Slot| {
+            s.put(state, values, began, gap);
+            s.now.load = load;
+        };
+        if sh.mine(dir, id, put).is_none() || dev.avoided.is_some() {
             return;
         }
         // a card that could sleep needs its rest; a slow device is asked less often: at most a
@@ -836,7 +923,7 @@ fn watch(sh: &Shared, dir: &Path, id: u64, card: Option<Device>) {
             Group::Gpu if state == State::Ok => rest(&hw).unwrap_or(dev.every).max(dev.every),
             _ => dev.every,
         };
-        match sh.pause(every.max(took * 20).min(Duration::from_secs(120))) {
+        match sh.gate.pause(every.max(took * 20).min(Duration::from_secs(120))) {
             Some(g) => gap = g,
             None => return,
         }
@@ -1023,6 +1110,28 @@ mod tests {
     }
 
     #[test]
+    fn a_cards_load_comes_with_its_temperature() {
+        let root = tree(
+            "load",
+            &[("hwmon0", &[("name", "amdgpu"), ("temp1_input", "40000"), ("device/gpu_busy_percent", "7"), ("device/mem_info_vram_used", "2321158144"), ("device/mem_info_vram_total", "17095983104")])],
+        );
+        let d = device(&root.join("hwmon0")).unwrap();
+        assert_eq!(visit(&d).2, Load { percent: Some(7.0), vram_used: Some(2321158144), vram_total: Some(17095983104) });
+        fs::create_dir_all(root.join("hwmon0/device/power")).unwrap();
+        fs::write(root.join("hwmon0/device/power/runtime_status"), "suspended").unwrap();
+        assert_eq!(visit(&d).2, Load::default(), "asleep: not asked");
+        fs::remove_dir_all(root).unwrap();
+        // NVIDIA's tool, in the same answer
+        let root = tree("nvload", &[("0000:01:00.0", &[("class", "0x030000"), ("nvidia-smi", "45, [N/A], 30, 12, 1024, 8192")])]);
+        std::os::unix::fs::symlink("../drivers/nvidia", root.join("0000:01:00.0/driver")).unwrap();
+        let (state, values, load) = sample_nvidia(&nvidia(&root)[0], false);
+        assert_eq!((state, values), (State::Ok, vec![Some(45.0), None, Some(30.0)]));
+        assert_eq!(load, Load { percent: Some(12.0), vram_used: Some(1 << 30), vram_total: Some(8 << 30) });
+        fs::remove_dir_all(root).unwrap();
+        assert_eq!(Load::checked(Some(255.0), Some(5), Some(0)), Load::default());
+    }
+
+    #[test]
     fn nvidia_answers() {
         assert_eq!(nvidia_values("45, [N/A], 30\n"), [Some(45.0), None, Some(30.0)]);
         // a laptop's card without a screen: the tool is not even started
@@ -1088,7 +1197,7 @@ mod tests {
         // more inputs: the old one must neither write into it nor go on reading
         let root = tree("swap", &[("hwmon0", &[("name", "hp"), ("fan1_input", "900")])]);
         let sh = Arc::new(Shared::default());
-        sh.look(true);
+        sh.gate.look(true);
         let dir = root.join("hwmon0");
         sh.slots().insert(dir.clone(), Slot::new(1, Arc::new(unknown(&dir)), false));
         assert!(sh.mine(&dir, 1, |_| ()).is_some());
@@ -1114,7 +1223,7 @@ mod tests {
         // (other tests may hang a reader of their own; ten visits must not add ten)
         assert!(threads() <= 3, "{} readers hang", threads());
         assert_eq!(r.0.slots().len(), 1);
-        assert_eq!(r.0.gate.lock().unwrap().eyes, 0);
+        assert_eq!(r.0.gate.state().eyes, 0);
         let _ = fs::OpenOptions::new().write(true).open(&pipe);
         drop(r);
         fs::remove_dir_all(root).unwrap();
