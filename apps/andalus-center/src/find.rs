@@ -244,6 +244,7 @@ pub fn open(st: &Rc<Studio>) {
         }
     };
     entry.connect_search_changed(catch_up.clone());
+    let catch = catch_up.clone();
     let go: Rc<dyn Fn(i32)> = {
         let (w, d, shown) = (Rc::downgrade(st), d.downgrade(), shown.clone());
         Rc::new(move |i| {
@@ -264,13 +265,17 @@ pub fn open(st: &Rc<Studio>) {
     });
     // the arrows move in the list while the typing goes on
     let keys = gtk::EventControllerKey::new();
-    let l = list.clone();
+    let (l, e) = (list.clone(), entry.downgrade());
     keys.connect_key_pressed(move |_, k, _, _| {
         let step = match k {
             gtk::gdk::Key::Down => 1,
             gtk::gdk::Key::Up => -1,
             _ => return glib::Propagation::Proceed,
         };
+        // the arrow is for the list of what is typed now
+        if let Some(e) = e.upgrade() {
+            catch(&e);
+        }
         let at = l.selected_row().map_or(0, |r| r.index());
         if let Some(r) = l.row_at_index((at + step).max(0)) {
             l.select_row(Some(&r));

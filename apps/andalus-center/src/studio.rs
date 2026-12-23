@@ -779,7 +779,8 @@ impl Studio {
     }
 
     /// The place the page being built was opened at, once. ANDALUS_CENTER_OPEN stands in for it
-    /// (screenshots, tests).
+    /// (screenshots, tests). To be asked for while the page is built, not from a later callback: by
+    /// then the place may be meant for the next page.
     pub fn take_at(&self) -> Option<String> {
         self.open_at.take().or_else(|| std::env::var("ANDALUS_CENTER_OPEN").ok())
     }

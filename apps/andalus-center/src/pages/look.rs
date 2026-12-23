@@ -35,6 +35,7 @@ pub fn center(st: &Rc<Studio>) -> gtk::Widget {
 
 fn build(st: &Rc<Studio>, center: bool) -> gtk::Widget {
     let (sc, body) = widgets::page(tr("look.title"), if center { tr("look.sub_c") } else { tr("look.sub") });
+    let at = if center { st.take_at() } else { None };
     st.fill_when_ready(&body, move |st, ctx, body| {
         if !ctx.sys.is_arch() {
             body.append(&widgets::notice(Level::Info, tr("look.unsupported"), tr("look.unsupported_d")));
@@ -53,7 +54,7 @@ fn build(st: &Rc<Studio>, center: bool) -> gtk::Widget {
                 return;
             }
             match r {
-                Ok(lc) => render(&st2, &ctx2, &body2, Rc::new(lc), center),
+                Ok(lc) => render(&st2, &ctx2, &body2, Rc::new(lc), center, at),
                 Err(e) => body2.append(&label(&trf("look.error", &[&e]), &["level-fail"])),
             }
         });
@@ -227,7 +228,7 @@ impl Page {
     }
 }
 
-fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, center: bool) {
+fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, center: bool, want: Option<String>) {
     let custom = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     custom.add_css_class("card");
     custom.add_css_class("callout");
@@ -274,7 +275,6 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, lc: Rc<LookCtx>, cent
     }
     let expand: Vec<String> = std::env::var("ANDALUS_CENTER_LOOK_EXPAND").unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
     // an option found in the search: its group is open and in view
-    let want = if center { st.take_at() } else { None };
     let mut found = None;
     for sec in &lc.look.sections {
         if sec.tool == "export-import" {

@@ -119,7 +119,8 @@ fn summary(ctx: &Ctx, b: &gtk::Box, rs: &RecState) {
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page_w(tr("ctw.title"), tr("tiles.tw_sub"), tiles::GRID_PAGE_WIDTH);
-    st.fill_when_ready(&body, |st, ctx, body| {
+    let at = st.take_at();
+    st.fill_when_ready(&body, move |st, ctx, body| {
         let all: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t)).collect();
         let rec: BTreeSet<String> = ctx.andalus_tweaks.iter().cloned().collect();
         // the groups that have tweaks, in tile order (unknown categories at the end)
@@ -274,7 +275,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         });
         // the page title sits above the tiles: open the grid first
         // opened at a group, or at the group of a tweak
-        let first = st.take_at().and_then(|w| ui.groups.iter().position(|(g, ids)| *g == w || ids.contains(&w)));
+        let first = at.and_then(|w| ui.groups.iter().position(|(g, ids)| *g == w || ids.contains(&w)));
         open(st, ctx, &ui, first);
         st.keep(ui);
     });

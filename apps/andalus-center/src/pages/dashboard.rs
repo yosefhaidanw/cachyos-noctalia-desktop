@@ -315,13 +315,15 @@ impl Board {
         let fails = v.iter().filter(|c| c.level == Some(Level::Fail)).count();
         // the same number as on the home page
         let n = v.iter().filter(|c| c.waits()).count();
+        // a check that could not be done is not "good"
+        let unsure = n == 0 && !pending && v.iter().any(|c| c.unsure);
         widgets::clear(&self.head_icon);
         let icon: gtk::Widget = if n == 0 && pending {
             let s = adw::Spinner::new();
             s.set_size_request(28, 28);
             s.upcast()
         } else {
-            let i = widgets::level_icon(if fails > 0 { Level::Fail } else if n > 0 { Level::Warn } else { Level::Ok });
+            let i = widgets::level_icon(if fails > 0 { Level::Fail } else if n > 0 { Level::Warn } else if unsure { Level::Info } else { Level::Ok });
             i.set_pixel_size(28);
             i.upcast()
         };
@@ -330,11 +332,13 @@ impl Board {
             trn("dash6.attention", n, &[])
         } else if pending {
             tr("dash6.checking").to_string()
+        } else if unsure {
+            tr("home.unsure").to_string()
         } else {
             tr("dash6.all_good").to_string()
         });
         let at = self.checked_at.borrow().clone();
-        let sub = if pending { if n > 0 { tr("dash6.checking").to_string() } else { String::new() } } else if at.is_empty() { String::new() } else { trf("dash6.checked_at", &[&ltr(&at)]) };
+        let sub = if unsure { tr("home.unsure_d").to_string() } else if pending { if n > 0 { tr("dash6.checking").to_string() } else { String::new() } } else if at.is_empty() { String::new() } else { trf("dash6.checked_at", &[&ltr(&at)]) };
         self.head_sub.set_text(&sub);
         self.head_sub.set_visible(!sub.is_empty());
         self.list.remove_all();

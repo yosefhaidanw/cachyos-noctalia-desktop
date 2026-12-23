@@ -491,7 +491,7 @@ fn header_tools(ui_search: &gtk::SearchEntry) -> gtk::Box {
     bar
 }
 
-fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<Ui> {
+fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode, at: Option<String>) -> Rc<Ui> {
     let search = gtk::SearchEntry::new();
     body.append(&header_tools(&search));
     *st.search.borrow_mut() = Some(search.clone());
@@ -636,7 +636,7 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
         }
     });
     // screenshots and tests: ANDALUS_CENTER_OPEN=<category id> opens that category
-    if let Some(want) = st.take_at() {
+    if let Some(want) = at {
         let gi = ctx.cat.groups().iter().position(|(c, _)| c.map_or("other", |c| c.id.as_str()) == want);
         if gi.is_some() {
             ui.open.set(gi);
@@ -705,7 +705,8 @@ impl Drop for Ui {
 
 pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page_w(tr("apps.title"), tr("apps.sub"), crate::tiles::GRID_PAGE_WIDTH);
-    st.fill_when_ready(&body, |st, ctx, body| {
+    let at = st.take_at();
+    st.fill_when_ready(&body, move |st, ctx, body| {
         // the Andalus choice, then the other presets
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 24);
         let ui_cell: Rc<RefCell<Option<std::rc::Weak<Ui>>>> = Rc::new(RefCell::new(None));
@@ -736,7 +737,7 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
         pbox.set_line_spacing(8);
         pg.append(&pbox);
         body.append(&pg);
-        let ui = build_ui(st, ctx, &holder, Mode::Wizard);
+        let ui = build_ui(st, ctx, &holder, Mode::Wizard, at);
         *ui_cell.borrow_mut() = Some(Rc::downgrade(&ui));
         // the card follows the hand-picked selection too
         let c2 = Rc::downgrade(&card);
@@ -784,8 +785,9 @@ pub fn wizard(st: &Rc<Studio>) -> gtk::Widget {
 
 pub fn center(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page_w(tr("capps.title"), tr("capps.sub"), crate::tiles::GRID_PAGE_WIDTH);
-    st.fill_when_ready(&body, |st, ctx, body| {
-        let ui = build_ui(st, ctx, body, Mode::Center);
+    let at = st.take_at();
+    st.fill_when_ready(&body, move |st, ctx, body| {
+        let ui = build_ui(st, ctx, body, Mode::Center, at);
         let w = Rc::downgrade(st);
         let c = ctx.clone();
         let u = Rc::downgrade(&ui);

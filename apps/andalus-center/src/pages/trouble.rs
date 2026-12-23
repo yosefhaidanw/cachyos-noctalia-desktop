@@ -148,6 +148,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let (sc, body) = widgets::page_w(tr("ts.title"), tr("ts.sub"), tiles::GRID_PAGE_WIDTH);
     let spin = widgets::spinner_box(tr("common.looking"));
     body.append(&spin);
+    let at = st.take_at();
     let (st2, body2) = (st.clone(), body.clone());
     st.spawn(async move {
         let r = engine::bg(|| Manifest::load().map(|m| {
@@ -163,12 +164,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 return;
             }
         };
-        fill(&st2, &body2, Rc::new(m), fits, tt_fits);
+        fill(&st2, &body2, Rc::new(m), (fits, tt_fits), at);
     });
     sc.upcast()
 }
 
-fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>, tt_fits: BTreeSet<&'static str>) {
+fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec<bool>, BTreeSet<&'static str>), at: Option<String>) {
     let mut groups: Vec<(String, Vec<usize>)> = vec![];
     for g in &m.group {
         let ids: Vec<usize> = m.tool.iter().enumerate().filter(|(i, t)| t.group == g.id && fits[*i]).map(|(i, _)| i).collect();
@@ -273,7 +274,6 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, fits: Vec<bool>, tt_f
     // screenshots and tests: ANDALUS_CENTER_OPEN=<area> opens it, ANDALUS_CENTER_TS_RUN=<tools|all>
     // runs those checks, ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then asks that fix's question
     // (an area, or a tool: its area opens and the tool's check runs)
-    let at = st.take_at();
     let first = at.as_ref().and_then(|w| ui.groups.iter().position(|(g, ids)| g == w || ids.iter().any(|i| ui.m.tool[*i].id == *w)));
     open(st, &ui, first);
     if let Some(w) = at.filter(|w| ui.m.tool(w).is_some()) {
