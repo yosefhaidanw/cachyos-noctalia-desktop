@@ -761,7 +761,7 @@ read -r _"#;
     }
 }
 
-fn open_snapshots(st: &Rc<Studio>) {
+pub fn open_snapshots(st: &Rc<Studio>) {
     let Some(app) = gio::DesktopAppInfo::new(SNAPSHOT_APP) else { return };
     if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
         st.toast(&e.to_string());
