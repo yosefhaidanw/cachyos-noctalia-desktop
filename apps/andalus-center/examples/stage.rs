@@ -1,7 +1,7 @@
 //! Pictures and timings of the stage alone (development only, not part of the product):
 //! `cargo run --example stage -- out_dir "name;shape=laptop;gpu=1;fans=2;pal=rose;theme=light;w=880;h=900" …`
 //! Run it on a private bus and a virtual compositor. Keys: shape gpu gpufans fans pal theme light lang
-//! w h inset reserve hover focus marks tags(design|long|hot|none) tab(times) bench.
+//! w h inset reserve hover focus marks tags(design|long|hot|none) tab(times) enter picture bench. The job `sweep` checks the labels at many sizes, `cards` draws six small pictures.
 #![allow(dead_code)]
 #[path = "../src/i18n.rs"]
 mod i18n;
@@ -80,6 +80,72 @@ fn tags(j: &Job, b: Build) -> Vec<Tag> {
     l
 }
 
+/// Every machine at many sizes, in both languages: nothing may overlap, leave the stage or lie on the machine.
+fn sweep() {
+    use stage::{labels, list::Machine};
+    let w = gtk::Label::new(None);
+    let (mut all, mut bad) = (0, HashMap::<&str, (u32, String)>::new());
+    for (ar, shape, n) in [true, false].into_iter().flat_map(|a| Shape::ALL.into_iter().flat_map(move |s| (0..8u8).map(move |n| (a, s, n)))) {
+        i18n::set_arabic(ar);
+        let b = Build { shape, gpu: n & 1 > 0, gpu_fans: 3, case_fans: (n >> 1) & 3 };
+        let m = Machine::new(b, false);
+        for kind in ["design", "long", "hot"] {
+            let list = tags(&Job::from([("tags".to_string(), kind.to_string())]), b);
+            for (x, y) in (0..18).flat_map(|x| (0..6).map(move |y| (x, y))) {
+                let room = labels::Room { w: 340.0 + 36.0 * (x * x) as f64 / 4.0 + 20.0 * x as f64, h: 600.0 + 150.0 * y as f64, top: 52.0, bottom: if x < 9 { 76.0 } else { 102.0 } };
+                let sc = labels::arrange(&m, room, &list, ar, &|s| w.create_pango_layout(Some(s)));
+                let body = labels::outline(&m, &sc.place);
+                let mut fail = |k: &'static str| bad.entry(k).or_insert((0, format!("{shape:?} {b:?} {kind} ar={ar} {}x{}", room.w, room.h))).0 += 1;
+                all += 1;
+                // left, top, right, bottom of the ink of each label
+                let boxes: Vec<Vec<[f64; 4]>> = sc.labels.iter().map(|l| l.texts.iter().map(|t| {
+                    let (r, p) = (t.layout.extents().1, gtk::pango::SCALE as f64);
+                    let (x, y) = (t.x + r.x() as f64 / p, t.y + r.y() as f64 / p);
+                    [x, y, x + r.width() as f64 / p, y + r.height() as f64 / p]
+                }).chain(l.bar.map(|(x, y, w, _)| [x, y, x + w, y + 4.0])).collect()).collect();
+                for (i, a) in boxes.iter().enumerate() {
+                    for r in a {
+                        if r[0] < 4.0 || r[2] > room.w - 4.0 { fail("leaves the stage at a side"); }
+                        if r[1] < 52.0 || r[3] > room.h - room.bottom + 1.0 { fail("leaves the stage above or below"); }
+                        if boxes[..i].iter().flatten().any(|o| r[0] < o[2] && o[0] < r[2] && r[1] + 3.0 < o[3] && o[1] + 3.0 < r[3]) { fail("two labels overlap"); }
+                        if labels::reach(&body, r[1] + 3.0, r[3] - 3.0).is_some_and(|(a, b)| r[2] > a + 2.0 && r[0] < b - 2.0) { fail("lies on the machine"); }
+                    }
+                }
+                if sc.labels.iter().any(|l| l.texts[1].layout.is_ellipsized()) { fail("a value is cut"); }
+                if sc.labels.iter().any(|l| l.texts[0].layout.is_ellipsized()) { fail("a name is cut"); }
+            }
+        }
+    }
+    println!("sweep: {all} scenes");
+    for (k, (n, first)) in bad {
+        println!("  {k}: {n}, first {first}");
+    }
+}
+
+/// The six cards of the settings at once.
+async fn cards(app: &adw::Application, out: &str) {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let all: Vec<Stage> = theme::Palette::ALL.iter().map(|p| {
+        let s = Stage::new();
+        s.set_picture(true);
+        s.set_build(Build { shape: Shape::Laptop, gpu: true, gpu_fans: 0, case_fans: 2 });
+        s.set_look(*p, true);
+        s.set_size_request(190, 196);
+        line.append(&s);
+        s
+    }).collect();
+    let win = gtk::Window::builder().application(app).decorated(false).child(&line).build();
+    let t = Instant::now();
+    win.present();
+    while all.iter().any(|s| s.width() == 0 || s.is_drawing()) {
+        frames(2).await;
+    }
+    println!("six cards: {:?} from opening the window", t.elapsed());
+    frames(300).await;
+    save(win.upcast_ref(), &format!("{out}/cards.png"));
+    win.destroy();
+}
+
 fn save(w: &gtk::Widget, path: &str) -> Duration {
     let snap = gtk::Snapshot::new();
     let t = Instant::now();
@@ -138,6 +204,10 @@ async fn run(app: &adw::Application, out: &str, job: &str) {
     for _ in 0..num("tab", 0) {
         win.set_focus_visible(true);
         win.child_focus(gtk::DirectionType::TabForward);
+        if let Some(f) = gtk::prelude::GtkWindowExt::focus(&win).filter(|_| j.contains_key("enter")) {
+            print!("{} {:?} ", f.type_(), f.accessible_role());
+            f.activate(); // what Enter and Space do
+        }
     }
     frames(420).await;
     save(win.upcast_ref(), &format!("{out}/{name}.png"));
@@ -182,6 +252,14 @@ fn main() -> glib::ExitCode {
             let mut args = std::env::args().skip(1);
             let out = args.next().expect("a folder for the pictures");
             for job in args {
+                if job == "sweep" {
+                    sweep();
+                    continue;
+                }
+                if job == "cards" {
+                    cards(&app, &out).await;
+                    continue;
+                }
                 run(&app, &out, &job).await;
             }
             app.quit();

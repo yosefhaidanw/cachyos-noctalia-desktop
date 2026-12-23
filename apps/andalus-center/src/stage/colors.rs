@@ -52,3 +52,20 @@ impl Colors {
         self.faces[flat as usize + 2 * mirror as usize].get(name).copied().unwrap_or_else(|| self.scene(name))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_set_has_its_own_colours() {
+        for dark in [true, false] {
+            for lit in [true, false] {
+                let all: Vec<_> = Palette::ALL.iter().map(|p| Colors::new(*p, dark, lit).scene("acc")).collect();
+                for (i, a) in all.iter().enumerate() {
+                    assert!(!all[..i].contains(a), "set {i}");
+                }
+            }
+        }
+    }
+}
