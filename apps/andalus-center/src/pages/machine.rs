@@ -232,7 +232,7 @@ fn tags(v: &Values, b: &Build) -> Vec<Tag> {
             Part::Disk => {
                 if let Some(d) = v.system_disk() {
                     let s = d.spaces.first();
-                    t.sub = [s.map(|s| trf("mach.of", &[&space(s.size)])), d.model.as_deref().map(ltr)].into_iter().flatten().collect();
+                    t.sub = [d.model.as_deref().map(ltr), s.map(|s| trf("mach.of", &[&space(s.size)]))].into_iter().flatten().collect();
                     t.bar = s.map(|s| s.used as f64 / s.size.max(1) as f64);
                 }
             }
@@ -390,10 +390,14 @@ fn picture(p: Palette, b: Build, ground: &str) -> gtk::Widget {
     let s = Stage::new();
     s.set_build(b);
     s.set_look(p, adw::StyleManager::default().is_dark());
-    let w = s.upcast_ref::<gtk::Widget>().clone();
-    w.set_can_target(false);
-    w.set_can_focus(false);
-    w.set_size_request(-1, 190);
+    s.set_can_target(false);
+    s.set_can_focus(false);
+    // the drawing takes the size of the card, never the other way round
+    let size = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    size.set_size_request(180, 180);
+    let w = gtk::Overlay::new();
+    w.set_child(Some(&size));
+    w.add_overlay(&s);
     w.add_css_class(ground);
     w.set_accessible_role(gtk::AccessibleRole::Presentation);
     // light and dark change while the settings are open
@@ -404,7 +408,7 @@ fn picture(p: Palette, b: Build, ground: &str) -> gtk::Widget {
             adw::StyleManager::default().disconnect(id);
         }
     });
-    w
+    w.upcast()
 }
 
 pub fn palette_picture(p: Palette) -> gtk::Widget {
