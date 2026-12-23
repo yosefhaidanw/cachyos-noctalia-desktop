@@ -1482,7 +1482,8 @@ mod tests {
         ];
         let t = Tree::new().file("sys/class/dmi/id/chassis_type", "3").pci("0000:03:00.0", &card);
         let l = Live::of(t.path());
-        let v = wait(&l, |v| v.gpus.first().is_some_and(|g| g.temp.is_some()));
+        // (the history may start one look after the first value)
+        let v = wait(&l, |v| v.gpus.first().is_some_and(|g| g.temp.is_some() && !g.history.is_empty()));
         let g = v.main_gpu().unwrap();
         assert_eq!((g.separate, g.state, g.load), (Some(true), State::Ok, Some(3.0)));
         assert_eq!((g.vram_used, g.vram_total), (Some(2321158144), Some(17095983104)));
