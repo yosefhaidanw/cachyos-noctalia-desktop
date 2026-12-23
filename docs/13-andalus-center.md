@@ -210,7 +210,7 @@ only: the app changes no voltage, clock or fan; the power mode is the desktop's 
 
 A profile is one small TOML file: the catalog apps, the default app for each job and the
 settings already applied. Copy it to another PC (USB stick, cloud, LocalSend) and open it there
-under Profiles → Import a profile. The window menu can start the setup wizard again.
+under Profiles → Import a profile. Settings → About starts the setup wizard again.
 
 ### Desktop look
 
