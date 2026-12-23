@@ -141,10 +141,11 @@ button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0
 .find-button:hover { background: color-mix(in srgb, var(--well) 88%, transparent); color: var(--ink); }
 .find-key { color: var(--ink-2); font-size: .8rem; font-weight: 500; }
 /* (their size stands in studio.rs: it does not follow the scale) */
-.win-button { min-width: 0; min-height: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--ink-2); }
-.win-button:hover { background-color: var(--subtle); color: var(--ink); }
+.win-button { min-width: 0; min-height: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--ink); }
+.win-button:hover { background-color: var(--subtle); }
 .win-button.close:hover { background-color: var(--error-color); color: var(--floor); }
-.topbar menubutton > button { min-height: 2.1rem; min-width: 2.1rem; padding: 0; border-radius: .4rem; }
+/* (beside the window's buttons: their size, see top_bar) */
+.topbar menubutton > button { min-height: 0; min-width: 0; padding: 0; border-radius: .4rem; }
 
 /* ---------- rail ---------- */
 rail { background: linear-gradient(to right, var(--in2), transparent .5rem), var(--rail); }

@@ -1,6 +1,6 @@
 [package]
 name = "andalus-core"
-version = "0.9.3"
+version = "0.9.4"
 edition = "2021"
 description = "Andalus Center core: catalog, profiles, tweaks, read-only system probe, plans"
 license = "MIT"

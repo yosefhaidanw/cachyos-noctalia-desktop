@@ -589,18 +589,22 @@ impl Studio {
         logo.set_tooltip_text(Some(crate::i18n::own_name()));
         let end = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         end.set_direction(gtk::TextDirection::Ltr);
+        // the same three buttons in the same order under every desktop theme; one size and one place in
+        // the corner whatever the size of the window, as in every other app. (The rail is 86 pixels at
+        // its narrowest: three buttons and the same air on both sides)
+        const SIDE: i32 = 28;
+        const TOP: i32 = 6;
         if wizard {
             let m = self.menu();
-            m.set_valign(gtk::Align::Center);
+            m.set_valign(gtk::Align::Start);
+            m.set_margin_top(TOP);
+            m.set_size_request(SIDE, SIDE);
             m.set_margin_end(8);
             end.append(&m);
         }
-        // the same three buttons in the same order under every desktop theme, and of one size whatever
-        // the size of the window: they are the desktop's, not the page's
-        const SIDE: i32 = 28;
-        end.set_margin_end(6);
+        end.set_margin_end(1);
         for (icon, action, name) in [("win-min", "window.minimize", tr("win.minimize")), ("win-max", "window.toggle-maximized", tr("win.maximize")), ("win-close", "window.close", tr("common.close"))] {
-            let b = gtk::Button::builder().child(&crate::glyph::Glyph::fixed(icon, 24)).action_name(action).valign(gtk::Align::Center).focus_on_click(false).width_request(SIDE).height_request(SIDE).build();
+            let b = gtk::Button::builder().child(&crate::glyph::Glyph::fixed(icon, 24)).action_name(action).valign(gtk::Align::Start).margin_top(TOP).focus_on_click(false).width_request(SIDE).height_request(SIDE).build();
             b.add_css_class("win-button");
             b.update_property(&[gtk::accessible::Property::Label(name)]);
             if action == "window.close" {
