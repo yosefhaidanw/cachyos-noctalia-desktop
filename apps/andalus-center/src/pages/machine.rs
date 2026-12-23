@@ -386,6 +386,7 @@ fn picture(p: Palette, b: Build, ground: &str) -> gtk::Widget {
     let s = Stage::new();
     s.set_build(b);
     s.set_look(p, adw::StyleManager::default().is_dark());
+    s.set_picture(true);
     s.set_can_target(false);
     s.set_can_focus(false);
     // the drawing takes the size of the card, never the other way round
