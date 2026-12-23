@@ -1,5 +1,7 @@
 //! Strings of the redesigned window: rail, search, home, parts, settings. Same format as strings.rs
 //! (key, English, Arabic).
+use super::plural::Plural;
+
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.home", "Home", "الرئيسية"),
     ("page.perf", "Performance", "الأداء"),
@@ -19,6 +21,25 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("find.app_here", "App, installed", "تطبيق مثبّت"),
     ("keys.find", "Find anything", "البحث عن أي شيء"),
     ("keys.up", "Back", "رجوع"),
+    // power modes
+    ("mode.title", "Power mode", "وضع الجهاز"),
+    ("mode.quiet", "Quiet", "هادئ"),
+    ("mode.balanced", "Balanced", "متوازن"),
+    ("mode.fast", "Performance", "أداء"),
+    ("mode.held", "An app has asked for this mode for now", "طلب أحد التطبيقات هذا الوضع مؤقتًا"),
+    ("mode.failed", "The mode could not be changed", "تعذّر تغيير الوضع"),
+    // home
+    ("home.checking", "Looking at your PC…", "نفحص حاسوبك…"),
+    ("home.fine", "Everything is fine", "كل شيء على ما يرام"),
+    ("home.fine_d", "Nothing is waiting for you.", "لا شيء ينتظرك."),
+    ("home.checked", "Checked at {}.", "فحصنا الساعة {}."),
+    ("home.all", "All checks", "كل الفحوص"),
+    ("home.last", "Last change, {}", "آخر تغيير، {}"),
+    ("home.undo", "Undo", "تراجع"),
+    ("home.not_mine", "Not the shape of my PC?", "هذا ليس شكل جهازي؟"),
+    ("home.unknown", "Unknown shape: choose yours", "لم نعرف شكل جهازك، اختره"),
+    ("home.heat_ok", "Temperatures are normal", "الحرارة طبيعية"),
+    ("page.status", "Status of this PC", "حالة هذا الحاسوب"),
     // games
     ("games.title", "Games", "الألعاب"),
     ("games.sub", "What helps games start and run well", "ما يساعد الألعاب على العمل والتشغيل بسلاسة"),
@@ -33,4 +54,50 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("set.shape", "Shape of my PC", "شكل الجهاز"),
     ("set.safety", "Safety and undo", "الأمان والتراجع"),
     ("set.about", "About", "عن البرنامج"),
+    ("set.version", "Version {}", "الإصدار {}"),
+    ("set.licence", "Licence", "الرخصة"),
+    ("set.setup_d", "Go through the first setup once more", "المرور على خطوات الإعداد الأول مرة أخرى"),
+    ("set.colors_d", "The colours of heat and warnings mean the same in every set.", "ألوان الحرارة والتحذير تبقى بالمعنى نفسه في كل مجموعة."),
+    ("set.lamp", "Light on the machine", "الضوء على الجهاز"),
+    ("set.lamp_d", "Turn it off for a plain background", "أطفئه لتبقى الخلفية مستوية"),
+    ("set.language_d", "The window changes at once.", "تتغير النافذة مباشرة."),
+    ("set.shape_d", "The drawing on the home page. It changes nothing on the PC.", "الرسم الذي يظهر في الرئيسية. لا يغيّر شيئًا في الجهاز."),
+    ("pal.glass", "Cold glass", "زجاج بارد"),
+    ("pal.sand", "Sand and indigo", "رمل ونيلي"),
+    ("pal.mute", "The quiet one", "الصامت"),
+    ("pal.rose", "Pomegranate", "رمّان"),
+    ("pal.olive", "Night olive", "زيتون الليل"),
+    ("pal.copper", "Copper and ink", "نحاس وحبر"),
+    ("shape.auto", "Find it by itself", "التعرّف تلقائيًا"),
+    ("shape.auto_d", "Found: {}", "وجدنا: {}"),
+    ("shape.tower", "Desktop PC", "حاسوب مكتبي"),
+    ("shape.laptop", "Laptop", "حاسوب محمول"),
+    ("shape.mini", "Mini PC", "حاسوب صغير"),
+    ("shape.handheld", "Handheld", "جهاز ألعاب محمول"),
+    ("shape.aio", "All-in-one", "حاسوب داخل الشاشة"),
+    ("shape.neutral", "Parts only", "الأجزاء فقط"),
+    ("safe.sub", "What the app does so that nothing goes wrong", "ما يفعله البرنامج كي لا يسوء شيء"),
+    ("safe.review", "You see every change first", "ترى كل تغيير قبل تطبيقه"),
+    ("safe.review_d", "The review lists what will be done. Nothing starts before you agree.", "تعرض المراجعة ما سيحدث، ولا يبدأ شيء قبل موافقتك."),
+    ("safe.undo", "Changes are written down and can be undone", "التغييرات مسجّلة ويمكن التراجع عنها"),
+    ("safe.undo_d", "What cannot be undone, such as removed programs' data, is said beforehand.", "وما لا يمكن التراجع عنه، كبيانات البرامج المحذوفة، نقوله لك قبلها."),
+    ("safe.root", "The system asks for your password", "النظام هو من يطلب كلمة مرورك"),
+    ("safe.root_d", "The app never sees or keeps it.", "لا يراها البرنامج ولا يحفظها."),
+    ("safe.never", "Never: voltage, overclocking, BIOS settings", "لا نلمس: الجهد وكسر السرعة وإعدادات اللوحة الأم"),
+    ("safe.never_d", "Nothing here can push the hardware past what its maker set.", "لا شيء هنا يدفع العتاد إلى أبعد مما حدده صانعه."),
+    ("safe.history_d", "Every change, with Undo", "كل التغييرات، مع التراجع"),
+];
+
+pub const PLURALS: &[Plural] = &[
+    (
+        "home.waiting",
+        ["Your PC is fine,\none thing needs you", "Your PC is fine,\n{n} things need you"],
+        ["حاسوبك بخير", "حاسوبك بخير،\nوأمر واحد ينتظرك", "حاسوبك بخير،\nوأمران ينتظرانك", "حاسوبك بخير،\nو{n} أمور تنتظرك", "حاسوبك بخير،\nو{n} أمرًا ينتظرك", "حاسوبك بخير،\nو{n} أمر ينتظرك"],
+    ),
+    ("home.changes", ["1 thing was changed", "{n} things were changed"], ["لا تغيير", "تغيّر شيء واحد", "تغيّر شيئان", "تغيّرت {n} أشياء", "تغيّر {n} شيئًا", "تغيّر {n} شيء"]),
+    (
+        "home.attention",
+        ["One thing needs you soon", "{n} things need you"],
+        ["لا شيء ينتظرك", "أمر واحد يحتاجك قريبًا", "أمران يحتاجانك", "{n} أمور تحتاجك", "{n} أمرًا يحتاجك", "{n} أمر يحتاجك"],
+    ),
 ];

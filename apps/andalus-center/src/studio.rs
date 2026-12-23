@@ -124,6 +124,8 @@ pub struct Studio {
     from: RefCell<String>,
     /// how many things wait for the user on the home page (the rail's number)
     needs: Cell<usize>,
+    /// the PC's power modes
+    pub power: Rc<crate::power::Power>,
     /// the breakpoint for narrow windows is in place
     narrow: Cell<bool>,
 }
@@ -178,6 +180,7 @@ impl Studio {
             auto_done: Cell::new(false),
             from: RefCell::new("perf".into()),
             needs: Cell::new(0),
+            power: crate::power::Power::new(),
             narrow: Cell::new(false),
         });
         st.install_actions();
@@ -706,9 +709,9 @@ impl Studio {
                 let from = self.center_return.borrow();
                 r.select(if is_center(page) { page } else { &from });
             }
-            sh.up.set_visible(!wizard && matches!(page, "sensors" | "eac" | "launch"));
+            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "launch"));
             // the ground: dark behind the machine, calm behind everything else
-            if !wizard && (matches!(page, "dashboard" | "perf") || page.starts_with("part-")) {
+            if !wizard && crate::pages::machine::is_stage(page) {
                 sh.root.add_css_class("with-stage");
                 sh.content.set_margin_top(0);
             } else {
@@ -1097,6 +1100,7 @@ pub fn page_title(p: &str) -> &'static str {
         "launch" => tr("page.launch"),
         "sensors" => tr("page.sensors"),
         "perf" => tr("page.perf"),
+        "status" => tr("page.status"),
         "games" => tr("page.games"),
         "settings" => tr("page.settings"),
         _ => "",

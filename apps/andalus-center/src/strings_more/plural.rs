@@ -107,7 +107,7 @@ pub const PLURALS: &[Plural] = &[
 
 /// Every counted text: this table and the ones kept with their pages.
 pub fn all() -> impl Iterator<Item = &'static Plural> {
-    PLURALS.iter().chain(super::dash6::PLURALS).chain(super::ttests::PLURALS)
+    PLURALS.iter().chain(super::dash6::PLURALS).chain(super::ttests::PLURALS).chain(super::redesign::PLURALS)
 }
 
 /// Which of the six Arabic forms `n` takes (CLDR plural rules for Arabic).

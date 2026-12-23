@@ -16,11 +16,14 @@ pub mod eac;
 pub mod eac_run;
 pub mod games;
 pub mod gaming;
+pub mod home;
 pub mod launch;
+pub mod machine;
 pub mod look;
 pub mod preflight;
 pub mod review;
 pub mod sensors;
+pub mod settings;
 pub mod system;
 pub mod trouble;
 pub mod ttests;
@@ -41,7 +44,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "review" => review::build(st),
         "apply" => crate::apply_view::page(st),
         "done" => done::build(st),
-        "dashboard" => dashboard::build(st),
+        "status" => dashboard::build(st),
         "center-apps" => apps::center(st),
         "tweaks" => tweaks::build(st),
         "center-look" => look::center(st),
@@ -52,6 +55,8 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "launch" => launch::build(st),
         "sensors" => sensors::build(st),
         "games" => games::build(st),
+        "settings" => settings::build(st),
+        p if machine::is_stage(p) => machine::build(st, p),
         _ => welcome::build(st),
     }
 }

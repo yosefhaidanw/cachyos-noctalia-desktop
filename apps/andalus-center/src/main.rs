@@ -4,7 +4,7 @@
 //!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system look desktop review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
-//!                                          troubleshoot launch sensors perf games settings
+//!                                          troubleshoot launch sensors perf games settings status
 //!                                          part-cpu part-gpu part-ram part-disk part-fans part-battery
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
@@ -39,6 +39,7 @@
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 mod apply_view;
 mod changes;
+mod chart;
 mod choices;
 mod column;
 mod config;
@@ -49,6 +50,7 @@ mod i18n;
 mod lookdata;
 mod mem;
 mod pages;
+mod power;
 mod preview;
 mod rail;
 mod render;
@@ -76,7 +78,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac", "troubleshoot", "launch", "sensors", "perf", "games", "settings", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac", "troubleshoot", "launch", "sensors", "perf", "games", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {

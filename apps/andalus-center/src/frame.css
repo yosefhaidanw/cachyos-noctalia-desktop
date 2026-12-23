@@ -123,3 +123,69 @@ statuspage image.icon { color: var(--acc); opacity: .7; }
 
 entry, .cat-search { border-radius: 21px; min-height: 40px; padding: 0 14px; background-color: var(--well); }
 entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
+
+/* ---------- home and parts: the column beside the machine ---------- */
+.side { padding: 18px 14px 18px 26px; }
+.side:dir(rtl) { padding: 18px 26px 18px 14px; }
+.home-title { font-size: 32pt; font-weight: 600; line-height: 1.32; margin-bottom: 6px; }
+:dir(rtl) .home-title { font-size: 33pt; }
+.small .home-title { font-size: 22pt; }
+.home-sub { color: var(--ink-2); font-size: 12pt; margin-bottom: 12px; }
+.need { padding: 19px 0; border-top: 1px solid var(--hairline); }
+.need:first-child { border-top: none; }
+.small .need { padding: 12px 0; }
+.need-title { font-weight: 600; font-size: 12.25pt; }
+.need-sub { color: var(--ink-2); font-size: 10.5pt; }
+.mark { min-width: 24px; min-height: 24px; border-radius: 7px; background-color: var(--need); color: var(--need-ink); transform: rotate(45deg); margin: 3px 3px 0 3px; }
+.mark-n { transform: rotate(-45deg); font-weight: 700; font-size: 10.5pt; }
+.fine { padding: 13px 0; border-top: 1px solid var(--hairline); font-size: 11.75pt; }
+.fine:first-child { border-top: none; }
+.fine > glyph { color: var(--acc); margin-top: 3px; }
+.more-link { color: var(--acc); font-weight: 600; padding: 0 10px; margin: 8px -10px 0 -10px; min-height: 40px; border-radius: 20px; }
+.last { border-top: 1px solid var(--hairline); padding: 14px 0 6px 0; margin-top: 16px; }
+
+/* the mode switch */
+.modes { padding: 5px; border-radius: 30px; background-color: var(--well); box-shadow: inset 0 0 0 1px var(--hairline); }
+.mode { min-height: 48px; padding: 0 22px; border-radius: 24px; background: none; box-shadow: none; color: var(--ink-2); font-size: 11.75pt; font-weight: 400; }
+.mode:hover { color: var(--ink); background-color: var(--subtle); }
+.mode:checked { background-color: var(--acc); color: var(--acc-ink); font-weight: 600; }
+.mode:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 2px; }
+.mode-bar { background-color: currentColor; border-radius: 1.5px; }
+.mode-bar.off { opacity: .3; }
+.modes.slim .mode { min-height: 36px; padding: 0 16px; border-radius: 18px; font-size: 10.75pt; }
+
+/* a part's page */
+.part-title { font-size: 25pt; font-weight: 600; }
+.small .part-title { font-size: 19pt; }
+.part-model { color: var(--ink-2); font-size: 11.25pt; }
+.part-h { color: var(--ink-2); font-size: 10.75pt; font-weight: 600; margin-top: 20px; margin-bottom: 2px; }
+.val-n { font-size: 20pt; font-weight: 500; font-feature-settings: "tnum"; }
+.val-w { font-size: 15.5pt; font-weight: 600; }
+.val-k { color: var(--ink-2); font-size: 10.25pt; }
+chart { color: var(--ink-2); font-size: 9.75pt; }
+.part-quiet { color: var(--ink-2); font-size: 10.5pt; }
+.side .boxed-list > row { padding: 0; }
+
+/* ---------- settings ---------- */
+.sections-side { padding: 20px 6px 20px 26px; min-width: 250px; }
+.sections-side:dir(rtl) { padding: 20px 26px 20px 6px; }
+.small .sections-side { min-width: 190px; padding-left: 14px; padding-right: 4px; }
+.small .sections-side:dir(rtl) { padding-right: 14px; padding-left: 4px; }
+.sections { background: none; margin: 0 -14px; }
+.sections > row { min-height: 52px; padding: 0 14px; border-radius: 16px; color: var(--ink); }
+.sections > row:hover { background-color: color-mix(in srgb, var(--subtle) 60%, transparent); }
+.sections > row:selected { background-color: var(--subtle); color: var(--ink); }
+.sections > row:focus-visible { outline: 2.5px solid var(--acc); outline-offset: -2px; }
+.sections > row glyph { color: var(--ink-2); }
+.sections > row:selected glyph { color: var(--acc); }
+.section-name { font-weight: 600; }
+.section-title { font-size: 17pt; font-weight: 600; }
+.picks > flowboxchild { padding: 0; border-radius: 20px; background: none; }
+.pick { padding: 0; border-radius: 20px; background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink); }
+.pick:hover { box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.pick:checked { background-color: var(--surface); box-shadow: 0 0 0 2.5px var(--acc); }
+.pick:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 4px; }
+.pick-cap { min-height: 48px; padding: 0 16px; }
+.pick-name { font-weight: 600; }
+.pick-check { color: var(--acc); opacity: 0; }
+.pick:checked .pick-check { opacity: 1; }

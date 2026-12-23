@@ -27,6 +27,7 @@ pub fn places() -> impl Iterator<Item = &'static str> {
 /// The place a page belongs to: itself, or where it is opened from.
 pub fn place_of(page: &str) -> &str {
     match page {
+        "status" => "dashboard",
         "sensors" => "perf",
         "eac" | "launch" => "games",
         p if p.starts_with("part-") => "perf",
@@ -327,7 +328,7 @@ mod tests {
     #[test]
     fn every_page_belongs_to_a_place() {
         let all: Vec<&str> = places().collect();
-        for p in ["dashboard", "sensors", "eac", "launch", "part-cpu", "part-battery", "settings", "history"] {
+        for p in ["dashboard", "status", "sensors", "eac", "launch", "part-cpu", "part-battery", "settings", "history"] {
             assert!(all.contains(&place_of(p)), "{p}");
         }
     }
