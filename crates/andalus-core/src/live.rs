@@ -596,7 +596,7 @@ pub fn cpu_name(model: &str) -> String {
     let known = matches!(w.first(), Some(&"AMD" | &"Intel"));
     if known {
         w.remove(0);
-        w.retain(|x| !matches!(*x, "CPU" | "Processor" | "APU") && !x.ends_with("-Core"));
+        w.retain(|x| !matches!(*x, "CPU" | "Processor") && !x.ends_with("-Core"));
     }
     match w.join(" ") {
         s if s.is_empty() => model.trim().to_string(),
@@ -748,7 +748,7 @@ pub fn gpu_name(full: &str) -> String {
     let t = inner.replace("(TM)", " ").replace("(R)", " ");
     let mut t = t.split_whitespace().collect::<Vec<_>>().join(" ");
     for maker in ["AMD ", "ATI ", "Intel ", "NVIDIA "] {
-        if let Some(r) = t.strip_prefix(maker).filter(|r| !r.starts_with("Corporation")) {
+        if let Some(r) = t.strip_prefix(maker).filter(|r| !r.starts_with("Corporation") && *r != "Graphics") {
             t = r.to_string();
         }
     }
@@ -1239,10 +1239,14 @@ fn pss(dir: &Path) -> Option<u64> {
 /// The name of the program a process runs: its file, or for an interpreter what it interprets. Of the
 /// command line only that one file name is used: the rest may hold anything.
 fn program(dir: &Path, comm: &str) -> String {
-    let Ok(exe) = fs::read_link(dir.join("exe")) else { return comm.to_string() };
-    let exe = file_name(&exe).trim_end_matches(" (deleted)").to_string();
     let base = |s: &str| s.rsplit(['/', '\\']).next().unwrap_or(s).to_string();
     let args = || -> Vec<String> { fs::read(dir.join("cmdline")).map(|b| b.split(|c| *c == 0).map(|a| String::from_utf8_lossy(a).to_string()).collect()).unwrap_or_default() };
+    let Ok(exe) = fs::read_link(dir.join("exe")) else {
+        // not ours to see (another user's, or one with extra rights). The kernel keeps 15 letters of
+        // the name; the command line has the rest
+        return args().first().map(|a| base(a)).filter(|n| comm.len() == 15 && n.starts_with(comm)).unwrap_or(comm.to_string());
+    };
+    let exe = file_name(&exe).trim_end_matches(" (deleted)").to_string();
     let cut = |s: String| [".exe", ".py", ".sh", ".js", ".jar"].iter().find_map(|x| s.strip_suffix(x)).unwrap_or(&s).to_string();
     if exe.starts_with("wine") {
         // "Z:\games\Game.exe"
@@ -1264,7 +1268,7 @@ struct App {
     id: String,
     name: String,
     /// the program it starts ("brave"); empty for one that starts something inside another program (a
-    /// web app, a Steam game)
+    /// web app, a Steam game) or that menus do not show (a helper)
     program: String,
 }
 
@@ -1304,17 +1308,18 @@ impl Apps {
 impl App {
     fn parse(id: &str, text: &str) -> Option<App> {
         let entry = text.lines().map(str::trim).skip_while(|l| *l != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['));
-        let (mut name, mut exec) = (None, "");
+        let (mut name, mut exec, mut hidden) = (None, "", false);
         for l in entry {
             match l.split_once('=').map(|(k, v)| (k.trim(), v.trim())) {
                 Some(("Name", v)) => name = Some(v.to_string()),
                 Some(("Exec", v)) => exec = v,
+                Some(("NoDisplay", v)) => hidden = v == "true",
                 _ => {}
             }
         }
         let inside = ["://", "--app", "--profile-directory", "flatpak run"].iter().any(|x| exec.contains(x));
         let word = exec.split_whitespace().map(|w| w.trim_matches('"')).find(|w| !w.ends_with("env") && !w.contains('='));
-        let program = word.filter(|_| !inside).and_then(|w| w.rsplit('/').next()).unwrap_or_default().to_string();
+        let program = word.filter(|_| !inside && !hidden).and_then(|w| w.rsplit('/').next()).unwrap_or_default().to_string();
         Some(App { id: id.to_string(), name: name.filter(|n| !n.is_empty())?, program })
     }
 }
@@ -1496,6 +1501,22 @@ mod tests {
     }
 
     #[test]
+    fn a_sleeping_card_is_not_touched() {
+        // pipes instead of files: whoever opened one would hang
+        let asleep = [("class", "0x030000"), ("vendor", "0x1002"), ("power/runtime_status", "suspended"), ("power_state", "D3hot"), ("hwmon/hwmon1/name", "amdgpu")];
+        let t = Tree::new().pci("0000:03:00.0", &asleep);
+        let dev = t.path().join("sys/devices/pci0000:00/0000:03:00.0");
+        for f in ["gpu_busy_percent", "mem_info_vram_total", "mem_info_vram_used", "board_info", "config", "hwmon/hwmon1/temp1_input", "hwmon/hwmon1/temp1_label", "hwmon/hwmon1/temp1_crit", "hwmon/hwmon1/fan1_input", "hwmon/hwmon1/in1_input"] {
+            assert!(std::process::Command::new("mkfifo").arg(dev.join(f)).status().unwrap().success());
+        }
+        assert!(!crate::shape::detect(t.path()).gpu, "in1_input: part of the processor");
+        let l = Live::of(t.path());
+        let v = wait(&l, |v| !v.gpus.is_empty());
+        assert!(!l.pending(), "every thread came back");
+        assert_eq!((v.gpus[0].state, l.sensors.latest()[0].state), (State::Asleep, State::Asleep));
+    }
+
+    #[test]
     fn a_part_that_hangs_holds_up_nobody() {
         let t = Tree::new().file("proc/meminfo", "MemTotal: 1000 kB\nMemAvailable: 400 kB").files("sys/class/power_supply/BAT0", &[("type", "Battery")]);
         let pipe = t.path().join("sys/class/power_supply/BAT0/capacity");
@@ -1553,7 +1574,7 @@ mod tests {
             ("Intel(R) Core(TM) Ultra 5 125U", "Core Ultra 5 125U"),
             ("Intel(R) Xeon(R) CPU E5-2670 v3 @ 2.30GHz", "Xeon E5-2670 v3"),
             ("Intel(R) N100", "Intel N100"),
-            ("AMD Custom APU 0405", "Custom 0405"),
+            ("AMD Custom APU 0405", "Custom APU 0405"),
             ("QEMU Virtual CPU version 2.5+", "QEMU Virtual CPU version 2.5+"),
         ] {
             assert_eq!(cpu_name(full), short);
@@ -1570,6 +1591,7 @@ mod tests {
             ("NVIDIA Corporation GA106 [GeForce RTX 3060 Lite Hash Rate]", "GeForce RTX 3060"),
             ("Intel Corporation Alder Lake-P GT2 [Iris Xe Graphics]", "Iris Xe Graphics"),
             ("Intel Corporation Meteor Lake-P [Intel Arc Graphics]", "Arc Graphics"),
+            ("Intel Corporation Meteor Lake-P [Intel Graphics]", "Intel Graphics"),
         ] {
             assert_eq!(gpu_name(full), short);
         }
@@ -1713,6 +1735,7 @@ mod tests {
             .file("usr/share/applications/brave-browser.desktop", "[Desktop Entry]\nName=Brave\nName[ar]=x\nExec=brave %U\n[Desktop Action new]\nName=New window")
             .file("usr/share/applications/webapp.desktop", "[Desktop Entry]\nName=WhatsApp\nExec=/opt/brave-bin/brave --app-id=x")
             .file("usr/share/applications/steam.desktop", "[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam %U")
+            .file("usr/share/applications/helper.desktop", "[Desktop Entry]\nName=Helper\nExec=helper\nNoDisplay=true")
             .file("usr/share/applications/A game.desktop", "[Desktop Entry]\nName=A game\nExec=steam steam://rungameid/1");
         // a browser in a unit of a wrong name; a child that ended up in the launcher's service
         let t = p(t, 20, 1, "brave", "/opt/brave-bin/brave", browser, 500, Some(300));
@@ -1722,13 +1745,16 @@ mod tests {
         let t = p(t, 30, 10, "steam.sh", "/usr/bin/bash", launcher, 5, Some(1));
         let t = p(t, 31, 30, "steam", "/home/x/steam", launcher, 300, Some(250));
         let t = p(t, 32, 31, "steamwebhelper", "/home/x/steamwebhelper", launcher, 350, Some(260));
+        // the screen's own program and its hidden helper: named after the larger one
+        let t = p(t, 50, 1, "a-long-name-tha", "", "/session.slice/wm.service", 40, None).file("proc/50/cmdline", "/usr/bin/a-long-name-that-goes-on\0--secret\0");
+        let t = p(t, 51, 50, "helper", "/usr/bin/helper", "/session.slice/wm.service", 8, Some(6));
         // another user's
         let t = p(t, 40, 1, "sddm", "", "/system.slice/sddm.service", 50, None);
         let v = top_memory_in(t.path(), 3);
         let short: Vec<_> = v.iter().map(|u| (u.name.as_str(), u.bytes / 1024, u.exact, u.processes)).collect();
         assert_eq!(short, [("Steam", 511, true, 3), ("Brave", 500, true, 2), ("launcher", 90, true, 1)]);
         assert_eq!(v[1].desktop.as_deref(), Some("brave-browser"));
-        assert_eq!(top_memory_in(t.path(), 9).last().map(|u| (u.name.as_str(), u.exact)), Some(("sddm", false)));
+        assert_eq!(top_memory_in(t.path(), 9)[3..].iter().map(|u| (u.name.as_str(), u.exact)).collect::<Vec<_>>(), [("sddm", false), ("a-long-name-that-goes-on", false), ("helper", true)]);
     }
 
     /// This PC (read-only): `cargo test -p andalus-core --offline -- --ignored --nocapture this_pc`
