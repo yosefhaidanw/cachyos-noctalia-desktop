@@ -1,33 +1,19 @@
-//! Temperatures and fans: a headline, a tile per important part, the fans, then every sensor.
+//! Temperatures and fans: whether all is well, every sensor by part, and the fans beside them. (The
+//! parts' last two minutes are on the Performance pages.)
 //! Read only (andalus_core::sensors has the rules); the reading stops when the page is left.
 use crate::engine::Level;
 use crate::i18n::{tr, trf, trn, try_tr};
 use crate::pages::dashinfo::{short_cpu, short_gpu};
+use super::home::heading;
 use crate::studio::Studio;
 use crate::widgets::{self, label, ltr, stat_text};
 use adw::prelude::*;
 use andalus_core::sensors::{heat, laptop, overall, Device, Group, Heat, Input, Kind, Monitor, Now, Overall, State, Why};
 use gtk::glib;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
-
-/// Points of a tile's line: two minutes, one every two seconds.
-const POINTS: usize = 60;
-
-thread_local! {
-    static CSS: Cell<bool> = const { Cell::new(false) };
-}
-
-fn load_css() {
-    if CSS.with(|c| c.replace(true)) {
-        return;
-    }
-    crate::theme::sheet(include_str!("../sensors.css"), 12);
-}
 
 fn group_name(g: Group) -> &'static str {
     match g {
@@ -117,25 +103,6 @@ fn heat_word(h: Heat) -> &'static str {
     }
 }
 
-/// The tiles, one per important part: its (device, input), several for the memory modules (which
-/// of them sits in which slot is not known).
-fn tiles(all: &[Now]) -> Vec<Vec<(usize, usize)>> {
-    let mut v: Vec<Vec<(usize, usize)>> = vec![];
-    for (d, n) in all.iter().enumerate() {
-        if !matches!(n.device.group, Group::Cpu | Group::Gpu | Group::Memory | Group::Drive) || matches!(n.state, State::Avoided(Why::Driver | Why::Disk)) {
-            continue;
-        }
-        // (several: an old processor without a sensor for the whole)
-        let main: Vec<_> = n.device.inputs.iter().enumerate().filter(|(_, i)| i.main && i.kind == Kind::Temp).map(|(i, _)| (d, i)).collect();
-        match v.last_mut() {
-            _ if main.is_empty() => {}
-            Some(l) if n.device.group == Group::Memory && all[l[0].0].device.group == Group::Memory => l.extend(main),
-            _ => v.push(main),
-        }
-    }
-    v
-}
-
 fn heat_class(h: Heat) -> &'static str {
     match h {
         Heat::Normal => "",
@@ -153,232 +120,119 @@ fn paint(l: &impl IsA<gtk::Widget>, h: Heat) {
     }
 }
 
-/// A tile's last values; None = a break.
-type Line = Rc<RefCell<VecDeque<Option<f64>>>>;
-
-/// What outlives a rebuild (a device came or went): the lines and the opened rows.
-#[derive(Default)]
-struct Kept {
-    lines: BTreeMap<PathBuf, Line>,
-    open: Rc<RefCell<BTreeSet<PathBuf>>>,
-}
-
-struct Tile {
-    at: Vec<(usize, usize)>,
-    name: gtk::Label,
-    /// the part's own name; the reason while it is not read
-    sub: gtk::Label,
-    own: String,
-    value: gtk::Label,
-    peak: gtk::Label,
-    line: gtk::DrawingArea,
-    points: Line,
-}
-
+/// A reading: its name with a word about it, and its value at the end of the line.
 struct Row {
     device: usize,
     input: usize,
     value: gtk::Label,
-    row: adw::ActionRow,
+    root: gtk::Box,
+    note: gtk::Label,
     /// the fans' own list explains a fan that stands still
     fan_list: bool,
+}
+
+impl Row {
+    fn new(i: &Input, device: usize, input: usize, fan_list: bool) -> Row {
+        let (root, note) = line(&input_name(i), "");
+        let v = label(&value(i, None), &["numeric", "sn-value"]);
+        v.set_wrap(false);
+        root.append(&v);
+        Row { device, input, value: v, root, note, fan_list }
+    }
+
+    fn say(&self, text: &str) {
+        self.note.set_label(text);
+        self.note.set_visible(!text.is_empty());
+    }
+}
+
+/// A line of a list: its name, and what is said about it under it.
+fn line(name: &str, note: &str) -> (gtk::Box, gtk::Label) {
+    let root = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    root.add_css_class("sn-row");
+    let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    t.set_hexpand(true);
+    t.append(&label(name, &["know-t"]));
+    let n = label(note, &["know-d"]);
+    n.set_visible(!note.is_empty());
+    t.append(&n);
+    root.append(&t);
+    (root, n)
+}
+
+/// A part among the sensors: its state in a word (nothing while it is read), and what it is.
+struct Part {
+    state: gtk::Label,
+    sub: gtk::Label,
 }
 
 /// The widgets of one set of devices.
 struct View {
     devices: Vec<Arc<Device>>,
-    head: gtk::Label,
-    head_sub: gtk::Label,
-    head_icon: gtk::Image,
-    /// the row for a board's connectors that read zero
-    zeros: adw::ActionRow,
-    tiles: Vec<Tile>,
+    /// the line for a board's connectors that read zero
+    zeros: gtk::Box,
     rows: Vec<Row>,
-    /// per device: its row among all sensors and the word at its end
-    parts: Vec<(adw::ExpanderRow, gtk::Label)>,
+    parts: Vec<Part>,
 }
 
-/// The last two minutes as a thin line; the scale is the same for every part (20 °C to its limit).
-fn sparkline(points: &Line, top: f64) -> gtk::DrawingArea {
-    let a = gtk::DrawingArea::new();
-    a.add_css_class("sn-line");
-    a.set_content_height(34);
-    a.set_hexpand(true);
-    a.set_accessible_role(gtk::AccessibleRole::Presentation);
-    let p = points.clone();
-    a.set_draw_func(move |a, c, w, h| {
-        let (w, h) = (w as f64, h as f64);
-        let ink = a.color();
-        let rtl = a.direction() == gtk::TextDirection::Rtl;
-        let p = p.borrow();
-        let step = w / (POINTS - 1) as f64;
-        let from = POINTS.saturating_sub(p.len());
-        c.set_line_width(1.5);
-        c.set_line_join(gtk::cairo::LineJoin::Round);
-        c.set_source_rgba(ink.red() as f64, ink.green() as f64, ink.blue() as f64, 0.7);
-        let mut pen = false;
-        for (i, v) in p.iter().enumerate() {
-            let Some(v) = v else {
-                pen = false;
-                continue;
-            };
-            // time runs with the reading direction
-            let x = (from + i) as f64 * step;
-            let x = if rtl { w - x } else { x };
-            let y = h - 2.0 - ((v - 20.0) / (top - 20.0)).clamp(0.0, 1.0) * (h - 4.0);
-            if pen {
-                c.line_to(x, y);
-            } else {
-                c.move_to(x, y);
-            }
-            pen = true;
+/// Where the page says whether all is well.
+struct Head {
+    icon: gtk::Image,
+    title: gtk::Label,
+    sub: gtk::Label,
+}
+
+fn build_view(body: &gtk::Box, room: &gtk::Box, all: &[Now]) -> View {
+    // every sensor, by part
+    let cols = crate::column::Cols::with(270, 4, 13);
+    let (mut rows, mut parts) = (vec![], vec![]);
+    for (d, n) in all.iter().enumerate() {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.add_css_class("sn-part");
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        h.append(&widgets::sym(group_icon(n.device.group)));
+        let t = heading(group_name(n.device.group));
+        t.set_hexpand(true);
+        h.append(&t);
+        let state = label("", &["know-d"]);
+        state.set_wrap(false);
+        h.append(&state);
+        b.append(&h);
+        let sub = label(&title(&n.device), &["know-d", "sn-what"]);
+        b.append(&sub);
+        for (i, inp) in n.device.inputs.iter().enumerate().filter(|(_, i)| i.kind == Kind::Temp) {
+            let r = Row::new(inp, d, i, false);
+            b.append(&r.root);
+            rows.push(r);
         }
-        let _ = c.stroke();
-    });
-    a
-}
-
-fn tile(name: &str, sub: &str, top: f64, at: Vec<(usize, usize)>, points: Line) -> (gtk::Box, Tile) {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    b.add_css_class("card");
-    b.add_css_class("stat");
-    b.set_hexpand(true);
-    let n = label(name, &["stat-label"]);
-    b.append(&n);
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let v = label("–", &["stat-value", "numeric"]);
-    v.set_wrap(false);
-    v.set_hexpand(false);
-    line.append(&v);
-    let l = sparkline(&points, top);
-    l.set_valign(gtk::Align::Center);
-    line.append(&l);
-    b.append(&line);
-    let foot = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let s = label(sub, &["sn-foot"]);
-    s.set_wrap(false);
-    s.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    s.set_hexpand(true);
-    s.set_tooltip_text(Some(&widgets::plain(sub)));
-    foot.append(&s);
-    let peak = label("", &["sn-foot", "numeric"]);
-    peak.set_wrap(false);
-    peak.set_tooltip_text(Some(tr("sn.peak_tip")));
-    foot.append(&peak);
-    b.append(&foot);
-    (b, Tile { at, name: n, sub: s, own: sub.to_string(), value: v, peak, line: l, points })
-}
-
-fn build_view(body: &gtk::Box, all: &[Now], keep: &mut Kept) -> View {
-    // the headline
-    let card = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-    card.add_css_class("card");
-    card.add_css_class("sn-head");
-    let head_icon = widgets::level_icon(Level::Ok);
-    head_icon.set_pixel_size(22);
-    card.append(&head_icon);
-    let t = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    t.set_hexpand(true);
-    let head = label("", &["sn-headline"]);
-    let head_sub = label("", &["sn-foot"]);
-    t.append(&head);
-    t.append(&head_sub);
-    card.append(&t);
-    body.append(&card);
-
-    // the important parts
-    let flow = gtk::FlowBox::new();
-    flow.add_css_class("stats");
-    flow.set_homogeneous(true);
-    flow.set_selection_mode(gtk::SelectionMode::None);
-    flow.set_max_children_per_line(4);
-    flow.set_column_spacing(12);
-    flow.set_row_spacing(12);
-    let mut ts = vec![];
-    for at in tiles(all) {
-        let (d, i) = at[0];
-        let dev = &all[d].device;
-        let top = dev.inputs[i].hot.unwrap_or(95.0) + 5.0;
-        let sub = if at.len() > 1 && dev.group == Group::Memory { tr("sn.ram_hottest").to_string() } else { title(dev) };
-        let points = keep.lines.entry(dev.dir.clone()).or_default().clone();
-        let (w, t) = tile(group_name(dev.group), &sub, top, at, points);
-        let c = gtk::FlowBoxChild::new();
-        c.set_focusable(false);
-        c.set_child(Some(&w));
-        flow.append(&c);
-        ts.push(t);
+        // (a board that only has fans has them in the room)
+        if n.device.inputs.iter().any(|i| i.kind == Kind::Temp) || n.device.inputs.is_empty() {
+            cols.append(&b);
+        }
+        parts.push(Part { state, sub });
     }
-    if !ts.is_empty() {
-        body.append(&flow);
-    }
-
-    let cols = crate::column::Cols::new();
-    let air = gtk::Box::new(gtk::Orientation::Vertical, 24);
-    cols.append(&air);
     body.append(&cols);
+
     // the fans
-    let mut rows = vec![];
-    let reading = |i: &Input, name: String, device: usize, input: usize, fan_list: bool| {
-        let r = widgets::action_row(&name, "");
-        let v = label(&value(i, None), &["numeric"]);
-        v.set_wrap(false);
-        r.add_suffix(&v);
-        Row { device, input, value: v, row: r, fan_list }
-    };
-    let fans = widgets::group(tr("sn.fans"), "");
+    widgets::clear(room);
+    room.append(&heading(tr("sn.fans")));
     let mut board_fan = false;
-    let mut any_fan = false;
     for (d, n) in all.iter().enumerate() {
         for (i, inp) in n.device.inputs.iter().enumerate().filter(|(_, i)| i.kind != Kind::Temp) {
             board_fan |= n.device.group != Group::Gpu;
-            any_fan = true;
-            let r = reading(inp, input_name(inp), d, i, true);
-            fans.add(&r.row);
+            let r = Row::new(inp, d, i, true);
+            room.append(&r.root);
             rows.push(r);
         }
     }
-    let zeros = widgets::action_row("", tr("sn.zeros_d"));
-    fans.add(&zeros);
-    if any_fan {
-        air.append(&fans);
-    }
+    let (zeros, _) = line("", tr("sn.zeros_d"));
+    room.append(&zeros);
     if !board_fan && all.iter().any(|n| n.device.group == Group::Cpu) {
         let (a, b) = if laptop() { ("sn.nofan_laptop", "sn.nofan_laptop_d") } else { ("sn.nofan", "sn.nofan_d") };
-        air.append(&widgets::notice(Level::Info, tr(a), tr(b)));
+        room.append(&line(tr(a), tr(b)).0);
     }
-
-    // everything
-    let g = widgets::group(tr("sn.all"), tr("sn.readonly"));
-    let mut parts = vec![];
-    for (d, n) in all.iter().enumerate() {
-        let e = adw::ExpanderRow::new();
-        e.set_use_markup(false);
-        e.set_title(group_name(n.device.group));
-        e.set_subtitle(&title(&n.device));
-        let dir = n.device.dir.clone();
-        e.set_expanded(keep.open.borrow().contains(&dir));
-        let open = keep.open.clone();
-        e.connect_expanded_notify(move |e| {
-            if e.is_expanded() {
-                open.borrow_mut().insert(dir.clone());
-            } else {
-                open.borrow_mut().remove(&dir);
-            }
-        });
-        e.add_prefix(&widgets::sym(group_icon(n.device.group)));
-        let v = label("", &["numeric"]);
-        v.set_wrap(false);
-        e.add_suffix(&v);
-        for (i, inp) in n.device.inputs.iter().enumerate() {
-            let r = reading(inp, input_name(inp), d, i, false);
-            e.add_row(&r.row);
-            rows.push(r);
-        }
-        g.add(&e);
-        parts.push((e, v));
-    }
-    cols.append(&g);
-    View { devices: all.iter().map(|n| n.device.clone()).collect(), head, head_sub, head_icon, zeros, tiles: ts, rows, parts }
+    room.append(&label(tr("sn.readonly"), &["know-d", "sn-only"]));
+    View { devices: all.iter().map(|n| n.device.clone()).collect(), zeros, rows, parts }
 }
 
 impl View {
@@ -386,7 +240,7 @@ impl View {
         self.devices.len() == all.len() && self.devices.iter().zip(all).all(|(a, b)| Arc::ptr_eq(a, &b.device))
     }
 
-    fn update(&self, all: &[Now], point: bool) {
+    fn update(&self, all: &[Now], head: &Head) {
         // "Hottest spot: 108 °C." when it is not the one in the tile
         let at = |d: usize, i: usize| {
             let (n, inp) = (&all[d], &all[d].device.inputs[i]);
@@ -406,52 +260,15 @@ impl View {
             Overall::NoLimits => (INFO, tr("sn.nolimits").into(), tr("sn.nolimits_d").into()),
             Overall::Normal => (OK, tr("sn.fine").into(), String::new()),
         };
-        self.head.set_label(&title_);
-        self.head_sub.set_label(&sub);
-        self.head_sub.set_visible(!sub.is_empty());
-        self.head_icon.set_icon_name(Some(icon));
+        head.title.set_label(&title_);
+        head.sub.set_label(if sub.is_empty() { tr("sn.sub") } else { &sub });
+        head.icon.set_visible(true);
+        head.icon.set_icon_name(Some(icon));
         for c in ["level-ok", "level-info", "level-warn", "level-fail"] {
-            self.head_icon.remove_css_class(c);
+            head.icon.remove_css_class(c);
         }
-        self.head_icon.add_css_class(class);
+        head.icon.add_css_class(class);
 
-        for t in &self.tiles {
-            let most = |a: Option<f64>, b: Option<f64>| match (a, b) {
-                (Some(a), Some(b)) => Some(a.max(b)),
-                (a, b) => a.or(b),
-            };
-            let v = t.at.iter().fold(None, |m, (d, i)| most(m, all[*d].values.get(*i).copied().flatten()));
-            let peak = t.at.iter().fold(None, |m, (d, i)| most(m, all[*d].peak.get(*i).copied().flatten()));
-            // the whole part's: a card whose hottest spot is at the limit is not fine
-            let h = t.at.iter().flat_map(|(d, _)| all[*d].heat.iter()).max().copied().unwrap_or(Heat::Normal);
-            let n = &all[t.at[0].0];
-            let i = &n.device.inputs[t.at[0].1];
-            match n.state {
-                State::Asleep => t.value.set_label(tr("sn.asleep")),
-                State::Stuck => t.value.set_label(tr("sn.stuck")),
-                State::Avoided(_) => t.value.set_label(tr("sn.avoided")),
-                _ => t.value.set_label(&value(i, v)),
-            }
-            paint(&t.value, h);
-            t.name.set_label(&match heat_word(h) {
-                "" => group_name(n.device.group).to_string(),
-                w => format!("{} · {w}", group_name(n.device.group)),
-            });
-            t.sub.set_label(match why(n.state) {
-                "" => &t.own,
-                w => w,
-            });
-            t.peak.set_label(&peak.map(|p| trf("sn.peak", &[&degrees(p)])).unwrap_or_default());
-            if point {
-                let mut p = t.points.borrow_mut();
-                while p.len() >= POINTS {
-                    p.pop_front();
-                }
-                p.push_back(v);
-                drop(p);
-                t.line.queue_draw();
-            }
-        }
         let mut zeros = 0;
         let on_laptop = laptop();
         let is_warm = |n: &Now| n.device.inputs.iter().zip(&n.values).any(|(i, v)| v.is_some_and(|v| heat(i, v) > Heat::Normal));
@@ -463,7 +280,7 @@ impl View {
             r.value.set_label(&value(i, v));
             paint(&r.value, h);
             if !r.fan_list {
-                r.row.set_subtitle(heat_word(h));
+                r.say(heat_word(h));
                 continue;
             }
             let idle = v.is_some_and(|v| v < 1.0);
@@ -471,7 +288,7 @@ impl View {
             let g = if i.name.key == "gpu_fan" { Group::Gpu } else { Group::Cpu };
             let warm = all.iter().filter(|x| if n.device.group == Group::Gpu { x.device.dir == n.device.dir } else { x.device.group == g }).any(is_warm);
             let known = i.name.key != "fan";
-            r.row.set_subtitle(match n.state {
+            r.say(match n.state {
                 State::Asleep | State::Avoided(_) => why(n.state),
                 _ if !idle => "",
                 _ if warm && (known || on_laptop) => tr("sn.still_warm"),
@@ -484,45 +301,58 @@ impl View {
             }
             // a board's chip lists every connector: those without a name that read zero are one row
             let empty = n.device.connectors && !known && n.peak.get(r.input).copied().flatten() == Some(0.0);
-            r.row.set_visible(!empty);
+            r.root.set_visible(!empty);
             zeros += usize::from(empty);
         }
         self.zeros.set_visible(zeros > 0);
-        self.zeros.set_title(&trn("sn.zeros", zeros, &[]));
-        for ((e, l), n) in self.parts.iter().zip(all) {
-            let hottest = n.device.inputs.iter().zip(&n.values).filter(|(i, _)| i.kind == Kind::Temp).filter_map(|(_, v)| *v).fold(None, |a: Option<f64>, v| Some(a.map_or(v, |a| a.max(v))));
-            l.set_label(&match n.state {
-                State::Asleep => tr("sn.asleep").into(),
-                State::Stuck => tr("sn.stuck").into(),
-                State::Avoided(_) => tr("sn.avoided").into(),
-                // a board's inputs have nothing in common: no "hottest" of them
-                _ if matches!(n.device.group, Group::Board | Group::Other) && n.device.inputs.len() > 1 => String::new(),
-                _ => hottest.map(degrees).unwrap_or_default(),
+        if let Some(l) = self.zeros.first_child().and_then(|t| t.first_child()).and_downcast::<gtk::Label>() {
+            l.set_label(&trn("sn.zeros", zeros, &[]));
+        }
+        for (p, n) in self.parts.iter().zip(all) {
+            p.state.set_label(match n.state {
+                State::Asleep => tr("sn.asleep"),
+                State::Stuck => tr("sn.stuck"),
+                State::Avoided(_) => tr("sn.avoided"),
+                _ => "",
             });
-            e.set_subtitle(&match why(n.state) {
-                "" => title(&n.device),
-                w => format!("{} · {w}", title(&n.device)),
+            // the highest its main reading has been; (a board's inputs have nothing in common)
+            let peak = n.device.inputs.iter().zip(&n.peak).filter(|(i, _)| i.main && i.kind == Kind::Temp && !matches!(n.device.group, Group::Board | Group::Other)).filter_map(|(_, v)| *v).reduce(f64::max);
+            let what = title(&n.device);
+            p.sub.set_label(&match (why(n.state), peak) {
+                ("", Some(v)) => format!("{what} · {}", trf("sn.peak", &[&degrees(v)])),
+                ("", None) => what,
+                (w, _) => format!("{what} · {w}"),
             });
         }
     }
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    load_css();
-    let (page, body) = widgets::page(tr("page.sensors"), tr("sn.sub"));
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 24);
-    content.append(&widgets::spinner_box(tr("sn.reading")));
-    body.append(&content);
+    // the heading is the answer
+    let top = super::title(tr("page.sensors"), tr("sn.reading"));
+    let (page, c, room) = super::court_and_room(&top);
+    let icon = widgets::level_icon(Level::Ok);
+    icon.set_visible(false);
+    let (Some(t), Some(sub)) = (top.first_child().and_downcast::<gtk::Label>(), top.last_child().and_downcast::<gtk::Label>()) else { return page.upcast() };
+    top.remove(&t);
+    let h = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    h.add_css_class("answer-line");
+    h.append(&icon);
+    h.append(&t);
+    top.prepend(&h);
+    let head = Head { icon, title: t, sub };
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    c.append(&content);
+    page.put("r", &room);
+    room.set_visible(false);
 
     let view: RefCell<Option<View>> = RefCell::default();
-    let kept = RefCell::new(Kept::default());
     let monitor = Monitor::start();
     let weak = content.downgrade();
     let win = st.win.downgrade();
     let ticks = Cell::new(0u32);
-    let was_seen = Cell::new(true);
     let said_none = Cell::new(false);
-    let page_weak = page.downgrade();
+    let page_weak = c.downgrade();
     // the monitor stops when this closure goes: at the first tick after the page has gone
     glib::timeout_add_local(Duration::from_millis(500), move || {
         let Some(content) = weak.upgrade() else { return glib::ControlFlow::Break };
@@ -532,15 +362,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let seen = win.upgrade().is_some_and(|w| w.is_mapped() && !w.is_suspended());
         monitor.set_visible(seen);
         if !seen {
-            if was_seen.replace(false) {
-                // the line does not run across the time nobody looked
-                for l in kept.borrow().lines.values() {
-                    l.borrow_mut().push_back(None);
-                }
-            }
             return glib::ControlFlow::Continue;
         }
-        was_seen.set(true);
         let all = monitor.latest();
         // the first devices answer within milliseconds; a PC without any says so after two seconds
         if monitor.pending() && t < 4 {
@@ -551,21 +374,25 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             if !monitor.pending() && (v.is_some() || !said_none.replace(true)) {
                 *v = None;
                 widgets::clear(&content);
-                content.append(&widgets::notice(Level::Info, tr("sn.none"), tr("sn.none_d")));
+                room.set_visible(false);
+                head.icon.set_visible(false);
+                head.title.set_label(tr("sn.none"));
+                head.sub.set_label(tr("sn.none_d"));
             }
             return glib::ControlFlow::Continue;
         }
         if !v.as_ref().is_some_and(|v| v.fits(&all)) {
             // the same place on the page afterwards
-            let at = page_weak.upgrade().map(|p| (p.vadjustment().value(), p));
+            let at = page_weak.upgrade().and_then(|c| c.ancestor(gtk::ScrolledWindow::static_type())).and_downcast::<gtk::ScrolledWindow>().map(|p| (p.vadjustment().value(), p));
             widgets::clear(&content);
-            *v = Some(build_view(&content, &all, &mut kept.borrow_mut()));
+            *v = Some(build_view(&content, &room, &all));
+            room.set_visible(true);
             if let Some((y, p)) = at.filter(|(y, _)| *y > 0.0) {
                 glib::idle_add_local_once(move || p.vadjustment().set_value(y));
             }
         }
         if let Some(v) = v.as_ref() {
-            v.update(&all, t.is_multiple_of(4));
+            v.update(&all, &head);
         }
         glib::ControlFlow::Continue
     });

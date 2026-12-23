@@ -2,13 +2,6 @@
 use super::plural::Plural;
 
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("tt.title", "Test it yourself", "اختبره بنفسك"),
-    ("tt.sub", "Try it before and after a fix. Nothing runs until you press a button.", "جرّبه قبل الإصلاح وبعده. لا يعمل شيء حتى تضغط زرًا."),
-    ("tt.start", "Start", "ابدأ"),
-    ("tt.stop", "Stop", "إيقاف"),
-    ("tt.again", "Test again", "أعد الاختبار"),
-    ("tt.testing", "Testing…", "جارٍ الاختبار…"),
-    // the tests
     ("tt.speakers", "Speakers", "السماعات"),
     ("tt.speakers_d", "Plays a short voice on the left, the right or both sides", "يشغّل صوتًا قصيرًا على اليسار أو اليمين أو كليهما"),
     ("tt.mic", "Microphone", "الميكروفون"),
@@ -25,7 +18,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tt.btscan_d", "Scans for Bluetooth devices around you", "يبحث عن أجهزة Bluetooth من حولك"),
     ("tt.fps", "Frame rate", "معدّل الإطارات"),
     ("tt.fps_d", "A moving picture that shows how smoothly the screen updates", "صورة متحركة تُظهر مدى سلاسة تحديث الشاشة"),
-    ("tt.colors", "Dead pixels", "البكسلات الميتة"),
     ("tt.colors_d", "Fills the screen with solid colours, one after another", "يملأ الشاشة بألوان صافية واحدًا تلو الآخر"),
     ("tt.vulkan", "Vulkan", "Vulkan"),
     ("tt.vulkan_d", "Which graphics cards games can use, and their drivers", "بطاقات الرسوميات التي تستطيع الألعاب استخدامها وتعريفاتها"),
@@ -41,6 +33,16 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tt.disk_d", "Writes a test file, reads it back, then removes it", "يكتب ملف اختبار ويقرؤه ثم يحذفه"),
     ("tt.cpu", "Processor", "المعالج"),
     ("tt.cpu_d", "Ten seconds of full load, with the temperature", "عشر ثوانٍ من الحمل الكامل مع درجة الحرارة"),
+    ("tt.kbd_count_0", "No key tested yet", "لم يُختبر أي مفتاح بعد"),
+    ("tt.mouse_count_0", "No button tested yet", "لم يُختبر أي زر بعد"),
+    ("tt.title", "Test it yourself", "اختبره بنفسك"),
+    ("tt.sub", "Try it before and after a fix. Nothing runs until you press a button.", "جرّبه قبل الإصلاح وبعده. لا يعمل شيء حتى تضغط زرًا."),
+    ("tt.start", "Start", "ابدأ"),
+    ("tt.stop", "Stop", "إيقاف"),
+    ("tt.again", "Test again", "أعد الاختبار"),
+    ("tt.testing", "Testing…", "جارٍ الاختبار…"),
+    // the tests
+    ("tt.colors", "Dead pixels", "البكسلات الميتة"),
     // sound
     ("tt.output", "Output", "المخرج"),
     ("tt.input", "Input", "المدخل"),
@@ -133,8 +135,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // input
     ("tt.kbd_press", "Press any key", "اضغط أي مفتاح"),
     ("tt.kbd_code", "code", "الرمز"),
-    ("tt.kbd_count_0", "No key tested yet", "لم يُختبر أي مفتاح بعد"),
-    ("tt.mouse_count_0", "No button tested yet", "لم يُختبر أي زر بعد"),
     ("tt.mouse_hint", "Click here with every button, double-click, and scroll", "انقر هنا بكل زر، وانقر نقرًا مزدوجًا، ومرّر العجلة"),
     ("tt.m_left", "Left", "الأيسر"),
     ("tt.m_middle", "Middle", "الأوسط"),

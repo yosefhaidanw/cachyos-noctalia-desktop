@@ -101,30 +101,13 @@ impl Ctx {
         t.category == "gaming"
     }
 
-    /// Brave's policy and profile settings: on the Apps page, with the browser.
-    pub fn is_browser(t: &Tweak) -> bool {
-        t.category == "browser"
-    }
-
     pub fn is_driver(t: &Tweak) -> bool {
         // a tweak made only of `includes` (kde-settings) has no actions: not a driver step
         t.id == "drivers" || t.category == "drivers" || (!t.actions.is_empty() && t.actions.iter().all(|a| matches!(a, tweaks::Action::Drivers)))
     }
 
-    pub fn desktop_tweaks(&self) -> Vec<&Tweak> {
-        self.tweaks.iter().filter(|t| Self::is_desktop(t)).collect()
-    }
-
     pub fn gaming_tweaks(&self) -> Vec<&Tweak> {
         self.tweaks.iter().filter(|t| Self::is_gaming(t) && !Self::is_driver(t)).collect()
-    }
-
-    pub fn system_tweaks(&self) -> Vec<&Tweak> {
-        self.tweaks.iter().filter(|t| !Self::is_desktop(t) && !Self::is_gaming(t) && !Self::is_driver(t) && !Self::is_browser(t) && !Self::is_look(t)).collect()
-    }
-
-    pub fn browser_tweaks(&self) -> Vec<&Tweak> {
-        self.tweaks.iter().filter(|t| Self::is_browser(t)).collect()
     }
 
     pub fn driver_tweak(&self) -> Option<&Tweak> {

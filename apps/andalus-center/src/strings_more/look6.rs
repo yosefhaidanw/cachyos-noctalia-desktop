@@ -4,11 +4,8 @@
 pub const STRINGS: &[(&str, &str, &str)] = &[
     // the row
     ("tw6.details", "Details", "التفاصيل"),
-    ("tw6.less", "Less", "أقل"),
     ("tw6.what", "What it changes", "ما الذي يغيّره"),
     ("tw6.notes", "Good to know", "من المفيد معرفته"),
-    ("tw6.f_root", "Password", "كلمة المرور"),
-    ("tw6.f_pkg", "Installs packages", "يثبّت حزمًا"),
     // one line per tweak (tws.<id>); a tweak without one shows the first sentence of its description
     ("tws.brave-debloat", "No Rewards, Wallet or News; stricter privacy", "بلا مكافآت أو محفظة أو أخبار، وخصوصية أشد"),
     ("tws.brave-user", "Strong ad blocking, privacy add-ons, WhatsApp app", "حظر قوي للإعلانات وإضافات للخصوصية وتطبيق واتساب"),

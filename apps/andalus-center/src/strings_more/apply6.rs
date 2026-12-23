@@ -42,14 +42,12 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("a6.next", "Next", "التالي"),
     ("a6.undo", "Undo this run", "التراجع عن هذا التشغيل"),
     ("a6.undo_d", "Put back the settings and files this run changed.", "يعيد الإعدادات والملفات التي غيّرها هذا التشغيل."),
-    ("a6.history", "History", "السجل"),
-    ("a6.history_d", "Every run, what it changed, and undo.", "كل تشغيل وما غيّره، مع إمكانية التراجع."),
     // Review
     ("a6.r_install", "Apps to install", "تطبيقات ستُثبَّت"),
     ("a6.r_remove", "Apps to remove", "تطبيقات ستُزال"),
     ("a6.r_defaults", "Default apps", "التطبيقات الافتراضية"),
     ("a6.r_settings", "Settings", "الإعدادات"),
-    ("a6.r_settings_d", "The ones with a lock change system files: your password is asked once for all of them.", "ما عليه قفل يغيّر ملفات النظام: تُطلب كلمة المرور مرة واحدة لها كلها."),
+    ("a6.r_settings_d", "A lock marks what changes system files.", "القفل علامة على ما يغيّر ملفات النظام."),
     ("a6.r_lock", "Changes system files (asks for your password)", "يغيّر ملفات النظام (يطلب كلمة المرور)"),
     ("a6.r_tech", "Technical details: packages, files and services", "التفاصيل التقنية: الحزم والملفات والخدمات"),
     // the confirm dialog

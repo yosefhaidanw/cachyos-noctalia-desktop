@@ -92,13 +92,13 @@ fn first(owner: &impl IsA<gtk::Widget>, list: Vec<gtk::Widget>, n: fn(Width) -> 
     });
 }
 
-pub(super) fn heading(text: &str) -> gtk::Label {
+pub fn heading(text: &str) -> gtk::Label {
     let l = label(text, &["room-h"]);
     l.set_accessible_role(gtk::AccessibleRole::Heading);
     l
 }
 
-pub(super) fn room() -> gtk::Box {
+pub fn room() -> gtk::Box {
     let r = gtk::Box::new(gtk::Orientation::Vertical, 0);
     r.add_css_class("room");
     r

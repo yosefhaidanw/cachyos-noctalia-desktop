@@ -53,8 +53,6 @@ mod imp {
         pub min: Cell<i32>,
         pub most: Cell<i32>,
         pub row: Cell<i32>,
-        /// One long list in parts ([`super::split`]): the line between two parts of a column.
-        pub list: Cell<bool>,
         /// The places by number of columns. Kept while the same children are there: a row that
         /// opens must not send the sections below it to another column.
         kept: RefCell<HashMap<i32, Places>>,
@@ -130,8 +128,7 @@ mod imp {
             let (n, cw, v) = self.plan(w);
             let rtl = self.obj().direction() == gtk::TextDirection::Rtl;
             let mut at = vec![0; n as usize];
-            let mut seams = vec![];
-            for (i, (c, h, col)) in v.iter().enumerate() {
+            for (c, h, col) in &v {
                 c.set_child_visible(*h > 0);
                 if *h == 0 {
                     continue;
@@ -140,20 +137,6 @@ mod imp {
                 let y = if at[*col] > 0 { at[*col] + px(self.row.get()) } else { 0 };
                 c.size_allocate(&gtk::Allocation::new(if rtl { w - cw - x } else { x }, y, cw, *h), -1);
                 at[*col] = y + h;
-                seams.push((c, v[i + 1..].iter().any(|x| x.1 > 0 && x.2 == *col)));
-            }
-            if self.list.get() {
-                // the class changes a colour only; not while the sizes are being given
-                let todo: Vec<(glib::WeakRef<gtk::Widget>, bool)> = seams.into_iter().filter(|(c, s)| c.has_css_class("seam") != *s).map(|(c, s)| (c.downgrade(), s)).collect();
-                if !todo.is_empty() {
-                    glib::idle_add_local_once(move || {
-                        for (c, s) in todo {
-                            if let Some(c) = c.upgrade() {
-                                if s { c.add_css_class("seam") } else { c.remove_css_class("seam") }
-                            }
-                        }
-                    });
-                }
             }
         }
 
@@ -182,7 +165,8 @@ impl Cols {
         Cols::with(540, 4, 24)
     }
 
-    fn with(min: i32, most: i32, row: i32) -> Cols {
+    /// (a column's least width, the most columns, the space between two children; old pixels)
+    pub fn with(min: i32, most: i32, row: i32) -> Cols {
         let o: Cols = glib::Object::new();
         o.imp().min.set(min);
         o.imp().most.set(most);
@@ -206,51 +190,6 @@ impl Cols {
             c.unparent();
         }
     }
-}
-
-/// A long list in parts, which go side by side in a wide window; it looks and works like one list
-/// (the arrow keys go from part to part, and `list` still hears which row was activated).
-pub fn split(list: &gtk::ListBox) -> Cols {
-    let cols = Cols::with(540, 4, 0);
-    cols.imp().list.set(true);
-    let mut rows = vec![];
-    while let Some(r) = list.row_at_index(0) {
-        list.remove(&r);
-        rows.push(r);
-    }
-    if rows.len() <= 4 {
-        // two and two, not two, one and one
-        cols.imp().most.set(2);
-    }
-    for some in rows.chunks(rows.len().div_ceil(12).max(1)) {
-        let p = crate::widgets::boxed_list();
-        p.add_css_class("part");
-        for r in some {
-            p.append(r);
-        }
-        let all = list.clone();
-        p.connect_row_activated(move |_, r| all.emit_by_name::<()>("row-activated", &[r]));
-        p.connect_keynav_failed(|p, d| {
-            let next = |w: &gtk::Widget| if d == gtk::DirectionType::Down { w.next_sibling() } else { w.prev_sibling() };
-            if !matches!(d, gtk::DirectionType::Down | gtk::DirectionType::Up) {
-                return glib::Propagation::Proceed;
-            }
-            let mut at = next(p.upcast_ref());
-            while let Some(w) = at {
-                let mut row = if d == gtk::DirectionType::Down { w.first_child() } else { w.last_child() };
-                while let Some(r) = row {
-                    if r.is_visible() && r.grab_focus() {
-                        return glib::Propagation::Stop;
-                    }
-                    row = next(&r);
-                }
-                at = next(&w);
-            }
-            glib::Propagation::Proceed
-        });
-        cols.append(&p);
-    }
-    cols
 }
 
 #[cfg(test)]

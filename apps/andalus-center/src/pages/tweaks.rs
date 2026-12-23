@@ -5,15 +5,17 @@
 //! review. A card opens what there is to know. A small group has room to say it on the card.
 use super::home::{heading, room, short};
 use super::tweakrow;
+use crate::choices;
 use crate::engine::{Ctx, TState};
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
 use crate::shelf::{self, Card, Head, Shelf};
-use crate::studio::Studio;
+use crate::studio::{Mode, Studio};
 use crate::theme::{self, Width};
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::profile::Profile;
+use andalus_core::system::have;
 use andalus_core::tweaks::Tweak;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
@@ -89,10 +91,12 @@ enum Stand {
 fn stand(st: &Studio, ctx: &Ctx, id: &str) -> Stand {
     match ctx.state(id) {
         TState::Applied => Stand::On,
-        TState::Unavailable(_) | TState::NotApplicable(_) => Stand::Never,
+        TState::Unavailable(_) => Stand::Never,
+        // (what it needs may come with an app that is chosen)
+        TState::NotApplicable(_) if !choices::possible(&st.waiting.borrow(), ctx, id) => Stand::Never,
         _ if st.waiting.borrow().tweaks.contains(id) => Stand::Waits,
         TState::Unknown(_) => Stand::Unsure,
-        TState::Needed(_) => Stand::Off,
+        TState::Needed(_) | TState::NotApplicable(_) => Stand::Off,
     }
 }
 
@@ -135,6 +139,8 @@ impl Foot {
         self.switch.set_active(matches!(s, Stand::On | Stand::Waits));
         self.quiet.set(false);
         self.switch.set_visible(s != Stand::Never);
+        // (the setup only adds: what is on is taken back in the control center)
+        self.switch.set_sensitive(s != Stand::On || st.mode.get() == Mode::Center);
         self.card.mark("waits", s == Stand::Waits);
         for (c, on) in [("quiet", matches!(s, Stand::Off | Stand::Unsure | Stand::Never)), ("waits", s == Stand::Waits)] {
             if on { self.word.add_css_class(c) } else { self.word.remove_css_class(c) }
@@ -251,7 +257,7 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) {
         }
     });
     line.append(&close);
-    if s != Stand::Never {
+    if s != Stand::Never && (s != Stand::On || st.mode.get() == Mode::Center) {
         let go = gtk::Button::with_label(tr(match s {
             Stand::On => "tk.undo",
             Stand::Waits => "tk.unchoose",
@@ -321,9 +327,30 @@ fn foot(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) -> (gtk::Box, impl FnOnce(&Card
     (b, move |card: &Card| Rc::new(Foot { id, once, card: card.clone(), word, clock, switch: sw, quiet }))
 }
 
+/// The running sched-ext scheduler, read from sysfs (nothing is started or asked over D-Bus):
+/// None = the kernel's own scheduler; Some("") = sched-ext is on but its name is unknown.
+fn sched_ext() -> Option<String> {
+    let state = std::fs::read_to_string("/sys/kernel/sched_ext/state").ok()?;
+    if state.trim() != "enabled" {
+        return None;
+    }
+    Some(std::fs::read_to_string("/sys/kernel/sched_ext/root/ops").map(|s| s.trim().to_string()).unwrap_or_default())
+}
+
+/// What the CPU scheduler is, where the tool that sets it is there to open.
+fn scheduler_state() -> Option<String> {
+    if !std::path::Path::new("/sys/kernel/sched_ext").exists() || !have("cachyos-kernel-manager") {
+        return None;
+    }
+    Some(match sched_ext() {
+        Some(n) => trf("sys.sched_on", &[&if n.is_empty() { "sched-ext".to_string() } else { n }]),
+        None => tr("sys.sched_off").to_string(),
+    })
+}
+
 /// The CPU scheduler, which has a tool of its own instead of a switch.
 fn scheduler(st: &Rc<Studio>) -> Option<Card> {
-    let sub = super::system::scheduler_state()?;
+    let sub = scheduler_state()?;
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     b.add_css_class("card-foot");
     let w = short(tr("tk.sched_open"), "card-word");
@@ -462,7 +489,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let all: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t)).collect();
         st.waiting_from_env(ctx);
         // what was carried out meanwhile waits no longer
-        st.waiting.borrow_mut().tweaks.retain(|id| !matches!(ctx.state(id), TState::Applied | TState::Unavailable(_) | TState::NotApplicable(_)));
+        let gone: Vec<String> = {
+            let w = st.waiting.borrow();
+            w.tweaks.iter().filter(|id| !choices::possible(&w, ctx, id)).cloned().collect()
+        };
+        st.waiting.borrow_mut().tweaks.retain(|id| !gone.contains(id));
         // the tabs that have tweaks (unknown categories at the end)
         let mut names: Vec<String> = TABS.iter().map(|g| g.to_string()).collect();
         for t in &all {

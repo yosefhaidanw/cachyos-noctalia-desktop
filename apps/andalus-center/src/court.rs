@@ -602,6 +602,10 @@ impl Basin {
         o
     }
 
+    pub fn full(&self) -> Option<f64> {
+        self.imp().full.get()
+    }
+
     pub fn set(&self, full: Option<f64>) {
         if self.imp().full.replace(full) != full {
             self.queue_draw();

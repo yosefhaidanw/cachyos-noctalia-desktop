@@ -11,7 +11,7 @@ use crate::lookdata::{LookCtx, LOGIN_MATCH};
 use crate::mock::{self, Mock};
 use crate::pic::Pic;
 use crate::shelf::{self, Card, Head, Shelf};
-use crate::studio::Studio;
+use crate::studio::{Mode, Studio};
 use crate::theme::{self, Width};
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -219,7 +219,7 @@ fn group_line(ui: &Rc<Ui>, st: &Rc<Studio>, c: &Choice) -> gtk::Box {
         });
     }
     // a change of this part alone can be taken back here
-    if let Some(r) = ui.lc.runs.get(&c.id).filter(|r| r.alone) {
+    if let Some(r) = ui.lc.runs.get(&c.id).filter(|r| r.alone && st.mode.get() == Mode::Center) {
         let l = link(tr("lk.undo"));
         l.set_tooltip_text(Some(&trf("look.undo_tip", &[&widgets::date(&r.run)])));
         let (w, run) = (Rc::downgrade(st), r.run.clone());
@@ -455,6 +455,11 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     left.append(&ui.preview);
     left.append(&ui.said);
     left.append(&ready(&ui, st));
+    // the Andalus desktop brings a look of its own
+    let brings = |t: &String| ctx.tweak(t).is_some_and(|x| x.included.iter().any(|i| ctx.tweak(i).is_some_and(|y| y.choice.is_some())));
+    if st.waiting.borrow().tweaks.iter().any(brings) {
+        left.append(&label(tr("look.bundle_d"), &["group-note"]));
+    }
     if !ui.lc.plasma && ui.lc.hidden_groups() > 0 {
         left.append(&label(&trf("look.kde_hidden_d", &[&ui.lc.hidden_groups()]), &["group-note"]));
     }

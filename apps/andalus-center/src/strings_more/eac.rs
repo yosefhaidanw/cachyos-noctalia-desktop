@@ -1,9 +1,6 @@
 //! Strings added for the eac work (same format as strings.rs: key, English, Arabic).
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.eac", "Easy Anti-Cheat", "مكافحة الغش \u{2066}EAC\u{2069}"),
-    ("eac.link", "Easy Anti-Cheat (EAC)", "مكافحة الغش \u{2066}Easy Anti-Cheat (EAC)\u{2069}"),
-    ("eac.link_d", "A short guide: two questions, then only the steps your PC needs for games with Easy Anti-Cheat (such as Fortnite).", "دليل قصير: سؤالان، ثم الخطوات التي يحتاجها حاسوبك فقط للألعاب التي تستعمل Easy Anti-Cheat (مثل Fortnite)."),
-    ("eac.link_btn", "Open the guide", "فتح الدليل"),
     ("eac.title", "Easy Anti-Cheat (EAC)", "مكافحة الغش \u{2066}Easy Anti-Cheat (EAC)\u{2069}"),
     ("eac.sub", "Answer two questions; the guide shows only the steps that apply to you.", "أجب عن سؤالين، ويعرض الدليل الخطوات التي تخصّك فقط."),
     ("eac.recheck", "Check again", "إعادة الفحص"),
@@ -47,7 +44,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("eac.st_blocked", "Update first", "حدّث أولًا"),
     ("eac.unknown", "Could not be read", "تعذّرت قراءته"),
     // steps
-    ("eac.steps", "Your steps", "خطواتك"),
     ("eac.s_prep", "Before you start", "قبل أن تبدأ"),
     ("eac.s_prep_d", "This takes about 20–30 minutes and up to two visits to the firmware settings. Keep this guide open on a phone or note the step you are on. Your normal system stays the default: nothing here changes how it starts.", "يستغرق هذا نحو 20–30 دقيقة وزيارتين على الأكثر لإعدادات البرنامج الثابت. أبقِ هذا الدليل مفتوحًا على هاتفك أو دوّن الخطوة التي وصلت إليها. يبقى نظامك المعتاد هو الافتراضي: لا شيء هنا يغيّر طريقة إقلاعه."),
     ("eac.bitlocker", "Have the BitLocker recovery key at hand", "جهّز مفتاح استرداد BitLocker"),
@@ -127,9 +123,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("eac.rm", "Remove the EAC setup", "إزالة إعداد EAC"),
     ("eac.rm_d", "Only if you no longer want it. Run these in your normal system, not in the EAC boot; your normal boot is not touched.", "فقط إن لم تعد تريده. نفّذ هذه الأوامر في نظامك المعتاد لا في إقلاع EAC، ولن يُمسّ إقلاعك المعتاد."),
     ("eac.rm_entry", "Delete the “CachyOS EAC” firmware boot entry:", "احذف مدخل الإقلاع «CachyOS EAC» من البرنامج الثابت:"),
-    ("eac.rm_pkgs", "Remove the EAC kernel and the CachyOS-signed systemd-boot:", "أزل نواة EAC وsystemd-boot الموقّع من CachyOS:"),
-    ("eac.rm_files", "Delete the files eac-setup left on the EFI system partition, and its app-menu entry:", "احذف الملفات التي تركها eac-setup في قسم EFI، ومدخله في قائمة التطبيقات:"),
-    ("eac.rm_grub", "Build the GRUB menu again, without its “CachyOS EAC” entry:", "أعد بناء قائمة GRUB دون مدخل «CachyOS EAC»:"),
     ("eac.rm_keys", "Your Secure Boot keys stay enrolled; they do no harm, and your normal system and Windows keep starting. Secure Boot itself can stay on or be turned off in the firmware settings.", "تبقى مفاتيح Secure Boot مسجّلة ولا ضرر منها، ويستمر نظامك المعتاد وWindows في الإقلاع. ويمكن إبقاء Secure Boot نفسه مفعّلًا أو تعطيله من إعدادات البرنامج الثابت."),
     // notes
     ("eac.notes", "Good to know", "من المفيد معرفته"),

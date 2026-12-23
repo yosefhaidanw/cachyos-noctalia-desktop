@@ -1,14 +1,20 @@
-//! Troubleshoot: problem areas as category tiles; inside an area, one card per tool (only the
-//! tools whose `detect` says they fit this PC). A tool checks first (read-only, in plain words,
+//! Troubleshoot: one question, "what does not work?", with the problem areas as its answers, and a
+//! room that checks the whole PC and keeps what was found, worst first. An area opens in the
+//! page's place: one card per tool (only the tools whose `detect` says they fit this PC) and the
+//! tests to do by hand. A tool checks first (read-only, in plain words,
 //! with the raw output under Details), then offers the fixes that apply to what it found. Fixes
 //! that remove something ask first and list what goes; root fixes go through the root helper
 //! (pkexec), package installs and removals through its Install / Remove operations
 //! (andalus_core::trouble explains the tools).
+use super::home::{heading, room, short};
 use crate::column::Cols;
+use crate::court::{Areas, Basin, Plan, Track, GAP};
 use crate::engine;
-use crate::i18n::{is_arabic, lang, tr, trn};
+use crate::glyph::Glyph;
+use crate::i18n::{is_arabic, lang, tr, trf, trn};
+use crate::shelf::Shelf;
 use crate::studio::Studio;
-use crate::tiles::{self, Tile};
+use crate::theme::Width;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::job::{Event, Job, RootOp};
@@ -16,6 +22,32 @@ use andalus_core::trouble::{self, Kind, Level as TLevel, Manifest, Report, Tool}
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
+
+/// c: the question and its answers, r: the check of this PC.
+fn plan(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr, Rem};
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Fr(1.0), Auto], map: &[&["c"], &["r"]] };
+    const N: Plan = Plan { cols: &[Fr(1.0), Rem(22.0)], rows: &[Fr(1.0)], map: &[&["c", "r"]] };
+    const W: Plan = Plan { cols: &[Fr(1.0), Rem(28.0)], rows: &[Fr(1.0)], map: &[&["c", "r"]] };
+    match w {
+        Width::Small => &S,
+        Width::Normal => &N,
+        Width::Wide | Width::Widest => &W,
+    }
+}
+
+/// How wide the court is in a window of this width: the light falls on it.
+pub fn court(window: i32) -> i32 {
+    plan(crate::theme::width()).lit(window, GAP)
+}
+
+/// An area as an answer to the question.
+struct Door {
+    button: gtk::Button,
+    sub: gtk::Label,
+    /// what is wrong with it, before anything was checked
+    says: String,
+}
 
 /// The styles of this page and of Game launch options (kept out of style.css).
 pub fn load_css() {
@@ -44,19 +76,19 @@ struct Ui {
     m: Rc<Manifest>,
     /// (group id, indexes into m.tool) for the groups with a tool that fits here
     groups: Vec<(String, Vec<usize>)>,
-    tiles: Vec<Tile>,
-    grid: gtk::FlowBox,
-    top: gtk::Box,
-    intro: Option<gtk::Widget>,
-    crumb: gtk::Box,
-    crumb_title: gtk::Label,
-    crumb_desc: gtk::Label,
-    back: gtk::Button,
+    doors: Vec<Door>,
+    /// "all": the question; "area": one area
+    both: gtk::Stack,
+    /// the check of this PC and what it found
+    found: gtk::Box,
+    area_title: gtk::Label,
+    area_sub: gtk::Label,
     list_box: Cols,
-    check_all: gtk::Button,
-    /// inside an area: "Check all" for its tools
-    area_bar: gtk::Box,
+    area_scroll: gtk::ScrolledWindow,
     check_area: gtk::Button,
+    /// the tools the check of the whole PC still has to do, and how many it had
+    whole: Cell<usize>,
+    checked: Cell<bool>,
     open: Cell<Option<usize>>,
     state: RefCell<HashMap<String, ToolState>>,
     /// the card of each shown tool, rebuilt from its state
@@ -77,8 +109,14 @@ fn lt(l: &trouble::L) -> String {
     }
 }
 
+/// A check that could not run is not "all fine".
+const NOT_CHECKED: &str = "_not_checked";
+
 /// A finding in words: the arguments (names, paths, sizes) stay left to right in Arabic.
 fn msg(m: &Manifest, key: &str, args: &[String]) -> String {
+    if key == NOT_CHECKED {
+        return tr("ts.check_failed").into();
+    }
     let args: Vec<String> = args.iter().map(|a| widgets::ltr(a)).collect();
     let s = m.text(key, &args, lang());
     if is_arabic() {
@@ -143,7 +181,7 @@ fn detect(m: &Manifest) -> Vec<bool> {
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("ts.title"), tr("ts.sub"));
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let spin = widgets::spinner_box(tr("common.looking"));
     body.append(&spin);
     let at = st.take_at();
@@ -158,13 +196,36 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let (m, (fits, tt_fits)) = match r {
             Ok(x) => x,
             Err(e) => {
+                body2.add_css_class("pg");
                 body2.append(&widgets::notice(engine::Level::Fail, tr("ts.load_failed"), &e));
                 return;
             }
         };
         fill(&st2, &body2, Rc::new(m), (fits, tt_fits), at);
     });
-    sc.upcast()
+    body.upcast()
+}
+
+/// One area: its icon, its name, what is wrong with it.
+fn door(icon: &str, name: &str, says: &str) -> Door {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.append(&gtk::Image::from_icon_name(icon));
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    v.add_css_class("app-words");
+    v.set_hexpand(true);
+    v.set_valign(gtk::Align::Center);
+    v.append(&short(name, "need-title"));
+    let sub = label(says, &["need-sub"]);
+    sub.set_lines(2);
+    sub.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    v.append(&sub);
+    b.append(&v);
+    let button = gtk::Button::builder().child(&b).build();
+    for c in ["ledge", "door", "area"] {
+        button.add_css_class(c);
+    }
+    button.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {says}"))]);
+    Door { button, sub, says: says.to_string() }
 }
 
 fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec<bool>, BTreeSet<&'static str>), at: Option<String>) {
@@ -175,90 +236,90 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
             groups.push((g.id.clone(), ids));
         }
     }
-    // "Check this PC": every check at once, the tiles then say what to look at
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    top.add_css_class("cat-actions");
-    let hints = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    hints.set_hexpand(true);
-    hints.set_valign(gtk::Align::Center);
-    hints.append(&label(tr("ts.check_all_d"), &["page-note"]));
-    // tools that do not fit this PC (no Bluetooth adapter, no printer service…) are not shown
-    if fits.iter().any(|f| !*f) {
-        hints.append(&label(tr("ts.hidden"), &["page-note"]));
+    // the question and its answers
+    let all = Areas::new(GAP, plan);
+    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    c.append(&super::title(tr("ts.ask"), tr("ts.sub")));
+    let shelf = Shelf::new(19.0, 14.5);
+    shelf.update_property(&[gtk::accessible::Property::Label(tr("ts.grid"))]);
+    let doors: Vec<Door> = groups.iter().filter_map(|(gid, _)| m.group.iter().find(|g| &g.id == gid)).map(|g| door(&g.icon, &lt(&g.name), &lt(&g.desc))).collect();
+    for d in &doors {
+        shelf.put(&d.button);
     }
-    top.append(&hints);
-    let check_all = widgets::pill_button(tr("ts.check_all"), true);
-    top.append(&check_all);
-    body.append(&top);
+    c.append(&shelf);
+    all.put("c", &c);
+    let found = room();
+    found.add_css_class("found-room");
+    found.set_valign(gtk::Align::Start);
+    all.put("r", &found);
 
-    let grid = tiles::grid();
-    grid.update_property(&[gtk::accessible::Property::Label(tr("ts.grid"))]);
-    let mut tl = vec![];
-    for (gid, ids) in &groups {
-        let Some(g) = m.group.iter().find(|g| &g.id == gid) else { continue };
-        let tile = Tile::new(&g.icon, &lt(&g.name), &lt(&g.desc));
-        tile.set_sub(&trn("ts.n_tools", ids.len(), &[]));
-        grid.append(&tile.child);
-        tl.push(tile);
-    }
-    tiles::settle(&grid);
-    body.append(&grid);
-    let (crumb, back, crumb_title, crumb_desc) = tiles::crumb(tr("ts.all"));
-    crumb.set_visible(false);
-    body.append(&crumb);
-    let area_bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    area_bar.add_css_class("cat-actions");
-    let ah = label(tr("ts.check_area_d"), &["page-note"]);
-    ah.set_hexpand(true);
-    ah.set_valign(gtk::Align::Center);
-    area_bar.append(&ah);
-    let check_area = widgets::pill_button(tr("ts.check_area"), true);
-    area_bar.append(&check_area);
-    area_bar.set_visible(false);
-    body.append(&area_bar);
+    // one area
+    let area = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let back = widgets::up_button();
+    area.append(&back);
+    let head = super::title("", "");
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let area_title = label("", &["shelf-title"]);
+    area_title.set_accessible_role(gtk::AccessibleRole::Heading);
+    let area_sub = label("", &["shelf-sub"]);
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    words.set_hexpand(true);
+    words.append(&area_title);
+    words.append(&area_sub);
+    line.append(&words);
+    let check_area = gtk::Button::with_label(tr("ts.check_area"));
+    check_area.add_css_class("ledge");
+    check_area.set_valign(gtk::Align::Center);
+    check_area.set_tooltip_text(Some(tr("ts.check_area_d")));
+    line.append(&check_area);
+    widgets::clear(&head);
+    head.append(&line);
+    area.append(&head);
     let list_box = Cols::new();
-    body.append(&list_box);
+    list_box.set_vexpand(true);
+    area.append(&list_box);
+
+    let both = gtk::Stack::new();
+    both.set_hhomogeneous(false);
+    both.set_vhomogeneous(false);
+    both.set_vexpand(true);
+    both.add_named(&super::scrolls(&all), Some("all"));
+    let area_page = super::scrolls(&area);
+    both.add_named(&area_page, Some("area"));
+    body.append(&both);
+    let Ok(area_scroll) = area_page.downcast::<gtk::ScrolledWindow>() else { return };
+
     let ui = Rc::new(Ui {
         m,
         groups,
-        tiles: tl,
-        grid,
-        top,
-        intro: body.first_child(),
-        crumb,
-        crumb_title,
-        crumb_desc,
-        back,
+        doors,
+        both,
+        found,
+        area_title,
+        area_sub,
         list_box,
-        check_all,
-        area_bar,
+        area_scroll,
         check_area,
+        whole: Cell::new(0),
+        checked: Cell::new(false),
         open: Cell::new(None),
         state: RefCell::new(HashMap::new()),
         cards: RefCell::new(HashMap::new()),
         tt_fits,
         tests: RefCell::new(None),
     });
+    for (i, d) in ui.doors.iter().enumerate() {
+        let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
+        d.button.connect_clicked(move |_| {
+            if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
+                open(&st, &u, Some(i));
+            }
+        });
+    }
     let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
-    ui.grid.connect_child_activated(move |_, child| {
-        let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
-        if let Some(i) = u.tiles.iter().position(|t| &t.child == child) {
-            open(&st, &u, Some(i));
-        }
-    });
-    let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
-    ui.back.connect_clicked(move |_| {
+    back.connect_clicked(move |_| {
         if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
             open(&st, &u, None);
-        }
-    });
-    let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
-    ui.check_all.connect_clicked(move |_| {
-        if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
-            let all: Vec<String> = u.groups.iter().flat_map(|(_, ids)| ids.iter().map(|i| u.m.tool[*i].id.clone())).collect();
-            for id in all {
-                run_check(&st, &u, &id);
-            }
         }
     });
     let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
@@ -274,17 +335,47 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
     // runs those checks, ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then asks that fix's question
     // (an area, or a tool: its area opens and the tool's check runs)
     let first = at.as_ref().and_then(|w| ui.groups.iter().position(|(g, ids)| g == w || ids.iter().any(|i| ui.m.tool[*i].id == *w)));
+    show_found(st, &ui);
     open(st, &ui, first);
     if let Some(w) = at.filter(|w| ui.m.tool(w).is_some()) {
         run_check(st, &ui, &w);
     }
-    if let Ok(v) = std::env::var("ANDALUS_CENTER_TS_RUN") {
-        let ids: Vec<String> = ui.groups.iter().flat_map(|(_, ids)| ids.iter().map(|i| ui.m.tool[*i].id.clone())).filter(|id| v == "all" || v.split(',').any(|x| x == id)).collect();
-        for id in ids {
-            run_check(st, &ui, &id);
+    match std::env::var("ANDALUS_CENTER_TS_RUN") {
+        Ok(v) if v == "all" => check_all(st, &ui),
+        Ok(v) => {
+            let ids: Vec<String> = every(&ui).into_iter().filter(|id| v.split(',').any(|x| x == id)).collect();
+            for id in ids {
+                run_check(st, &ui, &id);
+            }
         }
+        Err(_) => {}
     }
+    // Esc leaves an area before it leaves the page
+    let u = Rc::downgrade(&ui);
+    let w = Rc::downgrade(st);
+    st.on_up(move || {
+        let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return false };
+        let inside = u.open.get().is_some();
+        if inside {
+            open(&st, &u, None);
+        }
+        inside
+    });
     st.keep(ui);
+}
+
+/// The tools shown on this PC.
+fn every(ui: &Ui) -> Vec<String> {
+    ui.groups.iter().flat_map(|(_, ids)| ids.iter().map(|i| ui.m.tool[*i].id.clone())).collect()
+}
+
+fn check_all(st: &Rc<Studio>, ui: &Rc<Ui>) {
+    let all = every(ui);
+    ui.whole.set(all.len());
+    ui.checked.set(true);
+    for id in all {
+        run_check(st, ui, &id);
+    }
 }
 
 fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
@@ -293,20 +384,14 @@ fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
     if let Some(t) = ui.tests.take() {
         t.stop_all();
     }
-    ui.grid.set_visible(g.is_none());
-    ui.top.set_visible(g.is_none());
-    if let Some(i) = &ui.intro {
-        i.set_visible(g.is_none());
-    }
-    ui.crumb.set_visible(g.is_some());
-    ui.area_bar.set_visible(g.is_some());
     ui.list_box.clear();
     ui.cards.borrow_mut().clear();
+    ui.both.set_visible_child_name(if g.is_some() { "area" } else { "all" });
     if let Some(i) = g {
         let (gid, ids) = &ui.groups[i];
         if let Some(gr) = ui.m.group.iter().find(|x| &x.id == gid) {
-            ui.crumb_title.set_label(&lt(&gr.name));
-            ui.crumb_desc.set_label(&lt(&gr.desc));
+            ui.area_title.set_label(&lt(&gr.name));
+            ui.area_sub.set_label(&lt(&gr.desc));
         }
         for &ti in ids {
             let t = &ui.m.tool[ti];
@@ -315,46 +400,120 @@ fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
             ui.cards.borrow_mut().insert(t.id.clone(), card);
             render(st, ui, &t.id);
         }
-        // under the checks: the tests of this area
+        // after the checks: the tests of this area
         if let Some((w, t)) = crate::pages::ttests::card(st, gid, &ui.tt_fits) {
             ui.list_box.append(&w);
             ui.tests.replace(Some(t));
         }
-        tiles::scroll_top(&ui.grid);
-        ui.back.grab_focus();
-    } else {
-        tiles::scroll_top(&ui.grid);
-        if let Some(t) = was.and_then(|w| ui.tiles.get(w)) {
-            t.child.grab_focus();
-        }
+        ui.area_scroll.vadjustment().set_value(0.0);
+        ui.check_area.grab_focus();
+    } else if let Some(d) = was.and_then(|w| ui.doors.get(w)) {
+        d.button.grab_focus();
     }
 }
 
-/// The tiles' count lines: "3 tools" until checked, then what to look at.
-fn update_tiles(ui: &Ui) {
+/// The room of the check: what it does, how far it is, or what it found.
+fn show_found(st: &Rc<Studio>, ui: &Rc<Ui>) {
+    let r = &ui.found;
+    widgets::clear(r);
     let state = ui.state.borrow();
-    for (i, (_, ids)) in ui.groups.iter().enumerate() {
-        let checked: Vec<&Report> = ids.iter().filter_map(|t| state.get(&ui.m.tool[*t].id).and_then(|s| s.check.as_ref())).collect();
-        let Some(tile) = ui.tiles.get(i) else { continue };
-        if checked.is_empty() {
-            tile.set_sub(&trn("ts.n_tools", ids.len(), &[]));
-            continue;
-        }
-        let n: usize = checked.iter().map(|r| r.statuses.iter().filter(|s| s.level >= TLevel::Warn).count()).sum();
-        let fail = checked.iter().any(|r| r.worst() == TLevel::Fail);
-        tile.set_sub(&if n == 0 { tr("ts.all_fine").to_string() } else { trn("ts.n_attention", n, &[]) });
-        for c in ["level-warn", "level-fail"] {
-            tile.sub.remove_css_class(c);
-        }
-        if n > 0 {
-            tile.sub.add_css_class(if fail { "level-fail" } else { "level-warn" });
-        }
+    let tools: Vec<&Tool> = ui.groups.iter().flat_map(|(_, ids)| ids.iter().map(|i| &ui.m.tool[*i])).collect();
+    let checked: Vec<(&Tool, &Report)> = tools.iter().filter_map(|t| state.get(&t.id).and_then(|s| s.check.as_ref()).map(|c| (*t, c))).collect();
+    let left = tools.iter().filter(|t| state.get(&t.id).is_some_and(|s| s.running.is_some())).count();
+    if ui.checked.get() && ui.whole.get() > 0 && left > 0 {
+        // while it runs: the water rises
+        let all = ui.whole.get().max(1);
+        let done = all.saturating_sub(left);
+        r.append(&heading(tr("ts.checking_all")));
+        r.append(&label(&trf("ts.so_far", &[&done, &all]), &["basket-sub"]));
+        let b = Basin::new(tr("ts.checking_all"));
+        b.add_css_class("so-far");
+        b.set(Some(done as f64 / all as f64));
+        r.append(&b);
+        return;
     }
-    let busy = state.values().any(|s| s.running.is_some());
-    ui.check_all.set_sensitive(!busy);
-    ui.check_all.set_label(if busy { tr("ts.checking_all") } else { tr("ts.check_all") });
-    ui.check_area.set_sensitive(!busy);
-    ui.check_area.set_label(if busy { tr("ts.checking_all") } else { tr("ts.check_area") });
+    let button = |text: &str, main: bool| {
+        let b = gtk::Button::with_label(text);
+        b.add_css_class(if main { "basket-go" } else { "ledge" });
+        b.add_css_class("room-end");
+        let (w, u) = (Rc::downgrade(st), Rc::downgrade(ui));
+        b.connect_clicked(move |_| {
+            if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
+                check_all(&st, &u);
+            }
+        });
+        b
+    };
+    if !ui.checked.get() {
+        r.append(&heading(tr("ts.not_sure")));
+        r.append(&label(tr("ts.check_all_d"), &["basket-sub"]));
+        r.append(&button(tr("ts.check_all"), true));
+        return;
+    }
+    // what was found, worst first
+    let mut wrong: Vec<(&Tool, &trouble::Status)> = checked.iter().filter_map(|(t, c)| c.statuses.iter().filter(|s| s.level >= TLevel::Warn).max_by_key(|s| s.level).map(|s| (*t, s))).collect();
+    wrong.sort_by_key(|(_, s)| std::cmp::Reverse(s.level));
+    let n = wrong.len();
+    r.append(&heading(&if n == 0 { tr("ts.all_fine").to_string() } else { trn("ts.n_attention", n, &[]) }));
+    r.append(&label(&trf("ts.of_checks", &[&checked.len()]), &["basket-sub"]));
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    for (t, s) in wrong {
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let i = widgets::level_icon(level(s.level));
+        i.set_valign(gtk::Align::Center);
+        b.append(&i);
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        v.set_hexpand(true);
+        v.append(&short(&lt(&t.name), "need-title"));
+        let what = label(&msg(&ui.m, &s.key, &s.args), &["need-sub"]);
+        what.set_lines(2);
+        what.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        v.append(&what);
+        b.append(&v);
+        b.append(&Glyph::new("chev", 16));
+        let row = gtk::Button::builder().child(&b).build();
+        row.add_css_class("way-row");
+        row.add_css_class("way-in");
+        let (w, u, g, id) = (Rc::downgrade(st), Rc::downgrade(ui), t.group.clone(), t.id.clone());
+        row.connect_clicked(move |_| {
+            let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
+            let Some(i) = u.groups.iter().position(|(x, _)| *x == g) else { return };
+            open(&st, &u, Some(i));
+            let card = u.cards.borrow().get(&id).cloned();
+            if let Some(c) = card {
+                crate::shelf::show(&c);
+            }
+        });
+        list.append(&row);
+    }
+    // a long list scrolls in its room
+    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&list).build();
+    sc.set_min_content_height(crate::theme::rem(if n == 0 { 0.0 } else { 4.0 * n.min(4) as f64 }));
+    r.append(&sc);
+    r.append(&button(tr("ts.check_again"), false));
+}
+
+/// The areas say what to look at in them once they were checked.
+fn update(st: &Rc<Studio>, ui: &Rc<Ui>) {
+    {
+        let state = ui.state.borrow();
+        for ((_, ids), door) in ui.groups.iter().zip(&ui.doors) {
+            let checked: Vec<&Report> = ids.iter().filter_map(|t| state.get(&ui.m.tool[*t].id).and_then(|s| s.check.as_ref())).collect();
+            let n: usize = checked.iter().map(|r| r.statuses.iter().filter(|s| s.level >= TLevel::Warn).count()).sum();
+            // (only when all of it was checked is it fine)
+            let text = match (n, checked.len() == ids.len()) {
+                (0, false) => door.says.clone(),
+                (0, true) => tr("ts.all_fine").to_string(),
+                _ => trn("ts.n_attention", n, &[]),
+            };
+            door.sub.set_label(&text);
+            if n > 0 { door.button.add_css_class("needs") } else { door.button.remove_css_class("needs") }
+        }
+        let busy = state.values().any(|s| s.running.is_some());
+        ui.check_area.set_sensitive(!busy);
+        ui.check_area.set_label(if busy { tr("ts.checking_all") } else { tr("ts.check_area") });
+    }
+    show_found(st, ui);
 }
 
 fn run_check(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
@@ -367,7 +526,7 @@ fn run_check(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
         e.running = Some("check".into());
     }
     render(st, ui, id);
-    update_tiles(ui);
+    update(st, ui);
     let (st2, u, id2) = (st.clone(), Rc::downgrade(ui), id.to_string());
     st.spawn(async move {
         let i3 = id2.clone();
@@ -379,11 +538,11 @@ fn run_check(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
             e.running = None;
             e.check = Some(match r {
                 Ok((_, rep)) => rep,
-                Err(e) => Report { raw: vec![e], ..Default::default() },
+                Err(e) => Report { raw: vec![e], statuses: vec![trouble::Status { level: TLevel::Warn, key: NOT_CHECKED.into(), args: vec![] }], ..Default::default() },
             });
         }
         render(&st2, &ui, &id2);
-        update_tiles(&ui);
+        update(&st2, &ui);
         // a confirmation to look at (screenshots)
         if let Ok(v) = std::env::var("ANDALUS_CENTER_TS_CONFIRM") {
             if let Some((t, a)) = v.split_once('/') {
@@ -432,7 +591,9 @@ fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
         l.set_wrap(false);
         head.add_suffix(&l);
     } else {
-        let b = widgets::pill_button(if check.is_some() { tr("ts.check_again") } else { tr("ts.check") }, false);
+        let b = gtk::Button::with_label(if check.is_some() { tr("ts.check_again") } else { tr("ts.check") });
+        b.add_css_class("ledge");
+        b.set_valign(gtk::Align::Center);
         let (w, u, id2) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string());
         b.connect_clicked(move |_| {
             if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
@@ -572,7 +733,9 @@ fn fix_row(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, a: &trouble::Action, sensitiv
     if a.root {
         r.set_tooltip_text(Some(tr("ts.admin")));
     }
-    let b = widgets::row_button(tr("ts.run"));
+    let b = gtk::Button::with_label(tr("ts.run"));
+    b.set_valign(gtk::Align::Center);
+    b.add_css_class("ledge");
     b.add_css_class("ts-run");
     b.update_property(&[gtk::accessible::Property::Label(&lt(&a.name))]);
     b.set_sensitive(sensitive);
@@ -719,7 +882,7 @@ fn run_fix(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str, items: Vec<Stri
         e.running = Some(action.to_string());
     }
     render(st, ui, id);
-    update_tiles(ui);
+    update(st, ui);
     let (st2, u, id2, aid) = (st.clone(), Rc::downgrade(ui), id.to_string(), action.to_string());
     st.spawn(async move {
         let (i3, a3) = (id2.clone(), aid.clone());

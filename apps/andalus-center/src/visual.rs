@@ -5,7 +5,6 @@
 //! Presentation only: what a tweak does and how its state is read are in andalus-core.
 use crate::pic::{Paint, Pic};
 use crate::preview::{self, rounded, Bar, Rgb, Style};
-use crate::widgets::label;
 use adw::prelude::*;
 use andalus_core::tweaks::Tweak;
 
@@ -78,27 +77,8 @@ pub fn pic(t: &Tweak) -> Pic {
     Pic::tweak(&t.id, picture(t), icon_of(t))
 }
 
-/// The thumbnail at the start of a tweak's row.
-pub fn thumb(t: &Tweak) -> gtk::Widget {
-    frame(pic(t))
-}
-
-/// The picture of the CPU scheduler row (pages/system.rs), which is not a tweak: a processor
-/// handing work out to queues.
-pub fn scheduler_picture() -> gtk::Widget {
-    frame(scheduler_pic())
-}
-
 pub fn scheduler_pic() -> Pic {
     Pic::paint(Box::new(scheduler))
-}
-
-/// A picture as small as a row's.
-fn frame(p: Pic) -> gtk::Widget {
-    let p = p.sized(6.5, 4.0);
-    p.add_css_class("tw-thumb");
-    p.set_valign(gtk::Align::Start);
-    p.upcast()
 }
 
 fn desk_window(cr: &gtk::cairo::Context, w: f64, h: f64, pal: &[Rgb], bar: Bar, floating: bool) {
@@ -1139,43 +1119,6 @@ fn scheduler(cr: &gtk::cairo::Context, w: f64, h: f64) {
             jx += len * l;
         }
     }
-}
-
-/// The marks under a tweak's line: what applying it asks for or cannot take back. The rest of its
-/// risks are in Details.
-pub fn facts(t: &Tweak) -> Option<gtk::Box> {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    b.add_css_class("tw-facts");
-    let fact = |icon: &str, text: &str, tip: Option<&str>, bad: bool| {
-        let f = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        let i = gtk::Image::from_icon_name(icon);
-        i.set_pixel_size(12);
-        f.append(&i);
-        let l = label(text, &["tw-fact"]);
-        // facts are neutral; only "cannot be undone" is a (amber) warning pill, never red
-        if bad {
-            f.add_css_class("tw-fact-warn");
-        }
-        f.append(&l);
-        f.set_tooltip_text(tip);
-        f
-    };
-    let has = |r: &str| t.risk.iter().any(|x| x == r);
-    if has("root") {
-        b.append(&fact("studio-system-lock-screen-symbolic", crate::i18n::tr("tw6.f_root"), crate::i18n::try_tr("risk.root.tip"), false));
-    }
-    if has("package") {
-        b.append(&fact("studio-package-x-generic-symbolic", crate::i18n::tr("tw6.f_pkg"), crate::i18n::try_tr("risk.package.tip"), false));
-    }
-    for r in ["kernel", "boot"] {
-        if has(r) {
-            b.append(&fact("studio-system-reboot-symbolic", crate::i18n::try_tr(&format!("risk.{r}")).unwrap_or(r), crate::i18n::try_tr(&format!("risk.{r}.tip")), false));
-        }
-    }
-    if t.actions.iter().any(|a| matches!(a, andalus_core::tweaks::Action::RemoveOrphans)) {
-        b.append(&fact("studio-status-attention-symbolic", crate::i18n::tr("tw.irreversible"), None, true));
-    }
-    b.first_child().is_some().then_some(b)
 }
 
 /// A profile's picture: the icons of up to three of its apps, overlapping a little (its own apps

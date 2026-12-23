@@ -93,12 +93,9 @@ window, tooltip { font-size: 10.5pt; }
 .page-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: var(--fs-page); font-weight: 500; letter-spacing: -0.005em; }
 .page-sub { color: var(--ink-2); font-size: var(--fs-body); }
 .page-note { color: var(--ink-2); font-size: var(--fs-meta); }
-.hero-title { font-family: "IBM Plex Serif", "IBM Plex Sans Arabic", serif; font-size: var(--fs-hero); font-weight: 500; letter-spacing: -0.01em; }
-.hero-sub { font-size: var(--fs-title); color: var(--ink-2); }
 /* Arabic: the sans at a firm weight, never tracked (Arabic letters join) */
-:dir(rtl) .page-title, :dir(rtl) .hero-title { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; font-weight: 700; letter-spacing: 0; }
+:dir(rtl) .page-title { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", sans-serif; font-weight: 700; letter-spacing: 0; }
 :dir(rtl) .page-title { font-size: var(--fs-page-ar); }
-:dir(rtl) .hero-title { font-size: var(--fs-hero-ar); }
 .numeric, .stat-value, .step-counter, .step-num { font-feature-settings: "tnum"; }
 
 /* ---------- surfaces ---------- */
@@ -120,10 +117,6 @@ row.property .title { color: var(--ink-2); }
 banner > revealer > widget { background-color: var(--subtle); color: var(--ink); }
 
 /* ---------- sidebar ---------- */
-.studio-sidebar { background-color: var(--rail); }
-.studio-sidebar .brand-name { font-weight: 700; font-size: var(--fs-title); }
-.studio-sidebar .brand-sub { font-size: var(--fs-caption); color: var(--ink-3); }
-.studio-sidebar list { background: transparent; }
 
 .step-row { padding: 5px 8px; margin: 0 6px; }
 .step-num {
@@ -140,7 +133,6 @@ banner > revealer > widget { background-color: var(--subtle); color: var(--ink);
 .step-row.locked .step-label, .step-row.locked .step-num { opacity: 0.6; }
 
 /* ---------- welcome ---------- */
-.hero-note { color: var(--ink-2); font-size: var(--fs-body); }
 
 /* ---------- figures ---------- */
 .stat { padding: 14px 16px; }
@@ -252,12 +244,7 @@ row.failed label.subtitle { color: var(--error-color); opacity: 1; }
 button.nav-button { border-radius: var(--r-control); padding: 7px 20px; min-height: 22px; font-weight: 600; }
 
 /* presets: a quiet segmented choice */
-.preset-toggle { border-radius: var(--r-control); padding: 5px 12px; font-weight: 500; background: none; box-shadow: inset 0 0 0 1px var(--hairline-strong); }
-.preset-toggle:hover { background-color: var(--subtle); }
-.preset-toggle:checked { background-color: var(--ink); color: var(--canvas); box-shadow: none; }
 
-.tweak-title { font-weight: 600; }
-.tweak-desc { color: var(--ink-2); font-size: var(--fs-meta); }
 .dim { color: var(--ink-2); }
 /* empty states: a quiet 64px glyph, the same on every page */
 statuspage image.icon { color: var(--ink); opacity: .35; -gtk-icon-size: 64px; }
@@ -267,25 +254,10 @@ statuspage { padding-top: 24px; padding-bottom: 24px; }
 .stats > flowboxchild { padding: 0; margin: 0; }
 
 /* ---------- desktop look (Look step, Desktop look page) ---------- */
-flowbox.preset-grid > flowboxchild { padding: 0; }
-button.preset-card {
-  padding: 10px 10px 12px 10px; border-radius: var(--r-card);
-  background-color: var(--surface); color: var(--ink);
-  box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(0, 0, 0, 0.03);
-}
-button.preset-card:hover { box-shadow: 0 0 0 1px var(--hairline-strong), 0 2px 6px rgba(0, 0, 0, 0.05); }
-button.preset-card.selected { box-shadow: 0 0 0 2px var(--ink); }
-button.preset-card .heading { font-size: var(--fs-title); }
-.preset-desc { color: var(--ink-2); font-size: var(--fs-caption); font-weight: 400; }
-.preset-screen { border-radius: var(--r-control); }
 .specimen { color: var(--ink); }
 .preview-note { color: var(--ink-3); font-size: var(--fs-caption); }
-row.look-option .tweak-title { font-weight: 500; }
 
 /* the sidebar footer's "?" (studio.rs foot_help) */
-.studio-sidebar .foot-help { min-width: 28px; min-height: 28px; padding: 0; color: var(--ink-3); }
-.studio-sidebar .foot-help:hover { color: var(--ink); }
-.foot-help-pop { padding: 6px 4px; }
 
 /* a disabled primary button reads lighter than an enabled secondary one, never as a heavy grey
    block (a button with nothing to do is usually hidden instead) */
@@ -294,11 +266,9 @@ button.suggested-action:disabled, button.pill.suggested-action:disabled {
 }
 
 /* the wizard's "Keep the current look": a slim card under the preset grid */
-button.preset-card.preset-keep { padding-top: 10px; padding-bottom: 10px; }
 
 /* the header bar's title fades in once the page heading has scrolled away */
 windowtitle { transition: opacity 150ms ease-out; }
-windowtitle.title-away { opacity: 0; }
 /* Easy Anti-Cheat: steps the Center runs (Run, then the command one click away) */
 .eac-run { margin-top: 2px; }
 .eac-run-why { color: var(--ink-3); font-size: var(--fs-meta); }

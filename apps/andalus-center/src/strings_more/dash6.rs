@@ -2,7 +2,6 @@
 use super::plural::Plural;
 
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("dash6.sub", "How this PC is doing, and what needs you.", "حال هذا الحاسوب، وما يحتاج منك إلى انتباه."),
     // the headline
     ("dash6.checking", "Checking this PC…", "جارٍ فحص هذا الحاسوب…"),
     ("dash6.all_good", "Everything looks good", "كل شيء على ما يرام"),
@@ -45,12 +44,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("dash6.ucode", "Processor microcode missing", "التحديث الدقيق للمعالج مفقود"),
     ("dash6.ucode_d", "{} carries the processor's bug and security fixes.", "تحمل الحزمة {} إصلاحات الأخطاء والأمان للمعالج."),
     // quick actions
-    ("dash6.actions", "Quick actions", "إجراءات سريعة"),
-    ("dash6.a_update", "Update system", "تحديث النظام"),
-    ("dash6.a_snapshots", "Snapshots", "اللقطات"),
-    ("dash6.a_apps", "Install apps", "تثبيت تطبيقات"),
-    ("dash6.a_look", "Desktop look", "مظهر سطح المكتب"),
-    ("dash6.a_export", "Export profile", "تصدير الملف الشخصي"),
     // this PC
     ("dash6.cpu", "Processor", "المعالج"),
     ("dash6.gpu", "Graphics", "الرسوميات"),

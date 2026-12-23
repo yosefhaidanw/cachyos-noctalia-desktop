@@ -3,6 +3,7 @@
 //! update, packages, AUR, settings, desktop), each with its state and how long it took, the guide
 //! for the paru terminal, and the log. The work runs on a worker thread (runner.rs); its messages
 //! arrive through an async channel, so the UI never blocks.
+use crate::court::Basin;
 use crate::i18n::{tr, trf};
 use crate::changes::{self, Mark};
 use crate::runner::{self, Msg, Phase, StepInfo, StepState, Task, TweakNames, PHASES};
@@ -114,9 +115,12 @@ pub struct ApplyView {
     state_icon: gtk::Stack,
     headline: gtk::Label,
     percent: gtk::Label,
-    progress: gtk::ProgressBar,
+    basin: Basin,
+    /// the water on its way to the new level
+    rise: adw::TimedAnimation,
     current: gtk::Label,
-    strip: adw::WrapBox,
+    /// the parts of the run in the room, each with its state
+    strip: gtk::Box,
     time: gtk::Label,
     attention: gtk::Box,
     aur_guide: RefCell<Option<adw::ExpanderRow>>,
@@ -277,7 +281,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
     st.result.replace(None);
     st.running.set(true);
     view.update_nav(st);
-    let skip_aur = st.ch.borrow().skip_aur;
+    let skip_aur = st.skip_aur.get();
     let fake = st.fake;
     let st2 = st.clone();
     let v2 = view.clone();
@@ -293,7 +297,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                 let (profile, setup) = match other {
                     Some(Pending::Profile { profile, setup, .. }) => (profile, setup),
                     _ => {
-                        let p = st2.ch.borrow().profile(&ctx);
+                        let p = crate::choices::profile(&st2.waiting.borrow(), &ctx);
                         *st2.pending.borrow_mut() = Some(Pending::Profile { profile: p.clone(), setup: true, title: tr("rev.setup").into() });
                         (p, true)
                     }
@@ -345,90 +349,80 @@ impl ApplyView {
         if st.fake.is_some() {
             widget.append(&widgets::banner(tr("apply.simulated")));
         }
-        // the overview stays in view; the steps scroll below it
-        let top = gtk::Box::new(gtk::Orientation::Vertical, 16);
-        top.set_margin_top(24);
-        top.set_margin_bottom(14);
-        top.set_margin_start(24);
-        top.set_margin_end(24);
-        let txt = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        let t = widgets::label(title, &["page-title"]);
-        t.set_accessible_role(gtk::AccessibleRole::Heading);
-        txt.append(&t);
-        let page_sub = widgets::label(sub, &["page-sub"]);
-        txt.append(&page_sub);
-        top.append(&txt);
-
-        let card = gtk::Box::new(gtk::Orientation::Vertical, 12);
-        card.add_css_class("card");
-        card.add_css_class("inset");
-        card.add_css_class("apply-overview");
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        let page = crate::court::Areas::new(crate::court::GAP, crate::pages::beside);
+        page.add_css_class("pg");
+        page.set_vexpand(true);
+        // the court: what is being done, and the water that rises with it; the steps scroll below
+        let court = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let head = crate::pages::title(title, sub);
+        let page_title = head.first_child().and_downcast::<gtk::Label>().unwrap_or_default();
+        let page_sub = head.last_child().and_downcast::<gtk::Label>().unwrap_or_default();
+        court.append(&head);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        line.add_css_class("rising");
+        let basin = Basin::new(title);
+        line.append(&basin);
+        let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        words.set_hexpand(true);
+        words.set_valign(gtk::Align::Center);
+        let percent = widgets::label("", &["rising-n", "numeric"]);
+        words.append(&percent);
+        let now = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let state_icon = gtk::Stack::new();
-        state_icon.set_size_request(28, 28);
+        state_icon.add_css_class("rising-sign");
         state_icon.set_valign(gtk::Align::Center);
-        let sp = adw::Spinner::new();
-        sp.set_size_request(22, 22);
-        state_icon.add_named(&sp, Some("running"));
+        state_icon.add_named(&adw::Spinner::new(), Some("running"));
         for (name, icon, class) in [("ok", "studio-status-ok-symbolic", "level-ok"), ("warn", "studio-status-attention-symbolic", "level-warn")] {
             let i = gtk::Image::from_icon_name(icon);
-            i.set_pixel_size(24);
             i.add_css_class(class);
             state_icon.add_named(&i, Some(name));
         }
-        line.append(&state_icon);
-        let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        words.set_hexpand(true);
-        let headline = widgets::label(tr("apply.preparing"), &["apply-headline"]);
-        words.append(&headline);
-        let current = widgets::label("", &["callout-text"]);
+        now.append(&state_icon);
+        let headline = widgets::label(tr("apply.preparing"), &["need-title"]);
+        headline.set_hexpand(true);
+        now.append(&headline);
+        words.append(&now);
+        let current = widgets::label("", &["need-sub"]);
         current.set_ellipsize(gtk::pango::EllipsizeMode::End);
         current.set_wrap(false);
         current.set_single_line_mode(true);
         words.append(&current);
         line.append(&words);
-        let percent = gtk::Label::new(None);
-        percent.add_css_class("apply-percent");
-        percent.set_valign(gtk::Align::Center);
-        line.append(&percent);
-        card.append(&line);
-        let progress = gtk::ProgressBar::new();
-        progress.set_show_text(false);
-        card.append(&progress);
-        let strip = adw::WrapBox::new();
-        strip.set_child_spacing(18);
-        strip.set_line_spacing(6);
-        card.append(&strip);
-        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        foot.add_css_class("apply-foot");
-        let time = widgets::label("", &["callout-text", "numeric"]);
-        time.set_hexpand(true);
-        time.set_valign(gtk::Align::Center);
-        foot.append(&time);
+        court.append(&line);
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        body.add_css_class("court-list");
+        body.set_valign(gtk::Align::Start);
+        let steps_sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build();
+        court.append(&steps_sc);
+        page.put("c", &court);
+
+        // the room: how far each part is, the time, and what the run asks
+        let r = crate::pages::home::room();
+        r.set_valign(gtk::Align::Start);
+        r.append(&crate::pages::home::heading(tr("ap.parts")));
+        let strip = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        r.append(&strip);
+        let time = widgets::label("", &["know-d", "numeric", "run-time"]);
+        r.append(&time);
         let skip = gtk::Button::with_label(tr("apply.stop_waiting"));
+        skip.add_css_class("ledge");
         skip.set_visible(false);
-        skip.set_valign(gtk::Align::Center);
         skip.set_tooltip_text(Some(tr("apply.stop_waiting_tip")));
-        foot.append(&skip);
-        card.append(&foot);
-        let ask_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        ask_box.add_css_class("apply-ask");
+        r.append(&skip);
+        let ask_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        ask_box.add_css_class("hot-box");
         ask_box.set_visible(false);
-        let ask_title = widgets::label("", &["callout-title"]);
-        let ask_body = widgets::label("", &["callout-text"]);
-        ask_body.set_wrap(true);
+        let ask_title = widgets::label("", &["need-title"]);
+        let ask_body = widgets::label("", &["know-d"]);
         ask_box.append(&ask_title);
         ask_box.append(&ask_body);
-        let ask_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        ask_row.set_halign(gtk::Align::End);
-        ask_row.set_margin_top(4);
         let ask_skip = gtk::Button::with_label(tr("ap.ask_skip"));
+        ask_skip.add_css_class("ledge");
         let ask_retry = gtk::Button::with_label(tr("ap.ask_retry"));
-        ask_retry.add_css_class("suggested-action");
-        ask_row.append(&ask_skip);
-        ask_row.append(&ask_retry);
-        ask_box.append(&ask_row);
-        card.append(&ask_box);
+        ask_retry.add_css_class("basket-go");
+        ask_box.append(&ask_retry);
+        ask_box.append(&ask_skip);
+        r.append(&ask_box);
         let ask_tx: Rc<RefCell<Option<async_channel::Sender<bool>>>> = Rc::new(RefCell::new(None));
         let asking = Rc::new(Cell::new(false));
         for (b, again) in [(&ask_retry, true), (&ask_skip, false)] {
@@ -441,21 +435,26 @@ impl ApplyView {
                 bx.set_visible(false);
             });
         }
-        let attention = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let attention = gtk::Box::new(gtk::Orientation::Vertical, 0);
         attention.set_visible(false);
-        card.append(&attention);
-        top.append(&card);
-        widget.append(&top);
-
-        let body = gtk::Box::new(gtk::Orientation::Vertical, 24);
-        body.set_valign(gtk::Align::Start);
-        body.set_margin_top(12);
-        body.set_margin_bottom(40);
-        body.set_margin_start(24);
-        body.set_margin_end(24);
-        let steps_sc = widgets::scrolled(&body);
-        steps_sc.add_css_class("apply-steps");
-        widget.append(&steps_sc);
+        r.append(&attention);
+        for b in [st.back_button(), st.next_button()].into_iter().flatten() {
+            r.append(&b);
+        }
+        page.put("r", &r);
+        widget.append(&page);
+        let b2 = basin.downgrade();
+        let rise = adw::TimedAnimation::builder()
+            .widget(&basin)
+            .duration(600)
+            .easing(adw::Easing::EaseOutCubic)
+            .target(&adw::CallbackAnimationTarget::new(move |v| {
+                if let Some(b) = b2.upgrade() {
+                    b.set(Some(v));
+                }
+            }))
+            .build();
+        basin.set(Some(0.0));
 
         let log = gtk::TextBuffer::new(None);
         let logview = gtk::TextView::builder().buffer(&log).editable(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).cursor_visible(false).build();
@@ -472,7 +471,7 @@ impl ApplyView {
         });
         ApplyView {
             widget,
-            page_title: t,
+            page_title,
             page_sub,
             body,
             steps_sc,
@@ -490,7 +489,8 @@ impl ApplyView {
             state_icon,
             headline,
             percent,
-            progress,
+            basin,
+            rise,
             current,
             strip,
             time,
@@ -518,13 +518,14 @@ impl ApplyView {
         }
     }
 
-    /// The bottom bar for this page: no Back while it runs; Continue once finished.
+    /// The buttons of this page: no Back while it runs; Continue once finished.
     pub fn update_nav(&self, st: &Rc<Studio>) {
         // Back only when nothing ran (the plan could not be prepared); Continue once finished
         let early = self.finished.get() && st.result.borrow().is_none();
         st.show_back(early);
         st.set_next(tr("nav.continue"), "suggested");
         st.next_sensitive(self.finished.get() && !early);
+        st.show_next(self.finished.get() && !early);
         st.on_next({
             let w = Rc::downgrade(st);
             move || {
@@ -533,6 +534,22 @@ impl ApplyView {
                 }
             }
         });
+    }
+
+    /// The water rises (or, for a new count, settles) to `to`, 0..1.
+    fn level(&self, to: f64) {
+        let from = self.basin.full().unwrap_or(0.0);
+        if (from - to).abs() < 0.001 {
+            return;
+        }
+        if !self.basin.is_mapped() {
+            self.rise.pause();
+            self.basin.set(Some(to));
+            return;
+        }
+        self.rise.set_value_from(from);
+        self.rise.set_value_to(to);
+        self.rise.play();
     }
 
     fn fail_early(&self, st: &Rc<Studio>, msg: &str) {
@@ -571,8 +588,7 @@ impl ApplyView {
         // one group per phase, in the phase order; steps keep their run order inside; the steps
         // of one setting share a row
         let mut phases = vec![];
-        let cols = crate::column::Cols::new();
-        self.body.append(&cols);
+        let cols = &self.body;
         let mut rows = self.rows.borrow_mut();
         let mut by_key = self.by_key.borrow_mut();
         let ctx = self.ctx.borrow().clone();
@@ -582,10 +598,9 @@ impl ApplyView {
                 continue;
             }
             let g = widgets::group(phase_title(*ph), phase_desc(*ph, self.undo));
-            let status = widgets::label("", &["phase-status", "numeric"]);
+            g.add_css_class("run-part");
+            let status = widgets::label("", &["card-word", "numeric"]);
             status.set_wrap(false);
-            status.set_valign(gtk::Align::End);
-            g.set_header_suffix(Some(&status));
             let merge = matches!(ph, Phase::Settings | Phase::Desktop);
             let first = rows.len();
             for s in &mine {
@@ -647,12 +662,15 @@ impl ApplyView {
                 self.aur_guide.replace(Some(guide));
             }
             cols.append(&g);
-            // the strip: the phase's name with its state
-            let chip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            // in the room: the part's name with its state
+            let chip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             chip.add_css_class("phase-chip");
             let chip_icon = icon_stack(16);
             chip.append(&chip_icon);
-            chip.append(&gtk::Label::new(Some(phase_title(*ph))));
+            let name = widgets::label(phase_title(*ph), &["phase-name"]);
+            name.set_hexpand(true);
+            chip.append(&name);
+            chip.append(&status);
             self.strip.append(&chip);
             phases.push(PhaseUi { phase: *ph, group: g.clone(), keys: mine.iter().map(|s| s.key.clone()).collect(), status, chip, chip_icon });
         }
@@ -793,7 +811,7 @@ impl ApplyView {
                 continue;
             }
             let card = changes::Card::new(changes::app_icon(ctx, Some(&a.id), &name, 32), &name, tr("a6.st_wait"), Mark::Waiting);
-            add.append(&card.child);
+            add.put(&card.child);
             items.push(ItemUi { id: Some(a.id.clone()), name, keys, card, remove: false });
         }
         let gone = changes::removed(ctx, plan);
@@ -805,7 +823,7 @@ impl ApplyView {
                 continue;
             }
             let card = changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 32), &r.name, tr("a6.st_rm_wait"), Mark::Remove);
-            rm.append(&card.child);
+            rm.put(&card.child);
             items.push(ItemUi { id: r.app.clone(), name: r.name, keys, card, remove: true });
         }
         let n_add = items.iter().filter(|i| !i.remove).count();
@@ -967,7 +985,7 @@ impl ApplyView {
         let fin = self.finished.get();
         if !fin {
             let frac = finished as f64 / total as f64;
-            self.progress.set_fraction(frac);
+            self.level(frac);
             self.percent.set_label(&crate::i18n::percent((frac * 100.0).round() as u32));
             // "now" is the step in line, not the download running alongside (unless it is all that is left)
             let order = self.order.borrow();
@@ -1159,13 +1177,10 @@ impl ApplyView {
         let (done, skipped, failed) = self.counts.get();
         let failed = failed.max(failures);
         let took = self.started.get().map_or(0, |t| t.elapsed().as_secs());
-        self.progress.set_fraction(1.0);
+        self.level(1.0);
         self.percent.set_label(&crate::i18n::percent(100));
-        // the title says it is over; the bar turns amber when something needs attention
+        // the title says it is over
         self.page_title.set_label(&if failed == 0 { tr("p6.finished").to_string() } else { crate::i18n::trn("p6.finished_n", failed, &[]) });
-        if failed > 0 {
-            self.progress.add_css_class("with-problems");
-        }
         self.skip.set_visible(false);
         self.waiting.set(false);
         self.state_icon.set_visible_child_name(if failed == 0 { "ok" } else { "warn" });
@@ -1181,12 +1196,12 @@ impl ApplyView {
         }
         if !failed_steps.is_empty() {
             widgets::clear(&self.attention);
-            self.attention.append(&widgets::label(tr("ap.attention"), &["callout-title"]));
+            self.attention.append(&widgets::label(tr("ap.attention"), &["need-title"]));
             for (t, why) in &failed_steps {
-                let l = widgets::label(&format!("{t} — {why}"), &["callout-text", "failed-line"]);
+                let l = widgets::label(&format!("{t} — {why}"), &["know-d", "failed-line"]);
                 self.attention.append(&l);
             }
-            self.attention.append(&widgets::label(tr("ap.attention_d"), &["callout-text"]));
+            self.attention.append(&widgets::label(tr("ap.attention_d"), &["know-d"]));
             self.attention.set_visible(true);
         }
         self.refresh();
@@ -1204,7 +1219,7 @@ impl ApplyView {
             report: Some(Rc::new(report)),
         }));
         if *st.page.borrow() == "apply" {
-            st.next_sensitive(true);
+            self.update_nav(st);
         }
         if st.auto_done.replace(false) {
             let w = Rc::downgrade(st);

@@ -64,7 +64,6 @@ mod strings;
 mod strings_more;
 mod studio;
 mod theme;
-mod tiles;
 mod visual;
 mod widgets;
 
@@ -82,7 +81,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac", "troubleshoot", "launch", "sensors", "perf", "games", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "center-look", "history", "profiles", "eac", "troubleshoot", "sensors", "perf", "games", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {
@@ -159,7 +158,6 @@ fn main() -> glib::ExitCode {
             engine::load_early();
         }
         widgets::load_css();
-        tiles::load_css();
         visual::load_css();
         changes::load_css();
         pages::trouble::load_css();

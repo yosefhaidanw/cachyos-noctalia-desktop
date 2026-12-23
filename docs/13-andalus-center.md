@@ -102,54 +102,36 @@ Open **Andalus Center** from the app launcher (or run `andalus-center`). The set
    setting and plan step has an Arabic text). Until one is picked here or in the main menu, the
    window follows the session: Arabic only when the system's language is Arabic, English
    otherwise. Nothing changes yet.
-2. **Check** — internet, disk space, pacman lock, snapshots, GPU and its driver profile.
-3. **Drivers** — CachyOS's `chwd` picks the driver profile for your GPU, as CachyOS Hello does.
-   The system is updated first (`pacman -Syu`), also when drivers are the only change. Without
-   chwd (plain Arch) the page says "Drivers: CachyOS only" and the drivers stay as they are.
-4. **Gaming** — the Gamer app set (Steam, Proton tools, Lutris, Heroic, MangoHud, …) and gaming
-   settings (NTSync, MangoHud layout, LACT, the gamemode group; the gamemode group only while
-   ananicy-cpp is off, as CachyOS advises). The Steam launch option recommended for every game
-   (copy button), built from what is installed: `game-performance` (else `gamemoderun`) and
-   `mangohud`, then `%command%` — a wrapper Steam cannot find would stop the game. A row opens
-   Game launch options (HDR, frame limit, the overlay's keys). A "Steam DLL fix" switch and
-   ready line add `WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b"`
-   (the game's own DLLs first, no Steam overlay DLL); off by default. A link
-   opens the [Fortnite / Easy Anti-Cheat guide](#fortnite-and-easy-anti-cheat).
-5. **Apps** — the catalog by category, with presets (Essentials, Gamer, Creator) and **default
-   apps**: every app has a job (role: browser, terminal, file manager, …,
-   `data/catalog/roles.toml`). The app you choose becomes the default for its job, and the other
-   installed apps of that job (Konsole when you choose Ghostty, also the distribution's own apps
-   the catalog does not list) appear right away, checked: checked = removed, unchecked = stays
-   installed, no longer the default. Several chosen apps of one job: pick the default. Brave's
-   settings (the hardening policy, with HTTPS upgrades set to Standard so a router's HTTP page
-   still opens, and the profile settings) are on this page, under the browser.
-6. **System** — four sections: **Power & Performance** (performance power profile on desktop PCs,
-   ananicy-cpp and scx_loader; a read-only row shows the CPU scheduler, which you choose in
-   CachyOS Kernel Manager), **Security & Network** (firewall on; LocalSend and KDE Connect
-   reachable from your local network only, and only when installed), **Devices** (Bluetooth, when
-   there is an adapter) and **Startup & Maintenance** (CachyOS Hello's autostart, orphan
-   removal, marked "Cannot be undone"). Each item shows a badge for what it touches, what is
-   already in place is marked, and what cannot apply here says why.
-7. **Look** — fonts, window buttons, icons, pointer, colours and more: start from a preset, change
-   any part, nothing changes before Review. See [Desktop look](#desktop-look).
-8. **Desktop** — the Andalus desktop, optional, or its single parts (Noctalia, KDE settings,
-   icons, shortcuts, the Win-key search with keyd, Andalus Studio, the wallpaper collection, …).
-   Andalus Center cannot install the `andalus-studio` package (it is in no repository): when it
-   is missing, this page and Review say so and where to get it, and the Andalus Studio parts are
-   marked unavailable instead of failing during Apply.
-9. **Review** — the full plan: packages to add and remove, default apps, files, services,
-   settings, and whether a password is needed. When anything is removed, a notice at the top
-   names the apps ("Will remove: Konsole, Dolphin, …"), and the confirmation dialog repeats it.
-   An app that is chosen is never removed, whatever else asks for it.
-10. **Apply** — see below.
-11. **Done** — the run id for undo, any failed steps by name, the time taken, and a profile
+2. **Check** — whether this PC is ready: internet, disk space, pacman lock, snapshots, drivers.
+   What needs a look stands first. When a driver profile is missing, a switch here lets CachyOS's
+   `chwd` pick it, as CachyOS Hello does (the system is updated first, `pacman -Syu`, also when
+   drivers are the only change). Without chwd (plain Arch) the drivers stay as they are.
+3. **Gaming** — "Do you play games on this PC?" A yes chooses the Gamer apps that are missing
+   (Steam, Proton tools, Lutris, Heroic, MangoHud, …) and the gaming settings (NTSync, MangoHud
+   layout, LACT, the gamemode group); the page lists them. Launch options and the
+   [Fortnite / Easy Anti-Cheat guide](#fortnite-and-easy-anti-cheat) are on the Games page.
+4. **Desktop** — "Do you want the Andalus desktop?" A yes chooses its parts (Noctalia, KDE
+   settings, icons, shortcuts, Andalus Studio, the wallpaper collection, …). Andalus Center cannot
+   install the `andalus-studio` package (it is in no repository): when it is missing, this page and
+   Review say so and where to get it.
+5. **Apps** — the control center's Apps page, with the basic apps chosen already. Every app has a
+   job (role: browser, terminal, file manager, …, `data/catalog/roles.toml`); a chosen one becomes
+   the default for its job, and the list beside the apps offers to remove the other installed app
+   of that job.
+6. **System** — the control center's Tweaks page, with the settings of the reference PC chosen
+   already. What is on is taken back in the control center, not in the setup.
+7. **Look** — the control center's Look page: fonts, window buttons, icons, pointer, colours and
+   more. See [Desktop look](#desktop-look).
+8. **Review** — the full plan: apps to add and remove, default apps, settings, files and services,
+   and whether a password is needed. What will be removed stands first, and the confirmation
+   dialog repeats it. An app that is chosen is never removed, whatever else asks for it.
+9. **Apply** — see below.
+10. **Done** — the run id for undo, any failed steps by name, the time taken, and a profile
     export.
 
-**Andalus presets.** The Apps, Gaming, System and Desktop pages start with one "Andalus" switch
-that sets that part up like the Andalus reference PC: its apps plus Free Download Manager (Apps),
-its gaming apps and settings (Gaming), its system settings (System), the full Andalus desktop
-(Desktop). The switch shows on when everything it stands for is chosen or already done.
-`andalus-center --preset andalus` turns it on everywhere.
+**Like the Andalus PC.** `andalus-center --preset andalus` starts the setup with everything chosen
+as on the Andalus reference PC: its apps plus Free Download Manager, its gaming apps and settings,
+its system settings, the Andalus desktop and its look.
 
 ### When the data cannot be loaded
 
@@ -201,8 +183,8 @@ After the first run, the same window is a **control center**:
 | Look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
-| Games | game launch options, the Easy Anti-Cheat guide below, game troubleshooting and stores |
-| Settings | six colour sets, light and dark, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
+| Games | one launch line for every game, built from the options you switch on (overlay, performance mode, frame limit, HDR, the "Steam DLL fix", …), with the overlay's keys and the way to the Easy Anti-Cheat guide below. Only what is installed goes into the line: a wrapper Steam cannot find would stop the game |
+| Settings | day, night or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
 
 Ctrl+K searches pages, settings, tweaks, apps and repairs. Everything about the parts is read
 only: the app changes no voltage, clock or fan; the power mode is the desktop's own
@@ -210,7 +192,7 @@ only: the app changes no voltage, clock or fan; the power mode is the desktop's 
 
 A profile is one small TOML file: the catalog apps, the default app for each job and the
 settings already applied. Copy it to another PC (USB stick, cloud, LocalSend) and open it there
-under Profiles → Import a profile. Settings → About starts the setup wizard again.
+under Profiles → Open a file. Settings → About starts the setup wizard again.
 
 ### Desktop look
 
@@ -256,7 +238,7 @@ that a later run changed, and says so ("was changed since run …").
 
 **Save and share.** **Save my look…** writes the option in effect in every part to a small TOML
 file (in ~/Documents by default). **Load a look…** reads such a file, on this PC or another, and
-opens Review with only the parts that differ; the wizard takes them as its picks. A file from a
+opens Review with only the parts that differ; the setup takes them as its picks. A file from a
 newer Andalus, an empty file or one with two options for one part is refused; unknown options are
 skipped with a note. Values set by hand are listed in the file for information and not loaded.
 From the terminal: `andalus look`, `andalus look apply <preset|option>`, `andalus look export

@@ -11,7 +11,10 @@
 //! https://wiki.cachyos.org/configuration/easy_anti_cheat/
 use crate::engine::{self, Level};
 use crate::i18n::{tr, trf};
-use crate::studio::{Mode, Studio};
+use crate::court::{Areas, Plan, Track, GAP};
+use crate::studio::Studio;
+use crate::shelf::Shelf;
+use crate::theme::Width;
 use crate::widgets::{self, label};
 use super::eac_run::{self, What};
 use adw::prelude::*;
@@ -515,10 +518,9 @@ fn firmware_button(st: &Rc<Studio>, e: &Eac) -> gtk::Button {
 }
 
 /// One numbered step: number (or a check), title, status word, then its content.
-fn step(n: usize, title: &str, s: St) -> (gtk::Box, gtk::Box) {
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    card.add_css_class("card");
-    card.add_css_class("inset");
+/// Only what comes next is open; the details of the others open on demand.
+fn step(n: usize, title: &str, s: St, open: bool) -> (gtk::Box, gtk::Box) {
+    let card = super::home::room();
     card.add_css_class("eac-step");
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let num = gtk::Stack::new();
@@ -538,13 +540,26 @@ fn step(n: usize, title: &str, s: St) -> (gtk::Box, gtk::Box) {
         head.append(&widgets::status(word, lvl));
     }
     card.append(&head);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    body.add_css_class("eac-step-body");
+    card.append(&body);
     if s == St::Done {
         card.add_css_class("done");
     }
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    body.add_css_class("eac-step-body");
-    body.set_margin_start(34);
-    card.append(&body);
+    if !open {
+        body.set_visible(false);
+        let more = gtk::ToggleButton::builder().label(tr("tw6.details")).valign(gtk::Align::Center).build();
+        more.add_css_class("flat");
+        more.add_css_class("more-link");
+        more.update_property(&[gtk::accessible::Property::Label(&format!("{}: {title}", tr("tw6.details")))]);
+        let b = body.downgrade();
+        more.connect_toggled(move |m| {
+            if let Some(b) = b.upgrade() {
+                b.set_visible(m.is_active());
+            }
+        });
+        head.append(&more);
+    }
     (card, body)
 }
 
@@ -553,7 +568,7 @@ fn p(body: &gtk::Box, text: &str) {
 }
 
 /// What this PC shows for one thing: a status icon, its name, what was read.
-fn fact(list: &gtk::Box, l: Level, title: &str, value: &str) {
+fn fact(list: &Shelf, l: Level, title: &str, value: &str) {
     let r = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     r.add_css_class("eac-fact");
     let i = widgets::level_icon(l);
@@ -567,11 +582,12 @@ fn fact(list: &gtk::Box, l: Level, title: &str, value: &str) {
         t.append(&label(value, &["eac-fact-value"]));
     }
     r.append(&t);
-    list.append(&r);
+    list.put(&r);
 }
 
-fn facts(body: &gtk::Box) -> gtk::Box {
-    let f = gtk::Box::new(gtk::Orientation::Vertical, 8);
+fn facts(body: &gtk::Box) -> Shelf {
+    let f = Shelf::new(22.0, 15.0);
+    f.set_gaps(1.4, 0.5);
     f.add_css_class("eac-facts");
     body.append(&f);
     f
@@ -591,7 +607,17 @@ fn question(title: &str, hint: &str, options: &[(&str, &str)], chosen: Option<&s
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     let on = Rc::new(on);
     let mut first: Option<gtk::ToggleButton> = None;
+    row.add_css_class("eac-answers");
     row.set_homogeneous(true);
+    {
+        // one under the other in the room, side by side over the whole width
+        let r = row.downgrade();
+        crate::theme::follow(&row, move |w| {
+            if let Some(r) = r.upgrade() {
+                r.set_orientation(if w == Width::Small { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
+            }
+        });
+    }
     for (id, text) in options {
         // a choice card: a picture and the answer, so it reads as a choice, not a command
         let icon = match *id {
@@ -661,10 +687,8 @@ struct Ctx {
     a: RefCell<Answers>,
     /// the questions' card
     qbox: glib::WeakRef<gtk::Box>,
-    /// everything below the questions; filled again when an answer changes
+    /// the steps; filled again when an answer changes
     flow: glib::WeakRef<gtk::Box>,
-    /// the page body (for "Check again")
-    body: glib::WeakRef<gtk::Box>,
 }
 
 impl Ctx {
@@ -674,25 +698,17 @@ impl Ctx {
 
     /// After a step the Center ran: read the PC again and show the page for it.
     fn recheck(self: &Rc<Self>) -> Rc<dyn Fn()> {
-        let (st, body) = (Rc::downgrade(&self.st), self.body.clone());
+        let (st, qbox, flow) = (Rc::downgrade(&self.st), self.qbox.clone(), self.flow.clone());
         Rc::new(move || {
-            if let (Some(st), Some(body)) = (st.upgrade(), body.upgrade()) {
-                load(&st, &body);
+            if let (Some(st), Some(qbox), Some(flow)) = (st.upgrade(), qbox.upgrade(), flow.upgrade()) {
+                load(&st, &qbox, &flow);
             }
         })
     }
 }
 
-fn fill(st: &Rc<Studio>, body: &gtk::Box, e: Eac) {
-    let qbox = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    qbox.add_css_class("card");
-    qbox.add_css_class("eac-questions");
-    let cols = crate::column::Cols::new();
-    cols.append(&qbox);
-    let flow = gtk::Box::new(gtk::Orientation::Vertical, 24);
-    cols.append(&flow);
-    body.append(&cols);
-    let ctx = Rc::new(Ctx { st: st.clone(), e, a: RefCell::new(Answers::load()), qbox: qbox.downgrade(), flow: flow.downgrade(), body: body.downgrade() });
+fn fill(st: &Rc<Studio>, qbox: &gtk::Box, flow: &gtk::Box, e: Eac) {
+    let ctx = Rc::new(Ctx { st: st.clone(), e, a: RefCell::new(Answers::load()), qbox: qbox.downgrade(), flow: flow.downgrade() });
     questions(&ctx);
     render(&ctx);
 }
@@ -734,11 +750,11 @@ fn questions(ctx: &Rc<Ctx>) {
 fn recheck_button(ctx: &Rc<Ctx>) -> gtk::Button {
     let again = gtk::Button::with_label(tr("eac.recheck"));
     again.set_valign(gtk::Align::Center);
-    let c = ctx.clone();
+    again.add_css_class("ledge");
+    let f = ctx.recheck();
     again.connect_clicked(move |b| {
-        let Some(body) = c.body.upgrade() else { return };
         b.set_sensitive(false);
-        load(&c.st, &body);
+        f();
     });
     again
 }
@@ -788,6 +804,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
 
     // ---- where you are: the summary names the next step
     let todo = [(fw1, tr("eac.s_fw1")), (done, tr("eac.s_setup")), (sb_on, tr("eac.s_fw2")), (e.epic, tr("eac.s_epic")), (e.in_eac, tr("eac.s_boot"))];
+    let next = todo.iter().find(|(d, _)| !d).map_or("", |(_, t)| *t);
     let (icon, head, sub) = if e.in_eac {
         (Level::Ok, tr("eac.sum_in"), tr("eac.sum_in_d").to_string())
     } else if !e.uefi {
@@ -795,7 +812,6 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     } else if done && sb_on && e.tpm2 && e.iommu {
         (Level::Ok, tr("eac.sum_ready"), tr("eac.sum_ready_d").to_string())
     } else {
-        let next = todo.iter().find(|(d, _)| !d).map_or("", |(_, t)| *t);
         (Level::Info, tr("eac.sum_todo"), trf("eac.sum_next", &[&next]))
     };
     let sum = widgets::notice(icon, head, &sub);
@@ -806,16 +822,16 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
         return;
     }
 
-    let steps = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    steps.append(&label(tr("eac.steps"), &["heading"]));
+    let steps = crate::column::Cols::new();
+    steps.add_css_class("eac-steps");
     let mut n = 0;
-    let mut next = || {
+    let mut at = || {
         n += 1;
         n
     };
 
     // ---- before you start: only what concerns this PC
-    let (c, b) = step(next(), tr("eac.s_prep"), St::Info);
+    let (c, b) = step(at(), tr("eac.s_prep"), St::Info, !done);
     p(&b, tr("eac.s_prep_d"));
     if windows {
         b.append(&widgets::notice(Level::Warn, tr("eac.bitlocker"), if e.bitlocker { tr("eac.bitlocker_on") } else { tr("eac.bitlocker_d") }));
@@ -826,7 +842,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     steps.append(&c);
 
     // ---- firmware, part 1: TPM, IOMMU, Setup Mode
-    let (c, b) = step(next(), tr("eac.s_fw1"), if fw1 { St::Done } else { St::You });
+    let (c, b) = step(at(), tr("eac.s_fw1"), if fw1 { St::Done } else { St::You }, next == tr("eac.s_fw1"));
     let f = facts(&b);
     fact(&f, ok_or(e.tpm2, Level::Warn), "TPM 2.0", if e.tpm2 { tr("eac.tpm_ok") } else { tr("eac.tpm_no") });
     fact(&f, ok_or(e.iommu, Level::Warn), "IOMMU", if e.iommu { tr("eac.iommu_ok") } else { tr("eac.iommu_no") });
@@ -862,7 +878,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     } else {
         St::Todo
     };
-    let (c, b) = step(next(), tr("eac.s_setup"), s);
+    let (c, b) = step(at(), tr("eac.s_setup"), s, next == tr("eac.s_setup"));
     let f = facts(&b);
     match &e.settings {
         Some(v) if e.settings_ok => fact(&f, Level::Ok, "cachyos-settings", &trf("eac.settings_ok", &[&widgets::ltr(v)])),
@@ -914,7 +930,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     steps.append(&c);
 
     // ---- firmware, part 2: Secure Boot on (and, with Windows, that it still starts)
-    let (c, b) = step(next(), tr("eac.s_fw2"), if sb_on { St::Done } else if done { St::You } else { St::Info });
+    let (c, b) = step(at(), tr("eac.s_fw2"), if sb_on { St::Done } else if done { St::You } else { St::Info }, next == tr("eac.s_fw2"));
     let f = facts(&b);
     let (sv, sl) = match (e.secure_boot, e.setup_mode) {
         (Some(true), _) => (tr("eac.sb_on"), Level::Ok),
@@ -945,7 +961,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     steps.append(&c);
 
     // ---- the launcher
-    let (c, b) = step(next(), tr("eac.s_epic"), if e.epic { St::Done } else { St::Todo });
+    let (c, b) = step(at(), tr("eac.s_epic"), if e.epic { St::Done } else { St::Todo }, next == tr("eac.s_epic"));
     let f = facts(&b);
     fact(&f, ok_or(e.epic, Level::Info), "Epic Games Launcher", if e.epic { tr("eac.f_found") } else { tr("eac.f_not_found") });
     if !e.epic {
@@ -955,7 +971,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     steps.append(&c);
 
     // ---- into EAC, and the check there
-    let (c, b) = step(next(), tr("eac.s_boot"), if e.in_eac { St::Done } else if done && sb_on && e.tpm2 && e.iommu { St::Todo } else { St::Info });
+    let (c, b) = step(at(), tr("eac.s_boot"), if e.in_eac { St::Done } else if done && sb_on && e.tpm2 && e.iommu { St::Todo } else { St::Info }, e.in_eac || next == tr("eac.s_boot"));
     p(&b, tr("eac.s_boot_d"));
     b.append(&command(st, "sudo eac-setup boot"));
     b.append(&manual_note(tr("eac7.boot_manual")));
@@ -977,7 +993,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     steps.append(&c);
 
     // ---- back
-    let (c, b) = step(next(), tr("eac.s_back"), St::Info);
+    let (c, b) = step(at(), tr("eac.s_back"), St::Info, e.in_eac);
     p(&b, tr("eac.s_back_d"));
     steps.append(&c);
     flow.append(&steps);
@@ -996,9 +1012,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
 /// one Remove through the root helper, with the commands it stands for one click away.
 fn remove_card(ctx: &Rc<Ctx>) -> gtk::Box {
     let (st, e) = (&ctx.st, &ctx.e);
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    card.add_css_class("card");
-    card.add_css_class("inset");
+    let card = super::home::room();
     card.add_css_class("eac-step");
     let ex = gtk::Expander::new(None);
     ex.set_label_widget(Some(&label(tr("eac.rm"), &["eac-step-title"])));
@@ -1166,33 +1180,46 @@ pub fn print_state() {
     }
 }
 
-/// Read the PC (off the UI thread) and fill `body` below the title.
-fn load(st: &Rc<Studio>, body: &gtk::Box) {
-    // keep the title block (the first child), replace the rest
-    let mut c = body.first_child().and_then(|f| f.next_sibling());
-    while let Some(w) = c {
-        c = w.next_sibling();
-        body.remove(&w);
-    }
-    let spin = widgets::spinner_box(tr("common.looking"));
-    body.append(&spin);
-    let (st2, b) = (st.clone(), body.clone());
+/// Read the PC (off the UI thread), then show the questions and the steps for it.
+fn load(st: &Rc<Studio>, qbox: &gtk::Box, flow: &gtk::Box) {
+    widgets::clear(flow);
+    flow.append(&widgets::spinner_box(tr("common.looking")));
+    let (st2, q, f) = (st.clone(), qbox.clone(), flow.clone());
     st.spawn(async move {
         let e = engine::bg(read_state).await;
-        b.remove(&spin);
-        fill(&st2, &b, e);
+        fill(&st2, &q, &f, e);
     });
 }
 
+/// What is to be played, answered before the guide opens (on the Games page).
+pub fn play(game: &str) {
+    let mut a = Answers::load();
+    a.game = Some(game.to_string());
+    a.save();
+}
+
+/// c: the steps, q: the questions.
+fn plan(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr, Rem};
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Fr(1.0)], map: &[&["q"], &["c"]] };
+    const N: Plan = Plan { cols: &[Fr(1.0), Rem(22.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "q"], &["c", "."]] };
+    if w == Width::Small { &S } else { &N }
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("eac.title"), tr("eac.sub"));
-    load(st, &body);
-    if st.mode.get() == Mode::Wizard {
-        // reached from Gaming: Back returns there
-        st.show_back(true);
-        st.show_next(false);
-    }
-    sc.upcast()
+    let page = Areas::new(GAP, plan);
+    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    c.append(&super::title(tr("eac.title"), tr("eac.sub")));
+    let flow = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    flow.add_css_class("eac-flow");
+    c.append(&flow);
+    let q = super::home::room();
+    q.add_css_class("eac-questions");
+    q.set_valign(gtk::Align::Start);
+    page.put("c", &c);
+    page.put("q", &q);
+    load(st, &q, &flow);
+    super::scrolls(&page)
 }
 
 #[cfg(test)]

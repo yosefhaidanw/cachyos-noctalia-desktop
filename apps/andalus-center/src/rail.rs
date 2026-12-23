@@ -29,7 +29,7 @@ pub fn place_of(page: &str) -> &str {
     match page {
         "status" => "dashboard",
         "sensors" => "perf",
-        "eac" | "launch" => "games",
+        "eac" => "games",
         p if p.starts_with("part-") => "perf",
         p => p,
     }
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn every_page_belongs_to_a_place() {
         let all: Vec<&str> = places().collect();
-        for p in ["dashboard", "status", "sensors", "eac", "launch", "part-cpu", "part-battery", "settings", "history"] {
+        for p in ["dashboard", "status", "sensors", "eac", "part-cpu", "part-battery", "settings", "history"] {
             assert!(all.contains(&place_of(p)), "{p}");
         }
     }

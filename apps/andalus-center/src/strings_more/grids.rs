@@ -1,9 +1,6 @@
 //! Strings of the category tiles (Apps and Tweaks pages; same format as strings.rs: key, English,
 //! Arabic). Counts are in plural.rs (`tiles.*`).
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("tiles.apps_grid", "App categories", "فئات التطبيقات"),
-    ("tiles.all_apps", "All categories", "كل الفئات"),
-    ("tiles.n_chosen", "{} chosen", "المختار: {}"),
     ("tiles.recommended", "Recommended", "موصى به"),
     // the setting groups of the Tweaks page
     ("tgrp.performance", "Performance", "الأداء"),

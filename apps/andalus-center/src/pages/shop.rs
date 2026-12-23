@@ -8,7 +8,7 @@ use crate::engine::{self, Ctx};
 use crate::glyph::Glyph;
 use crate::i18n::{app_name, lang, tr, trf, trn, try_tr};
 use crate::shelf::{self, Head, Shelf};
-use crate::studio::Studio;
+use crate::studio::{Mode, Studio};
 use crate::theme::{self, Width};
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -131,6 +131,42 @@ fn removable(ctx: &Ctx, id: &str) -> bool {
     !matches!(ctx.installed.get(id), None | Some(&"flatpak") | Some(&"webapp"))
 }
 
+pub fn role_name(ctx: &Ctx, id: &str) -> String {
+    ctx.cat.role(id).map(|r| r.name_in(crate::i18n::lang()).to_string()).unwrap_or_else(|| id.to_string())
+}
+
+/// A category's tile icon (the app's own symbolic set, the same under any icon theme).
+pub(super) fn cat_icon(id: &str) -> String {
+    let n = match id {
+        "browsers" => "web-browser",
+        "communication" => "chat-message-new",
+        "office" => "x-office-document",
+        "notes" => "document-edit",
+        "desktop" => "computer",
+        "archive" => "archive",
+        "media" => "folder-music",
+        "production" => "camera-video",
+        "graphics" => "applications-graphics",
+        "cad" => "applications-engineering",
+        "gaming" => "input-gaming",
+        "gaming-tools" => "power-profile-performance",
+        "emulators" => "media-optical",
+        "hardware" => "cpu",
+        "development" => "code",
+        "terminal" => "utilities-terminal",
+        "system" => "applications-system",
+        "security" => "security-high",
+        "sync" => "folder-download",
+        "fonts" => "font-x-generic",
+        "theming" => "preferences-desktop-appearance",
+        "virtualization" => "vm",
+        "education" => "education",
+        "ai" => "applications-science",
+        _ => "view-grid",
+    };
+    format!("studio-{n}-symbolic")
+}
+
 impl Ui {
     /// The apps of the open tab: the main ones, and the further choices.
     fn listed(&self) -> (Vec<&App>, Vec<&App>) {
@@ -163,6 +199,9 @@ impl Ui {
             }
         }
         self.tidy(&st);
+        if setup(&st) {
+            crate::choices::defaults(&mut st.waiting.borrow_mut(), &self.ctx, Some(id));
+        }
         self.sync();
     }
 
@@ -178,6 +217,9 @@ impl Ui {
     fn add_all(&self, ids: impl IntoIterator<Item = String>) {
         let Some(st) = self.st.upgrade() else { return };
         st.waiting.borrow_mut().apps.extend(ids);
+        if setup(&st) {
+            crate::choices::defaults(&mut st.waiting.borrow_mut(), &self.ctx, None);
+        }
         self.sync();
     }
 
@@ -219,7 +261,7 @@ impl Ui {
         let (title, sub, link) = match (&self.tabs[self.open.get()], inside) {
             (Tab::Basics, _) => {
                 let left = self.missing(BASICS).into_iter().filter(|a| !st.waiting.borrow().apps.contains(a)).count();
-                (tr("page.apps").to_string(), trf("sh.sub", &[&self.ctx.cat.apps.len()]), (left > 1).then(|| trf("sh.pick_all", &[&left])))
+                (tr(if setup(&st) { "ask.apps" } else { "page.apps" }).to_string(), trf("sh.sub", &[&self.ctx.cat.apps.len()]), (left > 1).then(|| trf("sh.pick_all", &[&left])))
             }
             (Tab::All, Some(c)) => (cat_title(&self.ctx, &c), of(here), Some(tr("sh.all").to_string())),
             (Tab::Cat(c), _) => (cat_title(&self.ctx, c), of(here), None),
@@ -240,7 +282,7 @@ impl Ui {
         };
         if apps.is_empty() && remove.is_empty() {
             self.offer_sets(b);
-            if others > 0 {
+            if others > 0 && !setup(st) {
                 self.foot(st, b, others, tr("wait.review"));
             }
             return;
@@ -297,7 +339,7 @@ impl Ui {
     fn foot(&self, st: &Rc<Studio>, b: &gtk::Box, others: usize, go: &str) {
         let end = gtk::Box::new(gtk::Orientation::Vertical, 0);
         end.set_valign(gtk::Align::End);
-        if others > 0 {
+        if others > 0 && !setup(st) {
             end.append(&label(&trn("sh.others", others, &[]), &["basket-note"]));
         }
         end.append(&label(tr("sh.undo"), &["basket-note"]));
@@ -319,7 +361,10 @@ impl Ui {
                 gtk::glib::idle_add_local_once(move || st.drop_waiting());
             }
         });
-        end.append(&ok);
+        // (the setup goes on with the button under its steps)
+        if !setup(st) {
+            end.append(&ok);
+        }
         end.append(&no);
         b.append(&end);
     }
@@ -391,7 +436,7 @@ impl Ui {
                 for a in s.chosen.iter().filter_map(|id| self.ctx.cat.app(id)) {
                     let (r, id) = (s.role.clone(), a.id.clone());
                     lines.push(check(
-                        trf("sh.default", &[&app_name(a), &super::apps::role_name(&self.ctx, &s.role)]),
+                        trf("sh.default", &[&app_name(a), &role_name(&self.ctx, &s.role)]),
                         defaults.get(&s.role) == Some(&a.id),
                         Box::new(move |w, on| {
                             if on { w.defaults.insert(r.clone(), id.clone()) } else { w.defaults.remove(&r) };
@@ -461,6 +506,11 @@ impl Ui {
 thread_local! {
     /// the page that is open (its own rows and lines ask for it)
     static OPEN: RefCell<Weak<Ui>> = RefCell::default();
+}
+
+/// Is this the setup's step?
+fn setup(st: &Studio) -> bool {
+    st.mode.get() == Mode::Wizard
 }
 
 fn kept(_: &Rc<Studio>) -> Option<Rc<Ui>> {
@@ -623,7 +673,7 @@ fn row(ui: &Rc<Ui>, a: &App, remove: bool) -> Row {
 /// A section as a door: its sign, its name and what is in it.
 fn door(ui: &Rc<Ui>, id: &str, apps: usize) -> gtk::Button {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    b.append(&gtk::Image::from_icon_name(&super::apps::cat_icon(id)));
+    b.append(&gtk::Image::from_icon_name(&cat_icon(id)));
     let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
     v.add_css_class("app-words");
     v.set_valign(gtk::Align::Center);

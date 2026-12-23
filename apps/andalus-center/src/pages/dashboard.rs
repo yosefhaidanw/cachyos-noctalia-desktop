@@ -19,7 +19,6 @@ use crate::i18n::{tr, trf, trn};
 use crate::studio::{Mode, Studio};
 use crate::widgets::{self, ltr};
 use adw::prelude::*;
-use andalus_core::apply;
 use andalus_core::profile::Profile;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -145,6 +144,7 @@ pub type View = Box<dyn Fn(&Rc<Board>, &BTreeMap<&'static str, Check>)>;
 pub struct Board {
     st: Weak<Studio>,
     ctx: Rc<Ctx>,
+    card: gtk::Box,
     head_icon: gtk::Box,
     head_title: gtk::Label,
     head_sub: gtk::Label,
@@ -165,7 +165,7 @@ pub struct Board {
 /// The checks for another page: they are read as on "All checks" and given to `view` whenever one
 /// changes.
 pub fn checks(st: &Rc<Studio>, ctx: &Rc<Ctx>, view: View) -> Rc<Board> {
-    let board = status_card(st, ctx, &crate::column::Cols::new());
+    let board = status_card(st, ctx);
     board.view.replace(Some(view));
     board.set_static_checks();
     board.render();
@@ -177,15 +177,15 @@ pub fn checks(st: &Rc<Studio>, ctx: &Rc<Ctx>, view: View) -> Rc<Board> {
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     load_css();
-    let (sc, body) = widgets::page(tr("page.status"), tr("dash6.sub"));
-    st.fill_when_ready(&body, |st, ctx, body| {
-        let cols = crate::column::Cols::new();
-        body.append(&cols);
-        let board = status_card(st, ctx, &cols);
-        let g = widgets::group(tr("dash.system"), "");
-        g.add(&this_pc(ctx, &board.storage, &board.foot));
-        cols.append(&g);
-        cols.append(&last_change(st));
+    let head = super::title(tr("page.status"), "");
+    let (page, c, r) = super::court_and_room(&head);
+    c.remove(&head);
+    let page2 = page.clone();
+    st.fill_when_ready(&c, move |st, ctx, c| {
+        let board = status_card(st, ctx);
+        c.append(&board.card);
+        this_pc(ctx, &r, &board.storage, &board.foot);
+        page2.put("r", &r);
         st.keep(board.clone());
         board.set_static_checks();
         board.render();
@@ -193,35 +193,31 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         board.load_health(false);
         board.load_updates(false);
     });
-    sc.upcast()
+    page.upcast()
 }
 
 // ---------------------------------------------------------------- status
 
-fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &crate::column::Cols) -> Rc<Board> {
+/// The checks: the heading is what they come to.
+fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Board> {
     let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    card.add_css_class("card");
-    card.add_css_class("dash-status");
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-    head.add_css_class("dash-head");
+    head.add_css_class("answer-line");
     let icon = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     icon.set_valign(gtk::Align::Center);
-    icon.add_css_class("dash-head-icon");
     head.append(&icon);
-    let txt = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    txt.set_hexpand(true);
-    txt.set_valign(gtk::Align::Center);
-    let title = widgets::label("", &["dash-headline"]);
+    let top = super::title("", "");
+    top.set_hexpand(true);
+    let title = widgets::label("", &["shelf-title"]);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
-    let sub = widgets::label("", &["dash-checked"]);
-    txt.append(&title);
-    txt.append(&sub);
-    head.append(&txt);
-    let again = gtk::Button::from_icon_name("studio-view-refresh-symbolic");
-    again.add_css_class("flat");
+    let sub = widgets::label("", &["shelf-sub"]);
+    widgets::clear(&top);
+    top.append(&title);
+    top.append(&sub);
+    head.append(&top);
+    let again = gtk::Button::with_label(tr("dash6.check_again"));
+    again.add_css_class("ledge");
     again.set_valign(gtk::Align::Center);
-    again.set_tooltip_text(Some(tr("dash6.check_again")));
-    again.update_property(&[gtk::accessible::Property::Label(tr("dash6.check_again"))]);
     head.append(&again);
     card.append(&head);
     let list = widgets::boxed_list();
@@ -229,7 +225,6 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &crate::column::Cols) -> Rc
     card.append(&list);
     let tip = update_tip(st);
     card.append(&tip);
-    body.append(&card);
     let storage = gtk::Box::new(gtk::Orientation::Vertical, 14);
     let profile = crate::config::last_profile().map(|p| {
         let name = crate::config::display_name(&p.name);
@@ -238,13 +233,14 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &crate::column::Cols) -> Rc
     let b = Rc::new(Board {
         st: Rc::downgrade(st),
         ctx: ctx.clone(),
+        card,
         head_icon: icon,
         head_title: title,
         head_sub: sub,
         list,
         storage,
         foot: {
-            let f = widgets::label("", &["dash-foot"]);
+            let f = widgets::label("", &["know-d"]);
             f.set_visible(false);
             f
         },
@@ -405,6 +401,7 @@ impl Board {
             Act::Services(_) => tr("p6.details"),
         };
         let b = widgets::pill_button(text, false);
+        b.add_css_class("ledge");
         let (w, a) = (Rc::downgrade(self), a.clone());
         b.connect_clicked(move |_| {
             if let Some(b) = w.upgrade() {
@@ -788,17 +785,6 @@ pub fn open_snapshots(st: &Rc<Studio>) {
     }
 }
 
-fn fact(k: &str, v: &str) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    b.set_hexpand(true);
-    b.append(&widgets::label(k, &["dash-k"]));
-    let l = widgets::label(if v.is_empty() { "—" } else { v }, &["dash-v"]);
-    l.set_selectable(true);
-    l.set_can_focus(false);
-    b.append(&l);
-    b
-}
-
 fn uptime_text(s: u64) -> String {
     let (d, h, m) = (s / 86_400, s % 86_400 / 3600, s % 3600 / 60);
     if d > 0 {
@@ -824,80 +810,54 @@ fn desktop_name(d: &str) -> String {
     [d, session].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
 
-fn this_pc(ctx: &Rc<Ctx>, storage: &gtk::Box, foot: &gtk::Label) -> gtk::Box {
-    let card = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    card.add_css_class("card");
-    card.add_css_class("dash-pc");
-    // name and system
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-    let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    tile.add_css_class("dash-pc-icon");
-    tile.set_valign(gtk::Align::Center);
-    tile.set_hexpand(false);
-    let i = gtk::Image::from_icon_name("studio-computer-symbolic");
-    i.set_pixel_size(24);
-    i.set_size_request(44, 44);
-    tile.append(&i);
-    head.append(&tile);
-    let t = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    t.set_valign(gtk::Align::Center);
+/// What this PC is, one fact a line.
+fn this_pc(ctx: &Rc<Ctx>, room: &gtk::Box, storage: &gtk::Box, foot: &gtk::Label) {
     // screenshots (ANDALUS_CENTER_FAKE_DASH) show no real machine name
-    let name = if dashinfo::fake() { "andalus-pc".to_string() } else if ctx.hostname.is_empty() { "—".to_string() } else { ctx.hostname.clone() };
-    t.append(&widgets::label(&name, &["dash-pc-name"]));
-    let sys = [ctx.sys.os_name.clone(), desktop_name(&ctx.sys.desktop)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-    t.append(&widgets::label(&sys, &["dash-k"]));
-    head.append(&t);
-    card.append(&head);
-    // facts, two a line
+    let name = if dashinfo::fake() { "andalus-pc".to_string() } else if ctx.hostname.is_empty() { tr("dash.system").to_string() } else { ctx.hostname.clone() };
+    room.append(&super::home::heading(&name));
     let hw = &ctx.hw;
-    let gpus: Vec<String> = hw.gpus.iter().map(|g| dashinfo::short_gpu(g)).collect();
-    let facts = [
-        (tr("dash6.cpu"), dashinfo::short_cpu(&hw.cpu)),
-        (tr("dash6.gpu"), gpus.join("\n")),
+    let mut facts = vec![(tr("pre.os"), [ctx.sys.os_name.clone(), desktop_name(&ctx.sys.desktop)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "), String::new()), (tr("dash6.cpu"), dashinfo::short_cpu(&hw.cpu), hw.cpu.clone())];
+    facts.extend(hw.gpus.iter().map(|g| (tr("dash6.gpu"), dashinfo::short_gpu(g), g.clone())));
+    facts.extend([
         // installed memory as sold (the kernel reports a little less: 46.7 GiB of 48 GB)
-        (tr("dash6.memory"), if hw.memory_gb > 0.0 { trf("dash6.gib", &[&((hw.memory_gb / 2.0).ceil() * 2.0)]) } else { String::new() }),
-        (tr("dash6.kernel"), ctx.sys.kernel.clone()),
-        (tr("dash6.uptime"), uptime_text(dashinfo::uptime())),
-        (tr("dash6.drivers"), if hw.chwd_installed.is_empty() { String::new() } else { widgets::driver_sets(&hw.chwd_installed) }),
-    ];
-    let grid = gtk::Grid::new();
-    grid.set_column_spacing(24);
-    grid.set_row_spacing(14);
-    grid.set_column_homogeneous(true);
-    for (n, (k, v)) in facts.iter().enumerate() {
-        let f = fact(k, v);
-        if *k == tr("dash6.gpu") && !hw.gpus.is_empty() {
-            f.set_tooltip_text(Some(&hw.gpus.join("\n")));
-        }
-        grid.attach(&f, (n % 2) as i32, (n / 2) as i32, 1, 1);
+        (tr("dash6.memory"), if hw.memory_gb > 0.0 { trf("dash6.gib", &[&((hw.memory_gb / 2.0).ceil() * 2.0)]) } else { String::new() }, String::new()),
+        (tr("dash6.kernel"), ctx.sys.kernel.clone(), String::new()),
+        (tr("dash6.drivers"), if hw.chwd_installed.is_empty() { String::new() } else { widgets::driver_sets(&hw.chwd_installed) }, String::new()),
+        (tr("dash6.uptime"), uptime_text(dashinfo::uptime()), String::new()),
+    ]);
+    for (k, v, tip) in facts.iter().filter(|f| !f.1.is_empty()) {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.add_css_class("was");
+        b.append(&widgets::label(k, &["was-key"]));
+        let l = super::home::short(v, "need-title");
+        l.set_tooltip_text(Some(if tip.is_empty() { v } else { tip }));
+        b.append(&l);
+        room.append(&b);
     }
-    card.append(&grid);
-    card.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     // storage: filled when the disks are read
     let s = adw::Spinner::new();
     s.set_size_request(16, 16);
     s.set_halign(gtk::Align::Start);
     storage.append(&s);
-    card.append(storage);
+    storage.add_css_class("dash-storage");
+    room.append(storage);
     // what a user acts on, not package counts: how long since the last full update
-    card.append(foot);
-    card
+    room.append(foot);
 }
 
 fn fill_storage(b: &gtk::Box, disks: &[dashinfo::Disk]) {
     widgets::clear(b);
     if disks.is_empty() {
-        b.append(&fact(tr("dash6.storage"), ""));
         return;
     }
     for d in disks {
         let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         let k = if disks.len() > 1 { format!("{} · {}", tr("dash6.storage"), ltr(&d.mount)) } else { tr("dash6.storage").to_string() };
-        let kl = widgets::label(&k, &["dash-v", "dash-storage-k"]);
+        let kl = widgets::label(&k, &["need-title"]);
         kl.set_hexpand(true);
         top.append(&kl);
-        let used = widgets::label(&trf("dash6.used_of", &[&size(d.used), &size(d.size)]), &["dash-k"]);
+        let used = widgets::label(&trf("dash6.used_of", &[&size(d.used), &size(d.size)]), &["know-d"]);
         used.set_xalign(1.0);
         top.append(&used);
         v.append(&top);
@@ -913,37 +873,9 @@ fn fill_storage(b: &gtk::Box, disks: &[dashinfo::Disk]) {
         }
         bar.update_property(&[gtk::accessible::Property::Label(&k)]);
         v.append(&bar);
-        v.append(&widgets::label(&trf("dash6.free", &[&size(d.avail)]), &["dash-foot"]));
+        v.append(&widgets::label(&trf("dash6.free", &[&size(d.avail)]), &["know-d"]));
         b.append(&v);
     }
-}
-
-// ---------------------------------------------------------------- the last change
-
-fn last_change(st: &Rc<Studio>) -> adw::PreferencesGroup {
-    let h = widgets::group(tr("dash.last"), "");
-    let (st3, h2) = (st.clone(), h.clone());
-    st.spawn(async move {
-        let (runs, journal) = engine::bg(|| (apply::runs(), apply::read_journal())).await;
-        match runs.first() {
-            Some(r) => {
-                let n = journal.iter().filter(|e| &e.run == r).count();
-                let row = widgets::action_row(&widgets::date(r), &trn("hist.changes", n, &[r]));
-                row.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
-                let b = widgets::row_button(tr("dash.history"));
-                let w = Rc::downgrade(&st3);
-                b.connect_clicked(move |_| {
-                    if let Some(st) = w.upgrade() {
-                        st.go("history");
-                    }
-                });
-                row.add_suffix(&b);
-                h2.add(&row);
-            }
-            None => h2.add(&widgets::action_row(tr("hist.none"), tr("hist.none_d"))),
-        }
-    });
-    h
 }
 
 /// A failed service's status (read-only `systemctl status`), and how to try it again.

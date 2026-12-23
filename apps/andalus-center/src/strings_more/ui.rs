@@ -49,7 +49,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ap.dur_s", "{} s", "{} ثانية"),
     ("ap.dur_ms", "{} min {} s", "{} دقيقة و{} ثانية"),
     ("ap.dur_hm", "{} h {} min", "{} ساعة و{} دقيقة"),
-    ("done.took", "Time taken", "المدة المستغرقة"),
     // ------------------------------------------------------------------ apply: the paru terminal guide
     ("ap.aur_guide", "What to do in the terminal window", "ما تفعله في النافذة الطرفية"),
     ("ap.aur_time", "This usually takes {} to {} minutes, most of it building.", "يستغرق هذا عادةً من {} إلى {} دقيقة، معظمها في البناء."),
@@ -71,7 +70,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ap.ph_replaced", "Replaced apps", "التطبيقات المستبدَلة"),
     ("ap.phd_replaced", "Apps that an AUR build or a web app replaces are removed only once that app is installed. Your password is asked once more.", "التطبيقات التي يحل محلها تطبيق من AUR أو تطبيق ويب لا تُزال إلا بعد تثبيت بديلها. ستُطلب كلمة المرور مرة أخرى."),
     // ------------------------------------------------------------------ fixes: removals by name
-    ("rev.will_remove", "Will remove", "ستُزال هذه التطبيقات"),
     ("rev.confirm_remove", "Will remove: {}", "ستُزال: {}"),
     // ------------------------------------------------------------------ fixes: Andalus Studio missing
     ("desk.no_studio", "Andalus Studio is not installed", "تطبيق أندلس ستوديو غير مثبّت"),

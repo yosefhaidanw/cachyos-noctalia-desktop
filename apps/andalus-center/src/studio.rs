@@ -1,7 +1,7 @@
 //! The window, its two shells (setup wizard with a step list, control center with a sidebar),
 //! navigation, shared state and keyboard shortcuts.
 use crate::apply_view::ApplyView;
-use crate::choices::Choices;
+use crate::choices;
 use crate::config::Settings;
 use crate::engine::{self, Ctx};
 use crate::i18n::{tr, trf};
@@ -28,10 +28,12 @@ type FailWaiter = Box<dyn FnOnce(&Rc<Studio>)>;
 type Fill = Rc<RefCell<Option<Box<dyn FnOnce(&Rc<Studio>, &Rc<Ctx>, &gtk::Box)>>>>;
 type Handler = Box<dyn Fn(&Rc<Studio>)>;
 
+/// How much wider the setup's list of steps is than the rail, in rem.
+const WIDER: f64 = 8.5;
 /// The wizard, in order (docs/10 §5).
-pub const STEPS: &[&str] = &["welcome", "preflight", "drivers", "gaming", "apps", "system", "look", "desktop", "review", "apply", "done"];
+pub const STEPS: &[&str] = &["welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done"];
 /// The Review step: the step list moves freely up to it, never past it.
-pub const REVIEW: usize = 8;
+pub const REVIEW: usize = 7;
 /// A page of the control center: a place in the rail or a page opened from one (and not a step).
 pub fn is_center(page: &str) -> bool {
     crate::rail::places().any(|p| p == crate::rail::place_of(page))
@@ -81,6 +83,8 @@ pub struct Waiting {
     pub defaults: std::collections::BTreeMap<String, String>,
     /// other installed apps of these roles that are to go (ids of `roles::Other`)
     pub replace: BTreeSet<String>,
+    /// the setup's questions that are answered (`choices::Ask`)
+    pub said: std::collections::BTreeMap<u8, bool>,
     /// the open tabs of the pages
     pub tweaks_tab: Option<String>,
     pub look_tab: Option<String>,
@@ -114,7 +118,9 @@ impl Waiting {
     /// title of that review.
     pub fn profile(&self, ctx: &Ctx) -> (Profile, String) {
         // in the order of the data
-        let tweaks: Vec<String> = ctx.tweaks.iter().map(|t| &t.id).filter(|id| self.tweaks.contains(*id) || self.look.values().any(|l| l == *id)).cloned().collect();
+        // (a single step that a chosen bundle does already is left to the bundle)
+        let own = |id: &str| self.tweaks.contains(id) && !ctx.included_in(id).is_some_and(|b| self.tweaks.contains(&b.id));
+        let tweaks: Vec<String> = ctx.tweaks.iter().map(|t| &t.id).filter(|id| own(id) || self.look.values().any(|l| l == *id)).cloned().collect();
         let (name, title) = match (self.tweaks.is_empty(), self.look.is_empty()) {
             (true, true) => ("Apps".to_string(), tr("capps.profile")),
             _ if self.apps_len() > 0 => ("Changes".to_string(), tr("wait.title")),
@@ -171,7 +177,10 @@ pub struct Studio {
     pub ctx: RefCell<Option<Rc<Ctx>>>,
     waiters: RefCell<Vec<Waiter>>,
     fail_waiters: RefCell<Vec<FailWaiter>>,
-    pub ch: RefCell<Choices>,
+    /// what waits in the other mode: the setup and the control center choose each for itself
+    other: RefCell<Waiting>,
+    /// the AUR packages are left out of the next run
+    pub skip_aur: Cell<bool>,
     pub mode: Cell<Mode>,
     pub page: RefCell<String>,
     busy: Cell<u32>,
@@ -179,6 +188,8 @@ pub struct Studio {
     shell: RefCell<Option<Shell>>,
     on_next: RefCell<Option<Rc<dyn Fn()>>>,
     on_drop: RefCell<Option<Rc<dyn Fn()>>>,
+    /// a page with an inside of its own: Esc leaves that first (true when it did)
+    on_up: RefCell<Option<Rc<dyn Fn() -> bool>>>,
     /// what was chosen on the control center's pages and not reviewed yet
     pub waiting: RefCell<Waiting>,
     pub pending: RefCell<Option<Pending>>,
@@ -243,7 +254,8 @@ impl Studio {
             ctx: RefCell::new(None),
             waiters: RefCell::new(vec![]),
             fail_waiters: RefCell::new(vec![]),
-            ch: RefCell::new(Choices::default()),
+            other: RefCell::default(),
+            skip_aur: Cell::new(false),
             mode: Cell::new(mode),
             page: RefCell::new(String::new()),
             busy: Cell::new(0),
@@ -251,6 +263,7 @@ impl Studio {
             shell: RefCell::new(None),
             on_next: RefCell::new(None),
             on_drop: RefCell::new(None),
+            on_up: RefCell::new(None),
             waiting: RefCell::default(),
             pending: RefCell::new(None),
             plan: RefCell::new(None),
@@ -349,7 +362,8 @@ impl Studio {
                             c.preflight().await;
                         });
                     }
-                    st.ch.borrow_mut().init_from(&ctx, &st.args.presets);
+                    let slot = if st.mode.get() == Mode::Wizard { &st.waiting } else { &st.other };
+                    slot.replace(choices::start(&ctx, &st.args.presets));
                     *st.ctx.borrow_mut() = Some(ctx.clone());
                     st.fail_waiters.borrow_mut().clear();
                     let ws: Vec<_> = st.waiters.borrow_mut().drain(..).collect();
@@ -461,7 +475,9 @@ impl Studio {
     fn fit(&self) -> bool {
         let (w, h) = if self.win.width() > 0 { (self.win.width(), self.win.height()) } else { self.win.default_size() };
         let u = theme::scale_for(w, h);
-        let width = theme::Width::of(w, u);
+        // the setup's list of steps is wider than the rail: its pages have less
+        let side = if self.mode.get() == Mode::Wizard { theme::rem(WIDER) } else { 0 };
+        let width = theme::Width::of(w - side, u);
         let short = theme::is_short(h, u);
         let changed = theme::set_scale(u) | theme::set_room(width, short);
         if let Some(r) = self.win.content() {
@@ -514,6 +530,7 @@ impl Studio {
             self.apply.replace(None);
             self.result.replace(None);
             self.max_step.set(0);
+            self.waiting.swap(&self.other);
         }
         self.mode.set(mode);
         self.rebuild_to(page);
@@ -628,6 +645,7 @@ impl Studio {
             let r = gtk::ListBoxRow::new();
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             b.add_css_class("step-row");
+            r.add_css_class("step");
             // the step's number, or a check once it is done
             let n = gtk::Stack::new();
             n.add_css_class("step-num");
@@ -658,7 +676,7 @@ impl Studio {
                 st.go(&p);
             }
         });
-        let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&list).width_request(232).build();
+        let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&list).build();
         sc.add_css_class("steps");
         (sc, rows)
     }
@@ -689,6 +707,10 @@ impl Studio {
             list.set_vexpand(true);
             let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
             side.add_css_class("under-top");
+            side.add_css_class("steps-side");
+            // (the buttons under the steps would like all the width there is)
+            side.set_hexpand(false);
+            side.set_hexpand_set(true);
             side.append(&list);
             main.append(&side);
             rows = r;
@@ -751,6 +773,20 @@ impl Studio {
                 st.do_next();
             }
         });
+        if wizard {
+            // Back and Continue stay in one place, under the steps
+            for b in [&back, &next] {
+                bar.remove(b);
+            }
+            let nav = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            nav.add_css_class("steps-nav");
+            next.set_hexpand(true);
+            nav.append(&back);
+            nav.append(&next);
+            if let Some(side) = main.first_child().and_downcast::<gtk::Box>() {
+                side.append(&nav);
+            }
+        }
         let up = crate::widgets::up_button();
         up.set_action_name(Some("win.up"));
         up.set_margin_start(20);
@@ -791,6 +827,7 @@ impl Studio {
         }
         *self.on_next.borrow_mut() = None;
         *self.on_drop.borrow_mut() = None;
+        *self.on_up.borrow_mut() = None;
         *self.search.borrow_mut() = None;
         self.kept.borrow_mut().clear();
         // the Troubleshoot tests stop with their page
@@ -808,35 +845,29 @@ impl Studio {
             self.win.set_default_widget(if wizard && page != "review" { Some(&sh.next) } else { None });
             let i = STEPS.iter().position(|s| *s == page);
             sh.back.set_visible(wizard && i.is_some_and(|i| i > 0));
-            sh.bar.set_visible(wizard || matches!(page, "review" | "apply" | "done"));
-            sh.bar.remove_css_class("waits");
+            // (the setup's buttons stand under its steps, a page's own in its room: the bar is
+            // only there while something waits)
+            sh.bar.set_visible(false);
             sh.drop.set_visible(false);
-            if wizard {
-                let n = i.map(|i| i + 1).unwrap_or(1);
-                let t = trf("shell.step_of", &[&n, &STEPS.len()]);
-                sh.counter.set_label(&t);
-            } else {
-                sh.counter.set_label("");
-                if page == "review" || page == "apply" || page == "done" {
-                    sh.back.set_visible(page == "review");
-                    sh.next.set_visible(true);
-                }
+            sh.counter.set_label("");
+            if !wizard && matches!(page, "review" | "apply" | "done") {
+                sh.next.set_visible(true);
             }
             // sidebar state
-            // pages outside the step list belong to a step (the anti-cheat guide, Game launch options to Gaming)
-            let step_page = if matches!(page, "eac" | "launch") { "gaming" } else { page };
             for (p, r) in &sh.rows {
                 if wizard {
                     let child = r.child();
                     if let Some(b) = child {
                         let idx = STEPS.iter().position(|s| s == p).unwrap_or(0);
-                        let cur = STEPS.iter().position(|s| *s == step_page).unwrap_or(0);
+                        let cur = STEPS.iter().position(|s| *s == page).unwrap_or(0);
                         for c in ["current", "done", "locked"] {
                             b.remove_css_class(c);
+                            r.remove_css_class(c);
                         }
                         let done = idx != cur && (idx < cur || idx <= self.max_step.get());
                         if idx == cur {
                             b.add_css_class("current");
+                            r.add_css_class("current");
                         } else if done {
                             b.add_css_class("done");
                         } else {
@@ -862,11 +893,16 @@ impl Studio {
                 let from = self.center_return.borrow();
                 r.select(if is_center(page) { page } else { &from });
             }
-            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "launch"));
+            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "review"));
             // the light falls on the page's court, where it has one, else down the whole page
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
+                "games" => sh.ground.set_light(0.78, Some(crate::pages::games::court)),
+                "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
+                "history" | "profiles" => sh.ground.set_light(0.8, Some(crate::pages::center::court)),
+                "review" | "apply" | "done" | "status" | "sensors" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
+                "troubleshoot" => sh.ground.set_light(0.78, Some(crate::pages::trouble::court)),
                 p if p.starts_with("part-") => sh.ground.set_light(0.96, Some(crate::pages::part::court)),
                 _ => sh.ground.set_light(0.96, None),
             }
@@ -934,10 +970,10 @@ impl Studio {
     }
 
     pub fn do_next(self: &Rc<Self>) {
-        let (vis, sens) = self.shell.borrow().as_ref().map(|s| (s.next.is_visible(), s.next.is_sensitive())).unwrap_or((false, false));
+        let (vis, sens) = self.shell.borrow().as_ref().map(|s| (s.next.get_visible(), s.next.get_sensitive())).unwrap_or((false, false));
         // (the Apps page has its own button for what waits, and no bar)
         let own = self.page.borrow().as_str() == "center-apps" && self.waiting.borrow().len() > 0;
-        if !own && (!vis || !sens || !self.bar_visible()) {
+        if !own && (!vis || !sens || !self.has_nav()) {
             return;
         }
         let f = self.on_next.borrow().clone();
@@ -954,16 +990,13 @@ impl Studio {
     }
 
     fn do_back(self: &Rc<Self>) {
-        let vis = self.shell.borrow().as_ref().map(|s| s.back.is_visible() && s.back.is_sensitive()).unwrap_or(false);
-        if !vis || !self.bar_visible() {
+        let vis = self.shell.borrow().as_ref().is_some_and(|s| s.back.get_visible() && s.back.get_sensitive());
+        if !vis || !self.has_nav() {
             return;
         }
         if self.mode.get() == Mode::Center {
             let p = self.center_return.borrow().clone();
             self.go(&p);
-        } else if matches!(self.page.borrow().as_str(), "eac" | "launch") {
-            // the anti-cheat guide and Game launch options are opened from Gaming
-            self.go("gaming");
         } else if let Some(i) = self.page_index() {
             if i > 0 {
                 self.go(STEPS[i - 1]);
@@ -971,8 +1004,41 @@ impl Studio {
         }
     }
 
-    fn bar_visible(&self) -> bool {
-        self.shell.borrow().as_ref().is_some_and(|s| s.bar.is_visible())
+    /// Are Back and Continue on this page (under the steps, in a room, or in the bar)?
+    fn has_nav(&self) -> bool {
+        self.mode.get() == Mode::Wizard || matches!(self.page.borrow().as_str(), "review" | "apply" | "done") || self.shell.borrow().as_ref().is_some_and(|s| s.bar.is_visible())
+    }
+
+    /// A page's own button for what `on_next` does (nothing in the setup: it stands under the
+    /// steps there), with the label, the state and the place `set_next` gives it.
+    pub fn next_button(self: &Rc<Self>) -> Option<gtk::Button> {
+        self.like(|s| &s.next, "basket-go", |st| st.do_next())
+    }
+
+    /// The same for Back.
+    pub fn back_button(self: &Rc<Self>) -> Option<gtk::Button> {
+        self.like(|s| &s.back, "ledge", |st| st.do_back())
+    }
+
+    fn like(self: &Rc<Self>, of: fn(&Shell) -> &gtk::Button, class: &str, f: fn(&Rc<Studio>)) -> Option<gtk::Button> {
+        if self.mode.get() == Mode::Wizard {
+            return None;
+        }
+        let shell = self.shell.borrow();
+        let master = of(shell.as_ref()?);
+        let b = gtk::Button::new();
+        b.add_css_class(class);
+        b.add_css_class("room-end");
+        for p in ["label", "sensitive", "visible"] {
+            master.bind_property(p, &b, p).sync_create().build();
+        }
+        let w = Rc::downgrade(self);
+        b.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                f(&st);
+            }
+        });
+        Some(b)
     }
 
     /// Next button: label and style ("suggested" / "destructive").
@@ -1019,6 +1085,10 @@ impl Studio {
         if self.mode.get() != Mode::Center {
             return false;
         }
+        let inside = self.on_up.borrow().clone();
+        if inside.is_some_and(|f| f()) {
+            return true;
+        }
         let page = self.page.borrow().clone();
         let to = match page.as_str() {
             "review" if !self.running.get() => self.center_return.borrow().clone(),
@@ -1047,6 +1117,10 @@ impl Studio {
     /// The raised bar while something is chosen and not reviewed: what waits (`None` hides the
     /// bar), "Discard" (runs `on_drop`) and "Review" (runs `on_next`).
     pub fn wait_bar(&self, what: Option<&str>) {
+        // (in the setup everything waits, for its own step Review)
+        if self.mode.get() == Mode::Wizard {
+            return;
+        }
         self.pending_bar(what, tr("wait.review"));
         if let Some(sh) = self.shell.borrow().as_ref() {
             sh.bar.add_css_class("waits");
@@ -1096,10 +1170,14 @@ impl Studio {
         let w = Rc::downgrade(self);
         *self.on_drop.borrow_mut() = Some(Rc::new(move || {
             if let Some(st) = w.upgrade() {
-                st.waiting.borrow_mut().drop();
+                // (in the setup only the Apps page has the button, for its own)
+                if st.mode.get() == Mode::Wizard { st.waiting.borrow_mut().drop_apps() } else { st.waiting.borrow_mut().drop() }
                 again();
             }
         }));
+        if self.mode.get() == Mode::Wizard {
+            return;
+        }
         let w = Rc::downgrade(self);
         self.on_next(move || {
             let Some(st) = w.upgrade() else { return };
@@ -1107,6 +1185,10 @@ impl Studio {
             let (p, title) = st.waiting.borrow().profile(&ctx);
             st.review(p, title);
         });
+    }
+
+    pub fn on_up(&self, f: impl Fn() -> bool + 'static) {
+        *self.on_up.borrow_mut() = Some(Rc::new(f));
     }
 
     pub fn on_next(&self, f: impl Fn() + 'static) {
@@ -1300,7 +1382,6 @@ pub fn page_title(p: &str) -> &'static str {
     match p {
         "welcome" => tr("page.welcome"),
         "preflight" => tr("page.preflight"),
-        "drivers" => tr("page.drivers"),
         "gaming" => tr("page.gaming"),
         "apps" => tr("page.apps"),
         "system" => tr("page.system"),
@@ -1317,7 +1398,6 @@ pub fn page_title(p: &str) -> &'static str {
         "profiles" => tr("page.profiles"),
         "eac" => tr("page.eac"),
         "troubleshoot" => tr("page.troubleshoot"),
-        "launch" => tr("page.launch"),
         "sensors" => tr("page.sensors"),
         "perf" => tr("page.perf"),
         "status" => tr("page.status"),

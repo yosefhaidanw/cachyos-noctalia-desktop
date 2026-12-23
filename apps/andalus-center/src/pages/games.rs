@@ -1,36 +1,341 @@
-//! Games: the ways to everything that has to do with them.
+//! Games: one line for a game in Steam. The court has the line, its Copy button, where it goes and
+//! the switches that make it (only those that work on this PC); the rooms beside it have the way
+//! into the anti-cheat guide (its first question, answered here) and MangoHud's keys.
+use super::home::{heading, room};
+use super::launch::{self, Here, Opts};
+use crate::court::{Areas, Plan, Track, GAP};
 use crate::glyph::Glyph;
-use crate::i18n::tr;
-use crate::studio::{page_title, Studio};
-use crate::tiles::{self, Tile};
-use crate::widgets;
+use crate::i18n::{tr, trf};
+use crate::shelf::Shelf;
+use crate::studio::Studio;
+use crate::theme::Width;
+use crate::widgets::{self, label};
 use adw::prelude::*;
+use std::cell::RefCell;
 use std::rc::Rc;
 
-pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let (sc, body) = widgets::page(tr("games.title"), tr("games.sub"));
-    let grid = tiles::grid();
-    grid.update_property(&[gtk::accessible::Property::Label(tr("games.title"))]);
-    let mut to = vec![];
-    for (icon, title, sub, page, at) in [
-        ("game", page_title("launch"), tr("games.launch_d"), "launch", None),
-        ("shield", page_title("eac"), tr("games.eac_d"), "eac", None),
-        ("tool", tr("games.fix"), tr("games.fix_d"), "troubleshoot", Some("games")),
-        ("apps", tr("games.apps"), tr("games.apps_d"), "center-apps", Some("gaming")),
-    ] {
-        let t = Tile::with(&Glyph::new(icon, 24), title, sub);
-        t.child.update_property(&[gtk::accessible::Property::Label(&format!("{title}, {sub}"))]);
-        t.sub.set_visible(false);
-        grid.append(&t.child);
-        to.push((page, at));
+/// c: the line and its switches, e: anti-cheat, k: MangoHud.
+fn plan(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr, Rem};
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["c"], &["e"], &["k"]] };
+    const N: Plan = Plan { cols: &[Fr(1.0), Rem(22.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "e"], &["c", "k"]] };
+    const W: Plan = Plan { cols: &[Fr(1.0), Rem(26.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "e"], &["c", "k"]] };
+    match w {
+        Width::Small => &S,
+        Width::Normal => &N,
+        Width::Wide | Width::Widest => &W,
     }
-    tiles::settle(&grid);
+}
+
+/// How wide the court is in a window of this width: the light falls on it.
+pub fn court(window: i32) -> i32 {
+    plan(crate::theme::width()).lit(window, GAP)
+}
+
+const LIMITS: &[u32] = &[0, 30, 60, 75, 90, 120, 144, 165, 240];
+
+/// The line and what shows it.
+struct Line {
+    o: RefCell<Opts>,
+    text: gtk::Label,
+    /// the switches that need MangoHud in the line
+    with_mango: RefCell<Vec<gtk::Widget>>,
+}
+
+impl Line {
+    fn change(&self, f: impl FnOnce(&mut Opts)) {
+        f(&mut self.o.borrow_mut());
+        let o = self.o.borrow();
+        self.text.set_label(&launch::compose(&o));
+        for w in self.with_mango.borrow().iter() {
+            w.set_sensitive(o.mangohud && !o.gamescope);
+        }
+    }
+}
+
+/// One option: its name, a few words, what changes it.
+fn option(name: &str, what: &str, end: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>)) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("opt");
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    words.set_hexpand(true);
+    words.set_valign(gtk::Align::Center);
+    words.append(&label(name, &["opt-name"]));
+    words.append(&label(what, &["opt-what"]));
+    b.append(&words);
+    end.set_valign(gtk::Align::Center);
+    end.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(what)]);
+    b.append(end);
+    b
+}
+
+/// An option that is on or off; pressing its words turns it too.
+fn switch(l: &Rc<Line>, name: &str, what: &str, on: bool, set: fn(&mut Opts, bool)) -> (gtk::Box, gtk::Switch) {
+    let s = gtk::Switch::builder().active(on).build();
+    s.add_css_class("sw");
+    let b = option(name, what, &s);
+    let l = l.clone();
+    s.connect_active_notify(move |s| l.change(|o| set(o, s.is_active())));
+    if let Some(words) = b.first_child() {
+        let c = gtk::GestureClick::new();
+        let s = s.downgrade();
+        c.connect_released(move |_, _, _, _| {
+            if let Some(s) = s.upgrade() {
+                s.set_active(!s.is_active());
+            }
+        });
+        words.add_controller(c);
+    }
+    (b, s)
+}
+
+/// An option whose program is not here: Install (reviewed like every app).
+fn missing(st: &Rc<Studio>, name: &str, what: &str, app: &'static str) -> gtk::Box {
+    let b = gtk::Button::with_label(tr("lo.install"));
+    b.add_css_class("ledge");
     let w = Rc::downgrade(st);
-    grid.connect_child_activated(move |_, c| {
-        if let (Some(st), Some((page, at))) = (w.upgrade(), to.get(c.index() as usize)) {
-            st.go_at(page, at.map(str::to_string));
+    let title = name.to_string();
+    b.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            let p = andalus_core::profile::Profile { name: title.clone(), apps: vec![app.to_string()], ..Default::default() };
+            st.review(p, title.clone());
         }
     });
-    body.append(&grid);
-    sc.upcast()
+    option(name, what, &b)
+}
+
+/// The three steps in Steam, in one line where there is room for it.
+fn steps() -> adw::WrapBox {
+    let b = adw::WrapBox::new();
+    b.add_css_class("line-steps");
+    b.set_child_spacing(crate::theme::rem(1.4));
+    b.set_line_spacing(crate::theme::rem(0.3));
+    for (n, k) in ["lo.step1", "lo.step2", "lo.step3"].into_iter().enumerate() {
+        let s = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let num = gtk::Label::new(Some(&(n + 1).to_string()));
+        num.add_css_class("nth");
+        num.set_valign(gtk::Align::Center);
+        s.append(&num);
+        s.append(&label(tr(k), &["line-step"]));
+        b.append(&s);
+    }
+    b
+}
+
+/// The line in its box: monospace, left to right in Arabic too, selectable; Copy beside it.
+fn line_box(st: &Rc<Studio>, l: &Rc<Line>) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("line-box");
+    // (the line begins on the left, whatever the language)
+    b.set_direction(gtk::TextDirection::Ltr);
+    l.text.set_hexpand(true);
+    l.text.set_valign(gtk::Align::Center);
+    l.text.set_tooltip_text(Some(tr("lo.order")));
+    b.append(&l.text);
+    let copy = gtk::Button::with_label(tr("lo.copy"));
+    copy.add_css_class("basket-go");
+    copy.add_css_class("line-copy");
+    copy.set_valign(gtk::Align::Center);
+    let (w, l) = (Rc::downgrade(st), l.clone());
+    copy.connect_clicked(move |c| {
+        c.clipboard().set_text(&launch::compose(&l.o.borrow()));
+        if let Some(st) = w.upgrade() {
+            st.toast(tr("lo.copied"));
+        }
+    });
+    b.append(&copy);
+    b
+}
+
+fn options(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> Shelf {
+    let s = Shelf::new(24.0, 17.0);
+    s.set_gaps(1.8, 0.0);
+    let sect = |k: &'static str, sub: &str| {
+        let h = heading(tr(k));
+        h.add_css_class("opt-h");
+        h.set_tooltip_text(Some(sub).filter(|x| !x.is_empty()));
+        s.put_line(&h);
+    };
+    sect("lo.builder", "");
+    if here.mangohud {
+        s.put(&switch(l, tr("lo.o_mangohud"), tr("lo.o_mangohud_d"), true, |o, v| o.mangohud = v).0);
+        let hidden = switch(l, tr("lo.o_hidden"), tr("lo.o_hidden_d"), false, |o, v| o.hidden = v).0;
+        s.put(&hidden);
+        let names: Vec<String> = LIMITS.iter().map(|l| if *l == 0 { tr("lo.o_limit_off").to_string() } else { format!("{l} FPS") }).collect();
+        let d = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
+        let l2 = l.clone();
+        d.connect_selected_notify(move |d| l2.change(|o| o.limit = LIMITS.get(d.selected() as usize).copied().unwrap_or(0)));
+        let limit = option(tr("lo.o_limit"), tr("lo.o_limit_d"), &d);
+        s.put(&limit);
+        l.with_mango.borrow_mut().extend([hidden.upcast(), limit.upcast()]);
+    } else {
+        s.put(&missing(st, tr("lo.o_mangohud"), tr("lo.o_mangohud_d"), "mangohud"));
+    }
+    if here.game_performance {
+        s.put(&switch(l, tr("lo.o_perf"), tr("lo.o_perf_cachy"), true, |o, v| o.perf = if v { "game-performance".into() } else { String::new() }).0);
+    } else if here.gamemode {
+        s.put(&switch(l, tr("lo.o_perf"), tr("lo.o_perf_gamemode"), true, |o, v| o.perf = if v { "gamemoderun".into() } else { String::new() }).0);
+    } else {
+        s.put(&missing(st, tr("lo.o_perf"), tr("lo.o_perf_gamemode"), "gamemode"));
+    }
+    // what needs a newer Proton: said once
+    sect("lo.proton", tr("lo.proton_d"));
+    let hdr_d = if here.hdr_screen { tr("lo.o_hdr_d") } else { tr("lo.o_hdr_noscreen") };
+    let (hdr_row, hdr) = switch(l, tr("lo.o_hdr"), hdr_d, false, |o, v| o.hdr = v);
+    s.put(&hdr_row);
+    if here.amd {
+        s.put(&switch(l, tr("lo.o_fsr4"), tr("lo.o_fsr4_d"), false, |o, v| o.fsr4 = v).0);
+    }
+    if here.nvidia {
+        s.put(&switch(l, tr("lo.o_dlss"), tr("lo.o_dlss_d"), false, |o, v| o.dlss = v).0);
+    }
+    s.put(&switch(l, tr("lo.o_wayland"), tr("lo.o_wayland_d"), false, |o, v| o.wayland = v).0);
+    s.put(&switch(l, tr("lo.o_fsr1"), &format!("{} · {}", tr("lo.o_fsr1_d"), tr("lo.ge_only")), false, |o, v| o.fsr1 = v).0);
+    s.put(&switch(l, tr("lo.o_cache"), &format!("{} · {}", tr("lo.o_cache_d"), tr("lo.cachy_only")), false, |o, v| o.cache = v).0);
+    // what only helps a game that has the problem
+    sect("lo.repair", "");
+    s.put(&switch(l, tr("lo.o_dll"), tr("lo.o_dll_d"), false, |o, v| o.dll = v).0);
+    s.put(&switch(l, tr("lo.r_ntsync"), tr("lo.r_ntsync_d"), false, |o, v| o.no_ntsync = v).0);
+    s.put(&switch(l, tr("lo.r_wined3d"), tr("lo.r_wined3d_d"), false, |o, v| o.wined3d = v).0);
+    if here.gamescope {
+        let (row, gs) = switch(l, tr("lo.r_hdr_gs"), tr("lo.r_hdr_gs_d"), false, |o, v| o.gamescope = v);
+        s.put(&row);
+        // one way to HDR at a time
+        let h2 = hdr.clone();
+        gs.connect_active_notify(move |g| if g.is_active() { h2.set_active(false) });
+        let g2 = gs.downgrade();
+        hdr.connect_active_notify(move |h| if let (true, Some(g)) = (h.is_active(), g2.upgrade()) { g.set_active(false) });
+    }
+    s.put(&switch(l, tr("lo.r_log"), tr("lo.r_log_d"), false, |o, v| o.log = v).0);
+    s
+}
+
+/// The way into the anti-cheat guide: its first question.
+fn anti_cheat(st: &Rc<Studio>) -> gtk::Box {
+    let r = room();
+    r.append(&heading(tr("games.eac")));
+    r.append(&label(tr("games.eac_d"), &["basket-sub"]));
+    for (id, k, icon) in [("eac", "eac.q_game_eac", "shield"), ("proton", "eac.q_game_other", "game")] {
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        b.append(&Glyph::new(icon, 22));
+        let t = label(tr(k), &["need-title"]);
+        t.set_hexpand(true);
+        b.append(&t);
+        b.append(&Glyph::new("chev", 16));
+        let row = gtk::Button::builder().child(&b).build();
+        row.add_css_class("way-row");
+        row.add_css_class("way-in");
+        let w = Rc::downgrade(st);
+        row.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                super::eac::play(id);
+                st.go("eac");
+            }
+        });
+        r.append(&row);
+    }
+    r
+}
+
+/// Keys as keycaps; read left to right in Arabic too.
+pub fn caps(combo: &[&str]) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("caps");
+    b.set_valign(gtk::Align::Center);
+    b.set_direction(gtk::TextDirection::Ltr);
+    for k in combo {
+        let c = gtk::Label::new(Some(k));
+        c.add_css_class("cap");
+        b.append(&c);
+    }
+    b.update_property(&[gtk::accessible::Property::Label(&combo.join(" + "))]);
+    b
+}
+
+/// MangoHud while one plays: its keys, and a simple setup.
+fn overlay(st: &Rc<Studio>) -> gtk::Box {
+    let r = room();
+    r.append(&heading(tr("lo.overlay")));
+    r.append(&label(tr("lo.keys_left"), &["basket-sub"]));
+    for (i, (k, what)) in [("F10", "lo.k_toggle"), ("F8", "lo.k_position"), ("F7", "lo.k_limit"), ("F6", "lo.k_log"), ("F4", "lo.k_reload")].into_iter().enumerate() {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.add_css_class("key-row");
+        if i == 0 {
+            row.add_css_class("none");
+        }
+        let t = label(tr(what), &[]);
+        t.set_hexpand(true);
+        row.append(&t);
+        row.append(&caps(&["Ctrl", "Shift", k]));
+        r.append(&row);
+    }
+    let b = gtk::Button::with_label(tr("lo.mango_write"));
+    b.add_css_class("ledge");
+    b.add_css_class("room-end");
+    b.set_tooltip_text(Some(tr("lo.mango_write_d")));
+    let w = Rc::downgrade(st);
+    b.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            confirm_mango(&st);
+        }
+    });
+    r.append(&b);
+    r
+}
+
+fn confirm_mango(st: &Rc<Studio>) {
+    let d = adw::AlertDialog::new(Some(tr("lo.mango_confirm")), Some(&format!("{}\n\n{}", tr("lo.mango_write_d"), tr("lo.mango_confirm_d"))));
+    d.add_response("cancel", tr("common.cancel"));
+    d.add_response("write", tr("lo.write"));
+    d.set_response_appearance("write", adw::ResponseAppearance::Suggested);
+    d.set_close_response("cancel");
+    let w = Rc::downgrade(st);
+    d.connect_response(Some("write"), move |_, _| {
+        let Some(st) = w.upgrade() else { return };
+        match launch::write_mango(&launch::mango_path()) {
+            Ok(Some(b)) => st.toast(&format!("{} · {}", tr("lo.mango_written"), trf("lo.mango_backup", &[&b.display()]))),
+            Ok(None) => st.toast(tr("lo.mango_written")),
+            Err(e) => st.toast(&e),
+        }
+    });
+    d.present(Some(&st.win));
+}
+
+pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    let page = Areas::new(GAP, plan);
+    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    c.add_css_class("games");
+    c.append(&super::title(tr("games.title"), tr("games.sub")));
+    let spin = widgets::spinner_box(tr("common.looking"));
+    c.append(&spin);
+    page.put("c", &c);
+    page.put("e", &anti_cheat(st));
+    let w = super::scrolls(&page);
+    let st2 = st.clone();
+    st.spawn(async move {
+        let here = crate::engine::bg(launch::probe).await;
+        c.remove(&spin);
+        let text = label("", &["lo-cmd"]);
+        text.set_selectable(true);
+        text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        text.set_xalign(0.0);
+        text.set_direction(gtk::TextDirection::Ltr);
+        let first = Opts {
+            mangohud: here.mangohud,
+            perf: if here.game_performance { "game-performance".into() } else if here.gamemode { "gamemoderun".into() } else { String::new() },
+            hdr_wsi: launch::wants_hdr_wsi(&here),
+            ..Default::default()
+        };
+        let l = Rc::new(Line { o: RefCell::new(first), text, with_mango: RefCell::default() });
+        l.change(|_| {});
+        c.append(&line_box(&st2, &l));
+        c.append(&steps());
+        c.append(&options(&st2, &l, &here));
+        if here.mangohud {
+            let k = overlay(&st2);
+            k.set_valign(gtk::Align::Start);
+            page.put("k", &k);
+        }
+    });
+    w
 }

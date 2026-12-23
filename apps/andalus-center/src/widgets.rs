@@ -54,17 +54,6 @@ pub fn up_button() -> gtk::Button {
     r
 }
 
-/// A tag: a short neutral word in an outline ("AUR", "Recommended"). `kind` is "" or "danger".
-pub fn badge(text: &str, kind: &str) -> gtk::Label {
-    let l = gtk::Label::new(Some(text));
-    l.add_css_class("badge");
-    if !kind.is_empty() {
-        l.add_css_class(kind);
-    }
-    l.set_valign(gtk::Align::Center);
-    l
-}
-
 /// A status in words: a small caption in the status colour ("Installed", "Needs attention").
 pub fn status(text: &str, l: Level) -> gtk::Label {
     let s = gtk::Label::new(Some(text));
@@ -156,31 +145,6 @@ pub fn banner(text: &str) -> adw::Banner {
     b
 }
 
-/// What a page scrolls: as wide as the window (the page's sections and grids share the width out).
-pub fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
-    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(child).vexpand(true).build()
-}
-
-/// A page: scrolled, with its title and one sentence. Returns (page, body).
-pub fn page(title: &str, subtitle: &str) -> (gtk::ScrolledWindow, gtk::Box) {
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 24);
-    // as high as its content: room that is left stays below, not between the sections
-    body.set_valign(gtk::Align::Start);
-    body.set_margin_top(20);
-    body.set_margin_bottom(40);
-    body.set_margin_start(26);
-    body.set_margin_end(28);
-    let txt = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    let t = label(title, &["page-title"]);
-    t.set_accessible_role(gtk::AccessibleRole::Heading);
-    txt.append(&t);
-    if !subtitle.is_empty() {
-        txt.append(&label(subtitle, &["page-sub"]));
-    }
-    body.append(&txt);
-    (scrolled(&body), body)
-}
-
 pub fn group(title: &str, desc: &str) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::new();
     g.set_title(&glib::markup_escape_text(title));
@@ -220,24 +184,6 @@ pub fn action_row(title: &str, subtitle: &str) -> adw::ActionRow {
         r.set_subtitle(subtitle);
     }
     r.set_subtitle_lines(3);
-    r
-}
-
-/// A read-only value: the name small, the value prominent (libadwaita's `.property`).
-pub fn property_row(title: &str, value: &str) -> adw::ActionRow {
-    let r = action_row(title, value);
-    r.add_css_class("property");
-    r
-}
-
-pub fn switch_row(title: &str, subtitle: &str, active: bool) -> adw::SwitchRow {
-    let r = adw::SwitchRow::new();
-    r.set_use_markup(false);
-    r.set_title(title);
-    if !subtitle.is_empty() {
-        r.set_subtitle(subtitle);
-    }
-    r.set_active(active);
     r
 }
 
@@ -576,27 +522,6 @@ pub fn monogram(name: &str, size: i32) -> gtk::Label {
     l
 }
 
-pub fn stat(value: &str, label_text: &str) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    b.add_css_class("card");
-    b.add_css_class("stat");
-    b.set_hexpand(true);
-    let v = label(&stat_text(value), &["stat-value"]);
-    // the figure at the start of the tile like its label (GTK mirrors xalign for right to left)
-    if has_arabic(value) {
-        v.set_xalign(0.0);
-    } else {
-        v.set_direction(gtk::TextDirection::Ltr);
-        v.set_xalign(if crate::i18n::is_arabic() { 1.0 } else { 0.0 });
-    }
-    // never cut a figure: a narrow window puts the tiles on two lines instead (see `stats`)
-    v.set_wrap(false);
-    // the label first, then the figure: a reader scans the names
-    b.append(&label(label_text, &["stat-label"]));
-    b.append(&v);
-    b
-}
-
 fn has_arabic(s: &str) -> bool {
     s.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c) || ('\u{0750}'..='\u{077f}').contains(&c))
 }
@@ -611,81 +536,6 @@ pub fn stat_text(value: &str) -> String {
         value.to_string()
     } else {
         format!("\u{200e}{value}\u{200e}")
-    }
-}
-
-/// A row of `stat` tiles of equal width; a narrow window shows them two by two instead of cutting
-/// the figures (the tiles go in pairs, and the pairs wrap).
-pub fn stats(items: &[(String, &str)]) -> gtk::FlowBox {
-    let f = gtk::FlowBox::new();
-    // flowboxchild has its own padding: without `.stats` (style.css) the gap between two pairs
-    // was wider than the gap inside a pair
-    f.add_css_class("stats");
-    f.set_homogeneous(true);
-    f.set_selection_mode(gtk::SelectionMode::None);
-    f.set_min_children_per_line(1);
-    f.set_max_children_per_line(2);
-    f.set_column_spacing(12);
-    f.set_row_spacing(12);
-    for pair in items.chunks(2) {
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        b.set_homogeneous(true);
-        for (v, l) in pair {
-            b.append(&stat(v, l));
-        }
-        let child = gtk::FlowBoxChild::new();
-        child.set_focusable(false);
-        child.set_child(Some(&b));
-        f.append(&child);
-    }
-    f
-}
-
-/// Regroup a flow box's cards so a line never ends with a lone card: 4 cards go as two pairs
-/// (4 in a line, or 2 + 2), 6 as two threes, 8 as two fours; other counts flow one by one.
-/// `min_w` is one card's smallest width, `gap` the box's column spacing.
-pub fn balance_grid(fb: &gtk::FlowBox, min_w: i32, gap: i32) {
-    let mut cards: Vec<gtk::Widget> = vec![];
-    let mut c = fb.first_child();
-    while let Some(ch) = c {
-        c = ch.next_sibling();
-        if let Some(w) = ch.downcast_ref::<gtk::FlowBoxChild>().and_then(|fc| fc.child()) {
-            if let Some(fc) = ch.downcast_ref::<gtk::FlowBoxChild>() {
-                fc.set_child(None::<&gtk::Widget>);
-            }
-            cards.push(w);
-        }
-        fb.remove(&ch);
-    }
-    let n = cards.len();
-    let g = match n {
-        4 => 2,
-        6 => 3,
-        8 => 4,
-        _ => 1,
-    };
-    for chunk in cards.chunks(g) {
-        let fc = gtk::FlowBoxChild::new();
-        fc.set_focusable(false);
-        if g == 1 {
-            fc.set_child(Some(&chunk[0]));
-            fc.set_size_request(min_w, -1);
-        } else {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, gap);
-            b.set_homogeneous(true);
-            for w in chunk {
-                w.set_hexpand(true);
-                b.append(w);
-            }
-            fc.set_child(Some(&b));
-            fc.set_size_request(min_w * g as i32 + gap * (g as i32 - 1), -1);
-        }
-        fb.append(&fc);
-    }
-    if g > 1 {
-        fb.set_min_children_per_line(1);
-        fb.set_max_children_per_line((n / g) as u32);
-        fb.set_row_spacing(fb.column_spacing());
     }
 }
 

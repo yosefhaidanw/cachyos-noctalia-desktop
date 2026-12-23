@@ -1,22 +1,17 @@
-//! Settings of the app itself: day and night, language, the shape of the PC, how changes are
-//! kept safe, about. Every choice works at once and is saved in studio.json.
-use crate::column::split;
+//! Settings of the app itself on one page: day and night and the language in the light, the drawing
+//! of the PC, how changes are kept safe and what this app is beside them. Every choice works at
+//! once and is saved in studio.json.
+use super::home::{heading, room};
+use crate::court::{Areas, Plan, Track, GAP};
 use crate::glyph::Glyph;
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
+use crate::shelf::{self, Shelf};
 use crate::studio::{self, Mode, Studio};
+use crate::theme::Width;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::shape::Shape;
-use gtk::glib;
 use std::rc::Rc;
-
-const SECTIONS: [(&str, &str, &str); 5] = [
-    ("colors", "look", "set.colors"),
-    ("language", "globe", "menu.language"),
-    ("shape", "shape", "set.shape"),
-    ("safety", "shield", "set.safety"),
-    ("about", "help", "set.about"),
-];
 
 pub fn shape_name(s: Shape) -> &'static str {
     match s {
@@ -29,188 +24,150 @@ pub fn shape_name(s: Shape) -> &'static str {
     }
 }
 
+/// c: day and night, language; s: the PC's shape; k: how it is kept safe; a: about.
+fn plan(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr};
+    const N: Plan = Plan { cols: &[Fr(1.15), Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["c", "s"], &["k", "s"], &["k", "a"]] };
+    const W: Plan = Plan { cols: &[Fr(1.25), Fr(1.0), Fr(0.9)], rows: &[Auto, Auto], map: &[&["c", "s", "k"], &["c", "s", "a"]] };
+    match w {
+        Width::Small | Width::Normal => &N,
+        Width::Wide | Width::Widest => &W,
+    }
+}
+
+/// How wide the court is in a window of this width.
+pub fn court(window: i32) -> i32 {
+    plan(crate::theme::width()).lit(window, GAP)
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let list = gtk::ListBox::new();
-    list.add_css_class("sections");
-    list.set_selection_mode(gtk::SelectionMode::Browse);
-    let stack = gtk::Stack::new();
-    stack.set_hexpand(true);
-    stack.set_transition_type(gtk::StackTransitionType::Crossfade);
-    stack.set_transition_duration(150);
-    for (id, icon, name) in SECTIONS {
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-        b.append(&Glyph::new(icon, 23));
-        let l = gtk::Label::new(Some(tr(name)));
-        l.add_css_class("section-name");
-        l.set_xalign(0.0);
-        l.set_hexpand(true);
-        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        b.append(&l);
-        let r = gtk::ListBoxRow::new();
-        r.set_child(Some(&b));
-        r.set_widget_name(id);
-        r.update_property(&[gtk::accessible::Property::Label(tr(name))]);
-        list.append(&r);
-        let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
-        body.set_margin_top(20);
-        body.set_margin_start(24);
-        body.set_margin_end(28);
-        body.set_margin_bottom(36);
-        match id {
-            "colors" => colors(st, &body),
-            "language" => language(st, &body),
-            "shape" => shape(st, &body),
-            "safety" => safety(st, &body),
-            _ => about(st, &body),
-        }
-        stack.add_named(&widgets::scrolled(&body), Some(id));
+    let page = Areas::new(GAP, plan);
+    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    c.append(&super::title(tr("page.settings"), tr("set.sub")));
+    let day = colors(st);
+    c.append(&day);
+    let lang = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    lang.append(&heading(tr("menu.language")));
+    lang.append(&language(st));
+    c.append(&lang);
+    page.put("c", &c);
+    let (s, k, a) = (shape(st), safety(), about(st));
+    page.put("s", &s);
+    page.put("k", &k);
+    page.put("a", &a);
+    // opened at one of its places (from the search)
+    let place: Option<gtk::Widget> = match st.take_at().as_deref() {
+        Some("colors") => Some(day.upcast()),
+        Some("language") => Some(lang.upcast()),
+        Some("shape") => Some(s.upcast()),
+        Some("safety") => Some(k.upcast()),
+        Some("about") => Some(a.upcast()),
+        _ => None,
+    };
+    if let Some(p) = place {
+        p.child_focus(gtk::DirectionType::TabForward);
+        shelf::show(&p);
     }
-    let side = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    side.add_css_class("sections-side");
-    let t = label(tr("page.settings"), &["page-title"]);
-    t.set_accessible_role(gtk::AccessibleRole::Heading);
-    side.append(&t);
-    side.append(&list);
-    let s = stack.clone();
-    list.connect_row_selected(move |_, r| {
-        if let Some(r) = r {
-            s.set_visible_child_name(&r.widget_name());
-        }
-    });
-    let want = st.take_at().unwrap_or_default();
-    let i = SECTIONS.iter().position(|(id, _, _)| *id == want).unwrap_or(0);
-    list.select_row(list.row_at_index(i as i32).as_ref());
-    root.append(&side);
-    root.append(&stack);
-    root.upcast()
+    super::scrolls(&page)
 }
 
-fn heading(b: &gtk::Box, text: &str, sub: &str) {
-    let v = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    let l = label(text, &["section-title"]);
-    l.set_accessible_role(gtk::AccessibleRole::Heading);
-    v.append(&l);
-    if !sub.is_empty() {
-        v.append(&label(sub, &["page-sub"]));
-    }
-    b.append(&v);
-}
-
-/// A card to choose, with its picture and name; the chosen one has a check.
-fn choice(group: Option<&gtk::ToggleButton>, picture: &gtk::Widget, name: &str) -> gtk::ToggleButton {
+/// A card to choose, with its picture and name; the chosen one has a ring.
+fn choice(group: Option<&gtk::ToggleButton>, picture: &impl IsA<gtk::Widget>, name: &str) -> gtk::ToggleButton {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.append(picture);
-    let cap = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    cap.add_css_class("pick-cap");
     let l = label(name, &["pick-name"]);
-    l.set_hexpand(true);
-    cap.append(&l);
-    let ck = Glyph::new("check", 18);
-    ck.add_css_class("pick-check");
-    cap.append(&ck);
-    b.append(&cap);
-    let t = gtk::ToggleButton::builder().child(&b).overflow(gtk::Overflow::Hidden).build();
+    l.set_xalign(0.5);
+    l.set_justify(gtk::Justification::Center);
+    b.append(&l);
+    let t = gtk::ToggleButton::builder().child(&b).build();
     t.add_css_class("pick");
     t.set_group(group);
     t.update_property(&[gtk::accessible::Property::Label(name)]);
     t
 }
 
-fn grid(label: &str) -> gtk::FlowBox {
-    let f = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).homogeneous(true).min_children_per_line(1).max_children_per_line(3).column_spacing(16).row_spacing(16).build();
-    f.add_css_class("picks");
-    f.update_property(&[gtk::accessible::Property::Label(label)]);
-    f
-}
-
-/// The card itself takes the keyboard, not the flow box's cell around it.
-fn put(f: &gtk::FlowBox, t: &gtk::ToggleButton) {
-    f.append(t);
-    if let Some(c) = t.parent() {
-        c.set_focusable(false);
+/// The app as small as a card: its floor with the light, a room, the rail.
+fn little(parts: &[&str]) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("little");
+    b.set_overflow(gtk::Overflow::Hidden);
+    b.set_homogeneous(true);
+    for p in parts {
+        let g = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        g.add_css_class(p);
+        let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        r.add_css_class("little-room");
+        r.set_hexpand(true);
+        g.append(&r);
+        b.append(&g);
     }
+    b
 }
 
-fn colors(st: &Rc<Studio>, b: &gtk::Box) {
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-    let t = label(tr("set.colors"), &["section-title"]);
-    t.set_accessible_role(gtk::AccessibleRole::Heading);
-    t.set_hexpand(true);
-    top.append(&t);
-    let seg = gtk::Box::new(gtk::Orientation::Horizontal, 3);
-    seg.add_css_class("modes");
-    seg.add_css_class("slim");
-    seg.set_valign(gtk::Align::Center);
+fn colors(st: &Rc<Studio>) -> Shelf {
+    let f = Shelf::new(24.0, 7.0);
+    f.set_columns(24.0, 7.0, Some(3));
+    f.add_css_class("picks");
     let now = studio::appearance_name(&st.settings.borrow().appearance);
     let mut first: Option<gtk::ToggleButton> = None;
-    for (id, icon, name) in [("dark", "moon", tr("menu.dark")), ("light", "sun", tr("menu.light")), ("system", "", tr("menu.system"))] {
-        let i = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        if !icon.is_empty() {
-            i.append(&Glyph::new(icon, 18));
-        }
-        i.append(&gtk::Label::new(Some(name)));
-        let x = gtk::ToggleButton::builder().child(&i).active(id == now).build();
-        x.add_css_class("mode");
-        x.update_property(&[gtk::accessible::Property::Label(name)]);
-        x.set_group(first.as_ref());
+    for (id, parts, name) in [("light", &["day"][..], tr("menu.light")), ("dark", &["night"][..], tr("menu.dark")), ("system", &["day", "night"][..], tr("menu.system"))] {
+        let x = choice(first.as_ref(), &little(parts), name);
+        x.set_active(id == now);
         let w = Rc::downgrade(st);
         x.connect_toggled(move |x| {
             if let (true, Some(st)) = (x.is_active(), w.upgrade()) {
                 let _ = gtk::prelude::WidgetExt::activate_action(&st.win, "win.appearance", Some(&id.to_variant()));
             }
         });
-        seg.append(&x);
+        f.put(&x);
         first.get_or_insert(x);
     }
-    top.append(&seg);
-    b.append(&top);
+    f
 }
 
-fn language(st: &Rc<Studio>, b: &gtk::Box) {
-    heading(b, tr("menu.language"), tr("set.language_d"));
-    let list = widgets::boxed_list();
-    let mut first: Option<gtk::CheckButton> = None;
-    for (id, name) in [("ar", "العربية"), ("en", "English")] {
-        let c = gtk::CheckButton::builder().active((id == "ar") == crate::i18n::is_arabic()).valign(gtk::Align::Center).build();
-        c.set_group(first.as_ref());
-        let r = widgets::action_row(name, "");
-        r.add_prefix(&c);
-        r.set_activatable_widget(Some(&c));
-        let w = Rc::downgrade(st);
-        c.connect_toggled(move |c| {
-            let Some(st) = w.upgrade().filter(|_| c.is_active()) else { return };
-            // the window is built anew: not from inside the button that is being pressed
-            glib::idle_add_local_once(move || {
-                st.set_language(id);
-                st.go_at("settings", Some("language".into()));
-            });
-        });
-        list.append(&r);
-        first.get_or_insert(c);
-    }
-    b.append(&split(&list));
+fn language(st: &Rc<Studio>) -> Shelf {
+    let w = Rc::downgrade(st);
+    super::ask::languages(false, move |id| {
+        if let Some(st) = w.upgrade() {
+            st.set_language(id);
+            st.go_at("settings", Some("language".into()));
+        }
+    })
 }
 
-fn shape(st: &Rc<Studio>, b: &gtk::Box) {
-    heading(b, tr("set.shape"), tr("set.shape_d"));
+fn shape(st: &Rc<Studio>) -> gtk::Box {
+    let b = room();
+    b.append(&heading(tr("set.shape")));
+    b.append(&label(tr("set.shape_d"), &["know-d"]));
     let found = super::machine::found();
     let chosen = Shape::from_id(&st.settings.borrow().shape);
-    let list = widgets::boxed_list();
-    let auto = adw::SwitchRow::builder().title(tr("shape.auto")).subtitle(crate::i18n::trf("shape.auto_d", &[&shape_name(found.shape)])).active(chosen.is_none()).build();
-    list.append(&auto);
-    b.append(&split(&list));
-    let f = grid(tr("set.shape"));
+    let f = Shelf::new(24.0, 5.5);
+    f.set_columns(24.0, 5.5, Some(3));
+    f.add_css_class("picks");
+    f.add_css_class("shapes");
     let mut first: Option<gtk::ToggleButton> = None;
     let mut all = vec![];
     for s in Shape::ALL {
         let t = choice(first.as_ref(), &super::machine::shape_picture(s), shape_name(s));
         t.set_active(s == chosen.unwrap_or(found.shape));
-        put(&f, &t);
+        f.put(&t);
         first.get_or_insert(t.clone());
         all.push((s, t));
     }
     b.append(&f);
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row.add_css_class("opt");
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    v.set_hexpand(true);
+    v.set_valign(gtk::Align::Center);
+    v.append(&label(tr("shape.auto"), &["opt-name"]));
+    v.append(&label(&trf("shape.auto_d", &[&shape_name(found.shape)]), &["opt-what"]));
+    row.append(&v);
+    let auto = gtk::Switch::builder().valign(gtk::Align::Center).active(chosen.is_none()).build();
+    auto.add_css_class("sw");
+    auto.update_property(&[gtk::accessible::Property::Label(tr("shape.auto"))]);
+    row.append(&auto);
+    b.append(&row);
     let save = {
         let w = Rc::downgrade(st);
         move |s: Option<Shape>| {
@@ -244,52 +201,65 @@ fn shape(st: &Rc<Studio>, b: &gtk::Box) {
             save(Some(*s));
         }
     });
+    b
 }
 
-/// A row that opens another place.
-fn way(st: &Rc<Studio>, icon: &str, title: &str, sub: &str, f: impl Fn(&Rc<Studio>) + 'static) -> adw::ActionRow {
-    let r = widgets::action_row(title, sub);
-    r.add_prefix(&Glyph::new(icon, 24));
-    r.add_suffix(&Glyph::new("chev", 18));
-    r.set_activatable(true);
-    r.add_css_class("way");
+fn safety() -> gtk::Box {
+    let b = room();
+    b.append(&heading(tr("set.safety")));
+    for (icon, t, d) in [("check", "safe.review", "safe.review_d"), ("undo", "safe.undo", "safe.undo_d"), ("lock", "safe.root", "safe.root_d"), ("shield", "safe.never", "safe.never_d")] {
+        let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        r.add_css_class("know");
+        let g = Glyph::new(icon, 22);
+        g.set_valign(gtk::Align::Start);
+        r.append(&g);
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        v.set_hexpand(true);
+        v.append(&label(tr(t), &["know-t"]));
+        v.append(&label(tr(d), &["know-d"]));
+        r.append(&v);
+        b.append(&r);
+    }
+    b
+}
+
+/// A ledge that opens something.
+fn way(st: &Rc<Studio>, icon: &str, title: &str, f: impl Fn(&Rc<Studio>) + 'static) -> gtk::Button {
+    let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    h.append(&Glyph::new(icon, 22));
+    let l = label(title, &["need-title"]);
+    l.set_hexpand(true);
+    h.append(&l);
+    h.append(&Glyph::new("chev", 16));
+    let b = gtk::Button::builder().child(&h).build();
+    b.add_css_class("way-row");
+    b.add_css_class("way-in");
+    b.update_property(&[gtk::accessible::Property::Label(title)]);
     let w = Rc::downgrade(st);
-    r.connect_activated(move |_| {
+    b.connect_clicked(move |_| {
         if let Some(st) = w.upgrade() {
             f(&st);
         }
     });
-    r
+    b
 }
 
-fn safety(st: &Rc<Studio>, b: &gtk::Box) {
-    heading(b, tr("set.safety"), tr("safe.sub"));
-    let list = widgets::boxed_list();
-    for (icon, t, d) in [("check", "safe.review", "safe.review_d"), ("undo", "safe.undo", "safe.undo_d"), ("lock", "safe.root", "safe.root_d"), ("shield", "safe.never", "safe.never_d")] {
-        let r = widgets::action_row(tr(t), tr(d));
-        r.add_prefix(&Glyph::new(icon, 24));
-        r.add_css_class("way");
-        list.append(&r);
-    }
-    b.append(&split(&list));
-    let list = widgets::boxed_list();
-    list.append(&way(st, "log", tr("page.history"), tr("safe.history_d"), |st| st.go("history")));
-    b.append(&split(&list));
-}
-
-fn about(st: &Rc<Studio>, b: &gtk::Box) {
-    let h = gtk::Box::new(gtk::Orientation::Horizontal, 18);
-    h.append(&super::welcome::logo(64));
-    let t = gtk::Box::new(gtk::Orientation::Vertical, 2);
+fn about(st: &Rc<Studio>) -> gtk::Box {
+    let b = room();
+    b.append(&heading(tr("set.about")));
+    let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    h.add_css_class("know");
+    let logo = super::welcome::logo(44);
+    logo.add_css_class("about-logo");
+    h.append(&logo);
+    let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
     t.set_valign(gtk::Align::Center);
-    t.append(&label(tr("app.name"), &["section-title"]));
-    t.append(&label(&crate::i18n::trf("set.version", &[&widgets::ltr(env!("CARGO_PKG_VERSION"))]), &["page-sub"]));
+    t.append(&label(tr("app.name"), &["need-title"]));
+    t.append(&label(&trf("set.version", &[&widgets::ltr(env!("CARGO_PKG_VERSION"))]), &["know-d"]));
     h.append(&t);
     b.append(&h);
-    b.append(&label(tr("about.comments"), &["page-sub"]));
-    let list = widgets::boxed_list();
-    list.append(&way(st, "tune", tr("menu.setup"), tr("set.setup_d"), |st| st.set_mode(Mode::Wizard, "welcome")));
-    list.append(&way(st, "more", tr("menu.shortcuts"), "", super::shortcuts_dialog));
-    list.append(&way(st, "help", tr("set.licence"), "", super::about_dialog));
-    b.append(&split(&list));
+    b.append(&way(st, "tune", tr("menu.setup"), |st| st.set_mode(Mode::Wizard, "welcome")));
+    b.append(&way(st, "more", tr("menu.shortcuts"), super::shortcuts_dialog));
+    b.append(&way(st, "help", tr("set.licence"), super::about_dialog));
+    b
 }

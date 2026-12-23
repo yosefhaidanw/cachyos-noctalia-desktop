@@ -293,7 +293,9 @@ pub fn card(st: &Rc<Studio>, group: &str, fits: &BTreeSet<&'static str>) -> Opti
         let state = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         state.set_valign(gtk::Align::Center);
         head.add_suffix(&state);
-        let btn = widgets::pill_button(tr("tt.start"), false);
+        let btn = gtk::Button::with_label(tr("tt.start"));
+        btn.add_css_class("ledge");
+        btn.set_valign(gtk::Align::Center);
         btn.add_css_class("tt-go");
         btn.update_property(&[gtk::accessible::Property::Label(tr_dyn("tt", d.id, ""))]);
         if d.start.is_some() {
@@ -2443,4 +2445,22 @@ fn cpu_start(st: &Rc<Studio>, r: &Rc<TRow>) {
             r.finish(Some(lv), word(lv));
         },
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names of the tests are made while running: no other test would miss them.
+    #[test]
+    fn every_test_has_its_texts() {
+        for d in DEFS {
+            for k in [format!("tt.{}", d.id), format!("tt.{}_d", d.id)] {
+                assert!(crate::i18n::try_tr(&k).is_some(), "no text for {k}");
+            }
+        }
+        for k in ["tt.kbd_count_0", "tt.mouse_count_0"] {
+            assert!(crate::i18n::try_tr(k).is_some(), "no text for {k}");
+        }
+    }
 }

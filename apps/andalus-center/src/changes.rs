@@ -4,6 +4,7 @@
 //! one click away on each page.
 use crate::engine::Ctx;
 use crate::i18n::tr;
+use crate::shelf::Shelf;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::plan::Plan;
@@ -131,19 +132,15 @@ pub fn one_line(s: &str) -> String {
 
 /// A card: icon (with a state mark at its corner), a name and one or two lines under it.
 pub struct Card {
-    pub child: gtk::FlowBoxChild,
+    pub child: gtk::Box,
     mark: gtk::Stack,
     caption: gtk::Label,
 }
 
 impl Card {
     pub fn new(icon: gtk::Widget, title: &str, caption: &str, mark: Mark) -> Card {
-        let child = gtk::FlowBoxChild::new();
-        child.set_focusable(false);
-        child.add_css_class("chg-card");
-        // three a line in the page's column, two in a narrow window
-        child.set_size_request(210, -1);
-        let h = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        h.add_css_class("chg-card");
         let ov = gtk::Overlay::new();
         ov.set_valign(gtk::Align::Center);
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -196,8 +193,7 @@ impl Card {
         }
         v.append(&c);
         h.append(&v);
-        child.set_child(Some(&h));
-        let card = Card { child, mark: m, caption: c };
+        let card = Card { child: h, mark: m, caption: c };
         card.set_mark(mark);
         card
     }
@@ -224,11 +220,9 @@ impl Card {
 
 /// A summary tile: a large icon with its state mark and the name under it (Done's installed
 /// apps: a grid to scan in two seconds, not a wall of descriptions).
-pub fn icon_tile(icon: gtk::Widget, name: &str, mark: Mark, tooltip: Option<&str>) -> gtk::FlowBoxChild {
-    let child = gtk::FlowBoxChild::new();
-    child.set_focusable(false);
-    child.add_css_class("chg-icon-tile");
+pub fn icon_tile(icon: gtk::Widget, name: &str, mark: Mark, tooltip: Option<&str>) -> gtk::Box {
     let v = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    v.add_css_class("chg-icon-tile");
     let ov = gtk::Overlay::new();
     ov.set_halign(gtk::Align::Center);
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -266,37 +260,23 @@ pub fn icon_tile(icon: gtk::Widget, name: &str, mark: Mark, tooltip: Option<&str
     t.set_ellipsize(gtk::pango::EllipsizeMode::End);
     t.set_max_width_chars(12);
     t.set_width_chars(8);
+    t.set_tooltip_text(Some(tooltip.unwrap_or(name)));
     v.append(&t);
-    child.set_child(Some(&v));
-    child.set_tooltip_text(Some(tooltip.unwrap_or(name)));
-    child
+    v.set_tooltip_text(Some(tooltip.unwrap_or(name)));
+    v
 }
 
-/// Icon tiles side by side: up to six a line.
-pub fn icon_grid() -> gtk::FlowBox {
-    let f = gtk::FlowBox::new();
-    f.set_selection_mode(gtk::SelectionMode::None);
-    f.set_homogeneous(true);
-    f.set_min_children_per_line(3);
-    f.set_max_children_per_line(6);
-    f.set_column_spacing(8);
-    f.set_row_spacing(8);
-    f.set_valign(gtk::Align::Start);
-    f.add_css_class("chg-grid");
+/// Icon tiles side by side.
+pub fn icon_grid() -> Shelf {
+    let f = Shelf::new(8.5, 6.6);
+    f.set_gaps(0.4, 0.4);
     f
 }
 
-/// Cards side by side, as many as the page allows ([`section`] says how many at most).
-pub fn grid() -> gtk::FlowBox {
-    let f = gtk::FlowBox::new();
-    f.set_selection_mode(gtk::SelectionMode::None);
-    f.set_homogeneous(true);
-    f.set_min_children_per_line(1);
-    f.set_max_children_per_line(3);
-    f.set_column_spacing(8);
-    f.set_row_spacing(8);
-    f.set_valign(gtk::Align::Start);
-    f.add_css_class("chg-grid");
+/// Changes side by side, as many a line as there is room for.
+pub fn grid() -> Shelf {
+    let f = Shelf::new(20.0, 14.5);
+    f.set_gaps(1.4, 0.0);
     f
 }
 
@@ -319,17 +299,6 @@ pub fn section(title: &str, count: usize, hint: &str, child: &impl IsA<gtk::Widg
     b.append(&head);
     if !hint.is_empty() {
         b.append(&label(hint, &["chg-hint"]));
-    }
-    // one or two cards are a short list, not a lone card in a three-column grid
-    if let Some(fb) = child.as_ref().downcast_ref::<gtk::FlowBox>() {
-        if (1..=2).contains(&count) && fb.first_child().is_some_and(|c| c.has_css_class("chg-card")) {
-            fb.set_max_children_per_line(1);
-            b.append(&crate::column::Cols::of(child));
-            return b;
-        }
-        let most = crate::tiles::a_line(count);
-        // (icon tiles are narrow: as many as they fill the lines best, twice as many)
-        fb.set_max_children_per_line(if fb.first_child().is_some_and(|c| c.has_css_class("chg-card")) { most } else { most * 2 });
     }
     b.append(child);
     b

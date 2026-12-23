@@ -1,12 +1,11 @@
-//! Step 10, Done: how the run went, then what it did item by item (apps with their icons,
-//! removals, settings), what failed with its log and a way to try again, and what comes next.
+//! Done: how the run went and what it did item by item (what failed first, with its log; then
+//! apps, removals, settings), and beside it what comes next.
 use crate::changes::{self, Mark};
 use crate::i18n::{tr, trf};
 use crate::studio::{Mode, Pending, Studio};
 use crate::widgets;
 use adw::prelude::*;
 use andalus_core::profile::Profile;
-use andalus_core::system::have;
 use gtk::{gio, glib};
 use std::rc::Rc;
 
@@ -120,50 +119,6 @@ fn facts(r: &changes::Report, took: u64) -> String {
     v.join("  ·  ")
 }
 
-/// Done with nothing done: a check, one line, what to do next.
-fn empty_state(st: &Rc<Studio>) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    b.add_css_class("done-empty");
-    b.set_halign(gtk::Align::Center);
-    b.set_margin_top(56);
-    b.set_margin_bottom(12);
-    let ic = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    ic.add_css_class("chg-hero-icon");
-    ic.add_css_class("ok");
-    ic.add_css_class("big");
-    ic.set_halign(gtk::Align::Center);
-    ic.set_vexpand(false);
-    let i = gtk::Image::from_icon_name("studio-object-select-symbolic");
-    i.set_pixel_size(28);
-    i.set_vexpand(true);
-    ic.append(&i);
-    b.append(&ic);
-    let t = widgets::label(tr("done.none"), &["chg-hero-title"]);
-    t.set_xalign(0.5);
-    t.set_justify(gtk::Justification::Center);
-    t.set_accessible_role(gtk::AccessibleRole::Heading);
-    b.append(&t);
-    let d = widgets::label(tr("p6.done_none_d"), &["chg-hero-facts"]);
-    d.set_xalign(0.5);
-    d.set_justify(gtk::Justification::Center);
-    d.set_max_width_chars(48);
-    b.append(&d);
-    if st.mode.get() == Mode::Center {
-        let btn = gtk::Button::with_label(tr("p6.done_to_review"));
-        btn.add_css_class("pill");
-        btn.set_halign(gtk::Align::Center);
-        btn.set_margin_top(6);
-        let w = Rc::downgrade(st);
-        btn.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                st.go("review");
-            }
-        });
-        b.append(&btn);
-    }
-    b
-}
-
 fn card_section(body: &gtk::Box, title: &str, hint: &str, cards: Vec<changes::Card>) {
     if cards.is_empty() {
         return;
@@ -171,7 +126,7 @@ fn card_section(body: &gtk::Box, title: &str, hint: &str, cards: Vec<changes::Ca
     let g = changes::grid();
     let n = cards.len();
     for c in cards {
-        g.append(&c.child);
+        g.put(&c.child);
     }
     body.append(&changes::section(title, n, hint, &g));
 }
@@ -187,59 +142,28 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         Some(s) => (false, crate::i18n::trn("done.fail", s.failed, &[])),
         None => (true, tr("done.none").to_string()),
     };
-    let col = gtk::Box::new(gtk::Orientation::Vertical, 22);
-    col.set_valign(gtk::Align::Start);
-    col.set_margin_top(28);
-    col.set_margin_bottom(40);
-    col.set_margin_start(24);
-    col.set_margin_end(24);
-
-    // nothing ran (opened directly, or the plan was empty): a quiet note, no empty card
-    if r.is_none() {
-        col.append(&empty_state(st));
-    }
-    // the headline: how it went, and the run in one line
-    let hero = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-    hero.set_visible(r.is_some());
-    hero.set_vexpand(false);
-    hero.add_css_class("card");
-    hero.add_css_class("chg-hero");
-    let ic = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    ic.add_css_class("chg-hero-icon");
-    ic.add_css_class(if ok { "ok" } else { "warn" });
-    ic.set_valign(gtk::Align::Center);
-    let i = gtk::Image::from_icon_name(if ok { "studio-object-select-symbolic" } else { "studio-exclamation-symbolic" });
-    i.set_pixel_size(22);
-    i.set_vexpand(true);
-    // the icon fills its round tile; the tile itself never stretches the hero
-    ic.set_vexpand(false);
-    ic.append(&i);
-    hero.append(&ic);
-    let words = gtk::Box::new(gtk::Orientation::Vertical, 3);
-    words.set_valign(gtk::Align::Center);
-    words.set_hexpand(true);
-    let t = widgets::label(&title, &["chg-hero-title"]);
-    t.set_accessible_role(gtk::AccessibleRole::Heading);
-    words.append(&t);
     let line = match &r {
         Some(s) => {
             let f = facts(&report, s.took);
-            if f.is_empty() { trf("done.counts", &[&s.done, &s.skipped, &s.failed]) } else { f }
+            let f = if f.is_empty() { trf("done.counts", &[&s.done, &s.skipped, &s.failed]) } else { f };
+            if ok { f } else { format!("{f}\n{}", tr("a6.fail_rest")) }
         }
-        None => String::new(),
+        // nothing ran (opened directly, or the plan was empty)
+        None => tr("p6.done_none_d").to_string(),
     };
-    if !line.is_empty() {
-        words.append(&widgets::label(&line, &["chg-hero-facts"]));
+    let head = super::title(&title, &line);
+    let (page, col, room) = super::court_and_room(&head);
+    if r.is_some() {
+        // the water stands at the top: it is through
+        let b = crate::court::Basin::new(&title);
+        b.add_css_class("through");
+        b.set(Some(1.0));
+        head.prepend(&b);
     }
-    if !ok {
-        words.append(&widgets::label(tr("a6.fail_rest"), &["chg-hero-facts"]));
-    }
-    hero.append(&words);
-    col.append(&hero);
 
     // what failed, by name, first: why, its log, and a way to try again
     if !report.failed.is_empty() {
-        let list = widgets::boxed_list();
+        let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
         // steps that failed for the same reason (the password was refused: every system step) are
         // one row: their names, then the reason once
         let mut groups: Vec<(Vec<String>, String, Option<String>)> = vec![];
@@ -255,43 +179,23 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
         for (whats, why, tweak) in &groups {
             let what = whats.join(sep);
-            let row = widgets::action_row(&what, &changes::short_reason(why));
-            row.set_tooltip_text(Some(&changes::raw_reason(why)));
-            row.set_title_lines(2);
-            row.add_css_class("chg-failed-row");
             let icon: gtk::Widget = match (tweak, &ctx) {
                 (Some(t), Some(c)) => changes::tweak_icon(c, t, 32),
                 _ => changes::sym_bubble("studio-package-x-generic-symbolic"),
             };
-            row.add_prefix(&icon);
-            let b = widgets::row_button(tr("a6.see_log"));
+            let card = changes::Card::new(icon, &what, &changes::short_reason(why), Mark::Failed);
+            card.child.set_tooltip_text(Some(&changes::raw_reason(why)));
+            let b = gtk::Button::with_label(tr("a6.see_log"));
+            b.add_css_class("ledge");
+            b.set_valign(gtk::Align::Center);
             let (w, why, log) = (Rc::downgrade(st), why.clone(), report.log.clone());
             b.connect_clicked(move |_| {
                 if let Some(st) = w.upgrade() {
                     log_dialog(&st, &what, &why, &log);
                 }
             });
-            row.add_suffix(&b);
-            list.append(&row);
-        }
-        // the same choices again: Review plans only what is still missing
-        let can_retry = matches!(st.pending.borrow().as_ref(), Some(Pending::Profile { .. })) && !r.as_ref().is_some_and(|s| s.undo);
-        if can_retry {
-            let row = widgets::action_row(tr("a6.retry"), tr("a6.retry_d"));
-            row.add_prefix(&changes::sym_bubble("studio-view-refresh-symbolic"));
-            let b = widgets::row_button(tr("a6.retry_btn"));
-            b.add_css_class("suggested-action");
-            let w = Rc::downgrade(st);
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    st.apply.replace(None);
-                    st.result.replace(None);
-                    st.go("review");
-                }
-            });
-            row.add_suffix(&b);
-            row.set_activatable_widget(Some(&b));
-            list.append(&row);
+            card.child.append(&b);
+            list.append(&card.child);
         }
         col.append(&changes::section(tr("ap.attention"), groups.len(), "", &list));
     }
@@ -305,7 +209,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             let g = changes::icon_grid();
             for (id, n, m) in &installed {
                 let tip = if *m == Mark::Same { format!("{n} · {}", tr("a6.st_had")) } else { changes::app_tooltip(ctx, id).map_or(n.clone(), |d| format!("{n} · {d}")) };
-                g.append(&changes::icon_tile(changes::app_icon(ctx, Some(id), n, 48), n, *m, Some(&tip)));
+                g.put(&changes::icon_tile(changes::app_icon(ctx, Some(id), n, 48), n, *m, Some(&tip)));
             }
             col.append(&changes::section(tr("a6.d_installed"), installed.len(), "", &g));
         }
@@ -351,9 +255,37 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         card_section(&col, tr("a6.d_left_out"), tr("a6.d_left_out_d"), left);
     }
 
-    // what next: restart, undo / history, export, the desktop app; the run's facts last
-    let g = widgets::group(tr("a6.next"), "");
+    // what next: the same choices again, a restart, the way back; the setup also a copy to take along
+    let next = |title: &str, text: &str, action: Option<(&str, bool)>| -> Option<gtk::Button> {
+        let part = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        part.add_css_class("next-part");
+        part.append(&widgets::label(title, &["need-title"]));
+        if !text.is_empty() {
+            part.append(&widgets::label(text, &["know-d"]));
+        }
+        let b = action.map(|(t, main)| {
+            let b = gtk::Button::with_label(t);
+            b.add_css_class(if main { "basket-go" } else { "ledge" });
+            part.append(&b);
+            b
+        });
+        room.append(&part);
+        b
+    };
     if let Some(s) = &r {
+        // the same choices again: Review plans only what is still missing
+        if !ok && !s.undo && matches!(st.pending.borrow().as_ref(), Some(Pending::Profile { .. })) {
+            if let Some(b) = next(tr("a6.retry"), tr("a6.retry_d"), Some((tr("a6.retry_btn"), true))) {
+                let w = Rc::downgrade(st);
+                b.connect_clicked(move |_| {
+                    if let Some(st) = w.upgrade() {
+                        st.apply.replace(None);
+                        st.result.replace(None);
+                        st.go("review");
+                    }
+                });
+            }
+        }
         // only when a package step went through (not when the password was refused)
         let changed = report.apps.iter().any(|a| a.2 == Mark::Done) || report.removed.iter().any(|r| matches!(r.2, Mark::Done | Mark::Same)) || (report.apps.is_empty() && report.removed.is_empty());
         let reboot = s.packages_changed && !s.simulated && changed;
@@ -371,16 +303,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             restart = std::mem::take(&mut login);
         }
         if reboot && restart.is_empty() {
-            let rb = widgets::action_row(tr("done.reboot"), tr("done.reboot_d"));
-            let i = gtk::Image::from_icon_name("studio-system-reboot-symbolic");
-            i.add_css_class("level-warn");
-            rb.add_prefix(&i);
-            g.add(&rb);
+            next(tr("done.reboot"), tr("done.reboot_d"), None);
         }
-        for (names, title, text, icon) in [
-            (names(Reopen), "done.reopen", "done.reopen_d", "studio-view-refresh-symbolic"),
-            (login, "done.login", "done.login_d", "studio-system-log-out-symbolic"),
-            (restart, "done.restart", if reboot { "done.reboot_d" } else { "done.restart_d" }, "studio-system-reboot-symbolic"),
+        for (names, title, text) in [
+            (names(Reopen), "done.reopen", "done.reopen_d"),
+            (login, "done.login", "done.login_d"),
+            (restart, "done.restart", if reboot { "done.reboot_d" } else { "done.restart_d" }),
         ] {
             if names.is_empty() {
                 continue;
@@ -388,89 +316,39 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             // the mark keeps a list that starts with a Latin name right to left in Arabic
             let (sep, mark) = if crate::i18n::is_arabic() { ("، ", "\u{200f}") } else { (", ", "") };
             let list = if names.len() > 4 { format!("{} {}", names[..3].join(sep), crate::i18n::trn("dash6.more", names.len() - 3, &[])) } else { names.join(sep) };
-            let row = widgets::action_row(tr(title), &format!("{}\n{mark}{list}", tr(text)));
-            row.set_subtitle_lines(4);
-            row.set_tooltip_text(Some(&format!("{mark}{}", names.join(sep))));
-            row.add_prefix(&widgets::sym(icon));
-            g.add(&row);
+            next(tr(title), &format!("{}\n{mark}{list}", tr(text)), None);
         }
-        if !s.undo && !s.simulated && !wizard {
-            let u = widgets::action_row(tr("a6.undo"), tr("a6.undo_d"));
-            u.add_prefix(&widgets::sym("studio-edit-undo-symbolic"));
-            let b = widgets::row_button(tr("hist.undo_btn"));
-            let (w, run) = (Rc::downgrade(st), s.run.clone());
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    super::center::confirm_undo(&st, run.clone());
-                }
-            });
-            u.add_suffix(&b);
-            g.add(&u);
-        }
-        if !wizard {
-            let h = widgets::action_row(tr("a6.history"), tr("a6.history_d"));
-            h.add_prefix(&widgets::sym("studio-document-open-recent-symbolic"));
-            let b = widgets::row_button(tr("done.open"));
-            let w = Rc::downgrade(st);
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    st.apply.replace(None);
-                    st.pending.replace(None);
-                    st.go("history");
-                }
-            });
-            h.add_suffix(&b);
-            h.set_activatable_widget(Some(&b));
-            g.add(&h);
-        }
-        let run = widgets::property_row(tr("done.run"), &s.run);
-        run.add_prefix(&widgets::sym("studio-system-run-symbolic"));
         if s.simulated {
             // a simulation changed nothing and left nothing to undo
-            run.add_suffix(&widgets::badge(tr("done.simulated"), ""));
-        } else if wizard && !s.undo {
-            let undo_hint = gtk::Label::new(Some(&format!("andalus undo {}", s.run)));
-            undo_hint.add_css_class("chip");
-            undo_hint.set_valign(gtk::Align::Center);
-            undo_hint.set_selectable(true);
-            run.add_suffix(&undo_hint);
+            next(tr("done.simulated"), &s.run, None);
+        } else if !s.undo && wizard {
+            next(tr("a6.undo"), &widgets::ltr(&format!("andalus undo {}", s.run)), None);
+        } else if !s.undo {
+            if let Some(b) = next(tr("a6.undo"), tr("a6.undo_d"), Some((tr("hist.undo_btn"), false))) {
+                let (w, run) = (Rc::downgrade(st), s.run.clone());
+                b.connect_clicked(move |_| {
+                    if let Some(st) = w.upgrade() {
+                        super::center::confirm_undo(&st, run.clone());
+                    }
+                });
+            }
         }
-        g.add(&run);
     }
-    // export the profile that was applied
+    // the setup as a file for another PC (in the center, Profiles has it)
     let profile = match st.pending.borrow().as_ref() {
-        Some(Pending::Profile { profile, .. }) => Some(profile.clone()),
+        Some(Pending::Profile { profile, .. }) if wizard => Some(profile.clone()),
         _ => None,
     };
     if let Some(p) = profile {
-        let ex = widgets::action_row(tr("done.export"), tr("profx.done_export_d"));
-        ex.add_prefix(&widgets::sym("studio-document-save-symbolic"));
-        let b = widgets::row_button(tr("done.export_btn"));
-        let w = Rc::downgrade(st);
-        b.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                export_dialog(&st, p.clone(), "andalus-profile.toml");
-            }
-        });
-        ex.add_suffix(&b);
-        ex.set_activatable_widget(Some(&b));
-        g.add(&ex);
+        if let Some(b) = next(tr("done.export"), tr("profx.done_export_d"), Some((tr("done.export_btn"), false))) {
+            let w = Rc::downgrade(st);
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    export_dialog(&st, p.clone(), "andalus-profile.toml");
+                }
+            });
+        }
     }
-    if have("andalus-desktop") {
-        let d = widgets::action_row(tr("done.desktop"), tr("done.desktop_d"));
-        d.add_prefix(&widgets::sym("studio-preferences-desktop-appearance-symbolic"));
-        let b = widgets::row_button(tr("done.open"));
-        let w = Rc::downgrade(st);
-        b.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                widgets::launch(&st, "andalus-desktop");
-            }
-        });
-        d.add_suffix(&b);
-        d.set_activatable_widget(Some(&b));
-        g.add(&d);
-    }
-    col.append(&crate::column::Cols::of(&g));
 
     st.show_back(false);
     if wizard {
@@ -493,10 +371,18 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         });
     }
+    if let Some(b) = st.next_button() {
+        room.append(&b);
+    }
+    if room.first_child().is_some() {
+        room.prepend(&super::home::heading(tr("a6.next")));
+        page.put("r", &room);
+    }
     let out = gtk::Box::new(gtk::Orientation::Vertical, 0);
     if r.as_ref().is_some_and(|s| s.simulated) {
         out.append(&widgets::banner(tr("apply.simulated")));
     }
-    out.append(&widgets::scrolled(&col));
+    page.set_vexpand(true);
+    out.append(&page);
     out.upcast()
 }

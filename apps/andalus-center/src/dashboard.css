@@ -1,42 +1,17 @@
-/* The Dashboard (pages/dashboard.rs): the status card over its checks, quick actions, This PC.
-   Ink & Paper tokens from style.css; colour only on the status icons. */
-
-/* the status card: a headline, then the checks as the card's own rows */
-.dash-status { padding: 0; }
-.dash-head { padding: 16px 14px 16px 18px; }
-.dash-head:dir(rtl) { padding: 16px 18px 16px 14px; }
-.dash-head-icon { min-width: 28px; min-height: 28px; }
-.dash-headline { font-size: var(--fs-section); font-weight: 600; }
-.dash-checked { color: var(--ink-3); font-size: var(--fs-caption); }
-.dash-status > list.boxed-list.dash-checks {
-  box-shadow: none; border-radius: 0 0 var(--r-card) var(--r-card); background: none;
-  border-top: 1px solid var(--hairline);
-}
-.dash-status > list.boxed-list.dash-checks > row:last-child { border-radius: 0 0 var(--r-card) var(--r-card); }
-row.dash-detail .title { font-family: "IBM Plex Mono", monospace; font-size: var(--fs-meta); }
-row.dash-detail .subtitle { font-family: "IBM Plex Mono", monospace; font-size: var(--fs-caption); }
-
-/* the checks' buttons share one width, so they line up */
-list.dash-checks row button { min-width: 112px; }
-
-/* This PC */
-.dash-pc { padding: 18px 20px; }
-.dash-pc-icon { min-width: 44px; min-height: 44px; border-radius: var(--r-card); background-color: var(--subtle); color: var(--ink-2); }
-.dash-pc-name { font-size: var(--fs-section); font-weight: 600; }
-.dash-k { color: var(--ink-3); font-size: var(--fs-caption); }
-.dash-v { color: var(--ink); }
-.dash-storage-k { font-weight: 500; }
-.dash-foot { color: var(--ink-3); font-size: var(--fs-caption); }
-levelbar.dash-disk > trough { min-height: 8px; padding: 0; border-radius: var(--r-pill); background-color: var(--subtle); box-shadow: none; }
-levelbar.dash-disk > trough > block { min-height: 8px; border-radius: var(--r-pill); border: none; box-shadow: none; }
-levelbar.dash-disk > trough > block.filled { background-color: var(--ink); }
+/* "All checks" (pages/dashboard.rs): the checks as lines in the light, each with its button. */
+list.boxed-list.dash-checks { background: none; box-shadow: none; border: none; border-radius: 0; }
+list.dash-checks row { background: none; border-radius: 0; padding: 0; border-bottom: 1px solid var(--in2); }
+list.dash-checks row button.ledge { min-width: 7.5rem; min-height: 2.3rem; padding: 0 1rem; }
+row.dash-detail .title { font-family: "IBM Plex Mono", monospace; font-size: .88rem; }
+row.dash-detail .subtitle { font-family: "IBM Plex Mono", monospace; font-size: .84rem; }
+.answer-line > image, .answer-line > box > image { -gtk-icon-size: 1.9rem; }
+.dash-storage { margin: .9rem 0 .4rem 0; }
+levelbar.dash-disk > trough { min-height: .7rem; padding: 0; border-radius: .2rem; background: var(--in2); box-shadow: none; }
+levelbar.dash-disk > trough > block { min-height: .7rem; border-radius: .2rem; border: none; box-shadow: none; }
+levelbar.dash-disk > trough > block.filled { background: linear-gradient(var(--water0), var(--water1)); }
 levelbar.dash-disk > trough > block.empty { background: none; }
-levelbar.dash-disk.low > trough > block.filled { background-color: var(--warning-color); }
-
-/* the update rows: ordinary ones neutral, important ones in ink with their own icon */
+/* the update lines: ordinary ones quiet, important ones in ink with their own icon */
 .level-notice { color: var(--ink); }
 /* good practice while updates wait: one quiet line under the checks */
-.dash-tip { padding: 8px 14px 10px 18px; border-top: 1px solid var(--hairline); }
-.dash-tip:dir(rtl) { padding: 8px 18px 10px 14px; }
-.dash-tip-text { color: var(--ink-2); font-size: var(--fs-meta); }
-.dash-tip-link { min-height: 28px; padding: 0 10px; font-size: var(--fs-meta); }
+.dash-tip { padding: .7rem 0; }
+.dash-tip-text { color: var(--ink-2); font-size: .94rem; }

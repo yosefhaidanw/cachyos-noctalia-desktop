@@ -4,6 +4,7 @@
 use super::{part, perf};
 use crate::i18n::{tr, trf};
 use crate::stage::{Build, Stage, Tag};
+use crate::theme;
 use crate::studio::Studio;
 use crate::widgets::{ltr, stat_text};
 use adw::prelude::*;
@@ -307,11 +308,23 @@ fn picture(b: Build) -> gtk::Widget {
     s.set_can_focus(false);
     // the drawing takes the size of the card, never the other way round
     let size = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    size.set_size_request(180, 180);
+    let weak = size.downgrade();
+    theme::follow(&size, move |w| {
+        // (on a wide window as high as the rooms beside it need)
+        let h = match w {
+            theme::Width::Small => 5.0,
+            theme::Width::Normal => 5.9,
+            _ => 9.0,
+        };
+        if let Some(b) = weak.upgrade() {
+            b.set_size_request(theme::rem(4.6), theme::rem(h));
+        }
+    });
     let w = gtk::Overlay::new();
     w.set_child(Some(&size));
     w.add_overlay(&s);
     w.add_css_class("ground-now");
+    w.set_overflow(gtk::Overflow::Hidden);
     w.set_accessible_role(gtk::AccessibleRole::Presentation);
     // light and dark change while the settings are open
     let weak = s.downgrade();

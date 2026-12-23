@@ -4,18 +4,14 @@ use crate::studio::Studio;
 use adw::prelude::*;
 use std::rc::Rc;
 
-pub mod andalus;
-pub mod apps;
+pub mod ask;
 pub mod center;
 pub mod dashboard;
 pub(crate) mod dashinfo;
-pub mod desktop;
 pub mod done;
-pub mod drivers;
 pub mod eac;
 pub mod eac_run;
 pub mod games;
-pub mod gaming;
 pub mod home;
 pub mod launch;
 pub mod machine;
@@ -28,23 +24,74 @@ pub mod review;
 pub mod sensors;
 pub mod settings;
 pub mod shop;
-pub mod system;
 pub mod trouble;
 pub mod ttests;
 pub mod tweakrow;
 pub mod tweaks;
 pub mod welcome;
 
+/// The heading of a page: a sentence, and a quieter one under it.
+pub fn title(text: &str, sub: &str) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    b.add_css_class("shelf-head");
+    let t = crate::widgets::label(text, &["shelf-title"]);
+    t.set_accessible_role(gtk::AccessibleRole::Heading);
+    b.append(&t);
+    if !sub.is_empty() {
+        b.append(&crate::widgets::label(sub, &["shelf-sub"]));
+    }
+    b
+}
+
+/// c: the court with the page's one matter, r: a room beside it for what goes with it.
+pub fn beside(w: crate::theme::Width) -> &'static crate::court::Plan {
+    use crate::court::{Plan, Track::{Fr, Rem}};
+    use crate::theme::Width;
+    const S: Plan = Plan { cols: &[Fr(1.0), Rem(20.0)], rows: &[Fr(1.0)], map: &[&["c", "r"]] };
+    const N: Plan = Plan { cols: &[Fr(1.0), Rem(25.0)], rows: &[Fr(1.0)], map: &[&["c", "r"]] };
+    const W: Plan = Plan { cols: &[Fr(1.0), Rem(32.0)], rows: &[Fr(1.0)], map: &[&["c", "r"]] };
+    match w {
+        Width::Small => &S,
+        Width::Normal => &N,
+        Width::Wide | Width::Widest => &W,
+    }
+}
+
+/// How wide that court is in a window of this width: the light falls on it.
+pub fn beside_court(window: i32) -> i32 {
+    beside(crate::theme::width()).lit(window, crate::court::GAP)
+}
+
+/// Such a page: the heading and what is under it scroll in the court, the room stays where it is.
+/// Returns the page, the court's box and the room.
+pub fn court_and_room(head: &gtk::Box) -> (crate::court::Areas, gtk::Box, gtk::Box) {
+    let page = crate::court::Areas::new(crate::court::GAP, beside);
+    page.add_css_class("pg");
+    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    c.add_css_class("court-list");
+    c.append(head);
+    page.put("c", &gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&c).build());
+    let r = home::room();
+    r.set_valign(gtk::Align::Start);
+    (page, c, r)
+}
+
+/// A page whose rooms scroll together when the window is too low for them.
+pub fn scrolls(page: &impl IsA<gtk::Widget>) -> gtk::Widget {
+    page.add_css_class("pg");
+    gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(page).build().upcast()
+}
+
 pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
     match page {
         "welcome" => welcome::build(st),
         "preflight" => preflight::build(st),
-        "drivers" => drivers::build(st),
-        "gaming" => gaming::build(st),
-        "apps" => apps::wizard(st),
-        "system" => system::build(st),
-        "look" => look::wizard(st),
-        "desktop" => desktop::build(st),
+        "gaming" => ask::build(st, crate::choices::Ask::Games),
+        "desktop" => ask::build(st, crate::choices::Ask::Desktop),
+        // the control center's own pages
+        "apps" => shop::build(st),
+        "system" => tweaks::build(st),
+        "look" => looks::build(st),
         "review" => review::build(st),
         "apply" => crate::apply_view::page(st),
         "done" => done::build(st),
@@ -56,7 +103,6 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "profiles" => center::profiles(st),
         "eac" => eac::build(st),
         "troubleshoot" => trouble::build(st),
-        "launch" => launch::build(st),
         "sensors" => sensors::build(st),
         "games" => games::build(st),
         "settings" => settings::build(st),

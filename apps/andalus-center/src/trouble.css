@@ -14,32 +14,14 @@
 .ts-fact-key { color: var(--ink-3); font-size: var(--fs-caption); }
 .ts-fact-value { color: var(--ink); font-size: var(--fs-caption); font-weight: 500; }
 .ts-raw { color: var(--ink-2); font-size: var(--fs-caption); }
-.cat-tile-sub.level-warn { color: var(--warning-color); }
-.cat-tile-sub.level-fail { color: var(--error-color); }
 :dir(rtl) .ts-fact-key, :dir(rtl) .ts-fact-value { padding-top: 1px; padding-bottom: 1px; }
 
 /* launch options: the composed line */
-.lo-line { padding: 14px 16px; }
-.lo-line-label { color: var(--ink-3); font-size: var(--fs-caption); font-weight: 600; }
 .lo-cmd { font-family: "IBM Plex Mono", monospace; font-size: var(--fs-body); color: var(--ink); }
 .lo-cmd.small { font-size: var(--fs-meta); color: var(--ink-2); }
 /* the three steps: where the line goes */
-.lo-step { padding: 12px 14px; }
-.lo-step-n {
-  min-width: 26px; min-height: 26px; border-radius: var(--r-pill);
-  background-color: var(--tile); color: var(--ink); font-weight: 700; font-size: var(--fs-caption);
-}
-.lo-step-text { font-size: var(--fs-meta); }
 /* a ready line */
-row.lo-ready { padding: 10px 12px; }
-.lo-ready-title { font-weight: 600; }
-.lo-ready-desc { color: var(--ink-2); font-size: var(--fs-meta); }
-.lo-note { color: var(--ink-3); font-size: var(--fs-caption); }
-.lo-need { color: var(--ink-3); font-size: var(--fs-caption); }
-:dir(rtl) .lo-ready-title, :dir(rtl) .lo-ready-desc, :dir(rtl) .lo-step-text { padding-top: 2px; padding-bottom: 2px; }
 /* the overlay's keys, under the line */
-.lo-hint { padding-top: 10px; border-top: 1px solid var(--hairline); }
-.lo-hint-text { color: var(--ink-2); font-size: var(--fs-meta); }
 
 /* ---------- hands-on tests (pages/ttests.rs) ---------- */
 .tt-section { margin-top: 6px; }

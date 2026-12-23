@@ -121,6 +121,35 @@ fn plural_in(key: &str, n: usize, args: &[&dyn std::fmt::Display], arabic: bool)
 mod tests {
     use super::*;
 
+    /// Every text the sources name is there.
+    #[test]
+    fn no_text_is_missing() {
+        fn read(d: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for e in std::fs::read_dir(d).unwrap().flatten().map(|e| e.path()) {
+                if e.is_dir() {
+                    read(&e, out);
+                } else if e.extension().is_some_and(|x| x == "rs") {
+                    out.push((e.display().to_string(), std::fs::read_to_string(&e).unwrap()));
+                }
+            }
+        }
+        let mut files = vec![];
+        read(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")), &mut files);
+        let known: std::collections::BTreeSet<&str> = crate::strings_more::all().map(|t| t.0).chain(crate::strings_more::plural::all().map(|t| t.0)).collect();
+        let mut missing = vec![];
+        for (f, s) in &files {
+            for call in ["tr(\"", "trf(\"", "trn(\""] {
+                for (i, _) in s.match_indices(call) {
+                    let key = s[i + call.len()..].split('"').next().unwrap_or("");
+                    if !s[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_') && key.contains('.') && !known.contains(key) {
+                        missing.push(format!("{key} ({f})"));
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "no text for {missing:?}");
+    }
+
     #[test]
     fn every_key_has_both_languages_and_no_duplicates() {
         let mut seen = std::collections::BTreeSet::new();
@@ -146,7 +175,7 @@ mod tests {
         assert_eq!(f, [0, 1, 2, 3, 3, 4, 4, 5, 5, 5, 3, 4, 5]);
         assert_eq!(plural_in("done.fail", 1, &[], false), "Finished with 1 problem");
         assert_eq!(plural_in("done.fail", 3, &[], false), "Finished with 3 problems");
-        assert_eq!(plural_in("hist.changes", 1, &[&"r7"], false), "1 change · run r7");
+        assert_eq!(plural_in("hist.n", 1, &[], false), "1 change");
         assert_eq!(plural_in("done.fail", 2, &[], true), "انتهى مع مشكلتين");
         assert_eq!(plural_in("done.fail", 12, &[], true), "انتهى مع 12 مشكلةً");
     }

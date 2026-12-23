@@ -224,7 +224,7 @@ mod imp {
 
     impl WidgetImpl for Stage {
         fn measure(&self, _: gtk::Orientation, _for: i32) -> (i32, i32, i32, i32) {
-            (1, if self.still.get() { 180 } else { 1 }, -1, -1)
+            (1, 1, -1, -1)
         }
 
         fn size_allocate(&self, _w: i32, _h: i32, _baseline: i32) {
