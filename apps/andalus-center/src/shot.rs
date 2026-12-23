@@ -15,7 +15,8 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
     let at = std::env::var("ANDALUS_CENTER_SHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).map(Duration::from_millis);
     let st = st.clone();
     // the real pointer may rest over the window while it is shown: no hover states in the picture
-    st.win.set_can_target(false);
+    // (ANDALUS_CENTER_POINTER=1: tests that click)
+    st.win.set_can_target(std::env::var_os("ANDALUS_CENTER_POINTER").is_some());
     glib::timeout_add_local(Duration::from_millis(200), move || {
         let now = Instant::now();
         if st.is_busy() {

@@ -5,6 +5,8 @@ use crate::i18n::{lang, tr};
 use crate::studio::Studio;
 use crate::widgets;
 use adw::prelude::*;
+use crate::pages::machine;
+use andalus_core::shape::Part;
 use andalus_core::trouble::Manifest;
 use gtk::glib;
 use std::cell::RefCell;
@@ -68,7 +70,11 @@ fn score(q: &str, title: &str, words: &str) -> Option<u32> {
 }
 
 fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
-    let mut v: Vec<(u32, usize, &Hit)> = all.iter().enumerate().filter_map(|(i, h)| score(q, &h.title, &h.words).map(|s| (s, i, h))).collect();
+    let typed = plain(q);
+    // a place of this app found by one of its own words ("gpu") comes before programs with the
+    // word in their name
+    let own = |h: &Hit| h.at.is_none() && plain(&h.words).split_whitespace().any(|w| w == typed.trim());
+    let mut v: Vec<(u32, usize, &Hit)> = all.iter().enumerate().filter_map(|(i, h)| score(q, &h.title, &h.words).map(|s| (if own(h) { 0 } else { s }, i, h))).collect();
     v.sort_by_key(|(s, i, _)| (*s, *i));
     v.into_iter().take(SHOWN).map(|(_, _, h)| h).collect()
 }
@@ -99,6 +105,19 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("about", tr("set.about"), "help", "about version إصدار"),
     ] {
         v.push(Hit { title: title.into(), kind: tr("page.settings"), words: words.into(), icon, page: "settings".into(), at: Some(at.into()) });
+    }
+    // the parts' own pages (a battery only where there is one)
+    for (p, words) in [
+        (Part::Cpu, "cpu processor load clock mode معالج حمل تردد وضع"),
+        (Part::Gpu, "gpu graphics card driver fan vram كرت الشاشة رسوميات تعريف"),
+        (Part::Ram, "ram memory swap zram ذاكرة رام"),
+        (Part::Disk, "disk ssd drive space storage trim قرص مساحة تخزين"),
+        (Part::Fans, "fans rpm speed noise مراوح مروحة سرعة صوت"),
+        (Part::Battery, "battery charge limit health بطارية شحن"),
+    ] {
+        if p != Part::Battery || machine::found().battery {
+            v.push(Hit { title: machine::part_name(p).into(), kind: tr("page.perf"), words: words.into(), icon: machine::part_icon(p), page: format!("part-{}", p.id()), at: None });
+        }
     }
     let ctx = st.ctx.borrow().clone();
     if let Some(ctx) = ctx {
@@ -139,7 +158,7 @@ fn tools(m: &Manifest) -> Vec<Hit> {
             words: format!("{} {} {} {}", t.name.en, t.name.ar, t.desc.en, t.desc.ar),
             icon: "tool",
             page: "troubleshoot".into(),
-            at: Some(t.group.clone()),
+            at: Some(t.id.clone()),
         })
         .collect()
 }
@@ -180,14 +199,14 @@ pub fn open(st: &Rc<Studio>) {
     start.set_margin_bottom(28);
     start.set_halign(gtk::Align::Center);
     start.set_justify(gtk::Justification::Center);
-    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(460).child(&list).build();
+    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&list).build();
     let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
     b.add_css_class("find-box");
     b.append(&entry);
     b.append(&start);
     b.append(&none);
     b.append(&sc);
-    let d = adw::Dialog::builder().title(tr("find.title")).content_width(620).child(&b).build();
+    let d = adw::Dialog::builder().title(tr("find.title")).content_width(620).content_height(520).child(&b).build();
     d.add_css_class("find-dialog");
 
     let all = Rc::new(RefCell::new(hits(st)));
