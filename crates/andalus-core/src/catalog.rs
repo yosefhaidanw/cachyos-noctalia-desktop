@@ -66,8 +66,16 @@ pub struct App {
     pub installed_on_reference: bool,
     #[serde(default)]
     pub replaces: Vec<String>,
+    /// apps that must not be on the same PC (two tools setting the same graphics card, two snapshot
+    /// tools): the plan never adds one next to another
     #[serde(default)]
     pub conflicts: Vec<String>,
+    /// apps that can do the same job at one point: both may stay, with a word about it
+    #[serde(default)]
+    pub overlaps: Vec<String>,
+    /// what can go wrong with it (shown before it is installed)
+    #[serde(default)]
+    pub caution: String,
     #[serde(default)]
     pub requires: Vec<String>,
     #[serde(default)]
@@ -217,7 +225,8 @@ impl Catalog {
             out.extend(p.apps.iter().cloned());
             match p.dynamic.as_deref() {
                 Some("installed_on_reference") => {
-                    out.extend(self.apps.iter().filter(|a| a.installed_on_reference).map(|a| a.id.clone()))
+                    // what can harm hardware is only ever chosen by hand
+                    out.extend(self.apps.iter().filter(|a| a.installed_on_reference && a.caution.is_empty()).map(|a| a.id.clone()))
                 }
                 Some(d) => return Err(format!("preset '{pid}': unknown dynamic rule '{d}'")),
                 None => {}
@@ -261,7 +270,7 @@ impl Catalog {
             if !self.categories.iter().any(|c| c.id == a.category) {
                 v.push(format!("{}: unknown category '{}'", a.id, a.category));
             }
-            for r in a.requires.iter().chain(&a.conflicts) {
+            for r in a.requires.iter().chain(&a.conflicts).chain(&a.overlaps) {
                 if self.app(r).is_none() {
                     v.push(format!("{}: requires/conflicts unknown app '{r}'", a.id));
                 }
@@ -331,7 +340,8 @@ mod tests {
         assert!(gamer.contains("steam") && gamer.contains("brave"), "gamer extends essentials");
         let andalus = c.preset_apps("andalus").unwrap();
         assert!(andalus.contains("free-download-manager"), "the Andalus preset adds Free Download Manager");
-        assert!(c.apps.iter().filter(|a| a.installed_on_reference).all(|a| andalus.contains(&a.id)), "and every app of the reference PC");
+        assert!(c.apps.iter().filter(|a| a.installed_on_reference && a.caution.is_empty()).all(|a| andalus.contains(&a.id)), "and every app of the reference PC");
+        assert!(!andalus.contains("lact"), "but no tool that can harm the hardware");
         assert_eq!(c.preset_apps("reference").unwrap(), andalus, "the old id still works");
         assert!(c.roles.len() >= 10 && c.roles.iter().any(|r| r.id == "terminal"));
         assert!(c.app("ghostty").and_then(|a| a.role.as_deref()) == Some("terminal"));

@@ -27,6 +27,13 @@ other_mode() {
             for (id in ids) if (id != cur) { print id; exit }
         }'
 }
+# set mode $2 of output $1 and see that it is in use ($3: the mode in words; ids can change)
+set_mode() {
+    run kscreen-doctor "output.$1.mode.$2" || return 1
+    sleep 1
+    outputs | awk -v n="$1" -v m="$3" '$1 == n && $3 == m {f=1} END {exit !f}'
+}
+hdr_on() { run kscreen-doctor "output.$1.hdr.enable" || return 1; }
 
 case "${1:-check}" in
     detect)
@@ -57,11 +64,11 @@ case "${1:-check}" in
             [ -n "$cid" ] || continue
             other=$(other_mode "$name" "$cid")
             if [ -n "$other" ]; then
-                run kscreen-doctor "output.$name.mode.$other"
+                run kscreen-doctor "output.$name.mode.$other" || echo "that mode was refused"
                 sleep 2
             fi
-            run kscreen-doctor "output.$name.mode.$cid"
-            sleep 1
+            # back to the mode it had: a second try, then say that it is not
+            set_mode "$name" "$cid" "$cm" || set_mode "$name" "$cid" "$cm" || { say fail disp_mode_failed "$name" "$cm"; exit 1; }
             done_any=1
         done < <(outputs)
         [ $done_any = 1 ] || { say fail disp_none; exit 1; }
@@ -72,9 +79,9 @@ case "${1:-check}" in
         any=0
         while read -r name cid cm hdr; do
             [ "$hdr" = enabled ] || continue
-            run kscreen-doctor "output.$name.hdr.disable"
+            run kscreen-doctor "output.$name.hdr.disable" || { say fail disp_hdr_failed "$name"; exit 1; }
             sleep 2
-            run kscreen-doctor "output.$name.hdr.enable"
+            hdr_on "$name" || { sleep 1; hdr_on "$name"; } || { say fail disp_hdr_failed "$name"; exit 1; }
             any=1
         done < <(outputs)
         [ $any = 1 ] || exit 3

@@ -423,10 +423,10 @@ thread_local! {
 
 /// Drop the lookups behind [`resolve_app_icon`] that only the apps lists need: the other icon
 /// themes (their indexes are ~13 MB) and the software catalogs' icon lists. The answers already
-/// found stay.
+/// found stay. At exit they may be gone already.
 pub fn release_icon_lookups() {
-    THEMES.with(|c| c.borrow_mut().take());
-    APPSTREAM_ICONS.with(|c| c.borrow_mut().take());
+    let _ = THEMES.try_with(|c| c.borrow_mut().take());
+    let _ = APPSTREAM_ICONS.try_with(|c| c.borrow_mut().take());
 }
 
 fn appstream_icons() -> std::rc::Rc<std::collections::HashMap<String, String>> {

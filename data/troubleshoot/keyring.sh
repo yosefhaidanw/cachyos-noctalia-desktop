@@ -10,6 +10,16 @@ keyrings() {
         pacman -Si "$k" >/dev/null 2>&1 && echo "$k"
     done
 }
+G=$ROOT/etc/pacman.d/gnupg
+# "none", "half" (a set-up that was cut off: part of its files), "unseen" (for root only) or "ok"
+key_dir() {
+    [ -d "$G" ] || { echo none; return; }
+    ls "$G" >/dev/null 2>&1 && [ -x "$G" ] || { echo unseen; return; }
+    if [ -s "$G/trustdb.gpg" ] && [ -f "$G/gpg.conf" ] && [ -d "$G/private-keys-v1.d" ] \
+        && { [ -s "$G/pubring.gpg" ] || [ -s "$G/pubring.kbx" ] || [ -d "$G/public-keys.d" ]; }; then echo ok
+    else echo half
+    fi
+}
 
 case "${1:-check}" in
     detect)
@@ -22,7 +32,11 @@ case "${1:-check}" in
             nv=$(pacman -Si "$k" 2>/dev/null | sed -n 's/^Version *: //p' | head -1)
             [ -n "$v" ] && [ -n "$nv" ] && [ "$v" != "$nv" ] && say info key_newer "$k" "$nv"
         done
-        if [ -d /etc/pacman.d/gnupg ]; then say ok key_dir_ok; else say fail key_dir_missing; fi
+        case $(key_dir) in
+            ok) say ok key_dir_ok ;;
+            none) say fail key_dir_missing ;;
+            half) say fail key_dir_half ;;
+        esac
         [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = no ] && say warn key_clock
         echo "\$ grep signature errors in /var/log/pacman.log (last 5)"
         grep -iE 'signature|keyring|unknown trust' /var/log/pacman.log 2>/dev/null | tail -n 5
@@ -33,14 +47,16 @@ case "${1:-check}" in
         ;;
     refresh)
         need_root
-        [ -e /var/lib/pacman/db.lck ] && { say fail lock_busy; exit 1; }
-        [ -d /etc/pacman.d/gnupg ] || run pacman-key --init
-        run pacman-key --populate
+        need_update_ready || exit 1
+        # nothing is updated yet: stopping here leaves the packages as they were
+        # (--init only adds what is missing, so also after a set-up that was cut off)
+        run pacman-key --init || { say fail key_setup_failed; exit 1; }
+        run pacman-key --populate || { say fail key_setup_failed; exit 1; }
         # the newest keyrings first, then the rest of the update (no partial upgrade)
         ks=$(keyrings | tr '\n' ' ')
         # shellcheck disable=SC2086
-        run pacman -Sy --needed --noconfirm $ks || { say fail key_failed; exit 1; }
-        run pacman -Su --noconfirm || { say fail key_update_failed; exit 1; }
+        awake pacman -Sy --needed --noconfirm $ks || { say fail key_failed; exit 1; }
+        awake pacman -Su --noconfirm || { say fail key_update_failed; exit 1; }
         say done key_refreshed
         ;;
     *) exit 2 ;;

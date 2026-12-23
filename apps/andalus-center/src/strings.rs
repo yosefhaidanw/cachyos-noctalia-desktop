@@ -145,6 +145,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("apps.replace_switch_d", "Off by default. Exactly the packages listed below are removed.", "متوقف افتراضيًا. تُزال الحزم المذكورة أدناه بالضبط."),
     ("apps.replace_none", "Nothing would be replaced with this selection.", "لن يُستبدل شيء مع هذا الاختيار."),
     ("apps.replaced_by", "replaced by {}", "يحلّ محله {}"),
+    ("capps.caution", "Careful:", "تنبيه:"),
     ("capps.no_remove", "Installed as a Flatpak or web app: remove it from its own place (Warehouse, Brave).", "مثبَّت كتطبيق Flatpak أو تطبيق ويب: أزِله من مكانه الخاص (Warehouse أو Brave)."),
     ("capps.title", "Apps", "التطبيقات"),
     ("capps.sub", "Check an app to install it, uncheck an installed one to remove it, then review.", "حدّد تطبيقًا لتثبيته، أو ألغِ تحديد تطبيق مثبّت لإزالته، ثم راجع التغييرات."),

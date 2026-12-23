@@ -38,8 +38,12 @@ case "${1:-check}" in
     nvidia-services)
         need_root
         for u in nvidia-suspend.service nvidia-resume.service nvidia-hibernate.service; do
-            systemctl cat "$u" >/dev/null 2>&1 && run systemctl enable "$u"
+            systemctl cat "$u" >/dev/null 2>&1 || continue
+            run systemctl enable "$u" || { say fail sleep_nvidia_failed "$u"; exit 1; }
+            any=1
         done
+        # this driver brings no such services
+        [ -n "${any:-}" ] || exit 3
         say done sleep_nvidia_enabled
         ;;
     *) exit 2 ;;

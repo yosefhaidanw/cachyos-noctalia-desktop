@@ -42,10 +42,12 @@ group = "gamemode"
 [[tweak]]
 id = "gpu-control-lact"
 name = "GPU control daemon (LACT)"
-description = "LACT's daemon runs, so GPU clocks, fans and power limits can be set from its app."
+description = "LACT's daemon runs, so its app works. A wrong voltage, power limit or fan curve set there can crash or overheat the card; Andalus sets none."
 category = "gaming"
 risk = ["root", "service"]
 when_installed = ["lact"]
+only_if = ["not-laptop"]
+notes = "Never part of a preset: switch it on only if you want to change the graphics card yourself. Every administrator account (group wheel) can then change it without a password."
 [[tweak.action]]
 type = "service"
 unit = "lactd.service"

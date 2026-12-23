@@ -32,6 +32,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // why a setting is not available here (tweak conditions, data/tweaks only_if)
     ("cond.not-laptop", "Desktop PCs only: a laptop keeps its balanced profile", "لأجهزة سطح المكتب فقط: يحتفظ الحاسوب المحمول بوضعه المتوازن"),
     ("cond.bluetooth-adapter", "No Bluetooth adapter found", "لم يُعثر على محوّل Bluetooth"),
+    ("cond.no-other-power-tool", "Off when TLP, tuned or auto-cpufreq already manages power", "غير متاح حين يدير TLP أو tuned أو auto-cpufreq الطاقة أصلًا"),
+    ("cond.no-other-firewall", "Off when another firewall is in use", "غير متاح حين يعمل جدار ناري آخر"),
+    ("cond.no-remote-access", "Off while this PC accepts SSH, so nobody is cut off", "غير متاح ما دام الجهاز يستقبل SSH، حتى لا ينقطع أحد"),
     ("cond.no-ananicy", "Off while ananicy-cpp is on: CachyOS advises against combining them", "غير متاح ما دام ananicy-cpp يعمل: لا تنصح CachyOS بالجمع بينهما"),
     ("cond.ntsync-module", "The ntsync module is not loaded at boot", "وحدة ntsync لا تُحمَّل عند الإقلاع"),
     ("tw.unavailable_here", "Not available here", "غير متاح هنا"),

@@ -153,13 +153,7 @@ fn hardware(sys: &System) -> Hardware {
         _ => None,
     }
     .map(|p| (p.to_string(), sys.installed(p)));
-    let gpus = output("lspci", &[], 5)
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| l.contains("VGA compatible controller") || l.contains("3D controller") || l.contains("Display controller"))
-        .filter_map(|l| l.split_once(": ").map(|x| x.1))
-        .map(|s| s.split(" (rev").next().unwrap_or(s).trim().to_string())
-        .collect();
+    let gpus = andalus_core::sensors::graphics_cards().into_iter().map(|c| c.name).collect();
     let chwd_available = have("chwd");
     let chwd_installed = if chwd_available { tweaks::chwd_installed().unwrap_or_default() } else { vec![] };
     let memory_gb = std::fs::read_to_string("/proc/meminfo")

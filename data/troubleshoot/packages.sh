@@ -43,22 +43,22 @@ case "${1:-check}" in
         ;;
     update)
         need_root
-        [ -e /var/lib/pacman/db.lck ] && { say fail lock_busy; exit 1; }
-        run pacman -Syu --noconfirm || { say fail pkg_update_failed; exit 1; }
+        need_update_ready || exit 1
+        awake pacman -Syu --noconfirm || { say fail pkg_update_failed; exit 1; }
         say done pkg_updated
         ;;
     reinstall)
         need_root
-        [ -e /var/lib/pacman/db.lck ] && { say fail lock_busy; exit 1; }
+        need_update_ready || exit 1
         # the whole update first: reinstalling from a newer database alone is a partial upgrade
-        run pacman -Syu --noconfirm || { say fail pkg_update_failed; exit 1; }
+        awake pacman -Syu --noconfirm || { say fail pkg_update_failed; exit 1; }
         b=$(broken)
         [ -n "$b" ] || { say done pkg_updated; exit 0; }
         # only packages the repositories have (an AUR package is rebuilt by its helper)
         repo=$(for p in $b; do pacman -Si "$p" >/dev/null 2>&1 && echo "$p"; done)
-        [ -n "$repo" ] || { say info pkg_broken_foreign; exit 3; }
+        [ -n "$repo" ] || { say info pkg_broken_foreign; say done pkg_updated; exit 0; }
         # shellcheck disable=SC2086
-        run pacman -S --noconfirm $repo || { say fail pkg_update_failed; exit 1; }
+        awake pacman -S --noconfirm $repo || { say fail pkg_update_failed; exit 1; }
         say done pkg_reinstalled "$(echo "$repo" | wc -l)"
         ;;
     *) exit 2 ;;

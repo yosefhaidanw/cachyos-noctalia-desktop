@@ -102,9 +102,7 @@ klassy/klassyrc|WindowOutlineStyle|WindowOutlineContrastOpacityInactive|25
 klassy/klassyrc|SystemIconGeneration|KlassyDarkIconThemeInherits|Win11-dark
 klassy/klassyrc|SystemIconGeneration|KlassyIconThemeInherits|Win11
 kcminputrc|Mouse|cursorTheme|Bibata-Modern-Classic
-kcminputrc|Mouse|cursorSize|24
-kxkbrc|Layout|Use|true
-kxkbrc|Layout|LayoutList|us,ara"
+kcminputrc|Mouse|cursorSize|24"
 
 # GTK apps (GNOME settings, read by GTK/libadwaita): schema | key | value
 GSET="org.gnome.desktop.interface|gtk-theme|'adw-gtk3-dark'

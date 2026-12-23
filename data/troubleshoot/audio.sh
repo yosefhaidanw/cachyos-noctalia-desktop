@@ -27,22 +27,24 @@ restart() {
         pipewire)
             # several restarts in a row hit systemd's start limit: clear it first
             systemctl --user reset-failed pipewire.service pipewire-pulse.service wireplumber.service 2>/dev/null
-            run systemctl --user restart pipewire.socket pipewire.service
-            # pipewire-pulse and wireplumber follow pipewire, restarted on their own as well
-            systemctl --user cat pipewire-pulse.service >/dev/null 2>&1 && run systemctl --user restart pipewire-pulse.socket pipewire-pulse.service
-            if systemctl --user cat wireplumber.service >/dev/null 2>&1; then run systemctl --user restart wireplumber.service
-            elif systemctl --user cat pipewire-media-session.service >/dev/null 2>&1; then run systemctl --user restart pipewire-media-session.service
-            fi
+            run systemctl --user restart pipewire.socket pipewire.service || { say fail audio_restart_failed PipeWire; return 1; }
+            # pipewire-pulse and the session manager follow pipewire, restarted on their own as well
+            for u in pipewire-pulse.service wireplumber.service pipewire-media-session.service; do
+                case $(systemctl --user is-enabled "$u" 2>/dev/null) in ''|masked*|not-found) continue ;; esac
+                # a media session that is not in use stays off
+                [ $u = pipewire-media-session.service ] && ! user_unit_active $u && continue
+                run systemctl --user restart "$u" || { say fail audio_restart_failed "$u"; return 1; }
+            done
             sleep 2
             if user_unit_active pipewire.service; then say done audio_restarted PipeWire; else say fail audio_restart_failed PipeWire; return 1; fi
             ;;
         pulseaudio)
             if systemctl --user cat pulseaudio.service >/dev/null 2>&1; then
-                run systemctl --user restart pulseaudio.socket pulseaudio.service
+                run systemctl --user restart pulseaudio.socket pulseaudio.service || { say fail audio_restart_failed PulseAudio; return 1; }
             elif have pulseaudio; then
-                run pulseaudio -k
+                run pulseaudio -k || echo "it was not running"
                 sleep 1
-                run pulseaudio --start
+                run pulseaudio --start || { say fail audio_restart_failed PulseAudio; return 1; }
             fi
             sleep 2
             if timeout 5 pactl info >/dev/null 2>&1; then say done audio_restarted PulseAudio; else say fail audio_restart_failed PulseAudio; return 1; fi
@@ -122,20 +124,21 @@ case "${1:-check}" in
         ;;
     unmute)
         have pactl || { say fail audio_no_pactl; exit 1; }
-        run pactl set-sink-mute @DEFAULT_SINK@ 0
+        run pactl set-sink-mute @DEFAULT_SINK@ 0 || { say fail audio_unmute_failed; exit 1; }
         vol=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d %)
-        [ "${vol:-100}" -le 5 ] && run pactl set-sink-volume @DEFAULT_SINK@ 50%
+        if [ "${vol:-100}" -le 5 ]; then run pactl set-sink-volume @DEFAULT_SINK@ 50% || { say fail audio_unmute_failed; exit 1; }; fi
         src=$(pactl get-default-source 2>/dev/null)
         case $src in @*) src= ;; esac
-        [ -n "$src" ] && [ "${src%.monitor}" = "$src" ] && run pactl set-source-mute @DEFAULT_SOURCE@ 0
+        if [ -n "$src" ] && [ "${src%.monitor}" = "$src" ]; then run pactl set-source-mute @DEFAULT_SOURCE@ 0 || { say fail audio_unmute_failed; exit 1; }; fi
         say done audio_unmuted
         ;;
     reset-state)
         st=$(uhome)/.local/state/wireplumber
         if [ ! -d "$st" ]; then say ok audio_state_none; exit 3; fi
         bak="$st.old-$(date +%Y%m%d-%H%M%S)"
-        run mv "$st" "$bak"
-        restart
+        run mv "$st" "$bak" || { say fail audio_state_failed; exit 1; }
+        # moved either way: say where to, also when the restart fails (and says so itself)
+        restart || { say info audio_state_reset "$bak"; exit 1; }
         say done audio_state_reset "$bak"
         ;;
     *) exit 2 ;;

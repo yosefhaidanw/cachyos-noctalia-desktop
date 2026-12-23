@@ -64,6 +64,9 @@ pub enum Action {
         key: String,
         value: String,
     },
+    /// add a keyboard layout to KDE's list ("ara") and keep every one that is there: someone's
+    /// password may need them
+    KeyboardLayout { add: String },
     /// power-profiles-daemon default profile
     PowerProfile { profile: String },
     /// add the user to a group (gamemode, docker, libvirt, ...)
@@ -438,8 +441,44 @@ pub fn chwd_missing(list: &str, installed: &[String]) -> Vec<String> {
     v
 }
 
+/// Where chwd notes the profiles it installed (world-readable): `<bus>/<kind>/profiles.toml`.
+const CHWD_LOCAL: &str = "/var/lib/chwd/local";
+
+/// chwd's own record of what it installed, read without starting chwd (it goes through every PCI
+/// device, which can wake a sleeping graphics card): profile name → the vendors it is for ("1002").
+/// None: there is no record, or it is written another way.
+fn chwd_record(dir: &std::path::Path) -> Option<Vec<(String, String)>> {
+    if !dir.is_dir() {
+        return None;
+    }
+    let mut v: Vec<(i64, String, String)> = vec![];
+    for kind in std::fs::read_dir(dir).ok()?.flatten().filter_map(|b| std::fs::read_dir(b.path()).ok()).flat_map(|r| r.flatten()) {
+        let Ok(text) = std::fs::read_to_string(kind.path().join("profiles.toml")) else { continue };
+        for (name, t) in text.parse::<toml::Table>().ok()? {
+            let t = t.as_table()?;
+            let vendors = t.get("vendor_ids").and_then(|x| x.as_str()).unwrap_or("").to_lowercase();
+            v.push((t.get("priority").and_then(|x| x.as_integer()).unwrap_or(0), name, vendors));
+        }
+    }
+    v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    Some(v.into_iter().map(|(_, n, d)| (n, d)).collect())
+}
+
+/// Every graphics card has a driver profile for its maker, by the records alone, and one of the
+/// cards sleeps: then chwd is not asked (it would wake it for nothing).
+fn drivers_known_good(cards: &[crate::sensors::Card], record: &[(String, String)]) -> bool {
+    let served = |vendor: &str| record.iter().any(|(n, v)| n != "fallback" && v.split_whitespace().any(|x| x == vendor));
+    cards.iter().any(|c| c.asleep) && cards.iter().all(|c| served(&c.vendor))
+}
+
 /// Installed chwd profiles (None: chwd is missing or failed). Always in the C locale.
 pub fn chwd_installed() -> Option<Vec<String>> {
+    if !crate::system::have("chwd") {
+        return None;
+    }
+    if let Some(r) = chwd_record(std::path::Path::new(CHWD_LOCAL)) {
+        return Some(r.into_iter().map(|(n, _)| n).collect());
+    }
     crate::system::output_c("chwd", &["--list-installed"], 15).map(|t| chwd_names(&t))
 }
 
@@ -467,9 +506,26 @@ pub fn combine_states(own: TweakState, included: Vec<TweakState>) -> TweakState 
     }
 }
 
+const KEYD_CONF: &str = "/etc/keyd/default.conf";
+
+/// A keyd configuration that is not Andalus's (every version of ours starts with this line).
+pub fn foreign_keyd(text: &str) -> bool {
+    !text.trim().is_empty() && !text.starts_with("# keyd: tap Win alone")
+}
+
+/// keyd here is set up by the person: `default.conf` is theirs, or there is another file (a keyboard
+/// may be named in one file only, and ours is for all of them).
+pub fn own_keyd(dir: &std::path::Path) -> Option<String> {
+    let mut v: Vec<std::path::PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "conf")).collect();
+    v.sort();
+    v.into_iter()
+        .find(|p| if p.ends_with("default.conf") { std::fs::read_to_string(p).is_ok_and(|t| foreign_keyd(&t)) } else { true })
+        .map(|p| p.to_string_lossy().to_string())
+}
+
 /// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
 /// holds, the tweak counts as applied whatever its actions say).
-pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth"];
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth", "no-other-power-tool", "no-other-firewall", "no-remote-access"];
 
 /// A KDE Plasma 6 session (or at least Plasma 6's config tools): `XDG_CURRENT_DESKTOP` names KDE
 /// and kwriteconfig6 is installed. `ANDALUS_FAKE_DESKTOP=gnome|kde` pretends (tests, screenshots).
@@ -496,12 +552,6 @@ pub fn studio_installed() -> bool {
     data::home().join(".local/bin/andalus-desktop").is_file() || crate::system::have("andalus-desktop")
 }
 
-/// DMI chassis types of portable machines (SMBIOS: portable, laptop, notebook, hand held, sub
-/// notebook, tablet, convertible, detachable).
-fn laptop_chassis(t: &str) -> bool {
-    matches!(t.trim(), "8" | "9" | "10" | "11" | "14" | "30" | "31" | "32")
-}
-
 fn dir_has_entries(p: &str) -> bool {
     std::fs::read_dir(p).is_ok_and(|mut rd| rd.next().is_some())
 }
@@ -515,13 +565,80 @@ fn module_autoloaded(m: &str) -> bool {
     })
 }
 
+/// Tools that set the same power settings as power-profiles-daemon: (package, its service). Starting
+/// power-profiles-daemon stops them (its unit names them in `Conflicts=`), and two of them at once
+/// overwrite each other. tlp-pd and tuned-ppd also answer in power-profiles-daemon's place.
+const POWER_TOOLS: &[(&str, &str)] = &[
+    ("tlp", "tlp.service"),
+    ("tlp-pd", "tlp-pd.service"),
+    ("tuned", "tuned.service"),
+    ("tuned-ppd", "tuned-ppd.service"),
+    ("auto-cpufreq", "auto-cpufreq.service"),
+    ("system76-power", "com.system76.PowerDaemon.service"),
+    ("system76-power", "system76-power.service"),
+    ("laptop-mode-tools", "laptop-mode.service"),
+    ("watt", "watt.service"),
+];
+
+const FIREWALLS: &[(&str, &str)] = &[("firewalld", "firewalld.service")];
+
+/// The first of these tools that is in charge here: its service is enabled, or running now. A
+/// package that only lies there unused changes nothing.
+fn other_tool(list: &[(&'static str, &str)], sys: &System) -> Option<&'static str> {
+    list.iter().find(|(_, unit)| sys.service_enabled(unit, false) || unit_running(unit)).map(|(p, _)| *p)
+}
+
+/// systemd keeps a control group for every running service: no process is started to ask.
+fn unit_running(unit: &str) -> bool {
+    std::path::Path::new("/sys/fs/cgroup/system.slice").join(unit).is_dir()
+}
+
+/// A unit's state as `systemctl show` gives it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UnitNow {
+    /// `UnitFileState`, as `is-enabled` prints it; empty: no such unit
+    pub enabled: String,
+    /// `ActiveState`: active, inactive, failed, activating, …
+    pub active: String,
+}
+
+impl UnitNow {
+    pub fn read(unit: &str, user: bool) -> Option<UnitNow> {
+        let mut a = vec!["show", "--property=UnitFileState,ActiveState"];
+        if user {
+            a.insert(0, "--user");
+        }
+        a.extend(["--", unit]);
+        crate::system::output_c("systemctl", &a, 5).map(|t| UnitNow::parse(&t))
+    }
+    pub fn parse(t: &str) -> UnitNow {
+        let get = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("").trim().to_string();
+        UnitNow { enabled: get("UnitFileState="), active: get("ActiveState=") }
+    }
+    /// It runs now (or is about to).
+    pub fn running(&self) -> bool {
+        matches!(self.active.as_str(), "active" | "activating" | "reloading" | "refreshing")
+    }
+}
+
 /// `Err(why)` when the condition does not hold.
 pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
     match name {
-        "not-laptop" => match std::fs::read_to_string("/sys/class/dmi/id/chassis_type") {
-            Ok(t) if laptop_chassis(&t) => Err(t!("cond_laptop", "this is a laptop: the performance profile would drain the battery and heat it up")),
-            _ => Ok(()),
-        },
+        // by its case or by a battery of its own: a handheld or a laptop whose firmware does not
+        // say what it is counts too
+        "not-laptop" => {
+            if crate::sensors::laptop() { Err(t!("cond_laptop", "this PC runs on a battery: this setting would drain it and heat the PC up")) } else { Ok(()) }
+        }
+        // switching a firewall on would lock out whoever reaches this PC over SSH
+        "no-remote-access" => {
+            let on = std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|t| t.lines().any(|l| l.trim() == "ENABLED=yes"));
+            let ssh = ["sshd.service", "sshd.socket"].iter().any(|u| sys.service_enabled(u, false) || unit_running(u));
+            if ssh && !on {
+                Err(t!("cond_ssh", "this PC accepts SSH connections, and switching the firewall on would cut them off. To switch it on yourself, first allow the port your SSH uses (22 unless you changed it): {}", "sudo ufw allow 22/tcp && sudo ufw enable"))
+            } else {
+                Ok(())
+            }
+        }
         "bluetooth-adapter" => {
             if dir_has_entries("/sys/class/bluetooth") { Ok(()) } else { Err(t!("cond_no_bluetooth", "no Bluetooth adapter found")) }
         }
@@ -532,6 +649,14 @@ pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
                 Ok(())
             }
         }
+        "no-other-power-tool" => match other_tool(POWER_TOOLS, sys) {
+            Some(t) => Err(t!("cond_power_tool", "{} already manages the power settings here: only one tool may, so Andalus leaves it in charge", t)),
+            None => Ok(()),
+        },
+        "no-other-firewall" => match other_tool(FIREWALLS, sys) {
+            Some(t) => Err(t!("cond_firewall", "{} is already the firewall here: two firewalls get in each other's way, so Andalus leaves it in charge", t)),
+            None => Ok(()),
+        },
         "ntsync-module" => {
             if std::path::Path::new("/dev/ntsync").exists() || module_autoloaded("ntsync") { Ok(()) } else { Err(t!("cond_ntsync", "the ntsync module is not loaded at boot")) }
         }
@@ -723,7 +848,7 @@ impl Action {
             Action::Drivers | Action::RemoveOrphans => true,
             Action::Service { user, .. } => !user,
             Action::File { path, .. } => !path.starts_with("~/"),
-            Action::Kconfig { .. } | Action::KconfigUnset { .. } | Action::Gsettings { .. } | Action::Keyfile { .. } | Action::Template { .. } | Action::Font { .. } | Action::Theme { .. } => false,
+            Action::Kconfig { .. } | Action::KconfigUnset { .. } | Action::Gsettings { .. } | Action::Keyfile { .. } | Action::Template { .. } | Action::Font { .. } | Action::Theme { .. } | Action::KeyboardLayout { .. } => false,
             Action::LoginScreen { .. } | Action::Plymouth { .. } => true,
             Action::RemoveFile { .. } => false,
         }
@@ -733,6 +858,7 @@ impl Action {
     pub fn validate(&self) -> std::result::Result<(), String> {
         use crate::settings as st;
         match self {
+            Action::KeyboardLayout { add } if add.is_empty() || !add.bytes().all(|b| b.is_ascii_lowercase()) => return Err(format!("bad keyboard layout {add:?}")),
             Action::Keyfile { path, key, value, sep, .. } => {
                 if st::user_path(path).is_none() {
                     return Err(format!("keyfile path must be ~/…: {path}"));
@@ -899,6 +1025,7 @@ impl Action {
             Action::GroupAdd { group } => t!("group_add", "add you to the '{}' group (takes effect at the next login)", group),
             Action::DefaultApp { desktop, mime } => t!("default_app", "default app for {}: {}", mime, desktop),
             Action::RoleDefault { role, app, .. } => t!("role_default", "{}: {} becomes the default", role.arg(), app),
+            Action::KeyboardLayout { add } => t!("keyboard_layout", "add the keyboard layout {}, keeping yours", add),
             Action::UfwEnable => t!("ufw_enable", "firewall on (deny incoming by default)"),
             Action::Drivers => t!("drivers", "drivers: chwd --autoconfigure"),
             Action::RemoveOrphans => t!("remove_orphans", "remove orphaned packages"),
@@ -969,21 +1096,27 @@ impl Action {
                 let present: Vec<&str> = remove.iter().filter(|p| sys.packages.contains_key(*p)).map(String::as_str).collect();
                 if missing.is_empty() && present.is_empty() { Check::Ok } else { Check::Needed(packages_text(&missing, &present)) }
             }
+            // nor is it ours to switch on what they set up and left off
+            Action::Service { unit, state: UnitState::Enabled, user: false } if unit == "keyd.service" && !sys.service_enabled(unit, false) && own_keyd(std::path::Path::new("/etc/keyd")).is_some() => {
+                Check::Unavailable(t!("cond_keyd", "keyd already has your own settings here ({}): Andalus does not replace them", own_keyd(std::path::Path::new("/etc/keyd")).unwrap_or_default()))
+            }
             Action::Service { unit, state, user } => {
-                let args: Vec<&str> = if *user { vec!["--user", "is-enabled", unit] } else { vec!["is-enabled", unit] };
-                // `is-enabled` prints the state and exits non-zero for disabled/masked: read it anyway
-                let got = std::process::Command::new("systemctl")
-                    .args(&args)
-                    .stderr(std::process::Stdio::null())
-                    .output()
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                    .unwrap_or_default();
+                let now = UnitNow::read(unit, *user).unwrap_or_default();
+                let got = now.enabled.clone();
                 let ok = match state {
                     UnitState::Enabled => matches!(got.as_str(), "enabled" | "enabled-runtime" | "static" | "alias"),
                     UnitState::Disabled => matches!(got.as_str(), "disabled" | "" | "not-found"),
                     UnitState::Masked => got.starts_with("masked"),
                 };
+                // switched on, but it crashed: that is not "applied" (a fan service above all)
+                if ok && *state == UnitState::Enabled && now.active == "failed" {
+                    return Check::Needed(t!("svc_failed", "{}: switched on, but it stopped with an error (systemctl status {})", unit, unit));
+                }
                 if ok { Check::Ok } else { Check::Needed(if got.is_empty() { t!("now_unknown", "{} (now: unknown)", self.text()) } else { t!("now", "{} (now: {})", self.text(), got) }) }
+            }
+            // a keyd set up by the person: their keys, not ours to replace
+            Action::File { path, .. } if path == KEYD_CONF && own_keyd(std::path::Path::new("/etc/keyd")).is_some() => {
+                Check::Unavailable(t!("cond_keyd", "keyd already has your own settings here ({}): Andalus does not replace them", own_keyd(std::path::Path::new("/etc/keyd")).unwrap_or_default()))
             }
             Action::File { path, source, .. } => {
                 let want = match std::fs::read(source_path(source)) {
@@ -1178,6 +1311,9 @@ impl Action {
                 if !crate::system::have("chwd") {
                     return Check::Unavailable(t!("cachyos_only", "CachyOS only (chwd)"));
                 }
+                if chwd_record(std::path::Path::new(CHWD_LOCAL)).is_some_and(|r| drivers_known_good(&crate::sensors::graphics_cards(), &r)) {
+                    return Check::Ok;
+                }
                 match (crate::system::output_c("chwd", &["--list"], 15), chwd_installed()) {
                     (Some(avail), Some(installed)) => {
                         let missing = chwd_missing(&avail, &installed);
@@ -1215,6 +1351,13 @@ impl Action {
                     },
                     Err(e) => Check::Unknown(t!("path_err", "{}: {}", p.display().to_string(), e.to_string())),
                 }
+            }
+            Action::KeyboardLayout { add } => {
+                if !crate::system::have("kreadconfig6") {
+                    return Check::Unavailable(t!("needs_kde", "needs KDE Plasma ({} is missing)", "kreadconfig6"));
+                }
+                let (list, variants, on) = crate::settings::keyboard_now();
+                if on && crate::settings::layouts_with(&list, &variants, add).is_none() { Check::Ok } else { Check::Needed(self.text()) }
             }
             Action::UfwEnable => match std::fs::read_to_string("/etc/ufw/ufw.conf") {
                 Ok(t) if t.lines().any(|l| l.trim() == "ENABLED=yes") => Check::Ok,
@@ -1614,13 +1757,19 @@ mod condition_tests {
     use super::*;
 
     #[test]
-    fn laptops_by_chassis() {
-        for t in ["8", "9", "10", "14", "31", "32\n"] {
-            assert!(laptop_chassis(t), "{t}");
-        }
-        for t in ["3", "4", "6", "7", "13", "35", ""] {
-            assert!(!laptop_chassis(t), "{t}");
-        }
+    fn someones_own_keyd_is_seen_in_any_file() {
+        let d = std::env::temp_dir().join(format!("andalus-keyd-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert_eq!(own_keyd(&d), None);
+        std::fs::write(d.join("default.conf"), "# keyd: tap Win alone -> Win+S\n[ids]\n*\n").unwrap();
+        std::fs::write(d.join("common"), "[main]\n").unwrap();
+        assert_eq!(own_keyd(&d), None);
+        std::fs::write(d.join("laptop.conf"), "[ids]\n*\n").unwrap();
+        assert!(own_keyd(&d).unwrap().ends_with("laptop.conf"));
+        std::fs::remove_file(d.join("laptop.conf")).unwrap();
+        std::fs::write(d.join("default.conf"), "[ids]\n*\n[main]\ncapslock = esc\n").unwrap();
+        assert!(own_keyd(&d).unwrap().ends_with("default.conf"));
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

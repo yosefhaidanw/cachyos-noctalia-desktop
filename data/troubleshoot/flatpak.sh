@@ -20,16 +20,16 @@ case "${1:-check}" in
         ;;
     repair)
         need_root
-        run flatpak repair --system
+        run flatpak repair --system || { say fail flatpak_failed; exit 1; }
         say done flatpak_repaired
         ;;
     repair-user)
-        run flatpak repair --user
+        run flatpak repair --user || { say fail flatpak_failed; exit 1; }
         say done flatpak_repaired
         ;;
     remove-unused)
         need_root
-        run flatpak uninstall --system --unused -y --noninteractive
+        run flatpak uninstall --system --unused -y --noninteractive || { say fail flatpak_failed; exit 1; }
         say done flatpak_unused_removed
         ;;
     *) exit 2 ;;

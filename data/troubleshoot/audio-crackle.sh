@@ -8,9 +8,9 @@ pconf() { echo "$(uhome)/.config/pipewire/pipewire-pulse.conf.d/60-andalus-quant
 
 pw_restart() {
     systemctl --user reset-failed pipewire.service pipewire-pulse.service wireplumber.service 2>/dev/null
-    run systemctl --user restart pipewire.service pipewire-pulse.service
+    run systemctl --user restart pipewire.service pipewire-pulse.service || return 1
     sleep 1
-    user_unit_active pipewire.service || { say fail audio_restart_failed PipeWire; exit 1; }
+    user_unit_active pipewire.service
 }
 
 case "${1:-check}" in
@@ -40,15 +40,15 @@ case "${1:-check}" in
         fi
         ;;
     raise)
-        mkdir -p "$(dirname "$(conf)")" "$(dirname "$(pconf)")"
-        cat > "$(conf)" <<'C'
+        mkdir -p "$(dirname "$(conf)")" "$(dirname "$(pconf)")" || { say fail crackle_failed; exit 1; }
+        cat > "$(conf)" <<'C' || { rm -f "$(conf)"; say fail crackle_failed; exit 1; }
 # Andalus Center (Troubleshoot > Sound): larger audio buffers against crackling.
 # Remove this file (or use "Back to the default" there) to undo.
 context.properties = {
     default.clock.min-quantum = 1024
 }
 C
-        cat > "$(pconf)" <<'C'
+        cat > "$(pconf)" <<'C' || { rm -f "$(conf)" "$(pconf)"; say fail crackle_failed; exit 1; }
 # Andalus Center (Troubleshoot > Sound): larger audio buffers for PulseAudio apps.
 pulse.properties = {
     pulse.min.quantum = 1024/48000
@@ -56,13 +56,19 @@ pulse.properties = {
 C
         echo "wrote $(conf)"
         echo "wrote $(pconf)"
-        pw_restart
+        if ! pw_restart; then
+            # no sound at all is worse than crackling: back to how it was
+            rm -f "$(conf)" "$(pconf)"
+            pw_restart || true
+            say fail audio_restart_failed PipeWire
+            exit 1
+        fi
         say done crackle_now_raised
         ;;
     undo)
         if [ ! -f "$(conf)" ] && [ ! -f "$(pconf)" ]; then exit 3; fi
-        run rm -f "$(conf)" "$(pconf)"
-        pw_restart
+        run rm -f "$(conf)" "$(pconf)" || { say fail crackle_failed; exit 1; }
+        pw_restart || { say fail audio_restart_failed PipeWire; exit 1; }
         say done crackle_undone
         ;;
     *) exit 2 ;;

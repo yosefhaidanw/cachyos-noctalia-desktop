@@ -395,6 +395,8 @@ impl View {
             Overall::Warm(d, i) => (WARM, trf("sn.warm", &[&part(all, d)]), at(d, i) + tr("sn.warm_d")),
             Overall::Rising => (INFO, tr("sn.rising").into(), tr("sn.rising_d").into()),
             Overall::NoCpu => (INFO, tr("sn.nocpu").into(), tr("sn.nocpu_d").into()),
+            Overall::Frozen => (WARM, tr("sn.frozen").into(), tr("sn.frozen_d").into()),
+            Overall::Silent(d) => (INFO, trf("sn.silent", &[&part(all, d)]), tr("sn.silent_d").into()),
             Overall::NoLimits => (INFO, tr("sn.nolimits").into(), tr("sn.nolimits_d").into()),
             Overall::Normal => (OK, tr("sn.fine").into(), String::new()),
         };

@@ -35,6 +35,14 @@ pub enum RootOp {
     Drivers,
     /// enable/disable/mask a system unit (and start/stop it)
     Service { unit: String, state: UnitState },
+    /// undo: a unit back to how the journal says it was, switched on and running each on its own
+    /// (`before` as `systemctl is-enabled` names it; `active` None: not recorded)
+    RestoreService {
+        unit: String,
+        before: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        active: Option<bool>,
+    },
     /// write the file of tweak `tweak`, action number `index` (both looked up by the helper)
     TweakFile { tweak: String, index: usize },
     /// put back the copy saved in run `run` before `path` was replaced (`None` = it did not exist: remove)
@@ -93,8 +101,17 @@ pub struct Job {
 pub enum Event {
     Start { index: usize, total: usize, what: String },
     Log { index: usize, line: String },
-    /// the state before a change, for undo (written to the user's journal by the caller)
-    Before { index: usize, kind: String, key: String, value: Option<String> },
+    /// the state before a change, for undo (in the helper's own journal already; the caller writes
+    /// it to the user's)
+    Before {
+        index: usize,
+        kind: String,
+        key: String,
+        value: Option<String>,
+        /// services: whether it was running
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        active: Option<bool>,
+    },
     Done { index: usize, ok: bool, skipped: bool, error: Option<String> },
     Finished { ok: usize, failed: usize, skipped: usize },
 }
@@ -108,11 +125,18 @@ const PROTECTED: &[&str] = &[
     "plasma-desktop", "kwin", "sddm", "plasma-login", "plasmalogin", "chwd", "mesa", "andalus-center", "andalus-studio",
     "lvm2", "mdadm", "cryptsetup", "device-mapper", "zfs-utils", "e2fsprogs", "xfsprogs", "dosfstools", "util-linux",
     "shadow", "pam", "iproute2", "openssl", "ca-certificates", "gnupg", "wayland", "xorg-xwayland", "dbus", "dbus-broker",
+    // the login screen, under the names its packages really have
+    "plasma-login-manager", "greetd", "gdm", "lightdm", "ly", "lxdm",
+    // what builds and starts the kernel, its drivers and Secure Boot's signatures
+    "dkms", "booster", "cachyos-settings", "cachyos-hooks", "limine-mkinitcpio-hook", "sdboot-manage", "sbctl", "shim", "shim-signed",
+    "cachyos-grub-theme", "grub-btrfs",
+    // the network and sound
+    "iwd", "wpa_supplicant", "pipewire", "wireplumber", "vulkan-radeon", "vulkan-intel", "vulkan-icd-loader",
 ];
 
 pub fn protected(pkg: &str) -> bool {
     PROTECTED.contains(&pkg) || pkg == "linux" || (pkg.starts_with("linux-") && !pkg.starts_with("linux-tools"))
-        || pkg.starts_with("nvidia") || pkg.starts_with("amd-ucode") || pkg.starts_with("intel-ucode")
+        || pkg.contains("nvidia") || pkg.starts_with("amd-ucode") || pkg.starts_with("intel-ucode")
 }
 
 /// Arch package names: lowercase letters, digits and `@._+-`, not starting with `-` or `.`.
@@ -142,7 +166,7 @@ pub fn valid_unit(u: &str) -> bool {
 
 /// Group names (useradd rules) from a short allow-list of groups that make sense for apps.
 pub fn valid_group(g: &str) -> bool {
-    ["gamemode", "video", "audio", "input", "plugdev", "uucp", "lp", "scanner", "libvirt", "kvm", "docker", "vboxusers", "wireshark", "adbusers"].contains(&g)
+    ["gamemode", "libvirt", "vboxusers"].contains(&g)
 }
 
 /// "53317", "1714:1764"
@@ -169,22 +193,17 @@ pub fn private_cidr(c: &str) -> bool {
     ok && len >= min
 }
 
+/// Units an earlier version switched on and this one no longer does: undo may still put them back.
+const PAST_UNITS: &[&str] = &["coolercontrold.service"];
+
 /// Directories the helper may write files into (tweak files only, never anything else).
-const WRITABLE: &[&str] = &[
-    "/etc/keyd/",
-    "/etc/brave/policies/managed/",
-    "/etc/sysctl.d/",
-    "/etc/modprobe.d/",
-    "/etc/modules-load.d/",
-    "/etc/udev/rules.d/",
-    "/etc/environment.d/",
-    "/etc/security/limits.d/",
-    "/etc/systemd/journald.conf.d/",
-    "/etc/systemd/zram-generator.conf.d/",
-    "/etc/ufw/applications.d/",
-    "/etc/xdg/autostart/",
-    "/etc/skel/",
-];
+///
+/// Kernel, driver and memory settings (`/etc/sysctl.d`, `/etc/modprobe.d`, udev rules, zram) are not
+/// among them on purpose: Andalus changes none, and a new one has to be decided here first.
+const WRITABLE: &[&str] = &["/etc/keyd/", "/etc/brave/policies/managed/"];
+
+/// Written by an earlier version: undo may still put these back.
+const PAST_FILES: &[&str] = &["/etc/modules-load.d/i2c-dev.conf"];
 
 /// Single files it may write outside those: NumLock at the login screen (the KDE default every
 /// account and Plasma's greeter start from, and SDDM's own setting).
@@ -193,7 +212,7 @@ const WRITABLE_FILES: &[&str] = &["/etc/xdg/kcminputrc", "/etc/sddm.conf.d/andal
 /// A path [`RootOp::RestoreFile`] may put back: a tweak file's directory, or one of the login
 /// screen's files ([`crate::login::managed_paths`]).
 pub fn restorable_path(p: &str) -> bool {
-    writable_path(p) || crate::login::managed_paths().iter().any(|m| m == p)
+    writable_path(p) || PAST_FILES.contains(&p) || crate::login::managed_paths().iter().any(|m| m == p)
 }
 
 /// An absolute, normalised path inside an allow-listed directory (no `..`, no `//`, not the dir
@@ -311,6 +330,17 @@ impl RootOp {
                     return Err(format!("unit {unit} may not be masked"));
                 }
             }
+            RootOp::RestoreService { unit, before, .. } => {
+                if !valid_unit(unit) {
+                    return bad("unit", unit);
+                }
+                if !data_units(tweaks).iter().any(|(u, _)| u == unit) && !PAST_UNITS.contains(&unit.as_str()) {
+                    return Err(format!("unit {unit} is not one Andalus manages"));
+                }
+                if before.len() > 40 || !before.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+                    return bad("unit state", before);
+                }
+            }
             RootOp::TweakFile { tweak, index } => {
                 let t = tweaks.iter().find(|t| &t.id == tweak).ok_or_else(|| format!("unknown tweak '{tweak}'"))?;
                 match t.actions.get(*index) {
@@ -390,7 +420,8 @@ impl RootOp {
                 if !valid_ports(ports) || !["any", "tcp", "udp"].contains(&proto.as_str()) || !private_cidr(from) {
                     return Err("invalid firewall rule".into());
                 }
-                if !data_ufw(tweaks).contains(&(ports.as_str(), proto.as_str())) {
+                // one protocol of an "any" rule too: each is noted on its own (0.7.13's data did the same)
+                if !data_ufw(tweaks).iter().any(|(p, pr)| *p == ports && (*pr == proto || *pr == "any")) {
                     return Err(format!("firewall rule {proto} {ports} is not one Andalus manages"));
                 }
             }
@@ -432,6 +463,16 @@ impl RootOp {
                 UnitState::Disabled => t!("op_svc_disabled", "{}: disabled", unit.to_lowercase()),
                 UnitState::Masked => t!("op_svc_masked", "{}: masked", unit.to_lowercase()),
             },
+            RootOp::RestoreService { unit, before, active } => {
+                let b = before.as_str();
+                match (b.starts_with("masked"), b.starts_with("enabled") || b == "static", active) {
+                    (true, ..) => t!("op_svc_masked", "{}: masked", unit.to_lowercase()),
+                    (_, true, Some(false)) => t!("op_svc_enabled_stopped", "{}: enabled, not running (as before)", unit.to_lowercase()),
+                    (_, true, _) => t!("op_svc_enabled", "{}: enabled", unit.to_lowercase()),
+                    (_, false, Some(true)) => t!("op_svc_disabled_running", "{}: disabled, but it keeps running (as before)", unit.to_lowercase()),
+                    _ => t!("op_svc_disabled", "{}: disabled", unit.to_lowercase()),
+                }
+            }
             RootOp::TweakFile { tweak, index } => t!("op_tweak_file", "file of tweak {} (#{})", crate::l10n::Arg::data("tweak", tweak, "name", tweak), *index),
             RootOp::RestoreFile { path, .. } => t!("op_restore", "restore {}", path),
             RootOp::PowerProfile { profile } => t!("op_power", "power profile {}", profile),
@@ -520,9 +561,19 @@ impl Guard {
 /// The current LAN as a private CIDR (`ip -4 route`, the network of the default interface),
 /// used for "from = lan" firewall rules.
 pub fn lan_cidr() -> Option<String> {
-    let out = crate::system::output("ip", &["-4", "-o", "route", "show", "scope", "link"], 5)?;
-    out.lines()
-        .filter(|l| !l.contains("linkdown"))
+    lan_of(&crate::system::output("ip", &["-4", "-o", "route", "show"], 5)?)
+}
+
+/// The network on the device of the default route: never a container's, a virtual machine's or a
+/// VPN's (Docker's 172.17.0.0/16 may be listed first).
+fn lan_of(routes: &str) -> Option<String> {
+    let dev = |l: &str| l.split_whitespace().skip_while(|w| *w != "dev").nth(1).map(str::to_string);
+    let virt = |d: &str| ["docker", "br-", "virbr", "veth", "tun", "tap", "wg", "tailscale", "podman", "ppp"].iter().any(|p| d.starts_with(p));
+    let metric = |l: &str| l.split_whitespace().skip_while(|w| *w != "metric").nth(1).and_then(|m| m.parse::<u32>().ok()).unwrap_or(0);
+    let main = routes.lines().filter(|l| l.starts_with("default ")).filter(|l| dev(l).is_some_and(|d| !virt(&d))).min_by_key(|l| metric(l)).and_then(dev)?;
+    routes
+        .lines()
+        .filter(|l| l.contains("scope link") && !l.contains("linkdown") && dev(l).as_deref() == Some(main.as_str()))
         .filter_map(|l| l.split_whitespace().next())
         .find(|c| private_cidr(c))
         .map(str::to_string)
@@ -537,6 +588,33 @@ mod tests {
             "id = \"t\"\nname = \"T\"\ndescription = \"d\"\ncategory = \"c\"\n[[action]]\ntype = \"file\"\npath = \"{path}\"\nsource = \"{source}\"\n[[action]]\ntype = \"power_profile\"\nprofile = \"performance\"\n"
         ))
         .unwrap()
+    }
+
+    /// 0.7.13 noted these for its firewall app; one refused step would refuse the whole undo.
+    #[test]
+    fn what_0_7_13_changed_can_still_be_undone() {
+        let tw = crate::tweaks::with_apps(crate::tweaks::load().unwrap(), &crate::catalog::Catalog::load().unwrap());
+        let del = |proto: &str| RootOp::UfwDelete { ports: "1714:1764".into(), proto: proto.into(), from: "192.168.1.0/24".into() };
+        let ops = vec![
+            del("tcp"),
+            del("udp"),
+            del("any"),
+            RootOp::RestoreService { unit: "coolercontrold.service".into(), before: "disabled".into(), active: None },
+            RootOp::RestoreFile { run: "1797000000".into(), path: "/etc/modules-load.d/i2c-dev.conf".into(), existed: false },
+        ];
+        Job { run: "1797000001".into(), ops }.validate(&tw).unwrap();
+        let other = RootOp::UfwDelete { ports: "22".into(), proto: "tcp".into(), from: "192.168.1.0/24".into() };
+        assert!(Job { run: "1797000001".into(), ops: vec![other] }.validate(&tw).is_err(), "never a rule of someone else's");
+    }
+
+    #[test]
+    fn the_lan_is_the_default_routes_network() {
+        let r = "default via 192.168.1.1 dev wlan0 proto dhcp metric 600\n172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1\n192.168.122.0/24 dev virbr0 proto kernel scope link src 192.168.122.1 linkdown\n192.168.1.0/24 dev wlan0 proto kernel scope link src 192.168.1.5 metric 600\n";
+        assert_eq!(lan_of(r).as_deref(), Some("192.168.1.0/24"));
+        // everything goes through a VPN: the real card's network still counts, the VPN's never
+        let v = "default via 10.8.0.1 dev tun0 metric 50\ndefault via 192.168.1.1 dev eth0 metric 100\n10.8.0.0/24 dev tun0 proto kernel scope link src 10.8.0.2\n192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.5\n";
+        assert_eq!(lan_of(v).as_deref(), Some("192.168.1.0/24"));
+        assert_eq!(lan_of("10.8.0.0/24 dev tun0 scope link\n"), None);
     }
 
     #[test]

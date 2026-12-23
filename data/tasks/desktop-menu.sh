@@ -30,6 +30,11 @@ for id in $(folders); do
   done
 done
 todo_panels=()
+# never a desktop without any panel: Plasma's go only where Noctalia's taskbar is there instead
+if ! have noctalia && ! have noctalia-shell; then
+  [ "$CHECK" = 1 ] || echo "  Noctalia is not installed: Plasma's panels stay"
+  ANDALUS_PANELS=keep
+fi
 [ "${ANDALUS_PANELS:-}" = keep ] || mapfile -t todo_panels < <(panels)
 
 if [ "$CHECK" = 1 ]; then

@@ -11,7 +11,7 @@ service of our own: a crash or a missed resume from sleep would leave a fan at i
 |---|---|---|
 | Temperatures and fan speeds (read only) | Andalus, from `/sys/class/hwmon` | every PC |
 | Quiet / Balanced / Performance | the kernel's `platform_profile`, or power-profiles-daemon | most laptops (HP OMEN/Victus, ASUS, Lenovo, Acer, Dell), desktops through power-profiles-daemon |
-| Graphics card fan curve | LACT (MIT, JSON over a local socket) | AMD, NVIDIA; Intel has no fan control |
+| Graphics card: a lower power limit, back to factory | LACT (MIT, JSON over a local socket) | AMD desktop cards from RX 5000; curves, clocks and undervolting stay in LACT's own window |
 | Case, CPU and pump fans | CoolerControl (GPL-3.0, local HTTP API) | boards whose fan chip has a Linux driver |
 
 What a page must say plainly instead of showing an empty control:
@@ -22,17 +22,33 @@ What a page must say plainly instead of showing an empty control:
 - **RX 7000/9000 curves need overdrive** switched on and a restart.
 - **HP OMEN/Victus:** modes work by board; manual speed only from kernel 7.0 and on listed boards.
 
-Rules: never 0 % for a CPU fan or pump; one owner per fan (LACT for the graphics card, CoolerControl
-for the rest); LACT's "revert unless confirmed" stays on; `ignore_resource_conflict` only for it87,
-never `acpi_enforce_resources=lax`.
+### What Andalus never does
+
+Where software is known to have spoiled hardware, it wrote into a part's permanent memory (lights,
+memory modules, monitors, firmware), raised voltage or power above factory, or slowed the cooling.
+Andalus Center does none of the three:
+
+- no voltage, no clocks, no memory timings, no EXPO/XMP; no power limit above the card's normal value;
+- no fan speed, curve or calibration of our own, and never a mode with a pump, a CPU fan or an
+  unnamed channel standing still;
+- no writes to SMBus/I2C, UEFI variables, monitors (DDC) or drive and board firmware; no secure erase;
+- no kernel option that lifts a safety: `ignore_resource_conflict` (the it87 driver's own README calls
+  it inherently risky), `acpi_enforce_resources=lax`, forced chip ids, `amdgpu.ppfeaturemask`;
+- no nbfc and no raw writes to a laptop's controller.
+
+Tools that can do such things (LACT, CoreCtrl, CoolerControl, OpenRGB, ROG Control Center) are never
+preselected or part of a preset, and each says what can go wrong before it is installed (`caution` in
+the catalog; the test `hardware_tools_are_never_preselected` holds this). For everything we do change:
+one owner per part, the state before is saved first, the result is read back, unknown means no.
+
 
 | Phase | Content | Size |
 |---|---|---|
 | F1 (built) | "Temperatures and fans" page, read only, with clear names and the reasons above | small |
 | F2 | Quiet / Balanced / Performance switch | small |
-| F3 | Graphics card presets and curve through LACT | medium |
-| F4 | CoolerControl: install, one-time token, list and switch its modes | medium |
-| F5 | The right driver or tool for the detected hardware, opt-in (it87, nct6687, asusctl, LenovoLegionLinux, nbfc) | medium, needs testers |
+| F3 | Graphics card through LACT (0.10.1 or newer): "quiet" = a lower power limit, and back to factory; no curve | medium |
+| F4 | CoolerControl (5.1.2 or newer, not in the repository yet): switch between the person's own modes, after reading each one | medium, needs testers |
+| F5 | Recognise the hardware, explain what is missing and link to the tool; nothing is installed or loaded by us | small |
 
 ### F1: how the sensors are read
 
@@ -57,8 +73,8 @@ Open:
 
 - a test on real laptops with a second AMD, NVIDIA or Intel card (all rules above were tested with
   made-up devices and on one desktop);
-- starting Andalus Center runs `lspci` and `chwd` once for the drivers page, which can wake a
-  powered-down card for a few seconds. `sensors.rs` names cards without it (`pci_name`).
+- whether `chwd` wakes a powered-down card is not measured; Andalus reads chwd's own record of what it
+  installed instead of running it, and names the cards from sysfs.
 
 ## Mission Center
 

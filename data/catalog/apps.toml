@@ -1077,8 +1077,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "BSD-3-Clause"
-notes = "gamemode installed on reference; lib32-gamemode is the 32-bit addition. Use 'gamemoderun %command%' in Steam. CachyOS ananicy-cpp + scx already cover much of this."
-setup = [{ type = "group_add", group = "gamemode" }]
+notes = "gamemode installed on reference; lib32-gamemode is the 32-bit addition. Use 'gamemoderun %command%' in Steam. CachyOS ananicy-cpp + scx already cover much of this: with ananicy-cpp on (the CachyOS default), use game-performance instead."
 
 [[app]]
 id = "mangohud"
@@ -1253,11 +1252,13 @@ source = "repo"
 packages.pacman = ["lact"]
 packages.repo = "extra"
 packages.flatpak = "io.github.ilya_zlobintsev.LACT"
-recommended = true
+recommended = false
 installed_on_reference = true
 conflicts = ["corectrl"]
+overlaps = ["coolercontrol"]
 license = "MIT"
-notes = "Flatpak cannot run the root daemon - prefer the repo package. Overclocking needs amdgpu.ppfeaturemask kernel param (LACT offers to set it)."
+caution = "its service lets every administrator account change the graphics card's voltage, power limit and fans without a password, and a wrong value can crash or overheat the card. Andalus changes none of them"
+notes = "Flatpak cannot run the root daemon - prefer the repo package. Its own settings stay as the card's maker set them until you change them."
 setup = [{ type = "service", unit = "lactd.service", state = "enabled" }]
 
 [[app]]
@@ -1272,7 +1273,9 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 conflicts = ["lact"]
+overlaps = ["coolercontrol"]
 license = "GPL-3.0"
+caution = "it can change the processor's and graphics card's clocks, voltage and fans, and a wrong value can crash or overheat them. Andalus changes none of them"
 
 [[app]]
 id = "coolercontrol"
@@ -1285,8 +1288,10 @@ packages.pacman = ["coolercontrol"]
 packages.repo = "extra"
 recommended = false
 installed_on_reference = false
+overlaps = ["lact", "corectrl"]
 license = "GPL-3.0"
-setup = [{ type = "service", unit = "coolercontrold.service", state = "enabled" }]
+caution = "a fan curve that is too slow can overheat the PC, and a pump must never be slowed down. Andalus does not start its service and sets no curve"
+notes = "Nothing changes until you start its service yourself (sudo systemctl enable --now coolercontrold). Versions before 5.1.2 can reset the fan settings of a graphics card that LACT controls: do not use both on one card. On ASUS, HP and Lenovo laptops leave the fans to the laptop."
 
 [[app]]
 id = "openrgb"
@@ -1301,8 +1306,8 @@ packages.flatpak = "org.openrgb.OpenRGB"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "SMBus devices (RAM/motherboard) need the i2c-dev module."
-setup = [{ type = "file", path = "/etc/modules-load.d/i2c-dev.conf", source = "system/etc/modules-load.d/i2c-dev.conf" }]
+caution = "it speaks to lights through reverse-engineered protocols, and its makers write that some hardware was damaged this way in the past. Use it for USB devices, and leave the lights of memory and motherboard to the maker's own tool"
+notes = "Andalus no longer gives it access to the memory and motherboard bus (SMBus). USB keyboards, mice and strips work without it. Do not switch on its network server."
 
 [[app]]
 id = "controllers"
@@ -1438,8 +1443,8 @@ recommended = false
 installed_on_reference = false
 conflicts = []
 license = "Apache-2.0"
-notes = "docker group = root-equivalent. Podman is the rootless alternative."
-setup = [{ type = "service", unit = "docker.socket", state = "enabled" }, { type = "group_add", group = "docker" }]
+notes = "Run it with sudo. Andalus does not add you to the docker group, because every program of a member can become root without a password. Podman works without root."
+setup = [{ type = "service", unit = "docker.socket", state = "enabled" }]
 
 [[app]]
 id = "podman"
@@ -1653,8 +1658,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "ufw-extras adds app profiles. Rules open only the KDE Connect ports; LocalSend adds 53317 in its own post-install."
-setup = [{ type = "service", unit = "ufw.service", state = "enabled" }, { type = "ufw_allow", ports = "1714:1764", proto = "udp", from = "lan" }, { type = "ufw_allow", ports = "1714:1764", proto = "tcp", from = "lan" }, { type = "ufw_enable" }]
+notes = "Installs the firewall and its settings page. The tweak \"Firewall on, LAN sharing allowed\" switches it on, after checking that nobody is cut off."
 
 [[app]]
 id = "flatpak-tools"
@@ -2557,9 +2561,9 @@ apps = ["brave", "telegram", "whatsapp-web", "onlyoffice", "papers", "pdfarrange
 [[preset]]
 id = "gamer"
 name = "Gamer"
-description = "Essentials + every launcher, Proton, overlays, GPU control and streaming."
+description = "Essentials + every launcher, Proton, overlays and streaming."
 extends = "essentials"
-apps = ["cachyos-gaming", "steam", "heroic", "lutris", "faugus", "bottles", "protonplus", "proton-cachyos", "gamemode", "mangohud", "goverlay", "gamescope", "wine-staging", "protontricks", "lact", "controllers", "discord", "obs-studio", "gpu-screen-recorder", "losslesscut", "retroarch"]
+apps = ["cachyos-gaming", "steam", "heroic", "lutris", "faugus", "bottles", "protonplus", "proton-cachyos", "mangohud", "goverlay", "gamescope", "wine-staging", "protontricks", "controllers", "discord", "obs-studio", "gpu-screen-recorder", "losslesscut", "retroarch"]
 
 [[preset]]
 id = "creator"

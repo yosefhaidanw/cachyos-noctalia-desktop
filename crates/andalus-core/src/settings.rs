@@ -315,6 +315,52 @@ pub fn kread_opt(file: &str, group: &str, key: &str) -> Option<String> {
     kread(file, group, key, Some("\u{1}unset")).filter(|v| v != "\u{1}unset")
 }
 
+/// KDE's keyboard layouts: (list, variants, whether KDE's own list is in use). Without one, the
+/// system's layout (localectl) is what the person types on.
+pub fn keyboard_now() -> (String, String, bool) {
+    let get = |k: &str| kread_opt("kxkbrc", "Layout", k).unwrap_or_default();
+    let list = get("LayoutList");
+    if !list.trim_matches(',').is_empty() {
+        return (list, get("VariantList"), get("Use") == "true");
+    }
+    let x11 = std::fs::read_to_string("/etc/X11/xorg.conf.d/00-keyboard.conf").unwrap_or_default();
+    let (l, v) = x11_layout(&x11);
+    (if l.is_empty() { "us".into() } else { l }, v, false)
+}
+
+/// XkbLayout and XkbVariant of localectl's file.
+fn x11_layout(text: &str) -> (String, String) {
+    let get = |k: &str| text.lines().filter(|l| !l.trim_start().starts_with('#')).find_map(|l| l.split_once(&format!("\"{k}\"")).and_then(|(_, v)| v.split('"').nth(1))).unwrap_or("").to_string();
+    (get("XkbLayout"), get("XkbVariant"))
+}
+
+/// The list and variants with `add` at the end; None: it is there already, or the list is full
+/// (XKB knows four at a time).
+pub fn layouts_with(list: &str, variants: &str, add: &str) -> Option<(String, String)> {
+    let l: Vec<&str> = list.split(',').map(str::trim).filter(|x| !x.is_empty()).collect();
+    if l.contains(&add) || l.len() >= 4 {
+        return None;
+    }
+    let mut v: Vec<&str> = variants.split(',').map(str::trim).collect();
+    // one variant per layout, in the same order
+    v.resize(l.len(), "");
+    let any = v.iter().any(|x| !x.is_empty());
+    let mut l = l;
+    l.push(add);
+    v.push("");
+    Some((l.join(","), if any { v.join(",") } else { String::new() }))
+}
+
+/// The same for a key in nested groups.
+pub fn kread_groups(file: &str, groups: &[String], key: &str) -> Option<String> {
+    let mut a = vec!["--file", file];
+    for g in groups {
+        a.extend(["--group", g]);
+    }
+    a.extend(["--key", key, "--default", "\u{1}unset"]);
+    crate::kconfig::kreadconfig6(&a).map(|v| v.trim_end_matches('\n').to_string()).filter(|v| v != "\u{1}unset")
+}
+
 pub fn kwrite(file: &str, group: &str, key: &str, value: Option<&str>) -> Result<()> {
     let mut a = vec!["--file", file, "--group", group, "--key", key];
     match value {
@@ -523,6 +569,15 @@ fn run(prog: &str, args: &[&str]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_layout_is_added_and_none_is_lost() {
+        assert_eq!(layouts_with("de", "", "ara"), Some(("de,ara".into(), String::new())));
+        assert_eq!(layouts_with("us,fr", "intl,", "ara"), Some(("us,fr,ara".into(), "intl,,".into())));
+        assert_eq!(layouts_with("us,ara", "", "ara"), None);
+        assert_eq!(layouts_with("us,de,fr,ru", "", "ara"), None, "full");
+        assert_eq!(x11_layout("Section\n  Option \"XkbLayout\" \"de\"\n Option \"XkbVariant\" \"nodeadkeys\"\n"), ("de".into(), "nodeadkeys".into()));
+    }
+
     #[test]
     fn konsole_first_start_profile_is_stock() {
         assert!(super::konsole_profile_text_is_stock("[General]\nName=Profile 1\nParent=FALLBACK/\n"));

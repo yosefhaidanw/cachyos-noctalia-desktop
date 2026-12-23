@@ -60,8 +60,8 @@ case "${1:-check}" in
         ;;
     unblock)
         need_root
-        have rfkill && run rfkill unblock wlan
-        have nmcli && unit_active NetworkManager.service && run nmcli radio wifi on
+        if have rfkill; then run rfkill unblock wlan || { say fail wifi_blocked; exit 1; }; fi
+        if have nmcli && unit_active NetworkManager.service; then run nmcli radio wifi on || { say fail wifi_radio_off; exit 1; }; fi
         read -r soft hard < <(rfkill_state wlan)
         if [ "$soft" = 1 ]; then say fail wifi_blocked; exit 1; fi
         [ "$hard" = 1 ] && { say fail wifi_hard_blocked; exit 1; }
@@ -81,19 +81,26 @@ case "${1:-check}" in
             run modprobe -r "$x" || { say fail wifi_unload_failed "$x"; for y in $(echo "$order" | tac); do modprobe "$y" 2>/dev/null; done; exit 1; }
         done
         sleep 1
-        # load in reverse: the driver first, then what used it
+        # load in reverse: the driver first, then what used it. Whatever fails, go on to the end:
+        # the network must come back as far as it can
+        bad=0
         for x in $(echo "$order" | tac); do
-            run modprobe "$x"
+            run modprobe "$x" || bad=1
         done
         sleep 3
-        have rfkill && run rfkill unblock wlan
+        if have rfkill; then run rfkill unblock wlan || bad=1; fi
+        if [ "$m" != NetworkManager ] && unit_active iwd.service; then run systemctl restart iwd.service || bad=1; fi
         case $m in
-            NetworkManager) run systemctl restart NetworkManager.service; sleep 3; have nmcli && run nmcli radio wifi on ;;
-            iwd) run systemctl restart iwd.service ;;
-            systemd-networkd) unit_active iwd.service && run systemctl restart iwd.service; run systemctl restart systemd-networkd.service ;;
-            dhcpcd) unit_active iwd.service && run systemctl restart iwd.service; for u in $(dhcpcd_units); do run systemctl restart "$u"; done ;;
+            NetworkManager)
+                run systemctl restart NetworkManager.service || bad=1
+                sleep 3
+                if have nmcli; then run nmcli radio wifi on || bad=1; fi
+                ;;
+            systemd-networkd) run systemctl restart systemd-networkd.service || bad=1 ;;
+            dhcpcd) for u in $(dhcpcd_units); do run systemctl restart "$u" || bad=1; done ;;
         esac
         sleep 2
+        [ $bad = 0 ] || { say fail wifi_reload_failed; exit 1; }
         if [ -n "$(ifaces)" ]; then say done wifi_reloaded "$mod"; else say fail wifi_no_card; exit 1; fi
         ;;
     *) exit 2 ;;

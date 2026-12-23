@@ -2402,7 +2402,8 @@ recommended = false
 installed_on_reference = false
 license = "MPL-2.0"
 tags = ["asus"]
-notes = "Only for ASUS ROG/TUF laptops; needs the asusd service."
+caution = "it sets the laptop's fans. A fan curve that is too slow can overheat it, and changing the power profile can switch your curve off again"
+notes = "Only for ASUS ROG/TUF laptops; needs the asusd service. Do not use another fan tool next to it. After changing the power mode, look whether your fan curve is still on."
 
 [[app]]
 id = "gnome-firmware"

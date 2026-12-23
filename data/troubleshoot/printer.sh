@@ -37,14 +37,18 @@ case "${1:-check}" in
         ;;
     start)
         need_root
-        run systemctl enable --now "$(cups_unit)"
-        systemctl cat avahi-daemon.service >/dev/null 2>&1 && run systemctl enable --now avahi-daemon.service
+        run systemctl enable --now "$(cups_unit)" || { say fail print_start_failed; exit 1; }
         sleep 1
+        unit_active cups.service || unit_active cups.socket || { say fail print_start_failed; exit 1; }
+        # printers on the network need Avahi; one on a cable does not
+        if systemctl cat avahi-daemon.service >/dev/null 2>&1; then
+            run systemctl enable --now avahi-daemon.service || say warn print_avahi_off
+        fi
         say done print_started
         ;;
     cancel-jobs)
         need_root
-        run cancel -a
+        run cancel -a || { say fail print_cancel_failed; exit 1; }
         say done print_cancelled
         ;;
     *) exit 2 ;;

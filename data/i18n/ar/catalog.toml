@@ -99,7 +99,7 @@ description = "من CachyOS جديد إلى حاسوب أندلس المرجعي
 
 [profile.gamer]
 name = "اللاعب"
-description = "الأساسيات مع كل مشغّلات الألعاب وProton والطبقات المرئية والتحكم في بطاقة الرسوميات؛ التعريفات وNTSync وتخطيط MangoHud وGameMode ووضع الأداء."
+description = "الأساسيات مع كل مشغّلات الألعاب وProton والطبقات المرئية؛ التعريفات وNTSync وتخطيط MangoHud ووضع الأداء."
 
 [profile.minimal]
 name = "الحد الأدنى"

@@ -177,6 +177,10 @@ impl App {
     pub fn description_in(&self, l: Lang) -> &str {
         field(l, "app", &self.id, "description", &self.description)
     }
+    /// What can go wrong with it ("" = nothing special).
+    pub fn caution_in(&self, l: Lang) -> &str {
+        field(l, "app", &self.id, "caution", &self.caution)
+    }
     pub fn notes_in(&self, l: Lang) -> &str {
         field(l, "app", &self.id, "notes", &self.notes)
     }
@@ -481,7 +485,7 @@ mod tests {
     fn fields(kind: &str) -> &'static [&'static str] {
         match kind {
             "category" => &["name", "description"],
-            "app" => &["name", "description", "notes"],
+            "app" => &["name", "description", "notes", "caution"],
             "tweak" => &["name", "description", "notes"],
             "preset" | "profile" | "look_section" | "look_choice" | "look_preset" => &["name", "description"],
             "role" | "distro" => &["name"],
@@ -508,6 +512,7 @@ mod tests {
         for a in &cat.apps {
             put(format!("app.{}.description", a.id), &a.description);
             put(format!("app.{}.notes", a.id), &a.notes);
+            put(format!("app.{}.caution", a.id), &a.caution);
         }
         for p in &cat.presets {
             put(format!("preset.{}.name", p.id), &p.name);

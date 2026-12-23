@@ -147,6 +147,8 @@ pub struct Now {
     pub peak: Vec<Option<f64>>,
     /// per input: how warm it has been for a while now
     pub heat: Vec<Heat>,
+    /// a processor whose values have not moved at all for [`FROZEN`]: its sensor may have stopped
+    pub frozen: bool,
 }
 
 /// Whether a device must not be read at all.
@@ -303,6 +305,35 @@ fn pci_name(dev: &Path) -> String {
         return String::new();
     }
     fs::read("/usr/share/hwdata/pci.ids").ok().and_then(|b| pci_lookup(&String::from_utf8_lossy(&b), &vendor, &device)).unwrap_or_default()
+}
+
+/// The graphics cards, as the kernel lists them. Nothing here asks a card: `class`, `vendor` and
+/// `device` are kept by the kernel (lspci reads each card's configuration, which wakes a sleeping one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Card {
+    /// "Advanced Micro Devices, Inc. [AMD/ATI] Navi 48 [Radeon RX 9070 XT]", else "1002:7550"
+    pub name: String,
+    /// "1002"
+    pub vendor: String,
+    pub asleep: bool,
+}
+
+pub fn graphics_cards() -> Vec<Card> {
+    graphics_cards_in(Path::new("/sys/bus/pci/devices"))
+}
+
+fn graphics_cards_in(root: &Path) -> Vec<Card> {
+    let mut dirs: Vec<PathBuf> = fs::read_dir(root).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    dirs.sort();
+    dirs.iter()
+        // display controllers: VGA (00), 3D (02) and other (80), as lspci names them
+        .filter(|d| read(&d.join("class")).is_some_and(|c| ["0x0300", "0x0302", "0x0380"].iter().any(|p| c.starts_with(p))))
+        .map(|d| {
+            let id = |f: &str| read(&d.join(f)).map(|v| v.trim_start_matches("0x").to_lowercase()).unwrap_or_default();
+            let (vendor, n) = (id("vendor"), pci_name(d));
+            Card { name: if n.is_empty() { format!("{vendor}:{}", id("device")) } else { n }, asleep: asleep_at(d), vendor }
+        })
+        .collect()
 }
 
 fn pci_lookup(ids: &str, vendor: &str, device: &str) -> Option<String> {
@@ -535,13 +566,19 @@ struct Slot {
     last: Option<Instant>,
     /// per input: since when it is at least warm / hot
     since: Vec<[Option<Instant>; 2]>,
+    /// since when every value has been exactly the same
+    same: Option<Instant>,
 }
+
+/// A processor's sensors always move a little (at least one of its cores, by at least a degree);
+/// the same values for this long, while being read all the time, mean a sensor that stopped.
+const FROZEN: Duration = Duration::from_secs(600);
 
 impl Slot {
     fn new(id: u64, d: Arc<Device>, found: bool) -> Slot {
         let n = d.inputs.len();
-        let now = Now { device: d, state: State::Waiting, values: vec![None; n], peak: vec![None; n], heat: vec![Heat::Normal; n] };
-        Slot { id, now, found, asked: Some(Instant::now()), last: None, since: vec![[None; 2]; n] }
+        let now = Now { device: d, state: State::Waiting, values: vec![None; n], peak: vec![None; n], heat: vec![Heat::Normal; n], frozen: false };
+        Slot { id, now, found, asked: Some(Instant::now()), last: None, since: vec![[None; 2]; n], same: None }
     }
     fn stuck(&self) -> bool {
         self.asked.is_some_and(|t| t.elapsed() > STUCK)
@@ -566,6 +603,9 @@ impl Slot {
             let lasted = |t: Option<Instant>| t.is_some_and(|t| began.duration_since(t) >= LASTS);
             *h = if lasted(s[1]) { Heat::Hot } else if lasted(s[0]) { Heat::Warm } else { Heat::Normal };
         }
+        let same = !gap && state == State::Ok && values == self.now.values && values.iter().any(Option::is_some);
+        self.same = if same { self.same.or(Some(began)) } else { None };
+        self.now.frozen = self.now.device.group == Group::Cpu && self.same.is_some_and(|t| began.duration_since(t) >= FROZEN);
         self.now.values = values;
     }
 }
@@ -814,6 +854,10 @@ pub enum Overall {
     Normal,
     /// the processor gives no value
     NoCpu,
+    /// the processor's values have stood still for too long to be believed
+    Frozen,
+    /// this device was asked and does not answer (a graphics card)
+    Silent(usize),
     /// values, but nothing to compare them with
     NoLimits,
 }
@@ -830,9 +874,19 @@ pub fn overall(all: &[Now]) -> Overall {
     if all.iter().any(|n| n.device.inputs.iter().zip(&n.values).any(|(i, v)| v.is_some_and(|v| heat(i, v) > Heat::Normal))) {
         return Overall::Rising;
     }
-    let mut cpus = all.iter().filter(|n| n.device.group == Group::Cpu).peekable();
-    if cpus.peek().is_some() {
-        return if cpus.any(|n| judged(n) > 0) { Overall::Normal } else { Overall::NoCpu };
+    let cpus: Vec<&Now> = all.iter().filter(|n| n.device.group == Group::Cpu).collect();
+    if !cpus.is_empty() && !cpus.iter().any(|n| judged(n) > 0) {
+        return Overall::NoCpu;
+    }
+    // "normal" is only said about values that are alive
+    if cpus.iter().any(|n| n.frozen) {
+        return Overall::Frozen;
+    }
+    if let Some(d) = all.iter().position(|n| n.device.group == Group::Gpu && n.state == State::Stuck) {
+        return Overall::Silent(d);
+    }
+    if !cpus.is_empty() {
+        return Overall::Normal;
     }
     if all.iter().any(|n| judged(n) > 0) { Overall::Normal } else { Overall::NoLimits }
 }
@@ -1099,6 +1153,47 @@ mod tests {
         let mut cpu = cpu;
         cpu.put(State::Ok, vec![Some(50.0)], Instant::now(), false);
         assert_eq!(overall(&[cpu.now.clone(), board.now.clone()]), Overall::Normal);
+        // a graphics card that does not answer: not "all is well"
+        let mut gpu = slot(&[("gpu", Some(100.0))], Group::Gpu);
+        gpu.now.state = State::Stuck;
+        assert_eq!(overall(&[cpu.now.clone(), gpu.now.clone()]), Overall::Silent(1));
+        gpu.now.state = State::Asleep;
+        assert_eq!(overall(&[cpu.now.clone(), gpu.now]), Overall::Normal, "asleep is fine");
+    }
+
+    #[test]
+    fn a_frozen_processor_sensor_is_not_normal() {
+        let t = Instant::now();
+        let mut cpu = slot(&[("cpu", Some(95.0)), ("ccd", Some(95.0))], Group::Cpu);
+        let mut at = |s: u64, v: f64, gap: bool| {
+            cpu.put(State::Ok, vec![Some(50.0), Some(v)], t + Duration::from_secs(s), gap);
+            overall(&[cpu.now.clone()])
+        };
+        at(0, 48.0, false);
+        assert_eq!(at(2, 48.0, false), Overall::Normal);
+        assert_eq!(at(300, 48.0, false), Overall::Normal);
+        assert_eq!(at(700, 48.0, false), Overall::Frozen);
+        assert_eq!(at(702, 48.1, false), Overall::Normal, "one value moved: alive");
+        at(704, 48.1, false);
+        assert_eq!(at(2000, 48.1, true), Overall::Normal, "nobody looked in between: nothing is known");
+        // the other parts may stand still (a board's sensor at 30 °C all day)
+        let mut board = slot(&[("sensor", Some(90.0))], Group::Board);
+        for s in [0, 2, 700] {
+            board.put(State::Ok, vec![Some(30.0)], t + Duration::from_secs(s), false);
+        }
+        assert_eq!(overall(&[board.now]), Overall::Normal);
+    }
+
+    #[test]
+    fn graphics_cards_are_listed_without_asking_them() {
+        let root = tree("cards", &[
+            ("0000:03:00.0", &[("class", "0x030000"), ("vendor", "0xffff"), ("device", "0xeeee"), ("power/runtime_status", "suspended")]),
+            ("0000:04:00.0", &[("class", "0x040300"), ("vendor", "0x1002"), ("device", "0xab40")]),
+            ("0000:65:00.0", &[("class", "0x038000"), ("vendor", "0xffff"), ("device", "0xdddd")]),
+        ]);
+        let v = graphics_cards_in(&root);
+        assert_eq!(v.iter().map(|c| (c.name.as_str(), c.asleep)).collect::<Vec<_>>(), [("ffff:eeee", true), ("ffff:dddd", false)]);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

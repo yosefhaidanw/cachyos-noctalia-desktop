@@ -11,15 +11,15 @@
 //!   step ([`late_job`]) after those are set up, and only when the replacement is really there;
 //!   otherwise they stay, with a note.
 //!
-//! Every change records the state before it in `~/.local/state/andalus/journal.jsonl`. Root changes
-//! report it through [`Event::Before`]. `undo` reads the journal back.
+//! Every change records the state before it and the state it left ([`crate::journal`]). Root changes
+//! report the first through [`Event::Before`], after the helper has noted it itself. `undo` reads
+//! both back, and leaves alone what was changed since.
 use crate::catalog::Catalog;
 use crate::job::{lan_cidr, Event, Job, RootOp, HELPER_PATH};
 use crate::plan::Plan;
 use crate::state;
 use crate::tweaks::{Action, Tweak, UnitState};
 use crate::{data, Result};
-use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -234,40 +234,8 @@ pub fn late_job(w: &Work, installed: impl Fn(&LateRemoval) -> bool) -> (Option<J
     (Some(Job { run: w.run.clone(), ops }), notes)
 }
 
-/// Journal line (`~/.local/state/andalus/journal.jsonl`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Entry {
-    pub run: String,
-    pub time: u64,
-    /// service | user_service | file | user_file | power_profile | ufw | ufw_state | kconfig |
-    /// default_app | group | packages | removed | drivers | task | gsettings | keyfile | theme |
-    /// plymouth
-    pub kind: String,
-    pub key: String,
-    /// the state before (None = did not exist / unset)
-    pub before: Option<String>,
-}
-
-fn journal(e: &Entry) {
-    let d = state::dir();
-    let _ = std::fs::create_dir_all(&d);
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(d.join("journal.jsonl")) {
-        // one write (O_APPEND keeps it whole): a background task writes alongside the main steps
-        let _ = f.write_all(format!("{}\n", serde_json::to_string(e).unwrap_or_default()).as_bytes());
-    }
-}
-
-fn now() -> u64 {
-    new_run_id().parse().unwrap_or(0)
-}
-
-pub fn read_journal() -> Vec<Entry> {
-    std::fs::read_to_string(state::dir().join("journal.jsonl"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .collect()
-}
+pub use crate::journal::{read as read_journal, Entry};
+use crate::journal::{self, Standing};
 
 /// How the helper is started: the installed copy through pkexec.
 pub fn helper_available() -> bool {
@@ -296,42 +264,16 @@ pub fn run_root(job: &Job, mut on: impl FnMut(&Event)) -> Result<(usize, usize)>
     let mut finished = false;
     for line in BufReader::new(child.stdout.take().ok_or("no stdout")?).lines().map_while(std::result::Result::ok) {
         let Ok(ev) = serde_json::from_str::<Event>(&line) else { continue };
-        match &ev {
-            Event::Before { index, kind, key, value } => {
-                let _ = index;
-                journal(&Entry { run: job.run.clone(), time: now(), kind: kind.clone(), key: key.clone(), before: value.clone() });
-            }
-            Event::Done { index, ok: true, skipped: false, .. } => {
-                // firewall rules and groups have no "before" from the helper: record what was added
-                match &job.ops[*index] {
-                    RootOp::UfwAllow { ports, proto, from, .. } => {
-                        journal(&Entry { run: job.run.clone(), time: now(), kind: "ufw".into(), key: format!("{ports}|{proto}|{from}"), before: None })
-                    }
-                    RootOp::Install { packages } => {
-                        journal(&Entry { run: job.run.clone(), time: now(), kind: "packages".into(), key: packages.join(" "), before: None })
-                    }
-                    RootOp::GroupAdd { group } => journal(&Entry { run: job.run.clone(), time: now(), kind: "group".into(), key: group.clone(), before: None }),
-                    // removals cannot be undone by Andalus: recorded so History and Undo can say what to reinstall
-                    RootOp::Remove { packages } => {
-                        journal(&Entry { run: job.run.clone(), time: now(), kind: "removed".into(), key: packages.join(" "), before: None })
-                    }
-                    // the driver profiles installed now (chwd's own record; read as the user)
-                    RootOp::Drivers => {
-                        let p = crate::tweaks::chwd_installed().unwrap_or_default();
-                        journal(&Entry { run: job.run.clone(), time: now(), kind: "drivers".into(), key: p.join(" "), before: None })
-                    }
-                    _ => {}
-                }
-            }
-            Event::Finished { ok: o, failed: f, .. } => {
-                ok = *o;
-                failed = *f;
-                finished = true;
-            }
-            _ => {}
+        // the helper has noted it already ([`journal::ROOT_DIR`]): a failure here loses nothing
+        if let Some(e) = journal::entry_of(job, &ev) {
+            let _ = journal::add(&e);
+        }
+        if let Event::Finished { ok: o, failed: f, .. } = &ev {
+            (ok, failed, finished) = (*o, *f, true);
         }
         on(&ev);
     }
+    journal::touched();
     let st = child.wait().map_err(|e| e.to_string())?;
     if !finished {
         return Err(match st.code() {
@@ -383,7 +325,7 @@ pub fn capture_before(run: &str, steps: &[UserStep]) {
         match &s.action {
             Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => {
                 let groups = group.list();
-                m.entry(("kconfig".to_string(), format!("{file}|{}|{key}", groups.join("/")))).or_insert_with(|| settings_kread(file, &groups, key));
+                m.entry(("kconfig".to_string(), format!("{file}|{}|{key}", groups.join("/")))).or_insert_with(|| crate::settings::kread_groups(file, &groups, key));
             }
             Action::Gsettings { schema, key, .. } => {
                 m.entry(("gsettings".to_string(), format!("{schema}|{key}"))).or_insert_with(|| st::gsettings_get(schema, key));
@@ -416,12 +358,25 @@ fn pre_run(run: &str, kind: &str, key: &str, live: Option<String>) -> Option<Str
 }
 
 /// A theme's journal value: a cursor records its size too ("name|size"), undo puts both back.
-fn theme_before(kind: &str, old: Option<String>) -> Option<String> {
+pub(crate) fn theme_before(kind: &str, old: Option<String>) -> Option<String> {
     if kind == "cursor" { old.map(|n| format!("{n}|{}", crate::settings::cursor_size_now().unwrap_or(24))) } else { old }
 }
 
-/// Apply one user-side action, journalling what it replaces.
+/// Apply one user-side action, journalling what it replaces and what it left.
 pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
+    journal::touched();
+    let r = user_step(run, s);
+    journal::note_written(run, &journal::touched());
+    r
+}
+
+/// After the last user step of a run ([`notify_after`] included): what the run left, now that the
+/// session has settled. Undo compares with it.
+pub fn settle(run: &str) {
+    journal::settle(run);
+}
+
+fn user_step(run: &str, s: &UserStep) -> Result<()> {
     match &s.action {
         Action::Kconfig { file, group, key, value } => {
             let groups = group.list();
@@ -437,14 +392,28 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             };
             let jkey = format!("{file}|{}|{key}", groups.join("/"));
             let before = pre_run(run, "kconfig", &jkey, before);
-            journal(&Entry { run: run.into(), time: now(), kind: "kconfig".into(), key: jkey, before });
+            journal::add(&Entry::new(run, "kconfig", jkey, before))?;
             let mut w = a.clone();
             w.push(value.clone());
             status_ok("kwriteconfig6", &w)
         }
+        Action::KeyboardLayout { add } => {
+            let (list, variants, _) = crate::settings::keyboard_now();
+            let (list, variants) = crate::settings::layouts_with(&list, &variants, add).unwrap_or((list, variants));
+            for (key, value) in [("LayoutList", list), ("VariantList", variants), ("Use", "true".to_string())] {
+                if crate::settings::kread_opt("kxkbrc", "Layout", key).unwrap_or_default() != value {
+                    let k = Action::Kconfig { file: "kxkbrc".into(), group: crate::tweaks::OneOrMany::One("Layout".into()), key: key.into(), value };
+                    user_step(run, &UserStep { tweak: s.tweak.clone(), action: k, notify: vec![] })?;
+                }
+            }
+            Ok(())
+        }
         Action::Service { unit, state, user: true } => {
-            let before = Command::new("systemctl").args(["--user", "is-enabled", unit]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-            journal(&Entry { run: run.into(), time: now(), kind: "user_service".into(), key: unit.clone(), before: Some(before) });
+            let now = crate::tweaks::UnitNow::read(unit, true).ok_or("systemctl --user does not answer")?;
+            journal::add(&Entry { active: Some(now.running()), ..Entry::new(run, "user_service", unit.clone(), Some(now.enabled.clone())) })?;
+            if now.active == "failed" {
+                let _ = status_ok("systemctl", &["--user".into(), "reset-failed".into(), unit.clone()]);
+            }
             let verb = match state {
                 UnitState::Enabled => "enable",
                 UnitState::Disabled => "disable",
@@ -453,26 +422,12 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             status_ok("systemctl", &["--user".into(), verb.into(), "--now".into(), unit.clone()])
         }
         Action::File { path, source, .. } => {
-            let target = data::expand(path);
             let bytes = std::fs::read(crate::tweaks::source_path(source)).map_err(|e| format!("{source}: {e}"))?;
-            let existed = target.exists();
-            let bk = state::dir().join("backups").join(run).join(path.trim_start_matches("~/"));
-            // a second write in the same run keeps the first backup: that one is the original
-            if existed && !bk.exists() {
-                if let Some(d) = bk.parent() {
-                    std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-                }
-                std::fs::copy(&target, &bk).map_err(|e| e.to_string())?;
-            }
-            journal(&Entry { run: run.into(), time: now(), kind: "user_file".into(), key: path.clone(), before: existed.then(|| run.to_string()) });
-            if let Some(d) = target.parent() {
-                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-            }
-            std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))
+            write_user_file(run, path, &bytes)
         }
         Action::DefaultApp { desktop, mime } => {
             let before = crate::tweaks::xdg_mime_query(mime).filter(|v| !v.is_empty());
-            journal(&Entry { run: run.into(), time: now(), kind: "default_app".into(), key: mime.clone(), before });
+            journal::add(&Entry::new(run, "default_app", mime.clone(), before))?;
             set_default_app(desktop, mime)
         }
         Action::RoleDefault { role, app, desktop, packages, flatpak } => {
@@ -488,7 +443,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
                 if before.as_deref() == Some(d.as_str()) {
                     continue;
                 }
-                journal(&Entry { run: run.into(), time: now(), kind: "default_app".into(), key: m.clone(), before });
+                journal::add(&Entry::new(run, "default_app", m.clone(), before))?;
                 if let Err(e) = set_default_app(d, m) {
                     errors.push(e);
                 }
@@ -501,7 +456,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             };
             for (key, value) in keys {
                 let k = Action::Kconfig { file: "kdeglobals".into(), group: crate::tweaks::OneOrMany::One("General".into()), key: key.into(), value };
-                if let Err(e) = run_user_step(run, &UserStep { tweak: s.tweak.clone(), action: k, notify: vec![] }) {
+                if let Err(e) = user_step(run, &UserStep { tweak: s.tweak.clone(), action: k, notify: vec![] }) {
                     errors.push(e);
                 }
             }
@@ -517,7 +472,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             }
             let p = data::dir().join("tasks").join(script);
             let body = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-            journal(&Entry { run: run.into(), time: now(), kind: "task".into(), key: script.clone(), before: None });
+            journal::add(&Entry::new(run, "task", script.clone(), None))?;
             // stdout goes through as before; stderr is passed on line by line and its last lines
             // kept for the error ("failed (exit status: 1)" alone says nothing)
             let mut child = Command::new("bash")
@@ -557,13 +512,13 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
         }
         Action::KconfigUnset { file, group, key } => {
             let groups = group.list();
-            let live = settings_kread(file, &groups, key);
+            let live = crate::settings::kread_groups(file, &groups, key);
             if live.is_none() {
                 return Ok(());
             }
             let jkey = format!("{file}|{}|{key}", groups.join("/"));
             let before = pre_run(run, "kconfig", &jkey, live);
-            journal(&Entry { run: run.into(), time: now(), kind: "kconfig".into(), key: jkey, before });
+            journal::add(&Entry::new(run, "kconfig", jkey, before))?;
             let mut a = kargs(file, &groups, key);
             a.push("--delete".into());
             status_ok("kwriteconfig6", &a)
@@ -571,7 +526,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
         Action::Gsettings { schema, key, value } => {
             let jkey = format!("{schema}|{key}");
             let before = pre_run(run, "gsettings", &jkey, crate::settings::gsettings_get(schema, key));
-            journal(&Entry { run: run.into(), time: now(), kind: "gsettings".into(), key: jkey, before });
+            journal::add(&Entry::new(run, "gsettings", jkey, before))?;
             crate::settings::gsettings_set(schema, key, value)
         }
         Action::Keyfile { path, section, key, value, sep, create } => {
@@ -581,7 +536,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound && !create => return Ok(()),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                     // a new file: undo removes it again
-                    journal(&Entry { run: run.into(), time: now(), kind: "user_file".into(), key: path.clone(), before: None });
+                    journal::add(&Entry::new(run, "user_file", path.clone(), None))?;
                     if let Some(d) = target.parent() {
                         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
                     }
@@ -591,8 +546,8 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             };
             let jkey = format!("{path}|{section}|{key}");
             let before = pre_run(run, "keyfile", &jkey, crate::settings::keyfile_get(&text, section, key));
-            journal(&Entry { run: run.into(), time: now(), kind: "keyfile".into(), key: jkey, before });
-            write_atomic(&target, &crate::settings::keyfile_set(&text, section, key, Some(value), sep))
+            journal::add(&Entry::new(run, "keyfile", jkey, before))?;
+            write_atomic(&target, crate::settings::keyfile_set(&text, section, key, Some(value), sep).as_bytes())
         }
         Action::Template { path, source, vars } => {
             let body = crate::settings::render_source(source, vars)?;
@@ -603,14 +558,8 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             if !target.exists() {
                 return Ok(());
             }
-            let bk = state::dir().join("backups").join(run).join(path.trim_start_matches("~/"));
-            if !bk.exists() {
-                if let Some(d) = bk.parent() {
-                    std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-                }
-                std::fs::copy(&target, &bk).map_err(|e| e.to_string())?;
-            }
-            journal(&Entry { run: run.into(), time: now(), kind: "user_file".into(), key: path.clone(), before: Some(run.to_string()) });
+            back_up(&target, &backup_path(run, path))?;
+            journal::add(&Entry::new(run, "user_file", path.clone(), Some(run.to_string())))?;
             std::fs::remove_file(&target).map_err(|e| format!("{}: {e}", target.display()))
         }
         Action::Font { role, family, size } => {
@@ -625,7 +574,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
                         continue;
                     }
                     let (f, sz) = st::font_target(now, family, *size, def_family, def_size, k.offset);
-                    journal(&Entry { run: run.into(), time: now_ts(), kind: "kconfig".into(), key: format!("kdeglobals|{}|{}", k.group, k.key), before });
+                    journal::add(&Entry::new(run, "kconfig", format!("kdeglobals|{}|{}", k.group, k.key), before))?;
                     if let Err(e) = st::kwrite("kdeglobals", k.group, k.key, Some(&st::qt_font_string(&f, sz, k.weight))) {
                         errors.push(e);
                     }
@@ -637,7 +586,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
                 let now = before.as_deref().and_then(st::gtk_font);
                 if !st::font_ok(now.clone(), family, *size, 0) {
                     let (f, sz) = st::font_target(now, family, *size, def_family, def_size, 0);
-                    journal(&Entry { run: run.into(), time: now_ts(), kind: "gsettings".into(), key: format!("{schema}|{gkey}"), before });
+                    journal::add(&Entry::new(run, "gsettings", format!("{schema}|{gkey}"), before))?;
                     if let Err(e) = st::gsettings_set(schema, gkey, &st::gtk_font_string(&f, sz)) {
                         errors.push(e);
                     }
@@ -650,7 +599,7 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
             let (f, g, k, _) = st::theme_kind(kind).ok_or_else(|| format!("unknown theme kind {kind}"))?;
             let old = st::kread_opt(f, g, k);
             let before = pre_run(run, "theme", kind, theme_before(kind, old.clone()));
-            journal(&Entry { run: run.into(), time: now(), kind: "theme".into(), key: kind.clone(), before });
+            journal::add(&Entry::new(run, "theme", kind.clone(), before))?;
             let name = if name.is_empty() { old.unwrap_or_else(|| "breeze_cursors".into()) } else { name.clone() };
             st::apply_theme(kind, Some(&name), (*size > 0).then_some(*size))
         }
@@ -658,41 +607,63 @@ pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
     }
 }
 
-fn now_ts() -> u64 {
-    now()
+/// Write a file in one move, so that a crash leaves the old one or the new one and never half of
+/// it. Its permissions stay; a symbolic link (dotfiles kept elsewhere) stays one.
+fn write_atomic(target: &Path, body: &[u8]) -> Result<()> {
+    let real = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+    let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    let name = real.file_name().ok_or("not a file")?.to_string_lossy().to_string();
+    let tmp = real.with_file_name(format!(".{name}.andalus-{}", std::process::id()));
+    let put = || -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(body)?;
+        if let Ok(m) = std::fs::metadata(&real) {
+            f.set_permissions(m.permissions())?;
+        }
+        f.sync_all()?;
+        std::fs::rename(&tmp, &real)
+    };
+    put().map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        err(&real, e)
+    })
 }
 
-/// kreadconfig6 of a key in nested groups (None: unset).
-fn settings_kread(file: &str, groups: &[String], key: &str) -> Option<String> {
-    let mut a = kargs(file, groups, key);
-    a.extend(["--default".into(), "\u{1}unset".into()]);
-    let ar: Vec<&str> = a.iter().map(String::as_str).collect();
-    crate::kconfig::kreadconfig6(&ar).map(|v| v.trim_end_matches('\n').to_string()).filter(|v| v != "\u{1}unset")
+/// Where run `run` keeps the copy of the user file `key` ("~/.config/x") from before it.
+pub fn backup_path(run: &str, key: &str) -> PathBuf {
+    // never an absolute rest: joining one would name the file itself
+    state::dir().join("backups").join(run).join(key.trim_start_matches("~/").trim_start_matches('/'))
 }
 
-fn write_atomic(target: &Path, body: &str) -> Result<()> {
-    let tmp = target.with_extension("andalus-new");
-    std::fs::write(&tmp, body).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, target).map_err(|e| format!("{}: {e}", target.display()))
+/// Copy `from` to `to`, whole or not at all; a copy that is there already stays (the first one of
+/// a run is the original).
+fn back_up(from: &Path, to: &Path) -> Result<()> {
+    if to.exists() {
+        return Ok(());
+    }
+    let part = to.with_file_name(format!(".{}.part", to.file_name().unwrap_or_default().to_string_lossy()));
+    let copy = || -> std::io::Result<()> {
+        if let Some(d) = to.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        std::fs::copy(from, &part)?;
+        std::fs::rename(&part, to)
+    };
+    copy().map_err(|e| format!("not changed, because {} could not be saved first: {e}", from.display()))
 }
 
 /// A whole user file (`~/…`), backed up first (once per run) and journalled as `user_file`.
 fn write_user_file(run: &str, path: &str, bytes: &[u8]) -> Result<()> {
     let target = data::expand(path);
     let existed = target.exists();
-    let bk = state::dir().join("backups").join(run).join(path.trim_start_matches("~/"));
-    // a second write in the same run keeps the first backup: that one is the original
-    if existed && !bk.exists() {
-        if let Some(d) = bk.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        }
-        std::fs::copy(&target, &bk).map_err(|e| e.to_string())?;
+    if existed {
+        back_up(&target, &backup_path(run, path))?;
     }
-    journal(&Entry { run: run.into(), time: now(), kind: "user_file".into(), key: path.to_string(), before: existed.then(|| run.to_string()) });
+    journal::add(&Entry::new(run, "user_file", path, existed.then(|| run.to_string())))?;
     if let Some(d) = target.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))
+    write_atomic(&target, bytes)
 }
 
 /// The session notifications the user steps of a run imply (their keys and files, plus the
@@ -741,7 +712,7 @@ pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
             "user_file" | "keyfile" => st::notify_for_path(e.key.split('|').next().unwrap_or("")),
             // the colours from before were not the wallpaper's: KDE Material You Colors (started by
             // the run) would put its own scheme back over them
-            "theme" if e.key == "colors" && e.before.as_deref() != Some("MaterialYouDark") => vec!["material-you-stop"],
+            "theme" if e.key == "colors" && !e.before.as_deref().is_some_and(|b| b.starts_with("MaterialYou")) => vec!["material-you-stop"],
             _ => vec![],
         };
         k.extend(v.into_iter().map(str::to_string));
@@ -778,8 +749,9 @@ pub fn install_webapp(run: &str, id: &str, name: &str, url: &str, icon: Option<&
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&p, body).map_err(|e| e.to_string())?;
-    journal(&Entry { run: run.into(), time: now(), kind: "user_file".into(), key: p.display().to_string(), before: None });
+    journal::add(&Entry::new(run, "user_file", p.display().to_string(), None))?;
+    write_atomic(&p, body.as_bytes())?;
+    journal::note_written(run, &journal::touched());
     Ok(p)
 }
 
@@ -834,27 +806,45 @@ pub fn undo_records() -> (std::collections::BTreeSet<String>, std::collections::
     (undos, undone)
 }
 
+/// A changed thing in a few words, for the undo notes.
+fn thing(e: &Entry) -> String {
+    match e.kind.as_str() {
+        "power_profile" => "power profile".into(),
+        "plymouth" => "boot splash".into(),
+        // "file|group|key": the key says most
+        "kconfig" | "keyfile" | "gsettings" => {
+            let f: Vec<&str> = e.key.split('|').collect();
+            format!("{} ({})", f.last().unwrap_or(&""), f.first().unwrap_or(&""))
+        }
+        _ => e.key.clone(),
+    }
+}
+
 pub fn plan_undo(run: &str) -> Undo {
     let entries = run_entries(read_journal(), run);
     let mut ops = vec![];
     let mut user = vec![];
     let mut not = vec![];
+    let left = journal::left(run);
     for e in entries.iter().rev() {
-        match e.kind.as_str() {
-            "service" => {
-                let b = e.before.clone().unwrap_or_default();
-                let state = if b.starts_with("masked") {
-                    UnitState::Masked
-                } else if matches!(b.as_str(), "enabled" | "static" | "alias") {
-                    UnitState::Enabled
-                } else {
-                    UnitState::Disabled
-                };
-                ops.push(RootOp::Service { unit: e.key.clone(), state });
+        match journal::standing(e, &left) {
+            // as before the run already (undone by hand, or by an undo that stopped half-way)
+            Standing::Back => continue,
+            // the person's own later choice, or a later run's: undoing this run must not take it away
+            Standing::Changed => {
+                not.push(match (e.kind.as_str(), &e.before) {
+                    ("user_file", Some(_)) => t!("undo_changed_file", "{} was changed since, so it stays as it is now (the copy from before: {})", &e.key, backup_path(run, &e.key).display().to_string()),
+                    _ => t!("undo_changed", "{} was changed since, so it stays as it is now", thing(e)),
+                });
+                continue;
             }
+            Standing::Ours | Standing::Unknown => {}
+        }
+        match e.kind.as_str() {
+            "service" => ops.push(RootOp::RestoreService { unit: e.key.clone(), before: e.before.clone().unwrap_or_default(), active: e.active }),
             "file" => ops.push(RootOp::RestoreFile { run: run.into(), path: e.key.clone(), existed: e.before.is_some() }),
             "power_profile" => {
-                if let Some(p) = &e.before {
+                if let Some(p) = e.before.as_ref().filter(|p| !p.is_empty()) {
                     ops.push(RootOp::PowerProfile { profile: p.clone() });
                 }
             }
@@ -879,7 +869,7 @@ pub fn plan_undo(run: &str) -> Undo {
             "group" => not.push(t!("undo_group", "group membership stays: {}", &e.key)),
             // the boot splash theme from before (the boot image is rebuilt again)
             "plymouth" => {
-                if let Some(t) = &e.before {
+                if let Some(t) = e.before.as_ref().filter(|t| !t.is_empty()) {
                     ops.push(RootOp::PlymouthTheme { theme: t.clone() });
                 }
             }
@@ -914,16 +904,31 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
             status_ok("kwriteconfig6", &a)
         }
         "user_service" => {
-            let b = e.before.clone().unwrap_or_default();
-            let verb = if b.starts_with("masked") { "mask" } else if b == "enabled" { "enable" } else { "disable" };
-            status_ok("systemctl", &["--user".into(), verb.into(), "--now".into(), e.key.clone()])
+            let now = crate::tweaks::UnitNow::read(&e.key, true).ok_or("systemctl --user does not answer")?;
+            for verb in journal::restore_unit(e.before.as_deref().unwrap_or(""), e.active, &now) {
+                status_ok("systemctl", &["--user".into(), verb.into(), e.key.clone()])?;
+            }
+            Ok(())
         }
         "user_file" => {
             let target = data::expand(&e.key);
+            // what is there now is kept aside too: an old run does not know who wrote it
+            if target.exists() {
+                back_up(&target, &backup_path(&format!("before-undo-{run}-{}", new_run_id()), &e.key))?;
+            }
             match &e.before {
                 Some(r) => {
-                    let bk = state::dir().join("backups").join(r).join(e.key.trim_start_matches("~/"));
-                    std::fs::copy(&bk, &target).map(|_| ()).map_err(|er| format!("{}: {er}", bk.display()))
+                    let bk = backup_path(r, &e.key);
+                    let bytes = std::fs::read(&bk).map_err(|er| format!("{}: {er}", bk.display()))?;
+                    let gone = !target.exists();
+                    if let Some(d) = target.parent() {
+                        std::fs::create_dir_all(d).map_err(|er| er.to_string())?;
+                    }
+                    write_atomic(&target, &bytes)?;
+                    if let (true, Ok(m)) = (gone, std::fs::metadata(&bk)) {
+                        let _ = std::fs::set_permissions(&target, m.permissions());
+                    }
+                    Ok(())
                 }
                 None => std::fs::remove_file(&target).or_else(|er| if er.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(er) }).map_err(|er| er.to_string()),
             }
@@ -935,7 +940,7 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
                 let cfg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| data::home().join(".config"));
                 let f = cfg.join("mimeapps.list");
                 match std::fs::read_to_string(&f) {
-                    Ok(t) => std::fs::write(&f, crate::roles::mimeapps_unset(&t, &e.key)).map_err(|er| format!("{}: {er}", f.display())),
+                    Ok(t) => write_atomic(&f, crate::roles::mimeapps_unset(&t, &e.key).as_bytes()),
                     Err(_) => Ok(()),
                 }
             }
@@ -958,7 +963,7 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
                 // the file is gone (an undo of its creation came first): nothing to put back
                 Err(_) => return Ok(()),
             };
-            write_atomic(&target, &crate::settings::keyfile_set(&text, f[1], f[2], e.before.as_deref(), " = "))
+            write_atomic(&target, crate::settings::keyfile_set(&text, f[1], f[2], e.before.as_deref(), " = ").as_bytes())
         }
         "theme" => {
             let kind = e.key.as_str();
@@ -992,7 +997,6 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
             Ok(())
         }
         k => {
-            let _ = run;
             Err(format!("cannot undo '{k}' here"))
         }
     }
@@ -1136,7 +1140,7 @@ value = "Darkly"
 
     #[test]
     fn undo_lists_each_change_once() {
-        let e = |run: &str, kind: &str, key: &str, before: &str| Entry { run: run.into(), time: 0, kind: kind.into(), key: key.into(), before: Some(before.into()) };
+        let e = |run: &str, kind: &str, key: &str, before: &str| Entry { run: run.into(), time: 0, kind: kind.into(), key: key.into(), before: Some(before.into()), active: None };
         let j = vec![e("1", "kconfig", "kdeglobals|KDE|widgetStyle", "Breeze"), e("1", "task", "noctalia.sh", ""), e("2", "kconfig", "x", "y"), e("1", "kconfig", "kdeglobals|KDE|widgetStyle", "Darkly"), e("1", "task", "noctalia.sh", "")];
         let v = run_entries(j, "1");
         assert_eq!(v.len(), 2);

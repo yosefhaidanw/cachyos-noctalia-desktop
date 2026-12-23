@@ -76,7 +76,8 @@ case "${1:-check}" in
         d=$(steam_dir)
         [ -n "$d" ] || exit 3
         for c in appcache/httpcache depotcache; do
-            [ -d "$d/$c" ] && run rm -rf "${d:?}/$c"
+            [ -d "$d/$c" ] || continue
+            run rm -rf "${d:?}/$c" || { say fail steam_cache_failed; exit 1; }
         done
         say done steam_cache_cleared
         ;;

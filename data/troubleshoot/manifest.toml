@@ -4,6 +4,7 @@
 # (read-only), and the actions below. `root` actions run through the root helper, which only
 # accepts a tool and an action listed here. `on_offer` actions show only when `check` offered
 # them. `destructive` actions ask first and list what goes. Messages: [msg] at the end.
+# Shared: lib.sh (helpers, and the checks before risky work), lib/grub-menu.sh (the GRUB menu).
 
 # ---------------------------------------------------------------- groups
 
@@ -107,7 +108,7 @@ icon = "studio-network-wired-symbolic"
 name = { en = "No internet", ar = "لا يوجد إنترنت" }
 desc = { en = "Checks the connection, router and names", ar = "يفحص الاتصال والموجّه وأسماء المواقع" }
 action = [
-  { id = "restart", root = true, name = { en = "Restart the network", ar = "إعادة تشغيل الشبكة" }, desc = { en = "Restarts the network manager and clears the name cache", ar = "يعيد تشغيل مدير الشبكة ويمسح ذاكرة الأسماء" } },
+  { id = "restart", root = true, name = { en = "Restart the network", ar = "إعادة تشغيل الشبكة" }, desc = { en = "Restarts the network manager and clears the name cache", ar = "يعيد تشغيل مدير الشبكة ويمسح ذاكرة الأسماء" }, confirm = { en = "The connection drops for a few seconds; downloads and calls are cut off. Do not do this over a remote connection (SSH, remote desktop): it may not come back.", ar = "ينقطع الاتصال بضع ثوانٍ، وتتوقف التنزيلات والمكالمات. لا تفعل هذا عبر اتصال عن بُعد (SSH أو سطح مكتب بعيد)، فقد لا يعود الاتصال." } },
   { id = "flush-dns", root = true, on_offer = true, name = { en = "Clear name cache", ar = "مسح ذاكرة الأسماء" }, desc = { en = "Forgets cached website addresses (DNS)", ar = "ينسى عناوين المواقع المخزّنة (DNS)" } },
 ]
 
@@ -119,7 +120,7 @@ name = { en = "Wi‑Fi not working", ar = "الواي فاي لا يعمل" }
 desc = { en = "Checks the card, its driver and radio", ar = "يفحص البطاقة وتعريفها والإشارة" }
 action = [
   { id = "unblock", root = true, on_offer = true, name = { en = "Switch Wi‑Fi on", ar = "تشغيل الواي فاي" }, desc = { en = "Lifts the software block on the radio", ar = "يرفع الحظر البرمجي عن الإشارة" } },
-  { id = "reload", root = true, on_offer = true, name = { en = "Reload the driver", ar = "إعادة تحميل التعريف" }, desc = { en = "Unloads and loads the Wi‑Fi driver, then reconnects", ar = "يفرّغ تعريف الواي فاي ويحمّله ثم يعيد الاتصال" } },
+  { id = "reload", root = true, on_offer = true, name = { en = "Reload the driver", ar = "إعادة تحميل التعريف" }, desc = { en = "Unloads and loads the Wi‑Fi driver, then reconnects", ar = "يفرّغ تعريف الواي فاي ويحمّله ثم يعيد الاتصال" }, confirm = { en = "Wi‑Fi goes off for a few seconds and connects again. If it stays off, restart the PC. Do not do this over a remote connection (SSH, remote desktop).", ar = "ينطفئ الواي فاي بضع ثوانٍ ثم يتصل من جديد. إن بقي مطفأ فأعد تشغيل الحاسوب. لا تفعل هذا عبر اتصال عن بُعد (SSH أو سطح مكتب بعيد)." } },
 ]
 
 # ---------------------------------------------------------------- bluetooth
@@ -133,7 +134,7 @@ desc = { en = "Checks the adapter, driver and service", ar = "يفحص المح�
 action = [
   { id = "power-on", on_offer = true, name = { en = "Switch on", ar = "تشغيل" }, desc = { en = "Powers the Bluetooth adapter on", ar = "يشغّل محوّل البلوتوث" } },
   { id = "restart", root = true, name = { en = "Restart Bluetooth", ar = "إعادة تشغيل البلوتوث" }, desc = { en = "Unblocks the radio and restarts the service", ar = "يرفع حظر الإشارة ويعيد تشغيل الخدمة" } },
-  { id = "reload", root = true, on_offer = true, name = { en = "Reload the driver", ar = "إعادة تحميل التعريف" }, desc = { en = "Unloads and loads the adapter's driver", ar = "يفرّغ تعريف المحوّل ويحمّله" } },
+  { id = "reload", root = true, on_offer = true, name = { en = "Reload the driver", ar = "إعادة تحميل التعريف" }, desc = { en = "Unloads and loads the adapter's driver", ar = "يفرّغ تعريف المحوّل ويحمّله" }, confirm = { en = "Bluetooth goes off for a few seconds: a Bluetooth keyboard, mouse or headset stops meanwhile. Have a wired keyboard or mouse at hand; if Bluetooth stays off, restart the PC.", ar = "ينطفئ البلوتوث بضع ثوانٍ، فتتوقف لوحة المفاتيح أو الفأرة أو السماعة المتصلة به. جهّز لوحة مفاتيح أو فأرة سلكية؛ وإن بقي مطفأ فأعد تشغيل الحاسوب." } },
 ]
 
 # ---------------------------------------------------------------- screens
@@ -227,7 +228,7 @@ name = { en = "File system health", ar = "سلامة نظام الملفات" }
 desc = { en = "Btrfs errors, space and scrub", ar = "أخطاء Btrfs والمساحة والفحص" }
 action = [
   { id = "scrub", root = true, on_offer = true, name = { en = "Check every block", ar = "فحص كل الكتل" }, desc = { en = "Runs a scrub in the background", ar = "يشغّل فحصًا كاملًا في الخلفية" } },
-  { id = "balance", root = true, on_offer = true, name = { en = "Free half-empty space", ar = "تحرير المساحة نصف الفارغة" }, desc = { en = "Packs half-empty data chunks together", ar = "يجمع كتل البيانات نصف الفارغة معًا" } },
+  { id = "balance", root = true, on_offer = true, name = { en = "Free half-empty space", ar = "تحرير المساحة نصف الفارغة" }, desc = { en = "Packs half-empty data chunks together", ar = "يجمع كتل البيانات نصف الفارغة معًا" }, confirm = { en = "This moves data around on the disk. It can take long and slows the PC down meanwhile. Plug in the charger and leave the PC on.", ar = "ينقل هذا البيانات داخل القرص. قد يستغرق وقتًا طويلًا ويبطئ الحاسوب خلاله. صِل الشاحن واترك الحاسوب يعمل." } },
 ]
 
 [[tool]]
@@ -281,7 +282,7 @@ icon = "studio-system-lock-screen-symbolic"
 name = { en = "\"Unable to lock database\"", ar = "«تعذّر قفل قاعدة البيانات»" }
 desc = { en = "A lock left by an interrupted update", ar = "قفل تركه تحديث انقطع" }
 action = [
-  { id = "remove-lock", root = true, on_offer = true, destructive = true, name = { en = "Remove the lock", ar = "إزالة القفل" }, desc = { en = "Only when no update is running", ar = "فقط عندما لا يعمل أي تحديث" }, confirm = { en = "The left-over lock file is deleted (no package manager is running now).", ar = "يُحذف ملف القفل المتبقي (لا يعمل أي مدير حزم الآن)." } },
+  { id = "remove-lock", root = true, on_offer = true, destructive = true, name = { en = "Remove the lock", ar = "إزالة القفل" }, desc = { en = "Only when no update is running", ar = "فقط عندما لا يعمل أي تحديث" }, confirm = { en = "The left-over lock file is deleted. It is checked once more that no package manager uses it. Afterwards run \"Update everything\" before you restart the PC: the update was cut off.", ar = "يُحذف ملف القفل المتبقي بعد التأكد مرة أخرى من أن لا مدير حزم يستعمله. بعدها شغّل «تحديث كل شيء» قبل إعادة تشغيل الحاسوب، لأن التحديث انقطع." } },
 ]
 
 [[tool]]
@@ -325,8 +326,8 @@ icon = "studio-system-reboot-symbolic"
 name = { en = "Boot problems", ar = "مشكلات الإقلاع" }
 desc = { en = "Boot menu and kernels after an update", ar = "قائمة الإقلاع والأنوية بعد التحديث" }
 action = [
-  { id = "rebuild", root = true, name = { en = "Rebuild boot images", ar = "إعادة بناء صور الإقلاع" }, desc = { en = "Makes the initramfs of every kernel again", ar = "ينشئ initramfs لكل نواة من جديد" }, confirm = { en = "The boot image (initramfs) of every installed kernel is made again. This takes a minute.", ar = "تُنشأ صورة الإقلاع (initramfs) لكل نواة مثبّتة من جديد. يستغرق ذلك دقيقة." } },
-  { id = "update-menu", root = true, on_offer = true, name = { en = "Update the boot menu", ar = "تحديث قائمة الإقلاع" }, desc = { en = "Writes the boot loader's menu again", ar = "يكتب قائمة محمّل الإقلاع من جديد" }, confirm = { en = "The boot menu is written again from the installed kernels.", ar = "تُكتب قائمة الإقلاع من جديد من الأنوية المثبّتة." } },
+  { id = "rebuild", root = true, on_offer = true, name = { en = "Rebuild boot images", ar = "إعادة بناء صور الإقلاع" }, desc = { en = "Makes the initramfs of every kernel again", ar = "ينشئ initramfs لكل نواة من جديد" }, confirm = { en = "For a kernel whose boot image is missing or too old. The boot image (initramfs) of every installed kernel is made again; this takes a few minutes. Do not switch the PC off meanwhile, and plug in the charger. If it fails, do not restart: read Details first.", ar = "لنواة صورة إقلاعها ناقصة أو قديمة. تُنشأ صورة الإقلاع (initramfs) لكل نواة مثبّتة من جديد، ويستغرق ذلك بضع دقائق. لا تطفئ الحاسوب أثناءه، وصِل الشاحن. إن فشل فلا تُعِد التشغيل: اقرأ التفاصيل أولًا." } },
+  { id = "update-menu", root = true, on_offer = true, name = { en = "Update the boot menu", ar = "تحديث قائمة الإقلاع" }, desc = { en = "Writes the boot loader's menu again", ar = "يكتب قائمة محمّل الإقلاع من جديد" }, confirm = { en = "The boot menu is written again from the installed kernels. With GRUB: changes you made in grub.cfg yourself are replaced; the old menu is kept next to it in /boot/grub (grub.cfg.andalus-backup-…). If Windows or another system still on a disk would vanish from the GRUB menu, nothing is changed. GRUB itself is not reinstalled. Other boot loaders use their own tool; a copy of their menu is kept in /var/lib/andalus.", ar = "تُكتب قائمة الإقلاع من جديد من الأنوية المثبّتة. مع GRUB: تُستبدل تعديلاتك اليدوية في grub.cfg، وتبقى القائمة القديمة بجانبه في ‎/boot/grub (باسم grub.cfg.andalus-backup-…). إن كان Windows أو نظام آخر ما زال على القرص سيختفي من قائمة GRUB فلا يتغيّر شيء. لا يُعاد تثبيت GRUB نفسه. محمّلات الإقلاع الأخرى تستعمل أداتها الخاصة، وتُحفظ نسخة من قائمتها في ‎/var/lib/andalus." } },
 ]
 
 [[tool]]
@@ -453,11 +454,14 @@ audio_unit_down = { en = "{} is not running.", ar = "{} لا يعمل." }
 audio_restarted = { en = "{} was restarted.", ar = "أُعيد تشغيل {}." }
 audio_restart_failed = { en = "{} did not start again.", ar = "لم يبدأ {} من جديد." }
 audio_unmuted = { en = "Speakers and microphone are on.", ar = "السماعات والميكروفون يعملان." }
+audio_unmute_failed = { en = "Sound could not be unmuted; see Details.", ar = "تعذّر إلغاء الكتم؛ انظر التفاصيل." }
+audio_state_failed = { en = "The remembered sound settings could not be moved; see Details.", ar = "تعذّر نقل إعدادات الصوت المحفوظة؛ انظر التفاصيل." }
 audio_state_none = { en = "Nothing remembered to forget.", ar = "لا توجد إعدادات محفوظة لنسيانها." }
 audio_state_reset = { en = "Remembered sound settings were moved to {}.", ar = "نُقلت إعدادات الصوت المحفوظة إلى {}." }
 crackle_hint = { en = "Default buffers. If sound crackles or cuts out, use larger ones.", ar = "الذاكرة بحجمها الافتراضي. إن تقطّع الصوت أو طقطق فاستعمل حجمًا أكبر." }
 crackle_raised = { en = "Larger audio buffers are in use.", ar = "الذاكرة الصوتية الأكبر مستعملة." }
 crackle_now_raised = { en = "Larger buffers are on; sound was restarted.", ar = "فُعّلت الذاكرة الأكبر وأُعيد تشغيل الصوت." }
+crackle_failed = { en = "The setting could not be saved; see Details.", ar = "تعذّر حفظ الإعداد؛ انظر التفاصيل." }
 crackle_undone = { en = "Back to the default buffers.", ar = "عادت الذاكرة إلى حجمها الافتراضي." }
 # network
 net_no_manager = { en = "No network manager is running.", ar = "لا يعمل أي مدير شبكة." }
@@ -471,6 +475,8 @@ net_no_internet = { en = "The internet is not reachable.", ar = "لا يمكن �
 net_dns_ok = { en = "Website names are found.", ar = "أسماء المواقع تُحلّ بنجاح." }
 net_dns_fail = { en = "The internet works but website names are not found (DNS).", ar = "الإنترنت يعمل لكن أسماء المواقع لا تُحلّ (DNS)." }
 net_restarted = { en = "{} was restarted.", ar = "أُعيد تشغيل {}." }
+net_restart_failed = { en = "The network manager did not restart; see Details.", ar = "لم يُعَد تشغيل مدير الشبكة؛ انظر التفاصيل." }
+net_dns_flush_failed = { en = "The name cache could not be cleared; see Details.", ar = "تعذّر مسح ذاكرة الأسماء؛ انظر التفاصيل." }
 net_dns_flushed = { en = "The name cache was cleared.", ar = "مُسحت ذاكرة الأسماء." }
 # wi-fi
 wifi_no_card = { en = "No Wi‑Fi card is visible to the system.", ar = "لا توجد بطاقة واي فاي ظاهرة للنظام." }
@@ -484,6 +490,7 @@ wifi_builtin = { en = "The driver is built into the kernel and cannot be reloade
 wifi_unblocked = { en = "Wi‑Fi is on.", ar = "الواي فاي يعمل." }
 wifi_no_module = { en = "The Wi‑Fi driver could not be found.", ar = "تعذّر العثور على تعريف الواي فاي." }
 wifi_unload_failed = { en = "{} could not be unloaded (in use).", ar = "تعذّر تفريغ {} (قيد الاستعمال)." }
+wifi_reload_failed = { en = "Not everything came back after reloading the driver; see Details. Restart the PC if Wi‑Fi stays off.", ar = "لم يعد كل شيء بعد إعادة تحميل التعريف؛ انظر التفاصيل. أعد تشغيل الحاسوب إن بقي الواي فاي مطفأ." }
 wifi_reloaded = { en = "The driver {} was reloaded. Connect again if needed.", ar = "أُعيد تحميل التعريف {}. اتصل من جديد إن لزم." }
 # bluetooth
 bt_no_adapter = { en = "No Bluetooth adapter is visible to the system.", ar = "لا يوجد محوّل بلوتوث ظاهر للنظام." }
@@ -497,11 +504,14 @@ bt_off = { en = "Bluetooth is off.", ar = "البلوتوث مطفأ." }
 bt_now_on = { en = "Bluetooth is on now.", ar = "البلوتوث يعمل الآن." }
 bt_restarted = { en = "Bluetooth was restarted.", ar = "أُعيد تشغيل البلوتوث." }
 bt_no_module = { en = "The Bluetooth driver could not be found.", ar = "تعذّر العثور على تعريف البلوتوث." }
+bt_reload_failed = { en = "The Bluetooth driver could not be reloaded; see Details. Restart the PC if Bluetooth stays off.", ar = "تعذّرت إعادة تحميل تعريف البلوتوث؛ انظر التفاصيل. أعد تشغيل الحاسوب إن بقي البلوتوث مطفأ." }
 bt_reloaded = { en = "The driver {} was reloaded.", ar = "أُعيد تحميل التعريف {}." }
 # screens
 disp_output = { en = "{}: {}", ar = "{}: {}" }
 disp_hdr_on = { en = "HDR is on for {}.", ar = "HDR مفعّل على {}." }
 disp_none = { en = "No screen is reported as on.", ar = "لا توجد شاشة مُبلَّغ أنها تعمل." }
+disp_mode_failed = { en = "{} did not go back to {}. Choose it in System Settings > Display.", ar = "لم تعد {} إلى {}. اختره من «إعدادات النظام» > «الشاشة»." }
+disp_hdr_failed = { en = "HDR could not be switched on {}. See System Settings > Display.", ar = "تعذّر تبديل HDR على {}. انظر «إعدادات النظام» > «الشاشة»." }
 disp_reapplied = { en = "The screen mode was applied again.", ar = "أُعيد تطبيق وضع الشاشة." }
 disp_hdr_toggled = { en = "HDR was switched off and on.", ar = "أُطفئ HDR ثم شُغّل." }
 # graphics
@@ -531,6 +541,7 @@ steam_low_space = { en = "Only {} free for games.", ar = "المساحة الح�
 steam_never_started = { en = "Steam has not been started yet on this account.", ar = "لم يُشغَّل Steam بعد على هذا الحساب." }
 steam_running = { en = "Steam is running now.", ar = "Steam يعمل الآن." }
 steam_close_first = { en = "Close Steam first, then try again.", ar = "أغلق Steam أولًا ثم حاول مجددًا." }
+steam_cache_failed = { en = "Steam's cache could not be deleted; see Details.", ar = "تعذّر حذف ذاكرة Steam المؤقتة؛ انظر التفاصيل." }
 steam_cache_cleared = { en = "Steam's cache was cleared.", ar = "مُسحت ذاكرة Steam المؤقتة." }
 shader_size = { en = "Shader caches take {}.", ar = "ذاكرة الظلال تشغل {}." }
 shader_empty = { en = "The shader caches are empty.", ar = "ذاكرة الظلال فارغة." }
@@ -544,6 +555,7 @@ pad_xone_ok = { en = "The Xbox wireless adapter driver is installed.", ar = "ت�
 pad_xone_missing = { en = "An Xbox wireless adapter is plugged in; it needs the xone driver.", ar = "محوّل Xbox لاسلكي موصول؛ يحتاج إلى التعريف xone." }
 pad_no_uinput = { en = "The uinput device is missing (Steam Input needs it).", ar = "الجهاز uinput غير موجود (يحتاجه Steam Input)." }
 pad_uinput_ro = { en = "Steam Input cannot use uinput until you log in again.", ar = "لا يستطيع Steam Input استعمال uinput حتى تسجّل الدخول من جديد." }
+pad_reload_failed = { en = "The device rules could not be reloaded; see Details.", ar = "تعذّرت إعادة تحميل قواعد الأجهزة؛ انظر التفاصيل." }
 pad_reloaded = { en = "Device rules were reloaded. Plug the controller in again.", ar = "أُعيد تحميل قواعد الأجهزة. أعد توصيل اليدّ." }
 # disk space
 disk_full_root = { en = "The system disk is full: {} used, {} free.", ar = "قرص النظام ممتلئ: المستعمل {} والحر {}." }
@@ -556,6 +568,9 @@ disk_old_packages = { en = "Old package files: {}, taking {}.", ar = "ملفات
 disk_orphans = { en = "Packages nothing needs any more: {}.", ar = "حزم لم يعد يحتاجها أي شيء: {}." }
 disk_packages_cleaned = { en = "Old package files were removed.", ar = "حُذفت ملفات الحزم القديمة." }
 disk_journal_cleaned = { en = "The system log was shrunk.", ar = "قُلّص سجل النظام." }
+disk_clean_failed = { en = "The clean-up failed; see Details.", ar = "فشل التنظيف؛ انظر التفاصيل." }
+disk_no_paccache = { en = "Old package files can be cleaned once the package pacman-contrib is installed.", ar = "يمكن تنظيف ملفات الحزم القديمة بعد تثبيت الحزمة pacman-contrib." }
+disk_not_all = { en = "Some files could not be deleted; {} freed. See Details.", ar = "تعذّر حذف بعض الملفات؛ تحرّر {}. انظر التفاصيل." }
 disk_freed = { en = "{} freed.", ar = "تحرّر {}." }
 # services
 units_none = { en = "No service has failed.", ar = "لا توجد خدمة متعطّلة." }
@@ -563,6 +578,8 @@ units_failed = { en = "A service failed: {}.", ar = "تعطّلت خدمة: {}."
 units_failed_user = { en = "One of your services failed: {}.", ar = "تعطّلت إحدى خدماتك: {}." }
 units_recovered = { en = "{} runs now.", ar = "{} تعمل الآن." }
 units_still_failed = { en = "{} failed again; see Details.", ar = "تعطّلت {} مجددًا؛ انظر التفاصيل." }
+units_hands_off = { en = "{} acts on the whole PC (sleep, shutdown, start-up), so it is not started from here.", ar = "{} تؤثر في الحاسوب كله (السكون أو الإطفاء أو الإقلاع)، فلا تُشغَّل من هنا." }
+units_cleared = { en = "The error of {} was cleared; it was not started.", ar = "مُسح خطأ {} ولم تُشغَّل." }
 # btrfs
 btrfs_errors = { en = "Read/write errors recorded by Btrfs: {}. Back up your files.", ar = "أخطاء قراءة/كتابة سجّلها Btrfs: {}. انسخ ملفاتك احتياطيًا." }
 btrfs_no_errors = { en = "No read or write errors recorded.", ar = "لا أخطاء قراءة أو كتابة مسجّلة." }
@@ -572,12 +589,17 @@ btrfs_scrub_running = { en = "A full check is running.", ar = "فحص كامل �
 btrfs_scrub_clean = { en = "The last full check found no errors.", ar = "لم يجد الفحص الكامل الأخير أي أخطاء." }
 btrfs_scrub_errors = { en = "The last full check found errors: back up your files.", ar = "وجد الفحص الكامل الأخير أخطاء: انسخ ملفاتك احتياطيًا." }
 btrfs_scrub_started = { en = "A full check started; it runs in the background.", ar = "بدأ فحص كامل؛ يعمل في الخلفية." }
+btrfs_scrub_failed = { en = "The full check could not be started; see Details.", ar = "تعذّر بدء الفحص الكامل؛ انظر التفاصيل." }
+btrfs_balance_failed = { en = "Packing the space together failed; see Details.", ar = "فشل جمع المساحة؛ انظر التفاصيل." }
 btrfs_balanced = { en = "Half-empty space was packed together.", ar = "جُمعت المساحة نصف الفارغة." }
 # trim
 trim_timer = { en = "The weekly trim is on.", ar = "التقليم الأسبوعي مفعّل." }
 trim_discard = { en = "The file system trims as it goes (discard).", ar = "نظام الملفات يقلّم أثناء العمل (discard)." }
 trim_off = { en = "The SSD is never trimmed.", ar = "لا يُقلَّم SSD أبدًا." }
 trim_done = { en = "The SSD was trimmed.", ar = "قُلّم SSD." }
+trim_failed = { en = "The SSD could not be trimmed; see Details.", ar = "تعذّر تقليم SSD؛ انظر التفاصيل." }
+trim_partly = { en = "Only part of the SSD was trimmed; see Details.", ar = "قُلّم جزء من SSD فقط؛ انظر التفاصيل." }
+trim_timer_failed = { en = "The weekly trim could not be switched on; see Details.", ar = "تعذّر تفعيل التقليم الأسبوعي؛ انظر التفاصيل." }
 trim_timer_on = { en = "The weekly trim is on now.", ar = "التقليم الأسبوعي مفعّل الآن." }
 # time
 time_synced = { en = "The clock is in sync.", ar = "الساعة متزامنة." }
@@ -585,12 +607,14 @@ time_not_synced = { en = "The clock is not in sync yet.", ar = "الساعة غ�
 time_ntp_off = { en = "Network time is off.", ar = "وقت الشبكة معطّل." }
 time_local_rtc = { en = "The hardware clock keeps local time (a Windows dual-boot setting).", ar = "ساعة الجهاز تحفظ الوقت المحلي (إعداد للإقلاع المزدوج مع Windows)." }
 time_now_synced = { en = "The clock is in sync now.", ar = "الساعة متزامنة الآن." }
+time_failed = { en = "The clock could not be synced; see Details.", ar = "تعذّرت مزامنة الساعة؛ انظر التفاصيل." }
 time_sync_pending = { en = "Network time is on; the clock syncs in a moment.", ar = "وقت الشبكة مفعّل؛ تتزامن الساعة بعد لحظات." }
 # fonts
 fonts_arabic = { en = "Arabic fonts are installed.", ar = "الخطوط العربية مثبّتة." }
 fonts_no_arabic = { en = "No Arabic font is installed.", ar = "لا يوجد خط عربي مثبّت." }
 fonts_emoji = { en = "An emoji font is installed.", ar = "خط الرموز التعبيرية مثبّت." }
 fonts_no_emoji = { en = "No emoji font is installed.", ar = "لا يوجد خط للرموز التعبيرية." }
+fonts_failed = { en = "The font cache could not be rebuilt; see Details.", ar = "تعذّرت إعادة بناء ذاكرة الخطوط؛ انظر التفاصيل." }
 fonts_rebuilt = { en = "The font cache was rebuilt.", ar = "أُعيد بناء ذاكرة الخطوط." }
 # packages
 pkg_restart_kernel = { en = "The kernel was updated: restart the PC.", ar = "حُدّثت النواة: أعد تشغيل الحاسوب." }
@@ -601,7 +625,7 @@ pkg_deps_ok = { en = "No missing dependencies.", ar = "لا توجد اعتما�
 pkg_broken = { en = "Packages with missing files: {}.", ar = "حزم تنقصها ملفات: {}." }
 pkg_files_ok = { en = "No package has missing files.", ar = "لا توجد حزمة تنقصها ملفات." }
 pkg_pacnew = { en = "New config files (.pacnew) to merge: {}.", ar = "ملفات إعدادات جديدة (.pacnew) تنتظر الدمج: {}." }
-pkg_update_failed = { en = "The update failed; see Details.", ar = "فشل التحديث؛ انظر التفاصيل." }
+pkg_update_failed = { en = "The update failed; see Details before you restart the PC.", ar = "فشل التحديث؛ انظر التفاصيل قبل إعادة تشغيل الحاسوب." }
 pkg_updated = { en = "The system is up to date.", ar = "النظام محدّث." }
 pkg_reinstalled = { en = "Packages installed again: {}.", ar = "حزم أُعيد تثبيتها: {}." }
 pkg_broken_foreign = { en = "The broken packages come from the AUR; rebuild them with paru.", ar = "الحزم المعطوبة من AUR؛ أعد بناءها باستعمال paru." }
@@ -609,37 +633,68 @@ pkg_broken_foreign = { en = "The broken packages come from the AUR; rebuild them
 lock_none = { en = "The package database is not locked.", ar = "قاعدة بيانات الحزم غير مقفلة." }
 lock_in_use = { en = "{} is running: wait for it to finish.", ar = "{} يعمل: انتظر حتى ينتهي." }
 lock_stale = { en = "A lock is left over from an update that was cut off.", ar = "بقي قفل من تحديث انقطع." }
-lock_removed = { en = "The lock was removed. Updates work again.", ar = "أُزيل القفل. تعمل التحديثات من جديد." }
+lock_fresh = { en = "The lock is less than ten minutes old: an update may still be running. Try again later.", ar = "عمر القفل أقل من عشر دقائق: قد يكون تحديث ما زال يعمل. حاول لاحقًا." }
+lock_removed = { en = "The lock was removed. Finish the update (\"Update everything\") before you restart the PC.", ar = "أُزيل القفل. أكمل التحديث («تحديث كل شيء») قبل إعادة تشغيل الحاسوب." }
+lock_not_removed = { en = "The lock could not be removed; see Details.", ar = "تعذّرت إزالة القفل؛ انظر التفاصيل." }
 lock_busy = { en = "The package database is locked; see \"Unable to lock database\".", ar = "قاعدة بيانات الحزم مقفلة؛ انظر «تعذّر قفل قاعدة البيانات»." }
 # keys
 key_missing = { en = "{} is not installed.", ar = "{} غير مثبّتة." }
 key_newer = { en = "{} {} is available.", ar = "يتوفّر {} {}." }
 key_dir_ok = { en = "Pacman's keys are set up.", ar = "مفاتيح pacman مُعدّة." }
 key_dir_missing = { en = "Pacman's keys are not set up.", ar = "مفاتيح pacman غير مُعدّة." }
+key_dir_half = { en = "Setting up pacman's keys was cut off: refresh the keys.", ar = "انقطع إعداد مفاتيح pacman: حدّث المفاتيح." }
 key_clock = { en = "The clock is not in sync; signatures can fail because of it.", ar = "الساعة غير متزامنة؛ قد تفشل التواقيع بسبب ذلك." }
 key_recent_errors = { en = "Recent updates failed with signature errors.", ar = "فشلت تحديثات حديثة بأخطاء توقيع." }
-key_failed = { en = "The keyrings could not be installed; see Details.", ar = "تعذّر تثبيت سلاسل المفاتيح؛ انظر التفاصيل." }
-key_update_failed = { en = "The keys are new, but the update failed; see Details.", ar = "المفاتيح جديدة لكن التحديث فشل؛ انظر التفاصيل." }
+key_setup_failed = { en = "Pacman's keys could not be set up; no package was changed. See Details.", ar = "تعذّر إعداد مفاتيح pacman، ولم تتغيّر أي حزمة. انظر التفاصيل." }
+key_failed = { en = "The keyrings could not be installed; see Details. Run \"Update everything\" before you install anything.", ar = "تعذّر تثبيت سلاسل المفاتيح؛ انظر التفاصيل. شغّل «تحديث كل شيء» قبل تثبيت أي شيء." }
+key_update_failed = { en = "The keys are new, but the update failed; see Details. Run \"Update everything\" before you install anything or restart.", ar = "المفاتيح جديدة لكن التحديث فشل؛ انظر التفاصيل. شغّل «تحديث كل شيء» قبل تثبيت أي شيء أو إعادة التشغيل." }
 key_refreshed = { en = "Keys refreshed and the system updated.", ar = "حُدّثت المفاتيح والنظام." }
 # mirrors
 mirrors_list = { en = "{}: {} mirrors, last ranked {} days ago.", ar = "{}: عدد المرايا {}، آخر ترتيب قبل {} يوم." }
 mirrors_empty = { en = "{} has no mirror switched on.", ar = "لا توجد مرآة مفعّلة في {}." }
 mirrors_errors = { en = "Recent downloads failed or were too slow.", ar = "فشلت تنزيلات حديثة أو كانت بطيئة جدًا." }
 mirrors_no_tool = { en = "No mirror ranking tool is installed (reflector).", ar = "لا توجد أداة لترتيب المرايا مثبّتة (reflector)." }
-mirrors_failed = { en = "Ranking the mirrors failed; see Details.", ar = "فشل ترتيب المرايا؛ انظر التفاصيل." }
+mirrors_failed = { en = "Ranking the mirrors failed; the old lists stay. See Details.", ar = "فشل ترتيب المرايا، وتبقى القوائم القديمة. انظر التفاصيل." }
+mirrors_not_restored = { en = "Ranking the mirrors failed and the old list could not be put back. A copy is in {}.", ar = "فشل ترتيب المرايا وتعذّرت إعادة القائمة القديمة. نسختها في {}." }
 mirrors_ranked = { en = "The fastest mirrors were saved.", ar = "حُفظت أسرع المرايا." }
 # flatpak
 flatpak_flathub = { en = "Flathub is set up.", ar = "Flathub مُعدّ." }
 flatpak_no_flathub = { en = "Flathub is not set up.", ar = "Flathub غير مُعدّ." }
 flatpak_repaired = { en = "Flatpak was checked and repaired.", ar = "فُحص Flatpak وأُصلح." }
+flatpak_failed = { en = "Flatpak reported an error; see Details.", ar = "أبلغ Flatpak عن خطأ؛ انظر التفاصيل." }
 flatpak_unused_removed = { en = "Unused runtimes were removed.", ar = "أُزيلت البيئات غير المستعملة." }
 # boot
 boot_restart_kernel = { en = "The kernel was updated: restart the PC (USB and Wi‑Fi may fail until then).", ar = "حُدّثت النواة: أعد تشغيل الحاسوب (قد يتعطّل USB والواي فاي حتى ذلك)." }
 boot_kernel = { en = "{} ({}) is installed.", ar = "{} ({}) مثبّتة." }
 boot_no_initramfs = { en = "{} has no boot image: rebuild the boot images.", ar = "{} بلا صورة إقلاع: أعد بناء صور الإقلاع." }
+boot_kernel_unsafe = { en = "The boot image of {} was not made. Do not restart into this kernel yet: read Details first.", ar = "لم تُنشأ صورة إقلاع {}. لا تُعِد التشغيل على هذه النواة الآن: اقرأ التفاصيل أولًا." }
+boot_dracut_names = { en = "dracut names its boot images by version, but the GRUB menu here uses other names, so a rebuild would not reach them. Nothing was changed. Rebuild them the way they were set up.", ar = "يسمّي dracut صور الإقلاع بالإصدار، لكن قائمة GRUB هنا تستعمل أسماء أخرى، فلن تصل إليها إعادة البناء. لم يتغيّر شيء. أعد بناءها بالطريقة التي أُعدّت بها." }
 boot_no_kernels = { en = "No kernel package was found.", ar = "لم يُعثر على حزمة نواة." }
 boot_loader_unknown = { en = "The boot loader could not be recognised.", ar = "تعذّر التعرّف على محمّل الإقلاع." }
-boot_failed = { en = "That failed; see Details.", ar = "فشل ذلك؛ انظر التفاصيل." }
+boot_unseen = { en = "The boot images are for administrators only, so they cannot be checked from here. Rebuild them if a kernel does not start.", ar = "صور الإقلاع للمدير فقط، فلا يمكن فحصها من هنا. أعد بناءها إن كانت إحدى الأنوية لا تقلع." }
+boot_old_initramfs = { en = "The boot image of {} is older than the kernel: rebuild the boot images.", ar = "صورة إقلاع {} أقدم من النواة: أعد بناء صور الإقلاع." }
+boot_not_mounted = { en = "The boot partition {} is not mounted. Mount it first; nothing was changed.", ar = "قسم الإقلاع {} غير موصول. صِله أولًا؛ لم يتغيّر شيء." }
+boot_read_only = { en = "The boot partition {} cannot be written (read-only). Nothing was changed.", ar = "لا يمكن الكتابة على قسم الإقلاع {} (للقراءة فقط). لم يتغيّر شيء." }
+boot_no_space = { en = "Not enough room in {}: {} free, {} needed. Nothing was changed.", ar = "المساحة لا تكفي في {}: الحر {} والمطلوب {}. لم يتغيّر شيء." }
+boot_no_copy = { en = "The old boot images could not be copied first, so nothing was changed.", ar = "تعذّر نسخ صور الإقلاع القديمة أولًا، فلم يتغيّر شيء." }
+boot_rebuild_failed = { en = "The rebuild failed. Do not restart or switch off the PC yet: read Details first.", ar = "فشلت إعادة البناء. لا تُعِد تشغيل الحاسوب ولا تطفئه الآن: اقرأ التفاصيل أولًا." }
+boot_rebuild_failed_restored = { en = "The rebuild failed; the old boot images were put back. Do not restart yet: read Details first.", ar = "فشلت إعادة البناء، وأُعيدت صور الإقلاع القديمة. لا تُعِد التشغيل الآن: اقرأ التفاصيل أولًا." }
+boot_rebuild_failed_kept = { en = "The rebuild failed. Do not restart or switch off the PC: read Details first. Copies of the old boot images are in {}.", ar = "فشلت إعادة البناء. لا تُعِد تشغيل الحاسوب ولا تطفئه: اقرأ التفاصيل أولًا. نسخ صور الإقلاع القديمة في {}." }
+boot_menu_failed = { en = "The boot menu could not be updated. Read Details before you restart.", ar = "تعذّر تحديث قائمة الإقلاع. اقرأ التفاصيل قبل إعادة التشغيل." }
+boot_menu_restored = { en = "The new boot menu had lost entries, so the old one was put back.", ar = "فقدت قائمة الإقلاع الجديدة بعض خياراتها، فأُعيدت القديمة." }
+boot_menu_lost = { en = "The new boot menu no longer has: {}. A copy of the old menu is in {}. Read Details before you restart.", ar = "لم يعد في قائمة الإقلاع الجديدة: {}. نسخة القائمة القديمة في {}. اقرأ التفاصيل قبل إعادة التشغيل." }
+boot_entries_back = { en = "The boot loader's tool had removed these entries; they were put back: {}.", ar = "حذفت أداة محمّل الإقلاع هذه الخيارات فأُعيدت: {}." }
+boot_sdboot_auto = { en = "systemd-boot reads its entries by itself: there is no menu to write.", ar = "يقرأ systemd-boot خياراته تلقائيًا: لا توجد قائمة تُكتب." }
+power_low = { en = "The battery is at {}. Plug in the charger, then try again.", ar = "البطارية عند {}. صِل الشاحن ثم حاول مجددًا." }
+grub_menu_failed = { en = "The new GRUB menu could not be made; the old one is unchanged. See Details.", ar = "تعذّر إنشاء قائمة GRUB الجديدة، والقديمة لم تتغيّر. انظر التفاصيل." }
+grub_no_entries = { en = "The new GRUB menu would not start any kernel of this system; the old one is unchanged.", ar = "لن تُقلع قائمة GRUB الجديدة أي نواة لهذا النظام، والقديمة لم تتغيّر." }
+grub_would_lose = { en = "The new GRUB menu would lose: {}. The old one is unchanged. For Windows, os-prober must be installed and switched on in /etc/default/grub. If you removed that system on purpose, run this in a terminal: sudo grub-mkconfig -o /boot/grub/grub.cfg", ar = "ستختفي من قائمة GRUB الجديدة: {}. القديمة لم تتغيّر. من أجل Windows يجب أن يكون os-prober مثبّتًا ومفعّلًا في ‎/etc/default/grub. إن كنت قد أزلت ذلك النظام عمدًا فشغّل في الطرفية: ‎sudo grub-mkconfig -o /boot/grub/grub.cfg" }
+grub_no_initrd = { en = "The new GRUB menu would start {} without its boot image; the old one is unchanged. Rebuild the boot images first.", ar = "ستُقلع قائمة GRUB الجديدة {} بلا صورة إقلاعها، والقديمة لم تتغيّر. أعد بناء صور الإقلاع أولًا." }
+grub_gone = { en = "Left out of the menu, because it is no longer on this PC: {}.", ar = "لم يُدرج في القائمة لأنه لم يعد على هذا الحاسوب: {}." }
+grub_menu_same = { en = "The GRUB menu is already up to date.", ar = "قائمة GRUB محدّثة بالفعل." }
+grub_backup = { en = "The old GRUB menu was kept: {}", ar = "حُفظت قائمة GRUB القديمة: {}" }
+grub_older = { en = "The GRUB package ({}) and the GRUB on the boot disk ({}) are different versions. Andalus does not reinstall GRUB.", ar = "حزمة GRUB ‏({}) وGRUB الموجود على قرص الإقلاع ({}) بإصدارين مختلفين. لا يعيد Andalus تثبيت GRUB." }
+grub_not_there = { en = "There is no GRUB in /boot/grub.", ar = "لا يوجد GRUB في ‎/boot/grub." }
 boot_no_generator = { en = "No boot image tool is installed.", ar = "لا توجد أداة مثبّتة لصورة الإقلاع." }
 boot_no_menu_tool = { en = "No tool to update the boot menu was found.", ar = "لم يُعثر على أداة لتحديث قائمة الإقلاع." }
 boot_rebuilt = { en = "The boot images were rebuilt.", ar = "أُعيد بناء صور الإقلاع." }
@@ -654,12 +709,15 @@ sleep_nvidia_preserve = { en = "NVIDIA does not keep video memory over sleep (bl
 sleep_no_hibernate = { en = "No swap on disk: hibernation is not possible.", ar = "لا توجد ذاكرة تبديل على القرص: السبات غير ممكن." }
 sleep_errors = { en = "The last sleep logged errors; see Details.", ar = "سجّل آخر سكون أخطاء؛ انظر التفاصيل." }
 sleep_none_yet = { en = "The PC has not slept since it started.", ar = "لم ينم الحاسوب منذ تشغيله." }
+sleep_nvidia_failed = { en = "{} could not be switched on; see Details.", ar = "تعذّر تفعيل {}؛ انظر التفاصيل." }
 sleep_nvidia_enabled = { en = "NVIDIA sleep services are on now.", ar = "خدمات سكون NVIDIA مفعّلة الآن." }
 # plasma
 plasma_running = { en = "The Plasma desktop runs.", ar = "سطح مكتب Plasma يعمل." }
 plasma_not_running = { en = "The Plasma desktop (plasmashell) is not running.", ar = "سطح مكتب Plasma (plasmashell) لا يعمل." }
 plasma_restarted = { en = "The desktop was restarted.", ar = "أُعيد تشغيل سطح المكتب." }
 plasma_kwin_restarted = { en = "The window manager was restarted.", ar = "أُعيد تشغيل مدير النوافذ." }
+plasma_kwin_failed = { en = "The window manager did not start again.", ar = "لم يبدأ مدير النوافذ من جديد." }
+plasma_cache_failed = { en = "Plasma's caches could not be cleared; see Details.", ar = "تعذّر مسح ذاكرة Plasma المؤقتة؛ انظر التفاصيل." }
 plasma_cache_cleared = { en = "Plasma's caches were cleared. Restart the desktop.", ar = "مُسحت ذاكرة Plasma المؤقتة. أعد تشغيل سطح المكتب." }
 thumbs_missing = { en = "Preview plug-ins are missing: {}.", ar = "إضافات المعاينة ناقصة: {}." }
 thumbs_plugins_ok = { en = "Preview plug-ins are installed.", ar = "إضافات المعاينة مثبّتة." }
@@ -680,4 +738,6 @@ print_disabled = { en = "{} is paused.", ar = "{} متوقفة مؤقتًا." }
 print_jobs = { en = "Print jobs waiting: {}.", ar = "مهام طباعة بالانتظار: {}." }
 print_avahi_off = { en = "Network printer discovery (Avahi) is off.", ar = "اكتشاف طابعات الشبكة (Avahi) متوقف." }
 print_started = { en = "Printing is on.", ar = "الطباعة تعمل." }
+print_start_failed = { en = "The print service did not start; see Details.", ar = "لم تبدأ خدمة الطباعة؛ انظر التفاصيل." }
+print_cancel_failed = { en = "The print jobs could not be cancelled; see Details.", ar = "تعذّر إلغاء مهام الطباعة؛ انظر التفاصيل." }
 print_cancelled = { en = "The print jobs were cancelled.", ar = "أُلغيت مهام الطباعة." }

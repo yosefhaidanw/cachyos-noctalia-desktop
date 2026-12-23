@@ -6,7 +6,7 @@
 # One of them only:             makepkg -s, then: sudo pacman -U andalus-center-*.pkg.tar.zst
 pkgbase=andalus
 pkgname=(andalus-center andalus-studio)
-pkgver=0.7.13
+pkgver=0.7.14
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
@@ -98,7 +98,6 @@ package_andalus-center() {
   install -Dm644 system/etc/keyd/default.conf "$d/system/etc/keyd/default.conf"
   install -Dm644 system/etc/xdg/kcminputrc "$d/system/etc/xdg/kcminputrc"
   install -Dm644 system/etc/sddm.conf.d/andalus-numlock.conf "$d/system/etc/sddm.conf.d/andalus-numlock.conf"
-  install -Dm644 system/etc/modules-load.d/i2c-dev.conf "$d/system/etc/modules-load.d/i2c-dev.conf"
   install -Dm644 brave/policies/andalus-brave.json "$d/brave/policies/andalus-brave.json"
   # what the desktop tasks (tasks/*.sh, run as the user with ANDALUS_FILES=/usr/share/andalus) read:
   # the portable dotfiles (not the reference machine's own KDE/monitor/panel files), icon overrides,

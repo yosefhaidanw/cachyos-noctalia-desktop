@@ -46,18 +46,18 @@ case "${1:-check}" in
         journalctl -k -b --no-pager -q -n 15 --grep "Bluetooth|${mod:-btusb}" 2>/dev/null
         ;;
     power-on)
-        have bluetoothctl || exit 1
-        run timeout 8 bluetoothctl power on
+        have bluetoothctl || { say fail bt_no_bluez; exit 1; }
+        run timeout 8 bluetoothctl power on || { say fail bt_off; exit 1; }
         sleep 1
         if timeout 6 bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then say done bt_now_on; else say fail bt_off; exit 1; fi
         ;;
     restart)
         need_root
-        have rfkill && run rfkill unblock bluetooth
+        if have rfkill; then run rfkill unblock bluetooth || { say fail bt_blocked; exit 1; }; fi
         if [ "$(systemctl is-enabled bluetooth.service 2>/dev/null)" = disabled ]; then
-            run systemctl enable --now bluetooth.service
+            run systemctl enable --now bluetooth.service || { say fail bt_service_down; exit 1; }
         else
-            run systemctl restart bluetooth.service
+            run systemctl restart bluetooth.service || { say fail bt_service_down; exit 1; }
         fi
         sleep 2
         if unit_active bluetooth.service; then say done bt_restarted; else say fail bt_service_down; exit 1; fi
@@ -70,16 +70,18 @@ case "${1:-check}" in
         [ -z "$mod" ] && [ -n "$h" ] && mod=$(dev_module "/sys/class/bluetooth/$h/device/..")
         if [ -z "$mod" ]; then say fail bt_no_module; exit 1; fi
         order=$(unload_order "$mod")
-        run systemctl stop bluetooth.service
+        run systemctl stop bluetooth.service || { say fail bt_reload_failed; exit 1; }
         for x in $order; do
-            run modprobe -r "$x" || { say fail wifi_unload_failed "$x"; for y in $(echo "$order" | tac); do modprobe "$y" 2>/dev/null; done; run systemctl start bluetooth.service; exit 1; }
+            run modprobe -r "$x" || { say fail wifi_unload_failed "$x"; for y in $(echo "$order" | tac); do modprobe "$y" 2>/dev/null; done; run systemctl start bluetooth.service || say fail bt_service_down; exit 1; }
         done
         sleep 1
-        for x in $(echo "$order" | tac); do run modprobe "$x"; done
+        bad=0
+        for x in $(echo "$order" | tac); do run modprobe "$x" || bad=1; done
         sleep 2
-        have rfkill && run rfkill unblock bluetooth
-        run systemctl start bluetooth.service
+        if have rfkill; then run rfkill unblock bluetooth || bad=1; fi
+        run systemctl start bluetooth.service || { say fail bt_service_down; exit 1; }
         sleep 2
+        [ $bad = 0 ] || { say fail bt_reload_failed; exit 1; }
         if [ -n "$(hci)" ]; then say done bt_reloaded "$mod"; else say fail bt_no_adapter; exit 1; fi
         ;;
     *) exit 2 ;;

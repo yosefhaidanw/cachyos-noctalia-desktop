@@ -408,6 +408,13 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
                     break;
                 }
             }
+            // the running session picks up the new look (KWin, fonts, styles) without a new login
+            for e in apply::notify_after(&work.user) {
+                send(&tx, Msg::Log(format!("  · {e}")));
+            }
+            // before the downloads in the background end (minutes): what the person changes meanwhile
+            // is theirs, not the run's
+            apply::settle(&work.run);
             for (i, h) in bg {
                 let key = format!("user:{i}");
                 match h.join().unwrap_or_else(|_| Err("the task stopped unexpectedly".into())) {
@@ -418,10 +425,6 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
                         step(&tx, &key, StepState::Failed, Some(e));
                     }
                 }
-            }
-            // the running session picks up the new look (KWin, fonts, styles) without a new login
-            for e in apply::notify_after(&work.user) {
-                send(&tx, Msg::Log(format!("  · {e}")));
             }
             let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": work.run, "plan": plan, "failures": failures, "by": "andalus-center" }));
             crate::config::remember_profile(&profile, setup);

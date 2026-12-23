@@ -28,12 +28,13 @@ case "${1:-check}" in
         ;;
     trim-now)
         need_root
-        run fstrim -av
+        # 64: some file systems were trimmed, others not
+        run fstrim -av || { [ $? = 64 ] && say fail trim_partly || say fail trim_failed; exit 1; }
         say done trim_done
         ;;
     enable-timer)
         need_root
-        run systemctl enable --now fstrim.timer
+        run systemctl enable --now fstrim.timer || { say fail trim_timer_failed; exit 1; }
         say done trim_timer_on
         ;;
     *) exit 2 ;;

@@ -553,6 +553,10 @@ fn build_ui(st: &Rc<Studio>, ctx: &Rc<Ctx>, body: &gtk::Box, mode: Mode) -> Rc<U
             let name = crate::i18n::app_name(a);
             let row = widgets::action_row(&name, desc);
             row.set_subtitle_lines(2);
+            if !a.caution.is_empty() {
+                row.set_subtitle(&format!("{desc}\n{} {}", tr("capps.caution"), a.caution_in(lang)));
+                row.set_subtitle_lines(6);
+            }
             let (cx, id, fb) = (ctx.clone(), a.id.clone(), fallback.clone());
             let icon: Box<dyn FnOnce() -> gtk::Widget> = Box::new(move || match cx.cat.app(&id) {
                 Some(a) => widgets::app_icon_or(a, &fb, 32),

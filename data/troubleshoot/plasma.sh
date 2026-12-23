@@ -35,9 +35,9 @@ case "${1:-check}" in
         ;;
     restart-shell)
         if systemctl --user cat plasma-plasmashell.service >/dev/null 2>&1; then
-            run systemctl --user restart plasma-plasmashell.service
+            run systemctl --user restart plasma-plasmashell.service || { say fail plasma_not_running; exit 1; }
         else
-            have kquitapp6 && run kquitapp6 plasmashell
+            if have kquitapp6; then run kquitapp6 plasmashell || echo "it was not running"; fi
             sleep 2
             if have kstart; then kstart plasmashell >/dev/null 2>&1 & else setsid plasmashell >/dev/null 2>&1 & fi
         fi
@@ -48,13 +48,15 @@ case "${1:-check}" in
         [ -z "${WAYLAND_DISPLAY:-}" ] || exit 3
         setsid kwin_x11 --replace >/dev/null 2>&1 &
         sleep 3
+        pgrep -u "$(id -u)" -x kwin_x11 >/dev/null || { say fail plasma_kwin_failed; exit 1; }
         say done plasma_kwin_restarted
         ;;
     clear-cache)
         while read -r c; do
-            [ -n "$c" ] && run rm -rf "$c"
+            [ -n "$c" ] || continue
+            run rm -rf "$c" || { say fail plasma_cache_failed; exit 1; }
         done < <(caches)
-        have kbuildsycoca6 && run kbuildsycoca6 --noincremental
+        if have kbuildsycoca6; then run kbuildsycoca6 --noincremental || { say fail plasma_cache_failed; exit 1; }; fi
         say done plasma_cache_cleared
         ;;
     *) exit 2 ;;

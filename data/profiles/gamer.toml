@@ -1,13 +1,13 @@
 # A gaming PC on CachyOS: the Gamer preset (Essentials + Steam, Proton, Lutris, Heroic, MangoHud,
-# GameMode, LACT, ...), drivers and the gaming tweaks. The desktop stays as CachyOS ships it; add the
+# ...), drivers and the gaming tweaks. The desktop stays as CachyOS ships it; add the
 # "andalus-desktop" tweak for the Andalus look.
 name = "Gamer"
-description = "Essentials + every launcher, Proton, overlays and GPU control; drivers, NTSync, MangoHud layout, LACT, performance profile."
+description = "Essentials + every launcher, Proton and overlays; drivers, NTSync, MangoHud layout, performance profile."
 presets = ["gamer"]
 replace_defaults = true
 set_defaults = true
 tweaks = [
-  "drivers", "ntsync", "mangohud-config", "gpu-control-lact",
+  "drivers", "ntsync", "mangohud-config",
   "performance-power", "cachyos-services", "scx-loader", "firewall-lan-sharing", "bluetooth",
   "brave-debloat", "brave-user", "hello-autostart-off",
 ]

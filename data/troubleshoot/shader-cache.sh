@@ -38,14 +38,15 @@ case "${1:-check}" in
     clear)
         if running steam || pgrep -f 'steam.sh' >/dev/null 2>&1; then say fail steam_close_first; exit 1; fi
         freed=0
+        bad=0
         while read -r t; do
             [ -n "$t" ] && [ -d "$t" ] || continue
-            s=$(dsize "$t")
             # the folder stays; what is in it goes (hidden files too)
             echo "clearing $t"
-            find "$t" -mindepth 1 -delete 2>&1 | head -5
+            s=$(empty_dir "$t") || bad=1
             freed=$((freed + ${s:-0}))
         done < <(targets)
+        [ $bad = 0 ] || { say fail disk_not_all "$(human $freed)"; exit 1; }
         say done shader_cleared "$(human $freed)"
         ;;
     *) exit 2 ;;

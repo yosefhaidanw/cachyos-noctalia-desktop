@@ -18,7 +18,7 @@
 //! - never takes a shell string from anyone.
 use andalus_core::job::{Event, Job, RootOp, BACKUP_DIR, HELPER_PATH};
 use andalus_core::tweaks::{self, Action, Tweak, UnitState};
-use andalus_core::data;
+use andalus_core::{data, journal};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -31,6 +31,56 @@ fn emit(e: &Event) {
     let mut o = std::io::stdout().lock();
     let _ = writeln!(o, "{}", serde_json::to_string(e).unwrap_or_default());
     let _ = o.flush();
+}
+
+/// This run's own journal, on disk before each change ([`andalus_core::journal`]): the window may
+/// die while we work, and what we change must stay undoable.
+static JOURNAL: std::sync::OnceLock<journal::RootJournal> = std::sync::OnceLock::new();
+/// (kind, key) the op now running has changed
+static CHANGED: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(vec![]);
+
+/// Note the state before a change: here first, then to the window. An error means: do not change it.
+fn before(run_id: &str, index: usize, kind: &str, key: &str, value: Option<String>, active: Option<bool>) -> Result<(), String> {
+    if let Some(j) = JOURNAL.get() {
+        j.add(&journal::Entry { active, ..journal::Entry::new(run_id, kind, key, value.clone()) })
+            .map_err(|e| format!("not changed, because its state could not be saved for undo: {e}"))?;
+    }
+    if let Ok(mut c) = CHANGED.lock() {
+        c.push((kind.into(), key.into()));
+    }
+    emit(&Event::Before { index, kind: kind.into(), key: key.into(), value, active });
+    Ok(())
+}
+
+/// The hash of a file from before the run, for [`journal::standing`] (its copy is for root only).
+fn note_old_file(run_id: &str, path: &str) {
+    if let (Some(j), Ok(b)) = (JOURNAL.get(), std::fs::read(path)) {
+        let _ = j.written(&journal::Written { run: run_id.into(), kind: journal::FILE_BEFORE.into(), key: path.into(), now: Some(tweaks::task_hash(&b)) });
+    }
+}
+
+/// After an op: what it left behind, for undo to compare with.
+fn note_written(run_id: &str) {
+    let changed = CHANGED.lock().map(|mut c| std::mem::take(&mut *c)).unwrap_or_default();
+    let Some(j) = JOURNAL.get() else { return };
+    for (kind, key) in changed {
+        // the greeter adds keys of its own to its files; RestoreFile knows how to compare those
+        if kind == "file" && greeter_of(&key).is_some() {
+            continue;
+        }
+        if let Some(now) = journal::live_with(&kind, &key, &|p, a| capture(p, a)) {
+            let _ = j.written(&journal::Written { run: run_id.into(), kind, key, now });
+        }
+    }
+}
+
+/// Folders and files we and our children create must not depend on the caller's umask (pkexec hands
+/// it on): 000 would make them writable by everyone.
+fn plain_umask() {
+    unsafe extern "C" {
+        safe fn umask(mask: u32) -> u32;
+    }
+    umask(0o022);
 }
 
 /// Effective uid from /proc (no libc dependency).
@@ -72,9 +122,14 @@ fn trusted(p: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The user who asked (pkexec sets PKEXEC_UID; sudo sets SUDO_UID). Never a name from the job.
+/// The id of the user who asked (pkexec sets PKEXEC_UID; sudo sets SUDO_UID).
+fn caller_uid() -> Option<u32> {
+    std::env::var("PKEXEC_UID").or_else(|_| std::env::var("SUDO_UID")).ok()?.parse().ok()
+}
+
+/// The user who asked. Never a name from the job.
 fn caller() -> Option<String> {
-    let uid = std::env::var("PKEXEC_UID").or_else(|_| std::env::var("SUDO_UID")).ok()?;
+    let uid = caller_uid()?.to_string();
     let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
     passwd.lines().find_map(|l| {
         let f: Vec<&str> = l.split(':').collect();
@@ -84,6 +139,11 @@ fn caller() -> Option<String> {
 
 /// Run a command with a clean environment, streaming its output as log events.
 fn run(index: usize, prog: &str, args: &[&str]) -> Result<(), String> {
+    run_lines(index, prog, args).map(|_| ())
+}
+
+/// [`run`], giving back what it printed.
+fn run_lines(index: usize, prog: &str, args: &[&str]) -> Result<Vec<String>, String> {
     emit(&Event::Log { index, line: format!("$ {prog} {}", args.join(" ")) });
     let mut child = Command::new(prog)
         .args(args)
@@ -102,12 +162,14 @@ fn run(index: usize, prog: &str, args: &[&str]) -> Result<(), String> {
             emit(&Event::Log { index, line: l });
         }
     });
+    let mut out = vec![];
     for l in BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok) {
-        emit(&Event::Log { index, line: l });
+        emit(&Event::Log { index, line: l.clone() });
+        out.push(l);
     }
     let _ = t.join();
     let st = child.wait().map_err(|e| e.to_string())?;
-    if st.success() { Ok(()) } else { Err(format!("{prog} failed ({st})")) }
+    if st.success() { Ok(out) } else { Err(format!("{prog} failed ({st})")) }
 }
 
 /// `run`, returning the exit code instead of failing on a non-zero one.
@@ -131,6 +193,72 @@ fn capture(prog: &str, args: &[&str]) -> Option<String> {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
+/// Free bytes on the file system of `path`.
+fn free(path: &str) -> Option<u64> {
+    capture("df", &["-B1", "--output=avail", path]).and_then(|t| andalus_core::guard::parse_df(&t))
+}
+
+/// A change that must not be cut off half-way: is this a good moment for it?
+fn good_moment() -> Result<(), String> {
+    andalus_core::guard::long_change(Path::new("/"), &free).map_err(|e| format!("not started: {e}"))
+}
+
+/// Keeps the PC awake while this lives: no sleep, no lid, no shutdown by accident. It ends with
+/// us, however we end (its standard input closes).
+struct Awake(Option<std::process::Child>);
+
+impl Awake {
+    fn hold() -> Awake {
+        Awake(
+            Command::new("systemd-inhibit")
+                .args(["--what=shutdown:sleep:idle:handle-lid-switch", "--who=Andalus Center", "--why=Installing updates: switching off now could leave the PC unable to start", "--mode=block", "cat"])
+                .env_clear()
+                .env("PATH", "/usr/bin:/usr/sbin:/bin:/sbin")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok(),
+        )
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        if let Some(c) = &mut self.0 {
+            drop(c.stdin.take());
+            let _ = c.wait();
+        }
+    }
+}
+
+/// After the drivers: NVIDIA's own module must be there for every installed kernel, else the PC
+/// may start to a black screen.
+fn check_modules(i: usize) -> Result<(), String> {
+    if !tweaks::chwd_installed().unwrap_or_default().iter().any(|p| p.starts_with("nvidia")) {
+        return Ok(());
+    }
+    let missing: Vec<String> = andalus_core::guard::kernels(Path::new("/")).into_iter().filter(|k| capture("modinfo", &["-k", k, "-F", "filename", "nvidia"]).is_none_or(|o| o.is_empty())).collect();
+    if missing.is_empty() {
+        emit(&Event::Log { index: i, line: "the NVIDIA driver is there for every installed kernel".into() });
+        return Ok(());
+    }
+    // a spare kernel without the driver is no reason to undo it: the one in use is what counts
+    let all = andalus_core::guard::kernels(Path::new("/"));
+    let running = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default().trim().to_string();
+    if missing.len() < all.len() && all.contains(&running) && !missing.contains(&running) {
+        emit(&Event::Log { index: i, line: format!("WARNING: do not start the kernel {} with this driver: it has no NVIDIA module there. The kernel in use now has it", missing.join(", ")) });
+        return Ok(());
+    }
+    Err(format!("DO NOT RESTART YET: the NVIDIA driver is missing for kernel {}. Run the drivers step again; if that does not help, go back to the snapshot from before this change", missing.join(", ")))
+}
+
+/// The package that brings the login screen in use here, whatever its name.
+fn login_screen_package() -> Option<String> {
+    let unit = std::fs::canonicalize("/etc/systemd/system/display-manager.service").ok()?;
+    capture("pacman", &["-Qqo", &unit.to_string_lossy()]).filter(|p| !p.is_empty())
+}
+
 fn pacman_free() -> Result<(), String> {
     if Path::new("/var/lib/pacman/db.lck").exists() {
         return Err("pacman is busy (another update is running, or /var/lib/pacman/db.lck is left over)".into());
@@ -138,7 +266,7 @@ fn pacman_free() -> Result<(), String> {
     Ok(())
 }
 
-fn ufw_args<'a>(verb: &'a [&'a str], ports: &'a str, proto: &'a str, from: &'a str) -> Vec<Vec<&'a str>> {
+fn ufw_args<'a>(verb: &'a [&'a str], ports: &'a str, proto: &'a str, from: &'a str) -> Vec<(&'a str, Vec<&'a str>)> {
     // ufw needs a protocol for port ranges: "any" + a range = one rule per protocol
     let protos: Vec<&str> = if proto == "any" && ports.contains(':') { vec!["tcp", "udp"] } else { vec![proto] };
     protos
@@ -149,7 +277,7 @@ fn ufw_args<'a>(verb: &'a [&'a str], ports: &'a str, proto: &'a str, from: &'a s
             if p != "any" {
                 a.extend(["proto", p]);
             }
-            a
+            (p, a)
         })
         .collect()
 }
@@ -165,7 +293,14 @@ fn backup(run: &str, target: &Path) -> Result<bool, String> {
                 let _ = std::fs::set_permissions(Path::new(BACKUP_DIR), std::fs::Permissions::from_mode(0o700));
             }
             if !dst.exists() {
-                std::fs::copy(target, &dst).map_err(|e| format!("backup of {}: {e}", target.display()))?;
+                // whole or not at all: half a copy would later be taken for the original
+                let part = dst.with_file_name(format!(".{}.part", dst.file_name().unwrap_or_default().to_string_lossy()));
+                let copy = || -> std::io::Result<()> {
+                    std::fs::copy(target, &part)?;
+                    std::fs::File::open(&part)?.sync_all()?;
+                    std::fs::rename(&part, &dst)
+                };
+                copy().map_err(|e| format!("backup of {}: {e}", target.display()))?;
             }
             Ok(true)
         }
@@ -197,20 +332,33 @@ fn manifest_add(run: &str, w: &Written) -> Result<(), String> {
         let _ = std::fs::set_permissions(Path::new(BACKUP_DIR), std::fs::Permissions::from_mode(0o700));
     }
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&p).map_err(|e| e.to_string())?;
-    writeln!(f, "{}", serde_json::to_string(w).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    let line = format!("{}\n", serde_json::to_string(w).map_err(|e| e.to_string())?);
+    f.write_all(line.as_bytes()).and_then(|()| f.sync_data()).map_err(|e| format!("{}: {e}", p.display()))
 }
 
 fn manifest(run: &str) -> Vec<Written> {
     std::fs::read_to_string(manifest_path(run)).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
 }
 
-fn write_atomic(target: &Path, bytes: &[u8], mode: u32) -> Result<(), String> {
+/// Whole or not at all. `owner`: whose file it becomes (the greeter's). In a folder of theirs
+/// nothing may be followed that was put there: the new file is opened only if nothing has its name,
+/// and mode and owner are set on the open file, not on a name.
+fn write_atomic(target: &Path, bytes: &[u8], mode: u32, owner: Option<(u32, u32)>) -> Result<(), String> {
     let dir = target.parent().ok_or("no parent directory")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let tmp = dir.join(format!(".{}.andalus-{}", target.file_name().unwrap_or_default().to_string_lossy(), std::process::id()));
-    std::fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode)).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, target).map_err(|e| {
+    let put = || -> std::io::Result<()> {
+        let _ = std::fs::remove_file(&tmp);
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        f.write_all(bytes)?;
+        if let Some((u, g)) = owner {
+            std::os::unix::fs::fchown(&f, Some(u), Some(g))?;
+        }
+        f.set_permissions(std::fs::Permissions::from_mode(mode))?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, target)
+    };
+    put().map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         format!("{}: {e}", target.display())
     })
@@ -248,6 +396,43 @@ fn greeter_of(path: &str) -> Option<&'static str> {
     [Manager::Sddm, Manager::PlasmaLogin].into_iter().find(|m| path.starts_with(&format!("{}/", m.home()))).map(|m| m.user())
 }
 
+/// A unit's state, asked with a clean environment.
+fn unit_now(unit: &str) -> Result<tweaks::UnitNow, String> {
+    capture("systemctl", &["show", "--property=UnitFileState,ActiveState", "--", unit])
+        .filter(|t| t.contains("ActiveState="))
+        .map(|t| tweaks::UnitNow::parse(&t))
+        .ok_or_else(|| "systemctl does not answer".into())
+}
+
+/// Starting a unit stops those its `Conflicts=` names (power-profiles-daemon: TLP, tuned,
+/// auto-cpufreq). One of them in use here is the person's choice: then nothing is started.
+fn in_the_way(unit: &str) -> Option<String> {
+    let names = capture("systemctl", &["show", "--property=Conflicts", "--value", "--", unit])?;
+    names.split_whitespace().filter(|u| u.ends_with(".service") && *u != unit).find(|u| unit_now(u).is_ok_and(|n| n.running() || n.enabled.starts_with("enabled"))).map(str::to_string)
+}
+
+/// Some programs (keyd) end with an error code when they are told to stop: that is no failure to
+/// warn the person about.
+fn stopped_is_not_failed(i: usize, unit: &str) {
+    if unit_now(unit).is_ok_and(|n| n.active == "failed") {
+        let _ = run(i, "systemctl", &["reset-failed", unit]);
+    }
+}
+
+fn refuse_conflict(unit: &str) -> Result<(), String> {
+    match in_the_way(unit) {
+        Some(o) => Err(format!("{unit} was left alone: starting it would stop {o}, which is in use here")),
+        None => Ok(()),
+    }
+}
+
+const KEYD_CONF: &str = "/etc/keyd/default.conf";
+
+/// A keyd that runs already does not notice a new file.
+fn reload_keyd(i: usize) -> Result<(), String> {
+    if unit_now("keyd.service").is_ok_and(|n| n.running()) { run(i, "keyd", &["reload"]) } else { Ok(()) }
+}
+
 /// Execute one validated op. `Ok(true)` = done, `Ok(false)` = nothing to do (skipped).
 fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<bool, String> {
     if dry {
@@ -264,6 +449,7 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
         }
         RootOp::Upgrade => {
             pacman_free()?;
+            good_moment()?;
             run(i, "pacman", &["-Syu", "--noconfirm"])?;
         }
         RootOp::Install { packages } => {
@@ -282,7 +468,8 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             let mut q = vec!["-Rs", "--print", "--print-format", "%n", "--"];
             q.extend(present.iter().copied());
             let set = capture("pacman", &q).unwrap_or_default();
-            if let Some(p) = set.split_whitespace().find(|p| andalus_core::job::protected(p)) {
+            let login = login_screen_package();
+            if let Some(p) = set.split_whitespace().find(|p| andalus_core::job::protected(p) || login.as_deref() == Some(p)) {
                 return Err(format!("removing these would also remove the protected package '{p}': refused"));
             }
             let mut a = vec!["-Rns", "--noconfirm", "--"];
@@ -297,25 +484,65 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
         }
         RootOp::Drivers => {
             pacman_free()?;
-            run(i, "chwd", &["--autoconfigure"])?;
+            good_moment()?;
+            let done = run(i, "chwd", &["--autoconfigure"]);
+            // noted even when it went wrong: something may have been installed
+            before(run_id, i, "drivers", &tweaks::chwd_installed().unwrap_or_default().join(" "), None, None)?;
+            done?;
+            check_modules(i)?;
         }
         RootOp::Service { unit, state } => {
-            let before = capture("systemctl", &["is-enabled", unit]).unwrap_or_default();
-            emit(&Event::Before { index: i, kind: "service".into(), key: unit.clone(), value: Some(before.clone()) });
+            let now = unit_now(unit)?;
+            let was = now.enabled.as_str();
+            let on = matches!(was, "enabled" | "enabled-runtime" | "static" | "alias" | "indirect");
+            let failed = now.active == "failed";
+            match state {
+                UnitState::Enabled if on && !failed => return Ok(false),
+                UnitState::Disabled if matches!(was, "disabled" | "") => return Ok(false),
+                UnitState::Masked if was.starts_with("masked") => return Ok(false),
+                UnitState::Enabled if was.is_empty() => return Err(format!("{unit} does not exist here (is its package installed?)")),
+                // masked by hand: someone made sure it never starts
+                UnitState::Enabled if was.starts_with("masked") => return Err(format!("{unit} was left alone: it is masked, so someone chose that it must not start (systemctl unmask {unit} takes that back)")),
+                UnitState::Enabled => refuse_conflict(unit)?,
+                _ => {}
+            }
+            before(run_id, i, "service", unit, Some(now.enabled.clone()), Some(now.running()))?;
             let verb = match state {
-                UnitState::Enabled if matches!(before.as_str(), "enabled" | "static" | "alias") => return Ok(false),
-                UnitState::Enabled => {
-                    if before.starts_with("masked") {
-                        run(i, "systemctl", &["unmask", unit])?;
-                    }
-                    "enable"
-                }
-                UnitState::Disabled if matches!(before.as_str(), "disabled" | "" | "not-found") => return Ok(false),
+                UnitState::Enabled => "enable",
                 UnitState::Disabled => "disable",
-                UnitState::Masked if before.starts_with("masked") => return Ok(false),
                 UnitState::Masked => "mask",
             };
+            if failed {
+                run(i, "systemctl", &["reset-failed", unit])?;
+            }
             run(i, "systemctl", &[verb, "--now", unit])?;
+            if *state != UnitState::Enabled {
+                stopped_is_not_failed(i, unit);
+            }
+            // "started" is only the first moment: a service that falls over right away is a failure
+            if *state == UnitState::Enabled && unit.ends_with(".service") {
+                std::thread::sleep(std::time::Duration::from_millis(700));
+                if unit_now(unit)?.active == "failed" {
+                    return Err(format!("{unit} was switched on, but it stopped with an error (systemctl status {unit})"));
+                }
+            }
+        }
+        RootOp::RestoreService { unit, before: was, active } => {
+            let now = unit_now(unit)?;
+            let verbs = journal::restore_unit(was, *active, &now);
+            if verbs.is_empty() {
+                return Ok(false);
+            }
+            if verbs.iter().any(|v| matches!(*v, "enable" | "start")) {
+                refuse_conflict(unit)?;
+            }
+            before(run_id, i, "service", unit, Some(now.enabled.clone()), Some(now.running()))?;
+            for v in verbs {
+                run(i, "systemctl", &[v, unit])?;
+                if v == "stop" {
+                    stopped_is_not_failed(i, unit);
+                }
+            }
         }
         RootOp::TweakFile { tweak, index } => {
             let t = tw.iter().find(|t| &t.id == tweak).ok_or("unknown tweak")?;
@@ -330,71 +557,126 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             if std::fs::read(&target).is_ok_and(|b| b == bytes) {
                 return Ok(false);
             }
+            // someone's own keyd settings are not ours to replace
+            let keyd = path == KEYD_CONF;
+            if let Some(own) = keyd.then(|| tweaks::own_keyd(Path::new("/etc/keyd"))).flatten() {
+                return Err(format!("{path} was left alone: {own} holds your own keyd settings"));
+            }
             let existed = backup(run_id, &target)?;
-            emit(&Event::Before { index: i, kind: "file".into(), key: path.clone(), value: existed.then(|| run_id.to_string()) });
+            before(run_id, i, "file", path, existed.then(|| run_id.to_string()), None)?;
+            note_old_file(run_id, path);
             let old_mode = std::fs::metadata(&target).map(|m| m.mode() & 0o7777).ok();
             let m = mode.as_deref().map(|m| u32::from_str_radix(m, 8).unwrap_or(0o644)).unwrap_or(0o644);
-            write_atomic(&target, &bytes, m)?;
+            // the manifest line first: a file we wrote is never without one
             manifest_add(run_id, &Written { path: path.clone(), existed, mode: old_mode, hash: andalus_core::tweaks::task_hash(&bytes), keys: None })?;
+            write_atomic(&target, &bytes, m, None)?;
             emit(&Event::Log { index: i, line: format!("wrote {path}") });
+            if keyd {
+                reload_keyd(i)?;
+            }
         }
         RootOp::RestoreFile { run: r, path, .. } => {
             // only files this helper wrote in that run (its manifest), never anything else
-            let w = manifest(r).into_iter().rev().find(|w| &w.path == path).ok_or_else(|| format!("run {r} did not write {path}: refused"))?;
+            let notes: Vec<Written> = manifest(r).into_iter().filter(|w| &w.path == path).collect();
+            // written twice in one run: the first line knows the file from before it
+            let w = notes.first().ok_or_else(|| format!("run {r} did not write {path}: refused"))?;
             let target = PathBuf::from(path);
             let now = std::fs::read(&target).ok();
-            let same_keys = || {
-                let text = String::from_utf8_lossy(now.as_deref().unwrap_or_default()).to_string();
-                w.keys.as_deref().is_some_and(|k| andalus_core::login::greeter_unchanged(path, &text, k))
-            };
-            if now.as_deref().map(andalus_core::tweaks::task_hash).as_deref() != Some(w.hash.as_str()) && now.is_some() && !same_keys() {
+            let hash = now.as_deref().map(andalus_core::tweaks::task_hash);
+            let src = Path::new(BACKUP_DIR).join(r).join(path.trim_start_matches('/'));
+            let old = if w.existed { Some(std::fs::read(&src).map_err(|e| format!("no saved copy {}: {e}", src.display()))?) } else { None };
+            // as before the run already (the note is written before the file: a crash in between)
+            if now == old {
+                return Ok(false);
+            }
+            let text = String::from_utf8_lossy(now.as_deref().unwrap_or_default()).to_string();
+            let ours = notes.iter().any(|n| hash.as_deref() == Some(n.hash.as_str()) || n.keys.as_deref().is_some_and(|k| andalus_core::login::greeter_unchanged(path, &text, k)));
+            if now.is_some() && !ours {
                 return Err(format!("{path} was changed since run {r}: not touching it"));
             }
-            if w.existed {
-                let src = Path::new(BACKUP_DIR).join(r).join(path.trim_start_matches('/'));
-                let bytes = std::fs::read(&src).map_err(|e| format!("no saved copy {}: {e}", src.display()))?;
-                write_atomic(&target, &bytes, w.mode.unwrap_or(0o644))?;
-                // the greeter's own files go back to the greeter user
-                if let Some(u) = greeter_of(path) {
-                    let ids = user_ids(u)?;
-                    std::os::unix::fs::chown(&target, Some(ids.0), Some(ids.1)).map_err(|e| format!("{path}: {e}"))?;
+            // the greeter's own files go back to the greeter user, into plain directories only
+            let greeter = greeter_of(path).map(user_ids).transpose()?;
+            if let (Some(ids), Some(d)) = (greeter, target.parent()) {
+                for d in [d.parent(), Some(d)].into_iter().flatten().filter(|d| greeter_of(&format!("{}/x", d.display())).is_some()) {
+                    real_dir(d, ids)?;
                 }
+            }
+            if let Some(bytes) = old {
+                write_atomic(&target, &bytes, w.mode.unwrap_or(0o644), greeter)?;
             } else if now.is_some() {
                 std::fs::remove_file(&target).map_err(|e| e.to_string())?;
             } else {
                 return Ok(false);
             }
+            // the file is back whatever keyd says
+            if let Err(e) = if path == KEYD_CONF { reload_keyd(i) } else { Ok(()) } {
+                emit(&Event::Log { index: i, line: format!("keyd did not take the file in yet ({e}): it will after a restart") });
+            }
         }
         RootOp::PowerProfile { profile } => {
+            // asking it would start it, and starting it stops TLP and its like
+            if !unit_now("power-profiles-daemon.service")?.running() {
+                refuse_conflict("power-profiles-daemon.service")?;
+            }
             // the saved choice, not a temporary hold (GameMode): see andalus_core::tweaks::PPD_STATE
             let saved = std::fs::read_to_string(andalus_core::tweaks::PPD_STATE).ok().and_then(|t| andalus_core::tweaks::saved_power_profile(&t));
-            let before = saved.or_else(|| capture("powerprofilesctl", &["get"])).unwrap_or_default();
-            if before == *profile {
+            let was = saved.or_else(|| capture("powerprofilesctl", &["get"])).unwrap_or_default();
+            if was == *profile {
                 return Ok(false);
             }
             // the plan leaves it out where the hardware lacks it (a VM: balanced + power-saver only)
             let offered = andalus_core::tweaks::power_profiles(&capture("powerprofilesctl", &["list"]).unwrap_or_default());
             if !offered.is_empty() && !offered.contains(profile) {
-                emit(&Event::Log { index: i, line: format!("power profile '{profile}' is not available on this hardware ({}): left as {before}", offered.join(", ")) });
+                emit(&Event::Log { index: i, line: format!("power profile '{profile}' is not available on this hardware ({}): left as {was}", offered.join(", ")) });
                 return Ok(false);
             }
-            emit(&Event::Before { index: i, kind: "power_profile".into(), key: "power_profile".into(), value: Some(before) });
+            before(run_id, i, "power_profile", "power_profile", Some(was), None)?;
             run(i, "powerprofilesctl", &["set", profile])?;
         }
         RootOp::UfwAllow { ports, proto, from, comment } => {
-            for mut a in ufw_args(&["allow"], ports, proto, from) {
+            let mut added = false;
+            for (p, mut a) in ufw_args(&["allow"], ports, proto, from) {
+                // a rule that is there already is the person's own: undo must not delete it, and a
+                // "deny" of theirs must not turn into an "allow"
+                let rules = std::fs::read_to_string("/etc/ufw/user.rules").unwrap_or_default();
+                match andalus_core::guard::ufw_has(&rules, ports, p, from) {
+                    Some("allow") => continue,
+                    Some(other) => return Err(format!("the firewall rule for {ports}/{p} was left alone: you have a rule of your own there ({other})")),
+                    None => {}
+                }
                 if !comment.is_empty() {
                     a.extend(["comment", comment]);
                 }
+                before(run_id, i, "ufw", &format!("{ports}|{p}|{from}"), None, None)?;
                 run(i, "ufw", &a)?;
+                added = true;
             }
+            return Ok(added);
         }
         RootOp::UfwEnable => {
             if std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|t| t.lines().any(|l| l.trim() == "ENABLED=yes")) {
                 return Ok(false);
             }
+            if unit_now("firewalld.service").is_ok_and(|n| n.running() || n.enabled.starts_with("enabled")) {
+                return Err("the firewall was left alone: firewalld is in use here, and two firewalls get in each other's way".into());
+            }
+            if ["sshd.service", "sshd.socket"].iter().any(|u| unit_now(u).is_ok_and(|n| n.running() || n.enabled.starts_with("enabled")))
+            {
+                let rules = std::fs::read_to_string("/etc/ufw/user.rules").unwrap_or_default();
+                let mut ports = andalus_core::guard::ssh_ports(&capture("/usr/bin/sshd", &["-T"]).unwrap_or_default());
+                // started by a socket: its own ports count
+                if unit_now("sshd.socket").is_ok_and(|n| n.running() || n.enabled.starts_with("enabled")) {
+                    let s = andalus_core::guard::socket_ports(&capture("systemctl", &["show", "--property=Listen", "sshd.socket"]).unwrap_or_default());
+                    if !s.is_empty() {
+                        ports = s;
+                    }
+                }
+                if let Some(p) = ports.into_iter().find(|p| !andalus_core::guard::ufw_lets_in(&rules, *p)) {
+                    return Err(format!("the firewall was left off: this PC accepts SSH connections on port {p}, and it would cut them off. Allow that port first (sudo ufw allow {p}/tcp), then switch it on"));
+                }
+            }
             // for undo: the firewall was off before this run
-            emit(&Event::Before { index: i, kind: "ufw_state".into(), key: "ufw".into(), value: Some("disabled".into()) });
+            before(run_id, i, "ufw_state", "ufw", Some("disabled".into()), None)?;
             run(i, "ufw", &["--force", "enable"])?;
         }
         RootOp::UfwDisable => {
@@ -404,7 +686,7 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             run(i, "ufw", &["disable"])?;
         }
         RootOp::UfwDelete { ports, proto, from } => {
-            for a in ufw_args(&["delete", "allow"], ports, proto, from) {
+            for (_, a) in ufw_args(&["delete", "allow"], ports, proto, from) {
                 run(i, "ufw", &a)?;
             }
         }
@@ -431,15 +713,15 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
                     real_dir(&Path::new(mgr.home()).join(".config"), ids)?;
                 }
                 let existed = backup(run_id, &target)?;
-                emit(&Event::Before { index: i, kind: "file".into(), key: c.path.clone(), value: existed.then(|| run_id.to_string()) });
+                before(run_id, i, "file", &c.path, existed.then(|| run_id.to_string()), None)?;
+                note_old_file(run_id, &c.path);
                 let old_mode = std::fs::metadata(&target).map(|m| m.mode() & 0o7777).ok();
                 let hash = andalus_core::tweaks::task_hash(c.content.as_deref().unwrap_or("").as_bytes());
+                let keys = andalus_core::login::greeter_fingerprint(&c.path, c.content.as_deref().unwrap_or(""));
+                manifest_add(run_id, &Written { path: c.path.clone(), existed, mode: old_mode, hash, keys })?;
                 match &c.content {
                     Some(t) => {
-                        write_atomic(&target, t.as_bytes(), 0o644)?;
-                        if c.owner.is_some() {
-                            std::os::unix::fs::chown(&target, Some(ids.0), Some(ids.1)).map_err(|e| format!("{}: {e}", c.path))?;
-                        }
+                        write_atomic(&target, t.as_bytes(), 0o644, c.owner.is_some().then_some(ids))?;
                         emit(&Event::Log { index: i, line: format!("wrote {}", c.path) });
                     }
                     None => {
@@ -447,8 +729,6 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
                         emit(&Event::Log { index: i, line: format!("removed {}", c.path) });
                     }
                 }
-                let keys = andalus_core::login::greeter_fingerprint(&c.path, c.content.as_deref().unwrap_or(""));
-                manifest_add(run_id, &Written { path: c.path.clone(), existed, mode: old_mode, hash, keys })?;
                 changed = true;
             }
             if !changed {
@@ -463,11 +743,13 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             if !login::plymouth_theme_installed(root, theme) {
                 return Err(format!("the boot splash theme '{theme}' is not installed in /usr/share/plymouth/themes"));
             }
-            let before = login::plymouth_current(root).unwrap_or_default();
-            if before == *theme {
+            let was = login::plymouth_current(root).unwrap_or_default();
+            if was == *theme {
                 return Ok(false);
             }
-            emit(&Event::Before { index: i, kind: "plymouth".into(), key: "theme".into(), value: Some(before) });
+            before(run_id, i, "plymouth", "theme", Some(was), None)?;
+            // it builds the boot image again
+            good_moment()?;
             // Plymouth's own tool: plymouthd.conf, then the distribution's initramfs generator
             run(i, "plymouth-set-default-theme", &[theme, "--rebuild-initrd"])?;
         }
@@ -478,6 +760,9 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
                 return Err(format!("{} is missing", script.display()));
             }
             let s = script.to_string_lossy().to_string();
+            if ["packages", "keyring", "boot"].contains(&tool.as_str()) {
+                good_moment()?;
+            }
             // exit 3: nothing to do here
             match run_code(i, "/usr/bin/bash", &[&s, action])? {
                 0 => {}
@@ -528,7 +813,13 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
                 emit(&Event::Log { index: i, line: format!("removed {p}") });
             }
             if plan.grub_menu {
-                run(i, "grub-mkconfig", &["-o", "/boot/grub/grub.cfg"])?;
+                // the careful way: a new menu replaces the old one only when no other system
+                // would vanish from it
+                let s = Path::new(DATA).join("troubleshoot/lib/grub-menu.sh");
+                match run_code(i, "bash", &[&s.to_string_lossy()])? {
+                    0 | 3 => {}
+                    c => return Err(format!("the files are gone, but the start menu was left as it was (code {c}): an entry \"CachyOS EAC\" may still be shown there")),
+                }
             }
         }
         RootOp::EacStatus => {
@@ -562,6 +853,7 @@ fn main() -> ExitCode {
     }
     let root = euid() == Some(0);
     if root {
+        plain_umask();
         // installed copy only, data only from the root-owned package directory
         let me = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok());
         if me.as_deref() != Some(Path::new(HELPER_PATH)) {
@@ -621,11 +913,23 @@ fn main() -> ExitCode {
     } else {
         None
     };
+    if root {
+        // without it nothing could be undone after a crash: then rather nothing at all
+        match journal::RootJournal::open(Path::new(journal::ROOT_DIR), caller_uid().unwrap_or(0), &job.run) {
+            Ok(j) => drop(JOURNAL.set(j)),
+            Err(e) => {
+                eprintln!("andalus-helper: the undo journal: {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
     let total = job.ops.len();
     let (mut ok, mut failed, mut skipped) = (0, 0, 0);
     // installing on top of a failed full upgrade would be a partial upgrade; removing after a
     // failed installation could leave the PC without the app that replaces the removed one
     let mut guard = andalus_core::job::Guard::default();
+    let long = |o: &RootOp| matches!(o, RootOp::Upgrade | RootOp::Install { .. } | RootOp::Drivers | RootOp::Remove { .. } | RootOp::PlymouthTheme { .. } | RootOp::EacRemove | RootOp::Troubleshoot { .. });
+    let _awake = (root && job.ops.iter().any(long)).then(Awake::hold);
     for (i, op) in job.ops.iter().enumerate() {
         emit(&Event::Start { index: i, total, what: op.describe() });
         let r = match guard.skip(op) {
@@ -633,10 +937,17 @@ fn main() -> ExitCode {
             None => exec(i, op, &job.run, &tw, check_only),
         };
         guard.done(op, r.is_ok());
+        note_written(&job.run);
         match r {
             Ok(true) => {
                 ok += 1;
-                emit(&Event::Done { index: i, ok: true, skipped: false, error: None });
+                let done = Event::Done { index: i, ok: true, skipped: false, error: None };
+                if let (false, Some(j), Some(e)) = (check_only, JOURNAL.get(), journal::entry_of(&job, &done)) {
+                    if let Err(e) = j.add(&e) {
+                        emit(&Event::Log { index: i, line: format!("the undo journal: {e}") });
+                    }
+                }
+                emit(&done);
             }
             Ok(false) => {
                 skipped += 1;

@@ -10,6 +10,8 @@
 # Exit codes: 0 done, 3 does not apply / nothing to do, anything else failed.
 set -u
 export LC_ALL=C.UTF-8
+# tests only: a fake tree in place of / (the root helper starts scripts with an empty environment)
+ROOT=${ANDALUS_TEST_ROOT:-}
 
 say() {
     local lv=$1 key=$2
@@ -34,6 +36,16 @@ run() {
     echo "\$ $*"
     "$@" 2>&1
 }
+# like run, but the PC does not sleep or shut down meanwhile (package updates, boot images)
+awake() {
+    local why="Andalus Center: do not interrupt"
+    if have systemd-inhibit && systemd-inhibit --what=idle --who=Andalus --why="$why" true >/dev/null 2>&1; then
+        echo "\$ $*"
+        systemd-inhibit --what=shutdown:sleep:idle:handle-lid-switch --mode=block --who=Andalus --why="$why" "$@" 2>&1
+    else
+        run "$@"
+    fi
+}
 # bytes in words (1.2 GiB)
 human() {
     local b=${1:-0}
@@ -42,6 +54,27 @@ human() {
     echo "$b B"
 }
 dsize() { du -sb "$1" 2>/dev/null | cut -f1; }
+# free bytes of the file system holding $1, as an ordinary program sees them
+free_bytes() { stat -f -c '%a %S' "$1" 2>/dev/null | awk '{printf "%.0f", $1 * $2}'; }
+# empty a folder (the folder stays, nothing on other file systems is touched) and print how many
+# bytes that freed; fails when something could not be deleted. A second try: an app may have
+# written a file in between.
+empty_dir() {
+    local before after r=0
+    before=$(dsize "$1")
+    find "$1" -xdev -mindepth 1 -delete 2>/dev/null || find "$1" -xdev -mindepth 1 -delete >&2 || r=1
+    after=$(dsize "$1")
+    echo $((${before:-0} > ${after:-0} ? ${before:-0} - ${after:-0} : 0))
+    return $r
+}
+stamp() { date +%Y%m%d-%H%M%S; }
+# keep only the newest $2 of the files or folders named <$1><stamp>: ours, nothing else
+keep_newest() {
+    local f
+    for f in "$1"[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]; do
+        [ -e "$f" ] && printf '%s\n' "$f"
+    done | sort -r | tail -n +$(($2 + 1)) | while IFS= read -r f; do rm -rf -- "$f"; done
+}
 # a pacman package is installed
 pkg() { pacman -Qq "$1" >/dev/null 2>&1; }
 # a repository is enabled in pacman.conf
@@ -124,4 +157,106 @@ steam_libraries() {
         vdf=$base/steamapps/libraryfolders.vdf
         [ -f "$vdf" ] && sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$vdf"
     done | sort -u
+}
+
+# ---------------------------------------------------------------- before risky work
+
+# a laptop on battery with too little charge: prints the charge and succeeds when work that must
+# not be cut off has to wait. Batteries of mice and headsets (scope Device) do not count.
+low_battery() {
+    local p cap best=
+    for p in "$ROOT"/sys/class/power_supply/*; do
+        [ "$(cat "$p/scope" 2>/dev/null)" = Device ] && continue
+        case $(cat "$p/type" 2>/dev/null) in
+            Mains|USB|Wireless) [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && return 1 ;;
+            Battery)
+                case $(cat "$p/status" 2>/dev/null) in Charging|Full) return 1 ;; esac
+                cap=$(cat "$p/capacity" 2>/dev/null)
+                case $cap in ''|*[!0-9]*) continue ;; esac
+                if [ -z "$best" ] || [ "$cap" -gt "$best" ]; then best=$cap; fi
+                ;;
+        esac
+    done
+    [ -n "$best" ] && [ "$best" -lt 40 ] && echo "$best"
+}
+need_power() {
+    local c
+    if c=$(low_battery); then say fail power_low "$c%"; return 1; fi
+    return 0
+}
+is_mounted() { awk -v t="$1" '$2 == t && $3 != "autofs" {f=1} END {exit !f}' "$ROOT/proc/self/mounts" 2>/dev/null; }
+# the boot partitions fstab lists (/boot, the EFI partition), one mount point per line; an EFI
+# partition mounted by hand only (noauto) is left to the person, one that mounts itself on use
+# counts, and /boot always does: kernels go there
+boot_mounts() { awk '$1 !~ /^#/ && $2 ~ /^\/(boot|efi|esp)(\/|$)/ && ($2 ~ /^\/boot\/*$/ || "," $4 "," !~ /,noauto,/ || "," $4 ~ /,x-systemd\.automount/) {sub(/\/+$/, "", $2); print $2}' "$ROOT/etc/fstab" 2>/dev/null | sort -u; }
+# every boot partition is there and can be written (writing into the empty folder below an
+# unmounted /boot changes nothing that the PC starts from). $1: only what holds this folder
+need_boot_mounted() {
+    local t only=${1:-}
+    while read -r t; do
+        [ -n "$t" ] || continue
+        if [ -n "$only" ]; then case "$only/" in "$t"/*) ;; *) continue ;; esac; fi
+        # wakes an automount
+        ls "$ROOT$t/" >/dev/null 2>&1
+        if ! is_mounted "$t"; then say fail boot_not_mounted "$t"; return 1; fi
+        if [ ! -w "$ROOT$t" ]; then say fail boot_read_only "$t"; return 1; fi
+    done < <(boot_mounts)
+    return 0
+}
+# the boot images (initramfs, unified kernel images) that exist, one path per line
+boot_images() {
+    local d
+    for d in /boot /efi $(boot_mounts); do
+        [ -d "$ROOT$d" ] || continue
+        find "$ROOT$d/" -maxdepth 6 -type f \( -name 'initramfs*' -o -name 'initrd*' -o -name 'booster-*' -o -path '*/EFI/Linux/*.efi' \) 2>/dev/null
+    done | sed 's|//*|/|g' | sort -u
+}
+# room for new boot images: 1.25 times the largest one, plus 32 MiB, on each file system that
+# holds some (with less, mkinitcpio writes straight over the working image); $1: how many
+# images are missing and come on top; $2 = tight: only the least a new image needs (for updates:
+# pacman's own way, a small boot partition would otherwise never get one)
+need_boot_space() {
+    local miss=${1:-0} tight=${2:-} f dev size free need seen=0
+    while read -r dev size f; do
+        [ -n "$f" ] || continue
+        seen=1
+        free=$(free_bytes "$f")
+        need=$((size * 5 / 4 + size * miss + 33554432))
+        [ -n "$tight" ] && need=$((size / 4 + size * miss + 16777216))
+        if [ "${free:-0}" -lt $need ]; then say fail boot_no_space "$(dirname "${f#"$ROOT"}")" "$(human "${free:-0}")" "$(human $need)"; return 1; fi
+    done < <(boot_images | while IFS= read -r f; do stat -c '%d %s %n' "$f"; done | sort -k1,1 -k2,2nr | awk '!s[$1]++')
+    if [ $seen = 0 ] && [ -d "$ROOT/boot" ]; then
+        # none yet: a usual size
+        free=$(free_bytes "$ROOT/boot")
+        need=$((83886080 * (miss > 0 ? miss : 1) + 33554432))
+        if [ "${free:-0}" -lt $need ]; then say fail boot_no_space /boot "$(human "${free:-0}")" "$(human $need)"; return 1; fi
+    fi
+    return 0
+}
+need_no_lock() {
+    if [ -e "$ROOT/var/lib/pacman/db.lck" ]; then say fail lock_busy; return 1; fi
+    return 0
+}
+# before a full update from a script: it may bring a kernel and build boot images
+need_update_ready() { need_no_lock && need_power && need_boot_mounted && need_boot_space 0 tight; }
+
+# GRUB: "<package version> <version on the boot disk>" when they differ (grub-install copies its
+# modules and their version to /boot/grub; an update of the package alone does not)
+grub_versions() {
+    local p v a b
+    if [ -d "$ROOT/sys/firmware/efi" ]; then
+        p=x86_64-efi
+        [ "$(cat "$ROOT/sys/firmware/efi/fw_platform_size" 2>/dev/null)" = 32 ] && p=i386-efi
+    else
+        p=i386-pc
+    fi
+    for v in grub_package_version grub_version; do
+        a=$(sed -n "s/^$v=\"\(.*\)\"\$/\1/p" "$ROOT/usr/lib/grub/$p/modinfo.sh" 2>/dev/null)
+        b=$(sed -n "s/^$v=\"\(.*\)\"\$/\1/p" "$ROOT/boot/grub/$p/modinfo.sh" 2>/dev/null)
+        if [ -n "$a" ] && [ -n "$b" ]; then
+            [ "$a" != "$b" ] && echo "$a $b"
+            return 0
+        fi
+    done
+    return 0
 }

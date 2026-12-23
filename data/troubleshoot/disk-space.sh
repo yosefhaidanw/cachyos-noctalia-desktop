@@ -43,8 +43,8 @@ case "${1:-check}" in
                     offer clean-packages
                 fi
             elif [ "${s:-0}" -gt 1073741824 ]; then
-                item clean-packages /var/cache/pacman/pkg "$(human "$s")"
-                offer clean-packages
+                # pacman alone cannot keep the newest two
+                say info disk_no_paccache
             fi
         fi
         # "Archived and active journals take up 44.8M in the file system."
@@ -79,33 +79,37 @@ case "${1:-check}" in
         ;;
     clean-packages)
         need_root
-        if have paccache; then
-            run paccache -rk2
-            run paccache -ruk0
-        else
-            run pacman -Sc --noconfirm
-        fi
+        have paccache || { say fail disk_no_paccache; exit 1; }
+        run paccache -rk2 || { say fail disk_clean_failed; exit 1; }
+        run paccache -ruk0 || { say fail disk_clean_failed; exit 1; }
         say done disk_packages_cleaned
         ;;
     vacuum-journal)
         need_root
-        run journalctl --vacuum-size=200M --vacuum-time=4weeks
+        run journalctl --vacuum-size=200M --vacuum-time=4weeks || { say fail disk_clean_failed; exit 1; }
         say done disk_journal_cleaned
         ;;
     clear-thumbnails)
         t=$(uhome)/.cache/thumbnails
         [ -d "$t" ] || exit 3
-        s=$(dsize "$t")
-        find "$t" -mindepth 1 -delete
+        s=$(empty_dir "$t") || { say fail disk_not_all "$(human "${s:-0}")"; exit 1; }
         say done disk_freed "$(human "${s:-0}")"
         ;;
     empty-trash)
         tr_=$(uhome)/.local/share/Trash
         [ -d "$tr_" ] || exit 3
-        s=$(dsize "$tr_")
-        for d in files info expunged; do [ -d "$tr_/$d" ] && find "$tr_/$d" -mindepth 1 -delete; done
+        freed=0
+        bad=0
+        # the files first: what cannot be deleted keeps the note of where it came from
+        for d in files expunged info; do
+            [ -d "$tr_/$d" ] || continue
+            [ $d = info ] && [ $bad = 1 ] && continue
+            s=$(empty_dir "$tr_/$d") || bad=1
+            freed=$((freed + ${s:-0}))
+        done
         rm -f "$tr_/directorysizes"
-        say done disk_freed "$(human "${s:-0}")"
+        [ $bad = 0 ] || { say fail disk_not_all "$(human $freed)"; exit 1; }
+        say done disk_freed "$(human $freed)"
         ;;
     *) exit 2 ;;
 esac

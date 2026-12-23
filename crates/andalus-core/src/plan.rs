@@ -290,6 +290,59 @@ pub fn expand_tweaks(profile: &Profile, tweaks: &[Tweak], warnings: &mut Vec<Tex
     Ok(v)
 }
 
+/// Two apps that must not be on one PC: the one that is here stays, a new one is left out. Of two
+/// new ones the recommended one comes, else the first by name. Overlapping ones only get a word.
+/// `leaving`: the packages this very plan removes (swapping one for the other in one go).
+fn keep_one(cat: &Catalog, sys: &System, leaving: &[String], selected: &mut BTreeSet<String>, warnings: &mut Vec<Text>) {
+    let here = |a: &App| installed_via(a, sys).is_some() && !a.packages.pacman.iter().chain(&a.packages.aur).any(|p| leaving.contains(p) && sys.packages.contains_key(p));
+    let pair = |a: &App, b: &App, f: fn(&App) -> &Vec<String>| f(a).contains(&b.id) || f(b).contains(&a.id);
+    for id in selected.clone() {
+        let Some(a) = cat.app(&id) else { continue };
+        for b in cat.apps.iter().filter(|b| b.id != id) {
+            let chosen = selected.contains(&b.id);
+            if pair(a, b, |x| &x.conflicts) {
+                match (here(a), here(b)) {
+                    (true, true) if chosen && a.id < b.id => warnings.push(t!("conflict", "{} and {} conflict: keep one", app_arg(a), app_arg(b))),
+                    (false, true) => {
+                        warnings.push(t!("conflict_here", "{} is left out: {} is already on this PC and does the same job, and the two would work against each other", app_arg(a), app_arg(b)));
+                        selected.remove(&id);
+                        break;
+                    }
+                    (false, false) if chosen && (b.recommended, &a.id) > (a.recommended, &b.id) => {
+                        warnings.push(t!("conflict_both", "{} is left out: {} was chosen too and does the same job, and the two would work against each other", app_arg(a), app_arg(b)));
+                        selected.remove(&id);
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            // told once, for the one that is new (both new: for the first)
+            if pair(a, b, |x| &x.overlaps) && !here(a) && (here(b) || chosen && a.id < b.id) {
+                warnings.push(t!("overlap", "{} and {} can both control the graphics card's fans: use only one of them for the card, or its fans may stop following the temperature", app_arg(a), app_arg(b)));
+            }
+        }
+    }
+}
+
+/// The badges of an app's setup, from what its actions do.
+fn risk_of<'a>(actions: impl Iterator<Item = &'a Action>) -> Vec<String> {
+    let mut v: Vec<&str> = vec![];
+    for a in actions {
+        if a.needs_root() {
+            v.push("root");
+        }
+        v.extend(match a {
+            Action::Service { .. } => Some("service"),
+            Action::File { .. } => Some("file"),
+            Action::UfwAllow { .. } | Action::UfwEnable => Some("firewall"),
+            Action::Packages { .. } => Some("package"),
+            _ => None,
+        });
+    }
+    let mut once = std::collections::HashSet::new();
+    v.into_iter().filter(|r| once.insert(*r)).map(str::to_string).collect()
+}
+
 pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -> Result<Plan> {
     let mut plan = Plan { profile: profile.name.clone(), ..Default::default() };
     if !sys.is_arch() {
@@ -316,6 +369,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             }
         }
     }
+    keep_one(cat, sys, &profile.remove, &mut selected, &mut plan.warnings);
     plan.apps_selected = selected.len();
     let mut pacman: BTreeSet<String> = BTreeSet::new();
     let mut aur: BTreeSet<String> = BTreeSet::new();
@@ -327,11 +381,6 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
 
     for id in &selected {
         let app = cat.app(id).ok_or_else(|| format!("unknown app '{id}'"))?;
-        for c in &app.conflicts {
-            if selected.contains(c) && id < c {
-                plan.warnings.push(t!("conflict", "{} and {} conflict: keep one", app_arg(app), cat.app(c).map_or(Arg::from(c), app_arg)));
-            }
-        }
         if let Some(via) = installed_via(app, sys) {
             plan.apps_present += 1;
             // keep what actually provides the app (an AUR build may provide the repo name)
@@ -394,6 +443,9 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                 flatpak.extend(items.iter().cloned());
             }
             _ => plan.webapps.push((app.id.clone(), items[0].clone())),
+        }
+        if !app.caution.is_empty() {
+            plan.warnings.push(t!("caution", "{}: {}", app_arg(app), Arg::data("app", &app.id, "caution", &app.caution)));
         }
         let needed_by = required_by.get(id).cloned();
         plan.apps.push(AppChange { id: app.id.clone(), name: app.name.clone(), via: via.into(), items, needed_by });
@@ -555,6 +607,13 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                     steps.push(d);
                     if let Action::Drivers = a {
                         plan.drivers = true;
+                        let root = std::path::Path::new("/");
+                        if crate::guard::secure_boot(root) && crate::sensors::graphics_cards().iter().any(|c| c.vendor == "10de") {
+                            plan.warnings.push(t!("drivers_secure_boot", "Secure Boot is on: an NVIDIA driver that is not signed for it will not load, and the screen may stay black after the restart. Switch Secure Boot off in the firmware first, or sign the driver"));
+                        }
+                        if !root.join("etc/snapper/configs/root").exists() {
+                            plan.warnings.push(t!("drivers_no_snapshot", "no system snapshots are set up here, so there is no easy way back if the new driver does not work"));
+                        }
                     }
                     if let Action::RemoveOrphans = a {
                         for r in crate::system::output("pacman", &["-Qdtq"], 15).unwrap_or_default().split_whitespace() {
@@ -603,12 +662,21 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         }
         if !idx.is_empty() {
             let root = idx.iter().any(|&i| app.setup[i].needs_root());
-            plan.tweaks.push(TweakChange { id: format!("app:{id}"), name: format!("{}: setup", app.name), root, risk: vec![], steps, actions: idx });
+            plan.tweaks.push(TweakChange { id: format!("app:{id}"), name: format!("{}: setup", app.name), root, risk: risk_of(idx.iter().map(|&i| &app.setup[i])), steps, actions: idx });
         }
     }
     // the selection wins: a package that a chosen app keeps or brings is never removed, whatever
     // a profile's `remove` list (an old remembered profile) or a tweak says
     let mut dropped = vec![];
+    // whoever asked for it: one protected package would make the helper refuse the whole job
+    let warnings = &mut plan.warnings;
+    plan.remove.retain(|r| {
+        let keep = crate::job::protected(&r.package);
+        if keep {
+            warnings.push(t!("remove_protected", "{} stays: the system needs it", r.package.as_str()));
+        }
+        !keep
+    });
     plan.remove.retain(|r| {
         let chosen = wanted.contains(&r.package) || pacman.contains(&r.package) || aur.contains(&r.package);
         if chosen {
@@ -779,6 +847,117 @@ apps = ["thunar", "steam", "bottles"]
             s.repo_of.insert(p.into(), "extra".into());
         }
         s
+    }
+
+    const RIVALS: &str = r#"
+[[category]]
+id = "c"
+name = "C"
+[[app]]
+id = "corectrl"
+name = "CoreCtrl"
+description = "d"
+category = "c"
+source = "repo"
+packages.pacman = ["corectrl"]
+recommended = false
+conflicts = ["lact"]
+[[app]]
+id = "lact"
+name = "LACT"
+description = "d"
+category = "c"
+source = "repo"
+packages.pacman = ["lact"]
+recommended = true
+caution = "careful"
+overlaps = ["cooler"]
+setup = [{ type = "service", unit = "andalus-no-such.service", state = "enabled" }]
+[[app]]
+id = "cooler"
+name = "Cooler"
+description = "d"
+category = "c"
+source = "repo"
+packages.pacman = ["cooler"]
+recommended = false
+"#;
+
+    fn rivals(chosen: &[&str], installed: &[&str]) -> (Vec<String>, String) {
+        let cat = Catalog::parse(RIVALS).unwrap();
+        let mut s = sys(installed);
+        for p in ["corectrl", "lact", "cooler"] {
+            s.repo_of.insert(p.into(), "extra".into());
+        }
+        let prof = Profile { name: "t".into(), apps: chosen.iter().map(|a| a.to_string()).collect(), ..Default::default() };
+        let p = build(&prof, &cat, &[], &s).unwrap();
+        (p.pacman.clone(), p.warnings.iter().map(|w| w.to_string()).collect::<Vec<_>>().join("\n"))
+    }
+
+    #[test]
+    fn never_two_tools_that_fight_over_one_part() {
+        // the one already here wins, though it was not chosen (its "conflicts" is written on either side)
+        let (new, w) = rivals(&["corectrl"], &["lact"]);
+        assert!(new.is_empty() && w.contains("CoreCtrl is left out: LACT is already"), "{new:?} {w}");
+        let (new, w) = rivals(&["lact"], &["corectrl"]);
+        assert!(new.is_empty() && w.contains("LACT is left out"), "{new:?} {w}");
+        // swapped in one go: the old one leaves, the new one comes
+        let cat = Catalog::parse(RIVALS).unwrap();
+        let mut sy = sys(&["lact", "snapper"]);
+        sy.repo_of.insert("corectrl".into(), "extra".into());
+        let prof = Profile { name: "t".into(), apps: vec!["corectrl".into()], remove: vec!["lact".into(), "snapper".into()], ..Default::default() };
+        let p = build(&prof, &cat, &[], &sy).unwrap();
+        assert_eq!(p.pacman, ["corectrl"], "{:?}", p.warnings);
+        assert_eq!(p.remove.iter().map(|r| r.package.as_str()).collect::<Vec<_>>(), ["lact"], "a protected package is never in the list");
+        // two new ones: the recommended one
+        let (new, w) = rivals(&["corectrl", "lact"], &[]);
+        assert_eq!(new, ["lact"]);
+        assert!(w.contains("CoreCtrl is left out: LACT was chosen too"), "{w}");
+        // both here already: nothing is removed, only said
+        let (new, w) = rivals(&["corectrl", "lact"], &["corectrl", "lact"]);
+        assert!(new.is_empty() && w.contains("keep one"), "{w}");
+    }
+
+    #[test]
+    fn an_overlap_and_a_danger_are_said_before_installing() {
+        let (new, w) = rivals(&["cooler"], &["lact"]);
+        assert_eq!(new, ["cooler"]);
+        assert_eq!(w.matches("graphics card's fans").count(), 1, "{w}");
+        let (_, w) = rivals(&["cooler", "lact"], &[]);
+        assert_eq!(w.matches("graphics card's fans").count(), 1, "said once: {w}");
+        assert!(w.contains("LACT: careful"), "{w}");
+        let (_, w) = rivals(&["lact"], &["lact"]);
+        assert!(!w.contains("careful"), "nothing new, nothing to say: {w}");
+    }
+
+    #[test]
+    fn an_apps_setup_shows_its_badges() {
+        let cat = Catalog::parse(RIVALS).unwrap();
+        assert_eq!(risk_of(cat.app("lact").unwrap().setup.iter()), ["root", "service"]);
+    }
+
+    /// The owner's rule: nothing that sets voltage, clocks or fans comes unasked, and the tools that
+    /// can are never without a word about it.
+    #[test]
+    fn hardware_tools_are_never_preselected() {
+        let cat = Catalog::load().unwrap();
+        for id in ["lact", "corectrl", "coolercontrol", "openrgb", "rog-control-center"] {
+            let a = cat.app(id).unwrap();
+            assert!(!a.recommended, "{id} is recommended");
+            assert!(!a.caution.is_empty(), "{id} has no caution");
+            for p in &cat.presets {
+                assert!(!cat.preset_apps(&p.id).unwrap().contains(id), "{id} is in preset {}", p.id);
+            }
+        }
+        // and none of our settings writes kernel, driver or memory options
+        for a in crate::tweaks::load().unwrap().iter().flat_map(|t| &t.actions).chain(cat.apps.iter().flat_map(|a| &a.setup)) {
+            if let Action::File { path, .. } = a {
+                assert!(!["sysctl", "modprobe", "modules-load", "udev", "zram", "limits.d", "cmdline", "grub"].iter().any(|w| path.contains(w)), "{path}");
+            }
+            if let Action::Service { unit, .. } = a {
+                assert_ne!(unit, "coolercontrold.service");
+            }
+        }
     }
 
     #[test]

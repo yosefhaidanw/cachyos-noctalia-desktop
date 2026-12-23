@@ -32,8 +32,7 @@ case "${1:-check}" in
     clear)
         t=$(uhome)/.cache/thumbnails
         [ -d "$t" ] || exit 3
-        s=$(dsize "$t")
-        find "$t" -mindepth 1 -delete
+        s=$(empty_dir "$t") || { say fail disk_not_all "$(human "${s:-0}")"; exit 1; }
         say done disk_freed "$(human "${s:-0}")"
         ;;
     *) exit 2 ;;

@@ -24,14 +24,16 @@ case "${1:-check}" in
         need_root
         # chrony conflicts with systemd-timesyncd (which `timedatectl set-ntp` starts): keep chrony
         if unit_active chronyd.service || systemctl is-enabled --quiet chronyd.service 2>/dev/null; then
-            unit_active chronyd.service || run systemctl start chronyd.service
-            run chronyc -a makestep
+            unit_active chronyd.service || run systemctl start chronyd.service || { say fail time_failed; exit 1; }
+            run chronyc -a makestep || { say fail time_failed; exit 1; }
         elif unit_active ntpd.service || unit_active openntpd.service; then
             say info time_sync_pending
             exit 0
         else
-            run timedatectl set-ntp true
-            systemctl cat systemd-timesyncd.service >/dev/null 2>&1 && run systemctl restart systemd-timesyncd.service
+            run timedatectl set-ntp true || { say fail time_failed; exit 1; }
+            if systemctl cat systemd-timesyncd.service >/dev/null 2>&1; then
+                run systemctl restart systemd-timesyncd.service || { say fail time_failed; exit 1; }
+            fi
         fi
         sleep 5
         if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = yes ]; then say done time_now_synced; else say info time_sync_pending; fi

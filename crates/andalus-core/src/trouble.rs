@@ -414,7 +414,8 @@ mod tests {
             assert!(!v.en.is_empty() && !v.ar.is_empty(), "message {k} needs English and Arabic");
             assert_eq!(v.en.matches("{}").count(), v.ar.matches("{}").count(), "message {k}: placeholders differ");
         }
-        let lib = std::fs::read_to_string(dir().join("lib.sh")).expect("lib.sh");
+        let mut lib = std::fs::read_to_string(dir().join("lib.sh")).expect("lib.sh");
+        lib.push_str(&std::fs::read_to_string(dir().join("lib/grub-menu.sh")).expect("lib/grub-menu.sh"));
         for t in &m.tool {
             assert!(!t.name.ar.is_empty() && !t.desc.ar.is_empty(), "tool {} needs Arabic", t.id);
             let text = std::fs::read_to_string(script(&t.id)).unwrap_or_else(|_| panic!("{}.sh", t.id));
@@ -444,8 +445,7 @@ mod tests {
             return;
         }
         let mut n = 0;
-        for e in std::fs::read_dir(dir()).expect("data/troubleshoot").flatten() {
-            let p = e.path();
+        for p in all_scripts() {
             if p.extension().is_some_and(|x| x == "sh") {
                 let o = Command::new("bash").arg("-n").arg(&p).output().expect("bash -n");
                 assert!(o.status.success(), "{}: {}", p.display(), String::from_utf8_lossy(&o.stderr));
@@ -453,5 +453,372 @@ mod tests {
             }
         }
         assert!(n > 10);
+    }
+
+    fn all_scripts() -> Vec<PathBuf> {
+        let read = |d: PathBuf| std::fs::read_dir(d).expect("data/troubleshoot").flatten().map(|e| e.path()).collect::<Vec<_>>();
+        let mut v = read(dir());
+        v.extend(read(dir().join("lib")));
+        v.retain(|p| p.extension().is_some_and(|x| x == "sh"));
+        v
+    }
+
+    /// The commands of a script line that start with `run` or `awake` and whose failure nobody
+    /// looks at: neither `run … || …` nor `if run …`.
+    fn unchecked(line: &str) -> bool {
+        let t = line.trim();
+        if t.starts_with('#') {
+            return false;
+        }
+        let words: Vec<&str> = t.split_whitespace().collect();
+        words.iter().enumerate().any(|(i, w)| {
+            let starts = i == 0 || matches!(words[i - 1], "do" | "then" | "else" | "{" | "&&" | "||" | "!" | "if" | "while" | "until") || words[i - 1].ends_with([';', ')']);
+            let asked = words[..i].iter().rev().take_while(|w| !w.ends_with(';') && !matches!(**w, "then" | "do" | "else")).any(|w| matches!(*w, "if" | "while" | "until"));
+            // up to the end of this command
+            let end = words[i..].iter().position(|w| w.ends_with(';')).map_or(words.len(), |n| i + n + 1);
+            matches!(*w, "run" | "awake") && starts && !asked && !words[i..end].contains(&"||")
+        })
+    }
+
+    #[test]
+    fn unchecked_commands_are_seen() {
+        for bad in ["run flatpak repair", "  have x && run y z", "if a; then run b; fi", "for u in $l; do run systemctl restart \"$u\"; done", "iwd) run x ;;", "awake pacman -Syu", "run a; run b || exit 1"] {
+            assert!(unchecked(bad), "{bad}");
+        }
+        for good in ["run a || { say fail x; exit 1; }", "if run a && b; then say done x; fi", "if a; then run b || c; fi", "# run a", "run() {", "while run a; do", "echo run x"] {
+            assert!(!unchecked(good), "{good}");
+        }
+    }
+
+    /// No fix may say "done" after a command whose failure nobody looked at.
+    #[test]
+    fn every_command_of_a_fix_is_checked() {
+        for p in all_scripts() {
+            // lib.sh defines run and awake themselves
+            if p.file_name().is_some_and(|n| n == "lib.sh") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&p).expect("script");
+            for (n, l) in text.lines().enumerate() {
+                assert!(!unchecked(l), "{}:{}: the failure of this command is not handled (run … || {{ say fail …; exit 1; }}): {l}", p.display(), n + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn risky_fixes_ask_first() {
+        let m = Manifest::load().expect("manifest");
+        for (t, a) in [("boot", "rebuild"), ("boot", "update-menu"), ("network", "restart"), ("wifi", "reload"), ("bluetooth", "reload"), ("btrfs", "balance"), ("pacman-lock", "remove-lock"), ("keyring", "refresh"), ("packages", "update")] {
+            assert!(m.tool(t).and_then(|t| t.action(a)).expect("action").confirm.is_some(), "{t} {a}");
+        }
+        assert!(m.tool("boot").and_then(|t| t.action("rebuild")).expect("rebuild").on_offer, "only after a finding");
+    }
+
+    // ---- the boot repairs, against a fake tree with stub commands (never this PC's own)
+
+    struct Fake {
+        root: PathBuf,
+        bin: PathBuf,
+    }
+
+    impl Drop for Fake {
+        fn drop(&mut self) {
+            if let Some(d) = self.root.parent() {
+                let _ = std::fs::remove_dir_all(d);
+            }
+        }
+    }
+
+    const KERNEL: &str = "### BEGIN /etc/grub.d/10_linux ###\nmenuentry 'Linux' $menuentry_id_option 'gnulinux-simple-AA' {\n\tlinux /boot/vmlinuz-linux root=x\n}\n### END /etc/grub.d/10_linux ###\n";
+
+    fn windows(on: &str, uuid: &str) -> String {
+        format!("### BEGIN /etc/grub.d/30_os-prober ###\nmenuentry 'Windows Boot Manager ({on})' --class windows $menuentry_id_option 'osprober-efi-{uuid}' {{\n\tsearch --no-floppy --fs-uuid --set=root {uuid}\n\tchainloader /EFI/Microsoft/Boot/bootmgfw.efi\n}}\n### END /etc/grub.d/30_os-prober ###\n")
+    }
+
+    impl Fake {
+        fn new(name: &str) -> Fake {
+            use std::os::unix::fs::PermissionsExt;
+            let base = std::env::temp_dir().join(format!("andalus-trouble-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            let f = Fake { root: base.join("root"), bin: base.join("bin") };
+            std::fs::create_dir_all(&f.bin).unwrap();
+            for (n, t) in [
+                ("id", "echo 0"),
+                ("systemd-inhibit", "while [[ $1 == --* ]]; do shift; done; exec \"$@\""),
+                ("stat", "if [ \"$1\" = -f ]; then echo \"${FAKE_FREE:-9000000000} 1\"; else exec /usr/bin/stat \"$@\"; fi"),
+                ("grub-mkconfig", "[ \"$1\" = -o ] || exit 9; echo part > \"$2.new\"; [ -z \"${FAKE_FAIL:-}\" ] || exit 1; cat \"$ANDALUS_TEST_ROOT/new.cfg\" > \"$2\"; rm \"$2.new\""),
+                ("grub-script-check", "! grep -q BROKEN \"$1\""),
+                // like the real one: also for every preset that says something, silent about the others
+                ("mkinitcpio", "cd \"$ANDALUS_TEST_ROOT\"; echo new > boot/initramfs-linux.img; for p in etc/mkinitcpio.d/*.preset; do [ -s \"$p\" ] && . \"./$p\" && echo new > \".$default_image\"; done; [ -z \"${FAKE_FAIL:-}\" ]"),
+                ("limine-mkinitcpio", "cd \"$ANDALUS_TEST_ROOT\"; echo new > boot/5dca/linux/initramfs; [ -z \"${FAKE_CONF:-}\" ] || printf \"$FAKE_CONF\" > boot/limine.conf"),
+                ("sdboot-manage", "cd \"$ANDALUS_TEST_ROOT/boot/loader/entries\" && rm -f *.conf && printf 'title Linux\\nlinux /vmlinuz-linux\\n' > linux.conf"),
+                ("systemctl", "echo \"$*\" >> \"$ANDALUS_TEST_ROOT/log\"; case \"$*\" in *--failed*) cat \"$ANDALUS_TEST_ROOT/failed\" ;; *is-failed*) exit 1 ;; *'show -p ExecStart'*night.service) echo 'ExecStart={ path=/usr/bin/systemctl ; argv[]=/usr/bin/systemctl suspend ; }' ;; esac"),
+                ("sleep", ""),
+                ("efibootmgr", "exit 1"),
+                ("pacman", "exit 1"),
+            ] {
+                let p = f.bin.join(n);
+                std::fs::write(&p, format!("#!/bin/bash\n{t}\n")).unwrap();
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            for (n, t) in [("etc/fstab", ""), ("proc/self/mounts", ""), ("boot/vmlinuz-linux", "k"), ("boot/initramfs-linux.img", "old"), ("usr/lib/modules/6.6/pkgbase", "linux"), ("boot/grub/grub.cfg", KERNEL)] {
+                f.write(n, t);
+            }
+            f
+        }
+
+        fn write(&self, path: &str, text: &str) {
+            let p = self.root.join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+
+        fn read(&self, path: &str) -> String {
+            std::fs::read_to_string(self.root.join(path)).unwrap_or_default()
+        }
+
+        fn run(&self, script: &str, args: &[&str], env: &[(&str, &str)]) -> (i32, Report) {
+            let o = Command::new("/usr/bin/bash")
+                .arg(dir().join(script))
+                .args(args)
+                .env_clear()
+                .env("PATH", format!("{}:/usr/bin", self.bin.display()))
+                .env("ANDALUS_TEST_ROOT", &self.root)
+                .envs(env.iter().copied())
+                .stdin(Stdio::null())
+                .output()
+                .expect("bash");
+            (o.status.code().unwrap_or(-1), parse(&String::from_utf8_lossy(&o.stdout)))
+        }
+
+        /// grub-menu.sh with this new menu: its exit code, and the first finding
+        fn menu(&self, new: &str, env: &[(&str, &str)]) -> (i32, String) {
+            self.write("new.cfg", new);
+            let (c, r) = self.run("lib/grub-menu.sh", &[], env);
+            let left = std::fs::read_dir(self.root.join("boot/grub")).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("andalus-new"));
+            assert!(!left, "the temporary menu stays behind");
+            (c, r.statuses.first().map(|s| s.key.clone()).unwrap_or_default())
+        }
+
+        fn backups(&self) -> usize {
+            std::fs::read_dir(self.root.join("boot/grub")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("grub.cfg.andalus-backup-")).count()
+        }
+    }
+
+    #[test]
+    fn grub_menu_is_written_whole_or_not_at_all() {
+        let f = Fake::new("menu");
+        let old = format!("{KERNEL}{}", windows("on /dev/sda1", "WW"));
+        f.write("boot/grub/grub.cfg", &old);
+        let is = |f: &Fake, t: &str| assert_eq!(f.read("boot/grub/grub.cfg"), t);
+        // nothing new; a system lost; errors; cut off; no kernel; the tool fails
+        assert_eq!(f.menu(&old, &[]), (3, "grub_menu_same".into()));
+        assert_eq!(f.menu(KERNEL, &[]), (4, "grub_would_lose".into()));
+        assert_eq!(f.menu(&format!("{KERNEL}{}", windows("on /dev/sda1", "OTHER").replace("sda1", "sdb1")), &[]), (4, "grub_would_lose".into()));
+        assert_eq!(f.menu(&format!("{old}BROKEN"), &[]), (1, "grub_menu_failed".into()));
+        assert_eq!(f.menu(&format!("{old}### BEGIN /etc/grub.d/40_custom ###\n"), &[]), (1, "grub_menu_failed".into()));
+        assert_eq!(f.menu(&windows("on /dev/sda1", "WW"), &[]), (1, "grub_no_entries".into()));
+        assert_eq!(f.menu("", &[]), (1, "grub_menu_failed".into()));
+        assert_eq!(f.menu(KERNEL, &[("FAKE_FAIL", "1")]), (1, "grub_menu_failed".into()));
+        is(&f, &old);
+        assert_eq!(f.backups(), 0);
+        // the same Windows under another device name is not lost; old backups of ours go, others stay
+        for d in ["20200101-000000", "20200102-000000", "20200103-000000", "mine"] {
+            f.write(&format!("boot/grub/grub.cfg.andalus-backup-{d}"), d);
+        }
+        let new = format!("{KERNEL}{}", windows("auf /dev/nvme0n1p1", "WW"));
+        assert_eq!(f.menu(&new, &[]), (0, "grub_backup".into()));
+        is(&f, &new);
+        assert_eq!(f.backups(), 4, "three of ours and the one named otherwise");
+        assert_eq!(f.read("boot/grub/grub.cfg.andalus-backup-mine"), "mine");
+        assert_eq!(f.read("boot/grub/grub.cfg.andalus-backup-20200101-000000"), "");
+        // a separate /boot that is not mounted
+        f.write("etc/fstab", "UUID=1 /boot vfat defaults 0 2\n");
+        assert_eq!(f.menu(KERNEL, &[]), (5, "boot_not_mounted".into()));
+        // GRUB's package updated, the one on the boot disk not
+        f.write("proc/self/mounts", "/dev/x /boot vfat rw 0 0\n");
+        f.write("usr/lib/grub/i386-pc/modinfo.sh", "grub_version=\"2.14\"\n");
+        f.write("boot/grub/i386-pc/modinfo.sh", "grub_version=\"2.06\"\n");
+        f.write("new.cfg", &old);
+        let (c, r) = f.run("boot.sh", &["update-menu"], &[]);
+        assert_eq!((c, r.worst()), (0, Level::Warn));
+        assert!(r.statuses.iter().any(|s| s.key == "grub_older" && s.args == ["2.14", "2.06"]));
+    }
+
+    #[test]
+    fn boot_images_are_rebuilt_only_when_it_is_safe() {
+        let f = Fake::new("images");
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        let rebuild = |env: &[(&str, &str)]| {
+            f.write("boot/initramfs-linux.img", "old");
+            std::fs::File::options().write(true).open(f.root.join("boot/initramfs-linux.img")).unwrap().set_modified(old).unwrap();
+            let (c, r) = f.run("boot.sh", &["rebuild"], env);
+            (c, r.statuses.last().map(|s| s.key.clone()).unwrap_or_default(), f.read("boot/initramfs-linux.img").trim().to_string())
+        };
+        let no = |k: &str| (1, k.to_string(), "old".to_string());
+        assert_eq!(rebuild(&[]), (0, "boot_rebuilt".into(), "new".into()));
+        assert_eq!(rebuild(&[("FAKE_FAIL", "1")]), no("boot_rebuild_failed_restored"));
+        assert_eq!(rebuild(&[("FAKE_FREE", "30000000")]), no("boot_no_space"));
+        f.write("var/lib/pacman/db.lck", "");
+        assert_eq!(rebuild(&[]), no("lock_busy"));
+        std::fs::remove_file(f.root.join("var/lib/pacman/db.lck")).unwrap();
+        f.write("etc/fstab", "UUID=1 /boot/efi vfat defaults 0 2\n");
+        assert_eq!(rebuild(&[]), no("boot_not_mounted"));
+        // an EFI partition mounted by hand does not block
+        f.write("etc/fstab", "UUID=1 /boot/efi vfat noauto 0 2\n");
+        assert_eq!(rebuild(&[]).0, 0);
+        f.write("etc/fstab", "");
+        for (k, v) in [("type", "Battery"), ("status", "Discharging"), ("capacity", "39")] {
+            f.write(&format!("sys/class/power_supply/BAT0/{k}"), v);
+        }
+        assert_eq!(rebuild(&[]), no("power_low"));
+        // a mouse on 3 % is not the PC's battery
+        f.write("sys/class/power_supply/BAT0/scope", "Device");
+        assert_eq!(rebuild(&[]).0, 0);
+        // offered only after a finding
+        let offers = |f: &Fake| f.run("boot.sh", &["check"], &[]).1.offers.contains(&"rebuild".to_string());
+        assert!(!offers(&f));
+        std::fs::remove_file(f.root.join("boot/initramfs-linux.img")).unwrap();
+        assert!(offers(&f));
+        // Limine on CachyOS: a folder for each kernel; an empty image is found there too
+        std::fs::remove_dir_all(f.root.join("boot/grub")).ok();
+        f.write("boot/limine.conf", "");
+        f.write("etc/machine-id", "5dca\n");
+        f.write("boot/5dca/linux/vmlinuz", "k");
+        f.write("boot/5dca/linux/initramfs", "i");
+        assert!(!offers(&f));
+        f.write("boot/5dca/linux/initramfs", "");
+        assert!(offers(&f));
+    }
+
+    #[test]
+    fn a_rebuild_that_leaves_a_kernel_out_is_no_success() {
+        let f = Fake::new("left-out");
+        f.write("usr/lib/modules/6.1/pkgbase", "linux-lts");
+        f.write("usr/lib/modules/6.1/vmlinuz", "k");
+        f.write("boot/vmlinuz-linux-lts", "k");
+        let keys = |action: &str, env: &[(&str, &str)]| {
+            let (c, r) = f.run("boot.sh", &[action], env);
+            (c, r.statuses.iter().map(|s| format!("{} {}", s.key, s.args.first().cloned().unwrap_or_default()).trim().to_string()).collect::<Vec<_>>())
+        };
+        // no preset and no template: mkinitcpio says nothing about it
+        assert_eq!(keys("rebuild", &[]), (1, vec!["boot_no_initramfs linux-lts".to_string(), "boot_kernel_unsafe linux-lts".into()]));
+        // meanwhile no menu may be written, nor offered
+        assert_eq!(keys("update-menu", &[]), (1, vec!["boot_no_initramfs linux-lts".to_string()]));
+        let r = f.run("boot.sh", &["check"], &[]).1;
+        assert_eq!(r.offers, ["rebuild"]);
+        // an empty preset, and an image from before: not made again
+        f.write("etc/mkinitcpio.d/linux-lts.preset", "");
+        f.write("boot/initramfs-linux-lts.img", "old");
+        let past = std::time::SystemTime::now() - std::time::Duration::from_secs(30);
+        std::fs::File::options().write(true).open(f.root.join("boot/initramfs-linux-lts.img")).unwrap().set_modified(past).unwrap();
+        assert_eq!(keys("rebuild", &[]), (1, vec!["boot_kernel_unsafe linux-lts".to_string()]));
+        assert_eq!(f.read("boot/initramfs-linux-lts.img"), "old");
+        // the preset is made from the template, with the kernel it names
+        std::fs::remove_file(f.root.join("etc/mkinitcpio.d/linux-lts.preset")).unwrap();
+        std::fs::remove_file(f.root.join("boot/vmlinuz-linux-lts")).unwrap();
+        f.write("usr/share/mkinitcpio/hook.preset", "ALL_kver=\"/boot/vmlinuz-%PKGBASE%\"\nPRESETS=('default')\ndefault_image=\"/boot/initramfs-%PKGBASE%.img\"\n");
+        assert_eq!(keys("rebuild", &[]), (0, vec!["boot_rebuilt".to_string()]));
+        assert!(f.read("etc/mkinitcpio.d/linux-lts.preset").contains("/boot/initramfs-linux-lts.img"));
+        assert_eq!((f.read("boot/initramfs-linux-lts.img"), f.read("boot/vmlinuz-linux-lts")), ("new\n".into(), "k".into()));
+    }
+
+    #[test]
+    fn limine_and_systemd_boot_keep_their_entries() {
+        let f = Fake::new("limine");
+        std::fs::remove_dir_all(f.root.join("boot/grub")).unwrap();
+        let ours = "/CachyOS\\n//linux\\nprotocol: linux\\npath: boot():/5dca/linux/vmlinuz#ab12\\n";
+        let conf = ours.replace("\\n", "\n");
+        f.write("etc/machine-id", "5dca\n");
+        for x in ["vmlinuz", "initramfs"] {
+            f.write(&format!("boot/5dca/linux/{x}"), "k");
+        }
+        f.write("boot/limine.conf", &format!("{conf}//linux-old\nprotocol: linux\npath: boot():/5dca/linux-old/vmlinuz#ff\n/Windows\nprotocol: efi\npath: boot():/EFI/Microsoft/Boot/bootmgfw.efi\n"));
+        let run = |a: &str, env: &[(&str, &str)]| {
+            let (c, r) = f.run("boot.sh", &[a], env);
+            (c, r.statuses.first().cloned().expect("a finding"))
+        };
+        let (c, s) = run("rebuild", &[]);
+        assert_eq!((c, s.key.as_str()), (0, "boot_rebuilt"));
+        // an old kernel of ours may go, Windows may not go unsaid; the copy stays
+        let (c, s) = run("update-menu", &[("FAKE_CONF", ours)]);
+        assert_eq!((c, s.key.as_str(), s.args[0].as_str()), (1, "boot_menu_lost", "Windows"));
+        assert!(f.read(&format!("{}/1.conf", s.args[1].trim_start_matches('/'))).contains("Windows"));
+        // a kernel without its folder is not rebuilt; one without its image stops the menu
+        f.write("usr/lib/modules/6.1/pkgbase", "linux-lts");
+        assert_eq!(run("rebuild", &[]).1.args, ["linux-lts"]);
+        f.write("boot/5dca/linux/initramfs", "");
+        assert_eq!(run("update-menu", &[]).1.key, "boot_no_initramfs");
+
+        // systemd-boot: an entry whose file is still there comes back, a dead one does not
+        let f = Fake::new("sdboot");
+        std::fs::remove_dir_all(f.root.join("boot/grub")).unwrap();
+        f.write("boot/EFI/tool.efi", "x");
+        for (n, t) in [("linux", "title Linux\nlinux /vmlinuz-linux\n"), ("tool", "title My tool\nefi /EFI/tool.efi\n"), ("dead", "title Dead\nefi /EFI/gone.efi\n")] {
+            f.write(&format!("boot/loader/entries/{n}.conf"), t);
+        }
+        let (c, r) = f.run("boot.sh", &["update-menu"], &[]);
+        assert_eq!((c, r.statuses[0].key.as_str(), r.statuses[0].args[0].as_str()), (0, "boot_entries_back", "My tool"));
+        assert!(f.read("boot/loader/entries/tool.conf").contains("tool.efi"));
+        assert_eq!(f.read("boot/loader/entries/dead.conf"), "");
+    }
+
+    #[test]
+    fn a_grub_menu_keeps_boot_images_and_lets_removed_systems_go() {
+        let f = Fake::new("initrd");
+        let with = |i: &str| KERNEL.replace("root=x\n", &format!("root=x\n{i}"));
+        let old = with("\tinitrd /boot/amd-ucode.img /boot/initramfs-linux.img\n");
+        f.write("boot/grub/grub.cfg", &old);
+        assert_eq!(f.menu(&with("\tinitrd /boot/amd-ucode.img\n"), &[]), (1, "grub_no_initrd".into()), "microcode is no boot image");
+        assert_eq!(f.menu(KERNEL, &[]), (1, "grub_no_initrd".into()));
+        assert_eq!(f.read("boot/grub/grub.cfg"), old);
+        // Windows: refused while its disk is there or nothing is known, let go when it is not
+        let win = format!("{old}{}", windows("on /dev/sda1", "AB-12"));
+        f.write("boot/grub/grub.cfg", &win);
+        assert_eq!(f.menu(&old, &[]).0, 4);
+        f.write("dev/disk/by-uuid/ab-12", "");
+        assert_eq!(f.menu(&old, &[]).0, 4);
+        std::fs::remove_file(f.root.join("dev/disk/by-uuid/ab-12")).unwrap();
+        f.write("dev/disk/by-uuid/other", "");
+        // a locked disk only looks gone
+        f.write("boot/grub/grub.cfg", &win.replace("\tsearch", "\tcryptomount -u 77\n\tsearch"));
+        assert_eq!(f.menu(&old, &[]).0, 4);
+        f.write("boot/grub/grub.cfg", &win);
+        let (c, r) = f.run("lib/grub-menu.sh", &[], &[]);
+        assert_eq!(c, 0);
+        assert!(r.statuses.iter().any(|s| s.key == "grub_gone" && s.args[0].starts_with("Windows")));
+        assert_eq!(f.read("boot/grub/grub.cfg"), old);
+    }
+
+    #[test]
+    fn an_unmounted_boot_is_never_written_to() {
+        let f = Fake::new("noauto");
+        let code = |options: &str| {
+            f.write("etc/fstab", &format!("UUID=1 /boot vfat {options} 0 2\n"));
+            f.menu(KERNEL, &[]).0
+        };
+        // kernels go there: also when it is mounted by hand
+        assert_eq!(code("rw,noauto"), 5);
+        assert_eq!(code("noauto,x-systemd.automount"), 5);
+        assert_eq!(code("rw,nofail"), 5);
+    }
+
+    #[test]
+    fn a_retry_never_starts_sleep_or_shutdown() {
+        let f = Fake::new("units");
+        let started = |f: &Fake| f.read("log").lines().filter(|l| l.contains("start ")).map(str::to_string).collect::<Vec<_>>();
+        let risky = "systemd-suspend.service systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service nvidia-suspend.service nvidia-hibernate.service nvidia-resume.service systemd-poweroff.service systemd-reboot.service systemd-halt.service systemd-kexec.service systemd-soft-reboot.service plymouth-poweroff.service systemd-fsck-root.service systemd-cryptsetup@x.service systemd-boot-update.service run-1.scope night.service";
+        f.write("failed", &risky.replace(' ', "\n"));
+        let r = f.run("failed-units.sh", &["check"], &[]).1;
+        assert!(r.offers.is_empty(), "{:?}", r.offers);
+        for a in ["retry", "retry-user"] {
+            assert_eq!(f.run("failed-units.sh", &[a], &[]).0, 0);
+        }
+        assert_eq!(started(&f), Vec::<String>::new());
+        assert_eq!(f.read("log").matches("reset-failed").count(), 2 * risky.split(' ').count());
+        f.write("failed", "systemd-suspend.service\ncups.service\n");
+        assert!(f.run("failed-units.sh", &["check"], &[]).1.offers.contains(&"retry".to_string()));
+        assert_eq!(f.run("failed-units.sh", &["retry"], &[]).0, 0);
+        assert_eq!(started(&f), ["restart cups.service"]);
     }
 }

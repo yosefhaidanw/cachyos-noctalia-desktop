@@ -16,7 +16,7 @@ case "${1:-check}" in
         offer rebuild
         ;;
     rebuild)
-        run fc-cache -f
+        run fc-cache -f || { say fail fonts_failed; exit 1; }
         say done fonts_rebuilt
         ;;
     *) exit 2 ;;

@@ -16,7 +16,7 @@ description = "The CPU and GPU run in the performance profile, also after a rebo
 category = "performance"
 risk = ["root", "service"]
 when_installed = ["power-profiles-daemon"]
-only_if = ["not-laptop"]
+only_if = ["not-laptop", "no-other-power-tool"]
 notes = "power-profiles-daemon keeps the choice in its state file; enabling the service applies it at boot, before any desktop asks for it."
 [[tweak.action]]
 type = "service"
@@ -63,7 +63,8 @@ name = "Firewall on, LAN sharing allowed"
 description = "ufw blocks incoming connections. LocalSend and KDE Connect, when installed, stay reachable from your local network only."
 category = "security"
 risk = ["root", "package", "service", "firewall"]
-notes = "Ports: LocalSend 53317, KDE Connect 1714-1764, opened only for the network this PC is on and only when the app is installed. Undo removes the rules and turns the firewall off again if it was off before."
+only_if = ["no-other-firewall", "no-remote-access"]
+notes = "Programs that others reach on this PC (game servers, Samba, Sunshine, Syncthing) stop answering until you allow their port. Virtual machines (libvirt) may lose their internet: allow it with sudo ufw route allow in on virbr0. Ports: LocalSend 53317, KDE Connect 1714-1764, opened only for the network this PC is on and only when the app is installed. Undo removes the rules and turns the firewall off again if it was off before."
 [[tweak.action]]
 type = "packages"
 install = ["ufw"]
@@ -110,7 +111,7 @@ name = "Drivers for this hardware"
 description = "CachyOS chwd picks and installs the driver profile for the detected GPU (AMD, NVIDIA, Intel), as CachyOS Hello does."
 category = "drivers"
 risk = ["root", "package"]
-notes = "CachyOS only. Runs after the full system update. Undo leaves driver profiles installed (remove one with chwd -r <profile>)."
+notes = "CachyOS only. Runs after the full system update. chwd may also write settings its profile needs (module options, services). Afterwards Andalus checks that the driver is there for every installed kernel. Undo leaves driver profiles installed (remove one with chwd -r <profile>, or go back to the snapshot from before)."
 [[tweak.action]]
 type = "drivers"
 

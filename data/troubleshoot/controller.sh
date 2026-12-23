@@ -42,10 +42,10 @@ case "${1:-check}" in
         ;;
     reload)
         need_root
-        [ -e /dev/uinput ] || run modprobe uinput
-        run udevadm control --reload-rules
-        run udevadm trigger --action=change --subsystem-match=input --subsystem-match=hidraw --subsystem-match=misc --subsystem-match=usb
-        run udevadm settle -t 10
+        [ -e /dev/uinput ] || run modprobe uinput || { say fail pad_no_uinput; exit 1; }
+        run udevadm control --reload-rules || { say fail pad_reload_failed; exit 1; }
+        run udevadm trigger --action=change --subsystem-match=input --subsystem-match=hidraw --subsystem-match=misc --subsystem-match=usb || { say fail pad_reload_failed; exit 1; }
+        run udevadm settle -t 10 || echo "some devices are still busy"
         say done pad_reloaded
         ;;
     *) exit 2 ;;

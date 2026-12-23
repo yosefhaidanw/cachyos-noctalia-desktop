@@ -7,36 +7,38 @@ restart_manager() {
     local m
     m=$(net_manager)
     case $m in
-        NetworkManager) run systemctl restart NetworkManager.service ;;
+        NetworkManager) run systemctl restart NetworkManager.service || return 1 ;;
         systemd-networkd)
-            run systemctl restart systemd-networkd.service
-            unit_active iwd.service && run systemctl restart iwd.service
+            run systemctl restart systemd-networkd.service || return 1
+            if unit_active iwd.service; then run systemctl restart iwd.service || return 1; fi
             ;;
-        iwd) run systemctl restart iwd.service ;;
-        connman) run systemctl restart connman.service ;;
+        iwd) run systemctl restart iwd.service || return 1 ;;
+        connman) run systemctl restart connman.service || return 1 ;;
         dhcpcd)
-            unit_active iwd.service && run systemctl restart iwd.service
-            for u in $(dhcpcd_units); do run systemctl restart "$u"; done
+            if unit_active iwd.service; then run systemctl restart iwd.service || return 1; fi
+            for u in $(dhcpcd_units); do run systemctl restart "$u" || return 1; done
             ;;
         *)
             # nothing running: start the one that is installed
             for u in NetworkManager.service systemd-networkd.service iwd.service; do
                 if systemctl cat "$u" >/dev/null 2>&1 && [ "$(systemctl is-enabled "$u" 2>/dev/null)" != masked ]; then
-                    run systemctl enable --now "$u"
-                    m=${u%.service}
-                    break
+                    run systemctl enable --now "$u" || return 1
+                    return 0
                 fi
             done
             ;;
     esac
-    echo "$m" >&2
 }
 
 flush_dns() {
     if unit_active systemd-resolved.service && have resolvectl; then
-        run resolvectl flush-caches && return 0
+        run resolvectl flush-caches || return 1
+        return 0
     fi
-    unit_active nscd.service && run nscd -i hosts && return 0
+    if unit_active nscd.service; then
+        run nscd -i hosts || return 1
+        return 0
+    fi
     return 3
 }
 
@@ -89,9 +91,9 @@ case "${1:-check}" in
         ;;
     restart)
         need_root
-        have rfkill && run rfkill unblock wlan
-        restart_manager 2>/dev/null
-        flush_dns >/dev/null 2>&1
+        if have rfkill; then run rfkill unblock wlan || echo "the Wi-Fi switch could not be set"; fi
+        restart_manager || { say fail net_restart_failed; exit 1; }
+        flush_dns || echo "no name cache to clear"
         sleep 4
         if [ "$(net_manager)" = none ]; then say fail net_no_manager; exit 1; fi
         say done net_restarted "$(net_manager)"
@@ -100,8 +102,11 @@ case "${1:-check}" in
         need_root
         flush_dns
         r=$?
-        [ $r = 0 ] && say done net_dns_flushed
-        exit $r
+        case $r in
+            0) say done net_dns_flushed ;;
+            3) exit 3 ;;
+            *) say fail net_dns_flush_failed; exit 1 ;;
+        esac
         ;;
     *) exit 2 ;;
 esac

@@ -39,7 +39,8 @@ case "${1:-check}" in
             if [ "$devsize" -gt 0 ] && [ "$alloc" -gt 0 ] && [ -n "$total" ]; then
                 free=$((devsize - alloc))
                 fact ts_btrfs_unallocated "$(human $free)"
-                if [ $free -lt $((devsize / 20)) ] && [ $((total - used)) -gt $((devsize / 20)) ]; then
+                # never on a file system with errors: that is a case for a backup
+                if [ $errs = 0 ] && [ $free -lt $((devsize / 20)) ] && [ $((total - used)) -gt $((devsize / 20)) ]; then
                     say warn btrfs_unallocated "$(human $free)"
                     offer balance
                 fi
@@ -63,12 +64,13 @@ case "${1:-check}" in
     scrub)
         need_root
         if btrfs scrub status / 2>/dev/null | grep -qiE 'Status:\s+running'; then say info btrfs_scrub_running; exit 3; fi
-        run btrfs scrub start /
+        run btrfs scrub start / || { say fail btrfs_scrub_failed; exit 1; }
         say done btrfs_scrub_started
         ;;
     balance)
         need_root
-        run btrfs balance start -dusage=50 /
+        need_power || exit 1
+        run btrfs balance start -dusage=50 / || { say fail btrfs_balance_failed; exit 1; }
         say done btrfs_balanced
         ;;
     *) exit 2 ;;

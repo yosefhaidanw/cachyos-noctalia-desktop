@@ -315,17 +315,8 @@ group = "OSD"
 key = "Enabled"
 value = "false"
 [[tweak.action]]
-type = "kconfig"
-file = "kxkbrc"
-group = "Layout"
-key = "Use"
-value = "true"
-[[tweak.action]]
-type = "kconfig"
-file = "kxkbrc"
-group = "Layout"
-key = "LayoutList"
-value = "us,ara"
+type = "keyboard_layout"
+add = "ara"
 [[tweak.action]]
 type = "kconfig"
 file = "kwinrc"
@@ -639,7 +630,7 @@ name = "Win key opens search"
 description = "A bare tap on the Win key opens Noctalia's search; Win+<key> shortcuts and holding Win keep working (keyd)."
 category = "desktop"
 risk = ["root", "package", "file", "service"]
-notes = "Part of the Andalus desktop: the search it opens is Noctalia's (Win+S). A tap longer than 300 ms (Win+drag, a held Win) does not open it."
+notes = "Part of the Andalus desktop: the search it opens is Noctalia's (Win+S). On laptops the touchpad may no longer pause while you type (keyd shows itself as another keyboard). If the keyboard ever hangs: Backspace+Escape+Enter together stops keyd. A tap longer than 300 ms (Win+drag, a held Win) does not open it."
 [[tweak.action]]
 type = "packages"
 install = ["keyd"]

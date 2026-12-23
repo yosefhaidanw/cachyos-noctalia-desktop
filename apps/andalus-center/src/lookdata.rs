@@ -309,50 +309,7 @@ fn key_matches(keys: &BTreeSet<(String, String)>, e: &Entry) -> bool {
 /// Is what this entry changed still there (the live value differs from the one before)?
 /// Unreadable kinds count as still in effect.
 fn changed_now(e: &Entry) -> bool {
-    let live = match e.kind.as_str() {
-        "kconfig" => {
-            let f: Vec<&str> = e.key.splitn(3, '|').collect();
-            if f.len() != 3 || f[1].contains('/') {
-                return true;
-            }
-            andalus_core::settings::kread_opt(f[0], f[1], f[2])
-        }
-        "gsettings" => {
-            let Some((schema, key)) = e.key.split_once('|') else { return true };
-            return andalus_core::settings::gsettings_get(schema, key).map(|v| andalus_core::settings::gvariant_norm(&v)) != e.before.as_deref().map(andalus_core::settings::gvariant_norm);
-        }
-        "theme" => {
-            let Some((f, g, k, _)) = andalus_core::settings::theme_kind(&e.key) else { return true };
-            let before = e.before.as_deref().map(|b| b.split('|').next().unwrap_or(b).to_string());
-            return andalus_core::settings::kread_opt(f, g, k) != before;
-        }
-        // the file as it was: there was none, or the run's backup of it
-        "user_file" => {
-            let now = std::fs::read(andalus_core::data::expand(&e.key)).ok();
-            return match &e.before {
-                None => now.is_some(),
-                // the backup Undo would copy back (as apply::undo_user finds it)
-                Some(r) => match std::fs::read(andalus_core::state::dir().join("backups").join(r).join(e.key.trim_start_matches("~/"))) {
-                    Ok(b) => now.as_deref() != Some(b.as_slice()),
-                    Err(_) => true,
-                },
-            };
-        }
-        "plymouth" => {
-            return andalus_core::login::plymouth_current(std::path::Path::new("/")) != e.before;
-        }
-        "keyfile" => {
-            let f: Vec<&str> = e.key.splitn(3, '|').collect();
-            if f.len() != 3 {
-                return true;
-            }
-            let Some(p) = andalus_core::settings::user_path(f[0]) else { return true };
-            let text = std::fs::read_to_string(p).unwrap_or_default();
-            andalus_core::settings::keyfile_get(&text, f[1], f[2])
-        }
-        _ => return true,
-    };
-    live != e.before
+    andalus_core::journal::standing(e, &Default::default()) != andalus_core::journal::Standing::Back
 }
 
 /// For every group: the newest run that changed it, while that change is still in effect.
@@ -461,7 +418,7 @@ mod tests {
         for c in &look.choices {
             assert!(!group_keys(&look, &c.id, &tw).is_empty(), "group {} writes nothing the journal knows", c.id);
         }
-        let e = Entry { run: "1".into(), time: 0, kind: "user_file".into(), key: "/home/x/.config/gtk-3.0/settings.ini".into(), before: None };
+        let e = Entry { run: "1".into(), time: 0, kind: "user_file".into(), key: "/home/x/.config/gtk-3.0/settings.ini".into(), before: None, active: None };
         let keys: BTreeSet<(String, String)> = [("user_file".to_string(), "~/.config/gtk-3.0/settings.ini".to_string())].into_iter().collect();
         assert!(key_matches(&keys, &e));
     }
