@@ -49,6 +49,7 @@ mod preview;
 mod render;
 mod runner;
 mod shot;
+mod stage;
 mod strings;
 mod strings_more;
 mod studio;
