@@ -4,6 +4,11 @@
 pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
 
 pub const PLURALS: &[Plural] = &[
+    // Games: will my game run?
+    ("gl.n", ["1 game in your library", "{n} games in your library"], ["لا ألعاب في مكتبتك", "لعبة واحدة في مكتبتك", "لعبتان في مكتبتك", "{n} ألعاب في مكتبتك", "{n} لعبةً في مكتبتك", "{n} لعبة في مكتبتك"]),
+    ("gl.broken", ["1 file of Steam could not be read", "{n} files of Steam could not be read"], ["قُرئت كل ملفات Steam", "تعذّرت قراءة ملف واحد من Steam", "تعذّرت قراءة ملفين من Steam", "تعذّرت قراءة {n} ملفات من Steam", "تعذّرت قراءة {n} ملفًا من Steam", "تعذّرت قراءة {n} ملف من Steam"]),
+    ("gl.away", ["1 library folder is not connected now", "{n} library folders are not connected now"], ["كل مجلدات المكتبة متصلة", "مجلد مكتبة واحد غير متصل الآن", "مجلدا مكتبة غير متصلين الآن", "{n} مجلدات مكتبة غير متصلة الآن", "{n} مجلد مكتبة غير متصل الآن", "{n} مجلد مكتبة غير متصل الآن"]),
+    ("gl.in_table", ["1 game in the table", "{n} games in the table"], ["لا ألعاب في الجدول", "لعبة واحدة في الجدول", "لعبتان في الجدول", "{n} ألعاب في الجدول", "{n} لعبةً في الجدول", "{n} لعبة في الجدول"]),
     // Temperatures and fans: a board's connectors
     (
         "sn.zeros",
@@ -98,7 +103,7 @@ pub const PLURALS: &[Plural] = &[
 
 /// Every counted text: this table and the ones kept with their pages.
 pub fn all() -> impl Iterator<Item = &'static Plural> {
-    PLURALS.iter().chain(super::dash6::PLURALS).chain(super::ttests::PLURALS).chain(super::redesign::PLURALS)
+    PLURALS.iter().chain(super::dash6::PLURALS).chain(super::ttests::PLURALS).chain(super::redesign::PLURALS).chain(super::devices::PLURALS)
 }
 
 /// Which of the six Arabic forms `n` takes (CLDR plural rules for Arabic).

@@ -1,6 +1,8 @@
 # Arabic: the roles of data/catalog/roles.toml and the distribution apps it lists
 # (crates/andalus-core/src/l10n.rs). Distribution app names are optional: brands stay Latin.
 
+schema = 1
+
 [role.browser]
 name = "متصفح الويب"
 

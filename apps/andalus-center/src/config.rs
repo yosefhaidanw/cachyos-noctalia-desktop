@@ -19,6 +19,9 @@ pub struct Settings {
     /// the kind of PC the user picked (shape::Shape); empty = found by itself
     #[serde(default)]
     pub shape: String,
+    /// the card for people from Windows on the home page was put away
+    #[serde(default)]
+    pub windows_hidden: bool,
 }
 
 pub fn dir() -> PathBuf {

@@ -55,9 +55,11 @@ before `makepkg` builds them for this PC only.
 |---|---|
 | `/usr/bin/andalus-center` | the app (app id `org.andalus.Center`) |
 | `/usr/bin/andalus` | the same engine on the command line |
-| `/usr/lib/andalus/andalus-helper` | the only part that runs as root |
+| `/usr/lib/andalus/andalus-helper` | the part that changes the system, as root |
+| `/usr/lib/andalus/andalus-keylight` | sets the colour of the keyboard's light, as root, and can do nothing else |
 | `/usr/share/andalus/` | the catalog, tweaks, profiles, Arabic texts and desktop files (read-only) |
 | `/usr/share/polkit-1/actions/org.andalus.center.policy` | the polkit action `org.andalus.center.apply` (the password prompt) |
+| `/usr/share/polkit-1/actions/org.andalus.keylight.policy` | `org.andalus.center.keylight`: no password, only for the person at the PC ([docs/12](12-andalus-helper.md)) |
 
 It depends on `ttf-ibm-plex`: the interface uses IBM Plex Sans and Plex Sans Arabic for all text,
 whatever the desktop font is, IBM Plex Serif for English page titles and IBM Plex Mono for commands
@@ -178,13 +180,16 @@ After the first run, the same window is a **control center**:
 |---|---|
 | Home | a drawing of this PC with live values (temperature, load, memory, disk, battery), what waits for you with its button, the power mode, and the last change with Undo. A click on a part opens its page. "All checks" has the full list and the profile you applied last compared with the PC now |
 | Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
+| I come from Windows (from Home, Apps, the end of the setup and the search) | what does the job of the programs you used there, said honestly when it is not the same; where the places of Windows are here; your files on a Windows disk, which is only ever opened for reading and only when you press the button; the way to the browser's own import (passwords are never read). Its texts are in `data/guides`. |
 | Performance | every part with its value; each part's page shows the last two minutes, what you can do and where to look when something is wrong. "All sensors" lists every temperature and fan |
 | Troubleshoot | checks and repairs by area |
 | Tweaks | apply single settings |
+| Keyboard | languages, switch keys, easy key changes, repeat, shortcuts, the light behind the keys. Languages, keys and light work at once through KDE's own settings and each has Undo; the shortcut switches wait for the review |
 | Look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
 | Games | one launch line for every game, built from the options you switch on (overlay, performance mode, frame limit, HDR, the "Steam DLL fix", …), with the overlay's keys and the way to the Easy Anti-Cheat guide below. Only what is installed goes into the line: a wrapper Steam cannot find would stop the game |
+| Games → Will my game run? | your Steam library and any game by its name: works, needs a setting, no online play, or not known, with the reason, the source and the date. The table is [AreWeAntiCheatYet](https://areweanticheatyet.com/)'s (MIT licence, © 2021 Starz0r, Curve): it is not part of this repository and is downloaded whole only when you press the button; your games are compared on the PC and nothing about them is sent. ProtonDB is only a link. Steam's files are never changed. |
 | Settings | day, night or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
 
 **Fixes → System & Storage → Memory full of temporary files** answers "why is so much memory in use when no

@@ -315,6 +315,29 @@ pub fn kread_opt(file: &str, group: &str, key: &str) -> Option<String> {
     kread(file, group, key, Some("\u{1}unset")).filter(|v| v != "\u{1}unset")
 }
 
+/// A colour of a KDE colour scheme ("35,38,41", "#232629") that is dark.
+fn dark_colour(v: &str) -> Option<bool> {
+    let c: Vec<f32> = match v.trim().strip_prefix('#') {
+        Some(h) if h.len() == 6 && h.is_ascii() => (0..3).filter_map(|i| u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).ok()).map(f32::from).collect(),
+        Some(_) => return None,
+        None => v.split(',').take(3).filter_map(|x| x.trim().parse().ok()).collect(),
+    };
+    (c.len() == 3).then(|| 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 128.0)
+}
+
+/// KDE's colours in effect are dark (without KDE, or without a scheme: light, its default).
+pub fn dark_colours() -> bool {
+    kread_opt("kdeglobals", "Colors:Window", "BackgroundNormal").and_then(|v| dark_colour(&v)).unwrap_or_else(|| kread_opt("kdeglobals", "General", "ColorScheme").is_some_and(|n| n.contains("Dark")))
+}
+
+/// The colour scheme of this name is dark: by its file, else (it is made during the run) by its name.
+pub fn dark_scheme(name: &str) -> bool {
+    let data = std::env::var("XDG_DATA_DIRS").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let dirs = std::iter::once(crate::data::home().join(".local/share")).chain(data.split(':').map(std::path::PathBuf::from));
+    let text = dirs.map(|d| d.join("color-schemes").join(format!("{name}.colors"))).find_map(|p| std::fs::read_to_string(p).ok());
+    text.and_then(|t| keyfile_get(&t, "Colors:Window", "BackgroundNormal")).and_then(|v| dark_colour(&v)).unwrap_or_else(|| name.contains("Dark"))
+}
+
 /// KDE's keyboard layouts: (list, variants, whether KDE's own list is in use). Without one, the
 /// system's layout (localectl) is what the person types on.
 pub fn keyboard_now() -> (String, String, bool) {
@@ -484,7 +507,7 @@ pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<
 
 /// Notifications a change can ask for, run once each after all the user steps of a run (and of
 /// an undo), in this order.
-pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop"];
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "keyboard", "keylight"];
 
 /// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
 /// icon themes for [SystemIconGeneration]. None for the widget style: KDE's "style changed" signal
@@ -510,6 +533,10 @@ pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<String> {
             push("klassy-colors");
             push("kwin");
         }
+        "kxkbrc" if group == "Layout" => push("keyboard"),
+        "kcminputrc" if group == "Keyboard" => push("keyboard"),
+        crate::keylight::FILE => push("keylight"),
+        "kdeglobals" if key == crate::keylight::ACCENT => push("keylight"),
         _ => {}
     }
     v
@@ -584,6 +611,8 @@ pub fn notify(kind: &str) -> Result<()> {
         // KGlobalSettings::ChangeType: FontChanged = 1 (StyleChanged = 2 is never sent, see above)
         quiet("dbus-send", &["--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", &format!("int32:{n}"), "int32:0"])
     };
+    // what KConfig itself says after a write with "notify": the programs that watch the file read it
+    let changed = |path: &str, what: &str| quiet("gdbus", &["emit", "--session", "--object-path", path, "--signal", "org.kde.kconfig.notify.ConfigChanged", what]);
     match kind {
         "fonts" => quiet("fc-cache", &["-f"]),
         "klassy" => quiet("klassy-settings", &["-g"]),
@@ -612,6 +641,18 @@ pub fn notify(kind: &str) -> Result<()> {
             } else {
                 Ok(())
             }
+        }
+        // KWin watches both files through KConfig's own signal (6.8.4: it takes languages, options and
+        // repeat at once); older ones listen to the keyboard page's "read it again"
+        "keyboard" => {
+            changed("/kxkbrc", "{'Layout': [b'LayoutList', b'VariantList', b'DisplayNames', b'Options', b'ResetOldOptions', b'SwitchMode', b'Use']}")?;
+            changed("/kcminputrc", "{'Keyboard': [b'KeyRepeat', b'RepeatDelay', b'RepeatRate', b'NumLock']}")?;
+            quiet("dbus-send", &["--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"])
+        }
+        // KDE first (it paints the keys white when it lets go of them), then the person's colour
+        "keylight" => {
+            let told = changed("/kdeglobals", &format!("{{'General': [b'{}']}}", crate::keylight::ACCENT));
+            told.and(crate::keylight::restore_after_kde())
         }
         other => Err(format!("unknown notification {other:?}")),
     }
@@ -667,6 +708,16 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn dark_and_light_colours() {
+        assert_eq!(dark_colour("35,38,41"), Some(true));
+        assert_eq!(dark_colour("239,240,241"), Some(false));
+        assert_eq!(dark_colour("#202326"), Some(true));
+        assert_eq!(dark_colour("#eff0f1"), Some(false));
+        assert_eq!((dark_colour(""), dark_colour("#fff"), dark_colour("1,2")), (None, None, None));
+        assert!(dark_scheme("MadeInThisRunDark") && !dark_scheme("MadeInThisRunLight"));
+    }
 
     #[test]
     fn keyfile_lines() {

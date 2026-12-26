@@ -3,6 +3,8 @@
 # `andalus-desktop bar set`, the rest through `andalus-desktop bar tune`, all undoable. Without the taskbar
 # every option says calmly what is missing.
 
+schema = 1
+
 [[section]]
 id = "taskbar"
 name = "Taskbar"

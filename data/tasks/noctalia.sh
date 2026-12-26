@@ -7,13 +7,49 @@
 # The config is compared without the choices made later in Andalus Studio or Noctalia's settings
 # (wallpaper, colour scheme variant, taskbar preset): those are never reset when the rest matches.
 # Replaced files go to ~/Backups/andalus-noctalia-<time>/.
+# On a PC where this is the first Andalus desktop the taskbar is always there ("Always there" in
+# Look > Taskbar): one that comes only when the pointer touches the edge looks like no taskbar at
+# all. Whoever had a taskbar of ours before keeps it as it is (the config is there then).
+# --undo stops Noctalia, takes its start with the session away and puts every file back.
+TASK_CAN_UNDO=1
 source "$(dirname "$0")/lib/common.sh"
 S="$F/dotfiles"
 have noctalia || [ "$CHECK" = 1 ] || echo "  note: Noctalia is not installed yet (package noctalia)"
 
+conf_src="$S/.config/noctalia/config.toml"; conf="$CFG/noctalia/config.toml"
+nst="${XDG_STATE_HOME:-$HOME/.local/state}/noctalia"
+unit="$CFG/systemd/user/noctalia.service"
+studio_set="$CFG/andalus-desktop/settings.json"
+ITEMS=("dir|$nst" "file|$nst/.setup-complete" "live|$conf")
+[ ! -d "$nst" ] || ITEMS+=("live|$nst/settings.toml")
+for l in "$S"/.local/share/applications/noctalia-*.desktop; do ITEMS+=("file|$APPS/$(basename "$l")"); done
+ITEMS+=("file|$unit" "file|$CFG/autostart/noctalia.desktop" "live|$studio_set")
+if [ "$UNDO" = 1 ]; then
+  echo "Noctalia: back to before"
+  disable_unit "$unit"
+  records "${ITEMS[@]}"
+  if [ "$RECORDED" = legacy ]; then
+    # (the unit and the launchers are recognised by their content; the settings stay: they do
+    # nothing while Noctalia does not run)
+    for f in "$unit:$S/.config/systemd/user/noctalia.service" "$S"/.local/share/applications/noctalia-*.desktop; do
+      case "$f" in *:*) dst="${f%%:*}"; src="${f#*:}" ;; *) dst="$APPS/$(basename "$f")"; src="$f" ;; esac
+      ! cmp -s <(render "$src") "$dst" || rm -f "$dst"
+    done
+    tell undo_no_record noctalia
+  fi
+  ! user_bus || systemctl --user daemon-reload
+  # Noctalia was here before Andalus, with a unit of its own
+  if [ -f "$unit" ]; then enable_unit "$unit"; ! user_bus || systemctl --user start noctalia.service >/dev/null 2>&1 || true; fi
+  refresh_menus
+  undone
+fi
+NEW=0
+# (a config that never heard of Andalus is somebody's own Noctalia: the Andalus desktop is new there too)
+if [ ! -e "$studio_set" ] && ! grep -qi andalus "$conf" 2>/dev/null; then NEW=1; fi
+records "${ITEMS[@]}"
+
 [ "$CHECK" = 1 ] || echo "Noctalia:"
 # 1. config.toml
-conf_src="$S/.config/noctalia/config.toml"; conf="$CFG/noctalia/config.toml"
 if ! have python3; then [ "$CHECK" = 1 ] && cannot "python3 is missing"; fi
 # 0 = the Andalus settings are in place (user choices ignored), 1 = not
 conf_matches() {
@@ -94,7 +130,17 @@ PY
 }
 if ! conf_matches; then
   if [ "$CHECK" = 1 ]; then differ "~/.config/noctalia/config.toml (Andalus settings)"
-  else sync_file "$conf_src" "$conf" 644 render; fi
+  else
+    if [ $NEW = 1 ] && [ "$DRY" = 0 ]; then
+      # the same as `andalus-desktop bar tune visibility=always`, which Studio keeps from here on
+      backup "$conf"
+      mkdir -p "$(dirname "$conf")" "$(dirname "$studio_set")"
+      render "$conf_src" | sed '/^\[bar\.main\]/,/^\[/{s/^auto_hide = true/auto_hide = false/;s/^smart_auto_hide = true/smart_auto_hide = false/;s/^reserve_space = false/reserve_space = true/}' > "$conf.andalus-new"
+      printf '{\n  "taskbar": {\n    "visibility": "always"\n  }\n}\n' > "$studio_set"
+      mv -f "$conf.andalus-new" "$conf"; CHANGED=1
+      echo "  ${conf/#$HOME/\~} (the taskbar is always there)"
+    else sync_file "$conf_src" "$conf" 644 render; fi
+  fi
 elif added="$(add_in_place 1)" && [ -n "$added" ]; then
   if [ "$CHECK" = 1 ]; then differ "~/.config/noctalia/config.toml: add $added"
   elif [ "$DRY" = 1 ]; then echo "  would add to ~/.config/noctalia/config.toml: $added"
@@ -113,7 +159,6 @@ done
 # until its state dir has .setup-complete (what the wizard writes when it is done). The Andalus config
 # already chose those (and keeps the ping off), so mark it done for a new account. Never touched again
 # once it exists; nothing else in the state dir is written.
-nst="${XDG_STATE_HOME:-$HOME/.local/state}/noctalia"
 if [ ! -e "$nst/.setup-complete" ]; then
   if [ "$CHECK" = 1 ]; then differ "Noctalia first-run wizard: mark it done (${nst/#$HOME/\~}/.setup-complete)"
   else
@@ -124,7 +169,6 @@ if [ ! -e "$nst/.setup-complete" ]; then
 fi
 
 # 4. user unit, enabled for the Plasma Wayland session; no old autostart in parallel
-unit="$CFG/systemd/user/noctalia.service"
 restart=$CHANGED   # the config, launchers or wizard changed: restart as before
 sync_file "$S/.config/systemd/user/noctalia.service" "$unit"
 if [ "$CHECK" = 1 ]; then

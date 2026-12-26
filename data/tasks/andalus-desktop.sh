@@ -8,9 +8,46 @@
 # With the package, its system-wide launchers, unit, layouts and font are used (see step 2).
 # Also retires the 0.3 build of this app (binary andalus-studio in ~/.local/bin). Replaced files: ~/Backups/andalus-andalus-desktop-<time>/.
 # The wallpaper collection itself is the separate task wallpapers.sh (~1.4 GB).
+# --undo: Andalus Studio no longer starts, its settings, the lock screen, the layout and the plugins
+# go back; the package stays.
+TASK_CAN_UNDO=1
 source "$(dirname "$0")/lib/common.sh"
 S="$F/dotfiles"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"; STATE="${XDG_STATE_HOME:-$HOME/.local/state}"
+
+ITEMS=("dir|$CFG/andalus-desktop" "dir|$STATE/andalus-desktop" "dir|$STATE/desktop-layouts"
+       "dir|$DATA_HOME/plasma/shells/org.kde.plasma.desktop.andalus"
+       "file|$CFG/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf" "live|$STATE/desktop-layouts/current"
+       "file|$DATA_HOME/icons/hicolor/scalable/apps/andalus-desktop.svg" "file|$CFG/systemd/user/andalus-desktop.service"
+       "file|$CFG/desktop-layouts/layouts.toml" "file|$CFG/fontconfig/conf.d/61-andalus-display-fonts.conf"
+       "file|$HOME/.local/bin/andalus-desktop")
+for l in andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars; do ITEMS+=("file|$APPS/$l.desktop"); done
+for p in "$S"/.local/share/andalus-desktop/{overlays,bar-overlays}/*.png "$S"/.local/share/fonts/andalus/*; do ITEMS+=("file|$DATA_HOME/${p#"$S"/.local/share/}"); done
+# the unit's start with the session, whichever unit it is
+for t in graphical-session.target plasma-workspace.target default.target; do ITEMS+=("file|$CFG/systemd/user/$t.wants/andalus-desktop.service"); done
+# (Noctalia's config is noctalia.sh's where that task set it up)
+[ -e "$STATE/andalus/undo/noctalia/record.json" ] || [ ! -e "$CFG/noctalia/config.toml" ] || ITEMS+=("live|$CFG/noctalia/config.toml")
+if [ "$UNDO" = 1 ]; then
+  echo "Andalus Studio: back to before"
+  ! user_bus || systemctl --user stop andalus-desktop.service >/dev/null 2>&1 || true
+  if [ -f "$RECORDS/plugins" ] && have noctalia; then
+    while read -r p; do noctalia msg plugins disable "$p" >/dev/null 2>&1 || true; done < "$RECORDS/plugins"
+  fi
+  links=("$CFG"/systemd/user/*.wants/andalus-desktop.service)
+  records "${ITEMS[@]}"
+  if [ "$RECORDED" = legacy ]; then
+    rm -f "${links[@]}"
+    # KDE's own lock screen again (ours is known by its content; its files do nothing without this)
+    lock=.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf
+    ! cmp -s "$S/$lock" "$CFG/${lock#.config/}" || rm -f "$CFG/${lock#.config/}"
+    tell undo_no_record andalus-desktop
+  fi
+  ! user_bus || systemctl --user daemon-reload
+  # it ran before Andalus Center set it up
+  for l in "$CFG"/systemd/user/*.wants/andalus-desktop.service; do ! user_bus || systemctl --user start andalus-desktop.service >/dev/null 2>&1 || true; break; done
+  refresh_menus; undone
+fi
+records "${ITEMS[@]}"
 
 BIN="${ANDALUS_DESKTOP_BIN:-}"
 # the andalus-studio package wins: a copy an earlier install left in ~/.local/bin would otherwise
@@ -208,7 +245,7 @@ if [ $noc = 1 ]; then
     [ -d "$STATE/noctalia/plugins/materialized/community/$d" ] && continue
     st=0; unchanged "$d" || st=$?
     if [ $st = 1 ]; then echo "  SKIPPED $p: changed since review. Read: git -C $repo diff $reviewed HEAD -- $d"; continue; fi
-    for try in 1 2 3; do noctalia msg plugins enable "$p" >/dev/null 2>&1 && { echo "  enabled $p"; break; }; sleep 3; done
+    for try in 1 2 3; do noctalia msg plugins enable "$p" >/dev/null 2>&1 && { echo "  enabled $p"; echo "$p" >> "$RECORDS/plugins"; break; }; sleep 3; done
     if [ $st = 2 ] && ! unchanged "$d"; then
       noctalia msg plugins disable "$p" >/dev/null 2>&1 || true
       echo "  DISABLED $p: changed since review. Read: git -C $repo diff $reviewed HEAD -- $d"

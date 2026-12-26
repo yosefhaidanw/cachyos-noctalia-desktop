@@ -76,6 +76,13 @@ Open:
 - whether `chwd` wakes a powered-down card is not measured; Andalus reads chwd's own record of what it
   installed instead of running it, and names the cards from sysfs.
 
+## What your laptop allows
+
+Performance > Fans tells on a laptop, line by line, whether Linux can show the fans' speed, change power
+modes, ask for full speed, set a speed by hand, and light the keys. It comes from the board name, the
+kernel version and the files of the drivers, with `data/hardware/laptops.toml` for what the files cannot
+tell. Andalus writes to no fan. `andalus hardware report` prints the same facts to send to us.
+
 ## Mission Center
 
 GPL-3.0-or-later: we may change it and ship our build, with the licence, the notice that it is

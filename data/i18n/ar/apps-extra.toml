@@ -1,5 +1,7 @@
 # Arabic: apps of data/catalog/apps-extra.toml (the "Show more" alternatives).
 
+schema = 1
+
 [app.chromium]
 description = "الأساس مفتوح المصدر لـ Chrome؛ متصفح ثانٍ جيد لاختبار المواقع."
 

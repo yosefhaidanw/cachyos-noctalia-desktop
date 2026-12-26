@@ -1,0 +1,62 @@
+/* Devices: the screens as they stand, their options, and the question after a change. */
+.dev-head { padding: .6rem 1.75rem .2rem 1.75rem; }
+.dev-body.pg { padding-top: .7rem; }
+
+/* the screens stand on the floor of a room, each one a ledge */
+wall { min-height: 5rem; }
+button.scr {
+  min-width: 0; min-height: 0; padding: .2rem .35rem; border-radius: .4rem; font-weight: 400;
+  background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
+}
+button.scr:hover { background: var(--ledge0); }
+button.scr:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 3px var(--act); }
+button.scr.off { background: none; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
+button.scr.off:hover { background: var(--subtle); }
+button.scr.off:checked { box-shadow: 0 0 0 3px var(--act); }
+.scr-name { font-size: .92rem; font-weight: 600; }
+.scr-what { font-size: .8rem; font-feature-settings: "tnum"; }
+.scr-main { font-size: .74rem; font-weight: 600; }
+.small .scr-name { font-size: .82rem; }
+.small .scr-what, .small .scr-main { font-size: .72rem; }
+.wall-foot { margin: .7rem 0 0 0; }
+
+.scr-checks { margin: 1rem 0 0 0; }
+.scr-check { padding: .35rem 0; }
+.scr-check > glyph { margin: 0 .8rem 0 0; color: var(--ink-2); }
+.scr-check:dir(rtl) > glyph { margin: 0 0 0 .8rem; }
+.scr-check.need > glyph { color: var(--need); }
+.scr-check.good > glyph { color: var(--act); }
+.scr-check button.ledge { min-height: 2.2rem; padding: 0 1rem; margin: 0 0 0 .8rem; }
+.scr-check:dir(rtl) button.ledge { margin: 0 .8rem 0 0; }
+
+button.ledge.setup { padding: .6rem .7rem; font-weight: 400; min-height: 0; }
+.setup-pic { min-height: 3.2rem; color: #125763; }
+.setup-name { font-size: .94rem; font-weight: 600; margin: .4rem 0 0 0; }
+.setup-what { font-size: .82rem; color: var(--ledge-ink2); }
+button.setup-forget { min-width: 1.9rem; min-height: 1.9rem; padding: 0; margin: .2rem; border-radius: .4rem; background: none; box-shadow: none; color: var(--ledge-ink2); }
+button.setup-forget:hover { background: rgba(0,0,0,.1); color: var(--ledge-ink); }
+.scr-room .buttons { margin: .6rem 0 0 0; }
+.scr-room .buttons > * { margin: 0; }
+.scr-room .buttons button.ledge { min-height: 2.7rem; margin: 0 0 0 .7rem; }
+.scr-room .buttons:dir(rtl) button.ledge { margin: 0 .7rem 0 0; }
+
+/* the question, on every screen */
+window.ask-win { background: rgba(12, 10, 8, .72); }
+.ask-box { padding: 2.2rem 2.6rem; border-radius: .7rem; background: var(--canvas); color: var(--ink); box-shadow: 0 0 0 1px var(--in2), 0 24px 60px rgba(0,0,0,.5); }
+.ask-title { font-size: 1.9rem; font-weight: 600; }
+.ask-sub { font-size: 1.05rem; color: var(--ink-2); margin: .3rem 0 1.4rem 0; }
+.ask-box button { min-height: 3rem; min-width: 10rem; font-size: 1rem; }
+.ask-box button.basket-go { margin: 0; }
+.try-d { margin: .6rem 0 0 0; }
+.opt.listed > *:last-child, .opt.listed:dir(rtl) > *:last-child { margin: 0; }
+.opt.listed dropdown { margin: 0 0 0 .8rem; }
+.opt.listed:dir(rtl) dropdown { margin: 0 .8rem 0 0; }
+.scr-left { margin: 0 0 1rem 0; }
+
+/* a tab with tabs of its own (the keyboard): small ones, on one ledge */
+.head-in { padding: 0 0 .7rem 0; }
+.head-in .tabs { margin: 0; }
+.head-in button.tab, .small .head-in button.tab { min-height: 1.75rem; margin: 0 .35rem 0 0; padding: .1rem .85rem; border: none; border-radius: .45rem; font-size: .92rem; background: var(--subtle); }
+.head-in button.tab:dir(rtl), .small .head-in button.tab:dir(rtl) { margin: 0 0 0 .35rem; }
+.head-in button.tab:checked { background: var(--act); color: var(--act-ink); }

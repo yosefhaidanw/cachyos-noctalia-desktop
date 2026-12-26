@@ -555,6 +555,11 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     let mut seen: HashMap<String, Text> = HashMap::new();
     // packages a tweak put in the transactions -> its name
     let mut pkg_by: HashMap<String, Text> = HashMap::new();
+    // what follows the desktop's colours follows the ones this plan chooses
+    let dark = ids.iter().filter_map(|id| tweaks.iter().find(|t| &t.id == id)).flat_map(|t| &t.actions).find_map(|a| match a {
+        Action::Theme { kind, name, .. } if kind == "colors" => Some(crate::settings::dark_scheme(name)),
+        _ => None,
+    });
     for tid in &ids {
         let t = tweaks.iter().find(|t| &t.id == tid).ok_or_else(|| format!("profile '{}': unknown tweak '{tid}'", profile.name))?;
         if !t.applicable(sys, &incoming) {
@@ -595,6 +600,8 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             }
         }
         for (i, a) in t.actions.iter().enumerate() {
+            let coloured = dark.and_then(|d| a.by_colours(Some(d)));
+            let a = coloured.as_ref().unwrap_or(a);
             let key = a.dedup_key();
             if let Some(first) = seen.get(&key) {
                 if first != &my_name && !matches!(checks.get(a, sys), Check::Ok) {

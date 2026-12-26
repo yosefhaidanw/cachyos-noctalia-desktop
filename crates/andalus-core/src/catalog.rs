@@ -3,7 +3,12 @@ use crate::{data, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 
+fn yes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Category {
     pub id: String,
     pub name: String,
@@ -16,6 +21,7 @@ pub struct Category {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Packages {
     #[serde(default)]
     pub pacman: Vec<String>,
@@ -34,6 +40,7 @@ pub struct Packages {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct WebApp {
     pub url: String,
 }
@@ -49,6 +56,7 @@ pub enum Source {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct App {
     pub id: String,
     pub name: String,
@@ -82,6 +90,9 @@ pub struct App {
     pub proprietary: bool,
     #[serde(default)]
     pub license: String,
+    /// false: a package name could not be checked when it was written down
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub verified: bool,
     /// typed actions applied right after the app is installed (same types as tweaks)
     #[serde(default)]
     pub setup: Vec<crate::tweaks::Action>,
@@ -102,6 +113,7 @@ pub struct App {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Preset {
     pub id: String,
     pub name: String,
@@ -117,6 +129,7 @@ pub struct Preset {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
     #[serde(default)]
     category: Vec<Category>,
@@ -145,18 +158,18 @@ pub struct Catalog {
 impl Catalog {
     pub fn load() -> Result<Catalog> {
         let dir = data::dir().join("catalog");
-        let main: File = toml::from_str(&data::read(&dir.join("apps.toml"))?).map_err(|e| format!("apps.toml: {e}"))?;
+        let main: File = data::read_toml(&dir.join("apps.toml"))?;
         let mut c = Catalog { categories: main.category, apps: main.app, presets: main.preset, roles: main.role, preinstalled: main.preinstalled, index: HashMap::new() };
         let roles = dir.join("roles.toml");
         if roles.exists() {
-            let r: File = toml::from_str(&data::read(&roles)?).map_err(|e| format!("roles.toml: {e}"))?;
+            let r: File = data::read_toml(&roles)?;
             c.roles.extend(r.role);
             c.preinstalled.extend(r.preinstalled);
         }
         c.roles.sort_by_key(|r| r.order);
         let extra = dir.join("apps-extra.toml");
         if extra.exists() {
-            let x: File = toml::from_str(&data::read(&extra)?).map_err(|e| format!("apps-extra.toml: {e}"))?;
+            let x: File = data::read_toml(&extra)?;
             for mut a in x.app {
                 a.extra = true;
                 c.apps.push(a);
@@ -188,7 +201,7 @@ impl Catalog {
     }
 
     pub fn parse(main: &str) -> Result<Catalog> {
-        let f: File = toml::from_str(main).map_err(|e| e.to_string())?;
+        let f: File = data::parse_toml(main, "catalog")?;
         let mut c = Catalog { categories: f.category, apps: f.app, presets: f.preset, roles: f.role, preinstalled: f.preinstalled, index: HashMap::new() };
         c.roles.sort_by_key(|r| r.order);
         c.reindex();
@@ -200,12 +213,13 @@ impl Catalog {
     }
 
     pub fn app(&self, id: &str) -> Option<&App> {
-        self.index.get(id).map(|&i| &self.apps[i])
+        self.index.get(id).or_else(|| self.index.get(data::current_id("app", id))).map(|&i| &self.apps[i])
     }
 
-    /// A preset by id. "reference" (its id until 2026-12) still finds the Andalus preset.
+    /// A preset by id, or by one it had before (data/renamed.toml).
     pub fn preset(&self, id: &str) -> Option<&Preset> {
-        self.presets.iter().find(|p| p.id == id).or_else(|| if id == "reference" { self.presets.iter().find(|p| p.id == "andalus") } else { None })
+        let id = data::current_id("preset", id);
+        self.presets.iter().find(|p| p.id == id)
     }
 
     pub fn role(&self, id: &str) -> Option<&crate::roles::Role> {

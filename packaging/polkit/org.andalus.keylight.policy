@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The colour of the light behind the keys. Without a password, but only for the person who sits at
+     this PC now (not over the network, not a user in the background). It starts a program that can do
+     nothing else (crates/andalus-helper/src/bin/andalus-keylight.rs says why that is safe). It is not
+     the helper that installs apps: that one asks for the password every time (org.andalus.center.policy).
+     Never point this action at another program. -->
+<policyconfig>
+  <vendor>Andalus</vendor>
+  <vendor_url>https://github.com/yosefhaidanw/cachyos-noctalia-desktop</vendor_url>
+  <action id="org.andalus.center.keylight">
+    <description>Set the colour of the keyboard's light</description>
+    <message>Andalus Center needs your password to set the colour of the keyboard's light</message>
+    <icon_name>andalus-center</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/andalus/andalus-keylight</annotate>
+  </action>
+</policyconfig>

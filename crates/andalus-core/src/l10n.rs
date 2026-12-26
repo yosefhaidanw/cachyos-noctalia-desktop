@@ -108,7 +108,7 @@ pub fn load_dir(dir: &std::path::Path) -> crate::Result<Table> {
     let mut problems = vec![];
     for f in crate::data::tomls(dir) {
         let text = crate::data::read(&f)?;
-        let v: toml::Value = toml::from_str(&text).map_err(|e| format!("{}: {e}", f.display()))?;
+        let v = toml::Value::Table(crate::data::parse_toml(&text, &f.display().to_string())?);
         let mut dups = vec![];
         flatten("", &v, &mut out, &mut dups);
         problems.extend(dups.into_iter().map(|d| format!("{}: {d}", f.file_name().unwrap_or_default().to_string_lossy())));
@@ -483,7 +483,6 @@ mod tests {
     }
 
     use super::*;
-    use crate::catalog::Catalog;
     use std::collections::{BTreeMap, BTreeSet};
 
     /// The repository's data, not an installed /usr/share/andalus (which may be older).
@@ -506,77 +505,6 @@ mod tests {
         let seq = placeholders(tr);
         let idx: BTreeSet<usize> = (1..=9).filter(|i| tr.contains(&format!("{{{i}}}"))).collect();
         (seq == n && idx.is_empty()) || (seq == 0 && idx == (1..=n).collect())
-    }
-
-    /// The fields each kind may translate.
-    fn fields(kind: &str) -> &'static [&'static str] {
-        match kind {
-            "category" => &["name", "description"],
-            "app" => &["name", "description", "notes", "caution"],
-            "tweak" => &["name", "description", "notes"],
-            "preset" | "profile" | "look_section" | "look_choice" | "look_preset" => &["name", "description"],
-            "role" | "distro" => &["name"],
-            _ => &[],
-        }
-    }
-
-    /// What must be translated: key → English.
-    fn wanted() -> BTreeMap<String, String> {
-        let cat = Catalog::load().expect("catalog");
-        let tweaks = crate::tweaks::load().expect("tweaks");
-        let mut w = BTreeMap::new();
-        let mut put = |k: String, en: &str| {
-            if !en.trim().is_empty() {
-                w.insert(k, en.to_string());
-            }
-        };
-        for c in &cat.categories {
-            put(format!("category.{}.name", c.id), &c.name);
-            put(format!("category.{}.description", c.id), &c.description);
-        }
-        // every app is shown (the extra ones under "Show more")
-        // app names are optional (brands stay as they are): allowed, not required
-        for a in &cat.apps {
-            put(format!("app.{}.description", a.id), &a.description);
-            put(format!("app.{}.notes", a.id), &a.notes);
-            put(format!("app.{}.caution", a.id), &a.caution);
-        }
-        for p in &cat.presets {
-            put(format!("preset.{}.name", p.id), &p.name);
-            put(format!("preset.{}.description", p.id), &p.description);
-        }
-        for t in &tweaks {
-            put(format!("tweak.{}.name", t.id), &t.name);
-            put(format!("tweak.{}.description", t.id), &t.description);
-            put(format!("tweak.{}.notes", t.id), &t.notes);
-        }
-        for (id, p) in Profile::builtin() {
-            put(format!("profile.{id}.name"), &p.name);
-            put(format!("profile.{id}.description"), &p.description);
-        }
-        for r in &cat.roles {
-            put(format!("role.{}.name", r.id), &r.name);
-        }
-        let look = crate::look::load().expect("appearance");
-        for x in &look.sections {
-            put(format!("look_section.{}.name", x.id), &x.name);
-            put(format!("look_section.{}.description", x.id), &x.description);
-        }
-        for x in &look.choices {
-            put(format!("look_choice.{}.name", x.id), &x.name);
-            put(format!("look_choice.{}.description", x.id), &x.description);
-        }
-        for x in &look.presets {
-            put(format!("look_preset.{}.name", x.id), &x.name);
-            put(format!("look_preset.{}.description", x.id), &x.description);
-        }
-        w
-    }
-
-    /// Names that may be translated but need not be (brands): apps and distribution apps.
-    fn app_names() -> BTreeSet<String> {
-        let cat = Catalog::load().expect("catalog");
-        cat.apps.iter().map(|a| format!("app.{}.name", a.id)).chain(cat.preinstalled.iter().map(|p| format!("distro.{}.name", p.id))).collect()
     }
 
     #[test]
@@ -604,37 +532,12 @@ mod tests {
         assert!(field(Lang::Ar, "tweak", "brave-debloat", "name", "x").starts_with('\u{200F}'));
     }
 
+    /// (the rest of the Arabic is compared with the data by datacheck.rs)
     #[test]
-    fn arabic_files_parse_and_refer_to_existing_ids() {
-        let ar = ar();
-        let w = wanted();
+    fn arabic_templates_belong_to_a_text() {
         let templates: BTreeSet<String> = templates_in_sources().into_iter().map(|(_, k, _)| k).collect();
-        let mut bad = vec![];
-        for (k, v) in &ar {
-            if v.chars().any(|c| c.is_control()) {
-                bad.push(format!("{k}: control characters"));
-            }
-            match k.split_once('.') {
-                Some(("template", key)) => {
-                    if !templates.contains(key) {
-                        bad.push(format!("{k}: no t!(\"{key}\", …) in crates/andalus-core/src"));
-                    }
-                }
-                Some((kind, rest)) => {
-                    let Some((_, field)) = rest.rsplit_once('.') else {
-                        bad.push(format!("{k}: expected {kind}.<id>.<field>"));
-                        continue;
-                    };
-                    if !fields(kind).contains(&field) {
-                        bad.push(format!("{k}: unknown kind or field"));
-                    } else if !w.contains_key(k) && !app_names().contains(k) {
-                        bad.push(format!("{k}: no such id, or its English text is empty"));
-                    }
-                }
-                None => bad.push(format!("{k}: not <kind>.<id>.<field>")),
-            }
-        }
-        assert!(bad.is_empty(), "data/i18n/ar has keys that match nothing:\n  {}", bad.join("\n  "));
+        let bad: Vec<String> = ar().keys().filter_map(|k| k.strip_prefix("template.")).filter(|k| !templates.contains(*k)).map(str::to_string).collect();
+        assert!(bad.is_empty(), "data/i18n/ar/templates.toml: no t!(…) in crates/andalus-core/src for {bad:?}");
     }
 
     #[test]
@@ -658,24 +561,5 @@ mod tests {
         }
         assert!(en.len() > 40, "templates found in the sources: {}", en.len());
         assert!(bad.is_empty(), "engine templates:\n  {}", bad.join("\n  "));
-    }
-
-    /// Fails with the list of what has no Arabic yet (new apps, tweaks, presets, profiles).
-    #[test]
-    fn arabic_covers_all_data() {
-        let ar = ar();
-        let w = wanted();
-        let missing: Vec<String> = w.iter().filter(|(k, _)| !ar.contains_key(*k)).map(|(k, en)| format!("{k}   # {en}")).collect();
-        let mut by_kind: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
-        for k in w.keys() {
-            let e = by_kind.entry(k.split('.').next().unwrap_or("")).or_default();
-            e.0 += 1;
-            if ar.contains_key(k) {
-                e.1 += 1;
-            }
-        }
-        let report: Vec<String> = by_kind.iter().map(|(k, (all, have))| format!("{k}: {have}/{all}")).collect();
-        eprintln!("Arabic coverage: {}", report.join(", "));
-        assert!(missing.is_empty(), "{} text(s) have no Arabic in data/i18n/ar/*.toml ({}):\n  {}", missing.len(), report.join(", "), missing.join("\n  "));
     }
 }

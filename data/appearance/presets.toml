@@ -3,6 +3,8 @@
 # "andalus-light" its light half (`pair`: a test keeps the two complete); "kde" is every group's stock
 # option (checked by a test); "keep" changes nothing.
 
+schema = 1
+
 [[preset]]
 id = "andalus"
 name = "Andalus dark"

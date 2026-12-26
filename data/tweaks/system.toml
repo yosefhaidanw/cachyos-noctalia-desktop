@@ -9,6 +9,8 @@
 
 # --- Power & Performance --------------------------------------------------------------------------
 
+schema = 1
+
 [[tweak]]
 id = "performance-power"
 name = "Performance power profile"

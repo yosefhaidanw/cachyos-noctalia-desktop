@@ -35,6 +35,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
         "theme" | "cursor" => tr("hist.k_theme"),
         "plymouth" => tr("hist.k_plymouth"),
         "webapp" => tr("hist.k_webapp"),
+        "screens" => tr("dev.screens"),
         _ => tr("hist.k_other"),
     }
 }
@@ -48,6 +49,13 @@ pub(crate) fn key_text(kind: &str, key: &str) -> String {
         ("keyfile", [path, "", k]) => format!("{path}: {k}"),
         ("keyfile", [path, sec, k]) => format!("{path} [{sec}] {k}"),
         ("gsettings", [schema, k]) => format!("{schema} {k}"),
+        // (the set of screens as a hash, and their names)
+        ("screens", [_, names]) => names.to_string(),
+        ("task", [t]) => {
+            let id = t.strip_suffix(".sh").unwrap_or(t);
+            let lang = if crate::i18n::is_arabic() { andalus_core::l10n::Lang::Ar } else { andalus_core::l10n::Lang::En };
+            andalus_core::tweaks::task_info(id).map_or(t.to_string(), |i| andalus_core::l10n::field(lang, "task", id, "name", &i.name).to_string())
+        }
         _ => key.to_string(),
     }
 }
@@ -58,6 +66,8 @@ pub(crate) fn undo_to(kind: &str, before: Option<&str>) -> String {
     match (kind, before) {
         ("file" | "user_file", Some(_)) => tr("hist.u_restore").to_string(),
         ("file" | "user_file", None) => tr("hist.u_remove").to_string(),
+        ("screens", Some(v)) => super::screens::words(v),
+        ("task", _) => tr("hist.u_task").to_string(),
         (_, Some(v)) => widgets::ltr(&short(v)),
         (_, None) => tr("hist.u_unset").to_string(),
     }
@@ -100,12 +110,22 @@ pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
             d.set_response_appearance("undo", adw::ResponseAppearance::Destructive);
         }
         d.set_close_response("cancel");
+        let screens = match (u.job.ops.is_empty(), u.user.as_slice()) {
+            (true, [e]) if e.kind == "screens" => e.before.as_deref().and_then(|b| andalus_core::screens::Setup::parse(b).ok()),
+            _ => None,
+        };
         let w = Rc::downgrade(&st2);
         d.connect_response(None, move |_, resp| {
             if resp != "undo" {
                 return;
             }
             if let Some(st) = w.upgrade() {
+                // (the screens go back with the question on them, like every change of theirs)
+                if let Some(to) = &screens {
+                    let run = run.clone();
+                    super::screens_ask::run(&st, super::screens_ask::Job { after: to.clone(), undoes: Some(run), game: None }, |st| st.go("history"));
+                    return;
+                }
                 *st.pending.borrow_mut() = Some(Pending::Undo { run: run.clone() });
                 st.apply.replace(None);
                 st.result.replace(None);
@@ -160,6 +180,7 @@ fn before(e: &Entry) -> String {
     match &e.before {
         // files keep the run id of their backup; everything else its old value
         Some(v) if matches!(e.kind.as_str(), "file" | "user_file") => trf("hist.backup", &[&widgets::ltr(v)]),
+        Some(v) if e.kind == "screens" => trf("hist.before", &[&super::screens::words(v)]),
         Some(v) if v.trim().is_empty() => tr("hist.before_none").to_string(),
         Some(v) => trf("hist.before", &[&widgets::ltr(&short(v))]),
         None => tr("hist.before_none").to_string(),

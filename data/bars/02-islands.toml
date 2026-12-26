@@ -1,3 +1,4 @@
+schema = 1
 # Andalus bar preset: Islands
 # Invisible full-width bottom bar; content-sized glass islands (start / center / end lanes).
 # Gaps between islands are click-through. Its own tray (`isl-tray`): the drawer opens as a floating

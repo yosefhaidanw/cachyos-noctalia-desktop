@@ -1,3 +1,4 @@
+schema = 1
 # Andalus bar preset: Glass Pill (current default)
 # One floating glass pill at the bottom; capsules grouped by role; auto-hides.
 [bar]

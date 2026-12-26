@@ -1,6 +1,8 @@
 # Arabic: catalog categories, presets and profiles (crates/andalus-core/src/l10n.rs).
 # Keys: <kind>.<id>.<field>. Brand and package names stay Latin.
 
+schema = 1
+
 # ---------------------------------------------------------------- categories
 [category.browsers]
 name = "المتصفحات"

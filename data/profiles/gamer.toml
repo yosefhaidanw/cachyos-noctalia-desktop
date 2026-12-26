@@ -1,6 +1,9 @@
 # A gaming PC on CachyOS: the Gamer preset (Essentials + Steam, Proton, Lutris, Heroic, MangoHud,
 # ...), drivers and the gaming tweaks. The desktop stays as CachyOS ships it; add the
 # "andalus-desktop" tweak for the Andalus look.
+
+schema = 1
+
 name = "Gamer"
 description = "Essentials + every launcher, Proton and overlays; drivers, NTSync, MangoHud layout, performance profile."
 presets = ["gamer"]

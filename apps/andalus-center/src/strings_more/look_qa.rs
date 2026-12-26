@@ -10,5 +10,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("hist.u_restore", "its copy from before", "نسخته السابقة"),
     ("hist.u_remove", "removed (it did not exist before)", "يُحذف (لم يكن موجودًا من قبل)"),
     ("hist.u_unset", "unset (the default)", "غير مضبوط (الافتراضي)"),
+    ("hist.u_task", "as it was before", "كما كان من قبل"),
     ("hist.undone", "Undone", "تم التراجع عنه"),
 ];

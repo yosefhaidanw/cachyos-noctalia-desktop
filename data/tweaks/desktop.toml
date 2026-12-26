@@ -7,6 +7,8 @@
 # a tweak's `packages` action goes through pacman only, so such a tweak lists them in
 # `requires_apps` and the plan adds them (and paru) whenever the tweak still has work to do.
 
+schema = 1
+
 [[tweak]]
 id = "kde-look"
 name = "Darkly look"

@@ -10,6 +10,10 @@
 //!   andalus apply <profile> [--yes]        make the changes (asks once for the admin password)
 //!   andalus history                        past runs with recorded changes
 //!   andalus undo [run] [--yes]             put back what a run changed (default: the last one)
+//!   andalus desktop undo [--yes] [--with-packages]   the desktop as it was before Andalus: every run
+//!                                          that set it up, newest first (packages stay unless asked)
+//!   andalus data check                     the data files are in order (for who changes them)
+//!   andalus data ids                       every id that may be in a person's files (data/ids.txt)
 //!   andalus profile export                 this machine as a profile (catalog apps + applied tweaks)
 //!   andalus look                           desktop look groups, their options and what is set now
 //!   andalus look show <group|preset>       one group's options, or what a preset picks
@@ -18,6 +22,9 @@
 //!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
 //!   andalus shortcuts [check|fix]          do KDE's global shortcuts answer; put dead ones back in use
 //!   andalus sensors                        temperatures and fan speeds, read once
+//!   andalus hardware report                what this laptop allows (fans, power modes, keyboard light): read
+//!                                          only, without serial numbers or names, to copy and send
+//!   andalus keyboard light restore         the chosen colour of the keys once more (at sign-in)
 //!   andalus look export <file|->           save the look in effect now (one option per group) as TOML
 //!   andalus look import <file> [--plan] [--yes]  apply a saved look (--plan: only show what changes)
 mod shortcuts;
@@ -208,6 +215,7 @@ fn apply_cmd(args: &[String]) -> Result<(), String> {
 }
 
 fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
+    andalus_core::state::migrate()?;
     let yes = args.iter().any(|a| a == "--yes" || a == "-y");
     let cat = Catalog::load()?;
     let ts = tweaks::load()?;
@@ -230,6 +238,7 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let mut failures = 0;
+    apply::record_before(&w.run, &w.user);
     if !w.job.ops.is_empty() {
         let again = if w.aur.is_empty() { "" } else { "; paru asks again for the AUR packages" };
         println!("\nSystem changes (you will be asked for your password once{again})…");
@@ -295,7 +304,7 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
             }
         }
     }
-    for e in apply::notify_after(&w.user) {
+    for e in apply::notify_after(&w.run, &w.user, &w.op_tweak) {
         println!("      · {e}");
     }
     apply::settle(&w.run);
@@ -303,6 +312,31 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
     println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{} failed", plural(failures, "step", "steps")) });
     println!("undo with: andalus undo {}", w.run);
     if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
+}
+
+fn data_cmd(args: &[String]) -> Result<(), String> {
+    use andalus_core::datacheck;
+    match args.first().map(String::as_str) {
+        Some("check") => {
+            let r = datacheck::run();
+            for p in &r.problems {
+                println!("  ! {p}");
+            }
+            if !r.new_ids.is_empty() {
+                println!("  · {} not in ids.txt yet; when they are in a release they must be: andalus data ids", plural(r.new_ids.len(), "new id is", "new ids are"));
+            }
+            if !r.problems.is_empty() {
+                return Err(format!("{} in {}", plural(r.problems.len(), "problem", "problems"), andalus_core::data::dir().display()));
+            }
+            println!("data OK: {} files, {} ids, {} texts in English and Arabic", r.files, r.ids, r.texts);
+            Ok(())
+        }
+        Some("ids") => {
+            print!("{}", datacheck::ids_file()?);
+            Ok(())
+        }
+        _ => Err("usage: andalus data check | ids".into()),
+    }
 }
 
 fn history() -> Result<(), String> {
@@ -320,6 +354,7 @@ fn history() -> Result<(), String> {
 }
 
 fn undo_cmd(args: &[String]) -> Result<(), String> {
+    andalus_core::state::migrate()?;
     let yes = args.iter().any(|a| a == "--yes" || a == "-y");
     let run = match args.iter().find(|a| !a.starts_with('-')) {
         Some(r) => r.clone(),
@@ -329,27 +364,99 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
             apply::runs().into_iter().find(|r| !undos.contains(r) && !undone.contains(r)).ok_or("nothing to undo")?
         }
     };
-    let u = apply::plan_undo(&run);
+    undo_run(&run, yes).map(|_| ())
+}
+
+/// The desktop from before Andalus: every run in effect that set it up, the newest first.
+fn desktop_undo(args: &[String]) -> Result<(), String> {
+    andalus_core::state::migrate()?;
+    let yes = args.iter().any(|a| a == "--yes" || a == "-y");
+    let runs = apply::desktop_runs();
+    if runs.is_empty() {
+        let left = apply::desktop_by_hand();
+        if left.is_empty() {
+            println!("the Andalus desktop was not set up here: nothing to undo");
+            return Ok(());
+        }
+        // set up without a history (the repository's scripts): each part puts back what it can
+        println!("There is no history of how this desktop was set up. Each of its parts goes back as far as it is known: {}", left.iter().map(|e| e.key.trim_end_matches(".sh")).collect::<Vec<_>>().join(", "));
+        if !confirm("\nGo on?", yes)? {
+            println!("nothing changed");
+            return Ok(());
+        }
+        let failures = undo_steps("", &left);
+        return if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) };
+    }
+    println!("{} the Andalus desktop up here.\n", plural(runs.len(), "run set", "runs set"));
+    let packages = apply::packages_of(&runs);
+    for r in &runs {
+        let u = apply::plan_undo(r);
+        if u.job.ops.is_empty() && u.user.is_empty() {
+            // it repeated an older run, and all it did goes back with that one: out of its way
+            apply::record_undo(r, "", 0);
+        } else if !undo_run(r, yes)? {
+            println!("stopped here: the runs before this one are still in effect");
+            return Ok(());
+        }
+    }
+    if args.iter().any(|a| a == "--with-packages") && !packages.is_empty() {
+        println!("\nThe packages these runs installed: {}", packages.join(" "));
+        if confirm("Remove them, with what only they needed?", yes)? {
+            let job = job::Job { run: apply::new_run_id(), ops: vec![job::RootOp::Remove { packages }] };
+            let (_, f) = apply::run_root(&job, show_event)?;
+            if f > 0 {
+                return Err("the packages were not removed".into());
+            }
+        }
+    }
+    println!("\nLog out and in once: some programs read their settings only then.");
+    Ok(())
+}
+
+/// The user part of an undo; how many steps failed.
+fn undo_steps(run: &str, steps: &[andalus_core::journal::Entry]) -> usize {
+    let mut failures = 0;
+    for e in steps {
+        if let Err(er) = apply::undo_user(run, e) {
+            println!("      ✗ {} {}: {er}", e.kind, e.key);
+            failures += 1;
+        }
+    }
+    for e in apply::notify_after_undo(steps) {
+        println!("      · {e}");
+    }
+    failures
+}
+
+/// true: it was undone
+fn undo_run(run: &str, yes: bool) -> Result<bool, String> {
+    let u = apply::plan_undo(run);
     if u.job.ops.is_empty() && u.user.is_empty() {
         println!("run {run}: nothing that can be undone");
         for n in &u.not_undone {
             println!("  · {n}");
         }
-        return Ok(());
+        return Ok(false);
     }
     println!("Undo run {run}:");
     for o in &u.job.ops {
         println!("  # {}", o.describe());
     }
     for e in &u.user {
-        println!("  $ {} {} -> {}", e.kind, e.key, e.before.as_deref().unwrap_or("(unset / removed)"));
+        // (a whole setup of the screens is no line to read)
+        if e.kind == "screens" {
+            println!("  $ screens -> as before: {}", e.key.split('|').nth(1).unwrap_or(""));
+            continue;
+        }
+        let to = if e.kind == "task" { "as before" } else { e.before.as_deref().unwrap_or("(unset / removed)") };
+        println!("  $ {} {} -> {to}", e.kind, e.key);
     }
     for n in &u.not_undone {
         println!("  · {n}");
     }
     if !confirm("\nUndo these changes?", yes)? {
         println!("nothing changed");
-        return Ok(());
+        return Ok(false);
     }
     let mut failures = 0;
     if !u.job.ops.is_empty() {
@@ -361,17 +468,9 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
             }
         }
     }
-    for e in &u.user {
-        if let Err(er) = apply::undo_user(&run, e) {
-            println!("      ✗ {} {}: {er}", e.kind, e.key);
-            failures += 1;
-        }
-    }
-    for e in apply::notify_after_undo(&u.user) {
-        println!("      · {e}");
-    }
-    apply::record_undo(&run, &u.job.run, failures);
-    if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
+    failures += undo_steps(run, &u.user);
+    apply::record_undo(run, &u.job.run, failures);
+    if failures == 0 { Ok(true) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
 
 fn export() -> Result<(), String> {
@@ -506,14 +605,13 @@ fn look_cmd(args: &[String]) -> Result<(), String> {
 /// `andalus sensors`: what the Temperatures and fans page reads, once. Holds no serial numbers.
 fn sensors() -> andalus_core::Result<()> {
     use andalus_core::sensors::{Kind, Monitor};
-    let have_hwmon = || std::fs::read_dir("/sys/class/hwmon").is_ok_and(|mut r| r.next().is_some());
     let m = Monitor::start();
     let mut all = vec![];
     // the devices answer side by side; a slow one gets a few seconds, then it "is stuck"
-    for i in 0..70 {
+    for _ in 0..70 {
         std::thread::sleep(std::time::Duration::from_millis(100));
         all = m.latest();
-        if !m.pending() || (i >= 5 && all.is_empty() && !have_hwmon()) {
+        if !m.pending() {
             break;
         }
     }
@@ -547,10 +645,17 @@ fn main() -> ExitCode {
         Some("plan") => plan_cmd(rest),
         Some("apply") => apply_cmd(rest),
         Some("history") => history(),
+        Some("desktop") if rest.first().map(String::as_str) == Some("undo") => desktop_undo(rest),
+        Some("data") => data_cmd(rest),
         Some("undo") => undo_cmd(rest),
         Some("look") => look_cmd(rest),
         Some("shortcuts") => shortcuts::cmd(rest),
         Some("sensors") => sensors(),
+        Some("hardware") if rest == ["report"] => {
+            print!("{}", andalus_core::hardware::read(&andalus_core::live::root()).report());
+            Ok(())
+        }
+        Some("keyboard") if rest == ["light", "restore"] => andalus_core::keylight::restore(),
         Some("profile") if rest.first().map(String::as_str) == Some("export") => export(),
         _ => {
             println!("{}", help());

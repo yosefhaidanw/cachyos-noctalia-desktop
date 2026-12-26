@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Section {
     pub id: String,
     pub name: String,
@@ -48,6 +49,7 @@ pub struct Section {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Choice {
     pub id: String,
     pub section: String,
@@ -90,6 +92,7 @@ fn yes() -> bool {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Preset {
     pub id: String,
     pub name: String,
@@ -112,6 +115,7 @@ pub struct Preset {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
     #[serde(default)]
     section: Vec<Section>,
@@ -119,6 +123,9 @@ struct File {
     choice: Vec<Choice>,
     #[serde(default)]
     preset: Vec<Preset>,
+    /// (the options: read by [`crate::tweaks::load`])
+    #[serde(default, rename = "tweak")]
+    _tweak: serde::de::IgnoredAny,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -163,7 +170,7 @@ pub fn last_set() -> Vec<String> {
     if v["run"].as_str().is_none_or(|r| crate::apply::undo_records().1.contains(r)) {
         return vec![];
     }
-    v["options"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    v["options"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(|id| data::current_id("tweak", id).to_string())).collect()).unwrap_or_default()
 }
 
 /// The format version of [`Look::export`] files (`andalus_look = 1`).
@@ -172,7 +179,7 @@ pub const EXPORT_VERSION: u32 = 1;
 pub fn load() -> Result<Look> {
     let mut l = Look::default();
     for p in data::tomls(&data::dir().join("appearance")) {
-        let f: File = toml::from_str(&data::read(&p)?).map_err(|e| format!("{}: {e}", p.display()))?;
+        let f: File = data::read_toml(&p)?;
         l.sections.extend(f.section);
         l.choices.extend(f.choice);
         l.presets.extend(f.preset);
@@ -244,6 +251,7 @@ impl Look {
     }
 
     pub fn preset(&self, id: &str) -> Option<&Preset> {
+        let id = data::current_id("look_preset", id);
         self.presets.iter().find(|p| p.id == id)
     }
 
@@ -414,8 +422,8 @@ impl Look {
         let mut groups = BTreeSet::new();
         let mut warnings = vec![];
         for id in e.picks {
-            // older looks: the left-side macOS layout is gone (buttons stay on the right)
-            let id = if id == "look-buttons-macos" { "look-buttons-windows-plain".to_string() } else { id };
+            // (a look saved by an older Andalus)
+            let id = data::current_id("tweak", &id).to_string();
             match tweaks.iter().find(|t| t.id == id).and_then(|t| t.choice.clone()) {
                 Some(c) if self.choice(&c).is_some() => {
                     if !groups.insert(c.clone()) {

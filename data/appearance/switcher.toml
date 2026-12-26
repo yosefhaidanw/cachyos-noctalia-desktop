@@ -6,6 +6,8 @@
 # Every option writes its value into ~/.config/kwinrc: CachyOS's kdedefaults still name the
 # removed Breeze switcher, which an unset key would fall back to.
 
+schema = 1
+
 [[section]]
 id = "switcher"
 name = "Window switcher (Alt+Tab)"

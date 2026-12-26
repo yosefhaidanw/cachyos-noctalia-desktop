@@ -199,7 +199,7 @@ pub fn build(st: &Rc<Studio>, p: Part) -> (gtk::Widget, Stage, Update) {
         model.set_visible(!m.is_empty());
         model.set_text(&m);
         // (graphics inside the processor have no fans of their own to speak of)
-        quiet.set_visible(!promise.is_empty() && (p != Part::Gpu || v.main_gpu().is_some_and(|g| g.separate != Some(false))));
+        quiet.set_visible(!promise.is_empty() && (p != Part::Gpu || v.main_gpu().is_some_and(|g| g.separate == Some(true))));
     };
     (sc.upcast(), stage, Box::new(update))
 }
@@ -488,11 +488,66 @@ enum Untold {
     Zero,
 }
 
+/// What Linux can do with this laptop's fans, power modes and keyboard light. Only said, never done.
+fn allows(st: &Rc<Studio>, col: &gtk::Box) {
+    use andalus_core::hardware::{self, Answer, What};
+    let r = room();
+    r.append(&heading(tr("hw.title")));
+    r.append(&label(tr("hw.sub"), &["know-d"]));
+    // (its room is there from the start: five rows)
+    let rows: Vec<(gtk::Label, gtk::Label)> = [What::Speed, What::Modes, What::Full, What::Manual, What::Light]
+        .into_iter()
+        .map(|w| {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+            b.add_css_class("fine");
+            let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            t.set_hexpand(true);
+            t.append(&label(
+                tr(match w {
+                    What::Speed => "hw.speed",
+                    What::Modes => "hw.modes",
+                    What::Full => "hw.full",
+                    What::Manual => "hw.manual",
+                    What::Light => "hw.light",
+                }),
+                &["need-title"],
+            ));
+            let why = label("…", &["need-sub"]);
+            t.append(&why);
+            b.append(&t);
+            let v = label("", &["row-word"]);
+            v.set_valign(gtk::Align::Center);
+            v.set_wrap(false);
+            b.append(&v);
+            r.append(&b);
+            (why, v)
+        })
+        .collect();
+    col.append(&r);
+    st.spawn(async move {
+        let lines = crate::engine::bg(|| hardware::read(&live::root()).lines()).await;
+        for ((why, v), l) in rows.iter().zip(lines) {
+            let key = if l.why == "unknown" { "hw.unknown_d".to_string() } else { format!("hw.{}", l.why) };
+            let text = crate::i18n::try_tr(&key).unwrap_or_default();
+            why.set_label(&text.replacen("{}", &widgets::ltr(&l.arg), 1));
+            v.set_label(tr(match l.answer {
+                Answer::Yes => "hw.yes",
+                Answer::No => "hw.no",
+                Answer::NotHere => "hw.not_here",
+                Answer::Unknown => "hw.unknown",
+            }));
+        }
+    });
+}
+
 fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     let r = room();
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     r.append(&list);
     col.append(&r);
+    if found().shape == andalus_core::shape::Shape::Laptop {
+        allows(st, col);
+    }
     ways(col, tr("part.do"), vec![way(st, tr("page.sensors"), tr("part.sensors_d"), "chev", |st| st.go("sensors"))]);
     let shown = RefCell::new(None);
     let began = std::time::Instant::now();

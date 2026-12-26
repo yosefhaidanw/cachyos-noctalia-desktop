@@ -1,5 +1,7 @@
 # Arabic: tweaks of data/tweaks/{system,gaming,desktop}.toml (name, description, notes).
 
+schema = 1
+
 # ------------------------------------------------------------------ system
 [tweak.keyd-win-search]
 name = "مفتاح Win يفتح البحث"
@@ -196,3 +198,81 @@ notes = "مطابق لخيار المظهر look-gtk-adw-dark (يتحقق اخت
 name = "أزرار نوافذ موحّدة"
 description = "التصغير والتكبير والإغلاق بالشكل نفسه في كل نافذة: عرض 46 بكسل وارتفاع شريط العنوان، ملاصقة للزاوية، بنفس التمرير والإغلاق الأحمر، وكذلك عند التكبير. تتطابق تطبيقات KDE وGTK 3/4 وlibadwaita، وتنتقل متصفحات Chromium وFirefox وVS Code وVesktop إلى شريط عنوان النظام."
 notes = "يُبقي Klassy ارتفاع شريط العنوان ثابتًا عند التكبير (كان يصغر فقط للنوافذ المكبّرة لحظة إعادة تحميل إعداداته) وعرض كل زر 46 بكسل، ويُولَّد ملف window-controls.css لـ GTK بالمقاس نفسه (data/tasks/window-buttons.sh، ويستعمله أيضًا gtk-apps-match). يحصل Brave وChrome وChromium وEdge على «استخدام شريط عنوان النظام وحدوده» في كل ملف شخصي: المتصفح المفتوح ينتظر حتى يُغلق ثم تُطبَّق الميزة مرة أخرى. ويحصل Firefox وLibreWolf وFloorp وZen وWaterfox على browser.tabs.inTitlebar = 0 في user.js (سطر مُعلَّم)، وVS Code وVSCodium على window.titleBarStyle = native، وVesktop على nativeTitleBar (أعد تشغيلها). أما Discord وClaude وSteam وObsidian فترسم أزرارها بنفسها وليس فيها خيار لشريط عنوان النظام يعمل على Wayland، فتبقى مختلفة. التراجع يعيد كل إعداد كما كان؛ والنسخ الاحتياطية في ‎~/Backups/andalus-window-buttons-<time>/‎."
+
+# --- the desktop tasks (data/tasks/tasks.toml) ---
+
+[task.alt-f4]
+name = "Alt+F4 كما في ويندوز"
+
+[task.andalus-desktop]
+name = "استوديو أندلس"
+
+[task.brand-icons]
+name = "أيقونات التطبيقات"
+
+[task.brave-user]
+name = "إعدادات متصفح Brave"
+no_undo = "يحفظها Brave في ملفه الشخصي وربما غيّرها بعد ذلك: أعدها من إعدادات Brave"
+
+[task.default-apps]
+name = "التطبيقات الافتراضية"
+
+[task.desktop-menu]
+name = "شريط Plasma وقائمة سطح المكتب"
+
+[task.dotfiles]
+name = "إعدادات التطبيقات"
+
+[task.gtk-buttons-height]
+name = "ارتفاع أزرار نوافذ GTK"
+
+[task.gtk-theme]
+name = "سمة GTK"
+
+[task.hello-autostart-off]
+name = "CachyOS Hello عند الدخول"
+
+[task.icon-overrides]
+name = "بدائل أيقونات التطبيقات"
+
+[task.icon-overrides-light]
+name = "بدائل أيقونات التطبيقات (الفاتحة)"
+
+[task.kde-settings]
+name = "إعدادات KDE يدويًا"
+no_undo = "يُشغَّل يدويًا فقط: مركز أندلس يضبط الأشياء نفسها واحدًا واحدًا ويتراجع عن كل منها"
+
+[task.klassy-icons]
+name = "سمة أيقونات Klassy"
+
+[task.klassy-icons-light]
+name = "سمة أيقونات Klassy الفاتحة"
+
+[task.launcher-entries]
+name = "قائمة تطبيقات مرتبة"
+
+[task.mangohud-config]
+name = "تخطيط MangoHud"
+
+[task.material-you]
+name = "ألوان من الخلفية"
+
+[task.noctalia]
+name = "واجهة Noctalia"
+
+[task.shortcuts]
+name = "اختصارات لوحة المفاتيح"
+
+[task.thunar-explorer]
+name = "Thunar كمستكشف الملفات"
+
+[task.wallpapers]
+name = "مجموعة الخلفيات"
+no_undo = "الصور صارت لك وتبقى: احذف مجلد ~/Pictures/Wallpapers إن لم تعد تريدها"
+
+[task.win11-icons]
+name = "سمة أيقونات Win11"
+no_undo = "يتأكد فقط من تثبيت سمة الأيقونات ولا يغيّر شيئًا"
+
+[task.window-buttons]
+name = "أزرار نوافذ موحّدة"
