@@ -239,6 +239,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("perf", "parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
         ("sensors", "sensors rpm سخونة"),
         ("troubleshoot", "problem repair إصلاح مشكلة خلل أعطال"),
+        ("report", "report help support forum log logs friend share bug diagnose system information msinfo dxdiag مساعدة صديق منتدى دعم سجل معلومات النظام مواصفات"),
         ("tweaks", "optimise تحسين"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
         ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),

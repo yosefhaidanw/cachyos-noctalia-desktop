@@ -77,7 +77,7 @@ fn bus_place(w: &str) -> bool {
 
 /// "2560x1440@144" and "getty@.service".
 fn harmless_at(w: &str) -> bool {
-    let Some((a, b)) = w.trim_matches(|c: char| ",.;:()".contains(c)).split_once('@') else { return true };
+    let Some((a, b)) = w.trim_matches(|c: char| ",.;:()\u{2066}\u{2069}\u{200f}".contains(c)).split_once('@') else { return true };
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit() || c == b'.');
     [".service", ".socket", ".timer", ".mount"].contains(&b) || digits(b) && b.matches('.').count() < 2 && a.split_once('x').is_some_and(|(x, y)| digits(x) && digits(y))
 }
@@ -211,7 +211,7 @@ fn kept(w: &str, names: &Names) -> bool {
 /// Where a path begins in this word: "/x", "~/x", "file:/x", "device=/dev/x", "(/x". Not "read/write".
 fn path_at(w: &str) -> Option<usize> {
     if w.contains("file:") {
-        return Some(0).filter(|_| !w.starts_with("file:///usr/")).or(Some("file://".len()));
+        return Some(if w.starts_with("file:///usr/") { "file://".len() } else { 0 });
     }
     w.char_indices().find(|(i, c)| *c == '/' && w[i + 1..].chars().next().is_some_and(|n| n.is_alphanumeric() || n == '.' || n == '_') && !w[..*i].chars().next_back().is_some_and(|b| b.is_ascii_alphanumeric() || b == '.')).map(|(i, _)| i)
 }

@@ -451,6 +451,7 @@ fn show_found(st: &Rc<Studio>, ui: &Rc<Ui>) {
         r.append(&heading(tr("ts.not_sure")));
         r.append(&label(tr("ts.check_all_d"), &["basket-sub"]));
         r.append(&button(tr("ts.check_all"), true));
+        r.append(&super::settings::way(st, "page", tr("rep.make_one"), |st| st.go("report")));
         return;
     }
     // what was found, worst first
@@ -495,6 +496,7 @@ fn show_found(st: &Rc<Studio>, ui: &Rc<Ui>) {
     sc.set_min_content_height(crate::theme::rem(if n == 0 { 0.0 } else { 4.0 * n.min(4) as f64 }));
     r.append(&sc);
     r.append(&button(tr("ts.check_again"), false));
+    r.append(&super::settings::way(st, "page", tr("rep.make_one"), |st| st.go("report")));
 }
 
 /// The areas say what to look at in them once they were checked.

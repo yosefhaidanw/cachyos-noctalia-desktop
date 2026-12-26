@@ -231,7 +231,7 @@ fn safety() -> gtk::Box {
 }
 
 /// A ledge that opens something.
-fn way(st: &Rc<Studio>, icon: &str, title: &str, f: impl Fn(&Rc<Studio>) + 'static) -> gtk::Button {
+pub(super) fn way(st: &Rc<Studio>, icon: &str, title: &str, f: impl Fn(&Rc<Studio>) + 'static) -> gtk::Button {
     let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     h.append(&Glyph::new(icon, 22));
     let l = label(title, &["need-title"]);
@@ -265,6 +265,7 @@ fn about(st: &Rc<Studio>) -> gtk::Box {
     t.append(&label(&trf("set.version", &[&widgets::ltr(env!("CARGO_PKG_VERSION"))]), &["know-d"]));
     h.append(&t);
     b.append(&h);
+    b.append(&way(st, "page", tr("rep.make_one"), |st| st.go("report")));
     b.append(&way(st, "tune", tr("menu.setup"), |st| st.set_mode(Mode::Wizard, "welcome")));
     b.append(&way(st, "more", tr("menu.shortcuts"), super::shortcuts_dialog));
     b.append(&way(st, "help", tr("set.licence"), super::about_dialog));

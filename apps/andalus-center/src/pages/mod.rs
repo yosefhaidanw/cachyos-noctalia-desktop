@@ -23,6 +23,7 @@ pub mod perf;
 pub mod look;
 pub mod looks;
 pub mod preflight;
+pub mod report;
 pub mod review;
 pub mod screens;
 pub mod screens_ask;
@@ -110,6 +111,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "eac" => eac::build(st),
         "windows" => windows::build(st),
         "troubleshoot" => trouble::build(st),
+        "report" => report::build(st),
         "sensors" => sensors::build(st),
         "games" => games::build(st),
         "devices" => devices::build(st),

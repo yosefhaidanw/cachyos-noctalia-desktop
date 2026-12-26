@@ -340,35 +340,40 @@ impl Raw {
     pub fn text(&self, m: Option<&Manifest>, lang: Lang) -> String {
         let w = |en: &'static str, ar: &'static str| if lang == Lang::Ar { ar } else { en };
         let mut o = String::new();
+        // (in Arabic a version or a size keeps its own order, and every row begins at the right)
+        let ar = lang == Lang::Ar;
+        let own = |t: &str| if ar && t.bytes().any(|b| b.is_ascii_alphanumeric()) { format!("\u{2066}{t}\u{2069}") } else { t.to_string() };
+        let right = w("", "\u{200f}");
+        let and = w(", ", "، ");
         let head = |o: &mut String, t: &str| o.push_str(&format!("\n## {t}\n"));
         let row = |o: &mut String, k: &str, v: &str| {
             if !v.is_empty() {
-                o.push_str(&format!("{k}: {v}\n"));
+                o.push_str(&if ar && k.is_ascii() { format!("\u{200f}{}: {v}\n", own(k)) } else { format!("{k}: {v}\n") });
             }
         };
         let none = w("none", "لا شيء");
 
-        o.push_str(&format!("# {}, {}\n", w("Andalus report", "تقرير أندلس"), day(self.now)));
+        o.push_str(&format!("# {}{and}{}\n", w("Andalus report", "تقرير أندلس"), own(&day(self.now))));
         o.push_str(w("Names, addresses, serial numbers and your files' names are left out; […] marks a gap.\n", "حُذفت الأسماء والعناوين والأرقام التسلسلية وأسماء ملفاتك؛ والعلامة […] تعني أن شيئًا حُذف.\n"));
 
         head(&mut o, w("Versions", "الإصدارات"));
-        row(&mut o, w("System", "النظام"), &scrub::fact(&self.os));
-        row(&mut o, w("Linux", "نواة لينكس"), &scrub::fact(&self.hardware.kernel));
+        row(&mut o, w("System", "النظام"), &own(&scrub::fact(&self.os)));
+        row(&mut o, w("Linux", "نواة لينكس"), &own(&scrub::fact(&self.hardware.kernel)));
         for (n, v) in &self.versions {
-            row(&mut o, n, &scrub::fact(v));
+            row(&mut o, n, &own(&scrub::fact(v)));
         }
         let desktop: Vec<&str> = self.desktop.split(':').filter(|d| ["KDE", "GNOME", "Hyprland", "niri", "sway", "COSMIC", "XFCE", "X-Cinnamon"].contains(d)).collect();
         let session = ["wayland", "x11", "tty"].iter().find(|s| **s == self.session).unwrap_or(&"?");
-        row(&mut o, w("Desktop", "سطح المكتب"), &format!("{} ({session})", if desktop.is_empty() { "?".into() } else { desktop.join(" ") }));
+        row(&mut o, w("Desktop", "سطح المكتب"), &own(&format!("{} ({session})", if desktop.is_empty() { "?".into() } else { desktop.join(" ") })));
 
         head(&mut o, w("This PC", "هذا الحاسوب"));
-        row(&mut o, w("Processor", "المعالج"), &scrub::fact(&self.cpu));
+        row(&mut o, w("Processor", "المعالج"), &own(&scrub::fact(&self.cpu)));
         for (n, d) in &self.gpus {
-            row(&mut o, w("Graphics", "كرت الشاشة"), &format!("{} ({})", scrub::fact(n), if d.is_empty() { w("no driver", "بلا تعريف").to_string() } else { scrub::fact(d) }));
+            row(&mut o, w("Graphics", "كرت الشاشة"), &format!("{} ({})", own(&scrub::fact(n)), if d.is_empty() { w("no driver", "بلا تعريف").to_string() } else { own(&scrub::fact(d)) }));
         }
-        row(&mut o, w("Memory", "الذاكرة"), &self.memory.map(gib).unwrap_or_default());
+        row(&mut o, w("Memory", "الذاكرة"), &self.memory.map(|b| own(&gib(b))).unwrap_or_default());
         if let Some((fs, size, free)) = &self.disk {
-            row(&mut o, w("System disk", "قرص النظام"), &format!("{}, {} ({} {})", scrub::fact(fs), gib(*size), gib(*free), w("free", "حرة")));
+            row(&mut o, w("System disk", "قرص النظام"), &format!("{}{and}{} ({} {})", own(&scrub::fact(fs)), own(&gib(*size)), own(&gib(*free)), w("free", "حرة")));
         }
         o.push('\n');
         o.push_str(&self.hardware.facts());
@@ -381,7 +386,7 @@ impl Raw {
                     let mut v = vec![];
                     match s.now().filter(|_| s.on) {
                         Some(n) => {
-                            v.push(format!("{}x{}, {:.0} Hz ({} {:.0})", n.w, n.h, n.hz, w("best", "الأقصى"), s.best_hz().unwrap_or(n.hz)));
+                            v.push(format!("{}{and}{} ({} {:.0})", own(&format!("{}x{}", n.w, n.h)), own(&format!("{:.0} Hz", n.hz)), w("best", "الأقصى"), s.best_hz().unwrap_or(n.hz)));
                             v.push(format!("{} {:.0}%", w("scale", "التحجيم"), s.scale * 100.0));
                         }
                         None => v.push(w("off", "مطفأة").into()),
@@ -393,7 +398,7 @@ impl Raw {
                         v.push(w("plugged into the board, not the graphics card", "موصولة باللوحة الأم لا بكرت الشاشة").into());
                     }
                     let model = scrub::fact(&s.model);
-                    row(&mut o, &format!("{}{}", scrub::fact(&s.name), if model.is_empty() { String::new() } else { format!(" {model}") }), &v.join(", "));
+                    row(&mut o, &format!("{}{}", scrub::fact(&s.name), if model.is_empty() { String::new() } else { format!(" {model}") }), &v.join(and));
                 }
             }
         }
@@ -403,7 +408,7 @@ impl Raw {
         let mut fine = vec![];
         for (id, r) in &self.checks {
             let Some(r) = r else {
-                row(&mut o, &name(id), w("no answer in time", "لم يصل جواب في الوقت المحدد"));
+                row(&mut o, &format!("{right}{}", name(id)), w("no answer in time", "لم يصل جواب في الوقت المحدد"));
                 continue;
             };
             let mut said: Vec<&trouble::Status> = r.statuses.iter().filter(|s| s.level >= Level::Info).collect();
@@ -411,34 +416,34 @@ impl Raw {
             if said.is_empty() {
                 fine.push(name(id));
             } else {
-                o.push_str(&format!("{}:\n", name(id)));
+                o.push_str(&format!("{right}{}:\n", name(id)));
             }
             for s in &said {
                 // (a message that is not in our own list may say anything)
-                let args: Vec<String> = s.args.iter().map(|a| self.arg(&s.key, a)).collect();
+                let args: Vec<String> = s.args.iter().map(|a| own(&self.arg(&s.key, a))).collect();
                 let msg = m.filter(|m| m.msg.contains_key(&s.key)).map_or(GONE.to_string(), |m| m.text(&s.key, &args, lang));
                 let sign = match s.level {
                     Level::Fail => "✗",
                     Level::Warn => "!",
                     _ => "·",
                 };
-                o.push_str(&format!("  {sign} {msg}\n"));
+                o.push_str(&format!("{right}  {sign} {msg}\n"));
             }
-            let facts: Vec<String> = r.facts.iter().filter_map(|(k, v)| Some(format!("{} {}", m?.msg.get(k)?.get(lang), self.fact(k, v)?))).collect();
+            let facts: Vec<String> = r.facts.iter().filter_map(|(k, v)| Some(format!("{} {}", m?.msg.get(k)?.get(lang), own(&self.fact(k, v)?)))).collect();
             if !said.is_empty() && !facts.is_empty() {
-                o.push_str(&format!("    {}\n", facts.join(" · ")));
+                o.push_str(&format!("{right}    {}\n", facts.join(" · ")));
             }
         }
-        row(&mut o, w("Nothing found for", "لم نجد خللًا يخص"), &fine.join(w(", ", "، ")));
+        row(&mut o, w("Nothing found for", "لم نجد خللًا يخص"), &fine.join(and));
 
         head(&mut o, w("Services that failed", "خدمات تعطّلت"));
-        let (known, own): (Vec<_>, Vec<_>) = self.failed.iter().partition(|f| self.units.contains(&template(&f.1)));
+        let (known, others): (Vec<_>, Vec<_>) = self.failed.iter().partition(|f| self.units.contains(&template(&f.1)));
         for (_, u, why) in &known {
             let why = if !why.is_empty() && why.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') { why } else { "?" };
-            row(&mut o, &template(u), why);
+            row(&mut o, &template(u), &own(why));
         }
-        if !own.is_empty() {
-            row(&mut o, w("Not from a package, name left out", "ليست من حزمة، والاسم محذوف"), &own.len().to_string());
+        if !others.is_empty() {
+            row(&mut o, w("Not from a package, name left out", "ليست من حزمة، والاسم محذوف"), &others.len().to_string());
         }
         if self.failed.is_empty() {
             o.push_str(&format!("{none}\n"));
@@ -485,7 +490,7 @@ impl Raw {
             let ids: Vec<&str> = r.ids.iter().filter(|i| self.ids.contains(*i)).map(String::as_str).collect();
             let more = ids.len().saturating_sub(12);
             let list = ids[..ids.len() - more].join(" ");
-            o.push_str(&format!("{}  {}{}{}\n", day(r.time), v.join(", "), if list.is_empty() { String::new() } else { format!("  [{list}]") }, if more > 0 { format!(" +{more}") } else { String::new() }));
+            o.push_str(&format!("{}  {}{}{}\n", own(&day(r.time)), v.join(and), if list.is_empty() { String::new() } else { format!("  {}", own(&format!("[{list}]"))) }, if more > 0 { format!(" +{more}") } else { String::new() }));
         }
         scrub::net(&o)
     }
@@ -604,17 +609,18 @@ pub(crate) mod tests {
         let m = Manifest::load().unwrap();
         for (lang, file) in [(Lang::En, "report-en.txt"), (Lang::Ar, "report-ar.txt")] {
             let t = sample().text(Some(&m), lang);
-            for s in SECRETS {
-                assert!(!t.contains(s), "{s} is in the report:\n{t}");
-            }
-            for s in ["7.4.0-1-cachyos", "26.3.3", "Ryzen 7 7840HS", "amdgpu 0000:c4:00.0: ring gfx_0.0.0 timeout", "(×2)", "lib32-vulkan-radeon […]", "91%", "cups.service: exit-code", "openvpn-client@.service: timeout", "/usr/bin/plasmashell SIGSEGV  (×2)", "main.qml:12 TypeError", "[sticky-keys]", "EX15", "GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT"] {
-                assert!(t.contains(s), "{s} is missing:\n{t}");
-            }
             let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("samples").join(file);
             if std::env::var_os("ANDALUS_WRITE").is_some() {
                 std::fs::write(&p, &t).unwrap();
             }
             assert_eq!(std::fs::read_to_string(&p).unwrap_or_default(), t, "ANDALUS_WRITE=1 makes {file} anew");
+            for s in SECRETS {
+                assert!(!t.contains(s), "{s} is in the report:\n{t}");
+            }
+            let t = t.replace(['\u{2066}', '\u{2069}'], "");
+            for s in ["7.4.0-1-cachyos", "26.3.3", "Ryzen 7 7840HS", "amdgpu 0000:c4:00.0: ring gfx_0.0.0 timeout", "(×2)", "lib32-vulkan-radeon […]", "91%", "cups.service: exit-code", "openvpn-client@.service: timeout", "/usr/bin/plasmashell SIGSEGV  (×2)", "main.qml:12 TypeError", "[sticky-keys]", "EX15", "GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT"] {
+                assert!(t.contains(s), "{s} is missing:\n{t}");
+            }
         }
     }
 
