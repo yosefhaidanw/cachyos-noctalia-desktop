@@ -463,7 +463,8 @@ fn stand(win: &gtk::Widget) -> Stand {
     // (what is in the bar comes and goes with it; its place is looked at)
     // (a switch's knob is what was moved; the Games page's command is longer with every option, inside
     // a frame that is looked at)
-    found(win, &|w| w.css_name() != "slider" && !w.has_css_class("lo-cmd") && !w.ancestor(gtk::Stack::static_type()).is_some_and(|s| s.has_css_class("sill")), &mut all);
+    // (a toast floats over the page and slides in)
+    found(win, &|w| w.css_name() != "slider" && w.css_name() != "toast" && !std::iter::successors(w.parent(), |p| p.parent()).any(|p| p.css_name() == "toast") && !w.has_css_class("lo-cmd") && !w.ancestor(gtk::Stack::static_type()).is_some_and(|s| s.has_css_class("sill")), &mut all);
     all.into_iter()
         .filter_map(|w| {
             let b = w.compute_bounds(win)?;

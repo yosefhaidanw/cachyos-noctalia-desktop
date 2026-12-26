@@ -1,0 +1,13 @@
+# The colour chosen for the keys, once at sign-in (many keyboards forget it when the PC is off).
+# Enabled by Andalus Center when a colour is chosen; does nothing while KDE colours the keys.
+[Unit]
+Description=Andalus keyboard light colour
+Documentation=https://github.com/yosefhaidanw/cachyos-noctalia-desktop
+After=graphical-session.target plasma-kded6.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/andalus keyboard light restore
+
+[Install]
+WantedBy=graphical-session.target

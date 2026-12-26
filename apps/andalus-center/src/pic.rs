@@ -18,14 +18,14 @@ pub struct Desk {
     soft: &'static str,
     case: &'static str,
     /// signs that lie on the desk itself
-    on_desk: &'static str,
+    pub on_desk: &'static str,
     arrow: &'static str,
-    key: &'static str,
-    key_side: &'static str,
-    key_ink: &'static str,
-    lit: &'static str,
-    lit_side: &'static str,
-    lit_ink: &'static str,
+    pub key: &'static str,
+    pub key_side: &'static str,
+    pub key_ink: &'static str,
+    pub lit: &'static str,
+    pub lit_side: &'static str,
+    pub lit_ink: &'static str,
 }
 
 const DAY: Desk = Desk {

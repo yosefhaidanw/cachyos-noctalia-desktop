@@ -18,6 +18,9 @@
 //!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
 //!   andalus shortcuts [check|fix]          do KDE's global shortcuts answer; put dead ones back in use
 //!   andalus sensors                        temperatures and fan speeds, read once
+//!   andalus hardware report                what this laptop allows (fans, power modes, keyboard light): read
+//!                                          only, without serial numbers or names, to copy and send
+//!   andalus keyboard light restore         the chosen colour of the keys once more (at sign-in)
 //!   andalus look export <file|->           save the look in effect now (one option per group) as TOML
 //!   andalus look import <file> [--plan] [--yes]  apply a saved look (--plan: only show what changes)
 mod shortcuts;
@@ -551,6 +554,11 @@ fn main() -> ExitCode {
         Some("look") => look_cmd(rest),
         Some("shortcuts") => shortcuts::cmd(rest),
         Some("sensors") => sensors(),
+        Some("hardware") if rest == ["report"] => {
+            print!("{}", andalus_core::hardware::read(&andalus_core::live::root()).report());
+            Ok(())
+        }
+        Some("keyboard") if rest == ["light", "restore"] => andalus_core::keylight::restore(),
         Some("profile") if rest.first().map(String::as_str) == Some("export") => export(),
         _ => {
             println!("{}", help());

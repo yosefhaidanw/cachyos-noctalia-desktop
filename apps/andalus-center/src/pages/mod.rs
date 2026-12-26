@@ -13,6 +13,7 @@ pub mod eac;
 pub mod eac_run;
 pub mod games;
 pub mod home;
+pub mod keyboard;
 pub mod launch;
 pub mod machine;
 pub mod part;
@@ -98,6 +99,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "status" => dashboard::build(st),
         "center-apps" => shop::build(st),
         "tweaks" => tweaks::build(st),
+        "keyboard" => keyboard::build(st),
         "center-look" => looks::build(st),
         "history" => center::history(st),
         "profiles" => center::profiles(st),

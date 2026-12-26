@@ -22,6 +22,8 @@ target/release/andalus plan reference     # this PC against the reference profil
 | `andalus tweaks` | every tweak and its state, evaluated as in Andalus Center (`Tweak::state`: `when_installed`, then `only_if` / `done_if`, then the actions): `✓` applied, `·` not applied, `?` cannot check without root, `n/a` its package is missing or this PC cannot do it (an `only_if` fails) |
 | `andalus plan <profile> [--json]` | the dry run. `<profile>` = a TOML file, a profile id from `data/profiles`, or `preset:<id>` |
 | `andalus profile export` | this machine as a profile: the catalog apps it has, the tweaks already applied and the look option in effect per group (with `replace_defaults = false`: importing it never removes the other PC's apps) |
+| `andalus hardware report` | what this PC lets Linux do with fans, power modes and the keyboard's light: model, board, BIOS version, kernel, the driver files present. Reads only; no serial numbers, no names. Facts per model: `data/hardware/laptops.toml` |
+| `andalus keyboard light restore` | the chosen colour of the keys again (the user unit `andalus-keylight.service` runs it once at sign-in) |
 | `andalus look` | the desktop look groups (docs/14) and the option in effect in each; `look show <group\|preset>`; `look plan\|apply <preset\|option> [--yes]` (same path as `apply look:<id>`, journalled) |
 
 `plan` is a dry run and writes nothing. `apply` saves its run in `~/.local/state/andalus/runs/<time>-apply.json`.
