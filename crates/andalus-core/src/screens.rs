@@ -54,7 +54,7 @@ impl Vrr {
     }
 }
 
-/// How the picture is turned: KDE's names (`left` = the picture is turned a quarter to the left).
+/// How the picture is turned: KDE's names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Turn {
@@ -76,6 +76,17 @@ impl Turn {
 
     fn word(self) -> &'static str {
         ["none", "left", "inverted", "right", "flipped", "flipped90", "flipped180", "flipped270"][self as usize]
+    }
+
+    /// kscreenctl's word: the same turns in degrees, counter-clockwise.
+    fn degrees(self) -> &'static str {
+        match self {
+            Turn::None => "normal",
+            Turn::Left => "90",
+            Turn::Inverted => "180",
+            Turn::Right => "270",
+            t => t.word(),
+        }
     }
 
     /// Does it swap width and height?
@@ -186,6 +197,11 @@ impl Screen {
     /// not say how large it is.
     pub fn good_scale(&self) -> Option<f64> {
         let (w, h) = self.now().map(|m| (m.w, m.h)).or_else(|| self.native())?;
+        self.good_scale_at(w, h)
+    }
+
+    /// The same at another size.
+    pub fn good_scale_at(&self, w: i32, h: i32) -> Option<f64> {
         let (inches, (mw, mh)) = (self.inches()?, self.mm?);
         let dots = f64::from(w.max(h)) / (f64::from(mw.max(mh)) / 25.4);
         // dots an inch at which 100 % looks right: the nearer the eyes, the more
@@ -373,8 +389,18 @@ impl Setup {
     /// Change one screen; what stands beside it moves along when it gets larger or smaller.
     pub fn change(&mut self, key: &str, f: impl FnOnce(&mut Want)) {
         let Some(i) = self.screens.iter().position(|s| s.key == key) else { return };
-        let was = self.screens[i].rect();
+        let (was, stood) = (self.screens[i].rect(), self.screens[i].placed());
         f(&mut self.screens[i]);
+        if self.screens[i].placed() != stood {
+            if !stood {
+                // it comes on (or stands for itself again): at the right end
+                let end = self.placed().filter(|s| s.key != key).map(|s| s.rect()[2]).max().unwrap_or(0);
+                let w = &mut self.screens[i];
+                (w.x, w.y) = (end, 0);
+                w.place = if w.place < 1 { 1000 } else { w.place };
+            }
+            return self.settle();
+        }
         let now = self.screens[i].rect();
         if was == now {
             // (another speed: a place that someone chose stays as it is, whatever it looks like)
@@ -388,6 +414,16 @@ impl Setup {
                 } else if s.y >= was[3] - 1 {
                     s.y += dy;
                 }
+            }
+        }
+        self.settle();
+    }
+
+    /// Everything stands where it stands in `other` again (as far as it still fits).
+    pub fn stand_as(&mut self, other: &Setup) {
+        for s in &mut self.screens {
+            if let Some(o) = other.get(&s.key) {
+                (s.x, s.y, s.place, s.mirrors) = (o.x, o.y, o.place, o.mirrors.clone());
             }
         }
         self.settle();
@@ -786,8 +822,7 @@ pub fn parse_ctl(text: &str, edid: &BTreeMap<String, Edid>) -> Result<Layout> {
         let can = |c: &str| o["capabilities"].as_array().is_some_and(|l| l.iter().any(|x| x.as_str() == Some(c)));
         let (mode, preferred) = (at("current"), at("preferred"));
         let turn = match o["rotation"].as_str().unwrap_or("") {
-            "normal" => Turn::None,
-            r => Turn::ALL.into_iter().find(|t| t.word() == r).unwrap_or(Turn::None),
+            r => Turn::ALL.into_iter().find(|t| t.degrees() == r || t.word() == r).unwrap_or(Turn::None),
         };
         let s = Screen {
             name: o["name"].as_str().unwrap_or_default().into(),
@@ -896,7 +931,7 @@ pub fn ctl_args(l: &Layout, s: &Setup) -> Result<Vec<Vec<String>>> {
             put(o, &["set-replica-of", "none"]);
         }
         put(o, &["set-mode", &m.id]);
-        put(o, &["set-rotation", w.turn.word()]);
+        put(o, &["set-rotation", w.turn.degrees()]);
         put(o, &["set-scale", &format!("{}%", scale(w.scale * 100.0))]);
         if let (Some(v), true) = (w.vrr, o.vrr.is_some()) {
             put(o, &["set-vrr-policy", v.word()]);

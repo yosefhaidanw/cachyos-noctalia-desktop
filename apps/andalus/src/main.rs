@@ -342,6 +342,11 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
         println!("  # {}", o.describe());
     }
     for e in &u.user {
+        // (a whole setup of the screens is no line to read)
+        if e.kind == "screens" {
+            println!("  $ screens -> as before: {}", e.key.split('|').nth(1).unwrap_or(""));
+            continue;
+        }
         println!("  $ {} {} -> {}", e.kind, e.key, e.before.as_deref().unwrap_or("(unset / removed)"));
     }
     for n in &u.not_undone {

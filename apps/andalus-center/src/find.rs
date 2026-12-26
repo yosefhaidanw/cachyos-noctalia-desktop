@@ -242,6 +242,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("tweaks", "optimise تحسين"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
         ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
+        ("devices", "devices hardware monitor keyboard أجهزة شاشة لوحة المفاتيح"),
         ("eac", "easy anti-cheat eac مكافحة الغش"),
         ("profiles", "export import ملف شخصي تصدير استيراد"),
         ("history", "undo changes تراجع التغييرات"),
@@ -257,6 +258,19 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("about", "set.about", "help", "about version إصدار"),
     ] {
         v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
+    }
+    // the tabs of Devices, and what people look for on the Screens one
+    for (at, key, sign, words) in [
+        ("screens", "dev.screens", "dev", "screen monitor display arrange extend mirror tv projector شاشة ترتيب تمديد تكرار تلفاز"),
+        ("keyboard", "dev.keyboard", "dev", "keyboard keys لوحة المفاتيح كيبورد"),
+        ("screens-speed", "scr.speed", "dev", "refresh rate hertz hz fps 144 تردد هرتز سرعة الشاشة"),
+        ("screens-size", "scr.size", "dev", "resolution blurry دقة أبعاد ضبابية"),
+        ("screens-scale", "scr.scale", "dev", "scale zoom small large text bigger dpi تحجيم تكبير حجم الخط"),
+        ("screens-turn", "scr.turn", "dev", "rotate rotation portrait landscape تدوير طولي عرضي"),
+        ("screens-vrr", "scr.vrr", "dev", "vrr freesync g-sync adaptive sync variable refresh tearing فري سينك مزامنة"),
+        ("screens-hdr", "scr.hdr", "dev", "hdr high dynamic range colours ألوان"),
+    ] {
+        v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "devices".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
     }
     // the parts' own pages (a battery only where there is one)
     for (p, sign, words) in [

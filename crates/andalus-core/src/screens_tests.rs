@@ -117,6 +117,25 @@ fn neighbours_move_along() {
 }
 
 #[test]
+fn off_and_on_again() {
+    let l = sample("three");
+    let mut s = l.setup();
+    let k = by(&l, "HDMI-A-1").key.clone();
+    s.change(&k, |w| w.on = true);
+    fine(&s, "the television comes on");
+    assert_eq!((s.get(&k).unwrap().x, s.main().unwrap().key.as_str()), (3640, by(&l, "DP-1").key.as_str()));
+    s.change(&k, |w| w.on = false);
+    assert!(s.same(&l.setup()));
+    // the main one goes off: another one is it; back on, all is as it was
+    let m = by(&l, "DP-1").key.clone();
+    s.change(&m, |w| w.on = false);
+    fine(&s, "without the main one");
+    s.change(&m, |w| w.on = true);
+    s.stand_as(&l.setup());
+    assert!(s.same(&l.setup()));
+}
+
+#[test]
 fn a_screen_that_is_gone_is_left_out_and_one_stays_on() {
     let l = sample("four");
     let s = l.setup();
@@ -238,7 +257,7 @@ fn an_answer_nobody_expects_is_no_crash() {
 
 #[test]
 fn the_other_tool_reads_the_same() {
-    let t = r#"[{"name":"DP-1","enabled":true,"scale":1.25,"position":{"x":0,"y":0},"rotation":"left","priority":1,"replicaOf":0,"vrrPolicy":"always","hdr":true,"capabilities":["vrr","hdr","disable"],
+    let t = r#"[{"name":"DP-1","enabled":true,"scale":1.25,"position":{"x":0,"y":0},"rotation":"90","priority":1,"replicaOf":0,"vrrPolicy":"always","hdr":true,"capabilities":["vrr","hdr","disable"],
       "modes":[{"id":"7","resolution":{"width":2560,"height":1440},"refreshRate":59.95,"current":false,"preferred":true},{"id":"8","resolution":{"width":2560,"height":1440},"refreshRate":143.97,"current":true,"preferred":false}]},
       {"name":"DP-2","enabled":true,"scale":1,"position":{"x":0,"y":0},"rotation":"normal","priority":2,"replicaOf":1,"vrrPolicy":"automatic","hdr":false,"capabilities":[],
       "modes":[{"id":"9","resolution":{"width":1920,"height":1080},"refreshRate":60,"current":true,"preferred":true}]}]"#;
@@ -246,4 +265,63 @@ fn the_other_tool_reads_the_same() {
     let (a, b) = (by(&l, "DP-1"), by(&l, "DP-2"));
     assert_eq!((a.now().unwrap().hz, a.turn, a.vrr, a.hdr, a.wcg, a.can_disable), (143.97, Turn::Left, Some(Vrr::Always), Some(true), None, true));
     assert_eq!((b.vrr, b.hdr, b.can_disable, b.mirrors.as_deref()), (None, None, false, Some("DP-1")));
+}
+
+/// On the screens of a private KWin only (`kwin_wayland --virtual --output-count 2` with a bus, HOME
+/// and runtime dir of its own): every kind of change, with both tools, and back.
+#[test]
+#[ignore = "changes the screens of the session it runs in"]
+fn on_a_private_kwin() {
+    assert_eq!(std::env::var("ANDALUS_TEST_PRIVATE_KWIN").as_deref(), Ok("yes"), "not in a private KWin");
+    for tool in ["kscreen-doctor", "kscreenctl"] {
+        std::env::set_var("ANDALUS_SCREENS_TOOL", tool);
+        let start = read().unwrap();
+        let first = start.setup();
+        let (a, b) = (start.screens[0].key.clone(), start.screens[1].key.clone());
+        type Change = Box<dyn Fn(&mut Setup)>;
+        let all: Vec<(&str, Change)> = vec![
+            ("scale 1.25", { let a = a.clone(); Box::new(move |s| s.change(&a, |w| w.scale = 1.25)) }),
+            ("scale 1.75 on the other", { let b = b.clone(); Box::new(move |s| s.change(&b, |w| w.scale = 1.75)) }),
+            ("turned", { let a = a.clone(); Box::new(move |s| s.change(&a, |w| w.turn = Turn::Left)) }),
+            ("both turned and scaled", { let (a, b) = (a.clone(), b.clone()); Box::new(move |s| { s.change(&a, |w| (w.turn, w.scale) = (Turn::Right, 1.5)); s.change(&b, |w| w.turn = Turn::Inverted) }) }),
+            ("one off", { let a = a.clone(); Box::new(move |s| s.change(&a, |w| w.on = false)) }),
+            ("the other off", { let b = b.clone(); Box::new(move |s| s.change(&b, |w| w.on = false)) }),
+            ("the other main", { let (a, b) = (a.clone(), b.clone()); let m = start.main().unwrap().key.clone(); Box::new(move |s| s.set_main(if m == a { &b } else { &a })) }),
+        ];
+        let mut bad = vec![];
+        for (what, f) in all {
+            let l = read().unwrap();
+            let mut s = first.clone();
+            f(&mut s);
+            let s = s.fit(&l);
+            let r = apply(&l, &s);
+            let got = read().unwrap();
+            if r.is_err() {
+                bad.push(format!("{what}: {r:?}\n  want {}\n  got  {}", s.json(), got.setup().json()));
+            }
+            if let Err(e) = apply(&got, &first.fit(&got)) {
+                bad.push(format!("back from {what}: {e}"));
+            }
+            assert!(read().unwrap().setup().same(&first), "{tool}: back from {what}");
+        }
+        for p in presets(&start) {
+            let l = read().unwrap();
+            apply(&l, &preset(&l, &p)).unwrap_or_else(|e| bad.push(format!("{p:?}: {e}")));
+        }
+        let l = read().unwrap();
+        apply(&l, &first).unwrap();
+        // another speed, where there is one
+        if let Some(s) = l.screens.iter().find(|s| s.now().is_some_and(|m| s.speeds(m.w, m.h).len() > 1)) {
+            let v = s.speeds(s.now().unwrap().w, s.now().unwrap().h);
+            for hz in v {
+                let l = read().unwrap();
+                let mut to = l.setup();
+                to.change(&s.key, |w| w.hz = hz);
+                apply(&l, &to).unwrap_or_else(|e| bad.push(format!("{hz} Hz: {e}")));
+            }
+            println!("{tool}: speeds tried");
+        }
+        assert!(bad.is_empty(), "{tool}:\n{}", bad.join("\n"));
+        println!("{tool}: fine");
+    }
 }

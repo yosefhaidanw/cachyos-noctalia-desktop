@@ -8,6 +8,7 @@ pub mod ask;
 pub mod center;
 pub mod dashboard;
 pub(crate) mod dashinfo;
+pub mod devices;
 pub mod done;
 pub mod eac;
 pub mod eac_run;
@@ -21,6 +22,8 @@ pub mod look;
 pub mod looks;
 pub mod preflight;
 pub mod review;
+pub mod screens;
+pub mod screens_ask;
 pub mod sensors;
 pub mod settings;
 pub mod shop;
@@ -105,6 +108,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "troubleshoot" => trouble::build(st),
         "sensors" => sensors::build(st),
         "games" => games::build(st),
+        "devices" => devices::build(st),
         "settings" => settings::build(st),
         p if machine::is_stage(p) => machine::build(st, p),
         _ => welcome::build(st),

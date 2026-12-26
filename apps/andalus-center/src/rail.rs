@@ -14,7 +14,7 @@ type Place = (&'static str, &'static str);
 
 /// The places in one row, and Settings at the foot.
 pub const GROUPS: [&[Place]; 2] = [
-    &[("dashboard", "home"), ("center-apps", "apps"), ("perf", "perf"), ("troubleshoot", "tool"), ("tweaks", "tune"), ("center-look", "look"), ("games", "game"), ("profiles", "prof"), ("history", "log")],
+    &[("dashboard", "home"), ("center-apps", "apps"), ("perf", "perf"), ("troubleshoot", "tool"), ("tweaks", "tune"), ("center-look", "look"), ("games", "game"), ("devices", "dev"), ("profiles", "prof"), ("history", "log")],
     &[("settings", "gear")],
 ];
 
@@ -214,11 +214,11 @@ mod tests {
 
     #[test]
     fn every_place_stays_in_sight() {
-        assert_eq!(row(900, 10, 66), 66);
+        assert_eq!(row(900, 11, 66), 66);
         // a low window: lower rows, all of them there
-        for room in [400, 450, 520, 660, 670] {
-            let h = row(room, 10, 66);
-            assert!(10 * h <= room && h >= 38, "{room}: {h}");
+        for room in [420, 450, 520, 660, 670] {
+            let h = row(room, 11, 66);
+            assert!(11 * h <= room && h >= 38, "{room}: {h}");
         }
     }
 
