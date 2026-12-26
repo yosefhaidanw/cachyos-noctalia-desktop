@@ -61,7 +61,7 @@ basin {
 .court .home-title:dir(rtl) { line-height: .98; }
 .wide .court .home-title, .widest .court .home-title { font-size: 4.1rem; }
 .small .court .home-title { font-size: 2.25rem; }
-.court .home-title.second { font-size: 1.6rem; margin-top: .2rem; }
+.court .home-title.second { font-size: 1.6rem; margin-top: .6rem; }
 .court .home-title.hot-title { font-size: 2.6rem; }
 .small .court .home-title.hot-title { font-size: 1.9rem; }
 .court .home-sub { font-size: 1.125rem; color: var(--ink-2); margin: .3rem 0 0 0; }

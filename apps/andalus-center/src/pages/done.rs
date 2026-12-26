@@ -212,6 +212,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 _ => changes::sym_bubble("studio-package-x-generic-symbolic"),
             };
             let card = changes::Card::new(icon, &what, &changes::short_reason(why), Mark::Failed);
+            // (its icon asks for the room left over; the card must not)
+            card.child.set_vexpand(false);
             card.child.set_tooltip_text(Some(&changes::raw_reason(why)));
             let b = gtk::Button::with_label(tr("a6.see_log"));
             b.add_css_class("ledge");

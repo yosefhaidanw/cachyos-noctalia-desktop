@@ -222,7 +222,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
             // beside the box of a hot part there is room for the headline and "All checks" only
             rows.set_visible(!hot && rows.first_child().is_some());
             // (the headline counts those without a place here too)
-            let left = s.needs.saturating_sub(if hot { 0 } else { places(theme::width()) });
+            let left = if hot { 0 } else { s.needs.saturating_sub(places(theme::width())) };
             more.set_label(&if left > 0 { trf("home.all_n", &[&left]) } else { tr("home.all").to_string() });
             if let Some(w) = water.upgrade() {
                 w.set_visible(!(hot && theme::width() == Width::Small));
