@@ -103,6 +103,8 @@ mod imp {
         pub(super) dip: Cell<Glide>,
         pub(super) reach: Cell<Glide>,
         pub(super) court: Cell<Glide>,
+        /// the content as it was drawn last (in its own colours)
+        pub(super) drawn: RefCell<Option<gsk::RenderNode>>,
         /// what has to be drawn otherwise than it is
         pub(super) on: Cell<bool>,
         pub(super) tick: RefCell<Option<gtk::TickCallbackId>>,
@@ -142,16 +144,19 @@ mod imp {
         /// (a hidden window has no renderer to go on with)
         fn unmap(&self) {
             self.obj().end();
+            self.drawn.take();
             self.parent_unmap();
         }
 
         fn snapshot(&self, sn: &gtk::Snapshot) {
             let o = self.obj();
-            let mut relight = self.relight.borrow_mut();
-            let (Some(r), Some(c)) = (relight.as_mut().filter(|_| self.on.get()), o.first_child()) else { return self.parent_snapshot(sn) };
+            let Some(c) = o.first_child() else { return };
             let now = gtk::Snapshot::new();
             o.snapshot_child(&c, &now);
             let Some(live) = now.to_node() else { return };
+            self.drawn.replace(Some(live.clone()));
+            let mut relight = self.relight.borrow_mut();
+            let Some(r) = relight.as_mut().filter(|_| self.on.get()) else { return sn.append_node(live) };
             let l = sunset::now();
             let p = l.night.unwrap_or_else(|| f64::from(u8::from(adw::StyleManager::default().is_dark())));
             let cast = sunset::cast(l, o.direction() == gtk::TextDirection::Rtl);
@@ -174,14 +179,6 @@ impl Sky {
         o
     }
 
-    /// The window as it was drawn last.
-    fn picture(&self) -> Option<gsk::RenderNode> {
-        let c = self.first_child().filter(|_| self.is_mapped() && self.width() > 0)?;
-        let sn = gtk::Snapshot::new();
-        self.snapshot_child(&c, &sn);
-        sn.to_node()
-    }
-
     fn relight(&self, old: Option<gsk::RenderNode>, dark: bool) {
         let native = self.native();
         let scale = native.as_ref().and_then(|n| n.surface()).map_or(1.0, |s| s.scale());
@@ -199,7 +196,8 @@ impl Sky {
         let to = f64::from(u8::from(dark));
         // on its way already: from where it is, as fast as it goes
         let (from, speed) = i.course.get().map_or((1.0 - to, 0.0), |c| (c.at(), c.speed_now()));
-        let Some(old) = self.picture() else { return self.end() };
+        // (what was drawn last, not drawn anew: that cannot be done while something is being laid out)
+        let Some(old) = i.drawn.borrow().clone().filter(|_| self.is_mapped()) else { return self.end() };
         self.relight(Some(old), dark);
         i.course.set(Some(Course::new(from, speed, to)));
         i.frames.set((0, 0.0));
