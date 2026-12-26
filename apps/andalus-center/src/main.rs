@@ -4,7 +4,7 @@
 //!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system look desktop review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
-//!                                          windows troubleshoot launch sensors perf games devices settings status
+//!                                          windows troubleshoot launch sensors perf games devices settings status startup space
 //!                                          part-cpu part-gpu part-ram part-disk part-fans part-battery
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
@@ -50,6 +50,8 @@
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 //! ANDALUS_CENTER_REPORT=<file> stands in for the report for help and shows it at once ("wait": it is
 //! being made for ever).
+//! ANDALUS_CENTER_SPACE_RUN=1 presses "Count now" when the page "space" opens, =stop also "Stop" soon
+//! after; ANDALUS_SPACE_SLOW=<ms> makes the count wait that long at every folder.
 //! ANDALUS_SCREENS_FAKE=<file.json> (a saved `kscreen-doctor -j`) stands in for the screens on the
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
@@ -106,7 +108,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {
@@ -194,6 +196,8 @@ fn main() -> glib::ExitCode {
         changes::load_css();
         pages::trouble::load_css();
         pages::devices::load_css();
+        pages::startup::load_css();
+        pages::space::load_css();
     });
     app.connect_activate(move |app| match args.render.clone() {
         Some(dir) => render::run(app, dir),

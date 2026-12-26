@@ -36,6 +36,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
         "plymouth" => tr("hist.k_plymouth"),
         "webapp" => tr("hist.k_webapp"),
         "screens" => tr("dev.screens"),
+        "autostart" | "autostart_unit" => tr("page.startup"),
         _ => tr("hist.k_other"),
     }
 }
@@ -51,6 +52,7 @@ pub(crate) fn key_text(kind: &str, key: &str) -> String {
         ("gsettings", [schema, k]) => format!("{schema} {k}"),
         // (the set of screens as a hash, and their names)
         ("screens", [_, names]) => names.to_string(),
+        ("autostart" | "autostart_unit", [k]) => andalus_core::startup::short_name(k).to_string(),
         ("task", [t]) => {
             let id = t.strip_suffix(".sh").unwrap_or(t);
             let lang = if crate::i18n::is_arabic() { andalus_core::l10n::Lang::Ar } else { andalus_core::l10n::Lang::En };
@@ -67,6 +69,7 @@ pub(crate) fn undo_to(kind: &str, before: Option<&str>) -> String {
         ("file" | "user_file", Some(_)) => tr("hist.u_restore").to_string(),
         ("file" | "user_file", None) => tr("hist.u_remove").to_string(),
         ("screens", Some(v)) => super::screens::words(v),
+        ("autostart" | "autostart_unit", _) => tr("su.before").to_string(),
         ("task", _) => tr("hist.u_task").to_string(),
         (_, Some(v)) => widgets::ltr(&short(v)),
         (_, None) => tr("hist.u_unset").to_string(),
@@ -180,6 +183,7 @@ fn before(e: &Entry) -> String {
     match &e.before {
         // files keep the run id of their backup; everything else its old value
         Some(v) if matches!(e.kind.as_str(), "file" | "user_file") => trf("hist.backup", &[&widgets::ltr(v)]),
+        _ if matches!(e.kind.as_str(), "autostart" | "autostart_unit") => tr("su.before").to_string(),
         Some(v) if e.kind == "screens" => trf("hist.before", &[&super::screens::words(v)]),
         Some(v) if v.trim().is_empty() => tr("hist.before_none").to_string(),
         Some(v) => trf("hist.before", &[&widgets::ltr(&short(v))]),
@@ -282,7 +286,9 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             v.append(&cut(&format!("{} · {}", trn("hist.n", run.entries.len(), &[]), kinds(&run)), "need-sub"));
             b.append(&v);
             if run.undone {
-                b.append(&label(tr("hist.undone"), &["card-word", "quiet"]));
+                let u = label(tr("hist.undone"), &["card-word", "quiet"]);
+                u.set_wrap(false);
+                b.append(&u);
             }
             let t = gtk::ToggleButton::builder().child(&b).build();
             t.add_css_class("when");

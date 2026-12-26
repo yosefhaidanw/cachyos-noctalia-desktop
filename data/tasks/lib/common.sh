@@ -120,6 +120,9 @@ sync_file() {
   CHANGED=1
 }
 
+# autostart_off <file>: the entry is there and switched off (Hidden=true, as KDE and Andalus write it)
+autostart_off() { [ -f "$1" ] && sed -n '/^\[Desktop Entry\]/,/^\[Desktop Action/p' "$1" | grep -qiE '^Hidden *= *(true|1|yes|on) *\r?$'; }
+
 # Systemd user units: enabled = the [Install] WantedBy symlinks exist (what `systemctl --user enable` makes).
 user_bus() { systemctl --user show-environment >/dev/null 2>&1; }
 unit_targets() { sed -n 's/^WantedBy=//p' "$1" | tr ' ' '\n' | sed '/^$/d'; }

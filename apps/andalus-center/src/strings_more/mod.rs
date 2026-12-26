@@ -13,7 +13,9 @@ pub mod look_qa;
 pub mod plural;
 pub mod report;
 pub mod sensors;
+pub mod space;
 pub mod stage;
+pub mod startup;
 pub mod polish6;
 pub mod redesign;
 pub mod system;
@@ -25,5 +27,5 @@ pub mod windows;
 
 /// Every table, strings.rs first.
 pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    crate::strings::STRINGS.iter().chain(apply6::STRINGS).chain(apps::STRINGS).chain(center6::STRINGS).chain(dash6::STRINGS).chain(eac::STRINGS).chain(grids::STRINGS).chain(look::STRINGS).chain(look6::STRINGS).chain(look_qa::STRINGS).chain(system::STRINGS).chain(ui::STRINGS).chain(wallpaper::STRINGS).chain(polish6::STRINGS).chain(trouble::STRINGS).chain(ttests::STRINGS).chain(sensors::STRINGS).chain(report::STRINGS).chain(redesign::STRINGS).chain(stage::STRINGS).chain(keyboard::STRINGS).chain(windows::STRINGS).chain(devices::STRINGS)
+    crate::strings::STRINGS.iter().chain(apply6::STRINGS).chain(apps::STRINGS).chain(center6::STRINGS).chain(dash6::STRINGS).chain(eac::STRINGS).chain(grids::STRINGS).chain(look::STRINGS).chain(look6::STRINGS).chain(look_qa::STRINGS).chain(system::STRINGS).chain(ui::STRINGS).chain(wallpaper::STRINGS).chain(polish6::STRINGS).chain(trouble::STRINGS).chain(ttests::STRINGS).chain(sensors::STRINGS).chain(report::STRINGS).chain(redesign::STRINGS).chain(stage::STRINGS).chain(keyboard::STRINGS).chain(windows::STRINGS).chain(devices::STRINGS).chain(startup::STRINGS).chain(space::STRINGS)
 }

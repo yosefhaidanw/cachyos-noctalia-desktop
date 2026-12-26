@@ -13,7 +13,8 @@ if [ "$UNDO" = 1 ]; then
   fi
   echo "CachyOS Hello starts at login again."; undone
 fi
-if [ -e "$A" ]; then
+# (switched off on Performance > Starts with the PC: off already, and that switch turns it on again)
+if [ -e "$A" ] && ! autostart_off "$A"; then
   if [ "$CHECK" = 1 ]; then differ "remove ~/.config/autostart/cachyos-hello.desktop"
   else backup "$A"; rm -f "$A"; echo "CachyOS Hello no longer starts at login."; backup_note; fi
 fi

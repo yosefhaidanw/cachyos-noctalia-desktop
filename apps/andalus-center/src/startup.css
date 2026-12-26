@@ -1,0 +1,18 @@
+/* "Starts with the PC" (pages/startup.rs): programs as lines in the light, each with its switch. */
+.su-row { padding: .75rem 0; border-bottom: 1px solid var(--in2); min-height: 3rem; }
+.su-row > .su-pic { margin: 0 1rem 0 0; }
+.su-row:dir(rtl) > .su-pic { margin: 0 0 0 1rem; }
+.su-now { margin: 0 1rem; }
+.su-now .row-num { font-size: 1.05rem; }
+.su-now .need-sub { font-size: .86rem; }
+.su-row.off .need-title { font-weight: 400; }
+.su-part { margin: 1.8rem 0 .2rem 0; }
+.su-held { padding: .55rem 0; min-height: 2.6rem; }
+.su-word { color: var(--ink-2); font-size: .9rem; }
+.su-side > basin { min-height: 6.5rem; margin: .6rem 0 .8rem 0; }
+.short .su-side > basin { min-height: 4rem; }
+.su-side > .know-d { margin: .3rem 0 0 0; }
+.su-side > .room-h:not(:first-child) { margin: 1.1rem 0 0 0; }
+.small .su-row > .su-pic { margin: 0 .7rem 0 0; }
+.small .su-row:dir(rtl) > .su-pic { margin: 0 0 0 .7rem; }
+.small .su-now { margin: 0 .6rem; }

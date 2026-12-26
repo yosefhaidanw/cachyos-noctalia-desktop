@@ -131,7 +131,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("part.swap_none", "None", "لا يوجد"),
     ("part.free", "free", "فارغة"),
     ("part.free_of", "{} free of {}", "\u{200f}{} فارغة من {}"),
-    ("part.disk_what", "What takes up the space?", "ما الذي يشغل المساحة؟"),
+    ("part.disk_what", "Make room", "إفراغ مساحة"),
     ("part.disk_what_d", "You see it before anything is deleted", "تراه قبل حذف أي شيء"),
     ("part.trim", "SSD trim", "تقليم SSD"),
     ("part.trim_d", "Keeps the disk fast. We check that it runs", "يحافظ على سرعة القرص، ونفحص أنه يعمل"),

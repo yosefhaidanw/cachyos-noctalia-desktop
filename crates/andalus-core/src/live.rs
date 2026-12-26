@@ -845,6 +845,18 @@ fn mounts(text: &str) -> Vec<Mount> {
     v
 }
 
+/// Every mounted place, with its kind of file system.
+pub fn mount_points(root: &Path) -> Vec<(PathBuf, String)> {
+    mounts(&fs::read_to_string(root.join("proc/self/mountinfo")).unwrap_or_default()).into_iter().map(|m| (m.target.into(), m.fs)).collect()
+}
+
+/// (size, used) of the disk a folder lies on, as `df` counts them.
+pub fn disk_of(root: &Path, p: &Path) -> Option<(u64, u64)> {
+    let all = mounts(&fs::read_to_string(root.join("proc/self/mountinfo")).unwrap_or_default());
+    let on = all.iter().filter(|m| p.starts_with(&m.target)).max_by_key(|m| m.target.len())?;
+    df(root, &[on]).into_values().next().map(|d| (d.0, d.1))
+}
+
 /// "\040" → " " (blanks in mountinfo).
 fn unescape(s: &str) -> String {
     ["\\040", "\\011", "\\012", "\\134"].iter().zip([" ", "\t", "\n", "\\"]).fold(s.to_string(), |s, (a, b)| s.replace(a, b))
@@ -1149,6 +1161,71 @@ pub fn top_memory(n: usize) -> Vec<MemoryUser> {
     top_memory_in(&root(), n)
 }
 
+/// How much memory this PC has: what is built in, else what the system sees.
+pub fn memory_size() -> Option<u64> {
+    let r = root();
+    let built_in = fs::read_to_string(r.join("run/udev/data/+dmi:id")).ok().and_then(|t| installed(&t));
+    built_in.map(|i| i.total).or(memory(&r).total)
+}
+
+/// Something whose use is asked for: found by its unit, else by its program.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Wanted {
+    /// the desktop ids its unit may have ("discord")
+    pub ids: Vec<String>,
+    /// a service of the person ("syncthing.service"): what runs in it
+    pub service: Option<String>,
+    /// the name of its program, when that says which one it is
+    pub program: Option<String>,
+}
+
+/// What it uses now, all its processes together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Usage {
+    pub bytes: u64,
+    /// see [`MemoryUser::exact`]
+    pub exact: bool,
+    pub processes: usize,
+}
+
+/// What each of these uses now; None: it does not run. As costly as [`top_memory`].
+pub fn usage(root: &Path, wanted: &[Wanted]) -> Vec<Option<Usage>> {
+    let proc_ = root.join("proc");
+    let all = processes(&proc_);
+    let mains = mains(&all);
+    let mut groups: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    for pid in all.keys() {
+        groups.entry(owner(*pid, &all, &mains)).or_default().push(*pid);
+    }
+    let names: BTreeMap<u32, String> = all.iter().map(|(p, x)| (*p, program(&proc_.join(p.to_string()), &x.comm))).collect();
+    let apps = Apps::read(root);
+    let of = |w: &Wanted| -> Vec<u32> {
+        if let Some(s) = &w.service {
+            // (a launcher's service also holds the apps it started: those are not the service)
+            let main = |g: &str| mains.get(g).copied();
+            let app = |p: u32| groups.values().find(|v| v.contains(&p)).is_some_and(|v| v.iter().any(|x| apps.of_program(&names[x]).is_some()));
+            return all.iter().filter(|(p, x)| x.group.rsplit('/').next() == Some(s) && (main(&x.group) == Some(**p) || !app(**p))).map(|(p, _)| *p).collect();
+        }
+        let by_id = |unit: &str| unit_ids(unit).iter().any(|u| w.ids.iter().any(|i| i.eq_ignore_ascii_case(u)));
+        let by_program = |pids: &[u32]| w.program.as_ref().is_some_and(|n| pids.iter().any(|p| names[p].eq_ignore_ascii_case(n)));
+        groups.iter().filter(|(unit, pids)| by_id(unit) || by_program(pids)).flat_map(|(_, pids)| pids.iter().copied()).collect()
+    };
+    wanted
+        .iter()
+        .map(|w| {
+            let pids = of(w);
+            let pss: Vec<Option<u64>> = pids.iter().map(|p| pss(&proc_.join(p.to_string()))).collect();
+            let bytes = pss.iter().zip(&pids).map(|(s, p)| s.unwrap_or(all[p].rss)).sum();
+            (!pids.is_empty()).then(|| Usage { bytes, exact: pss.iter().all(Option::is_some), processes: pids.len() })
+        })
+        .collect()
+}
+
+fn processes(proc_: &Path) -> BTreeMap<u32, Process> {
+    let pids = fs::read_dir(proc_).map(|r| r.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).collect::<Vec<_>>()).unwrap_or_default();
+    pids.into_iter().filter_map(|p| Some((p, process(&proc_.join(p.to_string()))?))).collect()
+}
+
 struct Process {
     parent: u32,
     comm: String,
@@ -1207,8 +1284,7 @@ fn mains(all: &BTreeMap<u32, Process>) -> HashMap<&str, u32> {
 
 fn top_memory_in(root: &Path, n: usize) -> Vec<MemoryUser> {
     let proc_ = root.join("proc");
-    let pids = fs::read_dir(&proc_).map(|r| r.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).collect::<Vec<_>>()).unwrap_or_default();
-    let all: BTreeMap<u32, Process> = pids.into_iter().filter_map(|p| Some((p, process(&proc_.join(p.to_string()))?))).collect();
+    let all = processes(&proc_);
     let mains = mains(&all);
     let mut groups: HashMap<String, Vec<u32>> = HashMap::new();
     for pid in all.keys() {
@@ -1758,6 +1834,11 @@ mod tests {
         let short: Vec<_> = v.iter().map(|u| (u.name.as_str(), u.bytes / 1024, u.exact, u.processes)).collect();
         assert_eq!(short, [("Steam", 511, true, 3), ("Brave", 500, true, 2), ("launcher", 90, true, 1)]);
         assert_eq!(v[1].desktop.as_deref(), Some("brave-browser"));
+        // the same programs, asked for by name
+        let w = |id: &str, prog: &str| Wanted { ids: vec![id.into()], service: None, program: Some(prog.to_string()).filter(|p| !p.is_empty()) };
+        let s = |unit: &str| Wanted { service: Some(unit.into()), ..Wanted::default() };
+        let u = usage(t.path(), &[w("org.chromium.Chromium", ""), w("x", "steam"), w("steam", ""), s("launcher.service"), s("wm.service"), s("none.service")]);
+        assert_eq!(u.iter().map(|u| u.map(|u| (u.bytes / 1024, u.exact, u.processes))).collect::<Vec<_>>(), [Some((500, true, 2)), Some((511, true, 3)), None, Some((90, true, 1)), Some((46, false, 2)), None]);
         assert_eq!(top_memory_in(t.path(), 9)[3..].iter().map(|u| (u.name.as_str(), u.exact)).collect::<Vec<_>>(), [("sddm", false), ("a-long-name-that-goes-on", false), ("helper", true)]);
     }
 

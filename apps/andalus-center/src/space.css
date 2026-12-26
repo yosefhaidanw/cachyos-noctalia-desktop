@@ -1,0 +1,27 @@
+/* "Where did my space go?" (pages/space.rs): every kind is a basin, filled by its share of the whole. */
+.sp-kinds { margin: .6rem 0 0 0; }
+button.ledge.sp-kind { padding: .55rem .8rem; min-height: 3.4rem; margin: 0 0 .25rem 0; }
+.sp-kind basin { min-width: 3.6rem; min-height: 2.6rem; margin: 0 0 0 .7rem; }
+.sp-kind:dir(rtl) basin { margin: 0 .7rem 0 0; }
+.small .sp-kind basin { min-width: 2.6rem; min-height: 2.2rem; }
+.sp-kind image { color: var(--ledge-ink2); margin: 0 .5rem 0 0; -gtk-icon-size: 1.05rem; }
+.sp-kind:dir(rtl) image { margin: 0 0 0 .5rem; }
+.sp-kind .need-title { font-size: .95rem; }
+.sp-size { min-height: 1.9rem; font-size: 1.25rem; font-weight: 600; font-feature-settings: "tnum"; color: var(--ledge-ink); }
+.sp-size.none { font-weight: 400; font-size: 1rem; color: var(--ledge-ink2); }
+.small .sp-kind .need-title { font-size: .88rem; }
+.small .sp-size { font-size: 1.05rem; min-height: 1.6rem; }
+.sp-side > button.sp-go { min-height: 2.9rem; padding: 0 1rem; }
+/* (it says something, and cannot be pressed yet: still easy to read) */
+button.ledge.sp-kind:disabled { opacity: 1; filter: none; }
+.sp-head { margin: 1.5rem 0 .3rem 0; }
+button.sp-row { padding: .4rem .5rem; margin: 0 -.5rem; border-radius: .45rem; font-weight: 400; min-height: 2.3rem; }
+button.sp-row:hover { background-color: var(--subtle); }
+.sp-row image { color: var(--act); margin: 0 .7rem 0 0; }
+.sp-row:dir(rtl) image { margin: 0 0 0 .7rem; }
+.sp-note { padding: .3rem 0; color: var(--ink-2); }
+.sp-side > basin { min-height: 6.5rem; margin: .6rem 0 .8rem 0; }
+.short .sp-side > basin { min-height: 3.6rem; }
+.sp-side > button.basket-go, .sp-side > button.sp-go { margin: 1rem 0 .3rem 0; }
+.short .sp-side > button.sp-go { margin: .6rem 0 .2rem 0; }
+.sp-side > .know-d { margin: .4rem 0 0 0; }

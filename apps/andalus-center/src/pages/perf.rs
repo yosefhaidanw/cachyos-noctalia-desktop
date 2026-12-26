@@ -230,15 +230,19 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Stage, Update) {
     let title = label(tr("perf.checking"), &["scene-title"]);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     let sub = label(tr("perf.sub"), &["home-sub"]);
-    let more = gtk::Button::builder().label(tr("perf.sensors")).halign(gtk::Align::Start).build();
-    more.add_css_class("flat");
-    more.add_css_class("more-link");
-    let w = Rc::downgrade(st);
-    more.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            st.go("sensors");
-        }
-    });
+    let more = adw::WrapBox::builder().child_spacing(18).build();
+    for (name, page) in [(tr("perf.sensors"), "sensors"), (tr("page.startup"), "startup")] {
+        let b = gtk::Button::builder().label(name).build();
+        b.add_css_class("flat");
+        b.add_css_class("more-link");
+        let w = Rc::downgrade(st);
+        b.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                st.go(page);
+            }
+        });
+        more.append(&b);
+    }
     for x in [title.upcast_ref::<gtk::Widget>(), sub.upcast_ref(), more.upcast_ref()] {
         head.append(x);
     }

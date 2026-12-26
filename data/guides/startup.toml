@@ -1,0 +1,107 @@
+# What the programs that start with the session are, for Performance > Starts with the PC
+# (crates/andalus-core/src/startup.rs).
+#
+# [[known]]
+#   names   the autostart file's or service's name without its ending, or the program it runs;
+#           a `*` at the end stands for any ending
+#   held    desktop (every session needs it) | andalus (set up and taken away as a whole) | look
+#           (chosen on the Look page): shown, but without a switch. Without `held` it has one.
+#   say     what it does, in one plain sentence
+#
+# Files with X-systemd-skip=true, and files of the system that are only for this desktop, count as
+# parts of the desktop without a line here; a line gives them words.
+schema = 1
+
+[[known]]
+names = ["org.kde.plasmashell"]
+held = "desktop"
+say = { en = "Plasma itself: the desktop, its panels and notifications", ar = "بلازما نفسه: سطح المكتب وأشرطته وإشعاراته" }
+
+[[known]]
+names = ["org.kde.plasma-fallback-session-restore"]
+held = "desktop"
+say = { en = "Opens again what was open when you logged out", ar = "يعيد فتح ما كان مفتوحًا عند خروجك" }
+
+[[known]]
+names = ["polkit-*", "lxpolkit", "lxqt-policykit*", "hyprpolkitagent"]
+held = "desktop"
+say = { en = "Asks for your password when a program needs more rights", ar = "يسألك عن كلمة مرورك حين يحتاج برنامج إلى صلاحيات أكثر" }
+
+[[known]]
+names = ["gnome-keyring*", "pam_kwallet_init", "kwalletd*"]
+held = "desktop"
+say = { en = "Keeps your saved passwords safe and opens them for programs", ar = "يحفظ كلمات مرورك المخزّنة بأمان ويفتحها للبرامج" }
+
+[[known]]
+names = ["kaccess", "at-spi*", "orca-autostart", "orca"]
+held = "desktop"
+say = { en = "Accessibility: screen readers, sticky keys and similar help", ar = "تسهيلات الاستخدام: قارئ الشاشة والمفاتيح اللاصقة وما شابهها" }
+
+[[known]]
+names = ["org.fcitx.fcitx5", "fcitx*", "ibus*", "im-launch", "maliit*"]
+held = "desktop"
+say = { en = "Input method: typing in languages that need more than a keyboard", ar = "طريقة الإدخال: الكتابة بلغات تحتاج إلى أكثر من لوحة مفاتيح" }
+
+[[known]]
+names = ["powerdevil", "org_kde_powerdevil"]
+held = "desktop"
+say = { en = "Power: brightness, sleep, and what happens on battery", ar = "الطاقة: السطوع والسكون وما يحدث على البطارية" }
+
+[[known]]
+names = ["xembedsniproxy", "gmenudbusmenuproxy"]
+held = "desktop"
+say = { en = "Shows the tray icons and menus of older programs", ar = "يعرض أيقونات البرامج القديمة وقوائمها" }
+
+[[known]]
+names = ["baloo_file"]
+held = "desktop"
+say = { en = "File search. It has its own switch in KDE's settings, under Search", ar = "البحث في الملفات. له مفتاح خاص في إعدادات KDE ضمن البحث" }
+
+[[known]]
+names = ["xdg-user-dirs*"]
+held = "desktop"
+say = { en = "Keeps the folders Documents, Pictures and Music in your language. It ends at once", ar = "يُبقي مجلدات المستندات والصور والموسيقى بلغتك. ينتهي فورًا" }
+
+[[known]]
+names = ["pipewire*", "wireplumber", "xdg-desktop-portal*"]
+held = "desktop"
+say = { en = "Sound, and what programs may see of your screen and files", ar = "الصوت، وما يُسمح للبرامج برؤيته من شاشتك وملفاتك" }
+
+[[known]]
+names = ["noctalia*"]
+held = "andalus"
+say = { en = "The bar, launcher and notifications of the Andalus desktop", ar = "شريط سطح مكتب أندلس ومشغّل البرامج والإشعارات" }
+
+[[known]]
+names = ["andalus-*"]
+held = "andalus"
+say = { en = "Andalus Studio's own helper: wallpapers, bars and shortcuts", ar = "مساعد أندلس استوديو: الخلفيات والأشرطة والاختصارات" }
+
+[[known]]
+names = ["kde-material-you-colors"]
+held = "look"
+say = { en = "Takes the desktop's colours from the wallpaper. Choose other colours on the Look page", ar = "يأخذ ألوان سطح المكتب من الخلفية. اختر ألوانًا أخرى من صفحة المظهر" }
+
+[[known]]
+names = ["org.kde.kdeconnect.daemon", "kdeconnectd"]
+say = { en = "Connects your phone: files, notifications and clipboard", ar = "يصل هاتفك بالحاسوب: الملفات والإشعارات والحافظة" }
+
+[[known]]
+names = ["arch-update-tray", "arch-update"]
+say = { en = "Tells you in the tray when there are updates", ar = "ينبّهك بجانب الساعة عند توفر تحديثات" }
+
+[[known]]
+names = ["cachyos-hello"]
+say = { en = "CachyOS's welcome window, at every login", ar = "نافذة ترحيب CachyOS عند كل دخول" }
+
+[[known]]
+names = ["steam", "com.valvesoftware.Steam"]
+say = { en = "Steam: your games, and their updates in the background", ar = "ستيم: ألعابك، وتحديثها في الخلفية" }
+
+[[known]]
+names = ["discord", "com.discordapp.Discord", "vesktop"]
+say = { en = "Chat and voice: you can be called only while it runs", ar = "محادثة وصوت: لا يصلك اتصال إلا وهو يعمل" }
+
+[[known]]
+names = ["syncthing*"]
+say = { en = "Keeps folders the same on several devices, only while it runs", ar = "يُبقي المجلدات متطابقة على عدة أجهزة، ما دام يعمل" }

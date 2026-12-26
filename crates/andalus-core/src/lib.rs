@@ -46,6 +46,8 @@ pub mod sensors;
 pub mod settings;
 pub mod shape;
 pub mod shell;
+pub mod space;
+pub mod startup;
 pub mod state;
 pub mod steamlib;
 pub mod system;

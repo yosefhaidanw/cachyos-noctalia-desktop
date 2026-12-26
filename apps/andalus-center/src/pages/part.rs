@@ -49,7 +49,7 @@ pub fn court(window: i32) -> i32 {
 }
 
 /// A row that opens something: name, a line under it, a chevron (or the "outside" sign).
-fn way(st: &Rc<Studio>, title: &str, sub: &str, icon: &'static str, f: impl Fn(&Rc<Studio>) + 'static) -> gtk::Button {
+pub(super) fn way(st: &Rc<Studio>, title: &str, sub: &str, icon: &'static str, f: impl Fn(&Rc<Studio>) + 'static) -> gtk::Button {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
     t.set_hexpand(true);
@@ -318,7 +318,7 @@ fn gpu(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     })
 }
 
-fn has_picture(icon: &gio::Icon) -> bool {
+pub(super) fn has_picture(icon: &gio::Icon) -> bool {
     let Some(names) = icon.downcast_ref::<gio::ThemedIcon>().map(|t| t.names()) else { return true };
     gtk::gdk::Display::default().is_some_and(|d| names.iter().any(|n| gtk::IconTheme::for_display(&d).has_icon(n)))
 }
@@ -375,6 +375,7 @@ fn ram(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     list.set_vexpand(true);
     list.append(&widgets::spinner_box(tr("common.loading")));
     r.append(&list);
+    r.append(&way(st, tr("page.startup"), tr("su.way"), "chev", |st| st.go("startup")));
     // the system's own monitor shows the rest
     if let Some(app) = MONITORS.iter().find_map(|m| gio::DesktopAppInfo::new(m)) {
         r.append(&way(st, tr("part.ram_show"), &trf("part.ram_show_d", &[&ltr(&app.display_name())]), "ext", move |st| {
@@ -437,7 +438,7 @@ fn disk(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     col.add_css_class("dense");
     let gauge = Gauge::new(col, tr("part.disk"));
     let others = Facts::new(col, tr("part.disks"));
-    let mut acts = vec![way(st, tr("part.disk_what"), tr("part.disk_what_d"), "chev", |st| st.go_at("troubleshoot", Some("disk-space".into())))];
+    let mut acts = vec![way(st, tr("page.space"), tr("sp.way"), "chev", |st| st.go("space")), way(st, tr("part.disk_what"), tr("part.disk_what_d"), "chev", |st| st.go_at("troubleshoot", Some("disk-space".into())))];
     // (the first readings may still be on their way: what depends on the disk comes with them)
     let trim = way(st, tr("part.trim"), tr("part.trim_d"), "chev", |st| st.go_at("troubleshoot", Some("trim".into())));
     trim.set_visible(false);
