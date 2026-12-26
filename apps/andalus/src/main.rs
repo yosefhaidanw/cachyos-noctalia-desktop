@@ -536,6 +536,7 @@ fn sensors() -> andalus_core::Result<()> {
 }
 
 fn main() -> ExitCode {
+    andalus_core::data::settle_folder(false);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let rest = args.get(1..).unwrap_or(&[]);
     let r = match args.first().map(String::as_str) {

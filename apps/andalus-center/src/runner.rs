@@ -592,7 +592,11 @@ const TERMINALS: &[(&str, &[&str])] = &[
 /// English). `--noprovides`: Andalus Center names exact packages, so paru does not ask which provider to
 /// use; `--sudoloop`: the password is asked once, early, not again after a long build. Review of
 /// the build files stays on (a safety feature): less shows a line saying how to leave it.
+///
+/// A window that opens after Andalus Center gave up on it (`.wait` is gone) does nothing: another
+/// terminal may already run paru.
 const PARU_SCRIPT: &str = r#"st="$1"; shift
+[ -e "$st.wait" ] || exit 0
 echo $$ > "$st.pid.tmp" && mv -f "$st.pid.tmp" "$st.pid"
 B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
 printf '%sAndalus Center%s - installing from the AUR: %s\n' "$B" "$R" "$*"
@@ -633,7 +637,7 @@ pub fn open_in_terminal(script: &str) -> Result<(), String> {
     let Some((term, pre)) = TERMINALS.iter().find(|(t, _)| have(t)) else {
         return Err("no terminal emulator found".into());
     };
-    let mut child = Command::new(term).args(*pre).args(["bash", "-c", script]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("{term}: {e}"))?;
+    let mut child = Command::new(term).current_dir(andalus_core::data::home()).args(*pre).args(["bash", "-c", script]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("{term}: {e}"))?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -655,6 +659,9 @@ pub enum AurEnd {
     /// nothing to wait for (no paru, no terminal, a bad name)
     Error(String),
 }
+
+/// So long a terminal may take until it runs the script, on a slow PC too.
+const OPENS: Duration = Duration::from_secs(25);
 
 fn alive(pid: u32) -> bool {
     std::path::Path::new(&format!("/proc/{pid}")).exists()
@@ -685,9 +692,14 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, broken: &[&str], cancel: &At
     let pidf = dir.join(format!("paru-{run}.status.pid"));
     let _ = std::fs::remove_file(&status);
     let _ = std::fs::remove_file(&pidf);
+    let wait = dir.join(format!("paru-{run}.status.wait"));
+    if let Err(e) = std::fs::write(&wait, "") {
+        return AurEnd::Error(e.to_string());
+    }
     log(format!("$ {term} … paru -S --needed --noprovides --sudoloop {}", pkgs.join(" ")));
     let (lo, hi) = aur_total(pkgs);
     let spawned = Command::new(term)
+        .current_dir(andalus_core::data::home())
         .env("ANDALUS_AUR_TIME", format!("This usually takes {} to {} minutes.", lo.div_ceil(60), hi.div_ceil(60)))
         .args(*pre)
         .args(["bash", "-c", PARU_SCRIPT, "andalus-aur"])
@@ -699,7 +711,10 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, broken: &[&str], cancel: &At
         .spawn();
     let mut child = match spawned {
         Ok(c) => c,
-        Err(e) => return AurEnd::Error(format!("{term}: {e}")),
+        Err(e) => {
+            let _ = std::fs::remove_file(&wait);
+            return AurEnd::Error(format!("{term}: {e}"));
+        }
     };
     let t0 = std::time::Instant::now();
     let mut exited = false;
@@ -728,7 +743,14 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, broken: &[&str], cancel: &At
             }
             Some(_) => {}
             // no script yet: a terminal that failed, or one that never showed a window
-            None if (exited && t0.elapsed() > Duration::from_secs(5)) || t0.elapsed() > Duration::from_secs(60) => break AurEnd::NotOpened(term),
+            None if (exited && t0.elapsed() > Duration::from_secs(5)) || t0.elapsed() > OPENS => {
+                let _ = std::fs::remove_file(&wait);
+                if !exited {
+                    // our own window, with an error in it instead of the script
+                    let _ = child.kill();
+                }
+                break AurEnd::NotOpened(term);
+            }
             None => {}
         }
         nap(300);
@@ -739,6 +761,7 @@ pub fn paru_in_terminal(pkgs: &[String], run: &str, broken: &[&str], cancel: &At
         });
     }
     let _ = std::fs::remove_file(&pidf);
+    let _ = std::fs::remove_file(&wait);
     end
 }
 
@@ -759,7 +782,7 @@ mod tests {
     #[test]
     fn the_paru_script_writes_its_status_atomically() {
         assert!(PARU_SCRIPT.contains(r#"> "$st.tmp" && mv -f "$st.tmp" "$st""#));
-        assert!(PARU_SCRIPT.starts_with("st=\"$1\"; shift\necho $$ > \"$st.pid.tmp\""), "the pid comes first");
+        assert!(PARU_SCRIPT.starts_with("st=\"$1\"; shift\n[ -e \"$st.wait\" ] || exit 0\necho $$ > \"$st.pid.tmp\""), "the pid comes first");
         let ok = std::process::Command::new("bash").args(["-n", "-c", PARU_SCRIPT]).status().map(|s| s.success()).unwrap_or(true);
         assert!(ok, "bash -n");
     }

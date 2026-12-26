@@ -146,6 +146,9 @@ fn main() -> glib::ExitCode {
             return glib::ExitCode::FAILURE;
         }
     };
+    // (a test run or a build's data may name files relative to its folder)
+    let relative = std::env::var_os("ANDALUS_DATA").is_some_and(|d| std::path::Path::new(&d).is_relative());
+    andalus_core::data::settle_folder(args.screenshot.is_none() && args.render.is_none() && !relative);
     let mut flags = gio::ApplicationFlags::empty();
     if args.screenshot.is_some() || args.page.is_some() || args.render.is_some() {
         flags |= gio::ApplicationFlags::NON_UNIQUE;

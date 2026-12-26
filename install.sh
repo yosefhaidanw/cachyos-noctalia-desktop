@@ -55,7 +55,9 @@ fi
 
 say "Done. Opening Andalus Center… / تم. فتح مركز أندلس…"
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && command -v andalus-center >/dev/null; then
-  setsid -f andalus-center >/dev/null 2>&1 < /dev/null || true
+  # not from the download folder: it is deleted when this script ends, and a program without a
+  # folder cannot open some terminals (Ghostty: "error.FileNotFound", "PostForkError")
+  (cd "$HOME" && setsid -f andalus-center >/dev/null 2>&1 < /dev/null) || true
 else
   echo "Open Andalus Center from the app menu. / افتح مركز أندلس من قائمة التطبيقات."
 fi
