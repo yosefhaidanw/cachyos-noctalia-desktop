@@ -108,7 +108,8 @@ Open **Andalus Center** from the app launcher (or run `andalus-center`). The set
    drivers are the only change). Without chwd (plain Arch) the drivers stay as they are.
 3. **Gaming** — "Do you play games on this PC?" A yes chooses the Gamer apps that are missing
    (Steam, Proton tools, Lutris, Heroic, MangoHud, …) and the gaming settings (NTSync, MangoHud
-   layout, LACT, the gamemode group); the page lists them. Launch options and the
+   layout, the gamemode group); the page lists them. LACT is never chosen for you, here or anywhere
+   else (docs/15): neither the app nor the setting for its daemon. Launch options and the
    [Fortnite / Easy Anti-Cheat guide](#fortnite-and-easy-anti-cheat) are on the Games page.
 4. **Desktop** — "Do you want the Andalus desktop?" A yes chooses its parts (Noctalia, KDE
    settings, icons, shortcuts, Andalus Studio, the wallpaper collection, …). Andalus Center cannot
