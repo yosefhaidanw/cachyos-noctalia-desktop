@@ -246,7 +246,7 @@ fn unit_app(cgroup: &str) -> Option<Owner> {
 const DESKTOP: &[&str] = &[
     "kwin_wayland", "kwin_x11", "Xwayland", "Xorg", "plasmashell", "kded", "ksmserver", "noctalia", "systemd", "dbus", "pipewire", "wireplumber",
     "xdg-", "polkit", "gvfs", "at-spi", "gnome-keyring", "kwalletd", "NetworkManager", "bluetoothd", "udisksd", "upowerd", "irqbalance", "earlyoom", "ananicy",
-    "sddm", "login", "agetty", "rtkit", "wpa_supplicant", "avahi", "cron", "kactivitymanagerd", "kglobalaccel", "baloo", "scx_", "org_kde_", "kaccess", "ksecretd", "startplasma", "gmenudbusmenuproxy", "flatpak-", "plasmalogin", "keyd",
+    "sddm", "login", "agetty", "rtkit", "wpa_supplicant", "avahi", "cron", "kactivitymanagerd", "kglobalaccel", "baloo", "scx_", "org_kde_", "kaccess", "ksecretd", "startplasma", "gmenudbusmenuproxy", "xembedsniproxy", "(sd-pam", "accounts-daemon", "flatpak-", "plasmalogin", "keyd",
 ];
 
 /// Programs that run others: these say nothing about the app.

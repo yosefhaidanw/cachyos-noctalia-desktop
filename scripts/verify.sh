@@ -56,6 +56,7 @@ chk "plasmashell uses the stock shell"    "! grep -q '^ShellPackage' ~/.config/p
 chk "Meta+Alt+W wallpapers"               "grep -A2 'andalus-desktop-wallpapers.desktop' ~/.config/kglobalshortcutsrc | grep -q 'Meta+Alt+W'"
 chk "Meta+Alt+L layouts"                  "grep -A2 'andalus-desktop-layouts.desktop' ~/.config/kglobalshortcutsrc | grep -q 'Meta+Alt+L'"
 chk "Meta+Alt+B taskbars"                 "grep -A2 'andalus-desktop-bars.desktop' ~/.config/kglobalshortcutsrc | grep -q 'Meta+Alt+B'"
+chk "Meta+Alt+E widgets"                  "grep -A2 'andalus-desktop-widgets.desktop' ~/.config/kglobalshortcutsrc | grep -q 'Meta+Alt+E'"
 chk "6 taskbar presets"                   "[ \"\$(andalus-desktop bar list | wc -l)\" = 6 ]"
 chk "taskbar overlays"                    "[ -s ~/.local/share/andalus-desktop/bar-overlays/islands.png ]"
 chk "Noctalia config valid"               "noctalia config validate ~/.config/noctalia/config.toml >/dev/null"
