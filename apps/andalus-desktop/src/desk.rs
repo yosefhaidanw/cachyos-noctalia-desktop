@@ -134,6 +134,10 @@ impl Desk {
         self.queue_draw();
     }
 
+    /// KWin sent no frame for what was asked. It does send them to surfaces that windows cover
+    /// (6.8.4: `SurfaceItemWayland::handleFramePainted` looks at no covering), so this is rarely
+    /// true. A KWin script does not help: a solid and a see-through full-screen window
+    /// have the same properties there, and widgets seen through one would stand still.
     fn covered(&self) -> bool {
         let i = self.imp();
         i.asked.get() > i.painted.get() && glib::monotonic_time() - i.asked.get() > 1_500_000

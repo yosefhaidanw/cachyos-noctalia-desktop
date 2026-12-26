@@ -45,6 +45,7 @@ wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the
 | **Win+Alt+E** | your own page: choose and arrange widgets (see *My page* below) |
 | 1 / 2 / 3 | switch tab: wallpapers / layouts / taskbars |
 | **4** / **e** | arrange your own page |
+| ↑ ↓ on the first layout card | the next of your own pages, when there are several |
 | **?** / F1 / keyboard button | the shortcuts card (also shown the first time the picker opens) |
 | Launcher → **Andalus Studio** | same; right-click: Wallpapers / Desktop layouts / Random wallpaper |
 | ← → (h l), wheel, hover | move between cards |
@@ -262,7 +263,7 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 
 | id | Name | Widgets |
 |---|---|---|
-| `mine` | My page | Yours: empty until you put widgets on it (see *My page*). It is not in `layouts.toml`. |
+| `mine`, `mine-2`, … | My page, or the name you gave it | Yours: empty until you put widgets on it (see *My page*). They are not in `layouts.toml`. |
 | `clean` | Canvas (default) | No widgets: just the wallpaper. |
 | `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins; both fonts installed with Andalus Studio, see *Display fonts* below). A symmetric bottom row with both cards in the corners (as in Vantage): the **side card** (left, see *Side card* below; up to 0.7.0 a media-player widget that also showed videos), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
 | `lockscreen` | Vantage | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar in the bottom-right corner and, mirrored in the bottom-left one (same size and glass), the **storage card** drawn by Andalus Studio (`visual = { style = "plain", card2 = "storage", … }`, see *Second card*): the drives and the network. Up to 0.7.3 a media card stood there, which also showed YouTube videos. |
@@ -378,6 +379,9 @@ The app's own data:
 | `~/.config/andalus-desktop/settings.json` | transition and automatic-change settings |
 | `~/.config/andalus-desktop/screens.json` | choices of single screens (only when there are some) |
 | `~/.local/state/andalus-desktop/auto.json` | time of the last wallpaper / layout change (the timer counts from it) |
+| `~/.config/andalus-desktop/page.toml`, `pages/` | your own pages; removed ones in `pages/removed/` (see *My page*) |
+| `~/.local/state/andalus-desktop/todo.json` | which tasks of the *To do* widgets are ticked |
+| `~/.local/share/andalus-desktop/pictures/` | pictures that came inside a page someone shared |
 | `~/.cache/andalus-desktop/layout-cards/` | layout cards for the current wallpaper |
 
 Version 0.1 had a slideshow systemd timer (`andalus-slideshow.timer`). It is removed
@@ -859,14 +863,41 @@ never changed; *Start from a copy of a layout* puts a copy of one on your page.
 
 With several screens one page serves them all, and each screen can have a page of its own.
 
-- **File:** `~/.config/andalus-desktop/page.toml` (the one before: `page.toml.bak`). A file that cannot
-  be read is kept aside as `page.broken-N.toml`.
+**Several pages.** The button with the page's name, at the top of the arranging screen, opens *Your
+pages*: make, rename, duplicate, switch, remove. Removing asks first and keeps the page under *Removed
+pages*, from where it can be brought back; the last page cannot be removed. In the Layouts tab all of
+them share the first card: their names stand under it (click, or ↑ ↓). Next/previous layout, the choice
+for one screen and the automatic change treat each page as a layout.
+
+**Sharing a page.** In *Your pages* a page can be saved as one file (`….andalus.toml`) and such a file
+opened. Saving lists the texts inside (notes, tasks), which can be left out; your pictures
+go along only if you tick them, and their paths never do. Opening shows a preview, what it brings and what
+is missing here before anything changes, and always adds a new page. The file is read as a stranger's:
+only known widgets and options, at most 60 widgets, 12 pictures and 12 MB, numbers held to
+their limits, no commands, paths or addresses. Settings of Noctalia's plugins do not travel. The same in a
+terminal:
+
+```bash
+andalus-desktop page list
+andalus-desktop page export mine page.andalus.toml [--without-texts] [--with-pictures]
+andalus-desktop page import page.andalus.toml          # shows what is in it
+andalus-desktop page import page.andalus.toml --add    # adds it as a new page
+```
+
+**To do, battery, world clock.** Tasks are written in the options, one on each line; a click on the
+desktop ticks one (with the keyboard: in the options). A tick belongs to the task's words, so changing
+the words clears it. The battery widget is offered only where there is a battery, and only reads it. The
+world clock knows 85 cities and needs no network.
+
+- **Files:** the first page is `~/.config/andalus-desktop/page.toml` (the one before: `page.toml.bak`), the
+  others `pages/mine-N.toml` beside it, removed ones `pages/removed/`. Numbers are not used twice. A
+  file that cannot be read is never written over: it is put aside as `….broken-N.toml` first.
 - **Code:** `widgets.rs` (one table of widgets and how each is drawn), `desk.rs` (the surface on the
   desktop, drawn at most every 2 s; Dashboard's Top apps costs about 1.3 % of one core. It rests when
-  KWin sends it no frames, but KWin 6.8 was seen to go on sending them to a covered surface, so do
-  not count on that), `feed.rs` (one thread reads what
+  KWin sends it no frames, but KWin 6.8 sends them to covered surfaces too, and tells scripts nothing
+  that sets a see-through window apart from a solid one, so it does not rest behind windows), `feed.rs` (one thread reads what
   the shown widgets need), `procs.rs` (apps), `others.rs` (Noctalia's widgets, copies of presets),
-  `arrange.rs` (the arranging screen), `page.rs` (the file).
+  `arrange.rs` (the arranging screen), `page.rs` (the files), `share.rs` (a page as one file), `todo.rs` (ticks), `battery.rs`, `cities.rs`.
 - **Top apps:** all processes of an app are counted as one, by its systemd scope, Steam game or Wine
   prefix. The card's load is the mean of a reading every 250 ms. The compositor does not let its
   graphics use be read, so *Desktop and system* gets what the other apps leave of the total. A click on a
