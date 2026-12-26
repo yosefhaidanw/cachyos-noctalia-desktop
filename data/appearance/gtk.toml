@@ -25,6 +25,7 @@ category = "look"
 choice = "gtk-theme"
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["gtk:adw-gtk3-dark"]
 preview = { kind = "gtk", theme = "adw-gtk3-dark" }
 [[tweak.action]]
 type = "packages"
@@ -87,6 +88,7 @@ category = "look"
 choice = "gtk-theme"
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["gtk:adw-gtk3"]
 preview = { kind = "gtk", theme = "adw-gtk3" }
 [[tweak.action]]
 type = "packages"
@@ -150,6 +152,7 @@ choice = "gtk-theme"
 default = true
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["gtk:Breeze"]
 preview = { kind = "gtk", theme = "Breeze" }
 [[tweak.action]]
 type = "packages"

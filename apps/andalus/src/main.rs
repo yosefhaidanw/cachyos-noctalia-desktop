@@ -286,6 +286,7 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
         apply::capture_before(&w.run, &w.user);
         for st in &w.user {
             match apply::run_user_step(&w.run, st) {
+                Ok(()) if apply::left_out(&w.run, st) => println!("      – {} (left out)", st.action.describe()),
                 Ok(()) => println!("      ✓ {}", st.action.describe()),
                 Err(e) => {
                     println!("      ✗ {}: {e}", st.action.describe());

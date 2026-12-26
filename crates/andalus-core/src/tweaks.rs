@@ -569,8 +569,18 @@ pub fn part_here(part: &str) -> Option<bool> {
 }
 
 impl Tweak {
+    /// It only changes lines of a file that is not here (the settings of a terminal nobody
+    /// installed): nothing to do, so nothing can be missing.
+    fn idle(&self) -> bool {
+        let gone = |a: &Action| matches!(a, Action::Keyfile { path, create: false, .. } if crate::settings::user_path(path).is_some_and(|p| !p.exists()));
+        !self.actions.is_empty() && self.actions.iter().all(gone)
+    }
+
     /// The first part of the option that is not on this PC.
     pub fn missing_part(&self) -> Option<&str> {
+        if self.parts.is_empty() || self.idle() {
+            return None;
+        }
         self.parts.iter().map(String::as_str).find(|p| part_here(p) == Some(false))
     }
 }

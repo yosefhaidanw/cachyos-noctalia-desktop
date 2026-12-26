@@ -6,7 +6,8 @@
 # (journalled, so Undo puts the old colours back). Its config file and autostart entry are typed
 # actions of the same option.
 source "$(dirname "$0")/lib/common.sh"
-light="$(sed -n 's/^light *= *//p' "$CFG/kde-material-you-colors/config.conf" 2>/dev/null | tail -1)"
+# (no config yet on a new PC: that is dark, not an error)
+light="$(sed -n 's/^light *= *//p' "$CFG/kde-material-you-colors/config.conf" 2>/dev/null | tail -1 || true)"
 [ "$light" = True ] && side=Light || side=Dark
 scheme="$DATA_HOME/color-schemes/MaterialYou$side.colors"
 running() { pgrep -u "$(id -u)" -f kde-material-you-colors >/dev/null 2>&1; }

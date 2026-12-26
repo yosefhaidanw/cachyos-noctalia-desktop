@@ -411,6 +411,11 @@ fn stand_in(run: &str, s: &UserStep) -> Option<Result<()>> {
     Some(Err(say))
 }
 
+/// This step was left out: a part of its option is missing (its first step said so).
+pub fn left_out(run: &str, s: &UserStep) -> bool {
+    INSTEAD.lock().is_ok_and(|l| l.iter().any(|(r, t)| r == run && *t == s.tweak))
+}
+
 /// After the last user step of a run ([`notify_after`] included): what the run left, now that the
 /// session has settled. Undo compares with it.
 pub fn settle(run: &str) {
@@ -625,6 +630,11 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
         Action::Font { role, family, size } => {
             use crate::settings as st;
             let (keys, gkey, def_family, def_size) = st::font_role(role).ok_or_else(|| format!("unknown font role {role}"))?;
+            // its package could not be installed: the name alone would give any other font, and
+            // terminals one that is not fixed-width
+            if !family.is_empty() && crate::system::output("fc-list", &[&format!(":family={}", family.replace('-', "\\-")), "family"], 15).is_some_and(|o| o.trim().is_empty()) {
+                return Err(t!("part_missing", "{}: {} is not installed, so this part of the look stays as it was", s.action.text(), family.as_str()).render(crate::l10n::session_lang()));
+            }
             let mut errors = vec![];
             if crate::system::have("kreadconfig6") {
                 for k in keys {
