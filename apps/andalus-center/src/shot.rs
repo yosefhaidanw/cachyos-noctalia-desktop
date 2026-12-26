@@ -422,8 +422,9 @@ type Stand = std::collections::HashMap<gtk::Widget, (graphene::Rect, String)>;
 fn stand(win: &gtk::Widget) -> Stand {
     let mut all = vec![];
     // (what is in the bar comes and goes with it; its place is looked at)
-    // (and a switch's knob is what was moved)
-    found(win, &|w| w.css_name() != "slider" && !w.ancestor(gtk::Stack::static_type()).is_some_and(|s| s.has_css_class("sill")), &mut all);
+    // (a switch's knob is what was moved; the Games page's command is longer with every option, inside
+    // a frame that is looked at)
+    found(win, &|w| w.css_name() != "slider" && !w.has_css_class("lo-cmd") && !w.ancestor(gtk::Stack::static_type()).is_some_and(|s| s.has_css_class("sill")), &mut all);
     all.into_iter()
         .filter_map(|w| {
             let b = w.compute_bounds(win)?;
