@@ -968,6 +968,8 @@ fn thing(e: &Entry) -> String {
     match e.kind.as_str() {
         "power_profile" => "power profile".into(),
         "plymouth" => "boot splash".into(),
+        // "set|names"
+        "screens" => e.key.split('|').nth(1).unwrap_or(&e.key).to_string(),
         // "file|group|key": the key says most
         "kconfig" | "keyfile" | "gsettings" => {
             let f: Vec<&str> = e.key.split('|').collect();
@@ -1159,6 +1161,7 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
             Ok(())
         }
         "shell" => crate::shell::set(&e.key, e.before.as_deref()),
+        "screens" => crate::screenguard::undo(e),
         "task" => {
             if !crate::tweaks::valid_task(&e.key) {
                 return Err("bad journal entry".into());
