@@ -18,6 +18,9 @@ fn change() {
     apply_appearance(if is_dark() { "light" } else { "dark" });
 }
 
+/// When a frame was drawn, what was in it, how the light stood, and whether it moved.
+type Shot = (i64, gtk::gsk::RenderNode, crate::sunset::Light, bool);
+
 /// `ANDALUS_CENTER_SHOT_CHECK=sun`: film what `ANDALUS_CENTER_FILM` says, as it is drawn, frame by
 /// frame: `turn` (day and night change), `go:<page>`, `scroll:<part>`, `wait:<ms>`, separated by
 /// commas. The frames are `<path>-000.png` …, and `<path>-film.txt` says when each was drawn and how
@@ -25,7 +28,7 @@ fn change() {
 pub async fn film(st: &Rc<Studio>, path: &str) {
     let win: gtk::Widget = st.win.clone().upcast();
     let (Some(clock), Some(native)) = (win.frame_clock(), win.native()) else { return };
-    let frames: Rc<RefCell<Vec<(i64, gtk::gsk::RenderNode, crate::sunset::Light, bool)>>> = Rc::default();
+    let frames: Rc<RefCell<Vec<Shot>>> = Rc::default();
     let (f, w, sky) = (frames.clone(), win.clone(), st.sky());
     let id = clock.connect_after_paint(move |c| {
         let sn = gtk::Snapshot::new();
@@ -49,12 +52,13 @@ pub async fn film(st: &Rc<Studio>, path: &str) {
     clock.disconnect(id);
     let Some(r) = native.renderer() else { return };
     let mut said = String::new();
-    let area = gtk::graphene::Rect::new(0.0, 0.0, win.width() as f32, win.height() as f32);
+    let k = std::env::var("ANDALUS_CENTER_SHOT_SCALE").ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
+    let area = gtk::graphene::Rect::new(0.0, 0.0, win.width() as f32 * k, win.height() as f32 * k);
     let frames = frames.take();
     let first = frames.first().map_or(0, |f| f.0);
     for (i, (t, n, l, on)) in frames.iter().enumerate() {
         said += &format!("{i} {:.1} {on} {:.4} {:.4} {:.4} {:.1}\n", (t - first) as f64 / 1000.0, l.night.unwrap_or(-1.0), l.dip, l.reach, l.court);
-        if let Err(e) = r.render_texture(n, Some(&area)).save_to_png(path.replace(".png", &format!("-{i:03}.png"))) {
+        if let Err(e) = r.render_texture(gtk::gsk::TransformNode::new(n, &gtk::gsk::Transform::new().scale(k, k)), Some(&area)).save_to_png(path.replace(".png", &format!("-{i:03}.png"))) {
             eprintln!("sun: {e}");
         }
     }
@@ -171,8 +175,22 @@ pub async fn pages(st: &Rc<Studio>) {
     eprintln!("sun: {kind}, {}x{}, moves: {}, animations asked for: {}", win.width(), win.height(), crate::sky::moves(&win), set.is_gtk_enable_animations());
     let ms = |a: Instant, b: Instant| b.saturating_duration_since(a).as_secs_f64() * 1000.0;
     for p in ["dashboard", "center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "history", "settings", "status", "sensors", "part-cpu", "part-gpu", "eac"] {
+        frames.borrow_mut().clear();
+        let c0 = used().0;
         st.go(p);
-        wait(2600).await;
+        wait(1600).await;
+        let c = used().0 - c0;
+        {
+            // (the first two have the new page to build)
+            let v = frames.borrow();
+            let mut d: Vec<f64> = v.windows(2).skip(2).map(|w| ms(w[0].1, w[1].1)).filter(|d| *d < 150.0).collect();
+            d.sort_by(f64::total_cmp);
+            let mut work: Vec<f64> = v.iter().skip(2).map(|x| ms(x.0, x.1)).collect();
+            work.sort_by(f64::total_cmp);
+            let part = |l: &[f64], p: f64| l.get(((l.len() as f64 - 1.0) * p).max(0.0) as usize).copied().unwrap_or(0.0);
+            eprintln!("page: {p}: {} frames, middle {:.1}, 95 % {:.1}, longest {:.1}, work {:.1}, 95 % {:.1}, most {:.1} | cpu {c:.0}", v.len(), part(&d, 0.5), part(&d, 0.95), part(&d, 1.0), part(&work, 0.5), part(&work, 0.95), part(&work, 1.0));
+        }
+        wait(1000).await;
         let mut lines = vec![];
         for _ in 0..4 {
             frames.borrow_mut().clear();
@@ -191,8 +209,10 @@ pub async fn pages(st: &Rc<Studio>) {
             let last = d.last().copied().unwrap_or(0.0);
             let at = d.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |x| x.0 + 1);
             d.sort_by(f64::total_cmp);
-            let work = way.iter().skip(1).map(|x| ms(x.0, x.1)).fold(0.0, f64::max);
-            lines.push(format!("call {call:.0} there {first:.0} | way {} frames, middle {:.1}, longest {:.1} (the {at}.), last {last:.1}, most work {work:.1} | cpu {c:.0}", way.len(), d.get(d.len() / 2).copied().unwrap_or(0.0), d.last().copied().unwrap_or(0.0)));
+            let mut work: Vec<f64> = way.iter().skip(1).map(|x| ms(x.0, x.1)).collect();
+            work.sort_by(f64::total_cmp);
+            let part = |p: f64| work.get(((work.len() as f64 - 1.0) * p).max(0.0) as usize).copied().unwrap_or(0.0);
+            lines.push(format!("call {call:.0} there {first:.0} | way {} frames, middle {:.1}, longest {:.1} (the {at}.), last {last:.1}, work {:.1}, 95 % {:.1}, most {:.1} | cpu {c:.0}", way.len(), d.get(d.len() / 2).copied().unwrap_or(0.0), d.last().copied().unwrap_or(0.0), part(0.5), part(0.95), part(1.0)));
         }
         for l in lines {
             eprintln!("sun: {p}: {l}");

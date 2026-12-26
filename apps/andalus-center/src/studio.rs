@@ -968,6 +968,9 @@ impl Studio {
                 p if p.starts_with("part-") => sh.ground.set_light(0.96, Some(crate::pages::part::court)),
                 _ => sh.ground.set_light(0.96, None),
             }
+            if old != page {
+                sh.sky.nod();
+            }
         }
         self.lay_sill();
         let w = crate::pages::build(self, page);

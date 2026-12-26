@@ -17,6 +17,10 @@ use std::rc::Rc;
 /// The floor paints its light itself: a node with this name is taken as it is.
 pub const FLOOR: &str = "andalus-floor";
 
+/// Drawings of which pictures are made in one frame, at most (about 1 ms each): the way begins slowly
+/// enough that nobody sees which of them already follows the light.
+const PICTURES: u32 = 3;
+
 /// Shadows reach a little out of what is drawn: this far around what is seen it is drawn as well.
 const AROUND: f32 = 48.0;
 
@@ -95,7 +99,7 @@ struct Known {
     clip: Option<graphene::Rect>,
     op: Rc<Op>,
     /// the nodes themselves: as long as they live, no other has their address
-    _hold: (RenderNode, Was),
+    hold: (RenderNode, Was),
     seen: u32,
 }
 
@@ -112,13 +116,20 @@ pub struct Relight {
     colours: Vec<(Way, RGBA, RGBA)>,
     places: HashMap<(Way, Bits, Bits), C>,
     now: Vec<RGBA>,
-    /// a colour of the new look → the same one in the old look
-    names: HashMap<Bits, RGBA>,
+    /// a colour of the new look (true: of letters) → the same one in the old look
+    names: HashMap<(bool, Bits), RGBA>,
+    /// what was on the page before another one came, with what it was in the old look
+    before: HashMap<usize, (RenderNode, RenderNode)>,
     /// where in the tree one is: device pixels per unit; whether the surface below keeps its brightness
     scale: f32,
     steady: bool,
     /// how far the night is now
     p: f64,
+    /// the pictures that were made of drawings, those that may still be made for this moment, and
+    /// whether one has to wait for the next
+    pictures: HashMap<(usize, usize), [RenderNode; 4]>,
+    may: u32,
+    waits: bool,
 }
 
 fn at(n: &RenderNode) -> usize {
@@ -151,15 +162,21 @@ fn is_surface(n: &RenderNode) -> bool {
 impl Relight {
     /// `old`: the window as it was before the colours changed, if they do.
     pub fn new(old: Option<RenderNode>, dark: bool, renderer: Option<gsk::Renderer>, scale: f32) -> Relight {
-        let names = if old.is_some() { crate::theme::pairs().map(|(d, n)| if dark { (bits(&n), d) } else { (bits(&d), n) }).collect() } else { HashMap::new() };
+        let names = if old.is_some() { crate::theme::pairs().into_iter().map(|(ink, d, n)| if dark { ((ink, bits(&n)), d) } else { ((ink, bits(&d)), n) }).collect() } else { HashMap::new() };
         let old = old.map_or(Was::Same, Was::Node);
-        Relight { renderer, old, dark, known: HashMap::new(), round: 0, colours: vec![], places: HashMap::new(), now: vec![], names, scale, steady: false, p: 0.0 }
+        Relight { renderer, old, dark, known: HashMap::new(), round: 0, colours: vec![], places: HashMap::new(), now: vec![], names, before: HashMap::new(), scale, steady: false, p: 0.0, pictures: HashMap::new(), may: 0, waits: false }
     }
 
     /// Another page has come: what is there now was not there before.
     pub fn forget(&mut self) {
         if self.changes() {
             self.old = Was::Lost;
+            // (the page that goes is still seen for a moment)
+            for k in self.known.drain().map(|(_, k)| k) {
+                if let (live, Was::Node(old)) = k.hold {
+                    self.before.insert(at(&live), (live, old));
+                }
+            }
         }
     }
 
@@ -172,13 +189,18 @@ impl Relight {
         self.round += 1;
         let was = self.old.clone();
         self.p = m.p;
+        (self.may, self.waits) = (PICTURES, false);
         self.steady = false;
         let clip = live.bounds();
         let op = self.read(live, &was, Some(clip));
         self.now.clear();
         self.now.extend(self.colours.iter().map(|(w, d, n)| sunset::colour(*w, d, n, m.p)));
-        let round = self.round;
-        self.known.retain(|_, k| k.seen == round);
+        if self.waits {
+            self.known.clear();
+        } else {
+            let round = self.round;
+            self.known.retain(|_, k| k.seen == round);
+        }
         self.make(&op, &m).unwrap_or_else(|| live.clone())
     }
 
@@ -199,12 +221,12 @@ impl Relight {
         let old = match (was, old) {
             (Was::Same, _) => return self.place(Way::Still, live, live),
             (_, Some(o)) => {
-                self.names.entry(bits(&live)).or_insert(o);
+                self.names.entry((way == Way::Ink, bits(&live))).or_insert(o);
                 o
             }
             // letters on a ledge, which is light by day and by night
             (_, None) if way == Way::Ink && self.steady => live,
-            _ => self.names.get(&bits(&live)).copied().unwrap_or(live),
+            _ => self.names.get(&(way == Way::Ink, bits(&live))).copied().unwrap_or(live),
         };
         let (day, night) = if self.dark { (old, live) } else { (live, old) };
         self.place(way, day, night)
@@ -243,7 +265,32 @@ impl Relight {
         gsk::TextureNode::new(&tex, &graphene::Rect::new(area.x() / k, area.y() / k, area.width() / k, area.height() / k)).upcast()
     }
 
+    /// The same drawing in the old and the new look; none: not in this frame.
+    fn pictures_of(&mut self, old: &RenderNode, live: &RenderNode) -> Option<(RenderNode, RenderNode)> {
+        if live.node_type() != Kind::CairoNode {
+            return Some((old.clone(), live.clone()));
+        }
+        let key = (at(old), at(live));
+        if let Some([a, b, ..]) = self.pictures.get(&key) {
+            return Some((a.clone(), b.clone()));
+        }
+        if self.may == 0 {
+            self.waits = true;
+            return None;
+        }
+        self.may -= 1;
+        let l = [self.picture(old), self.picture(live), old.clone(), live.clone()];
+        let two = (l[0].clone(), l[1].clone());
+        self.pictures.insert(key, l);
+        Some(two)
+    }
+
     fn read(&mut self, live: &RenderNode, was: &Was, clip: Option<graphene::Rect>) -> Rc<Op> {
+        let known = match was {
+            Was::Lost => self.before.get(&at(live)).map(|(_, old)| Was::Node(old.clone())),
+            _ => None,
+        };
+        let was = known.as_ref().unwrap_or(was);
         // the very same thing in both looks
         let same = matches!(was, Was::Node(o) if at(o) == at(live));
         let was = if same { &Was::Same } else { was };
@@ -253,7 +300,7 @@ impl Relight {
             return k.op.clone();
         }
         let op = Rc::new(self.read_new(live, was, clip));
-        self.known.insert(key, Known { clip, op: op.clone(), _hold: (live.clone(), was.clone()), seen: self.round });
+        self.known.insert(key, Known { clip, op: op.clone(), hold: (live.clone(), was.clone()), seen: self.round });
         op
     }
 
@@ -269,10 +316,8 @@ impl Relight {
 
     fn read_new(&mut self, live: &RenderNode, was: &Was, clip: Option<graphene::Rect>) -> Op {
         let kind = live.node_type();
-        if kind == Kind::DebugNode {
-            if as_::<gsk::DebugNode>(live).is_some_and(|d| d.message() == FLOOR) {
-                return Op::Keep(live.clone());
-            }
+        if kind == Kind::DebugNode && as_::<gsk::DebugNode>(live).is_some_and(|d| d.message() == FLOOR) {
+            return Op::Keep(live.clone());
         }
         // what it was, if it was something of this kind; a list with one thing in it is that thing
         let old = match was {
@@ -445,9 +490,9 @@ impl Relight {
             // a picture, or something this program has no name for: the same thing in other colours
             _ => match o {
                 Some(o) if near(&o.bounds(), &live.bounds()) && !self.same_texture(live, o) => {
-                    let (old, new) = (self.picture(o), self.picture(live));
+                    let Some((old, new)) = self.pictures_of(o, live) else { return Op::Keep(o.clone()) };
                     // (there from the beginning, or painted later in another thread)
-                    let came = if self.round > 1 { self.p } else { f64::from(u8::from(!self.dark)) };
+                    let came = if self.round > 1 && live.node_type() != Kind::CairoNode { self.p } else { f64::from(u8::from(!self.dark)) };
                     if self.dark { Op::Both(old, new, came.min(0.999)) } else { Op::Both(new, old, came.max(0.001)) }
                 }
                 _ => Op::Keep(live.clone()),
@@ -467,6 +512,9 @@ impl Relight {
             (Some(n), _) => {
                 let old = old.as_ref().and_then(|o| as_::<gsk::ColorNode>(o)).map(gsk::ColorNode::color);
                 let c = self.surface(n.color(), old, was, true);
+                if matches!(was, Was::Lost) {
+                    self.stand_on(&[(0.0, c)]);
+                }
                 Rc::new(Op::Flat(n.bounds(), c))
             }
             _ => self.below(live, old, was, None),
@@ -571,8 +619,8 @@ impl Relight {
             }
             Op::Border(o, w, l) => gsk::BorderNode::new(o, w, &std::array::from_fn(|i| *c(&l[i]))).upcast(),
             Op::Text(f, g, i, at) => gsk::TextNode::new(f, g, c(i), at)?.upcast(),
-            Op::Fill(o, p, r) => gsk::FillNode::new(only(o)?, p, *r).upcast(),
-            Op::Stroke(o, p, s) => gsk::StrokeNode::new(only(o)?, p, s).upcast(),
+            Op::Fill(o, p, r) => shaped(&only(o)?, |s| s.push_fill(p, *r))?,
+            Op::Stroke(o, p, l) => shaped(&only(o)?, |s| s.push_stroke(p, l))?,
             Op::Mask(a, b, how) => gsk::MaskNode::new(only(a)?, only(b)?, *how).upcast(),
             Op::Cross(a, b, t) => match (only(a), only(b)) {
                 (Some(a), Some(b)) => gsk::CrossFadeNode::new(a, b, *t).upcast(),
@@ -596,6 +644,16 @@ impl Relight {
             }
         })
     }
+}
+
+/// A shape filled with something. (Not with `FillNode::new` and `StrokeNode::new`: in gsk4 0.10 each
+/// node they make is never freed, and here that would be every sign on the page in every frame.)
+fn shaped(with: &RenderNode, push: impl FnOnce(&gtk::Snapshot)) -> Option<RenderNode> {
+    let s = gtk::Snapshot::new();
+    push(&s);
+    s.append_node(with);
+    s.pop();
+    s.to_node()
 }
 
 /// Which new thing was which old one: (new, old), in their order. Mostly there are as many of the

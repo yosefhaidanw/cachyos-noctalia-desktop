@@ -29,6 +29,7 @@ fn faint(c: &str, a: f32) -> gdk::RGBA {
 struct Floor {
     w: i32,
     h: i32,
+    coarse: i32,
     rtl: bool,
     u: f64,
     /// how far down the light reaches, and how wide the lit place is (not more than the window's
@@ -43,8 +44,10 @@ struct Floor {
     sun: [f64; 3],
 }
 
-/// The floor is soft everywhere: it is painted this much smaller and shown larger.
+/// The floor is soft everywhere: it is painted this much smaller and shown larger. While the light
+/// moves it is painted for every frame, twice as small again (nowhere more than one step of 255 off).
 const COARSE: i32 = 4;
+const MOVING: i32 = 8;
 
 /// The light's picture is this part of the window's width larger at both sides: so far it can move.
 const ASIDE: f64 = 0.125;
@@ -53,19 +56,19 @@ const ASIDE: f64 = 0.125;
 type Painted = (i32, i32, Vec<u8>);
 
 fn byte(v: f64) -> u8 {
-    (v * 255.0 + 0.5) as u8
+    (v * 255.0 + 0.5) as i32 as u8
 }
 
 /// The floor without the light.
 fn floor(f: &Floor) -> Painted {
-    let (w, h) = ((f.w / COARSE).max(1), (f.h / COARSE).max(1));
+    let (w, h) = ((f.w / f.coarse).max(1), (f.h / f.coarse).max(1));
     let (fw, fh) = (f64::from(f.w), f64::from(f.h));
     let by: [f64; 3] = std::array::from_fn(|c| f.far[c] - f.near[c]);
     let mut px = vec![255u8; (w * h * 4) as usize];
     for (j, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
         let y = (j as f64 + 0.5) * fh / f64::from(h);
         let dy = (y - 0.58 * fh) / (0.85 * fh);
-        for (i, p) in row.chunks_exact_mut(4).enumerate() {
+        for (i, p) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let x = (i as f64 + 0.5) * fw / f64::from(w);
             // from the side where reading starts
             let s = if f.rtl { fw - x } else { x };
@@ -85,7 +88,7 @@ fn floor(f: &Floor) -> Painted {
 fn beam(f: &Floor) -> Painted {
     let (fw, fh) = (f64::from(f.w), f64::from(f.h));
     let wide = fw * (1.0 + 2.0 * ASIDE);
-    let (w, h) = (((wide / f64::from(COARSE)) as i32).max(1), (f.h / COARSE).max(1));
+    let (w, h) = (((wide / f64::from(f.coarse)) as i32).max(1), (f.h / f.coarse).max(1));
     let rail = 6.25 * 16.0 * f.u;
     let long = f.court;
     let end = fh * f.reach * (1.0 + 0.10 * f.low);
@@ -97,9 +100,14 @@ fn beam(f: &Floor) -> Painted {
         let t = (d / soft * 0.5 + 0.5).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
-    // (outside of the edges it is all or nothing: most of the floor)
     let mut px = vec![0u8; (w * h * 4) as usize];
-    for (j, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
+    // where a column is, from the rail on
+    let at = |i: f64| {
+        let x = (i + 0.5) * wide / f64::from(w) - fw * ASIDE;
+        if f.rtl { fw - x - rail } else { x - rail }
+    };
+    let mut row = vec![0f64; w as usize];
+    for (j, line) in px.chunks_exact_mut(w as usize * 4).enumerate() {
         let y = (j as f64 + 0.5) * fh / f64::from(h);
         let below = edge(end - y);
         if below <= 0.0 {
@@ -107,25 +115,29 @@ fn beam(f: &Floor) -> Painted {
         }
         let side = first + (y + 40.0) * lean;
         let down = (y + 40.0) / bh;
-        for (i, p) in row.chunks_exact_mut(4).enumerate() {
-            let x = (i as f64 + 0.5) * wide / f64::from(w) - fw * ASIDE;
-            let s = if f.rtl { fw - x } else { x };
-            let d = s - rail;
-            let first = edge((side - d) * 0.91);
-            let second = edge((d - side - long * 0.1) * 0.91);
-            let light = if first <= 0.0 && second <= 0.0 {
-                continue;
+        let fade = |d: f64| {
+            let t = (((d + 40.0) / bw - 0.1) * 0.65 + down) / 1.4225;
+            if t < 0.62 { 1.0 - 0.1 * (t / 0.62).max(0.0) } else { 0.9 - 0.7 * ((t - 0.62) / 0.38).min(1.0) }
+        };
+        // before its edge the light is whole, behind the thin beam there is none: most of the floor
+        let (whole, none) = (side - soft / 0.91, side + long * 0.155 + soft / 0.91);
+        for (i, l) in row.iter_mut().enumerate() {
+            let d = at(i as f64);
+            *l = if d <= whole {
+                below * fade(d)
+            } else if d >= none {
+                0.0
             } else {
-                let t = (((d + 40.0) / bw - 0.1) * 0.65 + down) / 1.4225;
-                let fade = if t < 0.62 { 1.0 - 0.1 * (t / 0.62).max(0.0) } else { 0.9 - 0.7 * ((t - 0.62) / 0.38).min(1.0) };
-                let wide = first * below * fade;
-                let thin = second * edge((side + long * 0.155 - d) * 0.91) * below * 0.5;
+                let wide = edge((side - d) * 0.91) * below * fade(d);
+                let thin = edge((d - side - long * 0.1) * 0.91) * edge((side + long * 0.155 - d) * 0.91) * below * 0.5;
                 1.0 - (1.0 - wide) * (1.0 - thin)
             };
+        }
+        for (p, l) in line.as_chunks_mut::<4>().0.iter_mut().zip(&row) {
             for c in 0..3 {
-                p[c] = byte(f.sun[c] * light);
+                p[c] = byte(f.sun[c] * l);
             }
-            p[3] = byte(light);
+            p[3] = byte(*l);
         }
     }
     (w, h, px)
@@ -253,6 +265,7 @@ mod imp {
             let f = super::Floor {
                 w,
                 h,
+                coarse: if l == sunset::Light::default() { super::COARSE } else { super::MOVING },
                 rtl: o.direction() == gtk::TextDirection::Rtl,
                 u: theme::u(),
                 reach: self.reach.get() + l.reach,

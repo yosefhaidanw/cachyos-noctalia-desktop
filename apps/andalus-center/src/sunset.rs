@@ -191,8 +191,8 @@ pub struct Cast {
 /// `rtl`: the light comes from the other side.
 pub fn cast(l: Light, rtl: bool) -> Cast {
     let low = l.low();
-    let turn = 0.85 * low * if rtl { -1.0 } else { 1.0 };
-    Cast { sin: turn.sin(), cos: turn.cos(), long: 1.0 + 0.8 * low, soft: 1.0 + 0.45 * low.max(0.0), strong: 1.0 - 0.4 * l.night.map_or(0.0, sunk) }
+    let turn = 0.9 * low * if rtl { -1.0 } else { 1.0 };
+    Cast { sin: turn.sin(), cos: turn.cos(), long: 1.0 + 1.4 * low, soft: 1.0 + 0.35 * low.max(0.0), strong: 1.0 - 0.15 * l.night.map_or(0.0, sunk) }
 }
 
 /// A shadow with an edge as hard as this, or as near, is a line: it stays.

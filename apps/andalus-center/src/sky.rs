@@ -107,8 +107,8 @@ mod imp {
         pub(super) on: Cell<bool>,
         pub(super) tick: RefCell<Option<gtk::TickCallbackId>>,
         pub(super) last: Cell<i64>,
-        /// since the colours changed: frames, and the time of the one from which on they are measured
-        pub(super) frames: Cell<(u32, i64)>,
+        /// since the colours changed: how many frames, and how long those took that count
+        pub(super) frames: Cell<(u32, f64)>,
         pub ground: glib::WeakRef<Ground>,
     }
 
@@ -139,6 +139,12 @@ mod imp {
     }
 
     impl WidgetImpl for Sky {
+        /// (a hidden window has no renderer to go on with)
+        fn unmap(&self) {
+            self.obj().end();
+            self.parent_unmap();
+        }
+
         fn snapshot(&self, sn: &gtk::Snapshot) {
             let o = self.obj();
             let mut relight = self.relight.borrow_mut();
@@ -196,32 +202,42 @@ impl Sky {
         let Some(old) = self.picture() else { return self.end() };
         self.relight(Some(old), dark);
         i.course.set(Some(Course::new(from, speed, to)));
-        i.frames.set((0, 0));
+        i.frames.set((0, 0.0));
         self.show_light();
         self.begin();
     }
 
-    /// Another page has another light: it glides there from where it is. `reach` and `court`: how far
-    /// the place it falls on now is from the new one; both 0: the sun only nods.
+    /// The page's light falls elsewhere now: it glides there from where it is. `reach` and `court`:
+    /// how far the place it falls on is from the new one.
     pub fn glide(&self, reach: f64, court: f64) {
+        if (reach, court) == (0.0, 0.0) || !moves(self) || !self.is_mapped() {
+            return;
+        }
         let i = self.imp();
+        for (g, by) in [(&i.reach, reach), (&i.court, court)] {
+            let v = g.get();
+            g.set(Glide { at: v.at + by, ..v });
+        }
+        self.show_light();
+        self.begin();
+    }
+
+    /// Another page: the sun stands a little lower for a moment (a little higher, where the light
+    /// goes to a narrower place), and every shadow bends with it and comes back.
+    pub fn nod(&self) {
         if !moves(self) || !self.is_mapped() {
             return;
         }
-        let push = |g: &Cell<Glide>, by: f64| g.set(Glide { at: g.get().at + by, ..g.get() });
-        push(&i.reach, reach);
-        push(&i.court, court);
-        // a wider place: the light comes from lower, a narrower one: from higher
-        let way = -court / f64::from(self.width().max(1));
-        let kick = if way < -0.02 { -0.20 } else { 0.32 };
+        let i = self.imp();
+        let narrower = i.court.get().at > 0.02 * f64::from(self.width());
+        // (pushed with a speed of GLIDE · e it gets as far as 1; pushed again and again, not farther)
+        let full = GLIDE * std::f64::consts::E;
         let d = i.dip.get();
-        // (a push of 1 makes it 1 / e after 1 / GLIDE; pushed again and again it stays bounded)
-        let speed = (d.speed + kick * GLIDE * std::f64::consts::E).clamp(-0.35 * GLIDE * std::f64::consts::E, 0.5 * GLIDE * std::f64::consts::E);
+        let speed = (d.speed + full * if narrower { -0.20 } else { 0.32 }).clamp(-0.35 * full, 0.5 * full);
         i.dip.set(Glide { speed, ..d });
-        if let Some(r) = i.relight.borrow_mut().as_mut() {
-            r.forget();
-        }
-        if i.relight.borrow().is_none() {
+        // (what was on the page before the colours changed is not on this one)
+        let there = i.relight.borrow_mut().as_mut().map(Relight::forget).is_some();
+        if !there {
             self.relight(None, adw::StyleManager::default().is_dark());
         }
         self.show_light();
@@ -254,7 +270,7 @@ impl Sky {
     pub fn pass(&self, dt: f64) -> bool {
         let i = self.imp();
         self.watch(dt);
-        let dt = dt.clamp(0.0, FRAME);
+        let dt = if SLOW.get() { dt } else { dt.clamp(0.0, FRAME) };
         if let Some(mut c) = i.course.get() {
             c.past += dt;
             i.course.set(Some(c));
@@ -270,20 +286,22 @@ impl Sky {
     }
 
     /// Not smooth on this PC: what is left goes quickly, and it does not come again. (The first frames
-    /// have the new colours to work out; after them the way of day and night has nothing else to do.)
+    /// have the new colours to work out: they do not count.)
     fn watch(&self, dt: f64) {
         let i = self.imp();
-        let (Some(c), (n, long)) = (i.course.get(), i.frames.get()) else { return };
-        if n > LOOK.0 + 2 {
+        let (Some(c), (n, time)) = (i.course.get(), i.frames.get()) else { return };
+        if n >= 3 + LOOK.0 || SLOW.get() {
             return;
         }
-        let long = long + if n >= 3 { (dt * 1e6) as i64 } else { 0 };
-        i.frames.set((n + 1, long));
-        if n == LOOK.0 + 2 && long as f64 / 1e6 > LOOK.1 * f64::from(LOOK.0) {
+        let time = if n >= 3 { time + dt } else { 0.0 };
+        i.frames.set((n + 1, time));
+        let seen = (n + 1).saturating_sub(3);
+        // (one long frame may be anything's fault; three very long ones are not)
+        let each = time / f64::from(seen.max(1));
+        if seen == LOOK.0 && each > LOOK.1 || seen >= 3 && each > 2.0 * LOOK.1 {
             SLOW.set(true);
-            let rest = (c.long - c.past).max(0.0);
             // the same way in a few frames more
-            i.course.set(Some(Course { from: c.at(), speed: 0.0, to: c.to, long: rest.min(0.15), past: 0.0 }));
+            i.course.set(Some(Course { from: c.at(), speed: 0.0, to: c.to, long: (c.long - c.past).clamp(0.05, 0.15), past: 0.0 }));
             for g in [&i.dip, &i.reach, &i.court] {
                 g.set(Glide::default());
             }
