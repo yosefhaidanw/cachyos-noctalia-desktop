@@ -105,7 +105,9 @@ fn plan(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper], overlays: &[Pa
     ids.iter()
         .map(|id| {
             let Some((key, _)) = src.as_ref() else { return Ok(fallback(id)) };
-            let Some(ov) = overlays.iter().map(|d| d.join(format!("{id}.png"))).find(|p| p.exists()) else {
+            // (one's own page has no layer while it is empty: like the preset without widgets)
+            let layer = |id: &str| overlays.iter().map(|d| d.join(format!("{id}.png"))).find(|p| p.exists());
+            let Some(ov) = layer(id).or_else(|| (id == crate::page::ID).then(|| layer("clean")).flatten()) else {
                 return Ok(fallback(id));
             };
             let h = fnv1a(&format!("{key}|{}:{}", ov.display(), mtime(&ov)));

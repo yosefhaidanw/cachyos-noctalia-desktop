@@ -6,7 +6,7 @@
 //! one of its own (screens.rs keeps the choices). When screens come, go or change, `sync` puts
 //! only what is missing or misfit right; widgets the user moved (Win+Alt+E) stay as they are.
 use crate::screens::{self, Placed, Scope, Screen, Store};
-use crate::{noctalia, paths};
+use crate::{noctalia, page, paths, widgets};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
@@ -103,6 +103,9 @@ pub fn load() -> Result<Doc, String> {
     if layouts.is_empty() {
         return Err(format!("no [[layout]] in {}", p.display()));
     }
+    // the person's own page comes first; a preset cannot take its name
+    let mut layouts: Vec<Layout> = layouts.into_iter().filter(|l| l.id != page::ID).collect();
+    layouts.insert(0, page::as_layout(&layouts));
     // `output = "auto"` (or missing) and `width`/`height` = 0 (or missing): the screens' own
     let output = root.get("output").and_then(|v| v.as_str()).unwrap_or("auto").to_string();
     let width = root.get("width").map(|v| num(Some(v))).filter(|w| *w > 0.0);
@@ -168,8 +171,13 @@ fn fl(x: f64) -> String {
 /// The [desktop_widgets] block with the layouts at their places, then the widgets in `keep` (id and
 /// table, as they are), under `head` (the block's other settings) when there is one.
 fn widgets_block(at: &[(Place, &Layout)], keep: &[(String, toml::Table)], head: Option<&toml::Table>) -> String {
-    let widgets = |l: &Layout| l.raw.get("widget").and_then(|w| w.as_array()).cloned().unwrap_or_default();
-    let mut ids: Vec<String> = at.iter().flat_map(|(p, l)| widgets(l).into_iter().map(move |w| format!("{}@{}", s(&w, "id"), p.output))).collect();
+    // (the widgets we draw ourselves are not Noctalia's: desk.rs)
+    let widgets = |l: &Layout, p: &Place| {
+        let mut w = page::on_screen(l, &p.output);
+        w.retain(|w| !s(w, "type").starts_with(widgets::PREFIX));
+        w
+    };
+    let mut ids: Vec<String> = at.iter().flat_map(|(p, l)| widgets(l, p).into_iter().map(move |w| format!("{}@{}", s(&w, "id"), p.output))).collect();
     ids.extend(keep.iter().map(|k| k.0.clone()));
     let mut lines = vec!["[desktop_widgets]".to_string(), "schema_version = 2".into()];
     for (k, v) in head.into_iter().flatten() {
@@ -188,7 +196,7 @@ fn widgets_block(at: &[(Place, &Layout)], keep: &[(String, toml::Table)], head: 
     for (p, l) in at {
         let f = fit(p.w, p.h);
         let out = &p.output;
-        for w in &widgets(l) {
+        for w in &widgets(l, p) {
             let key = format!("desktop_widgets.widget.\"{}@{out}\"", s(w, "id"));
             lines.push(format!("    [{key}]"));
             lines.push(format!("    box_height = {}", fl(num(w.get("h")) * f.sy)));
@@ -339,12 +347,40 @@ fn one_at_a_time() -> Result<fs::File, String> {
     Ok(lock)
 }
 
+/// Plugins that our presets no longer use: what they showed is drawn by us now.
+const RETIRED: [&str; 1] = ["yahya637/process-monitor"];
+
+/// After an update: the widgets of a retired plugin leave the desktop, and the plugin stops, unless
+/// the shown layout still has them (an edited layouts.toml).
+pub fn retire() -> Result<(), String> {
+    let old = |w: &toml::Table| w.get("type").and_then(|t| t.as_str()).is_some_and(|t| RETIRED.iter().any(|r| t.strip_prefix(r).is_some_and(|x| x.starts_with(':'))));
+    let there = |text: &str| read_widgets(text).is_some_and(|(w, _)| w.iter().any(|w| old(&w.1)));
+    if !there(&fs::read_to_string(paths::noctalia_settings()).unwrap_or_default()) || !noctalia::available() {
+        return Ok(());
+    }
+    let doc = load()?;
+    if doc.layouts.iter().any(|l| l.plugins.iter().any(|p| RETIRED.contains(&p.as_str()))) {
+        return Ok(());
+    }
+    let _lock = one_at_a_time()?;
+    let (st, cur) = (screens::load(), current());
+    let shown: Vec<&Layout> = screens::list().iter().filter_map(|s| doc.find(&shown_on(&st, s, &cur))).collect();
+    with_plugins(&doc, &shown, || {
+        write_settings(|text| {
+            let (mut w, head) = read_widgets(text)?;
+            w.retain(|w| !old(&w.1));
+            Some(place_layouts(text, &[], Some(&(w, head))))
+        })
+        .map(|_| ())
+    })
+}
+
 /// Run `write` with the plugins of the layouts `shown` running: theirs are started first, the
 /// other on-demand ones stopped afterwards.
 fn with_plugins(doc: &Doc, shown: &[&Layout], write: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    let on_demand: BTreeSet<String> = doc.layouts.iter().flat_map(|x| x.plugins.clone()).collect();
+    let on_demand: BTreeSet<String> = doc.layouts.iter().flat_map(|x| x.plugins.clone()).chain(RETIRED.map(String::from)).collect();
     let want: BTreeSet<String> = shown.iter().flat_map(|l| l.plugins.clone()).collect();
-    let have = if on_demand.is_empty() { BTreeSet::new() } else { noctalia::enabled_plugins() };
+    let have = noctalia::enabled_plugins();
     let started: Vec<_> = want.difference(&have).filter(|p| noctalia::plugin("enable", p)).cloned().collect();
     if !started.is_empty() {
         for _ in 0..20 {
@@ -604,8 +640,13 @@ pub fn cli(args: &[String]) -> Result<(), String> {
             println!("{}", if cur.is_empty() { "(none)" } else { &cur });
             return Ok(());
         }
-        "next" => i.map(|i| (i + 1) % n).unwrap_or(0),
-        "prev" => i.map(|i| (i + n - 1) % n).unwrap_or(n - 1),
+        // (one's own page counts once there is something on it)
+        "next" | "prev" => {
+            let by = if args.first().is_some_and(|a| a == "prev") { n - 1 } else { 1 };
+            let empty = page::load().is_ok_and(|p| p.is_empty());
+            let start = i.unwrap_or(if by == 1 { n - 1 } else { 0 });
+            (1..=n).map(|k| (start + k * by) % n).find(|k| !(empty && ids[*k] == page::ID)).unwrap_or(start)
+        }
         "set" => {
             let want = args.get(1).ok_or("usage: layout set <id>")?;
             ids.iter().position(|x| x == want).ok_or(format!("unknown layout {want}"))?

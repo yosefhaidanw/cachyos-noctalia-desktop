@@ -77,7 +77,7 @@ SHORTCUTS = [
     ("noctalia-clipboard.desktop", "_launch", "Noctalia Clipboard", ["Meta+V"]),
     ("noctalia-session.desktop", "_launch", "Noctalia Power Menu", ["Meta+X"]),
     ("noctalia-wallpaper.desktop", "_launch", "Noctalia Wallpapers", []),   # replaced by Andalus Studio
-    ("noctalia-widgets-edit.desktop", "_launch", "Edit Desktop Widgets", ["Meta+Alt+E"]),
+    ("noctalia-widgets-edit.desktop", "_launch", "Edit Desktop Widgets", []),   # replaced by Andalus Studio
     # Andalus Studio (apps/andalus-desktop): wallpaper carousel, desktop layouts, taskbars.
     # Up to 0.3 it was "andalus-studio": free the old launchers' keys first.
     ("andalus-studio-wallpapers.desktop", "_launch", "Andalus Studio 0.3: Wallpapers", []),
@@ -85,6 +85,7 @@ SHORTCUTS = [
     ("andalus-desktop-wallpapers.desktop", "_launch", "Andalus Studio: Wallpapers", ["Meta+Alt+W"]),
     ("andalus-desktop-layouts.desktop", "_launch", "Andalus Studio: Layouts", ["Meta+Alt+L"]),
     ("andalus-desktop-bars.desktop", "_launch", "Andalus Studio: Taskbars", ["Meta+Alt+B"]),
+    ("andalus-desktop-widgets.desktop", "_launch", "Andalus Studio: Widgets", ["Meta+Alt+E"]),
 ]
 
 # The "Alt+F4 like Windows" tweak (data/tasks/alt-f4.sh) moves Alt+F4 to its own KWin script.

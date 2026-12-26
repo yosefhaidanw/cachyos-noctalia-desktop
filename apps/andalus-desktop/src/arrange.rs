@@ -1,0 +1,1501 @@
+//! The arranging screen ("Widgets"): the person's page as it looks on the desktop, and beside it
+//! the gallery of widgets. A widget is clicked or dragged onto the page, moved, resized, given its
+//! options; "Done" keeps the page (page.rs) and shows it (layouts.rs). The presets are never
+//! changed: "Start from a copy" puts one's widgets on the page.
+//!
+//! The page is drawn by the same code as the desktop's (widgets.rs), with the same readings.
+//! Everything is in one panel, which steps aside while something is dragged; choosing a widget
+//! turns the panel to its options, in the same place and size.
+use crate::i18n::{self, t};
+use crate::page::{self, Page};
+use crate::screens::{self, Scope, Screen};
+use crate::widgets::{self, Def, Frame, Group, Input, Item, Scene, DEFS};
+use crate::{app, desk, feed, layouts, noctalia, paths};
+use gtk::subclass::prelude::*;
+use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+const PANEL_W: i32 = 372;
+/// How near (pixels) an edge has to come to a line to be drawn to it.
+const SNAP: f64 = 9.0;
+/// Free room kept at the screen's edges, as a line to snap to (design units).
+const MARGIN: f64 = 40.0;
+const UNDO: usize = 100;
+
+pub const CSS: &str = r#"
+window.andalus-arrange { background-color: black; font-family: "Inter Display", "Inter", sans-serif; font-size: 15px; }
+.arrange-panel { background-color: alpha(@window_bg_color, 0.965); border-radius: 24px; border: 1px solid alpha(@window_fg_color, 0.12);
+                 box-shadow: 0 16px 44px alpha(black, 0.5); color: @window_fg_color; transition: opacity 160ms ease; }
+.arrange-panel.aside { opacity: 0.10; }
+.arrange-panel .head { padding: 16px 16px 10px 20px; }
+.arrange-panel .head label.title { font-size: 21px; font-weight: 750; }
+.arrange-panel .foot { padding: 12px 16px 16px 16px; border-top: 1px solid alpha(@window_fg_color, 0.09); }
+.arrange-panel button { background-image: none; background-color: alpha(@window_fg_color, 0.08); color: @window_fg_color; border: 1px solid transparent; box-shadow: none; text-shadow: none; }
+.arrange-panel button:hover { background-color: alpha(@window_fg_color, 0.14); }
+.arrange-panel button:disabled { opacity: 0.4; }
+.arrange-panel button.suggested-action { background-color: @accent_bg_color; color: @accent_fg_color; }
+.arrange-panel button.suggested-action:hover { background-color: alpha(@accent_bg_color, 0.85); }
+.arrange-panel button.destructive-action { background-color: #C6393F; color: white; }
+.arrange-panel menubutton.copy > button { min-height: 40px; border-radius: 13px; font-weight: 600; }
+.arrange-panel button.flat { background-color: transparent; }
+.arrange-panel button.flat:hover { background-color: alpha(@window_fg_color, 0.10); }
+.arrange-panel button.flat { min-height: 34px; min-width: 26px; padding: 0 5px; border-radius: 12px; }
+.arrange-panel .foot button {  min-height: 42px; border-radius: 14px; font-weight: 650; }
+.arrange-panel .group { font-size: 13px; font-weight: 650; color: alpha(@window_fg_color, 0.66); margin: 14px 4px 8px 4px; }
+.arrange-panel button.tile { background: alpha(@window_fg_color, 0.05); border: 1px solid alpha(@window_fg_color, 0.08); border-radius: 16px;
+                 padding: 0; box-shadow: none; font-weight: 550; }
+.arrange-panel button.tile:hover { background: alpha(@window_fg_color, 0.11); }
+.arrange-panel button.tile:focus-visible { outline: 2px solid @accent_color; outline-offset: 1px; }
+.arrange-panel button.tile label { font-size: 13px; margin: 0 6px 9px 6px; }
+.arrange-panel .option { font-size: 13px; font-weight: 650; color: alpha(@window_fg_color, 0.70); margin-top: 14px; margin-bottom: 6px; }
+.arrange-panel button.choice { min-height: 36px; padding: 0 12px; border-radius: 12px; background: alpha(@window_fg_color, 0.06); box-shadow: none; border: 1px solid transparent; font-weight: 550; }
+.arrange-panel button.choice:hover { background: alpha(@window_fg_color, 0.12); }
+.arrange-panel button.choice:checked { background: alpha(@accent_bg_color, 0.92); color: @accent_fg_color; }
+.arrange-panel button.colour { min-width: 30px; min-height: 30px; padding: 0; border-radius: 99px; border: 2px solid alpha(@window_fg_color, 0.20); box-shadow: none; }
+.arrange-panel button.colour:checked { border-color: @window_fg_color; box-shadow: 0 0 0 2px @window_bg_color inset; }
+.arrange-panel entry, .arrange-panel textview { border-radius: 12px; min-height: 38px; }
+.arrange-panel textview { padding: 10px; background: alpha(@window_fg_color, 0.07); }
+.arrange-panel textview text { background: none; color: @window_fg_color; caret-color: @window_fg_color; }
+.arrange-panel entry { background-color: alpha(@window_fg_color, 0.07); color: @window_fg_color; caret-color: @window_fg_color; border: 1px solid transparent; box-shadow: none; }
+.arrange-panel calendar { background-color: alpha(@window_fg_color, 0.05); color: @window_fg_color; border: none; border-radius: 14px; }
+.arrange-panel checkbutton { color: @window_fg_color; }
+.arrange-panel .note { font-size: 13px; color: alpha(@window_fg_color, 0.66); }
+popover.arrange-pop > contents { background-color: @window_bg_color; color: @window_fg_color; border: 1px solid alpha(@window_fg_color, 0.14); border-radius: 16px; padding: 8px; }
+popover.arrange-pop > arrow { background-color: @window_bg_color; }
+popover.arrange-pop button { background: none; color: @window_fg_color; border: none; box-shadow: none; min-height: 36px; border-radius: 10px; font-weight: 550; }
+popover.arrange-pop button:hover, popover.arrange-pop button:focus-visible { background-color: alpha(@window_fg_color, 0.10); }
+popover.arrange-pop .note { font-size: 13px; color: alpha(@window_fg_color, 0.66); margin: 6px 8px; }
+.arrange-empty-box { background-color: alpha(black, 0.46); border-radius: 22px; padding: 22px 34px; }
+.arrange-empty { color: white; font-size: 24px; font-weight: 650; text-shadow: 0 2px 12px alpha(black, 0.8); }
+.arrange-empty-sub { color: alpha(white, 0.84); font-size: 16px; text-shadow: 0 1px 8px alpha(black, 0.8); }
+"#;
+
+// ───────────────────────────── moving and fitting (no window needed)
+
+/// How far a box moves so that one of its lines meets one of `lines`, and the line it meets.
+/// `own`: the box's own lines (start, middle, end); all in the same units.
+pub fn snap(own: [f64; 3], lines: &[f64], near: f64) -> Option<(f64, f64)> {
+    let mut best: Option<(f64, f64)> = None;
+    for o in own {
+        for l in lines {
+            let d = l - o;
+            if d.abs() <= near && best.is_none_or(|b| d.abs() < b.0.abs() - 1e-9) {
+                best = Some((d, *l));
+            }
+        }
+    }
+    best
+}
+
+/// The lines things are put at: the screen's middle and margins, the other widgets' edges and
+/// middles (design units).
+fn lines(items: &[Item], but: &str) -> (Vec<f64>, Vec<f64>) {
+    let (mut x, mut y) = (vec![1280.0, MARGIN, 2560.0 - MARGIN], vec![720.0, MARGIN, 1440.0 - MARGIN]);
+    for i in items.iter().filter(|i| i.id != but) {
+        x.extend([i.cx - i.w / 2.0, i.cx, i.cx + i.w / 2.0]);
+        y.extend([i.cy - i.h / 2.0, i.cy, i.cy + i.h / 2.0]);
+    }
+    (x, y)
+}
+
+/// Its middle stays on the screen, so that it can always be reached.
+fn keep_in(i: &mut Item) {
+    i.cx = i.cx.clamp(0.0, 2560.0);
+    i.cy = i.cy.clamp(0.0, 1440.0);
+}
+
+/// The smallest size, and whether the shape is kept.
+fn limits(i: &Item) -> ((f64, f64), bool) {
+    match widgets::def(&i.kind) {
+        Some(d) => (d.min, !d.free()),
+        None => ((80.0, 40.0), false),
+    }
+}
+
+/// `from` with the corner (sx, sy ∈ {-1, 1}) moved by (dx, dy); the opposite corner stays.
+pub fn resized(from: &Item, (sx, sy): (f64, f64), (dx, dy): (f64, f64)) -> Item {
+    let ((mw, mh), keep) = limits(from);
+    let (mut w, mut h) = ((from.w + sx * dx).clamp(mw, 2560.0), (from.h + sy * dy).clamp(mh, 1440.0));
+    if keep {
+        let k = (w / from.w).max(h / from.h).max((mw / from.w).max(mh / from.h)).min((2560.0 / from.w).min(1440.0 / from.h));
+        (w, h) = (from.w * k, from.h * k);
+    }
+    let mut i = from.clone();
+    (i.cx, i.cy) = (from.cx + sx * (w - from.w) / 2.0, from.cy + sy * (h - from.h) / 2.0);
+    (i.w, i.h) = (w, h);
+    i
+}
+
+/// A free place for a box of this size: the middle, or the nearest place to it that covers
+/// nothing; the middle, a little aside, when the page is full.
+pub fn free_place(items: &[Item], w: f64, h: f64, avoid: Option<[f64; 4]>) -> (f64, f64) {
+    let gap = 20.0;
+    let clear = |cx: f64, cy: f64| {
+        let hit = |x: f64, y: f64, ow: f64, oh: f64| (cx - x).abs() < (w + ow) / 2.0 + gap && (cy - y).abs() < (h + oh) / 2.0 + gap;
+        !items.iter().any(|i| hit(i.cx, i.cy, i.w, i.h)) && avoid.is_none_or(|[x, y, aw, ah]| !hit(x + aw / 2.0, y + ah / 2.0, aw, ah))
+    };
+    let mut best: Option<(f64, (f64, f64))> = None;
+    let (x0, x1) = (MARGIN + w / 2.0, 2560.0 - MARGIN - w / 2.0);
+    let (y0, y1) = (MARGIN + h / 2.0, 1440.0 - MARGIN - h / 2.0);
+    let step = 20.0;
+    for a in -64..=64i32 {
+        for b in -36..=36i32 {
+            let (cx, cy) = (1280.0 + a as f64 * step, 720.0 + b as f64 * step);
+            let d = (cx - 1280.0).hypot(cy - 720.0);
+            if cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1 && best.is_none_or(|b| d < b.0) && clear(cx, cy) {
+                best = Some((d, (cx, cy)));
+            }
+        }
+    }
+    let n = items.len() as f64 % 8.0;
+    best.map_or((1280.0 + n * 24.0, 720.0 + n * 24.0), |b| b.1)
+}
+
+// ───────────────────────────── the page being arranged
+
+#[derive(Clone)]
+struct Drag {
+    from: Item,
+    corner: Option<(f64, f64)>,
+    /// it was chosen already: a click without moving goes on to what lies under it
+    again: bool,
+    moved: bool,
+}
+
+type Told = RefCell<Option<Rc<dyn Fn(Said)>>>;
+
+/// What the page tells the panel.
+#[derive(Clone, Copy, PartialEq)]
+enum Said {
+    Chosen,
+    Changed,
+    Dragging(bool),
+}
+
+#[derive(Default)]
+pub struct BoardImp {
+    items: RefCell<Vec<Item>>,
+    chosen: RefCell<Option<String>>,
+    drag: RefCell<Option<Drag>>,
+    guides: RefCell<(Option<f64>, Option<f64>)>,
+    scene: RefCell<Scene>,
+    data: RefCell<feed::Data>,
+    wall: RefCell<Option<gdk::Texture>>,
+    undo: RefCell<Vec<Vec<Item>>>,
+    redo: RefCell<Vec<Vec<Item>>>,
+    /// the option being changed: its steps (letters typed) are undone together
+    step: RefCell<String>,
+    told: Told,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for BoardImp {
+    const NAME: &'static str = "AndalusBoard";
+    type Type = Board;
+    type ParentType = gtk::Widget;
+}
+impl ObjectImpl for BoardImp {}
+impl WidgetImpl for BoardImp {
+    fn snapshot(&self, snap: &gtk::Snapshot) {
+        let o = self.obj();
+        let (w, h) = (o.width() as f64, o.height() as f64);
+        if w < 1.0 || h < 1.0 {
+            return;
+        }
+        let (data, now, wall) = (self.data.borrow(), desk::now(), self.wall.borrow());
+        let f = Frame { widget: o.upcast_ref(), data: &data, now: &now, unit: desk::unit(w, h), screen: [0.0, 0.0, w, h], wall: wall.as_ref() };
+        let accent = app::accent_from_theme();
+        let line = |r: [f64; 4], c: &gdk::RGBA| snap.append_color(c, &graphene::Rect::new(r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32));
+        for i in self.items.borrow().iter() {
+            draw_item(&mut self.scene.borrow_mut(), snap, &f, i, desk::place(i, w, h));
+        }
+        let (gx, gy) = *self.guides.borrow();
+        let fit = layouts::fit(w, h);
+        if let Some(x) = gx {
+            line([x * fit.sx - 0.5, 0.0, 1.5, h], &accent);
+        }
+        if let Some(y) = gy {
+            line([0.0, fit.oy + y * fit.sy - 0.5, w, 1.5], &accent);
+        }
+        if let Some(i) = o.chosen() {
+            let [x, y, bw, bh] = desk::place(&i, w, h);
+            let r = gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32 - 5.0, y as f32 - 5.0, bw as f32 + 10.0, bh as f32 + 10.0), 14.0);
+            snap.append_border(&r, &[4.0; 4], &[gdk::RGBA::new(0.0, 0.0, 0.0, 0.35); 4]);
+            snap.append_border(&r, &[2.0; 4], &[accent; 4]);
+            for (sx, sy) in CORNERS {
+                let (hx, hy) = handle([x, y, bw, bh], (sx, sy));
+                let dot = |q: f64, c: &gdk::RGBA| {
+                    let r = gsk::RoundedRect::from_rect(graphene::Rect::new((hx - q) as f32, (hy - q) as f32, 2.0 * q as f32, 2.0 * q as f32), q as f32);
+                    snap.push_rounded_clip(&r);
+                    snap.append_color(c, r.bounds());
+                    snap.pop();
+                };
+                dot(8.0, &gdk::RGBA::WHITE);
+                dot(5.5, &accent);
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Board(ObjectSubclass<BoardImp>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+const CORNERS: [(f64, f64); 4] = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
+
+fn handle([x, y, w, h]: [f64; 4], (sx, sy): (f64, f64)) -> (f64, f64) {
+    (x + w / 2.0 + sx * (w / 2.0 + 4.0), y + h / 2.0 + sy * (h / 2.0 + 4.0))
+}
+
+/// One widget; those that Noctalia draws show as their picture, or as a card with their name.
+fn draw_item(scene: &mut Scene, snap: &gtk::Snapshot, f: &Frame, i: &Item, r: [f64; 4]) {
+    if i.ours() {
+        scene.draw(snap, f, i, r);
+    } else {
+        scene.stand_in(snap, f, i, name_of(i), r);
+    }
+}
+
+fn name_of(i: &Item) -> &'static str {
+    match widgets::def(&i.kind) {
+        Some(d) => d.name(),
+        None => crate::others::name(&i.kind),
+    }
+}
+
+impl Board {
+    fn fresh() -> Board {
+        let b: Board = glib::Object::new();
+        b.set_direction(gtk::TextDirection::Ltr);
+        b.set_focusable(true);
+        b.set_hexpand(true);
+        b.set_vexpand(true);
+        let g = gtk::GestureDrag::new();
+        let w = b.downgrade();
+        g.connect_drag_begin(move |_, x, y| {
+            if let Some(b) = w.upgrade() {
+                b.grab_focus();
+                b.press(x, y);
+            }
+        });
+        let w = b.downgrade();
+        g.connect_drag_update(move |g, dx, dy| {
+            if let Some(b) = w.upgrade() {
+                b.drag_to(dx, dy, g.current_event_state().contains(gdk::ModifierType::ALT_MASK));
+            }
+        });
+        let w = b.downgrade();
+        g.connect_drag_end(move |g, _, _| {
+            if let (Some(b), Some((x, y))) = (w.upgrade(), g.start_point()) {
+                b.release(x, y);
+            }
+        });
+        b.add_controller(g);
+        let m = gtk::EventControllerMotion::new();
+        let w = b.downgrade();
+        m.connect_motion(move |_, x, y| {
+            let Some(b) = w.upgrade() else { return };
+            if b.imp().drag.borrow().is_some() {
+                return;
+            }
+            let c = match b.corner_at(x, y) {
+                Some((a, c)) if a == c => "nwse-resize",
+                Some(_) => "nesw-resize",
+                None if b.under(x, y).is_empty() => "default",
+                None => "grab",
+            };
+            b.set_cursor_from_name(Some(c));
+        });
+        b.add_controller(m);
+        b
+    }
+
+    fn say(&self, s: Said) {
+        let f = self.imp().told.borrow().clone();
+        if let Some(f) = f {
+            f(s);
+        }
+        self.queue_draw();
+    }
+
+    fn items(&self) -> Vec<Item> {
+        self.imp().items.borrow().clone()
+    }
+
+    fn chosen(&self) -> Option<Item> {
+        let id = self.imp().chosen.borrow().clone()?;
+        self.imp().items.borrow().iter().find(|i| i.id == id).cloned()
+    }
+
+    fn choose(&self, id: Option<String>) {
+        if self.imp().chosen.replace(id.clone()) != id {
+            self.imp().step.replace(String::new());
+            self.say(Said::Chosen);
+        }
+    }
+
+    /// The widgets under a point, the uppermost first.
+    fn under(&self, x: f64, y: f64) -> Vec<String> {
+        let (w, h) = (self.width() as f64, self.height() as f64);
+        let inside = |i: &&Item| {
+            let [ix, iy, iw, ih] = desk::place(i, w, h);
+            x >= ix && x < ix + iw && y >= iy && y < iy + ih
+        };
+        self.imp().items.borrow().iter().rev().filter(inside).map(|i| i.id.clone()).collect()
+    }
+
+    fn corner_at(&self, x: f64, y: f64) -> Option<(f64, f64)> {
+        let r = desk::place(&self.chosen()?, self.width() as f64, self.height() as f64);
+        CORNERS.into_iter().find(|c| {
+            let (hx, hy) = handle(r, *c);
+            (x - hx).hypot(y - hy) <= 15.0
+        })
+    }
+
+    fn press(&self, x: f64, y: f64) {
+        if let (Some(c), Some(i)) = (self.corner_at(x, y), self.chosen()) {
+            self.imp().drag.replace(Some(Drag { from: i, corner: Some(c), again: false, moved: false }));
+            return;
+        }
+        let under = self.under(x, y);
+        // (what is chosen is moved, also when another one lies over it)
+        let was = self.imp().chosen.borrow().clone().filter(|c| under.contains(c));
+        let again = was.is_some();
+        self.choose(was.or(under.first().cloned()));
+        if let Some(i) = self.chosen() {
+            self.imp().drag.replace(Some(Drag { from: i, corner: None, again, moved: false }));
+        }
+    }
+
+    fn drag_to(&self, dx: f64, dy: f64, freely: bool) {
+        let Some(mut d) = self.imp().drag.borrow().clone() else { return };
+        if !d.moved {
+            if dx.hypot(dy) < 4.0 {
+                return;
+            }
+            d.moved = true;
+            self.keep();
+            self.imp().drag.replace(Some(d.clone()));
+            self.say(Said::Dragging(true));
+        }
+        let f = layouts::fit(self.width() as f64, self.height() as f64);
+        let (dx, dy) = (dx / f.sx, dy / f.sy);
+        let (nx, ny) = (SNAP / f.sx, SNAP / f.sy);
+        let (lx, ly) = lines(&self.imp().items.borrow(), &d.from.id);
+        let mut guides = (None, None);
+        let new = match d.corner {
+            None => {
+                let mut i = d.from.clone();
+                (i.cx, i.cy) = (i.cx + dx, i.cy + dy);
+                if !freely {
+                    if let Some((by, l)) = snap([i.cx - i.w / 2.0, i.cx, i.cx + i.w / 2.0], &lx, nx) {
+                        (i.cx, guides.0) = (i.cx + by, Some(l));
+                    }
+                    if let Some((by, l)) = snap([i.cy - i.h / 2.0, i.cy, i.cy + i.h / 2.0], &ly, ny) {
+                        (i.cy, guides.1) = (i.cy + by, Some(l));
+                    }
+                }
+                keep_in(&mut i);
+                i
+            }
+            Some(c) => {
+                let (mut dx, mut dy) = (dx, dy);
+                // (one that keeps its shape is not drawn to lines: they would pull at each other)
+                if !freely && !limits(&d.from).1 {
+                    let (ex, ey) = (d.from.cx + c.0 * d.from.w / 2.0 + dx, d.from.cy + c.1 * d.from.h / 2.0 + dy);
+                    if let Some((by, l)) = snap([ex; 3], &lx, nx) {
+                        (dx, guides.0) = (dx + by, Some(l));
+                    }
+                    if let Some((by, l)) = snap([ey; 3], &ly, ny) {
+                        (dy, guides.1) = (dy + by, Some(l));
+                    }
+                }
+                resized(&d.from, c, (dx, dy))
+            }
+        };
+        self.imp().guides.replace(guides);
+        self.put(new);
+    }
+
+    fn release(&self, x: f64, y: f64) {
+        self.imp().guides.replace((None, None));
+        let Some(d) = self.imp().drag.take() else { return };
+        if d.moved {
+            self.say(Said::Dragging(false));
+            self.say(Said::Changed);
+        } else if d.again && d.corner.is_none() {
+            // a second click: the next one under it
+            let u = self.under(x, y);
+            if let Some(k) = u.iter().position(|i| *i == d.from.id) {
+                self.choose(u.get((k + 1) % u.len()).cloned());
+            }
+        }
+        self.queue_draw();
+    }
+
+    fn put(&self, i: Item) {
+        if let Some(o) = self.imp().items.borrow_mut().iter_mut().find(|o| o.id == i.id) {
+            *o = i;
+        }
+        self.queue_draw();
+    }
+
+    /// Remember the page as it is, before a change.
+    fn keep(&self) {
+        let mut u = self.imp().undo.borrow_mut();
+        u.push(self.imp().items.borrow().clone());
+        if u.len() > UNDO {
+            u.remove(0);
+        }
+        self.imp().redo.borrow_mut().clear();
+        self.imp().step.replace(String::new());
+    }
+
+    /// A change that can be undone.
+    fn change(&self, f: impl FnOnce(&mut Vec<Item>)) {
+        self.keep();
+        f(&mut self.imp().items.borrow_mut());
+        self.say(Said::Changed);
+    }
+
+    fn undo(&self, back: bool) {
+        let i = self.imp();
+        let (from, to) = if back { (&i.undo, &i.redo) } else { (&i.redo, &i.undo) };
+        let Some(was) = from.borrow_mut().pop() else { return };
+        to.borrow_mut().push(i.items.replace(was));
+        i.step.replace(String::new());
+        if self.chosen().is_none() {
+            i.chosen.replace(None);
+        }
+        self.say(Said::Chosen);
+        self.say(Said::Changed);
+    }
+
+    fn add(&self, mut i: Item, at: Option<(f64, f64)>, avoid: Option<[f64; 4]>) {
+        let there = self.items();
+        // (what moves with the sound is there once: that one is chosen)
+        if let Some(o) = there.iter().find(|o| i.live() && o.kind == i.kind) {
+            self.choose(Some(o.id.clone()));
+            return;
+        }
+        i.id = page::new_id(&there, &i.kind);
+        (i.cx, i.cy) = at.unwrap_or_else(|| free_place(&there, i.w, i.h, avoid));
+        let id = i.id.clone();
+        self.change(|l| l.push(i));
+        self.choose(Some(id));
+        // (the arrow keys move it at once)
+        self.grab_focus();
+    }
+
+    fn remove(&self) {
+        let Some(i) = self.chosen() else { return };
+        self.change(|l| l.retain(|o| o.id != i.id));
+        self.choose(None);
+    }
+
+    fn duplicate(&self) {
+        let Some(mut i) = self.chosen() else { return };
+        i.id = String::new();
+        let at = ((i.cx + 40.0).min(2560.0 - 20.0), (i.cy + 40.0).min(1440.0 - 20.0));
+        self.add(i, Some(at), None);
+    }
+
+    /// Above or under all the others.
+    fn raise(&self, up: bool) {
+        let Some(i) = self.chosen() else { return };
+        self.change(|l| {
+            l.retain(|o| o.id != i.id);
+            let at = if up { l.len() } else { 0 };
+            l.insert(at, i);
+        });
+    }
+
+    fn nudge(&self, dx: f64, dy: f64) {
+        let Some(mut i) = self.chosen() else { return };
+        // (a row of steps is undone at once)
+        let step = format!("move {}", i.id);
+        if *self.imp().step.borrow() != step {
+            self.keep();
+            self.imp().step.replace(step);
+        }
+        (i.cx, i.cy) = (i.cx + dx, i.cy + dy);
+        keep_in(&mut i);
+        self.put(i);
+        self.say(Said::Changed);
+    }
+
+    fn set(&self, key: &str, v: Option<String>) {
+        let Some(mut i) = self.chosen() else { return };
+        let old = i.settings.clone();
+        match v {
+            Some(v) => i.settings.insert(key.into(), v.into()),
+            None => i.settings.remove(key),
+        };
+        if i.settings == old {
+            return;
+        }
+        let step = format!("{} {key}", i.id);
+        if *self.imp().step.borrow() != step {
+            self.keep();
+            self.imp().step.replace(step);
+        }
+        self.put(i);
+        self.say(Said::Changed);
+    }
+
+    fn next(&self, back: bool) {
+        let l = self.items();
+        if l.is_empty() {
+            return;
+        }
+        let at = self.chosen().and_then(|c| l.iter().position(|i| i.id == c.id));
+        let k = match at {
+            Some(k) if back => (k + l.len() - 1) % l.len(),
+            Some(k) => (k + 1) % l.len(),
+            None => 0,
+        };
+        self.choose(Some(l[k].id.clone()));
+    }
+
+    /// The page without its wallpaper, for its card in the Layouts tab.
+    fn picture(&self, out: &std::path::Path) -> Option<()> {
+        let (w, h) = (960.0, 540.0);
+        let s = gtk::Snapshot::new();
+        let (data, now) = (self.imp().data.borrow(), desk::now());
+        let f = Frame { widget: self.upcast_ref(), data: &data, now: &now, unit: desk::unit(w, h), screen: [0.0, 0.0, w, h], wall: None };
+        // (a corner that is hardly there: the picture has its full size also when little is on it)
+        s.append_color(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.004), &graphene::Rect::new(0.0, 0.0, w as f32, h as f32));
+        for i in self.imp().items.borrow().iter() {
+            draw_item(&mut Scene::default(), &s, &f, i, desk::place(i, w, h));
+        }
+        let t = self.native()?.renderer()?.render_texture(s.to_node()?, Some(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
+        std::fs::create_dir_all(out.parent()?).ok()?;
+        t.save_to_png(out).ok()
+    }
+}
+
+// ───────────────────────────── the gallery's small pictures
+
+#[derive(Default)]
+pub struct TileImp {
+    item: RefCell<Option<Item>>,
+    scene: RefCell<Scene>,
+    data: RefCell<Option<Rc<feed::Data>>>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for TileImp {
+    const NAME: &'static str = "AndalusTile";
+    type Type = Tile;
+    type ParentType = gtk::Widget;
+}
+impl ObjectImpl for TileImp {}
+impl WidgetImpl for TileImp {
+    fn snapshot(&self, snap: &gtk::Snapshot) {
+        let o = self.obj();
+        let (w, h) = (o.width() as f64, o.height() as f64);
+        let (item, data) = (self.item.borrow(), self.data.borrow());
+        let (Some(i), Some(data)) = (item.as_ref(), data.as_ref()) else { return };
+        let pad = 10.0;
+        let k = ((w - 2.0 * pad) / i.w).min((h - 2.0 * pad) / i.h);
+        let (bw, bh) = (i.w * k, i.h * k);
+        let now = desk::now();
+        // (drawn at its real size and made small as a whole: letters keep their places)
+        let r = [0.0, 0.0, i.w, i.h];
+        let f = Frame { widget: o.upcast_ref(), data, now: &now, unit: 1.0, screen: r, wall: None };
+        snap.save();
+        snap.translate(&widgets::point((w - bw) / 2.0, (h - bh) / 2.0));
+        snap.scale(k as f32, k as f32);
+        draw_item(&mut self.scene.borrow_mut(), snap, &f, i, r);
+        snap.restore();
+    }
+}
+
+glib::wrapper! {
+    pub struct Tile(ObjectSubclass<TileImp>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+// ───────────────────────────── the window
+
+struct Arrange {
+    win: gtk::Window,
+    board: Board,
+    panel: gtk::Box,
+    stack: gtk::Stack,
+    options: gtk::Box,
+    options_for: RefCell<String>,
+    title: gtk::Label,
+    undo: gtk::Button,
+    redo: gtk::Button,
+    foot: gtk::Stack,
+    empty: gtk::Box,
+    page: RefCell<Page>,
+    saved: RefCell<Page>,
+    /// the screen it is on, when there are several
+    screen: Option<Screen>,
+    own: gtk::CheckButton,
+    quiet: Cell<bool>,
+    /// something is being pulled out of the gallery, which has to stay until it is let go
+    pulling: Cell<bool>,
+    left: Cell<bool>,
+    layer: bool,
+}
+
+thread_local!(static OPEN: RefCell<Option<Rc<Arrange>>> = const { RefCell::new(None) });
+
+pub fn is_open() -> bool {
+    OPEN.with(|o| o.borrow().is_some())
+}
+
+type State = (Page, Page);
+
+/// Open it on the screen `on` (its connector), or the one in use; asked again, it asks to close.
+pub fn toggle(app: &gtk::Application, on: Option<String>) {
+    match OPEN.with(|o| o.borrow().clone()) {
+        Some(a) => a.leave(),
+        None => {
+            let a = Arrange::new(app, on, true, None);
+            a.win.present();
+            OPEN.with(|o| o.borrow_mut().replace(a));
+        }
+    }
+}
+
+fn button(icon: &str, tip: &str) -> gtk::Button {
+    let b = gtk::Button::from_icon_name(icon);
+    b.add_css_class("flat");
+    b.set_tooltip_text(Some(tip));
+    b.update_property(&[gtk::accessible::Property::Label(tip)]);
+    b.set_valign(gtk::Align::Center);
+    b
+}
+
+fn label(text: &str, class: &str) -> gtk::Label {
+    let l = gtk::Label::new(Some(text));
+    l.add_css_class(class);
+    l.set_xalign(0.0);
+    l.set_wrap(true);
+    l
+}
+
+impl Arrange {
+    fn new(app: &gtk::Application, on: Option<String>, layer: bool, state: Option<State>) -> Rc<Arrange> {
+        let p = gtk::CssProvider::new();
+        p.load_from_string(CSS);
+        if let Some(d) = gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        }
+        let list = screens::list();
+        let here = on.as_ref().and_then(|c| list.iter().find(|s| s.connector == *c)).or(screens::main_of(&list)).cloned();
+        let win = gtk::Window::new();
+        win.set_application(Some(app));
+        win.add_css_class("andalus-arrange");
+        win.set_title(Some(t("Widgets", "الودجتس")));
+        win.set_direction(i18n::direction());
+        if layer {
+            win.init_layer_shell();
+            if let Some(m) = here.as_ref().and_then(|s| screens::monitor(&s.connector)) {
+                win.set_monitor(Some(&m));
+            }
+            win.set_layer(Layer::Overlay);
+            win.set_namespace(Some("andalus-arrange"));
+            for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+                win.set_anchor(e, true);
+            }
+            win.set_exclusive_zone(-1);
+            win.set_keyboard_mode(KeyboardMode::Exclusive);
+        }
+        let over = gtk::Overlay::new();
+        let wall = gtk::Picture::new();
+        wall.set_content_fit(gtk::ContentFit::Cover);
+        wall.set_can_shrink(true);
+        over.set_child(Some(&wall));
+        let board = Board::fresh();
+        over.add_overlay(&board);
+        // an empty page says what to do
+        let empty = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        empty.set_halign(gtk::Align::Center);
+        empty.set_valign(gtk::Align::Center);
+        empty.set_can_target(false);
+        empty.add_css_class("arrange-empty-box");
+        for (text, class) in [
+            (t("Your page is empty", "صفحتك فارغة"), "arrange-empty"),
+            (t("Choose a widget from the list, or drag it to where you want it", "اختر ودجت من القائمة، أو اسحبه إلى المكان الذي تريده"), "arrange-empty-sub"),
+        ] {
+            let l = gtk::Label::new(Some(text));
+            l.add_css_class(class);
+            empty.append(&l);
+        }
+        over.add_overlay(&empty);
+
+        // ── the panel
+        let panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        panel.add_css_class("arrange-panel");
+        panel.set_width_request(PANEL_W);
+        panel.set_halign(gtk::Align::Start);
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        head.add_css_class("head");
+        let title = gtk::Label::new(None);
+        title.add_css_class("title");
+        title.set_xalign(0.0);
+        title.set_hexpand(true);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let back = button("go-previous-symbolic", t("All widgets  (Esc)", "كل الودجتس  (Esc)"));
+        let undo = button("edit-undo-symbolic", t("Undo  (Ctrl+Z)", "تراجع  (Ctrl+Z)"));
+        let redo = button("edit-redo-symbolic", t("Redo  (Ctrl+Shift+Z)", "إعادة  (Ctrl+Shift+Z)"));
+        let side = button("object-flip-horizontal-symbolic", t("Panel to the other side", "انقل اللوحة إلى الجهة الأخرى"));
+        head.append(&back);
+        head.append(&title);
+        for b in [&undo, &redo, &side] {
+            head.append(b);
+        }
+        panel.append(&head);
+        let stack = gtk::Stack::new();
+        stack.set_transition_type(gtk::StackTransitionType::Crossfade);
+        stack.set_transition_duration(140);
+        stack.set_vexpand(true);
+        let scroll = |child: &gtk::Box| {
+            child.set_margin_start(16);
+            child.set_margin_end(16);
+            child.set_margin_bottom(16);
+            let s = gtk::ScrolledWindow::new();
+            s.set_hscrollbar_policy(gtk::PolicyType::Never);
+            s.set_child(Some(child));
+            s
+        };
+        let gallery = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let options = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        stack.add_named(&scroll(&gallery), Some("gallery"));
+        stack.add_named(&scroll(&options), Some("options"));
+        panel.append(&stack);
+
+        // ── cancel and done; or the question about what is not saved
+        let foot = gtk::Stack::new();
+        foot.add_css_class("foot");
+        foot.set_transition_type(gtk::StackTransitionType::Crossfade);
+        foot.set_vhomogeneous(false);
+        let two = |a: &gtk::Button, b: &gtk::Button| {
+            let r = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            r.set_homogeneous(true);
+            r.set_valign(gtk::Align::End);
+            r.append(a);
+            r.append(b);
+            r
+        };
+        let cancel = gtk::Button::with_label(t("Cancel", "إلغاء"));
+        let done = gtk::Button::with_label(t("Done", "تم"));
+        done.add_css_class("suggested-action");
+        done.set_tooltip_text(Some(t("Keep the page and show it  (Ctrl+Enter)", "احفظ الصفحة واعرضها  (Ctrl+Enter)")));
+        foot.add_named(&two(&cancel, &done), Some("done"));
+        let ask = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        ask.append(&label(t("Leave without keeping your changes?", "هل تخرج بلا حفظ تغييراتك؟"), "asked"));
+        let (stay, go) = (gtk::Button::with_label(t("Go on arranging", "متابعة الترتيب")), gtk::Button::with_label(t("Discard", "تجاهلها")));
+        go.add_css_class("destructive-action");
+        ask.append(&two(&stay, &go));
+        foot.add_named(&ask, Some("ask"));
+        panel.append(&foot);
+        over.add_overlay(&panel);
+        // (one width, whatever is in it)
+        let pn = panel.downgrade();
+        over.connect_get_child_position(move |o, w| {
+            let p = pn.upgrade().filter(|p| p.upcast_ref::<gtk::Widget>() == w)?;
+            let left = (p.halign() == gtk::Align::Start) == (i18n::direction() != gtk::TextDirection::Rtl);
+            let (pw, m) = (PANEL_W.max(p.measure(gtk::Orientation::Horizontal, -1).0), 28);
+            Some(gdk::Rectangle::new(if left { m } else { o.width() - pw - m }, m, pw, (o.height() - 2 * m).max(1)))
+        });
+        win.set_child(Some(&over));
+
+        let ((page, saved), broken) = match (state, page::load()) {
+            (Some(s), _) => (s, None),
+            (None, Ok(p)) => ((p.clone(), p), None),
+            (None, Err(e)) => (Default::default(), Some(e)),
+        };
+        let several = list.len() > 1;
+        let own = gtk::CheckButton::with_label(t("A page of its own for this screen", "صفحة خاصة بهذه الشاشة"));
+        let a = Rc::new(Arrange {
+            win,
+            board,
+            panel,
+            stack,
+            options,
+            options_for: RefCell::default(),
+            title,
+            undo,
+            redo,
+            foot,
+            empty,
+            saved: RefCell::new(saved),
+            page: RefCell::new(page),
+            screen: here.clone().filter(|_| several),
+            own,
+            quiet: Cell::new(false),
+            pulling: Cell::new(false),
+            left: Cell::new(false),
+            layer,
+        });
+        let items = here.as_ref().map(|s| a.page.borrow().of(s).clone()).unwrap_or_else(|| a.page.borrow().all.clone());
+        a.board.imp().items.replace(items);
+        a.fill_gallery(&gallery, broken);
+        a.told(Said::Chosen);
+        // (the empty page's words too; the pictures of widgets stay left to right)
+        for w in [a.panel.upcast_ref::<gtk::Widget>(), a.empty.upcast_ref()] {
+            crate::panels::set_direction_deep(w);
+        }
+
+        let on_click = |b: &gtk::Button, f: fn(&Rc<Arrange>)| {
+            let w = Rc::downgrade(&a);
+            b.connect_clicked(move |_| {
+                if let Some(a) = w.upgrade() {
+                    f(&a);
+                }
+            });
+        };
+        on_click(&a.undo, |a| a.board.undo(true));
+        on_click(&a.redo, |a| a.board.undo(false));
+        on_click(&back, |a| a.board.choose(None));
+        on_click(&side, |a| a.panel.set_halign(if a.panel.halign() == gtk::Align::Start { gtk::Align::End } else { gtk::Align::Start }));
+        on_click(&cancel, |a| a.leave());
+        on_click(&done, |a| a.done());
+        on_click(&stay, |a| a.foot.set_visible_child_name("done"));
+        on_click(&go, |a| a.close());
+        a.stack.bind_property("visible-child-name", &back, "visible").transform_to(|_, n: Option<String>| Some(n.as_deref() == Some("options"))).sync_create().build();
+        let w = Rc::downgrade(&a);
+        a.board.imp().told.replace(Some(Rc::new(move |s| {
+            if let Some(a) = w.upgrade() {
+                a.told(s);
+            }
+        })));
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let w = Rc::downgrade(&a);
+        keys.connect_key_pressed(move |c, key, code, mods| w.upgrade().map_or(glib::Propagation::Proceed, |a| a.key(app::latin_key(c, key, code, mods), mods)));
+        a.win.add_controller(keys);
+        // its screen went, or the compositor closed it
+        let w = Rc::downgrade(&a);
+        a.win.connect_close_request(move |_| {
+            if let Some(a) = w.upgrade() {
+                a.close();
+            }
+            glib::Propagation::Proceed
+        });
+        a.see_wall(here, &wall);
+        a.read();
+        a
+    }
+
+    /// The wallpaper as it is on this screen, and its blurred copy for the glass.
+    fn see_wall(self: &Rc<Self>, s: Option<Screen>, pic: &gtk::Picture) {
+        let (w, pic) = (Rc::downgrade(self), pic.clone());
+        glib::spawn_future_local(async move {
+            let got = gio::spawn_blocking(move || {
+                let demo = std::env::var_os("ANDALUS_ARRANGE_WALL").map(PathBuf::from);
+                let path = demo.or_else(|| s.and_then(|s| noctalia::wallpapers(&screens::list()).remove(&s.connector)).or_else(noctalia::current_wallpaper).map(PathBuf::from))?;
+                Some((gdk::Texture::from_filename(&path).ok(), crate::stage::blurred(&path)))
+            });
+            let Ok(Some((full, soft))) = got.await else { return };
+            pic.set_paintable(full.as_ref());
+            if let Some(a) = w.upgrade() {
+                a.board.imp().wall.replace(soft.map(desk::texture));
+                a.board.queue_draw();
+            }
+        });
+    }
+
+    /// Readings for the page while it is arranged: all of them, so that a widget is alive as soon
+    /// as it is put down.
+    fn read(self: &Rc<Self>) {
+        let demo = std::env::var_os("ANDALUS_VISUAL_DEMO").is_some();
+        if demo {
+            self.board.imp().data.replace(feed::demo());
+            return;
+        }
+        feed::start();
+        desk::hold(true);
+        feed::want([feed::Need::Stats, feed::Need::Gpu, feed::Need::Apps, feed::Need::Disks, feed::Need::Net, feed::Need::Sound, feed::Need::Music].into());
+        self.board.imp().data.replace(feed::data());
+        let w = Rc::downgrade(self);
+        glib::timeout_add_local(Duration::from_millis(500), move || {
+            let Some(a) = w.upgrade().filter(|a| !a.left.get()) else { return glib::ControlFlow::Break };
+            if a.board.imp().data.borrow().n != feed::count() {
+                a.board.imp().data.replace(feed::data());
+                a.board.queue_draw();
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+
+    fn told(self: &Rc<Self>, s: Said) {
+        match s {
+            Said::Dragging(on) => {
+                // the panel steps aside, and nothing under the pointer goes to it
+                if on {
+                    self.panel.add_css_class("aside");
+                } else {
+                    self.panel.remove_css_class("aside");
+                }
+                self.panel.set_can_target(!on);
+                return;
+            }
+            Said::Chosen if self.pulling.get() => {}
+            Said::Chosen => {
+                let c = self.board.chosen();
+                self.title.set_text(c.as_ref().map_or(t("Widgets", "الودجتس"), name_of));
+                if let Some(i) = &c {
+                    self.fill_options(i);
+                }
+                self.stack.set_visible_child_name(if c.is_some() { "options" } else { "gallery" });
+            }
+            Said::Changed => {
+                self.foot.set_visible_child_name("done");
+            }
+        }
+        self.undo.set_sensitive(!self.board.imp().undo.borrow().is_empty());
+        self.redo.set_sensitive(!self.board.imp().redo.borrow().is_empty());
+        self.empty.set_visible(self.board.imp().items.borrow().is_empty());
+    }
+
+    // ── the gallery
+
+    fn fill_gallery(self: &Rc<Self>, g: &gtk::Box, broken: Option<String>) {
+        if let Some(e) = broken {
+            eprintln!("andalus-desktop: my page: {e}");
+            g.append(&label(t("Your saved page could not be read. It is kept aside when you press Done.", "تعذرت قراءة صفحتك المحفوظة. ستُحفظ جانبًا عند الضغط على «تم»."), "note"));
+        }
+        if self.screen.is_some() {
+            self.own.set_active(self.screen.as_ref().is_some_and(|s| self.page.borrow().own.contains_key(&s.id)));
+            let w = Rc::downgrade(self);
+            self.own.connect_toggled(move |b| {
+                if let Some(a) = w.upgrade().filter(|a| !a.quiet.get()) {
+                    a.own_page(b.is_active());
+                }
+            });
+            // another screen: the arranging goes on there, with what was done so far
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            row.set_margin_bottom(6);
+            for (n, s) in screens::list().into_iter().enumerate() {
+                let b = gtk::ToggleButton::with_label(&t("Screen {}", "الشاشة {}").replace("{}", &(n + 1).to_string()));
+                b.add_css_class("choice");
+                b.set_tooltip_text(Some(&s.connector));
+                let here = self.screen.as_ref().is_some_and(|x| x.id == s.id);
+                b.set_active(here);
+                let w = Rc::downgrade(self);
+                b.connect_clicked(move |b| {
+                    b.set_active(here);
+                    if let Some(a) = w.upgrade().filter(|_| !here) {
+                        a.go_to(s.connector.clone());
+                    }
+                });
+                row.append(&b);
+            }
+            g.append(&row);
+            self.own.set_margin_top(4);
+            self.own.set_margin_bottom(4);
+            g.append(&self.own);
+        }
+        // a copy of a preset to start from
+        let copy = gtk::MenuButton::new();
+        copy.set_label(t("Start from a copy of a layout", "ابدأ من نسخة من تخطيط جاهز"));
+        copy.set_direction(gtk::ArrowType::Down);
+        copy.add_css_class("copy");
+        let pop = gtk::Popover::new();
+        pop.add_css_class("arrange-pop");
+        let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        for l in layouts::load().map(|d| d.layouts).unwrap_or_default().into_iter().filter(|l| l.id != page::ID && l.id != "clean") {
+            let b = gtk::Button::with_label(&l.name);
+            b.add_css_class("flat");
+            let (w, p) = (Rc::downgrade(self), pop.downgrade());
+            b.connect_clicked(move |_| {
+                if let Some(p) = p.upgrade() {
+                    p.popdown();
+                }
+                if let Some(a) = w.upgrade() {
+                    let copy = crate::others::copy_of(&l);
+                    a.board.choose(None);
+                    a.board.change(|i| *i = copy);
+                }
+            });
+            names.append(&b);
+        }
+        let n = label(t("It takes the place of what is on your page now (Ctrl+Z brings it back).", "تحل محل ما على صفحتك الآن (Ctrl+Z يعيده)."), "note");
+        n.set_max_width_chars(34);
+        names.append(&n);
+        pop.set_child(Some(&names));
+        copy.set_popover(Some(&pop));
+        g.append(&copy);
+
+        let presets = layouts::load().map(|d| d.layouts).unwrap_or_default();
+        let demo = Rc::new(feed::demo());
+        for group in Group::ALL {
+            g.append(&label(group.name(), "group"));
+            let grid = gtk::Grid::new();
+            grid.set_row_spacing(10);
+            grid.set_column_spacing(10);
+            grid.set_column_homogeneous(true);
+            let ours = DEFS.iter().filter(|d| d.group == group).map(|d| d.item(String::new(), 0.0, 0.0));
+            let others = crate::others::gallery(group, &presets);
+            for (n, i) in ours.chain(others).enumerate() {
+                grid.attach(&self.tile(i, &demo), n as i32 % 2, n as i32 / 2, 1, 1);
+            }
+            g.append(&grid);
+        }
+    }
+
+    fn tile(self: &Rc<Self>, i: Item, demo: &Rc<feed::Data>) -> gtk::Button {
+        let pic: Tile = glib::Object::new();
+        pic.add_css_class("ltr");
+        pic.set_direction(gtk::TextDirection::Ltr);
+        pic.set_size_request(-1, 104);
+        pic.imp().item.replace(Some(i.clone()));
+        pic.imp().data.replace(Some(demo.clone()));
+        let name = name_of(&i);
+        let l = gtk::Label::new(Some(name));
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        b.append(&pic);
+        b.append(&l);
+        let tile = gtk::Button::new();
+        tile.add_css_class("tile");
+        tile.set_child(Some(&b));
+        tile.set_tooltip_text(Some(name));
+        tile.update_property(&[gtk::accessible::Property::Label(name)]);
+        // a click puts it on a free place …
+        let (w, it) = (Rc::downgrade(self), i.clone());
+        tile.connect_clicked(move |_| {
+            if let Some(a) = w.upgrade() {
+                let avoid = a.panel_box();
+                a.board.add(it.clone(), None, avoid);
+            }
+        });
+        // … a drag puts it where it is let go
+        let g = gtk::GestureDrag::new();
+        g.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let start: Rc<Cell<Option<(f64, f64)>>> = Rc::default();
+        let (w, st, tl) = (Rc::downgrade(self), start.clone(), tile.downgrade());
+        g.connect_drag_update(move |g, dx, dy| {
+            let (Some(a), Some(tile), Some((sx, sy))) = (w.upgrade(), tl.upgrade(), g.start_point()) else { return };
+            if st.get().is_none() {
+                if dx.hypot(dy) < 10.0 {
+                    return;
+                }
+                g.set_state(gtk::EventSequenceState::Claimed);
+                a.pulling.set(true);
+                let Some(p) = tile.compute_point(&a.board, &graphene::Point::new((sx + dx) as f32, (sy + dy) as f32)) else { return };
+                let f = layouts::fit(a.board.width() as f64, a.board.height() as f64);
+                a.board.add(i.clone(), Some((p.x() as f64 / f.sx, (p.y() as f64 - f.oy) / f.sy)), None);
+                let Some(from) = a.board.chosen() else { return };
+                a.board.imp().drag.replace(Some(Drag { from, corner: None, again: false, moved: true }));
+                a.told(Said::Dragging(true));
+                st.set(Some((dx, dy)));
+            }
+            if let Some((ox, oy)) = st.get() {
+                a.board.drag_to(dx - ox, dy - oy, g.current_event_state().contains(gdk::ModifierType::ALT_MASK));
+            }
+        });
+        let w = Rc::downgrade(self);
+        g.connect_drag_end(move |_, _, _| {
+            if let Some(a) = w.upgrade().filter(|_| start.take().is_some()) {
+                a.board.release(-1.0, -1.0);
+                a.pulling.set(false);
+                a.told(Said::Chosen);
+                a.board.grab_focus();
+            }
+        });
+        tile.add_controller(g);
+        tile
+    }
+
+    /// The panel's place on the page (design units): new widgets are not put under it.
+    fn panel_box(&self) -> Option<[f64; 4]> {
+        let r = self.panel.compute_bounds(&self.board)?;
+        let f = layouts::fit(self.board.width() as f64, self.board.height() as f64);
+        Some([r.x() as f64 / f.sx, (r.y() as f64 - f.oy) / f.sy, r.width() as f64 / f.sx, r.height() as f64 / f.sy])
+    }
+
+    // ── a widget's options
+
+    fn fill_options(self: &Rc<Self>, i: &Item) {
+        // (the same widget: an undone choice shows in its options too)
+        while let Some(c) = self.options.first_child() {
+            self.options.remove(&c);
+        }
+        self.options_for.replace(i.id.clone());
+        let o = &self.options;
+        if let Some(d) = widgets::def(&i.kind) {
+            for opt in d.opts {
+                o.append(&label(t(opt.en, opt.ar), "option"));
+                o.append(&self.control(i, d, opt));
+            }
+        } else {
+            o.append(&label(t("Noctalia draws this one on the desktop; here you see its picture.", "يرسم Noctalia هذا الودجت على سطح المكتب، وتظهر هنا صورته."), "note"));
+            if i.kind == "weather" {
+                o.append(&label(t("The place is set in Noctalia's settings, under Weather.", "المكان يُضبط في إعدادات Noctalia، في قسم الطقس."), "note"));
+            }
+        }
+        o.append(&label(t("This widget", "هذا الودجت"), "option"));
+        let row = gtk::FlowBox::new();
+        row.set_selection_mode(gtk::SelectionMode::None);
+        row.set_max_children_per_line(2);
+        row.set_min_children_per_line(2);
+        row.set_homogeneous(true);
+        row.set_row_spacing(6);
+        row.set_column_spacing(6);
+        for (text, tip, f) in [
+            (t("Duplicate", "نسخة أخرى"), "Ctrl+D", (|b: &Board| b.duplicate()) as fn(&Board)),
+            (t("Remove", "إزالة"), "Delete", |b| b.remove()),
+            (t("To the front", "إلى الأمام"), "Page Up", |b| b.raise(true)),
+            (t("To the back", "إلى الخلف"), "Page Down", |b| b.raise(false)),
+        ] {
+            let b = gtk::Button::with_label(text);
+            b.add_css_class("choice");
+            b.set_tooltip_text(Some(tip));
+            let w = self.board.downgrade();
+            b.connect_clicked(move |_| {
+                if let Some(b) = w.upgrade() {
+                    f(&b);
+                }
+            });
+            row.insert(&b, -1);
+        }
+        o.append(&row);
+        let hint = label(t("Arrow keys move it, Shift makes the steps larger. Hold Alt to place it freely.", "الأسهم تحركه، ومع Shift تكون الخطوة أكبر. اضغط Alt لوضعه بحرية بلا محاذاة."), "note");
+        hint.set_margin_top(14);
+        o.append(&hint);
+        crate::panels::set_direction_deep(o.upcast_ref());
+    }
+
+    fn control(self: &Rc<Self>, i: &Item, d: &'static Def, opt: &'static widgets::Opt) -> gtk::Widget {
+        let key = opt.key;
+        let w = self.board.downgrade();
+        let set = move |v: Option<String>| {
+            if let Some(b) = w.upgrade() {
+                b.set(key, v);
+            }
+        };
+        match &opt.input {
+            Input::Pick(of) => {
+                let row = gtk::FlowBox::new();
+                row.set_selection_mode(gtk::SelectionMode::None);
+                row.set_row_spacing(6);
+                row.set_column_spacing(6);
+                row.set_max_children_per_line(if key == "color" { 5 } else { 4 });
+                let now = i.get(key).to_string();
+                let mut first: Option<gtk::ToggleButton> = None;
+                for (n, (v, en, ar)) in of.iter().enumerate() {
+                    let b = if key == "color" {
+                        let b = gtk::ToggleButton::new();
+                        b.add_css_class("colour");
+                        let hex = match *v {
+                            "white" => "#F7F7FA".to_string(),
+                            "accent" => app::accent_from_theme().to_str().to_string(),
+                            h => h.to_string(),
+                        };
+                        let p = gtk::CssProvider::new();
+                        p.load_from_string(&format!("button.colour, button.colour:hover {{ background: {hex}; }}"));
+                        #[allow(deprecated)]
+                        b.style_context().add_provider(&p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+                        b.set_halign(gtk::Align::Start);
+                        b
+                    } else {
+                        let b = gtk::ToggleButton::with_label(t(en, ar));
+                        b.add_css_class("choice");
+                        b
+                    };
+                    b.set_tooltip_text(Some(t(en, ar)));
+                    b.update_property(&[gtk::accessible::Property::Label(t(en, ar))]);
+                    b.set_active(*v == now);
+                    match &first {
+                        Some(f) => b.set_group(Some(f)),
+                        None => first = Some(b.clone()),
+                    }
+                    let set = set.clone();
+                    b.connect_toggled(move |b| {
+                        if b.is_active() {
+                            // the first is the default: nothing to keep
+                            set((n > 0).then(|| v.to_string()));
+                        }
+                    });
+                    row.insert(&b, -1);
+                }
+                row.upcast()
+            }
+            Input::Text(_, _, false) => {
+                let e = gtk::Entry::new();
+                e.set_text(i.get(key));
+                e.set_max_length(80);
+                e.connect_changed(move |e| set(Some(e.text().to_string())));
+                e.upcast()
+            }
+            Input::Text(_, _, true) => {
+                let v = gtk::TextView::new();
+                v.set_wrap_mode(gtk::WrapMode::WordChar);
+                v.set_size_request(-1, 110);
+                v.set_accepts_tab(false);
+                v.buffer().set_text(i.get(key));
+                v.buffer().connect_changed(move |b| {
+                    let (a, z) = b.bounds();
+                    set(Some(b.text(&a, &z, false).chars().take(4000).collect()));
+                });
+                v.upcast()
+            }
+            Input::Date => {
+                let c = gtk::Calendar::new();
+                if let Some(d) = widgets::parse_day(i.get(key)).and_then(|d| glib::DateTime::from_local(d.year() as i32, glib::translate::IntoGlib::into_glib(d.month()), d.day() as i32, 0, 0, 0.0).ok()) {
+                    c.set_date(Some(&d));
+                }
+                c.connect_day_selected(move |c| set(c.date().format("%Y-%m-%d").ok().map(|s| s.to_string())));
+                c.upcast()
+            }
+            Input::Picture => {
+                let b = gtk::Button::with_label(t("Choose a picture…", "اختر صورة…"));
+                b.add_css_class("choice");
+                let w = Rc::downgrade(self);
+                b.connect_clicked(move |_| {
+                    if let Some(a) = w.upgrade() {
+                        a.pick_picture(key);
+                    }
+                });
+                let _ = d;
+                b.upcast()
+            }
+        }
+    }
+
+    /// The file chooser is a window of its own: the arranging screen, which lies above all
+    /// windows, makes room for it and comes back.
+    fn pick_picture(self: &Rc<Self>, key: &'static str) {
+        let f = gtk::FileDialog::new();
+        f.set_title(t("Choose a picture", "اختر صورة"));
+        let filter = gtk::FileFilter::new();
+        filter.add_mime_type("image/*");
+        let l = gio::ListStore::new::<gtk::FileFilter>();
+        l.append(&filter);
+        f.set_filters(Some(&l));
+        if let Some(d) = glib::user_special_dir(glib::UserDirectory::Pictures) {
+            f.set_initial_folder(Some(&gio::File::for_path(d)));
+        }
+        self.win.set_visible(false);
+        let a = self.clone();
+        f.open(None::<&gtk::Window>, None::<&gio::Cancellable>, move |r| {
+            if a.left.get() {
+                return;
+            }
+            a.win.present();
+            if let Some(p) = r.ok().and_then(|f| f.path()) {
+                a.board.set(key, Some(p.display().to_string()));
+            }
+        });
+    }
+
+    // ── keeping and leaving
+
+    /// This screen gets a page of its own (a copy to start with), or goes back to the shared one.
+    fn own_page(&self, own: bool) {
+        let Some(s) = &self.screen else { return };
+        self.store();
+        let mut p = self.page.borrow_mut();
+        if own {
+            let copy = p.of(s).clone();
+            p.own.insert(s.id.clone(), copy);
+        } else {
+            p.own.remove(&s.id);
+        }
+        let items = p.of(s).clone();
+        drop(p);
+        self.board.choose(None);
+        // (undo stays within one page)
+        self.board.imp().undo.borrow_mut().clear();
+        self.board.imp().redo.borrow_mut().clear();
+        self.board.imp().items.replace(items);
+        self.board.say(Said::Changed);
+    }
+
+    /// The arranged widgets into the page.
+    fn store(&self) {
+        let items = self.board.items();
+        let mut p = self.page.borrow_mut();
+        match self.screen.as_ref().filter(|s| p.own.contains_key(&s.id)) {
+            Some(s) => {
+                p.own.insert(s.id.clone(), items);
+            }
+            None => p.all = items,
+        }
+    }
+
+    fn go_to(self: &Rc<Self>, connector: String) {
+        let Some(app) = self.win.application() else { return };
+        self.store();
+        let state = (self.page.borrow().clone(), self.saved.borrow().clone());
+        self.close();
+        let a = Arrange::new(&app, Some(connector), self.layer, Some(state));
+        a.win.present();
+        OPEN.with(|o| o.borrow_mut().replace(a));
+    }
+
+    fn done(self: &Rc<Self>) {
+        self.store();
+        let p = self.page.borrow().clone();
+        if let Err(e) = page::save(&p) {
+            noctalia::notify("dialog-error", t("The page could not be kept", "تعذّر حفظ الصفحة"), &e);
+            return;
+        }
+        let card = paths::own_overlays_dir().join(format!("{}.png", page::ID));
+        if self.board.items().is_empty() {
+            let _ = std::fs::remove_file(card);
+        } else {
+            self.board.picture(&card);
+        }
+        // shown on all screens; on this one alone when the screens differ, or it has its own page
+        let l = screens::list();
+        let scope = match &self.screen {
+            Some(s) if p.own.contains_key(&s.id) || screens::load().layout.differs(&l) => Scope::One(s.id.clone()),
+            _ => Scope::All,
+        };
+        crate::settings::touch("layout");
+        if self.layer {
+            layouts::apply_async(page::ID.into(), scope);
+        }
+        self.saved.replace(p);
+        self.close();
+    }
+
+    /// Close; with changes that are not kept, ask first.
+    fn leave(self: &Rc<Self>) {
+        self.store();
+        if *self.page.borrow() == *self.saved.borrow() {
+            self.close();
+        } else {
+            self.foot.set_visible_child_name("ask");
+        }
+    }
+
+    fn close(self: &Rc<Self>) {
+        if self.left.replace(true) {
+            return;
+        }
+        desk::hold(false);
+        OPEN.with(|o| {
+            if o.borrow().as_ref().is_some_and(|x| Rc::ptr_eq(x, self)) {
+                o.borrow_mut().take();
+            }
+        });
+        // (not from within its own signal)
+        let win = self.win.clone();
+        glib::idle_add_local_once(move || win.destroy());
+    }
+
+    fn key(self: &Rc<Self>, key: gdk::Key, mods: gdk::ModifierType) -> glib::Propagation {
+        use gdk::Key;
+        let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+        let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+        let focus = gtk::prelude::GtkWindowExt::focus(&self.win);
+        let typing = focus.as_ref().is_some_and(|f| f.is::<gtk::Text>() || f.is::<gtk::TextView>());
+        let on_board = focus.is_none() || focus.as_ref().is_some_and(|f| f == self.board.upcast_ref::<gtk::Widget>());
+        let b = &self.board;
+        let step = if shift { 40.0 } else { 4.0 };
+        match key {
+            Key::Return | Key::KP_Enter if ctrl => self.done(),
+            Key::Escape if self.foot.visible_child_name().as_deref() == Some("ask") => self.foot.set_visible_child_name("done"),
+            Key::Escape if b.chosen().is_some() => {
+                b.choose(None);
+                b.grab_focus();
+            }
+            Key::Escape => self.leave(),
+            // (a text field undoes its own letters)
+            _ if typing => return glib::Propagation::Proceed,
+            Key::z | Key::Z if ctrl => b.undo(!shift),
+            Key::y if ctrl => b.undo(false),
+            Key::d if ctrl => b.duplicate(),
+            Key::Delete | Key::BackSpace | Key::KP_Delete => b.remove(),
+            Key::Page_Up if b.chosen().is_some() && on_board => b.raise(true),
+            Key::Page_Down if b.chosen().is_some() && on_board => b.raise(false),
+            Key::Left if on_board => b.nudge(-step, 0.0),
+            Key::Right if on_board => b.nudge(step, 0.0),
+            Key::Up if on_board => b.nudge(0.0, -step),
+            Key::Down if on_board => b.nudge(0.0, step),
+            Key::Tab | Key::ISO_Left_Tab if on_board && ctrl => b.next(shift || key == Key::ISO_Left_Tab),
+            _ => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
+    }
+}
+
+/// `render-arrange <W>x<H> <out.png> [chosen widget's id]`: the arranging screen in a plain
+/// window, for checking its look (in a headless compositor; ANDALUS_ARRANGE_WALL = a wallpaper).
+pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<(), String> {
+    std::env::set_var("ANDALUS_VISUAL_DEMO", "1");
+    let app = gtk::Application::builder().application_id("org.andalus.Desktop.RenderArrange").flags(gio::ApplicationFlags::NON_UNIQUE).build();
+    let result = Rc::new(RefCell::new(Err("not rendered".to_string())));
+    let r2 = result.clone();
+    app.connect_activate(move |app| {
+        let a = Arrange::new(app, None, false, None);
+        a.win.set_decorated(false);
+        a.win.set_default_size(w, h);
+        a.win.present();
+        a.board.choose(chosen.clone());
+        let (app, out, r3) = (app.clone(), out.clone(), r2.clone());
+        glib::timeout_add_local_once(Duration::from_millis(1800), move || {
+            *r3.borrow_mut() = app::capture(a.win.upcast_ref(), &out);
+            a.close();
+            app.quit();
+        });
+    });
+    app.run_with_args(&[std::env::args().next().unwrap_or_default()]);
+    let r = result.borrow().clone();
+    r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(kind: &str, cx: f64, cy: f64, w: f64, h: f64) -> Item {
+        Item { id: format!("{kind}{cx}"), kind: kind.into(), cx, cy, w, h, settings: toml::Table::new() }
+    }
+
+    #[test]
+    fn edges_meet_lines() {
+        assert_eq!(snap([100.0, 150.0, 200.0], &[205.0, 146.0], 9.0), Some((-4.0, 146.0)));
+        assert_eq!(snap([100.0, 150.0, 200.0], &[300.0], 9.0), None);
+        let (x, y) = lines(&[at("a", 500.0, 500.0, 100.0, 50.0)], "none");
+        assert!(x.contains(&450.0) && x.contains(&1280.0) && y.contains(&525.0));
+        assert_eq!(lines(&[at("a", 500.0, 500.0, 100.0, 50.0)], "a500").0.len(), 3);
+    }
+
+    #[test]
+    fn a_corner_moves_and_the_other_stays() {
+        let i = at("andalus:note", 500.0, 400.0, 400.0, 200.0);
+        let r = resized(&i, (1.0, 1.0), (100.0, 50.0));
+        assert_eq!((r.w, r.h, r.cx - r.w / 2.0, r.cy - r.h / 2.0), (500.0, 250.0, 300.0, 300.0));
+        let r = resized(&i, (-1.0, -1.0), (-100.0, 0.0));
+        assert_eq!((r.w, r.cx + r.w / 2.0), (500.0, 700.0));
+        // never smaller than it can be read, and one with a shape keeps it
+        let r = resized(&i, (1.0, 1.0), (-1000.0, -1000.0));
+        assert_eq!((r.w, r.h), widgets::def("andalus:note").unwrap().min);
+        let g = at("andalus:gauge", 500.0, 400.0, 180.0, 200.0);
+        for by in [(90.0, 0.0), (0.0, 77.0), (-900.0, -900.0), (9000.0, 9000.0)] {
+            let r = resized(&g, (1.0, 1.0), by);
+            assert!((r.w / r.h - 0.9).abs() < 1e-9 && r.w >= 90.0 && r.h <= 1440.0, "{by:?}");
+        }
+    }
+
+    #[test]
+    fn new_ones_do_not_cover_others() {
+        let mut l: Vec<Item> = vec![];
+        for n in 0..6 {
+            let (cx, cy) = free_place(&l, 400.0, 300.0, Some([0.0, 0.0, 420.0, 1440.0]));
+            assert!(cx - 200.0 >= 420.0);
+            for o in &l {
+                assert!((o.cx - cx).abs() >= 400.0 || (o.cy - cy).abs() >= 300.0, "{n}");
+            }
+            l.push(at(&format!("n{n}"), cx, cy, 400.0, 300.0));
+        }
+        assert_eq!(free_place(&[], 100.0, 100.0, None), (1280.0, 720.0));
+        // a full page: still on the screen
+        let (cx, cy) = free_place(&[at("x", 1280.0, 720.0, 2560.0, 1440.0)], 400.0, 300.0, None);
+        assert!((0.0..=2560.0).contains(&cx) && (0.0..=1440.0).contains(&cy));
+    }
+}

@@ -6,7 +6,7 @@
 # One of them only:             makepkg -s, then: sudo pacman -U andalus-center-*.pkg.tar.zst
 pkgbase=andalus
 pkgname=(andalus-center andalus-studio)
-pkgver=0.11.0
+pkgver=0.12.0
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
@@ -137,7 +137,7 @@ package_andalus-studio() {
   # (the app enables it once for each user), the layouts and their preview layers, which the app
   # reads from here unless the user has own copies (docs/09)
   local l
-  for l in andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars; do
+  for l in andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars andalus-desktop-widgets; do
     install -Dm644 "dotfiles/.local/share/applications/$l.desktop" "$pkgdir/usr/share/applications/$l.desktop"
   done
   install -Dm644 apps/andalus-desktop/data/andalus-desktop.service "$pkgdir/usr/lib/systemd/user/andalus-desktop.service"

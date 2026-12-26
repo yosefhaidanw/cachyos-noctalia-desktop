@@ -117,6 +117,10 @@ pub fn auto_state_file() -> PathBuf {
 pub fn overlays_dirs() -> [PathBuf; 2] {
     [data_dir().join("overlays"), system_data_dir().join("overlays")]
 }
+/// The user's folder of layers: also the card of their own page, which the arranging screen makes.
+pub fn own_overlays_dir() -> PathBuf {
+    data_dir().join("overlays")
+}
 /// Layout cards: overlay composited over the current wallpaper's thumbnail.
 pub fn composed_dir() -> PathBuf {
     cache_dir().join("layout-cards")

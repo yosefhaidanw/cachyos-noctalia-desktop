@@ -58,6 +58,12 @@ pub fn mem(meminfo: &str) -> Option<(f64, f64, f64)> {
     Some((((total - avail) / total).clamp(0.0, 1.0), (total - avail) / g, total / g))
 }
 
+/// (used, total) bytes of memory now.
+pub fn memory() -> (u64, u64) {
+    let g = 1024.0 * 1024.0 * 1024.0;
+    read(Path::new("/proc/meminfo")).as_deref().and_then(mem).map_or((0, 0), |(_, u, t)| ((u * g) as u64, (t * g) as u64))
+}
+
 /// The CPU and GPU temperature inputs among the hwmon sensors (k10temp/zenpower/coretemp, amdgpu).
 fn find_hwmon() -> (Option<PathBuf>, Option<PathBuf>) {
     let (mut cpu, mut gpu) = (None, None);

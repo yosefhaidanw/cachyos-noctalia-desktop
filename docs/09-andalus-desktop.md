@@ -1,4 +1,4 @@
-# 09 — Andalus Studio: wallpapers, desktop layouts, taskbars (Win+Alt+W / L / B)
+# 09 — Andalus Studio: wallpapers, desktop layouts, widgets, taskbars (Win+Alt+W / L / E / B)
 
 > Names: 0.3 "Andalus Studio" (id andalus-studio), 0.4-0.5 "Andalus Desktop", from 0.6 **Andalus Studio** (استوديو أندلس) again, as its own package `andalus-studio` (binary and internal id `andalus-desktop` kept). Up to 0.5 the package `andalus-studio` was the setup app, which is now **Andalus Center** ([docs/13](13-andalus-center.md)).
 > The installer retires the 0.3 build's `~/.local/bin/andalus-studio`, unit and launchers and
@@ -42,7 +42,9 @@ wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the
 | **Win+Alt+W** | open on the wallpapers (again = close; open on another tab = switch to it) |
 | **Win+Alt+L** | open on the desktop layouts (same) |
 | **Win+Alt+B** | open on the taskbars (same) |
+| **Win+Alt+E** | your own page: choose and arrange widgets (see *My page* below) |
 | 1 / 2 / 3 | switch tab: wallpapers / layouts / taskbars |
+| **4** / **e** | arrange your own page |
 | **?** / F1 / keyboard button | the shortcuts card (also shown the first time the picker opens) |
 | Launcher → **Andalus Studio** | same; right-click: Wallpapers / Desktop layouts / Random wallpaper |
 | ← → (h l), wheel, hover | move between cards |
@@ -59,7 +61,6 @@ wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the
 | **s** | settings: transition effect and speed, automatic changes |
 | **/** | search (file name, folder) |
 | Esc, q, click on the dark background | close |
-| **Win+Alt+E** | fine-tune the current layout in Noctalia's own widget editor |
 
 Toolbar, left to right:
 
@@ -79,7 +80,7 @@ Toolbar, left to right:
   `~/.config/andalus-desktop/settings.json`. A new choice restarts the resident instance at once
   and reopens the picker with the settings. Andalus Center's own language no longer changes the
   Studio. `ANDALUS_LANG=en|ar` overrides both for one run.
-- **Keyboard shortcuts** (keyboard icon, `?` or F1): a card with the three global shortcuts and
+- **Keyboard shortcuts** (keyboard icon, `?` or F1): a card with the four global shortcuts and
   the picker's keys, in the Studio's language (below). Shown by itself the first time the picker opens, until "Don't show this again" is
   left ticked (`~/.local/state/andalus-desktop/shortcuts-card-seen`). When a shortcut does not
   work yet, or KDE uses the key for something else (Win+Alt+L is "Switch to Last-Used Keyboard
@@ -162,7 +163,7 @@ andalus-desktop screens                   the screens, and what each of them sho
 andalus-desktop trace [seconds]           opens the picker, records while you browse (20 s) and prints a
                                          short report (see Smooth on every machine)
 andalus-desktop index                     build thumbnails + colour index now
-andalus-desktop shortcuts [check|repair|claim]   the three global shortcuts: state, rebuild a
+andalus-desktop shortcuts [check|repair|claim]   the four global shortcuts: state, rebuild a
                                          broken one, take a key another action holds
 andalus-desktop wallpapers --settings     open with the settings popover
 andalus-desktop --daemon                  start resident without showing (systemd unit; runs the
@@ -261,6 +262,7 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 
 | id | Name | Widgets |
 |---|---|---|
+| `mine` | My page | Yours: empty until you put widgets on it (see *My page*). It is not in `layouts.toml`. |
 | `clean` | Canvas (default) | No widgets: just the wallpaper. |
 | `mond` | Horizon | Plugin `styrish/modernclock`: a wide Octahedron weekday, a spaced date and `- HH:MM -` (Poppins; both fonts installed with Andalus Studio, see *Display fonts* below). A symmetric bottom row with both cards in the corners (as in Vantage): the **side card** (left, see *Side card* below; up to 0.7.0 a media-player widget that also showed videos), **sound bars** drawn by Andalus Studio (centre: `visual = { style = "bars", … }`, 26 rounded bars a side mirrored from the middle, coloured from the album art, with a faint reflection and slowly falling peak caps; invisible in silence) and a calendar (right). |
 | `lockscreen` | Vantage | Date (accent) over a big Inter Display clock. Four pills with labels: **CPU, GPU, RAM, VRAM** usage. Glass calendar in the bottom-right corner and, mirrored in the bottom-left one (same size and glass), the **storage card** drawn by Andalus Studio (`visual = { style = "plain", card2 = "storage", … }`, see *Second card*): the drives and the network. Up to 0.7.3 a media card stood there, which also showed YouTube videos. |
@@ -268,7 +270,7 @@ All positions are for 2560x1440 and scaled to the real output. Order = order in 
 | `stretched` | Signature | A giant **hand-signed clock** (Smooch, warm white `#F6EFE4`) with soft depth: a second, dark (`#00000070`) copy of the clock drawn first, 13 px right and 16 px down. The date in **Noto Serif Display Light** under it. No plugins. |
 | `music` | Resonance | Drawn entirely by Andalus Studio (`visual = "music"`, see *Music visual* below). A **liquid-glass clock**: big frosted-glass numerals that refract the wallpaper, with an extruded side, a contact shadow, lit inner edges and a light sweep; each new minute lifts the old digit away and lets the new one rise. A spaced date above it. While music plays: a glow made from the album art rises from the bottom, seven silk lines ripple with the sound and drift back, and the track title (serif italic) and artist sit above them. A **side card** bottom left (*Side card* below): the system at a glance, the song while music plays (then the centred title is left out); mirrored bottom right, the **sound card** (*Second card*). Both sit a little lower than up to 0.7.3. No plugins. |
 | `quran` | Quran | A fine clock (Inter Display ExtraLight) and date (Light, accent). Plugin `mezoahmedii/quranwidget`: a random ayah (Uthmani script) with At-Tafsir Al-Muyassar (`ar.muyassar`), refreshed every 30 min. |
-| `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. Plugin `yahya637/process-monitor` (top apps by CPU/RAM/GPU). |
+| `dashboard` | Dashboard | Clock and full date. Glass calendar. Six labelled gauges: top row **CPU, GPU, RAM** usage, bottom row **CPU °C, GPU °C, VRAM**. CPU/GPU and network graphs. **Top apps** (`andalus:top`, drawn by Andalus Studio: see *My page*). |
 
 Per-layout screenshots: `docs/images/layouts/<id>.jpg`.
 
@@ -359,7 +361,7 @@ win. To edit the layouts, copy the package's `layouts.toml` there.
 | `dotfiles/.local/share/andalus-desktop/bar-overlays/*.png` | `~/.local/share/andalus-desktop/bar-overlays/` | transparent bar layer of each taskbar preset (Taskbars tab) |
 | `scripts/capture-layout-previews.py` | — | re-creates the overlays and the docs images (`--bars`: the taskbar ones) |
 | `scripts/install-andalus-desktop.sh` | — | builds and installs everything above, fits the layouts to the primary output, enables every plugin once, indexes wallpapers, applies `clean` |
-| `scripts/apply-shortcuts.py` | — | binds Win+Alt+W / Win+Alt+L / Win+Alt+B, unbinds Noctalia's wallpaper launcher, clears the conflicting KDE action |
+| `scripts/apply-shortcuts.py` | — | binds Win+Alt+W / L / B / E, unbinds Noctalia's wallpaper launcher, clears the conflicting KDE action |
 | `dotfiles/.local/share/fonts/andalus/` | `~/.local/share/fonts/andalus/` | the layouts' display fonts (SIL OFL 1.1, each with its licence): Smooch, FN Octahedron, Poppins, Outfit, Kitab |
 | `dotfiles/.config/fontconfig/conf.d/61-andalus-display-fonts.conf` | `~/.config/fontconfig/conf.d/` | Noctalia's clock always asks for bold; this keeps Smooch and the thin faces of Noto Serif Display, Fira Sans Compressed and Inter Display from being synthetically thickened |
 | `dotfiles/.local/share/plasma/shells/org.kde.plasma.desktop.andalus/` | `~/.local/share/plasma/shells/` | the Andalus lock screen (see below) |
@@ -838,11 +840,46 @@ Risks and recovery:
 The login screen (Plasma Login Manager) is system-wide and has no QML theming. System Settings
 → Login Screen → *Apply Plasma Settings* copies the wallpaper there (asks for the password).
 
+## My page: your own widgets
+
+The first card of the Layouts tab is an empty page of your own. **Widgets** in the toolbar (key 4),
+`e` on that card, Win+Alt+E or `andalus-desktop widgets` open the arranging screen. The presets are
+never changed; *Start from a copy of a layout* puts a copy of one on your page.
+
+| Action | How |
+|---|---|
+| add | click a widget in the list (it takes a free place), or drag it out |
+| move | drag, arrow keys (Shift: larger steps); edges and middles meet lines, Alt places freely |
+| size | drag a corner; most widgets keep their shape |
+| options | click a widget: the list turns into its options |
+| one more / remove / order | Ctrl+D / Delete / Page Up, Page Down |
+| the widget underneath | click again on the same place; Ctrl+Tab goes round all of them |
+| undo / redo | Ctrl+Z / Ctrl+Shift+Z |
+| keep and show | **Done** or Ctrl+Enter; Esc asks before it drops changes |
+
+With several screens one page serves them all, and each screen can have a page of its own.
+
+- **File:** `~/.config/andalus-desktop/page.toml` (the one before: `page.toml.bak`). A file that cannot
+  be read is kept aside as `page.broken-N.toml`.
+- **Code:** `widgets.rs` (one table of widgets and how each is drawn), `desk.rs` (the surface on the
+  desktop, drawn at most every 2 s and never while windows cover it), `feed.rs` (one thread reads what
+  the shown widgets need), `procs.rs` (apps), `others.rs` (Noctalia's widgets, copies of presets),
+  `arrange.rs` (the arranging screen), `page.rs` (the file).
+- **Top apps:** all processes of an app are counted as one, by its systemd scope, Steam game or Wine
+  prefix. The card's load is the mean of a reading every 250 ms. The compositor does not let its
+  graphics use be read, so *Desktop and system* gets what the other apps leave of the total. A click on a
+  column sorts by it for five minutes. It only reads; it cannot close apps. NVIDIA cards are read with
+  `nvidia-smi` and have not been tried yet.
+- **Checking its look** (headless compositor): `andalus-desktop render-widgets all 2560x1440 out.png`,
+  `andalus-desktop render-arrange 2560x1440 out.png`.
+
 ## Adding or changing a layout
 
-1. Arrange widgets with **Win+Alt+E**, or copy a `[[layout]]` block in
+(For your own desktop use *My page*: this is for adding a preset.)
+
+1. Copy a `[[layout]]` block in
    `~/.config/desktop-layouts/layouts.toml` and edit it. Give it a unique `id`.
-2. To read exact positions made in the editor, run
+2. To read exact positions made in Noctalia's editor (`noctalia msg desktop-widgets-toggle-edit`), run
    `awk '/^\[desktop_widgets/,0' ~/.local/state/noctalia/settings.toml`. The fields are `cx`, `cy`,
    `box_width`, `box_height`, `type` and `settings`.
 3. Run `andalus-desktop layout set <id>`. The new layout appears in the Layouts tab in file order.
@@ -876,9 +913,9 @@ plugin code runs at all.
 | `nirusaki/clearclock` | 1.2.2 | Script (`clearclock`) | runs its own `render.py` (Pillow) + `fc-match` | renders the clock image into its own cache; no network |
 | `styrish/modernclock` | 1.0.2 | Horizon (`mond`) | bundled fonts | pure UI |
 | `mezoahmedii/quranwidget` | 1.0.1 | Quran | HTTP GET `api.alquran.cloud` (ayah + tafsir); `xdg-open quran.com` on click | nothing personal is sent |
-| `yahya637/process-monitor` | 1.0.4 | Dashboard | runs its own `sampler.py` reading `/proc` and amdgpu sysfs | read-only sampling; kill/stop buttons need a second click |
 
-Patched in place by the andalus-desktop task (`data/tasks/lib/procmon-patch.py`): upstream's watchdog timed silence with the wall clock, so after every sleep it started one more sampler and never stopped the old ones (4 at once after a day, ~1.1 % of a core). The watchdog now counts its own ticks, and a new sampler ends the previous loop through `$XDG_RUNTIME_DIR/noctalia-process-monitor.pid`. A plugin version without the exact upstream text is left untouched.
+Up to 0.11 Dashboard used `yahya637/process-monitor`. The Studio takes its widget off the desktop and
+stops it at the first start after the update (`layouts::retire`).
 
 `[plugins].auto_update = "official"` is set in `~/.config/noctalia/config.toml`:
 
@@ -898,7 +935,7 @@ of `docs/01-build-guide.md` (Noctalia running in the Plasma session):
 ```bash
 sudo pacman -S --needed rust gtk4 gtk4-layer-shell ttf-fira-sans python-numpy python-pillow
 bash    "$REPO/scripts/install-andalus-desktop.sh"   # build (~1 min), install, layouts, overlays, plugins, index
-python3 "$REPO/scripts/apply-shortcuts.py"          # Win+Alt+W / Win+Alt+L / Win+Alt+B
+python3 "$REPO/scripts/apply-shortcuts.py"          # Win+Alt+W / L / B / E
 ```
 
 Built and tested with:
@@ -920,7 +957,7 @@ Verify:
 
 1. Win+Alt+W opens the overlay with slanted cards over your blurred wallpaper. Enter on a card changes the wallpaper and
    the theme colours.
-2. Win+Alt+L shows eight layout cards drawn over the current wallpaper. Enter switches the
+2. Win+Alt+L shows your own page and eight layout cards drawn over the current wallpaper. Enter switches the
    desktop.
 3. `andalus-desktop layout current` names the active layout.
 4. On Clean or Lock Screen, `noctalia msg plugins list | grep ' enabled$'` shows no layout plugin.

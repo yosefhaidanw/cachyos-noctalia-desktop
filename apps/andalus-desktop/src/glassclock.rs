@@ -31,6 +31,8 @@ pub struct Frame {
     pub w: f64,
     pub h: f64,
     pub s: f64,
+    /// its middle
+    pub cx: f64,
     pub cy: f64,
     pub color: [f64; 3],
     pub bass: f64,
@@ -126,8 +128,8 @@ impl GlassClock {
         let date = date_text();
         let q = |x: f64| (x * 48.0).round() as i32;
         let key = format!(
-            "{}|{}x{}|{}|{},{},{}|{}|{:p}",
-            self.cur, f.w, f.h, f.cy, q(f.color[0]), q(f.color[1]), q(f.color[2]), date,
+            "{}|{}x{}|{},{}|{}|{},{},{}|{}|{:p}",
+            self.cur, f.w, f.h, f.cx, f.cy, f.s, q(f.color[0]), q(f.color[1]), q(f.color[2]), date,
             self.wall.as_ref().map_or(std::ptr::null(), |t| t.as_ptr() as *const ())
         );
         if self.plate.as_ref().is_none_or(|pl| pl.0 != key) {
@@ -142,7 +144,7 @@ impl GlassClock {
         let s = f.s;
         let sway = if f.moving { (secs * 0.06 * std::f64::consts::TAU).sin() } else { 0.0 };
         let breathe = 1.0 + 0.012 * f.bass;
-        let (cx, cy) = (f.w / 2.0, f.cy);
+        let (cx, cy) = (f.cx, f.cy);
         if f.bass > 0.01 {
             let glow_r = (rect.width() as f64 / 2.0 - 24.0 * s) as f32;
             snap.append_radial_gradient(
@@ -180,7 +182,7 @@ impl GlassClock {
         let native = widget.native()?;
         let renderer = native.renderer()?;
         let sc = native.surface().map_or(1.0, |s| s.scale()).max(1.0);
-        let still = Frame { w: f.w, h: f.h, s: f.s, cy: f.cy, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
+        let still = Frame { w: f.w, h: f.h, s: f.s, cx: f.cx, cy: f.cy, color: f.color, bass: 0.0, treble: 0.0, now: f.now, moving: false };
         let s = f.s;
         let px = (330.0 * s).round();
         let font = format!("Inter Display Bold {px}px");
@@ -191,10 +193,10 @@ impl GlassClock {
         // everything the clock draws: the accent glow (an ellipse of 0.62 x 0.372 total), the date
         // above and the soft shadow below, plus a margin
         let m = 24.0 * s;
-        let x0 = f.w / 2.0 - 0.62 * total - m;
+        let x0 = f.cx - 0.62 * total - m;
         let y0 = (f.cy - 0.372 * total).min(top - 0.02 * px - 60.0 * s) - m;
         let y1 = (f.cy + 0.372 * total).max(top + lh + 110.0 * s) + m;
-        let rect = graphene::Rect::new(x0 as f32, y0 as f32, (f.w - 2.0 * x0) as f32, (y1 - y0) as f32);
+        let rect = graphene::Rect::new(x0 as f32, y0 as f32, (2.0 * (f.cx - x0)) as f32, (y1 - y0) as f32);
         let snap = gtk::Snapshot::new();
         snap.scale(sc as f32, sc as f32);
         snap.translate(&graphene::Point::new(-rect.x(), -rect.y()));
@@ -217,7 +219,7 @@ impl GlassClock {
         let lh = lr.height() as f64;
         let colon_w = 0.42 * px;
         let total = 4.0 * adv + colon_w;
-        let x0 = f.w / 2.0 - total / 2.0;
+        let x0 = f.cx - total / 2.0;
         let top = f.cy - lh / 2.0;
         let slot_x = |i: usize| -> f64 {
             match i {
@@ -289,7 +291,7 @@ impl GlassClock {
         let dy = top - 0.02 * px - dr.height() as f64;
         for (blur, a, oy) in [(6.0 * s, 0.55, 2.0 * s), (0.0, 0.70, 0.0)] {
             snap.save();
-            snap.translate(&graphene::Point::new((f.w / 2.0 - dr.width() as f64 / 2.0) as f32, (dy + oy) as f32));
+            snap.translate(&graphene::Point::new((f.cx - dr.width() as f64 / 2.0) as f32, (dy + oy) as f32));
             if blur > 0.0 {
                 snap.push_blur(blur);
                 snap.append_layout(&dl, &rgba(black, a));
@@ -304,15 +306,15 @@ impl GlassClock {
         //    music plays, and the numerals breathe a little with the bass. (A real perspective
         //    transform left resampling hairlines at offscreen edges, so the depth is drawn.)
         snap.save();
-        snap.translate(&graphene::Point::new((f.w / 2.0) as f32, f.cy as f32));
+        snap.translate(&graphene::Point::new(f.cx as f32, f.cy as f32));
         snap.scale(breathe as f32, breathe as f32);
-        snap.translate(&graphene::Point::new((-f.w / 2.0) as f32, -f.cy as f32));
+        snap.translate(&graphene::Point::new(-f.cx as f32, -f.cy as f32));
 
         // 1. ambient glow of the accent behind the numerals
         let glow_r = (total * 0.62) as f32;
         snap.append_radial_gradient(
-            &graphene::Rect::new((f.w / 2.0) as f32 - glow_r, f.cy as f32 - glow_r * 0.6, glow_r * 2.0, glow_r * 1.2),
-            &graphene::Point::new((f.w / 2.0) as f32, f.cy as f32),
+            &graphene::Rect::new(f.cx as f32 - glow_r, f.cy as f32 - glow_r * 0.6, glow_r * 2.0, glow_r * 1.2),
+            &graphene::Point::new(f.cx as f32, f.cy as f32),
             glow_r,
             glow_r * 0.55,
             0.0,
@@ -340,7 +342,7 @@ impl GlassClock {
         snap.pop();
         if let Some(wall) = &self.wall {
             let k = 1.07 + 0.07 * (if p < 1.0 { (p * std::f64::consts::PI).sin() } else { 0.0 });
-            let (cx, cy) = (f.w / 2.0, f.cy);
+            let (cx, cy) = (f.cx, f.cy);
             snap.append_scaled_texture(
                 wall,
                 gsk::ScalingFilter::Linear,

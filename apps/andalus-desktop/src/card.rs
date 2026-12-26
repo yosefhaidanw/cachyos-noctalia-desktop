@@ -96,7 +96,7 @@ impl Theme {
     }
 }
 
-fn rgba(c: [f64; 3], a: f64) -> gdk::RGBA {
+pub(crate) fn rgba(c: [f64; 3], a: f64) -> gdk::RGBA {
     gdk::RGBA::new(c[0] as f32, c[1] as f32, c[2] as f32, a.clamp(0.0, 1.0) as f32)
 }
 
@@ -105,24 +105,37 @@ fn mmss(us: i64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-struct Painter<'a> {
-    w: &'a gtk::Widget,
-    snap: &'a gtk::Snapshot,
-    cache: &'a mut HashMap<String, pango::Layout>,
-    s: f64,
+pub(crate) struct Painter<'a> {
+    pub w: &'a gtk::Widget,
+    pub snap: &'a gtk::Snapshot,
+    pub cache: &'a mut HashMap<String, pango::Layout>,
+    pub s: f64,
+    /// labels in Arabic (the person's own widgets; the presets are English)
+    pub ar: bool,
+    /// the sides are swapped: what stood on the left stands on the right
+    pub flip: bool,
+}
+
+pub(crate) fn is_arabic(t: &str) -> bool {
+    t.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c))
 }
 
 impl Painter<'_> {
     /// Text at (x, y) = top-left (align 0), top-centre (1) or top-right (2) of its line.
     #[allow(clippy::too_many_arguments)]
-    fn text(&mut self, t: &str, font: &str, px: f64, spacing: f64, x: f64, y: f64, width: f64, align: u8, col: gdk::RGBA, tnum: bool) -> f64 {
+    pub fn text(&mut self, t: &str, font: &str, px: f64, spacing: f64, x: f64, y: f64, width: f64, align: u8, col: gdk::RGBA, tnum: bool) -> f64 {
         if t.is_empty() || col.alpha() <= 0.002 {
             return 0.0;
         }
         let size = (px * self.s).round().max(7.0);
+        // Arabic letters are joined (no space between them), sit on another line than the Latin
+        // ones of the same size, and are read from the right
+        let arabic = is_arabic(t);
+        let align = if self.flip && align != 1 { 2 - align } else { align };
+        let spacing = if arabic { 0.0 } else { spacing };
         let key = format!("{font}|{size}|{spacing}|{width:.0}|{align}|{tnum}|{t}");
         if !self.cache.contains_key(&key) {
-            if self.cache.len() > 48 {
+            if self.cache.len() > 200 {
                 self.cache.clear();
             }
             let lay = self.w.create_pango_layout(Some(t));
@@ -135,34 +148,44 @@ impl Painter<'_> {
             lay.set_attributes(Some(&attrs));
             lay.set_width((width * self.s) as i32 * pango::SCALE);
             lay.set_ellipsize(pango::EllipsizeMode::End);
+            // (Pango swaps the sides of a text that runs from the right)
             lay.set_alignment(match align {
                 1 => pango::Alignment::Center,
-                2 => pango::Alignment::Right,
+                a if (a == 2) != arabic => pango::Alignment::Right,
                 _ => pango::Alignment::Left,
             });
             lay.set_auto_dir(false);
+            if arabic {
+                lay.set_auto_dir(true);
+                lay.set_text(&format!("\u{200f}{t}"));
+            }
             self.cache.insert(key.clone(), lay);
         }
         let lay = self.cache[&key].clone();
         let (_, lr) = lay.pixel_extents();
+        let up = if arabic { lay.baseline() as f64 / pango::SCALE as f64 - size * 0.97 } else { 0.0 };
         self.snap.save();
-        self.snap.translate(&graphene::Point::new(x as f32, y as f32));
+        self.snap.translate(&graphene::Point::new(x as f32, (y - up) as f32));
         self.snap.append_layout(&lay, &col);
         self.snap.restore();
         lr.height() as f64
     }
 
-    fn rrect(&self, x: f64, y: f64, w: f64, h: f64, r: f64) -> gsk::RoundedRect {
+    pub fn tr(&self, en: &'static str, ar: &'static str) -> &'static str {
+        if self.ar { ar } else { en }
+    }
+
+    pub fn rrect(&self, x: f64, y: f64, w: f64, h: f64, r: f64) -> gsk::RoundedRect {
         gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, y as f32, w.max(0.0) as f32, h.max(0.0) as f32), r.min(w / 2.0).min(h / 2.0).max(0.0) as f32)
     }
 
-    fn fill(&self, r: &gsk::RoundedRect, col: gdk::RGBA) {
+    pub fn fill(&self, r: &gsk::RoundedRect, col: gdk::RGBA) {
         self.snap.push_rounded_clip(r);
         self.snap.append_color(&col, r.bounds());
         self.snap.pop();
     }
 
-    fn art(&self, tex: Option<&gdk::Texture>, x: f64, y: f64, size: f64, radius: f64, tint: [f64; 3]) {
+    pub fn art(&self, tex: Option<&gdk::Texture>, x: f64, y: f64, size: f64, radius: f64, tint: [f64; 3]) {
         let r = self.rrect(x, y, size, size, radius);
         // soft shadow
         self.snap.push_blur(14.0 * self.s);
@@ -212,7 +235,7 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
     let calm = f.style != "eq";
     let theme = f.st.theme.get_or_insert_with(Theme::current).clone();
     let th = &theme;
-    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s };
+    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s, ar: false, flip: false };
     frame(&p, calm, th, [x, y, w, h]);
     let stats = f.st.stats.clone();
     let np = f.st.np.clone();
@@ -242,7 +265,7 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
 }
 
 /// The card's glass: calm = like Noctalia's calendar; eq = smoked glass, darker at the bottom.
-fn frame(p: &Painter, calm: bool, th: &Theme, [x, y, w, h]: [f64; 4]) {
+pub(crate) fn frame(p: &Painter, calm: bool, th: &Theme, [x, y, w, h]: [f64; 4]) {
     let (s, snap) = (p.s, p.snap);
     if calm {
         // the glass card (as Noctalia's calendar on the other side)
@@ -289,7 +312,7 @@ pub struct Frame2<'a> {
 pub fn draw2(snap: &gtk::Snapshot, f: Frame2) {
     let theme = f.st.theme.get_or_insert_with(Theme::current).clone();
     let (sound, disks, net) = (f.st.sound.clone(), f.st.disks.clone(), f.st.net.clone());
-    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s: f.s };
+    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s: f.s, ar: false, flip: false };
     let calm = f.style != "eq";
     match f.kind {
         "sound" => {
@@ -318,17 +341,18 @@ pub fn draw2(snap: &gtk::Snapshot, f: Frame2) {
 /// Resonance's right card, the mirror of the system card: where the sound goes (the output's
 /// name, how it is connected, the format it runs at) and how loud: a volume wedge of rising bars
 /// in the album colour, the volume and the microphone.
-fn sound_card(p: &mut Painter, o: Option<&sound::Output>, th: &Theme, calm: bool, color: [f64; 3], [x, y, w, _h]: [f64; 4]) {
+pub(crate) fn sound_card(p: &mut Painter, o: Option<&sound::Output>, th: &Theme, calm: bool, color: [f64; 3], [x, y, w, _h]: [f64; 4]) {
     let s = p.s;
     let (fg, tone) = if calm { (th.fg, th.accent) } else { ([0.965, 0.945, 0.92], color) };
     let light = rgba(fg, 0.94);
     let dim = rgba(fg, 0.6);
     let Some(o) = o else {
-        p.text("SOUND", "Inter Display Medium", 13.0, 5.0, x, y + 26.0 * s, w / s, 1, dim, false);
-        p.text("No output", "Noto Serif Display Light Italic", 30.0, 0.0, x + 30.0 * s, y + 110.0 * s, w / s - 60.0, 1, light, false);
+        p.text(p.tr("SOUND", "الصوت"), "Inter Display Medium", 13.0, 5.0, x, y + 26.0 * s, w / s, 1, dim, false);
+        p.text(p.tr("No output", "لا مخرج صوت"), "Noto Serif Display Light Italic", 30.0, 0.0, x + 30.0 * s, y + 110.0 * s, w / s - 60.0, 1, light, false);
         return;
     };
-    let head = if o.format.is_empty() { "OUTPUT".to_string() } else { format!("OUTPUT  ·  {}", o.format.to_uppercase().replace("KHZ", "kHz")) };
+    let out = p.tr("OUTPUT", "المخرج");
+    let head = if o.format.is_empty() { out.to_string() } else { format!("{out}  ·  \u{2066}{}\u{2069}", o.format.to_uppercase().replace("KHZ", "kHz")) };
     p.text(&head, "Inter Display Medium", 13.0, 5.0, x, y + 26.0 * s, w / s, 1, dim, false);
     p.text(&o.name, "Noto Serif Display Light Italic", 30.0, 0.0, x + 30.0 * s, y + 58.0 * s, w / s - 60.0, 1, light, false);
     let link = match (o.link.is_empty(), o.muted) {
@@ -372,24 +396,25 @@ fn sound_card(p: &mut Painter, o: Option<&sound::Output>, th: &Theme, calm: bool
     let half = (w / s - 60.0) / 2.0;
     let vol = if o.muted { "OFF".to_string() } else { format!("{:.0}", o.volume * 100.0) };
     p.text(&vol, "Inter Display SemiBold", 24.0, 0.0, x0, base + 12.0 * s, half, 0, light, true);
-    p.text("VOLUME", "Inter Display Medium", 12.0, 3.0, x0, base + 46.0 * s, half, 0, dim, false);
+    p.text(p.tr("VOLUME", "المستوى"), "Inter Display Medium", 12.0, 3.0, x0, base + 46.0 * s, half, 0, dim, false);
     if let Some((mv, mm)) = o.mic {
         let mx = x0 + half * s;
         let mic = if mm { "OFF".to_string() } else { format!("{:.0}", mv * 100.0) };
         p.text(&mic, "Inter Display SemiBold", 24.0, 0.0, mx, base + 12.0 * s, half, 2, light, true);
-        p.text("MICROPHONE", "Inter Display Medium", 12.0, 3.0, mx, base + 46.0 * s, half, 2, dim, false);
+        p.text(p.tr("MICROPHONE", "الميكروفون"), "Inter Display Medium", 12.0, 3.0, mx, base + 46.0 * s, half, 2, dim, false);
     }
 }
 
 /// Vantage's left card, the mirror of the calendar: the drives (used / size, a meter that turns
 /// warm above 90 %) and the network the PC is on, with its rate.
-fn storage_card(p: &mut Painter, disks: &[sysstat::Disk], net: &sysstat::Net, th: &Theme, calm: bool, [x, y, w, h]: [f64; 4]) {
+pub(crate) fn storage_card(p: &mut Painter, disks: &[sysstat::Disk], net: &sysstat::Net, th: &Theme, calm: bool, [x, y, w, h]: [f64; 4]) {
     let s = p.s;
+    p.flip = p.ar;
     let pad = 28.0 * s;
     let inner = w / s - 56.0;
     let fg = if calm { th.fg } else { [0.965, 0.945, 0.92] };
     let dim = rgba(fg, 0.62);
-    p.text("STORAGE", "Inter Display Medium", 13.0, 4.0, x + pad, y + 26.0 * s, inner, 0, dim, false);
+    p.text(p.tr("STORAGE", "التخزين"), "Inter Display Medium", 13.0, 4.0, x + pad, y + 26.0 * s, inner, 0, dim, false);
     // the rows share the room between the title and the network line, centred in it
     let n = disks.len().clamp(1, 3) as f64;
     let step = if n >= 3.0 { 60.0 } else { 78.0 } * s;
@@ -398,7 +423,12 @@ fn storage_card(p: &mut Painter, disks: &[sysstat::Disk], net: &sysstat::Net, th
     for (i, d) in disks.iter().take(3).enumerate() {
         let ry = top + i as f64 * step;
         let f = if d.total > 0 { d.used as f64 / d.total as f64 } else { 0.0 };
-        p.text(&d.name, "Inter Display Medium", 15.0, 1.0, x + pad, ry, inner, 0, rgba(fg, 0.88), false);
+        let name = match d.name.as_str() {
+            "System" => p.tr("System", "النظام"),
+            "Home" => p.tr("Home", "المنزل"),
+            n => n,
+        };
+        p.text(name, "Inter Display Medium", 15.0, 1.0, x + pad, ry, inner, 0, rgba(fg, 0.88), false);
         let val = format!("{} / {}", sysstat::size_text(d.used), sysstat::size_text(d.total));
         p.text(&val, "Inter Display SemiBold", 15.0, 0.0, x + pad, ry, inner, 2, rgba(fg, 0.96), true);
         let by = ry + 28.0 * s;
@@ -406,16 +436,17 @@ fn storage_card(p: &mut Painter, disks: &[sysstat::Disk], net: &sysstat::Net, th
         let bh = 6.0 * s;
         p.fill(&p.rrect(x + pad, by, bw, bh, bh / 2.0), rgba(fg, 0.13));
         let col = if f > 0.9 { [0.96, 0.58, 0.46] } else { th.accent };
-        p.fill(&p.rrect(x + pad, by, (bw * f.clamp(0.0, 1.0)).max(bh), bh, bh / 2.0), rgba(col, 0.95));
+        let fw = (bw * f.clamp(0.0, 1.0)).max(bh);
+        p.fill(&p.rrect(if p.flip { x + pad + bw - fw } else { x + pad }, by, fw, bh, bh / 2.0), rgba(col, 0.95));
     }
     if disks.is_empty() {
-        p.text("No drives found", "Inter Display", 15.0, 0.0, x + pad, top, inner, 0, rgba(fg, 0.7), false);
+        p.text(p.tr("No drives found", "لا أقراص"), "Inter Display", 15.0, 0.0, x + pad, top, inner, 0, rgba(fg, 0.7), false);
     }
     // the network, along the bottom (where the system card has the temperatures)
     let ny = y + h - 50.0 * s;
     p.fill(&p.rrect(x + pad, ny - 16.0 * s, w - 2.0 * pad, 1.0 * s, 0.0), rgba(fg, 0.10));
     if net.kind.is_empty() {
-        p.text("OFFLINE", "Inter Display Medium", 13.0, 4.0, x + pad, ny, inner, 0, dim, false);
+        p.text(p.tr("OFFLINE", "بلا اتصال"), "Inter Display Medium", 13.0, 4.0, x + pad, ny, inner, 0, dim, false);
     } else {
         p.text(&net.kind.to_uppercase(), "Inter Display Medium", 13.0, 4.0, x + pad, ny, inner, 0, dim, false);
         let rate = format!("↓ {}    ↑ {}", sysstat::rate_text(net.down), sysstat::rate_text(net.up));
@@ -436,6 +467,17 @@ pub fn day_phrase(weekday: i32, hour: i32) -> String {
     format!("{} {part}", DAYS[(weekday.clamp(1, 7) - 1) as usize])
 }
 
+/// "صباح الأحد"
+pub fn day_phrase_ar(weekday: i32, hour: i32) -> String {
+    let part = match hour {
+        5..=11 => "صباح",
+        12..=16 => "ظهيرة",
+        17..=21 => "مساء",
+        _ => "ليلة",
+    };
+    format!("{part} {}", crate::widgets::DAYS_AR[(weekday.clamp(1, 7) - 1) as usize])
+}
+
 /// "7 h 12 min left today", "45 min left today".
 pub fn left_today(minute_of_day: i32) -> String {
     let left = (24 * 60 - minute_of_day).max(0);
@@ -452,7 +494,7 @@ pub fn left_today(minute_of_day: i32) -> String {
 /// as a fine line from midnight to midnight (hour ticks, the part already gone inked in), a dot
 /// at the time now, the week and day of the year on the left and what is left of today on the
 /// right. Frameless, like the clock above it.
-fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]: [f64; 4]) {
+pub(crate) fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]: [f64; 4]) {
     let s = p.s;
     let light = [0.96, 0.965, 0.97];
     // (the small labels: ≥ 11 px on a 1080p screen, untracked, sentence case: readable)
@@ -464,7 +506,8 @@ fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]
         p.snap.pop();
         p.text(t, font, px, sp, tx, ty, tw, al, col, tnum);
     };
-    shadowed(p, &day_phrase(now.day_of_week(), now.hour()), "Smooch", 80.0, 0.0, x, y - 12.0 * s, w / s, 1, rgba(tint, 0.96), false);
+    let (phrase, hand, px, up) = if p.ar { (day_phrase_ar(now.day_of_week(), now.hour()), "Aref Ruqaa, Noto Nastaliq Urdu", 50.0, 4.0) } else { (day_phrase(now.day_of_week(), now.hour()), "Smooch", 80.0, -12.0) };
+    shadowed(p, &phrase, hand, px, 0.0, x, y + up * s, w / s, 1, rgba(tint, 0.96), false);
     // the line
     let ly = y + 104.0 * s;
     let (x0, x1) = (x, x + w);
@@ -503,33 +546,46 @@ fn day_line(p: &mut Painter, now: &glib::DateTime, tint: [f64; 3], [x, y, w, _h]
     p.fill(&p.rrect(xn - r * 0.4, ly - r * 0.4, 0.8 * r, 0.8 * r, r * 0.4), rgba([1.0; 3], 0.9));
     // the week and the day of the year · what is left of today
     let days = if glib::DateTime::from_local(now.year(), 12, 31, 0, 0, 0.0).map(|d| d.day_of_year()).unwrap_or(365) == 366 { 366 } else { 365 };
-    let left = format!("Week {}  ·  Day {} of {days}", now.week_of_year(), now.day_of_year());
+    let left = if p.ar { format!("الأسبوع {}  ·  اليوم {} من {days}", now.week_of_year(), now.day_of_year()) } else { format!("Week {}  ·  Day {} of {days}", now.week_of_year(), now.day_of_year()) };
     let by = ly + 42.0 * s;
     shadowed(p, &left, "Inter Display Medium", 16.0, 0.3, x0, by, w / s, 0, dim, true);
     let mut today = left_today(minute);
     if let Some(c) = today.get_mut(0..1) {
         c.make_ascii_uppercase();
     }
+    if p.ar {
+        let left = (24 * 60 - minute).max(0);
+        today = format!("بقي من اليوم {}:{:02} ساعة", left / 60, left % 60);
+    }
     shadowed(p, &today, "Inter Display Medium", 16.0, 0.3, x0, by, w / s, 2, dim, true);
+}
+
+/// "يعمل منذ 3:12 ساعة"
+pub fn uptime_ar(s: u64) -> String {
+    match s / 86_400 {
+        0 => format!("يعمل منذ {}:{:02} ساعة", s / 3600, s % 3600 / 60),
+        d => format!("يعمل منذ {d} {}", crate::widgets::days_text(d as i64, true)),
+    }
 }
 
 fn pct(v: f64) -> String {
     format!("{:.0}%", (v * 100.0).round())
 }
 
-fn system_calm(p: &mut Painter, st: &sysstat::Stats, th: &Theme, [x, y, w, _h]: [f64; 4]) {
+pub(crate) fn system_calm(p: &mut Painter, st: &sysstat::Stats, th: &Theme, [x, y, w, _h]: [f64; 4]) {
     let s = p.s;
+    p.flip = p.ar;
     let pad = 28.0 * s;
     let inner = w / s - 56.0;
     let dim = rgba(th.fg, 0.62);
-    p.text("SYSTEM", "Inter Display Medium", 13.0, 4.0, x + pad, y + 26.0 * s, inner, 0, dim, false);
-    let up = format!("up {}", sysstat::uptime_text(st.uptime_s));
+    p.text(p.tr("SYSTEM", "النظام"), "Inter Display Medium", 13.0, 4.0, x + pad, y + 26.0 * s, inner, 0, dim, false);
+    let up = if p.ar { uptime_ar(st.uptime_s) } else { format!("up {}", sysstat::uptime_text(st.uptime_s)) };
     p.text(&up, "Inter Display", 13.0, 0.5, x + pad, y + 26.0 * s, inner, 2, dim, true);
-    let mut rows: Vec<(&str, f64, String)> = vec![("CPU", st.cpu, pct(st.cpu))];
+    let mut rows: Vec<(&str, f64, String)> = vec![(p.tr("CPU", "المعالج"), st.cpu, pct(st.cpu))];
     if let Some(g) = st.gpu {
-        rows.push(("GPU", g, pct(g)));
+        rows.push((p.tr("GPU", "الرسوميات"), g, pct(g)));
     }
-    rows.push(("RAM", st.ram, format!("{:.1} / {:.0} GB", st.ram_used_gib, st.ram_total_gib)));
+    rows.push((p.tr("RAM", "الذاكرة"), st.ram, format!("{:.1} / {:.0} GB", st.ram_used_gib, st.ram_total_gib)));
     let top = y + 70.0 * s;
     let step = if rows.len() == 3 { 64.0 } else { 88.0 } * s;
     for (i, (label, v, val)) in rows.iter().enumerate() {
@@ -541,7 +597,7 @@ fn system_calm(p: &mut Painter, st: &sysstat::Stats, th: &Theme, [x, y, w, _h]: 
         let bh = 6.0 * s;
         p.fill(&p.rrect(x + pad, by, bw, bh, bh / 2.0), rgba(th.fg, 0.13));
         let fw = (bw * v.clamp(0.0, 1.0)).max(bh);
-        p.fill(&p.rrect(x + pad, by, fw, bh, bh / 2.0), rgba(th.accent, 0.95));
+        p.fill(&p.rrect(if p.flip { x + pad + bw - fw } else { x + pad }, by, fw, bh, bh / 2.0), rgba(th.accent, 0.95));
     }
     let temps: Vec<String> = [("CPU", st.cpu_temp), ("GPU", st.gpu_temp)]
         .iter()
@@ -552,7 +608,7 @@ fn system_calm(p: &mut Painter, st: &sysstat::Stats, th: &Theme, [x, y, w, _h]: 
     }
 }
 
-fn system_eq(p: &mut Painter, st: &sysstat::Stats, th: &Theme, color: [f64; 3], [x, y, w, h]: [f64; 4]) {
+pub(crate) fn system_eq(p: &mut Painter, st: &sysstat::Stats, th: &Theme, color: [f64; 3], [x, y, w, h]: [f64; 4]) {
     let s = p.s;
     let light = rgba([0.965, 0.945, 0.92], 0.92);
     let dim = rgba([0.965, 0.945, 0.92], 0.6);
@@ -593,7 +649,7 @@ fn system_eq(p: &mut Painter, st: &sysstat::Stats, th: &Theme, color: [f64; 3], 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn music_calm(p: &mut Painter, np: &mpris::NowPlaying, pos: i64, art: Option<&gdk::Texture>, th: &Theme, color: [f64; 3], [x, y, w, _h]: [f64; 4]) {
+pub(crate) fn music_calm(p: &mut Painter, np: &mpris::NowPlaying, pos: i64, art: Option<&gdk::Texture>, th: &Theme, color: [f64; 3], [x, y, w, _h]: [f64; 4]) {
     let s = p.s;
     let pad = 28.0 * s;
     let inner = w / s - 56.0;
