@@ -484,7 +484,7 @@ pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<
 
 /// Notifications a change can ask for, run once each after all the user steps of a run (and of
 /// an undo), in this order.
-pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop"];
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "keyboard", "keylight"];
 
 /// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
 /// icon themes for [SystemIconGeneration]. None for the widget style: KDE's "style changed" signal
@@ -510,6 +510,10 @@ pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<String> {
             push("klassy-colors");
             push("kwin");
         }
+        "kxkbrc" if group == "Layout" => push("keyboard"),
+        "kcminputrc" if group == "Keyboard" => push("keyboard"),
+        crate::keylight::FILE => push("keylight"),
+        "kdeglobals" if key == crate::keylight::ACCENT => push("keylight"),
         _ => {}
     }
     v
@@ -584,6 +588,8 @@ pub fn notify(kind: &str) -> Result<()> {
         // KGlobalSettings::ChangeType: FontChanged = 1 (StyleChanged = 2 is never sent, see above)
         quiet("dbus-send", &["--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", &format!("int32:{n}"), "int32:0"])
     };
+    // what KConfig itself says after a write with "notify": the programs that watch the file read it
+    let changed = |path: &str, what: &str| quiet("gdbus", &["emit", "--session", "--object-path", path, "--signal", "org.kde.kconfig.notify.ConfigChanged", what]);
     match kind {
         "fonts" => quiet("fc-cache", &["-f"]),
         "klassy" => quiet("klassy-settings", &["-g"]),
@@ -612,6 +618,18 @@ pub fn notify(kind: &str) -> Result<()> {
             } else {
                 Ok(())
             }
+        }
+        // KWin watches both files through KConfig's own signal (6.8.4: it takes languages, options and
+        // repeat at once); older ones listen to the keyboard page's "read it again"
+        "keyboard" => {
+            changed("/kxkbrc", "{'Layout': [b'LayoutList', b'VariantList', b'DisplayNames', b'Options', b'ResetOldOptions', b'SwitchMode', b'Use']}")?;
+            changed("/kcminputrc", "{'Keyboard': [b'KeyRepeat', b'RepeatDelay', b'RepeatRate', b'NumLock']}")?;
+            quiet("dbus-send", &["--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"])
+        }
+        // KDE first (it paints the keys white when it lets go of them), then the person's colour
+        "keylight" => {
+            let told = changed("/kdeglobals", &format!("{{'General': [b'{}']}}", crate::keylight::ACCENT));
+            told.and(crate::keylight::restore_after_kde())
         }
         other => Err(format!("unknown notification {other:?}")),
     }
