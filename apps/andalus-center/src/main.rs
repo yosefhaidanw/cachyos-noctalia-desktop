@@ -15,6 +15,7 @@
 //!   andalus-center --eac-state             print what the Easy Anti-Cheat guide reads on this PC
 //!                                          (JSON), then quit
 //!
+//! ANDALUS_CENTER_FAKE_UNMET=<look options> makes the Done page of such a simulated run check these.
 //! ANDALUS_CENTER_FAKE_APPLY=1 makes the Apply page play a simulated event stream instead of
 //! calling pkexec, paru or the user steps; the value may also contain `fail` (one step fails),
 //! `slow` (about real-world pacing) and `aur` (adds an AUR step), e.g. `slow-aur-fail`.

@@ -145,6 +145,9 @@ pub struct Unmet {
     pub id: String,
     pub name: crate::l10n::Arg,
     pub why: crate::l10n::Text,
+    /// `why` is the setting that differs (a key, a file, a task), for the log: a page says in plain
+    /// words that the setting was not taken over, and has this in its tooltip
+    pub technical: bool,
 }
 
 const LAST: &str = "look-last.json";
@@ -342,16 +345,20 @@ impl Look {
         use crate::tweaks::TweakState;
         let one = |id: &String| -> Option<Unmet> {
             let t = tweaks.iter().find(|t| &t.id == id && t.choice.is_some())?;
+            let mut technical = false;
             let why = match t.missing_part() {
                 Some(p) => t!("unmet_missing", "{} is not installed", p.split_once(':').map_or(p, |x| x.1)),
                 None => match t.state(sys) {
                     TweakState::Applied | TweakState::Unknown(_) => return None,
-                    TweakState::Needed(v) => v.into_iter().next()?,
+                    TweakState::Needed(v) => {
+                        technical = true;
+                        v.into_iter().next()?
+                    }
                     TweakState::Unavailable(v) => v.into_iter().next()?,
                     TweakState::NotApplicable(p) => t!("needs_pkgs", "needs {}", p.join(", ")),
                 },
             };
-            Some(Unmet { id: t.id.clone(), name: crate::l10n::Arg::data("tweak", &t.id, "name", &t.name), why })
+            Some(Unmet { id: t.id.clone(), name: crate::l10n::Arg::data("tweak", &t.id, "name", &t.name), why, technical })
         };
         // (each option starts a few small programs: side by side)
         std::thread::scope(|s| {

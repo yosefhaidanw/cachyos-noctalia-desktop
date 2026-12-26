@@ -110,8 +110,12 @@ pub fn wallpaper(cr: &cairo::Context, w: f64, h: f64) {
 pub fn glass(sn: &gtk::Snapshot, behind: Option<&Node>, (x, y, w, h): At, r: f64, blur: f64, c: Rgb, a: f64) {
     sn.push_rounded_clip(&gsk::RoundedRect::from_rect(rect(x, y, w, h), r as f32));
     if let (Some(b), true) = (behind, blur > 0.0 && a < 1.0) {
+        // (only what can be seen through it is softened: without a GPU a blur is dear)
+        let m = blur * 3.0;
         sn.push_blur(blur);
+        sn.push_clip(&rect(x - m, y - m, w + 2.0 * m, h + 2.0 * m));
         sn.append_node(b);
+        sn.pop();
         sn.pop();
     }
     sn.append_color(&gdk::RGBA::new(c.0 as f32, c.1 as f32, c.2 as f32, a as f32), &rect(x, y, w, h));
@@ -254,7 +258,7 @@ enum Scene {
 
 /// The parts that stay while the window moves.
 struct Made {
-    size: (i32, i32),
+    size: (i32, i32, i32),
     rest: Option<Node>,
     window: Option<Node>,
     /// the window as one picture, for its way
@@ -466,12 +470,12 @@ impl Desk {
 
     fn draw(&self, sn: &gtk::Snapshot, of: &gtk::Widget, w: f64, h: f64) {
         let pen = Pen { of, desk: self };
-        let size = ((w * 8.0) as i32, (h * 8.0) as i32);
+        let size = ((w * 8.0) as i32, (h * 8.0) as i32, drawn_width(of));
         if self.made.borrow().as_ref().is_none_or(|m| m.size != size) {
             self.made.replace(Some(match self.scene {
                 Scene::Before(front) => Made { size, rest: node(|sn| self.before(&pen, sn, w, h, front)), window: None, moving: RefCell::default(), at: (0.0, 0.0, 1.0, 1.0), to: (0.0, 0.0) },
                 Scene::Files => Made { size, rest: node(|sn| self.alone(&pen, sn, w, h)), window: None, moving: RefCell::default(), at: (0.0, 0.0, 1.0, 1.0), to: (0.0, 0.0) },
-                Scene::Bar => Made { size, rest: node(|sn| { let back = self.paper(w, h); if let Some(p) = &back { sn.append_node(p) } self.bar_only(&pen, sn, back.as_ref(), w, h, &self.near) }), window: None, moving: RefCell::default(), at: (0.0, 0.0, 1.0, 1.0), to: (0.0, 0.0) },
+                Scene::Bar => Made { size, rest: node(|sn| { let back = self.paper(&pen, w, h); if let Some(p) = &back { sn.append_node(p) } self.bar_only(&pen, sn, back.as_ref(), w, h, &self.near) }), window: None, moving: RefCell::default(), at: (0.0, 0.0, 1.0, 1.0), to: (0.0, 0.0) },
                 Scene::Desk => self.day(&pen, size, w, h),
                 s => self.make(&pen, size, w, h, s == Scene::Tab),
             }));
@@ -501,14 +505,13 @@ impl Desk {
     // --------------------------------------------------------------------------- the desktop
 
     /// The wallpaper: the photograph, filling its place, or the drawn hill.
-    fn paper(&self, w: f64, h: f64) -> Option<Node> {
+    fn paper(&self, pen: &Pen, w: f64, h: f64) -> Option<Node> {
+        if let Some(t) = self.photo.as_ref().and_then(|t| ready_photo(pen.of, t, w, h)) {
+            return node(|sn| sn.append_texture(&t, &rect(0.0, 0.0, w, h)));
+        }
         node(|sn| match &self.photo {
             Some(t) => {
-                let (tw, th) = (f64::from(t.width()), f64::from(t.height()));
-                let k = (w / tw).max(h / th);
-                sn.push_clip(&rect(0.0, 0.0, w, h));
-                sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &rect((w - tw * k) / 2.0, (h - th * k) / 2.0, tw * k, th * k));
-                sn.pop();
+                cover(sn, t, w, h);
             }
             None => wallpaper(&sn.append_cairo(&rect(0.0, 0.0, w, h)), w, h),
         })
@@ -538,8 +541,8 @@ impl Desk {
     }
 
     /// The desktop of every day: the file manager in front of the terminal, the wallpaper round them.
-    fn day(&self, pen: &Pen, size: (i32, i32), w: f64, h: f64) -> Made {
-        let paper = self.paper(w, h);
+    fn day(&self, pen: &Pen, size: (i32, i32, i32), w: f64, h: f64) -> Made {
+        let paper = self.paper(pen, w, h);
         let (fx, fy, fw, fh) = self.free(w, h);
         // (never wider than a window is)
         let used = fw.min(fh * 1.9);
@@ -564,7 +567,7 @@ impl Desk {
 
     /// The file manager alone, for its card.
     fn alone(&self, pen: &Pen, sn: &gtk::Snapshot, w: f64, h: f64) {
-        if let Some(p) = self.paper(w, h) {
+        if let Some(p) = self.paper(pen, w, h) {
             sn.append_node(&p);
         }
         let at = (w * 0.05, h * 0.07, w * 0.90, h * 0.86);
@@ -574,8 +577,8 @@ impl Desk {
         }
     }
 
-    fn make(&self, pen: &Pen, size: (i32, i32), w: f64, h: f64, tab: bool) -> Made {
-        let paper = self.paper(w, h);
+    fn make(&self, pen: &Pen, size: (i32, i32, i32), w: f64, h: f64, tab: bool) -> Made {
+        let paper = self.paper(pen, w, h);
         let (fx, fy, fw, fh) = self.free(w, h);
         let (inner, lw) = (fh - EDGE - 10.0, ((fw - 2.0 * EDGE - GAP) * 0.6).round());
         let (rw, th) = (fw - 2.0 * EDGE - GAP - lw, ((inner - GAP) * 0.61).round());
@@ -600,7 +603,7 @@ impl Desk {
                 }
                 to = self.foot(pen, sn, back, w, h);
                 let term = node(|sn| {
-                    let own = self.paper(lw, th);
+                    let own = self.paper(pen, lw, th);
                     self.terminal(pen, sn, own.as_ref(), (0.0, 0.0, lw, th))
                 });
                 let web = node(|sn| self.web(pen, sn, lw, th));
@@ -1115,7 +1118,7 @@ impl Desk {
         let own = self.login == "match";
         let [win, _, button, accent, ink] = self.palette;
         let k = h / 210.0;
-        if let (true, Some(p)) = (own && self.photo.is_some(), self.paper(w, h)) {
+        if let (true, Some(p)) = (own && self.photo.is_some(), self.paper(pen, w, h)) {
             sn.append_node(p);
         }
         let cr = sn.append_cairo(&rect(0.0, 0.0, w, h));
@@ -1184,6 +1187,48 @@ fn photo(lc: &LookCtx, day: bool) -> Option<gdk::Texture> {
     let t = preview::asset_texture(lc, preview::PHOTOS[usize::from(!day)])?;
     KEPT.with_borrow_mut(|k| k.insert(day, t.clone()));
     Some(t)
+}
+
+/// A picture that fills a place and keeps its shape.
+fn cover(sn: &gtk::Snapshot, t: &gdk::Texture, w: f64, h: f64) {
+    let (tw, th) = (f64::from(t.width()), f64::from(t.height()));
+    let k = (w / tw).max(h / th);
+    sn.push_clip(&rect(0.0, 0.0, w, h));
+    sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &rect((w - tw * k) / 2.0, (h - th * k) / 2.0, tw * k, th * k));
+    sn.pop();
+}
+
+/// How wide a picture is in the screen's own points, where the processor draws the window (0: a GPU
+/// does, for which another size costs nothing).
+fn drawn_width(of: &gtk::Widget) -> i32 {
+    let slow = of.native().and_then(|n| n.renderer()).is_some_and(|r| r.is::<gsk::CairoRenderer>());
+    if slow { of.width() * of.scale_factor() } else { 0 }
+}
+
+/// Without a GPU: the photograph in the size it is drawn in, made once and kept, or every frame would
+/// make it smaller again.
+fn ready_photo(of: &gtk::Widget, t: &gdk::Texture, w: f64, h: f64) -> Option<gdk::Texture> {
+    type Key = (usize, i32, i32);
+    thread_local! { static KEPT: RefCell<HashMap<Key, gdk::Texture>> = RefCell::default(); }
+    let wide = drawn_width(of);
+    if wide <= 0 || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let (pw, ph) = (f64::from(wide), (f64::from(wide) * h / w).round());
+    let key = (t.as_ptr() as usize, wide, ph as i32);
+    if let Some(p) = KEPT.with_borrow(|k| k.get(&key).cloned()) {
+        return Some(p);
+    }
+    let n = node(|sn| cover(sn, t, pw, ph))?;
+    let p = of.native()?.renderer()?.render_texture(&n, Some(&rect(0.0, 0.0, pw, ph)));
+    KEPT.with_borrow_mut(|k| {
+        // (the sizes of a few windows ago are not needed again)
+        if k.len() >= 8 {
+            k.clear();
+        }
+        k.insert(key, p.clone());
+    });
+    Some(p)
 }
 
 /// What a window throws on the desk.

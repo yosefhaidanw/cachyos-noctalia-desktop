@@ -199,12 +199,13 @@ fn why_not(ctx: &Ctx, t: &Tweak) -> Option<String> {
 
 /// The parts of the look set last that are not in effect, each with its reason.
 fn unmet(ui: &Rc<Ui>) -> Option<gtk::Box> {
-    let all: Vec<String> = ui.lc.unmet.iter().filter_map(|u| ui.ctx.tweak(&u.id).map(|t| format!("{}: {}", name_of(t), u.why.render(lang())))).collect();
+    let all: Vec<String> = ui.lc.unmet.iter().filter_map(|u| ui.ctx.tweak(&u.id).map(|t| format!("{}: {}", name_of(t), crate::lookdata::plain_reason(u)))).collect();
     if all.is_empty() {
         return None;
     }
     let b = widgets::notice(Level::Info, tr("look.unmet"), &all.join("\n"));
-    b.add_css_class("look-unmet");
+    let exact: Vec<String> = ui.lc.unmet.iter().map(|u| u.why.render(lang())).collect();
+    b.set_tooltip_text(Some(&exact.join("\n")));
     Some(b)
 }
 

@@ -80,6 +80,11 @@ pub fn decode_webp(bytes: &[u8]) -> Option<Asset> {
     Some(Asset { width, height, alpha, pixels })
 }
 
+/// Why a part of the look is not in effect, in words for everyone; the exact setting is in `why`.
+pub fn plain_reason(u: &look::Unmet) -> String {
+    if u.technical { crate::i18n::tr("look.not_taken").into() } else { u.why.render(crate::i18n::lang()) }
+}
+
 impl LookCtx {
     pub fn has_font(&self, family: &str) -> bool {
         self.fonts.contains(&family.to_lowercase())

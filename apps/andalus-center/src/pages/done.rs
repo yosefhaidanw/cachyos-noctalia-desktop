@@ -152,7 +152,7 @@ fn look_check(ctx: &Ctx, s: &crate::studio::Summary, report: &changes::Report) -
     for u in &left {
         let why = u.why.render(lang());
         let name = ctx.tweak(&u.id).map_or_else(|| u.id.clone(), |t| t.name_in(lang()).to_string());
-        let c = changes::Card::new(changes::tweak_icon(ctx, &u.id, 32), &name, &why, Mark::Waiting);
+        let c = changes::Card::new(changes::tweak_icon(ctx, &u.id, 32), &name, &crate::lookdata::plain_reason(u), Mark::None);
         c.child.set_tooltip_text(Some(&why));
         g.put(&c.child);
     }
