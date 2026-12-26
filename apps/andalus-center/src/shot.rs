@@ -23,7 +23,7 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
     walk(st);
     let start = Instant::now();
     let idle_since = std::cell::Cell::new(None::<Instant>);
-    let scrolled = std::cell::Cell::new(false);
+    let scrolled = std::cell::Cell::new(None::<Instant>);
     let tries = std::cell::Cell::new(0u32);
     let at = std::env::var("ANDALUS_CENTER_SHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).map(Duration::from_millis);
     let st = st.clone();
@@ -60,9 +60,13 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             None => (settled && start.elapsed() > Duration::from_millis(1500)) || start.elapsed() > Duration::from_secs(120),
         };
         let scroll = std::env::var("ANDALUS_CENTER_SHOT_SCROLL").ok().and_then(|v| v.parse::<f64>().ok());
-        if due && scroll.is_some() && !scrolled.get() {
-            scrolled.set(true);
+        if due && scroll.is_some() && scrolled.get().is_none() {
+            scrolled.set(Some(now));
             scroll_all(st.win.upcast_ref(), scroll.unwrap_or(0.0));
+            return glib::ControlFlow::Continue;
+        }
+        // (the light on the floor follows softly: the picture is of where it comes to rest)
+        if scrolled.get().is_some_and(|t| now.duration_since(t) < Duration::from_millis(1200)) {
             return glib::ControlFlow::Continue;
         }
         if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
