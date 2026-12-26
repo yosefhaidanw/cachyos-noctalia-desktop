@@ -12,7 +12,7 @@ use crate::i18n::{self, t};
 use crate::page::{self, Page};
 use crate::screens::{self, Scope, Screen};
 use crate::widgets::{self, Def, Frame, Group, Input, Item, Scene, DEFS};
-use crate::{app, desk, feed, layouts, noctalia, paths, share};
+use crate::{app, battery, cities, desk, feed, layouts, noctalia, paths, share, todo};
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -69,12 +69,16 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel button.colour { min-width: 30px; min-height: 30px; padding: 0; border-radius: 99px; border: 2px solid alpha(@window_fg_color, 0.20); box-shadow: none; }
 .arrange-panel button.colour:checked { border-color: @window_fg_color; box-shadow: 0 0 0 2px @window_bg_color inset; }
 .arrange-panel entry, .arrange-panel textview { border-radius: 12px; min-height: 38px; }
-.arrange-panel textview { padding: 10px; background: alpha(@window_fg_color, 0.07); }
+.arrange-panel textview { padding: 10px; color: @window_fg_color; background: alpha(@window_fg_color, 0.07); }
 .arrange-panel textview text { background: none; color: @window_fg_color; caret-color: @window_fg_color; }
 .arrange-panel entry { background-color: alpha(@window_fg_color, 0.07); color: @window_fg_color; caret-color: @window_fg_color; border: 1px solid transparent; box-shadow: none; }
 .arrange-panel calendar { background-color: alpha(@window_fg_color, 0.05); color: @window_fg_color; border: none; border-radius: 14px; }
 .arrange-panel checkbutton { color: @window_fg_color; }
 .arrange-panel .note { font-size: 13px; color: alpha(@window_fg_color, 0.66); }
+.arrange-panel dropdown popover > contents { background-color: @window_bg_color; color: @window_fg_color; border: 1px solid alpha(@window_fg_color, 0.14); border-radius: 14px; }
+.arrange-panel dropdown popover listview { background: none; color: @window_fg_color; }
+.arrange-panel dropdown popover listview > row { border-radius: 9px; color: @window_fg_color; }
+.arrange-panel dropdown popover listview > row:hover, .arrange-panel dropdown popover listview > row:selected { background-color: alpha(@window_fg_color, 0.12); }
 popover.arrange-pop > contents { background-color: @window_bg_color; color: @window_fg_color; border: 1px solid alpha(@window_fg_color, 0.14); border-radius: 16px; padding: 8px; }
 popover.arrange-pop > arrow { background-color: @window_bg_color; }
 popover.arrange-pop button { background: none; color: @window_fg_color; border: none; box-shadow: none; min-height: 36px; border-radius: 10px; font-weight: 550; }
@@ -586,8 +590,9 @@ impl Board {
         let f = Frame { widget: self.upcast_ref(), data: &data, now: &now, unit: desk::unit(w, h), screen: [0.0, 0.0, w, h], wall: None };
         // (a corner that is hardly there: the picture has its full size also when little is on it)
         s.append_color(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.004), &graphene::Rect::new(0.0, 0.0, w as f32, h as f32));
+        let mut scene = self.imp().scene.borrow().again();
         for i in self.imp().items.borrow().iter() {
-            draw_item(&mut Scene::default(), &s, &f, i, desk::place(i, w, h));
+            draw_item(&mut scene, &s, &f, i, desk::place(i, w, h));
         }
         let t = self.native()?.renderer()?.render_texture(s.to_node()?, Some(&graphene::Rect::new(0.0, 0.0, w as f32, h as f32)));
         std::fs::create_dir_all(out.parent()?).ok()?;
@@ -645,6 +650,9 @@ struct Arrange {
     stack: gtk::Stack,
     options: gtk::Box,
     options_for: RefCell<String>,
+    /// the tasks of the chosen "To do", to tick, and the text they are from
+    ticks: gtk::Box,
+    ticks_for: RefCell<String>,
     /// "Your pages", made anew when it is shown
     pages: gtk::Box,
     /// a page on its way into a file, or out of one
@@ -873,6 +881,8 @@ impl Arrange {
             stack,
             options,
             options_for: RefCell::default(),
+            ticks: gtk::Box::new(gtk::Orientation::Vertical, 4),
+            ticks_for: RefCell::default(),
             pages,
             share,
             page_btn,
@@ -896,6 +906,7 @@ impl Arrange {
         });
         let items = here.as_ref().map(|s| a.page.borrow().of(s).clone()).unwrap_or_else(|| a.page.borrow().all.clone());
         a.board.imp().items.replace(items);
+        a.board.imp().scene.borrow_mut().page = a.id.borrow().clone();
         a.fill_gallery(&gallery);
         a.named();
         a.told(Said::Chosen);
@@ -1020,6 +1031,10 @@ impl Arrange {
             }
             Said::Changed => {
                 self.foot.set_visible_child_name("done");
+                // (other tasks: other boxes to tick)
+                if let Some(i) = self.board.chosen().filter(|i| i.kind == "andalus:todo" && *self.ticks_for.borrow() != i.get("text")) {
+                    self.fill_ticks(&i);
+                }
             }
         }
         self.undo.set_sensitive(!self.board.imp().undo.borrow().is_empty());
@@ -1143,6 +1158,7 @@ impl Arrange {
         let p = page::load(id).unwrap_or_default();
         self.id.replace(id.into());
         self.saved.replace(p.clone());
+        self.board.imp().scene.borrow_mut().page = id.into();
         let items = self.screen.as_ref().map_or(&p.all, |s| p.of(s)).clone();
         self.quiet.set(true);
         self.own.set_active(self.screen.as_ref().is_some_and(|s| p.own.contains_key(&s.id)));
@@ -1472,7 +1488,7 @@ impl Arrange {
         glib::spawn_future_local(async move {
             let r = gio::spawn_blocking(move || {
                 let a = share::read(&p, &layouts::load().map(|d| d.layouts).unwrap_or_default())?;
-                let missing = a.missing(&if a.items.iter().any(|i| i.kind.contains('/')) { noctalia::plugins(false) } else { vec![] });
+                let missing = a.missing(&if a.items.iter().any(|i| i.kind.contains('/')) { noctalia::plugins(false) } else { vec![] }, battery::present());
                 Ok::<_, String>((a, missing))
             })
             .await;
@@ -1639,7 +1655,13 @@ impl Arrange {
             let ours = DEFS.iter().filter(|d| d.group == group).map(|d| d.item(String::new(), 0.0, 0.0));
             let others = crate::others::gallery(group, &presets);
             for (n, i) in ours.chain(others).enumerate() {
-                grid.attach(&self.tile(i, &demo), n as i32 % 2, n as i32 / 2, 1, 1);
+                let tile = self.tile(i.clone(), &demo);
+                if i.kind == "andalus:battery" {
+                    tile.set_visible(false);
+                    let tile = tile.clone();
+                    glib::spawn_future_local(async move { tile.set_visible(gio::spawn_blocking(battery::present).await.unwrap_or(false)) });
+                }
+                grid.attach(&tile, n as i32 % 2, n as i32 / 2, 1, 1);
             }
             g.append(&grid);
         }
@@ -1736,6 +1758,10 @@ impl Arrange {
                 o.append(&label(t("The place is set in Noctalia's settings, under Weather.", "المكان يُضبط في إعدادات Noctalia، في قسم الطقس."), "note"));
             }
         }
+        if i.kind == "andalus:todo" {
+            self.fill_ticks(i);
+            o.append(&self.ticks);
+        }
         o.append(&label(t("This widget", "هذا الودجت"), "option"));
         let row = gtk::FlowBox::new();
         row.set_selection_mode(gtk::SelectionMode::None);
@@ -1766,6 +1792,51 @@ impl Arrange {
         hint.set_margin_top(14);
         o.append(&hint);
         crate::panels::set_direction_deep(o.upcast_ref());
+    }
+
+    /// The tasks to tick here too (the desktop takes no keys), and the ticked ones away.
+    fn fill_ticks(self: &Rc<Self>, i: &Item) {
+        let page = self.id.borrow().clone();
+        while let Some(c) = self.ticks.first_child() {
+            self.ticks.remove(&c);
+        }
+        self.ticks_for.replace(i.get("text").into());
+        let all = todo::tasks(i.get("text"));
+        if all.is_empty() {
+            return;
+        }
+        self.ticks.append(&label(t("Done", "ما أُنجز"), "option"));
+        let away = gtk::Button::with_label(t("Take the ticked ones off the list", "احذف المنجزة من القائمة"));
+        away.add_css_class("choice");
+        away.set_sensitive(all.iter().any(|(k, _)| todo::is_ticked(&page, &i.id, k)));
+        for (key, words) in all.iter().take(60) {
+            let b = gtk::CheckButton::with_label(words);
+            if let Some(l) = b.last_child().and_downcast::<gtk::Label>() {
+                l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            }
+            b.set_active(todo::is_ticked(&page, &i.id, key));
+            let (page, i, key, all, board, away) = (page.clone(), i.clone(), key.clone(), all.clone(), self.board.downgrade(), away.clone());
+            b.connect_toggled(move |_| {
+                todo::toggle(&page, &i.id, i.get("text"), &key);
+                away.set_sensitive(all.iter().any(|(k, _)| todo::is_ticked(&page, &i.id, k)));
+                if let Some(b) = board.upgrade() {
+                    b.queue_draw();
+                }
+            });
+            self.ticks.append(&b);
+        }
+        let w = Rc::downgrade(self);
+        let id = i.id.clone();
+        away.connect_clicked(move |_| {
+            let Some(a) = w.upgrade() else { return };
+            let Some(i) = a.board.chosen().filter(|i| i.id == id) else { return };
+            a.board.set("text", Some(todo::without_ticked(&a.id.borrow(), &id, i.get("text"))));
+            if let Some(i) = a.board.chosen() {
+                a.fill_options(&i);
+            }
+        });
+        self.ticks.append(&away);
+        crate::panels::set_direction_deep(self.ticks.upcast_ref());
     }
 
     fn control(self: &Rc<Self>, i: &Item, d: &'static Def, opt: &'static widgets::Opt) -> gtk::Widget {
@@ -1849,6 +1920,22 @@ impl Arrange {
                 }
                 c.connect_day_selected(move |c| set(c.date().format("%Y-%m-%d").ok().map(|s| s.to_string())));
                 c.upcast()
+            }
+            Input::City(_, none) => {
+                let mut of: Vec<(&str, &str)> = cities::CITIES.iter().map(|c| (c.0, t(c.2, c.3))).collect();
+                of.sort_by_key(|c| c.1);
+                if *none {
+                    of.insert(0, ("", t("None", "بلا")));
+                }
+                let names: Vec<&str> = of.iter().map(|c| c.1).collect();
+                let list = gtk::StringList::new(&names);
+                let d = gtk::DropDown::new(Some(list), Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
+                d.set_enable_search(true);
+                d.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
+                d.set_selected(of.iter().position(|c| c.0 == i.get(key)).unwrap_or(0) as u32);
+                d.update_property(&[gtk::accessible::Property::Label(t(opt.en, opt.ar))]);
+                d.connect_selected_notify(move |d| set(of.get(d.selected() as usize).map(|c| c.0.to_string())));
+                d.upcast()
             }
             Input::Picture => {
                 let b = gtk::Button::with_label(t("Choose a picture…", "اختر صورة…"));

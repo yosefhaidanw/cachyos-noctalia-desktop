@@ -58,7 +58,7 @@ pub fn inside(items: &[Item]) -> Inside {
             match o.input {
                 Input::Text(..) | Input::Date => out.texts.push(v.into()),
                 Input::Picture => out.pictures += 1,
-                Input::Pick(_) => {}
+                Input::Pick(_) | Input::City(..) => {}
             }
         }
     }
@@ -212,6 +212,7 @@ fn unpack(text: &str, presets: &[Layout]) -> Result<Arrived, String> {
                 let v = match o.input {
                     Input::Pick(of) => of.iter().find(|x| x.0 == v).map(|x| x.0.to_string()),
                     Input::Text(_, _, lines) => Some(clean_text(v, lines, if lines { LONG } else { SHORT })),
+                    Input::City(_, none) => (none && v.is_empty()).then(String::new).or_else(|| crate::cities::find(v).map(|c| c.0.into())),
                     Input::Date => widgets::parse_day(v).map(|_| v.trim().chars().take(10).collect()),
                     Input::Picture => {
                         // (only what the file itself has: never a path)
@@ -282,14 +283,17 @@ impl Arrived {
     }
 
     /// What will not be as it was where it came from. `plugins`: those Noctalia has (none: it was
-    /// not asked, or does not answer).
-    pub fn missing(&self, plugins: &[String]) -> Vec<String> {
+    /// not asked, or does not answer). `battery`: this computer has one.
+    pub fn missing(&self, plugins: &[String], battery: bool) -> Vec<String> {
         let mut out = vec![];
         if self.unknown > 0 {
             out.push(t("Widgets left out, as this version does not have them or there were too many: {}", "ودجتس متروكة: {} (غير متوفرة في هذا الإصدار أو زائدة عن الحد)").replace("{}", &self.unknown.to_string()));
         }
         if self.blank > 0 {
             out.push(t("Pictures that did not come with it: {}. You can choose your own", "صور لم تأتِ مع الملف: {}. يمكنك اختيار صورك").replace("{}", &self.blank.to_string()));
+        }
+        if !battery && self.items.iter().any(|i| i.kind == format!("{PREFIX}battery")) {
+            out.push(t("This computer has no battery to show", "لا توجد في هذا الجهاز بطارية تُعرض").into());
         }
         for i in self.items.iter().filter(|i| i.kind.contains('/')) {
             let plugin = i.kind.split(':').next().unwrap_or("");
@@ -369,7 +373,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
             let doc = crate::layouts::load()?;
             let a = read(Path::new(from), &doc.layouts)?;
             println!("{}: {}", a.title(), a.list());
-            a.missing(&crate::noctalia::plugins(false)).iter().for_each(|m| println!("  - {m}"));
+            a.missing(&crate::noctalia::plugins(false), crate::battery::present()).iter().for_each(|m| println!("  - {m}"));
             if has("--add") {
                 println!("added as {}", a.add(&shelf, &pictures_dir())?);
             } else {
@@ -443,7 +447,7 @@ mod tests {
             assert!(!bare.contains(private), "{private}: {bare}");
         }
         let a = unpack(&bare, &[]).unwrap();
-        assert_eq!((a.items.len(), a.blank, a.missing(&[]).len()), (3, 1, 1));
+        assert_eq!((a.items.len(), a.blank, a.missing(&[], true).len()), (3, 1, 1));
         let full = pack("x", &all, true, true).unwrap();
         assert!(full.contains("door code 1234") && !full.contains("private name") && !full.contains(&d.display().to_string()));
         // the picture comes back smaller, as a file of its own, and only when it is added

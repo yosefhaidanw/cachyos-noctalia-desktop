@@ -1414,7 +1414,11 @@ pub fn sync(app: &gtk::Application) {
     let own = l
         .iter()
         .filter(|s| pinned.as_ref().is_none_or(|o| *o == s.connector) || st.layout.own(s).is_some())
-        .filter_map(|s| Some((s.connector.clone(), crate::desk::ours(doc.as_ref()?.find(&layouts::shown_on(&st, s, &id))?, &s.connector))))
+        .filter_map(|s| {
+            let on = layouts::shown_on(&st, s, &id);
+            let items = crate::desk::ours(doc.as_ref()?.find(&on)?, &s.connector);
+            Some((s.connector.clone(), on, items))
+        })
         .collect();
     crate::desk::sync(app, own);
     if std::env::var_os("ANDALUS_DEBUG").is_some() {
