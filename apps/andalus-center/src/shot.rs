@@ -65,11 +65,12 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             scroll_all(st.win.upcast_ref(), scroll.unwrap_or(0.0));
             return glib::ControlFlow::Continue;
         }
-        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime"].contains(&v.as_str())) {
+        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime", "sunpages"].contains(&v.as_str())) {
             let (st, path) = (st.clone(), path.clone());
             glib::spawn_future_local(async move {
                 match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
                     Ok("sun") => crate::suncheck::pictures(&st, &path).await,
+                    Ok("sunpages") => crate::suncheck::pages(&st).await,
                     Ok("suntime") => crate::suncheck::times(&st).await,
                     _ => still(&st).await,
                 }

@@ -21,7 +21,7 @@ fn tweak_name(ctx: &Ctx, id: &str, en: &str) -> String {
 }
 
 /// Is this plan entry a desktop look option (its own group on this page)?
-fn is_look(ctx: &Ctx, id: &str) -> bool {
+pub(super) fn is_look(ctx: &Ctx, id: &str) -> bool {
     ctx.tweak(id).is_some_and(Ctx::is_look)
 }
 

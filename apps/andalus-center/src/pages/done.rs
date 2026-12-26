@@ -8,6 +8,7 @@ use crate::widgets;
 use adw::prelude::*;
 use andalus_core::profile::Profile;
 use gtk::{gio, glib};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// Where a profile is saved first: ~/Documents (the XDG documents folder), else the home folder.
@@ -130,6 +131,22 @@ fn card_section(body: &gtk::Box, title: &str, hint: &str, cards: Vec<changes::Ca
         g.put(&c.child);
     }
     body.append(&changes::section(title, n, hint, &g));
+}
+
+/// Put each look option's own picture into its place (they are made off the UI thread's way).
+fn look_pictures(st: &Rc<Studio>, ctx: &Rc<Ctx>, places: Vec<(gtk::Box, String)>, (w, h): (f64, f64)) {
+    if places.is_empty() {
+        return;
+    }
+    let (look, tw, sys, ctx) = (ctx.look.clone(), ctx.tweaks.clone(), ctx.sys.clone(), ctx.clone());
+    st.spawn(async move {
+        let Ok(lc) = crate::engine::bg(move || crate::lookdata::load(look, tw, sys)).await else { return };
+        for (place, id) in places {
+            let Some(t) = ctx.tweak(&id) else { continue };
+            widgets::clear(&place);
+            place.append(&crate::mock::option(&lc, t, &ctx.tweaks).sized(w, h));
+        }
+    });
 }
 
 /// The look was looked at again after the run: what is not in effect, and why; when all of it is,
@@ -263,6 +280,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             .collect();
         card_section(&col, tr("a6.d_removed"), "", removed);
         let (few, (w, h)) = (report.settings.len() <= super::review::FEW, super::review::size(report.settings.len()));
+        // parts of the look: the picture of the option itself, as soon as it is made
+        let looks: RefCell<Vec<(gtk::Box, String)>> = RefCell::default();
         let settings: Vec<changes::Card> = report
             .settings
             .iter()
@@ -278,9 +297,15 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                     Some(t) => changes::tweak_picture(ctx, t),
                     None => crate::pic::Pic::tweak("", None, "studio-preferences-system-symbolic"),
                 };
-                changes::Card::pictured(&pic.sized(w, h), n, &cap, *m, if few { 2 } else { 1 })
+                let place = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                place.append(&pic.sized(w, h));
+                if let Some(t) = id.as_ref().filter(|t| super::review::is_look(ctx, t)) {
+                    looks.borrow_mut().push((place.clone(), t.clone()));
+                }
+                changes::Card::pictured(&place, n, &cap, *m, if few { 2 } else { 1 })
             })
             .collect();
+        look_pictures(st, ctx, looks.take(), (w, h));
         let undo = r.as_ref().is_some_and(|s| s.undo);
         let all_set = report.settings.iter().all(|s| matches!(s.2, Mark::Done | Mark::Same));
         let title = match (undo, all_set) {
