@@ -204,6 +204,8 @@ pub struct Studio {
     pub apply: RefCell<Option<Rc<ApplyView>>>,
     pub result: RefCell<Option<Summary>>,
     pub running: Cell<bool>,
+    /// the open part of the page has things that wait (the Keyboard page's shortcuts)
+    sill: Cell<bool>,
     /// the control-center page to go back to from Review
     pub center_return: RefCell<String>,
     pub search: RefCell<Option<gtk::SearchEntry>>,
@@ -277,6 +279,7 @@ impl Studio {
             apply: RefCell::new(None),
             result: RefCell::new(None),
             running: Cell::new(false),
+            sill: Cell::new(false),
             center_return: RefCell::new("dashboard".into()),
             search: RefCell::new(None),
             serial: Cell::new(0),
@@ -957,7 +960,7 @@ impl Studio {
                 let from = self.center_return.borrow();
                 r.select(if is_center(page) { page } else { &from });
             }
-            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "review"));
+            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "review" | "keyboard"));
             // the light falls on the page's court, where it has one, else down the whole page
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
@@ -1020,6 +1023,8 @@ impl Studio {
 
     /// Open `page` at a place on it (see [`Studio::take_at`]).
     pub fn go_at(self: &Rc<Self>, page: &str, at: Option<String>) {
+        // the keyboard's settings have a page of their own (old links to them still arrive)
+        let page = if page == "tweaks" && self.mode.get() == Mode::Center && at.as_deref().is_some_and(crate::pages::tweaks::is_input) { "keyboard" } else { page };
         self.at_set.set(at.is_some());
         self.open_at.replace(at);
         self.go(page);
@@ -1167,11 +1172,18 @@ impl Studio {
         true
     }
 
+    /// Is the bar for what waits under this part of the page?
+    pub fn set_sill(&self, on: bool) {
+        self.sill.set(on);
+        self.lay_sill();
+    }
+
     /// Keep the bar's place under the pages where one chooses. (The Apps page has a room for what was
     /// chosen, except in a small window.)
     fn lay_sill(&self) {
         let here = self.mode.get() == Mode::Center && match self.page.borrow().as_str() {
             "tweaks" | "center-look" => true,
+            "keyboard" => self.sill.get(),
             "center-apps" => theme::width() == theme::Width::Small,
             _ => false,
         };
@@ -1311,6 +1323,22 @@ impl Studio {
     pub fn toast(&self, text: &str) {
         if let Some(sh) = self.shell.borrow().as_ref() {
             sh.toast.add_toast(adw::Toast::new(text));
+        }
+    }
+
+    /// [`Studio::toast`] with a button that does something about it.
+    pub fn toast_with(self: &Rc<Self>, text: &str, button: &str, f: impl Fn(&Rc<Studio>) + 'static) {
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            let t = adw::Toast::builder().title(text).button_label(button).timeout(8).build();
+            let w = Rc::downgrade(self);
+            t.connect_button_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    f(&st);
+                }
+            });
+            // (the newest only: an older one's Undo would be for something already changed again)
+            sh.toast.dismiss_all();
+            sh.toast.add_toast(t);
         }
     }
 
@@ -1502,6 +1530,7 @@ pub fn page_key(p: &str) -> &'static str {
         "dashboard" => "page.home",
         "center-apps" => "page.apps",
         "tweaks" => "page.tweaks",
+        "keyboard" => "tgrp.input",
         "center-look" => "page.look",
         "history" => "page.history",
         "profiles" => "page.profiles",

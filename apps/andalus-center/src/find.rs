@@ -240,6 +240,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("sensors", "sensors rpm سخونة"),
         ("troubleshoot", "problem repair إصلاح مشكلة خلل أعطال"),
         ("tweaks", "optimise تحسين"),
+        ("keyboard", "keyboard keys typing لوحة المفاتيح أزرار كيبورد كتابة"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
         ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
         ("eac", "easy anti-cheat eac مكافحة الغش"),
@@ -258,6 +259,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     ] {
         v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
     }
+    v.extend(crate::pages::keyboard::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("tgrp.input").into(), words: (*words).into(), page: "keyboard".into(), at: Some((*at).into()), sign: Sign::Icon("studio-input-keyboard-symbolic".into()) }));
     // the parts' own pages (a battery only where there is one)
     for (p, sign, words) in [
         (Part::Cpu, "cpu", "cpu processor load clock mode معالج حمل تردد وضع"),
@@ -314,7 +316,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
             names: both(|l| t.name_in(l).to_string()),
             kind: if look { of(lang()) } else { tweaks::group_name(tweaks::group_of(t)) },
             words: both(|l| format!("{} {}", t.description_in(l), if look { of(l) } else { String::new() })) + &if look { String::new() } else { pair(&format!("tgrp.{}", tweaks::group_of(t))) },
-            page: if look { "center-look" } else { "tweaks" }.into(),
+            page: if look { "center-look" } else if tweaks::is_input(&t.id) { "keyboard" } else { "tweaks" }.into(),
             at: Some(t.id.clone()),
             sign: if look { Sign::Place } else { Sign::Icon(crate::visual::icon_of(t).into()) },
         });

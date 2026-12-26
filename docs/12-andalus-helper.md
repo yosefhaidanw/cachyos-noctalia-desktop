@@ -15,6 +15,7 @@ andalus undo [run]             # puts back what a run changed (default: the last
 | Side | Runs as | Does |
 |---|---|---|
 | `andalus` / Andalus Center | the user | builds the plan; runs paru (AUR) interactively; KDE keys, user units, files in `~`, default apps, web apps, desktop tasks; writes the journal |
+| `andalus-keylight` | root, through `pkexec`, no password for the person at the PC | the colour of the keyboard's light, nothing else (below) |
 | `andalus-helper` | root, through `pkexec` | one job of typed operations: snapshot, `pacman -Syu`, install, remove, Flatpak, drivers, services, files in `/etc`, power profile, firewall, groups |
 
 One run asks for the password once for the system part. When the plan has AUR packages, paru asks
@@ -175,6 +176,23 @@ A snapshot is taken before the undo too.
 
 The snapper snapshot taken before every run covers all of it.
 
+## The colour of the keys (andalus-keylight)
+
+The kernel gives `multi_intensity` of a keyboard light to root only. Asking for a password for each
+colour would be absurd, so this one operation has its own action, `org.andalus.center.keylight`:
+`allow_active` yes, `allow_inactive` and `allow_any` no. Any program of the person at the PC can
+therefore start it, and it has to be harmless whatever it is told:
+
+- It is a program of its own. The way without a password leads to no code of `andalus-helper`, whose
+  action still asks every time.
+- No arguments; it reads no environment variable and no file of the person's. At most 2 KB on stdin.
+- The input is names and three numbers of 0 to 255. Unknown fields are an error.
+- A name has no `/` and no `..`, ends in `kbd_backlight`, and must resolve to a real multicolour LED
+  under `/sys/devices`. All lights are checked before the first write.
+- It writes `multi_intensity` only; the driver limits the value again.
+
+Brightness needs none of this: logind's `SetBrightness` does it for the session.
+
 ## Package (packaging/)
 
 `packaging/arch/PKGBUILD` (pkgbase `andalus`, version 0.6.0) builds `andalus`, `andalus-helper`,
@@ -183,7 +201,7 @@ and splits the result into two packages:
 
 | Package | Contents |
 |---|---|
-| `andalus-center` | `/usr/bin/andalus-center`, `/usr/bin/andalus`, the helper in `/usr/lib/andalus/`, the data in `/usr/share/andalus/` (root-owned, read-only: catalog, tweaks, profiles, `i18n`, bars, wallpapers list, tasks, the files tweaks install, the dotfiles and icons the tasks read), the polkit policy `org.andalus.center.policy`, the launcher `org.andalus.Center.desktop` and icons. Conflicts with `andalus-studio` < 0.6, which was the setup app |
+| `andalus-center` | `/usr/bin/andalus-center`, `/usr/bin/andalus`, the helper in `/usr/lib/andalus/`, the data in `/usr/share/andalus/` (root-owned, read-only: catalog, tweaks, profiles, `i18n`, bars, wallpapers list, tasks, the files tweaks install, the dotfiles and icons the tasks read), `andalus-keylight` beside it, the polkit policies `org.andalus.center.policy` and `org.andalus.keylight.policy`, the user unit `andalus-keylight.service`, the launcher `org.andalus.Center.desktop` and icons. Conflicts with `andalus-studio` < 0.6, which was the setup app |
 | `andalus-studio` | Andalus Studio alone (docs/09): `/usr/bin/andalus-desktop`, launchers, the user unit, `/usr/share/andalus-studio/` (layouts and preview layers), the Smooch font and its fontconfig rule. It needs nothing from `andalus-center` |
 
 The helper never removes either package: both are in its protected list.

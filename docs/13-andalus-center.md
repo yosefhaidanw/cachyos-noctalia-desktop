@@ -55,9 +55,11 @@ before `makepkg` builds them for this PC only.
 |---|---|
 | `/usr/bin/andalus-center` | the app (app id `org.andalus.Center`) |
 | `/usr/bin/andalus` | the same engine on the command line |
-| `/usr/lib/andalus/andalus-helper` | the only part that runs as root |
+| `/usr/lib/andalus/andalus-helper` | the part that changes the system, as root |
+| `/usr/lib/andalus/andalus-keylight` | sets the colour of the keyboard's light, as root, and can do nothing else |
 | `/usr/share/andalus/` | the catalog, tweaks, profiles, Arabic texts and desktop files (read-only) |
 | `/usr/share/polkit-1/actions/org.andalus.center.policy` | the polkit action `org.andalus.center.apply` (the password prompt) |
+| `/usr/share/polkit-1/actions/org.andalus.keylight.policy` | `org.andalus.center.keylight`: no password, only for the person at the PC ([docs/12](12-andalus-helper.md)) |
 
 It depends on `ttf-ibm-plex`: the interface uses IBM Plex Sans and Plex Sans Arabic for all text,
 whatever the desktop font is, IBM Plex Serif for English page titles and IBM Plex Mono for commands
@@ -181,6 +183,7 @@ After the first run, the same window is a **control center**:
 | Performance | every part with its value; each part's page shows the last two minutes, what you can do and where to look when something is wrong. "All sensors" lists every temperature and fan |
 | Troubleshoot | checks and repairs by area |
 | Tweaks | apply single settings |
+| Keyboard | languages, switch keys, easy key changes, repeat, shortcuts, the light behind the keys. Languages, keys and light work at once through KDE's own settings and each has Undo; the shortcut switches wait for the review |
 | Look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |

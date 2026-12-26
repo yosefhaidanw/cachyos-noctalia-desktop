@@ -317,9 +317,13 @@ fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
 }
 
+/// One change or undo at a time: what a run finds before it is kept in one place for the process.
+static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Set these keys now, as a run of its own. Returns the run, for [`undo`]. When a step fails, what
 /// was set before it is put back.
 pub fn change(steps: &[UserStep]) -> Result<String> {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let run = apply::new_run_id();
     apply::capture_before(&run, steps);
     let bad = steps.iter().find_map(|s| apply::run_user_step(&run, s).err());
@@ -329,7 +333,7 @@ pub fn change(steps: &[UserStep]) -> Result<String> {
     match bad {
         None => Ok(run),
         Some(e) => {
-            let _ = undo(&run);
+            let _ = put_back(&run);
             Err(e)
         }
     }
@@ -337,6 +341,11 @@ pub fn change(steps: &[UserStep]) -> Result<String> {
 
 /// Put back what [`change`] set. What was changed since stays; false: nothing was left to put back.
 pub fn undo(run: &str) -> Result<bool> {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    put_back(run)
+}
+
+fn put_back(run: &str) -> Result<bool> {
     let u = apply::plan_undo(run);
     if u.user.is_empty() {
         return Ok(false);

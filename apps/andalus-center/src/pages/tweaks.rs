@@ -26,6 +26,10 @@ const GROUPS: [&str; 8] = ["performance", "gaming", "security", "hardware", "des
 /// The same groups as tabs: what one looks for most, first.
 const TABS: [&str; 8] = ["input", "desktop", "performance", "gaming", "security", "hardware", "browser", "maintenance"];
 
+/// The keyboard's settings. In the control center they are on the Keyboard page, in the setup they
+/// are a tab here.
+const INPUT: [&str; 5] = ["windows-shortcuts", "keyd-win-search", "shortcut-guard", "alt-f4-power", "numlock-on"];
+
 /// Up to so many cards say what they do, instead of leaving the page empty.
 const FEW: usize = 4;
 
@@ -33,10 +37,15 @@ const FEW: usize = 4;
 /// "Hardware & drivers" and the keyboard settings leave the long desktop list.
 pub fn group_of(t: &Tweak) -> &str {
     match (t.id.as_str(), t.category.as_str()) {
-        ("windows-shortcuts" | "keyd-win-search" | "shortcut-guard" | "alt-f4-power" | "numlock-on", _) => "input",
+        (id, _) if INPUT.contains(&id) => "input",
         (_, "devices" | "drivers") => "hardware",
         (_, c) => c,
     }
+}
+
+/// A place of the Keyboard page: its group, or one of its settings.
+pub fn is_input(at: &str) -> bool {
+    at == "input" || INPUT.contains(&at)
 }
 
 pub fn group_name(g: &str) -> String {
@@ -479,11 +488,39 @@ fn open_card(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     ui.sync();
 }
 
+/// The cards of the shortcuts with the table of them all, for the Keyboard page.
+pub(crate) struct Shortcuts {
+    pub shelf: Shelf,
+    ui: Rc<Ui>,
+}
+
+impl Shortcuts {
+    pub fn new(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Shortcuts {
+        let ids: Vec<String> = ctx.tweaks.iter().filter(|t| group_of(t) == "input").map(|t| t.id.clone()).collect();
+        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), groups: vec![("input".into(), ids)], head: Head::new(&[], |_| {}), shelf: Shelf::new(15.0, 8.6), open: Cell::new(0), feet: RefCell::default(), todo: RefCell::new(None) });
+        open_card(&ui, st, 0);
+        Shortcuts { shelf: ui.shelf.clone(), ui }
+    }
+
+    pub fn sync(&self) {
+        self.ui.sync();
+    }
+
+    pub fn find(&self, id: &str) {
+        if let Some(c) = self.ui.feet.borrow().iter().find(|f| f.id == id).map(|f| f.card.clone()) {
+            c.mark("found", true);
+            c.grab();
+            shelf::show(&c);
+        }
+    }
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let at = st.take_at();
     st.fill_when_ready(&holder, move |st, ctx, holder| {
-        let all: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t)).collect();
+        let setup = st.mode.get() == Mode::Wizard;
+        let all: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t) && (setup || group_of(t) != "input")).collect();
         st.waiting_from_env(ctx);
         // what was carried out meanwhile waits no longer
         let gone: Vec<String> = {
