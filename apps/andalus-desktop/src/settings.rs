@@ -66,6 +66,71 @@ impl Default for Taskbar {
     }
 }
 
+/// The taskbar settings with a fixed set of values (`bar tune`); the first is the default.
+/// "style" (as each style has it) is kept as an empty value.
+const CHOICES: &[(&str, &[&str])] = &[
+    ("position", &["style", "bottom", "top", "left", "right"]),
+    ("visibility", &["style", "always", "smart", "auto"]),
+    ("size", &["style", "compact", "large"]),
+    ("shape", &["style", "floating", "attached"]),
+    ("space", &["style", "reserve", "overlap"]),
+    ("reserve_while_shown", &["false", "true"]),
+    ("show_on_workspace_switch", &["true", "false"]),
+    ("above_fullscreen", &["false", "true"]),
+    ("screens", &["all", "primary"]),
+    ("rail_side", &["left", "right"]),
+];
+
+impl Taskbar {
+    /// Every key `set` knows, with its values (for messages).
+    pub fn keys() -> String {
+        let l: Vec<String> = CHOICES.iter().map(|(k, v)| format!("  {k}={}", v.join("|"))).collect();
+        format!("{}\n  opacity=style|0..1\n  delay_ms=style|0..600000", l.join("\n"))
+    }
+
+    /// One setting by its name in settings.json. An unknown key or value is an error and changes
+    /// nothing.
+    pub fn set(&mut self, key: &str, value: &str) -> Result<(), String> {
+        let value = if value.is_empty() { "style" } else { value };
+        let bad = |values: &str| Err(format!("{key}: no value '{value}' (one of: {values})"));
+        let own = value == "style";
+        match key {
+            "opacity" => match value.parse::<f32>() {
+                _ if own => self.opacity = None,
+                Ok(o) if (0.0..=1.0).contains(&o) => self.opacity = Some(o),
+                _ => return bad("style, 0 to 1"),
+            },
+            "delay_ms" => match value.parse::<u32>() {
+                _ if own => self.delay_ms = None,
+                Ok(d) if d <= 600_000 => self.delay_ms = Some(d),
+                _ => return bad("style, 0 to 600000"),
+            },
+            _ => {
+                let Some((_, values)) = CHOICES.iter().find(|c| c.0 == key) else {
+                    return Err(format!("unknown taskbar setting '{key}'. The settings:\n{}", Taskbar::keys()));
+                };
+                if !values.contains(&value) {
+                    return bad(&values.join(", "));
+                }
+                let v = if own { String::new() } else { value.to_string() };
+                match key {
+                    "position" => self.position = v,
+                    "visibility" => self.visibility = v,
+                    "size" => self.size = v,
+                    "shape" => self.shape = v,
+                    "space" => self.space = v,
+                    "screens" => self.screens = v,
+                    "rail_side" => self.rail_side = v,
+                    "reserve_while_shown" => self.reserve_while_shown = v == "true",
+                    "show_on_workspace_switch" => self.show_on_workspace_switch = v == "true",
+                    _ => self.above_fullscreen = v == "true",
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
@@ -111,9 +176,28 @@ pub fn load() -> Settings {
     fs::read(paths::settings_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-pub fn save(s: &Settings) {
-    let _ = fs::create_dir_all(paths::config_dir());
-    let _ = fs::write(paths::settings_file(), serde_json::to_vec_pretty(s).unwrap_or_default());
+fn save(s: &Settings) -> std::io::Result<()> {
+    // (never half a file: the resident instance, the command line and Andalus Center all read it)
+    let tmp = paths::settings_file().with_extension(format!("tmp{}", std::process::id()));
+    fs::write(&tmp, serde_json::to_vec_pretty(s)?)?;
+    fs::rename(&tmp, paths::settings_file())
+}
+
+/// Change the settings: the file as it is now, under a lock, with only what `f` changes. So the
+/// resident instance and the command line never write an old copy over each other's changes.
+pub fn edit(f: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    fs::create_dir_all(paths::config_dir())?;
+    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(paths::config_dir().join(".settings.lock"))?;
+    lock.lock()?;
+    let old = load();
+    let mut s = old.clone();
+    f(&mut s);
+    if s == old && paths::settings_file().exists() {
+        return Ok(());
+    }
+    save(&s)
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -202,10 +286,43 @@ pub fn migrate_slideshow() {
     let _ = fs::remove_file(dir.join("andalus-slideshow.service"));
     let _ = std::process::Command::new("systemctl").args(["--user", "daemon-reload"]).status();
     if was_on {
-        let mut s = load();
-        if s.wall.every_min == 0 {
-            s.wall.every_min = 20;
-            save(&s);
+        let _ = edit(|s| {
+            if s.wall.every_min == 0 {
+                s.wall.every_min = 20;
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taskbar_settings_by_name() {
+        let mut t = Taskbar::default();
+        for (k, values) in CHOICES {
+            for v in values.iter() {
+                t.set(k, v).unwrap();
+            }
+            t.set(k, values[0]).unwrap(); // the first is the default
+        }
+        assert_eq!(t, Taskbar::default());
+        t.set("opacity", "0.7").unwrap();
+        t.set("delay_ms", "350").unwrap();
+        t.set("position", "left").unwrap();
+        assert_eq!((t.opacity, t.delay_ms, t.position.as_str()), (Some(0.7), Some(350), "left"));
+        t.set("position", "").unwrap();
+        assert_eq!(t.position, "");
+        let before = t.clone();
+        for (k, v) in [("position", "middle"), ("colour", "red"), ("opacity", "7"), ("opacity", "NaN"), ("delay_ms", "-1"), ("above_fullscreen", "yes"), ("screens", "style"), ("Position", "top")] {
+            assert!(t.set(k, v).is_err(), "{k}={v}");
+        }
+        assert_eq!(t, before, "a refused value changes nothing");
+        // every field of the struct can be set by name
+        let j = serde_json::to_value(Taskbar::default()).unwrap();
+        for k in j.as_object().unwrap().keys() {
+            assert!(Taskbar::keys().contains(&format!("  {k}=")), "{k}");
         }
     }
 }

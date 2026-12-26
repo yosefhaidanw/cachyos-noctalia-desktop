@@ -105,6 +105,10 @@ pub fn config_dir() -> PathBuf {
 pub fn settings_file() -> PathBuf {
     config_dir().join("settings.json")
 }
+/// What each screen shows, with several of them (screens.rs).
+pub fn screens_file() -> PathBuf {
+    config_dir().join("screens.json")
+}
 pub fn auto_state_file() -> PathBuf {
     state_dir().join("auto.json")
 }

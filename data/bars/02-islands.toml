@@ -81,5 +81,5 @@ widget_spacing = 8
 type = "tray"
 drawer = true
 detached_panel = true
-drawer_columns = 6   # one row for up to six background apps (4 left a 4 + 1 orphan)
+drawer_columns = 5   # the most Noctalia 5.8 takes (6 made it reject the whole style)
 drawer_item_size = 24

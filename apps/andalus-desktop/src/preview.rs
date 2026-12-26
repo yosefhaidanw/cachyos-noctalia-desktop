@@ -3,6 +3,7 @@
 //! wallpaper's 960x540 thumbnail. Results are cached per (wallpaper, overlay) pair; a card costs
 //! ~10 ms to build and ~60 KB on disk, and old cards are removed when the wallpaper changes.
 use crate::library::{fnv1a, Wallpaper, THUMB_H, THUMB_W};
+use crate::screens::What;
 use crate::{layouts, paths};
 use image::{imageops::FilterType, RgbaImage};
 use rayon::prelude::*;
@@ -55,6 +56,22 @@ pub fn warm(wall: &Path) {
     let _ = bar_cards(&bars, Some(wall), &walls);
 }
 
+/// The cards that are already made, without making any (for the GTK thread: composing takes ~10 ms
+/// each); `true` when none is missing.
+pub fn ready(what: What, ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> (Vec<Option<PathBuf>>, bool) {
+    let steps = match what {
+        What::Bar => {
+            let plain = wall.map(|w| wallpaper_source(w, walls).1);
+            let t = crate::settings::load().taskbar;
+            let names: Vec<String> = ids.iter().map(|id| bar_overlay_name(id, &t)).collect();
+            plan(&names, wall, walls, &paths::bar_overlays_dirs(), &paths::bar_cards_dir(), &|_: &str| plain.clone())
+        }
+        _ => plan(ids, wall, walls, &paths::overlays_dirs(), &paths::composed_dir(), &layouts::preview),
+    };
+    let all = steps.iter().all(|s| s.is_ok());
+    (steps.into_iter().map(|s| s.unwrap_or(None)).collect(), all)
+}
+
 /// One card per layout id: composited when an overlay exists, else the static preview (or none).
 pub fn cards(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper]) -> Vec<Option<PathBuf>> {
     compose(ids, wall, walls, &paths::overlays_dirs(), &paths::composed_dir(), layouts::preview)
@@ -80,6 +97,27 @@ pub fn bar_overlay_name(id: &str, t: &crate::settings::Taskbar) -> String {
     }
 }
 
+/// Ok = the card (or the fallback); Err = (overlay, card file, id) still to compose.
+type Step = Result<Option<PathBuf>, (PathBuf, PathBuf, String)>;
+
+fn plan(ids: &[String], wall: Option<&Path>, walls: &[Wallpaper], overlays: &[PathBuf], dir: &Path, fallback: &dyn Fn(&str) -> Option<PathBuf>) -> Vec<Step> {
+    let src = wall.map(|w| wallpaper_source(w, walls));
+    ids.iter()
+        .map(|id| {
+            let Some((key, _)) = src.as_ref() else { return Ok(fallback(id)) };
+            let Some(ov) = overlays.iter().map(|d| d.join(format!("{id}.png"))).find(|p| p.exists()) else {
+                return Ok(fallback(id));
+            };
+            let h = fnv1a(&format!("{key}|{}:{}", ov.display(), mtime(&ov)));
+            let file = dir.join(format!("{id}-{h:016x}.jpg"));
+            if file.exists() {
+                return Ok(Some(file));
+            }
+            Err((ov, file, id.clone()))
+        })
+        .collect()
+}
+
 fn compose(
     ids: &[String],
     wall: Option<&Path>,
@@ -95,24 +133,8 @@ fn compose(
     // cards already made (and the fallbacks) at once; only the missing ones are composed, in
     // parallel as before but in threads that end with the call (the global pool kept a thread per
     // CPU alive in the resident instance for good)
-    // Ok = the card (or the fallback); Err = (overlay, card file, id) still to compose
-    type Step<'a> = Result<Option<PathBuf>, (PathBuf, PathBuf, &'a String)>;
-    let steps: Vec<Step> = ids
-        .iter()
-        .map(|id| {
-            let Some((key, _)) = src.as_ref() else { return Ok(fallback(id)) };
-            let Some(ov) = overlays.iter().map(|d| d.join(format!("{id}.png"))).find(|p| p.exists()) else {
-                return Ok(fallback(id));
-            };
-            let h = fnv1a(&format!("{key}|{}:{}", ov.display(), mtime(&ov)));
-            let file = dir.join(format!("{id}-{h:016x}.jpg"));
-            if file.exists() {
-                return Ok(Some(file));
-            }
-            Err((ov, file, id))
-        })
-        .collect();
-    let make = |(ov, file, id): &(PathBuf, PathBuf, &String)| -> Option<PathBuf> {
+    let steps = plan(ids, wall, walls, overlays, dir, &fallback);
+    let make = |(ov, file, id): &(PathBuf, PathBuf, String)| -> Option<PathBuf> {
         let (_, src_path) = src.as_ref()?;
         let Some(img) = base.get_or_init(|| cover(src_path)).as_ref() else { return fallback(id) };
         let over = image::open(ov).ok()?.to_rgba8();
@@ -130,7 +152,7 @@ fn compose(
         fs::rename(&tmp, file).ok()?;
         Some(file.clone())
     };
-    let todo: Vec<&(PathBuf, PathBuf, &String)> = steps.iter().filter_map(|s| s.as_ref().err()).collect();
+    let todo: Vec<&(PathBuf, PathBuf, String)> = steps.iter().filter_map(|s| s.as_ref().err()).collect();
     let made: Vec<Option<PathBuf>> = match todo.len() {
         0 => Vec::new(),
         1 => vec![make(todo[0])],
@@ -141,13 +163,19 @@ fn compose(
     };
     let mut made = made.into_iter();
     let out: Vec<Option<PathBuf>> = steps.into_iter().map(|s| s.unwrap_or_else(|_| made.next().flatten())).collect();
-    // keep only the cards just used
+    // keep the cards just used, and with several screens those of their wallpapers too (the newest)
     let keep: std::collections::HashSet<PathBuf> = out.iter().flatten().cloned().collect();
+    let spare = (crate::screens::list().len().clamp(1, 6) - 1) * ids.len();
     if let Ok(rd) = fs::read_dir(dir) {
-        for e in rd.flatten() {
-            if !keep.contains(&e.path()) {
-                let _ = fs::remove_file(e.path());
-            }
+        let mut old: Vec<(std::time::SystemTime, PathBuf)> = rd
+            .flatten()
+            .filter(|e| !keep.contains(&e.path()))
+            .map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), e.path()))
+            .collect();
+        old.sort();
+        old.truncate(old.len().saturating_sub(spare));
+        for (_, p) in old {
+            let _ = fs::remove_file(p);
         }
     }
     out

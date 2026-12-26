@@ -4,7 +4,10 @@
 use crate::carousel::{Carousel, Item, View};
 use crate::library::{self, Wallpaper, COLORS};
 use crate::i18n::t;
-use crate::{auto, bars, layouts, noctalia, panels, paths, preview, settings, stage, transition};
+use crate::noctalia::Change;
+use crate::screenpick::{self, ScreenPick};
+use crate::screens::{self, Scope, Screen, What};
+use crate::{auto, bars, layouts, noctalia, panels, paths, preview, settings, stage, transition, visual};
 use gtk::{gdk, gio, glib, graphene, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde::{Deserialize, Serialize};
@@ -18,6 +21,16 @@ pub enum Mode {
     Wallpapers,
     Layouts,
     Bars,
+}
+
+impl Mode {
+    fn what(self) -> What {
+        match self {
+            Mode::Wallpapers => What::Wall,
+            Mode::Layouts => What::Layout,
+            Mode::Bars => What::Bar,
+        }
+    }
 }
 
 /// Persisted between runs (and read by the slideshow to pick from the same filter).
@@ -147,6 +160,19 @@ struct Ui {
     growing: std::cell::Cell<bool>,
     /// the fade-out after a grow-apply is running (the window is still mapped but going away)
     fading: std::cell::Cell<bool>,
+    /// which screen the choices go to (shown with two screens or more)
+    screens: Rc<ScreenPick>,
+    /// the user chose there since the picker opened
+    scope_picked: std::cell::Cell<bool>,
+    /// the connector the picker is on (known once it is on screen)
+    on: RefCell<Option<String>>,
+    /// the change the growing card is about to make, and the other screens' pictures for it
+    pending: RefCell<Option<Change>>,
+    others: RefCell<transition::Others>,
+    /// the newest request for composed cards (see `fill_cards`)
+    cards_gen: std::cell::Cell<u32>,
+    /// the settings popover's scroller (its height follows the picker's screen)
+    settings_scroll: gtk::ScrolledWindow,
 }
 
 const GROW_MS: f64 = 680.0;
@@ -275,7 +301,7 @@ impl Ui {
     /// `layer`: the real overlay (layer shell); false = a plain window (`render-ui`).
     fn build(app: &gtk::Application, layer: bool) -> Rc<Ui> {
         let provider = gtk::CssProvider::new();
-        provider.load_from_string(&format!("{CSS}{}", panels::CSS));
+        provider.load_from_string(&format!("{CSS}{}{}", panels::CSS, screenpick::CSS));
         gtk::style_context_add_provider_for_display(
             &gdk::Display::default().expect("no display"),
             &provider,
@@ -425,9 +451,11 @@ impl Ui {
         help_btn.set_tooltip_text(Some(crate::i18n::t("Keyboard shortcuts  ( ? )", "اختصارات لوحة المفاتيح  ( ? )")));
         help_btn.set_focusable(false);
         bar.append(&help_btn);
-        let (settings_btn, settings_stack, settings_help) = settings_button();
+        let (settings_btn, settings_stack, settings_help, settings_scroll) = settings_button();
         bar.append(&settings_btn);
         root.append(&bar);
+        let screens = ScreenPick::new();
+        root.append(&screens.root);
 
         // ── carousel + caption
         let carousel = Carousel::default();
@@ -441,7 +469,7 @@ impl Ui {
         // one line (captions are kept short; a long one ends in …)
         subtitle.set_ellipsize(gtk::pango::EllipsizeMode::End);
         subtitle.set_max_width_chars(90);
-        let (hint_wall, hint_extras) = hints(
+        let (hint_wall, mut hint_extras) = hints(
             &[
                 ("← →", t("browse", "التنقل")),
                 ("Enter", t("apply", "تطبيق")),
@@ -452,21 +480,27 @@ impl Ui {
                 ("F", t("favourite", "مفضلة")),
                 ("R", t("random", "عشوائي")),
                 ("/", t("search", "بحث")),
+                ("M", t("screen", "الشاشة")),
                 ("S", t("settings", "الإعدادات")),
                 ("Esc", t("close", "إغلاق")),
             ],
-            &["Tab", "G", "R", "/"],
+            &["Tab", "G", "R", "/", "M"],
         );
-        let (hint_lay, _) = hints(
+        let (hint_lay, hint_m) = hints(
             &[
                 ("← →", t("browse", "التنقل")),
                 ("Enter", t("apply", "تطبيق")),
                 ("Space", t("apply and stay", "تطبيق مع البقاء")),
+                ("M", t("screen", "الشاشة")),
                 ("S", t("settings", "الإعدادات")),
                 ("Esc", t("close", "إغلاق")),
             ],
-            &[],
+            &["M"],
         );
+        // the screen key only while there is a choice of screens
+        for h in hint_extras.pop().into_iter().chain(hint_m) {
+            screens.root.bind_property("visible", &h, "visible").sync_create().build();
+        }
         hint_lay.set_visible(false);
         let hint = gtk::Box::new(gtk::Orientation::Vertical, 0);
         hint.append(&hint_wall);
@@ -559,6 +593,13 @@ impl Ui {
             grow: std::cell::Cell::new(0),
             growing: std::cell::Cell::new(false),
             fading: std::cell::Cell::new(false),
+            screens,
+            scope_picked: std::cell::Cell::new(false),
+            on: RefCell::new(None),
+            pending: RefCell::new(None),
+            others: RefCell::default(),
+            cards_gen: std::cell::Cell::new(0),
+            settings_scroll,
         });
         *ui.me.borrow_mut() = Rc::downgrade(&ui);
         Ui::connect(&ui);
@@ -587,6 +628,37 @@ impl Ui {
     }
 
     fn connect(ui: &Rc<Ui>) {
+        // the compositor closes the picker when its screen is unplugged: hidden, not destroyed
+        // (the default), and a wallpaper already on its way is still set
+        let w = Rc::downgrade(ui);
+        ui.window.connect_close_request(move |_| {
+            if let Some(u) = w.upgrade() {
+                let left = u.pending.borrow_mut().take();
+                u.hide();
+                if let (Some(c), Some(app)) = (left, u.window.application()) {
+                    transition::play(&app, c, None, || {});
+                }
+            }
+            glib::Propagation::Stop
+        });
+        // which screen it is on: only known once it is there
+        let w = Rc::downgrade(ui);
+        ui.window.connect_realize(move |win| {
+            let Some(s) = win.surface() else { return };
+            let w = w.clone();
+            s.connect_enter_monitor(move |_, m| {
+                if let Some(u) = w.upgrade() {
+                    u.entered(m.connector().map(|c| c.to_string()));
+                }
+            });
+        });
+        let w = Rc::downgrade(ui);
+        ui.screens.connect_picked(move || {
+            if let Some(u) = w.upgrade() {
+                u.scope_picked.set(true);
+                u.refresh_cards();
+            }
+        });
         // mode switch
         let u = ui.clone();
         ui.mode_wall.connect_toggled(move |b| {
@@ -798,6 +870,7 @@ impl Ui {
                 }
             }
             Key::question | Key::F1 => self.show_card(),
+            Key::m => self.screens.next(),
             Key::_1 => self.mode_wall.set_active(true),
             Key::_2 => self.mode_lay.set_active(true),
             Key::_3 => self.mode_bars.set_active(true),
@@ -849,7 +922,105 @@ impl Ui {
         match *self.mode.borrow() {
             Mode::Wallpapers => self.shown.borrow().len(),
             Mode::Layouts => self.layouts.borrow().as_ref().map(|d| d.layouts.len()).unwrap_or(0),
-            Mode::Bars => bars::PRESETS.len(),
+            Mode::Bars => self.bar_presets().count(),
+        }
+    }
+
+    /// The taskbars to choose from; for one screen of several also none at all.
+    fn bar_presets(&self) -> impl Iterator<Item = &'static bars::Preset> {
+        bars::PRESETS.iter().chain((self.screens.scope() != Scope::All).then_some(&bars::NONE))
+    }
+
+    /// The screen the picker is on (the main one until it is known).
+    fn here(&self) -> Option<Screen> {
+        let l = screens::list();
+        let on = self.on.borrow().clone();
+        l.iter().find(|s| Some(&s.connector) == on.as_ref()).or(screens::main_of(&l)).cloned()
+    }
+
+    /// The selected screen, when it is one of several.
+    fn selected(&self) -> Option<Screen> {
+        let scope = self.screens.scope();
+        (scope != Scope::All).then(|| screens::of_scope(&scope, &screens::list()).into_iter().next()).flatten()
+    }
+
+    /// The wallpaper on the selected screen (all: the main one's).
+    fn wall_now(&self) -> Option<PathBuf> {
+        self.selected()
+            .and_then(|s| noctalia::wallpapers(&screens::list()).remove(&s.connector))
+            .or_else(noctalia::current_wallpaper)
+            .map(PathBuf::from)
+    }
+
+    /// The picker appeared on a screen.
+    fn entered(&self, connector: Option<String>) {
+        if connector.is_none() || self.on.replace(connector.clone()) == connector {
+            return;
+        }
+        if let Some(h) = self.here() {
+            self.settings_scroll.set_max_content_height((h.h - 180).max(360));
+        }
+        self.full.replace(None); // decoded for another size
+        self.full_want.replace(None);
+        if self.default_scope() {
+            self.refresh_cards();
+        } else {
+            self.update_caption();
+        }
+    }
+
+    /// Until the user selects: all screens, so that nothing is left behind by a quick change; but
+    /// where the screens already differ in what this tab chooses, the one the picker is on, so
+    /// that a quick change does not wipe out what was chosen for the others. True when it changed.
+    fn default_scope(&self) -> bool {
+        if self.scope_picked.get() {
+            return false;
+        }
+        let l = screens::list();
+        let mode = *self.mode.borrow();
+        let differs = l.len() > 1
+            && (screens::load().choice(mode.what()).differs(&l)
+                || mode == Mode::Wallpapers && {
+                    let w = noctalia::wallpapers(&l);
+                    l.iter().any(|s| w.get(&s.connector) != w.get(&l[0].connector))
+                });
+        let want = match self.here() {
+            Some(s) if differs => Scope::One(s.id),
+            _ => Scope::All,
+        };
+        let new = self.screens.scope() != want;
+        if new {
+            self.screens.select(want);
+        }
+        new
+    }
+
+    /// The selected screen changed: what is in use there, and the cards over its wallpaper.
+    fn refresh_cards(&self) {
+        if self.window.is_visible() {
+            let m = *self.mode.borrow();
+            self.fill(m);
+        }
+    }
+
+    /// Screens came, went or changed.
+    fn on_screens(&self) {
+        let l = screens::list();
+        self.screens.set_screens(&l);
+        if !self.window.is_visible() {
+            return;
+        }
+        let gone = self.on.borrow().as_ref().is_some_and(|c| !l.iter().any(|s| s.connector == *c));
+        if gone {
+            // (its surface was closed with the screen; this is for compositors that move it)
+            self.window.close();
+            return;
+        }
+        if !self.growing.get() {
+            self.full.replace(None);
+            self.full_want.replace(None);
+            self.default_scope();
+            self.refresh_cards();
         }
     }
 
@@ -936,8 +1107,14 @@ impl Ui {
         self.wall_tools.set_visible(m == Mode::Wallpapers);
         self.hint_wall.set_visible(m == Mode::Wallpapers);
         self.hint_lay.set_visible(m != Mode::Wallpapers);
-        // behind the cards: the desktop's wallpaper (Wallpapers) or the focused card (Layouts,
-        // Taskbars), softly blurred; see update_caption
+        self.default_scope();
+        self.fill(m);
+    }
+
+    /// The tab's cards. Behind them: the desktop's wallpaper (Wallpapers) or the focused card
+    /// (Layouts, Taskbars), softly blurred; see update_caption.
+    fn fill(&self, m: Mode) {
+        self.cards_gen.set(self.cards_gen.get().wrapping_add(1));
         match m {
             Mode::Wallpapers => {
                 // first the desktop's own wallpaper (kept as the last backdrop for the next
@@ -951,56 +1128,74 @@ impl Ui {
             }
             Mode::Layouts => {
                 let doc = layouts::load().ok();
-                let cur = layouts::current();
-                let ids: Vec<String> = doc.as_ref().map(|d| d.layouts.iter().map(|l| l.id.clone()).collect()).unwrap_or_default();
-                // cards = each layout drawn over the wallpaper that is on screen now
-                let wall = noctalia::current_wallpaper().map(PathBuf::from);
-                let thumbs = preview::cards(&ids, wall.as_deref(), &self.walls.borrow());
+                let mut cur = layouts::current();
+                if let Some(s) = self.selected().or_else(screens::main) {
+                    cur = layouts::shown_on(&screens::load(), &s, &cur);
+                }
                 let items: Vec<Item> = doc
-                    .as_ref()
-                    .map(|d| {
-                        d.layouts
-                            .iter()
-                            .zip(thumbs)
-                            .map(|(l, thumb)| Item {
-                                key: l.id.clone(),
-                                title: l.name.clone(),
-                                subtitle: if crate::i18n::is_arabic() && !l.description_ar.is_empty() {
-                                    l.description_ar.clone()
-                                } else {
-                                    l.description.clone()
-                                },
-                                thumb,
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let focus = items.iter().position(|i| i.key == cur).unwrap_or(0);
-                *self.layouts.borrow_mut() = doc;
-                self.carousel.set_view(View::Slices);
-                self.carousel.set_items(items, focus);
-            }
-            Mode::Bars => {
-                let cur = bars::current();
-                let ids: Vec<String> = bars::PRESETS.iter().map(|p| p.id.to_string()).collect();
-                let wall = noctalia::current_wallpaper().map(PathBuf::from);
-                let thumbs = preview::bar_cards(&ids, wall.as_deref(), &self.walls.borrow());
-                let items: Vec<Item> = bars::PRESETS
                     .iter()
-                    .zip(thumbs)
-                    .map(|(p, thumb)| Item {
-                        key: p.id.to_string(),
-                        title: if p.id == cur { format!("{}  ·  {}", p.name, t("in use", "مستخدم")) } else { p.name.to_string() },
-                        subtitle: t(p.blurb, p.blurb_ar).to_string(),
-                        thumb,
+                    .flat_map(|d| &d.layouts)
+                    .map(|l| Item {
+                        key: l.id.clone(),
+                        title: l.name.clone(),
+                        subtitle: if crate::i18n::is_arabic() && !l.description_ar.is_empty() { l.description_ar.clone() } else { l.description.clone() },
+                        thumb: None,
                     })
                     .collect();
-                let focus = items.iter().position(|i| i.key == cur).unwrap_or(0);
-                self.carousel.set_view(View::Slices);
-                self.carousel.set_items(items, focus);
+                *self.layouts.borrow_mut() = doc;
+                self.fill_cards(m, items, &cur);
+            }
+            Mode::Bars => {
+                let l = screens::list();
+                let cur = self.selected().or_else(screens::main).and_then(|s| bars::shown_on(&screens::load(), &s, &l)).unwrap_or_else(bars::current);
+                let items: Vec<Item> = self
+                    .bar_presets()
+                    .map(|p| {
+                        let name = if p.id == bars::NONE.id { t("No taskbar", "بلا شريط مهام") } else { p.name };
+                        Item {
+                            key: p.id.to_string(),
+                            title: if p.id == cur { format!("{name}  ·  {}", t("in use", "مستخدم")) } else { name.to_string() },
+                            subtitle: t(p.blurb, p.blurb_ar).to_string(),
+                            thumb: None,
+                        }
+                    })
+                    .collect();
+                self.fill_cards(m, items, &cur);
             }
         }
         self.update_caption();
+    }
+
+    /// Cards of layouts or taskbars, each drawn over the wallpaper that is on the selected screen
+    /// now. Those made before show at once; the missing ones are composed on a worker.
+    fn fill_cards(&self, m: Mode, mut items: Vec<Item>, cur: &str) {
+        let ids: Vec<String> = items.iter().map(|i| i.key.clone()).collect();
+        let wall = self.wall_now();
+        let (thumbs, all) = preview::ready(m.what(), &ids, wall.as_deref(), &self.walls.borrow());
+        for (i, thumb) in items.iter_mut().zip(thumbs) {
+            i.thumb = thumb;
+        }
+        let focus = items.iter().position(|i| i.key == cur).unwrap_or(0);
+        self.carousel.set_view(View::Slices);
+        self.carousel.set_items(items.clone(), focus);
+        let Some(me) = self.me.borrow().upgrade().filter(|_| !all) else { return };
+        let gen = self.cards_gen.get();
+        let walls = self.walls.borrow().clone();
+        glib::spawn_future_local(async move {
+            let made = gio::spawn_blocking(move || match m {
+                Mode::Bars => preview::bar_cards(&ids, wall.as_deref(), &walls),
+                _ => preview::cards(&ids, wall.as_deref(), &walls),
+            });
+            let Ok(thumbs) = made.await else { return };
+            if me.cards_gen.get() != gen || !me.window.is_visible() {
+                return; // another tab, screen or opening by now
+            }
+            for (i, thumb) in items.iter_mut().zip(thumbs) {
+                i.thumb = thumb;
+            }
+            me.carousel.update_items(items);
+            me.update_caption();
+        });
     }
 
     /// Rebuild the visible wallpaper list; keep the focused wallpaper when it survives the filter.
@@ -1010,7 +1205,7 @@ impl Ui {
         }
         let keep = if keep_focus { self.carousel.focused().map(|i| i.key) } else { None };
         let want = keep
-            .or_else(noctalia::current_wallpaper)
+            .or_else(|| self.wall_now().map(|p| p.to_string_lossy().to_string()))
             .or_else(|| self.ui.borrow().last.as_ref().map(|p| p.to_string_lossy().to_string()));
         let walls = self.walls.borrow();
         let shown: Vec<Wallpaper> =
@@ -1110,7 +1305,7 @@ impl Ui {
         let candidates = applied
             .map(Path::to_path_buf)
             .into_iter()
-            .chain(noctalia::current_wallpaper().map(PathBuf::from))
+            .chain(self.wall_now())
             .chain(noctalia::noctalia_saved_wallpaper());
         for cur in candidates {
             let thumb = self.walls.borrow().iter().find(|w| w.path == cur).map(|w| w.thumb.clone());
@@ -1138,17 +1333,20 @@ impl Ui {
 
     fn load_full(self: &Rc<Self>, p: PathBuf, then: impl FnOnce(bool) + 'static) {
         let me = self.clone();
+        let size = self.here().map_or((1920, 1080), |s| s.px());
         glib::spawn_future_local(async move {
             let q = p.clone();
-            let res = gio::spawn_blocking(move || transition::screen_texture(&q)).await;
-            let Ok(Some((b, w, h, ms))) = res else {
+            let res = gio::spawn_blocking(move || transition::screen_texture(&q, size)).await;
+            let Ok(Some(px)) = res else {
                 then(false);
                 return;
             };
-            if !me.window.is_visible() && !me.growing.get() {
+            // (closed meanwhile, or its screen changed size: of no use)
+            if !me.window.is_visible() && !me.growing.get() || me.here().is_some_and(|s| s.px() != size) && !me.growing.get() {
                 return;
             }
-            let tex = transition::make_texture(b, w, h);
+            let ms = px.ms;
+            let tex = px.texture();
             me.full.replace(Some((p.clone(), tex.clone(), ms)));
             if me.hero.mode() == stage::HeroMode::Peek && me.focused_path().as_ref() == Some(&p) {
                 me.hero.set_texture(tex);
@@ -1195,6 +1393,9 @@ impl Ui {
     /// the bottom-layer surface (transition::cover), which switches the real wallpaper under it.
     fn grow_apply(self: &Rc<Self>, it: &Item) -> bool {
         let path = PathBuf::from(&it.key);
+        let change = Change::one(&path, &self.screens.scope());
+        // the card grows into the wallpaper of the screen it is on: only when that one changes
+        let Some(here) = self.here().filter(|h| change.walls.iter().any(|(s, _)| s.connector == h.connector)) else { return false };
         let Some(mut shape) = self.carousel.focused_shape() else { return false };
         let Some(start) = self.best_texture() else { return false };
         let Some(off) = self.carousel.compute_point(&self.hero, &graphene::Point::new(0.0, 0.0)) else { return false };
@@ -1202,6 +1403,27 @@ impl Ui {
         shape[1] += off.y() as f64;
         self.growing.set(true);
         self.grow.set(0);
+        self.pending.replace(Some(change.clone()));
+        self.others.take();
+        if change.walls.len() > 1 {
+            // the other screens' pictures are decoded meanwhile; one that takes far too long is
+            // not waited for (its screen then changes without a fade)
+            let me = self.clone();
+            let p = path.clone();
+            let c = change.clone();
+            glib::spawn_future_local(async move {
+                let o = gio::spawn_blocking(move || transition::others(&c, &here.connector, here.px())).await;
+                if let (Ok(o), true) = (o, me.pending.borrow().is_some()) {
+                    me.others.replace(o);
+                }
+                me.grow_step(&p, 4);
+            });
+            let me = self.clone();
+            let p = path.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(GROW_MS as u64 + 900), move || me.grow_step(&p, 4));
+        } else {
+            self.grow.set(4);
+        }
         let me = self.clone();
         let p = path.clone();
         self.hero.run(stage::HeroMode::Grow(shape), Some(start), GROW_MS, false, move || me.grow_step(&p, 1));
@@ -1214,10 +1436,11 @@ impl Ui {
             self.load_full(path, move |ok| {
                 if !ok {
                     // undecodable: plain change
-                    if let Some(app) = me.window.application() {
-                        transition::play(&app, p.clone(), || {});
-                    }
+                    let left = me.pending.borrow_mut().take();
                     me.hide();
+                    if let (Some(c), Some(app)) = (left, me.window.application()) {
+                        transition::play(&app, c, None, || {});
+                    }
                     return;
                 }
                 if let Some((_, t, _)) = me.full.borrow().as_ref() {
@@ -1234,17 +1457,21 @@ impl Ui {
             return;
         }
         self.grow.set(self.grow.get() | bit);
-        if self.grow.get() != 3 {
+        if self.grow.get() != 7 {
             return;
         }
-        let Some((_, tex, ms)) = self.full.borrow().clone() else { return };
-        let Some(app) = self.window.application() else { return };
+        let Some((_, tex, ms)) = self.full.borrow().clone().filter(|f| f.0 == path) else { return };
+        let (Some(app), Some(here)) = (self.window.application(), self.here()) else { return };
+        let Some(change) = self.pending.borrow_mut().take() else { return }; // handed over already
         let me = self.clone();
-        transition::cover(&app, path.to_path_buf(), tex, ms, move || me.fade_out_hide());
+        transition::cover(&app, change, here.connector, tex, ms, self.others.take(), move || me.fade_out_hide());
     }
 
     /// The bottom-layer copy is on screen: fade the picker away, revealing the windows over it.
     fn fade_out_hide(self: &Rc<Self>) {
+        if !self.growing.get() {
+            return; // hidden meanwhile (its screen was unplugged)
+        }
         self.fading.set(true);
         let me = self.clone();
         let start = std::cell::Cell::new(0i64);
@@ -1297,15 +1524,16 @@ impl Ui {
                 self.bg_wall.replace(bg.clone());
                 self.backdrop.show_image(bg);
                 if let Some(app) = self.window.application() {
-                    transition::play(&app, p, || {});
+                    let on = self.here().map(|s| s.connector);
+                    transition::play(&app, Change::one(&p, &self.screens.scope()), on, || {});
                 }
             }
             Mode::Layouts => {
                 let id = it.key.clone();
                 settings::touch("layout");
-                layouts::apply_async(id);
+                layouts::apply_async(id, self.screens.scope());
             }
-            Mode::Bars => bars::apply_async(it.key.clone()),
+            Mode::Bars => bars::apply_async(it.key.clone(), self.screens.scope()),
         }
         if close {
             self.hide();
@@ -1335,6 +1563,10 @@ impl Ui {
         self.hero.reset();
         self.backdrop.clear();
         self.window.set_opacity(1.0);
+        self.pending.replace(None);
+        self.others.take();
+        self.on.replace(None);
+        visual::pause(false);
         self.full.replace(None);
         self.full_want.replace(None);
         // the hidden picker keeps its widgets (reopening stays instant) but not its surface and
@@ -1352,6 +1584,10 @@ impl Ui {
     }
 
     fn show(self: &Rc<Self>, mode: Mode) {
+        visual::pause(true);
+        self.scope_picked.set(false);
+        self.screens.select(Scope::All);
+        self.screens.set_screens(&screens::list());
         self.carousel.set_accent(accent_from_theme());
         // desktop layouts are Noctalia desktop widgets: without Noctalia only wallpapers
         let lay_ok = noctalia::available();
@@ -1513,7 +1749,7 @@ fn wall_item(w: &Wallpaper) -> Item {
 
 /// The settings button and its popover: General (transitions, automatic changes, folder) and
 /// Taskbar pages (the open tab picks the page); also the General page's shortcuts button.
-fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
+fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button, gtk::ScrolledWindow) {
     let st = Rc::new(RefCell::new(settings::load()));
     let grid = gtk::Grid::new();
     grid.set_row_spacing(10);
@@ -1533,16 +1769,16 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         let st = st.clone();
         move || {
             let g = st.borrow();
-            let mut all = settings::load();
-            all.transition = g.transition.clone();
-            all.transition_ms = g.transition_ms;
-            all.wall = g.wall.clone();
-            all.layout = g.layout.clone();
-            all.lockscreen_follows = g.lockscreen_follows;
-            all.wallpapers = g.wallpapers.clone();
-            all.side_card = g.side_card.clone();
-            all.second_card = g.second_card.clone();
-            settings::save(&all);
+            let _ = settings::edit(|all| {
+                all.transition = g.transition.clone();
+                all.transition_ms = g.transition_ms;
+                all.wall = g.wall.clone();
+                all.layout = g.layout.clone();
+                all.lockscreen_follows = g.lockscreen_follows;
+                all.wallpapers = g.wallpapers.clone();
+                all.side_card = g.side_card.clone();
+                all.second_card = g.second_card.clone();
+            });
         }
     };
 
@@ -1778,9 +2014,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
         lang.connect_selected_notify(move |d| {
             let choice = LANGS[(d.selected() as usize).min(2)];
             st.borrow_mut().language = choice.to_string();
-            let mut all = settings::load();
-            all.language = choice.to_string();
-            settings::save(&all);
+            let _ = settings::edit(|all| all.language = choice.to_string());
             if crate::i18n::decide(choice, |k| std::env::var(k).ok()) != crate::i18n::is_arabic() {
                 relaunch();
             }
@@ -1811,10 +2045,8 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
     scroll.set_propagate_natural_height(true);
     scroll.set_propagate_natural_width(true);
-    let screen_h = gdk::Display::default()
-        .and_then(|d| d.monitors().item(0))
-        .and_then(|m| m.downcast::<gdk::Monitor>().ok())
-        .map_or(1080, |m| m.geometry().height());
+    // (set again for the screen the picker opens on, see `entered`)
+    let screen_h = screens::main().map_or(1080, |s| s.h);
     scroll.set_max_content_height((screen_h - 180).max(360));
     scroll.set_child(Some(&stack));
     body.append(&scroll);
@@ -1828,7 +2060,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button) {
     b.set_tooltip_text(Some(t("Settings: transitions, automatic changes, taskbar  ( S )", "الإعدادات: الانتقالات والتغيير التلقائي وشريط المهام  ( S )")));
     b.set_focusable(false);
     b.set_popover(Some(&pop));
-    (b, stack, help)
+    (b, stack, help, scroll)
 }
 
 thread_local! {
@@ -1893,7 +2125,8 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         if let Some(i) = args.iter().position(|a| a == "--apply-wall") {
             if let Some(p) = args.get(i + 1) {
                 let hold = if first.get() { Some(app.hold()) } else { None }; // not resident: exit after
-                transition::play(app, PathBuf::from(p), move || drop(hold));
+                let scope = args.iter().position(|a| a == "--on").and_then(|i| args.get(i + 1)).map_or(Scope::All, |id| Scope::One(id.clone()));
+                transition::play(app, Change::one(Path::new(p), &scope), None, move || drop(hold));
             }
             return glib::ExitCode::SUCCESS;
         }
@@ -1911,13 +2144,21 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         }
         if first.replace(false) {
             RESIDENT.with(|r| r.set(true));
-            // layout switches run on a worker thread: detect the monitor here, on the GTK thread,
-            // and again whenever monitors change
-            crate::layouts::remember_output();
-            if let Some(d) = gdk::Display::default() {
-                d.monitors().connect_items_changed(|_, _, _, _| {
-                    crate::layouts::remember_output();
+            // the screens are followed here, on the GTK thread; what changes with them is put right
+            {
+                let (app, u) = (app.clone(), u2.clone());
+                screens::watch(move |before, now| {
+                    eprintln!("andalus-desktop: screens: {}", now.iter().map(|s| format!("{} {}x{}@{}", s.connector, s.w, s.h, s.scale)).collect::<Vec<_>>().join(", "));
+                    screens::settle(before, now);
+                    visual::sync(&app);
+                    let u = u.borrow().clone();
+                    if let Some(u) = u {
+                        u.on_screens();
+                    }
                 });
+                // and what changed while we were not running (a dock unplugged while logged out),
+                // once the desktop has started
+                glib::timeout_add_local_once(std::time::Duration::from_secs(6), || screens::settle(screens::list(), screens::list()));
             }
             // stay resident after the window hides: the next shortcut press opens instantly
             std::mem::forget(app.hold());
@@ -2086,7 +2327,7 @@ pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String>
         // ANDALUS_RENDER_PANEL=general: the settings popover's General page, the same way
         if std::env::var("ANDALUS_RENDER_PANEL").as_deref() == Ok("general") {
             ui.close_card();
-            let (b, _, _) = settings_button();
+            let (b, _, _, _) = settings_button();
             if let Some(body) = b.popover().and_then(|p| {
                 let c = p.child();
                 p.set_child(None::<&gtk::Widget>);

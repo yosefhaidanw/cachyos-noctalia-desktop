@@ -7,6 +7,11 @@
 //! (theme, widgets, comments) is kept as it is. The result is validated before it replaces the
 //! config, and the config from before the first switch is kept in
 //! ~/.local/state/andalus-desktop/noctalia-config.before-bars.toml.
+//!
+//! With several screens the taskbar is on all of them, on the main one only, or each screen has a
+//! style of its own (or none): Noctalia shows every bar on every screen, so the styles in use are
+//! written together and `[bar.<name>.monitor."<connector>"] enabled` says where each one shows.
+use crate::screens::{self, Scope, Screen, Store};
 use crate::{noctalia, paths};
 use std::fs;
 use std::path::Path;
@@ -76,8 +81,16 @@ pub const PRESETS: &[Preset] = &[
 const BEGIN: &str = "# >>> andalus-desktop taskbar:";
 const END: &str = "# <<< andalus-desktop taskbar";
 
-/// Not listed: no bar at all (the reference shot of scripts/capture-layout-previews.py --bars).
-const NONE: Preset = Preset { id: "none", name: "No taskbar", blurb: "", blurb_ar: "", bar: "", toml: "[bar]\norder = []\n" };
+/// No bar at all: offered for a single screen of several (and the reference shot of
+/// scripts/capture-layout-previews.py --bars).
+pub const NONE: Preset = Preset {
+    id: "none",
+    name: "No taskbar",
+    blurb: "This screen stays free of a taskbar",
+    blurb_ar: "تبقى هذه الشاشة بلا شريط مهام",
+    bar: "",
+    toml: "[bar]\norder = []\n",
+};
 
 pub fn find(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|p| p.id == id).or((id == NONE.id).then_some(&NONE))
@@ -260,6 +273,115 @@ pub fn tune(body: &str, p: &Preset, t: &crate::settings::Taskbar, others: &[Stri
     s
 }
 
+/// The style on each screen: (connector, style or none).
+type Shown = Vec<(String, Option<&'static Preset>)>;
+
+/// The TOML of several styles together, each on its screens. `base`: the style a screen nobody
+/// has chosen for shows (one that is plugged in while Andalus Studio is not running).
+fn mixed(t: &crate::settings::Taskbar, base: &'static Preset, shown: &Shown) -> String {
+    let mut used: Vec<&'static Preset> = vec![base];
+    for p in shown.iter().filter_map(|(_, p)| *p) {
+        if !used.iter().any(|u| u.id == p.id) {
+            used.push(p);
+        }
+    }
+    // the first entry that matches wins, and a name also matches as part of a description: "DP-11"
+    // has to come before "DP-1"
+    let mut screens: Vec<&(String, Option<&'static Preset>)> = shown.iter().collect();
+    screens.sort_by(|a, b| (b.0.len(), &a.0).cmp(&(a.0.len(), &b.0)));
+    let own = crate::settings::Taskbar { screens: "all".into(), ..t.clone() };
+    let mut order = vec![];
+    let mut out = String::new();
+    for p in &used {
+        order.push(format!("\"{}\"", p.bar));
+        let mut body = tune(p.toml.trim_end(), p, &own, &[]);
+        let bar = format!("bar.{}", p.bar);
+        let tables: Vec<&str> = std::iter::once(bar.as_str()).chain(has_dock(p.toml).then_some("dock")).collect();
+        for name in tables {
+            if p.id != base.id {
+                body = set_key(&body, name, "enabled", "false");
+            }
+            for (c, q) in &screens {
+                let on = q.is_some_and(|q| q.id == p.id);
+                body.push_str(&format!("\n\n[{name}.monitor.\"{c}\"]\nenabled = {on}"));
+            }
+        }
+        // the shared [bar] table is written once, above
+        let mut skip = false;
+        for l in body.lines() {
+            if let Some(h) = header(l) {
+                skip = h == "bar";
+            }
+            if !skip {
+                out.push_str(l);
+                out.push('\n');
+            }
+        }
+        out.push('\n');
+    }
+    format!("[bar]\norder = [{}]\n\n{}", order.join(", "), out.trim())
+}
+
+/// What Noctalia does where a table does not say (for a screen whose own settings leave out a key
+/// the shared ones set).
+const UNSAID: &[(&str, &str)] = &[
+    ("auto_hide", "false"),
+    ("smart_auto_hide", "false"),
+    ("auto_hide_reserve_space", "false"),
+    ("auto_hide_delay_ms", "350"),
+    ("show_on_workspace_switch", "true"),
+    ("reserve_space", "true"),
+    ("layer", "\"top\""),
+    ("scale", "1.0"),
+    ("radius", "0"),
+    ("margin_edge", "0"),
+    ("margin_ends", "0"),
+];
+
+/// Screens with taskbar settings of their own: in the entry of the screen, what differs from the
+/// bar's (and the dock's) own table. `mine`: connector, the style shown there, its settings.
+fn own_settings(body: &str, all: &crate::settings::Taskbar, mine: &[(String, &'static Preset, crate::settings::Taskbar)]) -> String {
+    let mut out = body.to_string();
+    let shared = crate::settings::Taskbar { screens: "all".into(), ..all.clone() };
+    let table = |text: &str, name: &str| -> toml::Table {
+        let mut v = toml::Value::Table(text.parse().unwrap_or_default());
+        for part in name.split('.') {
+            v = v.get(part).cloned().unwrap_or(toml::Value::Table(Default::default()));
+        }
+        v.as_table().cloned().unwrap_or_default()
+    };
+    // ("DP-11" before "DP-1", as in `mixed`)
+    let mut mine: Vec<_> = mine.iter().collect();
+    mine.sort_by(|a, b| (b.0.len(), &a.0).cmp(&(a.0.len(), &b.0)));
+    for (c, p, t) in mine {
+        let (a, b) = (tune(p.toml.trim_end(), p, &shared, &[]), tune(p.toml.trim_end(), p, &crate::settings::Taskbar { screens: "all".into(), ..t.clone() }, &[]));
+        let bar = format!("bar.{}", p.bar);
+        for name in std::iter::once(bar.as_str()).chain(has_dock(p.toml).then_some("dock")) {
+            let (a, b) = (table(&a, name), table(&b, name));
+            let entry = format!("{name}.monitor.\"{c}\"");
+            for (k, v) in &b {
+                if !v.is_table() && a.get(k) != Some(v) {
+                    out = set_entry(&out, &entry, k, &v.to_string());
+                }
+            }
+            for k in a.keys().filter(|k| !b.contains_key(*k)) {
+                if let Some((_, v)) = UNSAID.iter().find(|u| u.0 == k) {
+                    out = set_entry(&out, &entry, k, v);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `set_key` in a screen's entry, which is added when it is not there.
+fn set_entry(text: &str, entry: &str, key: &str, value: &str) -> String {
+    let hdr = format!("[{entry}]");
+    let name = header(&hdr).unwrap_or_default();
+    let text = if text.lines().any(|l| l.trim() == hdr) { text.to_string() } else { format!("{text}\n\n{hdr}") };
+    set_key(&text, &name, key, value)
+}
+
 /// The config text with `preset` in place of the current bar setup.
 pub fn render(config: &str, p: &Preset, pinned: bool) -> String {
     render_tuned(config, p, pinned, None)
@@ -267,8 +389,17 @@ pub fn render(config: &str, p: &Preset, pinned: bool) -> String {
 
 /// [`render`], with the taskbar settings applied to the preset (not for preview captures).
 pub fn render_tuned(config: &str, p: &Preset, pinned: bool, tuning: Option<(&crate::settings::Taskbar, &[String])>) -> String {
+    let mut body = p.toml.trim_end().to_string();
+    if let Some((t, others)) = tuning {
+        body = tune(&body, p, t, others);
+    }
+    render_body(config, p.id, body, pinned)
+}
+
+/// The config text with `body` as the bar setup, marked as `id`.
+fn render_body(config: &str, id: &str, mut body: String, pinned: bool) -> String {
     let widgets = preset_widgets();
-    let with_dock = has_dock(p.toml);
+    let with_dock = has_dock(&body);
     // 1. drop our previous block
     let mut lines: Vec<&str> = vec![];
     let mut in_block = false;
@@ -309,10 +440,6 @@ pub fn render_tuned(config: &str, p: &Preset, pinned: bool, tuning: Option<(&cra
     while out.last().is_some_and(|l| l.trim().is_empty()) {
         out.pop();
     }
-    let mut body = p.toml.trim_end().to_string();
-    if let Some((t, others)) = tuning {
-        body = tune(&body, p, t, others);
-    }
     if pinned {
         // preview captures: keep auto-hiding bars on screen...
         body = body
@@ -337,7 +464,7 @@ pub fn render_tuned(config: &str, p: &Preset, pinned: bool, tuning: Option<(&cra
             .join("\n");
     }
     let mut s = out.join("\n");
-    s.push_str(&format!("\n\n{BEGIN} {} (managed by Andalus Studio; Win+Alt+B to change)\n", p.id));
+    s.push_str(&format!("\n\n{BEGIN} {id} (managed by Andalus Studio; Win+Alt+B to change)\n"));
     s.push_str(&body);
     if !with_dock && !dock_seen {
         s.push_str("\n\n[dock]\nenabled = false");
@@ -409,18 +536,52 @@ pub fn with_tray_pins(text: &str, p: &Preset, pins: Option<&[String]>) -> String
     out
 }
 
-/// The config `apply` writes: the preset, tuned, with the dock's pinned apps.
-fn build(old: &str, p: &Preset, pinned: bool) -> String {
-    let new = if pinned {
-        render(old, p, true)
-    } else {
-        let t = crate::settings::load().taskbar;
-        let others = crate::layouts::other_outputs();
-        render_tuned(old, p, false, Some((&t, &others)))
-    };
+/// The style id screen `s` shows; None: nothing chosen, it is the config's own (`current`).
+pub fn shown_on(st: &Store, s: &Screen, l: &[Screen]) -> Option<String> {
+    shown_with(st, s, l, &crate::settings::load().taskbar)
+}
+
+fn shown_with(st: &Store, s: &Screen, l: &[Screen], t: &crate::settings::Taskbar) -> Option<String> {
+    if let Some(own) = st.bar.own(s) {
+        return Some(own.clone());
+    }
+    let main = screens::main_of(l).is_some_and(|m| m.id == s.id);
+    if t.screens == "primary" && !main && l.len() > 1 {
+        return Some(NONE.id.into());
+    }
+    st.bar.all.clone()
+}
+
+/// The config `apply` writes: the style in use, tuned, with the dock's pinned apps; with choices
+/// for single screens, each of them on its own.
+fn build(old: &str, p: &'static Preset, pinned: bool, st: &Store, l: &[Screen], t: &crate::settings::Taskbar) -> String {
     let state = fs::read_to_string(state_file()).unwrap_or_default();
-    let new = with_tray_pins(&new, p, tray_pins(old, &state).as_deref());
-    with_dock_pins(&new, p, &taskbar_pins(old, &state))
+    build_with(old, &state, p, pinned, st, l, t)
+}
+
+fn build_with(old: &str, state: &str, p: &'static Preset, pinned: bool, st: &Store, l: &[Screen], t: &crate::settings::Taskbar) -> String {
+    let mut used = vec![p];
+    let main = screens::main_of(l).map(|m| m.connector.clone()).unwrap_or_default();
+    let others: Vec<String> = l.iter().map(|s| s.connector.clone()).filter(|c| *c != main).collect();
+    // ("only on the main screen", DP-11, would also be switched off by the entry of DP-1)
+    let clash = t.screens == "primary" && others.iter().any(|c| main.contains(c.as_str()));
+    let shows = |s: &Screen| find(&shown_with(st, s, l, t).unwrap_or_else(|| p.id.into())).filter(|q| !q.bar.is_empty());
+    let mine: Vec<_> = l.iter().filter_map(|s| Some((s.connector.clone(), shows(s)?, st.taskbar(s, t)?))).collect();
+    let mut new = if pinned {
+        render(old, p, true)
+    } else if !clash && (st.bar == Default::default() || (l.len() < 2 && st.bar.by.is_empty())) {
+        render_body(old, p.id, own_settings(&tune(p.toml.trim_end(), p, t, &others), t, &mine), false)
+    } else {
+        let shown: Shown = l.iter().map(|s| (s.connector.clone(), shows(s))).collect();
+        let base = st.bar.all.as_deref().and_then(find).filter(|q| !q.bar.is_empty()).unwrap_or(if p.bar.is_empty() { &PRESETS[0] } else { p });
+        used = PRESETS.iter().filter(|q| q.id == base.id || shown.iter().any(|(_, s)| s.is_some_and(|s| s.id == q.id))).collect();
+        render_body(old, p.id, own_settings(&mixed(t, base, &shown), t, &mine), false)
+    };
+    for q in used {
+        new = with_tray_pins(&new, q, tray_pins(old, state).as_deref());
+        new = with_dock_pins(&new, q, &taskbar_pins(old, state));
+    }
+    new
 }
 
 /// The preset on screen: our marker, else recognised by the bar names in `[bar] order`.
@@ -467,15 +628,36 @@ fn validate(path: &Path) -> Result<(), String> {
     }
 }
 
-pub fn apply(id: &str, pinned: bool) -> Result<(), String> {
+/// Apply a style to every screen, or to one of several.
+pub fn apply(id: &str, pinned: bool, scope: &Scope) -> Result<(), String> {
+    let p = find(id).ok_or_else(|| format!("unknown taskbar '{id}' (see: andalus-desktop bar list)"))?;
+    let l = screens::list();
+    let cur = current();
+    if *scope != Scope::All && find(&cur).is_none() {
+        return Err(crate::i18n::t("Choose a taskbar for all screens first", "اختر أولًا شريط مهام لكل الشاشات").into());
+    }
+    let mut st = screens::load();
+    let main_before = screens::main_of(&l).and_then(|m| shown_on(&st, m, &l)).unwrap_or_else(|| cur.clone());
+    st.bar.choose(scope, id, &main_before, &l);
+    write(&st, &l, if *scope == Scope::All { p } else { main_preset(&st, &l, &cur) }, pinned, &crate::settings::load().taskbar)?;
+    if !pinned {
+        screens::update(|s| s.bar.choose(scope, id, &main_before, &l));
+    }
+    Ok(())
+}
+
+/// The style of the main screen: the one the config is marked with.
+fn main_preset(st: &Store, l: &[Screen], cur: &str) -> &'static Preset {
+    screens::main_of(l).and_then(|m| shown_on(st, m, l)).as_deref().and_then(find).or_else(|| find(cur)).unwrap_or(&PRESETS[0])
+}
+
+fn write(st: &Store, l: &[Screen], p: &'static Preset, pinned: bool, t: &crate::settings::Taskbar) -> Result<(), String> {
     // one at a time (settings changes re-apply from worker threads)
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let p = find(id).ok_or_else(|| format!("unknown taskbar '{id}' (see: andalus-desktop bar list)"))?;
     let file = config_file();
     let old = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let new = build(&old, p, pinned);
-    if new == old {
+    if build(&old, p, pinned, st, l, t) == old {
         return Ok(());
     }
     let _ = fs::create_dir_all(paths::state_dir());
@@ -484,40 +666,158 @@ pub fn apply(id: &str, pinned: bool) -> Result<(), String> {
         fs::write(&first, &old).map_err(|e| format!("backup: {e}"))?;
     }
     let _ = fs::write(paths::state_dir().join("noctalia-config.prev.toml"), &old);
-    let tmp = file.with_file_name(format!(".config.toml.andalus-desktop.{}", std::process::id()));
-    fs::write(&tmp, &new).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    if let Err(e) = validate(&tmp) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
+    if noctalia::rewrite(&file, |text| Ok(Some(build(text, p, pinned, st, l, t))), validate)? {
+        // Noctalia watches the file; ask explicitly too (harmless when it already reloaded)
+        let mut c = std::process::Command::new("noctalia");
+        c.args(["msg", "config-reload"]);
+        let _ = noctalia::run_cmd(&mut c, 5);
     }
-    fs::rename(&tmp, &file).map_err(|e| format!("{}: {e}", file.display()))?;
-    // Noctalia watches the file; ask explicitly too (harmless when it already reloaded)
-    let mut c = std::process::Command::new("noctalia");
-    c.args(["msg", "config-reload"]);
-    let _ = noctalia::run_cmd(&mut c, 5);
     Ok(())
+}
+
+/// Does `name` (a bar, or the dock) show on connector `c`? As Noctalia reads it: the screen's
+/// entry, else the table's own `enabled` (true when not said).
+fn on(doc: &toml::Table, name: &str, c: &str) -> bool {
+    let mut v = toml::Value::Table(doc.clone());
+    for part in name.split('.') {
+        match v.get(part) {
+            Some(x) => v = x.clone(),
+            None => return false,
+        }
+    }
+    let flag = |v: Option<&toml::Value>| v.and_then(|e| e.get("enabled")).and_then(|e| e.as_bool());
+    flag(v.get("monitor").and_then(|m| m.get(c))).or(flag(Some(&v))).unwrap_or(true)
+}
+
+/// The bars (and the dock) that show on connector `c`.
+fn bars_on(doc: &toml::Table, c: &str) -> Vec<String> {
+    let order: Vec<&str> = doc.get("bar").and_then(|b| b.get("order")).and_then(|o| o.as_array()).into_iter().flatten().filter_map(|v| v.as_str()).collect();
+    let mut v: Vec<String> = order.into_iter().filter(|b| on(doc, &format!("bar.{b}"), c)).map(String::from).collect();
+    if on(doc, "dock", c) {
+        v.push("dock".into());
+    }
+    v
+}
+
+/// The settings the bars on connector `c` have of its own there.
+fn own_keys(doc: &toml::Table, c: &str) -> Vec<(String, toml::Table)> {
+    bars_on(doc, c)
+        .into_iter()
+        .filter_map(|n| {
+            let t = if n == "dock" { doc.get("dock") } else { doc.get("bar")?.get(&n) };
+            let mut e = t?.get("monitor")?.get(c)?.as_table()?.clone();
+            e.remove("enabled");
+            (!e.is_empty()).then_some((n, e))
+        })
+        .collect()
+}
+
+/// The screens changed: the taskbars where they belong. Only for a setup of ours that names
+/// screens at all; nothing is written when nothing changed.
+pub fn sync() -> Result<(), String> {
+    let (st, l) = (screens::load(), screens::list());
+    let t = crate::settings::load().taskbar;
+    let text = fs::read_to_string(config_file()).unwrap_or_default();
+    let ours = text.lines().any(|l| l.starts_with(BEGIN));
+    if !ours || l.is_empty() || (st.bar == Default::default() && st.tune.is_empty() && t.screens != "primary") {
+        return Ok(());
+    }
+    let cur = current();
+    if cur == NONE.id && st.bar == Default::default() {
+        return Ok(());
+    }
+    let p = main_preset(&st, &l, &cur);
+    // a screen that only went leaves its entries behind: no need to load the taskbars again
+    if let (Ok(old), Ok(new)) = (text.parse::<toml::Table>(), build(&text, p, false, &st, &l, &t).parse::<toml::Table>()) {
+        if l.iter().all(|s| bars_on(&old, &s.connector) == bars_on(&new, &s.connector) && own_keys(&old, &s.connector) == own_keys(&new, &s.connector)) {
+            return Ok(());
+        }
+    }
+    write(&st, &l, p, false, &t)
 }
 
 /// The taskbar settings changed: apply them to the taskbar in use (a no-op without one of ours).
 pub fn reapply_async() {
-    let cur = current();
-    if find(&cur).is_some_and(|p| p.id != NONE.id) {
-        apply_async(cur);
+    let (st, cur) = (screens::load(), current());
+    if find(&cur).is_some_and(|p| p.id != NONE.id || st.bar != Default::default()) {
+        run_async(move || {
+            let l = screens::list();
+            write(&st, &l, main_preset(&st, &l, &cur), false, &crate::settings::load().taskbar)
+        });
     }
 }
 
 /// Apply on a worker thread (validation + reload take ~0.5 s); errors become a notification.
-pub fn apply_async(id: String) {
+pub fn apply_async(id: String, scope: Scope) {
+    run_async(move || apply(&id, false, &scope));
+}
+
+fn run_async(f: impl FnOnce() -> Result<(), String> + Send + 'static) {
     std::thread::spawn(move || {
-        if let Err(e) = apply(&id, false) {
+        if let Err(e) = f() {
             eprintln!("andalus-desktop: taskbar: {e}");
             noctalia::notify("dialog-error", crate::i18n::t("Taskbar not changed", "لم يتغيّر شريط المهام"), &e);
         }
     });
 }
 
-pub fn cli(args: &[String]) -> Result<(), String> {
+/// `bar tune key=value …`: the taskbar settings, checked, applied and kept, as the settings panel
+/// does it. Everything is checked first and the config is written before the settings are, so an
+/// error leaves both as they were. The resident instance follows settings.json (panels.rs).
+fn tune_cli(args: &[String], scope: &Scope) -> Result<(), String> {
+    let dry = args.iter().any(|a| a == "--dry-run");
+    let mut pairs = vec![];
+    for a in args.iter().filter(|a| *a != "--dry-run") {
+        pairs.push(a.split_once('=').ok_or_else(|| format!("'{a}' is not key=value"))?);
+    }
+    if pairs.is_empty() {
+        return Err(format!("usage: bar tune key=value … [--screen <name|all>] [--dry-run]\n{}", crate::settings::Taskbar::keys()));
+    }
+    let l = screens::list();
+    let set = |t: &mut crate::settings::Taskbar| pairs.iter().try_for_each(|(k, v)| t.set(k, v));
+    let mut t = crate::settings::load().taskbar;
+    if *scope == Scope::All {
+        set(&mut t)?;
+    } else {
+        set(&mut t.clone())?;
+        if pairs.iter().any(|(k, _)| *k == "screens") {
+            return Err("screens=… is about all screens: leave out --screen (for no taskbar on one screen: bar set none --screen <name>)".into());
+        }
+    }
+    let note = |st: &mut Store| pairs.iter().for_each(|(k, v)| st.tuned(scope, k, v, &l));
+    let mut st = screens::load();
+    note(&mut st);
     let cur = current();
+    let ours = find(&cur).is_some_and(|p| p.id != NONE.id || st.bar != Default::default());
+    if ours {
+        let p = main_preset(&st, &l, &cur);
+        if dry {
+            let old = fs::read_to_string(config_file()).map_err(|e| e.to_string())?;
+            print!("{}", build(&old, p, false, &st, &l, &t));
+            return Ok(());
+        }
+        write(&st, &l, p, false, &t)?;
+    } else {
+        eprintln!("no Andalus taskbar is in use: {} with the next one (bar set <id>)", if dry { "this would apply" } else { "kept, it applies" });
+    }
+    if dry {
+        return Ok(());
+    }
+    if *scope == Scope::All {
+        let mut r = Ok(());
+        crate::settings::edit(|s| r = set(&mut s.taskbar)).map_err(|e| format!("settings.json: {e}"))?;
+        r?;
+    }
+    screens::update(note);
+    Ok(())
+}
+
+pub fn cli(args: &[String]) -> Result<(), String> {
+    let mut args = args.to_vec();
+    let scope = screens::take_scope(&mut args)?;
+    let l = screens::list();
+    let on = |st: &Store| screens::of_scope(&scope, &l).first().filter(|_| scope != Scope::All).and_then(|s| shown_on(st, s, &l));
+    let cur = on(&screens::load()).unwrap_or_else(current);
     match args.first().map(String::as_str) {
         Some("list") | None => {
             for p in PRESETS {
@@ -537,24 +837,29 @@ pub fn cli(args: &[String]) -> Result<(), String> {
                 // print the config it would write, change nothing
                 let p = find(id).ok_or("unknown taskbar")?;
                 let old = fs::read_to_string(config_file()).map_err(|e| e.to_string())?;
-                print!("{}", build(&old, p, pinned));
+                let mut st = screens::load();
+                let main = screens::main_of(&l).and_then(|m| shown_on(&st, m, &l)).unwrap_or_else(current);
+                st.bar.choose(&scope, id, &main, &l);
+                let p = if scope == Scope::All { p } else { main_preset(&st, &l, &current()) };
+                print!("{}", build(&old, p, pinned, &st, &l, &crate::settings::load().taskbar));
                 return Ok(());
             }
-            apply(id, pinned)
+            apply(id, pinned, &scope)
         }
+        Some("tune") => tune_cli(&args[1..], &scope),
         Some(d @ ("next" | "prev")) => {
             let i = PRESETS.iter().position(|p| p.id == cur).unwrap_or(0);
             let n = PRESETS.len();
             let j = if d == "next" { (i + 1) % n } else { (i + n - 1) % n };
             println!("{}", PRESETS[j].id);
-            apply(PRESETS[j].id, false)
+            apply(PRESETS[j].id, false, &scope)
         }
         Some("show") => {
             let p = find(args.get(1).map(String::as_str).unwrap_or(&cur)).ok_or("unknown taskbar")?;
             print!("{}", p.toml);
             Ok(())
         }
-        _ => Err("usage: bar list | current | set <id> [--pinned] [--dry-run] | next | prev | show [id]".into()),
+        _ => Err("usage: bar list | current | set <id> [--pinned] [--dry-run] | tune key=value … [--dry-run] | next | prev | show [id]   (--screen <name|all>)".into()),
     }
 }
 
@@ -706,6 +1011,114 @@ mod tests {
         let g = find("glass-pill").unwrap();
         let r = render(config, g, false);
         assert_eq!(with_tray_pins(&r, g, Some(&["x".to_string()])), r);
+    }
+
+    #[test]
+    fn each_screen_its_own_taskbar() {
+        use crate::settings::Taskbar;
+        let l = screens::tests::screens(4);
+        let one = |i: usize| Scope::One(l[i].id.clone());
+        for main in PRESETS {
+            for other in PRESETS {
+                let mut st = Store::default();
+                st.bar.choose(&one(1), other.id, main.id, &l);
+                st.bar.choose(&one(2), "none", main.id, &l);
+                let out = build_with(BASE, "", main, false, &st, &l, &Taskbar::default());
+                let doc: toml::Table = out.parse().unwrap_or_else(|e| panic!("{} + {}: {e}\n{out}", main.id, other.id));
+                let want = |p: &Preset| {
+                    let mut v = vec![p.bar.to_string()];
+                    if has_dock(p.toml) {
+                        v.push("dock".into());
+                    }
+                    v
+                };
+                assert_eq!(bars_on(&doc, "DP-1"), want(main), "{} + {}", main.id, other.id);
+                assert_eq!(bars_on(&doc, "DP-2"), want(other), "{} + {}", main.id, other.id);
+                assert_eq!(bars_on(&doc, "DP-3"), Vec::<String>::new());
+                assert_eq!(bars_on(&doc, "DP-4"), want(main));
+                assert_eq!(bars_on(&doc, "HDMI-A-9"), want(main), "a screen nobody chose for");
+                assert_eq!(count(&out, "bar"), 1);
+                assert_eq!(build_with(&out, "", main, false, &st, &l, &Taskbar::default()), out, "stable");
+                // and back to one style: exactly what it was without screens
+                let back = build_with(&out, "", main, false, &Store::default(), &l, &Taskbar::default());
+                let was = if has_dock(other.toml) { render(BASE, other, false) } else { BASE.into() };
+                assert_eq!(back, render(&was, main, false));
+            }
+        }
+    }
+
+    #[test]
+    fn taskbar_settings_of_one_screen() {
+        use crate::settings::Taskbar;
+        let l = screens::tests::screens(3);
+        let one = |i: usize| Scope::One(l[i].id.clone());
+        let all = Taskbar { above_fullscreen: true, position: "top".into(), ..Taskbar::default() };
+        let entry = |out: &str, bar: &str, c: &str| -> toml::Table {
+            let d: toml::Table = out.parse().unwrap_or_else(|e| panic!("{e}\n{out}"));
+            let t = if bar == "dock" { &d["dock"] } else { &d["bar"][bar] };
+            t.get("monitor").and_then(|m| m.get(c)).and_then(|e| e.as_table()).cloned().unwrap_or_default()
+        };
+        for p in PRESETS {
+            let mut st = Store::default();
+            st.tuned(&one(1), "position", "left", &l);
+            st.tuned(&one(1), "above_fullscreen", "false", &l);
+            st.tuned(&one(1), "size", "large", &l);
+            let out = build_with(BASE, "", p, false, &st, &l, &all);
+            let e = entry(&out, p.bar, "DP-2");
+            assert_eq!((e["position"].as_str(), e["layer"].as_str()), (Some("left"), Some("top")), "{out}");
+            assert!(e.contains_key("scale") && e.len() == 3, "only what differs: {e:?}");
+            assert!(entry(&out, p.bar, "DP-1").is_empty() && entry(&out, p.bar, "DP-3").is_empty());
+            for s in &l {
+                assert_eq!(bars_on(&out.parse().unwrap(), &s.connector).len(), 1 + has_dock(p.toml) as usize);
+            }
+            assert_eq!(build_with(&out, "", p, false, &st, &l, &all), out, "stable");
+            // with another style on that screen, its settings go to that style's entry
+            for q in PRESETS.iter().filter(|q| q.id != p.id) {
+                let mut st = st.clone();
+                st.bar.choose(&one(1), q.id, p.id, &l);
+                let out = build_with(BASE, "", p, false, &st, &l, &all);
+                assert_eq!(entry(&out, q.bar, "DP-2")["position"].as_str(), Some("left"));
+                assert_eq!(entry(&out, p.bar, "DP-2").len(), 1, "switched off there, no more");
+            }
+        }
+        // the entry of DP-11 is not taken for DP-1's
+        let mut l = l;
+        l[1].connector = "DP-11".into();
+        let main_only = Taskbar { screens: "primary".into(), ..Taskbar::default() };
+        l[0].main = false;
+        l[1].main = true;
+        let out = build_with(BASE, "", &PRESETS[0], false, &Store::default(), &l, &main_only);
+        assert!(out.find("monitor.\"DP-11\"").unwrap() < out.find("monitor.\"DP-1\"").unwrap(), "{out}");
+    }
+
+    #[test]
+    fn main_screen_only_and_one_exception() {
+        use crate::settings::Taskbar;
+        let l = screens::tests::screens(3);
+        let t = Taskbar { screens: "primary".into(), ..Taskbar::default() };
+        let p = find("islands").unwrap();
+        let doc: toml::Table = build_with(BASE, "", p, false, &Store::default(), &l, &t).parse().unwrap();
+        assert_eq!((bars_on(&doc, "DP-1").len(), bars_on(&doc, "DP-2").len(), bars_on(&doc, "DP-3").len()), (1, 0, 0));
+        let mut st = Store::default();
+        st.bar.choose(&Scope::One(l[2].id.clone()), "minimal", "islands", &l);
+        let doc: toml::Table = build_with(BASE, "", p, false, &st, &l, &t).parse().unwrap();
+        assert_eq!((bars_on(&doc, "DP-1"), bars_on(&doc, "DP-2"), bars_on(&doc, "DP-3")), (vec!["islands".to_string()], vec![], vec!["minimal".to_string()]));
+    }
+
+    #[test]
+    fn one_screen_is_as_before_whatever_is_kept_for_others() {
+        let l = screens::tests::screens(1);
+        for p in PRESETS {
+            let t = crate::settings::Taskbar::default();
+            assert_eq!(build_with(BASE, "", p, false, &Store::default(), &l, &t), with_dock_pins(&render(BASE, p, false), p, &[]));
+        }
+    }
+
+    #[test]
+    fn longer_connectors_come_first() {
+        let shown: Shown = vec![("DP-1".into(), find("minimal")), ("DP-11".into(), None)];
+        let s = mixed(&crate::settings::Taskbar::default(), &PRESETS[0], &shown);
+        assert!(s.find("\"DP-11\"").unwrap() < s.find("\"DP-1\"").unwrap());
     }
 
     #[test]

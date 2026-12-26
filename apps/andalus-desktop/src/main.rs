@@ -5,6 +5,9 @@
 //!   andalus-desktop layout next|prev|set <id>|list|current
 //!   andalus-desktop bar next|prev|set <id>|list|current|show [id]   (Noctalia taskbar presets)
 //!   andalus-desktop wall set <path> | random [--filtered] | current   (animated transition)
+//!   andalus-desktop bar tune position=left size=large …   the taskbar settings (--dry-run: show only)
+//!   andalus-desktop screens                   the screens, and what each of them shows
+//!     layout, bar and wall take --screen <name|number|main|all>: one screen only (default: all)
 //!   andalus-desktop shortcuts [check|repair|claim]   the three global shortcuts (Win+Alt+W/L/B)
 //!   andalus-desktop index                     build thumbnails + colour index now
 //!   andalus-desktop --daemon                  start resident without showing (autostart)
@@ -24,6 +27,8 @@ mod auto;
 mod bars;
 mod card;
 mod preview;
+mod screenpick;
+mod screens;
 mod settings;
 mod shortcuts;
 mod stage;
@@ -36,6 +41,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn wall(args: &[String]) -> Result<(), String> {
+    let mut args = args.to_vec();
+    let scope = screens::take_scope(&mut args)?;
     let target = match args.first().map(String::as_str) {
         Some("set") => {
             let p = PathBuf::from(args.get(1).ok_or("usage: wall set <path>")?);
@@ -46,14 +53,21 @@ fn wall(args: &[String]) -> Result<(), String> {
         }
         Some("random") => app::random_wallpaper(args.iter().any(|a| a == "--filtered"))?,
         Some("current") => {
-            println!("{}", noctalia::current_wallpaper().unwrap_or_default());
+            let l = screens::list();
+            let on = screens::of_scope(&scope, &l).into_iter().next().filter(|_| scope != screens::Scope::All);
+            let p = on.and_then(|s| noctalia::wallpapers(&l).remove(&s.connector)).or_else(noctalia::current_wallpaper);
+            println!("{}", p.unwrap_or_default());
             return Ok(());
         }
-        _ => return Err("usage: wall set <path> | random [--filtered] | current".into()),
+        _ => return Err("usage: wall set <path> | random [--filtered] | current   (--screen <name|all>)".into()),
     };
     println!("{}", target.display());
     // hand it to the resident instance (or become one briefly) so it gets a transition
-    app::run_with(vec!["--apply-wall".into(), target.to_string_lossy().into()]);
+    let mut fwd = vec!["--apply-wall".into(), target.to_string_lossy().into()];
+    if let screens::Scope::One(id) = scope {
+        fwd.extend(["--on".into(), id]);
+    }
+    app::run_with(fwd);
     Ok(())
 }
 
@@ -83,6 +97,7 @@ fn main() -> ExitCode {
         Some("layout") => layouts::cli(&args[1..]),
         Some("bar") => bars::cli(&args[1..]),
         Some("wall") => wall(&args[1..]),
+        Some("screens") => screens::cli(),
         Some("shortcuts") => shortcuts::cli(&args[1..]),
         Some("index") => {
             let n = library::refresh().len();
