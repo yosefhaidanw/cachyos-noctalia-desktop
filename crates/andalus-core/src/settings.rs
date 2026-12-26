@@ -382,7 +382,12 @@ pub fn kforget(file: &str, groups: &[String], key: &str) -> Result<()> {
         Err(e) => return Err(format!("{}: {e}", own.display())),
     };
     let new = without_key(&text, groups, key);
-    if new == text { Ok(()) } else { crate::apply::write_atomic(&own, new.as_bytes()) }
+    match () {
+        _ if new == text => Ok(()),
+        // nothing else was ever in it
+        _ if new.trim().is_empty() && !own.is_symlink() => std::fs::remove_file(&own).map_err(|e| format!("{}: {e}", own.display())),
+        _ => crate::apply::write_atomic(&own, new.as_bytes()),
+    }
 }
 
 /// `text` without the lines of this key (`key=`, `key[$e]=`, `key[$d]`), and without its group when

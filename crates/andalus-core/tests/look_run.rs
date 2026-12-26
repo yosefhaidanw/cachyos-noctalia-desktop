@@ -161,6 +161,13 @@ fn light_dark_stand_ins_and_undo() {
     let (errors, _) = run("t-none", &["look-ghostty-noctalia"]);
     assert_eq!(errors, Vec::<String>::new());
 
+    // settings of Andalus Studio that cannot be read are not replaced by empty ones
+    let good = text(".config/andalus-desktop/settings.json");
+    put(&home.join(".config/andalus-desktop/settings.json"), "{ \"other\": 1,");
+    assert!(andalus_core::shell::set("position", Some("top")).is_err());
+    assert_eq!(text(".config/andalus-desktop/settings.json"), "{ \"other\": 1,");
+    put(&home.join(".config/andalus-desktop/settings.json"), &good);
+
     for r in ["t-none", "t-lost", "t-part", "t-bar", "t-light"] {
         undo(r);
     }

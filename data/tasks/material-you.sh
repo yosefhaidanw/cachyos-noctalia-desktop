@@ -44,7 +44,7 @@ user_bus || { echo "no session bus: the colours are generated at the next login 
 if [ ! -d "$STATE" ]; then
   mkdir -p "$STATE"
   [ -n "$(echo "$DATA_HOME"/color-schemes/MaterialYou*.colors)" ] || : > "$STATE/no-schemes"
-  grep -qs '^\[WindowOutlineStyle\]' "$CFG/klassy/klassyrc" || : > "$STATE/no-outline"
+  grep -qs '^WindowOutlineCustomColorActive=' "$CFG/klassy/klassyrc" || : > "$STATE/no-outline"
 fi
 echo "$side" > "$STATE/side"
 running || : > "$STATE/started"

@@ -679,6 +679,18 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             plan.tweaks_ok.push(t.id.clone());
         }
     }
+    // a login screen that matches the desktop as it is, not as this run leaves it
+    for t in tweaks {
+        if !plan.tweaks_ok.contains(&t.id) {
+            continue;
+        }
+        let Some(i) = t.actions.iter().position(|a| matches!(a, Action::LoginScreen { .. })) else { continue };
+        let changes: Vec<&Action> = plan.tweaks.iter().filter_map(|c| tweaks.iter().find(|x| x.id == c.id).map(|x| (c, x))).flat_map(|(c, x)| c.actions.iter().filter_map(|&i| x.actions.get(i))).collect();
+        if let Some(step) = crate::login::check_after(&t.actions[i], &changes) {
+            plan.tweaks_ok.retain(|id| id != &t.id);
+            plan.tweaks.push(TweakChange { id: t.id.clone(), name: t.name.clone(), root: true, risk: t.risk.clone(), steps: vec![step], actions: vec![i] });
+        }
+    }
     for id in &setups {
         let app = cat.app(id).unwrap();
         let mut steps = vec![];

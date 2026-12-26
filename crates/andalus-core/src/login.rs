@@ -27,6 +27,7 @@
 //! or the boot loader.
 //!
 //! Everything takes a `root` path so the tests run against a fake file system.
+use crate::l10n::Text;
 use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -325,11 +326,29 @@ pub fn check(a: &crate::tweaks::Action, theme: &str, sync: bool, reset: bool) ->
     match marker {
         Some(m) if m == want => Check::Ok,
         Some(m) => {
-            let diff: Vec<&str> = want.lines().filter(|l| !m.lines().any(|x| x == *l)).collect();
-            Check::Needed(t!("login_differs", "{} (differs: {})", a.text(), diff.join(", ")))
+            Check::Needed(t!("login_differs", "{} (differs: {})", a.text(), differences(&want, &m)))
         }
         None => Check::Needed(a.text()),
     }
+}
+
+fn differences(want: &str, marker: &str) -> String {
+    want.lines().filter(|l| !marker.lines().any(|x| x == *l)).collect::<Vec<_>>().join(", ")
+}
+
+/// A login screen that matches the desktop now ([`check`] says Ok) and no longer will once these
+/// actions of the same run are done: the step text of matching it again. (Without this, changing
+/// from the dark to the light look left the login screen dark.)
+pub fn check_after(a: &crate::tweaks::Action, actions: &[&crate::tweaks::Action]) -> Option<Text> {
+    let crate::tweaks::Action::LoginScreen { theme, sync: true, reset: false } = a else { return None };
+    let diff = left_behind(&marker_in(Path::new("/"))?, theme, user_keys(), actions)?;
+    Some(t!("login_differs", "{} (differs: {})", a.text(), diff))
+}
+
+fn left_behind(marker: &str, theme: &str, base: Vec<LoginKey>, actions: &[&crate::tweaks::Action]) -> Option<String> {
+    let (over, _) = overrides(actions, &base);
+    let diff = differences(&summary(theme, true, &merge(base, &over)), marker);
+    (!diff.is_empty()).then_some(diff)
 }
 
 /// What a run's own user steps will set that the greeter copies (pointer, fonts, colours, icons,
@@ -598,6 +617,18 @@ mod tests {
         let light = before_the_wallpapers("MaterialYouLight").expect("AndalusLight.colors");
         assert_ne!(get(&dark, "kdeglobals", "Colors:Window", "BackgroundNormal"), get(&light, "kdeglobals", "Colors:Window", "BackgroundNormal"));
         assert!(before_the_wallpapers("Nord").is_none());
+    }
+
+    #[test]
+    fn the_login_screen_follows_what_the_same_run_changes() {
+        use crate::tweaks::Action;
+        let base = filter_ini("kdeglobals", KDEGLOBALS);
+        let marker = summary("breeze", true, &base);
+        let theme = |kind: &str, name: &str| Action::Theme { kind: kind.into(), name: name.into(), size: 0 };
+        assert_eq!(left_behind(&marker, "breeze", base.clone(), &[]), None);
+        assert_eq!(left_behind(&marker, "breeze", base.clone(), &[&theme("icons", "klassy-dark")]), None, "the same icons");
+        assert_eq!(left_behind(&marker, "breeze", base.clone(), &[&theme("icons", "klassy")]).as_deref(), Some("icons=klassy"));
+        assert_eq!(left_behind(&marker, "breeze", base, &[&theme("colors", "MaterialYouLight")]).as_deref(), Some("colors=MaterialYouLight"));
     }
 
     #[test]

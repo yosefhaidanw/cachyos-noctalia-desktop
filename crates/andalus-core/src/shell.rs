@@ -109,6 +109,10 @@ pub fn set(set: &str, value: Option<&str>) -> Result<()> {
         ("bar", None) => Ok(()),
         ("mode", v) => mode(v),
         (_, v) => {
+            // (a file that cannot be read as settings is the person's to mend, not ours to replace)
+            if read(SETTINGS).is_some_and(|t| !t.trim().is_empty() && !serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|v| v.is_object())) {
+                return Err(format!("{SETTINGS} is not valid: open Andalus Studio's settings, or remove the file, and try again"));
+            }
             let mut j = json();
             let t = j.as_object_mut().ok_or("settings.json")?.entry("taskbar").or_insert_with(|| serde_json::json!({}));
             let t = t.as_object_mut().ok_or("settings.json: taskbar is not a table")?;
