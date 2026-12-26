@@ -140,14 +140,16 @@ pub async fn times(st: &Rc<Studio>) {
     eprintln!("sun: at rest for 4 s: {} frames, CPU {:.0} ms", frames.borrow().len(), used().0 - c0);
 }
 
+/// When a frame began and ended, and how far the sun was.
+type Frame = (Instant, Instant, Option<f64>);
+
 /// `ANDALUS_CENTER_SHOT_CHECK=sunpages`: on every page, how long the change itself holds the window
 /// up, when the new colours are there, and how evenly the sun moves (only frames of its way count:
 /// a live reading painted a second later is not a dropped frame).
 pub async fn pages(st: &Rc<Studio>) {
     let win: gtk::Widget = st.win.clone().upcast();
     let (Some(clock), Some(set), Some(sky)) = (win.frame_clock(), gtk::Settings::default(), st.sky()) else { return };
-    // (when a frame began and ended, and how far the sun was)
-    let frames: Rc<RefCell<Vec<(Instant, Instant, Option<f64>)>>> = Rc::default();
+    let frames: Rc<RefCell<Vec<Frame>>> = Rc::default();
     let began = Rc::new(Cell::new(Instant::now()));
     let b = began.clone();
     clock.connect_before_paint(move |_| b.set(Instant::now()));
