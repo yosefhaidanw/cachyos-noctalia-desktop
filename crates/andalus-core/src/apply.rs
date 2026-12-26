@@ -1031,6 +1031,7 @@ fn thing(e: &Entry) -> String {
         "plymouth" => "boot splash".into(),
         // "set|names"
         "screens" => e.key.split('|').nth(1).unwrap_or(&e.key).to_string(),
+        crate::startup::FILE | crate::startup::UNIT => crate::startup::short_name(&e.key).to_string(),
         // "file|group|key": the key says most
         "kconfig" | "keyfile" | "gsettings" => {
             let f: Vec<&str> = e.key.split('|').collect();
@@ -1267,6 +1268,7 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
         "shell" if crate::shell::is_at(&e.key, e.before.as_deref()) => Ok(()),
         "shell" => crate::shell::set(&e.key, e.before.as_deref()),
         "screens" => crate::screenguard::undo(e),
+        crate::startup::FILE | crate::startup::UNIT => crate::startup::undo(run, e),
         "task" => {
             if !crate::tweaks::valid_task(&e.key) {
                 return Err("bad journal entry".into());

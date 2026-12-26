@@ -81,8 +81,8 @@ open = ["folder:trash"]
 id = "startup"
 name = { en = "Programs that start with Windows", ar = "برامج بدء التشغيل" }
 find = "autostart startup boot اقلاع تلقائي ستارت اب"
-say = { en = "Autostart lists what starts when you log in.", ar = "يعرض التشغيل التلقائي ما يبدأ عند دخولك." }
-open = ["settings:kcm_autostart"]
+say = { en = "Performance shows what starts when you log in and the memory it uses, with a switch for each.", ar = "تعرض صفحة الأداء ما يبدأ عند دخولك والذاكرة التي يستعملها، ولكلٍّ مفتاح." }
+open = ["page:startup", "settings:kcm_autostart"]
 
 [[place]]
 id = "snipping-tool"

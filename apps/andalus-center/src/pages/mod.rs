@@ -29,6 +29,7 @@ pub mod screens_ask;
 pub mod sensors;
 pub mod settings;
 pub mod shop;
+pub mod startup;
 pub mod trouble;
 pub mod ttests;
 pub mod tweakrow;
@@ -111,6 +112,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "windows" => windows::build(st),
         "troubleshoot" => trouble::build(st),
         "sensors" => sensors::build(st),
+        "startup" => startup::build(st),
         "games" => games::build(st),
         "devices" => devices::build(st),
         "settings" => settings::build(st),

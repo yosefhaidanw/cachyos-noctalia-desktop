@@ -28,7 +28,7 @@ pub struct Entry {
     pub time: u64,
     /// service | user_service | file | user_file | power_profile | ufw | ufw_state | kconfig |
     /// default_app | group | packages | removed | drivers | task | gsettings | keyfile | theme |
-    /// plymouth | screens
+    /// plymouth | screens | autostart | autostart_unit
     pub kind: String,
     pub key: String,
     /// the state before (None = did not exist / unset)
@@ -302,6 +302,7 @@ pub fn live_with(kind: &str, key: &str, run: &dyn Fn(&str, &[&str]) -> Option<St
         }
         "plymouth" => Some(crate::login::plymouth_current(Path::new("/"))),
         "screens" => crate::screens::live(key),
+        crate::startup::FILE | crate::startup::UNIT => crate::startup::live_state(kind, key),
         _ => None,
     }
 }
@@ -381,6 +382,7 @@ fn before_as_live(e: &Entry) -> Option<Option<String>> {
             None => Some(None),
         },
         "file" => e.before.is_none().then_some(None),
+        crate::startup::FILE | crate::startup::UNIT => crate::startup::before_state(e),
         "gsettings" => Some(e.before.as_deref().map(settings::gvariant_norm)),
         _ => Some(e.before.clone().filter(|b| !b.is_empty() || e.kind != "service" && e.kind != "user_service")),
     }

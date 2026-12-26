@@ -4,7 +4,7 @@
 //!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system look desktop review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
-//!                                          windows troubleshoot launch sensors perf games devices settings status
+//!                                          windows troubleshoot launch sensors perf games devices settings status startup
 //!                                          part-cpu part-gpu part-ram part-disk part-fans part-battery
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
@@ -102,7 +102,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "sensors", "perf", "games", "devices", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "sensors", "perf", "games", "devices", "settings", "status", "startup", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {
@@ -190,6 +190,7 @@ fn main() -> glib::ExitCode {
         changes::load_css();
         pages::trouble::load_css();
         pages::devices::load_css();
+        pages::startup::load_css();
     });
     app.connect_activate(move |app| match args.render.clone() {
         Some(dir) => render::run(app, dir),

@@ -64,7 +64,8 @@ if [ "$CHECK" = 1 ]; then
   for m in "${MIMES[@]}"; do [ "$(mime_query "$m")" = brave-browser.desktop ] || differ "default browser for $m"; done
   if [ -f "$waf" ]; then
     cmp -s <(wa_fixed) "$waf" || differ "WhatsApp launcher name/icon"
-    cmp -s <(wa_fixed; echo 'X-KDE-autostart-after=panel') "$wa_auto" || differ "WhatsApp autostart"
+    # (the person switched its start off: that stays)
+    autostart_off "$wa_auto" || cmp -s <(wa_fixed; echo 'X-KDE-autostart-after=panel') "$wa_auto" || differ "WhatsApp autostart"
   fi
   finish
 fi
@@ -84,8 +85,10 @@ fi
 mime_default brave-browser.desktop "${MIMES[@]}"
 if [ -f "$waf" ]; then
   if ! cmp -s <(wa_fixed) "$waf"; then wa_fixed > "$waf.andalus-new" && mv -f "$waf.andalus-new" "$waf"; fi
-  mkdir -p "$CFG/autostart"
-  { cat "$waf"; echo 'X-KDE-autostart-after=panel'; } > "$wa_auto"
+  if ! autostart_off "$wa_auto"; then
+    mkdir -p "$CFG/autostart"
+    { cat "$waf"; echo 'X-KDE-autostart-after=panel'; } > "$wa_auto"
+  fi
   kbuildsycoca6 >/dev/null 2>&1 || true
 else
   echo "WhatsApp app not installed yet: start Brave, wait ~1 min, close it, and apply again."

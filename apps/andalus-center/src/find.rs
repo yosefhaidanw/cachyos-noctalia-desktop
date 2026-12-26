@@ -238,6 +238,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("center-apps", "install remove تثبيت حذف"),
         ("perf", "parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
         ("sensors", "sensors rpm سخونة"),
+        ("startup", "autostart startup login apps programs background slow boot برامج بدء تشغيل تلقائي إقلاع الدخول خلفية"),
         ("troubleshoot", "problem repair إصلاح مشكلة خلل أعطال"),
         ("tweaks", "optimise تحسين"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
