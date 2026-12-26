@@ -21,7 +21,7 @@ ITEMS=("dir|$CFG/andalus-desktop" "dir|$STATE/andalus-desktop" "dir|$STATE/deskt
        "file|$DATA_HOME/icons/hicolor/scalable/apps/andalus-desktop.svg" "file|$CFG/systemd/user/andalus-desktop.service"
        "file|$CFG/desktop-layouts/layouts.toml" "file|$CFG/fontconfig/conf.d/61-andalus-display-fonts.conf"
        "file|$HOME/.local/bin/andalus-desktop")
-for l in andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars; do ITEMS+=("file|$APPS/$l.desktop"); done
+for l in andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars andalus-desktop-widgets; do ITEMS+=("file|$APPS/$l.desktop"); done
 for p in "$S"/.local/share/andalus-desktop/{overlays,bar-overlays}/*.png "$S"/.local/share/fonts/andalus/*; do ITEMS+=("file|$DATA_HOME/${p#"$S"/.local/share/}"); done
 # the unit's start with the session, whichever unit it is
 for t in graphical-session.target plasma-workspace.target default.target; do ITEMS+=("file|$CFG/systemd/user/$t.wants/andalus-desktop.service"); done
@@ -109,7 +109,7 @@ drop() {
 # 2. icon (from the repository; the package installs it system-wide), launchers
 icon_src="$F/apps/andalus-desktop/data/andalus-desktop.svg"
 icon="$DATA_HOME/icons/hicolor/scalable/apps/andalus-desktop.svg"
-launchers=(andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars)
+launchers=(andalus-desktop andalus-desktop-wallpapers andalus-desktop-layouts andalus-desktop-bars andalus-desktop-widgets)
 if [ $PKG = 1 ]; then
   drop "$icon"
   for l in "${launchers[@]}"; do drop "$APPS/$l.desktop"; done
@@ -214,14 +214,7 @@ fi
 
 # 7. wallpaper index and the first layout
 index="$CACHE/andalus-desktop/index.json"; current="$STATE/desktop-layouts/current"
-# 7b. the process-monitor plugin (Dashboard's "Top apps"): one sampler only. Upstream starts one
-#     more after every sleep and never stops the old ones (lib/procmon-patch.py explains).
-pm="$STATE/noctalia/plugins/materialized/community/process-monitor"
-pmpatch="$(dirname "$0")/lib/procmon-patch.py"
-pm_rc=0; [ -d "$pm" ] && have python3 && { python3 -I "$pmpatch" "$pm" check || pm_rc=$?; }
-
 if [ "$CHECK" = 1 ]; then
-  [ "$pm_rc" = 1 ] && differ "process-monitor plugin: one sampler after sleep"
   [ -s "$index" ] || differ "build the wallpaper index"
   ! have noctalia || [ -s "$current" ] || differ "apply the Canvas layout (first time)"
   finish
@@ -239,7 +232,7 @@ unchanged() {  # 0 = same as reviewed, 1 = changed, 2 = cannot tell yet (source 
   git -C "$repo" diff --quiet "$reviewed" HEAD -- "$1"
 }
 if [ $noc = 1 ]; then
-  for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget yahya637/process-monitor; do
+  for p in nirusaki/clearclock styrish/modernclock mezoahmedii/quranwidget; do
     d=${p#*/}
     # set up once already (downloaded and exported); layouts switch the on-demand ones on and off
     [ -d "$STATE/noctalia/plugins/materialized/community/$d" ] && continue
@@ -255,14 +248,6 @@ if [ $noc = 1 ]; then
 else
   echo "  (Noctalia not running: layout plugins and the first layout come at the next apply)"
 fi
-# 8b. the process-monitor fix (7b), also right after the loop above first exported the plugin
-[ -d "$pm" ] && have python3 && { pm_rc=0; python3 -I "$pmpatch" "$pm" check || pm_rc=$?; }
-if [ "$pm_rc" = 1 ]; then
-  backup "$pm/service.luau"; backup "$pm/sampler.py"
-  python3 -I "$pmpatch" "$pm" apply && { CHANGED=1; echo "  process-monitor plugin: one sampler after sleep (from its next start)"; }
-elif [ "$pm_rc" = 2 ]; then
-  echo "  process-monitor plugin: a newer version, left as it is"
-fi
 gtk-update-icon-cache -q -t "$DATA_HOME/icons/hicolor" 2>/dev/null || true
 # (ANDALUS_REINDEX=1: rebuild it anyway; scripts/install-andalus-desktop.sh does after a new build)
 [ -s "$index" ] && [ "${ANDALUS_REINDEX:-0}" != 1 ] || "$BIN" index || echo "  warning: could not build the wallpaper index"
@@ -273,4 +258,4 @@ if user_bus && { [ "$CHANGED" = 1 ] || ! systemctl --user is-active -q andalus-d
 fi
 refresh_menus
 backup_note
-echo "Done. Shortcuts: apply the shortcuts task (Win+Alt+W wallpapers, Win+Alt+L layouts, Win+Alt+B taskbars)."
+echo "Done. Shortcuts: apply the shortcuts task (Win+Alt+W wallpapers, Win+Alt+L layouts, Win+Alt+B taskbars, Win+Alt+E widgets)."

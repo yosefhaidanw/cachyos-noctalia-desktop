@@ -2,17 +2,20 @@
 //! KDE Plasma + Noctalia. Internal id and binary: andalus-desktop (its 0.3 build was the binary andalus-studio; 0.4-0.5 showed the name "Andalus Desktop").
 //!
 //!   andalus-desktop [wallpapers|layouts|bars] open the overlay on that page (the same page again closes it)
+//!   andalus-desktop widgets                   choose and arrange your own widgets ("My page")
 //!   andalus-desktop layout next|prev|set <id>|list|current
 //!   andalus-desktop bar next|prev|set <id>|list|current|show [id]   (Noctalia taskbar presets)
 //!   andalus-desktop wall set <path> | random [--filtered] | current   (animated transition)
 //!   andalus-desktop bar tune position=left size=large …   the taskbar settings (--dry-run: show only)
 //!   andalus-desktop screens                   the screens, and what each of them shows
 //!     layout, bar and wall take --screen <name|number|main|all>: one screen only (default: all)
-//!   andalus-desktop shortcuts [check|repair|claim]   the three global shortcuts (Win+Alt+W/L/B)
+//!   andalus-desktop shortcuts [check|repair|claim]   the global shortcuts (Win+Alt+W/L/B/E)
 //!   andalus-desktop trace [seconds]         browse while it records: a short report of how smooth it was
 //!   andalus-desktop index                     build thumbnails + colour index now
 //!   andalus-desktop --daemon                  start resident without showing (autostart)
 //!   andalus-desktop --quit                    stop the resident instance
+mod arrange;
+mod others;
 mod app;
 mod audio;
 mod carousel;
@@ -21,6 +24,7 @@ mod i18n;
 mod layouts;
 mod mpris;
 mod pace;
+mod page;
 mod library;
 mod noctalia;
 mod panels;
@@ -28,7 +32,10 @@ mod paths;
 mod auto;
 mod bars;
 mod card;
+mod desk;
+mod feed;
 mod preview;
+mod procs;
 mod screenpick;
 mod screens;
 mod settings;
@@ -40,6 +47,7 @@ mod sysstat;
 mod trace;
 mod transition;
 mod visual;
+mod widgets;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -104,6 +112,8 @@ fn main() -> ExitCode {
         Some("wall") => wall(&args[1..]),
         Some("screens") => screens::cli(),
         Some("trace") => trace::cli(&args[1..]),
+        // (not in --help) the apps as the "Top apps" widget counts them
+        Some("top") => procs::cli(&args[1..]),
         Some("shortcuts") => shortcuts::cli(&args[1..]),
         Some("index") => {
             let n = library::refresh().len();
@@ -137,6 +147,23 @@ fn main() -> ExitCode {
                     visual::render(id, w, h, PathBuf::from(wall), PathBuf::from(out), args.get(5).map(String::as_str).unwrap_or("music"))
                 }
                 _ => Err("usage: render-visual <layout> <W>x<H> <wallpaper> <out.png> [music|video|idle]".into()),
+            }
+        }
+        // (not in --help) our own widgets of a layout, or `all` of them, with fixed readings:
+        // render-widgets <layout|all> <W>x<H> <out.png> [wallpaper]
+        Some("render-widgets") => {
+            let size = args.get(2).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+            match (args.get(1), size, args.get(3)) {
+                (Some(what), Some((w, h)), Some(out)) => desk::render(what, w, h, PathBuf::from(out), args.get(4).map(PathBuf::from)),
+                _ => Err("usage: render-widgets <layout|all> <W>x<H> <out.png> [wallpaper]".into()),
+            }
+        }
+        // (not in --help) the arranging screen: render-arrange <W>x<H> <out.png> [chosen widget's id]
+        Some("render-arrange") => {
+            let size = args.get(1).and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+            match (size, args.get(2)) {
+                (Some((w, h)), Some(out)) => arrange::render(w, h, PathBuf::from(out), args.get(3).cloned()),
+                _ => Err("usage: render-arrange <W>x<H> <out.png> [chosen widget's id]".into()),
             }
         }
         Some("-h") | Some("--help") | Some("help") => {

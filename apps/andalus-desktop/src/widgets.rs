@@ -1,0 +1,1287 @@
+//! The desktop's own widgets: what each one is (name, size, choices) and how it is drawn. One
+//! table, [`DEFS`], and one `match`: a new widget is an entry and a function, and is then in the
+//! gallery, on the page, in the presets (`type = "andalus:<id>"`) and in the tests.
+//!
+//! The same drawing serves the desktop (desk.rs), the arranging screen (arrange.rs) and pictures.
+//! Nothing here reads the computer: all that is shown comes from feed.rs.
+use crate::card::{self, Painter, Theme};
+use crate::feed::{Data, Need};
+use crate::{i18n, procs, sysstat, visual};
+use gtk::{gdk, gio, glib, graphene, gsk, pango, prelude::*};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// The type of our widgets in layouts and pages.
+pub const PREFIX: &str = "andalus:";
+
+/// One widget at its place, in the units of the 2560×1440 design (centre and size).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub id: String,
+    /// "andalus:clock", or a type of Noctalia's
+    pub kind: String,
+    pub cx: f64,
+    pub cy: f64,
+    pub w: f64,
+    pub h: f64,
+    pub settings: toml::Table,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Time,
+    System,
+    Sound,
+    Personal,
+}
+
+impl Group {
+    pub const ALL: [Group; 4] = [Group::Time, Group::System, Group::Sound, Group::Personal];
+    pub fn name(self) -> &'static str {
+        match self {
+            Group::Time => i18n::t("Time", "الوقت"),
+            Group::System => i18n::t("System", "النظام"),
+            Group::Sound => i18n::t("Sound", "الصوت"),
+            Group::Personal => i18n::t("Personal", "شخصي"),
+        }
+    }
+}
+
+pub enum Input {
+    /// (value, English, Arabic); the first is the default
+    Pick(&'static [(&'static str, &'static str, &'static str)]),
+    /// a text (the default in English and Arabic), of several lines or one
+    Text(&'static str, &'static str, bool),
+    /// YYYY-MM-DD
+    Date,
+    Picture,
+}
+
+pub struct Opt {
+    pub key: &'static str,
+    pub en: &'static str,
+    pub ar: &'static str,
+    pub input: Input,
+}
+
+pub struct Def {
+    pub id: &'static str,
+    pub en: &'static str,
+    pub ar: &'static str,
+    pub group: Group,
+    /// the size it is designed at, and the smallest it can be read at
+    pub size: (f64, f64),
+    pub min: (f64, f64),
+    pub needs: &'static [Need],
+    pub opts: &'static [Opt],
+}
+
+const fn pick(key: &'static str, en: &'static str, ar: &'static str, of: &'static [(&'static str, &'static str, &'static str)]) -> Opt {
+    Opt { key, en, ar, input: Input::Pick(of) }
+}
+
+const GLASS: Opt = pick("card", "Background", "الخلفية", &[("glass", "Glass", "زجاج"), ("dark", "Dark", "داكن"), ("none", "None", "بلا")]);
+const BARE: Opt = pick("card", "Background", "الخلفية", &[("none", "None", "بلا"), ("glass", "Glass", "زجاج"), ("dark", "Dark", "داكن")]);
+const WHITE: Opt = pick("color", "Colour", "اللون", COLORS_WHITE);
+const ACCENT: Opt = pick("color", "Colour", "اللون", COLORS_ACCENT);
+const LANG: Opt = pick("lang", "Language", "اللغة", &[("", "As the Studio", "كالاستوديو"), ("en", "English", "الإنجليزية"), ("ar", "Arabic", "العربية")]);
+
+macro_rules! colors {
+    ($name:ident: $($first:expr),+) => {
+        const $name: &[(&str, &str, &str)] = &[
+            $($first,)+
+            ("#F6EFE4", "Cream", "كريمي"),
+            ("#F2C46D", "Sand", "رملي"),
+            ("#F08F7A", "Coral", "مرجاني"),
+            ("#8FD3A8", "Green", "أخضر"),
+            ("#7FD0E0", "Turquoise", "فيروزي"),
+            ("#9DB8FF", "Blue", "أزرق"),
+            ("#D5A6F2", "Violet", "بنفسجي"),
+            ("#15171B", "Black", "أسود"),
+        ];
+    };
+}
+colors!(COLORS_WHITE: ("white", "White", "أبيض"), ("accent", "Theme's", "لون السمة"));
+colors!(COLORS_ACCENT: ("accent", "Theme's", "لون السمة"), ("white", "White", "أبيض"));
+
+pub const DEFS: &[Def] = &[
+    Def {
+        id: "clock", en: "Clock", ar: "ساعة رقمية", group: Group::Time, size: (620.0, 200.0), min: (140.0, 46.0), needs: &[],
+        opts: &[
+            pick("style", "Style", "الشكل", &[("bold", "Bold", "عريض"), ("thin", "Thin", "رفيع"), ("serif", "Classic", "كلاسيكي"), ("hand", "Hand-written", "بخط اليد")]),
+            pick("hours", "Hours", "الساعات", &[("24", "24 hours", "24 ساعة"), ("12", "12 hours", "12 ساعة")]),
+            WHITE, BARE,
+        ],
+    },
+    Def {
+        id: "analog", en: "Clock with hands", ar: "ساعة بعقارب", group: Group::Time, size: (320.0, 320.0), min: (120.0, 120.0), needs: &[],
+        opts: &[pick("style", "Dial", "الميناء", &[("ticks", "Lines", "خطوط"), ("numbers", "Numbers", "أرقام"), ("plain", "Plain", "بسيط")]), ACCENT, pick("card", "Background", "الخلفية", &[("glass", "Glass", "زجاج"), ("dark", "Dark", "داكن"), ("none", "None", "بلا")])],
+    },
+    Def {
+        id: "date", en: "Date", ar: "التاريخ", group: Group::Time, size: (620.0, 64.0), min: (160.0, 26.0), needs: &[],
+        opts: &[
+            pick("format", "Shows", "يعرض", &[("long", "Day and date", "اليوم والتاريخ"), ("day", "The day", "اليوم فقط"), ("short", "Without the year", "بلا السنة"), ("number", "Numbers", "أرقام")]),
+            pick("style", "Style", "الشكل", &[("bold", "Bold", "عريض"), ("thin", "Thin", "رفيع"), ("serif", "Classic", "كلاسيكي"), ("hand", "Hand-written", "بخط اليد")]),
+            ACCENT, LANG, BARE,
+        ],
+    },
+    Def {
+        id: "calendar", en: "Calendar", ar: "تقويم الشهر", group: Group::Time, size: (400.0, 380.0), min: (240.0, 230.0), needs: &[],
+        opts: &[pick("first", "Week starts on", "بداية الأسبوع", &[("7", "Sunday", "الأحد"), ("6", "Saturday", "السبت"), ("1", "Monday", "الاثنين")]), LANG, GLASS],
+    },
+    Def { id: "day", en: "Day line", ar: "خط اليوم", group: Group::Time, size: (1100.0, 170.0), min: (560.0, 87.0), needs: &[], opts: &[ACCENT, LANG] },
+    Def {
+        id: "countdown", en: "Countdown", ar: "عدّاد إلى موعد", group: Group::Time, size: (340.0, 220.0), min: (170.0, 110.0), needs: &[],
+        opts: &[Opt { key: "text", en: "What for", ar: "المناسبة", input: Input::Text("New Year", "رأس السنة", false) }, Opt { key: "date", en: "Day", ar: "اليوم", input: Input::Date }, ACCENT, LANG, GLASS],
+    },
+    Def {
+        id: "top", en: "Top apps", ar: "أكثر التطبيقات استخدامًا", group: Group::System, size: (760.0, 800.0), min: (400.0, 260.0), needs: &[Need::Stats, Need::Gpu, Need::Apps],
+        opts: &[
+            pick("sort", "Order", "الترتيب", &[("overall", "Overall", "الاستخدام العام"), ("cpu", "Processor", "المعالج"), ("gpu", "Graphics", "الرسوميات"), ("ram", "Memory", "الذاكرة")]),
+            pick("show", "Shows", "يعرض", &[("all", "Everything", "كل شيء"), ("list", "The list only", "القائمة فقط")]),
+            pick("size", "Text size", "حجم النص", &[("m", "Normal", "عادي"), ("s", "Small", "صغير"), ("l", "Large", "كبير")]),
+            LANG, GLASS,
+        ],
+    },
+    Def {
+        id: "gauge", en: "Gauge", ar: "مؤشر دائري", group: Group::System, size: (180.0, 200.0), min: (90.0, 100.0), needs: &[Need::Stats, Need::Gpu, Need::Disks],
+        opts: &[
+            pick("stat", "Measures", "يقيس", &[("cpu", "Processor", "المعالج"), ("gpu", "Graphics card", "كرت الشاشة"), ("ram", "Memory", "الذاكرة"), ("vram", "Video memory", "ذاكرة الكرت"), ("cpu_temp", "Processor's heat", "حرارة المعالج"), ("gpu_temp", "Card's heat", "حرارة الكرت"), ("disk", "System drive", "قرص النظام")]),
+            ACCENT, GLASS,
+        ],
+    },
+    Def {
+        id: "graph", en: "Graph", ar: "رسم بياني", group: Group::System, size: (510.0, 200.0), min: (240.0, 110.0), needs: &[Need::Stats, Need::Gpu, Need::Net],
+        opts: &[pick("stat", "Measures", "يقيس", &[("cpu_gpu", "Processor and graphics", "المعالج والرسوميات"), ("cpu", "Processor", "المعالج"), ("gpu", "Graphics card", "كرت الشاشة"), ("ram", "Memory", "الذاكرة"), ("net", "Network", "الشبكة")]), GLASS],
+    },
+    Def { id: "system", en: "System card", ar: "بطاقة النظام", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Stats, Need::Gpu], opts: &[LANG, GLASS] },
+    Def { id: "storage", en: "Drives and network", ar: "الأقراص والشبكة", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Disks, Need::Net], opts: &[LANG, GLASS] },
+    Def {
+        id: "music", en: "Now playing", ar: "الأغنية الحالية", group: Group::Sound, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Music],
+        opts: &[pick("what", "Shows", "يعرض", &[("music", "Music only", "الموسيقى فقط"), ("all", "Videos too", "والفيديو أيضًا")]), LANG, GLASS],
+    },
+    Def { id: "sound", en: "Sound output", ar: "مخرج الصوت", group: Group::Sound, size: (480.0, 300.0), min: (264.0, 165.0), needs: &[Need::Sound], opts: &[LANG, GLASS] },
+    Def {
+        id: "wave", en: "Sound waves", ar: "موجات الصوت", group: Group::Sound, size: (1400.0, 340.0), min: (300.0, 150.0), needs: &[],
+        opts: &[pick("style", "Style", "الشكل", &[("bars", "Bars", "أعمدة"), ("silk", "Silk lines", "خطوط حريرية")]), pick("glow", "Album's glow", "توهج الألبوم", &[("no", "No", "لا"), ("yes", "Yes", "نعم")])],
+    },
+    Def { id: "glass", en: "Glass clock", ar: "ساعة زجاجية", group: Group::Time, size: crate::others::GLASS, min: (330.0, 132.0), needs: &[], opts: &[] },
+    Def {
+        id: "note", en: "Note", ar: "ملاحظة", group: Group::Personal, size: (420.0, 220.0), min: (120.0, 50.0), needs: &[],
+        opts: &[
+            Opt { key: "text", en: "Text", ar: "النص", input: Input::Text("Write something here", "اكتب شيئًا هنا", true) },
+            pick("style", "Style", "الشكل", &[("sans", "Simple", "بسيط"), ("serif", "Classic", "كلاسيكي"), ("hand", "Hand-written", "بخط اليد")]),
+            pick("size", "Text size", "حجم النص", &[("m", "Normal", "عادي"), ("s", "Small", "صغير"), ("l", "Large", "كبير"), ("xl", "Very large", "كبير جدًا")]),
+            pick("align", "Position", "الموضع", &[("start", "Start", "البداية"), ("center", "Middle", "الوسط")]),
+            WHITE, GLASS,
+        ],
+    },
+    Def {
+        id: "picture", en: "Picture", ar: "صورة", group: Group::Personal, size: (420.0, 300.0), min: (80.0, 80.0), needs: &[],
+        opts: &[Opt { key: "file", en: "Picture", ar: "الصورة", input: Input::Picture }, pick("shape", "Shape", "الشكل", &[("round", "Rounded", "زوايا ناعمة"), ("circle", "Round", "دائري"), ("paper", "Printed photo", "صورة مطبوعة")])],
+    },
+];
+
+pub fn def(kind: &str) -> Option<&'static Def> {
+    let id = kind.strip_prefix(PREFIX)?;
+    DEFS.iter().find(|d| d.id == id)
+}
+
+impl Def {
+    pub fn name(&self) -> &'static str {
+        i18n::t(self.en, self.ar)
+    }
+
+    /// It uses the room it gets; the others keep their shape.
+    pub fn free(&self) -> bool {
+        ["top", "graph", "note", "picture", "clock", "date", "wave"].contains(&self.id)
+    }
+
+    /// A new one of its designed size, centred at a place.
+    pub fn item(&self, id: String, cx: f64, cy: f64) -> Item {
+        Item { id, kind: format!("{PREFIX}{}", self.id), cx, cy, w: self.size.0, h: self.size.1, settings: toml::Table::new() }
+    }
+}
+
+impl Item {
+    /// A setting's text: what was chosen, or the default.
+    pub fn get(&self, key: &str) -> &str {
+        if let Some(v) = self.settings.get(key).and_then(|v| v.as_str()) {
+            return v;
+        }
+        match def(&self.kind).and_then(|d| d.opts.iter().find(|o| o.key == key)).map(|o| &o.input) {
+            Some(Input::Pick(l)) => l[0].0,
+            Some(Input::Text(en, ar, _)) => {
+                if self.arabic() {
+                    ar
+                } else {
+                    en
+                }
+            }
+            _ => "",
+        }
+    }
+
+    fn arabic(&self) -> bool {
+        match self.settings.get("lang").and_then(|v| v.as_str()).unwrap_or("") {
+            "ar" => true,
+            "en" => false,
+            _ => i18n::is_arabic(),
+        }
+    }
+
+    pub fn ours(&self) -> bool {
+        self.kind.starts_with(PREFIX)
+    }
+
+    /// It moves with the sound and is drawn by visual.rs; a page has one of it.
+    pub fn live(&self) -> bool {
+        ["andalus:wave", "andalus:glass"].contains(&self.kind.as_str())
+    }
+
+    /// What of the computer it shows.
+    pub fn needs(&self) -> Vec<Need> {
+        let Some(d) = def(&self.kind) else { return vec![] };
+        let stat = self.get("stat");
+        d.needs
+            .iter()
+            .copied()
+            .filter(|n| match (d.id, n) {
+                // (a laptop's card is asked only by one that shows it)
+                ("gauge", Need::Gpu) => ["gpu", "vram", "gpu_temp"].contains(&stat),
+                ("gauge", Need::Disks) => stat == "disk",
+                ("graph", Need::Gpu) => stat == "gpu" || stat == "cpu_gpu",
+                ("graph", Need::Net) => stat == "net",
+                _ => true,
+            })
+            .collect()
+    }
+}
+
+// ───────────────────────────── drawing
+
+/// A place that can be clicked on the desktop.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit {
+    pub rect: [f64; 4],
+    pub item: String,
+    pub sort: procs::Sort,
+}
+
+type Pictures = Rc<RefCell<HashMap<String, Option<gdk::Texture>>>>;
+
+/// What the drawing keeps between two frames.
+#[derive(Default)]
+pub struct Scene {
+    texts: HashMap<String, pango::Layout>,
+    /// text → the size that fills its box
+    fits: HashMap<String, (f64, f64)>,
+    icons: HashMap<String, Option<gdk::Paintable>>,
+    pictures: Pictures,
+    pub theme: Option<Theme>,
+    /// "Top apps": the rows as they are shown, per widget, and the look they are from
+    rows: HashMap<String, (u64, procs::Sort, Vec<String>)>,
+    /// an order picked on the desktop, until it goes back to the widget's own
+    pub sorts: HashMap<String, (procs::Sort, i64)>,
+}
+
+/// An order picked with a click lasts this long (µs).
+pub const SORT_LASTS: i64 = 5 * 60 * 1_000_000;
+
+const CREAM: [f64; 3] = [0.965, 0.945, 0.92];
+
+fn rgba(c: [f64; 3], a: f64) -> gdk::RGBA {
+    card::rgba(c, a)
+}
+
+/// Three colours that belong to the theme and can be told apart: processor, graphics, memory.
+pub fn tones(accent: [f64; 3]) -> [[f64; 3]; 3] {
+    let (max, min) = (accent.iter().cloned().fold(0.0, f64::max), accent.iter().cloned().fold(1.0, f64::min));
+    let (l, d) = ((max + min) / 2.0, max - min);
+    let hue = if d < 1e-6 {
+        0.58
+    } else {
+        let [r, g, b] = accent;
+        let h = if max == r { ((g - b) / d).rem_euclid(6.0) } else if max == g { (b - r) / d + 2.0 } else { (r - g) / d + 4.0 };
+        h / 6.0
+    };
+    let sat = if d < 1e-6 { 0.0 } else { d / (1.0 - (2.0 * l - 1.0).abs()).max(1e-6) }.clamp(0.5, 0.85);
+    let of = |turn: f64| visual::hsl_to_rgb((hue + turn).rem_euclid(1.0) * 360.0, sat, 0.70);
+    [of(0.0), of(0.40), of(0.70)]
+}
+
+fn color(i: &Item, th: &Theme) -> [f64; 3] {
+    match i.get("color") {
+        "white" => [0.97, 0.97, 0.98],
+        "accent" | "" => th.accent,
+        h => visual::hex_rgb(h).unwrap_or(th.accent),
+    }
+}
+
+pub fn point(x: f64, y: f64) -> graphene::Point {
+    graphene::Point::new(x as f32, y as f32)
+}
+
+/// The largest scale the design fits its box at, and the box it takes, in the middle.
+fn fitted(size: (f64, f64), [x, y, w, h]: [f64; 4]) -> (f64, [f64; 4]) {
+    let s = (w / size.0).min(h / size.1);
+    let (fw, fh) = (size.0 * s, size.1 * s);
+    (s, [x + (w - fw) / 2.0, y + (h - fh) / 2.0, fw, fh])
+}
+
+/// Warm from 80 °C, hot from 90 °C (what current processors and cards run at).
+fn heat(t: f64, usual: [f64; 3]) -> [f64; 3] {
+    match t {
+        t if t >= 90.0 => [0.98, 0.45, 0.40],
+        t if t >= 80.0 => [0.98, 0.74, 0.40],
+        _ => usual,
+    }
+}
+
+const DAYS_EN: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+pub const DAYS_AR: [&str; 7] = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
+const MONTHS_EN: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS_AR: [&str; 12] = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
+pub fn date_text(format: &str, arabic: bool, d: &glib::DateTime) -> String {
+    let (wd, m) = ((d.day_of_week() - 1) as usize, (d.month() - 1) as usize);
+    let (day, month, comma) = if arabic { (DAYS_AR[wd], MONTHS_AR[m], "،") } else { (DAYS_EN[wd], MONTHS_EN[m], ",") };
+    match format {
+        "day" => day.into(),
+        "short" => format!("{day}{comma} {} {month}", d.day_of_month()),
+        "number" => format!("{:02}/{:02}/{}", d.day_of_month(), d.month(), d.year()),
+        _ => format!("{day}{comma} {} {month} {}", d.day_of_month(), d.year()),
+    }
+}
+
+/// "3 days", "يومان", "11 يومًا".
+pub fn days_text(n: i64, arabic: bool) -> &'static str {
+    if !arabic {
+        return if n == 1 { "day" } else { "days" };
+    }
+    match n {
+        1 => "يوم",
+        2 => "يومان",
+        3..=10 => "أيام",
+        _ if (3..=10).contains(&(n % 100)) => "أيام",
+        _ if n % 100 <= 2 => "يوم",
+        _ => "يومًا",
+    }
+}
+
+/// A day written YYYY-MM-DD.
+pub fn parse_day(s: &str) -> Option<glib::Date> {
+    let mut f = s.trim().split('-');
+    let (y, m, d) = (f.next()?.parse::<u16>().ok()?, f.next()?.parse::<i32>().ok()?, f.next()?.parse::<u8>().ok()?);
+    let m = [
+        glib::DateMonth::January, glib::DateMonth::February, glib::DateMonth::March, glib::DateMonth::April, glib::DateMonth::May, glib::DateMonth::June,
+        glib::DateMonth::July, glib::DateMonth::August, glib::DateMonth::September, glib::DateMonth::October, glib::DateMonth::November, glib::DateMonth::December,
+    ]
+    .get(usize::try_from(m - 1).ok()?)
+    .copied()?;
+    (f.next().is_none() && y >= 1900).then_some(())?;
+    glib::Date::from_dmy(d, m, y).ok()
+}
+
+/// What a frame is drawn from.
+pub struct Frame<'a> {
+    pub widget: &'a gtk::Widget,
+    pub data: &'a Data,
+    pub now: &'a glib::DateTime,
+    /// pixels per unit of the design on this screen
+    pub unit: f64,
+    /// the screen, and its wallpaper blurred: what is seen through the glass
+    pub screen: [f64; 4],
+    pub wall: Option<&'a gdk::Texture>,
+}
+
+impl Scene {
+    /// Draw a widget into its box (pixels). Returns the places that can be clicked.
+    pub fn draw(&mut self, snap: &gtk::Snapshot, f: &Frame, i: &Item, r: [f64; 4]) -> Vec<Hit> {
+        let Some(d) = def(&i.kind) else { return vec![] };
+        let th = self.theme.get_or_insert_with(Theme::current).clone();
+        let u = f.unit;
+        let (s, inner) = match d.id {
+            _ if d.free() => (u, r),
+            _ => fitted(d.size, r),
+        };
+        let mut hits = vec![];
+        let c = color(i, &th);
+        if !["analog", "picture", "wave", "glass", "day"].contains(&d.id) {
+            backing(snap, f, i.get("card"), &th, if d.id == "clock" || d.id == "date" || d.id == "note" { r } else { inner }, (24.0 * s).min(inner[3] * 0.35));
+        }
+        let Scene { texts, fits, icons, pictures, rows, sorts, .. } = self;
+        let mut p = Painter { w: f.widget, snap, cache: texts, s, ar: i.arabic(), flip: false };
+        match d.id {
+            "clock" => {
+                let (h, m) = (f.now.hour(), f.now.minute());
+                let t = if i.get("hours") == "12" { format!("{}:{m:02}", (h + 11) % 12 + 1) } else { format!("{h:02}:{m:02}") };
+                fill_text(&mut p, fits, &t, face(i.get("style"), false), padded(r, i.get("card"), u), c, true);
+            }
+            "date" => {
+                let ar = i.arabic();
+                fill_text(&mut p, fits, &date_text(i.get("format"), ar, f.now), face(i.get("style"), ar), padded(r, i.get("card"), u), c, true);
+            }
+            "analog" => analog(&mut p, f, i, &th, c, f.now, inner),
+            "calendar" => calendar(&mut p, i, &th, f.now, inner),
+            "day" => card::day_line(&mut p, f.now, c, inner),
+            "countdown" => countdown(&mut p, fits, i, &th, c, f.now, inner),
+            "system" => card::system_calm(&mut p, &f.data.stats, &th, inner),
+            "storage" => card::storage_card(&mut p, &f.data.disks, &f.data.net, &th, true, inner),
+            "sound" => card::sound_card(&mut p, f.data.sound.as_ref(), &th, true, th.accent, inner),
+            "music" => music(&mut p, i, &th, f.data, inner),
+            "gauge" => gauge(&mut p, i, &th, c, f.data, inner),
+            "graph" => graph(&mut p, i, &th, f.data, r),
+            "note" => note(&mut p, i, &th, c, r, u),
+            // (their look on the arranging screen; on the desktop visual.rs draws them)
+            "wave" => wave(&mut p, i, &th, r),
+            "glass" => glass(&mut p, fits, f, &th, inner),
+            "picture" => picture(&mut p, pictures, i, &th, r, u),
+            "top" => {
+                let now = glib::monotonic_time();
+                let picked = sorts.get(&i.id).filter(|(_, at)| now - at < SORT_LASTS).map(|x| x.0);
+                let sort = picked.unwrap_or(procs::Sort::from_id(i.get("sort")));
+                hits = top(&mut p, icons, rows, i, &th, f.data, sort, r);
+            }
+            _ => {}
+        }
+        hits
+    }
+}
+
+impl Scene {
+    /// The picture of a widget that Noctalia draws, for the arranging screen and the gallery.
+    pub fn stand_in(&mut self, snap: &gtk::Snapshot, f: &Frame, i: &Item, name: &str, r: [f64; 4]) {
+        let th = self.theme.get_or_insert_with(Theme::current).clone();
+        let mut p = Painter { w: f.widget, snap, cache: &mut self.texts, s: f.unit, ar: false, flip: false };
+        let fits = &mut self.fits;
+        let [x, y, w, h] = r;
+        let part = |a: f64, b: f64| [x, y + h * a, w, h * (b - a)];
+        let white = [0.97, 0.97, 0.98];
+        let (day, date) = (date_text("day", false, f.now), format!("{} {} {}", f.now.day_of_month(), MONTHS_EN[(f.now.month() - 1) as usize], f.now.year()));
+        let time = format!("{:02}:{:02}", f.now.hour(), f.now.minute());
+        match i.kind.as_str() {
+            "styrish/modernclock:clock" => {
+                let spaced: String = day.to_uppercase().chars().flat_map(|c| [c, ' ']).collect();
+                fill_text(&mut p, fits, spaced.trim_end(), "Inter Display Light", part(0.12, 0.50), white, true);
+                fill_text(&mut p, fits, &date.to_uppercase(), "Inter Display", part(0.60, 0.69), white, true);
+                fill_text(&mut p, fits, &format!("- {time} -"), "Inter Display", part(0.78, 0.86), white, true);
+            }
+            "nirusaki/clearclock:desktop" => {
+                fill_text(&mut p, fits, &time, "Inter Display Bold", part(0.10, 0.70), white, true);
+                fill_text(&mut p, fits, &date, "Inter Display", part(0.78, 0.86), white, true);
+            }
+            "mezoahmedii/quranwidget:quranwidget" => {
+                fill_text(&mut p, fits, "﴿إِنَّ مَعَ الْعُسْرِ يُسْرًا﴾", "Noto Naskh Arabic", part(0.22, 0.52), white, true);
+                fill_text(&mut p, fits, "سورة الشرح، الآية 6", "Noto Naskh Arabic", part(0.66, 0.75), th.accent, true);
+            }
+            kind => {
+                backing(snap, f, "glass", &th, r, (24.0 * f.unit).min(h * 0.35));
+                let weather = kind == "weather";
+                let left = if weather { [x + w * 0.08, y + h * 0.2, w * 0.34, h * 0.6] } else { [x, y, 0.0, h] };
+                if weather {
+                    let q = (h * 0.20).min(w * 0.12);
+                    let (cx, cy) = (left[0] + left[2] / 2.0, y + h / 2.0);
+                    let sun = rgba([0.98, 0.80, 0.42], 1.0);
+                    p.fill(&p.rrect(cx - q, cy - q, 2.0 * q, 2.0 * q, q), sun);
+                    for n in 0..8 {
+                        snap.save();
+                        snap.translate(&point(cx, cy));
+                        snap.rotate(n as f32 * 45.0);
+                        p.fill(&p.rrect(-q * 0.09, -q * 1.75, q * 0.18, q * 0.42, q * 0.09), sun);
+                        snap.restore();
+                    }
+                }
+                let to = left[0] + left[2] + w * 0.04;
+                let rest = [to, y + h * 0.30, x + w * 0.94 - to, h * 0.40];
+                fill_text(&mut p, fits, if weather { "24°" } else { name }, "Inter Display, Noto Sans Arabic Medium", rest, th.fg, false);
+            }
+        }
+    }
+}
+
+/// How high the sound is drawn at a place of its row (0 = the middle, 1 = an end), on pictures.
+fn hum(t: f64) -> f64 {
+    ((1.0 - t).powf(0.8) * (0.62 + 0.38 * (t * 23.0).sin() * (t * 9.0 + 1.0).cos())).clamp(0.03, 1.0)
+}
+
+fn wave(p: &mut Painter, i: &Item, th: &Theme, [x, y, w, h]: [f64; 4]) {
+    if i.get("glow") == "yes" {
+        p.snap.push_blur(h * 0.25);
+        p.fill(&p.rrect(x + w * 0.1, y + h * 0.35, w * 0.8, h * 0.5, h * 0.25), rgba(th.accent, 0.30));
+        p.snap.pop();
+    }
+    if i.get("style") == "silk" {
+        let u = p.s;
+        let amp = (h - 120.0 * u).max(20.0 * u);
+        for k in (0..7).rev() {
+            let base = y + h - 6.0 * u - k as f64 * 18.0 * u;
+            let half = w / 2.0 * (1.0 - 0.03 * k as f64);
+            let b = gsk::PathBuilder::new();
+            for n in 0..=96 {
+                let t = n as f64 / 48.0 - 1.0;
+                let v = hum((t.abs() + k as f64 * 0.035).min(1.0)) * (std::f64::consts::FRAC_PI_2 * (1.0 - t.abs())).sin().powf(1.5);
+                let (px, py) = ((x + w / 2.0 + t * half) as f32, (base - amp * v) as f32);
+                if n == 0 { b.move_to(px, py) } else { b.line_to(px, py) }
+            }
+            p.snap.append_stroke(&b.to_path(), &gsk::Stroke::new((1.5 * u).max(1.0) as f32), &rgba(th.accent, 0.75 - 0.09 * k as f64));
+        }
+        return;
+    }
+    let amp = h / 1.36;
+    let pitch = w / 52.0;
+    let bw = (pitch * 0.62).max(1.0);
+    for n in 0..52 {
+        let t = ((n as f64 + 0.5) / 26.0 - 1.0).abs();
+        let v = amp * 0.86 * hum(t);
+        let bx = x + n as f64 * pitch + (pitch - bw) / 2.0;
+        p.fill(&p.rrect(bx, y + amp + 8.0 * p.s - v, bw, v, bw / 2.0), rgba(th.accent, 0.85));
+        p.fill(&p.rrect(bx, y + amp + 12.0 * p.s, bw, v * 0.3, bw / 2.0), rgba(th.accent, 0.16));
+    }
+}
+
+fn glass(p: &mut Painter, fits: &mut HashMap<String, (f64, f64)>, f: &Frame, th: &Theme, [x, y, w, h]: [f64; 4]) {
+    let t = format!("{:02}:{:02}", f.now.hour(), f.now.minute());
+    p.snap.push_blur(h * 0.12);
+    p.fill(&p.rrect(x + w * 0.15, y + h * 0.3, w * 0.7, h * 0.4, h * 0.2), rgba(th.accent, 0.22));
+    p.snap.pop();
+    let digits = [x + w * 0.08, y + h * 0.20, w * 0.84, h * 0.62];
+    fill_text(p, fits, &t, "Inter Display Bold", [digits[0] + h * 0.012, digits[1] + h * 0.016, digits[2], digits[3]], [0.35, 0.36, 0.42], true);
+    fill_text(p, fits, &t, "Inter Display Bold", digits, th.accent.map(|c| 0.55 + 0.45 * c), false);
+}
+
+/// The glass (or dark) card under a widget.
+fn backing(snap: &gtk::Snapshot, f: &Frame, kind: &str, th: &Theme, [x, y, w, h]: [f64; 4], radius: f64) {
+    let rr = |dy: f64| gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, (y + dy) as f32, w as f32, h as f32), radius.min(w / 2.0).min(h / 2.0) as f32);
+    let fill = |r: &gsk::RoundedRect, c: gdk::RGBA| {
+        snap.push_rounded_clip(r);
+        snap.append_color(&c, r.bounds());
+        snap.pop();
+    };
+    let (tint, alpha) = match kind {
+        "glass" => (th.surface, 0.60),
+        "dark" => ([0.03, 0.03, 0.04], 0.66),
+        _ => return,
+    };
+    snap.push_blur(radius * 0.75);
+    fill(&rr(radius * 0.25), rgba([0.0; 3], 0.22));
+    snap.pop();
+    let r = rr(0.0);
+    if let Some(t) = f.wall {
+        snap.push_rounded_clip(&r);
+        cover(snap, t.upcast_ref(), f.screen);
+        snap.pop();
+    }
+    fill(&r, rgba(tint, alpha));
+    snap.append_border(&r, &[1.0; 4], &[rgba([1.0; 3], 0.08); 4]);
+}
+
+fn padded([x, y, w, h]: [f64; 4], card: &str, u: f64) -> [f64; 4] {
+    let (px, py) = if card == "none" { (0.0, 0.0) } else { ((22.0 * u).min(w * 0.08), (12.0 * u).min(h * 0.12)) };
+    [x + px, y + py, w - 2.0 * px, h - 2.0 * py]
+}
+
+fn face(style: &str, arabic: bool) -> &'static str {
+    match (style, arabic) {
+        ("thin", _) => "Inter Display, Noto Sans Arabic ExtraLight",
+        ("serif", false) => "Noto Serif Display Light",
+        ("serif", true) => "Noto Naskh Arabic, Amiri",
+        ("hand", false) => "Smooch",
+        ("hand", true) => "Aref Ruqaa, Noto Nastaliq Urdu, Noto Naskh Arabic",
+        _ => "Inter Display, Noto Sans Arabic Bold",
+    }
+}
+
+/// One line as large as its box allows, in its middle. Digits are measured as zeros, so that a
+/// clock keeps its size from minute to minute.
+fn fill_text(p: &mut Painter, fits: &mut HashMap<String, (f64, f64)>, t: &str, font: &str, [x, y, w, h]: [f64; 4], c: [f64; 3], shadow: bool) {
+    let shape: String = t.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+    let make = |t: &str, px: f64| {
+        let l = p.w.create_pango_layout(Some(t));
+        let mut fd = pango::FontDescription::from_string(font);
+        fd.set_absolute_size(px * pango::SCALE as f64);
+        l.set_font_description(Some(&fd));
+        let a = pango::AttrList::new();
+        a.insert(pango::AttrFontFeatures::new("tnum 1"));
+        l.set_attributes(Some(&a));
+        l
+    };
+    let key = format!("{font}|{shape}|{w:.0}x{h:.0}");
+    if fits.len() > 200 {
+        fits.clear();
+    }
+    let (px, mid) = *fits.entry(key).or_insert_with(|| {
+        let l = make(&shape, 200.0);
+        let (ink, log) = l.pixel_extents();
+        let k = (w / log.width().max(1) as f64).min(h / ink.height().max(1) as f64 * 0.92);
+        let px = (200.0 * k).max(6.0);
+        let (ink, _) = make(&shape, px).pixel_extents();
+        (px, ink.y() as f64 + ink.height() as f64 / 2.0)
+    });
+    let id = format!("fill|{font}|{px:.1}|{t}");
+    if !p.cache.contains_key(&id) {
+        let l = make(t, px);
+        p.cache.insert(id.clone(), l);
+    }
+    let l = p.cache[&id].clone();
+    let (_, log) = l.pixel_extents();
+    let (tx, ty) = (x + (w - log.width() as f64) / 2.0 - log.x() as f64, y + h / 2.0 - mid);
+    let put = |dy: f64, c: gdk::RGBA| {
+        p.snap.save();
+        p.snap.translate(&point(tx, ty + dy));
+        p.snap.append_layout(&l, &c);
+        p.snap.restore();
+    };
+    if shadow {
+        let r = (px * 0.05).clamp(2.0, 14.0);
+        let light = c.iter().sum::<f64>() > 0.9;
+        p.snap.push_blur(r);
+        put(r * 0.35, if light { rgba([0.0; 3], 0.5) } else { rgba([1.0; 3], 0.4) });
+        p.snap.pop();
+    }
+    put(0.0, rgba(c, 0.98));
+}
+
+fn analog(p: &mut Painter, f: &Frame, i: &Item, th: &Theme, c: [f64; 3], now: &glib::DateTime, [x, y, w, _]: [f64; 4]) {
+    let s = p.s;
+    let (cx, cy, r) = (x + w / 2.0, y + w / 2.0, w / 2.0 - 4.0 * s);
+    let card = i.get("card");
+    let bare = card == "none";
+    backing(p.snap, f, card, th, [cx - r, cy - r, 2.0 * r, 2.0 * r], r);
+    let fg = if bare { [0.97, 0.97, 0.98] } else { th.fg };
+    fn turned(p: &Painter, (cx, cy): (f64, f64), angle: f64, from: f64, to: f64, width: f64, c: gdk::RGBA) {
+        p.snap.save();
+        p.snap.translate(&point(cx, cy));
+        p.snap.rotate(angle as f32);
+        p.fill(&p.rrect(-width / 2.0, -to, width, to - from, width / 2.0), c);
+        p.snap.restore();
+    }
+    match i.get("style") {
+        "numbers" => {
+            for n in 1..=12 {
+                let a = (n as f64 * 30.0).to_radians();
+                let rr = r * 0.80;
+                let (tx, ty) = (cx + a.sin() * rr, cy - a.cos() * rr);
+                p.text(&n.to_string(), "Inter Display Medium", 24.0, 0.0, tx - 30.0 * s, ty - 15.0 * s, 60.0, 1, rgba(fg, 0.9), true);
+            }
+        }
+        "plain" => {
+            for n in 0..4 {
+                turned(p, (cx, cy), n as f64 * 90.0, r * 0.84, r * 0.92, 4.0 * s, rgba(fg, 0.75));
+            }
+        }
+        _ => {
+            for n in 0..60 {
+                let major = n % 5 == 0;
+                turned(p, (cx, cy), n as f64 * 6.0, r * if major { 0.83 } else { 0.89 }, r * 0.93, if major { 3.5 } else { 1.6 } * s, rgba(fg, if major { 0.85 } else { 0.35 }));
+            }
+        }
+    }
+    let m = now.minute() as f64;
+    let h = (now.hour() % 12) as f64 + m / 60.0;
+    p.snap.push_blur(6.0 * s);
+    turned(p, (cx, cy), h * 30.0, -r * 0.08, r * 0.50, 9.0 * s, rgba([0.0; 3], 0.35));
+    turned(p, (cx, cy), m * 6.0, -r * 0.08, r * 0.76, 6.0 * s, rgba([0.0; 3], 0.35));
+    p.snap.pop();
+    turned(p, (cx, cy), h * 30.0, -r * 0.08, r * 0.50, 9.0 * s, rgba(fg, 0.96));
+    turned(p, (cx, cy), m * 6.0, -r * 0.08, r * 0.76, 6.0 * s, rgba(c, 1.0));
+    p.fill(&p.rrect(cx - 8.0 * s, cy - 8.0 * s, 16.0 * s, 16.0 * s, 8.0 * s), rgba(c, 1.0));
+    p.fill(&p.rrect(cx - 3.0 * s, cy - 3.0 * s, 6.0 * s, 6.0 * s, 3.0 * s), rgba(fg, 1.0));
+}
+
+fn light_if_bare(i: &Item, th: &Theme) -> [f64; 3] {
+    match i.get("card") {
+        "glass" => th.fg,
+        _ => CREAM,
+    }
+}
+
+/// The days of a month in rows of seven, 0 = none. `first`: the week's first day (1 = Monday).
+pub fn month_grid(year: i32, month: i32, first: i32) -> Vec<[i32; 7]> {
+    let at = |y, m, d| glib::DateTime::from_local(y, m, d, 12, 0, 0.0);
+    let Ok(start) = at(year, month, 1) else { return vec![] };
+    let lead = (start.day_of_week() - first).rem_euclid(7);
+    let days = (28..=31).rev().find(|d| at(year, month, *d).is_ok()).unwrap_or(28);
+    let mut rows = vec![];
+    let mut row = [0; 7];
+    for d in 1..=days {
+        let c = ((lead + d - 1) % 7) as usize;
+        row[c] = d;
+        if c == 6 || d == days {
+            rows.push(row);
+            row = [0; 7];
+        }
+    }
+    rows
+}
+
+fn calendar(p: &mut Painter, i: &Item, th: &Theme, now: &glib::DateTime, [x, y, w, h]: [f64; 4]) {
+    let s = p.s;
+    let ar = i.arabic();
+    let fg = light_if_bare(i, th);
+    let m = (now.month() - 1) as usize;
+    let title = format!("{} {}", if ar { MONTHS_AR[m] } else { MONTHS_EN[m] }, now.year());
+    p.text(&title, "Inter Display, Noto Sans Arabic SemiBold", 20.0, 0.0, x, y + 22.0 * s, w / s, 1, rgba(fg, 0.97), false);
+    let first: i32 = i.get("first").parse().unwrap_or(7);
+    let pad = 24.0 * s;
+    let cw = (w - 2.0 * pad) / 7.0;
+    // (Arabic months run from right to left)
+    let cx = |c: usize| x + pad + cw * (if ar { 6 - c } else { c }) as f64;
+    for c in 0..7usize {
+        let wd = ((first - 1 + c as i32) % 7) as usize;
+        let name = if ar { DAYS_AR[wd].trim_start_matches("ال").chars().take(3).collect::<String>() } else { DAYS_EN[wd][..3].to_string() };
+        let rest = if ar { wd == 4 || wd == 5 } else { wd >= 5 };
+        p.text(&name, "Inter Display, Noto Sans Arabic Medium", 12.5, 0.0, cx(c), y + 66.0 * s, cw / s, 1, if rest { rgba(th.accent, 0.95) } else { rgba(fg, 0.62) }, false);
+    }
+    let rows = month_grid(now.year(), now.month(), first);
+    let top = y + 98.0 * s;
+    let step = (h - 98.0 * s - 18.0 * s) / rows.len().max(1) as f64;
+    for (ri, row) in rows.iter().enumerate() {
+        for (c, d) in row.iter().enumerate().filter(|(_, d)| **d > 0) {
+            let today = *d == now.day_of_month();
+            let my = top + step * (ri as f64 + 0.5);
+            if today {
+                let q = 17.0 * s;
+                p.fill(&p.rrect(cx(c) + cw / 2.0 - q, my - q, 2.0 * q, 2.0 * q, q), rgba(th.accent, 0.95));
+            }
+            let dark = th.accent.iter().sum::<f64>() > 1.5;
+            let col = if today { if dark { rgba([0.07; 3], 1.0) } else { rgba([1.0; 3], 1.0) } } else { rgba(fg, 0.92) };
+            p.text(&d.to_string(), if today { "Inter Display Bold" } else { "Inter Display Medium" }, 15.0, 0.0, cx(c), my - 9.5 * s, cw / s, 1, col, true);
+        }
+    }
+}
+
+fn countdown(p: &mut Painter, fits: &mut HashMap<String, (f64, f64)>, i: &Item, th: &Theme, c: [f64; 3], now: &glib::DateTime, [x, y, w, h]: [f64; 4]) {
+    let s = p.s;
+    let ar = i.arabic();
+    let fg = light_if_bare(i, th);
+    // (no day chosen yet: the next first of January)
+    let day = parse_day(i.get("date")).or_else(|| parse_day(&format!("{}-01-01", now.year() + 1)));
+    let today = parse_day(&format!("{}-{}-{}", now.year(), now.month(), now.day_of_month()));
+    let left = day.zip(today).map_or(0, |(d, t)| t.days_between(&d) as i64);
+    let sans = "Inter Display, Noto Sans Arabic Medium";
+    p.text(i.get("text"), sans, 18.0, 0.0, x + 20.0 * s, y + 22.0 * s, w / s - 40.0, 1, rgba(fg, 0.85), false);
+    let (big, small) = match left {
+        0 => (if ar { "اليوم" } else { "Today" }.to_string(), String::new()),
+        n if n > 0 => (if ar && n == 2 { "2".into() } else { n.to_string() }, if ar { format!("{} متبقية", days_text(n, true)) } else { format!("{} left", days_text(n, false)) }),
+        n => ((-n).to_string(), if ar { format!("{} مضت", days_text(-n, true)) } else { format!("{} ago", days_text(-n, false)) }),
+    };
+    fill_text(p, fits, &big, "Inter Display, Noto Sans Arabic Bold", [x + 30.0 * s, y + 62.0 * s, w - 60.0 * s, h - 122.0 * s], c, false);
+    p.text(&small, sans, 16.0, 0.0, x + 20.0 * s, y + h - 46.0 * s, w / s - 40.0, 1, rgba(fg, 0.7), false);
+}
+
+fn music(p: &mut Painter, i: &Item, th: &Theme, d: &Data, r: [f64; 4]) {
+    let np = d.playing.as_ref().filter(|n| !n.title.is_empty() && (n.music || i.get("what") == "all"));
+    let Some(np) = np else {
+        let ([x, y, w, h], s) = (r, p.s);
+        let fg = light_if_bare(i, th);
+        // a quiet player: a note in a ring
+        let q = 34.0 * s;
+        p.snap.append_border(&p.rrect(x + w / 2.0 - q, y + h * 0.40 - q, 2.0 * q, 2.0 * q, q), &[(2.0 * s) as f32; 4], &[rgba(fg, 0.35); 4]);
+        p.text("♪", "Inter Display, Noto Sans Symbols2", 34.0, 0.0, x, y + h * 0.40 - 22.0 * s, w / s, 1, rgba(fg, 0.6), false);
+        p.text(p.tr("Nothing is playing", "لا شيء قيد التشغيل"), "Inter Display, Noto Sans Arabic Medium", 16.0, 0.0, x, y + h * 0.40 + 54.0 * s, w / s, 1, rgba(fg, 0.7), false);
+        return;
+    };
+    let pos = if np.playing && np.position_us > 0 { np.position_us + (glib::monotonic_time() - d.playing_at).max(0) } else { np.position_us };
+    let pos = if np.length_us > 0 { pos.min(np.length_us) } else { pos };
+    let art = d.art.as_ref().filter(|(k, _)| *k == np.art_url).map(|a| &a.1);
+    card::music_calm(p, np, pos, art, th, th.accent, r);
+}
+
+/// (name, 0..1, text, colour) of what a gauge measures; None: this computer does not tell.
+fn measure(stat: &str, d: &Data, c: [f64; 3]) -> (&'static str, Option<(f64, String, [f64; 3])>) {
+    let st = &d.stats;
+    let part = |v: f64| (v, format!("{:.0}%", v * 100.0), c);
+    let hot = |t: f64| ((t / 100.0).clamp(0.0, 1.0), format!("{t:.0}°"), heat(t, c));
+    match stat {
+        "gpu" => ("GPU", st.gpu.map(part)),
+        "ram" => ("RAM", (st.ram_total_gib > 0.0).then(|| part(st.ram))),
+        "vram" => ("VRAM", d.vram.filter(|v| v.1 > 0).map(|(u, t)| part(u as f64 / t as f64))),
+        "cpu_temp" => ("CPU °C", st.cpu_temp.map(hot)),
+        "gpu_temp" => ("GPU °C", st.gpu_temp.map(hot)),
+        "disk" => ("DISK", d.disks.first().filter(|x| x.total > 0).map(|x| {
+            let v = x.used as f64 / x.total as f64;
+            (v, format!("{:.0}%", v * 100.0), if v > 0.9 { [0.98, 0.45, 0.40] } else { c })
+        })),
+        _ => ("CPU", (d.n > 0).then(|| part(st.cpu))),
+    }
+}
+
+fn arc(cx: f64, cy: f64, r: f64, from: f64, to: f64) -> gsk::Path {
+    let b = gsk::PathBuilder::new();
+    let at = |a: f64| (cx + r * a.to_radians().sin(), cy - r * a.to_radians().cos());
+    let (x0, y0) = at(from);
+    b.move_to(x0 as f32, y0 as f32);
+    let n = ((to - from) / 60.0).ceil().max(1.0) as usize;
+    for k in 1..=n {
+        let (x, y) = at(from + (to - from) * k as f64 / n as f64);
+        b.svg_arc_to(r as f32, r as f32, 0.0, false, true, x as f32, y as f32);
+    }
+    b.to_path()
+}
+
+fn gauge(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], d: &Data, [x, y, w, h]: [f64; 4]) {
+    let s = p.s;
+    let fg = light_if_bare(i, th);
+    let (name, v) = measure(i.get("stat"), d, c);
+    let (cx, cy, r) = (x + w / 2.0, y + 86.0 * s, 58.0 * s);
+    let stroke = gsk::Stroke::new((11.0 * s) as f32);
+    stroke.set_line_cap(gsk::LineCap::Round);
+    p.snap.append_stroke(&arc(cx, cy, r, -135.0, 135.0), &stroke, &rgba(fg, 0.14));
+    match &v {
+        Some((f, t, c)) => {
+            p.snap.append_stroke(&arc(cx, cy, r, -135.0, -135.0 + 270.0 * f.clamp(0.004, 1.0)), &stroke, &rgba(*c, 0.98));
+            p.text(t, "Inter Display SemiBold", 30.0, 0.0, x, cy - 19.0 * s, w / s, 1, rgba(fg, 0.98), true);
+        }
+        None => {
+            p.text("–", "Inter Display SemiBold", 30.0, 0.0, x, cy - 19.0 * s, w / s, 1, rgba(fg, 0.5), true);
+        }
+    }
+    p.text(name, "Inter Display SemiBold", 15.0, 1.0, x, y + h - 42.0 * s, w / s, 1, rgba(fg, 0.75), false);
+}
+
+/// A line through the values (oldest first, newest at the right edge) and the area under it.
+fn line(p: &Painter, v: &std::collections::VecDeque<f64>, max: f64, [x, y, w, h]: [f64; 4], c: [f64; 3]) {
+    if v.len() < 2 || max <= 0.0 {
+        return;
+    }
+    let step = w / (crate::feed::HISTORY - 1) as f64;
+    let x0 = x + w - step * (v.len() - 1) as f64;
+    let at = |k: usize| ((x0 + step * k as f64) as f32, (y + h - h * (v[k] / max).clamp(0.0, 1.0)) as f32);
+    let (top, area) = (gsk::PathBuilder::new(), gsk::PathBuilder::new());
+    area.move_to(x0 as f32, (y + h) as f32);
+    for k in 0..v.len() {
+        let (a, b) = at(k);
+        if k == 0 { top.move_to(a, b) } else { top.line_to(a, b) }
+        area.line_to(a, b);
+    }
+    area.line_to((x + w) as f32, (y + h) as f32);
+    area.close();
+    let bounds = graphene::Rect::new(x as f32, y as f32, w as f32, h as f32);
+    p.snap.push_fill(&area.to_path(), gsk::FillRule::Winding);
+    p.snap.append_linear_gradient(&bounds, &point(0.0, y), &point(0.0, y + h), &[gsk::ColorStop::new(0.0, rgba(c, 0.38)), gsk::ColorStop::new(1.0, rgba(c, 0.02))]);
+    p.snap.pop();
+    let stroke = gsk::Stroke::new((2.4 * p.s) as f32);
+    stroke.set_line_join(gsk::LineJoin::Round);
+    p.snap.append_stroke(&top.to_path(), &stroke, &rgba(c, 0.98));
+}
+
+fn graph(p: &mut Painter, i: &Item, th: &Theme, d: &Data, [x, y, w, h]: [f64; 4]) {
+    // (a small one has small text)
+    p.s *= (h / (150.0 * p.s)).min(w / (330.0 * p.s)).clamp(0.6, 1.0);
+    let s = p.s;
+    let fg = light_if_bare(i, th);
+    let [a, b, m] = tones(th.accent);
+    let pc = |v: f64| format!("{:.0}%", v * 100.0);
+    let st = &d.stats;
+    let gpu = ("GPU", st.gpu.map_or("–".into(), pc), &d.gpu, b);
+    let of = match i.get("stat") {
+        "cpu" => vec![("CPU", pc(st.cpu), &d.cpu, a)],
+        "gpu" => vec![gpu],
+        "ram" => vec![("RAM", pc(st.ram), &d.ram, m)],
+        "net" => vec![("↓", sysstat::rate_text(d.net.down), &d.down, a), ("↑", sysstat::rate_text(d.net.up), &d.up, b)],
+        _ => vec![("CPU", pc(st.cpu), &d.cpu, a), gpu],
+    };
+    let pad = 20.0 * s;
+    let col = (w - 2.0 * pad) / of.len() as f64;
+    for (k, (name, value, _, c)) in of.iter().enumerate() {
+        let lx = x + pad + col * k as f64;
+        p.fill(&p.rrect(lx, y + 22.0 * s, 9.0 * s, 9.0 * s, 4.5 * s), rgba(*c, 1.0));
+        p.text(name, "Inter Display Medium", 14.0, 0.5, lx + 17.0 * s, y + 17.0 * s, 60.0, 0, rgba(fg, 0.75), false);
+        p.text(value, "Inter Display SemiBold", 16.0, 0.0, lx + if name.len() > 3 || name.chars().count() == 1 { 38.0 } else { 58.0 } * s, y + 15.5 * s, col / s - 60.0, 0, rgba(fg, 0.97), true);
+    }
+    // a share ends at 100 %; a rate at its highest in sight (at least 100 KB/s, or noise fills it)
+    let max = if i.get("stat") == "net" { d.down.iter().chain(&d.up).cloned().fold(1e5, f64::max) * 1.1 } else { 1.0 };
+    let area = [x + pad, y + 52.0 * s, w - 2.0 * pad, h - 52.0 * s - 18.0 * s];
+    for k in 0..3 {
+        p.fill(&p.rrect(area[0], area[1] + area[3] * k as f64 / 2.0, area[2], 1.0, 0.0), rgba(fg, 0.10));
+    }
+    for (_, _, v, c) in &of {
+        line(p, v, max, area, *c);
+    }
+}
+
+fn note(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], [x, y, w, h]: [f64; 4], u: f64) {
+    let bare = i.get("card") == "none";
+    let c = if i.get("card") == "glass" && i.get("color") == "white" { th.fg } else { c };
+    let px = match i.get("size") {
+        "s" => 16.0,
+        "l" => 34.0,
+        "xl" => 58.0,
+        _ => 22.0,
+    } * u;
+    let pad = if bare { 0.0 } else { 22.0 * u };
+    let font = match i.get("style") {
+        "serif" => "Noto Serif Display, Noto Naskh Arabic, Amiri",
+        "hand" => "Smooch, Aref Ruqaa, Noto Nastaliq Urdu",
+        _ => "Inter Display, Noto Sans Arabic Medium",
+    };
+    let l = p.w.create_pango_layout(Some(i.get("text")));
+    let mut fd = pango::FontDescription::from_string(font);
+    // (hand-written letters are small for their size)
+    fd.set_absolute_size(px * if i.get("style") == "hand" { 1.35 } else { 1.0 } * pango::SCALE as f64);
+    l.set_font_description(Some(&fd));
+    l.set_width(((w - 2.0 * pad).max(1.0) as i32) * pango::SCALE);
+    l.set_height(((h - 2.0 * pad).max(1.0) as i32) * pango::SCALE);
+    l.set_wrap(pango::WrapMode::WordChar);
+    l.set_ellipsize(pango::EllipsizeMode::End);
+    l.set_auto_dir(true);
+    let center = i.get("align") == "center";
+    l.set_alignment(if center { pango::Alignment::Center } else { pango::Alignment::Left });
+    let (_, log) = l.pixel_extents();
+    let ty = if center { y + (h - log.height() as f64) / 2.0 } else { y + pad };
+    let put = |dy: f64, c: gdk::RGBA| {
+        p.snap.save();
+        p.snap.translate(&point(x + pad, ty + dy));
+        p.snap.append_layout(&l, &c);
+        p.snap.restore();
+    };
+    if bare {
+        p.snap.push_blur(px * 0.18);
+        put(px * 0.06, rgba([0.0; 3], 0.55));
+        p.snap.pop();
+    }
+    put(0.0, rgba(c, 0.97));
+}
+
+/// A picture file, made once off the UI thread, at most 1600 px on its long side.
+fn picture_file(all: &Pictures, file: &str, w: &gtk::Widget) -> Option<gdk::Texture> {
+    if let Some(t) = all.borrow().get(file) {
+        return t.clone();
+    }
+    all.borrow_mut().insert(file.into(), None);
+    let (all, key, path, w) = (Rc::downgrade(all), file.to_string(), std::path::PathBuf::from(file), w.downgrade());
+    glib::spawn_future_local(async move {
+        let read = gio::spawn_blocking(move || {
+            let i = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?;
+            let i = if i.width().max(i.height()) > 1600 { i.thumbnail(1600, 1600) } else { i };
+            let i = i.to_rgba8();
+            Some((i.width(), i.height(), i.into_raw()))
+        });
+        let Ok(Some((iw, ih, px))) = read.await else { return };
+        let t: gdk::Texture = gdk::MemoryTexture::new(iw as i32, ih as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(px), iw as usize * 4).upcast();
+        if let Some(all) = all.upgrade() {
+            all.borrow_mut().insert(key, Some(t));
+        }
+        if let Some(w) = w.upgrade() {
+            w.queue_draw();
+        }
+    });
+    None
+}
+
+/// `tex` filling a box, its middle kept.
+pub fn cover(snap: &gtk::Snapshot, tex: &gdk::Paintable, [x, y, w, h]: [f64; 4]) {
+    let (tw, th) = (tex.intrinsic_width().max(1) as f64, tex.intrinsic_height().max(1) as f64);
+    let k = (w / tw).max(h / th);
+    let (dw, dh) = (tw * k, th * k);
+    snap.save();
+    snap.translate(&point(x + (w - dw) / 2.0, y + (h - dh) / 2.0));
+    tex.snapshot(snap, dw, dh);
+    snap.restore();
+}
+
+fn picture(p: &mut Painter, all: &Pictures, i: &Item, th: &Theme, [x, y, w, h]: [f64; 4], u: f64) {
+    let shape = i.get("shape");
+    let paper = shape == "paper";
+    let (r, radius) = match shape {
+        "circle" => {
+            let q = w.min(h);
+            ([x + (w - q) / 2.0, y + (h - q) / 2.0, q, q], q / 2.0)
+        }
+        "paper" => ([x, y, w, h], 4.0 * u),
+        _ => ([x, y, w, h], (24.0 * u).min(h * 0.2)),
+    };
+    let b = p.rrect(r[0], r[1], r[2], r[3], radius);
+    p.snap.push_blur(16.0 * u);
+    p.fill(&p.rrect(r[0], r[1] + 6.0 * u, r[2], r[3], radius), rgba([0.0; 3], 0.35));
+    p.snap.pop();
+    let m = if paper { w.min(h) * 0.045 } else { 0.0 };
+    let (inner, ir) = if paper {
+        p.fill(&b, rgba([0.96, 0.95, 0.92], 1.0));
+        ([x + m, y + m, w - 2.0 * m, h - 2.0 * m - m * 2.4], 2.0 * u)
+    } else {
+        (r, radius)
+    };
+    let clip = p.rrect(inner[0], inner[1], inner[2], inner[3], ir);
+    let file = i.get("file").to_string();
+    let tex = if file.is_empty() { None } else { picture_file(all, &file, p.w) };
+    p.snap.push_rounded_clip(&clip);
+    match tex {
+        Some(t) => cover(p.snap, t.upcast_ref(), inner),
+        None => {
+            // no picture yet: a quiet hill and sun
+            let [a, b, _] = tones(th.accent);
+            p.snap.append_linear_gradient(clip.bounds(), &point(0.0, inner[1]), &point(0.0, inner[1] + inner[3]), &[gsk::ColorStop::new(0.0, rgba(a, 0.55)), gsk::ColorStop::new(1.0, rgba(b, 0.45))]);
+            let q = inner[3] * 0.13;
+            p.fill(&p.rrect(inner[0] + inner[2] * 0.68, inner[1] + inner[3] * 0.2, 2.0 * q, 2.0 * q, q), rgba([1.0; 3], 0.8));
+            for (dx, up, al) in [(0.0, 0.52, 0.35), (0.38, 0.38, 0.5)] {
+                let hill = gsk::PathBuilder::new();
+                let (bx, by) = (inner[0] + inner[2] * dx, inner[1] + inner[3]);
+                hill.move_to(bx as f32 - (inner[2] * 0.2) as f32, by as f32);
+                hill.line_to((bx + inner[2] * 0.25) as f32, (by - inner[3] * up) as f32);
+                hill.line_to((bx + inner[2] * 0.75) as f32, by as f32);
+                hill.close();
+                p.snap.append_fill(&hill.to_path(), gsk::FillRule::Winding, &rgba([1.0; 3], al));
+            }
+        }
+    }
+    p.snap.pop();
+}
+
+// ───────────────────────────── the busiest apps
+
+fn icon(icons: &mut HashMap<String, Option<gdk::Paintable>>, w: &gtk::Widget, name: &str, px: i32) -> Option<gdk::Paintable> {
+    icons
+        .entry(name.to_string())
+        .or_insert_with(|| {
+            if name.starts_with('/') {
+                // (small files: a game's own icon, or the picture its owner chose)
+                return gdk::Texture::from_filename(name).ok().map(|t| t.upcast());
+            }
+            let theme = gtk::IconTheme::for_display(&w.display());
+            if name.is_empty() || !theme.has_icon(name) {
+                return None;
+            }
+            Some(theme.lookup_icon(name, &[], px, w.scale_factor(), gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty()).upcast())
+        })
+        .clone()
+}
+
+fn memory_text(b: u64) -> String {
+    let g = b as f64 / (1u64 << 30) as f64;
+    if g >= 0.995 {
+        format!("{g:.1} GB")
+    } else {
+        format!("{:.0} MB", b as f64 / (1u64 << 20) as f64)
+    }
+}
+
+fn share_text(v: f64) -> String {
+    if v > 0.0 && v < 10.0 {
+        format!("{v:.1}%")
+    } else {
+        format!("{v:.0}%")
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, shown: &mut HashMap<String, (u64, procs::Sort, Vec<String>)>, i: &Item, th: &Theme, d: &Data, sort: procs::Sort, [x, y, w, h]: [f64; 4]) -> Vec<Hit> {
+    p.s *= match i.get("size") {
+        "s" => 0.82,
+        "l" => 1.25,
+        _ => 1.0,
+    };
+    // (never larger than the narrow box can hold)
+    p.s = p.s.min(w / 470.0);
+    let s = p.s;
+    let ar = i.arabic();
+    let t = |en: &'static str, a: &'static str| if ar { a } else { en };
+    let fg = light_if_bare(i, th);
+    let [ccpu, cgpu, cram] = tones(th.accent);
+    let sans = "Inter Display, Noto Sans Arabic Medium";
+    let semi = "Inter Display, Noto Sans Arabic SemiBold";
+    let pad = 28.0 * s;
+    let iw = w - 2.0 * pad;
+    // places are counted from the reading side: Arabic runs from the right
+    let at = |from: f64, width: f64| if ar { x + w - pad - from - width } else { x + pad + from };
+    let (start, end) = if ar { (2u8, 0u8) } else { (0, 2) };
+    let mut hits = vec![];
+    let Some(list) = d.top.as_ref() else {
+        p.text(t("Counting…", "جارٍ القياس…"), sans, 17.0, 0.0, x, y + h / 2.0 - 12.0 * s, w / s, 1, rgba(fg, 0.7), false);
+        return hits;
+    };
+    let mut cy = y + 24.0 * s;
+    p.text(t("Top apps", "أكثر التطبيقات استخدامًا"), semi, 21.0, 0.0, at(0.0, iw), cy, iw / s, start, rgba(fg, 0.98), false);
+    let up = d.stats.uptime_s;
+    let up = if ar { card::uptime_ar(up) } else { format!("up {}", sysstat::uptime_text(up)) };
+    p.text(&up, sans, 13.5, 0.0, at(0.0, iw), cy + 6.0 * s, iw / s, end, rgba(fg, 0.62), true);
+    cy += 48.0 * s;
+    let st = &d.stats;
+    let gpu_known = list.apps.iter().any(|a| a.gpu.is_some());
+    if i.get("show") != "list" && h > 420.0 * s {
+        // three meters …
+        let vram = d.vram.map(|(u, a)| format!("VRAM {} / {:.0} GB", memory_text(u), a as f64 / (1u64 << 30) as f64)).unwrap_or_default();
+        let ram = format!("{} {:.0} GB", t("of", "من"), st.ram_total_gib);
+        let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
+        let threads = if ar { format!("{cores} خيطًا") } else { format!("{cores} threads") };
+        let mut m = vec![(t("Processor", "المعالج"), Some(st.cpu), share_text((st.cpu * 100.0).round()), st.cpu_temp, threads, ccpu)];
+        if st.gpu.is_some() {
+            m.push((t("Graphics", "الرسوميات"), st.gpu, share_text((st.gpu.unwrap_or(0.0) * 100.0).round()), st.gpu_temp, vram, cgpu));
+        }
+        m.push((t("Memory", "الذاكرة"), Some(st.ram), format!("{:.1} GB", st.ram_used_gib), None, ram, cram));
+        let gap = 24.0 * s;
+        let mw = (iw - gap * (m.len() - 1) as f64) / m.len() as f64;
+        for (k, (name, v, value, temp, below, c)) in m.iter().enumerate() {
+            let mx = at((mw + gap) * k as f64, mw);
+            p.text(name, sans, 14.0, 0.0, mx, cy, mw / s, start, rgba(fg, 0.72), false);
+            if let Some(t) = temp {
+                p.text(&format!("{t:.0}°C"), semi, 14.0, 0.0, mx, cy, mw / s, end, rgba(heat(*t, fg), 0.9), true);
+            }
+            p.text(value, semi, 27.0, 0.0, mx, cy + 20.0 * s, mw / s, start, rgba(*c, 1.0), true);
+            let by = cy + 60.0 * s;
+            p.fill(&p.rrect(mx, by, mw, 6.0 * s, 3.0 * s), rgba(fg, 0.13));
+            let fw = (mw * v.unwrap_or(0.0).clamp(0.0, 1.0)).max(6.0 * s);
+            p.fill(&p.rrect(if ar { mx + mw - fw } else { mx }, by, fw, 6.0 * s, 3.0 * s), rgba(*c, 0.98));
+            p.text(below, sans, 12.5, 0.0, mx, by + 13.0 * s, mw / s, start, rgba(fg, 0.62), true);
+        }
+        cy += 104.0 * s;
+        // … and the last two minutes of the first two, in their colours
+        if h > 620.0 * s {
+            let area = [x + pad, cy, iw, 64.0 * s];
+            for k in [0.0, 1.0] {
+                p.fill(&p.rrect(area[0], area[1] + area[3] * k, area[2], 1.0, 0.0), rgba(fg, 0.10));
+            }
+            line(p, &d.cpu, 1.0, area, ccpu);
+            if st.gpu.is_some() {
+                line(p, &d.gpu, 1.0, area, cgpu);
+            }
+            cy += 82.0 * s;
+        }
+    }
+    // the list: its columns can be clicked to order by them
+    let cols: Vec<(procs::Sort, &str, [f64; 3])> = [(procs::Sort::Cpu, t("Processor", "المعالج"), ccpu), (procs::Sort::Gpu, t("Graphics", "الرسوميات"), cgpu), (procs::Sort::Memory, t("Memory", "الذاكرة"), cram)]
+        .into_iter()
+        .filter(|c| c.0 != procs::Sort::Gpu || gpu_known)
+        .collect();
+    let (cw, cg) = (92.0 * s, 14.0 * s);
+    let names = iw - (cw + cg) * cols.len() as f64;
+    let head = |p: &mut Painter, from: f64, width: f64, name: &str, on: bool, align: u8| {
+        let label = if on { format!("{name} ↓") } else { name.to_string() };
+        p.text(&label, if on { semi } else { sans }, 13.0, 0.0, at(from, width), cy, width / s, align, rgba(fg, if on { 0.98 } else { 0.62 }), false);
+    };
+    head(p, 0.0, names, t("App", "التطبيق"), sort == procs::Sort::Overall, start);
+    hits.push(Hit { rect: [at(0.0, names), cy - 8.0 * s, names, 32.0 * s], item: i.id.clone(), sort: procs::Sort::Overall });
+    for (k, c) in cols.iter().enumerate() {
+        let from = names + cg + (cw + cg) * k as f64;
+        head(p, from, cw, c.1, sort == c.0, end);
+        hits.push(Hit { rect: [at(from, cw), cy - 8.0 * s, cw, 32.0 * s], item: i.id.clone(), sort: c.0 });
+    }
+    cy += 28.0 * s;
+    p.fill(&p.rrect(x + pad, cy, iw, 1.0, 0.0), rgba(fg, 0.12));
+    cy += 6.0 * s;
+    // (as many rows as fit, the rest of the room shared out among them)
+    let room = (y + h - 14.0 * s - cy).max(0.0);
+    let n = ((room / (44.0 * s)).floor() as usize).min(40);
+    let row = (room / n.max(1) as f64).min(52.0 * s);
+    let down = (row - 44.0 * s) / 2.0;
+    let total = (st.ram_total_gib * (1u64 << 30) as f64) as u64;
+    let e = shown.entry(i.id.clone()).or_default();
+    if e.0 != d.n || e.1 != sort || e.2.is_empty() {
+        // (another order starts afresh)
+        let before = if e.1 == sort { std::mem::take(&mut e.2) } else { vec![] };
+        *e = (d.n, sort, procs::order(&list.apps, &before, sort, total).into_iter().map(|a| a.key).collect());
+    }
+    let by_key: HashMap<&str, &procs::App> = list.apps.iter().map(|a| (a.key.as_str(), a)).collect();
+    for (k, a) in e.2.iter().filter_map(|k| by_key.get(k.as_str())).take(n).enumerate() {
+        let ry = cy + row * k as f64;
+        let q = 28.0 * s;
+        let ix = at(0.0, q);
+        let iy = ry + (row - q) / 2.0;
+        match icon(icons, p.w, &a.icon, 32) {
+            Some(t) => {
+                p.snap.push_rounded_clip(&p.rrect(ix, iy, q, q, 6.0 * s));
+                cover(p.snap, &t, [ix, iy, q, q]);
+                p.snap.pop();
+            }
+            None => {
+                // no icon of its own: its first letter, always in the same colour
+                let hue = a.name.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) as f64 / u32::MAX as f64;
+                p.fill(&p.rrect(ix, iy, q, q, 8.0 * s), rgba(visual::hsl_to_rgb(hue * 360.0, 0.35, 0.42), 1.0));
+                let first: String = a.name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().collect();
+                p.text(&first, semi, 15.0, 0.0, ix, iy + 4.5 * s, q / s, 1, rgba([1.0; 3], 0.95), false);
+            }
+        }
+        let name = if a.key == procs::SYSTEM { t("Desktop and system", "سطح المكتب والنظام") } else { a.name.as_str() };
+        let nw = names - q - 14.0 * s;
+        let ry = ry + down;
+        p.text(name, sans, 16.0, 0.0, at(q + 14.0 * s, nw), ry + 11.5 * s, nw / s, start, rgba(fg, 0.96), false);
+        for (j, (which, _, c)) in cols.iter().enumerate() {
+            let vx = at(names + cg + (cw + cg) * j as f64, cw);
+            let (text, part) = match which {
+                procs::Sort::Gpu => (a.gpu.map_or("–".into(), share_text), a.gpu.unwrap_or(0.0) / 100.0),
+                procs::Sort::Memory => (memory_text(a.mem), if total > 0 { a.mem as f64 / total as f64 } else { 0.0 }),
+                _ => (share_text(a.cpu), a.cpu / 100.0),
+            };
+            let quiet = part < 0.0005;
+            p.text(&text, semi, 14.0, 0.0, vx, ry + 8.0 * s, cw / s, end, rgba(fg, if quiet { 0.5 } else { 0.95 }), true);
+            let by = ry + 30.0 * s;
+            p.fill(&p.rrect(vx, by, cw, 3.0 * s, 1.5 * s), rgba(fg, 0.10));
+            let fw = cw * part.clamp(0.0, 1.0);
+            if fw >= 1.0 {
+                let fw = fw.max(3.0 * s);
+                p.fill(&p.rrect(if ar { vx + cw - fw } else { vx }, by, fw, 3.0 * s, 1.5 * s), rgba(*c, 0.98));
+            }
+        }
+    }
+    hits
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_table_is_whole() {
+        let mut ids: Vec<&str> = DEFS.iter().map(|d| d.id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), DEFS.len());
+        for d in DEFS {
+            assert!(d.min.0 <= d.size.0 && d.min.1 <= d.size.1, "{}", d.id);
+            let arabic = |s: &str| s.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c));
+            assert!(arabic(d.ar), "{}", d.id);
+            for o in d.opts {
+                assert!(arabic(o.ar), "{} {}", d.id, o.key);
+                if let Input::Pick(l) = o.input {
+                    assert!(l.len() > 1 && l.iter().all(|c| !c.1.is_empty() && !c.2.is_empty()), "{} {}", d.id, o.key);
+                }
+            }
+            let i = d.item("x".into(), 0.0, 0.0);
+            assert_eq!(def(&i.kind).unwrap().id, d.id);
+            for o in d.opts {
+                if let Input::Pick(l) = o.input {
+                    assert_eq!(i.get(o.key), l[0].0);
+                }
+            }
+        }
+        assert!(def("clock").is_none(), "Noctalia's own clock is not ours");
+    }
+
+    #[test]
+    fn only_what_is_shown_is_asked_for() {
+        let mut i = def("andalus:gauge").unwrap().item("g".into(), 0.0, 0.0);
+        assert_eq!(i.needs(), [Need::Stats]);
+        i.settings.insert("stat".into(), "vram".into());
+        assert_eq!(i.needs(), [Need::Stats, Need::Gpu]);
+        i.settings.insert("stat".into(), "disk".into());
+        assert_eq!(i.needs(), [Need::Stats, Need::Disks]);
+    }
+
+    #[test]
+    fn dates() {
+        let d = glib::DateTime::from_local(2026, 12, 27, 9, 5, 0.0).unwrap();
+        assert_eq!(date_text("long", false, &d), "Sunday, 27 December 2026");
+        assert_eq!(date_text("short", true, &d), "الأحد، 27 ديسمبر");
+        assert_eq!(date_text("number", true, &d), "27/12/2026");
+        assert_eq!([days_text(1, true), days_text(2, true), days_text(5, true), days_text(11, true), days_text(100, true), days_text(105, true)], ["يوم", "يومان", "أيام", "يومًا", "يوم", "أيام"]);
+        assert!(parse_day("2027-02-29").is_none() && parse_day("2028-02-29").is_some() && parse_day("x").is_none() && parse_day("2027-13-01").is_none());
+        // December 2026 starts on a Tuesday
+        let g = month_grid(2026, 12, 7);
+        assert_eq!((g[0], g.len(), g[4][4]), ([0, 0, 1, 2, 3, 4, 5], 5, 31));
+        assert_eq!(month_grid(2026, 12, 1)[0], [0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(month_grid(2027, 2, 1).iter().flatten().max(), Some(&28));
+    }
+
+    #[test]
+    fn colours_can_be_told_apart() {
+        for accent in [[0.7, 0.6, 0.58], [0.2, 0.5, 0.9], [0.5, 0.5, 0.5], [0.95, 0.8, 0.1]] {
+            let t = tones(accent);
+            for (a, b) in [(0, 1), (1, 2), (0, 2)] {
+                let far: f64 = (0..3).map(|k| (t[a][k] - t[b][k]).powi(2)).sum::<f64>().sqrt();
+                assert!(far > 0.25, "{accent:?}: {far}");
+            }
+        }
+    }
+}

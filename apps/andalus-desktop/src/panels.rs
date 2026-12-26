@@ -111,6 +111,7 @@ pub fn shortcuts_card(close: impl Fn() + 'static) -> gtk::Box {
         ("Space", "apply, stay open", "تطبيق مع البقاء"),
         ("P", "hold to peek", "اضغط مطولًا للمعاينة"),
         ("1 2 3", "switch page", "تبديل الصفحة"),
+        ("4  E", "arrange your own widgets", "رتّب ودجتاتك الخاصة"),
         ("M", "choose the screen", "اختيار الشاشة"),
         ("S", "settings", "الإعدادات"),
         ("?", "this card", "هذه البطاقة"),

@@ -1,6 +1,6 @@
-//! The three global shortcuts (Win+Alt+W / L / B), kept working by the resident instance.
+//! The global shortcuts (Win+Alt+W / L / B / E), kept working by the resident instance.
 //!
-//! They belong to the launchers andalus-desktop-{wallpapers,layouts,bars}.desktop
+//! They belong to the launchers andalus-desktop-{wallpapers,layouts,bars,widgets}.desktop
 //! (`X-KDE-Shortcuts`): KDE's kglobalaccel turns each into a component that runs the launcher when
 //! its key is pressed. Two things break that on a live session:
 //!
@@ -36,10 +36,11 @@ pub struct Spec {
     pub ar: &'static str,
 }
 
-pub const SPECS: [Spec; 3] = [
+pub const SPECS: [Spec; 4] = [
     Spec { launcher: "andalus-desktop-wallpapers.desktop", page: "wallpapers", keys: "Meta+Alt+W", code: QT_META | QT_ALT | 0x57, en: "Wallpapers", ar: "الخلفيات" },
     Spec { launcher: "andalus-desktop-layouts.desktop", page: "layouts", keys: "Meta+Alt+L", code: QT_META | QT_ALT | 0x4c, en: "Desktop layouts", ar: "تخطيطات سطح المكتب" },
     Spec { launcher: "andalus-desktop-bars.desktop", page: "bars", keys: "Meta+Alt+B", code: QT_META | QT_ALT | 0x42, en: "Taskbars", ar: "أشرطة المهام" },
+    Spec { launcher: "andalus-desktop-widgets.desktop", page: "widgets", keys: "Meta+Alt+E", code: QT_META | QT_ALT | 0x45, en: "Your own widgets", ar: "ودجتاتك الخاصة" },
 ];
 
 /// "Meta+Alt+W" as people read it on a PC keyboard: "Win + Alt + W".

@@ -71,7 +71,7 @@ pub fn change_layout() {
         let Ok(doc) = layouts::load() else { return };
         let (l, st, cur) = (screens::list(), screens::load(), layouts::current());
         let other = |cur: &str| {
-            let pool: Vec<_> = doc.layouts.iter().filter(|l| l.id != cur).collect();
+            let pool: Vec<_> = doc.layouts.iter().filter(|l| l.id != cur && !(l.id == crate::page::ID && crate::page::load().is_ok_and(|p| p.is_empty()))).collect();
             (!pool.is_empty()).then(|| pool[glib::random_int_range(0, pool.len() as i32) as usize].id.clone())
         };
         if !st.layout.differs(&l) {

@@ -42,6 +42,9 @@ pub struct Cfg {
     /// the liquid-glass clock (glassclock.rs) and its centre
     pub clock: bool,
     pub clock_y: f64,
+    pub clock_cx: f64,
+    /// 1 = as large as on Resonance
+    pub clock_size: f64,
     /// draw rounded spectrum bars (mirrored, with a reflection and falling peak caps) instead of
     /// the silk lines
     pub bars: bool,
@@ -77,6 +80,8 @@ impl Cfg {
             amplitude: 90.0,
             clock: false,
             clock_y: 690.0,
+            clock_cx: 1280.0,
+            clock_size: 1.0,
             bars: false,
             card: String::new(),
             card_style: "calm".into(),
@@ -104,7 +109,7 @@ impl Cfg {
         }
     }
 
-    fn from_toml(v: &toml::Value) -> Option<Cfg> {
+    pub fn from_toml(v: &toml::Value) -> Option<Cfg> {
         if let Some(s) = v.as_str() {
             return Cfg::style(s);
         }
@@ -121,6 +126,8 @@ impl Cfg {
         if let Some(x) = num("amplitude") { c.amplitude = x.max(0.0); }
         if let Some(x) = flag("clock") { c.clock = x; }
         if let Some(x) = num("clock_y") { c.clock_y = x; }
+        if let Some(x) = num("clock_cx") { c.clock_cx = x; }
+        if let Some(x) = num("clock_size") { c.clock_size = x.clamp(0.2, 2.5); }
         if let Some(x) = flag("bars") { c.bars = x; }
         let text = |k: &str| t.get(k).and_then(|x| x.as_str()).map(String::from);
         if let Some(x) = text("card") { c.card = x; }
@@ -138,7 +145,7 @@ impl Cfg {
     }
 }
 /// "#7FD0E0" → [0.5, 0.82, 0.88]
-fn hex_rgb(h: &str) -> Option<[f64; 3]> {
+pub fn hex_rgb(h: &str) -> Option<[f64; 3]> {
     let h = h.trim().trim_start_matches('#');
     if h.len() != 6 {
         return None;
@@ -322,7 +329,7 @@ fn approach(cur: f64, target: f64, dt: f64, attack: f64, release: f64) -> f64 {
 
 // ───────────────────────────── art → aura texture + colour (worker thread)
 
-fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [f64; 3] {
+pub fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [f64; 3] {
     let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
     let hp = (h / 60.0) % 6.0;
     let x = c * (1.0 - (hp % 2.0 - 1.0).abs());
@@ -394,7 +401,7 @@ fn build_aura(path: &Path) -> Option<(Vec<u8>, Option<[f64; 3]>)> {
     Some((out, color))
 }
 
-fn art_path(np: &mpris::NowPlaying) -> Option<PathBuf> {
+pub fn art_path(np: &mpris::NowPlaying) -> Option<PathBuf> {
     // only local files (Chromium/Brave write the art to /tmp); nothing is downloaded
     let p = np.art_url.strip_prefix("file://")?;
     let p = glib::uri_unescape_string(p, None::<&str>).map(|s| s.to_string()).unwrap_or_else(|| p.to_string());
@@ -754,7 +761,8 @@ impl Visual {
             let frame = crate::glassclock::Frame {
                 w,
                 h,
-                s: h / 1440.0,
+                s: h / 1440.0 * cfg.clock_size,
+                cx: cfg.clock_cx * w / 2560.0,
                 cy: cfg.clock_y * h / 1440.0,
                 color: st.color,
                 bass: st.bass,
@@ -1068,7 +1076,7 @@ pub fn on_screens() -> Vec<String> {
     WINS.with(|w| w.borrow().keys().cloned().collect())
 }
 
-fn css_once() {
+pub fn css_once() {
     thread_local!(static DONE: Cell<bool> = const { Cell::new(false) });
     if DONE.with(|d| d.replace(true)) {
         return;
@@ -1392,16 +1400,23 @@ pub fn sync(app: &gtk::Application) {
     let doc = layouts::load().ok();
     let l = crate::screens::list();
     let st = crate::screens::load();
-    let cfg_of = |id: &str| doc.as_ref().and_then(|d| d.find(id)).and_then(|l| l.raw.get("visual").and_then(Cfg::from_toml));
+    let cfg_of = |id: &str, on: &str| doc.as_ref().and_then(|d| d.find(id)).and_then(|l| crate::page::visual(l, on)).and_then(|v| Cfg::from_toml(&v));
     // a screen named in layouts.toml is the only one with a layout, whatever is connected
     let pinned = doc.as_ref().and_then(|d| d.output.clone()).filter(|o| l.iter().any(|s| s.connector == *o));
     let want: Vec<(String, Option<Cfg>)> = l
         .iter()
         .map(|s| {
             let here = pinned.as_ref().is_none_or(|o| *o == s.connector) || st.layout.own(s).is_some();
-            (s.connector.clone(), here.then(|| cfg_of(&layouts::shown_on(&st, s, &id))).flatten())
+            (s.connector.clone(), here.then(|| cfg_of(&layouts::shown_on(&st, s, &id), &s.connector)).flatten())
         })
         .collect();
+    // the widgets we draw ourselves (desk.rs)
+    let own = l
+        .iter()
+        .filter(|s| pinned.as_ref().is_none_or(|o| *o == s.connector) || st.layout.own(s).is_some())
+        .filter_map(|s| Some((s.connector.clone(), crate::desk::ours(doc.as_ref()?.find(&layouts::shown_on(&st, s, &id))?, &s.connector))))
+        .collect();
+    crate::desk::sync(app, own);
     if std::env::var_os("ANDALUS_DEBUG").is_some() {
         for (c, w) in &want {
             eprintln!("andalus-desktop: visual on {c} for layout {id:?}: {:?}", w.as_ref().map(|c| (c.clock, c.aura, c.bars)));

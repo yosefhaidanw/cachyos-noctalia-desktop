@@ -1,6 +1,7 @@
 //! The overlay window: toolbar (mode, filters, folders, view, search, settings), the carousel,
 //! a caption, key/mouse handling. Single instance; stays resident while hidden for instant reopen,
 //! and runs the automatic changes (auto.rs) and wallpaper transitions (transition.rs).
+use crate::arrange;
 use crate::carousel::{Carousel, Item, View};
 use crate::library::{self, Wallpaper, COLORS};
 use crate::i18n::t;
@@ -120,6 +121,9 @@ struct Ui {
     colors_dot_w: gtk::Box,
     /// the empty state's buttons (Open folder, Choose another folder)
     empty_actions: gtk::Box,
+    widgets_btn: gtk::Button,
+    /// under the card of one's own page
+    edit_page: gtk::Box,
     open_folder: gtk::Button,
     other_folder: gtk::Button,
     /// how compact the toolbar is (see `fit`): 0 full, 1 medium, 2 narrow
@@ -357,6 +361,11 @@ impl Ui {
             b.set_focusable(false);
             bar.append(b);
         }
+        // not a tab of cards: it opens the arranging screen (arrange.rs)
+        let widgets_btn = gtk::Button::with_label(t("Widgets", "الودجتس"));
+        widgets_btn.set_tooltip_text(Some(t("Your own page: choose widgets and put them where you like  ( 4 )", "صفحتك الخاصة: اختر الودجتس وضعها حيث تحب  ( 4 )")));
+        widgets_btn.set_focusable(false);
+        bar.append(&widgets_btn);
         bar.append(&sep());
 
         let wall_tools = gtk::Box::new(gtk::Orientation::Horizontal, 2);
@@ -525,6 +534,15 @@ impl Ui {
         root.append(&title);
         root.append(&subtitle);
         root.append(&empty_actions);
+        let edit_page = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        edit_page.add_css_class("andalus-empty");
+        edit_page.set_halign(gtk::Align::Center);
+        let edit_btn = gtk::Button::with_label(t("Choose and arrange widgets  ( E )", "اختر الودجتس ورتّبها  ( E )"));
+        edit_btn.add_css_class("suggested");
+        edit_btn.set_focusable(false);
+        edit_page.append(&edit_btn);
+        edit_page.set_visible(false);
+        root.append(&edit_page);
         root.append(&hint);
         // blurred focused wallpaper under the UI, the growing card / peek above it
         let backdrop = stage::Backdrop::default();
@@ -564,6 +582,8 @@ impl Ui {
             colors_palette: palette,
             colors_dot_w: dot,
             empty_actions,
+            widgets_btn,
+            edit_page,
             open_folder,
             other_folder,
             fit_level: std::cell::Cell::new(0),
@@ -685,6 +705,14 @@ impl Ui {
                 u.set_mode(Mode::Bars);
             }
         });
+        for b in [Some(ui.widgets_btn.clone()), ui.edit_page.first_child().and_downcast::<gtk::Button>()].into_iter().flatten() {
+            let w = Rc::downgrade(ui);
+            b.connect_clicked(move |_| {
+                if let Some(u) = w.upgrade() {
+                    u.arrange();
+                }
+            });
+        }
         // filters
         for (name, b) in &ui.filter_buttons {
             let u = ui.clone();
@@ -889,10 +917,22 @@ impl Ui {
             Key::_1 => self.mode_wall.set_active(true),
             Key::_2 => self.mode_lay.set_active(true),
             Key::_3 => self.mode_bars.set_active(true),
+            Key::_4 | Key::e if self.widgets_btn.is_visible() => {
+                self.arrange();
+                return glib::Propagation::Stop;
+            }
             _ => return glib::Propagation::Proceed,
         }
         self.update_caption();
         glib::Propagation::Stop
+    }
+
+    /// Close, and arrange one's own page on the screen the picker is for (or on).
+    fn arrange(&self) {
+        let on = self.selected().map(|s| s.connector).or_else(|| self.on.borrow().clone());
+        let Some(app) = self.window.application() else { return };
+        self.hide();
+        arrange::toggle(&app, on);
     }
 
     /// The keyboard shortcuts card (panels.rs) over the picker.
@@ -1252,6 +1292,8 @@ impl Ui {
         let empty = *self.mode.borrow() == Mode::Wallpapers && self.walls.borrow().is_empty() && *self.indexing.borrow() == 0;
         self.empty_actions.set_visible(empty);
         self.hint_wall.set_visible(*self.mode.borrow() == Mode::Wallpapers && !empty);
+        let mine = *self.mode.borrow() == Mode::Layouts && self.carousel.focused().is_some_and(|i| i.key == crate::page::ID);
+        self.edit_page.set_visible(mine);
         let Some(it) = self.carousel.focused() else {
             let wall_mode = *self.mode.borrow() == Mode::Wallpapers;
             if wall_mode {
@@ -1638,6 +1680,7 @@ impl Ui {
         let lay_ok = noctalia::available();
         self.mode_lay.set_visible(lay_ok);
         self.mode_bars.set_visible(lay_ok);
+        self.widgets_btn.set_visible(lay_ok);
         let mode = if lay_ok { mode } else { Mode::Wallpapers };
         // (re)load the library: cached entries now, new files in the background
         let (ready, todo) = library::load();
@@ -1732,7 +1775,7 @@ impl Ui {
 
 /// With a non-Latin keyboard layout active (e.g. Arabic), letter keys arrive as non-Latin keysyms;
 /// translate the physical key in the first (Latin) layout so h/j/k/l/g/f/r/s/q and / still work.
-fn latin_key(c: &gtk::EventControllerKey, key: gdk::Key, code: u32, mods: gdk::ModifierType) -> gdk::Key {
+pub fn latin_key(c: &gtk::EventControllerKey, key: gdk::Key, code: u32, mods: gdk::ModifierType) -> gdk::Key {
     if key.to_unicode().is_none_or(|ch| ch.is_ascii()) {
         return key;
     }
@@ -2204,7 +2247,14 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
                 });
                 // and what changed while we were not running (a dock unplugged while logged out),
                 // once the desktop has started
-                glib::timeout_add_local_once(std::time::Duration::from_secs(6), || screens::settle(screens::list(), screens::list()));
+                glib::timeout_add_local_once(std::time::Duration::from_secs(6), || {
+                    screens::settle(screens::list(), screens::list());
+                    std::thread::spawn(|| {
+                        if let Err(e) = layouts::retire() {
+                            eprintln!("andalus-desktop: an old widget could not be taken off: {e}");
+                        }
+                    });
+                });
             }
             // stay resident after the window hides: the next shortcut press opens instantly
             std::mem::forget(app.hold());
@@ -2218,6 +2268,20 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
         }
         if args.iter().any(|a| a == "--daemon") {
             return glib::ExitCode::SUCCESS; // autostart: wait in the background, show nothing
+        }
+        if args.first().is_some_and(|a| a == "widgets") {
+            let open = u2.borrow().clone().filter(|u| u.is_open());
+            match open {
+                Some(u) => u.arrange(),
+                None if crate::noctalia::available() => arrange::toggle(app, None),
+                None => {}
+            }
+            return glib::ExitCode::SUCCESS;
+        }
+        // (the picker does not open under the arranging screen)
+        if arrange::is_open() {
+            arrange::toggle(app, None);
+            return glib::ExitCode::SUCCESS;
         }
         let existing = u2.borrow().clone();
         let ui = existing.unwrap_or_else(|| {
@@ -2370,6 +2434,7 @@ pub fn render_ui(mode: Mode, w: i32, h: i32, out: PathBuf) -> Result<(), String>
         if std::env::var("ANDALUS_RENDER_TABS").as_deref() != Ok("0") {
             ui.mode_lay.set_visible(true);
             ui.mode_bars.set_visible(true);
+            ui.widgets_btn.set_visible(true);
         }
         // ANDALUS_RENDER_MOVE=n: browse n cards on (the live preview behind follows)
         if let Some(n) = std::env::var("ANDALUS_RENDER_MOVE").ok().and_then(|v| v.parse::<i64>().ok()) {

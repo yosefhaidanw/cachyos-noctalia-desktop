@@ -4,7 +4,7 @@
 # or set a connector (e.g. "DP-3"; list them with kscreen-doctor -o / hyprctl monitors) and its size.
 # Widget types: Noctalia built-ins (clock, calendar, sysmon, button, media_player, label,
 # audio_visualizer, fancy_audio_visualizer, sticker, weather, volume) or plugin entries
-# "<author>/<plugin>:<entry>". A layout's `plugins = [...]` are enabled only while it is shown
+# "<author>/<plugin>:<entry>", or Andalus Studio's own ("andalus:<id>", src/widgets.rs). A layout's `plugins = [...]` are enabled only while it is shown
 # (they are enabled/disabled on switch).
 output = "auto"
 width = 0      # 0 = the monitor's logical size
@@ -304,7 +304,6 @@ name = "Dashboard"
 description = "Glass cards: clock, calendar, gauges, graphs, top processes"
 description_ar = "بطاقات زجاجية: ساعة وتقويم ومؤشرات ورسوم وأعلى العمليات"
 icon = "utilities-system-monitor"
-plugins = ["yahya637/process-monitor"]   # runs only while this layout is shown
 
 [[layout.widget]]
 id = "time"
@@ -461,9 +460,9 @@ settings = { stat = "net_rx", stat2 = "net_tx", display = "graph", network_speed
 
 [[layout.widget]]
 id = "processes"
-type = "yahya637/process-monitor:desktop"
+type = "andalus:top"   # drawn by Andalus Studio (src/widgets.rs)
 cx = 2000
 cy = 590
 w = 760
 h = 800
-settings = { desktop_title = "Top apps", desktop_rows = 10, desktop_sort = "overall", desktop_group_by_app = true, desktop_show_totals = true, desktop_show_graph = true, desktop_show_uptime = true, desktop_show_icons = true }
+settings = { lang = "en" }
