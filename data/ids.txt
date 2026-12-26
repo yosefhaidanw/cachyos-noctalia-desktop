@@ -252,8 +252,8 @@ app krusader
 app kstars
 app ktorrent
 app ktouch
-app kvantum
 app kup
+app kvantum
 app labplot
 app lact
 app librecad
@@ -646,6 +646,7 @@ tweak desktop-dotfiles
 tweak desktop-menu
 tweak desktop-refresh
 tweak drivers
+tweak find-pointer
 tweak firewall-lan-sharing
 tweak gamemode-group
 tweak gpu-control-lact
@@ -659,6 +660,7 @@ tweak kde-settings
 tweak keyd-win-search
 tweak kwin-effects
 tweak launcher-cleanup
+tweak less-motion
 tweak look-arabic-amiri
 tweak look-arabic-cairo
 tweak look-arabic-ibm-plex
@@ -813,6 +815,8 @@ tweak performance-power
 tweak remove-orphans
 tweak scx-loader
 tweak shortcut-guard
+tweak slow-double-click
+tweak sticky-keys
 tweak thunar-explorer
 tweak unified-window-buttons
 tweak win11-icons

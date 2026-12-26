@@ -74,6 +74,7 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel entry { background-color: alpha(@window_fg_color, 0.07); color: @window_fg_color; caret-color: @window_fg_color; border: 1px solid transparent; box-shadow: none; }
 .arrange-panel calendar { background-color: alpha(@window_fg_color, 0.05); color: @window_fg_color; border: none; border-radius: 14px; }
 .arrange-panel checkbutton { color: @window_fg_color; }
+.arrange-panel selection { background-color: alpha(@window_fg_color, 0.28); color: @window_fg_color; }
 .arrange-panel .note { font-size: 13px; color: alpha(@window_fg_color, 0.66); }
 .arrange-panel dropdown popover > contents { background-color: @window_bg_color; color: @window_fg_color; border: 1px solid alpha(@window_fg_color, 0.14); border-radius: 14px; }
 .arrange-panel dropdown popover listview { background: none; color: @window_fg_color; }

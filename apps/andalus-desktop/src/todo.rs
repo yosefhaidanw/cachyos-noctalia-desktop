@@ -38,6 +38,8 @@ fn save(p: &Path, t: &Ticks) -> std::io::Result<()> {
     if let Some(d) = p.parent() {
         fs::create_dir_all(d)?;
     }
+    // (one that was damaged meanwhile is put aside, not written over)
+    load(p);
     let tmp = p.with_extension("json.tmp");
     let mut f = fs::File::create(&tmp)?;
     f.write_all(serde_json::to_string_pretty(t)?.as_bytes())?;
