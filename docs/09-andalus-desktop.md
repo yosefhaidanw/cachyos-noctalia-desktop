@@ -862,7 +862,9 @@ With several screens one page serves them all, and each screen can have a page o
 - **File:** `~/.config/andalus-desktop/page.toml` (the one before: `page.toml.bak`). A file that cannot
   be read is kept aside as `page.broken-N.toml`.
 - **Code:** `widgets.rs` (one table of widgets and how each is drawn), `desk.rs` (the surface on the
-  desktop, drawn at most every 2 s and never while windows cover it), `feed.rs` (one thread reads what
+  desktop, drawn at most every 2 s; Dashboard's Top apps costs about 1.3 % of one core. It rests when
+  KWin sends it no frames, but KWin 6.8 was seen to go on sending them to a covered surface, so do
+  not count on that), `feed.rs` (one thread reads what
   the shown widgets need), `procs.rs` (apps), `others.rs` (Noctalia's widgets, copies of presets),
   `arrange.rs` (the arranging screen), `page.rs` (the file).
 - **Top apps:** all processes of an app are counted as one, by its systemd scope, Steam game or Wine

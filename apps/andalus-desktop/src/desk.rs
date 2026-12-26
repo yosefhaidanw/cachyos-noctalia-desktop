@@ -3,7 +3,8 @@
 //!
 //! It takes clicks only where a widget has something to click (the columns of "Top apps"); all
 //! else goes through to the desktop. It is drawn anew every 2 s at most, only when there is
-//! something new, and nothing is read while windows cover it or no layout needs it.
+//! something new, and nothing is read while no layout needs it or KWin sends it no frames (KWin 6.8
+//! goes on sending them to a surface that windows cover, so that alone does not make it rest).
 use crate::widgets::{Frame, Hit, Item, Scene};
 use crate::{app, feed, layouts, page};
 use gtk::subclass::prelude::*;
@@ -80,6 +81,8 @@ impl WidgetImpl for DeskImp {
             glib::idle_add_local_once(move || {
                 if let Some(o) = o.upgrade() {
                     o.take_clicks();
+                    // (the region counts from the next frame on: not in 2 s, now)
+                    o.queue_draw();
                 }
             });
         }
@@ -203,6 +206,12 @@ fn tick() {
         return;
     }
     let seen: Vec<&Desk> = all.iter().filter(|d| !d.covered()).collect();
+    if std::env::var_os("ANDALUS_DEBUG").is_some() {
+        for d in &all {
+            let i = d.imp();
+            eprintln!("andalus-desktop: widgets covered {} (asked {} painted {} now {})", d.covered(), i.asked.get() / 1000, i.painted.get() / 1000, glib::monotonic_time() / 1000);
+        }
+    }
     feed::want(seen.iter().flat_map(|d| d.needs()).collect());
     for d in &seen {
         d.look();

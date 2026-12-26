@@ -1159,7 +1159,8 @@ fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, sho
     for (k, c) in cols.iter().enumerate() {
         let from = names + cg + (cw + cg) * k as f64;
         head(p, from, cw, c.1, sort == c.0, end);
-        hits.push(Hit { rect: [at(from, cw), cy - 8.0 * s, cw, 32.0 * s], item: i.id.clone(), sort: c.0 });
+        // (with the gap before it: no dead strip between two columns)
+        hits.push(Hit { rect: [at(from - cg, cw + cg), cy - 8.0 * s, cw + cg, 32.0 * s], item: i.id.clone(), sort: c.0 });
     }
     cy += 28.0 * s;
     p.fill(&p.rrect(x + pad, cy, iw, 1.0, 0.0), rgba(fg, 0.12));
