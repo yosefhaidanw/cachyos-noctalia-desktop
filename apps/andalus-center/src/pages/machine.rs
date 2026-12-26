@@ -33,6 +33,12 @@ pub fn found() -> Found {
     FOUND.with(|f| f.get_or_init(|| shape::detect(&live::root())).clone())
 }
 
+/// Used with a finger: a handheld, or a screen that feels one.
+pub fn touch() -> bool {
+    let feels = gtk::gdk::Display::default().and_then(|d| d.default_seat()).is_some_and(|s| s.capabilities().contains(gtk::gdk::SeatCapabilities::TOUCH));
+    feels || found().shape == shape::Shape::Handheld
+}
+
 pub fn is_stage(page: &str) -> bool {
     matches!(page, "dashboard" | "perf") || page.starts_with("part-")
 }

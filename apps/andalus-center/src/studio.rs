@@ -602,17 +602,24 @@ impl Studio {
         // its narrowest: three buttons and the same air on both sides)
         const SIDE: i32 = 28;
         const TOP: i32 = 6;
+        // under a finger they are taller (the rail has no room for wider ones), and so is what
+        // stands in lines of text
+        let touch = crate::pages::machine::touch();
+        let (tall, top) = if touch { (SIDE + 12, 0) } else { (SIDE, TOP) };
+        if touch {
+            self.win.add_css_class("touch");
+        }
         if wizard {
             let m = self.menu();
             m.set_valign(gtk::Align::Start);
-            m.set_margin_top(TOP);
-            m.set_size_request(SIDE, SIDE);
+            m.set_margin_top(top);
+            m.set_size_request(SIDE, tall);
             m.set_margin_end(8);
             end.append(&m);
         }
         end.set_margin_end(1);
         for (icon, action, name) in [("win-min", "window.minimize", tr("win.minimize")), ("win-max", "window.toggle-maximized", tr("win.maximize")), ("win-close", "window.close", tr("common.close"))] {
-            let b = gtk::Button::builder().child(&crate::glyph::Glyph::fixed(icon, 24)).action_name(action).valign(gtk::Align::Start).margin_top(TOP).focus_on_click(false).width_request(SIDE).height_request(SIDE).build();
+            let b = gtk::Button::builder().child(&crate::glyph::Glyph::fixed(icon, 24)).action_name(action).valign(gtk::Align::Start).margin_top(top).focus_on_click(false).width_request(SIDE).height_request(tall).build();
             b.add_css_class("win-button");
             b.update_property(&[gtk::accessible::Property::Label(name)]);
             if action == "window.close" {

@@ -353,6 +353,9 @@ button.tab {
 button.tab:hover { color: var(--ink); border-bottom-color: var(--in2); }
 button.tab:checked { color: var(--ink); font-weight: 600; border-bottom-color: var(--act); }
 .small button.tab { font-size: .9rem; margin: 0 .5rem 0 .2rem; min-height: 1.9rem; }
+.touch button.tab { min-height: 2.6rem; }
+.touch button.flat.more-link { min-height: 2.4rem; }
+.touch .win-button { border-radius: .6rem; }
 .tab-n { font-size: .82rem; margin: 0 .4rem 0 .4rem; color: var(--ink-2); }
 /* how many wait in a tab: its room is always there, in the space between two tabs */
 .tab-n.waiting { min-width: .6rem; margin: 0 -.2rem 0 .2rem; }
