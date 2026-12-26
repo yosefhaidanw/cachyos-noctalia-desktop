@@ -110,7 +110,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("eac.s_epic", "Install the Epic Games Launcher", "تثبيت Epic Games Launcher"),
     ("eac.f_found", "Found on this PC", "موجود على هذا الحاسوب"),
     ("eac.f_not_found", "Not found on this PC", "غير موجود على هذا الحاسوب"),
-    ("eac.s_epic_d", "Fortnite's Linux beta comes through Epic's own launcher (the Linux preview, an AppImage from epicgames.com; Easy Anti-Cheat installs with the game). It is not in the Arch repositories or the catalog yet. Heroic and Lutris are not official ways in for this beta.", "تأتي نسخة Fortnite التجريبية على لينكس عبر مشغّل Epic نفسه (النسخة التجريبية للينكس، ملف AppImage من epicgames.com، ويُثبَّت Easy Anti-Cheat مع اللعبة). وهو غير موجود بعد في مستودعات Arch ولا في الكتالوج. ولا يُعدّ Heroic أو Lutris طريقًا رسميًا لهذه النسخة."),
+    ("eac.s_epic_d", "Fortnite's Linux beta comes through Epic's own launcher (the Linux preview; Easy Anti-Cheat installs with the game). You find it under Apps, Gaming: Epic Games Launcher. Heroic and Lutris are not official ways in for this beta.", "تأتي نسخة Fortnite التجريبية على لينكس عبر مشغّل Epic نفسه (النسخة التجريبية للينكس، ويُثبَّت Easy Anti-Cheat مع اللعبة). تجده في التطبيقات ضمن الألعاب باسم Epic Games Launcher. ولا يُعدّ Heroic أو Lutris طريقًا رسميًا لهذه النسخة."),
     ("eac.s_epic_btn", "Open Epic's download page", "فتح صفحة التنزيل لدى Epic"),
     ("eac.s_boot", "Start the EAC environment", "بدء بيئة EAC"),
     ("eac.s_boot_d", "Run this when you want to play. It restarts once into the EAC environment:", "نفّذ هذا عندما تريد اللعب. يعيد التشغيل مرة واحدة إلى بيئة EAC:"),

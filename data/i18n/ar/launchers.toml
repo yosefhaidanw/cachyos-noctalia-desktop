@@ -1,0 +1,59 @@
+# Arabic: the parts of long sections and the launchers of data/catalog/launchers.toml.
+
+schema = 1
+
+[part.ai-chat]
+name = "مساعدون للمحادثة"
+
+[part.ai-local]
+name = "على جهازك ودون إنترنت"
+
+[part.ai-code]
+name = "للبرمجة"
+
+[part.ai-voice]
+name = "من الكلام إلى النص"
+
+[part.game-stores]
+name = "المتاجر والمشغّلات"
+note = "لا يعمل Riot ‏(Valorant وLeague of Legends) ولا تطبيق Xbox على Linux، ولذلك ليسا هنا."
+
+[part.game-windows]
+name = "أدوات تشغيل ألعاب ويندوز"
+
+[part.game-worlds]
+name = "Minecraft وRoblox وHytale"
+
+[part.game-stream]
+name = "من السحابة أو من جهاز آخر"
+
+[part.game-library]
+name = "مكتبتك وملفات الحفظ والتعديلات"
+
+[launcher.gog-galaxy]
+description = "ألعابك على GOG مع التثبيت والتحديث والحفظ السحابي."
+how = "افتح Heroic واختر «سجل الدخول» (Log in) في الجانب، ثم GOG Login. تجد ألعابك بعدها في المكتبة. وما زالت GOG تعمل على نسخة Galaxy خاصة بنظام Linux."
+
+[launcher.ea-app]
+description = "مشغّل EA لألعاب The Sims وMass Effect وStar Wars Jedi."
+how = "افتح Faugus Launcher واضغط +. اختر EA App من القائمة في الأعلى تحت Install a launcher ثم «موافق». أغلق نافذة تسجيل الدخول التي تظهر أولًا وانتظر حتى ينتهي، ثم شغّل EA App من Faugus وسجّل الدخول. لا تعمل EA SPORTS FC ولا ألعاب Battlefield الجديدة، لأن نظام مكافحة الغش فيها لا يقبل Linux."
+
+[launcher.ubisoft-connect]
+description = "مشغّل Ubisoft لألعاب Assassin's Creed وFar Cry وAnno."
+how = "افتح Faugus Launcher واضغط +. اختر Ubisoft Connect من القائمة في الأعلى تحت Install a launcher ثم «موافق». شغّله بعدها من Faugus وسجّل الدخول. لعبة Rainbow Six Siege لا تعمل، لأن نظام مكافحة الغش فيها لا يقبل Linux."
+
+[launcher.battle-net]
+description = "مشغّل Blizzard لألعاب World of Warcraft وDiablo وOverwatch."
+how = "افتح Faugus Launcher واضغط +. اختر Battle.net من القائمة في الأعلى تحت Install a launcher ثم «موافق». أغلق نافذة تسجيل الدخول التي تظهر أولًا وانتظر حتى ينتهي، ثم شغّل Battle.net من Faugus وسجّل الدخول. لا تعمل ألعاب Call of Duty الجديدة ولا Warzone، لأن نظام مكافحة الغش فيها لا يقبل Linux."
+
+[launcher.rockstar]
+description = "مشغّل Rockstar للعبتي GTA وRed Dead Redemption."
+how = "افتح Faugus Launcher واضغط +. اختر Rockstar Launcher من القائمة في الأعلى تحت Install a launcher ثم «موافق». لا تغيّر مجلد التثبيت. أغلق نافذة تسجيل الدخول التي تظهر أولًا وانتظر حتى ينتهي، ثم شغّله من Faugus وسجّل الدخول. لا يعمل GTA Online لأن نظام مكافحة الغش فيه لا يقبل Linux، أما طور القصة فيعمل."
+
+[launcher.amazon-games]
+description = "الألعاب التي تأتي مع Amazon Prime."
+how = "افتح Heroic واختر «سجل الدخول» (Log in) في الجانب، ثم Amazon Login. تجد ألعابك بعدها في المكتبة."
+
+[launcher.wargaming]
+description = "مشغّل World of Tanks وWorld of Warships."
+how = "افتح Faugus Launcher واضغط +. اختر Wargaming Game Center من القائمة في الأعلى تحت Install a launcher ثم «موافق». أغلق Wargaming حين يفتح كي يكتمل التثبيت، ثم شغّله من Faugus وسجّل الدخول."

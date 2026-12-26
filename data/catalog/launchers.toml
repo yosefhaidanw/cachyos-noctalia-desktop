@@ -1,0 +1,131 @@
+# The parts of a long section, and the launchers of Windows that people look for by name.
+#
+# part      a heading within a section (`category`); once a section has parts, each of its apps
+#           names one (`part = "<id>"`) and the page shows all of them under these headings, in
+#           this order
+#   note    a line under the part's apps; `see`: a program of guides/windows-apps.toml that says more
+# launcher  a store or launcher that is not made for Linux and is no package of its own: an app of
+#           this catalog brings it. It is shown by its name; choosing it chooses that app
+#   through the app that brings it (an app id)
+#   how     what to press in that app, word by word as the app says it. Checked with Faugus Launcher
+#           2.6.6 and Heroic 2.22.4 (their sources): look again when their menus change
+#   tags    further words it is searched by, both languages
+# What does not run on Linux at all is not listed here: it is said in guides/windows-apps.toml.
+schema = 1
+
+[[part]]
+id = "ai-chat"
+category = "ai"
+name = "Assistants to talk to"
+
+[[part]]
+id = "ai-local"
+category = "ai"
+name = "On your own PC, without the internet"
+
+[[part]]
+id = "ai-code"
+category = "ai"
+name = "For programming"
+
+[[part]]
+id = "ai-voice"
+category = "ai"
+name = "From speech to text"
+
+[[part]]
+id = "game-stores"
+category = "gaming"
+name = "Stores and launchers"
+note = "Riot (Valorant, League of Legends) and the Xbox app do not run on Linux, so they are not here."
+see = "valorant"
+
+[[part]]
+id = "game-windows"
+category = "gaming"
+name = "Tools that run Windows games"
+
+[[part]]
+id = "game-worlds"
+category = "gaming"
+name = "Minecraft, Roblox and Hytale"
+
+[[part]]
+id = "game-stream"
+category = "gaming"
+name = "From the cloud or another device"
+
+[[part]]
+id = "game-library"
+category = "gaming"
+name = "Your library, saves and mods"
+
+[[launcher]]
+id = "gog-galaxy"
+name = "GOG Galaxy"
+description = "Your GOG games, with installing, updates and cloud saves."
+part = "game-stores"
+icon = "gog-galaxy"
+through = "heroic"
+how = "Open Heroic, choose Log in at the side, then GOG Login. Your games are in the Library after that. GOG is still working on a Galaxy of its own for Linux."
+tags = ["gog", "cd projekt", "witcher", "cyberpunk", "جوج", "قوج"]
+
+[[launcher]]
+id = "ea-app"
+name = "EA app"
+description = "EA's launcher for The Sims, Mass Effect and Star Wars Jedi."
+part = "game-stores"
+icon = "ea-app"
+through = "faugus"
+how = "Open Faugus Launcher and press +. In the list at the top choose EA App under \"Install a launcher\", then Ok. Close the sign-in window that appears first and wait until it is done; after that start EA App in Faugus and sign in. EA SPORTS FC and the new Battlefield games do not run: their anti-cheat does not accept Linux."
+tags = ["origin", "electronic arts", "fifa", "battlefield", "sims", "اي ايه", "اوريجن", "فيفا"]
+
+[[launcher]]
+id = "ubisoft-connect"
+name = "Ubisoft Connect"
+description = "Ubisoft's launcher for Assassin's Creed, Far Cry and Anno."
+part = "game-stores"
+icon = "ubisoft-connect"
+through = "faugus"
+how = "Open Faugus Launcher and press +. In the list at the top choose Ubisoft Connect under \"Install a launcher\", then Ok. After that start it in Faugus and sign in. Rainbow Six Siege does not run: its anti-cheat does not accept Linux."
+tags = ["ubisoft", "uplay", "assassins creed", "far cry", "يوبي سوفت", "يوبيسوفت", "يوبلاي"]
+
+[[launcher]]
+id = "battle-net"
+name = "Battle.net"
+description = "Blizzard's launcher for World of Warcraft, Diablo and Overwatch."
+part = "game-stores"
+icon = "battle.net"
+through = "faugus"
+how = "Open Faugus Launcher and press +. In the list at the top choose Battle.net under \"Install a launcher\", then Ok. Close the sign-in window that appears first and wait until it is done; after that start Battle.net in Faugus and sign in. The new Call of Duty games and Warzone do not run: their anti-cheat does not accept Linux."
+tags = ["blizzard", "battlenet", "wow", "diablo", "overwatch", "call of duty", "بليزارد", "باتل نت"]
+
+[[launcher]]
+id = "rockstar"
+name = "Rockstar Games Launcher"
+description = "Rockstar's launcher for GTA and Red Dead Redemption."
+part = "game-stores"
+icon = "rockstar-games-launcher"
+through = "faugus"
+how = "Open Faugus Launcher and press +. In the list at the top choose Rockstar Launcher under \"Install a launcher\", then Ok. Do not change the folder it installs into. Close the sign-in window that appears first and wait until it is done; after that start it in Faugus and sign in. GTA Online does not run: its anti-cheat does not accept Linux. The story mode does."
+tags = ["gta", "red dead", "social club", "روكستار", "جي تي اي", "قراند", "حرامي السيارات"]
+
+[[launcher]]
+id = "amazon-games"
+name = "Amazon Games"
+description = "The games that come with Amazon Prime."
+part = "game-stores"
+icon = "amazon-games"
+through = "heroic"
+how = "Open Heroic, choose Log in at the side, then Amazon Login. Your games are in the Library after that."
+tags = ["prime gaming", "luna", "امازون", "أمازون", "برايم"]
+
+[[launcher]]
+id = "wargaming"
+name = "Wargaming Game Center"
+description = "The launcher of World of Tanks and World of Warships."
+part = "game-stores"
+icon = "wargaming-game-center"
+through = "faugus"
+how = "Open Faugus Launcher and press +. In the list at the top choose Wargaming Game Center under \"Install a launcher\", then Ok. Close Wargaming when it opens, so that the installation can finish; after that start it in Faugus and sign in."
+tags = ["world of tanks", "wot", "warships", "دبابات", "وارجيمنج"]

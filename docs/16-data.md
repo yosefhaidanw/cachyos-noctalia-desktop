@@ -27,7 +27,8 @@ package is built without it.
 
 | what | where | needs |
 |---|---|---|
-| an app | `[[app]]` in `catalog/apps-extra.toml` (`apps.toml`: the hand-picked ones) | id, name, description, category, `packages`, `license`, homepage; Arabic `[app.<id>]` in `i18n/ar/apps-extra.toml`. `andalus catalog check` also asks the repositories for the package names |
+| an app | `[[app]]` in `catalog/apps-extra.toml` (`apps.toml`: the hand-picked ones) | id, name, description, category, `packages`, `license` (and `part` in a section that has parts: `catalog/launchers.toml`); Arabic `[app.<id>]` in `i18n/ar/apps-extra.toml`. `andalus catalog check` also asks the repositories for the package names |
+| a launcher shown by name (EA app, ...), a part of a long section | `[[launcher]]`, `[[part]]` in `catalog/launchers.toml` | the app it comes through, what to press there; Arabic `[launcher.<id>]`, `[part.<id>]` in `i18n/ar/launchers.toml` |
 | a tweak | `[[tweak]]` in `tweaks/*.toml` | id, name, description, category, risk, `[[tweak.action]]`; Arabic `[tweak.<id>]` in `i18n/ar/tweaks.toml` |
 | a look option | `[[tweak]]` with `choice = "<group>"` in `appearance/<section>.toml` | the same, plus `preview`; a font, icon theme or pointer also needs its picture in `appearance/previews/` and a line in the `CREDITS.md` there; Arabic in `i18n/ar/appearance.toml` |
 | a desktop task | `tasks/<id>.sh` and `[[task]]` in `tasks/tasks.toml` | `--check`, and `--undo` or `no_undo = "why, and what to do instead"` |

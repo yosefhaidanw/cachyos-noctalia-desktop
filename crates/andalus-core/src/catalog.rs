@@ -1,4 +1,5 @@
-//! The app catalog (`data/catalog/apps.toml` + `apps-extra.toml`): categories, apps and presets.
+//! The app catalog (`data/catalog/apps.toml` + `apps-extra.toml`): categories, apps and presets;
+//! the parts of long sections and the launchers known by name (`launchers.toml`).
 use crate::{data, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
@@ -62,6 +63,9 @@ pub struct App {
     pub name: String,
     pub description: String,
     pub category: String,
+    /// the heading it stands under, in a section that has parts (`launchers.toml`)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub part: String,
     #[serde(default)]
     pub icon: String,
     pub source: Source,
@@ -112,6 +116,73 @@ pub struct App {
     pub extra: bool,
 }
 
+/// A heading within a long section. A section that has parts shows all of its apps under them.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub id: String,
+    pub category: String,
+    pub name: String,
+    /// a line under the part's apps
+    #[serde(default)]
+    pub note: String,
+    /// the program of the Windows guide that says more about the note
+    #[serde(default)]
+    pub see: String,
+}
+
+/// A store or launcher that people look for by its name and that another app of the catalog
+/// brings: choosing it chooses that app. It is not a package, so nothing is recorded under its id.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Launcher {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub part: String,
+    #[serde(default)]
+    pub icon: String,
+    /// the app that brings it
+    pub through: String,
+    /// what to press in that app
+    pub how: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+impl Launcher {
+    /// It as an app without packages, for what draws an app's icon and name.
+    pub fn face(&self) -> App {
+        App {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            description: self.description.clone(),
+            category: String::new(),
+            part: self.part.clone(),
+            icon: self.icon.clone(),
+            source: Source::Meta,
+            packages: Packages::default(),
+            webapp: None,
+            recommended: false,
+            installed_on_reference: false,
+            replaces: vec![],
+            conflicts: vec![],
+            overlaps: vec![],
+            caution: String::new(),
+            requires: vec![],
+            proprietary: true,
+            license: String::new(),
+            verified: true,
+            setup: vec![],
+            notes: String::new(),
+            tags: self.tags.clone(),
+            role: None,
+            desktop: String::new(),
+            extra: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Preset {
@@ -141,6 +212,10 @@ struct File {
     role: Vec<crate::roles::Role>,
     #[serde(default)]
     preinstalled: Vec<crate::roles::Preinstalled>,
+    #[serde(default)]
+    part: Vec<Part>,
+    #[serde(default)]
+    launcher: Vec<Launcher>,
 }
 
 #[derive(Debug, Default)]
@@ -152,6 +227,10 @@ pub struct Catalog {
     pub roles: Vec<crate::roles::Role>,
     /// apps a distribution ships that the catalog does not list (Konsole, Haruna, ...), by role
     pub preinstalled: Vec<crate::roles::Preinstalled>,
+    /// the headings within long sections, in display order
+    pub parts: Vec<Part>,
+    /// launchers of Windows shown by name, brought by an app
+    pub launchers: Vec<Launcher>,
     index: HashMap<String, usize>,
 }
 
@@ -159,7 +238,7 @@ impl Catalog {
     pub fn load() -> Result<Catalog> {
         let dir = data::dir().join("catalog");
         let main: File = data::read_toml(&dir.join("apps.toml"))?;
-        let mut c = Catalog { categories: main.category, apps: main.app, presets: main.preset, roles: main.role, preinstalled: main.preinstalled, index: HashMap::new() };
+        let mut c = Catalog { categories: main.category, apps: main.app, presets: main.preset, roles: main.role, preinstalled: main.preinstalled, parts: main.part, launchers: main.launcher, index: HashMap::new() };
         let roles = dir.join("roles.toml");
         if roles.exists() {
             let r: File = data::read_toml(&roles)?;
@@ -167,6 +246,12 @@ impl Catalog {
             c.preinstalled.extend(r.preinstalled);
         }
         c.roles.sort_by_key(|r| r.order);
+        let launchers = dir.join("launchers.toml");
+        if launchers.exists() {
+            let l: File = data::read_toml(&launchers)?;
+            c.parts.extend(l.part);
+            c.launchers.extend(l.launcher);
+        }
         let extra = dir.join("apps-extra.toml");
         if extra.exists() {
             let x: File = data::read_toml(&extra)?;
@@ -202,7 +287,7 @@ impl Catalog {
 
     pub fn parse(main: &str) -> Result<Catalog> {
         let f: File = data::parse_toml(main, "catalog")?;
-        let mut c = Catalog { categories: f.category, apps: f.app, presets: f.preset, roles: f.role, preinstalled: f.preinstalled, index: HashMap::new() };
+        let mut c = Catalog { categories: f.category, apps: f.app, presets: f.preset, roles: f.role, preinstalled: f.preinstalled, parts: f.part, launchers: f.launcher, index: HashMap::new() };
         c.roles.sort_by_key(|r| r.order);
         c.reindex();
         Ok(c)
@@ -220,6 +305,25 @@ impl Catalog {
     pub fn preset(&self, id: &str) -> Option<&Preset> {
         let id = data::current_id("preset", id);
         self.presets.iter().find(|p| p.id == id)
+    }
+
+    /// The icon that stands in for an app without one of its own: its section's; none for web apps
+    /// and AI apps, of which many have theirs only once installed (their first letters tell them
+    /// apart, one sign for all would not).
+    pub fn stand_in(&self, a: &App) -> &str {
+        if a.webapp.is_some() || a.category == "ai" {
+            return "";
+        }
+        self.categories.iter().find(|c| c.id == a.category).map_or("", |c| c.icon.as_str())
+    }
+
+    /// The headings of a section (none: its apps stand in one list).
+    pub fn parts_of<'a>(&'a self, category: &'a str) -> impl Iterator<Item = &'a Part> {
+        self.parts.iter().filter(move |p| p.category == category)
+    }
+
+    pub fn launcher(&self, id: &str) -> Option<&Launcher> {
+        self.launchers.iter().find(|l| l.id == id)
     }
 
     pub fn role(&self, id: &str) -> Option<&crate::roles::Role> {
@@ -308,6 +412,34 @@ impl Catalog {
                 }
             }
         }
+        let mut parts = BTreeSet::new();
+        for p in &self.parts {
+            if !parts.insert(&p.id) {
+                v.push(format!("duplicate part '{}'", p.id));
+            }
+            if !self.categories.iter().any(|c| c.id == p.category) {
+                v.push(format!("part {}: unknown category '{}'", p.id, p.category));
+            }
+        }
+        // (the page shows such a section by its parts only: an app without one would be missing)
+        for a in &self.apps {
+            let known = self.parts_of(&a.category).any(|p| p.id == a.part);
+            if !known && (!a.part.is_empty() || self.parts_of(&a.category).next().is_some()) {
+                v.push(format!("{}: '{}' is no part of the section '{}'", a.id, a.part, a.category));
+            }
+        }
+        for l in &self.launchers {
+            // (both are found by their id: search leads to one of them)
+            if !ids.insert(&l.id) {
+                v.push(format!("launcher '{}': an app or launcher has that id", l.id));
+            }
+            if !parts.contains(&l.part) {
+                v.push(format!("launcher {}: unknown part '{}'", l.id, l.part));
+            }
+            if self.app(&l.through).is_none() {
+                v.push(format!("launcher {}: comes through the unknown app '{}'", l.id, l.through));
+            }
+        }
         let mut rids = BTreeSet::new();
         for r in &self.roles {
             if !rids.insert(&r.id) {
@@ -359,6 +491,23 @@ mod tests {
         assert_eq!(c.preset_apps("reference").unwrap(), andalus, "the old id still works");
         assert!(c.roles.len() >= 10 && c.roles.iter().any(|r| r.id == "terminal"));
         assert!(c.app("ghostty").and_then(|a| a.role.as_deref()) == Some("terminal"));
+    }
+
+    #[test]
+    fn launchers_come_through_an_app() {
+        let mut c = Catalog::load().expect("catalog loads");
+        for id in ["gog-galaxy", "ea-app", "ubisoft-connect", "battle-net", "rockstar", "amazon-games"] {
+            let l = c.launcher(id).unwrap_or_else(|| panic!("{id} is shown by name"));
+            assert!(c.app(&l.through).is_some_and(|a| a.category == "gaming"));
+            assert!(l.how.contains(c.app(&l.through).unwrap().name.split(' ').next().unwrap()), "{id}: says which app to open");
+        }
+        // every app of a section with parts stands under one of them
+        for p in &c.parts {
+            assert!(c.apps.iter().any(|a| a.part == p.id && a.category == p.category), "{}: empty", p.id);
+        }
+        c.launchers[0].through = "no-such-app".into();
+        c.apps.iter_mut().find(|a| a.id == "steam").unwrap().part.clear();
+        assert_eq!(c.problems().len(), 2, "{:?}", c.problems());
     }
 
     #[test]

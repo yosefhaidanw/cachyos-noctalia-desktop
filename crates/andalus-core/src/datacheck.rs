@@ -30,6 +30,8 @@ pub fn fields(kind: &str) -> &'static [&'static str] {
         "task" => &["name", "no_undo"],
         "preset" | "profile" | "look_section" | "look_choice" | "look_preset" => &["name", "description"],
         "role" | "distro" => &["name"],
+        "part" => &["name", "note"],
+        "launcher" => &["description", "how"],
         _ => &[],
     }
 }
@@ -69,6 +71,14 @@ impl Data {
             put("app", &a.id, "description", &a.description);
             put("app", &a.id, "notes", &a.notes);
             put("app", &a.id, "caution", &a.caution);
+        }
+        for p in &self.cat.parts {
+            put("part", &p.id, "name", &p.name);
+            put("part", &p.id, "note", &p.note);
+        }
+        for l in &self.cat.launchers {
+            put("launcher", &l.id, "description", &l.description);
+            put("launcher", &l.id, "how", &l.how);
         }
         for p in &self.cat.presets {
             put("preset", &p.id, "name", &p.name);
@@ -222,6 +232,7 @@ fn guide(d: &Data) -> Vec<String> {
         Err(e) => return vec![e],
     };
     let mut v: Vec<String> = g.programs.iter().flat_map(|p| p.apps.iter().map(move |a| (p, a))).filter(|(_, a)| d.cat.app(a).is_none()).map(|(p, a)| format!("guide {}: unknown app '{a}'", p.id)).collect();
+    v.extend(d.cat.parts.iter().filter(|p| !p.see.is_empty() && !g.programs.iter().any(|x| x.id == p.see)).map(|p| format!("part {}: the guide has no '{}'", p.id, p.see)));
     let said = g.programs.iter().map(|p| (&p.id, &p.say)).chain(g.places.iter().flat_map(|p| [(&p.id, &p.say), (&p.id, &p.name)])).chain(g.groups.iter().map(|x| (&x.id, &x.name)));
     v.extend(said.filter(|(_, l)| l.en.trim().is_empty() || l.ar.trim().is_empty()).map(|(id, _)| format!("guide {id}: a text is missing in English or Arabic")));
     v
@@ -320,6 +331,12 @@ fn english(d: &Data) -> Vec<String> {
         }
     };
     d.cat.categories.iter().for_each(|x| need("category", &x.id, "name", &x.name));
+    d.cat.parts.iter().for_each(|x| need("part", &x.id, "name", &x.name));
+    for l in &d.cat.launchers {
+        need("launcher", &l.id, "name", &l.name);
+        need("launcher", &l.id, "description", &l.description);
+        need("launcher", &l.id, "how", &l.how);
+    }
     d.cat.roles.iter().for_each(|x| need("role", &x.id, "name", &x.name));
     for a in &d.cat.apps {
         need("app", &a.id, "name", &a.name);

@@ -311,7 +311,7 @@ description = "تطبيق خرائط ذهنية بالسمات والتصدير 
 
 [app.notion-web]
 description = "مساحة عمل Notion في نافذة مستقلة كتطبيق ويب."
-notes = "لا يوجد عميل رسمي لـ Linux؛ يعمل في Brave كتطبيق ويب."
+notes = "هو الموقع يفتحه Brave. ولدى Notion أيضًا تطبيق رسمي لنظام Linux في هذه القائمة."
 
 [app.jellyfin-desktop]
 description = "عميل سطح مكتب لخوادم وسائط Jellyfin مع التشغيل عبر mpv."
@@ -877,6 +877,7 @@ description = "نسخ الصوت إلى نص وترجمته دون اتصال ب
 
 [app.gemini-cli]
 description = "وكيل البرمجة مفتوح المصدر من Google للطرفية."
+notes = "منذ يونيو 2026 لا يعمل إلا بمفتاح API مدفوع أو حساب شركة. لحساب Google الشخصي استخدم Antigravity CLI."
 
 [app.codex]
 description = "وكيل البرمجة مفتوح المصدر من OpenAI للطرفية."
@@ -885,8 +886,8 @@ description = "وكيل البرمجة مفتوح المصدر من OpenAI لل�
 description = "وكيل برمجة مفتوح المصدر للطرفية يعمل مع مزوّدي نماذج كثيرين."
 
 [app.chatgpt-web]
-description = "ChatGPT من OpenAI في نافذة مستقلة كتطبيق ويب."
-notes = "لا يوجد عميل رسمي لـ Linux؛ يعمل في Brave كتطبيق ويب."
+description = "ChatGPT في نافذة مستقلة، دون تنزيل كبير."
+notes = "هو الموقع يفتحه Brave. ولدى OpenAI أيضًا تطبيق لسطح المكتب على Linux، وهو ChatGPT في هذه القائمة."
 
 [app.variety]
 description = "مبدّل خلفيات بمصادر على الإنترنت ومؤثرات واقتباسات."
@@ -920,3 +921,211 @@ description = "خط عربي معاصر بلا زوائد."
 
 [app.font-tajawal]
 description = "خط عربي هندسي خفيف بلا زوائد."
+
+[app.copilot-web]
+description = "مساعد Microsoft الذكي في نافذة مستقلة."
+notes = "‏Copilot الموجود في ويندوز لا يُصنع لنظام Linux، وهذا هو الموقع."
+
+[app.perplexity-web]
+description = "يجيب عن الأسئلة من الإنترنت ويذكر مصادره."
+notes = "هو الموقع في نافذة مستقلة. أما برنامج Perplexity لنظام Linux فلا يوجد إلا في حزمة لم يقيّمها أحد بعد، فلا نعرضه هنا."
+
+[app.grok-web]
+description = "مساعد xAI في نافذة مستقلة."
+
+[app.deepseek-web]
+description = "مساعد DeepSeek في نافذة مستقلة."
+notes = "تعمل نماذجه أيضًا على جهازك عبر LM Studio أو Jan أو Ollama، وعندها لا يخرج منه شيء مما تكتبه."
+
+[app.mistral-web]
+description = "المساعد الأوروبي الذي كان اسمه Le Chat."
+notes = "هو الموقع في نافذة مستقلة."
+
+[app.notebooklm-web]
+description = "اسأل عن مستنداتك ومحاضراتك أنت."
+notes = "هو موقع Google في نافذة مستقلة. ما تضيفه يُرفع إلى Google."
+
+[app.lumo]
+description = "مساعد Proton الخاص: تُحفظ المحادثات مشفّرة."
+notes = "تفك حزمة AUR مثبّت Proton نفسه."
+
+[app.cherry-studio]
+description = "نافذة واحدة لخدمات ذكاء اصطناعي كثيرة ونماذج محلية."
+notes = "لمن لديه مفتاح API من إحدى الخدمات أو يستخدم Ollama."
+
+[app.antigravity]
+description = "تطبيق Google تبني فيه وكلاء الذكاء الاصطناعي البرامج معك."
+
+[app.antigravity-cli]
+description = "وكيل البرمجة من Google للطرفية، وهو خليفة Gemini CLI."
+
+[app.github-copilot-cli]
+description = "وكيل البرمجة من GitHub للطرفية."
+notes = "يلزمه حساب GitHub فيه Copilot. أما في Visual Studio Code فإن Copilot إضافة."
+
+[app.handy]
+description = "اضغط زرًّا وتكلّم، فيُكتب النص حيث أنت."
+notes = "يعمل دون إنترنت بعد تنزيل نموذج. وقد تلزم أداة أخرى على Plasma للكتابة داخل النوافذ الأخرى، ويمكن لصق النص دائمًا."
+
+[app.hytale]
+description = "مشغّل لعبة Hytale، وهي مصنوعة لنظام Linux أيضًا."
+notes = "يلزم أن تكون قد اشتريت اللعبة."
+
+[app.minecraft-bedrock]
+description = "يشغّل نسخة Bedrock، وهي نسخة الهواتف وأجهزة الألعاب."
+notes = "ليس من صنع Mojang. يشغّل نسخة Android، فيلزم أن تملك Minecraft في متجر Google Play وأن تسجّل الدخول فيه. وقد يوقفه تحديث للعبة بعض الوقت."
+
+[app.geforce-now-web]
+description = "يشغّل ألعابك من خوادم NVIDIA على أي جهاز."
+notes = "هو الموقع في نافذة مستقلة، بدقة تصل إلى 1440p. يجب أن تكون الخدمة متاحة في بلدك. ولدى NVIDIA تطبيق لنظام Linux أيضًا لا توزّعه إلا من موقعها."
+
+[app.xbox-cloud-web]
+description = "يشغّل ألعاب Game Pass من السحابة."
+notes = "هو الموقع في نافذة مستقلة. يلزمه اشتراك Game Pass وبلد تتوفر فيه الخدمة. أما تطبيق Xbox الخاص بويندوز فلا يعمل على Linux."
+
+[app.steam-link]
+description = "العب هنا ما يعمل على جهاز آخر فيه Steam."
+
+[app.cartridges]
+description = "كل ألعابك على رفّ واحد: Steam وHeroic وLutris وBottles وitch."
+
+[app.r2modman]
+description = "يثبّت تعديلات الألعاب من Thunderstore ويحدّثها."
+
+[app.opera-gx]
+description = "متصفح Opera للاعبين، مع حدود للذاكرة والشبكة."
+
+[app.beeper]
+description = "WhatsApp وTelegram وInstagram وSignal وغيرها في صندوق واحد."
+notes = "البرنامج من صنع Beeper. تسجّل الدخول إلى تطبيقات محادثاتك من خلاله، فاقرأ أولًا كيف يحفظ رسائلك."
+
+[app.google-meet-web]
+description = "مكالمات الفيديو من Google في نافذة مستقلة."
+
+[app.gmail-web]
+description = "بريد Google في نافذة مستقلة."
+notes = "يقرأ Thunderbird بريد Gmail أيضًا مع صناديق البريد الأخرى."
+
+[app.outlook-web]
+description = "بريد Outlook وHotmail مع التقويم."
+notes = "لا يوجد برنامج Outlook لنظام Linux، وهذا هو الموقع للحسابات الشخصية."
+
+[app.freeoffice]
+description = "حزمة SoftMaker المكتبية المجانية، تحافظ على شكل ملفات Word وExcel وPowerPoint."
+notes = "يطلب أول مرة مفتاحًا مجانيًا يصل بالبريد."
+
+[app.todoist]
+description = "مهام وقوائم ترافقك إلى الهاتف."
+
+[app.ticktick]
+description = "المهام والتقويم والعادات في تطبيق واحد."
+
+[app.sticky-notes]
+description = "ملاحظات ملوّنة على سطح المكتب كما في ويندوز."
+
+[app.gnome-calendar]
+description = "تقويم بسيط بعرض الشهر والأسبوع."
+notes = "تُضاف تقاويم Google وغيرها من إعدادات GNOME، فهو على Plasma أنسب للتقاويم المحفوظة على الجهاز."
+
+[app.gnome-clocks]
+description = "منبّهات ومؤقّت وساعة إيقاف والوقت في المدن الأخرى."
+
+[app.snapshot]
+description = "يلتقط الصور والفيديو بكاميرا الويب."
+
+[app.youtube-music-web]
+description = "خدمة الموسيقى من Google في نافذة مستقلة."
+
+[app.apple-music-web]
+description = "خدمة الموسيقى من Apple في نافذة مستقلة."
+notes = "فعّل Widevine حين يطلبه Brave، وإلا فلن تسمع إلا مقاطع قصيرة."
+
+[app.anghami-web]
+description = "موسيقى عربية وعالمية في نافذة مستقلة."
+notes = "ليس لدى أنغامي تطبيق لنظام Linux، وهذا مشغّلها على الويب."
+
+[app.video-downloader]
+description = "الصق العنوان واحفظ الفيديو أو صوته فقط."
+
+[app.blanket]
+description = "أصوات المطر والريح والمقهى للعمل أو النوم."
+
+[app.jellyfin-server]
+description = "أفلامك وموسيقاك من هذا الجهاز على التلفاز والهاتف."
+notes = "يعمل في الخلفية. افتح http://localhost:8096 في المتصفح لإعداده."
+
+[app.makemkv]
+description = "ينسخ أقراص DVD وBlu-ray إلى ملفات فيديو."
+notes = "أقراص DVD مجانية، أما Blu-ray فيلزمها مفتاح يقدّمه الصانع."
+
+[app.k3b]
+description = "يحرق أقراص CD وDVD وBlu-ray."
+
+[app.eyedropper]
+description = "يلتقط لونًا من أي مكان على الشاشة."
+
+[app.switcheroo]
+description = "يحوّل الصور إلى صيغة وحجم آخرين."
+
+[app.google-earth]
+description = "الكرة الأرضية بصور الأقمار ومبانٍ ثلاثية الأبعاد."
+
+[app.khushu]
+description = "مواقيت الصلاة مع الأذان والأذكار والقبلة والتاريخ الهجري."
+
+[app.duolingo-web]
+description = "تعلّم لغة في دروس قصيرة."
+
+[app.jasp]
+description = "إحصاء بالفأرة لمن يعرف SPSS."
+
+[app.logisim]
+description = "ارسم الدارات الرقمية وشاهدها تعمل."
+
+[app.devin-desktop]
+description = "محرّر الشيفرة بالذكاء الاصطناعي الذي كان اسمه Windsurf."
+
+[app.dotnet-sdk]
+description = "ابنِ برامج C#‎ وF#‎ بأدوات Microsoft."
+
+[app.android-tools]
+description = "تواصل مع هاتف Android من الطرفية."
+notes = "يمكن للأداة fastboot أن تمحو الهاتف، فلا تستخدمها إلا مع دليل لطرازك."
+
+[app.codeblocks]
+description = "محرّر بسيط للغتي C وC++‎، معروف في المدارس والجامعات."
+notes = "اختر مترجم GCC حين يسأل أول مرة."
+
+[app.eclipse]
+description = "بيئة التطوير المعروفة للغة Java."
+
+[app.mongodb-compass]
+description = "اعرض بيانات قاعدة MongoDB وعدّلها."
+
+[app.gdevelop]
+description = "اصنع ألعابًا ثنائية وثلاثية الأبعاد دون كتابة شيفرة."
+
+[app.testdisk]
+description = "يستعيد الملفات المحذوفة والأقسام المفقودة."
+notes = "يعمل في الطرفية. احفظ ما يجده على قرص آخر، لا على القرص الذي حُذف منه."
+
+[app.hplip]
+description = "الطباعة والمسح الضوئي بأجهزة HP."
+notes = "تعمل طابعات HP الحديثة كثيرًا من دونه. وتحتاج بعض الطرازات إلى إضافة أخرى من HP."
+
+[app.streamcontroller]
+description = "يضبط أزرار جهاز Elgato Stream Deck."
+
+[app.qtscrcpy]
+description = "شاشة هاتفك Android على الحاسوب، بنافذة لكل الخيارات."
+notes = "فعّل تصحيح USB على الهاتف أولًا."
+
+[app.crossover]
+description = "يشغّل برامج ويندوز، بدعم من صانعي Wine."
+notes = "مدفوع بعد 14 يومًا. ابحث عن برنامجك في قائمته قبل الشراء."
+
+[app.windscribe]
+description = "شبكة VPN بحصة شهرية مجانية."
+
+[app.proton-authenticator]
+description = "رموز الدخول بخطوتين، محفوظة بتشفير ومتزامنة."

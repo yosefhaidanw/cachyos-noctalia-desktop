@@ -131,3 +131,87 @@ name = "مدير أنوية CachyOS"
 
 [app.scx-manager]
 name = "مدير sched-ext"
+
+[app.gemini-web]
+name = "Gemini (تطبيق ويب)"
+
+[app.copilot-web]
+name = "Microsoft Copilot (تطبيق ويب)"
+
+[app.perplexity-web]
+name = "Perplexity (تطبيق ويب)"
+
+[app.grok-web]
+name = "Grok (تطبيق ويب)"
+
+[app.deepseek-web]
+name = "DeepSeek (تطبيق ويب)"
+
+[app.mistral-web]
+name = "Mistral Vibe (تطبيق ويب)"
+
+[app.notebooklm-web]
+name = "NotebookLM (تطبيق ويب)"
+
+[app.geforce-now-web]
+name = "GeForce NOW (تطبيق ويب)"
+
+[app.xbox-cloud-web]
+name = "Xbox Cloud Gaming (تطبيق ويب)"
+
+[app.google-meet-web]
+name = "Google Meet (تطبيق ويب)"
+
+[app.gmail-web]
+name = "Gmail (تطبيق ويب)"
+
+[app.outlook-web]
+name = "Outlook (تطبيق ويب)"
+
+[app.google-drive-web]
+name = "Google Drive & Docs (تطبيق ويب)"
+
+[app.youtube-web]
+name = "YouTube (تطبيق ويب)"
+
+[app.youtube-music-web]
+name = "YouTube Music (تطبيق ويب)"
+
+[app.netflix-web]
+name = "Netflix (تطبيق ويب)"
+
+[app.apple-music-web]
+name = "Apple Music (تطبيق ويب)"
+
+[app.anghami-web]
+name = "Anghami (تطبيق ويب)"
+
+[app.capcut-web]
+name = "CapCut (تطبيق ويب)"
+
+[app.canva-web]
+name = "Canva (تطبيق ويب)"
+
+[app.google-translate-web]
+name = "Google Translate (تطبيق ويب)"
+
+[app.duolingo-web]
+name = "Duolingo (تطبيق ويب)"
+
+[app.gnome-calendar]
+name = "التقويم"
+
+[app.gnome-clocks]
+name = "الساعات"
+
+[app.snapshot]
+name = "الكاميرا"
+
+[app.sticky-notes]
+name = "الملاحظات اللاصقة"
+
+[app.hplip]
+name = "تعريفات طابعات HP ‏(HPLIP)"
+
+[app.android-tools]
+name = "أدوات Android ‏(adb وfastboot)"
