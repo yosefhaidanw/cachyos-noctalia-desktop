@@ -177,13 +177,15 @@ pub fn main() -> Option<Screen> {
     main_of(&list()).cloned()
 }
 
+type Changed = std::rc::Rc<dyn Fn(Vec<Screen>, Vec<Screen>)>;
+
 /// Follow the screens (GTK thread, once): `changed(before, now)` runs after they really changed
 /// and have been quiet for a moment (a dock brings its screens one after another).
 pub fn watch(changed: impl Fn(Vec<Screen>, Vec<Screen>) + 'static) {
     thread_local! {
         static PENDING: RefCell<Option<glib::SourceId>> = const { RefCell::new(None) };
         static LAST: RefCell<Vec<Screen>> = const { RefCell::new(Vec::new()) };
-        static CB: RefCell<Option<std::rc::Rc<dyn Fn(Vec<Screen>, Vec<Screen>)>>> = const { RefCell::new(None) };
+        static CB: RefCell<Option<Changed>> = const { RefCell::new(None) };
     }
     fn soon() {
         if let Some(id) = PENDING.with(|p| p.borrow_mut().take()) {
@@ -306,11 +308,8 @@ mod output_order {
                 }
                 (SYNC, 0) if !bound => return None, // not KDE
                 (ORDER, 0) => order.push(read_string(&body, 0)?.0),
-                (ORDER, 1) => {
-                    if !told(std::mem::take(&mut order)) {
-                        return Some(());
-                    }
-                }
+                // (asked in the guard: told every time, and over when nobody listens any more)
+                (ORDER, 1) if !told(std::mem::take(&mut order)) => return Some(()),
                 _ => {}
             }
         }

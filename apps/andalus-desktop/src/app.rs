@@ -169,6 +169,8 @@ struct Ui {
     /// the change the growing card is about to make, and the other screens' pictures for it
     pending: RefCell<Option<Change>>,
     others: RefCell<transition::Others>,
+    /// counts the grow-applies (for their time limit)
+    grow_gen: std::cell::Cell<u32>,
     /// the newest request for composed cards (see `fill_cards`)
     cards_gen: std::cell::Cell<u32>,
     /// the settings popover's scroller (its height follows the picker's screen)
@@ -598,6 +600,7 @@ impl Ui {
             on: RefCell::new(None),
             pending: RefCell::new(None),
             others: RefCell::default(),
+            grow_gen: std::cell::Cell::new(0),
             cards_gen: std::cell::Cell::new(0),
             settings_scroll,
         });
@@ -647,9 +650,13 @@ impl Ui {
             let Some(s) = win.surface() else { return };
             let w = w.clone();
             s.connect_enter_monitor(move |_, m| {
-                if let Some(u) = w.upgrade() {
-                    u.entered(m.connector().map(|c| c.to_string()));
-                }
+                // (afterwards: it may hide the picker, which destroys the surface that tells us)
+                let (w, c) = (w.clone(), m.connector().map(|c| c.to_string()));
+                glib::idle_add_local_once(move || {
+                    if let Some(u) = w.upgrade().filter(|u| u.window.is_visible()) {
+                        u.entered(c);
+                    }
+                });
             });
         });
         let w = Rc::downgrade(ui);
@@ -955,6 +962,13 @@ impl Ui {
     /// The picker appeared on a screen.
     fn entered(&self, connector: Option<String>) {
         if connector.is_none() || self.on.replace(connector.clone()) == connector {
+            return;
+        }
+        if self.growing.get() {
+            // its screen was unplugged and the compositor moved it to another one while the card
+            // was growing (KWin does, instead of closing it): the size, the picture and the plan
+            // are those of the old screen
+            self.grow_abort();
             return;
         }
         if let Some(h) = self.here() {
@@ -1405,6 +1419,15 @@ impl Ui {
         self.grow.set(0);
         self.pending.replace(Some(change.clone()));
         self.others.take();
+        // (keys do nothing while it grows: it must never last)
+        let gen = self.grow_gen.get().wrapping_add(1);
+        self.grow_gen.set(gen);
+        let me = self.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_secs(8), move || {
+            if me.grow_gen.get() == gen && me.growing.get() {
+                me.grow_abort();
+            }
+        });
         if change.walls.len() > 1 {
             // the other screens' pictures are decoded meanwhile; one that takes far too long is
             // not waited for (its screen then changes without a fade)
@@ -1436,11 +1459,7 @@ impl Ui {
             self.load_full(path, move |ok| {
                 if !ok {
                     // undecodable: plain change
-                    let left = me.pending.borrow_mut().take();
-                    me.hide();
-                    if let (Some(c), Some(app)) = (left, me.window.application()) {
-                        transition::play(&app, c, None, || {});
-                    }
+                    me.grow_abort();
                     return;
                 }
                 if let Some((_, t, _)) = me.full.borrow().as_ref() {
@@ -1450,6 +1469,15 @@ impl Ui {
             });
         }
         true
+    }
+
+    /// The growing card cannot go on: away with the picker, the wallpaper changes all the same.
+    fn grow_abort(&self) {
+        let Some(c) = self.pending.borrow_mut().take() else { return }; // handed over already
+        self.hide();
+        if let Some(app) = self.window.application() {
+            transition::play(&app, c, None, || {});
+        }
     }
 
     fn grow_step(self: &Rc<Self>, path: &std::path::Path, bit: u8) {

@@ -353,6 +353,30 @@ thread_local!(static RUNNING: RefCell<Option<Rc<Run>>> = const { RefCell::new(No
 // bumped by every new transition: a cancelled one's watchdog must not set its (older) wallpaper
 thread_local!(static GEN: Cell<u64> = const { Cell::new(0) });
 
+// asked for but not made yet (its pictures are being decoded, or its animation still runs)
+thread_local!(static WAITING: RefCell<Option<(u64, Change)>> = const { RefCell::new(None) });
+
+/// `change` starts now. One still waiting is replaced by it; returned when it was also for another
+/// screen, which must get its picture all the same (at once, without an animation).
+fn next_change(change: &Change) -> (u64, Option<Change>) {
+    let gen = GEN.with(|g| {
+        g.set(g.get() + 1); // an animation still running must not switch after this
+        g.get()
+    });
+    let old = WAITING.with(|w| w.borrow_mut().replace((gen, change.clone())));
+    (gen, old.map(|o| o.1).filter(|o| o.left_by(change)))
+}
+
+/// The change `gen` is being made: nobody has to look after it any more.
+fn made(gen: u64) {
+    WAITING.with(|w| {
+        let mut w = w.borrow_mut();
+        if w.as_ref().is_some_and(|x| x.0 == gen) {
+            w.take();
+        }
+    });
+}
+
 /// A new change while one is still animating: drop its surfaces (its wallpaper was set, or the
 /// new one replaces it).
 fn cancel_running() {
@@ -447,14 +471,14 @@ fn decode_all(want: &[(PathBuf, Option<PathBuf>, (u32, u32))]) -> Option<(Vec<(O
 pub fn play(app: &gtk::Application, change: Change, lead: Option<String>, done: impl FnOnce() + 'static) {
     let app = app.clone();
     let hold = app.hold();
-    let gen = GEN.with(|g| {
-        g.set(g.get() + 1); // an animation still running must not switch after this
-        g.get()
-    });
+    let (gen, left) = next_change(&change);
     glib::spawn_future_local(async move {
         // everything that reads files, asks the locker or decodes happens on a worker
         let c = change.clone();
         let ready = gio::spawn_blocking(move || {
+            if let Some(l) = left {
+                l.set();
+            }
             let st = settings::load();
             settings::touch("wall");
             let kind = pick_kind(&st.transition);
@@ -494,6 +518,7 @@ pub fn play(app: &gtk::Application, change: Change, lead: Option<String>, done: 
         }
         let Ok(Some((on, how, parts, pixels, dec_ms, kind, ms))) = ready else {
             cancel_running();
+            made(gen);
             let _ = gio::spawn_blocking(move || change.set()).await;
             done();
             drop(hold);
@@ -540,8 +565,13 @@ pub fn others(change: &Change, connector: &str, have: (u32, u32)) -> Others {
 /// wallpaper under it and fade it out when Plasma is done. The `others` fade over meanwhile.
 pub fn cover(app: &gtk::Application, change: Change, connector: String, tex: gdk::Texture, dec_ms: f64, others: Others, ready: impl FnOnce() + 'static) {
     let hold = app.hold();
-    GEN.with(|g| g.set(g.get() + 1));
-    std::thread::spawn(|| settings::touch("wall"));
+    let (_, left) = next_change(&change);
+    std::thread::spawn(move || {
+        if let Some(l) = left {
+            l.set();
+        }
+        settings::touch("wall")
+    });
     for (s, p) in &change.walls {
         eprintln!("andalus-desktop: wallpaper -> {} on {} (grow from card)", p.display(), s.connector);
     }
@@ -590,6 +620,7 @@ impl Run {
             return; // done, or superseded by a newer change
         }
         self.switched.set(true);
+        made(self.gen);
         let c = self.change.clone();
         std::thread::spawn(move || c.set());
     }
@@ -724,7 +755,7 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
     }
     // if the compositor stops sending frames (a surface fully covered by windows), the wallpaper
     // still changes on time and the surfaces go
-    let after = |ms: f64, f: Box<dyn Fn(&Rc<Run>)>| {
+    let after = |ms: f64, f: fn(&Rc<Run>)| {
         let r = Rc::downgrade(&run);
         glib::timeout_add_local_once(Duration::from_millis(ms as u64), move || {
             if let Some(r) = r.upgrade() {
@@ -733,15 +764,15 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
         });
     };
     if hand_over {
-        after(500.0, Box::new(|r| {
+        after(500.0, |r| {
             for w in r.wins.borrow().iter().take(1) {
                 w.set_opacity(1.0);
             }
             r.tell_ready();
-        }));
+        });
     }
-    after(t_switch + 800.0, Box::new(|r| r.switch()));
-    after(times.t_out + OUT_MS + 1500.0, Box::new(|r| r.finish()));
+    after(t_switch + 800.0, |r| r.switch());
+    after(times.t_out + OUT_MS + 1500.0, |r| r.finish());
 }
 
 #[derive(Clone, Copy)]

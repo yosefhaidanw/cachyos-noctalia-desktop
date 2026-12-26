@@ -55,6 +55,7 @@ wallpapers, right click: layouts) instead of Noctalia's own picker. Pressing the
 | **g** | slanted strip ⇄ slanted grid |
 | **f** / right-click | favourite on/off |
 | **r** | jump to a random card |
+| **m** | with two screens or more: the next screen (all → 1 → 2 → …) |
 | **s** | settings: transition effect and speed, automatic changes |
 | **/** | search (file name, folder) |
 | Esc, q, click on the dark background | close |
@@ -107,6 +108,8 @@ The toolbar fits the screen's width (logical pixels, from 1280x720 up):
 - Below 1500: also the 8 swatches move into one colour button (it shows the active colour, or all of
   them), and the hints for Tab, G, R and / are left out of the hint row (the keys still work).
 
+With two screens or more a second, small bar shows the screens (see [Several screens](#several-screens)).
+
 With no wallpapers yet, the backdrop still shows the desktop's wallpaper: Noctalia's, the last one
 set here, Plasma's `Image=`, or the default of the Plasma global theme (`Next` on Breeze); only
 when there is none at all a calm grey gradient.
@@ -153,6 +156,9 @@ andalus-desktop layout next|prev|set <id>|list|current
 andalus-desktop bar list|current|next|prev|show [id]
 andalus-desktop bar set <id> [--dry-run]   switch the taskbar (--dry-run prints the config)
 andalus-desktop wall set <path> | random [--filtered] | current   (with the transition)
+andalus-desktop bar tune key=value … [--dry-run]   the taskbar settings (below), checked, saved and applied
+andalus-desktop screens                   the screens, and what each of them shows
+    … --screen <name|number|main|all>     with layout, bar and wall: one screen only (default: all)
 andalus-desktop index                     build thumbnails + colour index now
 andalus-desktop shortcuts [check|repair|claim]   the three global shortcuts: state, rebuild a
                                          broken one, take a key another action holds
@@ -170,6 +176,48 @@ andalus-desktop render-ui <wallpapers|layouts|bars> <W>x<H> <out.png>
                                          `kwin_wayland --virtual --width W --height H`, never over
                                          the desktop)
 ```
+
+## Several screens
+
+With one screen nothing here is seen and nothing works differently.
+
+**In the picker** a small bar under the toolbar holds **All screens** and a map: each screen as a
+numbered rectangle, in its real place, size and rotation (also in Arabic: left is left). What is
+applied next, on any of the three tabs, goes to the selected one; the cards, the picture behind
+them and "in use" follow it. `m` goes through them. One screen can also have **No taskbar**.
+
+The picker starts on **All screens**. Where the screens already differ in what the open tab
+chooses, it starts on the screen it is on instead: a quick Enter there would otherwise replace what
+was chosen for the others.
+
+**Which screen is which** (`src/screens.rs`). A screen is known by maker, model and serial number
+(as far as it tells them), so its choices follow it to another port; two equal ones are told apart
+by the connector. The main screen is KDE's (the compositor's `kde_output_order_v1`), else the
+first. Screens are followed by events (GDK's monitor list, size and scale), never by polling; 0.6 s
+after the last one, what changed is put right quietly: widgets and taskbar on a new screen,
+positions after a new size, rotation or scale, the wallpaper and choices of a screen that is back.
+Nothing is written when nothing changed, and nothing is decided while no screen is on (suspend).
+
+**Kept in** `~/.config/andalus-desktop/screens.json`, only once a screen has something of its own.
+Choosing for "All screens" clears the separate choices of that kind; with one screen connected (a
+laptop away from its dock) those of the absent ones stay.
+
+**Wallpapers.** Noctalia sets one per connector, but hands each change to Plasma for *every* screen
+(`plasma-apply-wallpaperimage` knows no screens), so the others would lose theirs on the Plasma
+desktop. Andalus Studio writes the right picture back to each through Plasma's own scripting, a few
+milliseconds later. Without Noctalia it uses that scripting alone.
+
+**Layouts.** Each screen has its own copies of the widgets, placed for its size. On an upright screen
+the layout is drawn whole in a 16:9 band across the middle.
+
+**Taskbars.** `[bar.<name>.monitor."<connector>"]` switches a style on or off per screen and holds
+that screen's own settings (`bar tune … --screen`).
+
+**Transitions.** Every screen that changes has its own surface, at its own size and refresh rate,
+on one time line; a picture is decoded once and equal screens share it. Above 9 million pixels in
+total (more than two 1440p screens or one 4K) only the screen in use gets the effect and the others
+a plain fade, which costs the graphics card one picture instead of two and a mask. While the picker
+is open the music visual stands still on all screens.
 
 ## The layouts
 
@@ -290,6 +338,7 @@ The app's own data:
 | `~/.local/state/andalus-desktop/ui.json` | last view, filter, folder, wallpaper |
 | `~/.local/state/desktop-layouts/current` | current layout id |
 | `~/.config/andalus-desktop/settings.json` | transition and automatic-change settings |
+| `~/.config/andalus-desktop/screens.json` | choices of single screens (only when there are some) |
 | `~/.local/state/andalus-desktop/auto.json` | time of the last wallpaper / layout change (the timer counts from it) |
 | `~/.cache/andalus-desktop/layout-cards/` | layout cards for the current wallpaper |
 
@@ -303,7 +352,7 @@ Environment overrides:
 - `DESKTOP_LAYOUTS` sets the layouts file.
 - `ANDALUS_STUDIO_DATA` replaces `/usr/share/andalus-studio` (the package's defaults).
 - `ANDALUS_TRACE=1` (on the resident instance) logs every transition's frame times and stutters
-  (`trace: … median 5.56 ms, hitches in@73:16.9`); `ANDALUS_DEMO=grow|peek` runs the card-grow
+  (`trace: DP-1: … median 5.56 ms, late anim@73:16.9`); `ANDALUS_DEMO=grow|peek` runs the card-grow
   or the peek 1.5 s after the picker opens. Both are for testing and screenshots.
 
 ## How it works
@@ -446,8 +495,8 @@ Robustness:
   over it atomically. If validation fails, nothing changes.
 - Coordinates in `layouts.toml` are centres (`cx`, `cy`) and boxes (`w`, `h`) on a 2560x1440
   canvas, scaled to `width`/`height` at the top of the file. `output = "auto"` and
-  `width`/`height = 0` (the defaults) take the first monitor's connector and logical size from
-  GTK, so the same file works on any machine; set a connector (e.g. `"DP-3"`) for another monitor.
+  `width`/`height = 0` (the defaults) take every screen with its own connector and logical size, so
+  the same file works on any machine; set a connector (e.g. `"DP-3"`) to keep to that one.
 - Widget ids are reused across layouts (`time`, `date`, `media`), so Noctalia keeps widget
   instances where it can.
 
@@ -610,6 +659,21 @@ supports (its `bar` schema):
 | Background: solid / 85 / 70 / 50 % | `background_opacity` (Islands keeps its invisible bar) |
 | Screens: every screen / the main screen only | `[bar.<name>.monitor."<connector>"] enabled = false` |
 | Side Rail edge: left (default) / right (only the Side Rail style; a Position choice wins) | `position` of `[bar.rail]` |
+
+The same settings from the command line:
+
+```text
+andalus-desktop bar tune position=left size=large [--screen <name|number|main|all>] [--dry-run]
+```
+
+Keys and values are those of `taskbar` in `settings.json`, with `style` for "as the taskbar style
+does" (`bar tune` alone lists them): `position`, `visibility`, `size`, `shape`, `space`, `opacity`,
+`delay_ms`, `reserve_while_shown`, `show_on_workspace_switch`, `above_fullscreen`, `screens`,
+`rail_side`. An unknown key or value ends with an error and changes nothing. Only the keys named are
+written, under a lock, into the file as it is at that moment, and the settings page of the running
+app follows the file; it writes the same way, so neither undoes the other. With `--screen` the
+values are kept for that screen (`screens.json`) over the shared ones; setting a key for all
+screens again clears it there.
 
 **Islands' tray drawer** (fixed after 0.7.3). Noctalia's tray drawer is by default *attached*: a
 panel that grows out of the bar's edge, in the bar's colour, with flared corners where it meets the

@@ -630,6 +630,7 @@ fn validate(path: &Path) -> Result<(), String> {
 
 /// Apply a style to every screen, or to one of several.
 pub fn apply(id: &str, pinned: bool, scope: &Scope) -> Result<(), String> {
+    let _held = crate::settings::hold().ok();
     let p = find(id).ok_or_else(|| format!("unknown taskbar '{id}' (see: andalus-desktop bar list)"))?;
     let l = screens::list();
     let cur = current();
@@ -715,6 +716,7 @@ fn own_keys(doc: &toml::Table, c: &str) -> Vec<(String, toml::Table)> {
 /// The screens changed: the taskbars where they belong. Only for a setup of ours that names
 /// screens at all; nothing is written when nothing changed.
 pub fn sync() -> Result<(), String> {
+    let _held = crate::settings::hold().ok();
     let (st, l) = (screens::load(), screens::list());
     let t = crate::settings::load().taskbar;
     let text = fs::read_to_string(config_file()).unwrap_or_default();
@@ -738,13 +740,15 @@ pub fn sync() -> Result<(), String> {
 
 /// The taskbar settings changed: apply them to the taskbar in use (a no-op without one of ours).
 pub fn reapply_async() {
-    let (st, cur) = (screens::load(), current());
-    if find(&cur).is_some_and(|p| p.id != NONE.id || st.bar != Default::default()) {
-        run_async(move || {
-            let l = screens::list();
-            write(&st, &l, main_preset(&st, &l, &cur), false, &crate::settings::load().taskbar)
-        });
-    }
+    run_async(|| {
+        let _held = crate::settings::hold().ok();
+        let (st, cur) = (screens::load(), current());
+        if !find(&cur).is_some_and(|p| p.id != NONE.id || st.bar != Default::default()) {
+            return Ok(());
+        }
+        let l = screens::list();
+        write(&st, &l, main_preset(&st, &l, &cur), false, &crate::settings::load().taskbar)
+    });
 }
 
 /// Apply on a worker thread (validation + reload take ~0.5 s); errors become a notification.
@@ -775,7 +779,11 @@ fn tune_cli(args: &[String], scope: &Scope) -> Result<(), String> {
     }
     let l = screens::list();
     let set = |t: &mut crate::settings::Taskbar| pairs.iter().try_for_each(|(k, v)| t.set(k, v));
-    let mut t = crate::settings::load().taskbar;
+    // held until the end: two commands at once would each write a taskbar without the other's
+    let _held = crate::settings::hold().map_err(|e| format!("settings.json: {e}"))?;
+    let mut all = crate::settings::load();
+    let before = all.clone();
+    let mut t = all.taskbar.clone();
     if *scope == Scope::All {
         set(&mut t)?;
     } else {
@@ -804,9 +812,10 @@ fn tune_cli(args: &[String], scope: &Scope) -> Result<(), String> {
         return Ok(());
     }
     if *scope == Scope::All {
-        let mut r = Ok(());
-        crate::settings::edit(|s| r = set(&mut s.taskbar)).map_err(|e| format!("settings.json: {e}"))?;
-        r?;
+        all.taskbar = t;
+        if all != before {
+            crate::settings::save(&all).map_err(|e| format!("settings.json: {e}"))?;
+        }
     }
     screens::update(note);
     Ok(())

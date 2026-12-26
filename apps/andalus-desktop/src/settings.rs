@@ -176,21 +176,31 @@ pub fn load() -> Settings {
     fs::read(paths::settings_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-fn save(s: &Settings) -> std::io::Result<()> {
+pub fn save(s: &Settings) -> std::io::Result<()> {
     // (never half a file: the resident instance, the command line and Andalus Center all read it)
     let tmp = paths::settings_file().with_extension(format!("tmp{}", std::process::id()));
     fs::write(&tmp, serde_json::to_vec_pretty(s)?)?;
     fs::rename(&tmp, paths::settings_file())
 }
 
-/// Change the settings: the file as it is now, under a lock, with only what `f` changes. So the
-/// resident instance and the command line never write an old copy over each other's changes.
-pub fn edit(f: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
+/// The settings stay as they are while this is held: whoever reads them, writes something made
+/// from them (the taskbar) and saves them does it without another process in between. Not twice in
+/// one thread.
+pub struct Held(#[allow(dead_code)] fs::File, #[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+pub fn hold() -> std::io::Result<Held> {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     fs::create_dir_all(paths::config_dir())?;
     let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(paths::config_dir().join(".settings.lock"))?;
     lock.lock()?;
+    Ok(Held(lock, one))
+}
+
+/// Change the settings (`save` alone only under `hold`): the file as it is now, under a lock, with only what `f` changes. So the
+/// resident instance and the command line never write an old copy over each other's changes.
+pub fn edit(f: impl FnOnce(&mut Settings)) -> std::io::Result<()> {
+    let _held = hold()?;
     let old = load();
     let mut s = old.clone();
     f(&mut s);

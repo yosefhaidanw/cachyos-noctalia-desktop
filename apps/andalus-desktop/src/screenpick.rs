@@ -23,6 +23,9 @@ pub const CSS: &str = r#"
 "#;
 
 const MAP_H: f64 = 34.0;
+/// with upright or stacked screens the map may be higher, so that the others stay readable
+const MAP_H_MAX: f64 = 58.0;
+const READABLE: f64 = 24.0;
 const MAP_W: f64 = 230.0;
 const GAP: f64 = 3.0;
 /// smallest side of a screen on the map (still clickable)
@@ -34,11 +37,13 @@ fn arrange(l: &[Screen]) -> Vec<(f64, f64, f64, f64)> {
     let max = |f: fn(&Screen) -> i32| l.iter().map(f).max().unwrap_or(1) as f64;
     let (x0, y0) = (min(|s| s.x), min(|s| s.y));
     let (w, h) = ((max(|s| s.x + s.w) - x0).max(1.0), (max(|s| s.y + s.h) - y0).max(1.0));
-    let k = (MAP_H / h).min(MAP_W / w);
+    let lowest = l.iter().map(|s| s.h).min().unwrap_or(1).max(1) as f64;
+    let map_h = (READABLE / lowest * h).clamp(MAP_H, MAP_H_MAX);
+    let k = (map_h / h).min(MAP_W / w);
     l.iter()
         .map(|s| {
             let side = |v: i32| (v as f64 * k - GAP).max(MIN).round();
-            (((s.x as f64 - x0) * k).round(), ((s.y as f64 - y0) * k + (MAP_H - h * k) / 2.0).round(), side(s.w), side(s.h))
+            (((s.x as f64 - x0) * k).round(), ((s.y as f64 - y0) * k + (MAP_H - h * k).max(0.0) / 2.0).round(), side(s.w), side(s.h))
         })
         .collect()
 }
@@ -80,7 +85,7 @@ impl ScreenPick {
         name.set_ellipsize(gtk::pango::EllipsizeMode::End);
         name.set_width_chars(16);
         name.set_max_width_chars(16);
-        name.set_xalign(0.0);
+        name.set_xalign(if crate::i18n::is_arabic() { 1.0 } else { 0.0 }); // next to the map
         root.append(&name);
         let p = Rc::new(ScreenPick {
             root,
@@ -221,7 +226,7 @@ mod tests {
         for l in cases {
             let r = arrange(&l);
             for (i, a) in r.iter().enumerate() {
-                assert!(a.0 >= 0.0 && a.1 >= 0.0 && a.0 + a.2 <= MAP_W + 1.0 && a.1 + a.3 <= MAP_H + 2.0, "{a:?}");
+                assert!(a.0 >= 0.0 && a.1 >= 0.0 && a.0 + a.2 <= MAP_W + 1.0 && a.1 + a.3 <= MAP_H_MAX + 2.0, "{a:?}");
                 assert!(a.2 >= MIN && a.3 >= 12.0);
                 for b in &r[i + 1..] {
                     let apart = a.0 + a.2 <= b.0 || b.0 + b.2 <= a.0 || a.1 + a.3 <= b.1 || b.1 + b.3 <= a.1;

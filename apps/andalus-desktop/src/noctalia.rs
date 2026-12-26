@@ -174,6 +174,11 @@ pub struct Change {
 }
 
 impl Change {
+    /// This change, not made yet, when `new` comes: is there a screen it alone changes?
+    pub fn left_by(&self, new: &Change) -> bool {
+        self.walls.iter().any(|(s, _)| !new.walls.iter().any(|(n, _)| n.connector == s.connector))
+    }
+
     /// `path` on the screens of `scope`.
     pub fn one(path: &Path, scope: &Scope) -> Change {
         let l = screens::list();
@@ -182,6 +187,9 @@ impl Change {
 
     /// Set it now (worker threads; the transitions call it once their surfaces cover the screens).
     pub fn set(&self) -> bool {
+        // one after the other: each looks after the pictures of all screens while it works
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let l = screens::list();
         let main_now = current_wallpaper().unwrap_or_default();
         let everywhere = self.scope == Some(Scope::All) || l.is_empty();
@@ -190,11 +198,15 @@ impl Change {
             Some((_, p)) if everywhere => set_wallpaper(p),
             _ => set_on(&self.walls, &l),
         };
-        if ok {
+        // a screen unplugged since it was asked for: its choice is kept, and shown when it is back
+        let one_gone = matches!(self.scope, Some(Scope::One(_))) && available();
+        if ok || one_gone {
+            // ("all screens" were those connected when it was asked for)
+            let asked: Vec<Screen> = self.walls.iter().map(|w| w.0.clone()).collect();
             screens::update(|st| match &self.scope {
                 Some(s) => {
                     if let Some((_, p)) = self.walls.first() {
-                        st.wall.choose(s, &p.to_string_lossy(), &main_now, &l);
+                        st.wall.choose(s, &p.to_string_lossy(), &main_now, if *s == Scope::All { &asked } else { &l });
                     }
                 }
                 None => {
@@ -385,15 +397,30 @@ pub fn bring_back(before: &[Screen], now: &[Screen]) {
         }
     }
     let st = screens::load();
-    let main_now = screens::main_of(now).and_then(|m| pics.get(&m.connector));
+    // what "the same everywhere" is now: the picture of a screen that stayed (the one that comes back
+    // may be the main one itself)
+    let stayed: Vec<Screen> = now.iter().filter(|s| has(before, s)).cloned().collect();
+    let main_now = screens::main_of(&stayed).and_then(|m| pics.get(&m.connector));
     let mut walls = vec![];
+    // where Noctalia has the right picture already but Plasma may not: each keeps its own memory of
+    // an absent screen, and Plasma's is the one last set anywhere
+    let mut plasma = vec![];
     for s in now.iter().filter(|s| !has(before, s)) {
-        let want = picture_for(s, &st.wall, gone.remove(&s.id).as_ref(), main_now);
+        let was = gone.remove(&s.id);
+        let want = picture_for(s, &st.wall, was.as_ref(), main_now);
+        // (a picture set in Plasma itself, that nobody changed since, is left alone)
+        let changed = st.wall.wanted(s).is_some() || was.is_some_and(|(p, _)| want.as_ref() != Some(&p));
+        if let Some(p) = want.clone().filter(|p| changed && pics.get(&s.connector) == Some(p) && Path::new(p).is_file()) {
+            plasma.push((s, p));
+        }
         if let Some(p) = want.filter(|p| pics.get(&s.connector) != Some(p) && Path::new(p).is_file()) {
             walls.push((s.clone(), PathBuf::from(p)));
         }
     }
     drop(gone);
+    if !plasma.is_empty() {
+        plasma_put(&plasma.iter().map(|(s, p)| (*s, p)).collect::<Vec<_>>(), false);
+    }
     if !walls.is_empty() {
         eprintln!("andalus-desktop: screens: wallpaper back on {}", walls.iter().map(|w| w.0.connector.as_str()).collect::<Vec<_>>().join(", "));
         set_on(&walls, now);
@@ -683,6 +710,15 @@ pub fn notify(icon: &str, title: &str, body: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_replaced_by_another_screens_is_not_lost() {
+        let l = screens::tests::screens(3);
+        let c = |of: &[usize]| Change { walls: of.iter().map(|i| (l[*i].clone(), PathBuf::from("/a"))).collect(), scope: None };
+        assert!(c(&[2]).left_by(&c(&[1])));
+        assert!(c(&[0, 1, 2]).left_by(&c(&[1])));
+        assert!(!c(&[1]).left_by(&c(&[0, 1, 2])) && !c(&[1]).left_by(&c(&[1])));
+    }
 
     #[test]
     fn a_package_gives_its_landscape_16_9_picture() {
