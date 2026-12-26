@@ -2,7 +2,9 @@
 //! KDE Plasma + Noctalia. Internal id and binary: andalus-desktop (its 0.3 build was the binary andalus-studio; 0.4-0.5 showed the name "Andalus Desktop").
 //!
 //!   andalus-desktop [wallpapers|layouts|bars] open the overlay on that page (the same page again closes it)
-//!   andalus-desktop widgets                   choose and arrange your own widgets ("My page")
+//!   andalus-desktop widgets                   choose and arrange your own widgets ("Your pages")
+//!   andalus-desktop page list | export <id> <file> [--without-texts] [--with-pictures] | import <file> [--add]
+//!     your own pages as files to share; import only says what is in the file until --add
 //!   andalus-desktop layout next|prev|set <id>|list|current
 //!   andalus-desktop bar next|prev|set <id>|list|current|show [id]   (Noctalia taskbar presets)
 //!   andalus-desktop wall set <path> | random [--filtered] | current   (animated transition)
@@ -39,6 +41,7 @@ mod procs;
 mod screenpick;
 mod screens;
 mod settings;
+mod share;
 mod shortcuts;
 mod slant;
 mod stage;
@@ -111,6 +114,7 @@ fn main() -> ExitCode {
         Some("bar") => bars::cli(&args[1..]),
         Some("wall") => wall(&args[1..]),
         Some("screens") => screens::cli(),
+        Some("page") => share::cli(&args[1..]),
         Some("trace") => trace::cli(&args[1..]),
         // (not in --help) the apps as the "Top apps" widget counts them
         Some("top") => procs::cli(&args[1..]),

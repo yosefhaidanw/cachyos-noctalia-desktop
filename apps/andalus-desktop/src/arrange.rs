@@ -2,7 +2,8 @@
 //! the gallery of widgets. A widget is clicked or dragged onto the page, moved, resized, given its
 //! options; "Done" keeps the page (page.rs) and shows it (layouts.rs). The presets are never
 //! changed: "Start from a copy" puts one's widgets on the page. The panel's "Your pages" makes,
-//! names, copies and removes pages, and goes from one to another.
+//! names, copies and removes pages, goes from one to another, and makes or opens files of them
+//! (share.rs).
 //!
 //! The page is drawn by the same code as the desktop's (widgets.rs), with the same readings.
 //! Everything is in one panel, which steps aside while something is dragged; choosing a widget
@@ -11,7 +12,7 @@ use crate::i18n::{self, t};
 use crate::page::{self, Page};
 use crate::screens::{self, Scope, Screen};
 use crate::widgets::{self, Def, Frame, Group, Input, Item, Scene, DEFS};
-use crate::{app, desk, feed, layouts, noctalia, paths};
+use crate::{app, desk, feed, layouts, noctalia, paths, share};
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -49,6 +50,8 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel button.page:hover { background: alpha(@window_fg_color, 0.11); }
 .arrange-panel button.page.here { border-color: @accent_color; background: alpha(@accent_bg_color, 0.16); }
 .arrange-panel button.page .small { background-color: #23262e; border-radius: 9px; }
+.arrange-panel .quote { font-size: 13px; padding: 7px 11px; border-radius: 10px; background: alpha(@window_fg_color, 0.06); }
+.arrange-panel .sight { border-radius: 12px; background-color: #23262e; }
 .arrange-panel .count { font-size: 12.5px; font-weight: 500; color: alpha(@window_fg_color, 0.62); }
 .arrange-panel button.flat:hover { background-color: alpha(@window_fg_color, 0.10); }
 .arrange-panel button.flat { min-height: 34px; min-width: 26px; padding: 0 5px; border-radius: 12px; }
@@ -210,9 +213,15 @@ impl ObjectImpl for BoardImp {}
 impl WidgetImpl for BoardImp {
     fn snapshot(&self, snap: &gtk::Snapshot) {
         let o = self.obj();
-        let (w, h) = (o.width() as f64, o.height() as f64);
+        let (mut w, mut h) = (o.width() as f64, o.height() as f64);
         if w < 1.0 || h < 1.0 {
             return;
+        }
+        // (the small sight of a file: drawn large and made smaller, letters have a smallest size)
+        if w < 640.0 {
+            let k = w / 2560.0;
+            snap.scale(k as f32, k as f32);
+            (w, h) = (2560.0, h / k);
         }
         let (data, now, wall) = (self.data.borrow(), desk::now(), self.wall.borrow());
         let f = Frame { widget: o.upcast_ref(), data: &data, now: &now, unit: desk::unit(w, h), screen: [0.0, 0.0, w, h], wall: wall.as_ref() };
@@ -638,6 +647,8 @@ struct Arrange {
     options_for: RefCell<String>,
     /// "Your pages", made anew when it is shown
     pages: gtk::Box,
+    /// a page on its way into a file, or out of one
+    share: gtk::Box,
     /// the way there, with this page's name
     page_btn: gtk::Label,
     broken: gtk::Label,
@@ -672,6 +683,7 @@ pub fn is_open() -> bool {
 /// A page (its id, as it is arranged, as it is kept) on its way to another screen's window.
 type State = (String, Page, Page);
 type Answer = Box<dyn FnOnce(&Rc<Arrange>)>;
+type Click = Box<dyn Fn(&Rc<Arrange>)>;
 
 /// Open it on the screen `on` (its connector), or the one in use, with the page `id`, or the one
 /// that is on that screen, or the one worked on last; asked again, it asks to close.
@@ -803,6 +815,8 @@ impl Arrange {
         stack.add_named(&scroll(&options), Some("options"));
         let pages = gtk::Box::new(gtk::Orientation::Vertical, 0);
         stack.add_named(&scroll(&pages), Some("pages"));
+        let share = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        stack.add_named(&scroll(&share), Some("share"));
         panel.append(&stack);
 
         // ── cancel and done; or the question about what is not saved
@@ -860,6 +874,7 @@ impl Arrange {
             options,
             options_for: RefCell::default(),
             pages,
+            share,
             page_btn,
             broken,
             asked,
@@ -1016,8 +1031,12 @@ impl Arrange {
         self.stack.visible_child_name().map(|n| n.to_string()).unwrap_or_default()
     }
 
-    /// From a widget's options, or the pages, to the list of widgets.
-    fn go_back(&self) {
+    /// From a widget's options, or the pages, to the list of widgets; from a file to the pages.
+    fn go_back(self: &Rc<Self>) {
+        if self.view() == "share" {
+            self.show_pages();
+            return;
+        }
         self.stack.set_visible_child_name("gallery");
         self.title.set_text(t("Widgets", "الودجتس"));
         self.board.choose(None);
@@ -1155,7 +1174,7 @@ impl Arrange {
         }
         let shelf = page::shelf();
         let (ids, here) = (shelf.ids(), self.id.borrow().clone());
-        let on_click = |b: &gtk::Button, f: Box<dyn Fn(&Rc<Arrange>)>| {
+        let on_click = |b: &gtk::Button, f: Click| {
             let w = Rc::downgrade(self);
             b.connect_clicked(move |_| {
                 if let Some(a) = w.upgrade() {
@@ -1249,6 +1268,19 @@ impl Arrange {
         row.append(&gone);
         o.append(&row);
 
+        // ── as a file
+        o.append(&label(t("Share", "المشاركة"), "group"));
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.set_homogeneous(true);
+        let out = wide(t("Save as a file…", "احفظها ملفًا…"), t("This page as one file, to give to someone", "هذه الصفحة في ملف واحد لتعطيه لغيرك"));
+        out.set_sensitive(!self.board.items().is_empty());
+        on_click(&out, Box::new(|a| a.show_export()));
+        let come = wide(t("Open a file…", "افتح ملفًا…"), t("A page that someone gave you: you see what is in it first", "صفحة أعطاك إياها غيرك: ترى ما فيها أولًا"));
+        on_click(&come, Box::new(|a| a.ask_file()));
+        row.append(&out);
+        row.append(&come);
+        o.append(&row);
+
         // ── those that were removed
         let removed = shelf.removed();
         if !removed.is_empty() {
@@ -1338,6 +1370,173 @@ impl Arrange {
                 (t("Cancel", "إلغاء"), "", Box::new(|_| {})),
             ],
         );
+    }
+
+    // ── files (share.rs)
+
+    fn show_share(&self, title: &str) -> gtk::Box {
+        while let Some(c) = self.share.first_child() {
+            self.share.remove(&c);
+        }
+        self.title.set_text(title);
+        self.stack.set_visible_child_name("share");
+        self.share.clone()
+    }
+
+    /// What will be in the file, said before it is made.
+    fn show_export(self: &Rc<Self>) {
+        let items = self.board.items();
+        let name = page::title(&self.id.borrow(), &self.page.borrow());
+        let i = share::inside(&items);
+        let o = self.show_share(t("Save as a file", "احفظها ملفًا"));
+        o.append(&label(&name, "group"));
+        o.append(&label(&widget_count(items.len() - i.left_out), "option"));
+        if i.left_out > 0 {
+            o.append(&label(&t("Left out, as only Noctalia knows them: {}", "متروكة لأن Noctalia وحده يعرفها: {}").replace("{}", &i.left_out.to_string()), "note"));
+        }
+        let tick = |text: &str, on: bool| {
+            let b = gtk::CheckButton::with_label(text);
+            if let Some(l) = b.last_child().and_downcast::<gtk::Label>() {
+                l.set_wrap(true);
+                l.set_xalign(0.0);
+            }
+            b.set_active(on);
+            o.append(&b);
+            b
+        };
+        let texts = (!i.texts.is_empty()).then(|| {
+            let b = tick(t("With what you wrote. Whoever gets the file can read this:", "مع ما كتبته. كل من يحصل على الملف يستطيع قراءة هذا:"), true);
+            for s in i.texts.iter().take(12) {
+                let short: String = s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(140).collect();
+                o.append(&label(&format!("“{short}”"), "quote"));
+            }
+            if i.texts.len() > 12 {
+                o.append(&label(&t("and {} more", "و{} غيرها").replace("{}", &(i.texts.len() - 12).to_string()), "note"));
+            }
+            b
+        });
+        let pictures = (i.pictures > 0).then(|| {
+            let b = tick(&t("With your pictures ({})", "مع صورك ({})").replace("{}", &i.pictures.to_string()), false);
+            o.append(&label(t("Without them their places stay empty. Where they are on your computer is never in the file.", "بدونها تبقى أماكنها فارغة. ومكانها على جهازك لا يُكتب في الملف أبدًا."), "note"));
+            b
+        });
+        let save = gtk::Button::with_label(t("Save the file…", "احفظ الملف…"));
+        save.add_css_class("wide");
+        save.add_css_class("suggested-action");
+        save.set_margin_top(8);
+        let w = Rc::downgrade(self);
+        save.connect_clicked(move |_| {
+            let Some(a) = w.upgrade() else { return };
+            let on = |b: &Option<gtk::CheckButton>| b.as_ref().is_some_and(|b| b.is_active());
+            let (items, name, texts, pictures) = (items.clone(), name.clone(), on(&texts), on(&pictures));
+            let f = gtk::FileDialog::new();
+            f.set_title(t("Save the page as a file", "احفظ الصفحة ملفًا"));
+            f.set_initial_name(Some(&share::file_name(&name)));
+            a.choose(f, true, move |a, to| {
+                let w = Rc::downgrade(a);
+                glib::spawn_future_local(async move {
+                    // (pictures are made anew: not on the UI thread)
+                    let r = gio::spawn_blocking(move || share::pack(&name, &items, texts, pictures).and_then(|t| share::write(&to, &t))).await;
+                    let Some(a) = w.upgrade() else { return };
+                    match r {
+                        Ok(Ok(())) => {
+                            let o = a.show_share(t("Save as a file", "احفظها ملفًا"));
+                            o.append(&label(t("The file is saved.", "حُفظ الملف."), "group"));
+                            crate::panels::set_direction_deep(o.upcast_ref());
+                        }
+                        Ok(Err(e)) => a.failed(t("The file could not be saved", "تعذّر حفظ الملف"), &e),
+                        Err(_) => a.failed(t("The file could not be saved", "تعذّر حفظ الملف"), ""),
+                    }
+                });
+            });
+        });
+        o.append(&save);
+        crate::panels::set_direction_deep(o.upcast_ref());
+        save.grab_focus();
+    }
+
+    fn ask_file(self: &Rc<Self>) {
+        let f = gtk::FileDialog::new();
+        f.set_title(t("Open a page's file", "افتح ملف صفحة"));
+        let filter = gtk::FileFilter::new();
+        filter.add_suffix("toml");
+        let l = gio::ListStore::new::<gtk::FileFilter>();
+        l.append(&filter);
+        f.set_filters(Some(&l));
+        self.choose(f, false, |a, p| a.open_file(p));
+    }
+
+    /// Read it, and show what is in it.
+    fn open_file(self: &Rc<Self>, p: PathBuf) {
+        let w = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let r = gio::spawn_blocking(move || {
+                let a = share::read(&p, &layouts::load().map(|d| d.layouts).unwrap_or_default())?;
+                let missing = a.missing(&if a.items.iter().any(|i| i.kind.contains('/')) { noctalia::plugins(false) } else { vec![] });
+                Ok::<_, String>((a, missing))
+            })
+            .await;
+            let Some(a) = w.upgrade() else { return };
+            match r {
+                Ok(Ok((page, missing))) => a.show_arrived(page, missing),
+                Ok(Err(e)) => a.failed(t("The file could not be opened", "تعذّر فتح الملف"), &e),
+                Err(_) => a.failed(t("The file could not be opened", "تعذّر فتح الملف"), ""),
+            }
+        });
+    }
+
+    fn show_arrived(self: &Rc<Self>, page: share::Arrived, missing: Vec<String>) {
+        let o = self.show_share(t("From a file", "من ملف"));
+        o.append(&label(&page.title(), "group"));
+        // as it will look, small, with invented readings
+        let small: Board = glib::Object::new();
+        small.set_direction(gtk::TextDirection::Ltr);
+        small.set_can_target(false);
+        small.imp().items.replace(page.items.clone());
+        small.imp().data.replace(feed::demo());
+        small.imp().wall.replace(self.board.imp().wall.borrow().clone());
+        let f = gtk::AspectFrame::new(0.5, 0.0, 16.0 / 9.0, false);
+        f.add_css_class("sight");
+        f.set_overflow(gtk::Overflow::Hidden);
+        f.set_child(Some(&small));
+        f.set_size_request(-1, 186);
+        o.append(&f);
+        o.append(&label(&page.list(), "count"));
+        let i = share::inside(&page.items);
+        if !i.texts.is_empty() {
+            o.append(&label(t("Texts in it", "نصوص فيها"), "option"));
+            for s in i.texts.iter().take(6) {
+                let short: String = s.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(140).collect();
+                o.append(&label(&format!("“{short}”"), "quote"));
+            }
+        }
+        if !missing.is_empty() {
+            o.append(&label(t("What is missing", "ما الناقص"), "option"));
+            missing.iter().for_each(|m| o.append(&label(m, "note")));
+        }
+        let add = gtk::Button::with_label(t("Add as a new page", "أضفها صفحة جديدة"));
+        add.add_css_class("wide");
+        add.add_css_class("suggested-action");
+        add.set_margin_top(8);
+        add.set_sensitive(!page.items.is_empty());
+        o.append(&label(t("Your other pages stay as they are.", "صفحاتك الأخرى تبقى كما هي."), "note"));
+        o.append(&add);
+        let (w, page) = (Rc::downgrade(self), Rc::new(page));
+        add.connect_clicked(move |_| {
+            let Some(a) = w.upgrade() else { return };
+            let page = page.clone();
+            a.settled(move |a| match page.add(&page::shelf(), &share::pictures_dir()) {
+                Ok(id) => {
+                    a.open_page(&id);
+                    a.board.picture(&card_of(&id));
+                    a.show_pages();
+                }
+                Err(e) => a.failed(t("The page could not be added", "تعذّرت إضافة الصفحة"), &e),
+            });
+        });
+        crate::panels::set_direction_deep(o.upcast_ref());
+        small.set_direction(gtk::TextDirection::Ltr);
+        add.grab_focus();
     }
 
     // ── the gallery
@@ -1668,6 +1867,25 @@ impl Arrange {
 
     /// The file chooser is a window of its own: the arranging screen, which lies above all
     /// windows, makes room for it and comes back.
+    fn choose(self: &Rc<Self>, f: gtk::FileDialog, save: bool, then: impl FnOnce(&Rc<Self>, PathBuf) + 'static) {
+        self.win.set_visible(false);
+        let a = self.clone();
+        let back = move |r: Result<gio::File, glib::Error>| {
+            if a.left.get() {
+                return;
+            }
+            a.win.present();
+            if let Some(p) = r.ok().and_then(|f| f.path()) {
+                then(&a, p);
+            }
+        };
+        if save {
+            f.save(None::<&gtk::Window>, None::<&gio::Cancellable>, back);
+        } else {
+            f.open(None::<&gtk::Window>, None::<&gio::Cancellable>, back);
+        }
+    }
+
     fn pick_picture(self: &Rc<Self>, key: &'static str) {
         let f = gtk::FileDialog::new();
         f.set_title(t("Choose a picture", "اختر صورة"));
@@ -1679,17 +1897,7 @@ impl Arrange {
         if let Some(d) = glib::user_special_dir(glib::UserDirectory::Pictures) {
             f.set_initial_folder(Some(&gio::File::for_path(d)));
         }
-        self.win.set_visible(false);
-        let a = self.clone();
-        f.open(None::<&gtk::Window>, None::<&gio::Cancellable>, move |r| {
-            if a.left.get() {
-                return;
-            }
-            a.win.present();
-            if let Some(p) = r.ok().and_then(|f| f.path()) {
-                a.board.set(key, Some(p.display().to_string()));
-            }
-        });
+        self.choose(f, false, move |a, p| a.board.set(key, Some(p.display().to_string())));
     }
 
     // ── keeping and leaving
@@ -1900,8 +2108,10 @@ pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<()
         a.win.set_default_size(w, h);
         a.win.present();
         match chosen.as_deref() {
-            // (not a widget's id: the panel's "Your pages")
+            // (not a widget's id: the panel's "Your pages", a page to save, a file to open)
             Some("@pages") => a.show_pages(),
+            Some("@save") => a.show_export(),
+            Some(f) if f.starts_with("@open:") => a.open_file(PathBuf::from(&f[6..])),
             _ => a.board.choose(chosen.clone()),
         }
         let (app, out, r3) = (app.clone(), out.clone(), r2.clone());

@@ -42,6 +42,17 @@ fn from_preset(kind: &str, presets: &[Layout]) -> Option<Table> {
     Some(w.get("settings").and_then(|s| s.as_table()).cloned().unwrap_or_default())
 }
 
+/// Is it one of the kinds in our gallery?
+pub fn is_known(kind: &str) -> bool {
+    OTHERS.iter().any(|o| o.kind == kind)
+}
+
+/// A new one of a kind in our gallery, as the gallery has it.
+pub fn fresh(kind: &str, presets: &[Layout]) -> Option<Item> {
+    let o = OTHERS.iter().find(|o| o.kind == kind)?;
+    gallery(o.group, presets).into_iter().find(|i| i.kind == kind)
+}
+
 /// Those of a group; a plugin that no preset has (an edited layouts.toml) is left out.
 pub fn gallery(group: Group, presets: &[Layout]) -> Vec<Item> {
     OTHERS
