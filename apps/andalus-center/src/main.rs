@@ -68,6 +68,7 @@ mod stage;
 mod strings;
 mod strings_more;
 mod studio;
+mod swell;
 mod suncheck;
 mod theme;
 mod visual;

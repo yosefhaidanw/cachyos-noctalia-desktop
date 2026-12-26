@@ -65,13 +65,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             scroll_all(st.win.upcast_ref(), scroll.unwrap_or(0.0));
             return glib::ControlFlow::Continue;
         }
-        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime", "sunpages"].contains(&v.as_str())) {
+        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
             let (st, path) = (st.clone(), path.clone());
             glib::spawn_future_local(async move {
                 match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
                     Ok("sun") => crate::suncheck::pictures(&st, &path).await,
                     Ok("sunpages") => crate::suncheck::pages(&st).await,
                     Ok("suntime") => crate::suncheck::times(&st).await,
+                    Ok("film") => film(&st, &path).await,
                     _ => still(&st).await,
                 }
                 if let Err(e) = capture(st.win.upcast_ref(), &path) {
@@ -132,6 +133,15 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
         }
         glib::ControlFlow::Continue
     });
+}
+
+/// `film`: pictures one after the other for 8 s (`<path>-<ms>.png`), to see what moves.
+async fn film(st: &Rc<Studio>, path: &str) {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(8) {
+        let _ = capture(st.win.upcast_ref(), &format!("{path}-{:05}.png", start.elapsed().as_millis()));
+        glib::timeout_future(Duration::from_millis(35)).await;
+    }
 }
 
 /// `ANDALUS_CENTER_WALK=<ms>`: from then on open one page after the other, there and back, and say how
