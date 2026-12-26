@@ -1,6 +1,8 @@
 # Desktop look: the Ghostty terminal (docs/14 §4.9): single lines of ~/.config/ghostty/config, only
 # when Ghostty is set up (a missing config is left alone). Its font follows the fixed-width font.
 
+schema = 1
+
 [[section]]
 id = "terminal"
 name = "Terminal"

@@ -22,6 +22,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+/// The fields of a profile file (a person's own may have ones of a newer Andalus: they are passed
+/// over; ours are checked against this list, `andalus data check`).
+pub const FIELDS: &[&str] = &["name", "description", "presets", "apps", "exclude", "replace_defaults", "remove", "tweaks", "look", "set_defaults", "keep", "defaults"];
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct Profile {
     #[serde(default)]
@@ -79,11 +83,29 @@ impl Profile {
         } else {
             data::dir().join("profiles").join(format!("{spec}.toml"))
         };
-        let mut p: Profile = toml::from_str(&data::read(&file)?).map_err(|e| format!("{}: {e}", file.display()))?;
+        let mut p: Profile = data::read_toml(&file)?;
+        p.rename_ids();
         if p.name.is_empty() {
             p.name = spec.to_string();
         }
         Ok(p)
+    }
+
+    /// The ids of now for the ones it was saved with (data/renamed.toml).
+    fn rename_ids(&mut self) {
+        fn list(kind: &str, v: &mut Vec<String>) {
+            let mut seen = BTreeSet::new();
+            *v = v.iter().map(|id| data::current_id(kind, id).to_string()).filter(|id| !id.is_empty() && seen.insert(id.clone())).collect();
+        }
+        list("preset", &mut self.presets);
+        list("tweak", &mut self.tweaks);
+        for v in [&mut self.apps, &mut self.exclude, &mut self.keep] {
+            list("app", v);
+        }
+        self.defaults.values_mut().for_each(|a| *a = data::current_id("app", a).to_string());
+        if let Some(l) = &mut self.look {
+            *l = data::current_id("look_preset", l).to_string();
+        }
     }
 
     pub fn builtin() -> Vec<(String, Profile)> {
@@ -91,7 +113,7 @@ impl Profile {
             .into_iter()
             .filter_map(|f| {
                 let id = f.file_stem()?.to_string_lossy().to_string();
-                let p: Profile = toml::from_str(&std::fs::read_to_string(&f).ok()?).ok()?;
+                let p: Profile = data::read_toml(&f).map_err(|e| eprintln!("andalus: {e}")).ok()?;
                 Some((id, p))
             })
             .collect()

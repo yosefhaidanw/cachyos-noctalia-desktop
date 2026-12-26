@@ -27,6 +27,17 @@ pub struct Preset {
     pub toml: &'static str,
 }
 
+/// A style without the first line, `schema = 1`: that is about our data, not for Noctalia's config.
+const fn body(file: &'static str) -> &'static str {
+    let line = b"schema = 1\n";
+    let mut i = 0;
+    while i < line.len() {
+        assert!(file.as_bytes()[i] == line[i], "a style starts with schema = 1");
+        i += 1;
+    }
+    file.split_at(i).1
+}
+
 pub const PRESETS: &[Preset] = &[
     Preset {
         id: "glass-pill",
@@ -34,7 +45,7 @@ pub const PRESETS: &[Preset] = &[
         blurb: "A floating glass pill at the bottom that hides until needed",
         blurb_ar: "كبسولة زجاجية عائمة في الأسفل تختفي حتى تحتاجها",
         bar: "main",
-        toml: include_str!("../../../data/bars/01-glass-pill.toml"),
+        toml: body(include_str!("../../../data/bars/01-glass-pill.toml")),
     },
     Preset {
         id: "islands",
@@ -42,7 +53,7 @@ pub const PRESETS: &[Preset] = &[
         blurb: "Glass islands along the bottom: tools, apps and status",
         blurb_ar: "جزر زجاجية في الأسفل: الأدوات والتطبيقات والحالة",
         bar: "islands",
-        toml: include_str!("../../../data/bars/02-islands.toml"),
+        toml: body(include_str!("../../../data/bars/02-islands.toml")),
     },
     Preset {
         id: "centered",
@@ -50,7 +61,7 @@ pub const PRESETS: &[Preset] = &[
         blurb: "A full-width bottom bar with start and apps in the middle",
         blurb_ar: "شريط بعرض الشاشة في الأسفل، البدء والتطبيقات في الوسط",
         bar: "centered",
-        toml: include_str!("../../../data/bars/03-centered.toml"),
+        toml: body(include_str!("../../../data/bars/03-centered.toml")),
     },
     Preset {
         id: "cupertino",
@@ -58,7 +69,7 @@ pub const PRESETS: &[Preset] = &[
         blurb: "A slim menu bar on top and a magnifying dock below",
         blurb_ar: "شريط قوائم رفيع في الأعلى ورصيف مُكبِّر في الأسفل",
         bar: "menubar",
-        toml: include_str!("../../../data/bars/04-cupertino.toml"),
+        toml: body(include_str!("../../../data/bars/04-cupertino.toml")),
     },
     Preset {
         id: "minimal",
@@ -66,7 +77,7 @@ pub const PRESETS: &[Preset] = &[
         blurb: "A thin strip on top: workspaces, time and status icons",
         blurb_ar: "شريط رفيع في الأعلى: مساحات العمل والوقت والحالة",
         bar: "minimal",
-        toml: include_str!("../../../data/bars/05-minimal.toml"),
+        toml: body(include_str!("../../../data/bars/05-minimal.toml")),
     },
     Preset {
         id: "side-rail",
@@ -74,7 +85,7 @@ pub const PRESETS: &[Preset] = &[
         blurb: "A floating glass rail on a side edge; hides until needed",
         blurb_ar: "شريط زجاجي عمودي عائم على أحد الجانبين، يختفي حتى تحتاجه",
         bar: "rail",
-        toml: include_str!("../../../data/bars/06-side-rail.toml"),
+        toml: body(include_str!("../../../data/bars/06-side-rail.toml")),
     },
 ];
 

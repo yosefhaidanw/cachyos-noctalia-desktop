@@ -1,0 +1,12 @@
+# Ids that are called something else now, by kind (the kinds of data/i18n: app, preset, tweak, task,
+# look_preset, ...): old = "new", or "" when nothing took its place. A person's history, profile or
+# exported look keeps the old id for ever, so a line here is never taken out, and an old id never
+# comes back with another meaning. `andalus data check` compares with ids.txt (docs/16-data.md).
+schema = 1
+
+[preset]
+reference = "andalus"
+
+[tweak]
+# the left-side macOS layout is gone (buttons stay on the right)
+look-buttons-macos = "look-buttons-windows-plain"

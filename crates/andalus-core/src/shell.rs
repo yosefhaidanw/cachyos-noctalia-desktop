@@ -119,6 +119,15 @@ pub fn set(set: &str, value: Option<&str>) -> Result<()> {
     }
 }
 
+/// The setting is already as `value` says (None: nothing of its own written down).
+pub fn is_at(set: &str, value: Option<&str>) -> bool {
+    match value {
+        Some(v) => live(set).as_deref() == Some(v),
+        // (without a config there is no taskbar to change, and Studio would only complain)
+        None => written(set).is_none_or(|v| v.is_empty() || v == OWN) || set != "mode" && !data::expand(CONFIG).is_file(),
+    }
+}
+
 fn studio_bar(args: &[&str]) -> Result<()> {
     let p = studio().ok_or("Andalus Studio is not installed")?;
     let o = Command::new(p).arg("bar").args(args).stdin(Stdio::null()).output().map_err(|e| format!("andalus-desktop: {e}"))?;

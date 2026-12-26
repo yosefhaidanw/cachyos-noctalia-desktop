@@ -9,6 +9,8 @@
 # Noctalia palette) is not compared.
 # Noctalia, Andalus Studio and MangoHud files have their own tasks (noctalia.sh, andalus-desktop.sh,
 # mangohud-config.sh). Hardware-specific files (monitor layout, panels) are never copied.
+# --undo puts the files back that are still as this task left them.
+TASK_CAN_UNDO=1
 source "$(dirname "$0")/lib/common.sh"
 S="$F/dotfiles"
 
@@ -19,6 +21,18 @@ plain=(
 )
 launchers=(thunar org.kde.filelight org.kde.kwrite)
 for s in "$S"/Scripts/*.sh; do launchers+=("$(basename "$s" .sh)"); done
+
+ITEMS=("live|$CFG/ghostty/themes/noctalia" "live|$CFG/starship.toml" "file|$CFG/Thunar/uca.xml" "live|$CFG/Thunar/accels.scm"
+       "thunar|$CFG/xfce4/xfconf/xfce-perchannel-xml/thunar.xml")
+for rel in "${plain[@]}"; do ITEMS+=("file|$(dest "$rel")"); done
+for s in "$S"/Scripts/*.sh; do ITEMS+=("file|$HOME/Scripts/$(basename "$s")"); done
+for l in "${launchers[@]}"; do ITEMS+=("file|$APPS/$l.desktop"); done
+records "${ITEMS[@]}"
+if [ "$UNDO" = 1 ]; then
+  echo "App configs: back to before"
+  [ "$RECORDED" != legacy ] || tell undo_no_record dotfiles
+  refresh_menus; undone
+fi
 
 [ "$CHECK" = 1 ] || echo "Andalus app configs:"
 for rel in "${plain[@]}"; do sync_file "$S/$rel" "$(dest "$rel")" 644 render; done

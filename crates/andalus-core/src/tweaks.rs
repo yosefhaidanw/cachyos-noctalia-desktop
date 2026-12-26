@@ -34,7 +34,7 @@ pub enum UnitState {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     /// install / remove packages (pacman; AUR names go through paru)
     Packages {
@@ -209,6 +209,7 @@ pub struct Preview {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Tweak {
     pub id: String,
     pub name: String,
@@ -303,9 +304,17 @@ pub enum Check {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TweakFile {
     #[serde(default)]
     tweak: Vec<Tweak>,
+    /// (data/appearance: read by [`crate::look::load`])
+    #[serde(default, rename = "section")]
+    _section: serde::de::IgnoredAny,
+    #[serde(default, rename = "choice")]
+    _choice: serde::de::IgnoredAny,
+    #[serde(default, rename = "preset")]
+    _preset: serde::de::IgnoredAny,
 }
 
 /// Every tweak: `data/tweaks/*.toml`, then the look options of `data/appearance/*.toml`, with
@@ -314,7 +323,7 @@ pub fn load() -> Result<Vec<Tweak>> {
     let mut v = vec![];
     let files = data::tomls(&data::dir().join("tweaks")).into_iter().chain(data::tomls(&data::dir().join("appearance")));
     for p in files {
-        let f: TweakFile = toml::from_str(&data::read(&p)?).map_err(|e| format!("{}: {e}", p.display()))?;
+        let f: TweakFile = data::read_toml(&p)?;
         v.extend(f.tweak);
     }
     let mut ids = std::collections::BTreeSet::new();
@@ -802,6 +811,38 @@ pub fn task_can_undo(script: &str) -> bool {
     valid_task(script) && std::fs::read_to_string(data::dir().join("tasks").join(script)).is_ok_and(|t| script_can_undo(&t))
 }
 
+/// The task keeps a record of the desktop from before it (`records` of lib/common.sh).
+pub fn task_records(script: &str) -> bool {
+    valid_task(script) && std::fs::read_to_string(data::dir().join("tasks").join(script)).is_ok_and(|t| t.lines().any(|l| l.trim_start().starts_with("records \"")))
+}
+
+/// What people call a task, and why it has no undo (data/tasks/tasks.toml).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskInfo {
+    /// The script's name without ".sh".
+    pub id: String,
+    pub name: String,
+    /// Why Undo leaves it: only for a task without `--undo`.
+    #[serde(default)]
+    pub no_undo: String,
+}
+
+/// Every task's [`TaskInfo`].
+pub fn task_infos() -> Result<Vec<TaskInfo>> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct File {
+        task: Vec<TaskInfo>,
+    }
+    Ok(data::read_toml::<File>(&data::dir().join("tasks/tasks.toml"))?.task)
+}
+
+pub fn task_info(id: &str) -> Option<TaskInfo> {
+    let id = data::current_id("task", id);
+    task_infos().ok()?.into_iter().find(|t| t.id == id)
+}
+
 fn script_can_undo(text: &str) -> bool {
     text.lines().take_while(|l| !l.trim_start().starts_with("source ")).any(|l| l.trim() == "TASK_CAN_UNDO=1")
 }
@@ -915,8 +956,23 @@ impl Action {
         }
     }
 
+    /// `value = "@dark(a|b)"` of a gsettings key, a file's line or a shell setting: `a` while the
+    /// desktop's colours are dark, else `b` (Plasma's own GTK theme has both, and follows them).
+    /// The action with the value that counts, for `dark` or for the colours in effect now; None: it
+    /// has one value whatever the colours.
+    pub fn by_colours(&self, dark: Option<bool>) -> Option<Action> {
+        let mut a = self.clone();
+        let (Action::Gsettings { value, .. } | Action::Keyfile { value, .. } | Action::Shell { value, .. }) = &mut a else { return None };
+        let (d, l) = value.strip_prefix("@dark(")?.strip_suffix(')')?.split_once('|')?;
+        *value = if dark.unwrap_or_else(crate::settings::dark_colours) { d } else { l }.to_string();
+        Some(a)
+    }
+
     /// Data checks made when the tweaks load: names that become command arguments or file paths.
     pub fn validate(&self) -> std::result::Result<(), String> {
+        if let (Some(d), Some(l)) = (self.by_colours(Some(true)), self.by_colours(Some(false))) {
+            return d.validate().and_then(|_| l.validate());
+        }
         use crate::settings as st;
         match self {
             Action::KeyboardLayout { add } if add.is_empty() || !add.bytes().all(|b| b.is_ascii_lowercase()) => return Err(format!("bad keyboard layout {add:?}")),
@@ -1003,6 +1059,9 @@ impl Action {
 
     /// The value this action sets, comparable with [`Action::live_value`] of the same target.
     pub fn wanted_value(&self) -> Option<String> {
+        if let Some(a) = self.by_colours(None) {
+            return a.wanted_value();
+        }
         Some(match self {
             Action::Kconfig { value, .. } => value.clone(),
             Action::KconfigUnset { .. } => String::new(),
@@ -1077,6 +1136,9 @@ impl Action {
 
     /// One line for the plan, translatable.
     pub fn text(&self) -> Text {
+        if let Some(a) = self.by_colours(None) {
+            return a.text();
+        }
         match self {
             Action::Packages { install, remove } => packages_text(install, remove),
             Action::Service { unit, state, user } => match (state, user) {
@@ -1166,6 +1228,9 @@ impl Action {
 
     /// Read-only check against the probed system.
     pub fn check(&self, sys: &System) -> Check {
+        if let Some(a) = self.by_colours(None) {
+            return a.check(sys);
+        }
         match self {
             Action::Packages { install, remove } => {
                 let missing: Vec<&str> = install.iter().filter(|p| !sys.installed(p)).map(String::as_str).collect();
@@ -1672,6 +1737,17 @@ mod tests {
         assert_eq!(saved_power_profile("[Actions]\nProfile=balanced\n"), None, "only [State]");
         assert_eq!(saved_power_profile("[State]\nProfile=\n"), None);
         assert_eq!(saved_power_profile(""), None);
+    }
+
+    /// Plasma's own GTK theme has a dark and a light side: Noctalia and GTK 4 apps take the side the
+    /// desktop's colours have.
+    #[test]
+    fn breeze_for_gtk_follows_the_colours() {
+        let t = load().unwrap().into_iter().find(|t| t.id == "look-gtk-breeze").unwrap();
+        let with = |dark| t.actions.iter().filter_map(|a| a.by_colours(Some(dark))).filter_map(|a| a.wanted_value()).collect::<Vec<_>>();
+        assert_eq!(with(true), ["'prefer-dark'", "true", "true", "dark"]);
+        assert_eq!(with(false), ["'default'", "false", "false", "light"]);
+        assert!(Action::Shell { set: "mode".into(), value: "@dark(dark|grey)".into() }.validate().is_err(), "both sides are checked");
     }
 
     #[test]

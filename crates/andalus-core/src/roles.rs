@@ -20,6 +20,7 @@ fn yes() -> bool {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Role {
     pub id: String,
     pub name: String,
@@ -74,6 +75,7 @@ impl Preinstalled {
 
 /// An app a distribution installs that the catalog does not list.
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Preinstalled {
     pub id: String,
     pub name: String,

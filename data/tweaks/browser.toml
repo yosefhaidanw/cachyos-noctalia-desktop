@@ -3,6 +3,8 @@
 # about to be.
 # risk badges: root, package, removal, service, file, firewall, desktop, kernel, boot
 
+schema = 1
+
 [[tweak]]
 id = "brave-debloat"
 name = "Brave: debloated and hardened"

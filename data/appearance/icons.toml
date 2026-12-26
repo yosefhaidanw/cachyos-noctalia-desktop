@@ -1,6 +1,8 @@
 # Desktop look: icon themes (docs/14 §4.5). On KDE the theme is applied with plasma-changeicons
 # (journalled); GTK apps get the same name through GSettings and settings.ini.
 
+schema = 1
+
 [[section]]
 id = "icons"
 name = "Icons"

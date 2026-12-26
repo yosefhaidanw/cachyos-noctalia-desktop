@@ -1,3 +1,4 @@
+schema = 1
 # Andalus bar preset: Side Rail
 # Floating vertical glass rail on the left edge (good on ultrawide screens).
 [bar]

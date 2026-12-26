@@ -19,6 +19,7 @@ pub mod anticheat;
 pub mod apply;
 pub mod catalog;
 pub mod data;
+pub mod datacheck;
 pub mod eac;
 pub mod guard;
 pub mod guide;

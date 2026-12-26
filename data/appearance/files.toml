@@ -3,6 +3,8 @@
 # folders and leaves the other installed. Thunar takes its light or dark side and its colours from
 # the GTK theme and the taskbar's mode (the "GTK apps" group sets both).
 
+schema = 1
+
 [[section]]
 id = "files"
 name = "File manager"

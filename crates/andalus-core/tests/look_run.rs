@@ -47,7 +47,7 @@ fn run(name: &str, ids: &[&str]) -> (Vec<String>, Vec<String>) {
     let s: Vec<UserStep> = ids.iter().flat_map(|i| steps(i)).collect();
     apply::capture_before(name, &s);
     let errors = s.iter().filter_map(|s| apply::run_user_step(name, s).err()).collect();
-    let said = apply::notify_after(&s);
+    let said = apply::notify_after(name, &s, &[]);
     apply::settle(name);
     (errors, said)
 }
@@ -152,7 +152,7 @@ fn light_dark_stand_ins_and_undo() {
     apply::capture_before("t-lost", &s1);
     s1.iter().for_each(|s| apply::run_user_step("t-lost", s).unwrap());
     put(&home.join(".config/gtk-3.0/settings.ini"), "[Settings]\ngtk-theme-name=adw-gtk3-dark\n");
-    let said = apply::notify_after(&s1);
+    let said = apply::notify_after("t-lost", &s1, &[]);
     apply::settle("t-lost");
     assert!(text(".config/gtk-3.0/settings.ini").contains("gtk-theme-name=Adwaita"), "{}", text(".config/gtk-3.0/settings.ini"));
     assert!(said.iter().any(|s| s.contains("every part")), "{said:?}");

@@ -1,6 +1,8 @@
 # Desktop look: translucency and window animations (docs/14 §4.10): KWin effects, reloaded at the
 # end of the run (KWin reconfigure).
 
+schema = 1
+
 [[section]]
 id = "effects"
 name = "Translucency"

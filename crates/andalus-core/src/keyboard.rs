@@ -327,7 +327,7 @@ pub fn change(steps: &[UserStep]) -> Result<String> {
     let run = apply::new_run_id();
     apply::capture_before(&run, steps);
     let bad = steps.iter().find_map(|s| apply::run_user_step(&run, s).err());
-    apply::notify_after(steps);
+    apply::notify_after(&run, steps, &[]);
     apply::settle(&run);
     let _ = crate::state::record_run("apply", &serde_json::json!({ "run": run, "plan": {}, "failures": bad.iter().count(), "by": "keyboard" }));
     match bad {

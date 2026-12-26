@@ -1,6 +1,8 @@
 # Desktop look: application style and Plasma style (docs/14 §4.3). Running Qt apps take a new
 # style when they restart.
 
+schema = 1
+
 [[section]]
 id = "style"
 name = "Application style"

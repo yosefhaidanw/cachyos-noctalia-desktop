@@ -3,6 +3,8 @@
 # M menu, S all desktops, H help, I minimise, A maximise, X close. The KDE keys need Plasma
 # (elsewhere they are Unavailable and only the GTK half applies).
 
+schema = 1
+
 [[section]]
 id = "buttons"
 name = "Window buttons"

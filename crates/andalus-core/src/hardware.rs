@@ -49,6 +49,11 @@ fn parse(text: &str) -> crate::Result<Table> {
     if t.schema == SCHEMA { Ok(t) } else { Err(format!("laptops.toml: schema {} is not {SCHEMA}", t.schema)) }
 }
 
+/// Is the file itself in order ([`table`] would quietly use the built-in copy)?
+pub fn check_table() -> crate::Result<()> {
+    parse(&crate::data::read(&crate::data::dir().join("hardware/laptops.toml"))?).map(|_| ())
+}
+
 /// The data file, else the copy this program was built with.
 fn table() -> &'static Table {
     static T: OnceLock<Table> = OnceLock::new();

@@ -1,5 +1,7 @@
 # Arabic for data/appearance (docs/14): look sections, groups, presets and options.
 
+schema = 1
+
 [look_section.fonts]
 name = "الخطوط"
 description = "خطوط الواجهة والخط الثابت العرض والخط العربي، مع الحجم."

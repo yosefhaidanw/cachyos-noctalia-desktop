@@ -199,7 +199,7 @@ pub fn build(st: &Rc<Studio>, p: Part) -> (gtk::Widget, Stage, Update) {
         model.set_visible(!m.is_empty());
         model.set_text(&m);
         // (graphics inside the processor have no fans of their own to speak of)
-        quiet.set_visible(!promise.is_empty() && (p != Part::Gpu || v.main_gpu().is_some_and(|g| g.separate != Some(false))));
+        quiet.set_visible(!promise.is_empty() && (p != Part::Gpu || v.main_gpu().is_some_and(|g| g.separate == Some(true))));
     };
     (sc.upcast(), stage, Box::new(update))
 }

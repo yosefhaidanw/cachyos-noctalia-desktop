@@ -11,6 +11,8 @@
 # Left out on purpose: GPD Win Max (G1619-*, a small clamshell: a laptop) and ROG Flow Z13 (a tablet
 # with a keyboard). Sources: InputPlumber's device files, the kernel's oxpec and gpd-fan drivers.
 
+schema = 1
+
 [[handheld]]
 name = "Steam Deck"
 vendor = "Valve"
