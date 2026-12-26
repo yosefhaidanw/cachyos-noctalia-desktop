@@ -24,6 +24,9 @@
 //!   andalus sensors                        temperatures and fan speeds, read once
 //!   andalus hardware report                what this laptop allows (fans, power modes, keyboard light): read
 //!                                          only, without serial numbers or names, to copy and send
+//!   andalus report [--ar]                  what a friend needs to help (versions, parts, screens, checks,
+//!                                          what failed), without names, addresses, serial numbers or
+//!                                          file names; printed only: nothing is saved or sent
 //!   andalus keyboard light restore         the chosen colour of the keys once more (at sign-in)
 //!   andalus look export <file|->           save the look in effect now (one option per group) as TOML
 //!   andalus look import <file> [--plan] [--yes]  apply a saved look (--plan: only show what changes)
@@ -653,6 +656,11 @@ fn main() -> ExitCode {
         Some("sensors") => sensors(),
         Some("hardware") if rest == ["report"] => {
             print!("{}", andalus_core::hardware::read(&andalus_core::live::root()).report());
+            Ok(())
+        }
+        Some("report") if rest.iter().all(|a| a == "--ar") => {
+            eprintln!("Looking at this PC; this can take a minute. Read it before you send it.");
+            print!("{}", andalus_core::report::make(if rest.is_empty() { andalus_core::l10n::Lang::En } else { andalus_core::l10n::Lang::Ar }, &|_, _| {}));
             Ok(())
         }
         Some("keyboard") if rest == ["light", "restore"] => andalus_core::keylight::restore(),

@@ -22,9 +22,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// The groups, the ones that matter most first (the home page recommends in this order).
-const GROUPS: [&str; 8] = ["performance", "gaming", "security", "hardware", "desktop", "input", "browser", "maintenance"];
+const GROUPS: [&str; 9] = ["performance", "gaming", "security", "hardware", "desktop", "input", "access", "browser", "maintenance"];
 /// The same groups as tabs: what one looks for most, first.
-const TABS: [&str; 8] = ["input", "desktop", "performance", "gaming", "security", "hardware", "browser", "maintenance"];
+const TABS: [&str; 9] = ["input", "desktop", "access", "performance", "gaming", "security", "hardware", "browser", "maintenance"];
 
 /// The keyboard's settings. In the control center they are on the Keyboard page, in the setup they
 /// are a tab here.
@@ -374,6 +374,26 @@ fn scheduler(st: &Rc<Studio>) -> Option<Card> {
     Some(c)
 }
 
+/// What the Look page has already (text size, pointer size), found here too: a card that leads there.
+fn in_look(st: &Rc<Studio>, title: &str, pic: &crate::pic::Pic, at: &'static str) -> Card {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("card-foot");
+    let w = short(tr("tk.in_look"), "card-word");
+    w.set_hexpand(true);
+    b.append(&w);
+    b.append(&Glyph::new("chev", 17));
+    let face = gtk::Button::new();
+    let c = Card::new(&face, pic, title, Some(b.upcast_ref()));
+    let w = Rc::downgrade(st);
+    face.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            // (in the setup the look is a step of its own)
+            st.go_at(if st.mode.get() == crate::studio::Mode::Center { "center-look" } else { "look" }, Some(at.into()));
+        }
+    });
+    c
+}
+
 /// Every shortcut the setup makes, by what it is for (docs/02-desktop-spec.md, section 8).
 const KEYS: [(&str, &[(&str, &str)]); 4] = [
     ("key.g_windows", &[("Alt Tab", "key.switch"), ("Win Tab", "key.overview"), ("Alt F4", "key.close"), ("Win D", "key.desktop"), ("Win ↑ ↓", "key.max"), ("Win ← →", "key.half")]),
@@ -447,7 +467,7 @@ fn open_card(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     ui.feet.borrow_mut().clear();
     let (g, ids) = &ui.groups[i];
     st.waiting.borrow_mut().tweaks_tab = Some(g.clone());
-    let few = ids.len() <= FEW;
+    let few = ids.len() <= FEW && g != "access";
     let mut feet = vec![];
     for t in ids.iter().filter_map(|id| ui.ctx.tweak(id)) {
         let (b, done) = foot(ui, st, t);
@@ -475,6 +495,10 @@ fn open_card(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
         if let Some(c) = scheduler(st) {
             ui.shelf.put(&c);
         }
+    }
+    if g == "access" {
+        ui.shelf.put(&in_look(st, tr("tk.text_size"), &crate::visual::text_size_pic(), "ui-font-size"));
+        ui.shelf.put(&in_look(st, tr("tk.pointer_size"), &crate::visual::pointer_size_pic(), "cursor-size"));
     }
     ui.feet.replace(feet);
     if g == "input" {
@@ -623,7 +647,7 @@ mod tests {
 
     #[test]
     fn every_group_has_a_tab() {
-        let sort = |l: [&'static str; 8]| std::collections::BTreeSet::from(l);
+        let sort = |l: [&'static str; 9]| std::collections::BTreeSet::from(l);
         assert_eq!(sort(TABS), sort(GROUPS));
     }
 

@@ -22,6 +22,7 @@ target/release/andalus plan reference     # this PC against the reference profil
 | `andalus tweaks` | every tweak and its state, evaluated as in Andalus Center (`Tweak::state`: `when_installed`, then `only_if` / `done_if`, then the actions): `✓` applied, `·` not applied, `?` cannot check without root, `n/a` its package is missing or this PC cannot do it (an `only_if` fails) |
 | `andalus plan <profile> [--json]` | the dry run. `<profile>` = a TOML file, a profile id from `data/profiles`, or `preset:<id>` |
 | `andalus profile export` | this machine as a profile: the catalog apps it has, the tweaks already applied and the look option in effect per group (with `replace_defaults = false`: importing it never removes the other PC's apps) |
+| `andalus report [--ar]` | the report for help: versions, parts, screens, checks, failed services, crashes, errors of the log, last changes. Printed, never saved or sent; what is personal is left out (`report.rs`: known fields only, `scrub.rs`: how lines of the log are cleaned) |
 | `andalus hardware report` | what this PC lets Linux do with fans, power modes and the keyboard's light: model, board, BIOS version, kernel, the driver files present. Reads only; no serial numbers, no names. Facts per model: `data/hardware/laptops.toml` |
 | `andalus keyboard light restore` | the chosen colour of the keys again (the user unit `andalus-keylight.service` runs it once at sign-in) |
 | `andalus look` | the desktop look groups (docs/14) and the option in effect in each; `look show <group\|preset>`; `look plan\|apply <preset\|option> [--yes]` (same path as `apply look:<id>`, journalled) |
@@ -91,7 +92,7 @@ Other tweak fields:
   `Tweak::state_with` counts them in the state.
 - Look fields (docs/14 §13): `choice`, `default`, `desktops`, `preview`, `community`, and
   `notify` (reloads after the run: fonts, font-changed, style, kwin, klassy, menus,
-  material-you-stop). Conditions `plasma6` and `cachyos-repos` join `only_if`.
+  material-you-stop, sticky-keys, motion, double-click). Conditions `plasma6` and `cachyos-repos` join `only_if`.
 - Every new action kind is undoable: the old value goes to the journal before the write
   (`~/.local/state/andalus/journal.jsonl`, kinds `kconfig`, `gsettings`, `keyfile`, `theme`,
   `user_file`).

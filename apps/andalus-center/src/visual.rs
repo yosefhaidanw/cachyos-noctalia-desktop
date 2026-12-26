@@ -46,7 +46,7 @@ pub fn icon_of(t: &Tweak) -> &'static str {
             "devices" | "drivers" => "video-display",
             "maintenance" => "edit-clear-all",
             "browser" => "web-browser",
-            "input" => "input-mouse",
+            "input" | "access" => "input-mouse",
             "desktop" | "look" => "preferences-desktop-appearance",
             _ => "preferences-system",
         },
@@ -75,6 +75,17 @@ pub fn icon_of(t: &Tweak) -> &'static str {
 /// The picture of a tweak, as large as its card.
 pub fn pic(t: &Tweak) -> Pic {
     Pic::tweak(&t.id, picture(t), icon_of(t))
+}
+
+pub fn text_size_pic() -> Pic {
+    Pic::paint(Box::new(text_size))
+}
+
+pub fn pointer_size_pic() -> Pic {
+    Pic::paint(Box::new(|cr, w, h| {
+        arrow(cr, w * 0.26, h * 0.40, 0.9, 0.35);
+        arrow(cr, w * 0.48, h * 0.20, 2.2, 0.88);
+    }))
 }
 
 pub fn scheduler_pic() -> Pic {
@@ -161,6 +172,10 @@ fn picture(t: &Tweak) -> Option<Paint> {
         "icon-overrides" => Box::new(icon_swap),
         "brand-app-icons" => Box::new(app_tiles),
         "thunar-explorer" => Box::new(explorer),
+        "less-motion" => Box::new(less_motion),
+        "sticky-keys" => Box::new(sticky_keys),
+        "slow-double-click" => Box::new(double_click),
+        "find-pointer" => Box::new(find_pointer),
         // the dark variant's light icons, on dark
         "win11-icons" => win11_icons()?,
         _ => return None,
@@ -528,6 +543,150 @@ fn gamemode(cr: &gtk::cairo::Context, w: f64, h: f64) {
     cr.close_path();
     set(cr, view, 1.0);
     let _ = cr.fill();
+}
+
+/// A mouse pointer with its tip at (x, y).
+fn arrow(cr: &gtk::cairo::Context, x: f64, y: f64, s: f64, a: f64) {
+    let (_, view, ink) = preview::neutral();
+    for (i, (dx, dy)) in [(0.0, 0.0), (0.0, 26.0), (6.2, 20.4), (10.6, 30.0), (15.2, 28.0), (10.9, 18.6), (19.0, 18.6)].iter().enumerate() {
+        if i == 0 { cr.move_to(x, y) } else { cr.line_to(x + dx * s, y + dy * s) }
+    }
+    cr.close_path();
+    cr.set_line_join(gtk::cairo::LineJoin::Round);
+    set(cr, view, 1.0);
+    cr.set_line_width(5.0);
+    let _ = cr.stroke_preserve();
+    set(cr, ink, a);
+    let _ = cr.fill();
+}
+
+/// A window that is simply there; where it would have come from is only an outline, crossed out.
+fn less_motion(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    let (_, view, ink) = preview::neutral();
+    let (cw, ch) = (w * 0.44, h * 0.56);
+    cr.set_line_width(1.4);
+    cr.set_dash(&[4.0, 4.0], 0.0);
+    for (i, a) in [(0.0, 0.18), (1.0, 0.32)] {
+        rounded(cr, w * (0.12 + 0.12 * i), h * (0.30 - 0.05 * i), cw, ch, 6.0);
+        set(cr, ink, a);
+        let _ = cr.stroke();
+    }
+    cr.set_dash(&[], 0.0);
+    let (x, y) = (w * 0.40, h * 0.18);
+    card(cr, x, y, cw, ch);
+    lines(cr, x + 12.0, y + 24.0, &[cw * 0.6, cw * 0.42, cw * 0.52], 0.22);
+    let (bx, by) = (x + 2.0, y + ch);
+    badge(cr, bx, by, 13.0);
+    // "at once": a bar beside a play mark stopped by it
+    set(cr, view, 1.0);
+    cr.move_to(bx - 6.0, by - 6.0);
+    cr.line_to(bx + 2.0, by);
+    cr.line_to(bx - 6.0, by + 6.0);
+    cr.close_path();
+    let _ = cr.fill();
+    rounded(cr, bx + 3.5, by - 6.0, 3.0, 12.0, 1.0);
+    let _ = cr.fill();
+}
+
+/// A key with this on it; `down`: held.
+fn key(cr: &gtk::cairo::Context, (x, y, w, h): (f64, f64, f64, f64), text: &str, down: bool) {
+    let (_, view, ink) = preview::neutral();
+    if !down {
+        rounded(cr, x, y + 4.0, w, h, 7.0);
+        set(cr, ink, 0.3);
+        let _ = cr.fill();
+    }
+    let y = if down { y + 3.0 } else { y };
+    rounded(cr, x, y, w, h, 7.0);
+    set(cr, view, 1.0);
+    let _ = cr.fill_preserve();
+    set(cr, ink, if down { 0.88 } else { 0.2 });
+    if !down {
+        cr.set_line_width(1.3);
+        let _ = cr.stroke();
+    } else {
+        let _ = cr.fill();
+    }
+    cr.select_font_face("IBM Plex Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
+    cr.set_font_size(h * 0.36);
+    if let Ok(e) = cr.text_extents(text) {
+        cr.move_to(x + (w - e.width()) / 2.0 - e.x_bearing(), y + (h - e.height()) / 2.0 - e.y_bearing());
+        set(cr, if down { view } else { ink }, if down { 1.0 } else { 0.75 });
+        let _ = cr.show_text(text);
+    }
+}
+
+/// Ctrl stays down by itself, then C.
+fn sticky_keys(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    let ink = ink();
+    let k = h * 0.40;
+    let (y, cw) = (h * 0.32, k * 1.7);
+    let x = (w - cw - k - 34.0) / 2.0;
+    key(cr, (x, y, cw, k), "Ctrl", true);
+    key(cr, (x + cw + 34.0, y, k, k), "C", false);
+    // one after the other
+    for i in 0..3 {
+        cr.arc(x + cw + 9.0 + 8.0 * f64::from(i), y + k * 0.55, 2.0, 0.0, std::f64::consts::TAU);
+        set(cr, ink, 0.45);
+        let _ = cr.fill();
+    }
+}
+
+/// Two clicks and the time between them.
+fn double_click(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    let ink = ink();
+    let (y, a, b) = (h * 0.68, w * 0.22, w * 0.78);
+    rounded(cr, a, y - 2.5, b - a, 5.0, 2.5);
+    set(cr, ink, 0.2);
+    let _ = cr.fill();
+    // how far apart they had to be before
+    rounded(cr, a, y - 2.5, (b - a) / 2.0, 5.0, 2.5);
+    set(cr, ink, 0.35);
+    let _ = cr.fill();
+    for x in [a, b] {
+        cr.arc(x, y, 6.5, 0.0, std::f64::consts::TAU);
+        set(cr, ink, 0.88);
+        let _ = cr.fill();
+        arrow(cr, x - 4.0, h * 0.20, 1.1, 0.88);
+        cr.set_line_width(2.2);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        for t in [-2.7_f64, -2.0, -1.2] {
+            cr.move_to(x - 4.0 + 6.0 * t.cos(), h * 0.20 + 6.0 * t.sin());
+            cr.line_to(x - 4.0 + 12.0 * t.cos(), h * 0.20 + 12.0 * t.sin());
+            set(cr, ink, 0.45);
+            let _ = cr.stroke();
+        }
+    }
+}
+
+/// The pointer with circles turning around it.
+fn find_pointer(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    let ink = ink();
+    let (cx, cy) = (w * 0.5, h * 0.5);
+    cr.set_line_cap(gtk::cairo::LineCap::Round);
+    for (r, turn, a) in [(h * 0.24, 0.3, 0.7), (h * 0.37, 1.1, 0.4)] {
+        cr.set_line_width(4.0);
+        for i in 0..3 {
+            let from = turn + f64::from(i) * std::f64::consts::TAU / 3.0;
+            cr.new_sub_path();
+            cr.arc(cx, cy, r, from, from + 1.5);
+            set(cr, ink, a);
+            let _ = cr.stroke();
+        }
+    }
+    arrow(cr, cx - 5.0, cy - 10.0, 0.95, 0.88);
+}
+
+/// The same letter, small and large.
+fn text_size(cr: &gtk::cairo::Context, w: f64, h: f64) {
+    let ink = ink();
+    cr.select_font_face("IBM Plex Sans", gtk::cairo::FontSlant::Normal, gtk::cairo::FontWeight::Bold);
+    for (x, size, a) in [(w * 0.24, h * 0.28, 0.4), (w * 0.44, h * 0.66, 0.88)] {
+        cr.set_font_size(size);
+        cr.move_to(x, h * 0.74);
+        set(cr, ink, a);
+        let _ = cr.show_text("A");
+    }
 }
 
 /// The app launcher: a grid of apps, two of them faded out.

@@ -3,6 +3,7 @@
 //! the window's own, under the name of the place it is in. It only opens the place; nothing is
 //! changed from here.
 use crate::glyph::Glyph;
+use crate::kdepages;
 use crate::i18n::{lang, pair, tr, try_tr};
 use crate::pages::{machine, trouble, ttests, tweaks};
 use crate::rail;
@@ -221,7 +222,9 @@ fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
             None => places.push((h.place(), vec![h])),
         }
     }
-    let most = if places.len() > 2 { EACH } else { ALONE };
+    // KDE's own pages last, and not under a long list of ours
+    places.sort_by_key(|(p, _)| *p == kdepages::PLACE);
+    let most = if places.len() > 2 || places.last().is_some_and(|(p, _)| *p == kdepages::PLACE) { EACH } else { ALONE };
     places.into_iter().flat_map(|(_, l)| l.into_iter().take(most)).collect()
 }
 
@@ -239,6 +242,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("perf", "parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
         ("sensors", "sensors rpm سخونة"),
         ("troubleshoot", "problem repair إصلاح مشكلة خلل أعطال"),
+        ("report", "report help support forum log logs friend share bug diagnose system information msinfo dxdiag مساعدة صديق منتدى دعم سجل معلومات النظام مواصفات"),
         ("tweaks", "optimise تحسين"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
         ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
@@ -462,7 +466,7 @@ fn over(row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>) {
     }
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     b.add_css_class("find-place");
-    if let Some(icon) = rail::icon(&place) {
+    if let Some(icon) = rail::icon(&place).or((place == kdepages::PLACE).then_some("gear")) {
         b.append(&Glyph::new(icon, 16));
     }
     b.append(&gtk::Label::new(Some(crate::studio::page_title(&place))));
@@ -546,6 +550,10 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
             let hit = usize::try_from(i).ok().and_then(|i| shown.borrow().get(i).cloned());
             let (Some(st), Some(d), Some(h)) = (w.upgrade(), d.upgrade(), hit) else { return };
             d.close();
+            if h.page == kdepages::PLACE {
+                kdepages::open(&st, h.at.as_deref().unwrap_or(""));
+                return;
+            }
             st.go_at(&h.page, h.at.clone());
         })
     };
@@ -598,6 +606,13 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
             all2.borrow_mut().extend(crate::pages::windows::entries(&g, &ctx).into_iter().map(|(id, title, names, words)| Hit { title, names, kind: tr("wn.kind").into(), words, page: "windows".into(), at: Some(id), sign: Sign::Glyph("window") }));
             fill2();
         }
+    });
+    // what KDE's own settings have and this app does not
+    let (all3, fill3) = (all.clone(), fill.clone());
+    st.spawn(async move {
+        let found = crate::engine::bg(kdepages::here).await;
+        all3.borrow_mut().extend(found.into_iter().map(|(p, kde)| Hit { title: p.title().into(), names: p.names(), kind: String::new(), words: p.words(&kde), page: kdepages::PLACE.into(), at: Some(p.id.into()), sign: Sign::Glyph("ext") }));
+        fill3();
     });
     // what there is to fix comes from a file: added when it is there
     st.spawn(async move {
@@ -664,6 +679,22 @@ mod tests {
         let all = [hit("Discord", "chat for games on steam", "center-apps"), hit("Steam", "games", "center-apps"), hit("SteamTinkerLaunch", "", "center-apps")];
         let v: Vec<&str> = best("steam", &all).iter().map(|h| h.title.as_str()).collect();
         assert_eq!(v, ["Steam", "SteamTinkerLaunch", "Discord"]);
+    }
+
+    #[test]
+    fn kdes_own_pages_come_last() {
+        let kde = |id: &str| {
+            let p = kdepages::PAGES.iter().find(|p| p.id == id).unwrap();
+            Hit { names: p.names(), ..hit(p.en, &p.words(""), kdepages::PLACE) }
+        };
+        let all: Vec<Hit> = kdepages::PAGES.iter().map(|p| kde(p.id)).chain([hit("Printer not working", "", "troubleshoot"), hit("Steam", "wifi", "center-apps")]).collect();
+        let titles = |q: &str| best(q, &all).iter().map(|h| h.title.clone()).collect::<Vec<_>>();
+        assert_eq!(titles("printer")[..2], ["Printer not working", "Printers"]);
+        assert_eq!(titles("wifi")[0], "Steam", "ours first, however well KDE's fits");
+        for (q, t) in [("طابعة", "Printers"), ("المستخدمين", "Users and password"), ("واي فاي", "Wi-Fi and networks"), ("time zone", "Date and time"), ("focus assist", "Notifications"), ("pair", "Bluetooth devices"), ("wacom", "Drawing tablet"), ("النظام لغة", "Language and formats"), ("vpn", "Wi-Fi and networks"), ("flatseal", "App permissions (Flatpak)"), ("blue light", "Night light")] {
+            assert!(titles(q).iter().take(3).any(|x| x == t), "{q}: {:?}", titles(q));
+        }
+        assert!(titles("e").iter().filter(|t| kdepages::PAGES.iter().any(|p| p.en == *t)).count() <= EACH);
     }
 
     #[test]

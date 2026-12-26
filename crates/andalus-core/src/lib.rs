@@ -35,11 +35,13 @@ pub mod login;
 pub mod look;
 pub mod plan;
 pub mod profile;
+pub mod report;
 pub mod roles;
 #[doc(hidden)]
 pub mod scratch;
 pub mod screenguard;
 pub mod screens;
+pub mod scrub;
 pub mod sensors;
 pub mod settings;
 pub mod shape;

@@ -521,6 +521,9 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
                 Some(v) if v == "\u{1}unset" => None,
                 other => other,
             };
+            if before.as_deref().is_some_and(|b| crate::tweaks::stays(file, key, value, b.trim())) {
+                return Ok(());
+            }
             let jkey = format!("{file}|{}|{key}", groups.join("/"));
             let before = pre_run(run, "kconfig", &jkey, before);
             let system = inherited(run, &jkey, file, &groups, key);

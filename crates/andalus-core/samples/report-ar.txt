@@ -1,0 +1,76 @@
+# تقرير أندلس، ⁦2026-12-27⁩
+حُذفت الأسماء والعناوين والأرقام التسلسلية وأسماء ملفاتك؛ والعلامة […] تعني أن شيئًا حُذف.
+
+## الإصدارات
+النظام: ⁦CachyOS⁩
+نواة لينكس: ⁦7.4.0-1-cachyos⁩
+‏⁦Andalus Center⁩: ⁦0.12.0⁩
+‏⁦Mesa⁩: ⁦3:26.3.3-1⁩
+‏⁦Plasma⁩: ⁦6.8.4-1.1⁩
+‏⁦KWin⁩: ⁦6.8.4-3.1⁩
+‏⁦Noctalia⁩: ⁦5.8.0-1.1⁩
+سطح المكتب: ⁦KDE (wayland)⁩
+
+## هذا الحاسوب
+المعالج: ⁦Ryzen 7 7840HS⁩
+كرت الشاشة: ⁦Radeon 780M⁩ (⁦amdgpu⁩)
+الذاكرة: ⁦31 GiB⁩
+قرص النظام: ⁦btrfs⁩، ⁦952 GiB⁩ (⁦379 GiB⁩ حرة)
+
+maker         Sample Maker
+model         Example Laptop 15
+board         EX15
+BIOS          1.07
+Linux         7.4.0-1-cachyos
+modules       none
+power modes   low-power balanced performance
+fan files     none
+key light     none
+
+What Linux allows here:
+  shows speed     no
+  power modes     yes
+  full speed      not known
+  manual speed    not known
+  keyboard light  no
+
+## الشاشات
+‏⁦DP-1 DELL S2721DGF⁩: ⁦2560x1440⁩، ⁦60 Hz⁩ (الأقصى 144)، التحجيم 100%، HDR متوقف، VRR متوقف
+
+## الفحوصات
+‏«لا يوجد إنترنت»:
+‏  · أُعيد تشغيل […].
+‏    خدمة الأسماء ⁦systemd-resolved⁩
+‏«Steam لا يعمل»:
+‏  ✗ مكوّنات رسوميات 32 بت ناقصة: ⁦lib32-vulkan-radeon […]⁩.
+‏    Mesa ⁦26.3.3⁩
+‏«القرص ممتلئ»:
+‏  ! قرص النظام شبه ممتلئ: المستعمل ⁦91%⁩ والحر ⁦38 GB⁩.
+‏  ! […]
+‏«الطابعة لا تعمل»:
+‏  ! […] متوقفة مؤقتًا.
+‏«سلامة الحزم»: لم يصل جواب في الوقت المحدد
+لم نجد خللًا يخص: «لا يوجد صوت»
+
+## خدمات تعطّلت
+‏⁦cups.service⁩: ⁦exit-code⁩
+‏⁦openvpn-client@.service⁩: ⁦timeout⁩
+ليست من حزمة، والاسم محذوف: 2
+
+## برامج انهارت في اليومين الأخيرين
+/usr/bin/plasmashell SIGSEGV  (×2)
+[…] SIGABRT
+
+## أخطاء السجل في اليومين الأخيرين
+kernel: usb 1-4: device descriptor read/64, error -71  (×2)
+kernel: wlan0: deauthenticated from […] (Reason: 3)
+kernel: Out of memory: Killed process 4242 […] total-vm:123kB
+kernel: amdgpu 0000:c4:00.0: ring gfx_0.0.0 timeout, signaled seq=1234, emitted seq=1236
+kwin_wayland: cannot open […]
+kwin_wayland: Invalid framebuffer status: GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+wireplumber: node […] of host […] failed
+plasmashell: /usr/share/plasma/plasmoids/org.kde.plasma.x/contents/ui/main.qml:12 TypeError
+
+## آخر التغييرات بأندلس
+⁦2026-12-26⁩  التغييرات: 3، فشل منها: 1  ⁦[sticky-keys]⁩
+⁦2026-12-11⁩  التغييرات: 14، تم التراجع عنها  ⁦[kwin-effects steam]⁩

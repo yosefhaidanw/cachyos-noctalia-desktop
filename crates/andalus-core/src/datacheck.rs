@@ -503,7 +503,8 @@ mod tests {
         let ar = l10n::load_dir(&data::dir().join("i18n/ar")).unwrap();
         d.tweaks[0].description.clear();
         d.tweaks[1].requires_apps.push("no-such-app".into());
-        d.tweaks[2].id = "a-new-one".into();
+        // (one that was in a release; what is newer than the last one is in the list too)
+        d.tweaks.iter_mut().find(|t| t.id == "ntsync").unwrap().id = "a-new-one".into();
         d.cat.apps[0].license.clear();
         d.tasks[0].no_undo = if d.tasks[0].no_undo.is_empty() { "x".into() } else { String::new() };
         assert_eq!(english(&d).len(), 2);
@@ -513,7 +514,7 @@ mod tests {
         assert_eq!(undo(&d, &data::dir()).len(), 1);
         let mut r = Report::default();
         ids(&d, &mut r);
-        assert_eq!(r.new_ids, ["tweak a-new-one"]);
+        assert!(r.new_ids.iter().any(|i| i == "tweak a-new-one") && !r.new_ids.iter().any(|i| i == "tweak gamemode-group"), "{:?}", r.new_ids);
         assert_eq!(r.problems.len(), 1, "the id that was released is gone: {:?}", r.problems);
     }
 }

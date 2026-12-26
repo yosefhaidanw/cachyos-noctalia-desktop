@@ -247,9 +247,14 @@ impl Facts {
 
     /// Plain text to copy: what step 0 of a test on a laptop needs, and nothing about the person.
     pub fn report(&self) -> String {
+        format!("Andalus hardware report (read only; no serial numbers, no names of people or PCs)\n\n{}\nAndalus changes no fan.\n", self.facts())
+    }
+
+    /// The same without its first and last line: a part of [`crate::report`] too.
+    pub fn facts(&self) -> String {
         let or = |s: &str| if s.is_empty() { "?".to_string() } else { s.to_string() };
         let list = |v: &[String]| if v.is_empty() { "none".to_string() } else { v.join(" ") };
-        let mut o = String::from("Andalus hardware report (read only; no serial numbers, no names of people or PCs)\n\n");
+        let mut o = String::new();
         let mut row = |k: &str, v: String| o.push_str(&format!("{k:<14}{v}\n"));
         row("maker", or(&self.vendor));
         row("model", or(&self.product));
@@ -295,7 +300,6 @@ impl Facts {
             };
             o.push_str(&format!("  {what:<16}{answer}{more}\n"));
         }
-        o.push_str("\nAndalus changes no fan.\n");
         o
     }
 }

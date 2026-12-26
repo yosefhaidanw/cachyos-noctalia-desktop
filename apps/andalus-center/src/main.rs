@@ -23,7 +23,8 @@
 //! `slow` (about real-world pacing) and `aur` (adds an AUR step), e.g. `slow-aur-fail`.
 //! ANDALUS_CENTER_SHOT_AT=<ms> takes the --screenshot at that moment (mid-run);
 //! ANDALUS_CENTER_SHOT_SCROLL=<px> scrolls the page down first.
-//! ANDALUS_CENTER_SHOT_PRESS=review (the bar's button) or find:<text> (a search) comes before it.
+//! ANDALUS_CENTER_SHOT_PRESS=review (the bar's button) or find:<text> (a search; open:<text> also presses
+//! Enter on its first result) comes before it.
 //! ANDALUS_CENTER_SHOT_SCALE=2 gives the picture twice the pixels.
 //! ANDALUS_CENTER_OPEN=<id> opens that category of the Apps page / group of the Tweaks page;
 //! ANDALUS_CENTER_DETAILS=<tweak id> opens that tweak's Details on the Tweaks and System pages
@@ -47,6 +48,8 @@
 //! presses that button); ANDALUS_CENTER_TYPED=<text> is typed into the page's search field.
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
+//! ANDALUS_CENTER_REPORT=<file> stands in for the report for help and shows it at once ("wait": it is
+//! being made for ever).
 //! ANDALUS_SCREENS_FAKE=<file.json> (a saved `kscreen-doctor -j`) stands in for the screens on the
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
@@ -61,6 +64,7 @@ mod engine;
 mod find;
 mod glyph;
 mod i18n;
+mod kdepages;
 mod leaf;
 mod lookdata;
 mod mem;
@@ -102,7 +106,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "sensors", "perf", "games", "devices", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {

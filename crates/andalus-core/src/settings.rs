@@ -507,7 +507,7 @@ pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<
 
 /// Notifications a change can ask for, run once each after all the user steps of a run (and of
 /// an undo), in this order.
-pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "keyboard", "keylight"];
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "keyboard", "keylight", "sticky-keys", "motion", "double-click"];
 
 /// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
 /// icon themes for [SystemIconGeneration]. None for the widget style: KDE's "style changed" signal
@@ -535,6 +535,9 @@ pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<String> {
         }
         "kxkbrc" if group == "Layout" => push("keyboard"),
         "kcminputrc" if group == "Keyboard" => push("keyboard"),
+        "kaccessrc" if group == "Keyboard" => push("sticky-keys"),
+        "kdeglobals" if group == "KDE" && key == "AnimationDurationFactor" => push("motion"),
+        "kdeglobals" if group == "KDE" && key == "DoubleClickInterval" => push("double-click"),
         crate::keylight::FILE => push("keylight"),
         "kdeglobals" if key == crate::keylight::ACCENT => push("keylight"),
         _ => {}
@@ -558,7 +561,7 @@ fn effect_wanted(name: &str, value: Option<&str>) -> Option<bool> {
         Some(v) => Some(v == "true"),
         None => match name {
             "blur" | "contrast" | "squash" => Some(true),
-            "magiclamp" => Some(false),
+            "magiclamp" | "trackmouse" => Some(false),
             _ => None,
         },
     }
@@ -597,6 +600,14 @@ pub fn notify_for_path(path: &str) -> Vec<&'static str> {
     if path.starts_with("~/.config/fontconfig/") { vec!["fonts"] } else { vec![] }
 }
 
+/// What KConfig's signal says: a group and its changed keys, each as bare bytes. (Written as b'…'
+/// GVariant ends each with a zero byte, and a program that compares the key's name does not know it:
+/// open KDE apps kept their animation speed.)
+fn changed_keys(group: &str, keys: &[&str]) -> String {
+    let bytes = |k: &str| k.bytes().map(|b| format!("0x{b:02x}")).collect::<Vec<_>>().join(", ");
+    format!("{{'{group}': [{}]}}", keys.iter().map(|k| format!("[byte {}]", bytes(k))).collect::<Vec<_>>().join(", "))
+}
+
 /// Run one notification (missing tools and a missing session are fine: the change then shows at
 /// the next login).
 pub fn notify(kind: &str) -> Result<()> {
@@ -608,11 +619,12 @@ pub fn notify(kind: &str) -> Result<()> {
         if st.success() { Ok(()) } else { Err(format!("{prog} {} failed", args.join(" "))) }
     };
     let signal = |n: &str| -> Result<()> {
-        // KGlobalSettings::ChangeType: FontChanged = 1 (StyleChanged = 2 is never sent, see above)
+        // KGlobalSettings::ChangeType: FontChanged = 1, SettingsChanged = 3 with SETTINGS_MOUSE = 0
+        // (StyleChanged = 2 is never sent, see above)
         quiet("dbus-send", &["--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange", &format!("int32:{n}"), "int32:0"])
     };
     // what KConfig itself says after a write with "notify": the programs that watch the file read it
-    let changed = |path: &str, what: &str| quiet("gdbus", &["emit", "--session", "--object-path", path, "--signal", "org.kde.kconfig.notify.ConfigChanged", what]);
+    let changed = |path: &str, group: &str, keys: &[&str]| quiet("gdbus", &["emit", "--session", "--object-path", path, "--signal", "org.kde.kconfig.notify.ConfigChanged", &changed_keys(group, keys)]);
     match kind {
         "fonts" => quiet("fc-cache", &["-f"]),
         "klassy" => quiet("klassy-settings", &["-g"]),
@@ -645,14 +657,22 @@ pub fn notify(kind: &str) -> Result<()> {
         // KWin watches both files through KConfig's own signal (6.8.4: it takes languages, options and
         // repeat at once); older ones listen to the keyboard page's "read it again"
         "keyboard" => {
-            changed("/kxkbrc", "{'Layout': [b'LayoutList', b'VariantList', b'DisplayNames', b'Options', b'ResetOldOptions', b'SwitchMode', b'Use']}")?;
-            changed("/kcminputrc", "{'Keyboard': [b'KeyRepeat', b'RepeatDelay', b'RepeatRate', b'NumLock']}")?;
+            changed("/kxkbrc", "Layout", &["LayoutList", "VariantList", "DisplayNames", "Options", "ResetOldOptions", "SwitchMode", "Use"])?;
+            changed("/kcminputrc", "Keyboard", &["KeyRepeat", "RepeatDelay", "RepeatRate", "NumLock"])?;
             quiet("dbus-send", &["--session", "--type=signal", "/Layouts", "org.kde.keyboard.reloadConfig"])
         }
         // KDE first (it paints the keys white when it lets go of them), then the person's colour
         "keylight" => {
-            let told = changed("/kdeglobals", &format!("{{'General': [b'{}']}}", crate::keylight::ACCENT));
+            let told = changed("/kdeglobals", "General", &[crate::keylight::ACCENT]);
             told.and(crate::keylight::restore_after_kde())
+        }
+        // KWin and the desktop portal watch for these (6.8); the double click also has a signal of
+        // its own for the apps that are open
+        "sticky-keys" => changed("/kaccessrc", "Keyboard", &["StickyKeys", "StickyKeysLatch"]),
+        "motion" => changed("/kdeglobals", "KDE", &["AnimationDurationFactor"]),
+        "double-click" => {
+            changed("/kdeglobals", "KDE", &["DoubleClickInterval"])?;
+            signal("3")
         }
         other => Err(format!("unknown notification {other:?}")),
     }
@@ -777,6 +797,7 @@ mod tests {
 
     #[test]
     fn notifications_by_key() {
+        assert_eq!(changed_keys("KDE", &["Ab", "c"]), "{'KDE': [[byte 0x41, 0x62], [byte 0x63]]}");
         assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "blurEnabled"), ["kwin", "effect:blur"]);
         assert_eq!(notify_for_kconfig("kwinrc", "Effect-blur", "BlurStrength"), ["kwin", "effect:blur"]);
         assert_eq!(notify_for_kconfig("kwinrc", "TabBox", "LayoutName"), ["kwin"]);
@@ -785,6 +806,11 @@ mod tests {
         assert!(effect_wanted("blur", Some("false")) == Some(false) && effect_wanted("minimizeall", None).is_none());
         assert_eq!(notify_for_kconfig("klassy/klassyrc", "SystemIconGeneration", "KlassyDarkIconThemeInherits"), ["klassy", "klassy-colors", "kwin"]);
         assert_eq!(notify_for_kconfig("klassy/klassyrc", "ButtonColors", "ButtonBackgroundColorsActive"), ["klassy-colors", "kwin"]);
+        assert_eq!(notify_for_kconfig("kaccessrc", "Keyboard", "StickyKeys"), ["sticky-keys"]);
+        assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "AnimationDurationFactor"), ["motion"]);
+        assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "DoubleClickInterval"), ["double-click"]);
+        assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "trackmouseEnabled"), ["kwin", "effect:trackmouse"]);
+        assert_eq!(effect_wanted("trackmouse", None), Some(false), "Undo stops it");
         // never the style signal: it crashes open apps
         assert!(notify_for_kconfig("kdeglobals", "KDE", "widgetStyle").is_empty() && notify_for_kconfig("darklyrc", "Style", "x").is_empty());
         assert!(notify_for_kconfig("kdeglobals", "General", "TerminalApplication").is_empty());
