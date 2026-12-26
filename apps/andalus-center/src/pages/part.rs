@@ -549,7 +549,7 @@ fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
                 let own = found().battery;
                 b.append(&label(tr(if own { "sn.nofan_laptop" } else { "part.fans_none" }), &["need-title"]));
                 b.append(&label(tr(if own { "sn.nofan_laptop_d" } else { "part.fans_none_d" }), &["need-sub"]));
-                if !own {
+                if !own && !matches!(found().why, andalus_core::shape::Why::Virtual) {
                     b.append(&label(tr("part.fans_bios"), &["need-sub"]));
                 }
                 list.append(&b);

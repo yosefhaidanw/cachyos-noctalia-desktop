@@ -280,6 +280,8 @@ impl View {
             r.value.set_label(&value(i, v));
             paint(&r.value, h);
             if !r.fan_list {
+                // (most NVIDIA cards never tell the temperature of their memory)
+                r.root.set_visible(v.is_some() || i.main || !n.values.iter().any(Option::is_some));
                 r.say(heat_word(h));
                 continue;
             }

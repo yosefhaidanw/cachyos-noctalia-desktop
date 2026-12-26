@@ -464,7 +464,9 @@ impl Card {
     fn build(button: &gtk::Button, pic: &gtk::Widget, name: &str, line: Option<gtk::Label>, foot: Option<&gtk::Widget>) -> Card {
         let front: Front = glib::Object::new();
         front.imp().beside.set(line.is_some());
-        let l = label(name, &["card-name"]);
+        // (in Arabic a Latin name of two lines would start both at the wrong edge)
+        let latin = crate::i18n::is_arabic() && !name.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c));
+        let l = label(&if latin { format!("\u{200f}{}", crate::widgets::ltr(name)) } else { name.to_string() }, &["card-name"]);
         l.set_lines(2);
         l.set_ellipsize(gtk::pango::EllipsizeMode::End);
         l.set_valign(gtk::Align::Start);

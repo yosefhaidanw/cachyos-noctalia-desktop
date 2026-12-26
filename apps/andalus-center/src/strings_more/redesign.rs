@@ -41,6 +41,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("home.unsure", "Nothing is waiting for you", "لا شيء ينتظرك"),
     ("home.unsure_d", "But not everything could be checked:", "لكن تعذّر فحص بعض الأمور:"),
     ("home.all", "All checks", "كل الفحوص"),
+    ("home.all_n", "All checks ({} more)", "كل الفحوص ({} أخرى)"),
     ("home.run", "How it runs now", "كيف يعمل الآن"),
     ("home.pc", "Your PC", "جهازك"),
     ("home.hist", "Latest changes", "آخر التغييرات"),

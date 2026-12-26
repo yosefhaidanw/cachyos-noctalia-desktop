@@ -211,7 +211,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
     let hot = Rc::new(Cell::new(false));
     let say: Rc<RefCell<Says>> = Rc::default();
     let head: Rc<dyn Fn()> = {
-        let (title, sub, rows, water, hot, say) = (title.clone(), sub.clone(), rows.clone(), water.downgrade(), hot.clone(), say.clone());
+        let (title, sub, rows, more, water, hot, say) = (title.clone(), sub.clone(), rows.clone(), more.clone(), water.downgrade(), hot.clone(), say.clone());
         Rc::new(move || {
             let (s, hot) = (say.borrow(), hot.get());
             title.set_text(&s.title(hot));
@@ -221,6 +221,9 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
             sub.set_visible(s.ready && s.needs == 0 && !s.pending && !hot);
             // beside the box of a hot part there is room for the headline and "All checks" only
             rows.set_visible(!hot && rows.first_child().is_some());
+            // (the headline counts those without a place here too)
+            let left = s.needs.saturating_sub(if hot { 0 } else { places(theme::width()) });
+            more.set_label(&if left > 0 { trf("home.all_n", &[&left]) } else { tr("home.all").to_string() });
             if let Some(w) = water.upgrade() {
                 w.set_visible(!(hot && theme::width() == Width::Small));
             }
@@ -256,11 +259,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
             }
         }
         list.truncate(MOST);
-        first(&rows, list.clone(), |w| match w {
-            Width::Small => 2,
-            Width::Normal => 3,
-            _ => MOST,
-        });
+        first(&rows, list.clone(), places);
         for x in &list {
             rows.append(x);
         }
@@ -294,6 +293,15 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         }
     };
     (col.upcast(), Box::new(update))
+}
+
+/// How many things there is room for.
+fn places(w: Width) -> usize {
+    match w {
+        Width::Small => 2,
+        Width::Normal => 3,
+        _ => MOST,
+    }
 }
 
 /// "The graphics card is very hot", how near its limit it is, and what helps. Returns what moves

@@ -8,7 +8,8 @@
 //! reaches out of the window or is cut off (stderr, one line each: "layout: …"), and where every text
 //! and icon is and in what colour ("text: …"; whoever has the picture can measure how clear it is).
 //! `ANDALUS_CENTER_SHOT_CHECK=keys` then goes through the page with Tab and says what the keyboard does
-//! not reach, what has no name for a screen reader and what gets the focus out of sight ("keys: …").
+//! not reach, what has no name for a screen reader and what gets the focus out of sight or is
+//! small for a finger ("keys: …").
 //! `ANDALUS_CENTER_SHOT_CHECK=still` chooses things on the page (in every tab, at the top and scrolled
 //! down), takes them back, discards them, and says what moved or changed its size ("moved: …"): nothing may.
 //! `=sun` saves the sun's way from day to night (or back) as `<path>-00.png` … and scrolling as
@@ -134,11 +135,13 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
 
 /// `ANDALUS_CENTER_WALK=<ms>`: from then on open one page after the other, there and back, and say how
 /// small the window could be on each and what became of it ("walk: …": a page that needs more room
-/// than the screen has makes the window lose its maximized state).
+/// than the screen has makes the window lose its maximized state). `=<ms>,<rounds>,<themes>`: so many
+/// times over, then so many changes between light and dark (to see what stays in memory).
 pub fn walk(st: &Rc<Studio>) {
-    let Some(ms) = std::env::var("ANDALUS_CENTER_WALK").ok().and_then(|v| v.parse::<u64>().ok()) else { return };
+    let Some(ms) = std::env::var("ANDALUS_CENTER_WALK").ok().map(|v| v.split(',').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>()).filter(|v| v[0] > 0) else { return };
+    let (rounds, themes, ms) = (ms.get(1).copied().unwrap_or(1), ms.get(2).copied().unwrap_or(0), ms[0]);
     let mut way = vec![];
-    for p in ["center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "settings", "status", "sensors", "part-cpu", "part-disk", "eac", "dashboard"] {
+    for p in (0..rounds).flat_map(|_| ["center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "settings", "status", "sensors", "part-cpu", "part-disk", "eac", "dashboard"]) {
         way.extend([p, "history"]);
     }
     let (st, n) = (st.clone(), std::cell::Cell::new(0usize));
@@ -158,7 +161,20 @@ pub fn walk(st: &Rc<Studio>) {
                     state(&st, &format!("{p}, at once"));
                     glib::ControlFlow::Continue
                 }
-                None => glib::ControlFlow::Break,
+                None => {
+                    let left = std::cell::Cell::new(themes);
+                    eprintln!("walk: end");
+                    glib::timeout_add_local(Duration::from_millis(1400), move || {
+                        if left.get() == 0 {
+                            eprintln!("walk: themes end");
+                            return glib::ControlFlow::Break;
+                        }
+                        left.set(left.get() - 1);
+                        crate::studio::apply_appearance(if adw::StyleManager::default().is_dark() { "light" } else { "dark" });
+                        glib::ControlFlow::Continue
+                    });
+                    glib::ControlFlow::Break
+                }
             }
         });
     });
@@ -364,7 +380,7 @@ fn keys(win: &adw::ApplicationWindow) {
         }
         // (the scrolled parts follow the focus)
         while glib::MainContext::default().iteration(false) {}
-        let seen = f.compute_bounds(root).is_some_and(|b| {
+        let look = || f.compute_bounds(root).is_some_and(|b| {
             let mut up = f.parent();
             let mut ok = b.y() > -1.0 && b.y() < win.height() as f32 && b.x() > -1.0 && b.x() < win.width() as f32;
             while let Some(p) = up {
@@ -377,6 +393,18 @@ fn keys(win: &adw::ApplicationWindow) {
             }
             ok
         });
+        // (GTK scrolls there in a short movement)
+        let since = std::time::Instant::now();
+        let mut seen = look();
+        while !seen && since.elapsed() < Duration::from_millis(700) {
+            glib::MainContext::default().iteration(false);
+            std::thread::sleep(Duration::from_millis(2));
+            seen = look();
+        }
+        // (a finger needs about 32 px at least)
+        if (f.is::<gtk::Button>() || f.is::<gtk::Switch>()) && f.width().min(f.height()) < 32 {
+            eprintln!("keys: small for a finger: {}x{} {}", f.width(), f.height(), name(&f));
+        }
         if !seen {
             eprintln!("keys: out of sight: {}", name(&f));
         }
