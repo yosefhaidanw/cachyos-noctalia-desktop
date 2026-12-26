@@ -152,6 +152,7 @@ impl Waiting {
 struct Shell {
     ground: Ground,
     root: gtk::Overlay,
+    sky: crate::sky::Sky,
     toast: adw::ToastOverlay,
     stack: gtk::Stack,
     /// "Back" above a page that is opened from another one
@@ -834,7 +835,15 @@ impl Studio {
         sill.add_named(&bar, Some("bar"));
         content.append(&sill);
         main.append(&content);
-        Shell { ground, root, toast, stack, up, bar, sill, back, next, counter, drop, rows, rail }
+        let sky = crate::sky::Sky::new(&ground);
+        root.add_overlay(&sky);
+        let w = sky.downgrade();
+        theme::before_turn(move |dark| {
+            if let Some(sky) = w.upgrade() {
+                sky.turn(dark);
+            }
+        });
+        Shell { ground, root, sky, toast, stack, up, bar, sill, back, next, counter, drop, rows, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -1206,6 +1215,11 @@ impl Studio {
     pub fn show_waiting(&self) {
         let n = self.waiting.borrow().len();
         self.wait_bar((n > 0).then(|| crate::i18n::trn("wait.changes", n, &[])).as_deref());
+    }
+
+    /// (Checks: the sky of the window.)
+    pub fn sky(&self) -> Option<crate::sky::Sky> {
+        self.shell.borrow().as_ref().map(|s| s.sky.clone())
     }
 
     /// (Pictures and checks: as if the bar's button was pressed.)

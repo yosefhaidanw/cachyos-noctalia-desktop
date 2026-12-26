@@ -11,6 +11,8 @@
 //! not reach, what has no name for a screen reader and what gets the focus out of sight ("keys: …").
 //! `ANDALUS_CENTER_SHOT_CHECK=still` chooses things on the page (in every tab, at the top and scrolled
 //! down), takes them back, discards them, and says what moved or changed its size ("moved: …"): nothing may.
+//! `=sun` saves the sun's way from day to night (or back) as `<path>-00.png` … and scrolling as
+//! `<path>-s00.png` …; `=suntime` changes them for real and says what that takes.
 use crate::studio::Studio;
 use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
@@ -62,10 +64,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             scroll_all(st.win.upcast_ref(), scroll.unwrap_or(0.0));
             return glib::ControlFlow::Continue;
         }
-        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| v == "still") {
+        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime"].contains(&v.as_str())) {
             let (st, path) = (st.clone(), path.clone());
             glib::spawn_future_local(async move {
-                still(&st).await;
+                match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
+                    Ok("sun") => crate::suncheck::pictures(&st, &path).await,
+                    Ok("suntime") => crate::suncheck::times(&st).await,
+                    _ => still(&st).await,
+                }
                 if let Err(e) = capture(st.win.upcast_ref(), &path) {
                     eprintln!("andalus-center: screenshot: {e}");
                 }
