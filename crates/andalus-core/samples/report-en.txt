@@ -1,0 +1,76 @@
+# Andalus report, 2026-12-27
+Names, addresses, serial numbers and your files' names are left out; […] marks a gap.
+
+## Versions
+System: CachyOS
+Linux: 7.4.0-1-cachyos
+Andalus Center: 0.12.0
+Mesa: 3:26.3.3-1
+Plasma: 6.8.4-1.1
+KWin: 6.8.4-3.1
+Noctalia: 5.8.0-1.1
+Desktop: KDE (wayland)
+
+## This PC
+Processor: Ryzen 7 7840HS
+Graphics: Radeon 780M (amdgpu)
+Memory: 31 GiB
+System disk: btrfs, 952 GiB (379 GiB free)
+
+maker         Sample Maker
+model         Example Laptop 15
+board         EX15
+BIOS          1.07
+Linux         7.4.0-1-cachyos
+modules       none
+power modes   low-power balanced performance
+fan files     none
+key light     none
+
+What Linux allows here:
+  shows speed     no
+  power modes     yes
+  full speed      not known
+  manual speed    not known
+  keyboard light  no
+
+## Screens
+DP-1 DELL S2721DGF: 2560x1440, 60 Hz (best 144), scale 100%, HDR off, VRR off
+
+## Checks
+“No internet”:
+  · […] was restarted.
+    Name service systemd-resolved
+“Steam will not start”:
+  ✗ 32-bit graphics parts are missing: lib32-vulkan-radeon […].
+    Mesa 26.3.3
+“Disk full”:
+  ! The system disk is nearly full: 91% used, 38 GB free.
+  ! […]
+“Printer not working”:
+  ! […] is paused.
+“Package health”: no answer in time
+Nothing found for: “No sound”
+
+## Services that failed
+cups.service: exit-code
+openvpn-client@.service: timeout
+Not from a package, name left out: 2
+
+## Programs that crashed in the last two days
+/usr/bin/plasmashell SIGSEGV  (×2)
+[…] SIGABRT
+
+## Errors in the log of the last two days
+kernel: usb 1-4: device descriptor read/64, error -71  (×2)
+kernel: wlan0: deauthenticated from […] (Reason: 3)
+kernel: Out of memory: Killed process 4242 […] total-vm:123kB
+kernel: amdgpu 0000:c4:00.0: ring gfx_0.0.0 timeout, signaled seq=1234, emitted seq=1236
+kwin_wayland: cannot open […]
+kwin_wayland: Invalid framebuffer status: GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+wireplumber: node […] of host […] failed
+plasmashell: /usr/share/plasma/plasmoids/org.kde.plasma.x/contents/ui/main.qml:12 TypeError
+
+## Last changes with Andalus
+2026-12-26  changes: 3, failed: 1  [sticky-keys]
+2026-12-11  changes: 14, undone  [kwin-effects steam]
