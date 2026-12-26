@@ -609,6 +609,16 @@ impl Studio {
         if touch {
             self.win.add_css_class("touch");
         }
+        // the round part that is seen, in the middle of what can be hit
+        let face = move |icon: &str| {
+            let g = crate::glyph::Glyph::fixed(icon, 24);
+            g.set_halign(gtk::Align::Center);
+            g.set_hexpand(true);
+            let b = gtk::Box::builder().valign(gtk::Align::Center).hexpand(false).width_request(SIDE).height_request(SIDE).build();
+            b.add_css_class("win-face");
+            b.append(&g);
+            b
+        };
         if wizard {
             let m = self.menu();
             m.set_valign(gtk::Align::Start);
@@ -619,7 +629,7 @@ impl Studio {
         }
         end.set_margin_end(1);
         for (icon, action, name) in [("win-min", "window.minimize", tr("win.minimize")), ("win-max", "window.toggle-maximized", tr("win.maximize")), ("win-close", "window.close", tr("common.close"))] {
-            let b = gtk::Button::builder().child(&crate::glyph::Glyph::fixed(icon, 24)).action_name(action).valign(gtk::Align::Start).margin_top(top).focus_on_click(false).width_request(SIDE).height_request(tall).build();
+            let b = gtk::Button::builder().child(&face(icon)).action_name(action).valign(gtk::Align::Start).margin_top(top).focus_on_click(false).width_request(SIDE).height_request(tall).build();
             b.add_css_class("win-button");
             b.update_property(&[gtk::accessible::Property::Label(name)]);
             if action == "window.close" {
@@ -630,7 +640,7 @@ impl Studio {
                 let say = move |win: &adw::ApplicationWindow| {
                     let Some(b) = w.upgrade() else { return };
                     let big = win.is_maximized();
-                    b.set_child(Some(&crate::glyph::Glyph::fixed(if big { "win-back" } else { "win-max" }, 24)));
+                    b.set_child(Some(&face(if big { "win-back" } else { "win-max" })));
                     b.update_property(&[gtk::accessible::Property::Label(tr(if big { "win.restore" } else { "win.maximize" }))]);
                 };
                 say(&self.win);
