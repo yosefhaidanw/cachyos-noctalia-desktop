@@ -100,6 +100,9 @@ impl Turn {
 pub struct Screen {
     /// the connector: "DP-1"
     pub name: String,
+    /// what KDE's tools are to call it: the connector; its number when two graphics cards both have
+    /// one of that name
+    pub call: String,
     /// who it is, as a hash; with the connector behind it when another one says the same
     pub key: String,
     /// "Dell S2721DGF", or empty when it does not say
@@ -678,7 +681,10 @@ fn edids() -> BTreeMap<String, Edid> {
     for (card, conn, edid, there) in all.into_iter().filter(|x| x.3) {
         let mut e = edid.unwrap_or_default();
         e.wrong_port = there && sure && cards.get(&card) == Some(&false);
-        v.insert(conn, e);
+        // (two cards with a connector of the same name: whose words these are cannot be told)
+        if v.insert(conn.clone(), e).is_some() {
+            v.insert(conn, Edid::default());
+        }
     }
     v
 }
@@ -703,7 +709,9 @@ fn int(v: &Value) -> i32 {
 
 /// Fill in who each screen is and what mirrors what.
 fn finish(mut screens: Vec<(i64, i64, Screen)>, edid: &BTreeMap<String, Edid>) -> Result<Layout> {
-    for (_, _, s) in &mut screens {
+    let names: Vec<String> = screens.iter().map(|s| s.2.name.clone()).collect();
+    for (id, _, s) in &mut screens {
+        s.call = if names.iter().filter(|n| **n == s.name).count() > 1 { id.to_string() } else { s.name.clone() };
         // the connector goes into a command: only what connectors are made of
         if s.name.is_empty() || !s.name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
             return Err(format!("a connector with a strange name: {:?}", s.name));
@@ -724,7 +732,7 @@ fn finish(mut screens: Vec<(i64, i64, Screen)>, edid: &BTreeMap<String, Edid>) -
     for (_, _, s) in &mut screens {
         if keys.iter().filter(|k| **k == s.key).count() > 1 {
             s.twin = true;
-            s.key = format!("{}@{}", s.key, s.name);
+            s.key = format!("{}@{}", s.key, s.call);
         }
     }
     let ids: Vec<(i64, String)> = screens.iter().map(|(id, _, s)| (*id, s.key.clone())).collect();
@@ -754,6 +762,7 @@ pub fn parse_doctor(text: &str, edid: &BTreeMap<String, Edid>) -> Result<Layout>
         let said = o["model"].as_str().unwrap_or_default().to_string();
         let mut s = Screen {
             name: o["name"].as_str().unwrap_or_default().into(),
+            call: String::new(),
             key: String::new(),
             model: said,
             twin: false,
@@ -821,11 +830,11 @@ pub fn parse_ctl(text: &str, edid: &BTreeMap<String, Edid>) -> Result<Layout> {
         let at = |what: &str| list.iter().find(|m| m[what].as_bool() == Some(true)).and_then(|m| m["id"].as_str()).and_then(|id| modes.iter().position(|m| m.id == id));
         let can = |c: &str| o["capabilities"].as_array().is_some_and(|l| l.iter().any(|x| x.as_str() == Some(c)));
         let (mode, preferred) = (at("current"), at("preferred"));
-        let turn = match o["rotation"].as_str().unwrap_or("") {
-            r => Turn::ALL.into_iter().find(|t| t.degrees() == r || t.word() == r).unwrap_or(Turn::None),
-        };
+        let r = o["rotation"].as_str().unwrap_or("");
+        let turn = Turn::ALL.into_iter().find(|t| t.degrees() == r || t.word() == r).unwrap_or(Turn::None);
         let s = Screen {
             name: o["name"].as_str().unwrap_or_default().into(),
+            call: String::new(),
             key: String::new(),
             model: String::new(),
             twin: false,
@@ -850,7 +859,12 @@ pub fn parse_ctl(text: &str, edid: &BTreeMap<String, Edid>) -> Result<Layout> {
         // (it numbers the outputs of KScreen, but does not say the number: they come in its order)
         all.push((n as i64 + 1, o["replicaOf"].as_i64().unwrap_or(0), s));
     }
-    finish(all, edid)
+    let l = finish(all, edid)?;
+    // (it takes names only)
+    if l.screens.iter().any(|s| s.call != s.name) {
+        return Err("two connectors with the same name".into());
+    }
+    Ok(l)
 }
 
 /// The connectors a setup is about, with their modes.
@@ -883,7 +897,7 @@ pub fn doctor_args(l: &Layout, s: &Setup) -> Result<Vec<String>> {
     let mut a = vec![];
     let all = pairs(l, s)?;
     for (o, w, m) in &all {
-        let mut put = |what: String| a.push(format!("output.{}.{what}", o.name));
+        let mut put = |what: String| a.push(format!("output.{}.{what}", o.call));
         if !w.on {
             if o.on {
                 put("disable".into());
@@ -898,7 +912,7 @@ pub fn doctor_args(l: &Layout, s: &Setup) -> Result<Vec<String>> {
         put(format!("rotation.{}", w.turn.word()));
         put(format!("position.{},{}", w.x, w.y));
         match w.mirrors.as_ref().and_then(|k| l.screen(k)) {
-            Some(of) => put(format!("mirror.{}", of.name)),
+            Some(of) => put(format!("mirror.{}", of.call)),
             None => put("mirror.none".into()),
         }
         if let (Some(v), true) = (w.vrr, o.vrr.is_some()) {
@@ -912,7 +926,7 @@ pub fn doctor_args(l: &Layout, s: &Setup) -> Result<Vec<String>> {
     }
     // after all are on: the places are counted among those that are
     for (o, w, _) in all.iter().filter(|x| x.1.on) {
-        a.push(format!("output.{}.priority.{}", o.name, w.place.max(1)));
+        a.push(format!("output.{}.priority.{}", o.call, w.place.max(1)));
     }
     Ok(a)
 }
@@ -921,7 +935,7 @@ pub fn doctor_args(l: &Layout, s: &Setup) -> Result<Vec<String>> {
 pub fn ctl_args(l: &Layout, s: &Setup) -> Result<Vec<Vec<String>>> {
     let all = pairs(l, s)?;
     let mut a: Vec<Vec<String>> = vec![];
-    let mut put = |o: &Screen, c: &[&str]| a.push(std::iter::once(o.name.as_str()).chain(c.iter().copied()).map(String::from).collect());
+    let mut put = |o: &Screen, c: &[&str]| a.push(std::iter::once(o.call.as_str()).chain(c.iter().copied()).map(String::from).collect());
     let on = || all.iter().filter(|x| x.1.on);
     for (o, w, m) in on() {
         if !o.on {
@@ -948,7 +962,7 @@ pub fn ctl_args(l: &Layout, s: &Setup) -> Result<Vec<Vec<String>>> {
     }
     for (o, w, _) in on() {
         if let Some(of) = w.mirrors.as_ref().and_then(|k| l.screen(k)) {
-            put(o, &["set-replica-of", &of.name]);
+            put(o, &["set-replica-of", &of.call]);
         }
     }
     for (o, w, _) in on() {
@@ -981,7 +995,7 @@ pub(crate) fn apply(l: &Layout, s: &Setup) -> Result<()> {
     }
     // it takes the screens a moment
     let mut now = None;
-    for _ in 0..12 {
+    for _ in 0..20 {
         std::thread::sleep(std::time::Duration::from_millis(250));
         now = read().ok().map(|l| l.setup());
         if now.as_ref().is_some_and(|n| n.same(s)) {

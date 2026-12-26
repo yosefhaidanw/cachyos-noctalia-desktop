@@ -5,7 +5,7 @@
 //!    window and outside its process, so it also works when the window hangs, crashes or is killed.
 //! 3. Only then the change, in one command, and it is read back. That can take some seconds, so the
 //!    first timer has time ([`ARMED`]); once the change is in effect a second, nearer one ([`SOON`]) is
-//!    started, so that nobody waits longer than needed when the window is gone.
+//!    started in its place: nobody waits longer than needed when the window is gone.
 //! 4. The window asks on every screen that is on; [`keep`] takes the timers away. Anything else goes
 //!    back: "Go back", silence ([`ASK`] seconds), or, without us, the timer.
 //!
@@ -122,13 +122,14 @@ fn arm(unit: &str, run: &str, secs: u32) -> Result<()> {
     if quiet("systemctl", &["--user", "--quiet", "is-active", &format!("{unit}.timer")]) { Ok(()) } else { Err("the timer did not start".into()) }
 }
 
-fn disarm(run: &str) {
+fn stop(unit: &str) {
     if !screens::is_fake() {
-        // (one that is gone already is no reason to leave the other)
-        for u in units(run) {
-            quiet("systemctl", &["--user", "--quiet", "stop", &format!("{u}.timer")]);
-        }
+        quiet("systemctl", &["--user", "--quiet", "stop", &format!("{unit}.timer")]);
     }
+}
+
+fn disarm(run: &str) {
+    units(run).iter().for_each(|u| stop(u));
 }
 
 impl Trial {
@@ -180,9 +181,10 @@ pub fn begin(after: &Setup, undoes: Option<&str>) -> std::result::Result<Trial, 
             Err(_) => Stop::Stuck(e),
         });
     }
-    let soon = now() + u64::from(SOON);
-    if soon < t.until && arm(&units(&t.run)[1], &t.run, SOON).is_ok() {
-        t.until = soon;
+    // (the first one stays where the second cannot be started; the question is shorter then)
+    if arm(&units(&t.run)[1], &t.run, SOON).is_ok() {
+        t.until = now() + u64::from(SOON);
+        stop(&units(&t.run)[0]);
     }
     Ok(t)
 }
@@ -258,7 +260,11 @@ pub fn left_over(l: &Layout) -> Option<Setup> {
     }
     let to = t.before.fit(l);
     let same_set = t.key.split('|').next() == Some(l.set().as_str());
-    if !same_set || to.same(&l.setup()) || !t.after.fit(l).same(&l.setup()) {
+    if !same_set {
+        // (other screens now; the note is about those that may come back)
+        return None;
+    }
+    if to.same(&l.setup()) || !t.after.fit(l).same(&l.setup()) {
         forget_left_over();
         return None;
     }

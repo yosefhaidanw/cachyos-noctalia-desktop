@@ -256,6 +256,15 @@ fn an_answer_nobody_expects_is_no_crash() {
 }
 
 #[test]
+fn two_cards_with_the_same_connector() {
+    let m = r#""modes":[{"id":"5","size":{"width":1920,"height":1080},"refreshRate":60}],"currentModeId":"5","connected":true,"enabled":true"#;
+    let l = parse_doctor(&format!(r#"{{"outputs":[{{"id":1,"name":"DP-1","pos":{{"x":0,"y":0}},{m}}},{{"id":2,"name":"DP-1","pos":{{"x":1920,"y":0}},{m}}}]}}"#), &BTreeMap::new()).unwrap();
+    assert_ne!(l.screens[0].key, l.screens[1].key);
+    let a = doctor_args(&l, &preset(&l, &Preset::Only(l.screens[1].key.clone()))).unwrap();
+    assert!(a.contains(&"output.1.disable".to_string()) && a.contains(&"output.2.mode.5".to_string()), "{a:?}");
+}
+
+#[test]
 fn the_other_tool_reads_the_same() {
     let t = r#"[{"name":"DP-1","enabled":true,"scale":1.25,"position":{"x":0,"y":0},"rotation":"90","priority":1,"replicaOf":0,"vrrPolicy":"always","hdr":true,"capabilities":["vrr","hdr","disable"],
       "modes":[{"id":"7","resolution":{"width":2560,"height":1440},"refreshRate":59.95,"current":false,"preferred":true},{"id":"8","resolution":{"width":2560,"height":1440},"refreshRate":143.97,"current":true,"preferred":false}]},

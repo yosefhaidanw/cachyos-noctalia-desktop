@@ -49,3 +49,7 @@ window.ask-win { background: rgba(12, 10, 8, .72); }
 .ask-box button { min-height: 3rem; min-width: 10rem; font-size: 1rem; }
 .ask-box button.basket-go { margin: 0; }
 .try-d { margin: .6rem 0 0 0; }
+.opt.listed > *:last-child, .opt.listed:dir(rtl) > *:last-child { margin: 0; }
+.opt.listed dropdown { margin: 0 0 0 .8rem; }
+.opt.listed:dir(rtl) dropdown { margin: 0 .8rem 0 0; }
+.scr-left { margin: 0 0 1rem 0; }

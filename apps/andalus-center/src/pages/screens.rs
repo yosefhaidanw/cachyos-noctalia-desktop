@@ -673,6 +673,7 @@ impl Page {
 
     fn setups(self: &Rc<Self>, l: &Rc<Layout>, own: Vec<Own>, before_game: Option<Setup>) -> gtk::Box {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.set_valign(gtk::Align::Start);
         let h = heading(tr("scr.setups"));
         h.add_css_class("opt-h");
         b.append(&h);
@@ -705,7 +706,7 @@ impl Page {
                 Preset::Right => (tr("scr.p_right").to_string(), tr("scr.p_right_d")),
                 Preset::Left => (tr("scr.p_left").to_string(), tr("scr.p_left_d")),
                 Preset::Mirror => (tr("scr.p_mirror").to_string(), tr("scr.p_mirror_d")),
-                Preset::Only(k) => (trf("scr.p_only", &[&ltr(&l.screen(k).map(Screen::title).unwrap_or_default())]), tr("scr.p_only_d")),
+                Preset::Only(k) => (trf("scr.p_only", &[&ltr(&l.screen(k).map(|s| if s.twin { s.name.clone() } else { s.title() }).unwrap_or_default())]), tr("scr.p_only_d")),
                 Preset::Tv => (tr("scr.p_tv").to_string(), tr("scr.p_tv_d")),
                 Preset::Game => continue,
             };
@@ -910,7 +911,7 @@ impl Page {
                     p.set(|w| w.scale = v);
                 }
             });
-            r.append(&option(tr("scr.speed"), tr("scr.speed_d"), &speed));
+            r.append(&listed(tr("scr.speed"), tr("scr.speed_d"), &speed));
 
             let sizes = s.sizes();
             let native = s.native();
@@ -930,8 +931,8 @@ impl Page {
                     fill(&w);
                 }
             });
-            r.append(&option(tr("scr.size"), tr("scr.size_d"), &d));
-            r.append(&option(tr("scr.scale"), tr("scr.scale_d"), &scale));
+            r.append(&listed(tr("scr.size"), tr("scr.size_d"), &d));
+            r.append(&listed(tr("scr.scale"), tr("scr.scale_d"), &scale));
             places.extend([("speed", speed.upcast()), ("size", d.upcast()), ("scale", scale.upcast())]);
         }
 
@@ -948,7 +949,7 @@ impl Page {
                 p.set(|w| w.turn = t);
             }
         });
-        r.append(&option(tr("scr.turn"), tr("scr.turn_d"), &d));
+        r.append(&listed(tr("scr.turn"), tr("scr.turn_d"), &d));
         places.push(("turn", d.upcast()));
 
         if let Some(v) = w.vrr {
@@ -960,7 +961,7 @@ impl Page {
                     p.set(|w| w.vrr = Some(v));
                 }
             });
-            r.append(&option(tr("scr.vrr"), tr("scr.vrr_d"), &d));
+            r.append(&listed(tr("scr.vrr"), tr("scr.vrr_d"), &d));
             places.push(("vrr", d.upcast()));
         }
         if let Some(v) = w.hdr {
@@ -1058,6 +1059,24 @@ fn option(name: &str, what: &str, end: &(impl IsA<gtk::Widget> + IsA<gtk::Access
     end.set_valign(gtk::Align::Center);
     end.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(what)]);
     b.append(end);
+    b
+}
+
+/// An option with a list: what it says stands under both, so that a longer choice never breaks it into
+/// more lines.
+fn listed(name: &str, what: &str, d: &gtk::DropDown) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    b.add_css_class("opt");
+    b.add_css_class("listed");
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let n = label(name, &["opt-name"]);
+    n.set_hexpand(true);
+    top.append(&n);
+    d.set_valign(gtk::Align::Center);
+    d.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(what)]);
+    top.append(d);
+    b.append(&top);
+    b.append(&label(what, &["opt-what"]));
     b
 }
 
