@@ -157,6 +157,9 @@ struct Shell {
     /// "Back" above a page that is opened from another one
     up: gtk::Button,
     bar: gtk::Box,
+    /// the bar's place under a page where one chooses: it is there before anything waits, so that
+    /// nothing on the page moves when the bar comes and goes
+    sill: gtk::Stack,
     back: gtk::Button,
     next: gtk::Button,
     counter: gtk::Label,
@@ -192,6 +195,8 @@ pub struct Studio {
     on_up: RefCell<Option<Rc<dyn Fn() -> bool>>>,
     /// what was chosen on the control center's pages and not reviewed yet
     pub waiting: RefCell<Waiting>,
+    /// the raised bar is up
+    raised: Cell<bool>,
     pub pending: RefCell<Option<Pending>>,
     /// the plan the Review page showed for `pending`
     pub plan: RefCell<Option<Plan>>,
@@ -265,6 +270,7 @@ impl Studio {
             on_drop: RefCell::new(None),
             on_up: RefCell::new(None),
             waiting: RefCell::default(),
+            raised: Cell::new(false),
             pending: RefCell::new(None),
             plan: RefCell::new(None),
             apply: RefCell::new(None),
@@ -489,6 +495,7 @@ impl Studio {
         if let Some(f) = self.find_width.borrow().as_ref() {
             f();
         }
+        self.lay_sill();
         changed
     }
 
@@ -817,9 +824,17 @@ impl Studio {
         content.add_css_class("under-top");
         content.append(&up);
         content.append(&toast);
-        content.append(&bar);
+        let rest = crate::widgets::label(tr("wait.rest"), &["sill-rest"]);
+        rest.set_wrap(false);
+        rest.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        rest.set_tooltip_text(Some(tr("wait.rest")));
+        let sill = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(140).visible(false).build();
+        sill.add_css_class("sill");
+        sill.add_named(&rest, Some("rest"));
+        sill.add_named(&bar, Some("bar"));
+        content.append(&sill);
         main.append(&content);
-        Shell { ground, root, toast, stack, up, bar, back, next, counter, drop, rows, rail }
+        Shell { ground, root, toast, stack, up, bar, sill, back, next, counter, drop, rows, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -869,7 +884,8 @@ impl Studio {
             sh.back.set_visible(wizard && i.is_some_and(|i| i > 0));
             // (the setup's buttons stand under its steps, a page's own in its room: the bar is
             // only there while something waits)
-            sh.bar.set_visible(false);
+            self.raised.set(false);
+            sh.sill.set_visible_child_full("rest", gtk::StackTransitionType::None);
             sh.drop.set_visible(false);
             sh.counter.set_label("");
             if !wizard && matches!(page, "review" | "apply" | "done") {
@@ -929,6 +945,7 @@ impl Studio {
                 _ => sh.ground.set_light(0.96, None),
             }
         }
+        self.lay_sill();
         let w = crate::pages::build(self, page);
         let guard = self.shell.borrow();
         let Some(sh) = guard.as_ref() else { return };
@@ -1030,7 +1047,7 @@ impl Studio {
 
     /// Are Back and Continue on this page (under the steps, in a room, or in the bar)?
     fn has_nav(&self) -> bool {
-        self.mode.get() == Mode::Wizard || matches!(self.page.borrow().as_str(), "review" | "apply" | "done") || self.shell.borrow().as_ref().is_some_and(|s| s.bar.is_visible())
+        self.mode.get() == Mode::Wizard || matches!(self.page.borrow().as_str(), "review" | "apply" | "done") || self.raised.get()
     }
 
     /// A page's own button for what `on_next` does (nothing in the setup: it stands under the
@@ -1124,11 +1141,39 @@ impl Studio {
         true
     }
 
+    /// Keep the bar's place under the pages where one chooses. (The Apps page has a room for what was
+    /// chosen, except in a small window.)
+    fn lay_sill(&self) {
+        let here = self.mode.get() == Mode::Center && match self.page.borrow().as_str() {
+            "tweaks" | "center-look" => true,
+            "center-apps" => theme::width() == theme::Width::Small,
+            _ => false,
+        };
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.sill.set_visible(here);
+            if here {
+                // (as high while nothing waits as when something does)
+                sh.bar.add_css_class("waits");
+                sh.next.set_label(tr("wait.review"));
+                sh.next.set_visible(true);
+                sh.drop.set_visible(true);
+            }
+            if let Some(c) = sh.sill.parent() {
+                if here { c.add_css_class("has-sill") } else { c.remove_css_class("has-sill") }
+            }
+        }
+    }
+
     /// The bottom bar shows what is pending and one button, and only while something is pending
     /// (`None` hides it). The button runs `on_next`.
     fn pending_bar(&self, text: Option<&str>, button: &str) {
         if let Some(sh) = self.shell.borrow().as_ref() {
-            sh.bar.set_visible(text.is_some());
+            self.raised.set(text.is_some());
+            sh.sill.set_visible_child_name(if text.is_some() { "bar" } else { "rest" });
+            if text.is_none() {
+                // (the words stay as they are while the bar fades)
+                return;
+            }
             sh.counter.set_label(text.unwrap_or(""));
             sh.back.set_visible(false);
             sh.next.set_label(button);

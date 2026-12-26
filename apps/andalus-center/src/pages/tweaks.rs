@@ -134,7 +134,7 @@ impl Foot {
             (Stand::Never, _) => tr("tk.not_here").into(),
         });
         self.word.set_tooltip_text(Some(&self.word.text()));
-        self.clock.set_visible(s == Stand::Waits);
+        self.clock.set_opacity(if s == Stand::Waits { 1.0 } else { 0.0 });
         self.quiet.set(true);
         self.switch.set_active(matches!(s, Stand::On | Stand::Waits));
         self.quiet.set(false);
@@ -292,8 +292,10 @@ fn foot(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) -> (gtk::Box, impl FnOnce(&Card
     sw.add_css_class("sw");
     sw.set_valign(gtk::Align::Center);
     sw.update_property(&[gtk::accessible::Property::Label(&t.name_in(crate::i18n::lang()))]);
-    b.append(&clock);
+    // (its room is there before it is: the word does not move)
+    clock.set_opacity(0.0);
     b.append(&word);
+    b.append(&clock);
     b.append(&sw);
     let quiet = Rc::new(Cell::new(false));
     let (u, w, q, id) = (Rc::downgrade(ui), Rc::downgrade(st), quiet.clone(), t.id.clone());

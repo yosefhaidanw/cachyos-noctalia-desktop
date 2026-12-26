@@ -94,6 +94,8 @@ mod imp {
         pub name_h: Cell<i32>,
         /// the picture beside the words instead of above them
         pub beside: Cell<bool>,
+        /// at the picture's corner: in use, or waiting for the review
+        pub signs: RefCell<Vec<Glyph>>,
     }
 
     #[glib::object_subclass]
@@ -111,6 +113,9 @@ mod imp {
             for w in [self.pic.take(), self.name.take()].into_iter().flatten() {
                 w.unparent();
             }
+            for s in self.signs.take() {
+                s.unparent();
+            }
         }
     }
 
@@ -119,6 +124,16 @@ mod imp {
         pub fn name_height(&self, w: i32) -> i32 {
             let w = if self.beside.get() { w - beside(w) } else { w };
             self.name.borrow().as_ref().map_or(0, |n| height(n, w))
+        }
+
+        /// The signs lie on the picture (from `x`, `w` wide), where they take no room from the name.
+        fn place_signs(&self, x: i32, w: i32, h: i32) {
+            let rtl = self.obj().direction() == gtk::TextDirection::Rtl;
+            for s in self.signs.borrow().iter() {
+                let (sw, sh) = (s.measure(gtk::Orientation::Horizontal, -1).1, s.measure(gtk::Orientation::Vertical, -1).1);
+                let edge = theme::rem(0.35).min((h - sh).max(0) / 2);
+                s.size_allocate(&gtk::Allocation::new(if rtl { x + edge } else { x + w - sw - edge }, edge, sw, sh), -1);
+            }
         }
     }
 
@@ -151,6 +166,7 @@ mod imp {
                     let own = height(x, w - p).min(h);
                     x.size_allocate(&gtk::Allocation::new(if rtl { 0 } else { p }, 0, w - p, own), -1);
                 }
+                self.place_signs(if rtl { w - p } else { 0 }, p, h);
                 return;
             }
             let n = self.name_h.get().max(self.name_height(w)).min(h);
@@ -162,6 +178,7 @@ mod imp {
                 let own = height(l, w);
                 l.size_allocate(&gtk::Allocation::new(0, h - n, w, own.min(n)), -1);
             }
+            self.place_signs(0, w, h - n);
         }
     }
 
@@ -171,7 +188,7 @@ mod imp {
         pub front: RefCell<Option<super::Front>>,
         pub foot: RefCell<Option<gtk::Widget>>,
         pub foot_h: Cell<i32>,
-        /// beside the name: in use, or waiting for the review
+        /// those of its front that are used
         pub signs: RefCell<Vec<Glyph>>,
     }
 
@@ -453,22 +470,19 @@ impl Card {
         l.set_valign(gtk::Align::Start);
         l.set_tooltip_text(Some(name));
         let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let signs = [Glyph::new("check", 17), Glyph::new("clock", 17)];
-        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        l.set_hexpand(true);
-        top.append(&l);
-        for s in &signs {
-            s.add_css_class("card-sign");
-            s.set_valign(gtk::Align::Start);
-            s.set_visible(false);
-            top.append(s);
-        }
-        words.append(&top);
+        words.append(&l);
+        let signs = [Glyph::new("check", 15), Glyph::new("clock", 15)];
         if let Some(t) = line {
             words.append(&t);
         }
         pic.set_parent(&front);
         words.set_parent(&front);
+        for s in &signs {
+            s.add_css_class("card-sign");
+            s.set_visible(false);
+            s.set_parent(&front);
+        }
+        front.imp().signs.replace(signs.to_vec());
         front.imp().pic.replace(Some(pic.clone()));
         front.imp().name.replace(Some(words.upcast()));
         button.set_child(Some(&front));
@@ -517,7 +531,7 @@ impl Card {
 
     /// The name in one line (whole in its tooltip).
     pub fn one_line(&self) {
-        let w = self.imp().front.borrow().as_ref().and_then(|f| f.imp().name.borrow().as_ref().and_then(|n| n.first_child())).and_then(|t| t.first_child()).and_downcast::<gtk::Label>();
+        let w = self.imp().front.borrow().as_ref().and_then(|f| f.imp().name.borrow().as_ref().and_then(|n| n.first_child())).and_downcast::<gtk::Label>();
         if let Some(l) = w {
             l.set_wrap(false);
             l.set_lines(1);
@@ -609,18 +623,21 @@ impl Head {
         let link = gtk::Button::with_label("");
         link.add_css_class("flat");
         link.add_css_class("more-link");
-        link.set_visible(false);
-        let line = adw::WrapBox::new();
-        line.add_css_class("shelf-line");
-        line.append(&sub);
+        // (beside the title, whose words do not change while one chooses: nothing comes after it)
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        title.set_valign(gtk::Align::Baseline);
+        link.set_valign(gtk::Align::Baseline);
+        link.add_css_class("head-link");
+        line.append(&title);
         line.append(&link);
         let row = adw::WrapBox::new();
         row.add_css_class("tabs");
         row.set_accessible_role(gtk::AccessibleRole::TabList);
-        root.append(&title);
         root.append(&line);
+        root.append(&sub);
         root.append(&row);
         let h = Rc::new(Head { root, title, sub, link, tabs: row, buttons: RefCell::default(), quiet: Cell::new(false) });
+        h.set_link(None);
         let open = Rc::new(open);
         let mut first: Option<gtk::ToggleButton> = None;
         for (i, (name, n)) in tabs.iter().enumerate() {
@@ -650,23 +667,42 @@ impl Head {
     }
 
     pub fn say(&self, title: &str, sub: &str) {
+        if self.title.label() != title {
+            // (another part: the link beside it is a new one)
+            self.link.set_size_request(-1, -1);
+            self.link.set_label("");
+        }
         self.title.set_label(title);
         self.sub.set_label(sub);
         self.sub.set_visible(!sub.is_empty());
     }
 
     pub fn set_link(&self, text: Option<&str>) {
-        self.link.set_visible(text.is_some());
-        self.link.set_label(text.unwrap_or(""));
+        // (not there, but its room is: it stands on one line with the title)
+        let on = text.is_some();
+        self.link.set_opacity(if on { 1.0 } else { 0.0 });
+        self.link.set_sensitive(on);
+        self.link.update_state(&[gtk::accessible::State::Hidden(!on)]);
+        if let Some(t) = text.filter(|t| self.link.label().as_deref() != Some(*t)) {
+            // (3 is narrower than 4: as wide as it was)
+            let had = if self.link.label().is_some_and(|l| !l.is_empty()) { self.link.measure(gtk::Orientation::Horizontal, -1).1 } else { -1 };
+            self.link.set_label(t);
+            self.link.set_size_request(had, -1);
+            if let Some(l) = self.link.child().and_downcast::<gtk::Label>() {
+                l.set_xalign(0.0);
+            }
+        }
     }
 
-    /// How many choices wait in a tab (0: nothing is said).
+    /// How many choices wait in a tab (0: nothing is said, its room stays).
     pub fn count(&self, i: usize, n: usize) {
         let buttons = self.buttons.borrow();
         let Some(l) = buttons.get(i).and_then(|b| b.child()).and_then(|c| c.last_child()).and_downcast::<gtk::Label>() else { return };
         l.set_label(&n.to_string());
-        l.set_visible(n > 0);
+        l.set_opacity(if n > 0 { 1.0 } else { 0.0 });
         l.add_css_class("waiting");
+        let what = if n > 0 { crate::i18n::trn("wait.changes", n, &[]) } else { String::new() };
+        buttons[i].update_property(&[gtk::accessible::Property::Description(&what)]);
     }
 
     /// Light a tab without opening it.

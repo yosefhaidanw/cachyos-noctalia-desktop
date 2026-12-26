@@ -338,9 +338,9 @@ pic { color: var(--ink); }
 .shelf-title:dir(rtl) { line-height: 1.3; }
 .wide .shelf-title, .widest .shelf-title { font-size: 2.8rem; }
 .small .shelf-title { font-size: 1.75rem; }
-.shelf-line { min-height: 2.2rem; }
-.shelf-sub { font-size: 1.06rem; color: var(--ink-2); margin: 0 1rem 0 0; }
-.shelf-sub:dir(rtl) { margin: 0 0 0 1rem; }
+.shelf-line { margin: 0; }
+button.head-link { margin: 0 .5rem; }
+.shelf-sub { font-size: 1.06rem; color: var(--ink-2); margin: 0 0 .5rem 0; }
 .small .shelf-sub { font-size: .95rem; }
 .tabs { margin: .35rem -.35rem 0 -.35rem; }
 button.tab {
@@ -351,6 +351,9 @@ button.tab:hover { color: var(--ink); border-bottom-color: var(--in2); }
 button.tab:checked { color: var(--ink); font-weight: 600; border-bottom-color: var(--act); }
 .small button.tab { font-size: .9rem; margin: 0 .5rem 0 .2rem; min-height: 1.9rem; }
 .tab-n { font-size: .82rem; margin: 0 .4rem 0 .4rem; color: var(--ink-2); }
+/* how many wait in a tab: its room is always there, in the space between two tabs */
+.tab-n.waiting { min-width: .6rem; margin: 0 -.1rem 0 .1rem; }
+.tab-n.waiting:dir(rtl) { margin: 0 .1rem 0 -.1rem; }
 .small .shelf-head { padding-bottom: .6rem; }
 
 shelf { padding: .2rem .2rem .5rem .2rem; margin: 0 -.2rem; }
@@ -375,8 +378,6 @@ button.card-face:focus-visible { outline: 2.5px solid var(--acc); outline-offset
 .small .card-line { font-size: .8rem; padding: .1rem .55rem 0 .55rem; }
 tile.no-foot .card-name { padding-top: .4rem; padding-bottom: .4rem; }
 .small tile.no-foot .card-name { padding-top: .3rem; padding-bottom: .3rem; }
-tile.no-foot .card-sign { margin-top: .45rem; }
-.small tile.no-foot .card-sign { margin-top: .3rem; }
 .small .card-foot { padding: .1rem .55rem .4rem .55rem; }
 .small .card-word { font-size: .78rem; }
 
@@ -408,6 +409,12 @@ switch.sw.waits > slider { box-shadow: 0 0 0 1.5px var(--act); }
 .waits button.nav-button { background: #125763; color: #fffaf0; min-height: 2.3rem; }
 .waits button.nav-button:hover { background: #0e4853; }
 .waits button:focus-visible { outline-color: #125763; }
+/* its place while nothing waits: a groove in the floor, as high as the bar */
+.has-sill .pg { padding-bottom: .5rem; }
+.sill-rest {
+  margin: 0 1.75rem 1.1rem 1.75rem; padding: 0 1.2rem; border-radius: .5rem; font-size: .9rem; color: var(--ink-2);
+  background: color-mix(in srgb, var(--well) 34%, transparent); box-shadow: inset 0 .3rem .6rem -.3rem var(--in2), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
+}
 
 /* (the frame of a chosen card lies outside of it: room for it where the shelf is cut off) */
 scrolledwindow.shelf-in { margin: 0 -.2rem; }
@@ -415,10 +422,7 @@ scrolledwindow.shelf-in > viewport > shelf { margin: 0; }
 .look-court { padding: 0 .2rem; }
 
 /* the look */
-.card-sign { color: var(--act); margin: .5rem .6rem 0 0; }
-.card-sign:dir(rtl) { margin: .5rem 0 0 .6rem; }
-.small .card-sign { margin: .35rem .45rem 0 0; }
-.small .card-sign:dir(rtl) { margin: .35rem 0 0 .45rem; }
+.card-sign { color: var(--act-ink); background: var(--act); border-radius: 50%; padding: .2rem; box-shadow: 0 0 0 1.5px var(--room1); }
 tile.now { box-shadow: inset 0 0 0 1.5px var(--act), 0 1.5px 0 var(--rim); }
 tile.now.picked { box-shadow: 0 0 0 2px var(--act); }
 .tab-n.waiting { color: var(--act); font-weight: 700; }
@@ -513,6 +517,8 @@ shelf button.ledge.set { margin: 0; }
 /* ---------- games ---------- */
 .line-box { padding: .5rem .5rem .5rem 1.1rem; border-radius: .5rem; background: var(--well); box-shadow: inset 0 .5rem .9rem -.5rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim); min-height: 3.4rem; }
 .lo-cmd { font-family: "IBM Plex Mono", monospace; font-size: 1.12rem; color: var(--ink); }
+.line-room { min-height: 5.1rem; }
+.small .line-room { min-height: 4.6rem; }
 .small .lo-cmd { font-size: .98rem; }
 button.basket-go.line-copy { margin: 0 0 0 1rem; padding: 0 1.6rem; }
 .line-steps { margin: .6rem .2rem 0 .2rem; }
