@@ -19,7 +19,7 @@ STATE="${XDG_STATE_HOME:-$HOME/.local/state}/andalus/material-you"
 OUTLINE=(ThinWindowOutlineCustomColorActive ThinWindowOutlineCustomColorInactive ThinWindowOutlineStyleActive ThinWindowOutlineStyleInactive WindowOutlineCustomColorActive WindowOutlineCustomColorInactive)
 if [ "$UNDO" = 1 ]; then
   echo "Material You colours: undo"
-  [ -d "$STATE" ] || { echo "  nothing to undo (a run of an older version: the program runs until you log out)"; exit 0; }
+  [ -d "$STATE" ] || { echo "  nothing to undo (a run of an older version: the program stops by itself once its settings are gone)"; exit 0; }
   if [ "$(cat "$STATE/side" 2>/dev/null)" != "$side" ]; then echo "  the $side side was chosen since: the program stays"; exit 0; fi
   if [ -f "$STATE/started" ] && running; then
     pkill -u "$(id -u)" -f "$PROG" || true
