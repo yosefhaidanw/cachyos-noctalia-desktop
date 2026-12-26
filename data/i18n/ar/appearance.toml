@@ -225,7 +225,7 @@ name = "مخطط الألوان"
 description = "ألوان ثابتة، أو ألوان مستخرجة من الخلفية."
 
 [tweak.look-colors-materialyou]
-name = "من الخلفية"
+name = "من الخلفية، داكنة"
 description = "يصنع KDE Material You Colors مخططًا داكنًا من الخلفية ويتبعها كلما تغيّرت (ألوان أندلس)."
 
 [tweak.look-colors-breeze-dark]
@@ -362,7 +362,7 @@ description = "مظهر libadwaita لتطبيقات GTK 3 أيضًا، داكن�
 
 [tweak.look-gtk-adw-light]
 name = "adw-gtk3 الفاتح"
-description = "مظهر libadwaita لتطبيقات GTK 3 أيضًا، فاتحًا."
+description = "مظهر libadwaita لتطبيقات GTK 3 أيضًا، فاتح، بألوان سطح المكتب وأزرار النوافذ نفسها (مظهر GTK في أندلس الفاتح)."
 
 [tweak.look-gtk-breeze]
 name = "Breeze"
@@ -437,8 +437,8 @@ name = "الانكماش"
 description = "تنكمش النوافذ إلى شريط المهام."
 
 [look_preset.andalus]
-name = "أندلس"
-description = "مطابق تمامًا لحاسوب أندلس المرجعي: Inter، وأزرار Klassy بطراز ويندوز 11، وDarkly، وألوان من الخلفية، وأيقونات أندلس، وBibata."
+name = "أندلس الداكن"
+description = "جهاز أندلس المرجعي تمامًا: خط Inter، أزرار ويندوز 11 من Klassy، نمط Darkly، ألوان داكنة من الخلفية، أيقونات أندلس، مدير الملفات Thunar، وشريط المهام العائم (عندما يكون سطح مكتب أندلس مُعدًّا)."
 
 [look_preset.windows]
 name = "شبيه ويندوز"
@@ -598,7 +598,7 @@ description = "أزرق ليلي عميق مع ألوان إبراز ساطعة.
 
 [look_choice.konsole-profile]
 name = "Konsole"
-description = "لمن يُبقي طرفية KDE: ملف تعريف يشبه طرفية أندلس. لا تغيّره المجموعات الجاهزة."
+description = "لمن يبقى على طرفية KDE: ملف تعريف يشبه طرفية أندلس، داكن أو فاتح."
 
 [tweak.look-konsole-default]
 name = "افتراضي Konsole"
@@ -655,3 +655,153 @@ description = "تصميم Material داكن (الحزمة kvantum-theme-materia 
 [look_section.share]
 name = "الحفظ والمشاركة"
 description = "احفظ المظهر الحالي في ملف، ثم حمّل هذا الملف من جديد على هذا الجهاز أو على جهاز آخر. تُحفظ اختيارات هذه الصفحة فقط."
+
+# --- light Andalus, own colours, file manager, taskbar (presets, colors, icons, terminal, files, taskbar) ---
+
+[look_preset.andalus-light]
+name = "أندلس الفاتح"
+description = "أندلس في ضوء النهار: الأشكال نفسها، بألوان فاتحة من الخلفية وأيقونات فاتحة، وتطبيقات GTK ومدير الملفات والطرفية وشريط المهام فاتحة أيضًا."
+
+[tweak.look-colors-materialyou-light]
+name = "من الخلفية، فاتحة"
+description = "يصنع KDE Material You Colors مخططًا فاتحًا من الخلفية ويتبعها عندما تتغير (ألوان أندلس الفاتح)."
+
+[tweak.look-colors-andalus-dark]
+name = "أندلس الداكن"
+description = "أزرق الليل مع الفيروزي: ألوان ثابتة بروح أندلس، دون أي برنامج آخر."
+
+[tweak.look-colors-andalus-light]
+name = "أندلس الفاتح"
+description = "بياض الجص مع الفيروزي: ألوان فاتحة ثابتة بروح أندلس، دون أي برنامج آخر."
+
+[tweak.look-icons-andalus-light]
+name = "أندلس الفاتحة"
+description = "أيقونات أندلس للألوان الفاتحة: سمة klassy من Klassy مبنية على أيقونات ويندوز 11."
+
+[tweak.look-icons-papirus-light]
+name = "Papirus الفاتحة"
+description = "‏Papirus برموز داكنة للألوان الفاتحة (في المستودعات)."
+
+[tweak.look-icons-breeze-dark]
+name = "Breeze الداكنة"
+description = "أيقونات KDE Plasma نفسها للألوان الداكنة."
+
+[tweak.look-ghostty-auto]
+name = "فاتح وداكن"
+description = "ألوان Adwaita الهادئة، فاتحة أو داكنة كما هو سطح المكتب، وتتغير معه وحدها."
+
+[tweak.look-konsole-andalus-light]
+name = "أندلس الفاتح"
+description = "خط JetBrains Mono بحجم 12، ألوان فاتحة بعتامة 94 % مع تمويه خلفها، هوامش مريحة ومؤشر على شكل خط (لنوافذ Konsole الجديدة)."
+
+[look_section.files]
+name = "مدير الملفات"
+description = "التطبيق الذي يفتح مجلداتك."
+
+[look_choice.file-manager]
+name = "مدير الملفات"
+description = "ما يُفتح عندما تفتح مجلدًا. وتبقى التطبيقات الأخرى مثبّتة."
+
+[tweak.look-files-thunar]
+name = "Thunar"
+description = "خفيف وسريع، ومُعدّ مثل مستكشف ملفات ويندوز 11: شريط العنوان، والمجلدات في الجانب، ومجلدات ملونة. يتبع الوضع الفاتح والداكن (اختيار أندلس)."
+
+[tweak.look-files-dolphin]
+name = "Dolphin"
+description = "مدير KDE Plasma نفسه: عرض مقسوم، وطرفية في داخله، ووظائف كثيرة. يتبع مخطط الألوان."
+
+[tweak.look-files-nautilus]
+name = "الملفات (GNOME)"
+description = "مدير ملفات GNOME: نظيف جدًا وإعداداته قليلة. يتبع الوضع الفاتح والداكن فورًا دون إعادة تشغيل."
+
+[look_section.taskbar]
+name = "شريط المهام"
+description = "نمط شريط مهام أندلس، ومكانه، وحجمه، ومتى يختفي."
+
+[look_choice.taskbar-style]
+name = "النمط"
+description = "ستة أشرطة مهام كاملة. تعديلاتك في أندلس ستوديو تبقى مع النمط الذي صُنعت له."
+
+[tweak.look-bar-glass-pill]
+name = "الكبسولة الزجاجية"
+description = "كبسولة زجاجية واحدة تطفو في الأسفل (شريط أندلس)."
+
+[tweak.look-bar-islands]
+name = "الجزر"
+description = "ثلاث كبسولات منفصلة في الأسفل: الأدوات والتطبيقات والحالة."
+
+[tweak.look-bar-centered]
+name = "المتوسط"
+description = "شريط بعرض الشاشة في الأسفل والتطبيقات في وسطه، مثل ويندوز 11."
+
+[tweak.look-bar-cupertino]
+name = "كوبرتينو"
+description = "شريط قوائم نحيف في الأعلى ورصيف تطبيقات في الأسفل، مثل macOS."
+
+[tweak.look-bar-minimal]
+name = "البسيط"
+description = "خط رفيع في الأعلى والساعة في وسطه."
+
+[tweak.look-bar-side-rail]
+name = "الشريط الجانبي"
+description = "شريط قائم على الجانب: ارتفاع أكبر للشاشات العريضة."
+
+[look_choice.taskbar-position]
+name = "المكان"
+description = "حافة الشاشة التي يقف عندها شريط المهام."
+
+[tweak.look-bar-position-style]
+name = "كما في النمط"
+description = "حيث يضعه النمط."
+
+[tweak.look-bar-position-bottom]
+name = "الأسفل"
+description = "عند الحافة السفلى."
+
+[tweak.look-bar-position-top]
+name = "الأعلى"
+description = "عند الحافة العليا."
+
+[tweak.look-bar-position-left]
+name = "اليسار"
+description = "قائم عند الحافة اليسرى."
+
+[tweak.look-bar-position-right]
+name = "اليمين"
+description = "قائم عند الحافة اليمنى."
+
+[look_choice.taskbar-visibility]
+name = "الإخفاء"
+description = "متى يكون شريط المهام على الشاشة."
+
+[tweak.look-bar-visibility-style]
+name = "كما في النمط"
+description = "كما يفعل النمط."
+
+[tweak.look-bar-visibility-always]
+name = "ظاهر دائمًا"
+description = "النوافذ لا تغطيه."
+
+[tweak.look-bar-visibility-smart]
+name = "يُفسح المكان"
+description = "يختفي فقط عندما تحتاج نافذة إلى مكانه."
+
+[tweak.look-bar-visibility-auto]
+name = "مخفي"
+description = "يظهر عندما يلمس المؤشر الحافة."
+
+[look_choice.taskbar-size]
+name = "الحجم"
+description = "ارتفاع شريط المهام وحجم أيقوناته."
+
+[tweak.look-bar-size-style]
+name = "كما في النمط"
+description = "الحجم الذي في النمط."
+
+[tweak.look-bar-size-compact]
+name = "صغير"
+description = "أصغر، للشاشات الصغيرة."
+
+[tweak.look-bar-size-large]
+name = "كبير"
+description = "أكبر، أسهل للقراءة واللمس."

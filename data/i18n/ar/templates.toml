@@ -114,6 +114,19 @@ kept_not_installed = "{} تبقى مثبّتة: لم يُثبَّت {}"
 remove_chosen = "{} لن تُزال: يحتاجها تطبيق مختار"
 cond_no_studio = "تحتاج إلى تطبيق «أندلس ستوديو» وهو غير مثبّت: نزّل الحزمة andalus-studio من إصدارات أندلس على GitHub، أو ابنِها بالأمر makepkg في المجلد packaging/arch"
 
+# desktop look: the taskbar, parts that are not installed, the check after applying
+shell_bar = "شريط المهام: {}"
+shell_light = "ألوان شريط المهام وتطبيقات GTK: فاتحة"
+shell_dark = "ألوان شريط المهام وتطبيقات GTK: داكنة"
+shell_set = "شريط المهام: {} = {}"
+cond_no_taskbar = "يحتاج إلى شريط مهام أندلس (واجهة Noctalia مع أندلس ستوديو)، وهو غير مُعدّ هنا: اختر سطح مكتب أندلس أولًا"
+part_missing = "{}: ‏{} غير مثبّت، لذلك بقي هذا الجزء من المظهر كما كان"
+part_instead = "{}: ‏{} غير مثبّت، لذلك استُخدم {} بدلًا منه"
+unmet_missing = "{} غير مثبّت"
+plan_spare = "تثبيت {} أيضًا: يُستخدم إذا تعذّر بناء {}"
+look_unmet = "لم يُطبَّق: {}: {}"
+look_all_met = "كل أجزاء المظهر مُطبَّقة ({})"
+
 # desktop look (docs/14)
 cond_no_plasma6 = "تحتاج إلى KDE Plasma 6"
 cond_no_cachyos = "تحتاج إلى مستودعات CachyOS"

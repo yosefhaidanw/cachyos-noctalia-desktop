@@ -1,0 +1,320 @@
+# Desktop look: the Andalus taskbar (Noctalia drawn in one of the Andalus Studio styles, data/bars).
+# Only `shell` actions (crates/andalus-core/src/shell.rs): the style goes through
+# `andalus-desktop bar set`, the rest through its settings file, all undoable. Without the taskbar
+# every option says calmly what is missing.
+
+[[section]]
+id = "taskbar"
+name = "Taskbar"
+description = "The style of the Andalus taskbar, where it sits, how big it is and when it hides."
+order = 12
+icon = "studio-view-grid-symbolic"
+
+[[choice]]
+id = "taskbar-style"
+section = "taskbar"
+name = "Style"
+description = "Six complete taskbars. Your own changes in Andalus Studio stay with the style they belong to."
+desktops = ["any"]
+order = 1
+shell = true
+
+[[tweak]]
+id = "look-bar-glass-pill"
+name = "Glass Pill"
+description = "One floating glass pill at the bottom (the Andalus taskbar)."
+category = "look"
+choice = "taskbar-style"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", style = "glass-pill" }
+[[tweak.action]]
+type = "shell"
+set = "bar"
+value = "glass-pill"
+
+[[tweak]]
+id = "look-bar-islands"
+name = "Islands"
+description = "Three separate capsules at the bottom: tools, apps, status."
+category = "look"
+choice = "taskbar-style"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", style = "islands" }
+[[tweak.action]]
+type = "shell"
+set = "bar"
+value = "islands"
+
+[[tweak]]
+id = "look-bar-centered"
+name = "Centred"
+description = "A full-width bar at the bottom with the apps in the middle, like Windows 11."
+category = "look"
+choice = "taskbar-style"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", style = "centered" }
+[[tweak.action]]
+type = "shell"
+set = "bar"
+value = "centered"
+
+[[tweak]]
+id = "look-bar-cupertino"
+name = "Cupertino"
+description = "A slim menu bar at the top and a dock at the bottom, like macOS."
+category = "look"
+choice = "taskbar-style"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", style = "cupertino" }
+[[tweak.action]]
+type = "shell"
+set = "bar"
+value = "cupertino"
+
+[[tweak]]
+id = "look-bar-minimal"
+name = "Minimal"
+description = "A thin strip at the top with the clock in the middle."
+category = "look"
+choice = "taskbar-style"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", style = "minimal" }
+[[tweak.action]]
+type = "shell"
+set = "bar"
+value = "minimal"
+
+[[tweak]]
+id = "look-bar-side-rail"
+name = "Side Rail"
+description = "An upright bar at the side: more height for wide screens."
+category = "look"
+choice = "taskbar-style"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", style = "side-rail" }
+[[tweak.action]]
+type = "shell"
+set = "bar"
+value = "side-rail"
+
+[[choice]]
+id = "taskbar-position"
+section = "taskbar"
+name = "Position"
+description = "The edge of the screen the taskbar sits at."
+desktops = ["any"]
+order = 2
+shell = true
+presets = false
+
+[[tweak]]
+id = "look-bar-position-style"
+name = "As the style"
+description = "Where the style puts it."
+category = "look"
+choice = "taskbar-position"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", position = "style" }
+[[tweak.action]]
+type = "shell"
+set = "position"
+value = "style"
+
+[[tweak]]
+id = "look-bar-position-bottom"
+name = "Bottom"
+description = "At the bottom edge."
+category = "look"
+choice = "taskbar-position"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", position = "bottom" }
+[[tweak.action]]
+type = "shell"
+set = "position"
+value = "bottom"
+
+[[tweak]]
+id = "look-bar-position-top"
+name = "Top"
+description = "At the top edge."
+category = "look"
+choice = "taskbar-position"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", position = "top" }
+[[tweak.action]]
+type = "shell"
+set = "position"
+value = "top"
+
+[[tweak]]
+id = "look-bar-position-left"
+name = "Left"
+description = "Upright at the left edge."
+category = "look"
+choice = "taskbar-position"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", position = "left" }
+[[tweak.action]]
+type = "shell"
+set = "position"
+value = "left"
+
+[[tweak]]
+id = "look-bar-position-right"
+name = "Right"
+description = "Upright at the right edge."
+category = "look"
+choice = "taskbar-position"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", position = "right" }
+[[tweak.action]]
+type = "shell"
+set = "position"
+value = "right"
+
+[[choice]]
+id = "taskbar-visibility"
+section = "taskbar"
+name = "Hiding"
+description = "When the taskbar is on the screen."
+desktops = ["any"]
+order = 3
+shell = true
+presets = false
+
+[[tweak]]
+id = "look-bar-visibility-style"
+name = "As the style"
+description = "As the style does it."
+category = "look"
+choice = "taskbar-visibility"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", visibility = "style" }
+[[tweak.action]]
+type = "shell"
+set = "visibility"
+value = "style"
+
+[[tweak]]
+id = "look-bar-visibility-always"
+name = "Always there"
+description = "Windows keep clear of it."
+category = "look"
+choice = "taskbar-visibility"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", visibility = "always" }
+[[tweak.action]]
+type = "shell"
+set = "visibility"
+value = "always"
+
+[[tweak]]
+id = "look-bar-visibility-smart"
+name = "Makes room"
+description = "Hides only while a window needs its place."
+category = "look"
+choice = "taskbar-visibility"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", visibility = "smart" }
+[[tweak.action]]
+type = "shell"
+set = "visibility"
+value = "smart"
+
+[[tweak]]
+id = "look-bar-visibility-auto"
+name = "Hides"
+description = "Shows when the pointer touches the edge."
+category = "look"
+choice = "taskbar-visibility"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", visibility = "auto" }
+[[tweak.action]]
+type = "shell"
+set = "visibility"
+value = "auto"
+
+[[choice]]
+id = "taskbar-size"
+section = "taskbar"
+name = "Size"
+description = "How tall the taskbar and its icons are."
+desktops = ["any"]
+order = 4
+shell = true
+presets = false
+
+[[tweak]]
+id = "look-bar-size-style"
+name = "As the style"
+description = "The size the style has."
+category = "look"
+choice = "taskbar-size"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", size = "style" }
+[[tweak.action]]
+type = "shell"
+set = "size"
+value = "style"
+
+[[tweak]]
+id = "look-bar-size-compact"
+name = "Compact"
+description = "Smaller, for small screens."
+category = "look"
+choice = "taskbar-size"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", size = "compact" }
+[[tweak.action]]
+type = "shell"
+set = "size"
+value = "compact"
+
+[[tweak]]
+id = "look-bar-size-large"
+name = "Large"
+description = "Bigger, easier to read and to touch."
+category = "look"
+choice = "taskbar-size"
+desktops = ["any"]
+only_if = ["andalus-taskbar"]
+risk = ["desktop"]
+preview = { kind = "bar", size = "large" }
+[[tweak.action]]
+type = "shell"
+set = "size"
+value = "large"

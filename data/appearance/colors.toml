@@ -19,7 +19,7 @@ order = 1
 
 [[tweak]]
 id = "look-colors-materialyou"
-name = "From the wallpaper"
+name = "From the wallpaper, dark"
 description = "KDE Material You Colors makes a dark scheme from the wallpaper and follows it when it changes (the Andalus colours)."
 category = "look"
 choice = "colors"
@@ -27,11 +27,14 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["material-you"]
 risk = ["desktop", "package"]
+parts = ["bin:kde-material-you-colors"]
+fallback = ["look-colors-andalus-dark"]
 preview = { kind = "colors", scheme = "wallpaper" }
 [[tweak.action]]
 type = "template"
 path = "~/.config/kde-material-you-colors/config.conf"
 source = "material-you.conf"
+vars = { light = "False" }
 [[tweak.action]]
 type = "template"
 path = "~/.config/autostart/kde-material-you-colors.desktop"
@@ -45,6 +48,92 @@ name = "MaterialYouDark"
 [[tweak.action]]
 type = "task"
 script = "material-you.sh"
+
+[[tweak]]
+id = "look-colors-materialyou-light"
+name = "From the wallpaper, light"
+description = "KDE Material You Colors makes a light scheme from the wallpaper and follows it when it changes (the light Andalus colours)."
+category = "look"
+choice = "colors"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["material-you"]
+risk = ["desktop", "package"]
+parts = ["bin:kde-material-you-colors"]
+fallback = ["look-colors-andalus-light"]
+preview = { kind = "colors", scheme = "wallpaper-light" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/kde-material-you-colors/config.conf"
+source = "material-you.conf"
+vars = { light = "True" }
+[[tweak.action]]
+type = "template"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+source = "material-you-autostart.desktop"
+# the scheme first, so its journal holds the colours from before the run (the task starts KDE
+# Material You Colors, which applies its own scheme at once)
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "MaterialYouLight"
+[[tweak.action]]
+type = "task"
+script = "material-you.sh"
+
+[[tweak]]
+id = "look-colors-andalus-dark"
+name = "Andalus Dark"
+description = "Night blue and teal: fixed colours in the Andalus spirit, without any other program."
+category = "look"
+choice = "colors"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+notify = ["material-you-stop"]
+preview = { kind = "colors", scheme = "AndalusDark" }
+[[tweak.action]]
+type = "template"
+path = "~/.local/share/color-schemes/AndalusDark.colors"
+source = "AndalusDark.colors"
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "AndalusDark"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+section = "Desktop Entry"
+key = "Hidden"
+value = "true"
+sep = "="
+
+[[tweak]]
+id = "look-colors-andalus-light"
+name = "Andalus Light"
+description = "White plaster and teal: fixed light colours in the Andalus spirit, without any other program."
+category = "look"
+choice = "colors"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+notify = ["material-you-stop"]
+preview = { kind = "colors", scheme = "AndalusLight" }
+[[tweak.action]]
+type = "template"
+path = "~/.local/share/color-schemes/AndalusLight.colors"
+source = "AndalusLight.colors"
+[[tweak.action]]
+type = "theme"
+kind = "colors"
+name = "AndalusLight"
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/autostart/kde-material-you-colors.desktop"
+section = "Desktop Entry"
+key = "Hidden"
+value = "true"
+sep = "="
 
 [[tweak]]
 id = "look-colors-breeze-dark"
@@ -104,6 +193,7 @@ only_if = ["plasma6"]
 requires_apps = ["darkly"]
 risk = ["desktop", "package"]
 notify = ["material-you-stop"]
+parts = ["colors:Darkly"]
 preview = { kind = "colors", scheme = "Darkly" }
 [[tweak.action]]
 type = "theme"
@@ -128,6 +218,7 @@ only_if = ["plasma6"]
 requires_apps = ["klassy"]
 risk = ["desktop", "package"]
 notify = ["material-you-stop"]
+parts = ["colors:KlassyDark"]
 preview = { kind = "colors", scheme = "KlassyDark" }
 [[tweak.action]]
 type = "theme"

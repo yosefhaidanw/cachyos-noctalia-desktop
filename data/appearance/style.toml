@@ -26,6 +26,8 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["darkly"]
 risk = ["desktop", "package"]
+parts = ["style:Darkly"]
+fallback = ["look-style-breeze"]
 preview = { kind = "style", style = "Darkly" }
 [[tweak.action]]
 type = "kconfig"
@@ -98,6 +100,7 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["klassy"]
 risk = ["desktop", "package"]
+parts = ["style:Klassy"]
 preview = { kind = "style", style = "Klassy" }
 [[tweak.action]]
 type = "kconfig"
@@ -117,6 +120,7 @@ only_if = ["plasma6"]
 requires_apps = ["kvantum"]
 risk = ["desktop", "package"]
 community = true
+parts = ["style:kvantum"]
 preview = { kind = "style", style = "kvantum" }
 [[tweak.action]]
 type = "kconfig"
@@ -143,6 +147,8 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["darkly"]
 risk = ["desktop", "package"]
+parts = ["plasma:darkly"]
+fallback = ["look-plasma-default"]
 preview = { kind = "plasma", theme = "darkly" }
 [[tweak.action]]
 type = "theme"
@@ -190,6 +196,7 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["klassy"]
 risk = ["desktop", "package"]
+parts = ["plasma:klassy-dark"]
 preview = { kind = "plasma", theme = "klassy-dark" }
 [[tweak.action]]
 type = "theme"

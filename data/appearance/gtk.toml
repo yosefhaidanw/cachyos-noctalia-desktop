@@ -74,11 +74,15 @@ key = "gtk-application-prefer-dark-theme"
 value = "true"
 sep = "="
 create = true
+[[tweak.action]]
+type = "shell"
+set = "mode"
+value = "dark"
 
 [[tweak]]
 id = "look-gtk-adw-light"
 name = "adw-gtk3 light"
-description = "libadwaita's look for GTK 3 too, light."
+description = "libadwaita's look for GTK 3 too, light, with the desktop's colours and the same window buttons (the light Andalus GTK look)."
 category = "look"
 choice = "gtk-theme"
 desktops = ["any"]
@@ -99,7 +103,7 @@ value = "'adw-gtk3'"
 type = "gsettings"
 schema = "org.gnome.desktop.interface"
 key = "color-scheme"
-value = "'default'"
+value = "'prefer-light'"
 [[tweak.action]]
 type = "keyfile"
 path = "~/.config/gtk-3.0/settings.ini"
@@ -132,6 +136,10 @@ key = "gtk-application-prefer-dark-theme"
 value = "false"
 sep = "="
 create = true
+[[tweak.action]]
+type = "shell"
+set = "mode"
+value = "light"
 
 [[tweak]]
 id = "look-gtk-breeze"
@@ -188,6 +196,10 @@ key = "gtk-application-prefer-dark-theme"
 value = "false"
 sep = "="
 create = true
+[[tweak.action]]
+type = "shell"
+set = "mode"
+value = "light"
 
 [[tweak]]
 id = "look-gtk-adwaita"
@@ -240,3 +252,7 @@ key = "gtk-application-prefer-dark-theme"
 value = "false"
 sep = "="
 create = true
+[[tweak.action]]
+type = "shell"
+set = "mode"
+value = "light"

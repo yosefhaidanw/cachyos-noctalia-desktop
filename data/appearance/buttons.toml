@@ -209,6 +209,8 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["klassy"]
 risk = ["desktop", "package"]
+parts = ["deco:org.kde.klassy"]
+fallback = ["look-deco-breeze"]
 preview = { kind = "decoration", theme = "Klassy" }
 [[tweak.action]]
 type = "kconfig"
