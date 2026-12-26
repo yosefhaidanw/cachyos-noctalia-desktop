@@ -1,5 +1,6 @@
 //! The window, its two shells (setup wizard with a step list, control center with a sidebar),
 //! navigation, shared state and keyboard shortcuts.
+use crate::leaf::Leaf;
 use crate::apply_view::ApplyView;
 use crate::choices;
 use crate::config::Settings;
@@ -154,6 +155,8 @@ struct Shell {
     sky: crate::sky::Sky,
     toast: adw::ToastOverlay,
     stack: gtk::Stack,
+    /// turns from page to page
+    leaf: Leaf,
     /// "Back" above a page that is opened from another one
     up: gtk::Button,
     bar: gtk::Box,
@@ -779,10 +782,10 @@ impl Studio {
 
         // content
         let stack = gtk::Stack::new();
-        stack.set_transition_duration(150);
         stack.set_vexpand(true);
         let toast = adw::ToastOverlay::new();
-        toast.set_child(Some(&stack));
+        let leaf = Leaf::new(&stack);
+        toast.set_child(Some(&leaf));
         toast.set_vexpand(true);
         let back = gtk::Button::with_label(tr("nav.back"));
         back.add_css_class("nav-button");
@@ -861,7 +864,7 @@ impl Studio {
                 sky.turn(dark);
             }
         });
-        Shell { ground, sky, toast, stack, up, bar, sill, back, next, counter, drop, rows, rail }
+        Shell { ground, sky, toast, stack, leaf, up, bar, sill, back, next, counter, drop, rows, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -902,6 +905,9 @@ impl Studio {
         {
             let sh = self.shell.borrow();
             let Some(sh) = sh.as_ref() else { return };
+            if !old.is_empty() {
+                sh.leaf.turn();
+            }
             sh.next.set_label(tr("nav.continue"));
             sh.next.set_sensitive(true);
             sh.next.set_visible(wizard);
@@ -996,9 +1002,8 @@ impl Studio {
         self.serial.set(n);
         let name = format!("{page}-{n}");
         sh.stack.add_named(&held, Some(&name));
-        // a short crossfade, no slides (calm; nothing to follow with the eyes)
-        let tr_kind = if old.is_empty() { gtk::StackTransitionType::None } else { gtk::StackTransitionType::Crossfade };
-        sh.stack.set_visible_child_full(&name, tr_kind);
+        // (a short fade by `leaf`, no slides: calm, nothing to follow with the eyes)
+        sh.stack.set_visible_child_full(&name, gtk::StackTransitionType::None);
         let stack = sh.stack.clone();
         glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
             let vis = stack.visible_child();

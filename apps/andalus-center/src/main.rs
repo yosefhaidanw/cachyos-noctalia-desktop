@@ -60,6 +60,7 @@ mod engine;
 mod find;
 mod glyph;
 mod i18n;
+mod leaf;
 mod lookdata;
 mod mem;
 mod pages;
