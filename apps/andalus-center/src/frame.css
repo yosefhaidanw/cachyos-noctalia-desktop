@@ -56,8 +56,9 @@ basin {
 /* ---------- home ---------- */
 .pg { padding: .6rem 1.75rem 1.75rem 1.75rem; }
 .court { padding: 0 1.75rem; }
-.court .home-title { font-size: 3.55rem; font-weight: 600; line-height: 1.2; margin: 0; }
-.court .home-title:dir(rtl) { line-height: 1.36; }
+/* (Pango multiplies the font's own line height, 1.3 for Plex Sans and more for Plex Sans Arabic) */
+.court .home-title { font-size: 3.55rem; font-weight: 600; line-height: .94; margin: 0; }
+.court .home-title:dir(rtl) { line-height: .98; }
 .wide .court .home-title, .widest .court .home-title { font-size: 4.1rem; }
 .small .court .home-title { font-size: 2.25rem; }
 .court .home-title.second { font-size: 1.6rem; margin-top: .2rem; }
@@ -216,8 +217,8 @@ preferencesgroup .body { color: var(--ink-2); opacity: 1; }
 
 /* buttons: round ends; one filled one at most */
 button.nav-button, button.pill, button.text-button:not(.flat):not(.rail-row):not(.find-button) { border-radius: .5rem; padding: 0 18px; min-height: 40px; font-weight: 600; }
-.boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action), .room button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action) { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
-.boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action):hover, .room button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action):hover { background: var(--ledge0); }
+.boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action), .room button.text-button:not(.flat):not(.ledge):not(.basket-go):not(.suggested-action):not(.destructive-action) { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
+.boxed-list button.text-button:not(.flat):not(.ledge):not(.suggested-action):not(.destructive-action):hover, .room button.text-button:not(.flat):not(.ledge):not(.basket-go):not(.suggested-action):not(.destructive-action):hover { background: var(--ledge0); }
 button.suggested-action, button.image-text-button { border-radius: .5rem; min-height: 38px; padding: 0 18px; }
 button.suggested-action { background-color: var(--acc); color: var(--acc-ink); box-shadow: none; }
 button.destructive-action { background-color: var(--error-color); color: var(--canvas); }
@@ -245,8 +246,8 @@ entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
 .scene { padding: 0 0 0 1.2rem; }
 .scene:dir(rtl) { padding: 0 1.2rem 0 0; }
 .scene stage { min-height: 13rem; }
-.scene-title { font-size: 2.6rem; font-weight: 600; line-height: 1.2; }
-.scene-title:dir(rtl) { line-height: 1.36; }
+.scene-title { font-size: 2.6rem; font-weight: 600; line-height: .94; }
+.scene-title:dir(rtl) { line-height: .98; }
 .wide .scene-title, .widest .scene-title { font-size: 3.1rem; }
 .small .scene-title { font-size: 1.9rem; }
 .scene-head .home-sub { font-size: 1.06rem; color: var(--ink-2); margin: .3rem 0 0 0; }
@@ -354,8 +355,8 @@ button.tab:checked { color: var(--ink); font-weight: 600; border-bottom-color: v
 .small button.tab { font-size: .9rem; margin: 0 .5rem 0 .2rem; min-height: 1.9rem; }
 .tab-n { font-size: .82rem; margin: 0 .4rem 0 .4rem; color: var(--ink-2); }
 /* how many wait in a tab: its room is always there, in the space between two tabs */
-.tab-n.waiting { min-width: .6rem; margin: 0 -.1rem 0 .1rem; }
-.tab-n.waiting:dir(rtl) { margin: 0 .1rem 0 -.1rem; }
+.tab-n.waiting { min-width: .6rem; margin: 0 -.2rem 0 .2rem; }
+.tab-n.waiting:dir(rtl) { margin: 0 .2rem 0 -.2rem; }
 .small .shelf-head { padding-bottom: .6rem; }
 
 shelf { padding: .2rem .2rem .5rem .2rem; margin: 0 -.2rem; }
@@ -439,8 +440,8 @@ tile.now.picked { box-shadow: 0 0 0 2px var(--act); }
 .group-line .room-h { margin: 0; }
 .group-note { color: var(--ink-2); font-size: .88rem; margin: 0 .8rem; }
 .ready button.more-link { font-size: .88rem; }
-.ready .card-name { font-size: .82rem; line-height: 1.2; padding-left: .45rem; padding-right: .4rem; }
-.small .ready .card-name { font-size: .84rem; line-height: 1.3; padding-left: .55rem; padding-right: .55rem; }
+.ready .card-name { font-size: .82rem; line-height: .95; padding-left: .45rem; padding-right: .4rem; }
+.small .ready .card-name { font-size: .84rem; line-height: 1; padding-left: .55rem; padding-right: .55rem; }
 
 /* apps */
 .app-pic { -gtk-icon-size: 3.1rem; min-width: 3.1rem; min-height: 3.1rem; font-size: 1.25rem; }
@@ -621,7 +622,7 @@ button.when:checked .card-word.quiet { color: var(--ledge-ink2); }
 .short .rising-n { font-size: 1.9rem; }
 .rising-sign { min-width: 1.2rem; min-height: 1.2rem; margin: 0 .7rem 0 0; }
 .rising-sign:dir(rtl) { margin: 0 0 0 .7rem; }
-basin.through { min-height: 2.4rem; margin: 0 0 1rem 0; }
+basin.through { min-height: 2.4rem; margin: .8rem 0 1rem 0; }
 .phase-chip { padding: .45rem 0; border-bottom: 1px solid var(--in2); font-size: 1rem; color: var(--ink-2); }
 .phase-chip.phase-active { color: var(--ink); }
 .phase-chip.phase-active .phase-name { font-weight: 600; }
@@ -656,7 +657,7 @@ label.ask-next { margin: .4rem 0 .7rem 0; }
 .answer .need-sub { font-size: .95rem; color: var(--ledge-ink2); }
 .answer glyph { margin: 0 1rem 0 0; color: var(--ledge-ink2); }
 .answer:dir(rtl) glyph { margin: 0 0 0 1rem; }
-.brings.off { opacity: .55; }
+.brings.off { opacity: .72; }
 .steps-side { background: linear-gradient(to left, var(--in2), transparent .5rem), var(--rail); min-width: 14rem; }
 .steps-side:dir(rtl) { background: linear-gradient(to right, var(--in2), transparent .5rem), var(--rail); }
 .steps { padding: .4rem .4rem; }

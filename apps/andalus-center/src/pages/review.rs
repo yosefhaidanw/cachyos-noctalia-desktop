@@ -53,10 +53,10 @@ fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(String, Vec<String>)> {
 }
 
 /// So many can have large pictures and more words; more of them stand closer together.
-const FEW: usize = 6;
+pub(super) const FEW: usize = 6;
 
 /// A picture's size (rem) among so many.
-fn size(n: usize) -> (f64, f64) {
+pub(super) fn size(n: usize) -> (f64, f64) {
     if n <= FEW { (7.2, 4.5) } else { (4.8, 3.0) }
 }
 
@@ -137,7 +137,7 @@ fn look_now(st: &Rc<Studio>, ctx: &Rc<Ctx>, cards: Vec<LookCard>) {
                 }
                 c.was.append(&crate::mock::font(&lc, v, p.values.get("sample").map_or("", String::as_str)).sized(w * 0.8, h * 0.8));
             }
-            let name = own.map(|t| t.name_in(crate::i18n::lang()).to_string()).or(value.map(|v| widgets::ltr(&v))).or(usual.map(|t| t.name_in(crate::i18n::lang()).to_string()));
+            let name = own.map(|t| t.name_in(crate::i18n::lang()).to_string()).or(value.map(|v| widgets::value_name(&v))).or(usual.map(|t| t.name_in(crate::i18n::lang()).to_string()));
             if let Some(n) = name {
                 c.card.set_caption(&and(trf("rev.look_now", &[&n])));
             }
@@ -303,7 +303,9 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
     if !gone.is_empty() {
         let g = changes::grid();
         for r in &gone {
-            g.put(&changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 40), &r.name, &r.why, Mark::Remove).child);
+            // (chosen by hand in Apps, not by a profile)
+            let own = r.app.as_ref().is_some_and(|a| st.waiting.borrow().remove.contains(a));
+            g.put(&changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 40), &r.name, if own { tr("rev.why_you") } else { &r.why }, Mark::Remove).child);
         }
         c.append(&changes::section(tr("a6.r_remove"), gone.len(), tr("rev.remove_d"), &g));
     }
@@ -486,7 +488,10 @@ fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan) {
         });
         h.append(&sw);
         r.append(&h);
-        r.append(&crate::apply_view::aur_guide(&plan.aur, false));
+        let l = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).build();
+        l.add_css_class("bare-list");
+        l.append(&crate::apply_view::aur_guide(&plan.aur, false));
+        r.append(&l);
     }
     if let Some(b) = st.next_button() {
         r.append(&b);

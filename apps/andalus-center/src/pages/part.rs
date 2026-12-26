@@ -309,13 +309,18 @@ fn gpu(st: &Rc<Studio>, col: &gtk::Box) -> Body {
             rows.push((tr("sn.gpu_mem").into(), trf("part.of", &[&memory(u), &memory(t)])));
         }
         for o in v.gpus.iter().filter(|o| o.id != g.id) {
-            let name = if o.separate == Some(false) { tr("part.gpu_inside").to_string() } else { o.name.as_deref().map(ltr).unwrap_or_else(|| tr("part.gpu").into()) };
+            let name = if machine::inside(o) { tr("part.gpu_inside").to_string() } else { o.name.as_deref().map(ltr).unwrap_or_else(|| tr("part.gpu").into()) };
             let value = if o.state == State::Asleep { tr("sn.asleep").to_string() } else { o.temp.as_ref().map(celsius).unwrap_or_default() };
             rows.push((name, value));
         }
         facts.set(rows);
-        if g.separate == Some(false) { tr("mach.in_cpu").into() } else { g.name.as_deref().map(ltr).unwrap_or_default() }
+        if machine::inside(g) { tr("mach.in_cpu").into() } else { g.name.as_deref().map(ltr).unwrap_or_default() }
     })
+}
+
+fn has_picture(icon: &gio::Icon) -> bool {
+    let Some(names) = icon.downcast_ref::<gio::ThemedIcon>().map(|t| t.names()) else { return true };
+    gtk::gdk::Display::default().is_some_and(|d| names.iter().any(|n| gtk::IconTheme::for_display(&d).has_icon(n)))
 }
 
 /// The program's name and picture as its desktop file has them.
@@ -325,12 +330,15 @@ fn user_row(u: &MemoryUser, most: u64) -> gtk::Widget {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     b.add_css_class("fine");
     b.set_vexpand(true);
-    let i = gtk::Image::new();
-    i.set_pixel_size(22);
-    match app.as_ref().and_then(|a| a.icon()) {
-        Some(icon) => i.set_from_gicon(&icon),
-        None => i.set_icon_name(Some("application-x-executable-symbolic")),
-    }
+    let i: gtk::Widget = match app.as_ref().and_then(|a| a.icon()).filter(has_picture) {
+        Some(icon) => {
+            let i = gtk::Image::from_gicon(&icon);
+            i.set_pixel_size(22);
+            i.upcast()
+        }
+        // (a picture the icon theme does not have would be drawn as a broken one)
+        None => widgets::monogram(&name, 22).upcast(),
+    };
     b.append(&i);
     let l = gtk::Label::new(Some(&name));
     l.set_xalign(0.0);
@@ -487,6 +495,7 @@ fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     col.append(&r);
     ways(col, tr("part.do"), vec![way(st, tr("page.sensors"), tr("part.sensors_d"), "chev", |st| st.go("sensors"))]);
     let shown = RefCell::new(None);
+    let began = std::time::Instant::now();
     Box::new(move |v| {
         let mut rows: Vec<(String, String, String)> = v
             .fans
@@ -503,7 +512,9 @@ fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
         rows.dedup();
         // no connector of the board, or all of them say 0 (nothing in them, or a fan at rest)
         let still = v.fans.case_reported == Some(true) && !v.fans.list.iter().any(|f| f.whose != Whose::Graphics && !f.maybe_empty);
-        let untold = if v.fans.case_reported == Some(false) { Untold::Nothing } else if still { Untold::Zero } else { Untold::No };
+        // (a PC without a single sensor: nothing is on its way, and nothing will come)
+        let none = v.fans.case_reported.is_none() && rows.is_empty() && began.elapsed() > Duration::from_secs(2);
+        let untold = if v.fans.case_reported == Some(false) || none { Untold::Nothing } else if still { Untold::Zero } else { Untold::No };
         let now = Some((rows, untold));
         if *shown.borrow() != now {
             widgets::clear(&list);

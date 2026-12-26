@@ -414,10 +414,12 @@ impl ApplyView {
         ask_box.set_visible(false);
         let ask_title = widgets::label("", &["need-title"]);
         let ask_body = widgets::label("", &["know-d"]);
+        ask_body.set_margin_bottom(6);
         ask_box.append(&ask_title);
         ask_box.append(&ask_body);
         let ask_skip = gtk::Button::with_label(tr("ap.ask_skip"));
         ask_skip.add_css_class("ledge");
+        ask_skip.set_margin_top(6);
         let ask_retry = gtk::Button::with_label(tr("ap.ask_retry"));
         ask_retry.add_css_class("basket-go");
         ask_box.append(&ask_retry);

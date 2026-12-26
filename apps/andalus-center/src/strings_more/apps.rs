@@ -5,7 +5,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // default apps by role
     ("roles.title", "Default apps", "التطبيقات الافتراضية"),
     // review
-    ("rev.default_kept", "{} stay installed, no longer the default", "يبقى مثبّتًا دون أن يكون افتراضيًا: {}"),
+    ("rev.why_you", "You chose to remove it", "اخترت إزالته"),
+    ("rev.default_kept", "Stays installed, no longer the default: {}", "يبقى مثبّتًا دون أن يكون افتراضيًا: {}"),
     // Steam launch option
     // profiles: where an export goes and what it is for
     ("profx.export_d", "Save your apps and settings to a file.", "احفظ تطبيقاتك وإعداداتك في ملف."),

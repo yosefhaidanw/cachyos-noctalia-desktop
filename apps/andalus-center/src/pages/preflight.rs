@@ -129,8 +129,9 @@ fn this_pc(ctx: &Ctx, r: &gtk::Box) {
         r.append(&v);
     };
     // (missing microcode is worth a word, the right one is not)
-    row(tr("pre.cpu"), &hw.cpu, "", hw.microcode.as_ref().filter(|m| !m.1).map(|_| (tr("p6.microcode_missing"), Level::Warn)));
-    row(tr("pre.memory"), &trf("pre.gb", &[&format!("{:.0}", hw.memory_gb)]), "", None);
+    row(tr("pre.cpu"), &super::dashinfo::short_cpu(&hw.cpu), &hw.cpu, hw.microcode.as_ref().filter(|m| !m.1).map(|_| (tr("p6.microcode_missing"), Level::Warn)));
+    row(tr("pre.memory"), // (as sold: the kernel reports a little less)
+&trf("pre.gb", &[&format!("{:.0}", (hw.memory_gb / 2.0).ceil() * 2.0)]), "", None);
     for g in &hw.gpus {
         row(tr("pre.graphics"), &super::dashinfo::short_gpu(g), g, None);
     }

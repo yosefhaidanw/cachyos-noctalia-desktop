@@ -371,7 +371,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
         let mut v = view.borrow_mut();
         if all.is_empty() {
-            if !monitor.pending() && (v.is_some() || !said_none.replace(true)) {
+            // (without one device the monitor goes on waiting for the first)
+            if (!monitor.pending() || t > 5) && (v.is_some() || !said_none.replace(true)) {
                 *v = None;
                 widgets::clear(&content);
                 room.set_visible(false);

@@ -218,7 +218,7 @@ fn group_line(ui: &Rc<Ui>, st: &Rc<Studio>, c: &Choice) -> gtk::Box {
     b.append(&name);
     let mut notes: Vec<String> = vec![];
     if let (None, Some(v)) = (ui.now(&c.id), ui.lc.currents.get(&c.id).and_then(|x| x.value.clone()).filter(|v| !v.is_empty())) {
-        notes.push(trf("look.set_by_hand", &[&widgets::ltr(&v)]));
+        notes.push(trf("look.set_by_hand", &[&widgets::value_name(&v)]));
     }
     if c.system {
         notes.push(tr("look.b_system").into());

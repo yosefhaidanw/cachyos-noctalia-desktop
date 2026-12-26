@@ -27,10 +27,10 @@ stack.chg-mark {
   box-shadow: 0 0 0 1.5px var(--card-bg-color);
 }
 stack.chg-mark:dir(rtl) { margin: 0 0 -3px -3px; }
-stack.chg-mark.chg-done { background-color: var(--success-color); color: white; }
+stack.chg-mark.chg-done { background-color: var(--success-color); color: var(--canvas); }
 stack.chg-mark.chg-same { background-color: var(--tile); color: var(--ink-2); }
-stack.chg-mark.chg-failed { background-color: var(--error-color); color: white; }
-stack.chg-mark.chg-remove { background-color: var(--error-color); color: white; }
+stack.chg-mark.chg-failed { background-color: var(--error-color); color: var(--canvas); }
+stack.chg-mark.chg-remove { background-color: var(--error-color); color: var(--canvas); }
 stack.chg-mark.chg-working { background-color: var(--card-bg-color); }
 stack.chg-mark .chg-bang { font-weight: 800; font-size: 8pt; }
 stack.chg-mark.chg-lock { background-color: var(--tile); color: var(--ink); }

@@ -141,8 +141,15 @@ fn hot(t: Option<&Temp>) -> bool {
     t.is_some_and(|t| t.heat == Heat::Hot)
 }
 
-fn inside(g: &Gpu) -> bool {
-    g.separate == Some(false)
+/// Graphics that are part of the processor. (A virtual machine's are neither that nor a card.)
+pub(super) fn inside(g: &Gpu) -> bool {
+    let made_up = |d: &str| ["virtio", "qxl", "bochs", "cirrus", "vmwgfx", "vbox", "hyperv", "ast", "mgag200"].iter().any(|x| d.starts_with(x));
+    g.separate == Some(false) && !g.driver.as_deref().is_some_and(made_up)
+}
+
+/// Not a card, and nothing to read from it.
+pub(super) fn silent(g: &Gpu) -> bool {
+    g.separate == Some(false) && g.temp.is_none() && g.load.is_none() && g.state != State::Asleep
 }
 
 /// The fans that are not the graphics card's.

@@ -627,8 +627,19 @@ pub fn stat_text(value: &str) -> String {
     if has_arabic(value) {
         value.to_string()
     } else {
-        format!("\u{200e}{value}\u{200e}")
+        // (a figure and its unit stay on one line)
+        let mut v = value.to_string();
+        for unit in ["°C", "%", "GHz", "GB", "TB", "MT/s"] {
+            v = v.replace(&format!(" {unit}"), &format!("\u{a0}{unit}"));
+        }
+        format!("\u{200e}{v}\u{200e}")
     }
+}
+
+/// A setting's value as people know it: an app's own name for its desktop file's.
+pub fn value_name(v: &str) -> String {
+    let app = v.ends_with(".desktop").then(|| gtk::gio::DesktopAppInfo::new(v)).flatten();
+    ltr(&app.map_or_else(|| v.trim_end_matches(".desktop").to_string(), |a| a.display_name().to_string()))
 }
 
 /// A chwd driver profile in words: "amd" → "AMD (open source)", "nvidia-open-dkms" → "NVIDIA

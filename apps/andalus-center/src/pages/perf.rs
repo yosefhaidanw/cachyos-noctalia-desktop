@@ -294,6 +294,7 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Stage, Update) {
         pool.read(0, &load(v.cpu.load), &v.cpu.ghz.map(|g| stat_text(&format!("{g:.1} GHz"))).unwrap_or_default());
         let mut lines = vec![waves(&v.cpu.loads)];
         match v.main_gpu() {
+            Some(g) if machine::silent(g) => pool.read(1, "", ""),
             Some(g) => {
                 pool.read(1, &if g.state == State::Asleep { tr("sn.asleep").to_string() } else { load(g.load) }, "");
                 lines.push(waves(&g.loads));

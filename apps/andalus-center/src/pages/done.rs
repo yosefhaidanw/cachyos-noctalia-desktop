@@ -260,21 +260,23 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             })
             .collect();
         card_section(&col, tr("a6.d_removed"), "", removed);
+        let (few, (w, h)) = (report.settings.len() <= super::review::FEW, super::review::size(report.settings.len()));
         let settings: Vec<changes::Card> = report
             .settings
             .iter()
             .map(|(id, n, m, why)| {
-                let icon = match id {
-                    Some(t) => changes::tweak_icon(ctx, t, 32),
-                    None => changes::sym_bubble("studio-preferences-system-symbolic"),
-                };
                 let cap = match m {
                     Mark::Failed => changes::short_reason(why),
                     Mark::Same => tr("a6.st_set_had").to_string(),
                     Mark::Waiting => tr("a6.st_not_run").to_string(),
                     _ => id.as_deref().map(|t| changes::tweak_caption(ctx, t)).filter(|c| !c.is_empty()).unwrap_or_else(|| tr("a6.st_set").to_string()),
                 };
-                changes::Card::new(icon, n, &cap, if *m == Mark::Waiting { Mark::Waiting } else { *m })
+                // (the same pictures as in the review)
+                let pic = match id {
+                    Some(t) => changes::tweak_picture(ctx, t),
+                    None => crate::pic::Pic::tweak("", None, "studio-preferences-system-symbolic"),
+                };
+                changes::Card::pictured(&pic.sized(w, h), n, &cap, *m, if few { 2 } else { 1 })
             })
             .collect();
         let undo = r.as_ref().is_some_and(|s| s.undo);
@@ -284,7 +286,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             (false, true) => tr("a6.d_settings"),
             (false, false) => tr("a6.r_settings"),
         };
-        card_section(&col, title, "", settings);
+        if !settings.is_empty() {
+            let g = changes::picture_grid(few);
+            settings.iter().for_each(|c| g.put(&c.child));
+            col.append(&changes::section(title, settings.len(), "", &g));
+        }
         let left: Vec<changes::Card> = report.apps_not_run.iter().map(|(id, n)| changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, tr("a6.st_not_run"), Mark::Waiting)).collect();
         card_section(&col, tr("a6.d_left_out"), tr("a6.d_left_out_d"), left);
     }

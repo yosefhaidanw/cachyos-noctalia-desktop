@@ -164,6 +164,8 @@ fn fill(pool: &Pool, v: &Values) {
     pool.read(0, &machine::line(Part::Cpu, v).value, &load(v.cpu.load));
     let mut lines = vec![waves(&v.cpu.history)];
     match v.main_gpu() {
+        // (graphics in the processor that report nothing are not worth a "no reading" here)
+        Some(g) if machine::silent(g) => pool.read(1, "", ""),
         Some(g) => {
             pool.read(1, &machine::line(Part::Gpu, v).value, &load(g.load));
             lines.push(waves(&g.history));

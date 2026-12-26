@@ -606,7 +606,8 @@ impl Board {
         }
         // the important ones by name, with the Update button
         if imp.is_empty() {
-            self.set("1-updates-imp", None);
+            // the AUR answered, the repositories did not: "all is well" would be a guess
+            self.set("1-updates-imp", u.failed.then(|| Check::new(Level::Info, tr("dash6.upd_fail"), tr("dash6.upd_fail_d")).unsure()));
         } else {
             let names = dashinfo::important_names(&imp);
             let mut c = Check::new(Level::Info, &important_title(&names), tr("dash7.imp_d")).icon(ICON_IMPORTANT.0, ICON_IMPORTANT.1).act(Act::Update);

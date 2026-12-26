@@ -217,6 +217,7 @@ fn door(icon: &str, name: &str, says: &str) -> Door {
     v.append(&short(name, "need-title"));
     let sub = label(says, &["need-sub"]);
     sub.set_lines(2);
+    sub.set_tooltip_text(Some(says));
     sub.set_ellipsize(gtk::pango::EllipsizeMode::End);
     v.append(&sub);
     b.append(&v);
@@ -467,6 +468,7 @@ fn show_found(st: &Rc<Studio>, ui: &Rc<Ui>) {
         v.append(&short(&lt(&t.name), "need-title"));
         let what = label(&msg(&ui.m, &s.key, &s.args), &["need-sub"]);
         what.set_lines(2);
+        what.set_tooltip_text(Some(&what.label()));
         what.set_ellipsize(gtk::pango::EllipsizeMode::End);
         v.append(&what);
         b.append(&v);
@@ -507,6 +509,7 @@ fn update(st: &Rc<Studio>, ui: &Rc<Ui>) {
                 _ => trn("ts.n_attention", n, &[]),
             };
             door.sub.set_label(&text);
+            door.sub.set_tooltip_text(Some(&text));
             if n > 0 { door.button.add_css_class("needs") } else { door.button.remove_css_class("needs") }
         }
         let busy = state.values().any(|s| s.running.is_some());
