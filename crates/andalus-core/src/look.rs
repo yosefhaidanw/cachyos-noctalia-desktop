@@ -79,6 +79,10 @@ pub struct Choice {
     /// switcher removed in Plasma 6: KWin shows its default grid): they read as the stock option
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stale: Vec<String>,
+    /// a part only the Andalus desktop has (its taskbar): a stock Plasma has none, so there may be
+    /// no stock option, "KDE defaults" leaves it alone, and a look is complete without it
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shell: bool,
 }
 
 fn yes() -> bool {
@@ -99,6 +103,12 @@ pub struct Preset {
     pub repo_only: bool,
     #[serde(default)]
     pub order: i32,
+    /// the same look by day or by night: the other preset's id ("" = there is none). Both set the
+    /// same groups (checked)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pair: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub light: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -127,6 +137,30 @@ pub struct Current {
     pub option: Option<String>,
     /// the raw live value of the group's main setting (for "Custom: …"), when it is short text
     pub value: Option<String>,
+}
+
+/// A look option that is not in effect ([`Look::unmet`]).
+#[derive(Debug, Clone)]
+pub struct Unmet {
+    pub id: String,
+    pub name: crate::l10n::Arg,
+    pub why: crate::l10n::Text,
+}
+
+const LAST: &str = "look-last.json";
+
+/// Remember which look options a run set ([`last_set`]).
+pub fn note_set(run: &str, ids: &[String]) {
+    let _ = std::fs::write(crate::state::dir().join(LAST), serde_json::json!({ "run": run, "options": ids }).to_string());
+}
+
+/// The options the newest run with look options set (none once that run was undone).
+pub fn last_set() -> Vec<String> {
+    let Some(v) = std::fs::read(crate::state::dir().join(LAST)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return vec![] };
+    if v["run"].as_str().is_none_or(|r| crate::apply::undo_records().1.contains(r)) {
+        return vec![];
+    }
+    v["options"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
 /// The format version of [`Look::export`] files (`andalus_look = 1`).
@@ -254,6 +288,8 @@ impl Look {
             Action::KconfigUnset { .. } => 4,
             Action::Keyfile { .. } => 5,
             Action::Template { .. } | Action::RemoveFile { .. } => 6,
+            Action::Shell { .. } => 7,
+            Action::DefaultApp { .. } => 8,
             _ => 9,
         };
         let main = opts.first().and_then(|o| o.actions.iter().filter(|a| a.target().is_some() && rank(a) < 9).min_by_key(|a| rank(a)));
@@ -268,6 +304,8 @@ impl Look {
             .copied()
             .filter(|o| o.actions.iter().any(|a| a.target() == target && a.wanted_value().is_some() && a.wanted_value() == live))
             .collect();
+        // the name of a theme that is not here: what an installation that failed has left
+        let matching: Vec<&Tweak> = matching.into_iter().filter(|o| o.missing_part().is_none()).collect();
         let option = match matching.len() {
             0 => live.as_deref().and_then(|l| self.stale_option(choice, l, tweaks)),
             1 => Some(matching[0].id.clone()),
@@ -289,8 +327,36 @@ impl Look {
             p.picks.iter().all(|id| {
                 let Some(t) = tweaks.iter().find(|t| &t.id == id) else { return false };
                 let Some(c) = &t.choice else { return false };
+                if self.choice(c).is_some_and(|g| g.shell) && current.get(c).is_none_or(|x| x.option.is_none() && x.value.is_none()) {
+                    return true; // no such taskbar here
+                }
                 current.get(c).and_then(|x| x.option.as_deref()) == Some(id.as_str())
             })
+        })
+    }
+
+    /// What of these options is not in effect, and why: after a run every part is looked at again,
+    /// as the desktop has it now. Options that cannot apply here say that instead. `sys` must be
+    /// probed after the changes.
+    pub fn unmet(&self, ids: &[String], tweaks: &[Tweak], sys: &System) -> Vec<Unmet> {
+        use crate::tweaks::TweakState;
+        let one = |id: &String| -> Option<Unmet> {
+            let t = tweaks.iter().find(|t| &t.id == id && t.choice.is_some())?;
+            let why = match t.missing_part() {
+                Some(p) => t!("unmet_missing", "{} is not installed", p.split_once(':').map_or(p, |x| x.1)),
+                None => match t.state(sys) {
+                    TweakState::Applied | TweakState::Unknown(_) => return None,
+                    TweakState::Needed(v) => v.into_iter().next()?,
+                    TweakState::Unavailable(v) => v.into_iter().next()?,
+                    TweakState::NotApplicable(p) => t!("needs_pkgs", "needs {}", p.join(", ")),
+                },
+            };
+            Some(Unmet { id: t.id.clone(), name: crate::l10n::Arg::data("tweak", &t.id, "name", &t.name), why })
+        };
+        // (each option starts a few small programs: side by side)
+        std::thread::scope(|s| {
+            let hs: Vec<_> = ids.iter().map(|id| s.spawn(move || one(id))).collect();
+            hs.into_iter().filter_map(|h| h.join().ok().flatten()).collect()
         })
     }
 
@@ -391,10 +457,15 @@ impl Look {
                 v.push(format!("choice {}: {} option(s), needs at least 2", c.id, opts.len()));
             }
             let defaults = opts.iter().filter(|t| t.default).count();
-            if defaults != 1 {
+            if defaults != 1 && !(c.shell && defaults == 0) {
                 v.push(format!("choice {}: {defaults} default options, needs exactly 1", c.id));
             }
             for o in &opts {
+                for f in &o.fallback {
+                    if o.parts.is_empty() || !opts.iter().any(|x| x.id == *f && x.id != o.id) {
+                        v.push(format!("{}: '{f}' cannot stand in for it", o.id));
+                    }
+                }
                 if !c.fontconfig.is_empty() && o.preview.as_ref().and_then(|p| p.values.get("family")).is_none() {
                     v.push(format!("{}: an option of the fontconfig group {} needs a preview family", o.id, c.id));
                 }
@@ -424,6 +495,17 @@ impl Look {
                 v.push(format!("duplicate look preset '{}'", p.id));
             }
             let mut groups = BTreeSet::new();
+            if !p.pair.is_empty() {
+                let groups = |p: &Preset| -> BTreeSet<String> { p.picks.iter().filter_map(|id| tweaks.iter().find(|t| &t.id == id)?.choice.clone()).collect() };
+                match self.preset(&p.pair) {
+                    None => v.push(format!("preset {}: unknown pair '{}'", p.id, p.pair)),
+                    Some(o) if o.pair != p.id || o.light == p.light => v.push(format!("preset {}: '{}' is not its other half", p.id, o.id)),
+                    Some(o) => {
+                        let (a, b) = (groups(p), groups(o));
+                        v.extend(a.symmetric_difference(&b).map(|g| format!("presets {} and {}: only one sets '{g}'", p.id, o.id)));
+                    }
+                }
+            }
             for id in &p.picks {
                 let Some(t) = tweaks.iter().find(|t| &t.id == id) else {
                     v.push(format!("preset {}: unknown option '{id}'", p.id));
@@ -463,13 +545,13 @@ mod tests {
         let cat = Catalog::load().expect("catalog");
         assert_eq!(l.problems(&t, &cat), Vec::<String>::new());
         assert!(l.sections.len() >= 8 && l.choices.len() >= 15, "{} sections, {} groups", l.sections.len(), l.choices.len());
-        for id in ["andalus", "windows", "macos", "kde", "keep"] {
+        for id in ["andalus", "andalus-light", "windows", "macos", "kde", "keep"] {
             assert!(l.preset(id).is_some(), "preset {id}");
         }
         assert!(l.picks("keep").unwrap().is_empty(), "keep current changes nothing");
         // "KDE defaults" is exactly every group's stock option
         let kde: BTreeSet<String> = l.picks("kde").unwrap().into_iter().collect();
-        let defaults: BTreeSet<String> = l.choices.iter().filter(|c| c.presets).filter_map(|c| l.default_option(&c.id, &t)).map(|o| o.id.clone()).collect();
+        let defaults: BTreeSet<String> = l.choices.iter().filter(|c| c.presets && !c.shell).filter_map(|c| l.default_option(&c.id, &t)).map(|o| o.id.clone()).collect();
         assert_eq!(kde, defaults);
         // the Andalus preset sets every group
         let andalus: BTreeSet<String> = l.picks("andalus").unwrap().iter().filter_map(|id| t.iter().find(|x| &x.id == id)?.choice.clone()).collect();

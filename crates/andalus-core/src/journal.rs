@@ -276,6 +276,7 @@ pub fn live_with(kind: &str, key: &str, run: &dyn Fn(&str, &[&str]) -> Option<St
         }
         "default_app" => crate::system::have("xdg-mime").then(|| tweaks::xdg_mime_query(key).filter(|v| !v.is_empty())),
         "user_file" => file_hash(&data::expand(key)),
+        "shell" => Some(crate::shell::written(key)),
         "file" => file_hash(Path::new(key)),
         "service" => run("systemctl", &["show", "--property=UnitFileState,ActiveState", "--", key]).map(|t| set(tweaks::UnitNow::parse(&t).enabled)),
         "user_service" => tweaks::UnitNow::read(key, true).map(|n| set(n.enabled)),

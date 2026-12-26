@@ -35,6 +35,7 @@ pub mod scratch;
 pub mod sensors;
 pub mod settings;
 pub mod shape;
+pub mod shell;
 pub mod state;
 pub mod system;
 pub mod trouble;

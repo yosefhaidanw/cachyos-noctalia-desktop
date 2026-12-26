@@ -176,6 +176,9 @@ pub enum Action {
     Plymouth { theme: String },
     /// remove a user file (`~/…`); it is backed up first and Undo puts it back
     RemoveFile { path: String },
+    /// the Andalus taskbar and its shell ([`crate::shell`]): `set` = bar (the style), position,
+    /// visibility, size, or mode (Noctalia dark or light, and with it the colours of GTK apps)
+    Shell { set: String, value: String },
 }
 
 fn eq_sep() -> String {
@@ -257,6 +260,14 @@ pub struct Tweak {
     /// beyond the ones its keys imply
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notify: Vec<String>,
+    /// what must be on this PC before the option is written ([`part_here`]): "deco:org.kde.klassy",
+    /// "style:Darkly", "icons:Win11", "bin:klassy-settings", … A package that failed to install (an
+    /// AUR build) would otherwise leave the names of themes that are not there
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<String>,
+    /// options of the same group to use instead when a part is missing, the first that can
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback: Vec<String>,
     /// `includes` resolved to tweak ids, nested includes first (filled by [`load`])
     #[serde(skip)]
     pub included: Vec<String>,
@@ -322,6 +333,9 @@ pub fn load() -> Result<Vec<Tweak>> {
         }
         if let Some(d) = t.desktops.iter().find(|d| !["kde", "gtk", "any"].contains(&d.as_str())) {
             return Err(format!("tweak '{}': unknown desktop '{d}' (kde, gtk, any)", t.id));
+        }
+        if let Some(p) = t.parts.iter().find(|p| part_here(p).is_none()) {
+            return Err(format!("tweak '{}': unknown part '{p}'", t.id));
         }
         for a in &t.actions {
             a.validate().map_err(|e| format!("tweak '{}': {e}", t.id))?;
@@ -525,7 +539,41 @@ pub fn own_keyd(dir: &std::path::Path) -> Option<String> {
 
 /// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
 /// holds, the tweak counts as applied whatever its actions say).
-pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth", "no-other-power-tool", "no-other-firewall", "no-remote-access"];
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth", "no-other-power-tool", "no-other-firewall", "no-remote-access", "andalus-taskbar"];
+
+fn no_taskbar() -> Text {
+    t!("cond_no_taskbar", "needs the Andalus taskbar (the Noctalia shell with Andalus Studio), which is not set up here: choose the Andalus desktop first")
+}
+
+/// Is a part an option needs ([`Tweak::parts`]) on this PC? None: not a kind of part.
+pub fn part_here(part: &str) -> Option<bool> {
+    let (kind, name) = part.split_once(':').filter(|(_, n)| !n.is_empty() && !n.contains('/'))?;
+    let home = data::home();
+    let any = |dirs: &[&str], tail: &str| dirs.iter().any(|d| home.join(d).join(tail).exists()) || dirs.iter().any(|d| std::path::Path::new("/usr").join(d.trim_start_matches(".local/")).join(tail).exists());
+    let qt = |tail: String| ["/usr/lib/qt6/plugins", "/usr/lib/plugins"].iter().any(|d| std::path::Path::new(d).join(&tail).exists());
+    Some(match kind {
+        "bin" => crate::system::have(name),
+        "deco" => qt(format!("org.kde.kdecoration3/{name}.so")),
+        "style" => {
+            let n = name.to_lowercase();
+            // (Kvantum's plugin has a name of its own)
+            qt(format!("styles/{n}6.so")) || qt(format!("styles/{n}.so")) || qt(format!("styles/lib{n}.so"))
+        }
+        "icons" => home.join(".icons").join(name).join("index.theme").exists() || any(&[".local/share/icons"], &format!("{name}/index.theme")),
+        "cursor" => home.join(".icons").join(name).join("cursors").exists() || any(&[".local/share/icons"], &format!("{name}/cursors")),
+        "colors" => any(&[".local/share/color-schemes"], &format!("{name}.colors")),
+        "plasma" => any(&[".local/share/plasma/desktoptheme"], &format!("{name}/metadata.json")) || any(&[".local/share/plasma/desktoptheme"], &format!("{name}/metadata.desktop")),
+        "gtk" => home.join(".themes").join(name).exists() || any(&[".local/share/themes"], name),
+        _ => return None,
+    })
+}
+
+impl Tweak {
+    /// The first part of the option that is not on this PC.
+    pub fn missing_part(&self) -> Option<&str> {
+        self.parts.iter().map(String::as_str).find(|p| part_here(p) == Some(false))
+    }
+}
 
 /// A KDE Plasma 6 session (or at least Plasma 6's config tools): `XDG_CURRENT_DESKTOP` names KDE
 /// and kwriteconfig6 is installed. `ANDALUS_FAKE_DESKTOP=gnome|kde` pretends (tests, screenshots).
@@ -669,6 +717,9 @@ pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
                     "needs the Andalus Studio app, which is not installed: get the andalus-studio package from the Andalus releases on GitHub, or build it with makepkg in packaging/arch"
                 ))
             }
+        }
+        "andalus-taskbar" => {
+            if crate::shell::here() { Ok(()) } else { Err(no_taskbar()) }
         }
         "plasma6" => {
             if plasma6() { Ok(()) } else { Err(t!("cond_no_plasma6", "needs KDE Plasma 6")) }
@@ -850,7 +901,7 @@ impl Action {
             Action::File { path, .. } => !path.starts_with("~/"),
             Action::Kconfig { .. } | Action::KconfigUnset { .. } | Action::Gsettings { .. } | Action::Keyfile { .. } | Action::Template { .. } | Action::Font { .. } | Action::Theme { .. } | Action::KeyboardLayout { .. } => false,
             Action::LoginScreen { .. } | Action::Plymouth { .. } => true,
-            Action::RemoveFile { .. } => false,
+            Action::RemoveFile { .. } | Action::Shell { .. } => false,
         }
     }
 
@@ -909,6 +960,9 @@ impl Action {
                     return Err(format!("bad plymouth theme {theme:?}"));
                 }
             }
+            Action::Shell { set, value } if !crate::shell::values(set).is_some_and(|v| v.contains(&value.as_str())) => {
+                return Err(format!("bad taskbar setting {set:?} {value:?}"));
+            }
             Action::RemoveFile { path } if st::user_path(path).is_none() => {
                 return Err(format!("remove_file path must be ~/…: {path}"));
             }
@@ -931,6 +985,8 @@ impl Action {
             Action::Font { role, family, .. } => format!("font|{role}|{}", if family.is_empty() { "size" } else { "family" }),
             Action::Theme { kind, name, .. } => format!("theme|{kind}|{}", if name.is_empty() { "size" } else { "name" }),
             Action::File { path, .. } => format!("file|{path}"),
+            Action::Shell { set, .. } => format!("shell|{set}"),
+            Action::DefaultApp { mime, .. } => format!("default_app|{mime}"),
             _ => return None,
         })
     }
@@ -949,6 +1005,8 @@ impl Action {
             Action::RemoveFile { .. } => String::new(),
             Action::LoginScreen { theme, sync, reset } => crate::login::wanted(theme, *sync, *reset),
             Action::Plymouth { theme } => theme.clone(),
+            Action::Shell { value, .. } => value.clone(),
+            Action::DefaultApp { desktop, .. } => desktop.clone(),
             _ => return None,
         })
     }
@@ -996,6 +1054,8 @@ impl Action {
                 let (f, g, k, _) = st::theme_kind(kind)?;
                 st::kread_opt(f, g, k)
             }
+            Action::Shell { set, .. } => crate::shell::live(set),
+            Action::DefaultApp { mime, .. } => xdg_mime_query(mime).filter(|v| !v.is_empty()),
             _ => None,
         }
     }
@@ -1036,6 +1096,12 @@ impl Action {
                 t!("keyfile", "{}: {}", path, format!("{s}{key} = {value}"))
             }
             Action::Template { path, .. } => t!("template_write", "write {}", path),
+            Action::Shell { set, value } => match set.as_str() {
+                "bar" => t!("shell_bar", "taskbar: {}", value),
+                "mode" if value == "light" => t!("shell_light", "taskbar and GTK colours: light"),
+                "mode" => t!("shell_dark", "taskbar and GTK colours: dark"),
+                _ => t!("shell_set", "taskbar: {} = {}", set, value),
+            },
             Action::RemoveFile { path } => t!("file_remove", "remove {} (a copy is kept for Undo)", path),
             Action::LoginScreen { theme, sync, reset } => match (*reset, *sync) {
                 (true, _) => t!("login_reset", "login screen: back to the system's own settings"),
@@ -1215,6 +1281,12 @@ impl Action {
                     None => Check::Needed(self.text()),
                 }
             }
+            Action::Shell { set, value } => match crate::shell::live(set) {
+                Some(v) if v == *value => Check::Ok,
+                Some(v) => Check::Needed(t!("now", "{} (now: {})", self.text(), v)),
+                None if crate::shell::here() => Check::Needed(self.text()),
+                None => Check::Unavailable(no_taskbar()),
+            },
             Action::RemoveFile { path } => {
                 let Some(p) = crate::settings::user_path(path) else { return Check::Unknown(t!("path_err", "{}: {}", path, "not under ~/")) };
                 if p.exists() { Check::Needed(self.text()) } else { Check::Ok }
@@ -1476,6 +1548,9 @@ impl Tweak {
             None => {}
         }
         let (mut needed, mut unknown, mut unavailable) = (vec![], vec![], vec![]);
+        if let Some(p) = self.missing_part() {
+            needed.push(t!("unmet_missing", "{} is not installed", p.split_once(':').map_or(p, |x| x.1)));
+        }
         for a in &self.actions {
             match a.check(sys) {
                 Check::Ok => {}

@@ -282,6 +282,16 @@ pub fn group_keys(look: &Look, choice: &str, tweaks: &[Tweak]) -> BTreeSet<(Stri
                 Action::Task { script } => {
                     s.insert(("task".into(), script.clone()));
                 }
+                Action::Shell { set, .. } => {
+                    s.insert(("shell".into(), set.clone()));
+                    if set != "mode" {
+                        s.insert(("user_file".into(), andalus_core::shell::CONFIG.into()));
+                        s.insert(("user_file".into(), andalus_core::shell::SETTINGS.into()));
+                    }
+                }
+                Action::DefaultApp { mime, .. } => {
+                    s.insert(("default_app".into(), mime.clone()));
+                }
                 Action::RemoveFile { path } => {
                     s.insert(("user_file".into(), path.clone()));
                 }
