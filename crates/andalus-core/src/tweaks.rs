@@ -1772,7 +1772,10 @@ mod tests {
         assert!(!script_can_undo("source lib/common.sh\nTASK_CAN_UNDO=1\n"));
         assert!(!script_can_undo("# TASK_CAN_UNDO=1 is not set here\nsource lib/common.sh\n"));
         assert!(task_can_undo("window-buttons.sh"));
-        assert!(!task_can_undo("gtk-theme.sh"));
+        for t in ["gtk-theme.sh", "klassy-icons.sh", "klassy-icons-light.sh", "icon-overrides.sh", "icon-overrides-light.sh", "material-you.sh"] {
+            assert!(task_can_undo(t), "{t}: a part of the look that undo leaves behind");
+        }
+        assert!(!task_can_undo("brave-user.sh"));
         assert!(!task_can_undo("../window-buttons.sh"));
     }
 

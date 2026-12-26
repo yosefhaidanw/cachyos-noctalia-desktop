@@ -73,6 +73,7 @@ fn light_dark_stand_ins_and_undo() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data").canonicalize().unwrap();
     let data = s.join("data");
     std::fs::create_dir_all(data.join("appearance")).unwrap();
+    std::os::unix::fs::symlink(repo.join("../dotfiles"), data.join("dotfiles")).unwrap();
     for e in std::fs::read_dir(&repo).unwrap().flatten().filter(|e| e.file_name() != "appearance") {
         std::os::unix::fs::symlink(e.path(), data.join(e.file_name())).unwrap();
     }
@@ -129,7 +130,38 @@ fn light_dark_stand_ins_and_undo() {
     let bad = l.unmet(&["look-style-darkly".into()], &tweaks::load().unwrap(), &Default::default());
     assert_eq!(bad.len(), 1);
 
-    for r in ["t-part", "t-bar", "t-light"] {
+    // a new account: its icons and colours are the distribution's, not in its own files. Undo takes our
+    // lines out again (the global theme keeps counting), and the GTK files go back too
+    put(&home.join("defaults/kdeglobals"), "[Icons]\nTheme=breeze-dark\n\n[General]\nfixed=Hack,10,-1,5,50,0,0,0,0,0\n");
+    std::env::set_var("XDG_CONFIG_DIRS", home.join("defaults"));
+    std::fs::create_dir_all(home.join(".themes/adw-gtk3-dark")).unwrap();
+    put(&home.join(".config/gtk-3.0/gtk.css"), "/* mine */\n");
+    let own = files(&home);
+    let (errors, _) = run("t-new", &["look-icons-breeze", "look-gtk-adw-dark"]);
+    assert_eq!(errors, Vec::<String>::new());
+    assert!(text(".config/kdeglobals").contains("Theme=breeze\n"), "{}", text(".config/kdeglobals"));
+    assert!(text(".config/gtk-3.0/gtk.css").contains("window-controls.css"));
+    undo("t-new");
+    let names = |m: &BTreeMap<String, Vec<u8>>| -> BTreeMap<String, String> { m.iter().filter(|(k, _)| !k.contains("glib-2.0")).map(|(k, v)| (k.clone(), String::from_utf8_lossy(v).into_owned())).collect() };
+    assert_eq!(names(&files(&home)), names(&own), "what came from the system comes from it again");
+    std::fs::remove_file(home.join(".config/gtk-3.0/gtk.css")).unwrap();
+    std::env::remove_var("XDG_CONFIG_DIRS");
+
+    // an app that writes a whole file again while the run goes on: the lost line is set once more
+    let s1 = steps("look-gtk-adwaita");
+    apply::capture_before("t-lost", &s1);
+    s1.iter().for_each(|s| apply::run_user_step("t-lost", s).unwrap());
+    put(&home.join(".config/gtk-3.0/settings.ini"), "[Settings]\ngtk-theme-name=adw-gtk3-dark\n");
+    let said = apply::notify_after(&s1);
+    apply::settle("t-lost");
+    assert!(text(".config/gtk-3.0/settings.ini").contains("gtk-theme-name=Adwaita"), "{}", text(".config/gtk-3.0/settings.ini"));
+    assert!(said.iter().any(|s| s.contains("every part")), "{said:?}");
+
+    // Ghostty is not installed: its options have nothing to do and nothing to complain about
+    let (errors, _) = run("t-none", &["look-ghostty-noctalia"]);
+    assert_eq!(errors, Vec::<String>::new());
+
+    for r in ["t-none", "t-lost", "t-part", "t-bar", "t-light"] {
         undo(r);
     }
     let after = files(&home);

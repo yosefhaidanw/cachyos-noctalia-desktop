@@ -307,6 +307,15 @@ fn set_default_app(desktop: &str, mime: &str) -> Result<()> {
     if st.success() { Ok(()) } else { Err(format!("xdg-mime default {desktop} {mime} failed")) }
 }
 
+fn mimeapps() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| data::home().join(".config")).join("mimeapps.list")
+}
+
+/// The person's own list names an app for this type.
+fn own_default(mime: &str) -> bool {
+    std::fs::read_to_string(mimeapps()).is_ok_and(|t| crate::roles::mimeapps_unset(&t, mime).lines().count() < t.lines().count())
+}
+
 /// The values from before a run, read once before its first user step ([`capture_before`]).
 static PRE_RUN: std::sync::Mutex<Option<(String, PreRun)>> = std::sync::Mutex::new(None);
 
@@ -325,7 +334,9 @@ pub fn capture_before(run: &str, steps: &[UserStep]) {
         match &s.action {
             Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => {
                 let groups = group.list();
-                m.entry(("kconfig".to_string(), format!("{file}|{}|{key}", groups.join("/")))).or_insert_with(|| crate::settings::kread_groups(file, &groups, key));
+                let jkey = format!("{file}|{}|{key}", groups.join("/"));
+                m.entry((INHERITED.to_string(), jkey.clone())).or_insert_with(|| st::kinherited(file, &groups, key).then(String::new));
+                m.entry(("kconfig".to_string(), jkey)).or_insert_with(|| crate::settings::kread_groups(file, &groups, key));
             }
             Action::Gsettings { schema, key, .. } => {
                 m.entry(("gsettings".to_string(), format!("{schema}|{key}"))).or_insert_with(|| st::gsettings_get(schema, key));
@@ -337,6 +348,7 @@ pub fn capture_before(run: &str, steps: &[UserStep]) {
             }
             Action::Theme { kind, .. } => {
                 if let Some((f, g, k, _)) = st::theme_kind(kind) {
+                    m.entry((INHERITED.to_string(), kind.clone())).or_insert_with(|| st::kinherited(f, &[g.to_string()], k).then(String::new));
                     m.entry(("theme".to_string(), kind.clone())).or_insert_with(|| theme_before(kind, st::kread_opt(f, g, k)));
                 }
             }
@@ -346,6 +358,21 @@ pub fn capture_before(run: &str, steps: &[UserStep]) {
     if let Ok(mut p) = PRE_RUN.lock() {
         *p = Some((run.to_string(), m));
     }
+}
+
+/// In [`PRE_RUN`], beside the values: Some = the value was the system's ([`journal::note_inherited`]).
+const INHERITED: &str = "inherited";
+
+fn inherited(run: &str, jkey: &str, file: &str, groups: &[String], key: &str) -> bool {
+    pre_run(run, INHERITED, jkey, crate::settings::kinherited(file, groups, key).then(String::new)).is_some()
+}
+
+/// Journal `e`; `system`: its value from before was the system's, not the person's own.
+fn note(e: Entry, system: bool) -> Result<()> {
+    if system && e.before.is_some() {
+        journal::note_inherited(&e)?;
+    }
+    journal::add(&e)
 }
 
 /// What to journal as "before": the value read by [`capture_before`] for this run, else `live`.
@@ -438,7 +465,8 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
             };
             let jkey = format!("{file}|{}|{key}", groups.join("/"));
             let before = pre_run(run, "kconfig", &jkey, before);
-            journal::add(&Entry::new(run, "kconfig", jkey, before))?;
+            let system = inherited(run, &jkey, file, &groups, key);
+            note(Entry::new(run, "kconfig", jkey, before), system)?;
             let mut w = a.clone();
             w.push(value.clone());
             status_ok("kwriteconfig6", &w)
@@ -473,7 +501,7 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
         }
         Action::DefaultApp { desktop, mime } => {
             let before = crate::tweaks::xdg_mime_query(mime).filter(|v| !v.is_empty());
-            journal::add(&Entry::new(run, "default_app", mime.clone(), before))?;
+            note(Entry::new(run, "default_app", mime.clone(), before), !own_default(mime))?;
             set_default_app(desktop, mime)
         }
         Action::RoleDefault { role, app, desktop, packages, flatpak } => {
@@ -489,7 +517,7 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
                 if before.as_deref() == Some(d.as_str()) {
                     continue;
                 }
-                journal::add(&Entry::new(run, "default_app", m.clone(), before))?;
+                note(Entry::new(run, "default_app", m.clone(), before), !own_default(m))?;
                 if let Err(e) = set_default_app(d, m) {
                     errors.push(e);
                 }
@@ -644,7 +672,8 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
                         continue;
                     }
                     let (f, sz) = st::font_target(now, family, *size, def_family, def_size, k.offset);
-                    journal::add(&Entry::new(run, "kconfig", format!("kdeglobals|{}|{}", k.group, k.key), before))?;
+                    let system = st::kinherited("kdeglobals", &[k.group.to_string()], k.key);
+                    note(Entry::new(run, "kconfig", format!("kdeglobals|{}|{}", k.group, k.key), before), system)?;
                     if let Err(e) = st::kwrite("kdeglobals", k.group, k.key, Some(&st::qt_font_string(&f, sz, k.weight))) {
                         errors.push(e);
                     }
@@ -669,7 +698,8 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
             let (f, g, k, _) = st::theme_kind(kind).ok_or_else(|| format!("unknown theme kind {kind}"))?;
             let old = st::kread_opt(f, g, k);
             let before = pre_run(run, "theme", kind, theme_before(kind, old.clone()));
-            journal::add(&Entry::new(run, "theme", kind.clone(), before))?;
+            let system = inherited(run, kind, f, &[g.to_string()], k);
+            note(Entry::new(run, "theme", kind.clone(), before), system)?;
             let name = if name.is_empty() { old.unwrap_or_else(|| "breeze_cursors".into()) } else { name.clone() };
             st::apply_theme(kind, Some(&name), (*size > 0).then_some(*size))
         }
@@ -766,8 +796,23 @@ pub fn notify_kinds(steps: &[UserStep]) -> std::collections::BTreeSet<String> {
 /// tool or session is not one).
 pub fn notify_after(steps: &[UserStep]) -> Vec<String> {
     let mut said = crate::settings::notify_all(&notify_kinds(steps));
+    once_more(steps);
     said.extend(look_check(steps));
     said
+}
+
+/// KDE keeps GTK's settings.ini itself and writes the whole file again, from what it read earlier,
+/// when the colours, fonts or icons change: a line this run wrote in that moment is gone (seen in the
+/// VM: the GTK 4 theme stayed dark). What a look step set and is not there now is set once more.
+fn once_more(steps: &[UserStep]) {
+    let Some(run) = PRE_RUN.lock().ok().and_then(|p| p.as_ref().map(|(r, _)| r.clone())) else { return };
+    let mut sys = None;
+    for s in steps.iter().filter(|s| s.tweak.starts_with("look-") && matches!(s.action, Action::Keyfile { .. }) && !left_out(&run, s)) {
+        let sys = sys.get_or_insert_with(crate::system::System::default);
+        if matches!(s.action.check(sys), crate::tweaks::Check::Needed(_)) {
+            let _ = user_step(&run, s);
+        }
+    }
 }
 
 /// What [`look_check`] found in this program's last run: the run, how many options it looked at,
@@ -931,8 +976,15 @@ fn thing(e: &Entry) -> String {
     }
 }
 
+/// Another run that was not undone ran this task as well.
+fn in_effect_elsewhere(journal: &[Entry], undos: &std::collections::BTreeSet<String>, undone: &std::collections::BTreeSet<String>, run: &str, task: &str) -> bool {
+    journal.iter().any(|e| e.kind == "task" && e.key == task && e.run != run && !undos.contains(&e.run) && !undone.contains(&e.run))
+}
+
 pub fn plan_undo(run: &str) -> Undo {
-    let entries = run_entries(read_journal(), run);
+    let journal = read_journal();
+    let (undos, undone) = undo_records();
+    let entries = run_entries(journal.clone(), run);
     let mut ops = vec![];
     let mut user = vec![];
     let mut not = vec![];
@@ -986,8 +1038,14 @@ pub fn plan_undo(run: &str) -> Undo {
             }
             // a task that can put its changes back (`TASK_CAN_UNDO=1`, `--undo`) is undone like a
             // user setting; the others keep their backups
-            "task" if crate::tweaks::task_can_undo(&e.key) => user.push(e.clone()),
-            "task" => not.push(t!("undo_task", "desktop task {} is not undone automatically (its own backups are in ~/.local/state)", &e.key)),
+            // Its "before" is the one from before the first run that ran it: while another run in
+            // effect ran it too, that run's look needs it, and the last one undone puts it back.
+            "task" if crate::tweaks::task_can_undo(&e.key) => {
+                if !in_effect_elsewhere(&journal, &undos, &undone, run, &e.key) {
+                    user.push(e.clone());
+                }
+            }
+            "task" => not.push(t!("undo_task", "desktop task {} is not undone automatically (what it replaced is kept in ~/Backups)", &e.key)),
             _ => user.push(e.clone()),
         }
     }
@@ -1000,6 +1058,7 @@ pub fn plan_undo(run: &str) -> Undo {
 
 /// Undo one user-side journal entry.
 pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
+    let inherited = matches!(e.kind.as_str(), "kconfig" | "theme" | "default_app") && journal::was_inherited(run, e);
     match e.kind.as_str() {
         "kconfig" => {
             let f: Vec<&str> = e.key.splitn(3, '|').collect();
@@ -1007,6 +1066,9 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
                 return Err("bad journal entry".into());
             }
             let groups: Vec<String> = f[1].split('/').map(str::to_string).collect();
+            if inherited {
+                return crate::settings::kforget(f[0], &groups, f[2]);
+            }
             let mut a = kargs(f[0], &groups, f[2]);
             match &e.before {
                 Some(v) => a.push(v.clone()),
@@ -1044,12 +1106,11 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
                 None => std::fs::remove_file(&target).or_else(|er| if er.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(er) }).map_err(|er| er.to_string()),
             }
         }
-        "default_app" => match &e.before {
+        "default_app" => match e.before.as_ref().filter(|_| !inherited) {
             Some(d) => set_default_app(d, &e.key),
             // there was none: take ours out of ~/.config/mimeapps.list again
             None => {
-                let cfg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| data::home().join(".config"));
-                let f = cfg.join("mimeapps.list");
+                let f = mimeapps();
                 match std::fs::read_to_string(&f) {
                     Ok(t) => write_atomic(&f, crate::roles::mimeapps_unset(&t, &e.key).as_bytes()),
                     Err(_) => Ok(()),
@@ -1078,14 +1139,23 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
         }
         "theme" => {
             let kind = e.key.as_str();
+            let size = |b: &str| b.split_once('|').and_then(|x| x.1.parse::<u32>().ok()).unwrap_or(24);
             match e.before.as_deref() {
-                Some(b) if kind == "cursor" => {
-                    let (n, sz) = b.split_once('|').unwrap_or((b, "24"));
-                    crate::settings::apply_theme(kind, Some(n), sz.parse().ok())
-                }
-                Some(b) => crate::settings::apply_theme(kind, Some(b), None),
-                None => crate::settings::apply_theme(kind, None, None),
+                Some(b) if kind == "cursor" => crate::settings::apply_theme(kind, Some(b.split_once('|').map_or(b, |x| x.0)), Some(size(b)))?,
+                b => crate::settings::apply_theme(kind, b, None)?,
             }
+            // (the tool told the session; the name itself is the system's to say)
+            if let (true, Some((f, g, k, _)), Some(b)) = (inherited, crate::settings::theme_kind(kind), e.before.as_deref()) {
+                let groups = [g.to_string()];
+                crate::settings::kforget(f, &groups, k)?;
+                if kind == "cursor" {
+                    crate::settings::kforget(f, &groups, "cursorSize")?;
+                    if crate::settings::cursor_size_now() != Some(size(b)) {
+                        crate::settings::kwrite(f, g, "cursorSize", Some(&size(b).to_string()))?;
+                    }
+                }
+            }
+            Ok(())
         }
         "shell" => crate::shell::set(&e.key, e.before.as_deref()),
         "task" => {
@@ -1257,6 +1327,16 @@ value = "Darkly"
         let v = run_entries(j, "1");
         assert_eq!(v.len(), 2);
         assert_eq!(v[0].before.as_deref(), Some("Breeze"), "the value from before the run");
+    }
+
+    #[test]
+    fn a_task_two_runs_share_is_undone_with_the_last_of_them() {
+        let e = |run: &str| Entry { run: run.into(), time: 0, kind: "task".into(), key: "gtk-theme.sh".into(), before: None, active: None };
+        let j = [e("1"), e("2")];
+        let set = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<std::collections::BTreeSet<_>>();
+        assert!(in_effect_elsewhere(&j, &set(&[]), &set(&[]), "2", "gtk-theme.sh"));
+        assert!(!in_effect_elsewhere(&j, &set(&["3"]), &set(&["2"]), "1", "gtk-theme.sh"));
+        assert!(!in_effect_elsewhere(&j, &set(&[]), &set(&[]), "1", "other.sh"));
     }
 
     #[test]

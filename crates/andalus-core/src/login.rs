@@ -246,9 +246,25 @@ pub fn scheme_keys(name: &str) -> Option<Vec<LoginKey>> {
     let text = [data_home.join("color-schemes"), PathBuf::from("/usr/share/color-schemes")]
         .iter()
         .find_map(|d| std::fs::read_to_string(d.join(format!("{name}.colors"))).ok())?;
-    let mut v: Vec<LoginKey> = filter_ini("kdeglobals", &text).into_iter().filter(|k| k.group.starts_with("Colors:") || k.group == "WM").collect();
+    Some(keys_of(&text, name))
+}
+
+/// The wallpaper's colours are made during the first run that asks for them, after its root part:
+/// until then the greeter gets the fixed Andalus colours of the same side, under the same name (the
+/// name is what the check compares; the colours follow the wallpaper, the greeter's never did).
+fn before_the_wallpapers(name: &str) -> Option<Vec<LoginKey>> {
+    let file = match name {
+        "MaterialYouDark" => "AndalusDark.colors",
+        "MaterialYouLight" => "AndalusLight.colors",
+        _ => return None,
+    };
+    Some(keys_of(&std::fs::read_to_string(crate::settings::template_path(file)?).ok()?, name))
+}
+
+fn keys_of(scheme: &str, name: &str) -> Vec<LoginKey> {
+    let mut v: Vec<LoginKey> = filter_ini("kdeglobals", scheme).into_iter().filter(|k| k.group.starts_with("Colors:") || k.group == "WM").collect();
     v.push(LoginKey::new("kdeglobals", "General", "ColorScheme", name));
-    Some(v)
+    v
 }
 
 /// One line per thing the login screen shows, for [`MARKER`] and the check: what Andalus wrote,
@@ -345,15 +361,21 @@ pub fn overrides(actions: &[&crate::tweaks::Action], base: &[LoginKey]) -> (Vec<
                     }
                     "icons" => set(&mut v, LoginKey::new("kdeglobals", "Icons", "Theme", name)),
                     "plasma" => set(&mut v, LoginKey::new("plasmarc", "Theme", "name", name)),
-                    "colors" => match scheme_keys(name) {
-                        Some(ks) => {
+                    "colors" => {
+                        let made = scheme_keys(name);
+                        if made.is_none() {
+                            notes.push(match name.starts_with("MaterialYou") {
+                                true => format!("the colours from the wallpaper ({name}) are made during this run: the login screen gets the Andalus colours"),
+                                false => format!("the colour scheme {name} does not exist yet: choose \"match the desktop\" for the login screen again after this run to copy its colours"),
+                            });
+                        }
+                        if let Some(ks) = made.or_else(|| before_the_wallpapers(name)) {
                             v.retain(|x| !(x.group.starts_with("Colors:") || x.group == "WM"));
                             for k in ks {
                                 set(&mut v, k);
                             }
                         }
-                        None => notes.push(format!("the colour scheme {name} does not exist yet: choose \"match the desktop\" for the login screen again after this run to copy its colours")),
-                    },
+                    }
                     _ => {}
                 }
             }
@@ -566,6 +588,16 @@ mod tests {
         let ini = render_ini(&k, "kdeglobals");
         assert!(ini.contains("\n[Colors:Header][Inactive]\nBackgroundNormal=30,30,30\n") && !ini.contains("brave"), "{ini}");
         assert_eq!(filter_ini("kdeglobals", &ini), k, "the written file reads back the same keys");
+    }
+
+    #[test]
+    fn the_wallpapers_colours_have_a_stand_in_until_they_are_made() {
+        let dark = before_the_wallpapers("MaterialYouDark").expect("AndalusDark.colors");
+        assert_eq!(get(&dark, "kdeglobals", "General", "ColorScheme"), Some("MaterialYouDark"), "the name the check compares");
+        assert!(get(&dark, "kdeglobals", "Colors:Window", "BackgroundNormal").is_some());
+        let light = before_the_wallpapers("MaterialYouLight").expect("AndalusLight.colors");
+        assert_ne!(get(&dark, "kdeglobals", "Colors:Window", "BackgroundNormal"), get(&light, "kdeglobals", "Colors:Window", "BackgroundNormal"));
+        assert!(before_the_wallpapers("Nord").is_none());
     }
 
     #[test]

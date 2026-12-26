@@ -10,7 +10,7 @@ fn every_task_can_look_at_an_empty_home() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data").canonicalize().unwrap();
     let mut bad = vec![];
     for e in std::fs::read_dir(data.join("tasks")).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "sh")) {
-        let home = s.join(&format!("home-{}", e.file_name().to_string_lossy()));
+        let home = s.join(format!("home-{}", e.file_name().to_string_lossy()));
         std::fs::create_dir_all(&home).unwrap();
         let mut c = Command::new("bash");
         for v in ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CONFIG_DIRS", "WAYLAND_DISPLAY", "DISPLAY"] {
