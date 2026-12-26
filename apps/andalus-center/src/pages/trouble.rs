@@ -431,6 +431,8 @@ fn show_found(st: &Rc<Studio>, ui: &Rc<Ui>) {
         b.add_css_class("so-far");
         b.set(Some(done as f64 / all as f64));
         r.append(&b);
+        // (a new basin for every tool that is through: the water goes on moving)
+        b.swell().run(&b, true, true);
         return;
     }
     let button = |text: &str, main: bool| {

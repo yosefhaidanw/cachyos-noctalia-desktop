@@ -94,6 +94,7 @@ fn fixed_mmap_threshold() {
 }
 
 fn main() -> ExitCode {
+    andalus_core::data::settle_folder(false);
     fixed_mmap_threshold();
     let args: Vec<String> = std::env::args().skip(1).collect();
     paths::migrate_legacy();

@@ -457,6 +457,7 @@ impl ApplyView {
             }))
             .build();
         basin.set(Some(0.0));
+        basin.filling(true);
 
         let log = gtk::TextBuffer::new(None);
         let logview = gtk::TextView::builder().buffer(&log).editable(false).monospace(true).wrap_mode(gtk::WrapMode::WordChar).cursor_visible(false).build();
@@ -558,6 +559,7 @@ impl ApplyView {
         self.headline.set_label(msg);
         self.state_icon.set_visible_child_name("warn");
         self.finished.set(true);
+        self.basin.filling(false);
         st.running.set(false);
         if *st.page.borrow() == "apply" {
             self.update_nav(st);
@@ -1180,6 +1182,13 @@ impl ApplyView {
         let failed = failed.max(failures);
         let took = self.started.get().map_or(0, |t| t.elapsed().as_secs());
         self.level(1.0);
+        // the last of it still rises with its bubbles, then the water lies still
+        let b = self.basin.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
+            if let Some(b) = b.upgrade() {
+                b.filling(false);
+            }
+        });
         self.percent.set_label(&crate::i18n::percent(100));
         // the title says it is over
         self.page_title.set_label(&if failed == 0 { tr("p6.finished").to_string() } else { crate::i18n::trn("p6.finished_n", failed, &[]) });

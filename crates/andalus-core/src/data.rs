@@ -57,6 +57,16 @@ pub fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
 }
 
+/// Leave a folder that was deleted under us (an installer's download folder, for example), or any
+/// folder with `always`: what we start inherits it, and a program without a folder may not work
+/// (Ghostty 1.4 then drops all its settings and runs nothing).
+pub fn settle_folder(always: bool) {
+    let gone = std::env::current_dir().map_or(true, |d| !d.exists());
+    if gone || always {
+        let _ = std::env::set_current_dir(home()).or_else(|_| std::env::set_current_dir("/"));
+    }
+}
+
 /// `~/x` → `$HOME/x`. A `~/` path that would leave the home directory (`..`) becomes an
 /// impossible path, so it can never be written.
 pub fn expand(p: &str) -> PathBuf {

@@ -371,6 +371,8 @@ mod imp {
     pub struct Basin {
         /// how full, 0..1; none: not known
         pub full: Cell<Option<f64>>,
+        /// its waves and bubbles while it fills
+        pub swell: crate::swell::Swell,
     }
 
     #[glib::object_subclass]
@@ -393,6 +395,12 @@ mod imp {
             let (w, h) = (self.obj().width() as f32, self.obj().height() as f32);
             let top = (h * (1.0 - full.clamp(0.0, 1.0) as f32)).round().min(h - 3.0);
             sn.push_rounded_clip(&gsk::RoundedRect::from_rect(rect(0.0, 0.0, w, h), 0.3 * 16.0 * theme::u() as f32));
+            if self.swell.there() {
+                // (not rounded to whole pixels: it rises evenly)
+                self.swell.draw(sn, [w, h, (h * (1.0 - full.clamp(0.0, 1.0) as f32)).min(h - 3.0)], full);
+                sn.pop();
+                return;
+            }
             let stops = [gsk::ColorStop::new(0.0, theme::rgba(k.water0)), gsk::ColorStop::new(1.0, theme::rgba(k.water1))];
             sn.append_linear_gradient(&rect(0.0, top, w, h - top), &graphene::Point::new(0.0, top), &graphene::Point::new(0.0, h), &stops);
             sn.append_color(&theme::rgba(k.line), &rect(0.0, top, w, (1.7 * theme::u() as f32).round()));
@@ -802,8 +810,19 @@ impl Basin {
         self.imp().full.get()
     }
 
+    pub(crate) fn swell(&self) -> &crate::swell::Swell {
+        &self.imp().swell
+    }
+
+    /// The work it shows runs: waves and bubbles, until it ends.
+    pub fn filling(&self, on: bool) {
+        self.swell().run(self, on, false);
+    }
+
     pub fn set(&self, full: Option<f64>) {
-        if self.imp().full.replace(full) != full {
+        let was = self.imp().full.replace(full);
+        if was != full {
+            self.swell().rose(full.unwrap_or(0.0) - was.unwrap_or(0.0));
             self.queue_draw();
         }
     }
