@@ -6,6 +6,8 @@
 //! Wake = logind PrepareForSleep(false) on the system bus; lock = org.freedesktop.ScreenSaver
 //! ActiveChanged on the session bus (KDE's screen locker). Lock and wake changes are made when
 //! the screen is unlocked, so the transition is seen; a suspend that also locks changes once.
+use crate::noctalia::Change;
+use crate::screens::{self, Scope};
 use crate::{app, layouts, paths, settings, transition};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -28,30 +30,62 @@ fn wanted(a: &settings::Auto, why: Why) -> bool {
     }
 }
 
+/// A new wallpaper: one for all screens, or one for each while they have pictures of their own.
 pub fn change_wallpaper(application: &gtk::Application) {
     let application = application.clone();
     glib::spawn_future_local(async move {
-        match gio::spawn_blocking(|| app::random_wallpaper(true)).await {
-            Ok(Ok(p)) => transition::play(&application, p, || {}),
+        let picked = gio::spawn_blocking(|| {
+            let l = screens::list();
+            if !screens::load().wall.differs(&l) {
+                return app::random_wallpaper(true).map(|p| Change::one(&p, &Scope::All));
+            }
+            let mut walls: Vec<(screens::Screen, std::path::PathBuf)> = vec![];
+            for s in l {
+                // (another one than its neighbours', where there are enough)
+                let mut p = app::random_wallpaper(true)?;
+                for _ in 0..4 {
+                    if !walls.iter().any(|w| w.1 == p) {
+                        break;
+                    }
+                    p = app::random_wallpaper(true)?;
+                }
+                walls.push((s, p));
+            }
+            Ok(Change { walls, scope: None })
+        });
+        match picked.await {
+            Ok(Ok(c)) => transition::play(&application, c, None, || {}),
             Ok(Err(e)) => eprintln!("andalus-desktop: auto wallpaper: {e}"),
             Err(_) => {}
         }
     });
 }
 
+/// Another layout: for all screens, or for each while they have layouts of their own.
 pub fn change_layout() {
-    if !crate::noctalia::available() {
-        return; // layouts are Noctalia desktop widgets
-    }
-    settings::touch("layout");
-    let Ok(doc) = layouts::load() else { return };
-    let cur = layouts::current();
-    let pool: Vec<_> = doc.layouts.iter().filter(|l| l.id != cur).collect();
-    if pool.is_empty() {
-        return;
-    }
-    let l = pool[glib::random_int_range(0, pool.len() as i32) as usize];
-    layouts::apply_async(l.id.clone());
+    std::thread::spawn(|| {
+        if !crate::noctalia::available() {
+            return; // layouts are Noctalia desktop widgets
+        }
+        settings::touch("layout");
+        let Ok(doc) = layouts::load() else { return };
+        let (l, st, cur) = (screens::list(), screens::load(), layouts::current());
+        let other = |cur: &str| {
+            let pool: Vec<_> = doc.layouts.iter().filter(|l| l.id != cur).collect();
+            (!pool.is_empty()).then(|| pool[glib::random_int_range(0, pool.len() as i32) as usize].id.clone())
+        };
+        if !st.layout.differs(&l) {
+            if let Some(id) = other(&cur) {
+                layouts::apply_async(id, Scope::All);
+            }
+            return;
+        }
+        for s in &l {
+            if let Some(id) = other(&layouts::shown_on(&st, s, &cur)) {
+                layouts::apply_async(id, Scope::One(s.id.clone()));
+            }
+        }
+    });
 }
 
 /// Run the changes wanted for any of `whys` (each kind at most once).

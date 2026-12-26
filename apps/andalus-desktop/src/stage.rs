@@ -9,6 +9,8 @@
 //!   with Enter (the slant straightens as it grows), and the full-screen peek (hold P).
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, prelude::*};
+use crate::pace;
+use crate::slant::{Shape, Stretch};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -137,13 +139,77 @@ fn grain_texture() -> gdk::Texture {
     gdk::MemoryTexture::new(n as i32, n as i32, gdk::MemoryFormat::R8g8b8a8, &glib::Bytes::from_owned(b), n * 4).upcast()
 }
 
-fn rgb_texture(b: Vec<u8>, w: u32, h: u32) -> gdk::Texture {
-    gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8, &glib::Bytes::from_owned(b), (w * 3) as usize)
-        .upcast()
+/// The backdrop for one picture, ready to show: the blurred picture with its dimming, the shades and
+/// the vignette in it. All of that is soft, so it is put together once in the small copy (off the
+/// UI thread) instead of as six full-screen layers in every frame.
+#[derive(Clone)]
+pub struct Shot {
+    tex: gdk::Texture,
+    /// its mean colour (all that is left of it on very slow machines, see pace.rs)
+    mean: gdk::RGBA,
 }
 
-/// A blurred picture and its dimming.
-type Shot = (gdk::Texture, f32);
+const K: (f32, f32, f32) = (0.015, 0.015, 0.025);
+/// (place from top to bottom, darkness)
+const SHADES: [(f32, f32); 5] = [(0.0, SHADE_TOP), (0.16, 0.0), (0.66, 0.0), (0.86, SHADE_BOTTOM * 0.7), (1.0, SHADE_BOTTOM)];
+/// (distance from the middle, darkness)
+const VIGNETTE: [(f32, f32); 3] = [(0.0, 0.0), (0.6, 0.0), (1.0, 0.28)];
+
+fn along(stops: &[(f32, f32)], x: f32) -> f32 {
+    let i = stops.iter().position(|s| x < s.0).unwrap_or(stops.len());
+    if i == 0 || i == stops.len() {
+        return stops[i.saturating_sub(1).min(stops.len() - 1)].1;
+    }
+    let ((a, va), (b, vb)) = (stops[i - 1], stops[i]);
+    va + (vb - va) * (x - a) / (b - a)
+}
+
+/// Pixels of a `Shot` (four bytes each, the fourth unused) from the blurred picture `b`.
+fn compose(b: &[u8], w: u32, h: u32, dim: f32) -> Vec<u8> {
+    let (wi, hi) = (w as usize, h as usize);
+    let mut out = Vec::with_capacity(wi * hi * 4);
+    for y in 0..hi {
+        let v = (y as f32 + 0.5) / h as f32;
+        let shade = along(&SHADES, v);
+        // the picture is a little larger than the screen: its blurred edges never show
+        let sy = ((v + 0.03) / 1.06 * h as f32 - 0.5).clamp(0.0, h as f32 - 1.0);
+        let (y0, fy) = (sy as usize, sy.fract());
+        let y1 = (y0 + 1).min(hi - 1);
+        for x in 0..wi {
+            let u = (x as f32 + 0.5) / w as f32;
+            let sx = ((u + 0.03) / 1.06 * w as f32 - 0.5).clamp(0.0, w as f32 - 1.0);
+            let (x0, fx) = (sx as usize, sx.fract());
+            let x1 = (x0 + 1).min(wi - 1);
+            let far = (((u - 0.5) / 0.75).powi(2) + ((v - 0.5) / 0.85).powi(2)).sqrt();
+            let light = (1.0 - dim) * (1.0 - shade) * (1.0 - along(&VIGNETTE, far));
+            for (c, k) in [K.0, K.1, K.2].into_iter().enumerate() {
+                let at = |x: usize, y: usize| b[(y * wi + x) * 3 + c] as f32;
+                let p = (at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx) * (1.0 - fy) + (at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx) * fy;
+                out.push((p * light + k * 255.0 * (1.0 - light)).round() as u8);
+            }
+            out.push(255);
+        }
+    }
+    out
+}
+
+/// A composed backdrop as it comes from the worker.
+struct Pixels(Vec<u8>, u32, u32);
+
+impl Pixels {
+    fn of((b, w, h, dim): &(Vec<u8>, u32, u32, f32)) -> Pixels {
+        Pixels(compose(b, *w, *h, *dim), *w, *h)
+    }
+
+    fn texture(self) -> Shot {
+        let Pixels(b, w, h) = self;
+        let n = (b.len() / 4).max(1) as f32 * 255.0;
+        let of = |c: usize| b.iter().skip(c).step_by(4).map(|v| *v as u64).sum::<u64>() as f32 / n;
+        let mean = gdk::RGBA::new(of(0), of(1), of(2), 1.0);
+        let tex = gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8x8, &glib::Bytes::from_owned(b), (w * 4) as usize).upcast();
+        Shot { tex, mean }
+    }
+}
 
 // ───────────────────────────── Backdrop
 
@@ -163,6 +229,7 @@ mod bimp {
         /// pictures being decoded by `prefetch`
         pub loading: RefCell<std::collections::HashSet<PathBuf>>,
         pub ticking: Cell<bool>,
+        pub meter: pace::Meter,
         pub grain: RefCell<Option<gdk::Texture>>,
         /// called (from idle) when the stage's width changes: the toolbar fits itself to it
         pub on_width: RefCell<Option<WidthFn>>,
@@ -229,26 +296,30 @@ impl Backdrop {
     /// Decode pictures into the cache without showing them (the neighbours of the focused card,
     /// so moving on shows them at once). At most a few at a time; already cached ones are skipped.
     pub fn prefetch(&self, paths: Vec<PathBuf>) {
-        let imp = self.imp();
-        for p in paths {
-            if imp.cache.borrow().contains_key(&p) || !imp.loading.borrow_mut().insert(p.clone()) {
-                continue;
-            }
-            let this = self.downgrade();
-            glib::spawn_future_local(async move {
+        // one after another: together they took every core just while the next card is wanted
+        let this = self.downgrade();
+        glib::spawn_future_local(async move {
+            for p in paths {
+                {
+                    let Some(this) = this.upgrade() else { return };
+                    let imp = this.imp();
+                    if imp.cache.borrow().contains_key(&p) || !imp.loading.borrow_mut().insert(p.clone()) {
+                        continue;
+                    }
+                }
                 let q = p.clone();
-                let res = gtk::gio::spawn_blocking(move || backdrop_image(&q)).await;
+                let res = gtk::gio::spawn_blocking(move || backdrop_image(&q).as_ref().map(Pixels::of)).await;
                 let Some(this) = this.upgrade() else { return };
                 this.imp().loading.borrow_mut().remove(&p);
-                if let Ok(Some((b, w, h, dim))) = res {
-                    this.remember(p.clone(), (rgb_texture(b, w, h), dim));
+                if let Ok(Some(px)) = res {
+                    this.remember(p.clone(), px.texture());
                     if this.imp().want.borrow().as_ref() == Some(&p) {
                         let s = this.imp().cache.borrow().get(&p).cloned();
                         this.set_shot(s);
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
     fn remember(&self, p: PathBuf, s: Shot) {
@@ -291,10 +362,10 @@ impl Backdrop {
                 if let (Some((b, w, h, dim)), true) = (r.as_ref(), persist) {
                     save_persisted(b, *w, *h, *dim);
                 }
-                r
+                r.as_ref().map(Pixels::of)
             })
             .await;
-            let Ok(Some((b, w, h, dim))) = res else {
+            let Ok(Some(px)) = res else {
                 // unreadable picture: keep what is shown (the last backdrop), never black
                 if let Some(this) = this.upgrade() {
                     if this.imp().cur.borrow().is_none() && persist {
@@ -304,7 +375,7 @@ impl Backdrop {
                 return;
             };
             let Some(this) = this.upgrade() else { return };
-            let s = (rgb_texture(b, w, h), dim);
+            let s = px.texture();
             let imp = this.imp();
             this.remember(p.clone(), s.clone());
             // only if still wanted (fast browsing skips the ones passed by)
@@ -316,14 +387,22 @@ impl Backdrop {
 
     fn set_shot(&self, s: Option<Shot>) {
         let imp = self.imp();
-        if imp.cur.borrow().as_ref().map(|c| &c.0) == s.as_ref().map(|c| &c.0) {
+        if imp.cur.borrow().as_ref().map(|c| &c.tex) == s.as_ref().map(|c| &c.tex) {
             return;
         }
-        let shown = imp.cur.borrow().clone();
+        let shown = imp.cur.replace(s);
+        if pace::level() >= 2 {
+            // no cross-fade (one running ends by itself)
+            imp.prev.replace(None);
+            imp.start.set(1);
+            imp.mix.set(1.0);
+            self.queue_draw();
+            return;
+        }
         imp.prev.replace(shown);
-        imp.cur.replace(s);
         imp.start.set(0);
         imp.mix.set(0.0);
+        imp.meter.reset();
         if imp.ticking.replace(true) {
             return;
         }
@@ -333,6 +412,7 @@ impl Backdrop {
             if imp.start.get() == 0 {
                 imp.start.set(now);
             }
+            imp.meter.frame(clock, "backdrop fading");
             let m = ((now - imp.start.get()) as f64 / FADE_US).min(1.0);
             imp.mix.set(m);
             w.queue_draw();
@@ -357,8 +437,7 @@ impl Backdrop {
     }
 
     fn persisted(&self) -> Option<Shot> {
-        let (b, w, h, dim) = load_persisted()?;
-        Some((rgb_texture(b, w, h), dim))
+        load_persisted().as_ref().map(|p| Pixels::of(p).texture())
     }
 
     /// Call `f` with the stage's width whenever it changes (the screen's width: it fills it).
@@ -381,14 +460,14 @@ impl Backdrop {
         let scale = self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale());
         let imp = self.imp();
         let (prev, cur) = (imp.prev.borrow().clone(), imp.cur.borrow().clone());
-        let grain = imp.grain.borrow_mut().get_or_insert_with(grain_texture).clone();
-        paint(snap, w, h, scale, prev.as_ref(), cur.as_ref(), ease_in_out(imp.mix.get()) as f32, &grain);
+        let grain = (pace::level() < 1).then(|| imp.grain.borrow_mut().get_or_insert_with(grain_texture).clone());
+        paint(snap, w, h, scale, prev.as_ref(), cur.as_ref(), ease_in_out(imp.mix.get()) as f32, grain.as_ref());
     }
 }
 
-/// The backdrop: `prev` fading into `cur` (`e` = 0..1), the dimming, the shades, the grain.
+/// The backdrop: `prev` fading into `cur` (`e` = 0..1) and the grain.
 #[allow(clippy::too_many_arguments)]
-fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, cur: Option<&Shot>, e: f32, grain: &gdk::Texture) {
+fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, cur: Option<&Shot>, e: f32, grain: Option<&gdk::Texture>) {
     if w <= 0.0 || h <= 0.0 {
         return;
     }
@@ -404,43 +483,26 @@ fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, 
         ];
         snap.append_radial_gradient(&full, &graphene::Point::new(w * 0.3, h * 0.15), w * 0.9, h * 1.1, 0.0, 1.0, &calm);
     }
-    // slightly larger than the screen: the blurred edges never show
-    let big = graphene::Rect::new(-w * 0.03, -h * 0.03, w * 1.06, h * 1.06);
+    let flat = pace::level() >= 3;
     // fading to nothing: the old picture dims out instead of popping
     let po = if cur.is_some() { 1.0 } else { 1.0 - e };
-    for (s, o) in [(prev, po), (cur, e)] {
-        let Some((t, _)) = s else { continue };
-        snap.push_opacity(o as f64);
-        snap.append_scaled_texture(t, gsk::ScalingFilter::Linear, &big);
-        snap.pop();
+    // (once the new one is fully there the old one is not drawn)
+    for (t, o) in [(prev.filter(|_| cur.is_none() || e < 1.0), po), (cur, e)] {
+        let Some(t) = t else { continue };
+        if o < 1.0 {
+            snap.push_opacity(o as f64);
+        }
+        if flat {
+            snap.append_color(&t.mean, &full);
+        } else {
+            snap.append_scaled_texture(&t.tex, gsk::ScalingFilter::Linear, &full);
+        }
+        if o < 1.0 {
+            snap.pop();
+        }
     }
-    // the dimming follows the pictures' cross-fade
-    let dim_of = |s: Option<&Shot>| s.map_or(0.0, |s| s.1);
-    let dim = match (prev, cur) {
-        (Some(_), Some(_)) => dim_of(prev) + (dim_of(cur) - dim_of(prev)) * e,
-        (None, Some(_)) => dim_of(cur),
-        (Some(_), None) => dim_of(prev),
-        (None, None) => 0.0,
-    };
-    let k = (0.015, 0.015, 0.025);
-    snap.append_color(&gdk::RGBA::new(k.0, k.1, k.2, dim), &full);
-    let shade = [
-        gsk::ColorStop::new(0.0, gdk::RGBA::new(k.0, k.1, k.2, SHADE_TOP)),
-        gsk::ColorStop::new(0.16, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
-        gsk::ColorStop::new(0.66, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
-        gsk::ColorStop::new(0.86, gdk::RGBA::new(k.0, k.1, k.2, SHADE_BOTTOM * 0.7)),
-        gsk::ColorStop::new(1.0, gdk::RGBA::new(k.0, k.1, k.2, SHADE_BOTTOM)),
-    ];
-    snap.append_linear_gradient(&full, &graphene::Point::new(0.0, 0.0), &graphene::Point::new(0.0, h), &shade);
-    // a light vignette keeps the eye in the middle
-    let vig = [
-        gsk::ColorStop::new(0.0, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
-        gsk::ColorStop::new(0.6, gdk::RGBA::new(k.0, k.1, k.2, 0.0)),
-        gsk::ColorStop::new(1.0, gdk::RGBA::new(k.0, k.1, k.2, 0.28)),
-    ];
-    let centre = graphene::Point::new(w * 0.5, h * 0.5);
-    snap.append_radial_gradient(&full, &centre, w * 0.75, h * 0.85, 0.0, 1.0, &vig);
     // static film grain, one texel per device pixel
+    let Some(grain) = grain else { return };
     let tile = (GRAIN_N as f64 / scale.max(1.0)) as f32;
     let tile_rect = graphene::Rect::new(0.0, 0.0, tile, tile);
     snap.push_repeat(&full, Some(&tile_rect));
@@ -451,10 +513,11 @@ fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, 
 /// Offscreen render of the backdrop for one picture (CLI `render-backdrop`, for checking the look).
 pub fn render_png(img: &Path, out: &Path, w: u32, h: u32) -> Result<(), String> {
     gtk::init().map_err(|e| e.to_string())?;
-    let (b, bw, bh, dim) = backdrop_image(img).ok_or("cannot read the image")?;
-    let shot = (rgb_texture(b, bw, bh), dim);
+    let px = backdrop_image(img).ok_or("cannot read the image")?;
+    let dim = px.3;
+    let shot = Pixels::of(&px).texture();
     let snap = gtk::Snapshot::new();
-    paint(&snap, w as f32, h as f32, 1.0, None, Some(&shot), 1.0, &grain_texture());
+    paint(&snap, w as f32, h as f32, 1.0, None, Some(&shot), 1.0, Some(&grain_texture()));
     let node = snap.to_node().ok_or("empty")?;
     let r = gsk::CairoRenderer::new();
     r.realize_for_display(&gdk::Display::default().ok_or("no display")?).map_err(|e| e.to_string())?;
@@ -489,7 +552,11 @@ mod himp {
         pub reverse: Cell<bool>,
         pub done: RefCell<Option<Box<dyn FnOnce()>>>,
         pub tick: RefCell<Option<gtk::TickCallbackId>>,
+        pub meter: pace::Meter,
         pub linked: RefCell<Option<gtk::Widget>>,
+        /// the growing card's slanted ends and its shadow
+        pub ends: RefCell<Option<crate::slant::Stretch>>,
+        pub art: RefCell<crate::slant::Art>,
     }
 
     #[glib::object_subclass]
@@ -568,6 +635,8 @@ impl Hero {
             id.remove();
         }
         imp.mode.set(mode);
+        imp.ends.replace(None);
+        imp.meter.reset();
         imp.start.set(0);
         imp.dur_us.set(ms * 1000.0);
         imp.reverse.set(reverse);
@@ -579,6 +648,7 @@ impl Hero {
                 imp.start.set(now);
             }
             let raw = ((now - imp.start.get()) as f64 / imp.dur_us.get()).min(1.0);
+            imp.meter.frame(clock, if imp.mode.get() == HeroMode::Peek { "peek" } else { "card growing" });
             imp.t.set(if imp.reverse.get() { 1.0 - raw } else { raw });
             w.sync_linked();
             w.queue_draw();
@@ -628,31 +698,45 @@ impl Hero {
                 let (l, r) = (lerp(cx, 0.0), lerp(cx + cw + ck, w));
                 let (t, b) = (lerp(cyb - ch, 0.0), lerp(cyb, h));
                 let k = ck * (1.0 - e);
-                let pb = gsk::PathBuilder::new();
-                pb.move_to(l as f32, b as f32);
-                pb.line_to((r - k) as f32, b as f32);
-                pb.line_to(r as f32, t as f32);
-                pb.line_to((l + k) as f32, t as f32);
-                pb.close();
-                let path = pb.to_path();
-                // soft shadow under the growing card, gone at full screen
+                let shape = Shape { x: l, yb: b, w: r - k - l, h: b - t, k };
+                // soft shadow under the growing card, gone at full screen (the card's own one,
+                // stretched)
                 if e < 0.98 {
-                    snap.push_opacity(0.55 * (1.0 - e));
-                    snap.push_blur(30.0);
-                    snap.append_fill(&path, gsk::FillRule::Winding, &gdk::RGBA::new(0.0, 0.0, 0.0, 1.0));
-                    snap.pop();
-                    snap.pop();
+                    let card = Shape { x: 0.0, yb: 0.0, w: cw, h: ch, k: ck };
+                    imp.art.borrow_mut().shadow_as(snap, &card, &shape, 1.0 - e);
                 }
-                snap.push_fill(&path, gsk::FillRule::Winding);
                 // the image cover-fits the box as it grows, exactly like the card did
                 let (bw, bh) = (r - l, b - t);
                 let (tw, th) = (tex.width() as f64, tex.height() as f64);
                 let s = (bw / tw).max(bh / th);
                 let (dw, dh) = (tw * s, th * s);
                 let rect = graphene::Rect::new((l + (bw - dw) / 2.0) as f32, (t + (bh - dh) / 2.0) as f32, dw as f32, dh as f32);
-                snap.append_scaled_texture(&tex, gsk::ScalingFilter::Trilinear, &rect);
-                snap.pop();
+                imp.ends.borrow_mut().get_or_insert_with(|| Stretch::new(ch, ck)).fill(snap, &shape, |snap| {
+                    snap.append_scaled_texture(&tex, gsk::ScalingFilter::Trilinear, &rect);
+                });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_composed_backdrop_darkens_like_the_layers_did() {
+        assert_eq!(along(&SHADES, 0.0), SHADE_TOP);
+        assert_eq!(along(&SHADES, 1.0), SHADE_BOTTOM);
+        assert_eq!(along(&SHADES, 0.4), 0.0);
+        assert!((along(&SHADES, 0.08) - SHADE_TOP / 2.0).abs() < 1e-5);
+        assert_eq!(along(&VIGNETTE, 3.0), 0.28);
+        let (w, h) = (64u32, 36u32);
+        let px = compose(&vec![200u8; (w * h * 3) as usize], w, h, 0.25);
+        assert_eq!(px.len(), (w * h * 4) as usize);
+        let at = |x: u32, y: u32| px[((y * w + x) * 4) as usize] as f32;
+        // the middle: only the dimming
+        assert!((at(32, 18) - (200.0 * 0.75 + K.0 * 255.0 * 0.25)).abs() <= 1.0, "{}", at(32, 18));
+        assert!(at(32, 35) < at(32, 0) && at(32, 0) < at(32, 18), "top and bottom are darker");
+        assert!(at(0, 18) < at(32, 18), "so are the sides");
     }
 }

@@ -259,6 +259,8 @@ mod imp {
         pub audio: RefCell<Option<audio::Handle>>,
         pub layouts: RefCell<std::collections::HashMap<String, gtk::pango::Layout>>,
         pub last_draw: Cell<i64>,
+        /// a wallpaper transition covers this screen (see `hold`)
+        pub held: Cell<bool>,
         pub glass: RefCell<crate::glassclock::GlassClock>,
         /// when a frame was last painted, and when the oldest unanswered redraw was asked for:
         /// KWin sends no frames to a surface that windows cover completely (see `covered`)
@@ -288,12 +290,17 @@ mod imp {
                 let v = self.obj().downgrade();
                 glib::idle_add_local_once(move || {
                     if let Some(v) = v.upgrade() {
-                        super::sample_card(&v);
-                        super::poll_players(&v);
+                        super::sample_cards(std::slice::from_ref(&v));
+                        super::poll_players(vec![v]);
                     }
                 });
             }
-            self.obj().draw(snap);
+            let obj = self.obj();
+            let oy = layouts::fit(obj.width() as f64, obj.height() as f64).oy;
+            snap.save();
+            snap.translate(&graphene::Point::new(0.0, oy as f32));
+            obj.draw(snap);
+            snap.restore();
         }
     }
 }
@@ -395,6 +402,13 @@ fn art_path(np: &mpris::NowPlaying) -> Option<PathBuf> {
 }
 
 impl Visual {
+    /// The size the design is drawn at: the screen, or on one turned upright the band across its
+    /// middle where the layout's widgets are too (layouts.rs `fit`).
+    fn canvas(&self) -> (f64, f64) {
+        let (w, h) = (self.width() as f64, self.height() as f64);
+        (w, h - 2.0 * layouts::fit(w, h).oy)
+    }
+
     /// `queue_draw`, remembering when a frame was asked for (see `covered`).
     fn ask_draw(&self) {
         let imp = self.imp();
@@ -407,6 +421,9 @@ impl Visual {
     /// Covered by windows: a frame asked for over 1.5 s ago was never painted. The samples for the
     /// cards and the players are then skipped (nothing of them can be seen) until a frame is painted.
     fn covered(&self) -> bool {
+        if self.still() {
+            return true;
+        }
         let imp = self.imp();
         imp.asked.get() > imp.painted.get() && glib::monotonic_time() - imp.asked.get() > 1_500_000
     }
@@ -478,7 +495,7 @@ impl Visual {
             drop(st);
             // the system card comes back (the music stopped): its GPU load was not read meanwhile
             if !seen && self.system_seen() {
-                sample_card(self);
+                sample_cards(std::slice::from_ref(self));
             }
         }
         if let Some((key, path)) = want_art {
@@ -544,8 +561,13 @@ impl Visual {
         }
     }
 
+    /// Nothing moves now: the picker is open, or a transition covers this screen.
+    fn still(&self) -> bool {
+        self.imp().held.get() || PAUSED.with(|p| p.get())
+    }
+
     fn ensure_ticking(&self) {
-        if self.imp().st.borrow().ticking {
+        if self.imp().st.borrow().ticking || self.still() {
             return;
         }
         {
@@ -554,10 +576,16 @@ impl Visual {
             st.last_frame = 0;
         }
         self.add_tick_callback(|w, clock| {
+            if w.still() {
+                w.imp().st.borrow_mut().ticking = false; // `pause(false)` starts it again
+                return glib::ControlFlow::Break;
+            }
             let now = clock.frame_time();
             // the motion is slow and smoothed: 60 steps and frames a second are plenty (the
             // frame clock runs at the monitor's rate, 180 Hz here)
-            if now - w.imp().last_draw.get() < 15_500 {
+            // (30 while a wallpaper transition plays on another screen)
+            let step = if HELD.with(|h| h.get()) { 31_000 } else { 15_500 };
+            if now - w.imp().last_draw.get() < step {
                 return glib::ControlFlow::Continue;
             }
             let go = w.step(now);
@@ -722,7 +750,7 @@ impl Visual {
     fn draw(&self, snap: &gtk::Snapshot) {
         let mut st = self.imp().st.borrow_mut();
         if let Some(cfg) = st.cfg.as_ref().filter(|c| c.clock) {
-            let (w, h) = (self.width() as f64, self.height() as f64);
+            let (w, h) = self.canvas();
             let frame = crate::glassclock::Frame {
                 w,
                 h,
@@ -739,7 +767,7 @@ impl Visual {
         // ── the side card (card.rs): drawn while idle too
         let card_mode = st.cfg.as_ref().map(|c| crate::card::mode(&c.card, &st.card.choice)).unwrap_or_default();
         if let Some(cfg) = st.cfg.clone().filter(|_| !card_mode.is_empty()) {
-            let (w, h) = (self.width() as f64, self.height() as f64);
+            let (w, h) = self.canvas();
             let (sx, sy) = (w / 2560.0, h / 1440.0);
             let [cx, cy, cw, ch] = cfg.card_box;
             let (color, bands) = (st.color, st.bands.clone());
@@ -761,7 +789,7 @@ impl Visual {
         // ── the second card (card.rs draw2): drawn while idle too
         let kind2 = st.cfg.as_ref().map(|c| crate::card::mode2(&c.card2, &st.card.choice2)).unwrap_or_default();
         if let Some(cfg) = st.cfg.clone().filter(|_| !kind2.is_empty()) {
-            let (w, h) = (self.width() as f64, self.height() as f64);
+            let (w, h) = self.canvas();
             let (sx, sy) = (w / 2560.0, h / 1440.0);
             let [cx, cy, cw, ch] = cfg.card2_box;
             let style = if cfg.card2_style.is_empty() { cfg.card_style.clone() } else { cfg.card2_style.clone() };
@@ -782,7 +810,7 @@ impl Visual {
         if st.level <= 0.001 {
             return;
         }
-        let (w, h) = (self.width() as f64, self.height() as f64);
+        let (w, h) = self.canvas();
         let (sx, sy) = (w / 2560.0, h / 1440.0);
         let Some(cfg) = st.cfg.clone() else { return };
         let lv = st.level;
@@ -968,7 +996,15 @@ impl Visual {
 
 // ───────────────────────────── surface + following the current layout
 
-thread_local!(static WIN: RefCell<Option<(gtk::Window, Visual)>> = const { RefCell::new(None) });
+/// One surface per screen whose layout has a visual, by connector. They share the sound capture,
+/// the players' answers and the system samples.
+type Wins = std::collections::BTreeMap<String, (gtk::Window, Visual)>;
+thread_local!(static WINS: RefCell<Wins> = const { RefCell::new(Wins::new()) });
+// The picker is open: it covers the visual on its own screen, and on the others a visual at 60
+// frames a second would take its time from the picker (they share the drawing thread).
+thread_local!(static PAUSED: Cell<bool> = const { Cell::new(false) });
+// A wallpaper transition is playing somewhere (`hold`).
+thread_local!(static HELD: Cell<bool> = const { Cell::new(false) });
 thread_local!(static POLL: Cell<bool> = const { Cell::new(false) });
 thread_local!(static POLLS: Cell<u32> = const { Cell::new(0) });
 
@@ -976,8 +1012,10 @@ thread_local!(static POLLS: Cell<u32> = const { Cell::new(0) });
 fn refresh_wall(view: &Visual) {
     // (also without the clock: it is the colour source when the player has no local art)
     let v = view.downgrade();
+    let on = WINS.with(|w| w.borrow().iter().find(|(_, (_, x))| x == view).map(|(c, _)| c.clone()));
     glib::spawn_future_local(async move {
-        let Ok(Some(path)) = gio::spawn_blocking(noctalia::current_wallpaper).await else { return };
+        let here = move || on.and_then(|c| noctalia::wallpapers(&crate::screens::list()).remove(&c)).or_else(noctalia::current_wallpaper);
+        let Ok(Some(path)) = gio::spawn_blocking(here).await else { return };
         let Some(view) = v.upgrade() else { return };
         if view.imp().glass.borrow().wall_key == path {
             return;
@@ -993,11 +1031,46 @@ fn refresh_wall(view: &Visual) {
     });
 }
 
-fn show(app: &gtk::Application, cfg: Cfg) {
-    if let Some(v) = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.clone())) {
-        v.imp().st.borrow_mut().cfg = Some(cfg);
-        refresh_wall(&v);
+fn views() -> Vec<Visual> {
+    WINS.with(|w| w.borrow().values().map(|(_, v)| v.clone()).collect())
+}
+
+/// Hold the visuals still (the picker is open) or let them go on.
+pub fn pause(on: bool) {
+    if PAUSED.with(|p| p.replace(on)) == on || on {
+        return;
+    }
+    for v in views() {
+        // (a frame asked for before the pause says nothing about being covered)
+        v.imp().asked.set(0);
         v.ask_draw();
+        v.ensure_ticking(); // stops by itself when nothing moves
+    }
+}
+
+/// A wallpaper transition plays on the screens `on`: their visuals lie under it and stand still,
+/// the ones on other screens go at half the rate. None: it is over.
+pub fn hold(on: Option<&[String]>) {
+    HELD.with(|h| h.set(on.is_some()));
+    let all: Vec<(String, Visual)> = WINS.with(|w| w.borrow().iter().map(|(c, (_, v))| (c.clone(), v.clone())).collect());
+    for (c, v) in all {
+        let held = on.is_some_and(|l| l.contains(&c));
+        if v.imp().held.replace(held) && !held {
+            v.imp().asked.set(0);
+            v.ask_draw();
+            v.ensure_ticking();
+        }
+    }
+}
+
+/// The screens with an animated layout.
+pub fn on_screens() -> Vec<String> {
+    WINS.with(|w| w.borrow().keys().cloned().collect())
+}
+
+fn css_once() {
+    thread_local!(static DONE: Cell<bool> = const { Cell::new(false) });
+    if DONE.with(|d| d.replace(true)) {
         return;
     }
     let p = gtk::CssProvider::new();
@@ -1005,6 +1078,21 @@ fn show(app: &gtk::Application, cfg: Cfg) {
     if let Some(d) = gdk::Display::default() {
         gtk::style_context_add_provider_for_display(&d, &p, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
+}
+
+fn show(app: &gtk::Application, on: &str, cfg: Cfg) {
+    if let Some(v) = WINS.with(|w| w.borrow().get(on).map(|(_, v)| v.clone())) {
+        // (nothing to redraw when only the screens or another screen's layout changed)
+        let same = v.imp().st.borrow().cfg.as_ref() == Some(&cfg);
+        refresh_wall(&v);
+        if !same {
+            v.imp().st.borrow_mut().cfg = Some(cfg);
+            v.ask_draw();
+        }
+        return;
+    }
+    let Some(mon) = crate::screens::monitor(on) else { return };
+    css_once();
     let view: Visual = glib::Object::new();
     // the desktop's text is English and left to right, also when Andalus is in Arabic
     view.set_direction(gtk::TextDirection::Ltr);
@@ -1018,6 +1106,7 @@ fn show(app: &gtk::Application, cfg: Cfg) {
     win.set_application(Some(app));
     win.add_css_class("andalus-visual");
     win.init_layer_shell();
+    win.set_monitor(Some(&mon));
     win.set_layer(Layer::Bottom);
     win.set_namespace(Some("andalus-music"));
     for e in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
@@ -1032,8 +1121,21 @@ fn show(app: &gtk::Application, cfg: Cfg) {
             s.set_input_region(&gtk::cairo::Region::create());
         }
     });
+    // its screen was unplugged: the compositor closes the surface
+    {
+        let on = on.to_string();
+        win.connect_destroy(move |x| {
+            let gone = WINS.with(|w| {
+                let mut w = w.borrow_mut();
+                if w.get(&on).is_some_and(|(y, _)| y == x) { w.remove(&on) } else { None }
+            });
+            if let Some((_, v)) = gone {
+                v.imp().audio.replace(None);
+            }
+        });
+    }
     win.present();
-    WIN.with(|w| *w.borrow_mut() = Some((win, view.clone())));
+    WINS.with(|w| w.borrow_mut().insert(on.to_string(), (win, view.clone())));
     refresh_wall(&view);
     // the clock: a new minute starts its change animation (nothing is redrawn in between); a
     // layout without the clock has no timer (a change of `clock` makes a new window)
@@ -1041,45 +1143,54 @@ fn show(app: &gtk::Application, cfg: Cfg) {
         let v = view.downgrade();
         glib::timeout_add_local_once(Duration::from_millis(1000), move || clock_timer(v));
     }
-    // the side card: a system sample every 2 s (only while the layout has a card)
+    // the first system sample of a new surface; then with the others every 2 s
     {
         let v = view.downgrade();
-        let first = std::cell::Cell::new(true);
-        glib::timeout_add_local(Duration::from_millis(2000), move || {
-            let Some(view) = v.upgrade() else { return glib::ControlFlow::Break };
-            if !view.card_shown() && !first.replace(false) {
-                return glib::ControlFlow::Continue;
+        glib::timeout_add_local_once(Duration::from_millis(2000), move || {
+            if let Some(v) = v.upgrade() {
+                sample_cards(&[v]);
             }
-            if view.covered() {
-                if !view.imp().starved.replace(true) && std::env::var_os("ANDALUS_DEBUG").is_some() {
-                    eprintln!("andalus-desktop: visual covered by windows: samples paused");
-                }
-                return glib::ControlFlow::Continue;
-            }
-            sample_card(&view);
-            glib::ControlFlow::Continue
         });
     }
     // what is playing: checked every 1.2 s; the players are asked (off the UI thread) only after
     // one of them signalled a change, else every 10 s (see `unchanged_players`)
     if !POLL.with(|p| p.replace(true)) {
+        // the side cards: a system sample every 2 s (only while a layout has a card)
+        glib::timeout_add_local(Duration::from_millis(2000), || {
+            if !POLL.with(|p| p.get()) {
+                return glib::ControlFlow::Break;
+            }
+            let mut seen = vec![];
+            for view in views().into_iter().filter(|v| v.card_shown()) {
+                if !view.covered() {
+                    seen.push(view);
+                } else if !view.imp().starved.replace(true) && std::env::var_os("ANDALUS_DEBUG").is_some() {
+                    eprintln!("andalus-desktop: visual covered by windows: samples paused");
+                }
+            }
+            sample_cards(&seen);
+            glib::ControlFlow::Continue
+        });
         let watch = watch_players();
         let watch = RefCell::new(Some(watch));
         glib::timeout_add_local(Duration::from_millis(1200), move || {
-            let Some(view) = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.clone())) else {
+            let views = views();
+            if views.is_empty() {
                 POLL.with(|p| p.set(false));
                 if let Some(w) = watch.borrow_mut().take() {
                     unwatch_players(w);
                 }
                 return glib::ControlFlow::Break;
-            };
-            if view.covered() {
+            }
+            let (hidden, seen): (Vec<Visual>, Vec<Visual>) = views.into_iter().partition(|v| v.covered());
+            for view in hidden {
                 // nothing of it can be seen: no player questions, no audio capture
                 view.imp().starved.set(true);
                 view.imp().audio.replace(None);
-                return glib::ControlFlow::Continue;
             }
-            poll_players(&view);
+            if !seen.is_empty() {
+                poll_players(seen);
+            }
             glib::ControlFlow::Continue
         });
     }
@@ -1158,14 +1269,15 @@ fn unwatch_players(w: Option<(gio::DBusConnection, Vec<gio::SignalSubscriptionId
 }
 
 /// What is playing (asked only after a change, see `unchanged_players`) and, every ~6 s, the
-/// wallpaper behind the glass clock.
-fn poll_players(view: &Visual) {
-    let view = view.clone();
+/// wallpaper behind the glass clock. One answer for all the surfaces.
+fn poll_players(views: Vec<Visual>) {
     // the wallpaper behind the glass clock: re-read every ~6 s
     if POLLS.with(|c| { let n = c.get() + 1; c.set(n); n % 5 == 0 }) {
-        refresh_wall(&view);
-        // the theme follows the wallpaper: the card's colours too
-        view.imp().st.borrow_mut().card.theme = None;
+        for view in &views {
+            refresh_wall(view);
+            // the theme follows the wallpaper: the card's colours too
+            view.imp().st.borrow_mut().card.theme = None;
+        }
     }
     glib::spawn_future_local(async move {
         let np = if demo() {
@@ -1179,14 +1291,16 @@ fn poll_players(view: &Visual) {
         };
         // ANDALUS_VISUAL_STILL: never react (overlay captures for the layout cards)
         let np = np.filter(|_| std::env::var_os("ANDALUS_VISUAL_STILL").is_none());
-        match np.as_ref() {
-            Some(np) if np.playing => {
-                view.set_track(np);
-                view.set_active(true);
+        for view in views {
+            match np.as_ref() {
+                Some(np) if np.playing => {
+                    view.set_track(np);
+                    view.set_active(true);
+                }
+                _ => view.set_active(false),
             }
-            _ => view.set_active(false),
+            view.feed_card(np.clone());
         }
-        view.feed_card(np);
     });
 }
 
@@ -1226,69 +1340,100 @@ fn card_choices() -> (String, String) {
     })
 }
 
-/// A system sample (and the second card's) for the cards, off the UI thread.
-fn sample_card(view: &Visual) {
-    let v2 = view.downgrade();
-    let kind2 = view.card2_kind();
-    let gpu = view.system_seen();
+/// A system sample (and the second cards') for the cards, off the UI thread: taken once, however
+/// many screens show it.
+fn sample_cards(views: &[Visual]) {
+    if views.is_empty() {
+        return;
+    }
+    let gpu = views.iter().any(|v| v.system_seen());
+    let to: Vec<(glib::WeakRef<Visual>, String)> = views.iter().map(|v| (v.downgrade(), v.card2_kind())).collect();
+    let mut kinds: Vec<String> = to.iter().map(|t| t.1.clone()).collect();
+    kinds.sort();
+    kinds.dedup();
     glib::spawn_future_local(async move {
-        let Ok((stats, extra)) = gio::spawn_blocking(move || (sample_stats(gpu), sample_extra(&kind2))).await else { return };
-        let Some(view) = v2.upgrade() else { return };
-        {
-            let mut st = view.imp().st.borrow_mut();
-            st.card.stats = stats;
-            match extra {
-                Extra::Sound(o) => st.card.sound = o,
-                Extra::Storage(d, n) => (st.card.disks, st.card.net) = (d, n),
-                Extra::Nothing => {}
+        let sampled = gio::spawn_blocking(move || (sample_stats(gpu), kinds.into_iter().map(|k| (sample_extra(&k), k)).collect::<Vec<_>>())).await;
+        let Ok((stats, extras)) = sampled else { return };
+        for (view, kind) in to {
+            let Some(view) = view.upgrade() else { continue };
+            {
+                let mut st = view.imp().st.borrow_mut();
+                st.card.stats = stats.clone();
+                match extras.iter().find(|(_, k)| *k == kind).map(|e| &e.0) {
+                    Some(Extra::Sound(o)) => st.card.sound = o.clone(),
+                    Some(Extra::Storage(d, n)) => (st.card.disks, st.card.net) = (d.clone(), n.clone()),
+                    _ => {}
+                }
             }
+            view.ask_draw();
         }
-        view.ask_draw();
     });
 }
 
-fn hide() {
-    if let Some((w, v)) = WIN.with(|w| w.borrow_mut().take()) {
+fn hide(on: &str) {
+    let gone = WINS.with(|w| w.borrow_mut().remove(on));
+    if let Some((w, v)) = gone {
         v.imp().audio.replace(None);
         w.destroy();
-        crate::sound::stop();
+        if WINS.with(|w| w.borrow().is_empty()) {
+            crate::sound::stop();
+        }
     }
 }
 
-thread_local!(static SYNCED: RefCell<Option<(String, Option<Cfg>)>> = const { RefCell::new(None) });
+// The main screen's layout when `sync` last ran.
+thread_local!(static SYNCED: RefCell<Option<String>> = const { RefCell::new(None) });
 
-/// Show what the current layout asks for, and only that: switching from Resonance to any other
-/// layout removes its clock, aura and lines (the window goes; a layout with lines of its own gets
-/// a fresh configuration). Idempotent.
-fn sync(app: &gtk::Application) {
+/// Show on each screen what its layout asks for, and only that: switching from Resonance to any
+/// other layout removes its clock, aura and lines (the window goes; a layout with lines of its own
+/// gets a fresh configuration). Idempotent; also run when screens come, go or change.
+pub fn sync(app: &gtk::Application) {
     let id = layouts::current();
-    let want = layouts::load()
-        .ok()
-        .and_then(|d| d.layouts.into_iter().find(|l| l.id == id))
-        .and_then(|l| l.raw.get("visual").and_then(Cfg::from_toml));
+    let doc = layouts::load().ok();
+    let l = crate::screens::list();
+    let st = crate::screens::load();
+    let cfg_of = |id: &str| doc.as_ref().and_then(|d| d.find(id)).and_then(|l| l.raw.get("visual").and_then(Cfg::from_toml));
+    // a screen named in layouts.toml is the only one with a layout, whatever is connected
+    let pinned = doc.as_ref().and_then(|d| d.output.clone()).filter(|o| l.iter().any(|s| s.connector == *o));
+    let want: Vec<(String, Option<Cfg>)> = l
+        .iter()
+        .map(|s| {
+            let here = pinned.as_ref().is_none_or(|o| *o == s.connector) || st.layout.own(s).is_some();
+            (s.connector.clone(), here.then(|| cfg_of(&layouts::shown_on(&st, s, &id))).flatten())
+        })
+        .collect();
     if std::env::var_os("ANDALUS_DEBUG").is_some() {
-        eprintln!("andalus-desktop: visual for layout {id:?}: {:?}", want.as_ref().map(|c| (c.clock, c.aura, c.bars)));
-    }
-    SYNCED.with(|s| *s.borrow_mut() = Some((id, want.clone())));
-    match want {
-        Some(cfg) => {
-            // another visual's leftovers (the glass clock's last frame, the aura) must not stay
-            let replace = WIN.with(|w| w.borrow().as_ref().map(|(_, v)| v.imp().st.borrow().cfg.clone()))
-                .flatten()
-                .is_some_and(|old| old.clock != cfg.clock || old.aura != cfg.aura || old.bars != cfg.bars);
-            if replace {
-                hide();
-            }
-            show(app, cfg)
+        for (c, w) in &want {
+            eprintln!("andalus-desktop: visual on {c} for layout {id:?}: {:?}", w.as_ref().map(|c| (c.clock, c.aura, c.bars)));
         }
-        None => hide(),
+    }
+    SYNCED.with(|s| *s.borrow_mut() = Some(id));
+    let there: Vec<String> = WINS.with(|w| w.borrow().keys().cloned().collect());
+    for c in there.iter().filter(|c| !want.iter().any(|(w, _)| w == *c)) {
+        hide(c);
+    }
+    for (on, cfg) in want {
+        match cfg {
+            Some(cfg) => {
+                // another visual's leftovers (the glass clock's last frame, the aura) must not stay
+                let replace = WINS
+                    .with(|w| w.borrow().get(&on).map(|(_, v)| v.imp().st.borrow().cfg.clone()))
+                    .flatten()
+                    .is_some_and(|old| old.clock != cfg.clock || old.aura != cfg.aura || old.bars != cfg.bars);
+                if replace {
+                    hide(&on);
+                }
+                show(app, &on, cfg)
+            }
+            None => hide(&on),
+        }
     }
 }
 
 /// Is the visual on screen what the current layout asks for? (for tests and the safety check)
 fn in_sync() -> bool {
     let id = layouts::current();
-    SYNCED.with(|s| s.borrow().as_ref().is_some_and(|(sid, _)| *sid == id))
+    SYNCED.with(|s| s.borrow().as_ref() == Some(&id))
 }
 
 /// Follow the current layout (resident instance only).

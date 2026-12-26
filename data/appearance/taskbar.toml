@@ -1,6 +1,6 @@
 # Desktop look: the Andalus taskbar (Noctalia drawn in one of the Andalus Studio styles, data/bars).
 # Only `shell` actions (crates/andalus-core/src/shell.rs): the style goes through
-# `andalus-desktop bar set`, the rest through its settings file, all undoable. Without the taskbar
+# `andalus-desktop bar set`, the rest through `andalus-desktop bar tune`, all undoable. Without the taskbar
 # every option says calmly what is missing.
 
 [[section]]

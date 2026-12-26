@@ -83,10 +83,10 @@ fn light_dark_stand_ins_and_undo() {
             _ => std::os::unix::fs::symlink(e.path(), to).unwrap(),
         }
     }
-    // Noctalia that does not answer, and an Andalus Studio that only writes the style
+    // Noctalia that does not answer, and an Andalus Studio that only writes the style or one setting
     tool(&bin.join("noctalia"), "#!/bin/sh\nexit 1\n");
     tool(&bin.join("kde-material-you-colors"), "#!/bin/sh\nexit 0\n");
-    tool(&bin.join("andalus-desktop"), "#!/bin/sh\n[ \"$1 $2\" = 'bar set' ] || exit 2\nprintf '# >>> andalus-desktop taskbar: %s (test)\\n[theme]\\nmode = \"dark\"\\n[bar]\\norder = [\"x\"]\\n' \"$3\" > \"$HOME/.config/noctalia/config.toml\"\n");
+    tool(&bin.join("andalus-desktop"), "#!/bin/sh\nset -e\ncase \"$1 $2\" in\n'bar set') printf '# >>> andalus-desktop taskbar: %s (test)\\n[theme]\\nmode = \"dark\"\\n[bar]\\norder = [\"x\"]\\n' \"$3\" > \"$HOME/.config/noctalia/config.toml\" ;;\n'bar tune') printf '{\"taskbar\": {\"%s\": \"%s\"}}' \"${3%%=*}\" \"${3#*=}\" > \"$HOME/.config/andalus-desktop/settings.json\"; echo '# tuned' >> \"$HOME/.config/noctalia/config.toml\" ;;\n*) exit 2 ;;\nesac\n");
     put(&home.join(".config/noctalia/config.toml"), "# mine\n[theme]\nmode = \"dark\"   # night\n[bar]\norder = [\"main\"]\n");
     put(&home.join(".config/andalus-desktop/settings.json"), "{\"other\": 1,\n \"taskbar\": {\"position\": \"top\"}}");
     put(&home.join(".local/state/noctalia/settings.toml"), "[wallpaper]\nx = 1\n\n[theme]\nsource = \"wallpaper\"\nmode = \"dark\"\n");
@@ -115,7 +115,7 @@ fn light_dark_stand_ins_and_undo() {
     assert_eq!(errors, Vec::<String>::new());
     assert_eq!(andalus_core::shell::live("bar").as_deref(), Some("islands"));
     assert_eq!(andalus_core::shell::live("position").as_deref(), Some("left"));
-    assert!(text(".config/andalus-desktop/settings.json").contains("\"other\": 1"));
+    assert!(text(".config/noctalia/config.toml").contains("# tuned"));
 
     // Darkly "could not be built": Breeze takes its place, once, and both the step and the check say so
     let (errors, said) = run("t-part", &["look-style-darkly"]);
