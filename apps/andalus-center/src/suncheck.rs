@@ -3,7 +3,8 @@ use crate::shot::capture;
 use crate::studio::{apply_appearance, Studio};
 use adw::prelude::*;
 use gtk::glib;
-use std::cell::RefCell;
+use adw::subclass::prelude::*;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -82,16 +83,17 @@ fn kinds() -> String {
 pub async fn times(st: &Rc<Studio>) {
     let win: gtk::Widget = st.win.clone().upcast();
     let (Some(clock), Some(set)) = (win.frame_clock(), gtk::Settings::default()) else { return };
-    let frames: Rc<RefCell<Vec<Instant>>> = Rc::default();
-    let f = frames.clone();
-    clock.connect_after_paint(move |_| f.borrow_mut().push(Instant::now()));
+    let frames: Rc<RefCell<Vec<(Instant, bool)>>> = Rc::default();
+    let (f, sky) = (frames.clone(), st.sky());
+    clock.connect_after_paint(move |_| f.borrow_mut().push((Instant::now(), sky.as_ref().is_some_and(|s| s.is_visible()))));
     let kind = win.native().and_then(|n| n.renderer()).map(|r| r.type_().name().to_string()).unwrap_or_default();
     set.set_gtk_enable_animations(true);
     eprintln!("sun: {kind}, {}x{}, moves: {}", win.width(), win.height(), crate::sky::moves(&win));
     let say = |what: &str, c0: f64, m0: f64, most: f64, n: u32| {
         let v = frames.borrow();
-        let mut d: Vec<f64> = v.windows(2).map(|w| (w[1] - w[0]).as_secs_f64() * 1000.0).collect();
-        // (pauses between two runs are none of theirs)
+        let mut d: Vec<f64> = v.windows(2).filter(|w| !v.iter().any(|x| x.1) || w[0].1 && w[1].1).map(|w| (w[1].0 - w[0].0).as_secs_f64() * 1000.0).collect();
+        // (with the sun: only what lies in its way. Else pauses between two runs are none of theirs, but
+        // a live reading painted soon after the change still counts here: `sunpages` tells them apart)
         d.retain(|x| *x < 150.0);
         d.sort_by(f64::total_cmp);
         let at = |p: f64| d.get(((d.len() as f64 - 1.0) * p).max(0.0) as usize).copied().unwrap_or(0.0);
@@ -136,4 +138,51 @@ pub async fn times(st: &Rc<Studio>) {
     let c0 = used().0;
     wait(4000).await;
     eprintln!("sun: at rest for 4 s: {} frames, CPU {:.0} ms", frames.borrow().len(), used().0 - c0);
+}
+
+/// `ANDALUS_CENTER_SHOT_CHECK=sunpages`: on every page, how long the change itself holds the window
+/// up, when the new colours are there, and how evenly the sun moves (only frames of its way count:
+/// a live reading painted a second later is not a dropped frame).
+pub async fn pages(st: &Rc<Studio>) {
+    let win: gtk::Widget = st.win.clone().upcast();
+    let (Some(clock), Some(set), Some(sky)) = (win.frame_clock(), gtk::Settings::default(), st.sky()) else { return };
+    // (when a frame began and ended, and how far the sun was)
+    let frames: Rc<RefCell<Vec<(Instant, Instant, Option<f64>)>>> = Rc::default();
+    let began = Rc::new(Cell::new(Instant::now()));
+    let b = began.clone();
+    clock.connect_before_paint(move |_| b.set(Instant::now()));
+    let f = frames.clone();
+    let s = sky.clone();
+    clock.connect_after_paint(move |_| f.borrow_mut().push((began.get(), Instant::now(), s.is_visible().then(|| s.imp().part.get()))));
+    let kind = win.native().and_then(|n| n.renderer()).map(|r| r.type_().name().to_string()).unwrap_or_default();
+    eprintln!("sun: {kind}, {}x{}, moves: {}, animations asked for: {}", win.width(), win.height(), crate::sky::moves(&win), set.is_gtk_enable_animations());
+    let ms = |a: Instant, b: Instant| b.saturating_duration_since(a).as_secs_f64() * 1000.0;
+    for p in ["dashboard", "center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "history", "settings", "status", "sensors", "part-cpu", "part-gpu", "eac"] {
+        st.go(p);
+        wait(2600).await;
+        let mut lines = vec![];
+        for _ in 0..4 {
+            frames.borrow_mut().clear();
+            let (t0, c0) = (Instant::now(), used().0);
+            change();
+            let call = ms(t0, Instant::now());
+            wait(1500).await;
+            let c = used().0 - c0;
+            let v = frames.borrow();
+            let first = v.first().map_or(0.0, |x| ms(t0, x.1));
+            // from the last frame in which the sun stood still to the first without it
+            let from = v.iter().position(|x| x.2.is_some_and(|p| p > 0.0)).unwrap_or(v.len()).saturating_sub(1);
+            let to = v.iter().rposition(|x| x.2.is_some()).map_or(from, |i| (i + 1).min(v.len() - 1));
+            let way: Vec<_> = v.iter().skip(from).take((to + 1).saturating_sub(from)).collect();
+            let mut d: Vec<f64> = way.windows(2).map(|w| ms(w[0].1, w[1].1)).collect();
+            let last = d.last().copied().unwrap_or(0.0);
+            let at = d.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |x| x.0 + 1);
+            d.sort_by(f64::total_cmp);
+            let work = way.iter().skip(1).map(|x| ms(x.0, x.1)).fold(0.0, f64::max);
+            lines.push(format!("call {call:.0} there {first:.0} | way {} frames, middle {:.1}, longest {:.1} (the {at}.), last {last:.1}, most work {work:.1} | cpu {c:.0}", way.len(), d.get(d.len() / 2).copied().unwrap_or(0.0), d.last().copied().unwrap_or(0.0)));
+        }
+        for l in lines {
+            eprintln!("sun: {p}: {l}");
+        }
+    }
 }

@@ -602,8 +602,8 @@ impl Studio {
         // its narrowest: three buttons and the same air on both sides)
         const SIDE: i32 = 28;
         const TOP: i32 = 6;
-        // under a finger they are taller (the rail has no room for wider ones), and so is what
-        // stands in lines of text
+        // under a finger they look the same and stand in the same place, but can be hit above and
+        // below too (`.touch` in frame.css; the rail has no room for wider ones)
         let touch = crate::pages::machine::touch();
         let (tall, top) = if touch { (SIDE + 12, 0) } else { (SIDE, TOP) };
         if touch {
@@ -612,8 +612,8 @@ impl Studio {
         if wizard {
             let m = self.menu();
             m.set_valign(gtk::Align::Start);
-            m.set_margin_top(top);
-            m.set_size_request(SIDE, tall);
+            m.set_margin_top(TOP);
+            m.set_size_request(SIDE, SIDE);
             m.set_margin_end(8);
             end.append(&m);
         }

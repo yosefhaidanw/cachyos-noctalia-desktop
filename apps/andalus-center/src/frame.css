@@ -143,6 +143,8 @@ button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0
 .find-key { color: var(--ink-2); font-size: .8rem; font-weight: 500; }
 /* (their size stands in studio.rs: it does not follow the scale) */
 .win-button { min-width: 0; min-height: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--ink); }
+/* (written so that it does not follow the scale either) */
+.touch .win-button { border-style: solid; border-color: transparent; border-width: calc(6 * 1px) 0; background-clip: padding-box; }
 .win-button:hover { background-color: var(--subtle); }
 .win-button.close:hover { background-color: var(--error-color); color: var(--floor); }
 /* (beside the window's buttons: their size, see top_bar) */
@@ -353,9 +355,9 @@ button.tab {
 button.tab:hover { color: var(--ink); border-bottom-color: var(--in2); }
 button.tab:checked { color: var(--ink); font-weight: 600; border-bottom-color: var(--act); }
 .small button.tab { font-size: .9rem; margin: 0 .5rem 0 .2rem; min-height: 1.9rem; }
-.touch button.tab { min-height: 2.6rem; }
-.touch button.flat.more-link { min-height: 2.4rem; }
-.touch .win-button { border-radius: .6rem; }
+/* under a finger: a larger place to hit, the same to look at (what is added is taken back by the
+   margin, and is not painted) */
+.touch button.tab { padding-top: .35rem; margin-top: -.35rem; }
 .tab-n { font-size: .82rem; margin: 0 .4rem 0 .4rem; color: var(--ink-2); }
 /* how many wait in a tab: its room is always there, in the space between two tabs */
 .tab-n.waiting { min-width: .6rem; margin: 0 -.2rem 0 .2rem; }
@@ -562,6 +564,8 @@ basin.so-far { min-height: 7rem; margin: .4rem 0; }
   border-radius: .45rem; padding: .2rem .8rem; background: var(--room);
   box-shadow: inset 0 1rem 1.5rem -.75rem var(--in), inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim);
 }
+/* (on a room's sand a tint of the word's own colour takes from its contrast: a line around it) */
+.ts-card .status, .room .status { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent); }
 .ts-card button.ledge { min-height: 2.2rem; padding: 0 1rem; margin: .3rem 0; }
 
 /* ---------- the anti-cheat guide ---------- */
