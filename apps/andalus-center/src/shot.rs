@@ -241,7 +241,7 @@ fn pieces(w: &gtk::Widget, root: &gtk::Widget, clip: &graphene::Rect, out: &mut 
         // (long lists do; the home page must not)
         eprintln!("scrolls: {:.0} of {:.0}", a.page_size(), a.upper());
     }
-    if w.is::<gtk::Viewport>() || w.is::<gtk::Stack>() {
+    if w.is::<gtk::Viewport>() || w.is::<gtk::Stack>() || w.is::<gtk::ListView>() {
         match clip.intersection(&b) {
             Some(c) => clip = c,
             None => return,

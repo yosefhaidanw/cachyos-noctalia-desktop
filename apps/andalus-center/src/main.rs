@@ -4,7 +4,7 @@
 //!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system look desktop review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
-//!                                          troubleshoot launch sensors perf games settings status
+//!                                          windows troubleshoot launch sensors perf games settings status
 //!                                          part-cpu part-gpu part-ram part-disk part-fans part-battery
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
@@ -38,6 +38,10 @@
 //! <dir>/<tool>.txt (ANDALUS_CENTER_TS_FAKE_SLOW=<ms>: each run takes that long).
 //! ANDALUS_CENTER_TT_FAKE=1 runs the Troubleshoot tests on canned devices and results (no program,
 //! no device, no sound); ANDALUS_CENTER_TT_RUN=<test,…|all> starts those tests when the area opens.
+//! ANDALUS_CENTER_WIN_DISKS=<lsblk's JSON> stands in for this PC's disks on the page "windows"
+//! (ANDALUS_CENTER_WIN_OPEN=<folder>: an opened disk; ANDALUS_CENTER_WIN_PRESS=1 presses its button);
+//! ANDALUS_CENTER_AC_TABLE=<file> for the download of the anti-cheat table (ANDALUS_CENTER_AC_PRESS=1
+//! presses that button); ANDALUS_CENTER_TYPED=<text> is typed into the page's search field.
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 mod apply_view;
@@ -71,6 +75,7 @@ mod studio;
 mod swell;
 mod suncheck;
 mod theme;
+mod udisks;
 mod visual;
 mod widgets;
 
@@ -88,7 +93,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "troubleshoot", "sensors", "perf", "games", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "sensors", "perf", "games", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {

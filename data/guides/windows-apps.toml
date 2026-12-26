@@ -1,0 +1,714 @@
+# "I come from Windows": what one used there and what does the same job here
+# (crates/andalus-core/src/guide.rs reads it, apps/andalus-center/src/pages/windows.rs shows it).
+#
+# schema   the format's number; a newer one than the program knows is refused
+# group    the sections, in order
+# program  id     never changes its meaning
+#          name   as people know it (ar: only where Arabic has a word of its own for it)
+#          find   further words it is searched by, both languages
+#          fit    same   the very same program is made for Linux
+#                 close  another program does the job
+#                 web    it is used in the browser, in a window of its own
+#                 none   nothing here does it
+#          apps   ids of data/catalog, the best one first (empty only for "none")
+#          open   instead of an app: a page of this app ("eac")
+#          say    what is different, honestly, in one or two sentences
+schema = 1
+
+[[group]]
+id = "office"
+name = { en = "Office and mail", ar = "المكتب والبريد" }
+[[group]]
+id = "talk"
+name = { en = "Talking and calls", ar = "المحادثات والمكالمات" }
+[[group]]
+id = "web"
+name = { en = "Internet and files", ar = "الإنترنت والملفات" }
+[[group]]
+id = "media"
+name = { en = "Music, video and recording", ar = "الموسيقى والفيديو والتسجيل" }
+[[group]]
+id = "pictures"
+name = { en = "Pictures and design", ar = "الصور والتصميم" }
+[[group]]
+id = "games"
+name = { en = "Games", ar = "الألعاب" }
+[[group]]
+id = "tools"
+name = { en = "Tools", ar = "الأدوات" }
+
+# ---------------------------------------------------------------- office and mail
+
+[[program]]
+id = "office"
+name = "Microsoft Office"
+find = "word excel powerpoint docx xlsx pptx 365 وورد اكسل إكسل بوربوينت اوفيس أوفيس"
+group = "office"
+fit = "close"
+apps = ["onlyoffice", "libreoffice", "microsoft-365-web"]
+say = { en = "Opens and saves Word, Excel and PowerPoint files. Macros and complicated layouts can look different; for those there is Microsoft 365 in the browser.", ar = "يفتح ملفات Word وExcel وPowerPoint ويحفظها. قد تختلف وحدات الماكرو والتنسيقات المعقّدة، ولها يبقى Microsoft 365 في المتصفح." }
+
+[[program]]
+id = "outlook"
+name = "Outlook"
+find = "mail email calendar بريد ايميل إيميل تقويم اوتلوك"
+group = "office"
+fit = "close"
+apps = ["thunderbird", "evolution", "betterbird"]
+say = { en = "Mail, calendar and contacts of almost every provider. Work accounts on Exchange may need your company's permission.", ar = "البريد والتقويم وجهات الاتصال من كل مزوّد تقريبًا. قد تحتاج حسابات العمل على Exchange إلى إذن من شركتك." }
+
+[[program]]
+id = "onenote"
+name = "OneNote"
+find = "notes notebook ملاحظات دفتر ون نوت"
+group = "office"
+fit = "close"
+apps = ["joplin", "obsidian", "microsoft-365-web"]
+say = { en = "Your OneNote notebooks stay in Microsoft 365 in the browser; new notes are easier in Joplin.", ar = "تبقى دفاتر OneNote لديك في Microsoft 365 عبر المتصفح، أما الملاحظات الجديدة فأسهل في Joplin." }
+
+[[program]]
+id = "acrobat-reader"
+name = "Adobe Acrobat Reader"
+find = "pdf read بي دي اف قراءة اكروبات ادوبي ريدر"
+group = "office"
+fit = "close"
+apps = ["okular", "papers"]
+say = { en = "Reads, marks up and fills in PDFs. A few official forms made only for Adobe do not open.", ar = "يقرأ ملفات PDF ويضيف التعليقات ويملأ النماذج. بعض النماذج الرسمية المصنوعة لـ Adobe وحده لا تفتح." }
+
+[[program]]
+id = "acrobat-pro"
+name = "Adobe Acrobat Pro"
+find = "pdf edit merge split تعديل دمج بي دي اف اكروبات"
+group = "office"
+fit = "close"
+apps = ["master-pdf-editor", "pdfarranger"]
+say = { en = "Master PDF Editor changes text in a PDF (some of it is paid); PDF Arranger joins, splits and turns pages for free.", ar = "يعدّل Master PDF Editor نص ملف PDF (وبعض ميزاته مدفوعة)، ويدمج PDF Arranger الصفحات ويقسمها ويدوّرها مجانًا." }
+
+[[program]]
+id = "notepad"
+name = "Notepad"
+ar = "المفكرة"
+find = "text txt editor نص نوت باد محرر"
+group = "office"
+fit = "close"
+apps = ["kate"]
+say = { en = "Simple when you want it simple, with tabs and automatic saving of what is open.", ar = "بسيط حين تريده بسيطًا، وفيه ألسنة ويتذكّر ما كان مفتوحًا." }
+
+# ---------------------------------------------------------------- talking and calls
+
+[[program]]
+id = "whatsapp"
+name = "WhatsApp"
+find = "chat واتساب واتس اب محادثة"
+group = "talk"
+fit = "web"
+apps = ["whatsapp-web"]
+say = { en = "WhatsApp Web in a window of its own: messages, pictures and files. Whether calls work depends on WhatsApp and your browser.", ar = "واتساب ويب في نافذة خاصة به: الرسائل والصور والملفات. أما المكالمات فتتوقف على واتساب ومتصفحك." }
+
+[[program]]
+id = "telegram"
+name = "Telegram"
+find = "chat تيليجرام تلجرام تليغرام محادثة"
+group = "talk"
+fit = "same"
+apps = ["telegram"]
+say = { en = "The same program. Sign in with your phone and everything is there.", ar = "البرنامج نفسه. سجّل الدخول بهاتفك وستجد كل شيء." }
+
+[[program]]
+id = "discord"
+name = "Discord"
+find = "voice chat ديسكورد دسكورد صوت"
+group = "talk"
+fit = "same"
+apps = ["discord", "vesktop"]
+say = { en = "The same program. If sharing your screen with its sound gives trouble, Vesktop does that better.", ar = "البرنامج نفسه. إن واجهت مشكلة في مشاركة الشاشة مع الصوت، فـ Vesktop أفضل في ذلك." }
+
+[[program]]
+id = "teams"
+name = "Microsoft Teams"
+find = "meeting work اجتماع تيمز عمل"
+group = "talk"
+fit = "web"
+apps = ["teams-for-linux"]
+say = { en = "Microsoft no longer makes a Linux program. This one shows Teams from the web in its own window and is not made by Microsoft.", ar = "لم تعد مايكروسوفت تصنع نسخة لـ Linux. هذا يعرض Teams من الويب في نافذة خاصة، وليس من صنع مايكروسوفت." }
+
+[[program]]
+id = "zoom"
+name = "Zoom"
+find = "meeting video اجتماع زوم فيديو"
+group = "talk"
+fit = "same"
+apps = ["zoom"]
+say = { en = "The same program, made by Zoom.", ar = "البرنامج نفسه، من صنع Zoom." }
+
+[[program]]
+id = "slack"
+name = "Slack"
+find = "work chat سلاك عمل"
+group = "talk"
+fit = "same"
+apps = ["slack"]
+say = { en = "The same program.", ar = "البرنامج نفسه." }
+
+[[program]]
+id = "viber"
+name = "Viber"
+find = "chat calls فايبر مكالمات"
+group = "talk"
+fit = "same"
+apps = ["viber"]
+say = { en = "The same program. The Linux version gets new features later.", ar = "البرنامج نفسه، لكن الميزات الجديدة تصل نسخة Linux متأخرة." }
+
+[[program]]
+id = "phone-link"
+name = "Phone Link"
+ar = "ربط الهاتف"
+find = "phone android iphone هاتف جوال موبايل اندرويد ايفون"
+group = "talk"
+fit = "close"
+apps = ["kdeconnect", "localsend"]
+say = { en = "KDE Connect shows an Android phone's notifications here and sends files both ways. An iPhone can do less; LocalSend sends files with either.", ar = "يعرض KDE Connect إشعارات هاتف Android هنا وينقل الملفات في الاتجاهين. ما يتيحه iPhone أقل، وLocalSend ينقل الملفات مع كليهما." }
+
+# ---------------------------------------------------------------- internet and files
+
+[[program]]
+id = "chrome"
+name = "Google Chrome"
+find = "browser متصفح كروم جوجل"
+group = "web"
+fit = "same"
+apps = ["google-chrome", "brave", "chromium"]
+say = { en = "The same browser. Sign in and your bookmarks come along.", ar = "المتصفح نفسه. سجّل الدخول فتنتقل إشاراتك المرجعية معك." }
+
+[[program]]
+id = "edge"
+name = "Microsoft Edge"
+find = "browser متصفح ايدج إيدج"
+group = "web"
+fit = "same"
+apps = ["microsoft-edge", "brave"]
+say = { en = "The same browser, made by Microsoft for Linux too.", ar = "المتصفح نفسه، وتصنعه مايكروسوفت لـ Linux أيضًا." }
+
+[[program]]
+id = "firefox"
+name = "Firefox"
+find = "browser متصفح فايرفوكس"
+group = "web"
+fit = "same"
+apps = ["firefox"]
+say = { en = "The same browser. Sign in and your bookmarks come along.", ar = "المتصفح نفسه. سجّل الدخول فتنتقل إشاراتك المرجعية معك." }
+
+[[program]]
+id = "opera"
+name = "Opera, Opera GX"
+find = "browser gaming متصفح اوبرا أوبرا"
+group = "web"
+fit = "close"
+apps = ["vivaldi", "brave"]
+say = { en = "Vivaldi has the side panel, tab groups and many ways to make it your own.", ar = "في Vivaldi لوحة جانبية ومجموعات ألسنة وطرق كثيرة لتخصيصه." }
+
+[[program]]
+id = "idm"
+name = "Internet Download Manager"
+find = "idm download تنزيل تحميل داونلود مانجر"
+group = "web"
+fit = "close"
+apps = ["free-download-manager", "ab-download-manager", "jdownloader"]
+say = { en = "Downloads in several parts, goes on after a break and connects to the browser.", ar = "ينزّل على أجزاء ويكمل بعد الانقطاع ويرتبط بالمتصفح." }
+
+[[program]]
+id = "utorrent"
+name = "uTorrent, BitTorrent"
+find = "torrent تورنت يوتورنت"
+group = "web"
+fit = "close"
+apps = ["qbittorrent"]
+say = { en = "Looks much the same, without advertisements.", ar = "شكله قريب جدًا، ومن دون إعلانات." }
+
+[[program]]
+id = "onedrive"
+name = "OneDrive"
+find = "cloud سحابة ون درايف مزامنة"
+group = "web"
+fit = "close"
+apps = ["onedrive"]
+say = { en = "Not made by Microsoft: it keeps a folder in step with OneDrive. It has no window and is set up in the terminal.", ar = "ليس من صنع مايكروسوفت: يبقي مجلدًا متزامنًا مع OneDrive. لا نافذة له، ويُضبط من الطرفية." }
+
+[[program]]
+id = "google-drive"
+name = "Google Drive"
+find = "cloud سحابة جوجل درايف مزامنة"
+group = "web"
+fit = "close"
+apps = ["insync", "rclone"]
+say = { en = "Google makes no program for Linux. Insync does the same job and is paid; rclone is free and for the terminal.", ar = "لا تصنع Google برنامجًا لـ Linux. يقوم Insync بالعمل نفسه وهو مدفوع، وrclone مجاني ويعمل من الطرفية." }
+
+[[program]]
+id = "dropbox"
+name = "Dropbox"
+find = "cloud سحابة دروبوكس مزامنة"
+group = "web"
+fit = "same"
+apps = ["dropbox"]
+say = { en = "The same program, made by Dropbox.", ar = "البرنامج نفسه، من صنع Dropbox." }
+
+[[program]]
+id = "winscp"
+name = "WinSCP, FileZilla"
+find = "ftp sftp server خادم سيرفر"
+group = "web"
+fit = "close"
+apps = ["filezilla"]
+say = { en = "FileZilla is the same program here. Dolphin opens such servers like folders too.", ar = "FileZilla هو البرنامج نفسه هنا، ويفتح Dolphin هذه الخوادم أيضًا كأنها مجلدات." }
+
+# ---------------------------------------------------------------- music, video, recording
+
+[[program]]
+id = "vlc"
+name = "VLC"
+find = "video player مشغل فيديو في ال سي"
+group = "media"
+fit = "same"
+apps = ["vlc"]
+say = { en = "The same program.", ar = "البرنامج نفسه." }
+
+[[program]]
+id = "media-player"
+name = "Windows Media Player, PotPlayer, K-Lite"
+find = "video codec player مشغل فيديو كودك"
+group = "media"
+fit = "close"
+apps = ["mpv", "vlc"]
+say = { en = "Haruna and VLC play nearly everything; no codec packs are needed.", ar = "يشغّل Haruna وVLC كل شيء تقريبًا، ولا حاجة إلى حزم ترميز." }
+
+[[program]]
+id = "spotify"
+name = "Spotify"
+find = "music موسيقى سبوتيفاي"
+group = "media"
+fit = "same"
+apps = ["spotify"]
+say = { en = "The same program.", ar = "البرنامج نفسه." }
+
+[[program]]
+id = "itunes"
+name = "iTunes, Apple Music"
+find = "music iphone ايتونز آيتونز موسيقى ايفون"
+group = "media"
+fit = "close"
+apps = ["strawberry", "elisa"]
+say = { en = "Strawberry plays your own music files. Apple Music works on its website; backing up an iPhone needs a Mac, Windows or iCloud.", ar = "يشغّل Strawberry ملفاتك الموسيقية. تعمل Apple Music من موقعها، أما النسخ الاحتياطي لـ iPhone فيحتاج إلى Mac أو ويندوز أو iCloud." }
+
+[[program]]
+id = "foobar2000"
+name = "foobar2000, Winamp, MusicBee"
+find = "music player موسيقى مشغل وينامب"
+group = "media"
+fit = "close"
+apps = ["fooyin", "audacious", "strawberry"]
+say = { en = "fooyin is arranged like foobar2000; Audacious can look like Winamp.", ar = "ترتيب fooyin قريب من foobar2000، ويمكن أن يبدو Audacious مثل Winamp." }
+
+[[program]]
+id = "obs"
+name = "OBS Studio"
+find = "record stream تسجيل بث او بي اس"
+group = "media"
+fit = "same"
+apps = ["obs-studio"]
+say = { en = "The same program. Some Windows plugins have no Linux version.", ar = "البرنامج نفسه. بعض إضافات ويندوز ليس لها نسخة لـ Linux." }
+
+[[program]]
+id = "shadowplay"
+name = "ShadowPlay, Bandicam"
+find = "nvidia record game clip تسجيل العاب شادو بلاي بانديكام"
+group = "media"
+fit = "close"
+apps = ["gpu-screen-recorder", "obs-studio"]
+say = { en = "Records games with little loss of speed and can keep the last minutes, like ShadowPlay.", ar = "يسجّل الألعاب بأثر قليل على السرعة، ويمكنه حفظ الدقائق الأخيرة مثل ShadowPlay." }
+
+[[program]]
+id = "premiere"
+name = "Adobe Premiere Pro"
+find = "video edit cut مونتاج فيديو بريمير ادوبي"
+group = "media"
+fit = "close"
+apps = ["kdenlive", "davinci-resolve", "shotcut"]
+say = { en = "Premiere does not run here and its projects do not open. Kdenlive is free and complete; DaVinci Resolve is the professional one, but its free Linux version does not read many common videos (H.264, AAC).", ar = "لا يعمل Premiere هنا ولا تُفتح مشاريعه. Kdenlive مجاني ومتكامل، وDaVinci Resolve هو الاحترافي، لكن نسخته المجانية على Linux لا تقرأ كثيرًا من مقاطع الفيديو الشائعة (H.264 وAAC)." }
+
+[[program]]
+id = "after-effects"
+name = "Adobe After Effects"
+find = "motion effects animation موشن مؤثرات افتر افكت"
+group = "media"
+fit = "close"
+apps = ["blender", "davinci-resolve"]
+say = { en = "There is no full replacement. Blender and the Fusion part of DaVinci Resolve do much of it, but have to be learned anew.", ar = "لا بديل كاملًا له. يؤدي Blender وقسم Fusion في DaVinci Resolve كثيرًا من عمله، لكن يجب تعلّمهما من جديد." }
+
+[[program]]
+id = "audacity"
+name = "Audacity, Adobe Audition"
+find = "sound edit voice صوت تحرير اوداسيتي"
+group = "media"
+fit = "same"
+apps = ["audacity"]
+say = { en = "Audacity is the same program. Audition's projects do not open in it.", ar = "Audacity هو البرنامج نفسه، ولا تُفتح فيه مشاريع Audition." }
+
+[[program]]
+id = "fl-studio"
+name = "FL Studio"
+find = "music beat production انتاج موسيقى اف ال ستوديو"
+group = "media"
+fit = "close"
+apps = ["lmms", "bitwig-studio", "reaper"]
+say = { en = "LMMS works in a similar way and is free; Bitwig and REAPER are professional and paid. FL Studio projects do not open in them.", ar = "يعمل LMMS بطريقة قريبة وهو مجاني، وBitwig وREAPER احترافيان ومدفوعان. لا تُفتح فيها مشاريع FL Studio." }
+
+# ---------------------------------------------------------------- pictures and design
+
+[[program]]
+id = "photoshop"
+name = "Adobe Photoshop"
+find = "photo edit psd فوتوشوب صور تعديل ادوبي"
+group = "pictures"
+fit = "close"
+apps = ["photopea", "gimp", "krita"]
+say = { en = "Photoshop does not run reliably here. Photopea in the browser looks most like it and opens PSD files; GIMP is stronger but works differently.", ar = "لا يعمل Photoshop هنا بشكل موثوق. Photopea في المتصفح هو الأقرب إليه ويفتح ملفات PSD، أما GIMP فأقوى لكن طريقته مختلفة." }
+
+[[program]]
+id = "illustrator"
+name = "Adobe Illustrator, CorelDRAW"
+find = "vector logo svg شعار رسم اليستريتور كوريل"
+group = "pictures"
+fit = "close"
+apps = ["inkscape"]
+say = { en = "Works with SVG and opens many AI and PDF files; check them, for effects can be lost.", ar = "يعمل بملفات SVG ويفتح كثيرًا من ملفات AI وPDF، فراجعها لأن بعض التأثيرات قد يضيع." }
+
+[[program]]
+id = "lightroom"
+name = "Adobe Lightroom"
+find = "raw photo camera صور كاميرا لايت روم"
+group = "pictures"
+fit = "close"
+apps = ["darktable", "rawtherapee", "digikam"]
+say = { en = "Develops RAW pictures without touching the originals. Your Lightroom edits do not carry over.", ar = "يحمّض صور RAW من دون المساس بالأصل. لا تنتقل إليه تعديلاتك في Lightroom." }
+
+[[program]]
+id = "indesign"
+name = "Adobe InDesign, Publisher"
+find = "layout magazine مجلة تنسيق نشر انديزاين"
+group = "pictures"
+fit = "close"
+apps = ["scribus"]
+say = { en = "For magazines, flyers and books. InDesign files have to be saved as IDML in InDesign first.", ar = "للمجلات والمنشورات والكتب. يجب حفظ ملفات InDesign بصيغة IDML من InDesign أولًا." }
+
+[[program]]
+id = "paint"
+name = "Paint"
+ar = "الرسام"
+find = "draw mspaint رسم بينت"
+group = "pictures"
+fit = "close"
+apps = ["kolourpaint"]
+say = { en = "As simple as the old Paint.", ar = "بسيط مثل الرسام القديم." }
+
+[[program]]
+id = "paint-net"
+name = "Paint.NET"
+find = "draw picture رسم صور بينت نت"
+group = "pictures"
+fit = "close"
+apps = ["pinta"]
+say = { en = "Made after its example, with layers. Its plugins do not work here.", ar = "مصنوع على مثاله وفيه طبقات، ولا تعمل هنا إضافاته." }
+
+[[program]]
+id = "figma"
+name = "Figma"
+find = "design ui تصميم واجهات فيجما"
+group = "pictures"
+fit = "web"
+apps = ["figma-web"]
+say = { en = "The same Figma, from its website in a window of its own.", ar = "Figma نفسه من موقعه في نافذة خاصة به." }
+
+[[program]]
+id = "blender"
+name = "Blender, 3ds Max, Maya"
+find = "3d model بلندر ثلاثي الابعاد مجسمات"
+group = "pictures"
+fit = "same"
+apps = ["blender"]
+say = { en = "Blender is the same program. 3ds Max is only made for Windows.", ar = "Blender هو البرنامج نفسه. أما 3ds Max فلا يُصنع إلا لويندوز." }
+
+[[program]]
+id = "autocad"
+name = "AutoCAD"
+find = "cad dwg dxf drawing رسم هندسي اوتوكاد"
+group = "pictures"
+fit = "close"
+apps = ["librecad", "freecad"]
+say = { en = "Flat drawings as DXF. DWG files open only in part: for work with others who use AutoCAD this is not enough.", ar = "للرسوم المسطّحة بصيغة DXF. لا تُفتح ملفات DWG إلا جزئيًا، فلا يكفي هذا للعمل مع من يستخدم AutoCAD." }
+
+[[program]]
+id = "solidworks"
+name = "SolidWorks, Fusion 360"
+find = "cad 3d parts تصميم قطع سوليد ووركس فيوجن"
+group = "pictures"
+fit = "close"
+apps = ["freecad"]
+say = { en = "FreeCAD designs parts the same way and exchanges them as STEP files. Your own projects do not open with their history.", ar = "يصمّم FreeCAD القطع بالطريقة نفسها ويتبادلها بملفات STEP. لا تُفتح مشاريعك مع سجلّ خطواتها." }
+
+# ---------------------------------------------------------------- games
+
+[[program]]
+id = "steam"
+name = "Steam"
+find = "games العاب ستيم"
+group = "games"
+fit = "same"
+apps = ["steam"]
+say = { en = "The same program. Many Windows games run through Proton, which is part of it.", ar = "البرنامج نفسه. تعمل ألعاب ويندوز كثيرة عبر Proton، وهو جزء منه." }
+
+[[program]]
+id = "epic"
+name = "Epic Games, GOG Galaxy"
+find = "launcher ايبك جيمز العاب مجانية قوج"
+group = "games"
+fit = "close"
+apps = ["heroic", "faugus"]
+say = { en = "Heroic signs in to Epic, GOG and Amazon and installs your games. Online games depend on their anti-cheat.", ar = "يسجّل Heroic الدخول إلى Epic وGOG وAmazon ويثبّت ألعابك. الألعاب الجماعية تتوقف على نظام مكافحة الغش فيها." }
+
+[[program]]
+id = "battle-net"
+name = "Battle.net, EA app, Ubisoft Connect"
+find = "blizzard origin uplay بليزارد باتل نت يوبي سوفت"
+group = "games"
+fit = "close"
+apps = ["lutris", "faugus", "bottles"]
+say = { en = "Lutris installs these Windows launchers. An update of the launcher can break them for a few days.", ar = "يثبّت Lutris هذه المشغّلات الخاصة بويندوز. وقد يعطّلها تحديث منها أيامًا." }
+
+[[program]]
+id = "valorant"
+name = "Valorant, League of Legends"
+find = "riot vanguard anti-cheat فالورانت ليج اوف ليجندز رايوت فانجارد"
+group = "games"
+fit = "none"
+say = { en = "They do not run: their anti-cheat (Vanguard) only accepts Windows. No setting changes that; keep Windows for them.", ar = "لا تعمل: نظام مكافحة الغش فيها (Vanguard) لا يقبل إلا ويندوز. لا إعداد يغيّر ذلك، فأبقِ ويندوز لها." }
+
+[[program]]
+id = "fortnite"
+name = "Fortnite"
+find = "epic eac فورتنايت فورت نايت"
+group = "games"
+fit = "close"
+open = "eac"
+say = { en = "Possible on some PCs, in a separate start-up made for it. The guide looks at what this PC has and says each step.", ar = "ممكنة على بعض الأجهزة، في إقلاع منفصل مخصّص لها. ينظر الدليل إلى ما في جهازك ويشرح كل خطوة." }
+
+[[program]]
+id = "minecraft"
+name = "Minecraft"
+find = "java bedrock ماينكرافت ماين كرافت"
+group = "games"
+fit = "same"
+apps = ["prismlauncher", "minecraft-launcher"]
+say = { en = "The Java edition is the same game. The Bedrock edition from the Microsoft Store is not made for Linux.", ar = "نسخة Java هي اللعبة نفسها. أما نسخة Bedrock من متجر مايكروسوفت فلا تُصنع لـ Linux." }
+
+[[program]]
+id = "roblox"
+name = "Roblox"
+find = "روبلوكس"
+group = "games"
+fit = "close"
+apps = ["sober", "vinegar"]
+say = { en = "Sober runs the Android version of Roblox. It is not made by Roblox and can stop after an update. Vinegar runs Roblox Studio.", ar = "يشغّل Sober نسخة Android من Roblox. ليس من صنع Roblox وقد يتوقف بعد تحديث. ويشغّل Vinegar برنامج Roblox Studio." }
+
+[[program]]
+id = "xbox"
+name = "Xbox, Game Pass"
+find = "microsoft اكس بوكس جيم باس"
+group = "games"
+fit = "web"
+apps = ["greenlight"]
+say = { en = "Games of the Xbox app cannot be installed here. Greenlight plays from the cloud or from your own Xbox.", ar = "لا يمكن تثبيت ألعاب تطبيق Xbox هنا. يتيح Greenlight اللعب من السحابة أو من جهاز Xbox لديك." }
+
+[[program]]
+id = "lossless-scaling"
+name = "Lossless Scaling"
+find = "frame generation fps اطارات لوسلس سكيلنج"
+group = "games"
+fit = "close"
+apps = ["lsfg-vk"]
+say = { en = "Brings its frame generation to Linux. You need the program from Steam for it.", ar = "يجلب توليد الإطارات منه إلى Linux، ويلزمك البرنامج نفسه من Steam." }
+
+[[program]]
+id = "afterburner"
+name = "MSI Afterburner"
+find = "fps overlay gpu temperature افتر بيرنر حرارة اطارات"
+group = "games"
+fit = "close"
+apps = ["mangohud"]
+say = { en = "MangoHud shows frames, load and temperature over the game. It changes nothing on the card.", ar = "يعرض MangoHud الإطارات والحمل والحرارة فوق اللعبة، ولا يغيّر شيئًا في البطاقة." }
+
+# ---------------------------------------------------------------- tools
+
+[[program]]
+id = "winrar"
+name = "WinRAR, 7-Zip"
+find = "zip rar compress ضغط فك وينرار ملفات مضغوطة"
+group = "tools"
+fit = "close"
+apps = ["ark", "peazip"]
+say = { en = "Opens ZIP, RAR and 7z with a double click and makes ZIP and 7z.", ar = "يفتح ملفات ZIP وRAR و7z بنقرتين، ويصنع ZIP و7z." }
+
+[[program]]
+id = "sharex"
+name = "ShareX, Lightshot, Snipping Tool"
+ar = "ShareX وLightshot وأداة القص"
+find = "screenshot capture لقطة شاشة قص تصوير سكرين شوت"
+group = "tools"
+fit = "close"
+apps = ["spectacle", "flameshot", "gradia"]
+say = { en = "Takes the whole screen, a window or a part of it, draws on it and records it.", ar = "يلتقط الشاشة كلها أو نافذة أو جزءًا منها، ويرسم عليها ويسجّلها." }
+
+[[program]]
+id = "notepad-pp"
+name = "Notepad++"
+find = "code text editor كود محرر نوت باد"
+group = "tools"
+fit = "close"
+apps = ["kate", "notepadnext"]
+say = { en = "Kate does the same and more; NotepadNext looks like the original.", ar = "يقوم Kate بالعمل نفسه وأكثر، ويشبه NotepadNext الأصل." }
+
+[[program]]
+id = "vscode"
+name = "Visual Studio Code"
+find = "code programming برمجة كود فيجوال ستوديو"
+group = "tools"
+fit = "same"
+apps = ["vscode", "vscodium"]
+say = { en = "The same program. The large Visual Studio is only made for Windows.", ar = "البرنامج نفسه. أما Visual Studio الكبير فلا يُصنع إلا لويندوز." }
+
+[[program]]
+id = "putty"
+name = "PuTTY"
+find = "ssh terminal server طرفية خادم بوتي"
+group = "tools"
+fit = "close"
+apps = ["konsole", "ghostty"]
+say = { en = "No extra program is needed: write ssh and the address in any terminal.", ar = "لا حاجة إلى برنامج إضافي: اكتب ssh ثم العنوان في أي طرفية." }
+
+[[program]]
+id = "teamviewer"
+name = "TeamViewer, AnyDesk"
+find = "remote help support تحكم عن بعد تيم فيور اني ديسك"
+group = "tools"
+fit = "close"
+apps = ["rustdesk", "anydesk"]
+say = { en = "RustDesk is free and works with Windows and phones. The other side needs the same program.", ar = "RustDesk مجاني ويعمل مع ويندوز والهواتف، ويلزم البرنامج نفسه في الطرف الآخر." }
+
+[[program]]
+id = "remote-desktop"
+name = "Remote Desktop"
+ar = "سطح المكتب البعيد"
+find = "rdp server work اتصال عن بعد عمل"
+group = "tools"
+fit = "close"
+apps = ["remmina", "krdc"]
+say = { en = "Connects to Windows PCs with Remote Desktop (RDP).", ar = "يتصل بأجهزة ويندوز عبر سطح المكتب البعيد (RDP)." }
+
+[[program]]
+id = "vmware"
+name = "VirtualBox, VMware"
+find = "virtual machine جهاز وهمي افتراضي في ام وير"
+group = "tools"
+fit = "close"
+apps = ["virt-manager", "gnome-boxes", "virtualbox"]
+say = { en = "Linux has fast virtual machines built in. VirtualBox is here too, with its old machines.", ar = "في Linux أجهزة وهمية سريعة مدمجة. وVirtualBox موجود أيضًا مع أجهزته القديمة." }
+
+[[program]]
+id = "ccleaner"
+name = "CCleaner"
+find = "clean registry تنظيف سي كلينر ريجستري"
+group = "tools"
+fit = "close"
+apps = ["bleachbit"]
+say = { en = "Seldom needed: there is no registry, and Fixes cleans old packages safely.", ar = "نادرًا ما تحتاج إليه: لا سجلّ نظام هنا، وصفحة «الأعطال» تنظّف الحزم القديمة بأمان." }
+
+[[program]]
+id = "antivirus"
+name = "Antivirus (Defender, Avast, Kaspersky)"
+ar = "مضاد الفيروسات (Defender وAvast وKaspersky)"
+find = "virus security فيروسات حماية انتي فايروس ديفندر"
+group = "tools"
+fit = "close"
+apps = ["clamui"]
+say = { en = "Most people here run none: programs come from the package lists, not from websites. ClamUI scans files you pass on to Windows PCs.", ar = "معظم الناس هنا لا يستخدمونه: البرامج تأتي من مستودعات الحزم لا من مواقع. يفحص ClamUI الملفات التي ترسلها إلى أجهزة ويندوز." }
+
+[[program]]
+id = "cpu-z"
+name = "CPU-Z, HWiNFO"
+find = "hardware temperature sensors حرارة مواصفات عتاد سي بي يو"
+group = "tools"
+fit = "close"
+apps = ["cpu-x", "hardinfo2"]
+say = { en = "CPU-X looks like CPU-Z. Temperatures and fans are on the Performance page of this app.", ar = "يشبه CPU-X برنامج CPU-Z. والحرارة والمراوح في صفحة الأداء من هذا التطبيق." }
+
+[[program]]
+id = "crystaldisk"
+name = "CrystalDiskMark"
+find = "disk speed test سرعة القرص كريستال"
+group = "tools"
+fit = "close"
+apps = ["kdiskmark"]
+say = { en = "The same test with the same kind of window.", ar = "الاختبار نفسه بنافذة قريبة." }
+
+[[program]]
+id = "rufus"
+name = "Rufus"
+find = "usb bootable iso فلاشة اقلاع روفوس"
+group = "tools"
+fit = "close"
+apps = ["ventoy", "impression"]
+say = { en = "Ventoy makes a stick once, then you only copy ISO files onto it. Both erase the stick.", ar = "يجهّز Ventoy الفلاشة مرة واحدة، ثم تنسخ إليها ملفات ISO فقط. كلاهما يمحو ما على الفلاشة." }
+
+[[program]]
+id = "logitech"
+name = "Logitech G HUB, Options+"
+find = "mouse dpi ماوس فأرة لوجيتك"
+group = "tools"
+fit = "close"
+apps = ["piper", "solaar"]
+say = { en = "Piper sets the speed, buttons and lights of gaming mice; Solaar looks after wireless Logitech devices. Not every model is known to them.", ar = "يضبط Piper سرعة ماوس الألعاب وأزراره وإضاءته، ويهتم Solaar بأجهزة Logitech اللاسلكية. لا يعرفان كل الطرازات." }
+
+[[program]]
+id = "razer"
+name = "Razer Synapse"
+find = "mouse keyboard rgb ريزر إضاءة ماوس"
+group = "tools"
+fit = "close"
+apps = ["openrazer"]
+say = { en = "Lights, speed and effects of many Razer devices. Look for yours in its list first.", ar = "الإضاءة والسرعة والتأثيرات لكثير من أجهزة Razer. ابحث عن جهازك في قائمته أولًا." }
+
+[[program]]
+id = "icue"
+name = "Corsair iCUE"
+find = "keyboard fans rgb كورسير إضاءة"
+group = "tools"
+fit = "close"
+apps = ["ckb-next", "openlinkhub"]
+say = { en = "ckb-next is for keyboards and mice, OpenLinkHub for the newer iCUE LINK parts. Not every device is known to them.", ar = "ckb-next للوحات المفاتيح والماوس، وOpenLinkHub لقطع iCUE LINK الأحدث. لا يعرفان كل الأجهزة." }
+
+[[program]]
+id = "keepass"
+name = "KeePass, Bitwarden, 1Password"
+find = "password كلمات المرور كلمة سر"
+group = "tools"
+fit = "same"
+apps = ["keepassxc", "bitwarden", "1password"]
+say = { en = "KeePassXC opens your KeePass file; Bitwarden and 1Password are the same programs.", ar = "يفتح KeePassXC ملف KeePass لديك، وBitwarden و1Password هما البرنامجان نفساهما." }
+
+[[program]]
+id = "everything"
+name = "Everything"
+find = "search files بحث ملفات ايفري ثينج"
+group = "tools"
+fit = "close"
+apps = ["fsearch"]
+say = { en = "Finds files by name as you type.", ar = "يجد الملفات بأسمائها وأنت تكتب." }

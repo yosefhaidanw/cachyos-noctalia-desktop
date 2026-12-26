@@ -244,6 +244,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
         ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
         ("eac", "easy anti-cheat eac مكافحة الغش"),
+        ("windows", "switch programs instead replace bitlocker files بدائل برامج بديل قرص ملفات وندوز"),
         ("profiles", "export import ملف شخصي تصدير استيراد"),
         ("history", "undo changes تراجع التغييرات"),
         ("settings", "preferences إعدادات"),
@@ -260,6 +261,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
     }
     v.extend(crate::pages::keyboard::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("tgrp.input").into(), words: (*words).into(), page: "keyboard".into(), at: Some((*at).into()), sign: Sign::Icon("studio-input-keyboard-symbolic".into()) }));
+    v.push(Hit { title: tr("gl.title").into(), names: pair("gl.title"), kind: String::new(), words: "game run work proton protondb anti-cheat library steam تعمل لعبة مكتبة مكافحة الغش".into(), page: "games".into(), at: Some("library".into()), sign: Sign::Glyph("game") });
     // the parts' own pages (a battery only where there is one)
     for (p, sign, words) in [
         (Part::Cpu, "cpu", "cpu processor load clock mode معالج حمل تردد وضع"),
@@ -561,6 +563,14 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
     entry.connect_stop_search(move |_| {
         if let Some(d) = dc.upgrade() {
             d.close();
+        }
+    });
+    // so does what people know from Windows
+    let (all2, fill2, ctx) = (all.clone(), fill.clone(), st.ctx.borrow().clone());
+    st.spawn(async move {
+        if let (Ok(g), Some(ctx)) = (crate::engine::bg(andalus_core::guide::Guide::load).await, ctx) {
+            all2.borrow_mut().extend(crate::pages::windows::entries(&g, &ctx).into_iter().map(|(id, title, names, words)| Hit { title, names, kind: tr("wn.kind").into(), words, page: "windows".into(), at: Some(id), sign: Sign::Glyph("window") }));
+            fill2();
         }
     });
     // what there is to fix comes from a file: added when it is there

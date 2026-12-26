@@ -1,0 +1,189 @@
+# "Where is …?": where the places of Windows are here. Same reader as windows-apps.toml.
+#
+# open: the first of these that is there on this PC gets the button (none: only the answer)
+#   page:<page>[@<place on it>]   a page of Andalus Center
+#   settings:                     the desktop's settings; settings:<kcm_…> one page of them
+#   app:<desktop id>              a program
+#   folder:home  folder:trash     in the file manager
+schema = 1
+
+[[place]]
+id = "control-panel"
+name = { en = "Control Panel, Settings", ar = "لوحة التحكم والإعدادات" }
+find = "config كونترول بانل"
+say = { en = "System Settings has everything about the PC: screens, sound, network, users.", ar = "في إعدادات النظام كل ما يخص الجهاز: الشاشات والصوت والشبكة والمستخدمون." }
+open = ["settings:"]
+
+[[place]]
+id = "task-manager"
+name = { en = "Task Manager", ar = "مدير المهام" }
+find = "process kill frozen ctrl alt del عملية تجمد برنامج معلق تاسك مانجر"
+say = { en = "Shows what is running and ends a program that hangs.", ar = "يعرض ما يعمل ويُنهي البرنامج العالق." }
+open = ["app:io.missioncenter.MissionCenter", "app:org.kde.plasma-systemmonitor", "page:perf"]
+
+[[place]]
+id = "device-manager"
+name = { en = "Device Manager", ar = "إدارة الأجهزة" }
+find = "hardware عتاد قطع ديفايس مانجر"
+say = { en = "Info Centre lists every device. There is nothing to install there: devices work from the system itself.", ar = "يعرض مركز المعلومات كل جهاز. لا شيء تثبّته هناك، فالأجهزة تعمل من النظام نفسه." }
+open = ["app:org.kde.kinfocenter", "page:perf"]
+
+[[place]]
+id = "drivers"
+name = { en = "Drivers", ar = "التعريفات" }
+find = "nvidia amd driver update درايفر تحديث التعريفات كرت"
+say = { en = "They come with the system and its updates; never download them from a website. If graphics give trouble, look under Fixes.", ar = "تأتي مع النظام وتحديثاته، فلا تنزّلها من مواقع. إن كانت المشكلة في الرسوميات فانظر في صفحة «الأعطال»." }
+open = ["page:troubleshoot@games"]
+
+[[place]]
+id = "windows-update"
+name = { en = "Windows Update", ar = "تحديث ويندوز" }
+find = "updates upgrade تحديثات ابديت"
+say = { en = "Home says when there are updates. One update covers the system and all programs, and it waits until you start it.", ar = "تخبرك الرئيسية حين تتوفر تحديثات. تحديث واحد يشمل النظام وكل البرامج، وينتظر حتى تبدأه." }
+open = ["page:dashboard"]
+
+[[place]]
+id = "uninstall"
+name = { en = "Uninstall a program", ar = "إزالة برنامج" }
+find = "remove programs add حذف ازالة برامج"
+say = { en = "Apps → On this PC. Your own files are kept.", ar = "التطبيقات ← على جهازك. وتبقى ملفاتك كما هي." }
+open = ["page:center-apps@here"]
+
+[[place]]
+id = "exe"
+name = { en = ".exe and .msi files", ar = "ملفات ‎.exe و‎.msi" }
+find = "exe msi setup install wine تثبيت ملف تنفيذي سيت اب"
+say = { en = "They are made for Windows. Look for the program under Apps first; if it is only made for Windows, Bottles can run some of them.", ar = "مصنوعة لويندوز. ابحث عن البرنامج في التطبيقات أولًا، فإن لم يوجد إلا لويندوز فقد يشغّله Bottles." }
+open = ["page:center-apps@bottles"]
+
+[[place]]
+id = "store"
+name = { en = "Microsoft Store", ar = "متجر مايكروسوفت" }
+find = "shop install تثبيت ستور تطبيقات"
+say = { en = "Apps has the programs worth having, with a word on each.", ar = "في صفحة التطبيقات البرامج التي تستحق، مع كلمة عن كل منها." }
+open = ["page:center-apps"]
+
+[[place]]
+id = "drives"
+name = { en = "C:, D: and This PC", ar = "القرص C: و D: وهذا الكمبيوتر" }
+find = "drive letter my computer حرف القرص جهاز الكمبيوتر"
+say = { en = "There are no letters. Your files are in your home folder; other disks and sticks stand at the side of the file manager.", ar = "لا أحرف هنا. ملفاتك في مجلد المنزل، والأقراص والفلاشات الأخرى في جانب مدير الملفات." }
+open = ["folder:home"]
+
+[[place]]
+id = "recycle-bin"
+name = { en = "Recycle Bin", ar = "سلة المحذوفات" }
+find = "trash deleted restore محذوفات استعادة مهملات"
+say = { en = "It is called Trash here. What you delete in the file manager waits there and can be put back.", ar = "اسمها هنا «المهملات». ما تحذفه في مدير الملفات ينتظر فيها ويمكن إرجاعه." }
+open = ["folder:trash"]
+
+[[place]]
+id = "startup"
+name = { en = "Programs that start with Windows", ar = "برامج بدء التشغيل" }
+find = "autostart startup boot اقلاع تلقائي ستارت اب"
+say = { en = "Autostart lists what starts when you log in.", ar = "يعرض التشغيل التلقائي ما يبدأ عند دخولك." }
+open = ["settings:kcm_autostart"]
+
+[[place]]
+id = "snipping-tool"
+name = { en = "Screenshots (Win + Shift + S)", ar = "لقطات الشاشة (Win + Shift + S)" }
+find = "snipping screenshot print screen لقطة قص تصوير سكرين شوت اداة القص"
+say = { en = "The Print key opens Spectacle: the whole screen, a window or a part of it.", ar = "يفتح مفتاح Print برنامج Spectacle: الشاشة كلها أو نافذة أو جزء منها." }
+open = ["app:org.kde.spectacle", "page:center-apps@spectacle"]
+
+[[place]]
+id = "cmd"
+name = { en = "Command Prompt, PowerShell", ar = "موجه الأوامر وPowerShell" }
+find = "cmd terminal console طرفية تيرمنال سي ام دي"
+say = { en = "It is called the terminal. The commands are different; nothing in this app needs you to use it.", ar = "اسمها هنا الطرفية، وأوامرها مختلفة. لا شيء في هذا التطبيق يُلزمك باستخدامها." }
+open = ["app:com.mitchellh.ghostty", "app:org.kde.konsole", "app:kitty", "app:Alacritty"]
+
+[[place]]
+id = "display"
+name = { en = "Display settings", ar = "إعدادات الشاشة" }
+find = "resolution refresh rate hz hdr دقة تردد شاشة سكرين"
+say = { en = "Size, speed (Hz), HDR and the place of each screen.", ar = "الدقة والتردد (Hz) وHDR ومكان كل شاشة." }
+open = ["settings:kcm_kscreen"]
+
+[[place]]
+id = "sound"
+name = { en = "Sound settings", ar = "إعدادات الصوت" }
+find = "speaker microphone volume سماعة ميكروفون صوت"
+say = { en = "Which speakers and microphone are used, and how loud each program is.", ar = "أي سماعات وميكروفون تُستخدم، وارتفاع صوت كل برنامج." }
+open = ["settings:kcm_pulseaudio"]
+
+[[place]]
+id = "network"
+name = { en = "Network and Wi‑Fi", ar = "الشبكة والواي فاي" }
+find = "internet wifi dns ip نت انترنت شبكة"
+say = { en = "Your connections, their passwords and addresses.", ar = "اتصالاتك وكلمات مرورها وعناوينها." }
+open = ["settings:kcm_networkmanagement"]
+
+[[place]]
+id = "printers"
+name = { en = "Printers", ar = "الطابعات" }
+find = "print scanner طباعة طابعة سكانر"
+say = { en = "Most printers on the network are found by themselves.", ar = "تُكتشف معظم طابعات الشبكة وحدها." }
+open = ["settings:kcm_printer_manager", "app:system-config-printer"]
+
+[[place]]
+id = "keyboard"
+name = { en = "Keyboard language (Win + Space)", ar = "لغة لوحة المفاتيح (Win + Space)" }
+find = "layout arabic english alt shift لغة عربي انجليزي كيبورد"
+say = { en = "Add your languages and choose the keys that change between them.", ar = "أضف لغاتك واختر المفاتيح التي تبدّل بينها." }
+open = ["page:keyboard"]
+
+[[place]]
+id = "default-apps"
+name = { en = "Default apps", ar = "التطبيقات الافتراضية" }
+find = "open with browser فتح باستخدام متصفح افتراضي"
+say = { en = "Which browser, mail program and player open things.", ar = "أي متصفح وبرنامج بريد ومشغّل يفتح الأشياء." }
+open = ["settings:kcm_componentchooser"]
+
+[[place]]
+id = "personalise"
+name = { en = "Personalisation, themes", ar = "التخصيص والسمات" }
+find = "wallpaper theme dark background خلفية ثيم داكن شكل"
+say = { en = "Look has the taskbar, colours, icons, fonts and more, each with a picture.", ar = "في صفحة المظهر شريط المهام والألوان والأيقونات والخطوط وغيرها، ولكل منها صورة." }
+open = ["page:center-look"]
+
+[[place]]
+id = "power"
+name = { en = "Power options", ar = "خيارات الطاقة" }
+find = "sleep lid battery plan سكون بطارية غطاء طاقة"
+say = { en = "When the screen turns off and when the PC sleeps.", ar = "متى تنطفئ الشاشة ومتى ينام الجهاز." }
+open = ["settings:kcm_powerdevilprofilesconfig"]
+
+[[place]]
+id = "restore-point"
+name = { en = "System Restore", ar = "استعادة النظام" }
+find = "undo snapshot backup نقطة استعادة تراجع نسخة"
+say = { en = "History takes back what this app changed. On Btrfs a snapshot is made before every change.", ar = "يتراجع السجل عمّا غيّره هذا التطبيق. وعلى Btrfs تُؤخذ لقطة قبل كل تغيير." }
+open = ["page:history"]
+
+[[place]]
+id = "troubleshooter"
+name = { en = "Troubleshooter", ar = "مستكشف الأخطاء ومصلحها" }
+find = "problem repair fix مشكلة اصلاح"
+say = { en = "Fixes looks first and then offers what helps.", ar = "صفحة «الأعطال» تفحص أولًا ثم تعرض ما يفيد." }
+open = ["page:troubleshoot"]
+
+[[place]]
+id = "disk-management"
+name = { en = "Storage, how full is the disk", ar = "التخزين وامتلاء القرص" }
+find = "disk space cleanup management مساحة تنظيف ادارة الاقراص"
+say = { en = "How full the disk is and how it is doing.", ar = "كم امتلأ القرص وكيف حاله." }
+open = ["page:part-disk"]
+
+[[place]]
+id = "firewall"
+name = { en = "Windows Security, firewall", ar = "أمن ويندوز وجدار الحماية" }
+find = "defender virus حماية فيروسات جدار ديفندر"
+say = { en = "The firewall has a page of its own in System Settings. Most people need no virus scanner here.", ar = "لجدار الحماية صفحة خاصة في إعدادات النظام. ومعظم الناس لا يحتاجون هنا إلى فاحص فيروسات." }
+open = ["settings:kcm_firewall", "page:center-apps@firewall"]
+
+[[place]]
+id = "registry"
+name = { en = "Registry Editor", ar = "محرر التسجيل" }
+find = "regedit registry ريجستري ريجيديت"
+say = { en = "There is no registry. Settings are ordinary files, and you do not need to edit them.", ar = "لا يوجد سجلّ كهذا. الإعدادات ملفات عادية، ولا تحتاج إلى تعديلها." }

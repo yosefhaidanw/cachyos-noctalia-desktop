@@ -15,11 +15,13 @@ macro_rules! t {
     };
 }
 
+pub mod anticheat;
 pub mod apply;
 pub mod catalog;
 pub mod data;
 pub mod eac;
 pub mod guard;
+pub mod guide;
 pub mod hardware;
 pub mod job;
 pub mod journal;
@@ -40,9 +42,11 @@ pub mod settings;
 pub mod shape;
 pub mod shell;
 pub mod state;
+pub mod steamlib;
 pub mod system;
 pub mod trouble;
 pub mod ttest;
 pub mod tweaks;
+pub mod windisk;
 
 pub type Result<T> = std::result::Result<T, String>;

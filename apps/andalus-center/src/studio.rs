@@ -960,7 +960,7 @@ impl Studio {
                 let from = self.center_return.borrow();
                 r.select(if is_center(page) { page } else { &from });
             }
-            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "review" | "keyboard"));
+            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "windows" | "review" | "keyboard"));
             // the light falls on the page's court, where it has one, else down the whole page
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
@@ -1182,7 +1182,7 @@ impl Studio {
     /// chosen, except in a small window.)
     fn lay_sill(&self) {
         let here = self.mode.get() == Mode::Center && match self.page.borrow().as_str() {
-            "tweaks" | "center-look" => true,
+            "tweaks" | "center-look" | "windows" => true,
             "keyboard" => self.sill.get(),
             "center-apps" => theme::width() == theme::Width::Small,
             _ => false,
@@ -1535,6 +1535,7 @@ pub fn page_key(p: &str) -> &'static str {
         "history" => "page.history",
         "profiles" => "page.profiles",
         "eac" => "page.eac",
+        "windows" => "page.windows",
         "troubleshoot" => "page.troubleshoot",
         "sensors" => "page.sensors",
         "perf" => "page.perf",

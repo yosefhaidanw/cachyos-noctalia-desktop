@@ -401,6 +401,16 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         }
     }
+    if wizard {
+        if let Some(b) = next(tr("wn.card"), tr("wn.card_d"), Some((tr("wn.card_go"), false))) {
+            let w = Rc::downgrade(st);
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    st.set_mode(Mode::Center, "windows");
+                }
+            });
+        }
+    }
     // the setup as a file for another PC (in the center, Profiles has it)
     let profile = match st.pending.borrow().as_ref() {
         Some(Pending::Profile { profile, .. }) if wizard => Some(profile.clone()),

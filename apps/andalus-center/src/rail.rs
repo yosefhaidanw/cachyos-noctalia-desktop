@@ -36,6 +36,7 @@ pub fn place_of(page: &str) -> &str {
         "eac" => "games",
         // (until the Devices page has it as a tab)
         "keyboard" => "tweaks",
+        "windows" => "center-apps",
         p if p.starts_with("part-") => "perf",
         p => p,
     }

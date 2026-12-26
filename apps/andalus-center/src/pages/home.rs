@@ -154,6 +154,33 @@ fn thing(icon: &'static str, title: &str, sub: &str, button: Option<gtk::Button>
     r
 }
 
+/// For people who come from Windows, until they put it away.
+fn from_windows(st: &Rc<Studio>) -> gtk::Box {
+    let go = gtk::Button::with_label(tr("wn.card_go"));
+    let w = Rc::downgrade(st);
+    go.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            st.go("windows");
+        }
+    });
+    let b = thing("window", tr("wn.card"), tr("wn.card_d"), Some(go));
+    let no = gtk::Button::builder().child(&Glyph::new("win-close", 16)).tooltip_text(tr("wn.card_no")).valign(gtk::Align::Center).build();
+    no.add_css_class("put-away");
+    no.update_property(&[gtk::accessible::Property::Label(tr("wn.card_no"))]);
+    let (w, me) = (Rc::downgrade(st), b.downgrade());
+    no.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            st.settings.borrow_mut().windows_hidden = true;
+            st.settings.borrow().save();
+        }
+        if let Some(b) = me.upgrade() {
+            b.set_visible(false);
+        }
+    });
+    b.append(&no);
+    b
+}
+
 /// A temperature's history on the water's scale: 25 °C is its surface, 95 °C the top.
 pub(super) fn waves(h: &[Point]) -> Wave {
     h.iter().map(|p| (p.ago.as_secs_f64(), p.value.map(|v| ((v - 25.0) / 70.0).clamp(0.0, 1.0)))).collect()
@@ -259,6 +286,10 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
             }
         }
         list.truncate(MOST);
+        // (only where nothing more pressing has the room)
+        if list.len() < MOST && !st.settings.borrow().windows_hidden {
+            list.push(from_windows(&st).upcast());
+        }
         first(&rows, list.clone(), places);
         for x in &list {
             rows.append(x);
