@@ -553,3 +553,50 @@ notes = "لا يوجد تطبيق Gemini لنظام Linux، وهذا هو الم
 [app.epic-games]
 description = "مشغّل Epic نفسه لنظام Linux: المتجر والألعاب المجانية الأسبوعية ومكتبتك."
 notes = "ما زال نسخة أولية، ولا تدعم Epic رسميًا إلا Ubuntu وDebian وFedora. تعمل فيه ألعاب ويندوز عبر Proton، والألعاب الجماعية تتوقف على نظام مكافحة الغش فيها. وإن تعثّر فإن Heroic يفتح المكتبة نفسها."
+
+[app.opera]
+description = "متصفح بشريط جانبي للمحادثات ومانع إعلانات."
+
+[app.notion]
+description = "تطبيق Notion الرسمي: ملاحظات ومستندات ومشاريع، ومع الآخرين أيضًا."
+
+[app.google-drive-web]
+description = "ملفاتك لدى Google مع المستندات والجداول والعروض."
+notes = "لتكون الملفات في مجلد على جهازك استخدم Insync أو Rclone."
+
+[app.youtube-web]
+description = "يوتيوب في نافذة مستقلة."
+notes = "يحجب Brave إعلاناته تلقائيًا."
+
+[app.netflix-web]
+description = "نتفليكس في نافذة مستقلة."
+notes = "فعّل Widevine حين يطلبه Brave، وإلا فلن يعمل شيء. لا تأتي الصورة بدقة 4K في متصفحات Linux."
+
+[app.canva-web]
+description = "ملصقات ومنشورات وعروض من قوالب جاهزة."
+notes = "هو الموقع في نافذة مستقلة."
+
+[app.capcut-web]
+description = "تحرير فيديو سريع بقوالب وترجمة تلقائية."
+notes = "ليس لدى CapCut برنامج لنظام Linux، وهذا محرّره على الويب. تُرفع الفيديوهات إلى CapCut."
+
+[app.teamviewer]
+description = "ساعد غيرك عن بُعد أو دعهم يساعدونك."
+notes = "مجاني للاستخدام الشخصي. تعمل خدمته في الخلفية. لا تسمح لغريب يتصل بك بالدخول أبدًا."
+
+[app.google-translate-web]
+description = "يترجم النصوص والمستندات والمواقع."
+
+[app.quran-companion]
+description = "اقرأ القرآن بصفحات المصحف واستمع إلى القرّاء."
+
+[app.etcher]
+description = "يكتب صورة نظام على فلاشة USB في ثلاث خطوات."
+notes = "يُمحى كل ما على الفلاشة المختارة."
+
+[app.kcalc]
+description = "آلة حاسبة بأزرار بسيطة وعلمية."
+
+[app.cloudflare-warp]
+description = "اتصال مشفّر مجاني عبر Cloudflare."
+notes = "يبقى متوقفًا حتى تصله. يخفي ما تفتحه عن مزوّد الإنترنت، ولا يختار بلدًا آخر."

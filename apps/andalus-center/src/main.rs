@@ -26,7 +26,8 @@
 //! ANDALUS_CENTER_SHOT_PRESS=review (the bar's button) or find:<text> (a search) comes before it.
 //! ANDALUS_CENTER_SHOT_SCALE=2 gives the picture twice the pixels.
 //! ANDALUS_CENTER_OPEN=<id> opens that category of the Apps page / group of the Tweaks page;
-//! ANDALUS_CENTER_DETAILS=<tweak id> opens that tweak's Details on the Tweaks and System pages;
+//! ANDALUS_CENTER_DETAILS=<tweak id> opens that tweak's Details on the Tweaks and System pages
+//! (<app or launcher id>: on the Apps page);
 //! ANDALUS_CENTER_LOOK_EXPAND=<group,…> opens those groups of the Look page (screenshots);
 //! ANDALUS_CENTER_LOOK=<preset>[,<option>…] chooses them on the Look step (screenshots, tests).
 //! ANDALUS_CENTER_DECORATION_LAYOUT=<layout> stands in for the desktop's gtk-decoration-layout for

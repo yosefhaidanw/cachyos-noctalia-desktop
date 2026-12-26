@@ -403,7 +403,7 @@ fn sign(h: &Hit, ctx: Option<&crate::engine::Ctx>) -> gtk::Widget {
     let glyph = |g| Glyph::new(g, 18).upcast::<gtk::Widget>();
     let w = match &h.sign {
         Sign::App(id) => match ctx.and_then(|c| c.cat.app(id).cloned().or_else(|| c.cat.launcher(id).map(|l| l.face())).map(|a| (c, a))) {
-            Some((c, a)) => widgets::app_icon_soon(&a, c.cat.categories.iter().find(|x| x.id == a.category).map_or("", |x| x.icon.as_str()), PIC),
+            Some((c, a)) => widgets::app_icon_soon(&a, c.cat.stand_in(&a), PIC),
             None => glyph("apps"),
         },
         Sign::Icon(n) => {

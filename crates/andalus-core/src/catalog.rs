@@ -307,6 +307,16 @@ impl Catalog {
         self.presets.iter().find(|p| p.id == id)
     }
 
+    /// The icon that stands in for an app without one of its own: its section's; none for web apps
+    /// and AI apps, of which many have theirs only once installed (their first letters tell them
+    /// apart, one sign for all would not).
+    pub fn stand_in(&self, a: &App) -> &str {
+        if a.webapp.is_some() || a.category == "ai" {
+            return "";
+        }
+        self.categories.iter().find(|c| c.id == a.category).map_or("", |c| c.icon.as_str())
+    }
+
     /// The headings of a section (none: its apps stand in one list).
     pub fn parts_of<'a>(&'a self, category: &'a str) -> impl Iterator<Item = &'a Part> {
         self.parts.iter().filter(move |p| p.category == category)

@@ -4407,22 +4407,6 @@ license = "MIT"
 tags = ["mods", "lethal company", "valheim", "risk of rain", "تعديلات", "مودات"]
 
 [[app]]
-id = "opera"
-name = "Opera"
-description = "Browser with a sidebar for messengers and an ad blocker."
-category = "browsers"
-role = "browser"
-icon = "opera"
-source = "aur"
-packages.aur = ["opera"]
-packages.flatpak = "com.opera.Opera"
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["اوبرا", "أوبرا"]
-
-[[app]]
 id = "opera-gx"
 name = "Opera GX"
 description = "Opera's browser for gamers, with limits for memory and network."
@@ -4517,37 +4501,6 @@ tags = ["softmaker", "word", "excel", "وورد", "اكسل"]
 notes = "Asks for a free key by e-mail the first time."
 
 [[app]]
-id = "google-drive-web"
-name = "Google Drive & Docs (Web App)"
-description = "Your files at Google, with Docs, Sheets and Slides."
-category = "office"
-icon = "google-drive"
-source = "webapp"
-webapp.url = "https://drive.google.com"
-requires = ["brave"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["google docs", "sheets", "slides", "جوجل درايف", "مستندات جوجل"]
-notes = "To have the files in a folder on this PC, use Insync or Rclone."
-
-[[app]]
-id = "notion"
-name = "Notion"
-description = "Notion's own app: notes, documents and projects, also with others."
-category = "notes"
-icon = "com.notion.app.desktop.notion"
-source = "flatpak"
-packages.flatpak = "com.notion.app.desktop.notion"
-overlaps = ["notion-web"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["نوشن", "workspace"]
-
-[[app]]
 id = "todoist"
 name = "Todoist"
 description = "Tasks and lists that follow you to the phone."
@@ -4608,20 +4561,6 @@ tags = ["appointments", "تقويم", "مواعيد"]
 notes = "Google and other online calendars are added in GNOME's own settings; on Plasma it is best for calendars on this PC."
 
 [[app]]
-id = "kcalc"
-name = "KCalc"
-description = "Calculator with simple and scientific keys."
-category = "desktop"
-icon = "kcalc"
-source = "repo"
-packages.pacman = ["kcalc"]
-packages.repo = "extra"
-recommended = false
-installed_on_reference = false
-license = "GPL-2.0"
-tags = ["calculator", "آلة حاسبة", "حاسبة"]
-
-[[app]]
 id = "gnome-clocks"
 name = "Clocks"
 description = "Alarms, timer, stopwatch and the time in other cities."
@@ -4652,22 +4591,6 @@ license = "GPL-3.0"
 tags = ["webcam", "camera", "كاميرا"]
 
 [[app]]
-id = "youtube-web"
-name = "YouTube (Web App)"
-description = "YouTube in a window of its own."
-category = "media"
-icon = "youtube"
-source = "webapp"
-webapp.url = "https://www.youtube.com"
-requires = ["brave"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["google", "video", "يوتيوب"]
-notes = "Brave blocks its advertisements by itself."
-
-[[app]]
 id = "youtube-music-web"
 name = "YouTube Music (Web App)"
 description = "Google's music service in a window of its own."
@@ -4681,22 +4604,6 @@ installed_on_reference = false
 proprietary = true
 license = "proprietary"
 tags = ["google", "music", "يوتيوب ميوزك", "موسيقى"]
-
-[[app]]
-id = "netflix-web"
-name = "Netflix (Web App)"
-description = "Netflix in a window of its own."
-category = "media"
-icon = "netflix"
-source = "webapp"
-webapp.url = "https://www.netflix.com"
-requires = ["brave"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["series", "movies", "نتفلكس", "نتفليكس", "مسلسلات", "افلام"]
-notes = "Turn on Widevine when Brave asks for it, or nothing plays. In browsers on Linux the picture is not in 4K."
 
 [[app]]
 id = "apple-music-web"
@@ -4808,38 +4715,6 @@ license = "GPL-2.0"
 tags = ["nero", "burn", "iso", "نيرو", "حرق"]
 
 [[app]]
-id = "capcut-web"
-name = "CapCut (Web App)"
-description = "Quick video editing with templates and captions."
-category = "production"
-icon = "capcut"
-source = "webapp"
-webapp.url = "https://www.capcut.com"
-requires = ["brave"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["tiktok", "video editor", "كاب كت", "مونتاج", "تيك توك"]
-notes = "CapCut has no program for Linux; this is the web editor. Videos are uploaded to CapCut."
-
-[[app]]
-id = "canva-web"
-name = "Canva (Web App)"
-description = "Posters, posts and slides from templates."
-category = "graphics"
-icon = "canva"
-source = "webapp"
-webapp.url = "https://www.canva.com"
-requires = ["brave"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["design", "templates", "كانفا", "تصميم"]
-notes = "The website in a window of its own."
-
-[[app]]
 id = "eyedropper"
 name = "Eyedropper"
 description = "Picks a colour from anywhere on the screen."
@@ -4882,20 +4757,6 @@ license = "proprietary"
 tags = ["map", "globe", "جوجل ايرث", "خرائط"]
 
 [[app]]
-id = "quran-companion"
-name = "Quran Companion"
-description = "Read the Quran in the Mushaf's pages and listen to reciters."
-category = "education"
-icon = "io.github._0xzer0x.qurancompanion"
-source = "flatpak"
-packages.aur = ["quran-companion"]
-packages.flatpak = "io.github._0xzer0x.qurancompanion"
-recommended = false
-installed_on_reference = false
-license = "LGPL-3.0"
-tags = ["quran", "islam", "قران", "قرآن", "مصحف", "تلاوة", "تفسير"]
-
-[[app]]
 id = "khushu"
 name = "Khushu"
 description = "Prayer times with the adhan, adhkar, qibla and the Hijri date."
@@ -4907,21 +4768,6 @@ recommended = false
 installed_on_reference = false
 license = "GPL-3.0"
 tags = ["prayer", "athan", "azan", "islam", "muslim", "صلاة", "اذان", "أذان", "مواقيت", "اذكار", "قبلة"]
-
-[[app]]
-id = "google-translate-web"
-name = "Google Translate (Web App)"
-description = "Translates text, documents and websites."
-category = "education"
-icon = "google-translate"
-source = "webapp"
-webapp.url = "https://translate.google.com"
-requires = ["brave"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["translation", "dictionary", "ترجمة", "مترجم", "قاموس"]
 
 [[app]]
 id = "duolingo-web"
@@ -5064,23 +4910,6 @@ license = "MIT"
 tags = ["game engine", "no code", "صناعة العاب"]
 
 [[app]]
-id = "etcher"
-name = "balenaEtcher"
-description = "Writes a system image to a USB stick in three steps."
-category = "system"
-icon = "balena-etcher"
-source = "repo"
-packages.pacman = ["etcher-bin"]
-packages.repo = "cachyos"
-packages.aur_fallback = ["balena-etcher"]
-overlaps = ["impression", "ventoy"]
-recommended = false
-installed_on_reference = false
-license = "Apache-2.0"
-tags = ["rufus", "usb", "iso", "flash", "روفوس", "فلاشة"]
-notes = "Everything on the chosen stick is erased."
-
-[[app]]
 id = "testdisk"
 name = "TestDisk & PhotoRec"
 description = "Brings back deleted files and lost partitions."
@@ -5140,23 +4969,6 @@ tags = ["android", "phone", "mirror", "اندرويد", "شاشة الهاتف"]
 notes = "Turn on USB debugging on the phone first."
 
 [[app]]
-id = "teamviewer"
-name = "TeamViewer"
-description = "Help others from afar, or be helped."
-category = "virtualization"
-icon = "TeamViewer"
-source = "aur"
-packages.aur = ["teamviewer"]
-overlaps = ["anydesk", "rustdesk"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["remote", "support", "تيم فيور", "دعم عن بعد"]
-notes = "Free for private use. Its service runs in the background. Never let a stranger who calls you connect."
-setup = [{ type = "service", unit = "teamviewerd.service", state = "enabled" }]
-
-[[app]]
 id = "crossover"
 name = "CrossOver"
 description = "Runs Windows programs, with help from the people who make Wine."
@@ -5170,24 +4982,6 @@ proprietary = true
 license = "proprietary"
 tags = ["wine", "windows", "office", "كروس اوفر", "برامج ويندوز"]
 notes = "Costs money after 14 days. Look up your program in its list before you buy."
-
-[[app]]
-id = "cloudflare-warp"
-name = "Cloudflare WARP (1.1.1.1)"
-description = "Free encrypted connection through Cloudflare."
-category = "security"
-icon = "cloudflare-warp"
-source = "repo"
-packages.pacman = ["cloudflare-warp-bin"]
-packages.repo = "cachyos"
-packages.aur_fallback = ["cloudflare-warp-bin"]
-recommended = false
-installed_on_reference = false
-proprietary = true
-license = "proprietary"
-tags = ["vpn", "1.1.1.1", "dns", "وارب", "كلاودفلير"]
-notes = "Off until you connect it. It hides what you open from your provider; it does not choose another country."
-setup = [{ type = "service", unit = "warp-svc.service", state = "enabled" }]
 
 [[app]]
 id = "windscribe"

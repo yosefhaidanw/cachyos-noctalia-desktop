@@ -992,9 +992,6 @@ description = "كل ألعابك على رفّ واحد: Steam وHeroic وLutris
 [app.r2modman]
 description = "يثبّت تعديلات الألعاب من Thunderstore ويحدّثها."
 
-[app.opera]
-description = "متصفح بشريط جانبي للمحادثات ومانع إعلانات."
-
 [app.opera-gx]
 description = "متصفح Opera للاعبين، مع حدود للذاكرة والشبكة."
 
@@ -1017,13 +1014,6 @@ notes = "لا يوجد برنامج Outlook لنظام Linux، وهذا هو ا�
 description = "حزمة SoftMaker المكتبية المجانية، تحافظ على شكل ملفات Word وExcel وPowerPoint."
 notes = "يطلب أول مرة مفتاحًا مجانيًا يصل بالبريد."
 
-[app.google-drive-web]
-description = "ملفاتك لدى Google مع المستندات والجداول والعروض."
-notes = "لتكون الملفات في مجلد على جهازك استخدم Insync أو Rclone."
-
-[app.notion]
-description = "تطبيق Notion الرسمي: ملاحظات ومستندات ومشاريع، ومع الآخرين أيضًا."
-
 [app.todoist]
 description = "مهام وقوائم ترافقك إلى الهاتف."
 
@@ -1037,25 +1027,14 @@ description = "ملاحظات ملوّنة على سطح المكتب كما ف�
 description = "تقويم بسيط بعرض الشهر والأسبوع."
 notes = "تُضاف تقاويم Google وغيرها من إعدادات GNOME، فهو على Plasma أنسب للتقاويم المحفوظة على الجهاز."
 
-[app.kcalc]
-description = "آلة حاسبة بأزرار بسيطة وعلمية."
-
 [app.gnome-clocks]
 description = "منبّهات ومؤقّت وساعة إيقاف والوقت في المدن الأخرى."
 
 [app.snapshot]
 description = "يلتقط الصور والفيديو بكاميرا الويب."
 
-[app.youtube-web]
-description = "يوتيوب في نافذة مستقلة."
-notes = "يحجب Brave إعلاناته تلقائيًا."
-
 [app.youtube-music-web]
 description = "خدمة الموسيقى من Google في نافذة مستقلة."
-
-[app.netflix-web]
-description = "نتفليكس في نافذة مستقلة."
-notes = "فعّل Widevine حين يطلبه Brave، وإلا فلن يعمل شيء. لا تأتي الصورة بدقة 4K في متصفحات Linux."
 
 [app.apple-music-web]
 description = "خدمة الموسيقى من Apple في نافذة مستقلة."
@@ -1082,14 +1061,6 @@ notes = "أقراص DVD مجانية، أما Blu-ray فيلزمها مفتاح 
 [app.k3b]
 description = "يحرق أقراص CD وDVD وBlu-ray."
 
-[app.capcut-web]
-description = "تحرير فيديو سريع بقوالب وترجمة تلقائية."
-notes = "ليس لدى CapCut برنامج لنظام Linux، وهذا محرّره على الويب. تُرفع الفيديوهات إلى CapCut."
-
-[app.canva-web]
-description = "ملصقات ومنشورات وعروض من قوالب جاهزة."
-notes = "هو الموقع في نافذة مستقلة."
-
 [app.eyedropper]
 description = "يلتقط لونًا من أي مكان على الشاشة."
 
@@ -1099,14 +1070,8 @@ description = "يحوّل الصور إلى صيغة وحجم آخرين."
 [app.google-earth]
 description = "الكرة الأرضية بصور الأقمار ومبانٍ ثلاثية الأبعاد."
 
-[app.quran-companion]
-description = "اقرأ القرآن بصفحات المصحف واستمع إلى القرّاء."
-
 [app.khushu]
 description = "مواقيت الصلاة مع الأذان والأذكار والقبلة والتاريخ الهجري."
-
-[app.google-translate-web]
-description = "يترجم النصوص والمستندات والمواقع."
 
 [app.duolingo-web]
 description = "تعلّم لغة في دروس قصيرة."
@@ -1140,10 +1105,6 @@ description = "اعرض بيانات قاعدة MongoDB وعدّلها."
 [app.gdevelop]
 description = "اصنع ألعابًا ثنائية وثلاثية الأبعاد دون كتابة شيفرة."
 
-[app.etcher]
-description = "يكتب صورة نظام على فلاشة USB في ثلاث خطوات."
-notes = "يُمحى كل ما على الفلاشة المختارة."
-
 [app.testdisk]
 description = "يستعيد الملفات المحذوفة والأقسام المفقودة."
 notes = "يعمل في الطرفية. احفظ ما يجده على قرص آخر، لا على القرص الذي حُذف منه."
@@ -1159,17 +1120,9 @@ description = "يضبط أزرار جهاز Elgato Stream Deck."
 description = "شاشة هاتفك Android على الحاسوب، بنافذة لكل الخيارات."
 notes = "فعّل تصحيح USB على الهاتف أولًا."
 
-[app.teamviewer]
-description = "ساعد غيرك عن بُعد أو دعهم يساعدونك."
-notes = "مجاني للاستخدام الشخصي. تعمل خدمته في الخلفية. لا تسمح لغريب يتصل بك بالدخول أبدًا."
-
 [app.crossover]
 description = "يشغّل برامج ويندوز، بدعم من صانعي Wine."
 notes = "مدفوع بعد 14 يومًا. ابحث عن برنامجك في قائمته قبل الشراء."
-
-[app.cloudflare-warp]
-description = "اتصال مشفّر مجاني عبر Cloudflare."
-notes = "يبقى متوقفًا حتى تصله. يخفي ما تفتحه عن مزوّد الإنترنت، ولا يختار بلدًا آخر."
 
 [app.windscribe]
 description = "شبكة VPN بحصة شهرية مجانية."

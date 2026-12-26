@@ -268,6 +268,10 @@ pub fn load() -> Result<Ctx, String> {
             sys.packages.entry(p.to_string()).or_insert_with(|| andalus_core::system::LocalPkg { version: "0-fake".into(), explicit: true, ..Default::default() });
         }
     }
+    // (or that these are not)
+    if let Ok(v) = std::env::var("ANDALUS_CENTER_FAKE_MISSING") {
+        v.split_whitespace().for_each(|p| drop(sys.packages.remove(p)));
+    }
     let installed = cat.apps.iter().filter_map(|a| plan::installed_via(a, &sys).map(|v| (a.id.clone(), v))).collect();
     // checks call systemctl, kreadconfig6, chwd and task scripts: run them side by side, each task
     // script or GSettings key once (several tweaks share them; nothing changes meanwhile)

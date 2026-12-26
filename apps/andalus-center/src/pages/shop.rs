@@ -125,12 +125,7 @@ fn source_of(a: &App) -> &'static str {
 }
 
 fn pic(ctx: &Ctx, a: &App) -> gtk::Widget {
-    // (many of these have an icon only once installed: letters tell them apart, one sign would not)
-    if a.webapp.is_some() || a.category == "ai" {
-        return widgets::app_pic(a, "");
-    }
-    let own = ctx.cat.categories.iter().find(|c| c.id == a.category).map(|c| c.icon.clone()).unwrap_or_default();
-    widgets::app_pic(a, &own)
+    widgets::app_pic(a, ctx.cat.stand_in(a))
 }
 
 /// Only packages can be removed here: a Flatpak or a web app has its own place.
@@ -589,7 +584,7 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, a: &App, by: Option<&Launcher>) {
         b.append(&label(&format!("{} {}", tr("capps.caution"), a.caution_in(lang())), &["about-care"]));
     }
     let here = ui.ctx.installed.get(&a.id).copied();
-    let what = |s: String| if by.is_some() { format!("{}: {s}", app_name(a)) } else { s };
+    let what = |s: String| if by.is_some() { format!("{} · {s}", app_name(a)) } else { s };
     let mut facts = vec![match here {
         Some(v) => trf("sh.is_here", &[&via(v)]),
         None => trf("sh.from", &[&via(source_of(a))]),
@@ -974,6 +969,13 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             rows[r].root.add_css_class("found");
             rows[r].face.grab_focus();
             shelf::show(&rows[r].root);
+        }
+        // screenshots: ANDALUS_CENTER_DETAILS=<app or launcher id> opens what there is to know
+        if let Ok(id) = std::env::var("ANDALUS_CENTER_DETAILS") {
+            let l = ctx.cat.launcher(&id);
+            if let Some(a) = l.and_then(|l| ctx.cat.app(&l.through)).or_else(|| ctx.cat.app(&id)) {
+                details(&ui, st, a, l);
+            }
         }
         // the room is there as soon as the window has the width for it
         let u = Rc::downgrade(&ui);

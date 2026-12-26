@@ -151,8 +151,7 @@ fn follow(st: &Rc<Studio>, t: &Target) {
 // --------------------------------------------------------------------------------------- rows
 
 fn pic(ctx: &Ctx, a: &App) -> gtk::Widget {
-    let own = ctx.cat.categories.iter().find(|c| c.id == a.category).map(|c| c.icon.clone()).unwrap_or_default();
-    widgets::app_pic(a, &own)
+    widgets::app_pic(a, ctx.cat.stand_in(a))
 }
 
 fn sign(name: &str) -> gtk::Widget {
