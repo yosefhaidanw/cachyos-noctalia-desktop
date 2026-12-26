@@ -21,6 +21,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -656,6 +657,8 @@ impl Slot {
 #[derive(Default)]
 pub(crate) struct Shared {
     slots: Mutex<BTreeMap<PathBuf, Slot>>,
+    /// the devices were looked for once: without one there is nothing to wait for
+    looked: AtomicBool,
     gate: Gate,
 }
 
@@ -731,7 +734,7 @@ impl Shared {
 
     fn pending(&self) -> bool {
         let m = self.slots();
-        m.is_empty() || m.values().any(|s| s.now.state == State::Waiting && !s.stuck())
+        !self.looked.load(Ordering::SeqCst) || m.values().any(|s| s.now.state == State::Waiting && !s.stuck())
     }
 
     pub(crate) fn latest(&self) -> Vec<Now> {
@@ -780,6 +783,7 @@ impl Reader {
                         std::thread::spawn(move || watch(&s, &d, id, card));
                     }
                 }
+                s.looked.store(true, Ordering::SeqCst);
                 drop(m);
                 if !s.gate.wait(Duration::from_secs(5)) {
                     return;
@@ -854,7 +858,8 @@ impl Monitor {
         }
     }
 
-    /// Whether a device has not given its first answer yet (and is not given up on).
+    /// Whether the devices are still being looked for, or one has not given its first answer yet (and
+    /// is not given up on). A PC without any is not pending for long.
     pub fn pending(&self) -> bool {
         self.sh.pending()
     }
@@ -1177,6 +1182,20 @@ mod tests {
         assert!(t.elapsed() < Duration::from_millis(200), "closing the page does not wait for it");
         // let the reader go
         let _ = fs::OpenOptions::new().write(true).open(&pipe);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_pc_without_sensors_is_not_waited_for() {
+        let root = tree("none", &[]);
+        let m = Monitor::start_in(root.to_path_buf());
+        let t = Instant::now();
+        while m.pending() {
+            assert!(t.elapsed() < Duration::from_secs(5), "still waiting for the first device");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(m.latest().is_empty());
+        drop(m);
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -13,7 +13,7 @@
 use crate::job::{Event, Job, RootOp};
 use crate::{data, settings, state, tweaks, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -333,6 +333,44 @@ pub fn standing(e: &Entry, left: &Left) -> Standing {
     judge(e, &now, left.get(&(e.kind.clone(), e.key.clone())), &before, &running)
 }
 
+/// The state from before `e`, further back where that state was the doing of an older run that has
+/// been undone meanwhile: undoing the older one first left this thing alone (the newer run had
+/// changed it), and without this the newer one's undo would bring the older one's value back.
+/// `e` first, the oldest (whose `before` counts) last.
+pub fn origins(e: &Entry, journal: &[Entry], undos: &BTreeSet<String>, undone: &BTreeSet<String>) -> Vec<Entry> {
+    origins_with(e, journal, undos, undone, &left)
+}
+
+fn origins_with(e: &Entry, journal: &[Entry], undos: &BTreeSet<String>, undone: &BTreeSet<String>, left: &dyn Fn(&str) -> Left) -> Vec<Entry> {
+    let key = (e.kind.clone(), e.key.clone());
+    let mut way = vec![e.clone()];
+    // (newest first; the first entry of a run holds the state from before it)
+    let mut older: Vec<&Entry> = vec![];
+    for x in journal.iter().filter(|x| x.kind == e.kind && x.key == e.key && !undos.contains(&x.run)) {
+        if x.run == e.run {
+            break;
+        }
+        if older.last().is_none_or(|l| l.run != x.run) {
+            older.push(x);
+        }
+    }
+    for x in older.into_iter().rev() {
+        let at = &way[way.len() - 1];
+        if !undone.contains(&x.run) {
+            break;
+        }
+        let mut before = before_as_live(at);
+        if at.kind == "file" && before.is_none() {
+            before = left(&at.run).get(&(FILE_BEFORE.to_string(), at.key.clone())).cloned();
+        }
+        match (before, left(&x.run).get(&key)) {
+            (Some(b), Some(l)) if b == *l || material_you(at, l, &b) => way.push(x.clone()),
+            _ => break,
+        }
+    }
+    way
+}
+
 /// `e.before` in the form [`live`] gives; None: cannot be told.
 fn before_as_live(e: &Entry) -> Option<Option<String>> {
     match e.kind.as_str() {
@@ -479,6 +517,24 @@ mod tests {
         assert_eq!(judge(&t, &s("MaterialYouLight"), Some(&s("MaterialYouDark")), &Some(s("BreezeLight")), &no), Standing::Ours);
         assert_eq!(judge(&t, &s("MaterialYouLight"), Some(&s("BreezeDark")), &Some(s("BreezeLight")), &no), Standing::Changed, "chosen by the person since");
         assert_eq!(judge(&t, &s("Nord"), Some(&s("MaterialYouDark")), &Some(s("BreezeLight")), &no), Standing::Changed);
+    }
+
+    #[test]
+    fn runs_undone_in_any_order_give_back_the_first_state() {
+        let set = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+        let k = "kdeglobals|KDE|widgetStyle";
+        let of = |run: &str, before: &str| Entry { run: run.into(), ..e("kconfig", k, Some(before)) };
+        let j = [of("1", "Breeze"), of("2", "Darkly"), of("3", "Oxygen")];
+        let left = |run: &str| Left::from([(("kconfig".to_string(), k.to_string()), s(match run { "1" => "Darkly", "2" => "Oxygen", _ => "Fusion" }))]);
+        let back = |undone: &[&str]| origins_with(&j[2], &j, &set(&[]), &set(undone), &left).pop().unwrap().before.unwrap();
+        assert_eq!(back(&[]), "Oxygen", "the run before is in effect: its value");
+        assert_eq!(back(&["2"]), "Darkly", "2 undone, 1 in effect");
+        assert_eq!(back(&["1", "2"]), "Breeze");
+        assert_eq!(back(&["1"]), "Oxygen", "2 still needs its own");
+        // the person chose something themselves between the runs
+        let mine = [of("1", "Breeze"), of("2", "Nord")];
+        assert_eq!(origins_with(&mine[1], &mine, &set(&[]), &set(&["1"]), &left)[0].before.as_deref(), Some("Nord"));
+        assert_eq!(origins_with(&mine[1], &mine, &set(&[]), &set(&["1"]), &left).len(), 1);
     }
 
     #[test]

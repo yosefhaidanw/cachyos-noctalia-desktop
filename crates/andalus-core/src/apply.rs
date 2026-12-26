@@ -451,6 +451,9 @@ pub fn settle(run: &str) {
 }
 
 fn user_step(run: &str, s: &UserStep) -> Result<()> {
+    if let Some(action) = s.action.by_colours(None) {
+        return user_step(run, &UserStep { action, ..s.clone() });
+    }
     match &s.action {
         Action::Kconfig { file, group, key, value } => {
             let groups = group.list();
@@ -794,24 +797,24 @@ pub fn notify_kinds(steps: &[UserStep]) -> std::collections::BTreeSet<String> {
 
 /// Tell the running session about the changes of these steps, once per kind (KWin reconfigure,
 /// font cache, Klassy icons, …). Call it after every user step of a run; the failures (a missing
-/// tool or session is not one).
-pub fn notify_after(steps: &[UserStep]) -> Vec<String> {
+/// tool or session is not one). `root`: the settings the run's root part changed
+/// ([`Work::op_tweak`]): the login screen is a part of the look too.
+pub fn notify_after(run: &str, steps: &[UserStep], root: &[Option<String>]) -> Vec<String> {
     let mut said = crate::settings::notify_all(&notify_kinds(steps));
-    once_more(steps);
-    said.extend(look_check(steps));
+    once_more(run, steps);
+    said.extend(look_check(run, steps, root));
     said
 }
 
 /// KDE keeps GTK's settings.ini itself and writes the whole file again, from what it read earlier,
 /// when the colours, fonts or icons change: a line this run wrote in that moment is gone (seen in the
 /// VM: the GTK 4 theme stayed dark). What a look step set and is not there now is set once more.
-fn once_more(steps: &[UserStep]) {
-    let Some(run) = PRE_RUN.lock().ok().and_then(|p| p.as_ref().map(|(r, _)| r.clone())) else { return };
+fn once_more(run: &str, steps: &[UserStep]) {
     let mut sys = None;
-    for s in steps.iter().filter(|s| s.tweak.starts_with("look-") && matches!(s.action, Action::Keyfile { .. }) && !left_out(&run, s)) {
+    for s in steps.iter().filter(|s| s.tweak.starts_with("look-") && matches!(s.action, Action::Keyfile { .. }) && !left_out(run, s)) {
         let sys = sys.get_or_insert_with(crate::system::System::default);
         if matches!(s.action.check(sys), crate::tweaks::Check::Needed(_)) {
-            let _ = user_step(&run, s);
+            let _ = user_step(run, s);
         }
     }
 }
@@ -830,18 +833,23 @@ pub fn look_checked(run: &str) -> Option<(usize, Vec<crate::look::Unmet>)> {
 /// Look at every look option of a run again, as the desktop has it now: what did not take effect,
 /// and why. The Look page shows the same ([`crate::look::last_set`]). What a stand-in replaced has
 /// been said by its step.
-fn look_check(steps: &[UserStep]) -> Vec<String> {
-    let mut ids: Vec<String> = steps.iter().map(|s| s.tweak.clone()).filter(|t| t.starts_with("look-")).collect();
-    ids.dedup();
-    let run = PRE_RUN.lock().ok().and_then(|p| p.as_ref().map(|(r, _)| r.clone()));
-    let (Some(run), false) = (run, ids.is_empty()) else { return vec![] };
+fn look_check(run: &str, steps: &[UserStep], root: &[Option<String>]) -> Vec<String> {
+    let mut ids: Vec<String> = vec![];
+    for t in steps.iter().map(|s| &s.tweak).chain(root.iter().flatten()).filter(|t| t.starts_with("look-")) {
+        if !ids.contains(t) {
+            ids.push(t.clone());
+        }
+    }
+    if ids.is_empty() {
+        return vec![];
+    }
     let (Ok(look), Ok(tweaks)) = (crate::look::load(), crate::tweaks::load()) else { return vec![] };
-    crate::look::note_set(&run, &ids);
-    let told: Vec<String> = INSTEAD.lock().map(|l| l.iter().filter(|(r, _)| *r == run).map(|(_, t)| t.clone()).collect()).unwrap_or_default();
+    crate::look::note_set(run, &ids);
+    let told: Vec<String> = INSTEAD.lock().map(|l| l.iter().filter(|(r, _)| r == run).map(|(_, t)| t.clone()).collect()).unwrap_or_default();
     let lang = crate::l10n::session_lang();
     let bad = look.unmet(&ids, &tweaks, &crate::system::System::probe());
     if let Ok(mut c) = CHECKED.lock() {
-        *c = Some((run, ids.len(), bad.clone()));
+        *c = Some((run.to_string(), ids.len(), bad.clone()));
     }
     let mut v: Vec<String> = bad.into_iter().filter(|u| !told.contains(&u.id)).map(|u| t!("look_unmet", "not in effect: {}: {}", u.name, u.why).render(lang)).collect();
     if v.is_empty() && told.is_empty() {
@@ -1004,9 +1012,12 @@ pub fn plan_undo(run: &str) -> Undo {
             }
             Standing::Ours | Standing::Unknown => {}
         }
+        let way = journal::origins(e, &journal, &undos, &undone);
+        let e = &way[way.len() - 1];
         match e.kind.as_str() {
             "service" => ops.push(RootOp::RestoreService { unit: e.key.clone(), before: e.before.clone().unwrap_or_default(), active: e.active }),
-            "file" => ops.push(RootOp::RestoreFile { run: run.into(), path: e.key.clone(), existed: e.before.is_some() }),
+            // (the helper compares each step with what that run wrote)
+            "file" => ops.extend(way.iter().map(|e| RootOp::RestoreFile { run: e.run.clone(), path: e.key.clone(), existed: e.before.is_some() })),
             "power_profile" => {
                 if let Some(p) = e.before.as_ref().filter(|p| !p.is_empty()) {
                     ops.push(RootOp::PowerProfile { profile: p.clone() });
@@ -1042,7 +1053,9 @@ pub fn plan_undo(run: &str) -> Undo {
             // Its "before" is the one from before the first run that ran it: while another run in
             // effect ran it too, that run's look needs it, and the last one undone puts it back.
             "task" if crate::tweaks::task_can_undo(&e.key) => {
-                if !in_effect_elsewhere(&journal, &undos, &undone, run, &e.key) {
+                if in_effect_elsewhere(&journal, &undos, &undone, run, &e.key) {
+                    not.push(t!("undo_task_shared", "desktop task {}: another change in effect uses it too, so it goes back when that one is undone", &e.key));
+                } else {
                     user.push(e.clone());
                 }
             }
@@ -1059,7 +1072,7 @@ pub fn plan_undo(run: &str) -> Undo {
 
 /// Undo one user-side journal entry.
 pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
-    let inherited = matches!(e.kind.as_str(), "kconfig" | "theme" | "default_app") && journal::was_inherited(run, e);
+    let inherited = matches!(e.kind.as_str(), "kconfig" | "theme" | "default_app") && journal::was_inherited(&e.run, e);
     match e.kind.as_str() {
         "kconfig" => {
             let f: Vec<&str> = e.key.splitn(3, '|').collect();

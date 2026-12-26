@@ -99,6 +99,7 @@ undo_packages = "الحزم المثبّتة تبقى (أزلها بـ pacman إ
 undo_removed = "الحزم المُزالة لا يُعاد تثبيتها تلقائيًا: sudo pacman -S {}"
 undo_drivers = "ملفات التعريفات تبقى مثبّتة ({})؛ أزل أحدها بالأمر: sudo chwd -r <profile>"
 undo_group = "العضوية في المجموعة تبقى: {}"
+undo_task_shared = "مهمة سطح المكتب {}: يستخدمها تغيير آخر ما زال ساريًا، فتعود عند التراجع عنه"
 undo_task = "مهمة سطح المكتب {} لا تُتراجع تلقائيًا (ما استبدلته محفوظ في ‎~/Backups)"
 
 # default apps by role (roles.toml)

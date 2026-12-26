@@ -152,6 +152,7 @@ choice = "gtk-theme"
 default = true
 desktops = ["any"]
 risk = ["desktop", "package"]
+# (Breeze is one theme for both: what Noctalia and GTK 4 apps do follows the desktop's colours)
 parts = ["gtk:Breeze"]
 preview = { kind = "gtk", theme = "Breeze" }
 [[tweak.action]]
@@ -166,7 +167,7 @@ value = "'Breeze'"
 type = "gsettings"
 schema = "org.gnome.desktop.interface"
 key = "color-scheme"
-value = "'default'"
+value = "@dark('prefer-dark'|'default')"
 [[tweak.action]]
 type = "keyfile"
 path = "~/.config/gtk-3.0/settings.ini"
@@ -188,7 +189,7 @@ type = "keyfile"
 path = "~/.config/gtk-3.0/settings.ini"
 section = "Settings"
 key = "gtk-application-prefer-dark-theme"
-value = "false"
+value = "@dark(true|false)"
 sep = "="
 create = true
 [[tweak.action]]
@@ -196,13 +197,13 @@ type = "keyfile"
 path = "~/.config/gtk-4.0/settings.ini"
 section = "Settings"
 key = "gtk-application-prefer-dark-theme"
-value = "false"
+value = "@dark(true|false)"
 sep = "="
 create = true
 [[tweak.action]]
 type = "shell"
 set = "mode"
-value = "light"
+value = "@dark(dark|light)"
 
 [[tweak]]
 id = "look-gtk-adwaita"

@@ -915,8 +915,23 @@ impl Action {
         }
     }
 
+    /// `value = "@dark(a|b)"` of a gsettings key, a file's line or a shell setting: `a` while the
+    /// desktop's colours are dark, else `b` (Plasma's own GTK theme has both, and follows them).
+    /// The action with the value that counts, for `dark` or for the colours in effect now; None: it
+    /// has one value whatever the colours.
+    pub fn by_colours(&self, dark: Option<bool>) -> Option<Action> {
+        let mut a = self.clone();
+        let (Action::Gsettings { value, .. } | Action::Keyfile { value, .. } | Action::Shell { value, .. }) = &mut a else { return None };
+        let (d, l) = value.strip_prefix("@dark(")?.strip_suffix(')')?.split_once('|')?;
+        *value = if dark.unwrap_or_else(crate::settings::dark_colours) { d } else { l }.to_string();
+        Some(a)
+    }
+
     /// Data checks made when the tweaks load: names that become command arguments or file paths.
     pub fn validate(&self) -> std::result::Result<(), String> {
+        if let (Some(d), Some(l)) = (self.by_colours(Some(true)), self.by_colours(Some(false))) {
+            return d.validate().and_then(|_| l.validate());
+        }
         use crate::settings as st;
         match self {
             Action::KeyboardLayout { add } if add.is_empty() || !add.bytes().all(|b| b.is_ascii_lowercase()) => return Err(format!("bad keyboard layout {add:?}")),
@@ -1003,6 +1018,9 @@ impl Action {
 
     /// The value this action sets, comparable with [`Action::live_value`] of the same target.
     pub fn wanted_value(&self) -> Option<String> {
+        if let Some(a) = self.by_colours(None) {
+            return a.wanted_value();
+        }
         Some(match self {
             Action::Kconfig { value, .. } => value.clone(),
             Action::KconfigUnset { .. } => String::new(),
@@ -1077,6 +1095,9 @@ impl Action {
 
     /// One line for the plan, translatable.
     pub fn text(&self) -> Text {
+        if let Some(a) = self.by_colours(None) {
+            return a.text();
+        }
         match self {
             Action::Packages { install, remove } => packages_text(install, remove),
             Action::Service { unit, state, user } => match (state, user) {
@@ -1166,6 +1187,9 @@ impl Action {
 
     /// Read-only check against the probed system.
     pub fn check(&self, sys: &System) -> Check {
+        if let Some(a) = self.by_colours(None) {
+            return a.check(sys);
+        }
         match self {
             Action::Packages { install, remove } => {
                 let missing: Vec<&str> = install.iter().filter(|p| !sys.installed(p)).map(String::as_str).collect();
@@ -1672,6 +1696,17 @@ mod tests {
         assert_eq!(saved_power_profile("[Actions]\nProfile=balanced\n"), None, "only [State]");
         assert_eq!(saved_power_profile("[State]\nProfile=\n"), None);
         assert_eq!(saved_power_profile(""), None);
+    }
+
+    /// Plasma's own GTK theme has a dark and a light side: Noctalia and GTK 4 apps take the side the
+    /// desktop's colours have.
+    #[test]
+    fn breeze_for_gtk_follows_the_colours() {
+        let t = load().unwrap().into_iter().find(|t| t.id == "look-gtk-breeze").unwrap();
+        let with = |dark| t.actions.iter().filter_map(|a| a.by_colours(Some(dark))).filter_map(|a| a.wanted_value()).collect::<Vec<_>>();
+        assert_eq!(with(true), ["prefer-dark", "true", "true", "dark"]);
+        assert_eq!(with(false), ["default", "false", "false", "light"]);
+        assert!(Action::Shell { set: "mode".into(), value: "@dark(dark|grey)".into() }.validate().is_err(), "both sides are checked");
     }
 
     #[test]

@@ -409,7 +409,7 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
                 }
             }
             // the running session picks up the new look (KWin, fonts, styles) without a new login
-            for e in apply::notify_after(&work.user) {
+            for e in apply::notify_after(&work.run, &work.user, &work.op_tweak) {
                 send(&tx, Msg::Log(format!("  · {e}")));
             }
             // before the downloads in the background end (minutes): what the person changes meanwhile

@@ -357,9 +357,8 @@ pub(crate) fn separate(dev: &Path) -> Option<bool> {
             }
             hwmon.iter().any(|h| read(&h.join("name")).as_deref() == Some("amdgpu")).then_some(true)
         }
-        "" => None,
-        // virtual machines, a server's remote console
-        _ => Some(false),
+        // a virtual machine's, a server's remote console: neither a card nor in the processor
+        _ => None,
     }
 }
 
@@ -551,7 +550,7 @@ mod tests {
         assert_eq!(card("0000:03:00.0", &[("vendor", "0x1002"), ("class", "0x030000"), ("hwmon/hwmon1/name", "amdgpu")]), Some(true));
         assert_eq!(card("0000:03:00.0", &[("vendor", "0x1002"), ("class", "0x030000"), ("hwmon/hwmon1/name", "amdgpu"), ("hwmon/hwmon1/in1_input", "1")]), Some(false));
         assert_eq!(card("0000:03:00.0", &[("vendor", "0x1002"), ("class", "0x030000")]), None);
-        assert_eq!(card("0000:00:01.0", &[("vendor", "0x1af4"), ("class", "0x038000")]), Some(false));
+        assert_eq!(card("0000:00:01.0", &[("vendor", "0x1af4"), ("class", "0x038000")]), None, "a virtual machine's");
     }
 
     #[test]

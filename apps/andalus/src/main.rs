@@ -295,7 +295,7 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
             }
         }
     }
-    for e in apply::notify_after(&w.user) {
+    for e in apply::notify_after(&w.run, &w.user, &w.op_tweak) {
         println!("      · {e}");
     }
     apply::settle(&w.run);
@@ -506,14 +506,13 @@ fn look_cmd(args: &[String]) -> Result<(), String> {
 /// `andalus sensors`: what the Temperatures and fans page reads, once. Holds no serial numbers.
 fn sensors() -> andalus_core::Result<()> {
     use andalus_core::sensors::{Kind, Monitor};
-    let have_hwmon = || std::fs::read_dir("/sys/class/hwmon").is_ok_and(|mut r| r.next().is_some());
     let m = Monitor::start();
     let mut all = vec![];
     // the devices answer side by side; a slow one gets a few seconds, then it "is stuck"
-    for i in 0..70 {
+    for _ in 0..70 {
         std::thread::sleep(std::time::Duration::from_millis(100));
         all = m.latest();
-        if !m.pending() || (i >= 5 && all.is_empty() && !have_hwmon()) {
+        if !m.pending() {
             break;
         }
     }
