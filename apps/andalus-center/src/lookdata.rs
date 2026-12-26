@@ -141,9 +141,7 @@ pub fn load(look: Arc<Look>, tweaks: Arc<Vec<Tweak>>, sys: Arc<System>) -> Resul
     let force_live = std::env::var_os("ANDALUS_CENTER_LIVE_PREVIEWS").is_some();
     let login_outdated = currents.values().any(|c| c.option.as_deref() == Some(LOGIN_MATCH))
         && tweaks.iter().find(|t| t.id == LOGIN_MATCH).is_some_and(|t| t.state(&sys) != andalus_core::tweaks::TweakState::Applied);
-    // (what was changed since on purpose, to another option of its group, is no gap)
-    let last: Vec<String> = look::last_set().into_iter().filter(|id| tweaks.iter().find(|t| t.id == *id).and_then(|t| t.choice.as_ref()).and_then(|g| currents.get(g)).is_none_or(|c| c.option.is_none() || c.option.as_ref() == Some(id))).collect();
-    let unmet = look.unmet(&last, &tweaks, &sys);
+    let unmet = look.unmet(&look::last_set(), &tweaks, &sys);
     Ok(LookCtx { look, plasma, currents, fonts, icon_themes, cursors, palettes, runs, current_cursor, assets, force_live, login_outdated, unmet })
 }
 

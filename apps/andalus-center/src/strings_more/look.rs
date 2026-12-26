@@ -36,7 +36,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("rev.look_partly", "Partly set already", "مضبوط جزئيًّا من قبل"),
     ("look.not_here", "Not available here yet", "غير متاح هنا بعد"),
     ("look.bar_later", "The Andalus desktop you chose brings its floating taskbar. Once it is set up, the other styles can be chosen here.", "سطح مكتب أندلس الذي اخترته يأتي بشريطه العائم. بعد إعداده يمكنك اختيار الأنماط الأخرى من هنا."),
-    ("look.unmet", "Parts of your last look that did not take effect", "أجزاء من مظهرك الأخير لم تأخذ مفعولها"),
+    ("look.unmet", "Parts of your last look that are not in effect", "أجزاء من مظهرك الأخير ليست سارية"),
     ("lk.t_taskbar", "Taskbar", "شريط المهام"),
     ("lk.t_files", "Files", "الملفات"),
 ];

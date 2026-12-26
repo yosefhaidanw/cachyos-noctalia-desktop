@@ -1100,3 +1100,29 @@ Ghostty وملف Konsole وتخطيط fastfetch وسمات Kvantum، و«حفظ 
 وباللغتين؛ حُذف ترتيب macOS على اليسار (يأخذ نمط «شبيه macOS» الترتيب «بسيط» مع الدوائر الملوّنة)،
 ويثبّت مركز أندلس الأزرار على اليمين في واجهته العربية. وصار يرسم النص كاملًا بعد أن كان يقطع
 أعلى الحروف والهمزات (`gtk-font-rendering=manual` لنفسه فقط).
+
+## 14. Light and dark, taskbar, file manager, and a look that checks itself
+
+- **A pair**: `andalus` (dark) and `andalus-light` pick from the same groups; `pair` names the other
+  half and `light = true` the light one. Tests hold the two complete and check that every option of
+  the light half is light. `AndalusDark.colors` and `AndalusLight.colors` are our own schemes; a test
+  asks for a contrast of 7 for normal text and 4.5 for all other text.
+- **Who decides light or dark for GTK apps**: with Noctalia running, Noctalia does. It writes
+  noctalia.css, the GTK theme's name and `color-scheme` by its own mode, again with every wallpaper.
+  So each GTK option also sets that mode (`{ type = "shell", set = "mode" }`). Without Noctalia
+  gtk-theme.sh writes stand-ins that give the KDE scheme's colours the names GTK apps use.
+- **Taskbar** (`taskbar.toml`): `{ type = "shell", set = "bar" | "position" | "visibility" | "size" }`
+  through `andalus-desktop bar set` and Studio's settings.json; available where the condition
+  `andalus-taskbar` holds. Plasma's own panel is left alone.
+- **File manager** (`files.toml`): Thunar, Dolphin or GNOME's Files, as the app that opens folders.
+- **Parts and stand-ins**: `parts = ["deco:org.kde.klassy", …]` names what must be installed before
+  an option is written, `fallback = [ids]` what is used instead when an AUR build failed. The step
+  says so; its packages come along from the repositories.
+- **The check**: after a run every look option is read again (`Look::unmet`); what is not in effect
+  is in the log, on the Look page and in `andalus look check [preset|option]`.
+- **Needs more than the run**: programs that are open keep their old style until they are started
+  again; Flatpak GTK 3 apps need the theme's own Flatpak extension.
+- **The small desktop** (`desktop.rs`, `desktop/bar.rs`, `desktop/files.rs`): one of two photographs
+  (previews/wallpapers, credited there), the file manager with the theme's own icons, the terminal,
+  the taskbar. The textures are kept once for all cards and a card is drawn again only when it
+  changes. Klassy's icon themes show the picture of the finished Andalus icons until they are made.
