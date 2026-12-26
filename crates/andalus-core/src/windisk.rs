@@ -123,13 +123,15 @@ fn unescape(s: &str) -> Vec<u8> {
 /// Does the kernel hold what is mounted at `at` read-only (the whole file system, not only this way
 /// to it)? None: nothing is mounted there. `info`: /proc/self/mountinfo.
 pub fn read_only_in(info: &str, at: &str) -> Option<bool> {
+    // (the last one lies on top)
     info.lines()
+        .rev()
         .filter_map(|l| {
             let (a, b) = l.split_once(" - ")?;
             let point = a.split(' ').nth(4)?;
             (unescape(point) == at.as_bytes()).then(|| b.split(' ').nth(2).is_some_and(|o| o.split(',').any(|o| o == "ro")))
         })
-        .last()
+        .next()
 }
 
 pub fn read_only(at: &str) -> Option<bool> {

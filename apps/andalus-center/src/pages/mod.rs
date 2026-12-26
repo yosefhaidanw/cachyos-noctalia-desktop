@@ -14,6 +14,7 @@ pub mod eac_run;
 pub mod games;
 pub mod home;
 pub mod launch;
+pub mod library;
 pub mod machine;
 pub mod part;
 pub mod perf;
@@ -29,6 +30,7 @@ pub mod ttests;
 pub mod tweakrow;
 pub mod tweaks;
 pub mod welcome;
+pub mod windows;
 
 /// The heading of a page: a sentence, and a quieter one under it.
 pub fn title(text: &str, sub: &str) -> gtk::Box {
@@ -102,6 +104,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "history" => center::history(st),
         "profiles" => center::profiles(st),
         "eac" => eac::build(st),
+        "windows" => windows::build(st),
         "troubleshoot" => trouble::build(st),
         "sensors" => sensors::build(st),
         "games" => games::build(st),

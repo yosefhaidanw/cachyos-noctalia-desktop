@@ -141,6 +141,8 @@ layouts (ClearClock by nirusaki, Mond by styrish, Quran Widget by mezoahmedii, P
 yahya637) are downloaded by Noctalia, not stored here.
 Andalus Center's interface font, IBM Plex (Sans, Sans Arabic, Serif, Mono; SIL OFL 1.1), comes from the
 `ttf-ibm-plex` package and is not stored here.
+What Andalus Center says about anti-cheat comes from AreWeAntiCheatYet (© 2021 Starz0r, Curve; MIT), downloaded on
+request and not stored here.
 Their licenses apply to their content.
 Bundled here unmodified, each with its licence file: the fonts Smooch (The Smooch Project Authors), FN Octahedron
 (Fox Nóvak) and Poppins (Indian Type Foundry), all SIL OFL 1.1; the Andalus lock screen is KDE's lock screen QML

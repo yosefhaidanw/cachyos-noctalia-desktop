@@ -675,6 +675,16 @@ impl Head {
         h
     }
 
+    /// At the other end of the title's line (a search field).
+    pub fn beside_title(&self, w: &impl IsA<gtk::Widget>) {
+        if let Some(line) = self.link.parent().and_downcast::<gtk::Box>() {
+            w.set_hexpand(true);
+            w.set_halign(gtk::Align::End);
+            w.set_valign(gtk::Align::Center);
+            line.append(w);
+        }
+    }
+
     pub fn say(&self, title: &str, sub: &str) {
         if self.title.label() != title {
             // (another part: the link beside it is a new one)

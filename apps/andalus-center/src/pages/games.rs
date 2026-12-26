@@ -6,7 +6,7 @@ use super::launch::{self, Here, Opts};
 use crate::court::{Areas, Plan, Track, GAP};
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf};
-use crate::shelf::Shelf;
+use crate::shelf::{Head, Shelf};
 use crate::studio::Studio;
 use crate::theme::Width;
 use crate::widgets::{self, label};
@@ -304,11 +304,54 @@ fn confirm_mango(st: &Rc<Studio>) {
     d.present(Some(&st.win));
 }
 
+/// Two tabs: the line, and whether a game runs at all (pages/library.rs, made when it is opened).
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    let library = st.take_at().as_deref() == Some("library");
+    let both = gtk::Stack::builder().transition_type(gtk::StackTransitionType::None).build();
+    // (the page that is not seen does not make this one higher)
+    both.set_vhomogeneous(false);
+    let heads: Rc<RefCell<Vec<Rc<Head>>>> = Rc::default();
+    let turn: Rc<dyn Fn(usize)> = {
+        let (w, stack, heads) = (Rc::downgrade(st), both.downgrade(), Rc::downgrade(&heads));
+        Rc::new(move |i| {
+            let (Some(st), Some(stack), Some(heads)) = (w.upgrade(), stack.upgrade(), heads.upgrade()) else { return };
+            if let Some(h) = heads.borrow().get(i) {
+                if i == 1 && stack.child_by_name("library").is_none() {
+                    let again = stack.downgrade();
+                    let lit = Rc::downgrade(&heads);
+                    let line: Rc<dyn Fn()> = Rc::new(move || {
+                        if let (Some(s), Some(h)) = (again.upgrade(), lit.upgrade()) {
+                            h.borrow()[0].light(0);
+                            s.set_visible_child_name("line");
+                        }
+                    });
+                    stack.add_named(&super::library::build(&st, h, line), Some("library"));
+                }
+                h.light(i);
+            }
+            stack.set_visible_child_name(if i == 1 { "library" } else { "line" });
+        })
+    };
+    for _ in 0..2 {
+        let t = turn.clone();
+        heads.borrow_mut().push(Head::new(&["gl.t_line", "gl.t_mine"].map(|k| (tr(k).to_string(), None)), move |i| t(i)));
+    }
+    let first = heads.borrow()[0].clone();
+    first.light(0);
+    both.add_named(&line_page(st, &first), Some("line"));
+    st.keep(heads);
+    if library {
+        turn(1);
+    }
+    both.upcast()
+}
+
+fn line_page(st: &Rc<Studio>, head: &Rc<Head>) -> gtk::Widget {
     let page = Areas::new(GAP, plan);
     let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
     c.add_css_class("games");
-    c.append(&super::title(tr("games.title"), tr("games.sub")));
+    head.say(tr("games.title"), tr("games.sub"));
+    c.append(&head.root);
     let spin = widgets::spinner_box(tr("common.looking"));
     c.append(&spin);
     page.put("c", &c);

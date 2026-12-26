@@ -178,6 +178,7 @@ After the first run, the same window is a **control center**:
 |---|---|
 | Home | a drawing of this PC with live values (temperature, load, memory, disk, battery), what waits for you with its button, the power mode, and the last change with Undo. A click on a part opens its page. "All checks" has the full list and the profile you applied last compared with the PC now |
 | Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
+| I come from Windows (from Home, Apps, the end of the setup and the search) | what does the job of the programs you used there, said honestly when it is not the same; where the places of Windows are here; your files on a Windows disk, which is only ever opened for reading and only when you press the button; the way to the browser's own import (passwords are never read). Its texts are in `data/guides`. |
 | Performance | every part with its value; each part's page shows the last two minutes, what you can do and where to look when something is wrong. "All sensors" lists every temperature and fan |
 | Troubleshoot | checks and repairs by area |
 | Tweaks | apply single settings |
@@ -185,6 +186,7 @@ After the first run, the same window is a **control center**:
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
 | Games | one launch line for every game, built from the options you switch on (overlay, performance mode, frame limit, HDR, the "Steam DLL fix", …), with the overlay's keys and the way to the Easy Anti-Cheat guide below. Only what is installed goes into the line: a wrapper Steam cannot find would stop the game |
+| Games → Will my game run? | your Steam library and any game by its name: works, needs a setting, no online play, or not known, with the reason, the source and the date. The table is [AreWeAntiCheatYet](https://areweanticheatyet.com/)'s (MIT licence, © 2021 Starz0r, Curve): it is not part of this repository and is downloaded whole only when you press the button; your games are compared on the PC and nothing about them is sent. ProtonDB is only a link. Steam's files are never changed. |
 | Settings | day, night or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
 
 **Fixes → System & Storage → Memory full of temporary files** answers "why is so much memory in use when no

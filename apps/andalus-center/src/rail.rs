@@ -34,6 +34,7 @@ pub fn place_of(page: &str) -> &str {
         "status" => "dashboard",
         "sensors" => "perf",
         "eac" => "games",
+        "windows" => "center-apps",
         p if p.starts_with("part-") => "perf",
         p => p,
     }

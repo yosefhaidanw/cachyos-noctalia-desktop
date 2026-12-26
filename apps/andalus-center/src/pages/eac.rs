@@ -457,7 +457,7 @@ pub(super) fn command(st: &Rc<Studio>, cmd: &str) -> gtk::Box {
     b
 }
 
-fn open_uri(st: &Rc<Studio>, uri: &str) {
+pub(super) fn open_uri(st: &Rc<Studio>, uri: &str) {
     let l = gtk::UriLauncher::new(uri);
     let st2 = st.clone();
     l.launch(Some(&st.win), gio::Cancellable::NONE, move |r| {
