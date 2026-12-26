@@ -65,7 +65,13 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         _ => None,
     };
     if let Some(p) = place {
-        p.child_focus(gtk::DirectionType::TabForward);
+        // (only a page that stands in the window can have the focus)
+        let w = p.downgrade();
+        gtk::glib::idle_add_local_once(move || {
+            if let Some(p) = w.upgrade().filter(|p| p.root().is_some()) {
+                p.child_focus(gtk::DirectionType::TabForward);
+            }
+        });
         shelf::show(&p);
     }
     super::scrolls(&page)
