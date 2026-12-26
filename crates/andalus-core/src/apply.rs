@@ -760,6 +760,17 @@ pub fn notify_after(steps: &[UserStep]) -> Vec<String> {
     said
 }
 
+/// What [`look_check`] found in this program's last run: the run, how many options it looked at,
+/// and the ones that are not in effect.
+type Checked = (String, usize, Vec<crate::look::Unmet>);
+static CHECKED: std::sync::Mutex<Option<Checked>> = std::sync::Mutex::new(None);
+
+/// How the look options of a run turned out when they were looked at again (None: the run had none,
+/// or it was another program's).
+pub fn look_checked(run: &str) -> Option<(usize, Vec<crate::look::Unmet>)> {
+    CHECKED.lock().ok()?.as_ref().filter(|c| c.0 == run).map(|c| (c.1, c.2.clone()))
+}
+
 /// Look at every look option of a run again, as the desktop has it now: what did not take effect,
 /// and why. The Look page shows the same ([`crate::look::last_set`]). What a stand-in replaced has
 /// been said by its step.
@@ -773,6 +784,9 @@ fn look_check(steps: &[UserStep]) -> Vec<String> {
     let told: Vec<String> = INSTEAD.lock().map(|l| l.iter().filter(|(r, _)| *r == run).map(|(_, t)| t.clone()).collect()).unwrap_or_default();
     let lang = crate::l10n::session_lang();
     let bad = look.unmet(&ids, &tweaks, &crate::system::System::probe());
+    if let Ok(mut c) = CHECKED.lock() {
+        *c = Some((run, ids.len(), bad.clone()));
+    }
     let mut v: Vec<String> = bad.into_iter().filter(|u| !told.contains(&u.id)).map(|u| t!("look_unmet", "not in effect: {}: {}", u.name, u.why).render(lang)).collect();
     if v.is_empty() && told.is_empty() {
         v.push(t!("look_all_met", "every part of the look is in effect ({})", ids.len()).render(lang));

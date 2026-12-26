@@ -423,7 +423,16 @@ impl Desk {
     }
 
     pub fn pic(self) -> Pic {
-        Pic::free(Box::new(move |sn, of, w, h| self.draw(sn, of, w, h)), H)
+        self.pic_of(H)
+    }
+
+    /// For a small card: a desk with less room on it, so that all on it is larger.
+    pub fn small_pic(self) -> Pic {
+        self.pic_of(225.0)
+    }
+
+    fn pic_of(self, high: f64) -> Pic {
+        Pic::free(Box::new(move |sn, of, w, h| self.draw(sn, of, w, h)), high)
     }
 
     /// Let the window go down and come back once in `pic`, whose desktop follows `way`. Without
@@ -648,23 +657,24 @@ impl Desk {
             fill(&cr, k.view, 1.0);
             // a tick box, a slider, a field and two buttons
             let y = shown + row / 2.0;
-            k.tick(&cr, x0, y - 7.0, 14.0);
-            k.slider(&cr, w * 0.55, y, x1 - w * 0.55 - 7.0, 0.62);
-            k.button(&cr, (x1 - bw, by, bw, foot), true);
-            k.button(&cr, (x1 - 2.0 * bw - 8.0, by, bw, foot), false);
+            k.tick(&cr, self.from(w, x0, 14.0), y - 7.0, 14.0);
+            self.slide(&cr, k, w, w * 0.55, y, x1 - w * 0.55 - 7.0, 0.62);
+            k.button(&cr, (self.from(w, x1 - bw, bw), by, bw, foot), true);
+            k.button(&cr, (self.from(w, x1 - 2.0 * bw - 8.0, bw), by, bw, foot), false);
             let fw = x1 - 2.0 * bw - 18.0 - x0;
-            preview::rounded(&cr, x0 + 0.5, by + 0.5, fw - 1.0, foot - 1.0, k.radius);
+            let fx = self.from(w, x0, fw);
+            preview::rounded(&cr, fx + 0.5, by + 0.5, fw - 1.0, foot - 1.0, k.radius);
             fill(&cr, k.view, 1.0);
-            preview::rounded(&cr, x0 + 0.5, by + 0.5, fw - 1.0, foot - 1.0, k.radius);
+            preview::rounded(&cr, fx + 0.5, by + 0.5, fw - 1.0, foot - 1.0, k.radius);
             line(&cr, k.accent, 0.8);
         }
         let (from, to) = preview::title_room(&self.bar, w);
         pen.fit(sn, &pen.text(if ar { "ملفاتي" } else { "Files" }, size, true), from + 4.0, th / 2.0, to - from - 8.0, 0.5, ink);
         let y = shown + row / 2.0;
-        pen.fit(sn, &pen.text(if ar { "الملفات المخفية" } else { "Hidden files" }, size, false), x0 + 20.0, y, w * 0.55 - x0 - 30.0, 0.0, k.ink);
-        pen.fit(sn, &pen.text(main, size, true), x1 - bw + 4.0, by + foot / 2.0, bw - 8.0, 0.5, on(k.accent));
-        pen.fit(sn, &pen.text(no, size, false), x1 - 2.0 * bw - 4.0, by + foot / 2.0, bw - 8.0, 0.5, k.ink);
-        pen.fit(sn, &pen.text(if ar { "Notes 12" } else { "ملاحظات ١٢" }, size, false), x0 + 7.0, by + foot / 2.0, x1 - 2.0 * bw - 32.0 - x0, 0.0, k.ink);
+        self.say(pen, sn, &pen.text(if ar { "الملفات المخفية" } else { "Hidden files" }, size, false), w, x0 + 20.0, y, w * 0.55 - x0 - 30.0, 0.0, k.ink);
+        self.say(pen, sn, &pen.text(main, size, true), w, x1 - bw + 4.0, by + foot / 2.0, bw - 8.0, 0.5, on(k.accent));
+        self.say(pen, sn, &pen.text(no, size, false), w, x1 - 2.0 * bw - 4.0, by + foot / 2.0, bw - 8.0, 0.5, k.ink);
+        self.say(pen, sn, &pen.text(if ar { "Notes 12" } else { "ملاحظات ١٢" }, size, false), w, x0 + 7.0, by + foot / 2.0, x1 - 2.0 * bw - 32.0 - x0, 0.0, k.ink);
         let room = shown - 2.0 - th;
         if self.page {
             // the three fonts, each a line as wide as the window
@@ -703,19 +713,31 @@ impl Desk {
         let names: [(usize, &str); 3] = if ar { [(1, "مستندات"), (7, "الصور"), (8, "Videos")] } else { [(1, "Notes"), (7, "Pictures"), (8, "فيديو")] };
         {
             let cr = sn.append_cairo(&rect(0.0, 0.0, w, h));
-            preview::rounded(&cr, x0 + 2.0, top - 4.0, cell - 4.0, pic + size * 1.5 + 11.0, k.radius.min(8.0));
+            preview::rounded(&cr, self.from(w, x0 + 2.0, cell - 4.0), top - 4.0, cell - 4.0, pic + size * 1.5 + 11.0, k.radius.min(8.0));
             fill(&cr, k.accent, 0.32);
         }
         for (i, (icon, name)) in names.iter().enumerate() {
-            let x = x0 + cell * i as f64;
+            let x = self.from(w, x0 + cell * i as f64, cell);
             self.icons.draw(sn, *icon, x + (cell - pic) / 2.0, top, pic);
             pen.fit(sn, &pen.text(name, size, false), x + 4.0, top + pic + 4.0 + size * 0.75, cell - 8.0, 0.5, k.ink);
         }
         if let Some((t, s)) = &self.pointer {
             let k = s / f64::from(t.height()).max(1.0);
             let pw = f64::from(t.width()) * k;
-            sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &rect(x0 + cell * 3.35 - pw / 2.0, th + (room - s) / 2.0, pw, *s));
+            sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &rect(self.from(w, x0 + cell * 3.35 - pw / 2.0, pw), th + (room - s) / 2.0, pw, *s));
         }
+    }
+
+    /// A slider, which fills from the side one reads from.
+    #[allow(clippy::too_many_arguments)]
+    fn slide(&self, cr: &cairo::Context, k: &Look, all: f64, x: f64, y: f64, w: f64, part: f64) {
+        cr.save().ok();
+        if is_arabic() {
+            cr.translate(all, 0.0);
+            cr.scale(-1.0, 1.0);
+        }
+        k.slider(cr, x, y, w, part);
+        cr.restore().ok();
     }
 
     /// A GTK program in its theme.
@@ -760,20 +782,20 @@ impl Desk {
             preview::rounded(&cr, 12.5, cy + 0.5, w - 25.0, card - 1.0, r);
             line(&cr, k.ink, 0.10);
             let (sw, sh) = (32.0, 17.0);
-            let (sx, sy) = (w - 22.0 - sw, cy + (card - sh) / 2.0);
+            let (sx, sy) = (self.from(w, w - 22.0 - sw, sw), cy + (card - sh) / 2.0);
             preview::rounded(&cr, sx, sy, sw, sh, sh / 2.0);
             fill(&cr, k.accent, 1.0);
-            cr.arc(sx + sw - sh / 2.0, sy + sh / 2.0, sh / 2.0 - 2.0, 0.0, std::f64::consts::TAU);
+            cr.arc(if ar { sx + sh / 2.0 } else { sx + sw - sh / 2.0 }, sy + sh / 2.0, sh / 2.0 - 2.0, 0.0, std::f64::consts::TAU);
             fill(&cr, WHITE, 1.0);
             let y = h - foot - 7.0;
-            k.button(&cr, (w - 12.0 - bw, y, bw, foot), true);
-            k.button(&cr, (w - 20.0 - 2.0 * bw, y, bw, foot), false);
+            k.button(&cr, (self.from(w, w - 12.0 - bw, bw), y, bw, foot), true);
+            k.button(&cr, (self.from(w, w - 20.0 - 2.0 * bw, bw), y, bw, foot), false);
         }
         pen.fit(sn, &pen.text("GTK", size, true), w * 0.3, head / 2.0, w * 0.4, 0.5, k.ink);
-        pen.fit(sn, &pen.text(if ar { "الوضع الليلي" } else { "Night light" }, size, false), 22.0, head + 7.0 + card / 2.0, w - 92.0, 0.0, k.ink);
+        self.say(pen, sn, &pen.text(if ar { "الوضع الليلي" } else { "Night light" }, size, false), w, 22.0, head + 7.0 + card / 2.0, w - 92.0, 0.0, k.ink);
         let y = h - foot / 2.0 - 7.0;
-        pen.fit(sn, &pen.text(if ar { "حفظ" } else { "Save" }, size, true), w - 8.0 - bw, y, bw - 8.0, 0.5, on(k.accent));
-        pen.fit(sn, &pen.text(if ar { "رجوع" } else { "Back" }, size, false), w - 16.0 - 2.0 * bw, y, bw - 8.0, 0.5, k.ink);
+        self.say(pen, sn, &pen.text(if ar { "حفظ" } else { "Save" }, size, true), w, w - 8.0 - bw, y, bw - 8.0, 0.5, on(k.accent));
+        self.say(pen, sn, &pen.text(if ar { "رجوع" } else { "Back" }, size, false), w, w - 16.0 - 2.0 * bw, y, bw - 8.0, 0.5, k.ink);
     }
 
     /// The window of the other desktop.
@@ -868,11 +890,12 @@ impl Desk {
         preview::rounded(&cr, x + 0.5, y + 0.5, w - 1.0, h - 1.0, k.radius + 3.0);
         line(&cr, k.ink, 0.18);
         let mid = y + 8.0 + size + (h - 8.0 - size - pad - tile) / 2.0;
-        k.slider(&cr, x + pad, mid, w - 2.0 * pad, 0.7);
+        let all = 2.0 * x + w;
+        self.slide(&cr, k, all, x + pad, mid, w - 2.0 * pad, 0.7);
         let n = 4;
         let tw = (w - 2.0 * pad - 6.0 * (n as f64 - 1.0)) / n as f64;
         for i in 0..n {
-            let tx = x + pad + i as f64 * (tw + 6.0);
+            let tx = self.from(all, x + pad + i as f64 * (tw + 6.0), tw);
             let at = (tx, y + h - pad - tile, tw, tile);
             k.button(&cr, at, i == 0);
             cr.arc(tx + tw / 2.0, at.1 + tile / 2.0, 4.0, 0.0, std::f64::consts::TAU);
@@ -882,8 +905,8 @@ impl Desk {
         let l = pen.text("70%", size, false);
         let n = f64::from(l.pixel_size().0);
         let ty = y + 9.0 + size * 0.6;
-        pen.fit(sn, &pen.text(if is_arabic() { "الصوت" } else { "Volume" }, size, true), x + pad, ty, w - 2.0 * pad - n - 6.0, 0.0, k.ink);
-        pen.fit(sn, &l, x + w - pad - n, ty, n + 1.0, 0.0, k.ink);
+        self.say(pen, sn, &pen.text(if is_arabic() { "الصوت" } else { "Volume" }, size, true), all, x + pad, ty, w - 2.0 * pad - n - 6.0, 0.0, k.ink);
+        self.say(pen, sn, &l, all, x + w - pad - n, ty, n + 1.0, 0.0, k.ink);
     }
 
     /// The panel, or a dock; returns the middle of its buttons.
@@ -896,7 +919,7 @@ impl Desk {
         let mut mids = [(0.0, 0.0); 5];
         let y = at.1 + at.3 / 2.0;
         for (i, m) in mids.iter_mut().enumerate() {
-            *m = ((w - long) / 2.0 + step * (i as f64 + 0.5), y);
+            *m = (self.from(w, (w - long) / 2.0 + step * (i as f64 + 0.5), 0.0), y);
         }
         {
             // the open window's button is lit
@@ -912,7 +935,7 @@ impl Desk {
         if !self.dock {
             let l = pen.text("10:08", self.ui.1 * 96.0 / 72.0, false);
             let lw = f64::from(l.pixel_size().0);
-            pen.fit(sn, &l, w - 14.0 - lw, y, lw + 1.0, 0.0, k.ink);
+            self.say(pen, sn, &l, w, w - 14.0 - lw, y, lw + 1.0, 0.0, k.ink);
         }
         mids
     }

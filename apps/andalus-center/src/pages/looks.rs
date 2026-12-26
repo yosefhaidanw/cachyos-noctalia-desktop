@@ -355,12 +355,12 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
         line.append(&l);
     }
     b.append(&line);
-    let sh = Shelf::new(15.0, 9.0);
-    sh.set_gaps(0.6, 0.6);
+    let sh = Shelf::new(9.0, 4.0);
+    sh.set_gaps(0.5, 0.6);
     let mut all = vec![];
     for p in ui.lc.look.presets.iter().filter(|p| !p.picks.is_empty()) {
         let own: Vec<(String, String)> = ui.picks(&p.id).iter().filter_map(|t| t.choice.clone().map(|g| (g, t.id.clone()))).collect();
-        let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").pic();
+        let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").small_pic();
         let face = gtk::Button::new();
         let card = Card::new(&face, &pic, p.name_in(lang()), None);
         card.no_signs();
@@ -391,8 +391,9 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     let s2 = sh.downgrade();
     theme::follow(&sh, move |w| {
         if let Some(s) = s2.upgrade() {
-            // large enough to know each by its picture: two or three beside each other
-            s.set_columns(15.0, 9.0, Some(if w == Width::Small { 2 } else { n.clamp(1, 3) }));
+            // all in one line under the desktop, so that they are seen without scrolling; in a small
+            // window, which scrolls as a whole, large enough to know each by its picture
+            s.set_columns(9.0, 4.0, Some(if w == Width::Small { 2 } else { n.max(1) }));
         }
     });
     b.append(&sh);
@@ -504,21 +505,28 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     if !ui.lc.plasma && ui.lc.hidden_groups() > 0 {
         left.append(&label(&trf("look.kde_hidden_d", &[&ui.lc.hidden_groups()]), &["group-note"]));
     }
-    let scroll = |w: &gtk::Widget| {
+    // each half scrolls for itself; in a small window they scroll together, as one page
+    let scroll = |w: &gtk::Widget, whole: bool| {
         let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(w).vexpand(true).hexpand(true).build();
         s.add_css_class("shelf-in");
+        let s2 = s.downgrade();
+        theme::follow(&s, move |w| {
+            if let Some(s) = s2.upgrade() {
+                s.set_vscrollbar_policy(if (w == Width::Small) == whole { gtk::PolicyType::Automatic } else { gtk::PolicyType::Never });
+            }
+        });
         s
     };
     let g = gtk::Grid::new();
     g.set_column_homogeneous(true);
     g.add_css_class("look-grid");
-    g.attach(&scroll(left.upcast_ref()), 0, 0, 2, 1);
-    g.attach(&scroll(ui.shelf.upcast_ref()), 2, 0, 3, 1);
+    g.attach(&scroll(left.upcast_ref(), false), 0, 0, 2, 1);
+    g.attach(&scroll(ui.shelf.upcast_ref(), false), 2, 0, 3, 1);
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     page.add_css_class("pg");
     page.set_vexpand(true);
     page.append(&ui.head.root);
-    page.append(&g);
+    page.append(&scroll(g.upcast_ref(), true));
     holder.append(&page);
     let u = Rc::downgrade(&ui);
     st.waits(move || {

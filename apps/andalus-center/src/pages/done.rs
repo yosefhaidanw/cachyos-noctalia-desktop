@@ -1,7 +1,8 @@
 //! Done: how the run went and what it did item by item (what failed first, with its log; then
 //! apps, removals, settings), and beside it what comes next.
 use crate::changes::{self, Mark};
-use crate::i18n::{tr, trf};
+use crate::engine::Ctx;
+use crate::i18n::{lang, tr, trf};
 use crate::studio::{Mode, Pending, Studio};
 use crate::widgets;
 use adw::prelude::*;
@@ -131,6 +132,33 @@ fn card_section(body: &gtk::Box, title: &str, hint: &str, cards: Vec<changes::Ca
     body.append(&changes::section(title, n, hint, &g));
 }
 
+/// The look was looked at again after the run: what is not in effect, and why; when all of it is,
+/// one line. What failed as a step has been said above, and is not said twice.
+fn look_check(ctx: &Ctx, s: &crate::studio::Summary, report: &changes::Report) -> Option<gtk::Box> {
+    // (ANDALUS_CENTER_FAKE_UNMET=<option,…>: a simulated run says these were in it)
+    let fake = || {
+        let v = std::env::var("ANDALUS_CENTER_FAKE_UNMET").ok().filter(|_| s.simulated)?;
+        let ids: Vec<String> = v.split(',').filter(|x| !x.is_empty()).map(str::to_string).collect();
+        Some((ids.len(), ctx.look.unmet(&ids, &ctx.tweaks, &ctx.sys)))
+    };
+    let (of, bad) = andalus_core::apply::look_checked(&s.run).or_else(fake)?;
+    let told = |id: &str| report.failed.iter().any(|f| f.2.as_deref() == Some(id)) || report.settings.iter().any(|x| x.0.as_deref() == Some(id) && matches!(x.2, Mark::Failed | Mark::Waiting));
+    let left: Vec<_> = bad.iter().filter(|u| !told(&u.id)).collect();
+    if left.is_empty() {
+        // (some failed above: "all in effect" would be wrong)
+        return bad.is_empty().then(|| changes::section(tr("done.look"), of, "", &widgets::label(tr("done.look_ok"), &["know-d"])));
+    }
+    let g = changes::grid();
+    for u in &left {
+        let why = u.why.render(lang());
+        let name = ctx.tweak(&u.id).map_or_else(|| u.id.clone(), |t| t.name_in(lang()).to_string());
+        let c = changes::Card::new(changes::tweak_icon(ctx, &u.id, 32), &name, &why, Mark::Waiting);
+        c.child.set_tooltip_text(Some(&why));
+        g.put(&c.child);
+    }
+    Some(changes::section(tr("done.look"), left.len(), tr("done.look_d"), &g))
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let r = st.result.borrow().clone();
     let wizard = st.mode.get() == Mode::Wizard;
@@ -198,6 +226,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             list.append(&card.child);
         }
         col.append(&changes::section(tr("ap.attention"), groups.len(), "", &list));
+    }
+
+    if let (Some(ctx), Some(s)) = (&ctx, &r) {
+        if let Some(b) = look_check(ctx, s, &report) {
+            col.append(&b);
+        }
     }
 
     if let Some(ctx) = &ctx {
