@@ -151,7 +151,6 @@ impl Waiting {
 
 struct Shell {
     ground: Ground,
-    root: gtk::Overlay,
     sky: crate::sky::Sky,
     toast: adw::ToastOverlay,
     stack: gtk::Stack,
@@ -470,7 +469,7 @@ impl Studio {
     fn rebuild_to(self: &Rc<Self>, page: &str) {
         self.fit();
         let shell = self.build_shell();
-        self.win.set_content(Some(&shell.root));
+        self.win.set_content(Some(&shell.sky));
         self.fit();
         *self.shell.borrow_mut() = Some(shell);
         self.page.replace(String::new());
@@ -852,15 +851,14 @@ impl Studio {
         sill.add_named(&bar, Some("bar"));
         content.append(&sill);
         main.append(&content);
-        let sky = crate::sky::Sky::new(&ground);
-        root.add_overlay(&sky);
+        let sky = crate::sky::Sky::new(&ground, &root);
         let w = sky.downgrade();
         theme::before_turn(move |dark| {
             if let Some(sky) = w.upgrade() {
                 sky.turn(dark);
             }
         });
-        Shell { ground, root, sky, toast, stack, up, bar, sill, back, next, counter, drop, rows, rail }
+        Shell { ground, sky, toast, stack, up, bar, sill, back, next, counter, drop, rows, rail }
     }
 
     // ---------------------------------------------------------------- navigation

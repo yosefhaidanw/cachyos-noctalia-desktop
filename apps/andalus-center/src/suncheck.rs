@@ -1,9 +1,7 @@
 //! Checks of the sun (see `shot`): pictures of its way, and what it takes.
-use crate::shot::capture;
 use crate::studio::{apply_appearance, Studio};
 use adw::prelude::*;
 use gtk::glib;
-use adw::subclass::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -20,34 +18,47 @@ fn change() {
     apply_appearance(if is_dark() { "light" } else { "dark" });
 }
 
-/// The way from day to night (or back) in nine pictures, and scrolling in four.
-pub async fn pictures(st: &Rc<Studio>, path: &str) {
-    let Some(sky) = st.sky() else { return };
+/// `ANDALUS_CENTER_SHOT_CHECK=sun`: film what `ANDALUS_CENTER_FILM` says, as it is drawn, frame by
+/// frame: `turn` (day and night change), `go:<page>`, `scroll:<part>`, `wait:<ms>`, separated by
+/// commas. The frames are `<path>-000.png` …, and `<path>-film.txt` says when each was drawn and how
+/// the light stood.
+pub async fn film(st: &Rc<Studio>, path: &str) {
     let win: gtk::Widget = st.win.clone().upcast();
-    let save = |s: String| {
-        if let Err(e) = capture(&win, &path.replace(".png", &format!("-{s}.png"))) {
+    let (Some(clock), Some(native)) = (win.frame_clock(), win.native()) else { return };
+    let frames: Rc<RefCell<Vec<(i64, gtk::gsk::RenderNode, crate::sunset::Light, bool)>>> = Rc::default();
+    let (f, w, sky) = (frames.clone(), win.clone(), st.sky());
+    let id = clock.connect_after_paint(move |c| {
+        let sn = gtk::Snapshot::new();
+        gtk::WidgetPaintable::new(Some(&w)).snapshot(&sn, f64::from(w.width()), f64::from(w.height()));
+        if let Some(n) = sn.to_node() {
+            f.borrow_mut().push((c.frame_time(), n, crate::sunset::now(), sky.as_ref().is_some_and(|s| s.is_on())));
+        }
+    });
+    win.queue_draw();
+    wait(120).await;
+    for step in std::env::var("ANDALUS_CENTER_FILM").unwrap_or_else(|_| "turn,wait:2600".into()).split(',') {
+        match step.split_once(':') {
+            Some(("go", p)) => st.go(p),
+            Some(("wait", ms)) => wait(ms.parse().unwrap_or(500)).await,
+            Some(("scroll", y)) => scroll(&win, y.parse().unwrap_or(0.0)),
+            _ => change(),
+        }
+    }
+    win.queue_draw();
+    wait(120).await;
+    clock.disconnect(id);
+    let Some(r) = native.renderer() else { return };
+    let mut said = String::new();
+    let area = gtk::graphene::Rect::new(0.0, 0.0, win.width() as f32, win.height() as f32);
+    let frames = frames.take();
+    let first = frames.first().map_or(0, |f| f.0);
+    for (i, (t, n, l, on)) in frames.iter().enumerate() {
+        said += &format!("{i} {:.1} {on} {:.4} {:.4} {:.4} {:.1}\n", (t - first) as f64 / 1000.0, l.night.unwrap_or(-1.0), l.dip, l.reach, l.court);
+        if let Err(e) = r.render_texture(n, Some(&area)).save_to_png(path.replace(".png", &format!("-{i:03}.png"))) {
             eprintln!("sun: {e}");
         }
-    };
-    for (i, y) in [0.0, 0.33, 0.66, 1.0].into_iter().enumerate() {
-        scroll(&win, y);
-        wait(250).await;
-        save(format!("s{i:02}"));
     }
-    scroll(&win, 0.0);
-    wait(250).await;
-    if !sky.lay(!is_dark(), 0.0) {
-        eprintln!("sun: nothing to lay over");
-    }
-    // (held, not played)
-    crate::theme::before_turn(|_| {});
-    change();
-    for i in 0..=8 {
-        sky.at(f64::from(i) / 8.0, 0.0);
-        wait(250).await;
-        save(format!("{i:02}"));
-    }
-    sky.end();
+    let _ = std::fs::write(path.replace(".png", "-film.txt"), said);
 }
 
 fn scroll(w: &gtk::Widget, y: f64) {
@@ -85,7 +96,7 @@ pub async fn times(st: &Rc<Studio>) {
     let (Some(clock), Some(set)) = (win.frame_clock(), gtk::Settings::default()) else { return };
     let frames: Rc<RefCell<Vec<(Instant, bool)>>> = Rc::default();
     let (f, sky) = (frames.clone(), st.sky());
-    clock.connect_after_paint(move |_| f.borrow_mut().push((Instant::now(), sky.as_ref().is_some_and(|s| s.is_visible()))));
+    clock.connect_after_paint(move |_| f.borrow_mut().push((Instant::now(), sky.as_ref().is_some_and(|s| s.is_on()))));
     let kind = win.native().and_then(|n| n.renderer()).map(|r| r.type_().name().to_string()).unwrap_or_default();
     set.set_gtk_enable_animations(true);
     eprintln!("sun: {kind}, {}x{}, moves: {}", win.width(), win.height(), crate::sky::moves(&win));
@@ -121,7 +132,7 @@ pub async fn times(st: &Rc<Studio>) {
         change();
         wait(ms).await;
     }
-    eprintln!("sun: after turning back quickly: {}", if st.sky().is_some_and(|s| s.is_visible()) { "STILL THERE" } else { "gone" });
+    eprintln!("sun: after turning back quickly: {}", if st.sky().is_some_and(|s| s.is_on()) { "STILL THERE" } else { "gone" });
     for on in [false, true, false, true] {
         set.set_gtk_enable_animations(on);
         wait(500).await;
@@ -155,7 +166,7 @@ pub async fn pages(st: &Rc<Studio>) {
     clock.connect_before_paint(move |_| b.set(Instant::now()));
     let f = frames.clone();
     let s = sky.clone();
-    clock.connect_after_paint(move |_| f.borrow_mut().push((began.get(), Instant::now(), s.is_visible().then(|| s.imp().part.get()))));
+    clock.connect_after_paint(move |_| f.borrow_mut().push((began.get(), Instant::now(), s.is_on().then(|| crate::sunset::now().night.map_or(1.0, |p| if is_dark() { p } else { 1.0 - p })))));
     let kind = win.native().and_then(|n| n.renderer()).map(|r| r.type_().name().to_string()).unwrap_or_default();
     eprintln!("sun: {kind}, {}x{}, moves: {}, animations asked for: {}", win.width(), win.height(), crate::sky::moves(&win), set.is_gtk_enable_animations());
     let ms = |a: Instant, b: Instant| b.saturating_duration_since(a).as_secs_f64() * 1000.0;
@@ -168,7 +179,7 @@ pub async fn pages(st: &Rc<Studio>) {
             let (t0, c0) = (Instant::now(), used().0);
             change();
             let call = ms(t0, Instant::now());
-            wait(1500).await;
+            wait(2200).await;
             let c = used().0 - c0;
             let v = frames.borrow();
             let first = v.first().map_or(0.0, |x| ms(t0, x.1));

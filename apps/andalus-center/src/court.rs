@@ -2,6 +2,7 @@
 //! [`Water`], the last two minutes of what is measured; [`Basin`], how full something is; and
 //! [`Areas`], a page's rooms, arranged for the window's width. Rooms and ledges are classes in
 //! frame.css.
+use crate::sunset;
 use crate::theme::{self, Width};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -28,12 +29,18 @@ fn faint(c: &str, a: f32) -> gdk::RGBA {
 struct Floor {
     w: i32,
     h: i32,
-    dark: bool,
     rtl: bool,
     u: f64,
-    /// how far down the light reaches, and how wide the lit place is
+    /// how far down the light reaches, and how wide the lit place is (not more than the window's
+    /// height and a quarter)
     reach: f64,
     court: f64,
+    /// how low the light stands (0: as the page is drawn)
+    low: f64,
+    /// the floor near the light and away from it, and where the light falls
+    near: [f64; 3],
+    far: [f64; 3],
+    sun: [f64; 3],
 }
 
 /// The floor is soft everywhere: it is painted this much smaller and shown larger.
@@ -45,63 +52,80 @@ const ASIDE: f64 = 0.125;
 /// A soft picture: its size, and its pixels (RGBA, the colours times the alpha).
 type Painted = (i32, i32, Vec<u8>);
 
+fn byte(v: f64) -> u8 {
+    (v * 255.0 + 0.5) as u8
+}
+
 /// The floor without the light.
 fn floor(f: &Floor) -> Painted {
-    let k = theme::colors(f.dark);
-    let (near, far) = (rgb(k.floor), rgb(k.floor2));
     let (w, h) = ((f.w / COARSE).max(1), (f.h / COARSE).max(1));
     let (fw, fh) = (f64::from(f.w), f64::from(f.h));
-    let mut px = Vec::with_capacity((w * h * 4) as usize);
-    for j in 0..h {
-        let y = (f64::from(j) + 0.5) * fh / f64::from(h);
-        for i in 0..w {
-            let x = (f64::from(i) + 0.5) * fw / f64::from(w);
+    let by: [f64; 3] = std::array::from_fn(|c| f.far[c] - f.near[c]);
+    let mut px = vec![255u8; (w * h * 4) as usize];
+    for (j, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
+        let y = (j as f64 + 0.5) * fh / f64::from(h);
+        let dy = (y - 0.58 * fh) / (0.85 * fh);
+        for (i, p) in row.chunks_exact_mut(4).enumerate() {
+            let x = (i as f64 + 0.5) * fw / f64::from(w);
             // from the side where reading starts
             let s = if f.rtl { fw - x } else { x };
-            let away = (((s - 0.38 * fw) / (0.75 * fw)).hypot((y - 0.58 * fh) / (0.85 * fh))).min(1.0);
+            let dx = (s - 0.38 * fw) / (0.75 * fw);
+            let away = (dx * dx + dy * dy).sqrt().min(1.0);
             for c in 0..3 {
-                px.push(((near[c] + (far[c] - near[c]) * away) * 255.0).round() as u8);
+                p[c] = byte(f.near[c] + by[c] * away);
             }
-            px.push(255);
         }
     }
     (w, h, px)
 }
 
 /// The light that falls on it: a wide beam from the corner beside the rail and a thin one next to
-/// it, both leaning into the page. A picture of its own, so that it can move without being painted
-/// again.
+/// it, both leaning into the page; the lower it stands, the farther they lean, the softer they are.
+/// A picture of its own, so that it can move with the scrolling without being painted again.
 fn beam(f: &Floor) -> Painted {
-    let sun = rgb(theme::colors(f.dark).sun);
     let (fw, fh) = (f64::from(f.w), f64::from(f.h));
     let wide = fw * (1.0 + 2.0 * ASIDE);
     let (w, h) = (((wide / f64::from(COARSE)) as i32).max(1), (f.h / COARSE).max(1));
     let rail = 6.25 * 16.0 * f.u;
-    let long = f.court.min(fh * 1.25);
-    let end = fh * f.reach;
-    let (first, lean, soft) = (long * 0.56, 0.46, 18.0 * f.u);
+    let long = f.court;
+    let end = fh * f.reach * (1.0 + 0.10 * f.low);
+    let (first, soft) = (long * 0.56 * (1.0 + 0.12 * f.low), 18.0 * f.u * (1.0 + 2.2 * f.low.max(0.0)));
+    let lean = 0.46 * (1.0 + 1.15 * f.low);
     let (bw, bh) = (first + (end + 40.0) * lean + 40.0, end + 40.0);
     // 0 → 1 over an edge
     let edge = |d: f64| {
         let t = (d / soft * 0.5 + 0.5).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
-    let mut px = Vec::with_capacity((w * h * 4) as usize);
-    for j in 0..h {
-        let y = (f64::from(j) + 0.5) * fh / f64::from(h);
-        for i in 0..w {
-            let x = (f64::from(i) + 0.5) * wide / f64::from(w) - fw * ASIDE;
+    // (outside of the edges it is all or nothing: most of the floor)
+    let mut px = vec![0u8; (w * h * 4) as usize];
+    for (j, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
+        let y = (j as f64 + 0.5) * fh / f64::from(h);
+        let below = edge(end - y);
+        if below <= 0.0 {
+            break;
+        }
+        let side = first + (y + 40.0) * lean;
+        let down = (y + 40.0) / bh;
+        for (i, p) in row.chunks_exact_mut(4).enumerate() {
+            let x = (i as f64 + 0.5) * wide / f64::from(w) - fw * ASIDE;
             let s = if f.rtl { fw - x } else { x };
             let d = s - rail;
-            let t = (((d + 40.0) / bw - 0.1) * 0.65 + (y + 40.0) / bh) / 1.4225;
-            let fade = if t < 0.62 { 1.0 - 0.1 * (t / 0.62).max(0.0) } else { 0.9 - 0.7 * ((t - 0.62) / 0.38).min(1.0) };
-            let side = first + (y + 40.0) * lean;
-            let below = edge(end - y);
-            let wide = edge((side - d) * 0.91) * below * fade;
-            let thin = edge((d - side - long * 0.1) * 0.91) * edge((side + long * 0.155 - d) * 0.91) * below * 0.5;
-            let light = 1.0 - (1.0 - wide) * (1.0 - thin);
-            px.extend(sun.map(|c| (c * light * 255.0).round() as u8));
-            px.push((light * 255.0).round() as u8);
+            let first = edge((side - d) * 0.91);
+            let second = edge((d - side - long * 0.1) * 0.91);
+            let light = if first <= 0.0 && second <= 0.0 {
+                continue;
+            } else {
+                let t = (((d + 40.0) / bw - 0.1) * 0.65 + down) / 1.4225;
+                let fade = if t < 0.62 { 1.0 - 0.1 * (t / 0.62).max(0.0) } else { 0.9 - 0.7 * ((t - 0.62) / 0.38).min(1.0) };
+                let wide = first * below * fade;
+                let thin = second * edge((side + long * 0.155 - d) * 0.91) * below * 0.5;
+                1.0 - (1.0 - wide) * (1.0 - thin)
+            };
+            for c in 0..3 {
+                p[c] = byte(f.sun[c] * light);
+            }
+            p[3] = byte(light);
         }
     }
     (w, h, px)
@@ -133,14 +157,10 @@ mod imp {
         pub seen: Cell<(i32, i32)>,
         pub(super) paint: RefCell<Option<(super::Floor, gdk::Texture)>>,
         pub(super) light: RefCell<Option<(super::Floor, gdk::Texture)>>,
-        /// the light of the page before, while it goes out
-        pub was: RefCell<Option<gdk::Texture>>,
-        /// how much of the page's own light is there
-        pub mix: Cell<f64>,
-        /// how low the sun is (0..1: the page is scrolled down)
+        /// how low the sun is (0..1: the page is scrolled down), and how low it will be
         pub sun: Cell<f64>,
-        /// how far the light is aside (-1..1), while day and night change
-        pub sway: Cell<f64>,
+        pub to: Cell<f64>,
+        pub sky: glib::WeakRef<crate::sky::Sky>,
         pub tick: RefCell<Option<gtk::TickCallbackId>>,
         /// what is scrolled on the page, and whether it was looked for already
         pub scrolls: RefCell<Vec<glib::WeakRef<gtk::Adjustment>>>,
@@ -152,7 +172,7 @@ mod imp {
         fn put(&self, sn: &gtk::Snapshot, t: &gdk::Texture, w: f32, h: f32) {
             let away = if self.obj().direction() == gtk::TextDirection::Rtl { -1.0 } else { 1.0 };
             // lower: the light falls farther into the page
-            let x = (self.sun.get() * 0.45 + self.sway.get() * 0.95).clamp(-1.0, 1.0) as f32 * away * w * super::ASIDE as f32;
+            let x = (self.sun.get() * 0.45) as f32 * away * w * super::ASIDE as f32;
             let long = 1.0 + 0.12 * self.sun.get() as f32;
             let side = w * super::ASIDE as f32;
             sn.append_scaled_texture(t, gsk::ScalingFilter::Linear, &rect(x - side, 0.0, w + 2.0 * side, h * long));
@@ -173,7 +193,6 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             self.reach.set(0.96);
-            self.mix.set(1.0);
             let o = self.obj().downgrade();
             self.dark.set(Some(adw::StyleManager::default().connect_dark_notify(move |_| {
                 if let Some(o) = o.upgrade() {
@@ -220,17 +239,31 @@ mod imp {
         fn snapshot(&self, sn: &gtk::Snapshot) {
             let o = self.obj();
             let (w, h) = (o.width(), o.height());
+            let l = sunset::now();
+            let (d, n) = (theme::colors(false), theme::colors(true));
+            let p = l.night.unwrap_or_else(|| f64::from(u8::from(adw::StyleManager::default().is_dark())));
+            let [near, far] = [[d.floor, n.floor], [d.floor2, n.floor2]].map(|c| c.map(theme::rgba)).map(|[a, b]| {
+                let c = sunset::colour(sunset::Way::Surface, &a, &b, p);
+                [c.red(), c.green(), c.blue()].map(f64::from)
+            });
+            let sun = match l.night {
+                None => super::rgb(theme::now().sun),
+                Some(p) => sunset::lit([&theme::rgba(d.floor), &theme::rgba(n.floor)], [&theme::rgba(d.sun), &theme::rgba(n.sun)], p),
+            };
             let f = super::Floor {
                 w,
                 h,
-                dark: adw::StyleManager::default().is_dark(),
                 rtl: o.direction() == gtk::TextDirection::Rtl,
                 u: theme::u(),
-                reach: self.reach.get(),
-                court: f64::from(self.court.get().map_or(w, |f| f(w))),
+                reach: self.reach.get() + l.reach,
+                court: (f64::from(self.court.get().map_or(w, |f| f(w))).min(f64::from(h) * 1.25) + l.court).max(1.0),
+                low: l.low(),
+                near,
+                far,
+                sun,
             };
             // (the floor itself is the same whatever the light does)
-            let still = super::Floor { reach: 0.0, court: 0.0, ..f };
+            let still = super::Floor { reach: 0.0, court: 0.0, low: 0.0, sun: [0.0; 3], ..f };
             if self.paint.borrow().as_ref().is_none_or(|(old, _)| *old != still) {
                 self.paint.replace(Some((still, super::texture(super::floor(&still)))));
             }
@@ -238,26 +271,19 @@ mod imp {
                 self.light.replace(Some((f, super::texture(super::beam(&f)))));
             }
             let (fw, fh) = (w as f32, h as f32);
-            sn.push_clip(&rect(0.0, 0.0, fw, fh));
+            let own = gtk::Snapshot::new();
+            own.push_clip(&rect(0.0, 0.0, fw, fh));
             if let Some((_, t)) = self.paint.borrow().as_ref() {
-                sn.append_scaled_texture(t, gsk::ScalingFilter::Linear, &rect(0.0, 0.0, fw, fh));
-            }
-            let mix = self.mix.get();
-            if let Some(t) = self.was.borrow().as_ref().filter(|_| mix < 1.0) {
-                sn.push_opacity(1.0 - mix);
-                self.put(sn, t, fw, fh);
-                sn.pop();
+                own.append_scaled_texture(t, gsk::ScalingFilter::Linear, &rect(0.0, 0.0, fw, fh));
             }
             if let Some((_, t)) = self.light.borrow().as_ref() {
-                if mix < 1.0 {
-                    sn.push_opacity(mix);
-                }
-                self.put(sn, t, fw, fh);
-                if mix < 1.0 {
-                    sn.pop();
-                }
+                self.put(&own, t, fw, fh);
             }
-            sn.pop();
+            own.pop();
+            // (`relight` leaves what has this name as it is)
+            if let Some(n) = own.to_node() {
+                sn.append_node(gsk::DebugNode::new(n, crate::relight::FLOOR.into()));
+            }
             self.parent_snapshot(sn);
         }
     }
@@ -531,64 +557,56 @@ impl Ground {
     /// width (none: all of it).
     pub fn set_light(&self, reach: f64, court: Option<Court>) {
         let i = self.imp();
-        // another page: its light comes while the one before goes, and the sun is up again
-        let old = i.light.borrow().as_ref().map(|(_, t)| t.clone());
-        if let Some(t) = i.tick.take() {
-            t.remove();
-        }
-        let low = i.sun.get();
-        i.reach.set(reach);
-        i.court.set(court);
-        i.was.take();
-        i.mix.set(1.0);
-        if old.is_some() && self.is_mapped() && crate::sky::moves(self) {
-            i.was.replace(old);
-            i.mix.set(0.0);
-            let start = Cell::new(0i64);
-            let id = self.add_tick_callback(move |o, clock| {
-                let i = o.imp();
-                let now = clock.frame_time();
-                if start.get() == 0 {
-                    start.set(now);
-                }
-                let t = ((now - start.get()) as f64 / 320_000.0).min(1.0);
-                let e = t * t * (3.0 - 2.0 * t);
-                i.mix.set(e);
-                i.sun.set(low * (1.0 - e));
-                o.queue_draw();
-                if t < 1.0 {
-                    return glib::ControlFlow::Continue;
-                }
-                i.was.take();
-                i.tick.take();
-                glib::ControlFlow::Break
-            });
-            i.tick.replace(Some(id));
-        } else {
-            i.sun.set(0.0);
+        let w = self.width();
+        let wide = |c: Option<Court>| f64::from(c.map_or(w, |f| f(w))).min(f64::from(self.height()) * 1.25);
+        let far = (i.reach.replace(reach) - reach, wide(i.court.replace(court)) - wide(court));
+        self.lower(0.0);
+        // another page: its light comes to its place from where it is now
+        if let Some(s) = i.sky.upgrade() {
+            s.glide(far.0, far.1);
         }
         self.queue_draw();
     }
 
-    /// The light aside from its place (0: on it), while day and night change.
-    pub fn set_sway(&self, by: f64) {
-        if self.imp().sway.replace(by) != by {
-            self.queue_draw();
-        }
+    pub fn set_sky(&self, s: &crate::sky::Sky) {
+        self.imp().sky.set(Some(s));
     }
 
     /// Something on the page was scrolled so far down: the sun is a little lower.
     fn scrolled(&self, by: f64) {
+        if crate::sky::moves(self) {
+            self.lower(lowered(by));
+        }
+    }
+
+    /// Let the sun go to that height: softly, also when a mouse wheel scrolls in steps.
+    fn lower(&self, to: f64) {
         let i = self.imp();
-        // (a page that is coming has the sun up)
-        if i.tick.borrow().is_some() || !crate::sky::moves(self) {
+        if i.to.replace(to) == to || i.tick.borrow().is_some() {
             return;
         }
-        let low = lowered(by);
-        if (low - i.sun.get()).abs() > 0.002 || by <= 0.0 && i.sun.get() != 0.0 {
-            i.sun.set(low);
+        if !crate::sky::moves(self) || !self.is_mapped() {
+            i.sun.set(to);
             self.queue_draw();
+            return;
         }
+        let last = Cell::new(0i64);
+        i.tick.replace(Some(self.add_tick_callback(move |o, clock| {
+            let i = o.imp();
+            let now = clock.frame_time();
+            let was = last.replace(now);
+            let dt = if was == 0 { 0.0 } else { ((now - was) as f64 / 1e6).min(0.034) };
+            let (at, to) = (i.sun.get(), i.to.get());
+            let new = to + (at - to) * (-9.0 * dt).exp();
+            let there = (new - to).abs() < 0.002;
+            i.sun.set(if there { to } else { new });
+            o.queue_draw();
+            if there {
+                i.tick.take();
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::Continue
+        })));
     }
 
     /// Hear of the scrolling of all that is on the page, also of what came to it later.

@@ -137,6 +137,18 @@ pub fn now() -> &'static Colors {
     colors(adw::StyleManager::default().is_dark())
 }
 
+/// Every colour by day with the same one by night.
+pub fn pairs() -> impl Iterator<Item = (gdk::RGBA, gdk::RGBA)> {
+    let l = |k: &Colors| {
+        [
+            k.floor, k.floor2, k.wall, k.rail, k.room0, k.room1, k.dim, k.dim2, k.rim, k.ink, k.ink2, k.ink3, k.ledge0, k.ledge1, k.ledge_sh, k.water0, k.water1, k.water2, k.line, k.line2, k.on_water, k.act, k.act_ink, k.need, k.need_soft, k.need_ink, k.error, k.ok,
+            k.hot, k.warm, k.card, k.pop, k.well,
+        ]
+    };
+    let (d, n) = (l(&DAY).into_iter().chain(in_room(false)), l(&NIGHT).into_iter().chain(in_room(true)));
+    d.zip(n).map(|(d, n)| (rgba(d), rgba(n)))
+}
+
 pub fn rgba(c: &str) -> gdk::RGBA {
     gdk::RGBA::parse(c).unwrap_or(gdk::RGBA::BLACK)
 }

@@ -12,8 +12,8 @@
 //! small for a finger ("keys: …").
 //! `ANDALUS_CENTER_SHOT_CHECK=still` chooses things on the page (in every tab, at the top and scrolled
 //! down), takes them back, discards them, and says what moved or changed its size ("moved: …"): nothing may.
-//! `=sun` saves the sun's way from day to night (or back) as `<path>-00.png` … and scrolling as
-//! `<path>-s00.png` …; `=suntime` changes them for real and says what that takes.
+//! `=sun` films what `ANDALUS_CENTER_FILM` says (see `suncheck`); `=suntime` and `=sunpages` say what
+//! the change of day and night takes, here and on every page.
 use crate::studio::Studio;
 use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
@@ -69,7 +69,7 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             let (st, path) = (st.clone(), path.clone());
             glib::spawn_future_local(async move {
                 match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
-                    Ok("sun") => crate::suncheck::pictures(&st, &path).await,
+                    Ok("sun") => crate::suncheck::film(&st, &path).await,
                     Ok("sunpages") => crate::suncheck::pages(&st).await,
                     Ok("suntime") => crate::suncheck::times(&st).await,
                     _ => still(&st).await,
