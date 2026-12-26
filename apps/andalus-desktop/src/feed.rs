@@ -59,6 +59,9 @@ fn push(q: &mut VecDeque<f64>, v: f64) {
     }
 }
 
+/// What nvidia-smi said last: when, the load in percent, memory (used, total) in bytes.
+type Smi = (Instant, Option<f64>, Option<(u64, u64)>);
+
 /// The card that drives the screens: the one with the most memory of its own among those that
 /// may be read without waking them.
 #[derive(Default)]
@@ -68,7 +71,7 @@ pub struct Gpu {
     sum: f64,
     n: u32,
     /// NVIDIA's own driver: its tool is asked (every other look: it is a program to start)
-    smi: Option<(Instant, Option<f64>, Option<(u64, u64)>)>,
+    smi: Option<Smi>,
 }
 
 fn number(p: PathBuf) -> Option<u64> {

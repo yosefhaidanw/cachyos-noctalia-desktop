@@ -789,8 +789,11 @@ fn music(p: &mut Painter, i: &Item, th: &Theme, d: &Data, r: [f64; 4]) {
     card::music_calm(p, np, pos, art, th, th.accent, r);
 }
 
-/// (name, 0..1, text, colour) of what a gauge measures; None: this computer does not tell.
-fn measure(stat: &str, d: &Data, c: [f64; 3]) -> (&'static str, Option<(f64, String, [f64; 3])>) {
+/// 0..1, text, colour.
+type Reading = (f64, String, [f64; 3]);
+
+/// The name and the reading of what a gauge measures; None: this computer does not tell.
+fn measure(stat: &str, d: &Data, c: [f64; 3]) -> (&'static str, Option<Reading>) {
     let st = &d.stats;
     let part = |v: f64| (v, format!("{:.0}%", v * 100.0), c);
     let hot = |t: f64| ((t / 100.0).clamp(0.0, 1.0), format!("{t:.0}°"), heat(t, c));

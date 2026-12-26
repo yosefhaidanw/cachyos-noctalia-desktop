@@ -171,7 +171,7 @@ impl Desk {
         if fresh {
             i.data.replace(feed::data());
         }
-        if i.looks.replace(i.looks.get().wrapping_add(1)) % 3 == 0 {
+        if i.looks.replace(i.looks.get().wrapping_add(1)).is_multiple_of(3) {
             self.see_wall();
         }
         if new_minute {

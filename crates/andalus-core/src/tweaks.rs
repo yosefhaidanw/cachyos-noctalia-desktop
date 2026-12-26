@@ -1976,7 +1976,7 @@ mod condition_tests {
     }
     /// KDE keeps a launcher's own shortcut (X-KDE-Shortcuts) out of kglobalshortcutsrc while it is
     /// unchanged: the shortcuts task must read that as set, or "Apply recommended" never ends
-    /// (the Andalus Studio keys Win+Alt+W / L / B showed as "not applied" after every apply).
+    /// (the Andalus Studio keys Win+Alt+W / L / B / E showed as "not applied" after every apply).
     #[test]
     fn launcher_shortcuts_count_from_the_launcher() {
         let script = data::dir().join("tasks").join("shortcuts.sh");
@@ -2002,7 +2002,7 @@ mod condition_tests {
         };
         let without = run();
         assert!(without.contains("andalus-desktop-bars.desktop / _launch: none -> Meta+Alt+B"), "{without}");
-        for (f, k) in [("wallpapers", "W"), ("layouts", "L"), ("bars", "B")] {
+        for (f, k) in [("wallpapers", "W"), ("layouts", "L"), ("bars", "B"), ("widgets", "E")] {
             let text = format!("[Desktop Entry]\nType=Application\nName=x\nExec=andalus-desktop {f}\nX-KDE-Shortcuts=Meta+Alt+{k}\n");
             std::fs::write(sys.join("applications").join(format!("andalus-desktop-{f}.desktop")), text).unwrap();
         }
