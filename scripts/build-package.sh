@@ -2,6 +2,7 @@
 # Build both packages from this checkout's last commit, in one folder that is used again each time
 # (default ~/.cache/andalus-build/package; ANDALUS_BUILD=<dir>), never in /tmp: that is memory on
 # most systems, and one build takes about 1 GB.
+# Nothing is packaged unless `andalus data check` and the tests pass (check() in the PKGBUILD).
 #   scripts/build-package.sh [folder for the packages]     default ~/Downloads/andalus-<version>
 set -euo pipefail
 cd "$(dirname "$0")/.."

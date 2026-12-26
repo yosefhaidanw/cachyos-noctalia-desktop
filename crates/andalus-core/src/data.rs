@@ -184,5 +184,8 @@ mod tests {
             let name = format!("data/{}", d.file_name().to_string_lossy());
             assert!(line.split_whitespace().any(|w| w == name), "packaging/arch/PKGBUILD does not install {name}");
         }
+        for f in ["data/renamed.toml", "data/ids.txt"] {
+            assert!(pkgbuild.split_whitespace().any(|w| w == f), "packaging/arch/PKGBUILD does not install {f}");
+        }
     }
 }

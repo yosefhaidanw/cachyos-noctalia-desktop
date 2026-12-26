@@ -136,7 +136,9 @@ fn all_tomls(dir: &Path, out: &mut Vec<PathBuf>) {
     out.extend(data::tomls(dir));
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
     dirs.sort();
-    for d in dirs {
+    // (installed, the files that tweaks bring lie beside the data: not ours to read)
+    let brought = |d: &PathBuf| ["dotfiles", "system", "icons", "scripts", "packages", "brave"].iter().any(|n| *d == data::dir().join(n));
+    for d in dirs.into_iter().filter(|d| !brought(d)) {
         all_tomls(&d, out);
     }
 }
