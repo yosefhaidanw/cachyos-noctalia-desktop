@@ -743,6 +743,11 @@ pub fn notify_kinds(steps: &[UserStep]) -> std::collections::BTreeSet<String> {
         };
         k.extend(v.into_iter().map(str::to_string));
     }
+    // klassy-icons.sh generated the icon themes after the keys were set. Once more at the end would
+    // empty their folders again, with the Andalus icons the step after it put there.
+    if steps.iter().any(|s| matches!(&s.action, Action::Task { script, .. } if script.starts_with("klassy-icons"))) {
+        k.remove("klassy");
+    }
     k
 }
 

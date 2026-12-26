@@ -10,7 +10,8 @@ inh="$(inherits $key)"
 idx=""
 for d in "$DATA_HOME/icons/$T" "/usr/share/icons/$T"; do [ -f "$d/index.theme" ] && { idx="$d/index.theme"; break; }; done
 ok=0
-[ -n "$idx" ] && { [ -z "$inh" ] || grep -q "^Inherits=.*$inh" "$idx"; } && ok=1
+# (no name in klassyrc yet: the option that sets it is still to run, so there is something to do)
+[ -n "$idx" ] && [ -n "$inh" ] && grep -q "^Inherits=.*$inh" "$idx" && ok=1
 if [ $ok = 1 ]; then [ "$CHECK" = 1 ] || echo "Klassy icon themes: up to date"; finish; fi
 if [ "$CHECK" = 1 ]; then differ "generate the $T icon theme (klassy-settings -g)"; finish; fi
 have klassy-settings || { echo "klassy-settings missing: install Klassy (AUR)" >&2; exit 1; }
