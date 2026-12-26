@@ -4,6 +4,7 @@
 //! each, so a taskbar on any edge is seen where it really is.
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, prelude::*};
+use crate::slant::{Art, Shape};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -83,6 +84,8 @@ mod imp {
     pub struct Carousel {
         pub st: RefCell<State>,
         pub animating: Cell<bool>,
+        /// the cards' slanted ends and the shadow
+        pub art: RefCell<Art>,
     }
 
     #[glib::object_subclass]
@@ -133,28 +136,6 @@ fn rgba(r: f32, g: f32, b: f32, a: f32) -> gdk::RGBA {
     gdk::RGBA::new(r, g, b, a)
 }
 
-/// A card's outline: the parallelogram, or (no slant) a rounded rectangle.
-fn outline(x: f64, yb: f64, w: f64, h: f64, k: f64) -> gsk::Path {
-    if k != 0.0 {
-        return para(x, yb, w, h, k);
-    }
-    let r = (h * 0.035).clamp(4.0, 18.0) as f32;
-    let rect = graphene::Rect::new(x as f32, (yb - h) as f32, w as f32, h as f32);
-    let pb = gsk::PathBuilder::new();
-    pb.add_rounded_rect(&gsk::RoundedRect::from_rect(rect, r));
-    pb.to_path()
-}
-
-fn para(x: f64, yb: f64, w: f64, h: f64, k: f64) -> gsk::Path {
-    let pb = gsk::PathBuilder::new();
-    pb.move_to(x as f32, yb as f32);
-    pb.line_to((x + w) as f32, yb as f32);
-    pb.line_to((x + w + k) as f32, (yb - h) as f32);
-    pb.line_to((x + k) as f32, (yb - h) as f32);
-    pb.close();
-    pb.to_path()
-}
-
 /// A drawn card: bottom-left x, bottom y, width (without slant), height, slant.
 #[derive(Clone, Copy)]
 struct Card {
@@ -168,6 +149,10 @@ struct Card {
 }
 
 impl Card {
+    fn shape(&self) -> Shape {
+        Shape { x: self.x, yb: self.yb, w: self.w, h: self.h, k: self.k }
+    }
+
     fn contains(&self, px: f64, py: f64) -> bool {
         if py > self.yb || py < self.yb - self.h {
             return false;
@@ -506,55 +491,45 @@ impl Carousel {
         // draw far cards first so the focused one sits on top
         let mut order = cards.clone();
         order.sort_by(|a, b| b.t.partial_cmp(&a.t).unwrap());
+        let scale = self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale());
+        let mut art = self.imp().art.borrow_mut();
+        let still = !self.imp().animating.get();
         for c in order {
-            let item = st.items[c.i].clone();
-            let path = outline(c.x, c.yb, c.w, c.h, c.k);
+            let thumb = st.items[c.i].thumb.clone();
+            // (between frames of a movement a card may sit between two pixels)
+            let shape = if still { c.shape().snapped(scale) } else { c.shape() };
             let focused = c.t < 0.01;
             // soft shadow under the focused card
             if focused {
-                snap.push_blur(26.0);
-                snap.append_fill(&outline(c.x, c.yb + 14.0, c.w, c.h, c.k), gsk::FillRule::Winding, &rgba(0.0, 0.0, 0.0, 0.55));
-                snap.pop();
+                art.shadow(snap, &shape, 1.0);
             }
-            snap.push_fill(&path, gsk::FillRule::Winding);
-            let bx = c.x;
-            let by = c.yb - c.h;
-            let bw = c.w + c.k;
-            let tex = item.thumb.as_ref().and_then(|p| self.texture(&mut st, p));
-            match tex {
-                Some(t) => {
-                    let (tw, th) = (t.width() as f64, t.height() as f64);
-                    let sc = (bw / tw).max(c.h / th);
-                    let (dw, dh) = (tw * sc, th * sc);
-                    let rect = graphene::Rect::new(
-                        (bx + (bw - dw) / 2.0) as f32,
-                        (by + (c.h - dh) / 2.0) as f32,
-                        dw as f32,
-                        dh as f32,
-                    );
-                    snap.append_scaled_texture(&t, gsk::ScalingFilter::Trilinear, &rect);
-                }
-                None => {
-                    waiting |= item.thumb.as_ref().is_some_and(|p| !st.failed.contains(p));
-                    snap.append_color(
-                        &rgba(0.16, 0.15, 0.19, 1.0),
-                        &graphene::Rect::new(bx as f32, by as f32, bw as f32, c.h as f32),
-                    );
-                }
+            let b = shape.bounds();
+            let (bx, by, bw, bh) = (b.x() as f64, b.y() as f64, b.width() as f64, b.height() as f64);
+            let tex = thumb.as_ref().and_then(|p| self.texture(&mut st, p));
+            if tex.is_none() {
+                waiting |= thumb.as_ref().is_some_and(|p| !st.failed.contains(p));
             }
+            let picture = tex.map(|t| {
+                let (tw, th) = (t.width() as f64, t.height() as f64);
+                let sc = (bw / tw).max(bh / th);
+                let (dw, dh) = (tw * sc, th * sc);
+                (t, graphene::Rect::new((bx + (bw - dw) / 2.0) as f32, (by + (bh - dh) / 2.0) as f32, dw as f32, dh as f32))
+            });
             // depth: dim cards away from the focus
             let dim = if hover == Some(c.i) && !focused { c.t * 0.25 } else { 0.12 + c.t * 0.45 };
-            if !focused {
-                snap.append_color(
-                    &rgba(0.02, 0.02, 0.04, dim as f32),
-                    &graphene::Rect::new(bx as f32, by as f32, bw as f32, c.h as f32),
-                );
-            }
-            snap.pop();
+            art.fill(snap, &shape, scale, |snap| {
+                match &picture {
+                    Some((t, r)) => snap.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, r),
+                    None => snap.append_color(&rgba(0.16, 0.15, 0.19, 1.0), &b),
+                }
+                if !focused {
+                    snap.append_color(&rgba(0.02, 0.02, 0.04, dim as f32), &b);
+                }
+            });
             if focused {
-                snap.append_stroke(&path, &gsk::Stroke::new(3.0), &accent);
+                art.stroke(snap, &shape, scale, 3.0, &accent);
             } else {
-                snap.append_stroke(&path, &gsk::Stroke::new(1.0), &rgba(1.0, 1.0, 1.0, 0.10));
+                art.stroke(snap, &shape, scale, 1.0, &rgba(1.0, 1.0, 1.0, 0.10));
             }
         }
         drop(st);

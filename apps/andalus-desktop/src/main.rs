@@ -31,6 +31,7 @@ mod screenpick;
 mod screens;
 mod settings;
 mod shortcuts;
+mod slant;
 mod stage;
 mod sound;
 mod sysstat;
