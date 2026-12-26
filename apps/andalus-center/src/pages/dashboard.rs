@@ -2,18 +2,15 @@
 //! (pages/home.rs shows them as a headline and a short list), and "All checks" with everything:
 //!
 //! 1. Status: one headline ("Everything looks good" / "2 things need your attention") over the
-//!    checks, problems first: updates, restart due, snapshots, disk space (only when low), failed
-//!    services, drivers, the remembered profile. A check that needs the user carries its button.
-//! 2. Quick actions: update the system (in the user's terminal), snapshots (Btrfs Assistant, when
-//!    installed), install apps, desktop look.
-//! 3. This PC: name, system, processor, graphics, memory, kernel, uptime, drivers, storage bars;
-//!    the package counts as one quiet line.
-//! 4. The last change, with History.
+//!    checks, problems first: restart due, snapshots, disk space (only when low), failed services,
+//!    drivers, the remembered profile, updates. A check that needs the user carries its button.
+//! 2. This PC: name, system, processor, graphics, memory, kernel, uptime, drivers, storage bars.
 //!
-//! Everything is read on worker threads and only read: the update check uses checkupdates' own
-//! copy of the sync databases. Results are cached for the session (updates 20 min, the rest one
-//! minute, the profile comparison until the context changes); "Check again" refreshes them.
-use super::dashinfo::{self, Health, Snap, Updates};
+//! Everything is read on worker threads and only read, and nothing asks the network: what is known
+//! about updates is what the page "Updates" (pages/updates.rs) last heard. Results are cached for
+//! the session (one minute, the profile comparison until the context changes); "Check again"
+//! refreshes them.
+use super::dashinfo::{self, Health};
 use crate::engine::{self, Ctx, Level};
 use crate::i18n::{tr, trf, trn};
 use crate::studio::{Mode, Studio};
@@ -26,10 +23,7 @@ use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-const UPDATES_TTL: Duration = Duration::from_secs(20 * 60);
 const HEALTH_TTL: Duration = Duration::from_secs(60);
-/// a snapshot older than this is worth a look
-const SNAP_OLD_DAYS: i64 = 14;
 const SNAPSHOT_APP: &str = "btrfs-assistant.desktop";
 
 #[derive(Clone)]
@@ -42,9 +36,7 @@ enum PlanState {
 #[derive(Default)]
 struct Cache {
     /// (when, the local time it was checked, result)
-    updates: Option<(Instant, String, Updates)>,
-    updating: bool,
-    health: Option<(Instant, Health)>,
+    health: Option<(Instant, String, Health)>,
     /// the context it was computed with, the profile (TOML), the result
     plan: Option<(Weak<Ctx>, String, PlanState)>,
 }
@@ -54,19 +46,23 @@ thread_local! {
     static CSS: Cell<bool> = const { Cell::new(false) };
 }
 
-fn load_css() {
+pub(super) fn load_css() {
     if CSS.with(|c| c.replace(true)) {
         return;
     }
     crate::theme::sheet(include_str!("../dashboard.css"), 12);
+    // (over frame.css: the button for what is next has the colour of the thing to do)
+    crate::theme::sheet(include_str!("../nets.css"), 15);
 }
 
 #[derive(Clone, PartialEq)]
 pub enum Act {
-    Update,
+    /// the page "Updates"
+    Updates,
+    /// the page "Safety net"
+    Safety,
     Review,
     Setup,
-    Snapshots,
     /// the failed units: their status in a dialog
     Services(Vec<String>),
     /// the tool for temporary files, in Fixes
@@ -80,22 +76,18 @@ pub struct Check {
     pub title: String,
     pub sub: String,
     pub act: Option<Act>,
-    /// (title, subtitle) rows shown when the check is opened (the updates)
-    details: Vec<(String, String)>,
-    /// an icon of its own instead of the level's (updates, restart), with its colour class
+    /// an icon of its own instead of the level's (the restart), with its colour class
     icon: Option<(&'static str, &'static str)>,
-    /// its place in the list when not the level's (see [`rank`])
-    prio: Option<u8>,
     /// the check itself could not be done: nothing is known, which is not "fine"
     pub unsure: bool,
 }
 
 impl Check {
     fn new(level: Level, title: &str, sub: &str) -> Check {
-        Check { level: Some(level), title: title.into(), sub: sub.into(), act: None, details: vec![], icon: None, prio: None, unsure: false }
+        Check { level: Some(level), title: title.into(), sub: sub.into(), act: None, icon: None, unsure: false }
     }
     fn pending(title: &str) -> Check {
-        Check { level: None, title: title.into(), sub: String::new(), act: None, details: vec![], icon: None, prio: None, unsure: false }
+        Check { level: None, title: title.into(), sub: String::new(), act: None, icon: None, unsure: false }
     }
     fn icon(mut self, name: &'static str, class: &'static str) -> Check {
         self.icon = Some((name, class));
@@ -109,14 +101,14 @@ impl Check {
         self.unsure = true;
         self
     }
-    /// Whether it waits for the user: a problem, or an important update. (Ordinary updates come
-    /// every day here; they are mentioned, not counted.)
+    /// Whether it waits for the user: a problem. (Updates come every day here; they are mentioned,
+    /// not counted.)
     pub fn waits(&self) -> bool {
-        matches!(self.level, Some(Level::Warn | Level::Fail)) || (self.act == Some(Act::Update) && place(self) == 2)
+        matches!(self.level, Some(Level::Warn | Level::Fail))
     }
 }
 
-/// Problems first; then important updates, what is still being checked, notes, and what is fine.
+/// Problems first; then what is still being checked, notes, and what is fine.
 fn rank(l: Option<Level>) -> u8 {
     match l {
         Some(Level::Fail) => 0,
@@ -127,18 +119,13 @@ fn rank(l: Option<Level>) -> u8 {
     }
 }
 
-/// Where a check goes in the list: its own place (important updates: 2) or its level's.
+/// Where a check goes in the list.
 pub fn place(c: &Check) -> u8 {
-    c.prio.unwrap_or_else(|| rank(c.level))
+    rank(c.level)
 }
 
-/// Ordinary updates (neutral), important ones (ink, their own icon), and the restart after a
-/// kernel update (the attention colour): the update rows' icons.
-const ICON_UPDATES: (&str, &str) = ("studio-update-symbolic", "level-info");
-const ICON_IMPORTANT: (&str, &str) = ("studio-update-important-symbolic", "level-notice");
+/// The restart after a kernel update has an icon of its own, in the attention colour.
 const ICON_RESTART: (&str, &str) = ("studio-system-reboot-symbolic", "level-warn");
-/// CachyOS's announcements (big changes are posted there first)
-const NEWS_URL: &str = "https://cachyos.org/blog/";
 
 /// Shows the checks another way than the status card (the home page).
 pub type View = Box<dyn Fn(&Rc<Board>, &BTreeMap<&'static str, Check>)>;
@@ -154,8 +141,8 @@ pub struct Board {
     storage: gtk::Box,
     /// "Last full update: 9 days ago", under the storage
     foot: gtk::Label,
-    /// the good-practice line under the checks, while updates are waiting
-    tip: gtk::Box,
+    /// the way to "Updates", with how many wait
+    link: RefCell<String>,
     /// check id (fixed order within a rank) -> check
     checks: RefCell<BTreeMap<&'static str, Check>>,
     profile: Option<(Profile, String)>,
@@ -173,7 +160,7 @@ pub fn checks(st: &Rc<Studio>, ctx: &Rc<Ctx>, view: View) -> Rc<Board> {
     board.render();
     board.load_profile();
     board.load_health(false);
-    board.load_updates(false);
+    board.load_updates();
     board
 }
 
@@ -193,7 +180,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         board.render();
         board.load_profile();
         board.load_health(false);
-        board.load_updates(false);
+        board.load_updates();
     });
     page.upcast()
 }
@@ -225,8 +212,6 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Board> {
     let list = widgets::boxed_list();
     list.add_css_class("dash-checks");
     card.append(&list);
-    let tip = update_tip(st);
-    card.append(&tip);
     let storage = gtk::Box::new(gtk::Orientation::Vertical, 14);
     let profile = crate::config::last_profile().map(|p| {
         let name = crate::config::display_name(&p.name);
@@ -246,7 +231,7 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Board> {
             f.set_visible(false);
             f
         },
-        tip,
+        link: RefCell::new(tr("page.updates").into()),
         checks: RefCell::default(),
         profile,
         checked_at: RefCell::default(),
@@ -256,7 +241,7 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Board> {
     again.connect_clicked(move |_| {
         if let Some(b) = w.upgrade() {
             b.load_health(true);
-            b.load_updates(true);
+            b.load_updates();
         }
     });
     b
@@ -286,7 +271,7 @@ impl Board {
             _ => None,
         };
         self.set("7-microcode", ucode);
-        self.set("1-updates", Some(Check::pending(tr("dash6.upd_checking"))));
+        self.set("1-updates", Some(Check::pending(tr("page.updates"))));
         self.set("3-snapshots", Some(Check::pending(tr("pre.snapshots"))));
         self.set("5-services", Some(Check::pending(tr("dash6.svc_ok"))));
         if self.profile.is_none() {
@@ -298,6 +283,11 @@ impl Board {
 
     pub fn checked_at(&self) -> String {
         self.checked_at.borrow().clone()
+    }
+
+    /// "Updates (13)": the words of the link to that page.
+    pub fn updates_link(&self) -> String {
+        self.link.borrow().clone()
     }
 
     fn render(self: &Rc<Self>) {
@@ -366,40 +356,20 @@ impl Board {
             },
         };
         let button = c.act.as_ref().and_then(|a| self.button(a));
-        if c.details.is_empty() {
-            let r = widgets::action_row(&c.title, &c.sub);
-            r.add_prefix(&prefix);
-            if let Some(b) = button {
-                r.add_suffix(&b);
-            }
-            r.upcast()
-        } else {
-            let r = adw::ExpanderRow::new();
-            r.set_use_markup(false);
-            r.set_title(&c.title);
-            r.set_subtitle(&c.sub);
-            r.add_prefix(&prefix);
-            if let Some(b) = button {
-                r.add_suffix(&b);
-            }
-            for (t, s) in &c.details {
-                let d = widgets::action_row(t, s);
-                d.add_css_class("dash-detail");
-                r.add_row(&d);
-            }
-            r.upcast()
+        let r = widgets::action_row(&c.title, &c.sub);
+        r.add_prefix(&prefix);
+        if let Some(b) = button {
+            r.add_suffix(&b);
         }
+        r.upcast()
     }
 
     pub fn button(self: &Rc<Self>, a: &Act) -> Option<gtk::Button> {
         let text = match a {
-            Act::Update => tr("dash6.update"),
+            Act::Updates => tr("page.updates"),
+            Act::Safety => tr("page.safety"),
             Act::Review => tr("dash.review"),
             Act::Setup => tr("dash.start_setup"),
-            Act::Snapshots => {
-                gio::DesktopAppInfo::new(SNAPSHOT_APP)?;
-                tr("dash6.snaps")
-            }
             Act::Services(_) => tr("p6.details"),
             Act::Temp => tr("dash6.temp_go"),
         };
@@ -417,8 +387,8 @@ impl Board {
     fn run(self: &Rc<Self>, a: &Act) {
         let Some(st) = self.st.upgrade() else { return };
         match a {
-            Act::Update => update_system(&st),
-            Act::Snapshots => open_snapshots(&st),
+            Act::Updates => st.go("updates"),
+            Act::Safety => st.go("safety"),
             Act::Setup => st.set_mode(Mode::Wizard, "welcome"),
             Act::Temp => st.go_at("troubleshoot", Some("temp-files".into())),
             Act::Services(units) => services_dialog(&st, units.clone()),
@@ -475,10 +445,10 @@ impl Board {
             if force {
                 c.health = None;
             }
-            c.health.as_ref().filter(|(t, _)| t.elapsed() < HEALTH_TTL).map(|(_, h)| h.clone())
+            c.health.as_ref().filter(|(t, _, _)| t.elapsed() < HEALTH_TTL).map(|(_, at, h)| (at.clone(), h.clone()))
         });
-        if let Some(h) = hit {
-            self.show_health(&h);
+        if let Some((at, h)) = hit {
+            self.show_health(&at, &h);
             return;
         }
         let Some(st) = self.st.upgrade() else { return };
@@ -490,33 +460,17 @@ impl Board {
         let b = self.clone();
         st.spawn(async move {
             let h = engine::bg(dashinfo::health).await;
-            CACHE.with(|c| c.borrow_mut().health = Some((Instant::now(), h.clone())));
-            b.show_health(&h);
+            let at = glib::DateTime::now_local().ok().and_then(|d| d.format("%H:%M").ok()).map(|s| s.to_string()).unwrap_or_default();
+            CACHE.with(|c| c.borrow_mut().health = Some((Instant::now(), at.clone(), h.clone())));
+            b.show_health(&at, &h);
         });
     }
 
-    fn show_health(self: &Rc<Self>, h: &Health) {
+    fn show_health(self: &Rc<Self>, at: &str, h: &Health) {
+        self.checked_at.replace(at.to_string());
         self.set("0-restart", h.restart.as_ref().map(|k| Check::new(Level::Warn, tr("dash6.restart"), &trf("dash6.restart_d", &[&ltr(k)])).icon(ICON_RESTART.0, ICON_RESTART.1)));
-        let snap = match &h.snap {
-            Snap::Last(date, desc) => {
-                let age = age_secs(date);
-                let rel = age.map(ago).unwrap_or_else(|| ltr(date));
-                // snapper's own words for its automatic snapshots say nothing to a user
-                let desc = match desc.as_str() {
-                    "" => String::new(),
-                    "timeline" | "boot" => tr("p6.snap_auto").to_string(),
-                    d => ltr(d),
-                };
-                if age.is_some_and(|a| a > SNAP_OLD_DAYS * 86_400) {
-                    Check::new(Level::Warn, &trf("dash6.snap_last", &[&rel]), &trf("dash6.snap_old_d", &[&desc])).act(Act::Snapshots)
-                } else {
-                    Check::new(Level::Ok, &trf("dash6.snap_last", &[&rel]), &desc)
-                }
-            }
-            Snap::On => Check::new(Level::Ok, tr("dash6.snap_on"), tr("dash6.snap_on_d")),
-            Snap::Off => Check::new(Level::Warn, tr("dash6.snap_off"), tr("pre.snapshots.hint")),
-        };
-        self.set("3-snapshots", Some(snap));
+        let (l, t, d) = super::safety::in_short(&h.nets, andalus_core::times::now());
+        self.set("3-snapshots", Some(Check::new(l, &t, &d).act(Act::Safety)));
         let low = h.disks.iter().find(|d| d.avail < 20 << 30 || d.avail * 10 < d.size);
         self.set(
             "4-disk",
@@ -541,191 +495,18 @@ impl Board {
 
     // ------------------------------------------------------------ updates
 
-    fn load_updates(self: &Rc<Self>, force: bool) {
-        let (hit, busy) = CACHE.with(|c| {
-            let mut c = c.borrow_mut();
-            if force && !c.updating {
-                c.updates = None;
-            }
-            (c.updates.as_ref().filter(|(t, _, _)| t.elapsed() < UPDATES_TTL).map(|(_, at, u)| (at.clone(), u.clone())), c.updating)
-        });
-        if let Some((at, u)) = hit {
-            self.show_updates(&at, &u);
-            return;
-        }
+    /// What the page "Updates" last heard. Asks nobody.
+    fn load_updates(self: &Rc<Self>) {
         let Some(st) = self.st.upgrade() else { return };
-        self.set("1-updates", Some(Check::pending(tr("dash6.upd_checking"))));
-        self.render();
         let b = self.clone();
-        if busy {
-            // a check from an earlier visit is still running: wait for its result
-            st.spawn(async move {
-                loop {
-                    glib::timeout_future(Duration::from_millis(250)).await;
-                    let r = CACHE.with(|c| {
-                        let c = c.borrow();
-                        if c.updating {
-                            None
-                        } else {
-                            Some(c.updates.as_ref().map(|(_, at, u)| (at.clone(), u.clone())))
-                        }
-                    });
-                    if let Some(r) = r {
-                        let (at, u) = r.unwrap_or_else(|| (String::new(), Updates { failed: true, ..Default::default() }));
-                        b.show_updates(&at, &u);
-                        return;
-                    }
-                }
-            });
-            return;
-        }
-        CACHE.with(|c| c.borrow_mut().updating = true);
         st.spawn(async move {
-            let u = engine::bg(dashinfo::updates).await;
-            let at = glib::DateTime::now_local().ok().and_then(|d| d.format("%H:%M").ok()).map(|s| s.to_string()).unwrap_or_default();
-            CACHE.with(|c| {
-                let mut c = c.borrow_mut();
-                c.updating = false;
-                c.updates = Some((Instant::now(), at.clone(), u.clone()));
-            });
-            b.show_updates(&at, &u);
+            let p = engine::bg(super::updates::known).await;
+            let (l, t, d) = super::updates::in_short(&p, andalus_core::times::now());
+            b.link.replace(super::updates::link_text(&p));
+            b.set("1-updates", Some(Check::new(l, &t, &d).act(Act::Updates)));
+            b.render();
         });
     }
-
-    fn show_updates(self: &Rc<Self>, at: &str, u: &Updates) {
-        self.checked_at.replace(at.to_string());
-        let (imp, rest) = dashinfo::split_updates(&u.repo);
-        let n = u.total();
-        self.tip.set_visible(n > 0);
-        if n == 0 {
-            let c = if u.failed { Check::new(Level::Info, tr("dash6.upd_fail"), tr("dash6.upd_fail_d")).unsure() } else { Check::new(Level::Ok, tr("dash6.upd_none"), tr("dash6.upd_none_d")) };
-            self.set("1-updates", Some(c));
-            self.set("1-updates-imp", None);
-            self.render();
-            return;
-        }
-        // the important ones by name, with the Update button
-        if imp.is_empty() {
-            // the AUR answered, the repositories did not: "all is well" would be a guess
-            self.set("1-updates-imp", u.failed.then(|| Check::new(Level::Info, tr("dash6.upd_fail"), tr("dash6.upd_fail_d")).unsure()));
-        } else {
-            let names = dashinfo::important_names(&imp);
-            let mut c = Check::new(Level::Info, &important_title(&names), tr("dash7.imp_d")).icon(ICON_IMPORTANT.0, ICON_IMPORTANT.1).act(Act::Update);
-            c.prio = Some(2);
-            c.details = details(imp.iter().map(|(_, p)| p), &[]);
-            self.set("1-updates-imp", Some(c));
-        }
-        // everything else, quietly: the repositories' and the AUR's
-        let others = rest.len() + u.aur.len();
-        if others == 0 {
-            self.set("1-updates", None);
-        } else {
-            let title = if imp.is_empty() { trn("dash6.updates", others, &[]) } else { trn("dash7.others", others, &[]) };
-            let src = match (rest.len(), u.aur.len()) {
-                (_, 0) => tr("dash6.upd_repo").to_string(),
-                (0, _) => tr("dash6.upd_aur").to_string(),
-                (r, a) => trf("dash6.upd_src", &[&r, &a]),
-            };
-            let mut c = Check::new(Level::Info, &title, &src).icon(ICON_UPDATES.0, ICON_UPDATES.1);
-            if imp.is_empty() {
-                c = c.act(Act::Update);
-            }
-            c.details = details(rest.iter(), &u.aur);
-            self.set("1-updates", Some(c));
-        }
-        self.render();
-    }
-}
-
-/// The packages of an update row: name, "old → new" (AUR ones marked), at most 40.
-fn details<'a>(repo: impl Iterator<Item = &'a dashinfo::Update>, aur: &'a [dashinfo::Update]) -> Vec<(String, String)> {
-    const SHOWN: usize = 40;
-    let arrow = if crate::i18n::is_arabic() { "←" } else { "→" };
-    let all: Vec<(&dashinfo::Update, bool)> = repo.map(|p| (p, false)).chain(aur.iter().map(|p| (p, true))).collect();
-    let mut v: Vec<(String, String)> = all
-        .iter()
-        .take(SHOWN)
-        .map(|(p, is_aur)| {
-            let name = if *is_aur { format!("{} · AUR", p.name) } else { p.name.clone() };
-            (ltr(&name), format!("{} {arrow} {}", ltr(&p.old), ltr(&p.new)))
-        })
-        .collect();
-    if all.len() > SHOWN {
-        v.push((trn("dash6.more", all.len() - SHOWN, &[]), String::new()));
-    }
-    v
-}
-
-/// "Kernel 7.3.11 and Mesa are waiting"; three names at most, then "and 2 more".
-fn important_title(names: &[dashinfo::Name]) -> String {
-    use dashinfo::Name;
-    let word = |n: &Name| -> String {
-        match n {
-            Name::Kernel(v) => trf("dash7.kernel_v", &[&ltr(v)]),
-            Name::Nvidia => tr("dash7.nvidia").into(),
-            Name::Vulkan => tr("dash7.vulkan").into(),
-            Name::Keyrings => tr("dash7.keyrings").into(),
-            Name::Firmware => tr("dash7.firmware").into(),
-            Name::Microcode => tr("dash7.microcode").into(),
-            Name::Plain(p) => ltr(p),
-        }
-    };
-    let words: Vec<String> = names.iter().map(word).collect();
-    let (sep, and) = (tr("dash7.sep"), tr("dash7.and"));
-    let list = if words.len() > 3 {
-        format!("{} {}", words[..2].join(sep), trn("dash6.more", words.len() - 2, &[]))
-    } else {
-        match words.as_slice() {
-            [] => String::new(),
-            [a] => a.clone(),
-            [rest @ .., last] => format!("{}{and}{last}", rest.join(sep)),
-        }
-    };
-    let t = if names.len() == 1 && !matches!(names[0], Name::Keyrings | Name::Vulkan) { trf("dash7.imp_one", &[&list]) } else { trf("dash7.imp_many", &[&list]) };
-    // English starts with a capital ("Kernel 7.3.11 …"); a product name keeps its own ("systemd")
-    if matches!(names.first(), Some(Name::Plain(_))) {
-        return t;
-    }
-    let mut c = t.chars();
-    match c.next() {
-        Some(f) => f.to_uppercase().chain(c).collect(),
-        None => t,
-    }
-}
-
-/// One quiet line of good practice under the checks, while updates are waiting: how often, the
-/// news before big ones, a snapshot first.
-fn update_tip(st: &Rc<Studio>) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    b.add_css_class("dash-tip");
-    let i = gtk::Image::from_icon_name("studio-tip-symbolic");
-    i.set_pixel_size(16);
-    i.set_valign(gtk::Align::Center);
-    i.add_css_class("level-info");
-    b.append(&i);
-    let l = widgets::label(tr("dash7.tip"), &["dash-tip-text"]);
-    l.set_wrap(true);
-    l.set_hexpand(true);
-    l.set_valign(gtk::Align::Center);
-    b.append(&l);
-    let news = gtk::Button::with_label(tr("dash7.news"));
-    news.add_css_class("flat");
-    news.add_css_class("dash-tip-link");
-    news.set_valign(gtk::Align::Center);
-    news.set_tooltip_text(Some(NEWS_URL));
-    let w = Rc::downgrade(st);
-    news.connect_clicked(move |_| {
-        let Some(st) = w.upgrade() else { return };
-        let st2 = st.clone();
-        gtk::UriLauncher::new(NEWS_URL).launch(Some(&st.win), gio::Cancellable::NONE, move |r| {
-            if let Err(e) = r {
-                st2.toast(&e.to_string());
-            }
-        });
-    });
-    b.append(&news);
-    b.set_visible(false);
-    b
 }
 
 /// Seconds since a local "YYYY-MM-DD HH:MM:SS".
@@ -756,26 +537,6 @@ pub fn size(b: u64) -> String {
         t
     } else {
         ltr(&t)
-    }
-}
-
-fn update_system(st: &Rc<Studio>) {
-    if dashinfo::fake() {
-        st.toast(tr("dash6.update_opened"));
-        return;
-    }
-    const SCRIPT: &str = r#"printf '\033[1mAndalus Center - system update\033[0m\n\n'
-if command -v paru >/dev/null 2>&1; then paru -Syu; else sudo pacman -Syu; fi
-s=$?; echo
-if [ "$s" -eq 0 ]; then echo "Done. Press Enter to close this window."; else echo "Stopped (code $s). Press Enter to close this window."; fi
-read -r _"#;
-    match crate::runner::open_in_terminal(SCRIPT) {
-        Ok(()) => {
-            // the next visit (or Check again) looks again
-            CACHE.with(|c| c.borrow_mut().updates = None);
-            st.toast(tr("dash6.update_opened"));
-        }
-        Err(e) => st.toast(&e),
     }
 }
 
@@ -919,23 +680,6 @@ mod tests {
         let mut v = [Some(Level::Ok), None, Some(Level::Info), Some(Level::Fail), Some(Level::Warn)];
         v.sort_by_key(|l| rank(*l));
         assert_eq!(v, [Some(Level::Fail), Some(Level::Warn), None, Some(Level::Info), Some(Level::Ok)]);
-        // important updates: after problems, before what is still being checked
-        let mut imp = Check::new(Level::Info, "", "");
-        imp.prio = Some(2);
-        assert!(place(&imp) > rank(Some(Level::Warn)) && place(&imp) < rank(None));
-    }
-
-    #[test]
-    fn important_updates_in_words() {
-        use dashinfo::Name;
-        assert_eq!(important_title(&[Name::Kernel("7.3.11".into()), Name::Plain("Mesa".into())]), "Kernel 7.3.11 and Mesa are waiting");
-        assert_eq!(important_title(&[Name::Nvidia]), "NVIDIA driver is waiting");
-        assert_eq!(important_title(&[Name::Plain("systemd".into())]), "systemd is waiting");
-        assert_eq!(important_title(&[Name::Kernel("7.3.11".into()), Name::Plain("Mesa".into()), Name::Keyrings]), "Kernel 7.3.11, Mesa and package keyrings are waiting");
-        assert_eq!(
-            important_title(&[Name::Kernel("7.3.11".into()), Name::Plain("Mesa".into()), Name::Keyrings, Name::Firmware]),
-            "Kernel 7.3.11, Mesa and 2 more are waiting"
-        );
     }
 
     #[test]

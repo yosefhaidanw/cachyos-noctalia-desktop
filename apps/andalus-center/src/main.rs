@@ -5,6 +5,7 @@
 //!                                          system look desktop review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
 //!                                          windows troubleshoot launch sensors perf games devices settings status
+//!                                          updates safety
 //!                                          part-cpu part-gpu part-ram part-disk part-fans part-battery
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
@@ -45,6 +46,9 @@
 //! (ANDALUS_CENTER_WIN_OPEN=<folder>: an opened disk; ANDALUS_CENTER_WIN_PRESS=1 presses its button);
 //! ANDALUS_CENTER_AC_TABLE=<file> for the download of the anti-cheat table (ANDALUS_CENTER_AC_PRESS=1
 //! presses that button); ANDALUS_CENTER_TYPED=<text> is typed into the page's search field.
+//! ANDALUS_UPDATES_ROOT=<folder> stands in for this PC on the pages "updates" and "safety"
+//! (crates/andalus-core/src/updates.rs, safetynet.rs say what lies in it);
+//! ANDALUS_CENTER_UPD_PRESS=1 presses Check when "updates" opens (=files: the settings files).
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 //! ANDALUS_SCREENS_FAKE=<file.json> (a saved `kscreen-doctor -j`) stands in for the screens on the
@@ -102,7 +106,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "sensors", "perf", "games", "devices", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {
@@ -191,6 +195,7 @@ fn main() -> glib::ExitCode {
         pages::trouble::load_css();
         pages::devices::load_css();
     });
+    app.connect_shutdown(|_| pages::updates::close());
     app.connect_activate(move |app| match args.render.clone() {
         Some(dir) => render::run(app, dir),
         None => studio::activate(app, args.clone()),

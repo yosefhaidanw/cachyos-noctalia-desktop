@@ -3,7 +3,7 @@
 //! and disk, the machine, the latest changes with Undo, and the recommended settings that are not
 //! on. Nothing here repeats a place of the rail. Every check is one step away in "All checks"
 //! (pages/dashboard.rs, which also does the checking).
-use super::dashboard::{self, Act, Board, Check};
+use super::dashboard::{self, Board, Check};
 use super::machine;
 use crate::court::{Areas, Basin, Plan, Pool, Track, Wave, GAP};
 use crate::engine::{self, Level};
@@ -118,7 +118,6 @@ pub(super) fn short(text: &str, class: &str) -> gtk::Label {
 fn icon_of(id: &str) -> &'static str {
     match id {
         "0-restart" => "clock",
-        "1-updates" | "1-updates-imp" => "up",
         "3-snapshots" => "snap",
         "4-disk" => "ssd",
         "4-temp" => "ram",
@@ -224,13 +223,20 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
             st.go("status");
         }
     });
+    // one line of quiet ways on, each with its third of it: a count that changes moves nothing
+    let (net, news) = (super::updates::link(st, tr("page.safety"), "safety"), super::updates::link(st, tr("page.updates"), "updates"));
+    let links = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    links.set_homogeneous(true);
+    for b in [&more, &net, &news] {
+        links.append(b);
+    }
     // until what is installed is known (or the error, when it cannot be read)
     let load = gtk::Box::new(gtk::Orientation::Vertical, 0);
     title.set_visible(false);
-    more.set_visible(false);
+    links.set_visible(false);
     let pool = Pool::new(tr("part.chart_heat"), &[tr("part.cpu"), tr("part.gpu")], false, "");
     let water = pool.widget.clone();
-    for x in [alarm.upcast_ref::<gtk::Widget>(), load.upcast_ref(), title.upcast_ref(), sub.upcast_ref(), rows.upcast_ref(), more.upcast_ref(), water.upcast_ref()] {
+    for x in [alarm.upcast_ref::<gtk::Widget>(), load.upcast_ref(), title.upcast_ref(), sub.upcast_ref(), rows.upcast_ref(), links.upcast_ref(), water.upcast_ref()] {
         col.append(x);
     }
 
@@ -277,14 +283,9 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
             }
             list.push(thing(icon_of(id), &c.title, &c.sub, b).upcast());
         }
-        // not waiting, but good to know: ordinary updates, and what could not be checked
-        for (id, c) in v.iter().filter(|(_, c)| !c.waits()) {
-            if **id == "1-updates" && c.act == Some(Act::Update) {
-                list.push(thing("up", &c.title, &c.sub, board.button(&Act::Update)).upcast());
-            } else if c.unsure {
-                list.push(thing("help", &c.title, &c.sub, None).upcast());
-            }
-        }
+        // not waiting, but good to know: what could not be checked
+        list.extend(v.iter().filter(|(_, c)| !c.waits() && c.unsure).map(|(_, c)| thing("help", &c.title, &c.sub, None).upcast()));
+        news.set_label(&board.updates_link());
         list.truncate(MOST);
         // (only where nothing more pressing has the room)
         if list.len() < MOST && !st.settings.borrow().windows_hidden {
@@ -298,7 +299,6 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         st.set_needs(needs.len());
     };
     // the context first (what is installed, the drivers), then the checks
-    let links = more.clone();
     st.fill_when_ready(&load, move |st, ctx, _| {
         links.set_visible(true);
         let b = dashboard::checks(st, ctx, Box::new(show));

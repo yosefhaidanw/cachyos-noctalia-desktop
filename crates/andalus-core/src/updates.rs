@@ -496,6 +496,18 @@ pub enum Source {
     Flatpak,
 }
 
+/// Changes when there may be something new to read: after a check, and after an update or an
+/// installation. Never 0.
+pub fn mark(env: &Env) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    // (a Flatpak that was updated has a new "active" beside its older one)
+    for f in [Saved::file(env), env.installed_db(), env.p("var/lib/flatpak/.changed"), env.home.join(".local/share/flatpak/.changed")] {
+        std::fs::metadata(f).and_then(|m| m.modified()).ok().hash(&mut h);
+    }
+    h.finish().max(1)
+}
+
 /// What is waiting now.
 #[derive(Debug, Clone, Default)]
 pub struct Pending {

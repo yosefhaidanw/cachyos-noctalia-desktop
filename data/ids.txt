@@ -253,6 +253,7 @@ app kstars
 app ktorrent
 app ktouch
 app kvantum
+app kup
 app labplot
 app lact
 app librecad

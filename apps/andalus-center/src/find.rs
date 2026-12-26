@@ -233,8 +233,10 @@ fn both(name: impl Fn(Lang) -> String) -> String {
 fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     let mut v = vec![];
     for (page, words) in [
-        ("dashboard", "home dashboard updates power mode quiet balanced تحديث لوحة وضع هادئ متوازن"),
-        ("status", "status health checks failed services updates حالة صحة خدمات تحديث"),
+        ("dashboard", "home dashboard power mode quiet balanced لوحة وضع هادئ متوازن"),
+        ("status", "status health checks failed services حالة صحة خدمات"),
+        ("updates", "update updates upgrade pacman aur flatpak news restart reboot pacnew pacsave kernel driver تحديث تحديثات ترقية أخبار إعادة تشغيل نواة"),
+        ("safety", "backup backups snapshot snapshots restore timeshift snapper kup pika vorta deja dup ludusavi saves files copy نسخ احتياطي نسخة لقطات لقطة استعادة حفظ"),
         ("center-apps", "install remove تثبيت حذف"),
         ("perf", "parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
         ("sensors", "sensors rpm سخونة"),
