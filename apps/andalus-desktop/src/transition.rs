@@ -14,7 +14,7 @@
 //! Screens that keep their picture are not touched. A screen unplugged on the way drops out.
 use crate::noctalia::Change;
 use crate::screens::{self, Screen};
-use crate::{noctalia, settings};
+use crate::{noctalia, pace, settings, visual};
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, graphene, gsk, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -424,8 +424,12 @@ enum How {
     Cover,
 }
 
-/// Which screens get the effect: all, or only the leading one when they are too many pixels.
-fn hows(sizes: &[(u32, u32)], lead: usize) -> Vec<How> {
+/// Which screens get the effect: all, or only the leading one when they are too many pixels; none
+/// on a machine too slow for it (`plain`, see pace.rs).
+fn hows(sizes: &[(u32, u32)], lead: usize, plain: bool) -> Vec<How> {
+    if plain {
+        return vec![How::Fade; sizes.len()];
+    }
     let total: u64 = sizes.iter().map(|(w, h)| *w as u64 * *h as u64).sum();
     (0..sizes.len()).map(|i| if total <= EFFECT_PX || i == lead { How::Effect } else { How::Fade }).collect()
 }
@@ -472,6 +476,7 @@ pub fn play(app: &gtk::Application, change: Change, lead: Option<String>, done: 
     let app = app.clone();
     let hold = app.hold();
     let (gen, left) = next_change(&change);
+    let plain = pace::plain_change();
     glib::spawn_future_local(async move {
         // everything that reads files, asks the locker or decodes happens on a worker
         let c = change.clone();
@@ -496,7 +501,7 @@ pub fn play(app: &gtk::Application, change: Change, lead: Option<String>, done: 
             let sizes: Vec<(u32, u32)> = moving.iter().map(|(s, _)| s.px()).collect();
             let at = |f: &dyn Fn(&Screen) -> bool| moving.iter().position(|(s, _)| f(s));
             let first = lead.as_ref().and_then(|c| at(&|s| s.connector == *c)).or_else(|| at(&|s| s.main)).unwrap_or(0);
-            let how = hows(&sizes, first);
+            let how = hows(&sizes, first, plain);
             let want: Vec<_> = moving
                 .iter()
                 .zip(&how)
@@ -605,6 +610,8 @@ struct Run {
     wins: RefCell<Vec<gtk::Window>>,
     /// surfaces drawn often enough to start
     warm: Cell<usize>,
+    /// when the last surface was put up (µs); one after another, see `show`
+    last_up: Cell<i64>,
     /// start of the time line (frame clock, µs), 0 = not yet
     began: Cell<i64>,
     switched: Cell<bool>,
@@ -634,6 +641,7 @@ impl Run {
 
     /// Everything is over (or replaced): the surfaces go.
     fn end(&self) {
+        visual::hold(None);
         let wins = std::mem::take(&mut *self.wins.borrow_mut());
         for w in wins {
             w.destroy();
@@ -700,6 +708,7 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
         change,
         wins: RefCell::default(),
         warm: Cell::new(0),
+        last_up: Cell::new(glib::monotonic_time()),
         began: Cell::new(0),
         switched: Cell::new(false),
         ready: RefCell::new(ready),
@@ -715,9 +724,11 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
     let hold_ms = 250.0 + dec_ms * 1.3 + PLASMA_FADE_MS + 350.0;
     let hand_over = parts.iter().any(|p| p.how == How::Cover);
     let others_fade = parts.iter().any(|p| p.how == How::Fade);
+    let effect = parts.iter().any(|p| p.how == How::Effect);
     let t_switch = match (hand_over, others_fade) {
         (true, false) => 0.0,
         (true, true) => FADE_MS,
+        _ if !effect => FADE_MS, // a plain fade everywhere
         _ => IN_MS + ms,
     };
     let times = Times { ms, t_switch, t_out: t_switch + hold_ms };
@@ -742,7 +753,8 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
     RUNNING.with(|r| *r.borrow_mut() = Some(run.clone()));
     *run.wins.borrow_mut() = views.iter().map(|v| v.0.clone()).collect();
     let n = views.len();
-    for (win, view, how, name) in views {
+    visual::hold(Some(&views.iter().map(|v| v.3.clone()).collect::<Vec<_>>()));
+    for (win, ..) in &views {
         // the compositor closes the surfaces of a screen that is unplugged
         let r = Rc::downgrade(&run);
         win.connect_destroy(move |w| {
@@ -750,9 +762,8 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
                 r.gone(w);
             }
         });
-        win.present();
-        animate(&run, win, view, how, name, times, n);
     }
+    put_up(&run, views.into_iter(), times, n);
     // if the compositor stops sending frames (a surface fully covered by windows), the wallpaper
     // still changes on time and the surfaces go
     let after = |ms: f64, f: fn(&Rc<Run>)| {
@@ -775,6 +786,40 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
     after(times.t_out + OUT_MS + 1500.0, |r| r.finish());
 }
 
+/// Show the surfaces one after another: each one's first frame (its buffers, two pictures of the
+/// screen's size to the GPU) keeps the drawing thread busy for some 80 ms, and all at once that
+/// was a visible stop of the picker. Nothing is seen of them yet.
+fn put_up(run: &Rc<Run>, mut rest: std::vec::IntoIter<(gtk::Window, View, How, String)>, t: Times, n: usize) {
+    let Some((win, view, how, name)) = rest.next() else { return };
+    if !run.wins.borrow().contains(&win) {
+        // its screen has gone meanwhile, or the run is over
+        return put_up(run, rest, t, n);
+    }
+    run.last_up.set(glib::monotonic_time());
+    win.present();
+    // the next one once this one has been drawn; a surface that gets no frames is not waited for
+    let next = {
+        let (r, rest) = (Rc::downgrade(run), Cell::new(Some(rest)));
+        Rc::new(move || {
+            if let (Some(rest), Some(r)) = (rest.take(), r.upgrade()) {
+                put_up(&r, rest, t, n);
+            }
+        })
+    };
+    let (after, drawn) = (next.clone(), Cell::new(0u8));
+    view.add_tick_callback(move |_, _| {
+        drawn.set(drawn.get() + 1);
+        if drawn.get() < 2 {
+            return glib::ControlFlow::Continue;
+        }
+        let after = after.clone();
+        glib::idle_add_local_once(move || after());
+        glib::ControlFlow::Break
+    });
+    glib::timeout_add_local_once(Duration::from_millis(150), move || next());
+    animate(run, win, view, how, name, t, n);
+}
+
 #[derive(Clone, Copy)]
 struct Times {
     /// length of the effect
@@ -794,6 +839,7 @@ fn animate(run: &Rc<Run>, win: gtk::Window, view: View, how: How, name: String, 
     let shown = Cell::new(false);
     let frames: Rc<RefCell<Vec<(f64, f64)>>> = Rc::default();
     let prev = Cell::new(0i64);
+    let (played, late) = (Cell::new(0usize), Cell::new(0usize));
     let run = Rc::downgrade(run);
     let w = win.downgrade();
     let f2 = frames.clone();
@@ -821,7 +867,7 @@ fn animate(run: &Rc<Run>, win: gtk::Window, view: View, how: How, name: String, 
         }
         if run.began.get() == 0 {
             // together, unless one of the screens is not being drawn (off, or covered by windows)
-            if run.warm.get() < n && now - warm_at.get() < 200_000 {
+            if run.warm.get() < n && now - warm_at.get().max(run.last_up.get()) < 200_000 {
                 v.queue_draw();
                 return glib::ControlFlow::Continue;
             }
@@ -832,11 +878,17 @@ fn animate(run: &Rc<Run>, win: gtk::Window, view: View, how: How, name: String, 
         }
         // (the screens' clocks are the same clock; one may be a frame before the start)
         let el = ((now - run.began.get()) as f64 / 1000.0).max(0.0);
-        if trace {
-            if prev.get() != 0 {
-                f2.borrow_mut().push((el, (now - prev.get()) as f64 / 1000.0));
+        let last = prev.replace(now);
+        if last != 0 && now > last {
+            let r = pace::refresh(clock);
+            crate::trace::frame(if how == How::Effect { "wallpaper effect" } else { "wallpaper fade" }, now - last, r);
+            if how == How::Effect {
+                played.set(played.get() + 1);
+                late.set(late.get() + pace::is_late(now - last, r) as usize);
             }
-            prev.set(now);
+            if trace {
+                f2.borrow_mut().push((el, (now - last) as f64 / 1000.0));
+            }
         }
         match how {
             How::Effect => {
@@ -851,12 +903,16 @@ fn animate(run: &Rc<Run>, win: gtk::Window, view: View, how: How, name: String, 
         if el < t.t_switch {
             return glib::ControlFlow::Continue;
         }
+        if how == How::Effect {
+            pace::change_played(played.get(), late.get());
+        }
         run.switch();
         // from here on the picture stands still: nothing is drawn, on any screen, until the end
         let left = (t.t_out - el).max(1.0);
         let (r, w, f3, name) = (Rc::downgrade(&run), win.downgrade(), f2.clone(), name.clone());
         glib::timeout_add_local_once(Duration::from_millis(left as u64), move || {
             if let (Some(_), Some(w)) = (r.upgrade(), w.upgrade()) {
+                visual::hold(None); // they show through again
                 fade_out(&w, move || {
                     if trace {
                         report(&name, &f3.borrow(), t);
@@ -903,12 +959,13 @@ mod tests {
     fn too_many_pixels_leave_the_effect_to_one_screen() {
         let q = (2560, 1440);
         let k4 = (3840, 2160);
-        assert!(hows(&[q], 0) == [How::Effect]);
-        assert!(hows(&[k4], 0) == [How::Effect]);
-        assert!(hows(&[q, q], 0) == [How::Effect; 2]);
-        assert!(hows(&[(1920, 1080); 4], 0) == [How::Effect; 4]);
-        assert!(hows(&[k4, q, q], 1) == [How::Fade, How::Effect, How::Fade]);
-        assert!(hows(&[], 0).is_empty());
+        assert!(hows(&[q], 0, false) == [How::Effect]);
+        assert!(hows(&[k4], 0, false) == [How::Effect]);
+        assert!(hows(&[q, q], 0, false) == [How::Effect; 2]);
+        assert!(hows(&[(1920, 1080); 4], 0, false) == [How::Effect; 4]);
+        assert!(hows(&[k4, q, q], 1, false) == [How::Fade, How::Effect, How::Fade]);
+        assert!(hows(&[], 0, false).is_empty());
+        assert!(hows(&[q, k4], 0, true) == [How::Fade; 2]);
     }
 
     #[test]

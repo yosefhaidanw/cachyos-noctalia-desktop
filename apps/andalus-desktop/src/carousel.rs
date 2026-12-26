@@ -4,6 +4,7 @@
 //! each, so a taskbar on any edge is seen where it really is.
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, prelude::*};
+use crate::pace;
 use crate::slant::{Art, Shape};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -86,6 +87,9 @@ mod imp {
         pub animating: Cell<bool>,
         /// the cards' slanted ends and the shadow
         pub art: RefCell<Art>,
+        pub meter: pace::Meter,
+        /// what moving is called in a trace
+        pub what: Cell<&'static str>,
     }
 
     #[glib::object_subclass]
@@ -234,6 +238,10 @@ impl Carousel {
         self.queue_draw();
     }
 
+    pub fn set_what(&self, what: &'static str) {
+        self.imp().what.set(what);
+    }
+
     pub fn view(&self) -> View {
         self.imp().st.borrow().view
     }
@@ -300,8 +308,10 @@ impl Carousel {
             return;
         }
         self.state().last_frame = 0;
+        self.imp().meter.reset();
         self.add_tick_callback(|w, clock| {
             let now = clock.frame_time();
+            w.imp().meter.frame(clock, w.imp().what.get());
             let done = {
                 let mut st = w.state();
                 let dt = if st.last_frame == 0 { 1.0 / 120.0 } else { ((now - st.last_frame) as f64 / 1e6).min(0.05) };
@@ -493,6 +503,7 @@ impl Carousel {
         order.sort_by(|a, b| b.t.partial_cmp(&a.t).unwrap());
         let scale = self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale());
         let mut art = self.imp().art.borrow_mut();
+        let fine = if pace::level() >= 3 { gsk::ScalingFilter::Linear } else { gsk::ScalingFilter::Trilinear };
         let still = !self.imp().animating.get();
         for c in order {
             let thumb = st.items[c.i].thumb.clone();
@@ -519,7 +530,7 @@ impl Carousel {
             let dim = if hover == Some(c.i) && !focused { c.t * 0.25 } else { 0.12 + c.t * 0.45 };
             art.fill(snap, &shape, scale, |snap| {
                 match &picture {
-                    Some((t, r)) => snap.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, r),
+                    Some((t, r)) => snap.append_scaled_texture(t, fine, r),
                     None => snap.append_color(&rgba(0.16, 0.15, 0.19, 1.0), &b),
                 }
                 if !focused {
@@ -528,7 +539,7 @@ impl Carousel {
             });
             if focused {
                 art.stroke(snap, &shape, scale, 3.0, &accent);
-            } else {
+            } else if pace::level() < 2 {
                 art.stroke(snap, &shape, scale, 1.0, &rgba(1.0, 1.0, 1.0, 0.10));
             }
         }

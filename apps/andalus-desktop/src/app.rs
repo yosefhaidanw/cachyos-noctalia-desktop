@@ -7,7 +7,7 @@ use crate::i18n::t;
 use crate::noctalia::Change;
 use crate::screenpick::{self, ScreenPick};
 use crate::screens::{self, Scope, Screen, What};
-use crate::{auto, bars, layouts, noctalia, panels, paths, preview, settings, stage, transition, visual};
+use crate::{auto, bars, layouts, noctalia, pace, panels, paths, preview, settings, stage, transition, visual};
 use gtk::{gdk, gio, glib, graphene, prelude::*};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use serde::{Deserialize, Serialize};
@@ -700,6 +700,14 @@ impl Ui {
                 }
             });
         }
+        // a simpler picture on a machine that does not keep up (or the full one again)
+        let (b, c) = (ui.backdrop.downgrade(), ui.carousel.downgrade());
+        pace::on_change(move || {
+            if let (Some(b), Some(c)) = (b.upgrade(), c.upgrade()) {
+                b.queue_draw();
+                c.queue_draw();
+            }
+        });
         // the toolbar fits the screen it is on
         let w = Rc::downgrade(ui);
         ui.backdrop.connect_width(move |width| {
@@ -1117,6 +1125,11 @@ impl Ui {
         SHOWN_MODE.with(|c| c.set(m));
         self.backdrop.set_persist(m == Mode::Wallpapers);
         self.carousel.set_straight(m == Mode::Bars);
+        self.carousel.set_what(match m {
+            Mode::Wallpapers => "wallpapers moving",
+            Mode::Layouts => "layouts moving",
+            Mode::Bars => "taskbars moving",
+        });
         self.settings_stack.set_visible_child_name(if m == Mode::Bars { "taskbar" } else { "general" });
         self.wall_tools.set_visible(m == Mode::Wallpapers);
         self.hint_wall.set_visible(m == Mode::Wallpapers);
@@ -1301,7 +1314,11 @@ impl Ui {
         self.preview_gen.set(gen);
         let Some(me) = self.me.borrow().upgrade() else { return };
         // the first card on open is the desktop's own wallpaper: no wait
-        let wait = if self.backdrop.has_picture() { 150 } else { 0 };
+        let wait = match (self.backdrop.has_picture(), pace::level()) {
+            (false, _) => 0,
+            (true, 0) => 150,
+            _ => 450,
+        };
         glib::timeout_add_local_once(std::time::Duration::from_millis(wait), move || {
             if me.preview_gen.get() != gen || *me.mode.borrow() != Mode::Wallpapers || !me.window.is_visible() {
                 return;
@@ -1337,7 +1354,7 @@ impl Ui {
         }
         self.full_want.replace(Some(p.clone()));
         let Some(me) = self.me.borrow().upgrade() else { return };
-        glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
+        glib::timeout_add_local_once(std::time::Duration::from_millis(if pace::level() == 0 { 200 } else { 700 }), move || {
             if me.full_want.borrow().as_ref() != Some(&p) {
                 return; // already browsing elsewhere
             }
@@ -2216,6 +2233,28 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
                 ui.growing.get(),
                 *ui.mode.borrow()
             );
+        }
+        // `andalus-desktop trace`: open, record, close; the caller waits until `cl` is dropped
+        if let Some(i) = args.iter().position(|a| a == "--trace") {
+            let secs = args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(20);
+            let Some(out) = args.get(i + 2) else { return glib::ExitCode::FAILURE };
+            if !ui.is_open() {
+                if ui.window.is_visible() {
+                    ui.hide();
+                }
+                ui.show(Mode::Wallpapers);
+            }
+            let (u, app, cl) = (ui.clone(), app.clone(), cl.clone());
+            crate::trace::record(&ui.window, secs, PathBuf::from(out), move || {
+                if u.is_open() {
+                    u.hide();
+                }
+                if !cl.is_remote() {
+                    app.quit(); // no resident instance was running: this one was only for the report
+                }
+                drop(cl);
+            });
+            return glib::ExitCode::SUCCESS;
         }
         // a shortcut can arrive twice (KDE runs the launcher, and a key repeat): one open only
         let now = std::time::Instant::now();

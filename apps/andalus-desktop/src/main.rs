@@ -9,6 +9,7 @@
 //!   andalus-desktop screens                   the screens, and what each of them shows
 //!     layout, bar and wall take --screen <name|number|main|all>: one screen only (default: all)
 //!   andalus-desktop shortcuts [check|repair|claim]   the three global shortcuts (Win+Alt+W/L/B)
+//!   andalus-desktop trace [seconds]         browse while it records: a short report of how smooth it was
 //!   andalus-desktop index                     build thumbnails + colour index now
 //!   andalus-desktop --daemon                  start resident without showing (autostart)
 //!   andalus-desktop --quit                    stop the resident instance
@@ -19,6 +20,7 @@ mod glassclock;
 mod i18n;
 mod layouts;
 mod mpris;
+mod pace;
 mod library;
 mod noctalia;
 mod panels;
@@ -35,6 +37,7 @@ mod slant;
 mod stage;
 mod sound;
 mod sysstat;
+mod trace;
 mod transition;
 mod visual;
 
@@ -99,6 +102,7 @@ fn main() -> ExitCode {
         Some("bar") => bars::cli(&args[1..]),
         Some("wall") => wall(&args[1..]),
         Some("screens") => screens::cli(),
+        Some("trace") => trace::cli(&args[1..]),
         Some("shortcuts") => shortcuts::cli(&args[1..]),
         Some("index") => {
             let n = library::refresh().len();

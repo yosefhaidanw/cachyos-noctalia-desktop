@@ -259,6 +259,8 @@ mod imp {
         pub audio: RefCell<Option<audio::Handle>>,
         pub layouts: RefCell<std::collections::HashMap<String, gtk::pango::Layout>>,
         pub last_draw: Cell<i64>,
+        /// a wallpaper transition covers this screen (see `hold`)
+        pub held: Cell<bool>,
         pub glass: RefCell<crate::glassclock::GlassClock>,
         /// when a frame was last painted, and when the oldest unanswered redraw was asked for:
         /// KWin sends no frames to a surface that windows cover completely (see `covered`)
@@ -419,7 +421,7 @@ impl Visual {
     /// Covered by windows: a frame asked for over 1.5 s ago was never painted. The samples for the
     /// cards and the players are then skipped (nothing of them can be seen) until a frame is painted.
     fn covered(&self) -> bool {
-        if PAUSED.with(|p| p.get()) {
+        if self.still() {
             return true;
         }
         let imp = self.imp();
@@ -559,8 +561,13 @@ impl Visual {
         }
     }
 
+    /// Nothing moves now: the picker is open, or a transition covers this screen.
+    fn still(&self) -> bool {
+        self.imp().held.get() || PAUSED.with(|p| p.get())
+    }
+
     fn ensure_ticking(&self) {
-        if self.imp().st.borrow().ticking || PAUSED.with(|p| p.get()) {
+        if self.imp().st.borrow().ticking || self.still() {
             return;
         }
         {
@@ -569,14 +576,16 @@ impl Visual {
             st.last_frame = 0;
         }
         self.add_tick_callback(|w, clock| {
-            if PAUSED.with(|p| p.get()) {
+            if w.still() {
                 w.imp().st.borrow_mut().ticking = false; // `pause(false)` starts it again
                 return glib::ControlFlow::Break;
             }
             let now = clock.frame_time();
             // the motion is slow and smoothed: 60 steps and frames a second are plenty (the
             // frame clock runs at the monitor's rate, 180 Hz here)
-            if now - w.imp().last_draw.get() < 15_500 {
+            // (30 while a wallpaper transition plays on another screen)
+            let step = if HELD.with(|h| h.get()) { 31_000 } else { 15_500 };
+            if now - w.imp().last_draw.get() < step {
                 return glib::ControlFlow::Continue;
             }
             let go = w.step(now);
@@ -994,6 +1003,8 @@ thread_local!(static WINS: RefCell<Wins> = const { RefCell::new(Wins::new()) });
 // The picker is open: it covers the visual on its own screen, and on the others a visual at 60
 // frames a second would take its time from the picker (they share the drawing thread).
 thread_local!(static PAUSED: Cell<bool> = const { Cell::new(false) });
+// A wallpaper transition is playing somewhere (`hold`).
+thread_local!(static HELD: Cell<bool> = const { Cell::new(false) });
 thread_local!(static POLL: Cell<bool> = const { Cell::new(false) });
 thread_local!(static POLLS: Cell<u32> = const { Cell::new(0) });
 
@@ -1035,6 +1046,26 @@ pub fn pause(on: bool) {
         v.ask_draw();
         v.ensure_ticking(); // stops by itself when nothing moves
     }
+}
+
+/// A wallpaper transition plays on the screens `on`: their visuals lie under it and stand still,
+/// the ones on other screens go at half the rate. None: it is over.
+pub fn hold(on: Option<&[String]>) {
+    HELD.with(|h| h.set(on.is_some()));
+    let all: Vec<(String, Visual)> = WINS.with(|w| w.borrow().iter().map(|(c, (_, v))| (c.clone(), v.clone())).collect());
+    for (c, v) in all {
+        let held = on.is_some_and(|l| l.contains(&c));
+        if v.imp().held.replace(held) && !held {
+            v.imp().asked.set(0);
+            v.ask_draw();
+            v.ensure_ticking();
+        }
+    }
+}
+
+/// The screens with an animated layout.
+pub fn on_screens() -> Vec<String> {
+    WINS.with(|w| w.borrow().keys().cloned().collect())
 }
 
 fn css_once() {

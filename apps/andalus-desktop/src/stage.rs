@@ -9,6 +9,7 @@
 //!   with Enter (the slant straightens as it grows), and the full-screen peek (hold P).
 use gtk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk, prelude::*};
+use crate::pace;
 use crate::slant::{Shape, Stretch};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -141,7 +142,12 @@ fn grain_texture() -> gdk::Texture {
 /// The backdrop for one picture, ready to show: the blurred picture with its dimming, the shades and
 /// the vignette in it. All of that is soft, so it is put together once in the small copy (off the
 /// UI thread) instead of as six full-screen layers in every frame.
-type Shot = gdk::Texture;
+#[derive(Clone)]
+pub struct Shot {
+    tex: gdk::Texture,
+    /// its mean colour (all that is left of it on very slow machines, see pace.rs)
+    mean: gdk::RGBA,
+}
 
 const K: (f32, f32, f32) = (0.015, 0.015, 0.025);
 /// (place from top to bottom, darkness)
@@ -197,7 +203,11 @@ impl Pixels {
 
     fn texture(self) -> Shot {
         let Pixels(b, w, h) = self;
-        gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8x8, &glib::Bytes::from_owned(b), (w * 4) as usize).upcast()
+        let n = (b.len() / 4).max(1) as f32 * 255.0;
+        let of = |c: usize| b.iter().skip(c).step_by(4).map(|v| *v as u64).sum::<u64>() as f32 / n;
+        let mean = gdk::RGBA::new(of(0), of(1), of(2), 1.0);
+        let tex = gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8x8, &glib::Bytes::from_owned(b), (w * 4) as usize).upcast();
+        Shot { tex, mean }
     }
 }
 
@@ -219,6 +229,7 @@ mod bimp {
         /// pictures being decoded by `prefetch`
         pub loading: RefCell<std::collections::HashSet<PathBuf>>,
         pub ticking: Cell<bool>,
+        pub meter: pace::Meter,
         pub grain: RefCell<Option<gdk::Texture>>,
         /// called (from idle) when the stage's width changes: the toolbar fits itself to it
         pub on_width: RefCell<Option<WidthFn>>,
@@ -285,13 +296,17 @@ impl Backdrop {
     /// Decode pictures into the cache without showing them (the neighbours of the focused card,
     /// so moving on shows them at once). At most a few at a time; already cached ones are skipped.
     pub fn prefetch(&self, paths: Vec<PathBuf>) {
-        let imp = self.imp();
-        for p in paths {
-            if imp.cache.borrow().contains_key(&p) || !imp.loading.borrow_mut().insert(p.clone()) {
-                continue;
-            }
-            let this = self.downgrade();
-            glib::spawn_future_local(async move {
+        // one after another: together they took every core just while the next card is wanted
+        let this = self.downgrade();
+        glib::spawn_future_local(async move {
+            for p in paths {
+                {
+                    let Some(this) = this.upgrade() else { return };
+                    let imp = this.imp();
+                    if imp.cache.borrow().contains_key(&p) || !imp.loading.borrow_mut().insert(p.clone()) {
+                        continue;
+                    }
+                }
                 let q = p.clone();
                 let res = gtk::gio::spawn_blocking(move || backdrop_image(&q).as_ref().map(Pixels::of)).await;
                 let Some(this) = this.upgrade() else { return };
@@ -303,8 +318,8 @@ impl Backdrop {
                         this.set_shot(s);
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
     fn remember(&self, p: PathBuf, s: Shot) {
@@ -372,14 +387,22 @@ impl Backdrop {
 
     fn set_shot(&self, s: Option<Shot>) {
         let imp = self.imp();
-        if *imp.cur.borrow() == s {
+        if imp.cur.borrow().as_ref().map(|c| &c.tex) == s.as_ref().map(|c| &c.tex) {
             return;
         }
-        let shown = imp.cur.borrow().clone();
+        let shown = imp.cur.replace(s);
+        if pace::level() >= 2 {
+            // no cross-fade (one running ends by itself)
+            imp.prev.replace(None);
+            imp.start.set(1);
+            imp.mix.set(1.0);
+            self.queue_draw();
+            return;
+        }
         imp.prev.replace(shown);
-        imp.cur.replace(s);
         imp.start.set(0);
         imp.mix.set(0.0);
+        imp.meter.reset();
         if imp.ticking.replace(true) {
             return;
         }
@@ -389,6 +412,7 @@ impl Backdrop {
             if imp.start.get() == 0 {
                 imp.start.set(now);
             }
+            imp.meter.frame(clock, "backdrop fading");
             let m = ((now - imp.start.get()) as f64 / FADE_US).min(1.0);
             imp.mix.set(m);
             w.queue_draw();
@@ -436,14 +460,14 @@ impl Backdrop {
         let scale = self.native().and_then(|n| n.surface()).map_or(self.scale_factor() as f64, |s| s.scale());
         let imp = self.imp();
         let (prev, cur) = (imp.prev.borrow().clone(), imp.cur.borrow().clone());
-        let grain = imp.grain.borrow_mut().get_or_insert_with(grain_texture).clone();
-        paint(snap, w, h, scale, prev.as_ref(), cur.as_ref(), ease_in_out(imp.mix.get()) as f32, &grain);
+        let grain = (pace::level() < 1).then(|| imp.grain.borrow_mut().get_or_insert_with(grain_texture).clone());
+        paint(snap, w, h, scale, prev.as_ref(), cur.as_ref(), ease_in_out(imp.mix.get()) as f32, grain.as_ref());
     }
 }
 
 /// The backdrop: `prev` fading into `cur` (`e` = 0..1) and the grain.
 #[allow(clippy::too_many_arguments)]
-fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, cur: Option<&Shot>, e: f32, grain: &gdk::Texture) {
+fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, cur: Option<&Shot>, e: f32, grain: Option<&gdk::Texture>) {
     if w <= 0.0 || h <= 0.0 {
         return;
     }
@@ -459,6 +483,7 @@ fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, 
         ];
         snap.append_radial_gradient(&full, &graphene::Point::new(w * 0.3, h * 0.15), w * 0.9, h * 1.1, 0.0, 1.0, &calm);
     }
+    let flat = pace::level() >= 3;
     // fading to nothing: the old picture dims out instead of popping
     let po = if cur.is_some() { 1.0 } else { 1.0 - e };
     // (once the new one is fully there the old one is not drawn)
@@ -467,12 +492,17 @@ fn paint(snap: &gtk::Snapshot, w: f32, h: f32, scale: f64, prev: Option<&Shot>, 
         if o < 1.0 {
             snap.push_opacity(o as f64);
         }
-        snap.append_scaled_texture(t, gsk::ScalingFilter::Linear, &full);
+        if flat {
+            snap.append_color(&t.mean, &full);
+        } else {
+            snap.append_scaled_texture(&t.tex, gsk::ScalingFilter::Linear, &full);
+        }
         if o < 1.0 {
             snap.pop();
         }
     }
     // static film grain, one texel per device pixel
+    let Some(grain) = grain else { return };
     let tile = (GRAIN_N as f64 / scale.max(1.0)) as f32;
     let tile_rect = graphene::Rect::new(0.0, 0.0, tile, tile);
     snap.push_repeat(&full, Some(&tile_rect));
@@ -487,7 +517,7 @@ pub fn render_png(img: &Path, out: &Path, w: u32, h: u32) -> Result<(), String> 
     let dim = px.3;
     let shot = Pixels::of(&px).texture();
     let snap = gtk::Snapshot::new();
-    paint(&snap, w as f32, h as f32, 1.0, None, Some(&shot), 1.0, &grain_texture());
+    paint(&snap, w as f32, h as f32, 1.0, None, Some(&shot), 1.0, Some(&grain_texture()));
     let node = snap.to_node().ok_or("empty")?;
     let r = gsk::CairoRenderer::new();
     r.realize_for_display(&gdk::Display::default().ok_or("no display")?).map_err(|e| e.to_string())?;
@@ -522,6 +552,7 @@ mod himp {
         pub reverse: Cell<bool>,
         pub done: RefCell<Option<Box<dyn FnOnce()>>>,
         pub tick: RefCell<Option<gtk::TickCallbackId>>,
+        pub meter: pace::Meter,
         pub linked: RefCell<Option<gtk::Widget>>,
         /// the growing card's slanted ends and its shadow
         pub ends: RefCell<Option<crate::slant::Stretch>>,
@@ -605,6 +636,7 @@ impl Hero {
         }
         imp.mode.set(mode);
         imp.ends.replace(None);
+        imp.meter.reset();
         imp.start.set(0);
         imp.dur_us.set(ms * 1000.0);
         imp.reverse.set(reverse);
@@ -616,6 +648,7 @@ impl Hero {
                 imp.start.set(now);
             }
             let raw = ((now - imp.start.get()) as f64 / imp.dur_us.get()).min(1.0);
+            imp.meter.frame(clock, if imp.mode.get() == HeroMode::Peek { "peek" } else { "card growing" });
             imp.t.set(if imp.reverse.get() { 1.0 - raw } else { raw });
             w.sync_linked();
             w.queue_draw();
