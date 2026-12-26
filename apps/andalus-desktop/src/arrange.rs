@@ -43,7 +43,7 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel menubutton.copy > button { min-height: 40px; border-radius: 13px; font-weight: 600; }
 .arrange-panel button.flat { background-color: transparent; }
 .arrange-panel button.flat:hover { background-color: alpha(@window_fg_color, 0.10); }
-.arrange-panel button.flat, .arrange-panel menubutton.flat > button { min-height: 36px; min-width: 36px; padding: 0 9px; border-radius: 12px; }
+.arrange-panel button.flat { min-height: 34px; min-width: 26px; padding: 0 5px; border-radius: 12px; }
 .arrange-panel .foot button {  min-height: 42px; border-radius: 14px; font-weight: 650; }
 .arrange-panel .group { font-size: 13px; font-weight: 650; color: alpha(@window_fg_color, 0.66); margin: 14px 4px 8px 4px; }
 .arrange-panel button.tile { background: alpha(@window_fg_color, 0.05); border: 1px solid alpha(@window_fg_color, 0.08); border-radius: 16px;
@@ -59,8 +59,17 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel button.colour:checked { border-color: @window_fg_color; box-shadow: 0 0 0 2px @window_bg_color inset; }
 .arrange-panel entry, .arrange-panel textview { border-radius: 12px; min-height: 38px; }
 .arrange-panel textview { padding: 10px; background: alpha(@window_fg_color, 0.07); }
-.arrange-panel textview text { background: none; }
+.arrange-panel textview text { background: none; color: @window_fg_color; caret-color: @window_fg_color; }
+.arrange-panel entry { background-color: alpha(@window_fg_color, 0.07); color: @window_fg_color; caret-color: @window_fg_color; border: 1px solid transparent; box-shadow: none; }
+.arrange-panel calendar { background-color: alpha(@window_fg_color, 0.05); color: @window_fg_color; border: none; border-radius: 14px; }
+.arrange-panel checkbutton { color: @window_fg_color; }
 .arrange-panel .note { font-size: 13px; color: alpha(@window_fg_color, 0.66); }
+popover.arrange-pop > contents { background-color: @window_bg_color; color: @window_fg_color; border: 1px solid alpha(@window_fg_color, 0.14); border-radius: 16px; padding: 8px; }
+popover.arrange-pop > arrow { background-color: @window_bg_color; }
+popover.arrange-pop button { background: none; color: @window_fg_color; border: none; box-shadow: none; min-height: 36px; border-radius: 10px; font-weight: 550; }
+popover.arrange-pop button:hover, popover.arrange-pop button:focus-visible { background-color: alpha(@window_fg_color, 0.10); }
+popover.arrange-pop .note { font-size: 13px; color: alpha(@window_fg_color, 0.66); margin: 6px 8px; }
+.arrange-empty-box { background-color: alpha(black, 0.46); border-radius: 22px; padding: 22px 34px; }
 .arrange-empty { color: white; font-size: 24px; font-weight: 650; text-shadow: 0 2px 12px alpha(black, 0.8); }
 .arrange-empty-sub { color: alpha(white, 0.84); font-size: 16px; text-shadow: 0 1px 8px alpha(black, 0.8); }
 "#;
@@ -478,6 +487,8 @@ impl Board {
         let id = i.id.clone();
         self.change(|l| l.push(i));
         self.choose(Some(id));
+        // (the arrow keys move it at once)
+        self.grab_focus();
     }
 
     fn remove(&self) {
@@ -628,6 +639,8 @@ struct Arrange {
     screen: Option<Screen>,
     own: gtk::CheckButton,
     quiet: Cell<bool>,
+    /// something is being pulled out of the gallery, which has to stay until it is let go
+    pulling: Cell<bool>,
     left: Cell<bool>,
     layer: bool,
 }
@@ -708,6 +721,7 @@ impl Arrange {
         empty.set_halign(gtk::Align::Center);
         empty.set_valign(gtk::Align::Center);
         empty.set_can_target(false);
+        empty.add_css_class("arrange-empty-box");
         for (text, class) in [
             (t("Your page is empty", "صفحتك فارغة"), "arrange-empty"),
             (t("Choose a widget from the list, or drag it to where you want it", "اختر ودجت من القائمة، أو اسحبه إلى المكان الذي تريده"), "arrange-empty-sub"),
@@ -723,9 +737,6 @@ impl Arrange {
         panel.add_css_class("arrange-panel");
         panel.set_width_request(PANEL_W);
         panel.set_halign(gtk::Align::Start);
-        for f in [gtk::Widget::set_margin_top, gtk::Widget::set_margin_bottom, gtk::Widget::set_margin_start, gtk::Widget::set_margin_end] {
-            f(panel.upcast_ref(), 28);
-        }
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         head.add_css_class("head");
         let title = gtk::Label::new(None);
@@ -788,6 +799,14 @@ impl Arrange {
         foot.add_named(&ask, Some("ask"));
         panel.append(&foot);
         over.add_overlay(&panel);
+        // (one width, whatever is in it)
+        let pn = panel.downgrade();
+        over.connect_get_child_position(move |o, w| {
+            let p = pn.upgrade().filter(|p| p.upcast_ref::<gtk::Widget>() == w)?;
+            let left = (p.halign() == gtk::Align::Start) == (i18n::direction() != gtk::TextDirection::Rtl);
+            let (pw, m) = (PANEL_W.max(p.measure(gtk::Orientation::Horizontal, -1).0), 28);
+            Some(gdk::Rectangle::new(if left { m } else { o.width() - pw - m }, m, pw, (o.height() - 2 * m).max(1)))
+        });
         win.set_child(Some(&over));
 
         let ((page, saved), broken) = match (state, page::load()) {
@@ -814,6 +833,7 @@ impl Arrange {
             screen: here.clone().filter(|_| several),
             own,
             quiet: Cell::new(false),
+            pulling: Cell::new(false),
             left: Cell::new(false),
             layer,
         });
@@ -920,6 +940,7 @@ impl Arrange {
                 self.panel.set_can_target(!on);
                 return;
             }
+            Said::Chosen if self.pulling.get() => {}
             Said::Chosen => {
                 let c = self.board.chosen();
                 self.title.set_text(c.as_ref().map_or(t("Widgets", "الودجتس"), name_of));
@@ -981,6 +1002,7 @@ impl Arrange {
         copy.set_direction(gtk::ArrowType::Down);
         copy.add_css_class("copy");
         let pop = gtk::Popover::new();
+        pop.add_css_class("arrange-pop");
         let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
         for l in layouts::load().map(|d| d.layouts).unwrap_or_default().into_iter().filter(|l| l.id != page::ID && l.id != "clean") {
             let b = gtk::Button::with_label(&l.name);
@@ -998,7 +1020,9 @@ impl Arrange {
             });
             names.append(&b);
         }
-        names.append(&label(t("It takes the place of what is on your page now (Ctrl+Z brings it back).", "تحل محل ما على صفحتك الآن (Ctrl+Z يعيده)."), "note"));
+        let n = label(t("It takes the place of what is on your page now (Ctrl+Z brings it back).", "تحل محل ما على صفحتك الآن (Ctrl+Z يعيده)."), "note");
+        n.set_max_width_chars(34);
+        names.append(&n);
         pop.set_child(Some(&names));
         copy.set_popover(Some(&pop));
         g.append(&copy);
@@ -1058,6 +1082,7 @@ impl Arrange {
                     return;
                 }
                 g.set_state(gtk::EventSequenceState::Claimed);
+                a.pulling.set(true);
                 let Some(p) = tile.compute_point(&a.board, &graphene::Point::new((sx + dx) as f32, (sy + dy) as f32)) else { return };
                 let f = layouts::fit(a.board.width() as f64, a.board.height() as f64);
                 a.board.add(i.clone(), Some((p.x() as f64 / f.sx, (p.y() as f64 - f.oy) / f.sy)), None);
@@ -1074,6 +1099,9 @@ impl Arrange {
         g.connect_drag_end(move |_, _, _| {
             if let Some(a) = w.upgrade().filter(|_| start.take().is_some()) {
                 a.board.release(-1.0, -1.0);
+                a.pulling.set(false);
+                a.told(Said::Chosen);
+                a.board.grab_focus();
             }
         });
         tile.add_controller(g);
@@ -1103,6 +1131,9 @@ impl Arrange {
             }
         } else {
             o.append(&label(t("Noctalia draws this one on the desktop; here you see its picture.", "يرسم Noctalia هذا الودجت على سطح المكتب، وتظهر هنا صورته."), "note"));
+            if i.kind == "weather" {
+                o.append(&label(t("The place is set in Noctalia's settings, under Weather.", "المكان يُضبط في إعدادات Noctalia، في قسم الطقس."), "note"));
+            }
         }
         o.append(&label(t("This widget", "هذا الودجت"), "option"));
         let row = gtk::FlowBox::new();
@@ -1150,7 +1181,7 @@ impl Arrange {
                 row.set_selection_mode(gtk::SelectionMode::None);
                 row.set_row_spacing(6);
                 row.set_column_spacing(6);
-                row.set_max_children_per_line(if key == "color" { 9 } else { 4 });
+                row.set_max_children_per_line(if key == "color" { 5 } else { 4 });
                 let now = i.get(key).to_string();
                 let mut first: Option<gtk::ToggleButton> = None;
                 for (n, (v, en, ar)) in of.iter().enumerate() {

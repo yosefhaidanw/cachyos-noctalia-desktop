@@ -111,7 +111,7 @@ fn converted(i: &Item, all: &[Item]) -> Option<Item> {
             if f.contains("%H") || f.contains("%I") {
                 // (Noctalia leaves more room around the digits)
                 let mut n = ours("clock", i, &[("style", style), ("color", color)])?;
-                n.h = n.h.min(n.w * 0.42);
+                n.h = n.h.min(n.w * 0.42) * 0.74;
                 Some(n)
             } else {
                 ours("date", i, &[("style", style), ("color", color), ("format", if f.contains("%Y") { "long" } else { "short" })])
