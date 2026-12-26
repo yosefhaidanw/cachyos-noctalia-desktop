@@ -116,7 +116,6 @@ struct Foot {
     once: bool,
     card: Card,
     word: gtk::Label,
-    clock: Glyph,
     switch: gtk::Switch,
     /// the page moves the switch, not the user
     quiet: Rc<Cell<bool>>,
@@ -134,7 +133,7 @@ impl Foot {
             (Stand::Never, _) => tr("tk.not_here").into(),
         });
         self.word.set_tooltip_text(Some(&self.word.text()));
-        self.clock.set_opacity(if s == Stand::Waits { 1.0 } else { 0.0 });
+        self.card.waits(s == Stand::Waits);
         self.quiet.set(true);
         self.switch.set_active(matches!(s, Stand::On | Stand::Waits));
         self.quiet.set(false);
@@ -285,17 +284,13 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) {
 fn foot(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) -> (gtk::Box, impl FnOnce(&Card) -> Rc<Foot>) {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     b.add_css_class("card-foot");
-    let clock = Glyph::new("clock", 17);
     let word = short("", "card-word");
     word.set_hexpand(true);
     let sw = gtk::Switch::new();
     sw.add_css_class("sw");
     sw.set_valign(gtk::Align::Center);
     sw.update_property(&[gtk::accessible::Property::Label(&t.name_in(crate::i18n::lang()))]);
-    // (its room is there before it is: the word does not move)
-    clock.set_opacity(0.0);
     b.append(&word);
-    b.append(&clock);
     b.append(&sw);
     let quiet = Rc::new(Cell::new(false));
     let (u, w, q, id) = (Rc::downgrade(ui), Rc::downgrade(st), quiet.clone(), t.id.clone());
@@ -326,7 +321,7 @@ fn foot(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) -> (gtk::Box, impl FnOnce(&Card
         glib::Propagation::Stop
     });
     let (id, once) = (t.id.clone(), once(t));
-    (b, move |card: &Card| Rc::new(Foot { id, once, card: card.clone(), word, clock, switch: sw, quiet }))
+    (b, move |card: &Card| Rc::new(Foot { id, once, card: card.clone(), word, switch: sw, quiet }))
 }
 
 /// The running sched-ext scheduler, read from sysfs (nothing is started or asked over D-Bus):

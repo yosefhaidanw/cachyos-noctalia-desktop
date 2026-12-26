@@ -524,6 +524,13 @@ impl Card {
         }
     }
 
+    /// The clock alone (a card with a switch says the rest).
+    pub fn waits(&self, on: bool) {
+        if let Some(s) = self.imp().signs.borrow().get(1) {
+            s.set_visible(on);
+        }
+    }
+
     /// No tick and no clock: the frame alone says it (a card too narrow for them beside its name).
     pub fn no_signs(&self) {
         self.imp().signs.take();

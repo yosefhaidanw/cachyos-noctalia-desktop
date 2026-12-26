@@ -36,6 +36,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             }
         });
     }
+    // ANDALUS_CENTER_SHOT_PRESS=review: the bar's Review was pressed; =find:<text>: that was searched
+    if let Ok(what) = std::env::var("ANDALUS_CENTER_SHOT_PRESS") {
+        let st = st.clone();
+        glib::timeout_add_local_once(Duration::from_millis(1300), move || match what.strip_prefix("find:") {
+            Some(t) => crate::find::open_with(&st, t),
+            None => st.press_next(),
+        });
+    }
     glib::timeout_add_local(Duration::from_millis(200), move || {
         let now = Instant::now();
         if st.is_busy() {

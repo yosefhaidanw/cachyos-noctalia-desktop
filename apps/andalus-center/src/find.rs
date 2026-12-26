@@ -19,6 +19,8 @@ use std::rc::Rc;
 /// So many of one place, when several places have something; and when it is one or two.
 const EACH: usize = 6;
 const ALONE: usize = 16;
+/// The pictures' square.
+const PIC: i32 = 24;
 
 /// Words for the same thing: who types one of them also means the others.
 const SAME: &[&str] = &[
@@ -83,8 +85,20 @@ const SAME: &[&str] = &[
     "stutter lag latency تقطيع تأخير تعليق استجابة",
 ];
 
+/// The small picture at a result's side.
+#[derive(Debug, Clone)]
+enum Sign {
+    /// the place's own
+    Place,
+    Glyph(&'static str),
+    Icon(String),
+    /// an app's icon, by its id
+    App(String),
+}
+
 #[derive(Debug, Clone)]
 struct Hit {
+    sign: Sign,
     /// shown, in the window's language
     title: String,
     /// its names in both languages
@@ -234,28 +248,28 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("settings", "preferences إعدادات"),
     ] {
         let key = crate::studio::page_key(page);
-        v.push(Hit { title: crate::studio::page_title(page).into(), names: pair(key), kind: tr("find.page").into(), words: words.into(), page: page.into(), at: None });
+        v.push(Hit { title: crate::studio::page_title(page).into(), names: pair(key), kind: tr("find.page").into(), words: words.into(), page: page.into(), at: None, sign: Sign::Place });
     }
-    for (at, key, words) in [
-        ("colors", "set.colors", "theme colours dark light لون ثيم داكن فاتح"),
-        ("language", "menu.language", "language arabic english لغة عربي انجليزي"),
-        ("shape", "set.shape", "shape tower laptop mini handheld شكل لابتوب برج"),
-        ("about", "set.about", "about version إصدار"),
+    for (at, key, sign, words) in [
+        ("colors", "set.colors", "sun", "theme colours dark light لون ثيم داكن فاتح"),
+        ("language", "menu.language", "globe", "language arabic english لغة عربي انجليزي"),
+        ("shape", "set.shape", "shape", "shape tower laptop mini handheld شكل لابتوب برج"),
+        ("about", "set.about", "help", "about version إصدار"),
     ] {
-        v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()) });
+        v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
     }
     // the parts' own pages (a battery only where there is one)
-    for (p, words) in [
-        (Part::Cpu, "cpu processor load clock mode معالج حمل تردد وضع"),
-        (Part::Gpu, "gpu graphics card driver fan vram كرت الشاشة رسوميات تعريف"),
-        (Part::Ram, "ram memory swap zram ذاكرة رام"),
-        (Part::Disk, "disk ssd drive space storage trim قرص مساحة تخزين"),
-        (Part::Fans, "fans rpm speed noise مراوح مروحة سرعة صوت"),
-        (Part::Battery, "battery charge limit health بطارية شحن"),
+    for (p, sign, words) in [
+        (Part::Cpu, "cpu", "cpu processor load clock mode معالج حمل تردد وضع"),
+        (Part::Gpu, "gpu", "gpu graphics card driver fan vram كرت الشاشة رسوميات تعريف"),
+        (Part::Ram, "ram", "ram memory swap zram ذاكرة رام"),
+        (Part::Disk, "ssd", "disk ssd drive space storage trim قرص مساحة تخزين"),
+        (Part::Fans, "fan", "fans rpm speed noise مراوح مروحة سرعة صوت"),
+        (Part::Battery, "bat", "battery charge limit health بطارية شحن"),
     ] {
         if p != Part::Battery || machine::found().battery {
             let title = machine::part_name(p).to_string();
-            v.push(Hit { names: title.clone(), title, kind: String::new(), words: words.into(), page: format!("part-{}", p.id()), at: None });
+            v.push(Hit { names: title.clone(), title, kind: String::new(), words: words.into(), page: format!("part-{}", p.id()), at: None, sign: Sign::Glyph(sign) });
         }
     }
     let ctx = st.ctx.borrow().clone();
@@ -271,6 +285,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
             words: both(|l| s.description_in(l).into()),
             page: "center-look".into(),
             at: Some(s.id.clone()),
+            sign: Sign::Place,
         });
     }
     for c in &groups {
@@ -283,6 +298,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
                 words: both(|l| c.description_in(l).into()),
                 page: "center-look".into(),
                 at: Some(c.id.clone()),
+                sign: Sign::Place,
             });
         }
     }
@@ -300,6 +316,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
             words: both(|l| format!("{} {}", t.description_in(l), if look { of(l) } else { String::new() })) + &if look { String::new() } else { pair(&format!("tgrp.{}", tweaks::group_of(t))) },
             page: if look { "center-look" } else { "tweaks" }.into(),
             at: Some(t.id.clone()),
+            sign: if look { Sign::Place } else { Sign::Icon(crate::visual::icon_of(t).into()) },
         });
     }
     for a in &ctx.cat.apps {
@@ -312,6 +329,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
             words: both(|l| format!("{} {}", a.description_in(l), of(l))),
             page: "center-apps".into(),
             at: Some(a.name.clone()),
+            sign: Sign::App(a.id.clone()),
         });
     }
     v
@@ -327,7 +345,7 @@ fn fixes(m: &Manifest, fits: &[bool], tests: &std::collections::BTreeSet<&'stati
         .group
         .iter()
         .filter(|g| here(&g.id))
-        .map(|g| Hit { title: g.name.get(l).into(), names: both(|l| g.name.get(l).into()), kind: String::new(), words: both(|l| g.desc.get(l).into()), page: "troubleshoot".into(), at: Some(g.id.clone()) })
+        .map(|g| Hit { title: g.name.get(l).into(), names: both(|l| g.name.get(l).into()), kind: String::new(), words: both(|l| g.desc.get(l).into()), page: "troubleshoot".into(), at: Some(g.id.clone()), sign: Sign::Icon(g.icon.clone()) })
         .collect();
     v.extend(m.tool.iter().zip(fits).filter(|(_, f)| **f).map(|(t, _)| Hit {
         title: t.name.get(l).into(),
@@ -336,6 +354,7 @@ fn fixes(m: &Manifest, fits: &[bool], tests: &std::collections::BTreeSet<&'stati
         words: both(|l| format!("{} {}", t.desc.get(l), area(&t.group).map_or("", |g| g.name.get(l)))),
         page: "troubleshoot".into(),
         at: Some(t.id.clone()),
+        sign: area(&t.group).map_or(Sign::Place, |g| Sign::Icon(g.icon.clone())),
     }));
     v.extend(ttests::all().filter(|(id, g)| tests.contains(id) && here(g)).map(|(id, g)| Hit {
         title: try_tr(&format!("tt.{id}")).unwrap_or(id).into(),
@@ -344,12 +363,43 @@ fn fixes(m: &Manifest, fits: &[bool], tests: &std::collections::BTreeSet<&'stati
         words: format!("{} test check اختبار فحص", pair(&format!("tt.{id}_d"))),
         page: "troubleshoot".into(),
         at: Some(g.into()),
+        sign: Sign::Glyph("perf"),
     }));
     v
 }
 
-fn row(h: &Hit) -> gtk::ListBoxRow {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+/// A result's picture: all of them in the same small square.
+fn sign(h: &Hit, ctx: Option<&crate::engine::Ctx>) -> gtk::Widget {
+    let glyph = |g| Glyph::new(g, 18).upcast::<gtk::Widget>();
+    let w = match &h.sign {
+        Sign::App(id) => match ctx.and_then(|c| c.cat.app(id).map(|a| (c, a))) {
+            Some((c, a)) => widgets::app_icon_soon(a, c.cat.categories.iter().find(|x| x.id == a.category).map_or("", |x| x.icon.as_str()), PIC),
+            None => glyph("apps"),
+        },
+        Sign::Icon(n) => {
+            let i = gtk::Image::from_icon_name(n);
+            i.set_pixel_size(17);
+            i.upcast()
+        }
+        Sign::Glyph(g) => glyph(g),
+        Sign::Place => glyph(rail::icon(h.place()).unwrap_or("find")),
+    };
+    w.set_halign(gtk::Align::Center);
+    w.set_valign(gtk::Align::Center);
+    w.set_hexpand(true);
+    let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    slot.add_css_class("find-sign");
+    slot.set_size_request(PIC, PIC);
+    slot.set_hexpand(false);
+    slot.set_valign(gtk::Align::Center);
+    slot.set_accessible_role(gtk::AccessibleRole::Presentation);
+    slot.append(&w);
+    slot.upcast()
+}
+
+fn row(h: &Hit, ctx: Option<&crate::engine::Ctx>) -> gtk::ListBoxRow {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    b.append(&sign(h, ctx));
     let l = gtk::Label::new(Some(&h.title));
     l.set_xalign(0.0);
     l.set_hexpand(true);
@@ -390,6 +440,11 @@ fn over(row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>) {
 }
 
 pub fn open(st: &Rc<Studio>) {
+    open_with(st, "");
+}
+
+/// With this typed already.
+pub fn open_with(st: &Rc<Studio>, typed: &str) {
     if st.mode.get() != crate::studio::Mode::Center || st.running.get() {
         return;
     }
@@ -424,6 +479,7 @@ pub fn open(st: &Rc<Studio>) {
     let made: Rc<RefCell<Option<glib::GString>>> = Rc::default();
     let fill: Rc<dyn Fn()> = {
         let (all, shown, made, list, entry, none, start, sc) = (all.clone(), shown.clone(), made.clone(), list.clone(), entry.downgrade(), none.clone(), start.clone(), sc.clone());
+        let ctx = st.ctx.borrow().clone();
         Rc::new(move || {
             let Some(entry) = entry.upgrade() else { return };
             let q = entry.text();
@@ -431,7 +487,7 @@ pub fn open(st: &Rc<Studio>) {
             let v: Vec<Hit> = best(&q, &all.borrow()).into_iter().cloned().collect();
             list.remove_all();
             for h in &v {
-                list.append(&row(h));
+                list.append(&row(h, ctx.as_deref()));
             }
             list.select_row(list.row_at_index(0).as_ref());
             sc.vadjustment().set_value(0.0);
@@ -520,6 +576,9 @@ pub fn open(st: &Rc<Studio>) {
     });
     d.set_focus(Some(&entry));
     d.present(Some(&st.win));
+    if !typed.is_empty() {
+        entry.set_text(typed);
+    }
 }
 
 #[cfg(test)]
@@ -531,7 +590,7 @@ mod tests {
     }
 
     fn hit(t: &str, w: &str, page: &str) -> Hit {
-        Hit { title: t.into(), names: t.into(), kind: String::new(), words: w.into(), page: page.into(), at: Some(String::new()) }
+        Hit { title: t.into(), names: t.into(), kind: String::new(), words: w.into(), page: page.into(), at: Some(String::new()), sign: Sign::Place }
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! one click away on each page.
 use crate::engine::Ctx;
 use crate::i18n::tr;
+use crate::pic::Pic;
 use crate::shelf::Shelf;
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -139,17 +140,33 @@ pub struct Card {
 
 impl Card {
     pub fn new(icon: gtk::Widget, title: &str, caption: &str, mark: Mark) -> Card {
-        let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        h.add_css_class("chg-card");
-        let ov = gtk::Overlay::new();
-        ov.set_valign(gtk::Align::Center);
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
         holder.set_size_request(36, 36);
         icon.set_halign(gtk::Align::Center);
         icon.set_valign(gtk::Align::Center);
         icon.set_vexpand(true);
         holder.append(&icon);
-        ov.set_child(Some(&holder));
+        Card::of(&holder, title, caption, mark)
+    }
+
+    /// A picture of what it gives instead of an icon; `lines` for what is under the name.
+    pub fn pictured(picture: &impl IsA<gtk::Widget>, title: &str, caption: &str, mark: Mark, lines: i32) -> Card {
+        let c = Card::of(picture, title, caption, mark);
+        c.child.add_css_class("chg-pictured");
+        c.caption.set_lines(lines);
+        if let Some(t) = c.caption.prev_sibling().and_downcast::<gtk::Label>().filter(|_| lines > 1) {
+            t.set_wrap(true);
+            t.set_lines(2);
+        }
+        c
+    }
+
+    fn of(face: &impl IsA<gtk::Widget>, title: &str, caption: &str, mark: Mark) -> Card {
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        h.add_css_class("chg-card");
+        let ov = gtk::Overlay::new();
+        ov.set_valign(gtk::Align::Center);
+        ov.set_child(Some(face));
         let m = gtk::Stack::new();
         m.add_css_class("chg-mark");
         m.set_halign(gtk::Align::End);
@@ -278,6 +295,28 @@ pub fn grid() -> Shelf {
     let f = Shelf::new(20.0, 14.5);
     f.set_gaps(1.4, 0.0);
     f
+}
+
+/// Changes with their pictures side by side.
+pub fn picture_grid(few: bool) -> Shelf {
+    let f = if few { Shelf::new(27.0, 20.0) } else { Shelf::new(23.0, 17.0) };
+    f.set_gaps(1.4, 0.0);
+    f
+}
+
+/// The picture of a setting: what it gives, or the app it sets up.
+pub fn tweak_picture(ctx: &Ctx, id: &str) -> Pic {
+    if let Some(app) = id.strip_prefix("app:").and_then(|a| ctx.cat.app(a)) {
+        let i = widgets::app_icon(app, 56);
+        i.set_halign(gtk::Align::Center);
+        i.set_valign(gtk::Align::Center);
+        i.set_hexpand(true);
+        i.set_vexpand(true);
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        b.append(&i);
+        return Pic::around(&b, 160.0, 100.0);
+    }
+    ctx.tweak(id).map_or_else(|| Pic::tweak("", None, "studio-preferences-system-symbolic"), crate::visual::pic)
 }
 
 /// A section: its title with a count, an optional line under it, then `child`.

@@ -1208,6 +1208,14 @@ impl Studio {
         self.wait_bar((n > 0).then(|| crate::i18n::trn("wait.changes", n, &[])).as_deref());
     }
 
+    /// (Pictures and checks: as if the bar's button was pressed.)
+    pub fn press_next(&self) {
+        let b = self.shell.borrow().as_ref().map(|s| s.next.clone());
+        if let Some(b) = b {
+            b.emit_clicked();
+        }
+    }
+
     /// (Pictures: ANDALUS_CENTER_WAIT=<tweak, look and app ids> are chosen already.)
     pub fn waiting_from_env(&self, ctx: &Ctx) {
         let Ok(ids) = std::env::var("ANDALUS_CENTER_WAIT") else { return };

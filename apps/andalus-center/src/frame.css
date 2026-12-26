@@ -187,6 +187,8 @@ rail:dir(ltr) { background: linear-gradient(to left, var(--in2), transparent .5r
 .find-place { padding: .8rem .85rem .25rem .85rem; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
 .find-place glyph { color: var(--acc); }
 .find-title { font-weight: 500; }
+.find-sign { color: var(--ink-2); }
+.find-sign .monogram, .find-sign .font-bubble { font-size: 9pt; border-radius: 6px; }
 .find-kind { color: var(--ink-3); font-size: var(--fs-caption); }
 
 /* ---------- shared by every page ---------- */
@@ -645,6 +647,7 @@ button.answer:checked { background: linear-gradient(var(--ledge0), var(--ledge1)
 .room .pick stage { margin: 0; min-width: 0; min-height: 0; }
 .answers.low button.answer { min-height: 2.6rem; padding: .45rem 1rem; }
 .answers.low { margin: .5rem 0 .4rem 0; }
+label.ask-next { margin: .4rem 0 .7rem 0; }
 .small button.answer { min-height: 4.4rem; padding: .5rem .9rem; }
 .small .answers { margin-bottom: 1rem; }
 .answer .need-title { font-size: 1.2rem; }
