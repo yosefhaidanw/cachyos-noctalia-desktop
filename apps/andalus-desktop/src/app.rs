@@ -122,8 +122,16 @@ struct Ui {
     /// the empty state's buttons (Open folder, Choose another folder)
     empty_actions: gtk::Box,
     widgets_btn: gtk::Button,
-    /// under the card of one's own page
+    /// under the card of one's own pages: their names (with more than one), and the way to
+    /// arrange them
     edit_page: gtk::Box,
+    page_names: gtk::Box,
+    page_scroll: gtk::ScrolledWindow,
+    page_hint: gtk::Widget,
+    /// the own page whose card is shown; the others wait behind its name
+    own_page: RefCell<String>,
+    /// the Layouts tab's cards, those of all own pages too
+    all_layouts: RefCell<Vec<Item>>,
     open_folder: gtk::Button,
     other_folder: gtk::Button,
     /// how compact the toolbar is (see `fit`): 0 full, 1 medium, 2 narrow
@@ -205,6 +213,7 @@ window.andalus { background-color: transparent; font-family: "Inter Display", "I
                         background-color: alpha(white, 0.12); border: 1px solid alpha(white, 0.16); box-shadow: none; }
 .andalus-empty button:hover { background-color: alpha(white, 0.20); }
 .andalus-empty button.suggested { background-image: none; background-color: alpha(white, 0.92); color: black; border-color: transparent; }
+.andalus-empty button:checked { background-color: alpha(white, 0.30); border-color: alpha(white, 0.55); }
 .andalus-empty button.suggested:hover { background-color: white; }
 .andalus-bar .search-key { font-size: 11px; font-weight: 700; color: alpha(currentColor, 0.6);
                            background-color: alpha(currentColor, 0.07); border: 1px solid alpha(currentColor, 0.16);
@@ -497,17 +506,20 @@ impl Ui {
             ],
             &["Tab", "G", "R", "/", "M"],
         );
-        let (hint_lay, hint_m) = hints(
+        let (hint_lay, mut hint_m) = hints(
             &[
                 ("← →", t("browse", "التنقل")),
+                ("↑ ↓", t("your pages", "صفحاتك")),
                 ("Enter", t("apply", "تطبيق")),
                 ("Space", t("apply and stay", "تطبيق مع البقاء")),
                 ("M", t("screen", "الشاشة")),
                 ("S", t("settings", "الإعدادات")),
                 ("Esc", t("close", "إغلاق")),
             ],
-            &["M"],
+            &["↑ ↓", "M"],
         );
+        let page_hint = hint_m.remove(0);
+        page_hint.set_visible(false);
         // the screen key only while there is a choice of screens
         for h in hint_extras.pop().into_iter().chain(hint_m) {
             screens.root.bind_property("visible", &h, "visible").sync_create().build();
@@ -534,7 +546,19 @@ impl Ui {
         root.append(&title);
         root.append(&subtitle);
         root.append(&empty_actions);
-        let edit_page = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        let edit_page = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        edit_page.set_direction(crate::i18n::direction());
+        let page_names = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        page_names.set_direction(crate::i18n::direction());
+        // (many pages: the row is scrolled, it never pushes the button off the screen)
+        let page_scroll = gtk::ScrolledWindow::new();
+        page_scroll.set_direction(crate::i18n::direction());
+        page_scroll.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        page_scroll.set_propagate_natural_width(true);
+        page_scroll.set_max_content_width(620);
+        page_scroll.set_child(Some(&page_names));
+        page_scroll.set_visible(false);
+        edit_page.append(&page_scroll);
         edit_page.add_css_class("andalus-empty");
         edit_page.set_halign(gtk::Align::Center);
         let edit_btn = gtk::Button::with_label(t("Choose and arrange widgets  ( E )", "اختر الودجتس ورتّبها  ( E )"));
@@ -584,6 +608,11 @@ impl Ui {
             empty_actions,
             widgets_btn,
             edit_page,
+            page_names,
+            page_scroll,
+            page_hint,
+            own_page: RefCell::default(),
+            all_layouts: RefCell::default(),
             open_folder,
             other_folder,
             fit_level: std::cell::Cell::new(0),
@@ -705,7 +734,7 @@ impl Ui {
                 u.set_mode(Mode::Bars);
             }
         });
-        for b in [Some(ui.widgets_btn.clone()), ui.edit_page.first_child().and_downcast::<gtk::Button>()].into_iter().flatten() {
+        for b in [Some(ui.widgets_btn.clone()), ui.edit_page.last_child().and_downcast::<gtk::Button>()].into_iter().flatten() {
             let w = Rc::downgrade(ui);
             b.connect_clicked(move |_| {
                 if let Some(u) = w.upgrade() {
@@ -883,6 +912,8 @@ impl Ui {
             Key::Right | Key::l => self.carousel.move_by(1),
             Key::Up | Key::k if grid => self.carousel.move_rows(-1),
             Key::Down | Key::j if grid => self.carousel.move_rows(1),
+            Key::Up if self.on_own_page() => self.next_page(true),
+            Key::Down if self.on_own_page() => self.next_page(false),
             Key::Page_Up => self.carousel.move_by(-5),
             Key::Page_Down => self.carousel.move_by(5),
             Key::Home => self.carousel.set_focus(0),
@@ -931,8 +962,9 @@ impl Ui {
     fn arrange(&self) {
         let on = self.selected().map(|s| s.connector).or_else(|| self.on.borrow().clone());
         let Some(app) = self.window.application() else { return };
+        let page = self.on_own_page().then(|| self.own_page.borrow().clone());
         self.hide();
-        arrange::toggle(&app, on);
+        arrange::toggle(&app, on, page);
     }
 
     /// The keyboard shortcuts card (panels.rs) over the picker.
@@ -976,7 +1008,7 @@ impl Ui {
     fn item_count(&self) -> usize {
         match *self.mode.borrow() {
             Mode::Wallpapers => self.shown.borrow().len(),
-            Mode::Layouts => self.layouts.borrow().as_ref().map(|d| d.layouts.len()).unwrap_or(0),
+            Mode::Layouts => self.layout_items().len(),
             Mode::Bars => self.bar_presets().count(),
         }
     }
@@ -1210,6 +1242,15 @@ impl Ui {
                     })
                     .collect();
                 *self.layouts.borrow_mut() = doc;
+                // one card for the own pages: the one in use, else the one looked at or made last
+                let own: Vec<&Item> = items.iter().filter(|i| crate::page::is_own(&i.key)).collect();
+                let there = |id: &str| own.iter().any(|i| i.key == id);
+                if there(&cur) {
+                    self.own_page.replace(cur.clone());
+                } else if !there(&self.own_page.borrow().clone()) {
+                    self.own_page.replace(crate::page::shelf().latest());
+                }
+                self.fill_page_names(&own);
                 self.fill_cards(m, items, &cur);
             }
             Mode::Bars => {
@@ -1242,9 +1283,10 @@ impl Ui {
         for (i, thumb) in items.iter_mut().zip(thumbs) {
             i.thumb = thumb;
         }
-        let focus = items.iter().position(|i| i.key == cur).unwrap_or(0);
+        let shown = self.shown_of(m, &items);
+        let focus = shown.iter().position(|i| i.key == cur).unwrap_or(0);
         self.carousel.set_view(View::Slices);
-        self.carousel.set_items(items.clone(), focus);
+        self.carousel.set_items(shown, focus);
         let Some(me) = self.me.borrow().upgrade().filter(|_| !all) else { return };
         let gen = self.cards_gen.get();
         let walls = self.walls.borrow().clone();
@@ -1260,9 +1302,94 @@ impl Ui {
             for (i, thumb) in items.iter_mut().zip(thumbs) {
                 i.thumb = thumb;
             }
-            me.carousel.update_items(items);
+            let shown = me.shown_of(m, &items);
+            me.carousel.update_items(shown);
             me.update_caption();
         });
+    }
+
+    /// The cards that are shown of all of them (kept, for the Layouts tab).
+    fn shown_of(&self, m: Mode, all: &[Item]) -> Vec<Item> {
+        if m != Mode::Layouts {
+            return all.to_vec();
+        }
+        self.all_layouts.replace(all.to_vec());
+        self.layout_items()
+    }
+
+    /// The cards of the Layouts tab: one for the own pages, then the presets.
+    fn layout_items(&self) -> Vec<Item> {
+        let own = self.own_page.borrow();
+        self.all_layouts.borrow().iter().filter(|i| !crate::page::is_own(&i.key) || i.key == *own).cloned().collect()
+    }
+
+    fn on_own_page(&self) -> bool {
+        *self.mode.borrow() == Mode::Layouts && self.carousel.focused().is_some_and(|i| crate::page::is_own(&i.key))
+    }
+
+    /// The names of the own pages under their card; one alone needs none.
+    fn fill_page_names(&self, own: &[&Item]) {
+        while let Some(c) = self.page_names.first_child() {
+            self.page_names.remove(&c);
+        }
+        self.page_scroll.set_visible(own.len() > 1);
+        self.page_hint.set_visible(own.len() > 1);
+        if own.len() < 2 {
+            return;
+        }
+        for i in own {
+            let b = gtk::ToggleButton::with_label(&i.title);
+            b.set_widget_name(&i.key);
+            b.set_focusable(false);
+            b.set_active(i.key == *self.own_page.borrow());
+            let (me, id) = (self.me.borrow().clone(), i.key.clone());
+            b.connect_clicked(move |_| {
+                if let Some(u) = me.upgrade() {
+                    u.show_page(&id);
+                }
+            });
+            self.page_names.append(&b);
+        }
+        self.see_page_name();
+    }
+
+    /// Mark the shown page's name, and bring it into view.
+    fn see_page_name(&self) {
+        let own = self.own_page.borrow().clone();
+        let mut c = self.page_names.first_child();
+        while let Some(w) = c {
+            c = w.next_sibling();
+            let on = w.widget_name() == own;
+            if let Some(b) = w.downcast_ref::<gtk::ToggleButton>() {
+                b.set_active(on);
+            }
+            if on {
+                let (row, scroll) = (self.page_names.downgrade(), self.page_scroll.downgrade());
+                // (once it has its place)
+                glib::timeout_add_local_once(std::time::Duration::from_millis(30), move || {
+                    let (Some(row), Some(scroll)) = (row.upgrade(), scroll.upgrade()) else { return };
+                    let Some(r) = w.compute_bounds(&row) else { return };
+                    let a = scroll.hadjustment();
+                    a.clamp_page(r.x() as f64 - 40.0, (r.x() + r.width()) as f64 + 40.0);
+                });
+            }
+        }
+    }
+
+    /// Another of the own pages in their card.
+    fn show_page(&self, id: &str) {
+        self.own_page.replace(id.into());
+        self.see_page_name();
+        self.carousel.update_items(self.layout_items());
+        self.update_caption();
+        self.carousel.grab_focus();
+    }
+
+    fn next_page(&self, back: bool) {
+        let ids: Vec<String> = self.all_layouts.borrow().iter().filter(|i| crate::page::is_own(&i.key)).map(|i| i.key.clone()).collect();
+        let at = ids.iter().position(|i| *i == *self.own_page.borrow());
+        let Some(at) = at.filter(|_| ids.len() > 1) else { return };
+        self.show_page(&ids[(at + if back { ids.len() - 1 } else { 1 }) % ids.len()]);
     }
 
     /// Rebuild the visible wallpaper list; keep the focused wallpaper when it survives the filter.
@@ -1292,8 +1419,11 @@ impl Ui {
         let empty = *self.mode.borrow() == Mode::Wallpapers && self.walls.borrow().is_empty() && *self.indexing.borrow() == 0;
         self.empty_actions.set_visible(empty);
         self.hint_wall.set_visible(*self.mode.borrow() == Mode::Wallpapers && !empty);
-        let mine = *self.mode.borrow() == Mode::Layouts && self.carousel.focused().is_some_and(|i| i.key == crate::page::ID);
-        self.edit_page.set_visible(mine);
+        // (its room stays while another layout is looked at: the cards do not jump)
+        let mine = self.on_own_page();
+        self.edit_page.set_visible(*self.mode.borrow() == Mode::Layouts);
+        self.edit_page.set_opacity(if mine { 1.0 } else { 0.0 });
+        self.edit_page.set_can_target(mine);
         let Some(it) = self.carousel.focused() else {
             let wall_mode = *self.mode.borrow() == Mode::Wallpapers;
             if wall_mode {
@@ -2273,14 +2403,14 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
             let open = u2.borrow().clone().filter(|u| u.is_open());
             match open {
                 Some(u) => u.arrange(),
-                None if crate::noctalia::available() => arrange::toggle(app, None),
+                None if crate::noctalia::available() => arrange::toggle(app, None, None),
                 None => {}
             }
             return glib::ExitCode::SUCCESS;
         }
         // (the picker does not open under the arranging screen)
         if arrange::is_open() {
-            arrange::toggle(app, None);
+            arrange::toggle(app, None, None);
             return glib::ExitCode::SUCCESS;
         }
         let existing = u2.borrow().clone();

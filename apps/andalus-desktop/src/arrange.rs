@@ -1,7 +1,8 @@
 //! The arranging screen ("Widgets"): the person's page as it looks on the desktop, and beside it
 //! the gallery of widgets. A widget is clicked or dragged onto the page, moved, resized, given its
 //! options; "Done" keeps the page (page.rs) and shows it (layouts.rs). The presets are never
-//! changed: "Start from a copy" puts one's widgets on the page.
+//! changed: "Start from a copy" puts one's widgets on the page. The panel's "Your pages" makes,
+//! names, copies and removes pages, and goes from one to another.
 //!
 //! The page is drawn by the same code as the desktop's (widgets.rs), with the same readings.
 //! Everything is in one panel, which steps aside while something is dragged; choosing a widget
@@ -42,6 +43,13 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel button.destructive-action { background-color: #C6393F; color: white; }
 .arrange-panel menubutton.copy > button { min-height: 40px; border-radius: 13px; font-weight: 600; }
 .arrange-panel button.flat { background-color: transparent; }
+.arrange-panel button.wide { min-height: 40px; border-radius: 13px; font-weight: 600; padding: 0 14px; }
+.arrange-panel button.page { min-height: 56px; border-radius: 14px; padding: 5px 12px 5px 5px; font-weight: 600; background: alpha(@window_fg_color, 0.05); border: 1px solid transparent; }
+.arrange-panel button.page:dir(rtl) { padding: 5px 5px 5px 12px; }
+.arrange-panel button.page:hover { background: alpha(@window_fg_color, 0.11); }
+.arrange-panel button.page.here { border-color: @accent_color; background: alpha(@accent_bg_color, 0.16); }
+.arrange-panel button.page .small { background-color: #23262e; border-radius: 9px; }
+.arrange-panel .count { font-size: 12.5px; font-weight: 500; color: alpha(@window_fg_color, 0.62); }
 .arrange-panel button.flat:hover { background-color: alpha(@window_fg_color, 0.10); }
 .arrange-panel button.flat { min-height: 34px; min-width: 26px; padding: 0 5px; border-radius: 12px; }
 .arrange-panel .foot button {  min-height: 42px; border-radius: 14px; font-weight: 650; }
@@ -628,11 +636,21 @@ struct Arrange {
     stack: gtk::Stack,
     options: gtk::Box,
     options_for: RefCell<String>,
+    /// "Your pages", made anew when it is shown
+    pages: gtk::Box,
+    /// the way there, with this page's name
+    page_btn: gtk::Label,
+    broken: gtk::Label,
+    /// the question in the panel's foot, and what can be answered
+    asked: gtk::Label,
+    answers: gtk::Box,
     title: gtk::Label,
     undo: gtk::Button,
     redo: gtk::Button,
     foot: gtk::Stack,
     empty: gtk::Box,
+    /// which of the own pages, as it is arranged and as it is kept
+    id: RefCell<String>,
     page: RefCell<Page>,
     saved: RefCell<Page>,
     /// the screen it is on, when there are several
@@ -651,14 +669,21 @@ pub fn is_open() -> bool {
     OPEN.with(|o| o.borrow().is_some())
 }
 
-type State = (Page, Page);
+/// A page (its id, as it is arranged, as it is kept) on its way to another screen's window.
+type State = (String, Page, Page);
+type Answer = Box<dyn FnOnce(&Rc<Arrange>)>;
 
-/// Open it on the screen `on` (its connector), or the one in use; asked again, it asks to close.
-pub fn toggle(app: &gtk::Application, on: Option<String>) {
+/// Open it on the screen `on` (its connector), or the one in use, with the page `id`, or the one
+/// that is on that screen, or the one worked on last; asked again, it asks to close.
+pub fn toggle(app: &gtk::Application, on: Option<String>, id: Option<String>) {
     match OPEN.with(|o| o.borrow().clone()) {
         Some(a) => a.leave(),
         None => {
-            let a = Arrange::new(app, on, true, None);
+            let state = id.map(|id| {
+                let p = page::load(&id).unwrap_or_default();
+                (id, p.clone(), p)
+            });
+            let a = Arrange::new(app, on, true, state);
             a.win.present();
             OPEN.with(|o| o.borrow_mut().replace(a));
         }
@@ -680,6 +705,11 @@ fn label(text: &str, class: &str) -> gtk::Label {
     l.set_xalign(0.0);
     l.set_wrap(true);
     l
+}
+
+/// The widgets' picture of a page, as its card in the Layouts tab shows it.
+fn card_of(id: &str) -> PathBuf {
+    paths::own_overlays_dir().join(format!("{id}.png"))
 }
 
 impl Arrange {
@@ -771,6 +801,8 @@ impl Arrange {
         let options = gtk::Box::new(gtk::Orientation::Vertical, 0);
         stack.add_named(&scroll(&gallery), Some("gallery"));
         stack.add_named(&scroll(&options), Some("options"));
+        let pages = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        stack.add_named(&scroll(&pages), Some("pages"));
         panel.append(&stack);
 
         // ── cancel and done; or the question about what is not saved
@@ -792,10 +824,10 @@ impl Arrange {
         done.set_tooltip_text(Some(t("Keep the page and show it  (Ctrl+Enter)", "احفظ الصفحة واعرضها  (Ctrl+Enter)")));
         foot.add_named(&two(&cancel, &done), Some("done"));
         let ask = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        ask.append(&label(t("Leave without keeping your changes?", "هل تخرج بلا حفظ تغييراتك؟"), "asked"));
-        let (stay, go) = (gtk::Button::with_label(t("Go on arranging", "متابعة الترتيب")), gtk::Button::with_label(t("Discard", "تجاهلها")));
-        go.add_css_class("destructive-action");
-        ask.append(&two(&stay, &go));
+        let asked = label("", "asked");
+        let answers = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        ask.append(&asked);
+        ask.append(&answers);
         foot.add_named(&ask, Some("ask"));
         panel.append(&foot);
         over.add_overlay(&panel);
@@ -809,11 +841,15 @@ impl Arrange {
         });
         win.set_child(Some(&over));
 
-        let ((page, saved), broken) = match (state, page::load()) {
-            (Some(s), _) => (s, None),
-            (None, Ok(p)) => ((p.clone(), p), None),
-            (None, Err(e)) => (Default::default(), Some(e)),
-        };
+        let (id, page, saved) = state.unwrap_or_else(|| {
+            let on = here.as_ref().map(|s| layouts::shown_on(&screens::load(), s, &layouts::current()));
+            let ids = page::shelf().ids();
+            let id = on.filter(|i| ids.contains(i)).unwrap_or_else(|| page::shelf().latest());
+            let p = page::load(&id).unwrap_or_default();
+            (id, p.clone(), p)
+        });
+        let page_btn = gtk::Label::new(None);
+        let broken = label(t("This page's file could not be read. It is kept aside when you press Done.", "تعذرت قراءة ملف هذه الصفحة. سيُحفظ جانبًا عند الضغط على «تم»."), "note");
         let several = list.len() > 1;
         let own = gtk::CheckButton::with_label(t("A page of its own for this screen", "صفحة خاصة بهذه الشاشة"));
         let a = Rc::new(Arrange {
@@ -823,6 +859,12 @@ impl Arrange {
             stack,
             options,
             options_for: RefCell::default(),
+            pages,
+            page_btn,
+            broken,
+            asked,
+            answers,
+            id: RefCell::new(id),
             title,
             undo,
             redo,
@@ -839,7 +881,8 @@ impl Arrange {
         });
         let items = here.as_ref().map(|s| a.page.borrow().of(s).clone()).unwrap_or_else(|| a.page.borrow().all.clone());
         a.board.imp().items.replace(items);
-        a.fill_gallery(&gallery, broken);
+        a.fill_gallery(&gallery);
+        a.named();
         a.told(Said::Chosen);
         // (the empty page's words too; the pictures of widgets stay left to right)
         for w in [a.panel.upcast_ref::<gtk::Widget>(), a.empty.upcast_ref()] {
@@ -856,19 +899,28 @@ impl Arrange {
         };
         on_click(&a.undo, |a| a.board.undo(true));
         on_click(&a.redo, |a| a.board.undo(false));
-        on_click(&back, |a| a.board.choose(None));
+        on_click(&back, |a| a.go_back());
         on_click(&side, |a| a.panel.set_halign(if a.panel.halign() == gtk::Align::Start { gtk::Align::End } else { gtk::Align::Start }));
         on_click(&cancel, |a| a.leave());
         on_click(&done, |a| a.done());
-        on_click(&stay, |a| a.foot.set_visible_child_name("done"));
-        on_click(&go, |a| a.close());
-        a.stack.bind_property("visible-child-name", &back, "visible").transform_to(|_, n: Option<String>| Some(n.as_deref() == Some("options"))).sync_create().build();
+        a.stack.bind_property("visible-child-name", &back, "visible").transform_to(|_, n: Option<String>| Some(n.as_deref() != Some("gallery"))).sync_create().build();
         let w = Rc::downgrade(&a);
         a.board.imp().told.replace(Some(Rc::new(move |s| {
             if let Some(a) = w.upgrade() {
                 a.told(s);
             }
         })));
+        // from the page, Tab goes to the panel's first control, not to the one after the last used
+        let fc = gtk::EventControllerFocus::new();
+        let w = a.panel.downgrade();
+        fc.connect_enter(move |_| {
+            let mut at = w.upgrade().map(|p| p.upcast::<gtk::Widget>());
+            while let Some(x) = at {
+                at = x.focus_child();
+                x.set_focus_child(None::<&gtk::Widget>);
+            }
+        });
+        a.board.add_controller(fc);
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let w = Rc::downgrade(&a);
@@ -942,12 +994,14 @@ impl Arrange {
             }
             Said::Chosen if self.pulling.get() => {}
             Said::Chosen => {
-                let c = self.board.chosen();
-                self.title.set_text(c.as_ref().map_or(t("Widgets", "الودجتس"), name_of));
-                if let Some(i) = &c {
-                    self.fill_options(i);
+                if let Some(i) = self.board.chosen() {
+                    self.title.set_text(name_of(&i));
+                    self.fill_options(&i);
+                    self.stack.set_visible_child_name("options");
+                } else if ["options", "gallery"].contains(&self.view().as_str()) {
+                    self.title.set_text(t("Widgets", "الودجتس"));
+                    self.stack.set_visible_child_name("gallery");
                 }
-                self.stack.set_visible_child_name(if c.is_some() { "options" } else { "gallery" });
             }
             Said::Changed => {
                 self.foot.set_visible_child_name("done");
@@ -958,13 +1012,361 @@ impl Arrange {
         self.empty.set_visible(self.board.imp().items.borrow().is_empty());
     }
 
+    fn view(&self) -> String {
+        self.stack.visible_child_name().map(|n| n.to_string()).unwrap_or_default()
+    }
+
+    /// From a widget's options, or the pages, to the list of widgets.
+    fn go_back(&self) {
+        self.stack.set_visible_child_name("gallery");
+        self.title.set_text(t("Widgets", "الودجتس"));
+        self.board.choose(None);
+        self.board.grab_focus();
+    }
+
+    /// Ask in the panel's foot. The answers stand two in a row; Esc is "none of them".
+    fn ask(self: &Rc<Self>, text: &str, answers: Vec<(&str, &str, Answer)>) {
+        self.asked.set_text(text);
+        while let Some(c) = self.answers.first_child() {
+            self.answers.remove(&c);
+        }
+        let mut row: Option<gtk::Box> = None;
+        for (n, (label, class, f)) in answers.into_iter().enumerate() {
+            let b = gtk::Button::with_label(label);
+            if !class.is_empty() {
+                b.add_css_class(class);
+            }
+            let (w, f) = (Rc::downgrade(self), RefCell::new(Some(f)));
+            b.connect_clicked(move |_| {
+                if let (Some(a), Some(f)) = (w.upgrade(), f.take()) {
+                    a.foot.set_visible_child_name("done");
+                    f(&a);
+                }
+            });
+            if n % 2 == 0 {
+                let r = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                r.set_homogeneous(true);
+                self.answers.append(&r);
+                row = Some(r);
+            }
+            if let Some(r) = &row {
+                r.append(&b);
+            }
+        }
+        crate::panels::set_direction_deep(self.foot.upcast_ref());
+        self.foot.set_visible_child_name("ask");
+        // (the keyboard is at the answers at once, at the one that changes nothing)
+        if let Some(b) = self.answers.last_child().and_then(|r| r.last_child()) {
+            b.grab_focus();
+        }
+    }
+
+    // ── the pages
+
+    /// This page's name on the way to "Your pages", and whether its file can be read.
+    fn named(&self) {
+        let id = self.id.borrow();
+        self.page_btn.set_text(&page::title(&id, &self.page.borrow()));
+        let bad = page::load(&id).err();
+        if let Some(e) = &bad {
+            eprintln!("andalus-desktop: my page: {e}");
+        }
+        self.broken.set_visible(bad.is_some());
+    }
+
+    fn show_pages(self: &Rc<Self>) {
+        self.board.choose(None);
+        self.fill_pages();
+        self.title.set_text(t("Your pages", "صفحاتك"));
+        self.stack.set_visible_child_name("pages");
+        // (the keyboard goes on from this page's row)
+        let mut c = self.pages.first_child();
+        while let Some(w) = c {
+            if w.has_css_class("here") {
+                w.grab_focus();
+            }
+            c = w.next_sibling();
+        }
+    }
+
+    /// Go on with `f` once this page's changes are kept or dropped.
+    fn settled(self: &Rc<Self>, f: impl FnOnce(&Rc<Self>) + 'static) {
+        self.store();
+        if *self.page.borrow() == *self.saved.borrow() {
+            f(self);
+            return;
+        }
+        let f = Rc::new(RefCell::new(Some(f)));
+        let g = f.clone();
+        self.ask(
+            &t("Keep your changes on “{}”?", "هل تحفظ تغييراتك على «{}»؟").replace("{}", &page::title(&self.id.borrow(), &self.page.borrow())),
+            vec![
+                (t("Keep", "احفظها"), "suggested-action", Box::new(move |a| {
+                    if let Some(f) = f.take().filter(|_| a.keep()) {
+                        layouts::replace_shown(&a.id.borrow(), &a.id.borrow());
+                        f(a);
+                    }
+                })),
+                (t("Discard", "تجاهلها"), "destructive-action", Box::new(move |a| {
+                    let p = a.saved.borrow().clone();
+                    a.page.replace(p);
+                    if let Some(f) = g.take() {
+                        f(a);
+                    }
+                })),
+                (t("Go on arranging", "متابعة الترتيب"), "", Box::new(|_| {})),
+            ],
+        );
+    }
+
+    /// Another page into this window.
+    fn open_page(self: &Rc<Self>, id: &str) {
+        let p = page::load(id).unwrap_or_default();
+        self.id.replace(id.into());
+        self.saved.replace(p.clone());
+        let items = self.screen.as_ref().map_or(&p.all, |s| p.of(s)).clone();
+        self.quiet.set(true);
+        self.own.set_active(self.screen.as_ref().is_some_and(|s| p.own.contains_key(&s.id)));
+        self.quiet.set(false);
+        self.page.replace(p);
+        self.put_items(items);
+        self.named();
+        self.fill_pages();
+    }
+
+    fn put_items(&self, items: Vec<Item>) {
+        self.board.choose(None);
+        // (undo stays within one page)
+        self.board.imp().undo.borrow_mut().clear();
+        self.board.imp().redo.borrow_mut().clear();
+        self.board.imp().items.replace(items);
+        self.board.say(Said::Changed);
+    }
+
+    fn failed(&self, what: &str, e: &str) {
+        eprintln!("andalus-desktop: {what}: {e}");
+        noctalia::notify("dialog-error", what, e);
+    }
+
+    fn fill_pages(self: &Rc<Self>) {
+        let o = &self.pages;
+        while let Some(c) = o.first_child() {
+            o.remove(&c);
+        }
+        let shelf = page::shelf();
+        let (ids, here) = (shelf.ids(), self.id.borrow().clone());
+        let on_click = |b: &gtk::Button, f: Box<dyn Fn(&Rc<Arrange>)>| {
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(a) = w.upgrade() {
+                    f(&a);
+                }
+            });
+        };
+        let wide = |text: &str, tip: &str| {
+            let b = gtk::Button::with_label(text);
+            b.add_css_class("wide");
+            if !tip.is_empty() {
+                b.set_tooltip_text(Some(tip));
+            }
+            b
+        };
+        for id in &ids {
+            let p = if *id == here { Ok(self.page.borrow().clone()) } else { shelf.load(id) };
+            let count = match &p {
+                Ok(p) if p.is_empty() => t("Empty", "فارغة").to_string(),
+                Ok(p) => widget_count(p.all.len().max(p.own.values().map(Vec::len).max().unwrap_or(0))),
+                Err(_) => t("Its file could not be read", "تعذرت قراءة ملفها").to_string(),
+            };
+            let name = page::title(id, &p.unwrap_or_default());
+            let b = page_row(&name, &count, Some(&card_of(id)));
+            if *id == here {
+                b.add_css_class("here");
+                b.update_state(&[gtk::accessible::State::Selected(Some(true))]);
+            }
+            let id = id.clone();
+            on_click(&b, Box::new(move |a| {
+                if *a.id.borrow() != id {
+                    let id = id.clone();
+                    a.settled(move |a| a.open_page(&id));
+                }
+            }));
+            b.set_margin_bottom(6);
+            o.append(&b);
+        }
+        let new = wide(t("New page", "صفحة جديدة"), "");
+        new.set_sensitive(ids.len() < page::PAGES);
+        on_click(&new, Box::new(|a| a.settled(|a| a.add_page(Page::default()))));
+        o.append(&new);
+
+        // ── the page that is arranged now
+        o.append(&label(t("This page", "هذه الصفحة"), "group"));
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let name = gtk::Entry::new();
+        name.set_text(&page::title(&here, &self.page.borrow()));
+        name.set_max_length(page::NAME as i32);
+        name.set_hexpand(true);
+        name.set_width_chars(8);
+        name.update_property(&[gtk::accessible::Property::Label(t("The page's name", "اسم الصفحة"))]);
+        let ok = wide(t("Rename", "غيّر الاسم"), "Enter");
+        ok.set_sensitive(false);
+        {
+            let (ok, was) = (ok.clone(), name.text());
+            name.connect_changed(move |e| ok.set_sensitive(e.text() != was));
+        }
+        let e = name.clone();
+        on_click(&ok, Box::new(move |a| a.rename(&e.text())));
+        let w = Rc::downgrade(self);
+        name.connect_activate(move |e| {
+            if let Some(a) = w.upgrade() {
+                a.rename(&e.text());
+            }
+        });
+        row.append(&name);
+        row.append(&ok);
+        o.append(&row);
+        let readable = shelf.load(&here).is_ok();
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.set_homogeneous(true);
+        row.set_margin_top(8);
+        let copy = wide(t("Duplicate", "كرّرها"), t("A second page with the same widgets", "صفحة ثانية بالودجتس نفسها"));
+        copy.set_sensitive(readable && ids.len() < page::PAGES);
+        on_click(&copy, Box::new(|a| {
+            a.settled(|a| {
+                let id = a.id.borrow().clone();
+                let mut p = a.page.borrow().clone();
+                p.name = page::shelf().free_name(&page::title(&id, &p), None);
+                let picture = card_of(&id);
+                a.add_page(p);
+                let _ = std::fs::copy(picture, card_of(&a.id.borrow()));
+                a.fill_pages();
+            })
+        }));
+        let gone = wide(t("Remove…", "أزلها…"), if ids.len() < 2 { t("The last page stays: it can be emptied instead", "الصفحة الأخيرة تبقى: يمكنك إفراغها بدلًا من ذلك") } else { "" });
+        gone.set_sensitive(ids.len() > 1);
+        on_click(&gone, Box::new(|a| a.ask_remove()));
+        row.append(&copy);
+        row.append(&gone);
+        o.append(&row);
+
+        // ── those that were removed
+        let removed = shelf.removed();
+        if !removed.is_empty() {
+            o.append(&label(t("Removed pages", "صفحات أُزيلت"), "group"));
+            for r in removed {
+                let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                row.set_margin_bottom(6);
+                let when = glib::DateTime::from_unix_local(r.at as i64).ok().map(|d| widgets::date_text("short", i18n::is_arabic(), &d)).unwrap_or_default();
+                let l = two_lines(&r.name, &when);
+                l.set_hexpand(true);
+                row.append(&l);
+                let b = wide(t("Bring back", "أعدها"), "");
+                b.set_sensitive(ids.len() < page::PAGES);
+                let says = format!("{}: {}", t("Bring back", "أعدها"), r.name);
+                b.update_property(&[gtk::accessible::Property::Label(&says)]);
+                on_click(&b, Box::new(move |a| {
+                    let r = r.clone();
+                    a.settled(move |a| match page::shelf().bring_back(&r) {
+                        Ok(id) => a.open_page(&id),
+                        Err(e) => a.failed(t("The page could not be brought back", "تعذّرت إعادة الصفحة"), &e),
+                    });
+                }));
+                row.append(&b);
+                o.append(&row);
+            }
+        }
+        crate::panels::set_direction_deep(o.upcast_ref());
+    }
+
+    /// A new page with this on it, and on to it; its name can be typed at once.
+    fn add_page(self: &Rc<Self>, p: Page) {
+        match page::shelf().create(&p) {
+            Ok(id) => {
+                self.open_page(&id);
+                self.show_pages();
+                let mut c = self.pages.first_child();
+                while let Some(w) = c {
+                    if let Some(e) = w.first_child().and_downcast::<gtk::Entry>() {
+                        e.grab_focus();
+                    }
+                    c = w.next_sibling();
+                }
+            }
+            Err(e) => self.failed(t("The page could not be made", "تعذّر إنشاء الصفحة"), &e),
+        }
+    }
+
+    /// The name is kept at once; what is being arranged stays as it is.
+    fn rename(self: &Rc<Self>, name: &str) {
+        let id = self.id.borrow().clone();
+        if let Err(e) = page::shelf().rename(&id, name) {
+            self.failed(t("The name could not be kept", "تعذّر حفظ الاسم"), &e);
+            return;
+        }
+        let name = page::clean_name(name);
+        self.page.borrow_mut().name = name.clone();
+        self.saved.borrow_mut().name = name;
+        self.named();
+        self.fill_pages();
+        self.board.grab_focus();
+    }
+
+    fn ask_remove(self: &Rc<Self>) {
+        let id = self.id.borrow().clone();
+        let shelf = page::shelf();
+        let Some(next) = shelf.ids().into_iter().find(|i| *i != id) else { return };
+        let title = |id: &str| page::title(id, &page::load(id).unwrap_or_default());
+        let mut text = t("Remove “{}”? It can be brought back from “Removed pages”.", "هل تزيل «{}»؟ يمكنك إعادتها من «صفحات أُزيلت».").replace("{}", &title(&id));
+        let (st, cur) = (screens::load(), layouts::current());
+        if screens::list().iter().any(|s| layouts::shown_on(&st, s, &cur) == id) {
+            text.push(' ');
+            text.push_str(&t("It is on your desktop now: “{}” takes its place there.", "وهي معروضة على سطح المكتب الآن: ستحل محلها «{}».").replace("{}", &title(&next)));
+        }
+        self.ask(
+            &text,
+            vec![
+                (t("Remove", "أزلها"), "destructive-action", Box::new(move |a| {
+                    if let Err(e) = page::shelf().remove(&id) {
+                        a.failed(t("The page could not be removed", "تعذّرت إزالة الصفحة"), &e);
+                        return;
+                    }
+                    if a.layer {
+                        layouts::replace_shown(&id, &next);
+                    }
+                    a.open_page(&next);
+                })),
+                (t("Cancel", "إلغاء"), "", Box::new(|_| {})),
+            ],
+        );
+    }
+
     // ── the gallery
 
-    fn fill_gallery(self: &Rc<Self>, g: &gtk::Box, broken: Option<String>) {
-        if let Some(e) = broken {
-            eprintln!("andalus-desktop: my page: {e}");
-            g.append(&label(t("Your saved page could not be read. It is kept aside when you press Done.", "تعذرت قراءة صفحتك المحفوظة. ستُحفظ جانبًا عند الضغط على «تم»."), "note"));
-        }
+    fn fill_gallery(self: &Rc<Self>, g: &gtk::Box) {
+        // which page this is, and the way to the others
+        let to = gtk::Button::new();
+        to.add_css_class("wide");
+        to.set_tooltip_text(Some(t("Your pages: make, name, copy, remove", "صفحاتك: إنشاء وتسمية ونسخ وإزالة")));
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        self.page_btn.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        self.page_btn.set_xalign(0.0);
+        self.page_btn.set_hexpand(true);
+        let more = gtk::Label::new(Some(t("Your pages", "صفحاتك")));
+        more.add_css_class("count");
+        row.append(&self.page_btn);
+        row.append(&more);
+        row.append(&gtk::Image::from_icon_name("go-next-symbolic"));
+        to.set_child(Some(&row));
+        to.set_margin_bottom(8);
+        let w = Rc::downgrade(self);
+        to.connect_clicked(move |_| {
+            if let Some(a) = w.upgrade() {
+                a.show_pages();
+            }
+        });
+        g.append(&to);
+        self.broken.set_margin_bottom(8);
+        g.append(&self.broken);
         if self.screen.is_some() {
             self.own.set_active(self.screen.as_ref().is_some_and(|s| self.page.borrow().own.contains_key(&s.id)));
             let w = Rc::downgrade(self);
@@ -1004,7 +1406,7 @@ impl Arrange {
         let pop = gtk::Popover::new();
         pop.add_css_class("arrange-pop");
         let names = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        for l in layouts::load().map(|d| d.layouts).unwrap_or_default().into_iter().filter(|l| l.id != page::ID && l.id != "clean") {
+        for l in layouts::load().map(|d| d.layouts).unwrap_or_default().into_iter().filter(|l| !page::is_own(&l.id) && l.id != "clean") {
             let b = gtk::Button::with_label(&l.name);
             b.add_css_class("flat");
             let (w, p) = (Rc::downgrade(self), pop.downgrade());
@@ -1305,12 +1707,7 @@ impl Arrange {
         }
         let items = p.of(s).clone();
         drop(p);
-        self.board.choose(None);
-        // (undo stays within one page)
-        self.board.imp().undo.borrow_mut().clear();
-        self.board.imp().redo.borrow_mut().clear();
-        self.board.imp().items.replace(items);
-        self.board.say(Said::Changed);
+        self.put_items(items);
     }
 
     /// The arranged widgets into the page.
@@ -1328,26 +1725,37 @@ impl Arrange {
     fn go_to(self: &Rc<Self>, connector: String) {
         let Some(app) = self.win.application() else { return };
         self.store();
-        let state = (self.page.borrow().clone(), self.saved.borrow().clone());
+        let state = (self.id.borrow().clone(), self.page.borrow().clone(), self.saved.borrow().clone());
         self.close();
         let a = Arrange::new(&app, Some(connector), self.layer, Some(state));
         a.win.present();
         OPEN.with(|o| o.borrow_mut().replace(a));
     }
 
-    fn done(self: &Rc<Self>) {
+    /// The page into its file, and its card's picture; false when that failed.
+    fn keep(&self) -> bool {
         self.store();
         let p = self.page.borrow().clone();
-        if let Err(e) = page::save(&p) {
-            noctalia::notify("dialog-error", t("The page could not be kept", "تعذّر حفظ الصفحة"), &e);
-            return;
+        let id = self.id.borrow().clone();
+        if let Err(e) = page::shelf().save(&id, &p) {
+            self.failed(t("The page could not be kept", "تعذّر حفظ الصفحة"), &e);
+            return false;
         }
-        let card = paths::own_overlays_dir().join(format!("{}.png", page::ID));
+        let card = card_of(&id);
         if self.board.items().is_empty() {
             let _ = std::fs::remove_file(card);
         } else {
             self.board.picture(&card);
         }
+        self.saved.replace(p);
+        true
+    }
+
+    fn done(self: &Rc<Self>) {
+        if !self.keep() {
+            return;
+        }
+        let p = self.page.borrow();
         // shown on all screens; on this one alone when the screens differ, or it has its own page
         let l = screens::list();
         let scope = match &self.screen {
@@ -1356,9 +1764,9 @@ impl Arrange {
         };
         crate::settings::touch("layout");
         if self.layer {
-            layouts::apply_async(page::ID.into(), scope);
+            layouts::apply_async(self.id.borrow().clone(), scope);
         }
-        self.saved.replace(p);
+        drop(p);
         self.close();
     }
 
@@ -1368,7 +1776,13 @@ impl Arrange {
         if *self.page.borrow() == *self.saved.borrow() {
             self.close();
         } else {
-            self.foot.set_visible_child_name("ask");
+            self.ask(
+                t("Leave without keeping your changes?", "هل تخرج بلا حفظ تغييراتك؟"),
+                vec![
+                    (t("Discard", "تجاهلها"), "destructive-action", Box::new(|a| a.close())),
+                    (t("Go on arranging", "متابعة الترتيب"), "", Box::new(|_| {})),
+                ],
+            );
         }
     }
 
@@ -1403,6 +1817,7 @@ impl Arrange {
                 b.choose(None);
                 b.grab_focus();
             }
+            Key::Escape if self.view() != "gallery" => self.go_back(),
             Key::Escape => self.leave(),
             // (a text field undoes its own letters)
             _ if typing => return glib::Propagation::Proceed,
@@ -1423,6 +1838,55 @@ impl Arrange {
     }
 }
 
+/// "7 widgets"
+fn widget_count(n: usize) -> String {
+    if i18n::is_arabic() {
+        return match n {
+            1 => "ودجت واحد".into(),
+            2 => "ودجتان".into(),
+            3..=10 => format!("{n} ودجتس"),
+            _ => format!("{n} ودجت"),
+        };
+    }
+    if n == 1 { "1 widget".into() } else { format!("{n} widgets") }
+}
+
+fn two_lines(name: &str, below: &str) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 1);
+    b.set_valign(gtk::Align::Center);
+    for (text, class) in [(name, "name"), (below, "count")] {
+        let l = gtk::Label::new(Some(text));
+        l.add_css_class(class);
+        l.set_xalign(0.0);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        b.append(&l);
+    }
+    b
+}
+
+/// A page in the list: its picture, name and what is on it.
+fn page_row(name: &str, below: &str, picture: Option<&std::path::Path>) -> gtk::Button {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    // (over a box of a fixed size: a picture alone asks for as much as it has)
+    let small = gtk::Overlay::new();
+    small.add_css_class("small");
+    small.set_size_request(84, 47);
+    small.set_valign(gtk::Align::Center);
+    small.set_overflow(gtk::Overflow::Hidden);
+    small.set_child(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
+    // (read small: the file is as large as a screen)
+    if let Some(p) = picture.and_then(|p| gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(p, 168, 94, true).ok()) {
+        small.add_overlay(&gtk::Picture::for_paintable(&gdk::Texture::for_pixbuf(&p)));
+    }
+    row.append(&small);
+    row.append(&two_lines(name, below));
+    let b = gtk::Button::new();
+    b.add_css_class("page");
+    b.set_child(Some(&row));
+    b.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {below}"))]);
+    b
+}
+
 /// `render-arrange <W>x<H> <out.png> [chosen widget's id]`: the arranging screen in a plain
 /// window, for checking its look (in a headless compositor; ANDALUS_ARRANGE_WALL = a wallpaper).
 pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<(), String> {
@@ -1435,7 +1899,11 @@ pub fn render(w: i32, h: i32, out: PathBuf, chosen: Option<String>) -> Result<()
         a.win.set_decorated(false);
         a.win.set_default_size(w, h);
         a.win.present();
-        a.board.choose(chosen.clone());
+        match chosen.as_deref() {
+            // (not a widget's id: the panel's "Your pages")
+            Some("@pages") => a.show_pages(),
+            _ => a.board.choose(chosen.clone()),
+        }
         let (app, out, r3) = (app.clone(), out.clone(), r2.clone());
         glib::timeout_add_local_once(Duration::from_millis(1800), move || {
             *r3.borrow_mut() = app::capture(a.win.upcast_ref(), &out);
