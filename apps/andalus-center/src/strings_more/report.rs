@@ -1,6 +1,8 @@
 //! Strings of the report for help (key, English, Arabic). The report's own words are in
 //! `andalus_core::report`.
 pub const STRINGS: &[(&str, &str, &str)] = &[
+    // (the search's results that open KDE's own settings)
+    ("page.kde", "KDE System Settings", "إعدادات نظام KDE"),
     ("page.report", "Report for help", "تقرير لطلب المساعدة"),
     ("rep.title", "Report for help", "تقرير لطلب المساعدة"),
     ("rep.sub", "One text that tells a friend what they need to know to help you.", "نص واحد فيه ما يحتاج صديقك إلى معرفته ليساعدك."),

@@ -23,7 +23,8 @@
 //! `slow` (about real-world pacing) and `aur` (adds an AUR step), e.g. `slow-aur-fail`.
 //! ANDALUS_CENTER_SHOT_AT=<ms> takes the --screenshot at that moment (mid-run);
 //! ANDALUS_CENTER_SHOT_SCROLL=<px> scrolls the page down first.
-//! ANDALUS_CENTER_SHOT_PRESS=review (the bar's button) or find:<text> (a search) comes before it.
+//! ANDALUS_CENTER_SHOT_PRESS=review (the bar's button) or find:<text> (a search; open:<text> also presses
+//! Enter on its first result) comes before it.
 //! ANDALUS_CENTER_SHOT_SCALE=2 gives the picture twice the pixels.
 //! ANDALUS_CENTER_OPEN=<id> opens that category of the Apps page / group of the Tweaks page;
 //! ANDALUS_CENTER_DETAILS=<tweak id> opens that tweak's Details on the Tweaks and System pages
@@ -63,6 +64,7 @@ mod engine;
 mod find;
 mod glyph;
 mod i18n;
+mod kdepages;
 mod leaf;
 mod lookdata;
 mod mem;

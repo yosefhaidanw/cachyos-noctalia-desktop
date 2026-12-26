@@ -39,12 +39,23 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             }
         });
     }
-    // ANDALUS_CENTER_SHOT_PRESS=review: the bar's Review was pressed; =find:<text>: that was searched
+    // ANDALUS_CENTER_SHOT_PRESS=review: the bar's Review was pressed; =find:<text>: that was searched;
+    // =open:<text>: and Enter pressed on the first result
     if let Ok(what) = std::env::var("ANDALUS_CENTER_SHOT_PRESS") {
         let st = st.clone();
         glib::timeout_add_local_once(Duration::from_millis(1300), move || match what.strip_prefix("find:") {
             Some(t) => crate::find::open_with(&st, t),
-            None => st.press_next(),
+            None => match what.strip_prefix("open:") {
+                Some(t) => {
+                    crate::find::open_with(&st, t);
+                    glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+                        if let Some(e) = gtk::prelude::GtkWindowExt::focus(&st.win).and_then(|f| f.ancestor(gtk::SearchEntry::static_type())) {
+                            e.emit_by_name::<()>("activate", &[]);
+                        }
+                    });
+                }
+                None => st.press_next(),
+            },
         });
     }
     glib::timeout_add_local(Duration::from_millis(200), move || {

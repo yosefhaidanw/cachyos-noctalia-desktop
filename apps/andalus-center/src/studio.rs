@@ -1549,6 +1549,7 @@ pub fn page_key(p: &str) -> &'static str {
         "windows" => "page.windows",
         "troubleshoot" => "page.troubleshoot",
         "report" => "page.report",
+        crate::kdepages::PLACE => "page.kde",
         "sensors" => "page.sensors",
         "perf" => "page.perf",
         "status" => "page.status",
