@@ -130,6 +130,9 @@ pub struct Relight {
     pictures: HashMap<(usize, usize), [RenderNode; 4]>,
     may: u32,
     waits: bool,
+    /// a picture of the old look → when its new one came first: painted again on the way (a reading
+    /// in it changed) it goes on from there, not back to the start
+    first: HashMap<usize, f64>,
 }
 
 fn at(n: &RenderNode) -> usize {
@@ -164,7 +167,7 @@ impl Relight {
     pub fn new(old: Option<RenderNode>, dark: bool, renderer: Option<gsk::Renderer>, scale: f32) -> Relight {
         let names = if old.is_some() { crate::theme::pairs().into_iter().map(|(ink, d, n)| if dark { ((ink, bits(&n)), d) } else { ((ink, bits(&d)), n) }).collect() } else { HashMap::new() };
         let old = old.map_or(Was::Same, Was::Node);
-        Relight { renderer, old, dark, known: HashMap::new(), round: 0, colours: vec![], places: HashMap::new(), now: vec![], names, before: HashMap::new(), scale, steady: false, p: 0.0, pictures: HashMap::new(), may: 0, waits: false }
+        Relight { renderer, old, dark, known: HashMap::new(), round: 0, colours: vec![], places: HashMap::new(), now: vec![], names, before: HashMap::new(), scale, steady: false, p: 0.0, pictures: HashMap::new(), may: 0, waits: false, first: HashMap::new() }
     }
 
     /// Another page has come: what is there now was not there before.
@@ -493,6 +496,7 @@ impl Relight {
                     let Some((old, new)) = self.pictures_of(o, live) else { return Op::Keep(o.clone()) };
                     // (there from the beginning, or painted later in another thread)
                     let came = if self.round > 1 && live.node_type() != Kind::CairoNode { self.p } else { f64::from(u8::from(!self.dark)) };
+                    let came = *self.first.entry(at(o)).or_insert(came);
                     if self.dark { Op::Both(old, new, came.min(0.999)) } else { Op::Both(new, old, came.max(0.001)) }
                 }
                 _ => Op::Keep(live.clone()),
@@ -695,4 +699,32 @@ fn paired(new: &[RenderNode], old: &[RenderNode]) -> Vec<(Option<usize>, Option<
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn painted(grey: u8) -> RenderNode {
+        let t = gtk::gdk::MemoryTexture::new(1, 1, gtk::gdk::MemoryFormat::R8g8b8a8, &gtk::glib::Bytes::from_owned(vec![grey, grey, grey, 255]), 4);
+        gsk::TextureNode::new(&t, &graphene::Rect::new(0.0, 0.0, 50.0, 50.0)).upcast()
+    }
+
+    /// How much of the night's picture is there.
+    fn night(n: &RenderNode) -> f32 {
+        n.downcast_ref::<gsk::CrossFadeNode>().expect("both pictures").progress()
+    }
+
+    #[test]
+    fn a_picture_painted_again_on_the_way_does_not_go_back() {
+        let (old, day, again) = (painted(20), painted(230), painted(231));
+        let mut r = Relight::new(Some(old.clone()), false, None, 1.0);
+        let at = |p: f64| Moment { p, cast: sunset::cast(sunset::now(), false) };
+        r.draw(&old, at(1.0));
+        assert!(night(&r.draw(&day, at(0.8))) > 0.99, "it starts where it comes");
+        let before = night(&r.draw(&day, at(0.4)));
+        assert!(before > 0.05 && before < 0.95, "{before}");
+        assert_eq!(night(&r.draw(&again, at(0.4))), before);
+        assert!(night(&r.draw(&again, at(0.0))) < 0.01);
+    }
 }
