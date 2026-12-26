@@ -27,8 +27,6 @@ ITEMS=("live|$CFG/ghostty/themes/noctalia" "live|$CFG/starship.toml" "file|$CFG/
 for rel in "${plain[@]}"; do ITEMS+=("file|$(dest "$rel")"); done
 for s in "$S"/Scripts/*.sh; do ITEMS+=("file|$HOME/Scripts/$(basename "$s")"); done
 for l in "${launchers[@]}"; do ITEMS+=("file|$APPS/$l.desktop"); done
-# (Thunar writes its shortcuts when it closes)
-[ "$UNDO" = 0 ] || { pkill -x thunar 2>/dev/null && sleep 1; } || true
 records "${ITEMS[@]}"
 if [ "$UNDO" = 1 ]; then
   echo "App configs: back to before"

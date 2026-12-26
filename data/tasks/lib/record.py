@@ -182,7 +182,7 @@ def thunar(v):
     return out
 
 
-def thunar_put(path, changes):
+def thunar_put(path, changes, was):
     def q(*a):
         return subprocess.run(["xfconf-query", "-c", "thunar", *a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 
@@ -205,6 +205,10 @@ def thunar_put(path, changes):
         p.set("type", t)
         p.set("value", val)
     ET.indent(root, "  ")
+    whole = lambda t: ET.canonicalize(t, strip_text=True)
+    if isinstance(was, bytes) and whole(ET.tostring(root, encoding="unicode")) == whole(was.decode()):
+        put(path, was, mode_of(path))   # the same settings: the very same file
+        return
     put(path, ('<?xml version="1.0" encoding="UTF-8"?>\n\n' + ET.tostring(root, encoding="unicode") + "\n").encode(), mode_of(path))
 
 
@@ -346,7 +350,7 @@ def undo(r):
                     back[k] = old.get(k)
             if kind == "thunar":
                 if back:
-                    thunar_put(path, back)
+                    thunar_put(path, back, was)
             elif back:
                 new = ini_put(now, back)
                 if was is not None and ini(new) == old:
