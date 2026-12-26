@@ -309,8 +309,8 @@ nothing. There was no session bus, and `pkill`/`systemctl`/`noctalia` were stubs
 | Profile | What |
 |---|---|
 | `reference` | As before, plus every phase-4 tweak whose check passes here. `andalus plan reference` still says "Nothing to change" |
-| `andalus` | Fresh CachyOS → the Andalus reference PC. The Andalus preset (its apps + Free Download Manager), Klassy/Darkly/Material You/Bibata, `replace_defaults` + `set_defaults`, drivers, keyd, power profile, services, firewall, Bluetooth, LACT, NTSync, MangoHud layout, Brave policy + profile, `andalus-desktop`, `andalus-wallpapers` and `hello-autostart-off` |
-| `gamer` | Includes the Gamer preset, drivers, ntsync, MangoHud config, gamemode group, LACT, performance, services, firewall, Bluetooth, Brave and `hello-autostart-off` |
+| `andalus` | Fresh CachyOS → the Andalus reference PC. The Andalus preset (its apps + Free Download Manager), Klassy/Darkly/Material You/Bibata, `replace_defaults` + `set_defaults`, drivers, keyd, power profile, services, firewall, Bluetooth, NTSync, MangoHud layout, Brave policy + profile, `andalus-desktop`, `andalus-wallpapers` and `hello-autostart-off` |
+| `gamer` | Includes the Gamer preset, drivers, ntsync, MangoHud config, gamemode group, performance, services, firewall, Bluetooth, Brave and `hello-autostart-off` |
 | `minimal` | Drivers, firewall, CachyOS services, Bluetooth and `hello-autostart-off`; no apps, no desktop changes |
 
 `andalus` leaves out `remove-orphans` on purpose. Here, that tweak would also remove

@@ -578,6 +578,9 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         let my_name = tweak_name(t);
         let mut unavailable = false;
         let missing = t.missing_part().is_some();
+        let arrives = missing
+            || t.requires_apps.iter().any(|id| plan.apps.iter().any(|a| &a.id == id))
+            || t.actions.iter().any(|a| matches!(a, Action::Packages { install, .. } if install.iter().any(|p| !sys.installed(p))));
         // an AUR build can fail or be stopped: what is used then comes along from the repositories
         if missing && t.requires_apps.iter().any(|id| cat.app(id).is_some_and(|x| x.source == Source::Aur)) {
             for a in t.fallback.first().and_then(|id| tweaks.iter().find(|x| &x.id == id)).map(|x| x.actions.as_slice()).unwrap_or(&[]) {
@@ -654,6 +657,12 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                         idx.push(i);
                     }
                 }
+                // the program the task sets up comes with this very run: it can only be looked at
+                // afterwards. Left out here, a new PC got the app without its settings.
+                Check::Unknown(_) if arrives && matches!(a, Action::Task { .. }) => {
+                    steps.push(a.text());
+                    idx.push(i);
+                }
                 Check::Unknown(why) => plan.unknown.push((t.id.clone(), t!("action_why", "{}: {}", a.text(), why))),
                 Check::Unavailable(why) => {
                     unavailable = true;
@@ -668,6 +677,18 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             plan.tweaks_covered.push((t.id.clone(), by));
         } else if !unavailable {
             plan.tweaks_ok.push(t.id.clone());
+        }
+    }
+    // a login screen that matches the desktop as it is, not as this run leaves it
+    for t in tweaks {
+        if !plan.tweaks_ok.contains(&t.id) {
+            continue;
+        }
+        let Some(i) = t.actions.iter().position(|a| matches!(a, Action::LoginScreen { .. })) else { continue };
+        let changes: Vec<&Action> = plan.tweaks.iter().filter_map(|c| tweaks.iter().find(|x| x.id == c.id).map(|x| (c, x))).flat_map(|(c, x)| c.actions.iter().filter_map(|&i| x.actions.get(i))).collect();
+        if let Some(step) = crate::login::check_after(&t.actions[i], &changes) {
+            plan.tweaks_ok.retain(|id| id != &t.id);
+            plan.tweaks.push(TweakChange { id: t.id.clone(), name: t.name.clone(), root: true, risk: t.risk.clone(), steps: vec![step], actions: vec![i] });
         }
     }
     for id in &setups {
@@ -1089,6 +1110,24 @@ recommended = true
         s.groups.insert("gamemode".into());
         let plan = build(&prof, &cat, &tw, &s).unwrap();
         assert!(plan.is_empty(), "{plan}");
+    }
+
+    /// A new PC: the task of an option cannot say anything about a program that this run brings. It
+    /// must run all the same, or the program arrives without its settings.
+    #[test]
+    fn a_task_whose_program_comes_with_the_run_is_planned() {
+        let cat = Catalog::parse(AUR_CAT).unwrap();
+        let task = |id: &str, more: &str| -> Tweak { toml::from_str(&format!("id = \"{id}\"\nname = \"{id}\"\ndescription = \"d\"\ncategory = \"look\"\n{more}\n[[action]]\ntype = \"task\"\nscript = \"cannot-tell-{id}.sh\"\n")).unwrap() };
+        let tw = vec![task("files", "[[action]]\ntype = \"packages\"\ninstall = [\"thunar\"]"), task("aur", "requires_apps = [\"klassy\"]"), task("alone", "")];
+        let prof = Profile { name: "t".into(), tweaks: tw.iter().map(|t| t.id.clone()).collect(), ..Default::default() };
+        let plan = build(&prof, &cat, &tw, &sys(&[])).unwrap();
+        let of = |p: &Plan, id: &str| p.tweaks.iter().find(|t| t.id == id).map(|t| t.actions.clone());
+        assert_eq!(of(&plan, "files"), Some(vec![1]), "{plan}");
+        assert_eq!(of(&plan, "aur"), Some(vec![0]), "{plan}");
+        assert_eq!(of(&plan, "alone"), None, "nothing arrives: still not known");
+        // all of it here already: a check that cannot tell is only said
+        let plan = build(&prof, &cat, &tw, &sys(&["thunar", "klassy"])).unwrap();
+        assert!(plan.tweaks.is_empty() && plan.unknown.len() == 3, "{plan}");
     }
 
     #[test]

@@ -115,6 +115,22 @@ pub fn note_written(run: &str, things: &[(String, String)]) {
     }
 }
 
+/// A [`Written`] line of this kind (its key: `<kind> <key>` of the entry): the value from before the
+/// run was the system's (the distribution's defaults, the global theme), not in the person's own
+/// file. Undo takes our line out again instead of writing the value down, so that what the system
+/// says keeps counting.
+const INHERITED: &str = "inherited";
+
+pub fn note_inherited(e: &Entry) -> Result<()> {
+    let w = Written { run: e.run.clone(), kind: INHERITED.into(), key: format!("{} {}", e.kind, e.key), now: None };
+    append(&state::dir().join("written.jsonl"), &w, false)
+}
+
+/// Was the value from before run `run` the system's ([`note_inherited`])?
+pub fn was_inherited(run: &str, e: &Entry) -> bool {
+    left(run).contains_key(&(INHERITED.to_string(), format!("{} {}", e.kind, e.key)))
+}
+
 /// After the last step of a run: later steps and the session itself (Plasma, on being told) may
 /// have changed what an earlier step wrote. That is still the run's doing, not the person's.
 pub fn settle(run: &str) {

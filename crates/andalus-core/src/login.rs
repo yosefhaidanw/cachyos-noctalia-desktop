@@ -27,6 +27,7 @@
 //! or the boot loader.
 //!
 //! Everything takes a `root` path so the tests run against a fake file system.
+use crate::l10n::Text;
 use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -246,9 +247,25 @@ pub fn scheme_keys(name: &str) -> Option<Vec<LoginKey>> {
     let text = [data_home.join("color-schemes"), PathBuf::from("/usr/share/color-schemes")]
         .iter()
         .find_map(|d| std::fs::read_to_string(d.join(format!("{name}.colors"))).ok())?;
-    let mut v: Vec<LoginKey> = filter_ini("kdeglobals", &text).into_iter().filter(|k| k.group.starts_with("Colors:") || k.group == "WM").collect();
+    Some(keys_of(&text, name))
+}
+
+/// The wallpaper's colours are made during the first run that asks for them, after its root part:
+/// until then the greeter gets the fixed Andalus colours of the same side, under the same name (the
+/// name is what the check compares; the colours follow the wallpaper, the greeter's never did).
+fn before_the_wallpapers(name: &str) -> Option<Vec<LoginKey>> {
+    let file = match name {
+        "MaterialYouDark" => "AndalusDark.colors",
+        "MaterialYouLight" => "AndalusLight.colors",
+        _ => return None,
+    };
+    Some(keys_of(&std::fs::read_to_string(crate::settings::template_path(file)?).ok()?, name))
+}
+
+fn keys_of(scheme: &str, name: &str) -> Vec<LoginKey> {
+    let mut v: Vec<LoginKey> = filter_ini("kdeglobals", scheme).into_iter().filter(|k| k.group.starts_with("Colors:") || k.group == "WM").collect();
     v.push(LoginKey::new("kdeglobals", "General", "ColorScheme", name));
-    Some(v)
+    v
 }
 
 /// One line per thing the login screen shows, for [`MARKER`] and the check: what Andalus wrote,
@@ -309,11 +326,29 @@ pub fn check(a: &crate::tweaks::Action, theme: &str, sync: bool, reset: bool) ->
     match marker {
         Some(m) if m == want => Check::Ok,
         Some(m) => {
-            let diff: Vec<&str> = want.lines().filter(|l| !m.lines().any(|x| x == *l)).collect();
-            Check::Needed(t!("login_differs", "{} (differs: {})", a.text(), diff.join(", ")))
+            Check::Needed(t!("login_differs", "{} (differs: {})", a.text(), differences(&want, &m)))
         }
         None => Check::Needed(a.text()),
     }
+}
+
+fn differences(want: &str, marker: &str) -> String {
+    want.lines().filter(|l| !marker.lines().any(|x| x == *l)).collect::<Vec<_>>().join(", ")
+}
+
+/// A login screen that matches the desktop now ([`check`] says Ok) and no longer will once these
+/// actions of the same run are done: the step text of matching it again. (Without this, changing
+/// from the dark to the light look left the login screen dark.)
+pub fn check_after(a: &crate::tweaks::Action, actions: &[&crate::tweaks::Action]) -> Option<Text> {
+    let crate::tweaks::Action::LoginScreen { theme, sync: true, reset: false } = a else { return None };
+    let diff = left_behind(&marker_in(Path::new("/"))?, theme, user_keys(), actions)?;
+    Some(t!("login_differs", "{} (differs: {})", a.text(), diff))
+}
+
+fn left_behind(marker: &str, theme: &str, base: Vec<LoginKey>, actions: &[&crate::tweaks::Action]) -> Option<String> {
+    let (over, _) = overrides(actions, &base);
+    let diff = differences(&summary(theme, true, &merge(base, &over)), marker);
+    (!diff.is_empty()).then_some(diff)
 }
 
 /// What a run's own user steps will set that the greeter copies (pointer, fonts, colours, icons,
@@ -345,15 +380,21 @@ pub fn overrides(actions: &[&crate::tweaks::Action], base: &[LoginKey]) -> (Vec<
                     }
                     "icons" => set(&mut v, LoginKey::new("kdeglobals", "Icons", "Theme", name)),
                     "plasma" => set(&mut v, LoginKey::new("plasmarc", "Theme", "name", name)),
-                    "colors" => match scheme_keys(name) {
-                        Some(ks) => {
+                    "colors" => {
+                        let made = scheme_keys(name);
+                        if made.is_none() {
+                            notes.push(match name.starts_with("MaterialYou") {
+                                true => format!("the colours from the wallpaper ({name}) are made during this run: the login screen gets the Andalus colours"),
+                                false => format!("the colour scheme {name} does not exist yet: choose \"match the desktop\" for the login screen again after this run to copy its colours"),
+                            });
+                        }
+                        if let Some(ks) = made.or_else(|| before_the_wallpapers(name)) {
                             v.retain(|x| !(x.group.starts_with("Colors:") || x.group == "WM"));
                             for k in ks {
                                 set(&mut v, k);
                             }
                         }
-                        None => notes.push(format!("the colour scheme {name} does not exist yet: choose \"match the desktop\" for the login screen again after this run to copy its colours")),
-                    },
+                    }
                     _ => {}
                 }
             }
@@ -566,6 +607,28 @@ mod tests {
         let ini = render_ini(&k, "kdeglobals");
         assert!(ini.contains("\n[Colors:Header][Inactive]\nBackgroundNormal=30,30,30\n") && !ini.contains("brave"), "{ini}");
         assert_eq!(filter_ini("kdeglobals", &ini), k, "the written file reads back the same keys");
+    }
+
+    #[test]
+    fn the_wallpapers_colours_have_a_stand_in_until_they_are_made() {
+        let dark = before_the_wallpapers("MaterialYouDark").expect("AndalusDark.colors");
+        assert_eq!(get(&dark, "kdeglobals", "General", "ColorScheme"), Some("MaterialYouDark"), "the name the check compares");
+        assert!(get(&dark, "kdeglobals", "Colors:Window", "BackgroundNormal").is_some());
+        let light = before_the_wallpapers("MaterialYouLight").expect("AndalusLight.colors");
+        assert_ne!(get(&dark, "kdeglobals", "Colors:Window", "BackgroundNormal"), get(&light, "kdeglobals", "Colors:Window", "BackgroundNormal"));
+        assert!(before_the_wallpapers("Nord").is_none());
+    }
+
+    #[test]
+    fn the_login_screen_follows_what_the_same_run_changes() {
+        use crate::tweaks::Action;
+        let base = filter_ini("kdeglobals", KDEGLOBALS);
+        let marker = summary("breeze", true, &base);
+        let theme = |kind: &str, name: &str| Action::Theme { kind: kind.into(), name: name.into(), size: 0 };
+        assert_eq!(left_behind(&marker, "breeze", base.clone(), &[]), None);
+        assert_eq!(left_behind(&marker, "breeze", base.clone(), &[&theme("icons", "klassy-dark")]), None, "the same icons");
+        assert_eq!(left_behind(&marker, "breeze", base.clone(), &[&theme("icons", "klassy")]).as_deref(), Some("icons=klassy"));
+        assert_eq!(left_behind(&marker, "breeze", base, &[&theme("colors", "MaterialYouLight")]).as_deref(), Some("colors=MaterialYouLight"));
     }
 
     #[test]

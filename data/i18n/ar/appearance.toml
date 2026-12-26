@@ -402,7 +402,7 @@ description = "2 بكسل (افتراضي Ghostty)."
 
 [tweak.look-term-comfortable]
 name = "مريحة"
-description = "14 × 10 بكسل، متوازنة (طرفية أندلس)."
+description = "\u206614 × 10\u2069 بكسل، متوازنة (طرفية أندلس)."
 
 [look_section.effects]
 name = "الشفافية"

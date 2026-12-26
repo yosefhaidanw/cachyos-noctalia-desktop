@@ -286,6 +286,7 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
         apply::capture_before(&w.run, &w.user);
         for st in &w.user {
             match apply::run_user_step(&w.run, st) {
+                Ok(()) if apply::left_out(&w.run, st) => println!("      – {} (left out)", st.action.describe()),
                 Ok(()) => println!("      ✓ {}", st.action.describe()),
                 Err(e) => {
                     println!("      ✗ {}: {e}", st.action.describe());
@@ -322,7 +323,11 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
     let yes = args.iter().any(|a| a == "--yes" || a == "-y");
     let run = match args.iter().find(|a| !a.starts_with('-')) {
         Some(r) => r.clone(),
-        None => apply::runs().into_iter().next().ok_or("nothing to undo")?,
+        // the newest run still in effect: once more goes one run further back
+        None => {
+            let (undos, undone) = apply::undo_records();
+            apply::runs().into_iter().find(|r| !undos.contains(r) && !undone.contains(r)).ok_or("nothing to undo")?
+        }
     };
     let u = apply::plan_undo(&run);
     if u.job.ops.is_empty() && u.user.is_empty() {

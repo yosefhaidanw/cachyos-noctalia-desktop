@@ -361,6 +361,71 @@ pub fn kread_groups(file: &str, groups: &[String], key: &str) -> Option<String> 
     crate::kconfig::kreadconfig6(&a).map(|v| v.trim_end_matches('\n').to_string()).filter(|v| v != "\u{1}unset")
 }
 
+/// The key is not in the person's own file of `~/.config`: what counts comes from the system's
+/// (`/etc/xdg`, the global theme's `~/.config/kdedefaults`).
+pub fn kinherited(file: &str, groups: &[String], key: &str) -> bool {
+    kown(file).is_some_and(|own| kread_groups(&own, groups, key).is_none())
+}
+
+fn kown(file: &str) -> Option<String> {
+    let dir = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(|| crate::data::home().join(".config"));
+    (!file.starts_with('/')).then(|| dir.join(file).to_str().map(str::to_string)).flatten()
+}
+
+/// Take a key out of the person's own file, so that the system's value counts again.
+/// (`kwriteconfig6 --delete` would leave `key[$d]` there, which hides the system's value too.)
+pub fn kforget(file: &str, groups: &[String], key: &str) -> Result<()> {
+    let Some(own) = kown(file).map(std::path::PathBuf::from) else { return Err(format!("refusing path {file}")) };
+    let text = match std::fs::read_to_string(&own) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("{}: {e}", own.display())),
+    };
+    let new = without_key(&text, groups, key);
+    match () {
+        _ if new == text => Ok(()),
+        // nothing else was ever in it
+        _ if new.trim().is_empty() && !own.is_symlink() => std::fs::remove_file(&own).map_err(|e| format!("{}: {e}", own.display())),
+        _ => crate::apply::write_atomic(&own, new.as_bytes()),
+    }
+}
+
+/// `text` without the lines of this key (`key=`, `key[$e]=`, `key[$d]`), and without its group when
+/// nothing else was in it.
+fn without_key(text: &str, groups: &[String], key: &str) -> String {
+    let head: String = groups.iter().map(|g| format!("[{g}]")).collect();
+    let is_key = |l: &str| l.trim().strip_prefix(key).is_some_and(|r| r.trim_start().starts_with('=') || r.starts_with("[$"));
+    // the file in blocks, each from its header on
+    let mut blocks: Vec<Vec<&str>> = vec![vec![]];
+    for l in text.split_inclusive('\n') {
+        if l.trim_start().starts_with('[') {
+            blocks.push(vec![]);
+        }
+        if let Some(b) = blocks.last_mut() {
+            b.push(l);
+        }
+    }
+    let mut out = String::new();
+    for b in blocks {
+        if b.first().is_some_and(|h| h.trim() == head) && b.iter().skip(1).any(|l| is_key(l)) {
+            let rest: Vec<&str> = b.iter().skip(1).copied().filter(|l| !is_key(l)).collect();
+            if rest.iter().any(|l| !l.trim().is_empty()) {
+                out.push_str(b[0]);
+                out.push_str(&rest.concat());
+            }
+        } else {
+            out.push_str(&b.concat());
+        }
+    }
+    // (the blank line before a last group that went)
+    if !text.ends_with("\n\n") {
+        while out.ends_with("\n\n") {
+            out.pop();
+        }
+    }
+    out
+}
+
 pub fn kwrite(file: &str, group: &str, key: &str, value: Option<&str>) -> Result<()> {
     let mut a = vec!["--file", file, "--group", group, "--key", key];
     match value {
@@ -569,6 +634,17 @@ fn run(prog: &str, args: &[&str]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_key_is_forgotten_not_marked_as_deleted() {
+        let g = |s: &str| vec![s.to_string()];
+        let t = "[A]\nx=1\nxy=2\n\n[A][B]\nx=3\n\n[C]\ny=1\n";
+        assert_eq!(without_key(t, &g("A"), "x"), "[A]\nxy=2\n\n[A][B]\nx=3\n\n[C]\ny=1\n");
+        assert_eq!(without_key(t, &["A".into(), "B".into()], "x"), "[A]\nx=1\nxy=2\n\n[C]\ny=1\n");
+        assert_eq!(without_key(t, &g("C"), "y"), "[A]\nx=1\nxy=2\n\n[A][B]\nx=3\n");
+        assert_eq!(without_key("[A]\nx[$e]=$HOME\nz[$d]\n", &g("A"), "x"), "[A]\nz[$d]\n");
+        assert_eq!(without_key(t, &g("D"), "x"), t);
+    }
+
     #[test]
     fn a_layout_is_added_and_none_is_lost() {
         assert_eq!(layouts_with("de", "", "ara"), Some(("de,ara".into(), String::new())));

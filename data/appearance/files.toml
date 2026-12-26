@@ -26,6 +26,7 @@ category = "look"
 choice = "file-manager"
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["bin:thunar"]
 preview = { kind = "files", app = "thunar" }
 [[tweak.action]]
 type = "packages"
@@ -47,6 +48,7 @@ choice = "file-manager"
 default = true
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["bin:dolphin"]
 preview = { kind = "files", app = "dolphin" }
 [[tweak.action]]
 type = "packages"
@@ -64,6 +66,7 @@ category = "look"
 choice = "file-manager"
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["bin:nautilus"]
 preview = { kind = "files", app = "nautilus" }
 [[tweak.action]]
 type = "packages"

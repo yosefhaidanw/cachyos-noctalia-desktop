@@ -569,8 +569,18 @@ pub fn part_here(part: &str) -> Option<bool> {
 }
 
 impl Tweak {
+    /// It only changes lines of a file that is not here (the settings of a terminal nobody
+    /// installed): nothing to do, so nothing can be missing.
+    fn idle(&self) -> bool {
+        let gone = |a: &Action| matches!(a, Action::Keyfile { path, create: false, .. } if crate::settings::user_path(path).is_some_and(|p| !p.exists()));
+        !self.actions.is_empty() && self.actions.iter().all(gone)
+    }
+
     /// The first part of the option that is not on this PC.
     pub fn missing_part(&self) -> Option<&str> {
+        if self.parts.is_empty() || self.idle() {
+            return None;
+        }
         self.parts.iter().map(String::as_str).find(|p| part_here(p) == Some(false))
     }
 }
@@ -1762,7 +1772,10 @@ mod tests {
         assert!(!script_can_undo("source lib/common.sh\nTASK_CAN_UNDO=1\n"));
         assert!(!script_can_undo("# TASK_CAN_UNDO=1 is not set here\nsource lib/common.sh\n"));
         assert!(task_can_undo("window-buttons.sh"));
-        assert!(!task_can_undo("gtk-theme.sh"));
+        for t in ["gtk-theme.sh", "klassy-icons.sh", "klassy-icons-light.sh", "icon-overrides.sh", "icon-overrides-light.sh", "material-you.sh"] {
+            assert!(task_can_undo(t), "{t}: a part of the look that undo leaves behind");
+        }
+        assert!(!task_can_undo("brave-user.sh"));
         assert!(!task_can_undo("../window-buttons.sh"));
     }
 

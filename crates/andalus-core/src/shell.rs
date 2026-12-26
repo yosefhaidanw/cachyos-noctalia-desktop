@@ -108,8 +108,14 @@ pub fn set(set: &str, value: Option<&str>) -> Result<()> {
         ("bar", Some(id)) => studio_bar(&["set", id]),
         ("bar", None) => Ok(()),
         ("mode", v) => mode(v),
-        // (Studio writes its settings and the taskbar in one step, under its own lock)
-        (_, v) => studio_bar(&["tune", &format!("{set}={}", v.unwrap_or(OWN))]),
+        (_, v) => {
+            // (a file that cannot be read as settings is the person's to mend, not ours to replace)
+            if read(SETTINGS).is_some_and(|t| !t.trim().is_empty() && !serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|v| v.is_object())) {
+                return Err(format!("{SETTINGS} is not valid: open Andalus Studio's settings, or remove the file, and try again"));
+            }
+            // (Studio writes its settings and the taskbar in one step, under its own lock)
+            studio_bar(&["tune", &format!("{set}={}", v.unwrap_or(OWN))])
+        }
     }
 }
 
@@ -156,6 +162,20 @@ mod tests {
         shipped.sort();
         ours.sort();
         assert_eq!(shipped, ours);
+    }
+
+    /// Noctalia 5.8 warns above 5, and Studio does not write a config Noctalia warns about: the
+    /// whole style could not be chosen.
+    #[test]
+    fn no_style_goes_beyond_noctalias_limits() {
+        fn columns(v: &toml::Value) -> Vec<i64> {
+            let t = v.as_table().into_iter().flatten();
+            t.flat_map(|(k, v)| if k == "drawer_columns" { v.as_integer().into_iter().collect() } else { columns(v) }).collect()
+        }
+        for p in data::tomls(&data::dir().join("bars")) {
+            let t: toml::Value = std::fs::read_to_string(&p).unwrap().parse::<toml::Table>().unwrap().into();
+            assert!(columns(&t).iter().all(|c| (1..=5).contains(c)), "{}: drawer_columns", p.display());
+        }
     }
 
     #[test]
