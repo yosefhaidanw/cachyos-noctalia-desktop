@@ -90,11 +90,40 @@ acc_ok=1; xml_ok=1
 if [ "$CHECK" = 1 ]; then
   [ $acc_ok = 1 ] || differ "~/.config/Thunar/accels.scm (custom shortcuts)"
   [ $xml_ok = 1 ] || differ "Thunar settings (xfconf thunar.xml)"
-elif [ $acc_ok = 0 ] || [ $xml_ok = 0 ]; then
-  # xfconfd keeps the channel in memory and would write the old one back
-  pkill -x thunar 2>/dev/null || true; pkill -x xfconfd 2>/dev/null || true; sleep 1
-  [ $acc_ok = 1 ] || sync_file "$acc_src" "$acc"
-  [ $xml_ok = 1 ] || sync_file "$thunar_xml_src" "$thunar_xml"
+else
+  if [ $acc_ok = 0 ]; then
+    # Thunar writes its shortcuts when it closes
+    pkill -x thunar 2>/dev/null || true; sleep 1
+    sync_file "$acc_src" "$acc"
+  fi
+  # only the settings that differ: the file as a whole would take the ones thunar-explorer.sh has just
+  # set (in the same run) and the person's others with it
+  if [ $xml_ok = 0 ]; then
+    backup "$thunar_xml"
+    todo="$(comm -23 <(settings "$thunar_xml_src") <(settings "$thunar_xml" 2>/dev/null || true))"
+    if have xfconf-query && user_bus && xfconf-query -c thunar -l >/dev/null 2>&1; then
+      # through xfconfd: it keeps the channel in memory and would write the old one back
+      while IFS='"' read -r _ name _ type _ value _; do
+        xfconf-query -c thunar -p "/$name" -n -t "$type" -s "$value" || echo "  Thunar setting $name: not set" >&2
+      done <<< "$todo"
+    else
+      python3 -I - "$thunar_xml" "$todo" <<'PY'
+import os, re, sys, xml.etree.ElementTree as ET
+path, todo = sys.argv[1:3]
+root = ET.parse(path).getroot() if os.path.exists(path) else ET.Element("channel", {"name": "thunar", "version": "1.0"})
+for name, typ, value in re.findall(r'name="([^"]*)" type="([^"]*)" value="([^"]*)"', todo):
+    p = next((p for p in root.findall("property") if p.get("name") == name), None)
+    if p is None: p = ET.SubElement(root, "property", {"name": name})
+    p.set("type", typ); p.set("value", value)
+ET.indent(root, "  ")
+os.makedirs(os.path.dirname(path), exist_ok=True)
+with open(path + ".andalus-new", "w", encoding="utf-8") as f:
+    f.write('<?xml version="1.0" encoding="UTF-8"?>\n\n' + ET.tostring(root, encoding="unicode") + "\n")
+os.replace(path + ".andalus-new", path)
+PY
+    fi
+    echo "  Thunar settings"
+  fi
 fi
 
 if [ "$CHECK" = 0 ]; then
