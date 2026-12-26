@@ -35,9 +35,11 @@ pub mod login;
 pub mod look;
 pub mod plan;
 pub mod profile;
+pub mod news;
 pub mod roles;
 #[doc(hidden)]
 pub mod scratch;
+pub mod safetynet;
 pub mod screenguard;
 pub mod screens;
 pub mod sensors;
@@ -47,9 +49,11 @@ pub mod shell;
 pub mod state;
 pub mod steamlib;
 pub mod system;
+pub mod times;
 pub mod trouble;
 pub mod ttest;
 pub mod tweaks;
+pub mod updates;
 pub mod windisk;
 
 pub type Result<T> = std::result::Result<T, String>;

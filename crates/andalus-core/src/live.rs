@@ -1337,7 +1337,7 @@ impl App {
 
 /// The desktop ids a unit may stand for: "app-flatpak-com.spotify.Client-123.scope" →
 /// "flatpak-com.spotify.Client", "com.spotify.Client".
-fn unit_ids(unit: &str) -> Vec<String> {
+pub(crate) fn unit_ids(unit: &str) -> Vec<String> {
     let Some(u) = unit.strip_prefix("app-") else { return vec![] };
     let u = match (u.strip_suffix(".scope"), u.strip_suffix(".service")) {
         (Some(s), _) => s.rsplit_once('-').map_or(s, |(a, _)| a),
