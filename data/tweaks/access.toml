@@ -1,0 +1,67 @@
+# Easier to see and use (user): KDE's own accessibility settings, each a plain key that Undo puts
+# back. Read from the source of Plasma 6.8: kaccessrc and [KDE] AnimationDurationFactor /
+# DoubleClickInterval in plasma-desktop's kcms, "trackmouse" in KWin. All work at once (settings.rs
+# tells the running programs). Text size and pointer size are in data/appearance (fonts.toml,
+# cursor.toml); shaking the pointer to find it is on in KDE already; KDE 6.8 has no setting for high
+# contrast or bolder text.
+
+schema = 1
+
+[[tweak]]
+id = "less-motion"
+name = "Less motion"
+description = "Windows, menus and the desktop change at once instead of sliding and fading. Apps that ask KDE about it follow."
+category = "access"
+risk = ["desktop"]
+only_if = ["plasma6"]
+notes = "KDE's own animation speed set to \"instant\". It stays when you apply the Andalus desktop. The panel and pop-ups of Noctalia have their own animation setting."
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "AnimationDurationFactor"
+value = "0"
+
+[[tweak]]
+id = "sticky-keys"
+name = "Shortcuts one key at a time"
+description = "Press Shift, Ctrl, Alt or Win, let go, then press the next key. Pressing it twice holds it until you press it again."
+category = "access"
+risk = ["desktop"]
+only_if = ["plasma6"]
+notes = "KDE's sticky keys. In games that use Shift or Ctrl by themselves it can get in the way."
+[[tweak.action]]
+type = "kconfig"
+file = "kaccessrc"
+group = "Keyboard"
+key = "StickyKeys"
+value = "true"
+
+[[tweak]]
+id = "slow-double-click"
+name = "More time to double-click"
+description = "The two clicks may be 0.8 seconds apart instead of 0.4."
+category = "access"
+risk = ["desktop"]
+only_if = ["plasma6"]
+[[tweak.action]]
+type = "kconfig"
+file = "kdeglobals"
+group = "KDE"
+key = "DoubleClickInterval"
+value = "800"
+
+[[tweak]]
+id = "find-pointer"
+name = "Show where the pointer is"
+description = "Hold Ctrl and Win: circles turn around the pointer. Shaking the mouse makes the pointer larger already."
+category = "access"
+risk = ["desktop"]
+only_if = ["plasma6"]
+notes = "KWin's own effect \"Track Mouse\"; it needs a working graphics card driver."
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "trackmouseEnabled"
+value = "true"

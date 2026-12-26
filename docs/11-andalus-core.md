@@ -92,7 +92,7 @@ Other tweak fields:
   `Tweak::state_with` counts them in the state.
 - Look fields (docs/14 §13): `choice`, `default`, `desktops`, `preview`, `community`, and
   `notify` (reloads after the run: fonts, font-changed, style, kwin, klassy, menus,
-  material-you-stop). Conditions `plasma6` and `cachyos-repos` join `only_if`.
+  material-you-stop, sticky-keys, motion, double-click). Conditions `plasma6` and `cachyos-repos` join `only_if`.
 - Every new action kind is undoable: the old value goes to the journal before the write
   (`~/.local/state/andalus/journal.jsonl`, kinds `kconfig`, `gsettings`, `keyfile`, `theme`,
   `user_file`).

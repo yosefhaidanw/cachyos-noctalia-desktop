@@ -1288,6 +1288,7 @@ impl Action {
                 match crate::kconfig::kreadconfig6(&a) {
                     Some(v) if v.trim_end_matches('\n') == "\u{1}unset" => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), "")),
                     Some(v) if v.trim_end_matches('\n') == value => Check::Ok,
+                    Some(v) if stays(file, key, value, v.trim()) => Check::Ok,
                     Some(v) => Check::Needed(t!("now_quoted", "{} (now: '{}')", self.text(), v.trim())),
                     None => Check::Unavailable(t!("needs_kde", "needs KDE Plasma ({} is missing)", "kreadconfig6")),
                 }
@@ -1545,6 +1546,12 @@ impl Action {
     }
 }
 
+/// Who chose "less motion" (the tweak of that name, or KDE's slider at its end) keeps it: the look's
+/// usual speed of 1.0 does not bring the movement back.
+pub(crate) fn stays(file: &str, key: &str, value: &str, now: &str) -> bool {
+    file == "kdeglobals" && key == "AnimationDurationFactor" && value == "1.0" && now.parse::<f64>() == Ok(0.0)
+}
+
 /// When a change can be seen, from soonest to latest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TakesEffect {
@@ -1728,6 +1735,14 @@ impl Tweak {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn less_motion_outlives_the_look() {
+        use super::stays;
+        assert!(stays("kdeglobals", "AnimationDurationFactor", "1.0", "0") && stays("kdeglobals", "AnimationDurationFactor", "1.0", "0.0"));
+        assert!(!stays("kdeglobals", "AnimationDurationFactor", "1.0", "0.5") && !stays("kdeglobals", "AnimationDurationFactor", "0", "1.0"));
+        assert!(!stays("kdeglobals", "widgetStyle", "1.0", "0") && !stays("kdeglobals", "AnimationDurationFactor", "1.0", ""));
+    }
+
     use super::*;
 
     #[test]

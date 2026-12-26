@@ -56,6 +56,7 @@ pub fn category_icon(cat: &str) -> &'static str {
         "desktop" => "studio-preferences-desktop-appearance-symbolic",
         "input" => "studio-input-keyboard-symbolic",
         "browser" => "studio-web-browser-symbolic",
+        "access" => "studio-input-mouse-symbolic",
         "maintenance" => "studio-edit-clear-all-symbolic",
         _ => "studio-preferences-system-symbolic",
     }
