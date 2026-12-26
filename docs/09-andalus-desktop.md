@@ -159,6 +159,8 @@ andalus-desktop wall set <path> | random [--filtered] | current   (with the tran
 andalus-desktop bar tune key=value … [--dry-run]   the taskbar settings (below), checked, saved and applied
 andalus-desktop screens                   the screens, and what each of them shows
     … --screen <name|number|main|all>     with layout, bar and wall: one screen only (default: all)
+andalus-desktop trace [seconds]           opens the picker, records while you browse (20 s) and prints a
+                                         short report (see Smooth on every machine)
 andalus-desktop index                     build thumbnails + colour index now
 andalus-desktop shortcuts [check|repair|claim]   the three global shortcuts: state, rebuild a
                                          broken one, take a key another action holds
@@ -217,7 +219,41 @@ that screen's own settings (`bar tune … --screen`).
 on one time line; a picture is decoded once and equal screens share it. Above 9 million pixels in
 total (more than two 1440p screens or one 4K) only the screen in use gets the effect and the others
 a plain fade, which costs the graphics card one picture instead of two and a mask. While the picker
-is open the music visual stands still on all screens.
+is open the music visual stands still on all screens; while a transition plays it stands still on the
+screens the transition covers and goes at half rate on the others. The surfaces come up one after
+another, unseen: each keeps the drawing thread busy for some 80 ms, and three at once stopped the
+picker for a quarter of a second.
+
+**Screens with different refresh rates** (from the sources of GTK 4 and KWin; not measured on such a
+pair). KWin paces each output by itself, and GTK gives each of our surfaces a frame clock that waits
+for that output's frame callbacks: a 180 Hz screen is not held to 60, nor the other way round. What
+they share is our one drawing thread: work for the slow screen takes its time from the fast one's
+5.5 ms. So while the picker is used nothing of ours is drawn on the other screens, and animations
+follow the clock's time, not a count of frames.
+
+## Smooth on every machine
+
+The picker is drawn so that it costs little (`slant.rs`, `stage.rs`): the slanted ends of the cards
+are two small masks made once (a path would be rasterised on the CPU for every card in every
+frame), the shadow is a small blurred picture, and the backdrop's dimming, shades and vignette are
+worked into its 320x180 copy on a worker thread instead of being full-screen layers.
+
+A machine that still does not keep up gets a simpler picture, step by step (`pace.rs`). The frames of
+the picker's own movements are timed: 9 late ones among 24 are one step. A frame is late when it
+missed its turn on the screen, but never under 14 ms, so a 180 Hz screen alone costs nothing.
+
+1. no film grain; the backdrop follows, and the screen-size picture is decoded, after a longer pause;
+2. no cross-fade of the backdrop, no faint line around the cards, wallpaper changes fade;
+3. the backdrop is its mean colour, the cards are scaled more simply.
+
+After 360 smooth frames the step before is tried again; when that fails it waits twice as long, and
+after three failures it stays. An effect that came out choppy is replaced by a fade for the next
+changes, and then tried again. All of this lasts for the session and is not a setting.
+
+`andalus-desktop trace` shows what happens on a machine: it opens the picker, records for 20 seconds
+and prints the screens (size, refresh rate, scale), the graphics card and processor, the time
+between frames for each kind of movement, how long the drawing thread was busy, and the steps above.
+There are no names of files, people or the computer in it and no serial numbers, and nothing is sent.
 
 ## The layouts
 
@@ -351,6 +387,7 @@ Environment overrides:
   the root plus one level of folders, and each folder becomes a filter.
 - `DESKTOP_LAYOUTS` sets the layouts file.
 - `ANDALUS_STUDIO_DATA` replaces `/usr/share/andalus-studio` (the package's defaults).
+- `ANDALUS_PACE=0…3` holds one of the picture steps of "Smooth on every machine" (for tests).
 - `ANDALUS_TRACE=1` (on the resident instance) logs every transition's frame times and stutters
   (`trace: DP-1: … median 5.56 ms, late anim@73:16.9`); `ANDALUS_DEMO=grow|peek` runs the card-grow
   or the peek 1.5 s after the picker opens. Both are for testing and screenshots.
@@ -365,7 +402,7 @@ Environment overrides:
 
 KWin supports `zwlr_layer_shell_v1`. The cards are drawn by one custom widget (`carousel.rs`):
 
-- Each card is a parallelogram path, filled with the texture scaled to cover.
+- Each card is a parallelogram: the texture scaled to cover, cut by masks at the slanted ends.
 - Card width eases toward the focused card: about 960 px for the focused card and 150 px for a
   strip, scaled to the screen height.
 - A frame-clock animation uses exponential easing.

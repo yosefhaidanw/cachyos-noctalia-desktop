@@ -1782,7 +1782,9 @@ fn wall_item(w: &Wallpaper) -> Item {
         title: w.name.clone(),
         // Pango markup: the category is a short caps label (tracked), the rest plain text
         subtitle: format!(
-            "<span letter_spacing=\"1600\">{}</span>    ·    {}    ·    {}",
+            "<span letter_spacing=\"{}\">{}</span>    ·    {}    ·    {}",
+            // (Arabic letters are joined: spacing would tear them apart)
+            if crate::i18n::is_arabic() { 0 } else { 1600 },
             glib::markup_escape_text(&cat.to_uppercase()),
             crate::i18n::size(w.width, w.height),
             glib::markup_escape_text(&w.colors.iter().map(|c| colour_name(c)).collect::<Vec<_>>().join(" + "))

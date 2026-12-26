@@ -839,7 +839,7 @@ fn animate(run: &Rc<Run>, win: gtk::Window, view: View, how: How, name: String, 
     let shown = Cell::new(false);
     let frames: Rc<RefCell<Vec<(f64, f64)>>> = Rc::default();
     let prev = Cell::new(0i64);
-    let (played, late) = (Cell::new(0usize), Cell::new(0usize));
+    let (played, late, longest) = (Cell::new(0usize), Cell::new(0usize), Cell::new(0i64));
     let run = Rc::downgrade(run);
     let w = win.downgrade();
     let f2 = frames.clone();
@@ -884,6 +884,7 @@ fn animate(run: &Rc<Run>, win: gtk::Window, view: View, how: How, name: String, 
             crate::trace::frame(if how == How::Effect { "wallpaper effect" } else { "wallpaper fade" }, now - last, r);
             if how == How::Effect {
                 played.set(played.get() + 1);
+                longest.set(longest.get().max(now - last));
                 late.set(late.get() + pace::is_late(now - last, r) as usize);
             }
             if trace {
@@ -904,7 +905,7 @@ fn animate(run: &Rc<Run>, win: gtk::Window, view: View, how: How, name: String, 
             return glib::ControlFlow::Continue;
         }
         if how == How::Effect {
-            pace::change_played(played.get(), late.get());
+            pace::change_played(played.get(), late.get(), longest.get());
         }
         run.switch();
         // from here on the picture stands still: nothing is drawn, on any screen, until the end

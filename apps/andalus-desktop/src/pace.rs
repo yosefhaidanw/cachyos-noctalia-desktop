@@ -99,7 +99,11 @@ impl Changes {
         plain
     }
 
-    fn played(&mut self, frames: usize, late: usize) {
+    /// `longest`: the longest time between two frames, µs.
+    fn played(&mut self, frames: usize, late: usize, longest: i64) {
+        if longest > 500_000 {
+            return; // covered by windows (the compositor then sends no frames): says nothing
+        }
         // (over a second long: a handful of frames is slow, too)
         if frames < WINDOW || late * WINDOW >= LATE * frames {
             self.slow = (self.slow + 1).min(4);
@@ -140,9 +144,9 @@ pub fn plain_change() -> bool {
     CHANGES.with(|c| c.borrow_mut().next_is_plain()) || level() >= 2
 }
 
-/// An effect has been played: its frames and how many of them were late.
-pub fn change_played(frames: usize, late: usize) {
-    CHANGES.with(|c| c.borrow_mut().played(frames, late));
+/// An effect has been played: its frames, how many of them were late, and the longest (µs).
+pub fn change_played(frames: usize, late: usize, longest: i64) {
+    CHANGES.with(|c| c.borrow_mut().played(frames, late, longest));
 }
 
 /// The refresh interval of the screen a clock belongs to, in µs.
@@ -243,13 +247,15 @@ mod tests {
     fn choppy_effects_become_fades() {
         let mut c = Changes::default();
         assert!(!c.next_is_plain());
-        c.played(70, 3);
+        c.played(70, 3, 60_000);
         assert!(!c.next_is_plain());
-        c.played(30, 15);
+        c.played(6, 3, 1_200_000); // behind a full-screen window
+        assert!(!c.next_is_plain());
+        c.played(30, 15, 60_000);
         assert_eq!((0..20).filter(|_| c.next_is_plain()).count(), 8);
-        c.played(5, 5); // slow again: longer
+        c.played(5, 5, 300_000); // slow again: longer
         assert_eq!((0..40).filter(|_| c.next_is_plain()).count(), 16);
-        c.played(80, 0);
+        c.played(80, 0, 17_000);
         assert!(!c.next_is_plain());
     }
 }
