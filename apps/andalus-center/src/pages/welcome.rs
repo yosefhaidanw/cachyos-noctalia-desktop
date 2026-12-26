@@ -1,4 +1,4 @@
-//! The setup's first step: the language, and what will happen. Nothing changes yet.
+//! The setup's first step: the language, light or dark, and what will happen. Nothing changes yet.
 use crate::i18n::tr;
 use crate::studio::{Mode, Studio};
 use adw::prelude::*;
@@ -41,6 +41,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             st.set_language(id);
         }
     }));
+    let h = super::home::heading(tr("set.colors"));
+    h.add_css_class("ask-next");
+    c.append(&h);
+    let colors = super::settings::colors(st);
+    colors.add_css_class("low");
+    c.append(&colors);
     if st.settings.borrow().setup_done {
         let b = gtk::Button::with_label(tr("welcome.to_center"));
         b.add_css_class("flat");

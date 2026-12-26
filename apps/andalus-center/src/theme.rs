@@ -395,7 +395,23 @@ pub fn start() {
         });
     };
     put(sm.is_dark());
-    sm.connect_dark_notify(move |sm| put(sm.is_dark()));
+    sm.connect_dark_notify(move |sm| {
+        // (what the window looks like now is still to be had)
+        if let Some(f) = BEFORE.with_borrow(Clone::clone) {
+            f(sm.is_dark());
+        }
+        put(sm.is_dark());
+    });
+}
+
+type Turn = std::rc::Rc<dyn Fn(bool)>;
+thread_local! {
+    static BEFORE: std::cell::RefCell<Option<Turn>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Hear that day and night change (true: to the night) before the colours do.
+pub fn before_turn(f: impl Fn(bool) + 'static) {
+    BEFORE.set(Some(std::rc::Rc::new(f)));
 }
 
 /// Lay everything under `w` out again (another scale: some widgets ask it for their size).

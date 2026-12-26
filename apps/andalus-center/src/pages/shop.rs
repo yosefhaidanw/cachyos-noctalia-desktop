@@ -59,8 +59,6 @@ struct Row {
     root: gtk::Box,
     face: gtk::Button,
     act: gtk::Button,
-    /// "Remove" in words, where installed apps are listed
-    remove: bool,
 }
 
 struct Ui {
@@ -235,9 +233,7 @@ impl Ui {
             let w = st.waiting.borrow();
             let on = w.apps.contains(&r.id) || w.remove.contains(&r.id);
             if on { r.act.add_css_class("on") } else { r.act.remove_css_class("on") }
-            if r.remove {
-                r.act.set_label(tr(if on { "sh.goes" } else { "sh.remove" }));
-            } else if let Some(g) = r.act.child().and_downcast::<gtk::Stack>() {
+            if let Some(g) = r.act.child().and_downcast::<gtk::Stack>() {
                 g.set_visible_child_name(if on { "on" } else { "off" });
             }
             r.act.update_state(&[gtk::accessible::State::Pressed(if on { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
@@ -640,6 +636,11 @@ fn row(ui: &Rc<Ui>, a: &App, remove: bool) -> Row {
         act.add_css_class("flat");
         act.add_css_class("more-link");
         act.set_visible(removable(&ui.ctx, &a.id));
+        // (as wide as the longer of its two words)
+        let s = gtk::Stack::new();
+        s.add_named(&gtk::Label::new(Some(tr("sh.remove"))), Some("off"));
+        s.add_named(&gtk::Label::new(Some(tr("sh.goes"))), Some("on"));
+        act.set_child(Some(&s));
         if !removable(&ui.ctx, &a.id) {
             root.append(&short(via(ui.ctx.installed.get(&a.id).copied().unwrap_or("")), "app-here"));
         }
@@ -667,7 +668,7 @@ fn row(ui: &Rc<Ui>, a: &App, remove: bool) -> Row {
         }
     });
     root.append(&act);
-    Row { id: a.id.clone(), root, face, act, remove }
+    Row { id: a.id.clone(), root, face, act }
 }
 
 /// A section as a door: its sign, its name and what is in it.

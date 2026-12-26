@@ -274,6 +274,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("key.layouts", "Desktop layouts", "التخطيطات"),
     ("key.bars", "Taskbars", "أشرطة المهام"),
     ("key.widgets", "Desktop widgets", "أدوات سطح المكتب"),
+    // ---------------------------------------------------------------- the bar, search, review, first page
+    ("wait.rest", "What you choose waits here. Nothing changes before your review.", "ما تختاره ينتظر هنا، ولا يتغيّر شيء قبل مراجعتك."),
 ];
 
 pub const PLURALS: &[Plural] = &[

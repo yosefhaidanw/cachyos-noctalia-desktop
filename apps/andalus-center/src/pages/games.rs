@@ -129,9 +129,12 @@ fn line_box(st: &Rc<Studio>, l: &Rc<Line>) -> gtk::Box {
     // (the line begins on the left, whatever the language)
     b.set_direction(gtk::TextDirection::Ltr);
     l.text.set_hexpand(true);
-    l.text.set_valign(gtk::Align::Center);
     l.text.set_tooltip_text(Some(tr("lo.order")));
-    b.append(&l.text);
+    // (it gets longer with every option: room for three lines, more of them scroll, and what stands
+    // under it stays where it is)
+    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&l.text).hexpand(true).build();
+    sc.add_css_class("line-room");
+    b.append(&sc);
     let copy = gtk::Button::with_label(tr("lo.copy"));
     copy.add_css_class("basket-go");
     copy.add_css_class("line-copy");
