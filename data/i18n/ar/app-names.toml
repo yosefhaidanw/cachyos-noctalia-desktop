@@ -1,6 +1,8 @@
 # Arabic: app names that describe rather than name a product. Brands (Brave, Steam, GIMP…) are
 # not translated and are not listed here.
 
+schema = 1
+
 [app.whatsapp-web]
 name = "WhatsApp (تطبيق ويب)"
 

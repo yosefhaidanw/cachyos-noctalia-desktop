@@ -6,7 +6,7 @@
 # (not out of date) and the Flathub API (appstream + verification); sources: Flathub popular,
 # CachyOS Package Installer list, Arch Wiki List of applications, community recommendations.
 #
-# Field reference (see [schema] below for the machine-readable version)
+# Field reference (the fields the program knows: crates/andalus-core/src/catalog.rs)
 #   id                     unique slug, used by presets / conflicts / requires
 #   name, description      UI strings (description <= ~90 chars)
 #   category               category id from [[category]]
@@ -39,15 +39,7 @@
 #   notes                  caveats shown in an info tooltip
 #   verified               false if any package name could not be verified locally
 
-schema_version = 1
-catalog_version = "2026.12.21"
-target = "cachyos"
-
-[schema]
-required = ["id", "name", "description", "category", "source", "recommended"]
-sources = ["repo", "aur", "flatpak", "webapp", "meta"]
-install_order = ["repo", "aur", "flatpak", "webapp"]  # batch: one pacman txn, one paru txn, one flatpak txn
-optional = ["icon", "packages.pacman", "packages.repo", "packages.aur", "packages.aur_fallback", "packages.flatpak", "packages.apt", "webapp.url", "installed_on_reference", "role", "desktop", "replaces", "conflicts", "requires", "proprietary", "license", "setup", "notes", "verified", "tags"]
+schema = 1
 
 # ---------------------------------------------------------------------------
 # Categories

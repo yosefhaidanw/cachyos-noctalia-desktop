@@ -292,6 +292,14 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
         return simulate(&task, &tx, &answers, &cancel, f);
     }
     let mut failures = 0;
+    if let Err(e) = andalus_core::state::migrate() {
+        send(&tx, Msg::Log(format!("  ✗ {e}")));
+        return send(&tx, Msg::Finished { failures: 1 });
+    }
+    // what is there now, before anything of this run happens
+    if let Task::Apply { work, .. } = &task {
+        apply::record_before(&work.run, &work.user);
+    }
     let job = task.job().clone();
     if !job.ops.is_empty() {
         send(&tx, Msg::Log(format!("pkexec {} ({} steps)", andalus_core::job::HELPER_PATH, job.ops.len())));

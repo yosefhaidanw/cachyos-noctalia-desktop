@@ -2,7 +2,16 @@
 # One app per role (xdg-mime's generic way into the user's ~/.config/mimeapps.list: mime_default in
 # lib/common.sh): files = Thunar, images = Loupe, documents/PDF = Papers, video = Showtime, audio = Audacious, web = Brave, text = Kate.
 # Only roles whose app is installed are set (a missing app is reported and skipped).
+# --undo gives each type back the app it had, where nobody chose another one since.
+TASK_CAN_UNDO=1
 source "$(dirname "$0")/lib/common.sh"
+records "ini|$CFG/mimeapps.list"
+if [ "$UNDO" = 1 ]; then
+  echo "Default apps: back to before"
+  [ "$RECORDED" != legacy ] || tell undo_no_record default-apps
+  kbuildsycoca6 >/dev/null 2>&1 || true
+  undone
+fi
 have xdg-mime || { [ "$CHECK" = 1 ] && cannot "xdg-mime missing (xdg-utils)"; echo "xdg-mime missing (xdg-utils)" >&2; exit 1; }
 
 declare -A ROLE=(

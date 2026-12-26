@@ -1,6 +1,8 @@
 # Desktop look: mouse pointer (docs/14 §4.6). KDE: plasma-apply-cursortheme (journalled); GTK:
 # GSettings + settings.ini; X11/XWayland apps: ~/.icons/default/index.theme.
 
+schema = 1
+
 [[section]]
 id = "cursor"
 name = "Pointer"

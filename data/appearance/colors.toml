@@ -2,6 +2,8 @@
 # plasma-apply-colorscheme (journalled: Undo re-applies the previous scheme). Colours chosen by
 # hand stop KDE Material You Colors (it would put its own back) and switch off its autostart.
 
+schema = 1
+
 [[section]]
 id = "colors"
 name = "Colours"

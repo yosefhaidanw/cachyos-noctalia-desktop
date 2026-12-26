@@ -2,6 +2,8 @@
 # and settings.ini; gtk-theme.sh adds the gtk.css chain with Andalus' window controls and the
 # placeholders for colour files that kde-gtk-config and Noctalia write later.
 
+schema = 1
+
 [[section]]
 id = "gtk"
 name = "GTK apps"

@@ -1,5 +1,7 @@
 # Arabic: apps of data/catalog/apps.toml (description, notes). App names stay as they are.
 
+schema = 1
+
 [app.brave]
 description = "متصفح سريع مبني على Chromium يحجب الإعلانات والمتتبّعات، ويستضيف تطبيقات الويب (PWA)."
 notes = "المتصفح الافتراضي في الجهاز المرجعي. تطبيقات الويب (WhatsApp وPhotopea…) تعمل من خلاله. فعّل «Preferred Ozone platform: Wayland» في brave://flags إن لم يكن مفعّلًا."

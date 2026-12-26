@@ -1,5 +1,8 @@
 # The reference machine (docs/00): every catalog app it has (the Andalus preset without its one
 # addition), the defaults it replaced removed, and its system and desktop settings. `andalus plan reference` on that machine must be empty.
+
+schema = 1
+
 name = "Reference machine"
 description = "CachyOS KDE + Noctalia as on the author's PC: apps, replaced defaults, system and desktop settings."
 presets = ["andalus"]

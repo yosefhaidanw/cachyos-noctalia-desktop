@@ -399,12 +399,18 @@ impl Handheld {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Table {
     handheld: Vec<Handheld>,
 }
 
 fn parse_table(text: &str) -> crate::Result<Vec<Handheld>> {
-    toml::from_str::<Table>(text).map(|t| t.handheld).map_err(|e| format!("handhelds.toml: {e}"))
+    crate::data::parse_toml::<Table>(text, "handhelds.toml").map(|t| t.handheld)
+}
+
+/// The data file can be read (`andalus data check`).
+pub fn check_table() -> crate::Result<()> {
+    crate::data::read(&crate::data::dir().join("catalog/handhelds.toml")).and_then(|t| parse_table(&t)).map(|_| ())
 }
 
 /// The table: the data file, else the copy this program was built with.

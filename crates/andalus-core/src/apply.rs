@@ -361,6 +361,60 @@ pub fn capture_before(run: &str, steps: &[UserStep]) {
     }
 }
 
+/// Let the tasks of a run that can go back remember the desktop as it is now (`--record`), before
+/// anything of the run happens: the packages, the look and the other tasks change it too. Call it
+/// before the root part. A task that cannot keep a record says so itself when it runs.
+pub fn record_before(run: &str, steps: &[UserStep]) {
+    let mut seen = std::collections::HashSet::new();
+    for s in steps {
+        if let Action::Task { script } = &s.action {
+            if seen.insert(script.clone()) && crate::tweaks::task_can_undo(script) && crate::tweaks::task_records(script) {
+                let _ = task_command(run, script).arg("--record").stdout(Stdio::null()).stderr(Stdio::null()).status();
+            }
+        }
+    }
+}
+
+/// A task's command, with what it needs to know from the engine.
+fn task_command(run: &str, script: &str) -> Command {
+    let mut c = Command::new("bash");
+    let (undos, undone) = undo_records();
+    // (a run in effect that has no record of the task is one of an older Andalus: the state from
+    // before it is not what is there now)
+    let first = !in_effect_elsewhere(&read_journal(), &undos, &undone, run, script) && !crate::tweaks::task_marker(script).exists();
+    c.arg(data::dir().join("tasks").join(script)).env("ANDALUS_FILES", data::files_root()).env("ANDALUS_DATA", data::dir()).env("ANDALUS_TASK_FIRST", if first { "1" } else { "0" }).stdin(Stdio::null());
+    c
+}
+
+/// What the undone tasks had to say (what stays, and where a copy is), for [`notify_after_undo`].
+static SAID: std::sync::Mutex<Vec<crate::l10n::Text>> = std::sync::Mutex::new(vec![]);
+
+/// A line `@andalus <key>\t<args>` of a task's `--undo` (`tell` in lib/common.sh).
+fn task_said(line: &str) -> Option<crate::l10n::Text> {
+    let f: Vec<&str> = line.strip_prefix("@andalus ")?.split('\t').collect();
+    let a = |i: usize| f.get(i).copied().unwrap_or("").to_string();
+    Some(match f[0] {
+        "undo_changed" => t!("undo_changed", "{} was changed since, so it stays as it is now", a(1)),
+        "undo_kept_copy" => t!("undo_kept_copy", "{} is as before again; the version of now is kept in {}", a(1), a(2)),
+        "undo_next_login" => t!("undo_next_login", "{} ends when you log out", a(1)),
+        "undo_no_record" => t!("undo_no_record", "{}: an older Andalus set this up and kept no record, so its files stay (what it replaced is in ~/Backups)", task_name(&a(1))),
+        "undo_panel_copy" => t!("undo_panel_copy", "Plasma's panel is back from the copy in {}", a(1)),
+        "undo_panel_standard" => t!("undo_panel_standard", "KDE's standard panel is back: an older Andalus removed yours and there is no record of it"),
+        "undo_panel_own" => t!("undo_panel_own", "Plasma has a panel you made since: it stays, and the earlier one was not added beside it"),
+        "undo_shortcuts_standard" => t!("undo_shortcuts_standard", "the shortcuts have KDE's standard keys: an older Andalus set them and kept no record of yours"),
+        _ => return None,
+    })
+}
+
+/// "noctalia" or "noctalia.sh" as people know it (data/tasks/tasks.toml).
+fn task_name(script: &str) -> crate::l10n::Arg {
+    let id = script.strip_suffix(".sh").unwrap_or(script);
+    match crate::tweaks::task_info(id) {
+        Some(t) => crate::l10n::Arg::data("task", id, "name", &t.name),
+        None => crate::l10n::Arg::from(id.to_string()),
+    }
+}
+
 /// In [`PRE_RUN`], beside the values: Some = the value was the system's ([`journal::note_inherited`]).
 const INHERITED: &str = "inherited";
 
@@ -553,11 +607,7 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
             journal::add(&Entry::new(run, "task", script.clone(), None))?;
             // stdout goes through as before; stderr is passed on line by line and its last lines
             // kept for the error ("failed (exit status: 1)" alone says nothing)
-            let mut child = Command::new("bash")
-                .arg(&p)
-                .env("ANDALUS_FILES", data::files_root())
-                .env("ANDALUS_DATA", data::dir())
-                .stdin(Stdio::null())
+            let mut child = task_command(run, script)
                 .stderr(Stdio::piped())
                 .spawn()
                 .map_err(|e| format!("bash: {e}"))?;
@@ -882,7 +932,10 @@ pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
         };
         k.extend(v.into_iter().map(str::to_string));
     }
-    st::notify_all(&k)
+    let mut said = st::notify_all(&k);
+    let lang = crate::l10n::session_lang();
+    said.extend(SAID.lock().map(|mut s| std::mem::take(&mut *s)).unwrap_or_default().iter().map(|t| t.render(lang)));
+    said
 }
 
 /// A Brave web-app launcher in ~/.local/share/applications.
@@ -990,6 +1043,40 @@ fn in_effect_elsewhere(journal: &[Entry], undos: &std::collections::BTreeSet<Str
     journal.iter().any(|e| e.kind == "task" && e.key == task && e.run != run && !undos.contains(&e.run) && !undone.contains(&e.run))
 }
 
+/// The tasks that make the Andalus desktop: the ones of the setting "andalus-desktop".
+fn desktop_tasks() -> Vec<String> {
+    let all = crate::tweaks::load().unwrap_or_default();
+    let t = all.iter().find(|t| t.id == "andalus-desktop");
+    t.into_iter().flat_map(|t| &t.actions).filter_map(|a| if let Action::Task { script } = a { Some(script.clone()) } else { None }).collect()
+}
+
+/// The runs in effect that set up the Andalus desktop or a part of it, the newest first: undone in
+/// this order, the desktop from before the first of them is back.
+pub fn desktop_runs() -> Vec<String> {
+    let (undos, undone) = undo_records();
+    let tasks = desktop_tasks();
+    let mut v: Vec<String> = read_journal().into_iter().filter(|e| e.kind == "task" && tasks.contains(&e.key) && !undos.contains(&e.run) && !undone.contains(&e.run)).map(|e| e.run).collect();
+    v.sort();
+    v.dedup();
+    v.reverse();
+    v
+}
+
+/// The desktop's tasks that ran here without a history, as steps for [`undo_user`], the last first.
+pub fn desktop_by_hand() -> Vec<Entry> {
+    let here = |t: &String| crate::tweaks::task_can_undo(t) && (crate::tweaks::task_marker(t).exists() || state::dir().join("undo").join(t.trim_end_matches(".sh")).join("record.json").exists());
+    desktop_tasks().into_iter().filter(here).rev().map(|t| Entry::new("by-hand", "task", t, None)).collect()
+}
+
+/// The packages these runs installed and that are still here.
+pub fn packages_of(runs: &[String]) -> Vec<String> {
+    let s = crate::system::System::probe();
+    let mut v: Vec<String> = read_journal().iter().filter(|e| e.kind == "packages" && runs.contains(&e.run)).flat_map(|e| e.key.split_whitespace().map(str::to_string).collect::<Vec<_>>()).filter(|p| s.packages.contains_key(p)).collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
 pub fn plan_undo(run: &str) -> Undo {
     let journal = read_journal();
     let (undos, undone) = undo_records();
@@ -1054,12 +1141,15 @@ pub fn plan_undo(run: &str) -> Undo {
             // effect ran it too, that run's look needs it, and the last one undone puts it back.
             "task" if crate::tweaks::task_can_undo(&e.key) => {
                 if in_effect_elsewhere(&journal, &undos, &undone, run, &e.key) {
-                    not.push(t!("undo_task_shared", "desktop task {}: another change in effect uses it too, so it goes back when that one is undone", &e.key));
+                    not.push(t!("undo_task_shared", "desktop task {}: another change in effect uses it too, so it goes back when that one is undone", task_name(&e.key)));
                 } else {
                     user.push(e.clone());
                 }
             }
-            "task" => not.push(t!("undo_task", "desktop task {} is not undone automatically (what it replaced is kept in ~/Backups)", &e.key)),
+            "task" => not.push(match crate::tweaks::task_info(e.key.strip_suffix(".sh").unwrap_or(&e.key)) {
+                Some(t) if !t.no_undo.is_empty() => t!("undo_task_why", "{}: {}", task_name(&e.key), crate::l10n::Arg::data("task", &t.id, "no_undo", &t.no_undo)),
+                _ => t!("undo_task", "desktop task {} is not undone automatically (what it replaced is kept in ~/Backups)", &e.key),
+            }),
             _ => user.push(e.clone()),
         }
     }
@@ -1171,20 +1261,29 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
             }
             Ok(())
         }
+        // (the task that set the taskbar up may have put its files back already)
+        "shell" if crate::shell::is_at(&e.key, e.before.as_deref()) => Ok(()),
         "shell" => crate::shell::set(&e.key, e.before.as_deref()),
         "task" => {
             if !crate::tweaks::valid_task(&e.key) {
                 return Err("bad journal entry".into());
             }
-            let p = data::dir().join("tasks").join(&e.key);
-            let st = Command::new("bash")
-                .arg(&p)
-                .arg("--undo")
-                .env("ANDALUS_FILES", data::files_root())
-                .env("ANDALUS_DATA", data::dir())
-                .stdin(Stdio::null())
-                .status()
-                .map_err(|er| format!("bash: {er}"))?;
+            let mut child = task_command(run, &e.key).arg("--undo").stdout(Stdio::piped()).spawn().map_err(|er| format!("bash: {er}"))?;
+            if let Some(out) = child.stdout.take() {
+                use std::io::BufRead;
+                // (a program the task starts may keep the pipe: read line by line, never to a buffer's end)
+                for l in std::io::BufReader::new(out).lines().map_while(std::result::Result::ok) {
+                    match task_said(&l) {
+                        Some(t) => {
+                            if let Ok(mut s) = SAID.lock() {
+                                s.push(t);
+                            }
+                        }
+                        None => println!("{l}"),
+                    }
+                }
+            }
+            let st = child.wait().map_err(|er| format!("bash: {er}"))?;
             if !st.success() {
                 return Err(format!("{} --undo failed ({st})", e.key));
             }

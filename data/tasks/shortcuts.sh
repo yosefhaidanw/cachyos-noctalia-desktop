@@ -6,11 +6,28 @@
 # The table is scripts/apply-shortcuts.py (applied through KDE's kglobalaccel D-Bus API, so it needs
 # the Plasma session and python-dbus). The check reads ~/.config/kglobalshortcutsrc.
 # Run after noctalia.sh and andalus-desktop.sh: their launchers must exist.
+# --undo gives every action the keys it had (lib: `apply-shortcuts.py undo`); keys the person chose
+# since stay. Without a record (set up by an older Andalus): KDE's standard keys.
+TASK_CAN_UNDO=1
 source "$(dirname "$0")/lib/common.sh"
 PY="$F/scripts/apply-shortcuts.py"
 [ -f "$PY" ] || { echo "missing $PY" >&2; exit 2; }
 have python3 || { [ "$CHECK" = 1 ] && cannot "python3 is missing"; echo "python3 is missing" >&2; exit 1; }
 
+RC="$CFG/kglobalshortcutsrc"
+session() { user_bus && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}${XDG_RUNTIME_DIR:-}" ] && python3 -I -c 'import dbus' 2>/dev/null; }
+if [ "$UNDO" = 1 ]; then
+  session || { echo "shortcuts: needs the Plasma session and python-dbus; log in and undo again" >&2; exit 1; }
+  records "copy|$RC"
+  echo "Shortcuts: back to before"
+  if [ "$RECORDED" = applied ]; then
+    record_py keys "$RC" | python3 -I "$PY" undo "$RECORDS/codes.json" | while read -r a; do tell undo_changed "$a"; done
+  else
+    python3 -I "$PY" standard; tell undo_shortcuts_standard
+  fi
+  undone
+fi
+records "copy|$RC"
 if [ "$CHECK" = 1 ]; then
   python3 -I - "$PY" "$CFG/kglobalshortcutsrc" "$DATA_HOME" "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" <<'PY'
 import os, sys, re
@@ -88,7 +105,11 @@ fi
 user_bus && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}${XDG_RUNTIME_DIR:-}" ] || { echo "shortcuts: needs the Plasma session (D-Bus); log in and run again" >&2; exit 1; }
 python3 -I -c 'import dbus' 2>/dev/null || { echo "shortcuts: python-dbus is missing (sudo pacman -S python-dbus)" >&2; exit 1; }
 kbuildsycoca6 >/dev/null 2>&1 || true   # the launchers must be known to KDE first
+# the keys of every action as KDE has them, before the first change (undo gives them back)
+[ "$RECORDED" != applied ] || [ -s "$RECORDS/codes.json" ] || { python3 -I "$PY" codes > "$RECORDS/codes.new" && mv "$RECORDS/codes.new" "$RECORDS/codes.json"; } || true
 python3 -I "$PY" || exit $?
 # Andalus Studio's three shortcuts: make sure KDE runs the installed launchers (an update can leave
 # them pointing at a removed copy until the next login)
 if command -v andalus-desktop >/dev/null 2>&1; then andalus-desktop shortcuts repair || true; fi
+# KDE writes its key file a moment later: the record of what this task changed reads that file
+for _ in $(seq 25); do sleep 0.2; ANDALUS_TASK_FIRST= bash "$0" --check 2>/dev/null && break; done || true

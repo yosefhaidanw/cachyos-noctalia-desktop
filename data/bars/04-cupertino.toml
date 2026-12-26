@@ -1,3 +1,4 @@
+schema = 1
 # Andalus bar preset: Cupertino (macOS style)
 # Thin translucent top menu bar + Noctalia's native magnifying dock at the bottom.
 # NOTE: this preset also owns the [dock] table (every other preset sets [dock] enabled = false).

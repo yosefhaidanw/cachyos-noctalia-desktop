@@ -4,6 +4,9 @@
 # Gwenview, Haruna, Firefox, ...), drivers, its system and gaming settings, Brave debloated, and the
 # complete Andalus desktop (Noctalia, themes, shortcuts, Andalus Studio) with its wallpaper collection
 # (~1.4 GB). `andalus plan andalus` shows what it would change.
+
+schema = 1
+
 name = "Andalus (full setup)"
 description = "Fresh CachyOS to the Andalus reference PC: its apps + Free Download Manager, drivers, system and gaming settings, hardened Brave, Noctalia + the Andalus desktop and wallpapers."
 presets = ["andalus"]

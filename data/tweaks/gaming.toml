@@ -2,6 +2,8 @@
 # MangoHud, GameMode, LACT, ...) are catalog apps (preset "gamer"); these tweaks set them up.
 # risk badges: root, package, removal, service, file, firewall, desktop, kernel, boot
 
+schema = 1
+
 [[tweak]]
 id = "ntsync"
 name = "NTSync for Wine and Proton"

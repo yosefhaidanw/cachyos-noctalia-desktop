@@ -1,0 +1,103 @@
+# The desktop tasks (tasks/<id>.sh): what people call them (History, Undo), and for a task that has no
+# --undo the reason, in words that say what to do instead. Arabic: i18n/ar/tweaks.toml, [task.<id>].
+schema = 1
+
+[[task]]
+id = "alt-f4"
+name = "Alt+F4 like Windows"
+
+[[task]]
+id = "andalus-desktop"
+name = "Andalus Studio"
+
+[[task]]
+id = "brand-icons"
+name = "App icons"
+
+[[task]]
+id = "brave-user"
+name = "Brave's profile settings"
+no_undo = "Brave keeps these in its own profile, which it may have changed since: set them back in Brave's settings"
+
+[[task]]
+id = "default-apps"
+name = "Default apps"
+
+[[task]]
+id = "desktop-menu"
+name = "Plasma's panel and desktop menu"
+
+[[task]]
+id = "dotfiles"
+name = "App configs"
+
+[[task]]
+id = "gtk-buttons-height"
+name = "Height of GTK window buttons"
+
+[[task]]
+id = "gtk-theme"
+name = "GTK theme"
+
+[[task]]
+id = "hello-autostart-off"
+name = "CachyOS Hello at login"
+
+[[task]]
+id = "icon-overrides"
+name = "App icon overrides"
+
+[[task]]
+id = "icon-overrides-light"
+name = "App icon overrides (light)"
+
+[[task]]
+id = "kde-settings"
+name = "KDE settings by hand"
+no_undo = "It is run by hand only: Andalus Center sets the same things one by one, and undoes each"
+
+[[task]]
+id = "klassy-icons"
+name = "Klassy's icon theme"
+
+[[task]]
+id = "klassy-icons-light"
+name = "Klassy's light icon theme"
+
+[[task]]
+id = "launcher-entries"
+name = "Tidy app launcher"
+
+[[task]]
+id = "mangohud-config"
+name = "MangoHud layout"
+
+[[task]]
+id = "material-you"
+name = "Colours from the wallpaper"
+
+[[task]]
+id = "noctalia"
+name = "Noctalia shell"
+
+[[task]]
+id = "shortcuts"
+name = "Keyboard shortcuts"
+
+[[task]]
+id = "thunar-explorer"
+name = "Thunar like File Explorer"
+
+[[task]]
+id = "wallpapers"
+name = "Wallpaper collection"
+no_undo = "The pictures are yours now and stay: delete ~/Pictures/Wallpapers if you do not want them"
+
+[[task]]
+id = "win11-icons"
+name = "Win11 icon theme"
+no_undo = "It only checks that the icon theme is installed and changes nothing"
+
+[[task]]
+id = "window-buttons"
+name = "Unified window buttons"

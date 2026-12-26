@@ -8,6 +8,8 @@
 
 # ---------------------------------------------------------------- groups
 
+schema = 1
+
 [[group]]
 id = "sound"
 icon = "studio-audio-volume-high-symbolic"

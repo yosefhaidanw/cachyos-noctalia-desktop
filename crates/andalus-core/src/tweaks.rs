@@ -34,7 +34,7 @@ pub enum UnitState {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     /// install / remove packages (pacman; AUR names go through paru)
     Packages {
@@ -209,6 +209,7 @@ pub struct Preview {
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Tweak {
     pub id: String,
     pub name: String,
@@ -303,9 +304,17 @@ pub enum Check {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TweakFile {
     #[serde(default)]
     tweak: Vec<Tweak>,
+    /// (data/appearance: read by [`crate::look::load`])
+    #[serde(default, rename = "section")]
+    _section: serde::de::IgnoredAny,
+    #[serde(default, rename = "choice")]
+    _choice: serde::de::IgnoredAny,
+    #[serde(default, rename = "preset")]
+    _preset: serde::de::IgnoredAny,
 }
 
 /// Every tweak: `data/tweaks/*.toml`, then the look options of `data/appearance/*.toml`, with
@@ -314,7 +323,7 @@ pub fn load() -> Result<Vec<Tweak>> {
     let mut v = vec![];
     let files = data::tomls(&data::dir().join("tweaks")).into_iter().chain(data::tomls(&data::dir().join("appearance")));
     for p in files {
-        let f: TweakFile = toml::from_str(&data::read(&p)?).map_err(|e| format!("{}: {e}", p.display()))?;
+        let f: TweakFile = data::read_toml(&p)?;
         v.extend(f.tweak);
     }
     let mut ids = std::collections::BTreeSet::new();
@@ -800,6 +809,38 @@ pub fn task_marker(script: &str) -> PathBuf {
 /// of its own before it sources lib/common.sh.
 pub fn task_can_undo(script: &str) -> bool {
     valid_task(script) && std::fs::read_to_string(data::dir().join("tasks").join(script)).is_ok_and(|t| script_can_undo(&t))
+}
+
+/// The task keeps a record of the desktop from before it (`records` of lib/common.sh).
+pub fn task_records(script: &str) -> bool {
+    valid_task(script) && std::fs::read_to_string(data::dir().join("tasks").join(script)).is_ok_and(|t| t.lines().any(|l| l.trim_start().starts_with("records \"")))
+}
+
+/// What people call a task, and why it has no undo (data/tasks/tasks.toml).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskInfo {
+    /// The script's name without ".sh".
+    pub id: String,
+    pub name: String,
+    /// Why Undo leaves it: only for a task without `--undo`.
+    #[serde(default)]
+    pub no_undo: String,
+}
+
+/// Every task's [`TaskInfo`].
+pub fn task_infos() -> Result<Vec<TaskInfo>> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct File {
+        task: Vec<TaskInfo>,
+    }
+    Ok(data::read_toml::<File>(&data::dir().join("tasks/tasks.toml"))?.task)
+}
+
+pub fn task_info(id: &str) -> Option<TaskInfo> {
+    let id = data::current_id("task", id);
+    task_infos().ok()?.into_iter().find(|t| t.id == id)
 }
 
 fn script_can_undo(text: &str) -> bool {
@@ -1704,8 +1745,8 @@ mod tests {
     fn breeze_for_gtk_follows_the_colours() {
         let t = load().unwrap().into_iter().find(|t| t.id == "look-gtk-breeze").unwrap();
         let with = |dark| t.actions.iter().filter_map(|a| a.by_colours(Some(dark))).filter_map(|a| a.wanted_value()).collect::<Vec<_>>();
-        assert_eq!(with(true), ["prefer-dark", "true", "true", "dark"]);
-        assert_eq!(with(false), ["default", "false", "false", "light"]);
+        assert_eq!(with(true), ["'prefer-dark'", "true", "true", "dark"]);
+        assert_eq!(with(false), ["'default'", "false", "false", "light"]);
         assert!(Action::Shell { set: "mode".into(), value: "@dark(dark|grey)".into() }.validate().is_err(), "both sides are checked");
     }
 

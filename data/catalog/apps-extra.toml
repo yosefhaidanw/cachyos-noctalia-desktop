@@ -1,6 +1,8 @@
 # Andalus Center - extended/alternative apps trimmed from the main catalog (same schema).
 # Verified 2026-12-21. Merge into catalog.toml to show under an 'Show more' toggle.
 
+schema = 1
+
 [[app]]
 id = "chromium"
 name = "Chromium"

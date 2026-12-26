@@ -7,8 +7,10 @@ Requires: python-dbus. The noctalia-*.desktop files from dotfiles/ must already 
 ~/.local/share/applications (restore-dotfiles.sh does that) and `kbuildsycoca6` must have run.
 Safe to re-run. A bare Win tap is handled by keyd (system/etc/keyd/default.conf), not here.
 """
+import json
 import os
 import re
+import sys
 
 META, ALT, SHIFT, CTRL = 0x10000000, 0x08000000, 0x02000000, 0x04000000
 K = {
@@ -165,6 +167,87 @@ def conflicts(groups, table=SHORTCUTS):
                 out.append((comp, action, cname, friendly, [k for k in have if k.lower() not in taken], clash))
     return out
 
+def accel():
+    import dbus
+    bus = dbus.SessionBus()
+    return dbus, bus, dbus.Interface(bus.get_object("org.kde.kglobalaccel", "/kglobalaccel"), "org.kde.KGlobalAccel")
+
+def infos():
+    """{component: {action: [component's name, action's name, keys, default keys]}} as KDE has them now"""
+    dbus, bus, ka = accel()
+    out = {}
+    for path in ka.allComponents():
+        c = dbus.Interface(bus.get_object("org.kde.kglobalaccel", path), "org.kde.kglobalaccel.Component")
+        for a, name, comp, cname, _ctx, _cname, keys, default in c.allShortcutInfos():
+            out.setdefault(str(comp), {})[str(a)] = [str(cname), str(name), [int(k) for k in keys if int(k)], [int(k) for k in default if int(k)]]
+    return out
+
+def give(ka, dbus, comp, action, cname, name, keys):
+    aid = dbus.Array([comp, action, cname, name], signature="s")
+    ka.doRegister(aid)
+    ka.setForeignShortcutKeys(aid, dbus.Array([dbus.Struct((dbus.Array([k, 0, 0, 0], signature="i"),)) for k in keys], signature="(ai)"))
+
+def active(comp, value):
+    """the keys in a line of kglobalshortcutsrc"""
+    v = value or ""
+    v = v if comp.endswith(".desktop") else re.split(r"(?<!\\),", v)[0]
+    return [k for k in v.split("\\t") if k and k != "none"]
+
+def undo(codes_file):
+    """stdin: [[group line, action, line from before, our line], ...]. Prints what stays, a line each."""
+    dbus, _bus, ka = accel()
+    try:
+        was = json.load(open(codes_file, encoding="utf-8"))
+    except (OSError, ValueError):
+        was = {}
+    here = infos()
+    now, back = read_rc(), []
+    for group, action, before, ours in json.load(sys.stdin):
+        g = group[1:-1]
+        comp = g[len("services]["):] if g.startswith("services][") else g
+        if action == "_k_friendly_name":
+            continue
+        cur = active(comp, now.get(g, {}).get(action))
+        old = active(comp, before)
+        if cur == old and before is not None:
+            continue
+        if cur != active(comp, ours):
+            print(f"{here.get(comp, {}).get(action, ['', action])[1]}: {', '.join(cur) or '-'}")
+            continue
+        back.append((comp, action, before))
+    # first the keys are free, then they are given out: two actions never want the same one
+    for comp, action, _ in back:
+        if action in here.get(comp, {}):
+            give(ka, dbus, comp, action, *here[comp][action][:2], [])
+    for comp, action, before in back:
+        e = was.get(comp, {}).get(action)
+        if e:
+            give(ka, dbus, comp, action, *e[:3])
+        elif before is None:
+            ka.unregister(comp, action)   # KDE did not know it before
+        else:
+            cname, name = here.get(comp, {}).get(action, [comp, action])[:2]
+            try:
+                give(ka, dbus, comp, action, cname, name, [key(k) for k in active(comp, before)])
+            except ValueError:
+                print(f"{name}: -")
+
+def standard():
+    """What still has the keys of the table gets KDE's own standard keys (an older Andalus set them)."""
+    dbus, _bus, ka = accel()
+    here, now, back = infos(), read_rc(), []
+    for comp, action, _f, keys in effective(now):
+        e = here.get(comp, {}).get(action)
+        if e and sorted(e[2]) == sorted(key(k) for k in keys) and not comp.startswith("andalus-") and action != ALT_F4:
+            back.append((comp, action, e))
+    for comp, action, e in back:
+        give(ka, dbus, comp, action, e[0], e[1], [])
+    for comp, action, e in back:
+        if comp.startswith("noctalia-"):
+            ka.unregister(comp, action)
+        else:
+            give(ka, dbus, comp, action, e[0], e[1], e[3])
+
 def main():
     import dbus
     bus = dbus.SessionBus()
@@ -205,4 +288,12 @@ def main():
         print(f"{comp:42} {action:34} freed {', '.join(clash)} -> {', '.join(keep) or 'none'}")
 
 if __name__ == "__main__":
-    main()
+    what = sys.argv[1] if len(sys.argv) > 1 else ""
+    if what == "codes":
+        print(json.dumps(infos()))
+    elif what == "undo":
+        undo(sys.argv[2])
+    elif what == "standard":
+        standard()
+    else:
+        main()

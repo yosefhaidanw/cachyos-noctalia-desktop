@@ -1,3 +1,4 @@
+schema = 1
 # Andalus bar preset: Centered (Windows 11 style)
 # Flat full-width 48 px bar on the bottom edge; Start + apps centered; two-line clock on the right.
 [bar]

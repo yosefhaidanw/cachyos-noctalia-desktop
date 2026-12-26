@@ -48,6 +48,11 @@ pub(crate) fn key_text(kind: &str, key: &str) -> String {
         ("keyfile", [path, "", k]) => format!("{path}: {k}"),
         ("keyfile", [path, sec, k]) => format!("{path} [{sec}] {k}"),
         ("gsettings", [schema, k]) => format!("{schema} {k}"),
+        ("task", [t]) => {
+            let id = t.strip_suffix(".sh").unwrap_or(t);
+            let lang = if crate::i18n::is_arabic() { andalus_core::l10n::Lang::Ar } else { andalus_core::l10n::Lang::En };
+            andalus_core::tweaks::task_info(id).map_or(t.to_string(), |i| andalus_core::l10n::field(lang, "task", id, "name", &i.name).to_string())
+        }
         _ => key.to_string(),
     }
 }
@@ -58,6 +63,7 @@ pub(crate) fn undo_to(kind: &str, before: Option<&str>) -> String {
     match (kind, before) {
         ("file" | "user_file", Some(_)) => tr("hist.u_restore").to_string(),
         ("file" | "user_file", None) => tr("hist.u_remove").to_string(),
+        ("task", _) => tr("hist.u_task").to_string(),
         (_, Some(v)) => widgets::ltr(&short(v)),
         (_, None) => tr("hist.u_unset").to_string(),
     }

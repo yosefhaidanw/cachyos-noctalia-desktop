@@ -26,6 +26,7 @@ use std::process::{Command, Stdio};
 
 /// A text in both languages.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct L {
     pub en: String,
     #[serde(default)]
@@ -124,7 +125,7 @@ pub fn valid_id(s: &str) -> bool {
 
 impl Manifest {
     pub fn parse(text: &str) -> Result<Manifest, String> {
-        let m: Manifest = toml::from_str(text).map_err(|e| format!("troubleshoot manifest: {e}"))?;
+        let m: Manifest = crate::data::parse_toml(text, "troubleshoot/manifest.toml")?;
         m.check()?;
         Ok(m)
     }

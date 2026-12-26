@@ -3,6 +3,8 @@
 # GSettings font (family or size, the other part kept); Noctalia and Ghostty follow through
 # `keyfile` lines when their config exists.
 
+schema = 1
+
 [[section]]
 id = "fonts"
 name = "Fonts"
