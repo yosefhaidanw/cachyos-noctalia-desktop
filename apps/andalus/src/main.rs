@@ -361,7 +361,7 @@ fn undo_cmd(args: &[String]) -> Result<(), String> {
             apply::runs().into_iter().find(|r| !undos.contains(r) && !undone.contains(r)).ok_or("nothing to undo")?
         }
     };
-    undo_run(&run, yes)
+    undo_run(&run, yes).map(|_| ())
 }
 
 /// The desktop from before Andalus: every run in effect that set it up, the newest first.
@@ -387,7 +387,14 @@ fn desktop_undo(args: &[String]) -> Result<(), String> {
     println!("{} the Andalus desktop up here.\n", plural(runs.len(), "run set", "runs set"));
     let packages = apply::packages_of(&runs);
     for r in &runs {
-        undo_run(r, yes)?;
+        let u = apply::plan_undo(r);
+        if u.job.ops.is_empty() && u.user.is_empty() {
+            // it repeated an older run, and all it did goes back with that one: out of its way
+            apply::record_undo(r, "", 0);
+        } else if !undo_run(r, yes)? {
+            println!("stopped here: the runs before this one are still in effect");
+            return Ok(());
+        }
     }
     if args.iter().any(|a| a == "--with-packages") && !packages.is_empty() {
         println!("\nThe packages these runs installed: {}", packages.join(" "));
@@ -418,14 +425,15 @@ fn undo_steps(run: &str, steps: &[andalus_core::journal::Entry]) -> usize {
     failures
 }
 
-fn undo_run(run: &str, yes: bool) -> Result<(), String> {
+/// true: it was undone
+fn undo_run(run: &str, yes: bool) -> Result<bool, String> {
     let u = apply::plan_undo(run);
     if u.job.ops.is_empty() && u.user.is_empty() {
         println!("run {run}: nothing that can be undone");
         for n in &u.not_undone {
             println!("  · {n}");
         }
-        return Ok(());
+        return Ok(false);
     }
     println!("Undo run {run}:");
     for o in &u.job.ops {
@@ -440,7 +448,7 @@ fn undo_run(run: &str, yes: bool) -> Result<(), String> {
     }
     if !confirm("\nUndo these changes?", yes)? {
         println!("nothing changed");
-        return Ok(());
+        return Ok(false);
     }
     let mut failures = 0;
     if !u.job.ops.is_empty() {
@@ -454,7 +462,7 @@ fn undo_run(run: &str, yes: bool) -> Result<(), String> {
     }
     failures += undo_steps(run, &u.user);
     apply::record_undo(run, &u.job.run, failures);
-    if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
+    if failures == 0 { Ok(true) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
 
 fn export() -> Result<(), String> {

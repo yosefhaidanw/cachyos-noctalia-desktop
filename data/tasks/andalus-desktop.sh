@@ -35,7 +35,13 @@ if [ "$UNDO" = 1 ]; then
   fi
   links=("$CFG"/systemd/user/*.wants/andalus-desktop.service)
   records "${ITEMS[@]}"
-  if [ "$RECORDED" = legacy ]; then rm -f "${links[@]}"; tell undo_no_record andalus-desktop; fi
+  if [ "$RECORDED" = legacy ]; then
+    rm -f "${links[@]}"
+    # KDE's own lock screen again (ours is known by its content; its files do nothing without this)
+    lock=.config/systemd/user/plasma-kwin_wayland.service.d/andalus-lock.conf
+    ! cmp -s "$S/$lock" "$CFG/${lock#.config/}" || rm -f "$CFG/${lock#.config/}"
+    tell undo_no_record andalus-desktop
+  fi
   ! user_bus || systemctl --user daemon-reload
   # it ran before Andalus Center set it up
   for l in "$CFG"/systemd/user/*.wants/andalus-desktop.service; do ! user_bus || systemctl --user start andalus-desktop.service >/dev/null 2>&1 || true; break; done

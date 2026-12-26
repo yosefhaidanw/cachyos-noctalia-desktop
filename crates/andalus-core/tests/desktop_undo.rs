@@ -177,6 +177,15 @@ fn the_desktop_goes_back() {
     assert_eq!(text(".config/noctalia/config.toml"), ours);
     std::fs::remove_dir_all(at(".config/noctalia")).unwrap();
 
+    // … and Noctalia of one's own, without Andalus: a new desktop, and the own config comes back
+    put(&at(".config/noctalia/config.toml"), "[bar]\norder = [\"mine\"]\n");
+    run("r12", &["noctalia.sh"]);
+    assert_eq!(andalus_core::shell::live("visibility").as_deref(), Some("always"));
+    undo("r12");
+    assert_eq!(text(".config/noctalia/config.toml"), "[bar]\norder = [\"mine\"]\n");
+    assert!(!at(".config/andalus-desktop").exists());
+    std::fs::remove_dir_all(at(".config/noctalia")).unwrap();
+
     // 8. set up by an older Andalus, without records: the panel from the copy it kept
     run("r11", &["desktop-menu.sh"]);
     std::fs::remove_dir_all(at(".local/state/andalus/undo")).unwrap();

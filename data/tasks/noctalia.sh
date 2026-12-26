@@ -44,7 +44,8 @@ if [ "$UNDO" = 1 ]; then
   undone
 fi
 NEW=0
-if [ ! -e "$conf" ] && [ ! -e "$studio_set" ]; then NEW=1; fi
+# (a config that never heard of Andalus is somebody's own Noctalia: the Andalus desktop is new there too)
+if [ ! -e "$studio_set" ] && ! grep -qi andalus "$conf" 2>/dev/null; then NEW=1; fi
 records "${ITEMS[@]}"
 
 [ "$CHECK" = 1 ] || echo "Noctalia:"
@@ -132,6 +133,7 @@ if ! conf_matches; then
   else
     if [ $NEW = 1 ] && [ "$DRY" = 0 ]; then
       # the same as `andalus-desktop bar tune visibility=always`, which Studio keeps from here on
+      backup "$conf"
       mkdir -p "$(dirname "$conf")" "$(dirname "$studio_set")"
       render "$conf_src" | sed '/^\[bar\.main\]/,/^\[/{s/^auto_hide = true/auto_hide = false/;s/^smart_auto_hide = true/smart_auto_hide = false/;s/^reserve_space = false/reserve_space = true/}' > "$conf.andalus-new"
       printf '{\n  "taskbar": {\n    "visibility": "always"\n  }\n}\n' > "$studio_set"
