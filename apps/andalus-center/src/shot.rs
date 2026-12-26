@@ -12,8 +12,8 @@
 //! small for a finger ("keys: …").
 //! `ANDALUS_CENTER_SHOT_CHECK=still` chooses things on the page (in every tab, at the top and scrolled
 //! down), takes them back, discards them, and says what moved or changed its size ("moved: …"): nothing may.
-//! `=sun` saves the sun's way from day to night (or back) as `<path>-00.png` … and scrolling as
-//! `<path>-s00.png` …; `=suntime` changes them for real and says what that takes.
+//! `=sun` films what `ANDALUS_CENTER_FILM` says (see `suncheck`); `=suntime` and `=sunpages` say what
+//! the change of day and night takes, here and on every page.
 use crate::studio::Studio;
 use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
@@ -23,7 +23,7 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
     walk(st);
     let start = Instant::now();
     let idle_since = std::cell::Cell::new(None::<Instant>);
-    let scrolled = std::cell::Cell::new(false);
+    let scrolled = std::cell::Cell::new(None::<Instant>);
     let tries = std::cell::Cell::new(0u32);
     let at = std::env::var("ANDALUS_CENTER_SHOT_AT").ok().and_then(|v| v.parse::<u64>().ok()).map(Duration::from_millis);
     let st = st.clone();
@@ -60,16 +60,20 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             None => (settled && start.elapsed() > Duration::from_millis(1500)) || start.elapsed() > Duration::from_secs(120),
         };
         let scroll = std::env::var("ANDALUS_CENTER_SHOT_SCROLL").ok().and_then(|v| v.parse::<f64>().ok());
-        if due && scroll.is_some() && !scrolled.get() {
-            scrolled.set(true);
+        if due && scroll.is_some() && scrolled.get().is_none() {
+            scrolled.set(Some(now));
             scroll_all(st.win.upcast_ref(), scroll.unwrap_or(0.0));
+            return glib::ControlFlow::Continue;
+        }
+        // (the light on the floor follows softly: the picture is of where it comes to rest)
+        if scrolled.get().is_some_and(|t| now.duration_since(t) < Duration::from_millis(1200)) {
             return glib::ControlFlow::Continue;
         }
         if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
             let (st, path) = (st.clone(), path.clone());
             glib::spawn_future_local(async move {
                 match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
-                    Ok("sun") => crate::suncheck::pictures(&st, &path).await,
+                    Ok("sun") => crate::suncheck::film(&st, &path).await,
                     Ok("sunpages") => crate::suncheck::pages(&st).await,
                     Ok("suntime") => crate::suncheck::times(&st).await,
                     Ok("film") => film(&st, &path).await,

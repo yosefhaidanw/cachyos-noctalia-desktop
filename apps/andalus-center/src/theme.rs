@@ -137,6 +137,18 @@ pub fn now() -> &'static Colors {
     colors(adw::StyleManager::default().is_dark())
 }
 
+/// Every colour by day with the same one by night; true: that of letters and signs (some have the
+/// same value as a surface by day, and another one by night).
+pub fn pairs() -> Vec<(bool, gdk::RGBA, gdk::RGBA)> {
+    let surfaces = |k: &Colors| {
+        [k.floor, k.floor2, k.wall, k.rail, k.room0, k.room1, k.dim, k.dim2, k.rim, k.ledge0, k.ledge1, k.ledge_sh, k.water0, k.water1, k.water2, k.act, k.need, k.need_soft, k.error, k.ok, k.hot, k.warm, k.card, k.pop, k.well]
+    };
+    let letters = |k: &Colors| [k.ink, k.ink2, k.ink3, k.line, k.line2, k.on_water, k.act, k.act_ink, k.need, k.need_ink, k.error, k.ok, k.hot, k.warm];
+    let one = |ink: bool| move |(d, n): (&'static str, &'static str)| (ink, rgba(d), rgba(n));
+    let rooms = in_room(false).into_iter().zip(in_room(true));
+    surfaces(&DAY).into_iter().zip(surfaces(&NIGHT)).map(one(false)).chain(letters(&DAY).into_iter().zip(letters(&NIGHT)).chain(rooms).map(one(true))).collect()
+}
+
 pub fn rgba(c: &str) -> gdk::RGBA {
     gdk::RGBA::parse(c).unwrap_or(gdk::RGBA::BLACK)
 }

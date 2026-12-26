@@ -1,20 +1,27 @@
-//! The sun between day and night. When the colours change, the look as it was is one picture that
-//! lies over the new one; the sun goes over the window (up for the day, down for the night) and
-//! takes that picture away with it, while a shaft of its light turns. Only textures that are moved,
-//! faded and masked: nothing is laid out or painted again for it, nothing runs when it is over, and
-//! where the desktop asks for no animations, or no graphics card draws, there is none.
+//! The light over the window, and the time that passes: the way from day to night and back as one
+//! filmed sunset, and the sun that stands a little lower for a moment when another page is opened.
+//! [`Sky`] holds the whole window. At rest it only shows it. While the light moves it draws what the
+//! window shows at that moment of the light (`relight`), and the floor paints its beam where it is
+//! then (`court`). The window itself has its new look from the first frame on, is laid out once, and
+//! can be used all the time. Nothing runs when it is over, and where the desktop asks for no
+//! animations, no graphics card draws, or it was not smooth, the look simply changes.
 use crate::court::Ground;
+use crate::relight::{Moment, Relight};
+use crate::sunset::{self, Light};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::{gdk, glib, graphene, gsk};
+use gtk::{glib, gsk};
 use std::cell::{Cell, RefCell};
 
-/// How long the sun takes (µs).
-const LONG: f64 = 850_000.0;
-/// The old picture's pixels at most (4 bytes each: 14 MB); in a larger window it is a little softer.
-const MOST: f64 = 3_700_000.0;
-/// The light leans into the page like the floor's beam.
-const LEAN: f64 = 0.46;
+/// The whole way from the day to the night (s).
+const LONG: f64 = 1.6;
+/// How soon the light is on its place when it glides (1/s; it is there after about 6 / this).
+const GLIDE: f64 = 8.0;
+/// A frame that took longer than this moves the light no farther (s): it does not jump over what held
+/// the window up.
+const FRAME: f64 = 0.034;
+/// Frames that are looked at to see whether it is smooth here, and the longest they may take (s).
+const LOOK: (u32, f64) = (9, 0.034);
 
 thread_local! {
     /// it was not smooth here: not again in this run
@@ -31,64 +38,59 @@ pub fn moves(w: &impl IsA<gtk::Widget>) -> bool {
     card && !SLOW.get() && gtk::Settings::default().is_some_and(|s| s.is_gtk_enable_animations()) && w.native().and_then(|n| n.renderer()).is_some_and(|r| r.type_().name() != "GskCairoRenderer")
 }
 
-fn smooth(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
+/// Something that glides to 0, and can be pushed on the way.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Glide {
+    pub at: f64,
+    pub speed: f64,
 }
 
-fn mix(a: f64, b: f64, t: f64) -> f64 {
-    a + (b - a) * t
-}
-
-fn picture(w: usize, h: usize, at: impl Fn(f64, f64) -> [f64; 4]) -> gdk::Texture {
-    let mut px = Vec::with_capacity(w * h * 4);
-    for j in 0..h {
-        for i in 0..w {
-            let [r, g, b, a] = at((i as f64 + 0.5) / w as f64, (j as f64 + 0.5) / h as f64);
-            px.extend([r * a, g * a, b * a, a].map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8));
-        }
+impl Glide {
+    /// (critically damped: never past its place by itself, the same at every frame rate)
+    fn pass(&mut self, dt: f64) {
+        let (e, c) = ((-GLIDE * dt).exp(), self.speed + GLIDE * self.at);
+        self.at = (self.at + c * dt) * e;
+        self.speed = (self.speed - GLIDE * c * dt) * e;
     }
-    gdk::MemoryTexture::new(w as i32, h as i32, gdk::MemoryFormat::R8g8b8a8Premultiplied, &glib::Bytes::from_owned(px), w * 4).upcast()
+
+    fn rests(&self, small: f64) -> bool {
+        self.at.abs() < small && self.speed.abs() < small * GLIDE
+    }
 }
 
-/// The sun: a small bright disc in a wide glow.
-fn sun() -> gdk::Texture {
-    picture(128, 128, |x, y| {
-        let r = ((x - 0.5).hypot(y - 0.5) * 2.0).min(1.0);
-        let disc = 1.0 - smooth((r - 0.15) / 0.035);
-        let glow = (1.0 - r).powi(3) * 0.62;
-        let a = disc + (1.0 - disc) * glow;
-        [1.0, mix(0.76, 0.93, disc), mix(0.42, 0.74, disc), a]
-    })
+/// From one hour to another, going on as fast as it went.
+#[derive(Debug, Clone, Copy)]
+struct Course {
+    from: f64,
+    speed: f64,
+    to: f64,
+    long: f64,
+    past: f64,
 }
 
-/// Its shaft: from the middle of the upper edge, wider and weaker downwards.
-fn shaft() -> gdk::Texture {
-    picture(96, 96, |x, y| {
-        let half = 0.05 + 0.36 * y;
-        let side = 1.0 - smooth(((x - 0.5).abs() - half * 0.55) / (half * 0.45));
-        [1.0, 0.84, 0.56, side * (1.0 - y).powf(1.3) * smooth(y / 0.1)]
-    })
-}
+impl Course {
+    fn new(from: f64, speed: f64, to: f64) -> Course {
+        let far = (to - from).abs();
+        // (it is on its way at once: who pressed sees it)
+        let speed = if speed == 0.0 { 0.45 * (to - from).signum() / LONG } else { speed };
+        // turned back: what it still goes on takes its time as well
+        Course { from, speed, to, long: LONG * (far.sqrt() * 0.75 + 0.25 * far).max(0.2), past: 0.0 }
+    }
 
-/// What stays of the old picture: a soft leaning edge, all on one side of it, nothing on the other.
-struct Edge {
-    strip: f64,
-    aside: f64,
-    mask: gdk::Texture,
-}
+    fn at(&self) -> f64 {
+        let t = (self.past / self.long).clamp(0.0, 1.0);
+        let (t2, t3) = (t * t, t * t * t);
+        self.from * (2.0 * t3 - 3.0 * t2 + 1.0) + self.speed * self.long * (t3 - 2.0 * t2 + t) + self.to * (3.0 * t2 - 2.0 * t3)
+    }
 
-fn edge(w: f64, h: f64, dark: bool, rtl: bool) -> Edge {
-    let soft = 0.42 * w;
-    let strip = LEAN * h + soft;
-    let aside = w + strip;
-    let long = 2.0 * aside + strip;
-    let mask = picture(512, 48, |x, y| {
-        let s = if rtl { 1.0 - x } else { x } * long - aside;
-        let v = smooth((s - LEAN * h * y) / soft);
-        [1.0, 1.0, 1.0, if dark { v } else { 1.0 - v }]
-    });
-    Edge { strip, aside, mask }
+    fn speed_now(&self) -> f64 {
+        let t = (self.past / self.long).clamp(0.0, 1.0);
+        (self.from * (6.0 * t * t - 6.0 * t) + self.to * (6.0 * t - 6.0 * t * t)) / self.long + self.speed * (3.0 * t * t - 4.0 * t + 1.0)
+    }
+
+    fn over(&self) -> bool {
+        self.past >= self.long
+    }
 }
 
 mod imp {
@@ -96,12 +98,19 @@ mod imp {
 
     #[derive(Default)]
     pub struct Sky {
-        pub(super) old: RefCell<Option<(gdk::Texture, Edge)>>,
-        pub(super) lights: RefCell<Option<(gdk::Texture, gdk::Texture)>>,
-        pub dark: Cell<bool>,
-        /// how much of the way is done
-        pub part: Cell<f64>,
-        pub tick: RefCell<Option<gtk::TickCallbackId>>,
+        pub(super) relight: RefCell<Option<Relight>>,
+        pub(super) course: Cell<Option<Course>>,
+        pub(super) dip: Cell<Glide>,
+        pub(super) reach: Cell<Glide>,
+        pub(super) court: Cell<Glide>,
+        /// the content as it was drawn last (in its own colours)
+        pub(super) drawn: RefCell<Option<gsk::RenderNode>>,
+        /// what has to be drawn otherwise than it is
+        pub(super) on: Cell<bool>,
+        pub(super) tick: RefCell<Option<gtk::TickCallbackId>>,
+        pub(super) last: Cell<i64>,
+        /// since the colours changed: how many frames, and how long those took that count
+        pub(super) frames: Cell<(u32, f64)>,
         pub ground: glib::WeakRef<Ground>,
     }
 
@@ -112,62 +121,46 @@ mod imp {
         type ParentType = gtk::Widget;
         fn class_init(klass: &mut Self::Class) {
             klass.set_css_name("sky");
-            klass.set_accessible_role(gtk::AccessibleRole::Presentation);
+            klass.set_layout_manager_type::<gtk::BinLayout>();
         }
     }
 
-    impl ObjectImpl for Sky {}
+    impl ObjectImpl for Sky {
+        fn dispose(&self) {
+            if let Some(t) = self.tick.take() {
+                t.remove();
+            }
+            // (a window that is built anew has its light at rest)
+            if self.on.replace(false) {
+                sunset::set(Light::default());
+            }
+            while let Some(c) = self.obj().first_child() {
+                c.unparent();
+            }
+        }
+    }
 
     impl WidgetImpl for Sky {
+        /// (a hidden window has no renderer to go on with)
+        fn unmap(&self) {
+            self.obj().end();
+            self.drawn.take();
+            self.parent_unmap();
+        }
+
         fn snapshot(&self, sn: &gtk::Snapshot) {
             let o = self.obj();
-            self.draw(sn, f64::from(o.width()), f64::from(o.height()), true);
-        }
-    }
-
-    impl Sky {
-        /// How far the sun is from the side where reading starts (0..1).
-        pub fn way(&self) -> f64 {
-            let e = smooth(self.part.get());
-            if self.dark.get() { e } else { 1.0 - e }
-        }
-
-        pub(super) fn draw(&self, sn: &gtk::Snapshot, w: f64, h: f64, lights: bool) {
-            let old = self.old.borrow();
-            let Some((old, edge)) = old.as_ref() else { return };
-            let rtl = self.obj().direction() == gtk::TextDirection::Rtl;
-            let at = self.way();
-            let all = graphene::Rect::new(0.0, 0.0, w as f32, h as f32);
-            sn.push_clip(&all);
-            let from = mix(-edge.strip, w, at) - edge.aside;
-            let long = 2.0 * edge.aside + edge.strip;
-            let x = if rtl { w - from - long } else { from };
-            sn.push_mask(gsk::MaskMode::Alpha);
-            sn.append_scaled_texture(&edge.mask, gsk::ScalingFilter::Linear, &graphene::Rect::new(x as f32, 0.0, long as f32, h as f32));
-            sn.pop();
-            sn.append_scaled_texture(old, gsk::ScalingFilter::Linear, &all);
-            sn.pop();
-            // it comes and goes with the movement: nothing is left to vanish at the end
-            let shine = (self.part.get() * std::f64::consts::PI).sin().max(0.0).powf(0.8);
-            if let Some((sun, shaft)) = self.lights.borrow().as_ref().filter(|_| lights && shine > 0.004) {
-                let s = mix(0.07, 0.93, at) * w;
-                let (sx, sy) = (if rtl { w - s } else { s }, h * (0.09 + 0.62 * at.powf(2.2)));
-                let turn = mix(-34.0, 78.0, at) * if rtl { -1.0 } else { 1.0 };
-                let (long, big) = ((h * 1.25) as f32, (h * 0.62) as f32);
-                sn.save();
-                sn.translate(&graphene::Point::new(sx as f32, sy as f32));
-                sn.push_opacity(shine * 0.5);
-                sn.save();
-                sn.rotate(turn as f32);
-                sn.append_scaled_texture(shaft, gsk::ScalingFilter::Linear, &graphene::Rect::new(-long / 2.0, 0.0, long, long));
-                sn.restore();
-                sn.pop();
-                sn.push_opacity(shine);
-                sn.append_scaled_texture(sun, gsk::ScalingFilter::Linear, &graphene::Rect::new(-big / 2.0, -big / 2.0, big, big));
-                sn.pop();
-                sn.restore();
-            }
-            sn.pop();
+            let Some(c) = o.first_child() else { return };
+            let now = gtk::Snapshot::new();
+            o.snapshot_child(&c, &now);
+            let Some(live) = now.to_node() else { return };
+            self.drawn.replace(Some(live.clone()));
+            let mut relight = self.relight.borrow_mut();
+            let Some(r) = relight.as_mut().filter(|_| self.on.get()) else { return sn.append_node(live) };
+            let l = sunset::now();
+            let p = l.night.unwrap_or_else(|| f64::from(u8::from(adw::StyleManager::default().is_dark())));
+            let cast = sunset::cast(l, o.direction() == gtk::TextDirection::Rtl);
+            sn.append_node(r.draw(&live, Moment { p, cast }));
         }
     }
 }
@@ -177,116 +170,152 @@ glib::wrapper! {
 }
 
 impl Sky {
-    pub fn new(ground: &Ground) -> Sky {
+    /// The window's content under its light; `ground`: the floor in it.
+    pub fn new(ground: &Ground, content: &impl IsA<gtk::Widget>) -> Sky {
         let o: Sky = glib::Object::new();
-        o.set_can_target(false);
-        o.set_can_focus(false);
-        o.set_visible(false);
+        content.as_ref().set_parent(&o);
         o.imp().ground.set(Some(ground));
+        ground.set_sky(&o);
         o
     }
 
-    /// Everything as it was drawn last, in one texture: what lies beside the sky, and what the sky
-    /// itself still had of the look before (without its lights).
-    fn before(&self) -> Option<gdk::Texture> {
-        let root = self.parent()?;
-        let (w, h) = (f64::from(root.width()), f64::from(root.height()));
-        if w < 1.0 || h < 1.0 || !root.is_mapped() {
-            return None;
-        }
-        let native = root.native()?;
-        let scale = native.surface()?.scale().min((MOST / (w * h)).sqrt());
-        let sn = gtk::Snapshot::new();
-        sn.scale(scale as f32, scale as f32);
-        let mut c = root.first_child();
-        while let Some(x) = c {
-            c = x.next_sibling();
-            if x == *self.upcast_ref::<gtk::Widget>() || !x.is_mapped() {
-                continue;
-            }
-            let b = x.compute_bounds(&root)?;
-            sn.save();
-            sn.translate(&graphene::Point::new(b.x(), b.y()));
-            gtk::WidgetPaintable::new(Some(&x)).snapshot(&sn, f64::from(b.width()), f64::from(b.height()));
-            sn.restore();
-        }
-        if self.is_mapped() {
-            self.imp().draw(&sn, w, h, false);
-        }
-        let node = sn.to_node()?;
-        Some(native.renderer()?.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, (w * scale).ceil() as f32, (h * scale).ceil() as f32))))
+    fn relight(&self, old: Option<gsk::RenderNode>, dark: bool) {
+        let native = self.native();
+        let scale = native.as_ref().and_then(|n| n.surface()).map_or(1.0, |s| s.scale());
+        self.imp().relight.replace(Some(Relight::new(old, dark, native.and_then(|n| n.renderer()), scale as f32)));
     }
 
-    /// The colours change now: to be called while the window still has the ones before.
+    /// Day and night change now (true: to the night): to be called while the window still has the
+    /// colours before.
     pub fn turn(&self, dark: bool) {
-        if !self.parent().is_some_and(|p| moves(&p)) {
+        let i = self.imp();
+        if !moves(self) {
             self.end();
+            return;
+        }
+        let to = f64::from(u8::from(dark));
+        // on its way already: from where it is, as fast as it goes
+        let (from, speed) = i.course.get().map_or((1.0 - to, 0.0), |c| (c.at(), c.speed_now()));
+        // (what was drawn last, not drawn anew: that cannot be done while something is being laid out)
+        let Some(old) = i.drawn.borrow().clone().filter(|_| self.is_mapped()) else { return self.end() };
+        self.relight(Some(old), dark);
+        i.course.set(Some(Course::new(from, speed, to)));
+        i.frames.set((0, 0.0));
+        self.show_light();
+        self.begin();
+    }
+
+    /// The page's light falls elsewhere now: it glides there from where it is. `reach` and `court`:
+    /// how far the place it falls on is from the new one.
+    pub fn glide(&self, reach: f64, court: f64) {
+        if (reach, court) == (0.0, 0.0) || !moves(self) || !self.is_mapped() {
             return;
         }
         let i = self.imp();
-        // on its way already: from where it is, back (the same place on the way the other way round)
-        let done = if i.tick.borrow().is_some() { if i.dark.get() == dark { return } else { 1.0 - i.part.get() } } else { 0.0 };
-        if !self.lay(dark, done) {
-            self.end();
+        for (g, by) in [(&i.reach, reach), (&i.court, court)] {
+            let v = g.get();
+            g.set(Glide { at: v.at + by, ..v });
+        }
+        self.show_light();
+        self.begin();
+    }
+
+    /// Another page: the sun stands a little lower for a moment (a little higher, where the light
+    /// goes to a narrower place), and every shadow bends with it and comes back.
+    pub fn nod(&self) {
+        if !moves(self) || !self.is_mapped() {
             return;
         }
-        let ticks = Cell::new(0u32);
-        let (start, last) = (Cell::new(0i64), Cell::new(0i64));
-        let id = self.add_tick_callback(move |o, clock| {
+        let i = self.imp();
+        let narrower = i.court.get().at > 0.02 * f64::from(self.width());
+        // (pushed with a speed of GLIDE · e it gets as far as 1; pushed again and again, not farther)
+        let full = GLIDE * std::f64::consts::E;
+        let d = i.dip.get();
+        let speed = (d.speed + full * if narrower { -0.20 } else { 0.32 }).clamp(-0.35 * full, 0.5 * full);
+        i.dip.set(Glide { speed, ..d });
+        // (what was on the page before the colours changed is not on this one)
+        let there = i.relight.borrow_mut().as_mut().map(Relight::forget).is_some();
+        if !there {
+            self.relight(None, adw::StyleManager::default().is_dark());
+        }
+        self.show_light();
+        self.begin();
+    }
+
+    fn begin(&self) {
+        let i = self.imp();
+        i.on.set(true);
+        self.draw_again();
+        if i.tick.borrow().is_some() {
+            return;
+        }
+        i.last.set(0);
+        i.tick.replace(Some(self.add_tick_callback(|o, clock| {
+            let i = o.imp();
             let now = clock.frame_time();
-            let n = ticks.replace(ticks.get() + 1);
-            // (the first picture has the new colours to work out: the clock starts after it)
-            if n < 2 {
-                start.set(now);
-                last.set(now);
-                return glib::ControlFlow::Continue;
-            }
-            // not smooth on this PC: over at once, and not again
-            if n == 8 && now - start.get() > 7 * 34_000 {
-                SLOW.set(true);
-                o.imp().tick.take();
-                o.end();
-                return glib::ControlFlow::Break;
-            }
-            last.set(now);
-            let part = done + (now - start.get()) as f64 / LONG;
-            if part >= 1.0 {
+            let last = i.last.replace(now);
+            if last > 0 && o.pass((now - last) as f64 / 1e6) {
                 // (not `remove`: this one ends itself)
-                o.imp().tick.take();
+                i.tick.take();
                 o.end();
                 return glib::ControlFlow::Break;
             }
-            o.at(part, done);
             glib::ControlFlow::Continue
-        });
-        if let Some(was) = i.tick.replace(Some(id)) {
-            was.remove();
-        }
+        })));
     }
 
-    /// Lay the old look over the new one; false: there is none.
-    pub fn lay(&self, dark: bool, done: f64) -> bool {
+    /// Let the time pass; true: everything is on its place.
+    pub fn pass(&self, dt: f64) -> bool {
         let i = self.imp();
-        let Some(root) = self.parent() else { return false };
-        let Some(t) = self.before() else { return false };
-        let rtl = self.direction() == gtk::TextDirection::Rtl;
-        i.old.replace(Some((t, edge(f64::from(root.width()), f64::from(root.height()), dark, rtl))));
-        if i.lights.borrow().is_none() {
-            i.lights.replace(Some((sun(), shaft())));
+        self.watch(dt);
+        let dt = if SLOW.get() { dt } else { dt.clamp(0.0, FRAME) };
+        if let Some(mut c) = i.course.get() {
+            c.past += dt;
+            i.course.set(Some(c));
         }
-        i.dark.set(dark);
-        self.set_visible(true);
-        self.at(done, done);
-        true
+        for g in [&i.dip, &i.reach, &i.court] {
+            let mut v = g.get();
+            v.pass(dt);
+            g.set(v);
+        }
+        self.show_light();
+        self.draw_again();
+        i.course.get().is_none_or(|c| c.over()) && i.dip.get().rests(0.002) && i.reach.get().rests(0.0004) && i.court.get().rests(0.3)
     }
 
-    /// The sun so far on its way (it began at `from`); the new floor's light comes to its place.
-    pub fn at(&self, part: f64, from: f64) {
-        self.imp().part.set(part);
-        if let Some(g) = self.imp().ground.upgrade().filter(|_| from == 0.0) {
-            g.set_sway(1.0 - smooth(part));
+    /// Not smooth on this PC: what is left goes quickly, and it does not come again. (The first frames
+    /// have the new colours to work out: they do not count.)
+    fn watch(&self, dt: f64) {
+        let i = self.imp();
+        let (Some(c), (n, time)) = (i.course.get(), i.frames.get()) else { return };
+        if n >= 3 + LOOK.0 || SLOW.get() {
+            return;
         }
+        let time = if n >= 3 { time + dt } else { 0.0 };
+        i.frames.set((n + 1, time));
+        let seen = (n + 1).saturating_sub(3);
+        // (one long frame may be anything's fault; three very long ones are not)
+        let each = time / f64::from(seen.max(1));
+        if seen == LOOK.0 && each > LOOK.1 || seen >= 3 && each > 2.0 * LOOK.1 {
+            SLOW.set(true);
+            // the same way in a few frames more
+            i.course.set(Some(Course { from: c.at(), speed: 0.0, to: c.to, long: (c.long - c.past).clamp(0.05, 0.15), past: 0.0 }));
+            for g in [&i.dip, &i.reach, &i.court] {
+                g.set(Glide::default());
+            }
+        }
+    }
+
+    fn show_light(&self) {
+        let i = self.imp();
+        sunset::set(Light { night: i.course.get().map(|c| c.at().clamp(0.0, 1.0)), dip: i.dip.get().at, reach: i.reach.get().at, court: i.court.get().at });
+    }
+
+    fn draw_again(&self) {
         self.queue_draw();
+        if let Some(g) = self.imp().ground.upgrade() {
+            g.queue_draw();
+        }
     }
 
     pub fn end(&self) {
@@ -294,15 +323,24 @@ impl Sky {
         if let Some(t) = i.tick.take() {
             t.remove();
         }
-        self.set_visible(false);
-        if i.old.take().is_some() {
-            // (its pictures are free now: the memory goes back when all is quiet)
+        i.course.set(None);
+        for g in [&i.dip, &i.reach, &i.court] {
+            g.set(Glide::default());
+        }
+        sunset::set(Light::default());
+        if !i.on.replace(false) {
+            return;
+        }
+        if i.relight.take().is_some_and(|r| r.changes()) {
+            // (the old look is free now: the memory goes back when all is quiet)
             glib::timeout_add_local_once(std::time::Duration::from_millis(700), crate::mem::trim);
         }
-        i.lights.take();
-        if let Some(g) = i.ground.upgrade() {
-            g.set_sway(0.0);
-        }
+        self.draw_again();
+    }
+
+    /// Whether the light moves.
+    pub fn is_on(&self) -> bool {
+        self.imp().on.get()
     }
 }
 
@@ -311,27 +349,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_old_look_is_whole_at_first_and_gone_at_last() {
-        // the edge of `edge` and the way of `draw`, at the window's corners
-        for (w, h) in [(860.0, 600.0), (3440.0, 1440.0), (1440.0, 2560.0)] {
-            let soft = 0.42 * w;
-            let strip = LEAN * h + soft;
-            for (dark, y, s) in [true, false].into_iter().flat_map(|d| [0.0, h].into_iter().flat_map(move |y| [0.0, w].map(|s| (d, y, s)))) {
-                let left = |at: f64| {
-                    let v = smooth((s - mix(-strip, w, at) - LEAN * y) / soft);
-                    if dark { v } else { 1.0 - v }
-                };
-                let (first, last) = if dark { (0.0, 1.0) } else { (1.0, 0.0) };
-                assert!(left(first) > 0.999, "{w}x{h} {dark} {y} {s}");
-                assert!(left(last) < 0.001, "{w}x{h} {dark} {y} {s}");
+    fn the_way_is_smooth_and_can_be_turned_back() {
+        let mut c = Course::new(0.0, 0.0, 1.0);
+        let dt = 1.0 / 60.0;
+        let mut was = c.at();
+        let mut turned = false;
+        let mut frames = 0;
+        while !c.over() {
+            c.past += dt;
+            let v = c.at();
+            assert!((v - was).abs() < 0.03, "{was} → {v}");
+            was = v;
+            frames += 1;
+            if !turned && v > 0.4 {
+                turned = true;
+                let (at, speed) = (c.at(), c.speed_now());
+                c = Course::new(at, speed, 0.0);
+                assert!((c.at() - at).abs() < 1e-9 && (c.speed_now() - speed).abs() < 1e-9);
             }
+            assert!((-0.02..=1.02).contains(&v));
         }
+        assert!(turned && frames < 200 && c.at().abs() < 1e-9);
     }
 
     #[test]
-    fn turning_back_goes_on_from_the_same_place() {
-        for p in [0.1, 0.35, 0.5, 0.8] {
-            assert!((smooth(p) - (1.0 - smooth(1.0 - p))).abs() < 1e-9);
+    fn a_glide_ends_on_its_place_at_any_frame_rate() {
+        let run = |hz: f64| {
+            let mut g = Glide { at: 300.0, speed: 0.0 };
+            for _ in 0..(0.25 * hz) as usize {
+                g.pass(1.0 / hz);
+            }
+            g.at
+        };
+        assert!((run(60.0) - run(144.0)).abs() < 0.5);
+        let mut g = Glide { at: 300.0, speed: 0.0 };
+        for _ in 0..90 {
+            g.pass(1.0 / 60.0);
+            assert!(g.at >= 0.0);
         }
+        assert!(g.rests(0.3));
     }
 }
