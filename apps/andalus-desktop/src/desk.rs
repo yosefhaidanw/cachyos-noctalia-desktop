@@ -5,7 +5,7 @@
 //! else goes through to the desktop. It is drawn anew every 2 s at most, only when there is
 //! something new, and nothing is read while no layout needs it or KWin sends it no frames (KWin 6.8
 //! goes on sending them to a surface that windows cover, so that alone does not make it rest).
-use crate::widgets::{Frame, Hit, Item, Scene};
+use crate::widgets::{Act, Frame, Hit, Item, Scene};
 use crate::{app, feed, layouts, page};
 use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib, prelude::*};
@@ -105,7 +105,19 @@ impl Desk {
             let Some(d) = w.upgrade() else { return };
             let hit = d.imp().hits.borrow().iter().find(|h| x >= h.rect[0] && x < h.rect[0] + h.rect[2] && y >= h.rect[1] && y < h.rect[1] + h.rect[3]).cloned();
             if let Some(h) = hit {
-                d.imp().scene.borrow_mut().sorts.insert(h.item, (h.sort, glib::monotonic_time()));
+                match h.act {
+                    Act::Sort(s) => {
+                        d.imp().scene.borrow_mut().sorts.insert(h.item, (s, glib::monotonic_time()));
+                    }
+                    Act::Tick(task) => {
+                        let page = d.imp().scene.borrow().page.clone();
+                        if let Some(i) = d.imp().items.borrow().iter().find(|i| i.id == h.item) {
+                            crate::todo::toggle(&page, &i.id, i.get("text"), &task);
+                        }
+                        // (the same page may be on another screen too)
+                        desks().iter().filter(|o| **o != d).for_each(|o| o.ask_draw());
+                    }
+                }
                 d.ask_draw();
             }
         });
@@ -122,6 +134,10 @@ impl Desk {
         self.queue_draw();
     }
 
+    /// KWin sent no frame for what was asked. It does send them to surfaces that windows cover
+    /// (6.8.4: `SurfaceItemWayland::handleFramePainted` looks at no covering), so this is rarely
+    /// true. A KWin script does not help: a solid and a see-through full-screen window
+    /// have the same properties there, and widgets seen through one would stand still.
     fn covered(&self) -> bool {
         let i = self.imp();
         i.asked.get() > i.painted.get() && glib::monotonic_time() - i.asked.get() > 1_500_000
@@ -233,9 +249,10 @@ pub fn hold(on: bool) {
     }
 }
 
-fn show(app: &gtk::Application, on: &str, items: Vec<Item>) {
+fn show(app: &gtk::Application, on: &str, page: String, items: Vec<Item>) {
     if let Some(d) = WINS.with(|w| w.borrow().get(on).map(|(_, d)| d.clone())) {
-        if *d.imp().items.borrow() != items {
+        let other = std::mem::replace(&mut d.imp().scene.borrow_mut().page, page.clone()) != page;
+        if *d.imp().items.borrow() != items || other {
             d.imp().items.replace(items);
             d.ask_draw();
         }
@@ -244,6 +261,7 @@ fn show(app: &gtk::Application, on: &str, items: Vec<Item>) {
     let Some(mon) = crate::screens::monitor(on) else { return };
     crate::visual::css_once();
     let desk = Desk::new(items);
+    desk.imp().scene.borrow_mut().page = page;
     let win = gtk::Window::new();
     win.set_application(Some(app));
     win.add_css_class("andalus-visual");
@@ -280,17 +298,18 @@ pub fn ours(l: &layouts::Layout, connector: &str) -> Vec<Item> {
     page::items(Some(&toml::Value::Array(page::on_screen(l, connector)))).into_iter().filter(|i| i.ours() && !i.live()).collect()
 }
 
-/// Show on each screen its layout's widgets of ours, and nothing on the others.
-pub fn sync(app: &gtk::Application, want: Vec<(String, Vec<Item>)>) {
+/// Show on each screen (its connector) its layout's (its id) widgets of ours, and nothing on the
+/// others.
+pub fn sync(app: &gtk::Application, want: Vec<(String, String, Vec<Item>)>) {
     let there: Vec<String> = WINS.with(|w| w.borrow().keys().cloned().collect());
-    for c in there.into_iter().filter(|c| !want.iter().any(|(w, i)| w == c && !i.is_empty())) {
+    for c in there.into_iter().filter(|c| !want.iter().any(|(w, _, i)| w == c && !i.is_empty())) {
         if let Some((w, _)) = WINS.with(|w| w.borrow_mut().remove(&c)) {
             w.destroy();
         }
     }
-    let any = want.iter().any(|w| !w.1.is_empty());
-    for (on, items) in want.into_iter().filter(|w| !w.1.is_empty()) {
-        show(app, &on, items);
+    let any = want.iter().any(|w| !w.2.is_empty());
+    for (on, page, items) in want.into_iter().filter(|w| !w.2.is_empty()) {
+        show(app, &on, page, items);
     }
     if any {
         feed::start();
@@ -310,10 +329,11 @@ pub fn render(what: &str, w: i32, h: i32, out: PathBuf, wall: Option<PathBuf>) -
     let items = if what == "all" { sheet() } else { layouts::load()?.find(what).map(|l| ours(l, "")).ok_or(format!("no layout '{what}'"))? };
     let app = gtk::Application::builder().application_id("org.andalus.Desktop.RenderWidgets").flags(gio::ApplicationFlags::NON_UNIQUE).build();
     let result = std::rc::Rc::new(RefCell::new(Err("not rendered".to_string())));
-    let r2 = result.clone();
+    let (r2, what) = (result.clone(), what.to_string());
     app.connect_activate(move |app| {
         crate::visual::css_once();
         let desk = Desk::new(items.clone());
+        desk.imp().scene.borrow_mut().page = what.clone();
         desk.imp().data.replace(feed::demo());
         desk.imp().wall.replace(wall.as_ref().and_then(|p| crate::stage::blurred(p)).map(|b| (String::new(), texture(b))));
         let win = gtk::Window::new();
@@ -347,7 +367,7 @@ fn sheet() -> Vec<Item> {
     let mut out: Vec<Item> = vec![];
     let (mut x, mut y, mut row) = (40.0, 40.0, 0.0f64);
     for d in crate::widgets::DEFS {
-        let k = if d.id == "top" { 0.82 } else { 0.72 };
+        let k = if d.id == "top" { 0.72 } else { 0.60 };
         let (w, h) = (d.size.0 * k, d.size.1 * k);
         if x + w > 2520.0 {
             (x, y, row) = (40.0, y + row + 30.0, 0.0);

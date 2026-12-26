@@ -133,7 +133,8 @@ impl Painter<'_> {
         let arabic = is_arabic(t);
         let align = if self.flip && align != 1 { 2 - align } else { align };
         let spacing = if arabic { 0.0 } else { spacing };
-        let key = format!("{font}|{size}|{spacing}|{width:.0}|{align}|{tnum}|{t}");
+        // (in pixels: two sizes of a widget may both be at the smallest letters)
+        let key = format!("{font}|{size}|{:.1}|{}|{align}|{tnum}|{t}", spacing * self.s, (width * self.s) as i32);
         if !self.cache.contains_key(&key) {
             if self.cache.len() > 200 {
                 self.cache.clear();

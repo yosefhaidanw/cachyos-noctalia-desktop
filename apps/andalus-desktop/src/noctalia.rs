@@ -120,10 +120,15 @@ pub fn validate(file: &Path) -> bool {
 }
 
 pub fn enabled_plugins() -> BTreeSet<String> {
-    let Some((_, out)) = run(Command::new("noctalia").args(["msg", "plugins", "list"]), 5, true) else { return BTreeSet::new() };
+    plugins(true).into_iter().collect()
+}
+
+/// The plugins that are on this computer, or only those that are enabled.
+pub fn plugins(enabled: bool) -> Vec<String> {
+    let Some((_, out)) = run(Command::new("noctalia").args(["msg", "plugins", "list"]), 5, true) else { return vec![] };
     out.lines()
-        .filter(|l| l.trim_end().ends_with(" enabled"))
-        .filter_map(|l| l.split_whitespace().next().map(String::from))
+        .filter(|l| !enabled || l.trim_end().ends_with(" enabled"))
+        .filter_map(|l| l.split_whitespace().next().filter(|w| w.contains('/')).map(String::from))
         .collect()
 }
 

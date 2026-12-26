@@ -6,7 +6,7 @@
 //! Nothing here reads the computer: all that is shown comes from feed.rs.
 use crate::card::{self, Painter, Theme};
 use crate::feed::{Data, Need};
-use crate::{i18n, procs, sysstat, visual};
+use crate::{battery, cities, i18n, procs, sysstat, todo, visual};
 use gtk::{gdk, gio, glib, graphene, gsk, pango, prelude::*};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -56,6 +56,8 @@ pub enum Input {
     /// YYYY-MM-DD
     Date,
     Picture,
+    /// one of cities.rs (the default), and whether it can be left out
+    City(&'static str, bool),
 }
 
 pub struct Opt {
@@ -155,8 +157,20 @@ pub const DEFS: &[Def] = &[
         id: "graph", en: "Graph", ar: "رسم بياني", group: Group::System, size: (510.0, 200.0), min: (240.0, 110.0), needs: &[Need::Stats, Need::Gpu, Need::Net],
         opts: &[pick("stat", "Measures", "يقيس", &[("cpu_gpu", "Processor and graphics", "المعالج والرسوميات"), ("cpu", "Processor", "المعالج"), ("gpu", "Graphics card", "كرت الشاشة"), ("ram", "Memory", "الذاكرة"), ("net", "Network", "الشبكة")]), GLASS],
     },
+    Def {
+        id: "world", en: "World clock", ar: "الساعة حول العالم", group: Group::Time, size: (420.0, 270.0), min: (210.0, 135.0), needs: &[],
+        opts: &[
+            Opt { key: "c1", en: "First city", ar: "المدينة الأولى", input: Input::City("makkah", false) },
+            Opt { key: "c2", en: "Second city", ar: "المدينة الثانية", input: Input::City("london", false) },
+            Opt { key: "c3", en: "Third city", ar: "المدينة الثالثة", input: Input::City("new-york", true) },
+            pick("hours", "Hours", "الساعات", &[("24", "24 hours", "24 ساعة"), ("12", "12 hours", "12 ساعة")]),
+            ACCENT, LANG, GLASS,
+        ],
+    },
     Def { id: "system", en: "System card", ar: "بطاقة النظام", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Stats, Need::Gpu], opts: &[LANG, GLASS] },
     Def { id: "storage", en: "Drives and network", ar: "الأقراص والشبكة", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Disks, Need::Net], opts: &[LANG, GLASS] },
+    // (the last of its group: its tile is hidden where there is no battery)
+    Def { id: "battery", en: "Battery", ar: "البطارية", group: Group::System, size: (320.0, 150.0), min: (160.0, 75.0), needs: &[Need::Battery], opts: &[ACCENT, LANG, GLASS] },
     Def {
         id: "music", en: "Now playing", ar: "الأغنية الحالية", group: Group::Sound, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Music],
         opts: &[pick("what", "Shows", "يعرض", &[("music", "Music only", "الموسيقى فقط"), ("all", "Videos too", "والفيديو أيضًا")]), LANG, GLASS],
@@ -178,6 +192,16 @@ pub const DEFS: &[Def] = &[
         ],
     },
     Def {
+        id: "todo", en: "To do", ar: "قائمة المهام", group: Group::Personal, size: (420.0, 400.0), min: (180.0, 130.0), needs: &[],
+        opts: &[
+            Opt { key: "title", en: "Title", ar: "العنوان", input: Input::Text("To do", "المهام", false) },
+            Opt { key: "text", en: "Tasks, one on each line", ar: "المهام، واحدة في كل سطر", input: Input::Text("Click a task to tick it\nWrite your own here", "اضغط على مهمة لتعليمها\nاكتب مهامك هنا", true) },
+            pick("done", "Ticked ones", "المنجزة", &[("stay", "Stay in place", "تبقى مكانها"), ("last", "Go to the end", "تنتقل إلى الآخر")]),
+            pick("size", "Text size", "حجم النص", &[("m", "Normal", "عادي"), ("s", "Small", "صغير"), ("l", "Large", "كبير")]),
+            ACCENT, LANG, GLASS,
+        ],
+    },
+    Def {
         id: "picture", en: "Picture", ar: "صورة", group: Group::Personal, size: (420.0, 300.0), min: (80.0, 80.0), needs: &[],
         opts: &[Opt { key: "file", en: "Picture", ar: "الصورة", input: Input::Picture }, pick("shape", "Shape", "الشكل", &[("round", "Rounded", "زوايا ناعمة"), ("circle", "Round", "دائري"), ("paper", "Printed photo", "صورة مطبوعة")])],
     },
@@ -195,7 +219,7 @@ impl Def {
 
     /// It uses the room it gets; the others keep their shape.
     pub fn free(&self) -> bool {
-        ["top", "graph", "note", "picture", "clock", "date", "wave"].contains(&self.id)
+        ["top", "graph", "note", "picture", "clock", "date", "wave", "todo"].contains(&self.id)
     }
 
     /// A new one of its designed size, centred at a place.
@@ -219,6 +243,7 @@ impl Item {
                     en
                 }
             }
+            Some(Input::City(id, _)) => id,
             _ => "",
         }
     }
@@ -266,7 +291,16 @@ impl Item {
 pub struct Hit {
     pub rect: [f64; 4],
     pub item: String,
-    pub sort: procs::Sort,
+    pub act: Act,
+}
+
+/// What a click there does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    /// another order of "Top apps"
+    Sort(procs::Sort),
+    /// a task of "To do" is done, or open again
+    Tick(String),
 }
 
 type Pictures = Rc<RefCell<HashMap<String, Option<gdk::Texture>>>>;
@@ -280,6 +314,8 @@ pub struct Scene {
     icons: HashMap<String, Option<gdk::Paintable>>,
     pictures: Pictures,
     pub theme: Option<Theme>,
+    /// the page (its id) the widgets are on: whose ticks "To do" shows
+    pub page: String,
     /// "Top apps": the rows as they are shown, per widget, and the look they are from
     rows: HashMap<String, (u64, procs::Sort, Vec<String>)>,
     /// an order picked on the desktop, until it goes back to the widget's own
@@ -397,6 +433,11 @@ pub struct Frame<'a> {
 }
 
 impl Scene {
+    /// A new one for the same page, with the pictures that are read already.
+    pub fn again(&self) -> Scene {
+        Scene { page: self.page.clone(), pictures: self.pictures.clone(), ..Default::default() }
+    }
+
     /// Draw a widget into its box (pixels). Returns the places that can be clicked.
     pub fn draw(&mut self, snap: &gtk::Snapshot, f: &Frame, i: &Item, r: [f64; 4]) -> Vec<Hit> {
         let Some(d) = def(&i.kind) else { return vec![] };
@@ -411,7 +452,7 @@ impl Scene {
         if !["analog", "picture", "wave", "glass", "day"].contains(&d.id) {
             backing(snap, f, i.get("card"), &th, if d.id == "clock" || d.id == "date" || d.id == "note" { r } else { inner }, (24.0 * s).min(inner[3] * 0.35));
         }
-        let Scene { texts, fits, icons, pictures, rows, sorts, .. } = self;
+        let Scene { texts, fits, icons, pictures, rows, sorts, page, .. } = self;
         let mut p = Painter { w: f.widget, snap, cache: texts, s, ar: i.arabic(), flip: false };
         match d.id {
             "clock" => {
@@ -434,6 +475,9 @@ impl Scene {
             "gauge" => gauge(&mut p, i, &th, c, f.data, inner),
             "graph" => graph(&mut p, i, &th, f.data, r),
             "note" => note(&mut p, i, &th, c, r, u),
+            "todo" => hits = to_do(&mut p, page, i, &th, c, r),
+            "world" => world(&mut p, i, &th, c, f.now, inner),
+            "battery" => battery_card(&mut p, i, &th, c, f.data, inner),
             // (their look on the arranging screen; on the desktop visual.rs draws them)
             "wave" => wave(&mut p, i, &th, r),
             "glass" => glass(&mut p, fits, f, &th, inner),
@@ -948,6 +992,210 @@ fn note(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], [x, y, w, h]: [f64; 
     put(0.0, rgba(c, 0.97));
 }
 
+fn to_do(p: &mut Painter, page: &str, i: &Item, th: &Theme, c: [f64; 3], [x, y, w, h]: [f64; 4]) -> Vec<Hit> {
+    p.s *= match i.get("size") {
+        "s" => 0.84,
+        "l" => 1.35,
+        _ => 1.0,
+    };
+    p.s = p.s.min(w / 200.0);
+    let (s, ar) = (p.s, i.arabic());
+    let fg = light_if_bare(i, th);
+    let (sans, semi) = ("Inter Display, Noto Sans Arabic Medium", "Inter Display, Noto Sans Arabic SemiBold");
+    let pad = 22.0 * s;
+    let iw = w - 2.0 * pad;
+    let at = |from: f64, width: f64| if ar { x + w - pad - from - width } else { x + pad + from };
+    let (start, end) = if ar { (2u8, 0u8) } else { (0, 2) };
+    let mut all: Vec<(String, String, bool)> = todo::tasks(i.get("text")).into_iter().map(|(k, l)| (todo::is_ticked(page, &i.id, &k), k, l)).map(|(d, k, l)| (k, l, d)).collect();
+    let done = all.iter().filter(|t| t.2).count();
+    if i.get("done") == "last" {
+        all.sort_by_key(|t| t.2);
+    }
+    let mut cy = y + 20.0 * s;
+    let title = i.get("title").trim();
+    if !title.is_empty() {
+        p.text(title, semi, 20.0, 0.0, at(0.0, iw - 60.0 * s), cy, iw / s - 60.0, start, rgba(fg, 0.98), false);
+        if !all.is_empty() {
+            p.text(&format!("{done}/{}", all.len()), sans, 14.0, 0.0, at(iw - 56.0 * s, 56.0 * s), cy + 5.0 * s, 56.0, end, rgba(fg, 0.62), true);
+        }
+        cy += 40.0 * s;
+    }
+    if all.is_empty() {
+        p.text(p.tr("Nothing to do", "لا مهام"), sans, 16.0, 0.0, at(0.0, iw), cy, iw / s, start, rgba(fg, 0.62), false);
+        return vec![];
+    }
+    let mut hits = vec![];
+    let q = 20.0 * s;
+    let tw = iw - q - 12.0 * s;
+    let bottom = y + h - 12.0 * s;
+    for (n, (key, words, ticked)) in all.iter().enumerate() {
+        let l = p.w.create_pango_layout(Some(words));
+        let mut fd = pango::FontDescription::from_string(sans);
+        fd.set_absolute_size((17.0 * s).max(7.0) * pango::SCALE as f64);
+        l.set_font_description(Some(&fd));
+        l.set_width((tw.max(1.0) as i32) * pango::SCALE);
+        // (two lines at most)
+        l.set_height(-2);
+        l.set_wrap(pango::WrapMode::WordChar);
+        l.set_ellipsize(pango::EllipsizeMode::End);
+        // beside its box, whichever way it is read
+        let rtl = pango::find_base_dir(words) == pango::Direction::Rtl;
+        l.set_alignment(if rtl == ar { pango::Alignment::Left } else { pango::Alignment::Right });
+        if *ticked {
+            let a = pango::AttrList::new();
+            a.insert(pango::AttrInt::new_strikethrough(true));
+            l.set_attributes(Some(&a));
+        }
+        let th_ = l.pixel_extents().1.height() as f64;
+        let row = th_.max(q) + 12.0 * s;
+        let more = all.len() - n;
+        // (room for "+ n more" under it, unless it is the last)
+        if cy + row + if more > 1 { 24.0 * s } else { 0.0 } > bottom {
+            let text = if ar { format!("+{more} أخرى") } else { format!("+{more} more") };
+            p.text(&text, sans, 14.0, 0.0, at(0.0, iw), cy + 4.0 * s, iw / s, start, rgba(fg, 0.62), false);
+            break;
+        }
+        let first = th_ / l.line_count().max(1) as f64;
+        let (bx, by) = (at(0.0, q), cy + 6.0 * s + ((first - q) / 2.0).max(0.0));
+        let b = p.rrect(bx, by, q, q, 6.0 * s);
+        if *ticked {
+            p.fill(&b, rgba(c, 0.95));
+            let k = gsk::PathBuilder::new();
+            k.move_to((bx + q * 0.26) as f32, (by + q * 0.53) as f32);
+            k.line_to((bx + q * 0.44) as f32, (by + q * 0.70) as f32);
+            k.line_to((bx + q * 0.75) as f32, (by + q * 0.32) as f32);
+            let stroke = gsk::Stroke::new((2.4 * s) as f32);
+            stroke.set_line_cap(gsk::LineCap::Round);
+            stroke.set_line_join(gsk::LineJoin::Round);
+            p.snap.append_stroke(&k.to_path(), &stroke, &if c.iter().sum::<f64>() > 1.5 { rgba([0.07; 3], 1.0) } else { rgba([1.0; 3], 1.0) });
+        } else {
+            p.snap.append_border(&b, &[(1.8 * s).max(1.0) as f32; 4], &[rgba(fg, 0.5); 4]);
+        }
+        p.snap.save();
+        p.snap.translate(&point(at(q + 12.0 * s, tw), cy + 6.0 * s));
+        p.snap.append_layout(&l, &rgba(fg, if *ticked { 0.5 } else { 0.96 }));
+        p.snap.restore();
+        hits.push(Hit { rect: [x, cy, w, row], item: i.id.clone(), act: Act::Tick(key.clone()) });
+        cy += row;
+    }
+    hits
+}
+
+/// "+3 h", "-5:30 h", "same time".
+pub fn apart_text(minutes: i64, arabic: bool) -> String {
+    if minutes == 0 {
+        return if arabic { "التوقيت نفسه" } else { "same time" }.into();
+    }
+    let (h, m) = (minutes.abs() / 60, minutes.abs() % 60);
+    let n = format!("{}{h}{}", if minutes < 0 { "−" } else { "+" }, if m == 0 { String::new() } else { format!(":{m:02}") });
+    // (the sign stays before the number in a line read from the right)
+    if arabic { format!("\u{200e}{n} س") } else { format!("{n} h") }
+}
+
+fn world(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], now: &glib::DateTime, [x, y, w, h]: [f64; 4]) {
+    let (s, ar) = (p.s, i.arabic());
+    let fg = light_if_bare(i, th);
+    let of: Vec<&cities::City> = ["c1", "c2", "c3"].iter().filter_map(|k| cities::find(i.get(k))).collect();
+    let pad = 26.0 * s;
+    let iw = w - 2.0 * pad;
+    let at = |from: f64, width: f64| if ar { x + w - pad - from - width } else { x + pad + from };
+    let (start, end) = if ar { (2u8, 0u8) } else { (0, 2) };
+    let row = (h - 24.0 * s) / of.len().max(1) as f64;
+    for (n, city) in of.iter().enumerate() {
+        let my = y + 12.0 * s + row * (n as f64 + 0.5);
+        if n > 0 {
+            p.fill(&p.rrect(x + pad, my - row / 2.0, iw, 1.0, 0.0), rgba(fg, 0.12));
+        }
+        let there = cities::time_in(city, now);
+        p.text(if ar { city.3 } else { city.2 }, "Inter Display, Noto Sans Arabic SemiBold", 19.0, 0.0, at(0.0, iw * 0.56), my - 24.0 * s, iw * 0.56 / s, start, rgba(fg, 0.97), false);
+        let (time, half, below) = match &there {
+            Some(t) => {
+                let (days, minutes) = cities::apart(now, t);
+                let day = match days {
+                    1 => p.tr("Tomorrow", "غدًا"),
+                    -1 => p.tr("Yesterday", "أمس"),
+                    _ => p.tr("Today", "اليوم"),
+                };
+                let (time, half) = if i.get("hours") == "12" {
+                    (format!("{}:{:02}", (t.hour() + 11) % 12 + 1, t.minute()), if t.hour() < 12 { p.tr("AM", "ص") } else { p.tr("PM", "م") })
+                } else {
+                    (format!("{:02}:{:02}", t.hour(), t.minute()), "")
+                };
+                (time, half, format!("{day}{} {}", p.tr(",", "،"), apart_text(minutes, ar)))
+            }
+            None => ("–".into(), "", String::new()),
+        };
+        p.text(&below, "Inter Display, Noto Sans Arabic Medium", 13.5, 0.0, at(0.0, iw * 0.56), my + 3.0 * s, iw * 0.56 / s, start, rgba(fg, 0.62), true);
+        let aside = if half.is_empty() { 0.0 } else { 32.0 * s };
+        p.text(&time, "Inter Display SemiBold", 36.0, 0.0, at(iw * 0.52, iw * 0.48 - aside), my - 23.0 * s, (iw * 0.48 - aside) / s, end, rgba(c, 0.98), true);
+        p.text(half, "Inter Display, Noto Sans Arabic SemiBold", 14.0, 0.0, at(iw - aside, aside), my - 3.0 * s, aside / s, end, rgba(fg, 0.7), false);
+    }
+}
+
+/// "3 h 10 min", in steps of five minutes: it is a guess, and should not jump about.
+fn hours_text(seconds: u64, arabic: bool) -> String {
+    let m = ((seconds + 150) / 300 * 5).max(5);
+    let (h, m) = (m / 60, m % 60);
+    let (a, b) = if arabic { ("س", "د") } else { ("h", "min") };
+    match (h, m) {
+        (0, m) => format!("{m} {b}"),
+        (h, 0) => format!("{h} {a}"),
+        (h, m) => format!("{h} {a} {m} {b}"),
+    }
+}
+
+fn battery_card(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], d: &Data, [x, y, w, h]: [f64; 4]) {
+    use battery::State;
+    let (s, ar) = (p.s, i.arabic());
+    let fg = light_if_bare(i, th);
+    let (sans, semi) = ("Inter Display, Noto Sans Arabic Medium", "Inter Display, Noto Sans Arabic SemiBold");
+    let pad = 26.0 * s;
+    let iw = w - 2.0 * pad;
+    let at = |from: f64, width: f64| if ar { x + w - pad - from - width } else { x + pad + from };
+    let start = if ar { 2u8 } else { 0 };
+    // the battery: its body, its pole at the end it is read to, how full
+    let (gw, gh, gy) = (84.0 * s, 42.0 * s, y + 30.0 * s);
+    let gx = at(0.0, gw);
+    p.snap.append_border(&p.rrect(gx, gy, gw, gh, 11.0 * s), &[(2.6 * s) as f32; 4], &[rgba(fg, 0.55); 4]);
+    p.fill(&p.rrect(if ar { gx - 7.0 * s } else { gx + gw + 2.5 * s }, gy + gh / 2.0 - 7.0 * s, 4.5 * s, 14.0 * s, 2.0 * s), rgba(fg, 0.55));
+    let Some(b) = d.battery else {
+        let t = if d.n > 0 { p.tr("No battery", "لا توجد بطارية") } else { "" };
+        p.text(t, sans, 16.0, 0.0, at(0.0, iw), y + h - 50.0 * s, iw / s, start, rgba(fg, 0.7), false);
+        return;
+    };
+    let on_mains = b.state != State::Discharging;
+    let tone = match b.level {
+        l if l <= 0.15 && !on_mains => [0.98, 0.45, 0.40],
+        l if l <= 0.30 && !on_mains => [0.98, 0.74, 0.40],
+        _ => c,
+    };
+    let room = gw - 11.0 * s;
+    let fw = (room * b.level.clamp(0.0, 1.0)).max(5.0 * s);
+    p.fill(&p.rrect(if ar { gx + gw - 5.5 * s - fw } else { gx + 5.5 * s }, gy + 5.5 * s, fw, gh - 11.0 * s, 6.5 * s), rgba(tone, 0.98));
+    if b.state == State::Charging {
+        // a bolt
+        let k = gsk::PathBuilder::new();
+        for (n, (a, b)) in [(0.12, -0.42), (-0.22, 0.08), (-0.02, 0.08), (-0.12, 0.42), (0.22, -0.08), (0.02, -0.08)].iter().enumerate() {
+            let (a, b) = ((gx + gw / 2.0 + a * gh) as f32, (gy + gh / 2.0 + b * gh * 0.86) as f32);
+            if n == 0 { k.move_to(a, b) } else { k.line_to(a, b) }
+        }
+        k.close();
+        let k = k.to_path();
+        p.snap.append_stroke(&k, &gsk::Stroke::new((3.0 * s) as f32), &rgba([0.07; 3], 0.55));
+        p.snap.append_fill(&k, gsk::FillRule::Winding, &rgba([1.0; 3], 1.0));
+    }
+    p.text(&format!("{:.0}%", b.level * 100.0), semi, 40.0, 0.0, at(gw + 24.0 * s, iw - gw - 24.0 * s), gy - 4.5 * s, (iw - gw) / s - 24.0, start, rgba(fg, 0.98), true);
+    let words = match (b.state, b.left) {
+        (State::Discharging, Some(t)) => if ar { format!("بقي نحو {}", hours_text(t, true)) } else { format!("About {} left", hours_text(t, false)) },
+        (State::Discharging, None) => p.tr("On battery", "على البطارية").into(),
+        (State::Charging, Some(t)) => if ar { format!("تمتلئ خلال {}", hours_text(t, true)) } else { format!("Full in about {}", hours_text(t, false)) },
+        (State::Charging, None) => p.tr("Charging", "قيد الشحن").into(),
+        (State::Full, _) => p.tr("Full", "ممتلئة").into(),
+        (State::Plugged, _) => p.tr("Plugged in, not charging", "موصولة بالكهرباء ولا تُشحن").into(),
+    };
+    p.text(&words, sans, 16.0, 0.0, at(0.0, iw), y + h - 50.0 * s, iw / s, start, rgba(fg, 0.75), true);
+}
+
 /// A picture file, made once off the UI thread, at most 1600 px on its long side.
 fn picture_file(all: &Pictures, file: &str, w: &gtk::Widget) -> Option<gdk::Texture> {
     if let Some(t) = all.borrow().get(file) {
@@ -1155,12 +1403,12 @@ fn top(p: &mut Painter, icons: &mut HashMap<String, Option<gdk::Paintable>>, sho
         p.text(&label, if on { semi } else { sans }, 13.0, 0.0, at(from, width), cy, width / s, align, rgba(fg, if on { 0.98 } else { 0.62 }), false);
     };
     head(p, 0.0, names, t("App", "التطبيق"), sort == procs::Sort::Overall, start);
-    hits.push(Hit { rect: [at(0.0, names), cy - 8.0 * s, names, 32.0 * s], item: i.id.clone(), sort: procs::Sort::Overall });
+    hits.push(Hit { rect: [at(0.0, names), cy - 8.0 * s, names, 32.0 * s], item: i.id.clone(), act: Act::Sort(procs::Sort::Overall) });
     for (k, c) in cols.iter().enumerate() {
         let from = names + cg + (cw + cg) * k as f64;
         head(p, from, cw, c.1, sort == c.0, end);
         // (with the gap before it: no dead strip between two columns)
-        hits.push(Hit { rect: [at(from - cg, cw + cg), cy - 8.0 * s, cw + cg, 32.0 * s], item: i.id.clone(), sort: c.0 });
+        hits.push(Hit { rect: [at(from - cg, cw + cg), cy - 8.0 * s, cw + cg, 32.0 * s], item: i.id.clone(), act: Act::Sort(c.0) });
     }
     cy += 28.0 * s;
     p.fill(&p.rrect(x + pad, cy, iw, 1.0, 0.0), rgba(fg, 0.12));
@@ -1242,6 +1490,11 @@ mod tests {
                     assert!(l.len() > 1 && l.iter().all(|c| !c.1.is_empty() && !c.2.is_empty()), "{} {}", d.id, o.key);
                 }
             }
+            for o in d.opts {
+                if let Input::City(id, _) = o.input {
+                    assert!(cities::find(id).is_some());
+                }
+            }
             let i = d.item("x".into(), 0.0, 0.0);
             assert_eq!(def(&i.kind).unwrap().id, d.id);
             for o in d.opts {
@@ -1276,6 +1529,12 @@ mod tests {
         assert_eq!((g[0], g.len(), g[4][4]), ([0, 0, 1, 2, 3, 4, 5], 5, 31));
         assert_eq!(month_grid(2026, 12, 1)[0], [0, 1, 2, 3, 4, 5, 6]);
         assert_eq!(month_grid(2027, 2, 1).iter().flatten().max(), Some(&28));
+    }
+
+    #[test]
+    fn hours() {
+        assert_eq!([apart_text(0, false), apart_text(330, false), apart_text(-480, false)], ["same time", "+5:30 h", "−8 h"]);
+        assert_eq!([hours_text(30, false), hours_text(11_400, false), hours_text(7190, true)], ["5 min", "3 h 10 min", "2 س"]);
     }
 
     #[test]

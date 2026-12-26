@@ -103,9 +103,9 @@ pub fn load() -> Result<Doc, String> {
     if layouts.is_empty() {
         return Err(format!("no [[layout]] in {}", p.display()));
     }
-    // the person's own page comes first; a preset cannot take its name
-    let mut layouts: Vec<Layout> = layouts.into_iter().filter(|l| l.id != page::ID).collect();
-    layouts.insert(0, page::as_layout(&layouts));
+    // the person's own pages come first; a preset cannot take their names
+    let presets: Vec<Layout> = layouts.into_iter().filter(|l| !page::is_own(&l.id)).collect();
+    let layouts: Vec<Layout> = page::as_layouts(&presets).into_iter().chain(presets).collect();
     // `output = "auto"` (or missing) and `width`/`height` = 0 (or missing): the screens' own
     let output = root.get("output").and_then(|v| v.as_str()).unwrap_or("auto").to_string();
     let width = root.get("width").map(|v| num(Some(v))).filter(|w| *w > 0.0);
@@ -617,6 +617,24 @@ pub fn apply_async(id: String, scope: Scope) {
     });
 }
 
+/// Where the own page `id` is on a screen now: put it there again (it was changed), or `new` in its
+/// place (it goes). Screens that are away get `new` too when they are back.
+pub fn replace_shown(id: &str, new: &str) {
+    let (l, st, cur) = (screens::list(), screens::load(), current());
+    let there: Vec<&Screen> = l.iter().filter(|s| shown_on(&st, s, &cur) == id).collect();
+    if id != new {
+        screens::update(|s| s.layout.all.iter_mut().chain(s.layout.by.values_mut()).filter(|v| *v == id).for_each(|v| *v = new.into()));
+    }
+    if there.is_empty() {
+        return;
+    }
+    if l.len() == 1 || st.layout == Default::default() {
+        apply_async(new.into(), Scope::All);
+    } else {
+        there.into_iter().for_each(|s| apply_async(new.into(), Scope::One(s.id.clone())));
+    }
+}
+
 /// CLI: next | prev | set <id> | list | current, with --screen <name|all>
 pub fn cli(args: &[String]) -> Result<(), String> {
     let mut args = args.to_vec();
@@ -640,12 +658,11 @@ pub fn cli(args: &[String]) -> Result<(), String> {
             println!("{}", if cur.is_empty() { "(none)" } else { &cur });
             return Ok(());
         }
-        // (one's own page counts once there is something on it)
+        // (a page of one's own counts once there is something on it)
         "next" | "prev" => {
             let by = if args.first().is_some_and(|a| a == "prev") { n - 1 } else { 1 };
-            let empty = page::load().is_ok_and(|p| p.is_empty());
             let start = i.unwrap_or(if by == 1 { n - 1 } else { 0 });
-            (1..=n).map(|k| (start + k * by) % n).find(|k| !(empty && ids[*k] == page::ID)).unwrap_or(start)
+            (1..=n).map(|k| (start + k * by) % n).find(|k| !page::is_bare(&doc.layouts[*k])).unwrap_or(start)
         }
         "set" => {
             let want = args.get(1).ok_or("usage: layout set <id>")?;

@@ -3,7 +3,7 @@
 //!
 //! The graphics card's load is a mean: the driver's number is that of the last moment and jumps
 //! (25 … 97 % within a second in a game), so it is read eight times between two looks.
-use crate::{mpris, procs, sound, sysstat, visual};
+use crate::{battery, mpris, procs, sound, sysstat, visual};
 use gtk::{gdk, glib};
 use andalus_core::sensors::free_to_read;
 use std::collections::{BTreeSet, VecDeque};
@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 /// How many looks a graph goes back (2 s each: two minutes).
 pub const HISTORY: usize = 60;
 const EVERY: Duration = Duration::from_secs(2);
+/// A battery changes slowly.
+const BATTERY_EVERY: Duration = Duration::from_secs(10);
 const GPU_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -28,11 +30,13 @@ pub enum Need {
     Sound,
     /// the song that plays
     Music,
+    Battery,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Data {
     pub stats: sysstat::Stats,
+    pub battery: Option<battery::Battery>,
     pub vram: Option<(u64, u64)>,
     pub top: Option<Arc<procs::Top>>,
     pub disks: Vec<sysstat::Disk>,
@@ -168,6 +172,7 @@ pub fn start() {
 }
 
 fn run() {
+    let (mut power, mut power_at) = (battery::Sampler::default(), None::<Instant>);
     let (mut stats, mut net, mut gpu, mut apps) = (sysstat::Sampler::default(), sysstat::NetSampler::default(), Gpu::default(), procs::Procs::default());
     loop {
         let want = {
@@ -183,6 +188,7 @@ fn run() {
             if rested {
                 // what was counted before the rest is not "now": start again
                 (stats, net, apps) = (Default::default(), Default::default(), Default::default());
+                (power, power_at) = (Default::default(), None);
                 gpu.take();
                 stats.sample_with(false);
                 net.sample();
@@ -195,13 +201,19 @@ fn run() {
         let has = |n| want.contains(&n);
         let with_gpu = has(Need::Gpu) || has(Need::Apps);
         // (the first look after a rest comes sooner)
-        let first = lock().data.n == 0;
-        let end = Instant::now() + if first { EVERY / 2 } else { EVERY };
+        let first = lock().data.n == 0 || (has(Need::Battery) && power_at.is_none());
+        // (nothing but the battery is shown: there is no use in looking more often)
+        let slow = want.iter().all(|n| *n == Need::Battery) && !first;
+        let end = Instant::now() + if first { EVERY / 2 } else if slow { BATTERY_EVERY } else { EVERY };
         while Instant::now() < end {
             if with_gpu {
                 gpu.read();
             }
-            std::thread::sleep(GPU_EVERY.min(end.saturating_duration_since(Instant::now())));
+            std::thread::sleep(if with_gpu { GPU_EVERY } else { EVERY }.min(end.saturating_duration_since(Instant::now())));
+            // (something else is asked for meanwhile)
+            if slow && lock().want != want {
+                break;
+            }
         }
         let mut busy = if with_gpu { gpu.take() } else { None };
         let mut st = if has(Need::Stats) || has(Need::Apps) { Some(stats.sample_with(false)) } else { None };
@@ -220,8 +232,16 @@ fn run() {
             let t = visual::art_path(n).and_then(|p| gdk::Texture::from_filename(p).ok())?;
             Some((n.art_url.clone(), t))
         });
+        let look = has(Need::Battery) && power_at.is_none_or(|t| t.elapsed() + EVERY / 2 >= BATTERY_EVERY);
+        let charge = look.then(|| {
+            power_at = Some(Instant::now());
+            power.read()
+        });
         let mut s = lock();
         let d = &mut s.data;
+        if let Some(b) = charge {
+            d.battery = b;
+        }
         if let Some((n, at)) = playing {
             (d.playing, d.playing_at) = (n, at);
             d.art = art.or(d.art.take());
@@ -263,6 +283,7 @@ pub fn demo() -> Data {
     (stats.gpu, stats.gpu_temp) = (Some(0.64), Some(58.0));
     Data {
         stats,
+        battery: Some(battery::Battery { level: 0.76, state: battery::State::Discharging, left: Some(11_400) }),
         vram: Some((6 << 30, 16 << 30)),
         top: Some(Arc::new(procs::Top {
             apps: vec![
