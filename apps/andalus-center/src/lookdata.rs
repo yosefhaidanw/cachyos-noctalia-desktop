@@ -56,6 +56,8 @@ pub struct LookCtx {
     /// the login screen copies the desktop look (look-login-match) but no longer matches it:
     /// "Apply again" is offered
     pub login_outdated: bool,
+    /// what of the look set last is not in effect now, and why
+    pub unmet: Vec<look::Unmet>,
 }
 
 /// A decoded preview image (RGBA or RGB, straight alpha).
@@ -76,6 +78,11 @@ pub fn decode_webp(bytes: &[u8]) -> Option<Asset> {
     let mut pixels = vec![0u8; d.output_buffer_size()?];
     d.read_image(&mut pixels).ok()?;
     Some(Asset { width, height, alpha, pixels })
+}
+
+/// Why a part of the look is not in effect, in words for everyone; the exact setting is in `why`.
+pub fn plain_reason(u: &look::Unmet) -> String {
+    if u.technical { crate::i18n::tr("look.not_taken").into() } else { u.why.render(crate::i18n::lang()) }
 }
 
 impl LookCtx {
@@ -126,19 +133,21 @@ pub fn load(look: Arc<Look>, tweaks: Arc<Vec<Tweak>>, sys: Arc<System>) -> Resul
     }
     let cursors: BTreeMap<String, Vec<Vec<CursorImg>>> = cursor_names.into_iter().filter_map(|n| cursor_images(&n).map(|i| (n, i))).collect();
     // (what is made from the wallpaper is a scheme with a name of its own)
-    let palettes = preview("colors", "scheme").into_iter().filter_map(|n| palette(if n == "wallpaper" { "MaterialYouDark" } else { &n }).map(|p| (n, p))).collect();
+    let palettes = preview("colors", "scheme").into_iter().filter_map(|n| palette(match n.as_str() { "wallpaper" => "MaterialYouDark", "wallpaper-light" => "MaterialYouLight", n => n }).map(|p| (n, p))).collect();
     let runs = group_runs(&look, &tweaks, &currents);
     // images of what this PC cannot show live
     let mut wanted: Vec<String> = vec![];
     wanted.extend(preview("font", "family").into_iter().filter(|f| !fonts.contains(&f.to_lowercase())).map(|f| crate::preview::asset_path("fonts", &f)));
     wanted.extend(preview("icons", "theme").into_iter().filter(|t| !icon_themes.contains(t)).map(|t| crate::preview::asset_path("icons", &t)));
     wanted.extend(preview("cursor", "theme").into_iter().filter(|t| !cursors.contains_key(t)).map(|t| crate::preview::asset_path("cursors", &t)));
+    wanted.extend(crate::preview::PHOTOS.map(String::from));
     let dir = andalus_core::data::dir().join("appearance/previews");
     let assets = wanted.into_iter().filter_map(|rel| std::fs::read(dir.join(&rel)).ok().and_then(|b| decode_webp(&b)).map(|a| (rel, a))).collect();
     let force_live = std::env::var_os("ANDALUS_CENTER_LIVE_PREVIEWS").is_some();
     let login_outdated = currents.values().any(|c| c.option.as_deref() == Some(LOGIN_MATCH))
         && tweaks.iter().find(|t| t.id == LOGIN_MATCH).is_some_and(|t| t.state(&sys) != andalus_core::tweaks::TweakState::Applied);
-    Ok(LookCtx { look, plasma, currents, fonts, icon_themes, cursors, palettes, runs, current_cursor, assets, force_live, login_outdated })
+    let unmet = look.unmet(&look::last_set(), &tweaks, &sys);
+    Ok(LookCtx { look, plasma, currents, fonts, icon_themes, cursors, palettes, runs, current_cursor, assets, force_live, login_outdated, unmet })
 }
 
 fn font_families() -> BTreeSet<String> {
@@ -160,13 +169,21 @@ pub fn icon_dirs() -> Vec<PathBuf> {
     v
 }
 
+/// Klassy's own icon themes, as its package brings them, are Breeze; the Andalus icons are made from
+/// them (data/tasks/klassy-icons.sh). Until that has run the picture of the finished ones is shown.
+fn look_right(theme: &str, index: &str) -> bool {
+    !matches!(theme, "klassy" | "klassy-dark") || index.lines().any(|l| l.starts_with("Inherits=") && l.contains("Win11"))
+}
+
 fn icon_themes() -> BTreeSet<String> {
-    let mut s = BTreeSet::new();
+    let (mut s, mut seen) = (BTreeSet::new(), BTreeSet::new());
     for d in icon_dirs() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {
-            if e.path().join("index.theme").is_file() {
-                s.insert(e.file_name().to_string_lossy().to_string());
+            let Ok(index) = std::fs::read_to_string(e.path().join("index.theme")) else { continue };
+            let name = e.file_name().to_string_lossy().to_string();
+            if seen.insert(name.clone()) && look_right(&name, &index) {
+                s.insert(name);
             }
         }
     }
@@ -281,6 +298,16 @@ pub fn group_keys(look: &Look, choice: &str, tweaks: &[Tweak]) -> BTreeSet<(Stri
                 }
                 Action::Task { script } => {
                     s.insert(("task".into(), script.clone()));
+                }
+                Action::Shell { set, .. } => {
+                    s.insert(("shell".into(), set.clone()));
+                    if set != "mode" {
+                        s.insert(("user_file".into(), andalus_core::shell::CONFIG.into()));
+                        s.insert(("user_file".into(), andalus_core::shell::SETTINGS.into()));
+                    }
+                }
+                Action::DefaultApp { mime, .. } => {
+                    s.insert(("default_app".into(), mime.clone()));
                 }
                 Action::RemoveFile { path } => {
                     s.insert(("user_file".into(), path.clone()));

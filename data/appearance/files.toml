@@ -1,0 +1,74 @@
+# Desktop look: the file manager. The window people open most, so it belongs to the look: a new PC
+# has Dolphin, the reference PC Thunar. The option installs the app, makes it the one that opens
+# folders and leaves the other installed. Thunar takes its light or dark side and its colours from
+# the GTK theme and the taskbar's mode (the "GTK apps" group sets both).
+
+[[section]]
+id = "files"
+name = "File manager"
+description = "The app that opens your folders."
+order = 13
+icon = "folder-symbolic"
+
+[[choice]]
+id = "file-manager"
+section = "files"
+name = "File manager"
+description = "What opens when you open a folder. The others stay installed."
+desktops = ["any"]
+order = 1
+
+[[tweak]]
+id = "look-files-thunar"
+name = "Thunar"
+description = "Light and fast, set up like the Windows 11 File Explorer: address bar, folders at the side, colourful folders. Follows light and dark (the Andalus choice)."
+category = "look"
+choice = "file-manager"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "files", app = "thunar" }
+[[tweak.action]]
+type = "packages"
+install = ["thunar", "thunar-archive-plugin", "thunar-volman", "tumbler", "ffmpegthumbnailer", "gvfs"]
+[[tweak.action]]
+type = "default_app"
+desktop = "thunar.desktop"
+mime = "inode/directory"
+[[tweak.action]]
+type = "task"
+script = "thunar-explorer.sh"
+
+[[tweak]]
+id = "look-files-dolphin"
+name = "Dolphin"
+description = "KDE Plasma's own: split view, a terminal inside, many functions. Follows the colour scheme."
+category = "look"
+choice = "file-manager"
+default = true
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "files", app = "dolphin" }
+[[tweak.action]]
+type = "packages"
+install = ["dolphin", "dolphin-plugins", "kdegraphics-thumbnailers", "ffmpegthumbs"]
+[[tweak.action]]
+type = "default_app"
+desktop = "org.kde.dolphin.desktop"
+mime = "inode/directory"
+
+[[tweak]]
+id = "look-files-nautilus"
+name = "Files (GNOME)"
+description = "GNOME's file manager: very clean, few settings. Follows light and dark at once, without a restart."
+category = "look"
+choice = "file-manager"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "files", app = "nautilus" }
+[[tweak.action]]
+type = "packages"
+install = ["nautilus"]
+[[tweak.action]]
+type = "default_app"
+desktop = "org.gnome.Nautilus.desktop"
+mime = "inode/directory"

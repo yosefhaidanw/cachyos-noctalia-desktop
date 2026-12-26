@@ -52,40 +52,94 @@ fn settings(ctx: &Ctx, plan: &Plan) -> Vec<(String, Vec<String>)> {
     v
 }
 
-/// The look changes, one card per part: "Icons: Papirus" and what it needs.
-/// Returns them with (group, caption, tweak id) for `look_now`.
-type LookCards = Vec<(changes::Card, Option<String>, String, String)>;
-fn look_cards(ctx: &Ctx, plan: &Plan) -> LookCards {
-    let mut v = vec![];
-    for tc in plan.tweaks.iter().filter(|tc| is_look(ctx, &tc.id)) {
-        let Some(t) = ctx.tweak(&tc.id) else { continue };
-        let apps: Vec<String> = t.requires_apps.iter().filter(|a| !ctx.installed.contains_key(a.as_str())).filter_map(|a| ctx.cat.app(a)).map(crate::i18n::app_name).collect();
-        let cap = if apps.is_empty() { String::new() } else { trf("rev.look_pkgs", &[&apps.join(if crate::i18n::is_arabic() { "، " } else { ", " })]) };
-        let card = changes::Card::new(changes::tweak_icon(ctx, &tc.id, 32), &crate::apply_view::tweak_title(t, &ctx.look), &cap, Mark::None);
-        v.push((card, t.choice.clone(), cap, t.id.clone()));
-    }
-    v
+/// So many can have large pictures and more words; more of them stand closer together.
+const FEW: usize = 6;
+
+/// A picture's size (rem) among so many.
+fn size(n: usize) -> (f64, f64) {
+    if n <= FEW { (7.2, 4.5) } else { (4.8, 3.0) }
 }
 
-/// What each look part is now, read off the UI thread, put in front of its caption.
-fn look_now(st: &Rc<Studio>, ctx: &Rc<Ctx>, cards: LookCards) {
+/// A part of the look that changes: how it is, and how it will be.
+struct LookCard {
+    card: changes::Card,
+    was: gtk::Box,
+    will: gtk::Box,
+    group: Option<String>,
+    caption: String,
+    id: String,
+}
+
+/// The look changes, one card per part: "Icons: Papirus" and what it needs.
+fn look_cards(ctx: &Ctx, plan: &Plan) -> Vec<LookCard> {
+    let all: Vec<_> = plan.tweaks.iter().filter(|tc| is_look(ctx, &tc.id)).filter_map(|tc| ctx.tweak(&tc.id)).collect();
+    let (w, h) = size(all.len());
+    let slot = |class: &str| {
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        b.add_css_class(class);
+        // (its place, until the picture is made)
+        b.append(&crate::pic::Pic::tweak("", None, "studio-preferences-desktop-appearance-symbolic").sized(w * 0.8, h * 0.8));
+        b
+    };
+    all.iter()
+        .map(|t| {
+            let apps: Vec<String> = t.requires_apps.iter().filter(|a| !ctx.installed.contains_key(a.as_str())).filter_map(|a| ctx.cat.app(a)).map(crate::i18n::app_name).collect();
+            let caption = if apps.is_empty() { String::new() } else { trf("rev.look_pkgs", &[&apps.join(if crate::i18n::is_arabic() { "، " } else { ", " })]) };
+            let pair = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            pair.add_css_class("chg-pair");
+            let (was, will) = (slot("chg-was"), slot("chg-will"));
+            let to = crate::glyph::Glyph::new("chev", 16);
+            to.add_css_class("chg-to");
+            to.set_valign(gtk::Align::Center);
+            pair.append(&was);
+            pair.append(&to);
+            pair.append(&will);
+            let card = changes::Card::pictured(&pair, &crate::apply_view::tweak_title(t, &ctx.look), &caption, Mark::None, if all.len() <= FEW { 2 } else { 1 });
+            LookCard { card, was, will, group: t.choice.clone(), caption, id: t.id.clone() }
+        })
+        .collect()
+}
+
+/// What each look part is now, read off the UI thread: its picture before the new one, and its
+/// name in front of the caption.
+fn look_now(st: &Rc<Studio>, ctx: &Rc<Ctx>, cards: Vec<LookCard>) {
     let (look, tw, sys) = (ctx.look.clone(), ctx.tweaks.clone(), ctx.sys.clone());
-    let cards: Vec<_> = cards.into_iter().filter_map(|(c, g, cap, id)| g.map(|g| (c, g, cap, id))).collect();
-    let groups: Vec<String> = cards.iter().map(|r| r.1.clone()).collect();
     let ctx = ctx.clone();
     st.spawn(async move {
-        let now = engine::bg(move || groups.iter().map(|g| (g.clone(), look.current(g, &tw, &sys))).collect::<Vec<_>>()).await;
-        for ((card, _, cap, id), (g, c)) in cards.iter().zip(now) {
-            let and = |s: String| if cap.is_empty() { s } else { format!("{s} · {cap}") };
+        let Ok(lc) = engine::bg(move || crate::lookdata::load(look, tw, sys)).await else { return };
+        let (w, h) = size(cards.len());
+        let put = |slot: &gtk::Box, id: &str| {
+            let Some(t) = ctx.tweak(id) else { return };
+            while let Some(c) = slot.first_child() {
+                slot.remove(&c);
+            }
+            slot.append(&crate::mock::option(&lc, t, &ctx.tweaks).sized(w * 0.8, h * 0.8));
+        };
+        for c in &cards {
+            put(&c.will, &c.id);
+            let Some(now) = c.group.as_ref().and_then(|g| lc.currents.get(g)) else { continue };
+            let and = |s: String| if c.caption.is_empty() { s } else { format!("{s} · {}", c.caption) };
             // already this option, with a few of its settings still different
-            if c.option.as_ref() == Some(id) {
-                card.set_caption(&and(tr("rev.look_partly").to_string()));
+            if now.option.as_ref() == Some(&c.id) {
+                put(&c.was, &c.id);
+                c.card.set_caption(&and(tr("rev.look_partly").to_string()));
                 continue;
             }
-            let name = c.option.as_deref().and_then(|o| ctx.tweak(o)).map(|t| t.name_in(crate::i18n::lang()).to_string()).or(c.value.filter(|v| !v.is_empty()).map(|v| widgets::ltr(&v)));
-            let name = name.or_else(|| ctx.look.default_option(&g, &ctx.tweaks).map(|t| t.name_in(crate::i18n::lang()).to_string()));
+            let own = now.option.as_deref().and_then(|o| ctx.tweak(o));
+            let value = now.value.clone().filter(|v| !v.is_empty());
+            let usual = c.group.as_deref().and_then(|g| ctx.look.default_option(g, &ctx.tweaks));
+            if let Some(t) = own.or(usual.filter(|_| value.is_none())) {
+                put(&c.was, &t.id);
+            } else if let (Some(v), Some(p)) = (&value, ctx.tweak(&c.id).and_then(|t| t.preview.as_ref()).filter(|p| p.kind == "font")) {
+                // a font Andalus does not offer still has a picture: itself
+                while let Some(x) = c.was.first_child() {
+                    c.was.remove(&x);
+                }
+                c.was.append(&crate::mock::font(&lc, v, p.values.get("sample").map_or("", String::as_str)).sized(w * 0.8, h * 0.8));
+            }
+            let name = own.map(|t| t.name_in(crate::i18n::lang()).to_string()).or(value.map(|v| widgets::ltr(&v))).or(usual.map(|t| t.name_in(crate::i18n::lang()).to_string()));
             if let Some(n) = name {
-                card.set_caption(&and(trf("rev.look_now", &[&n])));
+                c.card.set_caption(&and(trf("rev.look_now", &[&n])));
             }
         }
     });
@@ -249,7 +303,7 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
     if !gone.is_empty() {
         let g = changes::grid();
         for r in &gone {
-            g.put(&changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 32), &r.name, &r.why, Mark::Remove).child);
+            g.put(&changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 40), &r.name, &r.why, Mark::Remove).child);
         }
         c.append(&changes::section(tr("a6.r_remove"), gone.len(), tr("rev.remove_d"), &g));
     }
@@ -262,7 +316,7 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
                 Some(t) => trf("rev.app_needed", &[&tx(t)]),
                 None => changes::app_caption(ctx, &a.id, &a.via),
             };
-            let card = changes::Card::new(changes::app_icon(ctx, Some(&a.id), &name, 32), &name, &cap, Mark::None);
+            let card = changes::Card::new(changes::app_icon(ctx, Some(&a.id), &name, 40), &name, &cap, Mark::None);
             card.child.set_tooltip_text(changes::app_tooltip(ctx, &a.id).as_deref());
             g.put(&card.child);
         }
@@ -275,15 +329,17 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
             let role = super::shop::role_name(ctx, &d.role);
             let kept: Vec<String> = d.kept.iter().map(tx).collect();
             let cap = if kept.is_empty() { role.to_string() } else { format!("{role} · {}", trf("rev.default_kept", &[&kept.join(sep)])) };
-            g.put(&changes::Card::new(changes::app_icon(ctx, Some(&d.app), &name, 32), &name, &cap, Mark::None).child);
+            g.put(&changes::Card::new(changes::app_icon(ctx, Some(&d.app), &name, 40), &name, &cap, Mark::None).child);
         }
         c.append(&changes::section(tr("a6.r_defaults"), plan.defaults.len(), "", &g));
     }
     let tweaks: Vec<_> = plan.tweaks.iter().filter(|tc| !is_look(ctx, &tc.id)).collect();
     if !tweaks.is_empty() {
-        let g = changes::grid();
+        let few = tweaks.len() <= FEW;
+        let (w, h) = size(tweaks.len());
+        let g = changes::picture_grid(few);
         for tc in &tweaks {
-            let card = changes::Card::new(changes::tweak_icon(ctx, &tc.id, 32), &tweak_name(ctx, &tc.id, &tc.name), &changes::tweak_caption(ctx, &tc.id), if tc.root { Mark::Lock } else { Mark::None });
+            let card = changes::Card::pictured(&changes::tweak_picture(ctx, &tc.id).sized(w, h), &tweak_name(ctx, &tc.id, &tc.name), &changes::tweak_caption(ctx, &tc.id), if tc.root { Mark::Lock } else { Mark::None }, if few { 2 } else { 1 });
             if tc.root {
                 card.child.set_tooltip_text(Some(tr("a6.r_lock")));
             }
@@ -294,9 +350,9 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
     }
     let look = look_cards(ctx, plan);
     if !look.is_empty() {
-        let g = changes::grid();
-        for (card, ..) in &look {
-            g.put(&card.child);
+        let g = changes::picture_grid(look.len() <= FEW);
+        for c in &look {
+            g.put(&c.card.child);
         }
         c.append(&changes::section(tr("rev.look_t"), look.len(), "", &g));
         look_now(st, ctx, look);

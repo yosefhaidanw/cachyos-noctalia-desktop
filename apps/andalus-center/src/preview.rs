@@ -27,6 +27,9 @@ pub const ICONS: &[(&str, &[&str])] = &[
     ("system-file-manager", &["org.kde.dolphin", "dolphin", "org.gnome.Nautilus", "file-manager"]),
 ];
 
+/// The photographs of the small desktop, day and night (under appearance/previews).
+pub const PHOTOS: [&str; 2] = ["wallpapers/day.webp", "wallpapers/night.webp"];
+
 /// Sample texts of the font specimens.
 pub const SAMPLE_UI: &str = "The quick brown fox jumps over the lazy dog 0123";
 pub const SAMPLE_CODE: &str = "fn main() => x != y && a === b // 0O 1lI";
@@ -214,6 +217,10 @@ pub fn known_palette(scheme: &str) -> Option<Vec<(u8, u8, u8)>> {
         "CachyOSNord" => vec![(46, 52, 64), (59, 66, 82), (67, 76, 94), (136, 192, 208), (236, 239, 244)],
         // a typical Material You dark scheme (the real one follows the wallpaper)
         "wallpaper" => vec![(26, 28, 32), (18, 20, 24), (44, 47, 54), (164, 200, 255), (226, 226, 233)],
+        "wallpaper-light" => vec![(240, 239, 247), (249, 248, 253), (228, 228, 238), (72, 92, 146), (34, 36, 44)],
+        // (ours: templates/Andalus*.colors)
+        "AndalusDark" => vec![(22, 26, 32), (16, 19, 24), (35, 41, 50), (36, 115, 107), (232, 235, 238)],
+        "AndalusLight" => vec![(243, 241, 236), (253, 252, 250), (255, 255, 255), (31, 113, 104), (31, 37, 40)],
         _ => return None,
     })
 }
@@ -571,7 +578,7 @@ pub fn painter(lc: &LookCtx, t: &Tweak, tweaks: &[Tweak]) -> Option<Painter> {
     let p = t.preview.as_ref()?;
     let v = |k: &str| p.values.get(k).map(String::as_str).unwrap_or("");
     Some(match p.kind.as_str() {
-        "colors" => palette_window(palette_of(lc, v("scheme")), v("scheme") == "wallpaper"),
+        "colors" => palette_window(palette_of(lc, v("scheme")), v("scheme").starts_with("wallpaper")),
         "terminal" => terminal_card(TermLook::of(&p.values)),
         "fastfetch" => fastfetch_card(v("style")),
         "switcher" => switcher_card(v("style")),
@@ -816,11 +823,14 @@ pub fn paint_palette(cr: &gtk::cairo::Context, w: f64, h: f64, pal: &[Rgb], from
 pub fn term_palette(theme: &str) -> (Rgb, Rgb, Rgb, Rgb) {
     let c = |r: u8, g: u8, b: u8| rgb((r, g, b));
     match theme {
+        "Adwaita" => (c(255, 255, 255), c(0, 0, 0), c(24, 119, 72), c(28, 82, 163)),
+        "AndalusLight" => (c(253, 252, 250), c(38, 43, 46), c(31, 111, 58), c(11, 95, 140)),
+        "Andalus" => (c(24, 24, 27), c(228, 228, 231), c(102, 187, 106), c(100, 181, 246)),
         "Adwaita Dark" => (c(29, 29, 32), c(255, 255, 255), c(51, 209, 122), c(98, 160, 234)),
         "Catppuccin Mocha" => (c(30, 30, 46), c(205, 214, 244), c(166, 227, 161), c(203, 166, 247)),
         "Nord" => (c(46, 52, 64), c(216, 222, 233), c(163, 190, 140), c(129, 161, 193)),
         "TokyoNight" => (c(26, 27, 38), c(192, 202, 245), c(158, 206, 106), c(122, 162, 247)),
-        "noctalia" | "Andalus" => (c(26, 28, 32), c(226, 226, 233), c(164, 200, 255), c(222, 188, 223)),
+        "noctalia" => (c(26, 28, 32), c(226, 226, 233), c(164, 200, 255), c(222, 188, 223)),
         "konsole" => (c(35, 38, 39), c(252, 252, 252), c(28, 220, 154), c(29, 153, 243)),
         // Ghostty's own colours
         _ => (c(40, 44, 52), c(255, 255, 255), c(152, 195, 121), c(97, 175, 239)),

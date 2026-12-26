@@ -1,6 +1,8 @@
 //! The desktop in small beside the options of the look: every group of the Look page changes
-//! something in it. Two applications (one drawn in the application style, one in the GTK theme),
-//! a terminal, Plasma's panel with an open pop-up, all in the chosen colours, fonts and icons.
+//! something in it. A real photograph as the wallpaper (the same court by day and by night), the
+//! file manager in front of a terminal of glass, and the taskbar in its style, all in the chosen
+//! colours, fonts and icons. While a style, a theme or a font is chosen, two applications (one
+//! drawn in the application style, one in the GTK theme) and Plasma's pop-up take their place.
 //! Alt+Tab opens the switcher over these very windows; the login page shows the three screens
 //! before the desktop. The window goes down into the panel the way it was chosen to
 //! ([`Desk::play`]).
@@ -13,7 +15,12 @@ use andalus_core::tweaks::Tweak;
 use gtk::prelude::*;
 use gtk::{cairo, gdk, graphene, gsk, pango};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
+
+mod bar;
+mod files;
+use bar::{Edge, Hides, Taskbar};
 
 /// The height the desktop is drawn for.
 const H: f64 = 350.0;
@@ -103,8 +110,12 @@ pub fn wallpaper(cr: &cairo::Context, w: f64, h: f64) {
 pub fn glass(sn: &gtk::Snapshot, behind: Option<&Node>, (x, y, w, h): At, r: f64, blur: f64, c: Rgb, a: f64) {
     sn.push_rounded_clip(&gsk::RoundedRect::from_rect(rect(x, y, w, h), r as f32));
     if let (Some(b), true) = (behind, blur > 0.0 && a < 1.0) {
+        // (only what can be seen through it is softened: without a GPU a blur is dear)
+        let m = blur * 3.0;
         sn.push_blur(blur);
+        sn.push_clip(&rect(x - m, y - m, w + 2.0 * m, h + 2.0 * m));
         sn.append_node(b);
+        sn.pop();
         sn.pop();
     }
     sn.append_color(&gdk::RGBA::new(c.0 as f32, c.1 as f32, c.2 as f32, a as f32), &rect(x, y, w, h));
@@ -232,7 +243,13 @@ struct Gtk {
 /// What the desktop is seen doing.
 #[derive(Clone, Copy, PartialEq)]
 enum Scene {
+    /// the desktop as one sees it every day
     Desk,
+    /// programs with buttons, fields and text, and a pop-up: what styles and fonts are about
+    Work,
+    /// one thing for a card
+    Files,
+    Bar,
     /// the window switcher is open
     Tab,
     /// before the desktop: the screen in the front (0 login, 1 splash, 2 boot)
@@ -241,7 +258,7 @@ enum Scene {
 
 /// The parts that stay while the window moves.
 struct Made {
-    size: (i32, i32),
+    size: (i32, i32, i32),
     rest: Option<Node>,
     window: Option<Node>,
     /// the window as one picture, for its way
@@ -276,6 +293,13 @@ pub struct Desk {
     blur: f64,
     lamp: bool,
     dock: bool,
+    /// the taskbar of Andalus, None: Plasma's panel
+    shell: Option<Taskbar>,
+    /// the file manager
+    files: String,
+    /// the photograph behind it all
+    photo: Option<gdk::Texture>,
+    near: String,
     tabs: String,
     all_desks: bool,
     shine: bool,
@@ -336,6 +360,7 @@ impl Desk {
                 "login-screen" => Scene::Before(0),
                 "splash" => Scene::Before(1),
                 "boot-splash" => Scene::Before(2),
+                "app-style" | "kvantum-theme" | "plasma-style" | "gtk-theme" | "ui-font" | "ui-font-size" | "mono-font" | "arabic-font" => Scene::Work,
                 _ => Scene::Desk,
             },
             gtk: gtk_look(&value(pick("gtk-theme"), "theme").or_else(|| by_hand("gtk-theme")).unwrap_or_default(), &p),
@@ -348,12 +373,35 @@ impl Desk {
             arabic,
             icons: Icons::of(lc, &one("icons", "theme").unwrap_or_default()),
             pointer,
-            term: TermLook::of(&look),
+            term: { let mut t = TermLook::of(&look); if t.theme == "Adwaita" && bright(p[0]) < 0.5 { t.theme = "Adwaita Dark".into() } t },
             konsole,
             fetch: value(pick("fastfetch"), "style").unwrap_or_else(|| "stock".into()),
             blur: blur_of(&value(pick("translucency"), "strength").unwrap_or_else(|| "default".into())),
             lamp: value(pick("minimize-animation"), "effect").as_deref() == Some("magiclamp"),
             dock: style == Style::Circles,
+            shell: value(pick("taskbar-style"), "style").map(|style| Taskbar {
+                style,
+                edge: match value(pick("taskbar-position"), "position").as_deref() {
+                    Some("top") => Some(Edge::Top),
+                    Some("bottom") => Some(Edge::Bottom),
+                    Some("left") => Some(Edge::Left),
+                    Some("right") => Some(Edge::Right),
+                    _ => None,
+                },
+                size: match value(pick("taskbar-size"), "size").as_deref() {
+                    Some("compact") => 0.88,
+                    Some("large") => 1.15,
+                    _ => 1.0,
+                },
+                hides: match value(pick("taskbar-visibility"), "visibility").as_deref() {
+                    Some("smart") => Hides::Smart,
+                    Some("auto") => Hides::Auto,
+                    _ => Hides::No,
+                },
+            }),
+            files: value(pick("file-manager"), "app").unwrap_or_else(|| "thunar".into()),
+            photo: photo(lc, bright(p[0]) > 0.5),
+            near: near.into(),
             tabs: value(pick("window-switcher"), "style").unwrap_or_else(|| "sidebar".into()),
             all_desks: value(pick("switcher-windows"), "scope").as_deref() == Some("all"),
             shine: value(pick("switcher-highlight"), "on").as_deref() != Some("false"),
@@ -379,7 +427,16 @@ impl Desk {
     }
 
     pub fn pic(self) -> Pic {
-        Pic::free(Box::new(move |sn, of, w, h| self.draw(sn, of, w, h)), H)
+        self.pic_of(H)
+    }
+
+    /// For a small card: a desk with less room on it, so that all on it is larger.
+    pub fn small_pic(self) -> Pic {
+        self.pic_of(225.0)
+    }
+
+    fn pic_of(self, high: f64) -> Pic {
+        Pic::free(Box::new(move |sn, of, w, h| self.draw(sn, of, w, h)), high)
     }
 
     /// Let the window go down and come back once in `pic`, whose desktop follows `way`. Without
@@ -413,10 +470,13 @@ impl Desk {
 
     fn draw(&self, sn: &gtk::Snapshot, of: &gtk::Widget, w: f64, h: f64) {
         let pen = Pen { of, desk: self };
-        let size = ((w * 8.0) as i32, (h * 8.0) as i32);
+        let size = ((w * 8.0) as i32, (h * 8.0) as i32, drawn_width(of));
         if self.made.borrow().as_ref().is_none_or(|m| m.size != size) {
             self.made.replace(Some(match self.scene {
                 Scene::Before(front) => Made { size, rest: node(|sn| self.before(&pen, sn, w, h, front)), window: None, moving: RefCell::default(), at: (0.0, 0.0, 1.0, 1.0), to: (0.0, 0.0) },
+                Scene::Files => Made { size, rest: node(|sn| self.alone(&pen, sn, w, h)), window: None, moving: RefCell::default(), at: (0.0, 0.0, 1.0, 1.0), to: (0.0, 0.0) },
+                Scene::Bar => Made { size, rest: node(|sn| { let back = self.paper(&pen, w, h); if let Some(p) = &back { sn.append_node(p) } self.bar_only(&pen, sn, back.as_ref(), w, h, &self.near) }), window: None, moving: RefCell::default(), at: (0.0, 0.0, 1.0, 1.0), to: (0.0, 0.0) },
+                Scene::Desk => self.day(&pen, size, w, h),
                 s => self.make(&pen, size, w, h, s == Scene::Tab),
             }));
         }
@@ -444,15 +504,89 @@ impl Desk {
 
     // --------------------------------------------------------------------------- the desktop
 
-    fn make(&self, pen: &Pen, size: (i32, i32), w: f64, h: f64, tab: bool) -> Made {
-        let paper = node(|sn| wallpaper(&sn.append_cairo(&rect(0.0, 0.0, w, h)), w, h));
-        let panel = if self.dock { 40.0 } else { 34.0 };
-        let (inner, lw) = (h - EDGE - panel - 10.0, ((w - 2.0 * EDGE - GAP) * 0.6).round());
-        let (rw, th) = (w - 2.0 * EDGE - GAP - lw, ((inner - GAP) * 0.61).round());
-        let (rx, by, bh) = (EDGE + lw + GAP, EDGE + th + GAP, inner - GAP - th);
-        let files = node(|sn| self.files(pen, sn, lw, th));
+    /// The wallpaper: the photograph, filling its place, or the drawn hill.
+    fn paper(&self, pen: &Pen, w: f64, h: f64) -> Option<Node> {
+        if let Some(t) = self.photo.as_ref().and_then(|t| ready_photo(pen.of, t, w, h)) {
+            return node(|sn| sn.append_texture(&t, &rect(0.0, 0.0, w, h)));
+        }
+        node(|sn| match &self.photo {
+            Some(t) => {
+                cover(sn, t, w, h);
+            }
+            None => wallpaper(&sn.append_cairo(&rect(0.0, 0.0, w, h)), w, h),
+        })
+    }
+
+    /// The place the taskbar or the panel leaves: left, top, width, height.
+    fn free(&self, w: f64, h: f64) -> At {
+        match &self.shell {
+            Some(b) => {
+                let [t, r, d, l] = b.room(w, h);
+                (l, t, w - l - r, h - t - d)
+            }
+            None => (0.0, 0.0, w, h - self.panel_h()),
+        }
+    }
+
+    fn panel_h(&self) -> f64 {
+        if self.dock { 40.0 } else { 34.0 }
+    }
+
+    /// The taskbar, or Plasma's panel; returns where a window goes.
+    fn foot(&self, pen: &Pen, sn: &gtk::Snapshot, back: Option<&Node>, w: f64, h: f64) -> (f64, f64) {
+        match &self.shell {
+            Some(b) => self.taskbar(pen, sn, back, b, w, h),
+            None => self.panel(pen, sn, back, w, h, self.panel_h())[0],
+        }
+    }
+
+    /// The desktop of every day: the file manager in front of the terminal, the wallpaper round them.
+    fn day(&self, pen: &Pen, size: (i32, i32, i32), w: f64, h: f64) -> Made {
+        let paper = self.paper(pen, w, h);
+        let (fx, fy, fw, fh) = self.free(w, h);
+        // (never wider than a window is)
+        let used = fw.min(fh * 1.9);
+        let left = fx + (fw - used) / 2.0;
+        let term = (left + used * 0.035, fy + fh * 0.06, used * 0.56, fh * 0.60);
+        let at = ((left + used * 0.33).round(), (fy + fh * 0.21).round(), (used * 0.635).round(), (fh * 0.735).round());
+        let window = node(|sn| {
+            shadow(sn, (0.0, 0.0, at.2, at.3), 11.0);
+            self.manager(pen, sn, at.2, at.3);
+        });
+        let mut to = (0.0, 0.0);
+        let rest = node(|sn| {
+            if let Some(p) = &paper {
+                sn.append_node(p);
+            }
+            shadow(sn, term, 9.0);
+            self.terminal(pen, sn, paper.as_ref(), term);
+            to = self.foot(pen, sn, paper.as_ref(), w, h);
+        });
+        Made { size, rest, window, moving: RefCell::default(), at, to }
+    }
+
+    /// The file manager alone, for its card.
+    fn alone(&self, pen: &Pen, sn: &gtk::Snapshot, w: f64, h: f64) {
+        if let Some(p) = self.paper(pen, w, h) {
+            sn.append_node(&p);
+        }
+        let at = (w * 0.05, h * 0.07, w * 0.90, h * 0.86);
+        shadow(sn, at, 11.0);
+        if let Some(n) = node(|sn| self.manager(pen, sn, at.2, at.3)) {
+            shift(sn, &n, at.0, at.1);
+        }
+    }
+
+    fn make(&self, pen: &Pen, size: (i32, i32, i32), w: f64, h: f64, tab: bool) -> Made {
+        let paper = self.paper(pen, w, h);
+        let (fx, fy, fw, fh) = self.free(w, h);
+        let (inner, lw) = (fh - EDGE - 10.0, ((fw - 2.0 * EDGE - GAP) * 0.6).round());
+        let (rw, th) = (fw - 2.0 * EDGE - GAP - lw, ((inner - GAP) * 0.61).round());
+        let (lx, ty) = (fx + EDGE, fy + EDGE);
+        let (rx, by, bh) = (lx + lw + GAP, ty + th + GAP, inner - GAP - th);
+        let files = node(|sn| if tab { self.manager(pen, sn, lw, th) } else { self.dialog(pen, sn, lw, th) });
         let other = node(|sn| self.gtk_app(pen, sn, lw, bh));
-        let mut icons = [(0.0, 0.0); 5];
+        let mut to = (0.0, 0.0);
         let rest = node(|sn| {
             if let Some(p) = &paper {
                 sn.append_node(p);
@@ -463,21 +597,21 @@ impl Desk {
                 if self.shine {
                     sn.push_opacity(0.25);
                 }
-                self.terminal(pen, sn, back, (rx, EDGE, rw, inner));
+                self.terminal(pen, sn, back, (rx, ty, rw, inner));
                 if self.shine {
                     sn.pop();
                 }
-                icons = self.panel(pen, sn, back, w, h, panel);
+                to = self.foot(pen, sn, back, w, h);
                 let term = node(|sn| {
-                    let own = node(|sn| wallpaper(&sn.append_cairo(&rect(0.0, 0.0, lw, th)), lw, th));
+                    let own = self.paper(pen, lw, th);
                     self.terminal(pen, sn, own.as_ref(), (0.0, 0.0, lw, th))
                 });
                 let web = node(|sn| self.web(pen, sn, lw, th));
                 let ar = is_arabic();
                 let open: [(Option<&Node>, At, usize, &str); 4] = [
-                    (files.as_ref(), (EDGE, EDGE, lw, th), 0, if ar { "ملفاتي" } else { "Files" }),
-                    (other.as_ref(), (EDGE, by, lw, bh), 7, if ar { "الصور" } else { "Photos" }),
-                    (term.as_ref(), (rx, EDGE, lw, th), 3, if ar { "الطرفية" } else { "Terminal" }),
+                    (files.as_ref(), (lx, ty, lw, th), 11, if ar { "ملفاتي" } else { "Files" }),
+                    (other.as_ref(), (lx, by, lw, bh), 7, if ar { "الصور" } else { "Photos" }),
+                    (term.as_ref(), (rx, ty, lw, th), 3, if ar { "الطرفية" } else { "Terminal" }),
                     (web.as_ref(), (0.0, 0.0, lw, th), 4, if ar { "الويب" } else { "Web" }),
                 ];
                 for (i, (n, at, ..)) in open.iter().enumerate().take(2) {
@@ -496,18 +630,18 @@ impl Desk {
                 self.switcher(pen, sn, back, w, h, &open[..if self.all_desks { 4 } else { 3 }]);
                 return;
             }
-            self.terminal(pen, sn, back, (rx, EDGE, rw, th));
+            self.terminal(pen, sn, back, (rx, ty, rw, th));
             if let Some(n) = &other {
-                shift(sn, n, EDGE, by);
+                shift(sn, n, lx, by);
             }
             self.popup(pen, sn, back, (rx, by, rw, bh));
-            icons = self.panel(pen, sn, back, w, h, panel);
+            to = self.foot(pen, sn, back, w, h);
         });
-        Made { size, rest, window: if tab { None } else { files }, moving: RefCell::default(), at: (EDGE, EDGE, lw, th), to: icons[0] }
+        Made { size, rest, window: if tab { None } else { files }, moving: RefCell::default(), at: (lx, ty, lw, th), to }
     }
 
-    /// A program in the application style: the files, or while fonts are chosen a page of text.
-    fn files(&self, pen: &Pen, sn: &gtk::Snapshot, w: f64, h: f64) {
+    /// A program in the application style: some files to open, or while fonts are chosen a page of text.
+    fn dialog(&self, pen: &Pen, sn: &gtk::Snapshot, w: f64, h: f64) {
         let [win, _, _, _, ink] = self.palette;
         let k = &self.app;
         let th = 30.0 + 2.0 * (self.bar.margin - 7.0);
@@ -526,23 +660,24 @@ impl Desk {
             fill(&cr, k.view, 1.0);
             // a tick box, a slider, a field and two buttons
             let y = shown + row / 2.0;
-            k.tick(&cr, x0, y - 7.0, 14.0);
-            k.slider(&cr, w * 0.55, y, x1 - w * 0.55 - 7.0, 0.62);
-            k.button(&cr, (x1 - bw, by, bw, foot), true);
-            k.button(&cr, (x1 - 2.0 * bw - 8.0, by, bw, foot), false);
+            k.tick(&cr, self.from(w, x0, 14.0), y - 7.0, 14.0);
+            self.slide(&cr, k, w, w * 0.55, y, x1 - w * 0.55 - 7.0, 0.62);
+            k.button(&cr, (self.from(w, x1 - bw, bw), by, bw, foot), true);
+            k.button(&cr, (self.from(w, x1 - 2.0 * bw - 8.0, bw), by, bw, foot), false);
             let fw = x1 - 2.0 * bw - 18.0 - x0;
-            preview::rounded(&cr, x0 + 0.5, by + 0.5, fw - 1.0, foot - 1.0, k.radius);
+            let fx = self.from(w, x0, fw);
+            preview::rounded(&cr, fx + 0.5, by + 0.5, fw - 1.0, foot - 1.0, k.radius);
             fill(&cr, k.view, 1.0);
-            preview::rounded(&cr, x0 + 0.5, by + 0.5, fw - 1.0, foot - 1.0, k.radius);
+            preview::rounded(&cr, fx + 0.5, by + 0.5, fw - 1.0, foot - 1.0, k.radius);
             line(&cr, k.accent, 0.8);
         }
         let (from, to) = preview::title_room(&self.bar, w);
         pen.fit(sn, &pen.text(if ar { "ملفاتي" } else { "Files" }, size, true), from + 4.0, th / 2.0, to - from - 8.0, 0.5, ink);
         let y = shown + row / 2.0;
-        pen.fit(sn, &pen.text(if ar { "الملفات المخفية" } else { "Hidden files" }, size, false), x0 + 20.0, y, w * 0.55 - x0 - 30.0, 0.0, k.ink);
-        pen.fit(sn, &pen.text(main, size, true), x1 - bw + 4.0, by + foot / 2.0, bw - 8.0, 0.5, on(k.accent));
-        pen.fit(sn, &pen.text(no, size, false), x1 - 2.0 * bw - 4.0, by + foot / 2.0, bw - 8.0, 0.5, k.ink);
-        pen.fit(sn, &pen.text(if ar { "Notes 12" } else { "ملاحظات ١٢" }, size, false), x0 + 7.0, by + foot / 2.0, x1 - 2.0 * bw - 32.0 - x0, 0.0, k.ink);
+        self.say(pen, sn, &pen.text(if ar { "الملفات المخفية" } else { "Hidden files" }, size, false), w, x0 + 20.0, y, w * 0.55 - x0 - 30.0, 0.0, k.ink);
+        self.say(pen, sn, &pen.text(main, size, true), w, x1 - bw + 4.0, by + foot / 2.0, bw - 8.0, 0.5, on(k.accent));
+        self.say(pen, sn, &pen.text(no, size, false), w, x1 - 2.0 * bw - 4.0, by + foot / 2.0, bw - 8.0, 0.5, k.ink);
+        self.say(pen, sn, &pen.text(if ar { "Notes 12" } else { "ملاحظات ١٢" }, size, false), w, x0 + 7.0, by + foot / 2.0, x1 - 2.0 * bw - 32.0 - x0, 0.0, k.ink);
         let room = shown - 2.0 - th;
         if self.page {
             // the three fonts, each a line as wide as the window
@@ -581,19 +716,31 @@ impl Desk {
         let names: [(usize, &str); 3] = if ar { [(1, "مستندات"), (7, "الصور"), (8, "Videos")] } else { [(1, "Notes"), (7, "Pictures"), (8, "فيديو")] };
         {
             let cr = sn.append_cairo(&rect(0.0, 0.0, w, h));
-            preview::rounded(&cr, x0 + 2.0, top - 4.0, cell - 4.0, pic + size * 1.5 + 11.0, k.radius.min(8.0));
+            preview::rounded(&cr, self.from(w, x0 + 2.0, cell - 4.0), top - 4.0, cell - 4.0, pic + size * 1.5 + 11.0, k.radius.min(8.0));
             fill(&cr, k.accent, 0.32);
         }
         for (i, (icon, name)) in names.iter().enumerate() {
-            let x = x0 + cell * i as f64;
+            let x = self.from(w, x0 + cell * i as f64, cell);
             self.icons.draw(sn, *icon, x + (cell - pic) / 2.0, top, pic);
             pen.fit(sn, &pen.text(name, size, false), x + 4.0, top + pic + 4.0 + size * 0.75, cell - 8.0, 0.5, k.ink);
         }
         if let Some((t, s)) = &self.pointer {
             let k = s / f64::from(t.height()).max(1.0);
             let pw = f64::from(t.width()) * k;
-            sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &rect(x0 + cell * 3.35 - pw / 2.0, th + (room - s) / 2.0, pw, *s));
+            sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &rect(self.from(w, x0 + cell * 3.35 - pw / 2.0, pw), th + (room - s) / 2.0, pw, *s));
         }
+    }
+
+    /// A slider, which fills from the side one reads from.
+    #[allow(clippy::too_many_arguments)]
+    fn slide(&self, cr: &cairo::Context, k: &Look, all: f64, x: f64, y: f64, w: f64, part: f64) {
+        cr.save().ok();
+        if is_arabic() {
+            cr.translate(all, 0.0);
+            cr.scale(-1.0, 1.0);
+        }
+        k.slider(cr, x, y, w, part);
+        cr.restore().ok();
     }
 
     /// A GTK program in its theme.
@@ -638,20 +785,20 @@ impl Desk {
             preview::rounded(&cr, 12.5, cy + 0.5, w - 25.0, card - 1.0, r);
             line(&cr, k.ink, 0.10);
             let (sw, sh) = (32.0, 17.0);
-            let (sx, sy) = (w - 22.0 - sw, cy + (card - sh) / 2.0);
+            let (sx, sy) = (self.from(w, w - 22.0 - sw, sw), cy + (card - sh) / 2.0);
             preview::rounded(&cr, sx, sy, sw, sh, sh / 2.0);
             fill(&cr, k.accent, 1.0);
-            cr.arc(sx + sw - sh / 2.0, sy + sh / 2.0, sh / 2.0 - 2.0, 0.0, std::f64::consts::TAU);
+            cr.arc(if ar { sx + sh / 2.0 } else { sx + sw - sh / 2.0 }, sy + sh / 2.0, sh / 2.0 - 2.0, 0.0, std::f64::consts::TAU);
             fill(&cr, WHITE, 1.0);
             let y = h - foot - 7.0;
-            k.button(&cr, (w - 12.0 - bw, y, bw, foot), true);
-            k.button(&cr, (w - 20.0 - 2.0 * bw, y, bw, foot), false);
+            k.button(&cr, (self.from(w, w - 12.0 - bw, bw), y, bw, foot), true);
+            k.button(&cr, (self.from(w, w - 20.0 - 2.0 * bw, bw), y, bw, foot), false);
         }
         pen.fit(sn, &pen.text("GTK", size, true), w * 0.3, head / 2.0, w * 0.4, 0.5, k.ink);
-        pen.fit(sn, &pen.text(if ar { "الوضع الليلي" } else { "Night light" }, size, false), 22.0, head + 7.0 + card / 2.0, w - 92.0, 0.0, k.ink);
+        self.say(pen, sn, &pen.text(if ar { "الوضع الليلي" } else { "Night light" }, size, false), w, 22.0, head + 7.0 + card / 2.0, w - 92.0, 0.0, k.ink);
         let y = h - foot / 2.0 - 7.0;
-        pen.fit(sn, &pen.text(if ar { "حفظ" } else { "Save" }, size, true), w - 8.0 - bw, y, bw - 8.0, 0.5, on(k.accent));
-        pen.fit(sn, &pen.text(if ar { "رجوع" } else { "Back" }, size, false), w - 16.0 - 2.0 * bw, y, bw - 8.0, 0.5, k.ink);
+        self.say(pen, sn, &pen.text(if ar { "حفظ" } else { "Save" }, size, true), w, w - 8.0 - bw, y, bw - 8.0, 0.5, on(k.accent));
+        self.say(pen, sn, &pen.text(if ar { "رجوع" } else { "Back" }, size, false), w, w - 16.0 - 2.0 * bw, y, bw - 8.0, 0.5, k.ink);
     }
 
     /// The window of the other desktop.
@@ -664,7 +811,7 @@ impl Desk {
 
     /// The terminal, through which the desk is seen, with fastfetch's lines and some code.
     fn terminal(&self, pen: &Pen, sn: &gtk::Snapshot, back: Option<&Node>, (x, y, w, h): At) {
-        let (bg, fg, prompt, accent) = preview::term_palette(&self.term.theme);
+        let (bg, fg, prompt, accent) = self.term_colors();
         glass(sn, back, (x, y, w, h), 9.0, self.blur, bg, self.term.opacity);
         let pad = 5.0 + self.term.padding;
         let mut top = y + pad;
@@ -725,6 +872,17 @@ impl Desk {
         sn.pop();
     }
 
+    /// The colours the terminal takes: a theme's, or the wallpaper's, light or dark as the desktop is.
+    fn term_colors(&self) -> (Rgb, Rgb, Rgb, Rgb) {
+        if self.term.theme != "noctalia" {
+            return preview::term_palette(&self.term.theme);
+        }
+        let k = &self.gtk.look;
+        // (an accent made for a ground, not for text, is moved until it can be read)
+        let read = |c: Rgb| (0..8).map(|i| mix(c, k.ink, f64::from(i) * 0.12)).find(|c| (bright(*c) - bright(k.view)).abs() > 0.42).unwrap_or(k.ink);
+        (k.view, k.ink, read(k.accent), read(mix(k.accent, (0.80, 0.42, 0.55), 0.55)))
+    }
+
     /// Plasma's pop-up over its panel.
     fn popup(&self, pen: &Pen, sn: &gtk::Snapshot, back: Option<&Node>, (x, y, w, h): At) {
         let k = &self.plasma;
@@ -735,11 +893,12 @@ impl Desk {
         preview::rounded(&cr, x + 0.5, y + 0.5, w - 1.0, h - 1.0, k.radius + 3.0);
         line(&cr, k.ink, 0.18);
         let mid = y + 8.0 + size + (h - 8.0 - size - pad - tile) / 2.0;
-        k.slider(&cr, x + pad, mid, w - 2.0 * pad, 0.7);
+        let all = 2.0 * x + w;
+        self.slide(&cr, k, all, x + pad, mid, w - 2.0 * pad, 0.7);
         let n = 4;
         let tw = (w - 2.0 * pad - 6.0 * (n as f64 - 1.0)) / n as f64;
         for i in 0..n {
-            let tx = x + pad + i as f64 * (tw + 6.0);
+            let tx = self.from(all, x + pad + i as f64 * (tw + 6.0), tw);
             let at = (tx, y + h - pad - tile, tw, tile);
             k.button(&cr, at, i == 0);
             cr.arc(tx + tw / 2.0, at.1 + tile / 2.0, 4.0, 0.0, std::f64::consts::TAU);
@@ -749,8 +908,8 @@ impl Desk {
         let l = pen.text("70%", size, false);
         let n = f64::from(l.pixel_size().0);
         let ty = y + 9.0 + size * 0.6;
-        pen.fit(sn, &pen.text(if is_arabic() { "الصوت" } else { "Volume" }, size, true), x + pad, ty, w - 2.0 * pad - n - 6.0, 0.0, k.ink);
-        pen.fit(sn, &l, x + w - pad - n, ty, n + 1.0, 0.0, k.ink);
+        self.say(pen, sn, &pen.text(if is_arabic() { "الصوت" } else { "Volume" }, size, true), all, x + pad, ty, w - 2.0 * pad - n - 6.0, 0.0, k.ink);
+        self.say(pen, sn, &l, all, x + w - pad - n, ty, n + 1.0, 0.0, k.ink);
     }
 
     /// The panel, or a dock; returns the middle of its buttons.
@@ -763,7 +922,7 @@ impl Desk {
         let mut mids = [(0.0, 0.0); 5];
         let y = at.1 + at.3 / 2.0;
         for (i, m) in mids.iter_mut().enumerate() {
-            *m = ((w - long) / 2.0 + step * (i as f64 + 0.5), y);
+            *m = (self.from(w, (w - long) / 2.0 + step * (i as f64 + 0.5), 0.0), y);
         }
         {
             // the open window's button is lit
@@ -779,7 +938,7 @@ impl Desk {
         if !self.dock {
             let l = pen.text("10:08", self.ui.1 * 96.0 / 72.0, false);
             let lw = f64::from(l.pixel_size().0);
-            pen.fit(sn, &l, w - 14.0 - lw, y, lw + 1.0, 0.0, k.ink);
+            self.say(pen, sn, &l, w, w - 14.0 - lw, y, lw + 1.0, 0.0, k.ink);
         }
         mids
     }
@@ -959,9 +1118,15 @@ impl Desk {
         let own = self.login == "match";
         let [win, _, button, accent, ink] = self.palette;
         let k = h / 210.0;
+        if let (true, Some(p)) = (own && self.photo.is_some(), self.paper(pen, w, h)) {
+            sn.append_node(p);
+        }
         let cr = sn.append_cairo(&rect(0.0, 0.0, w, h));
         let (field, text, r) = if own {
-            wallpaper(&cr, w, h);
+            // (the photograph lies under this drawing)
+            if self.photo.is_none() {
+                wallpaper(&cr, w, h);
+            }
             cr.rectangle(0.0, 0.0, w, h);
             fill(&cr, win, 0.62);
             (button, ink, self.plasma.radius)
@@ -1001,14 +1166,92 @@ fn row_at<'a>(row: &mut impl FnMut(f64, f64, &[(&'a str, Rgb)]), x: f64, room: f
 fn gtk_look(theme: &str, p: &[Rgb; 5]) -> Gtk {
     let c = |v: u32| (f64::from(v >> 16 & 255) / 255.0, f64::from(v >> 8 & 255) / 255.0, f64::from(v & 255) / 255.0);
     let look = |win, view, button, accent, ink, radius, edge| Look { win, view, button, accent, ink, radius, edge };
+    let light = bright(p[0]) > 0.5;
     match theme {
-        // (the Andalus GTK look: the desktop's colours, square buttons)
+        // the Andalus GTK look: the desktop's colours, square buttons (when both are light or dark)
+        "adw-gtk3-dark" | "adw-gtk3" if light == (theme == "adw-gtk3") => Gtk { look: look(p[0], p[1], mix(p[0], p[4], 0.10), p[3], p[4], 8.0, 0.0), head: p[0], corner: 12.0, square: true },
         "adw-gtk3-dark" => Gtk { look: look(c(0x222226), c(0x343438), c(0x3a3a3f), p[3], WHITE, 8.0, 0.0), head: c(0x2e2e32), corner: 12.0, square: true },
-        "adw-gtk3" => Gtk { look: look(c(0xfafafb), WHITE, c(0xe6e6e9), c(0x3584e4), c(0x333338), 8.0, 0.0), head: WHITE, corner: 12.0, square: false },
+        "adw-gtk3" => Gtk { look: look(c(0xfafafb), WHITE, c(0xe6e6e9), c(0x3584e4), c(0x333338), 8.0, 0.0), head: WHITE, corner: 12.0, square: true },
         t if t.starts_with("Breeze") => Gtk { look: look(p[0], p[1], p[2], p[3], p[4], 3.0, 0.25), head: p[0], corner: 5.0, square: false },
         t if t.to_lowercase().contains("dark") => Gtk { look: look(c(0x353535), c(0x2d2d2d), c(0x3f3f3f), c(0x15539e), WHITE, 5.0, 0.25), head: c(0x2b2b2b), corner: 8.0, square: false },
         _ => Gtk { look: look(c(0xf6f5f4), WHITE, c(0xedebe9), c(0x3584e4), c(0x2e3436), 5.0, 0.25), head: c(0xe1dedb), corner: 8.0, square: false },
     }
+}
+
+/// The photograph of the small desktop: the court by day or by night (one texture for all of them).
+fn photo(lc: &LookCtx, day: bool) -> Option<gdk::Texture> {
+    thread_local! { static KEPT: RefCell<HashMap<bool, gdk::Texture>> = RefCell::default(); }
+    if let Some(t) = KEPT.with_borrow(|k| k.get(&day).cloned()) {
+        return Some(t);
+    }
+    let t = preview::asset_texture(lc, preview::PHOTOS[usize::from(!day)])?;
+    KEPT.with_borrow_mut(|k| k.insert(day, t.clone()));
+    Some(t)
+}
+
+/// A picture that fills a place and keeps its shape.
+fn cover(sn: &gtk::Snapshot, t: &gdk::Texture, w: f64, h: f64) {
+    let (tw, th) = (f64::from(t.width()), f64::from(t.height()));
+    let k = (w / tw).max(h / th);
+    sn.push_clip(&rect(0.0, 0.0, w, h));
+    sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &rect((w - tw * k) / 2.0, (h - th * k) / 2.0, tw * k, th * k));
+    sn.pop();
+}
+
+/// How wide a picture is in the screen's own points, where the processor draws the window (0: a GPU
+/// does, for which another size costs nothing).
+fn drawn_width(of: &gtk::Widget) -> i32 {
+    let slow = of.native().and_then(|n| n.renderer()).is_some_and(|r| r.is::<gsk::CairoRenderer>());
+    if slow { of.width() * of.scale_factor() } else { 0 }
+}
+
+/// Without a GPU: the photograph in the size it is drawn in, made once and kept, or every frame would
+/// make it smaller again.
+fn ready_photo(of: &gtk::Widget, t: &gdk::Texture, w: f64, h: f64) -> Option<gdk::Texture> {
+    type Key = (usize, i32, i32);
+    thread_local! { static KEPT: RefCell<HashMap<Key, gdk::Texture>> = RefCell::default(); }
+    let wide = drawn_width(of);
+    if wide <= 0 || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let (pw, ph) = (f64::from(wide), (f64::from(wide) * h / w).round());
+    let key = (t.as_ptr() as usize, wide, ph as i32);
+    if let Some(p) = KEPT.with_borrow(|k| k.get(&key).cloned()) {
+        return Some(p);
+    }
+    let n = node(|sn| cover(sn, t, pw, ph))?;
+    let p = of.native()?.renderer()?.render_texture(&n, Some(&rect(0.0, 0.0, pw, ph)));
+    KEPT.with_borrow_mut(|k| {
+        // (the sizes of a few windows ago are not needed again)
+        if k.len() >= 8 {
+            k.clear();
+        }
+        k.insert(key, p.clone());
+    });
+    Some(p)
+}
+
+/// What a window throws on the desk.
+fn shadow(sn: &gtk::Snapshot, (x, y, w, h): At, r: f64) {
+    sn.append_outset_shadow(&gsk::RoundedRect::from_rect(rect(x, y, w, h), r as f32), &gdk::RGBA::new(0.0, 0.0, 0.0, 0.42), 0.0, 4.0, 0.0, 16.0);
+}
+
+/// The picture of a taskbar option or a file manager on its card: with everything else as it is.
+pub fn option_card(lc: &LookCtx, t: &Tweak, tweaks: &[Tweak]) -> Pic {
+    let near = t.choice.clone().unwrap_or_default();
+    let pick = |g: &str| -> Option<&Tweak> {
+        if t.choice.as_deref() == Some(g) {
+            return Some(t);
+        }
+        let now = lc.currents.get(g).and_then(|c| c.option.clone());
+        // (without a taskbar its options still show what they would do, on the first style)
+        let id = now.or_else(|| (g == "taskbar-style").then(|| "look-bar-glass-pill".to_string()))?;
+        tweaks.iter().find(|x| x.id == id)
+    };
+    let mut d = Desk::new(lc, pick, |g| lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty()), &near);
+    let files = near == "file-manager";
+    d.scene = if files { Scene::Files } else { Scene::Bar };
+    Pic::free(Box::new(move |sn, of, w, h| d.draw(sn, of, w, h)), if files { 215.0 } else { 230.0 })
 }
 
 fn shift(sn: &gtk::Snapshot, n: &Node, x: f64, y: f64) {

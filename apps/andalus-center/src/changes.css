@@ -10,6 +10,14 @@
 .chg-title { font-weight: 600; font-size: 1rem; }
 .chg-caption { color: var(--ink-2); font-size: .86rem; }
 .chg-bubble { min-width: 32px; min-height: 32px; color: var(--ink); }
+/* Review: with a picture of what it gives; the look as it is, an arrow, and as it will be */
+.chg-pictured { padding: .55rem 0; }
+.chg-card pic { border-radius: .35rem; margin: 0 .3rem 0 0; }
+.chg-card pic:dir(rtl) { margin: 0 0 0 .3rem; }
+.chg-card .chg-was { opacity: .62; }
+.chg-card .chg-to { color: var(--ink-2); margin: 0 .3rem; }
+.chg-card .chg-pair pic { margin: 0; }
+.chg-card .chg-pair { margin: 0 .3rem; }
 /* the state mark: a small round badge on the icon's corner */
 stack.chg-mark {
   min-width: 16px; min-height: 16px;

@@ -170,12 +170,29 @@ category = "look"
 choice = "terminal-theme"
 desktops = ["any"]
 risk = ["desktop"]
+parts = ["bin:noctalia"]
+fallback = ["look-ghostty-auto"]
 preview = { kind = "terminal", theme = "noctalia" }
 [[tweak.action]]
 type = "keyfile"
 path = "~/.config/ghostty/config"
 key = "theme"
 value = "noctalia"
+
+[[tweak]]
+id = "look-ghostty-auto"
+name = "Light and dark"
+description = "Adwaita's calm colours, light or dark as the desktop is; changes with it by itself."
+category = "look"
+choice = "terminal-theme"
+desktops = ["any"]
+risk = ["desktop"]
+preview = { kind = "terminal", theme = "Adwaita" }
+[[tweak.action]]
+type = "keyfile"
+path = "~/.config/ghostty/config"
+key = "theme"
+value = "light:Adwaita,dark:Adwaita Dark"
 
 [[tweak]]
 id = "look-ghostty-adwaita"
@@ -243,10 +260,9 @@ value = "TokyoNight"
 id = "konsole-profile"
 section = "terminal"
 name = "Konsole"
-description = "For people who keep KDE's terminal: a profile that looks like the Andalus terminal. Presets leave it alone."
+description = "For people who keep KDE's terminal: a profile that looks like the Andalus terminal, dark or light."
 desktops = ["kde"]
 order = 4
-presets = false
 
 [[tweak]]
 id = "look-konsole-default"
@@ -295,6 +311,36 @@ file = "konsolerc"
 group = "Desktop Entry"
 key = "DefaultProfile"
 value = "Andalus.profile"
+
+[[tweak]]
+id = "look-konsole-andalus-light"
+name = "Andalus light"
+description = "JetBrains Mono 12, light colours at 94 % with blur behind, roomy margins and a bar cursor (new Konsole windows)."
+category = "look"
+choice = "konsole-profile"
+desktops = ["kde"]
+only_if = ["plasma6"]
+when_installed = ["konsole"]
+risk = ["desktop", "file", "package"]
+preview = { kind = "terminal", profile = "AndalusLight", opacity = "0.94" }
+# the profile's font
+[[tweak.action]]
+type = "packages"
+install = ["ttf-jetbrains-mono-nerd"]
+[[tweak.action]]
+type = "template"
+path = "~/.local/share/konsole/AndalusLight.colorscheme"
+source = "konsole-andalus-light.colorscheme"
+[[tweak.action]]
+type = "template"
+path = "~/.local/share/konsole/AndalusLight.profile"
+source = "konsole-andalus-light.profile"
+[[tweak.action]]
+type = "kconfig"
+file = "konsolerc"
+group = "Desktop Entry"
+key = "DefaultProfile"
+value = "AndalusLight.profile"
 
 # --- fastfetch -----------------------------------------------------------------------------------
 

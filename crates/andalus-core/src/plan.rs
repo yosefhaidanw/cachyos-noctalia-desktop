@@ -218,7 +218,7 @@ fn required_apps(profile: &Profile, ids: &[String], cat: &Catalog, tweaks: &[Twe
         if t.requires_apps.is_empty() {
             continue;
         }
-        let done = t.actions.iter().all(|a| matches!(checks.get(a, sys), Check::Ok | Check::Unavailable(_)));
+        let done = t.actions.iter().all(|a| matches!(checks.get(a, sys), Check::Ok | Check::Unavailable(_))) && t.missing_part().is_none();
         for id in &t.requires_apps {
             let app = cat.app(id).ok_or_else(|| format!("tweak '{}': unknown app '{id}' in requires_apps", t.id))?;
             if done && installed_via(app, sys).is_none() {
@@ -577,6 +577,20 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
         let mut covered_by: Option<Text> = None;
         let my_name = tweak_name(t);
         let mut unavailable = false;
+        let missing = t.missing_part().is_some();
+        // an AUR build can fail or be stopped: what is used then comes along from the repositories
+        if missing && t.requires_apps.iter().any(|id| cat.app(id).is_some_and(|x| x.source == Source::Aur)) {
+            for a in t.fallback.first().and_then(|id| tweaks.iter().find(|x| &x.id == id)).map(|x| x.actions.as_slice()).unwrap_or(&[]) {
+                if let Action::Packages { install, .. } = a {
+                    for p in install.iter().filter(|p| !sys.installed(p) && sys.repo_of.contains_key(*p)) {
+                        if pacman.insert(p.clone()) {
+                            pkg_by.insert(p.clone(), my_name.clone());
+                            steps.push(t!("plan_spare", "install {} as well: used if {} cannot be built", p, t.missing_part().and_then(|p| p.split_once(':')).map_or("", |p| p.1)));
+                        }
+                    }
+                }
+            }
+        }
         for (i, a) in t.actions.iter().enumerate() {
             let key = a.dedup_key();
             if let Some(first) = seen.get(&key) {
@@ -587,6 +601,12 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
             }
             seen.insert(key, my_name.clone());
             match checks.get(a, sys) {
+                // a theme's name is set, the theme is not here (an earlier installation failed): all
+                // of the option again, or what stands in for it
+                Check::Ok if missing && !a.needs_root() => {
+                    steps.push(a.text());
+                    idx.push(i);
+                }
                 Check::Ok => {}
                 Check::Needed(d) => {
                     if let Action::Packages { install, remove } = a {

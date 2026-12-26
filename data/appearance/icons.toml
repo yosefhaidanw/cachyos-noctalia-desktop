@@ -26,6 +26,8 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["klassy", "icons-win11"]
 risk = ["desktop", "package"]
+parts = ["bin:klassy-settings", "icons:Win11-dark"]
+fallback = ["look-icons-papirus", "look-icons-breeze-dark"]
 preview = { kind = "icons", theme = "klassy-dark" }
 [[tweak.action]]
 type = "kconfig"
@@ -56,6 +58,47 @@ key = "icon-theme"
 value = "'klassy-dark'"
 
 [[tweak]]
+id = "look-icons-andalus-light"
+name = "Andalus light"
+description = "The Andalus icons for light colours: Klassy's klassy theme built on the Windows 11 icons."
+category = "look"
+choice = "icons"
+desktops = ["kde"]
+only_if = ["plasma6"]
+requires_apps = ["klassy", "icons-win11"]
+risk = ["desktop", "package"]
+parts = ["bin:klassy-settings", "icons:Win11"]
+fallback = ["look-icons-papirus-light", "look-icons-breeze"]
+preview = { kind = "icons", theme = "klassy" }
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "SystemIconGeneration"
+key = "KlassyDarkIconThemeInherits"
+value = "Win11-dark"
+[[tweak.action]]
+type = "kconfig"
+file = "klassy/klassyrc"
+group = "SystemIconGeneration"
+key = "KlassyIconThemeInherits"
+value = "Win11"
+[[tweak.action]]
+type = "task"
+script = "klassy-icons-light.sh"
+[[tweak.action]]
+type = "task"
+script = "icon-overrides-light.sh"
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "klassy"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'klassy'"
+
+[[tweak]]
 id = "look-icons-win11"
 name = "Windows 11"
 description = "Colourful Windows 11-style icons."
@@ -65,6 +108,7 @@ desktops = ["any"]
 requires_apps = ["icons-win11"]
 risk = ["desktop", "package"]
 community = true
+parts = ["icons:Win11-dark"]
 preview = { kind = "icons", theme = "Win11-dark" }
 [[tweak.action]]
 type = "theme"
@@ -85,6 +129,7 @@ choice = "icons"
 desktops = ["any"]
 requires_apps = ["icons-fluent"]
 risk = ["desktop", "package"]
+parts = ["icons:Fluent-dark"]
 preview = { kind = "icons", theme = "Fluent-dark" }
 [[tweak.action]]
 type = "theme"
@@ -104,6 +149,7 @@ category = "look"
 choice = "icons"
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["icons:Papirus-Dark"]
 preview = { kind = "icons", theme = "Papirus-Dark" }
 [[tweak.action]]
 type = "packages"
@@ -119,6 +165,29 @@ key = "icon-theme"
 value = "'Papirus-Dark'"
 
 [[tweak]]
+id = "look-icons-papirus-light"
+name = "Papirus light"
+description = "Papirus with dark symbols, for light colours (in the repositories)."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+risk = ["desktop", "package"]
+parts = ["icons:Papirus-Light"]
+preview = { kind = "icons", theme = "Papirus-Light" }
+[[tweak.action]]
+type = "packages"
+install = ["papirus-icon-theme"]
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "Papirus-Light"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'Papirus-Light'"
+
+[[tweak]]
 id = "look-icons-tela"
 name = "Tela Circle"
 description = "Round, colourful icons."
@@ -127,6 +196,7 @@ choice = "icons"
 desktops = ["any"]
 requires_apps = ["icons-tela"]
 risk = ["desktop", "package"]
+parts = ["icons:Tela-circle-dark"]
 preview = { kind = "icons", theme = "Tela-circle-dark" }
 [[tweak.action]]
 type = "theme"
@@ -147,6 +217,8 @@ choice = "icons"
 desktops = ["any"]
 requires_apps = ["icons-whitesur"]
 risk = ["desktop", "package"]
+parts = ["icons:WhiteSur-dark"]
+fallback = ["look-icons-papirus"]
 preview = { kind = "icons", theme = "WhiteSur-dark" }
 [[tweak.action]]
 type = "theme"
@@ -167,6 +239,7 @@ choice = "icons"
 desktops = ["any"]
 requires_apps = ["icons-qogir"]
 risk = ["desktop", "package"]
+parts = ["icons:Qogir-Dark"]
 preview = { kind = "icons", theme = "Qogir-Dark" }
 [[tweak.action]]
 type = "theme"
@@ -187,6 +260,7 @@ choice = "icons"
 desktops = ["any"]
 requires_apps = ["icons-colloid"]
 risk = ["desktop", "package"]
+parts = ["icons:Colloid-Dark"]
 preview = { kind = "icons", theme = "Colloid-Dark" }
 [[tweak.action]]
 type = "theme"
@@ -220,3 +294,26 @@ type = "gsettings"
 schema = "org.gnome.desktop.interface"
 key = "icon-theme"
 value = "'breeze'"
+
+[[tweak]]
+id = "look-icons-breeze-dark"
+name = "Breeze Dark"
+description = "KDE Plasma's own icons for dark colours."
+category = "look"
+choice = "icons"
+desktops = ["any"]
+risk = ["desktop", "package"]
+preview = { kind = "icons", theme = "breeze-dark" }
+[[tweak.action]]
+type = "packages"
+install = ["breeze-icons"]
+[[tweak.action]]
+type = "theme"
+kind = "icons"
+name = "breeze-dark"
+[[tweak.action]]
+type = "gsettings"
+schema = "org.gnome.desktop.interface"
+key = "icon-theme"
+value = "'breeze-dark'"
+

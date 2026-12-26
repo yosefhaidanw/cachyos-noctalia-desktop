@@ -185,6 +185,7 @@ pub fn option(lc: &LookCtx, t: &Tweak, tweaks: &[Tweak]) -> Pic {
                         return crate::desktop::pointer_card(p);
                     }
                 }
+                "bar" | "files" => return crate::desktop::option_card(lc, t, tweaks),
                 "blur" => return crate::desktop::blur_card(&v("strength")),
                 "animation" => return crate::desktop::minimize_card(v("effect") == "magiclamp"),
                 "plasma" => return crate::desktop::plasma_card(&preview::style_look("plasma", "", &v("theme"), &preview::in_use(lc, tweaks))),

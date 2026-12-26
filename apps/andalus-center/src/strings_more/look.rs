@@ -34,4 +34,13 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("look.bad_file", "Not an Andalus look file: {}", "ليس ملف مظهر من أندلس: {}"),
     ("look.skipped", "Skipped unknown options: {}", "تُخطّيت خيارات غير معروفة: {}"),
     ("rev.look_partly", "Partly set already", "مضبوط جزئيًّا من قبل"),
+    ("look.not_here", "Not available here yet", "غير متاح هنا بعد"),
+    ("look.bar_later", "The Andalus desktop you chose brings its floating taskbar. Once it is set up, the other styles can be chosen here.", "سطح مكتب أندلس الذي اخترته يأتي بشريطه العائم. بعد إعداده يمكنك اختيار الأنماط الأخرى من هنا."),
+    ("look.unmet", "Parts of your last look that are not in effect", "أجزاء من مظهرك الأخير ليست سارية"),
+    ("look.not_taken", "The setting is different now", "الإعداد مختلف الآن"),
+    ("done.look", "The look, checked again", "المظهر بعد فحصه من جديد"),
+    ("done.look_ok", "Every part of it is in effect.", "كل أجزائه سارية."),
+    ("done.look_d", "These parts are not in effect.", "هذه الأجزاء ليست سارية."),
+    ("lk.t_taskbar", "Taskbar", "شريط المهام"),
+    ("lk.t_files", "Files", "الملفات"),
 ];

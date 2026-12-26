@@ -446,6 +446,10 @@ key = "gtk-application-prefer-dark-theme"
 value = "true"
 sep = "="
 create = true
+[[tweak.action]]
+type = "shell"
+set = "mode"
+value = "dark"
 
 [[tweak]]
 id = "unified-window-buttons"

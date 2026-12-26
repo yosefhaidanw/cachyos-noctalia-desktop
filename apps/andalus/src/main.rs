@@ -14,6 +14,7 @@
 //!   andalus look                           desktop look groups, their options and what is set now
 //!   andalus look show <group|preset>       one group's options, or what a preset picks
 //!   andalus look plan <preset|option>      what choosing it would change (dry run)
+//!   andalus look check [preset|option]     is every part of it in effect, and if not, why
 //!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
 //!   andalus shortcuts [check|fix]          do KDE's global shortcuts answer; put dead ones back in use
 //!   andalus sensors                        temperatures and fan speeds, read once
@@ -451,6 +452,20 @@ fn look_cmd(args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
+        Some("check") => {
+            // a preset or option, else what the last run set
+            let ids = match what {
+                Some(p) if l.preset(p).is_some() => l.picks(p)?,
+                Some(o) => vec![ts.iter().find(|t| &t.id == o && t.choice.is_some()).ok_or(format!("no look option or preset '{o}'"))?.id.clone()],
+                None => look::last_set(),
+            };
+            let bad = l.unmet(&ids, &ts, &System::probe());
+            for u in &bad {
+                println!("  ✗ {}: {}", u.id, u.why);
+            }
+            println!("{} of {} in effect", ids.len() - bad.len(), plural(ids.len(), "option", "options"));
+            Ok(())
+        }
         Some(cmd @ ("plan" | "apply")) => {
             let id = what.ok_or("usage: andalus look plan|apply <preset|option>")?;
             let mut rest: Vec<String> = vec![format!("look:{id}")];
@@ -479,7 +494,7 @@ fn look_cmd(args: &[String]) -> Result<(), String> {
             let flags: Vec<String> = args.iter().skip(1).filter(|a| a.starts_with('-')).cloned().collect();
             if flags.iter().any(|a| a == "--plan") { plan_profile(prof, &flags) } else { apply_profile(prof, &flags) }
         }
-        Some(x) => Err(format!("unknown look command '{x}' (list, show, plan, apply, export, import)")),
+        Some(x) => Err(format!("unknown look command '{x}' (list, show, check, plan, apply, export, import)")),
     }
 }
 

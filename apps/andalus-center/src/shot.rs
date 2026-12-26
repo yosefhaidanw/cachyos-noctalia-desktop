@@ -9,6 +9,10 @@
 //! and icon is and in what colour ("text: …"; whoever has the picture can measure how clear it is).
 //! `ANDALUS_CENTER_SHOT_CHECK=keys` then goes through the page with Tab and says what the keyboard does
 //! not reach, what has no name for a screen reader and what gets the focus out of sight ("keys: …").
+//! `ANDALUS_CENTER_SHOT_CHECK=still` chooses things on the page (in every tab, at the top and scrolled
+//! down), takes them back, discards them, and says what moved or changed its size ("moved: …"): nothing may.
+//! `=sun` saves the sun's way from day to night (or back) as `<path>-00.png` … and scrolling as
+//! `<path>-s00.png` …; `=suntime` changes them for real and says what that takes.
 use crate::studio::Studio;
 use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
@@ -34,6 +38,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             }
         });
     }
+    // ANDALUS_CENTER_SHOT_PRESS=review: the bar's Review was pressed; =find:<text>: that was searched
+    if let Ok(what) = std::env::var("ANDALUS_CENTER_SHOT_PRESS") {
+        let st = st.clone();
+        glib::timeout_add_local_once(Duration::from_millis(1300), move || match what.strip_prefix("find:") {
+            Some(t) => crate::find::open_with(&st, t),
+            None => st.press_next(),
+        });
+    }
     glib::timeout_add_local(Duration::from_millis(200), move || {
         let now = Instant::now();
         if st.is_busy() {
@@ -51,6 +63,22 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             scrolled.set(true);
             scroll_all(st.win.upcast_ref(), scroll.unwrap_or(0.0));
             return glib::ControlFlow::Continue;
+        }
+        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime"].contains(&v.as_str())) {
+            let (st, path) = (st.clone(), path.clone());
+            glib::spawn_future_local(async move {
+                match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
+                    Ok("sun") => crate::suncheck::pictures(&st, &path).await,
+                    Ok("suntime") => crate::suncheck::times(&st).await,
+                    _ => still(&st).await,
+                }
+                if let Err(e) = capture(st.win.upcast_ref(), &path) {
+                    eprintln!("andalus-center: screenshot: {e}");
+                }
+                st.win.close();
+                st.app.quit();
+            });
+            return glib::ControlFlow::Break;
         }
         if due && std::env::var_os("ANDALUS_CENTER_SHOT_CHECK").is_some() {
             for l in layout(st.win.upcast_ref()) {
@@ -369,4 +397,133 @@ fn keys(win: &adw::ApplicationWindow) {
         let b = f.compute_bounds(root).unwrap_or(graphene::Rect::new(0.0, 0.0, 0.0, 0.0));
         eprintln!("way: {i} {:.0},{:.0} {}", b.x(), b.y(), name(f));
     }
+}
+
+// ---------------------------------------------------------------------------- nothing moves
+
+/// Every widget under `w` for which `f` says so, the ones that are on the screen now.
+fn found(w: &gtk::Widget, f: &dyn Fn(&gtk::Widget) -> bool, out: &mut Vec<gtk::Widget>) {
+    if !w.is_mapped() {
+        return;
+    }
+    if f(w) {
+        out.push(w.clone());
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        c = x.next_sibling();
+        found(&x, f, out);
+    }
+}
+
+type Stand = std::collections::HashMap<gtk::Widget, (graphene::Rect, String)>;
+
+/// Where everything is, and how far everything is scrolled.
+fn stand(win: &gtk::Widget) -> Stand {
+    let mut all = vec![];
+    // (what is in the bar comes and goes with it; its place is looked at)
+    // (a switch's knob is what was moved; the Games page's command is longer with every option, inside
+    // a frame that is looked at)
+    found(win, &|w| w.css_name() != "slider" && !w.has_css_class("lo-cmd") && !w.ancestor(gtk::Stack::static_type()).is_some_and(|s| s.has_css_class("sill")), &mut all);
+    all.into_iter()
+        .filter_map(|w| {
+            let b = w.compute_bounds(win)?;
+            let v = w.downcast_ref::<gtk::ScrolledWindow>().map_or(0.0, |s| s.vadjustment().value());
+            Some((w.clone(), (b, format!("{} {} \"{}\" scrolled {v:.0}", w.css_name(), w.css_classes().join("."), words(&w)))))
+        })
+        .collect()
+}
+
+/// What stands elsewhere now, of all that is there both times.
+fn moved(when: &str, a: &Stand, b: &Stand) -> usize {
+    let mut n = 0;
+    for (w, (r, name)) in a {
+        let Some((q, now)) = b.get(w) else { continue };
+        let far = [r.x() - q.x(), r.y() - q.y(), r.width() - q.width(), r.height() - q.height()].iter().any(|d| d.abs() > 0.01);
+        let tail = |s: &str| s.rsplit(' ').next().map(str::to_string);
+        if far || tail(name) != tail(now) {
+            n += 1;
+            if n < 6 {
+                eprintln!("moved: {when}: {name}: {:.1},{:.1} {:.1}x{:.1} -> {:.1},{:.1} {:.1}x{:.1} {:?}", r.x(), r.y(), r.width(), r.height(), q.x(), q.y(), q.width(), q.height(), tail(now));
+            }
+        }
+    }
+    n
+}
+
+async fn still(st: &Rc<Studio>) {
+    let win: gtk::Widget = st.win.clone().upcast();
+    let wait = |ms| glib::timeout_future(Duration::from_millis(ms));
+    let all = |f: &dyn Fn(&gtk::Widget) -> bool| {
+        let mut v = vec![];
+        found(&win, f, &mut v);
+        v
+    };
+    let press = |w: &gtk::Widget| {
+        if let Some(b) = w.downcast_ref::<gtk::Button>() {
+            b.emit_clicked();
+        } else if let Some(s) = w.downcast_ref::<gtk::Switch>() {
+            s.set_active(!s.is_active());
+        }
+    };
+    let tabs = all(&|w| w.has_css_class("tab")).len().max(1);
+    let (mut looks, mut picks, mut wrong, mut seen) = (0, 0, 0, 0);
+    for t in 0..tabs {
+        if let Some(b) = all(&|w| w.has_css_class("tab")).into_iter().nth(t).and_downcast::<gtk::ToggleButton>() {
+            b.set_active(true);
+            wait(500).await;
+        }
+        for down in [0.0, 0.5] {
+            let scrolls: Vec<gtk::Adjustment> = all(&|w| w.is::<gtk::ScrolledWindow>()).iter().filter_map(|w| w.downcast_ref::<gtk::ScrolledWindow>()).map(|s| s.vadjustment()).collect();
+            if down > 0.0 && scrolls.iter().all(|a| a.upper() <= a.page_size() + 1.0) {
+                continue;
+            }
+            scrolls.iter().for_each(|a| a.set_value((a.upper() - a.page_size()) * down));
+            wait(200).await;
+            // what can be chosen: cards, switches, apps
+            let can = || {
+                all(&|w| {
+                    w.is_sensitive()
+                        && (w.has_css_class("app-add") || w.is::<gtk::Switch>() && w.has_css_class("sw") && !w.downcast_ref::<gtk::Switch>().is_some_and(|s| s.is_active()) || w.is::<gtk::Button>() && w.parent().is_some_and(|p| p.has_css_class("app-row")) && w.has_css_class("more-link") || w.has_css_class("card-face") && w.parent().is_some_and(|p| p.has_css_class("no-foot") && !p.has_css_class("now")))
+                })
+            };
+            let list = can();
+            if list.is_empty() {
+                continue;
+            }
+            let start = stand(&win);
+            seen = seen.max(start.len());
+            let mut check = |when: &str| {
+                looks += 1;
+                let n = moved(&format!("tab {t} at {down}: {when}"), &start, &stand(&win));
+                wrong += n;
+            };
+            let some: Vec<gtk::Widget> = [0, list.len() / 2, list.len() - 1].iter().map(|i| list[*i].clone()).collect();
+            for w in &some {
+                press(w);
+                picks += 1;
+                wait(350).await;
+                check("chosen");
+            }
+            for w in some.iter().rev() {
+                press(w);
+                wait(350).await;
+                check("taken back");
+            }
+            // all that is recommended, then everything discarded
+            press(&some[0]);
+            for l in all(&|w| w.has_css_class("head-link")) {
+                if st.page.borrow().as_str() == "tweaks" {
+                    press(&l);
+                }
+            }
+            picks += 1;
+            wait(350).await;
+            check("many chosen");
+            st.drop_waiting();
+            wait(450).await;
+            check("discarded");
+        }
+    }
+    eprintln!("still: {tabs} tabs, {picks} times chosen, {looks} comparisons of up to {seen} widgets, {wrong} moved");
 }

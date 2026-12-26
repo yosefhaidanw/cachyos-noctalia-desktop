@@ -23,7 +23,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// The sections as tabs: what one changes first, first (unknown ones come after these).
-const TABS: [&str; 11] = ["colors", "icons", "fonts", "buttons", "cursor", "style", "gtk", "effects", "terminal", "switcher", "login"];
+const TABS: [&str; 13] = ["colors", "taskbar", "icons", "files", "fonts", "buttons", "cursor", "style", "gtk", "effects", "terminal", "switcher", "login"];
 
 /// A desktop in small is this wide by high.
 const SHAPE: f64 = 1.55;
@@ -151,7 +151,15 @@ impl Ui {
         self.said.set_tooltip_text(Some(what));
     }
 
+    /// The Andalus desktop was chosen and waits: it brings a look and a taskbar of its own.
+    fn brings(&self) -> bool {
+        let own = |t: &String| self.ctx.tweak(t).is_some_and(|x| x.included.iter().any(|i| self.ctx.tweak(i).is_some_and(|y| y.choice.is_some())));
+        self.st.upgrade().is_some_and(|st| st.waiting.borrow().tweaks.iter().any(own))
+    }
+
     fn desk(&self, pick: impl Fn(&str) -> Option<String>, near: &str) -> Desk {
+        let coming = self.brings();
+        let pick = |g: &str| pick(g).or_else(|| (coming && g == "taskbar-style").then(|| "look-bar-glass-pill".to_string()));
         Desk::new(&self.lc, |g| pick(g).and_then(|id| self.ctx.tweak(&id)), |g| self.lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty() && pick(g).is_none()), near)
     }
 
@@ -179,6 +187,26 @@ impl Ui {
         self.preview.show(self.desk(|g| self.shown(&st, g).map(|t| t.id.clone()), &near).on_way(&self.way).pic());
         st.show_waiting();
     }
+}
+
+/// Why an option cannot be used here, as a sentence.
+fn why_not(ctx: &Ctx, t: &Tweak) -> Option<String> {
+    let TState::Unavailable(v) = ctx.state(&t.id) else { return None };
+    let s = v.first().map(|x| x.render(lang())).unwrap_or_default();
+    let mut c = s.chars();
+    Some(c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_else(|| tr("look.unavailable").into()))
+}
+
+/// The parts of the look set last that are not in effect, each with its reason.
+fn unmet(ui: &Rc<Ui>) -> Option<gtk::Box> {
+    let all: Vec<String> = ui.lc.unmet.iter().filter_map(|u| ui.ctx.tweak(&u.id).map(|t| format!("{}: {}", name_of(t), crate::lookdata::plain_reason(u)))).collect();
+    if all.is_empty() {
+        return None;
+    }
+    let b = widgets::notice(Level::Info, tr("look.unmet"), &all.join("\n"));
+    let exact: Vec<String> = ui.lc.unmet.iter().map(|u| u.why.render(lang())).collect();
+    b.set_tooltip_text(Some(&exact.join("\n")));
+    Some(b)
 }
 
 /// The heading of a group: its name, what is known of it, and the way back from its last change.
@@ -242,6 +270,12 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     let sec = ui.lc.look.sections.iter().find(|x| x.id == s.id);
     ui.head.say(sec.map(|x| x.name_in(lang())).unwrap_or(&s.id), sec.map(|x| x.description_in(lang())).unwrap_or(""));
     let mut cards = vec![];
+    // a whole section this desktop has nothing for says so once, above its pictures
+    let mut reasons: Vec<Option<String>> = s.groups.iter().flat_map(|c| ui.lc.look.options(&c.id, &ui.ctx.tweaks)).map(|t| why_not(&ui.ctx, t)).collect();
+    reasons.dedup();
+    if let [Some(why)] = reasons.as_slice() {
+        ui.shelf.put_line(&widgets::notice(Level::Info, tr("look.not_here"), if s.id == "taskbar" && ui.brings() { tr("look.bar_later") } else { why }));
+    }
     for c in &s.groups {
         // one group whose name is the page's needs no heading, unless there is something to say
         let line = group_line(ui, st, c);
@@ -256,9 +290,9 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
             let face = gtk::Button::new();
             let card = Card::new(&face, &mock::option(&ui.lc, t, &ui.ctx.tweaks), &name_of(t), None);
             face.set_tooltip_text(Some(&t.description_in(lang())).filter(|d| !d.is_empty()).map(|x| x.as_ref()));
-            if matches!(ui.ctx.state(&t.id), TState::Unavailable(_)) {
+            if let Some(why) = why_not(&ui.ctx, t) {
                 card.set_sensitive(false);
-                face.set_tooltip_text(Some(tr("look.unavailable")));
+                face.set_tooltip_text(Some(&why));
             }
             let (u, g, id) = (Rc::downgrade(ui), c.id.clone(), t.id.clone());
             face.connect_clicked(move |_| {
@@ -273,7 +307,9 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     // many fonts: each a line of text with its name in one line
     let fonts = s.id == "fonts";
     // (a font's name is long)
-    ui.shelf.set_columns(13.0, if fonts { 8.6 } else { 7.0 }, None);
+    // (a taskbar is a thin line in its picture, and a window is full of small things)
+    let wide = matches!(s.id.as_str(), "taskbar" | "files");
+    ui.shelf.set_columns(if wide { 15.0 } else { 13.0 }, if fonts { 8.6 } else if wide { 12.0 } else { 7.0 }, None);
     ui.shelf.set_flat(if fonts { 1.45 } else { 1.0 });
     if fonts {
         cards.iter().for_each(|c| c.card.one_line());
@@ -320,12 +356,12 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
         line.append(&l);
     }
     b.append(&line);
-    let sh = Shelf::new(9.0, 6.0);
-    sh.set_gaps(0.6, 0.6);
+    let sh = Shelf::new(9.0, 4.0);
+    sh.set_gaps(0.5, 0.6);
     let mut all = vec![];
     for p in ui.lc.look.presets.iter().filter(|p| !p.picks.is_empty()) {
         let own: Vec<(String, String)> = ui.picks(&p.id).iter().filter_map(|t| t.choice.clone().map(|g| (g, t.id.clone()))).collect();
-        let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").pic();
+        let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").small_pic();
         let face = gtk::Button::new();
         let card = Card::new(&face, &pic, p.name_in(lang()), None);
         card.no_signs();
@@ -356,8 +392,9 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     let s2 = sh.downgrade();
     theme::follow(&sh, move |w| {
         if let Some(s) = s2.upgrade() {
-            // in a small window two by two
-            s.set_columns(9.0, 6.0, Some(if w == Width::Small { 2 } else { n.max(1) }));
+            // all in one line under the desktop, so that they are seen without scrolling; in a small
+            // window, which scrolls as a whole, large enough to know each by its picture
+            s.set_columns(9.0, 4.0, Some(if w == Width::Small { 2 } else { n.max(1) }));
         }
     });
     b.append(&sh);
@@ -460,29 +497,37 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     left.append(&ui.preview);
     left.append(&ui.said);
     left.append(&ready(&ui, st));
-    // the Andalus desktop brings a look of its own
-    let brings = |t: &String| ctx.tweak(t).is_some_and(|x| x.included.iter().any(|i| ctx.tweak(i).is_some_and(|y| y.choice.is_some())));
-    if st.waiting.borrow().tweaks.iter().any(brings) {
+    if let Some(b) = unmet(&ui) {
+        left.append(&b);
+    }
+    if ui.brings() {
         left.append(&label(tr("look.bundle_d"), &["group-note"]));
     }
     if !ui.lc.plasma && ui.lc.hidden_groups() > 0 {
         left.append(&label(&trf("look.kde_hidden_d", &[&ui.lc.hidden_groups()]), &["group-note"]));
     }
-    let scroll = |w: &gtk::Widget| {
+    // each half scrolls for itself; in a small window they scroll together, as one page
+    let scroll = |w: &gtk::Widget, whole: bool| {
         let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(w).vexpand(true).hexpand(true).build();
         s.add_css_class("shelf-in");
+        let s2 = s.downgrade();
+        theme::follow(&s, move |w| {
+            if let Some(s) = s2.upgrade() {
+                s.set_vscrollbar_policy(if (w == Width::Small) == whole { gtk::PolicyType::Automatic } else { gtk::PolicyType::Never });
+            }
+        });
         s
     };
     let g = gtk::Grid::new();
     g.set_column_homogeneous(true);
     g.add_css_class("look-grid");
-    g.attach(&scroll(left.upcast_ref()), 0, 0, 2, 1);
-    g.attach(&scroll(ui.shelf.upcast_ref()), 2, 0, 3, 1);
+    g.attach(&scroll(left.upcast_ref(), false), 0, 0, 2, 1);
+    g.attach(&scroll(ui.shelf.upcast_ref(), false), 2, 0, 3, 1);
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     page.add_css_class("pg");
     page.set_vexpand(true);
     page.append(&ui.head.root);
-    page.append(&g);
+    page.append(&scroll(g.upcast_ref(), true));
     holder.append(&page);
     let u = Rc::downgrade(&ui);
     st.waits(move || {

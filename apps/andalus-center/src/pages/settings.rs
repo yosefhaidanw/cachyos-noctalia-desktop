@@ -104,7 +104,8 @@ fn little(parts: &[&str]) -> gtk::Box {
     b
 }
 
-fn colors(st: &Rc<Studio>) -> Shelf {
+/// Light, dark, or as the system has it: at once.
+pub(super) fn colors(st: &Rc<Studio>) -> Shelf {
     let f = Shelf::new(24.0, 7.0);
     f.set_columns(24.0, 7.0, Some(3));
     f.add_css_class("picks");

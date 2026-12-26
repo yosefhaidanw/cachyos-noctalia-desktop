@@ -1,12 +1,14 @@
 # Desktop look presets (docs/14 §5.1): one option per choice group. Groups a preset leaves out
-# keep their current value. "andalus" is the reference PC exactly; "kde" is every group's stock
+# keep their current value. "andalus" is the reference PC exactly and
+# "andalus-light" its light half (`pair`: a test keeps the two complete); "kde" is every group's stock
 # option (checked by a test); "keep" changes nothing.
 
 [[preset]]
 id = "andalus"
-name = "Andalus"
-description = "Exactly the Andalus reference PC: Inter, Klassy Windows 11 buttons, Darkly, colours from the wallpaper, Andalus icons, Bibata."
+name = "Andalus dark"
+description = "Exactly the Andalus reference PC: Inter, Klassy Windows 11 buttons, Darkly, dark colours from the wallpaper, Andalus icons, Thunar and the floating taskbar (when the Andalus desktop is set up)."
 order = 1
+pair = "andalus-light"
 picks = [
   "look-font-inter",
   "look-font-size-10",
@@ -33,13 +35,54 @@ picks = [
   "look-ghostty-noctalia",
   "look-login-match",
   "look-splash-breeze",
+  "look-konsole-andalus",
+  "look-files-thunar",
+  "look-bar-glass-pill",
+]
+
+[[preset]]
+id = "andalus-light"
+name = "Andalus light"
+description = "Andalus by daylight: the same shapes, with light colours from the wallpaper, light icons, and light GTK apps, Thunar, terminals and taskbar."
+order = 2
+pair = "andalus"
+light = true
+picks = [
+  "look-font-inter",
+  "look-font-size-10",
+  "look-mono-jetbrains",
+  "look-arabic-naskh",
+  "look-buttons-windows",
+  "look-deco-klassy",
+  "look-klassy-win11",
+  "look-titlebar-normal",
+  "look-style-darkly",
+  "look-plasma-darkly",
+  "look-colors-materialyou-light",
+  "look-icons-andalus-light",
+  "look-cursor-bibata-classic",
+  "look-cursor-size-24",
+  "look-gtk-adw-light",
+  "look-term-glass",
+  "look-term-comfortable",
+  "look-effects-andalus",
+  "look-minimize-magiclamp",
+  "look-switcher-cover",
+  "look-switcher-this-desktop",
+  "look-switcher-highlight-on",
+  "look-ghostty-noctalia",
+  "look-login-match",
+  "look-splash-breeze",
+  "look-konsole-andalus-light",
+  "look-files-thunar",
+  "look-bar-glass-pill",
 ]
 
 [[preset]]
 id = "windows"
 name = "Windows-like"
 description = "Windows button order, Breeze dark, Papirus icons, Bibata pointer and Inter; repository packages only, nothing from the AUR."
-order = 2
+order = 3
 repo_only = true
 picks = [
   "look-font-inter",
@@ -60,13 +103,15 @@ picks = [
   "look-switcher-grid",
   "look-switcher-this-desktop",
   "look-switcher-highlight-on",
+  "look-files-thunar",
+  "look-bar-centered",
 ]
 
 [[preset]]
 id = "macos"
 name = "macOS-like"
 description = "Coloured circle buttons (on the right, like every Andalus look), WhiteSur icons and pointer, translucent Darkly."
-order = 3
+order = 4
 picks = [
   "look-font-inter",
   "look-font-size-10",
@@ -90,13 +135,14 @@ picks = [
   "look-switcher-icons",
   "look-switcher-this-desktop",
   "look-switcher-highlight-off",
+  "look-bar-cupertino",
 ]
 
 [[preset]]
 id = "kde"
 name = "KDE defaults"
 description = "Plasma's own look: Breeze everywhere, Noto Sans, Hack. The way back after trying another look."
-order = 4
+order = 5
 picks = [
   "look-font-noto",
   "look-font-size-10",
@@ -123,13 +169,15 @@ picks = [
   "look-ghostty-default",
   "look-login-stock",
   "look-splash-breeze",
+  "look-konsole-default",
+  "look-files-dolphin",
 ]
 
 [[preset]]
 id = "keep"
 name = "Keep current"
 description = "Change nothing in the look."
-order = 5
+order = 6
 picks = []
 
 # "Export / import my look": a page part that is a tool, not choice groups (Look::export /

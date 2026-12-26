@@ -5,6 +5,7 @@
 #    "This PC", Home, Desktop, Trash, bookmarks, devices, Network) with small colour icons, the
 #    status bar, the folder name as the window title, sizes in KB/MB like Windows, full dates;
 #    speed: no item counts for folders, thumbnails only for local files up to 256 MB
+#    (32 px: the Windows 11 icons are colourful from that size on, thin outlines below it)
 #  - Quick access: Downloads, Documents, Pictures, Music and Videos as bookmarks (the ones missing)
 #  - a "Copy as path" custom action on Ctrl+Shift+C (needs wl-copy); every other Explorer key
 #    (F2, Ctrl+L, Alt+D, Alt+Up, Alt+Left, F5, Ctrl+Shift+N, Alt+Enter, Ctrl+T, Delete) is
@@ -36,7 +37,7 @@ ACCEL_LINE='(gtk_accel_path "<Actions>/ThunarActions/uca-action-andalus-copy-pat
 # name|type|value
 PROPS=(
   "last-view|string|ThunarDetailsView"
-  "last-details-view-zoom-level|string|THUNAR_ZOOM_LEVEL_38_PERCENT"
+  "last-details-view-zoom-level|string|THUNAR_ZOOM_LEVEL_50_PERCENT"
   "last-details-view-visible-columns|string|THUNAR_COLUMN_DATE_MODIFIED,THUNAR_COLUMN_NAME,THUNAR_COLUMN_SIZE,THUNAR_COLUMN_TYPE"
   "last-details-view-column-order|string|THUNAR_COLUMN_NAME,THUNAR_COLUMN_DATE_MODIFIED,THUNAR_COLUMN_SIZE,THUNAR_COLUMN_TYPE,THUNAR_COLUMN_SIZE_IN_BYTES,THUNAR_COLUMN_DATE_CREATED,THUNAR_COLUMN_DATE_ACCESSED,THUNAR_COLUMN_DATE_DELETED,THUNAR_COLUMN_RECENCY,THUNAR_COLUMN_LOCATION,THUNAR_COLUMN_GROUP,THUNAR_COLUMN_MIME_TYPE,THUNAR_COLUMN_OWNER,THUNAR_COLUMN_PERMISSIONS"
   "last-details-view-fixed-columns|bool|true"

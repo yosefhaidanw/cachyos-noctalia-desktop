@@ -211,10 +211,12 @@ pub fn chips(items: &[String], kind: &str) -> adw::WrapBox {
 
 thread_local! {
     /// desktop-file name and Name= (lowercase) to its Icon=, read once
-    static DESKTOP_ICONS: std::cell::OnceCell<std::rc::Rc<std::collections::HashMap<String, String>>> = const { std::cell::OnceCell::new() };
     /// app id -> the icon found for it (the apps page asks for hundreds, again on every filter)
     static APP_ICONS: std::cell::RefCell<std::collections::HashMap<String, Option<String>>> = std::cell::RefCell::new(std::collections::HashMap::new());
 }
+
+type IconMap = std::sync::Arc<std::collections::HashMap<String, String>>;
+static DESKTOP_ICONS: std::sync::OnceLock<IconMap> = std::sync::OnceLock::new();
 
 /// After an apply: icons of newly installed apps are looked up again.
 pub fn forget_app_icons() {
@@ -222,9 +224,9 @@ pub fn forget_app_icons() {
 }
 
 /// Shared, not copied: this map has an entry per installed desktop file.
-fn desktop_icons() -> std::rc::Rc<std::collections::HashMap<String, String>> {
-    DESKTOP_ICONS.with(|c| {
-        c.get_or_init(|| {
+fn desktop_icons() -> IconMap {
+    DESKTOP_ICONS
+        .get_or_init(|| {
             let mut m = std::collections::HashMap::new();
             let home = andalus_core::data::home();
             let mut dirs = vec![
@@ -262,10 +264,9 @@ fn desktop_icons() -> std::rc::Rc<std::collections::HashMap<String, String>> {
                     }
                 }
             }
-            std::rc::Rc::new(m)
+            IconMap::new(m)
         })
         .clone()
-    })
 }
 
 /// The real icon of a catalog app: its `icon` name, then the Icon= of its installed desktop file,
@@ -279,12 +280,8 @@ pub fn resolve_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
     found
 }
 
-fn find_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
-    let theme = gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d))?;
-    let has = |n: &str| !n.is_empty() && (theme.has_icon(n) || (n.starts_with('/') && std::path::Path::new(n).is_file()));
-    if has(&app.icon) {
-        return Some(app.icon.clone());
-    }
+/// The names an app's icon may have: its own, then variants of them.
+fn icon_names(app: &andalus_core::catalog::App) -> (Vec<String>, Vec<String>) {
     let strip = |p: &str| p.trim_end_matches("-bin").trim_end_matches("-git").to_string();
     let mut keys: Vec<String> = vec![app.icon.clone(), app.id.clone(), app.name.to_lowercase(), app.name.to_lowercase().replace(' ', "-")];
     for p in app.packages.pacman.iter().chain(&app.packages.aur) {
@@ -300,6 +297,16 @@ fn find_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
         let k = k.to_lowercase();
         variants.extend([k.clone(), format!("{k}-browser"), format!("{k}-desktop"), format!("org.{k}.{k}")]);
     }
+    (keys, variants)
+}
+
+fn find_app_icon(app: &andalus_core::catalog::App) -> Option<String> {
+    let theme = gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d))?;
+    let has = |n: &str| !n.is_empty() && (theme.has_icon(n) || (n.starts_with('/') && std::path::Path::new(n).is_file()));
+    if has(&app.icon) {
+        return Some(app.icon.clone());
+    }
+    let (keys, variants) = icon_names(app);
     let map = desktop_icons();
     for k in keys.iter().chain(&variants) {
         if let Some(icon) = map.get(&k.to_lowercase()) {
@@ -353,23 +360,25 @@ fn appstream_dirs() -> Vec<std::path::PathBuf> {
     out
 }
 
-thread_local! {
-    /// file stem (lowercase; Arch's `<package>_<desktop id>` also under its package) -> path
-    static APPSTREAM_ICONS: std::cell::RefCell<Option<std::rc::Rc<std::collections::HashMap<String, String>>>> = const { std::cell::RefCell::new(None) };
-}
+/// file stem (lowercase; Arch's `<package>_<desktop id>` also under its package) -> path
+static APPSTREAM_ICONS: std::sync::Mutex<Option<IconMap>> = std::sync::Mutex::new(None);
 
 /// Drop the lookups behind [`resolve_app_icon`] that only the apps lists need: the other icon
 /// themes (their indexes are ~13 MB) and the software catalogs' icon lists. The answers already
 /// found stay. At exit they may be gone already.
 pub fn release_icon_lookups() {
     let _ = THEMES.try_with(|c| c.borrow_mut().take());
-    let _ = APPSTREAM_ICONS.try_with(|c| c.borrow_mut().take());
+    // (being filled on another thread right now: then it is wanted)
+    if let Ok(mut m) = APPSTREAM_ICONS.try_lock() {
+        m.take();
+    }
 }
 
-fn appstream_icons() -> std::rc::Rc<std::collections::HashMap<String, String>> {
-    APPSTREAM_ICONS.with(|c| {
-        c.borrow_mut()
-            .get_or_insert_with(|| {
+fn appstream_icons() -> IconMap {
+    APPSTREAM_ICONS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(|| {
             let mut m = std::collections::HashMap::new();
             for d in appstream_dirs() {
                 let Ok(rd) = std::fs::read_dir(&d) else { continue };
@@ -384,10 +393,9 @@ fn appstream_icons() -> std::rc::Rc<std::collections::HashMap<String, String>> {
                     m.entry(stem).or_insert(path);
                 }
             }
-            std::rc::Rc::new(m)
+            IconMap::new(m)
         })
         .clone()
-    })
 }
 
 fn appstream_icon(app: &andalus_core::catalog::App) -> Option<String> {
@@ -481,6 +489,90 @@ pub fn app_pic(app: &andalus_core::catalog::App, fallback: &str) -> gtk::Widget 
     w.set_valign(gtk::Align::Center);
     w.add_css_class("app-pic");
     w
+}
+
+/// A copy of an app's icon in another icon theme installed here, by its files alone (any thread).
+fn other_theme_file(names: &[&String], current: &str) -> Option<String> {
+    let dirs = [std::path::PathBuf::from("/usr/share/icons"), andalus_core::data::home().join(".local/share/icons")];
+    for t in OTHER_THEMES.iter().filter(|t| **t != current) {
+        for d in dirs.iter().map(|d| d.join(t)).filter(|d| d.join("index.theme").is_file()) {
+            let sub: Vec<_> = ["64x64/apps", "apps/64", "48x48/apps", "apps/48", "scalable/apps", "apps/scalable", "128x128/apps", "apps/128"].iter().map(|s| d.join(s)).filter(|s| s.is_dir()).collect();
+            for n in names.iter().filter(|n| !n.is_empty() && !n.contains('/')) {
+                for f in sub.iter().flat_map(|s| ["svg", "png"].map(|e| s.join(format!("{n}.{e}")))) {
+                    if f.is_file() {
+                        return Some(f.to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// An app's icon in a small slot, for a list that must not wait: what is known at once is there at
+/// once, else its first letter until the files were looked through on another thread.
+pub fn app_icon_soon(app: &andalus_core::catalog::App, fallback: &str, size: i32) -> gtk::Widget {
+    let slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    slot.set_size_request(size, size);
+    slot.set_valign(gtk::Align::Center);
+    let theme = gdk::Display::default().map(|d| gtk::IconTheme::for_display(&d));
+    let image = move |n: &str| {
+        let i = if n.starts_with('/') { gtk::Image::from_file(n) } else { gtk::Image::from_icon_name(n) };
+        i.set_pixel_size(size);
+        i
+    };
+    if let Some(g) = font_glyph(app) {
+        slot.append(&font_bubble(g, size));
+        return slot.upcast();
+    }
+    let known = APP_ICONS.with(|c| c.borrow().get(&app.id).cloned().flatten());
+    let quick = known.filter(|n| !n.starts_with('/')).or_else(|| theme.as_ref().filter(|t| !app.icon.is_empty() && t.has_icon(&app.icon)).map(|_| app.icon.clone()));
+    if let Some(n) = quick {
+        slot.append(&image(&n));
+        return slot.upcast();
+    }
+    slot.append(&monogram(&app.name, size));
+    let (a, fallback, w) = (app.clone(), fallback.to_string(), slot.downgrade());
+    let current = gtk::Settings::default().and_then(|s| s.gtk_icon_theme_name()).map(|s| s.to_string()).unwrap_or_default();
+    glib::spawn_future_local(async move {
+        let id = a.id.clone();
+        let (names, copy) = crate::engine::bg(move || {
+            let (keys, variants) = icon_names(&a);
+            let map = desktop_icons();
+            let mut names: Vec<String> = keys.iter().chain(&variants).filter_map(|k| map.get(&k.to_lowercase()).cloned()).collect();
+            names.extend(variants.iter().cloned());
+            let copy = appstream_icon(&a).or_else(|| other_theme_file(&keys.iter().chain(&variants).collect::<Vec<_>>(), &current));
+            // (decoded here, not where one types)
+            let copy = copy.map(|f| (gdk::Texture::from_filename(&f).ok(), f));
+            (names, copy)
+        })
+        .await;
+        let has = |n: &str| theme.as_ref().is_some_and(|t| t.has_icon(n)) || n.starts_with('/') && std::path::Path::new(n).is_file();
+        let (n, texture) = match (names.into_iter().find(|n| has(n)), copy) {
+            (Some(n), _) => (n, None),
+            (None, Some((t, f))) => (f, t),
+            _ if has(&fallback) => (fallback.clone(), None),
+            _ => return,
+        };
+        if n != fallback {
+            APP_ICONS.with(|c| {
+                c.borrow_mut().entry(id).or_insert_with(|| Some(n.clone()));
+            });
+        }
+        let Some(slot) = w.upgrade() else { return };
+        while let Some(c) = slot.first_child() {
+            slot.remove(&c);
+        }
+        match texture {
+            Some(t) => {
+                let i = gtk::Image::from_paintable(Some(&t));
+                i.set_pixel_size(size);
+                slot.append(&i);
+            }
+            None => slot.append(&image(&n)),
+        }
+    });
+    slot.upcast()
 }
 
 /// What a font package's bubble shows: its script or its kind (None: not a font package).

@@ -365,9 +365,50 @@ pub(crate) fn theme_before(kind: &str, old: Option<String>) -> Option<String> {
 /// Apply one user-side action, journalling what it replaces and what it left.
 pub fn run_user_step(run: &str, s: &UserStep) -> Result<()> {
     journal::touched();
-    let r = user_step(run, s);
+    let r = match stand_in(run, s) {
+        Some(instead) => instead,
+        None => user_step(run, s),
+    };
     journal::note_written(run, &journal::touched());
     r
+}
+
+/// The look options of a run that have a part missing: (run, option) → already dealt with.
+static INSTEAD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(vec![]);
+
+/// A look option whose program or theme is not on this PC (its AUR build failed or was stopped) is
+/// not written: the names of themes that are not there leave a half changed, ugly desktop. The
+/// first option that can stand in for it is applied, once, and the step's error says so; the
+/// other steps of the option have nothing to do. None: nothing is missing.
+fn stand_in(run: &str, s: &UserStep) -> Option<Result<()>> {
+    let done = |l: &Vec<(String, String)>| l.iter().any(|(r, t)| r == run && *t == s.tweak);
+    if INSTEAD.lock().is_ok_and(|l| done(&l)) {
+        return Some(Ok(()));
+    }
+    // (options without parts are most of them: known without reading the data again)
+    let all = if s.tweak.starts_with("look-") { crate::tweaks::load().ok()? } else { return None };
+    let t = all.iter().find(|t| t.id == s.tweak)?;
+    let part = t.missing_part()?.to_string();
+    if let Ok(mut l) = INSTEAD.lock() {
+        l.push((run.to_string(), s.tweak.clone()));
+    }
+    let lang = crate::l10n::session_lang();
+    let what = part.split_once(':').map_or(part.as_str(), |p| p.1).to_string();
+    let name = crate::l10n::Arg::data("tweak", &t.id, "name", &t.name);
+    let Some(fb) = t.fallback.iter().filter_map(|id| all.iter().find(|x| x.id == *id)).find(|x| x.missing_part().is_none()) else {
+        return Some(Err(t!("part_missing", "{}: {} is not installed, so this part of the look stays as it was", name, what).render(lang)));
+    };
+    let mut errors = vec![];
+    for a in fb.actions.iter().filter(|a| !a.needs_root()) {
+        if let Err(e) = user_step(run, &UserStep { tweak: fb.id.clone(), action: a.clone(), notify: vec![] }) {
+            errors.push(e);
+        }
+    }
+    let mut say = t!("part_instead", "{}: {} is not installed, so {} was used instead", name, what, crate::l10n::Arg::data("tweak", &fb.id, "name", &fb.name)).render(lang);
+    if !errors.is_empty() {
+        say = format!("{say} ({})", errors.join("; "));
+    }
+    Some(Err(say))
 }
 
 /// After the last user step of a run ([`notify_after`] included): what the run left, now that the
@@ -562,6 +603,25 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
             journal::add(&Entry::new(run, "user_file", path.clone(), Some(run.to_string())))?;
             std::fs::remove_file(&target).map_err(|e| format!("{}: {e}", target.display()))
         }
+        Action::Shell { set, value } => {
+            // whole copies of the files Studio rewrites: Undo puts back the very same bytes as long
+            // as nothing else changed them, else only the setting
+            let files: &[&str] = match set.as_str() {
+                "mode" => &[],
+                "bar" => &[crate::shell::CONFIG],
+                _ => &[crate::shell::CONFIG, crate::shell::SETTINGS],
+            };
+            for f in files {
+                let target = data::expand(f);
+                let there = target.exists();
+                if there {
+                    back_up(&target, &backup_path(run, f))?;
+                }
+                journal::add(&Entry::new(run, "user_file", *f, there.then(|| run.to_string())))?;
+            }
+            journal::add(&Entry::new(run, "shell", set.clone(), crate::shell::written(set)))?;
+            crate::shell::set(set, Some(value))
+        }
         Action::Font { role, family, size } => {
             use crate::settings as st;
             let (keys, gkey, def_family, def_size) = st::font_role(role).ok_or_else(|| format!("unknown font role {role}"))?;
@@ -609,7 +669,7 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
 
 /// Write a file in one move, so that a crash leaves the old one or the new one and never half of
 /// it. Its permissions stay; a symbolic link (dotfiles kept elsewhere) stays one.
-fn write_atomic(target: &Path, body: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(target: &Path, body: &[u8]) -> Result<()> {
     let real = std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     let name = real.file_name().ok_or("not a file")?.to_string_lossy().to_string();
@@ -683,6 +743,11 @@ pub fn notify_kinds(steps: &[UserStep]) -> std::collections::BTreeSet<String> {
         };
         k.extend(v.into_iter().map(str::to_string));
     }
+    // klassy-icons.sh generated the icon themes after the keys were set. Once more at the end would
+    // empty their folders again, with the Andalus icons the step after it put there.
+    if steps.iter().any(|s| matches!(&s.action, Action::Task { script, .. } if script.starts_with("klassy-icons"))) {
+        k.remove("klassy");
+    }
     k
 }
 
@@ -690,7 +755,43 @@ pub fn notify_kinds(steps: &[UserStep]) -> std::collections::BTreeSet<String> {
 /// font cache, Klassy icons, …). Call it after every user step of a run; the failures (a missing
 /// tool or session is not one).
 pub fn notify_after(steps: &[UserStep]) -> Vec<String> {
-    crate::settings::notify_all(&notify_kinds(steps))
+    let mut said = crate::settings::notify_all(&notify_kinds(steps));
+    said.extend(look_check(steps));
+    said
+}
+
+/// What [`look_check`] found in this program's last run: the run, how many options it looked at,
+/// and the ones that are not in effect.
+type Checked = (String, usize, Vec<crate::look::Unmet>);
+static CHECKED: std::sync::Mutex<Option<Checked>> = std::sync::Mutex::new(None);
+
+/// How the look options of a run turned out when they were looked at again (None: the run had none,
+/// or it was another program's).
+pub fn look_checked(run: &str) -> Option<(usize, Vec<crate::look::Unmet>)> {
+    CHECKED.lock().ok()?.as_ref().filter(|c| c.0 == run).map(|c| (c.1, c.2.clone()))
+}
+
+/// Look at every look option of a run again, as the desktop has it now: what did not take effect,
+/// and why. The Look page shows the same ([`crate::look::last_set`]). What a stand-in replaced has
+/// been said by its step.
+fn look_check(steps: &[UserStep]) -> Vec<String> {
+    let mut ids: Vec<String> = steps.iter().map(|s| s.tweak.clone()).filter(|t| t.starts_with("look-")).collect();
+    ids.dedup();
+    let run = PRE_RUN.lock().ok().and_then(|p| p.as_ref().map(|(r, _)| r.clone()));
+    let (Some(run), false) = (run, ids.is_empty()) else { return vec![] };
+    let (Ok(look), Ok(tweaks)) = (crate::look::load(), crate::tweaks::load()) else { return vec![] };
+    crate::look::note_set(&run, &ids);
+    let told: Vec<String> = INSTEAD.lock().map(|l| l.iter().filter(|(r, _)| *r == run).map(|(_, t)| t.clone()).collect()).unwrap_or_default();
+    let lang = crate::l10n::session_lang();
+    let bad = look.unmet(&ids, &tweaks, &crate::system::System::probe());
+    if let Ok(mut c) = CHECKED.lock() {
+        *c = Some((run, ids.len(), bad.clone()));
+    }
+    let mut v: Vec<String> = bad.into_iter().filter(|u| !told.contains(&u.id)).map(|u| t!("look_unmet", "not in effect: {}: {}", u.name, u.why).render(lang)).collect();
+    if v.is_empty() && told.is_empty() {
+        v.push(t!("look_all_met", "every part of the look is in effect ({})", ids.len()).render(lang));
+    }
+    v
 }
 
 /// The same after an undo, from the journal entries it put back.
@@ -976,6 +1077,7 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
                 None => crate::settings::apply_theme(kind, None, None),
             }
         }
+        "shell" => crate::shell::set(&e.key, e.before.as_deref()),
         "task" => {
             if !crate::tweaks::valid_task(&e.key) {
                 return Err("bad journal entry".into());

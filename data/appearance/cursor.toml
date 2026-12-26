@@ -25,6 +25,7 @@ choice = "cursor"
 desktops = ["any"]
 requires_apps = ["bibata"]
 risk = ["desktop", "package"]
+parts = ["cursor:Bibata-Modern-Classic"]
 preview = { kind = "cursor", theme = "Bibata-Modern-Classic" }
 [[tweak.action]]
 type = "theme"
@@ -69,6 +70,7 @@ choice = "cursor"
 desktops = ["any"]
 requires_apps = ["bibata"]
 risk = ["desktop", "package"]
+parts = ["cursor:Bibata-Modern-Ice"]
 preview = { kind = "cursor", theme = "Bibata-Modern-Ice" }
 [[tweak.action]]
 type = "theme"
@@ -113,6 +115,7 @@ choice = "cursor"
 desktops = ["any"]
 requires_apps = ["bibata"]
 risk = ["desktop", "package"]
+parts = ["cursor:Bibata-Modern-Amber"]
 preview = { kind = "cursor", theme = "Bibata-Modern-Amber" }
 [[tweak.action]]
 type = "theme"
@@ -157,6 +160,7 @@ choice = "cursor"
 desktops = ["any"]
 requires_apps = ["bibata"]
 risk = ["desktop", "package"]
+parts = ["cursor:Bibata-Original-Classic"]
 preview = { kind = "cursor", theme = "Bibata-Original-Classic" }
 [[tweak.action]]
 type = "theme"
@@ -340,6 +344,7 @@ choice = "cursor"
 desktops = ["any"]
 requires_apps = ["cursor-whitesur"]
 risk = ["desktop", "package"]
+parts = ["cursor:WhiteSur-cursors"]
 preview = { kind = "cursor", theme = "WhiteSur-cursors" }
 [[tweak.action]]
 type = "theme"
