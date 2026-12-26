@@ -175,6 +175,20 @@ mod tests {
         assert_eq!(shipped, ours);
     }
 
+    /// Noctalia 5.8 warns above 5, and Studio does not write a config Noctalia warns about: the
+    /// whole style could not be chosen.
+    #[test]
+    fn no_style_goes_beyond_noctalias_limits() {
+        fn columns(v: &toml::Value) -> Vec<i64> {
+            let t = v.as_table().into_iter().flatten();
+            t.flat_map(|(k, v)| if k == "drawer_columns" { v.as_integer().into_iter().collect() } else { columns(v) }).collect()
+        }
+        for p in data::tomls(&data::dir().join("bars")) {
+            let t: toml::Value = std::fs::read_to_string(&p).unwrap().parse::<toml::Table>().unwrap().into();
+            assert!(columns(&t).iter().all(|c| (1..=5).contains(c)), "{}: drawer_columns", p.display());
+        }
+    }
+
     #[test]
     fn the_style_and_the_mode_are_read() {
         assert_eq!(style_in("a = 1\n# >>> andalus-desktop taskbar: islands (managed by x)\n[bar]\norder = [\"main\"]\n").as_deref(), Some("islands"));

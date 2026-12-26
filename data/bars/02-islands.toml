@@ -81,5 +81,5 @@ widget_spacing = 8
 type = "tray"
 drawer = true
 detached_panel = true
-drawer_columns = 6   # one row for up to six background apps (4 left a 4 + 1 orphan)
+drawer_columns = 5   # Noctalia's maximum (more is a warning, and Studio refuses a config with one)
 drawer_item_size = 24
