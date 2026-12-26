@@ -31,7 +31,7 @@ pub fn icon(place: &str) -> Option<&'static str> {
 /// The place a page belongs to: itself, or where it is opened from.
 pub fn place_of(page: &str) -> &str {
     match page {
-        "status" => "dashboard",
+        "status" | "updates" | "safety" => "dashboard",
         "sensors" | "startup" | "space" => "perf",
         "eac" => "games",
         "report" => "troubleshoot",
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn every_page_belongs_to_a_place() {
         let all: Vec<&str> = places().collect();
-        for p in ["dashboard", "status", "sensors", "eac", "part-cpu", "part-battery", "settings", "history"] {
+        for p in ["dashboard", "status", "updates", "safety", "sensors", "eac", "part-cpu", "part-battery", "settings", "history"] {
             assert!(all.contains(&place_of(p)), "{p}");
         }
     }

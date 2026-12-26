@@ -25,6 +25,7 @@ pub mod looks;
 pub mod preflight;
 pub mod report;
 pub mod review;
+pub mod safety;
 pub mod screens;
 pub mod screens_ask;
 pub mod sensors;
@@ -36,6 +37,7 @@ pub mod trouble;
 pub mod ttests;
 pub mod tweakrow;
 pub mod tweaks;
+pub mod updates;
 pub mod welcome;
 pub mod windows;
 
@@ -105,6 +107,8 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "apply" => crate::apply_view::page(st),
         "done" => done::build(st),
         "status" => dashboard::build(st),
+        "updates" => updates::build(st),
+        "safety" => safety::build(st),
         "center-apps" => shop::build(st),
         "tweaks" => tweaks::build(st),
         "center-look" => looks::build(st),

@@ -29,7 +29,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // Dashboard
     ("p6.details", "Details", "التفاصيل"),
     ("p6.svc_d", "What the system says about it. Restarting the PC often fixes it; if not, search for the service's name.", "ما يقوله النظام عنها. غالبًا ما تحلّ إعادة تشغيل الحاسوب المشكلة؛ وإلا فابحث عن اسم الخدمة."),
-    ("p6.snap_auto", "automatic", "تلقائية"),
     ("p6.last_update", "Last full update: {}", "آخر تحديث كامل: {}"),
     // drivers in words (chwd's profile names and lspci strings stay in tooltips)
     ("p6.microcode_missing", "CPU microcode missing", "تحديثات المعالج غير مثبّتة"),

@@ -174,7 +174,7 @@ pub async fn pages(st: &Rc<Studio>) {
     let kind = win.native().and_then(|n| n.renderer()).map(|r| r.type_().name().to_string()).unwrap_or_default();
     eprintln!("sun: {kind}, {}x{}, moves: {}, animations asked for: {}", win.width(), win.height(), crate::sky::moves(&win), set.is_gtk_enable_animations());
     let ms = |a: Instant, b: Instant| b.saturating_duration_since(a).as_secs_f64() * 1000.0;
-    for p in ["dashboard", "center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "history", "settings", "status", "sensors", "part-cpu", "part-gpu", "eac"] {
+    for p in ["dashboard", "center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "history", "settings", "status", "updates", "safety", "sensors", "part-cpu", "part-gpu", "eac"] {
         frames.borrow_mut().clear();
         let c0 = used().0;
         st.go(p);

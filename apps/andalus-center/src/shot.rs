@@ -167,7 +167,7 @@ pub fn walk(st: &Rc<Studio>) {
     let Some(ms) = std::env::var("ANDALUS_CENTER_WALK").ok().map(|v| v.split(',').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>()).filter(|v| v[0] > 0) else { return };
     let (rounds, themes, ms) = (ms.get(1).copied().unwrap_or(1), ms.get(2).copied().unwrap_or(0), ms[0]);
     let mut way = vec![];
-    for p in (0..rounds).flat_map(|_| ["center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "settings", "status", "sensors", "startup", "space", "part-cpu", "part-disk", "eac", "dashboard"]) {
+    for p in (0..rounds).flat_map(|_| ["center-apps", "perf", "troubleshoot", "tweaks", "center-look", "games", "profiles", "settings", "status", "updates", "safety", "sensors", "startup", "space", "part-cpu", "part-disk", "eac", "dashboard"]) {
         way.extend([p, "history"]);
     }
     let (st, n) = (st.clone(), std::cell::Cell::new(0usize));

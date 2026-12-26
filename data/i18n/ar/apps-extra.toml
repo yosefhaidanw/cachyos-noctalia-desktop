@@ -703,6 +703,10 @@ description = "تبديل جداول المعالج sched-ext وضبطها (scx_
 [app.deja-dup]
 description = "نسخ احتياطي بسيط ومشفّر ومجدول (مبني على restic)."
 
+[app.kup]
+description = "النسخ الاحتياطي الخاص بـ Plasma: نسخ من مجلداتك على قرص، تُؤخذ حين يُوصل."
+notes = "يُعدّ من إعدادات النظام، تحت Backups."
+
 [app.vorta]
 description = "عميل سطح مكتب لـ BorgBackup مع الجدولة وتصفّح الأرشيفات."
 

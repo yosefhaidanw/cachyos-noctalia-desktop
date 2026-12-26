@@ -1,0 +1,20 @@
+/* Updates and Safety net (pages/updates.rs, pages/safety.rs) */
+/* (so high that the buttons stay where they are, whatever is said above them) */
+.upd-say { min-height: 4.7rem; }
+.small .upd-say { min-height: 6.2rem; }
+.upd-acts { margin: .4rem 0 1.2rem 0; }
+.upd-acts button.ledge { min-width: 8.5rem; }
+.upd-acts button.ledge.next { background: var(--act); color: var(--act-ink); }
+.upd-acts button.ledge.next:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
+.upd-h { font-size: 1.12rem; font-weight: 600; margin: 1.5rem 0 .4rem 0; }
+.upd-kind { color: var(--ink-2); }
+.upd-news { padding: .3rem .8rem .8rem .8rem; }
+.upd-in-room { margin: .2rem 0 .6rem 1.9rem; }
+.upd-in-room:dir(rtl) { margin: .2rem 1.9rem .6rem 0; }
+.net { padding: 1rem 0; border-bottom: 1px solid var(--in2); }
+.net > glyph { margin: .2rem 1rem 0 0; color: var(--ink-2); }
+.net:dir(rtl) > glyph { margin: .2rem 0 0 1rem; }
+.net button.ledge { margin: .5rem 0 0 0; }
+.net-step { font-size: .95rem; }
+.net-todo { font-weight: 600; font-size: .95rem; margin: .6rem 0 .2rem 0; }
+.net-nth { color: var(--ink-2); font-size: .95rem; min-width: 1.4rem; }

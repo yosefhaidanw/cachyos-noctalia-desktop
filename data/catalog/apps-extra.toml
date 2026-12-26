@@ -3141,6 +3141,21 @@ license = "GPL-3.0-or-later"
 tags = ["backup"]
 
 [[app]]
+id = "kup"
+name = "Kup"
+description = "Plasma's own backup: copies of your folders to a drive, made when it is connected."
+category = "system"
+icon = "kup"
+source = "repo"
+packages.pacman = ["kup", "rsync", "bup"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0-or-later"
+tags = ["backup"]
+notes = "It is set up in the System Settings, under Backups."
+
+[[app]]
 id = "vorta"
 name = "Vorta"
 description = "Desktop client for BorgBackup with schedules and archive browsing."
