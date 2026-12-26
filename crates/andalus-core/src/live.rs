@@ -845,6 +845,18 @@ fn mounts(text: &str) -> Vec<Mount> {
     v
 }
 
+/// Every mounted place, with its kind of file system.
+pub fn mount_points(root: &Path) -> Vec<(PathBuf, String)> {
+    mounts(&fs::read_to_string(root.join("proc/self/mountinfo")).unwrap_or_default()).into_iter().map(|m| (m.target.into(), m.fs)).collect()
+}
+
+/// (size, used) of the disk a folder lies on, as `df` counts them.
+pub fn disk_of(root: &Path, p: &Path) -> Option<(u64, u64)> {
+    let all = mounts(&fs::read_to_string(root.join("proc/self/mountinfo")).unwrap_or_default());
+    let on = all.iter().filter(|m| p.starts_with(&m.target)).max_by_key(|m| m.target.len())?;
+    df(root, &[on]).into_values().next().map(|d| (d.0, d.1))
+}
+
 /// "\040" → " " (blanks in mountinfo).
 fn unescape(s: &str) -> String {
     ["\\040", "\\011", "\\012", "\\134"].iter().zip([" ", "\t", "\n", "\\"]).fold(s.to_string(), |s, (a, b)| s.replace(a, b))

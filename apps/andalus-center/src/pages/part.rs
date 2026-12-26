@@ -438,7 +438,7 @@ fn disk(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     col.add_css_class("dense");
     let gauge = Gauge::new(col, tr("part.disk"));
     let others = Facts::new(col, tr("part.disks"));
-    let mut acts = vec![way(st, tr("part.disk_what"), tr("part.disk_what_d"), "chev", |st| st.go_at("troubleshoot", Some("disk-space".into())))];
+    let mut acts = vec![way(st, tr("page.space"), tr("sp.way"), "chev", |st| st.go("space")), way(st, tr("part.disk_what"), tr("part.disk_what_d"), "chev", |st| st.go_at("troubleshoot", Some("disk-space".into())))];
     // (the first readings may still be on their way: what depends on the disk comes with them)
     let trim = way(st, tr("part.trim"), tr("part.trim_d"), "chev", |st| st.go_at("troubleshoot", Some("trim".into())));
     trim.set_visible(false);

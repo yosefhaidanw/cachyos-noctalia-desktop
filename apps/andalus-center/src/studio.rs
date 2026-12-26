@@ -967,7 +967,7 @@ impl Studio {
                 let from = self.center_return.borrow();
                 r.select(if is_center(page) { page } else { &from });
             }
-            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "startup" | "eac" | "windows" | "review"));
+            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "startup" | "space" | "eac" | "windows" | "review"));
             // the light falls on the page's court, where it has one, else down the whole page
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
@@ -976,7 +976,7 @@ impl Studio {
                 "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
                 "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" | "profiles" => sh.ground.set_light(0.8, Some(crate::pages::center::court)),
-                "review" | "apply" | "done" | "status" | "sensors" | "startup" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
+                "review" | "apply" | "done" | "status" | "sensors" | "startup" | "space" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
                 "troubleshoot" => sh.ground.set_light(0.78, Some(crate::pages::trouble::court)),
                 p if p.starts_with("part-") => sh.ground.set_light(0.96, Some(crate::pages::part::court)),
                 _ => sh.ground.set_light(0.96, None),
@@ -1550,6 +1550,7 @@ pub fn page_key(p: &str) -> &'static str {
         "troubleshoot" => "page.troubleshoot",
         "sensors" => "page.sensors",
         "startup" => "page.startup",
+        "space" => "page.space",
         "perf" => "page.perf",
         "status" => "page.status",
         "games" => "page.games",

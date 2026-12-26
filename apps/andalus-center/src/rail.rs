@@ -32,7 +32,7 @@ pub fn icon(place: &str) -> Option<&'static str> {
 pub fn place_of(page: &str) -> &str {
     match page {
         "status" => "dashboard",
-        "sensors" | "startup" => "perf",
+        "sensors" | "startup" | "space" => "perf",
         "eac" => "games",
         "keyboard" => "devices",
         "windows" => "center-apps",

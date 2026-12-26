@@ -29,6 +29,7 @@ pub mod screens_ask;
 pub mod sensors;
 pub mod settings;
 pub mod shop;
+pub mod space;
 pub mod startup;
 pub mod trouble;
 pub mod ttests;
@@ -113,6 +114,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "troubleshoot" => trouble::build(st),
         "sensors" => sensors::build(st),
         "startup" => startup::build(st),
+        "space" => space::build(st),
         "games" => games::build(st),
         "devices" => devices::build(st),
         "settings" => settings::build(st),

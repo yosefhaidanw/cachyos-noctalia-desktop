@@ -130,7 +130,7 @@ fn open_uri(st: &Rc<Studio>, uri: &str) {
     });
 }
 
-fn open_folder(st: &Rc<Studio>, p: &Path) {
+pub(super) fn open_folder(st: &Rc<Studio>, p: &Path) {
     open_uri(st, &gio::File::for_path(p).uri());
 }
 
