@@ -142,12 +142,15 @@ pub fn capture(w: &gtk::Widget, path: &str) -> Result<(), String> {
         return Err("the window has no size yet".into());
     }
     let paintable = gtk::WidgetPaintable::new(Some(w));
+    // ANDALUS_CENTER_SHOT_SCALE=2: twice the pixels (pictures for print and the web)
+    let k = std::env::var("ANDALUS_CENTER_SHOT_SCALE").ok().and_then(|v| v.parse::<f32>().ok()).map_or(1.0, |v| v.clamp(1.0, 4.0));
     let snap = gtk::Snapshot::new();
+    snap.scale(k, k);
     paintable.snapshot(&snap, width as f64, height as f64);
     let node = snap.to_node().ok_or("nothing was drawn")?;
     let native = w.native().ok_or("no native surface")?;
     let renderer = native.renderer().ok_or("no renderer")?;
-    let tex: gdk::Texture = renderer.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, width as f32, height as f32)));
+    let tex: gdk::Texture = renderer.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, width as f32 * k, height as f32 * k)));
     tex.save_to_png(path).map_err(|e| e.to_string())
 }
 
