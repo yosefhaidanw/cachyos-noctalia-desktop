@@ -343,10 +343,23 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
             title: crate::i18n::app_name(a),
             names: both(|l| a.name_in(l).to_string()),
             kind: if ctx.installed.contains_key(&a.id) { tr("find.here").to_string() } else { of(lang()) },
-            words: both(|l| format!("{} {}", a.description_in(l), of(l))),
+            words: both(|l| format!("{} {}", a.description_in(l), of(l))) + " " + &a.tags.join(" "),
             page: "center-apps".into(),
             at: Some(a.name.clone()),
             sign: Sign::App(a.id.clone()),
+        });
+    }
+    // the launchers of Windows, by their names
+    for l in &ctx.cat.launchers {
+        let Some(a) = ctx.cat.app(&l.through) else { continue };
+        v.push(Hit {
+            title: crate::i18n::app_name(&l.face()),
+            names: l.name.clone(),
+            kind: tr("sh.through").replace("{}", &crate::i18n::app_name(a)),
+            words: both(|g| l.description_in(g).to_string()) + " " + &l.tags.join(" "),
+            page: "center-apps".into(),
+            at: Some(l.id.clone()),
+            sign: Sign::App(l.id.clone()),
         });
     }
     v
@@ -389,8 +402,8 @@ fn fixes(m: &Manifest, fits: &[bool], tests: &std::collections::BTreeSet<&'stati
 fn sign(h: &Hit, ctx: Option<&crate::engine::Ctx>) -> gtk::Widget {
     let glyph = |g| Glyph::new(g, 18).upcast::<gtk::Widget>();
     let w = match &h.sign {
-        Sign::App(id) => match ctx.and_then(|c| c.cat.app(id).map(|a| (c, a))) {
-            Some((c, a)) => widgets::app_icon_soon(a, c.cat.categories.iter().find(|x| x.id == a.category).map_or("", |x| x.icon.as_str()), PIC),
+        Sign::App(id) => match ctx.and_then(|c| c.cat.app(id).cloned().or_else(|| c.cat.launcher(id).map(|l| l.face())).map(|a| (c, a))) {
+            Some((c, a)) => widgets::app_icon_soon(&a, c.cat.categories.iter().find(|x| x.id == a.category).map_or("", |x| x.icon.as_str()), PIC),
             None => glyph("apps"),
         },
         Sign::Icon(n) => {

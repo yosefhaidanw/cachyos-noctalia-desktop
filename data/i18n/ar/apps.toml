@@ -541,3 +541,15 @@ description = "اجمع مصادر بحثك ونظّمها واستشهد بها
 
 [app.gcompris]
 description = "أكثر من 100 نشاط تعليمي للأطفال من سن 2 إلى 10."
+
+[app.chatgpt]
+description = "تطبيق OpenAI نفسه لسطح المكتب: ChatGPT ومعه Codex."
+notes = "نسخة أولية على Linux، فقد ينقصها شيء. تصنعها OpenAI لأنظمة Ubuntu وDebian وFedora، وتحزم CachyOS البرنامج نفسه. تأخذ نحو 1.6 غيغابايت، وتطبيق الويب أصغر منها كثيرًا."
+
+[app.gemini-web]
+description = "مساعد Google الذكي في نافذة مستقلة."
+notes = "لا يوجد تطبيق Gemini لنظام Linux، وهذا هو الموقع في نافذة مستقلة. يلزمه حساب Google."
+
+[app.epic-games]
+description = "مشغّل Epic نفسه لنظام Linux: المتجر والألعاب المجانية الأسبوعية ومكتبتك."
+notes = "ما زال نسخة أولية، ولا تدعم Epic رسميًا إلا Ubuntu وDebian وFedora. تعمل فيه ألعاب ويندوز عبر Proton، والألعاب الجماعية تتوقف على نظام مكافحة الغش فيها. وإن تعثّر فإن Heroic يفتح المكتبة نفسها."

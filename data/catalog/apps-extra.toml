@@ -334,6 +334,7 @@ id = "protonup-qt"
 name = "ProtonUp-Qt"
 description = "Qt tool to manage Proton-GE / Luxtorpeda / Wine-GE versions."
 category = "gaming"
+part = "game-windows"
 icon = "net.davidotek.pupgui2"
 source = "repo"
 packages.pacman = ["protonup-qt"]
@@ -348,6 +349,7 @@ id = "ludusavi"
 name = "Ludusavi"
 description = "Back up and restore PC game saves (Steam, Heroic, Lutris, Proton prefixes)."
 category = "gaming"
+part = "game-library"
 icon = "com.github.mtkennerly.ludusavi"
 source = "flatpak"
 packages.aur = ["ludusavi"]
@@ -687,6 +689,7 @@ id = "alpaca"
 name = "Alpaca"
 description = "Friendly GTK chat front-end for Ollama models."
 category = "ai"
+part = "ai-local"
 icon = "com.jeffser.Alpaca"
 source = "flatpak"
 packages.flatpak = "com.jeffser.Alpaca"
@@ -701,6 +704,7 @@ id = "lm-studio"
 name = "LM Studio"
 description = "Desktop app to discover, download and run local LLMs with Vulkan."
 category = "ai"
+part = "ai-local"
 icon = "lm-studio"
 source = "aur"
 packages.aur = ["lmstudio-bin"]
@@ -1381,7 +1385,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "No official Linux client; runs in Brave as a PWA."
+notes = "The website, opened by Brave. Notion also has its own app for Linux, in this list."
 
 # ---------------------------------------------------------------------------
 # Media Playback & Music (added 2026-12-21: community-popular apps)
@@ -1982,6 +1986,7 @@ id = "vinegar"
 name = "Vinegar"
 description = "Runs Roblox Studio on Linux through Wine."
 category = "gaming"
+part = "game-worlds"
 icon = "org.vinegarhq.Vinegar"
 source = "flatpak"
 packages.flatpak = "org.vinegarhq.Vinegar"
@@ -1995,6 +2000,7 @@ id = "minecraft-launcher"
 name = "Minecraft Launcher"
 description = "Official Minecraft: Java Edition launcher."
 category = "gaming"
+part = "game-worlds"
 icon = "minecraft-launcher"
 source = "aur"
 packages.aur = ["minecraft-launcher"]
@@ -2011,6 +2017,7 @@ id = "modrinth"
 name = "Modrinth App"
 description = "Minecraft launcher and mod/modpack manager from Modrinth."
 category = "gaming"
+part = "game-worlds"
 icon = "com.modrinth.ModrinthApp"
 source = "flatpak"
 packages.aur = ["modrinth-app-bin"]
@@ -2025,6 +2032,7 @@ id = "curseforge"
 name = "CurseForge"
 description = "Mod manager for Minecraft, WoW and other games."
 category = "gaming"
+part = "game-worlds"
 icon = "com.overwolf.curseforge"
 source = "flatpak"
 packages.aur = ["curseforge"]
@@ -2040,6 +2048,7 @@ id = "itch"
 name = "itch"
 description = "Desktop client for the itch.io indie games store."
 category = "gaming"
+part = "game-stores"
 icon = "io.itch.itch"
 source = "flatpak"
 packages.aur = ["itch-setup-bin"]
@@ -2053,6 +2062,7 @@ id = "minigalaxy"
 name = "Minigalaxy"
 description = "Simple GOG client to download and launch your GOG games."
 category = "gaming"
+part = "game-stores"
 icon = "io.github.sharkwouter.Minigalaxy"
 source = "flatpak"
 packages.aur = ["minigalaxy"]
@@ -2066,6 +2076,7 @@ id = "portproton"
 name = "PortProton"
 description = "Launcher for Windows games and stores (Epic, EA, Battle.net) via Proton."
 category = "gaming"
+part = "game-windows"
 icon = "ru.linux_gaming.PortProton"
 source = "flatpak"
 packages.aur = ["portproton"]
@@ -2079,6 +2090,7 @@ id = "chiaki-ng"
 name = "chiaki-ng"
 description = "PlayStation 4/5 Remote Play client."
 category = "gaming"
+part = "game-stream"
 icon = "io.github.streetpea.Chiaki4deck"
 source = "flatpak"
 packages.aur = ["chiaki-ng"]
@@ -2093,6 +2105,7 @@ id = "greenlight"
 name = "Greenlight"
 description = "Xbox Cloud Gaming and Xbox console remote play client."
 category = "gaming"
+part = "game-stream"
 icon = "io.github.unknownskl.greenlight"
 source = "flatpak"
 packages.aur = ["greenlight-bin"]
@@ -3828,6 +3841,7 @@ id = "jan"
 name = "Jan"
 description = "Offline ChatGPT-style app that runs local models or connects to APIs."
 category = "ai"
+part = "ai-local"
 icon = "ai.jan.Jan"
 source = "flatpak"
 packages.aur = ["jan-bin"]
@@ -3841,6 +3855,7 @@ id = "newelle"
 name = "Newelle"
 description = "GNOME AI assistant for local or cloud models, with terminal actions."
 category = "ai"
+part = "ai-chat"
 icon = "io.github.qwersyk.Newelle"
 source = "flatpak"
 packages.flatpak = "io.github.qwersyk.Newelle"
@@ -3853,6 +3868,7 @@ id = "speech-note"
 name = "Speech Note"
 description = "Offline speech-to-text, text-to-speech and translation."
 category = "ai"
+part = "ai-voice"
 icon = "net.mkiol.SpeechNote"
 source = "flatpak"
 packages.aur = ["dsnote"]
@@ -3867,6 +3883,7 @@ id = "buzz"
 name = "Buzz"
 description = "Transcribe and translate audio offline with Whisper."
 category = "ai"
+part = "ai-voice"
 icon = "io.github.chidiwilliams.Buzz"
 source = "flatpak"
 packages.flatpak = "io.github.chidiwilliams.Buzz"
@@ -3880,6 +3897,7 @@ id = "gemini-cli"
 name = "Gemini CLI"
 description = "Google's open-source AI coding agent for the terminal."
 category = "ai"
+part = "ai-code"
 icon = "utilities-terminal"
 source = "repo"
 packages.pacman = ["gemini-cli"]
@@ -3887,12 +3905,14 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
+notes = "Since June 2026 it works only with a paid API key or a company account. With a private Google account, use Antigravity CLI."
 
 [[app]]
 id = "codex"
 name = "Codex CLI"
 description = "OpenAI's open-source coding agent for the terminal."
 category = "ai"
+part = "ai-code"
 icon = "utilities-terminal"
 source = "repo"
 packages.pacman = ["openai-codex"]
@@ -3900,12 +3920,14 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
+tags = ["openai", "chatgpt", "agent", "كودكس", "برمجة"]
 
 [[app]]
 id = "opencode"
 name = "OpenCode"
 description = "Open-source terminal coding agent that works with many model providers."
 category = "ai"
+part = "ai-code"
 icon = "utilities-terminal"
 source = "repo"
 packages.pacman = ["opencode"]
@@ -3917,9 +3939,10 @@ license = "MIT"
 [[app]]
 id = "chatgpt-web"
 name = "ChatGPT (Web App)"
-description = "OpenAI's ChatGPT as a standalone PWA window."
+description = "ChatGPT in a window of its own, without a big download."
 category = "ai"
-icon = "applications-science"
+part = "ai-chat"
+icon = "chatgpt"
 source = "webapp"
 webapp.url = "https://chatgpt.com"
 requires = ["brave"]
@@ -3927,7 +3950,9 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "No official Linux client; runs in Brave as a PWA."
+overlaps = ["chatgpt"]
+tags = ["openai", "gpt", "شات جي بي تي", "ذكاء اصطناعي"]
+notes = "The website, opened by Brave. OpenAI also has a desktop app for Linux: ChatGPT, in this list."
 
 # ---------------------------------------------------------------------------
 # Theming (added 2026-12-21: community-popular apps)
@@ -4071,3 +4096,1122 @@ packages.aur = ["ttf-tajawal"]
 recommended = false
 installed_on_reference = false
 license = "OFL-1.1"
+
+[[app]]
+id = "copilot-web"
+name = "Microsoft Copilot (Web App)"
+description = "Microsoft's AI assistant in a window of its own."
+category = "ai"
+part = "ai-chat"
+icon = "copilot"
+source = "webapp"
+webapp.url = "https://copilot.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["bing", "كوبايلوت", "ذكاء اصطناعي"]
+notes = "The Copilot of Windows is not made for Linux; this is the website."
+
+[[app]]
+id = "perplexity-web"
+name = "Perplexity (Web App)"
+description = "Answers questions from the web and names its sources."
+category = "ai"
+part = "ai-chat"
+icon = "perplexity"
+source = "webapp"
+webapp.url = "https://www.perplexity.ai"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["search", "بيربلكسيتي", "بحث", "ذكاء اصطناعي"]
+notes = "The website in a window of its own. Perplexity's Linux program is only in a package that nobody has rated yet, so it is not offered here."
+
+[[app]]
+id = "grok-web"
+name = "Grok (Web App)"
+description = "xAI's assistant in a window of its own."
+category = "ai"
+part = "ai-chat"
+icon = "grok"
+source = "webapp"
+webapp.url = "https://grok.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["xai", "x", "twitter", "جروك", "غروك", "ذكاء اصطناعي"]
+
+[[app]]
+id = "deepseek-web"
+name = "DeepSeek (Web App)"
+description = "The DeepSeek assistant in a window of its own."
+category = "ai"
+part = "ai-chat"
+icon = "deepseek"
+source = "webapp"
+webapp.url = "https://chat.deepseek.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["ديب سيك", "ذكاء اصطناعي"]
+notes = "Its models can also run on your own PC with LM Studio, Jan or Ollama; then nothing you write leaves it."
+
+[[app]]
+id = "mistral-web"
+name = "Mistral Vibe (Web App)"
+description = "The European assistant that was called Le Chat."
+category = "ai"
+part = "ai-chat"
+icon = "mistral"
+source = "webapp"
+webapp.url = "https://chat.mistral.ai"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["le chat", "lechat", "mistral", "ميسترال", "ذكاء اصطناعي"]
+notes = "The website in a window of its own."
+
+[[app]]
+id = "notebooklm-web"
+name = "NotebookLM (Web App)"
+description = "Ask questions about your own documents and lectures."
+category = "ai"
+part = "ai-chat"
+icon = "notebooklm"
+source = "webapp"
+webapp.url = "https://notebook.google.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["google", "study", "notes", "نوت بوك", "دراسة", "ملخص", "ذكاء اصطناعي"]
+notes = "Google's website in a window of its own. What you add is uploaded to Google."
+
+[[app]]
+id = "lumo"
+name = "Lumo"
+description = "Proton's private assistant: chats are stored encrypted."
+category = "ai"
+part = "ai-chat"
+icon = "me.proton.Lumo"
+source = "aur"
+packages.aur = ["lumo-bin"]
+packages.flatpak = "me.proton.Lumo"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["proton", "privacy", "خصوصية", "بروتون"]
+notes = "The AUR package unpacks Proton's own installer."
+
+[[app]]
+id = "cherry-studio"
+name = "Cherry Studio"
+description = "One window for many AI services and local models."
+category = "ai"
+part = "ai-chat"
+icon = "cherry-studio"
+source = "aur"
+packages.aur = ["cherry-studio-bin"]
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0"
+tags = ["openai", "claude", "gemini", "deepseek", "api"]
+notes = "For people who have an API key of a service, or use Ollama."
+
+[[app]]
+id = "antigravity"
+name = "Google Antigravity"
+description = "Google's app in which AI agents build programs with you."
+category = "ai"
+part = "ai-code"
+icon = "antigravity"
+source = "repo"
+packages.pacman = ["antigravity"]
+packages.repo = "cachyos"
+packages.aur_fallback = ["antigravity"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["google", "gemini", "agent", "انتي جرافيتي", "برمجة"]
+
+[[app]]
+id = "antigravity-cli"
+name = "Antigravity CLI"
+description = "Google's coding agent for the terminal, the successor of Gemini CLI."
+category = "ai"
+part = "ai-code"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["antigravity-cli"]
+packages.repo = "cachyos"
+packages.aur_fallback = ["antigravity-cli"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["google", "gemini", "agent", "cli", "برمجة"]
+
+[[app]]
+id = "github-copilot-cli"
+name = "GitHub Copilot CLI"
+description = "GitHub's coding agent for the terminal."
+category = "ai"
+part = "ai-code"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["github-copilot-cli"]
+packages.repo = "cachyos"
+packages.aur_fallback = ["github-copilot-cli"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["github", "copilot", "microsoft", "agent", "كوبايلوت", "برمجة"]
+notes = "It needs a GitHub account with Copilot. In Visual Studio Code, Copilot is an extension."
+
+[[app]]
+id = "handy"
+name = "Handy"
+description = "Hold a key, speak, and the text is typed where you are."
+category = "ai"
+part = "ai-voice"
+icon = "handy"
+source = "aur"
+packages.aur = ["handy-bin"]
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["dictation", "speech", "voice typing", "whisper", "إملاء", "كتابة صوتية"]
+notes = "Works without the internet once a model was downloaded. On Plasma, typing into other windows may need a further tool; the text can always be pasted."
+
+[[app]]
+id = "hytale"
+name = "Hytale Launcher"
+description = "The launcher of Hytale, which is made for Linux too."
+category = "gaming"
+part = "game-worlds"
+icon = "hytale-launcher"
+source = "aur"
+packages.aur = ["hytale-launcher-bin"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["hypixel", "هايتيل"]
+notes = "You need to have bought the game."
+
+[[app]]
+id = "minecraft-bedrock"
+name = "Minecraft Bedrock Launcher"
+description = "Plays the Bedrock edition, the one of phones and consoles."
+category = "gaming"
+part = "game-worlds"
+icon = "io.mrarm.mcpelauncher"
+source = "flatpak"
+packages.flatpak = "io.mrarm.mcpelauncher"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["mcpe", "pocket edition", "ماينكرافت", "ماين كرافت", "بيدروك"]
+notes = "Not made by Mojang. It runs the Android version, so you need to own Minecraft in the Google Play store and sign in there. An update of the game can stop it for a while."
+
+[[app]]
+id = "geforce-now-web"
+name = "GeForce NOW (Web App)"
+description = "Plays games you own from NVIDIA's servers, on any PC."
+category = "gaming"
+part = "game-stream"
+icon = "geforcenow"
+source = "webapp"
+webapp.url = "https://play.geforcenow.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["nvidia", "gfn", "cloud", "جيفورس ناو", "سحابي"]
+notes = "The website in a window of its own, up to 1440p. Your country must be covered. NVIDIA also has a Linux app of its own, which it hands out only from its website."
+
+[[app]]
+id = "xbox-cloud-web"
+name = "Xbox Cloud Gaming (Web App)"
+description = "Plays Game Pass games from the cloud."
+category = "gaming"
+part = "game-stream"
+icon = "xbox"
+source = "webapp"
+webapp.url = "https://play.xbox.com"
+requires = ["brave"]
+overlaps = ["greenlight"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["xcloud", "game pass", "microsoft", "اكس بوكس", "جيم باس", "سحابي"]
+notes = "The website in a window of its own. It needs Game Pass and a country where it is offered. The Xbox app of Windows does not run on Linux."
+
+[[app]]
+id = "steam-link"
+name = "Steam Link"
+description = "Play here what runs on another PC with Steam."
+category = "gaming"
+part = "game-stream"
+icon = "com.valvesoftware.SteamLink"
+source = "flatpak"
+packages.flatpak = "com.valvesoftware.SteamLink"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["stream", "valve", "remote play", "ستيم لينك"]
+
+[[app]]
+id = "cartridges"
+name = "Cartridges"
+description = "All your games in one shelf: Steam, Heroic, Lutris, Bottles and itch."
+category = "gaming"
+part = "game-library"
+icon = "page.kramo.Cartridges"
+source = "repo"
+packages.pacman = ["cartridges"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["library", "playnite", "gog galaxy", "مكتبة"]
+
+[[app]]
+id = "r2modman"
+name = "r2modman"
+description = "Installs and updates game mods from Thunderstore."
+category = "gaming"
+part = "game-library"
+icon = "r2modman"
+source = "aur"
+packages.aur = ["r2modman-bin"]
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["mods", "lethal company", "valheim", "risk of rain", "تعديلات", "مودات"]
+
+[[app]]
+id = "opera"
+name = "Opera"
+description = "Browser with a sidebar for messengers and an ad blocker."
+category = "browsers"
+role = "browser"
+icon = "opera"
+source = "aur"
+packages.aur = ["opera"]
+packages.flatpak = "com.opera.Opera"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["اوبرا", "أوبرا"]
+
+[[app]]
+id = "opera-gx"
+name = "Opera GX"
+description = "Opera's browser for gamers, with limits for memory and network."
+category = "browsers"
+role = "browser"
+icon = "com.opera.opera-gx"
+source = "flatpak"
+packages.aur = ["opera-gx"]
+packages.flatpak = "com.opera.opera-gx"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["gaming", "اوبرا جي اكس", "أوبرا"]
+
+[[app]]
+id = "beeper"
+name = "Beeper"
+description = "WhatsApp, Telegram, Instagram, Signal and more in one inbox."
+category = "communication"
+icon = "beeper"
+source = "aur"
+packages.aur = ["beeper-bin"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["messenger", "instagram", "whatsapp", "ماسنجر", "انستقرام", "واتساب"]
+notes = "The program is Beeper's own. You sign in to your messengers through it, so read first how it keeps your messages."
+
+[[app]]
+id = "google-meet-web"
+name = "Google Meet (Web App)"
+description = "Google's video calls in a window of their own."
+category = "communication"
+icon = "google-meet"
+source = "webapp"
+webapp.url = "https://meet.google.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["google", "video call", "جوجل ميت", "مكالمات"]
+
+[[app]]
+id = "gmail-web"
+name = "Gmail (Web App)"
+description = "Google's mail in a window of its own."
+category = "communication"
+icon = "gmail"
+source = "webapp"
+webapp.url = "https://mail.google.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["google", "email", "جيميل", "بريد", "ايميل"]
+notes = "Thunderbird reads Gmail too, together with other mailboxes."
+
+[[app]]
+id = "outlook-web"
+name = "Outlook (Web App)"
+description = "Outlook and Hotmail mail with the calendar."
+category = "communication"
+icon = "ms-outlook"
+source = "webapp"
+webapp.url = "https://outlook.live.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["microsoft", "hotmail", "email", "اوتلوك", "هوتميل", "بريد"]
+notes = "There is no Outlook program for Linux; this is the website for private accounts."
+
+[[app]]
+id = "freeoffice"
+name = "FreeOffice"
+description = "SoftMaker's free office that keeps Word, Excel and PowerPoint files as they look."
+category = "office"
+role = "office"
+icon = "freeoffice-textmaker"
+source = "aur"
+packages.aur = ["freeoffice"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["softmaker", "word", "excel", "وورد", "اكسل"]
+notes = "Asks for a free key by e-mail the first time."
+
+[[app]]
+id = "google-drive-web"
+name = "Google Drive & Docs (Web App)"
+description = "Your files at Google, with Docs, Sheets and Slides."
+category = "office"
+icon = "google-drive"
+source = "webapp"
+webapp.url = "https://drive.google.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["google docs", "sheets", "slides", "جوجل درايف", "مستندات جوجل"]
+notes = "To have the files in a folder on this PC, use Insync or Rclone."
+
+[[app]]
+id = "notion"
+name = "Notion"
+description = "Notion's own app: notes, documents and projects, also with others."
+category = "notes"
+icon = "com.notion.app.desktop.notion"
+source = "flatpak"
+packages.flatpak = "com.notion.app.desktop.notion"
+overlaps = ["notion-web"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["نوشن", "workspace"]
+
+[[app]]
+id = "todoist"
+name = "Todoist"
+description = "Tasks and lists that follow you to the phone."
+category = "notes"
+icon = "todoist"
+source = "aur"
+packages.aur = ["todoist-appimage"]
+packages.flatpak = "com.todoist.Todoist"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["tasks", "to do", "مهام", "قائمة"]
+
+[[app]]
+id = "ticktick"
+name = "TickTick"
+description = "Tasks, calendar and habits in one app."
+category = "notes"
+icon = "ticktick"
+source = "aur"
+packages.aur = ["ticktick"]
+packages.flatpak = "com.ticktick.TickTick"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["tasks", "calendar", "pomodoro", "مهام", "تيك تيك"]
+
+[[app]]
+id = "sticky-notes"
+name = "Sticky Notes"
+description = "Coloured notes on the desktop, as in Windows."
+category = "notes"
+icon = "sticky"
+source = "repo"
+packages.pacman = ["sticky"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+tags = ["post-it", "ملاحظات لاصقة"]
+
+[[app]]
+id = "gnome-calendar"
+name = "Calendar"
+description = "Simple calendar with month and week."
+category = "notes"
+icon = "org.gnome.Calendar"
+source = "repo"
+packages.pacman = ["gnome-calendar"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.Calendar"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["appointments", "تقويم", "مواعيد"]
+notes = "Google and other online calendars are added in GNOME's own settings; on Plasma it is best for calendars on this PC."
+
+[[app]]
+id = "kcalc"
+name = "KCalc"
+description = "Calculator with simple and scientific keys."
+category = "desktop"
+icon = "kcalc"
+source = "repo"
+packages.pacman = ["kcalc"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+tags = ["calculator", "آلة حاسبة", "حاسبة"]
+
+[[app]]
+id = "gnome-clocks"
+name = "Clocks"
+description = "Alarms, timer, stopwatch and the time in other cities."
+category = "desktop"
+icon = "org.gnome.clocks"
+source = "repo"
+packages.pacman = ["gnome-clocks"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.clocks"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+tags = ["alarm", "timer", "منبه", "ساعة"]
+
+[[app]]
+id = "snapshot"
+name = "Camera"
+description = "Takes pictures and videos with the webcam."
+category = "desktop"
+icon = "org.gnome.Snapshot"
+source = "repo"
+packages.pacman = ["snapshot"]
+packages.repo = "extra"
+packages.flatpak = "org.gnome.Snapshot"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["webcam", "camera", "كاميرا"]
+
+[[app]]
+id = "youtube-web"
+name = "YouTube (Web App)"
+description = "YouTube in a window of its own."
+category = "media"
+icon = "youtube"
+source = "webapp"
+webapp.url = "https://www.youtube.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["google", "video", "يوتيوب"]
+notes = "Brave blocks its advertisements by itself."
+
+[[app]]
+id = "youtube-music-web"
+name = "YouTube Music (Web App)"
+description = "Google's music service in a window of its own."
+category = "media"
+icon = "youtube-music"
+source = "webapp"
+webapp.url = "https://music.youtube.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["google", "music", "يوتيوب ميوزك", "موسيقى"]
+
+[[app]]
+id = "netflix-web"
+name = "Netflix (Web App)"
+description = "Netflix in a window of its own."
+category = "media"
+icon = "netflix"
+source = "webapp"
+webapp.url = "https://www.netflix.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["series", "movies", "نتفلكس", "نتفليكس", "مسلسلات", "افلام"]
+notes = "Turn on Widevine when Brave asks for it, or nothing plays. In browsers on Linux the picture is not in 4K."
+
+[[app]]
+id = "apple-music-web"
+name = "Apple Music (Web App)"
+description = "Apple's music service in a window of its own."
+category = "media"
+icon = "apple-music"
+source = "webapp"
+webapp.url = "https://music.apple.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["itunes", "ابل ميوزك", "موسيقى"]
+notes = "Turn on Widevine when Brave asks for it, or only previews play."
+
+[[app]]
+id = "anghami-web"
+name = "Anghami (Web App)"
+description = "Arabic and international music in a window of its own."
+category = "media"
+icon = "anghami"
+source = "webapp"
+webapp.url = "https://play.anghami.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["انغامي", "أنغامي", "arabic music", "اغاني"]
+notes = "Anghami has no app for Linux; this is its web player."
+
+[[app]]
+id = "video-downloader"
+name = "Video Downloader"
+description = "Paste an address and save the video or only its sound."
+category = "media"
+icon = "com.github.unrud.VideoDownloader"
+source = "repo"
+packages.pacman = ["video-downloader"]
+packages.repo = "extra"
+packages.flatpak = "com.github.unrud.VideoDownloader"
+overlaps = ["parabolic"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["youtube", "yt-dlp", "تحميل فيديو", "تنزيل يوتيوب"]
+
+[[app]]
+id = "blanket"
+name = "Blanket"
+description = "Rain, wind and café sounds for work or sleep."
+category = "media"
+icon = "com.rafaelmardojai.Blanket"
+source = "repo"
+packages.pacman = ["blanket"]
+packages.repo = "extra"
+packages.flatpak = "com.rafaelmardojai.Blanket"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["focus", "noise", "تركيز", "نوم"]
+
+[[app]]
+id = "jellyfin-server"
+name = "Jellyfin Server"
+description = "Your films and music from this PC on the TV and the phone."
+category = "media"
+icon = "jellyfin"
+source = "repo"
+packages.pacman = ["jellyfin-server", "jellyfin-web"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+tags = ["media server", "plex", "خادم وسائط"]
+notes = "It runs in the background. Open http://localhost:8096 in the browser to set it up."
+setup = [{ type = "service", unit = "jellyfin.service", state = "enabled" }]
+
+[[app]]
+id = "makemkv"
+name = "MakeMKV"
+description = "Copies DVD and Blu-ray discs into video files."
+category = "production"
+icon = "makemkv"
+source = "aur"
+packages.aur = ["makemkv"]
+packages.flatpak = "com.makemkv.MakeMKV"
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["dvd", "bluray", "rip", "اقراص"]
+notes = "DVDs are free; for Blu-ray it needs a key that the maker gives out."
+
+[[app]]
+id = "k3b"
+name = "K3b"
+description = "Burns CDs, DVDs and Blu-ray discs."
+category = "production"
+icon = "k3b"
+source = "repo"
+packages.pacman = ["k3b"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+tags = ["nero", "burn", "iso", "نيرو", "حرق"]
+
+[[app]]
+id = "capcut-web"
+name = "CapCut (Web App)"
+description = "Quick video editing with templates and captions."
+category = "production"
+icon = "capcut"
+source = "webapp"
+webapp.url = "https://www.capcut.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["tiktok", "video editor", "كاب كت", "مونتاج", "تيك توك"]
+notes = "CapCut has no program for Linux; this is the web editor. Videos are uploaded to CapCut."
+
+[[app]]
+id = "canva-web"
+name = "Canva (Web App)"
+description = "Posters, posts and slides from templates."
+category = "graphics"
+icon = "canva"
+source = "webapp"
+webapp.url = "https://www.canva.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["design", "templates", "كانفا", "تصميم"]
+notes = "The website in a window of its own."
+
+[[app]]
+id = "eyedropper"
+name = "Eyedropper"
+description = "Picks a colour from anywhere on the screen."
+category = "graphics"
+icon = "com.github.finefindus.eyedropper"
+source = "repo"
+packages.pacman = ["eyedropper"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["color picker", "hex", "لون", "منتقي الألوان"]
+
+[[app]]
+id = "switcheroo"
+name = "Switcheroo"
+description = "Turns pictures into another format and size."
+category = "graphics"
+icon = "io.gitlab.adhami3310.Converter"
+source = "repo"
+packages.pacman = ["switcheroo"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["convert", "webp", "png", "jpg", "تحويل صور"]
+
+[[app]]
+id = "google-earth"
+name = "Google Earth Pro"
+description = "The globe with satellite pictures and 3D buildings."
+category = "education"
+icon = "google-earth-pro"
+source = "aur"
+packages.aur = ["google-earth-pro"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["map", "globe", "جوجل ايرث", "خرائط"]
+
+[[app]]
+id = "quran-companion"
+name = "Quran Companion"
+description = "Read the Quran in the Mushaf's pages and listen to reciters."
+category = "education"
+icon = "io.github._0xzer0x.qurancompanion"
+source = "flatpak"
+packages.aur = ["quran-companion"]
+packages.flatpak = "io.github._0xzer0x.qurancompanion"
+recommended = false
+installed_on_reference = false
+license = "LGPL-3.0"
+tags = ["quran", "islam", "قران", "قرآن", "مصحف", "تلاوة", "تفسير"]
+
+[[app]]
+id = "khushu"
+name = "Khushu"
+description = "Prayer times with the adhan, adhkar, qibla and the Hijri date."
+category = "education"
+icon = "io.github.sniper1720.khushu"
+source = "flatpak"
+packages.flatpak = "io.github.sniper1720.khushu"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["prayer", "athan", "azan", "islam", "muslim", "صلاة", "اذان", "أذان", "مواقيت", "اذكار", "قبلة"]
+
+[[app]]
+id = "google-translate-web"
+name = "Google Translate (Web App)"
+description = "Translates text, documents and websites."
+category = "education"
+icon = "google-translate"
+source = "webapp"
+webapp.url = "https://translate.google.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["translation", "dictionary", "ترجمة", "مترجم", "قاموس"]
+
+[[app]]
+id = "duolingo-web"
+name = "Duolingo (Web App)"
+description = "Learn a language in short lessons."
+category = "education"
+icon = "duolingo"
+source = "webapp"
+webapp.url = "https://www.duolingo.com"
+requires = ["brave"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["language", "english", "دولينجو", "تعلم لغة", "انجليزي"]
+
+[[app]]
+id = "jasp"
+name = "JASP"
+description = "Statistics with a mouse, for people who know SPSS."
+category = "education"
+icon = "org.jaspstats.JASP"
+source = "flatpak"
+packages.flatpak = "org.jaspstats.JASP"
+overlaps = ["jamovi"]
+recommended = false
+installed_on_reference = false
+license = "AGPL-3.0"
+tags = ["spss", "statistics", "إحصاء", "احصاء"]
+
+[[app]]
+id = "logisim"
+name = "Logisim-evolution"
+description = "Draw digital circuits and watch them work."
+category = "education"
+icon = "logisim-evolution"
+source = "aur"
+packages.aur = ["logisim-evolution-bin"]
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["logic", "circuits", "دارات", "دوائر منطقية"]
+
+[[app]]
+id = "devin-desktop"
+name = "Devin Desktop (Windsurf)"
+description = "The AI code editor that was called Windsurf."
+category = "development"
+icon = "devin-desktop"
+source = "aur"
+packages.aur = ["devin-desktop"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["windsurf", "codeium", "ai", "editor", "ويندسيرف", "ذكاء اصطناعي"]
+
+[[app]]
+id = "dotnet-sdk"
+name = ".NET SDK"
+description = "Build C# and F# programs with Microsoft's tools."
+category = "development"
+icon = "applications-development"
+source = "repo"
+packages.pacman = ["dotnet-sdk"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["c#", "csharp", "dotnet", "سي شارب"]
+
+[[app]]
+id = "android-tools"
+name = "Android Tools (adb, fastboot)"
+description = "Talk to an Android phone from the terminal."
+category = "development"
+icon = "utilities-terminal"
+source = "repo"
+packages.pacman = ["android-tools"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["adb", "fastboot", "android", "اندرويد", "هاتف"]
+notes = "fastboot can erase a phone: use it only with a guide for your own model."
+
+[[app]]
+id = "codeblocks"
+name = "Code::Blocks"
+description = "Simple C and C++ editor, known from school and university."
+category = "development"
+icon = "codeblocks"
+source = "repo"
+packages.pacman = ["codeblocks"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["c++", "cpp", "ide", "كود بلوكس"]
+notes = "Choose the GCC compiler when it asks the first time."
+
+[[app]]
+id = "eclipse"
+name = "Eclipse IDE for Java"
+description = "The well-known development environment for Java."
+category = "development"
+icon = "eclipse"
+source = "aur"
+packages.aur = ["eclipse-java-bin"]
+recommended = false
+installed_on_reference = false
+license = "EPL-2.0"
+tags = ["java", "ide", "اكلبس", "جافا"]
+
+[[app]]
+id = "mongodb-compass"
+name = "MongoDB Compass"
+description = "See and change the data of a MongoDB database."
+category = "development"
+icon = "mongodb-compass"
+source = "repo"
+packages.pacman = ["mongodb-compass"]
+packages.repo = "cachyos"
+recommended = false
+installed_on_reference = false
+license = "SSPL-1.0"
+tags = ["database", "nosql", "قاعدة بيانات"]
+
+[[app]]
+id = "gdevelop"
+name = "GDevelop"
+description = "Make 2D and 3D games without writing code."
+category = "development"
+icon = "io.gdevelop.ide"
+source = "flatpak"
+packages.flatpak = "io.gdevelop.ide"
+recommended = false
+installed_on_reference = false
+license = "MIT"
+tags = ["game engine", "no code", "صناعة العاب"]
+
+[[app]]
+id = "etcher"
+name = "balenaEtcher"
+description = "Writes a system image to a USB stick in three steps."
+category = "system"
+icon = "balena-etcher"
+source = "repo"
+packages.pacman = ["etcher-bin"]
+packages.repo = "cachyos"
+packages.aur_fallback = ["balena-etcher"]
+overlaps = ["impression", "ventoy"]
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["rufus", "usb", "iso", "flash", "روفوس", "فلاشة"]
+notes = "Everything on the chosen stick is erased."
+
+[[app]]
+id = "testdisk"
+name = "TestDisk & PhotoRec"
+description = "Brings back deleted files and lost partitions."
+category = "system"
+icon = "drive-harddisk"
+source = "repo"
+packages.pacman = ["testdisk"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["recovery", "undelete", "recuva", "استعادة", "ملفات محذوفة"]
+notes = "Runs in the terminal. Save what is found on another disk, never on the one it was deleted from."
+
+[[app]]
+id = "hplip"
+name = "HP Printer Drivers (HPLIP)"
+description = "Printing and scanning with HP devices."
+category = "hardware"
+icon = "printer"
+source = "repo"
+packages.pacman = ["hplip"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+tags = ["printer", "scanner", "hp", "طابعة", "ماسح"]
+notes = "Many newer HP printers work without it. A few models need a further plugin from HP."
+
+[[app]]
+id = "streamcontroller"
+name = "StreamController"
+description = "Sets up the keys of an Elgato Stream Deck."
+category = "hardware"
+icon = "com.core447.StreamController"
+source = "flatpak"
+packages.flatpak = "com.core447.StreamController"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["elgato", "stream deck", "ستريم ديك"]
+
+[[app]]
+id = "qtscrcpy"
+name = "QtScrcpy"
+description = "Your Android phone's screen on the PC, with a window for everything."
+category = "virtualization"
+icon = "QtScrcpy"
+source = "repo"
+packages.pacman = ["qtscrcpy"]
+packages.repo = "cachyos"
+overlaps = ["scrcpy"]
+recommended = false
+installed_on_reference = false
+license = "Apache-2.0"
+tags = ["android", "phone", "mirror", "اندرويد", "شاشة الهاتف"]
+notes = "Turn on USB debugging on the phone first."
+
+[[app]]
+id = "teamviewer"
+name = "TeamViewer"
+description = "Help others from afar, or be helped."
+category = "virtualization"
+icon = "TeamViewer"
+source = "aur"
+packages.aur = ["teamviewer"]
+overlaps = ["anydesk", "rustdesk"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["remote", "support", "تيم فيور", "دعم عن بعد"]
+notes = "Free for private use. Its service runs in the background. Never let a stranger who calls you connect."
+setup = [{ type = "service", unit = "teamviewerd.service", state = "enabled" }]
+
+[[app]]
+id = "crossover"
+name = "CrossOver"
+description = "Runs Windows programs, with help from the people who make Wine."
+category = "virtualization"
+icon = "crossover"
+source = "aur"
+packages.aur = ["crossover"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["wine", "windows", "office", "كروس اوفر", "برامج ويندوز"]
+notes = "Costs money after 14 days. Look up your program in its list before you buy."
+
+[[app]]
+id = "cloudflare-warp"
+name = "Cloudflare WARP (1.1.1.1)"
+description = "Free encrypted connection through Cloudflare."
+category = "security"
+icon = "cloudflare-warp"
+source = "repo"
+packages.pacman = ["cloudflare-warp-bin"]
+packages.repo = "cachyos"
+packages.aur_fallback = ["cloudflare-warp-bin"]
+recommended = false
+installed_on_reference = false
+proprietary = true
+license = "proprietary"
+tags = ["vpn", "1.1.1.1", "dns", "وارب", "كلاودفلير"]
+notes = "Off until you connect it. It hides what you open from your provider; it does not choose another country."
+setup = [{ type = "service", unit = "warp-svc.service", state = "enabled" }]
+
+[[app]]
+id = "windscribe"
+name = "Windscribe"
+description = "VPN with a free monthly allowance."
+category = "security"
+icon = "Windscribe"
+source = "aur"
+packages.aur = ["windscribe-v2-bin"]
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+tags = ["vpn", "في بي ان"]
+
+[[app]]
+id = "proton-authenticator"
+name = "Proton Authenticator"
+description = "Two-step sign-in codes, stored encrypted and synced."
+category = "security"
+icon = "proton-authenticator"
+source = "aur"
+packages.aur = ["proton-authenticator-bin"]
+packages.flatpak = "me.proton.Authenticator"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+tags = ["2fa", "otp", "google authenticator", "رمز التحقق", "المصادقة"]

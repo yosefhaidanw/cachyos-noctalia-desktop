@@ -54,7 +54,7 @@ name = "Outlook"
 find = "mail email calendar بريد ايميل إيميل تقويم اوتلوك"
 group = "office"
 fit = "close"
-apps = ["thunderbird", "evolution", "betterbird"]
+apps = ["thunderbird", "evolution", "outlook-web"]
 say = { en = "Mail, calendar and contacts of almost every provider. Work accounts on Exchange may need your company's permission.", ar = "البريد والتقويم وجهات الاتصال من كل مزوّد تقريبًا. قد تحتاج حسابات العمل على Exchange إلى إذن من شركتك." }
 
 [[program]]
@@ -65,6 +65,15 @@ group = "office"
 fit = "close"
 apps = ["joplin", "obsidian", "microsoft-365-web"]
 say = { en = "Your OneNote notebooks stay in Microsoft 365 in the browser; new notes are easier in Joplin.", ar = "تبقى دفاتر OneNote لديك في Microsoft 365 عبر المتصفح، أما الملاحظات الجديدة فأسهل في Joplin." }
+
+[[program]]
+id = "notion"
+name = "Notion"
+find = "notes نوشن ملاحظات"
+group = "office"
+fit = "same"
+apps = ["notion"]
+say = { en = "Notion makes its app for Linux too.", ar = "تصنع Notion تطبيقها لنظام Linux أيضًا." }
 
 [[program]]
 id = "acrobat-reader"
@@ -181,6 +190,15 @@ apps = ["google-chrome", "brave", "chromium"]
 say = { en = "The same browser. Sign in and your bookmarks come along.", ar = "المتصفح نفسه. سجّل الدخول فتنتقل إشاراتك المرجعية معك." }
 
 [[program]]
+id = "ai-assistants"
+name = "ChatGPT, Copilot, Gemini"
+find = "ai openai claude ذكاء اصطناعي شات جي بي تي كوبايلوت جيميني"
+group = "web"
+fit = "same"
+apps = ["chatgpt", "copilot-web", "gemini-web"]
+say = { en = "ChatGPT has an app for Linux; Copilot and Gemini open as web apps. More are under Apps, AI.", ar = "لدى ChatGPT تطبيق لنظام Linux، ويفتح Copilot وGemini كتطبيقي ويب. وتجد غيرها في التطبيقات ضمن الذكاء الاصطناعي." }
+
+[[program]]
 id = "edge"
 name = "Microsoft Edge"
 find = "browser متصفح ايدج إيدج"
@@ -203,9 +221,9 @@ id = "opera"
 name = "Opera, Opera GX"
 find = "browser gaming متصفح اوبرا أوبرا"
 group = "web"
-fit = "close"
-apps = ["vivaldi", "brave"]
-say = { en = "Vivaldi has the side panel, tab groups and many ways to make it your own.", ar = "في Vivaldi لوحة جانبية ومجموعات ألسنة وطرق كثيرة لتخصيصه." }
+fit = "same"
+apps = ["opera", "opera-gx"]
+say = { en = "Opera makes both for Linux too.", ar = "تصنع Opera المتصفحين لنظام Linux أيضًا." }
 
 [[program]]
 id = "idm"
@@ -240,8 +258,8 @@ name = "Google Drive"
 find = "cloud سحابة جوجل درايف مزامنة"
 group = "web"
 fit = "close"
-apps = ["insync", "rclone"]
-say = { en = "Google makes no program for Linux. Insync does the same job and is paid; rclone is free and for the terminal.", ar = "لا تصنع Google برنامجًا لـ Linux. يقوم Insync بالعمل نفسه وهو مدفوع، وrclone مجاني ويعمل من الطرفية." }
+apps = ["insync", "rclone", "google-drive-web"]
+say = { en = "Google makes no program for Linux. Insync keeps the files in a folder and is paid; rclone is free and for the terminal; the website opens in a window of its own.", ar = "لا تصنع Google برنامجًا لـ Linux. يحفظ Insync الملفات في مجلد وهو مدفوع، وrclone مجاني ويعمل من الطرفية، ويفتح الموقع في نافذة مستقلة." }
 
 [[program]]
 id = "dropbox"
@@ -296,8 +314,8 @@ name = "iTunes, Apple Music"
 find = "music iphone ايتونز آيتونز موسيقى ايفون"
 group = "media"
 fit = "close"
-apps = ["strawberry", "elisa"]
-say = { en = "Strawberry plays your own music files. Apple Music works on its website; backing up an iPhone needs a Mac, Windows or iCloud.", ar = "يشغّل Strawberry ملفاتك الموسيقية. تعمل Apple Music من موقعها، أما النسخ الاحتياطي لـ iPhone فيحتاج إلى Mac أو ويندوز أو iCloud." }
+apps = ["strawberry", "apple-music-web"]
+say = { en = "Strawberry plays your own music files, and Apple Music opens as a web app. Backing up an iPhone needs a Mac, Windows or iCloud.", ar = "يشغّل Strawberry ملفاتك الموسيقية، وتفتح Apple Music كتطبيق ويب. أما النسخ الاحتياطي لـ iPhone فيحتاج إلى Mac أو ويندوز أو iCloud." }
 
 [[program]]
 id = "foobar2000"
@@ -334,6 +352,15 @@ group = "media"
 fit = "close"
 apps = ["kdenlive", "davinci-resolve", "shotcut"]
 say = { en = "Premiere does not run here and its projects do not open. Kdenlive is free and complete; DaVinci Resolve is the professional one, but its free Linux version does not read many common videos (H.264, AAC).", ar = "لا يعمل Premiere هنا ولا تُفتح مشاريعه. Kdenlive مجاني ومتكامل، وDaVinci Resolve هو الاحترافي، لكن نسخته المجانية على Linux لا تقرأ كثيرًا من مقاطع الفيديو الشائعة (H.264 وAAC)." }
+
+[[program]]
+id = "capcut"
+name = "CapCut"
+find = "video editor tiktok كاب كت مونتاج"
+group = "media"
+fit = "web"
+apps = ["capcut-web", "kdenlive"]
+say = { en = "CapCut works from its website; videos are uploaded for that. Kdenlive edits on your own PC.", ar = "يعمل CapCut من موقعه، وتُرفع إليه الفيديوهات. أما Kdenlive فيعمل على جهازك." }
 
 [[program]]
 id = "after-effects"
@@ -429,6 +456,15 @@ apps = ["figma-web"]
 say = { en = "The same Figma, from its website in a window of its own.", ar = "Figma نفسه من موقعه في نافذة خاصة به." }
 
 [[program]]
+id = "canva"
+name = "Canva"
+find = "design templates كانفا تصميم"
+group = "pictures"
+fit = "web"
+apps = ["canva-web"]
+say = { en = "The same Canva, in a window of its own.", ar = "هو Canva نفسه في نافذة مستقلة." }
+
+[[program]]
 id = "blender"
 name = "Blender, 3ds Max, Maya"
 find = "3d model بلندر ثلاثي الابعاد مجسمات"
@@ -468,25 +504,34 @@ say = { en = "The same program. Many Windows games run through Proton, which is 
 
 [[program]]
 id = "epic"
-name = "Epic Games, GOG Galaxy"
+name = "Epic Games"
 find = "launcher ايبك جيمز العاب مجانية قوج"
 group = "games"
+fit = "same"
+apps = ["epic-games", "heroic"]
+say = { en = "Epic makes its launcher for Linux now, still as a preview. Heroic opens the same library. Online games depend on their anti-cheat.", ar = "تصنع Epic مشغّلها لنظام Linux الآن، وما زال نسخة أولية. ويفتح Heroic المكتبة نفسها. الألعاب الجماعية تتوقف على نظام مكافحة الغش فيها." }
+
+[[program]]
+id = "gog"
+name = "GOG Galaxy, Amazon Games"
+find = "prime gaming قوج امازون"
+group = "games"
 fit = "close"
-apps = ["heroic", "faugus"]
-say = { en = "Heroic signs in to Epic, GOG and Amazon and installs your games. Online games depend on their anti-cheat.", ar = "يسجّل Heroic الدخول إلى Epic وGOG وAmazon ويثبّت ألعابك. الألعاب الجماعية تتوقف على نظام مكافحة الغش فيها." }
+apps = ["heroic", "minigalaxy"]
+say = { en = "Heroic signs in to GOG and Amazon and installs your games. GOG is still working on a Galaxy for Linux.", ar = "يسجّل Heroic الدخول إلى GOG وAmazon ويثبّت ألعابك. وما زالت GOG تعمل على Galaxy لنظام Linux." }
 
 [[program]]
 id = "battle-net"
-name = "Battle.net, EA app, Ubisoft Connect"
-find = "blizzard origin uplay بليزارد باتل نت يوبي سوفت"
+name = "Battle.net, EA app, Ubisoft Connect, Rockstar"
+find = "blizzard origin uplay بليزارد باتل نت يوبي سوفت rockstar gta روكستار اي ايه"
 group = "games"
 fit = "close"
-apps = ["lutris", "faugus", "bottles"]
-say = { en = "Lutris installs these Windows launchers. An update of the launcher can break them for a few days.", ar = "يثبّت Lutris هذه المشغّلات الخاصة بويندوز. وقد يعطّلها تحديث منها أيامًا." }
+apps = ["faugus", "lutris"]
+say = { en = "Faugus Launcher has them in a list and installs them. Under Apps, Gaming, each stands by its name with what to press. An update of a launcher can break it for a few days.", ar = "هي في قائمة داخل Faugus Launcher وهو يثبّتها. وفي التطبيقات ضمن الألعاب تجد كلًّا منها باسمه مع ما تضغطه. وقد يعطّل تحديثٌ أحدها أيامًا." }
 
 [[program]]
 id = "valorant"
-name = "Valorant, League of Legends"
+name = "Valorant, League of Legends, Riot Client"
 find = "riot vanguard anti-cheat فالورانت ليج اوف ليجندز رايوت فانجارد"
 group = "games"
 fit = "none"
@@ -522,11 +567,20 @@ say = { en = "Sober runs the Android version of Roblox. It is not made by Roblox
 [[program]]
 id = "xbox"
 name = "Xbox, Game Pass"
-find = "microsoft اكس بوكس جيم باس"
+find = "microsoft اكس بوكس جيم باس xbox app"
 group = "games"
 fit = "web"
-apps = ["greenlight"]
-say = { en = "Games of the Xbox app cannot be installed here. Greenlight plays from the cloud or from your own Xbox.", ar = "لا يمكن تثبيت ألعاب تطبيق Xbox هنا. يتيح Greenlight اللعب من السحابة أو من جهاز Xbox لديك." }
+apps = ["xbox-cloud-web", "greenlight"]
+say = { en = "The Xbox app and its installed games do not run here. The website plays Game Pass games from the cloud; Greenlight also plays from your own Xbox.", ar = "لا يعمل هنا تطبيق Xbox ولا ألعابه المثبّتة. يشغّل الموقع ألعاب Game Pass من السحابة، ويتيح Greenlight اللعب من جهاز Xbox لديك أيضًا." }
+
+[[program]]
+id = "geforce-now"
+name = "GeForce NOW"
+find = "nvidia cloud جيفورس ناو سحابي"
+group = "games"
+fit = "web"
+apps = ["geforce-now-web"]
+say = { en = "Runs from its website, up to 1440p. NVIDIA also hands out a Linux app on its own site.", ar = "يعمل من موقعه بدقة تصل إلى 1440p. وتوزّع NVIDIA أيضًا تطبيقًا لنظام Linux من موقعها." }
 
 [[program]]
 id = "lossless-scaling"
@@ -599,9 +653,9 @@ id = "teamviewer"
 name = "TeamViewer, AnyDesk"
 find = "remote help support تحكم عن بعد تيم فيور اني ديسك"
 group = "tools"
-fit = "close"
-apps = ["rustdesk", "anydesk"]
-say = { en = "RustDesk is free and works with Windows and phones. The other side needs the same program.", ar = "RustDesk مجاني ويعمل مع ويندوز والهواتف، ويلزم البرنامج نفسه في الطرف الآخر." }
+fit = "same"
+apps = ["teamviewer", "anydesk", "rustdesk"]
+say = { en = "Both are made for Linux too. RustDesk is a free one; the other side needs the same program.", ar = "كلاهما متوفر لنظام Linux أيضًا. وRustDesk بديل حر، ويلزم البرنامج نفسه في الطرف الآخر." }
 
 [[program]]
 id = "remote-desktop"

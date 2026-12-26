@@ -3,6 +3,9 @@
 //! gathered in the room beside the list, with what goes with it: a new default app, similar apps
 //! that could go. Nothing is installed before the review. While nothing is chosen the room offers
 //! ready sets. A small window has no room: there the raised bar says how many changes wait.
+//! A long section has parts (data/catalog/launchers.toml): headings with everything under them.
+//! There stand also the launchers of Windows by their names (EA app, Ubisoft Connect, ...): such a
+//! row says which app brings it, chooses that app and tells what to press in it.
 use super::home::{heading, room, short};
 use crate::engine::{self, Ctx};
 use crate::glyph::Glyph;
@@ -12,13 +15,13 @@ use crate::studio::{Mode, Studio};
 use crate::theme::{self, Width};
 use crate::widgets::{self, label};
 use adw::prelude::*;
-use andalus_core::catalog::{App, Source};
+use andalus_core::catalog::{App, Launcher, Source};
 use andalus_core::roles::{self, Other};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// The categories with a tab of their own; the others are doors under "All sections".
-const TABS: [&str; 9] = ["browsers", "communication", "office", "media", "graphics", "gaming", "development", "security", "system"];
+const TABS: [&str; 10] = ["browsers", "communication", "ai", "office", "media", "graphics", "gaming", "development", "security", "system"];
 
 /// What a tick in the room changes.
 type Change = Box<dyn Fn(&mut crate::studio::Waiting, bool)>;
@@ -56,6 +59,8 @@ impl Tab {
 /// The end of a row: "+", chosen, or how it is.
 struct Row {
     id: String,
+    /// the launcher it is the row of
+    launcher: Option<String>,
     root: gtk::Box,
     face: gtk::Button,
     act: gtk::Button,
@@ -120,6 +125,10 @@ fn source_of(a: &App) -> &'static str {
 }
 
 fn pic(ctx: &Ctx, a: &App) -> gtk::Widget {
+    // (many of these have an icon only once installed: letters tell them apart, one sign would not)
+    if a.webapp.is_some() || a.category == "ai" {
+        return widgets::app_pic(a, "");
+    }
     let own = ctx.cat.categories.iter().find(|c| c.id == a.category).map(|c| c.icon.clone()).unwrap_or_default();
     widgets::app_pic(a, &own)
 }
@@ -182,6 +191,15 @@ impl Ui {
             // (as the sections are, so that similar ones are together)
             Tab::Here => (self.ctx.cat.groups().into_iter().flat_map(|(_, a)| a).filter(|a| self.ctx.installed.contains_key(&a.id)).collect(), vec![]),
             Tab::All => self.inside.borrow().as_deref().map(of).unwrap_or_default(),
+        }
+    }
+
+    /// The section that is shown.
+    fn section(&self) -> Option<String> {
+        match &self.tabs[self.open.get()] {
+            Tab::Cat(c) => Some(c.clone()),
+            Tab::All => self.inside.borrow().clone(),
+            _ => None,
         }
     }
 
@@ -536,33 +554,42 @@ fn other_name(o: &Other) -> String {
     if crate::i18n::is_arabic() && !n.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) { widgets::ltr(n) } else { n.to_string() }
 }
 
-/// Everything there is to know about an app.
-fn details(ui: &Rc<Ui>, st: &Rc<Studio>, a: &App) {
+/// Everything there is to know about an app, or about a launcher (`by`) that `a` brings.
+fn details(ui: &Rc<Ui>, st: &Rc<Studio>, a: &App, by: Option<&Launcher>) {
     let d = adw::Dialog::new();
     d.set_content_width(theme::rem(32.0));
-    let name = app_name(a);
+    let face = by.map(Launcher::face);
+    let name = app_name(face.as_ref().unwrap_or(a));
     d.set_title(&name);
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.add_css_class("about-it");
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    top.append(&pic(&ui.ctx, a));
+    top.append(&face.as_ref().map_or_else(|| pic(&ui.ctx, a), launcher_pic));
     let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
     v.add_css_class("about-names");
     v.set_valign(gtk::Align::Center);
     let t = label(&name, &["about-title"]);
     t.set_accessible_role(gtk::AccessibleRole::Heading);
     v.append(&t);
-    v.append(&label(&cat_title(&ui.ctx, &a.category), &["basket-sub"]));
+    let under = by.map_or_else(|| cat_title(&ui.ctx, &a.category), |_| trf("sh.through", &[&app_name(a)]));
+    v.append(&label(&under, &["basket-sub"]));
     top.append(&v);
     b.append(&top);
-    b.append(&label(a.description_in(lang()), &["about-text"]));
-    if !a.notes.is_empty() {
+    b.append(&label(by.map_or_else(|| a.description_in(lang()), |l| l.description_in(lang())), &["about-text"]));
+    if let Some(l) = by {
+        b.append(&label(&trf("sh.not_linux", &[&name, &app_name(a)]), &["basket-note"]));
+        let h = heading(tr("sh.how_t"));
+        h.add_css_class("basket-part");
+        b.append(&h);
+        b.append(&label(l.how_in(lang()), &["about-text"]));
+    } else if !a.notes.is_empty() {
         b.append(&label(a.notes_in(lang()), &["basket-note"]));
     }
     if !a.caution.is_empty() {
         b.append(&label(&format!("{} {}", tr("capps.caution"), a.caution_in(lang())), &["about-care"]));
     }
     let here = ui.ctx.installed.get(&a.id).copied();
+    let what = |s: String| if by.is_some() { format!("{}: {s}", app_name(a)) } else { s };
     let mut facts = vec![match here {
         Some(v) => trf("sh.is_here", &[&via(v)]),
         None => trf("sh.from", &[&via(source_of(a))]),
@@ -573,8 +600,8 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, a: &App) {
     if a.recommended && here.is_none() {
         facts.push(tr("sh.rec").into());
     }
-    b.append(&label(&facts.join(" · "), &["about-facts"]));
-    if here.is_some() && !removable(&ui.ctx, &a.id) {
+    b.append(&label(&what(facts.join(" · ")), &["about-facts"]));
+    if by.is_none() && here.is_some() && !removable(&ui.ctx, &a.id) {
         b.append(&label(tr("capps.no_remove"), &["basket-note"]));
     }
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -590,16 +617,18 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, a: &App) {
         }
     });
     line.append(&close);
-    if here.is_none() || removable(&ui.ctx, &a.id) {
+    // (a launcher is no reason to remove the app that also brings others)
+    if here.is_none() || by.is_none() && removable(&ui.ctx, &a.id) {
         let on = {
             let w = st.waiting.borrow();
             w.apps.contains(&a.id) || w.remove.contains(&a.id)
         };
-        let go = gtk::Button::with_label(tr(match (on, here.is_some()) {
-            (true, _) => "tk.unchoose",
-            (_, true) => "sh.remove_rev",
-            _ => "sh.add",
-        }));
+        let go = gtk::Button::with_label(&match (on, here.is_some(), by) {
+            (true, ..) => tr("tk.unchoose").to_string(),
+            (_, true, _) => tr("sh.remove_rev").to_string(),
+            (.., Some(_)) => trf("sh.add_it", &[&app_name(a)]),
+            _ => tr("sh.add").to_string(),
+        });
         go.add_css_class("ledge");
         let (u, d2, id) = (Rc::downgrade(ui), d.downgrade(), a.id.clone());
         go.connect_clicked(move |_| {
@@ -620,32 +649,43 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, a: &App) {
     d.present(Some(&st.win));
 }
 
-/// An app's row; `remove`: in the list of what is installed.
-fn row(ui: &Rc<Ui>, a: &App, remove: bool) -> Row {
-    let name = app_name(a);
+/// A launcher's icon, else its first letter: the section's sign would make them all alike.
+fn launcher_pic(face: &App) -> gtk::Widget {
+    widgets::app_pic(face, "")
+}
+
+/// Open what there is to know about a row's app, or about the launcher it stands for.
+fn tell(w: &Weak<Studio>, id: &str, by: Option<&str>) {
+    let Some((st, u)) = w.upgrade().and_then(|st| kept(&st).map(|u| (st, u))) else { return };
+    if let Some(a) = u.ctx.cat.app(id) {
+        details(&u, &st, a, by.and_then(|l| u.ctx.cat.launcher(l)));
+    }
+}
+
+/// An app's row; `remove`: in the list of what is installed; `by`: the row of a launcher that the
+/// app brings.
+fn row(ui: &Rc<Ui>, a: &App, remove: bool, by: Option<&Launcher>) -> Row {
+    let shown = by.map(Launcher::face);
+    let name = app_name(shown.as_ref().unwrap_or(a));
+    let about = by.map_or_else(|| a.description_in(lang()).to_string(), |l| format!("{} · {}", trf("sh.through", &[&app_name(a)]), l.description_in(lang())));
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     root.add_css_class("app-row");
     let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    inner.append(&pic(&ui.ctx, a));
+    inner.append(&shown.as_ref().map_or_else(|| pic(&ui.ctx, a), launcher_pic));
     let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
     v.add_css_class("app-words");
     v.set_valign(gtk::Align::Center);
     v.append(&short(&name, "app-name"));
-    let desc = short(brief(a.description_in(lang())), "app-line");
-    desc.set_tooltip_text(Some(a.description_in(lang())));
+    let desc = short(&by.map_or_else(|| brief(&about).to_string(), |_| trf("sh.through", &[&app_name(a)])), "app-line");
+    desc.set_tooltip_text(Some(&about));
     v.append(&desc);
     inner.append(&v);
     let face = gtk::Button::builder().child(&inner).hexpand(true).build();
     face.add_css_class("flat");
     face.add_css_class("app-face");
-    face.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(a.description_in(lang()))]);
-    let (w, id) = (ui.st.clone(), a.id.clone());
-    face.connect_clicked(move |_| {
-        let Some((st, u)) = w.upgrade().and_then(|st| kept(&st).map(|u| (st, u))) else { return };
-        if let Some(a) = u.ctx.cat.app(&id) {
-            details(&u, &st, a);
-        }
-    });
+    face.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(&about)]);
+    let (w, id, l) = (ui.st.clone(), a.id.clone(), by.map(|l| l.id.clone()));
+    face.connect_clicked(move |_| tell(&w, &id, l.as_deref()));
     root.append(&face);
     let act = gtk::Button::new();
     act.set_valign(gtk::Align::Center);
@@ -662,6 +702,11 @@ fn row(ui: &Rc<Ui>, a: &App, remove: bool) -> Row {
         if !removable(&ui.ctx, &a.id) {
             root.append(&short(via(ui.ctx.installed.get(&a.id).copied().unwrap_or("")), "app-here"));
         }
+    } else if here && by.is_some() {
+        // the app is here, not the launcher: what is left is to press the right things in it
+        act.add_css_class("flat");
+        act.add_css_class("more-link");
+        act.set_label(tr("sh.how"));
     } else if here {
         act.set_visible(false);
         let s = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -678,15 +723,19 @@ fn row(ui: &Rc<Ui>, a: &App, remove: bool) -> Row {
         s.add_named(&Glyph::new("check", 20), Some("on"));
         act.set_child(Some(&s));
     }
-    act.update_property(&[gtk::accessible::Property::Label(&format!("{}: {name}", tr(if remove { "sh.remove" } else { "sh.add" })))]);
-    let (w, id) = (ui.st.clone(), a.id.clone());
+    let does = if remove { "sh.remove" } else if here { "sh.how" } else { "sh.add" };
+    act.update_property(&[gtk::accessible::Property::Label(&format!("{}: {name}", tr(does)))]);
+    let (w, id, l) = (ui.st.clone(), a.id.clone(), by.map(|l| l.id.clone()));
     act.connect_clicked(move |_| {
-        if let Some(u) = w.upgrade().and_then(|st| kept(&st)) {
-            u.toggle(&id);
+        let Some((st, u)) = w.upgrade().and_then(|st| kept(&st).map(|u| (st, u))) else { return };
+        // (what a launcher needs is read before it is chosen)
+        if l.is_some() && !st.waiting.borrow().apps.contains(&id) {
+            return tell(&w, &id, l.as_deref());
         }
+        u.toggle(&id);
     });
     root.append(&act);
-    Row { id: a.id.clone(), root, face, act }
+    Row { id: a.id.clone(), launcher: by.map(|l| l.id.clone()), root, face, act }
 }
 
 /// A section as a door: its sign, its name and what is in it.
@@ -726,6 +775,45 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     fill(ui, st);
 }
 
+/// A section's apps under its headings; false: it has none.
+fn fill_parts(ui: &Rc<Ui>, st: &Rc<Studio>, rows: &mut Vec<Row>) -> bool {
+    let Some(section) = ui.section() else { return false };
+    let cat = &ui.ctx.cat;
+    let (main, more) = ui.listed();
+    let mut any = false;
+    for p in cat.parts_of(&section) {
+        any = true;
+        let h = heading(p.name_in(lang()));
+        h.add_css_class("more-h");
+        ui.shelf.put_line(&h);
+        let of = |l: &[&App]| l.iter().filter(|a| a.part == p.id).map(|a| row(ui, a, false, None)).collect::<Vec<_>>();
+        let named = cat.launchers.iter().filter(|l| l.part == p.id).filter_map(|l| Some(row(ui, cat.app(&l.through)?, false, Some(l))));
+        for r in of(&main).into_iter().chain(named).chain(of(&more)) {
+            ui.shelf.put(&r.root);
+            rows.push(r);
+        }
+        if !p.note.is_empty() {
+            let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            line.append(&label(p.note_in(lang()), &["basket-note"]));
+            if !p.see.is_empty() && !setup(st) {
+                let b = gtk::Button::with_label(tr("sh.why"));
+                b.add_css_class("flat");
+                b.add_css_class("more-link");
+                b.set_halign(gtk::Align::Start);
+                let (w, at) = (ui.st.clone(), p.see.clone());
+                b.connect_clicked(move |_| {
+                    if let Some(st) = w.upgrade() {
+                        st.go_at("windows", Some(at.clone()));
+                    }
+                });
+                line.append(&b);
+            }
+            ui.shelf.put_line(&line);
+        }
+    }
+    any
+}
+
 /// Put the open tab's apps on the shelf.
 fn fill(ui: &Rc<Ui>, st: &Rc<Studio>) {
     ui.shelf.clear();
@@ -751,10 +839,10 @@ fn fill(ui: &Rc<Ui>, st: &Rc<Studio>) {
     } else {
         ui.shelf.set_columns(24.0, 18.5, None);
         ui.shelf.set_gaps(1.6, 0.0);
-        let (main, more) = ui.listed();
         let mut rows = vec![];
+        let (main, more) = if fill_parts(ui, st, &mut rows) { Default::default() } else { ui.listed() };
         for a in &main {
-            let r = row(ui, a, tab == Tab::Here);
+            let r = row(ui, a, tab == Tab::Here, None);
             ui.shelf.put(&r.root);
             rows.push(r);
         }
@@ -764,7 +852,7 @@ fn fill(ui: &Rc<Ui>, st: &Rc<Studio>) {
                 h.add_css_class("more-h");
                 ui.shelf.put_line(&h);
                 for a in &more {
-                    let r = row(ui, a, false);
+                    let r = row(ui, a, false, None);
                     ui.shelf.put(&r.root);
                     rows.push(r);
                 }
@@ -869,7 +957,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         });
         // where it was opened at (a section, an app by its id or name), else where one was
         let last = st.waiting.borrow().apps_tab.clone();
-        let app = at.as_ref().and_then(|w| ctx.cat.apps.iter().find(|a| a.id == *w || a.name == *w));
+        let named = at.as_ref().and_then(|w| ctx.cat.launcher(w));
+        let app = named.and_then(|l| ctx.cat.app(&l.through)).or_else(|| at.as_ref().and_then(|w| ctx.cat.apps.iter().find(|a| a.id == *w || a.name == *w)));
         let want = app.map(|a| a.category.clone()).or(at.clone()).or(last).unwrap_or_default();
         let tab = ui.tabs.iter().position(|t| t.id() == want);
         let i = tab.unwrap_or_else(|| if ctx.cat.groups().iter().any(|(c, _)| c.map_or("other", |c| c.id.as_str()) == want) { ui.tabs.len() - 1 } else { 0 });
@@ -880,7 +969,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
         ui.more.set(app.is_some_and(|a| a.extra));
         fill(&ui, st);
-        if let Some(r) = app.and_then(|a| ui.rows.borrow().iter().position(|r| r.id == a.id)) {
+        if let Some(r) = app.and_then(|a| ui.rows.borrow().iter().position(|r| r.id == a.id && r.launcher.as_deref() == named.map(|l| l.id.as_str()))) {
             let rows = ui.rows.borrow();
             rows[r].root.add_css_class("found");
             rows[r].face.grab_focus();

@@ -24,7 +24,7 @@
 //! A missing translation falls back to English. Engine texts are [`Text`]s: a template key, the
 //! English template and typed arguments. Package names, paths and commands ([`Arg::Code`]) stay as
 //! they are; in a right-to-left language they are isolated left-to-right (U+2066 … U+2069).
-use crate::catalog::{App, Category, Preset};
+use crate::catalog::{App, Category, Launcher, Part, Preset};
 use crate::profile::Profile;
 use crate::tweaks::Tweak;
 use serde::{Serialize, Serializer};
@@ -202,6 +202,24 @@ impl App {
     }
     pub fn notes_in(&self, l: Lang) -> &str {
         field(l, "app", &self.id, "notes", &self.notes)
+    }
+}
+
+impl Part {
+    pub fn name_in(&self, l: Lang) -> &str {
+        field(l, "part", &self.id, "name", &self.name)
+    }
+    pub fn note_in(&self, l: Lang) -> &str {
+        field(l, "part", &self.id, "note", &self.note)
+    }
+}
+
+impl Launcher {
+    pub fn description_in(&self, l: Lang) -> &str {
+        field(l, "launcher", &self.id, "description", &self.description)
+    }
+    pub fn how_in(&self, l: Lang) -> &str {
+        field(l, "launcher", &self.id, "how", &self.how)
     }
 }
 
