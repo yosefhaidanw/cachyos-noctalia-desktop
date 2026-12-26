@@ -3,10 +3,37 @@
 # a scalable "andalus" folder with the replacement icons in icons/overrides/ (Windows 11 Explorer for
 # Thunar, btop; the current WhatsApp / Discord / Teams icons are brand-icons.sh). Needs klassy-dark first (kde-settings.sh runs klassy-settings -g).
 # ANDALUS_ICON_THEME=klassy: the same for the light theme (icon-overrides-light.sh).
+# --undo takes exactly these icons and the folder's entry in index.theme out again.
+TASK_CAN_UNDO=1
 source "$(dirname "$0")/lib/common.sh"
 T="${ANDALUS_ICON_THEME:-klassy-dark}"
 K="$DATA_HOME/icons/$T"; O="$K/andalus/scalable"
 SYS_K="/usr/share/icons/$T"
+if [ "$UNDO" = 1 ]; then
+  echo "Icon overrides: undo"
+  [ -d "$K/andalus" ] || { echo "  nothing to undo"; exit 0; }
+  for n in thunar Thunar system-file-manager; do
+    [ "$(readlink "$O/$n.svg" 2>/dev/null)" != org.xfce.thunar.svg ] || rm -f "$O/$n.svg"
+  done
+  for s in "$F"/icons/overrides/*.svg; do
+    f="$O/$(basename "$s")"; ! cmp -s "$s" "$f" || rm -f "$f"
+  done
+  rmdir "$O" "$K/andalus" 2>/dev/null || true
+  # (icons someone else put there, brand-icons.sh for one, still need the folder's entry)
+  if [ ! -d "$K/andalus" ] && [ -f "$K/index.theme" ]; then
+    python3 -I - "$K/index.theme" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+s = re.sub(r"^(Directories=.*?)andalus/scalable,?", r"\1", s, count=1, flags=re.M)
+s = re.sub(r"\n?^\[andalus/scalable\]\n(?:(?!\[).*\n?)*", "", s, count=1, flags=re.M)
+open(p, "w", encoding="utf-8").write(s)
+PY
+    # only the copy of the package's index is left: not needed any more
+    if cmp -s "$K/index.theme" "$SYS_K/index.theme"; then rm -f "$K/index.theme"; rmdir "$K" 2>/dev/null || true; fi
+  fi
+  kbuildsycoca6 >/dev/null 2>&1 || true
+  exit 0
+fi
 if [ ! -f "$K/index.theme" ] && [ -f "$SYS_K/index.theme" ]; then
   # newer klassy packages ship klassy-dark system-wide: a user copy of its index.theme makes the same
   # theme name look in ~/.local/share/icons/klassy-dark too (icon dirs are searched in every base dir)
