@@ -69,6 +69,8 @@ mod imp {
     pub struct View {
         pub old: RefCell<Option<gdk::Texture>>,
         pub new: RefCell<Option<gdk::Texture>>,
+        /// the new picture is not drawn yet (warm-up)
+        pub half: Cell<bool>,
         pub t: Cell<f64>,
         pub p: Cell<Params>,
     }
@@ -119,7 +121,7 @@ impl View {
         if let Some(old) = imp.old.borrow().as_ref() {
             snap.append_texture(old, &full);
         }
-        let Some(new) = imp.new.borrow().clone() else { return };
+        let Some(new) = imp.new.borrow().clone().filter(|_| !imp.half.get()) else { return };
         let e = ease(imp.t.get());
         if e >= 1.0 {
             snap.append_texture(&new, &full);
@@ -741,6 +743,8 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
             let imp = view.imp();
             *imp.old.borrow_mut() = p.old;
             *imp.new.borrow_mut() = Some(p.new);
+            // one picture at a time to the GPU (see `put_up`)
+            imp.half.set(imp.old.borrow().is_some());
             imp.t.set(if p.how == How::Effect { 0.0 } else { 1.0 });
             imp.p.set(params);
             Some((surface(app, &mon, &view), view, p.how, p.connector))
@@ -786,9 +790,9 @@ fn show(app: &gtk::Application, change: Change, parts: Vec<Part>, kind: Option<u
     after(times.t_out + OUT_MS + 1500.0, |r| r.finish());
 }
 
-/// Show the surfaces one after another: each one's first frame (its buffers, two pictures of the
-/// screen's size to the GPU) keeps the drawing thread busy for some 80 ms, and all at once that
-/// was a visible stop of the picker. Nothing is seen of them yet.
+/// Show the surfaces one after another. A picture of the screen's size keeps the drawing thread busy
+/// for some 40 ms when it is drawn first (2560x1440); the old one, the new one and those of screens
+/// of another size, all in one frame, were a visible stop of the picker. Nothing is seen of them yet.
 fn put_up(run: &Rc<Run>, mut rest: std::vec::IntoIter<(gtk::Window, View, How, String)>, t: Times, n: usize) {
     let Some((win, view, how, name)) = rest.next() else { return };
     if !run.wins.borrow().contains(&win) {
@@ -809,7 +813,7 @@ fn put_up(run: &Rc<Run>, mut rest: std::vec::IntoIter<(gtk::Window, View, How, S
     let (after, drawn) = (next.clone(), Cell::new(0u8));
     view.add_tick_callback(move |_, _| {
         drawn.set(drawn.get() + 1);
-        if drawn.get() < 2 {
+        if drawn.get() < 4 {
             return glib::ControlFlow::Continue;
         }
         let after = after.clone();
@@ -849,6 +853,7 @@ fn animate(run: &Rc<Run>, win: gtk::Window, view: View, how: How, name: String, 
         if warm.get() < WARM_FRAMES {
             // invisible but rendered, so the textures are uploaded before anything shows
             warm.set(warm.get() + 1);
+            v.imp().half.set(v.imp().half.get() && warm.get() < 3);
             if warm.get() == WARM_FRAMES {
                 run.warm.set(run.warm.get() + 1);
                 warm_at.set(now);

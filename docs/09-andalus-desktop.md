@@ -221,8 +221,8 @@ total (more than two 1440p screens or one 4K) only the screen in use gets the ef
 a plain fade, which costs the graphics card one picture instead of two and a mask. While the picker
 is open the music visual stands still on all screens; while a transition plays it stands still on the
 screens the transition covers and goes at half rate on the others. The surfaces come up one after
-another, unseen: each keeps the drawing thread busy for some 80 ms, and three at once stopped the
-picker for a quarter of a second.
+another and take one picture per frame, unseen: a picture of the screen's size keeps the drawing
+thread busy for some 40 ms the first time, and all in one frame were a visible stop of the picker.
 
 **Screens with different refresh rates** (from the sources of GTK 4 and KWin; not measured on such a
 pair). KWin paces each output by itself, and GTK gives each of our surfaces a frame clock that waits
