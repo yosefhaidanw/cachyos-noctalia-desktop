@@ -23,7 +23,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 /// The sections as tabs: what one changes first, first (unknown ones come after these).
-const TABS: [&str; 11] = ["colors", "icons", "fonts", "buttons", "cursor", "style", "gtk", "effects", "terminal", "switcher", "login"];
+const TABS: [&str; 13] = ["colors", "taskbar", "icons", "files", "fonts", "buttons", "cursor", "style", "gtk", "effects", "terminal", "switcher", "login"];
 
 /// A desktop in small is this wide by high.
 const SHAPE: f64 = 1.55;
@@ -151,7 +151,15 @@ impl Ui {
         self.said.set_tooltip_text(Some(what));
     }
 
+    /// The Andalus desktop was chosen and waits: it brings a look and a taskbar of its own.
+    fn brings(&self) -> bool {
+        let own = |t: &String| self.ctx.tweak(t).is_some_and(|x| x.included.iter().any(|i| self.ctx.tweak(i).is_some_and(|y| y.choice.is_some())));
+        self.st.upgrade().is_some_and(|st| st.waiting.borrow().tweaks.iter().any(own))
+    }
+
     fn desk(&self, pick: impl Fn(&str) -> Option<String>, near: &str) -> Desk {
+        let coming = self.brings();
+        let pick = |g: &str| pick(g).or_else(|| (coming && g == "taskbar-style").then(|| "look-bar-glass-pill".to_string()));
         Desk::new(&self.lc, |g| pick(g).and_then(|id| self.ctx.tweak(&id)), |g| self.lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty() && pick(g).is_none()), near)
     }
 
@@ -179,6 +187,25 @@ impl Ui {
         self.preview.show(self.desk(|g| self.shown(&st, g).map(|t| t.id.clone()), &near).on_way(&self.way).pic());
         st.show_waiting();
     }
+}
+
+/// Why an option cannot be used here, as a sentence.
+fn why_not(ctx: &Ctx, t: &Tweak) -> Option<String> {
+    let TState::Unavailable(v) = ctx.state(&t.id) else { return None };
+    let s = v.first().map(|x| x.render(lang())).unwrap_or_default();
+    let mut c = s.chars();
+    Some(c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_else(|| tr("look.unavailable").into()))
+}
+
+/// The parts of the look set last that are not in effect, each with its reason.
+fn unmet(ui: &Rc<Ui>) -> Option<gtk::Box> {
+    let all: Vec<String> = ui.lc.unmet.iter().filter_map(|u| ui.ctx.tweak(&u.id).map(|t| format!("{}: {}", name_of(t), u.why.render(lang())))).collect();
+    if all.is_empty() {
+        return None;
+    }
+    let b = widgets::notice(Level::Info, tr("look.unmet"), &all.join("\n"));
+    b.add_css_class("look-unmet");
+    Some(b)
 }
 
 /// The heading of a group: its name, what is known of it, and the way back from its last change.
@@ -242,6 +269,12 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     let sec = ui.lc.look.sections.iter().find(|x| x.id == s.id);
     ui.head.say(sec.map(|x| x.name_in(lang())).unwrap_or(&s.id), sec.map(|x| x.description_in(lang())).unwrap_or(""));
     let mut cards = vec![];
+    // a whole section this desktop has nothing for says so once, above its pictures
+    let mut reasons: Vec<Option<String>> = s.groups.iter().flat_map(|c| ui.lc.look.options(&c.id, &ui.ctx.tweaks)).map(|t| why_not(&ui.ctx, t)).collect();
+    reasons.dedup();
+    if let [Some(why)] = reasons.as_slice() {
+        ui.shelf.put_line(&widgets::notice(Level::Info, tr("look.not_here"), if s.id == "taskbar" && ui.brings() { tr("look.bar_later") } else { why }));
+    }
     for c in &s.groups {
         // one group whose name is the page's needs no heading, unless there is something to say
         let line = group_line(ui, st, c);
@@ -256,9 +289,9 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
             let face = gtk::Button::new();
             let card = Card::new(&face, &mock::option(&ui.lc, t, &ui.ctx.tweaks), &name_of(t), None);
             face.set_tooltip_text(Some(&t.description_in(lang())).filter(|d| !d.is_empty()).map(|x| x.as_ref()));
-            if matches!(ui.ctx.state(&t.id), TState::Unavailable(_)) {
+            if let Some(why) = why_not(&ui.ctx, t) {
                 card.set_sensitive(false);
-                face.set_tooltip_text(Some(tr("look.unavailable")));
+                face.set_tooltip_text(Some(&why));
             }
             let (u, g, id) = (Rc::downgrade(ui), c.id.clone(), t.id.clone());
             face.connect_clicked(move |_| {
@@ -273,7 +306,9 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     // many fonts: each a line of text with its name in one line
     let fonts = s.id == "fonts";
     // (a font's name is long)
-    ui.shelf.set_columns(13.0, if fonts { 8.6 } else { 7.0 }, None);
+    // (a taskbar is a thin line in its picture, and a window is full of small things)
+    let wide = matches!(s.id.as_str(), "taskbar" | "files");
+    ui.shelf.set_columns(if wide { 15.0 } else { 13.0 }, if fonts { 8.6 } else if wide { 12.0 } else { 7.0 }, None);
     ui.shelf.set_flat(if fonts { 1.45 } else { 1.0 });
     if fonts {
         cards.iter().for_each(|c| c.card.one_line());
@@ -320,7 +355,7 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
         line.append(&l);
     }
     b.append(&line);
-    let sh = Shelf::new(9.0, 6.0);
+    let sh = Shelf::new(15.0, 9.0);
     sh.set_gaps(0.6, 0.6);
     let mut all = vec![];
     for p in ui.lc.look.presets.iter().filter(|p| !p.picks.is_empty()) {
@@ -356,8 +391,8 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     let s2 = sh.downgrade();
     theme::follow(&sh, move |w| {
         if let Some(s) = s2.upgrade() {
-            // in a small window two by two
-            s.set_columns(9.0, 6.0, Some(if w == Width::Small { 2 } else { n.max(1) }));
+            // large enough to know each by its picture: two or three beside each other
+            s.set_columns(15.0, 9.0, Some(if w == Width::Small { 2 } else { n.clamp(1, 3) }));
         }
     });
     b.append(&sh);
@@ -460,9 +495,10 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     left.append(&ui.preview);
     left.append(&ui.said);
     left.append(&ready(&ui, st));
-    // the Andalus desktop brings a look of its own
-    let brings = |t: &String| ctx.tweak(t).is_some_and(|x| x.included.iter().any(|i| ctx.tweak(i).is_some_and(|y| y.choice.is_some())));
-    if st.waiting.borrow().tweaks.iter().any(brings) {
+    if let Some(b) = unmet(&ui) {
+        left.append(&b);
+    }
+    if ui.brings() {
         left.append(&label(tr("look.bundle_d"), &["group-note"]));
     }
     if !ui.lc.plasma && ui.lc.hidden_groups() > 0 {
