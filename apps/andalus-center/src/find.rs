@@ -240,9 +240,9 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("sensors", "sensors rpm سخونة"),
         ("troubleshoot", "problem repair إصلاح مشكلة خلل أعطال"),
         ("tweaks", "optimise تحسين"),
-        ("keyboard", "keyboard keys typing لوحة المفاتيح أزرار كيبورد كتابة"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
         ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
+        ("devices", "devices hardware monitor keyboard أجهزة شاشة لوحة المفاتيح"),
         ("eac", "easy anti-cheat eac مكافحة الغش"),
         ("windows", "switch programs instead replace bitlocker files بدائل برامج بديل قرص ملفات وندوز"),
         ("profiles", "export import ملف شخصي تصدير استيراد"),
@@ -260,8 +260,21 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     ] {
         v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
     }
-    v.extend(crate::pages::keyboard::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("tgrp.input").into(), words: (*words).into(), page: "keyboard".into(), at: Some((*at).into()), sign: Sign::Icon("studio-input-keyboard-symbolic".into()) }));
+    v.extend(crate::pages::keyboard::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("tgrp.input").into(), words: (*words).into(), page: "devices".into(), at: Some(format!("keyboard-{at}")), sign: Sign::Icon("studio-input-keyboard-symbolic".into()) }));
     v.push(Hit { title: tr("gl.title").into(), names: pair("gl.title"), kind: String::new(), words: "game run work proton protondb anti-cheat library steam تعمل لعبة مكتبة مكافحة الغش".into(), page: "games".into(), at: Some("library".into()), sign: Sign::Glyph("game") });
+    // the tabs of Devices, and what people look for on the Screens one
+    for (at, key, sign, words) in [
+        ("screens", "dev.screens", "dev", "screen monitor display arrange extend mirror tv projector شاشة ترتيب تمديد تكرار تلفاز"),
+        ("keyboard", "dev.keyboard", "dev", "keyboard keys typing لوحة المفاتيح أزرار كيبورد كتابة"),
+        ("screens-speed", "scr.speed", "dev", "refresh rate hertz hz fps 144 تردد هرتز سرعة الشاشة"),
+        ("screens-size", "scr.size", "dev", "resolution blurry دقة أبعاد ضبابية"),
+        ("screens-scale", "scr.scale", "dev", "scale zoom small large text bigger dpi تحجيم تكبير حجم الخط"),
+        ("screens-turn", "scr.turn", "dev", "rotate rotation portrait landscape تدوير طولي عرضي"),
+        ("screens-vrr", "scr.vrr", "dev", "vrr freesync g-sync adaptive sync variable refresh tearing فري سينك مزامنة"),
+        ("screens-hdr", "scr.hdr", "dev", "hdr high dynamic range colours ألوان"),
+    ] {
+        v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "devices".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
+    }
     // the parts' own pages (a battery only where there is one)
     for (p, sign, words) in [
         (Part::Cpu, "cpu", "cpu processor load clock mode معالج حمل تردد وضع"),

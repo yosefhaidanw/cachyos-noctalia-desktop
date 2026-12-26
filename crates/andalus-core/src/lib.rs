@@ -37,6 +37,8 @@ pub mod profile;
 pub mod roles;
 #[doc(hidden)]
 pub mod scratch;
+pub mod screenguard;
+pub mod screens;
 pub mod sensors;
 pub mod settings;
 pub mod shape;

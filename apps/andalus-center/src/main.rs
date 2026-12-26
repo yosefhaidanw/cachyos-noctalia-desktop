@@ -4,7 +4,7 @@
 //!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
 //!                                          system look desktop review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
-//!                                          windows troubleshoot launch sensors perf games settings status
+//!                                          windows troubleshoot launch sensors perf games devices settings status
 //!                                          part-cpu part-gpu part-ram part-disk part-fans part-battery
 //!   andalus-center --lang en|ar            language for this run (the saved choice is unchanged)
 //!   andalus-center --preset <id>           preselect a catalog preset in the wizard (repeatable)
@@ -14,6 +14,8 @@
 //!                                          WebP (scripts/render-look-previews.sh, in a VM)
 //!   andalus-center --eac-state             print what the Easy Anti-Cheat guide reads on this PC
 //!                                          (JSON), then quit
+//!   andalus-center --screens-back <run>    put the screens back as they were before that change, when
+//!                                          nobody has said yes to it (run by a timer, see screenguard)
 //!
 //! ANDALUS_CENTER_FAKE_UNMET=<look options> makes the Done page of such a simulated run check these.
 //! ANDALUS_CENTER_FAKE_APPLY=1 makes the Apply page play a simulated event stream instead of
@@ -44,6 +46,9 @@
 //! presses that button); ANDALUS_CENTER_TYPED=<text> is typed into the page's search field.
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
+//! ANDALUS_SCREENS_FAKE=<file.json> (a saved `kscreen-doctor -j`) stands in for the screens on the
+//! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
+//! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
 mod changes;
 mod choices;
@@ -93,7 +98,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "sensors", "perf", "games", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "sensors", "perf", "games", "devices", "settings", "status", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {
@@ -130,6 +135,10 @@ fn parse_args() -> Result<Option<Args>, String> {
             }
             "--eac-state" => {
                 pages::eac::print_state();
+                return Ok(None);
+            }
+            andalus_core::screenguard::FLAG => {
+                andalus_core::screenguard::from_timer(&val(x.as_str())?)?;
                 return Ok(None);
             }
             "-h" | "--help" => {
@@ -176,6 +185,7 @@ fn main() -> glib::ExitCode {
         visual::load_css();
         changes::load_css();
         pages::trouble::load_css();
+        pages::devices::load_css();
     });
     app.connect_activate(move |app| match args.render.clone() {
         Some(dir) => render::run(app, dir),

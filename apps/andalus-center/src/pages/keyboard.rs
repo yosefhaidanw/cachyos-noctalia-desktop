@@ -238,6 +238,8 @@ struct Page {
     st: Weak<Studio>,
     ctx: Rc<Ctx>,
     head: Rc<Head>,
+    /// the heading of Devices
+    over: Weak<Head>,
     tabs: Vec<&'static str>,
     open: Cell<usize>,
     body: gtk::Box,
@@ -1083,7 +1085,9 @@ fn open(p: &Rc<Page>, i: usize) {
     p.pic.set_visible(tab != "shortcuts");
     // (what works at once has nothing to do with the bar for what waits)
     st.set_sill(tab == "shortcuts");
-    p.head.say(tr("tgrp.input"), tr(if tab == "shortcuts" { "kb.now_short" } else { "kb.now" }));
+    if let Some(over) = p.over.upgrade() {
+        over.say(tr("dev.keyboard"), tr(if tab == "shortcuts" { "kb.now_short" } else { "kb.now" }));
+    }
     match tab {
         _ if own && !p.plasma => p.body.append(&says(tr("kb.no_kde"), tr("kb.no_kde_d"))),
         "languages" => p.body.append(&languages(p)),
@@ -1099,9 +1103,10 @@ fn open(p: &Rc<Page>, i: usize) {
     p.sync();
 }
 
-pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+/// The tab of Devices: `over` is the heading of that page, which says what this tab says.
+pub fn build(st: &Rc<Studio>, over: &Rc<Head>, at: Option<&str>) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let at = st.take_at();
+    let (over, at) = (Rc::downgrade(over), at.map(str::to_string));
     st.fill_when_ready(&holder, move |st, ctx, holder| {
         st.waiting_from_env(ctx);
         let spin = widgets::spinner_box(tr("common.loading"));
@@ -1116,13 +1121,13 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 return;
             }
             holder.remove(&spin);
-            fill(&st, &ctx, &holder, f, at.as_deref());
+            fill(&st, &ctx, &holder, f, over, at.as_deref());
         });
     });
     holder.upcast()
 }
 
-fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, f: Found, at: Option<&str>) {
+fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, f: Found, over: Weak<Head>, at: Option<&str>) {
     // a PC without a light and without a word to say about one has no such tab, unless it is asked for
     let lit = !f.lights.is_empty() || f.facts.colours_out_of_reach() || at == Some("light");
     let tabs: Vec<&'static str> = TABS.iter().map(|t| t.0).filter(|t| *t != "light" || lit).collect();
@@ -1135,6 +1140,8 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, f: Found, at: Option<
             open(&p, i);
         }
     });
+    // (the title stands above, once)
+    head.only_tabs();
     let board: Rc<RefCell<Board>> = Rc::default();
     let b2 = board.clone();
     let pic = Pic::free(Box::new(move |sn, of, w, h| b2.borrow().paint(sn, of, w, h)), 150.0);
@@ -1162,6 +1169,7 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, f: Found, at: Option<
         st: Rc::downgrade(st),
         ctx: ctx.clone(),
         head,
+        over,
         tabs,
         open: Cell::new(first),
         body,

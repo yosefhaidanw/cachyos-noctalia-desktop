@@ -869,6 +869,9 @@ impl Studio {
     // ---------------------------------------------------------------- navigation
 
     pub fn go(self: &Rc<Self>, page: &str) {
+        if page == "keyboard" {
+            return self.go_at(page, self.open_at.take());
+        }
         let refused = self.running.get() && page != "apply";
         // a place nobody took is not meant for this page
         if !self.at_set.take() || refused {
@@ -960,12 +963,13 @@ impl Studio {
                 let from = self.center_return.borrow();
                 r.select(if is_center(page) { page } else { &from });
             }
-            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "windows" | "review" | "keyboard"));
+            sh.up.set_visible(!wizard && matches!(page, "status" | "sensors" | "eac" | "windows" | "review"));
             // the light falls on the page's court, where it has one, else down the whole page
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
                 "games" => sh.ground.set_light(0.78, Some(crate::pages::games::court)),
+                "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
                 "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" | "profiles" => sh.ground.set_light(0.8, Some(crate::pages::center::court)),
                 "review" | "apply" | "done" | "status" | "sensors" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
@@ -1025,6 +1029,8 @@ impl Studio {
     pub fn go_at(self: &Rc<Self>, page: &str, at: Option<String>) {
         // the keyboard's settings have a page of their own (old links to them still arrive)
         let page = if page == "tweaks" && self.mode.get() == Mode::Center && at.as_deref().is_some_and(crate::pages::tweaks::is_input) { "keyboard" } else { page };
+        // (it is a tab of Devices)
+        let (page, at) = if page == "keyboard" { ("devices", Some(at.map_or("keyboard".into(), |a| format!("keyboard-{a}")))) } else { (page, at) };
         self.at_set.set(at.is_some());
         self.open_at.replace(at);
         self.go(page);
@@ -1183,7 +1189,7 @@ impl Studio {
     fn lay_sill(&self) {
         let here = self.mode.get() == Mode::Center && match self.page.borrow().as_str() {
             "tweaks" | "center-look" | "windows" => true,
-            "keyboard" => self.sill.get(),
+            "devices" => self.sill.get(),
             "center-apps" => theme::width() == theme::Width::Small,
             _ => false,
         };
@@ -1530,7 +1536,6 @@ pub fn page_key(p: &str) -> &'static str {
         "dashboard" => "page.home",
         "center-apps" => "page.apps",
         "tweaks" => "page.tweaks",
-        "keyboard" => "tgrp.input",
         "center-look" => "page.look",
         "history" => "page.history",
         "profiles" => "page.profiles",
@@ -1541,6 +1546,7 @@ pub fn page_key(p: &str) -> &'static str {
         "perf" => "page.perf",
         "status" => "page.status",
         "games" => "page.games",
+        "devices" => "page.devices",
         "settings" => "page.settings",
         _ => "",
     }

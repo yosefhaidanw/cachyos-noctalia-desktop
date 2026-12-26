@@ -28,7 +28,7 @@ pub struct Entry {
     pub time: u64,
     /// service | user_service | file | user_file | power_profile | ufw | ufw_state | kconfig |
     /// default_app | group | packages | removed | drivers | task | gsettings | keyfile | theme |
-    /// plymouth
+    /// plymouth | screens
     pub kind: String,
     pub key: String,
     /// the state before (None = did not exist / unset)
@@ -301,6 +301,7 @@ pub fn live_with(kind: &str, key: &str, run: &dyn Fn(&str, &[&str]) -> Option<St
             saved.or_else(|| run("powerprofilesctl", &["get"]).map(|t| t.trim().to_string())).map(set)
         }
         "plymouth" => Some(crate::login::plymouth_current(Path::new("/"))),
+        "screens" => crate::screens::live(key),
         _ => None,
     }
 }

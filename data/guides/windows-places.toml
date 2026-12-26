@@ -103,7 +103,7 @@ id = "display"
 name = { en = "Display settings", ar = "إعدادات الشاشة" }
 find = "resolution refresh rate hz hdr دقة تردد شاشة سكرين"
 say = { en = "Size, speed (Hz), HDR and the place of each screen.", ar = "الدقة والتردد (Hz) وHDR ومكان كل شاشة." }
-open = ["settings:kcm_kscreen"]
+open = ["page:devices@screens", "settings:kcm_kscreen"]
 
 [[place]]
 id = "sound"
@@ -131,7 +131,7 @@ id = "keyboard"
 name = { en = "Keyboard language (Win + Space)", ar = "لغة لوحة المفاتيح (Win + Space)" }
 find = "layout arabic english alt shift لغة عربي انجليزي كيبورد"
 say = { en = "Add your languages and choose the keys that change between them.", ar = "أضف لغاتك واختر المفاتيح التي تبدّل بينها." }
-open = ["page:keyboard"]
+open = ["page:devices@keyboard"]
 
 [[place]]
 id = "default-apps"

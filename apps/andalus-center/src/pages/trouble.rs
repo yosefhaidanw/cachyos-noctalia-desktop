@@ -609,6 +609,19 @@ fn render(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str) {
         head.set_activatable_widget(Some(&b));
     }
     list.append(&head);
+    // (this tool repairs what sleep broke; speed, size and scale are set on their own page)
+    if id == "display" {
+        let r = widgets::action_row(tr("scr.from_fixes"), "");
+        r.add_suffix(&crate::glyph::Glyph::new("chev", 16));
+        r.set_activatable(true);
+        let w = Rc::downgrade(st);
+        r.connect_activated(move |_| {
+            if let Some(st) = w.upgrade() {
+                st.go_at("devices", Some("screens".into()));
+            }
+        });
+        list.append(&r);
+    }
 
     // the last fix, in words
     if let Some(f) = s.and_then(|s| s.fixed.as_ref()) {
