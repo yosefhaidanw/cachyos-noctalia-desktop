@@ -559,6 +559,74 @@ mod tests {
         assert_eq!(andalus, all, "the Andalus preset picks one option of every group presets may set");
     }
 
+    /// relative luminance contrast (WCAG 2) of two "r,g,b" colours
+    fn contrast(a: &str, b: &str) -> f64 {
+        let l = |c: &str| {
+            let v: Vec<f64> = c.split(',').map(|x| x.trim().parse::<f64>().unwrap() / 255.0).map(|x| if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }).collect();
+            0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+        };
+        let (a, b) = (l(a), l(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    /// Our own colours: every text colour is readable on every background it is drawn on.
+    #[test]
+    fn our_colour_schemes_are_readable() {
+        let d = crate::data::dir().join("appearance/templates");
+        for f in ["AndalusDark.colors", "AndalusLight.colors", "konsole-andalus.colorscheme", "konsole-andalus-light.colorscheme"] {
+            let text = std::fs::read_to_string(d.join(f)).unwrap();
+            let mut m: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+            let mut sec = String::new();
+            for l in text.lines() {
+                if l.starts_with('[') {
+                    sec = l.to_string();
+                } else if let Some((k, v)) = l.split_once('=') {
+                    m.entry(sec.clone()).or_default().insert(k.into(), v.into());
+                }
+            }
+            let mut n = 0;
+            for (name, s) in &m {
+                if name.starts_with("[Colors:") {
+                    for bg in ["BackgroundNormal", "BackgroundAlternate"] {
+                        for (k, fg) in s.iter().filter(|(k, _)| k.starts_with("Foreground")) {
+                            let want = if k == "ForegroundNormal" && !name.contains("Selection") { 7.0 } else { 4.5 };
+                            let c = contrast(fg, &s[bg]);
+                            assert!(c >= want, "{f} {name} {k} on {bg}: {c:.2}, wants {want}");
+                            n += 1;
+                        }
+                    }
+                } else if name.starts_with("[Color") && !name.contains("Color0") && !name.contains("ColorEffects") && f.contains("light") {
+                    let c = contrast(&s["Color"], &m["[Background]"]["Color"]);
+                    assert!(c >= 4.5, "{f} {name}: {c:.2}");
+                    n += 1;
+                }
+            }
+            if let Some(fg) = m.get("[Foreground]") {
+                assert!(contrast(&fg["Color"], &m["[Background]"]["Color"]) >= 7.0, "{f}");
+                n += 1;
+            }
+            if let Some(w) = m.get("[WM]") {
+                assert!(contrast(&w["activeForeground"], &w["activeBackground"]) >= 7.0 && contrast(&w["inactiveForeground"], &w["inactiveBackground"]) >= 4.5, "{f}: title bars");
+            }
+            assert!(n > 0, "{f}: nothing was checked");
+        }
+    }
+
+    /// Light and dark Andalus differ in exactly the groups that have a light side.
+    #[test]
+    fn the_light_half_is_light_everywhere() {
+        let l = load().unwrap();
+        let t = crate::tweaks::load().unwrap();
+        let by = |p: &str| -> BTreeMap<String, String> { l.picks(p).unwrap().into_iter().map(|id| (t.iter().find(|x| x.id == id).unwrap().choice.clone().unwrap(), id)).collect() };
+        let (dark, light) = (by("andalus"), by("andalus-light"));
+        let differ: BTreeSet<&str> = dark.iter().filter(|(g, id)| light[*g] != **id).map(|(g, _)| g.as_str()).collect();
+        assert_eq!(differ, BTreeSet::from(["colors", "gtk-theme", "icons", "konsole-profile"]));
+        for (p, want) in [(&dark, "dark"), (&light, "light")] {
+            let gtk = t.iter().find(|x| x.id == p["gtk-theme"]).unwrap();
+            assert!(gtk.actions.iter().any(|a| matches!(a, Action::Shell { set, value } if set == "mode" && value == want)), "the GTK option carries Noctalia's mode");
+        }
+    }
+
     #[test]
     fn export_and_import_round_trip() {
         let l = load().unwrap();

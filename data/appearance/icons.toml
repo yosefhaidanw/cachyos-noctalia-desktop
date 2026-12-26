@@ -26,7 +26,7 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["klassy", "icons-win11"]
 risk = ["desktop", "package"]
-parts = ["icons:klassy-dark", "icons:Win11-dark"]
+parts = ["bin:klassy-settings", "icons:Win11-dark"]
 fallback = ["look-icons-papirus", "look-icons-breeze-dark"]
 preview = { kind = "icons", theme = "klassy-dark" }
 [[tweak.action]]
@@ -67,7 +67,7 @@ desktops = ["kde"]
 only_if = ["plasma6"]
 requires_apps = ["klassy", "icons-win11"]
 risk = ["desktop", "package"]
-parts = ["icons:klassy", "icons:Win11"]
+parts = ["bin:klassy-settings", "icons:Win11"]
 fallback = ["look-icons-papirus-light", "look-icons-breeze"]
 preview = { kind = "icons", theme = "klassy" }
 [[tweak.action]]
@@ -149,6 +149,7 @@ category = "look"
 choice = "icons"
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["icons:Papirus-Dark"]
 preview = { kind = "icons", theme = "Papirus-Dark" }
 [[tweak.action]]
 type = "packages"
@@ -171,6 +172,7 @@ category = "look"
 choice = "icons"
 desktops = ["any"]
 risk = ["desktop", "package"]
+parts = ["icons:Papirus-Light"]
 preview = { kind = "icons", theme = "Papirus-Light" }
 [[tweak.action]]
 type = "packages"

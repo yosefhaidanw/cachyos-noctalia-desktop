@@ -14,6 +14,7 @@
 //!   andalus look                           desktop look groups, their options and what is set now
 //!   andalus look show <group|preset>       one group's options, or what a preset picks
 //!   andalus look plan <preset|option>      what choosing it would change (dry run)
+//!   andalus look check [preset|option]     is every part of it in effect, and if not, why
 //!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
 //!   andalus shortcuts [check|fix]          do KDE's global shortcuts answer; put dead ones back in use
 //!   andalus sensors                        temperatures and fan speeds, read once
