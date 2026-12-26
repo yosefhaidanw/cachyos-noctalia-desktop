@@ -133,7 +133,7 @@ impl ScreenPick {
             b.set_focusable(false);
             b.set_size_request(w as i32, h as i32);
             let (pw, ph) = s.px();
-            b.set_tooltip_text(Some(&format!("{} · {} · {pw}×{ph}{}", i + 1, s.name, if s.main { t("  ·  main screen", "  ·  الشاشة الرئيسية") } else { "" })));
+            b.set_tooltip_text(Some(&format!("{} · {} · {}{}", i + 1, s.name, crate::i18n::size(pw, ph), if s.main { t("  ·  main screen", "  ·  الشاشة الرئيسية") } else { "" })));
             let (me, id) = (Rc::downgrade(self), s.id.clone());
             b.connect_clicked(move |_| {
                 if let Some(p) = me.upgrade() {

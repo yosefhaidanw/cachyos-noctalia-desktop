@@ -1,5 +1,5 @@
 //! The Andalus taskbar as look settings: the style (`andalus-desktop bar set`), how it behaves
-//! (the taskbar part of Andalus Studio's settings.json) and whether Noctalia is dark or light.
+//! (`andalus-desktop bar tune`, kept in Andalus Studio's settings.json) and whether Noctalia is dark or light.
 //!
 //! Noctalia draws the taskbar and Andalus Studio writes its styles, so a setting goes the way the
 //! two take it themselves: the style through Studio's command, which checks the result before it
@@ -105,30 +105,17 @@ pub fn set(set: &str, value: Option<&str>) -> Result<()> {
         return Err(format!("taskbar: no value {value:?} for {set}"));
     }
     match (set, value) {
-        ("bar", Some(id)) => bar(id),
+        ("bar", Some(id)) => studio_bar(&["set", id]),
         ("bar", None) => Ok(()),
         ("mode", v) => mode(v),
-        (_, v) => {
-            let mut j = json();
-            let t = j.as_object_mut().ok_or("settings.json")?.entry("taskbar").or_insert_with(|| serde_json::json!({}));
-            let t = t.as_object_mut().ok_or("settings.json: taskbar is not a table")?;
-            match v {
-                Some(v) => t.insert(set.into(), serde_json::json!(if v == OWN { "" } else { v })),
-                None => t.remove(set),
-            };
-            write(SETTINGS, &serde_json::to_string_pretty(&j).map_err(|e| e.to_string())?)?;
-            // the style in use, with the new settings
-            match written("bar") {
-                Some(id) => bar(&id),
-                None => Ok(()),
-            }
-        }
+        // (Studio writes its settings and the taskbar in one step, under its own lock)
+        (_, v) => studio_bar(&["tune", &format!("{set}={}", v.unwrap_or(OWN))]),
     }
 }
 
-fn bar(id: &str) -> Result<()> {
+fn studio_bar(args: &[&str]) -> Result<()> {
     let p = studio().ok_or("Andalus Studio is not installed")?;
-    let o = Command::new(p).args(["bar", "set", id]).stdin(Stdio::null()).output().map_err(|e| format!("andalus-desktop: {e}"))?;
+    let o = Command::new(p).arg("bar").args(args).stdin(Stdio::null()).output().map_err(|e| format!("andalus-desktop: {e}"))?;
     if o.status.success() { Ok(()) } else { Err(format!("the taskbar was not changed: {}", String::from_utf8_lossy(&o.stderr).trim())) }
 }
 

@@ -1765,10 +1765,9 @@ fn wall_item(w: &Wallpaper) -> Item {
         title: w.name.clone(),
         // Pango markup: the category is a short caps label (tracked), the rest plain text
         subtitle: format!(
-            "<span letter_spacing=\"1600\">{}</span>    ·    {}×{}    ·    {}",
+            "<span letter_spacing=\"1600\">{}</span>    ·    {}    ·    {}",
             glib::markup_escape_text(&cat.to_uppercase()),
-            w.width,
-            w.height,
+            crate::i18n::size(w.width, w.height),
             glib::markup_escape_text(&w.colors.iter().map(|c| colour_name(c)).collect::<Vec<_>>().join(" + "))
         ),
         thumb: Some(w.thumb.clone()),

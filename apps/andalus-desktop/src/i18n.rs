@@ -52,6 +52,16 @@ pub fn t(en: &'static str, ar: &'static str) -> &'static str {
     if is_arabic() { ar } else { en }
 }
 
+/// A size as text ("3840×2160"): in Arabic the two numbers would change places around the sign, so
+/// it is isolated left-to-right.
+pub fn size(w: impl std::fmt::Display, h: impl std::fmt::Display) -> String {
+    size_in(is_arabic(), w, h)
+}
+
+fn size_in(rtl: bool, w: impl std::fmt::Display, h: impl std::fmt::Display) -> String {
+    if rtl { format!("\u{2066}{w}×{h}\u{2069}") } else { format!("{w}×{h}") }
+}
+
 /// Text direction for widgets that carry translated text.
 pub fn direction() -> gtk::TextDirection {
     if is_arabic() { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr }
@@ -94,6 +104,12 @@ mod tests {
         assert!(!session_is_arabic(env(&[("LANGUAGE", "ar")])));
         assert!(!session_is_arabic(env(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "")])));
         assert!(!session_is_arabic(env(&[("LANG", "arn_CL.UTF-8")])));
+    }
+
+    #[test]
+    fn sizes_keep_their_order_in_arabic() {
+        assert_eq!(super::size_in(true, 3840, 2160), "\u{2066}3840×2160\u{2069}");
+        assert_eq!(super::size_in(false, 3840, 2160), "3840×2160");
     }
 
     #[test]
