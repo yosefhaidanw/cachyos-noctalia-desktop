@@ -66,7 +66,8 @@ pub struct Work {
 pub fn new_run_id() -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     // two runs in one second (two look options picked quickly) stay two runs for Undo
-    let last = runs().first().and_then(|r| r.parse::<u64>().ok()).unwrap_or(0);
+    // (an undo too: most are in no journal, and a run with an undo's number could not be undone)
+    let last = runs().first().into_iter().chain(undo_records().0.iter()).filter_map(|r| r.parse::<u64>().ok()).max().unwrap_or(0);
     now.max(last + 1).to_string()
 }
 

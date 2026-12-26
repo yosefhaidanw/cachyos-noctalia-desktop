@@ -161,6 +161,15 @@ fn light_dark_stand_ins_and_undo() {
     let (errors, _) = run("t-none", &["look-ghostty-noctalia"]);
     assert_eq!(errors, Vec::<String>::new());
 
+    // three undos in one second are three records, and the next run is none of them
+    let recs = apply::undo_records();
+    for i in 0..3 {
+        apply::record_undo(&format!("90000000{i}"), &format!("99999999{i}99"), 0);
+    }
+    let (undos, undone) = apply::undo_records();
+    assert_eq!((undos.len(), undone.len()), (recs.0.len() + 3, recs.1.len() + 3));
+    assert!(!undos.contains(&apply::new_run_id()));
+
     // settings of Andalus Studio that cannot be read are not replaced by empty ones
     let good = text(".config/andalus-desktop/settings.json");
     put(&home.join(".config/andalus-desktop/settings.json"), "{ \"other\": 1,");

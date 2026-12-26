@@ -24,10 +24,22 @@ fn now() -> u64 {
 pub fn record_run<T: Serialize>(kind: &str, value: &T) -> Result<PathBuf> {
     let d = dir().join("runs");
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
-    let p = d.join(format!("{}-{kind}.json", now()));
     let body = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
-    std::fs::write(&p, body).map_err(|e| format!("{}: {e}", p.display()))?;
-    Ok(p)
+    // two records in one second (Undo pressed twice) are two files: the second one over the first
+    // made a run that was undone look as if it were still in effect
+    let t = now();
+    let mut n = 0;
+    loop {
+        let p = d.join(if n == 0 { format!("{t}-{kind}.json") } else { format!("{t}-{n}-{kind}.json") });
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+            Ok(mut f) => {
+                f.write_all(&body).map_err(|e| format!("{}: {e}", p.display()))?;
+                return Ok(p);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < 1000 => n += 1,
+            Err(e) => return Err(format!("{}: {e}", p.display())),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
