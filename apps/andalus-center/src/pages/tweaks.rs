@@ -226,6 +226,7 @@ impl Ui {
         }
         // (cards on a page of something else: its heading is not about them)
         if self.guest {
+            st.show_waiting();
             return;
         }
         let (g, ids) = &self.groups[self.open.get()];

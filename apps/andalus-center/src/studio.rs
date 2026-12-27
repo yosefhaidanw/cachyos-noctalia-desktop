@@ -974,7 +974,8 @@ impl Studio {
                 // Review, Apply and Done belong to the place they were opened from
                 let from = self.center_return.borrow();
                 let page = if is_center(page) { page } else { &from };
-                let part = self.part.get().and_then(|p| crate::order::by_id(p.id));
+                // (and to the part that was open there)
+                let part = self.part.get().or_else(|| self.parts.borrow().get(page).copied()).and_then(|p| crate::order::by_id(p.id));
                 r.select(part.map_or_else(|| rail::place_of(page), |(x, _)| x.id));
             }
             self.lay_strip(sh, page);
@@ -996,7 +997,14 @@ impl Studio {
                 sh.sky.nod();
             }
         }
+        // (a part without a choice of its own still says what waits, and leads to the review)
+        let thing = page == crate::order::THING && self.mode.get() == Mode::Center;
+        self.sill.set(thing && self.waiting.borrow().len() > 0);
         self.lay_sill();
+        if thing {
+            self.waits(|| {});
+            self.show_waiting();
+        }
         let w = crate::pages::build(self, page);
         let guard = self.shell.borrow();
         let Some(sh) = guard.as_ref() else { return };
