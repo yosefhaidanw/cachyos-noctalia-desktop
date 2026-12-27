@@ -9,6 +9,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("dash6.check_again", "Check again", "إعادة الفحص"),
     // restart
     ("dash6.restart", "Restart to finish updating", "أعد التشغيل لإكمال التحديث"),
+    ("dash6.restart_go", "Restart…", "إعادة التشغيل…"),
     ("dash6.restart_d", "A new kernel is installed; this session still runs {}.", "ثُبّتت نواة جديدة، وما زالت هذه الجلسة تعمل بالنواة {}."),
     // snapshots
     ("dash6.snaps", "Snapshots", "اللقطات"),

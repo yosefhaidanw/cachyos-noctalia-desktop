@@ -169,6 +169,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("wait.drop", "Discard", "إلغاء"),
     ("wait.review", "Review", "مراجعة"),
     ("wait.nothing_yet", "Nothing on your PC has changed yet.", "لم يتغيّر شيء في جهازك بعد."),
+    ("wait.leave_d", "They are not kept when the window closes. Nothing on your PC has changed yet.", "لا تُحفظ عند إغلاق النافذة، ولم يتغيّر شيء في جهازك بعد."),
+    ("wait.stay", "Stay", "البقاء"),
+    ("wait.leave", "Close anyway", "إغلاق مع ذلك"),
     ("wait.title", "What you chose", "ما اخترته"),
     // the look
     ("lk.trying", "Only a preview", "معاينة فقط"),

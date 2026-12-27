@@ -502,6 +502,13 @@ impl Card {
         button.update_property(&[gtk::accessible::Property::Label(name)]);
         let o: Card = glib::Object::new();
         button.set_parent(&o);
+        // (the ring of the keyboard goes round the whole card)
+        let w = o.downgrade();
+        button.connect_state_flags_changed(move |b, _| {
+            if let Some(o) = w.upgrade() {
+                o.mark("ring", b.state_flags().contains(gtk::StateFlags::FOCUS_VISIBLE));
+            }
+        });
         match foot {
             Some(f) => f.set_parent(&o),
             // the name is the last thing of the card

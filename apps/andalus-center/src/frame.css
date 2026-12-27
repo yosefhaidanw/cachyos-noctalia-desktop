@@ -374,7 +374,8 @@ tile.waits, tile.picked { box-shadow: 0 0 0 2px var(--act); }
 tile.found { box-shadow: 0 0 0 3px var(--need); }
 button.card-face { padding: 0; margin: 0; min-height: 0; min-width: 0; border: none; background: none; box-shadow: none; border-radius: .5rem .5rem 0 0; font-weight: 400; color: var(--ink); }
 button.card-face:hover { background-color: var(--subtle); }
-button.card-face:focus-visible { outline: 2.5px solid var(--acc); outline-offset: -3px; }
+button.card-face:focus-visible { outline: none; }
+tile.ring { outline: 2.5px solid var(--acc); outline-offset: -2.5px; }
 .card-name { font-size: .94rem; font-weight: 600; padding: .45rem .75rem 0 .75rem; }
 .card-line { font-size: .88rem; color: var(--ink-2); padding: .1rem .75rem 0 .75rem; }
 .card-foot { padding: .1rem .75rem .5rem .75rem; min-height: 1.6rem; }

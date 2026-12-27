@@ -121,7 +121,7 @@ impl Hit {
 }
 
 /// Lower case; Arabic letters that people type either way made one; no vowel marks.
-fn plain(s: &str) -> String {
+pub fn plain(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .filter_map(|c| match c {

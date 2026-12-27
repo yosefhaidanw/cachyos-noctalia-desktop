@@ -307,6 +307,19 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
             list.insert(0, moved(&st).upcast());
             list.truncate(MOST);
         }
+        // what was chosen elsewhere and not reviewed (never counted: it is no problem)
+        let chosen = st.waiting.borrow().len();
+        if chosen > 0 {
+            let go = gtk::Button::with_label(tr("wait.review"));
+            let w = Rc::downgrade(&st);
+            go.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    st.review_waiting();
+                }
+            });
+            list.insert(0, thing("prof", &crate::i18n::trn("wait.changes", chosen, &[]), tr("wait.nothing_yet"), Some(go)).upcast());
+            list.truncate(MOST);
+        }
         if list.len() < MOST && !st.settings.borrow().windows_hidden {
             list.push(from_windows(&st).upcast());
         }

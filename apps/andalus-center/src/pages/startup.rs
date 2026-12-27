@@ -363,9 +363,9 @@ fn add_dialog(page: &Rc<Page>) {
     {
         let (all, w, note) = (all.clone(), e.downgrade(), note.downgrade());
         list.set_filter_func(move |r| {
-            let text = w.upgrade().map(|e| e.text().trim().to_lowercase()).unwrap_or_default();
+            let text = w.upgrade().map(|e| crate::find::plain(e.text().trim())).unwrap_or_default();
             let all = all.borrow();
-            usize::try_from(r.index()).ok().and_then(|i| all.get(i)).is_some_and(|o| [&o.name, &o.what, &o.id].iter().any(|x| x.to_lowercase().contains(&text)))
+            usize::try_from(r.index()).ok().and_then(|i| all.get(i)).is_some_and(|o| [&o.name, &o.what, &o.id].iter().any(|x| crate::find::plain(x).contains(&text)))
         });
         // (what the search leaves is chosen with Enter; nothing left is said)
         let (l, n) = (list.downgrade(), note);

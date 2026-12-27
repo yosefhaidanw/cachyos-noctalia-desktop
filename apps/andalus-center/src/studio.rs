@@ -224,6 +224,8 @@ pub struct Studio {
     pub running: Cell<bool>,
     /// the open part of the page has things that wait (the Keyboard page's shortcuts)
     sill: Cell<bool>,
+    /// the window may close although something waits
+    leaves: Cell<bool>,
     /// the control-center page to go back to from Review
     pub center_return: RefCell<String>,
     pub search: RefCell<Option<gtk::SearchEntry>>,
@@ -306,6 +308,7 @@ impl Studio {
             result: RefCell::new(None),
             running: Cell::new(false),
             sill: Cell::new(false),
+            leaves: Cell::new(false),
             center_return: RefCell::new("dashboard".into()),
             search: RefCell::new(None),
             serial: Cell::new(0),
@@ -327,6 +330,11 @@ impl Studio {
             if let Some(st) = w.upgrade() {
                 if st.running.get() && st.fake.is_none() {
                     st.toast(tr("toast.busy"));
+                    return glib::Propagation::Stop;
+                }
+                // (what was chosen and not reviewed would be gone)
+                if st.mode.get() == Mode::Center && !st.leaves.get() && st.waiting.borrow().len() > 0 {
+                    st.ask_leave();
                     return glib::Propagation::Stop;
                 }
                 // running Troubleshoot tests stop their programs (a vkcube window, a recording)
@@ -1344,11 +1352,42 @@ impl Studio {
         }
         let w = Rc::downgrade(self);
         self.on_next(move || {
-            let Some(st) = w.upgrade() else { return };
-            let Some(ctx) = st.ctx.borrow().clone() else { return };
-            let (p, title) = st.waiting.borrow().profile(&ctx);
-            st.review(p, title);
+            if let Some(st) = w.upgrade() {
+                st.review_waiting();
+            }
         });
+    }
+
+    /// Plan everything that waits.
+    pub fn review_waiting(self: &Rc<Self>) {
+        let Some(ctx) = self.ctx.borrow().clone() else { return };
+        let (p, title) = self.waiting.borrow().profile(&ctx);
+        self.review(p, title);
+    }
+
+    /// The window is to close while something waits: it is not kept, so one question.
+    fn ask_leave(self: &Rc<Self>) {
+        let n = self.waiting.borrow().len();
+        let d = adw::AlertDialog::new(Some(&crate::i18n::trn("wait.changes", n, &[])), Some(tr("wait.leave_d")));
+        d.add_response("stay", tr("wait.stay"));
+        d.add_response("leave", tr("wait.leave"));
+        d.add_response("review", tr("wait.review"));
+        d.set_response_appearance("review", adw::ResponseAppearance::Suggested);
+        d.set_default_response(Some("review"));
+        d.set_close_response("stay");
+        let w = Rc::downgrade(self);
+        d.connect_response(None, move |_, r| {
+            let Some(st) = w.upgrade() else { return };
+            match r {
+                "review" => st.review_waiting(),
+                "leave" => {
+                    st.leaves.set(true);
+                    st.win.close();
+                }
+                _ => {}
+            }
+        });
+        d.present(Some(&self.host));
     }
 
     /// A page that shows several parts opens another one itself.
@@ -1534,8 +1573,11 @@ impl Studio {
         add(
             "search",
             Box::new(|st| {
-                if let Some(s) = st.search.borrow().as_ref() {
-                    s.grab_focus();
+                // (a page's own search, else the one for everything)
+                let own = st.search.borrow().as_ref().filter(|s| s.is_mapped()).cloned();
+                match own {
+                    Some(s) => drop(s.grab_focus()),
+                    None => crate::find::open(st),
                 }
             }),
         );

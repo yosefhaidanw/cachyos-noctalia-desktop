@@ -214,8 +214,8 @@ pub(super) fn make(st: &Rc<Studio>, ctx: &Rc<Ctx>) {
     });
     let e = find.downgrade();
     list.set_filter_func(move |r| {
-        let text = e.upgrade().map(|e| e.text().trim().to_lowercase()).unwrap_or_default();
-        usize::try_from(r.index()).ok().and_then(|i| apps.get(i)).is_some_and(|(n, id)| n.to_lowercase().contains(&text) || id.contains(&text))
+        let text = e.upgrade().map(|e| crate::find::plain(e.text().trim())).unwrap_or_default();
+        usize::try_from(r.index()).ok().and_then(|i| apps.get(i)).is_some_and(|(n, id)| crate::find::plain(n).contains(&text) || id.contains(&text))
     });
     let l = list.downgrade();
     find.connect_search_changed(move |_| {
