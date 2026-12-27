@@ -606,7 +606,7 @@ impl Ui {
         let Some(st) = self.st.upgrade() else { return };
         let d = adw::Dialog::builder().title(&g.name).content_width(theme::rem(34.0)).content_height(theme::rem(32.0)).build();
         let tv = adw::ToolbarView::new();
-        tv.add_top_bar(&adw::HeaderBar::new());
+        tv.add_top_bar(&widgets::header(&d));
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.add_css_class("lab-files");
         let table = gtk::Box::new(gtk::Orientation::Vertical, 0);

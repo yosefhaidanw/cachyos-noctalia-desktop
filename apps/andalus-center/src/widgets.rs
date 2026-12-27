@@ -37,19 +37,77 @@ pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
-/// A press beside `child`, the dialog's content, closes the dialog (where nothing is lost by it).
-pub fn close_outside(d: &adw::Dialog, child: &impl IsA<gtk::Widget>) {
+/// The ways out that every dialog over the window has, whatever is in it: Esc, also while one types
+/// in a search field (which keeps that key for itself), and a press beside it. For a question this is
+/// its "Cancel". Called for each dialog that opens (studio.rs), so no page has to think of it; what
+/// can be seen, the button, is [`close_button`] or [`header`].
+pub fn ways_out(d: &adw::Dialog) {
+    const DONE: &str = "has-ways-out";
+    if d.has_css_class(DONE) {
+        return;
+    }
+    d.add_css_class(DONE);
+    let k = gtk::EventControllerKey::new();
+    k.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let w = d.downgrade();
+    k.connect_key_pressed(move |_, key, _, m| {
+        let Some(d) = w.upgrade().filter(|_| key == gtk::gdk::Key::Escape && m.is_empty()) else { return glib::Propagation::Proceed };
+        // (an open menu in it closes first)
+        if d.root().and_then(|r| r.focus()).is_some_and(|f| f.ancestor(gtk::Popover::static_type()).is_some()) {
+            return glib::Propagation::Proceed;
+        }
+        d.close();
+        glib::Propagation::Stop
+    });
+    d.add_controller(k);
     let g = gtk::GestureClick::new();
     g.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let (d2, c) = (d.downgrade(), child.as_ref().downgrade());
+    let w = d.downgrade();
     g.connect_pressed(move |g, _, x, y| {
-        let (Some(d), Some(c)) = (d2.upgrade(), c.upgrade()) else { return };
-        if c.compute_bounds(&d).is_some_and(|b| !b.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))) {
+        let Some(d) = w.upgrade().filter(|d| !d.has_css_class(TYPED)) else { return };
+        if d.child().and_then(|c| c.compute_bounds(&d)).is_some_and(|b| !b.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))) {
             g.set_state(gtk::EventSequenceState::Claimed);
             d.close();
         }
     });
     d.add_controller(g);
+}
+
+/// The class of a dialog that holds something typed or chosen: a press beside it does not lose that.
+pub const TYPED: &str = "holds-work";
+
+/// The button that closes a dialog without choosing anything.
+pub fn close_button(d: &adw::Dialog) -> gtk::Button {
+    let b = gtk::Button::from_icon_name("window-close-symbolic");
+    b.add_css_class("flat");
+    b.add_css_class("circular");
+    b.add_css_class("dialog-close");
+    b.set_valign(gtk::Align::Center);
+    b.set_tooltip_text(Some(&format!("{} (Esc)", crate::i18n::tr("common.close"))));
+    b.update_property(&[gtk::accessible::Property::Label(crate::i18n::tr("common.close"))]);
+    let w = d.downgrade();
+    b.connect_clicked(move |_| {
+        if let Some(d) = w.upgrade() {
+            d.close();
+        }
+    });
+    b
+}
+
+/// A dialog's first line: its search field, and the button that closes it.
+pub fn search_line(d: &adw::Dialog, e: &gtk::SearchEntry) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    e.set_hexpand(true);
+    b.append(e);
+    b.append(&close_button(d));
+    b
+}
+
+/// A dialog's title bar, with a button to close it whatever buttons the desktop's windows have.
+pub fn header(d: &adw::Dialog) -> adw::HeaderBar {
+    let h = adw::HeaderBar::builder().show_start_title_buttons(false).show_end_title_buttons(false).build();
+    h.pack_end(&close_button(d));
+    h
 }
 
 /// "Back", with the key that does the same.
@@ -911,5 +969,36 @@ mod tests {
         assert_eq!(glue("a-b, c"), "a\u{2060}-\u{2060}b\u{2060}, c");
         assert_eq!(glue("abc 12"), "abc 12");
         assert_eq!(plain(&format!("\u{2066}\u{200e}{}\u{200e}\u{2069}", glue("/etc/x"))), "/etc/x");
+    }
+}
+
+#[cfg(test)]
+mod dialogs {
+    /// Every dialog of our own shows a button that closes it without choosing anything, and every
+    /// question has an answer that changes nothing. (Esc and a press beside it: `ways_out`.)
+    #[test]
+    fn nobody_is_locked_in() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files: Vec<_> = std::fs::read_dir(&src).unwrap().chain(std::fs::read_dir(src.join("pages")).unwrap()).chain(std::fs::read_dir(src.join("pages/tour")).unwrap()).flatten().map(|e| e.path()).collect();
+        files.retain(|p| p.extension().is_some_and(|x| x == "rs"));
+        let mut n = 0;
+        for p in files {
+            let text = std::fs::read_to_string(&p).unwrap();
+            for (new, needs) in [
+                (concat!("adw::", "Dialog::"), &["close_button(", "search_line(", "::header(", "tr(\"common.close\")"][..]),
+                (concat!("adw::", "AlertDialog::"), &["set_close_response("][..]),
+            ] {
+                for (i, _) in text.match_indices(new) {
+                    if text[i + new.len()..].starts_with("static_type") {
+                        continue;
+                    }
+                    let made = &text[i..];
+                    let made = &made[..made.find("\n}\n").unwrap_or(made.len())];
+                    assert!(needs.iter().any(|x| made.contains(x)), "{}: a dialog without a way out: {}", p.display(), &made[..made.find('\n').unwrap_or(0)]);
+                    n += 1;
+                }
+            }
+        }
+        assert!(n > 25, "{n}");
     }
 }

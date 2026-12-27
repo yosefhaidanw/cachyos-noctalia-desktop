@@ -22,6 +22,18 @@ pub fn host(win: &gtk::ApplicationWindow) -> gtk::Widget {
     h
 }
 
+/// `f` for each dialog that opens over the window.
+pub fn each_dialog(host: &gtk::Widget, f: impl Fn(&adw::Dialog) + 'static) {
+    const NOW: &str = "visible-dialog";
+    if host.has_property(NOW) {
+        host.connect_notify_local(Some(NOW), move |h, _| {
+            if let Some(d) = h.property_value(NOW).get::<Option<adw::Dialog>>().ok().flatten() {
+                f(&d);
+            }
+        });
+    }
+}
+
 pub fn set_content(host: &gtk::Widget, child: &impl IsA<gtk::Widget>) {
     host.set_property("child", child.as_ref());
 }

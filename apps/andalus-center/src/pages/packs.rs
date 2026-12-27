@@ -121,7 +121,7 @@ pub(super) fn arrived(st: &Rc<Studio>, ctx: &Ctx, text: &str) {
 pub(super) fn make(st: &Rc<Studio>, ctx: &Rc<Ctx>) {
     let d = adw::Dialog::builder().title(tr("pk.dialog")).content_width(theme::rem(32.0)).content_height(theme::rem(42.0)).build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&widgets::header(&d));
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.add_css_class("pk-box");
     let words = widgets::boxed_list();
@@ -157,10 +157,16 @@ pub(super) fn make(st: &Rc<Studio>, ctx: &Rc<Ctx>) {
 
     let chosen: Rc<RefCell<BTreeSet<String>>> = Rc::default();
     let sync = {
+        let (dlg, texts) = (d.downgrade(), [name.downgrade(), about.downgrade(), by.downgrade()]);
         let (chosen, name, look, save, said) = (chosen.clone(), name.downgrade(), look.downgrade(), save.downgrade(), said.downgrade());
         Rc::new(move || {
             let (Some(name), Some(look), Some(save), Some(said)) = (name.upgrade(), look.upgrade(), save.upgrade(), said.upgrade()) else { return };
             let n = chosen.borrow().len();
+            // (from now on a press beside it would lose something)
+            if let Some(d) = dlg.upgrade() {
+                let work = n > 0 || look.is_active() || texts.iter().filter_map(|e| e.upgrade()).any(|e| !e.text().trim().is_empty());
+                if work { d.add_css_class(widgets::TYPED) } else { d.remove_css_class(widgets::TYPED) }
+            }
             let (some, full) = (n > 0 || look.is_active(), n > pack::APPS);
             let text = if full {
                 trf("pk.full", &[&pack::APPS])
@@ -223,8 +229,10 @@ pub(super) fn make(st: &Rc<Studio>, ctx: &Rc<Ctx>) {
             l.invalidate_filter();
         }
     });
-    let s = sync.clone();
-    name.connect_changed(move |_| s());
+    for e in [&name, &about, &by] {
+        let s = sync.clone();
+        e.connect_changed(move |_| s());
+    }
     let s = sync.clone();
     look.connect_toggled(move |_| s());
     sync();

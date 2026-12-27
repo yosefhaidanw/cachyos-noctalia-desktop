@@ -289,6 +289,7 @@ impl Studio {
             .height_request(600)
             .build();
         let host = crate::frame::host(&win);
+        crate::frame::each_dialog(&host, crate::widgets::ways_out);
         let mode = match args.page.as_deref() {
             Some(p) if is_center(p) => Mode::Center,
             Some(_) => Mode::Wizard,
@@ -374,6 +375,17 @@ impl Studio {
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
+        });
+        st.win.add_controller(esc);
+        // (a search field keeps Esc for itself, also when there is nothing in it to clear)
+        let esc = gtk::EventControllerKey::new();
+        esc.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let w = Rc::downgrade(&st);
+        esc.connect_key_pressed(move |_, k, _, m| {
+            let Some(st) = w.upgrade().filter(|_| k == gtk::gdk::Key::Escape && m.is_empty()) else { return glib::Propagation::Proceed };
+            let field = gtk::prelude::GtkWindowExt::focus(&st.win).and_then(|f| f.ancestor(gtk::SearchEntry::static_type())).and_downcast::<gtk::SearchEntry>();
+            let free = field.is_some_and(|e| e.text().is_empty() && e.ancestor(adw::Dialog::static_type()).is_none() && e.ancestor(gtk::Popover::static_type()).is_none());
+            if free && st.go_up() { glib::Propagation::Stop } else { glib::Propagation::Proceed }
         });
         st.win.add_controller(esc);
         st.load_ctx();

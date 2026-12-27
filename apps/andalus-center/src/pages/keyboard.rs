@@ -690,7 +690,7 @@ fn add_dialog(p: &Rc<Page>) {
     let e = gtk::SearchEntry::builder().placeholder_text(tr("kb.add_find")).build();
     e.add_css_class("find-entry");
     e.update_property(&[gtk::accessible::Property::Label(tr("kb.add"))]);
-    b.append(&e);
+    b.append(&widgets::search_line(&d, &e));
     let list = gtk::ListBox::new();
     list.add_css_class("find-list");
     list.set_selection_mode(gtk::SelectionMode::Browse);

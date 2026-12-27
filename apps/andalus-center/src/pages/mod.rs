@@ -154,7 +154,7 @@ pub fn shortcuts_dialog(st: &Rc<Studio>) {
     ];
     let d = adw::Dialog::builder().title(tr("menu.shortcuts")).content_width(460).build();
     let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&adw::HeaderBar::new());
+    tv.add_top_bar(&crate::widgets::header(&d));
     let g = adw::PreferencesGroup::new();
     for (k, what) in items {
         let r = crate::widgets::action_row(what, "");

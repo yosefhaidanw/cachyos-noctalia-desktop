@@ -337,7 +337,7 @@ fn add_dialog(page: &Rc<Page>) {
     let e = gtk::SearchEntry::builder().placeholder_text(tr("su.find")).build();
     e.add_css_class("find-entry");
     e.update_property(&[gtk::accessible::Property::Label(tr("su.add"))]);
-    b.append(&e);
+    b.append(&widgets::search_line(&d, &e));
     let note = label(tr("su.loading_add"), &["find-place"]);
     b.append(&note);
     let list = gtk::ListBox::new();

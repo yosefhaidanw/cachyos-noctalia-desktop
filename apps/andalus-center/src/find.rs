@@ -527,13 +527,13 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&list).build();
     let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
     b.add_css_class("find-box");
-    b.append(&entry);
+    let d = adw::Dialog::builder().title(tr("find.title")).content_width(620).content_height(520).build();
+    b.append(&widgets::search_line(&d, &entry));
     b.append(&start);
     b.append(&none);
     b.append(&sc);
-    let d = adw::Dialog::builder().title(tr("find.title")).content_width(620).content_height(520).child(&b).build();
+    d.set_child(Some(&b));
     d.add_css_class("find-dialog");
-    widgets::close_outside(&d, &b);
 
     let all = Rc::new(RefCell::new(hits(st)));
     let shown: Rc<RefCell<Vec<Hit>>> = Rc::default();
@@ -621,12 +621,6 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
         glib::Propagation::Stop
     });
     entry.add_controller(keys);
-    let dc = d.downgrade();
-    entry.connect_stop_search(move |_| {
-        if let Some(d) = dc.upgrade() {
-            d.close();
-        }
-    });
     // so does what people know from Windows
     let (all2, fill2, ctx) = (all.clone(), fill.clone(), st.ctx.borrow().clone());
     st.spawn(async move {
