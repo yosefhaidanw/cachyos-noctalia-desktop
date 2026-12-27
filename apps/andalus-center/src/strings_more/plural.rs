@@ -5,6 +5,8 @@ pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
 
 pub const PLURALS: &[Plural] = &[
     // Games: will my game run?
+    ("gl.hits", ["Steam found 1 game", "Steam found {n} games, the nearest first"], ["لم يجد Steam لعبة", "وجد Steam لعبة واحدة", "وجد Steam لعبتين", "وجد Steam {n} ألعاب، الأقرب أولًا", "وجد Steam {n} لعبةً، الأقرب أولًا", "وجد Steam {n} لعبة، الأقرب أولًا"]),
+    ("gl.reports", ["1 report", "{n} reports"], ["لا تقارير", "تقرير واحد", "تقريران", "{n} تقارير", "{n} تقريرًا", "{n} تقرير"]),
     ("gl.n", ["1 game in your library", "{n} games in your library"], ["لا ألعاب في مكتبتك", "لعبة واحدة في مكتبتك", "لعبتان في مكتبتك", "{n} ألعاب في مكتبتك", "{n} لعبةً في مكتبتك", "{n} لعبة في مكتبتك"]),
     ("gl.broken", ["1 file of Steam could not be read", "{n} files of Steam could not be read"], ["قُرئت كل ملفات Steam", "تعذّرت قراءة ملف واحد من Steam", "تعذّرت قراءة ملفين من Steam", "تعذّرت قراءة {n} ملفات من Steam", "تعذّرت قراءة {n} ملفًا من Steam", "تعذّرت قراءة {n} ملف من Steam"]),
     ("gl.away", ["1 library folder is not connected now", "{n} library folders are not connected now"], ["كل مجلدات المكتبة متصلة", "مجلد مكتبة واحد غير متصل الآن", "مجلدا مكتبة غير متصلين الآن", "{n} مجلدات مكتبة غير متصلة الآن", "{n} مجلد مكتبة غير متصل الآن", "{n} مجلد مكتبة غير متصل الآن"]),

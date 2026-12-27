@@ -32,6 +32,9 @@ pub struct Settings {
     /// the answers in the first setup, until it was carried out
     #[serde(default)]
     pub tour: crate::tour::Tour,
+    /// Games → Will my game run? may ask Steam and ProtonDB (off until the person turns it on)
+    #[serde(default)]
+    pub games_online: bool,
     /// the lab in Games (pages/lab.rs)
     #[serde(default)]
     pub lab: Lab,

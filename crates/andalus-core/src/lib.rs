@@ -22,6 +22,7 @@ pub mod cities;
 pub mod data;
 pub mod datacheck;
 pub mod eac;
+pub mod gamedb;
 pub mod gear;
 pub mod guard;
 pub mod guide;
