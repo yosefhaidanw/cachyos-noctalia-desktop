@@ -25,9 +25,11 @@ struct Tab {
     build: fn(&Rc<Studio>, &Rc<Head>, Option<&str>) -> gtk::Widget,
 }
 
-const TABS: [Tab; 2] = [
+const TABS: [Tab; 4] = [
     Tab { at: "screens", name: "dev.screens", sub: "scr.sub", build: |st, _, at| screens::build(st, at) },
     Tab { at: "keyboard", name: "dev.keyboard", sub: "kb.now", build: super::keyboard::build },
+    Tab { at: "mouse", name: "ev.mouse_tab", sub: "kb.now", build: super::pointer::build },
+    Tab { at: "rest", name: "ev.rest_tab", sub: "kb.now", build: super::rest::build },
 ];
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {

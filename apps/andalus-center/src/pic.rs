@@ -10,16 +10,16 @@ use std::cell::{Cell, RefCell};
 /// The colours of the desk, the windows and the keys on it.
 pub struct Desk {
     pub desk: &'static str,
-    hill: &'static str,
-    win: &'static str,
-    bar: &'static str,
-    line: &'static str,
-    acc: &'static str,
-    soft: &'static str,
-    case: &'static str,
+    pub hill: &'static str,
+    pub win: &'static str,
+    pub bar: &'static str,
+    pub line: &'static str,
+    pub acc: &'static str,
+    pub soft: &'static str,
+    pub case: &'static str,
     /// signs that lie on the desk itself
     pub on_desk: &'static str,
-    arrow: &'static str,
+    pub arrow: &'static str,
     pub key: &'static str,
     pub key_side: &'static str,
     pub key_ink: &'static str,
@@ -75,9 +75,9 @@ pub fn desk() -> &'static Desk {
 
 /// Where a drawing of 320 × 180 is painted.
 pub struct Scene<'a> {
-    sn: &'a gtk::Snapshot,
+    pub sn: &'a gtk::Snapshot,
     of: gtk::Widget,
-    k: &'static Desk,
+    pub k: &'static Desk,
 }
 
 fn pt(x: f64, y: f64) -> graphene::Point {
@@ -92,32 +92,37 @@ fn stroke(width: f64) -> gsk::Stroke {
 }
 
 impl Scene<'_> {
-    fn rect(&self, x: f64, y: f64, w: f64, h: f64, r: f64, c: &str) {
+    /// For a drawing of a page's own ([`Pic::free`]).
+    pub fn on<'a>(sn: &'a gtk::Snapshot, of: &gtk::Widget) -> Scene<'a> {
+        Scene { sn, of: of.clone(), k: desk() }
+    }
+
+    pub fn rect(&self, x: f64, y: f64, w: f64, h: f64, r: f64, c: &str) {
         let b = gsk::PathBuilder::new();
         b.add_rounded_rect(&gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, y as f32, w as f32, h as f32), r as f32));
         self.sn.append_fill(&b.to_path(), gsk::FillRule::Winding, &rgba(c));
     }
 
-    fn dot(&self, x: f64, y: f64, r: f64, c: &str) {
+    pub fn dot(&self, x: f64, y: f64, r: f64, c: &str) {
         let b = gsk::PathBuilder::new();
         b.add_circle(&pt(x, y), r as f32);
         self.sn.append_fill(&b.to_path(), gsk::FillRule::Winding, &rgba(c));
     }
 
-    fn fill(&self, d: &str, c: &str) {
+    pub fn fill(&self, d: &str, c: &str) {
         if let Ok(p) = gsk::Path::parse(d) {
             self.sn.append_fill(&p, gsk::FillRule::Winding, &rgba(c));
         }
     }
 
-    fn line(&self, d: &str, width: f64, c: &str) {
+    pub fn line(&self, d: &str, width: f64, c: &str) {
         if let Ok(p) = gsk::Path::parse(d) {
             self.sn.append_stroke(&p, &stroke(width), &rgba(c));
         }
     }
 
     /// Text around a middle.
-    fn text(&self, x: f64, y: f64, t: &str, family: &str, size: f64, c: &str) {
+    pub fn text(&self, x: f64, y: f64, t: &str, family: &str, size: f64, c: &str) {
         let l = self.of.create_pango_layout(Some(t));
         let mut f = pango::FontDescription::new();
         f.set_family(family);
@@ -131,7 +136,7 @@ impl Scene<'_> {
         self.sn.restore();
     }
 
-    fn key(&self, x: f64, y: f64, w: f64, h: f64, t: &str, lit: bool) {
+    pub fn key(&self, x: f64, y: f64, w: f64, h: f64, t: &str, lit: bool) {
         let k = self.k;
         let (top, side, ink) = if lit { (k.lit, k.lit_side, k.lit_ink) } else { (k.key, k.key_side, k.key_ink) };
         self.rect(x, y + 5.0, w, h, 8.0, side);
@@ -141,11 +146,11 @@ impl Scene<'_> {
         self.text(x + w / 2.0, y + h / 2.0 - 1.0, t, "IBM Plex Sans", if small { 12.5 } else { 15.0 }, ink);
     }
 
-    fn plus(&self, x: f64, y: f64) {
+    pub fn plus(&self, x: f64, y: f64) {
         self.line(&format!("M{} {y}h10M{x} {}v10", x - 5.0, y - 5.0), 2.2, self.k.on_desk);
     }
 
-    fn window(&self, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    pub fn window(&self, x: f64, y: f64, w: f64, h: f64, r: f64) {
         self.rect(x + 3.0, y + 5.0, w, h, r, "rgba(20,30,34,.2)");
         self.rect(x, y, w, h, r, self.k.win);
     }

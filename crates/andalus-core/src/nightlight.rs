@@ -177,6 +177,23 @@ impl Night {
     }
 }
 
+/// When the sun rises and sets at a place, in minutes after midnight UTC (to a few minutes; for a
+/// picture, KDE computes its own). None: it does not on that day. `day`: of the year.
+pub fn sun(lat: f64, lon: f64, day: i32) -> Option<(f64, f64)> {
+    // the usual short formulas for the sun's height and the equation of time (Spencer's series)
+    let g = std::f64::consts::TAU / 365.0 * f64::from(day - 1);
+    let decl = 0.006918 - 0.399912 * g.cos() + 0.070257 * g.sin() - 0.006758 * (2.0 * g).cos() + 0.000907 * (2.0 * g).sin();
+    let eq = 229.18 * (0.000075 + 0.001868 * g.cos() - 0.032077 * g.sin() - 0.014615 * (2.0 * g).cos() - 0.040849 * (2.0 * g).sin());
+    let lat = lat.to_radians();
+    let c = 90.833_f64.to_radians().cos() / (lat.cos() * decl.cos()) - lat.tan() * decl.tan();
+    if !(-1.0..=1.0).contains(&c) {
+        return None;
+    }
+    let half = c.acos().to_degrees() * 4.0;
+    let noon = 720.0 - 4.0 * lon - eq;
+    Some(((noon - half).rem_euclid(1440.0), (noon + half).rem_euclid(1440.0)))
+}
+
 /// None: no KWin to ask.
 pub fn now() -> Option<Now> {
     let m = match kdebus::fake("night") {
@@ -264,6 +281,15 @@ mod tests {
             n.choose(When::Sun, (24.71, 46.68));
             assert_eq!(keys(&n.steps(&was)), ["Active=true"]);
         }
+    }
+
+    #[test]
+    fn the_sun_over_riyadh_and_the_north() {
+        // KWin 6.8.4 began to turn back at 06:31 there on 27 December 2026
+        let (up, down) = sun(24.71, 46.68, 361).unwrap();
+        let local = |m: f64| (m + 180.0).rem_euclid(1440.0);
+        assert!((local(up) - 392.0).abs() < 8.0 && (local(down) - 1034.0).abs() < 8.0, "{} {}", local(up), local(down));
+        assert_eq!(sun(78.2, 15.6, 361), None);
     }
 
     #[test]

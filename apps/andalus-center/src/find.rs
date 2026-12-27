@@ -283,6 +283,9 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     ] {
         v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "devices".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
     }
+    for (at, key, words) in crate::pages::pointer::PLACES.iter().chain(crate::pages::rest::PLACES) {
+        v.push(Hit { title: tr(key).into(), names: pair(key), kind: String::new(), words: (*words).into(), page: "devices".into(), at: Some((*at).into()), sign: Sign::Glyph("dev") });
+    }
     // the parts' own pages (a battery only where there is one)
     for (p, sign, words) in [
         (Part::Cpu, "cpu", "cpu processor load clock mode معالج حمل تردد وضع"),
