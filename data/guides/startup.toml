@@ -6,6 +6,8 @@
 #           a `*` at the end stands for any ending
 #   held    desktop (every session needs it) | andalus (set up and taken away as a whole) | look
 #           (chosen on the Look page): shown, but without a switch. Without `held` it has one.
+#   quiet   the argument that starts it without its window, in the tray; only one its own source or
+#           documentation names. Used when a program is added on that page
 #   say     what it does, in one plain sentence
 #
 # Files with X-systemd-skip=true, and files of the system that are only for this desktop, count as
@@ -96,12 +98,44 @@ say = { en = "CachyOS's welcome window, at every login", ar = "نافذة ترح
 
 [[known]]
 names = ["steam", "com.valvesoftware.Steam"]
+quiet = "-silent"
 say = { en = "Steam: your games, and their updates in the background", ar = "ستيم: ألعابك، وتحديثها في الخلفية" }
 
 [[known]]
-names = ["discord", "com.discordapp.Discord", "vesktop"]
+names = ["discord", "com.discordapp.Discord", "vesktop", "dev.vencord.Vesktop"]
+quiet = "--start-minimized"
 say = { en = "Chat and voice: you can be called only while it runs", ar = "محادثة وصوت: لا يصلك اتصال إلا وهو يعمل" }
 
 [[known]]
 names = ["syncthing*"]
 say = { en = "Keeps folders the same on several devices, only while it runs", ar = "يُبقي المجلدات متطابقة على عدة أجهزة، ما دام يعمل" }
+
+[[known]]
+names = ["org.telegram.desktop", "Telegram"]
+quiet = "-startintray"
+say = { en = "Telegram: messages arrive as notifications while it runs", ar = "تيليجرام: تصلك الرسائل كإشعارات ما دام يعمل" }
+
+[[known]]
+names = ["signal", "signal-desktop", "org.signal.Signal"]
+quiet = "--start-in-tray"
+say = { en = "Signal: messages arrive as notifications while it runs", ar = "سيغنال: تصلك الرسائل كإشعارات ما دام يعمل" }
+
+[[known]]
+names = ["element-desktop", "im.riot.Riot"]
+quiet = "--hidden"
+say = { en = "Element: messages arrive as notifications while it runs", ar = "إليمنت: تصلك الرسائل كإشعارات ما دام يعمل" }
+
+[[known]]
+names = ["localsend", "localsend_app", "org.localsend.localsend_app"]
+quiet = "--hidden"
+say = { en = "Receives files from your other devices, only while it runs", ar = "يستقبل الملفات من أجهزتك الأخرى، ما دام يعمل" }
+
+[[known]]
+names = ["org.keepassxc.KeePassXC", "keepassxc"]
+quiet = "--minimized"
+say = { en = "Your password safe, ready in the tray", ar = "خزنة كلمات مرورك، جاهزة بجانب الساعة" }
+
+[[known]]
+names = ["com.nextcloud.desktopclient.nextcloud", "nextcloud"]
+quiet = "--background"
+say = { en = "Keeps your Nextcloud folders up to date, only while it runs", ar = "يُبقي مجلدات Nextcloud محدّثة، ما دام يعمل" }

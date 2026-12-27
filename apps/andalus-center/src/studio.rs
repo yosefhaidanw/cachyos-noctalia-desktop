@@ -1332,6 +1332,13 @@ impl Studio {
         self.kept.borrow_mut().push(v);
     }
 
+    /// Take away what is said now and what waits: an "Undo" for something that is gone.
+    pub fn hush(&self) {
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.toast.dismiss_all();
+        }
+    }
+
     pub fn toast(&self, text: &str) {
         if let Some(sh) = self.shell.borrow().as_ref() {
             sh.toast.add_toast(adw::Toast::new(text));

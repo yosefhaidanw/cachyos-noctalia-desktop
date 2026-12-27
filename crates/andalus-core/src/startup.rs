@@ -17,6 +17,11 @@
 //! (kinds [`FILE`] and [`UNIT`]) and Undo puts back the same bytes, or the same link. Switching
 //! back what was switched here is that undo, as long as nobody changed it since.
 //!
+//! Adding a program ([`add`]) puts a copy of its menu entry in `~/.config/autostart`, as KDE's own page
+//! does; where the program has an argument for it (`quiet` in the table) it starts without its window.
+//! Taking it out again ([`remove`]) is the undo of that, so only for what was added here and is as
+//! Andalus left it.
+//!
 //! What belongs to the desktop is told by `data/guides/startup.toml` and by the files themselves; it is
 //! shown and cannot be switched ([`Held`]).
 use crate::journal::{self, Entry, Standing};
@@ -40,6 +45,8 @@ pub struct Places {
     pub config: PathBuf,
     /// `/etc/xdg` and the like, the most important first
     pub system: Vec<PathBuf>,
+    /// where menu entries are, the most important first
+    pub menus: Vec<PathBuf>,
     /// the folders of the units that packages bring
     pub vendor: Vec<PathBuf>,
     /// `XDG_CURRENT_DESKTOP`
@@ -55,7 +62,11 @@ impl Places {
         let list = |v: String| v.split(':').filter(|d| d.starts_with('/')).map(str::to_string).collect::<Vec<_>>();
         // (a made-up machine has its own /etc, whatever this session says)
         let dirs = set("XDG_CONFIG_DIRS").filter(|_| root == Path::new("/")).map(list).filter(|v| !v.is_empty()).unwrap_or_else(|| vec!["/etc/xdg".into()]);
+        let share = set("XDG_DATA_HOME").filter(|d| d.starts_with('/')).map_or_else(|| data::home().join(".local/share"), PathBuf::from);
+        let mut menus = vec![share.join("applications"), share.join("flatpak/exports/share/applications")];
+        menus.extend(["/usr/local/share/applications", "/usr/share/applications", "/var/lib/flatpak/exports/share/applications"].map(under));
         Places {
+            menus,
             config: set("XDG_CONFIG_HOME").filter(|d| d.starts_with('/')).map_or_else(|| data::home().join(".config"), PathBuf::from),
             system: dirs.iter().map(|d| under(d)).collect(),
             vendor: ["/etc/systemd/user", "/usr/local/lib/systemd/user", "/usr/lib/systemd/user"].map(under).to_vec(),
@@ -215,6 +226,9 @@ struct Known {
     names: Vec<String>,
     #[serde(default)]
     held: Option<Held>,
+    /// the argument that starts it without its window
+    #[serde(default)]
+    quiet: Option<String>,
     say: L,
 }
 
@@ -242,6 +256,9 @@ pub fn check_table() -> Result<()> {
             if n.trim_end_matches('*').len() < 3 || !seen.insert(n.clone()) {
                 return Err(format!("startup.toml: '{n}' is too short or there twice"));
             }
+        }
+        if k.quiet.as_ref().is_some_and(|q| !q.starts_with('-') || !q.chars().all(|c| c == '-' || c.is_ascii_lowercase())) {
+            return Err(format!("startup.toml: {:?}: 'quiet' is one plain argument", k.names));
         }
         if k.names.is_empty() || k.say.en.is_empty() || arabic(&k.say.en) || !arabic(&k.say.ar) {
             return Err(format!("startup.toml: {:?}: a text in both languages is missing", k.names));
@@ -287,6 +304,8 @@ pub struct Program {
     pub gone: bool,
     /// it opens inside another program (a web app): whether it runs cannot be told
     pub inside: bool,
+    /// it was added here and nobody changed it since: it can be taken out again
+    pub added: bool,
     pub usage: Option<Usage>,
     /// what to look for among the processes
     wanted: Wanted,
@@ -356,6 +375,7 @@ fn file_entry(p: &Places, t: &Table, id: &str, lang: Lang) -> Option<Program> {
         waits: on && kde && k.get("X-KDE-autostart-condition").is_some_and(|c| !condition_holds(c)),
         gone,
         inside: program.is_none() && ["--app=", "--app-id="].iter().any(|x| exec.contains(x)),
+        added: false,
         usage: None,
         id: id.to_string(),
         wanted: Wanted { ids, service: None, program },
@@ -431,6 +451,7 @@ fn service_entry(p: &Places, t: &Table, unit: &str, lang: Lang) -> Option<Progra
         waits: false,
         gone: file.is_some_and(|f| !f.contains('%') && !p.has(&f)),
         inside: false,
+        added: false,
         usage: None,
         wanted: Wanted { ids: vec![], service: Some(unit.to_string()), program: None },
     })
@@ -450,6 +471,8 @@ fn collect(p: &Places, lang: Lang) -> Result<Vec<Program>> {
     let mut files: BTreeSet<String> = names_in(&p.own(), ".desktop").into_iter().collect();
     files.extend(p.system.iter().flat_map(|d| names_in(&d.join("autostart"), ".desktop")));
     let mut v: Vec<Program> = files.iter().filter_map(|id| file_entry(p, &t, id, lang)).collect();
+    let past = Past::read();
+    v.iter_mut().for_each(|e| e.added = past.added(p, &e.id).is_some());
     v.extend(services(p).iter().filter_map(|u| service_entry(p, &t, u, lang)));
     // by name, always in the same order: a row that is switched stays where it is
     v.sort_by_cached_key(|e| (e.name.to_lowercase(), e.id.clone()));
@@ -524,7 +547,9 @@ pub fn switch_in(p: &Places, kind: Kind, id: &str, on: bool) -> Result<Switched>
         Kind::Service => id.to_string(),
     };
     let name = if kind == Kind::File { FILE } else { UNIT };
-    if let Some(run) = ours(name, &key) {
+    // (one that was added here stays in the list when it is off: taking it out is `remove`)
+    let past = Past::read();
+    if let Some(run) = past.ours(name, &key).filter(|r| kind == Kind::Service || past.added(p, id).is_none_or(|runs| runs.last() != Some(r))) {
         back(&run)?;
         if entry().is_some_and(|e| e.on == on) {
             return Ok(Switched::Back(run));
@@ -540,12 +565,200 @@ pub fn switch_in(p: &Places, kind: Kind, id: &str, on: bool) -> Result<Switched>
     Ok(Switched::New(run))
 }
 
-/// The run that changed this last, if it is still in effect and nobody touched the thing since.
-fn ours(kind: &str, key: &str) -> Option<String> {
-    let (undos, undone) = apply::undo_records();
-    let journal = apply::read_journal();
-    let e = journal.iter().rfind(|e| e.kind == kind && e.key == key && !undos.contains(&e.run) && !undone.contains(&e.run))?;
-    (journal::standing(e, &journal::left(&e.run)) == Standing::Ours).then(|| e.run.clone())
+/// The journal, read once.
+struct Past {
+    journal: Vec<Entry>,
+    undos: BTreeSet<String>,
+    undone: BTreeSet<String>,
+}
+
+impl Past {
+    fn read() -> Past {
+        let (undos, undone) = apply::undo_records();
+        Past { journal: apply::read_journal(), undos, undone }
+    }
+
+    /// The changes of a thing that are in effect, the newest first.
+    fn of<'a>(&'a self, kind: &'a str, key: &'a str) -> impl Iterator<Item = &'a Entry> {
+        self.journal.iter().rev().filter(move |e| e.kind == kind && e.key == key && !self.undos.contains(&e.run) && !self.undone.contains(&e.run))
+    }
+
+    /// The run that changed this last, if nobody touched the thing since.
+    fn ours(&self, kind: &str, key: &str) -> Option<String> {
+        let e = self.of(kind, key).next()?;
+        (journal::standing(e, &journal::left(&e.run)) == Standing::Ours).then(|| e.run.clone())
+    }
+
+    /// The runs from the last one back to the one that added this file, when each found it as the one
+    /// before had left it: undoing them in this order takes the file out, and only what is ours.
+    fn added(&self, p: &Places, id: &str) -> Option<Vec<String>> {
+        if p.system.iter().any(|d| d.join("autostart").join(id).exists()) {
+            return None;
+        }
+        let key = p.key(id);
+        self.of(FILE, &key).next()?;
+        let mut now = file_state(&p.own().join(id))?;
+        let mut runs = vec![];
+        for e in self.of(FILE, &key) {
+            let left = journal::left(&e.run).get(&(FILE.to_string(), key.clone())).cloned()?;
+            if now.is_none() || left != now {
+                return None;
+            }
+            runs.push(e.run.clone());
+            if e.before.is_none() {
+                return Some(runs);
+            }
+            now = before_state(e)?;
+        }
+        None
+    }
+}
+
+// --------------------------------------------------------------------------- adding and taking out
+
+/// A program of the menu that could start with the session.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Offer {
+    /// "org.telegram.desktop.desktop"
+    pub id: String,
+    pub name: String,
+    pub what: String,
+    pub icon: Option<String>,
+    /// it can start without its window
+    pub quiet: bool,
+}
+
+struct Found {
+    offer: Offer,
+    text: Vec<u8>,
+    quiet: Option<String>,
+    program: Option<String>,
+}
+
+fn menu_entry(p: &Places, t: &Table, id: &str, lang: Lang) -> Option<Found> {
+    let text = p.menus.iter().find_map(|d| std::fs::read(d.join(id)).ok())?;
+    let k = keys(&String::from_utf8_lossy(&text));
+    let hidden = ["NoDisplay", "Hidden", "Terminal"].iter().any(|x| truthy(k.get(*x)));
+    if hidden || k.get("Type").is_some_and(|t| t != "Application") || k.get("OnlyShowIn").is_some_and(|l| !p.is_desktop(l)) || k.get("NotShowIn").is_some_and(|l| p.is_desktop(l)) {
+        return None;
+    }
+    let exec = k.get("Exec").filter(|e| !e.is_empty())?;
+    let (file, program) = command(exec);
+    if !p.has(&file?) || k.get("TryExec").filter(|x| !x.is_empty()).is_some_and(|x| !p.has(x)) {
+        return None;
+    }
+    let known = t.of(stem(id), program.as_deref());
+    if known.is_some_and(|k| k.held.is_some()) {
+        return None;
+    }
+    // (a game or a web app is opened by its program: the argument would go to that)
+    let inside = program.is_none() && flatpak_id(exec).is_none();
+    let quiet = known.filter(|_| !inside).and_then(|k| k.quiet.clone());
+    let offer = Offer {
+        id: id.to_string(),
+        name: local(&k, "Name", lang)?,
+        what: known.map(|x| x.say.get(lang).to_string()).or_else(|| local(&k, "Comment", lang)).or_else(|| local(&k, "GenericName", lang)).unwrap_or_default(),
+        icon: k.get("Icon").filter(|i| !i.is_empty()).cloned(),
+        quiet: quiet.is_some(),
+    };
+    Some(Found { offer, text, quiet, program })
+}
+
+/// The programs of the menu that are not in the list yet, by name. Reads files: for a thread of its own.
+pub fn offers(lang: Lang) -> Result<Vec<Offer>> {
+    offers_in(&Places::now(), lang)
+}
+
+pub fn offers_in(p: &Places, lang: Lang) -> Result<Vec<Offer>> {
+    let t = table()?;
+    let there = collect(p, lang)?;
+    let ids: BTreeSet<String> = p.menus.iter().flat_map(|d| names_in(d, ".desktop")).collect();
+    let new = |f: &Found| !there.iter().any(|e| e.id == f.offer.id || f.program.is_some() && e.wanted.program == f.program || e.kind == Kind::Service && f.program.as_deref() == Some(stem(&e.id)));
+    let mut v: Vec<Offer> = ids.iter().filter_map(|id| menu_entry(p, &t, id, lang)).filter(new).map(|f| f.offer).collect();
+    v.sort_by_cached_key(|o| (o.name.to_lowercase(), o.id.clone()));
+    Ok(v)
+}
+
+/// The command line with one more argument for the program: before what stands for files (`%U`,
+/// Flatpak's `@@u`) and before a lone `--`, after which nothing is an option any more.
+fn with_argument(exec: &str, arg: &str) -> String {
+    let exec = exec.trim();
+    let mut at = exec.len();
+    let mut from = 0;
+    for w in exec.split_whitespace() {
+        let i = from + exec[from..].find(w).unwrap_or(0);
+        from = i + w.len();
+        let bare = w.trim_matches('"');
+        if bare == arg {
+            return exec.to_string();
+        }
+        if i > 0 && (bare == "--" || bare.starts_with("@@") || bare.len() == 2 && bare.starts_with('%') && bare != "%%") {
+            at = i;
+            break;
+        }
+    }
+    format!("{} {arg} {}", exec[..at].trim_end(), &exec[at..]).trim_end().to_string()
+}
+
+/// The same file with this argument in the command of its own group; every other byte stays.
+fn quietly(text: &[u8], arg: &str) -> Vec<u8> {
+    let (mut out, mut own) = (Vec::with_capacity(text.len() + 32), false);
+    for l in text.split_inclusive(|b| *b == b'\n') {
+        let line = std::str::from_utf8(l).unwrap_or_default();
+        if line.trim().starts_with('[') {
+            own = line.trim() == HEAD;
+        }
+        match line.split_once('=').filter(|(k, _)| own && k.trim() == "Exec") {
+            Some((k, v)) => {
+                let end = &v[v.trim_end_matches(['\r', '\n']).len()..];
+                out.extend_from_slice(format!("{k}={}{end}", with_argument(v, arg)).as_bytes());
+            }
+            None => out.extend_from_slice(l),
+        }
+    }
+    out
+}
+
+/// Let a program of the menu start with the session, from the next login on. Returns the run.
+pub fn add(id: &str, quiet: bool) -> Result<String> {
+    add_in(&Places::now(), id, quiet)
+}
+
+pub fn add_in(p: &Places, id: &str, quiet: bool) -> Result<String> {
+    if !plain(id) || !id.ends_with(".desktop") {
+        return Err(format!("refusing the name {id:?}"));
+    }
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let found = menu_entry(p, &table()?, id, Lang::En).ok_or_else(|| format!("{id} is not there any more"))?;
+    let own = p.own().join(id);
+    // (never over something that is there already, on or off)
+    if std::fs::symlink_metadata(&own).is_ok() || p.system.iter().any(|d| d.join("autostart").join(id).exists()) {
+        return Err(format!("{id} is in the list already"));
+    }
+    let body = match found.quiet.filter(|_| quiet) {
+        Some(arg) => quietly(&found.text, &arg),
+        None => found.text,
+    };
+    let (run, key) = (apply::new_run_id(), p.key(id));
+    journal::touched();
+    journal::add(&Entry::new(&run, FILE, &key, None))?;
+    put(&own, &body, None)?;
+    journal::note_written(&run, &journal::touched());
+    Ok(run)
+}
+
+/// Take out what [`add`] put there, with every switch since.
+pub fn remove(id: &str) -> Result<()> {
+    remove_in(&Places::now(), id)
+}
+
+pub fn remove_in(p: &Places, id: &str) -> Result<()> {
+    if !plain(id) {
+        return Err(format!("refusing the name {id:?}"));
+    }
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let runs = Past::read().added(p, id).ok_or_else(|| format!("{id} was not added here, or was changed since"))?;
+    runs.iter().try_for_each(|r| back(r))
 }
 
 /// Undo one switch.
@@ -749,6 +962,21 @@ mod tests {
         assert_eq!(c(""), (None, None));
         assert_eq!(flatpak_id("/usr/bin/flatpak run --command=x com.discordapp.Discord -m").as_deref(), Some("com.discordapp.Discord"));
         assert_eq!(flatpak_id("discord run x"), None);
+    }
+
+    #[test]
+    fn an_argument_goes_before_the_files() {
+        for (exec, want) in [
+            ("/usr/bin/steam %U", "/usr/bin/steam -silent %U"),
+            ("Telegram -- %U", "Telegram -silent -- %U"),
+            ("flatpak run --command=x a.b.C @@u %U @@", "flatpak run --command=x a.b.C -silent @@u %U @@"),
+            ("\"/opt/My App/run\"", "\"/opt/My App/run\" -silent"),
+            ("steam -silent %U", "steam -silent %U"),
+        ] {
+            assert_eq!(with_argument(exec, "-silent"), want);
+        }
+        let t = quietly(b"[Desktop Entry]\r\nName=\xff\r\nExec=a %U\r\n[Desktop Action x]\r\nExec=a b\r\n", "-q");
+        assert_eq!(t, b"[Desktop Entry]\r\nName=\xff\r\nExec=a -q %U\r\n[Desktop Action x]\r\nExec=a b\r\n");
     }
 
     #[test]

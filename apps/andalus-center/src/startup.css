@@ -16,3 +16,16 @@
 .small .su-row > .su-pic { margin: 0 .7rem 0 0; }
 .small .su-row:dir(rtl) > .su-pic { margin: 0 0 0 .7rem; }
 .small .su-now { margin: 0 .6rem; }
+button.su-plus { min-height: 2.4rem; padding: 0 1.1rem 0 .9rem; margin: 0 0 .6rem 0; border-radius: 1.2rem; background: var(--subtle); color: var(--ink); }
+button.su-plus:dir(rtl) { padding: 0 .9rem 0 1.1rem; }
+.su-row > button.su-out { margin: 0 .6rem 0 0; }
+.su-row:dir(rtl) > button.su-out { margin: 0 0 0 .6rem; }
+.su-row > button.su-out:disabled { opacity: 0; }
+.find-list.su-add > row { min-height: 3.2rem; }
+.su-add .su-pic { margin: 0 .8rem 0 0; }
+.su-add .su-pic:dir(rtl) { margin: 0 0 0 .8rem; }
+.su-add .find-kind { margin: 0 .6rem; }
+checkbutton.su-quiet { margin: .7rem .6rem .3rem .6rem; }
+/* (in a dialog a row like this would look like the main thing to do) */
+.find-box > button.way-row { margin: .3rem 0 0 0; padding: .3rem .8rem; border-radius: .8rem; background: none; box-shadow: none; border-top: none; }
+.find-box > button.way-row:hover { background: var(--subtle); }

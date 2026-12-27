@@ -188,4 +188,42 @@ fn listed_switched_and_undone() {
     assert_eq!(task(), Some(1));
     pc.off(Kind::File, "cachyos-hello.desktop");
     assert_eq!(task(), Some(0));
+
+    // a program is added: a copy of its menu entry, without its window where it knows how
+    pc.file("usr/bin/steam", "");
+    pc.file("usr/share/applications/steam.desktop", "[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam %U\n[Desktop Action Store]\nExec=/usr/bin/steam steam://store\n");
+    pc.file("usr/share/applications/game.desktop", "[Desktop Entry]\nName=A game\nExec=steam steam://rungameid/1\n");
+    pc.file("usr/share/applications/discord.desktop", "[Desktop Entry]\nName=Discord\nExec=/usr/bin/discord\n");
+    pc.file("usr/share/applications/away.desktop", "[Desktop Entry]\nName=Away\nExec=/usr/bin/not-here\n");
+    pc.file("usr/share/applications/helper.desktop", "[Desktop Entry]\nName=Helper\nNoDisplay=true\nExec=/usr/bin/steam\n");
+    pc.file("usr/share/applications/plasma.desktop", "[Desktop Entry]\nName=Part\nExec=/usr/bin/andalus-desktop\n");
+    pc.file("usr/bin/andalus-desktop", "");
+    let offered = || startup::offers(Lang::En).unwrap().into_iter().map(|o| (o.id, o.quiet)).collect::<Vec<_>>();
+    assert_eq!(offered(), [("game.desktop".to_string(), false), ("steam.desktop".to_string(), true)], "not what is in the list, gone, hidden or the desktop's");
+    let before = pc.all();
+    let run = startup::add("steam.desktop", true).unwrap();
+    let own = pc.home.join(".config/autostart/steam.desktop");
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "[Desktop Entry]\nName=Steam\nExec=/usr/bin/steam -silent %U\n[Desktop Action Store]\nExec=/usr/bin/steam steam://store\n");
+    assert!(pc.get("steam.desktop").added && pc.get("steam.desktop").on && !pc.get("discord.desktop").added);
+    assert!(startup::add("steam.desktop", true).is_err(), "never over what is there");
+    startup::take_back(&run).unwrap();
+    assert_eq!(pc.all(), before);
+    // off, it stays in the list; on again; and taken out from either state
+    startup::add("steam.desktop", false).unwrap();
+    let off = pc.off(Kind::File, "steam.desktop");
+    assert!(!pc.get("steam.desktop").on && pc.get("steam.desktop").added);
+    assert_eq!(startup::switch(Kind::File, "steam.desktop", true).unwrap(), Switched::Back(off));
+    assert!(pc.get("steam.desktop").on && pc.get("steam.desktop").added);
+    pc.off(Kind::File, "steam.desktop");
+    startup::remove("steam.desktop").unwrap();
+    assert_eq!(pc.all(), before);
+    // changed by somebody: it is theirs now
+    startup::add("steam.desktop", false).unwrap();
+    std::fs::write(&own, "[Desktop Entry]\nName=Mine\nExec=/usr/bin/steam -x\n").unwrap();
+    assert!(!pc.get("steam.desktop").added && startup::remove("steam.desktop").is_err());
+    pc.off(Kind::File, "steam.desktop");
+    assert!(!pc.get("steam.desktop").added && startup::remove("steam.desktop").is_err() && own.exists());
+    for bad in ["../x.desktop", "none.desktop", "discord.desktop", "away.desktop"] {
+        assert!(startup::add(bad, false).is_err(), "{bad}");
+    }
 }
