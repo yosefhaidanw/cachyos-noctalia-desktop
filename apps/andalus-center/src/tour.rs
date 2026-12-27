@@ -218,6 +218,8 @@ impl Studio {
         s.setup_done = true;
         if clear {
             s.tour = Tour::default();
+            // (its end leads to the map: no second card about where things are)
+            s.order_known = true;
         }
         s.save();
     }

@@ -8,8 +8,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tour.step_n", "Step {} of {}: {}", "الخطوة {} من {}: {}"),
     ("tour.here", "you are here", "أنت هنا"),
     ("tour.later", "Decide later", "أقرّر لاحقًا"),
-    ("tour.later_tip", "Open Andalus Center now. Your answers and your place are kept; Settings goes on from here.", "افتح مركز أندلس الآن. تبقى إجاباتك وموضعك محفوظة، وتكمل من الإعدادات."),
-    ("tour.kept", "Your answers are kept. Go on at any time from Settings.", "إجاباتك محفوظة. أكمل متى شئت من الإعدادات."),
+    ("tour.later_tip", "Open Andalus Center now. Your answers and your place are kept; you go on from Andalus settings.", "افتح مركز أندلس الآن. تبقى إجاباتك وموضعك محفوظة، وتكمل من إعدادات أندلس."),
+    ("tour.kept", "Your answers are kept. Go on at any time from Andalus settings.", "إجاباتك محفوظة. أكمل متى شئت من إعدادات أندلس."),
     ("tour.go_on", "Go on with the setup", "أكمل الإعداد"),
     ("tour.none", "Nothing chosen: everything stays as it is", "لم تختر شيئًا: يبقى كل شيء كما هو"),
     // everyday apps
@@ -61,11 +61,10 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tr.empty_d", "You chose nothing to change. You can do it at any time in Andalus Center.", "لم تختر أي تغيير. يمكنك ذلك في أي وقت من مركز أندلس."),
     // done
     ("td.next", "Good to know", "من المفيد أن تعرف"),
-    ("td.apps", "More apps", "مزيد من التطبيقات"),
-    ("td.apps_d", "Find, install and remove them in Andalus Center.", "ابحث عنها وثبّتها وأزلها في مركز أندلس."),
-    ("td.look", "Another look", "مظهر آخر"),
+    ("td.apps", "Apps: find more", "التطبيقات: ابحث عن المزيد"),
+    ("td.apps_d", "Install and remove them, and see what opens what.", "ثبّتها وأزلها، واعرف أيها يفتح ماذا."),
+    ("td.look", "Appearance: another look", "المظهر: شكل آخر"),
     ("td.look_d", "Every part of the desktop, each with its picture.", "كل جزء من سطح المكتب مع صورته."),
-    ("td.help", "Something does not work", "شيء لا يعمل"),
+    ("td.help", "Help: something does not work", "المساعدة: شيء لا يعمل"),
     ("td.help_d", "Tests of this PC, and what helps.", "فحوص لهذا الحاسوب، وما الذي ينفع."),
-    ("td.open", "Open", "افتح"),
 ];

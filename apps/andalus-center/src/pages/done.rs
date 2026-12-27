@@ -183,9 +183,9 @@ fn look_check(ctx: &Ctx, s: &crate::studio::Summary, report: &changes::Report) -
     Some(changes::section(tr("done.look"), left.len(), tr("done.look_d"), &g))
 }
 
-/// What is good to know after the setup: where more apps are, another look, and help.
+/// What is good to know after the setup: where more apps are, another look, help, and the map.
 pub(super) fn know_next(st: &Rc<Studio>, room: &gtk::Box) {
-    for (title, text, sign, page) in [("td.apps", "td.apps_d", "apps", "center-apps"), ("td.look", "td.look_d", "look", "center-look"), ("td.help", "td.help_d", "tool", "troubleshoot"), ("wn.card", "wn.card_d", "window", "windows")] {
+    for (title, text, sign, page) in [("td.apps", "td.apps_d", "apps", "center-apps"), ("td.look", "td.look_d", "look", "center-look"), ("td.help", "td.help_d", "tool", "troubleshoot"), ("or.map", "or.map_d", "help", "map")] {
         let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         h.append(&crate::glyph::Glyph::new(sign, 22));
         let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
