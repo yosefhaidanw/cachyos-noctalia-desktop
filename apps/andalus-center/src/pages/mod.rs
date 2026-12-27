@@ -22,6 +22,7 @@ pub mod part;
 pub mod perf;
 pub mod look;
 pub mod looks;
+pub mod phone;
 pub mod preflight;
 pub mod report;
 pub mod review;
@@ -116,6 +117,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "profiles" => center::profiles(st),
         "eac" => eac::build(st),
         "windows" => windows::build(st),
+        "phone" => phone::build(st),
         "troubleshoot" => trouble::build(st),
         "report" => report::build(st),
         "sensors" => sensors::build(st),

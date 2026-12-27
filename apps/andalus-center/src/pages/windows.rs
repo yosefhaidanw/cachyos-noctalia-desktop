@@ -350,6 +350,17 @@ impl Ui {
         let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         line.add_css_class("about-end");
         line.set_halign(gtk::Align::End);
+        // (the page that sets it up, for a program that has one)
+        if let (Some(page), false) = (&p.open, p.apps.is_empty()) {
+            let go = self.page_button(page, name);
+            let d2 = d.downgrade();
+            go.connect_clicked(move |_| {
+                if let Some(d) = d2.upgrade() {
+                    d.force_close();
+                }
+            });
+            line.append(&go);
+        }
         let close = gtk::Button::with_label(tr("common.close"));
         close.add_css_class("ledge");
         let d2 = d.downgrade();

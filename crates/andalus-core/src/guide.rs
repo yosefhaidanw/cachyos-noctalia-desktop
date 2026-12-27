@@ -40,7 +40,7 @@ pub struct Program {
     /// catalog ids, the best one first
     #[serde(default)]
     pub apps: Vec<String>,
-    /// a page of the app instead of an app
+    /// a page of the app instead of an app, or the one that sets the app up
     #[serde(default)]
     pub open: Option<String>,
     pub say: L,

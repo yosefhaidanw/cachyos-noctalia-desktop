@@ -11,7 +11,7 @@
 #                 web    it is used in the browser, in a window of its own
 #                 none   nothing here does it
 #          apps   ids of data/catalog, the best one first (empty only for "none")
-#          open   instead of an app: a page of this app ("eac")
+#          open   instead of an app: a page of this app ("eac"); beside apps: the page that sets them up
 #          say    what is different, honestly, in one or two sentences
 schema = 1
 
@@ -176,6 +176,7 @@ find = "phone android iphone هاتف جوال موبايل اندرويد اي�
 group = "talk"
 fit = "close"
 apps = ["kdeconnect", "localsend"]
+open = "phone"
 say = { en = "KDE Connect shows an Android phone's notifications here and sends files both ways. An iPhone can do less; LocalSend sends files with either.", ar = "يعرض KDE Connect إشعارات هاتف Android هنا وينقل الملفات في الاتجاهين. ما يتيحه iPhone أقل، وLocalSend ينقل الملفات مع كليهما." }
 
 # ---------------------------------------------------------------- internet and files

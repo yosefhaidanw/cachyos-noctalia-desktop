@@ -98,19 +98,22 @@ pub fn long_change(root: &Path, free: &dyn Fn(&str) -> Option<u64>) -> Result<()
 
 /// One rule of `/etc/ufw/user.rules`, from the line ufw itself reads them back from:
 /// `### tuple ### allow tcp 1714:1764 0.0.0.0/0 any 192.168.1.0/24 in comment=…`
-struct Rule<'a> {
-    action: &'a str,
-    proto: &'a str,
-    ports: &'a str,
-    from: &'a str,
+pub(crate) struct Rule<'a> {
+    pub action: &'a str,
+    pub proto: &'a str,
+    pub ports: &'a str,
+    pub to: &'a str,
+    pub from: &'a str,
+    /// only on this network device ("in_eth0")
+    pub on: Option<&'a str>,
 }
 
-fn ufw_rules(text: &str) -> impl Iterator<Item = Rule<'_>> {
+pub(crate) fn ufw_rules(text: &str) -> impl Iterator<Item = Rule<'_>> {
     text.lines().filter_map(|l| l.strip_prefix("### tuple ### ")).filter_map(|l| {
         let f: Vec<&str> = l.split_whitespace().collect();
         // a rule made from an app's profile names the profiles before the direction
         let way = f.iter().skip(6).step_by(2).take(2).find(|w| ["in", "out"].iter().any(|d| *w == d || w.starts_with(&format!("{d}_"))))?;
-        way.starts_with("in").then(|| Rule { action: f[0], proto: f[1], ports: f[2], from: f[5] })
+        way.starts_with("in").then(|| Rule { action: f[0], proto: f[1], ports: f[2], to: f[3], from: f[5], on: way.strip_prefix("in_") })
     })
 }
 

@@ -262,6 +262,56 @@ fn arabic(s: &Scene) {
     s.text(160.0, 84.0, "أبجد هوز", "Noto Naskh Arabic", 44.0, INK);
 }
 
+/// This PC and a phone beside it.
+fn pc_and_phone(s: &Scene) {
+    let k = s.k;
+    s.rect(33.0, 39.0, 152.0, 96.0, 9.0, "rgba(20,30,34,.2)");
+    s.rect(30.0, 34.0, 152.0, 96.0, 9.0, k.case);
+    s.rect(37.0, 41.0, 138.0, 82.0, 4.0, k.win);
+    s.rect(98.0, 130.0, 16.0, 14.0, 0.0, k.case);
+    s.rect(78.0, 143.0, 56.0, 6.0, 3.0, k.case);
+    s.rect(233.0, 49.0, 56.0, 104.0, 10.0, "rgba(20,30,34,.2)");
+    s.rect(230.0, 44.0, 56.0, 104.0, 10.0, k.case);
+    s.rect(235.0, 51.0, 46.0, 86.0, 4.0, k.win);
+    s.rect(250.0, 140.0, 16.0, 3.5, 1.7, k.line);
+}
+
+/// A photo goes from the phone to the PC.
+fn phone_send(s: &Scene) {
+    let k = s.k;
+    pc_and_phone(s);
+    let photo = |x: f64, y: f64, w: f64, h: f64| {
+        s.rect(x, y, w, h, 4.0, k.soft);
+        s.dot(x + w * 0.7, y + h * 0.3, h * 0.11, k.acc);
+        s.fill(&format!("M{} {}l{} {}l{} {}l{} {}Z", x + w * 0.1, y + h * 0.88, w * 0.28, -h * 0.42, w * 0.24, h * 0.26, w * 0.28, h * 0.16), k.acc);
+    };
+    photo(241.0, 66.0, 34.0, 28.0);
+    photo(66.0, 54.0, 80.0, 56.0);
+    s.line("M243 32C222 4 164 2 146 20", 4.5, k.arrow);
+    s.fill("M139 11l2 18 16-8Z", k.arrow);
+}
+
+/// The same message on both, the music's button, and the way both ways.
+fn phone_link(s: &Scene) {
+    let k = s.k;
+    pc_and_phone(s);
+    s.rect(82.0, 48.0, 86.0, 30.0, 6.0, k.soft);
+    s.dot(96.0, 63.0, 7.0, k.acc);
+    s.line("M110 58h46M110 68h30", 4.0, k.line);
+    s.rect(239.0, 58.0, 38.0, 24.0, 5.0, k.soft);
+    s.dot(247.0, 70.0, 4.5, k.acc);
+    s.line("M256 66h15M256 74h9", 3.2, k.line);
+    s.dot(62.0, 102.0, 11.0, k.acc);
+    s.fill("M59 96l9 6-9 6Z", "#ffffff");
+    s.line("M82 102h78", 4.0, k.soft);
+    s.line("M82 102h34", 4.0, k.acc);
+    s.dot(258.0, 112.0, 10.0, k.acc);
+    s.fill("M255.500 107l8 5-8 5Z", "#ffffff");
+    s.line("M192 80h28M220 100h-28", 4.0, k.arrow);
+    s.fill("M216 72l10 8-10 8Z", k.arrow);
+    s.fill("M196 92l-10 8 10 8Z", k.arrow);
+}
+
 /// The pictures drawn here, by the tweak.
 fn scene_of(id: &str) -> Option<fn(&Scene)> {
     Some(match id {
@@ -273,6 +323,9 @@ fn scene_of(id: &str) -> Option<fn(&Scene)> {
         "kde-desktop-basics" => terminal_and_languages,
         "kde-fonts" => fonts,
         "arabic-font" => arabic,
+        // (the two answers of the page "phone")
+        "phone-send" => phone_send,
+        "phone-link" => phone_link,
         _ => return None,
     })
 }

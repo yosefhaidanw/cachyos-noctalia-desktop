@@ -1,0 +1,27 @@
+/* "Phone and sharing" (pages/phone.rs): the question's two pictures, then steps as lines in the light. */
+button.ledge.ph-card { padding: .7rem .7rem .9rem .7rem; font-weight: 400; font-size: 1rem; }
+.ph-card pic { border-radius: .35rem; }
+.ph-card .need-title { font-size: 1.25rem; color: var(--ledge-ink); margin: .7rem .4rem 0 .4rem; }
+.ph-card .need-sub { font-size: .98rem; color: var(--ledge-ink2); margin: .1rem .4rem .5rem .4rem; }
+.ph-card .ph-fact { font-size: .95rem; color: var(--ledge-ink); margin: .12rem .4rem 0 .4rem; }
+.small .ph-card .need-title { font-size: 1.1rem; margin-top: .5rem; }
+.small .ph-card .need-sub, .small .ph-card .ph-fact { font-size: .9rem; }
+.ph-step { padding: .85rem 0; border-bottom: 1px solid var(--in2); }
+.ph-num { min-width: 2.1rem; min-height: 2.1rem; border-radius: 1.05rem; background: var(--subtle); color: var(--ink-2); font-weight: 600; margin: 0 1rem 0 0; }
+.ph-num:dir(rtl) { margin: 0 0 0 1rem; }
+.ph-num.done { background: none; color: var(--act); }
+.ph-num.now { background: var(--act); color: var(--act-ink); }
+.ph-num.warn { background: none; color: var(--need); box-shadow: inset 0 0 0 2px var(--need); }
+.ph-step.later { opacity: .72; }
+.ph-step .need-sub { font-size: .98rem; }
+.ph-you { font-size: .98rem; margin: .2rem 0 0 0; }
+.ph-step > button { margin: 0 0 0 1rem; }
+.ph-step:dir(rtl) > button { margin: 0 1rem 0 0; }
+.ph-step .more-link { margin: .15rem -.7rem 0 -.7rem; }
+.ph-device { padding: .35rem 0 0 0; }
+.ph-device .need-sub { font-size: .92rem; }
+.ph-foot { margin: .6rem 0 0 0; }
+.ph-foot .more-link { margin: 0 -.7rem; }
+.ph-side .ph-who { font-weight: 600; margin: .7rem 0 .1rem 0; }
+.ph-side .room-h.next { margin: 1.2rem 0 .1rem 0; }
+.ph-side .more-link { margin: .5rem -.7rem 0 -.7rem; }
