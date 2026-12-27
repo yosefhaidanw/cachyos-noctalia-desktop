@@ -213,9 +213,9 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     let role = j.role.clone();
     let name = now.as_ref().map(|n| app_name(ctx, &n.id, &n.name)).unwrap_or_default();
     // what the tick would do for the chosen app; it keeps its place while there is nothing to tick
-    let set_away: Rc<dyn Fn(&Studio, Option<&str>)> = {
+    let set_away = {
         let (away, l, ctx, j, now) = (away.clone(), away_l.clone(), ctx.clone(), j.clone(), now.clone());
-        Rc::new(move |st, app| {
+        Rc::new(move |st: &Studio, app: Option<&str>| {
             let o = app.zip(now.as_ref()).and_then(|(a, n)| other(&ctx, &j, a, n));
             let can = o.as_ref().is_some_and(Other::removable);
             let needed = o.as_ref().is_some_and(|o| !o.needed_by.is_empty());

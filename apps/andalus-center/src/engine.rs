@@ -333,24 +333,6 @@ pub fn export_from(cat: &Catalog, tweaks: &[Tweak], states: &HashMap<String, TSt
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_export_never_removes_apps_on_the_importing_pc() {
-        let cat = Catalog::parse("[[category]]\nid = \"x\"\nname = \"X\"\n[[app]]\nid = \"vlc\"\nname = \"VLC\"\ndescription = \"d\"\ncategory = \"x\"\nsource = \"repo\"\nrecommended = true\npackages.pacman = [\"vlc\"]\n").unwrap();
-        let installed: HashMap<String, &'static str> = [("vlc".to_string(), "repo")].into_iter().collect();
-        let p = export_from(&cat, &[], &HashMap::new(), &installed, "pc");
-        assert_eq!(p.apps, ["vlc"]);
-        assert!(!p.replace_defaults, "importing it elsewhere must not remove that PC's apps");
-        assert!(p.remove.is_empty());
-        assert!(p.set_defaults);
-        // and it says so in the file
-        assert!(!p.to_toml().contains("replace_defaults = true"));
-    }
-}
-
 /// A PC with only these packages, for tests: nothing of this one is asked.
 #[cfg(test)]
 pub fn bare(packages: &[&str]) -> Ctx {
@@ -374,5 +356,23 @@ pub fn bare(packages: &[&str]) -> Ctx {
         helper: true,
         studio: true,
         look: Arc::new(andalus_core::look::load().unwrap()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_export_never_removes_apps_on_the_importing_pc() {
+        let cat = Catalog::parse("[[category]]\nid = \"x\"\nname = \"X\"\n[[app]]\nid = \"vlc\"\nname = \"VLC\"\ndescription = \"d\"\ncategory = \"x\"\nsource = \"repo\"\nrecommended = true\npackages.pacman = [\"vlc\"]\n").unwrap();
+        let installed: HashMap<String, &'static str> = [("vlc".to_string(), "repo")].into_iter().collect();
+        let p = export_from(&cat, &[], &HashMap::new(), &installed, "pc");
+        assert_eq!(p.apps, ["vlc"]);
+        assert!(!p.replace_defaults, "importing it elsewhere must not remove that PC's apps");
+        assert!(p.remove.is_empty());
+        assert!(p.set_defaults);
+        // and it says so in the file
+        assert!(!p.to_toml().contains("replace_defaults = true"));
     }
 }

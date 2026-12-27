@@ -81,3 +81,5 @@ button.next-door > box > box { margin: 0 .8rem; }
 /* (the ring of a chosen answer is drawn outside of it: room for it inside the scroller) */
 scrolledwindow.shelf-in.tour-left { margin: -.3rem; }
 scrolledwindow.tour-left > viewport > box { margin: .3rem; }
+.small .comfort .opt { padding: .22rem 0; }
+.small .so-already { margin-top: .5rem; }

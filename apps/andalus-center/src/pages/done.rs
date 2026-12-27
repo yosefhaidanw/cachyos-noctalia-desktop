@@ -418,6 +418,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             let list = if names.len() > 4 { format!("{} {}", names[..3].join(sep), crate::i18n::trn("dash6.more", names.len() - 3, &[])) } else { names.join(sep) };
             next(tr(title), &format!("{}\n{mark}{list}", tr(text)), None);
         }
+        if wizard {
+            know_next(st, &room);
+        }
         if s.simulated {
             // a simulation changed nothing and left nothing to undo
             next(tr("done.simulated"), &s.run, None);
@@ -434,7 +437,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         }
     }
-    if wizard {
+    if wizard && r.is_none() {
         know_next(st, &room);
     }
     // the setup as a file for another PC (in the center, Profiles has it)
