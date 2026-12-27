@@ -41,7 +41,7 @@ pub const CITIES: &[City] = &[
     ("tashkent", "Asia/Tashkent", "Tashkent", "طشقند", 41.30, 69.24),
     ("bangkok", "Asia/Bangkok", "Bangkok", "بانكوك", 13.76, 100.50),
     ("jakarta", "Asia/Jakarta", "Jakarta", "جاكرتا", -6.21, 106.85),
-    ("kuala-lumpur", "Asia/Kuala_Lumpur", "Kuala Lumpur", "كوالالمبور", 3.14, 101.69),
+    ("kuala-lumpur", "Asia/Kuala_Lumpur", "Kuala Lumpur", "كوالالمبور", 3.15, 101.69),
     ("singapore", "Asia/Singapore", "Singapore", "سنغافورة", 1.35, 103.82),
     ("manila", "Asia/Manila", "Manila", "مانيلا", 14.60, 120.98),
     ("hong-kong", "Asia/Hong_Kong", "Hong Kong", "هونغ كونغ", 22.32, 114.17),

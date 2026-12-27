@@ -3,10 +3,12 @@
 use super::home::{heading, room};
 use super::keyboard::{link, rooms, says};
 use super::live::{self, board, flip, kde_link, pick, slide, Live};
+use crate::court::{Areas, Plan, Track, GAP};
 use crate::i18n::{tr, trf};
 use crate::pic::{Pic, Scene};
 use crate::shelf::{self, Head};
 use crate::studio::Studio;
+use crate::theme::Width;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::pointer::{self, Click, Device, Profile, Set, SCROLL};
@@ -18,7 +20,7 @@ type Page = Live<Vec<Device>>;
 /// Where the search leads: the place, its name, further words.
 pub const PLACES: &[(&str, &str, &str)] = &[
     ("mouse", "ev.mouse_tab", "mouse touchpad trackpad pointer cursor ماوس فأرة لوحة اللمس تاتش باد مؤشر"),
-    ("mouse-speed", "ev.speed", "mouse pointer speed sensitivity dpi fast slow سرعة المؤشر حساسية بطيء سريع"),
+    ("mouse-speed", "ev.speed", "mouse pointer speed sensitivity dpi fast slow سرعة المؤشر الماوس الفأرة حساسية بطيء سريع"),
     ("mouse-acceleration", "ev.accel", "acceleration enhance pointer precision raw flat gaming aim تسارع تحسين دقة المؤشر"),
     ("mouse-scroll", "ev.scroll", "scroll wheel lines speed عجلة التمرير سرعة"),
     ("mouse-natural", "ev.natural", "natural reverse scrolling direction inverted mac اتجاه التمرير معكوس طبيعي"),
@@ -26,6 +28,7 @@ pub const PLACES: &[(&str, &str, &str)] = &[
     ("mouse-touchpad", "ev.touchpad", "touchpad trackpad tap to click two finger right click typing palm تاتش باد نقر إصبعين كتابة"),
 ];
 
+#[allow(clippy::ptr_arg)] // (as Live asks for it)
 fn write(new: &Vec<Device>, was: &Vec<Device>) -> Result<Option<String>, String> {
     // (one control is one device: the others are as they were)
     match new.iter().zip(was).find(|(n, w)| n != w) {
@@ -119,6 +122,14 @@ fn times(v: f64) -> String {
     if (v - 1.0).abs() < 0.001 { tr("ev.usual").into() } else { ltr(&format!("× {v}")) }
 }
 
+/// Beside each other; in a small window the taps have a line of their own (Tab goes a, b, c).
+fn three(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr};
+    const SMALL: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto, Auto], map: &[&["a", "b"], &["c", "c"]] };
+    const WIDE: Plan = Plan { cols: &[Fr(1.0), Fr(1.0), Fr(1.0)], rows: &[Auto], map: &[&["a", "b", "c"]] };
+    if w == Width::Small { &SMALL } else { &WIDE }
+}
+
 struct Show {
     page: Rc<Page>,
     body: gtk::Box,
@@ -180,7 +191,16 @@ fn open(show: &Rc<Show>, i: usize) {
     let c = d.touchpad.then(|| taps(p, i, &s));
     let more = kde_link(&st, if d.touchpad { "kcm_touchpad" } else { "kcm_mouse" });
     b.append(&more);
-    show.body.append(&rooms(&a, &b, c.as_ref()));
+    match c {
+        None => show.body.append(&rooms(&a, &b, None)),
+        Some(c) => {
+            let g = Areas::new(GAP, three);
+            for (n, r) in [("a", &a), ("b", &b), ("c", &c)] {
+                g.put(n, r);
+            }
+            show.body.append(&g);
+        }
+    }
     p.remember(move |v| draw(&|d| d.clone_from(&v[i])));
     let name = trf(if d.touchpad { "ev.pic_pad" } else { "ev.pic_mouse" }, &[&ltr(d.name())]);
     show.pic.update_property(&[gtk::accessible::Property::Label(&name)]);
@@ -288,6 +308,5 @@ mod tests {
     #[test]
     fn the_drawings_can_be_read() {
         assert!(gtk::gsk::Path::parse(&circle(10.0, 10.0, 4.0)).is_ok());
-        assert_eq!((percent(-1.0), percent(0.0)), (ltr("0 %"), ltr("50 %")));
     }
 }

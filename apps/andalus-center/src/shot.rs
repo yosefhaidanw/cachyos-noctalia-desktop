@@ -494,6 +494,10 @@ fn moved(when: &str, a: &Stand, b: &Stand) -> usize {
     let mut n = 0;
     for (w, (r, name)) in a {
         let Some((q, now)) = b.get(w) else { continue };
+        // (a list's own word is as long as it is; its button is looked at)
+        if w.parent().is_some_and(|p| p.ancestor(gtk::DropDown::static_type()).is_some()) {
+            continue;
+        }
         let far = [r.x() - q.x(), r.y() - q.y(), r.width() - q.width(), r.height() - q.height()].iter().any(|d| d.abs() > 0.01);
         let tail = |s: &str| s.rsplit(' ').next().map(str::to_string);
         if far || tail(name) != tail(now) {
@@ -542,6 +546,29 @@ async fn still(st: &Rc<Studio>) {
                         && (w.has_css_class("app-add") || w.is::<gtk::Switch>() && w.has_css_class("sw") && !w.downcast_ref::<gtk::Switch>().is_some_and(|s| s.is_active()) || w.is::<gtk::Button>() && w.parent().is_some_and(|p| p.has_css_class("app-row")) && w.has_css_class("more-link") || w.has_css_class("card-face") && w.parent().is_some_and(|p| p.has_css_class("no-foot") && !p.has_css_class("now")))
                 })
             };
+            // one of several, and lists: each is chosen, then what it was
+            let first = stand(&win);
+            seen = seen.max(first.len());
+            for d in all(&|w| w.is_sensitive() && w.is::<gtk::DropDown>()) {
+                let Some(d) = d.downcast_ref::<gtk::DropDown>() else { continue };
+                let (was, n) = (d.selected(), d.model().map_or(0, |m| m.n_items()));
+                for to in [(was + 1) % n.max(1), was] {
+                    d.set_selected(to);
+                    picks += 1;
+                    looks += 1;
+                    wait(350).await;
+                    wrong += moved(&format!("tab {t} at {down}: list"), &first, &stand(&win));
+                }
+            }
+            let ways = all(&|w| w.is_sensitive() && w.has_css_class("kb-one"));
+            let on = ways.iter().find(|w| w.downcast_ref::<gtk::CheckButton>().is_some_and(|c| c.is_active())).cloned();
+            for c in ways.iter().chain(&on).filter_map(|w| w.downcast_ref::<gtk::CheckButton>()) {
+                c.set_active(true);
+                picks += 1;
+                looks += 1;
+                wait(700).await;
+                wrong += moved(&format!("tab {t} at {down}: one of several"), &first, &stand(&win));
+            }
             let list = can();
             if list.is_empty() {
                 continue;

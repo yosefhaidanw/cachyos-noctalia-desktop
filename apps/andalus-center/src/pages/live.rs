@@ -201,6 +201,7 @@ pub fn flip<T: Clone + PartialEq + Send + 'static>(p: &Rc<Live<T>>, into: &gtk::
 
 /// A list in a row. A value that is set elsewhere and not offered here is shown as `own` says it, and
 /// is not lost.
+#[allow(clippy::too_many_arguments)]
 pub fn pick<T, V>(p: &Rc<Live<T>>, into: &gtk::Box, name: &str, what: &str, mut options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> gtk::DropDown
 where
     T: Clone + PartialEq + Send + 'static,
@@ -211,9 +212,31 @@ where
         options.push((now.clone(), own(&now)));
     }
     let d = gtk::DropDown::from_strings(&options.iter().map(|o| o.1.as_str()).collect::<Vec<_>>());
-    // as wide as its longest word: nothing beside it moves when another is chosen
-    let longest = options.iter().map(|o| f64::from(d.create_pango_layout(Some(&o.1)).pixel_size().0)).fold(0.0, f64::max);
-    d.set_size_request(rem(9.0).max((longest * 1.15) as i32 + rem(3.6)), -1);
+    d.set_size_request(rem(9.0), -1);
+    // as wide as its longest word, in the letters it has here: nothing beside it moves when another
+    // is chosen
+    let all: Vec<String> = options.iter().map(|o| o.1.clone()).collect();
+    let (fit, last) = (Rc::new(move |d: &gtk::DropDown| {
+        let Some(l) = first_label(d.upcast_ref()) else { return };
+        let wide = |t: &str| l.create_pango_layout(Some(t)).pixel_size().0;
+        let longest = all.iter().map(|t| wide(t)).max().unwrap_or(0);
+        let now = d.selected_item().and_downcast::<gtk::StringObject>().map_or(0, |s| wide(&s.string()));
+        d.set_size_request(-1, -1);
+        let has = d.measure(gtk::Orientation::Horizontal, -1).1;
+        d.set_size_request(rem(9.0).max(has - now + longest + 1), -1);
+    }), Rc::new(Cell::new(0)));
+    let (f2, l2) = (fit.clone(), last.clone());
+    d.connect_map(move |d| {
+        l2.set(rem(1.0));
+        f2(d);
+    });
+    let d3 = d.downgrade();
+    crate::theme::follow(&d, move |_| {
+        if let Some(d) = d3.upgrade().filter(|d| d.is_mapped() && last.get() != rem(1.0)) {
+            last.set(rem(1.0));
+            fit(&d);
+        }
+    });
     into.append(&super::keyboard::row(name, what, &d).0);
     let values: Rc<Vec<V>> = Rc::new(options.into_iter().map(|o| o.0).collect());
     let (w, v2) = (Rc::downgrade(p), values.clone());
@@ -233,8 +256,20 @@ where
     d
 }
 
+fn first_label(w: &gtk::Widget) -> Option<gtk::Label> {
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        if let Some(l) = x.downcast_ref::<gtk::Label>().cloned().or_else(|| first_label(&x)) {
+            return Some(l);
+        }
+        c = x.next_sibling();
+    }
+    None
+}
+
 /// A slider with its name and value over it; `set` runs when it has been still for a moment. `moved`
 /// is told of every step on the way (for the picture).
+#[allow(clippy::too_many_arguments)]
 pub fn slide<T: Clone + PartialEq + Send + 'static>(
     p: &Rc<Live<T>>,
     into: &gtk::Box,

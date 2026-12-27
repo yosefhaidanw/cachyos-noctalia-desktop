@@ -187,6 +187,8 @@ After the first run, the same window is a **control center**:
 | Troubleshoot | checks and repairs by area |
 | Tweaks | apply single settings |
 | Keyboard | languages, switch keys, easy key changes, repeat, shortcuts, the light behind the keys. Languages, keys and light work at once through KDE's own settings and each has Undo; the shortcut switches wait for the review |
+| Mouse and touchpad (in Devices) | for each device: speed, acceleration, scrolling speed and direction, left hand; a touchpad also has taps, the right click, and rest while typing. KWin keeps them; what it does not take is put back |
+| Light and sleep (in Devices) | the night light (from sunset in a city you pick, at fixed times, or off; how warm) and when the screen dims, turns off and the computer sleeps, with the power button and the lid, apart for mains and battery. KDE's own settings, each with Undo. The city is never looked up on the internet; charge limits and brightness are not touched |
 | Look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
