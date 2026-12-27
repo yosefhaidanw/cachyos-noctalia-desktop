@@ -1,0 +1,53 @@
+# The packs everyone sees in Andalus Center > Profiles > From the community. The app has this file
+# with it, and reads the one on GitHub's main branch when somebody presses "Look for new ones".
+#
+# A pack only names what Andalus knows: apps of the catalog and options of the Look page. It has no
+# word for a command, an address, a path or a package. How to add one: docs/17-packs.md.
+
+schema = 1
+format = "andalus-packs"
+
+[[pack]]
+id = "study-desk"
+name = "Study desk"
+name_ar = "طاولة الدراسة"
+about = "Write, read and mark PDFs, learn with flash cards, keep sources in order."
+about_ar = "اكتب واقرأ وعلّم على ملفات PDF، وتعلّم بالبطاقات، ورتّب مصادرك."
+by = "Andalus"
+apps = ["onlyoffice", "okular", "xournalpp", "obsidian", "anki", "zotero", "geogebra", "localsend"]
+
+[[pack]]
+id = "reading-corner"
+name = "Reading corner"
+name_ar = "ركن القراءة"
+about = "Books and the Quran, with more Arabic fonts."
+about_ar = "الكتب والقرآن الكريم، مع خطوط عربية أكثر."
+by = "Andalus"
+apps = ["foliate", "calibre", "quran-companion", "fonts-arabic"]
+
+[[pack]]
+id = "code-bench"
+name = "Code bench"
+name_ar = "طاولة البرمجة"
+about = "An editor, Git, comparing files, a database viewer and containers to try things in."
+about_ar = "محرر، وGit، ومقارنة الملفات، وعارض قواعد البيانات، وحاويات للتجربة."
+by = "Andalus"
+apps = ["vscodium", "git-tools", "meld", "dbeaver", "podman", "distrobox", "modern-cli"]
+
+[[pack]]
+id = "home-studio"
+name = "Home studio"
+name_ar = "استوديو المنزل"
+about = "Record, arrange and write music, and see where the sound goes."
+about_ar = "سجّل الموسيقى ورتّبها واكتبها، وشاهد إلى أين يذهب الصوت."
+by = "Andalus"
+apps = ["ardour", "lmms", "audacity", "musescore", "qpwgraph", "easyeffects"]
+
+[[pack]]
+id = "quiet-north"
+name = "Quiet north"
+name_ar = "الشمال الهادئ"
+about = "A look only: cool Nord colours, Papirus icons and a light pointer."
+about_ar = "مظهر فقط: ألوان Nord الباردة وأيقونات Papirus ومؤشر فاتح."
+by = "Andalus"
+look = ["look-font-inter", "look-colors-nord", "look-icons-papirus", "look-cursor-bibata-ice"]

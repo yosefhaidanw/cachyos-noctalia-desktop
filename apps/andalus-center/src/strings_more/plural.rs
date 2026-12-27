@@ -22,6 +22,8 @@ pub const PLURALS: &[Plural] = &[
     ("p6.n_packages", ["1 package", "{n} packages"], ["لا حزم", "حزمة واحدة", "حزمتان", "{n} حزم", "{n} حزمةً", "{n} حزمة"]),
     // category tiles (Apps, Tweaks)
     ("tiles.apps", ["1 app", "{n} apps"], ["لا تطبيقات", "تطبيق واحد", "تطبيقان", "{n} تطبيقات", "{n} تطبيقًا", "{n} تطبيق"]),
+    ("pk.new", ["1 new pack", "{n} new packs"], ["لا جديد", "حزمة جديدة واحدة", "حزمتان جديدتان", "{n} حزم جديدة", "{n} حزمة جديدة", "{n} حزمة جديدة"]),
+    ("pk.skipped", ["1 thing in it is not known here and was left out", "{n} things in it are not known here and were left out"], ["لم يُترك شيء", "شيء واحد فيها غير معروف هنا فتُرك", "شيئان فيها غير معروفين هنا فتُركا", "{n} أشياء فيها غير معروفة هنا فتُركت", "{n} شيئًا فيها غير معروف هنا فتُرك", "{n} شيء فيها غير معروف هنا فتُرك"]),
     ("tiles.settings", ["1 setting", "{n} settings"], ["لا إعدادات", "إعداد واحد", "إعدادان", "{n} إعدادات", "{n} إعدادًا", "{n} إعداد"]),
     (
         "pre.some_warn",

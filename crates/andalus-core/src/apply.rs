@@ -196,7 +196,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     }
     // a snapshot first, when anything changes the system
     if !ops.is_empty() {
-        ops.insert(0, RootOp::Snapshot { description: format!("andalus: before {}", plan.profile.chars().take(60).collect::<String>()) });
+        ops.insert(0, RootOp::Snapshot { description: snapshot_name(&plan.profile) });
     }
     w.op_tweak = ops.iter().map(|o| tagged.iter().find(|(x, _)| x == o).map(|(_, t)| t.clone())).collect();
     w.job.ops = ops;
@@ -1303,6 +1303,20 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
             Err(format!("cannot undo '{k}' here"))
         }
     }
+}
+
+/// What the snapshot before a run is called. The helper takes 120 bytes without control characters
+/// and refuses the whole job otherwise: a profile's name from a file is cut to that, and an Arabic
+/// letter is two bytes.
+fn snapshot_name(profile: &str) -> String {
+    let mut s = String::from("andalus: before ");
+    for c in profile.chars().filter(|c| !c.is_control()).take(60) {
+        if s.len() + c.len_utf8() > 120 {
+            break;
+        }
+        s.push(c);
+    }
+    s
 }
 
 #[cfg(test)]

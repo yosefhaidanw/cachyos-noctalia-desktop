@@ -33,33 +33,40 @@ pub fn export_dialog(st: &Rc<Studio>, profile: Profile, name: &str) {
         let Some(path) = file.path() else { return };
         let header = format!("# {}\n# {}\n\n", tr("profx.file_note"), tr("profx.file_note2"));
         match std::fs::write(&path, format!("{header}{}", profile.to_toml())) {
-            Ok(()) => saved_dialog(&st2, &file, &path),
+            Ok(()) => saved_dialog(&st2, &file, &path, "profx.saved", "profx.saved_d", None),
             Err(e) => st2.toast(&e.to_string()),
         }
     });
 }
 
-/// "Profile saved": the path, how to use it on another PC, and Open folder.
-fn saved_dialog(st: &Rc<Studio>, file: &gio::File, path: &std::path::Path) {
+/// "Profile saved": the path, how to use it on another PC, and Open folder. `more`: one thing
+/// further that can be done with it (its name, a web page).
+pub(super) fn saved_dialog(st: &Rc<Studio>, file: &gio::File, path: &std::path::Path, title: &'static str, text: &'static str, more: Option<(&'static str, &'static str)>) {
     // the path as a left-to-right label of its own under the text (a path inside a wrapped
     // Arabic sentence shows its pieces out of order)
-    let d = adw::AlertDialog::new(Some(tr("profx.saved")), Some(tr("profx.saved_d")));
+    let d = adw::AlertDialog::new(Some(tr(title)), Some(tr(text)));
     let p = widgets::tech(&path.display().to_string(), &["mono", "saved-path"]);
     p.set_selectable(true);
     p.set_xalign(0.5);
     p.set_justify(gtk::Justification::Center);
     d.set_extra_child(Some(&p));
     d.add_response("close", tr("common.close"));
+    if let Some((name, _)) = more {
+        d.add_response("more", tr(name));
+    }
     d.add_response("folder", tr("profx.open_folder"));
     d.set_response_appearance("folder", adw::ResponseAppearance::Suggested);
     d.set_default_response(Some("folder"));
     d.set_close_response("close");
     let (w, f) = (Rc::downgrade(st), file.clone());
     d.connect_response(None, move |_, r| {
+        let Some(st) = w.upgrade() else { return };
+        if let ("more", Some((_, uri))) = (r, more) {
+            super::eac::open_uri(&st, uri);
+        }
         if r != "folder" {
             return;
         }
-        let Some(st) = w.upgrade() else { return };
         let l = gtk::FileLauncher::new(Some(&f));
         let st2 = st.clone();
         l.open_containing_folder(Some(&st.win), None::<&gio::Cancellable>, move |res| {

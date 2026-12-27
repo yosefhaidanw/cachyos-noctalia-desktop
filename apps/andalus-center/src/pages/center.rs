@@ -314,6 +314,9 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
     page.upcast()
 }
 
+/// What a button beside the profiles does.
+type Way = fn(&Rc<Studio>, &Rc<engine::Ctx>);
+
 /// Save this PC as a profile.
 fn export(st: &Rc<Studio>, ctx: &Rc<engine::Ctx>) {
     // the current default apps are read from this PC (a few small processes): off the UI thread
@@ -326,8 +329,8 @@ fn export(st: &Rc<Studio>, ctx: &Rc<engine::Ctx>) {
     });
 }
 
-/// Open a profile's file and review it here.
-fn import(st: &Rc<Studio>) {
+/// Open the file of a profile or a pack and review it here.
+fn import(st: &Rc<Studio>, ctx: &Rc<engine::Ctx>) {
     let start = glib::user_special_dir(glib::UserDirectory::Documents).filter(|d| d.is_dir()).unwrap_or_else(glib::home_dir);
     let d = gtk::FileDialog::builder().title(tr("prof.import_title")).initial_folder(&gio::File::for_path(start)).modal(true).build();
     let f = gtk::FileFilter::new();
@@ -336,10 +339,17 @@ fn import(st: &Rc<Studio>) {
     let fl = gio::ListStore::new::<gtk::FileFilter>();
     fl.append(&f);
     d.set_filters(Some(&fl));
-    let st2 = st.clone();
+    let (st2, ctx) = (st.clone(), ctx.clone());
     st.spawn(async move {
         let Ok(file) = d.open_future(Some(&st2.win)).await else { return };
         let Some(path) = file.path() else { return };
+        let p2 = path.clone();
+        // (what is no pack may be a profile; that one says itself what is wrong with it)
+        let text = engine::bg(move || andalus_core::pack::read_file(&p2)).await.unwrap_or_default();
+        if andalus_core::pack::is_packs(&text) {
+            super::packs::arrived(&st2, &ctx, &text);
+            return;
+        }
         let spec = path.to_string_lossy().to_string();
         match engine::bg(move || Profile::find(&spec)).await {
             Ok(p) => {
@@ -351,9 +361,38 @@ fn import(st: &Rc<Studio>) {
     });
 }
 
+/// A whole set as a card: its name, what it is, and what it holds, counted.
+pub(super) fn set_card(ctx: &engine::Ctx, name: &str, p: &Profile, parts: &[String], sign: &str) -> gtk::Button {
+    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let n = cut(name, "need-title");
+    n.set_hexpand(true);
+    top.append(&n);
+    top.append(&crate::visual::profile_picture(&ctx.cat, &ctx.tweaks, p, sign));
+    v.append(&top);
+    if !p.description.is_empty() {
+        let d = label(&p.description, &["need-sub"]);
+        d.set_lines(3);
+        d.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        d.set_tooltip_text(Some(&p.description));
+        v.append(&d);
+    }
+    let k = label(&parts.join(" · "), &["set-n"]);
+    k.set_vexpand(true);
+    k.set_valign(gtk::Align::End);
+    v.append(&k);
+    let b = gtk::Button::builder().child(&v).build();
+    b.add_css_class("ledge");
+    b.add_css_class("set");
+    b.set_tooltip_text(Some(tr("prof.show_plan")));
+    b.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {}", parts.join(", ")))]);
+    b
+}
+
 pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    st.fill_when_ready(&holder, |st, ctx, holder| {
+    let pack = st.take_at().as_deref() == Some("pack");
+    st.fill_when_ready(&holder, move |st, ctx, holder| {
         let page = Areas::new(GAP, plan);
         page.set_vexpand(true);
         let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -390,29 +429,7 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
             if p.look.is_some() {
                 parts.push(tr("p6.with_look").to_string());
             }
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            let n = cut(&name, "need-title");
-            n.set_hexpand(true);
-            top.append(&n);
-            top.append(&crate::visual::profile_picture(&ctx.cat, &ctx.tweaks, &p, if last { "studio-starred-symbolic" } else { "studio-profile-symbolic" }));
-            v.append(&top);
-            if !p.description.is_empty() {
-                let d = label(&p.description, &["need-sub"]);
-                d.set_lines(3);
-                d.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                d.set_tooltip_text(Some(&p.description));
-                v.append(&d);
-            }
-            let k = label(&parts.join(" · "), &["set-n"]);
-            k.set_vexpand(true);
-            k.set_valign(gtk::Align::End);
-            v.append(&k);
-            let b = gtk::Button::builder().child(&v).build();
-            b.add_css_class("ledge");
-            b.add_css_class("set");
-            b.set_tooltip_text(Some(tr("prof.show_plan")));
-            b.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {}", parts.join(", ")))]);
+            let b = set_card(ctx, &name, &p, &parts, if last { "studio-starred-symbolic" } else { "studio-profile-symbolic" });
             let w = Rc::downgrade(st);
             b.connect_clicked(move |_| {
                 if let Some(st) = w.upgrade() {
@@ -422,31 +439,36 @@ pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
             shelf.put(&b);
         }
         c.append(&shelf);
+        super::packs::shelf(st, ctx, &c);
         page.put("c", &c);
 
-        // this PC as a file, and the way back
+        // this PC as a file, the way back, and a pack for others
         let r = room();
         r.set_valign(gtk::Align::Start);
-        for (title, text, action, main) in [("prof.this", "profx.export_d", "prof.export", true), ("prof.other", "prof.other_d", "prof.open_file", false)] {
-            r.append(&heading(tr(title)));
-            r.append(&label(tr(text), &["basket-sub"]));
-            let b = gtk::Button::with_label(tr(action));
-            b.add_css_class(if main { "basket-go" } else { "ledge" });
-            let (w, c) = (Rc::downgrade(st), ctx.clone());
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    if main { export(&st, &c) } else { import(&st) }
-                }
-            });
-            r.append(&b);
-            if main {
+        let ways: [(&str, &str, &str, Way); 3] = [("prof.this", "profx.export_d", "prof.export", export), ("prof.other", "prof.other_d", "prof.open_file", import), ("pk.make", "pk.make_d", "pk.make_btn", super::packs::make)];
+        for (i, (title, text, action, f)) in ways.into_iter().enumerate() {
+            if i > 0 {
                 let gap = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 gap.add_css_class("room-gap");
                 r.append(&gap);
             }
+            r.append(&heading(tr(title)));
+            r.append(&label(tr(text), &["basket-sub"]));
+            let b = gtk::Button::with_label(tr(action));
+            b.add_css_class(if i == 0 { "basket-go" } else { "ledge" });
+            let (w, c) = (Rc::downgrade(st), ctx.clone());
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    f(&st, &c);
+                }
+            });
+            r.append(&b);
         }
         page.put("r", &r);
         holder.append(&super::scrolls(&page));
+        if pack {
+            super::packs::make(st, ctx);
+        }
     });
     holder.upcast()
 }

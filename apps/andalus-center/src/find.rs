@@ -254,7 +254,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("eac", "easy anti-cheat eac مكافحة الغش"),
         ("windows", "switch programs instead replace bitlocker files بدائل برامج بديل قرص ملفات وندوز"),
         ("phone", "phone mobile smartphone android iphone ios connect link pair airdrop nearby quick share localsend kde connect clipboard notifications هاتف جوال موبايل اندرويد ايفون ربط اقتران مشاركة إشعارات حافظة"),
-        ("profiles", "export import ملف شخصي تصدير استيراد"),
+        ("profiles", "export import pack packs community share friends ملف شخصي تصدير استيراد حزمة حزم المجتمع مشاركة أصدقاء"),
         ("history", "undo changes تراجع التغييرات"),
         ("settings", "preferences إعدادات"),
     ] {
@@ -271,6 +271,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     }
     v.extend(crate::pages::keyboard::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("tgrp.input").into(), words: (*words).into(), page: "devices".into(), at: Some(format!("keyboard-{at}")), sign: Sign::Icon("studio-input-keyboard-symbolic".into()) }));
     v.push(Hit { title: tr("su.add_at").into(), names: pair("su.add_at"), kind: String::new(), words: "autostart startup add program launch automatically login إضافة برنامج يفتح تلقائيا بدء التشغيل".into(), page: "startup".into(), at: Some("add".into()), sign: Sign::Glyph("plus") });
+    v.push(Hit { title: tr("pk.dialog").into(), names: pair("pk.dialog"), kind: String::new(), words: "pack share give friends community apps look حزمة مشاركة إعطاء أصدقاء المجتمع تطبيقات مظهر".into(), page: "profiles".into(), at: Some("pack".into()), sign: Sign::Glyph("plus") });
     v.extend(crate::pages::phone::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("ph.kind").into(), words: (*words).into(), page: "phone".into(), at: Some((*at).into()), sign: Sign::Glyph("phone") }));
     v.push(Hit { title: tr("gl.title").into(), names: pair("gl.title"), kind: String::new(), words: "game run work proton protondb anti-cheat library steam تعمل لعبة مكتبة مكافحة الغش".into(), page: "games".into(), at: Some("library".into()), sign: Sign::Glyph("game") });
     // the tabs of Devices, and what people look for on the Screens one

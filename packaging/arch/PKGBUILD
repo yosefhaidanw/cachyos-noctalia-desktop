@@ -6,7 +6,7 @@
 # One of them only:             makepkg -s, then: sudo pacman -U andalus-center-*.pkg.tar.zst
 pkgbase=andalus
 pkgname=(andalus-center andalus-studio)
-pkgver=0.15.0
+pkgver=0.16.0
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
@@ -97,7 +97,7 @@ package_andalus-center() {
   # data the helper trusts: root-owned, read-only
   local d="$pkgdir/usr/share/andalus"
   install -d "$d"
-  cp -r --no-preserve=ownership data/catalog data/tweaks data/profiles data/i18n data/bars data/wallpapers data/tasks data/appearance data/troubleshoot data/hardware data/guides "$d/"
+  cp -r --no-preserve=ownership data/catalog data/tweaks data/profiles data/i18n data/bars data/wallpapers data/tasks data/appearance data/troubleshoot data/hardware data/guides data/packs "$d/"
   install -m644 data/renamed.toml data/ids.txt "$d/"
   rm -f "$d/catalog/validate.py"
   # files that tweaks install (sources are relative to /usr/share/andalus)

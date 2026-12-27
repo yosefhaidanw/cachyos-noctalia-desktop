@@ -1341,14 +1341,15 @@ impl Studio {
 
     pub fn toast(&self, text: &str) {
         if let Some(sh) = self.shell.borrow().as_ref() {
-            sh.toast.add_toast(adw::Toast::new(text));
+            // (a name with "&" or "<" is text, not markup)
+            sh.toast.add_toast(adw::Toast::builder().title(text).use_markup(false).build());
         }
     }
 
     /// [`Studio::toast`] with a button that does something about it.
     pub fn toast_with(self: &Rc<Self>, text: &str, button: &str, f: impl Fn(&Rc<Studio>) + 'static) {
         if let Some(sh) = self.shell.borrow().as_ref() {
-            let t = adw::Toast::builder().title(text).button_label(button).timeout(8).build();
+            let t = adw::Toast::builder().title(text).use_markup(false).button_label(button).timeout(8).build();
             let w = Rc::downgrade(self);
             t.connect_button_clicked(move |_| {
                 if let Some(st) = w.upgrade() {

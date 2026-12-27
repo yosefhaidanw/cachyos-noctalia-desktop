@@ -15,6 +15,9 @@
 //!   andalus data check                     the data files are in order (for who changes them)
 //!   andalus data ids                       every id that may be in a person's files (data/ids.txt)
 //!   andalus profile export                 this machine as a profile (catalog apps + applied tweaks)
+//!   andalus pack [list]                    the community's packs: apps and looks, only named (docs/17)
+//!   andalus pack check <file>              whether a pack is in order, and what is not
+//!   andalus pack plan <id|file>            what it would change (dry run)
 //!   andalus look                           desktop look groups, their options and what is set now
 //!   andalus look show <group|preset>       one group's options, or what a preset picks
 //!   andalus look plan <preset|option>      what choosing it would change (dry run)
@@ -342,6 +345,36 @@ fn data_cmd(args: &[String]) -> Result<(), String> {
     }
 }
 
+fn pack_cmd(args: &[String]) -> Result<(), String> {
+    use andalus_core::pack::{self, Known};
+    let (cat, ts, look) = (Catalog::load()?, tweaks::load()?, andalus_core::look::load()?);
+    let k = Known { cat: &cat, tweaks: &ts, look: &look };
+    match args {
+        [] => pack_cmd(&["list".to_string()]),
+        [l] if l == "list" => {
+            for p in pack::community(&k) {
+                println!("  {:18} {}{}\n  {:18} {}", p.id, p.about, if p.by.is_empty() { String::new() } else { format!("  (by {})", p.by) }, "", p.look.iter().chain(&p.apps).cloned().collect::<Vec<_>>().join(", "));
+            }
+            Ok(())
+        }
+        [c, file] if c == "check" => {
+            let v = pack::problems(&pack::read_file(std::path::Path::new(file))?, file, &k, false);
+            v.iter().for_each(|p| println!("  ! {p}"));
+            if v.is_empty() {
+                println!("{file}: OK");
+                return Ok(());
+            }
+            Err(plural(v.len(), "problem", "problems"))
+        }
+        [c, what, flags @ ..] if c == "plan" => {
+            let v = if std::path::Path::new(what).is_file() { pack::parse(&pack::read_file(std::path::Path::new(what))?, what, &k)? } else { pack::community(&k).into_iter().filter(|p| p.id == *what).collect() };
+            let p = v.first().ok_or_else(|| format!("no pack '{what}' (andalus pack list)"))?;
+            plan_profile(p.profile(), flags)
+        }
+        _ => Err("usage: andalus pack list | check <file> | plan <id|file>".into()),
+    }
+}
+
 fn history() -> Result<(), String> {
     let j = apply::read_journal();
     let runs = apply::runs();
@@ -652,6 +685,7 @@ fn main() -> ExitCode {
         Some("data") => data_cmd(rest),
         Some("undo") => undo_cmd(rest),
         Some("look") => look_cmd(rest),
+        Some("pack") => pack_cmd(rest),
         Some("shortcuts") => shortcuts::cmd(rest),
         Some("sensors") => sensors(),
         Some("hardware") if rest == ["report"] => {

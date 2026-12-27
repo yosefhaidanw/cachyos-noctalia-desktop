@@ -32,6 +32,7 @@ package is built without it.
 | a tweak | `[[tweak]]` in `tweaks/*.toml` | id, name, description, category, risk, `[[tweak.action]]`; Arabic `[tweak.<id>]` in `i18n/ar/tweaks.toml` |
 | a look option | `[[tweak]]` with `choice = "<group>"` in `appearance/<section>.toml` | the same, plus `preview`; a font, icon theme or pointer also needs its picture in `appearance/previews/` and a line in the `CREDITS.md` there; Arabic in `i18n/ar/appearance.toml` |
 | a desktop task | `tasks/<id>.sh` and `[[task]]` in `tasks/tasks.toml` | `--check`, and `--undo` or `no_undo = "why, and what to do instead"` |
+| a pack (apps and a look, from anyone) | `[[pack]]` in `packs/community.toml` | [docs/17](17-packs.md); its Arabic is in the same file |
 | a person's PC, a style, a tool | `catalog/handhelds.toml`, `bars/`, `troubleshoot/` | see the head of each file |
 
 Actions a tweak may use: `Action` in `crates/andalus-core/src/tweaks.rs`. Adding a kind there does

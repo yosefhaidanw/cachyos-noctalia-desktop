@@ -1,0 +1,11 @@
+.pk-head { margin: 1.4rem 0 .2rem 0; }
+.pk-safe { color: var(--ink-2); font-size: .88rem; margin: 0 0 .7rem 0; }
+.pk-box { padding: .4rem 1rem 1rem 1rem; }
+.pk-box .boxed-list { margin: 0 0 .7rem 0; }
+.pk-box .find-entry { margin: .7rem 0 .3rem 0; }
+.pk-box checkbutton.pk-look { margin: .2rem .4rem; }
+.pk-apps > row { min-height: 2.7rem; }
+.pk-apps .pk-pic { margin: 0 .7rem; }
+.pk-foot { margin: .8rem 0 0 0; }
+.pk-foot button.basket-go { margin: 0; padding: 0 1.4rem; }
+.pk-foot button.basket-go:disabled { opacity: .5; }
