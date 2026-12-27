@@ -47,6 +47,10 @@
 //! (ANDALUS_CENTER_WIN_OPEN=<folder>: an opened disk; ANDALUS_CENTER_WIN_PRESS=1 presses its button);
 //! ANDALUS_CENTER_AC_TABLE=<file> for the download of the anti-cheat table (ANDALUS_CENTER_AC_PRESS=1
 //! presses that button); ANDALUS_CENTER_TYPED=<text> is typed into the page's search field.
+//! ANDALUS_PHONE_ROOT=<folder> stands in for this PC's network and firewall on the page "phone"
+//! (crates/andalus-core/src/phone.rs says what lies in it); ANDALUS_CENTER_OPEN=<send|together|lost>
+//! opens that part, ANDALUS_CENTER_PHONE_PRESS=<n> presses the button of its line n (from 0). KDE
+//! Connect is asked on the session's bus: a private one in a test.
 //! ANDALUS_UPDATES_ROOT=<folder> stands in for this PC on the pages "updates" and "safety"
 //! (crates/andalus-core/src/updates.rs, safetynet.rs say what lies in it);
 //! ANDALUS_CENTER_UPD_PRESS=1 presses Check when "updates" opens (=files: the settings files).
@@ -70,6 +74,7 @@ mod engine;
 mod find;
 mod glyph;
 mod i18n;
+mod kdeconnect;
 mod kdepages;
 mod leaf;
 mod lookdata;
@@ -113,7 +118,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {
@@ -203,6 +208,7 @@ fn main() -> glib::ExitCode {
         pages::devices::load_css();
         pages::startup::load_css();
         pages::space::load_css();
+        pages::phone::load_css();
     });
     app.connect_shutdown(|_| pages::updates::close());
     app.connect_activate(move |app| match args.render.clone() {

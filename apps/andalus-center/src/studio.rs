@@ -967,7 +967,7 @@ impl Studio {
                 let from = self.center_return.borrow();
                 r.select(if is_center(page) { page } else { &from });
             }
-            sh.up.set_visible(!wizard && matches!(page, "status" | "updates" | "safety" | "sensors" | "startup" | "space" | "eac" | "windows" | "review" | "report"));
+            sh.up.set_visible(!wizard && matches!(page, "status" | "updates" | "safety" | "sensors" | "startup" | "space" | "eac" | "windows" | "phone" | "review" | "report"));
             // the light falls on the page's court, where it has one, else down the whole page
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
@@ -1554,6 +1554,7 @@ pub fn page_key(p: &str) -> &'static str {
         "profiles" => "page.profiles",
         "eac" => "page.eac",
         "windows" => "page.windows",
+        "phone" => "page.phone",
         "troubleshoot" => "page.troubleshoot",
         "report" => "page.report",
         crate::kdepages::PLACE => "page.kde",

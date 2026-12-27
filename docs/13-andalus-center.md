@@ -183,6 +183,7 @@ After the first run, the same window is a **control center**:
 | Safety net (same places) | whether snapshots of the system (snapper, Timeshift), a copy of your own files (Kup, Pika Backup, Vorta, Déjà Dup) and of game saves (Ludusavi) are there, and when each last noted a success; what cannot be read is called "not known". For what is missing: the app, and what to press in it. Andalus makes no backup itself |
 | Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
 | I come from Windows (from Home, Apps, the end of the setup and the search) | what does the job of the programs you used there, said honestly when it is not the same; where the places of Windows are here; your files on a Windows disk, which is only ever opened for reading and only when you press the button; the way to the browser's own import (passwords are never read). Its texts are in `data/guides`. |
+| Phone and sharing (from Apps, "I come from Windows" and the search) | LocalSend for files now and then, or KDE Connect for phone and PC working together, step by step with what is really so on this PC, and what to look at when the phone is not found. See the last section. |
 | Performance | every part with its value; each part's page shows the last two minutes, what you can do and where to look when something is wrong. "All sensors" lists every temperature and fan. "Starts with the PC" shows what opens at login, what it is and the memory it uses now, with a switch for each: a system entry is switched off by a copy with `Hidden=true` in `~/.config/autostart`, your own entry changes in that one line, a service of yours loses its link in `~/.config/systemd/user/*.wants`. Undo puts back the same bytes. "Add a program" copies a program's menu entry into `~/.config/autostart` (never over a file that is there), with its own argument for starting without a window where `data/guides/startup.toml` names one; what was added there can be taken out again as long as nobody changed it. Nothing that runs is stopped, and the desktop's own parts have no switch. The disk's page leads to "Where did my space go?": after a press it counts the home folder and the big places of the system by kind and by folder, at the lowest priority, on the same disk only, without following links; hard links count once, folders you may not open are named, and it never deletes: a row opens the folder or the fix that exists |
 | Troubleshoot | checks and repairs by area |
 | Tweaks | apply single settings |
@@ -359,3 +360,26 @@ Four things kept coming back after every apply (fixed in 0.14.0). The rules that
   not count as missing while the browser is open.
 - A step that would do nothing is not in the plan (`remove-orphans`), and a package that a setting
   or a look installs is never an orphan.
+
+## Phone and sharing
+
+`pages/phone.rs`, opened from Apps, from "Phone Link" in "I come from Windows" and from the search.
+One question (files now and then: LocalSend; phone and PC working together: KDE Connect), then that
+program's steps, and "It does not find my phone": the network, guest Wi-Fi, the program, the firewall,
+a VPN, the address.
+
+- A step is ticked only when it is seen. LocalSend tells no other program which phones it finds, so its
+  last two steps stay the person's.
+- `andalus_core::phone` reads this PC without a password: ufw's own files (the first rule that fits
+  decides, for TCP and UDP, for all of the home network), the routes, VPN devices, whether LocalSend
+  runs and listens. firewalld, nftables and iptables cannot be read that way: the page says so and
+  leaves them in charge. No firewall at all is fine and is not counted as a problem.
+- The firewall is opened by the tweak `firewall-lan-sharing`, through the review: only for the network
+  this PC is on now. On another network the page says for which one the rule was. Two networks with
+  the same address range (192.168.1.0/24 is common) cannot be told apart by it.
+- `kdeconnect.rs` asks KDE Connect on the session's bus and never starts it; it follows its signals, so
+  nothing asks again and again. Pairing happens in KDE Connect's own window. Names of devices pass
+  `clean_name` and are never logged.
+- What the page says of Android and iPhone is from the projects' own pages (named in
+  `strings_more/phone.rs`). What could not be confirmed there is not on the page.
+- Pictures and tests: `ANDALUS_PHONE_ROOT`, `ANDALUS_CENTER_OPEN`, `ANDALUS_CENTER_PHONE_PRESS` (`main.rs`).

@@ -483,23 +483,30 @@ impl Ui {
         let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
         v.append(&label(tr("sh.sets_d"), &["basket-sub"]));
         self.sets(|w| v.append(w));
-        v.append(&self.windows_link());
+        v.append(&self.links());
         // (the room is never higher than the window)
         b.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&v).build());
     }
 
-    /// The way to "I come from Windows" (not in the setup, which has it at its end).
-    fn windows_link(&self) -> gtk::Button {
-        let b = gtk::Button::with_label(tr("wn.card"));
+    /// The ways to "I come from Windows" and "Phone and sharing" (not in the setup).
+    fn links(&self) -> gtk::Box {
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        v.append(&self.link(tr("wn.card"), tr("wn.card_d"), "windows"));
+        v.append(&self.link(tr("ph.link"), tr("ph.link_d"), "phone"));
+        v
+    }
+
+    fn link(&self, text: &str, tip: &str, page: &'static str) -> gtk::Button {
+        let b = gtk::Button::with_label(text);
         b.add_css_class("flat");
         b.add_css_class("more-link");
         b.set_halign(gtk::Align::Start);
-        b.set_tooltip_text(Some(tr("wn.card_d")));
+        b.set_tooltip_text(Some(tip));
         let w = self.st.clone();
         b.set_visible(w.upgrade().is_some_and(|st| !setup(&st)));
         b.connect_clicked(move |_| {
             if let Some(st) = w.upgrade() {
-                st.go("windows");
+                st.go(page);
             }
         });
         b
@@ -824,7 +831,7 @@ fn fill(ui: &Rc<Ui>, st: &Rc<Studio>) {
             ui.shelf.put_line(&heading(tr("sh.sets")));
             ui.sets(|w| ui.shelf.put(w));
             if !setup(st) {
-                ui.shelf.put_line(&ui.windows_link());
+                ui.shelf.put_line(&ui.links());
             }
             ui.shelf.put_line(&heading(tr("sh.all")));
         }

@@ -567,6 +567,11 @@ pub fn lan_cidr() -> Option<String> {
 /// The network on the device of the default route: never a container's, a virtual machine's or a
 /// VPN's (Docker's 172.17.0.0/16 may be listed first).
 fn lan_of(routes: &str) -> Option<String> {
+    lan_line(routes).map(|(l, _)| l.split_whitespace().next().unwrap_or("").to_string())
+}
+
+/// That network's line of `ip -4 -o route show`, and its device.
+pub(crate) fn lan_line(routes: &str) -> Option<(&str, String)> {
     let dev = |l: &str| l.split_whitespace().skip_while(|w| *w != "dev").nth(1).map(str::to_string);
     let virt = |d: &str| ["docker", "br-", "virbr", "veth", "tun", "tap", "wg", "tailscale", "podman", "ppp"].iter().any(|p| d.starts_with(p));
     let metric = |l: &str| l.split_whitespace().skip_while(|w| *w != "metric").nth(1).and_then(|m| m.parse::<u32>().ok()).unwrap_or(0);
@@ -574,9 +579,8 @@ fn lan_of(routes: &str) -> Option<String> {
     routes
         .lines()
         .filter(|l| l.contains("scope link") && !l.contains("linkdown") && dev(l).as_deref() == Some(main.as_str()))
-        .filter_map(|l| l.split_whitespace().next())
-        .find(|c| private_cidr(c))
-        .map(str::to_string)
+        .find(|l| l.split_whitespace().next().is_some_and(private_cidr))
+        .map(|l| (l, main.clone()))
 }
 
 #[cfg(test)]
