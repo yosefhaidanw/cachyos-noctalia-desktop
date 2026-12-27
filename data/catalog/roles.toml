@@ -175,13 +175,6 @@ packages = ["kmail"]
 icon = "kmail"
 
 [[preinstalled]]
-id = "gnome-text-editor"
-name = "Text Editor (GNOME)"
-role = "text-editor"
-packages = ["gnome-text-editor"]
-icon = "org.gnome.TextEditor"
-
-[[preinstalled]]
 id = "totem"
 name = "Videos (GNOME)"
 role = "video-player"

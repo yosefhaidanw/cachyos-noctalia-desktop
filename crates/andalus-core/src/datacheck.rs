@@ -196,6 +196,10 @@ pub fn run() -> Report {
         Err(e) => r.problems.push(e),
     }
     r.problems.extend(guide(&d));
+    match crate::tour::Questions::load() {
+        Ok(q) => r.problems.extend(q.check(&d.cat, |s| d.tweaks.iter().any(|t| t.id == s))),
+        Err(e) => r.problems.push(e),
+    }
     match crate::pack::read_file(&dir.join("packs/community.toml")) {
         Ok(t) => r.problems.extend(crate::pack::problems(&t, "packs/community.toml", &crate::pack::Known { cat: &d.cat, tweaks: &d.tweaks, look: &d.look }, true)),
         Err(e) => r.problems.push(e),

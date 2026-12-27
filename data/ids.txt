@@ -177,6 +177,7 @@ app gnome-calendar
 app gnome-clocks
 app gnome-disks
 app gnome-firmware
+app gnome-text-editor
 app gnucash
 app godot
 app google-chrome
@@ -299,6 +300,7 @@ app modrinth
 app mongodb-compass
 app moonlight
 app motrix
+app mousepad
 app mozilla-vpn
 app mpv
 app mullvad-browser
