@@ -212,6 +212,38 @@ impl Studio {
         self.toast_with(crate::i18n::tr("tour.kept"), crate::i18n::tr("tour.go_on"), |st| st.open_tour());
     }
 
+    /// The app chosen for a job: an answer of the setup, or what waits in the control center.
+    pub fn job(&self, role: &str) -> Option<String> {
+        if self.mode.get() == Mode::Wizard { self.tour().jobs.get(role).cloned() } else { self.waiting.borrow().defaults.get(role).cloned() }
+    }
+
+    /// Choose an app for a job; None: it stays as it is (`now` does it).
+    pub fn pick_job(self: &Rc<Self>, role: &str, app: Option<&str>, now: &str) {
+        if self.mode.get() == Mode::Wizard {
+            return self.answer(|t| t.pick(role, app));
+        }
+        self.waiting.borrow_mut().pick(role, app, now);
+        self.show_waiting();
+    }
+
+    /// Is the app that does it now to go, once another one does it?
+    pub fn job_away(&self, role: &str, now: &str) -> bool {
+        if self.mode.get() == Mode::Wizard { self.tour().away.contains_key(role) } else { self.waiting.borrow().replace.contains(now) }
+    }
+
+    pub fn set_job_away(self: &Rc<Self>, role: &str, now: &str, away: bool) {
+        if self.mode.get() == Mode::Wizard {
+            return self.answer(|t| {
+                if away { t.away.insert(role.into(), now.into()) } else { t.away.remove(role) };
+            });
+        }
+        {
+            let mut w = self.waiting.borrow_mut();
+            if away { w.replace.insert(now.into()) } else { w.replace.remove(now) };
+        }
+        self.show_waiting();
+    }
+
     /// It does not open by itself again; `clear`: it was carried out, and starts afresh next time.
     pub fn setup_over(&self, clear: bool) {
         let mut s = self.settings.borrow_mut();
@@ -271,6 +303,39 @@ mod tests {
         let p = plan(&t, &c);
         assert!(p.apps.is_empty() && p.remove.is_empty());
         assert!(p.defaults.iter().all(|d| d.role == "document-viewer"));
+    }
+
+    /// The control center's part "Default apps" keeps the same answers in what waits.
+    #[test]
+    fn a_job_in_the_control_center() {
+        let c = ctx();
+        let plan = |w: &Waiting| andalus_core::plan::build(&w.profile(&c).0, &c.cat, &c.tweaks, &c.sys).unwrap();
+        let mut w = Waiting::default();
+        w.pick("file-manager", Some("thunar"), "dolphin");
+        w.pick("file-manager", Some("nautilus"), "dolphin");
+        assert_eq!((w.apps.len(), w.len()), (1, 1), "the one chosen before is out again");
+        let p = plan(&w);
+        assert_eq!(p.defaults.iter().map(|d| (d.role.as_str(), d.app.as_str())).collect::<Vec<_>>(), [("file-manager", "nautilus")]);
+        assert!(p.remove.is_empty());
+        w.replace.insert("dolphin".into());
+        assert_eq!(plan(&w).remove.iter().map(|r| r.package.as_str()).collect::<Vec<_>>(), ["dolphin"]);
+        w.pick("file-manager", None, "dolphin");
+        assert_eq!(w.len() + w.defaults.len(), 0);
+        // one that is here already: nothing is installed, and it takes the job
+        let c = crate::engine::bare(&["dolphin", "gwenview", "loupe"]);
+        // (the plan asks this PC what is the default: one of the two is not)
+        let n: usize = [("loupe", "gwenview"), ("gwenview", "loupe")]
+            .into_iter()
+            .map(|(a, now)| {
+                let mut w = Waiting::default();
+                w.pick("image-viewer", Some(a), now);
+                let p = andalus_core::plan::build(&w.profile(&c).0, &c.cat, &c.tweaks, &c.sys).unwrap();
+                assert!(p.apps.is_empty() && p.remove.is_empty());
+                assert!(p.defaults.iter().all(|d| d.role == "image-viewer" && d.app == a));
+                p.defaults.len()
+            })
+            .sum();
+        assert!(n > 0);
     }
 
     #[test]

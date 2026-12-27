@@ -44,6 +44,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let Some((_, p)) = order::find(order::THING, Some(&at), None) else { return gtk::Box::new(gtk::Orientation::Vertical, 0).upcast() };
     let top = gtk::Box::new(gtk::Orientation::Vertical, 0);
     top.append(&doors(st, p));
+    if p.id == "defaults" {
+        return super::tour::jobs::part(st, super::title(tr(p.name), p.said()), &top);
+    }
     if !p.tweaks.is_empty() {
         Guests::shelf(st, &top, p.tweaks);
     }

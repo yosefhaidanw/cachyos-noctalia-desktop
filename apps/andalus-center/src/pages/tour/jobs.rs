@@ -1,5 +1,7 @@
 //! "What should open your things?": the everyday jobs with the app that does each, and beside them
-//! the choices for the job that is open. Opening a job chooses nothing.
+//! the choices for the job that is open. Opening a job chooses nothing. The same page is the part
+//! "Default apps" of the control center; where an answer is kept is tour.rs' business (`job`,
+//! `pick_job`, `job_away`).
 use super::{brand, column, halves};
 use crate::engine::{self, Ctx};
 use crate::i18n::{lang, tr, trf};
@@ -42,13 +44,24 @@ fn read(ctx: &Ctx, q: &Questions) -> impl Fn() -> Vec<Option<Now>> + Send + 'sta
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    page(st, crate::pages::title(tr("tj.ask"), tr("tj.ask_d")), None)
+}
+
+/// The control center's part, with `under` below the jobs.
+pub fn part(st: &Rc<Studio>, title: gtk::Box, under: &gtk::Box) -> gtk::Widget {
+    st.set_sill(true);
+    page(st, title, Some(under.clone()))
+}
+
+fn page(st: &Rc<Studio>, title: gtk::Box, under: Option<gtk::Box>) -> gtk::Widget {
     let holder = column();
     holder.set_vexpand(true);
-    let title = crate::pages::title(tr("tj.ask"), tr("tj.ask_d"));
     st.fill_when_ready(&holder, move |st, ctx, holder| {
         let q = st.questions();
-        if let Some(now) = st.known.now.borrow().clone() {
-            show(st, ctx, holder, &title, now);
+        // (going back and forth in the setup does not ask again; the control center may be open for days)
+        let known = st.known.now.borrow().clone().filter(|_| under.is_none());
+        if let Some(now) = known {
+            show(st, ctx, holder, &title, now, None);
             return;
         }
         let spin = widgets::spinner_box(tr("common.looking"));
@@ -59,13 +72,16 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             let now = Rc::new(engine::bg(read).await);
             st2.known.now.replace(Some(now.clone()));
             holder2.remove(&spin);
-            show(&st2, &ctx2, &holder2, &title, now);
+            // (another page may be open by now, with a bar of its own)
+            if holder2.root().is_some() {
+                show(&st2, &ctx2, &holder2, &title, now, under.as_ref());
+            }
         });
     });
     holder.upcast()
 }
 
-fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now: Rc<Vec<Option<Now>>>) {
+fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now: Rc<Vec<Option<Now>>>, under: Option<&gtk::Box>) {
     let q = st.questions();
     let (left, r) = (column(), room());
     let list = gtk::ListBox::new();
@@ -73,6 +89,10 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now
     list.set_selection_mode(gtk::SelectionMode::Browse);
     list.update_property(&[gtk::accessible::Property::Label(tr("tj.ask"))]);
     left.append(&list);
+    if let Some(b) = under {
+        b.add_css_class("under-jobs");
+        left.append(b);
+    }
     let ui = Rc::new(Ui { ctx: ctx.clone(), q: q.clone(), now, rows: RefCell::default(), room: r.clone(), open: Cell::new(usize::MAX) });
     for j in &q.jobs {
         let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -100,6 +120,17 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now
     });
     // (ANDALUS_CENTER_OPEN=<role>: that job is open, in screenshots)
     let at = st.take_at().and_then(|a| q.jobs.iter().position(|j| j.role == a)).unwrap_or(0);
+    if under.is_some() {
+        let (u, w) = (Rc::downgrade(&ui), Rc::downgrade(st));
+        st.waits(move || {
+            let (Some(ui), Some(st)) = (u.upgrade(), w.upgrade()) else { return };
+            (0..ui.q.jobs.len()).for_each(|i| say(&ui, &st, i));
+            let i = ui.open.replace(usize::MAX);
+            open(&ui, &st, i);
+            st.show_waiting();
+        });
+        st.show_waiting();
+    }
     let first = ui.rows.borrow().get(at).map(|r| r.row.clone());
     list.select_row(first.as_ref());
     st.keep(ui);
@@ -116,8 +147,8 @@ fn app_name(ctx: &Ctx, id: &str, name: &str) -> String {
 /// A row: its job and who does it, the chosen one plainly marked.
 fn say(ui: &Ui, st: &Studio, i: usize) {
     let (j, rows) = (&ui.q.jobs[i], ui.rows.borrow());
-    let (Some(r), t) = (rows.get(i), st.tour()) else { return };
-    let new = t.jobs.get(&j.role).map(|a| app_name(&ui.ctx, a, a));
+    let Some(r) = rows.get(i) else { return };
+    let new = st.job(&j.role).map(|a| app_name(&ui.ctx, &a, &a));
     let now = || ui.now.get(i).and_then(Option::as_ref).map_or_else(|| tr("tj.nothing").to_string(), |n| app_name(&ui.ctx, &n.id, &n.name));
     let (key, text) = if let Some(n) = &new { ("tj.row_new", n.clone()) } else { ("tj.row", now()) };
     r.says.set_label(&text);
@@ -174,7 +205,7 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     answers.add_css_class("tour-answers");
     answers.set_accessible_role(gtk::AccessibleRole::Group);
     answers.update_property(&[gtk::accessible::Property::Label(j.name.get(lang()))]);
-    let picked = st.tour().jobs.get(&j.role).cloned();
+    let picked = st.job(&j.role);
     let pic = |a: Option<&App>| -> gtk::Widget {
         match a {
             Some(a) => widgets::app_pic(a, &j.icon),
@@ -211,6 +242,7 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     away.set_child(Some(&away_box));
     away.add_css_class("away");
     let role = j.role.clone();
+    let now_id = now.as_ref().map(|n| n.id.clone()).unwrap_or_default();
     let name = now.as_ref().map(|n| app_name(ctx, &n.id, &n.name)).unwrap_or_default();
     // what the tick would do for the chosen app; it keeps its place while there is nothing to tick
     let set_away = {
@@ -221,18 +253,23 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
             let needed = o.as_ref().is_some_and(|o| !o.needed_by.is_empty());
             l.set_label(&trf(if needed { "tj.needed" } else { "tj.away" }, &[&name]));
             away.set_sensitive(can);
-            away.set_active(can && st.tour().away.contains_key(&j.role));
+            away.set_active(can && now.as_ref().is_some_and(|n| st.job_away(&j.role, &n.id)));
         })
     };
-    for c in j.app.iter().filter(|c| now.as_ref().is_none_or(|n| n.id != c.id)) {
-        let Some(a) = ctx.cat.app(&c.id) else { continue };
-        let word = if ctx.installed.contains_key(&c.id) { tr("tj.here") } else { tr("tj.new") };
-        let b = choice(Some(&keep), &pic(Some(a)), &app_name(ctx, &c.id, &c.id), c.say.get(lang()), word);
-        b.set_active(picked.as_ref() == Some(&c.id));
-        let (u, w, id, role, set_away) = (Rc::downgrade(ui), Rc::downgrade(st), c.id.clone(), role.clone(), set_away.clone());
+    let mut all: Vec<(String, String)> = j.app.iter().filter(|c| now.as_ref().is_none_or(|n| n.id != c.id)).map(|c| (c.id.clone(), c.say.get(lang()).to_string())).collect();
+    // (another one was chosen for it elsewhere, on the Apps page)
+    if let Some(a) = picked.as_ref().filter(|p| !all.iter().any(|(id, _)| id == *p)).and_then(|p| ctx.cat.app(p)) {
+        all.push((a.id.clone(), a.description_in(lang()).to_string()));
+    }
+    for (id, for_whom) in all {
+        let Some(a) = ctx.cat.app(&id) else { continue };
+        let word = if ctx.installed.contains_key(&id) { tr("tj.here") } else { tr("tj.new") };
+        let b = choice(Some(&keep), &pic(Some(a)), &app_name(ctx, &id, &id), &for_whom, word);
+        b.set_active(picked.as_ref() == Some(&id));
+        let (u, w, role, now_id, set_away) = (Rc::downgrade(ui), Rc::downgrade(st), role.clone(), now_id.clone(), set_away.clone());
         b.connect_toggled(move |b| {
             let (Some(ui), Some(st), true) = (u.upgrade(), w.upgrade(), b.is_active()) else { return };
-            st.answer(|t| t.pick(&role, Some(&id)));
+            st.pick_job(&role, Some(&id), &now_id);
             set_away(&st, Some(&id));
             say(&ui, &st, i);
         });
@@ -241,7 +278,7 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     let (u, w, r2, set2) = (Rc::downgrade(ui), Rc::downgrade(st), role.clone(), set_away.clone());
     keep.connect_toggled(move |b| {
         let (Some(ui), Some(st), true) = (u.upgrade(), w.upgrade(), b.is_active()) else { return };
-        st.answer(|t| t.pick(&r2, None));
+        st.pick_job(&r2, None, &now_id);
         set2(&st, None);
         say(&ui, &st, i);
     });
@@ -251,10 +288,10 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
         let w = Rc::downgrade(st);
         away.connect_toggled(move |b| {
             let Some(st) = w.upgrade() else { return };
-            if !b.is_sensitive() || st.tour().away.contains_key(&role) == b.is_active() {
+            if !b.is_sensitive() || st.job_away(&role, &n.id) == b.is_active() {
                 return;
             }
-            st.answer(|t| if b.is_active() { drop(t.away.insert(role.clone(), n.id.clone())) } else { drop(t.away.remove(&role)) });
+            st.set_job_away(&role, &n.id, b.is_active());
         });
         ui.room.append(&away);
     }

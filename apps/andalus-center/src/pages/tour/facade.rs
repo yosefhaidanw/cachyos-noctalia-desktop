@@ -83,6 +83,7 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, lc:
     ui.large.add_css_class("look-preview");
     ui.large.set_shape(1.6);
     ui.take.add_css_class("ledge");
+    ui.take.add_css_class("facade-take");
     ui.take.set_halign(gtk::Align::Start);
     left.append(&ui.large);
     left.append(&ui.name);

@@ -35,7 +35,7 @@ fn coming(w: &Waiting, ctx: &Ctx) -> BTreeSet<String> {
 pub fn possible(w: &Waiting, ctx: &Ctx, id: &str) -> bool {
     match ctx.state(id) {
         TState::Applied | TState::Unavailable(_) => false,
-        TState::NotApplicable(_) => ctx.tweak(id).is_some_and(|t| t.applicable(&ctx.sys, &coming(w, ctx))),
+        TState::NotApplicable(_) => ctx.tweak(id).is_some_and(|t| t.precheck(&ctx.sys).is_none() && t.applicable(&ctx.sys, &coming(w, ctx))),
         _ => true,
     }
 }
@@ -56,7 +56,11 @@ pub fn brings(ctx: &Ctx, ask: Ask) -> Brings {
             let base = ctx.cat.preset_apps("essentials").unwrap_or_default();
             let apps = ctx.cat.preset_apps("gamer").unwrap_or_default();
             // in the catalog's order
-            (ctx.cat.apps.iter().filter(|a| apps.contains(&a.id) && !base.contains(&a.id)).map(|a| a.id.clone()).collect(), ctx.gaming_tweaks().into_iter().filter(|t| t.id != LACT && !matches!(ctx.state(&t.id), TState::Unavailable(_))).map(|t| t.id.clone()).collect())
+            let apps: Vec<String> = ctx.cat.apps.iter().filter(|a| apps.contains(&a.id) && !base.contains(&a.id)).map(|a| a.id.clone()).collect();
+            // (only what the review would list: this PC can do it once the apps are there)
+            let with = Waiting { apps: apps.iter().cloned().collect(), ..Default::default() };
+            let tweaks = ctx.gaming_tweaks().into_iter().filter(|t| t.id != LACT && possible(&with, ctx, &t.id)).map(|t| t.id.clone()).collect();
+            (apps, tweaks)
         }
         Ask::Desktop => {
             let all = wanted(ctx, Ctx::is_desktop);

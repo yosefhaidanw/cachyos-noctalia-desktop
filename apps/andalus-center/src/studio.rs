@@ -99,6 +99,25 @@ impl Waiting {
         self.apps.len() + self.remove.len() + self.replace.len()
     }
 
+    /// Another app for a job (it comes when it is missing), or none: `now` keeps it, and stays.
+    pub fn pick(&mut self, role: &str, app: Option<&str>, now: &str) {
+        if let Some(old) = self.defaults.remove(role) {
+            if !self.defaults.values().any(|a| *a == old) {
+                self.apps.remove(&old);
+            }
+        }
+        match app {
+            Some(a) => {
+                self.apps.insert(a.into());
+                self.remove.remove(a);
+                self.defaults.insert(role.into(), a.into());
+            }
+            None => {
+                self.replace.remove(now);
+            }
+        }
+    }
+
     pub fn drop(&mut self) {
         self.tweaks.clear();
         self.look.clear();
@@ -407,6 +426,7 @@ impl Studio {
                         });
                     }
                     *st.ctx.borrow_mut() = Some(ctx.clone());
+                    st.known.now.replace(None);
                     st.settle();
                     st.fail_waiters.borrow_mut().clear();
                     let ws: Vec<_> = st.waiters.borrow_mut().drain(..).collect();
@@ -783,10 +803,9 @@ impl Studio {
             for b in [&back, &next] {
                 bar.remove(b);
             }
-            let between = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            between.set_hexpand(true);
+            // (as wide as there is room, whatever it says)
+            answers.set_hexpand(true);
             nav.append(&back);
-            nav.append(&between);
             nav.append(&answers);
             nav.append(&later);
             nav.append(&next);
@@ -917,7 +936,6 @@ impl Studio {
             if let Some(d) = &sh.steps {
                 d.show(page, self.running.get());
                 sh.later.set_visible(i.is_some_and(|i| i <= REVIEW));
-                sh.answers.set_visible(i.is_some_and(|i| i > 0 && i <= REVIEW));
             }
             if let Some(r) = &sh.rail {
                 // Review, Apply and Done belong to the place they were opened from
@@ -1205,7 +1223,8 @@ impl Studio {
     pub fn count_answers(&self) {
         if let Some(sh) = self.shell.borrow().as_ref().filter(|s| s.steps.is_some()) {
             let n = self.tour().len();
-            sh.answers.set_label(&if n == 0 { tr("tour.none").to_string() } else { crate::i18n::trn("tour.chosen", n, &[]) });
+            let asks = STEPS.iter().position(|s| *s == *self.page.borrow()).is_some_and(|i| i > 0 && i <= REVIEW);
+            sh.answers.set_label(&if !asks { String::new() } else if n == 0 { tr("tour.none").to_string() } else { crate::i18n::trn("tour.chosen", n, &[]) });
             if n > 0 { sh.answers.add_css_class("some") } else { sh.answers.remove_css_class("some") }
         }
     }

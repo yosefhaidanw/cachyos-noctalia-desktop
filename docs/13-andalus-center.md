@@ -127,6 +127,9 @@ kept, and Andalus settings goes on from there.
 8. **Done**: what was done, what failed by name, where to go next, the run id for undo, and a profile
    export.
 
+The everyday jobs are also the part **Default apps** of Apps: the same list; there a choice waits in the
+bar at the bottom until it is reviewed. (The setting "one default app for each job" has no card of its own.)
+
 What is asked is data: `data/guides/tour.toml` (jobs, uses, settings); a test checks every id in it.
 
 **Like the Andalus PC.** `andalus-center --preset andalus` starts the setup with everything chosen
