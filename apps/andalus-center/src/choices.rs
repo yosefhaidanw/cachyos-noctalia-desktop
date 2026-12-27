@@ -1,12 +1,15 @@
-//! What the setup has chosen before the user starts, and its two questions that choose many things
-//! at once: games, and the Andalus desktop. Everything chosen waits in `studio::Waiting`, the same
-//! as in the control center, so the setup's pages for apps, settings and the look are its pages.
+//! What the two answers of the setup bring that choose many things at once, games and the Andalus
+//! desktop, and what `--preset` chooses in advance. Everything chosen waits in `studio::Waiting`,
+//! the same as in the control center.
 use crate::engine::{Ctx, TState};
 use crate::studio::Waiting;
 use andalus_core::profile::Profile;
 use andalus_core::roles;
 use andalus_core::tweaks::Tweak;
 use std::collections::BTreeSet;
+
+/// Never chosen for anybody (docs/15): what is set there can crash the card.
+const LACT: &str = "gpu-control-lact";
 
 /// A question of the setup, answered with yes or no.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,13 +18,11 @@ pub enum Ask {
     Desktop,
 }
 
-/// What a yes brings: the apps that are missing and the settings that are not on yet, and how
-/// much of it is here already.
+/// What a yes brings: the apps that are missing and the settings that are not on yet.
 #[derive(Debug, Clone, Default)]
 pub struct Brings {
     pub apps: Vec<String>,
     pub tweaks: Vec<String>,
-    pub here: usize,
 }
 
 /// The packages the chosen apps bring.
@@ -55,7 +56,7 @@ pub fn brings(ctx: &Ctx, ask: Ask) -> Brings {
             let base = ctx.cat.preset_apps("essentials").unwrap_or_default();
             let apps = ctx.cat.preset_apps("gamer").unwrap_or_default();
             // in the catalog's order
-            (ctx.cat.apps.iter().filter(|a| apps.contains(&a.id) && !base.contains(&a.id)).map(|a| a.id.clone()).collect(), ctx.gaming_tweaks().into_iter().filter(|t| !matches!(ctx.state(&t.id), TState::Unavailable(_))).map(|t| t.id.clone()).collect())
+            (ctx.cat.apps.iter().filter(|a| apps.contains(&a.id) && !base.contains(&a.id)).map(|a| a.id.clone()).collect(), ctx.gaming_tweaks().into_iter().filter(|t| t.id != LACT && !matches!(ctx.state(&t.id), TState::Unavailable(_))).map(|t| t.id.clone()).collect())
         }
         Ask::Desktop => {
             let all = wanted(ctx, Ctx::is_desktop);
@@ -64,23 +65,16 @@ pub fn brings(ctx: &Ctx, ask: Ask) -> Brings {
             (vec![], own)
         }
     };
-    let all = apps.len() + tweaks.len();
     let apps: Vec<String> = apps.into_iter().filter(|a| !ctx.installed.contains_key(a)).collect();
     let tweaks: Vec<String> = tweaks.into_iter().filter(|t| ctx.state(t) != TState::Applied).collect();
-    Brings { here: all - apps.len() - tweaks.len(), apps, tweaks }
+    Brings { apps, tweaks }
 }
 
-/// Answer a question: a yes chooses all it brings, a no takes it back.
-pub fn answer(w: &mut Waiting, ctx: &Ctx, ask: Ask, yes: bool) {
+/// A yes chooses all it brings.
+fn yes(w: &mut Waiting, ctx: &Ctx, ask: Ask) {
     let b = brings(ctx, ask);
-    if yes {
-        w.apps.extend(b.apps);
-        w.tweaks.extend(b.tweaks);
-    } else {
-        w.apps.retain(|a| !b.apps.contains(a));
-        w.tweaks.retain(|t| !b.tweaks.contains(t));
-    }
-    w.said.insert(ask as u8, yes);
+    w.apps.extend(b.apps);
+    w.tweaks.extend(b.tweaks);
     defaults(w, ctx, None);
 }
 
@@ -96,13 +90,15 @@ pub fn defaults(w: &mut Waiting, ctx: &Ctx, only: Option<&str>) {
     }
 }
 
-/// The start: the apps of the basic set, the reference PC's system settings, the drivers when
-/// something is missing. Games and the Andalus desktop are asked. `--preset andalus` chooses
-/// everything as on the Andalus PC.
+/// What `--preset` chooses in advance: the apps of the sets, the reference PC's system settings, the
+/// drivers when something is missing; `andalus` chooses everything as on the Andalus PC. Without
+/// it nothing is chosen: the setup asks.
 pub fn start(ctx: &Ctx, presets: &[String]) -> Waiting {
     let mut w = Waiting::default();
-    let sets: Vec<String> = if presets.is_empty() { vec!["essentials".into()] } else { presets.to_vec() };
-    let sets: Vec<&str> = sets.iter().filter_map(|p| ctx.cat.preset(p)).map(|p| p.id.as_str()).collect();
+    if presets.is_empty() {
+        return w;
+    }
+    let sets: Vec<&str> = presets.iter().filter_map(|p| ctx.cat.preset(p)).map(|p| p.id.as_str()).collect();
     for s in &sets {
         w.apps.extend(ctx.cat.preset_apps(s).unwrap_or_default().into_iter().filter(|a| !ctx.installed.contains_key(a)));
     }
@@ -114,7 +110,7 @@ pub fn start(ctx: &Ctx, presets: &[String]) -> Waiting {
         w.tweaks.insert(d.id.clone());
     }
     if andalus {
-        answer(&mut w, ctx, Ask::Desktop, true);
+        yes(&mut w, ctx, Ask::Desktop);
         for id in ctx.look.picks("andalus").unwrap_or_default() {
             if let Some(g) = ctx.tweak(&id).filter(|t| !matches!(ctx.state(&t.id), TState::Unavailable(_) | TState::Applied)).and_then(|t| t.choice.clone()) {
                 w.look.insert(g, id);
@@ -122,7 +118,7 @@ pub fn start(ctx: &Ctx, presets: &[String]) -> Waiting {
         }
     }
     if andalus || sets.contains(&"gamer") {
-        answer(&mut w, ctx, Ask::Games, true);
+        yes(&mut w, ctx, Ask::Games);
     }
     defaults(&mut w, ctx, None);
     w

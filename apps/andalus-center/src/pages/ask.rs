@@ -1,16 +1,8 @@
-//! The setup's two questions that choose many things at once: "Do you play games on this PC?" and
-//! "Do you want the Andalus desktop?". Yes or no, and under it what a yes brings; the single things
-//! can be changed in the steps that follow.
-use crate::changes::{self, Mark};
-use crate::choices::{self, Ask, Brings};
-use crate::engine::{Ctx, Level};
+//! An answer as a card, and the app's languages as such answers (the setup's first page, Settings).
 use crate::glyph::Glyph;
-use crate::i18n::{tr, trn};
 use crate::shelf::Shelf;
-use crate::studio::Studio;
-use crate::widgets::{self, label};
+use crate::widgets::label;
 use adw::prelude::*;
-use std::rc::Rc;
 
 /// An answer: a sign, the answer, and what it means. The chosen one has a ring.
 pub fn answer(group: Option<&gtk::ToggleButton>, sign: &str, text: &str, sub: &str) -> gtk::ToggleButton {
@@ -66,65 +58,4 @@ pub fn languages(sub: bool, set: impl Fn(&'static str) + Clone + 'static) -> She
         first.get_or_insert(t);
     }
     two
-}
-
-/// What a yes brings, as cards.
-fn list(ctx: &Ctx, b: &Brings) -> Shelf {
-    let g = changes::grid();
-    for id in &b.apps {
-        let name = ctx.cat.app(id).map(crate::i18n::app_name).unwrap_or_else(|| id.clone());
-        let c = changes::Card::new(changes::app_icon(ctx, Some(id), &name, 32), &name, &changes::app_tooltip(ctx, id).unwrap_or_default(), Mark::None);
-        g.put(&c.child);
-    }
-    for id in &b.tweaks {
-        let name = ctx.tweak(id).map(|t| t.name_in(crate::i18n::lang()).to_string()).unwrap_or_else(|| id.clone());
-        g.put(&changes::Card::new(changes::tweak_icon(ctx, id, 32), &name, &changes::tweak_caption(ctx, id), Mark::None).child);
-    }
-    g
-}
-
-pub fn build(st: &Rc<Studio>, ask: Ask) -> gtk::Widget {
-    let (title, sub, yes, yes_d, no, no_d, sign) = match ask {
-        Ask::Games => ("ask.games", "ask.games_d", "ask.games_yes", "ask.games_yes_d", "ask.games_no", "ask.games_no_d", "game"),
-        Ask::Desktop => ("ask.desk", "ask.desk_d", "ask.desk_yes", "ask.desk_yes_d", "ask.desk_no", "ask.desk_no_d", "look"),
-    };
-    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    c.append(&super::title(tr(title), tr(sub)));
-    st.fill_when_ready(&c, move |st, ctx, c| {
-        let b = choices::brings(ctx, ask);
-        // not in any repository: say so before anything is chosen, not when Apply fails
-        if ask == Ask::Desktop && !ctx.studio {
-            c.append(&widgets::notice(Level::Warn, tr("desk.no_studio"), tr("desk.no_studio_d")));
-        }
-        let two = Shelf::new(24.0, 16.0);
-        columns(&two, 16.0);
-        let on = st.waiting.borrow().said.get(&(ask as u8)).copied().unwrap_or(false);
-        let y = answer(None, sign, tr(yes), tr(yes_d));
-        let n = answer(Some(&y), "win-close", tr(no), tr(no_d));
-        if on { y.set_active(true) } else { n.set_active(true) }
-        two.put(&y);
-        two.put(&n);
-        two.add_css_class("answers");
-        c.append(&two);
-        let what = b.apps.len() + b.tweaks.len();
-        let here = if b.here > 0 { trn("ask.here", b.here, &[]) } else { String::new() };
-        let part = if what == 0 {
-            changes::section(tr("ask.all_here"), 0, "", &gtk::Box::new(gtk::Orientation::Vertical, 0))
-        } else {
-            changes::section(tr("ask.brings"), what, &here, &list(ctx, &b))
-        };
-        part.add_css_class("brings");
-        let p = part.clone();
-        let dim = move |on: bool| if on { p.remove_css_class("off") } else { p.add_css_class("off") };
-        dim(on);
-        c.append(&part);
-        let (w, ctx) = (Rc::downgrade(st), ctx.clone());
-        y.connect_toggled(move |y| {
-            if let Some(st) = w.upgrade() {
-                choices::answer(&mut st.waiting.borrow_mut(), &ctx, ask, y.is_active());
-                dim(y.is_active());
-            }
-        });
-    });
-    super::scrolls(&c)
 }

@@ -1,0 +1,83 @@
+/* The first setup: the dots at the top, the bar at the bottom, and its pages. */
+.dots { min-height: 3.5rem; }
+button.dot { min-width: 0; min-height: 2.2rem; padding: 0 .32rem; margin: 0; background: none; box-shadow: none; border-radius: 1rem; }
+button.dot:disabled { opacity: 1; }
+stepdot { border-radius: 1rem; background: color-mix(in srgb, var(--ink-2) 42%, transparent); transition: background-color 250ms; }
+button.dot.done stepdot, button.dot.current stepdot { background: var(--act); }
+button.dot.done:not(:disabled):hover stepdot { box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--act) 30%, transparent); }
+button.dot:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.dot-name { padding: 0 .95rem; font-size: .94rem; font-weight: 600; color: var(--act-ink); }
+
+.tour-nav { min-height: 2.7rem; padding: .7rem 1.75rem 1rem 1.75rem; }
+.tour-nav button { min-height: 2.7rem; min-width: 6.5rem; padding: 0 1.1rem; border-radius: .45rem; font-weight: 600; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
+.tour-nav button.suggested-action { min-width: 9.5rem; background: #125763; color: #fffaf0; }
+.tour-nav button.suggested-action:hover { background: #0e4853; }
+.tour-nav button.later { min-width: 0; background: none; box-shadow: none; color: var(--act); font-weight: 600; margin: 0 .7rem; }
+.tour-nav button.later:hover { background: var(--subtle); }
+.tour-count { font-size: .94rem; color: var(--ink-2); margin: 0 1rem; }
+.tour-count.some { color: var(--ink); font-weight: 600; }
+.small .tour-nav { padding: .45rem 1.75rem .6rem 1.75rem; }
+.small .tour-nav button { min-height: 2.4rem; }
+
+/* everyday apps */
+.jobs { background: none; }
+.jobs > row { border-radius: .5rem; padding: 0; margin: 0; background: none; border-bottom: 1px solid var(--in2); color: var(--ink); }
+.jobs > row:hover { background: var(--subtle); }
+.jobs > row:selected { background: color-mix(in srgb, var(--act) 16%, transparent); color: var(--ink); }
+.job { min-height: 2.9rem; padding: 0 .6rem; }
+.small .job { min-height: 2.35rem; padding: 0 .3rem; }
+.job image { -gtk-icon-size: 1.25rem; margin: 0; color: var(--ink-2); }
+.job-name { font-size: 1rem; margin: 0 .8rem; }
+.job-now { font-size: .92rem; color: var(--ink-2); margin: 0 .3rem; }
+.small .job-name { font-size: .92rem; margin: 0 .55rem; }
+.small .job-now { font-size: .84rem; }
+.jobs > row.changed .job-now { color: var(--act); font-weight: 700; }
+.job glyph { color: var(--ink-2); }
+.tour-answers.answers { margin: .7rem 0 .4rem 0; }
+.tour-answers button.answer { min-height: 3.3rem; padding: .35rem .9rem; margin: 0; }
+.answers.tour-answers button.answer { margin: 0 0 .65rem 0; }
+.tour-answers .app-pic { -gtk-icon-size: 2.3rem; min-width: 2.3rem; min-height: 2.3rem; margin: 0 .9rem 0 0; color: var(--ledge-ink2); }
+.tour-answers .app-pic:dir(rtl) { margin: 0 0 0 .9rem; }
+.tour-answers .need-title { font-size: 1.04rem; }
+.tour-answers .need-sub { font-size: .87rem; }
+.pick-word { font-size: .82rem; color: var(--ledge-ink2); margin: 0 .7rem; }
+button.answer glyph.pick-sign { margin: 0; color: var(--act-ink); background: #125763; border-radius: 50%; padding: .15rem; opacity: 0; }
+button.answer:checked glyph.pick-sign { opacity: 1; color: #fffaf0; }
+.small .tour-answers button.answer { min-height: 2.8rem; padding: .2rem .7rem; }
+.small .answers.tour-answers button.answer { margin-bottom: .5rem; }
+.small .tour-answers .app-pic { -gtk-icon-size: 1.9rem; min-width: 1.9rem; min-height: 1.9rem; margin-right: .7rem; }
+.small .tour-answers .app-pic:dir(rtl) { margin-right: 0; margin-left: .7rem; }
+.small .tour-answers .need-title { font-size: .95rem; }
+.small .tour-answers .need-sub { font-size: .8rem; }
+checkbutton.away { padding: .35rem 0; }
+checkbutton.away > box { margin: 0 .7rem; }
+.away-name { font-weight: 600; }
+.small .tour .room { padding: .8rem .95rem; }
+
+/* what for */
+.bring-h { margin: 1rem 0 .2rem 0; }
+.bring-sub { font-size: .88rem; font-weight: 600; color: var(--ink-2); margin: .5rem 0 .1rem 0; }
+.bring { margin: 0 .5rem; min-height: 2.5rem; }
+.bring > image, .bring > box:first-child:not(:last-child), .bring > label:first-child { margin: 0 .7rem 0 0; }
+.bring > image:dir(rtl), .bring > box:first-child:not(:last-child):dir(rtl), .bring > label:first-child:dir(rtl) { margin: 0 0 0 .7rem; }
+.bring-name { font-size: .98rem; font-weight: 600; }
+
+/* the look */
+.facade-name { font-size: 1.15rem; margin: .8rem 0 .15rem 0; }
+.facade-say { min-height: 4rem; font-size: .94rem; color: var(--ink-2); }
+.small .facade-say { min-height: 4.6rem; font-size: .84rem; }
+button.ledge.on { box-shadow: 0 0 0 2px var(--act), 0 2px 0 var(--ledge-sh); }
+
+/* comfort */
+.comfort .opt { padding: .45rem 0; }
+.comfort .opt-words { margin: 0 1.1rem; }
+.so-already { margin: 1rem .2rem 0 .2rem; }
+
+/* review and end */
+.review-said { font-size: 1.05rem; margin: 0 0 1.1rem 0; }
+button.next-door { padding: .55rem .3rem; margin: 0; border-radius: .5rem; font-weight: 400; }
+button.next-door > box > box { margin: 0 .8rem; }
+.next-door glyph { color: var(--act); }
+/* (the ring of a chosen answer is drawn outside of it: room for it inside the scroller) */
+scrolledwindow.shelf-in.tour-left { margin: -.3rem; }
+scrolledwindow.tour-left > viewport > box { margin: .3rem; }

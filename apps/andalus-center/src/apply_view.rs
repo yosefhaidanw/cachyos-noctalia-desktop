@@ -1256,9 +1256,8 @@ impl ApplyView {
         }
         if !simulated {
             if self.setup && st.mode.get() == Mode::Wizard {
-                let mut s = st.settings.borrow_mut();
-                s.setup_done = true;
-                s.save();
+                // (what failed is tried again from what waits: the answers stay until all is done)
+                st.setup_over(failed == 0);
             }
             // the machine changed: look at it again
             st.load_ctx_refresh();

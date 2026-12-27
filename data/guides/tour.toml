@@ -9,9 +9,10 @@
 #                 and for whom each is, in one plain sentence
 # use      what a PC is used for: the apps it brings (ids of the catalog)
 #          glyph  one of the app's line icons; games = true also brings the settings for games
-# settings (ids of data/tweaks) worth offering to anybody, in order; off until chosen
+# settings (ids of data/tweaks) worth offering to anybody, in order; off until chosen. Only such as
+#          work on a plain desktop (the Windows shortcuts need Noctalia: they come with the look)
 schema = 1
-settings = ["windows-shortcuts", "keyd-win-search", "bluetooth", "firewall-lan-sharing", "numlock-on", "hello-autostart-off"]
+settings = ["bluetooth", "firewall-lan-sharing", "performance-power", "numlock-on", "alt-f4-power", "desktop-refresh", "hello-autostart-off"]
 
 [[job]]
 role = "browser"
@@ -141,7 +142,7 @@ id = "play"
 glyph = "game"
 games = true
 name = { en = "Play games", ar = "ألعب" }
-say = { en = "Steam, Epic and GOG, and the settings games run better with.", ar = "Steam وEpic وGOG، والإعدادات التي تعمل بها الألعاب أفضل." }
+say = { en = "Steam, Epic and GOG, and the settings games run better with.", ar = "متاجر Steam وEpic وGOG، وإعدادات تحسّن عمل الألعاب." }
 apps = ["cachyos-gaming", "steam", "heroic", "protonplus", "mangohud", "controllers"]
 
 [[use]]

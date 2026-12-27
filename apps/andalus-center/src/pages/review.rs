@@ -275,25 +275,67 @@ fn as_text(plan: &Plan) -> gtk::Expander {
 }
 
 /// The plan is empty: say so, and what the setup does then.
-fn nothing(st: &Rc<Studio>, c: &gtk::Box, plan: &Plan) {
+fn nothing(st: &Rc<Studio>, page: &crate::court::Areas, c: &gtk::Box, r: &gtk::Box, plan: &Plan) {
     widgets::clear(c);
-    c.append(&super::title(tr("rev.empty"), &trf("rev.empty_d", &[&plan.apps_selected, &plan.apps_present, &plan.tweaks_ok.len()])));
-    if st.mode.get() != Mode::Wizard {
-        st.show_next(false);
+    if st.mode.get() == Mode::Wizard {
+        // (the page's own question is answered: nothing is to be done)
+        if let Some(h) = c.parent().and_then(|p| p.first_child()).filter(|h| h.has_css_class("shelf-head")) {
+            h.set_visible(false);
+        }
+        c.append(&super::title(tr("tr.empty"), tr("tr.empty_d")));
+        r.append(&super::home::heading(tr("td.next")));
+        super::done::know_next(st, r);
+        page.put("r", r);
+        st.set_next(tr("rev.finish"), "suggested");
+        st.next_sensitive(true);
+        let w = Rc::downgrade(st);
+        st.on_next(move || {
+            if let Some(st) = w.upgrade() {
+                st.setup_over(true);
+                st.set_mode(Mode::Center, "dashboard");
+            }
+        });
         return;
     }
-    st.set_next(tr("rev.finish"), "suggested");
-    st.next_sensitive(true);
-    let w = Rc::downgrade(st);
-    st.on_next(move || {
-        if let Some(st) = w.upgrade() {
-            let mut s = st.settings.borrow_mut();
-            s.setup_done = true;
-            s.save();
-            drop(s);
-            st.set_mode(Mode::Center, "dashboard");
-        }
-    });
+    c.append(&super::title(tr("rev.empty"), &trf("rev.empty_d", &[&plan.apps_selected, &plan.apps_present, &plan.tweaks_ok.len()])));
+    st.show_next(false);
+}
+
+/// The whole plan in one sentence.
+fn sentence(ctx: &Ctx, plan: &Plan) -> String {
+    use crate::i18n::trn;
+    let mut v = vec![];
+    if !plan.apps.is_empty() {
+        v.push(trn("tr.apps", plan.apps.len(), &[]));
+    }
+    if !plan.defaults.is_empty() {
+        v.push(trn("tr.jobs", plan.defaults.len(), &[]));
+    }
+    let look = plan.tweaks.iter().any(|t| is_look(ctx, &t.id));
+    let n = plan.tweaks.iter().filter(|t| !is_look(ctx, &t.id)).count();
+    if n > 0 {
+        v.push(trn("tr.sets", n, &[]));
+    }
+    if look {
+        v.push(tr("tr.look").to_string());
+    }
+    let gone = changes::removed(ctx, plan).len();
+    v.push(if gone > 0 { trn("tr.gone", gone, &[]) } else { tr("tr.no_remove").to_string() });
+    trf("tr.said", &[&v.join(if crate::i18n::is_arabic() { "، " } else { ", " })])
+}
+
+/// What stands in the way on this PC, before it starts (the setup).
+fn first(ctx: &Ctx, r: &gtk::Box, root: bool) {
+    use crate::engine::Level;
+    // (the helper and the drivers have their own words)
+    let Some(pre) = ctx.pre.get() else { return };
+    for p in pre.iter().filter(|p| p.level != Level::Ok && !matches!(p.key, "pre.helper" | "pre.gpu") && (root || p.key == "pre.internet")) {
+        let (icon, class) = if p.level == Level::Fail { ("studio-status-problem-symbolic", "level-fail") } else { ("studio-status-attention-symbolic", "level-warn") };
+        let hint = crate::i18n::try_tr(&format!("{}.hint", p.key)).unwrap_or_default();
+        let l = line(icon, class, crate::i18n::try_tr(p.key).unwrap_or(p.key), hint);
+        l.set_tooltip_text(Some(&p.detail).filter(|d| !d.is_empty()).map(|d| d.as_str()));
+        r.append(&l);
+    }
 }
 
 /// One thing of the plan, as it was asked for.
@@ -348,6 +390,18 @@ fn can_leave(st: &Rc<Studio>, card: &changes::Card, name: &str, i: Item, look: &
     let w = Rc::downgrade(st);
     card.leave_out(name, move || {
         let Some(st) = w.upgrade() else { return };
+        if setup {
+            // (made anew from the answers)
+            use crate::tour::Leave;
+            st.answer(|t| match &i {
+                Item::App(id) => t.leave(Leave::App(id)),
+                Item::Gone(app, _) => t.leave(Leave::Gone(app.as_deref().unwrap_or_default())),
+                Item::Default(role) => t.leave(Leave::Default(role)),
+                Item::Set(id) => t.leave(Leave::Set(id)),
+            });
+            st.go("review");
+            return;
+        }
         {
             let mut w = st.waiting.borrow_mut();
             match &i {
@@ -368,12 +422,7 @@ fn can_leave(st: &Rc<Studio>, card: &changes::Card, name: &str, i: Item, look: &
                 }
             }
         }
-        if setup {
-            // (made anew from what waits)
-            st.go("review");
-        } else {
-            st.review(p.clone(), title.clone());
-        }
+        st.review(p.clone(), title.clone());
     });
 }
 
@@ -523,6 +572,9 @@ fn technical(ctx: &Ctx, plan: &Plan) -> gtk::Expander {
 fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan) {
     r.append(&super::home::heading(tr("rev.before")));
     let root = plan.needs_root();
+    if st.mode.get() == Mode::Wizard {
+        first(ctx, r, root);
+    }
     if root && !ctx.helper {
         let msg = if st.fake.is_some() { tr("rev.no_helper_fake") } else { tr("rev.no_helper") };
         r.append(&line("studio-status-attention-symbolic", "level-warn", msg, ""));
@@ -592,10 +644,16 @@ fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan) {
 
 fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, c: &gtk::Box, r: &gtk::Box, plan: &Plan) {
     if plan.is_empty() {
-        nothing(st, c, plan);
+        nothing(st, page, c, r, plan);
+        if st.mode.get() == Mode::Wizard {
+            return;
+        }
         notes(ctx, c, plan);
         c.append(&as_text(plan));
         return;
+    }
+    if st.mode.get() == Mode::Wizard {
+        c.append(&label(&sentence(ctx, plan), &["review-said"]));
     }
     what(st, ctx, c, plan);
     notes(ctx, c, plan);
@@ -674,6 +732,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         body.append(&spin);
         let (st2, ctx2, body2, page2, r2) = (st.clone(), ctx.clone(), body.clone(), page2.clone(), r.clone());
         st.spawn(async move {
+            if st2.mode.get() == Mode::Wizard {
+                // (what stands in the way is said here)
+                ctx2.preflight().await;
+            }
             let r = engine::plan(&ctx2, profile).await;
             body2.remove(&spin);
             // the user may have left the page meanwhile

@@ -39,7 +39,7 @@ pub struct Use {
     pub games: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Questions {
     schema: u32,

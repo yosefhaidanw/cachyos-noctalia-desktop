@@ -183,6 +183,32 @@ fn look_check(ctx: &Ctx, s: &crate::studio::Summary, report: &changes::Report) -
     Some(changes::section(tr("done.look"), left.len(), tr("done.look_d"), &g))
 }
 
+/// What is good to know after the setup: where more apps are, another look, and help.
+pub(super) fn know_next(st: &Rc<Studio>, room: &gtk::Box) {
+    for (title, text, sign, page) in [("td.apps", "td.apps_d", "apps", "center-apps"), ("td.look", "td.look_d", "look", "center-look"), ("td.help", "td.help_d", "tool", "troubleshoot"), ("wn.card", "wn.card_d", "window", "windows")] {
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        h.append(&crate::glyph::Glyph::new(sign, 22));
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        v.set_hexpand(true);
+        v.append(&widgets::label(tr(title), &["need-title"]));
+        v.append(&widgets::label(tr(text), &["know-d"]));
+        h.append(&v);
+        h.append(&crate::glyph::Glyph::new("chev", 16));
+        let b = gtk::Button::builder().child(&h).build();
+        b.add_css_class("flat");
+        b.add_css_class("next-door");
+        b.update_property(&[gtk::accessible::Property::Label(tr(title)), gtk::accessible::Property::Description(tr(text))]);
+        let w = Rc::downgrade(st);
+        b.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                st.setup_over(st.result.borrow().as_ref().is_none_or(|r| r.failed == 0 && !r.simulated));
+                st.set_mode(Mode::Center, page);
+            }
+        });
+        room.append(&b);
+    }
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let r = st.result.borrow().clone();
     let wizard = st.mode.get() == Mode::Wizard;
@@ -409,14 +435,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
     }
     if wizard {
-        if let Some(b) = next(tr("wn.card"), tr("wn.card_d"), Some((tr("wn.card_go"), false))) {
-            let w = Rc::downgrade(st);
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    st.set_mode(Mode::Center, "windows");
-                }
-            });
-        }
+        know_next(st, &room);
     }
     // the setup as a file for another PC (in the center, Profiles has it)
     let profile = match st.pending.borrow().as_ref() {

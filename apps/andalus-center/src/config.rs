@@ -29,6 +29,9 @@ pub struct Settings {
     /// the suggestions on the home page
     #[serde(default)]
     pub suggest: crate::suggest::Suggest,
+    /// the answers in the first setup, until it was carried out
+    #[serde(default)]
+    pub tour: crate::tour::Tour,
     /// the lab in Games (pages/lab.rs)
     #[serde(default)]
     pub lab: Lab,

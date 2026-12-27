@@ -13,7 +13,7 @@
 use super::dashinfo::{self, Health};
 use crate::engine::{self, Ctx, Level};
 use crate::i18n::{tr, trf, trn};
-use crate::studio::{Mode, Studio};
+use crate::studio::Studio;
 use crate::widgets::{self, ltr};
 use adw::prelude::*;
 use andalus_core::profile::Profile;
@@ -408,7 +408,7 @@ impl Board {
         match a {
             Act::Updates => st.go("updates"),
             Act::Safety => st.go("safety"),
-            Act::Setup => st.set_mode(Mode::Wizard, "welcome"),
+            Act::Setup => st.open_tour(),
             Act::Temp => st.go_at("troubleshoot", Some("temp-files".into())),
             Act::Restart => {
                 let w = Rc::downgrade(&st);
