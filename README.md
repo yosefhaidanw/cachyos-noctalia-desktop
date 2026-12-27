@@ -145,7 +145,9 @@ What Andalus Center says about anti-cheat comes from AreWeAntiCheatYet (© 2021 
 request and not stored here.
 Their licenses apply to their content.
 Bundled here unmodified, each with its licence file: the fonts Smooch (The Smooch Project Authors), FN Octahedron
-(Fox Nóvak) and Poppins (Indian Type Foundry), all SIL OFL 1.1; the Andalus lock screen is KDE's lock screen QML
+(Fox Nóvak) and Poppins (Indian Type Foundry), all SIL OFL 1.1; 35 fonts
+to choose for widgets, from Google Fonts (`apps/andalus-desktop/data/fonts`, SIL OFL 1.1, Permanent Marker
+Apache 2.0); the Andalus lock screen is KDE's lock screen QML
 (plasma-desktop 6.8.4, GPL-2.0+/LGPL-2.0+, SPDX headers kept) with two visual edits.
 
 No passwords, keys, tokens or account data are stored here.

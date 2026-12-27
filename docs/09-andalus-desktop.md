@@ -911,7 +911,8 @@ world clock knows 85 cities and needs no network.
 Clock, date, note, to-do, countdown, calendar, world clock and day line have a **Font** list
 (`fonts.rs`): the four looks they always had, then every installed font that has digits and letters,
 the ones that suit a clock or a note first. Each name is written in its font, with "12:30" (and
-"أبجد" where it has Arabic) beside it; type to search. Clock, date and note also have a **Thickness**.
+"أبجد" where it has Arabic) beside it; type to search. 35 free fonts come with
+the Studio (`data/fonts`, 14 of them with Arabic). Clock, date and note also have a **Thickness**.
 The page keeps the font's name (`font`, `weight` in the widget's settings); where it is not
 installed, the widget's usual font is used.
 

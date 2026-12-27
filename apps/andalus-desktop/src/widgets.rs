@@ -464,7 +464,7 @@ impl Scene {
             backing(snap, f, i.get("card"), &th, if d.id == "clock" || d.id == "date" || d.id == "note" { r } else { inner }, (24.0 * s).min(inner[3] * 0.35));
         }
         let Scene { texts, fits, icons, pictures, rows, sorts, page, .. } = self;
-        let mut p = Painter { w: f.widget, snap, cache: texts, s, ar: i.arabic(), flip: false, own: Own::of(i.get("font"), i.get("weight")) };
+        let mut p = Painter { w: f.widget, snap, cache: texts, s, ar: i.arabic(), flip: false, own: own_font(d, i) };
         match d.id {
             "clock" => {
                 let (h, m) = (f.now.hour(), f.now.minute());
@@ -635,6 +635,14 @@ fn backing(snap: &gtk::Snapshot, f: &Frame, kind: &str, th: &Theme, [x, y, w, h]
 fn padded([x, y, w, h]: [f64; 4], card: &str, u: f64) -> [f64; 4] {
     let (px, py) = if card == "none" { (0.0, 0.0) } else { ((22.0 * u).min(w * 0.08), (12.0 * u).min(h * 0.12)) };
     [x + px, y + py, w - 2.0 * px, h - 2.0 * py]
+}
+
+/// The font chosen for a widget. "As it is" is the font's own weight: made bold, a font that has
+/// one weight only would be thickened by machine.
+fn own_font(d: &Def, i: &Item) -> Own {
+    let asks = d.opts.iter().any(|o| o.key == "weight");
+    let weight = i.get("weight");
+    Own::of(i.get("font"), if asks && weight.is_empty() && !i.get("font").is_empty() { "normal" } else { weight })
 }
 
 pub fn face(style: &str, arabic: bool) -> &'static str {
