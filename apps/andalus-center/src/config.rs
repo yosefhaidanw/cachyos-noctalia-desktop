@@ -1,6 +1,7 @@
 //! What the Studio remembers between runs: `~/.config/andalus/studio.json` (language, appearance,
 //! whether the first-run setup finished) and `~/.config/andalus/last-profile.toml` (the profile last applied,
 //! which the dashboard compares the machine against).
+use andalus_core::keep;
 use andalus_core::profile::Profile;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -62,18 +63,85 @@ pub fn dir() -> PathBuf {
 }
 
 impl Settings {
+    /// A file that cannot be read is kept aside, and said ([`listen`]).
     pub fn load() -> Settings {
-        // (who starts now has not known another order)
-        std::fs::read_to_string(dir().join("studio.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Settings { order_known: true, ..Settings::default() })
+        let (s, bad) = Settings::from(&dir());
+        if let Some(bad) = bad {
+            // (the next start must not take an old user for a new one, who has no file)
+            if bad.kept.is_some() {
+                s.save();
+            }
+            tell(Trouble::Damaged(bad));
+        }
+        s
     }
 
-    pub fn save(&self) {
-        let d = dir();
-        if std::fs::create_dir_all(&d).is_ok() {
-            if let Ok(body) = serde_json::to_vec_pretty(self) {
-                let _ = std::fs::write(d.join("studio.json"), body);
-            }
+    fn from(dir: &std::path::Path) -> (Settings, Option<keep::Damaged>) {
+        let file = dir.join("studio.json");
+        if !file.exists() {
+            // (who starts now has not known another order)
+            return (Settings { order_known: true, ..Settings::default() }, None);
         }
+        let (mut s, bad) = keep::read_json::<Settings>(&file);
+        // (somebody who used the app before is not sent through the setup again)
+        s.setup_done |= bad.is_some();
+        (s, bad)
+    }
+
+    /// Kept at once; when it cannot be, that is said ([`listen`]).
+    pub fn save(&self) {
+        write("studio.json", serde_json::to_vec_pretty(self).map_err(|e| e.to_string()));
+    }
+}
+
+/// What went wrong with one of the files here.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Trouble {
+    Damaged(keep::Damaged),
+    NotSaved(String),
+}
+
+/// What was not said yet: a file is read before there is a window, and saved by any thread.
+static UNSAID: std::sync::Mutex<Vec<Trouble>> = std::sync::Mutex::new(vec![]);
+
+type Listener = Box<dyn Fn(&Trouble) -> bool>;
+thread_local! {
+    static LISTENER: std::cell::RefCell<Option<Listener>> = const { std::cell::RefCell::new(None) };
+}
+
+fn tell(t: Trouble) {
+    if let Ok(mut u) = UNSAID.lock() {
+        // (three choices in a row on a full disk are one message)
+        if !u.contains(&t) {
+            u.push(t);
+        }
+    }
+    // (not from inside a click that may still build the window anew)
+    gtk::glib::idle_add_once(say);
+}
+
+/// Say what is unsaid; what the listener could not show (there is no window yet) waits.
+pub fn say() {
+    LISTENER.with_borrow(|l| {
+        let Some(l) = l else { return };
+        let all = UNSAID.lock().map(|mut u| std::mem::take(&mut *u)).unwrap_or_default();
+        let rest: Vec<Trouble> = all.into_iter().filter(|t| !l(t)).collect();
+        if let Ok(mut u) = UNSAID.lock() {
+            u.splice(0..0, rest);
+        }
+    });
+}
+
+/// `f` shows a trouble in the window; false: there is none yet, it is asked again ([`say`]).
+pub fn listen(f: impl Fn(&Trouble) -> bool + 'static) {
+    LISTENER.replace(Some(Box::new(f)));
+}
+
+/// Write one of the files here.
+pub fn write(name: &str, body: Result<Vec<u8>, String>) {
+    if let Err(e) = body.and_then(|b| keep::write(&dir().join(name), &b)) {
+        eprintln!("andalus-center: not saved: {e}");
+        tell(Trouble::NotSaved(e));
     }
 }
 
@@ -94,14 +162,17 @@ pub fn last_profile() -> Option<Profile> {
 /// replaces it).
 pub fn remember_profile(p: &Profile, replace: bool) {
     let cat = andalus_core::catalog::Catalog::load().unwrap_or_default();
-    let mut cur = merge(if replace { None } else { last_profile() }, p, replace, &cat);
+    let file = dir().join("last-profile.toml");
+    let last = last_profile();
+    if last.is_none() && file.exists() {
+        // (it cannot be read, and is written anew here)
+        tell(Trouble::Damaged(keep::aside(&file)));
+    }
+    let mut cur = merge(if replace { None } else { last }, p, replace, &cat);
     if let (Ok(tw), Ok(look)) = (andalus_core::tweaks::load(), andalus_core::look::load()) {
         merge_look(&mut cur, p, &tw, &look);
     }
-    let d = dir();
-    if std::fs::create_dir_all(&d).is_ok() {
-        let _ = std::fs::write(d.join("last-profile.toml"), cur.to_toml());
-    }
+    write("last-profile.toml", Ok(cur.to_toml().into_bytes()));
 }
 
 /// One option per look group in the remembered profile (docs/14): a newer look preset replaces the
@@ -248,6 +319,19 @@ id = "essentials"
 name = "E"
 apps = ["ark", "vlc"]
 "#;
+
+    #[test]
+    fn damaged_choices_are_kept_and_the_setup_is_not_asked_twice() {
+        let d = andalus_core::scratch::Scratch::new("choices");
+        let half = r#"{"language":"ar","setup_done":true,"suggest":{"off":true}"#;
+        std::fs::write(d.join("studio.json"), half).unwrap();
+        let (s, bad) = Settings::from(&d);
+        assert_eq!((s.language.as_str(), s.setup_done, s.order_known), ("", true, false), "an old user");
+        assert_eq!(std::fs::read_to_string(bad.unwrap().kept.unwrap()).unwrap(), half);
+        let (s, bad) = Settings::from(&d);
+        assert!(bad.is_none(), "said once");
+        assert_eq!((s.setup_done, s.order_known), (false, true), "without a file: a new user");
+    }
 
     fn base() -> Profile {
         Profile { name: "Andalus Center setup".into(), presets: vec!["essentials".into()], replace_defaults: true, ..Default::default() }

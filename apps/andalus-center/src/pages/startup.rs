@@ -376,8 +376,17 @@ fn add_dialog(page: &Rc<Page>) {
             n.set_label(if first.is_some() { tr("su.pick") } else { tr("su.no_match") });
             l.select_row(first.as_ref());
         };
-        let again = look.clone();
-        e.connect_search_changed(move |_| again());
+        // GTK tells of a new text a moment later: Enter after quick typing must not take the first of
+        // the list from before
+        let (again, made) = (look.clone(), RefCell::new(glib::GString::new()));
+        let catch_up = Rc::new(move |e: &gtk::SearchEntry| {
+            if *made.borrow() != e.text() {
+                made.replace(e.text());
+                again();
+            }
+        });
+        let f = catch_up.clone();
+        e.connect_search_changed(move |e| f(e));
         let (l, dlg) = (list.downgrade(), d.downgrade());
         let (lang, all) = (lang(), offers.clone());
         st.spawn(async move {
@@ -404,7 +413,8 @@ fn add_dialog(page: &Rc<Page>) {
         let f = pick.clone();
         list.connect_row_activated(move |_, r| f(r.index()));
         let l = list.downgrade();
-        e.connect_activate(move |_| {
+        e.connect_activate(move |e| {
+            catch_up(e);
             if let Some(r) = l.upgrade().and_then(|l| l.selected_row()) {
                 pick(r.index());
             }

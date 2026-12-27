@@ -302,11 +302,10 @@ fn fill_taskbar_page(page: &gtk::Box, shown: &Rc<RefCell<settings::Taskbar>>) {
         let (shown, pending) = (shown.clone(), pending.clone());
         Rc::new(move |key: &str, value: &str| {
             let _ = shown.borrow_mut().set(key, value);
-            if let Err(e) = settings::edit(|s| {
+            let r = settings::edit(|s| {
                 let _ = s.taskbar.set(key, value);
-            }) {
-                eprintln!("andalus-desktop: settings: {e}");
-            }
+            });
+            settings::say_not_saved(r.map_err(|e| e.to_string()));
             let l = crate::screens::list();
             crate::screens::update(|st| st.tuned(&crate::screens::Scope::All, key, value, &l));
             let n = pending.get() + 1;
@@ -429,7 +428,7 @@ fn fill_taskbar_page(page: &gtk::Box, shown: &Rc<RefCell<settings::Taskbar>>) {
         let grid = grid.downgrade();
         reset.connect_clicked(move |_| {
             // (also what only a file or the command line can say, like an opacity of 0.42)
-            let _ = settings::edit(|s| s.taskbar = settings::Taskbar::default());
+            settings::say_not_saved(settings::edit(|s| s.taskbar = settings::Taskbar::default()).map_err(|e| e.to_string()));
             crate::screens::update(|st| st.tune.clear());
             bars::reapply_async();
             // setting the widgets back saves and re-applies through their handlers

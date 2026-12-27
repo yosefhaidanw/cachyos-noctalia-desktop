@@ -378,17 +378,12 @@ impl Answers {
     }
 
     pub fn load() -> Answers {
-        std::fs::read_to_string(Self::path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        // (two answers, asked again)
+        andalus_core::keep::read_json(&Self::path()).0
     }
 
     fn save(&self) {
-        let p = Self::path();
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        if let Ok(b) = serde_json::to_vec_pretty(self) {
-            let _ = std::fs::write(p, b);
-        }
+        crate::config::write("eac.json", serde_json::to_vec_pretty(self).map_err(|e| e.to_string()));
     }
 
     /// The game answer to use: the saved one, else "eac" when the PC shows EAC work already.

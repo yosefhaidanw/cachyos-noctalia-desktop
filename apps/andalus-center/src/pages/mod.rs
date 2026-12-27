@@ -17,7 +17,7 @@ pub mod gear;
 pub mod home;
 pub mod keyboard;
 pub mod launch;
-mod live;
+pub mod live;
 pub mod library;
 pub mod machine;
 mod lab;

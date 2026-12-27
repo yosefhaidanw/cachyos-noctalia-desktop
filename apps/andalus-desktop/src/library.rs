@@ -369,15 +369,12 @@ pub fn refresh() -> Vec<Wallpaper> {
 }
 
 pub fn favorites() -> Vec<String> {
-    fs::read(paths::favorites_file())
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+    crate::settings::kept(&paths::favorites_file())
 }
 
 pub fn set_favorites(f: &[String]) {
-    let _ = fs::create_dir_all(paths::state_dir());
-    let _ = fs::write(paths::favorites_file(), serde_json::to_vec_pretty(f).unwrap_or_default());
+    let b = serde_json::to_vec_pretty(f).map_err(|e| e.to_string());
+    crate::settings::say_not_saved(b.and_then(|b| andalus_core::keep::write(&paths::favorites_file(), &b)));
 }
 
 #[cfg(test)]

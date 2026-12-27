@@ -263,9 +263,6 @@ struct Page {
     shortcuts: RefCell<Option<Shortcuts>>,
 }
 
-/// A change of a slider is carried out when it has been still for this long.
-const STILL: Duration = Duration::from_millis(500);
-
 impl Page {
     /// Show the state in every control and in the drawing.
     fn sync(&self) {
@@ -356,12 +353,14 @@ impl Page {
         if self.busy.replace(true) {
             return;
         }
-        let p = self.clone();
+        // (the window may be closed meanwhile: the change is finished first)
+        let (p, open) = (self.clone(), st.app.hold());
         st.spawn(async move {
             while let Some(d) = p.take_next() {
                 p.carry_out(d).await;
             }
             p.busy.set(false);
+            drop(open);
         });
     }
 
@@ -416,14 +415,11 @@ impl Page {
             Ok(None) => {}
             Ok(Some(run)) => {
                 let w = Rc::downgrade(self);
-                st.toast_with(tr("kb.saved"), tr("kb.undo"), move |_| {
+                st.toast_with(tr("kb.saved"), tr("kb.undo"), move |st| {
                     // (the page may be gone: History has it, too)
                     match w.upgrade() {
                         Some(p) => p.ask(Do::Undo(run.clone())),
-                        None => {
-                            let run = run.clone();
-                            glib::spawn_future_local(engine::bg(move || drop(kb::undo(&run))));
-                        }
+                        None => super::live::undo_away(st, run.clone()),
                     }
                 });
             }
@@ -728,7 +724,17 @@ fn add_dialog(p: &Rc<Page>) {
         }
     };
     fill("");
-    e.connect_search_changed(move |e| fill(&e.text()));
+    // GTK tells of a new text a moment later: Enter after quick typing must not take the first of the
+    // list from before
+    let made = Rc::new(RefCell::new(glib::GString::new()));
+    let catch_up = Rc::new(move |e: &gtk::SearchEntry| {
+        if *made.borrow() != e.text() {
+            made.replace(e.text());
+            fill(&e.text());
+        }
+    });
+    let f = catch_up.clone();
+    e.connect_search_changed(move |e| f(e));
     let pick = {
         let (p, d) = (Rc::downgrade(p), d.downgrade());
         Rc::new(move |i: i32| {
@@ -744,7 +750,8 @@ fn add_dialog(p: &Rc<Page>) {
     let f = pick.clone();
     list.connect_row_activated(move |_, r| f(r.index()));
     let l = list.downgrade();
-    e.connect_activate(move |_| {
+    e.connect_activate(move |e| {
+        catch_up(e);
         if let Some(r) = l.upgrade().and_then(|l| l.selected_row()) {
             pick(r.index());
         }
@@ -825,7 +832,7 @@ fn slider(p: &Rc<Page>, into: &gtk::Box, name: &str, range: (f64, f64, f64), say
     s.set_draw_value(false);
     s.update_property(&[gtk::accessible::Property::Label(name)]);
     into.append(&s);
-    let wait: Rc<RefCell<Option<glib::SourceId>>> = Rc::default();
+    let wait = super::live::Soon::new(&s);
     let wait3 = wait.clone();
     let (w, v2) = (Rc::downgrade(p), v.downgrade());
     s.connect_value_changed(move |s| {
@@ -838,20 +845,11 @@ fn slider(p: &Rc<Page>, into: &gtk::Box, name: &str, range: (f64, f64, f64), say
         if p.quiet.get() {
             return;
         }
-        if let Some(t) = wait.take() {
-            t.remove();
-        }
-        let (w, wait2) = (Rc::downgrade(&p), wait.clone());
-        wait.replace(Some(glib::timeout_add_local_once(STILL, move || {
-            wait2.take();
-            if let Some(p) = w.upgrade() {
-                p.change(|k| set(k, x));
-            }
-        })));
+        wait.set(move || p.change(|k| set(k, x)));
     });
     p.remember(move |page| {
         // (moved a moment ago: its own turn comes)
-        if wait3.borrow().is_some() {
+        if wait3.waits() {
             return;
         }
         let x = get(&page.want.borrow());

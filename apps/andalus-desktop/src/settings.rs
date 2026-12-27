@@ -175,15 +175,56 @@ impl Default for Settings {
     }
 }
 
+/// The settings; a file that cannot be read is kept aside, and said ([`say_damaged`]).
 pub fn load() -> Settings {
-    fs::read(paths::settings_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    kept(&paths::settings_file())
+}
+
+/// One of the Studio's own files. A damaged one is moved to `<name>.broken` before the first save
+/// would write over it.
+pub fn kept<T: Default + serde::de::DeserializeOwned>(p: &std::path::Path) -> T {
+    let (v, bad) = andalus_core::keep::read_json(p);
+    if let Some(bad) = bad {
+        let to = bad.kept.as_ref().map_or_else(|| "still there".to_string(), |k| format!("kept as {}", k.display()));
+        eprintln!("andalus-desktop: {} could not be read ({to}); starting from the defaults", p.display());
+        if let Ok(mut d) = DAMAGED.lock() {
+            if !d.contains(&bad) {
+                d.push(bad);
+            }
+        }
+    }
+    v
+}
+
+static DAMAGED: std::sync::Mutex<Vec<andalus_core::keep::Damaged>> = std::sync::Mutex::new(vec![]);
+
+/// Tell the person, once, about the files that could not be read. (Not from [`kept`] itself: the
+/// language of the message is one of the settings.)
+pub fn say_damaged() {
+    let all = DAMAGED.lock().map(|mut d| std::mem::take(&mut *d)).unwrap_or_default();
+    for d in all.into_iter().filter(|d| d.kept.is_some()) {
+        let name = |p: &std::path::Path| p.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let (file, to) = (name(&d.file), d.kept.as_deref().map(name).unwrap_or_default());
+        let body = if crate::i18n::is_arabic() {
+            format!("الملف \u{2068}{file}\u{2069} تالف، فبدأ الاستوديو باختياراته المعتادة. لم يُحذف، وهو محفوظ بجانبه باسم \u{2068}{to}\u{2069}")
+        } else {
+            format!("{file} is damaged, so the Studio starts with its usual choices. It was not deleted: it is kept beside it as {to}")
+        };
+        crate::noctalia::notify_for(10_000, "dialog-warning", crate::i18n::t("Your choices could not be read", "تعذّرت قراءة اختياراتك"), &body);
+    }
+}
+
+/// A choice that could not be saved is said, not swallowed.
+pub fn say_not_saved(r: Result<(), String>) {
+    if let Err(e) = r {
+        eprintln!("andalus-desktop: not saved: {e}");
+        crate::noctalia::notify_for(10_000, "dialog-warning", crate::i18n::t("This choice could not be saved", "تعذّر حفظ هذا الاختيار"), &format!("\u{2068}{e}\u{2069}"));
+    }
 }
 
 pub fn save(s: &Settings) -> std::io::Result<()> {
     // (never half a file: the resident instance, the command line and Andalus Center all read it)
-    let tmp = paths::settings_file().with_extension(format!("tmp{}", std::process::id()));
-    fs::write(&tmp, serde_json::to_vec_pretty(s)?)?;
-    fs::rename(&tmp, paths::settings_file())
+    andalus_core::keep::write(&paths::settings_file(), &serde_json::to_vec_pretty(s)?).map_err(std::io::Error::other)
 }
 
 /// The settings stay as they are while this is held: whoever reads them, writes something made

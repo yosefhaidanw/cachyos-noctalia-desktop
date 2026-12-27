@@ -57,8 +57,8 @@ pub fn load_ui_state() -> UiState {
 }
 
 fn save_ui_state(s: &UiState) {
-    let _ = std::fs::create_dir_all(paths::state_dir());
-    let _ = std::fs::write(paths::ui_state_file(), serde_json::to_vec_pretty(s).unwrap_or_default());
+    // (where the picker was left: no word about it)
+    let _ = andalus_core::keep::write(&paths::ui_state_file(), &serde_json::to_vec_pretty(s).unwrap_or_default());
 }
 
 /// A random wallpaper (not the current one); with `use_filter`, from the picker's last filter/folder.
@@ -1801,6 +1801,7 @@ impl Ui {
     }
 
     fn show(self: &Rc<Self>, mode: Mode) {
+        settings::say_damaged();
         visual::pause(true);
         self.scope_picked.set(false);
         self.screens.select(Scope::All);
@@ -1988,7 +1989,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button, gtk::Scrolled
         let st = st.clone();
         move || {
             let g = st.borrow();
-            let _ = settings::edit(|all| {
+            let r = settings::edit(|all| {
                 all.transition = g.transition.clone();
                 all.transition_ms = g.transition_ms;
                 all.wall = g.wall.clone();
@@ -1998,6 +1999,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button, gtk::Scrolled
                 all.side_card = g.side_card.clone();
                 all.second_card = g.second_card.clone();
             });
+            settings::say_not_saved(r.map_err(|e| e.to_string()));
         }
     };
 
@@ -2233,7 +2235,7 @@ fn settings_button() -> (gtk::MenuButton, gtk::Stack, gtk::Button, gtk::Scrolled
         lang.connect_selected_notify(move |d| {
             let choice = LANGS[(d.selected() as usize).min(2)];
             st.borrow_mut().language = choice.to_string();
-            let _ = settings::edit(|all| all.language = choice.to_string());
+            settings::say_not_saved(settings::edit(|all| all.language = choice.to_string()).map_err(|e| e.to_string()));
             if crate::i18n::decide(choice, |k| std::env::var(k).ok()) != crate::i18n::is_arabic() {
                 relaunch();
             }

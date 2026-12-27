@@ -499,7 +499,7 @@ impl Store {
 }
 
 pub fn load() -> Store {
-    std::fs::read(paths::screens_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    crate::settings::kept(&paths::screens_file())
 }
 
 /// Change the store: read, changed and written under a lock (the resident instance and the
@@ -522,12 +522,8 @@ pub fn update<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     let before = if guard.is_some() { s.clone() } else { before };
     let r = f(&mut s);
     if s != before {
-        let _ = std::fs::create_dir_all(paths::config_dir());
-        let tmp = file.with_extension(format!("tmp{}", std::process::id()));
-        if let Ok(b) = serde_json::to_vec_pretty(&s) {
-            if std::fs::write(&tmp, b).is_ok() {
-                let _ = std::fs::rename(&tmp, &file);
-            }
+        if let Err(e) = serde_json::to_vec_pretty(&s).map_err(|e| e.to_string()).and_then(|b| andalus_core::keep::write(&file, &b)) {
+            eprintln!("andalus-desktop: not saved: {e}");
         }
     }
     r

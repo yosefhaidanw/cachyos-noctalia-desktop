@@ -325,6 +325,7 @@ impl Studio {
             fitted: Cell::new(None),
         });
         st.install_actions();
+        crate::pages::live::say_troubles(&st);
         let w = Rc::downgrade(&st);
         st.win.connect_close_request(move |_| {
             if let Some(st) = w.upgrade() {
@@ -510,6 +511,7 @@ impl Studio {
         crate::frame::set_content(&self.host, &shell.sky);
         self.fit();
         *self.shell.borrow_mut() = Some(shell);
+        glib::idle_add_local_once(crate::config::say);
         self.page.replace(String::new());
         self.go(page);
     }

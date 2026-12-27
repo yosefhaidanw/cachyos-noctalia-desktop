@@ -704,9 +704,14 @@ pub fn pick_package_image(names: &[String]) -> Option<String> {
 }
 
 pub fn notify(icon: &str, title: &str, body: &str) {
+    notify_for(1800, icon, title, body);
+}
+
+/// [`notify`] for as long as it takes to read it.
+pub fn notify_for(ms: u32, icon: &str, title: &str, body: &str) {
     let icon = if icon.is_empty() { "preferences-desktop-wallpaper" } else { icon };
     let _ = Command::new("notify-send")
-        .args(["-a", crate::i18n::app_name(), "-i", icon, "-t", "1800", title, body])
+        .args(["-a", crate::i18n::app_name(), "-i", icon, "-t", &ms.to_string(), title, body])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn();

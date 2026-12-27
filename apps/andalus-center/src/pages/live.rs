@@ -21,6 +21,95 @@ enum Do<T> {
     Undo(String),
 }
 
+/// A change that waits until its slider has been still for a moment. It is carried out at once when
+/// the slider goes out of sight (another page, a closed window): it must not be lost with it.
+#[derive(Clone, Default)]
+pub struct Soon(Rc<RefCell<Option<Waiting>>>);
+
+struct Waiting {
+    timer: glib::SourceId,
+    /// it holds the page until it ran
+    f: Box<dyn FnOnce()>,
+}
+
+impl Soon {
+    pub fn new(slider: &impl IsA<gtk::Widget>) -> Soon {
+        let s = Soon::default();
+        let s2 = s.clone();
+        slider.connect_unmap(move |_| s2.now());
+        s
+    }
+
+    pub fn set(&self, f: impl FnOnce() + 'static) {
+        let s = self.clone();
+        let timer = glib::timeout_add_local_once(STILL, move || {
+            if let Some(w) = s.0.take() {
+                (w.f)();
+            }
+        });
+        if let Some(old) = self.0.replace(Some(Waiting { timer, f: Box::new(f) })) {
+            old.timer.remove();
+        }
+    }
+
+    pub fn waits(&self) -> bool {
+        self.0.borrow().is_some()
+    }
+
+    fn now(&self) {
+        if let Some(w) = self.0.take() {
+            w.timer.remove();
+            (w.f)();
+        }
+    }
+}
+
+/// An Undo pressed after its page was left: what became of it is said all the same.
+pub fn undo_away(st: &Rc<Studio>, run: String) {
+    let (st2, open) = (st.clone(), st.app.hold());
+    st.spawn(async move {
+        let r = crate::engine::bg(move || andalus_core::keyboard::undo(&run)).await;
+        st2.toast(&match r {
+            Ok(true) => tr("kb.undone").to_string(),
+            Ok(false) => tr("kb.undo_none").to_string(),
+            Err(e) => trf("kb.failed", &[&ltr(&e)]),
+        });
+        drop(open);
+    });
+}
+
+/// What goes wrong with the app's own files is said in the window, once.
+pub fn say_troubles(st: &Rc<Studio>) {
+    use crate::config::Trouble;
+    let w = Rc::downgrade(st);
+    crate::config::listen(move |t| {
+        let Some(st) = w.upgrade().filter(|st| st.win.is_mapped()) else { return false };
+        let home = |p: &std::path::Path| ltr(&p.strip_prefix(andalus_core::data::home()).map_or_else(|_| p.display().to_string(), |r| format!("~/{}", r.display())));
+        match t {
+            Trouble::Damaged(d) => {
+                let setup = d.file.extension().is_some_and(|e| e == "toml");
+                let text = match &d.kept {
+                    Some(k) => trf(if setup { "fx.setup_broken_d" } else { "fx.broken_d" }, &[&home(&d.file), &home(k)]),
+                    None => trf("fx.broken_there", &[&home(&d.file)]),
+                };
+                message(&st, tr(if setup { "fx.setup_broken" } else { "fx.broken" }), &text);
+            }
+            Trouble::NotSaved(why) => {
+                let why = why.clone();
+                st.toast_with(tr("fx.not_saved"), tr("fx.why"), move |st| message(st, tr("fx.not_saved"), &trf("fx.not_saved_d", &[&ltr(&why)])));
+            }
+        }
+        true
+    });
+}
+
+fn message(st: &Rc<Studio>, title: &str, text: &str) {
+    let d = adw::AlertDialog::new(Some(title), Some(text));
+    d.add_response("close", tr("common.close"));
+    d.set_close_response("close");
+    d.present(Some(&st.host));
+}
+
 type Again<T> = Box<dyn Fn(&T)>;
 
 pub struct Live<T: Clone + PartialEq + Send + 'static> {
@@ -124,7 +213,8 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
         if self.busy.replace(true) {
             return;
         }
-        let p = self.clone();
+        // (the window may be closed meanwhile: the change is finished first)
+        let (p, open) = (self.clone(), st.app.hold());
         st.spawn(async move {
             loop {
                 let Some(d) = ({
@@ -136,6 +226,7 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
                 p.carry_out(d).await;
             }
             p.busy.set(false);
+            drop(open);
         });
     }
 
@@ -172,13 +263,10 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
             Ok(None) => {}
             Ok(Some(run)) => {
                 let w = Rc::downgrade(self);
-                st.toast_with(tr("kb.saved"), tr("kb.undo"), move |_| match w.upgrade() {
+                st.toast_with(tr("kb.saved"), tr("kb.undo"), move |st| match w.upgrade() {
                     Some(p) => p.ask(Do::Undo(run.clone())),
                     // (the page is gone)
-                    None => {
-                        let run = run.clone();
-                        glib::spawn_future_local(crate::engine::bg(move || drop(andalus_core::keyboard::undo(&run))));
-                    }
+                    None => undo_away(st, run.clone()),
                 });
             }
             Err(e) => st.toast(&trf("kb.failed", &[&ltr(&e)])),
@@ -294,7 +382,7 @@ pub fn slide<T: Clone + PartialEq + Send + 'static>(
     s.update_property(&[gtk::accessible::Property::Label(name)]);
     into.append(&s);
     let (say, set) = (Rc::new(say), Rc::new(set));
-    let wait: Rc<RefCell<Option<glib::SourceId>>> = Rc::default();
+    let wait = Soon::new(&s);
     let (wait2, say2) = (wait.clone(), say.clone());
     let (w, v2) = (Rc::downgrade(p), v.downgrade());
     s.connect_value_changed(move |s| {
@@ -309,21 +397,13 @@ pub fn slide<T: Clone + PartialEq + Send + 'static>(
             return;
         }
         moved(x);
-        if let Some(t) = wait2.take() {
-            t.remove();
-        }
-        let (w, wait3, set) = (Rc::downgrade(&p), wait2.clone(), set.clone());
-        wait2.replace(Some(glib::timeout_add_local_once(STILL, move || {
-            wait3.take();
-            if let Some(p) = w.upgrade() {
-                p.change(|t| set(t, x));
-            }
-        })));
+        let set = set.clone();
+        wait2.set(move || p.change(|t| set(t, x)));
     });
     let s2 = s.clone();
     p.remember(move |t| {
         // (moved a moment ago: its own turn comes)
-        if wait.borrow().is_some() {
+        if wait.waits() {
             return;
         }
         let x = get(t);

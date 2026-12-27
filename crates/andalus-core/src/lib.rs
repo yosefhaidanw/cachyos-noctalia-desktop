@@ -30,6 +30,7 @@ pub mod idle;
 pub mod job;
 pub mod journal;
 pub mod kconfig;
+pub mod keep;
 mod kdebus;
 pub mod keyboard;
 pub mod keylight;
