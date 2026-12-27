@@ -779,3 +779,17 @@ listview.gl-list > row:hover { background: var(--subtle); }
 button.basket-go.gl-do { margin: 0; padding: 0 1.2rem; }
 .wn-row.found, .wn-place.found { box-shadow: inset 0 0 0 2.5px var(--need); }
 .gl-source .about-care { margin: 0 0 .5rem 0; }
+/* ---------- the parts of a place, under the search ---------- */
+.strip { padding: .1rem 1.75rem 0 1.75rem; }
+.strip .shelf-head { padding: 0; }
+.strip .tabs { margin-top: 0; }
+.strip .wrong { min-height: 2.1rem; padding: 0 .6rem; margin: 0; }
+.small .strip .wrong-word { font-size: 0; }
+.up-top { margin: .5rem 0 0 0; }
+.up-top:dir(ltr) { margin-left: 6.9rem; }
+.up-top:dir(rtl) { margin-right: 6.9rem; }
+.map-room > button { min-height: 1.9rem; padding: 0 .5rem; margin: 0 -.5rem; border-radius: .4rem; font-weight: 400; }
+.map-room > button:hover { background: var(--subtle); }
+.map-room > box { margin-bottom: .35rem; }
+.wrong-line { margin: .3rem 0 .6rem 0; }
+.rail-row label { line-height: 1.05; margin-top: -.05rem; }

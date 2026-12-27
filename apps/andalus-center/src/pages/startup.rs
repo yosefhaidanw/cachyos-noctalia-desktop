@@ -481,6 +481,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     list.append(&widgets::spinner_box(tr("su.loading")));
     court.append(&list);
+    super::tweaks::Guests::shelf(st, &court, &["hello-autostart-off"]);
     areas.put("r", &gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&room).build());
     let page = Rc::new(Page { st: Rc::downgrade(st), list: list.clone(), rows: RefCell::default(), side: side(st, &room) });
     st.keep(page.clone());

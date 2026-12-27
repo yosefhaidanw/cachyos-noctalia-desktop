@@ -51,7 +51,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("a6.r_lock", "Changes system files (asks for your password)", "يغيّر ملفات النظام (يطلب كلمة المرور)"),
     ("a6.r_tech", "Technical details: packages, files and services", "التفاصيل التقنية: الحزم والملفات والخدمات"),
     // the confirm dialog
-    ("a6.c_body", "Settings can be undone later from History.", "يمكن التراجع عن الإعدادات لاحقًا من «السجل»."),
+    ("a6.c_body", "Settings can be undone later under “Updates & undo”.", "يمكن التراجع عن الإعدادات لاحقًا من «التحديثات والتراجع»."),
     ("a6.c_install", "Apps to install: {}", "تطبيقات ستُثبَّت: {}"),
     ("a6.c_settings", "Settings to change: {}", "إعدادات ستتغير: {}"),
     ("a6.show_details", "Show details (the full log)", "عرض التفاصيل (السجل الكامل)"),

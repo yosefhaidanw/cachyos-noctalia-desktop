@@ -153,23 +153,27 @@ fn thing(icon: &'static str, title: &str, sub: &str, button: Option<gtk::Button>
     r
 }
 
-/// For people who come from Windows, until they put it away.
-fn from_windows(st: &Rc<Studio>) -> gtk::Box {
-    let go = gtk::Button::with_label(tr("wn.card_go"));
+/// A card that is there until it is put away: what it leads to, and what to remember then.
+fn until_put_away(st: &Rc<Studio>, icon: &'static str, (title, sub, go): (&str, &str, &str), page: &'static str, seen: fn(&mut crate::config::Settings), once: bool) -> gtk::Box {
+    let go = gtk::Button::with_label(go);
     let w = Rc::downgrade(st);
     go.connect_clicked(move |_| {
         if let Some(st) = w.upgrade() {
-            st.go("windows");
+            if once {
+                seen(&mut st.settings.borrow_mut());
+                st.settings.borrow().save();
+            }
+            st.go(page);
         }
     });
-    let b = thing("window", tr("wn.card"), tr("wn.card_d"), Some(go));
+    let b = thing(icon, title, sub, Some(go));
     let no = gtk::Button::builder().child(&Glyph::new("win-close", 16)).tooltip_text(tr("wn.card_no")).valign(gtk::Align::Center).build();
     no.add_css_class("put-away");
     no.update_property(&[gtk::accessible::Property::Label(tr("wn.card_no"))]);
     let (w, me) = (Rc::downgrade(st), b.downgrade());
     no.connect_clicked(move |_| {
         if let Some(st) = w.upgrade() {
-            st.settings.borrow_mut().windows_hidden = true;
+            seen(&mut st.settings.borrow_mut());
             st.settings.borrow().save();
         }
         if let Some(b) = me.upgrade() {
@@ -178,6 +182,16 @@ fn from_windows(st: &Rc<Studio>) -> gtk::Box {
     });
     b.append(&no);
     b
+}
+
+/// For people who come from Windows, until they put it away.
+fn from_windows(st: &Rc<Studio>) -> gtk::Box {
+    until_put_away(st, "window", (tr("wn.card"), tr("wn.card_d"), tr("wn.card_go")), "windows", |s| s.windows_hidden = true, false)
+}
+
+/// For people who knew the places before 0.18: said once.
+fn moved(st: &Rc<Studio>) -> gtk::Box {
+    until_put_away(st, "help", (tr("or.moved"), tr("or.moved_d"), tr("wn.card_go")), "map", |s| s.order_known = true, true)
 }
 
 /// A temperature's history on the water's scale: 25 °C is its surface, 95 °C the top.
@@ -288,6 +302,11 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         news.set_label(&board.updates_link());
         list.truncate(MOST);
         // (only where nothing more pressing has the room)
+        // (first, and only until it is pressed or put away: whoever does not find things looks here)
+        if !st.settings.borrow().order_known {
+            list.insert(0, moved(&st).upcast());
+            list.truncate(MOST);
+        }
         if list.len() < MOST && !st.settings.borrow().windows_hidden {
             list.push(from_windows(&st).upcast());
         }

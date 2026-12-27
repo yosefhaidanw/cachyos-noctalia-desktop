@@ -74,7 +74,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("upd.last", "Last full update", "آخر تحديث كامل"),
     ("upd.last_na", "Not in pacman's log", "ليس في سجل pacman"),
     ("upd.last_d", "About once a week is a good habit.", "مرة في الأسبوع تقريبًا عادة جيدة."),
-    ("upd.net", "Safety net before a big update", "شبكة الأمان قبل تحديث كبير"),
+    ("upd.net", "A backup before a big update", "نسخة احتياطية قبل تحديث كبير"),
     // the settings files
     (
         "upd.files_d",

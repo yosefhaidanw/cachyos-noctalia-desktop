@@ -577,7 +577,8 @@ fn put(st: &Rc<Studio>, holder: &gtk::Box, f: Found, first: usize) {
     body.set_vexpand(true);
     let show = Rc::new(Show { st: Rc::downgrade(st), found: RefCell::new(Some(f)), body, pic, draw, part: RefCell::default(), turn: Cell::new(0) });
     let w = Rc::downgrade(&show);
-    let head = Head::new(&[(tr("ev.night").into(), None), (tr("ev.sleep_tab").into(), None)], move |i| {
+    // (each is a part of its own place: night light with the screens, sleep with the power)
+    let head = Head::new(&[], move |i| {
         if let Some(s) = w.upgrade() {
             open(&s, i);
         }

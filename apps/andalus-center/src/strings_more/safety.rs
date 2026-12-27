@@ -2,7 +2,7 @@
 use super::plural::Plural;
 
 pub const STRINGS: &[(&str, &str, &str)] = &[
-    ("page.safety", "Safety net", "شبكة الأمان"),
+    ("page.safety", "Backups", "النسخ الاحتياطي"),
     ("net.all", "All three are there and working", "الثلاثة موجودة وتعمل"),
     ("net.none", "None of the three is known to work", "لا يُعرف أن أيًّا من الثلاثة يعمل"),
     ("net.d", "Snapshots on the same disk are no backup: when the disk dies, they go with it.", "اللقطات على القرص نفسه ليست نسخًا احتياطية: إن تعطّل القرص ذهبت معه."),

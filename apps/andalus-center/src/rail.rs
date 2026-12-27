@@ -1,7 +1,8 @@
 //! The rail of the control center: every place, always in sight, each with its icon and its name.
-//! A new place is one more line in [`GROUPS`]; the rows get lower in a low window.
+//! The places are those of order.rs; the rows get lower in a low window.
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf};
+use crate::order::PLACES;
 use crate::theme::rem;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -9,42 +10,29 @@ use gtk::glib;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// (page, icon)
-type Place = (&'static str, &'static str);
-
-/// The places in one row, and Settings at the foot.
-pub const GROUPS: [&[Place]; 2] = [
-    &[("dashboard", "home"), ("center-apps", "apps"), ("perf", "perf"), ("troubleshoot", "tool"), ("tweaks", "tune"), ("center-look", "look"), ("games", "game"), ("devices", "dev"), ("profiles", "prof"), ("history", "log")],
-    &[("settings", "gear")],
-];
-
-/// Every place in the order of the rail (Ctrl+1 … Ctrl+0).
+/// Every place in the order of the rail (Ctrl+1 … Ctrl+0); the last, Andalus's own settings, stands at
+/// the foot.
 pub fn places() -> impl Iterator<Item = &'static str> {
-    GROUPS.iter().flat_map(|g| g.iter().map(|(p, _)| *p))
+    PLACES.iter().map(|p| p.id)
 }
 
 /// A place's icon.
 pub fn icon(place: &str) -> Option<&'static str> {
-    GROUPS.iter().flat_map(|g| g.iter()).find(|(p, _)| *p == place).map(|(_, i)| *i)
+    crate::order::place(place).map(|p| p.icon)
 }
 
-/// The place a page belongs to: itself, or where it is opened from.
+/// The place a page belongs to (at a place on it: `order::find` knows more).
 pub fn place_of(page: &str) -> &str {
     match page {
-        "status" | "updates" | "safety" => "dashboard",
-        "sensors" | "startup" | "space" => "perf",
-        "eac" => "games",
-        "report" => "troubleshoot",
-        "keyboard" => "devices",
-        "windows" | "phone" => "center-apps",
+        "status" => "dashboard",
         p if p.starts_with("part-") => "perf",
-        p => p,
+        p => crate::order::find(p, None, None).map_or(p, |(x, _)| x.id),
     }
 }
 
 /// The rail's width and a row's height, in rem.
 pub const WIDTH: f64 = 6.25;
-const ROW: f64 = 4.1;
+const ROW: f64 = 4.3;
 const LEAST: f64 = 2.7;
 /// above the first row: the window's buttons or the logo
 const TOP: f64 = 3.4;
@@ -120,43 +108,35 @@ glib::wrapper! {
     pub struct Rail(ObjectSubclass<imp::Rail>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-/// The name in the rail: one word.
-fn short(page: &str) -> &'static str {
-    match page {
-        "troubleshoot" => tr("rail.fix"),
-        "profiles" => tr("rail.prof"),
-        p => crate::studio::page_title(p),
-    }
-}
-
 impl Rail {
     /// `go` opens a page.
     pub fn new(go: impl Fn(&str) + 'static) -> Rail {
         let o: Rail = glib::Object::new();
         let go: Rc<dyn Fn(&str)> = Rc::new(go);
         let mut groups = vec![];
-        for g in GROUPS {
+        for g in [&PLACES[..PLACES.len() - 1], &PLACES[PLACES.len() - 1..]] {
             let mut v = vec![];
-            for (page, icon) in g {
+            for (page, icon, name) in g.iter().map(|p| (p.id, p.icon, p.name)) {
                 let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 inner.set_valign(gtk::Align::Center);
                 inner.append(&Glyph::new(icon, 20));
-                let l = gtk::Label::new(Some(short(page)));
+                let l = gtk::Label::new(Some(tr(name)));
                 l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                // (two words: one over the other)
+                l.set_wrap(true);
+                l.set_lines(2);
+                l.set_justify(gtk::Justification::Center);
                 inner.append(&l);
                 let over = gtk::Overlay::new();
                 over.set_child(Some(&inner));
                 let b = gtk::Button::builder().child(&over).build();
                 b.add_css_class("rail-row");
-                let name = crate::studio::page_title(page);
-                if short(page) != name {
-                    b.set_tooltip_text(Some(name));
-                }
+                let name = tr(name);
                 b.update_property(&[gtk::accessible::Property::Label(name)]);
                 let go = go.clone();
                 b.connect_clicked(move |_| go(page));
                 b.set_parent(&o);
-                v.push((*page, b));
+                v.push((page, b));
             }
             groups.push(v);
         }
@@ -195,7 +175,7 @@ impl Rail {
             if let Some(l) = over.last_child().filter(|c| c.has_css_class("rail-badge")) {
                 over.remove_overlay(&l);
             }
-            let name = crate::studio::page_title(p);
+            let name = crate::order::place(p).map_or("", |x| tr(x.name));
             if n > 0 {
                 let l = gtk::Label::new(Some(&n.to_string()));
                 l.add_css_class("rail-badge");
@@ -217,11 +197,11 @@ mod tests {
 
     #[test]
     fn every_place_stays_in_sight() {
-        assert_eq!(row(900, 11, 66), 66);
+        assert_eq!(row(900, 10, 66), 66);
         // a low window: lower rows, all of them there
         for room in [420, 450, 520, 660, 670] {
-            let h = row(room, 11, 66);
-            assert!(11 * h <= room && h >= 38, "{room}: {h}");
+            let h = row(room, 10, 66);
+            assert!(10 * h <= room && h >= 38, "{room}: {h}");
         }
     }
 

@@ -42,7 +42,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.review", "Review", "المراجعة"),
     ("page.apply", "Apply", "التطبيق"),
     ("page.done", "Done", "تم"),
-    ("page.tweaks", "Tweaks", "التحسينات"),
+    ("page.tweaks", "Settings", "الإعدادات"),
     ("page.history", "History", "السجل"),
     ("page.profiles", "Profiles", "الملفات الشخصية"),
     // ------------------------------------------------------------------ welcome

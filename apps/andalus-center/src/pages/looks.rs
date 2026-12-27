@@ -33,6 +33,8 @@ const SHAPE: f64 = 1.55;
 struct Section {
     id: String,
     groups: Vec<Choice>,
+    /// the part of the place it is (in the control center), with the settings that belong to it
+    part: Option<&'static crate::order::Part>,
 }
 
 struct OptionCard {
@@ -50,6 +52,8 @@ struct Ui {
     shelf: Shelf,
     open: Cell<usize>,
     cards: RefCell<Vec<OptionCard>>,
+    /// the settings of the open part
+    guests: RefCell<Option<super::tweaks::Guests>>,
     /// the ready looks
     ready: RefCell<Vec<(String, Card)>>,
     preview: Pic,
@@ -224,12 +228,19 @@ impl Ui {
         let more = self.tried.borrow().iter().any(|(g, id)| self.kept(&st, g).is_none_or(|t| t.id != *id));
         self.try_bar.set_visible(more);
         for (i, s) in self.sections.iter().enumerate() {
-            self.head.count(i, s.groups.iter().filter(|g| look.contains_key(&g.id)).count());
+            let n = s.groups.iter().filter(|g| look.contains_key(&g.id)).count();
+            match s.part {
+                Some(p) => st.part_count(p.id, n + p.tweaks.iter().filter(|t| st.waiting.borrow().tweaks.contains(**t)).count()),
+                None => self.head.count(i, n),
+            }
         }
         // what the open section is about is in sight: the switcher, the login screen, the fonts
         let s = &self.sections[self.open.get()];
         let near = self.near.borrow().clone().filter(|n| s.groups.iter().any(|g| g.id == *n)).or_else(|| s.groups.first().map(|g| g.id.clone())).unwrap_or_default();
         self.preview.show(self.desk(|g| self.shown(&st, g).map(|t| t.id.clone()), &near).on_way(&self.way).pic());
+        if let Some(g) = self.guests.borrow().as_ref() {
+            g.sync();
+        }
         st.show_waiting();
     }
 }
@@ -315,7 +326,13 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     let s = &ui.sections[i];
     st.waiting.borrow_mut().look_tab = Some(s.id.clone());
     let sec = ui.lc.look.sections.iter().find(|x| x.id == s.id);
-    ui.head.say(sec.map(|x| x.name_in(lang())).unwrap_or(&s.id), sec.map(|x| x.description_in(lang())).unwrap_or(""));
+    let (title, sub) = (sec.map(|x| x.name_in(lang())).unwrap_or(&s.id), sec.map(|x| x.description_in(lang())).unwrap_or(""));
+    match s.part {
+        // (made of several sections: what each is about stands over its cards)
+        Some(p) if p.sections.len() > 1 => ui.head.say(tr(p.name), p.said()),
+        Some(p) => ui.head.say(tr(p.name), sub),
+        None => ui.head.say(title, sub),
+    }
     let mut cards = vec![];
     // a whole section this desktop has nothing for says so once, above its pictures
     let mut reasons: Vec<Option<String>> = s.groups.iter().flat_map(|c| ui.lc.look.options(&c.id, &ui.ctx.tweaks)).map(|t| why_not(&ui.ctx, t)).collect();
@@ -365,13 +382,18 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     let fonts = s.id == "fonts";
     // (a font's name is long)
     // (a taskbar is a thin line in its picture, and a window is full of small things)
-    let wide = matches!(s.id.as_str(), "taskbar" | "files");
+    let wide = matches!(s.id.as_str(), "taskbar" | "files" | "inside");
     ui.shelf.set_columns(if wide { 15.0 } else { 13.0 }, if fonts { 8.6 } else if wide { 12.0 } else { 7.0 }, None);
     ui.shelf.set_flat(if fonts { 1.45 } else { 1.0 });
     if fonts {
         cards.iter().for_each(|c| c.card.one_line());
     }
     ui.cards.replace(cards);
+    ui.guests.take();
+    if let Some(p) = s.part.filter(|p| p.tweaks.iter().any(|t| ui.ctx.tweak(t).is_some())) {
+        ui.shelf.put_line(&heading(tr("or.more")));
+        ui.guests.replace(super::tweaks::Guests::put(st, &ui.ctx, p.tweaks, &ui.shelf, false));
+    }
     ui.said.set_label("");
     if let Some(t) = s.groups.first().and_then(|g| ui.shown(st, &g.id)) {
         ui.say(t);
@@ -487,11 +509,13 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: Option<String>) {
     let mut ids: Vec<String> = TABS.iter().map(|s| s.to_string()).collect();
     ids.extend(lc.look.sections.iter().map(|s| s.id.clone()).filter(|s| !TABS.contains(&s.as_str())));
-    let sections: Vec<Section> = ids
-        .into_iter()
-        .map(|id| Section { groups: lc.groups(&id, crate::i18n::is_arabic()).into_iter().cloned().collect(), id })
-        .filter(|s| !s.groups.is_empty())
-        .collect();
+    let groups = |id: &str| lc.groups(id, crate::i18n::is_arabic()).into_iter().cloned().collect::<Vec<Choice>>();
+    let center = st.mode.get() == Mode::Center;
+    let sections: Vec<Section> = if center {
+        crate::order::all().filter(|(_, p)| p.page == "center-look").map(|(_, p)| Section { groups: p.sections.iter().flat_map(|s| groups(s)).collect(), id: p.id.into(), part: Some(p) }).collect()
+    } else {
+        ids.into_iter().map(|id| Section { groups: groups(&id), id, part: None }).filter(|s| !s.groups.is_empty()).collect()
+    };
     if sections.is_empty() {
         return;
     }
@@ -499,10 +523,11 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     // what was carried out meanwhile waits no longer
     st.waiting.borrow_mut().look.retain(|g, id| current(ctx, &lc, g).as_ref() != Some(id) || (lc.login_outdated && id == LOGIN_MATCH));
     let name = |s: &Section| crate::i18n::try_tr(&format!("lk.t_{}", s.id)).map(str::to_string).unwrap_or_else(|| lc.look.sections.iter().find(|x| x.id == s.id).map(|x| x.name_in(lang()).to_string()).unwrap_or_default());
-    let tabs: Vec<(String, Option<usize>)> = sections.iter().map(|s| (name(s), Some(0))).collect();
+    // (in the control center the strip has them)
+    let tabs: Vec<(String, Option<usize>)> = if center { vec![] } else { sections.iter().map(|s| (name(s), Some(0))).collect() };
     // opened at a section, a group or an option; else where one was
     let last = st.waiting.borrow().look_tab.clone();
-    let has = |s: &Section, w: &String| s.id == *w || s.groups.iter().any(|g| g.id == *w || lc.look.options(&g.id, &ctx.tweaks).iter().any(|t| t.id == *w));
+    let has = |s: &Section, w: &String| s.id == *w || s.part.is_some_and(|p| p.sections.contains(&w.as_str()) || p.tweaks.contains(&w.as_str())) || s.groups.iter().any(|g| g.id == *w || lc.look.options(&g.id, &ctx.tweaks).iter().any(|t| t.id == *w));
     let first = at.as_ref().and_then(|w| sections.iter().position(|s| has(s, w))).or_else(|| last.and_then(|w| sections.iter().position(|s| has(s, &w)))).unwrap_or(0);
     let slot: Rc<RefCell<Weak<Ui>>> = Rc::default();
     let s2 = slot.clone();
@@ -548,6 +573,7 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
         shelf: Shelf::new(13.0, 7.0),
         open: Cell::new(first),
         cards: RefCell::default(),
+        guests: RefCell::default(),
         ready: RefCell::default(),
         preview,
         said,
@@ -617,8 +643,22 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     ui.head.light(first);
     ui.near.replace(at.as_ref().and_then(|w| ui.sections[first].groups.iter().find(|g| g.id == *w || ui.lc.look.options(&g.id, &ctx.tweaks).iter().any(|t| t.id == *w))).map(|g| g.id.clone()));
     open(&ui, st, first);
-    // the one that was looked for
-    if let Some(id) = at {
+    // another part: only the cards are others, the desktop beside them stays
+    let u = Rc::downgrade(&ui);
+    st.on_part(move |part| {
+        let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return false };
+        let i = u.sections.iter().position(|s| s.id == part);
+        if let Some(i) = i {
+            open(&u, &st, i);
+        }
+        i.is_some()
+    });
+    // the one that was looked for (a whole part is nothing to point at)
+    if let Some(id) = at.filter(|a| crate::order::by_id(a).is_none()) {
+        if ui.guests.borrow().as_ref().is_some_and(|g| g.find(&id)) {
+            st.keep(ui.clone());
+            return;
+        }
         let c = ui.cards.borrow().iter().find(|c| c.id == id || c.group == id).map(|c| c.card.clone());
         if let Some(c) = c {
             if let Some(t) = ctx.tweak(&id) {

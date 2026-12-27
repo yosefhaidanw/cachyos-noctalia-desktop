@@ -5,7 +5,7 @@
 #   names   the autostart file's or service's name without its ending, or the program it runs;
 #           a `*` at the end stands for any ending
 #   held    desktop (every session needs it) | andalus (set up and taken away as a whole) | look
-#           (chosen on the Look page): shown, but without a switch. Without `held` it has one.
+#           (chosen under Appearance): shown, but without a switch. Without `held` it has one.
 #   quiet   the argument that starts it without its window, in the tray; only one its own source or
 #           documentation names. Used when a program is added on that page
 #   say     what it does, in one plain sentence
@@ -82,7 +82,7 @@ say = { en = "Andalus Studio's own helper: wallpapers, bars and shortcuts", ar =
 [[known]]
 names = ["kde-material-you-colors"]
 held = "look"
-say = { en = "Takes the desktop's colours from the wallpaper. Choose other colours on the Look page", ar = "يأخذ ألوان سطح المكتب من الخلفية. اختر ألوانًا أخرى من صفحة المظهر" }
+say = { en = "Takes the desktop's colours from the wallpaper. Choose other colours under Appearance", ar = "يأخذ ألوان سطح المكتب من الخلفية. اختر ألوانًا أخرى من «المظهر»" }
 
 [[known]]
 names = ["org.kde.kdeconnect.daemon", "kdeconnectd"]

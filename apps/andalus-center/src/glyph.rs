@@ -6,6 +6,12 @@ use adw::subclass::prelude::*;
 use gtk::{glib, graphene, gsk};
 use std::cell::{Cell, RefCell};
 
+/// Is there an icon of this name?
+#[cfg(test)]
+pub fn has(name: &str) -> bool {
+    PATHS.iter().any(|(n, _)| *n == name)
+}
+
 const PATHS: &[(&str, &str)] = &[
     ("apps", "M5.6 4h3.3a1.6 1.6 0 0 1 1.6 1.6v3.3a1.6 1.6 0 0 1 -1.6 1.6h-3.3a1.6 1.6 0 0 1 -1.6 -1.6v-3.3a1.6 1.6 0 0 1 1.6 -1.6zM15.1 4h3.3a1.6 1.6 0 0 1 1.6 1.6v3.3a1.6 1.6 0 0 1 -1.6 1.6h-3.3a1.6 1.6 0 0 1 -1.6 -1.6v-3.3a1.6 1.6 0 0 1 1.6 -1.6zM5.6 13.5h3.3a1.6 1.6 0 0 1 1.6 1.6v3.3a1.6 1.6 0 0 1 -1.6 1.6h-3.3a1.6 1.6 0 0 1 -1.6 -1.6v-3.3a1.6 1.6 0 0 1 1.6 -1.6zM16.750 13.500v6.500M13.500 16.750h6.500"),
     ("arrow", "M5 12h14M13.500 6.500 19 12l-5.500 5.500"),

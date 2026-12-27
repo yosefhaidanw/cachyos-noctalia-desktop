@@ -7,8 +7,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.perf", "Performance", "الأداء"),
     ("page.games", "Games", "الألعاب"),
     ("page.settings", "Settings", "الإعدادات"),
-    ("rail.fix", "Fixes", "الأعطال"),
-    ("rail.prof", "Profiles", "الملفات"),
     ("rail.badge", "{}, {} waiting", "{}، {} بانتظارك"),
     // search
     ("find.title", "Find", "البحث"),
@@ -317,8 +315,8 @@ pub const PLURALS: &[Plural] = &[
     ("sh.aur", ["1 is built from the AUR", "{n} are built from the AUR"], ["لا شيء من AUR", "واحد يُبنى من AUR", "اثنان يُبنيان من AUR", "{n} تُبنى من AUR", "{n} تُبنى من AUR", "{n} تُبنى من AUR"]),
     (
         "sh.others",
-        ["One change from Tweaks or Look goes with it.", "{n} changes from Tweaks and Look go with it."],
-        ["لا شيء معها.", "ومعها تغيير واحد من التحسينات أو المظهر.", "ومعها تغييران من التحسينات والمظهر.", "ومعها {n} تغييرات من التحسينات والمظهر.", "ومعها {n} تغييرًا من التحسينات والمظهر.", "ومعها {n} تغيير من التحسينات والمظهر."],
+        ["One change of a setting goes with it.", "{n} changes of settings go with it."],
+        ["لا شيء معها.", "ومعها تغيير واحد في الإعدادات.", "ومعها تغييران في الإعدادات.", "ومعها {n} تغييرات في الإعدادات.", "ومعها {n} تغييرًا في الإعدادات.", "ومعها {n} تغيير في الإعدادات."],
     ),
     ("sh.set_n", ["1 app you do not have", "{n} apps you do not have"], ["لا ينقصك شيء", "تطبيق واحد ينقصك", "تطبيقان ينقصانك", "{n} تطبيقات تنقصك", "{n} تطبيقًا ينقصك", "{n} تطبيق ينقصك"]),
     (

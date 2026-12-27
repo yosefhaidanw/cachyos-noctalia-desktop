@@ -690,6 +690,7 @@ impl Head {
         row.set_accessible_role(gtk::AccessibleRole::TabList);
         root.append(&line);
         root.append(&sub);
+        row.set_visible(!tabs.is_empty());
         root.append(&row);
         let h = Rc::new(Head { root, title, sub, link, tabs: row, buttons: RefCell::default(), quiet: Cell::new(false) });
         h.set_link(None);
@@ -719,6 +720,13 @@ impl Head {
             h.buttons.borrow_mut().push(t);
         }
         h
+    }
+
+    /// The strip under the search: only the tabs.
+    pub fn strip(&self) {
+        for w in [self.link.parent(), Some(self.sub.clone().upcast())].into_iter().flatten() {
+            w.set_visible(false);
+        }
     }
 
     /// The title stands elsewhere: only the tabs, as small ones.

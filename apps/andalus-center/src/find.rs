@@ -116,7 +116,7 @@ struct Hit {
 impl Hit {
     /// The place in the rail it is shown under.
     fn place(&self) -> &str {
-        rail::place_of(&self.page)
+        crate::order::find(&self.page, self.at.as_deref(), None).map_or_else(|| rail::place_of(&self.page), |(p, _)| p.id)
     }
 }
 
@@ -207,6 +207,11 @@ impl Query {
     }
 }
 
+/// A place as the rail names it.
+fn place_name(place: &str) -> &'static str {
+    crate::order::place(place).map_or_else(|| crate::studio::page_title(place), |p| tr(p.name))
+}
+
 /// What fits, the place with the best of them first and each place's own together.
 fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
     let q = Query::new(q);
@@ -239,23 +244,23 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("dashboard", "home dashboard power mode quiet balanced لوحة وضع هادئ متوازن"),
         ("status", "status health checks failed services حالة صحة خدمات"),
         ("updates", "update updates upgrade pacman aur flatpak news restart reboot pacnew pacsave kernel driver تحديث تحديثات ترقية أخبار إعادة تشغيل نواة"),
-        ("safety", "backup backups snapshot snapshots restore timeshift snapper kup pika vorta deja dup ludusavi saves files copy نسخ احتياطي نسخة لقطات لقطة استعادة حفظ"),
+        ("safety", "safety net شبكة الأمان backup backups snapshot snapshots restore timeshift snapper kup pika vorta deja dup ludusavi saves files copy نسخ احتياطي نسخة لقطات لقطة استعادة حفظ"),
         ("center-apps", "install remove تثبيت حذف"),
-        ("perf", "parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
+        ("perf", "performance الأداء أداء parts processor graphics memory disk أجزاء المعالج كرت الشاشة الذاكرة القرص"),
         ("sensors", "sensors rpm سخونة"),
         ("startup", "autostart startup login apps programs background slow boot برامج بدء تشغيل تلقائي إقلاع الدخول خلفية"),
         ("space", "disk usage largest folders big files full storage games downloads cache أكبر مجلدات ملفات كبيرة ممتلئ امتلأ حجم مساحة قرص تخزين"),
-        ("troubleshoot", "problem repair إصلاح مشكلة خلل أعطال"),
+        ("troubleshoot", "problem repair fixes troubleshoot help مساعدة استكشاف إصلاح مشكلة خلل أعطال"),
         ("report", "report help support forum log logs friend share bug diagnose system information msinfo dxdiag مساعدة صديق منتدى دعم سجل معلومات النظام مواصفات"),
-        ("tweaks", "optimise تحسين"),
+        ("map", "tweaks optimise places where تحسين التحسينات أماكن أين خريطة"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
         ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
         ("devices", "devices hardware monitor keyboard mouse headset controller أجهزة شاشة لوحة المفاتيح فأرة سماعة"),
         ("eac", "easy anti-cheat eac مكافحة الغش"),
         ("windows", "switch programs instead replace bitlocker files بدائل برامج بديل قرص ملفات وندوز"),
         ("phone", "phone mobile smartphone android iphone ios connect link pair airdrop nearby quick share localsend kde connect clipboard notifications هاتف جوال موبايل اندرويد ايفون ربط اقتران مشاركة إشعارات حافظة"),
-        ("profiles", "export import pack packs community share friends ملف شخصي تصدير استيراد حزمة حزم المجتمع مشاركة أصدقاء"),
-        ("history", "undo changes تراجع التغييرات"),
+        ("profiles", "profiles الملفات export import pack packs community share friends ملف شخصي تصدير استيراد حزمة حزم المجتمع مشاركة أصدقاء"),
+        ("history", "history السجل undo changes تراجع التغييرات"),
         ("settings", "preferences إعدادات"),
     ] {
         let key = crate::studio::page_key(page);
@@ -295,6 +300,11 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     }
     for (at, key, words) in crate::pages::pointer::PLACES.iter().chain(crate::pages::rest::PLACES) {
         v.push(Hit { title: tr(key).into(), names: pair(key), kind: String::new(), words: (*words).into(), page: "devices".into(), at: Some((*at).into()), sign: Sign::Glyph("dev") });
+    }
+    // the parts that are made of what belongs to them (sound, the network, the default apps)
+    for (_, p) in crate::order::all().filter(|(_, p)| p.page == crate::order::THING || p.page == "tweaks") {
+        let words: Vec<String> = kdepages::PAGES.iter().filter(|k| p.kde.contains(&k.id)).map(|k| k.words("")).collect();
+        v.push(Hit { title: tr(p.name).into(), names: pair(p.name), kind: String::new(), words: format!("{} {}", p.said(), words.join(" ")), page: p.page.into(), at: Some(p.at.into()), sign: Sign::Place });
     }
     // the parts' own pages (a battery only where there is one)
     for (p, sign, words) in [
@@ -457,7 +467,7 @@ fn row(h: &Hit, ctx: Option<&crate::engine::Ctx>) -> gtk::ListBoxRow {
     l.set_ellipsize(gtk::pango::EllipsizeMode::End);
     l.add_css_class("find-title");
     b.append(&l);
-    let place = crate::studio::page_title(h.place());
+    let place = place_name(h.place());
     let mut said = format!("{}, {place}", h.title);
     if !h.kind.is_empty() {
         let k = gtk::Label::new(Some(&h.kind));
@@ -486,7 +496,7 @@ fn over(row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>) {
     if let Some(icon) = rail::icon(&place).or((place == kdepages::PLACE).then_some("gear")) {
         b.append(&Glyph::new(icon, 16));
     }
-    b.append(&gtk::Label::new(Some(crate::studio::page_title(&place))));
+    b.append(&gtk::Label::new(Some(place_name(&place))));
     row.set_header(Some(&b));
 }
 

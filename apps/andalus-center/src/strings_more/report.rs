@@ -8,7 +8,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("rep.sub", "One text that tells a friend what they need to know to help you.", "نص واحد فيه ما يحتاج صديقك إلى معرفته ليساعدك."),
     ("rep.make_one", "Report for help", "تقرير لطلب المساعدة"),
     ("rep.in", "What is in it", "ما فيه"),
-    ("rep.in_d", "Versions, this PC's parts and screens, what the checks of the Fixes page say, services and programs that failed, errors of the last two days, and your last changes with Andalus.", "الإصدارات، وقطع هذا الحاسوب وشاشاته، ونتائج فحوص صفحة الأعطال، والخدمات والبرامج التي تعطّلت، وأخطاء اليومين الأخيرين، وآخر تغييراتك بأندلس."),
+    ("rep.in_d", "Versions, this PC's parts and screens, what the checks under Help say, services and programs that failed, errors of the last two days, and your last changes with Andalus.", "الإصدارات، وقطع هذا الحاسوب وشاشاته، ونتائج فحوص صفحة المساعدة، والخدمات والبرامج التي تعطّلت، وأخطاء اليومين الأخيرين، وآخر تغييراتك بأندلس."),
     ("rep.out", "What is left out", "ما حُذف منه"),
     ("rep.out_d", "Your name, this PC's name, network names and addresses, serial numbers, passwords and keys, and the names of your files. […] marks a gap.", "اسمك واسم هذا الحاسوب، وأسماء الشبكات وعناوينها، والأرقام التسلسلية، وكلمات المرور والمفاتيح، وأسماء ملفاتك. والعلامة […] تعني أن شيئًا حُذف."),
     ("rep.read", "You read it first", "تقرؤه أنت أولًا"),

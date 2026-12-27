@@ -14,7 +14,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("sp.gentle", "It gives way to all other work", "يفسح المجال لأي عمل آخر"),
     ("sp.shares", "This disk compresses files and lets copies share their data. Each file is counted in full here, so the sum can be more than the disk uses.", "يضغط هذا القرص الملفات ويجعل النسخ تتشارك بياناتها. كل ملف يُحسب هنا كاملًا، فقد يزيد المجموع على المستخدم فعلًا."),
     ("sp.make", "Make room", "إفراغ مساحة"),
-    ("sp.make_d", "Old package files, logs, bin: in Fixes", "ملفات الحزم القديمة والسجلات والسلة: في الأعطال"),
+    ("sp.make_d", "Old package files, logs, bin", "ملفات الحزم القديمة والسجلات والسلة"),
     ("sp.failed", "Your home folder could not be read", "تعذرت قراءة مجلد المنزل"),
     ("sp.folders", "The largest folders", "أكبر المجلدات"),
     ("sp.folders_wait", "They are shown here after counting.", "تظهر هنا بعد الإحصاء."),

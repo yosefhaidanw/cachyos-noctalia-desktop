@@ -42,7 +42,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     body.set_vexpand(true);
-    let names: Vec<(String, Option<usize>)> = TABS.iter().map(|t| (tr(t.name).to_string(), None)).collect();
+    // (the strip over the page has the tabs)
+    let names: Vec<(String, Option<usize>)> = vec![];
+    let part = crate::order::find("devices", Some(&at).filter(|a| !a.is_empty()).map(|a| a.as_str()), None).map(|(_, p)| p.name);
     // (the head opens tabs and is spoken to when one opens)
     let me: Rc<RefCell<Weak<Head>>> = Rc::default();
     let open = {
@@ -50,7 +52,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         move |i: usize, at: Option<&str>| {
             let (Some(st), Some(body), Some(head)) = (w.upgrade(), body.upgrade(), me.borrow().upgrade()) else { return };
             let t = &TABS[i];
-            head.say(tr(t.name), if t.sub.is_empty() { "" } else { tr(t.sub) });
+            head.say(tr(part.unwrap_or(t.name)), if t.sub.is_empty() { "" } else { tr(t.sub) });
             crate::widgets::clear(&body);
             // (a tab where choices wait asks for the bar itself)
             st.set_sill(false);

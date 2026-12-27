@@ -15,7 +15,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ap.phd_update", "The whole system is brought up to date before anything is installed, as Arch requires.", "يُحدَّث النظام كله قبل تثبيت أي شيء، كما تتطلب Arch."),
     ("ap.phd_packages", "From the CachyOS and Arch repositories and Flathub, after you enter your password once.", "من مستودعات CachyOS وArch ومن Flathub، بعد إدخال كلمة المرور مرة واحدة."),
     ("ap.phd_aur", "paru builds these in a terminal window. It needs you there for a moment — the steps below say what to press.", "يبني paru هذه الحزم في نافذة طرفية، ويحتاج إليك هناك لحظات — الخطوات أدناه توضح ما تضغطه."),
-    ("ap.phd_settings", "System and personal settings. The previous values are recorded, so History can put them back.", "إعدادات النظام وإعداداتك الشخصية. تُحفظ القيم السابقة ليتمكن «السجل» من إرجاعها."),
+    ("ap.phd_settings", "System and personal settings. The previous values are recorded, so “What changed” can put them back.", "إعدادات النظام وإعداداتك الشخصية. تُحفظ القيم السابقة لتتمكن من إرجاعها من «ما الذي تغيّر»."),
     ("ap.phd_desktop", "The look and layout of your desktop, made as you in your session.", "مظهر سطح مكتبك وتخطيطه، يُطبَّق باسمك وفي جلستك."),
     ("ap.now", "{} · {} of {} tasks", "{} · المهمة {} من {}"),
     ("ap.n_of", "{} of {}", "{} من {}"),

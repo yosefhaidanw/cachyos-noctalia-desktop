@@ -365,6 +365,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let below = gtk::Box::new(gtk::Orientation::Vertical, 0);
     court.append(&grid);
     court.append(&below);
+    super::tweaks::Guests::shelf(st, &court, &["remove-orphans"]);
 
     room.add_css_class("sp-side");
     room.append(&heading(tr("sp.room")));

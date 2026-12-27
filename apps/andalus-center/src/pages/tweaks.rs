@@ -49,6 +49,9 @@ pub fn is_input(at: &str) -> bool {
 }
 
 pub fn group_name(g: &str) -> String {
+    if let Some((_, p)) = crate::order::all().find(|(_, p)| p.page == "tweaks" && p.at == g) {
+        return tr(p.name).into();
+    }
     crate::i18n::try_tr(&format!("tgrp.{g}")).map(str::to_string).unwrap_or_else(|| tweakrow::section_text(g).0)
 }
 
@@ -189,6 +192,7 @@ struct Ui {
     feet: RefCell<Vec<Rc<Foot>>>,
     /// the recommended settings the plan would really change here (none: still being checked)
     todo: RefCell<Option<Vec<String>>>,
+    guest: bool,
 }
 
 impl Ui {
@@ -199,6 +203,9 @@ impl Ui {
             st.waiting.borrow_mut().tweaks.insert(id.to_string());
         } else {
             st.waiting.borrow_mut().tweaks.remove(id);
+        }
+        if self.guest {
+            st.set_sill(true);
         }
         self.sync();
     }
@@ -216,6 +223,10 @@ impl Ui {
         let Some(st) = self.st.upgrade() else { return };
         for f in self.feet.borrow().iter() {
             f.show(&st, &self.ctx);
+        }
+        // (cards on a page of something else: its heading is not about them)
+        if self.guest {
+            return;
         }
         let (g, ids) = &self.groups[self.open.get()];
         let count = |s: Stand| ids.iter().filter(|id| stand(&st, &self.ctx, id) == s).count();
@@ -489,6 +500,29 @@ fn open_card(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     let (g, ids) = &ui.groups[i];
     st.waiting.borrow_mut().tweaks_tab = Some(g.clone());
     let few = ids.len() <= FEW && g != "access";
+    put_cards(ui, st, ids, few);
+    if g == "performance" {
+        if let Some(c) = scheduler(st) {
+            ui.shelf.put(&c);
+        }
+    }
+    if g == "access" {
+        ui.shelf.put(&in_look(st, tr("tk.text_size"), &crate::visual::text_size_pic(), "ui-font-size"));
+        ui.shelf.put(&in_look(st, tr("tk.pointer_size"), &crate::visual::pointer_size_pic(), "cursor-size"));
+    }
+    if g == "input" {
+        ui.shelf.set_columns(17.0, 8.6, Some(ids.len()));
+        ui.shelf.put_below(&all_keys(&ui.ctx), KEY_ROWS * KEY_MORE);
+    } else if few {
+        ui.shelf.set_columns(34.0, 22.0, None);
+    } else {
+        ui.shelf.set_columns(15.0, 8.6, None);
+    }
+    ui.sync();
+}
+
+/// A card for each of these settings, on the page's shelf.
+fn put_cards(ui: &Rc<Ui>, st: &Rc<Studio>, ids: &[String], few: bool) {
     let mut feet = vec![];
     for t in ids.iter().filter_map(|id| ui.ctx.tweak(id)) {
         let (b, done) = foot(ui, st, t);
@@ -512,25 +546,59 @@ fn open_card(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
         ui.shelf.put(&c);
         feet.push(done(&c));
     }
-    if g == "performance" {
-        if let Some(c) = scheduler(st) {
-            ui.shelf.put(&c);
-        }
-    }
-    if g == "access" {
-        ui.shelf.put(&in_look(st, tr("tk.text_size"), &crate::visual::text_size_pic(), "ui-font-size"));
-        ui.shelf.put(&in_look(st, tr("tk.pointer_size"), &crate::visual::pointer_size_pic(), "cursor-size"));
-    }
     ui.feet.replace(feet);
-    if g == "input" {
-        ui.shelf.set_columns(17.0, 8.6, Some(ids.len()));
-        ui.shelf.put_below(&all_keys(&ui.ctx), KEY_ROWS * KEY_MORE);
-    } else if few {
-        ui.shelf.set_columns(34.0, 22.0, None);
-    } else {
-        ui.shelf.set_columns(15.0, 8.6, None);
+}
+
+/// The cards of some settings on the page of what they are about (the taskbar's with the taskbar).
+pub(crate) struct Guests(Rc<Ui>);
+
+impl Guests {
+    /// Put them on `shelf`; None: this PC has none of them.
+    pub fn put(st: &Rc<Studio>, ctx: &Rc<Ctx>, ids: &[&str], shelf: &Shelf, few: bool) -> Option<Guests> {
+        let ids: Vec<String> = ids.iter().filter(|id| ctx.tweak(id).is_some()).map(|s| s.to_string()).collect();
+        if ids.is_empty() {
+            return None;
+        }
+        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), groups: vec![(String::new(), ids.clone())], head: Head::new(&[], |_| {}), shelf: shelf.clone(), open: Cell::new(0), feet: RefCell::default(), todo: RefCell::new(None), guest: true });
+        put_cards(&ui, st, &ids, few);
+        ui.feet.borrow().iter().for_each(|f| f.show(st, ctx));
+        Some(Guests(ui))
     }
-    ui.sync();
+
+    /// On a shelf of their own, for a page that has none. The page keeps what comes back.
+    pub fn shelf(st: &Rc<Studio>, body: &gtk::Box, ids: &'static [&'static str]) {
+        let body = body.clone();
+        st.with_ctx(move |st, ctx| {
+            let shelf = Shelf::new(34.0, 22.0);
+            shelf.set_margin_top(theme::rem(1.2));
+            let Some(g) = Guests::put(st, ctx, ids, &shelf, true) else { return };
+            body.append(&shelf);
+            let u = Rc::downgrade(&g.0);
+            st.waits(move || {
+                if let Some(u) = u.upgrade() {
+                    u.sync();
+                }
+            });
+            // (the bar comes with the first choice: what else is on such a page works at once)
+            st.set_sill(st.waiting.borrow().len() > 0);
+            st.show_waiting();
+            st.keep(g.0);
+        });
+    }
+
+    pub fn sync(&self) {
+        self.0.sync();
+    }
+
+    pub fn find(&self, id: &str) -> bool {
+        let c = self.0.feet.borrow().iter().find(|f| f.id == id).map(|f| f.card.clone());
+        c.map(|c| {
+            c.mark("found", true);
+            c.grab();
+            shelf::show(&c);
+        })
+        .is_some()
+    }
 }
 
 /// The cards of the shortcuts with the table of them all, for the Keyboard page.
@@ -542,7 +610,7 @@ pub(crate) struct Shortcuts {
 impl Shortcuts {
     pub fn new(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Shortcuts {
         let ids: Vec<String> = ctx.tweaks.iter().filter(|t| group_of(t) == "input").map(|t| t.id.clone()).collect();
-        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), groups: vec![("input".into(), ids)], head: Head::new(&[], |_| {}), shelf: Shelf::new(15.0, 8.6), open: Cell::new(0), feet: RefCell::default(), todo: RefCell::new(None) });
+        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), groups: vec![("input".into(), ids)], head: Head::new(&[], |_| {}), shelf: Shelf::new(15.0, 8.6), open: Cell::new(0), feet: RefCell::default(), todo: RefCell::new(None), guest: false });
         open_card(&ui, st, 0);
         Shortcuts { shelf: ui.shelf.clone(), ui }
     }
@@ -588,10 +656,15 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             })
             .filter(|(_, ids)| !ids.is_empty())
             .collect();
-        if groups.is_empty() {
+        // (in the control center this page shows one part of a place: order.rs)
+        let groups = match crate::order::find("tweaks", at.as_deref(), None).filter(|_| !setup) {
+            Some((_, p)) => vec![(p.at.to_string(), p.tweaks.iter().filter(|id| ctx.tweak(id).is_some()).map(|s| s.to_string()).collect::<Vec<_>>())],
+            None => groups,
+        };
+        if groups.iter().all(|(_, ids)| ids.is_empty()) {
             return;
         }
-        let tabs: Vec<(String, Option<usize>)> = groups.iter().map(|(g, ids)| (group_name(g), Some(ids.len()))).collect();
+        let tabs: Vec<(String, Option<usize>)> = if setup { groups.iter().map(|(g, ids)| (group_name(g), Some(ids.len()))).collect() } else { vec![] };
         // opened at a tab, or at a tweak; else where one was
         let last = st.waiting.borrow().tweaks_tab.clone();
         let first = at.as_ref().or(last.as_ref()).and_then(|w| groups.iter().position(|(g, ids)| g == w || ids.contains(w))).unwrap_or(0);
@@ -604,7 +677,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 open_card(&u, &st, i);
             }
         });
-        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), groups, head, shelf, open: Cell::new(first), feet: RefCell::default(), todo: RefCell::new(None) });
+        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), groups, head, shelf, open: Cell::new(first), feet: RefCell::default(), todo: RefCell::new(None), guest: false });
         slot.replace(Rc::downgrade(&ui));
         let page = shelf::page(&ui.head.root, &ui.shelf);
         page.set_vexpand(true);

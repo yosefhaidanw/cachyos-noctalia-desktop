@@ -22,6 +22,9 @@ pub struct Settings {
     /// the card for people from Windows on the home page was put away
     #[serde(default)]
     pub windows_hidden: bool,
+    /// where things are since 0.18: the card on the home page was read (a new one never sees it)
+    #[serde(default)]
+    pub order_known: bool,
     /// the suggestions on the home page
     #[serde(default)]
     pub suggest: crate::suggest::Suggest,
@@ -60,7 +63,8 @@ pub fn dir() -> PathBuf {
 
 impl Settings {
     pub fn load() -> Settings {
-        std::fs::read_to_string(dir().join("studio.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+        // (who starts now has not known another order)
+        std::fs::read_to_string(dir().join("studio.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Settings { order_known: true, ..Settings::default() })
     }
 
     pub fn save(&self) {

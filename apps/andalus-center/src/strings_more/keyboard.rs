@@ -7,7 +7,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("kb.t_short", "Shortcuts", "الاختصارات"),
     ("kb.t_light", "Light", "الإضاءة"),
     ("kb.now", "What you choose here works at once. Every choice can be undone.", "ما تختاره هنا يعمل فورًا، ويمكنك التراجع عن كل اختيار."),
-    ("kb.now_short", "A switch waits for your review, like every setting in Tweaks.", "كل مفتاح ينتظر مراجعتك، مثل بقية الإعدادات في التحسينات."),
+    ("kb.now_short", "A switch waits for your review, like every other setting.", "كل مفتاح ينتظر مراجعتك، مثل بقية الإعدادات."),
     ("kb.board", "Your keyboard: {}", "لوحة مفاتيحك: {}"),
     ("kb.saved", "Done", "تم"),
     ("kb.undo", "Undo", "تراجع"),

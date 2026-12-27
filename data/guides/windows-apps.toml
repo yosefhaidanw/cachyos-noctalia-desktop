@@ -684,7 +684,7 @@ find = "clean registry تنظيف سي كلينر ريجستري"
 group = "tools"
 fit = "close"
 apps = ["bleachbit"]
-say = { en = "Seldom needed: there is no registry, and Fixes cleans old packages safely.", ar = "نادرًا ما تحتاج إليه: لا سجلّ نظام هنا، وصفحة «الأعطال» تنظّف الحزم القديمة بأمان." }
+say = { en = "Seldom needed: there is no registry, and Computer → Storage cleans up safely.", ar = "نادرًا ما تحتاج إليه: لا سجلّ نظام هنا، و«الحاسوب ← التخزين» ينظّف بأمان." }
 
 [[program]]
 id = "antivirus"
@@ -703,7 +703,7 @@ find = "hardware temperature sensors حرارة مواصفات عتاد سي ب�
 group = "tools"
 fit = "close"
 apps = ["cpu-x", "hardinfo2"]
-say = { en = "CPU-X looks like CPU-Z. Temperatures and fans are on the Performance page of this app.", ar = "يشبه CPU-X برنامج CPU-Z. والحرارة والمراوح في صفحة الأداء من هذا التطبيق." }
+say = { en = "CPU-X looks like CPU-Z. Temperatures and fans are under Computer in this app.", ar = "يشبه CPU-X برنامج CPU-Z. والحرارة والمراوح في «الحاسوب» من هذا التطبيق." }
 
 [[program]]
 id = "crystaldisk"

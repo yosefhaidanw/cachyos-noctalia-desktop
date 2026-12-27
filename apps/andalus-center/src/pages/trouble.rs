@@ -96,6 +96,8 @@ struct Ui {
     /// the hands-on tests that fit this PC, and those of the open area (dropping them stops them)
     tt_fits: BTreeSet<&'static str>,
     tests: RefCell<Option<Rc<crate::pages::ttests::Tests>>>,
+    /// the page is this part of a place
+    alone: Option<&'static crate::order::Part>,
 }
 
 /// A manifest text in the UI's language; an Arabic one that starts with a Latin word keeps
@@ -181,6 +183,17 @@ pub fn detect(m: &Manifest) -> Vec<bool> {
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    load(st, None)
+}
+
+/// One area on the page of what it is about (sound with Sound), under `top`.
+pub fn part(st: &Rc<Studio>, p: &'static crate::order::Part, top: &gtk::Box) -> gtk::Widget {
+    load(st, Some((p, top.clone())))
+}
+
+type Alone = Option<(&'static crate::order::Part, gtk::Box)>;
+
+fn load(st: &Rc<Studio>, alone: Alone) -> gtk::Widget {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let spin = widgets::spinner_box(tr("common.looking"));
     body.append(&spin);
@@ -201,7 +214,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 return;
             }
         };
-        fill(&st2, &body2, Rc::new(m), (fits, tt_fits), at);
+        fill(&st2, &body2, Rc::new(m), (fits, tt_fits), at, alone);
     });
     body.upcast()
 }
@@ -229,7 +242,7 @@ fn door(icon: &str, name: &str, says: &str) -> Door {
     Door { button, sub, says: says.to_string() }
 }
 
-fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec<bool>, BTreeSet<&'static str>), at: Option<String>) {
+fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec<bool>, BTreeSet<&'static str>), at: Option<String>, alone: Alone) {
     let mut groups: Vec<(String, Vec<usize>)> = vec![];
     for g in &m.group {
         let ids: Vec<usize> = m.tool.iter().enumerate().filter(|(i, t)| t.group == g.id && fits[*i]).map(|(i, _)| i).collect();
@@ -276,6 +289,29 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
     widgets::clear(&head);
     head.append(&line);
     area.append(&head);
+    let own = alone.as_ref().map(|(p, _)| groups.iter().position(|(g, _)| g == p.fix));
+    if let Some((p, top)) = &alone {
+        back.set_visible(false);
+        area.append(top);
+        if own == Some(None) {
+            // (nothing to repair on this PC: no Bluetooth, no printing)
+            area_title.set_label(tr(p.name));
+            area_sub.set_label(p.said());
+            check_area.set_visible(false);
+            body.append(&super::scrolls(&area));
+            return;
+        }
+        // (what checks them all stands with them, not beside the page's name)
+        let l = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        l.add_css_class("wrong-line");
+        let h = heading(tr("or.wrong"));
+        h.set_hexpand(true);
+        h.set_valign(gtk::Align::Center);
+        l.append(&h);
+        line.remove(&check_area);
+        l.append(&check_area);
+        area.append(&l);
+    }
     let list_box = Cols::new();
     list_box.set_vexpand(true);
     area.append(&list_box);
@@ -308,6 +344,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
         cards: RefCell::new(HashMap::new()),
         tt_fits,
         tests: RefCell::new(None),
+        alone: alone.as_ref().map(|(p, _)| *p),
     });
     for (i, d) in ui.doors.iter().enumerate() {
         let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
@@ -335,9 +372,18 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
     // screenshots and tests: ANDALUS_CENTER_OPEN=<area> opens it, ANDALUS_CENTER_TS_RUN=<tools|all>
     // runs those checks, ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then asks that fix's question
     // (an area, or a tool: its area opens and the tool's check runs)
-    let first = at.as_ref().and_then(|w| ui.groups.iter().position(|(g, ids)| g == w || ids.iter().any(|i| ui.m.tool[*i].id == *w)));
+    let first = own.flatten().or_else(|| at.as_ref().and_then(|w| ui.groups.iter().position(|(g, ids)| g == w || ids.iter().any(|i| ui.m.tool[*i].id == *w))));
+    // (a link led straight to an area: the way back is the one to where it was)
+    let linked = first.is_some() && st.came_by_link();
+    if linked {
+        back.set_visible(false);
+    }
     show_found(st, &ui);
     open(st, &ui, first);
+    if alone.is_some() {
+        st.keep(ui);
+        return;
+    }
     if let Some(w) = at.filter(|w| ui.m.tool(w).is_some()) {
         run_check(st, &ui, &w);
     }
@@ -356,7 +402,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
     let w = Rc::downgrade(st);
     st.on_up(move || {
         let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return false };
-        let inside = u.open.get().is_some();
+        let inside = u.open.get().is_some() && !linked;
         if inside {
             open(&st, &u, None);
         }
@@ -391,8 +437,9 @@ fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
     if let Some(i) = g {
         let (gid, ids) = &ui.groups[i];
         if let Some(gr) = ui.m.group.iter().find(|x| &x.id == gid) {
-            ui.area_title.set_label(&lt(&gr.name));
-            ui.area_sub.set_label(&lt(&gr.desc));
+            let own = ui.alone;
+            ui.area_title.set_label(&own.map_or_else(|| lt(&gr.name), |p| tr(p.name).into()));
+            ui.area_sub.set_label(&own.map_or_else(|| lt(&gr.desc), |p| p.said().into()));
         }
         for &ti in ids {
             let t = &ui.m.tool[ti];
@@ -407,7 +454,9 @@ fn open(st: &Rc<Studio>, ui: &Rc<Ui>, g: Option<usize>) {
             ui.tests.replace(Some(t));
         }
         ui.area_scroll.vadjustment().set_value(0.0);
-        ui.check_area.grab_focus();
+        if ui.alone.is_none() {
+            ui.check_area.grab_focus();
+        }
     } else if let Some(d) = was.and_then(|w| ui.doors.get(w)) {
         d.button.grab_focus();
     }

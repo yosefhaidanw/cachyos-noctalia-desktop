@@ -17,7 +17,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tgrp.access.d", "Text and pointer size, less motion, keys and clicks with more time.", "حجم النص والمؤشر، وحركة أقل، ووقت أطول للمفاتيح والنقر."),
     ("tk.text_size", "Larger text", "نص أكبر"),
     ("tk.pointer_size", "Larger pointer", "مؤشر أكبر"),
-    ("tk.in_look", "Open in Look", "فتح في المظهر"),
+    ("tk.in_look", "Open", "فتح"),
     ("tgrp.input", "Keyboard", "لوحة المفاتيح"),
     ("tgrp.input.d", "Windows-style shortcuts, the language keys and the number pad.", "اختصارات على طريقة ويندوز، ومفاتيح اللغة، ولوحة الأرقام."),
     ("tgrp.browser", "Brave browser", "متصفح Brave"),

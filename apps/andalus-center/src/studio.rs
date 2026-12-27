@@ -27,6 +27,7 @@ type Waiter = Box<dyn FnOnce(&Rc<Studio>, &Rc<Ctx>)>;
 type FailWaiter = Box<dyn FnOnce(&Rc<Studio>)>;
 /// What `fill_when_ready` fills a page with, kept for Retry.
 type Fill = Rc<RefCell<Option<Box<dyn FnOnce(&Rc<Studio>, &Rc<Ctx>, &gtk::Box)>>>>;
+type OnPart = Rc<dyn Fn(&str) -> bool>;
 type Handler = Box<dyn Fn(&Rc<Studio>)>;
 
 /// How much wider the setup's list of steps is than the rail, in rem.
@@ -37,7 +38,7 @@ pub const STEPS: &[&str] = &["welcome", "preflight", "gaming", "desktop", "apps"
 pub const REVIEW: usize = 7;
 /// A page of the control center: a place in the rail or a page opened from one (and not a step).
 pub fn is_center(page: &str) -> bool {
-    crate::rail::places().any(|p| p == crate::rail::place_of(page))
+    page == crate::order::THING || crate::rail::places().any(|p| p == crate::rail::place_of(page))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +160,9 @@ struct Shell {
     leaf: Leaf,
     /// "Back" above a page that is opened from another one
     up: gtk::Button,
+    /// under the search: the parts of the place that is open
+    strip: gtk::Box,
+    wrong: gtk::Button,
     bar: gtk::Box,
     /// the bar's place under a page where one chooses: it is there before anything waits, so that
     /// nothing on the page moves when the bar comes and goes
@@ -198,6 +202,16 @@ pub struct Studio {
     on_drop: RefCell<Option<Rc<dyn Fn()>>>,
     /// a page with an inside of its own: Esc leaves that first (true when it did)
     on_up: RefCell<Option<Rc<dyn Fn() -> bool>>>,
+    /// opens another part of the place without building the page anew (false: it cannot)
+    on_part: RefCell<Option<OnPart>>,
+    /// the open part, and the last one of each page that shows several
+    part: Cell<Option<&'static crate::order::Part>>,
+    parts: RefCell<std::collections::HashMap<String, &'static crate::order::Part>>,
+    /// the strip's tabs, and whose they are
+    tabs: RefCell<Option<(&'static crate::order::Place, Rc<crate::shelf::Head>)>>,
+    /// the pages one came from by a link, the last one last (the rail and the strip begin anew)
+    trail: RefCell<Vec<(String, Option<String>)>>,
+    anew: Cell<bool>,
     /// what was chosen on the control center's pages and not reviewed yet
     pub waiting: RefCell<Waiting>,
     /// the raised bar is up
@@ -278,6 +292,12 @@ impl Studio {
             on_next: RefCell::new(None),
             on_drop: RefCell::new(None),
             on_up: RefCell::new(None),
+            on_part: RefCell::new(None),
+            part: Cell::new(None),
+            parts: RefCell::default(),
+            tabs: RefCell::default(),
+            trail: RefCell::default(),
+            anew: Cell::new(false),
             waiting: RefCell::default(),
             raised: Cell::new(false),
             pending: RefCell::new(None),
@@ -729,9 +749,8 @@ impl Studio {
             let w = Rc::downgrade(self);
             let r = Rail::new(move |page| {
                 if let Some(st) = w.upgrade() {
-                    if *st.page.borrow() != page {
-                        st.go(page);
-                    }
+                    // (pressed again: the place's first part, out of whatever is open in it)
+                    st.go_place(page);
                 }
             });
             r.set_badge("dashboard", self.needs.get());
@@ -800,11 +819,37 @@ impl Studio {
         }
         let up = crate::widgets::up_button();
         up.set_action_name(Some("win.up"));
-        up.set_margin_start(20);
+        up.add_css_class("up-top");
+        up.set_valign(gtk::Align::Start);
+        up.set_halign(gtk::Align::Start);
+        if !wizard {
+            root.add_overlay(&up);
+        }
+        let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        strip.add_css_class("strip");
+        strip.set_visible(false);
+        let wrong = gtk::Button::builder().valign(gtk::Align::Start).build();
+        for c in ["flat", "more-link", "wrong"] {
+            wrong.add_css_class(c);
+        }
+        let wb = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+        wb.append(&crate::glyph::Glyph::new("tool", 16));
+        let wl = gtk::Label::new(Some(tr("or.wrong")));
+        wl.add_css_class("wrong-word");
+        wb.append(&wl);
+        wrong.set_child(Some(&wb));
+        wrong.set_tooltip_text(Some(tr("or.wrong_d")));
+        wrong.update_property(&[gtk::accessible::Property::Label(tr("or.wrong"))]);
+        let w = Rc::downgrade(self);
+        wrong.connect_clicked(move |_| {
+            if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
+                st.go_at("troubleshoot", Some(p.fix.into()));
+            }
+        });
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.set_hexpand(true);
         content.add_css_class("under-top");
-        content.append(&up);
+        content.append(&strip);
         content.append(&toast);
         let rest = crate::widgets::label(tr("wait.rest"), &["sill-rest"]);
         rest.set_wrap(false);
@@ -823,7 +868,7 @@ impl Studio {
                 sky.turn(dark);
             }
         });
-        Shell { ground, sky, toast, stack, leaf, up, bar, sill, back, next, counter, drop, rows, rail }
+        Shell { ground, sky, toast, stack, leaf, up, strip, wrong, bar, sill, back, next, counter, drop, rows, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -841,8 +886,11 @@ impl Studio {
             self.toast(tr("toast.busy"));
             return;
         }
-        let old = self.page.replace(page.to_string());
         let wizard = self.mode.get() == Mode::Wizard;
+        if !wizard {
+            self.find_part(page);
+        }
+        let old = self.page.replace(page.to_string());
         if let Some(i) = STEPS.iter().position(|s| *s == page) {
             if wizard && i > self.max_step.get() {
                 self.max_step.set(i);
@@ -857,6 +905,7 @@ impl Studio {
         *self.on_next.borrow_mut() = None;
         *self.on_drop.borrow_mut() = None;
         *self.on_up.borrow_mut() = None;
+        *self.on_part.borrow_mut() = None;
         *self.search.borrow_mut() = None;
         self.kept.borrow_mut().clear();
         // the Troubleshoot tests stop with their page
@@ -924,9 +973,12 @@ impl Studio {
             if let Some(r) = &sh.rail {
                 // Review, Apply and Done belong to the place they were opened from
                 let from = self.center_return.borrow();
-                r.select(if is_center(page) { page } else { &from });
+                let page = if is_center(page) { page } else { &from };
+                let part = self.part.get().and_then(|p| crate::order::by_id(p.id));
+                r.select(part.map_or_else(|| rail::place_of(page), |(x, _)| x.id));
             }
-            sh.up.set_visible(!wizard && matches!(page, "status" | "updates" | "safety" | "sensors" | "startup" | "space" | "eac" | "windows" | "phone" | "review" | "report"));
+            self.lay_strip(sh, page);
+            sh.up.set_visible(!wizard && (matches!(page, "status" | "review") || (!self.trail.borrow().is_empty() && !page.starts_with("part-") && !matches!(page, "apply" | "done"))));
             // the light falls on the page's court, where it has one, else down the whole page
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
@@ -994,6 +1046,8 @@ impl Studio {
     pub fn go_at(self: &Rc<Self>, page: &str, at: Option<String>) {
         // the keyboard's settings have a page of their own (old links to them still arrive)
         let page = if page == "tweaks" && self.mode.get() == Mode::Center && at.as_deref().is_some_and(crate::pages::tweaks::is_input) { "keyboard" } else { page };
+        let (page, at) = if self.mode.get() == Mode::Center { crate::order::lead(page, at) } else { (page.to_string(), at) };
+        let page = page.as_str();
         // (it is a tab of Devices)
         let (page, at) = if page == "keyboard" { ("devices", Some(at.map_or("keyboard".into(), |a| format!("keyboard-{a}")))) } else { (page, at) };
         self.at_set.set(at.is_some());
@@ -1133,10 +1187,21 @@ impl Studio {
             return true;
         }
         let page = self.page.borrow().clone();
+        let back = if page == "review" || page.starts_with("part-") { None } else { self.trail.borrow_mut().pop() };
+        if let Some((p, at)) = back {
+            self.anew.set(true);
+            let rest = self.trail.take();
+            self.go_at(&p, at);
+            self.trail.replace(rest);
+            if let Some(sh) = self.shell.borrow().as_ref() {
+                sh.up.set_visible(!self.trail.borrow().is_empty() || p == "status");
+            }
+            return true;
+        }
         let to = match page.as_str() {
             "review" if !self.running.get() => self.center_return.borrow().clone(),
             p if p.starts_with("part-") => self.from.borrow().clone(),
-            p if rail::place_of(p) != p => rail::place_of(p).to_string(),
+            "status" => "dashboard".into(),
             _ => return false,
         };
         self.go(&to);
@@ -1154,7 +1219,7 @@ impl Studio {
     fn lay_sill(&self) {
         let here = self.mode.get() == Mode::Center && match self.page.borrow().as_str() {
             "tweaks" | "center-look" | "windows" => true,
-            "devices" => self.sill.get(),
+            crate::order::THING | "startup" | "space" | "devices" => self.sill.get(),
             "center-apps" => theme::width() == theme::Width::Small,
             _ => false,
         };
@@ -1278,6 +1343,119 @@ impl Studio {
         });
     }
 
+    /// A page that shows several parts opens another one itself.
+    pub fn on_part(&self, f: impl Fn(&str) -> bool + 'static) {
+        *self.on_part.borrow_mut() = Some(Rc::new(f));
+    }
+
+    /// Did a link of another page lead here?
+    pub fn came_by_link(&self) -> bool {
+        !self.trail.borrow().is_empty()
+    }
+
+    /// A place from the rail: its first part.
+    pub fn go_place(self: &Rc<Self>, id: &str) {
+        self.anew.set(true);
+        match crate::order::place(id).and_then(|p| p.parts.first()) {
+            Some(p) => self.go_part(p),
+            None => self.go(id),
+        }
+    }
+
+    /// A part from the strip.
+    pub fn go_part(self: &Rc<Self>, p: &'static crate::order::Part) {
+        let same = *self.page.borrow() == p.page;
+        let inside = self.on_part.borrow().clone();
+        if same && !self.running.get() && inside.is_some_and(|f| f(p.id)) {
+            self.anew.set(false);
+            self.trail.borrow_mut().clear();
+            self.part.set(Some(p));
+            self.parts.borrow_mut().insert(p.page.into(), p);
+            if let Some(sh) = self.shell.borrow().as_ref() {
+                self.lay_strip(sh, p.page);
+                sh.up.set_visible(false);
+            }
+            return;
+        }
+        self.anew.set(true);
+        self.go_at(p.page, Some(p.at.to_string()).filter(|a| !a.is_empty()));
+    }
+
+    /// How many choices wait in a part: a number on its tab.
+    pub fn part_count(&self, id: &str, n: usize) {
+        if let Some((place, head)) = self.tabs.borrow().as_ref() {
+            if let Some(i) = place.parts.iter().position(|p| p.id == id) {
+                head.count(i, n);
+            }
+        }
+    }
+
+    /// Which part `page` shows now; and the way back, when a link led there.
+    fn find_part(&self, page: &str) {
+        let shows_several = crate::order::all().filter(|(_, p)| p.page == page).count() > 1;
+        if shows_several && self.open_at.borrow().is_none() && std::env::var_os("ANDALUS_CENTER_OPEN").is_none() {
+            // (opened by its name alone: where one was)
+            let last = self.parts.borrow().get(page).map(|p| p.at.to_string());
+            self.open_at.replace(last);
+        }
+        let at = self.open_at.borrow().clone().or_else(|| std::env::var("ANDALUS_CENTER_OPEN").ok());
+        let ctx = self.ctx.borrow().clone();
+        let new = crate::order::find(page, at.as_deref(), ctx.as_deref()).map(|(_, p)| p);
+        let old = self.part.replace(new);
+        let from = self.page.borrow().clone();
+        if self.anew.take() {
+            self.trail.borrow_mut().clear();
+        } else if from.is_empty() || matches!(from.as_str(), "review" | "apply" | "done") || (from == page && old.map(|p| p.id) == new.map(|p| p.id)) {
+            // (the same page again: nothing to go back to)
+        } else if !matches!(page, "review" | "apply" | "done" | "status") && !page.starts_with("part-") {
+            let mut t = self.trail.borrow_mut();
+            t.push((from, old.map(|p| p.at.to_string()).filter(|a| !a.is_empty())));
+            // (nobody goes back further)
+            if t.len() > 8 {
+                t.remove(0);
+            }
+        }
+        if let Some(p) = new {
+            self.parts.borrow_mut().insert(page.into(), p);
+        }
+    }
+
+    /// The tabs of the open place, the open part lit.
+    fn lay_strip(self: &Rc<Self>, sh: &Shell, page: &str) {
+        let place = match self.part.get() {
+            _ if self.mode.get() == Mode::Wizard || matches!(page, "review" | "apply" | "done") => None,
+            Some(p) => crate::order::by_id(p.id).map(|(x, _)| x),
+            None => crate::order::place(rail::place_of(page)),
+        }
+        .filter(|p| !p.parts.is_empty());
+        sh.strip.set_visible(place.is_some());
+        let Some(place) = place else { return };
+        let mut tabs = self.tabs.borrow_mut();
+        let here = tabs.as_ref().is_some_and(|(p, h)| p.id == place.id && h.root.parent().as_ref() == Some(sh.strip.upcast_ref()));
+        if !here {
+            crate::widgets::clear(&sh.strip);
+            let w = Rc::downgrade(self);
+            let names: Vec<(String, Option<usize>)> = place.parts.iter().map(|p| (tr(p.name).to_string(), Some(0))).collect();
+            let h = crate::shelf::Head::new(&names, move |i| {
+                if let (Some(st), Some(p)) = (w.upgrade(), place.parts.get(i)) {
+                    st.go_part(p);
+                }
+            });
+            h.strip();
+            h.root.set_hexpand(true);
+            (0..names.len()).for_each(|i| h.count(i, 0));
+            sh.strip.append(&h.root);
+            sh.strip.append(&sh.wrong);
+            *tabs = Some((place, h));
+        }
+        let part = self.part.get();
+        if let Some((_, h)) = tabs.as_ref() {
+            // (a page opened from the first part: that one)
+            h.light(part.and_then(|x| place.parts.iter().position(|p| p.id == x.id)).unwrap_or(0));
+        }
+        sh.wrong.set_visible(part.is_some_and(|p| !p.fix.is_empty() && !crate::pages::thing::repairs_here(p)));
+    }
+
     pub fn on_up(&self, f: impl Fn() -> bool + 'static) {
         *self.on_up.borrow_mut() = Some(Rc::new(f));
     }
@@ -1392,7 +1570,7 @@ impl Studio {
             let (Some(st), Some(i)) = (w.upgrade(), v.and_then(|v| v.get::<i32>())) else { return };
             if st.mode.get() == Mode::Center {
                 if let Some(p) = usize::try_from(i).ok().and_then(|i| rail::places().nth(i)) {
-                    st.go(p);
+                    st.go_place(p);
                 }
             }
         });
@@ -1483,24 +1661,25 @@ pub fn page_key(p: &str) -> &'static str {
         "center-apps" => "page.apps",
         "tweaks" => "page.tweaks",
         "center-look" => "page.look",
-        "history" => "page.history",
-        "profiles" => "page.profiles",
+        "history" => "or.changed",
+        "profiles" => "or.setups",
+        "map" => "or.map",
         "eac" => "page.eac",
         "windows" => "page.windows",
         "phone" => "page.phone",
-        "troubleshoot" => "page.troubleshoot",
+        "troubleshoot" => "or.symptom",
         "report" => "page.report",
         crate::kdepages::PLACE => "page.kde",
         "sensors" => "page.sensors",
         "startup" => "page.startup",
         "space" => "page.space",
-        "perf" => "page.perf",
+        "perf" => "or.pc",
         "status" => "page.status",
         "updates" => "page.updates",
         "safety" => "page.safety",
         "games" => "page.games",
         "devices" => "page.devices",
-        "settings" => "page.settings",
+        "settings" => "or.settings",
         _ => "",
     }
 }

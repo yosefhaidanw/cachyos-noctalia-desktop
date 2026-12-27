@@ -21,7 +21,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("su.part_d", "The session needs these, so they have no switch here.", "تحتاجها الجلسة، فلا مفتاح لها هنا."),
     ("su.desktop", "Desktop", "سطح المكتب"),
     ("su.andalus", "Andalus", "أندلس"),
-    ("su.look", "Look page", "صفحة المظهر"),
+    ("su.look", "Appearance", "المظهر"),
     ("su.now", "Memory they use now", "ما تستعمله الآن من الذاكرة"),
     ("su.of", "of {}", "من {}"),
     ("su.count", "are turned on", "مفعّلة"),

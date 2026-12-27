@@ -40,6 +40,7 @@ pub mod settings;
 pub mod shop;
 pub mod space;
 pub mod startup;
+pub mod thing;
 pub mod trouble;
 pub mod ttests;
 pub mod tweakrow;
@@ -131,6 +132,8 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "space" => space::build(st),
         "games" => games::build(st),
         "devices" => devices::build(st),
+        crate::order::THING => thing::build(st),
+        "map" => thing::map(st),
         "settings" => settings::build(st),
         p if machine::is_stage(p) => machine::build(st, p),
         _ => welcome::build(st),
