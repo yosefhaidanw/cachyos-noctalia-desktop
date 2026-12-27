@@ -30,9 +30,10 @@ use std::sync::OnceLock;
 const SCHEMA: u32 = 1;
 const FILE: &str = "hardware/devices.toml";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    #[default]
     Mouse,
     Keyboard,
     /// it is one or both of them, and does not say which
@@ -47,12 +48,13 @@ pub enum Kind {
     Receiver,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Link {
     Cable,
     Receiver,
     Bluetooth,
+    #[default]
     /// a USB port: by cable, or through a receiver that does not say so
     Usb,
     /// the round port of older PCs
@@ -96,7 +98,7 @@ pub enum Battery {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Id(pub u16, pub u16);
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Device {
     /// the same as long as it stays connected; says nothing about it
     pub key: String,
@@ -108,6 +110,13 @@ pub struct Device {
     id: Option<Id>,
     /// the USB device it speaks through
     host: Option<Id>,
+}
+
+impl Device {
+    /// The same device, whatever its battery says?
+    pub fn like(&self, other: &Device) -> bool {
+        Device { battery: None, ..self.clone() } == Device { battery: None, ..other.clone() }
+    }
 }
 
 /// A battery as UPower tells it. A made-up machine has them in its file `upower.toml`.
@@ -268,8 +277,8 @@ impl Table {
         })
     }
 
-    pub fn apps(&self) -> impl Iterator<Item = &str> {
-        self.fit.iter().map(|f| f.app.as_str())
+    pub fn lists(&self) -> impl Iterator<Item = &Fit> {
+        self.fit.iter()
     }
 
     fn known(&self, i: Option<Id>) -> Option<&Known> {
@@ -634,7 +643,7 @@ const MAKERS: &[&str] = &[
 
 /// A name a person can read: without odd signs, and with the maker's name where that is known.
 fn plain(product: &str, maker: &str) -> String {
-    let clean = |s: &str| s.replace(['®', '™', '\0'], " ").chars().filter(|c| !c.is_control()).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean = |s: &str| s.replace(['®', '™', '_', '\0'], " ").chars().filter(|c| !c.is_control()).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
     let (p, m) = (clean(product), clean(maker));
     let has = |s: &str, b: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '-').any(|w| w == b.to_lowercase()) || b.contains(' ') && s.to_lowercase().contains(&b.to_lowercase());
     let brand = MAKERS.iter().find(|b| has(&m, b)).filter(|_| !MAKERS.iter().any(|b| has(&p, b)));
@@ -767,7 +776,7 @@ fn read_with(root: &Path, power: &[Power], t: &Table) -> Vec<Device> {
     v
 }
 
-fn one<'a>(key: &str, f: &Found, folder: Option<&Path>, of: impl Fn(&str) -> PathBuf, t: &'a Table, shape: Shape, power: Option<&Power>) -> Option<Device> {
+fn one(key: &str, f: &Found, folder: Option<&Path>, of: impl Fn(&str) -> PathBuf, t: &Table, shape: Shape, power: Option<&Power>) -> Option<Device> {
     let first = f.nodes.first();
     let bluetooth = first.is_some_and(|n| n.bus == 5);
     let u = f.usb.as_ref().map(|d| usb(&of(d))).unwrap_or_default();

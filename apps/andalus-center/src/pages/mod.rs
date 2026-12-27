@@ -13,6 +13,7 @@ pub mod done;
 pub mod eac;
 pub mod eac_run;
 pub mod games;
+pub mod gear;
 pub mod home;
 pub mod keyboard;
 pub mod launch;

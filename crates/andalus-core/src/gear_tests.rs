@@ -51,7 +51,9 @@ impl<'a> Pc<'a> {
 
     fn link(&self, class: &str, to: &str) {
         let name = to.rsplit('/').next().unwrap();
-        std::os::unix::fs::symlink(self.root.join(format!("sys{to}")), self.root.join("sys").join(class).join(name)).unwrap();
+        // (relative as the real ones are: the folder can be copied)
+        let to = "../".repeat(class.split('/').count()) + &to[1..];
+        std::os::unix::fs::symlink(&to, self.root.join("sys").join(class).join(name)).unwrap();
     }
 
     /// A USB device: its folder. `parts`: class, subclass, protocol of each.
@@ -269,7 +271,7 @@ fn a_desk_with_a_receiver_a_headset_and_a_keyboard() {
 fn a_laptop_has_its_own_keyboard_and_touchpad_last() {
     assert_eq!(lines("lap", laptop), [
         "Logitech G502 HERO Gaming Mouse | Mouse | Usb | - | piper",
-        "Huion Tablet_H640P | Tablet | Usb | - | -",
+        "Huion Tablet H640P | Tablet | Usb | - | -",
         " | Receiver | Receiver | - | -",
         " | Keyboard | Inside | - | -",
         " | Touchpad | Inside | - | -",
@@ -304,9 +306,11 @@ fn a_mouse_that_is_off_shows_no_old_number() {
     desktop(&s);
     let cell = s.join("sys/class/power_supply/hidpp_battery_0");
     fs::write(cell.join("online"), "0\n").unwrap();
+    let on = read(&s, &[]);
     assert_eq!(read(&s, &fake_power(&s))[0].battery, Some(Battery::Away));
     // without UPower the kernel's own word counts, a rough one too
     fs::write(cell.join("online"), "1\n").unwrap();
+    assert!(on[0] != read(&s, &[])[0] && on[0].like(&read(&s, &[])[0]) && !on[0].like(&on[1]));
     assert_eq!(read(&s, &[])[0].battery, Some(Battery::Has { left: Left::Percent(40), charge: Charge::Discharging }));
     fs::remove_file(cell.join("capacity")).unwrap();
     assert_eq!(read(&s, &[])[0].battery, None);

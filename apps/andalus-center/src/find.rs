@@ -250,7 +250,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("tweaks", "optimise تحسين"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
         ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
-        ("devices", "devices hardware monitor keyboard أجهزة شاشة لوحة المفاتيح"),
+        ("devices", "devices hardware monitor keyboard mouse headset controller أجهزة شاشة لوحة المفاتيح فأرة سماعة"),
         ("eac", "easy anti-cheat eac مكافحة الغش"),
         ("windows", "switch programs instead replace bitlocker files بدائل برامج بديل قرص ملفات وندوز"),
         ("profiles", "export import ملف شخصي تصدير استيراد"),
@@ -274,6 +274,8 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     for (at, key, sign, words) in [
         ("screens", "dev.screens", "dev", "screen monitor display arrange extend mirror tv projector شاشة ترتيب تمديد تكرار تلفاز"),
         ("keyboard", "dev.keyboard", "dev", "keyboard keys typing لوحة المفاتيح أزرار كيبورد كتابة"),
+        ("mine", "dev.mine", "dev", "connected plugged usb mouse keyboard headset headphones controller gamepad tablet receiver piper solaar openrgb rgb متصل موصول فأرة ماوس كيبورد سماعة يد تحكم ذراع لوح رسم"),
+        ("mine", "gr.find_battery", "bat", "battery charge wireless mouse headset controller percent level شحن بطارية لاسلكي ماوس فأرة سماعة يد"),
         ("screens-speed", "scr.speed", "dev", "refresh rate hertz hz fps 144 تردد هرتز سرعة الشاشة"),
         ("screens-size", "scr.size", "dev", "resolution blurry دقة أبعاد ضبابية"),
         ("screens-scale", "scr.scale", "dev", "scale zoom small large text bigger dpi تحجيم تكبير حجم الخط"),

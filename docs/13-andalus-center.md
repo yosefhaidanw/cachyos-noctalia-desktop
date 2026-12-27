@@ -187,6 +187,7 @@ After the first run, the same window is a **control center**:
 | Troubleshoot | checks and repairs by area |
 | Tweaks | apply single settings |
 | Keyboard | languages, switch keys, easy key changes, repeat, shortcuts, the light behind the keys. Languages, keys and light work at once through KDE's own settings and each has Undo; the shortcut switches wait for the review |
+| My devices | the mice, keyboards, headsets, controllers and drawing tablets that are connected: how, their battery where the system knows it, and at most one app made for that model. It only reads: no device is opened or asked |
 | Look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
 | History | past runs, each change with its value from before, and **Undo** for each run |
 | Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
@@ -342,6 +343,22 @@ the pages and the test switches.
 - **After applying the Andalus desktop**, log out and in once.
 - **For testers:** run `andalus plan <profile>` first and send the output along with any problem.
   The logs of every run are in `~/.local/state/andalus/runs/`.
+
+### My devices
+
+`andalus_core::gear` reads the kernel's list of input devices, the USB and power folders of `/sys`,
+and what UPower holds ready. One device appears once, however many entries it has. The case's
+buttons, light controllers, webcams, hubs, security keys and programs that act as a keyboard are left
+out. Serial numbers and addresses never leave the module.
+
+Which app suits which model is in `data/hardware/devices.toml`: vendor and product numbers taken from
+each app's own list, with the version, the source and the date. A model on no list gets no suggestion;
+the page says that it works as it is. `andalus data check` checks the file. To add models, take them
+from the app's list, never from a similar name.
+
+While the page is seen, the list is compared every two seconds and batteries are read every ten;
+otherwise nothing is read. Pictures use made-up machines (`ANDALUS_LIVE_ROOT`): the tests write them
+with `ANDALUS_SAMPLES=<folder> cargo test -p andalus-core gear`.
 
 ## Suggestions, and settings that will not settle
 

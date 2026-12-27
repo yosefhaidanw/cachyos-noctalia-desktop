@@ -192,7 +192,7 @@ pub fn run() -> Report {
         r.problems.push(e);
     }
     match crate::gear::load() {
-        Ok(t) => r.problems.extend(t.apps().filter(|a| d.cat.app(a).is_none()).map(|a| format!("devices.toml: unknown app '{a}'"))),
+        Ok(t) => r.problems.extend(t.lists().filter(|f| d.cat.app(&f.app).is_none()).map(|f| format!("devices.toml: unknown app '{}'", f.app))),
         Err(e) => r.problems.push(e),
     }
     r.problems.extend(guide(&d));
