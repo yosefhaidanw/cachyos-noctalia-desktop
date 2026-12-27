@@ -136,7 +136,10 @@ button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0
 .rec-what { font-size: .82rem; color: var(--ledge-ink2); }
 
 /* ---------- top bar ---------- */
-.topbar { min-height: 3.5rem; padding: 0 0 0 1.75rem; }
+/* (the logo in the middle over the rail, which is 6.25 wide) */
+.topbar { min-height: 3.5rem; }
+.topbar:dir(ltr) { padding: 0 0 0 2.07rem; }
+.topbar:dir(rtl) { padding: 0 2.07rem 0 0; }
 .topbar > image { -gtk-icon-size: 2.1rem; }
 .find-button {
   margin-top: .65rem;
@@ -146,13 +149,6 @@ button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0
 }
 .find-button:hover { background: color-mix(in srgb, var(--well) 88%, transparent); color: var(--ink); }
 .find-key { color: var(--ink-2); font-size: .8rem; font-weight: 500; }
-/* (their size stands in studio.rs: it does not follow the scale) */
-.win-button, .win-button:hover, .win-button:active { background: none; }
-.win-face { border-radius: 50%; }
-.win-button { min-width: 0; min-height: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--ink); }
-.win-button:hover > .win-face { background-color: var(--subtle); }
-.win-button.close:hover > .win-face { background-color: var(--error-color); color: var(--floor); }
-/* (beside the window's buttons: their size, see top_bar) */
 .topbar menubutton > button { min-height: 0; min-width: 0; padding: 0; border-radius: .4rem; }
 
 /* ---------- rail ---------- */
@@ -438,6 +434,16 @@ scrolledwindow.shelf-in > viewport > shelf { margin: 0; }
 .card-sign { color: var(--act-ink); background: var(--act); border-radius: 50%; padding: .2rem; box-shadow: 0 0 0 1.5px var(--room1); }
 tile.now { box-shadow: inset 0 0 0 1.5px var(--act), 0 1.5px 0 var(--rim); }
 tile.now.picked { box-shadow: 0 0 0 2px var(--act); }
+tile.tried { box-shadow: 0 0 0 2px var(--ink-2); }
+/* (larger than it looks: easy to hit) */
+button.card-add { min-width: 1.75rem; min-height: 1.75rem; padding: .3rem; margin: 0; background: none; box-shadow: none; border-radius: .5rem; }
+button.card-add > stack { min-width: 1.6rem; min-height: 1.6rem; border-radius: 50%; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .35); }
+button.card-add:hover > stack { background: var(--act); color: var(--act-ink); }
+button.card-add.on > stack { background: var(--act); color: var(--act-ink); box-shadow: 0 0 0 1.5px var(--room1); }
+button.card-add glyph { margin: .3rem; }
+.try-bar { margin: .5rem; padding: .3rem .4rem; border-radius: 1.4rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+.try-bar > label { font-size: .88rem; margin: 0 .7rem; }
+box.try-bar button.try-add { min-height: 2rem; padding: 0 .9rem; margin: 0; border-radius: 1.1rem; background: var(--act); color: var(--act-ink); box-shadow: none; font-size: .9rem; }
 .tab-n.waiting { color: var(--act); font-weight: 700; }
 .look-court { margin: .2rem 1.6rem .4rem 0; }
 .look-court:dir(rtl) { margin: .2rem 0 .4rem 1.6rem; }

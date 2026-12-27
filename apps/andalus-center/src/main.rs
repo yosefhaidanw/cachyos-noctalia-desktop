@@ -33,7 +33,7 @@
 //! ANDALUS_CENTER_LOOK_EXPAND=<group,…> opens those groups of the Look page (screenshots);
 //! ANDALUS_CENTER_LOOK=<preset>[,<option>…] chooses them on the Look step (screenshots, tests).
 //! ANDALUS_CENTER_DECORATION_LAYOUT=<layout> stands in for the desktop's gtk-decoration-layout for
-//! this run, e.g. "close,minimize,maximize:"; the window buttons stay on the right anyway.
+//! this run, e.g. "close,minimize,maximize:".
 //! ANDALUS_CENTER_FONT_RENDERING=automatic keeps GTK's automatic font rendering (it cuts the top
 //! off some letters; the default is "manual", docs/14 §13.10).
 //! ANDALUS_CENTER_TS_RUN=<tool,…|all> runs those Troubleshoot checks when the page opens (with
@@ -72,6 +72,7 @@ mod court;
 mod desktop;
 mod engine;
 mod find;
+mod frame;
 mod glyph;
 mod i18n;
 mod kdeconnect;

@@ -75,7 +75,7 @@ pub(super) fn saved_dialog(st: &Rc<Studio>, file: &gio::File, path: &std::path::
             }
         });
     });
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 /// The run's log in a dialog (from a failed item's "Details").
@@ -97,7 +97,7 @@ fn log_dialog(st: &Rc<Studio>, title: &str, why: &str, log: &str) {
     d.set_extra_child(Some(&f));
     d.add_response("close", tr("common.close"));
     d.set_close_response("close");
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
     // the end of the log is where the failure is
     let adj = sc.vadjustment();
     glib::idle_add_local_once(move || adj.set_value(adj.upper()));

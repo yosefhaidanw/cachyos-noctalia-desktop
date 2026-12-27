@@ -512,7 +512,7 @@ fn firmware_button(st: &Rc<Studio>, e: &Eac) -> gtk::Button {
                 Err(err) => st2.toast(&format!("systemctl: {err}")),
             }
         });
-        d.present(Some(&st.win));
+        d.present(Some(&st.host));
     });
     b
 }

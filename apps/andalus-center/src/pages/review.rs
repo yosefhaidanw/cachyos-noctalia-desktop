@@ -8,6 +8,7 @@ use crate::studio::{Mode, Pending, Studio};
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::plan::Plan;
+use andalus_core::profile::Profile;
 use andalus_core::tweaks::Action;
 use std::rc::Rc;
 
@@ -295,17 +296,101 @@ fn nothing(st: &Rc<Studio>, c: &gtk::Box, plan: &Plan) {
     });
 }
 
+/// One thing of the plan, as it was asked for.
+#[derive(Clone)]
+enum Item {
+    App(String),
+    /// the packages of an app that would go
+    Gone(Option<String>, Vec<String>),
+    Default(String),
+    /// a setting or a part of the look
+    Set(String),
+}
+
+/// The profile without this; `None`: it comes with something else, and goes only with that.
+/// `look`: the parts of the look in the plan, for a ready look that is taken apart.
+fn without(p: &Profile, i: &Item, look: &[String]) -> Option<Profile> {
+    let mut n = p.clone();
+    match i {
+        Item::App(id) => {
+            n.apps.retain(|a| a != id);
+            n.defaults.retain(|_, a| a != id);
+            if !p.presets.is_empty() && !p.exclude.contains(id) {
+                n.exclude.push(id.clone());
+            }
+        }
+        Item::Gone(app, packages) => {
+            n.remove.retain(|r| !packages.contains(r) && Some(r) != app.as_ref());
+            if let Some(a) = app.as_ref().filter(|a| p.replace_defaults && !p.keep.contains(a)) {
+                n.keep.push(a.clone());
+            }
+        }
+        Item::Default(role) => {
+            n.defaults.remove(role);
+        }
+        Item::Set(id) => {
+            n.tweaks.retain(|t| t != id);
+            if p.look.is_some() && look.contains(id) {
+                n.look = None;
+                for l in look.iter().filter(|l| *l != id && !p.tweaks.contains(l)) {
+                    n.tweaks.push(l.clone());
+                }
+            }
+        }
+    }
+    (n != *p).then_some(n)
+}
+
+/// A card's cross: the review once more, without it; what waits forgets it as well.
+fn can_leave(st: &Rc<Studio>, card: &changes::Card, name: &str, i: Item, look: &[String]) {
+    let Some(Pending::Profile { profile, setup, title }) = st.pending.borrow().clone() else { return };
+    let Some(p) = without(&profile, &i, look) else { return };
+    let w = Rc::downgrade(st);
+    card.leave_out(name, move || {
+        let Some(st) = w.upgrade() else { return };
+        {
+            let mut w = st.waiting.borrow_mut();
+            match &i {
+                Item::App(id) => {
+                    w.apps.remove(id);
+                    w.defaults.retain(|_, a| a != id);
+                }
+                Item::Gone(app, _) => {
+                    if let Some(a) = app {
+                        w.remove.remove(a);
+                        w.replace.remove(a);
+                    }
+                }
+                Item::Default(role) => drop(w.defaults.remove(role)),
+                Item::Set(id) => {
+                    w.tweaks.remove(id);
+                    w.look.retain(|_, l| l != id);
+                }
+            }
+        }
+        if setup {
+            // (made anew from what waits)
+            st.go("review");
+        } else {
+            st.review(p.clone(), title.clone());
+        }
+    });
+}
+
 /// The court: what goes first (nothing may leave unnoticed), then what comes, the default apps,
 /// the settings and the look. Package names, files and services are under "Technical details".
 fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
     let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
+    let looks: Vec<String> = plan.tweaks.iter().filter(|tc| is_look(ctx, &tc.id)).map(|tc| tc.id.clone()).collect();
     let gone = changes::removed(ctx, plan);
     if !gone.is_empty() {
         let g = changes::grid();
         for r in &gone {
             // (chosen by hand in Apps, not by a profile)
             let own = r.app.as_ref().is_some_and(|a| st.waiting.borrow().remove.contains(a));
-            g.put(&changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 40), &r.name, if own { tr("rev.why_you") } else { &r.why }, Mark::Remove).child);
+            let card = changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 40), &r.name, if own { tr("rev.why_you") } else { &r.why }, Mark::Remove);
+            can_leave(st, &card, &r.name, Item::Gone(r.app.clone(), r.packages.clone()), &looks);
+            g.put(&card.child);
         }
         c.append(&changes::section(tr("a6.r_remove"), gone.len(), tr("rev.remove_d"), &g));
     }
@@ -320,6 +405,9 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
             };
             let card = changes::Card::new(changes::app_icon(ctx, Some(&a.id), &name, 40), &name, &cap, Mark::None);
             card.child.set_tooltip_text(changes::app_tooltip(ctx, &a.id).as_deref());
+            if a.needed_by.is_none() {
+                can_leave(st, &card, &name, Item::App(a.id.clone()), &looks);
+            }
             g.put(&card.child);
         }
         c.append(&changes::section(tr("a6.r_install"), plan.apps.len(), "", &g));
@@ -331,7 +419,9 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
             let role = super::shop::role_name(ctx, &d.role);
             let kept: Vec<String> = d.kept.iter().map(tx).collect();
             let cap = if kept.is_empty() { role.to_string() } else { format!("{role} · {}", trf("rev.default_kept", &[&kept.join(sep)])) };
-            g.put(&changes::Card::new(changes::app_icon(ctx, Some(&d.app), &name, 40), &name, &cap, Mark::None).child);
+            let card = changes::Card::new(changes::app_icon(ctx, Some(&d.app), &name, 40), &name, &cap, Mark::None);
+            can_leave(st, &card, &format!("{role}: {name}"), Item::Default(d.role.clone()), &looks);
+            g.put(&card.child);
         }
         c.append(&changes::section(tr("a6.r_defaults"), plan.defaults.len(), "", &g));
     }
@@ -345,6 +435,7 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
             if tc.root {
                 card.child.set_tooltip_text(Some(tr("a6.r_lock")));
             }
+            can_leave(st, &card, &tweak_name(ctx, &tc.id, &tc.name), Item::Set(tc.id.clone()), &looks);
             g.put(&card.child);
         }
         let hint = if tweaks.iter().any(|t| t.root) { tr("a6.r_settings_d") } else { "" };
@@ -354,6 +445,7 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
     if !look.is_empty() {
         let g = changes::picture_grid(look.len() <= FEW);
         for c in &look {
+            can_leave(st, &c.card, &ctx.tweak(&c.id).map(|t| t.name_in(crate::i18n::lang()).to_string()).unwrap_or_default(), Item::Set(c.id.clone()), &looks);
             g.put(&c.card.child);
         }
         c.append(&changes::section(tr("rev.look_t"), look.len(), "", &g));
@@ -544,7 +636,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, c: &gtk::B
                 }
             }
         });
-        d.present(Some(&st.win));
+        d.present(Some(&st.host));
     });
     let c = confirm.clone();
     st.on_next(move || c());
@@ -600,4 +692,35 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         });
     });
     page.upcast()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v(l: &[&str]) -> Vec<String> {
+        l.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn one_thing_can_be_left_out() {
+        let p = Profile { apps: v(&["vlc", "gimp"]), tweaks: v(&["a", "look-x"]), remove: v(&["konsole"]), defaults: [("video-player".to_string(), "vlc".to_string())].into(), ..Default::default() };
+        let n = without(&p, &Item::App("vlc".into()), &[]).unwrap();
+        assert_eq!((n.apps, n.defaults.len()), (v(&["gimp"]), 0));
+        assert_eq!(without(&p, &Item::Set("look-x".into()), &v(&["look-x"])).unwrap().tweaks, v(&["a"]));
+        assert_eq!(without(&p, &Item::Gone(Some("konsole".into()), v(&["konsole"])), &[]).unwrap().remove, v(&[]));
+        assert_eq!(without(&p, &Item::Default("video-player".into()), &[]).unwrap().apps, p.apps);
+        // what comes with something else has no cross
+        assert!(without(&p, &Item::Set("part-of-a".into()), &[]).is_none());
+        assert!(without(&p, &Item::App("other".into()), &[]).is_none());
+    }
+
+    #[test]
+    fn a_ready_look_or_a_set_is_taken_apart() {
+        let p = Profile { look: Some("nord".into()), presets: v(&["basics"]), replace_defaults: true, ..Default::default() };
+        let n = without(&p, &Item::Set("l2".into()), &v(&["l1", "l2", "l3"])).unwrap();
+        assert_eq!((n.look, n.tweaks), (None, v(&["l1", "l3"])));
+        assert_eq!(without(&p, &Item::App("vlc".into()), &[]).unwrap().exclude, v(&["vlc"]));
+        assert_eq!(without(&p, &Item::Gone(Some("dolphin".into()), v(&["dolphin"])), &[]).unwrap().keep, v(&["dolphin"]));
+    }
 }

@@ -253,7 +253,7 @@ pub(super) fn make(st: &Rc<Studio>, ctx: &Rc<Ctx>) {
     tv.set_content(Some(&b));
     d.set_child(Some(&tv));
     d.set_focus(Some(&words.first_child().unwrap_or_else(|| words.clone().upcast())));
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 /// Read the look if it goes along, ask where to, write it. The dialog closes when it is saved.

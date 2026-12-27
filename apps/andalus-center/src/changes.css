@@ -45,3 +45,5 @@ stack.chg-mark.chg-lock { background-color: var(--tile); color: var(--ink); }
 .chg-confirm-line image { color: var(--ink-2); }
 .chg-confirm-more { color: var(--ink-2); font-size: var(--fs-caption); font-weight: 600; }
 
+button.chg-out { min-width: 2rem; min-height: 2rem; padding: 0; margin: 0 .2rem; border-radius: 50%; color: var(--ink-2); }
+button.chg-out:hover { color: var(--need); background: var(--subtle); }

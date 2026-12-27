@@ -685,7 +685,7 @@ fn files_dialog(st: &Rc<Studio>, files: &[Changed]) {
             }
         });
     }
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 // ------------------------------------------------------------------------------------- samples

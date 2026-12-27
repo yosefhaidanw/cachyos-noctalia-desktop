@@ -153,7 +153,7 @@ fn ask(st: &Rc<Studio>, what: What, items: Vec<(&'static str, String)>, after: R
             run(&st, what, after.clone());
         }
     });
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 enum Msg {
@@ -213,7 +213,7 @@ fn run(st: &Rc<Studio>, what: What, after: Rc<dyn Fn()>) {
     d.set_response_enabled("close", false);
     d.set_close_response("close");
     d.set_can_close(false);
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 
     let (tx, rx) = async_channel::unbounded::<Msg>();
     let fake = st.fake.is_some();

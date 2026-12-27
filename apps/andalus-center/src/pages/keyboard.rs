@@ -751,7 +751,7 @@ fn add_dialog(p: &Rc<Page>) {
     });
     d.set_child(Some(&b));
     d.set_focus(Some(&e));
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 /// The keyboards for these words: without any, one for each language; else every variant, the ones

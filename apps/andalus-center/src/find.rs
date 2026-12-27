@@ -523,6 +523,7 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
     b.append(&sc);
     let d = adw::Dialog::builder().title(tr("find.title")).content_width(620).content_height(520).child(&b).build();
     d.add_css_class("find-dialog");
+    widgets::close_outside(&d, &b);
 
     let all = Rc::new(RefCell::new(hits(st)));
     let shown: Rc<RefCell<Vec<Hit>>> = Rc::default();
@@ -645,7 +646,7 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
         }
     });
     d.set_focus(Some(&entry));
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
     if !typed.is_empty() {
         entry.set_text(typed);
     }

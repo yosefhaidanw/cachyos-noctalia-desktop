@@ -648,7 +648,7 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, a: &App, by: Option<&Launcher>) {
     b.append(&line);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build();
     d.set_child(Some(&sc));
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 /// A launcher's icon, else its first letter: the section's sign would make them all alike.

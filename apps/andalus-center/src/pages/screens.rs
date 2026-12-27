@@ -768,7 +768,7 @@ impl Page {
                 p.shelf(move || screens::save_own(&l, &name), None);
             }
         });
-        d.present(Some(&st.win));
+        d.present(Some(&st.host));
         e.grab_focus();
     }
 

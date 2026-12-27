@@ -216,6 +216,15 @@ impl Card {
         card
     }
 
+    /// A small cross at the end that leaves this out of the review.
+    pub fn leave_out(&self, name: &str, f: impl Fn() + 'static) {
+        let b = gtk::Button::builder().child(&crate::glyph::Glyph::new("win-close", 16)).valign(gtk::Align::Center).tooltip_text(crate::i18n::trf("rev.out", &[&name])).build();
+        b.add_css_class("flat");
+        b.add_css_class("chg-out");
+        b.connect_clicked(move |_| f());
+        self.child.append(&b);
+    }
+
     pub fn set_mark(&self, mark: Mark) {
         self.mark.set_visible_child_name(mark.name());
         self.mark.set_visible(!matches!(mark, Mark::None | Mark::Waiting));

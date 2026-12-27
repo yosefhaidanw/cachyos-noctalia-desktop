@@ -169,7 +169,7 @@ pub fn shortcuts_dialog(st: &Rc<Studio>) {
     g.set_margin_end(24);
     tv.set_content(Some(&g));
     d.set_child(Some(&tv));
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 pub fn about_dialog(st: &Rc<Studio>) {
@@ -181,5 +181,5 @@ pub fn about_dialog(st: &Rc<Studio>) {
         .license_type(gtk::License::MitX11)
         .developer_name("Andalus")
         .build();
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }

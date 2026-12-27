@@ -301,7 +301,7 @@ fn confirm_mango(st: &Rc<Studio>) {
             Err(e) => st.toast(&e),
         }
     });
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 /// The tabs: the line, whether a game runs at all (pages/library.rs), and the lab where it was

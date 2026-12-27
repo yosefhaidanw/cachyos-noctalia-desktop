@@ -412,7 +412,7 @@ fn add_dialog(page: &Rc<Page>) {
     }
     d.set_child(Some(&b));
     d.set_focus(Some(&e));
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 fn offer_row(o: &Offer) -> gtk::ListBoxRow {

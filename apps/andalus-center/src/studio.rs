@@ -176,7 +176,9 @@ struct Shell {
 
 pub struct Studio {
     pub app: adw::Application,
-    pub win: adw::ApplicationWindow,
+    pub win: gtk::ApplicationWindow,
+    /// what dialogs are presented on (frame.rs)
+    pub host: gtk::Widget,
     pub args: Args,
     pub fake: Option<Fake>,
     pub settings: RefCell<Settings>,
@@ -240,7 +242,7 @@ impl Studio {
         let settings = Settings::load();
         let lang = args.lang.clone().unwrap_or_else(|| effective_language(&settings.language).to_string());
         apply_language(&lang);
-        let win = adw::ApplicationWindow::builder()
+        let win = gtk::ApplicationWindow::builder()
             .application(app)
             .title(crate::i18n::own_name())
             .icon_name("andalus-center")
@@ -249,6 +251,7 @@ impl Studio {
             .width_request(860)
             .height_request(600)
             .build();
+        let host = crate::frame::host(&win);
         let mode = match args.page.as_deref() {
             Some(p) if is_center(p) => Mode::Center,
             Some(_) => Mode::Wizard,
@@ -258,6 +261,7 @@ impl Studio {
         let st = Rc::new(Studio {
             app: app.clone(),
             win,
+            host,
             fake: crate::runner::fake_mode(),
             args,
             settings: RefCell::new(settings),
@@ -475,7 +479,7 @@ impl Studio {
     fn rebuild_to(self: &Rc<Self>, page: &str) {
         self.fit();
         let shell = self.build_shell();
-        self.win.set_content(Some(&shell.sky));
+        crate::frame::set_content(&self.host, &shell.sky);
         self.fit();
         *self.shell.borrow_mut() = Some(shell);
         self.page.replace(String::new());
@@ -492,7 +496,7 @@ impl Studio {
         let width = theme::Width::of(w - side, u);
         let short = theme::is_short(h, u);
         let changed = theme::set_scale(u) | theme::set_room(width, short);
-        if let Some(r) = self.win.content() {
+        if let Some(r) = crate::frame::content(&self.host) {
             for c in theme::Width::ALL {
                 if c == width { r.add_css_class(c.class()) } else { r.remove_css_class(c.class()) }
             }
@@ -518,7 +522,7 @@ impl Studio {
             st.fitting.set(false);
             if st.fit() {
                 st.fitted.set(Some(std::time::Instant::now()));
-                if let Some(r) = st.win.content() {
+                if let Some(r) = crate::frame::content(&st.host) {
                     theme::again(&r);
                 }
             }
@@ -594,71 +598,26 @@ impl Studio {
         b
     }
 
-    /// The bar over everything: the logo on the left, the window's buttons on the right, in both
-    /// languages. The search lies in the middle of it.
+    /// The line over everything: the logo over the rail; the search lies in the middle. (The
+    /// window's buttons are the system's, in its own title bar: see frame.rs.)
     fn top_bar(self: &Rc<Self>, wizard: bool) -> gtk::WindowHandle {
         let logo = crate::pages::welcome::logo(-1);
         logo.set_valign(gtk::Align::Center);
         logo.set_tooltip_text(Some(crate::i18n::own_name()));
-        let end = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        end.set_direction(gtk::TextDirection::Ltr);
-        // the same three buttons in the same order under every desktop theme; one size and one place in
-        // the corner whatever the size of the window, as in every other app. (The rail is 86 pixels at
-        // its narrowest: three buttons and the same air on both sides)
-        const SIDE: i32 = 28;
-        const TOP: i32 = 6;
-        // under a finger they look the same and stand in the same place, but can be hit above and
-        // below too (`.touch` in frame.css; the rail has no room for wider ones)
-        let touch = crate::pages::machine::touch();
-        let (tall, top) = if touch { (SIDE + 12, 0) } else { (SIDE, TOP) };
-        if touch {
+        if crate::pages::machine::touch() {
             self.win.add_css_class("touch");
         }
-        // the round part that is seen, in the middle of what can be hit
-        let face = move |icon: &str| {
-            let g = crate::glyph::Glyph::fixed(icon, 24);
-            g.set_halign(gtk::Align::Center);
-            g.set_hexpand(true);
-            let b = gtk::Box::builder().valign(gtk::Align::Center).hexpand(false).width_request(SIDE).height_request(SIDE).build();
-            b.add_css_class("win-face");
-            b.append(&g);
-            b
-        };
-        if wizard {
-            let m = self.menu();
-            m.set_valign(gtk::Align::Start);
-            m.set_margin_top(TOP);
-            m.set_size_request(SIDE, SIDE);
-            m.set_margin_end(8);
-            end.append(&m);
-        }
-        end.set_margin_end(1);
-        for (icon, action, name) in [("win-min", "window.minimize", tr("win.minimize")), ("win-max", "window.toggle-maximized", tr("win.maximize")), ("win-close", "window.close", tr("common.close"))] {
-            let b = gtk::Button::builder().child(&face(icon)).action_name(action).valign(gtk::Align::Start).margin_top(top).focus_on_click(false).width_request(SIDE).height_request(tall).build();
-            b.add_css_class("win-button");
-            b.update_property(&[gtk::accessible::Property::Label(name)]);
-            if action == "window.close" {
-                b.add_css_class("close");
-            }
-            if action == "window.toggle-maximized" {
-                let w = b.downgrade();
-                let say = move |win: &adw::ApplicationWindow| {
-                    let Some(b) = w.upgrade() else { return };
-                    let big = win.is_maximized();
-                    b.set_child(Some(&face(if big { "win-back" } else { "win-max" })));
-                    b.update_property(&[gtk::accessible::Property::Label(tr(if big { "win.restore" } else { "win.maximize" }))]);
-                };
-                say(&self.win);
-                self.win.connect_maximized_notify(say);
-            }
-            end.append(&b);
-        }
         let c = gtk::CenterBox::new();
-        c.set_direction(gtk::TextDirection::Ltr);
         // (not "top": an overlay gives that class to whatever lies at its top)
         c.add_css_class("topbar");
         c.set_start_widget(Some(&logo));
-        c.set_end_widget(Some(&end));
+        if wizard {
+            let m = self.menu();
+            m.set_valign(gtk::Align::Center);
+            m.set_size_request(32, 32);
+            m.set_margin_end(12);
+            c.set_end_widget(Some(&m));
+        }
         gtk::WindowHandle::builder().child(&c).build()
     }
 
@@ -1471,20 +1430,7 @@ pub fn apply_language(lang: &str) {
     let ar = lang == "ar";
     crate::i18n::set_arabic(ar);
     gtk::Widget::set_default_direction(if ar { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
-    pin_window_buttons();
-}
-
-/// Keep the window buttons on the right whatever the desktop's `gtk-decoration-layout` or the
-/// language: GTK puts the part before ':' at the reading start, which is the right in Arabic, so
-/// the layout is mirrored there. Only this process's GTK settings change, never the desktop's.
-pub fn pin_window_buttons() {
-    if let Some(s) = gtk::Settings::default() {
-        let cur = s.gtk_decoration_layout().map(|g| g.to_string()).unwrap_or_default();
-        let want = right_layout(&cur, gtk::Widget::default_direction() == gtk::TextDirection::Rtl);
-        if cur != want {
-            s.set_gtk_decoration_layout(Some(&want));
-        }
-    }
+    crate::frame::follow_buttons();
 }
 
 /// GTK's "automatic" font rendering (GTK 4.16 and later) cuts the top pixel row off capitals and
@@ -1499,20 +1445,6 @@ fn crisp_text(s: &gtk::Settings) {
         if let Some(v) = glib::EnumClass::with_type(p.value_type()).and_then(|c| c.to_value_by_nick("manual")) {
             s.set_property_from_value("gtk-font-rendering", &v);
         }
-    }
-}
-
-/// `layout`'s window buttons (minimise, maximise, close: the ones it has, all three if it has no
-/// close button), always in that order on the right of the title bar. `rtl`: the window is right
-/// to left, where GTK puts the part before ':' on the right.
-fn right_layout(layout: &str, rtl: bool) -> String {
-    let has = |b: &str| layout.split([':', ',']).any(|x| x.trim() == b);
-    let mut buttons: Vec<&str> = if has("close") { ["minimize", "maximize", "close"].into_iter().filter(|b| has(b)).collect() } else { vec!["minimize", "maximize", "close"] };
-    if rtl {
-        buttons.reverse();
-        format!("{}:", buttons.join(","))
-    } else {
-        format!(":{}", buttons.join(","))
     }
 }
 
@@ -1591,14 +1523,13 @@ pub fn activate(app: &adw::Application, args: Args) {
     apply_appearance(&look);
     theme::start();
     // ANDALUS_CENTER_DECORATION_LAYOUT=<gtk-decoration-layout> stands in for the desktop's layout
-    // for one run (tests: the buttons stay on the right even with "close,minimize,maximize:")
+    // for one run (tests)
     if let Some(s) = gtk::Settings::default() {
         crisp_text(&s);
         if let Some(l) = std::env::var("ANDALUS_CENTER_DECORATION_LAYOUT").ok().filter(|v| !v.is_empty()) {
             s.set_gtk_decoration_layout(Some(&l));
         }
-        // the desktop may change it later (another look, a GNOME setting): pin it again
-        s.connect_gtk_decoration_layout_notify(|_| pin_window_buttons());
+        crate::frame::watch_buttons(&s);
     }
     let st = Studio::new(app, args);
     st.win.present();
@@ -1611,22 +1542,4 @@ pub fn activate(app: &adw::Application, args: Args) {
 
 thread_local! {
     static STUDIO: RefCell<Option<Rc<Studio>>> = const { RefCell::new(None) };
-}
-
-#[cfg(test)]
-mod tests {
-    use super::right_layout;
-
-    #[test]
-    fn window_buttons_stay_on_the_right() {
-        for l in ["icon:minimize,maximize,close", "close,minimize,maximize:", "", "close,maximize,minimize:icon", ":minimize,maximize,close"] {
-            assert_eq!(right_layout(l, false), ":minimize,maximize,close", "{l}");
-            assert_eq!(right_layout(l, true), "close,maximize,minimize:", "{l}");
-        }
-        assert_eq!(right_layout("appmenu:close", false), ":close");
-        assert_eq!(right_layout("close:appmenu", true), "close:");
-        assert_eq!(right_layout("icon:", false), ":minimize,maximize,close");
-        // idempotent: pinning again after a language change only mirrors it
-        assert_eq!(right_layout(&right_layout("appmenu:close", true), false), ":close");
-    }
 }

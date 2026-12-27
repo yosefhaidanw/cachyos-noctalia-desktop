@@ -249,7 +249,7 @@ fn turn_off(st: &Rc<Studio>, id: &str) {
                         st.go("history");
                     }
                 });
-                d.present(Some(&st.win));
+                d.present(Some(&st.host));
             }
         }
     });
@@ -308,7 +308,7 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) {
     b.append(&line);
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build();
     d.set_child(Some(&sc));
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 fn foot(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) -> (gtk::Box, impl FnOnce(&Card) -> Rc<Foot>) {

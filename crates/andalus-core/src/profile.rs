@@ -26,7 +26,7 @@ use std::path::Path;
 /// over; ours are checked against this list, `andalus data check`).
 pub const FIELDS: &[&str] = &["name", "description", "presets", "apps", "exclude", "replace_defaults", "remove", "tweaks", "look", "set_defaults", "keep", "defaults"];
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 pub struct Profile {
     #[serde(default)]
     pub name: String,

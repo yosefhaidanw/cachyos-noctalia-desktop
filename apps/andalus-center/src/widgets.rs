@@ -37,6 +37,21 @@ pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
+/// A press beside `child`, the dialog's content, closes the dialog (where nothing is lost by it).
+pub fn close_outside(d: &adw::Dialog, child: &impl IsA<gtk::Widget>) {
+    let g = gtk::GestureClick::new();
+    g.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let (d2, c) = (d.downgrade(), child.as_ref().downgrade());
+    g.connect_pressed(move |g, _, x, y| {
+        let (Some(d), Some(c)) = (d2.upgrade(), c.upgrade()) else { return };
+        if c.compute_bounds(&d).is_some_and(|b| !b.contains_point(&gtk::graphene::Point::new(x as f32, y as f32))) {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            d.close();
+        }
+    });
+    d.add_controller(g);
+}
+
 /// "Back", with the key that does the same.
 pub fn up_button() -> gtk::Button {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);

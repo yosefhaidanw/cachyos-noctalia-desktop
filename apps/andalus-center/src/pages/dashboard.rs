@@ -668,7 +668,7 @@ fn services_dialog(st: &Rc<Studio>, units: Vec<String>) {
     d.set_extra_child(Some(&f));
     d.add_response("close", tr("common.close"));
     d.set_close_response("close");
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
     st.spawn(async move {
         let text = engine::bg(move || units.iter().map(|u| dashinfo::unit_status(u)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")).await;
         l.set_label(if text.trim().is_empty() { tr("a6.no_log") } else { &text });

@@ -427,7 +427,7 @@ impl Ui {
         b.append(&close);
         d.set_child(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build()));
         d.set_focus(Some(&close));
-        d.present(Some(&st.win));
+        d.present(Some(&st.host));
     }
 }
 

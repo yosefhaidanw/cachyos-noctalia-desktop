@@ -382,7 +382,7 @@ fn words(w: &gtk::Widget) -> String {
 }
 
 /// Tab from the start of the window until it comes round, and what that shows.
-fn keys(win: &adw::ApplicationWindow) {
+fn keys(win: &gtk::ApplicationWindow) {
     let root: &gtk::Widget = win.upcast_ref();
     let name = |w: &gtk::Widget| format!("{} {} \"{}\"", w.css_name(), w.css_classes().join("."), words(w));
     gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);

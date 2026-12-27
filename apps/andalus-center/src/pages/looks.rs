@@ -1,6 +1,7 @@
 //! The look of the desktop (control center): a desktop in small that shows at once what is chosen,
 //! ready looks under it, and beside it the parts of the look as tabs, every option as a card. A
-//! card only chooses; the raised bar reviews all that waits. The option in use has a tick.
+//! press on a card only shows it there; its plus adds it to what the review will carry out, which
+//! the raised bar counts. The option in use has a tick.
 //!
 //! The live values, installed themes and preview images are read off the UI thread
 //! (`lookdata::load`).
@@ -20,6 +21,7 @@ use andalus_core::catalog::Source;
 use andalus_core::look::Choice;
 use andalus_core::tweaks::Tweak;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
 /// The sections as tabs: what one changes first, first (unknown ones come after these).
@@ -57,6 +59,10 @@ struct Ui {
     way: Rc<Cell<f64>>,
     /// the group whose option was pressed last: the preview shows what it needs to be seen
     near: RefCell<Option<String>>,
+    /// what is only looked at: it is gone with the page, and never goes to the review by itself
+    tried: RefCell<BTreeMap<String, String>>,
+    /// over the preview: that it is one, and the way to add it
+    try_bar: gtk::Box,
 }
 
 /// An option's name; a brand stays left to right inside Arabic.
@@ -82,10 +88,21 @@ impl Ui {
         self.lc.login_outdated && self.now(group).as_deref() == Some(LOGIN_MATCH)
     }
 
-    /// What the page shows for a group: what was chosen, else what is.
+    /// What the page shows for a group: what is looked at, what was chosen, else what is.
     fn shown(&self, st: &Studio, group: &str) -> Option<&Tweak> {
+        let tried = self.tried.borrow().get(group).cloned();
+        tried.map_or_else(|| self.kept(st, group), |id| self.ctx.tweak(&id))
+    }
+
+    /// What will be so after the review.
+    fn kept(&self, st: &Studio, group: &str) -> Option<&Tweak> {
         let id = st.waiting.borrow().look.get(group).cloned().or_else(|| self.now(group))?;
         self.ctx.tweak(&id)
+    }
+
+    /// The same as (group, option).
+    fn options(&self, preset: &str) -> Vec<(String, String)> {
+        self.picks(preset).iter().filter_map(|t| t.choice.clone().map(|g| (g, t.id.clone()))).collect()
     }
 
     /// What a ready look sets here: its options for the parts this desktop has.
@@ -110,22 +127,50 @@ impl Ui {
                 w.look.insert(group.to_string(), id.to_string());
             }
         }
+        self.tried.borrow_mut().clear();
         self.sync();
     }
 
-    /// A card was pressed: chosen, or taken back.
-    fn press(&self, group: &str, id: &str) {
+    /// Take options back out of what waits.
+    fn take_out<'a>(&self, groups: impl IntoIterator<Item = &'a str>) {
         let Some(st) = self.st.upgrade() else { return };
+        for g in groups {
+            st.waiting.borrow_mut().look.remove(g);
+        }
+        self.tried.borrow_mut().clear();
+        self.sync();
+    }
+
+    /// Only look at these; the same once more: back to what there was.
+    fn look_at(&self, options: &[(String, String)]) {
+        let new: BTreeMap<String, String> = options.iter().cloned().collect();
+        let same = *self.tried.borrow() == new;
+        self.tried.replace(if same { BTreeMap::new() } else { new });
+        self.sync();
+    }
+
+    /// Is all of this chosen or so already, and some of it waiting?
+    fn added(&self, st: &Studio, options: &[(String, String)]) -> bool {
+        options.iter().any(|(g, id)| st.waiting.borrow().look.get(g) == Some(id)) && options.iter().all(|(g, id)| self.kept(st, g).is_some_and(|t| t.id == *id))
+    }
+
+    /// The plus of a card was pressed.
+    fn plus(&self, options: &[(String, String)]) {
+        let Some(st) = self.st.upgrade() else { return };
+        if self.added(&st, options) {
+            self.take_out(options.iter().map(|(g, _)| g.as_str()));
+        } else {
+            self.choose(options.iter().map(|(g, id)| (g.as_str(), id.as_str())));
+        }
+    }
+
+    /// A card was pressed: it is shown in the preview.
+    fn press(&self, group: &str, id: &str) {
         self.near.replace(Some(group.to_string()));
         if let Some(t) = self.ctx.tweak(id) {
             self.say(t);
         }
-        if st.waiting.borrow_mut().look.get(group).is_some_and(|x| x == id) {
-            st.waiting.borrow_mut().look.remove(group);
-            self.sync();
-        } else {
-            self.choose([(group, id)]);
-        }
+        self.look_at(&[(group.to_string(), id.to_string())]);
         self.way.set(0.0);
         if group == "minimize-animation" {
             Desk::play(&self.preview, &self.way);
@@ -168,16 +213,16 @@ impl Ui {
         let Some(st) = self.st.upgrade() else { return };
         let look = st.waiting.borrow().look.clone();
         for c in self.cards.borrow().iter() {
-            c.card.choice(self.now(&c.group).as_deref() == Some(c.id.as_str()), look.get(&c.group).is_some_and(|x| *x == c.id));
+            c.card.stands(self.now(&c.group).as_deref() == Some(c.id.as_str()), look.get(&c.group).is_some_and(|x| *x == c.id), self.tried.borrow().get(&c.group) == Some(&c.id));
         }
         let in_use = self.lc.look.current_preset(&self.lc.currents, &self.ctx.tweaks).map(|p| p.id.clone());
         for (id, card) in self.ready.borrow().iter() {
-            let p = self.picks(id);
-            // chosen: some of it waits, and all of it is chosen or so already
-            let all = p.iter().all(|t| t.choice.as_ref().and_then(|g| self.shown(&st, g)).is_some_and(|x| x.id == t.id));
-            let some = p.iter().any(|t| t.choice.as_ref().is_some_and(|g| look.get(g) == Some(&t.id)));
-            card.choice(in_use.as_ref() == Some(id), all && some);
+            let own = self.options(id);
+            card.stands(in_use.as_ref() == Some(id), self.added(&st, &own), *self.tried.borrow() == own.iter().cloned().collect());
         }
+        // (what is looked at and not added; of what is so or added already there is nothing to add)
+        let more = self.tried.borrow().iter().any(|(g, id)| self.kept(&st, g).is_none_or(|t| t.id != *id));
+        self.try_bar.set_visible(more);
         for (i, s) in self.sections.iter().enumerate() {
             self.head.count(i, s.groups.iter().filter(|g| look.contains_key(&g.id)).count());
         }
@@ -264,6 +309,8 @@ fn group_line(ui: &Rc<Ui>, st: &Rc<Studio>, c: &Choice) -> gtk::Box {
 
 fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
     ui.open.set(i);
+    // (another part: what was looked at in the last one is over)
+    ui.tried.borrow_mut().clear();
     ui.shelf.clear();
     let s = &ui.sections[i];
     st.waiting.borrow_mut().look_tab = Some(s.id.clone());
@@ -298,6 +345,16 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
             face.connect_clicked(move |_| {
                 if let Some(u) = u.upgrade() {
                     u.press(&g, &id);
+                }
+            });
+            let (u, g, id) = (Rc::downgrade(ui), c.id.clone(), t.id.clone());
+            card.with_add(&name_of(t)).connect_clicked(move |_| {
+                if let Some(u) = u.upgrade() {
+                    if let Some(t) = u.ctx.tweak(&id) {
+                        u.say(t);
+                    }
+                    u.near.replace(Some(g.clone()));
+                    u.plus(&[(g.clone(), id.clone())]);
                 }
             });
             ui.shelf.put(&card);
@@ -360,26 +417,23 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     sh.set_gaps(0.5, 0.6);
     let mut all = vec![];
     for p in ui.lc.look.presets.iter().filter(|p| !p.picks.is_empty()) {
-        let own: Vec<(String, String)> = ui.picks(&p.id).iter().filter_map(|t| t.choice.clone().map(|g| (g, t.id.clone()))).collect();
+        let own = ui.options(&p.id);
         let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").small_pic();
         let face = gtk::Button::new();
         let card = Card::new(&face, &pic, p.name_in(lang()), None);
         card.no_signs();
+        let (u, all_of) = (Rc::downgrade(ui), own.clone());
+        card.with_add(p.name_in(lang())).connect_clicked(move |_| {
+            if let Some(u) = u.upgrade() {
+                u.plus(&all_of);
+            }
+        });
         face.set_tooltip_text(Some(p.description_in(lang())));
         let u = Rc::downgrade(ui);
         let id = p.id.clone();
         face.connect_clicked(move |_| {
-            let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
-            // pressed again, it is taken back
-            let back = own.iter().any(|(g, id)| st.waiting.borrow().look.get(g) == Some(id)) && own.iter().all(|(g, id)| u.shown(&st, g).is_some_and(|t| t.id == *id));
-            if back {
-                for (g, _) in &own {
-                    st.waiting.borrow_mut().look.remove(g);
-                }
-                u.sync();
-            } else {
-                u.choose(own.iter().map(|(g, id)| (g.as_str(), id.as_str())));
-            }
+            let Some(u) = u.upgrade() else { return };
+            u.look_at(&own);
             if let Some(p) = u.lc.look.preset(&id) {
                 u.tell(p.name_in(lang()), p.description_in(lang()));
             }
@@ -476,6 +530,15 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
         });
         l.set_visible(w != Width::Small);
     });
+    let try_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    try_bar.add_css_class("try-bar");
+    try_bar.set_halign(gtk::Align::Center);
+    try_bar.set_valign(gtk::Align::End);
+    try_bar.set_visible(false);
+    try_bar.append(&gtk::Label::new(Some(tr("lk.trying"))));
+    let add = gtk::Button::with_label(tr("lk.add"));
+    add.add_css_class("try-add");
+    try_bar.append(&add);
     let ui = Rc::new(Ui {
         st: Rc::downgrade(st),
         ctx: ctx.clone(),
@@ -490,11 +553,23 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
         said,
         way: Rc::default(),
         near: RefCell::default(),
+        tried: RefCell::default(),
+        try_bar,
+    });
+    let u = Rc::downgrade(&ui);
+    add.connect_clicked(move |_| {
+        if let Some(u) = u.upgrade() {
+            let own: Vec<(String, String)> = u.tried.borrow().clone().into_iter().collect();
+            u.choose(own.iter().map(|(g, id)| (g.as_str(), id.as_str())));
+        }
     });
     slot.replace(Rc::downgrade(&ui));
     let left = gtk::Box::new(gtk::Orientation::Vertical, 0);
     left.add_css_class("look-court");
-    left.append(&ui.preview);
+    let over = gtk::Overlay::new();
+    over.set_child(Some(&ui.preview));
+    over.add_overlay(&ui.try_bar);
+    left.append(&over);
     left.append(&ui.said);
     left.append(&ready(&ui, st));
     if let Some(b) = unmet(&ui) {

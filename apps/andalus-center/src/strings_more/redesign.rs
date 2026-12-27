@@ -10,9 +10,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("rail.fix", "Fixes", "الأعطال"),
     ("rail.prof", "Profiles", "الملفات"),
     ("rail.badge", "{}, {} waiting", "{}، {} بانتظارك"),
-    ("win.minimize", "Minimise", "تصغير"),
-    ("win.maximize", "Maximise", "تكبير"),
-    ("win.restore", "Restore", "استعادة الحجم"),
     // search
     ("find.title", "Find", "البحث"),
     ("find.hint", "Find a setting, an app or a fix", "ابحث عن إعداد أو تطبيق أو إصلاح"),
@@ -176,6 +173,11 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("wait.nothing_yet", "Nothing on your PC has changed yet.", "لم يتغيّر شيء في جهازك بعد."),
     ("wait.title", "What you chose", "ما اخترته"),
     // the look
+    ("lk.trying", "Only a preview", "معاينة فقط"),
+    ("lk.add", "Add to the review", "أضِف إلى المراجعة"),
+    ("lk.waits", "In the review", "في المراجعة"),
+    ("lk.out", "Take out", "أزِله"),
+    ("rev.out", "Leave out: {}", "استبعد: {}"),
     ("lk.ready", "Ready looks", "مظاهر جاهزة"),
     ("lk.save", "Save mine", "حفظ مظهري"),
     ("lk.load", "Load", "تحميل"),

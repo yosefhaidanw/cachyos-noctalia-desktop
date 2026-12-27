@@ -844,7 +844,7 @@ fn ask(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str) {
         }
         run_fix(&st, &u, &id2, &aid, picked);
     });
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 /// What a fix did: (report, error in words, nothing to do).

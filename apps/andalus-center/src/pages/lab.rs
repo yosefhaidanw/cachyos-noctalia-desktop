@@ -130,7 +130,7 @@ async fn which(st: &Rc<Studio>, l: &[PathBuf]) -> Option<usize> {
     d.add_response("take", tr("lab.t_take"));
     d.set_close_response("cancel");
     d.set_default_response(Some("take"));
-    (d.choose_future(Some(&st.win)).await == "take").then_some(list.selected() as usize).filter(|i| *i < l.len())
+    (d.choose_future(Some(&st.host)).await == "take").then_some(list.selected() as usize).filter(|i| *i < l.len())
 }
 
 /// What is wrong with a choice, to be read in peace; with the way to the right page.
@@ -147,7 +147,7 @@ fn tell(st: &Rc<Studio>, title: &str, text: &str, site: bool) {
             super::eac::open_uri(&st, lab::SITE);
         }
     });
-    d.present(Some(&st.win));
+    d.present(Some(&st.host));
 }
 
 async fn trusted(st: &Rc<Studio>, p: &Path) -> Option<Table> {
@@ -163,7 +163,7 @@ async fn trusted(st: &Rc<Studio>, p: &Path) -> Option<Table> {
         d.add_response("open", tr("lab.script_go"));
         d.set_close_response("cancel");
         d.set_default_response(Some("cancel"));
-        if d.choose_future(Some(&st.win)).await != "open" {
+        if d.choose_future(Some(&st.host)).await != "open" {
             return None;
         }
     }
@@ -658,7 +658,7 @@ impl Ui {
         self.copies(g, &b);
         tv.set_content(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build()));
         d.set_child(Some(&tv));
-        d.present(Some(&st.win));
+        d.present(Some(&st.host));
     }
 
     fn copies(self: &Rc<Self>, g: &Place, b: &gtk::Box) {
@@ -712,7 +712,7 @@ impl Ui {
             d.add_response("cancel", tr("common.cancel"));
             d.add_response("back", tr("lab.back"));
             d.set_close_response("cancel");
-            if d.choose_future(Some(&st.win)).await != "back" {
+            if d.choose_future(Some(&st.host)).await != "back" {
                 return;
             }
             let g2 = g.clone();

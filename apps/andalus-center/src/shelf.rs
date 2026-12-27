@@ -190,6 +190,8 @@ mod imp {
         pub foot_h: Cell<i32>,
         /// those of its front that are used
         pub signs: RefCell<Vec<Glyph>>,
+        /// adds what the card shows, in the picture's corner
+        pub add: RefCell<Option<gtk::Button>>,
     }
 
     #[glib::object_subclass]
@@ -212,6 +214,9 @@ mod imp {
             self.front.take();
             for w in [self.button.take(), self.foot.take()].into_iter().flatten() {
                 w.unparent();
+            }
+            if let Some(b) = self.add.take() {
+                b.unparent();
             }
         }
     }
@@ -247,6 +252,11 @@ mod imp {
             if let Some(x) = self.foot.borrow().as_ref() {
                 let _ = (x.measure(gtk::Orientation::Horizontal, -1), x.measure(gtk::Orientation::Vertical, w));
                 x.size_allocate(&gtk::Allocation::new(0, h - f, w, f), -1);
+            }
+            if let Some(b) = self.add.borrow().as_ref() {
+                let (bw, bh) = (b.measure(gtk::Orientation::Horizontal, -1).1, b.measure(gtk::Orientation::Vertical, -1).1);
+                let rtl = self.obj().direction() == gtk::TextDirection::Rtl;
+                b.size_allocate(&gtk::Allocation::new(if rtl { 0 } else { w - bw }, 0, bw, bh), -1);
             }
         }
     }
@@ -523,6 +533,42 @@ impl Card {
         self.mark("now", now);
         if let Some(b) = self.imp().button.borrow().as_ref() {
             b.update_state(&[gtk::accessible::State::Pressed(if now || picked { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
+        }
+    }
+
+    /// A button in the corner that adds what the card shows: pressing the card itself only shows it.
+    pub fn with_add(&self, name: &str) -> gtk::Button {
+        let s = gtk::Stack::new();
+        s.add_named(&Glyph::new("plus", 16), Some("off"));
+        s.add_named(&Glyph::new("check", 16), Some("on"));
+        let b = gtk::Button::builder().child(&s).build();
+        b.add_css_class("card-add");
+        b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {name}", crate::i18n::tr("lk.add")))]);
+        b.set_parent(self);
+        self.imp().add.replace(Some(b.clone()));
+        b
+    }
+
+    /// For a card with such a button: it is so now, it was added, it is only looked at.
+    pub fn stands(&self, now: bool, added: bool, tried: bool) {
+        self.choice(now, added);
+        // (the button's own sign says that it waits)
+        self.waits(false);
+        self.mark("tried", tried && !added);
+        if let Some(b) = self.imp().add.borrow().as_ref() {
+            b.set_visible(added || !now);
+            b.set_tooltip_text(Some(crate::i18n::tr(if added { "lk.out" } else { "lk.add" })));
+            if added { b.add_css_class("on") } else { b.remove_css_class("on") }
+            if let Some(s) = b.child().and_downcast::<gtk::Stack>() {
+                s.set_visible_child_name(if added { "on" } else { "off" });
+            }
+            b.update_state(&[gtk::accessible::State::Pressed(if added { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
+            if let (true, Some(t)) = (added && now, self.imp().signs.borrow().first()) {
+                t.set_visible(false);
+            }
+        }
+        if let Some(b) = self.imp().button.borrow().as_ref() {
+            b.update_state(&[gtk::accessible::State::Pressed(if tried { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
         }
     }
 

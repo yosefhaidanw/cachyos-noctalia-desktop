@@ -135,7 +135,7 @@ pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
                 st.go("apply");
             }
         });
-        d.present(Some(&st2.win));
+        d.present(Some(&st2.host));
     });
 }
 
