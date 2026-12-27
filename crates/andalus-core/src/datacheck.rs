@@ -191,6 +191,10 @@ pub fn run() -> Report {
     if let Err(e) = crate::startup::check_table() {
         r.problems.push(e);
     }
+    match crate::gear::load() {
+        Ok(t) => r.problems.extend(t.lists().filter(|f| d.cat.app(&f.app).is_none()).map(|f| format!("devices.toml: unknown app '{}'", f.app))),
+        Err(e) => r.problems.push(e),
+    }
     r.problems.extend(guide(&d));
 
     // 3. what names what

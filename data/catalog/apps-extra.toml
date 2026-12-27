@@ -2308,6 +2308,19 @@ license = "GPL-3.0-only"
 # Hardware, GPU & Peripherals (added 2026-12-21: community-popular apps)
 # ---------------------------------------------------------------------------
 [[app]]
+id = "headsetcontrol"
+name = "HeadsetControl"
+description = "Your own voice in the headphones (sidetone), the battery and more of gaming headsets. A command for the terminal, without a window."
+category = "hardware"
+source = "repo"
+packages.pacman = ["headsetcontrol"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0-only"
+notes = "In the terminal: headsetcontrol lists what your headset can do, headsetcontrol -s 64 lets you hear yourself (0 to 128, 0 is off)."
+
+[[app]]
 id = "solaar"
 name = "Solaar"
 description = "Manage Logitech Unifying/Bolt receivers, mice and keyboards."

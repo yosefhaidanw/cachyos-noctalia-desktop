@@ -1,0 +1,288 @@
+# Mice, keyboards, headsets and controllers for Devices > My devices (crates/andalus-core/src/gear.rs):
+# which app of our catalogue is made for which device. Read only: the page suggests an app, it never
+# speaks to a device.
+#
+# schema      raised when a field changes its meaning; a program that knows less uses its own copy
+# [[fit]]     an app and the devices its makers list for it. A device gets the first one it is on.
+#   app       its id in data/catalog
+#   can       what it does there: buttons, speed, lights, voice (hear your own voice in the
+#             headphones), battery, settings (what the device itself offers), keys (controller
+#             buttons that act as keys)
+#   kind      what these devices are, where they are all the same: mouse, keyboard, headset, controller
+#   usb       "vendor:product" in small letters, as `lsusb` says it (what is behind a Logitech
+#             receiver has a number of its own)
+#   bluetooth the same over Bluetooth
+#   receivers these, and whatever is paired with them
+#   all       every device of `kind`
+#   version   of the program the list was read from; `source` where; `read` when
+# [[known]]   devices whose own words are not enough: what they are, a plain name, how a USB port
+#             leads to them (cable, receiver, inside = part of the PC)
+# [[skip]]    what claims to be a keyboard or a controller and is none ("1050:*": all of a maker's)
+#
+# Never add a device from memory: only from the makers' own list, with the version it was read in.
+schema = 1
+
+# Mice. Left out of that list: its keyboards, headsets, touchpads and receivers.
+[[fit]]
+app = "piper"
+can = ["buttons", "speed"]
+kind = "mouse"
+version = "libratbag 0.18"
+source = "https://github.com/libratbag/libratbag/tree/v0.18/data/devices"
+read = "2026-12-27"
+usb = [
+  "046d:101b", "046d:1028", "046d:400a", "046d:402c", "046d:4041", "046d:404a", "046d:4052", "046d:4053", "046d:405d", "046d:405e",
+  "046d:4060", "046d:4063", "046d:4067", "046d:4069", "046d:406a", "046d:406b", "046d:406c", "046d:406d", "046d:406f", "046d:4070",
+  "046d:4071", "046d:4072", "046d:4074", "046d:4079", "046d:407b", "046d:407f", "046d:4082", "046d:4085", "046d:4086", "046d:4087",
+  "046d:4090", "046d:4093", "046d:c041", "046d:c048", "046d:c049", "046d:c066", "046d:c068", "046d:c06b", "046d:c07c", "046d:c07d",
+  "046d:c07e", "046d:c07f", "046d:c080", "046d:c081", "046d:c082", "046d:c083", "046d:c084", "046d:c085", "046d:c086", "046d:c087",
+  "046d:c088", "046d:c08a", "046d:c08b", "046d:c08c", "046d:c08d", "046d:c08e", "046d:c08f", "046d:c090", "046d:c091", "046d:c092",
+  "046d:c093", "046d:c094", "046d:c097", "046d:c098", "046d:c099", "046d:c09d", "046d:c246", "046d:c249", "046d:c24a", "046d:c24e",
+  "046d:c332", "04d9:fa58", "0b05:1816", "0b05:1845", "0b05:1846", "0b05:1847", "0b05:1877", "0b05:18b4", "0b05:18cd", "0b05:18e1",
+  "0b05:18e3", "0b05:18e5", "0b05:1947", "0b05:1949", "0b05:1958", "0b05:195e", "0b05:1960", "0b05:1977", "0b05:1979", "0b05:1a18",
+  "0b05:1a68", "0b05:1a92", "1038:1366", "1038:1369", "1038:1378", "1038:1384", "1038:1388", "1038:1392", "1038:1394", "1038:1702",
+  "1038:170a", "1038:170b", "1038:170c", "1038:1710", "1038:1712", "1038:1714", "1038:1716", "1038:1718", "1038:171a", "1038:171c",
+  "1038:1720", "1038:1722", "1038:1724", "1038:1726", "1038:172b", "1038:1814", "1e7d:2dbe", "1e7d:2dc2", "1e7d:2dcb", "1e7d:2e22",
+  "1e7d:2e24", "258a:0012", "258a:0027", "258a:0029", "258a:0033", "258a:0036", "258a:0051", "258a:1007", "28da:3101",
+]
+bluetooth = [
+  "046d:b012", "046d:b013", "046d:b015", "046d:b017", "046d:b018", "046d:b019", "046d:b01a", "046d:b01b", "046d:b01c", "046d:b01d",
+  "046d:b01e", "046d:b01f", "046d:b020", "046d:b023", "046d:b024", "046d:b025", "046d:b02d", "046d:b034", "046d:b035", "046d:b037",
+]
+
+# Headsets, by what each can do there.
+[[fit]]
+app = "headsetcontrol"
+can = ["voice", "battery"]
+kind = "headset"
+version = "HeadsetControl 4.4.0"
+source = "https://github.com/Sapd/HeadsetControl/blob/4.4.0/README.md#supported-devices"
+read = "2026-12-27"
+usb = [
+  "03f0:02cc", "03f0:098d", "046d:0a1f", "046d:0a5b", "046d:0a5c", "046d:0a66", "046d:0a87", "046d:0a89", "046d:0aa7", "046d:0aaa",
+  "046d:0ab5", "046d:0aba", "046d:0ac4", "046d:0af7", "046d:0afb", "046d:0afc", "046d:0afe", "046d:0b18", "046d:0b1c", "046d:0b1f",
+  "047f:02e6", "047f:02ee", "054c:0ebf", "054c:0fa8", "0951:1718", "0b0e:24c7", "0b0e:24c8", "0b0e:24c9", "0b0e:24ca", "0b0e:2517",
+  "0b0e:2518", "0b0e:2519", "0b0e:2546", "0b0e:2547", "0b0e:2548", "0b0e:2e50", "0b0e:2e51", "0b0e:2e56", "0b0e:2e57", "1038:1252",
+  "1038:1260", "1038:1280", "1038:1290", "1038:12ad", "1038:12b3", "1038:12b6", "1038:12c2", "1038:12c4", "1038:12d5", "1038:12d7",
+  "1038:12e0", "1038:12e5", "1038:2202", "1038:2206", "1038:220e", "1038:2212", "1038:2216", "1038:2236", "1038:223a", "1038:2258",
+  "1038:2269", "1038:226d", "1038:227a", "1038:227e", "1038:2290", "1038:229e", "1038:22a1", "1038:22a4", "1038:22a5", "1038:22a9",
+  "1038:22ad", "1395:009a", "17ef:a07d", "1b1c:0a14", "1b1c:0a16", "1b1c:0a17", "1b1c:0a1a", "1b1c:0a1d", "1b1c:0a2b", "1b1c:0a38",
+  "1b1c:0a3d", "1b1c:0a3e", "1b1c:0a4f", "1b1c:0a51", "1b1c:0a52", "1b1c:0a55", "1b1c:0a56", "1b1c:0a62", "1b1c:0a64", "1b1c:0a75",
+  "1b1c:0a97", "1b1c:1b1c", "1b1c:1b23", "1b1c:1b27", "1b1c:1b29", "1b1c:1b2a", "1b1c:2a02", "1b1c:2a08", "3329:4b18", "3329:4b19",
+  "3329:4b1e", "3329:4b28", "3329:4b29", "3329:4ba9", "9886:002c",
+]
+
+[[fit]]
+app = "headsetcontrol"
+can = ["voice"]
+kind = "headset"
+version = "HeadsetControl 4.4.0"
+source = "https://github.com/Sapd/HeadsetControl/blob/4.4.0/README.md#supported-devices"
+read = "2026-12-27"
+usb = [
+  "03f0:03cc", "03f0:089d", "046d:0a6d", "046d:0a9b", "046d:0a9c", "046d:0aad", "046d:0ade", "1038:12ec",
+]
+
+[[fit]]
+app = "headsetcontrol"
+can = ["battery"]
+kind = "headset"
+version = "HeadsetControl 4.4.0"
+source = "https://github.com/Sapd/HeadsetControl/blob/4.4.0/README.md#supported-devices"
+read = "2026-12-27"
+usb = [
+  "03f0:018b", "03f0:0696", "03f0:08be", "046d:0b35", "046d:0b45", "054c:0d5e", "054c:0ec2", "0951:16c4", "0951:1723", "1038:220a",
+  "1038:2232", "1038:2253", "1038:2298", "1038:22a7", "1038:230a", "1395:0101", "1395:0303", "1532:1014", "291d:385d", "3142:00c3",
+  "35d8:0133", "3837:6045",
+]
+
+# Lights of keyboards, and of mice that are not on the first list. USB devices only: never the
+# memory, the motherboard or a laptop itself.
+[[fit]]
+app = "openrgb"
+can = ["lights"]
+kind = "keyboard"
+version = "OpenRGB 1.1"
+source = "https://gitlab.com/CalcProgrammer1/OpenRGB/-/tree/release_1.1/Controllers"
+read = "2026-12-27"
+usb = [
+  "03f0:038f", "03f0:058f", "03f0:0591", "03f0:08c2", "03f0:098f", "03f0:0c8e", "03f0:0cc2", "046d:c232", "046d:c336", "046d:c33e",
+  "046d:c33f", "046d:c343", "046d:c541", "046d:c545", "0951:16be", "0951:16dc", "0951:16e5", "0951:16e6", "0951:1711", "0951:1734",
+  "1532:0203", "1532:0204", "1532:0207", "1532:0208", "1532:0209", "1532:0211", "1532:0216", "1532:021a", "1532:021e", "1532:0221",
+  "1532:0226", "1532:0227", "1532:0228", "1532:022a", "1532:022b", "1532:023f", "1532:0241", "1532:0243", "1532:0244", "1532:024e",
+  "1532:0257", "1532:0258", "1532:025a", "1532:025c", "1532:025d", "1532:025e", "1532:0266", "1532:026b", "1532:026c", "1532:0271",
+  "1532:0282", "1532:028f", "1532:0290", "1532:0292", "1532:0293", "1532:0294", "1532:0295", "1532:0296", "1532:0298", "1532:02a1",
+  "1532:02a2", "1532:02a3", "1532:02a5", "1532:02a6", "1532:02a7", "1532:02b3", "1532:02b4", "1532:02d2", "1532:02d4", "1532:02d5",
+  "1532:02d7", "1532:02e4", "1532:0a24", "1b1c:1b11", "1b1c:1b13", "1b1c:1b17", "1b1c:1b20", "1b1c:1b2d", "1b1c:1b33", "1b1c:1b36",
+  "1b1c:1b37", "1b1c:1b38", "1b1c:1b39", "1b1c:1b3d", "1b1c:1b3f", "1b1c:1b44", "1b1c:1b48", "1b1c:1b49", "1b1c:1b4f", "1b1c:1b55",
+  "1b1c:1b6b", "1b1c:1b6e", "1b1c:1b73", "1b1c:1b7c", "1b1c:1b7d", "1b1c:1b82", "1b1c:1b89", "1b1c:1b8d", "1b1c:1ba0", "1b1c:1ba1",
+  "1b1c:1ba4", "1b1c:1ba5", "1b1c:1bad", "1b1c:1baf", "1b1c:1bb3", "1b1c:1bb9", "1b1c:1bc4", "1b1c:1bc5", "1b1c:1bc6", "1b1c:1bc7",
+  "1b1c:1bed", "1b1c:1bfd", "1b1c:2b01",
+]
+
+[[fit]]
+app = "openrgb"
+can = ["lights"]
+kind = "mouse"
+version = "OpenRGB 1.1"
+source = "https://gitlab.com/CalcProgrammer1/OpenRGB/-/tree/release_1.1/Controllers"
+read = "2026-12-27"
+usb = [
+  "03f0:0490", "03f0:068e", "03f0:088e", "03f0:0d8f", "03f0:0f8f", "0951:16d3", "0951:16d7", "0951:16de", "0951:16e1", "0951:16e2",
+  "0951:16e4", "0951:1727", "1532:0024", "1532:0025", "1532:003e", "1532:0043", "1532:0044", "1532:0045", "1532:0046", "1532:004c",
+  "1532:0050", "1532:0053", "1532:0059", "1532:005a", "1532:005c", "1532:0060", "1532:0064", "1532:0065", "1532:0067", "1532:0069",
+  "1532:006a", "1532:006b", "1532:006c", "1532:006e", "1532:006f", "1532:0070", "1532:0071", "1532:0072", "1532:0073", "1532:0078",
+  "1532:007a", "1532:007b", "1532:007c", "1532:007d", "1532:0084", "1532:0085", "1532:0086", "1532:0088", "1532:008a", "1532:008c",
+  "1532:008d", "1532:008f", "1532:0090", "1532:0091", "1532:0093", "1532:0098", "1532:0099", "1532:00a3", "1532:00a7", "1532:00a8",
+  "1532:00aa", "1532:00ab", "1532:00af", "1532:00b0", "1532:00b9", "1532:00cb", "1532:00cc", "1532:00cd", "1532:00d6", "1532:00d7",
+  "1532:00e7", "1532:00e8", "1b1c:1b12", "1b1c:1b1e", "1b1c:1b2e", "1b1c:1b2f", "1b1c:1b32", "1b1c:1b34", "1b1c:1b3c", "1b1c:1b3e",
+  "1b1c:1b4b", "1b1c:1b4c", "1b1c:1b5a", "1b1c:1b5c", "1b1c:1b5d", "1b1c:1b5e", "1b1c:1b70", "1b1c:1b74", "1b1c:1b75", "1b1c:1b7e",
+  "1b1c:1b8b", "1b1c:1b93", "1b1c:1b9e", "1b1c:1bac", "1b1c:1bb5", "1b1c:1bba", "1b1c:1bdc", "1b1c:1be3", "1b1c:1bf0", "1b1c:1bf1",
+  "1b1c:2b00", "1b1c:2b32", "1e7d:2c88", "1e7d:2c8b", "1e7d:2c8e", "1e7d:2c92", "1e7d:2ca6", "1e7d:2cee", "1e7d:2de1", "1e7d:2de6",
+  "1e7d:2e27", "1e7d:2e2c",
+]
+
+# Logitech, and what is paired with one of its receivers ("Solaar supports all Logitech devices that
+# can connect to supported receivers").
+[[fit]]
+app = "solaar"
+can = ["battery", "settings"]
+version = "Solaar 1.1.20"
+source = "https://github.com/pwr-Solaar/Solaar/blob/1.1.20/lib/logitech_receiver/base_usb.py"
+read = "2026-12-27"
+receivers = [
+  "046d:c517", "046d:c518", "046d:c51a", "046d:c51b", "046d:c521", "046d:c525", "046d:c526", "046d:c52b", "046d:c52e", "046d:c52f",
+  "046d:c531", "046d:c532", "046d:c534", "046d:c535", "046d:c537", "046d:c539", "046d:c53a", "046d:c53d", "046d:c53f", "046d:c541",
+  "046d:c545", "046d:c547", "046d:c548", "046d:c54d", "17ef:6042",
+]
+
+[[fit]]
+app = "solaar"
+can = ["battery", "settings"]
+kind = "keyboard"
+version = "Solaar 1.1.20"
+source = "https://github.com/pwr-Solaar/Solaar/blob/1.1.20/lib/logitech_receiver/descriptors.py"
+read = "2026-12-27"
+usb = [
+  "046d:c318", "046d:c336", "046d:c339", "046d:c33c", "046d:c33f", "046d:c341", "046d:c343",
+]
+bluetooth = [
+  "046d:b350", "046d:b35b",
+]
+
+# Any controller: only for games that know none.
+[[fit]]
+app = "antimicrox"
+can = ["keys"]
+kind = "controller"
+version = "AntiMicroX 3.6.2"
+source = "https://github.com/AntiMicroX/antimicrox/blob/3.6.2/README.md"
+read = "2026-12-27"
+all = true
+
+# ------------------------------------------------------------------------------- what they are
+
+[[known]]
+ids = ["054c:05c4", "054c:09cc"]
+kind = "controller"
+name = "PlayStation 4 controller"
+link = "cable"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/hid/hid-ids.h"
+
+[[known]]
+ids = ["054c:0ba0"]
+kind = "controller"
+name = "PlayStation 4 controller"
+link = "receiver"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/hid/hid-ids.h"
+
+[[known]]
+ids = ["054c:0ce6", "054c:0df2"]
+kind = "controller"
+name = "PlayStation 5 controller"
+link = "cable"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/hid/hid-ids.h"
+
+[[known]]
+ids = ["057e:2009"]
+kind = "controller"
+name = "Nintendo Switch Pro Controller"
+link = "cable"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/hid/hid-ids.h"
+
+[[known]]
+ids = ["28de:1102"]
+kind = "controller"
+name = "Steam Controller"
+link = "cable"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/hid/hid-ids.h"
+
+[[known]]
+ids = ["28de:1142"]
+kind = "controller"
+name = "Steam Controller"
+link = "receiver"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/hid/hid-ids.h"
+
+[[known]]
+ids = ["28de:1205"]
+kind = "controller"
+link = "inside"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/hid/hid-ids.h"
+
+[[known]]
+ids = ["045e:0291", "045e:02a9", "045e:0719"]
+kind = "controller"
+name = "Xbox 360 wireless controller"
+link = "receiver"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/input/joystick/xpad.c"
+
+[[known]]
+ids = ["045e:02d1", "045e:02dd", "045e:02ea"]
+kind = "controller"
+name = "Xbox One controller"
+link = "cable"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/input/joystick/xpad.c"
+
+[[known]]
+ids = ["045e:02e3", "045e:0b00"]
+kind = "controller"
+name = "Xbox Elite controller"
+link = "cable"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/input/joystick/xpad.c"
+
+[[known]]
+ids = ["045e:0b12"]
+kind = "controller"
+name = "Xbox Series controller"
+link = "cable"
+source = "https://github.com/torvalds/linux/blob/v7.0/drivers/input/joystick/xpad.c"
+
+# headsets: the ones HeadsetControl's own files call wired, and those they call a dongle or receiver
+[[known]]
+ids = ["03f0:089d", "03f0:03cc", "1b1c:0a62", "1b1c:0a3d", "1395:0101"]
+kind = "headset"
+link = "cable"
+source = "https://github.com/Sapd/HeadsetControl/tree/4.4.0/lib/devices"
+
+[[known]]
+ids = [
+  "03f0:018b", "03f0:02cc", "046d:0b45", "047f:02e6", "047f:02ee", "054c:0d5e", "054c:0ebf", "054c:0fa8", "0b0e:24c7", "0b0e:24c8",
+  "0b0e:24c9", "0b0e:24ca", "0b0e:2e50", "0b0e:2e51", "0b0e:2e56", "0b0e:2e57", "1395:009a", "1395:0303", "17ef:a07d", "1b1c:0a3e",
+  "1b1c:0a64", "1b1c:0a97", "1b1c:2a02", "1b1c:2a08", "3329:4b18",
+]
+kind = "headset"
+link = "receiver"
+source = "https://github.com/Sapd/HeadsetControl/tree/4.4.0/lib/devices"
+
+# ------------------------------------------------------------------------------- what is none
+
+[[skip]]
+ids = ["1050:*"]
+why = "YubiKey: a security key that types its code like a keyboard"
+source = "https://github.com/systemd/systemd/blob/v262/hwdb.d/20-usb-vendor-model.hwdb"
+
+[[skip]]
+ids = ["26ce:01a2"]
+why = "ASRock motherboard lights, which report as a joystick"
+source = "https://github.com/systemd/systemd/blob/v262/hwdb.d/60-input-id.hwdb"

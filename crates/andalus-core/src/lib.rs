@@ -21,6 +21,7 @@ pub mod catalog;
 pub mod data;
 pub mod datacheck;
 pub mod eac;
+pub mod gear;
 pub mod guard;
 pub mod guide;
 pub mod hardware;
