@@ -270,6 +270,16 @@ mod tests {
         andalus_core::plan::build(&p, &ctx.cat, &ctx.tweaks, &ctx.sys).unwrap()
     }
 
+    /// Nautilus becomes the file manager, or it is that on this PC already (the plan reads that from it).
+    fn takes_the_files(p: &andalus_core::plan::Plan) -> bool {
+        let is = || gtk::gio::AppInfo::default_for_type("inode/directory", false).and_then(|a| a.id()).is_some_and(|i| i.contains("Nautilus"));
+        match p.defaults.as_slice() {
+            [d] => d.role == "file-manager" && d.app == "nautilus",
+            [] => is(),
+            _ => false,
+        }
+    }
+
     #[test]
     fn no_answer_changes_nothing() {
         let c = ctx();
@@ -284,7 +294,7 @@ mod tests {
         t.pick("file-manager", Some("nautilus"));
         let p = plan(&t, &c);
         assert_eq!(p.apps.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["nautilus"]);
-        assert_eq!(p.defaults.iter().map(|d| (d.role.as_str(), d.app.as_str())).collect::<Vec<_>>(), [("file-manager", "nautilus")]);
+        assert!(takes_the_files(&p), "{p}");
         assert!(p.remove.is_empty());
         // ticked: the one before goes, and only that one
         t.away.insert("file-manager".into(), "dolphin".into());
@@ -315,7 +325,7 @@ mod tests {
         w.pick("file-manager", Some("nautilus"), "dolphin");
         assert_eq!((w.apps.len(), w.len()), (1, 1), "the one chosen before is out again");
         let p = plan(&w);
-        assert_eq!(p.defaults.iter().map(|d| (d.role.as_str(), d.app.as_str())).collect::<Vec<_>>(), [("file-manager", "nautilus")]);
+        assert!(takes_the_files(&p), "{p}");
         assert!(p.remove.is_empty());
         w.replace.insert("dolphin".into());
         assert_eq!(plan(&w).remove.iter().map(|r| r.package.as_str()).collect::<Vec<_>>(), ["dolphin"]);
