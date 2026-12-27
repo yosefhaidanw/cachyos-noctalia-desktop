@@ -272,6 +272,7 @@ mod tests {
 
     /// Nautilus becomes the file manager, or it is that on this PC already (the plan reads that from it).
     fn takes_the_files(p: &andalus_core::plan::Plan) -> bool {
+        use gtk::prelude::AppInfoExt;
         let is = || gtk::gio::AppInfo::default_for_type("inode/directory", false).and_then(|a| a.id()).is_some_and(|i| i.contains("Nautilus"));
         match p.defaults.as_slice() {
             [d] => d.role == "file-manager" && d.app == "nautilus",
