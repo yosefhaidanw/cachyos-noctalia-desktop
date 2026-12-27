@@ -8,6 +8,10 @@ away again is then in the same place. (Hidden, not secret: this page and the cod
 
 - shows the Windows games that run now with Proton, and opens **Cheat Engine** in one of them, with a
   table (`.CT`) if you like;
+- remembers each game's table, and starts the game with it: **Play with the table** asks Steam to
+  start the game, waits until it has run for 20 seconds (up to ten minutes for it to come up), then
+  opens Cheat Engine with the table. It goes on while you are on another page, not when Andalus Center
+  is closed. Started from Steam, the game is as always;
 - keeps a copy of a folder of a game (or of its saves) before you change it, and puts it back;
 - leads to Ghidra and ImHex on the Apps page.
 
@@ -31,12 +35,17 @@ Steam's Flatpak is not covered: its Proton is not a file outside the sandbox.
   and once more in the moment of opening. A game that only has one lying in its folder is not refused.
   An anti-cheat that is not on this list is not seen.
 - **Cheat Engine is not shipped, mirrored or downloaded.** Its licence allows only the link to its own
-  page. The person brings the installer or a folder that is there already.
+  page. The person brings the installer, an archive or a folder; the program is looked for
+  inside, and a copy that lies in `~/Tools`, `~/Downloads` and the like is offered by itself. The
+  official page also has a Linux version: it runs beside the game, not in its session, so the lab says
+  so and does not take it. Tables may come in an archive too.
 - The installer runs in `bwrap` with a Wine folder that is thrown away after: no network (so nothing
   extra can be fetched), and no view of the home folder. Only the program's folder is taken out, to
-  `~/.local/share/andalus/lab/`. The page has no checksum to compare with. Needs `bubblewrap` and `wine`.
+  `~/.local/share/andalus/lab/`. The page has no checksum to compare with. Needs `wine`; where it is
+  missing the page offers to install it. Someone who has the folder already does not need it.
 - Once it is open, Cheat Engine is a program like any other in that session and can reach the home
-  folder, and so can a script in a table. A table with a script is opened only after a question.
+  folder, and so can a script in a table. A table with a script is taken only after a question, and is asked about
+  again when the file has changed.
 
 ## Copies
 

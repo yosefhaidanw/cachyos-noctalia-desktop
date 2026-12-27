@@ -153,8 +153,85 @@ fn what_is_no_installer_is_not_run() {
     let c = sandbox(Path::new("/a b/setup.exe"), Path::new("/w"));
     let args: Vec<_> = c.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
     assert!(args.contains(&"--unshare-all".to_string()) && !args.iter().any(|a| a == "--share-net" || a.starts_with("/home")));
-    put(&h.join("in/Cheat Engine/cheatengine-x86_64.exe"), "MZ");
-    assert!(engine_in(&h.join("in")).is_some() && engine_in(&h.join("in/Cheat Engine")).is_some() && engine_in(&h).is_none());
+}
+
+/// A zip of these files.
+fn zip(h: &Path, name: &str, files: &[&str]) -> PathBuf {
+    let d = h.join(format!("{name}-src"));
+    for f in files {
+        put(&d.join(f), "x");
+    }
+    let z = h.join(name);
+    assert!(Command::new("bsdtar").args(["--format", "zip", "-cf"]).arg(&z).arg("-C").arg(&d).arg(".").status().unwrap().success());
+    z
+}
+
+#[test]
+fn whatever_was_downloaded_is_understood() {
+    let h = Scratch::new("lab-found");
+    let d = h.join("my things/CE 7.7/Cheat Engine");
+    put(&d.join(EXE), "MZ");
+    let exe = Found::Engine(d.join(EXE));
+    for p in [h.join("my things"), h.join("my things/CE 7.7"), d.clone()] {
+        assert_eq!(in_folder(&p), exe, "{}", p.display());
+    }
+    let to = h.join("to");
+    assert_eq!(in_file_at(&d.join(EXE), &to), Ok(exe));
+    // the Linux version, unpacked and as it comes
+    put(&h.join("lin/cheatengine-x86_64"), "ELF");
+    put(&h.join("lin/tables/a.CT"), "x");
+    assert_eq!(in_folder(&h.join("lin")), Found::Linux);
+    assert_eq!(in_file_at(&zip(&h, "CheatEngineLinux.zip", &["cheatengine-x86_64", "lua/a.lua"]), &to), Ok(Found::Linux));
+    assert!(!to.exists(), "what is of no use is not kept");
+    // a zip with the Windows one
+    assert_eq!(in_file_at(&zip(&h, "win.ZIP", &["Cheat Engine/cheatengine-x86_64.exe"]), &to), Ok(Found::Engine(to.join("Cheat Engine").join(EXE))));
+    put(&h.join("Bq2Kxq86x.exe"), "MZ");
+    assert_eq!(in_file_at(&h.join("Bq2Kxq86x.exe"), &h.join("n")), Ok(Found::Setup(h.join("Bq2Kxq86x.exe"))));
+    // a table's folder instead of the program's
+    put(&h.join("tab/game v1.CT"), "x");
+    assert_eq!((in_folder(&h.join("tab")), in_folder(&h.join("nowhere"))), (Found::Table, Found::Nothing));
+    put(&h.join("bad.zip"), "no archive");
+    assert!(in_file_at(&h.join("bad.zip"), &h.join("n")).is_err() && !h.join("n").exists());
+}
+
+#[test]
+fn tables_come_out_of_an_archive() {
+    let h = Scratch::new("lab-tables");
+    let z = zip(&h, "All in One 8.zip", &["readme.txt", "in/game 8.0.CT", "in/old.ct"]);
+    let l = tables_at(&z, &h.join("t")).unwrap();
+    assert_eq!(l, [h.join("t/in/game 8.0.CT"), h.join("t/in/old.ct")]);
+    assert_eq!(tables_at(&l[0], &h.join("u")).unwrap(), [l[0].clone()]);
+    assert_eq!(tables_at(&zip(&h, "none.zip", &["a.txt"]), &h.join("v")).unwrap(), Vec::<PathBuf>::new());
+    assert!(!h.join("v").exists());
+}
+
+#[test]
+fn a_copy_that_is_here_is_found_by_itself() {
+    let h = Scratch::new("lab-around");
+    assert_eq!(around(&h), None);
+    put(&h.join("Tools/CheatEngine/cheatengine-x86_64"), "ELF");
+    put(&h.join("Downloads/.hidden/cheatengine-x86_64.exe"), "MZ");
+    assert_eq!(around(&h), None);
+    put(&h.join("Tools/CheatEngine-win/cheatengine-x86_64.exe"), "MZ");
+    assert_eq!(around(&h), Some(h.join("Tools/CheatEngine-win/cheatengine-x86_64.exe")));
+}
+
+#[test]
+fn steams_address_of_a_game() {
+    assert_eq!(start_url(620), "steam://rungameid/620");
+    assert_eq!(start_url(2567791199), "steam://rungameid/11028579222695182336");
+}
+
+#[test]
+fn a_changed_table_is_another_one() {
+    let h = Scratch::new("lab-mark");
+    let t = h.join("a.CT");
+    assert_eq!(mark(&t), None);
+    put(&t, "one");
+    let a = mark(&t);
+    assert!(a.is_some() && a == mark(&t));
+    put(&t, "one more");
+    assert_ne!(a, mark(&t));
 }
 
 /// By hand: `cargo test -p andalus-core real_pc -- --ignored --nocapture` (only reads).
@@ -163,6 +240,10 @@ fn what_is_no_installer_is_not_run() {
 fn real_pc() {
     for s in sessions() {
         println!("{} proton {} guard {:?} open {} variables {}", s.id, s.proton.display(), s.guard, s.open, s.env.len());
+    }
+    println!("around: {:?}", around(&crate::data::home()));
+    for p in std::env::var("ANDALUS_LAB_FILES").unwrap_or_default().lines().map(Path::new) {
+        println!("{}: {:?} / {:?}", p.display(), if p.is_dir() { Ok(in_folder(p)) } else { in_file(p) }, tables_in(p));
     }
     let l = places(&crate::data::home());
     println!("{} games, {} with a folder, {} with saves", l.len(), l.iter().filter(|p| p.folder.is_some()).count(), l.iter().filter(|p| p.saves().is_some()).count());

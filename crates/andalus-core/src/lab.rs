@@ -153,7 +153,8 @@ fn session(compat: PathBuf, mut l: Vec<Proc>) -> Option<Session> {
     l.sort_by_key(|p| p.start);
     let (p, (proton, exe)) = l.iter().find_map(|p| started(&p.args).filter(|(q, _)| q.is_file()).map(|s| (p, s)))?;
     // (the game is over and only what was opened beside it is left)
-    if exe.as_ref().is_some_and(|e| is_engine(&base(&e.to_string_lossy()))) {
+    // (and what Steam runs before a game's first start is not the game)
+    if exe.as_ref().map(|e| base(&e.to_string_lossy())).is_some_and(|e| is_engine(&e) || e == "iscriptevaluator.exe") {
         return None;
     }
     let id = ["SteamAppId", "STEAM_COMPAT_APP_ID"].iter().filter_map(|k| value(&p.env, k)?.to_str()?.parse().ok()).find(|i| *i > 0).or_else(|| compat.file_name()?.to_str()?.parse().ok()).unwrap_or(0);
@@ -227,6 +228,18 @@ pub fn has_script(table: &Path) -> bool {
     !read || t.contains("<luascript") || t.contains("{$lua}") || t.contains("<assemblerscript")
 }
 
+/// Steam's address that starts a game. One added by hand has a longer number there.
+pub fn start_url(id: u32) -> String {
+    let long = if id >= 1 << 31 { u64::from(id) << 32 | 1 << 25 } else { u64::from(id) };
+    format!("steam://rungameid/{long}")
+}
+
+/// Changes when the file does: whoever trusted a table trusted what was in it then.
+pub fn mark(table: &Path) -> Option<String> {
+    let m = std::fs::metadata(table).ok().filter(|m| m.is_file())?;
+    Some(format!("{}-{}.{}", m.len(), m.mtime(), m.mtime_nsec()))
+}
+
 // ---- the program ----
 
 fn cache() -> PathBuf {
@@ -238,9 +251,166 @@ pub fn home() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::data::home().join(".local/share")).join("andalus/lab")
 }
 
-/// The program in a folder the person chose (or the folder above it).
-pub fn engine_in(dir: &Path) -> Option<PathBuf> {
-    [dir.join(EXE), dir.join("Cheat Engine").join(EXE)].into_iter().find(|p| p.is_file())
+/// What a file or a folder someone chose turned out to be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Found {
+    /// the program, ready
+    Engine(PathBuf),
+    /// a Windows program that is (perhaps) its installer
+    Setup(PathBuf),
+    /// Cheat Engine for Linux: it does not run in the game's session
+    Linux,
+    /// a table
+    Table,
+    Nothing,
+}
+
+/// Walk a folder: not into links, not deeper than this, and not for ever.
+fn walk(dir: &Path, depth: usize, left: &mut usize, hidden: bool, see: &mut dyn FnMut(&Path) -> bool) -> bool {
+    let mut dirs = vec![];
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if *left == 0 {
+            return false;
+        }
+        *left -= 1;
+        let Ok(t) = e.file_type() else { continue };
+        if t.is_file() && see(&e.path()) {
+            return true;
+        }
+        if t.is_dir() && depth > 0 && (hidden || !e.file_name().as_bytes().starts_with(b".")) {
+            dirs.push(e.path());
+        }
+    }
+    dirs.sort();
+    dirs.iter().any(|d| walk(d, depth - 1, left, hidden, see))
+}
+
+fn named(p: &Path, name: &str) -> bool {
+    p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(name))
+}
+
+fn kind(p: &Path, k: &str) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case(k))
+}
+
+const ARCHIVES: [&str; 3] = ["zip", "7z", "rar"];
+
+fn is_archive(p: &Path) -> bool {
+    ARCHIVES.iter().any(|k| kind(p, k))
+}
+
+/// The program anywhere in a folder; else what the folder is instead.
+pub fn in_folder(dir: &Path) -> Found {
+    let (mut engine, mut linux, mut table) = (None, false, false);
+    walk(dir, 5, &mut 40_000, true, &mut |p| {
+        if named(p, EXE) {
+            engine = Some(p.to_path_buf());
+        }
+        linux |= named(p, "cheatengine-x86_64");
+        table |= kind(p, "ct");
+        engine.is_some()
+    });
+    match engine {
+        Some(e) => Found::Engine(e),
+        None if linux => Found::Linux,
+        None if table => Found::Table,
+        None => Found::Nothing,
+    }
+}
+
+/// A copy that lies where people put such things, so that nobody has to look for it.
+pub fn around(home: &Path) -> Option<PathBuf> {
+    let mut found = None;
+    for d in ["Tools", "Downloads", "Games", "Apps", "Applications", "Documents", "Desktop", ".local/share/andalus/lab"] {
+        if walk(&home.join(d), 3, &mut 20_000, false, &mut |p| {
+            if named(p, EXE) {
+                found = Some(p.to_path_buf());
+            }
+            found.is_some()
+        }) {
+            break;
+        }
+    }
+    found
+}
+
+/// More than this in an archive is something else.
+const UNPACKED: u64 = 2 << 30;
+
+/// Take an archive apart into a new folder of the lab. (bsdtar is pacman's own; it writes nothing
+/// outside of the folder.)
+fn extract(archive: &Path, to: &Path) -> Result<(), String> {
+    let run = |args: &[&OsStr]| Command::new("bsdtar").args(args).stdin(Stdio::null()).stderr(Stdio::null()).env("LC_ALL", "C.UTF-8").output().map_err(|e| format!("bsdtar: {e}"));
+    let list = run(&[OsStr::new("-tvf"), archive.as_os_str()])?;
+    if !list.status.success() {
+        return Err("the archive cannot be read".into());
+    }
+    let size: u64 = String::from_utf8_lossy(&list.stdout).lines().filter_map(|l| l.split_whitespace().nth(4)?.parse::<u64>().ok()).sum();
+    if size > UNPACKED {
+        return Err("the archive is too large".into());
+    }
+    std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    let done = run(&[OsStr::new("-xf"), archive.as_os_str(), OsStr::new("-C"), to.as_os_str(), OsStr::new("--no-same-permissions")])?;
+    if !done.status.success() {
+        let _ = std::fs::remove_dir_all(to);
+        return Err("the archive could not be unpacked".into());
+    }
+    Ok(())
+}
+
+fn new_folder(what: &str) -> PathBuf {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    home().join(format!("{what}-{}-{}{}", stamp(), std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+}
+
+/// What a downloaded file is; an archive is taken apart, and kept only with the program in it.
+pub fn in_file(p: &Path) -> Result<Found, String> {
+    in_file_at(p, &new_folder("cheat-engine"))
+}
+
+fn in_file_at(p: &Path, to: &Path) -> Result<Found, String> {
+    if named(p, EXE) {
+        return Ok(Found::Engine(p.to_path_buf()));
+    }
+    if named(p, "cheatengine-x86_64") {
+        return Ok(Found::Linux);
+    }
+    if kind(p, "ct") {
+        return Ok(Found::Table);
+    }
+    if !is_archive(p) {
+        return Ok(if kind(p, "exe") { Found::Setup(p.to_path_buf()) } else { Found::Nothing });
+    }
+    extract(p, to)?;
+    let found = in_folder(to);
+    if !matches!(found, Found::Engine(_)) {
+        let _ = std::fs::remove_dir_all(to);
+    }
+    Ok(found)
+}
+
+/// The tables of what was chosen as a table: the file itself, or those in an archive.
+pub fn tables_in(p: &Path) -> Result<Vec<PathBuf>, String> {
+    tables_at(p, &new_folder("table"))
+}
+
+fn tables_at(p: &Path, to: &Path) -> Result<Vec<PathBuf>, String> {
+    if !is_archive(p) {
+        return Ok(if kind(p, "ct") { vec![p.to_path_buf()] } else { vec![] });
+    }
+    extract(p, to)?;
+    let mut v = vec![];
+    walk(to, 5, &mut 40_000, true, &mut |f| {
+        if kind(f, "ct") {
+            v.push(f.to_path_buf());
+        }
+        false
+    });
+    if v.is_empty() {
+        let _ = std::fs::remove_dir_all(to);
+    }
+    v.sort();
+    Ok(v)
 }
 
 /// What the sandbox runs: no window is needed, and no offer can be fetched without a network.
@@ -273,7 +443,6 @@ pub fn unpack(setup: &Path) -> Result<PathBuf, String> {
     if &head != b"MZ" {
         return Err("not a Windows program".into());
     }
-    let now = stamp();
     let work = cache().join(format!("lab-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
@@ -289,13 +458,13 @@ pub fn unpack(setup: &Path) -> Result<PathBuf, String> {
             std::thread::sleep(Duration::from_millis(200));
         }
         let from = work.join("pfx/drive_c/lab");
-        if engine_in(&from).is_none() {
+        if !from.join(EXE).is_file() {
             return Err(format!("{EXE} is not in it"));
         }
         // (a new folder each time: tables and settings may lie in the one before)
-        let to = home().join(format!("cheat-engine-{now}"));
+        let to = new_folder("cheat-engine");
         copy(&from, &to)?;
-        engine_in(&to).ok_or_else(|| format!("{EXE} is not in it"))
+        Ok(to.join(EXE))
     })();
     let _ = std::fs::remove_dir_all(&work);
     done

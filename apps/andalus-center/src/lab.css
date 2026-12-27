@@ -9,3 +9,6 @@
 .lab-files { padding: .2rem 1.4rem 1.5rem 1.4rem; }
 .lab-files .opt button.ledge { margin: 0 0 0 .5rem; }
 .lab-files .opt:dir(rtl) button.ledge { margin: 0 .5rem 0 0; }
+.lab-game > button.ledge { margin: .5rem 0 0 .6rem; min-width: 9.5rem; }
+.lab-game:dir(rtl) > button.ledge { margin: .5rem .6rem 0 0; }
+.lab-table { font-size: .84rem; font-weight: 400; opacity: .8; }

@@ -38,6 +38,17 @@ pub struct Lab {
     /// where Cheat Engine is
     #[serde(default)]
     pub engine: String,
+    /// each game's table, by the game's number
+    #[serde(default)]
+    pub tables: std::collections::BTreeMap<String, Table>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Table {
+    pub path: String,
+    /// what the file was when it was chosen (andalus_core::lab::mark)
+    #[serde(default)]
+    pub mark: String,
 }
 
 pub fn dir() -> PathBuf {

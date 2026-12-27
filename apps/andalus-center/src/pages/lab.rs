@@ -10,8 +10,10 @@ use crate::studio::Studio;
 use crate::theme::{self, Width};
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
-use andalus_core::lab::{self, Copy, CopyFail, Fail, Place, Session};
+use andalus_core::lab::{self, Copy, CopyFail, Fail, Found, Place, Session};
 use gtk::{gio, glib};
+use crate::config::Table;
+use crate::glyph::Glyph;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
@@ -41,6 +43,212 @@ struct Ui {
     read: Cell<bool>,
     /// something is being unpacked
     busy: Cell<bool>,
+    /// Cheat Engine, found on this PC and not chosen yet
+    here: RefCell<Option<PathBuf>>,
+}
+
+thread_local! {
+    static OPEN: RefCell<Weak<Ui>> = RefCell::default();
+    /// the game that was started here and is waited for; it goes on when the page is left
+    static WAIT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+/// The page, when it is open, shows what is true now.
+fn refresh() {
+    if let Some(u) = OPEN.with_borrow(|u| u.upgrade()) {
+        u.fill_now();
+        u.fill_games();
+        u.fill_tool();
+    }
+}
+
+fn waits_for(compat: &Path) -> bool {
+    WAIT.with_borrow(|w| w.as_deref() == Some(compat))
+}
+
+/// Cheat Engine, when it is still where it was.
+fn engine_at(st: &Studio) -> Option<PathBuf> {
+    let p = PathBuf::from(&st.settings.borrow().lab.engine);
+    p.is_file().then_some(p)
+}
+
+/// The table that belongs to a game.
+fn table_of(st: &Studio, g: &Place) -> Option<Table> {
+    st.settings.borrow().lab.tables.get(&g.id.to_string()).cloned()
+}
+
+fn set_table(st: &Studio, g: &Place, t: Option<Table>) {
+    let key = g.id.to_string();
+    match t {
+        Some(t) => st.settings.borrow_mut().lab.tables.insert(key, t),
+        None => st.settings.borrow_mut().lab.tables.remove(&key),
+    };
+    st.settings.borrow().save();
+}
+
+fn file_name(p: &str) -> String {
+    Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Choose a game's table. One with a script in it is taken only after a question.
+async fn choose_table(st: &Rc<Studio>, g: &Place) -> bool {
+    let now = table_of(st, g).and_then(|t| Path::new(&t.path).parent().map(Path::to_path_buf)).or_else(|| engine_at(st).and_then(|e| e.parent().map(Path::to_path_buf)));
+    let start = now.or_else(|| glib::user_special_dir(glib::UserDirectory::Downloads)).filter(|d| d.is_dir()).unwrap_or_else(glib::home_dir);
+    let Some(p) = choose(st, tr("lab.t_which"), &start, &["ct", "zip", "7z", "rar"]).await else { return false };
+    // (tables are often given away in an archive)
+    let mut l = match engine::bg(move || lab::tables_in(&p)).await {
+        Ok(l) => l,
+        Err(e) => {
+            tell(st, tr("lab.bad"), &trf("lab.bad_setup", &[&ltr(&e)]), false);
+            return false;
+        }
+    };
+    let p = if l.len() > 1 {
+        let Some(i) = which(st, &l).await else { return false };
+        l.swap_remove(i)
+    } else {
+        let Some(p) = l.pop() else {
+            tell(st, tr("lab.bad"), tr("lab.t_none"), false);
+            return false;
+        };
+        p
+    };
+    let Some(t) = trusted(st, &p).await else { return false };
+    set_table(st, g, Some(t));
+    refresh();
+    true
+}
+
+/// One of several tables.
+async fn which(st: &Rc<Studio>, l: &[PathBuf]) -> Option<usize> {
+    let d = adw::AlertDialog::new(Some(tr("lab.t_which")), Some(tr("lab.t_several")));
+    let names: Vec<String> = l.iter().map(|p| file_name(&p.to_string_lossy())).collect();
+    let list = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
+    list.update_property(&[gtk::accessible::Property::Label(tr("lab.t_which"))]);
+    d.set_extra_child(Some(&list));
+    d.add_response("cancel", tr("common.cancel"));
+    d.add_response("take", tr("lab.t_take"));
+    d.set_close_response("cancel");
+    d.set_default_response(Some("take"));
+    (d.choose_future(Some(&st.win)).await == "take").then_some(list.selected() as usize).filter(|i| *i < l.len())
+}
+
+/// What is wrong with a choice, to be read in peace; with the way to the right page.
+fn tell(st: &Rc<Studio>, title: &str, text: &str, site: bool) {
+    let d = adw::AlertDialog::new(Some(title), Some(text));
+    d.add_response("close", tr("common.close"));
+    if site {
+        d.add_response("site", tr("lab.site"));
+    }
+    d.set_close_response("close");
+    let w = Rc::downgrade(st);
+    d.connect_response(Some("site"), move |_, _| {
+        if let Some(st) = w.upgrade() {
+            super::eac::open_uri(&st, lab::SITE);
+        }
+    });
+    d.present(Some(&st.win));
+}
+
+async fn trusted(st: &Rc<Studio>, p: &Path) -> Option<Table> {
+    let p2 = p.to_path_buf();
+    let (script, mark) = engine::bg(move || (lab::has_script(&p2), lab::mark(&p2))).await;
+    let Some(mark) = mark else {
+        st.toast(&say_fail(&Fail::Gone));
+        return None;
+    };
+    if script {
+        let d = adw::AlertDialog::new(Some(tr("lab.script")), Some(tr("lab.script_d")));
+        d.add_response("cancel", tr("common.cancel"));
+        d.add_response("open", tr("lab.script_go"));
+        d.set_close_response("cancel");
+        d.set_default_response(Some("cancel"));
+        if d.choose_future(Some(&st.win)).await != "open" {
+            return None;
+        }
+    }
+    Some(Table { path: p.to_string_lossy().into_owned(), mark })
+}
+
+/// The game's table if it is there and still what it was; one that changed is asked about again.
+async fn ready_table(st: &Rc<Studio>, g: &Place) -> Option<PathBuf> {
+    let t = table_of(st, g)?;
+    let p = PathBuf::from(&t.path);
+    if lab::mark(&p).as_deref() != Some(t.mark.as_str()) {
+        let t = trusted(st, &p).await?;
+        set_table(st, g, Some(t));
+    }
+    Some(p)
+}
+
+/// Open Cheat Engine in a game that runs, and wait until it is seen there.
+async fn open_in(st: &Rc<Studio>, compat: PathBuf, table: Option<PathBuf>) {
+    let Some(exe) = engine_at(st) else {
+        refresh();
+        return st.toast(&say_fail(&Fail::Gone));
+    };
+    let c = compat.clone();
+    let mut child = match engine::bg(move || lab::open(&c, &exe, table.as_deref())).await {
+        Ok(c) => c,
+        Err(e) => return st.toast(&say_fail(&e)),
+    };
+    st.toast(tr("lab.opening"));
+    // until it is seen in the game, or has ended before that
+    for _ in 0..20 {
+        glib::timeout_future(Duration::from_secs(1)).await;
+        let l = engine::bg(lab::sessions).await;
+        let open = l.iter().any(|s| s.compat == compat && s.open);
+        if let Some(u) = OPEN.with_borrow(|u| u.upgrade()) {
+            u.look(l);
+        }
+        if open {
+            std::thread::spawn(move || child.wait());
+            return;
+        }
+        if let Ok(Some(_)) = child.try_wait() {
+            break;
+        }
+    }
+    std::thread::spawn(move || child.wait());
+    let log = lab::log_file();
+    st.toast_with(tr("lab.not_seen"), tr("lab.log"), move |st| show_folder(st, &log));
+}
+
+/// So long a game may take to come up (its first start compiles shaders), and so long it runs
+/// before the table is opened: the game itself is there by then, and so is an anti-cheat.
+const PATIENCE: u32 = 600;
+const SETTLE: u32 = 20;
+
+/// Start the game through Steam, wait for it, open its table in it.
+async fn play(st: &Rc<Studio>, g: Place) {
+    let Some(table) = ready_table(st, &g).await else { return refresh() };
+    WAIT.set(Some(g.compat.clone()));
+    refresh();
+    super::eac::open_uri(st, &lab::start_url(g.id));
+    st.toast(&trf("lab.starting", &[&ltr(&g.name)]));
+    let (mut waited, mut up) = (0, 0);
+    while up < SETTLE {
+        if waited >= PATIENCE {
+            WAIT.set(None);
+            refresh();
+            return st.toast(&trf("lab.no_start", &[&ltr(&g.name)]));
+        }
+        glib::timeout_future(Duration::from_secs(2)).await;
+        waited += 2;
+        // (cancelled, or another game was started since)
+        if !waits_for(&g.compat) {
+            return;
+        }
+        let c = g.compat.clone();
+        let there = engine::bg(move || lab::sessions().iter().any(|s| s.compat == c)).await;
+        up = if there { up + 2 } else { 0 };
+    }
+    if !waits_for(&g.compat) {
+        return;
+    }
+    WAIT.set(None);
+    refresh();
+    open_in(st, g.compat, Some(table)).await;
 }
 
 fn ledge(text: &str) -> gtk::Button {
@@ -77,9 +285,7 @@ fn say_copy(f: &CopyFail) -> String {
 impl Ui {
     /// The program, when it is still where it was.
     fn engine(&self) -> Option<PathBuf> {
-        let st = self.st.upgrade()?;
-        let p = PathBuf::from(&st.settings.borrow().lab.engine);
-        p.is_file().then_some(p)
+        self.st.upgrade().and_then(|st| engine_at(&st))
     }
 
     fn set_engine(&self, p: &Path) {
@@ -137,13 +343,15 @@ impl Ui {
             acts.set_child_spacing(theme::rem(0.6));
             acts.set_line_spacing(theme::rem(0.5));
             if s.guard.is_none() && !s.open {
-                let c = s.compat.clone();
-                let go = self.button(tr("lab.go"), move |u| u.ask(&c, None));
-                let c = s.compat.clone();
-                let with = self.button(tr("lab.go_table"), move |u| u.pick_table(&c));
-                for x in [&go, &with] {
+                let has = self.st.upgrade().is_some_and(|st| table_of(&st, &g).is_some());
+                for (k, table, new) in [("lab.go_saved", true, false), (if has { "lab.go_plain" } else { "lab.go" }, false, false), (if has { "lab.go_other" } else { "lab.go_table" }, true, true)] {
+                    if k == "lab.go_saved" && !has {
+                        continue;
+                    }
+                    let g = g.clone();
+                    let x = self.button(tr(k), move |u| u.open(&g, table, new));
                     x.set_sensitive(ready);
-                    acts.append(x);
+                    acts.append(&x);
                 }
             }
             // (a game that is in no list of Steam's; the others stand below)
@@ -165,12 +373,52 @@ impl Ui {
         }
         for g in l.iter() {
             let Some(st) = self.st.upgrade() else { return };
+            let table = table_of(&st, g);
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            line.add_css_class("lab-game");
+            let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            h.append(&Glyph::new("game", 22));
+            let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            v.set_hexpand(true);
+            v.set_valign(gtk::Align::Center);
+            v.append(&short(&g.name, "need-title"));
+            // (a line in every row: none grows when a table is chosen)
+            v.append(&short(&table.as_ref().map_or_else(|| tr("lab.go_plain").to_string(), |t| file_name(&t.path)), "lab-table"));
+            h.append(&v);
+            h.append(&Glyph::new("chev", 16));
+            let row = gtk::Button::builder().child(&h).hexpand(true).build();
+            row.add_css_class("way-row");
+            row.add_css_class("way-in");
+            row.update_property(&[gtk::accessible::Property::Label(&g.name)]);
             let (u, g2) = (Rc::downgrade(self), g.clone());
-            self.games.append(&super::settings::way(&st, "game", &g.name, move |_| {
+            row.connect_clicked(move |_| {
                 if let Some(u) = u.upgrade() {
                     u.files(&g2);
                 }
-            }));
+            });
+            line.append(&row);
+            if table.is_some() {
+                let g2 = g.clone();
+                let x = if waits_for(&g.compat) {
+                    self.button(tr("lab.stop"), |_| {
+                        WAIT.set(None);
+                        refresh();
+                    })
+                } else {
+                    let x = self.button(tr("lab.play"), move |u| {
+                        if let Some(st) = u.st.upgrade() {
+                            let g = g2.clone();
+                            // (not counted as busy: a game may take minutes)
+                            glib::spawn_future_local(async move { play(&st, g).await });
+                        }
+                    });
+                    x.set_sensitive(self.engine().is_some() && !self.running.borrow().iter().any(|s| s.compat == g.compat));
+                    x
+                };
+                x.update_property(&[gtk::accessible::Property::Description(&g.name)]);
+                line.append(&x);
+            }
+            self.games.append(&line);
         }
     }
 
@@ -187,6 +435,19 @@ impl Ui {
             let at = widgets::tech(&p.parent().unwrap_or(p).display().to_string(), &["lab-path"]);
             self.tool.append(&at);
         } else {
+            // (it lies on this PC already: one press)
+            if let Some(p) = self.here.borrow().clone() {
+                self.tool.append(&label(tr("lab.here"), &["basket-sub"]));
+                self.tool.append(&widgets::tech(&p.parent().unwrap_or(&p).display().to_string(), &["lab-path"]));
+                self.tool.append(&self.button(tr("lab.use"), move |u| {
+                    if let Some(st) = u.st.upgrade() {
+                        u.take(&st, Found::Engine(p.clone()));
+                    }
+                }));
+                self.tool.append(&self.button(tr("lab.other"), Ui::pick_folder));
+                self.tool.append(&label(tr("lab.licence"), &["basket-note"]));
+                return;
+            }
             self.tool.append(&label(tr("lab.need"), &["basket-sub"]));
             for (n, k) in ["lab.s1", "lab.s2"].into_iter().enumerate() {
                 let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -205,7 +466,17 @@ impl Ui {
                     super::eac::open_uri(&st, lab::SITE);
                 }
             }));
-            self.tool.append(&self.button(tr("lab.pick"), Ui::pick_setup));
+            self.tool.append(&self.button(tr("lab.pick"), Ui::pick_file));
+            // (what unpacks an installer; whoever has the folder already does not need it)
+            if !andalus_core::system::have("wine") {
+                self.tool.append(&label(tr("lab.wine_d"), &["basket-sub"]));
+                self.tool.append(&self.button(tr("lab.wine"), |u| {
+                    if let Some(st) = u.st.upgrade() {
+                        let title = "Wine".to_string();
+                        st.review(andalus_core::profile::Profile { name: title.clone(), apps: vec!["wine-staging".into()], ..Default::default() }, title);
+                    }
+                }));
+            }
         }
         self.tool.append(&self.button(tr(if here.is_some() { "lab.other" } else { "lab.folder" }), Ui::pick_folder));
         self.tool.append(&label(tr("lab.licence"), &["basket-note"]));
@@ -217,34 +488,51 @@ impl Ui {
         }
         self.running.replace(l);
         self.fill_now();
+        self.fill_games();
     }
 
-    fn pick_setup(self: &Rc<Self>) {
+    fn pick_file(self: &Rc<Self>) {
         let Some(st) = self.st.upgrade() else { return };
-        for (prog, app) in [("bwrap", "bubblewrap"), ("wine", "wine")] {
-            if !andalus_core::system::have(prog) {
-                st.toast(&trf("lab.missing", &[&ltr(app)]));
-                return;
-            }
-        }
         let u = self.clone();
         st.clone().spawn(async move {
             let start = glib::user_special_dir(glib::UserDirectory::Downloads).filter(|d| d.is_dir()).unwrap_or_else(glib::home_dir);
-            let Some(p) = choose(&st, tr("lab.pick"), &start, "*.exe").await else { return };
-            u.busy.set(true);
-            u.fill_tool();
-            let r = engine::bg(move || lab::unpack(&p)).await;
-            u.busy.set(false);
-            match r {
-                Ok(p) => {
-                    u.set_engine(&p);
-                    st.toast(tr("lab.done"));
+            let Some(p) = choose(&st, tr("lab.pick"), &start, &["exe", "zip", "7z", "rar"]).await else { return };
+            u.work(true);
+            let r = match engine::bg(move || lab::in_file(&p)).await {
+                Ok(Found::Setup(_)) if !andalus_core::system::have("wine") => {
+                    u.work(false);
+                    return tell(&st, tr("lab.wine"), tr("lab.wine_d"), false);
                 }
-                Err(e) => st.toast(&trf("lab.bad_setup", &[&ltr(&e)])),
+                // (what comes out of an installer is the program, or an error)
+                Ok(Found::Setup(p)) => engine::bg(move || lab::unpack(&p)).await.map(Found::Engine),
+                r => r,
+            };
+            u.work(false);
+            match r {
+                Ok(f) => u.take(&st, f),
+                Err(e) => tell(&st, tr("lab.bad"), &trf("lab.bad_setup", &[&ltr(&e)]), true),
             }
-            u.fill_tool();
-            u.fill_now();
         });
+    }
+
+    fn work(self: &Rc<Self>, on: bool) {
+        self.busy.set(on);
+        self.fill_tool();
+    }
+
+    /// Use what was chosen, or say what it is instead and where the right one is.
+    fn take(self: &Rc<Self>, st: &Rc<Studio>, f: Found) {
+        match f {
+            Found::Engine(p) => {
+                self.set_engine(&p);
+                self.here.replace(None);
+                st.toast(tr("lab.done"));
+                refresh();
+            }
+            Found::Linux => tell(st, tr("lab.linux"), tr("lab.linux_d"), true),
+            Found::Table => tell(st, tr("lab.is_table"), tr("lab.is_table_d"), false),
+            Found::Setup(_) | Found::Nothing => tell(st, tr("lab.bad"), &trf("lab.bad_folder", &[&ltr(lab::EXE)]), true),
+        }
     }
 
     fn pick_folder(self: &Rc<Self>) {
@@ -253,78 +541,64 @@ impl Ui {
         st.clone().spawn(async move {
             let d = gtk::FileDialog::builder().title(tr("lab.folder")).initial_folder(&gio::File::for_path(glib::home_dir())).modal(true).build();
             let Some(p) = d.select_folder_future(Some(&st.win)).await.ok().and_then(|f| f.path()) else { return };
-            match lab::engine_in(&p) {
-                Some(e) => {
-                    u.set_engine(&e);
-                    u.fill_tool();
-                    u.fill_now();
-                }
-                None => st.toast(&trf("lab.bad_folder", &[&ltr(lab::EXE)])),
-            }
+            let f = engine::bg(move || lab::in_folder(&p)).await;
+            u.take(&st, f);
         });
     }
 
-    fn pick_table(self: &Rc<Self>, compat: &Path) {
+    /// Open it in a game that runs: with the game's table, with one that is chosen now (and is the
+    /// game's from then on), or alone.
+    fn open(self: &Rc<Self>, g: &Place, table: bool, new: bool) {
         let Some(st) = self.st.upgrade() else { return };
-        let (u, compat) = (self.clone(), compat.to_path_buf());
-        st.clone().spawn(async move {
-            let start = glib::user_special_dir(glib::UserDirectory::Downloads).filter(|d| d.is_dir()).unwrap_or_else(glib::home_dir);
-            if let Some(t) = choose(&st, tr("lab.go_table"), &start, "*.ct").await {
-                u.ask(&compat, Some(t));
-            }
-        });
-    }
-
-    /// Before a table with a script of its own is opened: what that means. Then open.
-    fn ask(self: &Rc<Self>, compat: &Path, table: Option<PathBuf>) {
-        let Some(st) = self.st.upgrade() else { return };
-        let (u, compat) = (self.clone(), compat.to_path_buf());
-        st.clone().spawn(async move {
-            if let Some(t) = table.clone() {
-                if engine::bg(move || lab::has_script(&t)).await {
-                    let d = adw::AlertDialog::new(Some(tr("lab.script")), Some(tr("lab.script_d")));
-                    d.add_response("cancel", tr("common.cancel"));
-                    d.add_response("open", tr("lab.script_go"));
-                    d.set_close_response("cancel");
-                    d.set_default_response(Some("cancel"));
-                    if d.choose_future(Some(&st.win)).await != "open" {
-                        return;
-                    }
-                }
-            }
-            u.start(&st, compat, table).await;
-        });
-    }
-
-    async fn start(self: &Rc<Self>, st: &Rc<Studio>, compat: PathBuf, table: Option<PathBuf>) {
-        let Some(exe) = self.engine() else {
-            self.fill_tool();
-            self.fill_now();
-            return st.toast(&say_fail(&Fail::Gone));
-        };
-        let c = compat.clone();
-        let mut child = match engine::bg(move || lab::open(&c, &exe, table.as_deref())).await {
-            Ok(c) => c,
-            Err(e) => return st.toast(&say_fail(&e)),
-        };
-        st.toast(tr("lab.opening"));
-        // until it is seen in the game, or has ended before that
-        for _ in 0..20 {
-            glib::timeout_future(Duration::from_secs(1)).await;
-            let l = engine::bg(lab::sessions).await;
-            let open = l.iter().any(|s| s.compat == compat && s.open);
-            self.look(l);
-            if open {
-                std::thread::spawn(move || child.wait());
+        let g = g.clone();
+        glib::spawn_future_local(async move {
+            if new && !choose_table(&st, &g).await {
                 return;
             }
-            if let Ok(Some(_)) = child.try_wait() {
-                break;
+            let t = if table { ready_table(&st, &g).await } else { None };
+            if table && t.is_none() {
+                return;
             }
+            open_in(&st, g.compat, t).await;
+        });
+    }
+
+    /// The game's table in its dialog: which one, another one, none.
+    fn table_row(self: &Rc<Self>, g: &Place, b: &gtk::Box) {
+        widgets::clear(b);
+        let Some(st) = self.st.upgrade() else { return };
+        let t = table_of(&st, g);
+        let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        r.add_css_class("opt");
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        v.set_hexpand(true);
+        v.set_valign(gtk::Align::Center);
+        v.append(&label(tr("lab.table"), &["opt-name"]));
+        let what = short(&t.as_ref().map(|t| file_name(&t.path)).unwrap_or_else(|| tr("lab.no_table").into()), "opt-what");
+        what.set_tooltip_text(t.as_ref().map(|t| t.path.as_str()));
+        v.append(&what);
+        r.append(&v);
+        if t.is_some() {
+            let (g, b) = (g.clone(), b.downgrade());
+            r.append(&self.button(tr("lab.forget"), move |u| {
+                if let (Some(st), Some(b)) = (u.st.upgrade(), b.upgrade()) {
+                    set_table(&st, &g, None);
+                    refresh();
+                    u.table_row(&g, &b);
+                }
+            }));
         }
-        std::thread::spawn(move || child.wait());
-        let log = lab::log_file();
-        st.toast_with(tr("lab.not_seen"), tr("lab.log"), move |st| show_folder(st, &log));
+        let (g, bx) = (g.clone(), b.downgrade());
+        r.append(&self.button(tr("lab.t_choose"), move |u| {
+            let (Some(st), Some(b)) = (u.st.upgrade(), bx.upgrade()) else { return };
+            let (u, g) = (u.clone(), g.clone());
+            glib::spawn_future_local(async move {
+                if choose_table(&st, &g).await {
+                    u.table_row(&g, &b);
+                }
+            });
+        }));
+        b.append(&r);
     }
 
     /// A game's folders and the copies of its files.
@@ -335,6 +609,12 @@ impl Ui {
         tv.add_top_bar(&adw::HeaderBar::new());
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.add_css_class("lab-files");
+        let table = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        self.table_row(g, &table);
+        b.append(&table);
+        let h = heading(tr("lab.files"));
+        h.add_css_class("basket-part");
+        b.append(&h);
         b.append(&label(tr("lab.files_d"), &["basket-sub"]));
         for (p, open, keep) in [(g.folder.clone(), "lab.d_game", "lab.k_game"), (g.saves(), "lab.d_saves", "lab.k_saves")] {
             let Some(p) = p else { continue };
@@ -445,11 +725,13 @@ impl Ui {
     }
 }
 
-/// One file, of this kind (in small or capital letters).
-async fn choose(st: &Rc<Studio>, title: &str, start: &Path, kind: &str) -> Option<PathBuf> {
+/// One file of these kinds (in small or capital letters).
+async fn choose(st: &Rc<Studio>, title: &str, start: &Path, kinds: &[&str]) -> Option<PathBuf> {
     let f = gtk::FileFilter::new();
-    f.add_suffix(kind.trim_start_matches("*."));
-    f.set_name(Some(kind));
+    for k in kinds {
+        f.add_suffix(k);
+    }
+    f.set_name(Some(&kinds.iter().map(|k| format!("*.{k}")).collect::<Vec<_>>().join(" ")));
     let fl = gio::ListStore::new::<gtk::FileFilter>();
     fl.append(&f);
     let d = gtk::FileDialog::builder().title(title).initial_folder(&gio::File::for_path(start)).filters(&fl).modal(true).build();
@@ -511,7 +793,8 @@ pub fn build(st: &Rc<Studio>, head: &Rc<Head>) -> gtk::Widget {
     side.append(&tool);
     side.append(&tools(st));
     page.put("t", &side);
-    let ui = Rc::new(Ui { st: Rc::downgrade(st), now, games, tool, running: RefCell::default(), places: RefCell::default(), read: Cell::new(false), busy: Cell::new(false) });
+    let ui = Rc::new(Ui { st: Rc::downgrade(st), now, games, tool, running: RefCell::default(), places: RefCell::default(), read: Cell::new(false), busy: Cell::new(false), here: RefCell::default() });
+    OPEN.set(Rc::downgrade(&ui));
     st.keep(ui.clone());
     ui.fill_tool();
     let u = Rc::downgrade(&ui);
@@ -520,6 +803,13 @@ pub fn build(st: &Rc<Studio>, head: &Rc<Head>) -> gtk::Widget {
         let Some(ui) = u.upgrade() else { return };
         ui.places.replace(l);
         ui.fill_games();
+        if ui.engine().is_none() {
+            let here = engine::bg(|| lab::around(&andalus_core::data::home())).await;
+            if here.is_some() {
+                ui.here.replace(here);
+                ui.fill_tool();
+            }
+        }
         drop(ui);
         // while the page is there; not looked at while nobody sees it
         loop {
