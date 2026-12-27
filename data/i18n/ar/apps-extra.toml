@@ -514,6 +514,10 @@ description = "يضيف الألعاب المُحاكاة إلى Steam مع صو
 [app.retrodeck]
 description = "حزمة محاكاة متكاملة تضم ES-DE ومحاكيات كثيرة."
 
+[app.headsetcontrol]
+description = "سماع صوتك في السماعة، وبطاريتها، وغير ذلك لسماعات الألعاب. أمر يُكتب في الطرفية، بلا نافذة."
+notes = "في الطرفية: ‎headsetcontrol‎ يعرض ما تستطيعه سماعتك، و‎headsetcontrol -s 64‎ يُسمعك صوتك (من 0 إلى 128، و0 يوقفه)."
+
 [app.solaar]
 description = "إدارة مستقبلات Logitech ‏(Unifying وBolt) وفأراتها ولوحات مفاتيحها."
 
