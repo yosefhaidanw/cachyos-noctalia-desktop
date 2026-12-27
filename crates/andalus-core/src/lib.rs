@@ -31,6 +31,7 @@ pub mod job;
 pub mod journal;
 pub mod kconfig;
 pub mod keep;
+pub mod part;
 mod kdebus;
 pub mod keyboard;
 pub mod keylight;

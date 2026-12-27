@@ -434,7 +434,7 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
                     }
                 }
             }
-            let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": work.run, "plan": plan, "failures": failures, "by": "andalus-center" }));
+            let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": work.run, "plan": plan, "failures": failures, "by": "andalus-center", "parts": work.parts }));
             crate::config::remember_profile(&profile, setup);
         }
         Task::Undo { run, undo } => {

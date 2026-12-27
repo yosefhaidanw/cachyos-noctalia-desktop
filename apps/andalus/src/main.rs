@@ -314,7 +314,7 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
         println!("      · {e}");
     }
     apply::settle(&w.run);
-    let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": w.run, "plan": p, "failures": failures }));
+    let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": w.run, "plan": p, "failures": failures, "parts": w.parts }));
     println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{} failed", plural(failures, "step", "steps")) });
     println!("undo with: andalus undo {}", w.run);
     if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }

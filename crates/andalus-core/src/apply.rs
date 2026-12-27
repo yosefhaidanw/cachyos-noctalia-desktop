@@ -61,6 +61,8 @@ pub struct Work {
     pub notes: Vec<crate::l10n::Text>,
     /// for each op of `job.ops`, the tweak it comes from (None: packages, snapshot, update)
     pub op_tweak: Vec<Option<String>>,
+    /// what each tweak writes to, for the run's record ([`crate::part`])
+    pub parts: std::collections::BTreeMap<String, crate::part::Part>,
 }
 
 pub fn new_run_id() -> String {
@@ -200,6 +202,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
     }
     w.op_tweak = ops.iter().map(|o| tagged.iter().find(|(x, _)| x == o).map(|(_, t)| t.clone())).collect();
     w.job.ops = ops;
+    w.parts = crate::part::of_plan(plan, all_tweaks);
     w
 }
 
@@ -994,7 +997,7 @@ pub struct Undo {
 
 /// A run's journal entries, one per changed thing: the first holds the state from before the run
 /// (a second change of the same key in that run would only put back the run's own first change).
-fn run_entries(journal: Vec<Entry>, run: &str) -> Vec<Entry> {
+pub(crate) fn run_entries(journal: Vec<Entry>, run: &str) -> Vec<Entry> {
     let mut once = std::collections::HashSet::new();
     journal.into_iter().filter(|e| e.run == run && once.insert((e.kind.clone(), e.key.clone()))).collect()
 }
@@ -1084,9 +1087,16 @@ pub fn packages_of(runs: &[String]) -> Vec<String> {
 }
 
 pub fn plan_undo(run: &str) -> Undo {
+    // (what was taken back alone is not this run's any more)
+    let gone = crate::part::undone_places(run);
+    let entries = run_entries(read_journal(), run).into_iter().filter(|e| !gone.contains(&crate::part::place_of(e))).collect();
+    plan_undo_of(run, entries)
+}
+
+/// [`plan_undo`] of these entries of `run`.
+pub(crate) fn plan_undo_of(run: &str, entries: Vec<Entry>) -> Undo {
     let journal = read_journal();
     let (undos, undone) = undo_records();
-    let entries = run_entries(journal.clone(), run);
     let mut ops = vec![];
     let mut user = vec![];
     let mut not = vec![];
