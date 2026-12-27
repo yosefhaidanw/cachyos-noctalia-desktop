@@ -20,6 +20,7 @@ pub mod launch;
 mod live;
 pub mod library;
 pub mod machine;
+mod lab;
 mod packs;
 pub mod part;
 pub mod perf;

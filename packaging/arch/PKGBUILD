@@ -6,7 +6,7 @@
 # One of them only:             makepkg -s, then: sudo pacman -U andalus-center-*.pkg.tar.zst
 pkgbase=andalus
 pkgname=(andalus-center andalus-studio)
-pkgver=0.16.0
+pkgver=0.17.0
 pkgrel=1
 arch=('x86_64')
 url="https://github.com/yosefhaidanw/cachyos-noctalia-desktop"
@@ -79,6 +79,8 @@ package_andalus-center() {
               'snapper: a snapshot before every change'
               'ufw: firewall tweaks'
               'power-profiles-daemon: power profile tweak'
+              'bubblewrap: the lab in Games unpacks an installer apart from everything'
+              'wine: the lab in Games unpacks an installer'
               'noctalia-shell: the Andalus desktop (layouts, taskbars)')
   conflicts=('andalus-studio<0.6')  # up to 0.5, "andalus-studio" was this setup app
   cd "$pkgbase"

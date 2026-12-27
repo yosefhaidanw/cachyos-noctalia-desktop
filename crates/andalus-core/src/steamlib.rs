@@ -127,6 +127,19 @@ pub struct Game {
     pub name: String,
     /// Proton has made a folder for it here: it was started at least once with Proton
     pub tried: bool,
+    /// where it lies
+    pub folder: PathBuf,
+    /// Proton's folder for it (there when `tried`)
+    pub compat: PathBuf,
+}
+
+/// A game someone added to Steam by hand ("non-Steam game").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shortcut {
+    pub id: u32,
+    pub name: String,
+    pub exe: PathBuf,
+    pub compat: PathBuf,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -188,7 +201,9 @@ fn manifest(text: &str) -> Option<Game> {
     // (a name is one line, whatever is in the file)
     let name: String = a.text("name")?.chars().map(|c| if c.is_control() { ' ' } else { c }).take(200).collect();
     let name = name.trim().to_string();
-    (!name.is_empty()).then_some(Game { id, name, tried: false })
+    // (one folder's name: nothing that leads elsewhere)
+    let dir = a.text("installdir").filter(|d| !d.is_empty() && *d != ".." && !d.contains('/')).unwrap_or_default();
+    (!name.is_empty()).then_some(Game { id, name, folder: dir.into(), ..Default::default() })
 }
 
 pub fn read_home(home: &Path) -> Library {
@@ -228,9 +243,15 @@ pub fn read_home(home: &Path) -> Library {
                 match read(&e.path()).as_deref().and_then(manifest) {
                     Some(g) if is_tool(g.id, &g.name) => {}
                     Some(mut g) => {
-                        g.tried = real.join(format!("compatdata/{}/pfx", g.id)).is_dir();
+                        g.compat = real.join(format!("compatdata/{}", g.id));
+                        g.tried = g.compat.join("pfx").is_dir();
+                        if !g.folder.as_os_str().is_empty() {
+                            g.folder = real.join("common").join(&g.folder);
+                        }
                         let had = games.entry(g.id).or_insert_with(|| g.clone());
-                        had.tried |= g.tried;
+                        if g.tried && !had.tried {
+                            *had = g;
+                        }
                     }
                     None => lib.broken += 1,
                 }
@@ -240,6 +261,60 @@ pub fn read_home(home: &Path) -> Library {
     }
     lib.games = games.into_values().collect();
     lib
+}
+
+/// `shortcuts.vdf` is Steam's other form: a byte for the kind, the key, the value.
+fn binary(b: &mut &[u8], depth: usize) -> Option<Vec<(String, Vdf)>> {
+    fn word(b: &mut &[u8]) -> Option<String> {
+        let i = b.iter().position(|c| *c == 0)?;
+        let s = String::from_utf8_lossy(&b[..i]).into_owned();
+        *b = &b[i + 1..];
+        Some(s)
+    }
+    let mut m = vec![];
+    while let Some((kind, rest)) = b.split_first() {
+        *b = rest;
+        if *kind == 8 {
+            return Some(m);
+        }
+        let key = word(b)?;
+        let v = match kind {
+            0 if depth < 8 => Vdf::Map(binary(b, depth + 1)?),
+            1 => Vdf::Text(word(b)?),
+            2 => {
+                let (n, rest) = b.split_first_chunk::<4>()?;
+                *b = rest;
+                Vdf::Text(u32::from_le_bytes(*n).to_string())
+            }
+            _ => return None,
+        };
+        m.push((key, v));
+    }
+    (depth == 0).then_some(m)
+}
+
+/// The games added by hand that Proton has made a folder for.
+pub fn shortcuts(home: &Path) -> Vec<Shortcut> {
+    let mut out: Vec<Shortcut> = vec![];
+    for (root, _) in roots(home) {
+        for u in std::fs::read_dir(root.join("userdata")).into_iter().flatten().flatten() {
+            let p = u.path().join("config/shortcuts.vdf");
+            if !std::fs::metadata(&p).is_ok_and(|m| m.is_file() && m.len() <= MOST) {
+                continue;
+            }
+            let Ok(b) = std::fs::read(&p) else { continue };
+            let Some(Vdf::Map(l)) = binary(&mut b.as_slice(), 0).and_then(|m| m.into_iter().next()).map(|m| m.1) else { continue };
+            for (_, s) in l {
+                let Some(id) = s.text("appid").and_then(|i| i.parse().ok()).filter(|i| *i > 0) else { continue };
+                let name: String = s.text("AppName").unwrap_or_default().chars().map(|c| if c.is_control() { ' ' } else { c }).take(200).collect();
+                let compat = root.join(format!("steamapps/compatdata/{id}"));
+                if !name.trim().is_empty() && compat.join("pfx").is_dir() && !out.iter().any(|o| o.id == id) {
+                    out.push(Shortcut { id, name: name.trim().into(), exe: s.text("Exe").unwrap_or_default().trim_matches('"').into(), compat });
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -302,6 +377,29 @@ mod tests {
         let l = read_home(&h);
         assert_eq!(names(&l), ["لعبة \"الفناء\" ウマ娘"]);
         assert_eq!(l.broken, 7);
+    }
+
+    #[test]
+    fn games_added_by_hand() {
+        let h = Scratch::new("steam-short");
+        let steam = h.join(".local/share/Steam");
+        for id in [2567791199u32, 5] {
+            std::fs::create_dir_all(steam.join(format!("steamapps/compatdata/{id}/pfx"))).unwrap();
+        }
+        let one = |n: &str, id: u32, name: &str, exe: &str| [b"\0", n.as_bytes(), b"\0\x02appid\0", &id.to_le_bytes(), b"\x01AppName\0", name.as_bytes(), b"\0\x01Exe\0", exe.as_bytes(), b"\0\0tags\0\x08\x08"].concat();
+        let all = [b"\0shortcuts\0".to_vec(), one("0", 2567791199, "My Game", "\"/g/My Game/run.exe\""), one("1", 9, "Native", "/usr/bin/x"), b"\x08\x08".to_vec()].concat();
+        let p = steam.join("userdata/1/config/shortcuts.vdf");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, &all).unwrap();
+        let l = shortcuts(&h);
+        assert_eq!(l.iter().map(|s| (s.id, s.name.as_str(), s.exe.to_str().unwrap())).collect::<Vec<_>>(), [(2567791199, "My Game", "/g/My Game/run.exe")]);
+        // cut anywhere: nothing falls over
+        for n in 0..all.len() {
+            std::fs::write(&p, &all[..n]).unwrap();
+            let _ = shortcuts(&h);
+        }
+        std::fs::write(&p, b"\0a".repeat(9000)).unwrap();
+        assert!(shortcuts(&h).is_empty());
     }
 
     #[test]

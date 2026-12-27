@@ -274,6 +274,10 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     v.push(Hit { title: tr("pk.dialog").into(), names: pair("pk.dialog"), kind: String::new(), words: "pack share give friends community apps look حزمة مشاركة إعطاء أصدقاء المجتمع تطبيقات مظهر".into(), page: "profiles".into(), at: Some("pack".into()), sign: Sign::Glyph("plus") });
     v.extend(crate::pages::phone::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("ph.kind").into(), words: (*words).into(), page: "phone".into(), at: Some((*at).into()), sign: Sign::Glyph("phone") }));
     v.push(Hit { title: tr("gl.title").into(), names: pair("gl.title"), kind: String::new(), words: "game run work proton protondb anti-cheat library steam تعمل لعبة مكتبة مكافحة الغش".into(), page: "games".into(), at: Some("library".into()), sign: Sign::Glyph("game") });
+    // (whoever has not turned it on does not hear of it)
+    if st.settings.borrow().lab.on {
+        v.push(Hit { title: tr("lab.title").into(), names: pair("lab.title"), kind: String::new(), words: "cheat engine memory table ct reverse engineering ghidra copies saves مختبر تشيت انجن جدول ذاكرة هندسة عكسية نسخ حفظ".into(), page: "games".into(), at: Some("lab".into()), sign: Sign::Glyph("game") });
+    }
     // the tabs of Devices, and what people look for on the Screens one
     for (at, key, sign, words) in [
         ("screens", "dev.screens", "dev", "screen monitor display arrange extend mirror tv projector شاشة ترتيب تمديد تكرار تلفاز"),

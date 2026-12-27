@@ -25,6 +25,19 @@ pub struct Settings {
     /// the suggestions on the home page
     #[serde(default)]
     pub suggest: crate::suggest::Suggest,
+    /// the lab in Games (pages/lab.rs)
+    #[serde(default)]
+    pub lab: Lab,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Lab {
+    /// it is shown; nobody hears of it before
+    #[serde(default)]
+    pub on: bool,
+    /// where Cheat Engine is
+    #[serde(default)]
+    pub engine: String,
 }
 
 pub fn dir() -> PathBuf {

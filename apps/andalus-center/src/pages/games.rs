@@ -304,9 +304,12 @@ fn confirm_mango(st: &Rc<Studio>) {
     d.present(Some(&st.win));
 }
 
-/// Two tabs: the line, and whether a game runs at all (pages/library.rs, made when it is opened).
+/// The tabs: the line, whether a game runs at all (pages/library.rs), and the lab where it was
+/// turned on (pages/lab.rs). The other pages are made when they are opened.
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let library = st.take_at().as_deref() == Some("library");
+    const NAMES: [&str; 3] = ["line", "library", "lab"];
+    let tabs = if st.settings.borrow().lab.on { &["gl.t_line", "gl.t_mine", "lab.tab"][..] } else { &["gl.t_line", "gl.t_mine"] };
+    let at = st.take_at();
     let both = gtk::Stack::builder().transition_type(gtk::StackTransitionType::None).build();
     // (the page that is not seen does not make this one higher)
     both.set_vhomogeneous(false);
@@ -315,8 +318,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let (w, stack, heads) = (Rc::downgrade(st), both.downgrade(), Rc::downgrade(&heads));
         Rc::new(move |i| {
             let (Some(st), Some(stack), Some(heads)) = (w.upgrade(), stack.upgrade(), heads.upgrade()) else { return };
-            if let Some(h) = heads.borrow().get(i) {
-                if i == 1 && stack.child_by_name("library").is_none() {
+            let (Some(h), Some(name)) = (heads.borrow().get(i).cloned(), NAMES.get(i)) else { return };
+            if stack.child_by_name(name).is_none() {
+                let page = if i == 1 {
                     let again = stack.downgrade();
                     let lit = Rc::downgrade(&heads);
                     let line: Rc<dyn Fn()> = Rc::new(move || {
@@ -325,23 +329,26 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                             s.set_visible_child_name("line");
                         }
                     });
-                    stack.add_named(&super::library::build(&st, h, line), Some("library"));
-                }
-                h.light(i);
+                    super::library::build(&st, &h, line)
+                } else {
+                    super::lab::build(&st, &h)
+                };
+                stack.add_named(&page, Some(name));
             }
-            stack.set_visible_child_name(if i == 1 { "library" } else { "line" });
+            h.light(i);
+            stack.set_visible_child_name(name);
         })
     };
-    for _ in 0..2 {
+    for _ in tabs {
         let t = turn.clone();
-        heads.borrow_mut().push(Head::new(&["gl.t_line", "gl.t_mine"].map(|k| (tr(k).to_string(), None)), move |i| t(i)));
+        heads.borrow_mut().push(Head::new(&tabs.iter().map(|k| (tr(k).to_string(), None)).collect::<Vec<_>>(), move |i| t(i)));
     }
     let first = heads.borrow()[0].clone();
     first.light(0);
     both.add_named(&line_page(st, &first), Some("line"));
     st.keep(heads);
-    if library {
-        turn(1);
+    if let Some(i) = NAMES.iter().position(|n| at.as_deref() == Some(*n)).filter(|i| *i > 0) {
+        turn(i);
     }
     both.upcast()
 }

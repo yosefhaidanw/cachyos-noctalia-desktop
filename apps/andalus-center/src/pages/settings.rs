@@ -272,6 +272,45 @@ pub(super) fn way(st: &Rc<Studio>, icon: &str, title: &str, f: impl Fn(&Rc<Studi
     b
 }
 
+fn set_lab(st: &Rc<Studio>, on: bool) {
+    st.settings.borrow_mut().lab.on = on;
+    st.settings.borrow().save();
+}
+
+/// Seven presses on the version show the lab in Games. Nothing says so, and nothing else leads there.
+fn lab_door(st: &Rc<Studio>, version: &gtk::Label) {
+    const PRESSES: i32 = 7;
+    let g = gtk::GestureClick::new();
+    let w = Rc::downgrade(st);
+    g.connect_released(move |_, n, _, _| {
+        if let Some(st) = w.upgrade().filter(|st| n == PRESSES && !st.settings.borrow().lab.on) {
+            set_lab(&st, true);
+            st.go_at("settings", Some("about".into()));
+            st.toast_with(tr("lab.shown"), tr("lab.see"), |st| st.go_at("games", Some("lab".into())));
+        }
+    });
+    version.add_controller(g);
+}
+
+fn lab_switch(st: &Rc<Studio>) -> gtk::Box {
+    let s = gtk::Switch::builder().active(true).valign(gtk::Align::Center).build();
+    s.add_css_class("sw");
+    s.update_property(&[gtk::accessible::Property::Label(tr("lab.switch"))]);
+    let w = Rc::downgrade(st);
+    s.connect_active_notify(move |s| {
+        if let Some(st) = w.upgrade() {
+            set_lab(&st, s.is_active());
+        }
+    });
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("opt");
+    let l = label(tr("lab.switch"), &["opt-name"]);
+    l.set_hexpand(true);
+    b.append(&l);
+    b.append(&s);
+    b
+}
+
 fn about(st: &Rc<Studio>) -> gtk::Box {
     let b = room();
     b.append(&heading(tr("set.about")));
@@ -283,9 +322,15 @@ fn about(st: &Rc<Studio>) -> gtk::Box {
     let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
     t.set_valign(gtk::Align::Center);
     t.append(&label(crate::i18n::own_name(), &["need-title"]));
-    t.append(&label(&trf("set.version", &[&widgets::ltr(env!("CARGO_PKG_VERSION"))]), &["know-d"]));
+    let version = label(&trf("set.version", &[&widgets::ltr(env!("CARGO_PKG_VERSION"))]), &["know-d"]);
+    t.append(&version);
     h.append(&t);
     b.append(&h);
+    if st.settings.borrow().lab.on {
+        b.append(&lab_switch(st));
+    } else {
+        lab_door(st, &version);
+    }
     b.append(&way(st, "page", tr("rep.make_one"), |st| st.go("report")));
     b.append(&way(st, "tune", tr("menu.setup"), |st| st.set_mode(Mode::Wizard, "welcome")));
     b.append(&way(st, "more", tr("menu.shortcuts"), super::shortcuts_dialog));

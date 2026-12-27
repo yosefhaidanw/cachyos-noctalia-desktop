@@ -34,6 +34,7 @@ mod kdebus;
 pub mod keyboard;
 pub mod keylight;
 pub mod l10n;
+pub mod lab;
 pub mod live;
 pub mod login;
 pub mod look;

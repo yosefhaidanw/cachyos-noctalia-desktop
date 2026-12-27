@@ -619,7 +619,7 @@ mod tests {
     }
 
     fn lib() -> Library {
-        let g = |id, name: &str| Game { id, name: name.into(), tried: false };
+        let g = |id, name: &str| Game { id, name: name.into(), ..Default::default() };
         Library { steam: true, games: vec![g(413150, "Stardew Valley"), g(236390, "War Thunder"), g(1172470, "Apex Legends"), g(1097150, "Fall Guys")], ..Default::default() }
     }
 

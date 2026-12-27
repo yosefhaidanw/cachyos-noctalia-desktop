@@ -1,0 +1,11 @@
+/* Games → The lab */
+.lab-part { margin: 1.4rem 0 .4rem 0; }
+.lab-run { padding: .9rem 0 1rem 0; }
+.lab-run + .lab-run { border-top: 1px solid var(--line); }
+.lab-acts { margin: .7rem 0 0 0; }
+.lab-tool > button.ledge { margin: .6rem 0 0 0; }
+.lab-step { margin: .5rem 0 0 0; }
+.lab-path { font-size: .84rem; margin: .4rem 0 0 0; }
+.lab-files { padding: .2rem 1.4rem 1.5rem 1.4rem; }
+.lab-files .opt button.ledge { margin: 0 0 0 .5rem; }
+.lab-files .opt:dir(rtl) button.ledge { margin: 0 .5rem 0 0; }
