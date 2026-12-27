@@ -80,7 +80,7 @@ fn the_desktop_goes_back() {
     }
     let s = Scratch::new("desktop-undo");
     let (home, bin) = (s.join("home"), s.join("bin"));
-    for (t, code) in [("systemctl", 1), ("pkill", 1), ("qdbus6", 1), ("busctl", 1), ("gdbus", 1), ("dbus-send", 1), ("noctalia", 0), ("xfconf-query", 1), ("kbuildsycoca6", 0), ("update-desktop-database", 0), ("thunar", 1), ("sleep", 0)] {
+    for (t, code) in [("systemctl", 1), ("pkill", 1), ("qdbus6", 1), ("busctl", 1), ("gdbus", 1), ("dbus-send", 1), ("noctalia", 0), ("andalus-desktop", 1), ("xfconf-query", 1), ("kbuildsycoca6", 0), ("update-desktop-database", 0), ("thunar", 1), ("sleep", 0)] {
         put(&bin.join(t), &format!("#!/bin/sh\nexit {code}\n"));
         std::fs::set_permissions(bin.join(t), std::fs::Permissions::from_mode(0o755)).unwrap();
     }

@@ -1,0 +1,37 @@
+# scripts/check.sh on a clean Arch Linux, for every push to main and every pull request.
+# It only reads the repository: no secrets, nothing is published.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [files, lint, tests]
+    steps:
+      # python and kconfig: without them the test of the desktop's undo skips itself
+      - name: Packages
+        run: pacman -Syu --noconfirm --needed git rust python gtk4 libadwaita gtk4-layer-shell librsvg glib2 kconfig bubblewrap iproute2 xdg-utils ttf-ibm-plex
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # the apps never run as root, and neither do their tests
+      - name: A user of its own
+        run: |
+          useradd -m ci
+          chown -R ci: .
+      - name: Check
+        run: runuser -u ci -- env HOME=/home/ci LANG=C.UTF-8 scripts/check.sh ${{ matrix.part }}
