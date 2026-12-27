@@ -5,7 +5,8 @@
 //! `connection.cpp`: each device has the groups `[Libinput][<vendor>][<product>][<name>]`, the numbers
 //! written decimal. A key that is not there is libinput's own default. The signal
 //! `org.kde.KGlobalSettings.notifyChange(3, 0)` ("mouse settings") makes KWin read the file again and
-//! set up every pointer from it, so a key that went (Undo) is the default again at once.
+//! set up every pointer from it, so a key that went (Undo) is the default again at once (but for the
+//! speed: [`read_again`]).
 use crate::apply::UserStep;
 use crate::kdebus::{self, number, yes};
 use crate::tweaks::{Action, OneOrMany};
@@ -90,7 +91,7 @@ impl Device {
         let flag = |b: bool| b.to_string();
         if let Some(v) = n.speed.filter(|_| n.speed != w.speed) {
             // (as KWin writes it)
-            keys.push(("PointerAcceleration", format!("{:.3}", v.clamp(-1.0, 1.0))));
+            keys.push((SPEED, format!("{:.3}", v.clamp(-1.0, 1.0))));
         }
         if let Some(v) = n.profile.filter(|_| n.profile != w.profile) {
             match v {
@@ -132,6 +133,57 @@ impl Device {
     }
 }
 
+/// KWin reads the file again and sets up its devices from it.
+pub(crate) fn read_again(signal: impl Fn() -> Result<()>) -> Result<()> {
+    signal()?;
+    if kdebus::fake("input").is_some() {
+        return Ok(());
+    }
+    // KWin 6.8.4 leaves the speed as it is when its key is gone, unlike everything else (device.h:
+    // `defaultPointerAccelerationToString` gives the speed of now; seen in a VM, too). So after an Undo
+    // it is told the default once, and then the file is as it was again
+    std::thread::sleep(Duration::from_millis(60));
+    let mut told: Vec<([String; 4], f64)> = vec![];
+    for m in ask().unwrap_or_default() {
+        let (Some(now), Some(usual)) = (number(&m, "pointerAcceleration"), number(&m, "defaultPointerAcceleration")) else { continue };
+        if !yes(&m, "supportsPointerAcceleration") || (now - usual).abs() < 0.002 {
+            continue;
+        }
+        let Some(groups) = groups(&m).filter(|g| crate::settings::kread_groups(FILE, g, SPEED).is_none()) else { continue };
+        if !told.iter().any(|t| t.0 == groups) && write(&groups, &format!("{usual:.3}")) {
+            told.push((groups, usual));
+        }
+    }
+    if told.is_empty() {
+        return Ok(());
+    }
+    let said = signal();
+    let end = Instant::now() + Duration::from_millis(1500);
+    let there = |m: &Map<String, Value>| told.iter().all(|(g, usual)| groups(m).as_ref() != Some(g) || number(m, "pointerAcceleration").is_some_and(|n| (n - usual).abs() < 0.002));
+    while Instant::now() < end && !ask().unwrap_or_default().iter().all(there) {
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    for (g, _) in &told {
+        crate::settings::kforget(FILE, g, SPEED)?;
+    }
+    said
+}
+
+const SPEED: &str = "PointerAcceleration";
+
+fn groups(m: &Map<String, Value>) -> Option<[String; 4]> {
+    let n = |k: &str| number(m, k).map(|n| (n as u32).to_string());
+    Some([GROUP.into(), n("vendor")?, n("product")?, m.get("name")?.as_str()?.into()])
+}
+
+fn write(groups: &[String], value: &str) -> bool {
+    let mut a = vec!["--file".to_string(), FILE.into()];
+    a.extend(groups.iter().flat_map(|g| ["--group".to_string(), g.clone()]));
+    a.extend(["--key".to_string(), SPEED.into()]);
+    a.extend(crate::settings::kvalue(value));
+    std::process::Command::new("kwriteconfig6").args(&a).status().is_ok_and(|s| s.success())
+}
+
 /// The mice and touchpads, touchpads first. None: no KWin to ask.
 pub fn read() -> Option<Vec<Device>> {
     Some(devices(match kdebus::fake("input") {
@@ -153,8 +205,8 @@ fn devices(all: Vec<Map<String, Value>>) -> Vec<Device> {
     for m in all {
         let touchpad = yes(&m, "touchpad");
         // what only calls itself a pointer (a keyboard's media keys, a controller) has no buttons and
-        // no speed; one made by a program (keyd) is not the person's
-        let real = yes(&m, "pointer") && !yes(&m, "isVirtual") && yes(&m, "supportsPointerAcceleration") && number(&m, "supportedButtons").is_some_and(|b| b > 0.0);
+        // no speed; a mouse made by a program (keyd) is not the person's
+        let real = yes(&m, "pointer") && (touchpad || !yes(&m, "isVirtual")) && yes(&m, "supportsPointerAcceleration") && number(&m, "supportedButtons").is_some_and(|b| b > 0.0);
         let (Some(vendor), Some(product), Some(name)) = (number(&m, "vendor"), number(&m, "product"), m.get("name").and_then(Value::as_str)) else { continue };
         if !real || name.contains("virtual pointer") {
             continue;
@@ -202,8 +254,7 @@ fn as_kwin_would(all: Map<String, Value>) -> Vec<Map<String, Value>> {
     let mut v = vec![];
     for (_, d) in all {
         let Some(mut m) = d.as_object().cloned() else { continue };
-        let n = |k: &str| number(&m, k).unwrap_or(0.0) as u32;
-        let groups = [GROUP.to_string(), n("vendor").to_string(), n("product").to_string(), m.get("name").and_then(Value::as_str).unwrap_or("").to_string()];
+        let Some(groups) = groups(&m) else { continue };
         let key = |k: &str| crate::settings::kread_groups(FILE, &groups, k);
         for (k, p) in [("PointerAcceleration", "pointerAcceleration"), ("ScrollFactor", "scrollFactor")] {
             if let Some(x) = key(k).and_then(|t| t.parse::<f64>().ok()) {

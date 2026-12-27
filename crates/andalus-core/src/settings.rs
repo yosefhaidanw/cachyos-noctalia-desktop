@@ -700,7 +700,7 @@ pub fn notify(kind: &str) -> Result<()> {
             changed("/kdeglobals", "KDE", &["DoubleClickInterval"])?;
             signal("3")
         }
-        "pointer" => signal("3"),
+        "pointer" => crate::pointer::read_again(|| signal("3")),
         // KWin's night light and the service that knows the times watch their files (KConfigWatcher)
         "night-light" => changed("/kwinrc", crate::nightlight::GROUP, &["Active", "Mode", "DayTemperature", "NightTemperature"]),
         "night-times" => {

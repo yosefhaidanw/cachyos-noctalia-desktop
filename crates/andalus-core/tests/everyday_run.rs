@@ -52,7 +52,9 @@ fn pointers(file: &Path, run: &mut Vec<String>) {
         for r in run.drain(..).rev() {
             assert!(undo(&r).unwrap());
         }
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        if !std::env::var("ANDALUS_EVERYDAY_LIVE").unwrap_or_default().is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
         assert_eq!(find(), d, "as before");
         assert_eq!(std::fs::read_to_string(file).unwrap_or_default(), own, "every byte of the person's file is back");
     }
@@ -173,4 +175,37 @@ fn every_change_is_a_run_that_can_be_undone() {
         put(&cfg.join("powerdevilrc"), "[AC][Display]\nDimDisplayWhenIdle=false\n\n[Battery][SuspendAndShutdown]\nPowerButtonAction=8\n");
         sleep(&cfg.join("powerdevilrc"));
     }
+}
+
+/// In a VM of its own only: powerdevil itself follows. The screen turns off after the minute that was
+/// chosen, and the lid has its new action until Undo.
+#[test]
+#[ignore = "needs a private session with powerdevil, and turns its screen off"]
+fn powerdevil_follows() {
+    assert!(std::env::var_os("ANDALUS_LIVE_SLEEP").is_some());
+    let home = Scratch::new("everyday-sleep");
+    std::env::set_var("XDG_STATE_HOME", home.join("state"));
+    let show = |what: &str| {
+        let lid = std::process::Command::new("busctl").args(["--user", "call", "org.kde.Solid.PowerManagement", "/org/kde/Solid/PowerManagement/Actions/HandleButtonEvents", "org.kde.Solid.PowerManagement.Actions.HandleButtonEvents", "lidAction"]).output().unwrap();
+        let screens: Vec<String> = std::fs::read_dir("/sys/class/drm").unwrap().flatten().filter_map(|d| std::fs::read_to_string(d.path().join("dpms")).ok()).map(|t| t.trim().to_string()).collect();
+        println!("{what}: lid {} screens {screens:?}", String::from_utf8_lossy(&lid.stdout).trim());
+        (String::from_utf8_lossy(&lid.stdout).trim().to_string(), screens)
+    };
+    let was = Power::read().unwrap();
+    show("before");
+    let mut now = was.clone();
+    for on in [On::Mains, On::Battery] {
+        now.of_mut(on).off.set(Some(60));
+        now.of_mut(on).lid = idle::act::LOCK;
+    }
+    let run = idle::change(&now, &was).unwrap().unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    assert_eq!(show("changed").0, "i 32");
+    std::thread::sleep(std::time::Duration::from_secs(50));
+    assert!(show("51 s").1.iter().any(|s| s == "On"));
+    std::thread::sleep(std::time::Duration::from_secs(22));
+    assert!(show("73 s").1.iter().any(|s| s == "Off"), "the screen is off");
+    assert!(undo(&run).unwrap());
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    assert_ne!(show("undone").0, "i 32");
 }
