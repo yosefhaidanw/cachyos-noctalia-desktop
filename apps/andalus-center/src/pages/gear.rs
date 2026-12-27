@@ -518,6 +518,10 @@ impl Page {
         }
         match d.kind {
             Kind::Keyboard => r.append(&way(&st, tr("gr.keys"), tr("dev.keyboard"), "chev", |st| st.go_at("devices", Some("keyboard".into())))),
+            Kind::Mouse | Kind::Touchpad => {
+                let at = if d.kind == Kind::Mouse { "mouse" } else { "mouse-touchpad" };
+                r.append(&way(&st, tr("gr.point"), tr("ev.mouse_tab"), "chev", move |st| st.go_at("devices", Some(at.into()))));
+            }
             Kind::Tablet if self.kde.borrow().contains(&"kcm_tablet") => r.append(&way(&st, tr("gr.pen"), tr("gr.in_kde"), "ext", |st| kdepages::open(st, "kcm_tablet"))),
             _ => {}
         }

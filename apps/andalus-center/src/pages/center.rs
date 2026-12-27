@@ -46,7 +46,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
 pub(crate) fn key_text(kind: &str, key: &str) -> String {
     let f: Vec<&str> = key.splitn(3, '|').collect();
     match (kind, f.as_slice()) {
-        ("kconfig", [file, group, k]) => format!("{file} [{}] {k}", group.replace('/', "][")),
+        ("kconfig", [file, group, k]) => format!("{file} [{}] {k}", andalus_core::journal::groups_of(group).join("][")),
         ("keyfile", [path, "", k]) => format!("{path}: {k}"),
         ("keyfile", [path, sec, k]) => format!("{path} [{sec}] {k}"),
         ("gsettings", [schema, k]) => format!("{schema} {k}"),

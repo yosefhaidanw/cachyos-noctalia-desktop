@@ -194,6 +194,7 @@ app gwenview
 app handbrake
 app handy
 app hardinfo2
+app headsetcontrol
 app helium
 app helix
 app heroic

@@ -59,6 +59,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("gr.copied", "Copied: {}", "نُسخ: {}"),
     ("gr.no_open", "{} could not be opened", "تعذّر فتح {}"),
     // ways to its settings
+    ("gr.point", "Speed and scrolling", "السرعة والتمرير"),
     ("gr.keys", "Languages and keys", "اللغات والأزرار"),
     ("gr.pen", "Pen and buttons", "القلم والأزرار"),
     ("gr.pair", "Connect a Bluetooth device", "ربط جهاز بلوتوث"),

@@ -152,7 +152,21 @@ id = "power"
 name = { en = "Power options", ar = "خيارات الطاقة" }
 find = "sleep lid battery plan سكون بطارية غطاء طاقة"
 say = { en = "When the screen turns off and when the PC sleeps.", ar = "متى تنطفئ الشاشة ومتى ينام الجهاز." }
-open = ["settings:kcm_powerdevilprofilesconfig"]
+open = ["page:devices@rest-sleep"]
+
+[[place]]
+id = "mouse"
+name = { en = "Mouse and touchpad", ar = "الماوس ولوحة اللمس" }
+find = "pointer speed precision scroll tap سرعة المؤشر تمرير نقر تاتش باد فأرة"
+say = { en = "Speed, acceleration (Windows calls it \"enhance pointer precision\"), the wheel and what a tap does.", ar = "السرعة والتسارع (يسميه ويندوز «تحسين دقة المؤشر») والعجلة وما تفعله النقرة." }
+open = ["page:devices@mouse"]
+
+[[place]]
+id = "night-light"
+name = { en = "Night light", ar = "الإضاءة الليلية" }
+find = "blue light warm eyes ضوء ازرق ليلي راحة العين"
+say = { en = "Warmer colours from sunset, or at times you choose.", ar = "ألوان أدفأ من الغروب، أو في أوقات تختارها." }
+open = ["page:devices@rest-night"]
 
 [[place]]
 id = "restore-point"

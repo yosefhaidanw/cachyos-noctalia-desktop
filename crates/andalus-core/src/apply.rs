@@ -335,7 +335,7 @@ pub fn capture_before(run: &str, steps: &[UserStep]) {
         match &s.action {
             Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } => {
                 let groups = group.list();
-                let jkey = format!("{file}|{}|{key}", groups.join("/"));
+                let jkey = journal::kconfig_key(file, &groups, key);
                 m.entry((INHERITED.to_string(), jkey.clone())).or_insert_with(|| st::kinherited(file, &groups, key).then(String::new));
                 m.entry(("kconfig".to_string(), jkey)).or_insert_with(|| crate::settings::kread_groups(file, &groups, key));
             }
@@ -524,12 +524,12 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
             if before.as_deref().is_some_and(|b| crate::tweaks::stays(file, key, value, b.trim())) {
                 return Ok(());
             }
-            let jkey = format!("{file}|{}|{key}", groups.join("/"));
+            let jkey = journal::kconfig_key(file, &groups, key);
             let before = pre_run(run, "kconfig", &jkey, before);
             let system = inherited(run, &jkey, file, &groups, key);
             note(Entry::new(run, "kconfig", jkey, before), system)?;
             let mut w = a.clone();
-            w.push(value.clone());
+            w.extend(crate::settings::kvalue(value));
             status_ok("kwriteconfig6", &w)
         }
         Action::KeyboardLayout { add } => {
@@ -647,7 +647,7 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
             if live.is_none() {
                 return Ok(());
             }
-            let jkey = format!("{file}|{}|{key}", groups.join("/"));
+            let jkey = journal::kconfig_key(file, &groups, key);
             let before = pre_run(run, "kconfig", &jkey, live);
             journal::add(&Entry::new(run, "kconfig", jkey, before))?;
             let mut a = kargs(file, &groups, key);
@@ -831,7 +831,7 @@ pub fn notify_kinds(steps: &[UserStep]) -> std::collections::BTreeSet<String> {
     for s in steps {
         k.extend(s.notify.iter().cloned());
         if let Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key } = &s.action {
-            k.extend(st::notify_for_kconfig(file, &group.list().join("/"), key));
+            k.extend(st::notify_for_kconfig(file, &journal::group_text(&group.list()), key));
         }
         let v: Vec<&str> = match &s.action {
             Action::Template { path, .. } | Action::File { path, .. } | Action::Keyfile { path, .. } => st::notify_for_path(path),
@@ -1175,13 +1175,13 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
             if f.len() != 3 {
                 return Err("bad journal entry".into());
             }
-            let groups: Vec<String> = f[1].split('/').map(str::to_string).collect();
+            let groups = journal::groups_of(f[1]);
             if inherited {
                 return crate::settings::kforget(f[0], &groups, f[2]);
             }
             let mut a = kargs(f[0], &groups, f[2]);
             match &e.before {
-                Some(v) => a.push(v.clone()),
+                Some(v) => a.extend(crate::settings::kvalue(v)),
                 None => a.push("--delete".into()),
             }
             status_ok("kwriteconfig6", &a)

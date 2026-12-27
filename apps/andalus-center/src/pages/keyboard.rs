@@ -474,7 +474,7 @@ fn two(_: Width) -> &'static Plan {
     &P
 }
 
-fn rooms(a: &gtk::Box, b: &gtk::Box, c: Option<&gtk::Box>) -> gtk::Widget {
+pub(super) fn rooms(a: &gtk::Box, b: &gtk::Box, c: Option<&gtk::Box>) -> gtk::Widget {
     let g = Areas::new(GAP, if c.is_some() { three } else { two });
     for (n, w) in [("a", Some(a)), ("b", Some(b)), ("c", c)] {
         if let Some(w) = w {
@@ -486,7 +486,7 @@ fn rooms(a: &gtk::Box, b: &gtk::Box, c: Option<&gtk::Box>) -> gtk::Widget {
 }
 
 /// A row: words, and a control at its end.
-fn row(name: &str, what: &str, end: &impl IsA<gtk::Widget>) -> (gtk::Box, gtk::Label) {
+pub(super) fn row(name: &str, what: &str, end: &impl IsA<gtk::Widget>) -> (gtk::Box, gtk::Label) {
     let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     r.add_css_class("opt");
     let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -503,14 +503,14 @@ fn row(name: &str, what: &str, end: &impl IsA<gtk::Widget>) -> (gtk::Box, gtk::L
     (r, d)
 }
 
-fn switch() -> gtk::Switch {
+pub(super) fn switch() -> gtk::Switch {
     let s = gtk::Switch::new();
     s.add_css_class("sw");
     s
 }
 
 /// A quiet button inside a room.
-fn link(text: &str) -> gtk::Button {
+pub(super) fn link(text: &str) -> gtk::Button {
     let b = gtk::Button::with_label(text);
     b.add_css_class("flat");
     b.add_css_class("more-link");
@@ -518,7 +518,7 @@ fn link(text: &str) -> gtk::Button {
     b
 }
 
-fn says(title: &str, text: &str) -> gtk::Box {
+pub(super) fn says(title: &str, text: &str) -> gtk::Box {
     let r = room();
     r.append(&heading(title));
     r.append(&label(text, &["know-d"]));

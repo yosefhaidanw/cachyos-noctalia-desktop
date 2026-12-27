@@ -323,13 +323,18 @@ static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Set these keys now, as a run of its own. Returns the run, for [`undo`]. When a step fails, what
 /// was set before it is put back.
 pub fn change(steps: &[UserStep]) -> Result<String> {
+    change_by("keyboard", steps)
+}
+
+/// [`change`], with who asked for it in the history.
+pub(crate) fn change_by(by: &str, steps: &[UserStep]) -> Result<String> {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let run = apply::new_run_id();
     apply::capture_before(&run, steps);
     let bad = steps.iter().find_map(|s| apply::run_user_step(&run, s).err());
     apply::notify_after(&run, steps, &[]);
     apply::settle(&run);
-    let _ = crate::state::record_run("apply", &serde_json::json!({ "run": run, "plan": {}, "failures": bad.iter().count(), "by": "keyboard" }));
+    let _ = crate::state::record_run("apply", &serde_json::json!({ "run": run, "plan": {}, "failures": bad.iter().count(), "by": by }));
     match bad {
         None => Ok(run),
         Some(e) => {

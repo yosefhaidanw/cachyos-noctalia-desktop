@@ -949,6 +949,8 @@ impl Page {
                 p.set(|w| w.turn = t);
             }
         });
+        // (the names differ in length: the list keeps its width)
+        d.set_size_request(crate::theme::rem(11.0), -1);
         r.append(&listed(tr("scr.turn"), tr("scr.turn_d"), &d));
         places.push(("turn", d.upcast()));
 
