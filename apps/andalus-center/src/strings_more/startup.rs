@@ -29,7 +29,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("su.when", "What a switch does", "ماذا يفعل المفتاح"),
     ("su.when_d", "It counts from your next login. What runs now stays open, and the program stays installed.", "يسري من دخولك القادم. ما يعمل الآن يبقى مفتوحًا، والبرنامج يبقى مثبتًا."),
     ("su.reopens", "KDE also opens again what was open when you logged out.", "يعيد KDE أيضًا فتح ما كان مفتوحًا عند خروجك."),
-    ("su.undo_d", "Each change is in the History and can be undone.", "كل تغيير محفوظ في السجل ويمكن التراجع عنه."),
+    ("su.undo_d", "Each change is kept under “What changed” and can be undone.", "كل تغيير محفوظ في «ما الذي تغيّر» ويمكن التراجع عنه."),
     ("su.add", "Add a program", "إضافة برنامج"),
     ("su.add_at", "Let a program start with the PC", "تشغيل برنامج مع الحاسوب"),
     ("su.find", "Search your programs", "ابحث في برامجك"),

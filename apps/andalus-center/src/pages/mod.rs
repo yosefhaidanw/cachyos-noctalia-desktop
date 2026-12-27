@@ -9,6 +9,7 @@ pub mod center;
 pub mod dashboard;
 pub(crate) mod dashinfo;
 pub mod devices;
+pub mod did;
 pub mod done;
 pub mod eac;
 pub mod eac_run;

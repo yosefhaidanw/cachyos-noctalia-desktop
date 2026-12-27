@@ -287,7 +287,21 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
     let v2 = view.clone();
     st.spawn(async move {
         let task = match pending {
-            Some(Pending::Undo { run }) => crate::engine::bg(move || Task::Undo { undo: apply::plan_undo(&run), run }).await,
+            Some(Pending::Undo { run, one: None }) => crate::engine::bg(move || Task::Undo { undo: apply::plan_undo(&run), run, one: None }).await,
+            // (looked at again: something may have changed since the question)
+            Some(Pending::Undo { run, one: Some(id) }) => {
+                let made = crate::engine::bg(move || match andalus_core::part::plan_undo(&run, &id) {
+                    Ok(undo) => Ok(Task::Undo { undo, run, one: Some(id) }),
+                    Err(r) => Err(crate::pages::did::why(&r, &crate::pages::did::Names::read())),
+                });
+                match made.await {
+                    Ok(t) => t,
+                    Err(why) => {
+                        v2.fail_early(&st2, &why);
+                        return;
+                    }
+                }
+            }
             other => {
                 let Some(ctx) = st2.ctx_ready().await else {
                     let why = st2.ctx_error.borrow().clone().unwrap_or_default();

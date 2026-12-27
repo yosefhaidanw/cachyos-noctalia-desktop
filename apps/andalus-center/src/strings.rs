@@ -43,7 +43,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.apply", "Apply", "التطبيق"),
     ("page.done", "Done", "تم"),
     ("page.tweaks", "Settings", "الإعدادات"),
-    ("page.history", "History", "السجل"),
+    ("page.history", "What changed", "ما الذي تغيّر"),
     ("page.profiles", "Profiles", "الملفات الشخصية"),
     // ------------------------------------------------------------------ welcome
     ("welcome.start", "Get started", "لنبدأ"),
@@ -262,7 +262,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("dash.desktop", "Desktop", "سطح المكتب"),
     // ------------------------------------------------------------------ history
     ("hist.ask", "What has changed?", "ما الذي تغيّر؟"),
-    ("hist.undo_this", "Undo this run…", "التراجع عن هذا التشغيل…"),
     ("hist.undo_again", "Undo once more…", "التراجع مرة أخرى…"),
     ("hist.sub", "Every run that changed something, newest first.", "كل تشغيل غيّر شيئًا، الأحدث أولًا."),
     ("hist.none", "No changes yet", "لا تغييرات بعد"),

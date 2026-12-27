@@ -242,13 +242,21 @@ impl Ui {
 fn turn_off(st: &Rc<Studio>, id: &str) {
     let (w, id) = (Rc::downgrade(st), id.to_string());
     st.spawn(async move {
-        let run = crate::engine::bg(move || crate::lookdata::tweak_run(&id)).await;
+        let (run, alone) = crate::engine::bg(move || {
+            let run = crate::lookdata::tweak_run(&id);
+            // turned on with others: alone, where that is certain
+            let alone = run.as_ref().filter(|r| !r.alone).map(|r| super::center::one_undo(&r.run, &id));
+            (run, alone)
+        })
+        .await;
         let Some(st) = w.upgrade() else { return };
-        match run {
-            Some(r) if r.alone => super::center::confirm_undo(&st, r.run),
-            r => {
+        match (run, alone) {
+            (Some(r), _) if r.alone => super::center::confirm_undo(&st, r.run),
+            (_, Some(Ok(asked))) => super::center::ask_undo(&st, asked),
+            (r, alone) => {
                 let mixed = r.is_some();
-                let d = adw::AlertDialog::new(Some(tr(if mixed { "tk.off_mixed" } else { "tk.off_foreign" })), Some(tr(if mixed { "tk.off_mixed_d" } else { "tk.off_foreign_d" })));
+                let why = format!("{}\n\n{}", alone.and_then(Result::err).unwrap_or_default(), tr("fx.off_mixed_d"));
+                let d = adw::AlertDialog::new(Some(tr(if mixed { "tk.off_mixed" } else { "tk.off_foreign" })), Some(if mixed { &why } else { tr("tk.off_foreign_d") }));
                 d.add_response("close", tr("common.close"));
                 if mixed {
                     d.add_response("history", tr("tk.history"));

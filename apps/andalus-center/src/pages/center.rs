@@ -1,6 +1,7 @@
 //! History: every run that changed something as a line of time, and beside it what the chosen one
 //! changed, with Undo. Profiles: a whole setup in one file: the ones that are ready, and this
 //! PC's own to take along.
+use super::did;
 use super::home::{heading, room, short as cut};
 use crate::court::{Areas, Plan, Track, GAP};
 use crate::engine;
@@ -86,57 +87,83 @@ fn short(v: &str) -> String {
     out
 }
 
+/// An undo to ask about.
+pub(crate) struct Asked {
+    run: String,
+    /// only this setting: its id and name
+    one: Option<(String, String)>,
+    undo: apply::Undo,
+}
+
+/// Only `id` out of `run`, or why not. Not on the UI thread.
+pub(crate) fn one_undo(run: &str, id: &str) -> Result<Asked, String> {
+    let names = did::Names::read();
+    let undo = andalus_core::part::plan_undo(run, id).map_err(|r| did::why(&r, &names))?;
+    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), undo })
+}
+
 pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
     let st2 = st.clone();
     st.spawn(async move {
-        let r = run.clone();
-        let u = engine::bg(move || apply::plan_undo(&r)).await;
-        // one paragraph per line, each in the UI's direction: in Arabic a line starts with a
-        // right-to-left mark (else a line whose first letter is Latin turns left to right), the
-        // arrow points the reading way and keys / values are isolated left-to-right fragments
-        let (start, arrow) = if crate::i18n::is_arabic() { ("\u{200f}• ", "←") } else { ("• ", "→") };
-        let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("{start}{}", crate::i18n::tx(&o.text()))).collect();
-        lines.extend(u.user.iter().map(|e| format!("{start}{} {} {arrow} {}", kind_name(&e.kind), widgets::ltr(&key_text(&e.kind, &e.key)), undo_to(&e.kind, e.before.as_deref()))));
-        let nothing = u.job.ops.is_empty() && u.user.is_empty();
-        let mut body = if nothing { tr("hist.undo_nothing").to_string() } else { lines.join("\n") };
-        if !u.not_undone.is_empty() {
-            let dot = if crate::i18n::is_arabic() { "\u{200f}· " } else { "· " };
-            body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("{dot}{}", crate::i18n::tx(n))).collect::<Vec<_>>().join("\n")));
+        let u = engine::bg(move || Asked { undo: apply::plan_undo(&run), run, one: None }).await;
+        ask_undo(&st2, u);
+    });
+}
+
+pub(crate) fn ask_undo(st: &Rc<Studio>, asked: Asked) {
+    let Asked { run, one, undo: u } = asked;
+    // one paragraph per line, each in the UI's direction: in Arabic a line starts with a
+    // right-to-left mark (else a line whose first letter is Latin turns left to right), the
+    // arrow points the reading way and keys / values are isolated left-to-right fragments
+    let (start, arrow) = if crate::i18n::is_arabic() { ("\u{200f}• ", "←") } else { ("• ", "→") };
+    let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("{start}{}", crate::i18n::tx(&o.text()))).collect();
+    lines.extend(u.user.iter().map(|e| format!("{start}{} {} {arrow} {}", kind_name(&e.kind), widgets::ltr(&key_text(&e.kind, &e.key)), undo_to(&e.kind, e.before.as_deref()))));
+    let nothing = u.job.ops.is_empty() && u.user.is_empty();
+    let mut body = if nothing { tr("hist.undo_nothing").to_string() } else { lines.join("\n") };
+    if !u.not_undone.is_empty() {
+        let dot = if crate::i18n::is_arabic() { "\u{200f}· " } else { "· " };
+        body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), u.not_undone.iter().map(|n| format!("{dot}{}", crate::i18n::tx(n))).collect::<Vec<_>>().join("\n")));
+    }
+    if !u.job.ops.is_empty() {
+        body.push_str(&format!("\n\n{}", tr("rev.confirm_pw")));
+    }
+    let title = match &one {
+        Some((_, name)) => {
+            body.push_str(&format!("\n\n{}", tr("fx.undo_one_d")));
+            trf("fx.undo_one", &[name])
         }
-        if !u.job.ops.is_empty() {
-            body.push_str(&format!("\n\n{}", tr("rev.confirm_pw")));
+        None => trf("hist.undo_title", &[&widgets::date(&run)]),
+    };
+    let d = adw::AlertDialog::new(Some(&title), Some(&body));
+    d.add_response("cancel", tr("common.cancel"));
+    if !nothing {
+        d.add_response("undo", tr("hist.undo"));
+        d.set_response_appearance("undo", adw::ResponseAppearance::Destructive);
+    }
+    d.set_close_response("cancel");
+    let screens = match (u.job.ops.is_empty(), u.user.as_slice()) {
+        (true, [e]) if e.kind == "screens" => e.before.as_deref().and_then(|b| andalus_core::screens::Setup::parse(b).ok()),
+        _ => None,
+    };
+    let w = Rc::downgrade(st);
+    d.connect_response(None, move |_, resp| {
+        if resp != "undo" {
+            return;
         }
-        let d = adw::AlertDialog::new(Some(&trf("hist.undo_title", &[&widgets::date(&run)])), Some(&body));
-        d.add_response("cancel", tr("common.cancel"));
-        if !nothing {
-            d.add_response("undo", tr("hist.undo"));
-            d.set_response_appearance("undo", adw::ResponseAppearance::Destructive);
-        }
-        d.set_close_response("cancel");
-        let screens = match (u.job.ops.is_empty(), u.user.as_slice()) {
-            (true, [e]) if e.kind == "screens" => e.before.as_deref().and_then(|b| andalus_core::screens::Setup::parse(b).ok()),
-            _ => None,
-        };
-        let w = Rc::downgrade(&st2);
-        d.connect_response(None, move |_, resp| {
-            if resp != "undo" {
+        if let Some(st) = w.upgrade() {
+            // (the screens go back with the question on them, like every change of theirs)
+            if let Some(to) = &screens {
+                let run = run.clone();
+                super::screens_ask::run(&st, super::screens_ask::Job { after: to.clone(), undoes: Some(run), game: None }, |st| st.go("history"));
                 return;
             }
-            if let Some(st) = w.upgrade() {
-                // (the screens go back with the question on them, like every change of theirs)
-                if let Some(to) = &screens {
-                    let run = run.clone();
-                    super::screens_ask::run(&st, super::screens_ask::Job { after: to.clone(), undoes: Some(run), game: None }, |st| st.go("history"));
-                    return;
-                }
-                *st.pending.borrow_mut() = Some(Pending::Undo { run: run.clone() });
-                st.apply.replace(None);
-                st.result.replace(None);
-                st.go("apply");
-            }
-        });
-        d.present(Some(&st2.host));
+            *st.pending.borrow_mut() = Some(Pending::Undo { run: run.clone(), one: one.as_ref().map(|o| o.0.clone()) });
+            st.apply.replace(None);
+            st.result.replace(None);
+            st.go("apply");
+        }
     });
+    d.present(Some(&st.host));
 }
 
 /// c: what there is, r: the room beside it.
@@ -160,22 +187,10 @@ pub fn court(window: i32) -> i32 {
 /// A run and what it changed, each thing once (the first entry has the value from before it).
 struct Run {
     id: String,
+    /// in words
+    did: Vec<did::Thing>,
     entries: Vec<Entry>,
     undone: bool,
-}
-
-/// What kinds of things a run changed, most of them first: "KDE setting, File, Service".
-fn kinds(r: &Run) -> String {
-    let mut v: Vec<(&str, usize)> = vec![];
-    for k in r.entries.iter().map(|e| kind_name(&e.kind)) {
-        match v.iter_mut().find(|x| x.0 == k) {
-            Some(x) => x.1 += 1,
-            None => v.push((k, 1)),
-        }
-    }
-    v.sort_by_key(|x| std::cmp::Reverse(x.1));
-    let names: Vec<&str> = v.iter().take(3).map(|x| x.0).collect();
-    names.join(if crate::i18n::is_arabic() { "، " } else { ", " })
 }
 
 /// What was there before, in a few words.
@@ -191,6 +206,68 @@ fn before(e: &Entry) -> String {
     }
 }
 
+/// What a run did, a line for each; a setting beside others has its own Undo, or the reason why it
+/// cannot go back alone.
+fn things(st: &Rc<Studio>, list: &gtk::Box, run: &Run) {
+    let mut settings = vec![];
+    for t in &run.did {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        row.add_css_class("was");
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        v.set_hexpand(true);
+        v.set_valign(gtk::Align::Center);
+        v.append(&label(&t.name, &["need-title"]));
+        row.append(&v);
+        list.append(&row);
+        if let Some(id) = t.setting.clone().filter(|_| run.did.len() > 1 && !run.undone) {
+            settings.push((id, t.name.clone(), row, v));
+        }
+    }
+    if settings.is_empty() {
+        return;
+    }
+    let all = label("", &["was-why"]);
+    all.set_visible(false);
+    list.append(&all);
+    let (id, w) = (run.id.clone(), Rc::downgrade(st));
+    st.spawn(async move {
+        let (run, ids) = (id.clone(), settings.iter().map(|s| s.0.clone()).collect::<Vec<_>>());
+        let can: Vec<Result<(), String>> = engine::bg(move || {
+            let (known, names) = (andalus_core::part::Known::read(), did::Names::read());
+            ids.iter().map(|i| known.plan_undo(&run, i).map(|_| ()).map_err(|r| did::why(&r, &names))).collect()
+        })
+        .await;
+        // (one reason for all of them is said once)
+        if let Some(Err(why)) = can.first().filter(|c| can.len() > 1 && can.iter().all(|x| x == *c) && c.is_err()) {
+            all.set_label(why);
+            all.set_visible(true);
+            return;
+        }
+        for ((tweak, name, row, v), can) in settings.into_iter().zip(can) {
+            if let Err(why) = can {
+                v.append(&label(&why, &["was-why"]));
+                continue;
+            }
+            let b = gtk::Button::builder().label(tr("hist.undo_btn")).valign(gtk::Align::Center).build();
+            b.add_css_class("ledge");
+            b.update_property(&[gtk::accessible::Property::Label(&trf("fx.undo_one", &[&name]))]);
+            let (w, run) = (w.clone(), id.clone());
+            b.connect_clicked(move |_| {
+                let (w, run, tweak) = (w.clone(), run.clone(), tweak.clone());
+                glib::spawn_future_local(async move {
+                    let asked = engine::bg(move || one_undo(&run, &tweak)).await;
+                    match (w.upgrade(), asked) {
+                        (Some(st), Ok(a)) => ask_undo(&st, a),
+                        (Some(st), Err(why)) => st.toast(&why),
+                        _ => {}
+                    }
+                });
+            });
+            row.append(&b);
+        }
+    });
+}
+
 /// The chosen run in its room: what it changed, and Undo.
 fn show_run(st: &Rc<Studio>, r: &gtk::Box, run: &Run) {
     widgets::clear(r);
@@ -198,6 +275,8 @@ fn show_run(st: &Rc<Studio>, r: &gtk::Box, run: &Run) {
     let n = trn("hist.n", run.entries.len(), &[]);
     r.append(&label(&if run.undone { format!("{} · {n}", tr("hist.undone")) } else { n }, &["basket-sub"]));
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    things(st, &list, run);
+    list.append(&label(tr("fx.in_detail"), &["was-part"]));
     for e in &run.entries {
         let row = gtk::Box::new(gtk::Orientation::Vertical, 0);
         row.add_css_class("was");
@@ -223,7 +302,7 @@ fn show_run(st: &Rc<Studio>, r: &gtk::Box, run: &Run) {
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&list).build();
     sc.set_min_content_height(crate::theme::rem(3.2 * run.entries.len().min(3) as f64));
     r.append(&sc);
-    let b = gtk::Button::with_label(tr(if run.undone { "hist.undo_again" } else { "hist.undo_this" }));
+    let b = gtk::Button::with_label(tr(if run.undone { "hist.undo_again" } else { "fx.undo_all" }));
     // (undone already: Undo stays for another try)
     b.add_css_class(if run.undone { "ledge" } else { "basket-go" });
     b.add_css_class("room-end");
@@ -248,12 +327,11 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
     let (st2, page2) = (st.clone(), page.clone());
     st.spawn(async move {
         let runs: Vec<Run> = engine::bg(|| {
-            let (runs, journal, (_, undone)) = (apply::runs(), apply::read_journal(), apply::undo_records());
+            let (runs, journal, (_, undone), names) = (apply::runs(), apply::read_journal(), apply::undo_records(), did::Names::read());
             runs.into_iter()
                 .map(|id| {
-                    let mut once = std::collections::HashSet::new();
-                    let entries = journal.iter().filter(|e| e.run == id && once.insert((e.kind.clone(), e.key.clone()))).cloned().collect();
-                    Run { undone: undone.contains(&id), entries, id }
+                    let entries = did::entries(&journal, &id);
+                    Run { undone: undone.contains(&id), did: names.of(&id, &entries), entries, id }
                 })
                 .collect()
         })
@@ -283,7 +361,12 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             v.set_hexpand(true);
             v.set_valign(gtk::Align::Center);
             v.append(&cut(&widgets::date(&run.id), "need-title"));
-            v.append(&cut(&format!("{} · {}", trn("hist.n", run.entries.len(), &[]), kinds(&run)), "need-sub"));
+            let said = did::line(&run.did);
+            let l = label(&said, &["need-sub"]);
+            l.set_lines(2);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            l.set_tooltip_text(Some(&said));
+            v.append(&l);
             b.append(&v);
             if run.undone {
                 let u = label(tr("hist.undone"), &["card-word", "quiet"]);

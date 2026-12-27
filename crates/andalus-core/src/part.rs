@@ -186,27 +186,44 @@ pub fn record_undo(run: &str, tweak: &str, undo_run: &str, failures: usize) {
     let _ = state::record_run("undo", &serde_json::json!({ "run": undo_run, "undo_of_part": { "run": run, "tweak": tweak }, "failures": failures }));
 }
 
-/// What taking `tweak` back out of `run` means, or why it cannot be done alone. Looks at the PC as
-/// it is now: ask again right before doing it.
+/// What all the answers need, read once.
+pub struct Known {
+    all: Vec<Tweak>,
+    journal: Vec<Entry>,
+    noted: BTreeMap<String, Noted>,
+    undos: BTreeSet<String>,
+    undone_runs: BTreeSet<String>,
+    gone: BTreeSet<(String, String)>,
+}
+
+impl Known {
+    pub fn read() -> Known {
+        let (undos, undone_runs) = apply::undo_records();
+        Known { all: crate::tweaks::load().unwrap_or_default(), journal: apply::read_journal(), noted: noted(), undos, undone_runs, gone: undone() }
+    }
+
+    /// What taking `tweak` back out of `run` means, or why it cannot be done alone.
+    pub fn plan_undo(&self, run: &str, tweak: &str) -> Result<Undo, Refusal> {
+        if self.undone_runs.contains(run) || self.gone.contains(&(run.to_string(), tweak.to_string())) {
+            return Err(Refusal::Undone);
+        }
+        let over = |r: &str| self.undos.contains(r) || self.undone_runs.contains(r);
+        let mine = decide(run, tweak, &self.journal, &self.noted, &self.all, &over, &self.gone)?;
+        let left = journal::left(run);
+        if mine.iter().any(|e| journal::standing(e, &left) != Standing::Ours) {
+            return Err(Refusal::Changed);
+        }
+        let u = apply::plan_undo_of(run, mine);
+        if !u.not_undone.is_empty() || (u.user.is_empty() && u.job.ops.is_empty()) {
+            return Err(Refusal::Steps);
+        }
+        Ok(u)
+    }
+}
+
+/// [`Known::plan_undo`], on the PC as it is now: ask again right before doing it.
 pub fn plan_undo(run: &str, tweak: &str) -> Result<Undo, Refusal> {
-    let all = crate::tweaks::load().unwrap_or_default();
-    let (undos, undone_runs) = apply::undo_records();
-    let gone = undone();
-    if undone_runs.contains(run) || gone.contains(&(run.to_string(), tweak.to_string())) {
-        return Err(Refusal::Undone);
-    }
-    let journal = apply::read_journal();
-    let noted = noted();
-    let mine = decide(run, tweak, &journal, &noted, &all, &|r| undos.contains(r) || undone_runs.contains(r), &gone)?;
-    let left = journal::left(run);
-    if mine.iter().any(|e| journal::standing(e, &left) != Standing::Ours) {
-        return Err(Refusal::Changed);
-    }
-    let u = apply::plan_undo_of(run, mine);
-    if !u.not_undone.is_empty() || (u.user.is_empty() && u.job.ops.is_empty()) {
-        return Err(Refusal::Steps);
-    }
-    Ok(u)
+    Known::read().plan_undo(run, tweak)
 }
 
 /// The record's side of [`plan_undo`]: the entries of `tweak`, if they are its alone. `over`: a run

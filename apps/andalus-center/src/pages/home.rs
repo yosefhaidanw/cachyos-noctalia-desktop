@@ -13,12 +13,11 @@ use crate::studio::Studio;
 use crate::theme::{self, Width};
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
-use andalus_core::apply;
 use andalus_core::live::{Point, Temp, Values};
 use andalus_core::sensors::Heat;
 use andalus_core::shape::Part;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// Moves the hot box's bar.
@@ -514,40 +513,30 @@ fn changes(st: &Rc<Studio>) -> gtk::Widget {
     r.append(&heading(tr("home.hist")));
     let (weak, st2) = (r.downgrade(), st.clone());
     st.spawn(async move {
-        let (runs, journal, (undos, undone)) = engine::bg(|| (apply::runs(), apply::read_journal(), apply::undo_records())).await;
+        let runs = engine::bg(|| super::did::latest(6)).await;
         let Some(r) = weak.upgrade() else { return };
         let mut list = vec![];
-        for run in runs.into_iter().filter(|r| !undos.contains(r) && !undone.contains(r)) {
-            let mut seen = HashSet::new();
-            let what: Vec<_> = journal.iter().filter(|e| e.run == run && seen.insert((e.kind.as_str(), e.key.as_str()))).collect();
-            if what.is_empty() {
-                continue;
-            }
+        for (run, did) in runs {
             let secs = run.parse::<i64>().ok().map(|t| (gtk::glib::real_time() / 1_000_000 - t).max(0));
             let when = secs.map(dashboard::ago).unwrap_or_else(|| widgets::date(&run));
-            let mut kinds: Vec<&str> = vec![];
-            for k in what.iter().map(|e| super::center::kind_name(&e.kind)) {
-                if !kinds.contains(&k) {
-                    kinds.push(k);
-                }
-            }
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             row.add_css_class("change");
             let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
             t.set_hexpand(true);
             t.set_valign(gtk::Align::Center);
-            t.append(&label(&trn("home.changes", what.len(), &[]), &[]));
-            let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
-            t.append(&short(&format!("{when}{sep}{}", kinds.join(sep)), "thing-sub"));
+            let names = super::did::line(&did);
+            let l = label(&names, &[]);
+            l.set_lines(2);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            l.set_tooltip_text(Some(&names));
+            t.append(&l);
+            t.append(&short(&when, "thing-sub"));
             row.append(&t);
             if list.is_empty() {
                 row.append(&undo(&st2, run));
             }
             r.append(&row);
             list.push(row.upcast::<gtk::Widget>());
-            if list.len() == 6 {
-                break;
-            }
         }
         r.set_visible(!list.is_empty());
         first(&r, list, |w| match w {

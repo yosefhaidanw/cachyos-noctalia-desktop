@@ -74,7 +74,7 @@ pub type TweakNames = std::collections::HashMap<String, (String, bool)>;
 
 pub enum Task {
     Apply { work: Box<Work>, plan: Box<Plan>, profile: Profile, setup: bool, names: TweakNames },
-    Undo { run: String, undo: Undo },
+    Undo { run: String, undo: Undo, one: Option<String> },
 }
 
 /// `ANDALUS_CENTER_FAKE_APPLY`: `1` plays the steps, `fail` makes one fail, `slow` / `slow-fail`
@@ -437,7 +437,7 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
             let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": work.run, "plan": plan, "failures": failures, "by": "andalus-center", "parts": work.parts }));
             crate::config::remember_profile(&profile, setup);
         }
-        Task::Undo { run, undo } => {
+        Task::Undo { run, undo, one } => {
             for (i, e) in undo.user.iter().enumerate() {
                 let key = format!("user:{i}");
                 step(&tx, &key, StepState::Running, None);
@@ -452,7 +452,10 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
             for e in apply::notify_after_undo(&undo.user) {
                 send(&tx, Msg::Log(format!("  · {e}")));
             }
-            apply::record_undo(&run, &undo.job.run, failures);
+            match one {
+                Some(id) => andalus_core::part::record_undo(&run, &id, &undo.job.run, failures),
+                None => apply::record_undo(&run, &undo.job.run, failures),
+            }
         }
     }
     send(&tx, Msg::Finished { failures });

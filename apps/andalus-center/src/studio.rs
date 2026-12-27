@@ -53,7 +53,8 @@ pub enum Mode {
 pub enum Pending {
     /// a profile; `setup` = the full wizard profile (it replaces the remembered one)
     Profile { profile: Profile, setup: bool, title: String },
-    Undo { run: String },
+    /// `one`: only this setting of it
+    Undo { run: String, one: Option<String> },
 }
 
 /// The result of the last apply, for the Done page.

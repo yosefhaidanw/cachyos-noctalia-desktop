@@ -638,6 +638,10 @@ button.when:checked .card-word.quiet { color: var(--ledge-ink2); }
 .was .need-title { font-size: .98rem; }
 .was-before { font-size: .86rem; color: var(--ink-2); margin: 0 0 0 1rem; }
 .was-before:dir(rtl) { margin: 0 1rem 0 0; }
+.was-why { font-size: .86rem; color: var(--ink-2); }
+.was-part { font-size: .9rem; font-weight: 600; margin: 1.1rem 0 .2rem 0; }
+.was button.ledge { min-height: 2rem; padding: 0 .9rem; margin: 0 .3rem 3px .9rem; }
+.was:dir(rtl) button.ledge { margin: 0 .9rem 3px .3rem; }
 .was-key { font-size: .84rem; color: var(--ink-2); }
 .room-gap { min-height: 1.6rem; }
 

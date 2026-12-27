@@ -345,7 +345,8 @@ fn changed_now(e: &Entry) -> bool {
 pub fn tweak_run(id: &str) -> Option<GroupRun> {
     let (undos, undone) = apply::undo_records();
     let journal = apply::read_journal();
-    newest_run(id, &run_tweaks(), |r| !undos.contains(r) && !undone.contains(r) && journal.iter().any(|e| e.run == r))
+    let gone = andalus_core::part::undone();
+    newest_run(id, &run_tweaks(), |r| !gone.contains(&(r.to_string(), id.to_string())) && !undos.contains(r) && !undone.contains(r) && journal.iter().any(|e| e.run == r))
 }
 
 /// `alone`: the run did nothing for another tweak and nothing to the apps.
