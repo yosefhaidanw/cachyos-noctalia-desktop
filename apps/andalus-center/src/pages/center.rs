@@ -302,7 +302,7 @@ fn show_run(st: &Rc<Studio>, r: &gtk::Box, run: &Run) {
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&list).build();
     sc.set_min_content_height(crate::theme::rem(3.2 * run.entries.len().min(3) as f64));
     r.append(&sc);
-    let b = gtk::Button::with_label(tr(if run.undone { "hist.undo_again" } else { "fx.undo_all" }));
+    let b = gtk::Button::with_label(tr(if run.undone { "hist.undo_again" } else if run.did.len() > 1 { "fx.undo_all" } else { "hist.undo_btn" }));
     // (undone already: Undo stays for another try)
     b.add_css_class(if run.undone { "ledge" } else { "basket-go" });
     b.add_css_class("room-end");

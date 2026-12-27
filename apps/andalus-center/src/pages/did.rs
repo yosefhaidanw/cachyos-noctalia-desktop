@@ -110,7 +110,8 @@ impl Names {
             for e in entries {
                 let n = match e.kind.as_str() {
                     // (which program it is says more than where)
-                    "autostart" | "autostart_unit" => format!("{}: {}", tr("page.startup"), crate::widgets::ltr(andalus_core::startup::short_name(&e.key))),
+                    "autostart" | "autostart_unit" => format!("{}: {}", tr("page.startup"), crate::widgets::ltr(&program(&e.key))),
+                    k @ ("file" | "user_file") => format!("{}: {}", super::center::kind_name(k), crate::widgets::ltr(e.key.rsplit('/').next().unwrap_or(&e.key))),
                     k => super::center::kind_name(k).to_string(),
                 };
                 if !v.iter().any(|t| t.name == n) {
@@ -120,6 +121,14 @@ impl Names {
         }
         v
     }
+}
+
+/// The program of an autostart entry, by the name in its file if that is there.
+fn program(key: &str) -> String {
+    let text = std::fs::read_to_string(andalus_core::data::expand(key)).unwrap_or_default();
+    let line = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
+    let own = if crate::i18n::is_arabic() { line("Name[ar]=") } else { None };
+    own.or_else(|| line("Name=")).unwrap_or_else(|| andalus_core::startup::short_name(key).to_string())
 }
 
 /// The page of a change that works at once.
