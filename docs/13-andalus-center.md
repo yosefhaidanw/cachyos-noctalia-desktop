@@ -174,32 +174,35 @@ once, early, and not again after a long build. The window closes by itself when 
 
 ### The control center
 
-After the first run, the same window is a **control center**:
+After the first run, the same window is a **control center**. A thing lives with what it is about: ten
+places on the rail (Home, Apps, Appearance, Devices, Network & phone, Games, Computer, Updates & undo,
+Help, Andalus settings), their parts in a strip under the search, and in Help a map of all of it
+([docs/19](19-order.md)). The parts:
 
 | Section | What it does |
 |---|---|
 | Home | a drawing of this PC with live values (temperature, load, memory, disk, battery), what waits for you with its button, the power mode, and the last change with Undo. A click on a part opens its page. "All checks" has the full list and the profile you applied last compared with the PC now |
-| Updates (from Home, "All checks" and the search) | what waits (repositories, AUR, Flatpak) in groups, its size, whether a restart or signing out is needed, and the news of Arch and CachyOS since your last update, marked when they name a package of this PC. The network is asked only when you press **Check**, with a private copy of the package lists in `~/.cache/andalus/updates`: pacman's own database is never touched (this needs `fakeroot`). **Update…** opens your terminal with `paru -Syu` (or `sudo pacman -Syu`), then `flatpak update` when Flatpaks wait. Beside it: what the last update left to do (restart, programs to reopen, `.pacnew` files) |
-| Safety net (same places) | whether snapshots of the system (snapper, Timeshift), a copy of your own files (Kup, Pika Backup, Vorta, Déjà Dup) and of game saves (Ludusavi) are there, and when each last noted a success; what cannot be read is called "not known". For what is missing: the app, and what to press in it. Andalus makes no backup itself |
-| Apps | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
-| I come from Windows (from Home, Apps, the end of the setup and the search) | what does the job of the programs you used there, said honestly when it is not the same; where the places of Windows are here; your files on a Windows disk, which is only ever opened for reading and only when you press the button; the way to the browser's own import (passwords are never read). Its texts are in `data/guides`. |
-| Phone and sharing (from Apps, "I come from Windows" and the search) | LocalSend for files now and then, or KDE Connect for phone and PC working together, step by step with what is really so on this PC, and what to look at when the phone is not found. See the last section. |
-| Performance | every part with its value; each part's page shows the last two minutes, what you can do and where to look when something is wrong. "All sensors" lists every temperature and fan. "Starts with the PC" shows what opens at login, what it is and the memory it uses now, with a switch for each: a system entry is switched off by a copy with `Hidden=true` in `~/.config/autostart`, your own entry changes in that one line, a service of yours loses its link in `~/.config/systemd/user/*.wants`. Undo puts back the same bytes. "Add a program" copies a program's menu entry into `~/.config/autostart` (never over a file that is there), with its own argument for starting without a window where `data/guides/startup.toml` names one; what was added there can be taken out again as long as nobody changed it. Nothing that runs is stopped, and the desktop's own parts have no switch. The disk's page leads to "Where did my space go?": after a press it counts the home folder and the big places of the system by kind and by folder, at the lowest priority, on the same disk only, without following links; hard links count once, folders you may not open are named, and it never deletes: a row opens the folder or the fix that exists |
-| Troubleshoot | checks and repairs by area |
-| Tweaks | apply single settings |
-| Keyboard | languages, switch keys, easy key changes, repeat, shortcuts, the light behind the keys. Languages, keys and light work at once through KDE's own settings and each has Undo; the shortcut switches wait for the review |
-| Mouse and touchpad (in Devices) | for each device: speed, acceleration, scrolling speed and direction, left hand; a touchpad also has taps, the right click, and rest while typing. KWin keeps them; what it does not take is put back |
-| Light and sleep (in Devices) | the night light (from sunset in a city you pick, at fixed times, or off; how warm) and when the screen dims, turns off and the computer sleeps, with the power button and the lid, apart for mains and battery. KDE's own settings, each with Undo. The city is never looked up on the internet; charge limits and brightness are not touched |
-| My devices | the mice, keyboards, headsets, controllers and drawing tablets that are connected: how, their battery where the system knows it, and at most one app made for that model. It only reads: no device is opened or asked |
-| Look | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
-| History | past runs, each change with its value from before, and **Undo** for each run |
+| Updates & undo → Updates | what waits (repositories, AUR, Flatpak) in groups, its size, whether a restart or signing out is needed, and the news of Arch and CachyOS since your last update, marked when they name a package of this PC. The network is asked only when you press **Check**, with a private copy of the package lists in `~/.cache/andalus/updates`: pacman's own database is never touched (this needs `fakeroot`). **Update…** opens your terminal with `paru -Syu` (or `sudo pacman -Syu`), then `flatpak update` when Flatpaks wait. Beside it: what the last update left to do (restart, programs to reopen, `.pacnew` files) |
+| Updates & undo → Backups | whether snapshots of the system (snapper, Timeshift), a copy of your own files (Kup, Pika Backup, Vorta, Déjà Dup) and of game saves (Ludusavi) are there, and when each last noted a success; what cannot be read is called "not known". For what is missing: the app, and what to press in it. Andalus makes no backup itself |
+| Apps → Get and remove | install or remove apps, with the same default-app handling as the wizard; an installed app stays checked in the list, and is only removed for its job when you uncheck it (in the list or under "Default apps": both show the same choice) |
+| Apps → Coming from Windows | what does the job of the programs you used there, said honestly when it is not the same; where the places of Windows are here; your files on a Windows disk, which is only ever opened for reading and only when you press the button; the way to the browser's own import (passwords are never read). Its texts are in `data/guides`. |
+| Network & phone → Phone and sharing | LocalSend for files now and then, or KDE Connect for phone and PC working together, step by step with what is really so on this PC, and what to look at when the phone is not found. See the last section. |
+| Computer → Parts, Heat and fans, Storage | every part with its value; each part's page shows the last two minutes, what you can do and where to look when something is wrong. "All sensors" lists every temperature and fan. "Starts with the PC" (in Apps) shows what opens at login, what it is and the memory it uses now, with a switch for each: a system entry is switched off by a copy with `Hidden=true` in `~/.config/autostart`, your own entry changes in that one line, a service of yours loses its link in `~/.config/systemd/user/*.wants`. Undo puts back the same bytes. "Add a program" copies a program's menu entry into `~/.config/autostart` (never over a file that is there), with its own argument for starting without a window where `data/guides/startup.toml` names one; what was added there can be taken out again as long as nobody changed it. Nothing that runs is stopped, and the desktop's own parts have no switch. The disk's page leads to "Where did my space go?": after a press it counts the home folder and the big places of the system by kind and by folder, at the lowest priority, on the same disk only, without following links; hard links count once, folders you may not open are named, and it never deletes: a row opens the folder or the fix that exists |
+| Help → What does not work? | checks and repairs by area; those of sound, Bluetooth, printers and the network also stand with their thing, and "Something wrong?" at the end of a strip leads to the ones of the open part |
+| the single settings | each with what it is about: a keyboard setting under Keyboard, a speed setting under Computer → Speed |
+| Devices → Keyboard | languages, switch keys, easy key changes, repeat, shortcuts, the light behind the keys. Languages, keys and light work at once through KDE's own settings and each has Undo; the shortcut switches wait for the review |
+| Devices → Mouse and touchpad | for each device: speed, acceleration, scrolling speed and direction, left hand; a touchpad also has taps, the right click, and rest while typing. KWin keeps them; what it does not take is put back |
+| Devices → Night light, Computer → Power and sleep | the night light (from sunset in a city you pick, at fixed times, or off; how warm) and when the screen dims, turns off and the computer sleeps, with the power button and the lid, apart for mains and battery. KDE's own settings, each with Undo. The city is never looked up on the internet; charge limits and brightness are not touched |
+| Devices → My devices | the mice, keyboards, headsets, controllers and drawing tablets that are connected: how, their battery where the system knows it, and at most one app made for that model. It only reads: no device is opened or asked |
+| Appearance | the look of the desktop, part by part, with presets, Undo and save / load (see [Desktop look](#desktop-look)) |
+| Updates & undo → What changed | past runs, each change with its value from before, and **Undo** for each run |
 | Games > The lab | hidden until it is turned on: Cheat Engine in a running game, copies of a game's files ([docs/18](18-lab.md)) |
-| Profiles | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). **From the community**: packs, which only name apps and looks that Andalus knows ([docs/17](17-packs.md)); "Look for new ones" fetches the list when pressed, "Make a pack" saves one's own. The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
+| Updates & undo → Take my setup along | export this PC (a save dialog that starts in ~/Documents, then "Open folder"); import a profile file from another PC and see what it would change here. An export installs and sets defaults, but never removes the other PC's own apps (`replace_defaults = false`). **From the community**: packs, which only name apps and looks that Andalus knows ([docs/17](17-packs.md)); "Look for new ones" fetches the list when pressed, "Make a pack" saves one's own. The known profiles and presets below have distinct names: "Andalus (full setup)" (the profile: apps, drivers, settings, desktop) and "Andalus apps" (the preset: only the apps of the reference PC) |
 | Games | one launch line for every game, built from the options you switch on (overlay, performance mode, frame limit, HDR, the "Steam DLL fix", …), with the overlay's keys and the way to the Easy Anti-Cheat guide below. Only what is installed goes into the line: a wrapper Steam cannot find would stop the game |
 | Games → Will my game run? | your Steam library and any game by its name: works, needs a setting, no online play, or not known, with the reason, the source and the date. The table is [AreWeAntiCheatYet](https://areweanticheatyet.com/)'s (MIT licence, © 2021 Starz0r, Curve): it is not part of this repository and is downloaded whole only when you press the button; your games are compared on the PC and nothing about them is sent. ProtonDB is only a link. Steam's files are never changed. |
-| Settings | day, night or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
+| Andalus settings | day, night or like the system, language, the shape of the PC in the drawing (found by itself, or chosen), how changes are kept safe, the first setup again |
 
-**Fixes → System & Storage → Memory full of temporary files** answers "why is so much memory in use when no
+**Help → What does not work? → System & Storage → Memory full of temporary files** answers "why is so much memory in use when no
 app uses it": `/tmp` lies in memory on most systems. It finds what is useless there and offers only that:
 entries that are yours, open in no program, untouched for a day, without sockets, locks or git projects;
 and, also inside folders in use, build caches that their maker marked as replaceable (`CACHEDIR.TAG`), which
@@ -218,11 +221,11 @@ only: the app changes no voltage, clock or fan; the power mode is the desktop's 
 
 A profile is one small TOML file: the catalog apps, the default app for each job and the
 settings already applied. Copy it to another PC (USB stick, cloud, LocalSend) and open it there
-under Profiles → Open a file. Settings → About starts the setup wizard again.
+under Updates & undo → Open a file. Andalus settings → About starts the setup wizard again.
 
 ### Desktop look
 
-The wizard's **Look** step and the control center's **Desktop look** page set how the desktop
+The wizard's **Look** step and the control center's **Appearance** set how the desktop
 looks. The page reads what is set now (every part shows its current value; a value set by hand
 that no option matches shows as "Set by hand: …") and changes nothing until you apply.
 
@@ -258,11 +261,11 @@ login screen at the moment you apply it; after you change the look, the login sc
 "Apply again to update the login screen" and offers **Apply again**. (With colours from the
 wallpaper the scheme is made during the run, so the first Apply asks for Apply again too.)
 
-**Undo.** Every apply is a run in **History**, with each value from before. A part that the
-newest run changed on its own shows **Undo** (the History undo dialog for that run); when the run
-changed more, the button is **History**. Undo puts back the settings and files exactly, also the
+**Undo.** Every apply is a run in **What changed**, with each value from before. A part that the
+newest run changed on its own shows **Undo** (the undo dialog for that run); when the run
+changed more, the button is **What changed**. Undo puts back the settings and files exactly, also the
 login screen and the boot animation (password again); packages stay installed. Runs that were
-undone say **Undone** in History. Undo the newest run first: Andalus never overwrites a system file
+undone say **Undone** there. Undo the newest run first: Andalus never overwrites a system file
 that a later run changed, and says so ("was changed since run …").
 
 **Save and share.** **Save my look…** writes the option in effect in every part to a small TOML

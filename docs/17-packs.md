@@ -1,20 +1,20 @@
 # 17. Packs: apps and looks that people give to each other
 
 A pack is a small text file: a name, a line about it, some apps, a look, or both. In Andalus Center
-it is under **Profiles > From the community**; a file from a friend opens with **Open a file**.
+it is under **Updates & undo > From the community**; a file from a friend opens with **Open a file**.
 
 ## Why a pack from a stranger is safe to open
 
 Its safety does not rest on who made it. A pack can only *name* what Andalus knows already:
 
 - apps of the catalog (`data/catalog/`), by their id;
-- options of the Look page (`data/appearance/`), by their id, one of a group. Not the login screen
+- options of Appearance (`data/appearance/`), by their id, one of a group. Not the login screen
   or the boot splash.
 
 There is no word in it for a command, an address, a path, a package name, a system setting, a
 removal or a default app. What is not known is left out and counted, texts are cleaned and cut. A pack
 opens the usual review, which shows every app and setting before anything happens, and what it did is
-in the History with Undo. (`crates/andalus-core/src/pack.rs`, with tests that try to do more.)
+in What changed, with Undo. (`crates/andalus-core/src/pack.rs`, with tests that try to do more.)
 
 That is also why packs carry no signature: one would only say who wrote a list of names. A *profile*
 is more: it can hold system settings and removals. Open one only from someone you know, and read its
@@ -22,7 +22,7 @@ review.
 
 ## Make one
 
-**Profiles > Make a pack.** Tick apps, include how the desktop looks now if you like, save the file.
+**Updates & undo > Make a pack.** Tick apps, include how the desktop looks now if you like, save the file.
 Nothing is ticked beforehand and nothing else goes in: no computer name, no paths, no user name.
 
 ```toml

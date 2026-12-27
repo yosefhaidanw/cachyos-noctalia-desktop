@@ -394,6 +394,13 @@ fn open(ui: &Rc<Ui>, st: &Rc<Studio>, i: usize) {
         ui.shelf.put_line(&heading(tr("or.more")));
         ui.guests.replace(super::tweaks::Guests::put(st, &ui.ctx, p.tweaks, &ui.shelf, false));
     }
+    // (wallpapers are Andalus Studio's: whoever looks for them looks here)
+    if s.id == "colors" && ui.ctx.studio && st.mode.get() == Mode::Center {
+        let b = super::home::room();
+        b.add_css_class("ways");
+        b.append(&super::part::way(st, tr("or.walls"), tr("or.walls_d"), "ext", |st| crate::widgets::launch(st, "andalus-desktop")));
+        ui.shelf.put_line(&b);
+    }
     ui.said.set_label("");
     if let Some(t) = s.groups.first().and_then(|g| ui.shown(st, &g.id)) {
         ui.say(t);

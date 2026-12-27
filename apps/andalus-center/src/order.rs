@@ -1,6 +1,6 @@
 //! Where everything is: the places of the rail and the parts of each, as one table. A thing lives
 //! with what it is about (a sound setting and a sound repair with Sound), never with what one does
-//! to it; from anywhere else there are only links. Why, and how it was tried: docs/18-order.md.
+//! to it; from anywhere else there are only links. Why, and how it was tried: docs/19-order.md.
 //!
 //! A page keeps the name it always had, so every old link arrives; the table says which part of which
 //! place shows it.
