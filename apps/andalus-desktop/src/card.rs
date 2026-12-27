@@ -114,6 +114,8 @@ pub(crate) struct Painter<'a> {
     pub ar: bool,
     /// the sides are swapped: what stood on the left stands on the right
     pub flip: bool,
+    /// the person's own font
+    pub own: crate::fonts::Own,
 }
 
 pub(crate) fn is_arabic(t: &str) -> bool {
@@ -134,13 +136,13 @@ impl Painter<'_> {
         let align = if self.flip && align != 1 { 2 - align } else { align };
         let spacing = if arabic { 0.0 } else { spacing };
         // (in pixels: two sizes of a widget may both be at the smallest letters)
-        let key = format!("{font}|{size}|{:.1}|{}|{align}|{tnum}|{t}", spacing * self.s, (width * self.s) as i32);
+        let key = format!("{}|{font}|{size}|{:.1}|{}|{align}|{tnum}|{t}", self.own.key(), spacing * self.s, (width * self.s) as i32);
         if !self.cache.contains_key(&key) {
             if self.cache.len() > 200 {
                 self.cache.clear();
             }
             let lay = self.w.create_pango_layout(Some(t));
-            lay.set_font_description(Some(&pango::FontDescription::from_string(&format!("{font} {size}px"))));
+            lay.set_font_description(Some(&self.own.over(&format!("{font} {size}px"))));
             let attrs = pango::AttrList::new();
             attrs.insert(pango::AttrInt::new_letter_spacing((spacing * self.s * pango::SCALE as f64) as i32));
             if tnum {
@@ -236,7 +238,7 @@ pub fn draw(snap: &gtk::Snapshot, f: Frame) {
     let calm = f.style != "eq";
     let theme = f.st.theme.get_or_insert_with(Theme::current).clone();
     let th = &theme;
-    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s, ar: false, flip: false };
+    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s, ar: false, flip: false, own: Default::default() };
     frame(&p, calm, th, [x, y, w, h]);
     let stats = f.st.stats.clone();
     let np = f.st.np.clone();
@@ -313,7 +315,7 @@ pub struct Frame2<'a> {
 pub fn draw2(snap: &gtk::Snapshot, f: Frame2) {
     let theme = f.st.theme.get_or_insert_with(Theme::current).clone();
     let (sound, disks, net) = (f.st.sound.clone(), f.st.disks.clone(), f.st.net.clone());
-    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s: f.s, ar: false, flip: false };
+    let mut p = Painter { w: f.widget, snap, cache: &mut f.st.layouts, s: f.s, ar: false, flip: false, own: Default::default() };
     let calm = f.style != "eq";
     match f.kind {
         "sound" => {

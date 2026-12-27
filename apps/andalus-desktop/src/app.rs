@@ -2390,6 +2390,7 @@ fn run_argv(initial: Mode, argv: Vec<String>) -> glib::ExitCode {
             std::mem::forget(app.hold());
             auto::start(app, args.iter().any(|a| a == "--daemon"));
             crate::visual::watch(app);
+            crate::editmode::serve(app);
             // the global shortcuts can be left broken by an update on a running session: mend them
             if std::env::var_os("ANDALUS_NO_SHORTCUT_REPAIR").is_none() {
                 std::thread::spawn(crate::shortcuts::doctor);

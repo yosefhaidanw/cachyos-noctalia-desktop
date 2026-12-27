@@ -35,6 +35,8 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel.aside { opacity: 0.10; }
 .arrange-panel .head { padding: 16px 16px 10px 20px; }
 .arrange-panel .head label.title { font-size: 21px; font-weight: 750; }
+.arrange-panel .modes { padding: 0 16px 10px 20px; }
+.arrange-panel .modes > label { font-size: 13px; font-weight: 650; color: alpha(@window_fg_color, 0.70); }
 .arrange-panel .foot { padding: 12px 16px 16px 16px; border-top: 1px solid alpha(@window_fg_color, 0.09); }
 .arrange-panel button { background-image: none; background-color: alpha(@window_fg_color, 0.08); color: @window_fg_color; border: 1px solid transparent; box-shadow: none; text-shadow: none; }
 .arrange-panel button:hover { background-color: alpha(@window_fg_color, 0.14); }
@@ -77,6 +79,8 @@ window.andalus-arrange { background-color: black; font-family: "Inter Display", 
 .arrange-panel selection { background-color: alpha(@window_fg_color, 0.28); color: @window_fg_color; }
 .arrange-panel .note { font-size: 13px; color: alpha(@window_fg_color, 0.66); }
 .arrange-panel dropdown popover > contents { background-color: @window_bg_color; color: @window_fg_color; border: 1px solid alpha(@window_fg_color, 0.14); border-radius: 14px; }
+.arrange-panel dropdown.fonts popover listview > row { min-height: 40px; font-size: 17px; }
+.arrange-panel dropdown.fonts popover .sample { color: alpha(@window_fg_color, 0.62); }
 .arrange-panel dropdown popover listview { background: none; color: @window_fg_color; }
 .arrange-panel dropdown popover listview > row { border-radius: 9px; color: @window_fg_color; }
 .arrange-panel dropdown popover listview > row:hover, .arrange-panel dropdown popover listview > row:selected { background-color: alpha(@window_fg_color, 0.12); }
@@ -274,7 +278,7 @@ fn handle([x, y, w, h]: [f64; 4], (sx, sy): (f64, f64)) -> (f64, f64) {
 }
 
 /// One widget; those that Noctalia draws show as their picture, or as a card with their name.
-fn draw_item(scene: &mut Scene, snap: &gtk::Snapshot, f: &Frame, i: &Item, r: [f64; 4]) {
+pub fn draw_item(scene: &mut Scene, snap: &gtk::Snapshot, f: &Frame, i: &Item, r: [f64; 4]) {
     if i.ours() {
         scene.draw(snap, f, i, r);
     } else {
@@ -551,12 +555,19 @@ impl Board {
     }
 
     fn set(&self, key: &str, v: Option<String>) {
+        self.set_all(key, vec![(key, v)]);
+    }
+
+    /// Several settings that are one choice.
+    fn set_all(&self, key: &str, all: Vec<(&str, Option<String>)>) {
         let Some(mut i) = self.chosen() else { return };
         let old = i.settings.clone();
-        match v {
-            Some(v) => i.settings.insert(key.into(), v.into()),
-            None => i.settings.remove(key),
-        };
+        for (k, v) in all {
+            match v {
+                Some(v) => i.settings.insert(k.into(), v.into()),
+                None => i.settings.remove(k),
+            };
+        }
         if i.settings == old {
             return;
         }
@@ -805,6 +816,16 @@ impl Arrange {
             head.append(b);
         }
         panel.append(&head);
+        // Andalus, or Plasma's own Edit Mode (editmode.rs)
+        let which = gtk::DropDown::from_strings(&crate::editmode::names());
+        which.set_hexpand(true);
+        which.update_property(&[gtk::accessible::Property::Label(crate::editmode::label())]);
+        let modes = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        modes.add_css_class("modes");
+        modes.append(&gtk::Label::new(Some(crate::editmode::label())));
+        modes.append(&which);
+        modes.set_visible(!layer || crate::editmode::plasma_there());
+        panel.append(&modes);
         let stack = gtk::Stack::new();
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
         stack.set_transition_duration(140);
@@ -929,6 +950,12 @@ impl Arrange {
         on_click(&back, |a| a.go_back());
         on_click(&side, |a| a.panel.set_halign(if a.panel.halign() == gtk::Align::Start { gtk::Align::End } else { gtk::Align::Start }));
         on_click(&cancel, |a| a.leave());
+        let w = Rc::downgrade(&a);
+        which.connect_selected_notify(move |d| {
+            if let Some(a) = w.upgrade().filter(|_| d.selected() == 1) {
+                a.over_to_plasma(d);
+            }
+        });
         on_click(&done, |a| a.done());
         a.stack.bind_property("visible-child-name", &back, "visible").transform_to(|_, n: Option<String>| Some(n.as_deref() != Some("gallery"))).sync_create().build();
         let w = Rc::downgrade(&a);
@@ -1749,7 +1776,9 @@ impl Arrange {
         self.options_for.replace(i.id.clone());
         let o = &self.options;
         if let Some(d) = widgets::def(&i.kind) {
-            for opt in d.opts {
+            // (the looks of "style" are in the list of fonts, where there is one with them)
+            let listed = d.opts.iter().any(|o| matches!(o.input, Input::Font(true)));
+            for opt in d.opts.iter().filter(|o| !(listed && o.key == "style")) {
                 o.append(&label(t(opt.en, opt.ar), "option"));
                 o.append(&self.control(i, d, opt));
             }
@@ -1922,6 +1951,7 @@ impl Arrange {
                 c.connect_day_selected(move |c| set(c.date().format("%Y-%m-%d").ok().map(|s| s.to_string())));
                 c.upcast()
             }
+            Input::Font(looks) => self.fonts(i, d, opt, *looks),
             Input::City(_, none) => {
                 let mut of: Vec<(&str, &str)> = cities::CITIES.iter().map(|c| (c.0, t(c.2, c.3))).collect();
                 of.sort_by_key(|c| c.1);
@@ -1951,6 +1981,88 @@ impl Arrange {
                 b.upcast()
             }
         }
+    }
+
+    /// The list of fonts, each written in itself; with `looks`, first those of the option "style".
+    fn fonts(self: &Rc<Self>, i: &Item, d: &'static Def, opt: &'static widgets::Opt, looks: bool) -> gtk::Widget {
+        let styles: &[(&str, &str, &str)] = match d.opts.iter().find(|o| o.key == "style").map(|o| &o.input) {
+            Some(Input::Pick(of)) if looks => of,
+            _ => &[("", "The widget's own", "خط الودجت")],
+        };
+        let mut names = crate::fonts::installed(self.board.upcast_ref());
+        let now = i.get("font").to_string();
+        // (one that is not installed is still what was chosen)
+        if !now.is_empty() && !names.contains(&now) {
+            names.insert(0, now.clone());
+        }
+        let shown: Vec<&str> = styles.iter().map(|s| t(s.1, s.2)).chain(names.iter().map(String::as_str)).collect();
+        let list = gtk::StringList::new(&shown);
+        let dd = gtk::DropDown::new(Some(list), Some(gtk::PropertyExpression::new(gtk::StringObject::static_type(), gtk::Expression::NONE, "string")));
+        dd.add_css_class("fonts");
+        dd.set_enable_search(true);
+        dd.set_search_match_mode(gtk::StringFilterMatchMode::Substring);
+        let n = styles.len();
+        let at = if now.is_empty() { styles.iter().position(|s| s.0 == i.get("style")).unwrap_or(0) } else { n + names.iter().position(|f| *f == now).unwrap_or(0) };
+        dd.set_selected(at as u32);
+        dd.update_property(&[gtk::accessible::Property::Label(t(opt.en, opt.ar))]);
+        // a row: the name in its font, and how digits (and Arabic letters) look in it
+        let faces: Vec<(String, String)> = styles.iter().filter(|_| looks).map(|s| (t(s.1, s.2).to_string(), widgets::face(s.0, false).to_string())).collect();
+        let rows = |sample: bool| {
+            let f = gtk::SignalListItemFactory::new();
+            f.connect_setup(move |_, x| {
+                let Some(x) = x.downcast_ref::<gtk::ListItem>() else { return };
+                let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+                let name = gtk::Label::new(None);
+                name.set_xalign(0.0);
+                name.set_hexpand(true);
+                name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                b.append(&name);
+                if sample {
+                    let s = gtk::Label::new(None);
+                    s.add_css_class("sample");
+                    b.append(&s);
+                }
+                x.set_child(Some(&b));
+            });
+            let faces = faces.clone();
+            f.connect_bind(move |_, x| {
+                let Some(x) = x.downcast_ref::<gtk::ListItem>() else { return };
+                let (Some(b), Some(s)) = (x.child(), x.item().and_downcast::<gtk::StringObject>()) else { return };
+                let text = s.string();
+                let look = faces.iter().find(|f| f.0 == text);
+                let fd = match look {
+                    Some((_, f)) => gtk::pango::FontDescription::from_string(f),
+                    None => crate::fonts::Own::of(&text, "").over("Inter Display"),
+                };
+                let attrs = gtk::pango::AttrList::new();
+                attrs.insert(gtk::pango::AttrFontDesc::new(&fd));
+                attrs.insert(gtk::pango::AttrInt::new_fallback(true));
+                if let Some(l) = b.first_child().and_downcast::<gtk::Label>() {
+                    l.set_text(&text);
+                    l.set_attributes(Some(&attrs));
+                }
+                if let Some(l) = b.last_child().filter(|_| sample).and_downcast::<gtk::Label>() {
+                    let ar = look.is_none() && crate::fonts::arabic(&b.pango_context(), &text);
+                    l.set_text(if ar { "أبجد 12:30" } else { "12:30" });
+                    l.set_attributes(Some(&attrs));
+                }
+            });
+            f
+        };
+        dd.set_factory(Some(&rows(false)));
+        dd.set_list_factory(Some(&rows(true)));
+        let w = self.board.downgrade();
+        dd.connect_selected_notify(move |dd| {
+            let Some(b) = w.upgrade() else { return };
+            let k = dd.selected() as usize;
+            match k.checked_sub(n) {
+                Some(k) => b.set_all("font", vec![("font", names.get(k).cloned())]),
+                // (the first is the default: nothing to keep)
+                None if looks => b.set_all("font", vec![("font", None), ("style", (k > 0).then(|| styles[k].0.to_string()))]),
+                None => b.set_all("font", vec![("font", None)]),
+            }
+        });
+        dd.upcast()
     }
 
     /// The file chooser is a window of its own: the arranging screen, which lies above all
@@ -2080,6 +2192,24 @@ impl Arrange {
                 ],
             );
         }
+    }
+
+    /// The list says Plasma: its Edit Mode instead of this screen.
+    fn over_to_plasma(self: &Rc<Self>, list: &gtk::DropDown) {
+        let go = |a: &Rc<Arrange>| {
+            a.close();
+            crate::editmode::to_plasma();
+        };
+        self.store();
+        if *self.page.borrow() == *self.saved.borrow() {
+            return go(self);
+        }
+        // (the list shows where one is)
+        list.set_selected(0);
+        self.ask(
+            t("Go to Plasma without keeping your changes?", "هل تنتقل إلى بلازما بلا حفظ تغييراتك؟"),
+            vec![(t("Discard and go", "تجاهلها وانتقل"), "destructive-action", Box::new(go)), (t("Go on arranging", "متابعة الترتيب"), "", Box::new(|_| {}))],
+        );
     }
 
     fn close(self: &Rc<Self>) {

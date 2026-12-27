@@ -58,7 +58,7 @@ pub fn inside(items: &[Item]) -> Inside {
             match o.input {
                 Input::Text(..) | Input::Date => out.texts.push(v.into()),
                 Input::Picture => out.pictures += 1,
-                Input::Pick(_) | Input::City(..) => {}
+                Input::Pick(_) | Input::City(..) | Input::Font(_) => {}
             }
         }
     }
@@ -211,6 +211,7 @@ fn unpack(text: &str, presets: &[Layout]) -> Result<Arrived, String> {
                 let Some(v) = w.get("settings").and_then(|s| s.get(o.key)).and_then(|v| v.as_str()) else { continue };
                 let v = match o.input {
                     Input::Pick(of) => of.iter().find(|x| x.0 == v).map(|x| x.0.to_string()),
+                    Input::Font(_) => crate::fonts::is_name(v).then(|| v.to_string()),
                     Input::Text(_, _, lines) => Some(clean_text(v, lines, if lines { LONG } else { SHORT })),
                     Input::City(_, none) => (none && v.is_empty()).then(String::new).or_else(|| crate::cities::find(v).map(|c| c.0.into())),
                     Input::Date => widgets::parse_day(v).map(|_| v.trim().chars().take(10).collect()),
@@ -420,6 +421,9 @@ mod tests {
             for o in widgets::def(&i.kind).unwrap().opts {
                 if let Input::Pick(of) = o.input {
                     i.settings.insert(o.key.into(), of.last().unwrap().0.into());
+                }
+                if let Input::Font(_) = o.input {
+                    i.settings.insert(o.key.into(), "Press Start 2P".into());
                 }
             }
         }

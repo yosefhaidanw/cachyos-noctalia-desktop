@@ -906,6 +906,24 @@ world clock knows 85 cities and needs no network.
 - **Checking its look** (headless compositor): `andalus-desktop render-widgets all 2560x1440 out.png`,
   `andalus-desktop render-arrange 2560x1440 out.png`.
 
+### Fonts
+
+Clock, date, note, to-do, countdown, calendar, world clock and day line have a **Font** list
+(`fonts.rs`): the four looks they always had, then every installed font that has digits and letters,
+the ones that suit a clock or a note first. Each name is written in its font, with "12:30" (and
+"أبجد" where it has Arabic) beside it; type to search. Clock, date and note also have a **Thickness**.
+The page keeps the font's name (`font`, `weight` in the widget's settings); where it is not
+installed, the widget's usual font is used.
+
+### From the desktop's "Enter Edit Mode"
+
+With the tweak *Refresh, and Andalus in Edit Mode, on the desktop* (`desktop-refresh`), right click
+on the desktop → **Enter Edit Mode** opens the arranging screen. Its **Interface** list goes over to
+Plasma's own Edit Mode (to add Plasma widgets or panels), and the same list there comes back. The
+last choice is kept (`edit_mode` in settings.json). Plasma's mode shows a still picture of the
+widgets: KWin hides everything but Plasma's desktop while it lasts, and any window that opens ends
+it. How it works is at the head of `editmode.rs`. Without the Studio running, Plasma's mode opens.
+
 ## Adding or changing a layout
 
 (For your own desktop use *My page*: this is for adding a preset.)

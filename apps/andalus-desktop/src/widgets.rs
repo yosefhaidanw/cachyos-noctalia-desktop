@@ -4,6 +4,7 @@
 //!
 //! The same drawing serves the desktop (desk.rs), the arranging screen (arrange.rs) and pictures.
 //! Nothing here reads the computer: all that is shown comes from feed.rs.
+use crate::fonts::Own;
 use crate::card::{self, Painter, Theme};
 use crate::feed::{Data, Need};
 use crate::{battery, cities, i18n, procs, sysstat, todo, visual};
@@ -56,6 +57,8 @@ pub enum Input {
     /// YYYY-MM-DD
     Date,
     Picture,
+    /// an installed font (fonts.rs), after the looks of the option "style" when `true`
+    Font(bool),
     /// one of cities.rs (the default), and whether it can be left out
     City(&'static str, bool),
 }
@@ -89,6 +92,11 @@ const WHITE: Opt = pick("color", "Colour", "اللون", COLORS_WHITE);
 const ACCENT: Opt = pick("color", "Colour", "اللون", COLORS_ACCENT);
 const LANG: Opt = pick("lang", "Language", "اللغة", &[("", "As the Studio", "كالاستوديو"), ("en", "English", "الإنجليزية"), ("ar", "Arabic", "العربية")]);
 
+const FONT: Opt = Opt { key: "font", en: "Font", ar: "الخط", input: Input::Font(false) };
+/// (the four looks of "style" are the first in its list)
+const FONTS: Opt = Opt { key: "font", en: "Font", ar: "الخط", input: Input::Font(true) };
+const WEIGHT: Opt = pick("weight", "Thickness", "السماكة", &[("", "The font's", "كما هو"), ("light", "Thin", "رفيع"), ("normal", "Normal", "عادي"), ("bold", "Bold", "عريض")]);
+
 macro_rules! colors {
     ($name:ident: $($first:expr),+) => {
         const $name: &[(&str, &str, &str)] = &[
@@ -112,6 +120,7 @@ pub const DEFS: &[Def] = &[
         id: "clock", en: "Clock", ar: "ساعة رقمية", group: Group::Time, size: (620.0, 200.0), min: (140.0, 46.0), needs: &[],
         opts: &[
             pick("style", "Style", "الشكل", &[("bold", "Bold", "عريض"), ("thin", "Thin", "رفيع"), ("serif", "Classic", "كلاسيكي"), ("hand", "Hand-written", "بخط اليد")]),
+            FONTS, WEIGHT,
             pick("hours", "Hours", "الساعات", &[("24", "24 hours", "24 ساعة"), ("12", "12 hours", "12 ساعة")]),
             WHITE, BARE,
         ],
@@ -125,17 +134,18 @@ pub const DEFS: &[Def] = &[
         opts: &[
             pick("format", "Shows", "يعرض", &[("long", "Day and date", "اليوم والتاريخ"), ("day", "The day", "اليوم فقط"), ("short", "Without the year", "بلا السنة"), ("number", "Numbers", "أرقام")]),
             pick("style", "Style", "الشكل", &[("bold", "Bold", "عريض"), ("thin", "Thin", "رفيع"), ("serif", "Classic", "كلاسيكي"), ("hand", "Hand-written", "بخط اليد")]),
+            FONTS, WEIGHT,
             ACCENT, LANG, BARE,
         ],
     },
     Def {
         id: "calendar", en: "Calendar", ar: "تقويم الشهر", group: Group::Time, size: (400.0, 380.0), min: (240.0, 230.0), needs: &[],
-        opts: &[pick("first", "Week starts on", "بداية الأسبوع", &[("7", "Sunday", "الأحد"), ("6", "Saturday", "السبت"), ("1", "Monday", "الاثنين")]), LANG, GLASS],
+        opts: &[pick("first", "Week starts on", "بداية الأسبوع", &[("7", "Sunday", "الأحد"), ("6", "Saturday", "السبت"), ("1", "Monday", "الاثنين")]), FONT, LANG, GLASS],
     },
-    Def { id: "day", en: "Day line", ar: "خط اليوم", group: Group::Time, size: (1100.0, 170.0), min: (560.0, 87.0), needs: &[], opts: &[ACCENT, LANG] },
+    Def { id: "day", en: "Day line", ar: "خط اليوم", group: Group::Time, size: (1100.0, 170.0), min: (560.0, 87.0), needs: &[], opts: &[FONT, ACCENT, LANG] },
     Def {
         id: "countdown", en: "Countdown", ar: "عدّاد إلى موعد", group: Group::Time, size: (340.0, 220.0), min: (170.0, 110.0), needs: &[],
-        opts: &[Opt { key: "text", en: "What for", ar: "المناسبة", input: Input::Text("New Year", "رأس السنة", false) }, Opt { key: "date", en: "Day", ar: "اليوم", input: Input::Date }, ACCENT, LANG, GLASS],
+        opts: &[Opt { key: "text", en: "What for", ar: "المناسبة", input: Input::Text("New Year", "رأس السنة", false) }, Opt { key: "date", en: "Day", ar: "اليوم", input: Input::Date }, FONT, ACCENT, LANG, GLASS],
     },
     Def {
         id: "top", en: "Top apps", ar: "أكثر التطبيقات استخدامًا", group: Group::System, size: (760.0, 800.0), min: (400.0, 260.0), needs: &[Need::Stats, Need::Gpu, Need::Apps],
@@ -164,7 +174,7 @@ pub const DEFS: &[Def] = &[
             Opt { key: "c2", en: "Second city", ar: "المدينة الثانية", input: Input::City("london", false) },
             Opt { key: "c3", en: "Third city", ar: "المدينة الثالثة", input: Input::City("new-york", true) },
             pick("hours", "Hours", "الساعات", &[("24", "24 hours", "24 ساعة"), ("12", "12 hours", "12 ساعة")]),
-            ACCENT, LANG, GLASS,
+            FONT, ACCENT, LANG, GLASS,
         ],
     },
     Def { id: "system", en: "System card", ar: "بطاقة النظام", group: Group::System, size: (380.0, 340.0), min: (210.0, 188.0), needs: &[Need::Stats, Need::Gpu], opts: &[LANG, GLASS] },
@@ -186,6 +196,7 @@ pub const DEFS: &[Def] = &[
         opts: &[
             Opt { key: "text", en: "Text", ar: "النص", input: Input::Text("Write something here", "اكتب شيئًا هنا", true) },
             pick("style", "Style", "الشكل", &[("sans", "Simple", "بسيط"), ("serif", "Classic", "كلاسيكي"), ("hand", "Hand-written", "بخط اليد")]),
+            FONTS, WEIGHT,
             pick("size", "Text size", "حجم النص", &[("m", "Normal", "عادي"), ("s", "Small", "صغير"), ("l", "Large", "كبير"), ("xl", "Very large", "كبير جدًا")]),
             pick("align", "Position", "الموضع", &[("start", "Start", "البداية"), ("center", "Middle", "الوسط")]),
             WHITE, GLASS,
@@ -198,7 +209,7 @@ pub const DEFS: &[Def] = &[
             Opt { key: "text", en: "Tasks, one on each line", ar: "المهام، واحدة في كل سطر", input: Input::Text("Click a task to tick it\nWrite your own here", "اضغط على مهمة لتعليمها\nاكتب مهامك هنا", true) },
             pick("done", "Ticked ones", "المنجزة", &[("stay", "Stay in place", "تبقى مكانها"), ("last", "Go to the end", "تنتقل إلى الآخر")]),
             pick("size", "Text size", "حجم النص", &[("m", "Normal", "عادي"), ("s", "Small", "صغير"), ("l", "Large", "كبير")]),
-            ACCENT, LANG, GLASS,
+            FONT, ACCENT, LANG, GLASS,
         ],
     },
     Def {
@@ -453,7 +464,7 @@ impl Scene {
             backing(snap, f, i.get("card"), &th, if d.id == "clock" || d.id == "date" || d.id == "note" { r } else { inner }, (24.0 * s).min(inner[3] * 0.35));
         }
         let Scene { texts, fits, icons, pictures, rows, sorts, page, .. } = self;
-        let mut p = Painter { w: f.widget, snap, cache: texts, s, ar: i.arabic(), flip: false };
+        let mut p = Painter { w: f.widget, snap, cache: texts, s, ar: i.arabic(), flip: false, own: Own::of(i.get("font"), i.get("weight")) };
         match d.id {
             "clock" => {
                 let (h, m) = (f.now.hour(), f.now.minute());
@@ -498,7 +509,7 @@ impl Scene {
     /// The picture of a widget that Noctalia draws, for the arranging screen and the gallery.
     pub fn stand_in(&mut self, snap: &gtk::Snapshot, f: &Frame, i: &Item, name: &str, r: [f64; 4]) {
         let th = self.theme.get_or_insert_with(Theme::current).clone();
-        let mut p = Painter { w: f.widget, snap, cache: &mut self.texts, s: f.unit, ar: false, flip: false };
+        let mut p = Painter { w: f.widget, snap, cache: &mut self.texts, s: f.unit, ar: false, flip: false, own: Own::default() };
         let fits = &mut self.fits;
         let [x, y, w, h] = r;
         let part = |a: f64, b: f64| [x, y + h * a, w, h * (b - a)];
@@ -626,7 +637,7 @@ fn padded([x, y, w, h]: [f64; 4], card: &str, u: f64) -> [f64; 4] {
     [x + px, y + py, w - 2.0 * px, h - 2.0 * py]
 }
 
-fn face(style: &str, arabic: bool) -> &'static str {
+pub fn face(style: &str, arabic: bool) -> &'static str {
     match (style, arabic) {
         ("thin", _) => "Inter Display, Noto Sans Arabic ExtraLight",
         ("serif", false) => "Noto Serif Display Light",
@@ -641,9 +652,10 @@ fn face(style: &str, arabic: bool) -> &'static str {
 /// clock keeps its size from minute to minute.
 fn fill_text(p: &mut Painter, fits: &mut HashMap<String, (f64, f64)>, t: &str, font: &str, [x, y, w, h]: [f64; 4], c: [f64; 3], shadow: bool) {
     let shape: String = t.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+    let own = p.own.clone();
     let make = |t: &str, px: f64| {
         let l = p.w.create_pango_layout(Some(t));
-        let mut fd = pango::FontDescription::from_string(font);
+        let mut fd = own.over(font);
         fd.set_absolute_size(px * pango::SCALE as f64);
         l.set_font_description(Some(&fd));
         let a = pango::AttrList::new();
@@ -651,7 +663,7 @@ fn fill_text(p: &mut Painter, fits: &mut HashMap<String, (f64, f64)>, t: &str, f
         l.set_attributes(Some(&a));
         l
     };
-    let key = format!("{font}|{shape}|{w:.0}x{h:.0}");
+    let key = format!("{}|{font}|{shape}|{w:.0}x{h:.0}", own.key());
     if fits.len() > 200 {
         fits.clear();
     }
@@ -663,7 +675,7 @@ fn fill_text(p: &mut Painter, fits: &mut HashMap<String, (f64, f64)>, t: &str, f
         let (ink, _) = make(&shape, px).pixel_extents();
         (px, ink.y() as f64 + ink.height() as f64 / 2.0)
     });
-    let id = format!("fill|{font}|{px:.1}|{t}");
+    let id = format!("fill|{}|{font}|{px:.1}|{t}", own.key());
     if !p.cache.contains_key(&id) {
         let l = make(t, px);
         p.cache.insert(id.clone(), l);
@@ -965,9 +977,9 @@ fn note(p: &mut Painter, i: &Item, th: &Theme, c: [f64; 3], [x, y, w, h]: [f64; 
         _ => "Inter Display, Noto Sans Arabic Medium",
     };
     let l = p.w.create_pango_layout(Some(i.get("text")));
-    let mut fd = pango::FontDescription::from_string(font);
+    let mut fd = p.own.over(font);
     // (hand-written letters are small for their size)
-    fd.set_absolute_size(px * if i.get("style") == "hand" { 1.35 } else { 1.0 } * pango::SCALE as f64);
+    fd.set_absolute_size(px * if i.get("style") == "hand" && p.own.family.is_empty() { 1.35 } else { 1.0 } * pango::SCALE as f64);
     l.set_font_description(Some(&fd));
     l.set_width(((w - 2.0 * pad).max(1.0) as i32) * pango::SCALE);
     l.set_height(((h - 2.0 * pad).max(1.0) as i32) * pango::SCALE);
@@ -1030,7 +1042,7 @@ fn to_do(p: &mut Painter, page: &str, i: &Item, th: &Theme, c: [f64; 3], [x, y, 
     let bottom = y + h - 12.0 * s;
     for (n, (key, words, ticked)) in all.iter().enumerate() {
         let l = p.w.create_pango_layout(Some(words));
-        let mut fd = pango::FontDescription::from_string(sans);
+        let mut fd = p.own.over(sans);
         fd.set_absolute_size((17.0 * s).max(7.0) * pango::SCALE as f64);
         l.set_font_description(Some(&fd));
         l.set_width((tw.max(1.0) as i32) * pango::SCALE);

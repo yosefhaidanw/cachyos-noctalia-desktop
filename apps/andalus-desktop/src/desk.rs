@@ -293,6 +293,21 @@ fn show(app: &gtk::Application, on: &str, page: String, items: Vec<Item>) {
     WINS.with(|w| w.borrow_mut().insert(on.to_string(), (win, desk)));
 }
 
+/// Widgets as the desktop has them now, for a picture of a screen (editmode.rs): with the readings
+/// and the wallpaper of the surface that is there, if one is.
+pub fn sight(snap: &gtk::Snapshot, on: &str, page: &str, items: &[Item], (w, h): (f64, f64)) {
+    crate::visual::css_once();
+    let there = WINS.with(|x| x.borrow().get(on).map(|(_, d)| d.clone()));
+    let d = there.clone().unwrap_or_else(|| Desk::new(vec![]));
+    let mut scene = d.imp().scene.borrow().again();
+    scene.page = page.to_string();
+    let (data, now, wall) = (d.imp().data.borrow(), now(), d.imp().wall.borrow());
+    let f = Frame { widget: d.upcast_ref(), data: &data, now: &now, unit: unit(w, h), screen: [0.0, 0.0, w, h], wall: wall.as_ref().map(|w| &w.1) };
+    for i in items {
+        crate::arrange::draw_item(&mut scene, snap, &f, i, place(i, w, h));
+    }
+}
+
 /// The widgets of ours in a layout on a screen.
 pub fn ours(l: &layouts::Layout, connector: &str) -> Vec<Item> {
     page::items(Some(&toml::Value::Array(page::on_screen(l, connector)))).into_iter().filter(|i| i.ours() && !i.live()).collect()

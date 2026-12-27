@@ -1378,6 +1378,13 @@ fn sample_cards(views: &[Visual]) {
     });
 }
 
+/// What the surface of a screen shows right now, for a picture of it (editmode.rs).
+pub fn sight(snap: &gtk::Snapshot, on: &str, (w, h): (f64, f64)) {
+    if let Some(v) = WINS.with(|x| x.borrow().get(on).map(|(_, v)| v.clone())) {
+        gtk::WidgetPaintable::new(Some(&v)).current_image().snapshot(snap, w, h);
+    }
+}
+
 fn hide(on: &str) {
     let gone = WINS.with(|w| w.borrow_mut().remove(on));
     if let Some((w, v)) = gone {
