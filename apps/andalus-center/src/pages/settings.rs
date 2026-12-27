@@ -6,7 +6,7 @@ use crate::court::{Areas, Plan, Track, GAP};
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf};
 use crate::shelf::{self, Shelf};
-use crate::studio::{self, Mode, Studio};
+use crate::studio::{self, Studio};
 use crate::theme::Width;
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -332,7 +332,7 @@ fn about(st: &Rc<Studio>) -> gtk::Box {
         lab_door(st, &version);
     }
     b.append(&way(st, "page", tr("rep.make_one"), |st| st.go("report")));
-    b.append(&way(st, "tune", tr("menu.setup"), |st| st.set_mode(Mode::Wizard, "welcome")));
+    b.append(&way(st, "tune", tr(if st.tour().begun() { "tour.go_on" } else { "menu.setup" }), |st| st.open_tour()));
     b.append(&way(st, "more", tr("menu.shortcuts"), super::shortcuts_dialog));
     b.append(&way(st, "help", tr("set.licence"), super::about_dialog));
     b

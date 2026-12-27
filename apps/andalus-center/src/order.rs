@@ -66,7 +66,7 @@ pub static PLACES: [Place; 10] = [
         icon: "apps",
         parts: &[
             part("get", "or.get", "center-apps", "").kde(&["kcm_app-permissions"]).fix("updates"),
-            part("defaults", "or.defaults", THING, "defaults").tweaks(&["default-apps"]).kde(&["kcm_componentchooser", "kcm_filetypes"]),
+            part("defaults", "or.defaults", THING, "defaults").kde(&["kcm_componentchooser", "kcm_filetypes"]),
             part("startup", "or.startup", "startup", "").tweaks(&["hello-autostart-off"]).fix("boot"),
             part("browser", "or.browser", "tweaks", "browser").tweaks(&["brave-debloat", "brave-user"]),
             part("windows", "or.windows", "windows", ""),
@@ -160,7 +160,7 @@ pub static PLACES: [Place; 10] = [
 /// Settings that set, all at once, what the look's cards set one by one. They stay in the data (the
 /// whole desktop is made of them, the history and packs name them), but have no card: two switches for
 /// one thing say two things. The search leads to the part that has the cards.
-pub const FOLDED: [(&str, &str); 8] = [
+pub const FOLDED: [(&str, &str); 9] = [
     ("kde-look", "colors"),
     ("kde-fonts", "fonts"),
     ("kwin-effects", "effects"),
@@ -169,6 +169,8 @@ pub const FOLDED: [(&str, &str); 8] = [
     ("arabic-font", "fonts"),
     ("gtk-apps-match", "inside"),
     ("win11-icons", "icons"),
+    // (our own pick for every job at once: the part asks job by job)
+    ("default-apps", "defaults"),
 ];
 
 /// A part and the place it is in.

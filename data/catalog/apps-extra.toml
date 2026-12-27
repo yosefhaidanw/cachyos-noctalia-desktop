@@ -507,6 +507,34 @@ installed_on_reference = false
 license = "MIT"
 
 [[app]]
+id = "gnome-text-editor"
+name = "GNOME Text Editor"
+description = "Plain text editor that keeps what was written, even unsaved."
+category = "desktop"
+role = "text-editor"
+icon = "org.gnome.TextEditor"
+source = "repo"
+packages.pacman = ["gnome-text-editor"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-3.0"
+
+[[app]]
+id = "mousepad"
+name = "Mousepad"
+description = "Small, simple text editor, like Notepad."
+category = "desktop"
+role = "text-editor"
+icon = "org.xfce.mousepad"
+source = "repo"
+packages.pacman = ["mousepad"]
+packages.repo = "extra"
+recommended = false
+installed_on_reference = false
+license = "GPL-2.0"
+
+[[app]]
 id = "kitty"
 name = "Kitty"
 description = "Feature-rich GPU terminal with graphics protocol and tiling."

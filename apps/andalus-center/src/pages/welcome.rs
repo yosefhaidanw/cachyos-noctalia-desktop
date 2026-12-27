@@ -1,6 +1,6 @@
 //! The setup's first step: the language, light or dark, and what will happen. Nothing changes yet.
 use crate::i18n::tr;
-use crate::studio::{Mode, Studio};
+use crate::studio::Studio;
 use adw::prelude::*;
 use gtk::{gdk, glib};
 use std::rc::Rc;
@@ -47,19 +47,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let colors = super::settings::colors(st);
     colors.add_css_class("low");
     c.append(&colors);
-    if st.settings.borrow().setup_done {
-        let b = gtk::Button::with_label(tr("welcome.to_center"));
-        b.add_css_class("flat");
-        b.add_css_class("more-link");
-        b.set_halign(gtk::Align::Start);
-        let w = Rc::downgrade(st);
-        b.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                st.set_mode(Mode::Center, "dashboard");
-            }
-        });
-        c.append(&b);
-    }
     st.set_next(tr("welcome.start"), "suggested");
     super::scrolls(&c)
 }

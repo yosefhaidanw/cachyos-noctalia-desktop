@@ -1,8 +1,8 @@
 //! andalus-center — the Andalus Center setup wizard and control center (GTK4 + libadwaita).
 //!
 //!   andalus-center                         the wizard on first run, the control center afterwards
-//!   andalus-center --page <name>           open on a page: welcome preflight drivers gaming apps
-//!                                          system look desktop review apply done | dashboard
+//!   andalus-center --page <name>           open on a page: welcome everyday uses look comfort
+//!                                          review apply done | dashboard
 //!                                          center-apps tweaks center-look history profiles eac
 //!                                          windows troubleshoot launch sensors perf games devices settings status startup space
 //!                                          updates safety
@@ -26,6 +26,7 @@
 //! ANDALUS_CENTER_SHOT_SCROLL=<px> scrolls the page down first.
 //! ANDALUS_CENTER_SHOT_PRESS=review (the bar's button) or find:<text> (a search; open:<text> also presses
 //! Enter on its first result) comes before it.
+//! ANDALUS_CENTER_TOUR=<json> stands in for the answers given in the setup (tour.rs, `Tour`).
 //! ANDALUS_CENTER_SHOT_SCALE=2 gives the picture twice the pixels.
 //! ANDALUS_CENTER_OPEN=<id> opens that category of the Apps page / group of the Tweaks page;
 //! ANDALUS_CENTER_DETAILS=<tweak id> opens that tweak's Details on the Tweaks and System pages
@@ -100,9 +101,11 @@ mod studio;
 mod swell;
 mod suggest;
 mod suncheck;
+mod steps;
 mod sunset;
 mod theme;
 mod udisks;
+mod tour;
 mod visual;
 mod widgets;
 
@@ -120,7 +123,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
 ];
 
 fn help() -> String {
@@ -206,6 +209,7 @@ fn main() -> glib::ExitCode {
         widgets::load_css();
         visual::load_css();
         changes::load_css();
+        pages::tour::load_css();
         pages::trouble::load_css();
         pages::devices::load_css();
         pages::startup::load_css();

@@ -98,39 +98,39 @@ layouts, and the copies an earlier run put in your home folder are removed (back
 
 ## Use
 
-Open **Andalus Center** from the app launcher (or run `andalus-center`). The setup wizard:
+Open **Andalus Center** from the app launcher (or run `andalus-center`). The first setup asks one
+question a page. Its steps are the dots at the top; a press on one that is done goes back to it.
+"As it is now" is always the first answer, looking at something never chooses it, and going through
+with Continue alone changes nothing. **Decide later** opens the control center: answers and place are
+kept, and Andalus settings goes on from there.
 
-1. **Welcome** — English or Arabic (the Arabic interface is right-to-left, and every app, category,
-   setting and plan step has an Arabic text). Until one is picked here or in the main menu, the
-   window follows the session: Arabic only when the system's language is Arabic, English
-   otherwise. Nothing changes yet.
-2. **Check** — whether this PC is ready: internet, disk space, pacman lock, snapshots, drivers.
-   What needs a look stands first. When a driver profile is missing, a switch here lets CachyOS's
-   `chwd` pick it, as CachyOS Hello does (the system is updated first, `pacman -Syu`, also when
-   drivers are the only change). Without chwd (plain Arch) the drivers stay as they are.
-3. **Gaming** — "Do you play games on this PC?" A yes chooses the Gamer apps that are missing
-   (Steam, Proton tools, Lutris, Heroic, MangoHud, …) and the gaming settings (NTSync, MangoHud
-   layout, the gamemode group); the page lists them. LACT is never chosen for you, here or anywhere
-   else (docs/15): neither the app nor the setting for its daemon. Launch options and the
-   [Fortnite / Easy Anti-Cheat guide](#fortnite-and-easy-anti-cheat) are on the Games page.
-4. **Desktop** — "Do you want the Andalus desktop?" A yes chooses its parts (Noctalia, KDE
-   settings, icons, shortcuts, Andalus Studio, the wallpaper collection, …). Andalus Center cannot
-   install the `andalus-studio` package (it is in no repository): when it is missing, this page and
-   Review say so and where to get it.
-5. **Apps** — the control center's Apps page, with the basic apps chosen already. Every app has a
-   job (role: browser, terminal, file manager, …, `data/catalog/roles.toml`); a chosen one becomes
-   the default for its job, and the list beside the apps offers to remove the other installed app
-   of that job.
-6. **System** — the control center's Tweaks page, with the settings of the reference PC chosen
-   already. What is on is taken back in the control center, not in the setup.
-7. **Look** — the control center's Look page: fonts, window buttons, icons, pointer, colours and
-   more. See [Desktop look](#desktop-look).
-8. **Review** — the full plan: apps to add and remove, default apps, settings, files and services,
-   and whether a password is needed. What will be removed stands first, and the confirmation
-   dialog repeats it. An app that is chosen is never removed, whatever else asks for it.
-9. **Apply** — see below.
-10. **Done** — the run id for undo, any failed steps by name, the time taken, and a profile
-    export.
+1. **Welcome**: English or Arabic (the Arabic interface is right-to-left, and every app, category,
+   setting and plan step has an Arabic text), light or dark. Until a language is picked here or in the
+   main menu, the window follows the session: Arabic only when the system's language is Arabic,
+   English otherwise.
+2. **Everyday apps**: which app opens websites, files, pictures, videos, music, PDF, text and
+   archives, and which one is the terminal. Beside each job stands what does it now; a press lists two
+   to four others with a sentence on whom each suits. The chosen one becomes the default for its job
+   (its role, `data/catalog/roles.toml`). The app of before stays, unless "Also remove" is ticked.
+3. **What for**: games, office, talking to people, pictures, videos, programming. Each brings a few
+   apps (games also their settings), listed beside it with a tick each; what is there already is not
+   listed. LACT is never chosen for you, here or anywhere else (docs/15).
+4. **Look**: as it is, the whole Andalus desktop, or a ready look. A press shows it large; the button
+   under it or the plus chooses it. The `andalus-studio` package is in no repository: when it is
+   missing, this page and Review say so and where to get it.
+5. **Comfort**: a few settings that suit a plain desktop, all off. When a driver profile is missing, a
+   switch here lets CachyOS's `chwd` pick it (the system is updated first, `pacman -Syu`).
+6. **Review**: the plan in one sentence, then every thing in it with a cross to leave it out, and what
+   stands in the way on this PC (no internet, little disk space, a pacman lock). The confirmation
+   dialog repeats what is removed. An app that is chosen is never removed, whatever else asks for it.
+7. **Apply**: see below.
+8. **Done**: what was done, what failed by name, where to go next, the run id for undo, and a profile
+   export.
+
+The everyday jobs are also the part **Default apps** of Apps: the same list; there a choice waits in the
+bar at the bottom until it is reviewed. (The setting "one default app for each job" has no card of its own.)
+
+What is asked is data: `data/guides/tour.toml` (jobs, uses, settings); a test checks every id in it.
 
 **Like the Andalus PC.** `andalus-center --preset andalus` starts the setup with everything chosen
 as on the Andalus reference PC: its apps plus Free Download Manager, its gaming apps and settings,
@@ -221,11 +221,11 @@ only: the app changes no voltage, clock or fan; the power mode is the desktop's 
 
 A profile is one small TOML file: the catalog apps, the default app for each job and the
 settings already applied. Copy it to another PC (USB stick, cloud, LocalSend) and open it there
-under Updates & undo → Open a file. Andalus settings → About starts the setup wizard again.
+under Updates & undo → Open a file. Andalus settings starts the setup again, with what is so now.
 
 ### Desktop look
 
-The wizard's **Look** step and the control center's **Appearance** set how the desktop
+The setup's **Look** step (whole looks) and the control center's **Appearance** page (every part) set how the desktop
 looks. The page reads what is set now (every part shows its current value; a value set by hand
 that no option matches shows as "Set by hand: …") and changes nothing until you apply.
 

@@ -29,7 +29,6 @@ pub mod pointer;
 pub mod look;
 pub mod looks;
 pub mod phone;
-pub mod preflight;
 pub mod report;
 pub mod rest;
 pub mod review;
@@ -42,6 +41,7 @@ pub mod shop;
 pub mod space;
 pub mod startup;
 pub mod thing;
+pub mod tour;
 pub mod trouble;
 pub mod ttests;
 pub mod tweakrow;
@@ -105,13 +105,10 @@ pub fn scrolls(page: &impl IsA<gtk::Widget>) -> gtk::Widget {
 pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
     match page {
         "welcome" => welcome::build(st),
-        "preflight" => preflight::build(st),
-        "gaming" => ask::build(st, crate::choices::Ask::Games),
-        "desktop" => ask::build(st, crate::choices::Ask::Desktop),
-        // the control center's own pages
-        "apps" => shop::build(st),
-        "system" => tweaks::build(st),
-        "look" => looks::build(st),
+        "everyday" => tour::jobs::build(st),
+        "uses" => tour::uses::build(st),
+        "look" => tour::facade::build(st),
+        "comfort" => tour::comfort::build(st),
         "review" => review::build(st),
         "apply" => crate::apply_view::page(st),
         "done" => done::build(st),

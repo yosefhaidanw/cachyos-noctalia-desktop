@@ -42,9 +42,6 @@ name = "البريد الإلكتروني"
 [role.system-monitor]
 name = "مراقب النظام"
 
-[distro.gnome-text-editor]
-name = "محرر النصوص (GNOME)"
-
 [distro.totem]
 name = "الفيديو (GNOME)"
 

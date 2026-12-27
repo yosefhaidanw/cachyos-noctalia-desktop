@@ -1,0 +1,181 @@
+# The questions of the first setup (crates/andalus-core/src/tour.rs reads it; the pages are
+# apps/andalus-center/src/pages/tour/).
+#
+# job      an everyday job, in order. `role` is one of data/catalog/roles.toml, which says how an app
+#          becomes the default for it; nothing about that is said here
+#          name   the job in the words of somebody who knows no app
+#          icon   one of the app's symbolic icons
+#          app    2 to 4 choices (ids of the catalog with that role, the one for most people first)
+#                 and for whom each is, in one plain sentence
+# use      what a PC is used for: the apps it brings (ids of the catalog)
+#          glyph  one of the app's line icons; games = true also brings the settings for games
+# settings (ids of data/tweaks) worth offering to anybody, in order; off until chosen. Only such as
+#          work on a plain desktop (the Windows shortcuts need Noctalia: they come with the look)
+schema = 1
+settings = ["bluetooth", "firewall-lan-sharing", "performance-power", "numlock-on", "alt-f4-power", "desktop-refresh", "hello-autostart-off"]
+
+[[job]]
+role = "browser"
+icon = "studio-web-browser-symbolic"
+name = { en = "Websites", ar = "مواقع الإنترنت" }
+[[job.app]]
+id = "firefox"
+say = { en = "Independent and easy: the safe choice if you are not sure.", ar = "مستقل وسهل: الخيار المضمون إن لم تكن متأكدًا." }
+[[job.app]]
+id = "brave"
+say = { en = "Works like Chrome and blocks ads by itself.", ar = "يعمل مثل Chrome ويحجب الإعلانات تلقائيًا." }
+[[job.app]]
+id = "google-chrome"
+say = { en = "If your bookmarks and passwords are in your Google account.", ar = "إن كانت مفضّلتك وكلمات مرورك في حسابك على Google." }
+[[job.app]]
+id = "microsoft-edge"
+say = { en = "If you used it on Windows and want your things from there.", ar = "إن كنت تستخدمه على ويندوز وتريد أشياءك التي فيه." }
+
+[[job]]
+role = "file-manager"
+icon = "studio-document-open-symbolic"
+name = { en = "Files and folders", ar = "الملفات والمجلدات" }
+[[job.app]]
+id = "dolphin"
+say = { en = "Can do the most: two folders side by side, previews, many options.", ar = "الأكثر إمكانات: مجلدان جنبًا إلى جنب ومعاينات وخيارات كثيرة." }
+[[job.app]]
+id = "thunar"
+say = { en = "Light and quick, with a plain window.", ar = "خفيف وسريع بنافذة بسيطة." }
+[[job.app]]
+id = "nautilus"
+say = { en = "Few buttons and large icons, for whoever likes it tidy.", ar = "أزرار قليلة وأيقونات كبيرة، لمن يحب الترتيب." }
+
+[[job]]
+role = "image-viewer"
+icon = "studio-applications-graphics-symbolic"
+name = { en = "Pictures", ar = "الصور" }
+[[job.app]]
+id = "gwenview"
+say = { en = "Look through a folder, then turn, crop or resize a picture.", ar = "تصفّح مجلدًا كاملًا، ثم أدر الصورة أو قصّها أو غيّر حجمها." }
+[[job.app]]
+id = "loupe"
+say = { en = "Only the picture: opens at once and zooms smoothly.", ar = "الصورة وحدها: يفتح فورًا ويكبّر بسلاسة." }
+
+[[job]]
+role = "video-player"
+icon = "studio-camera-video-symbolic"
+name = { en = "Videos", ar = "مقاطع الفيديو" }
+[[job.app]]
+id = "vlc"
+say = { en = "Plays everything, DVDs too. Many know it from Windows.", ar = "يشغّل كل شيء حتى أقراص DVD، ويعرفه كثيرون من ويندوز." }
+[[job.app]]
+id = "mpv"
+say = { en = "A very good picture and a plain window.", ar = "صورة ممتازة ونافذة بسيطة." }
+[[job.app]]
+id = "showtime"
+say = { en = "Only the film and a few buttons.", ar = "الفيلم وبضعة أزرار فقط." }
+
+[[job]]
+role = "music-player"
+icon = "studio-folder-music-symbolic"
+name = { en = "Music", ar = "الموسيقى" }
+[[job.app]]
+id = "elisa"
+say = { en = "Shows your albums with their covers; simple.", ar = "يعرض ألبوماتك بأغلفتها، وهو بسيط." }
+[[job.app]]
+id = "strawberry"
+say = { en = "For a large collection you want to sort and tag.", ar = "لمجموعة كبيرة تريد ترتيبها وتصنيفها." }
+[[job.app]]
+id = "audacious"
+say = { en = "Small and light, like Winamp used to be.", ar = "صغير وخفيف كما كان Winamp." }
+
+[[job]]
+role = "document-viewer"
+icon = "studio-x-office-document-symbolic"
+name = { en = "PDF and books", ar = "ملفات PDF والكتب" }
+[[job.app]]
+id = "okular"
+say = { en = "Also fills in forms, writes notes and opens e-books.", ar = "يملأ النماذج ويكتب الملاحظات ويفتح الكتب الإلكترونية أيضًا." }
+[[job.app]]
+id = "papers"
+say = { en = "Plain and quiet: to read and to print.", ar = "بسيط وهادئ: للقراءة والطباعة." }
+
+[[job]]
+role = "text-editor"
+icon = "studio-document-edit-symbolic"
+name = { en = "Text and notes", ar = "النصوص والملاحظات" }
+[[job.app]]
+id = "kate"
+say = { en = "Several files in tabs, and good for code too.", ar = "عدة ملفات في ألسنة، ومناسب للبرمجة أيضًا." }
+[[job.app]]
+id = "gnome-text-editor"
+say = { en = "A quiet page that keeps what you wrote, even unsaved.", ar = "صفحة هادئة تحتفظ بما كتبته حتى إن لم تحفظه." }
+[[job.app]]
+id = "mousepad"
+say = { en = "As small and simple as Notepad.", ar = "صغير وبسيط مثل المفكرة في ويندوز." }
+
+[[job]]
+role = "archive-manager"
+icon = "studio-archive-symbolic"
+name = { en = "ZIP and RAR files", ar = "ملفات ZIP وRAR" }
+[[job.app]]
+id = "ark"
+say = { en = "Unpacks with a right click in the file manager.", ar = "يفك الضغط بنقرة يمنى في مدير الملفات." }
+[[job.app]]
+id = "peazip"
+say = { en = "Many options and passwords, like WinRAR and 7-Zip.", ar = "خيارات كثيرة وكلمات مرور، مثل WinRAR و7-Zip." }
+[[job.app]]
+id = "file-roller"
+say = { en = "Open, take out, done.", ar = "افتح واستخرج وانتهى الأمر." }
+
+[[job]]
+role = "terminal"
+icon = "studio-utilities-terminal-symbolic"
+name = { en = "Terminal (typed commands)", ar = "الطرفية (الأوامر المكتوبة)" }
+[[job.app]]
+id = "konsole"
+say = { en = "Has menus and tabs: easy to find your way.", ar = "فيه قوائم وألسنة، فيسهل الاهتداء فيه." }
+[[job.app]]
+id = "ghostty"
+say = { en = "Fast and good-looking without setting anything up.", ar = "سريع وجميل دون أي ضبط." }
+[[job.app]]
+id = "kitty"
+say = { en = "For those who like the keyboard and setting things up.", ar = "لمن يحب لوحة المفاتيح وضبط كل شيء بنفسه." }
+
+[[use]]
+id = "play"
+glyph = "game"
+games = true
+name = { en = "Play games", ar = "ألعب" }
+say = { en = "Steam, Epic and GOG, and the settings games run better with.", ar = "متاجر Steam وEpic وGOG، وإعدادات تحسّن عمل الألعاب." }
+apps = ["cachyos-gaming", "steam", "heroic", "protonplus", "mangohud", "controllers"]
+
+[[use]]
+id = "office"
+glyph = "page"
+name = { en = "Study and office work", ar = "أدرس وأعمل على المستندات" }
+say = { en = "Opens and writes Word, Excel and PowerPoint files.", ar = "فتح ملفات Word وExcel وPowerPoint وكتابتها." }
+apps = ["onlyoffice", "pdfarranger", "thunderbird"]
+
+[[use]]
+id = "talk"
+glyph = "phone"
+name = { en = "Talk with people", ar = "أتواصل مع الناس" }
+say = { en = "Messages and calls, as on your phone.", ar = "الرسائل والمكالمات كما في هاتفك." }
+apps = ["whatsapp-web", "telegram", "discord", "zoom"]
+
+[[use]]
+id = "pictures"
+glyph = "pen"
+name = { en = "Edit pictures and draw", ar = "أعدّل الصور وأرسم" }
+say = { en = "Photos, drawing and logos.", ar = "الصور والرسم والشعارات." }
+apps = ["gimp", "krita", "inkscape", "darktable"]
+
+[[use]]
+id = "video"
+glyph = "speaker"
+name = { en = "Make videos and sound", ar = "أصنع الفيديو والصوت" }
+say = { en = "Record the screen, cut films, work on sound.", ar = "تسجيل الشاشة وتقطيع الأفلام وتحرير الصوت." }
+apps = ["obs-studio", "kdenlive", "losslesscut", "audacity"]
+
+[[use]]
+id = "code"
+glyph = "tool"
+name = { en = "Write programs", ar = "أبرمج" }
+say = { en = "An editor, and Git with its helpers.", ar = "محرر، وGit مع أدواته." }
+apps = ["vscode", "git-tools", "meld"]

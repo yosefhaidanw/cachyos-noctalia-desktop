@@ -333,6 +333,32 @@ pub fn export_from(cat: &Catalog, tweaks: &[Tweak], states: &HashMap<String, TSt
     }
 }
 
+/// A PC with only these packages, for tests: nothing of this one is asked.
+#[cfg(test)]
+pub fn bare(packages: &[&str]) -> Ctx {
+    let mut sys = System::default();
+    for p in packages {
+        sys.packages.insert(p.to_string(), andalus_core::system::LocalPkg { version: "1".into(), explicit: true, ..Default::default() });
+    }
+    let cat = Catalog::load().unwrap();
+    let installed = cat.apps.iter().filter_map(|a| plan::installed_via(a, &sys).map(|v| (a.id.clone(), v))).collect();
+    Ctx {
+        sys: Arc::new(sys),
+        cat: Arc::new(cat),
+        tweaks: Arc::new(tweaks::load().unwrap()),
+        states: HashMap::new(),
+        installed,
+        pre: Default::default(),
+        hw: Default::default(),
+        hostname: String::new(),
+        reference_tweaks: vec![],
+        andalus_tweaks: vec![],
+        helper: true,
+        studio: true,
+        look: Arc::new(andalus_core::look::load().unwrap()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

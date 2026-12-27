@@ -2,10 +2,9 @@
 //! navigation, shared state and keyboard shortcuts.
 use crate::leaf::Leaf;
 use crate::apply_view::ApplyView;
-use crate::choices;
 use crate::config::Settings;
 use crate::engine::{self, Ctx};
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 use crate::rail::{self, Rail};
 use crate::court::Ground;
 use crate::runner::Fake;
@@ -30,12 +29,10 @@ type Fill = Rc<RefCell<Option<Box<dyn FnOnce(&Rc<Studio>, &Rc<Ctx>, &gtk::Box)>>
 type OnPart = Rc<dyn Fn(&str) -> bool>;
 type Handler = Box<dyn Fn(&Rc<Studio>)>;
 
-/// How much wider the setup's list of steps is than the rail, in rem.
-const WIDER: f64 = 8.5;
-/// The wizard, in order (docs/10 §5).
-pub const STEPS: &[&str] = &["welcome", "preflight", "gaming", "desktop", "apps", "system", "look", "review", "apply", "done"];
-/// The Review step: the step list moves freely up to it, never past it.
-pub const REVIEW: usize = 7;
+/// The first setup, in order (steps.rs shows it, tour.rs has the answers).
+pub const STEPS: &[&str] = &["welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done"];
+/// The Review step: one goes back from it and from those before it, never from a run or its end.
+pub const REVIEW: usize = 5;
 /// A page of the control center: a place in the rail or a page opened from one (and not a step).
 pub fn is_center(page: &str) -> bool {
     page == crate::order::THING || crate::rail::places().any(|p| p == crate::rail::place_of(page))
@@ -86,8 +83,6 @@ pub struct Waiting {
     pub defaults: std::collections::BTreeMap<String, String>,
     /// other installed apps of these roles that are to go (ids of `roles::Other`)
     pub replace: BTreeSet<String>,
-    /// the setup's questions that are answered (`choices::Ask`)
-    pub said: std::collections::BTreeMap<u8, bool>,
     /// the open tabs of the pages
     pub tweaks_tab: Option<String>,
     pub look_tab: Option<String>,
@@ -102,6 +97,25 @@ impl Waiting {
     /// What waits on the Apps page (a new default belongs to its app).
     pub fn apps_len(&self) -> usize {
         self.apps.len() + self.remove.len() + self.replace.len()
+    }
+
+    /// Another app for a job (it comes when it is missing), or none: `now` keeps it, and stays.
+    pub fn pick(&mut self, role: &str, app: Option<&str>, now: &str) {
+        if let Some(old) = self.defaults.remove(role) {
+            if !self.defaults.values().any(|a| *a == old) {
+                self.apps.remove(&old);
+            }
+        }
+        match app {
+            Some(a) => {
+                self.apps.insert(a.into());
+                self.remove.remove(a);
+                self.defaults.insert(role.into(), a.into());
+            }
+            None => {
+                self.replace.remove(now);
+            }
+        }
     }
 
     pub fn drop(&mut self) {
@@ -173,8 +187,10 @@ struct Shell {
     counter: gtk::Label,
     /// takes back what waits (the control center's pages)
     drop: gtk::Button,
-    /// the wizard's steps
-    rows: Vec<(String, gtk::ListBoxRow)>,
+    /// the setup's steps, its way out, and how much was answered
+    steps: Option<crate::steps::Steps>,
+    later: gtk::Button,
+    answers: gtk::Label,
     /// the control center's places
     rail: Option<Rail>,
 }
@@ -187,6 +203,7 @@ pub struct Studio {
     pub args: Args,
     pub fake: Option<Fake>,
     pub settings: RefCell<Settings>,
+    pub known: crate::tour::Known,
     pub ctx: RefCell<Option<Rc<Ctx>>>,
     waiters: RefCell<Vec<Waiter>>,
     fail_waiters: RefCell<Vec<FailWaiter>>,
@@ -197,7 +214,6 @@ pub struct Studio {
     pub mode: Cell<Mode>,
     pub page: RefCell<String>,
     busy: Cell<u32>,
-    pub max_step: Cell<usize>,
     shell: RefCell<Option<Shell>>,
     on_next: RefCell<Option<Rc<dyn Fn()>>>,
     on_drop: RefCell<Option<Rc<dyn Fn()>>>,
@@ -256,7 +272,11 @@ pub struct Studio {
 
 impl Studio {
     pub fn new(app: &adw::Application, args: Args) -> Rc<Studio> {
-        let settings = Settings::load();
+        let mut settings = Settings::load();
+        // ANDALUS_CENTER_TOUR=<json>: these answers were given in the setup (screenshots, tests)
+        if let Some(t) = std::env::var("ANDALUS_CENTER_TOUR").ok().and_then(|t| serde_json::from_str(&t).ok()) {
+            settings.tour = t;
+        }
         let lang = args.lang.clone().unwrap_or_else(|| effective_language(&settings.language).to_string());
         apply_language(&lang);
         let win = gtk::ApplicationWindow::builder()
@@ -282,6 +302,7 @@ impl Studio {
             fake: crate::runner::fake_mode(),
             args,
             settings: RefCell::new(settings),
+            known: Default::default(),
             ctx: RefCell::new(None),
             waiters: RefCell::new(vec![]),
             fail_waiters: RefCell::new(vec![]),
@@ -290,7 +311,6 @@ impl Studio {
             mode: Cell::new(mode),
             page: RefCell::new(String::new()),
             busy: Cell::new(0),
-            max_step: Cell::new(0),
             shell: RefCell::new(None),
             on_next: RefCell::new(None),
             on_drop: RefCell::new(None),
@@ -364,11 +384,8 @@ impl Studio {
             }
             Some(p) => p,
             None if mode == Mode::Center => "dashboard".into(),
-            None => "welcome".into(),
+            None => st.first_step().into(),
         };
-        if let Some(i) = STEPS.iter().position(|s| *s == first) {
-            st.max_step.set(i.min(REVIEW));
-        }
         st.rebuild_to(&first);
         st
     }
@@ -408,9 +425,9 @@ impl Studio {
                             c.preflight().await;
                         });
                     }
-                    let slot = if st.mode.get() == Mode::Wizard { &st.waiting } else { &st.other };
-                    slot.replace(choices::start(&ctx, &st.args.presets));
                     *st.ctx.borrow_mut() = Some(ctx.clone());
+                    st.known.now.replace(None);
+                    st.settle();
                     st.fail_waiters.borrow_mut().clear();
                     let ws: Vec<_> = st.waiters.borrow_mut().drain(..).collect();
                     for w in ws {
@@ -522,9 +539,7 @@ impl Studio {
     fn fit(&self) -> bool {
         let (w, h) = if self.win.width() > 0 { (self.win.width(), self.win.height()) } else { self.win.default_size() };
         let u = theme::scale_for(w, h);
-        // the setup's list of steps is wider than the rail: its pages have less
-        let side = if self.mode.get() == Mode::Wizard { theme::rem(WIDER) } else { 0 };
-        let width = theme::Width::of(w - side, u);
+        let width = theme::Width::of(w, u);
         let short = theme::is_short(h, u);
         let changed = theme::set_scale(u) | theme::set_room(width, short);
         if let Some(r) = crate::frame::content(&self.host) {
@@ -577,10 +592,14 @@ impl Studio {
             self.plan.replace(None);
             self.apply.replace(None);
             self.result.replace(None);
-            self.max_step.set(0);
             self.waiting.swap(&self.other);
         }
         self.mode.set(mode);
+        if mode == Mode::Wizard {
+            // (this PC may be another since: what does each job now is read again)
+            self.known.now.replace(None);
+            self.settle();
+        }
         self.rebuild_to(page);
     }
 
@@ -677,52 +696,6 @@ impl Studio {
         f
     }
 
-    /// The wizard's steps, as a list.
-    fn step_list(self: &Rc<Self>) -> (gtk::ScrolledWindow, Vec<(String, gtk::ListBoxRow)>) {
-        let list = gtk::ListBox::new();
-        list.add_css_class("navigation-sidebar");
-        list.set_selection_mode(gtk::SelectionMode::None);
-        let mut rows = vec![];
-        for (i, s) in STEPS.iter().enumerate() {
-            let r = gtk::ListBoxRow::new();
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            b.add_css_class("step-row");
-            r.add_css_class("step");
-            // the step's number, or a check once it is done
-            let n = gtk::Stack::new();
-            n.add_css_class("step-num");
-            n.set_valign(gtk::Align::Center);
-            n.set_halign(gtk::Align::Center);
-            n.add_named(&gtk::Label::new(Some(&(i + 1).to_string())), Some("num"));
-            let ck = gtk::Image::from_icon_name("studio-object-select-symbolic");
-            ck.set_pixel_size(12);
-            n.add_named(&ck, Some("check"));
-            b.append(&n);
-            let l = gtk::Label::new(Some(page_title(s)));
-            l.add_css_class("step-label");
-            l.set_xalign(0.0);
-            b.append(&l);
-            r.set_child(Some(&b));
-            r.update_property(&[gtk::accessible::Property::Label(&trf("shell.step_n", &[&(i + 1), &page_title(s)]))]);
-            list.append(&r);
-            rows.push((s.to_string(), r));
-        }
-        let w = Rc::downgrade(self);
-        list.connect_row_activated(move |_, row| {
-            let Some(st) = w.upgrade() else { return };
-            let page = st.shell.borrow().as_ref().and_then(|sh| sh.rows.iter().find(|(_, r)| r == row).map(|(p, _)| p.clone()));
-            let Some(p) = page else { return };
-            let i = STEPS.iter().position(|s| *s == p).unwrap_or(0);
-            // free movement up to Review; Apply and Done only through the buttons
-            if i <= st.max_step.get() && i <= REVIEW && !st.running.get() && st.result.borrow().is_none() {
-                st.go(&p);
-            }
-        });
-        let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&list).build();
-        sc.add_css_class("steps");
-        (sc, rows)
-    }
-
     fn build_shell(self: &Rc<Self>) -> Shell {
         let wizard = self.mode.get() == Mode::Wizard;
         let root = gtk::Overlay::new();
@@ -742,20 +715,16 @@ impl Studio {
         if !wizard {
             root.add_overlay(&self.find_button());
         }
-        let (mut rail, mut rows) = (None, vec![]);
+        let (mut rail, mut steps) = (None, None);
         if wizard {
-            let (list, r) = self.step_list();
-            // (a scrolled window has no padding of its own)
-            list.set_vexpand(true);
-            let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            side.add_css_class("under-top");
-            side.add_css_class("steps-side");
-            // (the buttons under the steps would like all the width there is)
-            side.set_hexpand(false);
-            side.set_hexpand_set(true);
-            side.append(&list);
-            main.append(&side);
-            rows = r;
+            let w = Rc::downgrade(self);
+            let d = crate::steps::Steps::new(move |s| {
+                if let Some(st) = w.upgrade().filter(|st| !st.running.get()) {
+                    st.go(s);
+                }
+            });
+            root.add_overlay(&d.row);
+            steps = Some(d);
         } else {
             let w = Rc::downgrade(self);
             let r = Rail::new(move |page| {
@@ -814,19 +783,32 @@ impl Studio {
                 st.do_next();
             }
         });
+        // the setup's own bar, always in the same place: Back, the way out, what was answered, Continue
+        let later = gtk::Button::with_label(tr("tour.later"));
+        later.add_css_class("later");
+        later.set_tooltip_text(Some(tr("tour.later_tip")));
+        let w = Rc::downgrade(self);
+        later.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                st.later();
+            }
+        });
+        let answers = crate::widgets::label("", &["tour-count"]);
+        answers.set_wrap(false);
+        answers.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        answers.set_xalign(1.0);
+        let nav = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         if wizard {
-            // Back and Continue stay in one place, under the steps
+            nav.add_css_class("tour-nav");
             for b in [&back, &next] {
                 bar.remove(b);
             }
-            let nav = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            nav.add_css_class("steps-nav");
-            next.set_hexpand(true);
+            // (as wide as there is room, whatever it says)
+            answers.set_hexpand(true);
             nav.append(&back);
+            nav.append(&answers);
+            nav.append(&later);
             nav.append(&next);
-            if let Some(side) = main.first_child().and_downcast::<gtk::Box>() {
-                side.append(&nav);
-            }
         }
         let up = crate::widgets::up_button();
         up.set_action_name(Some("win.up"));
@@ -871,6 +853,9 @@ impl Studio {
         sill.add_named(&rest, Some("rest"));
         sill.add_named(&bar, Some("bar"));
         content.append(&sill);
+        if wizard {
+            content.append(&nav);
+        }
         main.append(&content);
         let sky = crate::sky::Sky::new(&ground, &root);
         let w = sky.downgrade();
@@ -879,7 +864,7 @@ impl Studio {
                 sky.turn(dark);
             }
         });
-        Shell { ground, sky, toast, stack, leaf, up, strip, wrong, bar, sill, back, next, counter, drop, rows, rail }
+        Shell { ground, sky, toast, stack, leaf, up, strip, wrong, bar, sill, back, next, counter, drop, steps, later, answers, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -903,8 +888,10 @@ impl Studio {
         }
         let old = self.page.replace(page.to_string());
         if let Some(i) = STEPS.iter().position(|s| *s == page) {
-            if wizard && i > self.max_step.get() {
-                self.max_step.set(i);
+            if wizard && i <= REVIEW && self.tour().step != page {
+                let mut s = self.settings.borrow_mut();
+                s.tour.step = page.to_string();
+                s.save();
             }
         }
         if !wizard && is_center(page) {
@@ -937,7 +924,7 @@ impl Studio {
             self.win.set_default_widget(if wizard && page != "review" { Some(&sh.next) } else { None });
             let i = STEPS.iter().position(|s| *s == page);
             sh.back.set_visible(wizard && i.is_some_and(|i| i > 0));
-            // (the setup's buttons stand under its steps, a page's own in its room: the bar is
+            // (the setup's buttons have a bar of their own, a page's own are in its room: this bar is
             // only there while something waits)
             self.raised.set(false);
             sh.sill.set_visible_child_full("rest", gtk::StackTransitionType::None);
@@ -946,40 +933,9 @@ impl Studio {
             if !wizard && matches!(page, "review" | "apply" | "done") {
                 sh.next.set_visible(true);
             }
-            // sidebar state
-            for (p, r) in &sh.rows {
-                if wizard {
-                    let child = r.child();
-                    if let Some(b) = child {
-                        let idx = STEPS.iter().position(|s| s == p).unwrap_or(0);
-                        let cur = STEPS.iter().position(|s| *s == page).unwrap_or(0);
-                        for c in ["current", "done", "locked"] {
-                            b.remove_css_class(c);
-                            r.remove_css_class(c);
-                        }
-                        let done = idx != cur && (idx < cur || idx <= self.max_step.get());
-                        if idx == cur {
-                            b.add_css_class("current");
-                            r.add_css_class("current");
-                        } else if done {
-                            b.add_css_class("done");
-                        } else {
-                            b.add_css_class("locked");
-                        }
-                        if let Some(n) = b.first_child().and_downcast::<gtk::Stack>() {
-                            n.set_visible_child_name(if done { "check" } else { "num" });
-                        }
-                        // only the steps a click can open react to the pointer (the rule of
-                        // connect_row_activated: up to Review, not from Apply / Done or after them)
-                        let open = idx != cur
-                            && idx <= self.max_step.get()
-                            && idx <= REVIEW
-                            && !matches!(page, "apply" | "done")
-                            && !self.running.get()
-                            && self.result.borrow().is_none();
-                        r.set_activatable(open);
-                    }
-                }
+            if let Some(d) = &sh.steps {
+                d.show(page, self.running.get());
+                sh.later.set_visible(i.is_some_and(|i| i <= REVIEW));
             }
             if let Some(r) = &sh.rail {
                 // Review, Apply and Done belong to the place they were opened from
@@ -1016,6 +972,7 @@ impl Studio {
             self.waits(|| {});
             self.show_waiting();
         }
+        self.count_answers();
         let w = crate::pages::build(self, page);
         let guard = self.shell.borrow();
         let Some(sh) = guard.as_ref() else { return };
@@ -1254,6 +1211,21 @@ impl Studio {
             if let Some(c) = sh.sill.parent() {
                 if here { c.add_css_class("has-sill") } else { c.remove_css_class("has-sill") }
             }
+        }
+    }
+
+    /// What waits in the setup, whichever mode is open.
+    pub fn setup_slot(&self) -> &RefCell<Waiting> {
+        if self.mode.get() == Mode::Wizard { &self.waiting } else { &self.other }
+    }
+
+    /// The setup's bar says how many answers change something.
+    pub fn count_answers(&self) {
+        if let Some(sh) = self.shell.borrow().as_ref().filter(|s| s.steps.is_some()) {
+            let n = self.tour().len();
+            let asks = STEPS.iter().position(|s| *s == *self.page.borrow()).is_some_and(|i| i > 0 && i <= REVIEW);
+            sh.answers.set_label(&if !asks { String::new() } else if n == 0 { tr("tour.none").to_string() } else { crate::i18n::trn("tour.chosen", n, &[]) });
+            if n > 0 { sh.answers.add_css_class("some") } else { sh.answers.remove_css_class("some") }
         }
     }
 
@@ -1592,7 +1564,7 @@ impl Studio {
         );
         add("find", Box::new(crate::find::open));
         add("settings", Box::new(|st| if st.mode.get() == Mode::Center { st.go("settings") }));
-        add("setup", Box::new(|st| st.set_mode(Mode::Wizard, "welcome")));
+        add("setup", Box::new(|st| st.open_tour()));
         add("center", Box::new(|st| st.set_mode(Mode::Center, "dashboard")));
         add("shortcuts", Box::new(crate::pages::shortcuts_dialog));
         add("about", Box::new(crate::pages::about_dialog));
@@ -1701,14 +1673,12 @@ pub fn apply_appearance(v: &str) {
 pub fn page_key(p: &str) -> &'static str {
     match p {
         "welcome" => "page.welcome",
-        "preflight" => "page.preflight",
-        "gaming" => "page.gaming",
-        "apps" => "page.apps",
-        "system" => "page.system",
+        "everyday" => "page.everyday",
+        "uses" => "page.uses",
+        "comfort" => "page.comfort",
         "look" => "page.look",
-        "desktop" => "page.desktop",
         "review" => "page.review",
-        "apply" => "page.apply",
+        "apply" => "page.apply_step",
         "done" => "page.done",
         "dashboard" => "page.home",
         "center-apps" => "page.apps",
