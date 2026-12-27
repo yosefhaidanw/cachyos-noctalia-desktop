@@ -45,7 +45,11 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("home.run", "How it runs now", "كيف يعمل الآن"),
     ("home.pc", "Your PC", "جهازك"),
     ("home.hist", "Latest changes", "آخر التغييرات"),
-    ("home.rec_all", "Review all of them", "راجعها كلها"),
+    ("home.sug", "You may like these", "قد يعجبك"),
+    ("home.sug_later", "Not now", "ليس الآن"),
+    ("home.sug_no", "Do not suggest this again", "لا تقترح هذا مجددًا"),
+    ("set.sug", "Suggestions on the home page", "اقتراحات في الصفحة الرئيسية"),
+    ("set.sug_d", "A few settings you may like, now and then. Off and on again brings back the ones you put away.", "بعض الإعدادات التي قد تعجبك، من حين إلى آخر. إيقافها ثم تشغيلها يعيد ما أبعدته منها."),
     ("home.undo", "Undo", "تراجع"),
     ("home.heat_ok", "Temperatures are normal", "الحرارة طبيعية"),
     ("page.status", "Status of this PC", "حالة هذا الحاسوب"),
@@ -287,11 +291,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
 ];
 
 pub const PLURALS: &[Plural] = &[
-    (
-        "home.rec",
-        ["1 recommended tweak is not on yet", "{n} recommended tweaks are not on yet"],
-        ["كل التحسينات الموصى بها مفعّلة", "تحسين واحد موصى به لم يُفعّل بعد", "تحسينان موصى بهما لم يُفعّلا بعد", "{n} تحسينات موصى بها لم تُفعّل بعد", "{n} تحسينًا موصى به لم يُفعّل بعد", "{n} تحسين موصى به لم يُفعّل بعد"],
-    ),
     (
         "wait.changes",
         ["1 change is waiting", "{n} changes are waiting"],

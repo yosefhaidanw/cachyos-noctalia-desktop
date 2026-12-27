@@ -50,6 +50,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     lang.append(&heading(tr("menu.language")));
     lang.append(&language(st));
     c.append(&lang);
+    c.append(&suggestions(st));
     page.put("c", &c);
     let (s, k, a) = (shape(st), safety(), about(st));
     page.put("s", &s);
@@ -130,6 +131,26 @@ pub(super) fn colors(st: &Rc<Studio>) -> Shelf {
         first.get_or_insert(x);
     }
     f
+}
+
+fn suggestions(st: &Rc<Studio>) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    words.set_hexpand(true);
+    words.append(&heading(tr("set.sug")));
+    words.append(&label(tr("set.sug_d"), &["know-d"]));
+    b.append(&words);
+    let on = gtk::Switch::builder().valign(gtk::Align::Center).css_classes(["sw"]).active(!st.settings.borrow().suggest.off).build();
+    on.update_property(&[gtk::accessible::Property::Label(tr("set.sug"))]);
+    let w = Rc::downgrade(st);
+    on.connect_active_notify(move |s| {
+        if let Some(st) = w.upgrade() {
+            st.settings.borrow_mut().suggest.switch(s.is_active());
+            st.settings.borrow().save();
+        }
+    });
+    b.append(&on);
+    b
 }
 
 fn language(st: &Rc<Studio>) -> Shelf {

@@ -342,3 +342,20 @@ the pages and the test switches.
 - **After applying the Andalus desktop**, log out and in once.
 - **For testers:** run `andalus plan <profile>` first and send the output along with any problem.
   The logs of every run are in `~/.local/state/andalus/runs/`.
+
+## Suggestions, and settings that will not settle
+
+A setting that is not on is an offer, never a duty (`suggest.rs`). The home page shows at most three
+under "You may like these" for three days, then nothing until 14 days after that round began, then
+others. × puts one away for good, "Not now" ends the round, Settings switches them all off. What was
+applied here once is never offered again, whatever its check says. The number on the rail and the
+headline count problems of the PC only; a difference from the saved setup is a note in "All checks".
+
+Four things kept coming back after every apply (fixed in 0.14.0). The rules that follow from them:
+
+- A task's `--check` does not compare what a look option sets (`noctalia.sh`: `shell.font_family`).
+- Applying a bundle that brings a look along keeps the look parts chosen since (`keep_looks`).
+- "Close the browser and apply again" is told once (`window-buttons.sh`: `waiting`), then it does
+  not count as missing while the browser is open.
+- A step that would do nothing is not in the plan (`remove-orphans`), and a package that a setting
+  or a look installs is never an orphan.

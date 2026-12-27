@@ -764,6 +764,21 @@ pub fn any_installed(sys: &System, list: &[String], incoming: &std::collections:
     list.is_empty() || list.iter().any(|p| sys.installed(p) || sys.flatpaks.contains(p) || incoming.contains(p))
 }
 
+/// Every package a setting or a look installs. Nothing depends on such a font or theme, so pacman
+/// calls it an orphan while the desktop is written in it.
+pub fn named_packages() -> &'static std::collections::BTreeSet<String> {
+    static NAMED: std::sync::OnceLock<std::collections::BTreeSet<String>> = std::sync::OnceLock::new();
+    NAMED.get_or_init(|| {
+        let of = |a: &Action| if let Action::Packages { install, .. } = a { install.clone() } else { vec![] };
+        load().unwrap_or_default().iter().flat_map(|t| t.actions.iter().flat_map(of)).collect()
+    })
+}
+
+/// Those of `pacman -Qdtq` that may go: neither the system's nor `named`.
+pub fn orphans<'a>(said: &'a str, named: &std::collections::BTreeSet<String>) -> Vec<&'a str> {
+    said.split_whitespace().filter(|p| !crate::job::protected(p) && !named.contains(*p)).collect()
+}
+
 /// `bash <task> --check` with a 30 s limit; the exit code. Only the code is read, so a task may stop
 /// at its first difference (`ANDALUS_CHECK_QUICK`; listing them all is for a check run by hand).
 fn task_check(p: &std::path::Path) -> Option<i32> {
@@ -1472,7 +1487,7 @@ impl Action {
             }
             Action::RemoveOrphans => match output("pacman", &["-Qdtq"], 15) {
                 Some(o) => {
-                    let v: Vec<&str> = o.split_whitespace().filter(|p| !crate::job::protected(p)).collect();
+                    let v = orphans(&o, named_packages());
                     if v.is_empty() { Check::Ok } else { Check::Needed(t!("orphans", "remove orphaned packages ({}): {}", v.len(), v.join(" "))) }
                 }
                 // pacman -Qdtq exits 1 when there are none
@@ -1854,6 +1869,13 @@ mod tests {
             assert_eq!(when(id), Login, "{id}");
         }
         assert_eq!(when("look-boot-bgrt"), Restart);
+    }
+
+    #[test]
+    fn the_desktops_font_is_no_orphan() {
+        let named = ["ttf-fira-sans".to_string()].into();
+        assert_eq!(orphans("ttf-fira-sans\nold-lib\n", &named), ["old-lib"]);
+        assert!(orphans("ttf-fira-sans\n", &named).is_empty());
     }
 
     #[test]

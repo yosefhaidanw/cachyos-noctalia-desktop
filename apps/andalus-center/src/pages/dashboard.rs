@@ -213,7 +213,9 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Board> {
     list.add_css_class("dash-checks");
     card.append(&list);
     let storage = gtk::Box::new(gtk::Orientation::Vertical, 14);
-    let profile = crate::config::last_profile().map(|p| {
+    let profile = crate::config::last_profile().map(|mut p| {
+        // (what is done once is not a state to keep: there are orphans again after any update)
+        p.tweaks.retain(|id| !super::tweaks::is_once(id));
         let name = crate::config::display_name(&p.name);
         (p, name)
     });
@@ -430,7 +432,9 @@ impl Board {
         let name = self.profile.as_ref().map(|p| p.1.clone()).unwrap_or_default();
         let c = match s {
             PlanState::Match => Check::new(Level::Ok, tr("dash.match"), &trf("dash.match_d", &[&name])),
-            PlanState::Pending(n) => Check::new(Level::Warn, &trn("dash.pending", n, &[]), &trf("dash.pending_d", &[&name])).act(Act::Review),
+            // (a difference from what was once chosen is no problem of the PC: it is told here, and
+            // neither counted on the rail nor in the headline)
+            PlanState::Pending(n) => Check::new(Level::Info, &trn("dash.pending", n, &[]), &trf("dash.pending_d", &[&name])).act(Act::Review),
             PlanState::Error(e) => Check::new(Level::Info, tr("dash.error"), &e).unsure(),
         };
         self.set("8-profile", Some(c));

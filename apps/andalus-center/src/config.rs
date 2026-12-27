@@ -22,6 +22,9 @@ pub struct Settings {
     /// the card for people from Windows on the home page was put away
     #[serde(default)]
     pub windows_hidden: bool,
+    /// the suggestions on the home page
+    #[serde(default)]
+    pub suggest: crate::suggest::Suggest,
 }
 
 pub fn dir() -> PathBuf {

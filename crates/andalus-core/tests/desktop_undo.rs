@@ -177,6 +177,22 @@ fn the_desktop_goes_back() {
     assert_eq!(text(".config/noctalia/config.toml"), ours);
     std::fs::remove_dir_all(at(".config/noctalia")).unwrap();
 
+    // … another interface font (Look > Fonts) is no difference, and stays when the rest is put right
+    let check = |t: &str| std::process::Command::new("bash").arg(data.join("tasks").join(t)).arg("--check").env("ANDALUS_DATA", &data).output().unwrap().status.code();
+    let fira = ours.replace("font_family = \"Inter\"", "font_family = \"Fira Sans\"");
+    assert_ne!(fira, ours);
+    run("r13", &["noctalia.sh"]);
+    put(&at(".config/noctalia/config.toml"), &fira);
+    assert_eq!(check("noctalia.sh"), Some(0), "the chosen font is not a missing setting");
+    put(&at(".config/noctalia/config.toml"), &fira.replace("[shell]\n", "[shell]\nlang = \"xx\"\n").replace("[theme]", "[theme_gone]"));
+    assert_eq!(check("noctalia.sh"), Some(1));
+    run("r14", &["noctalia.sh"]);
+    assert_eq!(text(".config/noctalia/config.toml"), fira);
+    undo("r14");
+    undo("r13");
+    // (there may be nothing left: it was all ours)
+    let _ = std::fs::remove_dir_all(at(".config/noctalia"));
+
     // … and Noctalia of one's own, without Andalus: a new desktop, and the own config comes back
     put(&at(".config/noctalia/config.toml"), "[bar]\norder = [\"mine\"]\n");
     run("r12", &["noctalia.sh"]);
@@ -192,4 +208,22 @@ fn the_desktop_goes_back() {
     let said = undo("r11").join("\n");
     assert!(text(&rc).contains("plugin=org.kde.plasma.kickoff"), "{}", text(&rc));
     assert!(said.contains("Backups"), "{said}");
+
+    // 9. the browser is open when the window buttons are applied: told once, not "missing" for ever
+    let pref = ".config/BraveSoftware/Brave-Browser/Default/Preferences";
+    put(&at(pref), "{}");
+    let open = |yes: bool| {
+        let p = bin.join("pgrep");
+        std::fs::write(&p, format!("#!/bin/sh\nexit {}\n", if yes { 0 } else { 1 })).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    open(true);
+    assert_eq!(check("window-buttons.sh"), Some(1));
+    run("r15", &["window-buttons.sh"]);
+    assert_eq!((check("window-buttons.sh"), text(pref).as_str()), (Some(0), "{}"));
+    open(false);
+    assert_eq!(check("window-buttons.sh"), Some(1), "closed: now it can be done");
+    run("r16", &["window-buttons.sh"]);
+    assert_eq!(check("window-buttons.sh"), Some(0));
+    assert!(text(pref).contains("\"custom_chrome_frame\":false"), "{}", text(pref));
 }

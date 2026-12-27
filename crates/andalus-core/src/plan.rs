@@ -639,6 +639,21 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                         }
                         continue;
                     }
+                    if let Action::RemoveOrphans = a {
+                        let said = crate::system::output("pacman", &["-Qdtq"], 15).unwrap_or_default();
+                        let before = plan.remove.len();
+                        for r in crate::tweaks::orphans(&said, crate::tweaks::named_packages()) {
+                            // never an "orphan" the profile itself wants
+                            if !(wanted.contains(r) || pacman.contains(r) || profile_wants.contains(r) || plan.remove.iter().any(|x| x.package == r)) {
+                                plan.remove.push(Removal { package: r.to_string(), reason: t!("orphan", "orphan (no longer needed)"), replaced_by: None });
+                            }
+                        }
+                        // (a step that would do nothing came back after every run)
+                        if plan.remove.len() > before {
+                            steps.push(d);
+                        }
+                        continue;
+                    }
                     steps.push(d);
                     if let Action::Drivers = a {
                         plan.drivers = true;
@@ -650,19 +665,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                             plan.warnings.push(t!("drivers_no_snapshot", "no system snapshots are set up here, so there is no easy way back if the new driver does not work"));
                         }
                     }
-                    if let Action::RemoveOrphans = a {
-                        for r in crate::system::output("pacman", &["-Qdtq"], 15).unwrap_or_default().split_whitespace() {
-                            // never an "orphan" the profile itself wants (a desktop font nothing depends on)
-                            if wanted.contains(r) || pacman.contains(r) || profile_wants.contains(r) {
-                                continue;
-                            }
-                            if !crate::job::protected(r) && !plan.remove.iter().any(|x| x.package == r) {
-                                plan.remove.push(Removal { package: r.to_string(), reason: t!("orphan", "orphan (no longer needed)"), replaced_by: None });
-                            }
-                        }
-                    } else {
-                        idx.push(i);
-                    }
+                    idx.push(i);
                 }
                 // the program the task sets up comes with this very run: it can only be looked at
                 // afterwards. Left out here, a new PC got the app without its settings.

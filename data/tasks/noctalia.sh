@@ -69,6 +69,8 @@ for t in (want, have):
         del t[k]
     t.get("wallpaper", {}).pop("default", None)
     t.get("theme", {}).pop("wallpaper_scheme", None)
+    # (Look > Fonts sets it: comparing it here put Inter back, and Look then the chosen font, for ever)
+    t.get("shell", {}).pop("font_family", None)
 # Noctalia's defaults written out in the Andalus config: a config without them means the same
 for key, default in (("telemetry_enabled", False),):
     if key not in have.get("shell", {}) and want.get("shell", {}).get(key) == default:
@@ -128,6 +130,12 @@ if not check:
 print(" ".join(todo))
 PY
 }
+# the interface font chosen in Look stays when the file is replaced
+font_line() { [ ! -f "$1" ] || sed -n '/^\[shell\]/,/^\[/{/^font_family *= *"[^"\\]*" *$/p}' "$1" | head -n1; }
+keep_font() {
+  FONT_LINE="$2" awk '/^\[/{s=($0=="[shell]")} s&&/^font_family *=/{print ENVIRON["FONT_LINE"];next} {print}' "$1" > "$1.andalus-new" \
+    && chmod --reference="$1" "$1.andalus-new" && mv -f "$1.andalus-new" "$1"
+}
 if ! conf_matches; then
   if [ "$CHECK" = 1 ]; then differ "~/.config/noctalia/config.toml (Andalus settings)"
   else
@@ -139,7 +147,11 @@ if ! conf_matches; then
       printf '{\n  "taskbar": {\n    "visibility": "always"\n  }\n}\n' > "$studio_set"
       mv -f "$conf.andalus-new" "$conf"; CHANGED=1
       echo "  ${conf/#$HOME/\~} (the taskbar is always there)"
-    else sync_file "$conf_src" "$conf" 644 render; fi
+    else
+      font="$(font_line "$conf")"
+      sync_file "$conf_src" "$conf" 644 render
+      [ "$DRY" = 1 ] || [ -z "$font" ] || keep_font "$conf" "$font"
+    fi
   fi
 elif added="$(add_in_place 1)" && [ -n "$added" ]; then
   if [ "$CHECK" = 1 ]; then differ "~/.config/noctalia/config.toml: add $added"

@@ -255,7 +255,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("dash.start_setup", "Start setup", "بدء الإعداد"),
     ("dash.match", "This PC matches your profile", "هذا الحاسوب مطابق لملفك الشخصي"),
     ("dash.match_d", "Nothing to change for “{}”.", "لا شيء يحتاج إلى تغيير في «{}»."),
-    ("dash.pending_d", "This PC has drifted from “{}”.", "ابتعد هذا الحاسوب عن «{}»."),
+    ("dash.pending_d", "This PC differs a little from “{}”. That is fine if you want it so.", "يختلف هذا الحاسوب قليلًا عن «{}»، ولا بأس بذلك إن كنت تريده هكذا."),
     ("dash.review", "Review", "مراجعة"),
     ("dash.error", "Could not compare", "تعذّرت المقارنة"),
     ("dash.system", "This PC", "هذا الحاسوب"),

@@ -127,6 +127,11 @@ basin {
 button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0 .9rem; font-weight: 400; }
 .rec glyph { color: #125763; margin: 0 .8rem 0 0; }
 .rec:dir(rtl) glyph { margin: 0 0 0 .8rem; }
+.rec-cell { margin: 0 .45rem .2rem .45rem; }
+.rec-cell button.ledge.rec { margin: 0; padding: 0 3rem 0 .9rem; }
+.rec-cell button.ledge.rec:dir(rtl) { padding: 0 .9rem 0 3rem; }
+.rec-cell button.put-away { min-width: 2.2rem; min-height: 2.2rem; padding: 0; margin: 0 .4rem; background: none; box-shadow: none; color: var(--ledge-ink2); }
+.rec-cell button.put-away:hover { background: var(--subtle); color: var(--ledge-ink); }
 .rec-name { font-size: .94rem; font-weight: 600; }
 .rec-what { font-size: .82rem; color: var(--ledge-ink2); }
 

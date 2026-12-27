@@ -91,6 +91,7 @@ mod strings;
 mod strings_more;
 mod studio;
 mod swell;
+mod suggest;
 mod suncheck;
 mod sunset;
 mod theme;

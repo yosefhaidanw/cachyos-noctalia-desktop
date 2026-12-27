@@ -197,7 +197,7 @@ proc_of() {  # the process name of the browser a Preferences file belongs to
 #   line <path> <created 1|0>          the marked user.js line we added
 if [ "$UNDO" = 1 ]; then
   echo "Unified window buttons: undo"
-  [ -f "$MANIFEST" ] || { echo "  nothing to undo"; exit 0; }
+  [ -f "$MANIFEST" ] || { rm -f "$STATE/waiting"; echo "  nothing to undo"; exit 0; }
   have python3 || { echo "python3 is missing" >&2; exit 1; }
   keep=()
   mapfile -t lines < <(tac "$MANIFEST")
@@ -223,6 +223,7 @@ if [ "$UNDO" = 1 ]; then
     esac
   done
   if [ ${#keep[@]} -gt 0 ]; then printf '%s\n' "${keep[@]}" | tac > "$MANIFEST"; else rm -f "$MANIFEST"; fi
+  rm -f "$STATE/waiting"
   if have qdbus6; then qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true; fi
   exit 0
 fi
@@ -260,11 +261,17 @@ while IFS='|' read -r pref proc name; do
   [ "$cur" = false ] && continue
   [ "$cur" = ERROR ] && { [ "$CHECK" = 1 ] && cannot "$name: cannot read ${pref/#$HOME/\~}"; echo "  $name: cannot read ${pref/#$HOME/\~}" >&2; continue; }
   if [ "$CHECK" = 1 ]; then
+    # (applied while it was open: the user was told to close it. It is open most of the day, and a
+    # setting that says "not applied" whatever one does is no use; it counts again once it is closed)
+    if running "$proc" && grep -qsxF "$pref" "$STATE/waiting"; then continue; fi
     if running "$proc"; then differ "$name: system title bar, $(basename "$(dirname "$pref")") (waiting: close $name, then apply again)"
     else differ "$name: system title bar (${pref/#$HOME/\~})"; fi
     continue
   fi
-  if running "$proc"; then w="|$(IFS="|"; echo "${WAITING[*]}")|"; [[ "$w" == *"|$name|"* ]] || WAITING+=("$name"); continue; fi
+  if running "$proc"; then
+    mkdir -p "$STATE"; grep -qsxF "$pref" "$STATE/waiting" || printf '%s\n' "$pref" >> "$STATE/waiting"
+    w="|$(IFS="|"; echo "${WAITING[*]}")|"; [[ "$w" == *"|$name|"* ]] || WAITING+=("$name"); continue
+  fi
   backup "$pref"
   record "json	$pref	chromium	$cur"
   json_tool set chromium "$pref" false

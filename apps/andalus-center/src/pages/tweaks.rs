@@ -72,16 +72,37 @@ pub(crate) async fn recommended_left(ctx: &Rc<Ctx>) -> Vec<String> {
     if c.is_empty() {
         return c;
     }
-    let p = Profile { name: "Tweaks".into(), tweaks: c.clone(), ..Default::default() };
+    let p = Profile { name: "Tweaks".into(), tweaks: with_looks(ctx, c.clone()), ..Default::default() };
     match crate::engine::plan(ctx, p).await {
         Ok(plan) => left_of(&plan, &c),
         Err(_) => vec![],
     }
 }
 
+/// These settings, and where one of them brings a whole look along (the Andalus desktop), the
+/// parts of the look the person chose since: applying it again must not put another font back.
+fn with_looks(ctx: &Ctx, ids: Vec<String>) -> Vec<String> {
+    let had = crate::config::last_profile().map(|p| p.tweaks).unwrap_or_default();
+    keep_looks(&ctx.tweaks, ids, &had)
+}
+
+fn keep_looks(all: &[Tweak], mut ids: Vec<String>, had: &[String]) -> Vec<String> {
+    let find = |id: &String| all.iter().find(|t| &t.id == id);
+    let group = |id: &String| find(id).and_then(|t| t.choice.clone());
+    let brought: Vec<String> = ids.iter().filter_map(find).flat_map(|t| t.included.iter().filter_map(group)).collect();
+    let named: Vec<String> = ids.iter().filter_map(group).collect();
+    let keep: Vec<String> = had.iter().filter(|id| group(id).is_some_and(|g| brought.contains(&g) && !named.contains(&g))).cloned().collect();
+    ids.extend(keep);
+    ids
+}
+
 /// Settings that are done once and then are not "running".
 fn once(t: &Tweak) -> bool {
-    matches!(t.id.as_str(), "remove-orphans" | "launcher-cleanup" | "default-apps" | "drivers" | "hello-autostart-off")
+    is_once(&t.id)
+}
+
+pub(super) fn is_once(id: &str) -> bool {
+    matches!(id, "remove-orphans" | "launcher-cleanup" | "default-apps" | "drivers" | "hello-autostart-off")
 }
 
 /// How a setting stands here.
@@ -628,6 +649,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 
 /// The Review page for these tweaks (the profile keeps the English name: it names the snapshot).
 pub(crate) fn review(st: &Rc<Studio>, ids: Vec<String>, title: &str) {
+    let ctx = st.ctx.borrow().clone();
+    let ids = match ctx {
+        Some(ctx) => with_looks(&ctx, ids),
+        None => ids,
+    };
     let p = Profile { name: "Tweaks".into(), tweaks: ids, ..Default::default() };
     st.review(p, title.to_string());
 }
@@ -649,6 +675,17 @@ mod tests {
     fn every_group_has_a_tab() {
         let sort = |l: [&'static str; 9]| std::collections::BTreeSet::from(l);
         assert_eq!(sort(TABS), sort(GROUPS));
+    }
+
+    /// The owner chose Fira Sans; "Andalus desktop" put Inter back, the saved setup Fira, for ever.
+    #[test]
+    fn a_bundle_keeps_the_look_that_was_chosen() {
+        let t = |id: &str, choice: Option<&str>, included: &[&str]| Tweak { id: id.into(), choice: choice.map(Into::into), included: included.iter().map(|s| s.to_string()).collect(), ..Default::default() };
+        let all = [t("inter", Some("font"), &[]), t("fira", Some("font"), &[]), t("grid", Some("switcher"), &[]), t("desk", None, &["inter"]), t("numlock", None, &[])];
+        let v = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        assert_eq!(keep_looks(&all, v("desk"), &v("desk fira grid")), v("desk fira"));
+        assert_eq!(keep_looks(&all, v("numlock"), &v("fira")), v("numlock"), "nothing brings a look");
+        assert_eq!(keep_looks(&all, v("desk inter"), &v("fira")), v("desk inter"), "chosen just now");
     }
 
     fn change(id: &str) -> TweakChange {
