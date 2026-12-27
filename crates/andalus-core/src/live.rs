@@ -198,7 +198,7 @@ impl Space {
     /// How full it is, as `df` counts: of what can be used.
     pub fn percent(&self) -> Option<f64> {
         let all = self.used + self.available;
-        (all > 0).then(|| self.used as f64 * 100.0 / all as f64)
+        (all > 0).then_some(self.used as f64 * 100.0 / all as f64)
     }
 }
 

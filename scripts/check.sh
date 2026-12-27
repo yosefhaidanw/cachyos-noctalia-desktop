@@ -3,7 +3,7 @@
 # nothing and changes nothing outside cargo's target folder.
 #   scripts/check.sh            all of them
 #   scripts/check.sh files      scripts, language of the terminal, package description, data
-#   scripts/check.sh lint       clippy, where a warning is an error
+#   scripts/check.sh lint       clippy: a likely mistake is an error, style is only shown
 #   scripts/check.sh tests      the tests
 # ANDALUS_CARGO="--offline -j6": more words for cargo.
 set -euo pipefail
@@ -33,7 +33,9 @@ files() {
   [ "$bad" = 0 ]
   cargo run --locked "${more[@]}" -q -p andalus -- data check
 }
-lint() { cargo clippy --locked "${more[@]}" --workspace --all-targets -- -D warnings; }
+# Arch always has the newest Rust, and each one brings new remarks on style: those are shown, and
+# only what is likely a mistake stops the check.
+lint() { cargo clippy --locked "${more[@]}" --workspace --all-targets -- -D clippy::correctness -D clippy::suspicious -D unused; }
 tests() { cargo test --locked "${more[@]}" --workspace --no-fail-fast; }
 
 case ${1:-all} in
