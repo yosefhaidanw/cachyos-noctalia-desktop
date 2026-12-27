@@ -690,6 +690,18 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 u.stir();
             }
         })));
+        // (pictures and tests: as if the button of that line was pressed)
+        if let Some(n) = std::env::var("ANDALUS_CENTER_PHONE_PRESS").ok().and_then(|v| v.parse::<usize>().ok()) {
+            let w = Rc::downgrade(&ui);
+            glib::timeout_add_local_once(Duration::from_millis(900), move || {
+                if let Some(u) = w.upgrade() {
+                    let a = u.shown.borrow().get(n).and_then(|s| s.act.as_ref()).map(|a| a.1);
+                    if let Some(a) = a {
+                        u.follow(a);
+                    }
+                }
+            });
+        }
         let w = Rc::downgrade(&ui);
         st.spawn(async move {
             let w2 = w.clone();

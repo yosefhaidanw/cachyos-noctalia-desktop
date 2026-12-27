@@ -412,7 +412,7 @@ mod tests {
         assert_eq!(clean_name("هاتف سارة"), "هاتف سارة");
         assert_eq!(clean_name("a\u{202E}gpj.exe\u{2066}\u{200B}\u{1b}[31m"), "agpj.exe[31m");
         assert_eq!(clean_name("\u{200B}\u{3164} \u{FEFF}"), "");
-        assert_eq!(clean_name(&format!("Z{}!", "\u{0301}".repeat(50))), "Z\u{0301}\u{0301}!");
+        assert_eq!(clean_name(&["Z", &"\u{0301}".repeat(50), "!"].concat()), "Z\u{0301}\u{0301}!");
         let long = clean_name(&"x".repeat(5000));
         assert!(long.chars().count() == NAME && long.ends_with('…'));
     }
