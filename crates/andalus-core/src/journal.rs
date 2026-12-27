@@ -258,6 +258,22 @@ fn file_hash(p: &Path) -> Option<Option<String>> {
     }
 }
 
+/// The groups of a KDE key as the journal writes them: parted by `/`. A name may have one itself
+/// ("SynPS/2 Synaptics TouchPad"), so that and the signs that part a key are written as `%2F`.
+pub fn group_text(groups: &[String]) -> String {
+    groups.iter().map(|g| g.replace('%', "%25").replace('/', "%2F").replace('|', "%7C")).collect::<Vec<_>>().join("/")
+}
+
+/// [`group_text`], read again.
+pub fn groups_of(text: &str) -> Vec<String> {
+    text.split('/').map(|g| g.replace("%2F", "/").replace("%7C", "|").replace("%25", "%")).collect()
+}
+
+/// `file|group/group|key`, as the journal names a KDE key.
+pub fn kconfig_key(file: &str, groups: &[String], key: &str) -> String {
+    format!("{file}|{}|{key}", group_text(groups))
+}
+
 /// How a changed thing is now. None: this cannot be told (a task, a file only root may read).
 pub fn live(kind: &str, key: &str) -> Option<Option<String>> {
     live_with(kind, key, &|p, a| crate::system::output_c(p, a, 5))
@@ -270,7 +286,7 @@ pub fn live_with(kind: &str, key: &str, run: &dyn Fn(&str, &[&str]) -> Option<St
         "kconfig" => {
             let f: Vec<&str> = key.splitn(3, '|').collect();
             let [file, groups, k] = f[..] else { return None };
-            let groups: Vec<String> = groups.split('/').map(str::to_string).collect();
+            let groups = groups_of(groups);
             crate::system::have("kreadconfig6").then(|| settings::kread_groups(file, &groups, k))
         }
         "gsettings" => {
@@ -464,6 +480,15 @@ mod tests {
     }
     fn s(v: &str) -> Option<String> {
         Some(v.into())
+    }
+
+    #[test]
+    fn a_group_with_a_slash_in_its_name() {
+        let g = ["Libinput".to_string(), "2".into(), "SynPS/2 100% a|b".into()];
+        let k = kconfig_key("kcminputrc", &g, "TapToClick");
+        assert_eq!(k.split('|').count(), 3, "{k}");
+        assert_eq!(groups_of(k.split('|').nth(1).unwrap()), g);
+        assert_eq!(group_text(&["Containments".into(), "2".into()]), "Containments/2", "as it always was");
     }
 
     #[test]

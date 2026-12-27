@@ -1,0 +1,21 @@
+{
+  "input": {
+    "event4": {
+      "name": "SynPS/2 Example TouchPad", "vendor": 2, "product": 7, "pointer": true, "touchpad": true, "isVirtual": false, "supportedButtons": 7,
+      "supportsPointerAcceleration": true, "pointerAcceleration": 0.0, "scrollFactor": 1.0,
+      "supportsPointerAccelerationProfileFlat": true, "supportsPointerAccelerationProfileAdaptive": true, "pointerAccelerationProfileFlat": false, "pointerAccelerationProfileAdaptive": true,
+      "supportsNaturalScroll": true, "naturalScroll": false, "supportsLeftHanded": true, "leftHanded": false,
+      "tapFingerCount": 3, "tapToClick": true, "supportsLmrTapButtonMap": true, "lmrTapButtonMap": false,
+      "supportsClickMethodAreas": true, "supportsClickMethodClickfinger": true, "clickMethodAreas": true, "clickMethodClickfinger": false,
+      "supportsDisableWhileTyping": true, "disableWhileTyping": true, "supportsDisableEventsOnExternalMouse": true, "disableEventsOnExternalMouse": false
+    },
+    "event7": {
+      "name": "Example Wireless Mouse", "vendor": 4660, "product": 22136, "pointer": true, "touchpad": false, "isVirtual": false, "supportedButtons": 31,
+      "supportsPointerAcceleration": true, "pointerAcceleration": 0.0, "scrollFactor": 1.0,
+      "supportsPointerAccelerationProfileFlat": true, "supportsPointerAccelerationProfileAdaptive": true, "pointerAccelerationProfileFlat": false, "pointerAccelerationProfileAdaptive": true,
+      "supportsNaturalScroll": true, "naturalScroll": false, "supportsLeftHanded": true, "leftHanded": false, "tapFingerCount": 0
+    }
+  },
+  "night": { "available": true, "enabled": false, "inhibited": false, "currentTemperature": 6500, "daylight": true, "scheduledTransitionDateTime": 1798131600 },
+  "power": { "dim": true, "sleep": true, "hibernate": false, "lid": true, "battery": true }
+}

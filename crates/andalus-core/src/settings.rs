@@ -413,10 +413,31 @@ pub fn kforget(file: &str, groups: &[String], key: &str) -> Result<()> {
     }
 }
 
+/// A group's name as KConfig writes it (KConfigIniBackend::stringToPrintable, GroupString).
+fn group_printed(g: &str) -> String {
+    let mut s = String::new();
+    for c in g.chars() {
+        match c {
+            '\\' => s.push_str("\\\\"),
+            '\n' => s.push_str("\\n"),
+            '\t' => s.push_str("\\t"),
+            '\r' => s.push_str("\\r"),
+            c if c == '[' || c == ']' || (c as u32) < 32 => s.push_str(&format!("\\x{:02x}", c as u32)),
+            c => s.push(c),
+        }
+    }
+    s
+}
+
+/// A value for the end of kwriteconfig6's line: one that begins with `-` ("-0.4") is no option.
+pub(crate) fn kvalue(v: &str) -> Vec<String> {
+    if v.starts_with('-') { vec!["--".into(), v.into()] } else { vec![v.into()] }
+}
+
 /// `text` without the lines of this key (`key=`, `key[$e]=`, `key[$d]`), and without its group when
 /// nothing else was in it.
 fn without_key(text: &str, groups: &[String], key: &str) -> String {
-    let head: String = groups.iter().map(|g| format!("[{g}]")).collect();
+    let head: String = groups.iter().map(|g| format!("[{}]", group_printed(g))).collect();
     let is_key = |l: &str| l.trim().strip_prefix(key).is_some_and(|r| r.trim_start().starts_with('=') || r.starts_with("[$"));
     // the file in blocks, each from its header on
     let mut blocks: Vec<Vec<&str>> = vec![vec![]];
@@ -507,7 +528,7 @@ pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<
 
 /// Notifications a change can ask for, run once each after all the user steps of a run (and of
 /// an undo), in this order.
-pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "keyboard", "keylight", "sticky-keys", "motion", "double-click"];
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "keyboard", "keylight", "sticky-keys", "motion", "double-click", "pointer", "night-times", "night-light", "power"];
 
 /// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
 /// icon themes for [SystemIconGeneration]. None for the widget style: KDE's "style changed" signal
@@ -518,6 +539,8 @@ pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<String> {
     let mut v: Vec<String> = vec![];
     let mut push = |k: &str| v.push(k.to_string());
     match file {
+        // (KWin's night light watches the file itself; "reconfigure" does not reach it)
+        "kwinrc" if group == crate::nightlight::GROUP => push("night-light"),
         "kwinrc" => {
             push("kwin");
             if let Some(e) = effect_of(group, key) {
@@ -535,6 +558,9 @@ pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<String> {
         }
         "kxkbrc" if group == "Layout" => push("keyboard"),
         "kcminputrc" if group == "Keyboard" => push("keyboard"),
+        crate::pointer::FILE if group.starts_with("Libinput/") => push("pointer"),
+        crate::nightlight::TIMES => push("night-times"),
+        crate::idle::FILE => push("power"),
         "kaccessrc" if group == "Keyboard" => push("sticky-keys"),
         "kdeglobals" if group == "KDE" && key == "AnimationDurationFactor" => push("motion"),
         "kdeglobals" if group == "KDE" && key == "DoubleClickInterval" => push("double-click"),
@@ -674,6 +700,18 @@ pub fn notify(kind: &str) -> Result<()> {
             changed("/kdeglobals", "KDE", &["DoubleClickInterval"])?;
             signal("3")
         }
+        "pointer" => signal("3"),
+        // KWin's night light and the service that knows the times watch their files (KConfigWatcher)
+        "night-light" => changed("/kwinrc", crate::nightlight::GROUP, &["Active", "Mode", "DayTemperature", "NightTemperature"]),
+        "night-times" => {
+            changed("/knighttimerc", "Location", &["Automatic", "Latitude", "Longitude"])?;
+            changed("/knighttimerc", "Times", &["SunsetStart", "SunriseStart", "TransitionDuration"])?;
+            changed("/knighttimerc", "General", &["Source"])
+        }
+        "power" => {
+            crate::idle::read_again();
+            Ok(())
+        }
         other => Err(format!("unknown notification {other:?}")),
     }
 }
@@ -704,6 +742,7 @@ mod tests {
         assert_eq!(without_key(t, &g("C"), "y"), "[A]\nx=1\nxy=2\n\n[A][B]\nx=3\n");
         assert_eq!(without_key("[A]\nx[$e]=$HOME\nz[$d]\n", &g("A"), "x"), "[A]\nz[$d]\n");
         assert_eq!(without_key(t, &g("D"), "x"), t);
+        assert_eq!(without_key("[L][a\\x5bb\\x5d]\nx=1\ny=2\n", &["L".into(), "a[b]".into()], "x"), "[L][a\\x5bb\\x5d]\ny=2\n");
     }
 
     #[test]
@@ -807,6 +846,10 @@ mod tests {
         assert_eq!(notify_for_kconfig("klassy/klassyrc", "SystemIconGeneration", "KlassyDarkIconThemeInherits"), ["klassy", "klassy-colors", "kwin"]);
         assert_eq!(notify_for_kconfig("klassy/klassyrc", "ButtonColors", "ButtonBackgroundColorsActive"), ["klassy-colors", "kwin"]);
         assert_eq!(notify_for_kconfig("kaccessrc", "Keyboard", "StickyKeys"), ["sticky-keys"]);
+        assert_eq!(notify_for_kconfig("kwinrc", "NightColor", "Active"), ["night-light"]);
+        assert_eq!(notify_for_kconfig("knighttimerc", "Times", "SunsetStart"), ["night-times"]);
+        assert_eq!(notify_for_kconfig("kcminputrc", "Libinput/1/2/A", "NaturalScroll"), ["pointer"]);
+        assert_eq!(notify_for_kconfig("powerdevilrc", "AC/Display", "DimDisplayWhenIdle"), ["power"]);
         assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "AnimationDurationFactor"), ["motion"]);
         assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "DoubleClickInterval"), ["double-click"]);
         assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "trackmouseEnabled"), ["kwin", "effect:trackmouse"]);
