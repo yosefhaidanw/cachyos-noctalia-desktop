@@ -458,8 +458,8 @@ description = "شغّل تطبيقات Android في حاوية مندمجة مع
 notes = "linux-cachyos يتضمن binder؛ وأول تهيئة تنزّل صورة LineageOS. بعد التثبيت شغّل بصلاحيات الجذر: waydroid init."
 
 [app.rustdesk]
-description = "بديل مفتوح المصدر لـ TeamViewer وAnyDesk للدعم عن بُعد."
-notes = "التحكم الوارد على Wayland يمر عبر البوابة (طلب إذن في كل جلسة)."
+description = "شاهد جهازًا آخر أو هاتفًا وتحكم به من هنا، أو دع غيرك يساعدك: Windows وmacOS وLinux وAndroid. مجاني، مثل TeamViewer."
+notes = "يلزم RustDesk في الطرف الآخر أيضًا. ليتحكم غيرك بهذا الجهاز على Wayland، يوافق شخص هنا ويختار الشاشة أول مرة. ومن دون أحد هنا: خدمة RustDesk نفسه وإعداده «Use DRM screen capture»، ومع حزمة المستودعات فقط لا Flatpak. لا تسمح أبدًا بالاتصال لغريب يتصل بك."
 
 [app.moonlight]
 description = "بث الألعاب من مضيف Sunshine أو GeForce بتأخير منخفض."

@@ -2,6 +2,12 @@
 
 schema = 1
 
+[part.vm-remote]
+name = "جهاز آخر أو هاتف، من هنا"
+
+[part.vm-systems]
+name = "نظام آخر داخل نظامك"
+
 [part.ai-chat]
 name = "مساعدون للمحادثة"
 

@@ -69,7 +69,7 @@ name = "الخطوط"
 name = "السمات"
 
 [category.virtualization]
-name = "الأجهزة الافتراضية"
+name = "الأجهزة الافتراضية والتحكم عن بُعد"
 
 [category.education]
 name = "التعليم والعلوم"

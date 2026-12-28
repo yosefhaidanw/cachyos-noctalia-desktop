@@ -173,7 +173,7 @@ order = 125
 
 [[category]]
 id = "virtualization"
-name = "Virtual Machines"
+name = "Virtual Machines and Remote Control"
 icon = "computer"
 order = 130
 
@@ -2091,6 +2091,7 @@ id = "virt-manager"
 name = "Virt-Manager (QEMU/KVM)"
 description = "Full KVM virtualization with GPU-accelerated virtio, UEFI and TPM for Windows 11."
 category = "virtualization"
+part = "vm-systems"
 icon = "virt-manager"
 source = "repo"
 packages.pacman = ["virt-manager", "qemu-desktop", "libvirt", "dnsmasq", "edk2-ovmf", "swtpm"]
@@ -2106,6 +2107,7 @@ id = "gnome-boxes"
 name = "GNOME Boxes"
 description = "Simplest way to try other distros in a VM (downloads ISOs for you)."
 category = "virtualization"
+part = "vm-systems"
 icon = "org.gnome.Boxes"
 source = "repo"
 packages.pacman = ["gnome-boxes"]
@@ -2120,6 +2122,7 @@ id = "virtualbox"
 name = "VirtualBox"
 description = "Oracle's cross-platform hypervisor."
 category = "virtualization"
+part = "vm-systems"
 icon = "virtualbox"
 source = "repo"
 packages.pacman = ["virtualbox", "virtualbox-host-dkms"]
@@ -2136,6 +2139,7 @@ id = "waydroid"
 name = "Waydroid"
 description = "Run Android apps in a container, integrated into the Wayland desktop."
 category = "virtualization"
+part = "vm-systems"
 icon = "waydroid"
 source = "repo"
 packages.pacman = ["waydroid"]
@@ -2149,8 +2153,9 @@ setup = [{ type = "service", unit = "waydroid-container.service", state = "enabl
 [[app]]
 id = "rustdesk"
 name = "RustDesk"
-description = "Open-source TeamViewer/AnyDesk alternative for remote support."
+description = "See and control another PC or phone from here, or be helped: Windows, macOS, Linux, Android. Free, like TeamViewer."
 category = "virtualization"
+part = "vm-remote"
 icon = "rustdesk"
 source = "repo"
 packages.pacman = ["rustdesk"]
@@ -2160,13 +2165,15 @@ packages.flatpak = "com.rustdesk.RustDesk"
 recommended = true
 installed_on_reference = false
 license = "AGPL-3.0"
-notes = "Incoming control on Wayland uses the portal (prompt per session)."
+tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "support", "روست ديسك", "راست ديسك", "دعم عن بعد"]
+notes = "The other side needs RustDesk too. To let others control this PC on Wayland, somebody here says yes and picks the screen the first time. Without anybody here: RustDesk's own service and its setting 'Use DRM screen capture', only with the package from the repositories, not with Flatpak. Never let a stranger who calls you connect."
 
 [[app]]
 id = "moonlight"
 name = "Moonlight"
 description = "Stream games from a Sunshine/GeForce host with low latency."
 category = "virtualization"
+part = "vm-remote"
 icon = "com.moonlight_stream.Moonlight"
 source = "repo"
 packages.pacman = ["moonlight-qt"]
@@ -2181,6 +2188,7 @@ id = "sunshine"
 name = "Sunshine"
 description = "Self-hosted game-stream host - play your PC games on TV/phone via Moonlight."
 category = "virtualization"
+part = "vm-remote"
 icon = "sunshine"
 source = "repo"
 packages.pacman = ["sunshine"]
@@ -2470,6 +2478,7 @@ id = "remmina"
 name = "Remmina"
 description = "Remote desktop client for RDP, VNC, SSH and SPICE."
 category = "virtualization"
+part = "vm-remote"
 icon = "org.remmina.Remmina"
 source = "repo"
 packages.pacman = ["remmina", "freerdp"]
@@ -2478,6 +2487,7 @@ packages.flatpak = "org.remmina.Remmina"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
+tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "rdp", "vnc", "ريمينا"]
 
 # ---------------------------------------------------------------------------
 # Education & Science (added 2026-12-21: community-popular apps)
@@ -2724,6 +2734,7 @@ id = "teamviewer"
 name = "TeamViewer"
 description = "Help others from afar, or be helped."
 category = "virtualization"
+part = "vm-remote"
 icon = "TeamViewer"
 source = "aur"
 packages.aur = ["teamviewer"]
@@ -2732,7 +2743,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["remote", "support", "تيم فيور", "دعم عن بعد"]
+tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "support", "تيم فيور", "دعم عن بعد"]
 notes = "Free for private use. Its service runs in the background. Never let a stranger who calls you connect."
 setup = [{ type = "service", unit = "teamviewerd.service", state = "enabled" }]
 

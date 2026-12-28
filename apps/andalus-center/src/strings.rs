@@ -319,7 +319,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("cat.sync", "Downloads & Sync", "التنزيل والمزامنة"),
     ("cat.fonts", "Fonts", "الخطوط"),
     ("cat.theming", "Theming", "السمات"),
-    ("cat.virtualization", "Virtual Machines", "الأجهزة الافتراضية"),
+    ("cat.virtualization", "Virtual Machines and Remote Control", "الأجهزة الافتراضية والتحكم عن بُعد"),
     ("cat.education", "Education", "التعليم والعلوم"),
     ("cat.ai", "AI Tools", "الذكاء الاصطناعي"),
 ];

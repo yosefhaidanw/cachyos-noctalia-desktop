@@ -60,6 +60,16 @@ id = "game-library"
 category = "gaming"
 name = "Your library, saves and mods"
 
+[[part]]
+id = "vm-remote"
+category = "virtualization"
+name = "Another PC or phone, from here"
+
+[[part]]
+id = "vm-systems"
+category = "virtualization"
+name = "Another system inside this one"
+
 [[launcher]]
 id = "gog-galaxy"
 name = "GOG Galaxy"

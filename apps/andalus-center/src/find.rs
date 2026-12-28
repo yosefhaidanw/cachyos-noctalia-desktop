@@ -47,6 +47,8 @@ const SAME: &[&str] = &[
     "button buttons زر أزرار",
     "taskbar panel dock شريط لوحة",
     "terminal console shell طرفية",
+    "remote ريموت بعيد",
+    "desktop ديسكتوب",
     "login lock password signin دخول قفل كلمة",
     "boot startup start grub إقلاع بدء تشغيل بوت",
     "sleep suspend wake hibernate سكون نوم استيقاظ إسبات",
@@ -666,6 +668,19 @@ mod tests {
 
     fn hit(t: &str, w: &str, page: &str) -> Hit {
         Hit { title: t.into(), names: t.into(), kind: String::new(), words: w.into(), page: page.into(), at: Some(String::new()), sign: Sign::Place }
+    }
+
+    #[test]
+    fn remote_control_is_found_by_the_words_people_use() {
+        let cat = andalus_core::catalog::Catalog::load().unwrap();
+        let all: Vec<Hit> = cat
+            .apps
+            .iter()
+            .map(|a| Hit { at: Some(a.name.clone()), ..hit(&a.name, &format!("{} {}", both(|l| a.description_in(l).into()), a.tags.join(" ")), "center-apps") })
+            .collect();
+        for q in ["rustdesk", "روست ديسك", "روست", "remote desktop", "ريموت ديسكتوب", "ريموت", "تحكم عن بعد"] {
+            assert!(best(q, &all).iter().any(|h| h.title == "RustDesk"), "{q}: {:?}", best(q, &all).iter().map(|h| &h.title).collect::<Vec<_>>());
+        }
     }
 
     #[test]
