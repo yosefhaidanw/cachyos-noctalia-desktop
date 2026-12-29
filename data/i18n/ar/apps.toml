@@ -163,80 +163,80 @@ notes = "التصيير ببطاقة AMD في Cycles يستخدم HIP (يحتا�
 description = "يكبّر الصور الصغيرة وتبقى واضحة، على جهازك."
 
 [app.cachyos-gaming]
-description = "ما تحتاجه ألعاب Windows لتعمل: Proton وWine من CachyOS وما يساعدهما."
+description = "ما تحتاجه ألعاب ويندوز لتعمل، دفعة واحدة."
 notes = "يجلب proton-cachyos-slr وwine-cachyos-opt وumu-launcher وprotontricks وwinetricks وvulkan-tools ومكتبات 32 بت."
 
 [app.steam]
-description = "متجر Valve ومشغّل ألعابها، مع Proton لألعاب Windows."
+description = "يشتري الألعاب ويشغّلها، وتعمل فيه ألعاب ويندوز كثيرة."
 notes = "يتطلب مستودع [multilib] (مفعّل افتراضيًا في CachyOS). اختر proton-cachyos من Steam > Compatibility."
 
 [app.heroic]
-description = "مشغّل ألعاب Epic Games وGOG وAmazon Prime Gaming."
+description = "يفتح ألعابك من Epic وGOG وAmazon في مكتبة واحدة."
 notes = "في cachyos أيضًا heroic-games-launcher-bin (النسخة الثنائية الأصلية)؛ اختر واحدة."
 
 [app.lutris]
-description = "مدير ألعاب شامل: سكربتات تثبيت لـ Battle.net وEA وUbisoft والمحاكيات."
+description = "يثبّت ألعاب Battle.net وEA وUbisoft والأجهزة القديمة."
 
 [app.faugus]
-description = "مشغّل بسيط بـ UMU وProton لأي لعبة أو تطبيق ‎.exe من Windows."
+description = "يشغّل أي لعبة أو برنامج ويندوز من ملف ‎.exe‎."
 
 [app.bottles]
-description = "تشغيل برامج Windows في بيئات Wine مُدارة مع مثبّت للاعتماديات."
+description = "يشغّل برامج ويندوز، كلًّا في مساحته الخاصة."
 notes = "لا يدعم صانعوه إلا نسخة Flatpak هذه."
 
 [app.protonplus]
-description = "يثبّت ويحدّث نسخ Proton وWine التي تستعملها مشغّلات ألعابك."
+description = "يجلب نسخ Proton أخرى للعبة تحتاجها."
 notes = "يُفضَّل على ProtonUp-Qt (تكفي أداة واحدة)."
 
 [app.prismlauncher]
-description = "مشغّل Minecraft بنسخ متعددة وحزم تعديلات وتسجيل دخول Microsoft."
+description = "يشغّل Minecraft Java، وكل مجموعة تعديلات على حدة."
 
 [app.proton-cachyos]
-description = "نسخة Proton محسّنة من CachyOS لـ Steam (بناء SLR، الأكثر توافقًا)."
+description = "يشغّل ألعاب ويندوز في Steam، بضبط من CachyOS."
 notes = "تأتي ضمن cachyos-gaming-meta. وproton-cachyos-native هي البديل التجريبي المبني على مكتبات النظام."
 
 [app.gamemode]
-description = "GameMode من Feral: يرفع أولوية المعالج والإدخال/الإخراج أثناء اللعب."
+description = "يمنح اللعبة حصة أكبر من المعالج أثناء اللعب."
 notes = "في Steam‏: gamemoderun %command%. ومع تشغيل ananicy-cpp (الافتراضي في CachyOS) استخدم game-performance بدلًا منه."
 
 [app.mangohud]
-description = "طبقة داخل اللعبة لعرض الإطارات وأزمنتها وحرارة المعالج والبطاقة وحِملهما."
+description = "يعرض عدد الإطارات والحرارة فوق اللعبة."
 notes = "معرّف Flatpak هو امتداد التشغيل لنسختي Steam وHeroic من Flatpak."
 
 [app.goverlay]
-description = "واجهة لضبط MangoHud وvkBasalt وOptiScaler."
+description = "يضبط ما يعرضه MangoHud بالنقر."
 
 [app.gamescope]
-description = "مُركِّب Valve المصغّر: تكبير FSR وتحديد الإطارات وHDR وإصلاح ملء الشاشة."
+description = "يضع اللعبة في إطار خاص بها: الحجم والحد وHDR."
 
 [app.lsfg-vk]
-description = "توليد إطارات لأي لعبة Vulkan أو DXVK باستخدام مكتبة Lossless Scaling."
+description = "يضيف إطارات بين الإطارات فتبدو الألعاب أكثر سلاسة."
 notes = "يتطلب امتلاك Lossless Scaling على Steam (تطبيق Windows؛ تُقرأ المكتبة من مجلد تثبيته)."
 
 [app.wine-staging]
-description = "Wine على مستوى النظام لتشغيل ملفات ‎.exe مباشرة، وwinetricks لمكتبات التشغيل."
+description = "يفتح برامج ويندوز (‎.exe‎) بنقرة مزدوجة."
 notes = "wine-cachyos (من cachyos) يتعارض مع wine؛ أما wine-cachyos-opt (ضمن الحزمة الجامعة) فيُثبَّت في ‎/opt ويتعايش معه."
 
 [app.protontricks]
-description = "واجهة Winetricks لبيئات Proton في Steam (تثبيت vcrun وdotnet لكل لعبة)."
+description = "يضيف أجزاء ويندوز الناقصة إلى لعبة Steam واحدة."
 
 [app.retroarch]
-description = "واجهة شاملة لنوى libretro (أجهزة الألعاب القديمة)."
+description = "يشغّل ألعاب أجهزة قديمة كثيرة في تطبيق واحد."
 notes = "النوى تُثبَّت منفصلة (حزم libretro-*‎ أو من المحدّث داخل التطبيق)."
 
 [app.dolphin-emu]
-description = "محاكي GameCube وWii."
+description = "يشغّل ألعاب GameCube وWii."
 
 [app.pcsx2]
-description = "محاكي PlayStation 2."
+description = "يشغّل ألعاب PlayStation 2."
 notes = "يتطلب BIOS مستخرجًا من جهازك."
 
 [app.rpcs3]
-description = "محاكي PlayStation 3."
+description = "يشغّل ألعاب PlayStation 3. يحتاج إلى معالج سريع."
 notes = "rpcs3 ليس اسم حزمة؛ في AUR تجد rpcs3-bin وrpcs3-git (عبر paru -Ss)."
 
 [app.ryujinx]
-description = "محاكي Nintendo Switch (استمرار مجتمعي للمشروع)."
+description = "يشغّل ألعاب Nintendo Switch."
 notes = "يتطلب مفاتيحك وبرنامجك الثابت الخاصين."
 
 [app.lact]
@@ -512,7 +512,7 @@ description = "يجهّز المجسّمات لطابعات Bambu Lab ويتحك
 description = "يجهّز المجسّمات لطابعات Prusa وغيرها."
 
 [app.sober]
-description = "يشغّل نسخة Android من Roblox على Linux أصلًا."
+description = "يشغّل Roblox."
 notes = "مغلق المصدر؛ يوزّعه فريق Vinegar بصيغة Flatpak فقط."
 
 [app.ventoy]
@@ -546,7 +546,7 @@ description = "مساعد Google الذكي في نافذة مستقلة."
 notes = "لا يوجد تطبيق Gemini لنظام Linux، وهذا هو الموقع في نافذة مستقلة. يلزمه حساب Google."
 
 [app.epic-games]
-description = "مشغّل Epic نفسه لنظام Linux: المتجر والألعاب المجانية الأسبوعية ومكتبتك."
+description = "متجر Epic نفسه، وألعابه المجانية، ومكتبتك."
 notes = "ما زال نسخة أولية، ولا تدعم Epic رسميًا إلا Ubuntu وDebian وFedora. تعمل فيه ألعاب ويندوز عبر Proton، والألعاب الجماعية تتوقف على نظام مكافحة الغش فيها. وإن تعثّر فإن Heroic يفتح المكتبة نفسها."
 
 [app.opera]

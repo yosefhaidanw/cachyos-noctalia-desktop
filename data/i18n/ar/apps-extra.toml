@@ -75,26 +75,26 @@ description = "التقط صورة الشاشة وارسم عليها أسهمً
 notes = "على Plasma Wayland يستخدم بوابة لقطات الشاشة؛ وSpectacle (المثبّت) يكفي لأغلب الحاجات."
 
 [app.protonup-qt]
-description = "أداة Qt لإدارة إصدارات Proton-GE وLuxtorpeda وWine-GE."
+description = "يجلب نسخ Proton وWine أخرى لألعابك."
 
 [app.ludusavi]
-description = "ينسخ ملفات حفظ ألعابك احتياطيًا ويعيدها (Steam وHeroic وLutris وProton)."
+description = "ينسخ ملفات حفظ كل ألعابك ويعيدها عند الحاجة."
 
 [app.mangojuice]
-description = "أداة حديثة بواجهة GTK4 لضبط MangoHud مع معاينة حية."
+description = "يضبط ما يعرضه MangoHud، وترى النتيجة فورًا."
 
 [app.duckstation]
-description = "محاكي PlayStation 1 مع رفع الدقة وتعديلات الشاشة العريضة."
+description = "يشغّل ألعاب PlayStation 1 بصورة أوضح مما كانت."
 notes = "حزمة AUR قديمة؛ استخدم Flatpak."
 
 [app.ppsspp]
-description = "محاكي PlayStation Portable."
+description = "يشغّل ألعاب PSP كبيرة على هذه الشاشة."
 
 [app.cemu]
-description = "محاكي Wii U."
+description = "يشغّل ألعاب Wii U."
 
 [app.azahar]
-description = "محاكي Nintendo 3DS (خليفة Citra وLime3DS)."
+description = "يشغّل ألعاب Nintendo 3DS."
 
 [app.amdgpu-top]
 description = "استخدام بطاقة AMD بالتفصيل: ذاكرة الفيديو والطاقة وما تأخذه كل عملية."
@@ -446,77 +446,77 @@ description = "رسومات هندسية مسطّحة تُحفظ بصيغة DXF.
 description = "ارسم بيتك وضع فيه الأثاث وتجوّل داخله."
 
 [app.vinegar]
-description = "يشغّل Roblox Studio على Linux عبر Wine."
+description = "يشغّل Roblox Studio لصنع ألعاب Roblox."
 
 [app.minecraft-launcher]
-description = "المشغّل الرسمي لـ Minecraft: Java Edition."
+description = "مشغّل Mojang نفسه لنسخة Minecraft Java."
 notes = "يحتاج حساب Microsoft يملك Minecraft. وPrism Launcher هو البديل الشائع مفتوح المصدر."
 
 [app.modrinth]
-description = "مشغّل Minecraft ومدير التعديلات وحزمها من Modrinth."
+description = "يشغّل Minecraft مع تعديلات من Modrinth."
 
 [app.curseforge]
-description = "مدير تعديلات لـ Minecraft وWoW وألعاب أخرى."
+description = "يجلب التعديلات لألعاب Minecraft وWorld of Warcraft وغيرها."
 
 [app.itch]
-description = "عميل سطح المكتب لمتجر الألعاب المستقلة itch.io."
+description = "يجد ألعاب المطوّرين المستقلين من itch.io ويشغّلها."
 
 [app.minigalaxy]
-description = "عميل GOG بسيط لتنزيل ألعابك وتشغيلها."
+description = "ينزّل ألعابك من GOG ويشغّلها."
 
 [app.portproton]
-description = "مشغّل لألعاب Windows ومتاجرها (Epic وEA وBattle.net) عبر Proton."
+description = "يشغّل ألعاب ويندوز ومتاجر مثل Epic وEA وBattle.net."
 
 [app.chiaki-ng]
-description = "عميل اللعب عن بُعد لـ PlayStation 4 و5."
+description = "تلعب به على PlayStation 4 أو 5 من هذا الجهاز."
 
 [app.greenlight]
-description = "عميل Xbox Cloud Gaming واللعب عن بُعد على جهاز Xbox."
+description = "تلعب به على جهاز Xbox من هنا، أو من سحابة Microsoft."
 
 [app.vkbasalt]
-description = "طبقة معالجة لاحقة لـ Vulkan: زيادة الحدّة (CAS) وSMAA ومظلّلات ReShade."
+description = "يجعل صورة الألعاب أكثر حدّة."
 notes = "فعّله لكل لعبة بـ ENABLE_VKBASALT=1؛ ويمكن ضبطه من GOverlay."
 
 [app.melonds]
-description = "محاكي Nintendo DS مع اللعب اللاسلكي المحلي ودعم DSi."
+description = "يشغّل ألعاب Nintendo DS بشاشتيها."
 
 [app.xemu]
-description = "محاكي Xbox الأصلي."
+description = "يشغّل ألعاب جهاز Xbox الأول."
 
 [app.mgba]
-description = "محاكي Game Boy Advance، ويشغّل GB وGBC أيضًا."
+description = "يشغّل ألعاب Game Boy Advance وColor وGame Boy."
 
 [app.scummvm]
-description = "يشغّل ألعاب المغامرات الكلاسيكية (أشِر وانقر) من ملفات بياناتها الأصلية."
+description = "يشغّل ألعاب المغامرات القديمة مثل Monkey Island."
 
 [app.mame]
-description = "محاكي لأجهزة الأركيد والحواسيب القديمة المتعددة."
+description = "يشغّل ألعاب صالات الأركيد القديمة."
 
 [app.flycast]
-description = "محاكي Sega Dreamcast وNaomi وAtomiswave."
+description = "يشغّل ألعاب Sega Dreamcast."
 
 [app.shadps4]
-description = "محاكي PlayStation 4 في مرحلة مبكرة."
+description = "يشغّل بعض ألعاب PlayStation 4. ما زال في بدايته."
 notes = "تجريبي؛ وتوافق الألعاب محدود."
 
 [app.snes9x]
-description = "محاكي Super Nintendo دقيق وخفيف."
+description = "يشغّل ألعاب Super Nintendo، وعلى الأجهزة البطيئة أيضًا."
 notes = "مجاني للاستخدام غير التجاري فقط."
 
 [app.rmg]
-description = "واجهة لمحاكي Nintendo 64 مبنية على mupen64plus."
+description = "يشغّل ألعاب Nintendo 64."
 
 [app.dosbox-staging]
-description = "نسخة عصرية من DOSBox لتشغيل ألعاب DOS."
+description = "يشغّل ألعاب DOS القديمة."
 
 [app.es-de]
-description = "EmulationStation Desktop Edition: واجهة لمكتبة الألعاب تشبه أجهزة الألعاب."
+description = "يعرض ألعابك القديمة كقائمة جهاز ألعاب، وأنت على الأريكة."
 
 [app.steam-rom-manager]
-description = "يضيف الألعاب المُحاكاة إلى Steam مع صورها الفنية."
+description = "يضيف ألعاب الأجهزة القديمة إلى Steam مع أغلفتها."
 
 [app.retrodeck]
-description = "حزمة محاكاة متكاملة تضم ES-DE ومحاكيات كثيرة."
+description = "يجلب محاكيات لأجهزة كثيرة، مضبوطة وجاهزة."
 
 [app.headsetcontrol]
 description = "يعرض بطارية سماعة الألعاب، ويُسمعك صوتك فيها."
@@ -980,7 +980,7 @@ description = "اضغط زرًّا وتكلّم، فيُكتب النص حيث �
 notes = "يعمل دون إنترنت بعد تنزيل نموذج. وقد تلزم أداة أخرى على Plasma للكتابة داخل النوافذ الأخرى، ويمكن لصق النص دائمًا."
 
 [app.hytale]
-description = "مشغّل لعبة Hytale، وهي مصنوعة لنظام Linux أيضًا."
+description = "يشغّل لعبة Hytale ويحدّثها."
 notes = "يلزم أن تكون قد اشتريت اللعبة."
 
 [app.minecraft-bedrock]
@@ -999,7 +999,7 @@ notes = "هو الموقع في نافذة مستقلة. يلزمه اشتراك
 description = "العب هنا ما يعمل على جهاز آخر فيه Steam."
 
 [app.cartridges]
-description = "كل ألعابك على رفّ واحد: Steam وHeroic وLutris وBottles وitch."
+description = "كل ألعابك على رفّ واحد من أي متجر كانت."
 
 [app.r2modman]
 description = "يثبّت تعديلات الألعاب من Thunderstore ويحدّثها."
