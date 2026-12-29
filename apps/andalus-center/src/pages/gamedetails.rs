@@ -34,6 +34,7 @@ pub enum Do {
     GetGe,
     Copy,
     Guide,
+    App,
     Tried,
     Store,
 }
@@ -42,6 +43,7 @@ pub enum Do {
 fn offers(w: Word, mine: bool, ge: bool, option: bool) -> (Option<Do>, bool, bool) {
     match w {
         Word::Step(Way::Guide) => (Some(Do::Guide), true, false),
+        Word::Step(Way::App) => (Some(Do::App), true, false),
         _ if !mine => (Some(Do::Store), false, false),
         Word::Step(Way::Proton) if !ge => (Some(Do::GetGe), true, true),
         Word::Step(Way::Line) if option => (Some(Do::Copy), true, true),
@@ -150,12 +152,19 @@ pub fn open(st: &Rc<Studio>, know: &Rc<Know>, g: &Game, ge: Option<&str>) {
         Box::new(move |st: &Rc<Studio>| gameknow::play(st, &g))
     };
     let (what, filled, beside) = offers(w, g.mine, ge.is_some(), option.is_some());
+    // (its makers' own launcher, or the app that plays it: from our Apps page)
+    let app = anticheat::app_for(&g.name).filter(|_| !g.mine).map(|a| a.0);
+    let (what, filled) = if app.is_some() { (Some(Do::App), true) } else { (what, filled) };
     let made = |k: &'static str| if filled { main_button(tr(k)) } else { button(tr(k)) };
     let first = what.map(|x| match x {
         Do::Play => act(made("g7.play"), play()),
         Do::PlayAlone => act(made("g7.play_alone"), play()),
         Do::GetGe => act(made("g7.get_ge"), Box::new(|st| st.go_at("center-apps", Some("protonplus".into())))),
         Do::Guide => act(made("g7.guide"), Box::new(|st| st.go_at("eac", Some("guide".into())))),
+        Do::App => {
+            let id = app.or_else(|| anticheat::app_for(&g.name).map(|a| a.0)).unwrap_or("sober");
+            act(made("g7.see_app"), Box::new(move |st| st.go_at("center-apps", Some(id.into()))))
+        }
         Do::Tried => {
             let u = protondb(g.steam, &g.name);
             act(made("g7.tried"), Box::new(move |st| open_uri(st, &u)))
@@ -216,6 +225,8 @@ pub fn open(st: &Rc<Studio>, know: &Rc<Know>, g: &Game, ge: Option<&str>) {
         f.add(&fact_row(tr("g7.alone"), &alone(know.rating(g).as_ref(), g.linux)).row);
     }
     let online = match (&g.entry, g.verdict) {
+        (_, Verdict::Setting(Way::App)) => tr("g7.o_app").to_string(),
+        (None, Verdict::Works) => tr("g7.o_works").to_string(),
         (_, Verdict::Setting(Way::Guide)) => tr("g7.v_step").to_string(),
         (Some(e), v) => {
             let word = match (e.status, v) {
