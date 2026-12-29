@@ -316,6 +316,23 @@ impl Rules<'_> {
     }
 }
 
+/// Does ufw turn away the guests of a hotspot of this PC? They ask for an address before they have
+/// one (UDP 67, from 0.0.0.0), and get none unless a rule lets that in. Seen with ufw 0.36 and
+/// `NetworkManager`'s hotspot; false where it cannot be told.
+pub fn turns_guests_away() -> bool {
+    let root = phone::stand_in();
+    let text = |f: &str| std::fs::read_to_string(root.as_deref().unwrap_or(Path::new("/")).join(f)).ok();
+    match (text("etc/ufw/ufw.conf"), text("etc/ufw/user.rules")) {
+        (Some(c), Some(r)) => c.lines().any(|l| l.trim() == "ENABLED=yes") && !phone::lets_all(root.as_deref().unwrap_or(Path::new("/"))) && !lets_guests(&r),
+        _ => false,
+    }
+}
+
+fn lets_guests(rules: &str) -> bool {
+    let first = ufw_rules(rules).find(|r| ["udp", "any"].contains(&r.proto) && (Rules::whole(r.from) || r.from == "0.0.0.0") && phone::spans(r.ports).iter().any(|(a, b)| (*a..=*b).contains(&67)));
+    first.is_some_and(|r| phone::allows(&r))
+}
+
 /// Look now. Starts `ss`, `ip` and `nmcli`: not on the UI thread.
 pub fn read() -> View {
     let root = phone::stand_in();
@@ -394,6 +411,18 @@ mod tests {
         std::fs::write(d.join("etc/ufw/user.rules"), tuple(rules)).unwrap();
         std::fs::write(d.join("etc/ufw/user6.rules"), tuple(rules6)).unwrap();
         view(&d, Some(net()), ss)
+    }
+
+    #[test]
+    fn a_hotspots_guests() {
+        let lets = |r: &[&str]| lets_guests(&tuple(r));
+        assert!(!lets(&[]));
+        assert!(!lets(&["allow udp 67 0.0.0.0/0 any 10.42.0.0/24 in"]), "they have no address yet");
+        assert!(lets(&["allow udp 67 0.0.0.0/0 any 0.0.0.0 in"]));
+        assert!(lets(&["allow any 67 0.0.0.0/0 any 0.0.0.0/0 in"]));
+        assert!(lets(&["allow any any 0.0.0.0/0 any 0.0.0.0/0 in_wlan0"]));
+        assert!(!lets(&["deny udp 67 0.0.0.0/0 any 0.0.0.0/0 in", "allow udp 67 0.0.0.0/0 any 0.0.0.0/0 in"]));
+        assert!(!lets(&["allow tcp 67 0.0.0.0/0 any 0.0.0.0/0 in"]));
     }
 
     #[test]

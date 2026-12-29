@@ -97,6 +97,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("nw.e_refused", "Did not connect. Was the password right?", "لم يتم الاتصال. هل كلمة المرور صحيحة؟"),
     ("nw.e_closed", "Not connected.", "غير متصلة."),
     ("nw.hotspot", "Your hotspot “{}”", "نقطة اتصالك «{}»"),
+    ("nw.hotspot_shut", "On, but the firewall turns guests away: they get no address.", "تعمل، لكن الجدار الناري يردّ الضيوف: لا يحصلون على عنوان."),
     ("nw.hotspot_on", "On: others get their internet from this PC.", "تعمل: يأخذ غيرك الإنترنت من هذا الحاسوب."),
     ("nw.turn_off", "Turn off", "أوقفها"),
     // … one's own other devices
@@ -151,6 +152,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("nw.w_speed", "How fast is my internet?", "كم سرعة الإنترنت عندي؟"),
     ("nw.w_speed_d", "Measured in Help", "القياس في المساعدة"),
     ("nw.w_share", "Share this PC's internet", "شارك إنترنت هذا الحاسوب"),
+    ("nw.w_share_shut", "As a hotspot. The firewall turns guests away", "كنقطة اتصال. الجدار الناري يردّ ضيوفها"),
     ("nw.w_share_d", "As a hotspot for phones and others", "كنقطة اتصال للهواتف وغيرها"),
     ("nw.w_kde", "All network settings", "كل إعدادات الشبكة"),
     ("nw.w_kde_d", "Fixed address, saved networks", "عنوان ثابت، الشبكات المحفوظة"),

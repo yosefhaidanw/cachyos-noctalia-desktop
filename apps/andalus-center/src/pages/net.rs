@@ -16,6 +16,7 @@ use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::link::{self, Band, Router, Signal};
 use andalus_core::phone::{self, Net};
+use andalus_core::reach;
 use andalus_core::tailscale::{self, Device, Kind, State, Status as Tail};
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -35,6 +36,7 @@ const SETTLES: Duration = Duration::from_secs(4);
 const DEVICES: usize = 6;
 /// The suggestion of Tailscale, once put away (settings: `suggest.away`).
 const OFFER: &str = "tailscale-page";
+const HOTSPOT: &str = "kcm_mobile_hotspot";
 
 // --------------------------------------------------------------------------------- what is so, in words
 
@@ -57,6 +59,10 @@ struct Facts {
     net: Option<Net>,
     /// VPNs of other programs that are up
     foreign: Vec<String>,
+    /// the firewall gives a hotspot's guests no address
+    shut: bool,
+    /// KDE's page for a hotspot is here
+    spot: bool,
 }
 
 impl Facts {
@@ -435,8 +441,8 @@ impl Ui {
             let facts = match old.filter(|_| !full) {
                 Some(o) => Facts { nm, ..o },
                 None => {
-                    let (tail, seen) = bg(|| (tailscale::read(), phone::read())).await;
-                    let f = Facts { nm, router: Router::Unsaid, tail, net: seen.net, foreign: seen.vpn };
+                    let (tail, seen, shut, spot) = bg(|| (tailscale::read(), phone::read(), reach::turns_guests_away(), crate::kdepages::has(HOTSPOT))).await;
+                    let f = Facts { nm, router: Router::Unsaid, tail, net: seen.net, foreign: seen.vpn, shut, spot };
                     // (the router's answer takes a second: the page does not wait for it)
                     if let (Some(u), Some(to)) = (w.upgrade(), router) {
                         u.ask_router(to);
@@ -574,7 +580,14 @@ impl Ui {
         // (the last one, as it comes and goes with the cable: the others keep their places)
         self.share.replace(None);
         if shape.here {
-            let r = link_row(&st, Sign::Glyph("globe"), tr("nw.w_share"), tr("nw.w_share_d"), To::Kde("kcm_mobile_hotspot"));
+            let r = link_row(&st, Sign::Glyph("globe"), tr("nw.w_share"), tr(if f.shut { "nw.w_share_shut" } else { "nw.w_share_d" }), To::Kde(HOTSPOT));
+            // (a link to KDE shows itself once it knows that the page is there)
+            let w = Rc::downgrade(self);
+            r.connect_visible_notify(move |_| {
+                if let Some(u) = w.upgrade() {
+                    u.show_share();
+                }
+            });
             self.share.replace(Some(r.clone()));
             ways.push(r);
         }
@@ -584,6 +597,15 @@ impl Ui {
             if let Some(at) = self.at.take() {
                 arrive_at(&self.page.root, &at);
             }
+        }
+    }
+
+    /// The way to KDE's hotspot, while this PC could be one.
+    fn show_share(&self) {
+        let on = self.facts.borrow().as_ref().is_some_and(|f| f.spot && f.view().is_some_and(nm::View::can_share));
+        let r = self.share.borrow().clone();
+        if let Some(r) = r {
+            r.set_visible(on);
         }
     }
 
@@ -607,9 +629,7 @@ impl Ui {
             r.copy();
             r.row.set_what(tr(if now.is_some() { "nw.a_home_d" } else { "nw.a_none" }));
         }
-        if let Some(r) = self.share.borrow().as_ref() {
-            r.set_visible(f.view().is_some_and(nm::View::can_share));
-        }
+        self.show_share();
         let Some(v) = f.view() else { return };
         if let Some(r) = self.wifi.borrow().as_ref() {
             r.quiet.set(true);
@@ -645,7 +665,7 @@ impl Ui {
             r.hotspot.row.set_visible(v.hotspot.is_some());
             if let Some(h) = &v.hotspot {
                 r.hotspot.row.set_name(&trf("nw.hotspot", &[&own(&h.name)]));
-                r.hotspot.say(tr("nw.hotspot_on"), Level::Ok);
+                r.hotspot.say(tr(if f.shut { "nw.hotspot_shut" } else { "nw.hotspot_on" }), if f.shut { Level::Warn } else { Level::Ok });
                 r.hotspot.row.lit(true);
             }
         }
