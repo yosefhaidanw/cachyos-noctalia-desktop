@@ -21,6 +21,7 @@ pub mod eac_run;
 pub mod games;
 pub mod gear;
 pub mod hand;
+pub mod history;
 pub mod home;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod key_row;
@@ -136,7 +137,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "center-apps" => shop::build(st),
         "tweaks" => tweaks::build(st),
         "center-look" => looks::build(st),
-        "history" => center::history(st),
+        "history" => history::build(st),
         "profiles" => setups::build(st),
         "eac" => eac::build(st),
         "windows" => windows::build(st),

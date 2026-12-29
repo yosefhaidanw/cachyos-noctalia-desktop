@@ -28,7 +28,6 @@ pub mod gamedb;
 pub mod gameready;
 pub mod gameword;
 pub mod gear;
-pub mod goes;
 pub mod guard;
 pub mod guide;
 pub mod hardware;

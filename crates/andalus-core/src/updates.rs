@@ -508,6 +508,13 @@ pub fn mark(env: &Env) -> u64 {
     h.finish().max(1)
 }
 
+/// A program that changes packages is at work (pacman's own lock; one that is left over from long
+/// ago does not count).
+pub fn busy(env: &Env) -> bool {
+    let at = std::fs::metadata(env.p("var/lib/pacman/db.lck")).and_then(|m| m.modified()).ok();
+    at.and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 6 * 3600)
+}
+
 /// What is waiting now.
 #[derive(Debug, Clone, Default)]
 pub struct Pending {

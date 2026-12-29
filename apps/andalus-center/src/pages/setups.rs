@@ -158,7 +158,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         }
         if let Some(l) = crate::config::last_profile() {
-            g.add(&line(crate::config::display_name(&l.name), [tr("prof.last").to_string(), counted(ctx, &l)].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join(" · "), l));
+            g.add(&line(tr("prof.last").to_string(), counted(ctx, &l), l));
         }
         packs::shelf(st, ctx, &g);
         p.put(&g.root);
