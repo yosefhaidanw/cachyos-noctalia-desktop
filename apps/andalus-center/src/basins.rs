@@ -9,6 +9,11 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use std::cell::{Cell, OnceCell, RefCell};
+use std::time::{Duration, Instant};
+
+/// Some readings take a moment (a load is the difference of two): water that is known this soon after
+/// the first still comes in with it.
+const COMING: Duration = Duration::from_secs(6);
 
 /// The stone's colours; the water's and the letters' are the theme's.
 struct Stone {
@@ -69,8 +74,8 @@ struct Door {
 }
 
 thread_local! {
-    /// the water has come in once since the program began
-    static RISEN: Cell<bool> = const { Cell::new(false) };
+    /// when the water came in: once since the program began
+    static RISEN: Cell<Option<Instant>> = const { Cell::new(None) };
     static NET: OnceCell<gdk::Texture> = const { OnceCell::new() };
 }
 
@@ -439,7 +444,7 @@ impl Basins {
     /// What each says now, in the order they were added; none: that basin is not there.
     pub fn set(&self, says: Vec<Option<Say>>) {
         let moves = self.is_mapped() && crate::sky::moves(self);
-        let first = moves && !RISEN.get();
+        let first = moves && RISEN.get().is_none_or(|t| t.elapsed() < COMING);
         for (d, s) in self.imp().doors.borrow().iter().zip(says) {
             d.button.set_visible(s.is_some());
             let Some(s) = s else { continue };
@@ -460,8 +465,8 @@ impl Basins {
             }
             d.say.replace(s);
         }
-        if moves && self.imp().doors.borrow().iter().any(|d| d.say.borrow().level.is_some()) {
-            RISEN.set(true);
+        if moves && RISEN.get().is_none() && self.imp().doors.borrow().iter().any(|d| d.say.borrow().level.is_some()) {
+            RISEN.set(Some(Instant::now()));
         }
         self.arrange();
         self.imp().flow();

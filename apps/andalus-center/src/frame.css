@@ -73,7 +73,7 @@ basin {
 .basin-door:hover, .basin-door:active { background: none; }
 .basin-words { padding: .75rem .35rem .6rem .35rem; }
 .basin-name { font-size: 1rem; font-weight: 600; }
-.basin-n { font-size: 1.9rem; font-weight: 600; font-feature-settings: "tnum"; margin: 0 .55rem 0 0; }
+.basin-n { min-height: 2.5rem; font-size: 1.9rem; font-weight: 600; font-feature-settings: "tnum"; margin: 0 .55rem 0 0; }
 .basin-n:dir(rtl) { margin: 0 0 0 .55rem; }
 .basin-word { font-size: .86rem; color: var(--ink-2); }
 .basin-door.alarm .basin-word { color: var(--need); font-weight: 600; }

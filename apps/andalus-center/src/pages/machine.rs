@@ -24,7 +24,7 @@ thread_local! {
 }
 
 /// The one reader of the window: its two minutes of history last across pages.
-fn readings() -> Rc<Live> {
+pub(super) fn readings() -> Rc<Live> {
     LIVE.with(|l| l.get_or_init(|| Rc::new(Live::start())).clone())
 }
 

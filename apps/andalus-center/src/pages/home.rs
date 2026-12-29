@@ -502,21 +502,28 @@ fn warmth(t: &Temp) -> String {
 /// How much of a part is in use, and what one wants to know besides. None: this PC has no such part,
 /// or nobody can tell anything about it.
 fn says(p: Part, v: &Values) -> Option<Say> {
-    let part = |level: Option<f64>, word: String| Say { value: level.map_or(tr("mach.no_reading").into(), machine::percent), level: level.map(|l| (l / 100.0).clamp(0.0, 1.0)), word, alarm: false };
+    // nothing at all was read yet: that is no missing answer
+    let new = v.memory.used.is_none() && v.cpu.temp.is_none() && v.system_disk().is_none();
+    let part = |level: Option<f64>, word: String| Say { value: level.map_or(if new { "…" } else { tr("mach.no_reading") }.into(), machine::percent), level: level.map(|l| (l / 100.0).clamp(0.0, 1.0)), word, alarm: false };
+    // (the first load takes a moment longer)
+    let soon = |h: &[Point], s: Say| if s.level.is_none() && h.iter().all(|p| p.value.is_none()) && h.len() < 4 { Say { value: "…".into(), ..s } } else { s };
     let warm = |t: Option<&Temp>| (t.map(warmth).unwrap_or_default(), t.is_some_and(|t| t.heat == Heat::Hot));
     let free = |b: String| trf("h7.free", &[&b]);
     Some(match p {
         Part::Cpu => {
             let (word, alarm) = warm(v.cpu.temp.as_ref().filter(|_| !v.cpu.frozen));
-            Say { alarm, ..part(v.cpu.load, word) }
+            soon(&v.cpu.loads, Say { alarm, ..part(v.cpu.load, word) })
         }
         Part::Gpu => {
-            let g = v.main_gpu().filter(|g| !machine::silent(g))?;
+            let Some(g) = v.main_gpu() else { return machine::found().gpu.then(|| soon(&[], part(None, String::new()))) };
+            if machine::silent(g) {
+                return None;
+            }
             if g.state == State::Asleep {
                 return Some(Say { value: tr("sn.asleep").into(), ..Say::default() });
             }
             let (word, alarm) = warm(g.temp.as_ref());
-            Say { alarm, ..part(g.load, word) }
+            soon(&g.loads, Say { alarm, ..part(g.load, word) })
         }
         Part::Ram => {
             let (used, all) = (v.memory.used, machine::installed(&v.memory).filter(|a| *a > 0));
@@ -528,7 +535,7 @@ fn says(p: Part, v: &Values) -> Option<Say> {
             part(s.and_then(|s| s.percent()), s.map(|s| free(machine::space(s.available))).unwrap_or_default())
         }
         Part::Battery => {
-            let b = v.battery.as_ref()?;
+            let Some(b) = v.battery.as_ref() else { return machine::found().battery.then(|| soon(&[], part(None, String::new()))) };
             let word = match (b.left, b.power) {
                 (Some(d), Some(andalus_core::live::Power::OnBattery)) => {
                     let m = d.as_secs() / 60;
@@ -839,6 +846,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     page.put("g", &g);
     page.put("l", &changes(st));
     let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&page).build();
+    // which basins there are stands from the first picture on
+    pool(&machine::readings().latest());
     machine::follow(st, &sc, move |v| {
         court(v);
         pool(v);
@@ -880,10 +889,10 @@ mod tests {
         assert!(cpu.value == machine::percent(12.4) && (cpu.level.unwrap() - 0.124).abs() < 1e-9 && cpu.word.contains("64"), "{cpu:?}");
         let ram = says(Part::Ram, &v).unwrap();
         assert!(ram.value == machine::percent(15.0) && ram.word.contains("41"), "{ram:?}");
-        // no disk could be read: dry, and it says so; no battery, no graphics: no basin
+        // no disk could be read: dry, and it says so
         let disk = says(Part::Disk, &v).unwrap();
         assert_eq!((disk.level, disk.value.as_str()), (None, tr("mach.no_reading")));
-        assert!(says(Part::Battery, &v).is_none() && says(Part::Gpu, &v).is_none());
+        
         v.battery = Some(Battery { percent: Some(76.0), power: Some(Power::OnBattery), left: Some(std::time::Duration::from_secs(3 * 3600 + 300)), count: 1, health: None, limits: false, limit: None, history: vec![] });
         let b = says(Part::Battery, &v).unwrap();
         assert!(b.value == machine::percent(76.0) && b.word.contains("3:05"), "{b:?}");
