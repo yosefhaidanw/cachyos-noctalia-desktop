@@ -22,6 +22,7 @@
 //! desktop's parts.
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -115,7 +116,10 @@ pub fn order(apps: &[App], before: &[String], sort: Sort, mem_total: u64) -> Vec
 // ───────────────────────────── reading
 
 fn read(p: impl AsRef<Path>) -> Option<String> {
-    fs::read(p).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
+    // (no question for the size first: the kernel's files say 0)
+    let mut b = Vec::with_capacity(2048);
+    fs::File::open(p).ok()?.read_to_end(&mut b).ok()?;
+    Some(String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()))
 }
 
 #[derive(Debug, PartialEq)]
@@ -473,7 +477,10 @@ struct Proc {
     free: bool,
     paused: bool,
     ticks: u64,
-    born: Instant,
+    /// memory of its own, and the look it was read at
+    mem: (u64, u64),
+    /// when it started, if that was while we looked
+    born: Option<Instant>,
     /// its open graphics devices, and when they were looked for
     fds: Vec<String>,
     looked: Option<Instant>,
@@ -495,7 +502,26 @@ pub struct Procs {
     avg: HashMap<String, (f64, f64)>,
     /// NVIDIA's own driver tells its tool, not the kernel
     nvidia: Option<bool>,
+    /// how many looks there were
+    n: u64,
+    kernel: Kernel,
 }
+
+/// The kernel's own threads: more than half of the processes of a PC, and they do next to nothing.
+/// They are counted at every fifth look; in between, their share is taken as it was.
+#[derive(Default)]
+struct Kernel {
+    pids: HashSet<u32>,
+    /// their time, and everybody's, since they were last counted
+    ticks: u64,
+    of: u64,
+    share: f64,
+}
+
+/// A process's memory is read at every third look (at once for a new one): it changes slowly, and
+/// the kernel adds it up anew for each question.
+const MEM_LOOKS: u64 = 3;
+const KERNEL_LOOKS: u64 = 5;
 
 /// (busy, total) jiffies from the first line of /proc/stat.
 pub fn cpu_counters(stat: &str) -> Option<(u64, u64)> {
@@ -531,7 +557,7 @@ fn parse_pmon(out: &str) -> Vec<(u32, f64)> {
 
 impl Procs {
     pub fn new(load: fn() -> Names) -> Procs {
-        Procs { load, known: HashMap::new(), clients: HashMap::new(), total: None, at: None, names: None, names_at: None, steam: HashMap::new(), avg: HashMap::new(), nvidia: None }
+        Procs { load, known: HashMap::new(), clients: HashMap::new(), total: None, at: None, names: None, names_at: None, steam: HashMap::new(), avg: HashMap::new(), nvidia: None, n: 0, kernel: Kernel::default() }
     }
 
     /// A look at the processes. The first one only sets the start (None). `gpu`: the card's load
@@ -547,10 +573,20 @@ impl Procs {
 
         let mut cpu: BTreeMap<Key, u64> = BTreeMap::new();
         let mut mem: HashMap<Key, u64> = HashMap::new();
-        let mut kernel = 0;
+        self.n += 1;
+        let n = self.n;
+        // (the second look is the first that counts)
+        let threads = n <= 2 || n.is_multiple_of(KERNEL_LOOKS);
+        if threads {
+            self.kernel.pids.clear();
+        }
+        self.kernel.of += ticks;
         let mut alive: HashSet<Key> = HashSet::new();
         let pids: Vec<u32> = fs::read_dir("/proc").ok()?.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect();
         for pid in pids {
+            if self.kernel.pids.contains(&pid) {
+                continue;
+            }
             let Some(st) = read(format!("/proc/{pid}/stat")).as_deref().and_then(parse_stat) else { continue };
             let key = (pid, st.start);
             alive.insert(key);
@@ -571,21 +607,26 @@ impl Procs {
                 let young = !first && self.known.len() > 8;
                 let mine = parse_status(&status).1 == Some(me);
                 let free = mine && pid != std::process::id() && !is_part(&st.comm);
-                self.known.insert(key, Proc { owner, exe: program, mine, free, paused: false, ticks: if young { 0 } else { st.ticks }, born: now, fds: vec![], looked: None });
+                self.known.insert(key, Proc { owner, exe: program, mine, free, paused: false, ticks: if young { 0 } else { st.ticks }, mem: (parse_status(&status).0, n), born: young.then_some(now), fds: vec![], looked: None });
             }
             let p = self.known.get_mut(&key)?;
             let d = st.ticks.saturating_sub(p.ticks);
             p.ticks = st.ticks;
             p.paused = st.state == 'T';
             if st.ppid == 2 || pid == 2 {
-                kernel += d;
+                self.kernel.pids.insert(pid);
+                self.kernel.ticks += d;
                 continue;
             }
             cpu.insert(key, d);
-            mem.insert(key, read(format!("/proc/{pid}/status")).map_or(0, |s| parse_status(&s).0));
+            // (not all of them at the same look)
+            if p.mem.1 != n && (n + pid as u64).is_multiple_of(MEM_LOOKS) {
+                p.mem = (read(format!("/proc/{pid}/status")).map_or(0, |s| parse_status(&s).0), n);
+            }
+            mem.insert(key, p.mem.0);
             // graphics devices are opened some time after the start: a young process is looked at
             // each time, the others now and then
-            if p.mine && !nvidia && p.looked.is_none_or(|l| now.duration_since(p.born) < Duration::from_secs(60) || now.duration_since(l) > Duration::from_secs(10)) {
+            if p.mine && !nvidia && p.looked.is_none_or(|l| p.born.is_some_and(|b| now.duration_since(b) < Duration::from_secs(60)) || now.duration_since(l) > Duration::from_secs(10)) {
                 p.looked = Some(now);
                 p.fds = fs::read_dir(format!("/proc/{pid}/fd"))
                     .into_iter()
@@ -596,7 +637,12 @@ impl Procs {
                     .collect();
             }
         }
-        self.known.retain(|k, _| alive.contains(k));
+        self.known.retain(|k, _| alive.contains(k) || self.kernel.pids.contains(&k.0));
+        if threads {
+            self.kernel.share = if self.kernel.of > 0 { self.kernel.ticks as f64 / self.kernel.of as f64 } else { 0.0 };
+            (self.kernel.ticks, self.kernel.of) = (0, 0);
+        }
+        let kernel = (self.kernel.share * ticks as f64).round() as u64;
 
         // the graphics card, by process: (card, share), video memory
         let mut on_gpu: HashMap<Key, (HashMap<String, f64>, u64)> = HashMap::new();

@@ -17,6 +17,22 @@ fn names() -> Names {
     n
 }
 
+/// The programs that watch for us (`pactl`, `pw-record`) and were left by the version before: an update
+/// starts the new program in the old one's place, with its children. Called before any of our own.
+pub fn end_leftovers() {
+    let Ok(l) = std::fs::read_to_string("/proc/thread-self/children") else { return };
+    for pid in l.split_whitespace().filter_map(|p| p.parse::<i32>().ok()) {
+        let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+        if matches!(name.trim(), "pactl" | "pw-record") {
+            // SAFETY: a child of ours, not waited for yet, so the number is still its own
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+                libc::waitpid(pid, std::ptr::null_mut(), 0);
+            }
+        }
+    }
+}
+
 pub struct Procs(andalus_core::procs::Procs);
 
 impl Default for Procs {

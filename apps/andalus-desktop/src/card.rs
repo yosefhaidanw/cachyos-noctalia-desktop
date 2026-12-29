@@ -27,6 +27,7 @@
 //!
 //! Always English, left to right, with Western digits, whatever the language of Andalus Center or
 //! the session: the desktop's own text (the clocks, Noctalia's calendar) is English too.
+use crate::visual::{pills, Paint};
 use crate::{mpris, sound, sysstat};
 use gtk::{gdk, glib, graphene, gsk, pango, prelude::*};
 use std::collections::HashMap;
@@ -373,29 +374,14 @@ pub(crate) fn sound_card(p: &mut Painter, o: Option<&sound::Output>, th: &Theme,
     let base = y + 216.0 * s;
     let (hmin, hmax) = (12.0 * s, 78.0 * s);
     let lit = (o.volume.clamp(0.0, 1.0) * n as f64).round() as usize;
-    let on = gsk::PathBuilder::new();
-    let off = gsk::PathBuilder::new();
+    let (mut on, mut off) = (vec![], vec![]);
     for i in 0..n {
         let hh = hmin + (hmax - hmin) * i as f64 / (n - 1) as f64;
         let r = p.rrect(x0 + i as f64 * pitch + (pitch - bw) / 2.0, base - hh, bw, hh, bw / 2.0);
-        if i < lit { on.add_rounded_rect(&r) } else { off.add_rounded_rect(&r) }
+        if i < lit { on.push(r) } else { off.push(r) }
     }
-    let area = graphene::Rect::new(x0 as f32, (base - hmax) as f32, (x1 - x0) as f32, hmax as f32);
-    p.snap.push_fill(&off.to_path(), gsk::FillRule::Winding);
-    p.snap.append_color(&rgba([1.0; 3], 0.10), &area);
-    p.snap.pop();
-    p.snap.push_fill(&on.to_path(), gsk::FillRule::Winding);
-    if o.muted {
-        p.snap.append_color(&rgba(fg, 0.28), &area);
-    } else {
-        p.snap.append_linear_gradient(
-            &area,
-            &graphene::Point::new(x0 as f32, 0.0),
-            &graphene::Point::new(x1 as f32, 0.0),
-            &[gsk::ColorStop::new(0.0, rgba(tone, 0.55)), gsk::ColorStop::new(1.0, rgba(tone, 0.98))],
-        );
-    }
-    p.snap.pop();
+    pills(p.snap, &off, &Paint::Plain(rgba([1.0; 3], 0.10)));
+    pills(p.snap, &on, &if o.muted { Paint::Plain(rgba(fg, 0.28)) } else { Paint::Across(x0, x1, rgba(tone, 0.55), rgba(tone, 0.98)) });
     let half = (w / s - 60.0) / 2.0;
     let vol = if o.muted { "OFF".to_string() } else { format!("{:.0}", o.volume * 100.0) };
     p.text(&vol, "Inter Display SemiBold", 24.0, 0.0, x0, base + 12.0 * s, half, 0, light, true);
@@ -692,22 +678,14 @@ fn music_eq(p: &mut Painter, np: &mpris::NowPlaying, pos: i64, art: Option<&gdk:
         let bw = pitch * 0.55;
         let base = ay + size - 8.0 * s;
         let amp = 44.0 * s;
-        let pb = gsk::PathBuilder::new();
+        let mut l = Vec::with_capacity(n);
         for i in 0..n {
             let (a, b) = (i * nb / n, ((i + 1) * nb / n).max(i * nb / n + 1));
             let v = bands[a..b].iter().sum::<f64>() / (b - a) as f64;
             let hh = (amp * v).max(3.0 * s);
-            pb.add_rounded_rect(&p.rrect(tx + i as f64 * pitch, base - hh, bw, hh, bw / 2.0));
+            l.push(p.rrect(tx + i as f64 * pitch, base - hh, bw, hh, bw / 2.0));
         }
-        let area = graphene::Rect::new(tx as f32, (base - amp) as f32, (pitch * n as f64) as f32, amp as f32);
-        p.snap.push_fill(&pb.to_path(), gsk::FillRule::Winding);
-        p.snap.append_linear_gradient(
-            &area,
-            &graphene::Point::new(0.0, (base - amp) as f32),
-            &graphene::Point::new(0.0, base as f32),
-            &[gsk::ColorStop::new(0.0, rgba(color, 0.95)), gsk::ColorStop::new(1.0, rgba(color, 0.5))],
-        );
-        p.snap.pop();
+        pills(p.snap, &l, &Paint::Down(base - amp, base, rgba(color, 0.95), rgba(color, 0.5)));
     }
     if np.length_us > 0 {
         let by = ay + size + 30.0 * s;

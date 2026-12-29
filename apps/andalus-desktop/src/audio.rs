@@ -71,7 +71,7 @@ pub fn latest() -> Spectrum {
     shared().spec.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
-fn stop() {
+pub fn stop() {
     let s = shared();
     s.gen.fetch_add(1, Ordering::SeqCst);
     if let Some(mut c) = s.child.lock().ok().and_then(|mut g| g.take()) {

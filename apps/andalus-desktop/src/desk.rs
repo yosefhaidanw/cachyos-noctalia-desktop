@@ -345,6 +345,7 @@ impl Desk {
                 Some((crate::stage::blurred(std::path::Path::new(&path))?, path))
             });
             let Ok(Some((b, path))) = got.await else { return };
+            crate::pace::give_back();
             let Some(me) = me.upgrade() else { return };
             me.imp().wall.replace(Some((path, texture(b))));
             // (the theme's colours follow the wallpaper a moment later)

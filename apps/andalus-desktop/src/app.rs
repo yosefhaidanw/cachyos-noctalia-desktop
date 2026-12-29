@@ -1801,13 +1801,7 @@ impl Ui {
         WidgetExt::unrealize(&self.window);
         // decoded full-size images leave the heap at its high-water mark: give it back once the
         // textures are gone (glibc)
-        glib::timeout_add_local_once(std::time::Duration::from_millis(1500), || {
-            extern "C" {
-                fn malloc_trim(pad: usize) -> i32;
-            }
-            // SAFETY: glibc's malloc_trim only releases free heap pages
-            unsafe { malloc_trim(0) };
-        });
+        glib::timeout_add_local_once(std::time::Duration::from_millis(1500), crate::pace::give_back);
     }
 
     fn show(self: &Rc<Self>, mode: Mode) {
@@ -2518,6 +2512,9 @@ fn restart_when_updated(ui: Rc<RefCell<Option<Rc<Ui>>>>) {
             return glib::ControlFlow::Continue; // not while in use: try again in 20 s
         }
         eprintln!("andalus-desktop: updated on disk; restarting the resident instance");
+        // (what we started would live on, unknown to the new one)
+        crate::sound::stop();
+        crate::audio::stop();
         // exec replaces the process: its windows and its bus name go with it
         use std::os::unix::process::CommandExt;
         let err = std::process::Command::new(&exe).arg("--daemon").exec();

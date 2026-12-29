@@ -252,6 +252,31 @@ After 360 smooth frames the step before is tried again; when that fails it waits
 after three failures it stays. An effect that came out choppy is replaced by a fade for the next
 changes, and then tried again. All of this lasts for the session and is not a setting.
 
+### What it costs while it runs
+
+Measured in 0.20.2 on the reference PC at 2560x1440, in percent of **one** processor core:
+
+| | 0.20.1 | 0.20.2 |
+|---|---|---|
+| nothing moves | 0 | 0 |
+| bars while music plays ("Mond") | 16.6 | 3.5 |
+| ridgelines while music plays ("Music") | 16.6 | 7.8 |
+| the programs widget ("Dashboard") | 0.7 | 0.4 |
+| memory of its own after a wallpaper change | 117 MB | 19 MB |
+
+The rules behind it, for whoever adds a drawing that moves:
+
+- **No path in a frame.** GTK paints `push_fill` and `push_stroke` on the processor and uploads the
+  picture, every frame. Bars are rounded rectangles (`visual::pills`), which the graphics card draws.
+  A line that bends is painted into a mask (`slant::mask_texture`) and kept for as long as it is the
+  same: of the ridgelines only the newest one is painted for each frame.
+- **Give memory back** (`pace::give_back`) after pictures of the screen's size were decoded: glibc
+  keeps their room otherwise.
+- **End what you start** before the new version takes the place of the old one: `exec` keeps the
+  children (`procs::end_leftovers` ends those of versions before 0.20.2).
+- The kernel's threads are counted at every fifth look at the processes, a program's memory at every
+  third, its open graphics devices every ten seconds.
+
 `andalus-desktop trace` shows what happens on a machine: it opens the picker, records for 20 seconds
 and prints the screens (size, refresh rate, scale), the graphics card and processor, the time
 between frames for each kind of movement, how long the drawing thread was busy, and the steps above.

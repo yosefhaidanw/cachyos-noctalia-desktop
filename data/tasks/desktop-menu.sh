@@ -75,8 +75,14 @@ print(json.dumps([[l.split("|")[0], *l.split("|", 1)[1].split("=")[:1], None, l.
   undone
 fi
 
+# menu_of <id>: the menu lines as the file has them, key=value (one read instead of a program per
+# line; where it does not find them all, KDE's own reader below has the last word)
+menu_of() { awk -v want="[Containments][$1][ActionPlugins][0][RightButton;NoModifier]" '/^\[/{on=($0==want); next} on' "$RC"; }
 todo_menu=()
 for id in $(folders); do
+  in_file="$(menu_of "$id")"; all=1
+  for kv in "${MENU[@]}"; do case $'\n'"$in_file"$'\n' in *$'\n'"$kv"$'\n'*) ;; *) all=0; break ;; esac; done
+  [ $all = 0 ] || continue
   for kv in "${MENU[@]}"; do
     k="${kv%%=*}"; v="${kv#*=}"
     got="$(kreadconfig6 --file "$NAME" --group Containments --group "$id" --group ActionPlugins --group 0 --group "RightButton;NoModifier" --key "$k")"

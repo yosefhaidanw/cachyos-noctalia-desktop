@@ -94,7 +94,16 @@ with open(tmp, "w", encoding="utf-8") as f:
 os.replace(tmp, path)
 PY
 }
+# the check only reads: every value at once ("/name   value"), not one program for each
+declare -A NOW=(); NOW_READ=0
+if [ "$CHECK" = 1 ] && [ $USE_Q = 1 ]; then
+  while IFS= read -r line; do
+    [[ "$line" =~ ^/([^[:space:]]+)[[:space:]]*(.*)$ ]] && NOW["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
+  done < <(xfconf-query -c thunar -lv 2>/dev/null)
+  NOW_READ=1
+fi
 prop_get() {  # prop_get <name>: prints the value; status 1 when unset
+  if [ $NOW_READ = 1 ]; then [ -n "${NOW[$1]+x}" ] && printf '%s\n' "${NOW[$1]}"; return; fi
   if [ $USE_Q = 1 ]; then xfconf-query -c thunar -p "/$1" 2>/dev/null
   else [ -f "$XML" ] && xml get "$1"; fi
 }
@@ -116,7 +125,11 @@ user_dir() {  # user_dir <XDG name>: the folder (xdg-user-dir, else ~/<Name>)
   [ -n "$d" ] && [ "$d" != "$HOME" ] || d="$HOME/$2"
   echo "$d"
 }
-file_uri() { python3 -I -c 'import sys, urllib.parse; print("file://" + urllib.parse.quote(sys.argv[1]))' "$1"; }
+file_uri() {
+  # (nothing in it that an address writes differently: most folders)
+  case "$1" in *[!A-Za-z0-9/._~-]*) ;; *) echo "file://$1"; return ;; esac
+  python3 -I -c 'import sys, urllib.parse; print("file://" + urllib.parse.quote(sys.argv[1]))' "$1"
+}
 quick_access() {  # lines: <uri> of existing user folders, in Explorer's order
   local e d
   for e in DOWNLOAD:Downloads DOCUMENTS:Documents PICTURES:Pictures MUSIC:Music VIDEOS:Videos; do

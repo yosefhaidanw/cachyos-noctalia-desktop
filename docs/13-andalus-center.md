@@ -373,6 +373,16 @@ While the page is seen, the list is compared every two seconds and batteries are
 otherwise nothing is read. Pictures use made-up machines (`ANDALUS_LIVE_ROOT`): the tests write them
 with `ANDALUS_SAMPLES=<folder> cargo test -p andalus-core gear`.
 
+### What the start costs
+
+The window is drawn before the PC has been looked at; the questions run side by side meanwhile. Since
+0.20.2 the answers that only change with something else are kept, each with what it depends on: the list
+of repositories (the package lists' dates), `pacman -Qdtq` (`unneeded.cache`: what is installed, in
+which version and whether for itself) and the height of the title font (`~/.cache/andalus/title-font-height`:
+the font, the font folders and Qt). A task's `--check` reads a program's settings once, not one program
+start for each value. The power profiles are asked over D-Bus, not through a Python program. Of the 0.94 s of
+processor time that the helper programs took at each start (spread over all cores), 0.56 s are left.
+
 ## Suggestions, and settings that will not settle
 
 A setting that is not on is an offer, never a duty (`suggest.rs`). The home page shows at most three

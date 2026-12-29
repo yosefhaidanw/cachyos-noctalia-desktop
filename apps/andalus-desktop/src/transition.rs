@@ -674,6 +674,13 @@ impl Run {
             }
         });
         self.end();
+        // two pictures of the screen's size were decoded: a daemon that changes the wallpaper by itself
+        // kept their 90 MB until the picker was opened and closed
+        glib::timeout_add_local_once(Duration::from_millis(1500), || {
+            if !busy() {
+                pace::give_back();
+            }
+        });
     }
 }
 

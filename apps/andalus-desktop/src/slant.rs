@@ -58,7 +58,7 @@ fn alpha(w: i32, h: i32, draw: impl FnOnce(&cairo::Context)) -> Option<(Vec<u8>,
     Some((d, stride))
 }
 
-fn mask_texture(w: i32, h: i32, draw: impl FnOnce(&cairo::Context)) -> Option<gdk::Texture> {
+pub fn mask_texture(w: i32, h: i32, draw: impl FnOnce(&cairo::Context)) -> Option<gdk::Texture> {
     let (d, stride) = alpha(w, h, draw)?;
     Some(gdk::MemoryTexture::new(w, h, gdk::MemoryFormat::A8, &glib::Bytes::from_owned(d), stride).upcast())
 }

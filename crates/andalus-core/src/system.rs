@@ -294,6 +294,38 @@ fn repo_list() -> BTreeMap<String, String> {
     m
 }
 
+/// `pacman -Qdtq`: what was installed for another package and is needed by none now; None where there
+/// are none. The answer is kept: it changes only with what is installed (names, versions, and which
+/// of it is wanted for itself), and `sys` has just read that. (~110 ms of processor time otherwise, at
+/// every start of the window.)
+pub fn unneeded(sys: &System) -> Option<String> {
+    let ask = || output("pacman", &["-Qdtq"], 15);
+    // (a system made up in a test says nothing about this PC)
+    if sys.packages.is_empty() {
+        return ask();
+    }
+    let mut h = 0xcbf29ce484222325u64;
+    for (n, p) in &sys.packages {
+        for b in n.bytes().chain([0]).chain(p.version.bytes()).chain([p.explicit as u8, 0]) {
+            h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+        }
+    }
+    let key = format!("unneeded 1 {h:016x} {}", sys.packages.len());
+    let keep = crate::state::dir().join("unneeded.cache");
+    if let Some(body) = std::fs::read_to_string(&keep).ok().and_then(|t| Some(t.strip_prefix(&key)?.strip_prefix('\n')?.to_string())) {
+        return (!body.is_empty()).then_some(body);
+    }
+    let said = ask();
+    // (None is also "no answer": only kept when pacman itself is well)
+    if said.is_some() || output("pacman", &["-Q", "pacman"], 15).is_some() {
+        let tmp = keep.with_extension(format!("tmp{}", std::process::id()));
+        if std::fs::create_dir_all(crate::state::dir()).is_ok() && std::fs::write(&tmp, format!("{key}\n{}", said.as_deref().unwrap_or_default())).is_ok() && std::fs::rename(&tmp, &keep).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+    said
+}
+
 /// What `pacman -Sl` depends on: pacman.conf and the files it may include (/etc/pacman.d), and the
 /// sync databases (name, size, modification time each). None when pacman.conf moves the
 /// databases (DBPath) or cannot be read: then no copy is used.

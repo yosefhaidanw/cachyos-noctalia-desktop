@@ -931,6 +931,33 @@ pub fn power_profiles(list: &str) -> Vec<String> {
         .collect()
 }
 
+/// A property of the power-profiles daemon, as busctl's JSON. The daemon's own tool is a Python
+/// program (70 ms of processor time for each question); this is the same question.
+fn power_property(name: &str) -> Option<serde_json::Value> {
+    ["org.freedesktop.UPower.PowerProfiles", "net.hadess.PowerProfiles"].iter().find_map(|n| {
+        let path = format!("/{}", n.replace('.', "/"));
+        let said = output("busctl", &["--system", "--json=short", "--timeout=5", "get-property", n, &path, n, name], 6)?;
+        Some(serde_json::from_str::<serde_json::Value>(&said).ok()?.get("data")?.clone())
+    })
+}
+
+/// The power profile in use now.
+fn power_profile() -> Option<String> {
+    power_property("ActiveProfile").and_then(|v| v.as_str().map(str::to_string)).or_else(|| output("powerprofilesctl", &["get"], 5))
+}
+
+/// The power profiles this machine offers.
+fn power_profiles_offered() -> Vec<String> {
+    match power_property("Profiles").as_ref().map(power_profiles_in) {
+        Some(l) if !l.is_empty() => l,
+        _ => power_profiles(&output("powerprofilesctl", &["list"], 5).unwrap_or_default()),
+    }
+}
+
+fn power_profiles_in(v: &serde_json::Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|p| p.get("Profile")?.get("data")?.as_str().map(str::to_string)).collect()
+}
+
 /// `xdg-mime default <desktop> <mime>`, the way that works on every desktop. On KDE Plasma 6 the
 /// command takes its KDE branch, which calls `qtpaths`, and a fresh install may not have it
 /// ("qtpaths: command not found"); the generic branch writes the same file,
@@ -1446,11 +1473,11 @@ impl Action {
                 // setting (GameMode or the desktop may hold another profile for a while, which
                 // `powerprofilesctl get` would show); the live value only when there is no file
                 let saved = std::fs::read_to_string(PPD_STATE).ok().and_then(|t| saved_power_profile(&t));
-                match saved.or_else(|| output("powerprofilesctl", &["get"], 5)) {
+                match saved.or_else(power_profile) {
                     Some(v) if v.trim() == profile => Check::Ok,
                     Some(v) => {
                         // a VM or a "placeholder" platform driver offers only balanced + power-saver
-                        let offered = power_profiles(&output("powerprofilesctl", &["list"], 5).unwrap_or_default());
+                        let offered = power_profiles_offered();
                         if !offered.is_empty() && !offered.iter().any(|p| p == profile) {
                             Check::Unavailable(t!("power_unavailable", "power profile '{}' is not available on this hardware (offered: {})", profile, offered.join(", ")))
                         } else {
@@ -1514,7 +1541,7 @@ impl Action {
                     _ => Check::Unknown(t!("chwd_no_answer", "chwd did not answer")),
                 }
             }
-            Action::RemoveOrphans => match output("pacman", &["-Qdtq"], 15) {
+            Action::RemoveOrphans => match crate::system::unneeded(sys) {
                 Some(o) => {
                     let v = orphans(&o, named_packages());
                     if v.is_empty() { Check::Ok } else { Check::Needed(t!("orphans", "remove orphaned packages ({}): {}", v.len(), v.join(" "))) }
@@ -1894,6 +1921,13 @@ mod tests {
         assert!(power_profiles("").is_empty());
         // trimmed output (the helper's capture) still parses
         assert_eq!(power_profiles(vm.trim()), vec!["balanced", "power-saver"]);
+    }
+
+    #[test]
+    fn the_daemon_names_its_profiles() {
+        let v = serde_json::json!([{"Profile": {"type": "s", "data": "power-saver"}, "Driver": {"type": "s", "data": "multiple"}}, {"Profile": {"type": "s", "data": "balanced"}}, {"Driver": {"type": "s", "data": "x"}}]);
+        assert_eq!(power_profiles_in(&v), ["power-saver", "balanced"]);
+        assert!(power_profiles_in(&serde_json::json!("balanced")).is_empty());
     }
 
     #[test]

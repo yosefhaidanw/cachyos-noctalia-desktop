@@ -90,7 +90,7 @@ for v in gtk-3.0 gtk-4.0; do
     case "$f" in ""|*/*|.*|*[!A-Za-z0-9._-]*) continue ;; esac
     [ -e "$S/.config/$v/$f" ] && continue   # shipped (synced above)
     [ "$f" = window-controls.css ] && continue   # generated above
-    t="$CFG/$v/$f"; want="$(gc_standin "$f")"; old=0
+    t="$CFG/$v/$f"; want=""; old=0
     if [ -e "$t" ] || [ -L "$t" ]; then
       case "$f" in colors.css|noctalia.css) ;; *) continue ;; esac
       if grep -qF "$GC_MARK" "$t" 2>/dev/null; then
@@ -98,8 +98,10 @@ for v in gtk-3.0 gtk-4.0; do
         [ "$f" != colors.css ] || ! grep -q define-color "$t" || continue
       elif [ "$f" = noctalia.css ] && ! have noctalia; then old=1
       else continue; fi
+      want="$(gc_standin "$f")"
       [ "$(cat "$t")" = "$want" ] && continue
     fi
+    [ -n "$want" ] || want="$(gc_standin "$f")"
     if [ "$CHECK" = 1 ]; then differ "${t/#$HOME/\~} (stands in until its program writes it)"; continue; fi
     [ $old = 0 ] || backup "$t"
     took "$v/$f"; mkdir -p "$CFG/$v"; [ ! -L "$t" ] || rm -f "$t"

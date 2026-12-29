@@ -274,6 +274,8 @@ mod imp {
         /// a wallpaper transition covers this screen (see `hold`)
         pub held: Cell<bool>,
         pub glass: RefCell<crate::glassclock::GlassClock>,
+        /// the older ridgelines as they were painted, and for which snapshot, place and size
+        pub silk: RefCell<SilkKept>,
         /// when a frame was last painted, and when the oldest unanswered redraw was asked for:
         /// KWin sends no frames to a surface that windows cover completely (see `covered`)
         pub painted: Cell<i64>,
@@ -711,52 +713,30 @@ impl Visual {
             let u = (j as f64 + 0.5) / count as f64;
             0.55 + 0.45 * (std::f64::consts::PI * u).sin()
         };
-        let bars = gsk::PathBuilder::new();
-        let refl = gsk::PathBuilder::new();
-        let caps = gsk::PathBuilder::new();
+        let (mut bars, mut refl, mut caps) = (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
         for j in 0..count {
             let k = band(j);
             let x = x0 + j as f64 * pitch + (pitch - bw) / 2.0;
             let hgt = (amp * vals[k] * taper(j)).max(minh);
             let rr = |y: f64, h: f64| {
-                gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, y as f32, bw as f32, h as f32), (bw / 2.0) as f32)
+                gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, y as f32, bw as f32, h as f32), (bw.min(h) / 2.0) as f32)
             };
-            bars.add_rounded_rect(&rr(base - hgt, hgt));
+            bars.push(rr(base - hgt, hgt));
             let rh = hgt * 0.32;
-            refl.add_rounded_rect(&rr(base + 4.0 * sy, rh.max(minh * 0.6)));
+            refl.push(rr(base + 4.0 * sy, rh.max(minh * 0.6)));
             let ph = amp * pks[k] * taper(j);
             if ph > minh * 2.0 {
-                caps.add_rounded_rect(&rr(base - ph - 7.0 * sy, (2.5 * sy).max(2.0)));
+                caps.push(rr(base - ph - 7.0 * sy, (2.5 * sy).max(2.0)));
             }
         }
         let top = base - amp;
-        let area = graphene::Rect::new(x0 as f32, (top - 12.0 * sy) as f32, (x1 - x0) as f32, (amp * 1.5 + 24.0 * sy) as f32);
-        let bars = bars.to_path();
         // a soft shadow under the bars keeps them readable on bright wallpapers
         snap.push_blur(10.0 * sy);
-        snap.push_fill(&bars, gsk::FillRule::Winding);
-        snap.append_color(&gdk::RGBA::new(0.0, 0.0, 0.0, (0.35 * ease) as f32), &area);
+        pills(snap, &bars, &Paint::Plain(gdk::RGBA::new(0.0, 0.0, 0.0, (0.35 * ease) as f32)));
         snap.pop();
-        snap.pop();
-        snap.push_fill(&bars, gsk::FillRule::Winding);
-        snap.append_linear_gradient(
-            &area,
-            &graphene::Point::new(0.0, top as f32),
-            &graphene::Point::new(0.0, base as f32),
-            &[gsk::ColorStop::new(0.0, col(0.95)), gsk::ColorStop::new(1.0, col(0.55))],
-        );
-        snap.pop();
-        snap.push_fill(&refl.to_path(), gsk::FillRule::Winding);
-        snap.append_linear_gradient(
-            &area,
-            &graphene::Point::new(0.0, base as f32),
-            &graphene::Point::new(0.0, (base + amp * 0.32) as f32),
-            &[gsk::ColorStop::new(0.0, col(0.22)), gsk::ColorStop::new(1.0, col(0.0))],
-        );
-        snap.pop();
-        snap.push_fill(&caps.to_path(), gsk::FillRule::Winding);
-        snap.append_color(&gdk::RGBA::new(1.0, 1.0, 1.0, (0.75 * ease) as f32), &area);
-        snap.pop();
+        pills(snap, &bars, &Paint::Down(top, base, col(0.95), col(0.55)));
+        pills(snap, &refl, &Paint::Down(base, base + amp * 0.32, col(0.22), col(0.0)));
+        pills(snap, &caps, &Paint::Plain(gdk::RGBA::new(1.0, 1.0, 1.0, (0.75 * ease) as f32)));
     }
 
     fn draw(&self, snap: &gtk::Snapshot) {
@@ -929,82 +909,142 @@ impl Visual {
             self.draw_bars(snap, &st, &cfg, sx, sy, ease);
             return;
         }
-        // ── silk ridgeline
-        let n = st.bands.len();
-        if n < 4 || cfg.lines == 0 {
+        self.draw_silk(snap, &st, &cfg, sx, sy, ease);
+    }
+
+    /// The ridgelines. A path given to GSK is painted by the processor and sent to the graphics card
+    /// again for every frame, one by one (GTK 4.24: 15 % of a core for as long as music plays). So
+    /// they are painted here, as one mask without a colour: the older lines, which stand still, once
+    /// for each snapshot; the newest with its tint for each frame.
+    fn draw_silk(&self, snap: &gtk::Snapshot, st: &St, cfg: &Cfg, sx: f64, sy: f64, ease: f64) {
+        if st.bands.len() < 4 || cfg.lines == 0 {
             return;
         }
-        let [r, g, b] = st.color;
-        let (x0, x1) = ((cfg.cx - cfg.width / 2.0) * sx, (cfg.cx + cfg.width / 2.0) * sx);
-        let base_y = cfg.y * sy;
-        let disp = cfg.amplitude * sy;
-        let m = 2 * n - 1; // mirrored: highs ... bass ... highs
-        let line_pts = |bands: &[f64], i: usize| -> Vec<(f64, f64)> {
-            let shrink = 1.0 - 0.03 * i as f64;
-            let cx = (x0 + x1) / 2.0;
-            let half = (x1 - x0) / 2.0 * shrink;
-            let y0 = base_y - i as f64 * 18.0 * sy;
-            (0..m)
-                .map(|j| {
-                    let u = j as f64 / (m - 1) as f64;
-                    let bi = if j < n { n - 1 - j } else { j - (n - 1) };
-                    let taper = (std::f64::consts::PI * u).sin().powf(1.5);
-                    (cx - half + u * 2.0 * half, y0 - disp * bands[bi] * taper)
-                })
-                .collect()
-        };
-        let spline = |pts: &[(f64, f64)], pb: &gsk::PathBuilder| {
-            pb.move_to(pts[0].0 as f32, pts[0].1 as f32);
-            for k in 0..pts.len() - 1 {
-                let p0 = pts[k.saturating_sub(1)];
-                let p1 = pts[k];
-                let p2 = pts[k + 1];
-                let p3 = pts[(k + 2).min(pts.len() - 1)];
-                pb.cubic_to(
-                    (p1.0 + (p2.0 - p0.0) / 6.0) as f32,
-                    (p1.1 + (p2.1 - p0.1) / 6.0) as f32,
-                    (p2.0 - (p3.0 - p1.0) / 6.0) as f32,
-                    (p2.1 - (p3.1 - p1.1) / 6.0) as f32,
-                    p2.0 as f32,
-                    p2.1 as f32,
-                );
-            }
-        };
-        let stroke = gsk::Stroke::new((1.5 * sy).max(1.2) as f32);
-        stroke.set_line_join(gsk::LineJoin::Round);
-        stroke.set_line_cap(gsk::LineCap::Round);
-        let mut lines: Vec<(usize, Vec<f64>)> = vec![(0, st.bands.clone())];
-        for (i, hsnap) in st.hist.iter().enumerate() {
-            lines.push((i + 1, hsnap.clone()));
+        let k = self.native().and_then(|n| n.surface()).map_or(1.0, |s| s.scale()).max(1.0);
+        let silk = Silk { x0: (cfg.cx - cfg.width / 2.0) * sx, x1: (cfg.cx + cfg.width / 2.0) * sx, base: cfg.y * sy, disp: cfg.amplitude * sy, sy, k, oy: layouts::fit(self.width() as f64, self.height() as f64).oy };
+        let mut old = self.imp().silk.borrow_mut();
+        let key = (st.last_snap, [silk.x0, silk.x1, silk.base, silk.disp, silk.k, silk.oy]);
+        if old.as_ref().is_none_or(|o| o.0 != key) {
+            let lines: Vec<(usize, &[f64], f64)> = st.hist.iter().enumerate().map(|(i, b)| (i + 1, b.as_slice(), (0.72 - 0.09 * (i + 1) as f64).max(0.0))).rev().collect();
+            *old = Some((key, silk.mask(&lines, false)));
         }
-        for (i, bands) in lines.iter().rev() {
-            let pts = line_pts(bands, *i);
-            let alpha = (0.72 - 0.09 * *i as f64 + if *i == 0 { 0.08 * st.treble - 0.04 } else { 0.0 }).max(0.0) * ease;
-            if *i == 0 {
-                // faint tint under the newest line
-                let pb = gsk::PathBuilder::new();
-                spline(&pts, &pb);
-                pb.line_to(pts[m - 1].0 as f32, base_y as f32);
-                pb.line_to(pts[0].0 as f32, base_y as f32);
-                pb.close();
-                snap.push_fill(&pb.to_path(), gsk::FillRule::Winding);
-                let top = pts.iter().map(|p| p.1).fold(f64::MAX, f64::min);
-                let st2 = [
-                    gsk::ColorStop::new(0.0, gdk::RGBA::new(r as f32, g as f32, b as f32, (0.10 * ease) as f32)),
-                    gsk::ColorStop::new(1.0, gdk::RGBA::new(r as f32, g as f32, b as f32, 0.0)),
-                ];
-                snap.append_linear_gradient(
-                    &graphene::Rect::new(x0 as f32, (top - 1.0) as f32, (x1 - x0) as f32, (base_y - top + 2.0) as f32),
-                    &graphene::Point::new(0.0, top as f32),
-                    &graphene::Point::new(0.0, base_y as f32),
-                    &st2,
-                );
-                snap.pop();
-            }
-            let pb = gsk::PathBuilder::new();
-            spline(&pts, &pb);
-            snap.append_stroke(&pb.to_path(), &stroke, &gdk::RGBA::new(r as f32, g as f32, b as f32, alpha as f32));
+        // (the tint has no edge of its own, the line lies on it: a quarter of the pixels is enough)
+        let tint = Silk { k: silk.k / 4.0, ..silk }.mask(&[(0, &st.bands, 0.10)], true);
+        let new = silk.mask(&[(0, &st.bands, (0.68 + 0.08 * st.treble).clamp(0.0, 1.0))], false);
+        let [r, g, b] = st.color.map(|c| c as f32);
+        // the mask's alpha, faded, in the colour of the song
+        let m = graphene::Matrix::from_float([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, ease as f32]);
+        for (rect, tex) in [old.as_ref().and_then(|o| o.1.as_ref()), tint.as_ref(), new.as_ref()].into_iter().flatten() {
+            snap.push_color_matrix(&m, &graphene::Vec4::new(r, g, b, 0.0));
+            snap.append_texture(tex, rect);
+            snap.pop();
         }
+    }
+}
+
+/// How the [`pills`] are painted.
+pub enum Paint {
+    Plain(gdk::RGBA),
+    /// from one height to another
+    Down(f64, f64, gdk::RGBA, gdk::RGBA),
+    /// from the left to the right
+    Across(f64, f64, gdk::RGBA, gdk::RGBA),
+}
+
+/// Bars with round ends, each a clip of its own: the graphics card draws those by itself. (All of them
+/// as one path are painted by the processor anew for every frame.)
+pub fn pills(snap: &gtk::Snapshot, l: &[gsk::RoundedRect], paint: &Paint) {
+    let p = |x: f64, y: f64| graphene::Point::new(x as f32, y as f32);
+    for r in l {
+        snap.push_rounded_clip(r);
+        match paint {
+            Paint::Plain(c) => snap.append_color(c, r.bounds()),
+            Paint::Down(a, b, from, to) => snap.append_linear_gradient(r.bounds(), &p(0.0, *a), &p(0.0, *b), &[gsk::ColorStop::new(0.0, *from), gsk::ColorStop::new(1.0, *to)]),
+            Paint::Across(a, b, from, to) => snap.append_linear_gradient(r.bounds(), &p(*a, 0.0), &p(*b, 0.0), &[gsk::ColorStop::new(0.0, *from), gsk::ColorStop::new(1.0, *to)]),
+        }
+        snap.pop();
+    }
+}
+
+type SilkKey = (i64, [f64; 6]);
+/// The older ridgelines as painted last, and where they lie.
+type SilkKept = Option<(SilkKey, Option<(graphene::Rect, gdk::Texture)>)>;
+
+/// Where the ridgelines lie (px of the widget), and how many pixels of the screen one of them is.
+#[derive(Clone, Copy)]
+struct Silk {
+    x0: f64,
+    x1: f64,
+    base: f64,
+    disp: f64,
+    sy: f64,
+    k: f64,
+    /// the widget's picture begins this far down
+    oy: f64,
+}
+
+impl Silk {
+    /// The points of line `i` (0 = the newest), mirrored: highs … bass … highs.
+    fn points(&self, i: usize, bands: &[f64]) -> Vec<(f64, f64)> {
+        let n = bands.len();
+        let m = 2 * n - 1;
+        let cx = (self.x0 + self.x1) / 2.0;
+        let half = (self.x1 - self.x0) / 2.0 * (1.0 - 0.03 * i as f64);
+        let y0 = self.base - i as f64 * 18.0 * self.sy;
+        (0..m)
+            .map(|j| {
+                let u = j as f64 / (m - 1) as f64;
+                let taper = (std::f64::consts::PI * u).sin().max(0.0).powf(1.5);
+                (cx - half + u * 2.0 * half, y0 - self.disp * bands[(n - 1).abs_diff(j)] * taper)
+            })
+            .collect()
+    }
+
+    /// The lines (number, bands, strength) as one mask and where it belongs. `under`: not the lines but
+    /// what lies under them, fading out towards the baseline.
+    fn mask(&self, lines: &[(usize, &[f64], f64)], under: bool) -> Option<(graphene::Rect, gdk::Texture)> {
+        let pts: Vec<Vec<(f64, f64)>> = lines.iter().map(|(i, b, _)| self.points(*i, b)).collect();
+        let ys = || pts.iter().flatten().map(|p| p.1);
+        let line = (1.5 * self.sy).max(1.2);
+        // whole pixels of the screen, with room for the thickness and a curve that swings over
+        let (pad, k) = (line + 4.0 + self.disp * 0.04, self.k);
+        let low = if under { self.base } else { ys().fold(f64::MIN, f64::max) };
+        let (left, top) = (((self.x0 - pad) * k).floor(), ((ys().fold(f64::MAX, f64::min) - pad + self.oy) * k).floor());
+        let (w, h) = (((self.x1 + pad) * k).ceil() - left, ((low + pad + self.oy) * k).ceil() - top);
+        if pts.is_empty() || !(1.0..16_384.0).contains(&w) || !(1.0..16_384.0).contains(&h) {
+            return None;
+        }
+        let tex = crate::slant::mask_texture(w as i32, h as i32, |c| {
+            c.scale(k, k);
+            c.translate(-left / k, self.oy - top / k);
+            c.set_line_width(line);
+            c.set_line_join(gtk::cairo::LineJoin::Round);
+            c.set_line_cap(gtk::cairo::LineCap::Round);
+            for (p, (_, _, a)) in pts.iter().zip(lines) {
+                let curve = || {
+                    c.move_to(p[0].0, p[0].1);
+                    for i in 0..p.len() - 1 {
+                        let (p0, p1, p2, p3) = (p[i.saturating_sub(1)], p[i], p[i + 1], p[(i + 2).min(p.len() - 1)]);
+                        c.curve_to(p1.0 + (p2.0 - p0.0) / 6.0, p1.1 + (p2.1 - p0.1) / 6.0, p2.0 - (p3.0 - p1.0) / 6.0, p2.1 - (p3.1 - p1.1) / 6.0, p2.0, p2.1);
+                    }
+                };
+                curve();
+                if under {
+                    c.line_to(p[p.len() - 1].0, self.base);
+                    c.line_to(p[0].0, self.base);
+                    c.close_path();
+                    let g = gtk::cairo::LinearGradient::new(0.0, p.iter().map(|p| p.1).fold(f64::MAX, f64::min), 0.0, self.base);
+                    g.add_color_stop_rgba(0.0, 1.0, 1.0, 1.0, *a);
+                    g.add_color_stop_rgba(1.0, 1.0, 1.0, 1.0, 0.0);
+                    let _ = c.set_source(&g);
+                    let _ = c.fill();
+                } else {
+                    c.set_source_rgba(1.0, 1.0, 1.0, *a);
+                    let _ = c.stroke();
+                }
+            }
+        })?;
+        Some((graphene::Rect::new((left / k) as f32, (top / k - self.oy) as f32, (w / k) as f32, (h / k) as f32), tex))
     }
 }
 
@@ -1042,6 +1082,7 @@ fn refresh_wall(view: &Visual) {
         g.wall_key = path;
         drop(g);
         view.ask_draw();
+        crate::pace::give_back();
     });
 }
 

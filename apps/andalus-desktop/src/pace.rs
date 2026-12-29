@@ -11,6 +11,16 @@
 use gtk::gdk;
 use std::cell::{Cell, RefCell};
 
+/// Give the free memory in the heap back to the system: what big pictures were decoded in stays with
+/// the process otherwise, for as long as it lives. (On a thread: a hundred megabytes take a moment.)
+pub fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    std::thread::spawn(|| {
+        // SAFETY: glibc's malloc_trim only releases free heap pages
+        unsafe { libc::malloc_trim(0) }
+    });
+}
+
 pub const MAX: u8 = 3;
 /// Frames looked at together, and how many of them late make the picture simpler: more than a burst
 /// of pictures arriving on a machine that is fast enough, and still found within half a second.

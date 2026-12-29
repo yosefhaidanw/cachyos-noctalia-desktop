@@ -9,13 +9,20 @@
 
 # wb_font_px: the title font's height in px as Qt measures it (KDE [WM] activeFont), "" if unknown
 wb_font_px() (  # (a subshell: the trap is its own)
-  local f fam pt px qml=/usr/lib/qt6/bin/qml
+  local f fam pt px px_h qml=/usr/lib/qt6/bin/qml
   f="$(kreadconfig6 --file kdeglobals --group WM --key activeFont 2>/dev/null || true)"
   [ -n "$f" ] || f="$(kreadconfig6 --file kdeglobals --group General --key font 2>/dev/null || true)"
   [ -n "$f" ] || return 0
   IFS=, read -r fam pt px _ <<< "$f"
   case "$pt" in ''|-1) [ "${px:--1}" != -1 ] || return 0; px="$px" ;; *) px="$(awk -v p="$pt" 'BEGIN{printf "%.3f", p*96/72}')" ;; esac
   [ -x "$qml" ] || return 0
+  # three tasks ask, at every look: the answer is kept for as long as the font, the fonts there are
+  # and Qt stay the same
+  local keep="${XDG_CACHE_HOME:-$HOME/.cache}/andalus/title-font-height" key said
+  key="$fam|$px|$(stat -Lc '%Y' "$qml" /var/cache/fontconfig "${XDG_CACHE_HOME:-$HOME/.cache}/fontconfig" /usr/share/fonts "${XDG_DATA_HOME:-$HOME/.local/share}/fonts" "$HOME/.fonts" "${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig" /etc/fonts/conf.d 2>/dev/null | tr '\n' ' ')"
+  if [ -f "$keep" ] && { IFS= read -r said && IFS= read -r px_h; } < "$keep" && [ "$said" = "$key" ]; then
+    case "$px_h" in ''|*[!0-9]*) ;; *) echo "$px_h"; return 0 ;; esac
+  fi
   local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
   cat > "$tmp/fm.qml" <<'QML'
 import QtQuick
@@ -24,7 +31,11 @@ Item {
     Component.onCompleted: { console.log("andalus-font-height " + Math.ceil(fm.height)); Qt.quit() }
 }
 QML
-  QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen timeout 10 "$qml" "$tmp/fm.qml" -- "$fam" "$px" 2>&1 | sed -n 's/.*andalus-font-height \([0-9]\+\).*/\1/p' | head -1
+  px_h="$(QT_FORCE_STDERR_LOGGING=1 QT_QPA_PLATFORM=offscreen timeout 10 "$qml" "$tmp/fm.qml" -- "$fam" "$px" 2>&1 | sed -n 's/.*andalus-font-height \([0-9]\+\).*/\1/p' | head -1 || true)"
+  [ -n "$px_h" ] || return 0
+  # (kept through a file of its own: the three may ask at the same moment)
+  { mkdir -p "${keep%/*}" && printf '%s\n%s\n' "$key" "$px_h" > "$tmp/keep" && cp "$tmp/keep" "$keep.$$" && mv -f "$keep.$$" "$keep"; } 2>/dev/null || true
+  echo "$px_h"
 )
 
 # wb_height: Klassy's title-bar (and button) height in px; 32 when Klassy is not in use
