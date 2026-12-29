@@ -166,7 +166,7 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
                 Action::RemoveOrphans => {} // merged into the removals by the plan
                 Action::UfwAllow { ports, proto, from, comment, .. } => match resolve_from(from, &lan) {
                     Some(f) => ops.push(RootOp::UfwAllow { ports: ports.clone(), proto: proto.clone(), from: f, comment: comment.clone() }),
-                    None => w.notes.push(t!("note_no_lan", "{}: no local network found for the firewall rule {}", crate::l10n::Arg::data("tweak", &t.id, "name", &t.id), ports)),
+                    None => w.notes.push(t!("note_no_lan", "{}: this PC is in no network now, so the firewall lets nobody in for it yet", crate::l10n::Arg::data("tweak", &t.id, "name", &t.id), ports)),
                 },
                 Action::Packages { .. } => {} // merged into the transactions by the plan
                 Action::LoginScreen { theme, sync, reset } => {

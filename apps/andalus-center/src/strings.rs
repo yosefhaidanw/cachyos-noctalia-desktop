@@ -176,7 +176,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("rev.pacman", "From the repositories ({})", "من المستودعات ({})"),
     ("rev.pacman_d", "One pacman transaction.", "معاملة pacman واحدة."),
     ("rev.remove", "Removed ({})", "ستُزال ({})"),
-    ("rev.remove_d", "Only these packages are removed. Protected system packages never are.", "تُزال هذه الحزم فقط، ولا تُزال حزم النظام المحمية أبدًا."),
+    ("rev.remove_d", "What the system itself needs is never removed.", "لا يُزال أبدًا ما يحتاجه النظام نفسه."),
     ("rev.why_profile", "listed in the setup", "مذكورة في الإعداد"),
     ("rev.why_orphan", "no longer needed", "لم تعد مطلوبة"),
     ("rev.flatpak", "Flatpak ({})", "\u{200f}Flatpak ({})"),

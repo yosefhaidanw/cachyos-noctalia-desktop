@@ -57,6 +57,7 @@ pub mod look;
 pub mod opens;
 pub mod pack;
 pub mod phone;
+pub mod plain;
 pub mod plan;
 pub mod printing;
 pub mod pointer;

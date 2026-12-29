@@ -90,6 +90,9 @@ pub(crate) struct Asked {
     /// only this setting: its id and name
     one: Option<(String, String)>,
     undo: apply::Undo,
+    /// what the system part does, and what is not undone, in sentences
+    ops: Vec<String>,
+    not: Vec<String>,
     /// what goes back, by the names people know
     names: Vec<String>,
     /// what was changed since and stays, by name
@@ -112,12 +115,17 @@ fn named<'a>(names: &did::Names, of: impl DoubleEndedIterator<Item = &'a Entry>)
     if plain.is_empty() { vec![] } else { names.of("", &plain).into_iter().map(|t| t.name).collect() }
 }
 
+/// (Where the names of what was changed are known they say it.)
+fn not_undone(names: &did::Names, u: &apply::Undo) -> Vec<String> {
+    u.not_undone.iter().filter(|n| u.changed.is_empty() || n.key != "undo_changed").map(|n| names.stays(n)).collect()
+}
+
 /// Only `id` out of `run`, or why not. Not on the UI thread.
 pub(crate) fn one_undo(run: &str, id: &str) -> Result<Asked, String> {
     let names = did::Names::read();
     let undo = andalus_core::part::plan_undo(run, id).map_err(|r| did::why(&r, &names))?;
     let now = if super::history::simple(&undo) { vec![id.to_string()] } else { vec![] };
-    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), names: vec![], stays: named(&names, undo.changed.iter()), now, app: None, undo })
+    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), names: vec![], stays: named(&names, undo.changed.iter()), now, app: None, ops: names.ops(&undo.job.ops), not: not_undone(&names, &undo), undo })
 }
 
 /// Take a run back. One setting that needs no password goes back at once, without a question and
@@ -145,7 +153,7 @@ pub(crate) fn pressed_undo(st: &Rc<Studio>, run: String, by: Option<&gtk::Button
                 [t] => if let told::What::Installed(id) = &t.what { Some(id.clone()) } else { None },
                 _ => None,
             };
-            Asked { now, app, names: named(&names, undo.user.iter().filter(|e| !by_value(e))), stays: named(&names, undo.changed.iter()), undo, run, one: None }
+            Asked { now, app, names: named(&names, undo.user.iter().filter(|e| !by_value(e))), stays: named(&names, undo.changed.iter()), ops: names.ops(&undo.job.ops), not: not_undone(&names, &undo), undo, run, one: None }
         })
         .await;
         if u.now.len() == 1 {
@@ -177,15 +185,16 @@ pub(crate) fn take_back(st: &Rc<Studio>, u: Asked) {
 }
 
 fn ask_undo(st: &Rc<Studio>, asked: Asked) {
-    let Asked { run, one, undo: u, names, stays, now, app: _ } = asked;
+    let Asked { run, one, undo: u, ops, not, names, stays, now, app: _ } = asked;
     // one paragraph per line, each in the UI's direction: in Arabic a line starts with a
     // right-to-left mark (else a line whose first letter is Latin turns left to right)
     let start = if crate::i18n::is_arabic() { "\u{200f}• " } else { "• " };
-    let mut lines: Vec<String> = u.job.ops.iter().map(|o| format!("{start}{}", crate::i18n::tx(&o.text()))).collect();
+    let mut lines: Vec<String> = ops.iter().map(|o| format!("{start}{o}")).collect();
     // (the only thing in it: the question itself names it)
     let single = names.len() == 1 && u.job.ops.is_empty() && !u.user.iter().any(by_value);
     if one.is_none() && !names.is_empty() && !single {
-        lines.insert(0, widgets::rtl(&trf("ut.back_to", &[&names.join(tr("dash7.sep"))])));
+        let back = trf("ut.back_to", &[&names.join(tr("dash7.sep"))]);
+        lines.push(if ops.is_empty() { widgets::rtl(&back) } else { format!("{start}{back}") });
     }
     lines.extend(u.user.iter().filter(|e| by_value(e)).map(|e| widgets::rtl(&trf("ut.screens_to", &[&undo_to(&e.kind, e.before.as_deref())]))));
     let nothing = u.job.ops.is_empty() && u.user.is_empty();
@@ -193,10 +202,9 @@ fn ask_undo(st: &Rc<Studio>, asked: Asked) {
     if !stays.is_empty() {
         body.push_str(&format!("\n\n{}", widgets::rtl(&trf("ut.stay_since", &[&stays.join(tr("dash7.sep"))]))));
     }
-    let not: Vec<_> = u.not_undone.iter().filter(|n| stays.is_empty() || n.key != "undo_changed").collect();
     if !not.is_empty() {
         let dot = if crate::i18n::is_arabic() { "\u{200f}· " } else { "· " };
-        body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), not.iter().map(|n| format!("{dot}{}", crate::i18n::tx(n))).collect::<Vec<_>>().join("\n")));
+        body.push_str(&format!("\n\n{}\n{}", tr("hist.undo_stays"), not.iter().map(|n| format!("{dot}{n}")).collect::<Vec<_>>().join("\n")));
     }
     if !u.job.ops.is_empty() {
         body.push_str(&format!("\n\n{}", tr("rev.confirm_pw")));

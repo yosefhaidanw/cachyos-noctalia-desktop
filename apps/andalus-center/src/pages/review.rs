@@ -10,7 +10,7 @@ use adw::prelude::*;
 use andalus_core::plan::Plan;
 use andalus_core::profile::Profile;
 use andalus_core::tweaks::{Action, TakesEffect};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// A tweak's name in the current language (`app:<id>` = an app's setup).
@@ -187,7 +187,7 @@ fn lines(title: &str, desc: &str, rows: &[(String, String)], icon: &str, class: 
 }
 
 /// A sign and what it means, with a quieter line under it.
-fn line(icon: &str, class: &str, text: &str, sub: &str) -> gtk::Box {
+pub fn line(icon: &str, class: &str, text: &str, sub: &str) -> gtk::Box {
     let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     h.add_css_class("know");
     if !icon.is_empty() {
@@ -402,7 +402,9 @@ fn can_leave(st: &Rc<Studio>, card: &changes::Card, name: &str, i: Item, look: &
 
 /// The court: what goes first (nothing may leave unnoticed), then what comes, the default apps,
 /// the settings and the look. Package names, files and services are under "Technical details".
-fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
+/// Gives the place under what goes, for what goes with it.
+fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) -> gtk::Box {
+    let along = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
     let looks: Vec<String> = plan.tweaks.iter().filter(|tc| is_look(ctx, &tc.id)).map(|tc| tc.id.clone()).collect();
     let gone = changes::removed(ctx, plan);
@@ -418,7 +420,9 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
             can_leave(st, &card, &r.name, Item::Gone(r.app.clone(), r.packages.clone()), &looks);
             g.put(&card.child);
         }
-        c.append(&changes::section(tr("a6.r_remove"), gone.len(), tr("rev.remove_d"), &g));
+        let s = changes::section(tr("a6.r_remove"), gone.len(), tr("rev.remove_d"), &g);
+        s.append(&along);
+        c.append(&s);
     }
     if !plan.apps.is_empty() {
         let g = changes::grid();
@@ -477,6 +481,7 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
         c.append(&changes::section(tr("rev.look_t"), look.len(), "", &g));
         look_now(st, ctx, look);
     }
+    along
 }
 
 /// What could not be checked, warnings, suggestions, what is already fine.
@@ -681,7 +686,7 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
             l.set_label(&format!("{} · {}", tr("ut.none_gone"), l.label()));
         }
     }
-    what(st, ctx, c, plan);
+    let place = what(st, ctx, c, plan);
     notes(ctx, c, plan);
     c.append(&technical(ctx, plan));
     let restart = Rc::new(Cell::new(restarts(ctx, plan)));
@@ -694,6 +699,26 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
     // like `andalus apply`: no system part without the installed helper (a simulation may run)
     let blocked = plan.needs_root() && !ctx.helper && st.fake.is_none();
     st.next_sensitive(!blocked);
+    // what goes besides, under what goes and in the question; the button waits for it
+    let besides: Rc<RefCell<String>> = Rc::default();
+    let packages: Vec<String> = plan.remove.iter().filter(|r| !r.flatpak).map(|r| r.package.clone()).collect();
+    if !packages.is_empty() {
+        st.next_sensitive(false);
+        let keep: Vec<String> = plan.pacman.iter().chain(&plan.aur).cloned().collect();
+        let (w, place, ctx, besides) = (Rc::downgrade(st), place.downgrade(), ctx.clone(), besides.clone());
+        st.spawn(async move {
+            let said = crate::removal::in_review(&ctx, packages, keep, gone).await;
+            let (Some(st), Some(place)) = (w.upgrade(), place.upgrade().filter(|p| p.root().is_some())) else { return };
+            match said {
+                Ok(v) => {
+                    v.iter().for_each(|t| place.append(&line("studio-package-x-generic-symbolic", "", t, "")));
+                    besides.replace(v.join("\n\n"));
+                }
+                Err(why) => place.append(&line("studio-status-attention-symbolic", "level-warn", &why, "")),
+            }
+            st.next_sensitive(!blocked);
+        });
+    }
     let (now, later) = (ask_first(ctx, plan, false), ask_first(ctx, plan, true));
     let w = Rc::downgrade(st);
     let confirm: Rc<dyn Fn()> = Rc::new(move || {
@@ -703,7 +728,9 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
             st.go("apply");
         };
         let Some((title, text)) = (if restart.get() { &later } else { &now }) else { return go(&st) };
-        let d = adw::AlertDialog::new(Some(title), Some(text));
+        let more = besides.borrow();
+        let text = if more.is_empty() { text.clone() } else { format!("{more}\n\n{text}") };
+        let d = adw::AlertDialog::new(Some(title), Some(&text));
         d.add_response("cancel", tr("common.cancel"));
         d.add_response("apply", &if gone > 0 { crate::i18n::trn("ut.go_gone", gone, &[]) } else { tr("rev.apply").to_string() });
         d.set_response_appearance("apply", if gone > 0 { adw::ResponseAppearance::Destructive } else { adw::ResponseAppearance::Suggested });
