@@ -503,6 +503,11 @@ mod tests {
                 // (two lines of a card: nothing is ever cut off)
                 let n = d.chars().filter(|c| !matches!(c, '\u{200e}' | '\u{200f}')).count();
                 assert!(n <= 80, "{} {lang:?}: {n} letters", a.id);
+                assert!(d.ends_with(['.', '…']), "{} {lang:?}: one whole sentence", a.id);
+                // what it is made with, and the words of the trade, help nobody to choose
+                for w in ["client", "frontend", "front end", "GTK", "Qt", "Electron", "Rust", "PWA", "IDE", "GUI", "Wayland", "عميل", "واجهة رسومية"] {
+                    assert!(!d.split(|c: char| !c.is_alphanumeric()).any(|x| x == w) && !(w.contains(' ') && d.contains(w)), "{} {lang:?}: {w}", a.id);
+                }
                 // a note is for the person who reads it, not about the PC this was made on
                 let note = field(lang, "app", &a.id, "notes", &a.notes);
                 assert!(!note.contains("reference PC") && !note.contains("reference setup") && !note.contains("المرجعي"), "{} {lang:?}: {note}", a.id);

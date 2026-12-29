@@ -7,6 +7,7 @@ schema = 1
 id = "chromium"
 name = "Chromium"
 description = "What Chrome is built from, without Google's own additions."
+tags = ["browser", "متصفح"]
 category = "browsers"
 role = "browser"
 icon = "chromium"
@@ -21,6 +22,7 @@ license = "BSD-3-Clause"
 id = "helium"
 name = "Helium"
 description = "Plain, private browser that blocks ads from the start."
+tags = ["privacy"]
 category = "browsers"
 role = "browser"
 icon = "helium-browser"
@@ -50,6 +52,7 @@ license = "proprietary"
 id = "mullvad-browser"
 name = "Mullvad Browser"
 description = "Makes you look like everybody else to websites. Best with a VPN."
+tags = ["متصفح"]
 category = "browsers"
 role = "browser"
 icon = "mullvad-browser"
@@ -79,6 +82,7 @@ license = "MIT"
 id = "element"
 name = "Element"
 description = "Chats in open Matrix rooms, private when you want."
+tags = ["encrypted", "مشفر"]
 category = "communication"
 icon = "element"
 source = "repo"
@@ -107,6 +111,7 @@ license = "GPL-3.0"
 id = "zoom"
 name = "Zoom"
 description = "Joins video meetings, and holds your own."
+tags = ["video conferencing"]
 category = "communication"
 icon = "Zoom"
 source = "flatpak"
@@ -122,6 +127,7 @@ notes = "Wayland screen-share works through the portal on recent versions."
 id = "okular"
 name = "Okular"
 description = "Reads PDF, books and comics, fills in forms and signs."
+tags = ["epub"]
 category = "office"
 role = "document-viewer"
 icon = "okular"
@@ -150,6 +156,7 @@ license = "GPL-2.0"
 id = "calibre"
 name = "Calibre"
 description = "Sorts your e-books and turns them into other formats."
+tags = ["converter"]
 category = "office"
 icon = "calibre-gui"
 source = "repo"
@@ -164,6 +171,7 @@ license = "GPL-3.0"
 id = "qalculate"
 name = "Qalculate!"
 description = "Calculates with units and currencies: type 5 inch to cm."
+tags = ["math", "رياضيات"]
 category = "office"
 icon = "qalculate"
 source = "repo"
@@ -275,6 +283,7 @@ license = "GPL-3.0"
 id = "ardour"
 name = "Ardour"
 description = "Records and mixes music on many tracks, like a studio."
+tags = ["تسجيل", "صوت"]
 category = "production"
 icon = "ardour"
 source = "repo"
@@ -289,6 +298,7 @@ notes = "realtime-privileges lets it record without delay."
 id = "parabolic"
 name = "Parabolic"
 description = "Saves videos or their sound from many websites."
+tags = ["تنزيل"]
 category = "production"
 icon = "org.nickvision.tubeconverter"
 source = "flatpak"
@@ -303,6 +313,7 @@ license = "MIT"
 id = "pinta"
 name = "Pinta"
 description = "Quick picture edits with layers, much like Paint.NET."
+tags = ["editor", "محرر"]
 category = "graphics"
 icon = "com.github.PintaProject.Pinta"
 source = "repo"
@@ -347,6 +358,7 @@ license = "GPL-3.0"
 id = "ludusavi"
 name = "Ludusavi"
 description = "Copies the saved games of your whole library and brings them back."
+tags = ["احتياطي"]
 category = "gaming"
 part = "game-library"
 icon = "com.github.mtkennerly.ludusavi"
@@ -375,6 +387,7 @@ license = "GPL-3.0"
 id = "duckstation"
 name = "DuckStation"
 description = "Plays PlayStation 1 games, sharper than back then."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "org.duckstation.DuckStation"
 source = "flatpak"
@@ -388,6 +401,7 @@ notes = "AUR package is stale; use Flatpak."
 id = "ppsspp"
 name = "PPSSPP"
 description = "Plays PSP games in large on this screen."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "ppsspp"
 source = "repo"
@@ -402,6 +416,7 @@ license = "GPL-2.0"
 id = "cemu"
 name = "Cemu"
 description = "Plays Wii U games."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "info.cemu.Cemu"
 source = "flatpak"
@@ -415,6 +430,7 @@ license = "MPL-2.0"
 id = "azahar"
 name = "Azahar"
 description = "Plays Nintendo 3DS games."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "org.azahar_emu.Azahar"
 source = "flatpak"
@@ -468,6 +484,7 @@ license = "proprietary"
 id = "dbeaver"
 name = "DBeaver"
 description = "Looks into almost any database and changes it."
+tags = ["sql"]
 category = "development"
 icon = "dbeaver"
 source = "repo"
@@ -482,6 +499,7 @@ license = "Apache-2.0"
 id = "zellij"
 name = "Zellij"
 description = "Several terminals in one window, with the keys on show."
+tags = ["طرفية"]
 category = "terminal"
 icon = "utilities-terminal"
 source = "repo"
@@ -495,6 +513,7 @@ license = "MIT"
 id = "yazi"
 name = "Yazi"
 description = "Goes through your folders in the terminal, with pictures."
+tags = ["file manager"]
 category = "terminal"
 icon = "system-file-manager"
 source = "repo"
@@ -550,6 +569,7 @@ license = "GPL-3.0"
 id = "kdiskmark"
 name = "KDiskMark"
 description = "Measures how fast your disk reads and writes."
+tags = ["benchmark"]
 category = "system"
 icon = "kdiskmark"
 source = "repo"
@@ -577,6 +597,7 @@ notes = "Use carefully as root. Pacman cache is better handled by paccache (pacm
 id = "kleopatra"
 name = "Kleopatra"
 description = "Signs and encrypts files and mails with your own keys."
+tags = ["email", "بريد"]
 category = "security"
 icon = "kleopatra"
 source = "repo"
@@ -590,6 +611,7 @@ license = "GPL-2.0"
 id = "veracrypt"
 name = "VeraCrypt"
 description = "Locks files or a whole USB stick behind a password."
+tags = ["encrypted", "مشفر"]
 category = "security"
 icon = "veracrypt"
 source = "repo"
@@ -603,6 +625,7 @@ license = "Apache-2.0 / TrueCrypt-3.0"
 id = "opensnitch"
 name = "OpenSnitch"
 description = "Asks you before a program connects to the internet."
+tags = ["firewall", "جدار ناري"]
 category = "security"
 icon = "opensnitch-ui"
 source = "repo"
@@ -672,6 +695,7 @@ license = "GPL-3.0"
 id = "quickemu"
 name = "Quickemu"
 description = "Downloads and starts another system with one command."
+tags = ["vm", "افتراضي", "تنزيل"]
 category = "virtualization"
 part = "vm-systems"
 icon = "computer"
@@ -694,7 +718,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
-tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "rdp", "vnc"]
+tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "rdp", "vnc", "بعيد"]
 notes = "Plasma 6 also has built-in RDP server (System Settings > Remote Desktop, krdp)."
 
 [[app]]
@@ -712,13 +736,14 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "بارسك"]
+tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "بارسك", "stream", "بعيد", "بث", "ألعاب"]
 notes = "Linux can only be a client, not a host."
 
 [[app]]
 id = "alpaca"
 name = "Alpaca"
 description = "Chat with AI models that run on this PC."
+tags = ["محادثة"]
 category = "ai"
 part = "ai-local"
 icon = "com.jeffser.Alpaca"
@@ -734,6 +759,7 @@ notes = "Flatpak only (no repo/AUR package named 'alpaca')."
 id = "lm-studio"
 name = "LM Studio"
 description = "Finds AI models, downloads them and runs them here."
+tags = ["local llm", "llm", "تنزيل"]
 category = "ai"
 part = "ai-local"
 icon = "lm-studio"
@@ -752,6 +778,7 @@ license = "proprietary"
 id = "floorp"
 name = "Floorp"
 description = "Firefox with tabs at the side and more to set to your taste."
+tags = ["browser", "متصفح"]
 category = "browsers"
 role = "browser"
 icon = "floorp"
@@ -782,6 +809,7 @@ license = "BSD-3-Clause"
 id = "microsoft-edge"
 name = "Microsoft Edge"
 description = "Microsoft's browser: sign in and your Edge things are here."
+tags = ["sync", "مزامنة"]
 category = "browsers"
 role = "browser"
 icon = "com.microsoft.Edge"
@@ -798,6 +826,7 @@ notes = "Flathub build is community-maintained (unverified); the AUR package rep
 id = "waterfox"
 name = "Waterfox"
 description = "Firefox without reports home, in its classic look too."
+tags = ["privacy", "خصوصية"]
 category = "browsers"
 role = "browser"
 icon = "waterfox"
@@ -830,6 +859,7 @@ license = "GPL-3.0-or-later"
 id = "mumble"
 name = "Mumble"
 description = "Talk while you play, with next to no delay."
+tags = ["encrypted", "chat", "voice", "مشفر", "محادثة", "صوت"]
 category = "communication"
 icon = "mumble"
 source = "repo"
@@ -844,6 +874,7 @@ license = "BSD-3-Clause"
 id = "teamspeak"
 name = "TeamSpeak 3"
 description = "Talk with your clan on its TeamSpeak server."
+tags = ["chat", "voice", "محادثة", "ألعاب", "صوت"]
 category = "communication"
 icon = "teamspeak3"
 source = "repo"
@@ -916,6 +947,7 @@ license = "LGPL-2.1-or-later"
 id = "mailspring"
 name = "Mailspring"
 description = "All mailboxes as one, and mails that come back later."
+tags = ["email"]
 category = "communication"
 role = "mail"
 icon = "mailspring"
@@ -971,6 +1003,7 @@ license = "GPL-3.0-only"
 id = "simplex"
 name = "SimpleX Chat"
 description = "Private messages without a number, a name or an account."
+tags = ["encrypted", "مشفر"]
 category = "communication"
 icon = "chat.simplex.simplex"
 source = "flatpak"
@@ -983,6 +1016,7 @@ license = "AGPL-3.0-or-later"
 id = "dino"
 name = "Dino"
 description = "Chats and calls over open XMPP (Jabber) servers."
+tags = ["محادثة"]
 category = "communication"
 icon = "im.dino.Dino"
 source = "repo"
@@ -1066,6 +1100,7 @@ license = "proprietary"
 id = "master-pdf-editor"
 name = "Master PDF Editor"
 description = "Changes text and pictures in a PDF, and fills in forms."
+tags = ["ocr", "محرر"]
 category = "office"
 icon = "net.code_industry.MasterPDFEditor"
 source = "flatpak"
@@ -1104,7 +1139,7 @@ packages.flatpak = "com.github.johnfactotum.Foliate"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["ebook"]
+tags = ["ebook", "epub"]
 
 [[app]]
 id = "readest"
@@ -1117,7 +1152,7 @@ packages.flatpak = "com.bilingify.readest"
 recommended = false
 installed_on_reference = false
 license = "AGPL-3.0-or-later"
-tags = ["ebook"]
+tags = ["ebook", "notes", "sync", "ملاحظات", "مزامنة"]
 
 [[app]]
 id = "komikku"
@@ -1147,7 +1182,7 @@ packages.flatpak = "org.gnucash.GnuCash"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["finance"]
+tags = ["finance", "accounting", "محاسبة", "أموال"]
 
 [[app]]
 id = "kmymoney"
@@ -1161,7 +1196,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["finance"]
+tags = ["finance", "أموال"]
 
 [[app]]
 id = "homebank"
@@ -1176,7 +1211,7 @@ packages.flatpak = "fr.free.Homebank"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["finance"]
+tags = ["finance", "أموال"]
 
 [[app]]
 id = "drawio"
@@ -1191,7 +1226,7 @@ packages.flatpak = "com.jgraph.drawio.desktop"
 recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
-tags = ["diagram"]
+tags = ["diagram", "editor", "محرر"]
 
 [[app]]
 id = "texstudio"
@@ -1206,7 +1241,7 @@ packages.flatpak = "org.texstudio.TeXstudio"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-tags = ["latex"]
+tags = ["latex", "editor", "محرر"]
 
 [[app]]
 id = "skanpage"
@@ -1221,7 +1256,7 @@ packages.flatpak = "org.kde.skanpage"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["scanner"]
+tags = ["scanner", "ocr"]
 
 [[app]]
 id = "naps2"
@@ -1235,7 +1270,7 @@ packages.flatpak = "com.naps2.Naps2"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["scanner"]
+tags = ["scanner", "ocr"]
 
 [[app]]
 id = "microsoft-365-web"
@@ -1259,6 +1294,7 @@ notes = "No Linux client; the web apps need a Microsoft account."
 id = "trilium"
 name = "Trilium Notes"
 description = "Large collections of notes, sorted like a tree."
+tags = ["sync", "مزامنة"]
 category = "notes"
 icon = "org.triliumnotes.Trilium"
 source = "flatpak"
@@ -1271,6 +1307,7 @@ license = "AGPL-3.0-or-later"
 id = "appflowy"
 name = "AppFlowy"
 description = "Notes, tables and task boards, much like Notion."
+tags = ["database", "قواعد بيانات"]
 category = "notes"
 icon = "io.appflowy.AppFlowy"
 source = "flatpak"
@@ -1284,6 +1321,7 @@ license = "AGPL-3.0-only"
 id = "anytype"
 name = "Anytype"
 description = "Notes and lists that stay on your devices, encrypted."
+tags = ["database"]
 category = "notes"
 icon = "io.anytype.anytype"
 source = "flatpak"
@@ -1299,6 +1337,7 @@ notes = "Source-available, not OSI open source."
 id = "notesnook"
 name = "Notesnook"
 description = "Notes only you can read, the same on every device."
+tags = ["encrypted", "sync", "مشفر", "مزامنة"]
 category = "notes"
 icon = "com.notesnook.Notesnook"
 source = "flatpak"
@@ -1312,6 +1351,7 @@ license = "GPL-3.0-or-later"
 id = "zettlr"
 name = "Zettlr"
 description = "For long texts and research, with sources at hand."
+tags = ["editor", "markdown", "محرر"]
 category = "notes"
 icon = "com.zettlr.Zettlr"
 source = "flatpak"
@@ -1336,6 +1376,7 @@ license = "AGPL-3.0-only"
 id = "marknote"
 name = "Marknote"
 description = "Plain notes, sorted into notebooks."
+tags = ["markdown"]
 category = "notes"
 icon = "org.kde.marknote"
 source = "repo"
@@ -1350,6 +1391,7 @@ license = "GPL-2.0-or-later"
 id = "ghostwriter"
 name = "Ghostwriter"
 description = "Write in peace: only your text on the screen."
+tags = ["editor", "markdown", "محرر"]
 category = "notes"
 icon = "ghostwriter"
 source = "repo"
@@ -1373,7 +1415,7 @@ packages.flatpak = "io.github.mrvladus.List"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-tags = ["todo", "tasks"]
+tags = ["todo", "tasks", "sync", "مزامنة"]
 
 [[app]]
 id = "super-productivity"
@@ -1466,6 +1508,7 @@ license = "GPL-3.0-or-later"
 id = "elisa"
 name = "Elisa"
 description = "Plays your music, sorted by album and artist."
+tags = ["player", "موسيقى", "مشغل"]
 category = "media"
 role = "music-player"
 icon = "elisa"
@@ -1496,6 +1539,7 @@ license = "GPL-3.0-only"
 id = "feishin"
 name = "Feishin"
 description = "Plays the music on your Jellyfin or Navidrome server."
+tags = ["player", "مشغل"]
 category = "media"
 icon = "feishin"
 source = "repo"
@@ -1523,6 +1567,7 @@ license = "AGPL-3.0-or-later"
 id = "tidal-hifi"
 name = "TIDAL Hi-Fi"
 description = "Your TIDAL music in a window of its own."
+tags = ["stream", "بث"]
 category = "media"
 icon = "com.mastermindzh.tidal-hifi"
 source = "flatpak"
@@ -1537,6 +1582,7 @@ notes = "Unofficial wrapper around TIDAL's web player; needs a TIDAL subscriptio
 id = "shortwave"
 name = "Shortwave"
 description = "Listen to 30,000 radio stations from all over the world."
+tags = ["player", "مشغل"]
 category = "media"
 icon = "de.haeckerfelix.Shortwave"
 source = "repo"
@@ -1560,7 +1606,7 @@ packages.flatpak = "org.kde.kasts"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["podcast"]
+tags = ["podcast", "player", "sync", "مشغل", "تنزيل", "مزامنة"]
 
 [[app]]
 id = "hypnotix"
@@ -1574,7 +1620,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["iptv"]
+tags = ["iptv", "player", "مشغل"]
 
 [[app]]
 id = "picard"
@@ -1589,7 +1635,7 @@ packages.flatpak = "org.musicbrainz.Picard"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["tagger"]
+tags = ["tagger", "موسيقى", "صوت"]
 
 [[app]]
 id = "kid3"
@@ -1604,7 +1650,7 @@ packages.flatpak = "org.kde.kid3"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["tagger"]
+tags = ["tagger", "editor", "محرر", "صوت"]
 
 # ---------------------------------------------------------------------------
 # Video & Audio Production (added 2026-12-21: community-popular apps)
@@ -1662,7 +1708,7 @@ packages.flatpak = "org.aegisub.Aegisub"
 recommended = false
 installed_on_reference = false
 license = "BSD-3-Clause"
-tags = ["subtitles"]
+tags = ["subtitles", "editor", "محرر"]
 
 [[app]]
 id = "kooha"
@@ -1677,7 +1723,7 @@ packages.flatpak = "io.github.seadve.Kooha"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["screen-recorder"]
+tags = ["screen-recorder", "شاشة"]
 
 [[app]]
 id = "lmms"
@@ -1692,7 +1738,7 @@ packages.flatpak = "io.lmms.LMMS"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["daw"]
+tags = ["daw", "editor", "محرر", "صوت"]
 
 [[app]]
 id = "mixxx"
@@ -1707,7 +1753,7 @@ packages.flatpak = "org.mixxx.Mixxx"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["dj"]
+tags = ["dj", "تسجيل"]
 
 [[app]]
 id = "reaper"
@@ -1721,7 +1767,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["daw"]
+tags = ["daw", "صوت"]
 notes = "Commercial (discounted licence for personal use); the evaluation is fully functional."
 
 [[app]]
@@ -1737,7 +1783,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["daw"]
+tags = ["daw", "تصميم", "صوت"]
 notes = "Requires a paid licence; demo mode cannot save."
 
 [[app]]
@@ -1752,7 +1798,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["vst"]
+tags = ["vst", "daw", "wine", "صوت"]
 notes = "Needs Wine (wine-staging recommended); run `yabridgectl sync` after adding plugin folders."
 
 # ---------------------------------------------------------------------------
@@ -1777,6 +1823,7 @@ tags = ["raw", "lightroom-alternative"]
 id = "xnviewmp"
 name = "XnView MP"
 description = "Looks through many pictures fast and converts them together."
+tags = ["converter"]
 category = "graphics"
 icon = "com.xnview.XnViewMP"
 source = "flatpak"
@@ -1791,6 +1838,7 @@ notes = "Free for private use."
 id = "kolourpaint"
 name = "KolourPaint"
 description = "Draw and cut pictures as in the old Paint."
+tags = ["editor", "محرر"]
 category = "graphics"
 icon = "kolourpaint"
 source = "repo"
@@ -1814,7 +1862,7 @@ packages.flatpak = "org.pencil2d.Pencil2D"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-only"
-tags = ["animation"]
+tags = ["animation", "vector", "رسوم متحركة", "متجه"]
 
 [[app]]
 id = "synfig"
@@ -1829,7 +1877,7 @@ packages.flatpak = "org.synfig.SynfigStudio"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["animation"]
+tags = ["animation", "vector", "رسوم متحركة", "متجه"]
 
 [[app]]
 id = "opentoonz"
@@ -1844,7 +1892,7 @@ packages.flatpak = "io.github.OpenToonz"
 recommended = false
 installed_on_reference = false
 license = "BSD-3-Clause"
-tags = ["animation"]
+tags = ["animation", "رسوم متحركة"]
 
 [[app]]
 id = "aseprite"
@@ -1858,7 +1906,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["pixel-art"]
+tags = ["pixel-art", "editor", "محرر", "رسوم متحركة"]
 notes = "Source-available; the AUR builds it from source (long compile). Prebuilt binaries are sold on Steam/itch."
 
 [[app]]
@@ -1873,7 +1921,7 @@ packages.flatpak = "com.orama_interactive.Pixelorama"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-tags = ["pixel-art"]
+tags = ["pixel-art", "editor", "animation", "محرر"]
 
 [[app]]
 id = "scribus"
@@ -1888,12 +1936,13 @@ packages.flatpak = "net.scribus.Scribus"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["dtp", "indesign-alternative"]
+tags = ["dtp", "indesign-alternative", "pdf"]
 
 [[app]]
 id = "fontforge"
 name = "FontForge"
 description = "Draws and changes the letters of a font."
+tags = ["editor", "محرر"]
 category = "graphics"
 icon = "org.fontforge.FontForge"
 source = "repo"
@@ -1932,7 +1981,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["design", "ui"]
+tags = ["design", "ui", "تصميم"]
 notes = "No official Linux client; runs in Brave as a PWA. Local fonts need the Figma font helper (AUR figma-agent-linux)."
 
 [[app]]
@@ -1947,7 +1996,7 @@ requires = ["brave"]
 recommended = false
 installed_on_reference = false
 license = "MPL-2.0"
-tags = ["design", "ui", "figma-alternative"]
+tags = ["design", "ui", "figma-alternative", "تصميم"]
 notes = "Can also be self-hosted."
 
 # ---------------------------------------------------------------------------
@@ -1971,6 +2020,7 @@ tags = ["3d-printing", "slicer"]
 id = "openscad"
 name = "OpenSCAD"
 description = "Builds 3D parts from lines you write, not by drawing."
+tags = ["cad", "تصميم"]
 category = "cad"
 icon = "openscad"
 source = "repo"
@@ -1985,6 +2035,7 @@ license = "GPL-2.0-or-later"
 id = "librecad"
 name = "LibreCAD"
 description = "Flat technical drawings, saved as DXF."
+tags = ["cad", "تصميم"]
 category = "cad"
 icon = "librecad"
 source = "repo"
@@ -1999,6 +2050,7 @@ license = "GPL-2.0-only"
 id = "sweethome3d"
 name = "Sweet Home 3D"
 description = "Draw your home, put furniture in and walk through it."
+tags = ["تصميم"]
 category = "cad"
 icon = "sweethome3d"
 source = "repo"
@@ -2024,7 +2076,7 @@ packages.flatpak = "org.vinegarhq.Vinegar"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-tags = ["roblox"]
+tags = ["roblox", "wine"]
 
 [[app]]
 id = "minecraft-launcher"
@@ -2056,7 +2108,7 @@ packages.flatpak = "com.modrinth.ModrinthApp"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-tags = ["minecraft"]
+tags = ["minecraft", "launcher", "مشغل"]
 
 [[app]]
 id = "curseforge"
@@ -2092,6 +2144,7 @@ license = "MIT"
 id = "minigalaxy"
 name = "Minigalaxy"
 description = "Downloads your GOG games and starts them."
+tags = ["تنزيل"]
 category = "gaming"
 part = "game-stores"
 icon = "io.github.sharkwouter.Minigalaxy"
@@ -2106,6 +2159,7 @@ license = "GPL-3.0-or-later"
 id = "portproton"
 name = "PortProton"
 description = "Runs Windows games and shops like Epic, EA and Battle.net."
+tags = ["launcher", "proton", "مشغل"]
 category = "gaming"
 part = "game-windows"
 icon = "ru.linux_gaming.PortProton"
@@ -2169,6 +2223,7 @@ notes = "Enable per game with ENABLE_VKBASALT=1; GOverlay can configure it."
 id = "melonds"
 name = "melonDS"
 description = "Plays Nintendo DS games with both screens."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "net.kuribo64.melonDS"
 source = "flatpak"
@@ -2182,6 +2237,7 @@ license = "GPL-3.0-or-later"
 id = "xemu"
 name = "xemu"
 description = "Plays games of the first Xbox."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "app.xemu.xemu"
 source = "flatpak"
@@ -2194,6 +2250,7 @@ license = "GPL-2.0-only"
 id = "mgba"
 name = "mGBA"
 description = "Plays Game Boy Advance, Color and Game Boy games."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "io.mgba.mGBA"
 source = "repo"
@@ -2222,6 +2279,7 @@ license = "GPL-3.0-or-later"
 id = "mame"
 name = "MAME"
 description = "Plays the games of old arcade machines."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "mame"
 source = "repo"
@@ -2236,6 +2294,7 @@ license = "GPL-2.0-or-later"
 id = "flycast"
 name = "Flycast"
 description = "Plays Sega Dreamcast games."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "org.flycast.Flycast"
 source = "flatpak"
@@ -2248,6 +2307,7 @@ license = "GPL-2.0-only"
 id = "shadps4"
 name = "shadPS4"
 description = "Plays some PlayStation 4 games. Still at its beginning."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "net.shadps4.shadPS4"
 source = "flatpak"
@@ -2261,6 +2321,7 @@ notes = "Experimental; game compatibility is limited."
 id = "snes9x"
 name = "Snes9x"
 description = "Plays Super Nintendo games, also on slow PCs."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "snes9x"
 source = "repo"
@@ -2276,6 +2337,7 @@ notes = "Free for non-commercial use only."
 id = "rmg"
 name = "Rosalie's Mupen GUI"
 description = "Plays Nintendo 64 games."
+tags = ["emulator", "محاكي"]
 category = "emulators"
 icon = "com.github.Rosalie241.RMG"
 source = "flatpak"
@@ -2314,6 +2376,7 @@ license = "MIT"
 id = "steam-rom-manager"
 name = "Steam ROM Manager"
 description = "Puts your old console games into Steam, with covers."
+tags = ["صور"]
 category = "emulators"
 icon = "com.steamgriddb.steam-rom-manager"
 source = "flatpak"
@@ -2384,6 +2447,7 @@ license = "GPL-3.0-or-later"
 id = "hardinfo2"
 name = "HardInfo2"
 description = "Lists every part of this PC and tests its speed."
+tags = ["benchmark"]
 category = "hardware"
 icon = "hardinfo2"
 source = "repo"
@@ -2397,6 +2461,7 @@ license = "GPL-2.0-or-later"
 id = "input-remapper"
 name = "Input Remapper"
 description = "Gives keys and mouse buttons another job."
+tags = ["macro", "ماكرو"]
 category = "hardware"
 icon = "input-remapper"
 source = "aur"
@@ -2432,7 +2497,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-only"
-tags = ["corsair"]
+tags = ["corsair", "rgb", "macro", "ماكرو"]
 
 [[app]]
 id = "openlinkhub"
@@ -2494,6 +2559,7 @@ license = "LGPL-3.0-or-later"
 id = "occt"
 name = "OCCT"
 description = "Puts the PC under full load to see if it stays stable."
+tags = ["monitor", "مراقبة"]
 category = "hardware"
 icon = "occt"
 source = "repo"
@@ -2675,7 +2741,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["gamedev"]
+tags = ["gamedev", "editor", "محرر"]
 notes = "Flathub build is unofficial; the AUR package repackages Unity's .deb."
 
 [[app]]
@@ -2750,7 +2816,7 @@ packages.flatpak = "org.sqlitebrowser.sqlitebrowser"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["database"]
+tags = ["database", "قواعد بيانات"]
 
 [[app]]
 id = "beekeeper-studio"
@@ -2764,7 +2830,7 @@ packages.flatpak = "io.beekeeperstudio.Studio"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-tags = ["database"]
+tags = ["database", "editor", "sql", "محرر", "قواعد بيانات"]
 
 [[app]]
 id = "pgadmin"
@@ -2811,6 +2877,7 @@ tags = ["electronics"]
 id = "ghidra"
 name = "Ghidra"
 description = "Takes finished programs apart to see how they work."
+tags = ["reverse"]
 category = "development"
 icon = "ghidra"
 source = "repo"
@@ -2824,6 +2891,7 @@ license = "Apache-2.0"
 id = "imhex"
 name = "ImHex"
 description = "Shows the single bytes of a file, and what they mean."
+tags = ["editor", "hex", "reverse", "محرر"]
 category = "development"
 icon = "net.werwolv.ImHex"
 source = "flatpak"
@@ -2925,6 +2993,7 @@ notes = "Does not change your login shell; run chsh yourself if you want it."
 id = "tmux"
 name = "tmux"
 description = "Keeps terminals running after you close the window."
+tags = ["طرفية"]
 category = "terminal"
 icon = "utilities-terminal"
 source = "repo"
@@ -2964,6 +3033,7 @@ license = "MIT"
 id = "atuin"
 name = "Atuin"
 description = "Finds every command you ever typed, with Ctrl+R."
+tags = ["encrypted", "sync", "مشفر", "مزامنة"]
 category = "terminal"
 icon = "utilities-terminal"
 source = "repo"
@@ -3034,6 +3104,7 @@ license = "GPL-2.0-or-later"
 id = "doublecmd"
 name = "Double Commander"
 description = "Two folders side by side, like Total Commander."
+tags = ["file manager"]
 category = "desktop"
 role = "file-manager"
 icon = "doublecmd"
@@ -3051,6 +3122,7 @@ license = "GPL-2.0-or-later"
 id = "resources"
 name = "Resources"
 description = "Shows what uses the processor, memory and disks."
+tags = ["monitor", "مراقبة"]
 category = "system"
 role = "system-monitor"
 icon = "org.gnome.Resources"
@@ -3066,6 +3138,7 @@ license = "GPL-3.0-or-later"
 id = "czkawka"
 name = "Czkawka"
 description = "Finds photos and files you have twice."
+tags = ["duplicate"]
 category = "system"
 icon = "com.github.qarmin.czkawka"
 source = "repo"
@@ -3080,6 +3153,7 @@ license = "MIT"
 id = "gnome-disks"
 name = "GNOME Disks"
 description = "Shows how healthy your disks are, and formats them."
+tags = ["partition", "صور", "أقسام"]
 category = "system"
 icon = "org.gnome.DiskUtility"
 source = "repo"
@@ -3182,7 +3256,7 @@ packages.flatpak = "org.gnome.DejaDup"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["backup"]
+tags = ["backup", "احتياطي"]
 
 [[app]]
 id = "kup"
@@ -3196,7 +3270,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["backup"]
+tags = ["backup", "احتياطي"]
 notes = "It is set up in the System Settings, under Backups."
 
 [[app]]
@@ -3225,7 +3299,7 @@ packages.aur = ["kopia-ui-bin"]
 recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
-tags = ["backup"]
+tags = ["backup", "احتياطي"]
 notes = "AUR -bin package."
 
 [[app]]
@@ -3255,12 +3329,13 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
-tags = ["usb", "iso"]
+tags = ["usb", "iso", "صور"]
 
 [[app]]
 id = "copyq"
 name = "CopyQ"
 description = "Remembers all you copied, so you can paste it later."
+tags = ["clipboard", "حافظة"]
 category = "system"
 icon = "copyq"
 source = "repo"
@@ -3310,7 +3385,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "LGPL-2.1-or-later"
-tags = ["accessibility"]
+tags = ["accessibility", "speech"]
 
 # ---------------------------------------------------------------------------
 # Security & Privacy (added 2026-12-21: community-popular apps)
@@ -3343,7 +3418,7 @@ packages.flatpak = "com.belmoussaoui.Authenticator"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["2fa"]
+tags = ["2fa", "two-factor", "مصادقة"]
 
 [[app]]
 id = "ente-auth"
@@ -3357,7 +3432,7 @@ packages.flatpak = "io.ente.auth"
 recommended = false
 installed_on_reference = false
 license = "AGPL-3.0-only"
-tags = ["2fa"]
+tags = ["2fa", "encrypted", "backup", "cloud", "two-factor", "مشفر", "احتياطي", "سحاب", "مصادقة"]
 
 [[app]]
 id = "yubico-authenticator"
@@ -3398,12 +3473,13 @@ packages.flatpak = "io.github.linx_systems.ClamUI"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-tags = ["antivirus"]
+tags = ["antivirus", "scan"]
 
 [[app]]
 id = "onionshare"
 name = "OnionShare"
 description = "Sends files straight to somebody, without a name."
+tags = ["chat"]
 category = "security"
 icon = "org.onionshare.OnionShare"
 source = "repo"
@@ -3479,6 +3555,7 @@ tags = ["vpn"]
 id = "freefilesync"
 name = "FreeFileSync"
 description = "Compares two folders and makes them the same."
+tags = ["sync"]
 category = "sync"
 icon = "FreeFileSync"
 source = "repo"
@@ -3503,7 +3580,7 @@ packages.flatpak = "com.transmissionbt.Transmission"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0-or-later"
-tags = ["torrent"]
+tags = ["torrent", "bittorrent"]
 
 [[app]]
 id = "deluge"
@@ -3518,7 +3595,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["torrent"]
+tags = ["torrent", "bittorrent"]
 
 [[app]]
 id = "motrix"
@@ -3532,7 +3609,7 @@ packages.flatpak = "net.agalwood.Motrix"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-tags = ["download-manager"]
+tags = ["download-manager", "bittorrent", "download manager", "ftp", "تنزيل"]
 
 [[app]]
 id = "ab-download-manager"
@@ -3559,7 +3636,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-or-later"
-tags = ["download-manager"]
+tags = ["download-manager", "download manager", "تنزيل"]
 
 [[app]]
 id = "warpinator"
@@ -3616,7 +3693,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["cloud"]
+tags = ["cloud", "sync", "مزامنة"]
 
 [[app]]
 id = "megasync"
@@ -3630,7 +3707,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["cloud"]
+tags = ["cloud", "sync", "مزامنة"]
 
 [[app]]
 id = "insync"
@@ -3644,7 +3721,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["cloud"]
+tags = ["cloud", "sync", "مزامنة"]
 notes = "Commercial; paid after the trial."
 
 [[app]]
@@ -3658,7 +3735,7 @@ packages.aur = ["onedrive-abraunegg"]
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-tags = ["cloud"]
+tags = ["cloud", "sync", "مزامنة"]
 notes = "No GUI; run `onedrive` once to sign in, then enable the user service."
 
 [[app]]
@@ -3692,7 +3769,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "support", "اني ديسك", "دعم عن بعد"]
+tags = ["remote desktop", "ريموت ديسكتوب", "تحكم عن بعد", "support", "اني ديسك", "دعم عن بعد", "بعيد"]
 notes = "Unattended access to a Wayland session is limited."
 
 [[app]]
@@ -3723,12 +3800,13 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "Apache-2.0"
-tags = ["android"]
+tags = ["android", "شاشة"]
 
 [[app]]
 id = "winboat"
 name = "WinBoat"
 description = "Runs Windows programs in windows beside your own."
+tags = ["container", "حاوية"]
 category = "virtualization"
 part = "vm-systems"
 icon = "winboat"
@@ -3826,7 +3904,7 @@ packages.flatpak = "org.turbowarp.TurboWarp"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-tags = ["kids", "scratch"]
+tags = ["kids", "scratch", "player", "editor", "محرر", "مشغل"]
 
 [[app]]
 id = "jamovi"
@@ -3852,7 +3930,7 @@ packages.aur = ["rstudio-desktop-bin"]
 recommended = false
 installed_on_reference = false
 license = "AGPL-3.0-only"
-tags = ["statistics"]
+tags = ["statistics", "editor", "محرر", "طرفية"]
 notes = "AUR -bin package; install the 'r' package for the R runtime."
 
 [[app]]
@@ -3881,7 +3959,7 @@ packages.flatpak = "ch.openboard.OpenBoard"
 recommended = false
 installed_on_reference = false
 license = "GPL-3.0-only"
-tags = ["teaching"]
+tags = ["teaching", "whiteboard"]
 
 [[app]]
 id = "thonny"
@@ -3918,6 +3996,7 @@ license = "Apache-2.0"
 id = "newelle"
 name = "Newelle"
 description = "Assistant that can also carry out things on this PC."
+tags = ["terminal", "cloud", "ai", "طرفية", "سحاب", "ذكاء"]
 category = "ai"
 part = "ai-chat"
 icon = "io.github.qwersyk.Newelle"
@@ -3941,6 +4020,7 @@ recommended = false
 installed_on_reference = false
 license = "MPL-2.0"
 tags = ["accessibility", "transcription"]
+notes = "It downloads your language once, then works without internet."
 
 [[app]]
 id = "buzz"
@@ -3954,7 +4034,7 @@ packages.flatpak = "io.github.chidiwilliams.Buzz"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-tags = ["transcription"]
+tags = ["transcription", "transcribe", "صوت"]
 
 [[app]]
 id = "gemini-cli"
@@ -4025,6 +4105,7 @@ notes = "The website, opened by Brave. OpenAI also has a desktop app for Linux: 
 id = "variety"
 name = "Variety"
 description = "Changes the wallpaper by itself, with new pictures."
+tags = ["خلفيات"]
 category = "theming"
 icon = "preferences-desktop-wallpaper"
 source = "repo"
@@ -4373,7 +4454,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["hypixel", "هايتيل"]
+tags = ["hypixel", "هايتيل", "مشغل"]
 notes = "You need to have bought the game."
 
 [[app]]
@@ -4484,7 +4565,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["gaming", "اوبرا جي اكس", "أوبرا"]
+tags = ["gaming", "اوبرا جي اكس", "أوبرا", "browser"]
 
 [[app]]
 id = "beeper"
@@ -4529,7 +4610,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["google", "email", "جيميل", "بريد", "ايميل"]
+tags = ["google", "email", "جيميل", "بريد", "ايميل", "mail"]
 notes = "Thunderbird reads Gmail too, together with other mailboxes."
 
 [[app]]
@@ -4545,7 +4626,7 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-tags = ["microsoft", "hotmail", "email", "اوتلوك", "هوتميل", "بريد"]
+tags = ["microsoft", "hotmail", "email", "اوتلوك", "هوتميل", "بريد", "mail"]
 notes = "There is no Outlook program for Linux; this is the website for private accounts."
 
 [[app]]
@@ -5000,7 +5081,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
-tags = ["printer", "scanner", "hp", "طابعة", "ماسح"]
+tags = ["printer", "scanner", "hp", "طابعة", "ماسح", "طباعة"]
 notes = "Many newer HP printers work without it. A few models need a further plugin from HP."
 
 [[app]]
