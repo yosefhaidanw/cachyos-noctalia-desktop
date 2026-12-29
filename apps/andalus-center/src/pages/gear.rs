@@ -7,15 +7,14 @@
 //! While the page is looked at, a list the kernel keeps in memory is compared every two seconds, and
 //! everything is read anew when it changed, else every ten seconds for the batteries. While it is not
 //! looked at, nothing is read.
-use super::blue::narrow;
+use super::blue::{narrow, two};
 use super::machine::percent;
-use crate::court::{Areas, Basin, Plan, Track, GAP};
+use crate::court::Basin;
 use crate::engine::{self, Ctx};
 use crate::glance;
 use crate::i18n::{app_name, tr, trf, trn};
 use crate::kit::*;
 use crate::studio::Studio;
-use crate::theme::Width;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::catalog::App;
@@ -32,19 +31,6 @@ use std::time::{Duration, Instant};
 /// How often is asked whether something was plugged in, and how often the batteries are read.
 const LOOK: Duration = Duration::from_secs(2);
 const BATTERY: Duration = Duration::from_secs(10);
-
-/// b: those with a battery, r: the others.
-fn plan(w: Width) -> &'static Plan {
-    use Track::{Auto, Fr, Rem};
-    const ONE: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto], map: &[&["b"], &["r"]] };
-    const TWO: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto], map: &[&["b", "r"]] };
-    const WIDE: Plan = Plan { cols: &[Rem(42.0), Rem(42.0), Fr(1.0)], rows: &[Auto], map: &[&["b", "r", "."]] };
-    match w {
-        Width::Small => &ONE,
-        Width::Normal => &TWO,
-        Width::Wide | Width::Widest => &WIDE,
-    }
-}
 
 // ------------------------------------------------------------------------------------- UPower
 
@@ -339,15 +325,10 @@ impl Page {
             g.root
         };
         let v: gtk::Widget = match what {
-            "unread" => void(Void::NotHere, tr("gr.unread_t"), tr("gr.unread_d"), None).upcast(),
-            "none" => void(Void::Empty, tr("gr.none_t"), tr("gr.none_d"), None).upcast(),
+            "unread" => narrow(&void(Void::NotHere, tr("gr.unread_t"), tr("gr.unread_d"), None)).upcast(),
+            "none" => narrow(&void(Void::Empty, tr("gr.none_t"), tr("gr.none_d"), None)).upcast(),
             "one" => narrow(&room("gr.here")).upcast(),
-            _ => {
-                let a = Areas::new(GAP, plan);
-                a.put("b", &room("gr.batteries"));
-                a.put("r", &room("gr.silent"));
-                a.upcast()
-            }
+            _ => two(&room("gr.batteries"), &room("gr.silent")).upcast(),
         };
         self.hold.append(&v);
     }

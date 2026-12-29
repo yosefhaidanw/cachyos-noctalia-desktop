@@ -17,7 +17,8 @@ const BUNCH: Duration = Duration::from_millis(40);
 /// How long a sound card gets until its other socket is there.
 const CARD: Duration = Duration::from_secs(3);
 
-type Heard = (glib::WeakRef<gtk::Widget>, Rc<dyn Fn(&Result<Audio, Fault>)>);
+type Hears = Rc<dyn Fn(&Result<Audio, Fault>)>;
+type Heard = (glib::WeakRef<gtk::Widget>, Hears);
 
 pub struct Ear {
     now: RefCell<Option<Result<Audio, Fault>>>,
@@ -122,7 +123,7 @@ impl Ear {
     /// Hear how it is now, and whenever it changed, while `w` lives. The widget holds the ear; `f`
     /// must not.
     pub fn follow(self: &Rc<Self>, w: &impl IsA<gtk::Widget>, f: impl Fn(&Result<Audio, Fault>) + 'static) {
-        let f: Rc<dyn Fn(&Result<Audio, Fault>)> = Rc::new(f);
+        let f: Hears = Rc::new(f);
         let me = self.clone();
         w.connect_destroy(move |_| {
             let _held = &me;
