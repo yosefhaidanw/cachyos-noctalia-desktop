@@ -3,7 +3,7 @@
 //! helper. The page that shows them is help.rs, one trouble step by step visit.rs; Storage has one of
 //! them as rows of its own.
 use crate::engine;
-use crate::i18n::{is_arabic, lang, tr};
+use crate::i18n::{is_arabic, lang, tr, trf};
 use crate::studio::Studio;
 use gtk::glib;
 use crate::widgets;
@@ -116,6 +116,11 @@ pub(super) fn question(st: &Rc<Studio>, a: &trouble::Action, items: Vec<trouble:
     }
     let d = adw::AlertDialog::new(Some(&lt(&a.name)), Some(&body));
     let chosen: Rc<RefCell<BTreeSet<String>>> = Rc::new(RefCell::new(items.iter().map(|i| i.text.clone()).collect()));
+    // how many go stands in the button: the list may be longer than what is seen of it
+    let count = |d: &adw::AlertDialog, n: usize| {
+        d.set_response_label("go", &trf("ts.remove_n", &[&n]));
+        d.set_response_enabled("go", n > 0);
+    };
     if !items.is_empty() {
         let lb = widgets::boxed_list();
         for it in &items {
@@ -126,12 +131,15 @@ pub(super) fn question(st: &Rc<Studio>, a: &trouble::Action, items: Vec<trouble:
                 let cb = gtk::CheckButton::new();
                 cb.set_active(true);
                 cb.set_valign(gtk::Align::Center);
-                let (c, name) = (chosen.clone(), it.text.clone());
+                let (c, name, d2) = (chosen.clone(), it.text.clone(), d.downgrade());
                 cb.connect_toggled(move |b| {
                     if b.is_active() {
                         c.borrow_mut().insert(name.clone());
                     } else {
                         c.borrow_mut().remove(&name);
+                    }
+                    if let Some(d) = d2.upgrade() {
+                        count(&d, c.borrow().len());
                     }
                 });
                 r.add_prefix(&cb);
@@ -144,11 +152,15 @@ pub(super) fn question(st: &Rc<Studio>, a: &trouble::Action, items: Vec<trouble:
         sw.set_propagate_natural_height(true);
         sw.set_max_content_height(260);
         sw.set_child(Some(&lb));
+        widgets::show_there_is_more(&sw, &lb, 260);
         d.set_extra_child(Some(&sw));
     }
     d.add_response("cancel", tr("common.cancel"));
     let go = if a.destructive { tr("ts.confirm_remove") } else { tr("ts.confirm_go") };
     d.add_response("go", go);
+    if a.kind == Kind::RemovePackages {
+        count(&d, chosen.borrow().len());
+    }
     d.set_response_appearance("go", if a.destructive { adw::ResponseAppearance::Destructive } else { adw::ResponseAppearance::Suggested });
     d.set_default_response(Some("cancel"));
     d.set_close_response("cancel");
