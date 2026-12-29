@@ -56,7 +56,7 @@ fn tone(w: &impl IsA<gtk::Widget>, l: Level) {
     }
 }
 
-fn at_name(id: &str) -> String {
+pub fn at_name(id: &str) -> String {
     format!("at-{id}")
 }
 

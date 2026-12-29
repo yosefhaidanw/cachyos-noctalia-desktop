@@ -35,6 +35,7 @@ pub mod hardware;
 pub mod heroic;
 pub mod health;
 pub mod idle;
+pub mod firststep;
 pub mod installed;
 pub mod job;
 pub mod journal;

@@ -47,7 +47,7 @@ pub mod screens;
 pub mod screens_ask;
 pub mod sensors;
 pub mod settings;
-pub mod shop;
+pub mod apps;
 pub mod sleep;
 pub mod space;
 pub mod startup;
@@ -128,7 +128,8 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "status" => dashboard::build(st),
         "updates" => updates::build(st),
         "safety" => safety::build(st),
-        "center-apps" => shop::build(st),
+        "center-apps" if st.part.get().is_some_and(|p| p.id == "here") => apps::here::build(st),
+        "center-apps" => apps::get::build(st),
         "tweaks" => tweaks::build(st),
         "center-look" => looks::build(st),
         "history" => center::history(st),

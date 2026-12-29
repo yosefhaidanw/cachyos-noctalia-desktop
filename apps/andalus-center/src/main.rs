@@ -138,8 +138,8 @@ mod udisks;
 mod tour;
 mod visual;
 mod widgets;
-#[allow(dead_code)] // (the page "Get apps" shows them: not built yet)
 mod wishes;
+mod removal;
 
 use gtk::{gio, glib, prelude::*};
 
@@ -247,6 +247,7 @@ fn main() -> glib::ExitCode {
         pages::trouble::load_css();
         pages::devices::load_css();
         pages::startup::load_css();
+        pages::apps::load_css();
         pages::space::load_css();
         pages::phone::load_css();
     });

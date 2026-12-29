@@ -29,6 +29,9 @@ pub struct Settings {
     /// the suggestions on the home page
     #[serde(default)]
     pub suggest: crate::suggest::Suggest,
+    /// Get apps: the cards that were put away, for good
+    #[serde(default)]
+    pub wishes_away: Vec<String>,
     /// the answers in the first setup, until it was carried out
     #[serde(default)]
     pub tour: crate::tour::Tour,

@@ -1,7 +1,6 @@
 //! "What should open your things?": the everyday jobs with the app that does each, and beside them
-//! the choices for the job that is open. Opening a job chooses nothing. The same page is the part
-//! "Default apps" of the control center; where an answer is kept is tour.rs' business (`job`,
-//! `pick_job`, `job_away`).
+//! the choices for the job that is open. Opening a job chooses nothing. Where an answer is kept is
+//! tour.rs' business (`job`, `pick_job`, `job_away`).
 use super::{brand, column, halves};
 use crate::engine::{self, Ctx};
 use crate::i18n::{lang, tr, trf};
@@ -30,9 +29,9 @@ struct Ui {
 }
 
 /// What does each job now. In a test with pretended packages this PC's own settings say nothing.
-fn read(ctx: &Ctx, q: &Questions) -> impl Fn() -> Vec<Option<Now>> + Send + 'static {
+pub fn read<'a>(ctx: &Ctx, jobs: impl IntoIterator<Item = &'a Job>) -> impl Fn() -> Vec<Option<Now>> + Send + 'static {
     let (cat, sys) = (ctx.cat.clone(), ctx.sys.clone());
-    let roles: Vec<String> = q.jobs.iter().map(|j| j.role.clone()).collect();
+    let roles: Vec<String> = jobs.into_iter().map(|j| j.role.clone()).collect();
     let fake = std::env::var_os("ANDALUS_CENTER_FAKE_INSTALLED").is_some();
     move || {
         let one = |r: &String| cat.role(r).and_then(|r| if fake { tour::first(&cat, &sys, r) } else { tour::now(&cat, &sys, r) });
@@ -44,44 +43,35 @@ fn read(ctx: &Ctx, q: &Questions) -> impl Fn() -> Vec<Option<Now>> + Send + 'sta
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    page(st, crate::pages::title(tr("tj.ask"), tr("tj.ask_d")), None)
-}
-
-/// The control center's part, with `under` below the jobs.
-pub fn part(st: &Rc<Studio>, title: gtk::Box, under: &gtk::Box) -> gtk::Widget {
-    st.set_sill(true);
-    page(st, title, Some(under.clone()))
-}
-
-fn page(st: &Rc<Studio>, title: gtk::Box, under: Option<gtk::Box>) -> gtk::Widget {
+    let title = crate::pages::title(tr("tj.ask"), tr("tj.ask_d"));
     let holder = column();
     holder.set_vexpand(true);
     st.fill_when_ready(&holder, move |st, ctx, holder| {
         let q = st.questions();
-        // (going back and forth in the setup does not ask again; the control center may be open for days)
-        let known = st.known.now.borrow().clone().filter(|_| under.is_none());
+        // (going back and forth does not ask again)
+        let known = st.known.now.borrow().clone();
         if let Some(now) = known {
-            show(st, ctx, holder, &title, now, None);
+            show(st, ctx, holder, &title, now);
             return;
         }
         let spin = widgets::spinner_box(tr("common.looking"));
         holder.append(&spin);
         let (st2, ctx2, holder2, title) = (st.clone(), ctx.clone(), holder.clone(), title.clone());
-        let read = read(ctx, &q);
+        let read = read(ctx, &q.jobs);
         st.spawn(async move {
             let now = Rc::new(engine::bg(read).await);
             st2.known.now.replace(Some(now.clone()));
             holder2.remove(&spin);
             // (another page may be open by now, with a bar of its own)
             if holder2.root().is_some() {
-                show(&st2, &ctx2, &holder2, &title, now, under.as_ref());
+                show(&st2, &ctx2, &holder2, &title, now);
             }
         });
     });
     holder.upcast()
 }
 
-fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now: Rc<Vec<Option<Now>>>, under: Option<&gtk::Box>) {
+fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now: Rc<Vec<Option<Now>>>) {
     let q = st.questions();
     let (left, r) = (column(), room());
     let list = gtk::ListBox::new();
@@ -89,10 +79,6 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now
     list.set_selection_mode(gtk::SelectionMode::Browse);
     list.update_property(&[gtk::accessible::Property::Label(tr("tj.ask"))]);
     left.append(&list);
-    if let Some(b) = under {
-        b.add_css_class("under-jobs");
-        left.append(b);
-    }
     let ui = Rc::new(Ui { ctx: ctx.clone(), q: q.clone(), now, rows: RefCell::default(), room: r.clone(), open: Cell::new(usize::MAX) });
     for j in &q.jobs {
         let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -120,17 +106,6 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now
     });
     // (ANDALUS_CENTER_OPEN=<role>: that job is open, in screenshots)
     let at = st.take_at().and_then(|a| q.jobs.iter().position(|j| j.role == a)).unwrap_or(0);
-    if under.is_some() {
-        let (u, w) = (Rc::downgrade(&ui), Rc::downgrade(st));
-        st.waits(move || {
-            let (Some(ui), Some(st)) = (u.upgrade(), w.upgrade()) else { return };
-            (0..ui.q.jobs.len()).for_each(|i| say(&ui, &st, i));
-            let i = ui.open.replace(usize::MAX);
-            open(&ui, &st, i);
-            st.show_waiting();
-        });
-        st.show_waiting();
-    }
     let first = ui.rows.borrow().get(at).map(|r| r.row.clone());
     list.select_row(first.as_ref());
     st.keep(ui);

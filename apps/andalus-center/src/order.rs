@@ -65,10 +65,10 @@ pub static PLACES: [Place; 10] = [
         name: "page.apps",
         icon: "apps",
         parts: &[
-            part("get", "or.get", "center-apps", "").kde(&["kcm_app-permissions"]).fix(&["get-app", "app-crash"]),
+            part("get", "or.get", "center-apps", "").tweaks(&["brave-debloat", "brave-user"]).kde(&["kcm_app-permissions"]).fix(&["get-app", "app-crash"]),
+            part("here", "or.here", "center-apps", "here").fix(&["app-crash"]),
             part("defaults", "or.defaults", THING, "defaults").kde(&["kcm_componentchooser", "kcm_filetypes"]),
             part("startup", "or.startup", "startup", "").tweaks(&["hello-autostart-off"]).fix(&["slow-start", "app-crash"]),
-            part("browser", "or.browser", "tweaks", "browser").tweaks(&["brave-debloat", "brave-user"]),
             part("windows", "or.windows", "windows", ""),
         ],
     },
@@ -224,6 +224,7 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
             "security" => Some("firewall"),
             "hardware" => Some("drivers"),
             "maintenance" => Some("space"),
+            "browser" => return ("center-apps".into(), Some("brave".into())),
             _ => None,
         };
         if let Some((_, p)) = old.and_then(by_id) {
@@ -234,6 +235,8 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
             return match p.page {
                 // its own card is there
                 "tweaks" => (page.into(), at),
+                // (they stand in the browser's own window)
+                "center-apps" => (p.page.into(), at),
                 "center-look" => (p.page.into(), Some(if folded { p.id } else { a }.to_string())),
                 // the page is opened at the part, and the part is all there is
                 p2 => (p2.into(), Some(p.at.to_string()).filter(|a| !a.is_empty())),
@@ -310,6 +313,11 @@ mod tests {
         assert_eq!(to("tweaks", "win11-icons"), "icons");
         assert_eq!(to("tweaks", "thunar-explorer"), "inside");
         assert_eq!(to("tweaks", "hello-autostart-off"), "startup");
+        assert_eq!(to("tweaks", "browser"), "get");
+        assert_eq!(to("tweaks", "brave-user"), "get");
+        assert_eq!(lead("tweaks", Some("brave-user".into())).1.as_deref(), Some("brave-user"));
+        assert_eq!(to("center-apps", "here"), "here");
+        assert_eq!(to("center-apps", "media"), "get");
         assert_eq!(to("tweaks", "less-motion"), "access");
         assert_eq!(to("center-look", "switcher"), "windows-look");
         assert_eq!(to("devices", "screens-hdr"), "screens");

@@ -520,6 +520,15 @@ impl Row {
         self.face(f);
     }
 
+    /// A press tells more (a window), and the row has a button for what is done most: no chevron,
+    /// which would look like the way to that.
+    pub fn tells(&self, f: impl Fn() + 'static) {
+        self.face(f);
+        if let Some(c) = self.imp().chev.take() {
+            c.unparent();
+        }
+    }
+
     /// A press opens `w` under the row, in place; another one closes it.
     pub fn opens(&self, w: &impl IsA<gtk::Widget>) {
         let i = self.imp();

@@ -1,0 +1,67 @@
+# What to do first with a program that has no window of its own, or is of no use before one step
+# (crates/andalus-core/src/firststep.rs).
+#
+# [[first]]
+#   apps   ids of the catalogue
+#   say    the step, in one or two short sentences
+#   go     where it is done (may be missing): page:<page>[@<place>] of Andalus Center, or
+#          command:<what is typed in a terminal> (it is shown and copied, never run)
+schema = 1
+
+[[first]]
+apps = ["tailscale"]
+say = { en = "Sign in once in a terminal, then your devices see each other.", ar = "سجّل الدخول مرة من الطرفية، ثم ترى أجهزتك بعضها." }
+go = "command:sudo tailscale up"
+
+[[first]]
+apps = ["kup"]
+say = { en = "Choose what to copy, and where to.", ar = "اختر ما تنسخه وإلى أين." }
+go = "page:safety"
+
+[[first]]
+apps = ["firewall"]
+say = { en = "See whether it is on, and what may come in.", ar = "تحقّق من تشغيله ومما يُسمح بدخوله." }
+go = "page:thing@firewall"
+
+[[first]]
+apps = ["vpn-plugins"]
+say = { en = "Add your VPN in the network settings.", ar = "أضف شبكة VPN من إعدادات الشبكة." }
+go = "page:thing@net"
+
+[[first]]
+apps = ["plasma-widgets"]
+say = { en = "Right-click the desktop, then choose “Add Widgets”.", ar = "انقر سطح المكتب بالزر الأيمن، ثم اختر «إضافة ودجات»." }
+
+[[first]]
+apps = ["ollama"]
+say = { en = "Fetch a model in a terminal, then you can write to it.", ar = "نزّل نموذجًا من الطرفية، ثم اكتب له." }
+go = "command:ollama run gemma3"
+
+[[first]]
+apps = ["mangohud"]
+say = { en = "It shows the frames per second in your games.", ar = "يعرض عدد الإطارات داخل ألعابك." }
+go = "page:tweaks@gaming"
+
+[[first]]
+apps = ["gamescope", "gamemode", "proton-cachyos", "cachyos-gaming"]
+say = { en = "Your games use it by themselves when they need it. There is nothing to open.", ar = "تستعمله ألعابك حين تحتاجه، ولا شيء تفتحه." }
+go = "page:games"
+
+[[first]]
+apps = ["archive-backends"]
+say = { en = "Your archive program can now open more kinds of files. There is nothing to open.", ar = "صار برنامج الأرشيف يفتح أنواعًا أكثر، ولا شيء تفتحه هنا." }
+
+[[first]]
+apps = ["headsetcontrol"]
+say = { en = "Your headset's battery is shown under Devices, if the headset tells it.", ar = "ترى بطارية السماعة في الأجهزة، إن كانت السماعة تخبر بها." }
+go = "page:devices@mine"
+
+[[first]]
+apps = ["docker"]
+say = { en = "Start its service in a terminal, then use it there.", ar = "شغّل خدمته من الطرفية، ثم استخدمه منها." }
+go = "command:sudo systemctl enable --now docker"
+
+[[first]]
+apps = ["git-tools"]
+say = { en = "You use it in a terminal. Sign in to GitHub once.", ar = "تستخدمه من الطرفية. سجّل الدخول إلى GitHub مرة." }
+go = "command:gh auth login"

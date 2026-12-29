@@ -86,6 +86,10 @@ pub struct Plan {
     pub flatpak: Vec<String>,
     pub webapps: Vec<(String, String)>,
     pub remove: Vec<Removal>,
+    /// somebody was asked about exactly these removals and what goes along with them: the helper
+    /// refuses when it would be more ([`RootOp::RemoveNamed`](crate::job::RootOp))
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub along: Option<Vec<String>>,
     /// apps that become the default for their role
     pub defaults: Vec<DefaultChange>,
     /// installed apps of a chosen role that stay installed

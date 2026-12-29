@@ -113,7 +113,10 @@ pub fn prepare(plan: &Plan, all_tweaks: &[Tweak], cat: &Catalog) -> Work {
         }
     }
     if !now.is_empty() {
-        ops.push(RootOp::Remove { packages: now });
+        ops.push(match &plan.along {
+            Some(along) => RootOp::RemoveNamed { packages: now, along: along.clone() },
+            None => RootOp::Remove { packages: now },
+        });
     }
     if !flat.is_empty() {
         ops.push(RootOp::FlatpakRemove { apps: flat });

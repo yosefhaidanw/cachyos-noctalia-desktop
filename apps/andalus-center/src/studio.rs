@@ -1064,9 +1064,7 @@ impl Studio {
 
     pub fn do_next(self: &Rc<Self>) {
         let (vis, sens) = self.shell.borrow().as_ref().map(|s| (s.next.get_visible(), s.next.get_sensitive())).unwrap_or((false, false));
-        // (the Apps page has its own button for what waits, and no bar)
-        let own = self.page.borrow().as_str() == "center-apps" && self.waiting.borrow().len() > 0;
-        if !own && (!vis || !sens || !self.has_nav()) {
+        if !vis || !sens || !self.has_nav() {
             return;
         }
         let f = self.on_next.borrow().clone();
@@ -1210,13 +1208,13 @@ impl Studio {
         self.lay_sill();
     }
 
-    /// Keep the bar's place under the pages where one chooses. (The Apps page has a room for what was
-    /// chosen, except in a small window.)
+    /// Keep the bar's place under the pages where one chooses.
     fn lay_sill(&self) {
         let here = self.mode.get() == Mode::Center && match self.page.borrow().as_str() {
             "tweaks" | "center-look" | "windows" => true,
+            // (nothing is chosen among what is here: removing asks, and does it)
+            "center-apps" => self.part.get().is_none_or(|p| p.id != "here"),
             crate::order::THING | "startup" | "space" | "devices" => self.sill.get(),
-            "center-apps" => theme::width() == theme::Width::Small,
             _ => false,
         };
         if let Some(sh) = self.shell.borrow().as_ref() {

@@ -7,6 +7,7 @@
 #          icon   one of the app's symbolic icons
 #          app    2 to 4 choices (ids of the catalog with that role, the one for most people first)
 #                 and for whom each is, in one plain sentence
+# more     jobs like these that only the control center shows
 # use      what a PC is used for: the apps it brings (ids of the catalog)
 #          glyph  one of the app's line icons; games = true also brings the settings for games
 # settings (ids of data/tweaks) worth offering to anybody, in order; off until chosen. Only such as
@@ -136,6 +137,32 @@ say = { en = "Fast and good-looking without setting anything up.", ar = "سري�
 [[job.app]]
 id = "kitty"
 say = { en = "For those who like the keyboard and setting things up.", ar = "لمن يحب لوحة المفاتيح وضبط كل شيء بنفسه." }
+
+# (the control center has these two besides: the first setup asks as little as it can)
+[[more]]
+role = "mail"
+icon = "studio-mail-unread-symbolic"
+name = { en = "Email", ar = "البريد" }
+[[more.app]]
+id = "thunderbird"
+say = { en = "Mail and calendar in one: the usual choice.", ar = "البريد والتقويم معًا: الخيار المعتاد." }
+[[more.app]]
+id = "evolution"
+say = { en = "Looks like Outlook and knows Exchange accounts from work.", ar = "يشبه Outlook ويعرف حسابات Exchange الخاصة بالعمل." }
+[[more.app]]
+id = "mailspring"
+say = { en = "A modern window, with all accounts in one list.", ar = "نافذة حديثة، وكل الحسابات في قائمة واحدة." }
+
+[[more]]
+role = "office"
+icon = "studio-x-office-document-symbolic"
+name = { en = "Word and Excel files", ar = "ملفات Word وExcel" }
+[[more.app]]
+id = "onlyoffice"
+say = { en = "Closest to Microsoft Office, in looks and in how files come out.", ar = "الأقرب إلى Microsoft Office شكلًا ونتيجة." }
+[[more.app]]
+id = "libreoffice"
+say = { en = "Can do the most, and is entirely free.", ar = "الأكثر إمكانات، وحر بالكامل." }
 
 [[use]]
 id = "play"

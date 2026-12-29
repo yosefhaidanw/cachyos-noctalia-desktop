@@ -1,29 +1,8 @@
-/* "Starts with the PC" (pages/startup.rs): programs as lines in the light, each with its switch. */
-.su-row { padding: .75rem 0; border-bottom: 1px solid var(--in2); min-height: 3rem; }
-.su-row > .su-pic { margin: 0 1rem 0 0; }
-.su-row:dir(rtl) > .su-pic { margin: 0 0 0 1rem; }
-.su-now { margin: 0 1rem; }
-.su-now .row-num { font-size: 1.05rem; }
-.su-now .need-sub { font-size: .86rem; }
-.su-row.off .need-title { font-weight: 400; }
-.su-part { margin: 1.8rem 0 .2rem 0; }
-.su-held { padding: .55rem 0; min-height: 2.6rem; }
-.su-word { color: var(--ink-2); font-size: .9rem; }
-.su-side > basin { min-height: 6.5rem; margin: .6rem 0 .8rem 0; }
-.short .su-side > basin { min-height: 4rem; }
-.su-side > .know-d { margin: .3rem 0 0 0; }
-.su-side > .room-h:not(:first-child) { margin: 1.1rem 0 0 0; }
-.small .su-row > .su-pic { margin: 0 .7rem 0 0; }
-.small .su-row:dir(rtl) > .su-pic { margin: 0 0 0 .7rem; }
-.small .su-now { margin: 0 .6rem; }
-button.su-plus { min-height: 2.4rem; padding: 0 1.1rem 0 .9rem; margin: 0 0 .6rem 0; border-radius: 1.2rem; background: var(--subtle); color: var(--ink); }
-button.su-plus:dir(rtl) { padding: 0 .9rem 0 1.1rem; }
-.su-row > button.su-out { margin: 0 .6rem 0 0; }
-.su-row:dir(rtl) > button.su-out { margin: 0 0 0 .6rem; }
-.su-row > button.su-out:disabled { opacity: 0; }
+/* "Starts with the PC" (pages/startup.rs); its rows are the kit's. */
+button.k-quiet.su-out { min-width: 1.8rem; min-height: 1.8rem; padding: 0; border-radius: 50%; color: var(--ink-2); }
 .find-list.su-add > row { min-height: 3.2rem; }
-.su-add .su-pic { margin: 0 .8rem 0 0; }
-.su-add .su-pic:dir(rtl) { margin: 0 0 0 .8rem; }
+.su-add .app-pic { -gtk-icon-size: 2rem; min-width: 2rem; min-height: 2rem; margin: 0 .8rem 0 0; font-size: .9rem; }
+.su-add .app-pic:dir(rtl) { margin: 0 0 0 .8rem; }
 .su-add .find-kind { margin: 0 .6rem; }
 checkbutton.su-quiet { margin: .7rem .6rem .3rem .6rem; }
 /* (in a dialog a row like this would look like the main thing to do) */
