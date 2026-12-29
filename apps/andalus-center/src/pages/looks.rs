@@ -307,7 +307,7 @@ fn group_line(ui: &Rc<Ui>, st: &Rc<Studio>, c: &Choice) -> gtk::Box {
     // a change of this part alone can be taken back here
     if let Some(r) = ui.lc.runs.get(&c.id).filter(|r| r.alone && st.mode.get() == Mode::Center) {
         let l = link(tr("lk.undo"));
-        l.set_tooltip_text(Some(&trf("look.undo_tip", &[&widgets::date(&r.run)])));
+        l.set_tooltip_text(Some(&trf("look.undo_tip", &[&widgets::date_in(&r.run)])));
         let (w, run) = (Rc::downgrade(st), r.run.clone());
         l.connect_clicked(move |_| {
             if let Some(st) = w.upgrade() {

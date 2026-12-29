@@ -35,7 +35,7 @@ pub const STEPS: &[&str] = &["welcome", "everyday", "uses", "look", "comfort", "
 pub const REVIEW: usize = 5;
 /// A page of the control center: a place in the rail or a page opened from one (and not a step).
 pub fn is_center(page: &str) -> bool {
-    page == crate::order::THING || crate::rail::places().any(|p| p == crate::rail::place_of(page))
+    page == crate::order::THING || page == "kit" || crate::rail::places().any(|p| p == crate::rail::place_of(page))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -223,7 +223,7 @@ pub struct Studio {
     /// opens another part of the place without building the page anew (false: it cannot)
     on_part: RefCell<Option<OnPart>>,
     /// the open part, and the last one of each page that shows several
-    part: Cell<Option<&'static crate::order::Part>>,
+    pub(crate) part: Cell<Option<&'static crate::order::Part>>,
     parts: RefCell<std::collections::HashMap<String, &'static crate::order::Part>>,
     /// the strip's tabs, and whose they are
     tabs: RefCell<Option<(&'static crate::order::Place, Rc<crate::shelf::Head>)>>,
