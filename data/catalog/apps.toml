@@ -1340,6 +1340,29 @@ caution = "a fan curve that is too slow can overheat the PC, and a pump must nev
 notes = "Nothing changes until you start its service yourself (sudo systemctl enable --now coolercontrold). Versions before 5.1.2 can reset the fan settings of a graphics card that LACT controls: do not use both on one card. On ASUS, HP and Lenovo laptops leave the fans to the laptop."
 
 [[app]]
+id = "ohman"
+name = "Ohman"
+description = "Sets fans, power and key lights of HP OMEN and Victus laptops."
+tags = ["hp", "omen gaming hub", "victus", "fan", "cooling", "performance", "rgb", "أومين", "فيكتوس", "مراوح", "تبريد", "لابتوب", "إضاءة"]
+category = "hardware"
+source = "own"
+recommended = false
+installed_on_reference = false
+overlaps = ["coolercontrol"]
+license = "GPL-3.0"
+desktop = "ohman.desktop"
+caution = "it works as administrator: a module in the kernel and a service that sends commands to the laptop's firmware. A fan curve that is too slow, or more power than usual, can overheat the laptop. Its Linux version is young. Andalus changes none of its settings"
+# packaging: in no repository and not in the AUR (2026-12-30). Read before it went in: README, docs/linux.md, install.sh and ohman-install.sh of 1.5.2. The installer builds a DKMS module (with clang for CachyOS's kernels), stops without changing anything when build packages are missing, and brings its own uninstaller.
+notes = "Let one program alone steer the fans, so not CoolerControl beside it. It shares the power mode with KDE: whoever sets it last wins."
+
+[app.own]
+page = "https://github.com/P4R1H/Ohman#linux"
+command = "curl -fsSL https://github.com/P4R1H/Ohman/releases/latest/download/ohman-install.sh | sudo bash"
+remove = "sudo /opt/ohman/uninstall.sh"
+file = "/usr/bin/ohman"
+fits = "hp-gaming"
+
+[[app]]
 id = "openrgb"
 name = "OpenRGB"
 description = "Sets the lights of keyboards, mice and more, any maker."
@@ -1383,7 +1406,7 @@ source = "repo"
 packages.pacman = ["piper"]
 packages.repo = "extra"
 packages.flatpak = "org.freedesktop.Piper"
-recommended = false
+recommended = true
 installed_on_reference = false
 license = "GPL-2.0"
 # packaging: Logitech users may prefer 'solaar' (extra); Razer: openrazer-daemon (extra) + polychromatic (AUR).

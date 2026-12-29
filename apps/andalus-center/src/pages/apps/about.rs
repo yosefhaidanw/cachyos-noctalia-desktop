@@ -38,18 +38,23 @@ pub fn step_into(st: &Rc<Studio>, row: &Row, f: &firststep::First, leave: impl F
             row.end(&go);
         }
         Some(Go::Command(c)) => {
-            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            line.add_css_class("ap-command");
-            let t = widgets::tech(&c, &["mono"]);
-            t.set_selectable(true);
-            t.set_hexpand(true);
-            t.set_valign(gtk::Align::Center);
-            line.append(&t);
-            line.append(&copy_button(tr("a7.command"), &c));
-            row.under(&line);
+            command_under(row, &c);
         }
         None => {}
     }
+}
+
+/// A command below a row, with a button that copies it.
+fn command_under(row: &Row, c: &str) {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    line.add_css_class("ap-command");
+    let t = widgets::tech(c, &["mono"]);
+    t.set_selectable(true);
+    t.set_hexpand(true);
+    t.set_valign(gtk::Align::Center);
+    line.append(&t);
+    line.append(&copy_button(tr("a7.command"), c));
+    row.under(&line);
 }
 
 /// The step an app without a window begins with, as a row.
@@ -146,12 +151,25 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
     if !a.notes.is_empty() && by.is_none() {
         body.append(&Row::new(Sign::None, tr("a7.know"), a.notes_in(lang())));
     }
+    // (a thing made for other PCs: said before anything is read about it)
+    if a.own.as_ref().is_some_and(|o| !andalus_core::hardware::fits(o.fits, &andalus_core::live::root())) {
+        let r = Row::new(Sign::None, tr("a7.own_not"), "");
+        r.what_is(tr("a7.own_not_d"), Level::Warn);
+        body.prepend(&r);
+    }
     if !a.caution.is_empty() {
         let r = Row::new(Sign::None, tr("a7.care"), "");
-        r.what_is(a.caution_in(lang()), Level::Warn);
+        // (the review puts the app's name before it: there it goes on in small letters)
+        let mut c = a.caution_in(lang()).chars();
+        r.what_is(&c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default(), Level::Warn);
         body.append(&r);
     }
     body.append(&Row::new(Sign::None, tr("a7.from"), source(here.unwrap_or(source_of(a)))));
+    if let (Some(o), None) = (&a.own, by) {
+        let r = if here.is_some() { Row::new(Sign::None, tr("a7.own_out"), tr("a7.own_out_d")) } else { Row::new(Sign::None, tr("a7.own_how"), tr("a7.own_how_d")) };
+        command_under(&r, if here.is_some() { &o.remove } else { &o.command });
+        body.append(&r);
+    }
     if a.proprietary {
         body.append(&Row::new(Sign::None, tr("a7.closed"), tr("a7.closed_d")));
     }
@@ -208,7 +226,7 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
             }
         }
     };
-    if here.is_some() && by.is_none() {
+    if here.is_some() && by.is_none() && a.own.is_none() {
         let out = quiet_button(tr("a7.remove"));
         out.update_property(&[gtk::accessible::Property::Label(&format!("{}: {name}", tr("a7.remove")))]);
         let (w, id, shut) = (Rc::downgrade(st), a.id.clone(), shut.clone());
@@ -231,6 +249,17 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
                 shut();
                 if let Some(st) = w.upgrade() {
                     super::open_program(&st, &desk);
+                }
+            });
+            go
+        }),
+        // (read first: the page of its maker, not a button that installs)
+        None if a.own.is_some() => a.own.as_ref().map(|o| {
+            let go = main_button(tr("a7.own_page"));
+            let (w, page) = (Rc::downgrade(st), o.page.clone());
+            go.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    widgets::launch_with(&st, "xdg-open", &[&page]);
                 }
             });
             go

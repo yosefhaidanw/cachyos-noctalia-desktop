@@ -54,6 +54,35 @@ pub enum Source {
     Flatpak,
     Webapp,
     Meta,
+    /// in no repository: its maker's own installer ([`App::own`]). Andalus shows the way and never
+    /// runs it, so such an app is never chosen, planned or part of a set
+    Own,
+}
+
+/// How an app comes that only its maker hands out.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Own {
+    /// where its maker says how it is installed
+    pub page: String,
+    /// its maker's command, shown and copied
+    pub command: String,
+    /// the same for taking it out again
+    pub remove: String,
+    /// the program: it is installed when this is there
+    pub file: String,
+    /// the only PCs it is for; empty: any
+    #[serde(default)]
+    pub fits: Fits,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Fits {
+    #[default]
+    Any,
+    /// HP OMEN and Victus
+    HpGaming,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -73,6 +102,8 @@ pub struct App {
     pub packages: Packages,
     #[serde(default)]
     pub webapp: Option<WebApp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<Own>,
     pub recommended: bool,
     #[serde(default)]
     pub installed_on_reference: bool,
@@ -163,6 +194,7 @@ impl Launcher {
             source: Source::Meta,
             packages: Packages::default(),
             webapp: None,
+            own: None,
             recommended: false,
             installed_on_reference: false,
             replaces: vec![],
@@ -396,7 +428,8 @@ impl Catalog {
             let has = !a.packages.pacman.is_empty()
                 || !a.packages.aur.is_empty()
                 || !a.packages.flatpak.is_empty()
-                || a.webapp.is_some();
+                || a.webapp.is_some()
+                || a.own.is_some();
             if !has {
                 v.push(format!("{}: nothing to install", a.id));
             }
@@ -405,6 +438,21 @@ impl Catalog {
             }
             if a.source == Source::Webapp && a.webapp.is_none() {
                 v.push(format!("{}: source webapp without webapp.url", a.id));
+            }
+            match (&a.own, a.source == Source::Own) {
+                (None, false) => {}
+                (Some(o), true) => {
+                    if !o.page.starts_with("https://") || !o.file.starts_with('/') || o.command.is_empty() || o.remove.is_empty() {
+                        v.push(format!("{}: own needs page (https), command, remove and file", a.id));
+                    }
+                    if a.caution.is_empty() {
+                        v.push(format!("{}: an installer that is not from a repository needs a caution", a.id));
+                    }
+                    if self.presets.iter().any(|p| p.apps.contains(&a.id)) || self.apps.iter().any(|x| x.requires.contains(&a.id)) {
+                        v.push(format!("{}: Andalus cannot install it, so no set and no app may need it", a.id));
+                    }
+                }
+                _ => v.push(format!("{}: source own and [app.own] go together", a.id)),
             }
             if let Some(r) = &a.role {
                 if self.role(r).is_none() {

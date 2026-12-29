@@ -70,6 +70,7 @@ pub fn source(via: &str) -> &'static str {
         "aur" => tr("a7.from_aur"),
         "flatpak" => tr("a7.from_flathub"),
         "webapp" => tr("a7.from_web"),
+        "own" => tr("a7.from_own"),
         _ => tr("a7.from_repo"),
     }
 }
@@ -79,8 +80,15 @@ pub fn source_of(a: &App) -> &'static str {
         Source::Aur => "aur",
         Source::Flatpak => "flatpak",
         Source::Webapp => "webapp",
+        Source::Own => "own",
         _ => "repo",
     }
+}
+
+/// One we would pick among its like. (Where most of a kind are picked, the word would say nothing.)
+pub fn picked(ctx: &Ctx, a: &App) -> bool {
+    let like = || ctx.cat.apps.iter().filter(|x| x.category == a.category && !x.extra);
+    a.recommended && like().filter(|x| x.recommended).count() * 2 <= like().count()
 }
 
 /// Open a program of the menu, as the menu does.
@@ -178,12 +186,17 @@ impl Ends {
         self.menu.borrow().iter().find(|m| m.0 == id).map(|m| m.1.clone())
     }
 
+    /// Only its maker's installer brings it: it cannot be chosen.
+    fn own(&self, id: &str) -> bool {
+        self.ctx.cat.app(id).is_some_and(|a| a.own.is_some())
+    }
+
     /// Choose an app, or take it back.
     pub fn toggle(&self, id: &str) {
         let Some(st) = self.st.upgrade() else { return };
         {
             let mut w = st.waiting.borrow_mut();
-            if !w.apps.remove(id) && !self.ctx.installed.contains_key(id) {
+            if !w.apps.remove(id) && !self.ctx.installed.contains_key(id) && !self.own(id) {
                 w.apps.insert(id.to_string());
             }
         }
@@ -193,7 +206,7 @@ impl Ends {
 
     pub fn choose(&self, ids: &[String], on: bool) {
         let Some(st) = self.st.upgrade() else { return };
-        for id in ids.iter().filter(|a| !self.ctx.installed.contains_key(*a)) {
+        for id in ids.iter().filter(|a| !self.ctx.installed.contains_key(*a) && !self.own(a)) {
             let mut w = st.waiting.borrow_mut();
             if on { w.apps.insert(id.clone()) } else { w.apps.remove(id) };
         }
@@ -259,14 +272,17 @@ impl Ends {
             b.update_property(&[gtk::accessible::Property::Label(&format!("{text}: {name}"))]);
             b
         };
-        let get = button(None, tr("a7.get"), "k-btn small");
+        let own = a.own.is_some();
+        let get = button(None, tr(if own { "a7.how" } else { "a7.get" }), "k-btn small");
         let chosen = button(Some("check"), tr("a7.chosen"), "k-btn small ap-chosen");
         chosen.set_tooltip_text(Some(tr("a7.chosen_d")));
         for b in [&get, &chosen] {
             let (e, id) = (Rc::downgrade(self), a.id.clone());
             b.connect_clicked(move |_| {
-                if let Some(e) = e.upgrade() {
-                    e.toggle(&id);
+                let Some(e) = e.upgrade() else { return };
+                match (own, e.st.upgrade(), e.ctx.cat.app(&id)) {
+                    (true, Some(st), Some(a)) => about::open(&st, &e, a, None),
+                    _ => e.toggle(&id),
                 }
             });
         }

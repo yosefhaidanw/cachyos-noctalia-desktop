@@ -157,6 +157,17 @@ pub fn read(root: &Path) -> Facts {
     }
 }
 
+/// Is this one of the PCs an app is made for? From the maker's name and the model's alone.
+pub fn fits(f: crate::catalog::Fits, root: &Path) -> bool {
+    match f {
+        crate::catalog::Fits::Any => true,
+        crate::catalog::Fits::HpGaming => {
+            let dmi = root.join("sys/class/dmi/id");
+            Facts { vendor: text(dmi.join("sys_vendor")), product: text(dmi.join("product_name")), ..Default::default() }.hp_gaming()
+        }
+    }
+}
+
 /// "7.4.0-1-cachyos" → (7, 4)
 fn version(s: &str) -> Option<(u32, u32)> {
     let mut p = s.split(|c: char| !c.is_ascii_digit());
@@ -335,6 +346,15 @@ mod tests {
         let d = format!("sys/class/leds/{name}");
         let t = t.files(&d, &[("brightness", "1"), ("max_brightness", "2")]);
         if colour { t.files(&d, &[("multi_index", "red green blue"), ("multi_intensity", "1 2 3")]) } else { t }
+    }
+
+    #[test]
+    fn who_an_app_for_hp_gaming_laptops_is_for() {
+        use crate::catalog::Fits;
+        let is = |v, p| fits(Fits::HpGaming, pc(v, p, "", "7.4.0").path());
+        assert!(is("HP", "Victus by HP Gaming Laptop 16-s0xxx") && is("HP", "OMEN by HP Laptop 16"));
+        assert!(!is("HP", "HP Pavilion 15") && !is("ASUS", "ROG STRIX X870E-E") && !is("", ""));
+        assert!(fits(Fits::Any, pc("ASUS", "x", "", "7.4.0").path()));
     }
 
     #[test]

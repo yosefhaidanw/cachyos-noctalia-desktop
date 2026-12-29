@@ -36,7 +36,7 @@ Andalus Center does none of the three:
   it inherently risky), `acpi_enforce_resources=lax`, forced chip ids, `amdgpu.ppfeaturemask`;
 - no nbfc and no raw writes to a laptop's controller.
 
-Tools that can do such things (LACT, CoreCtrl, CoolerControl, OpenRGB, ROG Control Center) are never
+Tools that can do such things (LACT, CoreCtrl, CoolerControl, OpenRGB, ROG Control Center, Ohman) are never
 preselected or part of a preset, and each says what can go wrong before it is installed (`caution` in
 the catalog; the test `hardware_tools_are_never_preselected` holds this). For everything we do change:
 one owner per part, the state before is saved first, the result is read back, unknown means no.

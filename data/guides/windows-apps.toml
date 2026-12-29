@@ -754,6 +754,16 @@ care = true
 say = { en = "Piper sets the speed, buttons and lights of gaming mice; Solaar looks after wireless Logitech devices. Not every model is known to them.", ar = "يضبط Piper سرعة ماوس الألعاب وأزراره وإضاءته، ويهتم Solaar بأجهزة Logitech اللاسلكية. لا يعرفان كل الطرازات." }
 
 [[program]]
+id = "omen"
+name = "OMEN Gaming Hub"
+find = "hp victus omen fan لابتوب مراوح اومين فيكتوس"
+group = "tools"
+fit = "close"
+apps = ["ohman"]
+care = true
+say = { en = "Ohman does its job on HP OMEN and Victus laptops: fans, power modes and key lights. It has an installer of its own and works as administrator, so read about it first.", ar = "يؤدي Ohman عمله على لابتوبات HP OMEN وVictus: المراوح وأوضاع الطاقة وإضاءة المفاتيح. له مثبّت خاص ويعمل بصلاحية المدير، فاقرأ عنه أولًا." }
+
+[[program]]
 id = "razer"
 name = "Razer Synapse"
 find = "mouse keyboard rgb ريزر إضاءة ماوس"

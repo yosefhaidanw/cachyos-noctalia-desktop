@@ -328,6 +328,7 @@ app obsidian
 app occt
 app octave
 app octopi
+app ohman
 app okular
 app ollama
 app onedrive

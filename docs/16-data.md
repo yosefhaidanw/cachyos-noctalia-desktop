@@ -27,6 +27,7 @@ package is built without it.
 
 | what | where | needs |
 |---|---|---|
+| an app only its maker hands out | as below, with `source = "own"` and `[app.own]`: `page`, `command`, `remove`, `file` (there when it is installed), `fits` (`hp-gaming`: HP OMEN and Victus) | a `caution`; never in a set and never needed by another app. Andalus shows the page and the command and never runs it. Read its installer first, and note the version that was read |
 | an app | `[[app]]` in `catalog/apps-extra.toml` (`apps.toml`: the hand-picked ones) | id, name, description, category, `packages`, `license` (and `part` in a section that has parts: `catalog/launchers.toml`). The description is one whole sentence of at most 80 letters that says what one can do with it, without the words of the trade; `notes` is "Good to know" for the person, `# packaging:` a comment for us; `tags` are words the search should also find (tests hold all of it); Arabic `[app.<id>]` in `i18n/ar/apps-extra.toml`. `andalus catalog check` also asks the repositories for the package names |
 | a launcher shown by name (EA app, ...), a part of a long section | `[[launcher]]`, `[[part]]` in `catalog/launchers.toml` | the app it comes through, what to press there; Arabic `[launcher.<id>]`, `[part.<id>]` in `i18n/ar/launchers.toml` |
 | a tweak | `[[tweak]]` in `tweaks/*.toml` | id, name, description, category, risk, `[[tweak.action]]`; Arabic `[tweak.<id>]` in `i18n/ar/tweaks.toml` |

@@ -196,6 +196,9 @@ pub fn installed_via(app: &App, sys: &System) -> Option<&'static str> {
             return Some("webapp");
         }
     }
+    if app.own.as_ref().is_some_and(|o| std::path::Path::new(&o.file).exists()) {
+        return Some("own");
+    }
     None
 }
 
@@ -410,6 +413,10 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
                     app.packages.pacman.join(" ")
                 ));
             }
+            continue;
+        }
+        if app.source == Source::Own {
+            plan.warnings.push(t!("own_installer", "{}: comes with its maker's own installer, which Andalus does not run", app_arg(app)));
             continue;
         }
         let p = &app.packages;
@@ -1024,7 +1031,7 @@ recommended = false
     #[test]
     fn hardware_tools_are_never_preselected() {
         let cat = Catalog::load().unwrap();
-        for id in ["lact", "corectrl", "coolercontrol", "openrgb", "rog-control-center"] {
+        for id in ["lact", "corectrl", "coolercontrol", "openrgb", "rog-control-center", "ohman"] {
             let a = cat.app(id).unwrap();
             assert!(!a.recommended, "{id} is recommended");
             assert!(!a.caution.is_empty(), "{id} has no caution");
@@ -1040,6 +1047,21 @@ recommended = false
             if let Action::Service { unit, .. } = a {
                 assert_ne!(unit, "coolercontrold.service");
             }
+        }
+    }
+
+    /// Its maker's installer runs as root from the net: Andalus says so and does nothing.
+    #[test]
+    fn an_app_with_its_own_installer_is_never_planned() {
+        let cat = Catalog::load().unwrap();
+        let own: Vec<String> = cat.apps.iter().filter(|a| a.source == Source::Own).map(|a| a.id.clone()).collect();
+        assert!(own.contains(&"ohman".to_string()));
+        for id in own {
+            assert!(!cat.app(&id).unwrap().recommended, "{id}");
+            let prof = Profile { name: "t".into(), apps: vec![id.clone()], ..Default::default() };
+            let p = build(&prof, &cat, &[], &sys(&[])).unwrap();
+            assert!(p.apps.is_empty() && p.pacman.is_empty() && p.aur.is_empty() && p.flatpak.is_empty(), "{id}");
+            assert!(p.warnings.iter().any(|w| w.to_string().contains("does not run")), "{id}");
         }
     }
 

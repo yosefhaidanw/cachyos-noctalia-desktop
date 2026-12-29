@@ -392,6 +392,7 @@ fn program(places: &Places, sys: &System, cat: &Catalog, pac: &Pacman, flat: &BT
             return None;
         }
         p.since = changed(&places.own.join(id));
+        p.catalog = cat.apps.iter().find(|a| a.own.is_some() && a.desktop.trim_end_matches(".desktop") == id.trim_end_matches(".desktop")).map(|a| a.id.clone());
     }
     Some(p)
 }

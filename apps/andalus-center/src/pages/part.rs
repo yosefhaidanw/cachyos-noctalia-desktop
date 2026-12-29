@@ -515,6 +515,10 @@ fn allows(st: &Rc<Studio>, col: &gtk::Box) {
         })
         .collect();
     col.append(&r.root);
+    // (what more there is for such a laptop: only the way to it, its page says what it takes)
+    if hardware::fits(andalus_core::catalog::Fits::HpGaming, &live::root()) {
+        col.append(&links("", &[to(st, "Ohman", tr("part.ohman_d"), "center-apps", Some("ohman"))]));
+    }
     st.spawn(async move {
         let lines = crate::engine::bg(|| hardware::read(&live::root()).lines()).await;
         for (row, l) in rows.iter().zip(lines) {

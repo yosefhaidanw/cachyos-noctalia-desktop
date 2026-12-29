@@ -3,7 +3,7 @@
 //! installed before the review. Typing finds apps by their name, by what they do, and by the name of
 //! what one used on Windows.
 use super::about::{self, launcher_pic, row_line};
-use super::{heading, pic, title, words, Ends};
+use super::{heading, pic, picked, title, words, Ends};
 use crate::engine::Ctx;
 use crate::glyph::Glyph;
 use crate::i18n::{lang, tr, trf, trn, try_tr};
@@ -137,7 +137,9 @@ impl Ui {
     fn row(self: &Rc<Self>, a: &App, by: Option<&Launcher>) -> gtk::Widget {
         let face = by.map(Launcher::face);
         let name = title(face.as_ref().unwrap_or(a));
-        let row = Row::new(Sign::Pic(face.as_ref().map_or_else(|| pic(&self.ctx, a), launcher_pic)), &name, &row_line(a, by)).at(by.map_or(&a.id, |l| &l.id));
+        // (among its like; what most people have says it by its heading)
+        let says = by.is_none() && (self.found.get() || matches!(self.view.get(), View::Section(_))) && picked(&self.ctx, a);
+        let row = Row::new(Sign::Pic(face.as_ref().map_or_else(|| pic(&self.ctx, a), launcher_pic)), &name, &if says { format!("{} · {}", tr("a7.picked"), row_line(a, by)) } else { row_line(a, by) }).at(by.map_or(&a.id, |l| &l.id));
         match by {
             // (what a launcher needs is read before it is chosen)
             Some(_) => {
@@ -481,7 +483,8 @@ impl Ui {
         self.head.say(section_name(i), &if here > 0 { format!("{n} · {}", trn("sh.here_n", here, &[])) } else { n });
         self.page.wide(&self.back());
         for c in cats {
-            let (main, more) = of(c);
+            let (mut main, more) = of(c);
+            main.sort_by_key(|a| !picked(&self.ctx, a));
             if main.is_empty() && more.is_empty() {
                 continue;
             }
