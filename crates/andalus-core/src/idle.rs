@@ -10,6 +10,7 @@
 //! Brightness, charge limits and the critical battery level are not touched.
 use crate::apply::UserStep;
 use crate::kdebus::{self, yes};
+use crate::powermode;
 use crate::settings::kread_groups;
 use crate::tweaks::{Action, OneOrMany};
 use crate::Result;
@@ -43,7 +44,7 @@ pub enum On {
 }
 
 impl On {
-    fn group(self) -> &'static str {
+    pub(crate) fn group(self) -> &'static str {
         match self {
             On::Mains => "AC",
             On::Battery => "Battery",
@@ -84,6 +85,8 @@ pub struct Rest {
     pub lid: u32,
     /// the lid does nothing while another screen is plugged in
     pub lid_rests: bool,
+    /// the power mode that comes with this source; None: it stays as it is
+    pub mode: Option<String>,
 }
 
 /// What this computer can do.
@@ -105,6 +108,8 @@ pub struct Power {
     pub mains: Rest,
     /// only where there is a battery
     pub battery: Option<Rest>,
+    /// the power modes this computer offers, by the service's names
+    pub modes: Vec<String>,
 }
 
 /// KDE's defaults (`ProfileDefaults`).
@@ -124,6 +129,7 @@ pub fn usual(on: On, c: Can) -> Rest {
         button: if c.tablet { act::TOGGLE_SCREEN } else { act::ASK },
         lid: if c.virt { act::NOTHING } else if c.sleep { act::SLEEP } else { act::SCREEN_OFF },
         lid_rests: true,
+        mode: None,
     }
 }
 
@@ -158,6 +164,7 @@ fn rest(on: On, c: Can) -> Rest {
         button: action("PowerButtonAction", u.button),
         lid: action("LidAction", u.lid),
         lid_rests: flag(SUSPEND, "InhibitLidActionWhenExternalMonitorPresent", u.lid_rests),
+        mode: powermode::chosen(on),
     }
 }
 
@@ -165,7 +172,7 @@ impl Power {
     /// None: KDE's power service does not run.
     pub fn read() -> Option<Power> {
         let can = can()?;
-        Some(Power { can, mains: rest(On::Mains, can), battery: can.battery.then(|| rest(On::Battery, can)) })
+        Some(Power { can, mains: rest(On::Mains, can), battery: can.battery.then(|| rest(On::Battery, can)), modes: if can.battery { powermode::offered() } else { vec![] } })
     }
 
     pub fn of(&self, on: On) -> &Rest {
@@ -210,6 +217,14 @@ impl Power {
             }
             if n.lid_rests != w.lid_rests {
                 set(SUSPEND, "InhibitLidActionWhenExternalMonitorPresent", n.lid_rests.to_string());
+            }
+            if n.mode != w.mode {
+                let (file, group, key) = (FILE.to_string(), OneOrMany::Many(groups(on, powermode::PART)), powermode::KEY.to_string());
+                let action = match &n.mode {
+                    Some(m) => Action::Kconfig { file, group, key, value: m.clone() },
+                    None => Action::KconfigUnset { file, group, key },
+                };
+                v.push(UserStep { tweak: "keyboard".into(), action, notify: vec![] });
             }
         }
         v
@@ -274,11 +289,15 @@ fn awake_of(v: &Value) -> Vec<Awake> {
     out
 }
 
-/// The running service reads its file again.
-pub(crate) fn read_again() {
+/// The running service reads its file again. `mode`: the power mode for this source was changed.
+pub(crate) fn read_again(mode: Option<On>) {
     if kdebus::fake("power").is_none() {
-        kdebus::tell(SERVICE, PATH, SERVICE, "refreshStatus", &[]);
+        powermode::read_again(mode);
     }
+}
+
+pub(crate) fn tell_to_read() {
+    kdebus::tell(SERVICE, PATH, SERVICE, "refreshStatus", &[]);
 }
 
 /// Set `now` where it differs from `was`.
@@ -297,6 +316,7 @@ mod tests {
         v.iter()
             .map(|s| match &s.action {
                 Action::Kconfig { group, key, value, .. } => format!("{}/{key}={value}", group.list().join("/")),
+                Action::KconfigUnset { group, key, .. } => format!("{}/{key} gone", group.list().join("/")),
                 _ => unreachable!(),
             })
             .collect()
@@ -314,7 +334,7 @@ mod tests {
 
     #[test]
     fn never_and_back() {
-        let was = Power { can: LAPTOP, mains: usual(On::Mains, LAPTOP), battery: Some(usual(On::Battery, LAPTOP)) };
+        let was = Power { can: LAPTOP, mains: usual(On::Mains, LAPTOP), battery: Some(usual(On::Battery, LAPTOP)), modes: vec![] };
         let mut n = was.clone();
         n.of_mut(On::Battery).off.set(None);
         n.of_mut(On::Mains).lid = act::NOTHING;
@@ -326,6 +346,15 @@ mod tests {
         let mut n = kde.clone();
         n.mains.dim.set(Some(300));
         assert_eq!(keys(&n.steps(&kde)), ["AC/Display/DimDisplayIdleTimeoutSec=300", "AC/Display/DimDisplayWhenIdle=true"]);
+    }
+
+    #[test]
+    fn a_mode_for_each_source() {
+        let was = Power { can: LAPTOP, mains: usual(On::Mains, LAPTOP), battery: Some(usual(On::Battery, LAPTOP)), modes: vec![] };
+        let mut n = was.clone();
+        n.of_mut(On::Battery).mode = Some("power-saver".into());
+        assert_eq!(keys(&n.steps(&was)), ["Battery/Performance/PowerProfile=power-saver"]);
+        assert_eq!(keys(&was.steps(&n)), ["Battery/Performance/PowerProfile gone"]);
     }
 
     #[test]

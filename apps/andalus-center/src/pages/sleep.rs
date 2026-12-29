@@ -21,6 +21,7 @@ use std::time::Duration;
 /// Where the search leads: the place, its name, further words.
 pub const PLACES: &[(&str, &str, &str)] = &[
     ("rest-sleep", "ev.sleep_tab", "power options sleep suspend hibernate screen off dim timeout never energy طاقة سكون نوم إطفاء الشاشة تعتيم مهلة"),
+    ("rest-mode", "pw.mode_at", "power mode profile performance battery saver plugged in unplug وضع الطاقة أداء توفير البطارية شاحن"),
     ("rest-lid", "ev.lid", "lid close laptop clamshell غطاء إغلاق لابتوب"),
     ("rest-button", "ev.button", "power button shut down زر الطاقة إيقاف التشغيل"),
 ];
@@ -127,6 +128,7 @@ type Page = Rc<Live<Power>>;
 /// What one can choose for one source of power.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum What {
+    Mode,
     Dim,
     Off,
     Sleep,
@@ -136,6 +138,7 @@ enum What {
 
 fn name_of(w: What, now: &Power) -> String {
     match w {
+        What::Mode => tr("pw.mode_at").into(),
         What::Dim => tr("ev.dim").into(),
         What::Off => tr("ev.screen_off").into(),
         // sleep; or what is chosen elsewhere in its place ("Shuts down after"), if it is the same everywhere
@@ -184,6 +187,19 @@ fn deed(w: What, on: On, now: &Power) -> (Vec<(u32, String)>, Get<u32>, Put<u32>
     }
 }
 
+/// The power modes this computer offers, for one source, and to leave it alone.
+fn modes(on: On, now: &Power) -> (Vec<(Option<String>, String)>, Get<Option<String>>, Put<Option<String>>) {
+    let all = crate::power::MODES.iter().filter(|m| now.modes.iter().any(|x| x == m.0)).map(|m| (Some(m.0.to_string()), tr(m.1).to_string()));
+    let all = std::iter::once((None, tr("pw.mode_as").to_string())).chain(all).collect();
+    (all, Box::new(move |p| p.of(on).mode.clone()), Box::new(move |p, v| p.of_mut(on).mode = v))
+}
+
+/// One that is set and not offered here.
+fn say_mode(v: &Option<String>) -> String {
+    let v = v.as_deref().unwrap_or_default();
+    crate::power::MODES.iter().find(|m| m.0 == v).map_or_else(|| ltr(v), |m| tr(m.1).to_string())
+}
+
 fn say_time(v: &Option<u32>) -> String {
     v.map_or(tr("ev.never").to_string(), span)
 }
@@ -202,6 +218,7 @@ fn sentence(w: What, p: &Power) -> String {
         What::Dim => ("pw.dim_d", "pw.dim_no"),
         What::Off => ("pw.off_d", "pw.off_no"),
         What::Sleep => ("pw.sleep_d", ""),
+        What::Mode => return tr("pw.mode_at_d").into(),
         _ => return String::new(),
     };
     match (lost(&p.mains), p.battery.as_ref().map(lost)) {
@@ -278,7 +295,10 @@ fn setting(p: &Page, t: Option<&Table>, into: &Group, w: What) -> Row {
         }
         Some(t) => {
             let one = |on: On| {
-                if timed {
+                if w == What::Mode {
+                    let (o, get, set) = modes(on, &now);
+                    pick_alone(p, o, say_mode, get, set)
+                } else if timed {
                     let (o, get, set) = time(w, on, &now);
                     pick_alone(p, o, say_time, get, set)
                 } else {
@@ -507,6 +527,10 @@ fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box,
     if let Some(t) = &t {
         a.add(&t.head());
     }
+    // (the first: it says most about how the computer runs)
+    if two && p.has.borrow().modes.len() > 1 {
+        setting(&p, t.as_ref(), &a, What::Mode).at("rest-mode");
+    }
     if can.dim {
         setting(&p, t.as_ref(), &a, What::Dim);
     }
@@ -517,6 +541,10 @@ fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box,
     }
     if two {
         a.add_free(&label(tr("pw.low"), &["know-d"]));
+        let waits = label(tr("pw.mode_waits"), &["know-d"]);
+        a.add_free(&waits);
+        let w = waits.downgrade();
+        st.power.watch(move |p| w.upgrade().map(|w| w.set_visible(p.waits())).is_some());
     }
     left.append(&a.root);
     let b = group(tr(if can.lid { "pw.button_lid" } else { "pw.buttons" }), "");
