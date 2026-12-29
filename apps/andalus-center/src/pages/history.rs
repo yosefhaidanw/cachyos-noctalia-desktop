@@ -523,6 +523,11 @@ impl Page {
 
     /// The chosen line, when it was asked for from elsewhere and is not on the screen.
     fn bring_into_view(self: &Rc<Self>) {
+        self.look_for_it(20);
+    }
+
+    /// (`tries`: a page that is just turning in has no height yet)
+    fn look_for_it(self: &Rc<Self>, tries: u32) {
         let w = Rc::downgrade(self);
         glib::timeout_add_local_once(std::time::Duration::from_millis(80), move || {
             let Some(p) = w.upgrade() else { return };
@@ -531,7 +536,16 @@ impl Page {
             let Some(sc) = p.list.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() else { return };
             let (a, Some(at)) = (sc.vadjustment(), b.compute_point(&p.list, &gtk::graphene::Point::zero())) else { return };
             let (y, h) = (f64::from(at.y()), f64::from(b.height()));
-            if y < a.value() || y + h > a.value() + a.page_size() {
+            if h < 1.0 || a.page_size() < 3.0 * h {
+                if tries > 0 {
+                    p.look_for_it(tries - 1);
+                }
+                return;
+            }
+            // (what the first screenful holds is shown from the top, with its day)
+            if y + h <= a.page_size() {
+                a.set_value(0.0);
+            } else if y < a.value() || y + h > a.value() + a.page_size() {
                 a.set_value(y - a.page_size() / 3.0);
             }
         });

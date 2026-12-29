@@ -367,7 +367,7 @@ fn pretend(st: &Rc<Studio>, ctx: &Ctx, w: &Wish) -> Said {
 }
 
 /// What is done is no longer among what waits.
-fn waits_no_more(st: &Studio, ctx: &Ctx, ids: &[String]) {
+pub fn waits_no_more(st: &Studio, ctx: &Ctx, ids: &[String]) {
     {
         let mut w = st.waiting.borrow_mut();
         for id in ids {
@@ -377,7 +377,10 @@ fn waits_no_more(st: &Studio, ctx: &Ctx, ids: &[String]) {
             }
         }
     }
-    st.show_waiting();
+    // (there the bar's button is the page's own)
+    if !["review", "apply", "done"].contains(&st.page.borrow().as_str()) {
+        st.show_waiting();
+    }
 }
 
 /// The states of the settings this may have changed, read anew.

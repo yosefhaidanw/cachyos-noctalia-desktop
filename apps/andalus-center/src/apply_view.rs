@@ -1342,6 +1342,11 @@ impl ApplyView {
                 }
             });
         }
+        // (what is done waits no longer: said now, not when the PC has been read anew)
+        if let (0, false, Some(ctx), Some(p)) = (failed, simulated, &*self.ctx.borrow(), &*self.plan.borrow()) {
+            let ids: Vec<String> = p.tweaks.iter().map(|t| t.id.clone()).collect();
+            crate::now::waits_no_more(st, ctx, &ids);
+        }
         if !simulated {
             if self.setup && st.mode.get() == Mode::Wizard {
                 // (what failed is tried again from what waits: the answers stay until all is done)
@@ -1371,6 +1376,11 @@ impl Studio {
                 widgets::forget_app_icons();
                 // (what came or went waits no longer: the home page counts it)
                 st.waiting.borrow_mut().carried_out(&ctx);
+                st.forget_done(&ctx);
+                // (on these pages the bar's button is the page's own)
+                if !["review", "apply", "done"].contains(&st.page.borrow().as_str()) {
+                    st.show_waiting();
+                }
                 *st.ctx.borrow_mut() = Some(Rc::new(ctx));
             }
         });

@@ -575,7 +575,7 @@ impl Studio {
     }
 
     /// The settings that were carried out meanwhile wait no longer, whichever page comes next.
-    fn forget_done(&self, ctx: &Ctx) {
+    pub fn forget_done(&self, ctx: &Ctx) {
         let gone: Vec<String> = {
             let w = self.waiting.borrow();
             w.tweaks.iter().filter(|id| !crate::choices::possible(&w, ctx, id)).cloned().collect()
