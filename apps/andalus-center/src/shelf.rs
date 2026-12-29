@@ -771,14 +771,22 @@ impl Head {
         self.link.set_opacity(if on { 1.0 } else { 0.0 });
         self.link.set_sensitive(on);
         self.link.update_state(&[gtk::accessible::State::Hidden(!on)]);
-        if let Some(t) = text.filter(|t| self.link.label().as_deref() != Some(*t)) {
-            // (3 is narrower than 4: as wide as it was)
-            let had = if self.link.label().is_some_and(|l| !l.is_empty()) { self.link.measure(gtk::Orientation::Horizontal, -1).1 } else { -1 };
-            self.link.set_label(t);
-            self.link.set_size_request(had, -1);
-            if let Some(l) = self.link.child().and_downcast::<gtk::Label>() {
-                l.set_xalign(0.0);
-            }
+        if let Some(t) = text {
+            self.link_room(t);
+        }
+    }
+
+    /// The link's words, as wide as they were (3 is narrower than 4). Without [`Head::set_link`] it
+    /// is only their room: for a link that is known a moment later.
+    pub fn link_room(&self, t: &str) {
+        if self.link.label().as_deref() == Some(t) {
+            return;
+        }
+        let had = if self.link.label().is_some_and(|l| !l.is_empty()) { self.link.measure(gtk::Orientation::Horizontal, -1).1 } else { -1 };
+        self.link.set_label(t);
+        self.link.set_size_request(had, -1);
+        if let Some(l) = self.link.child().and_downcast::<gtk::Label>() {
+            l.set_xalign(0.0);
         }
     }
 

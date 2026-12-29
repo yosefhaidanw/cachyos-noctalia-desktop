@@ -447,7 +447,7 @@ fn ready(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     let mut all = vec![];
     for p in ui.lc.look.presets.iter().filter(|p| !p.picks.is_empty()) {
         let own = ui.options(&p.id);
-        let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").small_pic();
+        let pic = ui.desk(|g| own.iter().find(|(x, _)| x == g).map(|(_, id)| id.clone()).or_else(|| ui.now(g)), "").near_pic();
         let face = gtk::Button::new();
         let card = Card::new(&face, &pic, p.name_in(lang()), None);
         card.no_signs();
@@ -646,6 +646,13 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
             u.say(t);
         }
         u.sync();
+    });
+    // the person's own wallpaper, once it is found: every desktop in small is drawn over it
+    let p = page.downgrade();
+    crate::desktop::wall::look(ctx.studio, move || {
+        if let Some(p) = p.upgrade() {
+            crate::pic::draw_again(p.upcast_ref());
+        }
     });
     ui.head.light(first);
     ui.near.replace(at.as_ref().and_then(|w| ui.sections[first].groups.iter().find(|g| g.id == *w || ui.lc.look.options(&g.id, &ctx.tweaks).iter().any(|t| t.id == *w))).map(|g| g.id.clone()));

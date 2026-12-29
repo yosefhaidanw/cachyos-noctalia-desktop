@@ -100,6 +100,23 @@ backup() {
 }
 backup_note() { [ -z "$_BK" ] || echo "  backup: $_BK"; }
 
+# backup_remember <file>: this run's backup folder is noted there, for backup_forget after the undo.
+backup_remember() { [ -z "$_BK" ] || { mkdir -p "$(dirname "$1")"; printf '%s\n' "$_BK" >> "$1"; }; }
+# backup_forget <file>: of the folders noted there (this task's own, nothing else in ~/Backups), every
+# copy that is again what the home has goes, and what is empty then. A copy that differs stays.
+backup_forget() {
+  [ -f "$1" ] || return 0
+  local b f
+  while IFS= read -r b; do
+    [[ "$b" == "$HOME/Backups/andalus-$TASK-"* && "$b" != *..* && -d "$b" && ! -L "$b" ]] || continue
+    while IFS= read -r -d '' f; do
+      ! diff -qB "$f" "$HOME/${f#"$b"/}" >/dev/null 2>&1 || rm -f "$f"
+    done < <(find "$b" -type f -print0)
+    find "$b" -depth -type d -empty -delete
+  done < "$1"
+  rm -f "$1"
+}
+
 # render <source>: a text dotfile as it should be in this home (the reference home -> $HOME)
 render() { sed "s|/home/akrab|$HOME|g" "$1"; }
 

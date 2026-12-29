@@ -232,6 +232,10 @@ impl Ui {
         let (g, ids) = &self.groups[self.open.get()];
         let count = |s: Stand| ids.iter().filter(|id| stand(&st, &self.ctx, id) == s).count();
         self.head.say(&group_name(g), &sentence(count(Stand::On), ids.len() - count(Stand::Never), count(Stand::Waits)));
+        if self.todo.borrow().is_none() {
+            // (it is still being found out how many there are: the room for the link is kept)
+            self.head.link_room(&trf("tk.pick_rec", &[&ids.len()]));
+        }
         let rec = self.recommended(&st).len();
         self.head.set_link((rec > 0).then(|| trf("tk.pick_rec", &[&rec])).as_deref());
         st.show_waiting();
