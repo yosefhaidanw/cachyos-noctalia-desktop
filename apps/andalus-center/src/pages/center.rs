@@ -96,6 +96,8 @@ pub(crate) struct Asked {
     stays: Vec<String>,
     /// only settings, and no password: they go back at once, without a page of their own
     now: Vec<String>,
+    /// all it did was to bring this app: taking it back is removing it
+    app: Option<String>,
 }
 
 /// These say more by where they go back to than by a name.
@@ -115,7 +117,7 @@ pub(crate) fn one_undo(run: &str, id: &str) -> Result<Asked, String> {
     let names = did::Names::read();
     let undo = andalus_core::part::plan_undo(run, id).map_err(|r| did::why(&r, &names))?;
     let now = if super::history::simple(&undo) { vec![id.to_string()] } else { vec![] };
-    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), names: vec![], stays: named(&names, undo.changed.iter()), now, undo })
+    Ok(Asked { run: run.into(), one: Some((id.into(), names.setting(id, id))), names: vec![], stays: named(&names, undo.changed.iter()), now, app: None, undo })
 }
 
 /// Take a run back. One setting that needs no password goes back at once, without a question and
@@ -139,7 +141,11 @@ pub(crate) fn pressed_undo(st: &Rc<Studio>, run: String, by: Option<&gtk::Button
             let did = names.of(&run, &entries);
             let now: Vec<String> = did.iter().filter_map(|t| t.setting()).map(String::from).collect();
             let now = if now.len() == did.len() && super::history::simple(&undo) { now } else { vec![] };
-            Asked { now, names: named(&names, undo.user.iter().filter(|e| !by_value(e))), stays: named(&names, undo.changed.iter()), undo, run, one: None }
+            let app = match did.as_slice() {
+                [t] => if let told::What::Installed(id) = &t.what { Some(id.clone()) } else { None },
+                _ => None,
+            };
+            Asked { now, app, names: named(&names, undo.user.iter().filter(|e| !by_value(e))), stays: named(&names, undo.changed.iter()), undo, run, one: None }
         })
         .await;
         if u.now.len() == 1 {
@@ -160,6 +166,9 @@ pub(crate) fn pressed_undo(st: &Rc<Studio>, run: String, by: Option<&gtk::Button
 
 /// At once where it is one setting without a password, else after the question.
 pub(crate) fn take_back(st: &Rc<Studio>, u: Asked) {
+    if let Some(id) = &u.app {
+        return crate::removal::ask_app(st, id);
+    }
     match (&u.one, u.now.len()) {
         (Some((id, _)), 1) => crate::now::put_back_one(st, u.run.clone(), id.clone()),
         (None, 1) => crate::now::put_back(st, vec![u.run], u.now),
@@ -168,7 +177,7 @@ pub(crate) fn take_back(st: &Rc<Studio>, u: Asked) {
 }
 
 fn ask_undo(st: &Rc<Studio>, asked: Asked) {
-    let Asked { run, one, undo: u, names, stays, now } = asked;
+    let Asked { run, one, undo: u, names, stays, now, app: _ } = asked;
     // one paragraph per line, each in the UI's direction: in Arabic a line starts with a
     // right-to-left mark (else a line whose first letter is Latin turns left to right)
     let start = if crate::i18n::is_arabic() { "\u{200f}• " } else { "• " };

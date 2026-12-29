@@ -193,6 +193,8 @@ struct Page {
     all: RefCell<Vec<Item>>,
     lines: RefCell<Vec<Line>>,
     chosen: RefCell<Option<String>>,
+    /// the ways back of the line that opens after a reading, so that its buttons are there with it
+    ready: RefCell<Option<(String, Ways)>>,
     most: Cell<usize>,
     narrow: Cell<bool>,
     /// counts what is shown: an answer that comes later is for another line
@@ -252,6 +254,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         all: RefCell::default(),
         lines: RefCell::default(),
         chosen: RefCell::new(st.take_at()),
+        ready: RefCell::default(),
         most: Cell::new(SHOWN),
         narrow: Cell::new(theme::width() == Width::Small),
         turn: Cell::new(0),
@@ -309,9 +312,21 @@ impl Page {
         st.spawn(async move {
             // (names and records are read without it; only the groups of the look need it)
             let tweaks = st2.ctx_ready().await.map(|c| c.tweaks.clone()).unwrap_or_default();
-            let all = engine::bg(move || read(&tweaks)).await;
+            let Some(chosen) = w.upgrade().map(|p| p.chosen.borrow().clone()) else { return };
+            let (all, ready) = engine::bg(move || {
+                let all = read(&tweaks);
+                let opens = all.iter().find(|i| chosen.as_deref().is_none_or(|c| i.holds(c))).or(all.first());
+                let run = match opens {
+                    Some(Item::Run(r)) => r.tried.iter().find(|t| chosen.as_deref() == Some(&t.id)).or(Some(r)),
+                    _ => None,
+                };
+                let ready = run.filter(|r| !r.undone).map(|r| (r.id.clone(), ways(&r.id, &r.did)));
+                (all, ready)
+            })
+            .await;
             if let Some(p) = w.upgrade() {
                 p.all.replace(all);
+                p.ready.replace(ready);
                 p.show();
             }
         });
@@ -585,6 +600,9 @@ impl Page {
         self.room.append(&f.row);
         if run.undone {
             return self.set_again(st, &run.did, |b| foot.append(b));
+        }
+        if let Some((_, w)) = self.ready.take().filter(|x| x.0 == run.id) {
+            return self.show_ways(&run.id, rows, &why, &foot, w);
         }
         let (w, turn, id, did) = (Rc::downgrade(self), self.turn.get(), run.id.clone(), run.did.clone());
         st.spawn(async move {
