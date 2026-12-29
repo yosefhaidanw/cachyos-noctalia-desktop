@@ -71,7 +71,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tt.router", "Router", "الموجّه"),
     ("tt.internet", "Internet", "الإنترنت"),
     ("tt.no_reply", "No reply", "لا رد"),
-    ("tt.lost", "{} · {}% lost", "{} · فُقد {}%"),
+    ("tt.lost", "{} · {} % lost", "{} · فُقد {} %"),
     ("tt.lat_ok", "Quick answers, nothing lost.", "ردود سريعة دون فقد."),
     ("tt.lat_offline", "Neither the router nor the internet answers: the connection is down.", "لا الموجّه ولا الإنترنت يردّان: الاتصال مقطوع."),
     ("tt.lat_isp", "The router answers but the internet does not: the problem is past your router.", "الموجّه يرد والإنترنت لا: المشكلة بعد الموجّه."),

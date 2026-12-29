@@ -181,7 +181,7 @@ impl Daemon {
 }
 
 /// The file this program was started from is gone or was replaced.
-fn outdated() -> bool {
+pub(crate) fn outdated() -> bool {
     std::fs::read_link("/proc/self/exe").is_ok_and(|p| p.to_string_lossy().ends_with(" (deleted)"))
 }
 

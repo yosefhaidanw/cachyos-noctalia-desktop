@@ -194,6 +194,12 @@ fn guard() -> Result<()> {
     g.look(&bus);
     let (me, b) = (g.clone(), bus.clone());
     glib::timeout_add_seconds_local(60, move || {
+        // (Andalus was updated: go on as the new one. What it knows is found again at its start)
+        if crate::gamepower::outdated() && std::path::Path::new("/usr/bin/andalus").exists() {
+            use std::os::unix::process::CommandExt;
+            let e = std::process::Command::new("/usr/bin/andalus").args(["shortcuts", "guard"]).exec();
+            eprintln!("andalus: the new version could not be started: {e}");
+        }
         me.look(&b);
         glib::ControlFlow::Continue
     });
