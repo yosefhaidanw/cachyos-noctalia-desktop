@@ -70,6 +70,7 @@ mod apply_view;
 // (the page Bluetooth comes next)
 #[cfg_attr(not(test), allow(dead_code))]
 mod bluez;
+mod basins;
 mod changes;
 mod choices;
 mod column;

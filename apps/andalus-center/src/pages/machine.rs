@@ -25,7 +25,7 @@ thread_local! {
 }
 
 /// The one reader of the window: its two minutes of history last across pages.
-fn readings() -> Rc<Live> {
+pub(super) fn readings() -> Rc<Live> {
     LIVE.with(|l| l.get_or_init(|| Rc::new(Live::start())).clone())
 }
 
@@ -243,7 +243,7 @@ pub fn line(p: Part, v: &Values) -> Line {
 }
 
 /// What the parts say in the drawing.
-fn tags(v: &Values) -> Vec<Tag> {
+pub(super) fn tags(v: &Values) -> Vec<Tag> {
     let of = |p: Part| {
         let l = line(p, v);
         let alarm = match p {

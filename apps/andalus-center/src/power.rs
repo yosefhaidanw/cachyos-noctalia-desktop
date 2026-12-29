@@ -159,6 +159,7 @@ impl Power {
 
     /// The switch, a room of the home page: a row per mode with what it means, side by
     /// side and names only in a small window. Hidden while there is nothing to choose.
+    #[allow(dead_code)] // the segments of mode.rs take its place
     pub fn room(self: &Rc<Self>, st: &Rc<Studio>) -> gtk::Box {
         let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
         room.add_css_class("room");
@@ -225,6 +226,7 @@ impl Power {
 }
 
 /// Three bars, `n` of them full.
+#[allow(dead_code)]
 fn bars(n: usize) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     b.add_css_class("mode-bars");

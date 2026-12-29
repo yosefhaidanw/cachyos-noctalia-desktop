@@ -425,6 +425,7 @@ pub fn waiting(p: &Pending) -> usize {
 }
 
 /// Home's link: "Updates (13)".
+#[allow(dead_code)] // (Home has a row for the updates now)
 pub fn link_text(p: &Pending) -> String {
     match waiting(p) {
         0 => tr("page.updates").into(),
@@ -626,6 +627,7 @@ pub(super) fn know(l: Level, t: &str, d: &str) -> gtk::Box {
 }
 
 /// A quiet way to another page.
+#[allow(dead_code)]
 pub(super) fn link(st: &Rc<Studio>, text: &str, page: &'static str) -> gtk::Button {
     let b = gtk::Button::builder().label(text).halign(gtk::Align::Start).build();
     b.add_css_class("flat");
