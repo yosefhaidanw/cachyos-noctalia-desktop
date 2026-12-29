@@ -293,7 +293,7 @@ fn ask_first(ctx: &Ctx, plan: &Plan, restart: bool) -> Option<(String, String)> 
         (0, false) => None,
         (0, true) => Some((tr("ut.ask_restart").into(), after.into())),
         // (one is asked about by its name)
-        (n, _) => Some((if n == 1 { trf("un.gone_t", &[&names]) } else { crate::i18n::trn("ut.ask_gone", n, &[]) }, [if n == 1 { "" } else { &names }, tr("ut.ask_gone_d"), after].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n\n"))),
+        (n, _) => Some((if n == 1 { trf("a7.ask", &[&names]) } else { crate::i18n::trn("ut.ask_gone", n, &[]) }, [if n == 1 { "" } else { &names }, tr("ut.ask_gone_d"), after].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n\n"))),
     }
 }
 
@@ -722,9 +722,9 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    // whose plan it is, where that is not plain (a profile's)
+    // whose plan it is, where the heading does not say it: a whole setup's
     let of = match (st.mode.get(), st.pending.borrow().as_ref()) {
-        (Mode::Center, Some(Pending::Profile { title, .. })) if title != tr("wait.title") => format!("{} · {}", trf("rev.for", &[&crate::config::display_name(title)]), tr("rev.sub")),
+        (Mode::Center, Some(Pending::Profile { title, .. })) if *st.center_return.borrow() == "profiles" => format!("{} · {}", trf("rev.for", &[&crate::config::display_name(title)]), tr("rev.sub")),
         _ => tr("rev.sub").to_string(),
     };
     let head = super::title(tr("rev.ask"), &of);

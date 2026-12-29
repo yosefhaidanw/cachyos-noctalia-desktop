@@ -19,7 +19,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("pk.full", "A pack holds up to {} apps", "تتسع الحزمة لـ {} تطبيقًا"),
     ("pk.no_look", "Your look was set by hand, so a pack cannot describe it.", "ضُبط مظهرك يدويًا، فلا تستطيع الحزمة وصفه."),
     ("pk.saved", "Pack saved", "حُفظت الحزمة"),
-    ("pk.saved_d", "Send this file to a friend. They open it in Andalus Center: “Updates & undo”, “Take my setup along”, “Open a setup file…”.", "أرسل هذا الملف إلى صديق. يفتحه في مركز أندلس: «التحديثات والتراجع»، ثم «نقل إعداداتي»، ثم «افتح ملف إعداد…»."),
+    ("pk.saved_d", "Send this file to a friend. They open it in Andalus Center: “Updates”, “Take my setup along”, “Open a setup file…”.", "أرسل هذا الملف إلى صديق. يفتحه في مركز أندلس: «التحديثات»، ثم «نقل إعداداتي»، ثم «افتح ملف إعداد…»."),
     ("pk.offer", "Offer it to everyone…", "اقترحها للجميع…"),
     ("pk.filter", "Andalus packs (*.toml)", "حزم أندلس (*.toml)"),
     ("pk.bad", "This pack cannot be read: {}", "تعذرت قراءة هذه الحزمة: {}"),
