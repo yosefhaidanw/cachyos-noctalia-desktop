@@ -54,6 +54,13 @@ pub enum Link {
     Wifi(String),
 }
 
+impl Link {
+    /// The same connection (a cable's speed may be told a moment later).
+    pub fn same(&self, o: &Link) -> bool {
+        self == o || matches!((self, o), (Link::Cable(_), Link::Cable(_)))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Radio {
     /// no Wi-Fi card
@@ -91,6 +98,8 @@ pub struct Place {
     /// a faster band of the same network is strong here, too
     pub faster: Option<Band>,
     pub in_use: bool,
+    /// it is just being connected to (by us or by the system)
+    pub busy: bool,
     /// its saved profile
     pub saved: Option<String>,
     card: String,
@@ -126,7 +135,7 @@ pub struct View {
     pub also: Option<String>,
     pub radio: Radio,
     /// Wi-Fi cards that are not passing internet on
-    pub cards: usize,
+    pub cards: Vec<String>,
     /// a socket for a cable is here
     pub socket: bool,
     /// this account may change networks
@@ -134,6 +143,8 @@ pub struct View {
     /// in use, then saved, then the others; by strength
     pub places: Vec<Place>,
     pub vpns: Vec<Vpn>,
+    /// the devices of those that are on ("wg0"): not another program's
+    pub tunnels: Vec<String>,
     pub hotspot: Option<Hotspot>,
     pub address: Option<Ipv4Addr>,
     pub router: Option<Ipv4Addr>,
@@ -141,10 +152,29 @@ pub struct View {
     pub sign_in: Option<String>,
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Share {
+    Can,
+    /// the only card brings the internet itself
+    NeedsCable,
+    /// the only card is on this network, beside the cable
+    Busy(String),
+}
+
 impl View {
     /// Can the internet be passed on by Wi-Fi? Not by the only card while it brings the internet.
-    pub fn can_share(&self) -> bool {
-        self.radio == Radio::On && self.hotspot.is_none() && (self.cards > 1 || self.cards == 1 && matches!(self.link, Link::Cable(_)) && self.also.is_none())
+    /// Can this PC pass its internet on? Not said (none) where the question does not arise.
+    pub fn share(&self) -> Option<Share> {
+        if self.radio != Radio::On || self.hotspot.is_some() || self.cards.is_empty() {
+            return None;
+        }
+        match (&self.link, &self.also) {
+            (Link::None, _) => None,
+            _ if self.cards.len() > 1 => Some(Share::Can),
+            (Link::Wifi(_), _) => Some(Share::NeedsCable),
+            (Link::Cable(_), Some(n)) => Some(Share::Busy(n.clone())),
+            (Link::Cable(_), None) => Some(Share::Can),
+        }
     }
 
     pub fn in_use(&self) -> Option<&Place> {
@@ -269,17 +299,18 @@ fn places(t: &Things, saved: &BTreeMap<String, Saved>, cards: &[String]) -> Vec<
         strength: u8,
         band: Band,
         used: bool,
+        busy: bool,
         card: String,
         path: String,
     }
     let mut all: BTreeMap<(Vec<u8>, Lock), Vec<Point>> = BTreeMap::new();
     for card in cards {
         // (it has the point from the first moment on, also while the password is still asked for)
-        let used = t.way(card, WIRELESS, "ActiveAccessPoint").filter(|_| t.get::<u32>(card, DEVICE, "State") == Some(100));
+        let (now, state) = (t.way(card, WIRELESS, "ActiveAccessPoint"), t.get::<u32>(card, DEVICE, "State").unwrap_or(0));
         for path in t.ways(card, WIRELESS, "AccessPoints") {
             let Some(ssid) = t.get::<Vec<u8>>(&path, POINT, "Ssid").filter(|s| s.iter().any(|b| *b != 0)) else { continue };
             let n = |k: &str| t.get::<u32>(&path, POINT, k).unwrap_or(0);
-            let point = Point { strength: t.get(&path, POINT, "Strength").unwrap_or(0), band: Band::of(n("Frequency")), used: used.as_ref() == Some(&path), card: card.clone(), path: path.clone() };
+            let point = Point { strength: t.get(&path, POINT, "Strength").unwrap_or(0), band: Band::of(n("Frequency")), used: state == 100 && now.as_ref() == Some(&path), busy: (40..100).contains(&state) && now.as_ref() == Some(&path), card: card.clone(), path: path.clone() };
             all.entry((ssid, lock(n("Flags"), n("WpaFlags"), n("RsnFlags")))).or_default().push(point);
         }
     }
@@ -290,11 +321,21 @@ fn places(t: &Things, saved: &BTreeMap<String, Saved>, cards: &[String]) -> Vec<
             let faster = points.iter().filter(|x| p.band == Band::G2 && x.band > p.band && x.strength >= GOOD).max_by_key(|x| x.strength).map(|x| x.band);
             // (an open network that only calls itself like a saved one is another network)
             let saved = saved.iter().find(|(_, s)| s.ssid == ssid && s.lock == Some(lock) && !s.hotspot).map(|(p, _)| p.clone());
-            Some(Place { name: clean_name(&String::from_utf8_lossy(&ssid)), ssid, lock, strength: p.strength, band: p.band, faster, in_use: p.used, saved, card: p.card.clone(), point: p.path.clone() })
+            Some(Place { name: clean_name(&String::from_utf8_lossy(&ssid)), ssid, lock, strength: p.strength, band: p.band, faster, in_use: p.used, busy: points.iter().any(|p| p.busy), saved, card: p.card.clone(), point: p.path.clone() })
         })
         .collect();
     v.sort_by(|a, b| (b.in_use, b.saved.is_some(), b.strength).cmp(&(a.in_use, a.saved.is_some(), a.strength)).then_with(|| a.ssid.cmp(&b.ssid)));
     v
+}
+
+/// Has this connection a route for every address? For `WireGuard` that is all there is to see:
+/// `NetworkManager` keeps that route in a table of its own and does not call it the default one.
+/// (Some programs write it as two halves.)
+fn takes_all(t: &Things, active: &str) -> bool {
+    let routes = t.way(active, ACTIVE, "Ip4Config").and_then(|c| t.raw(&c, IP4, "RouteData"));
+    let routes: Vec<(String, u32)> = routes.iter().flat_map(kids).filter_map(|r| Some((dict(r.clone())?.lookup("dest").ok()??, dict(r)?.lookup("prefix").ok()??))).collect();
+    let has = |d: &str, p: u32| routes.iter().any(|(a, b)| a == d && *b == p);
+    has("0.0.0.0", 0) || has("0.0.0.0", 1) && has("128.0.0.0", 1)
 }
 
 fn view(t: &Things, saved: &BTreeMap<String, Saved>, may: bool) -> View {
@@ -335,11 +376,19 @@ fn view(t: &Things, saved: &BTreeMap<String, Saved>, may: bool) -> View {
             // (4: it has ended, and is about to go)
             let a = actives.iter().find(|a| t.way(a, ACTIVE, "Connection").as_ref() == Some(p)).map(|a| (*a, t.get::<u32>(a, ACTIVE, "State").unwrap_or(0))).filter(|a| a.1 < 3);
             let on = a.is_some_and(|a| a.1 == 2);
-            let all = on && a.is_some_and(|a| t.get(a.0, ACTIVE, "Default") == Some(true) || main_link.as_deref() == Some(a.0));
+            let all = on && a.is_some_and(|a| t.get(a.0, ACTIVE, "Default") == Some(true) || main_link.as_deref() == Some(a.0) || takes_all(t, a.0));
             Vpn { name: s.name.clone(), on, busy: a.is_some() && !on, all, profile: p.clone(), active: a.map(|a| a.0.to_string()) }
         })
         .collect();
     vpns.sort_by_cached_key(|v| v.name.to_lowercase());
+    // (a `WireGuard` has its device; the tunnel of another kind is only known by its address)
+    let first = |config: Option<String>| config.and_then(|c| t.raw(&c, IP4, "AddressData")).and_then(|v| kids(&v).next()).and_then(|d| dict(d)?.lookup::<String>("address").ok()?);
+    let mut tunnels = vec![];
+    for a in vpns.iter().filter_map(|v| v.active.as_deref()) {
+        let (own, at) = (devices_of(a), first(t.way(a, ACTIVE, "Ip4Config")));
+        let is = |d: &str| kind(d) == 29 && own.iter().any(|o| o == d) || at.is_some() && first(t.way(d, DEVICE, "Ip4Config")) == at;
+        tunnels.extend(t.with(DEVICE).filter(|d| is(d)).filter_map(|d| t.get::<String>(d, DEVICE, "Interface")));
+    }
 
     let hotspot = wifis.iter().filter(|d| sends(d)).filter(up).find_map(|d| {
         let active = t.way(d, DEVICE, "ActiveConnection")?;
@@ -369,11 +418,12 @@ fn view(t: &Things, saved: &BTreeMap<String, Saved>, may: bool) -> View {
             () if main("WirelessEnabled") == Some(false) => Radio::Off,
             () => Radio::On,
         },
-        cards: cards.len(),
+        cards,
         socket: !cables.is_empty(),
         may,
         places,
         vpns,
+        tunnels,
         hotspot,
         address,
         router,
@@ -491,10 +541,17 @@ pub async fn set_wifi(on: bool) -> Result<(), Fail> {
     act(PATH, PROPS, "Set", Some((NAME, "WirelessEnabled", on.to_variant()).to_variant())).await.map(drop)
 }
 
+/// Look for the internet now. By itself NetworkManager does so only every few minutes: too late for
+/// one who comes back from a sign-in page. Its own check, where the system has it on.
+pub async fn check() {
+    if let Err(e) = act(PATH, NAME, "CheckConnectivity", None).await {
+        glib::g_debug!("andalus", "no check for the internet: {e:?}");
+    }
+}
+
 /// Look around again. The rows that are there stay; the caller sorts anew.
 pub async fn scan(place: &View) -> Result<(), Fail> {
-    let cards: std::collections::BTreeSet<&String> = place.places.iter().map(|p| &p.card).collect();
-    for c in cards {
+    for c in &place.cards {
         act(c, WIRELESS, "RequestScan", Some(Variant::tuple_from_iter([nothing("a{sv}")]))).await?;
     }
     Ok(())
@@ -670,9 +727,9 @@ mod tests {
         let rows: Vec<_> = v.places.iter().map(|p| (p.name.as_str(), p.lock, p.strength, p.in_use, p.saved.is_some())).collect();
         assert_eq!(rows, [("Home", Lock::Password, 70, true, true), ("Uni", Lock::Company, 30, false, true), ("Home", Lock::Open, 95, false, false), ("<b>Cafe</b>", Lock::Open, 90, false, false)]);
         assert_eq!((v.places[0].band, v.places[0].faster), (Band::G2, Some(Band::G5)));
-        assert_eq!((&v.link, v.reach, v.radio, v.cards), (&Link::Wifi("Home".into()), Reach::Full, Radio::On, 1));
+        assert_eq!((&v.link, v.reach, v.radio, v.cards.len()), (&Link::Wifi("Home".into()), Reach::Full, Radio::On, 1));
         assert_eq!((v.address, v.router), (Some(Ipv4Addr::new(192, 168, 1, 23)), Some(Ipv4Addr::new(192, 168, 1, 1))));
-        assert!(!v.can_share(), "the only card brings the internet");
+        assert_eq!(v.share(), Some(Share::NeedsCable), "the only card brings the internet");
     }
 
     #[test]
@@ -686,7 +743,7 @@ mod tests {
     fn a_vpn_over_the_cable() {
         let t = things(&ON.replace("/a/1", "/a/2").replace("http:", "https:"), &[
             format!("objectpath '/d/1': {{{}}}", dev(1, 100, &format!(", '{WIRED}': {{'Speed': <uint32 100>}}"))),
-            format!("objectpath '/d/2': {{{}}}", dev(29, 100, "")),
+            format!("objectpath '/d/2': {{{}}}", dev(29, 100, "").replace("'Managed'", "'Interface': <'wg0'>, 'Managed'")),
             format!("objectpath '/d/3': {{{}}}", dev(2, 30, "")),
             format!("objectpath '/a/1': {{'{ACTIVE}': {{'Connection': <objectpath '/s/1'>, 'Devices': <[objectpath '/d/1']>, 'State': <uint32 2>}}}}"),
             format!("objectpath '/a/2': {{'{ACTIVE}': {{'Connection': <objectpath '/s/2'>, 'Devices': <[objectpath '/d/2']>, 'State': <uint32 2>}}}}"),
@@ -696,8 +753,25 @@ mod tests {
         assert_eq!((&v.link, &v.also, v.socket), (&Link::Cable(Some(100)), &None, true));
         let l: Vec<_> = v.vpns.iter().map(|v| (v.name.as_str(), v.on, v.all)).collect();
         assert_eq!(l, [("Alone", false, false), ("Work", true, true)]);
-        assert!(v.can_share());
+        assert_eq!(v.tunnels, ["wg0"]);
+        assert_eq!(v.share(), Some(Share::Can));
         assert_eq!(v.sign_in, None, "a sign-in page is never behind https");
+    }
+
+    #[test]
+    fn a_wireguard_that_takes_everything_says_so() {
+        let of = |routes: &str| {
+            let t = things(ON, &[
+                format!("objectpath '/a/2': {{'{ACTIVE}': {{'Connection': <objectpath '/s/2'>, 'Default': <false>, 'State': <uint32 2>, 'Ip4Config': <objectpath '/ip/2'>}}}}"),
+                format!("objectpath '/ip/2': {{'{IP4}': {{'RouteData': <[{routes}]>}}}}"),
+            ]);
+            view(&t, &BTreeMap::from([("/s/2".to_string(), saved("wg", "wireguard", None))]), true).vpns[0].all
+        };
+        let one = "{'dest': <'10.98.0.0'>, 'prefix': <uint32 24>, 'metric': <uint32 50>}";
+        assert!(!of(one));
+        assert!(of(&format!("{{'dest': <'0.0.0.0'>, 'prefix': <uint32 0>, 'table': <uint32 52025>}}, {one}")));
+        assert!(of("{'dest': <'0.0.0.0'>, 'prefix': <uint32 1>}, {'dest': <'128.0.0.0'>, 'prefix': <uint32 1>}"));
+        assert!(!of("{'dest': <'0.0.0.0'>, 'prefix': <uint32 1>}"));
     }
 
     #[test]
@@ -770,7 +844,7 @@ mod tests {
                     println!("SAID told {} more {}", n.get(), now().await.places.len() - v.places.len());
                     drop(w);
                 }
-                _ => println!("SAID {:?} {:?} also {:?} {:?} may {} places {} vpns {:?} hot {} share {} router {:?}", v.reach, v.link, v.also, v.radio, v.may, v.places.len(), v.vpns.iter().map(|v| (v.on, v.all)).collect::<Vec<_>>(), v.hotspot.is_some(), v.can_share(), v.router),
+                _ => println!("SAID {:?} {:?} also {:?} {:?} may {} places {} vpns {:?} hot {} share {} router {:?}", v.reach, v.link, v.also, v.radio, v.may, v.places.len(), v.vpns.iter().map(|v| (v.on, v.all)).collect::<Vec<_>>(), v.hotspot.is_some(), v.share() == Some(Share::Can), v.router),
             }
         });
     }

@@ -469,6 +469,10 @@ fn appstream_icons() -> IconMap {
                 let Ok(rd) = std::fs::read_dir(&d) else { continue };
                 for e in rd.flatten() {
                     let p = e.path();
+                    // (Arch's are JPEG XL since 2026, and GTK draws nothing for those: the next source has it)
+                    if !p.extension().is_some_and(|x| ["png", "svg"].iter().any(|k| x.eq_ignore_ascii_case(k))) {
+                        continue;
+                    }
                     let Some(stem) = p.file_stem().map(|s| s.to_string_lossy().to_lowercase()) else { continue };
                     let path = p.to_string_lossy().to_string();
                     if let Some((pkg, id)) = stem.split_once('_') {

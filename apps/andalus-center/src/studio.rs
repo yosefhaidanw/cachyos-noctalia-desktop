@@ -552,6 +552,7 @@ impl Studio {
         let (b, s, f2) = (body.clone(), spin.clone(), f.clone());
         self.with_ctx(move |st, ctx| {
             b.remove(&s);
+            st.forget_done(ctx);
             if let Some(f) = f2.borrow_mut().take() {
                 f(st, ctx, &b);
             }
@@ -567,6 +568,15 @@ impl Studio {
             b.remove(&spin);
             st.show_load_error(&b, f);
         }));
+    }
+
+    /// The settings that were carried out meanwhile wait no longer, whichever page comes next.
+    fn forget_done(&self, ctx: &Ctx) {
+        let gone: Vec<String> = {
+            let w = self.waiting.borrow();
+            w.tweaks.iter().filter(|id| !crate::choices::possible(&w, ctx, id)).cloned().collect()
+        };
+        self.waiting.borrow_mut().tweaks.retain(|id| !gone.contains(id));
     }
 
     /// The context could not be loaded: what went wrong, and Retry.
@@ -1444,7 +1454,12 @@ impl Studio {
     fn back_to(&self) -> Option<&'static str> {
         let page = self.page.borrow().clone();
         let (p, at) = match page.as_str() {
-            "review" => (self.center_return.borrow().clone(), self.part.get().map(|p| p.at.to_string())),
+            // (several places share a page: the part that was open there)
+            "review" => {
+                let p = self.center_return.borrow().clone();
+                let at = self.part.get().or_else(|| self.parts.borrow().get(&p).copied()).map(|p| p.at.to_string());
+                (p, at)
+            }
             p if p.starts_with("part-") => (self.from.borrow().clone(), None),
             _ => self.trail.borrow().last().cloned().or_else(|| (page == "status").then(|| ("dashboard".into(), None)))?,
         };
