@@ -84,6 +84,9 @@ mod mem;
 mod order;
 mod pages;
 mod mock;
+// (the page "Internet" that uses it is built next)
+#[allow(dead_code)]
+mod nm;
 mod pic;
 mod power;
 mod preview;
