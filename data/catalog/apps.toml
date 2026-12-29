@@ -73,7 +73,7 @@ id = "desktop"
 name = "Desktop Basics"
 icon = "preferences-desktop-default-applications"
 order = 35
-description = "Core desktop apps (file manager, terminal, viewers) - the swaps that make a stock CachyOS feel like the reference setup."
+description = "File manager, terminal and viewers: what one opens every day."
 
 [[category]]
 id = "archive"
@@ -208,7 +208,7 @@ recommended = true
 installed_on_reference = true
 proprietary = false
 license = "MPL-2.0"
-notes = "Reference default browser. Webapp entries (WhatsApp, Photopea...) use it as PWA host. Enable 'Preferred Ozone platform: Wayland' in brave://flags if not default."
+notes = "The web apps here (WhatsApp, Photopea…) open in it."
 
 [[app]]
 id = "firefox"
@@ -224,7 +224,7 @@ packages.flatpak = "org.mozilla.firefox"
 recommended = false
 installed_on_reference = false
 license = "MPL-2.0"
-notes = "Pair with plasma-browser-integration (installed on reference) for media controls."
+notes = "With plasma-browser-integration the media keys and the panel control what it plays."
 
 [[app]]
 id = "zen-browser"
@@ -440,7 +440,6 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = true
 license = "GPL-2.0"
-notes = "Reference uses Papers instead of Okular."
 
 [[app]]
 id = "pdfarranger"
@@ -471,7 +470,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = true
 license = "GPL-2.0"
-notes = "Reference uses Thunar instead of Dolphin. Set as default via xdg-mime inode/directory. Removing dolphin is optional - some KDE dialogs reference it."
+notes = "Dolphin can stay beside it: some KDE windows open it."
 setup = [{ type = "default_app", desktop = "thunar.desktop", mime = "inode/directory" }]
 
 [[app]]
@@ -575,7 +574,7 @@ installed_on_reference = false
 replaces = ["p7zip"]
 proprietary = true
 license = "mixed (unrar is freeware)"
-notes = "7zip, unrar, unzip, zip installed on reference; unarchiver is an addition (lsar/unar for odd formats)."
+notes = "Brings 7zip, unrar, unzip and zip, and unarchiver for rare kinds."
 
 [[app]]
 id = "peazip"
@@ -609,7 +608,6 @@ packages.flatpak = "org.videolan.VLC"
 recommended = true
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "Reference has vlc-plugins-all + phonon-qt6-vlc + libdvdcss (backend), vlc GUI package itself is optional."
 
 [[app]]
 id = "showtime"
@@ -624,7 +622,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Reference default video player. gst-plugin-va gives VA-API hardware decoding on AMD."
+notes = "gst-plugin-va lets an AMD graphics card do the decoding."
 
 [[app]]
 id = "mpv"
@@ -924,7 +922,7 @@ license = "AGPL-3.0"
 [[app]]
 id = "cachyos-gaming"
 name = "CachyOS Gaming Meta"
-description = "CachyOS gaming base: proton-cachyos, wine-cachyos, umu, winetricks, protontricks, 32-bit libs."
+description = "What Windows games need to run: Proton and Wine from CachyOS, and their helpers."
 category = "gaming"
 part = "game-windows"
 icon = "applications-games"
@@ -934,7 +932,7 @@ packages.repo = "cachyos"
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Pulls proton-cachyos-slr, wine-cachyos-opt, umu-launcher, protontricks, winetricks, vulkan-tools and lib32 deps. 'cachyos-gaming-applications' additionally pulls Steam, Lutris, Heroic, Faugus, MangoHud, GOverlay, gamescope (also installed on reference) - the app may offer it as 'Install all'."
+notes = "Brings proton-cachyos-slr, wine-cachyos-opt, umu-launcher, protontricks, winetricks, vulkan-tools and 32-bit libraries."
 
 [[app]]
 id = "steam"
@@ -1014,12 +1012,12 @@ packages.flatpak = "com.usebottles.bottles"
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Upstream only supports the Flatpak. Reference has the AUR build (slow, heavy python deps) - the app should offer migrating to Flatpak (replaces AUR 'bottles')."
+notes = "Its makers support only this Flatpak."
 
 [[app]]
 id = "protonplus"
 name = "ProtonPlus"
-description = "Install/update Proton-GE, Proton-CachyOS, Wine-GE for Steam, Lutris, Heroic, Bottles."
+description = "Installs and updates the Proton and Wine versions your game launchers use."
 category = "gaming"
 part = "game-windows"
 icon = "com.vysp3r.ProtonPlus"
@@ -1077,7 +1075,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "BSD-3-Clause"
-notes = "gamemode installed on reference; lib32-gamemode is the 32-bit addition. Use 'gamemoderun %command%' in Steam. CachyOS ananicy-cpp + scx already cover much of this: with ananicy-cpp on (the CachyOS default), use game-performance instead."
+notes = "In Steam: gamemoderun %command%. With ananicy-cpp on (the CachyOS default), use game-performance instead."
 
 [[app]]
 id = "mangohud"
@@ -1414,7 +1412,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "git + github-cli installed on reference; lazygit is the addition."
+notes = "Brings git, github-cli and lazygit."
 
 [[app]]
 id = "meld"
@@ -1507,7 +1505,7 @@ license = "ISC"
 [[app]]
 id = "modern-cli"
 name = "Modern CLI Tools"
-description = "eza, bat, ripgrep, fd, fzf, zoxide - faster replacements for ls/cat/grep/find/cd."
+description = "Faster ls, cat, grep, find and cd for the terminal: eza, bat, ripgrep, fd…"
 category = "terminal"
 icon = "utilities-terminal"
 source = "repo"
@@ -1516,7 +1514,6 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "mixed (MIT/Apache)"
-notes = "All but zoxide installed on reference."
 
 [[app]]
 id = "sysinfo-cli"
@@ -1673,7 +1670,7 @@ packages.flatpak = "com.github.tchx84.Flatseal"
 recommended = true
 installed_on_reference = false
 license = "GPL-3.0"
-notes = "flatpak installed on reference; Flatseal/Warehouse are additions."
+notes = "Brings Flatpak itself, Flatseal (permissions) and Warehouse (a list of all)."
 # ---------------------------------------------------------------------------
 # Security & Privacy
 # ---------------------------------------------------------------------------
@@ -1810,7 +1807,7 @@ recommended = true
 installed_on_reference = true
 replaces = ["localsend-bin"]
 license = "Apache-2.0"
-notes = "Reference has AUR localsend-bin; the cachyos repo now ships 'localsend' - migrate to avoid AUR builds. Open port 53317 TCP/UDP in UFW."
+notes = "It also has to be on the phone. Port 53317 is opened for your home network only."
 setup = [{ type = "ufw_allow", ports = "53317", proto = "any", from = "lan" }]
 
 [[app]]
@@ -1907,7 +1904,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "OFL-1.1"
-notes = "noto-fonts/-emoji/-cjk installed on reference; noto-fonts-extra adds condensed/extra weights."
+notes = "noto-fonts-extra adds narrow and further weights."
 
 [[app]]
 id = "fonts-ui"
@@ -1962,7 +1959,6 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = false
 license = "OFL-1.1"
-notes = "liberation + dejavu installed on reference; ubuntu font is the addition."
 
 [[app]]
 id = "fonts-ms"
@@ -2046,7 +2042,7 @@ license = "GPL-3.0"
 [[app]]
 id = "icons-win11"
 name = "Win11 Icon Theme"
-description = "Colourful Windows 11-style icons; Klassy's generated icon themes build on it (Andalus desktop)."
+description = "Colourful icons in the style of Windows 11, used by the Andalus desktop."
 category = "theming"
 icon = "preferences-desktop-icons"
 source = "aur"
@@ -2074,7 +2070,7 @@ license = "GPL-3.0"
 [[app]]
 id = "plasma-widgets"
 name = "Andalus Plasma Widgets"
-description = "Panel Colorizer, AppGrid, Event Calendar, Control Station, PlasMusic, Resources Monitor."
+description = "More widgets for panel and desktop: calendar, app grid, music, system load…"
 category = "theming"
 icon = "plasma"
 source = "aur"
@@ -2089,7 +2085,7 @@ notes = "Used by Andalus layouts; normally installed by the Andalus Studio modul
 [[app]]
 id = "virt-manager"
 name = "Virt-Manager (QEMU/KVM)"
-description = "Full KVM virtualization with GPU-accelerated virtio, UEFI and TPM for Windows 11."
+description = "Runs other systems in a window, Windows 11 too, at nearly full speed."
 category = "virtualization"
 part = "vm-systems"
 icon = "virt-manager"
@@ -2153,7 +2149,7 @@ setup = [{ type = "service", unit = "waydroid-container.service", state = "enabl
 [[app]]
 id = "rustdesk"
 name = "RustDesk"
-description = "See and control another PC or phone from here, or be helped: Windows, macOS, Linux, Android. Free, like TeamViewer."
+description = "See and control another PC or phone, or be helped. Free, like TeamViewer."
 category = "virtualization"
 part = "vm-remote"
 icon = "rustdesk"
@@ -2231,7 +2227,6 @@ recommended = false
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "May already be installed via npm/native installer on the reference machine (not via pacman)."
 
 [[app]]
 id = "ollama"
@@ -2601,7 +2596,7 @@ notes = "There is no Gemini app for Linux; this is the website in a window of it
 [[app]]
 id = "epic-games"
 name = "Epic Games Launcher"
-description = "Epic's own launcher for Linux: the store, the weekly free games and your library."
+description = "Epic's own launcher: the store, the weekly free games and your library."
 category = "gaming"
 part = "game-stores"
 icon = "epic-games-launcher"
@@ -2851,6 +2846,6 @@ apps = ["gimp", "photopea", "krita", "inkscape", "darktable", "digikam", "blende
 [[preset]]
 id = "andalus"
 name = "Andalus apps"
-description = "Every app installed on the Andalus reference PC, plus Free Download Manager."
+description = "Everything the Andalus desktop was made with, plus Free Download Manager."
 dynamic = "installed_on_reference"
 apps = ["free-download-manager"]

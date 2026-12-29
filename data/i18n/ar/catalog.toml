@@ -18,7 +18,7 @@ name = "الملاحظات والمهام"
 
 [category.desktop]
 name = "أساسيات سطح المكتب"
-description = "تطبيقات سطح المكتب الأساسية (مدير الملفات والطرفية والعارضات): البدائل التي تجعل CachyOS الافتراضي يشبه الجهاز المرجعي."
+description = "مدير الملفات والطرفية والعارضات: ما يُفتح كل يوم."
 
 [category.archive]
 name = "الأرشيف والضغط"
@@ -92,7 +92,7 @@ description = "الأساسيات مع أدوات الصور والتصميم و
 
 [preset.andalus]
 name = "تطبيقات أندلس"
-description = "كل التطبيقات المثبّتة على حاسوب أندلس المرجعي، ومعها Free Download Manager."
+description = "كل ما بُني به سطح مكتب أندلس، ومعه Free Download Manager."
 
 # ---------------------------------------------------------------- profiles (data/profiles/<id>.toml)
 [profile.andalus]

@@ -3,12 +3,12 @@
 schema = 1
 
 [app.brave]
-description = "متصفح سريع مبني على Chromium يحجب الإعلانات والمتتبّعات، ويستضيف تطبيقات الويب (PWA)."
-notes = "المتصفح الافتراضي في الجهاز المرجعي. تطبيقات الويب (WhatsApp وPhotopea…) تعمل من خلاله. فعّل «Preferred Ozone platform: Wayland» في brave://flags إن لم يكن مفعّلًا."
+description = "متصفح سريع مبني على Chromium يحجب الإعلانات والمتتبّعات بنفسه."
+notes = "تطبيقات الويب هنا (WhatsApp وPhotopea…) تفتح من خلاله."
 
 [app.firefox]
 description = "متصفح Mozilla المستقل بمحرك Gecko؛ يدعم Wayland أصلًا ويندمج جيدًا مع KDE."
-notes = "استخدمه مع plasma-browser-integration (مثبّت في الجهاز المرجعي) للتحكم في الوسائط."
+notes = "مع plasma-browser-integration تتحكم مفاتيح الوسائط واللوحة بما يشغّله."
 
 [app.zen-browser]
 description = "متصفح مبني على Firefox بألسنة عمودية ومساحات عمل وعرض مقسوم."
@@ -56,14 +56,13 @@ description = "ملاحظات ومهام مفتوحة المصدر مع مزام
 
 [app.papers]
 description = "عارض PDF ومستندات حديث من GNOME مع إمكانية التعليق."
-notes = "الجهاز المرجعي يستخدم Papers بدلًا من Okular."
 
 [app.pdfarranger]
 description = "دمج صفحات PDF وتقسيمها وتدويرها وإعادة ترتيبها."
 
 [app.thunar]
 description = "مدير ملفات خفيف وسريع مع إضافات للأرشيفات ووحدات التخزين."
-notes = "الجهاز المرجعي يستخدم Thunar بدلًا من Dolphin. يُعيَّن افتراضيًا عبر xdg-mime inode/directory. إزالة Dolphin اختيارية، فبعض نوافذ KDE تشير إليه."
+notes = "يمكن أن يبقى Dolphin بجانبه: بعض نوافذ KDE تفتحه."
 
 [app.dolphin]
 description = "مدير ملفات KDE الغني بالميزات، مع عرض مقسوم ولوحة طرفية."
@@ -85,7 +84,7 @@ description = "مدير الأرشيفات في KDE (zip وtar و7z وrar) مع 
 
 [app.archive-backends]
 description = "محركات 7-Zip وUnRAR وzip/unzip وThe Unarchiver لكل صيغ الأرشيف."
-notes = "7zip وunrar وunzip وzip مثبّتة في الجهاز المرجعي؛ وunarchiver إضافة (lsar/unar للصيغ النادرة)."
+notes = "يجلب 7zip وunrar وunzip وzip، وunarchiver للأنواع النادرة."
 
 [app.peazip]
 description = "أداة أرشفة وتشفير متعددة المنصات تدعم أكثر من 200 صيغة (على غرار 7-Zip وWinRAR)."
@@ -93,11 +92,10 @@ notes = "مألوفة للقادمين من Windows (7-Zip وWinRAR)."
 
 [app.vlc]
 description = "يشغّل كل شيء: الفيديو والصوت وأقراص DVD والبث."
-notes = "الجهاز المرجعي فيه vlc-plugins-all وphonon-qt6-vlc وlibdvdcss (كمحرك)، وواجهة VLC نفسها اختيارية."
 
 [app.showtime]
 description = "مشغّل فيديو أنيق وحديث من GNOME (GStreamer وفك الترميز بالعتاد)."
-notes = "مشغّل الفيديو الافتراضي في الجهاز المرجعي. gst-plugin-va يوفّر فك الترميز بالعتاد عبر VA-API على AMD."
+notes = "gst-plugin-va يجعل بطاقة AMD تتولى فك الترميز."
 
 [app.mpv]
 description = "mpv، المشغّل البسيط عالي الجودة، مع Haruna واجهته في KDE."
@@ -165,8 +163,8 @@ notes = "التصيير ببطاقة AMD في Cycles يستخدم HIP (يحتا�
 description = "مكبّر صور بالذكاء الاصطناعي يعمل محليًا على البطاقة الرسومية عبر Vulkan."
 
 [app.cachyos-gaming]
-description = "قاعدة الألعاب في CachyOS: proton-cachyos وwine-cachyos وumu وwinetricks وprotontricks ومكتبات 32 بت."
-notes = "تسحب proton-cachyos-slr وwine-cachyos-opt وumu-launcher وprotontricks وwinetricks وvulkan-tools واعتماديات lib32. أما cachyos-gaming-applications فتسحب أيضًا Steam وLutris وHeroic وFaugus وMangoHud وGOverlay وgamescope (المثبّتة كذلك في الجهاز المرجعي)، وقد يعرضها التطبيق كخيار «تثبيت الكل»."
+description = "ما تحتاجه ألعاب Windows لتعمل: Proton وWine من CachyOS وما يساعدهما."
+notes = "يجلب proton-cachyos-slr وwine-cachyos-opt وumu-launcher وprotontricks وwinetricks وvulkan-tools ومكتبات 32 بت."
 
 [app.steam]
 description = "متجر Valve ومشغّل ألعابها، مع Proton لألعاب Windows."
@@ -184,10 +182,10 @@ description = "مشغّل بسيط بـ UMU وProton لأي لعبة أو تطب
 
 [app.bottles]
 description = "تشغيل برامج Windows في بيئات Wine مُدارة مع مثبّت للاعتماديات."
-notes = "المطوّرون يدعمون نسخة Flatpak فقط. الجهاز المرجعي فيه نسخة AUR (بطيئة واعتماديات Python ثقيلة)، وينبغي أن يعرض التطبيق الانتقال إلى Flatpak (تحل محل bottles من AUR)."
+notes = "لا يدعم صانعوه إلا نسخة Flatpak هذه."
 
 [app.protonplus]
-description = "تثبيت وتحديث Proton-GE وProton-CachyOS وWine-GE لـ Steam وLutris وHeroic وBottles."
+description = "يثبّت ويحدّث نسخ Proton وWine التي تستعملها مشغّلات ألعابك."
 notes = "يُفضَّل على ProtonUp-Qt (تكفي أداة واحدة)."
 
 [app.prismlauncher]
@@ -199,7 +197,7 @@ notes = "تأتي ضمن cachyos-gaming-meta. وproton-cachyos-native هي ال�
 
 [app.gamemode]
 description = "GameMode من Feral: يرفع أولوية المعالج والإدخال/الإخراج أثناء اللعب."
-notes = "gamemode مثبّت في الجهاز المرجعي، وlib32-gamemode إضافة 32 بت. استخدم gamemoderun %command% في Steam. وananicy-cpp وscx في CachyOS يغطيان كثيرًا من ذلك أصلًا: مع تشغيل ananicy-cpp (الافتراضي في CachyOS) استخدم game-performance بدلًا منه."
+notes = "في Steam‏: gamemoderun %command%. ومع تشغيل ananicy-cpp (الافتراضي في CachyOS) استخدم game-performance بدلًا منه."
 
 [app.mangohud]
 description = "طبقة داخل اللعبة لعرض الإطارات وأزمنتها وحرارة المعالج والبطاقة وحِملهما."
@@ -284,7 +282,7 @@ description = "محرر شيفرة سريع جدًا مكتوب بـ Rust، مع
 
 [app.git-tools]
 description = "Git، وأداة gh لطلبات الدمج والمشكلات، وواجهة lazygit في الطرفية."
-notes = "git وgithub-cli مثبّتان في الجهاز المرجعي؛ وlazygit إضافة."
+notes = "يجلب git وgithub-cli وlazygit."
 
 [app.meld]
 description = "مقارنة ودمج مرئي للملفات والمجلدات وgit."
@@ -307,8 +305,7 @@ description = "صدفة سهلة مع اقتراحات تلقائية، بإعد
 description = "موجّه أوامر سريع وغني بالمعلومات لكل الصدفات."
 
 [app.modern-cli]
-description = "eza وbat وripgrep وfd وfzf وzoxide: بدائل أسرع لـ ls وcat وgrep وfind وcd."
-notes = "كلها مثبّتة في الجهاز المرجعي عدا zoxide."
+description = "بدائل أسرع لأوامر الطرفية ls وcat وgrep وfind وcd‏: eza وbat وripgrep وfd…"
 
 [app.sysinfo-cli]
 description = "fastfetch وbtop وduf وinxi: ملخص النظام ومراقبة العمليات والأقراص."
@@ -347,7 +344,7 @@ notes = "يثبّت الجدار الناري وصفحة إعداداته. وي�
 
 [app.flatpak-tools]
 description = "Flatseal (الأذونات) وWarehouse (إدارة تطبيقات Flatpak وتنظيفها)."
-notes = "flatpak مثبّت في الجهاز المرجعي؛ وFlatseal وWarehouse إضافتان."
+notes = "يجلب Flatpak نفسه وFlatseal (الأذونات) وWarehouse (قائمة بالكل)."
 
 [app.keepassxc]
 description = "مدير كلمات مرور مشفّر دون اتصال، مع تكامل المتصفح ورموز TOTP."
@@ -377,7 +374,7 @@ description = "عميل تورنت بلا إعلانات مع البحث وRSS �
 
 [app.localsend]
 description = "مشاركة الملفات على طريقة AirDrop مع الهواتف والحواسيب على الشبكة نفسها."
-notes = "الجهاز المرجعي فيه localsend-bin من AUR؛ ومستودع cachyos يوفّر localsend الآن، فانتقل إليه لتجنّب البناء من AUR. افتح المنفذ 53317 (TCP/UDP) في UFW."
+notes = "يجب أن يكون على الهاتف أيضًا. يُفتح المنفذ 53317 لشبكة بيتك فقط."
 
 [app.syncthing]
 description = "مزامنة مستمرة للمجلدات من جهاز إلى جهاز، مع أيقونة في لوحة Plasma."
@@ -394,8 +391,8 @@ description = "عميل مزامنة لخوادم Nextcloud مع الملفات 
 description = "مدير تنزيل لمواقع استضافة الملفات، يلتقط الروابط ويتعامل مع اختبارات captcha."
 
 [app.fonts-core]
-description = "عائلة Noto التي تغطي كل الكتابات ومنها العربية، مع الرموز التعبيرية الملوّنة وخطوط CJK."
-notes = "noto-fonts وnoto-fonts-emoji وnoto-fonts-cjk مثبّتة في الجهاز المرجعي؛ وnoto-fonts-extra يضيف أوزانًا وعروضًا إضافية."
+description = "خطوط Noto لكل كتابات العالم ومنها العربية، مع الرموز التعبيرية الملوّنة."
+notes = "يضيف noto-fonts-extra أوزانًا أخرى وأشكالًا ضيّقة."
 
 [app.fonts-ui]
 description = "خطوط واجهات أنيقة يستخدمها مظهر أندلس."
@@ -409,7 +406,6 @@ notes = "Noto يضم أصلًا Noto Naskh وKufi وSans Arabic. الحزمة tt
 
 [app.fonts-compat]
 description = "Liberation وDejaVu وUbuntu: بمقاييس Arial وTimes وCourier نفسها للمستندات."
-notes = "liberation وdejavu مثبّتان في الجهاز المرجعي؛ وخط Ubuntu إضافة."
 
 [app.fonts-ms]
 description = "Arial وTimes New Roman وCalibri وغيرها لعرض مستندات Office بدقة."
@@ -432,18 +428,18 @@ description = "adw-gtk3 وBreeze GTK لتطابق تطبيقات GTK وlibadwait
 description = "سمة أيقونات ملوّنة مستوحاة من Windows 11."
 
 [app.icons-win11]
-description = "أيقونات ملوّنة بطراز Windows 11، تُبنى عليها سمات الأيقونات التي يولّدها Klassy (سطح مكتب أندلس)."
+description = "أيقونات ملوّنة بطراز Windows 11، يستعملها سطح مكتب أندلس."
 notes = "تبني حزمة AUR السمة من المستودع الأصلي (يُراجَع PKGBUILD في paru). وسمة أيقونات klassy-dark التي يولّدها Klassy (مظهر أندلس) ترث Win11-dark."
 
 [app.bibata]
 description = "سمة مؤشرات متحركة بطراز Material."
 
 [app.plasma-widgets]
-description = "Panel Colorizer وAppGrid وEvent Calendar وControl Station وPlasMusic وResources Monitor."
+description = "ودجات إضافية للوحة وسطح المكتب: تقويم وشبكة تطبيقات وموسيقى وحمل الجهاز…"
 notes = "تستخدمها تخطيطات أندلس؛ وعادةً يثبّتها أندلس ستوديو لا هذا الكتالوج."
 
 [app.virt-manager]
-description = "محاكاة افتراضية كاملة بـ KVM مع virtio مسرَّع بالبطاقة وUEFI وTPM لـ Windows 11."
+description = "يشغّل أنظمة أخرى في نافذة، ومنها Windows 11، بسرعة تقارب الكاملة."
 notes = "على Btrfs عطّل CoW لمجلد ‎/var/lib/libvirt/images ‏(chattr +C). يُفضَّل على VirtualBox. بعد التثبيت شغّل بصلاحيات الجذر: virsh net-autostart default."
 
 [app.gnome-boxes]
@@ -458,14 +454,14 @@ description = "شغّل تطبيقات Android في حاوية مندمجة مع
 notes = "linux-cachyos يتضمن binder؛ وأول تهيئة تنزّل صورة LineageOS. بعد التثبيت شغّل بصلاحيات الجذر: waydroid init."
 
 [app.rustdesk]
-description = "شاهد جهازًا آخر أو هاتفًا وتحكم به من هنا، أو دع غيرك يساعدك: Windows وmacOS وLinux وAndroid. مجاني، مثل TeamViewer."
+description = "شاهد جهازًا آخر وتحكّم به، أو دع غيرك يساعدك. مجاني، مثل TeamViewer."
 notes = "يلزم RustDesk في الطرف الآخر أيضًا. ليتحكم غيرك بهذا الجهاز على Wayland، يوافق شخص هنا ويختار الشاشة أول مرة. ومن دون أحد هنا: خدمة RustDesk نفسه وإعداده «Use DRM screen capture»، ومع حزمة المستودعات فقط لا Flatpak. لا تسمح أبدًا بالاتصال لغريب يتصل بك."
 
 [app.moonlight]
 description = "بث الألعاب من مضيف Sunshine أو GeForce بتأخير منخفض."
 
 [app.sunshine]
-description = "مضيف بث ألعاب ذاتي الاستضافة: العب ألعاب حاسوبك على التلفاز أو الهاتف عبر Moonlight."
+description = "العب ألعاب حاسوبك على التلفاز أو الهاتف: هذا يرسلها، وMoonlight يعرضها."
 notes = "التقاط KMS يحتاج: setcap cap_sys_admin+p $(readlink -f /usr/bin/sunshine). يستخدم ترميز VA-API على AMD."
 
 [app.claude-desktop]
@@ -473,7 +469,6 @@ description = "تطبيق Claude لسطح المكتب من Anthropic (بحزم�
 
 [app.claude-code]
 description = "مساعد برمجة ذكي يعمل في الطرفية."
-notes = "قد يكون مثبّتًا في الجهاز المرجعي عبر npm أو المثبّت الأصلي (لا عبر pacman)."
 
 [app.ollama]
 description = "شغّل نماذج لغوية محلية (Llama وQwen وGemma…) مسرَّعة على بطاقات AMD."
