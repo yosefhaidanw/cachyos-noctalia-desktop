@@ -764,10 +764,10 @@ boot_rebuilt = { en = "The boot images were rebuilt.", ar = "أُعيد بناء
 boot_menu_updated = { en = "The boot menu was updated.", ar = "حُدّثت قائمة الإقلاع." }
 boot_refind_auto = { en = "rEFInd finds kernels by itself.", ar = "يعثر rEFInd على الأنوية تلقائيًا." }
 # sleep
-sleep_no_wake = { en = "The PC went to sleep on {} and did not come back: its log ends there.", ar = "دخل الحاسوب في السكون في {} ولم يعد: يتوقف سجله هناك." }
-sleep_no_wake_often = { en = "It did not come back from sleep {} times in the last three starts, last on {}.", ar = "لم يعد من السكون {} مرات في آخر ثلاث مرات إقلاع، آخرها في {}." }
+sleep_no_wake = { en = "The PC went to sleep ({}) and did not come back: its log ends there.", ar = "دخل الحاسوب في السكون ({}) ولم يعد: يتوقف سجله هناك." }
+sleep_no_wake_often = { en = "It did not come back from sleep {} times in the last three starts, the last time {}.", ar = "لم يعد من السكون {} مرات في آخر ثلاث مرات إقلاع، آخرها {}." }
 sleep_refused = { en = "A device refused to sleep, so the PC stayed on.", ar = "رفض أحد الأجهزة السكون فبقي الحاسوب يعمل." }
-sleep_woke = { en = "The last sleep went well: it woke on {}.", ar = "كان آخر سكون سليمًا: استيقظ في {}." }
+sleep_woke = { en = "The last sleep went well: it woke {}.", ar = "كان آخر سكون سليمًا: استيقظ {}." }
 sleep_none_yet = { en = "It has not slept since the last start.", ar = "لم يدخل في السكون منذ آخر إقلاع." }
 sleep_nvidia_services = { en = "NVIDIA's sleep services are off: {}.", ar = "خدمات السكون من NVIDIA متوقفة: {}." }
 sleep_nvidia_preserve = { en = "NVIDIA does not keep video memory over sleep (black screen on wake).", ar = "لا تحفظ NVIDIA ذاكرة الفيديو أثناء السكون (شاشة سوداء عند الاستيقاظ)." }
@@ -809,7 +809,7 @@ freeze_gpu = { en = "The graphics card stopped answering and was restarted, in {
 freeze_gpu_soft = { en = "The graphics card stuttered once and recovered. Good to know, no more.", ar = "تعثّرت بطاقة الرسوميات مرة ثم تعافت. للعلم فقط." }
 freeze_hardware = { en = "The hardware itself reported a fault, in {} of the last starts. If it comes again, a repair shop should see it.", ar = "أبلغ العتاد نفسه عن عطل، في {} من آخر مرات الإقلاع. إن تكرر فليفحصه مختص." }
 freeze_memory = { en = "The memory was full, so Linux ended a program: {}.", ar = "امتلأت الذاكرة فأنهى لينكس برنامجًا: {}." }
-freeze_hard = { en = "{} of the last {} starts ended without switching off, last on {}. That is a freeze, a power cut or the button held down.", ar = "{} من آخر {} مرات إقلاع انتهت دون إطفاء، آخرها في {}. السبب تجمّد أو انقطاع كهرباء أو ضغط مطوّل على الزر." }
+freeze_hard = { en = "{} of the last {} starts ended without switching off, the last time {}. That is a freeze, a power cut or the button held down.", ar = "{} من آخر {} مرات إقلاع انتهت دون إطفاء، آخرها {}. السبب تجمّد أو انقطاع كهرباء أو ضغط مطوّل على الزر." }
 freeze_restart_due = { en = "Linux was updated and the PC has not been restarted since.", ar = "حُدّث لينكس ولم يُعَد تشغيل الحاسوب بعدها." }
 freeze_no_log = { en = "This PC keeps no log of earlier starts, so it cannot be seen how they ended.", ar = "لا يحتفظ هذا الحاسوب بسجل المرات السابقة، فلا يمكن معرفة كيف انتهت." }
 freeze_none = { en = "The last {} starts ended well, and the graphics card and memory reported nothing.", ar = "انتهت آخر {} مرات إقلاع بسلام، ولم تُبلغ بطاقة الرسوميات ولا الذاكرة عن شيء." }

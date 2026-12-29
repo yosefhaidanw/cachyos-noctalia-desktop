@@ -31,7 +31,7 @@ name = { en = "No internet, or it is slow", ar = "لا يوجد إنترنت أ�
 what = { en = "Pages do not open, or only after a long wait", ar = "الصفحات لا تفتح، أو بعد انتظار طويل" }
 say = ["internet dead", "internet opens dead", "internet cut", "internet wrong", "internet slow", "download slow", "download bad", "internet bad", "internet gone", "internet long"]
 look = ["net:network", "wifi"]
-steps = ["wifi-on", "sign-in?", "router?", "restart-network", "dns", "speed-test", "reload-wifi", "other-device"]
+steps = ["wifi-on", "sign-in?", "router?", "dns", "restart-network", "speed-test", "reload-wifi", "other-device"]
 near = ["wifi", "update-fails"]
 
 [[symptom]]

@@ -103,6 +103,8 @@ pub(super) struct Visit {
     /// tools that did not answer
     silent: RefCell<Vec<String>>,
     plan: RefCell<Vec<Next>>,
+    /// what the heading says, so that it is not said again below
+    above: RefCell<Option<Finding>>,
     first: Cell<bool>,
 }
 
@@ -159,7 +161,7 @@ pub(super) fn open(st: &Rc<Studio>, h: &Rc<Help>, id: &str) -> Option<Rc<Visit>>
     }
     h.p.put(&left);
     h.p.put(&right);
-    let v = Rc::new(Visit { h: Rc::downgrade(h), id: id.into(), turn: h.turn(), room, tried: done, looked, seen: RefCell::default(), silent: RefCell::default(), plan: RefCell::default(), first: Cell::new(true) });
+    let v = Rc::new(Visit { h: Rc::downgrade(h), id: id.into(), turn: h.turn(), room, tried: done, looked, seen: RefCell::default(), silent: RefCell::default(), plan: RefCell::default(), above: RefCell::default(), first: Cell::new(true) });
     v.paint(st, Stage::Looking);
     v.look(st);
     Some(v)
@@ -217,6 +219,7 @@ impl Visit {
             None => tr("hp.nothing").to_string(),
         };
         h.s.say(&lt(&s.name), &sub);
+        self.above.replace(worst.clone().filter(|f| !plan.iter().any(|n| n.found.as_ref() == Some(f))));
         h.s.level(worst.map(|f| level(f.level)));
         self.plan.replace(plan);
         self.go_on(st);
@@ -296,7 +299,7 @@ impl Visit {
         g.clear();
         let seen = self.seen.borrow();
         let gone = |f: &&Finding| !said.iter().filter_map(|s| d.s.step.get(s)).any(|x| x.when.contains(&f.key));
-        let mut all: Vec<&Finding> = seen.values().flat_map(|r| &r.statuses).filter(gone).collect();
+        let mut all: Vec<&Finding> = seen.values().flat_map(|r| &r.statuses).filter(gone).filter(|f| self.above.borrow().as_ref() != Some(*f)).collect();
         all.sort_by_key(|s| std::cmp::Reverse(match s.level {
             TLevel::Fail => 3,
             TLevel::Warn => 2,

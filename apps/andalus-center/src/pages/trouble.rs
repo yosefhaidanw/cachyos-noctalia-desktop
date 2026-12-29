@@ -5,6 +5,7 @@
 use crate::engine;
 use crate::i18n::{is_arabic, lang, tr};
 use crate::studio::Studio;
+use gtk::glib;
 use crate::widgets;
 use adw::prelude::*;
 use andalus_core::job::{Event, Job, RootOp};
@@ -32,13 +33,25 @@ pub(super) fn lt(l: &trouble::L) -> String {
 
 /// A finding in words: the arguments (names, paths, sizes) stay left to right in Arabic.
 pub(super) fn msg(m: &Manifest, key: &str, args: &[String]) -> String {
-    let args: Vec<String> = args.iter().map(|a| widgets::ltr(a)).collect();
+    // (a script says a time in figures; here it is told as people say it)
+    let told = |a: &String| moment(a).map_or_else(|| widgets::ltr(a), |t| widgets::date_in(&t));
+    let args: Vec<String> = args.iter().map(told).collect();
     let s = m.text(key, &args, lang());
     if is_arabic() {
         andalus_core::l10n::rtl_start(s)
     } else {
         s
     }
+}
+
+/// "2026-12-27 23:10" (local time) in Unix seconds.
+fn moment(a: &str) -> Option<String> {
+    let (day, time) = a.split_once(' ')?;
+    if day.len() != 10 || time.len() != 5 {
+        return None;
+    }
+    let zone = glib::TimeZone::local();
+    Some(glib::DateTime::from_iso8601(&format!("{day}T{time}:00"), Some(&zone)).ok()?.to_unix().to_string())
 }
 
 pub(super) fn level(l: TLevel) -> engine::Level {
@@ -223,3 +236,15 @@ pub(super) fn perform(tool: String, a: &trouble::Action, items: Vec<String>) -> 
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_a_time_is_a_time() {
+        let t = super::moment("2026-12-27 23:10").unwrap();
+        assert_eq!(crate::widgets::date_exact(&t).trim_matches(['\u{2066}', '\u{2069}']), "2026-12-27 23:10");
+        for a in ["18 GiB", "Falcon Headset", "example-player", "2026-99-99 10:00", "0123456789 12345"] {
+            assert_eq!(super::moment(a), None, "{a}");
+        }
+    }
+}
