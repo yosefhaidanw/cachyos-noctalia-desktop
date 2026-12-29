@@ -62,6 +62,7 @@
 //! ANDALUS_CENTER_REPORT=<file> stands in for the report for help and shows it at once ("wait": it is
 //! being made for ever).
 //! ANDALUS_CENTER_APPS=1 shows made-up programs on the page Speed; closing one of them closes nothing.
+//! ANDALUS_CENTER_GAME=<file>: a game runs, for Storage, while that file is there.
 //! ANDALUS_CENTER_SPACE_SAMPLE=1 shows made-up sizes on the page Storage.
 //! ANDALUS_CENTER_SPACE_RUN=1 presses "Count now" when the page "space" opens, =stop also "Stop" soon
 //! after; ANDALUS_SPACE_SLOW=<ms> makes the count wait that long at every folder.

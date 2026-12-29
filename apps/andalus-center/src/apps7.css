@@ -101,4 +101,5 @@ button.ap-door.found { outline: 2.5px solid var(--acc); }
 button.k-quiet.ap-many { margin: .9rem 0 0 .6rem; }
 button.k-quiet.ap-many:dir(rtl) { margin: .9rem .6rem 0 0; }
 .small button.k-quiet.ap-many { margin-top: .6rem; }
+checkbutton.ap-tick { margin: 0 .75rem; }
 button.k-quiet.ap-many:checked { background: var(--ledge0); color: var(--ledge-ink); }

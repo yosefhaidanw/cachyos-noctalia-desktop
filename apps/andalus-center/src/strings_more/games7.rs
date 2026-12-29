@@ -270,6 +270,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("g7.denied", "Not allowed", "غير مسموحة"),
     ("g7.o_plan", "Announced", "أُعلن دعمها"),
     ("g7.f_d", "Works after a one-time setup, 20–30 minutes. No tournaments yet.", "تعمل بعد تجهيز لمرة واحدة، 20–30 دقيقة. لا بطولات بعد."),
-    ("g7.f_n", "{} of {} steps done", "تم {} من {} خطوات"),
+    ("g7.f_n", "Step {} of {}", "الخطوة {} من {}"),
     ("g7.f_show", "Show", "أرني"),
 ];

@@ -490,8 +490,6 @@ button.ledge.door { padding: .4rem .9rem; font-weight: 400; min-height: 3rem; }
 .door .need-title, .set .need-title { font-size: 1.02rem; color: var(--ledge-ink); }
 .door .need-sub, .set .need-sub { font-size: .86rem; color: var(--ledge-ink2); }
 .basket-sub { font-size: .92rem; color: var(--ink-2); margin: .1rem 0 .7rem 0; }
-.basket-note { font-size: .88rem; color: var(--ink-2); margin: .3rem 0; }
-.basket-part { margin: 1.1rem 0 .3rem 0; }
 button.basket-go { background: #125763; color: #fffaf0; min-height: 2.7rem; border-radius: .45rem; font-weight: 600; margin: .5rem 0 .2rem 0; box-shadow: 0 2px 0 var(--ledge-sh); }
 button.basket-go:hover { background: #0e4853; }
 button.ledge.set { padding: .7rem 1rem; margin: 0 0 .75rem 0; font-weight: 400; }
@@ -565,11 +563,6 @@ button.kb-colour:checked { background: none; box-shadow: 0 0 0 2.5px var(--act);
 .small .opt-name { font-size: .92rem; }
 .small .opt-what { font-size: .8rem; }
 .opt dropdown > button { min-height: 2.1rem; border-radius: .4rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
-.way-in > box > glyph:first-child, .way-in > box > image:first-child { margin: 0 .8rem 0 0; }
-.way-in:dir(rtl) > box > glyph:first-child, .way-in:dir(rtl) > box > image:first-child { margin: 0 0 0 .8rem; }
-.way-in > box > glyph:last-child { margin: 0 0 0 .5rem; }
-.way-in:dir(rtl) > box > glyph:last-child { margin: 0 .5rem 0 0; }
-button.way-in { margin: .6rem 0 0 0; }
 button.room-end { margin: 1rem 0 .2rem 0; }
 
 /* ---------- troubleshoot ---------- */
@@ -584,10 +577,6 @@ button.room-end { margin: 1rem 0 .2rem 0; }
 .ts-card button.ledge { min-height: 2.2rem; padding: 0 1rem; margin: .3rem 0; }
 
 /* ---------- the anti-cheat guide ---------- */
-.eac-flow > *:not(:first-child) { margin-top: 1.2rem; }
-.room.eac-step { padding: .9rem 1.2rem; }
-.eac-step .eac-step-body { margin: .6rem 0 0 2.1rem; }
-.eac-step:dir(rtl) .eac-step-body { margin: .6rem 2.1rem 0 0; }
 
 /* ---------- history and profiles ---------- */
 /* (the list runs to the window's foot, its last row ends above it) */
@@ -729,6 +718,7 @@ entry.page-find { min-width: 20rem; }
 .strip .tabs { margin-top: 0; }
 .strip .wrong { min-height: 2.1rem; padding: 0 .6rem; margin: 0; }
 .up-top { margin: .3rem 0 0 0; }
+.small .up-top { min-height: 1.9rem; padding-top: 0; padding-bottom: 0; }
 .up-top:dir(ltr) { margin-left: 6.9rem; }
 .up-top:dir(rtl) { margin-right: 6.9rem; }
 .rail-row label { line-height: 1.05; margin-top: -.05rem; }

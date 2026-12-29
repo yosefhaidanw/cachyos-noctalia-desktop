@@ -8,8 +8,8 @@
 //! ANDALUS_CENTER_FAKE_APPLY plays a simulated run instead (nothing executed);
 //! ANDALUS_CENTER_EAC_RUN=<update|status|remove>[-go] opens that step's confirmation, `-go` runs it
 //! (with FAKE_APPLY: screenshots of the progress and the result).
-use crate::engine::Level;
 use crate::i18n::{tr, trf};
+use crate::kit::*;
 use crate::studio::Studio;
 use crate::widgets::{self, label};
 use adw::prelude::*;
@@ -60,32 +60,21 @@ thread_local! {
 
 /// A step's own button: Run (or the text given), then "Show command" with the command to copy.
 /// `items` is what the confirmation lists (icon, words); `after` runs when it finished (look at the PC again).
-pub fn run_box(st: &Rc<Studio>, what: What, button: &str, cmds: &[String], items: Vec<(&'static str, String)>, enabled: Result<(), &str>, after: Rc<dyn Fn()>) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
+pub fn run_box(st: &Rc<Studio>, what: What, go: gtk::Button, cmds: &[String], items: Vec<(&'static str, String)>, enabled: Result<(), &str>, after: Rc<dyn Fn()>) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.add_css_class("eac-run");
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    let go = widgets::pill_button(button, true);
     go.set_halign(gtk::Align::Start);
-    go.set_hexpand(false);
+    go.add_css_class("eac-press");
+    b.append(&go);
     if let Err(why) = enabled {
         go.set_sensitive(false);
-        row.append(&go);
-        let l = label(why, &["eac-run-why"]);
-        l.set_wrap(true);
-        l.set_hexpand(true);
-        row.append(&l);
-    } else {
-        row.append(&go);
+        b.append(&label(why, &["eac-p"]));
     }
-    b.append(&row);
-    let ex = gtk::Expander::new(Some(tr("eac7.show_cmd")));
-    ex.add_css_class("eac-cmd-expander");
-    let cb = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let f = fold(tr("eac7.show_cmd"), "");
     for c in cmds {
-        cb.append(&super::eac::command(st, c));
+        f.add(&super::eac::command(c, false));
     }
-    ex.set_child(Some(&cb));
-    b.append(&ex);
+    b.append(&f.row);
     let (w, items2, after2) = (Rc::downgrade(st), items.clone(), after.clone());
     go.connect_clicked(move |_| {
         if let Some(st) = w.upgrade() {
@@ -121,8 +110,7 @@ fn ask(st: &Rc<Studio>, what: What, items: Vec<(&'static str, String)>, after: R
         list.add_css_class("eac-run-list");
         for (icon, it) in &items {
             let r = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            let i = gtk::Image::from_icon_name(icon);
-            i.add_css_class("dimmed");
+            let i = crate::glyph::Glyph::new(icon, 17);
             i.set_valign(gtk::Align::Start);
             i.set_margin_top(2);
             r.append(&i);
@@ -184,8 +172,7 @@ fn run(st: &Rc<Studio>, what: What, after: Rc<dyn Fn()>) {
     head.append(&now);
     body.append(&head);
     // the check's lines, as status rows (filled at the end)
-    let result = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    result.add_css_class("eac-facts");
+    let result = gtk::Box::new(gtk::Orientation::Vertical, 0);
     result.set_visible(false);
     body.append(&result);
     let log = label("", &["mono", "plan-text"]);
@@ -203,11 +190,11 @@ fn run(st: &Rc<Studio>, what: What, after: Rc<dyn Fn()>) {
     let fr = gtk::Frame::new(None);
     fr.add_css_class("log-frame");
     fr.set_child(Some(&sw));
-    let ex = gtk::Expander::new(Some(tr("eac7.output")));
-    ex.set_child(Some(&fr));
+    let ex = fold(tr("eac7.output"), "");
+    ex.add(&fr);
     // the update's output is what there is to watch; the check's lines are shown as rows
-    ex.set_expanded(what == What::Update);
-    body.append(&ex);
+    ex.open(what == What::Update);
+    body.append(&ex.row);
     d.set_extra_child(Some(&body));
     d.add_response("close", tr("common.close"));
     d.set_response_enabled("close", false);
@@ -271,7 +258,7 @@ fn run(st: &Rc<Studio>, what: What, after: Rc<dyn Fn()>) {
                     };
                     now.set_label(&said);
                     if !ok {
-                        ex.set_expanded(true);
+                        ex.open(true);
                     }
                     d.set_can_close(true);
                     d.set_response_enabled("close", true);
@@ -288,7 +275,7 @@ fn run(st: &Rc<Studio>, what: What, after: Rc<dyn Fn()>) {
 fn status_rows(list: &gtk::Box, text: &str) -> (Level, String) {
     widgets::clear(list);
     let (mut fails, mut warns, mut any) = (0, 0, false);
-    let mut last: Option<gtk::Box> = None;
+    let mut last: Option<(Row, String)> = None;
     for l in text.lines() {
         let Some((m, t)) = status_line(l) else { continue };
         let lvl = match m {
@@ -296,10 +283,10 @@ fn status_rows(list: &gtk::Box, text: &str) -> (Level, String) {
             StatusMark::Warn => Level::Warn,
             StatusMark::Fail => Level::Fail,
             StatusMark::Hint => {
-                if let Some(b) = &last {
-                    let h = label(&widgets::ltr(&t), &["eac-fact-value"]);
-                    h.set_wrap(true);
-                    b.append(&h);
+                if let Some((r, said)) = &mut last {
+                    said.push_str(if said.is_empty() { "" } else { "\n" });
+                    said.push_str(&widgets::ltr(&t));
+                    r.set_what(said);
                 }
                 continue;
             }
@@ -310,20 +297,8 @@ fn status_rows(list: &gtk::Box, text: &str) -> (Level, String) {
             Level::Warn => warns += 1,
             _ => {}
         }
-        let r = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        let i = widgets::level_icon(lvl);
-        i.set_valign(gtk::Align::Start);
-        i.set_margin_top(2);
-        r.append(&i);
-        let t2 = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        t2.set_hexpand(true);
-        // eac-status speaks English: its words read left to right in an Arabic window too
-        let tl = label(&widgets::ltr(&t), &["eac-fact-title"]);
-        tl.set_wrap(true);
-        t2.append(&tl);
-        r.append(&t2);
-        list.append(&r);
-        last = Some(t2);
+        // (eac-status speaks English: its words read left to right in an Arabic window too)
+        last = Some((super::eac::fact(list, lvl, &widgets::ltr(&t), ""), String::new()));
     }
     list.set_visible(any);
     if !any {
@@ -360,6 +335,6 @@ fn simulate(what: What, tx: &async_channel::Sender<Msg>) {
 }
 
 /// An item the confirmation lists: what goes, what changes, what stays.
-pub const GOES: &str = "studio-list-remove-symbolic";
-pub const CHANGES: &str = "studio-update-symbolic";
-pub const STAYS: &str = "studio-status-ok-symbolic";
+pub const GOES: &str = "win-close";
+pub const CHANGES: &str = "undo";
+pub const STAYS: &str = "check";

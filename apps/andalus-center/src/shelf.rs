@@ -276,11 +276,13 @@ mod imp {
         pub gaps: Cell<(f64, f64)>,
         /// something under the cards, and how much higher than its least it would like to be (rem)
         pub below: RefCell<Option<(gtk::Widget, f64)>>,
+        /// the columns stay what they were at first: for a width and size of type, how many
+        pub steady: RefCell<Option<std::collections::HashMap<(i32, i32), usize>>>,
     }
 
     impl Default for Shelf {
         fn default() -> Self {
-            Shelf { items: RefCell::default(), alone: RefCell::default(), wide: Cell::new(15.0), least: Cell::new(8.6), fixed: Cell::new(None), even: Cell::new(false), flat: Cell::new(1.0), gaps: Cell::new((0.85, 0.85)), below: RefCell::default() }
+            Shelf { items: RefCell::default(), alone: RefCell::default(), wide: Cell::new(15.0), least: Cell::new(8.6), fixed: Cell::new(None), even: Cell::new(false), flat: Cell::new(1.0), gaps: Cell::new((0.85, 0.85)), below: RefCell::default(), steady: RefCell::default() }
         }
     }
 
@@ -310,6 +312,23 @@ mod imp {
 
     impl Shelf {
         fn ways(&self, w: i32) -> Vec<Way> {
+            if self.steady.borrow().is_none() {
+                return self.all_ways(w);
+            }
+            let key = (w, theme::rem(100.0));
+            let known = self.steady.borrow().as_ref().and_then(|m| m.get(&key).copied());
+            let c = known.unwrap_or_else(|| {
+                let items = self.shown();
+                let c = self.all_ways(w).into_iter().min_by_key(|x| self.needs(&items, w, *x)).map_or(1, |x| x.0);
+                if let Some(m) = self.steady.borrow_mut().as_mut() {
+                    m.insert(key, c);
+                }
+                c
+            });
+            vec![(c, PICTURE, 0.0)]
+        }
+
+        fn all_ways(&self, w: i32) -> Vec<Way> {
             let gap = theme::rem(self.gaps.get().0);
             let flat = self.flat.get();
             let last = [1.15, 1.3, 1.45].into_iter().filter(move |k| *k <= flat).map(|k| (FLATTEST * k, 0.0));
@@ -662,6 +681,11 @@ impl Shelf {
     /// As many columns as leave no card alone under the others.
     pub fn set_even(&self) {
         self.imp().even.set(true);
+    }
+
+    /// An item that opens or changes later moves nothing to another column. (After all were put.)
+    pub fn set_steady(&self) {
+        self.imp().steady.replace(Some(Default::default()));
     }
 
     /// The pictures are lines of text, which can be flatter (up to this much).
