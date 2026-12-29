@@ -233,10 +233,8 @@ impl Ui {
         let (w, page) = (self.st.clone(), page.to_string());
         b.connect_clicked(move |_| {
             if let Some(st) = w.upgrade() {
-                if page == "eac" {
-                    super::eac::play("eac");
-                }
-                st.go(&page);
+                // (the games' page has the guide inside)
+                st.go_at(&page, (page == "eac").then(|| "guide".to_string()));
             }
         });
         b
@@ -260,7 +258,7 @@ impl Ui {
         let what = match app {
             Some(a) if p.fit == Fit::Same && a.name_in(Lang::En).eq_ignore_ascii_case(&p.name) => fit_word(p.fit).to_string(),
             Some(a) => format!("{} · {}", app_name(a), fit_word(p.fit)),
-            None if p.open.is_some() => tr("page.eac").to_string(),
+            None if p.open.is_some() => tr("or.eac").to_string(),
             None => fit_word(p.fit).to_string(),
         };
         v.append(&short(&what, "wn-here"));

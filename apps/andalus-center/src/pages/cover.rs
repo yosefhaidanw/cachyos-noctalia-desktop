@@ -1,0 +1,126 @@
+//! A game's cover: upright, two wide and three high. A game that only has a wide picture shows it
+//! whole in the middle, over itself enlarged, soft and darker; one without a picture shows its first
+//! letter.
+use crate::theme;
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gtk::gdk_pixbuf::{InterpType, Pixbuf};
+use gtk::{gdk, glib, graphene, gsk};
+use std::cell::{Cell, RefCell};
+use std::path::Path;
+
+/// A decoded picture. (Made on another thread, drawn on the window's.)
+#[derive(Debug, Clone)]
+pub enum Art {
+    Upright(gdk::Texture),
+    /// the picture, and what lies behind it
+    Wide(gdk::Texture, gdk::Texture),
+}
+
+/// Read a picture, `wide` pixels across.
+pub fn decode(p: &Path, wide: i32) -> Option<Art> {
+    let pb = Pixbuf::from_file_at_scale(p, wide, -1, true).ok()?;
+    let (w, h) = (pb.width(), pb.height());
+    if h >= w {
+        return Some(Art::Upright(gdk::Texture::for_pixbuf(&pb)));
+    }
+    // (made tiny and large again: soft, without the graphics card having to blur it for each frame)
+    let part = (h * 2 / 3).clamp(1, w);
+    let back = pb.new_subpixbuf((w - part) / 2, 0, part, h).scale_simple(6, 9, InterpType::Bilinear)?.scale_simple(60, 90, InterpType::Bilinear)?;
+    Some(Art::Wide(gdk::Texture::for_pixbuf(&pb), gdk::Texture::for_pixbuf(&back)))
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Cover {
+        pub art: RefCell<Option<Art>>,
+        pub letter: RefCell<String>,
+        pub least: Cell<f64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Cover {
+        const NAME: &'static str = "AndalusCover";
+        type Type = super::Cover;
+        type ParentType = gtk::Widget;
+
+        fn class_init(k: &mut Self::Class) {
+            k.set_css_name("cover");
+            k.set_accessible_role(gtk::AccessibleRole::Presentation);
+        }
+    }
+
+    impl ObjectImpl for Cover {}
+
+    impl WidgetImpl for Cover {
+        fn request_mode(&self) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(&self, o: gtk::Orientation, of: i32) -> (i32, i32, i32, i32) {
+            let w = theme::rem(self.least.get());
+            let n = if o == gtk::Orientation::Horizontal { w } else { of.max(w) * 3 / 2 };
+            (n, n, -1, -1)
+        }
+
+        fn snapshot(&self, sn: &gtk::Snapshot) {
+            let o = self.obj();
+            let (w, h) = (o.width() as f32, o.height() as f32);
+            let all = graphene::Rect::new(0.0, 0.0, w, h);
+            // fills `all`, what is too much is cut off
+            let fill = |t: &gdk::Texture| {
+                let (tw, th) = (t.width() as f32, t.height() as f32);
+                let k = (w / tw).max(h / th);
+                sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &graphene::Rect::new((w - tw * k) / 2.0, (h - th * k) / 2.0, tw * k, th * k));
+            };
+            sn.push_rounded_clip(&gsk::RoundedRect::from_rect(all, theme::rem(0.4) as f32));
+            match self.art.borrow().as_ref() {
+                Some(Art::Upright(t)) => fill(t),
+                Some(Art::Wide(t, back)) => {
+                    fill(back);
+                    sn.append_color(&gdk::RGBA::new(0.07, 0.05, 0.03, 0.42), &all);
+                    let th = w * t.height() as f32 / t.width() as f32;
+                    sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &graphene::Rect::new(0.0, (h - th) / 2.0, w, th));
+                }
+                None => {
+                    let l = o.create_pango_layout(Some(&self.letter.borrow()));
+                    let (lw, lh) = l.pixel_size();
+                    sn.translate(&graphene::Point::new((w - lw as f32) / 2.0, (h - lh as f32) / 2.0));
+                    sn.append_layout(&l, &o.color());
+                }
+            }
+            sn.pop();
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Cover(ObjectSubclass<imp::Cover>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Cover {
+    /// `least`: how wide it is at least, in rem.
+    pub fn new(name: &str, least: f64) -> Cover {
+        let c: Cover = glib::Object::new();
+        c.imp().letter.replace(name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_default());
+        c.imp().least.set(least);
+        c
+    }
+
+    pub fn set_least(&self, rem: f64) {
+        if self.imp().least.replace(rem) != rem {
+            self.queue_resize();
+        }
+    }
+
+    pub fn set(&self, a: Option<Art>) {
+        self.imp().art.replace(a);
+        self.queue_draw();
+    }
+
+    pub fn art(&self) -> Option<Art> {
+        self.imp().art.borrow().clone()
+    }
+}
