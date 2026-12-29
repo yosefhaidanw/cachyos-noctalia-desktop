@@ -304,15 +304,15 @@ name = "Dashboard"
 description = "What is going on: player, network and drives; clock and calendar; top apps"
 description_ar = "كل ما يجري أمامك: المشغّل والشبكة والأقراص، والساعة والتقويم، وأكثر التطبيقات استخدامًا"
 icon = "utilities-system-monitor"
-# Three columns, all drawn by Andalus Studio (src/widgets.rs): two cards of one size with the time
-# between them. Nothing is shown twice: load, temperatures, memory and uptime are on "Top apps"
+# All drawn by Andalus Studio (src/widgets.rs): the time high in the middle, under it a small calendar
+# that can be turned, and near the edges two cards of one size, a little lower. Nothing is shown twice: load, temperatures, memory and uptime are on "Top apps"
 # (right), what it does not tell is on "At a glance" (left).
 
 [[layout.widget]]
 id = "glance"
 type = "andalus:glance"
-cx = 480
-cy = 700
+cx = 440
+cy = 790
 w = 760
 h = 800
 settings = { lang = "en" }
@@ -321,7 +321,7 @@ settings = { lang = "en" }
 id = "time"
 type = "andalus:clock"
 cx = 1280
-cy = 390
+cy = 268
 w = 700
 h = 180
 
@@ -329,7 +329,7 @@ h = 180
 id = "date"
 type = "andalus:date"
 cx = 1280
-cy = 536
+cy = 408
 w = 640
 h = 52
 settings = { lang = "en" }
@@ -338,16 +338,16 @@ settings = { lang = "en" }
 id = "calendar"
 type = "andalus:calendar"
 cx = 1280
-cy = 850
-w = 526
-h = 500
+cy = 790
+w = 448
+h = 392
 settings = { lang = "en" }
 
 [[layout.widget]]
 id = "processes"
 type = "andalus:top"
-cx = 2080
-cy = 700
+cx = 2120
+cy = 790
 w = 760
 h = 800
 settings = { lang = "en" }

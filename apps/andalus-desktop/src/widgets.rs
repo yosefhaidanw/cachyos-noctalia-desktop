@@ -139,7 +139,7 @@ pub const DEFS: &[Def] = &[
         ],
     },
     Def {
-        id: "calendar", en: "Calendar", ar: "تقويم الشهر", group: Group::Time, size: (400.0, 380.0), min: (240.0, 230.0), needs: &[],
+        id: "calendar", en: "Calendar", ar: "تقويم الشهر", group: Group::Time, size: (400.0, 350.0), min: (240.0, 210.0), needs: &[],
         opts: &[pick("first", "Week starts on", "بداية الأسبوع", &[("7", "Sunday", "الأحد"), ("6", "Saturday", "السبت"), ("1", "Monday", "الاثنين")]), FONT, LANG, GLASS],
     },
     Def { id: "day", en: "Day line", ar: "خط اليوم", group: Group::Time, size: (1100.0, 170.0), min: (560.0, 87.0), needs: &[], opts: &[FONT, ACCENT, LANG] },
@@ -364,6 +364,28 @@ pub enum Act {
     Player(&'static str),
     /// a drive, in the file manager (where it is mounted)
     Open(String),
+    /// the calendar: so many months on (0: back to today), and the day pressed for it (0: an arrow)
+    Month(i32, usize),
+    /// the calendar's days: the wheel turns its months, a press does nothing
+    Days,
+    /// the volume: a bar from here (left edge, width), filled from the right in Arabic
+    Volume { from: f64, width: f64, rtl: bool },
+    /// the sound off, or on again
+    Mute,
+}
+
+impl Act {
+    /// Is it lit under the pointer, as something that can be pressed?
+    pub fn lights(&self) -> bool {
+        !matches!(self, Act::Sort(_) | Act::Tick(_) | Act::Days)
+    }
+
+    /// The volume (0..1) a pointer at `x` means.
+    pub fn volume_at(&self, x: f64) -> Option<f64> {
+        let Act::Volume { from, width, rtl } = self else { return None };
+        let v = ((x - from) / width.max(1.0)).clamp(0.0, 1.0);
+        Some(((if *rtl { 1.0 - v } else { v }) * 100.0).round() / 100.0)
+    }
 }
 
 /// What is lit in a widget: under the pointer, or because its panel is open.
@@ -392,6 +414,8 @@ pub struct Scene {
     rows: HashMap<String, (u64, procs::Sort, Vec<String>)>,
     /// an order picked on the desktop, until it goes back to the widget's own
     pub sorts: HashMap<String, (procs::Sort, i64)>,
+    /// calendars turned to another month: how far from this one, and when
+    pub months: HashMap<String, (i32, i64)>,
     /// what the pointer is over
     pub over: Option<(String, Act)>,
     /// the app whose panel is open: its row is lit, and the rows stay where they are
@@ -400,6 +424,8 @@ pub struct Scene {
 
 /// An order picked with a click lasts this long (µs).
 pub const SORT_LASTS: i64 = 5 * 60 * 1_000_000;
+/// A calendar left at another month goes back to today after this long (µs).
+const MONTH_LASTS: i64 = 10 * 60 * 1_000_000;
 
 const CREAM: [f64; 3] = [0.965, 0.945, 0.92];
 
@@ -531,7 +557,7 @@ impl Scene {
         } else if !["analog", "picture", "wave", "glass", "day"].contains(&d.id) {
             backing(snap, f, i.get("card"), &th, if d.id == "clock" || d.id == "date" || d.id == "note" { r } else { inner }, (24.0 * s).min(inner[3] * 0.35));
         }
-        let Scene { texts, fits, icons, pictures, rows, sorts, page, over, held, .. } = self;
+        let Scene { texts, fits, icons, pictures, rows, sorts, months, page, over, held, .. } = self;
         let lit = Lit { over: over.as_ref().filter(|o| o.0 == i.id).map(|o| &o.1), held: held.as_deref() };
         let mut p = Painter { w: f.widget, snap, cache: texts, s, ar: i.arabic(), flip: false, own: own_font(d, i) };
         match d.id {
@@ -545,12 +571,25 @@ impl Scene {
                 fill_text(&mut p, fits, &date_text(i.get("format"), ar, f.now), face(i.get("style"), ar), padded(r, i.get("card"), u), c, true);
             }
             "analog" => analog(&mut p, f, i, &th, c, f.now, inner),
-            "calendar" => calendar(&mut p, i, &th, f.now, inner),
+            "calendar" => {
+                let now = glib::monotonic_time();
+                let turned = months.get(&i.id).filter(|(_, at)| now - at < MONTH_LASTS).map_or(0, |x| x.0);
+                hits = calendar(&mut p, i, &th, f.now, turned, &lit, inner);
+            }
             "day" => card::day_line(&mut p, f.now, c, inner),
             "countdown" => countdown(&mut p, fits, i, &th, c, f.now, inner),
             "system" => card::system_calm(&mut p, &f.data.stats, &th, inner),
             "storage" => card::storage_card(&mut p, &f.data.disks, &f.data.net, &th, true, inner),
-            "sound" => card::sound_card(&mut p, f.data.sound.as_ref(), &th, true, th.accent, inner),
+            "sound" => {
+                card::sound_card(&mut p, f.data.sound.as_ref(), &th, true, th.accent, inner);
+                if f.data.sound.is_some() {
+                    // (its bars rise from left to right in every language)
+                    let [x, y, w, _] = inner;
+                    let (from, width) = (x + 30.0 * s, w - 60.0 * s);
+                    hits.push(Hit { rect: [from - 6.0 * s, y + 130.0 * s, width + 12.0 * s, 92.0 * s], item: i.id.clone(), act: Act::Volume { from, width, rtl: false } });
+                    hits.push(Hit { rect: [from, y + 224.0 * s, 110.0 * s, 56.0 * s], item: i.id.clone(), act: Act::Mute });
+                }
+            }
             "music" => music(&mut p, i, &th, f.data, inner),
             "gauge" => gauge(&mut p, i, &th, c, f.data, inner),
             "graph" => graph(&mut p, i, &th, f.data, r),
@@ -840,58 +879,102 @@ fn light_if_bare(i: &Item, th: &Theme) -> [f64; 3] {
 }
 
 /// The days of a month in rows of seven, 0 = none. `first`: the week's first day (1 = Monday).
-pub fn month_grid(year: i32, month: i32, first: i32) -> Vec<[i32; 7]> {
-    let at = |y, m, d| glib::DateTime::from_local(y, m, d, 12, 0, 0.0);
-    let Ok(start) = at(year, month, 1) else { return vec![] };
+/// Six weeks (month, day) that hold a month: always as many rows, so a calendar stands still while
+/// its months are turned. `first`: 1 = Monday … 7 = Sunday.
+pub fn month_days(year: i32, month: i32, first: i32) -> Vec<(i32, i32)> {
+    let Ok(start) = glib::DateTime::from_utc(year, month, 1, 12, 0, 0.0) else { return vec![] };
     let lead = (start.day_of_week() - first).rem_euclid(7);
-    let days = (28..=31).rev().find(|d| at(year, month, *d).is_ok()).unwrap_or(28);
-    let mut rows = vec![];
-    let mut row = [0; 7];
-    for d in 1..=days {
-        let c = ((lead + d - 1) % 7) as usize;
-        row[c] = d;
-        if c == 6 || d == days {
-            rows.push(row);
-            row = [0; 7];
-        }
-    }
-    rows
+    (0..42).filter_map(|k| start.add_days(k - lead).ok()).map(|d| (d.month(), d.day_of_month())).collect()
 }
 
-fn calendar(p: &mut Painter, i: &Item, th: &Theme, now: &glib::DateTime, [x, y, w, h]: [f64; 4]) {
+/// (year, month) so many months from another.
+pub fn months_on(year: i32, month: i32, by: i32) -> (i32, i32) {
+    let k = year * 12 + month - 1 + by;
+    (k.div_euclid(12), k.rem_euclid(12) + 1)
+}
+
+/// A month that can be turned: the arrows and the wheel go through the months, a grey day goes to
+/// its own month, and a press on the title comes back to today.
+fn calendar(p: &mut Painter, i: &Item, th: &Theme, now: &glib::DateTime, turned: i32, lit: &Lit, [x, y, w, h]: [f64; 4]) -> Vec<Hit> {
     let s = p.s;
     let ar = i.arabic();
     let fg = light_if_bare(i, th);
-    let m = (now.month() - 1) as usize;
-    let title = format!("{} {}", if ar { MONTHS_AR[m] } else { MONTHS_EN[m] }, now.year());
-    p.text(&title, "Inter Display, Noto Sans Arabic SemiBold", 20.0, 0.0, x, y + 22.0 * s, w / s, 1, rgba(fg, 0.97), false);
-    let first: i32 = i.get("first").parse().unwrap_or(7);
-    let pad = 24.0 * s;
+    let (year, month) = months_on(now.year(), now.month(), turned);
+    let mut hits = vec![];
+    let mut can = |rect: [f64; 4], act: Act| {
+        let on = lit.over == Some(&act);
+        hits.push(Hit { rect, item: i.id.clone(), act });
+        on
+    };
+    let pad = 26.0 * s;
     let cw = (w - 2.0 * pad) / 7.0;
     // (Arabic months run from right to left)
     let cx = |c: usize| x + pad + cw * (if ar { 6 - c } else { c }) as f64;
+    let q = 34.0 * s;
+    let head = y + 16.0 * s;
+    for (c, by) in [(0usize, -1), (6, 1)] {
+        let bx = cx(c) + (cw - q) / 2.0;
+        let on = can([bx, head, q, q], Act::Month(by, 0));
+        p.fill(&p.rrect(bx, head, q, q, q / 2.0), rgba(fg, if on { 0.16 } else { 0.06 }));
+        // an arrow that points outwards
+        let out = if (c == 0) != ar { -1.0 } else { 1.0 };
+        let (mx, my, k) = (bx + q / 2.0, head + q / 2.0, 5.0 * s);
+        let b = gsk::PathBuilder::new();
+        b.move_to((mx - out * k * 0.5) as f32, (my - k) as f32);
+        b.line_to((mx + out * k * 0.5) as f32, my as f32);
+        b.line_to((mx - out * k * 0.5) as f32, (my + k) as f32);
+        let stroke = gsk::Stroke::new((1.9 * s) as f32);
+        stroke.set_line_cap(gsk::LineCap::Round);
+        stroke.set_line_join(gsk::LineJoin::Round);
+        p.snap.append_stroke(&b.to_path(), &stroke, &rgba(fg, if on { 1.0 } else { 0.8 }));
+    }
+    let tw = w - 2.0 * (pad + cw) - 8.0 * s;
+    let tx = x + (w - tw) / 2.0;
+    let mut title = format!("{} {year}", if ar { MONTHS_AR[month as usize - 1] } else { MONTHS_EN[month as usize - 1] });
+    let mut col = rgba(fg, 0.97);
+    if turned != 0 {
+        let on = can([tx, head, tw, q], Act::Month(0, 0));
+        p.fill(&p.rrect(tx, head, tw, q, q / 2.0), rgba(th.accent, if on { 0.30 } else { 0.16 }));
+        if on {
+            title = if ar { "العودة إلى اليوم" } else { "Back to today" }.into();
+        }
+        col = rgba(fg, 1.0);
+    }
+    p.text(&title, "Inter Display, Noto Sans Arabic SemiBold", 19.0, 0.0, tx, head + 5.0 * s, tw / s, 1, col, false);
+    let first: i32 = i.get("first").parse().unwrap_or(7);
     for c in 0..7usize {
         let wd = ((first - 1 + c as i32) % 7) as usize;
-        let name = if ar { DAYS_AR[wd].trim_start_matches("ال").chars().take(3).collect::<String>() } else { DAYS_EN[wd][..3].to_string() };
+        let name = if ar { DAYS_AR[wd].trim_start_matches("ال").to_string() } else { DAYS_EN[wd][..3].to_string() };
         let rest = if ar { wd == 4 || wd == 5 } else { wd >= 5 };
-        p.text(&name, "Inter Display, Noto Sans Arabic Medium", 12.5, 0.0, cx(c), y + 66.0 * s, cw / s, 1, if rest { rgba(th.accent, 0.95) } else { rgba(fg, 0.62) }, false);
+        p.text(&name, "Inter Display, Noto Sans Arabic Medium", if ar { 11.5 } else { 12.5 }, 0.0, cx(c), y + 66.0 * s, cw / s, 1, if rest { rgba(th.accent, 0.95) } else { rgba(fg, 0.62) }, false);
     }
-    let rows = month_grid(now.year(), now.month(), first);
-    let top = y + 98.0 * s;
-    let step = (h - 98.0 * s - 18.0 * s) / rows.len().max(1) as f64;
-    for (ri, row) in rows.iter().enumerate() {
-        for (c, d) in row.iter().enumerate().filter(|(_, d)| **d > 0) {
-            let today = *d == now.day_of_month();
-            let my = top + step * (ri as f64 + 0.5);
-            if today {
-                let q = 17.0 * s;
-                p.fill(&p.rrect(cx(c) + cw / 2.0 - q, my - q, 2.0 * q, 2.0 * q, q), rgba(th.accent, 0.95));
-            }
-            let dark = th.accent.iter().sum::<f64>() > 1.5;
-            let col = if today { if dark { rgba([0.07; 3], 1.0) } else { rgba([1.0; 3], 1.0) } } else { rgba(fg, 0.92) };
-            p.text(&d.to_string(), if today { "Inter Display Bold" } else { "Inter Display Medium" }, 15.0, 0.0, cx(c), my - 9.5 * s, cw / s, 1, col, true);
+    let top = y + 90.0 * s;
+    let step = (h - 90.0 * s - 14.0 * s) / 6.0;
+    let dark = th.accent.iter().sum::<f64>() > 1.5;
+    for (k, (m, d)) in month_days(year, month, first).into_iter().enumerate() {
+        let (c, my) = (k % 7, top + step * ((k / 7) as f64 + 0.5));
+        let here = m == month;
+        let today = m == now.month() && d == now.day_of_month() && turned.abs() <= 1;
+        let q = (15.5 * s).min(step * 0.46);
+        let cell = p.rrect(cx(c) + cw / 2.0 - q, my - q, 2.0 * q, 2.0 * q, 9.0 * s);
+        let mut on = false;
+        if !here {
+            on = can([cx(c), my - step / 2.0, cw, step], Act::Month(if k < 7 { -1 } else { 1 }, k + 1));
         }
+        if today && here {
+            p.fill(&cell, rgba(th.accent, 0.95));
+        } else if today {
+            p.snap.append_border(&cell, &[(1.5 * s) as f32; 4], &[rgba(th.accent, 0.8); 4]);
+        }
+        let col = match (here, today) {
+            (true, true) => rgba(if dark { [0.07; 3] } else { [1.0; 3] }, 1.0),
+            (true, false) => rgba(fg, 0.94),
+            _ => rgba(fg, if on { 0.62 } else { 0.36 }),
+        };
+        p.text(&d.to_string(), if today && here { "Inter Display Bold" } else { "Inter Display Medium" }, 14.5, 0.0, cx(c), my - 9.0 * s, cw / s, 1, col, true);
     }
+    hits.push(Hit { rect: [x, y, w, h], item: i.id.clone(), act: Act::Days });
+    hits
 }
 
 fn countdown(p: &mut Painter, fits: &mut HashMap<String, (f64, f64)>, i: &Item, th: &Theme, c: [f64; 3], now: &glib::DateTime, [x, y, w, h]: [f64; 4]) {
@@ -1618,6 +1701,38 @@ fn sign(p: &Painter, what: &str, playing: bool, cx: f64, cy: f64, q: f64, c: gdk
     }
 }
 
+/// A loudspeaker with as many waves as it is loud (none and a stroke: off), `q` high.
+fn speaker(p: &Painter, v: f64, cx: f64, cy: f64, q: f64, c: gdk::RGBA) {
+    let at = |a: f64, b: f64| ((cx + a * q) as f32, (cy + b * q) as f32);
+    let body = gsk::PathBuilder::new();
+    for (n, (a, b)) in [(-0.52, -0.17), (-0.30, -0.17), (-0.02, -0.42), (-0.02, 0.42), (-0.30, 0.17), (-0.52, 0.17)].into_iter().enumerate() {
+        let (a, b) = at(a, b);
+        if n == 0 { body.move_to(a, b) } else { body.line_to(a, b) }
+    }
+    body.close();
+    let body = body.to_path();
+    let stroke = gsk::Stroke::new((0.09 * q) as f32);
+    stroke.set_line_cap(gsk::LineCap::Round);
+    stroke.set_line_join(gsk::LineJoin::Round);
+    p.snap.append_fill(&body, gsk::FillRule::Winding, &c);
+    p.snap.append_stroke(&body, &stroke, &c);
+    let more = gsk::PathBuilder::new();
+    if v <= 0.0 {
+        for (a, b) in [((0.20, -0.17), (0.54, 0.17)), ((0.54, -0.17), (0.20, 0.17))] {
+            let (a, b) = (at(a.0, a.1), at(b.0, b.1));
+            more.move_to(a.0, a.1);
+            more.line_to(b.0, b.1);
+        }
+    } else {
+        for (k, r) in [0.20, 0.40].into_iter().enumerate().filter(|(k, _)| *k == 0 || v > 0.5) {
+            let (a, m, b) = (at(0.17 + 0.03 * k as f64, -r), at(0.17 + r * 0.95, 0.0), at(0.17 + 0.03 * k as f64, r));
+            more.move_to(a.0, a.1);
+            more.quad_to(m.0, m.1, b.0, b.1);
+        }
+    }
+    p.snap.append_stroke(&more.to_path(), &stroke, &c);
+}
+
 /// What "Top apps" does not show, on a card of its size: what plays (and its buttons), the network,
 /// the drives (a press opens one), where the sound goes, and a laptop's battery.
 fn glance(p: &mut Painter, i: &Item, th: &Theme, d: &Data, lit: &Lit, [x, y, w, h]: [f64; 4]) -> Vec<Hit> {
@@ -1788,7 +1903,31 @@ fn glance(p: &mut Painter, i: &Item, th: &Theme, d: &Data, lit: &Lit, [x, y, w, 
         p.text(value, sans, 14.0, 0.0, at(iw * 0.6, iw * 0.4), cy + 10.0 * s, iw * 0.4 / s, end, rgba(fg, 0.72), true);
         meter(p, 0.0, cy + 36.0 * s, iw, v, c);
     };
-    row(p, cy, &name, &value, v, th.accent);
+    if let Some(o) = &d.sound {
+        // the loudspeaker turns it off and on; the bar is pressed, dragged, or turned with the wheel
+        let q = 38.0 * s;
+        let (qx, qy) = (at(0.0, q), cy + 8.0 * s);
+        let on = lit.over == Some(&Act::Mute);
+        p.fill(&p.rrect(qx, qy, q, q, q / 2.0), rgba(fg, if on { 0.18 } else { 0.08 }));
+        speaker(p, if o.muted { 0.0 } else { o.volume }, qx + q / 2.0, qy + q / 2.0, 17.0 * s, rgba(fg, if o.muted { 0.62 } else { 0.92 }));
+        hits.push(Hit { rect: [qx, qy, q, q], item: i.id.clone(), act: Act::Mute });
+        let from = q + 16.0 * s;
+        let bw = iw - from;
+        p.text(&name, sans, 16.0, 0.0, at(from, bw - 80.0 * s), cy + 6.0 * s, bw / s - 80.0, start, rgba(fg, 0.96), false);
+        p.text(&value, sans, 14.0, 0.0, at(iw - 76.0 * s, 76.0 * s), cy + 8.0 * s, 76.0, end, rgba(fg, 0.80), true);
+        let act = Act::Volume { from: at(from, bw), width: bw, rtl: ar };
+        let on = lit.over == Some(&act);
+        let by = cy + 36.0 * s;
+        meter(p, from, by, bw, v, th.accent);
+        // (a knob says that it can be moved)
+        let k = if on { 9.0 } else { 7.0 } * s;
+        let far = (bw * v.clamp(0.0, 1.0)).clamp(k, (bw - k).max(k));
+        let kx = at(from + far - k, 2.0 * k);
+        p.fill(&p.rrect(kx, by + 3.0 * s - k, 2.0 * k, 2.0 * k, k), rgba(if o.muted { fg } else { th.accent }, 1.0));
+        hits.push(Hit { rect: [at(from, bw) - 8.0 * s, cy + 24.0 * s, bw + 16.0 * s, 30.0 * s], item: i.id.clone(), act });
+    } else {
+        row(p, cy, &name, &value, v, th.accent);
+    }
     cy += row_h;
     if let Some(b) = battery.filter(|_| others > 1) {
         let words = match (b.state, b.left) {
@@ -1858,11 +1997,19 @@ mod tests {
         assert_eq!(date_text("number", true, &d), "27/12/2026");
         assert_eq!([days_text(1, true), days_text(2, true), days_text(5, true), days_text(11, true), days_text(100, true), days_text(105, true)], ["يوم", "يومان", "أيام", "يومًا", "يوم", "أيام"]);
         assert!(parse_day("2027-02-29").is_none() && parse_day("2028-02-29").is_some() && parse_day("x").is_none() && parse_day("2027-13-01").is_none());
-        // December 2026 starts on a Tuesday
-        let g = month_grid(2026, 12, 7);
-        assert_eq!((g[0], g.len(), g[4][4]), ([0, 0, 1, 2, 3, 4, 5], 5, 31));
-        assert_eq!(month_grid(2026, 12, 1)[0], [0, 1, 2, 3, 4, 5, 6]);
-        assert_eq!(month_grid(2027, 2, 1).iter().flatten().max(), Some(&28));
+        // December 2026 starts on a Tuesday; six weeks in every month
+        let g = month_days(2026, 12, 7);
+        assert_eq!((g.len(), g[0], g[2], g[41]), (42, (11, 29), (12, 1), (1, 9)));
+        assert_eq!(month_days(2026, 12, 1)[1], (12, 1));
+        assert_eq!(month_days(2027, 2, 1).iter().filter(|d| d.0 == 2).count(), 28);
+        assert_eq!([months_on(2026, 12, 1), months_on(2026, 1, -1), months_on(2026, 12, -24), months_on(2026, 5, 0)], [(2027, 1), (2025, 12), (2024, 12), (2026, 5)]);
+    }
+
+    #[test]
+    fn a_place_on_the_bar_is_a_volume() {
+        let bar = |rtl| Act::Volume { from: 100.0, width: 200.0, rtl };
+        assert_eq!([bar(false).volume_at(150.0), bar(true).volume_at(150.0), bar(false).volume_at(0.0), bar(false).volume_at(900.0)], [Some(0.25), Some(0.75), Some(0.0), Some(1.0)]);
+        assert_eq!(Act::Mute.volume_at(1.0), None);
     }
 
     #[test]

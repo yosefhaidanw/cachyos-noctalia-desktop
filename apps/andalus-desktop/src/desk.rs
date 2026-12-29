@@ -51,6 +51,14 @@ pub struct DeskImp {
     /// the wallpaper behind it, blurred, and its file
     wall: RefCell<Option<(String, gdk::Texture)>>,
     looks: Cell<u32>,
+    /// the volume bar that is held
+    bar: RefCell<Option<Act>>,
+    /// until then the volume shown is the one that was set here (µs): a reading may be older
+    own_sound: Cell<i64>,
+    /// how far the wheel (or a touchpad) turned
+    turned: Cell<f64>,
+    /// where the pointer is (a wheel's event does not say)
+    pointer: Cell<(f64, f64)>,
 }
 
 #[glib::object_subclass]
@@ -116,7 +124,14 @@ impl Desk {
                         // (the same page may be on another screen too)
                         desks().iter().filter(|o| **o != d).for_each(|o| o.ask_draw());
                     }
-                    Act::App(key) => d.app_menu(&h.item, &key, h.rect),
+                    Act::App(key) => d.app_menu(&h.item, &key),
+                    Act::Month(by, _) => d.turn_month(&h.item, by),
+                    Act::Mute => {
+                        let off = d.imp().data.borrow().sound.as_ref().is_some_and(|o| o.muted);
+                        d.sound(None, Some(!off));
+                    }
+                    // (the drag below; days are only read)
+                    Act::Volume { .. } | Act::Days => {}
                     Act::Player(what) => {
                         let mut data = d.imp().data.borrow_mut();
                         let data = &mut *data;
@@ -145,15 +160,81 @@ impl Desk {
             }
         });
         d.add_controller(click);
+        // the volume follows the pointer from the press on, also when it leaves the bar
+        let drag = gtk::GestureDrag::new();
+        let w = d.downgrade();
+        drag.connect_drag_begin(move |_, x, y| {
+            let Some(d) = w.upgrade() else { return };
+            if let Some(v) = d.hit(x, y).and_then(|h| Some((h.act.volume_at(x)?, h.act))) {
+                d.imp().bar.replace(Some(v.1));
+                d.sound(Some(v.0), Some(false));
+            }
+        });
+        let w = d.downgrade();
+        drag.connect_drag_update(move |g, dx, _| {
+            let (Some(d), Some((x, _))) = (w.upgrade(), g.start_point()) else { return };
+            let v = d.imp().bar.borrow().as_ref().and_then(|b| b.volume_at(x + dx));
+            if v.is_some() && v != d.imp().data.borrow().sound.as_ref().map(|o| o.volume) {
+                d.sound(v, None);
+            }
+        });
+        let w = d.downgrade();
+        drag.connect_end(move |_, _| {
+            if let Some(d) = w.upgrade() {
+                d.imp().bar.replace(None);
+            }
+        });
+        d.add_controller(drag);
+        // the wheel: months over the calendar, louder and quieter over the volume
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        let w = d.downgrade();
+        wheel.connect_scroll(move |c, _, dy| {
+            let Some(d) = w.upgrade() else { return glib::Propagation::Proceed };
+            let i = d.imp();
+            let (x, y) = i.pointer.get();
+            let Some(h) = d.hit(x, y) else { return glib::Propagation::Proceed };
+            // (a touchpad counts in pixels)
+            let dy = if c.unit() == gdk::ScrollUnit::Surface { dy / 40.0 } else { dy };
+            match h.act {
+                Act::Days | Act::Month(..) => {
+                    let all = if i.turned.get() * dy < 0.0 { dy } else { i.turned.get() + dy };
+                    let by = all.trunc();
+                    i.turned.set(all - by);
+                    if by != 0.0 {
+                        d.turn_month(&h.item, by.signum() as i32);
+                        d.ask_draw();
+                    }
+                }
+                Act::Volume { .. } | Act::Mute => {
+                    let v = i.data.borrow().sound.as_ref().map(|o| o.volume);
+                    // (louder than 100 % was set elsewhere: only quieter from there)
+                    if let Some(v) = v.filter(|v| *v < 1.0 || dy > 0.0) {
+                        d.sound(Some((v - dy * 0.05).clamp(0.0, 1.0)), None);
+                    }
+                }
+                _ => return glib::Propagation::Proceed,
+            }
+            glib::Propagation::Stop
+        });
+        d.add_controller(wheel);
         // what can be pressed is lit under the pointer
         let m = gtk::EventControllerMotion::new();
         let w = d.downgrade();
-        m.connect_motion(move |_, x, y| {
+        // (it comes in over one of them, so coming in counts as moving)
+        let over = move |x: f64, y: f64| {
             if let Some(d) = w.upgrade() {
-                let on = d.hit(x, y).filter(|h| matches!(h.act, Act::App(_) | Act::Player(_) | Act::Open(_))).map(|h| (h.item, h.act));
-                d.light(on);
+                d.imp().pointer.set((x, y));
+                let hit = d.hit(x, y);
+                let hand = hit.as_ref().is_none_or(|h| h.act != Act::Days);
+                if hand != d.cursor().is_some() {
+                    d.set_cursor_from_name(hand.then_some("pointer"));
+                }
+                d.light(hit.filter(|h| h.act.lights()).map(|h| (h.item, h.act)));
             }
-        });
+        };
+        let o = over.clone();
+        m.connect_enter(move |_, x, y| o(x, y));
+        m.connect_motion(move |_, x, y| over(x, y));
         let w = d.downgrade();
         m.connect_leave(move |_| {
             if let Some(d) = w.upgrade() {
@@ -176,17 +257,40 @@ impl Desk {
         }
     }
 
-    /// The panel of an app of "Top apps" (appmenu.rs), beside its card.
-    fn app_menu(&self, item: &str, key: &str, row: [f64; 4]) {
+    /// Turn a calendar so many months on; 0: back to today.
+    fn turn_month(&self, item: &str, by: i32) {
+        let mut s = self.imp().scene.borrow_mut();
+        let far = s.months.get(item).map_or(0, |m| m.0);
+        // (a hundred years each way are enough)
+        let to = if by == 0 { 0 } else { (far + by).clamp(-1200, 1200) };
+        s.months.insert(item.to_string(), (to, glib::monotonic_time()));
+        // (what was under the pointer may be something else now)
+        s.over = s.over.take().filter(|o| matches!(o.1, Act::Month(b, 0) if b != 0));
+    }
+
+    /// Set the volume, or turn the sound off or on; shown at once.
+    fn sound(&self, volume: Option<f64>, muted: Option<bool>) {
+        let i = self.imp();
+        if let Some(o) = i.data.borrow_mut().sound.as_mut() {
+            (o.volume, o.muted) = (volume.unwrap_or(o.volume), muted.unwrap_or(o.muted));
+            crate::sound::set(volume, muted);
+        }
+        i.own_sound.set(glib::monotonic_time() + 2_600_000);
+        self.ask_draw();
+    }
+
+    /// The panel of an app of "Top apps" (appmenu.rs), over its card.
+    fn app_menu(&self, item: &str, key: &str) {
         let i = self.imp();
         let app = i.data.borrow().top.as_ref().and_then(|t| t.apps.iter().find(|a| a.key == key).cloned());
-        let at = i.items.borrow().iter().find(|i| i.id == item).map(|i| (place(i, self.width() as f64, self.height() as f64), i.arabic()));
+        let (w, h) = (self.width() as f64, self.height() as f64);
+        let at = i.items.borrow().iter().find(|i| i.id == item).map(|i| (place(i, w, h), i.arabic()));
         let on = WINS.with(|w| w.borrow().iter().find(|(_, (_, d))| d == self).map(|(c, (w, _))| (c.clone(), w.application())));
         let (Some(a), Some((card, arabic)), Some((on, Some(gtk_app)))) = (app, at, on) else { return };
         i.scene.borrow_mut().held = Some(key.into());
         self.light(None);
         let me = self.downgrade();
-        crate::appmenu::open(&gtk_app, crate::appmenu::At { on, row, card, arabic }, a, move || {
+        crate::appmenu::open(&gtk_app, crate::appmenu::At { on, card, round: 24.0 * unit(w, h), arabic }, a, move || {
             if let Some(d) = me.upgrade() {
                 d.imp().scene.borrow_mut().held = None;
                 d.ask_draw();
@@ -256,7 +360,11 @@ impl Desk {
         let new_minute = i.minute.replace(minute) != minute;
         let fresh = !self.needs().is_empty() && i.data.borrow().n != feed::count();
         if fresh {
-            i.data.replace(feed::data());
+            let mut data = feed::data();
+            if glib::monotonic_time() < i.own_sound.get() {
+                data.sound = i.data.borrow_mut().sound.take();
+            }
+            i.data.replace(data);
         }
         if i.looks.replace(i.looks.get().wrapping_add(1)).is_multiple_of(3) {
             self.see_wall();

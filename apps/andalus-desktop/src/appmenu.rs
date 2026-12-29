@@ -1,4 +1,4 @@
-//! What can be done with an app of "Top apps": a small panel beside its row, with Close, Pause and
+//! What can be done with an app of "Top apps": a small panel in the middle of its card, with Close, Pause and
 //! Force close.
 //!
 //! - **Close** is what the window's ✕ does: KWin is asked to close the app's windows, so an app with
@@ -7,7 +7,8 @@
 //! - **Pause** stops it where it is (SIGSTOP); **Resume** lets it go on.
 //! - **Force close** (SIGKILL) needs a second press, after a warning.
 //!
-//! The panel lies on a see-through surface over the screen: a press beside it, Esc or its ✕ leave
+//! The panel lies on a surface over the screen that darkens the card under it, and the rest a little:
+//! it is seen at once that it is above them. A press beside it, Esc or its ✕ leave
 //! it, and nothing under it is pressed by that. Which processes are meant, and why no other one can
 //! be hit: `procs::signal`.
 use crate::procs::{self, Do, Id};
@@ -20,9 +21,13 @@ use std::time::Duration;
 
 const WIDTH: i32 = 340;
 const GAP: i32 = 14;
+/// How dark the screen gets under the panel, and the card on top of that.
+const SHADE: (f64, f64) = (0.22, 0.48);
 
 const CSS: &str = r#"
 window.andalus-app-menu { background: none; font-family: "Inter Display", "Inter", "Noto Sans Arabic", sans-serif; font-size: 15px; }
+@keyframes app-menu-in { from { opacity: 0; } to { opacity: 1; } }
+.andalus-app-menu .shade, .app-menu { animation: app-menu-in 140ms ease-out; }
 .app-menu { background-color: alpha(@window_bg_color, 0.975); color: @window_fg_color; border-radius: 22px; border: 1px solid alpha(@window_fg_color, 0.12);
             box-shadow: 0 14px 40px alpha(black, 0.45); padding: 14px; }
 .app-menu .name { font-size: 17px; font-weight: 700; }
@@ -46,9 +51,9 @@ window.andalus-app-menu { background: none; font-family: "Inter Display", "Inter
 pub struct At {
     /// the screen's connector
     pub on: String,
-    /// the row, and the card it is in, on that screen
-    pub row: [f64; 4],
+    /// the card on that screen, and how round its corners are
     pub card: [f64; 4],
+    pub round: f64,
     pub arabic: bool,
 }
 
@@ -74,16 +79,10 @@ fn leave() {
     }
 }
 
-/// The left edge of the panel beside a card: on its left, else its right, else over it.
-pub fn beside(card: [f64; 4], w: i32, screen: i32) -> i32 {
-    let (left, right) = (card[0] as i32 - GAP - w, (card[0] + card[2]) as i32 + GAP);
-    if left >= GAP {
-        left
-    } else if right + w + GAP <= screen {
-        right
-    } else {
-        ((card[0] + card[2]) as i32 - w - GAP).clamp(GAP, (screen - w - GAP).max(GAP))
-    }
+/// Where a panel of this size stands: in the middle of the card, and on the screen in any case.
+pub fn middle(card: [f64; 4], (w, h): (i32, i32), screen: (i32, i32)) -> (i32, i32) {
+    let on = |from: f64, long: f64, size: i32, all: i32| ((from + long / 2.0) as i32 - size / 2).clamp(GAP, (all - size - GAP).max(GAP));
+    (on(card[0], card[2], w, screen.0), on(card[1], card[3], h, screen.1))
 }
 
 fn words(text: &str, class: &str) -> gtk::Label {
@@ -249,19 +248,34 @@ fn laid(a: &procs::App, at: &At, asked: bool, leave: Rc<dyn Fn()>, todo: Rc<dyn 
     let (p, stack) = panel(a, at.arabic, asked, leave.clone(), todo);
     let over = gtk::Overlay::new();
     over.set_direction(gtk::TextDirection::Ltr);
-    let ground = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let ground = gtk::DrawingArea::new();
+    ground.add_css_class("shade");
+    let (card, round) = (at.card, at.round);
+    ground.set_draw_func(move |_, c, _, _| {
+        let [x, y, w, h] = card;
+        c.set_source_rgba(0.0, 0.0, 0.0, SHADE.0);
+        let _ = c.paint();
+        let r = round.min(w / 2.0).min(h / 2.0);
+        let q = std::f64::consts::FRAC_PI_2;
+        c.new_sub_path();
+        for (k, (cx, cy)) in [(x + w - r, y + r), (x + w - r, y + h - r), (x + r, y + h - r), (x + r, y + r)].into_iter().enumerate() {
+            c.arc(cx, cy, r, q * (k as f64 - 1.0), q * k as f64);
+        }
+        c.close_path();
+        c.set_source_rgba(0.0, 0.0, 0.0, SHADE.1);
+        let _ = c.fill();
+    });
     let g = gtk::GestureClick::new();
     g.set_button(0);
     g.connect_pressed(move |_, _, _, _| leave());
     ground.add_controller(g);
     over.set_child(Some(&ground));
     over.add_overlay(&p);
-    let (row, card) = (at.row, at.card);
     over.connect_get_child_position(move |o, w| {
         let pw = WIDTH.max(w.measure(gtk::Orientation::Horizontal, -1).1);
         let ph = w.measure(gtk::Orientation::Vertical, pw).1;
-        let y = (row[1] + row[3] / 2.0) as i32 - 52;
-        Some(gdk::Rectangle::new(beside(card, pw, o.width()), y.clamp(GAP, (o.height() - ph - GAP).max(GAP)), pw, ph))
+        let (x, y) = middle(card, (pw, ph), (o.width(), o.height()));
+        Some(gdk::Rectangle::new(x, y, pw, ph))
     });
     (over, stack)
 }
@@ -428,7 +442,7 @@ fn close(a: procs::App, ar: bool) {
     });
 }
 
-/// `render-app-menu <W>x<H> <out.png> [ar] [sure|asked]`: the panel beside the Dashboard's list, for
+/// `render-app-menu <W>x<H> <out.png> [ar] [sure|asked]`: the panel over a list, for
 /// checking its look (in a headless compositor).
 pub fn render(w: i32, h: i32, out: std::path::PathBuf, args: &[String]) -> Result<(), String> {
     let has = |x: &str| args.iter().any(|a| a == x);
@@ -442,7 +456,7 @@ pub fn render(w: i32, h: i32, out: std::path::PathBuf, args: &[String]) -> Resul
         win.set_application(Some(app));
         win.set_decorated(false);
         win.set_default_size(w, h);
-        let at = At { on: String::new(), row: [w as f64 - 300.0, 60.0, 280.0, 44.0], card: [w as f64 - 300.0, 20.0, 280.0, h as f64 - 40.0], arabic: ar };
+        let at = At { on: String::new(), card: [w as f64 - 780.0, 20.0, 760.0, h as f64 - 40.0], round: 24.0, arabic: ar };
         let (over, stack) = laid(&demo.apps[1], &at, asked, Rc::new(|| {}), Rc::new(|_| {}));
         if sure {
             stack.set_visible_child_name("sure");
@@ -474,16 +488,11 @@ mod tests {
 
     #[test]
     fn the_panel_stays_on_the_screen() {
-        // the Dashboard's list on the right: on its left
-        assert_eq!(beside([1680.0, 320.0, 760.0, 800.0], 340, 2560), 1680 - 14 - 340);
-        // at the left edge: on its right; as wide as the screen: over it
-        assert_eq!(beside([40.0, 0.0, 760.0, 800.0], 340, 2560), 814);
-        for sw in [800, 1280, 1920] {
-            for x in [0.0, 60.0, 400.0] {
-                let l = beside([x, 0.0, 700.0, 400.0], 340, sw);
-                assert!(l >= GAP && l + 340 <= sw, "{sw} {x}: {l}");
-            }
-        }
+        // the middle of the Dashboard's list
+        assert_eq!(middle([1740.0, 390.0, 760.0, 800.0], (340, 300), (2560, 1440)), (1950, 640));
+        // a small card in a corner: beside it, never off the screen
+        assert_eq!(middle([0.0, 0.0, 100.0, 60.0], (340, 300), (1280, 720)), (GAP, GAP));
+        assert_eq!(middle([1200.0, 700.0, 80.0, 20.0], (340, 300), (1280, 720)), (1280 - 340 - GAP, 720 - 300 - GAP));
     }
 
     #[test]

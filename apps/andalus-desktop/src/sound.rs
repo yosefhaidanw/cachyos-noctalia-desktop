@@ -1,6 +1,6 @@
 //! Where the sound goes, for Resonance's sound card (card.rs): the default output (its short
 //! name, how it is connected, the volume, muted or not), the microphone's state, and the format
-//! the output device runs at. Read-only: `wpctl get-volume` / `wpctl inspect` (WirePlumber) and
+//! the output device runs at. Read with `wpctl get-volume` / `wpctl inspect` (WirePlumber) and
 //! the ALSA `hw_params` files in /proc/asound. Asked every 2 s, only while the card is shown; the
 //! `wpctl` calls run again only after PipeWire reports a change (`pactl subscribe`, one idle
 //! process while the card is shown) or every 30 s; the ALSA format is a file read every time.
@@ -98,6 +98,36 @@ fn alsa_format(card: &str) -> String {
         }
     }
     String::new()
+}
+
+/// What was asked for and not said to PipeWire yet, and whether a thread is saying it.
+static WANT: Mutex<(Option<f64>, Option<bool>, bool)> = Mutex::new((None, None, false));
+
+/// Set the volume of the default output (0..1, never above 100 %), or turn its sound off or on:
+/// what the volume keys do. A bar that is dragged asks often: only the last of it is said.
+pub fn set(volume: Option<f64>, muted: Option<bool>) {
+    let mut w = WANT.lock().unwrap_or_else(|e| e.into_inner());
+    (w.0, w.1) = (volume.or(w.0), muted.or(w.1));
+    if std::mem::replace(&mut w.2, true) {
+        return;
+    }
+    std::thread::spawn(|| loop {
+        let (v, m) = {
+            let mut w = WANT.lock().unwrap_or_else(|e| e.into_inner());
+            if w.0.is_none() && w.1.is_none() {
+                w.2 = false;
+                return;
+            }
+            (w.0.take(), w.1.take())
+        };
+        if let Some(v) = v.filter(|v| v.is_finite()) {
+            let _ = run(&["set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", &format!("{:.2}", v.clamp(0.0, 1.0))]);
+        }
+        if let Some(m) = m {
+            let _ = run(&["set-mute", "@DEFAULT_AUDIO_SINK@", if m { "1" } else { "0" }]);
+        }
+        DIRTY.store(true, Ordering::SeqCst);
+    });
 }
 
 fn sample_now() -> Option<(Output, String)> {
