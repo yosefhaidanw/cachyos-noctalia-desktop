@@ -45,6 +45,34 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
         let st = st.clone();
         glib::timeout_add_local_once(Duration::from_millis(1300), move || match what.strip_prefix("find:") {
             Some(t) => crate::find::open_with(&st, t),
+            // =now:<setting>[-],…: these were switched on (off) at once, one press after another;
+            // =gone:<app>: remove it was pressed
+            None if what.starts_with("now:") => {
+                for id in what["now:".len()..].split(',') {
+                    let (id, on) = (id.trim_end_matches('-').to_string(), !id.ends_with('-'));
+                    let say = {
+                        let (w, id) = (Rc::downgrade(&st), id.clone());
+                        move || {
+                            if let Some(st) = w.upgrade() {
+                                eprintln!("now: {id}: shown {}, busy {}, at once {}, {:?}", crate::now::shown(&st, &id), crate::now::busy(&st, &id), crate::now::can_be_now(&st, &id), crate::now::why_waits(&st, &id));
+                            }
+                        }
+                    };
+                    say();
+                    crate::now::listen(&st, &st.win, say);
+                    crate::now::do_now(&st, &[id], on);
+                }
+            }
+            // =then:<app>: that is installed (simulated only), with something to do afterwards
+            None if what.starts_with("then:") && st.fake.is_some() => {
+                let profile = andalus_core::profile::Profile { name: "Apps".into(), apps: vec![what["then:".len()..].to_string()], ..Default::default() };
+                st.pending.replace(Some(crate::studio::Pending::Profile { profile, setup: false, title: String::new(), next: Some((crate::i18n::tr("page.updates").into(), "updates".into())) }));
+                st.go("apply");
+                // (and on to the page that says so)
+                let st = st.clone();
+                glib::timeout_add_local_once(Duration::from_secs(5), move || st.press_next());
+            }
+            None if what.starts_with("gone:") => crate::gone::ask(&st, &what["gone:".len()..]),
             None => match what.strip_prefix("open:") {
                 Some(t) => {
                     crate::find::open_with(&st, t);

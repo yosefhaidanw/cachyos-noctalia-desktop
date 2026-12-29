@@ -381,7 +381,7 @@ pub fn seg(name: &str, choices: &[(&str, &str)], now: &str) -> Choice {
         g.add(adw::Toggle::builder().name(*id).child(&b).build());
         numbers.insert(id.to_string(), n);
     }
-    g.set_active_name(Some(now));
+    if now.is_empty() { g.set_active(gtk::INVALID_LIST_POSITION) } else { g.set_active_name(Some(now)) };
     one_stop(&g);
     let s = Told::new(now.to_string());
     let s2 = s.clone();

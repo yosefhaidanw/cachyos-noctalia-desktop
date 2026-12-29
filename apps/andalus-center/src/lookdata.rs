@@ -343,40 +343,7 @@ fn changed_now(e: &Entry) -> bool {
 /// The newest run that turned tweak `id` on and was not undone, for the switch that turns it off
 /// again (none: it was like this before Andalus, or the record is gone).
 pub fn tweak_run(id: &str) -> Option<GroupRun> {
-    let (undos, undone) = apply::undo_records();
-    let journal = apply::read_journal();
-    let gone = andalus_core::part::undone();
-    newest_run(id, &run_tweaks(), |r| !gone.contains(&(r.to_string(), id.to_string())) && !undos.contains(r) && !undone.contains(r) && journal.iter().any(|e| e.run == r))
-}
-
-/// `alone`: the run did nothing for another tweak and nothing to the apps.
-fn newest_run(id: &str, planned: &BTreeMap<String, Planned>, stands: impl Fn(&str) -> bool) -> Option<GroupRun> {
-    let (run, p) = planned.iter().rev().find(|(r, p)| p.tweaks.iter().any(|i| i == id) && stands(r))?;
-    Some(GroupRun { run: run.clone(), alone: p.tweaks.len() == 1 && !p.apps })
-}
-
-/// What an applied run planned.
-struct Planned {
-    tweaks: Vec<String>,
-    /// apps were installed, removed or made the default, too
-    apps: bool,
-}
-
-/// What each applied run planned (`runs/*-apply.json`: `run`, `plan`).
-fn run_tweaks() -> BTreeMap<String, Planned> {
-    let mut out = BTreeMap::new();
-    let Ok(rd) = std::fs::read_dir(andalus_core::state::dir().join("runs")) else { return out };
-    for e in rd.flatten() {
-        if !e.file_name().to_string_lossy().ends_with("-apply.json") {
-            continue;
-        }
-        let Ok(v) = std::fs::read(e.path()).map_err(|_| ()).and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).map_err(|_| ())) else { continue };
-        let Some(run) = v.get("run").and_then(|r| r.as_str()) else { continue };
-        let ids = v.pointer("/plan/tweaks").and_then(|t| t.as_array()).map(|a| a.iter().filter_map(|t| t.get("id").and_then(|i| i.as_str()).map(String::from)).collect()).unwrap_or_default();
-        let some = |k: &str| v.pointer(&format!("/plan/{k}")).and_then(|x| x.as_array()).is_some_and(|x| !x.is_empty());
-        out.insert(run.to_string(), Planned { tweaks: ids, apps: ["apps", "remove", "defaults"].iter().any(|k| some(k)) });
-    }
-    out
+    andalus_core::now::run_of(id).map(|r| GroupRun { run: r.run, alone: r.alone })
 }
 
 /// For every group: the newest run that changed it, while that change is still in effect.
@@ -392,7 +359,7 @@ fn group_runs(look: &Look, tweaks: &[Tweak], currents: &BTreeMap<String, Current
     // neither an undo (its root steps are journalled too) nor a run undone already
     let (undos, undone) = apply::undo_records();
     runs.retain(|r| !undos.contains(r) && !undone.contains(r));
-    let planned = run_tweaks();
+    let planned = andalus_core::now::planned();
     let group_of = |id: &str| tweaks.iter().find(|t| t.id == id).and_then(|t| t.choice.clone());
     let mut out = BTreeMap::new();
     for c in look.choices.iter().filter(|c| currents.contains_key(&c.id)) {

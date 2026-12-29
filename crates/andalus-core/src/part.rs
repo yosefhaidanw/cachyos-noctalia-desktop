@@ -140,7 +140,7 @@ struct Noted {
 
 fn noted() -> BTreeMap<String, Noted> {
     let mut out = BTreeMap::new();
-    for v in records("-apply.json") {
+    for v in state::records("apply") {
         let Some(run) = v.get("run").and_then(|r| r.as_str()) else { continue };
         let ids = |k: &str| v.pointer(k).and_then(|a| a.as_array()).into_iter().flatten().filter_map(|x| x.as_str().or_else(|| x.get(0)?.as_str())).map(String::from).collect::<Vec<_>>();
         let mut leaning = ids("/plan/tweaks_covered");
@@ -150,16 +150,11 @@ fn noted() -> BTreeMap<String, Noted> {
     out
 }
 
-fn records(end: &str) -> Vec<serde_json::Value> {
-    let Ok(rd) = std::fs::read_dir(state::dir().join("runs")) else { return vec![] };
-    rd.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(end)).filter_map(|e| serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()).collect()
-}
-
 /// (run, setting) taken back alone, without a failure.
 pub fn undone() -> BTreeSet<(String, String)> {
     let text = |v: &serde_json::Value, k: &str| v.pointer(k).and_then(|x| x.as_str()).map(String::from);
     let ok = |v: &serde_json::Value| v.get("failures").and_then(|f| f.as_u64()) == Some(0);
-    records("-undo.json").iter().filter(|v| ok(v)).filter_map(|v| Some((text(v, "/undo_of_part/run")?, text(v, "/undo_of_part/tweak")?))).collect()
+    state::records("undo").iter().filter(|v| ok(v)).filter_map(|v| Some((text(v, "/undo_of_part/run")?, text(v, "/undo_of_part/tweak")?))).collect()
 }
 
 /// The places of `run` whose settings were taken back alone: the undo of the whole run leaves them.

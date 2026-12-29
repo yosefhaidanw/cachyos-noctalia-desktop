@@ -16,7 +16,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let part = std::env::var("ANDALUS_KIT").unwrap_or_default();
     let part = if ["choose", "things", "states", "page"].contains(&part.as_str()) { part } else { "rows".into() };
     let s = status(st);
-    s.say(t("The parts of a page", "أجزاء الصفحة"), t("Each form with its states. Nothing here changes anything.", "كل شكل بحالاته. لا شيء هنا يغيّر شيئًا."));
+    s.say(t("The parts of a page", "أجزاء الصفحة"), t("Each form with its states.", "كل شكل بحالاته."));
     let p = Rc::new(page(st, &s));
     let views = [("rows", t("Rows", "الصفوف")), ("choose", t("Choosing", "الاختيار")), ("things", t("Things", "الأشياء")), ("states", t("States", "الحالات")), ("page", t("Settings", "الإعدادات"))];
     let v = seg(t("Which parts", "أي الأجزاء"), &views, &part);
@@ -325,16 +325,26 @@ fn states(p: &Page) {
 }
 
 fn settings(st: &Rc<Studio>, p: &Page) {
-    let g = group(t("Settings of ours", "إعدادات أندلس"), t("Switch or tick box: it follows from the setting.", "مفتاح أو مربع: يتبع الإعداد نفسه."));
+    let g = group(t("Settings of ours", "إعدادات أندلس"), t("These are real. Switch or tick box follows from the setting.", "هذه حقيقية. المفتاح أو المربع يتبع الإعداد نفسه."));
     p.put(&g.root);
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
     g.add(&holder);
     st.fill_when_ready(&holder, |st, ctx, b| {
-        let rows: Vec<_> = ctx.tweaks.iter().filter(|t| !crate::engine::Ctx::is_look(t)).step_by(7).take(8).filter_map(|t| setting_row(st, &t.id)).collect();
+        // (first those that work at once, then those that wait)
+        let mut all: Vec<_> = ctx.tweaks.iter().filter(|t| !crate::engine::Ctx::is_look(t) && matches!(ctx.state(&t.id), crate::engine::TState::Needed(_) | crate::engine::TState::Applied)).map(|t| (!crate::now::can_be_now(st, &t.id), t.id.clone())).collect();
+        all.sort_by_key(|x| x.0);
+        let now = all.iter().filter(|x| !x.0).count().min(4);
+        let rows: Vec<_> = all[..now].iter().chain(all.iter().filter(|x| x.0).take(4)).filter_map(|x| setting_row(st, &x.1)).collect();
         for r in &rows {
             b.append(r.row());
         }
-        st.waits(move || rows.iter().for_each(setting::NowOrLater::sync));
+        let c = seg_row(t("Size of the letters", "حجم الحروف"), "", &[("look-font-size-9", "9"), ("look-font-size-10", "10"), ("look-font-size-11", "11")], "");
+        b.append(c.widget());
+        let c = setting_choice(st, c, &["look-font-size-9", "look-font-size-10", "look-font-size-11"]);
+        st.waits(move || {
+            rows.iter().for_each(setting::NowOrLater::sync);
+            c.sync();
+        });
         st.show_waiting();
     });
 }

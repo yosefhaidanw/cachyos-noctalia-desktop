@@ -42,6 +42,29 @@ pub fn record_run<T: Serialize>(kind: &str, value: &T) -> Result<PathBuf> {
     }
 }
 
+/// Every record of this kind ("apply", "undo") that can be read.
+pub fn records(kind: &str) -> Vec<serde_json::Value> {
+    let end = format!("-{kind}.json");
+    let Ok(rd) = std::fs::read_dir(dir().join("runs")) else { return vec![] };
+    rd.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(&end)).filter_map(|e| serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()).collect()
+}
+
+/// Change the record of `run` in its place (a run that went on).
+pub fn amend_run(kind: &str, run: &str, f: impl FnOnce(&mut serde_json::Value)) {
+    let end = format!("-{kind}.json");
+    let files = std::fs::read_dir(dir().join("runs")).into_iter().flatten().flatten().map(|e| e.path());
+    for p in files.filter(|p| p.to_string_lossy().ends_with(&end)) {
+        let Some(mut v) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { continue };
+        if v.get("run").and_then(|r| r.as_str()) == Some(run) {
+            f(&mut v);
+            if let Ok(b) = serde_json::to_vec_pretty(&v) {
+                let _ = crate::apply::write_atomic(&p, &b);
+            }
+            return;
+        }
+    }
+}
+
 /// What becomes of a file's text from version N to N + 1 (None: nothing to change). The format of
 /// the files here is the number of these steps.
 type Step = fn(name: &str, text: &str) -> Option<String>;

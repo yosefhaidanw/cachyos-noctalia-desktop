@@ -48,8 +48,9 @@ pub enum Mode {
 #[derive(Debug, Clone)]
 #[allow(clippy::large_enum_variant)] // one value at a time; a profile is the common case
 pub enum Pending {
-    /// a profile; `setup` = the full wizard profile (it replaces the remembered one)
-    Profile { profile: Profile, setup: bool, title: String },
+    /// a profile; `setup` = the full wizard profile (it replaces the remembered one); `next`: what
+    /// there is to do when all of it worked, a button's text and the page it opens
+    Profile { profile: Profile, setup: bool, title: String, next: Option<(String, String)> },
     /// `one`: only this setting of it
     Undo { run: String, one: Option<String> },
 }
@@ -231,6 +232,8 @@ pub struct Studio {
     anew: Cell<bool>,
     /// what was chosen on the control center's pages and not reviewed yet
     pub waiting: RefCell<Waiting>,
+    /// what works at once: under way, and who wants to know
+    pub now: crate::now::Now,
     /// the raised bar is up
     raised: Cell<bool>,
     pub pending: RefCell<Option<Pending>>,
@@ -323,6 +326,7 @@ impl Studio {
             trail: RefCell::default(),
             anew: Cell::new(false),
             waiting: RefCell::default(),
+            now: Default::default(),
             raised: Cell::new(false),
             pending: RefCell::new(None),
             plan: RefCell::new(None),
@@ -1535,7 +1539,13 @@ impl Studio {
 
     /// Review `profile` (control center): remembers where to come back to.
     pub fn review(self: &Rc<Self>, profile: Profile, title: String) {
-        *self.pending.borrow_mut() = Some(Pending::Profile { profile, setup: false, title });
+        self.review_then(profile, title, None);
+    }
+
+    /// [`Studio::review`], and what comes after it: the button's text on the page that says it is
+    /// done, and the page it opens ("Join a network", "wifi").
+    pub fn review_then(self: &Rc<Self>, profile: Profile, title: String, next: Option<(String, String)>) {
+        *self.pending.borrow_mut() = Some(Pending::Profile { profile, setup: false, title, next });
         *self.plan.borrow_mut() = None;
         self.apply.replace(None);
         self.result.replace(None);

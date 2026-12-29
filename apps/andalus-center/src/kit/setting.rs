@@ -1,7 +1,7 @@
 //! A setting of ours as a row. Whether it works at once or waits for the review is not the page's
 //! to say: it follows from the setting itself and from what is installed (crate::now).
-use super::{switch_row, tick_row, Row, Sign, Stand, SwitchRow, TickRow};
-use crate::engine::{Ctx, TState};
+use super::{switch_row, tick_row, Choice, Row, Sign, Stand, SwitchRow, TickRow};
+use crate::engine::{Ctx, Level, TState};
 use crate::i18n::{tr, trf};
 use crate::studio::{Mode, Studio};
 use crate::widgets::{self, ltr};
@@ -75,8 +75,61 @@ pub fn setting_row(st: &Rc<Studio>, id: &str) -> Option<NowOrLater> {
             about(&st, &id2);
         }
     });
+    // (after a failure or an Undo it goes back by itself)
+    let me = Rc::downgrade(&r.0);
+    crate::now::listen(st, r.row(), move || {
+        if let Some(r) = me.upgrade() {
+            NowOrLater(r).sync();
+        }
+    });
     r.sync();
     Some(r)
+}
+
+/// What [`setting_choice`] gives back; `sync` after what waits was dropped.
+#[derive(Clone)]
+pub struct SettingChoice {
+    pub choice: Rc<Choice>,
+    follow: Rc<dyn Fn()>,
+}
+
+impl SettingChoice {
+    pub fn sync(&self) {
+        (self.follow)();
+    }
+}
+
+/// One of several settings of ours (segments, radio rows, a list whose ids are the settings'):
+/// what works at once is done, the others wait for the review. It follows by itself after a failure
+/// or an Undo. The page holds what comes back.
+pub fn setting_choice(st: &Rc<Studio>, c: Choice, ids: &[&str]) -> SettingChoice {
+    let c = Rc::new(c);
+    let ids: Rc<[String]> = ids.iter().map(|s| s.to_string()).collect();
+    let w = Rc::downgrade(st);
+    c.on_change(move |id| {
+        let Some(st) = w.upgrade() else { return };
+        if crate::now::can_be_now(&st, id) {
+            crate::now::do_now(&st, &[id.to_string()], true);
+        } else if let Some(c) = st.ctx.borrow().as_ref().and_then(|x| x.tweak(id)).and_then(|t| t.choice.clone()) {
+            if crate::now::shown(&st, id) { st.waiting.borrow_mut().look.remove(&c) } else { st.waiting.borrow_mut().look.insert(c, id.to_string()) };
+            st.set_sill(true);
+            st.show_waiting();
+        }
+    });
+    let (w, me) = (Rc::downgrade(st), Rc::downgrade(&c));
+    let sync: Rc<dyn Fn()> = Rc::new(move || {
+        let (Some(st), Some(c)) = (w.upgrade(), me.upgrade()) else { return };
+        let waits = ids.iter().find(|i| st.waiting.borrow().look.values().any(|v| v == *i));
+        let on = ids.iter().find(|i| crate::now::shown(&st, i));
+        c.set(waits.or(on).map_or("", String::as_str));
+        if let Some(r) = c.row() {
+            if waits.is_some() { r.state(tr("kit.waiting"), Level::Ok) } else { r.state("", Level::Info) }
+        }
+    });
+    sync();
+    let s = sync.clone();
+    crate::now::listen(st, c.widget(), move || s());
+    SettingChoice { choice: c, follow: sync }
 }
 
 impl NowOrLater {
@@ -99,7 +152,8 @@ impl NowOrLater {
         let s = stand(&st, &ctx, &self.0.id);
         match &self.0.form {
             Form::Now(r) => {
-                r.set(s == Stand::On);
+                // (while it is being changed: what the person wants)
+                r.set(crate::now::shown(&st, &self.0.id));
                 r.row.why_not(if let Stand::Never(why) = &s { Some(why) } else { None });
             }
             Form::Later(r) => {
@@ -146,6 +200,10 @@ fn about(st: &Rc<Studio>, id: &str) {
     tv.add_top_bar(&widgets::header(&d));
     let b = crate::pages::tweakrow::about(&ctx, t);
     b.add_css_class("about-it");
+    if let Some(why) = crate::now::why_waits(st, id).filter(|_| st.mode.get() == Mode::Center) {
+        b.append(&widgets::label(tr("kit.review"), &["tw-details-head"]));
+        b.append(&widgets::label(&why, &["tw-details-text"]));
+    }
     tv.set_content(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build()));
     use adw::prelude::*;
     d.set_child(Some(&tv));

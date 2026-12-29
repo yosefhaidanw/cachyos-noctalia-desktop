@@ -296,6 +296,8 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
         send(&tx, Msg::Log(format!("  ✗ {e}")));
         return send(&tx, Msg::Finished { failures: 1 });
     }
+    // (nothing that works at once in between: both note what they find before them)
+    let _one = andalus_core::now::alone();
     // what is there now, before anything of this run happens
     if let Task::Apply { work, .. } = &task {
         apply::record_before(&work.run, &work.user);

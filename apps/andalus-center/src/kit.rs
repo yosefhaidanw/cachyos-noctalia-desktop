@@ -25,7 +25,7 @@ pub use choose::*;
 pub use look::*;
 pub use page::*;
 pub use row::Row;
-pub use setting::setting_row;
+pub use setting::{setting_choice, setting_row};
 pub use thing::*;
 
 pub use crate::engine::Level;

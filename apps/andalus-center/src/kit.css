@@ -4,7 +4,7 @@
 /* ---------- rows ---------- */
 krow { min-height: 2.5rem; padding: .62rem 1rem; border-radius: .45rem; color: var(--ink); }
 krow.press:hover, krow:hover > .k-face:not(:active) { transition: background-color 140ms; }
-krow.press:hover { background-color: var(--subtle); }
+krow.press:hover { background-color: color-mix(in srgb, var(--subtle) 45%, transparent); }
 krow.open.press:hover { background-color: transparent; }
 .small krow { padding: .5rem .85rem; min-height: 2.4rem; }
 .touch krow { min-height: 3rem; }
