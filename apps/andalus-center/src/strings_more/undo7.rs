@@ -24,14 +24,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.w_slow", "It takes a while.", "يستغرق بعض الوقت."),
     ("un.w_look", "It is worth a look before it is done.", "يستحق نظرة قبل تنفيذه."),
     // one program goes
-    ("un.gone_t", "Remove {}?", "إزالة {}؟"),
     ("un.gone_size", "This frees {}.", "يوفّر هذا {}."),
     ("un.gone_along", "Goes with it, because nothing else needs it: {}", "يذهب معه لأن لا شيء آخر يحتاجه: {}"),
-    ("un.gone_also", "These programs go too: {}", "تذهب معه هذه البرامج أيضًا: {}"),
-    ("un.gone_keep", "Keep it", "أبقِه"),
-    ("un.gone_done", "{} is gone", "أُزيل {}"),
-    ("un.gone_yours", "Your files and its settings in your home folder stay. You can install it again at any time.", "تبقى ملفاتك وإعداداته في مجلدك الشخصي، ويمكنك تثبيته من جديد متى شئت."),
-    ("un.gone_cannot", "{} cannot be removed", "لا يمكن إزالة {}"),
     ("un.gone_needed", "Other programs need it: {}", "تحتاجه برامج أخرى: {}"),
     ("un.gone_system", "The system needs {}, which would go with it.", "يحتاج النظام إلى {}، وكان سيذهب معه."),
     ("un.gone_nothere", "It is not on this PC any more.", "لم يعد على هذا الجهاز."),
@@ -121,6 +115,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ut.back_to", "Back to how it was: {}.", "يعود كما كان: {}."),
     ("ut.stay_since", "Changed since, so it stays: {}.", "تغيّر بعد ذلك فيبقى: {}."),
     ("ut.undo_q", "Undo “{}”?", "التراجع عن «{}»؟"),
+    ("ut.screens_to", "The screens go back to: {}", "تعود الشاشات إلى: {}"),
     ("ut.h_show", "Show it", "أرِني إياه"),
     ("ut.h_again", "Set again", "اضبطه من جديد"),
     // backups

@@ -16,8 +16,8 @@ pub enum About {
     Removed(Vec<String>),
     /// a part of the desktop
     Place(Place),
-    /// a setting with no name anywhere
-    Other,
+    /// with no name in the settings: the kind of its note, and its key
+    Other(String, String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,11 +103,11 @@ pub fn about(entries: &[Entry], tweaks: &[Tweak]) -> Vec<About> {
                         (Some(g), None) => About::Look(g.clone()),
                     },
                     (None, Some(p)) => About::Place(p),
-                    (None, None) => About::Other,
+                    (None, None) => About::Other(e.kind.clone(), e.key.clone()),
                 }
             }
         };
-        if a == About::Other || !v.contains(&a) {
+        if !v.contains(&a) {
             if let (About::Tweak(_), Some(p)) = (&a, place(e)) {
                 within.push((a.clone(), p));
             }
@@ -187,7 +187,7 @@ mod tests {
         assert_eq!(of(&[e("theme", "cursor"), e("gsettings", "org.gnome.desktop.interface|cursor-size")]), [About::Place(Place::Pointer)]);
         assert_eq!(of(&[e("packages", "vlc mpv")]), [About::Packages(vec!["vlc".into(), "mpv".into()])]);
         // each unknown one counts
-        assert_eq!(of(&[e("kconfig", "somerc|A|b"), e("kconfig", "somerc|A|c")]), [About::Other, About::Other]);
+        assert_eq!(of(&[e("kconfig", "somerc|A|b"), e("kconfig", "somerc|A|c")]), [About::Other("kconfig".into(), "somerc|A|b".into()), About::Other("kconfig".into(), "somerc|A|c".into())]);
     }
 
     #[test]

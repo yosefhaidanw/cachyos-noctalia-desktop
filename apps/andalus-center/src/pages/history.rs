@@ -1,7 +1,7 @@
 //! What changed: one line of time with what Andalus did here and the updates of the system in it, by
 //! day, names first. Beside it (in a narrow window under it) what the chosen one did, and for each
 //! thing the one right way back. Nothing here is a fault; nothing is counted against anybody.
-use super::center::{ask_undo, confirm_undo, key_text, kind_name, one_undo, short, undo_to};
+use super::center::{confirm_undo, take_back, key_text, kind_name, one_undo, short, undo_to};
 use super::did::{self, Names, Thing};
 use super::{backups, dashinfo};
 use crate::court::{Areas, Plan, Track, GAP};
@@ -625,12 +625,12 @@ impl Page {
                 (What::Installed(app), _) => {
                     if !ctx.installed.contains_key(app) {
                         note(tr("ut.h_gone_since"));
-                    } else if crate::gone::can_go(&ctx, app) {
+                    } else if crate::removal::can_go(&ctx, app) {
                         let b = small_button(tr("ut.h_remove"));
                         let app = app.clone();
                         b.connect_clicked(move |_| {
                             if let Some(st) = s.upgrade() {
-                                crate::gone::ask(&st, &app);
+                                crate::removal::ask_app(&st, &app);
                             }
                         });
                         end(&b);
@@ -653,10 +653,10 @@ impl Page {
                     end(&b);
                     own = true;
                 }
-                (_, Way::Undo { last }) => {
+                (_, Way::Undo { last, simple }) => {
                     let id = t.setting().unwrap_or_default().to_string();
                     let now = *last && crate::now::can_be_now(&st, &id);
-                    let b = small_button(tr(if now { "hist.undo" } else { "hist.undo_btn" }));
+                    let b = small_button(tr(if now || *simple { "hist.undo" } else { "hist.undo_btn" }));
                     let run = run.to_string();
                     b.connect_clicked(move |b| {
                         let Some(st) = s.upgrade() else { return };
@@ -712,7 +712,7 @@ impl Page {
             let Some(st) = s.upgrade() else { return };
             if simple {
                 b.set_sensitive(false);
-                crate::now::undo_run(&st, &run, &ids);
+                crate::now::put_back(&st, vec![run.clone()], ids.clone());
             } else {
                 confirm_undo(&st, run.clone());
             }
@@ -751,7 +751,7 @@ fn undo_one(st: &Rc<Studio>, run: String, id: String) {
     let st2 = st.clone();
     st.spawn(async move {
         match engine::bg(move || one_undo(&run, &id)).await {
-            Ok(a) => ask_undo(&st2, a),
+            Ok(a) => take_back(&st2, a),
             Err(why) => st2.toast(&why),
         }
     });
@@ -761,7 +761,8 @@ enum Way {
     /// it is no setting, or it is the whole run
     None,
     /// `last`: nothing set it since, so switching it off is this undo
-    Undo { last: bool },
+    /// `simple`: no password, so it needs no question
+    Undo { last: bool, simple: bool },
     /// why not alone, and the later run that is in the way
     No(String, Option<String>),
     /// it was changed since, and not by us
@@ -787,7 +788,7 @@ fn ways(run: &str, did: &[Thing]) -> Ways {
         .map(|t| {
             let Some(id) = t.setting() else { return Way::None };
             match known.plan_undo(run, id) {
-                Ok(_) => Way::Undo { last: andalus_core::now::run_of(id).is_some_and(|s| s.run == run) },
+                Ok(u) => Way::Undo { simple: simple(&u), last: andalus_core::now::run_of(id).is_some_and(|s| s.run == run) },
                 // (the only thing in it: then the whole run is this thing)
                 Err(Refusal::Old | Refusal::Packages | Refusal::Steps | Refusal::Shared(_)) if did.len() == 1 && whole => Way::None,
                 Err(r @ Refusal::Changed) => Way::Changed(did::why(&r, &names)),
