@@ -32,7 +32,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("pc.min_left", "{} min left", "بقي {} دقيقة"),
     ("pc.t_limit", "{}, at its limit", "\u{200f}{}، عند الحد"),
     ("pc.free", "{} free", "\u{200f}{} متاحة"),
-    ("pc.disk_bad", "reports a fault", "يبلّغ عن عطل"),
+    ("pc.disk_bad", "Reports a fault", "يبلّغ عن عطل"),
     ("pc.fans_board", "run by the motherboard", "تديرها اللوحة الأم"),
     ("pc.holds", "holds {} of new", "سعتها {} من الجديدة"),
     ("pc.board", "{} motherboard", "اللوحة الأم {}"),
