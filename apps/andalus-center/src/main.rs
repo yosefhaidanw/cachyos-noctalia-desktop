@@ -71,6 +71,9 @@ mod column;
 mod config;
 mod court;
 mod desktop;
+// (the page Sound comes next: until then only its tests use these two)
+#[cfg_attr(not(test), allow(dead_code))]
+mod dial;
 mod engine;
 mod find;
 mod frame;
