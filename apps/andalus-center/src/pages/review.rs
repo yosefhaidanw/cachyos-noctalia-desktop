@@ -9,7 +9,8 @@ use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::plan::Plan;
 use andalus_core::profile::Profile;
-use andalus_core::tweaks::Action;
+use andalus_core::tweaks::{Action, TakesEffect};
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// A tweak's name in the current language (`app:<id>` = an app's setup).
@@ -211,62 +212,6 @@ fn chips(title: &str, desc: &str, items: &[String], kind: &str) -> gtk::Box {
     changes::section(title, 0, desc, &widgets::chips(items, kind))
 }
 
-/// The confirm dialog's content: the icons of the apps to install, then one line each for what is
-/// installed, removed (by name) and set, and the password.
-fn confirm_summary(ctx: &Ctx, apps: &[&(String, String, bool)], removing: &str, n_settings: usize, update: bool, pw: Option<&str>) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
-    b.add_css_class("chg-confirm");
-    if !apps.is_empty() {
-        let strip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        strip.set_halign(gtk::Align::Center);
-        const SHOWN: usize = 8;
-        for (id, name, _) in apps.iter().take(SHOWN) {
-            let i = changes::app_icon(ctx, Some(id), name, 28);
-            i.set_tooltip_text(Some(name));
-            strip.append(&i);
-        }
-        if apps.len() > SHOWN {
-            let more = label(&format!("+{}", apps.len() - SHOWN), &["chg-confirm-more"]);
-            more.set_direction(gtk::TextDirection::Ltr);
-            more.set_valign(gtk::Align::Center);
-            more.set_wrap(false);
-            strip.append(&more);
-        }
-        b.append(&strip);
-    }
-    let line = |icon: &str, text: &str, class: &str| {
-        let h = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        h.add_css_class("chg-confirm-line");
-        let i = gtk::Image::from_icon_name(icon);
-        i.set_valign(gtk::Align::Start);
-        i.set_margin_top(2);
-        if !class.is_empty() {
-            i.add_css_class(class);
-        }
-        h.append(&i);
-        let l = label(text, &[]);
-        l.set_hexpand(true);
-        h.append(&l);
-        h
-    };
-    if update {
-        b.append(&line("studio-view-refresh-symbolic", tr("un.up_c"), ""));
-    }
-    if !apps.is_empty() {
-        b.append(&line("studio-folder-download-symbolic", &trf("a6.c_install", &[&apps.len()]), ""));
-    }
-    if !removing.is_empty() {
-        b.append(&line("studio-list-remove-symbolic", removing, "level-fail"));
-    }
-    if n_settings > 0 {
-        b.append(&line("studio-preferences-system-symbolic", &trf("a6.c_settings", &[&n_settings]), ""));
-    }
-    if let Some(pw) = pw {
-        b.append(&line("studio-system-lock-screen-symbolic", pw, ""));
-    }
-    b
-}
-
 /// What the plan is, as text, folded.
 fn as_text(plan: &Plan) -> gtk::Expander {
     let l = label(&plan.to_string(), &["mono", "plan-text"]);
@@ -304,8 +249,9 @@ fn nothing(st: &Rc<Studio>, page: &crate::court::Areas, c: &gtk::Box, r: &gtk::B
     st.show_next(false);
 }
 
-/// The whole plan in one sentence.
-fn sentence(ctx: &Ctx, plan: &Plan) -> String {
+/// The whole plan in one sentence, without its full stop. (That nothing goes stands under it in the
+/// Center.)
+fn sentence(ctx: &Ctx, plan: &Plan, setup: bool) -> String {
     use crate::i18n::trn;
     let mut v = vec![];
     if !plan.apps.is_empty() {
@@ -323,8 +269,30 @@ fn sentence(ctx: &Ctx, plan: &Plan) -> String {
         v.push(tr("tr.look").to_string());
     }
     let gone = changes::removed(ctx, plan).len();
-    v.push(if gone > 0 { trn("tr.gone", gone, &[]) } else { tr("tr.no_remove").to_string() });
-    trf("tr.said", &[&v.join(if crate::i18n::is_arabic() { "، " } else { ", " })])
+    if gone > 0 {
+        v.push(trn("tr.gone", gone, &[]));
+    } else if setup {
+        v.push(tr("tr.no_remove").to_string());
+    }
+    v.join(if crate::i18n::is_arabic() { "، " } else { ", " })
+}
+
+/// Something in it only works after a restart, as far as the settings themselves say. (What the
+/// update brings is known later: `update_first`.)
+fn restarts(ctx: &Ctx, plan: &Plan) -> bool {
+    plan.tweaks.iter().filter_map(|t| ctx.tweak(&t.id)).any(|t| t.takes_effect() == TakesEffect::Restart)
+}
+
+/// The page has said everything and the press on its button is the answer; asked once more is only
+/// what cannot be taken back with Undo: something goes, or the PC has to be restarted afterwards.
+fn ask_first(ctx: &Ctx, plan: &Plan, restart: bool) -> Option<(String, String)> {
+    let gone = changes::removed(ctx, plan).len();
+    let after = if restart { tr("ut.ask_restart_d") } else { "" };
+    match (gone, restart) {
+        (0, false) => None,
+        (0, true) => Some((tr("ut.ask_restart").into(), after.into())),
+        (n, _) => Some((crate::i18n::trn("ut.ask_gone", n, &[]), [removed_names(ctx, plan).as_str(), tr("ut.ask_gone_d"), after].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n\n"))),
+    }
 }
 
 /// What stands in the way on this PC, before it starts (the setup).
@@ -578,11 +546,11 @@ fn updates(plan: &Plan) -> bool {
 
 /// Every installation brings the whole system up to date first: said plainly, with how much that is
 /// as far as the last check knows.
-fn update_first(st: &Rc<Studio>) -> gtk::Box {
+fn update_first(st: &Rc<Studio>, restart: &Rc<Cell<bool>>) -> gtk::Box {
     use andalus_core::updates::{Need, Source};
     let l = line("studio-view-refresh-symbolic", "", tr("un.up_t"), tr("un.up_d"));
     let Some(d) = l.last_child().and_then(|v| v.last_child()).and_downcast::<gtk::Label>() else { return l };
-    let d = d.downgrade();
+    let (d, restart) = (d.downgrade(), restart.clone());
     st.spawn(async move {
         let p = engine::bg(super::updates::known).await;
         let Some(d) = d.upgrade().filter(|_| p.saved.asked > 0 && !p.unread) else { return };
@@ -594,6 +562,7 @@ fn update_first(st: &Rc<Studio>) -> gtk::Box {
             crate::i18n::trn("un.up_n", n, &[&size])
         };
         let need = p.list.iter().filter(|w| w.from == Source::Repo).map(|w| w.need).max().unwrap_or(Need::Nothing);
+        restart.set(restart.get() || need == Need::Restart);
         if let Some(k) = match need {
             Need::Restart => Some("un.up_restart"),
             Need::SignOut => Some("un.up_out"),
@@ -607,7 +576,7 @@ fn update_first(st: &Rc<Studio>) -> gtk::Box {
 }
 
 /// The room: what to know before it starts, the AUR choice, and Apply.
-fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan) {
+fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan, restart: &Rc<Cell<bool>>) {
     r.append(&super::home::heading(tr("rev.before")));
     let root = plan.needs_root();
     if st.mode.get() == Mode::Wizard {
@@ -639,9 +608,9 @@ fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan) {
     say();
     r.append(&pw);
     if updates(plan) {
-        r.append(&update_first(st));
+        r.append(&update_first(st, restart));
     }
-    if changes::settings_count(plan) > 0 {
+    if !plan.tweaks.is_empty() || !plan.defaults.is_empty() {
         r.append(&line("studio-edit-undo-symbolic", "", tr("a6.c_body"), ""));
     }
     if !plan.aur.is_empty() {
@@ -680,7 +649,7 @@ fn before(st: &Rc<Studio>, ctx: &Rc<Ctx>, r: &gtk::Box, plan: &Plan) {
     }
 }
 
-fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, c: &gtk::Box, r: &gtk::Box, plan: &Plan) {
+fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk::Box, c: &gtk::Box, r: &gtk::Box, plan: &Plan) {
     if plan.is_empty() {
         nothing(st, page, c, r, plan);
         if st.mode.get() == Mode::Wizard {
@@ -691,46 +660,46 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, c: &gtk::B
         return;
     }
     if st.mode.get() == Mode::Wizard {
-        c.append(&label(&sentence(ctx, plan), &["review-said"]));
+        c.append(&label(&trf("tr.said", &[&sentence(ctx, plan, true)]), &["review-said"]));
+    } else if let Some(h) = head.first_child().and_downcast::<gtk::Label>() {
+        // (what it comes to is the answer to "What will change?")
+        h.set_label(&sentence(ctx, plan, false));
+        if let (true, Some(l)) = (plan.remove.is_empty(), h.next_sibling().and_downcast::<gtk::Label>()) {
+            l.set_label(&format!("{} · {}", tr("ut.none_gone"), l.label()));
+        }
     }
     what(st, ctx, c, plan);
     notes(ctx, c, plan);
     c.append(&technical(ctx, plan));
-    before(st, ctx, r, plan);
+    let restart = Rc::new(Cell::new(restarts(ctx, plan)));
+    before(st, ctx, r, plan, &restart);
     page.put("r", r);
 
-    st.set_next(tr("rev.apply"), "suggested");
+    let gone = changes::removed(ctx, plan).len();
+    // (the button says what it does, where something goes)
+    st.set_next(&if gone > 0 { crate::i18n::trn("ut.go_gone", gone, &[]) } else { tr("rev.apply").to_string() }, "suggested");
     // like `andalus apply`: no system part without the installed helper (a simulation may run)
     let blocked = plan.needs_root() && !ctx.helper && st.fake.is_none();
     st.next_sensitive(!blocked);
+    let (now, later) = (ask_first(ctx, plan, false), ask_first(ctx, plan, true));
     let w = Rc::downgrade(st);
-    let needs_root = plan.needs_root();
-    let n_aur = plan.aur.len();
-    let update = updates(plan);
-    let n_settings = changes::settings_count(plan);
-    let removing = if plan.remove.is_empty() { String::new() } else { trf("rev.confirm_remove", &[&removed_names(ctx, plan)]) };
-    let apps: Vec<(String, String, bool)> = plan.apps.iter().map(|a| (a.id.clone(), ctx.cat.app(&a.id).map(crate::i18n::app_name).unwrap_or_else(|| a.name.clone()), a.via == "aur")).collect();
-    let ctx2 = ctx.clone();
     let confirm: Rc<dyn Fn()> = Rc::new(move || {
         let Some(st) = w.upgrade() else { return };
-        // the AUR switch may have been turned off after the plan was shown
-        let skip_aur = st.skip_aur.get();
-        let pw = if n_aur > 0 && !skip_aur { tr("rev.confirm_pw_aur") } else { tr("rev.confirm_pw") };
-        let apps: Vec<&(String, String, bool)> = apps.iter().filter(|a| !(skip_aur && a.2)).collect();
-        let d = adw::AlertDialog::new(Some(tr("rev.confirm")), Some(tr("a6.c_body")));
-        d.set_extra_child(Some(&confirm_summary(&ctx2, &apps, &removing, n_settings, update, needs_root.then_some(pw))));
+        let go = |st: &Rc<Studio>| {
+            st.apply.replace(None);
+            st.go("apply");
+        };
+        let Some((title, text)) = (if restart.get() { &later } else { &now }) else { return go(&st) };
+        let d = adw::AlertDialog::new(Some(title), Some(text));
         d.add_response("cancel", tr("common.cancel"));
-        d.add_response("apply", tr("rev.apply"));
-        d.set_response_appearance("apply", adw::ResponseAppearance::Suggested);
-        d.set_default_response(Some("apply"));
+        d.add_response("apply", &if gone > 0 { crate::i18n::trn("ut.go_gone", gone, &[]) } else { tr("rev.apply").to_string() });
+        d.set_response_appearance("apply", if gone > 0 { adw::ResponseAppearance::Destructive } else { adw::ResponseAppearance::Suggested });
+        d.set_default_response(Some(if gone > 0 { "cancel" } else { "apply" }));
         d.set_close_response("cancel");
         let w = Rc::downgrade(&st);
-        d.connect_response(None, move |_, r| {
-            if r == "apply" {
-                if let Some(st) = w.upgrade() {
-                    st.apply.replace(None);
-                    st.go("apply");
-                }
+        d.connect_response(Some("apply"), move |_, _| {
+            if let Some(st) = w.upgrade() {
+                go(&st);
             }
         });
         d.present(Some(&st.host));
@@ -746,10 +715,11 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, c: &gtk::B
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     // whose plan it is, where that is not plain (a profile's)
     let of = match (st.mode.get(), st.pending.borrow().as_ref()) {
-        (Mode::Center, Some(Pending::Profile { title, .. })) => format!("{} · {}", trf("rev.for", &[&crate::config::display_name(title)]), tr("rev.sub")),
+        (Mode::Center, Some(Pending::Profile { title, .. })) if title != tr("wait.title") => format!("{} · {}", trf("rev.for", &[&crate::config::display_name(title)]), tr("rev.sub")),
         _ => tr("rev.sub").to_string(),
     };
-    let (page, c, r) = super::court_and_room(&super::title(tr("rev.ask"), &of));
+    let head = super::title(tr("rev.ask"), &of);
+    let (page, c, r) = super::court_and_room(&head);
     // a plan from an earlier visit is never applied: only the one this page shows
     *st.plan.borrow_mut() = None;
     st.set_next(tr("rev.apply"), "suggested");
@@ -769,7 +739,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         };
         let spin = widgets::spinner_box(tr("rev.working"));
         body.append(&spin);
-        let (st2, ctx2, body2, page2, r2) = (st.clone(), ctx.clone(), body.clone(), page2.clone(), r.clone());
+        let (st2, ctx2, body2, page2, r2, head) = (st.clone(), ctx.clone(), body.clone(), page2.clone(), r.clone(), head.clone());
         st.spawn(async move {
             if st2.mode.get() == Mode::Wizard {
                 // (what stands in the way is said here)
@@ -783,7 +753,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
             match r {
                 Ok(plan) => {
-                    render(&st2, &ctx2, &page2, &body2, &r2, &plan);
+                    render(&st2, &ctx2, &page2, &head, &body2, &r2, &plan);
                     *st2.plan.borrow_mut() = Some(plan);
                 }
                 Err(e) => {

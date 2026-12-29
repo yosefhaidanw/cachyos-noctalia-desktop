@@ -1,20 +1,17 @@
 //! History: every run that changed something as a line of time, and beside it what the chosen one
-//! changed, with Undo. Profiles: a whole setup in one file: the ones that are ready, and this
-//! PC's own to take along.
+//! changed, with Undo.
 use super::did;
 use super::home::{heading, room, short as cut};
 use crate::court::{Areas, Plan, Track, GAP};
 use crate::engine;
 use crate::i18n::{tr, trf, trn};
-use crate::shelf::Shelf;
 use crate::studio::{Pending, Studio};
 use crate::theme::Width;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::apply;
 use andalus_core::journal::Entry;
-use andalus_core::profile::Profile;
-use gtk::{gio, glib};
+use gtk::glib;
 use std::rc::Rc;
 
 pub(crate) fn kind_name(k: &str) -> &'static str {
@@ -223,7 +220,7 @@ fn things(st: &Rc<Studio>, list: &gtk::Box, run: &Run) {
         v.append(&label(&t.name, &["need-title"]));
         row.append(&v);
         list.append(&row);
-        if let Some(id) = t.setting.clone().filter(|_| run.did.len() > 1 && !run.undone) {
+        if let Some(id) = t.setting().map(String::from).filter(|_| run.did.len() > 1 && !run.undone) {
             settings.push((id, t.name.clone(), row, v));
         }
     }
@@ -334,7 +331,7 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             let (runs, journal, (_, undone), names) = (apply::runs(), apply::read_journal(), apply::undo_records(), did::Names::read());
             runs.into_iter()
                 .map(|id| {
-                    let entries = did::entries(&journal, &id);
+                    let entries = andalus_core::told::entries(&journal, &id);
                     Run { undone: undone.contains(&id), did: names.of(&id, &entries), entries, id }
                 })
                 .collect()
@@ -401,163 +398,4 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
         page2.put("r", &r);
     });
     page.upcast()
-}
-
-/// What a button beside the profiles does.
-type Way = fn(&Rc<Studio>, &Rc<engine::Ctx>);
-
-/// Save this PC as a profile.
-fn export(st: &Rc<Studio>, ctx: &Rc<engine::Ctx>) {
-    // the current default apps are read from this PC (a few small processes): off the UI thread
-    let (st2, c2) = (st.clone(), ctx.clone());
-    st.spawn(async move {
-        let (cat, tw, states, installed, host) = (c2.cat.clone(), c2.tweaks.clone(), c2.states.borrow().clone(), c2.installed.clone(), c2.hostname.clone());
-        let p = engine::bg(move || engine::export_from(&cat, &tw, &states, &installed, &host)).await;
-        let name = if c2.hostname.is_empty() { "andalus-profile.toml".to_string() } else { format!("andalus-profile-{}.toml", c2.hostname) };
-        super::done::export_dialog(&st2, p, &name);
-    });
-}
-
-/// Open the file of a profile or a pack and review it here.
-fn import(st: &Rc<Studio>, ctx: &Rc<engine::Ctx>) {
-    let start = glib::user_special_dir(glib::UserDirectory::Documents).filter(|d| d.is_dir()).unwrap_or_else(glib::home_dir);
-    let d = gtk::FileDialog::builder().title(tr("prof.import_title")).initial_folder(&gio::File::for_path(start)).modal(true).build();
-    let f = gtk::FileFilter::new();
-    f.add_pattern("*.toml");
-    f.set_name(Some(tr("prof.filter")));
-    let fl = gio::ListStore::new::<gtk::FileFilter>();
-    fl.append(&f);
-    d.set_filters(Some(&fl));
-    let (st2, ctx) = (st.clone(), ctx.clone());
-    st.spawn(async move {
-        let Ok(file) = d.open_future(Some(&st2.win)).await else { return };
-        let Some(path) = file.path() else { return };
-        let p2 = path.clone();
-        // (what is no pack may be a profile; that one says itself what is wrong with it)
-        let text = engine::bg(move || andalus_core::pack::read_file(&p2)).await.unwrap_or_default();
-        if andalus_core::pack::is_packs(&text) {
-            super::packs::arrived(&st2, &ctx, &text);
-            return;
-        }
-        let spec = path.to_string_lossy().to_string();
-        match engine::bg(move || Profile::find(&spec)).await {
-            Ok(p) => {
-                let t = p.name.clone();
-                st2.review(p, t);
-            }
-            Err(e) => st2.toast(&e),
-        }
-    });
-}
-
-/// A whole set as a card: its name, what it is, and what it holds, counted.
-pub(super) fn set_card(ctx: &engine::Ctx, name: &str, p: &Profile, parts: &[String], sign: &str) -> gtk::Button {
-    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let n = cut(name, "need-title");
-    n.set_hexpand(true);
-    top.append(&n);
-    top.append(&crate::visual::profile_picture(&ctx.cat, &ctx.tweaks, p, sign));
-    v.append(&top);
-    if !p.description.is_empty() {
-        let d = label(&p.description, &["need-sub"]);
-        d.set_lines(3);
-        d.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        d.set_tooltip_text(Some(&p.description));
-        v.append(&d);
-    }
-    let k = label(&parts.join(" · "), &["set-n"]);
-    k.set_vexpand(true);
-    k.set_valign(gtk::Align::End);
-    v.append(&k);
-    let b = gtk::Button::builder().child(&v).build();
-    b.add_css_class("ledge");
-    b.add_css_class("set");
-    b.set_tooltip_text(Some(tr("prof.show_plan")));
-    b.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {}", parts.join(", ")))]);
-    b
-}
-
-pub fn profiles(st: &Rc<Studio>) -> gtk::Widget {
-    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let pack = st.take_at().as_deref() == Some("pack");
-    st.fill_when_ready(&holder, move |st, ctx, holder| {
-        let page = Areas::new(GAP, plan);
-        page.set_vexpand(true);
-        let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        c.append(&super::title(tr("prof.ask"), tr("prof.known_d")));
-        // (name, profile, applied last)
-        let mut list: Vec<(String, Profile, bool)> = vec![];
-        if let Some(p) = crate::config::last_profile() {
-            list.push((crate::config::display_name(&p.name), p, true));
-        }
-        let lang = crate::i18n::lang();
-        for (id, mut p) in Profile::builtin() {
-            let name = if p.name.is_empty() { id.clone() } else { p.name_in(&id, lang).to_string() };
-            // shown translated; the profile itself keeps its English name (it names the snapshot)
-            p.description = p.description_in(&id, lang).to_string();
-            list.push((name, p, false));
-        }
-        let shelf = Shelf::new(26.0, 18.0);
-        for (name, p, last) in list {
-            // what it holds, counted
-            let mut apps: std::collections::BTreeSet<String> = p.apps.iter().cloned().collect();
-            for pid in &p.presets {
-                apps.extend(ctx.cat.preset_apps(pid).unwrap_or_default());
-            }
-            let mut parts = vec![];
-            if last {
-                parts.push(tr("prof.last").to_string());
-            }
-            if !apps.is_empty() {
-                parts.push(trn("tiles.apps", apps.len(), &[]));
-            }
-            if !p.tweaks.is_empty() {
-                parts.push(trn("tiles.settings", p.tweaks.len(), &[]));
-            }
-            if p.look.is_some() {
-                parts.push(tr("p6.with_look").to_string());
-            }
-            let b = set_card(ctx, &name, &p, &parts, if last { "studio-starred-symbolic" } else { "studio-profile-symbolic" });
-            let w = Rc::downgrade(st);
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    st.review(p.clone(), name.clone());
-                }
-            });
-            shelf.put(&b);
-        }
-        c.append(&shelf);
-        super::packs::shelf(st, ctx, &c);
-        page.put("c", &c);
-
-        // this PC as a file, the way back, and a pack for others
-        let r = room();
-        r.set_valign(gtk::Align::Start);
-        let ways: [(&str, &str, &str, Way); 3] = [("prof.this", "profx.export_d", "prof.export", export), ("prof.other", "prof.other_d", "prof.open_file", import), ("pk.make", "pk.make_d", "pk.make_btn", super::packs::make)];
-        for (i, (title, text, action, f)) in ways.into_iter().enumerate() {
-            if i > 0 {
-                let gap = gtk::Box::new(gtk::Orientation::Vertical, 0);
-                gap.add_css_class("room-gap");
-                r.append(&gap);
-            }
-            r.append(&heading(tr(title)));
-            r.append(&label(tr(text), &["basket-sub"]));
-            let b = gtk::Button::with_label(tr(action));
-            b.add_css_class(if i == 0 { "basket-go" } else { "ledge" });
-            let (w, c) = (Rc::downgrade(st), ctx.clone());
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    f(&st, &c);
-                }
-            });
-            r.append(&b);
-        }
-        page.put("r", &r);
-        holder.append(&super::scrolls(&page));
-        if pack {
-            super::packs::make(st, ctx);
-        }
-    });
-    holder.upcast()
 }

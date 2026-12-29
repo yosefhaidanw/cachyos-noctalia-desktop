@@ -39,8 +39,8 @@ pub enum Refusal {
     Steps,
     /// something else of the same run touched the same place, or may have (the setting, if known)
     Shared(Option<String>),
-    /// a later run touched the same place, or may have
-    Later,
+    /// a later run touched the same place, or may have: this one (the newest) goes first
+    Later(String),
     /// it is not any more what the run set
     Changed,
     /// taken back already
@@ -261,27 +261,27 @@ fn decide(run: &str, tweak: &str, journal: &[Entry], noted: &BTreeMap<String, No
         let p = place_of(e);
         noted.get(&e.run).and_then(|n| n.parts.as_ref()).is_some_and(|ps| ps.iter().any(|(t, x)| was_undone(&e.run, t) && x.places.contains(&p)))
     };
-    if journal.iter().any(|e| later(&e.run) && touched(e) && !alone(e)) {
-        return Err(Refusal::Later);
+    if let Some(e) = journal.iter().filter(|e| later(&e.run) && touched(e) && !alone(e)).max_by_key(|e| number(&e.run)) {
+        return Err(Refusal::Later(e.run.clone()));
     }
     // settings that found their place right, because this one had made it so
-    for (r, n) in noted {
+    for (r, n) in noted.iter().rev() {
         if r != run && !later(r) {
             continue;
         }
         for id in n.leaning.iter().filter(|id| *id != tweak) {
             let leans = all.iter().find(|t| t.id == *id).is_some_and(|t| t.actions.iter().filter_map(places).flatten().any(|p| hits(&p)));
             if leans {
-                return Err(if r == run { Refusal::Shared(Some(id.clone())) } else { Refusal::Later });
+                return Err(if r == run { Refusal::Shared(Some(id.clone())) } else { Refusal::Later(r.clone()) });
             }
         }
     }
     // (a later run does not list steps of its settings that were right already)
     let leans = |t: &Tweak| t.id != tweak && t.actions.iter().filter_map(places).flatten().any(|p| hits(&p));
-    for (r, n) in noted.iter().filter(|(r, _)| *r == run || later(r)) {
+    for (r, n) in noted.iter().rev().filter(|(r, _)| *r == run || later(r)) {
         for id in n.parts.iter().flatten().map(|(id, _)| id).filter(|id| !was_undone(r, id)) {
             if all.iter().any(|t| t.id == *id && leans(t)) {
-                return Err(if r == run { Refusal::Shared(Some(id.clone())) } else { Refusal::Later });
+                return Err(if r == run { Refusal::Shared(Some(id.clone())) } else { Refusal::Later(r.clone()) });
             }
         }
     }
@@ -332,12 +332,12 @@ mod tests {
         assert_eq!(ask("three", &j, &n), Err(Refusal::Old));
         // a later run on the same key; on another one
         let with = |e: Entry| [j.clone(), vec![e]].concat();
-        assert_eq!(ask("one", &with(entry("6", a.0, a.1)), &n), Err(Refusal::Later));
+        assert_eq!(ask("one", &with(entry("6", a.0, a.1)), &n), Err(Refusal::Later("6".into())));
         assert_eq!(ask("one", &with(entry("6", "kconfig", "kwinrc|B|x")), &n), Ok(1));
         assert_eq!(ask("one", &with(entry("4", a.0, a.1)), &n), Ok(1), "an earlier run");
         // scripts reach further than they say
         assert_eq!(ask("one", &with(entry("5", "task", "t.sh")), &n), Err(Refusal::Shared(None)));
-        assert_eq!(ask("one", &with(entry("6", "theme", "colors")), &n), Err(Refusal::Later));
+        assert_eq!(ask("one", &with(entry("6", "theme", "colors")), &n), Err(Refusal::Later("6".into())));
         // a step without its old value
         assert_eq!(ask("one", &j[1..], &n), Err(Refusal::Steps));
         // the same key for both
@@ -359,7 +359,7 @@ mod tests {
         let mut n = BTreeMap::from([("5".to_string(), run(&[("one", part(&[a]))]))]);
         n.insert("6".into(), Noted { parts: Some(BTreeMap::new()), leaning: vec!["two".into()] });
         let go = |n: &BTreeMap<String, Noted>, over: bool| decide("5", "one", &j, n, std::slice::from_ref(&t), &|r| over && r == "6", &BTreeSet::new()).map(|v| v.len());
-        assert_eq!(go(&n, false), Err(Refusal::Later));
+        assert_eq!(go(&n, false), Err(Refusal::Later("6".into())));
         assert_eq!(go(&n, true), Ok(1), "the later run was undone");
     }
 }

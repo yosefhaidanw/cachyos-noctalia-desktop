@@ -303,7 +303,7 @@ pub fn turn_off(id: &str, all: &[Tweak], cat: &Catalog, sys: &System) -> Result<
     let one = part::plan_undo(&r.run, id);
     if r.alone {
         // (by its own record, or because the run did nothing else)
-        if let Err(no @ (Refusal::Shared(_) | Refusal::Later | Refusal::Changed | Refusal::Undone)) = one {
+        if let Err(no @ (Refusal::Shared(_) | Refusal::Later(_) | Refusal::Changed | Refusal::Undone)) = one {
             return Err(No::Kept(no));
         }
         let u = apply::plan_undo(&r.run);

@@ -248,6 +248,17 @@ impl Tweak {
     }
 }
 
+/// "3 programs", in Arabic, as the object of "installing" (genitive).
+pub fn counted_programs(n: usize) -> String {
+    match (n, n % 100) {
+        (1, _) => "برنامج واحد".into(),
+        (2, _) => "برنامجين".into(),
+        (_, 3..=10) => format!("{n} برامج"),
+        (_, 11..=99) => format!("{n} برنامجًا"),
+        _ => format!("{n} برنامج"),
+    }
+}
+
 /// "<App>: setup" (the plan's entry for an app's `setup` actions).
 pub fn setup_name(l: Lang, app_id: &str, app_name: &str) -> String {
     t!("app_setup", "{}: setup", Arg::data("app", app_id, "name", app_name)).render(l)

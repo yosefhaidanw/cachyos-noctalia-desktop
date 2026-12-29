@@ -450,6 +450,7 @@ pub fn in_short(p: &Pending, now: i64) -> (Level, String, String) {
 pub(crate) fn amount(b: u64) -> String {
     let mb = b as f64 / 1e6;
     let t = match mb {
+        m if m >= 100_000.0 => trf("dash6.gib", &[&format!("{:.0}", m / 1000.0)]),
         m if m >= 1000.0 => trf("dash6.gib", &[&format!("{:.1}", m / 1000.0)]),
         m if m >= 10.0 => trf("upd.mb", &[&format!("{m:.0}")]),
         m => trf("upd.mb", &[&format!("{:.1}", m.max(0.1))]),

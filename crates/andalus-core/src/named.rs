@@ -94,6 +94,8 @@ pub fn about(entries: &[Entry], tweaks: &[Tweak]) -> Vec<About> {
                 by.sort_by_key(|t| t.actions.len());
                 // (among many things it did: the part says more than the large setting's name)
                 match (by.first().filter(|t| t.actions.len() == 1 || place(e).is_none()), place(e)) {
+                    // (which font or pointer it was is not in the notes: a setting's name would say one)
+                    (_, Some(p @ (Place::Fonts | Place::Pointer | Place::Switcher))) => About::Place(p),
                     (Some(t), p) => match (&t.choice, p) {
                         // (one setting alone writes this; of a group's options many do)
                         (None, _) => About::Tweak(t.id.clone()),

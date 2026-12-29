@@ -269,6 +269,7 @@ pub fn display_name(name: &str) -> String {
     match name {
         "Andalus Center setup" => crate::i18n::tr("prof.default_name").to_string(),
         "Andalus Center" => crate::i18n::own_name().to_string(),
+        "My setup" => crate::i18n::tr("ut.mine").to_string(),
         _ => name.to_string(),
     }
 }
