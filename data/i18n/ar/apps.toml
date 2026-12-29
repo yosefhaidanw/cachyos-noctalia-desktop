@@ -98,13 +98,13 @@ description = "يشغّل الفيديو في نافذة أنيقة قليلة �
 notes = "gst-plugin-va يجعل بطاقة AMD تتولى فك الترميز."
 
 [app.mpv]
-description = "mpv، المشغّل البسيط عالي الجودة، مع Haruna واجهته في KDE."
+description = "يشغّل كل فيديو في نافذة مجرّدة، ويضيف Haruna الأزرار."
 
 [app.audacious]
 description = "مشغّل موسيقى خفيف للأغاني التي على جهازك."
 
 [app.spotify]
-description = "تطبيق بث الموسيقى (spotify-launcher يبقيه محدّثًا من Spotify)."
+description = "موسيقاك وقوائمك والبودكاست من Spotify."
 
 [app.easyeffects]
 description = "معادل للصوت، وضوضاء أقل في الميكروفون."
@@ -113,28 +113,28 @@ description = "معادل للصوت، وضوضاء أقل في الميكروف
 description = "يضبط مستوى الصوت والسماعة لكل برنامج."
 
 [app.obs-studio]
-description = "بث وتسجيل بالمشاهد، مع إضافة Vulkan لالتقاط الألعاب."
+description = "يسجّل الشاشة ويبثّها مباشرة."
 notes = "obs-vkcapture وobs-pipewire-audio-capture من مستودع cachyos. استخدم مرمّز VA-API (على AMD). الالتقاط على Wayland عبر بوابة PipeWire."
 
 [app.gpu-screen-recorder]
-description = "إعادة فورية وتسجيل على طريقة ShadowPlay بحِمل شبه معدوم."
+description = "يسجّل الألعاب، ويحفظ الدقائق الأخيرة بعد وقوعها."
 notes = "حزمة المستودع هي سطر الأوامر والمحرك فقط؛ نسخة Flatpak تضم الواجهة وهي الأسهل."
 
 [app.kdenlive]
-description = "محرر الفيديو اللاخطي من KDE مع الملفات الوكيلة والمؤثرات والعناوين."
+description = "يقص الفيديو على عدة مسارات، مع مؤثرات وعناوين."
 
 [app.davinci-resolve]
-description = "تحرير احترافي وتصحيح ألوان ومؤثرات Fusion وصوت Fairlight."
+description = "يحرّر الأفلام ويصحّح ألوانها كما يفعل المحترفون."
 notes = "يحتاج تعريف OpenCL: على AMD ثبّت rocm-opencl-runtime (أو mesa rusticl). النسخة المجانية لا تفك ترميز H.264/H.265 على Linux، فحوّل الملفات أو استخدم نسخة Studio. حجم التنزيل كبير."
 
 [app.losslesscut]
-description = "قص مقاطع الفيديو ودمجها فورًا دون فقدان الجودة (ممتاز لمقاطع الألعاب)."
+description = "يقتطع جزءًا من الفيديو في ثوانٍ دون المساس بجودته."
 
 [app.handbrake]
-description = "محوّل فيديو مع إعدادات جاهزة وترميز بالعتاد عبر VA-API وVCN."
+description = "يصغّر الفيديو أو يجعله مناسبًا لجهاز آخر."
 
 [app.audacity]
-description = "محرر ومسجّل صوت متعدد المسارات."
+description = "يسجّل الصوت ويقصّه: كلام وموسيقى وبودكاست."
 
 [app.gimp]
 description = "محرر صور نقطية، البديل الرئيسي مفتوح المصدر لـ Photoshop (GIMP 3)."
@@ -488,13 +488,13 @@ description = "اكتب وارسم بالقلم، وفوق ملف PDF أيضًا
 description = "يرتّب مهامك حسب اليوم، ومع Todoist أيضًا."
 
 [app.kodi]
-description = "مركز وسائط للمسرح المنزلي: المكتبات المحلية والإضافات والتلفاز."
+description = "أفلام ومسلسلات وموسيقى بخط كبير، للتلفاز."
 
 [app.stremio]
-description = "مركز وسائط للأفلام والمسلسلات بمصادر تعتمد على الإضافات."
+description = "أفلام ومسلسلات من مصادر كثيرة في مكان واحد."
 
 [app.musescore]
-description = "تدوين موسيقي: ألّف النوتات واستمع إليها واطبعها."
+description = "اكتب النوتة الموسيقية واسمعها واطبعها."
 
 [app.freecad]
 description = "برنامج تصميم ثلاثي الأبعاد بارامتري للتصميم الميكانيكي والهندسي."
@@ -572,7 +572,7 @@ description = "ملصقات ومنشورات وعروض من قوالب جاهز
 notes = "هو الموقع في نافذة مستقلة."
 
 [app.capcut-web]
-description = "تحرير فيديو سريع بقوالب وترجمة تلقائية."
+description = "فيديو سريع بقوالب وترجمة تلقائية."
 notes = "ليس لدى CapCut برنامج لنظام Linux، وهذا محرّره على الويب. تُرفع الفيديوهات إلى CapCut."
 
 [app.teamviewer]

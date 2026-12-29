@@ -49,23 +49,23 @@ description = "عارض الصور في KDE مع تحرير بسيط وعرض ش
 description = "مدير الأرشيفات في GNOME؛ بديل بسيط لأسطح مكتب GTK."
 
 [app.strawberry]
-description = "مدير مكتبات موسيقى كبيرة محلية، مع تسجيل الاستماع وTidal وQobuz."
+description = "يرتّب مكتبة موسيقى كبيرة على جهازك ويشغّلها."
 
 [app.freetube]
-description = "عميل YouTube خاص بلا إعلانات ولا تتبّع، مع اشتراكات محلية."
+description = "يوتيوب بلا إعلانات وبلا حساب Google."
 
 [app.qpwgraph]
-description = "لوحة توصيل رسومية لـ PipeWire: وجّه صوت أي تطبيق إلى أي مكان."
+description = "ارسم خطوطًا لتحدّد أين يذهب كل صوت."
 
 [app.shotcut]
-description = "محرر فيديو بسيط متعدد المنصات، سهل للقص السريع."
+description = "محرّر فيديو سهل للقص السريع."
 
 [app.ardour]
-description = "محطة صوت رقمية احترافية للتسجيل والمزج."
+description = "يسجّل الموسيقى ويمزجها على مسارات كثيرة كالاستوديو."
 notes = "يتيح له realtime-privileges التسجيل بلا تأخير."
 
 [app.parabolic]
-description = "واجهة سهلة لـ yt-dlp لتنزيل الفيديو والصوت من مواقع كثيرة."
+description = "يحفظ الفيديو أو صوته من مواقع كثيرة."
 
 [app.pinta]
 description = "محرر بسيط على طريقة Paint.NET بالطبقات للتعديلات السريعة."
@@ -318,76 +318,76 @@ description = "موقع Notion في نافذة مستقلة."
 notes = "هو الموقع يفتحه Brave. ولدى Notion أيضًا تطبيق رسمي لنظام Linux في هذه القائمة."
 
 [app.jellyfin-desktop]
-description = "عميل سطح مكتب لخوادم وسائط Jellyfin مع التشغيل عبر mpv."
+description = "يشغّل الأفلام والموسيقى من خادم Jellyfin لديك."
 
 [app.plex]
-description = "العميل الرسمي لسطح المكتب لخوادم وسائط Plex."
+description = "يشغّل الأفلام والموسيقى من خادم Plex لديك."
 
 [app.celluloid]
-description = "واجهة GTK بسيطة لـ mpv."
+description = "يشغّل الفيديو في نافذة بسيطة."
 
 [app.elisa]
-description = "مشغّل الموسيقى في KDE بعرض مكتبة بسيط."
+description = "يشغّل موسيقاك مرتبة حسب الألبوم والفنان."
 
 [app.fooyin]
-description = "مشغّل موسيقى قابل للتخصيص على طريقة foobar2000 للمكتبات الكبيرة."
+description = "مشغّل موسيقى ترتّبه بنفسك مثل foobar2000."
 
 [app.feishin]
-description = "مشغّل موسيقى لخوادم Jellyfin وNavidrome وSubsonic."
+description = "يشغّل الموسيقى من خادم Jellyfin أو Navidrome لديك."
 
 [app.spotube]
-description = "عميل موسيقى مفتوح المصدر يستخدم بيانات Spotify مع مصادر تشغيل مجانية."
+description = "يجد الموسيقى مثل Spotify ويشغّلها من مصادر مجانية."
 
 [app.tidal-hifi]
-description = "عميل Electron لخدمة البث TIDAL."
+description = "موسيقاك من TIDAL في نافذة خاصة بها."
 notes = "غلاف غير رسمي لمشغّل TIDAL على الويب؛ يحتاج اشتراكًا في TIDAL."
 
 [app.shortwave]
-description = "مشغّل راديو الإنترنت مع أكثر من 30,000 محطة."
+description = "استمع إلى 30,000 محطة راديو من كل العالم."
 
 [app.kasts]
-description = "مشغّل البودكاست في KDE مع تنزيل الحلقات والمزامنة."
+description = "يجلب حلقات البودكاست التي تتابعها ويشغّلها."
 
 [app.hypnotix]
-description = "مشغّل IPTV لقوائم M3U والبث التلفزيوني المباشر والأفلام والمسلسلات."
+description = "يعرض البث المباشر من قائمة يعطيك إياها المزوّد."
 
 [app.picard]
-description = "أداة وسوم موسيقية تتعرّف على الملفات ببصمتها الصوتية."
+description = "يتعرّف على الأغاني بلا أسماء ويكتب عنوانها وفنانها."
 
 [app.kid3]
-description = "محرر وسوم الصوت لملفات MP3 وFLAC وOgg وMP4 وغيرها."
+description = "يغيّر عنوان أغانيك وفنانها وغلافها."
 
 [app.openshot]
-description = "محرر فيديو سهل مع العناوين والانتقالات والإطارات المفتاحية."
+description = "محرّر فيديو للمبتدئين مع عناوين وانتقالات."
 
 [app.avidemux]
-description = "قص الفيديو وتصفيته وإعادة ترميزه بسرعة."
+description = "يقص الفيديو ويحفظه بصيغة أخرى."
 
 [app.mkvtoolnix]
-description = "إنشاء ملفات Matroska ‏(MKV) وتقسيمها وتحريرها وفحصها."
+description = "يضيف الصوت والترجمة إلى فيديو MKV أو يزيلهما."
 
 [app.aegisub]
-description = "محرر ترجمات لضبط التوقيت والتنسيق (ASS/SSA)."
+description = "يكتب ترجمة الفيديو ويوافقها مع الكلام."
 
 [app.kooha]
-description = "مسجّل شاشة بسيط لـ Wayland ‏(GIF وMP4 وWebM)."
+description = "يسجّل شاشتك بزر واحد كبير."
 
 [app.lmms]
-description = "إنتاج موسيقي مع محرر نغمات ومحرر إيقاعات ومُركِّبات صوت ودعم VST."
+description = "اصنع الموسيقى من الإيقاعات والنغمات بلا آلة."
 
 [app.mixxx]
-description = "برنامج DJ يدعم وحدات التحكم والمؤثرات والتسجيل."
+description = "يمزج الأغاني مثل الـ DJ، ومع وحدة تحكم أيضًا."
 
 [app.reaper]
-description = "محطة صوت رقمية احترافية بنسخ أصلية لـ Linux وفترة تجربة سخية."
+description = "يسجّل الموسيقى ويمزجها كالاستوديو. جرّبه ثم اشترِه."
 notes = "تجاري (ترخيص مخفّض للاستخدام الشخصي)؛ ونسخة التقييم تعمل بكامل ميزاتها."
 
 [app.bitwig-studio]
-description = "محطة صوت رقمية تجارية مع بيئة معيارية لتصميم الصوت."
+description = "يصنع الموسيقى وأصواتًا جديدة للمحترفين. مدفوع."
 notes = "يتطلب ترخيصًا مدفوعًا؛ ووضع التجربة لا يحفظ."
 
 [app.yabridge]
-description = "استخدام إضافات Windows ‏(VST2 وVST3 وCLAP) في برامج الصوت على Linux عبر Wine."
+description = "يتيح لبرامج الموسيقى هنا استخدام إضافات ويندوز."
 notes = "يحتاج Wine (يُنصح بـ wine-staging)؛ شغّل yabridgectl sync بعد إضافة مجلدات الإضافات."
 
 [app.rawtherapee]
