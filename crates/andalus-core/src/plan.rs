@@ -563,7 +563,7 @@ pub fn build(profile: &Profile, cat: &Catalog, tweaks: &[Tweak], sys: &System) -
     for tid in &ids {
         let t = tweaks.iter().find(|t| &t.id == tid).ok_or_else(|| format!("profile '{}': unknown tweak '{tid}'", profile.name))?;
         if !t.applicable(sys, &incoming) {
-            plan.tweaks_skipped.push((t.id.clone(), t!("needs_pkgs", "needs {}", t.when_installed.join(", "))));
+            plan.tweaks_skipped.push((t.id.clone(), t!("needs_pkgs", "needs {}", t.needs(sys, &incoming).join(", "))));
             continue;
         }
         match t.precheck(sys) {

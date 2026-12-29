@@ -90,6 +90,137 @@ from = "lan"
 comment = "KDE Connect"
 if_installed = ["kdeconnect"]
 
+# The same, step by step: the page "Firewall" has a switch for each. "firewall-lan-sharing" stays as it
+# is, the profiles and the history name it; the rules are the same ones, so either knows the other's.
+[[tweak]]
+id = "firewall-on"
+name = "Firewall"
+description = "ufw blocks incoming connections. What you open yourself stays open."
+category = "security"
+risk = ["root", "package", "service", "firewall"]
+only_if = ["no-other-firewall", "no-remote-access"]
+notes = "Programs that others reach on this PC (game servers, Samba, Sunshine, Syncthing, KDE Connect, LocalSend) stop answering until you allow them. Virtual machines (libvirt) may lose their internet: allow it with sudo ufw route allow in on virbr0. Undo turns the firewall off again if it was off before."
+[[tweak.action]]
+type = "packages"
+install = ["ufw"]
+[[tweak.action]]
+type = "service"
+unit = "ufw.service"
+state = "enabled"
+[[tweak.action]]
+type = "ufw_enable"
+
+[[tweak]]
+id = "firewall-kdeconnect"
+name = "KDE Connect: let the home network in"
+description = "Your phone can find this PC and connect to it, from your local network only."
+category = "security"
+risk = ["root", "firewall"]
+when_installed = ["ufw", "kdeconnect"]
+only_if = ["no-other-firewall"]
+notes = "Ports 1714-1764. Only for the network this PC is on now: on another network it stays closed. Undo removes the rule."
+[[tweak.action]]
+type = "ufw_allow"
+ports = "1714:1764"
+proto = "any"
+from = "lan"
+comment = "KDE Connect"
+
+[[tweak]]
+id = "firewall-localsend"
+name = "LocalSend: let the home network in"
+description = "Phones and PCs can send files to this PC, from your local network only."
+category = "security"
+risk = ["root", "firewall"]
+when_installed = ["ufw"]
+when_one_installed = ["localsend", "localsend-bin", "org.localsend.localsend_app"]
+only_if = ["no-other-firewall"]
+notes = "Port 53317. Only for the network this PC is on now: on another network it stays closed. Undo removes the rule."
+[[tweak.action]]
+type = "ufw_allow"
+ports = "53317"
+proto = "any"
+from = "lan"
+comment = "LocalSend"
+
+[[tweak]]
+id = "firewall-steam"
+name = "Steam: let the home network in"
+description = "Remote Play and game transfers between PCs work, from your local network only."
+category = "security"
+risk = ["root", "firewall"]
+when_installed = ["ufw", "steam"]
+only_if = ["no-other-firewall"]
+notes = "Ports 27040 and 27036-27037 (TCP), 27031-27036 (UDP). Playing and downloading need no open port. Only for the network this PC is on now: on another network it stays closed. Undo removes the rule."
+[[tweak.action]]
+type = "ufw_allow"
+ports = "27040"
+proto = "tcp"
+from = "lan"
+comment = "Steam"
+[[tweak.action]]
+type = "ufw_allow"
+ports = "27036:27037"
+proto = "tcp"
+from = "lan"
+comment = "Steam"
+[[tweak.action]]
+type = "ufw_allow"
+ports = "27031:27036"
+proto = "udp"
+from = "lan"
+comment = "Steam"
+
+[[tweak]]
+id = "firewall-minecraft"
+name = "Minecraft: let the home network in"
+description = "Others at home can join a world or server on this PC (port 25565)."
+category = "security"
+risk = ["root", "firewall"]
+when_installed = ["ufw"]
+only_if = ["no-other-firewall"]
+notes = "Port 25565 (TCP), for Java Edition. A world opened to LAN picks another port each time: type 25565 there. Friends elsewhere need a way in over Tailscale or the server's own setup. Only for the network this PC is on now: on another network it stays closed. Undo removes the rule."
+[[tweak.action]]
+type = "ufw_allow"
+ports = "25565"
+proto = "tcp"
+from = "lan"
+comment = "Minecraft"
+
+[[tweak]]
+id = "firewall-sunshine"
+name = "Sunshine: let the home network in"
+description = "Moonlight can play from this PC, from your local network only."
+category = "security"
+risk = ["root", "firewall"]
+when_installed = ["ufw", "sunshine"]
+only_if = ["no-other-firewall"]
+notes = "Ports 47984, 47989 and 48010 (TCP), 47998-48000 (UDP). Its settings page (47990) stays closed to others. Only for the network this PC is on now: on another network it stays closed. Undo removes the rule."
+[[tweak.action]]
+type = "ufw_allow"
+ports = "47984"
+proto = "tcp"
+from = "lan"
+comment = "Sunshine"
+[[tweak.action]]
+type = "ufw_allow"
+ports = "47989"
+proto = "tcp"
+from = "lan"
+comment = "Sunshine"
+[[tweak.action]]
+type = "ufw_allow"
+ports = "48010"
+proto = "tcp"
+from = "lan"
+comment = "Sunshine"
+[[tweak.action]]
+type = "ufw_allow"
+ports = "47998:48000"
+proto = "udp"
+from = "lan"
+comment = "Sunshine"
+
 # --- Devices --------------------------------------------------------------------------------------
 
 [[tweak]]

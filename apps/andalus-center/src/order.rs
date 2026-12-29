@@ -111,7 +111,7 @@ pub static PLACES: [Place; 10] = [
         parts: &[
             part("net", "or.net", THING, "net").kde(&["kcm_networkmanagement", "kcm_mobile_hotspot", "kcm_proxy"]).fix("network"),
             part("phone", "or.phone", "phone", "").fix("network"),
-            part("firewall", "or.firewall", THING, "firewall").tweaks(&["firewall-lan-sharing"]).kde(&["kcm_firewall"]),
+            part("firewall", "or.firewall", THING, "firewall").tweaks(&["firewall-on", "firewall-kdeconnect", "firewall-localsend", "firewall-steam", "firewall-minecraft", "firewall-sunshine"]).kde(&["kcm_firewall"]),
         ],
     },
     Place {
@@ -160,7 +160,7 @@ pub static PLACES: [Place; 10] = [
 /// Settings that set, all at once, what the look's cards set one by one. They stay in the data (the
 /// whole desktop is made of them, the history and packs name them), but have no card: two switches for
 /// one thing say two things. The search leads to the part that has the cards.
-pub const FOLDED: [(&str, &str); 9] = [
+pub const FOLDED: [(&str, &str); 10] = [
     ("kde-look", "colors"),
     ("kde-fonts", "fonts"),
     ("kwin-effects", "effects"),
@@ -171,6 +171,8 @@ pub const FOLDED: [(&str, &str); 9] = [
     ("win11-icons", "icons"),
     // (our own pick for every job at once: the part asks job by job)
     ("default-apps", "defaults"),
+    // (the firewall and two openings at once: the part has a switch for each)
+    ("firewall-lan-sharing", "firewall"),
 ];
 
 /// A part and the place it is in.
@@ -302,6 +304,7 @@ mod tests {
             find(&p, a.as_deref(), None).map(|(_, x)| x.id).unwrap_or("-")
         };
         assert_eq!(to("tweaks", "firewall-lan-sharing"), "firewall");
+        assert_eq!(to("tweaks", "firewall-on"), "firewall");
         assert_eq!(to("tweaks", "security"), "firewall");
         assert_eq!(to("tweaks", "performance"), "speed");
         assert_eq!(to("tweaks", "win11-icons"), "icons");

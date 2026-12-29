@@ -27,7 +27,6 @@ pub fn short(t: &Tweak) -> String {
 pub fn icon_of(t: &Tweak) -> &'static str {
     let name = match t.id.as_str() {
         "ntsync" | "gamemode-group" => "input-gaming",
-        "firewall-lan-sharing" => "security-high",
         "bluetooth" => "bluetooth",
         "drivers" => "computer",
         "hello-autostart-off" => "system-run",
@@ -162,7 +161,7 @@ fn picture(t: &Tweak) -> Option<Paint> {
         "launcher-cleanup" => Box::new(launcher),
         "default-apps" => Box::new(default_app),
         "andalus-desktop-app" => Box::new(studio_app),
-        "firewall-lan-sharing" => Box::new(firewall),
+        "firewall-lan-sharing" | "firewall-on" => Box::new(firewall),
         "bluetooth" => Box::new(bluetooth),
         "drivers" => Box::new(graphics_card),
         "hello-autostart-off" => Box::new(autostart_off),
