@@ -25,6 +25,7 @@ mod lab;
 mod packs;
 pub mod part;
 mod pcrows;
+mod speed;
 pub mod perf;
 pub mod pointer;
 pub mod look;

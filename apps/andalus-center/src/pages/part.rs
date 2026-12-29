@@ -27,7 +27,7 @@ use std::time::Duration;
 const USERS_EVERY: Duration = Duration::from_secs(10);
 
 /// The system monitors we know, first one installed wins.
-const MONITORS: [&str; 4] = ["org.kde.plasma-systemmonitor.desktop", "io.missioncenter.MissionCenter.desktop", "net.nokyan.Resources.desktop", "org.gnome.SystemMonitor.desktop"];
+pub(super) const MONITORS: [&str; 4] = ["org.kde.plasma-systemmonitor.desktop", "io.missioncenter.MissionCenter.desktop", "net.nokyan.Resources.desktop", "org.gnome.SystemMonitor.desktop"];
 
 /// c: the court with the machine, r: the rooms.
 fn plan(w: Width) -> &'static Plan {

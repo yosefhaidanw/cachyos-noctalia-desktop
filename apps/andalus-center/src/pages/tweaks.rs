@@ -396,7 +396,7 @@ fn scheduler_state() -> Option<String> {
 }
 
 /// The CPU scheduler, which has a tool of its own instead of a switch.
-fn scheduler(st: &Rc<Studio>) -> Option<Card> {
+pub(super) fn scheduler(st: &Rc<Studio>) -> Option<Card> {
     let sub = scheduler_state()?;
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     b.add_css_class("card-foot");

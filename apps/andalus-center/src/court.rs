@@ -674,7 +674,7 @@ impl Ground {
 pub const SPAN: f64 = 120.0;
 
 /// The line without its gaps.
-fn pieces(line: &[(f64, Option<f64>)]) -> Vec<Vec<(f64, f64)>> {
+pub(crate) fn pieces(line: &[(f64, Option<f64>)]) -> Vec<Vec<(f64, f64)>> {
     line.split(|p| p.1.is_none()).filter(|p| p.len() > 1).map(|p| p.iter().filter_map(|(a, v)| v.map(|v| (*a, v))).collect()).collect()
 }
 

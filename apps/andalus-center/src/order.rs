@@ -132,7 +132,7 @@ pub static PLACES: [Place; 10] = [
             part("parts", "or.parts", "perf", "").fix("system"),
             part("heat", "or.heat", "sensors", "").fix("system"),
             part("space", "or.space", "space", "").tweaks(&["remove-orphans"]).fix("system"),
-            part("speed", "or.speed", "tweaks", "performance").tweaks(&["performance-power", "cachyos-services", "scx-loader"]).fix("system"),
+            part("speed", "or.speed", THING, "speed").tweaks(&["performance-power", "cachyos-services", "scx-loader"]).fix("system"),
             part("power", "or.power", "devices", "rest-sleep").fix("boot"),
             part("drivers", "or.drivers", THING, "drivers").tweaks(&["drivers", "gpu-control-lact"]).fix("games"),
         ],
@@ -222,6 +222,7 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
             "security" => Some("firewall"),
             "hardware" => Some("drivers"),
             "maintenance" => Some("space"),
+            "performance" => Some("speed"),
             _ => None,
         };
         if let Some((_, p)) = old.and_then(by_id) {

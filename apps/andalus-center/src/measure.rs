@@ -1,5 +1,5 @@
-//! Two measures that are drawn: [`Gauge`], a temperature as a mark on a scale, and [`Shares`], a disk
-//! as one bar of its parts. (How much of something is in use is water: `court::Basin`.)
+//! Measures that are drawn: [`Gauge`], a temperature as a mark on a scale, [`Trace`], temperatures over
+//! the last two minutes on the same fields, and [`Shares`], a disk as one bar of its parts. (How much of something is in use is water: `court::Basin`.)
 use crate::i18n::tr;
 use crate::theme;
 use adw::prelude::*;
@@ -50,7 +50,7 @@ mod imp {
     pub struct Gauge {
         /// (now, the highest so far), 0..1 on the scale
         pub at: Cell<Option<(f64, Option<f64>)>>,
-        /// the names of the fields stand under it
+        /// only the names of the fields, for the line under several
         pub words: Cell<bool>,
     }
 
@@ -78,8 +78,7 @@ mod imp {
             if o == gtk::Orientation::Horizontal {
                 return (theme::rem(9.0), theme::rem(20.0), -1, -1);
             }
-            let words = if self.words.get() { self.layouts()[0].pixel_size().1 + theme::rem(0.1) } else { 0 };
-            let h = theme::rem(1.5) + words;
+            let h = if self.words.get() { self.layouts()[0].pixel_size().1 } else { theme::rem(1.5) };
             (h, h, -1, -1)
         }
 
@@ -96,9 +95,20 @@ mod imp {
                 let x = p as f32 * w;
                 if rtl { w - x } else { x }
             };
+            let edges = [0.0, HIGH, LIMIT, 1.0];
+            if self.words.get() {
+                for (i, l) in self.layouts().iter().enumerate() {
+                    let wide = l.pixel_size().0 as f32;
+                    let mid = x((edges[i] + edges[i + 1]) / 2.0);
+                    sn.save();
+                    sn.translate(&graphene::Point::new((mid - wide / 2.0).clamp(0.0, (w - wide).max(0.0)).round(), 0.0));
+                    sn.append_layout(l, &self.obj().color());
+                    sn.restore();
+                }
+                return;
+            }
             let groove = gsk::RoundedRect::from_rect(rect(0.0, top, w, h), h / 2.0);
             sn.push_rounded_clip(&groove);
-            let edges = [0.0, HIGH, LIMIT, 1.0];
             for (i, c) in k.heat.iter().enumerate() {
                 let (a, b) = (x(edges[i]).round(), x(edges[i + 1]).round());
                 sn.append_color(&theme::rgba(c), &rect(a.min(b), top, (b - a).abs(), h));
@@ -133,15 +143,111 @@ mod imp {
                 sn.append_color(&theme::rgba(theme::LEDGE_INK), dot.bounds());
                 sn.pop();
             }
-            if self.words.get() {
-                for (i, l) in self.layouts().iter().enumerate() {
-                    let wide = l.pixel_size().0 as f32;
-                    let mid = x((edges[i] + edges[i + 1]) / 2.0);
-                    sn.save();
-                    sn.translate(&graphene::Point::new((mid - wide / 2.0).clamp(0.0, (w - wide).max(0.0)).round(), row));
-                    sn.append_layout(l, &self.obj().color());
-                    sn.restore();
+        }
+    }
+
+    #[derive(Default)]
+    pub struct Trace {
+        /// each with its name; (seconds ago, 0..1 on the scale), oldest first
+        pub lines: RefCell<Vec<(String, crate::court::Wave)>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Trace {
+        const NAME: &'static str = "AndalusTrace";
+        type Type = super::Trace;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("trace");
+            klass.set_accessible_role(gtk::AccessibleRole::Img);
+        }
+    }
+
+    impl ObjectImpl for Trace {}
+
+    impl WidgetImpl for Trace {
+        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
+            // (its smallest height is in the stylesheet)
+            if o == gtk::Orientation::Horizontal { (60, 200, -1, -1) } else { (0, 0, -1, -1) }
+        }
+
+        fn snapshot(&self, sn: &gtk::Snapshot) {
+            let o = self.obj();
+            let k = theme::now();
+            let u = theme::u() as f32;
+            let (w, all) = (o.width() as f32, o.height() as f32);
+            let rtl = o.direction() == gtk::TextDirection::Rtl;
+            let ink = theme::rgba(k.ink);
+            let stroke = |i: usize, more: f32| {
+                let s = gsk::Stroke::new((2.4 + more) * u);
+                s.set_line_join(gsk::LineJoin::Round);
+                s.set_line_cap(gsk::LineCap::Round);
+                // the second one is told by its form, not by a colour
+                if i == 1 && more == 0.0 {
+                    s.set_dash(&[1.0 * u, 5.0 * u]);
                 }
+                s
+            };
+            // the names, each with a piece of its line
+            let lines = self.lines.borrow();
+            let mut at = 0.0;
+            let mut names = 0.0f32;
+            for (i, (name, _)) in lines.iter().enumerate() {
+                let l = o.create_pango_layout(Some(name));
+                let (lw, lh) = (l.pixel_size().0 as f32, l.pixel_size().1 as f32);
+                names = names.max(lh);
+                let (piece, gap) = (22.0 * u, 8.0 * u);
+                let from = if rtl { w - at - piece } else { at };
+                let b = gsk::PathBuilder::new();
+                b.move_to(from + 2.0 * u, lh / 2.0);
+                b.line_to(from + piece - 2.0 * u, lh / 2.0);
+                sn.append_stroke(&b.to_path(), &stroke(i, 0.0), &ink);
+                sn.save();
+                sn.translate(&graphene::Point::new(if rtl { from - gap - lw } else { from + piece + gap }.round(), 0.0));
+                sn.append_layout(&l, &o.color());
+                sn.restore();
+                at += piece + gap + lw + 18.0 * u;
+            }
+            let time = |t: &str| o.create_pango_layout(Some(t));
+            let (then, now) = (time(tr("part.two_min")), time(tr("part.now")));
+            let top = names + 7.0 * u;
+            let h = all - top - then.pixel_size().1 as f32 - 4.0 * u;
+            if w < 2.0 || h < 2.0 {
+                return;
+            }
+            let y = |p: f64| top + h * (1.0 - p as f32);
+            let groove = gsk::RoundedRect::from_rect(rect(0.0, top, w, h), 0.4 * 16.0 * u);
+            sn.push_rounded_clip(&groove);
+            let edges = [0.0, HIGH, LIMIT, 1.0];
+            for (i, c) in k.heat.iter().enumerate() {
+                let (a, b) = (y(edges[i + 1]).round(), y(edges[i]).round());
+                sn.append_color(&theme::rgba(c), &rect(0.0, a, w, b - a));
+            }
+            for p in [HIGH, LIMIT] {
+                sn.append_color(&ink.with_alpha(0.55), &rect(0.0, y(p).round(), w, 1.0));
+            }
+            for (i, (_, line)) in lines.iter().enumerate() {
+                for part in crate::court::pieces(line) {
+                    let b = gsk::PathBuilder::new();
+                    for (n, (ago, v)) in part.iter().enumerate() {
+                        // time runs left to right in both languages
+                        let (px, py) = (w * (1.0 - (*ago / SPAN) as f32), y(v.clamp(0.02, 0.98)));
+                        if n == 0 { b.move_to(px, py) } else { b.line_to(px, py) }
+                    }
+                    let path = b.to_path();
+                    // (set off from the field behind it, whatever that is)
+                    sn.append_stroke(&path, &stroke(i, 3.0), &theme::rgba(k.heat[0]));
+                    sn.append_stroke(&path, &stroke(i, 0.0), &ink);
+                }
+            }
+            sn.pop();
+            sn.append_inset_shadow(&groove, &theme::rgba(k.dim), 0.0, 1.5 * u, 0.0, 3.0 * u);
+            sn.append_border(&groove, &[1.0; 4], &[ink.with_alpha(0.55); 4]);
+            for (l, x) in [(&then, 0.0), (&now, w - now.pixel_size().0 as f32)] {
+                sn.save();
+                sn.translate(&graphene::Point::new(x.round(), (top + h + 4.0 * u).round()));
+                sn.append_layout(l, &o.color());
+                sn.restore();
             }
         }
     }
@@ -264,11 +370,12 @@ impl Gauge {
         o
     }
 
-    /// The names of the three fields under it: once, under the last of several.
-    pub fn with_words(self) -> Gauge {
-        self.imp().words.set(true);
-        self.add_css_class("words");
-        self
+    /// Only the names of the three fields: once, under the last of several scales as wide as this one.
+    pub fn words() -> Gauge {
+        let o: Gauge = glib::Object::new();
+        o.imp().words.set(true);
+        o.set_accessible_role(gtk::AccessibleRole::Presentation);
+        o
     }
 
     /// The temperature and the highest so far, with the part's own limits; None: no reading.
@@ -279,6 +386,27 @@ impl Gauge {
         }
         let says = celsius.map(|(c, _)| format!("{c:.0} °C, {}, {} {hot:.0} °C", tr(word(c, warm, hot)), tr("me.limit"))).unwrap_or_default();
         self.update_property(&[gtk::accessible::Property::Description(&says)]);
+    }
+}
+
+glib::wrapper! {
+    pub struct Trace(ObjectSubclass<imp::Trace>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+/// The seconds its width stands for.
+const SPAN: f64 = 120.0;
+
+impl Trace {
+    pub fn new(name: &str) -> Trace {
+        let o: Trace = glib::Object::new();
+        o.update_property(&[gtk::accessible::Property::Label(name)]);
+        o
+    }
+
+    /// At most two lines with their names, on the scale ([`place`]).
+    pub fn set(&self, lines: Vec<(String, crate::court::Wave)>) {
+        self.imp().lines.replace(lines);
+        self.queue_draw();
     }
 }
 
@@ -386,13 +514,12 @@ pub fn samples(st: &std::rc::Rc<crate::studio::Studio>) -> gtk::Widget {
     };
     let r = room("Gauge");
     let list = [("Processor", 64.0, Some(79.0), 85.0, 95.0), ("Processor, working", 89.0, None, 85.0, 95.0), ("Graphics card", 34.0, Some(37.0), 80.0, 95.0), ("Disk", 71.0, None, 70.0, 82.0), ("Laptop", 99.0, None, 90.0, 100.0), ("Too hot", 104.0, None, 85.0, 95.0)];
-    for (i, (name, c, most, warm, hot)) in list.into_iter().enumerate() {
+    for (name, c, most, warm, hot) in list {
         let b = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         let n = label(name, &[]);
         n.set_width_chars(20);
         b.append(&n);
         let g = Gauge::new(name);
-        let g = if i + 1 == list.len() { g.with_words() } else { g };
         g.set(Some((c, most)), warm, hot);
         g.set_hexpand(true);
         b.append(&g);

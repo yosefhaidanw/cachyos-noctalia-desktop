@@ -64,7 +64,7 @@ pub fn fold(lead: Option<&gtk::Widget>, name: &str, what: &str) -> Fold {
     let i = inner.downgrade();
     button.connect_clicked(move |b| {
         let Some(i) = i.upgrade() else { return };
-        let open = !i.is_visible();
+        let open = !i.get_visible();
         i.set_visible(open);
         if open { b.add_css_class("open") } else { b.remove_css_class("open") }
         b.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
@@ -73,6 +73,12 @@ pub fn fold(lead: Option<&gtk::Widget>, name: &str, what: &str) -> Fold {
 }
 
 impl Fold {
+    pub fn open(&self) {
+        if !self.inner.get_visible() {
+            self.button.emit_clicked();
+        }
+    }
+
     pub fn say(&self, what: &str) {
         self.what.set_text(what);
         self.what.set_visible(!what.is_empty());
@@ -82,13 +88,14 @@ impl Fold {
 /// A line with one button at its end.
 pub struct Act {
     pub root: gtk::Box,
+    pub what: gtk::Label,
     pub button: gtk::Button,
 }
 
 pub fn act(name: &str, what: &str, verb: &str) -> Act {
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     root.add_css_class("pc-row");
-    let (w, _, _) = words(name, what);
+    let (w, _, sub) = words(name, what);
     root.append(&w);
     let button = gtk::Button::with_label(verb);
     button.add_css_class("ledge");
@@ -96,5 +103,5 @@ pub fn act(name: &str, what: &str, verb: &str) -> Act {
     button.set_valign(gtk::Align::Center);
     button.update_property(&[gtk::accessible::Property::Label(&format!("{verb} {name}")), gtk::accessible::Property::Description(what)]);
     root.append(&button);
-    Act { root, button }
+    Act { root, what: sub, button }
 }
