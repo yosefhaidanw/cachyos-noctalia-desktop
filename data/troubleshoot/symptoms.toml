@@ -1,6 +1,6 @@
 # What a person sees, what we look at, what helps. The words that lead here: words.toml.
 #   thing   what it belongs to (a group of the manifest)
-#   say     meanings (words.toml) that together point here; "!x" = and not x. The first that fits best wins
+#   say     meanings (words.toml) that together point here; "!x" = and not x.  "x>y" = x is said before y. The first that fits best wins
 #   needs   shown only on a PC that has it (battery, wifi, bluetooth, touchpad, games, wake)
 #   look    checks, in order. All only read. "net:" = uses the internet, so only after the press
 #   what    one sentence more, for those that stand large on the page
@@ -74,7 +74,7 @@ thing = "games"
 needs = "games"
 name = { en = "A game or Steam won't start", ar = "لعبة أو Steam لا يعمل" }
 what = { en = "It closes at once, or nothing happens", ar = "تُغلق فورًا أو لا يحدث شيء" }
-say = ["game closes freeze", "game opens dead", "game dead", "steam dead", "steam opens dead", "game closes", "steam wrong", "steam closes", "steam", "steam game dead"]
+say = ["game closes freeze", "game opens dead", "game dead", "steam dead", "steam opens dead", "game closes", "steam wrong", "steam closes", "steam", "steam game dead", "game>blank closes", "game>blank"]
 look = ["steam", "gpu"]
 steps = ["steam-parts", "vulkan-parts", "game-dialog", "steam-cache"]
 near = ["game-slow", "controller", "app-crash"]
@@ -85,7 +85,7 @@ fleeting = true
 thing = "system"
 name = { en = "The PC freezes or restarts", ar = "الحاسوب يتجمّد أو يعيد التشغيل" }
 what = { en = "Nothing moves any more, or it goes off by itself", ar = "لا يتحرك شيء أو ينطفئ وحده" }
-say = ["all freeze", "all freeze dead", "freeze", "freeze pc", "pc restart", "pc restart itself", "freeze game pc", "freeze itself", "pc closes itself", "restart itself", "pc freeze dead"]
+say = ["all freeze mouse", "all freeze", "all freeze dead", "freeze", "freeze pc", "pc restart", "pc restart itself", "freeze game pc", "freeze itself", "pc closes itself", "restart itself", "pc freeze dead"]
 look = ["freeze"]
 steps = ["restart-pc?", "update-all", "memory-full?", "too-hot", "other-kernel", "loose-card?", "memory-test"]
 near = ["slow-pc", "no-wake", "app-crash"]
@@ -139,7 +139,7 @@ id = "crackle"
 fleeting = true
 thing = "sound"
 name = { en = "Sound crackles or cuts out", ar = "الصوت يخشخش أو يتقطّع" }
-say = ["crackle", "crackle sound", "sound cut !dead", "crackle headset"]
+say = ["crackle", "crackle sound", "sound cut !dead", "crackle headset", "sound choppy", "music choppy", "headset choppy", "headset sound choppy", "music cut"]
 look = ["audio-crackle"]
 steps = ["bigger-buffer", "other-socket", "restart-sound"]
 near = ["no-sound", "bt-sound"]
@@ -264,7 +264,7 @@ near = ["no-start"]
 id = "slow-start"
 thing = "boot"
 name = { en = "It takes long to start", ar = "الإقلاع يستغرق وقتًا طويلًا" }
-say = ["boot slow", "boot pc slow", "boot long", "boot pc long", "pc opens long !program !game !all", "opens long !program !game !all", "ready long", "ready pc long"]
+say = ["boot slow", "boot pc slow", "boot long", "boot pc long", "pc opens long !program !game !all", "opens long !program !game !all", "ready long", "ready pc long", "pc opens slow !program !game !all"]
 look = ["failed-units"]
 steps = ["fewer-at-start", "retry-services", "retry-mine"]
 near = ["slow-pc", "no-start"]

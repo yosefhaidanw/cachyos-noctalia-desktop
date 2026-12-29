@@ -56,6 +56,22 @@ fn read() -> Result<Data, String> {
     Ok(Data { words, fits, has, tests: tests.join().unwrap_or_default(), update: paclog::last_new(&paclog::tail(root)), m, s })
 }
 
+/// The troubles a sentence is about, the closest first, whatever this PC has: by what the words mean,
+/// then by the names.
+pub(crate) fn closest<'a>(s: &'a Symptoms, words: &'a Matcher, q: &str) -> Vec<&'a str> {
+    let mut v = words.rank(q, false);
+    // (a word that is only half typed yet: by the names. In a sentence "ate" would find "update")
+    if v.is_empty() || q.split_whitespace().count() <= 2 {
+        let names: Vec<(String, String)> = s.symptom.iter().map(|s| (format!("{}\n{}", s.name.get(Lang::En), s.name.get(Lang::Ar)), String::new())).collect();
+        for i in crate::find::fitting(q, &names) {
+            if !v.contains(&s.symptom[i].id.as_str()) {
+                v.push(&s.symptom[i].id);
+            }
+        }
+    }
+    v
+}
+
 impl Data {
     pub fn fits(&self, tool: &str) -> bool {
         self.fits.contains(tool)
@@ -77,16 +93,7 @@ impl Data {
 
     /// The troubles a sentence is about, the closest first.
     fn about(&self, q: &str) -> Vec<&Symptom> {
-        let mut v: Vec<&Symptom> = self.words.rank(q, false).into_iter().filter_map(|id| self.s.get(id)).filter(|s| self.possible(s)).collect();
-        // (a word that is only half typed yet: by the names. In a sentence "ate" would find "update")
-        let short = q.split_whitespace().count() <= 2;
-        let all: Vec<&Symptom> = self.s.symptom.iter().filter(|s| short && self.possible(s)).collect();
-        let names: Vec<(String, String)> = all.iter().map(|s| (format!("{}\n{}", s.name.get(Lang::En), s.name.get(Lang::Ar)), String::new())).collect();
-        for i in crate::find::fitting(q, &names) {
-            if !v.iter().any(|s| s.id == all[i].id) {
-                v.push(all[i]);
-            }
-        }
+        let mut v: Vec<&Symptom> = closest(&self.s, &self.words, q).into_iter().filter_map(|id| self.s.get(id)).filter(|s| self.possible(s)).collect();
         // (one word alone says only what it is about: what most people come with goes first)
         if q.split_whitespace().count() == 1 {
             let ten: Vec<&str> = self.ten().iter().map(|s| s.id.as_str()).collect();

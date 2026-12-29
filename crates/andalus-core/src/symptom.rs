@@ -405,13 +405,18 @@ pub fn words(text: &str) -> Vec<String> {
 
 /// Without the article and what is written together with it.
 fn bare(w: &[char]) -> &[char] {
-    for p in ["وال", "بال", "عال", "فال", "كال", "لل", "ال"] {
+    for p in ["وبال", "وعال", "ولل", "فلل", "وال", "بال", "عال", "فال", "كال", "لل", "ال"] {
         let n = p.chars().count();
         if w.len() >= n + 2 && p.chars().eq(w[..n].iter().copied()) {
             return &w[n..];
         }
     }
     w
+}
+
+/// Is it this word, with or without what is written together with it (بالطابعة, وطابعه, لطابعه)?
+fn is(w: &[char], q: &[char]) -> bool {
+    w == q || bare(w) == q || w.len() > 3 && matches!(w[0], 'و' | 'ب' | 'ف' | 'ل' | 'ك') && (&w[1..] == q || bare(&w[1..]) == q)
 }
 
 /// Are they the same but for so many slips of the finger (a letter changed, missing, too many, or two
@@ -516,14 +521,14 @@ impl Entry {
             Form::Begins(p) => (p.len() >= 5 && w[0] == p[0] && slip(&w[..w.len().min(p.len())], p, 1)).then_some((1, 0.8)),
             Form::Row(q) if q.len() == 1 => {
                 let q = &q[0][..];
-                if q == w || q == b || matches!(w[0], 'و' | 'ب' | 'ف') && w.len() > 3 && bare(&w[1..]) == q {
+                if is(w, q) {
                     return Some((1, 1.0));
                 }
                 // (a plural is no slip: "every few seconds" is not "the second screen")
                 let more = b.strip_suffix(&['s']) == Some(q) || q.strip_suffix(&['s']) == Some(b);
                 (!more && q.len().min(b.len()) >= 5 && q[0] == b[0] && slip(b, q, if q.len() >= 8 { 2 } else { 1 })).then_some((1, 0.8))
             }
-            Form::Row(q) => (!q.is_empty() && t.len() >= i + q.len() && q.iter().zip(&t[i..]).all(|(q, w)| bare(w) == &q[..])).then_some((q.len(), 1.0)),
+            Form::Row(q) => (!q.is_empty() && t.len() >= i + q.len() && is(w, &q[0]) && q.iter().zip(&t[i..]).skip(1).all(|(q, w)| bare(w) == &q[..])).then_some((q.len(), 1.0)),
         }
     }
 }
@@ -540,6 +545,8 @@ struct Sense {
 struct Rule {
     need: Vec<usize>,
     not: Vec<usize>,
+    /// "game>blank": the game is named before the black screen
+    before: Vec<(usize, usize)>,
 }
 
 /// Finds the symptoms a sentence is about.
@@ -570,7 +577,8 @@ impl Matcher {
             let mut rules = vec![];
             for r in &s.say {
                 let (not, need): (Vec<&str>, Vec<&str>) = r.split_whitespace().partition(|w| w.starts_with('!'));
-                rules.push(Rule { need: need.into_iter().map(find).collect::<Result<_, _>>()?, not: not.into_iter().map(|w| find(&w[1..])).collect::<Result<_, _>>()? });
+                let before = need.iter().filter_map(|w| w.split_once('>')).map(|(a, b)| Ok((find(a)?, find(b)?))).collect::<Result<_, String>>()?;
+                rules.push(Rule { before, need: need.into_iter().flat_map(|w| w.split('>')).map(find).collect::<Result<_, _>>()?, not: not.into_iter().map(|w| find(&w[1..])).collect::<Result<_, _>>()? });
             }
             symptom.push((s.id.clone(), rules, s.words.en.iter().chain(&s.words.ar).map(|e| Entry::new(e)).collect()));
         }
@@ -628,9 +636,10 @@ impl Matcher {
         out
     }
 
-    /// The points of each meaning that was said (0: not said).
-    fn said(&self, t: &[Word]) -> Vec<f32> {
+    /// The points of each meaning that was said (0: not said), and at which word first.
+    fn said(&self, t: &[Word]) -> (Vec<f32>, Vec<usize>) {
         let mut got = vec![0f32; self.sense.len()];
+        let mut first = vec![usize::MAX; self.sense.len()];
         let mut t = t.to_vec();
         // the names of games come first and use their words up ("Dead by Daylight" is not dead)
         let mut i = 0;
@@ -638,6 +647,7 @@ impl Matcher {
             let n = self.sense[self.title].entries.iter().filter_map(|e| e.at(&t, i)).map(|r| r.0).max().unwrap_or(0);
             if n > 0 {
                 got[self.game] = self.sense[self.title].weight;
+                first[self.game] = first[self.game].min(i);
                 t[i..i + n].iter_mut().for_each(Vec::clear);
             }
             i += n.max(1);
@@ -645,8 +655,9 @@ impl Matcher {
         // (a word that is known is no slip of the finger for another: "printer" is not "pointer")
         let sure: Vec<bool> = (0..t.len()).map(|i| self.sense.iter().filter(|s| s.thing).flat_map(|s| &s.entries).any(|e| e.at(&t, i).is_some_and(|r| r.1 == 1.0))).collect();
         for (m, s) in self.sense.iter().enumerate().filter(|(m, _)| *m != self.title) {
-            for r in s.entries.iter().flat_map(|e| (0..t.len()).filter_map(|i| e.at(&t, i).filter(|r| r.1 == 1.0 || !sure[i]))) {
+            for (i, r) in s.entries.iter().flat_map(|e| (0..t.len()).filter_map(|i| Some((i, e.at(&t, i).filter(|r| r.1 == 1.0 || !sure[i])?)))) {
                 got[m] = got[m].max(s.weight * r.1);
+                first[m] = first[m].min(i);
             }
         }
         if !self.shy.is_empty() && !got.iter().zip(&self.sense).any(|(g, s)| *g > 0.0 && s.thing) && self.shy.iter().any(|e| (0..t.len()).any(|i| e.at(&t, i).is_some_and(|r| r.1 == 1.0))) {
@@ -660,14 +671,14 @@ impl Matcher {
         if t.iter().any(|w| not_inside(w)) {
             got[self.dead] = got[self.dead].max(self.sense[self.dead].weight);
         }
-        got
+        (got, first)
     }
 
     /// The symptoms this is about, the likeliest first, by their ids. `strict`: only when it says that
     /// something is wrong (in the search over everything "sound" is no complaint).
     pub fn rank(&self, text: &str, strict: bool) -> Vec<&str> {
         let t = self.cut(words(text));
-        let said = self.said(&t);
+        let (said, first) = self.said(&t);
         if strict && !said.iter().zip(&self.sense).any(|(g, s)| *g > 0.0 && s.fault) {
             return vec![];
         }
@@ -676,7 +687,7 @@ impl Matcher {
             got[self.dead] = 1.0;
         }
         let points = |r: &Rule| {
-            if r.not.iter().any(|m| said[*m] > 0.0) || r.need.iter().any(|m| got[*m] == 0.0) {
+            if r.not.iter().any(|m| said[*m] > 0.0) || r.need.iter().any(|m| got[*m] == 0.0) || r.before.iter().any(|(a, b)| first[*a] >= first[*b]) {
                 return None;
             }
             let sum: f32 = r.need.iter().map(|m| got[*m]).sum();
@@ -689,6 +700,11 @@ impl Matcher {
             if let Some(p) = rules.iter().filter_map(points).chain(own).max_by(f32::total_cmp) {
                 v.push((p, id));
             }
+        }
+        // (only a thing was named, or nothing known is said of it: then what it can have)
+        if v.is_empty() && !strict {
+            let thing = |r: &Rule| r.need.iter().filter(|m| self.sense[**m].thing).map(|m| said[*m]).sum::<f32>();
+            v.extend(self.symptom.iter().filter_map(|(id, rules, _)| rules.iter().map(thing).max_by(f32::total_cmp).filter(|p| *p > 0.0).map(|p| (p, id.as_str()))));
         }
         // (equally good: in the file's order)
         v.sort_by(|a, b| b.0.total_cmp(&a.0));

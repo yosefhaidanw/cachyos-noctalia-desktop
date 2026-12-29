@@ -35,6 +35,8 @@ const SAME: &[&str] = &[
     "keyboard keys layout كيبورد لوحة مفاتيح",
     "shortcut shortcuts hotkey اختصار اختصارات شورتكت",
     "mouse pointer cursor ماوس فأرة مؤشر كيرسر",
+    "scroll scrolling wheel تمرير سكرول سكرولنج عجلة بكرة",
+    "reverse reversed invert inverted natural عكس معكوس قلب مقلوب",
     "controller gamepad joystick يدة يدات ذراع كنترولر",
     "font fonts text خط خطوط فونت",
     "icon icons أيقونة أيقونات ايكون",
@@ -100,7 +102,31 @@ const ASKED: &str = "how do does did i can could where is are was the a an my me
     كيف كيفية اين وين فين ازاي شلون شو ايش وش هل ما ماذا ليش ليه لماذا متى من في على الى إلى عن هذا هذه انا يا لو سمحت ممكن اريد ابي ابغى بدي عايز عاوز اقدر استطيع يمكن عندي لي هناك القى الاقي اجد اشوف ارى مكان اعرف مثل كان";
 /// What one wants to do with it: it helps the order, and is never a reason to find nothing.
 const DOING: &str = "remove delete uninstall install add close kill end quit change switch connect open start run turn set make use enable disable stop show see update work works working \
-    حذف احذف امسح مسح ازيل اثبت انصب انزل اغلق اقفل اسكر غير اغير ابدل اوصل وصل اشبك اربط افتح فتح يفتح تفتح اشغل شغل يشتغل تشتغل يعمل تعمل اعمل اسوي سوي اضبط اخلي خلي اوقف وقف امنع احدث يحدث ارجع رجع اظهر استخدم استعمل ادخل اروح لا مش مو ما";
+    حذف احذف امسح مسح ازيل اثبت انصب انزل اغلق اقفل اسكر غير اغير ابدل اوصل وصل اشبك اربط افتح فتح يفتح تفتح اسمح سماح allow permit اشغل شغل يشتغل تشتغل يعمل تعمل اعمل اسوي سوي اضبط اخلي خلي اوقف وقف امنع احدث يحدث ارجع رجع اظهر استخدم استعمل ادخل اروح لا مش مو ما";
+
+/// Verbs people say in their own way, by their stem: the word that stands for them in the lists above.
+const STEMS: &[(&str, &str)] = &[
+    ("احذف", "حذف مسح شيل شال زيل زال نحي حيد محي محا"),
+    ("اثبت", "ثبت نصب"),
+    ("انزل", "نزل حمل"),
+    ("اغلق", "غلق قفل سكر"),
+    ("اغير", "غير بدل"),
+    ("اوصل", "وصل شبك ربط"),
+    ("افتح", "فتح حل"),
+    ("اشغل", "شغل"),
+    ("اوقف", "وقف طفي طفا"),
+    ("اسمح", "سمح"),
+    ("عكس", "عكس قلب"),
+];
+const BEFORE: [&str; 13] = ["", "ا", "ن", "ت", "ي", "ب", "با", "بن", "بت", "بي", "كن", "كي", "كت"];
+const BEHIND: [&str; 8] = ["", "ه", "ها", "هم", "و", "وا", "ي", "ت"];
+
+/// "نشيلها", "بيمسح", "انحي" → the word the lists know.
+fn verb(w: &str) -> Option<&'static str> {
+    BEFORE.iter().filter_map(|b| w.strip_prefix(b)).find_map(|r| {
+        STEMS.iter().find(|(_, l)| l.split_whitespace().any(|s| r.strip_prefix(s).is_some_and(|e| BEHIND.contains(&e)))).map(|(v, _)| *v)
+    })
+}
 
 /// The PC itself: "update the device" is about updating.
 const THE_PC: &str = "pc computer laptop device machine system windows جهاز جهازي كمبيوتر كمبيوتري لابتوب لابتوبي حاسوب حاسوبي حاسب بيسي نظام";
@@ -113,6 +139,10 @@ const TOGETHER: &[(&str, &str, &str)] = &[
     ("screen display monitor شاشه شاشتي سكرين", "off timeout dark black تطفي تنطفي ينطفي يطفي تطفا انطفاء اطفاء تقفل تسكر تسود", "sleep"),
     ("eye eyes عين عيني عيون عيوني", "screen night light dark hurt hurts hurting tired strain شاشه ليل ضوء اضاءه تعب تتعب توجع توجعني تعور تعورني تولمني", "night eye"),
 ];
+/// What a program opens: with a verb of opening and a program (or "another") it is about which one does.
+const OPENS: &str = "open opens opened opening افتح فتح يفتح تفتح ينفتح تنفتح";
+const KINDS: &str = "video videos movie movies photo photos picture pictures image images pdf pdfs link links music song songs mp3 mp4 mkv \
+    فيديو فيديوهات فيديوات صور صوره موسيقي اغاني روابط رابط لينك لينكات افلام فلم فيلم بيدياف";
 /// Where a file comes from is not what is looked for.
 const FROM: &str = "from من";
 const SITE: &str = "web webpage website websites site page internet online net browser google موقع مواقع صفحه نت انترنت ويب متصفح جوجل";
@@ -174,6 +204,22 @@ fn bare(w: &str) -> &str {
     w.strip_prefix("ال").filter(|r| r.chars().count() > 2).unwrap_or(w)
 }
 
+/// What a word can be without what Arabic writes together with it: بالجدار, للطابعة, وشاشة, كالصوت.
+/// Only a guess (بالون, وقت): it counts beside the word itself.
+fn without(w: &str) -> impl Iterator<Item = &str> {
+    let long = |r: &&str| r.chars().count() > 1;
+    let more = ["وبال", "ولل", "فلل", "وال", "فال", "بال", "كال", "عال", "لل"].iter().find_map(|p| w.strip_prefix(p).filter(long));
+    more.into_iter().chain(["و", "ف", "ب", "ل", "ك"].iter().find_map(|p| w.strip_prefix(p).filter(long)).map(bare))
+}
+
+/// "scrolling", "videos" → what the word is without its ending.
+fn ending(w: &str) -> Option<&str> {
+    ["ing", "es", "s", "ed"].iter().filter(|_| w.is_ascii()).find_map(|e| w.strip_suffix(e).filter(|r| r.len() > 3))
+}
+
+/// What a guess costs: it has to be there as a whole word.
+const WHOLE: u32 = 2;
+
 /// A typed word and what else it can mean, each with what that costs.
 fn meant(x: &str) -> Vec<(String, u32)> {
     let x = bare(x.trim_matches(|c: char| !c.is_alphanumeric() && !matches!(c, '+' | '#')));
@@ -183,9 +229,11 @@ fn meant(x: &str) -> Vec<(String, u32)> {
     if let Some(stem) = x.strip_suffix('ه').filter(|_| long > 3) {
         v.push((stem.to_string(), 1));
     }
+    let other: Vec<&str> = without(x).chain(ending(x)).collect();
+    v.extend(other.iter().map(|o| (o.to_string(), WHOLE)));
     for l in SAME {
         let words: Vec<String> = plain(l).split_whitespace().map(|w| bare(w).to_string()).collect();
-        if words.iter().any(|w| *w == x || long > 2 && w.starts_with(x)) {
+        if words.iter().any(|w| *w == x || long > 2 && w.starts_with(x) || other.contains(&w.as_str())) {
             v.extend(words.into_iter().filter(|w| w != x).map(|w| (w, 3)));
         }
     }
@@ -207,8 +255,10 @@ pub type Fit = (usize, u32);
 impl Query {
     pub fn new(q: &str) -> Query {
         let text = plain(q).trim().to_string();
-        let one = |l: &str, w: &str| plain(l).split_whitespace().any(|x| x == bare(w) || x == w);
+        let one = |l: &str, w: &str| plain(l).split_whitespace().any(|x| x == bare(w) || x == w || x.chars().count() > 2 && without(w).any(|o| o == x));
         let clean = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
+        let known = |w: &str| [ASKED, DOING, THE_PC].iter().any(|l| one(l, w)) || SAME.iter().any(|l| one(l, w));
+        let text: String = text.split_whitespace().map(|w| { let c = clean(w); verb(&c).filter(|_| !known(&c)).unwrap_or(w) }).collect::<Vec<_>>().join(" ");
         let split = |t| -> Vec<&str> { str::split_whitespace(t).filter(|w| w.chars().any(char::is_alphanumeric)).collect() };
         // (before "because of": only what one notices of it)
         let (seen, text_now) = BECAUSE.iter().filter_map(|b| text.split_once(&format!("{} ", plain(b)))).find(|(_, r)| !split(r).is_empty()).unwrap_or(("", &text));
@@ -227,6 +277,12 @@ impl Query {
                 all.retain(|w| !one(a, &clean(w)) && !one(b, &clean(w)));
                 means.extend(m.split_whitespace());
             }
+        }
+        let says = |l: &str, all: &[&str]| all.iter().any(|w| one(l, &clean(w)));
+        let named = all.iter().filter(|w| ![ASKED, DOING, THE_PC, OPENS, KINDS].iter().any(|l| one(l, &clean(w)))).count();
+        let opens = named > 0 && says(OPENS, &all) && says(KINDS, &all);
+        if opens {
+            all.retain(|w| !one(KINDS, &clean(w)));
         }
         let (asked, rest): (Vec<&str>, Vec<&str>) = all.into_iter().partition(|w| one(ASKED, &clean(w)));
         let (it, rest): (Vec<&str>, Vec<&str>) = rest.into_iter().partition(|w| one(THE_PC, &clean(w)));
@@ -248,7 +304,8 @@ impl Query {
         // (what stands before "because of" counts when the rest is nowhere)
         let seen: Vec<&str> = split(seen).into_iter().filter(|w| ![ASKED, DOING, THE_PC].iter().any(|l| one(l, &clean(w)))).collect();
         let much = if seen.is_empty() { 1 } else { 2 };
-        let words = meant(words).into_iter().map(|w| (much, w)).chain(meant(seen).into_iter().map(|w| (1, w))).collect();
+        let default = opens.then(|| (much * 2, vec![("default".to_string(), 0)]));
+        let words = meant(words).into_iter().map(|w| (much, w)).chain(default).chain(meant(seen).into_iter().map(|w| (1, w))).collect();
         Query { words, doing: meant(doing), text }
     }
 
@@ -262,7 +319,11 @@ impl Query {
         let q = &self.text;
         let starts = |hay: &str, x: &str| hay.split(|c: char| !c.is_alphanumeric()).any(|p| p.starts_with(x) || p.strip_prefix("ال").is_some_and(|p| p.starts_with(x)));
         let whole = |hay: &str, x: &str| hay.split(|c: char| !c.is_alphanumeric()).any(|p| p == x || p.strip_prefix("ال") == Some(x));
-        let one = |x: &str, meant: bool| {
+        let one = |x: &str, cost: u32| {
+            let meant = cost > 1;
+            if cost == WHOLE {
+                return if whole(&names, x) { Some(0) } else { whole(&w, x).then_some(8) };
+            }
             // (a short word that was not typed itself has to be there whole: "fast", not "fastfetch")
             if meant && x.is_ascii() && x.len() < 5 {
                 return if whole(&names, x) { Some(0) } else if whole(&w, x) { Some(8) } else { None };
@@ -283,7 +344,7 @@ impl Query {
             }
         };
         let mut sum = names.lines().map(|t| if t.trim() == q { 0 } else if t.trim().starts_with(q.as_str()) { 1 } else { 2 }).min().unwrap_or(2);
-        let cost = |x: &[(String, u32)]| x.iter().filter_map(|(x, cost)| one(x, *cost > 1).map(|s| s + cost)).min();
+        let cost = |x: &[(String, u32)]| x.iter().filter_map(|(x, cost)| one(x, *cost).map(|s| s + cost)).min();
         let mut missing = 0;
         for (much, x) in &self.words {
             match cost(x) {
@@ -1260,6 +1321,62 @@ mod tests {
         // what this PC cannot have is not said
         f.hits.retain(|(id, _)| id != "no-wake");
         assert!(see(&f, "it does not wake up").iter().all(|h| h.at.as_deref() != Some("no-wake")));
+    }
+
+    /// A name's words and the name itself, with everything that Arabic writes together with them.
+    fn said_of(name: &str) -> Vec<String> {
+        let mut v: Vec<&str> = name.split_whitespace().filter(|w| w.chars().filter(|c| c.is_alphanumeric()).count() > 1).collect();
+        v.push(name);
+        let mut out = vec![];
+        for w in v {
+            out.push(w.to_string());
+            let w = w.trim_start_matches(|c: char| !c.is_alphanumeric());
+            // (nobody writes "بلا" and means a part with "لا" in its name)
+            let small = ["لا", "ما", "من", "هو", "أو", "كل", "الذي", "أين", "في"].contains(&w);
+            if !small && !w.chars().any(|c| c.is_ascii_alphabetic()) && w.starts_with(|c: char| ('ء'..='ي').contains(&c)) {
+                let w = w.strip_prefix("ال").unwrap_or(w);
+                out.extend(["", "ال", "و", "ف", "ب", "ل", "ك", "وال", "فال", "بال", "كال", "لل", "ولل", "وبال"].iter().map(|p| format!("{p}{w}")));
+            }
+        }
+        out
+    }
+
+    /// Whoever types a word that stands in a part's own name finds that part, however it is written.
+    #[test]
+    fn a_word_of_its_own_name_finds_it() {
+        let g = andalus_core::guide::Guide::load().unwrap();
+        let parts = crate::order::all().map(|(_, p)| (pair(p.name), p.said().to_string()));
+        let places = g.places.iter().map(|p| (both(|l| p.name.get(l).into()), p.find.clone()));
+        let all: Vec<(String, String)> = parts.chain(places).collect();
+        let mut lost = vec![];
+        for (i, (names, _)) in all.iter().enumerate() {
+            for q in names.lines().flat_map(said_of) {
+                if !fitting(&q, &all).contains(&i) {
+                    lost.push(format!("{q} ({})", names.replace('\n', " / ")));
+                }
+            }
+        }
+        assert!(lost.is_empty(), "{} {lost:#?}", lost.len());
+    }
+
+    /// The same for the troubles: never nothing, and by its whole name the trouble itself.
+    #[test]
+    fn a_word_of_a_troubles_name_finds_something() {
+        let s = Symptoms::load().unwrap();
+        let m = Matcher::load(&s).unwrap();
+        let names: Vec<(String, String)> = s.symptom.iter().map(|x| (both(|l| x.name.get(l).into()), String::new())).collect();
+        let mut lost = vec![];
+        for (x, (both, _)) in s.symptom.iter().zip(&names) {
+            for name in both.lines() {
+                for q in said_of(name) {
+                    let found = crate::pages::help::closest(&s, &m, &q);
+                    if found.is_empty() || q == name && !found.contains(&x.id.as_str()) {
+                        lost.push(format!("{q} ({}): {found:?}", x.id));
+                    }
+                }
+            }
+        }
+        assert!(lost.is_empty(), "{} {lost:#?}", lost.len());
     }
 
     #[test]

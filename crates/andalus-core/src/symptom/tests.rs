@@ -45,6 +45,10 @@ fn count(m: &Matcher, text: &str, show: bool) -> (usize, usize, usize) {
         let right: Vec<&str> = right.split('|').map(|r| if r == "slow-internet" { "no-internet" } else { r }).collect();
         let r = m.rank(said, false);
         let hit = r.iter().take(3).position(|x| right.contains(x));
+        // ANDALUS_RANKS=1: each sentence's own place, to compare two states of the words
+        if std::env::var_os("ANDALUS_RANKS").is_some() {
+            println!("rank\t{said}\t{}", hit.map_or(9, |h| h + 1));
+        }
         n = (n.0 + 1, n.1 + usize::from(hit == Some(0)), n.2 + usize::from(hit.is_some()));
         if show && hit.is_none() {
             println!("{said}: {:?}, not {right:?}", &r[..r.len().min(3)]);
