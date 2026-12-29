@@ -442,7 +442,7 @@ fn switching(p: &Rc<Page>) -> Group {
             r.set_what(if k.old_way(o) { tr("in.old_way") } else { what });
             r.why_not(why.as_deref());
             if let Some(was) = was {
-                live::at_least(&r, was, r.width());
+                live::at_least(&r, was, live::outer(&r));
             }
         });
     }

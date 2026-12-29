@@ -282,9 +282,14 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
     }
 }
 
+/// The width of a row with its padding (`width()` is without it).
+pub fn outer(row: &impl IsA<gtk::Widget>) -> i32 {
+    row.compute_bounds(row).map_or(-1, |b| b.width().round() as i32)
+}
+
 /// What a row takes from top to bottom where it stands.
 pub fn height(row: &impl IsA<gtk::Widget>) -> i32 {
-    row.measure(gtk::Orientation::Vertical, row.width()).0
+    row.measure(gtk::Orientation::Vertical, outer(row)).0
 }
 
 /// A row that says less than before, or one in another's place: as high as `was`, so that what is

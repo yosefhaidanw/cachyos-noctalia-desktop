@@ -95,7 +95,7 @@ pub(crate) fn state(l: &Layout) -> (String, String, String, bool) {
     }
     sub.push(if s.panel { tr("scr.built_in").into() } else { ltr(&s.name) });
     let (title, short) = match bad {
-        Some(Finding::Slow { now, best, .. }) => (trf("in.scr_slow", &[&name(s), &hz(*now, false), &hz(*best, false)]), trf("in.scr_slow_s", &[&hz(*now, false), &hz(*best, false)])),
+        Some(Finding::Slow { now, best, .. }) => (trf("in.scr_slow", &[&name(s), &hz(*now, false), &hz(*best, false)]), trf("in.scr_slow_s", &[&format!("{now:.0}"), &hz(*best, false)])),
         Some(Finding::NotNative { .. }) => (trf("in.scr_blurry", &[&name(s)]), tr("in.scr_blurry_s").into()),
         Some(_) => (trf("in.scr_port", &[&name(s)]), tr("in.scr_port_s").into()),
         None => (trf("in.scr_good", &[&name(s)]), s.now().map(|m| hz(m.hz, false)).unwrap_or_default()),
@@ -487,7 +487,7 @@ impl Page {
             let tall = s.native().is_some_and(|(a, b)| b > a);
             if new {
                 let what = differs(a, b, tall);
-                self.bar.say(&if l.screens.len() > 1 { trf("in.is", &[&called(s), &what]) } else { what });
+                self.bar.say(&if l.screens.len() > 1 { line(trf("in.is", &[&called(s), &what])) } else { what });
             }
             if let Some(x) = self.drawing.borrow().as_ref() {
                 x.show(Look::of(s, (b.w, b.h), b.scale, b.turn.sideways()));
@@ -659,6 +659,9 @@ impl Page {
                 for (old, new) in old.iter().zip(&new) {
                     if let Some((old, home)) = old.upgrade().and_then(|o| Some((o.clone(), o.parent().and_downcast::<gtk::Box>()?))) {
                         let was = live::height(&old);
+                        if let (Some(old), Some(new)) = (old.downcast_ref::<Row>(), new.row()) {
+                            new.lies_as(old);
+                        }
                         home.insert_child_after(new.widget(), Some(&old));
                         home.remove(&old);
                         live::at_least(new.widget(), was, home.width());

@@ -37,7 +37,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("in.panel", "The built-in screen", "الشاشة المدمجة"),
     ("in.scr_good", "{} runs at its best", "{} تعمل بأفضل حال"),
     ("in.scr_slow", "{} runs at {}, it can do {}", "{} تعمل على {}، وتستطيع {}"),
-    ("in.scr_slow_s", "{}, could do {}", "{}، وتستطيع {}"),
+    ("in.scr_slow_s", "{} of {}", "{} من {}"),
     ("in.scr_blurry", "{} could be sharper", "صورة {} يمكن أن تكون أوضح"),
     ("in.scr_blurry_s", "Not at its own size", "ليست على دقتها الأصلية"),
     ("in.scr_port", "{} is in the wrong socket", "{} موصولة بمنفذ غير مناسب"),
