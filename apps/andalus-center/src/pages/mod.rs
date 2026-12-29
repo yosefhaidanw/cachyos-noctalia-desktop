@@ -4,6 +4,7 @@ use crate::studio::Studio;
 use adw::prelude::*;
 use std::rc::Rc;
 
+mod add_language;
 pub mod ask;
 pub mod canvas;
 pub mod center;
@@ -17,6 +18,7 @@ pub mod eac_run;
 pub mod games;
 pub mod gear;
 pub mod home;
+mod key_board;
 pub mod key_row;
 pub mod keyboard;
 pub mod launch;

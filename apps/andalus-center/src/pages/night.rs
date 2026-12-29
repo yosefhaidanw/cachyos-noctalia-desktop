@@ -279,12 +279,15 @@ fn fill(st: &Rc<Studio>, paper: &Rc<Paper>, status: &Rc<Status>, (n, now): (Nigh
 /// While the slider moves, the whole screen has the warmth, also by day and while it is off; a moment
 /// after it stands still, and when the page goes, the screen is as it was.
 fn shown_on_the_screen(bar: &crate::kit::SlideRow, scene: &Rc<Scenery>) {
-    let show = Newest::new(Duration::from_millis(100), |k: Option<u32>| match k {
-        Some(k) => {
-            let _ = nightlight::preview(k);
+    let show = Newest::new(Duration::from_millis(100), |k: Option<u32>| {
+        match k {
+            Some(k) => {
+                nightlight::preview(k);
+            }
+            None => nightlight::stop_preview(),
         }
-        None => nightlight::stop_preview(),
-    });
+        Ok(())
+    }, |_| {});
     let ends: Rc<RefCell<Option<glib::SourceId>>> = Rc::default();
     let (s, e) = (show.clone(), ends.clone());
     let w = Rc::downgrade(scene);

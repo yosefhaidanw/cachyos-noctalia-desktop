@@ -128,6 +128,8 @@ pub struct Live<T: Clone + PartialEq + Send + 'static> {
     write: fn(&T, &T) -> Done,
     /// after each change, once it is carried out
     after: RefCell<Option<Box<dyn Fn()>>>,
+    /// what the next change that worked is said to be, instead of "Done"
+    said: RefCell<Option<String>>,
 }
 
 impl<T: Clone + PartialEq + Send + 'static> Live<T> {
@@ -143,11 +145,16 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
             read,
             write,
             after: RefCell::default(),
+            said: RefCell::default(),
         })
     }
 
     pub fn remember(&self, f: impl Fn(&T) + 'static) {
         self.again.borrow_mut().push(Box::new(f));
+    }
+
+    pub fn say_next(&self, s: String) {
+        self.said.replace(Some(s));
     }
 
     pub fn afterwards(&self, f: impl Fn() + 'static) {
@@ -258,13 +265,14 @@ impl<T: Clone + PartialEq + Send + 'static> Live<T> {
             f();
         }
         let Some(st) = self.st.upgrade() else { return };
+        let said = self.said.take().unwrap_or_else(|| tr("kb.saved").into());
         match r {
             Ok(Some(_)) if undo => st.toast(tr("kb.undone")),
             Ok(None) if undo => st.toast(tr("kb.undo_none")),
             Ok(None) => {}
             Ok(Some(run)) => {
                 let w = Rc::downgrade(self);
-                st.toast_with(tr("kb.saved"), tr("kb.undo"), move |st| match w.upgrade() {
+                st.toast_with(&said, tr("kb.undo"), move |st| match w.upgrade() {
                     Some(p) => p.ask(Do::Undo(run.clone())),
                     // (the page is gone)
                     None => undo_away(st, run.clone()),
@@ -283,6 +291,12 @@ pub trait Room {
 impl Room for gtk::Box {
     fn take(&self, w: &gtk::Widget) {
         self.append(w);
+    }
+}
+
+impl Room for kit::Fold {
+    fn take(&self, w: &gtk::Widget) {
+        self.add(w);
     }
 }
 
@@ -447,12 +461,13 @@ pub struct Newest<T> {
     next: RefCell<Option<T>>,
     busy: Cell<bool>,
     gap: Duration,
-    f: std::sync::Arc<dyn Fn(T) + Send + Sync>,
+    f: std::sync::Arc<dyn Fn(T) -> Result<(), String> + Send + Sync>,
+    failed: Box<dyn Fn(String)>,
 }
 
 impl<T: Send + 'static> Newest<T> {
-    pub fn new(gap: Duration, f: impl Fn(T) + Send + Sync + 'static) -> Rc<Newest<T>> {
-        Rc::new(Newest { next: RefCell::new(None), busy: Cell::new(false), gap, f: std::sync::Arc::new(f) })
+    pub fn new(gap: Duration, f: impl Fn(T) -> Result<(), String> + Send + Sync + 'static, failed: impl Fn(String) + 'static) -> Rc<Newest<T>> {
+        Rc::new(Newest { next: RefCell::new(None), busy: Cell::new(false), gap, f: std::sync::Arc::new(f), failed: Box::new(failed) })
     }
 
     pub fn go(self: &Rc<Self>, t: T) {
@@ -464,7 +479,9 @@ impl<T: Send + 'static> Newest<T> {
         glib::spawn_future_local(async move {
             while let Some(t) = me.next.take() {
                 let f = me.f.clone();
-                crate::engine::bg(move || f(t)).await;
+                if let Err(e) = crate::engine::bg(move || f(t)).await {
+                    (me.failed)(e);
+                }
                 glib::timeout_future(me.gap).await;
             }
             me.busy.set(false);

@@ -69,7 +69,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("kb.delay", "Starts to repeat after", "يبدأ التكرار بعد"),
     ("kb.rate", "Repeats", "يتكرر"),
     ("kb.ms", "{} ms", "{} مللي ثانية"),
-    ("kb.per_s", "{} times a second", "{} مرة في الثانية"),
+    ("kb.per_s", "{} a second", "{} في الثانية"),
     ("kb.try", "Hold a key here to try it", "أبقِ زرًا مضغوطًا هنا لتجرب"),
     ("kb.usual", "Back to the usual speed", "عُد إلى السرعة المعتادة"),
     ("kb.no_repeat", "Repeat is off", "التكرار متوقف"),
