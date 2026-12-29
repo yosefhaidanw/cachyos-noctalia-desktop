@@ -28,6 +28,7 @@ pub mod guard;
 pub mod guide;
 pub mod hardware;
 pub mod idle;
+pub mod installed;
 pub mod job;
 pub mod journal;
 pub mod kconfig;

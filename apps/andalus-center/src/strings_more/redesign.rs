@@ -222,7 +222,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("sh.take_out", "Take out", "استبعاد"),
     ("sh.none", "Take all out", "استبعاد الكل"),
     ("sh.review", "Review and install", "مراجعة وتثبيت"),
-    ("sh.undo", "You can undo everything under “What changed”.", "يمكنك التراجع عن كل شيء من «ما الذي تغيّر»."),
+    ("sh.undo", "Settings can be undone under “What changed”. Apps are removed under “On this PC”.", "تتراجع عن الإعدادات من «ما الذي تغيّر»، وتزيل التطبيقات من «على جهازك»."),
     ("sh.size", "About {} to download", "التنزيل نحو {}"),
     ("sh.mb", "{} MB", "{} ميغابايت"),
     ("sh.gb", "{} GB", "{} غيغابايت"),
