@@ -33,6 +33,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("cond.no-other-firewall", "Off when another firewall is in use", "غير متاح حين يعمل جدار ناري آخر"),
     ("cond.no-remote-access", "Off while this PC accepts SSH, so nobody is cut off", "غير متاح ما دام الجهاز يستقبل SSH، حتى لا ينقطع أحد"),
     ("cond.no-ananicy", "Off while ananicy-cpp is on: CachyOS advises against combining them", "غير متاح ما دام ananicy-cpp يعمل: لا تنصح CachyOS بالجمع بينهما"),
+    ("cond.power-modes", "This PC offers no power mode Performance", "لا يقدّم هذا الحاسوب وضع طاقة «الأداء»"),
+    ("cond.two-graphics-cards", "For laptops with an NVIDIA card and a second graphics card", "للحواسيب المحمولة التي فيها بطاقة NVIDIA وبطاقة رسوميات ثانية"),
     ("cond.ntsync-module", "The ntsync module is not loaded at boot", "وحدة ntsync لا تُحمَّل عند الإقلاع"),
     // drivers
     // history kinds

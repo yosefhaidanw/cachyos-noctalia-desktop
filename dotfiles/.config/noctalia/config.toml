@@ -11,7 +11,7 @@ sync_color_scheme = true
 
 # Plasma keeps drawing the desktop (icons, wallpaper). Noctalia only reads it for colors.
 [wallpaper]
-directory = "/home/akrab/Pictures/Wallpapers"
+directory = "@HOME@/Pictures/Wallpapers"
 enabled = false
 
 [wallpaper.default]

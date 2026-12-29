@@ -59,10 +59,34 @@ impl Names {
     /// Is one of them in this word? One of three letters has to be a part of its own ("max" is not in
     /// "maximum"); a longer one counts anywhere, and then the whole word goes: what is left of it
     /// around the gap would tell the name.
-    fn within(&self, word: &str) -> bool {
+    pub fn within(&self, word: &str) -> bool {
         let w = word.to_lowercase();
         self.names.iter().any(|n| if n.chars().count() > 3 { w.contains(n.as_str()) } else { w.split(|c: char| !c.is_alphanumeric()).any(|p| p == n) })
     }
+}
+
+/// The words of a text of the person's own that name this PC, its people or an address. The text stays
+/// as it is: they are asked whether to take these out.
+pub fn telling(text: &str, names: &Names) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    for w in text.split_whitespace() {
+        let w = w.trim_matches(|c: char| ",.;:!?؟،؛()[]{}<>\"'«»“”".contains(c));
+        // (a web page is no secret; only what stands for a person or a PC)
+        let place = w.split_once("://").map_or(w, |(_, p)| p);
+        let home = w.contains("/home/");
+        if !w.is_empty() && (names.within(w) || home || address(place)) && !v.iter().any(|x| x == w) {
+            v.push(w.to_string());
+        }
+    }
+    v
+}
+
+/// A text without these words.
+pub fn without(text: &str, words: &[String]) -> String {
+    let mut words: Vec<&String> = words.iter().filter(|w| !w.is_empty()).collect();
+    // (the longer first: one may be a part of another)
+    words.sort_by_key(|w| std::cmp::Reverse(w.len()));
+    words.iter().fold(text.to_string(), |t, w| t.replace(w.as_str(), GONE))
 }
 
 fn hex(s: &str) -> bool {
@@ -271,6 +295,17 @@ mod tests {
 
     fn clean(names: &[&str], l: &str) -> String {
         line(l, &Names::new(names.iter().copied()), &program)
+    }
+
+    #[test]
+    fn the_persons_own_words_are_asked_about() {
+        let n = Names::new(["mariam", "lina-pc"]);
+        let t = "No sound on Lina-PC since 27.12., version 1.2.3; see https://wiki.archlinux.org/title/PipeWire, router http://192.168.1.1/ and (mariam.h@example.org).";
+        let v = telling(t, &n);
+        assert_eq!(v, ["Lina-PC", "http://192.168.1.1/", "mariam.h@example.org"]);
+        assert_eq!(without(t, &v), "No sound on […] since 27.12., version 1.2.3; see https://wiki.archlinux.org/title/PipeWire, router […] and ([…]).");
+        assert_eq!(telling("الصوت لا يعمل منذ أمس، والملف /home/x/a.txt", &n), ["/home/x/a.txt"]);
+        assert!(telling("", &n).is_empty() && without("a", &[]) == "a");
     }
 
     /// What helps stays as it was.

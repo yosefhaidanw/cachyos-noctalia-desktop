@@ -21,6 +21,8 @@ files() {
   while IFS= read -r -d '' f; do
     python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' "$f" || bad=1
   done < <(git ls-files -z '*.py')
+  # nobody's home folder in what is shipped (dotfiles have @HOME@: data/tasks/lib/common.sh, render)
+  if git grep -nIE '/home/[a-z]' -- dotfiles data scripts system brave icons packages packaging; then echo "a home path is in the files above" >&2; bad=1; fi
   # one version everywhere
   local v; v=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
   for f in apps/*/Cargo.toml crates/*/Cargo.toml; do

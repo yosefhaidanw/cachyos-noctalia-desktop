@@ -117,8 +117,8 @@ backup_forget() {
   rm -f "$1"
 }
 
-# render <source>: a text dotfile as it should be in this home (the reference home -> $HOME)
-render() { sed "s|/home/akrab|$HOME|g" "$1"; }
+# render <source>: a text dotfile as it should be in this home (@HOME@ -> $HOME)
+render() { sed "s|@HOME@|$HOME|g" "$1"; }
 
 # sync_file <source> <dest> [mode] [render]: dest = source (rendered when the 4th arg is "render").
 # Check mode records a difference; apply mode backs up and replaces (and sets CHANGED=1).

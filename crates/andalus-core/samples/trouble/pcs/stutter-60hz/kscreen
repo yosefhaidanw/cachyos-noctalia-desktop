@@ -1,0 +1,8 @@
+Output: 1 DP-1 0000
+	enabled
+	connected
+	Modes:  1:2560x1440@59.95*!  2:2560x1440@180.00  3:1920x1080@240.00
+Output: 2 HDMI-A-1 0001
+	disabled
+	connected
+	Modes:  1:2560x1440@59.95*!  2:2560x1440@180.00  3:1920x1080@240.00

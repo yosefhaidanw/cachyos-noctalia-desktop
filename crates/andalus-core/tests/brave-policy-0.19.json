@@ -1,0 +1,38 @@
+{
+  "BraveRewardsDisabled": true,
+  "BraveWalletDisabled": true,
+  "BraveVPNDisabled": true,
+  "BraveAIChatEnabled": false,
+  "BraveLocalAIEnabled": false,
+  "BraveNewsDisabled": true,
+  "BraveTalkDisabled": true,
+  "BravePlaylistEnabled": false,
+  "BraveWaybackMachineEnabled": false,
+  "EmailAliasesEnabled": false,
+  "BraveWebDiscoveryEnabled": false,
+  "BraveP3AEnabled": false,
+  "BraveStatsPingEnabled": false,
+  "MetricsReportingEnabled": false,
+  "BraveGlobalPrivacyControlEnabled": true,
+  "BraveDeAmpEnabled": true,
+  "BraveDebouncingEnabled": true,
+  "BraveReduceLanguageEnabled": true,
+  "BraveTrackingQueryParametersFilteringEnabled": true,
+  "DefaultBraveAdblockSetting": 2,
+  "DefaultBraveFingerprintingV2Setting": 3,
+  "DefaultBraveHttpsUpgradeSetting": 3,
+  "DefaultBraveReferrersSetting": 2,
+  "BlockThirdPartyCookies": true,
+  "WebRtcIPHandling": "default_public_interface_only",
+  "BackgroundModeEnabled": false,
+  "WebAppInstallForceList": [
+    {
+      "url": "https://web.whatsapp.com/",
+      "default_launch_container": "window",
+      "create_desktop_shortcut": false
+    }
+  ],
+  "NotificationsAllowedForUrls": [
+    "https://web.whatsapp.com"
+  ]
+}

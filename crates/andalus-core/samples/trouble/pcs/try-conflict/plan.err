@@ -1,0 +1,2 @@
+:: nvidia-utils and nvidia-580xx-utils are in conflict
+error: failed to prepare transaction (conflicting dependencies)

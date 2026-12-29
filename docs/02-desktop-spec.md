@@ -133,7 +133,8 @@ Chromium sandbox, Brave's fast security updates. Installed by policy `WebAppInst
 (`brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default.desktop`, renamed "WhatsApp"), own window and taskbar icon,
 notifications pre-allowed (`NotificationsAllowedForUrls`), autostart (`~/.config/autostart/whatsapp.desktop`),
 pinned in Noctalia. Closing the window stops notifications (background mode is off). Dark theme: WhatsApp
-Settings → Chats → Theme. Log in: phone → Linked devices → Link a device.
+Settings → Chats → Theme. (Since 0.20 the policy no longer brings it: it is the app "WhatsApp" in Get
+apps, a launcher of its own. A policy file that has it stays.) Log in: phone → Linked devices → Link a device.
 Firefox is not installed (Brave is the only browser).
 
 Hidden from the launcher (still installed): see `packages/hidden-launcher-entries.txt`

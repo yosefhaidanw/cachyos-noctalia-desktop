@@ -12,6 +12,7 @@ use crate::widgets;
 use adw::prelude::*;
 use andalus_core::l10n::Lang;
 use andalus_core::shape::Part;
+use andalus_core::symptom::{Matcher, Symptoms};
 use andalus_core::trouble::Manifest;
 use gtk::glib;
 use std::cell::RefCell;
@@ -52,7 +53,12 @@ const SAME: &[&str] = &[
     "login lock password signin دخول قفل كلمة",
     "boot startup start grub إقلاع بدء تشغيل بوت",
     "sleep suspend wake hibernate سكون نوم استيقاظ إسبات",
-    "update updates upgrade تحديث تحديثات ابديت",
+    "update updates upgrade تحديث تحديثات ابديت احدث يحدث",
+    "remove delete uninstall حذف احذف امسح مسح ازيل ازالة",
+    "install add تثبيت اثبت تنصيب انصب تنزيل انزل",
+    "close kill end quit frozen hang اغلق اقفل اسكر اغلاق معلق يعلق تجمد",
+    "change switch غير اغير تغيير ابدل تبديل",
+    "connect pair اوصل وصل توصيل اشبك ربط اربط",
     "package packages حزمة حزم",
     "app apps program software تطبيق تطبيقات برنامج برامج",
     "browser web متصفح ويب براوزر",
@@ -87,6 +93,13 @@ const SAME: &[&str] = &[
     "refresh hertz hz fps تردد إطارات",
     "stutter lag latency تقطيع تأخير تعليق استجابة",
 ];
+
+/// Words of a question that say nothing of what is looked for ("how do I", "وين").
+const ASKED: &str = "how do does did i can could where is are was the a an my me to in on of for what which why when it its this that there please want need find get \
+    كيف كيفية اين وين فين ازاي شلون شو ايش وش هل ما ماذا ليش ليه لماذا متى من في على الى إلى عن هذا هذه انا يا لو سمحت ممكن اريد ابي ابغى بدي عايز عاوز اقدر استطيع يمكن عندي لي هناك القى الاقي اجد اشوف ارى مكان اعرف مثل كان";
+/// What one wants to do with it: it helps the order, and is never a reason to find nothing.
+const DOING: &str = "remove delete uninstall install add close kill end quit change switch connect open start run turn set make use enable disable stop show see update work works working \
+    حذف احذف امسح مسح ازيل اثبت انصب انزل اغلق اقفل اسكر غير اغير ابدل اوصل وصل اشبك اربط افتح فتح يفتح تفتح اشغل شغل يشتغل تشتغل يعمل تعمل اعمل اسوي سوي اضبط اخلي خلي اوقف وقف امنع احدث يحدث ارجع رجع اظهر استخدم استعمل ادخل اروح لا مش مو ما";
 
 /// The small picture at a result's side.
 #[derive(Debug, Clone)]
@@ -146,7 +159,7 @@ fn bare(w: &str) -> &str {
 
 /// A typed word and what else it can mean, each with what that costs.
 fn meant(x: &str) -> Vec<(String, u32)> {
-    let x = bare(x);
+    let x = bare(x.trim_matches(|c: char| !c.is_alphanumeric() && !matches!(c, '+' | '#')));
     let mut v = vec![(x.to_string(), 0)];
     let long = x.chars().count();
     // شاشه also finds شاشات
@@ -162,27 +175,47 @@ fn meant(x: &str) -> Vec<(String, u32)> {
     v
 }
 
-/// The typed text, ready to be compared.
-struct Query {
+/// The typed text, ready to be compared. The same for every field of the app.
+pub struct Query {
     text: String,
+    /// what is looked for
     words: Vec<Vec<(String, u32)>>,
+    /// what is to be done with it
+    doing: Vec<Vec<(String, u32)>>,
 }
 
+/// How well something fits: the words that were not found, then a cost (both: less is better).
+pub type Fit = (usize, u32);
+
 impl Query {
-    fn new(q: &str) -> Query {
+    pub fn new(q: &str) -> Query {
         let text = plain(q).trim().to_string();
-        Query { words: text.split_whitespace().map(meant).collect(), text }
+        let one = |l: &str, w: &str| plain(l).split_whitespace().any(|x| x == bare(w) || x == w);
+        let clean = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
+        let all: Vec<&str> = text.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).collect();
+        let (asked, rest): (Vec<&str>, Vec<&str>) = all.into_iter().partition(|w| one(ASKED, &clean(w)));
+        let (mut doing, mut words): (Vec<&str>, Vec<&str>) = rest.into_iter().partition(|w| one(DOING, &clean(w)));
+        // (nothing else was typed: then that is what is looked for)
+        if words.is_empty() {
+            words = std::mem::take(&mut doing);
+        }
+        if words.is_empty() {
+            words = asked;
+        }
+        let meant = |v: Vec<&str>| v.into_iter().map(meant).collect();
+        Query { words: meant(words), doing: meant(doing), text }
     }
 
-    /// How well a hit fits (lower is better); None = not at all. Every typed word has to be found.
-    fn score(&self, names: &str, words: &str) -> Option<u32> {
+    /// How well something with these names and further words fits; None = nothing of what is looked
+    /// for is there.
+    pub fn score(&self, names: &str, words: &str) -> Option<Fit> {
         if self.words.is_empty() {
             return None;
         }
         let (names, w) = (plain(names), plain(words));
         let q = &self.text;
         let starts = |hay: &str, x: &str| hay.split(|c: char| !c.is_alphanumeric()).any(|p| p.starts_with(x) || p.strip_prefix("ال").is_some_and(|p| p.starts_with(x)));
-        let whole = |hay: &str, x: &str| hay.split(|c: char| !c.is_alphanumeric()).any(|p| p == x);
+        let whole = |hay: &str, x: &str| hay.split(|c: char| !c.is_alphanumeric()).any(|p| p == x || p.strip_prefix("ال") == Some(x));
         let one = |x: &str, meant: bool| {
             // (a short word that was not typed itself has to be there whole: "fast", not "fastfetch")
             if meant && x.is_ascii() && x.len() < 5 {
@@ -193,6 +226,8 @@ impl Query {
                 Some(0)
             } else if long && names.contains(x) {
                 Some(4)
+            } else if whole(&w, x) {
+                Some(7)
             } else if starts(&w, x) {
                 Some(8)
             } else if long && w.contains(x) {
@@ -202,11 +237,35 @@ impl Query {
             }
         };
         let mut sum = names.lines().map(|t| if t.trim() == q { 0 } else if t.trim().starts_with(q.as_str()) { 1 } else { 2 }).min().unwrap_or(2);
+        let cost = |x: &[(String, u32)]| x.iter().filter_map(|(x, cost)| one(x, *cost > 1).map(|s| s + cost)).min();
+        let mut missing = 0;
         for x in &self.words {
-            sum += x.iter().filter_map(|(x, cost)| one(x, *cost > 1).map(|s| s + cost)).min()?;
+            match cost(x) {
+                Some(c) => sum += c,
+                None => missing += 1,
+            }
         }
-        Some(sum)
+        if missing == self.words.len() {
+            return None;
+        }
+        sum += self.doing.iter().map(|x| cost(x).unwrap_or(12)).sum::<u32>();
+        Some((missing, sum))
     }
+}
+
+/// Of what fits, only what has the most of the typed words: "font size" is not everything with a size.
+fn closest<T>(mut v: Vec<(Fit, T)>) -> Vec<(Fit, T)> {
+    let least = v.iter().map(|(f, _)| f.0).min().unwrap_or(0);
+    v.retain(|(f, _)| f.0 == least);
+    v
+}
+
+/// The places in the list of what fits, the best first. For the pages' own fields: (names, words).
+pub fn fitting(q: &str, all: &[(String, String)]) -> Vec<usize> {
+    let q = Query::new(q);
+    let mut v = closest(all.iter().enumerate().filter_map(|(i, (n, w))| q.score(n, w).map(|f| (f, i))).collect());
+    v.sort();
+    v.into_iter().map(|(_, i)| i).collect()
 }
 
 /// A place as the rail names it.
@@ -220,10 +279,10 @@ fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
     // a place of this app found by one of its own words ("gpu") comes before programs with the
     // word in their name (only the very name typed comes before that)
     let own = |h: &Hit| h.page != "center-apps" && h.at.is_none() && plain(&h.words).split_whitespace().any(|w| w == q.text);
-    let mut v: Vec<(u32, usize, &Hit)> = all.iter().enumerate().filter_map(|(i, h)| q.score(&h.names, &h.words).map(|s| (if own(h) { s.min(1) } else { s }, i, h))).collect();
-    v.sort_by_key(|(s, i, _)| (*s, *i));
+    let mut v: Vec<(Fit, (usize, &Hit))> = closest(all.iter().enumerate().filter_map(|(i, h)| q.score(&h.names, &h.words).map(|s| (if own(h) { (s.0, s.1.min(1)) } else { s }, (i, h)))).collect());
+    v.sort_by_key(|(s, (i, _))| (*s, *i));
     let mut places: Vec<(&str, Vec<&Hit>)> = vec![];
-    for (_, _, h) in v {
+    for (_, (_, h)) in v {
         match places.iter_mut().find(|(p, _)| *p == h.place()) {
             Some((_, l)) => l.push(h),
             None => places.push((h.place(), vec![h])),
@@ -233,6 +292,43 @@ fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
     places.sort_by_key(|(p, _)| *p == kdepages::PLACE);
     let most = if places.len() > 2 || places.last().is_some_and(|(p, _)| *p == kdepages::PLACE) { EACH } else { ALONE };
     places.into_iter().flat_map(|(_, l)| l.into_iter().take(most)).collect()
+}
+
+/// What a sentence says is wrong ("the sound is gone"), found by its meaning. Three at most.
+struct Faults {
+    matcher: Matcher,
+    /// those that this PC can have
+    hits: Vec<(String, Hit)>,
+}
+
+impl Faults {
+    /// Reads files and this PC's library of games.
+    fn load(m: &Manifest, fits: &[bool]) -> Option<Faults> {
+        let s = Symptoms::load().ok()?;
+        let games = andalus_core::steamlib::read_home(&andalus_core::data::home()).games;
+        let matcher = Matcher::load(&s).ok()?.with_games(games.iter().map(|g| g.name.as_str()));
+        let here = |t: &str| m.tool.iter().zip(fits).any(|(x, f)| *f && x.id == t);
+        let hits = s
+            .symptom
+            .iter()
+            .filter(|x| x.looks().any(|(t, _)| here(t)))
+            .map(|x| (x.id.clone(), Hit { title: x.name.get(lang()).into(), names: both(|l| x.name.get(l).into()), kind: String::new(), words: String::new(), page: "troubleshoot".into(), at: Some(x.id.clone()), sign: Sign::Place }))
+            .collect();
+        Some(Faults { matcher, hits })
+    }
+
+    /// Before everything else, when a fault is said; what else Help has comes right behind.
+    fn before(&self, q: &str, rest: Vec<Hit>) -> Vec<Hit> {
+        let mut v: Vec<Hit> = self.matcher.rank(q, true).into_iter().filter_map(|id| self.hits.iter().find(|(x, _)| x == id).map(|(_, h)| h.clone())).take(3).collect();
+        if v.is_empty() {
+            return rest;
+        }
+        let (help, others): (Vec<Hit>, Vec<Hit>) = rest.into_iter().partition(|h| h.place() == "troubleshoot");
+        let help: Vec<Hit> = help.into_iter().filter(|h| !v.iter().any(|x| x.title == h.title)).take(EACH - v.len()).collect();
+        v.extend(help);
+        v.extend(others);
+        v
+    }
 }
 
 /// Both languages of something that has a name in each.
@@ -539,16 +635,20 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
 
     let all = Rc::new(RefCell::new(hits(st)));
     let shown: Rc<RefCell<Vec<Hit>>> = Rc::default();
+    let faults: Rc<RefCell<Option<Faults>>> = Rc::default();
     // the text the list was made for (the field tells about typing a moment later)
     let made: Rc<RefCell<Option<glib::GString>>> = Rc::default();
     let fill: Rc<dyn Fn()> = {
-        let (all, shown, made, list, entry, none, start, sc) = (all.clone(), shown.clone(), made.clone(), list.clone(), entry.downgrade(), none.clone(), start.clone(), sc.clone());
+        let (all, faults, shown, made, list, entry, none, start, sc) = (all.clone(), faults.clone(), shown.clone(), made.clone(), list.clone(), entry.downgrade(), none.clone(), start.clone(), sc.clone());
         let ctx = st.ctx.borrow().clone();
         Rc::new(move || {
             let Some(entry) = entry.upgrade() else { return };
             let q = entry.text();
             made.replace(Some(q.clone()));
-            let v: Vec<Hit> = best(&q, &all.borrow()).into_iter().cloned().collect();
+            let mut v: Vec<Hit> = best(&q, &all.borrow()).into_iter().cloned().collect();
+            if let Some(f) = faults.borrow().as_ref() {
+                v = f.before(&q, v);
+            }
             list.remove_all();
             for h in &v {
                 list.append(&row(h, ctx.as_deref()));
@@ -643,10 +743,12 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
         let r = crate::engine::bg(|| {
             Manifest::load().map(|m| {
                 let fits = trouble::detect(&m);
-                (m, fits, ttests::fitting())
+                let faults = Faults::load(&m, &fits);
+                (m, fits, ttests::fitting(), faults)
             })
         });
-        if let Ok((m, fits, tests)) = r.await {
+        if let Ok((m, fits, tests, found)) = r.await {
+            faults.replace(found);
             all.borrow_mut().extend(fixes(&m, &fits, &tests));
             fill();
         }
@@ -662,7 +764,7 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
 mod tests {
     use super::*;
 
-    fn score(q: &str, names: &str, words: &str) -> Option<u32> {
+    fn score(q: &str, names: &str, words: &str) -> Option<Fit> {
         Query::new(q).score(names, words)
     }
 
@@ -741,6 +843,44 @@ mod tests {
             let v: Vec<_> = best(q, &all).iter().filter_map(|h| h.at.clone()).collect();
             assert!(v.iter().take(3).any(|x| x == at), "{q}: {v:?}");
         }
+    }
+
+    #[test]
+    fn a_fault_that_is_said_comes_first() {
+        let m = Manifest::load().unwrap();
+        let mut f = Faults::load(&m, &vec![true; m.tool.len()]).unwrap();
+        let all: Vec<Hit> = [hit("Sound", "صوت", "thing"), hit("Volume control", "sound", "center-apps"), hit("No sound", "", "troubleshoot")].into_iter().chain(fixes(&m, &vec![true; m.tool.len()], &Default::default())).collect();
+        let see = |f: &Faults, q: &str| f.before(q, best(q, &all).into_iter().cloned().collect());
+        for (q, at) in [("no sound", "no-sound"), ("الصوت ما يشتغل", "no-sound"), ("the update is stuck", "update-fails"), ("اللابتوب ما يصحى بعد النوم", "no-wake")] {
+            let v = see(&f, q);
+            assert_eq!(v[0].at.as_deref(), Some(at), "{q}");
+            // its place stands once
+            let n = v.iter().take_while(|h| h.place() == "troubleshoot").count();
+            assert!(n <= EACH && v[n..].iter().all(|h| h.place() != "troubleshoot"), "{q}");
+        }
+        // a thing by its name is no fault
+        assert_ne!(see(&f, "sound")[0].at.as_deref(), Some("no-sound"));
+        // what this PC cannot have is not said
+        f.hits.retain(|(id, _)| id != "no-wake");
+        assert!(see(&f, "it does not wake up").iter().all(|h| h.at.as_deref() != Some("no-wake")));
+    }
+
+    #[test]
+    fn questions_lose_their_frame() {
+        for (q, names, words) in [("how do i change the wallpaper", "Wallpaper", ""), ("كيف أغير الخلفية", "الخلفية", ""), ("وين الطابعة", "الطابعات", ""), ("where are my fonts?", "Fonts", "")] {
+            assert!(score(q, names, words).is_some_and(|f| f.0 == 0), "{q}");
+        }
+        // a verb helps the order and hides nothing
+        assert!(score("remove program", "Remove programs", "") < score("remove program", "Programs", ""));
+        assert!(score("change wallpaper", "Wallpaper", "").is_some());
+        // typed alone it is what is looked for
+        assert!(score("remove", "Wallpaper", "").is_none() && score("remove", "Remove packages", "").is_some());
+        assert!(score("كيف", "الألعاب", "").is_none());
+        // the more of the words, the better; half of them only when nothing has all
+        let all = [hit("Font size", "", "center-look"), hit("Fonts", "", "center-look"), hit("Window size", "", "center-look")];
+        let titles = |q: &str| best(q, &all).iter().map(|h| h.title.clone()).collect::<Vec<_>>();
+        assert_eq!(titles("font size"), ["Font size"]);
+        assert_eq!(titles("font printer"), ["Font size", "Fonts"]);
     }
 
     #[test]

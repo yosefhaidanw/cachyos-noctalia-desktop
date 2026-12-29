@@ -172,7 +172,6 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "Reference uses KCalc (kcalc)."
 
 [[app]]
 id = "konsole"
@@ -284,7 +283,7 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "GPL-2.0"
-notes = "realtime-privileges (installed on reference) gives low-latency audio permissions."
+notes = "realtime-privileges lets it record without delay."
 
 [[app]]
 id = "parabolic"
@@ -437,7 +436,6 @@ packages.repo = "extra"
 recommended = false
 installed_on_reference = false
 license = "MIT"
-notes = "nvtop is installed on reference (as dependency); amdgpu_top is the addition."
 
 [[app]]
 id = "antimicrox"
@@ -2343,7 +2341,7 @@ license = "GPL-3.0-only"
 [[app]]
 id = "headsetcontrol"
 name = "HeadsetControl"
-description = "Your own voice in the headphones (sidetone), the battery and more of gaming headsets. A command for the terminal, without a window."
+description = "Shows a gaming headset's battery and lets you hear your own voice in it."
 category = "hardware"
 source = "repo"
 packages.pacman = ["headsetcontrol"]
@@ -3189,7 +3187,7 @@ tags = ["backup"]
 [[app]]
 id = "kup"
 name = "Kup"
-description = "Plasma's own backup: copies of your folders to a drive, made when it is connected."
+description = "Plasma's own backup: copies your folders to a drive when it is connected."
 category = "system"
 icon = "kup"
 source = "repo"
@@ -4553,7 +4551,7 @@ notes = "There is no Outlook program for Linux; this is the website for private 
 [[app]]
 id = "freeoffice"
 name = "FreeOffice"
-description = "SoftMaker's free office that keeps Word, Excel and PowerPoint files as they look."
+description = "SoftMaker's free office. Word, Excel and PowerPoint files keep their look."
 category = "office"
 role = "office"
 icon = "freeoffice-textmaker"

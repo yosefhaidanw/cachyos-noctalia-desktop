@@ -108,6 +108,18 @@ pub const PLURALS: &[Plural] = &[
         ["إزالة الحزم", "إزالة حزمة واحدة", "إزالة حزمتين", "إزالة {n} حزم", "إزالة {n} حزمةً", "إزالة {n} حزمة"],
     ),
     (
+        "ap.t_flatpak_out",
+        ["Remove 1 Flatpak app", "Remove {n} Flatpak apps"],
+        [
+            "إزالة تطبيقات Flatpak",
+            "إزالة تطبيق واحد من Flatpak",
+            "إزالة تطبيقين من Flatpak",
+            "إزالة {n} تطبيقات من Flatpak",
+            "إزالة {n} تطبيقًا من Flatpak",
+            "إزالة {n} تطبيق من Flatpak",
+        ],
+    ),
+    (
         "ap.t_flatpak",
         ["Install 1 Flatpak app", "Install {n} Flatpak apps"],
         [
@@ -135,7 +147,20 @@ pub const PLURALS: &[Plural] = &[
 
 /// Every counted text: this table and the ones kept with their pages.
 pub fn all() -> impl Iterator<Item = &'static Plural> {
-    PLURALS.iter().chain(super::dash6::PLURALS).chain(super::ttests::PLURALS).chain(super::redesign::PLURALS).chain(super::devices::PLURALS).chain(super::updates::PLURALS).chain(super::safety::PLURALS).chain(super::everyday::PLURALS).chain(super::fixes::PLURALS)
+    PLURALS
+        .iter()
+        .chain(super::dash6::PLURALS)
+        .chain(super::ttests::PLURALS)
+        .chain(super::redesign::PLURALS)
+        .chain(super::devices::PLURALS)
+        .chain(super::updates::PLURALS)
+        .chain(super::safety::PLURALS)
+        .chain(super::everyday::PLURALS)
+        .chain(super::fixes::PLURALS)
+        .chain(super::input7::PLURALS)
+        .chain(super::sound7::PLURALS)
+        .chain(super::computer7::PLURALS)
+        .chain(super::home7::PLURALS)
 }
 
 /// Which of the six Arabic forms `n` takes (CLDR plural rules for Arabic).

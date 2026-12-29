@@ -67,28 +67,50 @@
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
+// (the page Bluetooth comes next)
+#[cfg_attr(not(test), allow(dead_code))]
+mod bluez;
+mod basins;
 mod changes;
 mod choices;
 mod column;
 mod config;
 mod court;
+mod disks;
 mod desktop;
+// (the page Sound comes next)
+#[cfg_attr(not(test), allow(dead_code))]
+mod dial;
 mod engine;
 mod find;
 mod frame;
+// (Home's doors use it)
+#[allow(dead_code)]
+mod glance;
 mod glyph;
+#[allow(dead_code)]
+mod handset;
 mod i18n;
+// (its new parts are for the page "Phone" that is built next)
+#[allow(dead_code)]
 mod kdeconnect;
 mod kdepages;
 mod kit;
+#[allow(dead_code)] // (for the pages of Devices that are being built anew)
+mod keymap;
 mod leaf;
 mod lookdata;
+mod measure;
 mod mem;
 mod order;
 mod pages;
 mod mock;
 mod gone;
 mod now;
+mod mode;
+// (the page "Internet" that uses it is built next)
+#[allow(dead_code)]
+mod nm;
 mod pic;
 mod power;
 mod preview;
@@ -96,6 +118,8 @@ mod rail;
 mod relight;
 mod render;
 mod restart;
+#[allow(dead_code)]
+mod remote;
 mod runner;
 mod shelf;
 mod shot;
@@ -114,6 +138,8 @@ mod udisks;
 mod tour;
 mod visual;
 mod widgets;
+#[allow(dead_code)] // (the page "Get apps" shows them: not built yet)
+mod wishes;
 
 use gtk::{gio, glib, prelude::*};
 
@@ -130,6 +156,7 @@ pub struct Args {
 
 const PAGES: &[&str] = &[
     "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "kit", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery", "kit",
+    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery", "measures",
 ];
 
 fn help() -> String {

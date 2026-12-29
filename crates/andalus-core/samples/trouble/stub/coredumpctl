@@ -1,0 +1,2 @@
+#!/bin/sh
+cat "$SAMPLE/coredumpctl" 2>/dev/null

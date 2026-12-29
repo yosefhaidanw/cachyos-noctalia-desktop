@@ -41,7 +41,7 @@ A job is JSON on the helper's stdin: a run id and a list of operations.
 
 **Operations:**
 
-- `snapshot`, `upgrade`, `install`, `remove`, `flatpak`, `drivers`
+- `snapshot`, `upgrade`, `install`, `remove`, `remove_named` (what a question named; refused when more would go), `flatpak`, `flatpak_remove` (never the app's data), `drivers`
 - `service`
 - `tweak_file`, `restore_file`
 - `power_profile`

@@ -1,15 +1,13 @@
 //! Game launch options: what this PC has for them, the one line its switches compose (the Games
-//! page, pages/games.rs), and MangoHud's simple settings file.
+//! page, pages/games.rs), and what MangoHud's settings file says of its keys.
 //!
 //! Sources (checked 2026-12): Proton-GE and Proton-CachyOS READMEs (PROTON_ENABLE_WAYLAND,
 //! DXVK_HDR, PROTON_FSR4_UPGRADE, PROTON_DLSS_UPGRADE, PROTON_LOCAL_SHADER_CACHE,
 //! WINE_FULLSCREEN_FSR), the Valve Proton README (PROTON_LOG, PROTON_USE_WINED3D,
 //! PROTON_NO_NTSYNC), the CachyOS wiki gaming page (game-performance, the order of a line),
-//! MangoHud's README (keys, MANGOHUD_CONFIG, read_cfg, no_display, fps_limit), gamescope's README.
-//! The DLL-override line (WINEDLLOVERRIDES: OnlineFix64, SteamOverlay64, winmm, dnet,
-//! steam_api64, winhttp) is offered as a switch, off by default: it makes Wine
-//! load those DLLs from the game's folder first (mod loaders, Online-Fix, Steam API
-//! replacements) and keeps the Steam overlay's DLL out.
+//! MangoHud's README and overlay_params.cpp (keys, MANGOHUD_CONFIG, read_cfg, no_display, fps_only,
+//! fps_limit), gamescope's README. The DLL overrides are a switch, off by default: Wine loads those
+//! DLLs from the game's folder first (mod loaders bring them) and leaves the Steam overlay's out.
 use andalus_core::system::have;
 
 /// What this PC has, for the options.
@@ -26,6 +24,9 @@ pub struct Here {
     pub game_performance: bool,
     pub gamemode: bool,
     pub gamescope: bool,
+    /// the screen games run on: width, height, Hz as they are now
+    pub screen: Option<(i32, i32, i32)>,
+    pub mango: Mango,
 }
 
 fn read_vendors() -> (bool, bool) {
@@ -67,7 +68,18 @@ pub fn probe() -> Here {
         game_performance: have("game-performance"),
         gamemode: have("gamemoderun"),
         gamescope: have("gamescope"),
+        screen: game_screen(),
+        mango: Mango::read(),
     }
+}
+
+/// The screen games run on, as it stands: gamescope without a size makes 1280x720 of every game.
+fn game_screen() -> Option<(i32, i32, i32)> {
+    let l = andalus_core::screens::read().ok()?;
+    let s = andalus_core::screens::game_screen(&l)?;
+    let m = s.now().filter(|m| m.w > 0 && m.h > 0 && m.hz >= 1.0)?;
+    let (w, h) = if s.turn.sideways() { (m.h, m.w) } else { (m.w, m.h) };
+    Some((w, h, m.hz.round() as i32))
 }
 
 /// The Vulkan HDR layer's manifest (vk-hdr-layer): without it ENABLE_HDR_WSI does nothing.
@@ -99,12 +111,20 @@ fn strip_ansi(s: &str) -> String {
     out
 }
 
-/// The switches.
+/// How much MangoHud shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Overlay {
+    #[default]
+    Off,
+    Number,
+    All,
+}
+
+/// The switches, and what of this PC their words depend on (`mango`, `screen`, `hdr_wsi`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Opts {
-    pub mangohud: bool,
-    pub hidden: bool,
-    /// MangoHud's frame limit (0 = off)
+    pub overlay: Overlay,
+    /// MangoHud's frame limit (0 = off); it works without the overlay too
     pub limit: u32,
     /// "game-performance", "gamemoderun" or empty
     pub perf: String,
@@ -126,14 +146,32 @@ pub struct Opts {
     pub wined3d: bool,
     /// Proton writes a log into the home folder
     pub log: bool,
+    pub mango: Mango,
+    pub screen: Option<(i32, i32, i32)>,
 }
 
 /// The DLL overrides: the game's own copies of these DLLs first, the Steam overlay's DLL out.
 pub const DLL_OVERRIDES: &str = r#"WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b""#;
 
+/// Nothing was chosen: there is no line to copy.
+pub fn is_empty(o: &Opts) -> bool {
+    let (v, w) = halves(o);
+    v.is_empty() && w.is_empty()
+}
+
 /// One line: variables, then the wrappers, then %command% (the order the CachyOS wiki gives).
 pub fn compose(o: &Opts) -> String {
+    let (mut v, w) = halves(o);
+    v.extend(w);
+    v.push("%command%".into());
+    v.join(" ")
+}
+
+/// The variables and the programs around the game: Heroic and Lutris have a place for each.
+pub fn halves(o: &Opts) -> (Vec<String>, Vec<String>) {
     let mut v: Vec<String> = vec![];
+    let mut w: Vec<String> = vec![];
+    let scope = o.screen.filter(|_| o.gamescope);
     if o.dll {
         v.push(DLL_OVERRIDES.into());
     }
@@ -147,12 +185,12 @@ pub fn compose(o: &Opts) -> String {
         v.push("PROTON_LOG=1".into());
     }
     // (inside gamescope the game is not a Wayland window of its own)
-    if (o.wayland || o.hdr) && !o.gamescope {
+    if (o.wayland || o.hdr) && scope.is_none() {
         v.push("PROTON_ENABLE_WAYLAND=1".into());
     }
-    if o.hdr || o.gamescope {
+    if o.hdr || scope.is_some() {
         v.push("DXVK_HDR=1".into());
-        if o.hdr_wsi && !o.gamescope {
+        if o.hdr_wsi && scope.is_none() {
             v.push("ENABLE_HDR_WSI=1".into());
         }
     }
@@ -169,71 +207,124 @@ pub fn compose(o: &Opts) -> String {
         v.push("PROTON_LOCAL_SHADER_CACHE=1".into());
     }
     // (MangoHud's README: not around or inside gamescope)
-    let mango = o.mangohud && !o.gamescope;
-    if mango && (o.hidden || o.limit > 0) {
-        // read_cfg: the settings file still counts (MANGOHUD_CONFIG alone replaces it)
-        let mut c = vec!["read_cfg".to_string()];
-        if o.hidden {
-            c.push("no_display".into());
+    let mango = (o.overlay != Overlay::Off || o.limit > 0) && scope.is_none();
+    if mango {
+        // read_cfg: the settings file still counts (MANGOHUD_CONFIG alone replaces it). The number
+        // alone goes without the file: MangoHud does not mean fps_only to stand with other parts.
+        let mut c: Vec<String> = vec![];
+        match o.overlay {
+            Overlay::Off => c.extend(["read_cfg".into(), "no_display".into()]),
+            Overlay::Number => c.push("fps_only".into()),
+            Overlay::All if o.mango.hidden => c.extend(["read_cfg".into(), "no_display=0".into()]),
+            Overlay::All if o.limit > 0 => c.push("read_cfg".into()),
+            Overlay::All => {}
         }
         if o.limit > 0 {
             c.push(format!("fps_limit={}", o.limit));
         }
-        v.push(format!("MANGOHUD_CONFIG={}", c.join(",")));
+        if let (Overlay::Number, Some(k)) = (o.overlay, o.mango.own_toggle()) {
+            c.push(format!("toggle_hud={k}"));
+        }
+        if !c.is_empty() {
+            v.push(format!("MANGOHUD_CONFIG={}", c.join(",")));
+        }
     }
     if !o.perf.is_empty() {
-        v.push(o.perf.clone());
+        w.push(o.perf.clone());
     }
-    if o.gamescope {
-        v.push("gamescope -f --hdr-enabled --".into());
+    if let Some((x, y, hz)) = scope {
+        w.push(format!("gamescope -W {x} -H {y} -r {hz} -f --hdr-enabled --"));
     }
     if mango {
-        v.push("mangohud".into());
+        w.push("mangohud".into());
     }
-    v.push("%command%".into());
-    v.join(" ")
+    (v, w)
 }
-
-/// The simple MangoHud setup this page writes.
-pub const MANGO_CONF: &str = "# Andalus Center (Game launch options): a simple MangoHud setup.\n\
-# Left Ctrl + Left Shift + F10 shows or hides it; delete no_display to see it from the start.\n\
-# (Not F12: Steam takes a screenshot on F12. Not F5/F9: quick save/load in many games.)\n\
-no_display\n\
-toggle_hud=Control_L+Shift_L+F10\n\
-toggle_hud_position=Control_L+Shift_L+F8\n\
-toggle_fps_limit=Control_L+Shift_L+F7\n\
-toggle_logging=Control_L+Shift_L+F6\n\
-reload_cfg=Control_L+Shift_L+F4\n\
-position=top-left\n\
-fps\n\
-frametime\n\
-frame_timing\n\
-gpu_stats\n\
-gpu_temp\n\
-cpu_stats\n\
-cpu_temp\n\
-ram\n\
-vram\n";
 
 pub fn mango_path() -> std::path::PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(|| andalus_core::data::home().join(".config"));
     base.join("MangoHud/MangoHud.conf")
 }
 
-/// Write MangoHud.conf; an existing one is kept as MangoHud.conf.bak-<time>. Returns the backup.
-pub fn write_mango(path: &std::path::Path) -> Result<Option<std::path::PathBuf>, String> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+// ------------------------------------------------------------------------- MangoHud's own settings
+
+/// What MangoHud's settings file says that matters here.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Mango {
+    /// as the file has them; empty: MangoHud's own keys
+    keys: [String; 5],
+    /// it starts hidden
+    pub hidden: bool,
+    /// more than one frame limit to switch between
+    pub limits: bool,
+}
+
+/// What a key does, in the order of [`Mango::keys`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    Toggle,
+    Position,
+    Limit,
+    Log,
+    Reload,
+}
+
+/// The names in the file and the keys MangoHud has when it names none (its overlay_params.cpp).
+const KEYS: [(&str, &str); 5] = [
+    ("toggle_hud", "Shift_R+F12"),
+    ("toggle_hud_position", "Shift_R+F11"),
+    ("toggle_fps_limit", "Shift_L+F1"),
+    ("toggle_logging", "Shift_L+F2"),
+    ("reload_cfg", "Shift_L+F4"),
+];
+
+impl Mango {
+    pub fn parse(text: &str) -> Mango {
+        let mut m = Mango::default();
+        for l in text.lines() {
+            let l = l.split('#').next().unwrap_or_default().trim();
+            let (k, v) = l.split_once('=').map_or((l, ""), |(k, v)| (k.trim(), v.trim()));
+            if let Some(i) = KEYS.iter().position(|(n, _)| *n == k) {
+                m.keys[i] = v.chars().filter(|c| !c.is_whitespace()).collect();
+            } else if k == "no_display" {
+                m.hidden = v != "0";
+            } else if k == "fps_limit" {
+                m.limits = v.split([',', '+']).filter(|n| !n.trim().is_empty()).count() > 1;
+            }
+        }
+        m
     }
-    let mut backup = None;
-    if path.exists() {
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let b = path.with_file_name(format!("MangoHud.conf.bak-{t}"));
-        std::fs::copy(path, &b).map_err(|e| e.to_string())?;
-        backup = Some(b);
+
+    fn read() -> Mango {
+        Mango::parse(&std::fs::read_to_string(mango_path()).unwrap_or_default())
     }
-    std::fs::write(path, MANGO_CONF).map_err(|e| e.to_string())?;
-    Ok(backup)
+
+    /// The keys of an action as X names them.
+    pub fn keys(&self, a: Act) -> Vec<&str> {
+        let own = self.keys[a as usize].as_str();
+        (if own.is_empty() { KEYS[a as usize].1 } else { own }).split('+').filter(|k| !k.is_empty()).collect()
+    }
+
+    /// The person's own key for showing it, when it can stand in a line.
+    fn own_toggle(&self) -> Option<&str> {
+        Some(self.keys[Act::Toggle as usize].as_str()).filter(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b"_+".contains(&b)))
+    }
+}
+
+/// The side a key is on, and what stands on it: "Control_L" → (left, "Ctrl").
+pub fn key_name(x: &str) -> (Option<bool>, String) {
+    let (left, base) = match (x.strip_suffix("_L"), x.strip_suffix("_R")) {
+        (Some(b), _) => (Some(true), b),
+        (_, Some(b)) => (Some(false), b),
+        _ => (None, x),
+    };
+    let base = match base {
+        "Control" => "Ctrl",
+        "Super" | "Meta" => "Win",
+        "ISO_Level3_Shift" => "AltGr",
+        b => b,
+    };
+    (left, base.to_string())
 }
 
 #[cfg(test)]
@@ -243,18 +334,14 @@ mod tests {
     #[test]
     fn composes_in_order() {
         assert_eq!(compose(&Opts::default()), "%command%");
-        let o = Opts { mangohud: true, perf: "game-performance".into(), ..Default::default() };
+        assert!(is_empty(&Opts { hdr_wsi: true, screen: Some((1, 1, 1)), ..Default::default() }), "what this PC has is no choice");
+        let o = Opts { overlay: Overlay::All, perf: "game-performance".into(), ..Default::default() };
         assert_eq!(compose(&o), "game-performance mangohud %command%");
-        let o = Opts { mangohud: true, hidden: true, limit: 60, hdr: true, ..Default::default() };
-        assert_eq!(compose(&o), "PROTON_ENABLE_WAYLAND=1 DXVK_HDR=1 MANGOHUD_CONFIG=read_cfg,no_display,fps_limit=60 mangohud %command%");
-        // the overlay settings only with the overlay; Wayland once for Wayland and HDR
-        let o = Opts { hidden: true, limit: 60, wayland: true, hdr: true, hdr_wsi: true, ..Default::default() };
+        // Wayland once for Wayland and HDR
+        let o = Opts { wayland: true, hdr: true, hdr_wsi: true, ..Default::default() };
         assert_eq!(compose(&o), "PROTON_ENABLE_WAYLAND=1 DXVK_HDR=1 ENABLE_HDR_WSI=1 %command%");
         let o = Opts { fsr4: true, dlss: true, fsr1: true, cache: true, perf: "gamemoderun".into(), ..Default::default() };
         assert_eq!(compose(&o), "PROTON_FSR4_UPGRADE=1 PROTON_DLSS_UPGRADE=1 WINE_FULLSCREEN_FSR=1 PROTON_LOCAL_SHADER_CACHE=1 gamemoderun %command%");
-        // gamescope is around the game, without MangoHud and without a Wayland window inside
-        let o = Opts { gamescope: true, mangohud: true, limit: 60, wayland: true, perf: "game-performance".into(), ..Default::default() };
-        assert_eq!(compose(&o), "DXVK_HDR=1 game-performance gamescope -f --hdr-enabled -- %command%");
         let o = Opts { no_ntsync: true, wined3d: true, log: true, ..Default::default() };
         assert_eq!(compose(&o), "PROTON_NO_NTSYNC=1 PROTON_USE_WINED3D=1 PROTON_LOG=1 %command%");
         // the DLL overrides only when asked for, first; %command% exactly once
@@ -262,20 +349,51 @@ mod tests {
             assert_eq!(line.matches("%command%").count(), 1);
             assert!(!line.contains("DLLOVERRIDES"));
         }
-        let o = Opts { dll: true, mangohud: true, ..Default::default() };
-        assert_eq!(compose(&o), r#"WINEDLLOVERRIDES="OnlineFix64=n;SteamOverlay64=n;winmm=n,b;dnet=n;steam_api64=n;winhttp=n,b" mangohud %command%"#);
+        let o = Opts { dll: true, overlay: Overlay::All, ..Default::default() };
+        assert_eq!(compose(&o), format!("{DLL_OVERRIDES} mangohud %command%"));
     }
 
     #[test]
-    fn writes_mango_with_a_backup() {
-        let d = andalus_core::scratch::Scratch::new("mango");
-        let p = d.join("MangoHud/MangoHud.conf");
-        assert_eq!(write_mango(&p).unwrap(), None);
-        assert!(std::fs::read_to_string(&p).unwrap().contains("toggle_hud=Control_L+Shift_L+F10"));
-        std::fs::write(&p, "fps\n").unwrap();
-        let b = write_mango(&p).unwrap().expect("a backup");
-        assert_eq!(std::fs::read_to_string(&b).unwrap(), "fps\n");
-        let _ = std::fs::remove_dir_all(&d);
+    fn the_overlay_and_the_frame_limit() {
+        let of = |overlay, limit, conf: &str| compose(&Opts { overlay, limit, mango: Mango::parse(conf), ..Default::default() });
+        // a limit alone: MangoHud keeps it and shows nothing
+        assert_eq!(of(Overlay::Off, 60, ""), "MANGOHUD_CONFIG=read_cfg,no_display,fps_limit=60 mangohud %command%");
+        assert_eq!(of(Overlay::Off, 0, ""), "%command%");
+        // the number alone: without the file's other settings, but with the person's key
+        assert_eq!(of(Overlay::Number, 0, ""), "MANGOHUD_CONFIG=fps_only mangohud %command%");
+        assert_eq!(of(Overlay::Number, 90, "toggle_hud = Control_L + F9"), "MANGOHUD_CONFIG=fps_only,fps_limit=90,toggle_hud=Control_L+F9 mangohud %command%");
+        assert_eq!(of(Overlay::Number, 0, "toggle_hud=$(x) y"), "MANGOHUD_CONFIG=fps_only mangohud %command%", "nothing strange gets into the line");
+        // everything: also when the file hides it at the start
+        assert_eq!(of(Overlay::All, 0, "fps\n"), "mangohud %command%");
+        assert_eq!(of(Overlay::All, 60, "no_display"), "MANGOHUD_CONFIG=read_cfg,no_display=0,fps_limit=60 mangohud %command%");
+    }
+
+    #[test]
+    fn gamescope_gets_the_screens_size() {
+        let o = Opts { gamescope: true, overlay: Overlay::All, limit: 60, wayland: true, perf: "game-performance".into(), screen: Some((3440, 1440, 175)), ..Default::default() };
+        // around the game, without MangoHud and without a Wayland window inside
+        assert_eq!(compose(&o), "DXVK_HDR=1 game-performance gamescope -W 3440 -H 1440 -r 175 -f --hdr-enabled -- %command%");
+        assert_eq!(compose(&Opts { gamescope: true, ..Default::default() }), "%command%", "no reading, no gamescope");
+    }
+
+    #[test]
+    fn the_line_in_two_halves_for_other_launchers() {
+        let o = Opts { dll: true, overlay: Overlay::All, limit: 60, perf: "game-performance".into(), ..Default::default() };
+        let (vars, wrap) = halves(&o);
+        assert_eq!(vars, [DLL_OVERRIDES, "MANGOHUD_CONFIG=read_cfg,fps_limit=60"]);
+        assert_eq!(wrap, ["game-performance", "mangohud"]);
+        assert_eq!(compose(&o), format!("{} {} %command%", vars.join(" "), wrap.join(" ")));
+    }
+
+    #[test]
+    fn mangohuds_keys_are_the_ones_in_its_file() {
+        let m = Mango::parse("# toggle_hud=Shift_R+F1\ntoggle_hud=Alt_L+F3\n toggle_hud = Control_L+Shift_L+F10 # mine\ntoggle_logging=\nfps_limit=0,60\n");
+        assert_eq!(m.keys(Act::Toggle), ["Control_L", "Shift_L", "F10"], "the last one counts");
+        assert_eq!((m.keys(Act::Log), m.keys(Act::Limit), m.limits, m.hidden), (vec!["Shift_L", "F2"], vec!["Shift_L", "F1"], true, false));
+        let m = Mango::parse("");
+        assert_eq!((m.keys(Act::Toggle), m.keys(Act::Position), m.keys(Act::Reload), m.limits), (vec!["Shift_R", "F12"], vec!["Shift_R", "F11"], vec!["Shift_L", "F4"], false));
+        assert!(!Mango::parse("fps_limit=60").limits && Mango::parse("no_display").hidden && !Mango::parse("no_display=0").hidden);
+        assert_eq!([key_name("Control_L"), key_name("Shift_R"), key_name("F10"), key_name("Super_L")], [(Some(true), "Ctrl".into()), (Some(false), "Shift".into()), (None, "F10".into()), (Some(true), "Win".into())]);
     }
 
     #[test]

@@ -494,6 +494,23 @@ mod tests {
     }
 
     #[test]
+    fn sentences_are_short_and_say_what_one_does() {
+        use crate::l10n::{field, Lang};
+        let c = Catalog::load().expect("catalog loads");
+        for a in &c.apps {
+            for lang in [Lang::En, Lang::Ar] {
+                let d = field(lang, "app", &a.id, "description", &a.description);
+                // (two lines of a card: nothing is ever cut off)
+                let n = d.chars().filter(|c| !matches!(c, '\u{200e}' | '\u{200f}')).count();
+                assert!(n <= 80, "{} {lang:?}: {n} letters", a.id);
+                // a note is for the person who reads it, not about the PC this was made on
+                let note = field(lang, "app", &a.id, "notes", &a.notes);
+                assert!(!note.contains("reference PC") && !note.contains("reference setup") && !note.contains("المرجعي"), "{} {lang:?}: {note}", a.id);
+            }
+        }
+    }
+
+    #[test]
     fn launchers_come_through_an_app() {
         let mut c = Catalog::load().expect("catalog loads");
         for id in ["gog-galaxy", "ea-app", "ubisoft-connect", "battle-net", "rockstar", "amazon-games"] {

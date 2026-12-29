@@ -17,9 +17,6 @@ case "${1:-check}" in
             say info mirrors_list "$(basename "$f")" "$n" "$days"
             [ "$n" = 0 ] && say fail mirrors_empty "$(basename "$f")"
         done
-        if tail -n 300 /var/log/pacman.log 2>/dev/null | grep -qiE 'failed retrieving file|404|could not resolve host|operation too slow'; then
-            say warn mirrors_errors
-        fi
         if have cachyos-rate-mirrors; then fact ts_tool cachyos-rate-mirrors; offer rank
         elif have reflector; then fact ts_tool reflector; offer rank
         else say info mirrors_no_tool

@@ -186,11 +186,11 @@ fn stands(run: &str) -> Vec<Standing> {
 }
 
 /// Set these values now, as a run of its own that the history knows by `by` (a page's change).
-/// When a step fails, what was set before it is put back.
-pub fn change(by: &str, steps: &[UserStep]) -> Res<String> {
+/// `more` is done after the steps, in the same run. When anything fails, what was set is put back.
+pub fn change(by: &str, steps: &[UserStep], more: impl FnOnce(&str) -> Res<()>) -> Res<String> {
     let _one = alone();
     let run = apply::new_run_id();
-    let r = carry_out(&run, steps);
+    let r = carry_out(&run, steps).and_then(|()| more(&run));
     let _ = state::record_run("apply", &serde_json::json!({ "run": run, "plan": {}, "failures": r.is_err() as u8, "by": by }));
     match r {
         Ok(()) => Ok(run),
@@ -460,10 +460,10 @@ mod tests {
 
     /// The others, by the first reason.
     const WAIT: &[(Wait, &str)] = &[
-        (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing bluetooth drivers look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
+        (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing firewall-on firewall-kdeconnect firewall-localsend firewall-steam firewall-minecraft firewall-sunshine bluetooth drivers dual-gpu-games look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
         (Wait::Removes, "remove-orphans look-fastfetch-stock"),
         (Wait::Bundle, "andalus-desktop kde-settings"),
-        (Wait::Service, "shortcut-guard desktop-refresh"),
+        (Wait::Service, "shortcut-guard desktop-refresh game-power"),
         (Wait::Unsure, "kde-desktop-basics"),
         (Wait::Script, "brave-user andalus-wallpapers noctalia-shell desktop-dotfiles gtk-apps-match unified-window-buttons win11-icons icon-overrides brand-app-icons thunar-explorer windows-shortcuts alt-f4-power desktop-menu launcher-cleanup default-apps andalus-desktop-app look-colors-materialyou look-colors-materialyou-light look-files-thunar look-gtk-adw-dark look-gtk-adw-light look-icons-andalus look-icons-andalus-light"),
     ];

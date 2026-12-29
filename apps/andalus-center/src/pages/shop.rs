@@ -128,9 +128,13 @@ fn pic(ctx: &Ctx, a: &App) -> gtk::Widget {
     widgets::app_pic(a, ctx.cat.stand_in(a))
 }
 
-/// Only packages can be removed here: a Flatpak or a web app has its own place.
+/// A web app has its own place, and so has a Flatpak that only this account has.
 fn removable(ctx: &Ctx, id: &str) -> bool {
-    !matches!(ctx.installed.get(id), None | Some(&"flatpak") | Some(&"webapp"))
+    match ctx.installed.get(id) {
+        None | Some(&"webapp") => false,
+        Some(&"flatpak") => ctx.cat.app(id).is_some_and(|a| !ctx.sys.flatpaks_own.contains(&a.packages.flatpak)),
+        _ => true,
+    }
 }
 
 pub fn role_name(ctx: &Ctx, id: &str) -> String {

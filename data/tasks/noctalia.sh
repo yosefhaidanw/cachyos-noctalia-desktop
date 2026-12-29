@@ -58,7 +58,7 @@ conf_matches() {
 import sys, tomllib
 src, cur, home = sys.argv[1:4]
 ADDED_IN_PLACE = ("launch_apps_as_systemd_services",)
-want = tomllib.loads(open(src).read().replace("/home/akrab", home))
+want = tomllib.loads(open(src).read().replace("@HOME@", home))
 try:
     have = tomllib.loads(open(cur).read())
 except Exception:

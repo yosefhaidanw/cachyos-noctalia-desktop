@@ -9,6 +9,7 @@ use std::rc::{Rc, Weak};
 
 pub fn load_css() {
     crate::theme::sheet(include_str!("../devices.css"), 14);
+    crate::theme::sheet(include_str!("../input7.css"), 14);
 }
 
 /// How wide the court is in a window of this width: the light falls on it.

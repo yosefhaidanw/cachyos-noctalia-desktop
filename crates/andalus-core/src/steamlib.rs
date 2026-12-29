@@ -131,6 +131,8 @@ pub struct Game {
     pub folder: PathBuf,
     /// Proton's folder for it (there when `tried`)
     pub compat: PathBuf,
+    /// when it was last played (Unix seconds; 0: never, or Steam does not say)
+    pub played: i64,
 }
 
 /// A game someone added to Steam by hand ("non-Steam game").
@@ -203,7 +205,8 @@ fn manifest(text: &str) -> Option<Game> {
     let name = name.trim().to_string();
     // (one folder's name: nothing that leads elsewhere)
     let dir = a.text("installdir").filter(|d| !d.is_empty() && *d != ".." && !d.contains('/')).unwrap_or_default();
-    (!name.is_empty()).then_some(Game { id, name, folder: dir.into(), ..Default::default() })
+    let played = a.text("LastPlayed").and_then(|t| t.trim().parse().ok()).filter(|t| *t > 0).unwrap_or(0);
+    (!name.is_empty()).then_some(Game { id, name, folder: dir.into(), played, ..Default::default() })
 }
 
 pub fn read_home(home: &Path) -> Library {
@@ -249,9 +252,11 @@ pub fn read_home(home: &Path) -> Library {
                             g.folder = real.join("common").join(&g.folder);
                         }
                         let had = games.entry(g.id).or_insert_with(|| g.clone());
+                        let played = had.played.max(g.played);
                         if g.tried && !had.tried {
                             *had = g;
                         }
+                        had.played = played;
                     }
                     None => lib.broken += 1,
                 }
@@ -377,6 +382,19 @@ mod tests {
         let l = read_home(&h);
         assert_eq!(names(&l), ["لعبة \"الفناء\" ウマ娘"]);
         assert_eq!(l.broken, 7);
+    }
+
+    #[test]
+    fn when_a_game_was_played() {
+        let of = |t: &str| manifest(&format!("\"AppState\" {{ \"appid\" \"5\" \"name\" \"X\" {t} }}")).unwrap().played;
+        assert_eq!((of("\"LastPlayed\" \"1798569000\""), of("\"LastPlayed\" \"0\""), of("\"LastPlayed\" \"soon\""), of("")), (1_798_569_000, 0, 0, 0));
+        // the same game in two folders: the later day counts
+        let h = Scratch::new("steam-played");
+        let (steam, flat) = (h.join(".local/share/Steam"), h.join(FLATPAK).join(".local/share/Steam"));
+        for (d, t) in [(&steam, 50), (&flat, 90)] {
+            put(&d.join("steamapps/appmanifest_5.acf"), &format!("\"AppState\" {{ \"appid\" \"5\" \"name\" \"X\" \"LastPlayed\" \"{t}\" }}"));
+        }
+        assert_eq!(read_home(&h).games[0].played, 90);
     }
 
     #[test]

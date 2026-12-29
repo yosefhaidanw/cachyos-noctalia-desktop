@@ -149,6 +149,10 @@ impl Waiting {
         };
         let mut remove: Vec<String> = vec![];
         for a in self.remove.iter().filter_map(|id| ctx.cat.app(id)) {
+            if ctx.installed.get(&a.id) == Some(&"flatpak") {
+                remove.push(a.packages.flatpak.clone());
+                continue;
+            }
             for real in a.packages.pacman.iter().chain(&a.packages.aur).flat_map(|p| ctx.sys.satisfied_by(p)) {
                 if !remove.contains(&real) {
                     remove.push(real);
@@ -852,7 +856,7 @@ impl Studio {
         let w = Rc::downgrade(self);
         wrong.connect_clicked(move |_| {
             if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
-                st.go_at("troubleshoot", Some(p.fix.into()));
+                st.go_at("troubleshoot", p.fix.first().map(|f| (*f).into()));
             }
         });
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);

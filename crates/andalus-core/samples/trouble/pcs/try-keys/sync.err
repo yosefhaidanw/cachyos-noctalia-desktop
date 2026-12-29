@@ -1,0 +1,2 @@
+error: core: signature from "Example Packager <packager@example.org>" is unknown trust
+error: failed to synchronize all databases (invalid or corrupted database (PGP signature))

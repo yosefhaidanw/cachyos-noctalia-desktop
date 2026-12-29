@@ -798,7 +798,7 @@ impl ApplyView {
                 RootOp::Flatpak { apps } => apps.iter().for_each(|p| {
                     inst.entry(p.as_str()).or_insert(format!("root:{i}"));
                 }),
-                RootOp::Remove { packages } => packages.iter().for_each(|p| {
+                RootOp::Remove { packages: gone } | RootOp::RemoveNamed { packages: gone, .. } | RootOp::FlatpakRemove { apps: gone } => gone.iter().for_each(|p| {
                     rem.entry(p.as_str()).or_insert(format!("root:{i}"));
                 }),
                 _ => {}
