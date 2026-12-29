@@ -639,6 +639,8 @@ impl Page {
                     own = true;
                 }
                 (_, Way::No(s, later)) => {
+                    // (alone in its run: then the run has to wait for the later one, too)
+                    own = true;
                     if !once {
                         note(s);
                     }

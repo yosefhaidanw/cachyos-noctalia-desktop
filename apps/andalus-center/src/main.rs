@@ -55,6 +55,7 @@
 //! Connect is asked on the session's bus: a private one in a test.
 //! ANDALUS_UPDATES_ROOT=<folder> stands in for this PC on the pages "updates" and "safety"
 //! (crates/andalus-core/src/updates.rs, safetynet.rs say what lies in it);
+//! ANDALUS_CENTER_UPD_STATE=none|never|old|done|restart|busy|bad: that state of "updates".
 //! ANDALUS_CENTER_UPD_PRESS=1 presses Check when "updates" opens (=files: the settings files).
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
