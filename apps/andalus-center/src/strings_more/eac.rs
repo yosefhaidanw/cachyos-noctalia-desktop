@@ -24,7 +24,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("eac.sum_todo", "Not set up yet", "لم يُعدّ بعد"),
     ("eac.sum_next", "Next: {}. Each step is checked again when you come back.", "التالي: {}. يُعاد فحص كل خطوة عند عودتك."),
     ("eac.st_done", "Done", "تم"),
-    ("eac.st_todo", "To do", "مطلوب"),
     ("eac.st_you", "Needs you", "يحتاج إليك"),
     ("eac.st_now", "Now", "الآن"),
     ("eac.st_later", "Later", "لاحقًا"),

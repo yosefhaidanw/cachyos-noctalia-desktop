@@ -736,6 +736,7 @@ impl Guide {
         for (id, r) in [("yes", remark(true, tr("eac.bitlocker"), tr(if e.bitlocker { "eac.bitlocker_on" } else { "eac.bitlocker_d" }))), ("no", remark(false, tr("eac.no_win"), tr("eac.no_win_d")))] {
             // (in a box: a row lies in one as the rows around it do)
             let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            b.add_css_class("k-fold-in");
             b.append(&r);
             s.add_named(&b, Some(id));
         }
