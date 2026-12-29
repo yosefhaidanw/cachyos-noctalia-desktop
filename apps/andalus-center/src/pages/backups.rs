@@ -105,7 +105,10 @@ fn says(files: Option<&Found>, system: Holds, now: i64) -> (Option<Level>, Strin
     let ago = |t: i64| dashboard::ago(now - t);
     let (_, _, more) = safety::stands(f, now);
     match (&f.state, f.holds(now)) {
-        (State::Last(_), Holds::Yes) => (Some(Level::Ok), tr(if system == Holds::Yes { "ut.b_all" } else { "ut.b_files" }).into(), more),
+        (State::Last(_), Holds::Yes) => {
+            let d = tr(if f.by_itself == Some(false) { "ut.b_hand_d" } else { "ut.b_ok_d" });
+            (Some(Level::Ok), tr(if system == Holds::Yes { "ut.b_all" } else { "ut.b_files" }).into(), d.into())
+        }
         (State::Last(_), Holds::Weak) if f.to == Where::SameDisk => (None, tr("ut.b_same").into(), tr("ut.b_same_d").into()),
         (State::Last(t), Holds::Weak) => (None, trf("ut.b_old", &[&ago(*t)]), more),
         (State::Failed(_), _) => (None, tr("ut.b_failed").into(), more),

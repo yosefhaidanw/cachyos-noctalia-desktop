@@ -80,7 +80,11 @@ pub(super) fn stands(f: &Found, now: i64) -> (Level, String, String) {
             Where::Unknown => {}
         }
     }
-    (level, title, d.join(" · "))
+    let d = d.join(" · ");
+    // (a sentence begins large, whichever of them comes first)
+    let mut c = d.chars();
+    let d = c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect());
+    (level, title, d)
 }
 
 /// The line in "All checks" for the system's snapshots.

@@ -141,6 +141,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ut.b_none", "Your own files have no copy yet", "ملفاتك بلا نسخة احتياطية بعد"),
     ("ut.b_none_d", "A copy on another drive brings them back when this one fails or a file is lost.", "نسخة على قرص آخر تعيدها إليك إن تعطّل هذا القرص أو ضاع ملف."),
     ("ut.b_all", "Your files and the system are covered", "ملفاتك والنظام محميّان"),
+    ("ut.b_ok_d", "There is nothing to do here.", "لا شيء عليك فعله هنا."),
+    ("ut.b_hand_d", "A copy is only made when you start it. The program can also do it by itself.", "تُؤخذ النسخة حين تشغّلها أنت فقط. يستطيع البرنامج أن يأخذها وحده أيضًا."),
     ("ut.b_files", "Your files are covered", "ملفاتك محميّة"),
     ("ut.b_same", "The copy of your files is on the same disk", "نسخة ملفاتك على القرص نفسه"),
     ("ut.b_same_d", "It helps when a file is lost, not when the disk fails.", "تنفع إن ضاع ملف، لا إن تعطّل القرص."),
