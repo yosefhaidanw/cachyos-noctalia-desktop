@@ -71,20 +71,6 @@ pub enum Act {
     Temp,
 }
 
-/// The part of Plasma that asks before it restarts (its own screen, with "Cancel").
-const PROMPT: &str = "org.kde.LogoutPrompt";
-
-/// Is it there? (Only in a session of KDE: elsewhere its screen would be a stranger's.)
-fn can_restart() -> bool {
-    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|x| x == "KDE")) && std::path::Path::new("/usr/share/dbus-1/services/org.kde.LogoutPrompt.service").exists()
-}
-
-/// Nothing restarts by this: the person answers Plasma's question.
-async fn ask_restart() -> Result<(), gtk::glib::Error> {
-    let bus = gio::bus_get_future(gio::BusType::Session).await?;
-    bus.call_future(Some(PROMPT), "/LogoutPrompt", PROMPT, "promptReboot", None, None, gio::DBusCallFlags::NONE, 10_000).await.map(drop)
-}
-
 #[derive(Clone)]
 pub struct Check {
     /// None = still checking
@@ -410,14 +396,7 @@ impl Board {
             Act::Safety => st.go("safety"),
             Act::Setup => st.open_tour(),
             Act::Temp => st.go_at("troubleshoot", Some("temp-files".into())),
-            Act::Restart => {
-                let w = Rc::downgrade(&st);
-                st.spawn(async move {
-                    if let (Err(e), Some(st)) = (ask_restart().await, w.upgrade()) {
-                        st.toast(e.message());
-                    }
-                });
-            }
+            Act::Restart => crate::restart::ask(&st),
             Act::Services(units) => services_dialog(&st, units.clone()),
             Act::Review => {
                 if let Some((p, name)) = &self.profile {
@@ -497,7 +476,7 @@ impl Board {
 
     fn show_health(self: &Rc<Self>, at: &str, h: &Health) {
         self.checked_at.replace(at.to_string());
-        self.set("0-restart", h.restart.as_ref().map(|k| Check::new(Level::Warn, tr("dash6.restart"), &trf("dash6.restart_d", &[&ltr(k)])).icon(ICON_RESTART.0, ICON_RESTART.1)).map(|c| if can_restart() { c.act(Act::Restart) } else { c }));
+        self.set("0-restart", h.restart.as_ref().map(|k| Check::new(Level::Warn, tr("dash6.restart"), &trf("dash6.restart_d", &[&ltr(k)])).icon(ICON_RESTART.0, ICON_RESTART.1)).map(|c| if crate::restart::possible() { c.act(Act::Restart) } else { c }));
         let (l, t, d) = super::safety::in_short(&h.nets, andalus_core::times::now());
         self.set("3-snapshots", Some(Check::new(l, &t, &d).act(Act::Safety)));
         let low = h.disks.iter().find(|d| d.avail < 20 << 30 || d.avail * 10 < d.size);

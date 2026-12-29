@@ -300,7 +300,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     ] {
         v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "devices".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
     }
-    for (at, key, words) in crate::pages::pointer::PLACES.iter().chain(crate::pages::rest::PLACES) {
+    for (at, key, words) in crate::pages::pointer::PLACES.iter().chain(crate::pages::night::PLACES).chain(crate::pages::sleep::PLACES) {
         v.push(Hit { title: tr(key).into(), names: pair(key), kind: String::new(), words: (*words).into(), page: "devices".into(), at: Some((*at).into()), sign: Sign::Glyph("dev") });
     }
     // the parts that are made of what belongs to them (sound, the network, the default apps)
@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn mouse_light_and_sleep_are_ours() {
-        let all: Vec<Hit> = crate::pages::pointer::PLACES.iter().chain(crate::pages::rest::PLACES).map(|(at, key, words)| Hit { names: pair(key), at: Some((*at).into()), ..hit(key, words, "devices") }).collect();
+        let all: Vec<Hit> = crate::pages::pointer::PLACES.iter().chain(crate::pages::night::PLACES).chain(crate::pages::sleep::PLACES).map(|(at, key, words)| Hit { names: pair(key), at: Some((*at).into()), ..hit(key, words, "devices") }).collect();
         for (q, at) in [("blue light", "rest-night"), ("ضوء ليلي", "rest-night"), ("sleep", "rest-sleep"), ("سكون", "rest-sleep"), ("lid", "rest-lid"), ("mouse speed", "mouse-speed"), ("سرعة الماوس", "mouse-speed"), ("enhance pointer precision", "mouse-acceleration"), ("تاتش باد", "mouse-touchpad"), ("natural scrolling", "mouse-natural")] {
             let v: Vec<_> = best(q, &all).iter().filter_map(|h| h.at.clone()).collect();
             assert!(v.iter().take(3).any(|x| x == at), "{q}: {v:?}");

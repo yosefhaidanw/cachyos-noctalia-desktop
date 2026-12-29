@@ -45,6 +45,34 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
         let st = st.clone();
         glib::timeout_add_local_once(Duration::from_millis(1300), move || match what.strip_prefix("find:") {
             Some(t) => crate::find::open_with(&st, t),
+            // =now:<setting>[-],…: these were switched on (off) at once, one press after another;
+            // =gone:<app>: remove it was pressed
+            None if what.starts_with("now:") => {
+                for id in what["now:".len()..].split(',') {
+                    let (id, on) = (id.trim_end_matches('-').to_string(), !id.ends_with('-'));
+                    let say = {
+                        let (w, id) = (Rc::downgrade(&st), id.clone());
+                        move || {
+                            if let Some(st) = w.upgrade() {
+                                eprintln!("now: {id}: shown {}, busy {}, at once {}, {:?}", crate::now::shown(&st, &id), crate::now::busy(&st, &id), crate::now::can_be_now(&st, &id), crate::now::why_waits(&st, &id));
+                            }
+                        }
+                    };
+                    say();
+                    crate::now::listen(&st, &st.win, say);
+                    crate::now::do_now(&st, &[id], on);
+                }
+            }
+            // =then:<app>: that is installed (simulated only), with something to do afterwards
+            None if what.starts_with("then:") && st.fake.is_some() => {
+                let profile = andalus_core::profile::Profile { name: "Apps".into(), apps: vec![what["then:".len()..].to_string()], ..Default::default() };
+                st.pending.replace(Some(crate::studio::Pending::Profile { profile, setup: false, title: String::new(), next: Some((crate::i18n::tr("page.updates").into(), "updates".into())) }));
+                st.go("apply");
+                // (and on to the page that says so)
+                let st = st.clone();
+                glib::timeout_add_local_once(Duration::from_secs(5), move || st.press_next());
+            }
+            None if what.starts_with("gone:") => crate::gone::ask(&st, &what["gone:".len()..]),
             None => match what.strip_prefix("open:") {
                 Some(t) => {
                     crate::find::open_with(&st, t);
@@ -268,6 +296,8 @@ fn pieces(w: &gtk::Widget, root: &gtk::Widget, clip: &graphene::Rect, out: &mut 
     }
     let text = w.downcast_ref::<gtk::Label>().map(|l| l.text().to_string());
     let leaf = text.as_ref().is_some_and(|t| !t.trim().is_empty()) || w.css_name() == "glyph" || w.is::<gtk::Button>() || matches!(w.css_name().as_str(), "water" | "basin" | "switch" | "entry" | "chart");
+    // (a row's face lies under its words, as wide as they are)
+    let leaf = leaf && !w.has_css_class("k-face") && !w.has_css_class("k-info");
     if leaf && b.width() > 1.0 && b.height() > 1.0 {
         if let Some(seen) = clip.intersection(&b) {
             let name = text.unwrap_or_else(|| format!("{} {}", w.css_name(), w.css_classes().join(".")));
@@ -354,7 +384,11 @@ fn pressables(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
     if !w.is_mapped() || !w.is_child_visible() || !w.is_sensitive() {
         return;
     }
-    if w.is::<gtk::Button>() || w.is::<gtk::Switch>() || w.is::<gtk::Entry>() || w.is::<gtk::Text>() || w.is::<gtk::DropDown>() || w.is::<gtk::MenuButton>() || w.is::<gtk::Scale>() || w.downcast_ref::<gtk::ListBoxRow>().is_some_and(|r| r.is_activatable()) {
+    // (segments: Tab stops at the chosen one, the arrows reach the others)
+    if w.css_name() == "toggle" && !w.is_focusable() {
+        return;
+    }
+    if w.is::<gtk::Button>() || w.is::<gtk::Switch>() || w.is::<gtk::Entry>() || w.is::<gtk::Text>() || w.is::<gtk::DropDown>() || w.is::<gtk::MenuButton>() || w.is::<gtk::Scale>() || w.is::<gtk::CheckButton>() || w.is_focusable() && w.css_name() == "toggle" || w.downcast_ref::<gtk::ListBoxRow>().is_some_and(|r| r.is_activatable()) {
         out.push(w.clone());
         return;
     }
@@ -498,6 +532,10 @@ fn moved(when: &str, a: &Stand, b: &Stand) -> usize {
         if w.parent().is_some_and(|p| p.ancestor(gtk::DropDown::static_type()).is_some()) {
             continue;
         }
+        // (the word beside a tick box says something else now; the room it stands in is looked at)
+        if w.parent().is_some_and(|p| p.has_css_class("k-says")) {
+            continue;
+        }
         let far = [r.x() - q.x(), r.y() - q.y(), r.width() - q.width(), r.height() - q.height()].iter().any(|d| d.abs() > 0.01);
         let tail = |s: &str| s.rsplit(' ').next().map(str::to_string);
         if far || tail(name) != tail(now) {
@@ -523,6 +561,8 @@ async fn still(st: &Rc<Studio>) {
             b.emit_clicked();
         } else if let Some(s) = w.downcast_ref::<gtk::Switch>() {
             s.set_active(!s.is_active());
+        } else if let Some(c) = w.downcast_ref::<gtk::CheckButton>() {
+            c.set_active(!c.is_active());
         }
     };
     let tabs = all(&|w| w.has_css_class("tab")).len().max(1);
@@ -543,7 +583,7 @@ async fn still(st: &Rc<Studio>) {
             let can = || {
                 all(&|w| {
                     w.is_sensitive()
-                        && (w.has_css_class("app-add") || w.is::<gtk::Switch>() && w.has_css_class("sw") && !w.downcast_ref::<gtk::Switch>().is_some_and(|s| s.is_active()) || w.is::<gtk::Button>() && w.parent().is_some_and(|p| p.has_css_class("app-row")) && w.has_css_class("more-link") || w.has_css_class("card-face") && w.parent().is_some_and(|p| p.has_css_class("no-foot") && !p.has_css_class("now")))
+                        && (w.has_css_class("app-add") || w.has_css_class("k-tick") || w.is::<gtk::Switch>() && w.has_css_class("sw") && !w.downcast_ref::<gtk::Switch>().is_some_and(|s| s.is_active()) || w.is::<gtk::Button>() && w.parent().is_some_and(|p| p.has_css_class("app-row")) && w.has_css_class("more-link") || w.has_css_class("card-face") && w.parent().is_some_and(|p| p.has_css_class("no-foot") && !p.has_css_class("now")))
                 })
             };
             // one of several, and lists: each is chosen, then what it was
@@ -560,7 +600,7 @@ async fn still(st: &Rc<Studio>) {
                     wrong += moved(&format!("tab {t} at {down}: list"), &first, &stand(&win));
                 }
             }
-            let ways = all(&|w| w.is_sensitive() && w.has_css_class("kb-one"));
+            let ways = all(&|w| w.is_sensitive() && (w.has_css_class("kb-one") || w.has_css_class("k-radio")));
             let on = ways.iter().find(|w| w.downcast_ref::<gtk::CheckButton>().is_some_and(|c| c.is_active())).cloned();
             for c in ways.iter().chain(&on).filter_map(|w| w.downcast_ref::<gtk::CheckButton>()) {
                 c.set_active(true);

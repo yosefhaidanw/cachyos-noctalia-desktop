@@ -61,6 +61,7 @@
 //! being made for ever).
 //! ANDALUS_CENTER_SPACE_RUN=1 presses "Count now" when the page "space" opens, =stop also "Stop" soon
 //! after; ANDALUS_SPACE_SLOW=<ms> makes the count wait that long at every folder.
+//! ANDALUS_KIT=<rows|choose|things|states|page>: the page "kit" shows the parts all pages are made of (kit.rs).
 //! ANDALUS_SCREENS_FAKE=<file.json> (a saved `kscreen-doctor -j`) stands in for the screens on the
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
@@ -78,18 +79,22 @@ mod glyph;
 mod i18n;
 mod kdeconnect;
 mod kdepages;
+mod kit;
 mod leaf;
 mod lookdata;
 mod mem;
 mod order;
 mod pages;
 mod mock;
+mod gone;
+mod now;
 mod pic;
 mod power;
 mod preview;
 mod rail;
 mod relight;
 mod render;
+mod restart;
 mod runner;
 mod shelf;
 mod shot;
@@ -123,7 +128,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "kit", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery", "kit",
 ];
 
 fn help() -> String {
@@ -207,6 +212,7 @@ fn main() -> glib::ExitCode {
             engine::load_early();
         }
         widgets::load_css();
+        kit::load_css();
         visual::load_css();
         changes::load_css();
         pages::tour::load_css();
