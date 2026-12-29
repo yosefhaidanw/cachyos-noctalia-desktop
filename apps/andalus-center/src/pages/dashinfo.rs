@@ -177,13 +177,15 @@ fn restart_due() -> Option<String> {
 
 pub fn health() -> Health {
     if fake() {
-        let one = std::env::var("ANDALUS_CENTER_FAKE_DASH").is_ok_and(|v| v == "one");
+        // 1: all of it; one: only the restart; service: only that; none
+        let what = std::env::var("ANDALUS_CENTER_FAKE_DASH").unwrap_or_default();
+        let is = |k: &str| what == k || !["one", "service", "none"].contains(&what.as_str());
         return Health {
-            nets: if one { Default::default() } else { super::safety::read() },
-            failed_units: if one { vec![] } else { vec![("bluetooth.service".into(), "Bluetooth service".into())] },
+            nets: if is("nets") { super::safety::read() } else { Default::default() },
+            failed_units: if is("service") { vec![("bluetooth.service".into(), "Bluetooth service".into())] } else { vec![] },
             disks: disks(),
             temp: None,
-            restart: Some("7.3.10-1-cachyos".into()),
+            restart: is("one").then(|| "7.3.10-1-cachyos".into()),
             last_update: gtk::glib::DateTime::now_local().and_then(|d| d.add_days(-9)).ok().and_then(|d| d.format("%Y-%m-%d %H:%M:%S").ok()).map(|s| s.to_string()),
         };
     }

@@ -111,6 +111,10 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .hand > box { margin: 0 0 .3rem 0; }
 .small .hand > box { margin: 0; }
 .hand > box > .more-link { min-height: 1.6rem; margin: -.1rem -.7rem; }
+.notes { margin: .7rem 0 0 0; }
+.note-text { font-size: .94rem; color: var(--ink-2); }
+.court .note .more-link { margin: 0 .3rem; }
+.small .notes { margin: .2rem 0 0 0; }
 .hand-state { font-size: .875rem; color: var(--ink-2); }
 .hand-state.look { color: var(--need-room); font-weight: 600; }
 .small .hand-state { margin: 0 0 0 .6rem; }

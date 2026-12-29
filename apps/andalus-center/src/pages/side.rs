@@ -1,5 +1,5 @@
 //! The room under "At hand" on Home: what happened lately (lately.rs) and now and then one offer
-//! (suggest.rs). Who is new here has "Begin here" in its place. It is not there when it is empty.
+//! (suggest.rs). Who is new here has "Begin here" in its place. Empty, it is open court.
 use super::home::{heading, room, short};
 use super::lately::{self, Item};
 use crate::engine::{self, TState};
@@ -93,7 +93,10 @@ impl Side {
         self.head.set_visible(!begins && !small && (any || !self.known.get()));
         self.offer.set_visible(offers);
         // (in a small window what waits needs the height more)
-        self.root.set_visible((begins || any || offers || !self.known.get()) && !(small && self.needs.get() > 1));
+        let there = begins || any || offers || !self.known.get();
+        self.root.set_visible(!small || (there && self.needs.get() < 2));
+        // (with nothing in it, it is open court: the room above keeps its own height)
+        if there { self.root.add_css_class("room") } else { self.root.remove_css_class("room") }
     }
 }
 
@@ -298,7 +301,9 @@ impl Side {
                 o.set_opacity(0.0);
                 o.set_sensitive(false);
                 o.set_can_target(false);
-                root.set_visible(rows.observe_children().n_items() > 0 && root.is_visible());
+                if rows.first_child().is_none() {
+                    root.remove_css_class("room");
+                }
             }
         }
     }

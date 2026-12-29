@@ -99,7 +99,7 @@ fn one(st: &Rc<Studio>, d: &'static Door, p: &'static Part) -> (gtk::Button, gtk
     words.append(&short(name, "thing-title"));
     let fake = fake();
     let state = (d.state.is_some() || fake.is_some()).then(|| {
-        let l = short("…", "hand-state");
+        let l = short("", "hand-state");
         l.set_hexpand(true);
         words.append(&l);
         l
@@ -122,7 +122,7 @@ fn one(st: &Rc<Studio>, d: &'static Door, p: &'static Part) -> (gtk::Button, gtk
             (None, Some((ask, none))) => (ask(st), none),
             (None, None) => return,
         };
-        let (text, look) = said.unwrap_or_else(|| (if patient { "…" } else { tr(none) }.into(), false));
+        let (text, look) = said.unwrap_or_else(|| (if patient { "" } else { tr(none) }.into(), false));
         l.set_text(&text);
         l.set_tooltip_text(Some(&text));
         if look { l.add_css_class("look") } else { l.remove_css_class("look") }
