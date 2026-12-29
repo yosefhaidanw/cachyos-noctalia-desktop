@@ -388,6 +388,12 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
     ui.read();
     let w = Rc::downgrade(&ui);
     ui.active.replace(Some(st.win.connect_is_active_notify(move |win| {
+        // (back from the sign-in page, or from the router)
+        if let Some(u) = w.upgrade().filter(|u| win.is_active() && u.waits_for_internet()) {
+            if let Some(st) = u.st.upgrade() {
+                st.spawn(nm::check());
+            }
+        }
         if let Some(u) = w.upgrade().filter(|u| win.is_active() && u.asked.get().is_some_and(|t| t.elapsed() > AGAIN)) {
             u.asked.set(None);
             u.read();
@@ -508,6 +514,10 @@ impl Ui {
 
     fn is_new(&self) -> bool {
         self.since.borrow().as_ref().is_some_and(|(_, t)| t.is_some_and(|t| t.elapsed() < SETTLES))
+    }
+
+    fn waits_for_internet(&self) -> bool {
+        self.facts.borrow().as_ref().and_then(Facts::view).is_some_and(|v| v.link != Link::None && matches!(v.reach, Reach::Portal | Reach::Limited | Reach::None))
     }
 
     /// The connection became another one while the page is open: its check needs a moment.

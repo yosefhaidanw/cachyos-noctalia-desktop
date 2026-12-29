@@ -135,7 +135,7 @@ pub struct View {
     pub also: Option<String>,
     pub radio: Radio,
     /// Wi-Fi cards that are not passing internet on
-    pub cards: usize,
+    pub cards: Vec<String>,
     /// a socket for a cable is here
     pub socket: bool,
     /// this account may change networks
@@ -153,7 +153,7 @@ pub struct View {
 impl View {
     /// Can the internet be passed on by Wi-Fi? Not by the only card while it brings the internet.
     pub fn can_share(&self) -> bool {
-        self.radio == Radio::On && self.hotspot.is_none() && (self.cards > 1 || self.cards == 1 && matches!(self.link, Link::Cable(_)) && self.also.is_none())
+        self.radio == Radio::On && self.hotspot.is_none() && (self.cards.len() > 1 || self.cards.len() == 1 && matches!(self.link, Link::Cable(_)) && self.also.is_none())
     }
 
     pub fn in_use(&self) -> Option<&Place> {
@@ -379,7 +379,7 @@ fn view(t: &Things, saved: &BTreeMap<String, Saved>, may: bool) -> View {
             () if main("WirelessEnabled") == Some(false) => Radio::Off,
             () => Radio::On,
         },
-        cards: cards.len(),
+        cards,
         socket: !cables.is_empty(),
         may,
         places,
@@ -501,10 +501,17 @@ pub async fn set_wifi(on: bool) -> Result<(), Fail> {
     act(PATH, PROPS, "Set", Some((NAME, "WirelessEnabled", on.to_variant()).to_variant())).await.map(drop)
 }
 
+/// Look for the internet now. By itself NetworkManager does so only every few minutes: too late for
+/// one who comes back from a sign-in page. Its own check, where the system has it on.
+pub async fn check() {
+    if let Err(e) = act(PATH, NAME, "CheckConnectivity", None).await {
+        glib::g_debug!("andalus", "no check for the internet: {e:?}");
+    }
+}
+
 /// Look around again. The rows that are there stay; the caller sorts anew.
 pub async fn scan(place: &View) -> Result<(), Fail> {
-    let cards: std::collections::BTreeSet<&String> = place.places.iter().map(|p| &p.card).collect();
-    for c in cards {
+    for c in &place.cards {
         act(c, WIRELESS, "RequestScan", Some(Variant::tuple_from_iter([nothing("a{sv}")]))).await?;
     }
     Ok(())
@@ -680,7 +687,7 @@ mod tests {
         let rows: Vec<_> = v.places.iter().map(|p| (p.name.as_str(), p.lock, p.strength, p.in_use, p.saved.is_some())).collect();
         assert_eq!(rows, [("Home", Lock::Password, 70, true, true), ("Uni", Lock::Company, 30, false, true), ("Home", Lock::Open, 95, false, false), ("<b>Cafe</b>", Lock::Open, 90, false, false)]);
         assert_eq!((v.places[0].band, v.places[0].faster), (Band::G2, Some(Band::G5)));
-        assert_eq!((&v.link, v.reach, v.radio, v.cards), (&Link::Wifi("Home".into()), Reach::Full, Radio::On, 1));
+        assert_eq!((&v.link, v.reach, v.radio, v.cards.len()), (&Link::Wifi("Home".into()), Reach::Full, Radio::On, 1));
         assert_eq!((v.address, v.router), (Some(Ipv4Addr::new(192, 168, 1, 23)), Some(Ipv4Addr::new(192, 168, 1, 1))));
         assert!(!v.can_share(), "the only card brings the internet");
     }
