@@ -164,11 +164,11 @@ description = "سطح مكتب بعيد وبث ألعاب بتأخير منخف�
 notes = "يمكن لـ Linux أن يكون عميلًا فقط، لا مضيفًا."
 
 [app.alpaca]
-description = "واجهة محادثة سهلة بـ GTK لنماذج Ollama."
+description = "تحدّث مع نماذج ذكاء اصطناعي تعمل على جهازك."
 notes = "بصيغة Flatpak فقط (لا حزمة باسم alpaca في المستودعات ولا في AUR)."
 
 [app.lm-studio]
-description = "تطبيق لاكتشاف النماذج اللغوية المحلية وتنزيلها وتشغيلها عبر Vulkan."
+description = "يجد نماذج الذكاء الاصطناعي وينزّلها ويشغّلها هنا."
 
 [app.floorp]
 description = "Firefox بألسنة جانبية وخيارات أكثر تضبطها على ذوقك."
@@ -876,26 +876,26 @@ description = "سبّورة للدروس: اكتب عليها بالقلم."
 description = "خطواتك الأولى في Python، سطرًا بسطر."
 
 [app.jan]
-description = "تطبيق على طريقة ChatGPT يعمل دون اتصال بنماذج محلية أو يتصل بواجهات API."
+description = "محادثة مثل ChatGPT يمكن أن تبقى كلها على جهازك."
 
 [app.newelle]
-description = "مساعد ذكاء اصطناعي لـ GNOME لنماذج محلية أو سحابية، مع إجراءات في الطرفية."
+description = "مساعد يستطيع أيضًا تنفيذ أشياء على جهازك."
 
 [app.speech-note]
-description = "تحويل الكلام إلى نص والنص إلى كلام والترجمة، دون اتصال."
+description = "يكتب ما تقوله، ويقرأ لك النصوص."
 
 [app.buzz]
-description = "نسخ الصوت إلى نص وترجمته دون اتصال باستخدام Whisper."
+description = "يحوّل التسجيلات إلى نص، ومع ترجمتها أيضًا."
 
 [app.gemini-cli]
-description = "وكيل البرمجة مفتوح المصدر من Google للطرفية."
+description = "ذكاء Google يساعدك في البرمجة من الطرفية."
 notes = "منذ يونيو 2026 لا يعمل إلا بمفتاح API مدفوع أو حساب شركة. لحساب Google الشخصي استخدم Antigravity CLI."
 
 [app.codex]
-description = "وكيل البرمجة مفتوح المصدر من OpenAI للطرفية."
+description = "ذكاء OpenAI يساعدك في البرمجة من الطرفية."
 
 [app.opencode]
-description = "وكيل برمجة مفتوح المصدر للطرفية يعمل مع مزوّدي نماذج كثيرين."
+description = "يبرمج معك في الطرفية بالنموذج الذي تختاره."
 
 [app.chatgpt-web]
 description = "ChatGPT في نافذة مستقلة، دون تنزيل كبير."
@@ -966,13 +966,13 @@ description = "نافذة واحدة لخدمات ذكاء اصطناعي كثي
 notes = "لمن لديه مفتاح API من إحدى الخدمات أو يستخدم Ollama."
 
 [app.antigravity]
-description = "تطبيق Google تبني فيه وكلاء الذكاء الاصطناعي البرامج معك."
+description = "تطبيق Google يبني فيه الذكاء الاصطناعي البرامج معك."
 
 [app.antigravity-cli]
-description = "وكيل البرمجة من Google للطرفية، وهو خليفة Gemini CLI."
+description = "ذكاء Google يبرمج معك في الطرفية."
 
 [app.github-copilot-cli]
-description = "وكيل البرمجة من GitHub للطرفية."
+description = "ذكاء GitHub يبرمج معك في الطرفية."
 notes = "يلزمه حساب GitHub فيه Copilot. أما في Visual Studio Code فإن Copilot إضافة."
 
 [app.handy]

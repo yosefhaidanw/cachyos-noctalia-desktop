@@ -465,13 +465,13 @@ description = "العب ألعاب حاسوبك على التلفاز أو ال�
 notes = "التقاط KMS يحتاج: setcap cap_sys_admin+p $(readlink -f /usr/bin/sunshine). يستخدم ترميز VA-API على AMD."
 
 [app.claude-desktop]
-description = "تطبيق Claude لسطح المكتب من Anthropic (بحزمة من CachyOS)."
+description = "مساعد Anthropic الذكي Claude في نافذة خاصة به."
 
 [app.claude-code]
-description = "مساعد برمجة ذكي يعمل في الطرفية."
+description = "يكتب Claude البرامج ويعدّلها في طرفيتك."
 
 [app.ollama]
-description = "شغّل نماذج لغوية محلية (Llama وQwen وGemma…) مسرَّعة على بطاقات AMD."
+description = "يشغّل نماذج الذكاء الاصطناعي على جهازك بلا إنترنت."
 notes = "ROCm اعتمادية بحجم عدة غيغابايت؛ بطاقات RDNA2 وما بعدها مدعومة (بعضها يحتاج HSA_OVERRIDE_GFX_VERSION)."
 
 [app.slack]
@@ -538,7 +538,7 @@ description = "يجمع مصادر بحثك ويكتب قائمة المراجع
 description = "أكثر من 100 لعبة تعليمية للأطفال من 2 إلى 10 سنوات."
 
 [app.chatgpt]
-description = "تطبيق OpenAI نفسه لسطح المكتب: ChatGPT ومعه Codex."
+description = "مساعد OpenAI الذكي ChatGPT في نافذة خاصة به."
 notes = "نسخة أولية على Linux، فقد ينقصها شيء. تصنعها OpenAI لأنظمة Ubuntu وDebian وFedora، وتحزم CachyOS البرنامج نفسه. تأخذ نحو 1.6 غيغابايت، وتطبيق الويب أصغر منها كثيرًا."
 
 [app.gemini-web]
