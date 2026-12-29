@@ -173,13 +173,13 @@ pub fn ask_waiting(st: &Rc<Studio>) {
             t.push(format!("{} {}", tr("a7.out_too"), names(&too, usize::MAX)));
         }
         if !q.along.is_empty() {
-            t.push(trf("a7.out_along", &[&names(&q.along, NAMES)]));
+            t.push(trf(if out.len() == 1 { "un.gone_along" } else { "a7.out_along" }, &[&names(&q.along, NAMES)]));
         }
         t.extend(then);
-        t.push(tr("a7.out_stay").into());
+        t.push(tr(if out.len() == 1 { "a7.stay" } else { "a7.out_stay" }).into());
         let along = (!q.packages.is_empty()).then_some(q.along);
         let goes: Vec<String> = q.packages.into_iter().chain(flat).collect();
-        ask_with(&st, &trn("a7.out_ask", out.len(), &[]), &t, tr("a7.out_keep"), tr("sh.remove"), None, move |st| run(st, title, goes, along));
+        ask_with(&st, &trn("a7.out_ask", out.len(), &[]), &t, tr(if out.len() == 1 { "a7.keep" } else { "a7.out_keep" }), tr("sh.remove"), None, move |st| run(st, title, goes, along));
     });
 }
 
