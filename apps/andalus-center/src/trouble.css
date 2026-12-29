@@ -1,31 +1,15 @@
-/* Troubleshoot and Game launch options (pages/trouble.rs, pages/launch.rs). Uses the tokens of style.css. */
+/* The tests of Help and the launch options of a game (pages/ttests.rs, pages/launch.rs). Uses the tokens of style.css. */
 
-/* a tool's card: the head row a little taller, the findings compact */
+/* a tool's card: the head row a little taller */
 .ts-card row.ts-head { min-height: 64px; }
 .ts-card row.ts-head label.title { font-weight: 600; }
-.ts-card row.ts-finding { min-height: 42px; }
-.ts-card row.ts-finding label.title { font-weight: 400; }
-.ts-finding-box { margin: 10px 12px; }
-.ts-card row.ts-fix label.title { font-weight: 500; }
-.ts-card button.ts-run { min-width: 76px; }
-.ts-card row.ts-fixed label.title { font-weight: 600; }
-.ts-facts { margin: 10px 12px; }
-.ts-fact { border-radius: var(--r-chip); padding: 3px 9px; background-color: var(--subtle); }
-.ts-fact-key { color: var(--ink-3); font-size: var(--fs-caption); }
-.ts-fact-value { color: var(--ink); font-size: var(--fs-caption); font-weight: 500; }
 .ts-raw { color: var(--ink-2); font-size: var(--fs-caption); }
-:dir(rtl) .ts-fact-key, :dir(rtl) .ts-fact-value { padding-top: 1px; padding-bottom: 1px; }
 
 /* launch options: the composed line */
 .lo-cmd { font-family: "IBM Plex Mono", monospace; font-size: var(--fs-body); color: var(--ink); }
 .lo-cmd.small { font-size: var(--fs-meta); color: var(--ink-2); }
-/* the three steps: where the line goes */
-/* a ready line */
-/* the overlay's keys, under the line */
 
 /* ---------- hands-on tests (pages/ttests.rs) ---------- */
-.tt-section { margin-top: 6px; }
-.tt-title { font-size: var(--fs-title); font-weight: 600; color: var(--ink); }
 .tt-card button.tt-go { min-width: 86px; }
 .tt-body { padding: 4px 16px 16px 60px; }
 .tt-body:dir(rtl) { padding: 4px 60px 16px 16px; }

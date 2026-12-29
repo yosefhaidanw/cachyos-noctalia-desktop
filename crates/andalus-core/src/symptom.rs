@@ -5,9 +5,10 @@
 //! The words are kept by meaning, not by sentence: "الصوت ما يشتغل" says *sound* and *dead*, and so do
 //! "no audio" and "معنديش الصوت". A symptom lists the meanings that together point to it. When a thing
 //! is named, it counts more than how badly it does: "the update hung" is about the update.
-use crate::trouble::{Manifest, L};
+use crate::trouble::{Level, Manifest, Report, Status, L};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::Path;
 
 /// A symptom needs so many points before it is shown.
 const ENOUGH: f32 = 2.4;
@@ -39,6 +40,15 @@ pub struct Step {
     /// `tool.action`, or one of [`OTHERS`]
     #[serde(default, rename = "do")]
     pub run: Option<String>,
+    /// the findings it answers
+    #[serde(default)]
+    pub when: Vec<String>,
+    /// of a test: the step that comes next when it went well
+    #[serde(default)]
+    pub yes: Option<String>,
+    /// `tool.action` that takes it back
+    #[serde(default)]
+    pub back: Option<String>,
     /// a hands-on test
     #[serde(default)]
     pub test: Option<String>,
@@ -78,6 +88,9 @@ pub struct Symptom {
     /// a group of the manifest
     pub thing: String,
     pub name: L,
+    /// one sentence more, for those that stand large on the page
+    #[serde(default)]
+    pub what: Option<L>,
     /// only on a PC that has it
     #[serde(default)]
     pub needs: Option<String>,
@@ -97,6 +110,11 @@ impl Symptom {
     /// The tools that look, and whether each uses the internet.
     pub fn looks(&self) -> impl Iterator<Item = (&str, bool)> {
         self.look.iter().map(|l| l.strip_prefix("net:").map_or((l.as_str(), false), |t| (t, true)))
+    }
+
+    /// The steps, and whether each needs a finding to be there at all.
+    pub fn all_steps(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.steps.iter().map(|x| x.strip_suffix('?').map_or((x.as_str(), false), |x| (x, true)))
     }
 }
 
@@ -133,7 +151,7 @@ impl Symptoms {
 
     /// The symptom behind an address: its own id, a tool's or a group's (the links of older versions).
     pub fn at(&self, address: &str) -> Option<&Symptom> {
-        let does = |s: &Symptom| s.steps.iter().filter_map(|x| self.step.get(x)?.run.as_deref()?.split_once('.')).any(|(t, _)| t == address);
+        let does = |s: &Symptom| s.all_steps().filter_map(|(x, _)| self.step.get(x)?.run.as_deref()?.split_once('.')).any(|(t, _)| t == address);
         self.get(address)
             .or_else(|| self.symptom.iter().find(|s| s.looks().any(|(t, _)| t == address)))
             .or_else(|| self.symptom.iter().find(|s| does(s)))
@@ -167,7 +185,7 @@ impl Symptoms {
             if s.steps.is_empty() || s.look.is_empty() {
                 return bad("nothing to look at or to do for", &s.id);
             }
-            for x in &s.steps {
+            for (x, _) in s.all_steps() {
                 if !self.step.contains_key(x) {
                     return bad("unknown step", x);
                 }
@@ -175,8 +193,14 @@ impl Symptoms {
             }
         }
         for (id, s) in &self.step {
-            if !used.contains(id) {
+            if !used.contains(id.as_str()) {
                 return Err(format!("step {id} is used by no symptom"));
+            }
+            if s.yes.as_ref().is_some_and(|y| s.test.is_none() || !self.step.contains_key(y)) {
+                return Err(format!("step {id}: \"yes\" is for a test and names a step"));
+            }
+            if let Some(k) = s.when.iter().find(|k| !m.msg.contains_key(*k)) {
+                return Err(format!("step {id}: unknown finding {k}"));
             }
             if [s.run.is_some(), s.test.is_some(), s.go.is_some(), s.tell].iter().filter(|x| **x).count() != 1 {
                 return Err(format!("step {id} needs one of do, test, go and tell"));
@@ -185,16 +209,123 @@ impl Symptoms {
                 let Some(a) = d.split_once('.').and_then(|(t, a)| m.tool(t)?.action(a)) else {
                     return Err(format!("step {id}: unknown action {d}"));
                 };
+                if s.back.as_deref().is_some_and(|b| b.split_once('.').and_then(|(t, a)| m.tool(t)?.action(a)).is_none()) {
+                    return Err(format!("step {id}: unknown way back"));
+                }
                 // (three dots promise a question, and a question needs them)
                 if a.confirm.is_some() != s.en.ends_with('…') || s.en.ends_with('…') != s.ar.ends_with('…') {
                     return Err(format!("step {id}: {d} asks first, or does not, and the name says otherwise"));
                 }
             }
         }
-        match m.tool.iter().find(|t| self.symptom.iter().all(|s| s.looks().all(|(l, _)| l != t.id)) && !self.symptom.iter().flat_map(|s| &s.steps).filter_map(|x| self.step.get(x)?.run.as_deref()?.split_once('.')).any(|(x, _)| x == t.id)) {
+        match m.tool.iter().find(|t| self.symptom.iter().all(|s| s.looks().all(|(l, _)| l != t.id)) && !self.symptom.iter().flat_map(|s| s.all_steps()).filter_map(|(x, _)| self.step.get(x)?.run.as_deref()?.split_once('.')).any(|(x, _)| x == t.id)) {
             Some(t) => Err(format!("tool {} belongs to no symptom", t.id)),
             None => Ok(()),
         }
+    }
+}
+
+// ------------------------------------------------------------------------------- one visit
+
+/// A step of a visit, and the finding it answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Next {
+    pub step: String,
+    pub found: Option<Status>,
+}
+
+/// The ten that most people come with: they stand large on the page, always in this order (a list that
+/// moves cannot be learnt). What a PC cannot have is replaced from the second list.
+const TEN: [&str; 10] = ["no-sound", "no-internet", "game-start", "game-slow", "update-fails", "app-crash", "slow-pc", "freeze", "no-wake", "black-flicker"];
+const INSTEAD: [&str; 6] = ["battery", "wifi", "printer", "bt-pair", "keyboard", "disk-full"];
+
+/// What this PC has of [`NEEDS`]. Reads a few files.
+pub fn has(root: &Path) -> BTreeSet<&'static str> {
+    let dir = |p: &str| std::fs::read_dir(root.join(p)).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let text = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
+    let mut v = BTreeSet::new();
+    // (a mouse has a battery too: that one is "Device")
+    if dir("sys/class/power_supply").iter().any(|p| text(&p.join("type")).trim() == "Battery" && text(&p.join("scope")).trim() != "Device") {
+        v.insert("battery");
+    }
+    if dir("sys/class/net").iter().any(|p| p.join("wireless").exists()) {
+        v.insert("wifi");
+    }
+    if !dir("sys/class/bluetooth").is_empty() {
+        v.insert("bluetooth");
+    }
+    let menu = ["steam", "net.lutris.Lutris", "com.valvesoftware.Steam", "com.heroicgameslauncher.hgl", "heroic", "heroic-games-launcher"];
+    if ["usr/share/applications", "var/lib/flatpak/exports/share/applications"].iter().any(|d| menu.iter().any(|m| root.join(d).join(format!("{m}.desktop")).exists())) {
+        v.insert("games");
+    }
+    let virt = text(&root.join("proc/cpuinfo")).lines().find(|l| l.starts_with("flags")).is_some_and(|l| l.split(' ').any(|f| f == "hypervisor"));
+    if !virt && text(&root.join("sys/power/state")).split_whitespace().any(|w| w == "mem") {
+        v.insert("wake");
+    }
+    v
+}
+
+impl Symptoms {
+    /// Can this PC have it? `fits`: is that tool for this PC?
+    pub fn possible(&self, s: &Symptom, has: &BTreeSet<&str>, fits: &dyn Fn(&str) -> bool) -> bool {
+        s.needs.as_deref().is_none_or(|n| has.contains(n)) && s.looks().any(|(t, _)| fits(t))
+    }
+
+    /// The ten for this PC.
+    pub fn ten(&self, has: &BTreeSet<&str>, fits: &dyn Fn(&str) -> bool) -> Vec<&Symptom> {
+        let can = |id: &&str| self.get(id).filter(|s| self.possible(s, has, fits));
+        let mut other = INSTEAD.iter().filter_map(can);
+        TEN.iter().filter_map(|id| can(&id).or_else(|| other.next())).collect()
+    }
+
+    /// The tools a visit asks, in order, and whether each uses the internet: those that look, then those
+    /// whose repairs stand only where they are needed.
+    pub fn asks<'a>(&'a self, s: &'a Symptom, m: &'a Manifest) -> Vec<(&'a str, bool)> {
+        let mut v: Vec<(&str, bool)> = s.looks().collect();
+        for (x, _) in s.all_steps() {
+            let Some((t, a)) = self.step.get(x).and_then(|x| x.run.as_deref()).and_then(|r| r.split_once('.')) else { continue };
+            if m.tool(t).and_then(|t| t.action(a)).is_some_and(|a| a.on_offer) && !v.iter().any(|(x, _)| *x == t) {
+                v.push((t, m.tool(t).is_some_and(|t| t.net)));
+            }
+        }
+        v
+    }
+
+    /// What to do, one after the other: what answers a finding first (the worst before), then the rest
+    /// from easy to thorough. What is not needed is not there.
+    pub fn plan(&self, s: &Symptom, m: &Manifest, fits: &dyn Fn(&str) -> bool, seen: &BTreeMap<String, Report>) -> Vec<Next> {
+        let mut v = vec![];
+        // (what another trouble's tool says is not said here)
+        let mine: BTreeSet<&str> = self.asks(s, m).into_iter().map(|x| x.0).collect();
+        let seen: BTreeMap<&str, &Report> = seen.iter().filter(|(t, _)| mine.contains(t.as_str())).map(|(t, r)| (t.as_str(), r)).collect();
+        for (id, only) in s.all_steps() {
+            let Some(x) = self.step.get(id) else { continue };
+            let found = seen.values().flat_map(|r| &r.statuses).filter(|f| x.when.contains(&f.key)).max_by_key(|f| f.level).cloned();
+            let named = seen.values().any(|r| r.offers.iter().any(|o| o == id));
+            if only && found.is_none() && !named {
+                continue;
+            }
+            if let Some((t, a)) = x.run.as_deref().filter(|r| !OTHERS.contains(r)).and_then(|r| r.split_once('.')) {
+                let offered = seen.get(t).is_some_and(|r| r.offers.iter().any(|o| o == a));
+                if !fits(t) || m.tool(t).and_then(|t| t.action(a)).is_none_or(|a| a.on_offer && !offered) {
+                    continue;
+                }
+            }
+            v.push(Next { step: id.into(), found });
+        }
+        v.sort_by_key(|n| std::cmp::Reverse(n.found.as_ref().map(|f| f.level)));
+        v
+    }
+
+    /// The worst that was found for this trouble: what a step answers first; else what its own tool
+    /// says and no step of any trouble answers ("it did not come back from sleep").
+    pub fn finding(&self, s: &Symptom, plan: &[Next], seen: &BTreeMap<String, Report>) -> Option<Status> {
+        let bad = |f: &&Status| f.level >= Level::Warn;
+        let own = || {
+            let (t, _) = s.looks().next()?;
+            seen.get(t)?.statuses.iter().filter(bad).filter(|f| !self.step.values().any(|x| x.when.contains(&f.key))).max_by_key(|f| f.level)
+        };
+        plan.iter().filter_map(|n| n.found.as_ref()).filter(bad).max_by_key(|f| f.level).or_else(own).cloned()
     }
 }
 
@@ -301,6 +432,22 @@ fn slip(a: &[char], b: &[char], most: usize) -> bool {
     last[b.len()] <= most
 }
 
+/// Of a stem of three letters also "who does it" and "what it was done to": قطع, قاطع, مقطوع.
+fn stem_or_part(w: &[char], s: &[char]) -> bool {
+    stem(w, s) || matches!(s, [a, b, c] if w[0] != 'م' && stem(w, &[*a, 'ا', *b, *c]) || stem(w, &['م', *a, *b, 'و', *c]))
+}
+
+/// Words for a stretch of time that one waits.
+const SPAN: [&str; 7] = ["minute", "minutes", "min", "mins", "دقيقه", "دقيقتين", "دقايق"];
+/// "after five minutes" is when, not how long.
+const WHEN: [&str; 14] = ["after", "every", "within", "last", "past", "for", "in", "بعد", "كل", "خلال", "اخر", "قبل", "بين", "ago"];
+
+/// "it takes 5 minutes", "ياخذ خمس دقايق": so long is slow.
+fn takes_long(t: &[Word]) -> bool {
+    let is = |w: &Word, l: &[&str]| l.iter().any(|x| x.chars().eq(bare(w).iter().copied()));
+    (0..t.len()).any(|i| is(&t[i], &SPAN) && !t[i.saturating_sub(3)..i].iter().chain(t.get(i + 1)).any(|w| is(w, &WHEN)))
+}
+
 /// An Arabic stem with what people put before and after it.
 fn stem(w: &[char], stem: &[char]) -> bool {
     (0..=4).any(|n| {
@@ -361,7 +508,7 @@ impl Entry {
         }
         let b = bare(w);
         match &self.form {
-            Form::Stem(s) => (stem(b, s) || stem(w, s)).then_some((1, 1.0)),
+            Form::Stem(s) => (stem_or_part(b, s) || stem_or_part(w, s)).then_some((1, 1.0)),
             Form::Begins(p) => (w.starts_with(p) || p.len() >= 5 && w[0] == p[0] && slip(&w[..w.len().min(p.len())], p, 1)).then_some((1, 1.0)),
             Form::Row(q) if q.len() == 1 => {
                 let q = &q[0][..];
@@ -397,6 +544,8 @@ pub struct Matcher {
     /// names of this PC's games that are also everyday words ("Control"): only when nothing else is named
     shy: Vec<Entry>,
     dead: usize,
+    slow: usize,
+    long: usize,
     game: usize,
     title: usize,
 }
@@ -419,8 +568,8 @@ impl Matcher {
             }
             symptom.push((s.id.clone(), rules, s.words.en.iter().chain(&s.words.ar).map(|e| Entry::new(e)).collect()));
         }
-        let (dead, game, title) = (find("dead")?, find("game")?, find("title")?);
-        Ok(Matcher { sense, symptom, shy: vec![], dead, game, title })
+        let (dead, slow, long, game, title) = (find("dead")?, find("slow")?, find("long")?, find("game")?, find("title")?);
+        Ok(Matcher { sense, symptom, shy: vec![], dead, slow, long, game, title })
     }
 
     pub fn load(s: &Symptoms) -> Result<Matcher, String> {
@@ -494,6 +643,11 @@ impl Matcher {
         }
         if !self.shy.is_empty() && !got.iter().zip(&self.sense).any(|(g, s)| *g > 0.0 && s.thing) && self.shy.iter().any(|e| (0..t.len()).any(|i| e.at(&t, i).is_some_and(|r| r.1 == 1.0))) {
             got[self.game] = self.sense[self.title].weight;
+        }
+        if takes_long(&t) {
+            for m in [self.slow, self.long] {
+                got[m] = got[m].max(self.sense[m].weight);
+            }
         }
         if t.iter().any(|w| not_inside(w)) {
             got[self.dead] = got[self.dead].max(self.sense[self.dead].weight);

@@ -57,10 +57,10 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("or.copies", "Backups", "النسخ الاحتياطي"),
     ("or.setups", "Take my setup along", "نقل إعداداتي"),
     // help
-    ("or.symptom", "What does not work?", "ما الذي لا يعمل؟"),
+    ("or.symptom", "What is wrong?", "ما المشكلة؟"),
     ("or.report", "Report for a helper", "تقرير لمن يساعدك"),
     ("or.map", "Where is everything?", "أين أجد كل شيء؟"),
-    ("or.map_d", "Every place and what is in it. A press opens it.", "كل مكان وما فيه. اضغط لتفتحه."),
+    ("or.map_d", "Every part of Andalus on one page.", "كل أقسام أندلس في صفحة واحدة."),
     ("or.moved", "Things have new places", "صار لكل شيء مكان أوضح"),
     ("or.moved_d", "Each setting is now with what it is about. One page shows where everything is.", "كل إعداد الآن مع الشيء الذي يخصه، وصفحة واحدة تريك أين تجد كل شيء."),
     ("or.wrong", "Something wrong?", "شيء لا يعمل؟"),

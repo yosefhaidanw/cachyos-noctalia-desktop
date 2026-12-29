@@ -102,6 +102,21 @@ const ASKED: &str = "how do does did i can could where is are was the a an my me
 const DOING: &str = "remove delete uninstall install add close kill end quit change switch connect open start run turn set make use enable disable stop show see update work works working \
     حذف احذف امسح مسح ازيل اثبت انصب انزل اغلق اقفل اسكر غير اغير ابدل اوصل وصل اشبك اربط افتح فتح يفتح تفتح اشغل شغل يشتغل تشتغل يعمل تعمل اعمل اسوي سوي اضبط اخلي خلي اوقف وقف امنع احدث يحدث ارجع رجع اظهر استخدم استعمل ادخل اروح لا مش مو ما";
 
+/// The PC itself: "update the device" is about updating.
+const THE_PC: &str = "pc computer laptop device machine system windows جهاز جهازي كمبيوتر كمبيوتري لابتوب لابتوبي حاسوب حاسوبي حاسب بيسي نظام";
+/// What stands behind these is what it is about: "it is loud because of the fan".
+const BECAUSE: &[&str] = &["because of", "due to", "thanks to", "بسبب"];
+/// Words that together mean something else than each alone (a word of each list): what is looked for
+/// then. The order of the words does not matter.
+const TOGETHER: &[(&str, &str, &str)] = &[
+    // (it is about sleep, not about the picture)
+    ("screen display monitor شاشه شاشتي سكرين", "off timeout dark black تطفي تنطفي ينطفي يطفي تطفا انطفاء اطفاء تقفل تسكر تسود", "sleep"),
+    ("eye eyes عين عيني عيون عيوني", "screen night light dark hurt hurts hurting tired strain شاشه ليل ضوء اضاءه تعب تتعب توجع توجعني تعور تعورني تولمني", "night eye"),
+];
+/// Where a file comes from is not what is looked for.
+const FROM: &str = "from من";
+const SITE: &str = "web webpage website websites site page internet online net browser google موقع مواقع صفحه نت انترنت ويب متصفح جوجل";
+
 /// The small picture at a result's side.
 #[derive(Debug, Clone)]
 enum Sign {
@@ -179,8 +194,8 @@ fn meant(x: &str) -> Vec<(String, u32)> {
 /// The typed text, ready to be compared. The same for every field of the app.
 pub struct Query {
     text: String,
-    /// what is looked for
-    words: Vec<Vec<(String, u32)>>,
+    /// what is looked for, and how much is missing without it
+    words: Vec<(usize, Vec<(String, u32)>)>,
     /// what is to be done with it
     doing: Vec<Vec<(String, u32)>>,
 }
@@ -193,18 +208,47 @@ impl Query {
         let text = plain(q).trim().to_string();
         let one = |l: &str, w: &str| plain(l).split_whitespace().any(|x| x == bare(w) || x == w);
         let clean = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
-        let all: Vec<&str> = text.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).collect();
+        let split = |t| -> Vec<&str> { str::split_whitespace(t).filter(|w| w.chars().any(char::is_alphanumeric)).collect() };
+        // (before "because of": only what one notices of it)
+        let (seen, text_now) = BECAUSE.iter().filter_map(|b| text.split_once(&format!("{} ", plain(b)))).find(|(_, r)| !split(r).is_empty()).unwrap_or(("", &text));
+        let mut all = split(text_now);
+        let mut means: Vec<&str> = vec![];
+        if let Some(i) = (0..all.len()).find(|i| one(FROM, &clean(all[*i])) && all[i + 1..].iter().take(3).any(|w| one(SITE, &clean(w))) && *i > 0) {
+            let n = all[i + 1..].iter().take(4).rposition(|w| one(SITE, &clean(w))).map_or(0, |n| n + 1);
+            // (alone it is about the page itself)
+            if all[..i].iter().chain(&all[i + 1 + n..]).any(|w| !one(ASKED, &clean(w))) {
+                all.drain(i..=i + n);
+                means.push("download");
+            }
+        }
+        for (a, b, m) in TOGETHER {
+            if all.iter().any(|w| one(a, &clean(w))) && all.iter().any(|w| one(b, &clean(w))) {
+                all.retain(|w| !one(a, &clean(w)) && !one(b, &clean(w)));
+                means.extend(m.split_whitespace());
+            }
+        }
         let (asked, rest): (Vec<&str>, Vec<&str>) = all.into_iter().partition(|w| one(ASKED, &clean(w)));
+        let (it, rest): (Vec<&str>, Vec<&str>) = rest.into_iter().partition(|w| one(THE_PC, &clean(w)));
         let (mut doing, mut words): (Vec<&str>, Vec<&str>) = rest.into_iter().partition(|w| one(DOING, &clean(w)));
+        words.extend(means);
         // (nothing else was typed: then that is what is looked for)
         if words.is_empty() {
             words = std::mem::take(&mut doing);
         }
         if words.is_empty() {
+            words = it;
+        } else {
+            doing.extend(it);
+        }
+        if words.is_empty() {
             words = asked;
         }
-        let meant = |v: Vec<&str>| v.into_iter().map(meant).collect();
-        Query { words: meant(words), doing: meant(doing), text }
+        let meant = |v: Vec<&str>| v.into_iter().map(meant).collect::<Vec<_>>();
+        // (what stands before "because of" counts when the rest is nowhere)
+        let seen: Vec<&str> = split(seen).into_iter().filter(|w| ![ASKED, DOING, THE_PC].iter().any(|l| one(l, &clean(w)))).collect();
+        let much = if seen.is_empty() { 1 } else { 2 };
+        let words = meant(words).into_iter().map(|w| (much, w)).chain(meant(seen).into_iter().map(|w| (1, w))).collect();
+        Query { words, doing: meant(doing), text }
     }
 
     /// How well something with these names and further words fits; None = nothing of what is looked
@@ -240,13 +284,13 @@ impl Query {
         let mut sum = names.lines().map(|t| if t.trim() == q { 0 } else if t.trim().starts_with(q.as_str()) { 1 } else { 2 }).min().unwrap_or(2);
         let cost = |x: &[(String, u32)]| x.iter().filter_map(|(x, cost)| one(x, *cost > 1).map(|s| s + cost)).min();
         let mut missing = 0;
-        for x in &self.words {
+        for (much, x) in &self.words {
             match cost(x) {
                 Some(c) => sum += c,
-                None => missing += 1,
+                None => missing += much,
             }
         }
-        if missing == self.words.len() {
+        if missing == self.words.iter().map(|w| w.0).sum::<usize>() {
             return None;
         }
         sum += self.doing.iter().map(|x| cost(x).unwrap_or(12)).sum::<u32>();
@@ -295,6 +339,13 @@ fn best<'a>(q: &str, all: &'a [Hit]) -> Vec<&'a Hit> {
     places.into_iter().flat_map(|(_, l)| l.into_iter().take(most)).collect()
 }
 
+/// The names of this PC's games (Steam's and Heroic's). Reads files.
+pub fn games() -> Vec<String> {
+    let home = andalus_core::data::home();
+    let steam = andalus_core::steamlib::read_home(&home).games.into_iter().map(|g| g.name);
+    steam.chain(andalus_core::heroic::read(&home).games.into_iter().map(|g| g.name)).filter(|n| !n.is_empty()).collect()
+}
+
 /// What a sentence says is wrong ("the sound is gone"), found by its meaning. Three at most.
 struct Faults {
     matcher: Matcher,
@@ -306,8 +357,7 @@ impl Faults {
     /// Reads files and this PC's library of games.
     fn load(m: &Manifest, fits: &[bool]) -> Option<Faults> {
         let s = Symptoms::load().ok()?;
-        let games = andalus_core::steamlib::read_home(&andalus_core::data::home()).games;
-        let matcher = Matcher::load(&s).ok()?.with_games(games.iter().map(|g| g.name.as_str()));
+        let matcher = Matcher::load(&s).ok()?.with_games(games().iter().map(String::as_str));
         let here = |t: &str| m.tool.iter().zip(fits).any(|(x, f)| *f && x.id == t);
         let hits = s
             .symptom
@@ -528,13 +578,13 @@ fn fixes(m: &Manifest, fits: &[bool], tests: &std::collections::BTreeSet<&'stati
         at: Some(t.id.clone()),
         sign: area(&t.group).map_or(Sign::Place, |g| Sign::Icon(g.icon.clone())),
     }));
-    v.extend(ttests::all().filter(|(id, g)| tests.contains(id) && here(g)).map(|(id, g)| Hit {
+    v.extend(ttests::all().filter(|id| tests.contains(id)).map(|id| Hit {
         title: try_tr(&format!("tt.{id}")).unwrap_or(id).into(),
         names: pair(&format!("tt.{id}")),
         kind: tr("find.test").into(),
         words: format!("{} test check اختبار فحص", pair(&format!("tt.{id}_d"))),
         page: "troubleshoot".into(),
-        at: Some(g.into()),
+        at: Some(format!("test-{id}")),
         sign: Sign::Glyph("perf"),
     }));
     v
@@ -981,6 +1031,16 @@ mod tests {
         let titles = |q: &str| best(q, &all).iter().map(|h| h.title.clone()).collect::<Vec<_>>();
         assert_eq!(titles("font size"), ["Font size"]);
         assert_eq!(titles("font printer"), ["Font size", "Fonts"]);
+        // the PC itself is not what is looked for, unless nothing else is
+        assert_eq!(Query::new("update the device").words.len(), 1);
+        assert_eq!(Query::new("computer").words.len(), 1);
+        // what the words mean together
+        assert!(score("stop the screen from turning off", "Power", "sleep").is_some() && score("stop the screen from turning off", "Screens", "").is_none());
+        assert!(score("عيوني تتعب من الشاشة", "Night light", "").is_some());
+        assert!(score("a program from a web page", "Files", "download program").is_some_and(|f| f.0 == 0));
+        // what stands behind "because of", and the rest when that is nowhere
+        assert!(score("it is loud because of the fan", "Fans", "").unwrap() < score("it is loud because of the fan", "Loud", "").unwrap());
+        assert!(score("louder because of the rain", "Sound", "louder").is_some());
     }
 
     #[test]

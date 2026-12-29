@@ -23,7 +23,7 @@ pub struct SystemUpdate {
 
 /// The updates in the log that brought something, newest first.
 pub fn all(env: &Env) -> Vec<SystemUpdate> {
-    let mut v = read(&updates::log(env), updates::running(env).1.as_deref());
+    let mut v = read(&crate::paclog::tail(&env.root), updates::running(env).1.as_deref());
     v.reverse();
     v
 }
@@ -48,7 +48,7 @@ fn read(log: &str, running: Option<&str>) -> Vec<SystemUpdate> {
     // the hooks after a transaction still belong to it
     let mut tail = false;
     for l in log.lines() {
-        let Some(at) = updates::stamp(l) else { continue };
+        let Some(at) = crate::paclog::stamp(l) else { continue };
         let Some(text) = l.split_once("] [").map(|x| x.1) else { continue };
         if text.starts_with("PACMAN] Running") {
             (begun, snapshot, since, tail) = (None, None, None, false);
@@ -86,7 +86,7 @@ fn read(log: &str, running: Option<&str>) -> Vec<SystemUpdate> {
 
 /// The newest snapshot that was taken around a change of programs, and when.
 pub fn last_snapshot(env: &Env) -> Option<(u32, i64)> {
-    updates::log(env).lines().rev().find_map(|l| Some((l.split_once("ALPM-SCRIPTLET] ==> root: ")?.1.trim().parse().ok()?, updates::stamp(l)?)))
+    crate::paclog::tail(&env.root).lines().rev().find_map(|l| Some((l.split_once("ALPM-SCRIPTLET] ==> root: ")?.1.trim().parse().ok()?, crate::paclog::stamp(l)?)))
 }
 
 /// What there is to go back to when an update went wrong.

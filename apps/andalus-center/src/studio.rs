@@ -993,7 +993,6 @@ impl Studio {
                 "devices" => sh.ground.set_light(0.96, None),
                 "history" => sh.ground.set_light(0.8, Some(crate::pages::history::court)),
                 "review" | "apply" | "done" | "status" | "updates" | "safety" | "profiles" | "sensors" | "startup" | "space" | "report" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
-                "troubleshoot" => sh.ground.set_light(0.78, Some(crate::pages::trouble::court)),
                 p if p.starts_with("part-") => sh.ground.set_light(0.96, Some(crate::pages::part::court)),
                 _ => sh.ground.set_light(0.96, None),
             }
@@ -1333,7 +1332,7 @@ impl Studio {
         let w = Rc::downgrade(self);
         wrong.connect_clicked(move |_| {
             if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
-                st.go_at("troubleshoot", p.fix.first().map(|f| (*f).into()));
+                st.go_at("troubleshoot", Some(crate::pages::help::of_part(p)));
             }
         });
         wrong

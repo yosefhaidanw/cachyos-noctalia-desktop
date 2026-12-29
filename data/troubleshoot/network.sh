@@ -81,6 +81,11 @@ case "${1:-check}" in
         if [ $net = 0 ] && have curl; then
             curl -s -o /dev/null -m 6 http://1.1.1.1 && net=1
         fi
+        # (a hotel, a café: the network is there and lets nobody out before the sign-in page)
+        if [ "$m" = NetworkManager ] && have nmcli && [ "$(timeout 8 nmcli networking connectivity check 2>/dev/null)" = portal ]; then
+            say fail net_portal
+            exit 0
+        fi
         if [ $net = 1 ]; then say ok net_internet_ok; else say fail net_no_internet; offer restart; fi
         if timeout 8 getent hosts archlinux.org >/dev/null 2>&1; then
             say ok net_dns_ok

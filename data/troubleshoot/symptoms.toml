@@ -3,10 +3,13 @@
 #   say     meanings (words.toml) that together point here; "!x" = and not x. The first that fits best wins
 #   needs   shown only on a PC that has it (battery, wifi, bluetooth, touchpad, games, wake)
 #   look    checks, in order. All only read. "net:" = uses the internet, so only after the press
-#   steps   easiest and least invasive first; what deletes or updates last. A step whose check says
-#           "not needed" is passed over; a step whose finding is there moves to the top
+#   what    one sentence more, for those that stand large on the page
+#   steps   easiest and least invasive first; what deletes or updates last. A repair its check does not
+#           offer is passed over; a step whose finding is there moves to the top; "x?" = only with one
 #   near    "Not this?"
 # steps: do = tool.action · test = a test · go = a part of the app · tell = something the person does
+#   yes = the step that comes next when the test went well
+#   when = the findings (messages of the manifest) it answers · back = the action that takes it back
 #   undo: none (nothing stays changed) · back (one press back) · kept (a copy is kept) · gone (deleted) · update
 schema = 1
 
@@ -15,6 +18,7 @@ schema = 1
 id = "no-sound"
 thing = "sound"
 name = { en = "No sound", ar = "لا يوجد صوت" }
+what = { en = "Nothing is heard, or only from one program", ar = "لا تسمع شيئًا، أو من برنامج واحد فقط" }
 say = ["headset sound dead", "sound gone", "sound dead", "headset dead", "sound cut !bluetooth", "sound wrong"]
 look = ["audio"]
 steps = ["unmute", "choose-output", "sound-test", "cable", "restart-sound", "one-program", "forget-sound"]
@@ -24,19 +28,21 @@ near = ["crackle", "mic", "bt-sound"]
 id = "no-internet"
 thing = "network"
 name = { en = "No internet, or it is slow", ar = "لا يوجد إنترنت أو هو بطيء" }
-say = ["internet dead", "internet opens dead", "internet cut", "internet wrong", "internet slow", "download slow", "download bad", "internet bad"]
+what = { en = "Pages do not open, or only after a long wait", ar = "الصفحات لا تفتح، أو بعد انتظار طويل" }
+say = ["internet dead", "internet opens dead", "internet cut", "internet wrong", "internet slow", "download slow", "download bad", "internet bad", "internet gone", "internet long"]
 look = ["net:network", "wifi"]
-steps = ["wifi-on", "sign-in", "router", "restart-network", "dns", "speed-test", "reload-wifi", "other-device"]
+steps = ["wifi-on", "sign-in?", "router?", "dns", "restart-network", "speed-test", "reload-wifi", "other-device"]
 near = ["wifi", "update-fails"]
 
 [[symptom]]
 id = "update-fails"
 thing = "updates"
 name = { en = "An update fails", ar = "فشل التحديث" }
+what = { en = "It stops with an error, or never ends", ar = "يتوقف بخطأ أو لا ينتهي أبدًا" }
 words = { en = ["mirror*", "keyring*", "signature*", "mirrorlist"], ar = ["مرايا", "توقيع"] }
 say = ["update dead", "update opens dead", "update wrong", "update slow", "disk update dead"]
 look = ["pacman-lock", "disk-space", "keyring", "mirrors", "net:update-try"]
-steps = ["free-space", "remove-lock", "refresh-keys", "rank-mirrors", "update-all", "conflict"]
+steps = ["free-space?", "remove-lock", "refresh-keys?", "rank-mirrors", "update-all", "conflict?"]
 near = ["since-update", "get-app", "no-internet"]
 
 [[symptom]]
@@ -44,6 +50,7 @@ id = "no-wake"
 thing = "boot"
 needs = "wake"
 name = { en = "It will not wake up", ar = "لا يستيقظ من السكون" }
+what = { en = "The screen stays black after sleep", ar = "تبقى الشاشة سوداء بعد السكون" }
 say = ["shut opens black !program !game", "shut opens dead !program !game", "shut pc opens !program !game", "shut pc black", "shut pc dead !program !game", "opens pc black after", "wake", "wake dead", "wake black", "wake dead after", "wake black after", "pc dead after closes", "pc opens dead after wake", "keyboard wake dead", "screen wake dead", "wake freeze", "wake restart"]
 look = ["sleep"]
 steps = ["nvidia-sleep", "wake-keys", "update-all", "other-kernel", "lock-instead"]
@@ -54,9 +61,10 @@ id = "game-slow"
 thing = "games"
 needs = "games"
 name = { en = "A game is slow or stutters", ar = "لعبة بطيئة أو تتقطع" }
+what = { en = "Few pictures a second, or short stops", ar = "صور قليلة في الثانية أو توقفات قصيرة" }
 say = ["game lag", "game slow", "game freeze", "game cut", "lag", "game slow after", "game bad", "lag bad"]
 look = ["stutter"]
-steps = ["restart-pc", "full-power", "screen-hz", "too-hot", "first-minutes", "overlay-off", "clear-shaders"]
+steps = ["restart-pc?", "full-power?", "screen-hz?", "too-hot", "first-minutes", "overlay-off", "clear-shaders"]
 near = ["game-start", "freeze", "slow-pc"]
 
 [[symptom]]
@@ -64,6 +72,7 @@ id = "game-start"
 thing = "games"
 needs = "games"
 name = { en = "A game or Steam won't start", ar = "لعبة أو Steam لا يعمل" }
+what = { en = "It closes at once, or nothing happens", ar = "تُغلق فورًا أو لا يحدث شيء" }
 say = ["game closes freeze", "game opens dead", "game dead", "steam dead", "steam opens dead", "game closes", "steam wrong", "steam closes", "steam", "steam game dead"]
 look = ["steam", "gpu"]
 steps = ["steam-parts", "vulkan-parts", "game-dialog", "steam-cache"]
@@ -73,18 +82,20 @@ near = ["game-slow", "controller", "app-crash"]
 id = "freeze"
 thing = "system"
 name = { en = "The PC freezes or restarts", ar = "الحاسوب يتجمّد أو يعيد التشغيل" }
+what = { en = "Nothing moves any more, or it goes off by itself", ar = "لا يتحرك شيء أو ينطفئ وحده" }
 say = ["freeze", "freeze pc", "pc restart", "pc restart itself", "freeze game pc", "freeze itself", "pc closes itself", "restart itself", "pc freeze dead"]
 look = ["freeze"]
-steps = ["restart-pc", "update-all", "memory-full", "too-hot", "other-kernel", "loose-card", "memory-test"]
+steps = ["restart-pc?", "update-all", "memory-full?", "too-hot", "other-kernel", "loose-card?", "memory-test"]
 near = ["slow-pc", "no-wake", "app-crash"]
 
 [[symptom]]
 id = "app-crash"
 thing = "system"
 name = { en = "A program won't open, or closes", ar = "برنامج لا يفتح أو يُغلق وحده" }
+what = { en = "You press it and nothing comes, or it is gone", ar = "تضغط عليه فلا يظهر، أو يختفي" }
 say = ["program dead", "program opens dead", "program closes", "program closes itself", "program freeze", "closes", "closes itself", "opens dead", "program works dead opens"]
 look = ["crashes", "failed-units"]
-steps = ["from-start", "update-all", "repair-packages", "repair-flatpak", "fresh-user"]
+steps = ["from-start", "update-all", "retry-mine", "repair-packages", "repair-flatpak", "fresh-user"]
 near = ["game-start", "freeze", "get-app"]
 
 [[symptom]]
@@ -92,6 +103,7 @@ id = "battery"
 thing = "boot"
 needs = "battery"
 name = { en = "The battery runs down fast", ar = "البطارية تنفد بسرعة" }
+what = { en = "It is empty sooner than it used to be", ar = "تفرغ أسرع من السابق" }
 say = ["battery", "battery dead", "battery full", "battery slow"]
 look = ["slow"]
 steps = ["power-saver", "what-uses", "screen-dim", "battery-health"]
@@ -101,15 +113,17 @@ near = ["hot-loud", "no-wake"]
 id = "slow-pc"
 thing = "system"
 name = { en = "The PC is slow", ar = "الحاسوب بطيء" }
-say = ["pc slow", "program slow", "slow", "pc lag", "disk slow"]
+what = { en = "Everything takes longer than it should", ar = "كل شيء يستغرق أطول مما يجب" }
+say = ["pc slow", "program slow", "program opens long", "slow", "pc lag", "disk slow"]
 look = ["slow", "disk-space", "trim"]
-steps = ["what-uses", "full-power", "free-space", "fewer-at-start", "restart-pc"]
+steps = ["what-uses", "full-power?", "free-space?", "fewer-at-start", "trim-weekly", "restart-pc"]
 near = ["game-slow", "freeze", "slow-start"]
 
 [[symptom]]
 id = "black-flicker"
 thing = "display"
 name = { en = "The screen goes black or flickers", ar = "الشاشة تسودّ أو ترمش" }
+what = { en = "Black for a moment, or for good", ar = "سوداء للحظة أو دائمًا" }
 say = ["screen black", "black", "black !wake", "screen restart", "screen dead", "black game"]
 look = ["display", "gpu", "freeze"]
 steps = ["screen-cable", "vrr-off", "reapply", "screen-hz", "update-all"]
@@ -139,6 +153,7 @@ id = "wifi"
 thing = "network"
 needs = "wifi"
 name = { en = "Wi-Fi is missing or drops", ar = "الواي فاي لا يظهر أو ينقطع" }
+what = { en = "No networks are shown, or it drops again and again", ar = "لا تظهر الشبكات أو ينقطع مرارًا" }
 say = ["wifi", "wifi dead", "wifi cut", "wifi pairs dead", "wifi slow", "wifi bad"]
 look = ["wifi", "net:network"]
 steps = ["wifi-on", "wifi-near", "restart-network", "reload-wifi", "update-all", "other-kernel"]
@@ -149,6 +164,7 @@ id = "bt-pair"
 thing = "bluetooth"
 needs = "bluetooth"
 name = { en = "Bluetooth will not connect", ar = "البلوتوث لا يتصل" }
+what = { en = "A headset or a phone is not found", ar = "لا يُعثر على سماعة أو هاتف" }
 say = ["bluetooth headset pairs dead", "bluetooth headset dead", "bluetooth dead", "bluetooth pairs dead", "bluetooth cut", "bluetooth pairs", "headset pairs dead"]
 look = ["bluetooth"]
 steps = ["bt-on", "pairing-mode", "other-phone", "bt-again", "restart-bt", "reload-bt"]
@@ -161,7 +177,7 @@ needs = "bluetooth"
 name = { en = "Bluetooth sound is poor or cuts out", ar = "صوت البلوتوث رديء أو يتقطّع" }
 say = ["bluetooth headset sound dead", "bluetooth headset pairs sound dead", "bluetooth headset bad sound", "bluetooth headset cut", "bluetooth headset lag", "bluetooth sound bad", "bluetooth sound", "bluetooth headset bad", "bluetooth sound cut", "bluetooth bad", "bluetooth lag", "bluetooth sound dead"]
 look = ["audio"]
-steps = ["best-sound", "bt-near", "restart-bt"]
+steps = ["best-sound?", "bt-near", "restart-bt"]
 near = ["bt-pair", "mic"]
 
 [[symptom]]
@@ -179,7 +195,7 @@ thing = "updates"
 name = { en = "An app won't install", ar = "تطبيق لا يُثبَّت" }
 say = ["install opens dead", "install program dead", "install dead", "install program wrong"]
 look = ["pacman-lock", "flatpak", "net:update-try"]
-steps = ["free-space", "remove-lock", "update-all", "repair-flatpak"]
+steps = ["free-space?", "remove-lock", "update-all", "repair-flatpak"]
 near = ["update-fails", "app-crash"]
 
 [[symptom]]
@@ -204,6 +220,7 @@ near = ["bt-pair", "game-start"]
 id = "disk-full"
 thing = "system"
 name = { en = "The disk is full", ar = "القرص ممتلئ" }
+what = { en = "Nothing can be saved any more", ar = "لم يعد يمكن حفظ شيء" }
 say = ["disk full", "disk dead", "disk", "disk full dead"]
 look = ["disk-space", "temp-files", "btrfs"]
 steps = ["go-space", "clean-packages", "empty-bin"]
@@ -224,7 +241,7 @@ thing = "boot"
 name = { en = "The PC will not start", ar = "الحاسوب لا يقلع" }
 say = ["boot dead", "boot pc dead", "boot", "pc opens dead", "pc dead", "boot black", "boot restart", "update boot dead", "boot freeze", "screen boot"]
 look = ["boot"]
-steps = ["start-sheet"]
+steps = ["rebuild-start?", "start-sheet", "go-back"]
 near = ["black-flicker", "boot-menu", "no-wake"]
 
 [[symptom]]
@@ -240,9 +257,9 @@ near = ["no-start"]
 id = "slow-start"
 thing = "boot"
 name = { en = "It takes long to start", ar = "الإقلاع يستغرق وقتًا طويلًا" }
-say = ["boot slow", "boot pc slow"]
+say = ["boot slow", "boot pc slow", "boot long", "boot pc long", "pc opens long !program !game"]
 look = ["failed-units"]
-steps = ["fewer-at-start", "retry-services"]
+steps = ["fewer-at-start", "retry-services", "retry-mine"]
 near = ["slow-pc", "no-start"]
 
 [[symptom]]
@@ -304,6 +321,7 @@ near = []
 id = "keyboard"
 thing = "input"
 name = { en = "The keyboard or shortcuts do not work", ar = "لوحة المفاتيح أو الاختصارات لا تعمل" }
+what = { en = "Keys do nothing, or write something else", ar = "المفاتيح لا تعمل أو تكتب شيئًا آخر" }
 say = ["keyboard dead", "keyboard wrong", "keyboard works dead", "keyboard letters dead", "keyboard cut"]
 look = ["input"]
 steps = ["key-test", "go-languages", "fix-shortcuts", "other-socket"]
@@ -322,6 +340,7 @@ near = ["keyboard"]
 id = "printer"
 thing = "printers"
 name = { en = "The printer does not print", ar = "الطابعة لا تطبع" }
+what = { en = "Nothing comes out, or it is not found", ar = "لا يخرج شيء أو لا يُعثر عليها" }
 say = ["printer dead", "printer works dead", "printer pairs dead", "printer black", "printer wrong", "printer bad", "printer slow"]
 look = ["printer"]
 steps = ["printer-on", "start-printing", "cancel-jobs", "go-printers"]
@@ -330,82 +349,85 @@ near = []
 # ---------------------------------------------------------------- the steps
 [step]
 # sound
-unmute = { do = "audio.unmute", undo = "back", en = "Unmute", ar = "ألغِ الكتم" }
-mic-on = { do = "audio.unmute-mic", undo = "back", en = "Switch the microphone on", ar = "شغّل الميكروفون" }
-choose-output = { do = "sound.output", undo = "back", en = "Choose where the sound goes", ar = "اختر أين يخرج الصوت", why = { en = "Sound often goes to a screen or a headset that is plugged in but not in use.", ar = "كثيرًا ما يذهب الصوت إلى شاشة أو سماعة موصولة لا تستعملها." } }
-sound-test = { test = "speakers", en = "Play a test sound", ar = "شغّل صوتًا تجريبيًا", why = { en = "If you hear it, the PC is fine and one program is silent.", ar = "إن سمعته فالحاسوب سليم والصامت برنامج واحد." } }
+unmute = { when = ["audio_out_muted", "audio_out_low"], do = "audio.unmute", undo = "none", en = "Unmute", ar = "ألغِ الكتم" }
+mic-on = { when = ["audio_in_muted"], do = "audio.unmute-mic", undo = "none", en = "Switch the microphone on", ar = "شغّل الميكروفون" }
+choose-output = { when = ["audio_not_plugged", "audio_no_output", "audio_card_off"], do = "sound.output", undo = "back", en = "Choose where the sound goes", ar = "اختر أين يخرج الصوت", why = { en = "Sound often goes to a screen or a headset that is plugged in but not in use.", ar = "كثيرًا ما يذهب الصوت إلى شاشة أو سماعة موصولة لا تستعملها." } }
+sound-test = { test = "speakers", yes = "one-program", en = "Play a test sound", ar = "شغّل صوتًا تجريبيًا", why = { en = "If you hear it, the PC is fine and one program is silent.", ar = "إن سمعته فالحاسوب سليم والصامت برنامج واحد." } }
 cable = { tell = true, en = "Check the plug and the headset's own volume wheel", ar = "تأكد من القابس ومن عجلة الصوت في السماعة نفسها", why = { en = "The PC cannot see either of them.", ar = "لا يستطيع الحاسوب رؤيتهما." } }
-restart-sound = { do = "audio.restart", undo = "none", en = "Restart sound", ar = "أعد تشغيل الصوت", why = { en = "Helps when sound hangs. Programs may have to be started again before they are heard.", ar = "يفيد إن كان الصوت عالقًا. قد تحتاج البرامج إلى إعادة فتح ليُسمع صوتها." } }
+restart-sound = { when = ["audio_not_running", "audio_unit_down"], do = "audio.restart", undo = "none", en = "Restart sound", ar = "أعد تشغيل الصوت", why = { en = "Helps when sound hangs. Programs may have to be started again before they are heard.", ar = "يفيد إن كان الصوت عالقًا. قد تحتاج البرامج إلى إعادة فتح ليُسمع صوتها." } }
 one-program = { go = "sound", en = "See if only one program is silent", ar = "انظر إن كان الصامت برنامجًا واحدًا", why = { en = "Each program has a volume of its own.", ar = "لكل برنامج مستوى صوت خاص به." } }
 forget-sound = { do = "audio.reset-state", undo = "kept", en = "Forget the sound settings…", ar = "انسَ إعدادات الصوت…", why = { en = "Volumes and chosen devices start fresh. A copy of the old ones is kept.", ar = "تبدأ مستويات الصوت والأجهزة المختارة من جديد، وتبقى نسخة من القديمة." } }
-mic-test = { test = "mic", en = "Record and listen", ar = "سجّل واستمع", why = { en = "If you hear yourself, only the program needs setting up.", ar = "إن سمعت نفسك فالبرنامج وحده يحتاج إلى ضبط." } }
+mic-test = { test = "mic", yes = "mic-allowed", en = "Record and listen", ar = "سجّل واستمع", why = { en = "If you hear yourself, only the program needs setting up.", ar = "إن سمعت نفسك فالبرنامج وحده يحتاج إلى ضبط." } }
 mic-allowed = { tell = true, en = "Choose the microphone inside the program", ar = "اختر الميكروفون داخل البرنامج نفسه", why = { en = "Discord, Zoom and browsers keep a choice of their own.", ar = "لدى Discord وZoom والمتصفحات اختيار خاص بها." } }
-bigger-buffer = { do = "audio-crackle.raise", undo = "back", en = "Give sound more time", ar = "امنح الصوت وقتًا أطول", why = { en = "Larger buffers end most crackling under load. Sound comes a few hundredths of a second later.", ar = "ذاكرة أكبر تنهي الخشخشة عند ضغط العمل، ويتأخر الصوت بضعة أجزاء من مئة من الثانية." } }
+bigger-buffer = { do = "audio-crackle.raise", undo = "back", back = "audio-crackle.undo", en = "Give sound more time", ar = "امنح الصوت وقتًا أطول", why = { en = "Larger buffers end most crackling under load. Sound comes a few hundredths of a second later.", ar = "ذاكرة أكبر تنهي الخشخشة عند ضغط العمل، ويتأخر الصوت بضعة أجزاء من مئة من الثانية." } }
 other-socket = { tell = true, en = "Plug it into another USB port, without a hub", ar = "صِله بمنفذ USB آخر دون موزّع", why = { en = "It shows whether the port or the device is at fault.", ar = "يبيّن هل العيب في المنفذ أم في الجهاز." } }
-best-sound = { do = "sound.bt-best", undo = "back", en = "Switch from calls to best sound", ar = "انتقل من وضع المكالمات إلى أفضل صوت", why = { en = "While its microphone is open, a Bluetooth headset plays in telephone quality.", ar = "ما دام ميكروفونها مفتوحًا تعمل سماعة البلوتوث بجودة الهاتف." } }
+best-sound = { when = ["audio_call_mode"], do = "sound.bt-best", undo = "back", en = "Switch from calls to best sound", ar = "انتقل من وضع المكالمات إلى أفضل صوت", why = { en = "While its microphone is open, a Bluetooth headset plays in telephone quality.", ar = "ما دام ميكروفونها مفتوحًا تعمل سماعة البلوتوث بجودة الهاتف." } }
 # network
-wifi-on = { do = "wifi.unblock", undo = "none", en = "Switch Wi-Fi on", ar = "شغّل الواي فاي" }
-sign-in = { do = "network.portal", undo = "none", en = "Open the sign-in page", ar = "افتح صفحة الدخول", why = { en = "Hotels and cafés let you in only after that.", ar = "الفنادق والمقاهي لا تسمح بالاتصال إلا بعدها." } }
-router = { tell = true, en = "Switch the router off, wait half a minute, switch it on", ar = "أطفئ الموجّه، انتظر نصف دقيقة، ثم شغّله", why = { en = "This PC reaches the router, but the router does not reach the internet.", ar = "يصل هذا الحاسوب إلى الموجّه، لكن الموجّه لا يصل إلى الإنترنت." } }
-restart-network = { do = "network.restart", undo = "none", en = "Restart the network…", ar = "أعد تشغيل الشبكة…", why = { en = "The connection drops for a few seconds.", ar = "ينقطع الاتصال بضع ثوانٍ." } }
-dns = { do = "network.flush-dns", undo = "none", en = "Forget old website addresses", ar = "انسَ عناوين المواقع القديمة", why = { en = "Helps when only some sites do not open.", ar = "يفيد إن كانت بعض المواقع فقط لا تفتح." } }
+wifi-on = { when = ["wifi_blocked", "wifi_radio_off", "net_wifi_blocked"], do = "wifi.unblock", undo = "none", en = "Switch Wi-Fi on", ar = "شغّل الواي فاي" }
+sign-in = { when = ["net_portal"], do = "network.portal", undo = "none", en = "Open the sign-in page", ar = "افتح صفحة الدخول", why = { en = "Hotels and cafés let you in only after that.", ar = "الفنادق والمقاهي لا تسمح بالاتصال إلا بعدها." } }
+router = { when = ["net_no_internet"], tell = true, en = "Switch the router off, wait half a minute, switch it on", ar = "أطفئ الموجّه، انتظر نصف دقيقة، ثم شغّله", why = { en = "This PC reaches the router, but the router does not reach the internet.", ar = "يصل هذا الحاسوب إلى الموجّه، لكن الموجّه لا يصل إلى الإنترنت." } }
+restart-network = { when = ["net_no_manager", "net_no_route", "net_dns_fail"], do = "network.restart", undo = "none", en = "Restart the network…", ar = "أعد تشغيل الشبكة…", why = { en = "The connection drops for a few seconds.", ar = "ينقطع الاتصال بضع ثوانٍ." } }
+dns = { when = ["net_dns_fail"], do = "network.flush-dns", undo = "none", en = "Forget old website addresses", ar = "انسَ عناوين المواقع القديمة", why = { en = "Helps when only some sites do not open.", ar = "يفيد إن كانت بعض المواقع فقط لا تفتح." } }
 speed-test = { test = "speed", en = "Measure the speed", ar = "قِس السرعة", why = { en = "Compare it with what you pay for, and with a phone next to the PC.", ar = "قارنه بسرعة اشتراكك وبهاتف قرب الحاسوب." } }
 other-device = { tell = true, en = "Try a phone on the same network", ar = "جرّب هاتفًا على الشبكة نفسها", why = { en = "If it is offline too, the fault is not in this PC.", ar = "إن كان بلا إنترنت أيضًا فالعيب ليس في هذا الحاسوب." } }
 reload-wifi = { do = "wifi.reload", undo = "none", en = "Load the Wi-Fi driver again…", ar = "أعد تحميل تعريف الواي فاي…" }
 wifi-near = { test = "wifi", en = "Watch the signal while you move", ar = "راقب الإشارة وأنت تتحرك" }
 # bluetooth
-bt-on = { do = "bluetooth.power-on", undo = "back", en = "Switch Bluetooth on", ar = "شغّل البلوتوث" }
+bt-on = { when = ["bt_off"], do = "bluetooth.power-on", undo = "none", en = "Switch Bluetooth on", ar = "شغّل البلوتوث" }
 pairing-mode = { tell = true, en = "Hold the device's button until its light blinks", ar = "اضغط زر الجهاز مطوّلًا حتى يومض ضوؤه", why = { en = "Only then can it be found.", ar = "عندها فقط يمكن العثور عليه." } }
 other-phone = { tell = true, en = "Switch Bluetooth off on your phone for a moment", ar = "أطفئ بلوتوث هاتفك للحظة", why = { en = "Many devices go to the last phone by themselves.", ar = "أجهزة كثيرة تتصل بآخر هاتف من تلقاء نفسها." } }
 bt-again = { go = "bluetooth", en = "Remove the device and pair it again", ar = "أزِل الجهاز ثم اقرنه من جديد" }
-restart-bt = { do = "bluetooth.restart", undo = "none", en = "Restart Bluetooth", ar = "أعد تشغيل البلوتوث", why = { en = "Connected devices drop for a few seconds.", ar = "تنقطع الأجهزة المتصلة بضع ثوانٍ." } }
+restart-bt = { when = ["bt_blocked", "bt_service_down"], do = "bluetooth.restart", undo = "none", en = "Restart Bluetooth", ar = "أعد تشغيل البلوتوث", why = { en = "Connected devices drop for a few seconds.", ar = "تنقطع الأجهزة المتصلة بضع ثوانٍ." } }
 reload-bt = { do = "bluetooth.reload", undo = "none", en = "Load the Bluetooth driver again…", ar = "أعد تحميل تعريف البلوتوث…" }
 bt-near = { tell = true, en = "Bring it closer, away from USB 3 plugs", ar = "قرّبه وأبعده عن منافذ USB 3", why = { en = "They disturb the same radio band.", ar = "فهي تشوّش على نطاق الإشارة نفسه." } }
 # updates
-free-space = { go = "space", en = "Make room on the disk", ar = "أفرغ مساحة في القرص" }
-remove-lock = { do = "pacman-lock.remove-lock", undo = "gone", en = "Remove the left-over lock…", ar = "أزِل القفل المتبقي…", why = { en = "An earlier update was cut off. Update right afterwards.", ar = "انقطع تحديث سابق. حدّث بعدها مباشرة." } }
-refresh-keys = { do = "keyring.refresh", undo = "update", en = "Refresh the keys and update…", ar = "جدّد المفاتيح وحدّث…" }
-rank-mirrors = { do = "mirrors.rank", undo = "kept", en = "Choose faster servers…", ar = "اختر خوادم أسرع…", why = { en = "A few minutes. The old list is kept.", ar = "بضع دقائق، وتبقى القائمة القديمة." } }
-update-all = { do = "packages.update", undo = "update", en = "Update everything…", ar = "حدّث كل شيء…", why = { en = "Faults in drivers are repaired by newer ones.", ar = "أعطال التعريفات تُصلحها إصدارات أحدث." } }
-conflict = { tell = true, en = "Two packages want the same place. A helper has to see this", ar = "حزمتان تتنازعان المكان نفسه. يحتاج هذا إلى من يساعدك", why = { en = "We do not guess here: the wrong answer can stop the PC from starting.", ar = "لا نخمّن هنا، فالجواب الخطأ قد يمنع الحاسوب من الإقلاع." } }
+free-space = { when = ["try_space", "disk_full_root", "disk_full_home", "steam_low_space", "temp_full"], go = "space", en = "Make room on the disk", ar = "أفرغ مساحة في القرص" }
+remove-lock = { when = ["lock_stale"], do = "pacman-lock.remove-lock", undo = "gone", en = "Remove the left-over lock…", ar = "أزِل القفل المتبقي…", why = { en = "An earlier update was cut off. Update right afterwards.", ar = "انقطع تحديث سابق. حدّث بعدها مباشرة." } }
+refresh-keys = { when = ["try_keys", "key_missing", "key_dir_missing", "key_dir_half"], do = "keyring.refresh", undo = "update", en = "Refresh the keys and update…", ar = "جدّد المفاتيح وحدّث…" }
+rank-mirrors = { when = ["try_mirror", "mirrors_empty"], do = "mirrors.rank", undo = "kept", en = "Choose faster servers…", ar = "اختر خوادم أسرع…", why = { en = "A few minutes. The old list is kept.", ar = "بضع دقائق، وتبقى القائمة القديمة." } }
+update-all = { when = ["try_ready", "pkg_deps_missing"], go = "new", en = "Update everything", ar = "حدّث كل شيء", why = { en = "Faults in drivers are repaired by newer ones.", ar = "أعطال التعريفات تُصلحها إصدارات أحدث." } }
+conflict = { when = ["try_conflict", "try_holds"], tell = true, en = "Two packages want the same place. A helper has to see this", ar = "حزمتان تتنازعان المكان نفسه. يحتاج هذا إلى من يساعدك", why = { en = "We do not guess here: the wrong answer can stop the PC from starting.", ar = "لا نخمّن هنا، فالجواب الخطأ قد يمنع الحاسوب من الإقلاع." } }
 what-changed = { go = "undo:updates", en = "See what the update changed", ar = "انظر ماذا غيّر التحديث" }
 go-back = { go = "undo:before-update", en = "Go back to before the update…", ar = "ارجع إلى ما قبل التحديث…" }
 repair-flatpak = { do = "flatpak.repair", undo = "none", en = "Repair Flatpak apps", ar = "أصلح تطبيقات Flatpak" }
-repair-packages = { do = "packages.reinstall", undo = "update", en = "Install damaged packages again…", ar = "أعد تثبيت الحزم المعطوبة…" }
+repair-packages = { when = ["pkg_broken"], do = "packages.reinstall", undo = "update", en = "Install damaged packages again…", ar = "أعد تثبيت الحزم المعطوبة…" }
 # sleep and start
 wake-keys = { tell = true, en = "Press the power button briefly, wait ten seconds", ar = "اضغط زر الطاقة ضغطة قصيرة وانتظر عشر ثوانٍ", why = { en = "Not every keyboard or mouse may wake this PC.", ar = "ليست كل لوحة مفاتيح أو فأرة قادرة على إيقاظ هذا الحاسوب." } }
-nvidia-sleep = { do = "sleep.nvidia-services", undo = "back", en = "Switch on NVIDIA's sleep services", ar = "شغّل خدمات السكون من NVIDIA", why = { en = "They save the graphics memory before sleep and bring it back.", ar = "تحفظ ذاكرة الرسوميات قبل السكون ثم تعيدها." } }
+nvidia-sleep = { when = ["sleep_nvidia_services"], do = "sleep.nvidia-services", undo = "none", en = "Switch on NVIDIA's sleep services", ar = "شغّل خدمات السكون من NVIDIA", why = { en = "They save the graphics memory before sleep and bring it back.", ar = "تحفظ ذاكرة الرسوميات قبل السكون ثم تعيدها." } }
 other-kernel = { tell = true, en = "Start once with the other Linux version (LTS) in the boot menu", ar = "أقلع مرة بنسخة لينكس الأخرى (LTS) من قائمة الإقلاع", why = { en = "If it works there, the newest version is the cause, and a later update repairs it.", ar = "إن عمل بها فالسبب هو النسخة الأحدث، وسيصلحه تحديث لاحق." } }
 lock-instead = { go = "power", en = "Until then: let only the screen go off", ar = "إلى ذلك الحين: دع الشاشة وحدها تنطفئ", why = { en = "The PC stays on, so nothing is lost.", ar = "يبقى الحاسوب يعمل فلا يضيع شيء." } }
 start-sheet = { do = "undo.start-sheet", undo = "none", en = "What to do when it does not start", ar = "ماذا تفعل إن لم يقلع" }
 firmware-menu = { tell = true, en = "Open the PC's own boot list (often F12, F8 or Esc) and choose Windows", ar = "افتح قائمة الإقلاع الخاصة بالجهاز (غالبًا F12 أو F8 أو Esc) واختر ويندوز", why = { en = "If it starts there, Windows is unharmed and only the menu lacks it.", ar = "إن بدأ من هناك فويندوز سليم والقائمة وحدها تنقصها." } }
 boot-menu-again = { do = "boot.update-menu", undo = "kept", en = "Write the boot menu again…", ar = "اكتب قائمة الإقلاع من جديد…" }
+rebuild-start = { when = ["boot_no_initramfs", "boot_old_initramfs"], do = "boot.rebuild", undo = "kept", en = "Make the start files anew…", ar = "أنشئ ملفات الإقلاع من جديد…", why = { en = "Without them the PC cannot load Linux. The old ones are kept.", ar = "دونها لا يستطيع الحاسوب تحميل لينكس. وتبقى القديمة محفوظة." } }
+retry-mine = { when = ["units_failed_user"], do = "failed-units.retry-user", undo = "none", en = "Start your failed services again", ar = "أعد تشغيل خدماتك المتعطّلة" }
+trim-weekly = { when = ["trim_off"], do = "trim.enable-timer", undo = "none", en = "Let the disk tidy itself every week", ar = "دع القرص يرتّب نفسه كل أسبوع", why = { en = "An SSD that is never tidied gets slower as it fills.", ar = "قرص SSD الذي لا يُرتَّب يبطؤ كلما امتلأ." } }
 fewer-at-start = { go = "startup", en = "Let fewer programs start with the PC", ar = "قلّل البرامج التي تبدأ مع الحاسوب" }
-retry-services = { do = "failed-units.retry", undo = "none", en = "Start the failed services again", ar = "أعد تشغيل الخدمات المتعطّلة" }
+retry-services = { when = ["units_failed"], do = "failed-units.retry", undo = "none", en = "Start the failed services again", ar = "أعد تشغيل الخدمات المتعطّلة" }
 wait-90 = { tell = true, en = "Wait a minute and a half once", ar = "انتظر دقيقة ونصفًا مرة واحدة", why = { en = "The PC gives a hanging program that long before it ends it.", ar = "يمنح الحاسوب البرنامج العالق هذه المدة قبل أن ينهيه." } }
 close-programs = { tell = true, en = "Close your programs before you switch off", ar = "أغلق برامجك قبل الإطفاء", why = { en = "If it is quick then, one of them holds it up.", ar = "إن انطفأ سريعًا فأحدها هو الذي يؤخره." } }
 # games
-full-power = { do = "speed.mode", undo = "back", en = "Use full power", ar = "استعمل الطاقة الكاملة" }
-screen-hz = { go = "screens", en = "Set the screen to its best rate", ar = "اضبط الشاشة على أفضل تردد لها" }
-restart-pc = { do = "restart", undo = "none", en = "Restart the PC…", ar = "أعد تشغيل الحاسوب…" }
+full-power = { when = ["stutter_saver", "stutter_balanced", "slow_saver"], do = "speed.mode", undo = "back", en = "Use full power", ar = "استعمل الطاقة الكاملة" }
+screen-hz = { when = ["stutter_rate"], go = "screens", en = "Set the screen to its best rate", ar = "اضبط الشاشة على أفضل تردد لها" }
+restart-pc = { when = ["stutter_restart", "freeze_restart_due", "since_restart", "since_snapshot", "gpu_nvidia_mismatch", "gpu_reboot_kernel"], do = "restart", undo = "none", en = "Restart the PC…", ar = "أعد تشغيل الحاسوب…" }
 first-minutes = { tell = true, en = "Play for ten minutes after an update before you judge", ar = "العب عشر دقائق بعد التحديث قبل أن تحكم", why = { en = "Games prepare their graphics anew then, and stutter while they do.", ar = "تجهّز الألعاب رسومياتها من جديد فتتقطع أثناء ذلك." } }
-too-hot = { go = "heat", en = "Watch the temperature while it happens", ar = "راقب الحرارة وقت حدوث ذلك", why = { en = "A PC that gets too hot slows itself down, and switches off in the end.", ar = "الحاسوب الذي ترتفع حرارته يبطئ نفسه ثم ينطفئ في النهاية." } }
+too-hot = { when = ["stutter_held"], go = "heat", en = "Watch the temperature while it happens", ar = "راقب الحرارة وقت حدوث ذلك", why = { en = "A PC that gets too hot slows itself down, and switches off in the end.", ar = "الحاسوب الذي ترتفع حرارته يبطئ نفسه ثم ينطفئ في النهاية." } }
 overlay-off = { go = "gaming", en = "Switch overlays off for a try", ar = "أطفئ الطبقات فوق اللعبة للتجربة" }
 clear-shaders = { do = "shader-cache.clear", undo = "gone", en = "Clear the prepared graphics…", ar = "امسح الرسوميات المجهّزة…", why = { en = "Only when it started after an update and does not stop. The first start of each game is slower afterwards.", ar = "فقط إن بدأ بعد تحديث ولم يتوقف. يكون أول تشغيل لكل لعبة أبطأ بعدها." } }
-steam-parts = { do = "steam.install-32bit", undo = "update", en = "Install what Steam lacks…", ar = "ثبّت ما ينقص Steam…" }
-vulkan-parts = { do = "gpu.install-vulkan", undo = "update", en = "Install the graphics parts games need…", ar = "ثبّت مكوّنات الرسوميات التي تحتاجها الألعاب…" }
+steam-parts = { when = ["steam_no_multilib", "steam_lib32_missing", "steam_udev_missing"], do = "steam.install-32bit", undo = "update", en = "Install what Steam lacks…", ar = "ثبّت ما ينقص Steam…" }
+vulkan-parts = { when = ["gpu_vk_missing", "gpu_vk_none"], do = "gpu.install-vulkan", undo = "update", en = "Install the graphics parts games need…", ar = "ثبّت مكوّنات الرسوميات التي تحتاجها الألعاب…" }
 game-dialog = { go = "games:does-not-start", en = "One game only? Look here", ar = "لعبة واحدة فقط؟ انظر هنا" }
 steam-cache = { do = "steam.clear-cache", undo = "gone", en = "Clear Steam's download cache…", ar = "امسح ذاكرة التنزيل في Steam…", why = { en = "Your games and saves stay.", ar = "تبقى ألعابك وما حفظته فيها." } }
 pad-cable = { tell = true, en = "Connect it once by cable", ar = "صِلها مرة بالسلك", why = { en = "Some cables only charge. If it works by cable, the fault is in the radio link.", ar = "بعض الأسلاك للشحن فقط. إن عملت بالسلك فالعيب في الاتصال اللاسلكي." } }
-pad-test = { test = "pad", en = "Try every button", ar = "جرّب كل زر" }
-reload-rules = { do = "controller.reload", undo = "none", en = "Let the PC recognise it anew", ar = "دع الحاسوب يتعرّف عليها من جديد" }
+pad-test = { test = "pad", yes = "steam-input", en = "Try every button", ar = "جرّب كل زر" }
+reload-rules = { when = ["pad_rules_missing", "pad_no_uinput"], do = "controller.reload", undo = "none", en = "Let the PC recognise it anew", ar = "دع الحاسوب يتعرّف عليها من جديد" }
 steam-input = { tell = true, en = "In Steam: the game, Properties, Controller, \"Enable Steam Input\"", ar = "في Steam: اللعبة، ثم Properties، ثم Controller، ثم «Enable Steam Input»" }
 # system
-what-uses = { go = "parts", en = "See which program is at work", ar = "انظر أي برنامج يعمل الآن" }
-memory-full = { go = "parts", en = "Keep an eye on the memory", ar = "راقب الذاكرة", why = { en = "When it is full, the PC stands still or ends programs.", ar = "حين تمتلئ يتوقف الحاسوب أو ينهي برامج." } }
-loose-card = { tell = true, en = "Desktop: switch off, pull the plug, press the graphics card and its cables firmly in", ar = "حاسوب مكتبي: أطفئه وافصل الكهرباء ثم ثبّت بطاقة الرسوميات وأسلاكها جيدًا" }
-memory-test = { tell = true, en = "Let the memory be tested overnight (memtest86+)", ar = "دع الذاكرة تُفحص ليلة كاملة (memtest86+)", why = { en = "Faulty memory shows itself as freezes in changing places.", ar = "تظهر الذاكرة التالفة على شكل تجمّد في مواضع مختلفة." } }
-from-start = { do = "app.start", undo = "none", en = "Open it and show what it says", ar = "افتحه وأظهر ما يقوله" }
+what-uses = { when = ["slow_memory", "slow_cpu", "slow_disk"], go = "parts", en = "See which program is at work", ar = "انظر أي برنامج يعمل الآن" }
+memory-full = { when = ["slow_memory", "freeze_memory"], go = "parts", en = "Keep an eye on the memory", ar = "راقب الذاكرة", why = { en = "When it is full, the PC stands still or ends programs.", ar = "حين تمتلئ يتوقف الحاسوب أو ينهي برامج." } }
+loose-card = { when = ["freeze_gpu_lost"], tell = true, en = "Desktop: switch off, pull the plug, press the graphics card and its cables firmly in", ar = "حاسوب مكتبي: أطفئه وافصل الكهرباء ثم ثبّت بطاقة الرسوميات وأسلاكها جيدًا" }
+memory-test = { when = ["freeze_hardware"], tell = true, en = "Let the memory be tested overnight (memtest86+)", ar = "دع الذاكرة تُفحص ليلة كاملة (memtest86+)", why = { en = "Faulty memory shows itself as freezes in changing places.", ar = "تظهر الذاكرة التالفة على شكل تجمّد في مواضع مختلفة." } }
+from-start = { when = ["crashes_found"], do = "app.start", undo = "none", en = "Open it and show what it says", ar = "افتحه وأظهر ما يقوله" }
 fresh-user = { tell = true, en = "Rename its settings folder to try it fresh", ar = "غيّر اسم مجلد إعداداته لتجرّبه جديدًا", why = { en = "Nothing is deleted; name it back afterwards.", ar = "لا يُحذف شيء، وأعد الاسم بعدها." } }
 power-saver = { do = "speed.mode", undo = "back", en = "Save power", ar = "وفّر الطاقة" }
 power-balanced = { do = "speed.mode", undo = "back", en = "Use balanced power", ar = "استعمل الطاقة المتوازنة" }
@@ -413,10 +435,10 @@ screen-dim = { go = "screens", en = "Make the screen darker", ar = "اخفض س�
 battery-health = { go = "power", en = "See how much of the battery is left with age", ar = "انظر كم بقي من سعة البطارية مع العمر" }
 dust = { tell = true, en = "Free the air vents; keep a laptop off the blanket", ar = "أبعد ما يسد فتحات الهواء ولا تضع المحمول على فراش" }
 go-heat = { go = "heat", en = "Look at temperatures and fans", ar = "انظر الحرارة والمراوح" }
-go-space = { go = "space", en = "See what takes the space", ar = "انظر ما الذي يشغل المساحة" }
+go-space = { when = ["disk_full_root", "disk_nearly_full_root", "disk_full_home", "disk_nearly_full_home"], go = "space", en = "See what takes the space", ar = "انظر ما الذي يشغل المساحة" }
 clean-packages = { do = "disk-space.clean-packages", undo = "gone", en = "Remove old package files…", ar = "احذف ملفات الحزم القديمة…" }
 empty-bin = { do = "disk-space.empty-trash", undo = "gone", en = "Empty the bin…", ar = "أفرغ سلة المهملات…" }
-sync-clock = { do = "time.sync", undo = "back", en = "Set the clock by the internet", ar = "اضبط الساعة من الإنترنت" }
+sync-clock = { when = ["time_not_synced", "time_ntp_off"], do = "time.sync", undo = "none", en = "Set the clock by the internet", ar = "اضبط الساعة من الإنترنت" }
 time-zone = { go = "kde:clock", en = "Choose your time zone", ar = "اختر منطقتك الزمنية" }
 # screen
 screen-cable = { tell = true, en = "Push the cable in at both ends, or try another", ar = "ثبّت السلك من الطرفين أو جرّب غيره", why = { en = "At high rates a weak cable shows as a black second.", ar = "عند الترددات العالية يظهر السلك الضعيف كثانية سوداء." } }
@@ -427,18 +449,18 @@ hdr-again = { do = "display.hdr-toggle", undo = "none", en = "Switch HDR off and
 sharp-scale = { go = "screens:scale", en = "Try 100 % or 200 % size", ar = "جرّب حجم 100 % أو 200 %", why = { en = "Sizes in between make older programs blurry.", ar = "الأحجام بينهما تجعل البرامج القديمة ضبابية." } }
 go-screens = { go = "screens", en = "Set up your screens", ar = "اضبط شاشاتك" }
 # desktop, input, printers
-restart-desktop = { do = "plasma.restart-shell", undo = "none", en = "Restart the taskbar", ar = "أعد تشغيل الشريط", why = { en = "Your windows stay open.", ar = "تبقى نوافذك مفتوحة." } }
+restart-desktop = { when = ["plasma_not_running"], do = "plasma.restart-shell", undo = "none", en = "Restart the taskbar", ar = "أعد تشغيل الشريط", why = { en = "Your windows stay open.", ar = "تبقى نوافذك مفتوحة." } }
 plasma-cache = { do = "plasma.clear-cache", undo = "gone", en = "Clear the desktop's cache…", ar = "امسح الذاكرة المؤقتة لسطح المكتب…" }
-go-fonts = { go = "fonts", en = "Install fonts for your language", ar = "ثبّت خطوط لغتك" }
+go-fonts = { when = ["fonts_no_arabic", "fonts_no_emoji"], go = "fonts", en = "Install fonts for your language", ar = "ثبّت خطوط لغتك" }
 rebuild-fonts = { do = "fonts.rebuild", undo = "none", en = "Read the fonts anew", ar = "أعد قراءة الخطوط" }
-preview-plugins = { do = "thumbnails.install", undo = "update", en = "Install previews…", ar = "ثبّت المعاينات…" }
+preview-plugins = { when = ["thumbs_missing"], do = "thumbnails.install", undo = "update", en = "Install previews…", ar = "ثبّت المعاينات…" }
 clear-thumbs = { do = "thumbnails.clear", undo = "gone", en = "Make all previews anew…", ar = "أنشئ كل المعاينات من جديد…" }
-key-test = { test = "keyboard", en = "Try every key", ar = "جرّب كل مفتاح" }
+key-test = { test = "keyboard", yes = "go-languages", en = "Try every key", ar = "جرّب كل مفتاح" }
 go-languages = { go = "keyboard", en = "Look at the languages and their order", ar = "انظر اللغات وترتيبها" }
-fix-shortcuts = { do = "input.fix-shortcuts", undo = "back", en = "Repair the shortcuts", ar = "أصلح الاختصارات" }
-mouse-test = { test = "mouse", en = "Try the buttons and the wheel", ar = "جرّب الأزرار والعجلة" }
+fix-shortcuts = { when = ["input_shortcuts_dead"], do = "input.fix-shortcuts", undo = "none", en = "Repair the shortcuts", ar = "أصلح الاختصارات" }
+mouse-test = { test = "mouse", yes = "go-mouse", en = "Try the buttons and the wheel", ar = "جرّب الأزرار والعجلة" }
 go-mouse = { go = "mouse", en = "Set speed and touchpad", ar = "اضبط السرعة ولوحة اللمس" }
 printer-on = { tell = true, en = "Is it on, with paper, and in the same network?", ar = "هل هي مشغّلة وفيها ورق وعلى الشبكة نفسها؟" }
-start-printing = { do = "printer.start", undo = "back", en = "Start printing", ar = "شغّل الطباعة" }
-cancel-jobs = { do = "printer.cancel-jobs", undo = "gone", en = "Cancel stuck jobs…", ar = "ألغِ المهام العالقة…" }
+start-printing = { when = ["print_off", "print_avahi_off"], do = "printer.start", undo = "none", en = "Start printing", ar = "شغّل الطباعة" }
+cancel-jobs = { when = ["print_jobs"], do = "printer.cancel-jobs", undo = "gone", en = "Cancel stuck jobs…", ar = "ألغِ المهام العالقة…" }
 go-printers = { go = "printers", en = "See your printers", ar = "انظر طابعاتك" }
