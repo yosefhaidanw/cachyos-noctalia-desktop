@@ -675,8 +675,8 @@ mod tests {
         std::fs::write(pc.join("proc/self/mountinfo"), format!("1 1 0:37 / / rw - btrfs /dev/a rw\n2 1 0:99 / {}/Mounted\\040disk rw - nfs4 host:/x rw\n", h.display())).unwrap();
         std::fs::write(pc.join("df"), "head\n1000 600 400 /\n").unwrap();
         for (n, size) in [("a-1", 300), ("b-2", 200)] {
-            put(pc.join(&format!("var/lib/pacman/local/{n}/desc")), 0);
-            std::fs::write(pc.join(&format!("var/lib/pacman/local/{n}/desc")), format!("%NAME%\nx\n\n%SIZE%\n{size}\n\n%DEPENDS%\n7\n")).unwrap();
+            put(pc.join(format!("var/lib/pacman/local/{n}/desc")), 0);
+            std::fs::write(pc.join(format!("var/lib/pacman/local/{n}/desc")), format!("%NAME%\nx\n\n%SIZE%\n{size}\n\n%DEPENDS%\n7\n")).unwrap();
         }
         let shut = [at("Private"), pc.join("var/lib/docker")];
         shut.iter().for_each(|p| std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o000)).unwrap());

@@ -305,7 +305,7 @@ where
     T: Clone + PartialEq + Send + 'static,
     V: PartialEq + Clone + 'static,
 {
-    picked(p, |all, now| kit::list(all, now), options, own, get, set, |_| {})
+    picked(p, kit::list, options, own, get, set, |_| {})
 }
 
 fn picked<T, V>(p: &Rc<Live<T>>, make: impl FnOnce(Vec<(String, String)>, &str) -> kit::Choice, mut options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static, put: impl FnOnce(&kit::Choice)) -> gtk::DropDown

@@ -271,7 +271,7 @@ mod imp {
                 _ => return self.parent_focus(dir),
             };
             let order = o.imp().buttons.borrow().clone();
-            let now = order.iter().position(|(_, b)| b.has_focus()).map(|i| i as i32);
+            let now = order.iter().position(|(_, b)| b.is_focus()).map(|i| i as i32);
             let next = match now {
                 Some(i) => i + step,
                 None if step > 0 => 0,

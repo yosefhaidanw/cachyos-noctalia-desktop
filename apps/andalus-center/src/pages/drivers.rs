@@ -60,9 +60,9 @@ fn verdict(r: &Report) -> (String, String, Option<Level>) {
             let n = kind_name(d.kind);
             let for_it = n.strip_prefix("ال").filter(|_| is_arabic()).map_or_else(|| format!("لـ{n}"), |r| format!("لل{r}"));
             let n = if is_arabic() && d.state == State::NoDriver { &for_it } else { n };
-            (trf(if d.state == State::NoDriver { "dr.no_driver" } else { "dr.not_started" }, &[&n]), name(d), Some(Level::Warn))
+            (trf(if d.state == State::NoDriver { "dr.no_driver" } else { "dr.not_started" }, &[&n]), tr("dr.rest_d").into(), Some(Level::Warn))
         }
-        _ => (trn("dr.many", bad.len(), &[]), tr("dr.many_d").into(), Some(Level::Warn)),
+        _ => (trn("dr.many", bad.len(), &[]), tr("dr.rest_d").into(), Some(Level::Warn)),
     }
 }
 

@@ -154,8 +154,8 @@ struct Page {
     others: gtk::Label,
     clean: Group,
     areas: Areas,
-    /// what is left of the last row after the system's programs
-    left: RefCell<Option<gtk::Label>>,
+    /// in the last row: the system's programs, and what is left after them
+    left: RefCell<Option<(Option<Row>, gtk::Label)>>,
     manifest: RefCell<Option<Rc<Manifest>>>,
     runs: RefCell<Option<Counting>>,
     /// (size, used) of the disk with the home folder
@@ -231,8 +231,13 @@ impl Page {
         }
         // (where copies share their data there may be nothing left over)
         self.rows[5].row.set_visible(!known || rest > 0);
-        if let Some(l) = self.left.borrow().as_ref() {
-            l.set_text(&size(rest.saturating_sub(r.as_ref().map_or(0, |r| programs(r, rest)))));
+        // (the last count is there before the disk is read: both follow here)
+        if let Some((own, l)) = self.left.borrow().as_ref() {
+            let p = r.as_ref().map_or(0, |r| programs(r, rest));
+            if let Some(o) = own {
+                o.set_visible(p > 0);
+            }
+            l.set_text(&size(rest.saturating_sub(p)));
         }
         self.bar.set(p, &says.join(", "));
     }
@@ -338,17 +343,16 @@ impl Page {
     fn uncounted(&self, st: &Rc<Studio>, r: &Report) {
         let b = &self.rows[5].inner;
         widgets::clear(b);
-        let used = self.disk.get().map_or(0, |d| d.1);
-        let p = programs(r, used.saturating_sub(r.bytes));
-        if p > 0 {
-            b.append(&leads(st, tr("sp.programs"), tr("sp.programs_d"), p, None));
+        let own = r.programs.map(|p| leads(st, tr("sp.programs"), tr("sp.programs_d"), p, None));
+        if let Some(o) = &own {
+            b.append(o);
         }
         let more = Row::new(Sign::None, tr(if r.snapshots.is_empty() { "sp.hidden" } else { "sp.hidden_snaps" }), "");
         more.add_css_class("sp-in");
         let left = gtk::Label::new(None);
         left.add_css_class("sp-size");
         more.end_named(&left, None);
-        self.left.replace(Some(left));
+        self.left.replace(Some((own, left)));
         b.append(&more);
         let name = |p: &Path| place(p, &r.home);
         let mut words: Vec<String> = vec![];
@@ -619,6 +623,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
     });
     st.keep(page.clone());
+    // ANDALUS_CENTER_OPEN=space-system: what was not counted is open (pictures)
+    if std::env::var("ANDALUS_CENTER_OPEN").is_ok_and(|v| v == "space-system") {
+        if let Some(r) = page.rows.last() {
+            r.row.open(true);
+        }
+    }
     if let Ok(v) = std::env::var("ANDALUS_CENTER_SPACE_RUN") {
         page.begin();
         let go = page.count.downgrade();

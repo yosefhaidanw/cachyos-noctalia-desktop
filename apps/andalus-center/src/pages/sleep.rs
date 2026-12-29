@@ -151,8 +151,10 @@ fn name_of(w: What, now: &Power) -> String {
 type Get<V> = Box<dyn Fn(&Power) -> V>;
 type Put<V> = Box<dyn Fn(&mut Power, V)>;
 
+type Times = (Vec<(Option<u32>, String)>, Get<Option<u32>>, Put<Option<u32>>);
+
 /// The time after which something happens: how it is read and set.
-fn time(w: What, on: On, now: &Power) -> (Vec<(Option<u32>, String)>, Get<Option<u32>>, Put<Option<u32>>) {
+fn time(w: What, on: On, now: &Power) -> Times {
     match w {
         What::Dim => (after(&idle::DIM), Box::new(move |p| p.of(on).dim.get()), Box::new(move |p, v| p.of_mut(on).dim.set(v))),
         What::Off => (after(&idle::OFF), Box::new(move |p| p.of(on).off.get()), Box::new(move |p, v| p.of_mut(on).off.set(v))),
@@ -357,7 +359,7 @@ fn long(d: Duration) -> String {
 }
 
 /// … and with one: how full it is and how long that lasts; how much it still holds.
-fn of_battery(b: &Battery) -> (String, String) {
+pub(super) fn of_battery(b: &Battery) -> (String, String) {
     use sensed::Power::{Charging, Full};
     let n = b.percent.map(|p| format!("{p:.0}"));
     let title = match (n, b.power, b.left) {
@@ -536,7 +538,7 @@ fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box,
     st.power.watch(move |p| {
         let Some(m) = m.upgrade() else { return false };
         if let Some(r) = m.child().and_downcast::<Row>() {
-            r.set_what(&p.name());
+            r.set_what(p.name());
         }
         true
     });
@@ -555,12 +557,17 @@ fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box,
     });
     p.sync();
     if two {
+        // what is left, as water beside the heading
+        let water = crate::basins::Vessel::new(tr("ev.battery"));
+        water.least(11.0, 3.6);
+        head.end(&water);
         let (h, last) = (Rc::downgrade(head), Cell::new(false));
         machine::follow(st, holder, move |v| {
             let Some(h) = h.upgrade() else { return };
             if let Some(b) = &v.battery {
                 let (title, sub) = of_battery(b);
                 h.say(&title, if sub.is_empty() { " " } else { &sub });
+                water.set(b.percent.map(|p| p / 100.0), false);
                 last.set(true);
             } else if !last.get() {
                 h.say(tr("or.power"), " ");

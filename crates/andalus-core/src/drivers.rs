@@ -261,7 +261,7 @@ fn first_word(s: &str) -> &str {
 fn short(full: &str) -> String {
     let maker = if full.starts_with("Advanced Micro Devices") { "AMD" } else { first_word(full) };
     let mut rest = full;
-    for end in ["Ltd. ", "Inc. ", "Corporation ", "Corp. ", "Limited ", "GmbH ", "Technologies "] {
+    for end in ["Ltd. ", "Inc. ", "Corporation ", "Corp. ", "Limited ", "GmbH ", "Technologies ", "subsidiaries "] {
         if let Some(i) = full.find(end).filter(|i| full.len() - i < rest.len() || rest.len() == full.len()) {
             rest = &full[i + end.len()..];
         }
@@ -478,6 +478,7 @@ mod tests {
             ("Advanced Micro Devices, Inc. [AMD] Ryzen HD Audio Controller", "AMD Ryzen HD"),
             ("Advanced Micro Devices, Inc. [AMD/ATI] Navi 48 HDMI/DP Audio Controller", "AMD Navi 48 HDMI/DP"),
             ("Intel Corporation Wi-Fi 7(802.11be) AX1775*/AX1790*", "Intel Wi-Fi 7(802.11be) AX1775*/AX1790*"),
+            ("Broadcom Inc. and subsidiaries BCM4360 802.11ac Dual Band Wireless Network Adapter", "Broadcom BCM4360 802.11ac Dual Band"),
             ("MEDIATEK Corp. MT7921 802.11ax PCI Express Wireless Network Adapter", "MEDIATEK MT7921 802.11ax"),
         ] {
             assert_eq!(short(full), says);
