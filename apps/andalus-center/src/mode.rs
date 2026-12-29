@@ -16,6 +16,7 @@ fn says(p: &Power) -> &'static str {
         (Some(Hold::Game), _) => tr("mode.by_game"),
         (Some(Hold::App), _) => tr("mode.by_app"),
         (_, "power-saver") => tr("mode.quiet_d"),
+        (_, "performance") if p.on_battery() => tr("mode.fast_battery"),
         (_, "performance") => tr("mode.fast_d"),
         _ => tr("mode.balanced_d"),
     }

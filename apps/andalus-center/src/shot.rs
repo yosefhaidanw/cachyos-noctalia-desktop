@@ -19,6 +19,11 @@ use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// Words without what only steers their direction and breaks.
+fn plain(s: &str) -> String {
+    s.chars().filter(|c| !matches!(c, '\u{200e}' | '\u{200f}' | '\u{2060}' | '\u{2066}'..='\u{2069}')).map(|c| if matches!(c, '\u{a0}' | '\u{202f}') { ' ' } else { c }).collect()
+}
+
 pub fn when_idle(st: &Rc<Studio>, path: String) {
     walk(st);
     let start = Instant::now();
@@ -65,31 +70,42 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             }
             // =then:<app>: that is installed (simulated only), with something to do afterwards
             None if what.starts_with("then:") && st.fake.is_some() => {
-                let profile = andalus_core::profile::Profile { name: "Apps".into(), apps: vec![what["then:".len()..].to_string()], ..Default::default() };
+                let profile = andalus_core::profile::Profile { name: "Apps".into(), apps: what["then:".len()..].split(',').map(String::from).collect(), ..Default::default() };
                 st.pending.replace(Some(crate::studio::Pending::Profile { profile, setup: false, title: String::new(), next: Some((crate::i18n::tr("page.updates").into(), "updates".into())) }));
                 st.go("apply");
                 // (and on to the page that says so)
                 let st = st.clone();
                 glib::timeout_add_local_once(Duration::from_secs(5), move || st.press_next());
             }
-            // =click:<words>;<words>: the buttons with these words ("_" for a space), one after another
+            // =click:<words>;<words>: the buttons with these words ("_" for a space), one after another;
+            // @<name>: the button or the box at the end of the row of that name;
+            // +<ms> among them waits
             None if what.starts_with("click:") => {
                 let words: Vec<String> = what["click:".len()..].split(';').map(|w| w.replace('_', " ")).collect();
                 let st = st.clone();
                 glib::spawn_future_local(async move {
                     for w in words {
+                        if let Some(ms) = w.strip_prefix('+').and_then(|n| n.parse().ok()) {
+                            glib::timeout_future(Duration::from_millis(ms)).await;
+                            continue;
+                        }
                         let win: gtk::Widget = st.win.clone().upcast();
                         let mut v = vec![];
                         let has = |b: &gtk::Widget| {
                             let mut l = vec![];
-                            found(b, &|x| x.downcast_ref::<gtk::Label>().is_some_and(|l| l.text().trim_matches(['\u{200f}', '\u{2066}', '\u{2069}']) == w), &mut l);
+                            found(b, &|x| x.downcast_ref::<gtk::Label>().is_some_and(|l| plain(&l.text()) == w), &mut l);
                             !l.is_empty()
                         };
                         found(&win, &|x| x.is_mapped() && x.is_sensitive() && (x.is::<gtk::Button>() || x.css_name() == "toggle") && has(x), &mut v);
+                        if let Some(at) = w.strip_prefix('@') {
+                            let (mut rows, at) = (vec![], crate::kit::at_name(at));
+                            found(&win, &|x| x.widget_name() == at, &mut rows);
+                            rows.iter().for_each(|r| found(r, &|x| x.is_mapped() && !x.has_css_class("k-face") && (x.is::<gtk::Button>() || x.is::<gtk::CheckButton>()), &mut v));
+                        }
                         match v.last() {
                             Some(b) => {
                                 eprintln!("click: {w}");
-                                if let Some(b) = b.downcast_ref::<gtk::Button>() { b.emit_clicked() } else { b.activate(); }
+                                if let Some(c) = b.downcast_ref::<gtk::CheckButton>() { c.set_active(!c.is_active()) } else if let Some(b) = b.downcast_ref::<gtk::Button>() { b.emit_clicked() } else { b.activate(); }
                             }
                             None => eprintln!("click: nothing says {w}"),
                         }
@@ -462,17 +478,22 @@ fn keys(win: &gtk::ApplicationWindow) {
     let root: &gtk::Widget = win.upcast_ref();
     let name = |w: &gtk::Widget| format!("{} {} \"{}\"", w.css_name(), w.css_classes().join("."), words(w));
     gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
+    // (a list's row asks whether it has the focus, and in a window that is not the active one nothing
+    // has: Tab would stay on it for ever. Several windows at once wait for each other.)
+    let since = Instant::now();
+    let active = || {
+        while !win.is_active() && since.elapsed() < Duration::from_secs(45) {
+            glib::MainContext::default().iteration(false);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
     let mut way: Vec<gtk::Widget> = vec![];
     let (mut again, mut fresh, mut beside) = (0, 0, 0);
     for _ in 0..1500 {
+        active();
         // (as the key does it)
         let before = gtk::prelude::GtkWindowExt::focus(win);
         root.emit_by_name::<()>("move-focus", &[&gtk::DirectionType::TabForward]);
-        // (out of a list whose rows are for the arrows only the key itself leads)
-        if let Some(l) = before.as_ref().filter(|b| b.is::<gtk::ListBoxRow>() && b.is_focus()).and_then(|b| b.parent()) {
-            let next = std::iter::successors(l.next_sibling(), |n| n.next_sibling());
-            let _ = next.filter(|n| n.is_visible()).any(|n| n.child_focus(gtk::DirectionType::TabForward));
-        }
         let moved = gtk::prelude::GtkWindowExt::focus(win) != before;
         let Some(f) = gtk::prelude::GtkWindowExt::focus(win) else { continue };
         if way.last() == Some(&f) && again < 3 {
@@ -519,8 +540,10 @@ fn keys(win: &gtk::ApplicationWindow) {
             seen = look();
         }
         // (a finger needs about 32 px at least)
-        if (f.is::<gtk::Button>() || f.is::<gtk::Switch>()) && f.width().min(f.height()) < 32 {
-            eprintln!("keys: small for a finger: {}x{} {}", f.width(), f.height(), name(&f));
+        // (with its padding: `width` and `height` are those of the content)
+        let (w, h) = f.compute_bounds(&f).map_or((0.0, 0.0), |b| (b.width(), b.height()));
+        if (f.is::<gtk::Button>() || f.is::<gtk::Switch>()) && w.min(h) < 32.0 {
+            eprintln!("keys: small for a finger: {w:.0}x{h:.0} {}", name(&f));
         }
         // (the bar for what waits lies over the page: what has the keyboard is never under it)
         let mut bar = vec![];
@@ -552,6 +575,9 @@ fn keys(win: &gtk::ApplicationWindow) {
     }
     let mut all = vec![];
     pressables(root, &mut all);
+    if !win.is_active() {
+        eprintln!("keys: the window was not the active one: this says nothing");
+    }
     eprintln!("keys: {} stops, {} to press", way.len(), all.len());
     if beside > 0 {
         eprintln!("keys: {beside} stops with the bar over the page");

@@ -12,6 +12,8 @@
 #                 none   nothing here does it
 #          apps   ids of data/catalog, the best one first (empty only for "none")
 #          open   instead of an app: a page of this app ("eac"); beside apps: the page that sets them up
+#          care   what it says has a catch one should know before installing (own projects do not open,
+#                 a part is missing, not every device): the row says "read this first"
 #          say    what is different, honestly, in one or two sentences
 schema = 1
 
@@ -46,6 +48,7 @@ find = "word excel powerpoint docx xlsx pptx 365 وورد اكسل إكسل بو
 group = "office"
 fit = "close"
 apps = ["onlyoffice", "libreoffice", "microsoft-365-web"]
+care = true
 say = { en = "Opens and saves Word, Excel and PowerPoint files. Macros and complicated layouts can look different; for those there is Microsoft 365 in the browser.", ar = "يفتح ملفات Word وExcel وPowerPoint ويحفظها. قد تختلف وحدات الماكرو والتنسيقات المعقّدة، ولها يبقى Microsoft 365 في المتصفح." }
 
 [[program]]
@@ -251,6 +254,7 @@ find = "cloud سحابة ون درايف مزامنة"
 group = "web"
 fit = "close"
 apps = ["onedrive"]
+care = true
 say = { en = "Not made by Microsoft: it keeps a folder in step with OneDrive. It has no window and is set up in the terminal.", ar = "ليس من صنع مايكروسوفت: يبقي مجلدًا متزامنًا مع OneDrive. لا نافذة له، ويُضبط من الطرفية." }
 
 [[program]]
@@ -260,6 +264,7 @@ find = "cloud سحابة جوجل درايف مزامنة"
 group = "web"
 fit = "close"
 apps = ["insync", "rclone", "google-drive-web"]
+care = true
 say = { en = "Google makes no program for Linux. Insync keeps the files in a folder and is paid; rclone is free and for the terminal; the website opens in a window of its own.", ar = "لا تصنع Google برنامجًا لـ Linux. يحفظ Insync الملفات في مجلد وهو مدفوع، وrclone مجاني ويعمل من الطرفية، ويفتح الموقع في نافذة مستقلة." }
 
 [[program]]
@@ -316,6 +321,7 @@ find = "music iphone ايتونز آيتونز موسيقى ايفون"
 group = "media"
 fit = "close"
 apps = ["strawberry", "apple-music-web"]
+care = true
 say = { en = "Strawberry plays your own music files, and Apple Music opens as a web app. Backing up an iPhone needs a Mac, Windows or iCloud.", ar = "يشغّل Strawberry ملفاتك الموسيقية، وتفتح Apple Music كتطبيق ويب. أما النسخ الاحتياطي لـ iPhone فيحتاج إلى Mac أو ويندوز أو iCloud." }
 
 [[program]]
@@ -352,6 +358,7 @@ find = "video edit cut مونتاج فيديو بريمير ادوبي"
 group = "media"
 fit = "close"
 apps = ["kdenlive", "davinci-resolve", "shotcut"]
+care = true
 say = { en = "Premiere does not run here and its projects do not open. Kdenlive is free and complete; DaVinci Resolve is the professional one, but its free Linux version does not read many common videos (H.264, AAC).", ar = "لا يعمل Premiere هنا ولا تُفتح مشاريعه. Kdenlive مجاني ومتكامل، وDaVinci Resolve هو الاحترافي، لكن نسخته المجانية على Linux لا تقرأ كثيرًا من مقاطع الفيديو الشائعة (H.264 وAAC)." }
 
 [[program]]
@@ -361,6 +368,7 @@ find = "video editor tiktok كاب كت مونتاج"
 group = "media"
 fit = "web"
 apps = ["capcut-web", "kdenlive"]
+care = true
 say = { en = "CapCut works from its website; videos are uploaded for that. Kdenlive edits on your own PC.", ar = "يعمل CapCut من موقعه، وتُرفع إليه الفيديوهات. أما Kdenlive فيعمل على جهازك." }
 
 [[program]]
@@ -370,6 +378,7 @@ find = "motion effects animation موشن مؤثرات افتر افكت"
 group = "media"
 fit = "close"
 apps = ["blender", "davinci-resolve"]
+care = true
 say = { en = "There is no full replacement. Blender and the Fusion part of DaVinci Resolve do much of it, but have to be learned anew.", ar = "لا بديل كاملًا له. يؤدي Blender وقسم Fusion في DaVinci Resolve كثيرًا من عمله، لكن يجب تعلّمهما من جديد." }
 
 [[program]]
@@ -388,6 +397,7 @@ find = "music beat production انتاج موسيقى اف ال ستوديو"
 group = "media"
 fit = "close"
 apps = ["lmms", "bitwig-studio", "reaper"]
+care = true
 say = { en = "LMMS works in a similar way and is free; Bitwig and REAPER are professional and paid. FL Studio projects do not open in them.", ar = "يعمل LMMS بطريقة قريبة وهو مجاني، وBitwig وREAPER احترافيان ومدفوعان. لا تُفتح فيها مشاريع FL Studio." }
 
 # ---------------------------------------------------------------- pictures and design
@@ -399,6 +409,7 @@ find = "photo edit psd فوتوشوب صور تعديل ادوبي"
 group = "pictures"
 fit = "close"
 apps = ["photopea", "gimp", "krita"]
+care = true
 say = { en = "Photoshop does not run reliably here. Photopea in the browser looks most like it and opens PSD files; GIMP is stronger but works differently.", ar = "لا يعمل Photoshop هنا بشكل موثوق. Photopea في المتصفح هو الأقرب إليه ويفتح ملفات PSD، أما GIMP فأقوى لكن طريقته مختلفة." }
 
 [[program]]
@@ -408,6 +419,7 @@ find = "vector logo svg شعار رسم اليستريتور كوريل"
 group = "pictures"
 fit = "close"
 apps = ["inkscape"]
+care = true
 say = { en = "Works with SVG and opens many AI and PDF files; check them, for effects can be lost.", ar = "يعمل بملفات SVG ويفتح كثيرًا من ملفات AI وPDF، فراجعها لأن بعض التأثيرات قد يضيع." }
 
 [[program]]
@@ -417,6 +429,7 @@ find = "raw photo camera صور كاميرا لايت روم"
 group = "pictures"
 fit = "close"
 apps = ["darktable", "rawtherapee", "digikam"]
+care = true
 say = { en = "Develops RAW pictures without touching the originals. Your Lightroom edits do not carry over.", ar = "يحمّض صور RAW من دون المساس بالأصل. لا تنتقل إليه تعديلاتك في Lightroom." }
 
 [[program]]
@@ -426,6 +439,7 @@ find = "layout magazine مجلة تنسيق نشر انديزاين"
 group = "pictures"
 fit = "close"
 apps = ["scribus"]
+care = true
 say = { en = "For magazines, flyers and books. InDesign files have to be saved as IDML in InDesign first.", ar = "للمجلات والمنشورات والكتب. يجب حفظ ملفات InDesign بصيغة IDML من InDesign أولًا." }
 
 [[program]]
@@ -481,6 +495,7 @@ find = "cad dwg dxf drawing رسم هندسي اوتوكاد"
 group = "pictures"
 fit = "close"
 apps = ["librecad", "freecad"]
+care = true
 say = { en = "Flat drawings as DXF. DWG files open only in part: for work with others who use AutoCAD this is not enough.", ar = "للرسوم المسطّحة بصيغة DXF. لا تُفتح ملفات DWG إلا جزئيًا، فلا يكفي هذا للعمل مع من يستخدم AutoCAD." }
 
 [[program]]
@@ -490,6 +505,7 @@ find = "cad 3d parts تصميم قطع سوليد ووركس فيوجن"
 group = "pictures"
 fit = "close"
 apps = ["freecad"]
+care = true
 say = { en = "FreeCAD designs parts the same way and exchanges them as STEP files. Your own projects do not open with their history.", ar = "يصمّم FreeCAD القطع بالطريقة نفسها ويتبادلها بملفات STEP. لا تُفتح مشاريعك مع سجلّ خطواتها." }
 
 # ---------------------------------------------------------------- games
@@ -545,6 +561,7 @@ find = "epic eac فورتنايت فورت نايت"
 group = "games"
 fit = "close"
 open = "eac"
+care = true
 say = { en = "Possible on some PCs, in a separate start-up made for it. The guide looks at what this PC has and says each step.", ar = "ممكنة على بعض الأجهزة، في إقلاع منفصل مخصّص لها. ينظر الدليل إلى ما في جهازك ويشرح كل خطوة." }
 
 [[program]]
@@ -554,6 +571,7 @@ find = "java bedrock ماينكرافت ماين كرافت"
 group = "games"
 fit = "same"
 apps = ["prismlauncher", "minecraft-launcher"]
+care = true
 say = { en = "The Java edition is the same game. The Bedrock edition from the Microsoft Store is not made for Linux.", ar = "نسخة Java هي اللعبة نفسها. أما نسخة Bedrock من متجر مايكروسوفت فلا تُصنع لـ Linux." }
 
 [[program]]
@@ -563,6 +581,7 @@ find = "روبلوكس"
 group = "games"
 fit = "close"
 apps = ["sober", "vinegar"]
+care = true
 say = { en = "Sober runs the Android version of Roblox. It is not made by Roblox and can stop after an update. Vinegar runs Roblox Studio.", ar = "يشغّل Sober نسخة Android من Roblox. ليس من صنع Roblox وقد يتوقف بعد تحديث. ويشغّل Vinegar برنامج Roblox Studio." }
 
 [[program]]
@@ -572,6 +591,7 @@ find = "microsoft اكس بوكس جيم باس xbox app"
 group = "games"
 fit = "web"
 apps = ["xbox-cloud-web", "greenlight"]
+care = true
 say = { en = "The Xbox app and its installed games do not run here. The website plays Game Pass games from the cloud; Greenlight also plays from your own Xbox.", ar = "لا يعمل هنا تطبيق Xbox ولا ألعابه المثبّتة. يشغّل الموقع ألعاب Game Pass من السحابة، ويتيح Greenlight اللعب من جهاز Xbox لديك أيضًا." }
 
 [[program]]
@@ -730,6 +750,7 @@ find = "mouse dpi ماوس فأرة لوجيتك"
 group = "tools"
 fit = "close"
 apps = ["piper", "solaar"]
+care = true
 say = { en = "Piper sets the speed, buttons and lights of gaming mice; Solaar looks after wireless Logitech devices. Not every model is known to them.", ar = "يضبط Piper سرعة ماوس الألعاب وأزراره وإضاءته، ويهتم Solaar بأجهزة Logitech اللاسلكية. لا يعرفان كل الطرازات." }
 
 [[program]]
@@ -739,6 +760,7 @@ find = "mouse keyboard rgb ريزر إضاءة ماوس"
 group = "tools"
 fit = "close"
 apps = ["openrazer"]
+care = true
 say = { en = "Lights, speed and effects of many Razer devices. Look for yours in its list first.", ar = "الإضاءة والسرعة والتأثيرات لكثير من أجهزة Razer. ابحث عن جهازك في قائمته أولًا." }
 
 [[program]]
@@ -748,6 +770,7 @@ find = "keyboard fans rgb كورسير إضاءة"
 group = "tools"
 fit = "close"
 apps = ["ckb-next", "openlinkhub"]
+care = true
 say = { en = "ckb-next is for keyboards and mice, OpenLinkHub for the newer iCUE LINK parts. Not every device is known to them.", ar = "ckb-next للوحات المفاتيح والماوس، وOpenLinkHub لقطع iCUE LINK الأحدث. لا يعرفان كل الأجهزة." }
 
 [[program]]

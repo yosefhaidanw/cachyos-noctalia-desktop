@@ -1,7 +1,8 @@
 //! The screens as they stand, each a button: how they are arranged, which one is the main one, which
-//! one the settings under it are for. It follows what is chosen before it is tried.
+//! one the settings under it are for. It shows what is, so nothing in it moves while one chooses; what
+//! would be stands in the bar and on the cards of the ready setups.
 use super::home::short;
-use super::screens::{hz, line, percent, size};
+use super::screens::{called, hz, line, percent, size};
 use crate::i18n::{tr, trf};
 use crate::theme::Width;
 use crate::widgets::ltr;
@@ -76,7 +77,10 @@ mod imp {
         }
 
         fn size_allocate(&self, w: i32, h: i32, _: i32) {
-            let all: Vec<_> = self.all().into_iter().map(|c| (c.measure(gtk::Orientation::Vertical, -1).1, c)).collect();
+            // (a size that would be cut says nothing: it is left out, the tooltip has it)
+            let (all, cut): (Vec<_>, Vec<_>) = self.all().into_iter().partition(|c| !c.has_css_class("scr-what") || c.measure(gtk::Orientation::Horizontal, -1).1 <= w);
+            cut.iter().for_each(|c| c.set_child_visible(false));
+            let all: Vec<_> = all.into_iter().map(|c| (c.measure(gtk::Orientation::Vertical, -1).1, c)).collect();
             let mut deep = 0;
             let n = all.iter().take_while(|(x, _)| { deep += x; deep <= h }).count();
             let mut y = (h - all[..n].iter().map(|x| x.0).sum::<i32>()) / 2;
@@ -163,8 +167,8 @@ glib::wrapper! {
 fn face(s: &Screen, main: bool, several: bool) -> gtk::Widget {
     let b: Lines = glib::Object::new();
     // (a screen that stands upright is narrow: its maker and its name one under the other)
-    let (name, (w, h)) = (s.title(), s.want().size());
-    let mut lines: Vec<(String, &str)> = match name.split_once(' ').filter(|_| h > w) {
+    let (name, (w, h)) = (called(s), s.want().size());
+    let mut lines: Vec<(String, &str)> = match name.split_once(' ').filter(|_| h > w && !s.panel) {
         Some((a, b)) => vec![(a.into(), "scr-name"), (b.into(), "scr-name")],
         None => vec![(name, "scr-name")],
     };
@@ -188,7 +192,7 @@ fn face(s: &Screen, main: bool, several: bool) -> gtk::Widget {
 /// All that is known about a screen, for its tooltip and a screen reader.
 fn about(l: &Layout, s: &Screen) -> String {
     let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
-    let mut v = vec![ltr(&s.title())];
+    let mut v = vec![called(s)];
     if let Some(i) = s.inches() {
         v.push(trf("scr.inches", &[&ltr(&format!("{i:.0}"))]));
     }
@@ -235,12 +239,6 @@ impl Wall {
         }
         o.imp().rects.replace(r);
         o
-    }
-
-    /// As they would stand with this.
-    pub fn show(&self, l: &Layout, s: &Setup) {
-        self.imp().rects.replace(rects(l, s));
-        self.queue_resize();
     }
 }
 

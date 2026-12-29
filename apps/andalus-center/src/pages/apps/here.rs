@@ -24,6 +24,8 @@ struct Ui {
     page: Page,
     field: gtk::SearchEntry,
     order: Choice,
+    /// several are taken out together: a tick instead of the button
+    many: gtk::ToggleButton,
     all: RefCell<Vec<Program>>,
     /// taken out while the page is open: the row stays where it is, so that the next press does not
     /// hit its neighbour
@@ -96,6 +98,22 @@ impl Ui {
             let short = if let Why::Needed(_) = w { tr("a7.why_others").into() } else { removal::why(&self.ctx, w) };
             return row.end_named(&word(&short), None);
         }
+        if let Some(packages) = removal::together(&p.remove).filter(|_| self.many.is_active()) {
+            let t = gtk::CheckButton::builder().halign(gtk::Align::End).build();
+            t.add_css_class("k-tick");
+            t.set_active(self.st.upgrade().is_some_and(|st| st.waiting.borrow().out.contains_key(&p.id)));
+            t.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("sh.remove"), p.name))]);
+            let (w, id, name) = (self.st.clone(), p.id.clone(), p.name.clone());
+            t.connect_toggled(move |t| {
+                let Some(st) = w.upgrade() else { return };
+                {
+                    let out = &mut st.waiting.borrow_mut().out;
+                    if t.is_active() { out.insert(id.clone(), (name.clone(), packages.clone())); } else { out.remove(&id); }
+                }
+                st.show_waiting();
+            });
+            return row.end_named(&t, None);
+        }
         let b = quiet_button(tr("a7.remove"));
         b.add_css_class("ap-out");
         b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("a7.remove"), p.name))]);
@@ -106,6 +124,19 @@ impl Ui {
             }
         });
         row.end_named(&b, None);
+        // (Delete on the row asks as well)
+        let k = gtk::EventControllerKey::new();
+        let (u, id) = (Rc::downgrade(self), p.id.clone());
+        k.connect_key_pressed(move |_, key, _, _| {
+            if key != gtk::gdk::Key::Delete {
+                return gtk::glib::Propagation::Proceed;
+            }
+            if let Some(u) = u.upgrade() {
+                u.remove(&id);
+            }
+            gtk::glib::Propagation::Stop
+        });
+        row.add_controller(k);
     }
 
     fn remove(self: &Rc<Self>, id: &str) {
@@ -113,14 +144,28 @@ impl Ui {
         let all = self.all.borrow().clone();
         let Some(p) = all.iter().find(|p| p.id == id).cloned() else { return };
         let (u, id) = (Rc::downgrade(self), id.to_string());
+        let several = removal::together(&p.remove).map(|packages| -> Rc<dyn Fn()> {
+            let (u, id, name) = (u.clone(), p.id.clone(), p.name.clone());
+            Rc::new(move || {
+                let Some((u, st)) = u.upgrade().and_then(|u| Some((u.clone(), u.st.upgrade()?))) else { return };
+                st.waiting.borrow_mut().out.insert(id.clone(), (name.clone(), packages.clone()));
+                u.many.set_active(true);
+                st.show_waiting();
+            })
+        });
         removal::ask(&st, p, all, Rc::new(move |_| {
             let Some(u) = u.upgrade() else { return };
             u.gone.borrow_mut().insert(id.clone());
-            let y = u.page.root.vadjustment().value();
-            u.fill();
-            let u = u.clone();
-            gtk::glib::idle_add_local_once(move || u.page.root.vadjustment().set_value(y));
-        }));
+            u.stay();
+        }), several);
+    }
+
+    /// The list anew, where it stands.
+    fn stay(self: &Rc<Self>) {
+        let y = self.page.root.vadjustment().value();
+        self.fill();
+        let u = self.clone();
+        gtk::glib::idle_add_local_once(move || u.page.root.vadjustment().set_value(y));
     }
 
     /// What a press on the row shows.
@@ -161,7 +206,16 @@ impl Ui {
                     open_program(&st, &id);
                 }
             });
-            b.append(&o);
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            line.append(&o);
+            // (what it can open, where that is somebody's choice)
+            let app = p.catalog.as_ref().and_then(|c| self.ctx.cat.app(c)).filter(|_| p.group == Group::App);
+            if let (Some(a), Some(st)) = (app, self.st.upgrade()) {
+                if let Some(d) = super::about::job_button(&st, &self.ctx, a, || {}) {
+                    line.append(&d);
+                }
+            }
+            b.append(&line);
         }
         b
     }
@@ -238,11 +292,18 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         line.append(&field);
         order.widget().set_valign(gtk::Align::Center);
         line.append(order.widget());
+        let many = gtk::ToggleButton::with_label(tr("a7.several"));
+        many.add_css_class("k-quiet");
+        many.add_css_class("ap-many");
+        many.set_valign(gtk::Align::Center);
+        st.waiting.borrow_mut().carried_out(ctx);
+        many.set_active(!st.waiting.borrow().out.is_empty());
+        line.append(&many);
         head.root.append(&line);
         holder.append(&page.widget());
         page.wide(&loading(6));
         st.search.replace(Some(field.clone()));
-        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), head, page, field, order, all: RefCell::default(), gone: RefCell::default() });
+        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), head, page, field, order, many, all: RefCell::default(), gone: RefCell::default() });
         let u = Rc::downgrade(&ui);
         let again = move || {
             if let Some(u) = u.upgrade().filter(|u| !u.all.borrow().is_empty()) {
@@ -254,10 +315,26 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         ui.field.connect_search_changed(move |_| f());
         ui.field.connect_stop_search(|e| e.set_text(""));
         ui.order.on_change(move |_| again());
+        let u = Rc::downgrade(&ui);
+        ui.many.connect_toggled(move |b| {
+            let Some((u, st)) = u.upgrade().and_then(|u| Some((u.clone(), u.st.upgrade()?))) else { return };
+            // (the way out of it: nothing is ticked any more)
+            if !b.is_active() {
+                st.waiting.borrow_mut().out.clear();
+                st.show_waiting();
+            }
+            if !u.all.borrow().is_empty() {
+                u.stay();
+            }
+        });
         let (w, c, s2) = (Rc::downgrade(&ui), ctx.clone(), Rc::downgrade(st));
+        let m = ui.many.downgrade();
         st.waits(move || {
             if let Some(st) = s2.upgrade() {
                 st.show_waiting();
+            }
+            if let Some(m) = m.upgrade() {
+                m.set_active(false);
             }
         });
         st.show_waiting();
@@ -266,6 +343,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             let Some(u) = w.upgrade() else { return };
             if all.is_empty() {
                 u.page.clear();
+                u.head.say(tr("or.here"), "");
+                for t in [u.field.upcast_ref::<gtk::Widget>(), u.order.widget().upcast_ref(), u.many.upcast_ref()] {
+                    t.set_sensitive(false);
+                }
                 let w = u.st.clone();
                 return u.page.wide(&failed(tr("a7.here_fail"), "", "", Some(Box::new(move || {
                     if let Some(st) = w.upgrade() {

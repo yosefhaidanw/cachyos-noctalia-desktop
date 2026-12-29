@@ -382,7 +382,8 @@ fn can_leave(st: &Rc<Studio>, card: &changes::Card, name: &str, i: Item, look: &
                     w.apps.remove(id);
                     w.defaults.retain(|_, a| a != id);
                 }
-                Item::Gone(app, _) => {
+                Item::Gone(app, packages) => {
+                    w.out.retain(|_, (_, p)| !p.iter().any(|p| packages.contains(p)));
                     if let Some(a) = app {
                         w.remove.remove(a);
                         w.replace.remove(a);
@@ -409,7 +410,10 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
         let g = changes::grid();
         for r in &gone {
             // (chosen by hand in Apps, not by a profile)
-            let own = r.app.as_ref().is_some_and(|a| st.waiting.borrow().remove.contains(a));
+            let own = {
+                let w = st.waiting.borrow();
+                r.app.as_ref().is_some_and(|a| w.remove.contains(a)) || w.out.values().any(|(_, p)| p.iter().any(|p| r.packages.contains(p)))
+            };
             let card = changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 40), &r.name, if own { tr("rev.why_you") } else { &r.why }, Mark::Remove);
             can_leave(st, &card, &r.name, Item::Gone(r.app.clone(), r.packages.clone()), &looks);
             g.put(&card.child);

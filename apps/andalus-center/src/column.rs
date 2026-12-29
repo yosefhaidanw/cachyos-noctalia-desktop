@@ -13,19 +13,6 @@ fn gap() -> i32 {
     px(36)
 }
 
-/// Tab through the children of `o` in their order. (GTK goes by where they stand, and in Arabic
-/// from the left where two stand side by side.) None: another key, GTK's to answer.
-pub fn in_order(o: &impl IsA<gtk::Widget>, d: gtk::DirectionType) -> Option<bool> {
-    let mut kids: Vec<gtk::Widget> = std::iter::successors(o.first_child(), |c| c.next_sibling()).filter(|c| c.is_visible() && c.is_child_visible()).collect();
-    match d {
-        gtk::DirectionType::TabForward => {}
-        gtk::DirectionType::TabBackward => kids.reverse(),
-        _ => return None,
-    }
-    let from = o.focus_child().and_then(|f| kids.iter().position(|c| *c == f)).unwrap_or(0);
-    Some(kids[from.min(kids.len())..].iter().any(|c| c.child_focus(d)))
-}
-
 /// The column of each of these heights when they go into `n` columns in their order: the tallest
 /// column as short as possible, no column left empty while there is something to put in it.
 fn even(heights: &[i32], n: usize, gap: i32) -> Vec<usize> {
@@ -152,40 +139,6 @@ mod imp {
                 at[*col] = y + h;
             }
         }
-
-        /// Tab goes down one column, then down the next (GTK would go by height on the screen).
-        fn focus(&self, d: gtk::DirectionType) -> bool {
-            super::in_order(&*self.obj(), d).unwrap_or_else(|| self.parent_focus(d))
-        }
-    }
-
-    /// A line of things side by side, for Tab in their order.
-    #[derive(Default)]
-    pub struct Line;
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Line {
-        const NAME: &'static str = "AndalusLine";
-        type Type = super::Line;
-        type ParentType = gtk::Box;
-    }
-
-    impl ObjectImpl for Line {}
-    impl BoxImpl for Line {}
-    impl WidgetImpl for Line {
-        fn focus(&self, d: gtk::DirectionType) -> bool {
-            super::in_order(&*self.obj(), d).unwrap_or_else(|| self.parent_focus(d))
-        }
-    }
-}
-
-glib::wrapper! {
-    pub struct Line(ObjectSubclass<imp::Line>) @extends gtk::Box, gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
-}
-
-impl Line {
-    pub fn new() -> Line {
-        glib::Object::new()
     }
 }
 

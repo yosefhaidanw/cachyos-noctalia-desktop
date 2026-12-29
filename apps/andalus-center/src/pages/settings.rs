@@ -106,7 +106,7 @@ fn home(st: &Rc<Studio>) -> kit::Group {
     });
     g.add(&s.row);
     // (only when there is something to bring back)
-    let away = st.settings.borrow().suggest.away.len() + usize::from(st.settings.borrow().windows_hidden);
+    let away = st.settings.borrow().suggest.away.len() + usize::from(st.settings.borrow().windows_hidden) + st.settings.borrow().wishes_away.len();
     if away > 0 {
         let b = Rc::new(kit::do_row(Sign::Glyph("undo"), tr("fs.away"), &crate::i18n::trn("fs.away_n", away, &[]), tr("fs.away_do")));
         let (w, me) = (Rc::downgrade(st), Rc::downgrade(&b));
@@ -115,6 +115,7 @@ fn home(st: &Rc<Studio>) -> kit::Group {
                 let mut c = st.settings.borrow_mut();
                 c.suggest.away.clear();
                 c.windows_hidden = false;
+                c.wishes_away.clear();
                 c.save();
                 b.said(tr("fs.away_done"), kit::Level::Ok);
                 b.button.set_sensitive(false);

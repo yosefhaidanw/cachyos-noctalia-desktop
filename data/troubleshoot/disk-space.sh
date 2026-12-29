@@ -33,10 +33,10 @@ case "${1:-check}" in
             s=$(dsize /var/cache/pacman/pkg)
             fact ts_pkg_cache "$(human "${s:-0}")"
             if have paccache; then
-                dry=$( (paccache -dk2; paccache -duk0) 2>/dev/null | grep -oE '[0-9]+ candidates \(disk space saved: [0-9.]+ [KMGT]?i?B\)')
+                # (old files of a removed package are in both lists: each counts once)
+                dry=$( (paccache -dvvk2; paccache -dvvuk0) 2>/dev/null | grep '^/' | sort -u)
                 echo "paccache dry run:"; echo "$dry"
-                files=$(echo "$dry" | awk '{n+=$1} END {print n+0}')
-                bytes=$(echo "$dry" | sed -E 's/.*saved: ([0-9.]+) ([KMGT]?)i?B\)/\1\2/' | numfmt --from=iec 2>/dev/null | awk '{n+=$1} END {printf "%d", n}')
+                read -r files bytes < <(echo "$dry" | while IFS= read -r f; do [ -f "$f" ] && stat -c %s "$f"; done | awk '{n++; b+=$1} END {printf "%d %.0f\n", n, b}')
                 if [ "${files:-0}" -gt 0 ]; then
                     item clean-packages /var/cache/pacman/pkg "$(human "${bytes:-0}")"
                     say info disk_old_packages "$files" "$(human "${bytes:-0}")"

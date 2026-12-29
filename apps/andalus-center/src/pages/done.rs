@@ -299,15 +299,21 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if let Some(ctx) = &ctx {
         let failed_apps: Vec<changes::Card> = report.apps.iter().filter(|a| a.2 == Mark::Failed).map(|(id, n, _)| changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, tr("a6.st_not_installed"), Mark::Failed)).collect();
         card_section(&col, tr("a6.d_not_installed"), "", failed_apps);
-        // installed: an icon grid with the state mark; "already installed" says so in the tooltip
-        let installed: Vec<&(String, String, Mark)> = report.apps.iter().filter(|a| matches!(a.2, Mark::Done | Mark::Same)).collect();
+        // what came, and what to do with it now (the setup brings many and has a way on of its own)
+        let new: Vec<String> = report.apps.iter().filter(|a| a.2 == Mark::Done).map(|a| a.0.clone()).collect();
+        let came = if wizard { None } else { super::apps::came::section(st, &new) };
+        // the others as an icon grid with the state mark; "already installed" says so in the tooltip
+        let installed: Vec<&(String, String, Mark)> = report.apps.iter().filter(|a| a.2 == Mark::Same || a.2 == Mark::Done && came.is_none()).collect();
+        if let Some(c) = &came {
+            col.append(c);
+        }
         if !installed.is_empty() {
             let g = changes::icon_grid();
             for (id, n, m) in &installed {
                 let tip = if *m == Mark::Same { format!("{n} · {}", tr("a6.st_had")) } else { changes::app_tooltip(ctx, id).map_or(n.clone(), |d| format!("{n} · {d}")) };
                 g.put(&changes::icon_tile(changes::app_icon(ctx, Some(id), n, 48), n, *m, Some(&tip)));
             }
-            col.append(&changes::section(tr("a6.d_installed"), installed.len(), "", &g));
+            col.append(&changes::section(tr(if came.is_some() { "a6.st_had" } else { "a6.d_installed" }), installed.len(), "", &g));
         }
         let removed: Vec<changes::Card> = report
             .removed
@@ -400,24 +406,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         _ => None,
     };
     if let Some(s) = &r {
-        // a new app that is of no use before one step (the setup brings many and has a way on of its own)
-        if !wizard && !s.undo {
-            for (id, name, _) in report.apps.iter().filter(|a| a.2 == Mark::Done) {
-                if then.is_some() {
-                    break;
-                }
-                let w = Rc::downgrade(st);
-                let leave = move || {
-                    if let Some(st) = w.upgrade() {
-                        st.apply.replace(None);
-                        st.pending.replace(None);
-                    }
-                };
-                if let Some(step) = super::apps::about::first_row_of(st, id, name, leave) {
-                    room.append(&step);
-                }
-            }
-        }
         // the same choices again: Review plans only what is still missing
         if !ok && !s.undo && matches!(st.pending.borrow().as_ref(), Some(Pending::Profile { .. })) {
             if let Some(b) = next(tr("a6.retry"), tr("a6.retry_d"), Some((tr("a6.retry_btn"), true))) {

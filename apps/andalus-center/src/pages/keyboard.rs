@@ -28,7 +28,7 @@ use std::time::Duration;
 /// The page's parts: what one opens it at, their name, and words the search knows them by.
 pub const PLACES: &[(&str, &str, &str)] = &[
     ("languages", "kb.t_lang", "language layout arabic english switch per app window لغة عربي انجليزي تخطيط تبديل"),
-    ("add", "kb.add", "add language layout new install إضافة لغة تخطيط جديد"),
+    ("add", "kb.add", "add language layout new install azerty 101 102 إضافة لغة تخطيط جديد"),
     ("keys", "kb.easy", "caps lock ctrl esc swap alt win compose remap أزرار تبديل كابس"),
     ("repeat", "kb.repeat", "repeat speed delay hold تكرار سرعة تأخير"),
     ("shortcuts", "tk.keys", "shortcuts windows hotkeys اختصارات ويندوز"),
@@ -428,6 +428,7 @@ fn switching(p: &Rc<Page>) -> Group {
             flip(&p.live, &*f, &pair_name(o), what, move |k| k.switches(o), move |k, on| k.set_switch(o, on))
         };
         let taken = p.taken.get(i).cloned().flatten();
+        let old = Cell::new(p.live.has.borrow().old_way(o));
         p.live.remember(move |k| {
             let on = k.switches(o);
             let why = match &taken {
@@ -436,8 +437,13 @@ fn switching(p: &Rc<Page>) -> Group {
                 Some(t) if !on => Some(trf("in.taken", &[&t])),
                 _ => None,
             };
+            // (the line that is no longer needed leaves its place empty: nothing moves under the pointer)
+            let was = (!k.old_way(o) && old.replace(false)).then(|| live::height(&r));
             r.set_what(if k.old_way(o) { tr("in.old_way") } else { what });
             r.why_not(why.as_deref());
+            if let Some(was) = was {
+                live::at_least(&r, was, live::outer(&r));
+            }
         });
     }
     if let Some(f) = more {
