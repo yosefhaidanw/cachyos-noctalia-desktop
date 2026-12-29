@@ -27,6 +27,7 @@ pub mod gear;
 pub mod guard;
 pub mod guide;
 pub mod hardware;
+pub mod health;
 pub mod idle;
 pub mod job;
 pub mod journal;
