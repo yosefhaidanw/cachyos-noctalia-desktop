@@ -57,6 +57,8 @@ pub struct Device {
     pub id: String,
     pub driver: Option<String>,
     pub state: State,
+    /// graphics: a card of its own, or a part of the processor; None = cannot be told
+    pub separate: Option<bool>,
 }
 
 /// Which of NVIDIA's lines is installed.
@@ -204,7 +206,7 @@ fn pci(root: &Path) -> Vec<Found> {
         };
         out.push(Found {
             alias: read(&dev.join("modalias")).unwrap_or_default(),
-            device: Device { kind, name, id: format!("{vendor}:{model}"), state: state_of(&dev, kind, driver.as_deref()), driver },
+            device: Device { kind, name, id: format!("{vendor}:{model}"), state: state_of(&dev, kind, driver.as_deref()), driver, separate: if kind == Kind::Graphics { crate::shape::separate(&dev) } else { None } },
         });
     }
     out
@@ -246,7 +248,7 @@ fn usb(root: &Path) -> Vec<Found> {
             [m, p] if m.is_empty() || p.to_lowercase().starts_with(&m.to_lowercase()) => p,
             [m, p] => format!("{} {p}", first_word(&m)),
         };
-        let device = Device { kind, name, id: format!("{vendor}:{model}"), state: state_of(&part, kind, driver.as_deref()), driver };
+        let device = Device { kind, name, id: format!("{vendor}:{model}"), state: state_of(&part, kind, driver.as_deref()), driver, separate: None };
         out.push((dev, Found { alias: read(&part.join("modalias")).unwrap_or_default(), device }));
     }
     out.into_iter().map(|x| x.1).collect()

@@ -50,6 +50,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("me.limit", "limit", "الحد"),
     // the power mode
     ("mode.fast_battery", "Uses the battery faster", "يستهلك البطارية أسرع"),
+    ("dr.for_games", "{} (for games)", "{} (للألعاب)"),
+    ("dr.saves", "{} (saves power)", "{} (يوفّر الطاقة)"),
     ("dr.ucode", "Processor update (microcode)", "تحديث المعالج (microcode)"),
     ("dr.ucode_no", "{} is not installed", "الحزمة {} غير مثبّتة"),
     ("mode.by_game", "A game holds this mode until it closes", "تُبقي لعبةٌ هذا الوضع إلى أن تُغلق"),
@@ -145,7 +147,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("sp.v_look", "Look…", "اعرض…"),
     ("sp.cleaning", "Cleaning…", "ننظّف…"),
     ("sp.freed", "{} deleted", "حُذف {}"),
-    ("sp.failed", "That did not work. You can try it again.", "لم ينجح ذلك. يمكنك المحاولة مرة أخرى."),
+    ("sp.not_cleaned", "That did not work. You can try it again.", "لم ينجح ذلك. يمكنك المحاولة مرة أخرى."),
     ("sp.not_all", "Some files could not be deleted. {} freed.", "تعذّر حذف بعض الملفات. تحررت {}."),
     ("sp.cleaned", "Cleaned", "نُظّف"),
     ("sp.fd_games", "Steam, Heroic, Lutris, Wine", "Steam وHeroic وLutris وWine"),

@@ -42,6 +42,19 @@ fn name(d: &Device) -> String {
     ltr(if d.name.is_empty() { &d.id } else { &d.name })
 }
 
+/// With two that draw: which one is for what. Else the name alone.
+fn role(d: &Device, two: bool) -> String {
+    match d.separate.filter(|_| two) {
+        Some(own) => trf(if own { "dr.for_games" } else { "dr.saves" }, &[&name(d)]),
+        None => name(d),
+    }
+}
+
+/// A card of its own beside the graphics in the processor.
+fn two_cards(r: &Report) -> bool {
+    [true, false].iter().all(|own| r.devices.iter().any(|d| d.kind == Kind::Graphics && d.separate == Some(*own)))
+}
+
 fn waits_for_restart(r: &Report) -> bool {
     r.restart || r.nvidia.as_ref().is_some_and(|n| n.restart)
 }
@@ -112,10 +125,11 @@ fn to_do(st: &Rc<Studio>, r: &Report, offered: bool) -> Option<gtk::Box> {
 /// One row for each kind: "Sound: Realtek …, HyperX Cloud III".
 fn devices(r: &Report) -> Group {
     let g = group(tr("dr.devices"), "");
+    let two = two_cards(r);
     for k in Kind::ALL {
         let of = |s: State| r.devices.iter().filter(move |d| d.kind == k && d.state == s);
         for s in [State::Works, State::SwitchedOff, State::KeptBack] {
-            let names: Vec<String> = of(s).map(name).collect();
+            let names: Vec<String> = of(s).map(|d| role(d, two)).collect();
             if names.is_empty() {
                 continue;
             }
@@ -232,7 +246,7 @@ mod tests {
     use super::*;
 
     fn dev(kind: Kind, state: State) -> Device {
-        Device { kind, name: "Sample X1".into(), id: "1:2".into(), driver: None, state }
+        Device { kind, name: "Sample X1".into(), id: "1:2".into(), driver: None, state, separate: None }
     }
 
     #[test]
@@ -243,5 +257,15 @@ mod tests {
         assert_eq!(says(vec![dev(Kind::Camera, State::NotStarted)]), "Camera does not start");
         assert_eq!(says(vec![dev(Kind::Wifi, State::NoDriver), dev(Kind::Camera, State::NotStarted)]), "2 devices do not work");
         assert_eq!(verdict(&Report { restart: true, devices: vec![dev(Kind::Wifi, State::NoDriver)], ..Report::default() }).0, "Restart to finish the update");
+    }
+
+    #[test]
+    fn only_two_cards_are_told_apart() {
+        let card = |own| Device { separate: Some(own), ..dev(Kind::Graphics, State::Works) };
+        let one = Report { devices: vec![card(true)], ..Default::default() };
+        let both = Report { devices: vec![card(true), card(false)], ..Default::default() };
+        assert!(!two_cards(&one) && two_cards(&both));
+        assert_eq!(role(&card(true), false), "Sample X1");
+        assert_eq!([role(&card(true), true), role(&card(false), true)], ["Sample X1 (for games)", "Sample X1 (saves power)"]);
     }
 }

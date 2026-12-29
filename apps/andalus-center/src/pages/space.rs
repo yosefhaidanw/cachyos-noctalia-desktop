@@ -280,7 +280,7 @@ impl Page {
                         End::Stopped => p.rest(),
                         End::Failed(e) => {
                             p.rest();
-                            p.when.set_text(&format!("{}: {}", tr("sp.failed"), ltr(&e)));
+                            p.when.set_text(&format!("{}: {}", tr("sp.not_cleaned"), ltr(&e)));
                         }
                     }
                     return;
@@ -461,7 +461,7 @@ impl Page {
                 (Some(e), _) if e == tr("ts.no_helper") => Some((e.clone(), kit::Level::Fail)),
                 (_, Some(f)) if f.key == "disk_not_all" => Some((trf("sp.not_all", &[&size(f.args.first().and_then(|a| iec(a)).unwrap_or(0))]), kit::Level::Fail)),
                 (None, None) => None,
-                _ => Some((tr("sp.failed").into(), kit::Level::Fail)),
+                _ => Some((tr("sp.not_cleaned").into(), kit::Level::Fail)),
             };
             if let Some((s, l)) = said {
                 return p.check(&st, Some((id, s, l)));
