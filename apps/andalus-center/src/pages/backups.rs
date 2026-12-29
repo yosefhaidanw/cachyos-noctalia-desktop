@@ -233,7 +233,7 @@ fn own_files(st: &Rc<Studio>, ctx: &Rc<Ctx>, f: Option<&Found>, k: &Known) -> gt
         let r = Row::new(Sign::Glyph("ssd"), tr("ut.b_drive"), &drive);
         r.lit(!k.drives.is_empty());
         g.add(&r);
-        let r = Row::new(Sign::Glyph("plus"), &trf("ut.b_add", &[&ltr(&name)]), tr(if f.is_some() { "ut.b_added" } else { "ut.b_add_d" }));
+        let r = Row::new(Sign::Glyph("plus"), &if f.is_some() { ltr(&name) } else { trf("ut.b_add", &[&ltr(&name)]) }, tr(if f.is_some() { "ut.b_added" } else { "ut.b_add_d" }));
         r.lit(f.is_some());
         g.add(&r);
         let r = Row::new(Sign::Glyph("gear"), tr("ut.b_choose"), tr("ut.b_choose_d"));

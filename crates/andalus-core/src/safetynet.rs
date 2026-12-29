@@ -482,7 +482,11 @@ fn pika(env: &Env) -> Option<Found> {
             let text = |k: &str| repo.and_then(|r| r.get(k)).and_then(|v| v.as_str()).map(String::from);
             let to = match text("type").as_deref() {
                 Some("Remote") => Where::Elsewhere,
-                Some("Local") if repo.and_then(|r| r.get("removable")).and_then(|v| v.as_bool()) == Some(true) => Where::OtherDisk,
+                // (its drive may lie in a drawer: that is a good place for it)
+                Some("Local") if repo.and_then(|r| r.get("removable")).and_then(|v| v.as_bool()) == Some(true) => match text("mount_path").map(|m| env.place(&m)) {
+                    Some(Where::Away) => Where::Away,
+                    _ => Where::OtherDisk,
+                },
                 Some("Local") if text("uri").is_some_and(|u| u.contains("://") && !u.starts_with("file://")) => Where::Elsewhere,
                 // (the path is meant from where its drive is mounted)
                 Some("Local") => text("path").map_or(Where::Unknown, |p| env.place(&Path::new(text("mount_path").as_deref().unwrap_or("/")).join(p).display().to_string())),
