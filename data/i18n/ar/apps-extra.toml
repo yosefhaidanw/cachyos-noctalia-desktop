@@ -40,13 +40,13 @@ description = "يرتّب كتبك الإلكترونية ويحوّلها إل�
 description = "يحسب بالوحدات والعملات: اكتب 5 inch to cm."
 
 [app.konsole]
-description = "محاكي الطرفية في KDE، بملفات تعريف وألسنة وأجزاء مقسومة."
+description = "طرفية لكتابة الأوامر، بألسنة ونافذة تُقسم."
 
 [app.gwenview]
-description = "عارض الصور في KDE مع تحرير بسيط وعرض شرائح."
+description = "يعرض الصور ويدوّرها ويقصّها."
 
 [app.file-roller]
-description = "مدير الأرشيفات في GNOME؛ بديل بسيط لأسطح مكتب GTK."
+description = "يفتح ملفات ZIP وغيرها ويُنشئها ببساطة."
 
 [app.strawberry]
 description = "يرتّب مكتبة موسيقى كبيرة على جهازك ويشغّلها."
@@ -97,10 +97,10 @@ description = "يشغّل ألعاب Wii U."
 description = "يشغّل ألعاب Nintendo 3DS."
 
 [app.amdgpu-top]
-description = "استخدام بطاقة AMD بالتفصيل: ذاكرة الفيديو والطاقة وما تأخذه كل عملية."
+description = "يعرض بالتفصيل ما تفعله بطاقة AMD الرسومية."
 
 [app.antimicrox]
-description = "ربط أزرار ذراع التحكم بلوحة المفاتيح والفأرة للألعاب التي لا تدعم الأذرع."
+description = "يجعل ذراع التحكم تضغط المفاتيح في ألعاب لا تدعمها."
 
 [app.jetbrains-toolbox]
 description = "يثبّت IntelliJ وPyCharm وأخواتهما ويحدّثها."
@@ -115,19 +115,19 @@ description = "عدة طرفيات في نافذة واحدة، ومفاتيحه
 description = "يتصفح مجلداتك في الطرفية مع معاينة الصور."
 
 [app.gnome-text-editor]
-description = "محرر نصوص بسيط يحتفظ بما كُتب حتى إن لم يُحفظ."
+description = "محرّر نصوص بسيط يحتفظ بما كتبته حتى إن لم تحفظه."
 
 [app.mousepad]
-description = "محرر نصوص صغير وبسيط مثل المفكرة في ويندوز."
+description = "محرّر نصوص صغير وبسيط مثل المفكرة في ويندوز."
 
 [app.kitty]
 description = "طرفية سريعة تعرض الصور وتقسم نافذتها."
 
 [app.kdiskmark]
-description = "قياس أداء وحدات التخزين على طريقة CrystalDiskMark."
+description = "يقيس سرعة قرصك في القراءة والكتابة."
 
 [app.bleachbit]
-description = "تحرير مساحة القرص بتنظيف الذاكرة المؤقتة والسجلات وبقايا التطبيقات."
+description = "يحذف ما تخلّفه البرامج ليوفّر مساحة."
 notes = "استخدمه بحذر بصلاحيات الجذر. ذاكرة pacman المؤقتة يتولاها paccache ‏(pacman-contrib، مثبّت) على نحو أفضل."
 
 [app.kleopatra]
@@ -147,10 +147,10 @@ description = "ينزّل ملفات التورنت، ويشبه باقي سطح
 description = "ينقل الملفات من خادم مواقع وإليه (FTP وSFTP)."
 
 [app.icons-papirus]
-description = "سمة أيقونات مسطّحة شائعة مع ألوان متعددة للمجلدات."
+description = "أيقونات مسطّحة زاهية، ومجلدات باللون الذي تريد."
 
 [app.kvantum]
-description = "محرك سمات Qt مبني على SVG، لكثير من سمات المجتمع."
+description = "يعطي البرامج مظهر سمات جاهزة كثيرة."
 
 [app.quickemu]
 description = "ينزّل نظامًا آخر ويشغّله بأمر واحد."
@@ -519,45 +519,45 @@ description = "يضيف ألعاب الأجهزة القديمة إلى Steam م
 description = "يجلب محاكيات لأجهزة كثيرة، مضبوطة وجاهزة."
 
 [app.headsetcontrol]
-description = "يعرض بطارية سماعة الألعاب، ويُسمعك صوتك فيها."
+description = "يعرض بطارية سماعة الألعاب ويُسمعك صوتك فيها."
 notes = "في الطرفية: ‎headsetcontrol‎ يعرض ما تستطيعه سماعتك، و‎headsetcontrol -s 64‎ يُسمعك صوتك (من 0 إلى 128، و0 يوقفه)."
 
 [app.solaar]
-description = "إدارة مستقبلات Logitech ‏(Unifying وBolt) وفأراتها ولوحات مفاتيحها."
+description = "يقرن فأرات Logitech ولوحاتها اللاسلكية ويضبطها."
 
 [app.cpu-x]
-description = "معلومات النظام على طريقة CPU-Z: المعالج واللوحة الأم والذاكرة والبطاقة الرسومية."
+description = "يعرض ما بداخل جهازك مثل CPU-Z."
 
 [app.hardinfo2]
-description = "تحليل النظام وقياس أدائه مع تقرير مفصّل عن العتاد."
+description = "يسرد كل قطع جهازك ويختبر سرعته."
 
 [app.input-remapper]
-description = "إعادة تعيين أزرار الفأرة ولوحة المفاتيح وذراع التحكم، مع وحدات الماكرو."
+description = "يعطي المفاتيح وأزرار الفأرة وظيفة أخرى."
 notes = "حزمة ‎-git من AUR (لا حزمة مستقرة في المستودعات)؛ فعّل input-remapper.service بعد التثبيت."
 
 [app.openrazer]
-description = "تعريفات وواجهة للإضاءة والإعدادات لملحقات Razer."
+description = "يضبط إضاءة فأرات Razer ولوحاتها وسرعتها."
 notes = "Polychromatic (من AUR) يسحب خدمة OpenRazer وتعريف DKMS من المستودعات. أضف مستخدمك إلى المجموعة plugdev ثم أعد التشغيل."
 
 [app.ckb-next]
-description = "تعريف وضبط الإضاءة ووحدات الماكرو للوحات مفاتيح Corsair وفأراتها."
+description = "يضبط إضاءة لوحات Corsair وفأراتها وأزرارها."
 
 [app.openlinkhub]
-description = "التحكم في موزّعات Corsair iCUE LINK ومبرّدات AIO والمراوح."
+description = "يضبط مبرّدات Corsair ومراوحها من نوع iCUE LINK."
 
 [app.rog-control-center]
-description = "لحواسيب ASUS المحمولة: سرعة المراوح وإضاءة لوحة المفاتيح والطاقة."
+description = "لحواسيب ASUS للألعاب: المراوح وإضاءة المفاتيح والطاقة."
 caution = "يضبط مراوح الحاسوب المحمول. المنحنى البطيء جدًا قد يرفع حرارته، وتغيير وضع الطاقة قد يطفئ منحناك"
 notes = "لحواسيب ASUS ROG وTUF المحمولة فقط؛ ويحتاج خدمة asusd. لا تستخدم معه أداة مراوح أخرى. وبعد تغيير وضع الطاقة تأكد من أن منحناك ما زال يعمل."
 
 [app.gnome-firmware]
-description = "تحديث البرامج الثابتة للأجهزة عبر fwupd وLVFS."
+description = "يحدّث البرامج التي بداخل أجهزتك."
 
 [app.cameractrls]
-description = "التحكم في كاميرا الويب: التعريض والتركيز والتكبير والدقة."
+description = "يضبط كاميرا الويب: السطوع والتركيز والتقريب."
 
 [app.occt]
-description = "اختبار تحمّل المعالج والبطاقة والذاكرة ومزوّد الطاقة مع مراقبة حية."
+description = "يضع جهازك تحت حِمل كامل ليتبيّن هل يبقى مستقرًا."
 notes = "مجاني للاستخدام الشخصي."
 
 [app.intellij-idea]
@@ -673,74 +673,74 @@ description = "يحدّث كل ما على جهازك بأمر واحد."
 notes = "حزمة ‎-bin من AUR."
 
 [app.nautilus]
-description = "مدير الملفات في GNOME."
+description = "مدير ملفات قليل الأزرار كبير الأيقونات."
 
 [app.krusader]
-description = "مدير ملفات بلوحتين لـ KDE، على نهج Total Commander."
+description = "مدير ملفات بمجلدين جنبًا إلى جنب، لمحبي المفاتيح."
 
 [app.doublecmd]
-description = "مدير ملفات بلوحتين مستوحى من Total Commander ‏(Qt6)."
+description = "مجلدان جنبًا إلى جنب مثل Total Commander."
 
 [app.resources]
-description = "مراقبة المعالج والذاكرة والبطاقة الرسومية والأقراص والشبكة والعمليات."
+description = "يعرض ما يستهلك المعالج والذاكرة والأقراص."
 
 [app.czkawka]
-description = "العثور على الملفات المكرّرة والصور المتشابهة والمجلدات الفارغة والملفات التالفة."
+description = "يجد الصور والملفات المكرّرة لديك."
 
 [app.gnome-disks]
-description = "إدارة الأقراص والأقسام وبيانات SMART وصور الأقراص."
+description = "يعرض سلامة أقراصك ويهيّئها."
 
 [app.fsearch]
-description = "بحث فوري عن الملفات، شبيه بـ Everything على Windows."
+description = "يجد الملفات بالاسم وأنت تكتب، مثل Everything."
 
 [app.gearlever]
-description = "دمج تطبيقات AppImage وتحديثها من مكان واحد."
+description = "يضيف برامج AppImage إلى القائمة ويحدّثها."
 
 [app.bazaar]
-description = "متجر سريع لتطبيقات Flathub مع قوائم منتقاة."
+description = "متجر لتطبيقات Flathub مع صورها."
 
 [app.octopi]
-description = "واجهة رسومية لـ pacman مع دعم AUR وتنبيه بالتحديثات."
+description = "يتصفّح كل حزم النظام بالنقر."
 
 [app.cachyos-kernel-manager]
-description = "تثبيت أنوية CachyOS أو بناء نواة مخصّصة بخياراتك."
+description = "يثبّت نواة أخرى، وهي قلب النظام."
 
 [app.scx-manager]
-description = "تبديل جداول المعالج sched-ext وضبطها (scx_lavd وbpfland وغيرهما)."
+description = "يغيّر طريقة توزيع وقت المعالج على البرامج."
 
 [app.deja-dup]
-description = "نسخ احتياطي بسيط ومشفّر ومجدول (مبني على restic)."
+description = "ينسخ ملفاتك إلى قرص آخر وحده، ومشفّرة."
 
 [app.kup]
-description = "النسخ الاحتياطي الخاص بـ Plasma: نسخ من مجلداتك على قرص، تُؤخذ حين يُوصل."
+description = "ينسخ مجلداتك حين تصل القرص."
 notes = "يُعدّ من إعدادات النظام، تحت Backups."
 
 [app.vorta]
-description = "عميل سطح مكتب لـ BorgBackup مع الجدولة وتصفّح الأرشيفات."
+description = "يحفظ نسخًا كثيرة من ملفاتك على قرص أو خادم."
 
 [app.kopia]
-description = "نسخ احتياطي مشفّر وبلا تكرار إلى أقراص محلية أو تخزين سحابي."
+description = "ينسخ ملفاتك مشفّرة إلى قرص أو سحابة."
 notes = "حزمة ‎-bin من AUR."
 
 [app.impression]
-description = "كتابة صور ISO على ذواكر USB ببضع نقرات."
+description = "يكتب صورة نظام على قرص USB ببساطة شديدة."
 
 [app.rpi-imager]
-description = "كتابة Raspberry Pi OS وصور أخرى على بطاقات SD."
+description = "يكتب نظام Raspberry Pi على بطاقته."
 
 [app.copyq]
-description = "مدير حافظة مع السجل والبحث والألسنة والبرمجة النصية."
+description = "يتذكّر كل ما نسخته لتلصقه لاحقًا."
 
 [app.espanso]
-description = "موسِّع نصوص: اكتب كلمة مفتاحية لتحصل على مقطع نصي، في أي تطبيق."
+description = "اكتب كلمة قصيرة فيظهر مكانها نص كامل."
 notes = "نسخة Wayland من AUR؛ تحتاج المجموعة input أو صلاحية خاصة، راجع توثيق Espanso."
 
 [app.fcitx5]
-description = "إطار طرق الإدخال للصينية واليابانية والكورية وغيرها."
+description = "يتيح لك الكتابة بالصينية واليابانية والكورية."
 notes = "أضف المحركات (fcitx5-chinese-addons وfcitx5-mozc وfcitx5-hangul) واختر Fcitx 5 من «لوحة المفاتيح الافتراضية» في إعدادات Plasma."
 
 [app.orca]
-description = "قارئ شاشة للمكفوفين وضعاف البصر (نطق وبرايل)."
+description = "يقرأ الشاشة بصوت مسموع لمن لا يراها."
 
 [app.1password]
 description = "يحفظ كلمات المرور لك ولعائلتك. مدفوع."
@@ -902,37 +902,37 @@ description = "ChatGPT في نافذة مستقلة، دون تنزيل كبير
 notes = "هو الموقع يفتحه Brave. ولدى OpenAI أيضًا تطبيق لسطح المكتب على Linux، وهو ChatGPT في هذه القائمة."
 
 [app.variety]
-description = "مبدّل خلفيات بمصادر على الإنترنت ومؤثرات واقتباسات."
+description = "يبدّل الخلفية وحده بصور جديدة."
 
 [app.font-manager]
-description = "معاينة الخطوط وتثبيتها ومقارنتها وتنظيمها."
+description = "يعرض خطوطك ويقارنها ويثبّت خطوطًا جديدة."
 
 [app.icons-tela]
-description = "أيقونات دائرية ملوّنة بعدة ألوان."
+description = "أيقونات دائرية ملوّنة بألوان كثيرة."
 
 [app.icons-whitesur]
-description = "سمة أيقونات بطراز macOS."
+description = "أيقونات تشبه أيقونات Mac."
 
 [app.icons-qogir]
-description = "سمة أيقونات مسطّحة ملوّنة."
+description = "أيقونات مسطّحة ملوّنة."
 
 [app.icons-colloid]
-description = "سمة أيقونات ناعمة مستديرة بعدة ألوان."
+description = "أيقونات ناعمة مستديرة بألوان كثيرة."
 
 [app.cursor-whitesur]
-description = "سمة مؤشرات بطراز macOS."
+description = "مؤشرات فأرة تشبه مؤشرات Mac."
 
 [app.font-vazirmatn]
-description = "خط عربي حديث بلا زوائد، واضح على الشاشة."
+description = "خط عربي حديث واضح على الشاشة."
 
 [app.font-amiri]
-description = "خط نسخ كلاسيكي لقراءة النصوص العربية."
+description = "خط نسخ كلاسيكي لقراءة النصوص العربية الطويلة."
 
 [app.font-cairo]
-description = "خط عربي معاصر بلا زوائد."
+description = "خط عربي معاصر، يصلح للعناوين أيضًا."
 
 [app.font-tajawal]
-description = "خط عربي هندسي خفيف بلا زوائد."
+description = "خط عربي خفيف متناسق."
 
 [app.copilot-web]
 description = "مساعد Microsoft الذكي في نافذة مستقلة."
@@ -1122,7 +1122,7 @@ description = "يستعيد الملفات المحذوفة والأقسام ا�
 notes = "يعمل في الطرفية. احفظ ما يجده على قرص آخر، لا على القرص الذي حُذف منه."
 
 [app.hplip]
-description = "الطباعة والمسح الضوئي بأجهزة HP."
+description = "يطبع ويمسح ضوئيًا بأجهزة HP."
 notes = "تعمل طابعات HP الحديثة كثيرًا من دونه. وتحتاج بعض الطرازات إلى إضافة أخرى من HP."
 
 [app.streamcontroller]

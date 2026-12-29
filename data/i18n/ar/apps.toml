@@ -65,7 +65,7 @@ description = "مدير ملفات خفيف وسريع بنافذة بسيطة."
 notes = "يمكن أن يبقى Dolphin بجانبه: بعض نوافذ KDE تفتحه."
 
 [app.dolphin]
-description = "مدير ملفات KDE الغني بالميزات، مع عرض مقسوم ولوحة طرفية."
+description = "مدير الملفات الأكثر إمكانات: مجلدان جنبًا إلى جنب."
 
 [app.ghostty]
 description = "طرفية سريعة لكتابة الأوامر."
@@ -87,7 +87,7 @@ description = "أدوات تتيح لبرامج الأرشيف فتح كل ال�
 notes = "يجلب 7zip وunrar وunzip وzip، وunarchiver للأنواع النادرة."
 
 [app.peazip]
-description = "أداة أرشفة وتشفير متعددة المنصات تدعم أكثر من 200 صيغة (على غرار 7-Zip وWinRAR)."
+description = "يفتح أكثر من 200 نوع من الأرشيفات، ويقفل أرشيفاتك."
 notes = "مألوفة للقادمين من Windows (7-Zip وWinRAR)."
 
 [app.vlc]
@@ -240,34 +240,34 @@ description = "يشغّل ألعاب Nintendo Switch."
 notes = "يتطلب مفاتيحك وبرنامجك الثابت الخاصين."
 
 [app.lact]
-description = "التحكم في بطاقات AMD: منحنيات المراوح وحد الطاقة والترددات وخفض الجهد والمراقبة."
+description = "يضبط مراوح بطاقة AMD الرسومية وطاقتها وسرعتها."
 notes = "نسخة Flatpak لا تستطيع تشغيل الخدمة بصلاحيات الجذر، ففضّل حزمة المستودع. تبقى إعدادات البطاقة كما ضبطها المصنع حتى تغيّرها بنفسك."
 caution = "تتيح خدمته لكل حساب مدير تغيير جهد بطاقة الرسوميات وحد طاقتها ومراوحها دون كلمة مرور، وأي قيمة خاطئة قد توقف البطاقة أو ترفع حرارتها. أندلس لا يغيّر شيئًا منها"
 
 [app.corectrl]
-description = "ملفات تعريف للمعالج والبطاقة لكل تطبيق على عتاد AMD."
+description = "يعطي كل لعبة إعداداتها الخاصة على بطاقة AMD."
 caution = "يستطيع تغيير ترددات المعالج والبطاقة وجهدهما ومراوحهما، وأي قيمة خاطئة قد توقفهما أو ترفع حرارتهما. أندلس لا يغيّر شيئًا منها"
 
 [app.coolercontrol]
-description = "منحنيات المراوح والمضخات للوحة الأم ومبرّدات AIO والبطاقة الرسومية."
+description = "يضبط سرعة المراوح والمضخات حسب الحرارة."
 caution = "منحنى المراوح البطيء جدًا قد يرفع حرارة الجهاز، والمضخة لا تُبطَّأ أبدًا. أندلس لا يشغّل خدمته ولا يضبط أي منحنى"
 notes = "لا يتغير شيء حتى تشغّل خدمته بنفسك (sudo systemctl enable --now coolercontrold). الإصدارات قبل 5.1.2 قد تعيد ضبط مراوح بطاقة يتحكم بها LACT: لا تستخدم الاثنين على بطاقة واحدة. وفي حواسيب ASUS وHP وLenovo المحمولة اترك المراوح للجهاز نفسه."
 
 [app.openrgb]
-description = "التحكم في إضاءة RGB لكل الشركات: الذاكرة والبطاقة واللوحة الأم والملحقات."
+description = "يضبط إضاءة لوحات المفاتيح والفأرات وغيرها، من أي شركة."
 caution = "يخاطب الإضاءة ببروتوكولات اكتُشفت بالهندسة العكسية، ويذكر صانعوه أن بعض العتاد تلف بذلك سابقًا. استخدمه لأجهزة USB، واترك إضاءة الذاكرة واللوحة الأم لأداة المصنّع"
 notes = "لم يعد أندلس يفتح له ناقل الذاكرة واللوحة الأم (SMBus). لوحات المفاتيح والفأرات والشرائط على USB تعمل من دونه. ولا تشغّل خادم الشبكة فيه."
 
 [app.controllers]
-description = "تعريفات xpadneo (بلوتوث) وxone (محوّل USB) مع قواعد udev إضافية."
+description = "يتيح عمل أذرع Xbox بلا سلك."
 notes = "DKMS: تحتاج linux-cachyos-headers (مثبّتة). وxone يسحب xone-dongle-firmware. وgame-devices-udev يضيف قواعد لأذرع 8BitDo وSwitch Pro وغيرها. أما DualSense وDS4 فيتولاهما Steam."
 
 [app.piper]
-description = "ضبط فأرات الألعاب (الدقة والأزرار والإضاءة) عبر libratbag."
+description = "يضبط سرعة فأرات الألعاب وأزرارها وإضاءتها."
 notes = "لمستخدمي Logitech قد يكون solaar (من extra) أنسب؛ ولـ Razer: openrazer-daemon (من extra) مع polychromatic (من AUR)."
 
 [app.opentabletdriver]
-description = "تعريف في مساحة المستخدم للألواح الرسومية (Wacom وHuion وXP-Pen وosu!‎)."
+description = "يجعل ألواح الرسم من شركات كثيرة تعمل كما تريد."
 notes = "وحدة الألواح المدمجة في KDE تكفي لـ Wacom؛ استخدم OTD للشركات الأخرى أو للعبة osu!‎."
 
 [app.vscode]
@@ -324,7 +324,7 @@ description = "يعرض لقطات النظام ويستعيد إحداها."
 notes = "snap-pac ينشئ لقطة قبل كل عملية pacman وبعدها، وgrub-btrfs-support (مثبّت) يضيفها إلى GRUB. فقط حين يكون الجذر Btrfs."
 
 [app.timeshift]
-description = "لقطات استعادة النظام (rsync أو Btrfs) بمعالج بسيط."
+description = "يعيد النظام إلى يوم سابق، دون ملفاتك."
 notes = "للجذر بنظام ext4؛ أما على Btrfs فـ Snapper هو الافتراضي في CachyOS."
 
 [app.pika-backup]
@@ -401,41 +401,41 @@ description = "خطوط واضحة يستخدمها مظهر أندلس."
 description = "خطوط فيها أيقونات صغيرة، للطرفية."
 
 [app.fonts-arabic]
-description = "خطوط نسخ كلاسيكية للمستندات العربية ونصوص القرآن الكريم."
+description = "خطوط نسخ كلاسيكية للمستندات والنص القرآني."
 notes = "Noto يضم أصلًا Noto Naskh وKufi وSans Arabic. الحزمة ttf-kacst غير موجودة في المستودعات ولا في AUR."
 
 [app.fonts-compat]
 description = "تحل محل Arial وTimes، فتحافظ المستندات على تنسيقها."
 
 [app.fonts-ms]
-description = "Arial وTimes New Roman وCalibri وغيرها لعرض مستندات Office بدقة."
+description = "خطوط Arial وCalibri وTimes لتظهر ملفات Office كما هي."
 notes = "ttf-ms-win11-auto ينزّل صورة Windows (نحو 5 GB) لاستخراج الخطوط. البديل الأخف والأقدم: ttf-ms-fonts (من AUR، 2020)."
 
 [app.klassy]
-description = "إطار نوافذ ونمط تطبيقات قابل للتخصيص بدرجة عالية لـ Plasma 6."
+description = "إطارات نوافذ وأزرار بخيارات كثيرة جدًا."
 
 [app.darkly]
-description = "نمط حديث لتطبيقات Qt (مشتق من Lightly) مع التمويه والزوايا المستديرة."
+description = "مظهر للبرامج بزوايا مستديرة وشفافية."
 
 [app.material-you]
-description = "توليد ألوان Plasma تلقائيًا من الخلفية الحالية."
+description = "يأخذ ألوان سطح المكتب من خلفيتك."
 notes = "يتداخل مع تلوين أندلس ستوديو المستمد من الخلفية؛ أبقِ واحدًا فقط مفعّلًا."
 
 [app.gtk-integration]
 description = "تعطي تطبيقات GNOME ألوان سطح المكتب."
 
 [app.icons-fluent]
-description = "سمة أيقونات ملوّنة مستوحاة من Windows 11."
+description = "أيقونات ملوّنة قريبة من أيقونات Windows 11."
 
 [app.icons-win11]
-description = "أيقونات ملوّنة بطراز Windows 11، يستعملها سطح مكتب أندلس."
+description = "أيقونات ملوّنة بطراز Windows 11، يستعملها أندلس."
 notes = "تبني حزمة AUR السمة من المستودع الأصلي (يُراجَع PKGBUILD في paru). وسمة أيقونات klassy-dark التي يولّدها Klassy (مظهر أندلس) ترث Win11-dark."
 
 [app.bibata]
-description = "سمة مؤشرات متحركة بطراز Material."
+description = "مؤشرات فأرة مستديرة ومتحركة."
 
 [app.plasma-widgets]
-description = "ودجات إضافية للوحة وسطح المكتب: تقويم وشبكة تطبيقات وموسيقى وحمل الجهاز…"
+description = "المزيد للوحة وسطح المكتب: تقويم وموسيقى وحِمل الجهاز."
 notes = "تستخدمها تخطيطات أندلس؛ وعادةً يثبّتها أندلس ستوديو لا هذا الكتالوج."
 
 [app.virt-manager]
@@ -516,7 +516,7 @@ description = "يشغّل Roblox."
 notes = "مغلق المصدر؛ يوزّعه فريق Vinegar بصيغة Flatpak فقط."
 
 [app.ventoy]
-description = "ذاكرة USB متعددة الإقلاع: انسخ ملفات ISO إليها وأقلع من أي منها."
+description = "يصنع قرص USB يُقلع أي نظام تنسخه إليه."
 
 [app.remmina]
 description = "يفتح هنا شاشة جهاز ويندوز أو خادم."
@@ -586,7 +586,7 @@ description = "يترجم النصوص والمستندات والمواقع."
 description = "اقرأ القرآن بصفحات المصحف واستمع إلى القرّاء."
 
 [app.etcher]
-description = "يكتب صورة نظام على فلاشة USB في ثلاث خطوات."
+description = "يكتب صورة نظام على قرص USB في ثلاث خطوات."
 notes = "يُمحى كل ما على الفلاشة المختارة."
 
 [app.kcalc]
