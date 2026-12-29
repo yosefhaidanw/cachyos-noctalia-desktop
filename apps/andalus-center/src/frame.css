@@ -458,26 +458,32 @@ scrolledwindow.shelf-in > viewport > shelf { margin: 0; }
 
 /* the look */
 .card-sign { color: var(--act-ink); background: var(--act); border-radius: 50%; padding: .2rem; box-shadow: 0 0 0 1.5px var(--room1); }
-tile.now { box-shadow: inset 0 0 0 1.5px var(--act), 0 1.5px 0 var(--rim); }
+tile.now { padding: 0; box-shadow: inset 0 0 0 1.5px var(--act), 0 1.5px 0 var(--rim); }
 tile.now.picked { box-shadow: 0 0 0 2px var(--act); }
 tile.tried { box-shadow: 0 0 0 2px var(--ink-2); }
-/* (larger than it looks: easy to hit) */
-button.card-add { min-width: 1.75rem; min-height: 1.75rem; padding: .3rem; margin: 0; background: none; box-shadow: none; border-radius: .5rem; }
-button.card-add > stack { min-width: 1.6rem; min-height: 1.6rem; border-radius: 50%; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .35); }
-button.card-add:hover > stack { background: var(--act); color: var(--act-ink); }
-button.card-add.on > stack { background: var(--act); color: var(--act-ink); box-shadow: 0 0 0 1.5px var(--room1); }
-button.card-add glyph { margin: .3rem; }
-.try-bar { margin: .5rem; padding: .3rem .4rem; border-radius: 1.4rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
-.try-bar > label { font-size: .88rem; margin: 0 .7rem; }
-box.try-bar button.try-add { min-height: 2rem; padding: 0 .9rem; margin: 0; border-radius: 1.1rem; background: var(--act); color: var(--act-ink); box-shadow: none; font-size: .9rem; }
+/* (how a look stands: under its name, or on the picture where a card is narrow) */
+.card-state { color: var(--act-ink); background: var(--act); border-radius: .8rem; padding: .1rem .5rem .15rem .5rem; box-shadow: 0 0 0 1.5px var(--room1); font-size: .78rem; font-weight: 600; }
+.card-stand { margin: -.35rem .7rem .35rem .7rem; font-size: .8rem; font-weight: 600; color: var(--act-room); }
+.card-stand glyph { margin: 0 .3rem 0 0; }
+.card-stand:dir(rtl) glyph { margin: 0 0 0 .3rem; }
+.look-tag { margin: .6rem; padding: .15rem .7rem .2rem .7rem; border-radius: 1rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); font-size: .88rem; font-weight: 600; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+.look-use { min-height: 2.9rem; margin: .1rem 0 .5rem 0; }
 .tab-n.waiting { color: var(--act); font-weight: 700; }
 .look-court { margin: .2rem 1.6rem .4rem 0; }
 .look-court:dir(rtl) { margin: .2rem 0 .4rem 1.6rem; }
 .small .look-court { margin-right: 1rem; }
 .small .look-court:dir(rtl) { margin-right: 0; margin-left: 1rem; }
 .look-preview { border-radius: .6rem; }
-.look-said { min-height: 2.9rem; margin: .5rem 0 .3rem 0; font-size: .92rem; color: var(--ink-2); }
-.small .look-said { min-height: 2.5rem; font-size: .82rem; }
+.look-said { min-height: 4.2rem; margin: .5rem 0 .3rem 0; font-size: .92rem; color: var(--ink-2); }
+.small .look-said { font-size: .9rem; min-height: 6.6rem; }
+/* the bar lies over the end of the page: nothing gets another size when it comes */
+.has-sill .pg.look-pg { padding-bottom: 1.75rem; }
+.small .has-sill .pg.look-pg { padding-bottom: 1rem; }
+.has-sill .look-end { margin-bottom: 4.8rem; }
+.look-wall { border-radius: .35rem; box-shadow: 0 1px 4px rgb(0 0 0 / .3); }
+.look-sample-room { padding: .5rem .9rem .4rem .9rem; border-radius: .5rem; background: color-mix(in srgb, var(--well) 40%, transparent); box-shadow: inset 0 0 0 1px var(--in2); }
+.look-key { padding: .15rem .6rem .2rem .6rem; border-radius: .35rem; font-weight: 600; font-size: .9rem; box-shadow: inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim); }
+.look-in { margin: .7rem 1rem 0 1rem; }
 .group-line { min-height: 1.9rem; }
 .group-line .room-h { margin: 0; }
 .group-note { color: var(--ink-2); font-size: .88rem; margin: 0 .8rem; }

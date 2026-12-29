@@ -3,7 +3,6 @@
 use crate::i18n::{tr, trf};
 use crate::kit::{self, Sign};
 use crate::studio::Studio;
-use crate::theme::rem;
 use crate::widgets::ltr;
 use adw::prelude::*;
 use gtk::glib;

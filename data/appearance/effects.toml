@@ -52,40 +52,6 @@ group = "Effect-blur"
 key = "NoiseStrength"
 
 [[tweak]]
-id = "look-effects-plasma"
-name = "Plasma default"
-description = "Plasma's own blur strength."
-category = "look"
-choice = "translucency"
-default = true
-desktops = ["kde"]
-only_if = ["plasma6"]
-risk = ["desktop"]
-preview = { kind = "blur", strength = "default" }
-[[tweak.action]]
-type = "kconfig"
-file = "kwinrc"
-group = "Plugins"
-key = "blurEnabled"
-value = "true"
-[[tweak.action]]
-type = "kconfig"
-file = "kwinrc"
-group = "Plugins"
-key = "contrastEnabled"
-value = "true"
-[[tweak.action]]
-type = "kconfig_unset"
-file = "kwinrc"
-group = "Effect-blur"
-key = "BlurStrength"
-[[tweak.action]]
-type = "kconfig_unset"
-file = "kwinrc"
-group = "Effect-blur"
-key = "NoiseStrength"
-
-[[tweak]]
 id = "look-effects-andalus"
 name = "Soft"
 description = "Lighter blur (strength 8) with a little noise, so text behind stays readable (the Andalus blur)."
@@ -119,6 +85,40 @@ file = "kwinrc"
 group = "Effect-blur"
 key = "NoiseStrength"
 value = "2"
+
+[[tweak]]
+id = "look-effects-plasma"
+name = "Plasma default"
+description = "Plasma's own blur strength."
+category = "look"
+choice = "translucency"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+preview = { kind = "blur", strength = "default" }
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "blurEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "contrastEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig_unset"
+file = "kwinrc"
+group = "Effect-blur"
+key = "BlurStrength"
+[[tweak.action]]
+type = "kconfig_unset"
+file = "kwinrc"
+group = "Effect-blur"
+key = "NoiseStrength"
 
 [[choice]]
 id = "minimize-animation"

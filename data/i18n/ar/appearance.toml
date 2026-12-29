@@ -46,6 +46,14 @@ description = "نص الواجهة بحجم 10 نقاط."
 name = "كبير (11 نقطة)"
 description = "نص الواجهة بحجم 11 نقطة."
 
+[tweak.look-font-size-12]
+name = "كبير جدًا (12 نقطة)"
+description = "نص الواجهة بحجم 12 نقطة."
+
+[tweak.look-font-size-14]
+name = "الأكبر (14 نقطة)"
+description = "نص الواجهة بحجم 14 نقطة."
+
 [look_choice.mono-font]
 name = "الخط الثابت العرض"
 description = "للطرفيات والشيفرة البرمجية؛ ويتبعه Ghostty إن كان مُعدًّا."
@@ -440,23 +448,23 @@ description = "تنكمش النوافذ إلى شريط المهام."
 
 [look_preset.andalus]
 name = "أندلس الداكن"
-description = "جهاز أندلس المرجعي تمامًا: خط Inter، أزرار ويندوز 11 من Klassy، نمط Darkly، ألوان داكنة من الخلفية، أيقونات أندلس، مدير الملفات Thunar، وشريط المهام العائم (عندما يكون سطح مكتب أندلس مُعدًّا)."
+description = "داكن، بألوان من خلفيتك وشريط مهام عائم. أزرار النوافذ حيث اعتدتها في ويندوز."
 
 [look_preset.windows]
 name = "شبيه ويندوز"
-description = "ترتيب أزرار ويندوز، وBreeze الداكن، وأيقونات Papirus، ومؤشر Bibata، وخط Inter؛ من حزم المستودعات فقط، بلا AUR."
+description = "الأزرار حيث تعرفها، وشريط مهام بعرض الشاشة."
 
 [look_preset.macos]
 name = "شبيه macOS"
-description = "أزرار دائرية ملوّنة (على اليمين ككل مظاهر أندلس)، وأيقونات ومؤشر WhiteSur، وDarkly الشفاف."
+description = "أزرار ملوّنة مستديرة، ورصيف في الأسفل وشريط في الأعلى. وتبقى الأزرار على اليمين."
 
 [look_preset.kde]
-name = "افتراضيات KDE"
-description = "مظهر Plasma الأصلي: Breeze في كل شيء، وNoto Sans، وHack. طريق العودة بعد تجربة مظهر آخر."
+name = "KDE كما هو"
+description = "كل شيء كما تأتي به KDE Plasma. طريق العودة بعد تجربة مظهر آخر."
 
 [look_preset.keep]
 name = "الإبقاء على الحالي"
-description = "لا تغيّر شيئًا في المظهر."
+description = "يبقى مظهرك كما هو."
 
 # --- login screen, splash screen, boot splash (data/appearance/login.toml) ---
 
@@ -662,7 +670,7 @@ description = "احفظ المظهر الحالي في ملف، ثم حمّل ه
 
 [look_preset.andalus-light]
 name = "أندلس الفاتح"
-description = "أندلس في ضوء النهار: الأشكال نفسها، بألوان فاتحة من الخلفية وأيقونات فاتحة، وتطبيقات GTK ومدير الملفات والطرفية وشريط المهام فاتحة أيضًا."
+description = "المظهر نفسه بضوء النهار: ألوان فاتحة من خلفيتك، وأيقونات فاتحة، وتطبيقات فاتحة."
 
 [tweak.look-colors-materialyou-light]
 name = "من الخلفية، فاتحة"

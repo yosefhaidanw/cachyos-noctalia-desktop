@@ -1,5 +1,5 @@
 # Desktop look: the file manager. The window people open most, so it belongs to the look: a new PC
-# has Dolphin, the reference PC Thunar. The option installs the app, makes it the one that opens
+# has Dolphin, the Andalus look Thunar. The option installs the app, makes it the one that opens
 # folders and leaves the other installed. Thunar takes its light or dark side and its colours from
 # the GTK theme and the taskbar's mode (the "GTK apps" group sets both).
 

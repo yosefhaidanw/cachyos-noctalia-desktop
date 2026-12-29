@@ -82,6 +82,12 @@ fn counts(w: i32, gap: i32, wide: i32, least: i32) -> std::ops::RangeInclusive<u
     first..=of(least).max(first)
 }
 
+/// Of these numbers of columns the one that leaves no card alone in the last row (and no column empty).
+fn even(cards: usize, all: &std::ops::RangeInclusive<usize>) -> usize {
+    let good = |c: &usize| *c == 1 || *c == cards || (*c < cards && (cards % c != 1 || *c == 2));
+    all.clone().find(good).or_else(|| (1..*all.start()).rev().find(good)).unwrap_or(1)
+}
+
 mod imp {
     use super::*;
 
@@ -95,7 +101,7 @@ mod imp {
         /// the picture beside the words instead of above them
         pub beside: Cell<bool>,
         /// at the picture's corner: in use, or waiting for the review
-        pub signs: RefCell<Vec<Glyph>>,
+        pub signs: RefCell<Vec<gtk::Widget>>,
     }
 
     #[glib::object_subclass]
@@ -189,9 +195,9 @@ mod imp {
         pub foot: RefCell<Option<gtk::Widget>>,
         pub foot_h: Cell<i32>,
         /// those of its front that are used
-        pub signs: RefCell<Vec<Glyph>>,
-        /// adds what the card shows, in the picture's corner
-        pub add: RefCell<Option<gtk::Button>>,
+        pub signs: RefCell<Vec<gtk::Widget>>,
+        /// the same in words, under the name
+        pub stand: RefCell<Option<gtk::Stack>>,
     }
 
     #[glib::object_subclass]
@@ -214,9 +220,6 @@ mod imp {
             self.front.take();
             for w in [self.button.take(), self.foot.take()].into_iter().flatten() {
                 w.unparent();
-            }
-            if let Some(b) = self.add.take() {
-                b.unparent();
             }
         }
     }
@@ -253,11 +256,6 @@ mod imp {
                 let _ = (x.measure(gtk::Orientation::Horizontal, -1), x.measure(gtk::Orientation::Vertical, w));
                 x.size_allocate(&gtk::Allocation::new(0, h - f, w, f), -1);
             }
-            if let Some(b) = self.add.borrow().as_ref() {
-                let (bw, bh) = (b.measure(gtk::Orientation::Horizontal, -1).1, b.measure(gtk::Orientation::Vertical, -1).1);
-                let rtl = self.obj().direction() == gtk::TextDirection::Rtl;
-                b.size_allocate(&gtk::Allocation::new(if rtl { 0 } else { w - bw }, 0, bw, bh), -1);
-            }
         }
     }
 
@@ -270,6 +268,8 @@ mod imp {
         pub least: Cell<f64>,
         /// this many columns, whatever the width
         pub fixed: Cell<Option<usize>>,
+        /// so many columns that no card is left alone in the last row
+        pub even: Cell<bool>,
         /// how much flatter than usual the pictures may get, when they are lines of text
         pub flat: Cell<f64>,
         /// between the columns and between the rows (rem)
@@ -280,7 +280,7 @@ mod imp {
 
     impl Default for Shelf {
         fn default() -> Self {
-            Shelf { items: RefCell::default(), alone: RefCell::default(), wide: Cell::new(15.0), least: Cell::new(8.6), fixed: Cell::new(None), flat: Cell::new(1.0), gaps: Cell::new((0.85, 0.85)), below: RefCell::default() }
+            Shelf { items: RefCell::default(), alone: RefCell::default(), wide: Cell::new(15.0), least: Cell::new(8.6), fixed: Cell::new(None), even: Cell::new(false), flat: Cell::new(1.0), gaps: Cell::new((0.85, 0.85)), below: RefCell::default() }
         }
     }
 
@@ -317,7 +317,11 @@ mod imp {
             match self.fixed.get() {
                 Some(c) => flatter(c).collect(),
                 None => {
-                    let all = counts(w, gap, theme::rem(self.wide.get()), theme::rem(self.least.get()));
+                    let mut all = counts(w, gap, theme::rem(self.wide.get()), theme::rem(self.least.get()));
+                    if self.even.get() && self.items.borrow().len() > 2 {
+                        let c = even(self.items.borrow().len(), &all);
+                        all = c..=c;
+                    }
                     let last = *all.end();
                     all.map(|c| (c, PICTURE, 0.0)).chain(flatter(last)).collect()
                 }
@@ -508,7 +512,8 @@ impl Card {
             s.set_visible(false);
             s.set_parent(&front);
         }
-        front.imp().signs.replace(signs.to_vec());
+        let signs: Vec<gtk::Widget> = signs.into_iter().map(|s| s.upcast()).collect();
+        front.imp().signs.replace(signs.clone());
         front.imp().pic.replace(Some(pic.clone()));
         front.imp().name.replace(Some(words.upcast()));
         button.set_child(Some(&front));
@@ -532,7 +537,7 @@ impl Card {
         i.button.replace(Some(button.clone().upcast()));
         i.front.replace(Some(front));
         i.foot.replace(foot.cloned());
-        i.signs.replace(signs.to_vec());
+        i.signs.replace(signs);
         o
     }
 
@@ -557,39 +562,56 @@ impl Card {
         }
     }
 
-    /// A button in the corner that adds what the card shows: pressing the card itself only shows it.
-    pub fn with_add(&self, name: &str) -> gtk::Button {
+    /// For a picture that is only looked at when it is pressed: how it stands is said in a word, under
+    /// the name (its room is always there). `narrow`: on the picture, for a card with no room for
+    /// that; `picked`: the word for what was chosen.
+    pub fn in_words(&self, narrow: bool, picked: &'static str) {
+        let Some(front) = self.imp().front.borrow().clone() else { return };
+        for s in self.imp().signs.take() {
+            s.unparent();
+        }
+        let word = |glyph: &'static str, word: &'static str| {
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            b.add_css_class(if narrow { "card-state" } else { "card-stand" });
+            if !narrow {
+                b.append(&Glyph::new(glyph, 13));
+            }
+            b.append(&gtk::Label::new(Some(crate::i18n::tr(word))));
+            b
+        };
+        let signs = [word("check", "kit.in_use"), word("clock", picked)];
+        if narrow {
+            for b in &signs {
+                b.set_visible(false);
+                b.set_parent(&front);
+            }
+            let signs: Vec<gtk::Widget> = signs.into_iter().map(|b| b.upcast()).collect();
+            front.imp().signs.replace(signs.clone());
+            self.imp().signs.replace(signs);
+            return;
+        }
+        front.imp().signs.take();
         let s = gtk::Stack::new();
-        s.add_named(&Glyph::new("plus", 16), Some("off"));
-        s.add_named(&Glyph::new("check", 16), Some("on"));
-        let b = gtk::Button::builder().child(&s).build();
-        b.add_css_class("card-add");
-        b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {name}", crate::i18n::tr("lk.add")))]);
-        b.set_parent(self);
-        self.imp().add.replace(Some(b.clone()));
-        b
+        s.add_named(&gtk::Box::new(gtk::Orientation::Horizontal, 0), Some("none"));
+        s.add_named(&signs[0], Some("now"));
+        s.add_named(&signs[1], Some("waits"));
+        if let Some(w) = front.imp().name.borrow().as_ref().and_then(|n| n.downcast_ref::<gtk::Box>()) {
+            w.append(&s);
+        }
+        self.imp().stand.replace(Some(s));
     }
 
-    /// For a card with such a button: it is so now, it was added, it is only looked at.
-    pub fn stands(&self, now: bool, added: bool, tried: bool) {
-        self.choice(now, added);
-        // (the button's own sign says that it waits)
-        self.waits(false);
-        self.mark("tried", tried && !added);
-        if let Some(b) = self.imp().add.borrow().as_ref() {
-            b.set_visible(added || !now);
-            b.set_tooltip_text(Some(crate::i18n::tr(if added { "lk.out" } else { "lk.add" })));
-            if added { b.add_css_class("on") } else { b.remove_css_class("on") }
-            if let Some(s) = b.child().and_downcast::<gtk::Stack>() {
-                s.set_visible_child_name(if added { "on" } else { "off" });
-            }
-            b.update_state(&[gtk::accessible::State::Pressed(if added { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
-            if let (true, Some(t)) = (added && now, self.imp().signs.borrow().first()) {
-                t.set_visible(false);
-            }
+    /// For such a card: it is so now, it waits for the review, it is the one in view.
+    pub fn stands(&self, now: bool, waits: bool, seen: bool) {
+        self.choice(now, waits);
+        self.mark("tried", seen);
+        if let Some(s) = self.imp().stand.borrow().as_ref() {
+            s.set_visible_child_name(if waits { "waits" } else if now { "now" } else { "none" });
         }
         if let Some(b) = self.imp().button.borrow().as_ref() {
-            b.update_state(&[gtk::accessible::State::Pressed(if tried { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
+            let word = [(now, "kit.in_use"), (waits, "kit.waiting")].into_iter().filter(|x| x.0).map(|x| crate::i18n::tr(x.1)).collect::<Vec<_>>().join(", ");
+            b.update_property(&[gtk::accessible::Property::Description(&word)]);
+            b.update_state(&[gtk::accessible::State::Pressed(if seen { gtk::AccessibleTristate::True } else { gtk::AccessibleTristate::False })]);
         }
     }
 
@@ -598,11 +620,6 @@ impl Card {
         if let Some(s) = self.imp().signs.borrow().get(1) {
             s.set_visible(on);
         }
-    }
-
-    /// No tick and no clock: the frame alone says it (a card too narrow for them beside its name).
-    pub fn no_signs(&self) {
-        self.imp().signs.take();
     }
 
     /// The name in one line (whole in its tooltip).
@@ -640,6 +657,11 @@ impl Shelf {
 
     pub fn set_gaps(&self, between: f64, lines: f64) {
         self.imp().gaps.set((between, lines));
+    }
+
+    /// As many columns as leave no card alone under the others.
+    pub fn set_even(&self) {
+        self.imp().even.set(true);
     }
 
     /// The pictures are lines of text, which can be flatter (up to this much).
@@ -861,6 +883,17 @@ pub fn show(w: &impl IsA<gtk::Widget>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_card_is_left_alone() {
+        assert_eq!(super::even(4, &(3..=4)), 4);
+        assert_eq!(super::even(5, &(4..=4)), 3);
+        assert_eq!(super::even(5, &(3..=4)), 3);
+        assert_eq!(super::even(4, &(5..=7)), 4);
+        assert_eq!(super::even(6, &(3..=4)), 3);
+        assert_eq!(super::even(3, &(2..=2)), 2);
+        assert_eq!(super::even(1, &(3..=4)), 1);
+    }
 
     #[test]
     fn small_groups_share_a_line() {

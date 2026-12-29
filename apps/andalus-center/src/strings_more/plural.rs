@@ -25,6 +25,8 @@ pub const PLURALS: &[Plural] = &[
     ("g7.ready_no", ["Not right on this PC: {}", "{n} things are not right on this PC: {} and more"], ["{}", "مشكلة في هذا الحاسوب: {}", "مشكلتان في هذا الحاسوب: {} وغيرها", "{n} مشكلات في هذا الحاسوب: {} وغيرها", "{n} مشكلة في هذا الحاسوب: {} وغيرها", "{n} مشكلة في هذا الحاسوب: {} وغيرها"]),
     ("g7.ready_better", ["Ready for games, one thing could be better", "Ready for games, {n} things could be better"], ["جاهز للألعاب", "جاهز للألعاب، ويمكن تحسين شيء واحد", "جاهز للألعاب، ويمكن تحسين شيئين", "جاهز للألعاب، ويمكن تحسين {n} أشياء", "جاهز للألعاب، ويمكن تحسين {n} شيئًا", "جاهز للألعاب، ويمكن تحسين {n} شيء"]),
     ("g7.chosen", ["1 chosen", "{n} chosen"], ["لم يُختر شيء", "اختير واحد", "اختير اثنان", "اختيرت {n}", "اختير {n}", "اختير {n}"]),
+    // Appearance: what a ready look changes
+    ("lk7.n_changes", ["Changes 1 thing.", "Changes {n} things."], ["لا يغيّر شيئًا.", "يغيّر شيئًا واحدًا.", "يغيّر شيئين.", "يغيّر {n} أشياء.", "يغيّر {n} شيئًا.", "يغيّر {n} شيء."]),
     ("gl.hits", ["Steam found 1 game", "Steam found {n} games, the nearest first"], ["لم يجد Steam لعبة", "وجد Steam لعبة واحدة", "وجد Steam لعبتين", "وجد Steam {n} ألعاب، الأقرب أولًا", "وجد Steam {n} لعبةً، الأقرب أولًا", "وجد Steam {n} لعبة، الأقرب أولًا"]),
     ("gl.reports", ["1 report", "{n} reports"], ["لا تقارير", "تقرير واحد", "تقريران", "{n} تقارير", "{n} تقريرًا", "{n} تقرير"]),
     ("gl.broken", ["1 file of Steam could not be read", "{n} files of Steam could not be read"], ["قُرئت كل ملفات Steam", "تعذّرت قراءة ملف واحد من Steam", "تعذّرت قراءة ملفين من Steam", "تعذّرت قراءة {n} ملفات من Steam", "تعذّرت قراءة {n} ملفًا من Steam", "تعذّرت قراءة {n} ملف من Steam"]),

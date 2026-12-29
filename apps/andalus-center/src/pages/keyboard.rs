@@ -3,11 +3,9 @@
 //! itself works at once, each change a run of its own with an Undo; the settings that install
 //! something wait for the review like every tweak.
 use super::add_language;
-use super::home::{heading, room};
 use super::key_board::{Board, Mark};
 use super::live::{self, flip, one, pick, slide, Live, Newest};
 use super::tweaks::Shortcuts;
-use crate::court::{Areas, Plan, Track, GAP};
 use crate::engine::{self, Ctx};
 use crate::i18n::{is_arabic, tr, trf, trn};
 use crate::keymap;

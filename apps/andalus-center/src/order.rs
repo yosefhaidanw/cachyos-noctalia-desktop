@@ -84,16 +84,14 @@ pub static PLACES: [Place; 10] = [
         name: "or.look",
         icon: "look",
         parts: &[
-            part("colors", "or.colors", "center-look", "colors").sections(&["colors"]).fix(&["desktop-gone"]),
+            part("colors", "or.colors", "center-look", "colors").sections(&["colors"]).tweaks(&["andalus-desktop", "kde-desktop-basics", "andalus-wallpapers", "andalus-desktop-app"]).fix(&["desktop-gone"]),
             part("taskbar", "or.taskbar", "center-look", "taskbar").sections(&["taskbar"]).tweaks(&["noctalia-shell", "desktop-menu", "desktop-refresh", "launcher-cleanup"]).fix(&["desktop-gone"]),
-            part("windows-look", "or.wins", "center-look", "windows-look").sections(&["buttons", "switcher"]).tweaks(&["unified-window-buttons"]).fix(&["desktop-gone"]),
+            part("windows-look", "or.wins", "center-look", "windows-look").sections(&["buttons", "switcher", "effects"]).tweaks(&["unified-window-buttons"]).fix(&["desktop-gone"]),
             part("icons", "or.icons", "center-look", "icons").sections(&["icons", "cursor"]).tweaks(&["icon-overrides", "brand-app-icons"]).fix(&["desktop-gone", "thumbnails"]),
             part("fonts", "or.fonts", "center-look", "fonts").sections(&["fonts"]).fix(&["letters", "screen-wrong"]),
-            part("effects", "or.effects", "center-look", "effects").sections(&["effects"]).fix(&["desktop-gone"]),
+            part("access", "or.access", "center-look", "access").tweaks(&["less-motion", "sticky-keys", "slow-double-click", "find-pointer"]).fix(&["keyboard", "mouse"]),
             part("inside", "or.inside", "center-look", "inside").sections(&["style", "gtk", "files", "terminal"]).tweaks(&["thunar-explorer", "desktop-dotfiles"]).fix(&["desktop-gone"]),
             part("login", "or.login", "center-look", "login").sections(&["login"]).fix(&["no-start"]),
-            part("access", "or.access", "tweaks", "access").tweaks(&["less-motion", "sticky-keys", "slow-double-click", "find-pointer"]).fix(&["keyboard", "mouse"]),
-            part("whole", "or.whole", "tweaks", "whole").tweaks(&["andalus-desktop", "kde-desktop-basics", "andalus-wallpapers", "andalus-desktop-app"]).fix(&["desktop-gone"]),
         ],
     },
     Place {
@@ -172,7 +170,7 @@ pub const FOLDED: [(&str, &str); 11] = [
     ("gpu-control-lact", "drivers"),
     ("kde-look", "colors"),
     ("kde-fonts", "fonts"),
-    ("kwin-effects", "effects"),
+    ("kwin-effects", "windows-look"),
     ("window-decoration", "windows-look"),
     ("kde-settings", "colors"),
     ("arabic-font", "fonts"),
@@ -229,7 +227,9 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
     if page == "tweaks" {
         // (the tabs the settings had before this order)
         let old = match a {
-            "desktop" => Some("whole"),
+            "desktop" | "whole" => Some("colors"),
+            "effects" => Some("windows-look"),
+            "access" => Some("access"),
             "security" => Some("firewall"),
             "hardware" => Some("drivers"),
             "maintenance" => Some("space"),
@@ -358,6 +358,13 @@ mod tests {
         assert_eq!(to("center-apps", "here"), "here");
         assert_eq!(to("center-apps", "media"), "get");
         assert_eq!(to("tweaks", "less-motion"), "access");
+        assert_eq!(to("tweaks", "access"), "access");
+        assert_eq!(to("tweaks", "whole"), "colors");
+        assert_eq!(to("tweaks", "desktop"), "colors");
+        assert_eq!(to("tweaks", "andalus-desktop"), "colors");
+        assert_eq!(to("tweaks", "kwin-effects"), "windows-look");
+        assert_eq!(to("center-look", "whole"), "colors");
+        assert_eq!(to("center-look", "effects"), "windows-look");
         assert_eq!(to("center-look", "switcher"), "windows-look");
         assert_eq!(to("devices", "screens-hdr"), "screens");
         assert_eq!(to("devices", "keyboard-numlock-on"), "keyboard");

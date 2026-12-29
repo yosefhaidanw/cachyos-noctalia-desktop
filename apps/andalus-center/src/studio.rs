@@ -1604,6 +1604,16 @@ impl Studio {
         self.go_at(p.page, Some(p.at.to_string()).filter(|a| !a.is_empty()));
     }
 
+    /// The page found out by itself which of its parts was meant (an option's name, before the data was
+    /// read): its tab is lit.
+    pub fn is_at(self: &Rc<Self>, p: &'static crate::order::Part) {
+        self.part.set(Some(p));
+        self.parts.borrow_mut().insert(p.page.into(), p);
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            self.lay_strip(sh, p.page);
+        }
+    }
+
     /// How many choices wait in a part: a number on its tab.
     pub fn part_count(&self, id: &str, n: usize) {
         if let Some((place, head)) = self.tabs.borrow().as_ref() {

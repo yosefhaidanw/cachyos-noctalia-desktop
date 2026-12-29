@@ -1,5 +1,5 @@
 # Desktop look presets (docs/14 §5.1): one option per choice group. Groups a preset leaves out
-# keep their current value. "andalus" is the reference PC exactly and
+# keep their current value. "andalus" is the look of the Andalus desktop and
 # "andalus-light" its light half (`pair`: a test keeps the two complete); "kde" is every group's stock
 # option (checked by a test); "keep" changes nothing.
 
@@ -8,7 +8,7 @@ schema = 1
 [[preset]]
 id = "andalus"
 name = "Andalus dark"
-description = "Exactly the Andalus reference PC: Inter, Klassy Windows 11 buttons, Darkly, dark colours from the wallpaper, Andalus icons, Thunar and the floating taskbar (when the Andalus desktop is set up)."
+description = "Dark, with colours from your wallpaper and a taskbar that floats. The buttons of windows are where Windows has them."
 order = 1
 pair = "andalus-light"
 picks = [
@@ -45,7 +45,7 @@ picks = [
 [[preset]]
 id = "andalus-light"
 name = "Andalus light"
-description = "Andalus by daylight: the same shapes, with light colours from the wallpaper, light icons, and light GTK apps, Thunar, terminals and taskbar."
+description = "The same by daylight: light colours from your wallpaper, light icons and light apps."
 order = 2
 pair = "andalus"
 light = true
@@ -83,7 +83,7 @@ picks = [
 [[preset]]
 id = "windows"
 name = "Windows-like"
-description = "Windows button order, Breeze dark, Papirus icons, Bibata pointer and Inter; repository packages only, nothing from the AUR."
+description = "Buttons where you know them, and a taskbar across the bottom."
 order = 3
 repo_only = true
 picks = [
@@ -112,7 +112,7 @@ picks = [
 [[preset]]
 id = "macos"
 name = "macOS-like"
-description = "Coloured circle buttons (on the right, like every Andalus look), WhiteSur icons and pointer, translucent Darkly."
+description = "Round coloured buttons, a dock and a menu bar on top. The buttons stay on the right."
 order = 4
 picks = [
   "look-font-inter",
@@ -142,8 +142,8 @@ picks = [
 
 [[preset]]
 id = "kde"
-name = "KDE defaults"
-description = "Plasma's own look: Breeze everywhere, Noto Sans, Hack. The way back after trying another look."
+name = "KDE as it comes"
+description = "Everything as KDE Plasma has it. The way back after trying another look."
 order = 5
 picks = [
   "look-font-noto",
@@ -178,7 +178,7 @@ picks = [
 [[preset]]
 id = "keep"
 name = "Keep current"
-description = "Change nothing in the look."
+description = "Your look stays as it is."
 order = 6
 picks = []
 

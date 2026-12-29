@@ -66,6 +66,24 @@ fn bright(c: Rgb) -> f64 {
     c.0 * 0.3 + c.1 * 0.59 + c.2 * 0.11
 }
 
+/// The wallpaper alone.
+pub fn wall_card(lc: &LookCtx, light: bool) -> Pic {
+    let court = photo(lc, light);
+    Pic::free(
+        Box::new(move |sn, _, w, h| {
+            if let Some(t) = wall::now().map(|x| x.sharp).or_else(|| court.clone()) {
+                cover(sn, &t, w, h);
+            }
+        }),
+        60.0,
+    )
+}
+
+/// Is this colour scheme one for the day?
+pub fn is_bright(lc: &LookCtx, scheme: &str) -> bool {
+    bright(preview::colors_of(lc, scheme)[0]) > 0.5
+}
+
 /// What can be read on `c`.
 fn on(c: Rgb) -> Rgb {
     if bright(c) > 0.62 { (0.08, 0.09, 0.1) } else { WHITE }
@@ -572,12 +590,15 @@ impl Desk {
         let left = fx + (fw - used) / 2.0;
         let term = ((left + used * 0.05).round(), (fy + fh * 0.08).round(), (used * 0.50).round(), (fh * 0.50).round());
         let at = ((left + used * 0.27).round(), (fy + fh * 0.19).round(), (used * 0.66).round(), (fh * 0.72).round());
-        let window = node(|sn| {
+        // (the command window is chosen: it stands alone, and large)
+        let alone = self.near.starts_with("terminal-") || matches!(self.near.as_str(), "konsole-profile" | "fastfetch");
+        let term = if alone { ((left + used * 0.12).round(), (fy + fh * 0.10).round(), (used * 0.76).round(), (fh * 0.80).round()) } else { term };
+        let window = if alone { None } else { node(|sn| {
             let all = (0.0, 0.0, at.2, at.3);
             lift(sn, all, 11.0);
             self.manager(pen, sn, at.2, at.3);
             glass_edge(sn, all, 9.0, self.palette[4]);
-        });
+        }) };
         let mut to = (0.0, 0.0);
         let rest = node(|sn| {
             if let Some(p) = &paper {

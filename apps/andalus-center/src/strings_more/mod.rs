@@ -19,6 +19,7 @@ pub mod kit;
 pub mod lab;
 pub mod look;
 pub mod look6;
+pub mod look7;
 pub mod look_qa;
 pub mod network7;
 pub mod order;
@@ -58,6 +59,7 @@ pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'sta
         .chain(grids::STRINGS)
         .chain(look::STRINGS)
         .chain(look6::STRINGS)
+        .chain(look7::STRINGS)
         .chain(look_qa::STRINGS)
         .chain(system::STRINGS)
         .chain(ui::STRINGS)

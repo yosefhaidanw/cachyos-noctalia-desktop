@@ -639,20 +639,6 @@ impl Guests {
             st.keep(g.0);
         });
     }
-
-    pub fn sync(&self) {
-        self.0.sync();
-    }
-
-    pub fn find(&self, id: &str) -> bool {
-        let c = self.0.feet.borrow().iter().find(|f| f.id == id).map(|f| f.card.clone());
-        c.map(|c| {
-            c.mark("found", true);
-            c.grab();
-            shelf::show(&c);
-        })
-        .is_some()
-    }
 }
 
 /// The cards of the shortcuts with the table of them all, for the Keyboard page.
