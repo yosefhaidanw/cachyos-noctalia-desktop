@@ -27,7 +27,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let mut names = vec![];
     let mut rows: Vec<gtk::Button> = vec![];
     // (short words: more columns than other pages have, so that all of it is seen at once)
-    let all = Cols::with(230, 5, 18);
+    let all = Cols::with(190, 6, 18);
     // (Help's own parts are the tabs over this page)
     for place in order::PLACES.iter().filter(|p| !p.parts.is_empty() && p.id != "troubleshoot") {
         let g = group(tr(place.name), "");
