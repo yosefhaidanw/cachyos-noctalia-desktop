@@ -259,7 +259,6 @@ impl Row {
         }
         o.set_name(name);
         o.set_what(what);
-        i.words.set_visible(!name.is_empty() || !what.is_empty());
         let g = gtk::GestureClick::new();
         let w = o.downgrade();
         g.connect_released(move |g, _, x, y| {
@@ -300,6 +299,7 @@ impl Row {
     fn tell(&self) {
         let i = self.imp();
         let (name, what) = (widgets::plain(&i.name.text()), widgets::plain(&i.what.text()));
+        i.words.set_visible(!name.is_empty() || !what.is_empty());
         for w in [i.named.borrow().clone(), i.face.borrow().clone().map(|b| b.upcast())].into_iter().flatten() {
             w.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(&what)]);
         }

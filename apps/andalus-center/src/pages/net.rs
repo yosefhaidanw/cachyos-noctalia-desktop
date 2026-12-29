@@ -23,9 +23,6 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-/// A new network is joined here, with the desktop's own window for the password. Off, "Connect…" leads
-/// to KDE's page. (To be switched on once that is proven with Plasma's window on a test machine.)
-const JOINS_NEW: bool = false;
 /// Not sooner after the last search for networks: `NetworkManager` itself waits at least this long.
 const SCAN_REST: Duration = Duration::from_secs(20);
 /// Tailscale and the router are asked again when the window comes back, but not sooner than this.
@@ -501,6 +498,8 @@ impl Ui {
     /// The rooms, in their order.
     fn lay(self: &Rc<Self>, f: &Facts, first: bool) {
         let Some(st) = self.st.upgrade() else { return };
+        // (what the person opened stays open)
+        let open = self.wifi.borrow().as_ref().and_then(|r| r.fold.as_ref()).is_some_and(|(f, _)| f.row.is_open());
         self.page.clear();
         self.knots.borrow_mut().clear();
         self.wifi.replace(None);
@@ -511,6 +510,9 @@ impl Ui {
         let mut rooms: Vec<gtk::Box> = vec![];
         if let Some(v) = f.view().filter(|_| shape.wifi) {
             rooms.push(self.wifi_room(&st, v, first));
+            if let Some((f, _)) = self.wifi.borrow().as_ref().and_then(|r| r.fold.as_ref()).filter(|_| open) {
+                f.open(true);
+            }
         }
         rooms.extend(self.address_room(f, &shape));
         if let Some(t) = &shape.tail {
@@ -559,13 +561,15 @@ impl Ui {
             r.quiet.set(false);
             r.switch.set_sensitive(v.may && v.radio != Radio::Blocked);
             let on = v.radio == Radio::On;
-            // (a network that was joined elsewhere has no row yet)
-            if let Some(p) = v.in_use().map(id_of).filter(|i| !self.mine.borrow().contains(i) && !self.others.borrow().contains(i)) {
+            // the one in use has its row in front, not in the fold (also one that was joined elsewhere)
+            if let Some(p) = v.in_use().map(id_of).filter(|i| !self.mine.borrow().contains(i)) {
+                self.others.borrow_mut().retain(|i| *i != p);
                 self.mine.borrow_mut().push(p);
             }
             self.fill(&r.list, &self.mine.borrow(), v);
             r.list.root.set_visible(on);
             if let Some((fold, l)) = &r.fold {
+                fold.row.set_name(&trf("nw.others", &[&ltr(&self.others.borrow().len().to_string())]));
                 self.fill(l, &self.others.borrow(), v);
                 // (as a hotspot the card sees nobody else)
                 fold.row.set_visible(on && !(v.hotspot.is_some() && self.others.borrow().is_empty()));
@@ -736,7 +740,7 @@ impl Ui {
 
     fn join(self: &Rc<Self>, id: &str) {
         let (Some(st), Some(p)) = (self.st.upgrade(), self.place(id)) else { return };
-        if p.saved.is_none() && (!JOINS_NEW || matches!(p.lock, Lock::Company | Lock::Old)) {
+        if p.saved.is_none() && matches!(p.lock, Lock::Company | Lock::Old) {
             return kde(&st);
         }
         // (one after the other: a second one ends the first)

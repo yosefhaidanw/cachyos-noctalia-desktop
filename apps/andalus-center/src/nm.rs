@@ -274,7 +274,8 @@ fn places(t: &Things, saved: &BTreeMap<String, Saved>, cards: &[String]) -> Vec<
     }
     let mut all: BTreeMap<(Vec<u8>, Lock), Vec<Point>> = BTreeMap::new();
     for card in cards {
-        let used = t.way(card, WIRELESS, "ActiveAccessPoint");
+        // (it has the point from the first moment on, also while the password is still asked for)
+        let used = t.way(card, WIRELESS, "ActiveAccessPoint").filter(|_| t.get::<u32>(card, DEVICE, "State") == Some(100));
         for path in t.ways(card, WIRELESS, "AccessPoints") {
             let Some(ssid) = t.get::<Vec<u8>>(&path, POINT, "Ssid").filter(|s| s.iter().any(|b| *b != 0)) else { continue };
             let n = |k: &str| t.get::<u32>(&path, POINT, k).unwrap_or(0);
@@ -672,6 +673,13 @@ mod tests {
         assert_eq!((&v.link, v.reach, v.radio, v.cards), (&Link::Wifi("Home".into()), Reach::Full, Radio::On, 1));
         assert_eq!((v.address, v.router), (Some(Ipv4Addr::new(192, 168, 1, 23)), Some(Ipv4Addr::new(192, 168, 1, 1))));
         assert!(!v.can_share(), "the only card brings the internet");
+    }
+
+    #[test]
+    fn a_network_that_is_still_asked_its_password_is_not_in_use() {
+        let card = format!(", '{WIRELESS}': {{'Mode': <uint32 2>, 'ActiveAccessPoint': <objectpath '/p/1'>, 'AccessPoints': <[objectpath '/p/1']>}}");
+        let of = |state| view(&things(ON, &[format!("objectpath '/d/1': {{{}}}", dev(2, state, &card)), point(1, "Home", 80, 5180, 0x188)]), &BTreeMap::new(), true).in_use().is_some();
+        assert!(of(100) && !of(60) && !of(70));
     }
 
     #[test]
