@@ -1,0 +1,319 @@
+# The words people use, by meaning. A symptom (symptoms.toml) names meanings ("sound dead"), never
+# sentences: so every dialect word is written once and serves all symptoms.
+#   word     the whole word (small slips of the finger are forgiven from 5 letters on)
+#   word*    everything that begins so
+#   ~stem    the Arabic stem with what people put round it: يقطع، تقطع، بيقطع، كيتقطع
+#   "a b"    words in a row
+#   "no x"   only behind a "not" (ما يطفي: it does not switch off); "yes x": only without one
+# All are compared in small letters, أإآ as ا, ة as ه, ى and ئ as ي, ؤ as و, without vowel signs and
+# without ال، و، ب، ل in front.
+#   thing    names what it is about. A symptom that leaves out a thing that was said comes later: "the
+#            update hung" is about the update, not about hanging
+#   fault    says that something is wrong (the search over everything offers help only then)
+#   broken   a fault that also says "does not work"
+# The dialects are apart only for people who read this: gulf, egy, lev, mag.
+schema = 1
+
+[meaning.dead]          # does not work, is not there, is broken
+fault = true
+weight = 1.5
+en = ["no", "not", "cant", "cannot", "wont", "dont", "doesnt", "doesn", "didnt", "isnt", "arent", "never", "nothing", "nobody", "unable", "fail*", "refus*", "stop*", "without", "broke*", "break*", "dead", "died", "problem*", "issue*", "trouble*", "error*", "invalid", "corrupt*", "bug*", "suddenly", "wrong", "stuck", "impossible"]
+ar = ["لا", "ما", "لم", "لن", "ليس", "ليست", "بدون", "دون", "غير", "~توقف", "وقف", "وقفت", "واقف", "واقفه", "~تعطل", "معطل", "عطل", "عطلان", "خلل", "خطا", "مشكله", "مشاكل", "~فشل", "تعذر"]
+gulf = ["مافي", "مافيه", "ماكو", "مو", "مب", "محد", "خربان", "خرب", "خربانه", "مقطوع", "عيا", "معيي"]
+egy = ["مفيش", "مش", "مافيش", "بايظ", "بايظه", "خربان", "واقف"]
+lev = ["مافي", "مو", "مش", "خربان", "بطل", "واقف"]
+mag = ["ماكاينش", "ماكاين", "ماكاش", "مكاش", "ماكانش", "والو", "خاسر", "خاسره", "موش", "طايح"]
+
+[meaning.works]         # only together with "dead": "لا يعمل" says more than "لا"
+weight = 0.5
+en = ["work*", "turn", "turns", "respond*", "function*"]
+ar = ["~عمل", "~شتغل", "~شغل", "شغال", "شغاله", "~خدم", "خدام", "خدامه", "~مشي", "~زبط", "~ضبط"]
+
+[meaning.slow]
+fault = true
+en = ["slow*", "massive", "sluggish", "takes forever", "forever", "crawl*", "performance", "spikes", "ping", "horrendous", "slower"]
+ar = ["~بطيي", "بطي", "بطء", "بطييه", "ثقيل", "ثقيله", "تقيل", "تقيله", "ضعيف", "ضعيفه", "بطيء", "بطيءه", "~بطء"]
+
+[meaning.cut]           # it comes and goes
+fault = true
+broken = true
+en = ["disconnect*", "drops", "dropping", "dropped", "cuts", "cutting", "unstable", "intermittent*"]
+ar = ["~قطع", "تقطيع", "~فصل", "متقطع", "متقطعه"]
+
+[meaning.lag]           # of a game
+fault = true
+broken = true
+weight = 2.4
+en = ["lag*", "stutter*", "choppy", "jerky", "fps", "frames", "framerate", "unplayable", "performance", "hiccup*"]
+ar = ["~قطع", "تقطيع", "متقطعه", "لاق", "لاغ", "~لق", "~هنج", "~لاكي", "فريم", "فريمات", "اطارات", "~علق", "تاخير"]
+
+[meaning.freeze]
+fault = true
+broken = true
+weight = 2.5
+en = ["freez*", "froze*", "hang", "hangs", "hanging", "hung", "lockup*", "locks up", "lock up", "locked up", "locking", "unresponsive", "panic*", "reset*", "crash*", "ring", "unusable"]
+ar = ["~جمد", "~علق", "تعليق", "~هنق", "~هنج", "~بلوك", "متجمد", "معلق", "~كرش", "~يستجيب"]
+
+[meaning.restart]
+fault = true
+broken = true
+weight = 1.5
+en = ["restart*", "reboot*", "yes shuts", "yes turns off", "yes switches off", "yes powers off", "yes turned off", "yes shuts down"]
+ar = ["~ريستارت", "~رستارت", "يعيد التشغيل", "اعاده التشغيل", "~رستر", "yes ~طفي", "yes ~طفا", "yes ~نطفي", "~عاود"]
+
+[meaning.itself]
+weight = 1.5
+en = ["itself", "random*", "own"]
+ar = ["نفسه", "نفسها", "لحاله", "لحالها", "لحالو", "لحالا", "لوحده", "لوحدها", "بروحه", "وحدو", "راسو", "فجاه", "تلقاء"]
+
+[meaning.closes]
+fault = true
+broken = true
+weight = 2.5
+en = ["close*", "closing", "crash*", "quit*", "exits", "disappears"]
+ar = ["~غلق", "~سكر", "~قفل", "~كراش", "~كرش", "~انهار", "~نهار", "~طلع"]
+
+[meaning.opens]
+weight = 1
+en = ["open*", "launch*", "start*", "run", "runs", "load*", "click*", "play"]
+ar = ["~فتح", "~بدا", "~شتغل", "~شغل", "~نطلق", "~عمل"]
+mag = ["تحل", "يحل", "كيحل", "كيحلش", "كتحل", "تتحل", "~خدم"]
+
+[meaning.sound]
+thing = true
+en = ["sound*", "audio", "hear", "speaker*", "comes out"]
+ar = ["صوت", "صوتي", "اصوات", "صوة", "~سمع", "سبيكر", "سبيكرات", "ساوند"]
+
+[meaning.headset]
+thing = true
+weight = 1.5
+en = ["headphone*", "headset*", "earphone*", "earbud*", "airpod*", "buds", "headfones"]
+ar = ["سماعه", "سماعات", "سماعتي", "هيدست", "هيدسيت", "هدست", "ايربودز", "~كاسك"]
+
+[meaning.mic]
+thing = true
+weight = 2.5
+en = ["mic", "mics", "microphone*", "hear me", "hears me"]
+ar = ["مايك", "مايكروفون", "ميكروفون", "ميكرفون", "مايكي", "لاقط", "~سمعني", "~سمعوني", "~سمعنيش", "ميكرو"]
+
+[meaning.crackle]
+thing = true
+fault = true
+weight = 3
+en = ["crackl*", "popping", "pops", "static", "distort*", "buzz*", "scratchy", "robotic"]
+ar = ["~خشخش", "خشخشه", "طقطقه", "~طقطق", "~شوش", "مشوش", "تشويش", "~وشوش"]
+
+[meaning.internet]
+thing = true
+en = ["internet", "net", "network*", "online", "connection", "website*", "webpage*", "ethernet", "lan", "sites"]
+ar = ["انترنت", "انتر نت", "نت", "نتي", "شبكه", "اتصال", "مواقع", "موقع", "~كونيكسيون", "~كونكسيون", "كونيكسون", "~كونكشن"]
+
+[meaning.wifi]
+thing = true
+weight = 2.5
+en = ["wifi", "wi fi", "wireless", "wlan"]
+ar = ["واي فاي", "وايفاي", "ويفي", "وي فاي", "راوتر"]
+
+[meaning.download]
+en = ["download*", "speed*", "upload*", "ping"]
+ar = ["تحميل", "تنزيل", "~حمل", "سرعه"]
+
+[meaning.bluetooth]
+thing = true
+weight = 2.5
+en = ["bluetooth", "blutooth", "airpod*"]
+ar = ["بلوتوث", "بلوثوث", "بلوتوت", "بلوثوت", "بلتوث"]
+
+[meaning.pairs]
+weight = 1
+en = ["connect*", "conect*", "pair*", "find", "finds", "detect*", "discover*", "see", "sees", "recogni*", "show*"]
+ar = ["~تصل", "اتصال", "~شبك", "~قترن", "~ربط", "~وصل", "~لقط", "~لاقي", "~لقي", "~كتشف", "~ظهر", "~تعرف", "~شوف", "~كونيكط"]
+
+[meaning.bad]
+fault = true
+broken = true
+en = ["bad*", "terrible", "awful", "poor", "horrible", "quality", "fidelity", "muffled", "quiet", "weak"]
+ar = ["سيي", "سييه", "سيء", "ردي", "رديه", "رديء", "وحش", "وحشه", "خايس", "مكتوم", "واطي", "ضعيف", "جوده", "~زفت"]
+
+[meaning.update]
+thing = true
+weight = 2.5
+en = ["updat*", "upgrad*", "pacman", "package*", "mirror*", "keyring*", "signature*", "pgp", "database", "repo", "repos", "404", "mirrorlist"]
+ar = ["تحديث", "تحديثات", "تحديت", "~حدث", "ابديت", "اب ديت", "حزم", "حزمه", "حزمة", "~ميزاجور"]
+
+[meaning.after]
+weight = 1.5
+en = ["after", "since", "recent*", "new", "last"]
+ar = ["بعد", "منذ", "من وقت", "من يوم", "اخر"]
+
+[meaning.install]
+en = ["install*"]
+ar = ["~ثبت", "تثبيت", "~نصب", "تنصيب", "~انستل", "~نزل"]
+
+[meaning.wake]
+thing = true
+weight = 3
+en = ["wak*", "woke*", "suspend*", "sleep*", "resum*", "hibernat*", "lid"]
+ar = ["سكون", "نوم", "سليب", "~صحي", "~صحا", "~ستيقظ", "استيقاظ", "~فيق", "~فاق", "اسبات", "~نام", "غطاء", "غطا", "غلق", "اسكره", "اسكرو", "سكرته", "~قفلته"]
+
+[meaning.screen]
+en = ["screen*", "monitor*", "display*", "text"]
+ar = ["شاشه", "شاشات", "شاشتي", "مونيتور", "سكرين", "ايكران", "ليكران"]
+
+[meaning.black]
+fault = true
+broken = true
+weight = 2.6
+en = ["black*", "blank", "flicker*", "glitch*", "artefact*", "artifact*", "tear*", "flash*"]
+ar = ["سوداء", "سودا", "اسود", "سوده", "~رمش", "~ومض", "وميض", "~رجف", "~رعش", "yes ~طفي", "yes ~طفا", "~سود", "~غمض", "كحله"]
+
+[meaning.blurry]
+thing = true
+weight = 2.6
+en = ["blur*", "fuzzy", "unclear", "tiny", "resolution", "hz", "144hz", "165hz", "120hz", "60hz", "refresh", "scal*", "hdr", "vrr"]
+ar = ["ضبابي", "ضبابيه", "مغبش", "مغبشه", "مغوش", "مغوشه", "واضح", "واضحه", "دقه", "تردد", "هرتز", "بكسل", "~زغلل"]
+
+[meaning.second]
+weight = 2.5
+en = ["second", "secondary", "dual", "external", "multiple", "monitors", "another", "tv"]
+ar = ["ثانيه", "ثاني", "تانيه", "تاني", "خارجيه", "خارجي", "تلفزيون", "اخري"]
+
+[meaning.shut]          # "I closed it" of a laptop, said by the one who did it
+weight = 2
+en = ["closed the laptop", "closed my laptop", "shut my laptop", "shut the laptop", "close the laptop", "close my laptop", "closing the laptop", "closing my laptop", "shut it", "opened my laptop", "opened the laptop", "open my laptop", "open the laptop"]
+ar = ["سكرت", "سكرته", "قفلت", "قفلته", "غلقت", "غلقته", "اغلقت", "اغلقته", "طبقت", "طبقته", "طويت", "اسكر", "اقفل", "اغلق", "اطبق"]
+
+[meaning.title]         # the names of games: said instead of "the game". The PC's own games are added to them
+weight = 3
+en = ["counter strike", "cs2", "csgo", "cs go", "overwatch", "dead by daylight", "marvel rivals", "helldivers", "apex legends", "apex", "pubg", "gta", "battlefield", "valorant", "league of legends", "minecraft", "roblox", "fortnite", "elden ring", "cyberpunk", "witcher", "baldurs gate", "red dead", "call of duty", "warzone", "dota", "dota 2", "rocket league", "genshin", "fifa", "ea fc", "stardew valley", "terraria", "hogwarts legacy", "assassins creed", "the sims", "sims 4", "forza", "world of warcraft"]
+ar = ["كاونتر سترايك", "كاونتر", "اوفرواتش", "اوفر واتش", "ابكس", "ايبكس", "ببجي", "بوبجي", "قراند", "جي تي اي", "جراند", "باتلفيلد", "فالورانت", "ليق اوف ليجندز", "ليج اوف ليجندز", "ماينكرافت", "ماين كرافت", "روبلوكس", "فورتنايت", "فورت نايت", "الدن رينق", "الدن رينج", "سايبربنك", "سايبر بنك", "ويتشر", "ريد ديد", "كول اوف ديوتي", "وارزون", "دوتا", "روكيت ليق", "روكيت ليج", "قنشن", "جنشن", "فيفا", "هيلدايفرز", "سيمز"]
+
+[meaning.game]
+thing = true
+weight = 2.5
+en = ["game*", "gaming", "fps"]
+ar = ["لعبه", "لعبتي", "العاب", "لعب", "عبه", "قيم", "قيمز", "جيم", "جيمز", "جيمنج", "فريمات", "اطارات"]
+
+[meaning.steam]
+thing = true
+weight = 3
+en = ["steam", "heroic", "lutris", "epic", "proton"]
+ar = ["ستيم", "الستيم", "هيرويك"]
+
+[meaning.pad]
+thing = true
+weight = 3.5
+en = ["controller*", "gamepad*", "joystick*", "dualsense", "dualshock", "pad", "xbox"]
+ar = ["يد", "يدي", "يده", "ذراع", "دراع", "كنترولر", "كونترولر", "جويستيك", "جيستيك", "مانيت", "قبضه"]
+
+[meaning.pc]
+weight = 1
+en = ["pc", "computer", "laptop", "system", "machine", "everything", "desktop", "cachy*", "os"]
+ar = ["جهاز", "حاسوب", "حاسب", "كمبيوتر", "كومبيوتر", "كمبيوتري", "لابتوب", "لاب", "لابي", "جهازي", "حاسوبي", "بيسي", "بي سي", "نظام", "كل شيء", "كل شي", "بيسيه"]
+
+[meaning.program]
+en = ["app", "apps", "program*", "application*", "software", "firefox", "chrome", "discord", "browser", "gui"]
+ar = ["برنامج", "برامج", "تطبيق", "تطبيقات", "متصفح", "فايرفوكس", "ديسكورد", "كروم", "ابليكيشن"]
+
+[meaning.disk]
+en = ["disk", "space", "storage", "drive", "ssd", "hdd", "hard", "partition"]
+ar = ["قرص", "مساحه", "هارد", "تخزين", "ديسك", "دسك"]
+
+[meaning.full]
+fault = true
+en = ["full", "left", "taking", "out of", "ungodly"]
+ar = ["ممتلي", "ممتلءه", "مليان", "ملان", "~متلي", "~تملي", "~ملا", "كافيه", "كفايه", "~خلصت", "~عمر", "~امتلا"]
+
+[meaning.clock]
+en = ["clock", "time", "date", "hours"]
+ar = ["ساعه", "وقت", "تاريخ"]
+
+[meaning.wrong]
+fault = true
+broken = true
+en = ["wrong", "incorrect", "off", "behind", "ahead"]
+ar = ["غلط", "خطا", "صحيح", "صحيحه", "متاخره", "متقدمه", "~غلط", "مضبوط", "مضبوطه"]
+
+[meaning.battery]
+thing = true
+weight = 3
+en = ["battery", "batery", "dies after", "charger", "charging"]
+ar = ["بطاريه", "بطاري", "باتري", "بتاريه", "شحن", "~شحن"]
+
+[meaning.fan]
+thing = true
+weight = 3
+en = ["fan", "fans"]
+ar = ["مروحه", "مراوح", "فان", "مراوحه", "فونتيلاتور"]
+
+[meaning.hot]
+thing = true
+fault = true
+weight = 3
+en = ["hot", "heat*", "overheat*", "warm", "burning"]
+ar = ["حار", "حاره", "حراره", "~سخن", "سخونه", "سخان", "يحمي", "تحمي", "بيحمي", "كيحمي", "حامي"]
+
+[meaning.boot]
+thing = true
+weight = 2.5
+en = ["boot*", "startup", "grub", "limine", "emergency", "login", "logo", "splash", "unbootable", "turn on"]
+ar = ["~قلع", "اقلاع", "بوت", "~شعل", "طواري", "شعار", "لوجو"]
+
+[meaning.menu]
+en = ["menu", "grub", "limine", "dual"]
+ar = ["قايمه", "منيو"]
+
+[meaning.windows]
+en = ["windows"]
+ar = ["ويندوز", "وندوز", "ويندز"]
+
+[meaning.off]           # to switch the PC off
+weight = 3
+en = ["shutdown", "shut down", "shuts down", "shutting down", "turn off", "power off", "switch off", "no turns off", "no switches off", "no powers off", "no turning off", "no switched off"]
+ar = ["اطفاء", "ايقاف", "no ~نطفي", "no ~طفي", "no ~طفا", "اطفيه", "اطفي"]
+
+[meaning.bar]
+thing = true
+weight = 2.5
+en = ["taskbar", "panel", "dock", "plasmashell", "tray", "widgets", "icons", "bar"]
+ar = ["شريط", "بار", "تاسكبار", "ايقونات"]
+
+[meaning.gone]
+fault = true
+broken = true
+en = ["gone", "disappear*", "vanish*", "missing", "lost", "invisible", "froze*", "crash*"]
+ar = ["~ختفي", "~ختفا", "اختفت", "راح", "راحت", "ضاع", "~ضيع", "~جمد", "~علق", "مشي"]
+
+[meaning.letters]
+en = ["letters", "characters", "font*", "arabic", "text", "emoji*"]
+ar = ["حروف", "حرف", "خط", "خطوط", "كتابه", "عربي", "عربيه", "رموز", "ايموجي"]
+
+[meaning.squares]
+thing = true
+fault = true
+weight = 3
+en = ["squares", "boxes", "rectangles", "gibberish"]
+ar = ["مربعات", "مربع", "طلاسم", "~تقطعه"]
+
+[meaning.keyboard]
+thing = true
+weight = 3
+en = ["keyboard*", "keys", "typing", "types", "shortcut*", "letters"]
+ar = ["كيبورد", "كيبوردي", "لوحه مفاتيح", "لوحه المفاتيح", "مفاتيح", "اختصار", "اختصارات", "ازرار", "~كلافي", "كلافيي"]
+
+[meaning.mouse]
+thing = true
+weight = 3
+en = ["mouse", "touchpad", "trackpad", "cursor", "pointer", "scroll*"]
+ar = ["ماوس", "فاره", "لمس", "تاتش", "تاتشباد", "موشر", "سوري", "الفاره"]
+
+[meaning.jumpy]
+fault = true
+en = ["jumpy", "jumps", "fast", "slow", "multiply*", "sensitive"]
+ar = ["~قفز", "سريع", "سريعه", "~نط"]
+
+[meaning.printer]
+thing = true
+weight = 3
+en = ["print*", "scanner*"]
+ar = ["طابعه", "طابعتي", "~طبع", "برنتر", "برينتر", "~امبريمانت", "ليمبريمانت", "سكانر"]

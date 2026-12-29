@@ -38,11 +38,6 @@ case "${1:-check}" in
             half) say fail key_dir_half ;;
         esac
         [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = no ] && say warn key_clock
-        echo "\$ grep signature errors in /var/log/pacman.log (last 5)"
-        grep -iE 'signature|keyring|unknown trust' /var/log/pacman.log 2>/dev/null | tail -n 5
-        if tail -n 400 /var/log/pacman.log 2>/dev/null | grep -qiE 'invalid or corrupted package \(PGP|unknown trust|signature from .* is (invalid|marginal)'; then
-            say warn key_recent_errors
-        fi
         offer refresh
         ;;
     refresh)

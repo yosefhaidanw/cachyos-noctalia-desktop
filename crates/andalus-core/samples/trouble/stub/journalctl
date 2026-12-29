@@ -1,0 +1,21 @@
+#!/bin/bash
+# stands in for journalctl: $SAMPLE/boot<N>.log, one line "seconds|who|text"
+b=0 kernel='' who='' text='' form=short n=''
+while [ $# -gt 0 ]; do
+    case $1 in
+        -k) kernel=1 ;;
+        -b) if [[ ${2:-} =~ ^-?[0-9]$ ]]; then b=${2#-}; shift; fi ;;
+        -t) who=$2; shift ;;
+        -o) form=$2; shift ;;
+        -n) n=$2; shift ;;
+        --grep) text=$2; shift ;;
+    esac
+    shift
+done
+[ -f "$SAMPLE/boot$b.log" ] || exit 1
+while IFS='|' read -r s w m; do
+    [ -z "$kernel" ] || [ "$w" = kernel ] || continue
+    [ -z "$who" ] || [ "${w%%[*}" = "$who" ] || continue
+    [ -z "$text" ] || grep -qE -- "$text" <<< "$m" || continue
+    if [ "$form" = cat ]; then echo "$m"; else echo "$s.000000 pc $w: $m"; fi
+done < "$SAMPLE/boot$b.log" | if [ -n "$n" ]; then tail -n "$n"; else cat; fi

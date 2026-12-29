@@ -1,0 +1,9 @@
+1797000000|kernel|Linux version 7.4.0-1-cachyos
+1797000100|systemd-sleep[2100]|Performing sleep operation 'suspend'...
+1797000100|kernel|PM: suspend entry (deep)
+1797000100|kernel|Filesystems sync: 0.012 seconds
+1797000900|kernel|PM: suspend exit
+1797000900|systemd-sleep[2100]|System returned from sleep operation 'suspend'.
+1797004000|systemd-sleep[2100]|Performing sleep operation 'suspend'...
+1797004000|kernel|PM: suspend entry (deep)
+1797004000|kernel|Filesystems sync: 0.012 seconds

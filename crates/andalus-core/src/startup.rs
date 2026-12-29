@@ -158,7 +158,7 @@ fn with_hidden(bytes: &[u8], hidden: bool) -> Result<Vec<u8>> {
 }
 
 /// The words of a command line, as far as quotes go.
-fn words(exec: &str) -> Vec<String> {
+pub(crate) fn words(exec: &str) -> Vec<String> {
     let (mut out, mut word, mut quoted, mut any) = (vec![], String::new(), None, false);
     let mut it = exec.chars();
     while let Some(c) = it.next() {

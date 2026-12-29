@@ -1,0 +1,3 @@
+* power-saver:
+    Driver:     amd_pstate
+    Degraded:   no
