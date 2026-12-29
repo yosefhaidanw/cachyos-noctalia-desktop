@@ -86,6 +86,7 @@ package_andalus-center() {
   install -Dm755 target/release/andalus "$pkgdir/usr/bin/andalus"
   install -Dm755 target/release/andalus-center "$pkgdir/usr/bin/andalus-center"
   install -Dm644 apps/andalus/data/andalus-shortcuts.service "$pkgdir/usr/lib/systemd/user/andalus-shortcuts.service"
+  install -Dm644 apps/andalus/data/andalus-gamepower.service "$pkgdir/usr/lib/systemd/user/andalus-gamepower.service"
   install -Dm644 apps/andalus/data/andalus-keylight.service "$pkgdir/usr/lib/systemd/user/andalus-keylight.service"
   install -Dm644 apps/andalus-center/data/org.andalus.Center.desktop "$pkgdir/usr/share/applications/org.andalus.Center.desktop"
   _icons andalus-center

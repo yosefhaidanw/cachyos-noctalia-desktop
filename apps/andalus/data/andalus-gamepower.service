@@ -1,0 +1,22 @@
+# Full power while a Steam game runs, by itself: asks power-profiles-daemon to hold its performance
+# mode and lets go when the game has ended. Writes nothing. The package brings it switched off;
+# Andalus Center's "Full power while a game runs" switches it on, and Undo off again.
+[Unit]
+Description=Andalus full power while a game runs
+Documentation=https://github.com/yosefhaidanw/cachyos-noctalia-desktop
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionPathExists=/usr/bin/andalus
+
+[Service]
+Slice=background.slice
+ExecStart=/usr/bin/andalus games power
+# (ends without an error where there is no such daemon or no performance mode, and stays ended;
+# after an update it asks to be started anew)
+Restart=on-failure
+RestartSec=5
+Nice=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

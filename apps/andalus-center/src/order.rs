@@ -120,7 +120,7 @@ pub static PLACES: [Place; 10] = [
         icon: "game",
         parts: &[
             part("play", "or.play", "games", "").fix("games"),
-            part("gaming", "or.gaming", "tweaks", "gaming").tweaks(&["ntsync", "mangohud-config", "gamemode-group"]).fix("games"),
+            part("gaming", "or.gaming", "tweaks", "gaming").tweaks(&["game-power", "dual-gpu-games", "ntsync", "mangohud-config", "gamemode-group"]).fix("games"),
             part("eac", "or.eac", "eac", "").fix("games"),
         ],
     },

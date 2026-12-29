@@ -548,7 +548,7 @@ pub fn own_keyd(dir: &std::path::Path) -> Option<String> {
 
 /// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
 /// holds, the tweak counts as applied whatever its actions say).
-pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth", "no-other-power-tool", "no-other-firewall", "no-remote-access", "andalus-taskbar"];
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth", "no-other-power-tool", "no-other-firewall", "no-remote-access", "andalus-taskbar", "power-modes", "two-graphics-cards"];
 
 fn no_taskbar() -> Text {
     t!("cond_no_taskbar", "needs the Andalus taskbar (the Noctalia shell with Andalus Studio), which is not set up here: choose the Andalus desktop first")
@@ -688,6 +688,12 @@ impl UnitNow {
     }
 }
 
+/// Can power-profiles-daemon offer "performance" here? It takes it from the firmware's modes or from
+/// the processor's driver.
+fn performance_mode(root: &std::path::Path) -> bool {
+    ["sys/firmware/acpi/platform_profile_choices", "sys/devices/system/cpu/cpufreq/policy0/energy_performance_available_preferences"].iter().any(|f| std::fs::read_to_string(root.join(f)).is_ok_and(|t| t.split_whitespace().any(|w| w == "performance")))
+}
+
 /// `Err(why)` when the condition does not hold.
 pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
     match name {
@@ -724,6 +730,12 @@ pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
             Some(t) => Err(t!("cond_firewall", "{} is already the firewall here: two firewalls get in each other's way, so Andalus leaves it in charge", t)),
             None => Ok(()),
         },
+        "power-modes" => {
+            if performance_mode(&crate::live::root()) { Ok(()) } else { Err(t!("cond_power_modes", "this PC offers no power mode Performance")) }
+        }
+        "two-graphics-cards" => {
+            if crate::gameready::second_card(&crate::live::root()).is_some() { Ok(()) } else { Err(t!("cond_two_cards", "for a laptop with an NVIDIA card and a second graphics card")) }
+        }
         "ntsync-module" => {
             if std::path::Path::new("/dev/ntsync").exists() || module_autoloaded("ntsync") { Ok(()) } else { Err(t!("cond_ntsync", "the ntsync module is not loaded at boot")) }
         }
