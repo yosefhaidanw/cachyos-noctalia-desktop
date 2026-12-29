@@ -513,7 +513,7 @@ pub fn arrive_named(under: &impl IsA<gtk::Widget>, name: &str) -> bool {
     let row = look(under, &|w| w.get_visible() && w.downcast_ref::<Row>().is_some_and(|r| r.name() == name));
     // (a group's title stands in its head, the head in the room)
     let head = || look(under, &|w| (w.has_css_class("k-h") || w.has_css_class("room-h")) && w.downcast_ref::<gtk::Label>().is_some_and(|l| widgets::plain(&l.text()) == name));
-    let Some(w) = row.or_else(|| head().and_then(|h| h.ancestor(gtk::Box::static_type())).map(|h| h.parent().unwrap_or(h))) else { return false };
+    let Some(w) = row.or_else(|| head().and_then(|h| h.ancestor(gtk::Box::static_type())).map(|h| h.parent().filter(|_| h.has_css_class("k-head")).unwrap_or(h))) else { return false };
     ring(w);
     true
 }
