@@ -746,7 +746,7 @@ impl Studio {
         let wizard = self.mode.get() == Mode::Wizard;
         let root = gtk::Overlay::new();
         root.add_css_class("app-ground");
-        let main = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let main = crate::column::Line::new();
         let ground = Ground::new(&main);
         let w = Rc::downgrade(self);
         ground.on_size(move |_, _| {

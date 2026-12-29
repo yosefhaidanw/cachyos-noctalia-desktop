@@ -129,6 +129,10 @@ mod imp {
     }
 
     impl WidgetImpl for Row {
+        fn focus(&self, d: gtk::DirectionType) -> bool {
+            crate::column::in_order(&*self.obj(), d).unwrap_or_else(|| self.parent_focus(d))
+        }
+
         fn request_mode(&self) -> gtk::SizeRequestMode {
             gtk::SizeRequestMode::HeightForWidth
         }

@@ -254,10 +254,9 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Ve
     let detail = gtk::Box::new(gtk::Orientation::Vertical, 0);
     detail.add_css_class("ap-detail");
     detail.set_hexpand(true);
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let line = crate::column::Line::new();
     line.append(&list);
     line.append(&detail);
-    // (both as high as the line: Tab goes from the jobs to the choices, by where they begin)
     b.append(&line);
     let first = jobs.iter().position(|j| j.role == at).unwrap_or(0);
     let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends: Ends::new(st, ctx), head, jobs, now: RefCell::new(now), here, says: RefCell::new(says), detail, open: Cell::new(usize::MAX), radios: RefCell::default(), ticks: RefCell::default() });

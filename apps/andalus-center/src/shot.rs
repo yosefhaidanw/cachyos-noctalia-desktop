@@ -440,15 +440,34 @@ fn words(w: &gtk::Widget) -> String {
     String::new()
 }
 
+/// What can be pressed and was not on the way. (One of several and the rows of a list are reached by
+/// the arrows, from the one that was.)
+fn missed(root: &gtk::Widget, way: &[gtk::Widget]) -> Vec<gtk::Widget> {
+    let mut all = vec![];
+    pressables(root, &mut all);
+    let near = |f: &gtk::Widget, w: &gtk::Widget| f.css_name() == w.css_name() && ["row", "toggle"].contains(&w.css_name().as_str()) && f.parent() == w.parent();
+    let one_of = |f: &gtk::Widget, w: &gtk::Widget| w.has_css_class("k-radio") && f.has_css_class("k-radio") && f.ancestor(gtk::Box::static_type()) == w.ancestor(gtk::Box::static_type());
+    all.retain(|w| !way.iter().any(|f| f == w || f.is_ancestor(w) || near(f, w) || one_of(f, w)));
+    all
+}
+
 /// Tab from the start of the window until it comes round, and what that shows.
 fn keys(win: &gtk::ApplicationWindow) {
     let root: &gtk::Widget = win.upcast_ref();
     let name = |w: &gtk::Widget| format!("{} {} \"{}\"", w.css_name(), w.css_classes().join("."), words(w));
     gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
     let mut way: Vec<gtk::Widget> = vec![];
-    let mut again = 0;
+    let (mut again, mut fresh) = (0, 0);
     for _ in 0..1500 {
-        let moved = root.child_focus(gtk::DirectionType::TabForward);
+        // (as the key does it)
+        let before = gtk::prelude::GtkWindowExt::focus(win);
+        root.emit_by_name::<()>("move-focus", &[&gtk::DirectionType::TabForward]);
+        // (out of a list whose rows are for the arrows only the key itself leads)
+        if let Some(l) = before.as_ref().filter(|b| b.is::<gtk::ListBoxRow>() && b.is_focus()).and_then(|b| b.parent()) {
+            let next = std::iter::successors(l.next_sibling(), |n| n.next_sibling());
+            let _ = next.filter(|n| n.is_visible()).any(|n| n.child_focus(gtk::DirectionType::TabForward));
+        }
+        let moved = gtk::prelude::GtkWindowExt::focus(win) != before;
         let Some(f) = gtk::prelude::GtkWindowExt::focus(win) else { continue };
         if way.last() == Some(&f) && again < 3 {
             eprintln!("keys: stays ({moved}) at {}", name(&f));
@@ -458,6 +477,13 @@ fn keys(win: &gtk::ApplicationWindow) {
         again = 0;
         if let Some(i) = way.iter().position(|w| *w == f) {
             // (round to the start is right; anywhere else the focus is caught on the page)
+            // (while a part has no place yet, GTK leaves it out)
+            if i == 0 && fresh < 4 && !missed(root, &way).is_empty() {
+                fresh += 1;
+                way.clear();
+                gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
+                continue;
+            }
             if i > 0 {
                 eprintln!("keys: caught: from {} back to {}", way.last().map(name).unwrap_or_default(), name(&f));
             }
@@ -498,13 +524,11 @@ fn keys(win: &gtk::ApplicationWindow) {
         }
         way.push(f);
     }
+    for w in missed(root, &way) {
+        eprintln!("keys: not reached: {}", name(&w));
+    }
     let mut all = vec![];
     pressables(root, &mut all);
-    for w in &all {
-        if !way.iter().any(|f| f == w || f.is_ancestor(w)) {
-            eprintln!("keys: not reached: {}", name(w));
-        }
-    }
     eprintln!("keys: {} stops, {} to press", way.len(), all.len());
     for (i, f) in way.iter().enumerate() {
         let b = f.compute_bounds(root).unwrap_or(graphene::Rect::new(0.0, 0.0, 0.0, 0.0));
