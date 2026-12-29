@@ -5,6 +5,7 @@ use adw::prelude::*;
 use std::rc::Rc;
 
 pub mod ask;
+pub mod backups;
 pub mod center;
 pub mod dashboard;
 pub(crate) mod dashinfo;
@@ -115,7 +116,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "done" => done::build(st),
         "status" => dashboard::build(st),
         "updates" => updates::build(st),
-        "safety" => safety::build(st),
+        "safety" => backups::build(st),
         "center-apps" => shop::build(st),
         "tweaks" => tweaks::build(st),
         "center-look" => looks::build(st),

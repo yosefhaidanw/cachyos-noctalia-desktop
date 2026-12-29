@@ -72,12 +72,19 @@ fn read(log: &str, running: Option<&str>) -> Vec<SystemUpdate> {
     out
 }
 
+/// The newest snapshot that was taken around a change of programs, and when.
+pub fn last_snapshot(env: &Env) -> Option<(u32, i64)> {
+    updates::log(env).lines().rev().find_map(|l| Some((l.split_once("ALPM-SCRIPTLET] ==> root: ")?.1.trim().parse().ok()?, updates::stamp(l)?)))
+}
+
 /// What there is to go back to when an update went wrong.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Back {
     /// a snapshot is taken before every update
     pub before_each: bool,
     pub menu: Menu,
+    /// the home folders lie beside the system: a snapshot of it does not hold them
+    pub home_apart: bool,
 }
 
 /// Where a snapshot can be started from.
@@ -105,7 +112,8 @@ pub fn back(env: &Env) -> Back {
     } else {
         Menu::None
     };
-    Back { before_each: hook && !off && there(&["etc/snapper/configs/root"]), menu }
+    let home_apart = std::fs::read_to_string(env.root.join("proc/self/mountinfo")).is_ok_and(|t| t.lines().any(|l| l.split(' ').nth(4) == Some("/home")));
+    Back { home_apart, before_each: hook && !off && there(&["etc/snapper/configs/root"]), menu }
 }
 
 #[cfg(test)]
@@ -142,6 +150,11 @@ mod tests {
         assert_eq!(v.len(), 1, "{v:?}");
         let u = &v[0];
         assert_eq!((u.packages, u.snapshot, u.took, u.done - u.at), (3, Some(41), 19, 139));
+        let s = Scratch::new("sysupdates-log");
+        std::fs::create_dir_all(s.join("var/log")).unwrap();
+        std::fs::write(s.join("var/log/pacman.log"), LOG).unwrap();
+        assert_eq!(last_snapshot(&Env::at(&s)).map(|x| x.0), Some(42));
+        assert_eq!(last(&Env::at(&s)).map(|x| x.packages), Some(3));
         assert_eq!((u.kinds.clone(), u.need), (vec![Kind::Kernel, Kind::Graphics], Need::Restart));
     }
 
@@ -159,7 +172,7 @@ mod tests {
         assert!(!back(&env).before_each, "snapper has no settings for the system");
         put("etc/snapper/configs/root");
         put("var/lib/pacman/local/grub-btrfs-support-1.0-1/desc");
-        assert_eq!(back(&env), Back { before_each: true, menu: Menu::None });
+        assert_eq!(back(&env), Back { before_each: true, ..Back::default() });
         put("var/lib/pacman/local/grub-btrfs-4.14-1/desc");
         assert_eq!(back(&env).menu, Menu::Grub);
         put("var/lib/pacman/local/limine-snapper-sync-1.2-1/desc");

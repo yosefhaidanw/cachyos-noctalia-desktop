@@ -75,13 +75,6 @@ pub fn tweak_icon(ctx: &Ctx, id: &str, size: i32) -> gtk::Widget {
     sym_bubble(name)
 }
 
-/// How many settings a plan changes, counted the way Review, the confirm dialog and Done all
-/// count them: one per setting (tweak or app setup, whatever number of steps it has; look parts
-/// included) and one for all the default apps together.
-pub fn settings_count(plan: &andalus_core::plan::Plan) -> usize {
-    plan.tweaks.len() + usize::from(!plan.defaults.is_empty())
-}
-
 /// A symbolic icon on a soft square (a setting), the size of an app icon.
 pub fn sym_bubble(name: &str) -> gtk::Widget {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
