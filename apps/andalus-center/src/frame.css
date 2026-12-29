@@ -580,12 +580,6 @@ shelf button.ledge.set { margin: 0; }
 /* ---------- keyboard ---------- */
 .kb-board { border-radius: .6rem; margin: 0 0 1.3rem 0; box-shadow: 0 1px 0 var(--rim); }
 .small .kb-board { margin-bottom: .8rem; }
-.kb-lang { min-height: 3.2rem; }
-.small .kb-lang { min-height: 2.9rem; }
-.kb-tag { min-width: 2.5rem; min-height: 1.7rem; padding: 0 .25rem; margin: 0 .8rem 0 0; border-radius: .35rem; font-size: .84rem; font-weight: 700; background: var(--act); color: var(--act-ink); }
-.kb-tag:dir(rtl) { margin: 0 0 0 .8rem; }
-.kb-tag.free { background: none; box-shadow: inset 0 0 0 1.5px var(--in); }
-.opt.kb-lang > label:last-child { margin: 0; }
 button.kb-small { min-width: 2.1rem; min-height: 2.1rem; padding: 0; margin: 0 0 0 .2rem; border-radius: .4rem; }
 button.kb-small:hover { background: var(--subtle); }
 button.kb-small:disabled { opacity: .3; }
@@ -593,8 +587,6 @@ checkbutton.kb-one { margin: 0; border-radius: 0; }
 checkbutton.kb-one > radio:not(:checked) { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
 checkbutton.kb-one > radio { margin: 0 .8rem 0 0; }
 checkbutton.kb-one:dir(rtl) > radio { margin: 0 0 0 .8rem; }
-.kb-slide { margin: .5rem 0 0 0; }
-.kb-try { margin: .6rem 0 .3rem 0; }
 .kb-colours { margin: .5rem 0; }
 button.kb-colour { padding: .25rem; margin: 0 .3rem .3rem 0; border-radius: .55rem; min-height: 0; min-width: 0; }
 button.kb-colour:checked { background: none; box-shadow: 0 0 0 2.5px var(--act); }

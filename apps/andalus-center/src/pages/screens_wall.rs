@@ -162,7 +162,12 @@ glib::wrapper! {
 /// What stands on a screen in the picture; what has no room is left out, its tooltip has it all.
 fn face(s: &Screen, main: bool, several: bool) -> gtk::Widget {
     let b: Lines = glib::Object::new();
-    let mut lines = vec![(s.title(), "scr-name")];
+    // (a screen that stands upright is narrow: its maker and its name one under the other)
+    let (name, (w, h)) = (s.title(), s.want().size());
+    let mut lines: Vec<(String, &str)> = match name.split_once(' ').filter(|_| h > w) {
+        Some((a, b)) => vec![(a.into(), "scr-name"), (b.into(), "scr-name")],
+        None => vec![(name, "scr-name")],
+    };
     match s.now().filter(|_| s.on) {
         Some(m) => lines.extend([(size(m.w, m.h), "scr-what"), (hz(m.hz, false), "scr-what")]),
         None => lines.push((tr("scr.is_off").into(), "scr-what")),

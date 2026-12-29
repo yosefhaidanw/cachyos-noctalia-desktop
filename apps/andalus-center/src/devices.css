@@ -21,26 +21,11 @@ button.scr.off:checked { box-shadow: 0 0 0 3px var(--act); }
 .small .scr-what, .small .scr-main { font-size: .72rem; }
 .wall-foot { margin: .7rem 0 0 0; }
 
-.scr-checks { margin: 1rem 0 0 0; }
-.scr-check { padding: .35rem 0; }
-.scr-check > glyph { margin: 0 .8rem 0 0; color: var(--ink-2); }
-.scr-check:dir(rtl) > glyph { margin: 0 0 0 .8rem; }
-.scr-check.need > glyph { color: var(--need); }
-.scr-check.good > glyph { color: var(--act); }
-.scr-check button.ledge { min-height: 2.2rem; padding: 0 1rem; margin: 0 0 0 .8rem; }
-.scr-check:dir(rtl) button.ledge { margin: 0 .8rem 0 0; }
 
 button.ledge.setup { padding: .6rem .7rem; font-weight: 400; min-height: 0; }
 .setup-pic { min-height: 3.2rem; color: var(--act); }
 .k-look.use .setup-pic { color: #125763; }
-.setup-name { font-size: .94rem; font-weight: 600; margin: .4rem 0 0 0; }
-.setup-what { font-size: .82rem; color: var(--ledge-ink2); }
-button.setup-forget { min-width: 1.9rem; min-height: 1.9rem; padding: 0; margin: .2rem; border-radius: .4rem; background: none; box-shadow: none; color: var(--ledge-ink2); }
-button.setup-forget:hover { background: rgba(0,0,0,.1); color: var(--ledge-ink); }
-.scr-room .buttons { margin: .6rem 0 0 0; }
 .scr-room .buttons > * { margin: 0; }
-.scr-room .buttons button.ledge { min-height: 2.7rem; margin: 0 0 0 .7rem; }
-.scr-room .buttons:dir(rtl) button.ledge { margin: 0 .7rem 0 0; }
 
 /* the question, on every screen */
 window.ask-win { background: rgba(12, 10, 8, .72); }
@@ -49,11 +34,9 @@ window.ask-win { background: rgba(12, 10, 8, .72); }
 .ask-sub { font-size: 1.05rem; color: var(--ink-2); margin: .3rem 0 1.4rem 0; }
 .ask-box button { min-height: 3rem; min-width: 10rem; font-size: 1rem; }
 .ask-box button.basket-go { margin: 0; }
-.try-d { margin: .6rem 0 0 0; }
 .opt.listed > *:last-child, .opt.listed:dir(rtl) > *:last-child { margin: 0; }
 .opt.listed dropdown { margin: 0 0 0 .8rem; }
 .opt.listed:dir(rtl) dropdown { margin: 0 .8rem 0 0; }
-.scr-left { margin: 0 0 1rem 0; }
 
 /* a tab with tabs of its own (the keyboard): small ones, on one ledge */
 .head-in { padding: 0 0 .7rem 0; }

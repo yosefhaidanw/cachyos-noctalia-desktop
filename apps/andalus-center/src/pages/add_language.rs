@@ -55,7 +55,7 @@ pub fn open(p: &Rc<Page>, kind_of: Option<usize>) {
     d.set_child(Some(&views));
     if let Some(i) = kind_of {
         let Some(l) = p.live.want.borrow().layouts.get(i).cloned() else { return };
-        views.add_child(&kinds(p, &d, &l.code, Some((i, l.variant.clone())), None));
+        views.add_child(&kinds(p, &d, &l.code, Some((i, l.variant.clone())), None, &widgets::close_button(&d)));
         d.present(Some(&st.host));
         return;
     }
@@ -72,7 +72,7 @@ pub fn open(p: &Rc<Page>, kind_of: Option<usize>) {
             if let Some(old) = views.child_by_name("kinds") {
                 views.remove(&old);
             }
-            views.add_named(&kinds(&p, &d, &k.code, None, one.then_some(k.variant)), Some("kinds"));
+            views.add_named(&kinds(&p, &d, &k.code, None, one.then_some(k.variant), &widgets::close_button(&d)), Some("kinds"));
             views.set_visible_child_name("kinds");
         }
     });
@@ -158,7 +158,7 @@ fn search(p: &Rc<Page>, d: &adw::Dialog, pick: impl Fn(Known) + 'static) -> (gtk
 
 /// Which keyboard one has for this language. `now`: it is there, at this place and of this kind.
 /// `only`: the kind is known already (only the keys to switch are asked).
-fn kinds(p: &Rc<Page>, d: &adw::Dialog, code: &str, now: Option<(usize, String)>, only: Option<String>) -> gtk::Box {
+fn kinds(p: &Rc<Page>, d: &adw::Dialog, code: &str, now: Option<(usize, String)>, only: Option<String>, out: &gtk::Button) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.add_css_class("find-box");
     b.add_css_class("in-kinds");
@@ -184,14 +184,7 @@ fn kinds(p: &Rc<Page>, d: &adw::Dialog, code: &str, now: Option<(usize, String)>
     t.set_accessible_role(gtk::AccessibleRole::Heading);
     t.set_hexpand(true);
     head.append(&t);
-    let out = round("win-close", tr("common.close"));
-    let d2 = d.downgrade();
-    out.connect_clicked(move |_| {
-        if let Some(d) = d2.upgrade() {
-            d.close();
-        }
-    });
-    head.append(&out);
+    head.append(out);
     b.append(&head);
 
     let have = p.live.want.borrow().clone();

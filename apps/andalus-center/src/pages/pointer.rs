@@ -336,7 +336,7 @@ mod tests {
     fn the_heading_says_how_it_is() {
         let d = |set, touchpad| Device { vendor: 1, product: 2, names: vec!["x".into()], touchpad, set };
         let mouse = says(&d(Set { speed: Some(-0.3), profile: Some(Profile::Flat), ..Set::default() }, false));
-        assert_eq!(mouse, trf("in.mouse_without", &[tr("in.slower")]));
+        assert_eq!(mouse, trf("in.mouse_without", &[&tr("in.slower")]));
         assert_eq!(says(&d(Set { tap: Some(false), ..Set::default() }, true)), tr("in.pad_press"));
         assert_eq!([speed_word(0.0), speed_word(-1.0), speed_word(0.8)], [tr("in.usual_speed"), tr("in.much_slower"), tr("in.much_faster")]);
     }

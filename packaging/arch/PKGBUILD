@@ -71,7 +71,7 @@ check() {
 package_andalus-center() {
   pkgdesc="Andalus Center: set up CachyOS/Arch in one go: apps, drivers, gaming, tweaks and the Andalus desktop"
   license=('MIT' 'CC-BY-SA-3.0')  # CC-BY-SA-3.0: the bundled Adwaita symbolic icons (see NOTICE)
-  depends=('gtk4' 'libadwaita' 'polkit' 'pacman' 'kconfig' 'xdg-utils' 'iproute2' 'bubblewrap'
+  depends=('gtk4' 'libadwaita' 'polkit' 'pacman' 'kconfig' 'xdg-utils' 'iproute2' 'bubblewrap' 'libxkbcommon'
            'ttf-ibm-plex')  # IBM Plex: Andalus Center's UI font (Latin and Arabic)
   optdepends=('andalus-studio: wallpapers, layouts and taskbars (needed by the Andalus desktop)'
               'paru: apps from the AUR'

@@ -185,11 +185,14 @@ pub fn build(st: &Rc<Studio>, over: &crate::shelf::Head, at: Option<&str>) -> gt
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let status = kit::status(st);
     let paper = kit::page(st, &status);
-    root.append(&paper.widget());
+    // (the bar lies over the page: nothing under the pointer moves when it comes)
+    let over = gtk::Overlay::builder().child(&paper.widget()).vexpand(true).build();
+    root.append(&over);
     let bar = kit::try_bar("", tr("in.try_15"), tr("in.leave_it"));
     bar.root.add_css_class("scr-bar");
     bar.root.set_visible(false);
-    root.append(&bar.root);
+    bar.root.set_valign(gtk::Align::End);
+    over.add_overlay(&bar.root);
     paper.wide(&kit::loading(5));
     let w = Rc::downgrade(st);
     let p = Rc::new(Page {
@@ -341,6 +344,10 @@ impl Page {
         if let Some(st) = self.st.upgrade() {
             self.paper.last(&links("", &[link_row(&st, Sign::None, tr(if l.screens.len() > 1 { "scr.kde" } else { "scr.kde_one" }), "", To::Kde("kcm_kscreen"))]));
         }
+        let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        room.set_height_request(crate::theme::rem(4.5));
+        self.bar.root.bind_property("visible", &room, "visible").sync_create().build();
+        self.paper.last(&room);
         if let Some(at) = self.at.take() {
             kit::arrive_at(&self.paper.root, &at);
         } else {
