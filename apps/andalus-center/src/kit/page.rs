@@ -533,7 +533,7 @@ fn ring(w: gtk::Widget) {
         if tries.replace(tries.get() + 1) < 2 {
             return glib::ControlFlow::Continue;
         }
-        w.child_focus(gtk::DirectionType::TabForward);
+        crate::tab::step(w.upcast_ref(), gtk::DirectionType::TabForward);
         let weak = w.downgrade();
         glib::timeout_add_local_once(Duration::from_secs(4), move || {
             if let Some(w) = weak.upgrade() {

@@ -579,6 +579,16 @@ fn keys(win: &gtk::ApplicationWindow) {
         eprintln!("keys: the window was not the active one: this says nothing");
     }
     eprintln!("keys: {} stops, {} to press", way.len(), all.len());
+    // and back: the same stops the other way round
+    gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
+    let mut back: Vec<gtk::Widget> = vec![];
+    for _ in 0..way.len() {
+        root.emit_by_name::<()>("move-focus", &[&gtk::DirectionType::TabBackward]);
+        back.extend(gtk::prelude::GtkWindowExt::focus(win));
+    }
+    if let Some((f, b)) = way.iter().rev().zip(&back).find(|(f, b)| f != b) {
+        eprintln!("keys: back goes another way: {} instead of {}", name(b), name(f));
+    }
     if beside > 0 {
         eprintln!("keys: {beside} stops with the bar over the page");
     }

@@ -379,7 +379,7 @@ impl Ui {
             }
         }
         if there {
-            disks.child_focus(gtk::DirectionType::TabForward);
+            crate::tab::step(disks.upcast_ref(), gtk::DirectionType::TabForward);
         }
     }
 

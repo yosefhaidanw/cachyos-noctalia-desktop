@@ -320,6 +320,7 @@ impl Studio {
             .width_request(860)
             .height_request(600)
             .build();
+        crate::tab::listen(&win);
         let host = crate::frame::host(&win);
         crate::frame::each_dialog(&host, crate::widgets::ways_out);
         let mode = match args.page.as_deref() {
@@ -1087,7 +1088,7 @@ impl Studio {
         drop(guard);
         // keyboard focus goes into the new page
         if self.args.screenshot.is_none() {
-            w.child_focus(gtk::DirectionType::TabForward);
+            crate::tab::step(w.upcast_ref(), gtk::DirectionType::TabForward);
         }
     }
 

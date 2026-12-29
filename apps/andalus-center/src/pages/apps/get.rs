@@ -541,7 +541,7 @@ impl Ui {
             b.set_visible(false);
             // on from where one was
             if let Some(r) = rows.first() {
-                r.child_focus(gtk::DirectionType::TabForward);
+                crate::tab::step(r.upcast_ref(), gtk::DirectionType::TabForward);
             }
         });
         b

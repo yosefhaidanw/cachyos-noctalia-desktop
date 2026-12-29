@@ -564,10 +564,10 @@ impl Ui {
     fn leave(&self, from: &gtk::FlowBox, back: bool) {
         let first = |f: &gtk::FlowBox| f.is_visible() && f.first_child().is_some_and(|c| c.grab_focus());
         if back {
-            let _ = *from == self.others && first(&self.own) || self.ready.child_focus(gtk::DirectionType::TabBackward) || self.choices.child_focus(gtk::DirectionType::TabBackward) || self.entry.grab_focus();
+            let _ = *from == self.others && first(&self.own) || crate::tab::step(self.ready.upcast_ref(), gtk::DirectionType::TabBackward) || crate::tab::step(self.choices.upcast_ref(), gtk::DirectionType::TabBackward) || self.entry.grab_focus();
         } else {
             self.was_at.replace(from.focus_child().map(|c| c.downgrade()).unwrap_or_default());
-            let _ = *from == self.own && first(&self.others) || self.ends.child_focus(gtk::DirectionType::TabForward);
+            let _ = *from == self.own && first(&self.others) || crate::tab::step(self.ends.upcast_ref(), gtk::DirectionType::TabForward);
         }
     }
 

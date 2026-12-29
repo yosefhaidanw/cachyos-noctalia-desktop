@@ -224,7 +224,7 @@ pub fn devices(st: &Rc<Studio>, mic: bool) -> gtk::Box {
             b.append(c.widget());
             few(&b, c.widget().upcast_ref(), rows.iter().position(|r| r.0 == *now));
             if held {
-                b.child_focus(gtk::DirectionType::TabForward);
+                crate::tab::step(b.upcast_ref(), gtk::DirectionType::TabForward);
             }
             *last = (rows, Some(c));
         }
@@ -253,7 +253,7 @@ fn few(b: &gtk::Box, list: &gtk::Widget, now: Option<usize>) {
         v.iter().for_each(|c| c.set_visible(true));
         // (the keyboard goes on with the first of them)
         if let Some(c) = v.first() {
-            c.child_focus(gtk::DirectionType::TabForward);
+            crate::tab::step(c.upcast_ref(), gtk::DirectionType::TabForward);
         }
         m.set_visible(false);
     });
