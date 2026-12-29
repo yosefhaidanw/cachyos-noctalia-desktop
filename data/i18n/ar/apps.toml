@@ -7,38 +7,38 @@ description = "متصفح يعمل مثل Chrome ويحجب الإعلانات �
 notes = "تطبيقات الويب هنا (WhatsApp وPhotopea…) تفتح من خلاله."
 
 [app.firefox]
-description = "متصفح Mozilla المستقل بمحرك Gecko؛ يدعم Wayland أصلًا ويندمج جيدًا مع KDE."
+description = "متصفح مستقل تصنعه Mozilla غير الربحية."
 notes = "مع plasma-browser-integration تتحكم مفاتيح الوسائط واللوحة بما يشغّله."
 
 [app.zen-browser]
-description = "متصفح مبني على Firefox بألسنة عمودية ومساحات عمل وعرض مقسوم."
+description = "متصفح ألسنته على الجانب، ويعرض صفحتين جنبًا إلى جنب."
 
 [app.librewolf]
-description = "نسخة من Firefox معزّزة للخصوصية، بلا قياس عن بُعد ومع uBlock مثبّتًا مسبقًا."
+description = "نسخة من Firefox مضبوطة للخصوصية: بلا تقارير، وبمانع إعلانات."
 
 [app.google-chrome]
-description = "متصفح Google مع مزامنة الحساب ودعم Widevine DRM."
+description = "متصفح Google: تنتقل معك إشاراتك وكلمات مرورك."
 
 [app.discord]
-description = "تطبيق Discord الرسمي للمحادثات الصوتية والمرئية ومجتمعات الألعاب."
+description = "تحدّث واكتب وشارك شاشتك مع الأصدقاء والمجموعات."
 notes = "مشاركة الشاشة مع الصوت على Wayland أفضل في Vesktop. التحديث الذاتي للتطبيق الرسمي معطّل على Arch، والتحديثات تأتي عبر pacman."
 
 [app.vesktop]
-description = "تطبيق Discord مع Vencord، ومشاركة شاشة وصوت تعمل على Wayland."
+description = "Discord يشارك الشاشة مع صوتها."
 notes = "تعديلات العملاء غير الرسمية تخالف شروط Discord (ونادرًا ما يُطبَّق ذلك)."
 
 [app.telegram]
 description = "محادثات Telegram ومجموعاته ومكالماته على الحاسوب."
 
 [app.whatsapp-web]
-description = "WhatsApp في نافذة خاصة به. تربطه بهاتفك مرة واحدة برمز."
+description = "WhatsApp في نافذة خاصة به. تربطه بهاتفك مرة واحدة."
 notes = "لا تصنع WhatsApp تطبيقًا لـ Linux: يفتح هذا صفحتها في نافذة خاصة من Brave."
 
 [app.signal]
-description = "تطبيق مراسلة مشفّر من طرف إلى طرف (يتطلب الربط بالهاتف)."
+description = "رسائل ومكالمات خاصة. تربطه بهاتفك مرة واحدة."
 
 [app.thunderbird]
-description = "عميل متكامل للبريد الإلكتروني والتقويم وجهات الاتصال."
+description = "كل بريدك في مكان واحد، مع التقويم وجهات الاتصال."
 
 [app.onlyoffice]
 description = "يفتح ملفات Word وExcel وPowerPoint ويعدّلها."
@@ -377,18 +377,18 @@ description = "يرسل الملفات إلى الهواتف والحواسيب 
 notes = "يجب أن يكون على الهاتف أيضًا. يُفتح المنفذ 53317 لشبكة بيتك فقط."
 
 [app.syncthing]
-description = "مزامنة مستمرة للمجلدات من جهاز إلى جهاز، مع أيقونة في لوحة Plasma."
+description = "يُبقي مجلداتك متطابقة على كل أجهزتك بلا سحابة."
 notes = "الحزمة syncthingtray-qt6 غير موجودة؛ نسخة Qt6 اسمها syncthingtray فقط."
 
 [app.rclone]
-description = "ربط Google Drive وOneDrive وS3 وMega وأكثر من 70 خدمة سحابية ومزامنتها."
+description = "يصل إلى Google Drive وOneDrive و70 سحابة أخرى بالأوامر."
 notes = "يعمل أساسًا من سطر الأوامر. rclone-browser (من AUR، متوقف منذ 2025) واجهة بسيطة؛ وحسابات KDE على الإنترنت تغطي Google Drive وNextcloud في نوافذ الملفات."
 
 [app.nextcloud-client]
-description = "عميل مزامنة لخوادم Nextcloud مع الملفات الافتراضية."
+description = "يُبقي مجلدًا متزامنًا مع حسابك في Nextcloud."
 
 [app.jdownloader]
-description = "مدير تنزيل لمواقع استضافة الملفات، يلتقط الروابط ويتعامل مع اختبارات captcha."
+description = "ينزّل قوائم كاملة من الملفات من مواقع الاستضافة."
 
 [app.fonts-core]
 description = "حروف كل اللغات، ورموز تعبيرية ملوّنة."
@@ -475,7 +475,7 @@ description = "شغّل نماذج لغوية محلية (Llama وQwen وGemma�
 notes = "ROCm اعتمادية بحجم عدة غيغابايت؛ بطاقات RDNA2 وما بعدها مدعومة (بعضها يحتاج HSA_OVERRIDE_GFX_VERSION)."
 
 [app.slack]
-description = "محادثات الفرق بالقنوات والاجتماعات السريعة والتكاملات."
+description = "راسل فريقك واتصل به في قنوات مرتبة."
 notes = "نسخة Flathub يصونها المجتمع؛ وحزمة AUR تعيد تحزيم ملف ‎.deb الرسمي."
 
 [app.logseq]
@@ -550,7 +550,7 @@ description = "مشغّل Epic نفسه لنظام Linux: المتجر والأ�
 notes = "ما زال نسخة أولية، ولا تدعم Epic رسميًا إلا Ubuntu وDebian وFedora. تعمل فيه ألعاب ويندوز عبر Proton، والألعاب الجماعية تتوقف على نظام مكافحة الغش فيها. وإن تعثّر فإن Heroic يفتح المكتبة نفسها."
 
 [app.opera]
-description = "متصفح بشريط جانبي للمحادثات ومانع إعلانات."
+description = "متصفح بمحادثاتك في شريط جانبي، وبمانع إعلانات."
 
 [app.notion]
 description = "تطبيق Notion الرسمي: ملاحظات ومستندات ومشاريع، ومع الآخرين أيضًا."

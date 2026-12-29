@@ -3,28 +3,28 @@
 schema = 1
 
 [app.chromium]
-description = "الأساس مفتوح المصدر لـ Chrome؛ متصفح ثانٍ جيد لاختبار المواقع."
+description = "الأساس الذي بُني منه Chrome، بلا إضافات Google."
 
 [app.helium]
-description = "متصفح Chromium بسيط يركّز على الخصوصية، مع uBlock Origin مدمجًا."
+description = "متصفح بسيط يحترم الخصوصية ويحجب الإعلانات من البداية."
 
 [app.vivaldi]
-description = "متصفح Chromium قابل للتخصيص بدرجة كبيرة، مع تجميع الألسنة والبريد والملاحظات."
+description = "متصفح ترتّبه كما تشاء، وفيه بريد وملاحظات."
 
 [app.mullvad-browser]
-description = "حماية Tor Browser من بصمة المتصفح دون شبكة Tor؛ استخدمه مع VPN."
+description = "يجعلك تبدو للمواقع كغيرك من الناس. الأفضل مع VPN."
 
 [app.tor-browser]
-description = "تصفح مجهول الهوية عبر شبكة Tor (المشغّل يبقيه محدّثًا)."
+description = "يخفي عن المواقع من أنت وأين أنت. أبطأ من غيره."
 
 [app.element]
-description = "عميل Matrix للمحادثات اللامركزية المشفّرة."
+description = "محادثات في غرف Matrix المفتوحة، وخاصة متى أردت."
 
 [app.teams-for-linux]
-description = "عميل غير رسمي لـ Microsoft Teams لاجتماعات العمل."
+description = "Microsoft Teams لاجتماعات العمل ومحادثاته."
 
 [app.zoom]
-description = "عميل مؤتمرات الفيديو."
+description = "تنضم به إلى اجتماعات الفيديو وتعقد اجتماعاتك."
 notes = "مشاركة الشاشة على Wayland تعمل عبر البوابة في الإصدارات الحديثة."
 
 [app.okular]
@@ -141,10 +141,10 @@ description = "جدار ناري للاتصالات الصادرة لكل تطب
 notes = "للمستخدمين المتقدمين: يسأل عن كل اتصال جديد في البداية."
 
 [app.ktorrent]
-description = "عميل تورنت أصلي من KDE."
+description = "ينزّل ملفات التورنت، ويشبه باقي سطح المكتب."
 
 [app.filezilla]
-description = "عميل FTP وFTPS وSFTP."
+description = "ينقل الملفات من خادم مواقع وإليه (FTP وSFTP)."
 
 [app.icons-papirus]
 description = "سمة أيقونات مسطّحة شائعة مع ألوان متعددة للمجلدات."
@@ -171,69 +171,69 @@ notes = "بصيغة Flatpak فقط (لا حزمة باسم alpaca في المس�
 description = "تطبيق لاكتشاف النماذج اللغوية المحلية وتنزيلها وتشغيلها عبر Vulkan."
 
 [app.floorp]
-description = "متصفح مبني على Firefox بألسنة عمودية ومساحات عمل وواجهة قابلة للتخصيص."
+description = "Firefox بألسنة جانبية وخيارات أكثر تضبطها على ذوقك."
 
 [app.ungoogled-chromium]
-description = "Chromium بلا خدمات Google ولا قياس عن بُعد ولا طلبات في الخلفية."
+description = "Chromium بلا خدمات Google."
 
 [app.microsoft-edge]
-description = "متصفح Microsoft المبني على Chromium، مع مزامنة الحساب والألسنة العمودية."
+description = "متصفح Microsoft: سجّل الدخول لتجد أشياءك من Edge."
 notes = "نسخة Flathub يصونها المجتمع (غير موثّقة)؛ وحزمة AUR تعيد تحزيم ملف ‎.deb من Microsoft."
 
 [app.waterfox]
-description = "نسخة من Firefox تهتم بالخصوصية، بلا قياس عن بُعد ومع التخصيص الكلاسيكي."
+description = "Firefox بلا إرسال تقارير، وبمظهره الكلاسيكي إن أردت."
 
 [app.qutebrowser]
-description = "متصفح يُدار بلوحة المفاتيح على طريقة Vim، مبني على QtWebEngine."
+description = "متصفح تستخدمه بلوحة المفاتيح وحدها، لمحبي Vim."
 
 [app.mumble]
-description = "محادثة صوتية مشفّرة منخفضة التأخير، شائعة بين مجموعات اللاعبين."
+description = "تحدّث أثناء اللعب بلا تأخير يُذكر."
 
 [app.teamspeak]
-description = "عميل محادثة صوتية لخوادم TeamSpeak، شائع في عشائر الألعاب."
+description = "تحدّث مع فريقك على خادم TeamSpeak الخاص به."
 
 [app.neochat]
-description = "عميل KDE لشبكة محادثات Matrix."
+description = "محادثات في غرف Matrix، ويشبه باقي سطح المكتب."
 
 [app.fractal]
-description = "عميل GNOME لشبكة محادثات Matrix."
+description = "محادثات في غرف Matrix بنافذة بسيطة جدًا."
 
 [app.betterbird]
-description = "نسخة من Thunderbird بميزات إضافية وإصلاحات، مبنية على إصدار ESR."
+description = "Thunderbird مع بعض الإضافات وإصلاح العيوب."
 
 [app.evolution]
-description = "حزمة GNOME للبريد والتقويم وجهات الاتصال، مع دعم Exchange وEWS."
+description = "بريد وتقويم وجهات اتصال، ومن العمل أيضًا (Exchange)."
 
 [app.mailspring]
-description = "عميل بريد حديث مع صندوق وارد موحّد وتأجيل الرسائل."
+description = "كل صناديق بريدك معًا، ورسائل تعود إليك لاحقًا."
 notes = "بعض الميزات (إيصالات القراءة والقوالب) تحتاج حساب Mailspring ID أو خطة مدفوعة."
 
 [app.proton-mail]
-description = "التطبيق الرسمي لسطح المكتب لخدمة Proton Mail المشفّرة."
+description = "بريدك المشفّر من Proton Mail في نافذة خاصة به."
 
 [app.tuta]
-description = "عميل سطح مكتب لبريد Tuta ‏(Tutanota) المشفّر وتقويمه."
+description = "بريدك المشفّر من Tuta وتقويمه."
 
 [app.session]
-description = "تطبيق مراسلة خاص لا يحتاج رقم هاتف، يمر عبر شبكة بصلية."
+description = "رسائل خاصة دون أن تعطي رقم هاتف."
 
 [app.simplex]
-description = "تطبيق مراسلة بلا معرّفات للمستخدمين، ومشفّر من طرف إلى طرف بطبيعته."
+description = "رسائل خاصة بلا رقم ولا اسم ولا حساب."
 
 [app.dino]
-description = "عميل محادثة حديث لـ XMPP ‏(Jabber) مع تشفير OMEMO."
+description = "محادثات ومكالمات عبر خوادم XMPP المفتوحة (Jabber)."
 
 [app.ferdium]
-description = "يجمع خدمات مراسلة وويب كثيرة في نافذة واحدة."
+description = "يجمع تطبيقات مراسلة كثيرة في نافذة واحدة."
 
 [app.viber]
-description = "عميل Viber الرسمي (يتطلب تطبيق الهاتف)."
+description = "رسائل Viber ومكالماته. يحتاج Viber على هاتفك."
 
 [app.wechat]
-description = "عميل WeChat الرسمي لسطح المكتب."
+description = "رسائل WeChat على الحاسوب، مربوطة بهاتفك."
 
 [app.jitsi-meet]
-description = "تطبيق سطح مكتب لاجتماعات الفيديو المجانية مفتوحة المصدر من Jitsi."
+description = "اجتماعات فيديو مجانية: ترسل رابطًا فينضم إليك الآخرون."
 
 [app.wps-office]
 description = "حزمة مكتبية بواجهة تشبه MS Office وتوافق جيد مع الصيغ."
@@ -780,52 +780,52 @@ description = "عميل VPN من Mozilla مبني على WireGuard."
 description = "عميل Surfshark VPN الرسمي."
 
 [app.freefilesync]
-description = "مقارنة المجلدات ومزامنتها في الاتجاهين أو بالمطابقة."
+description = "يقارن بين مجلدين ويجعلهما متطابقين."
 
 [app.transmission]
-description = "عميل BitTorrent بسيط وخفيف (بواجهة Qt)."
+description = "ينزّل ملفات التورنت بنافذة صغيرة قليلة الأزرار."
 
 [app.deluge]
-description = "عميل BitTorrent قائم على الإضافات، بواجهة GTK أو ويب أو عميل خفيف."
+description = "ينزّل ملفات التورنت، وتوسّعه بالإضافات."
 
 [app.motrix]
-description = "مدير تنزيل لروابط HTTP وFTP وBitTorrent وMagnet ‏(aria2)."
+description = "ينزّل الملفات والتورنت في قائمة واحدة مرتبة."
 
 [app.free-download-manager]
-description = "تنزيلات سريعة قابلة للاستئناف، مع الجدولة والتورنت والتكامل مع المتصفح."
+description = "ينزّل بسرعة ويكمل بعد الانقطاع، ويدعم التورنت أيضًا."
 notes = "برنامج مجاني مغلق المصدر. إضافته للمتصفح (من Chrome Web Store أو Firefox Add-ons) تحوّل التنزيلات إلى التطبيق."
 
 [app.ab-download-manager]
-description = "مسرّع تنزيل مفتوح المصدر مع إضافات للمتصفحات."
+description = "يسرّع التنزيل ويتسلّمه من المتصفح."
 
 [app.persepolis]
-description = "واجهة مدير تنزيل لـ aria2 مع الجدولة."
+description = "ينزّل الملف على أجزاء، وفي وقت تحدّده إن شئت."
 
 [app.warpinator]
-description = "إرسال الملفات بين الحواسيب على الشبكة نفسها."
+description = "يرسل الملفات بين الحواسيب على الشبكة نفسها."
 
 [app.packet]
-description = "عميل Quick Share ‏(Nearby Share) لإرسال الملفات من Android وإليه."
+description = "يرسل الملفات إلى هواتف Android ومنها عبر Quick Share."
 
 [app.warp]
-description = "إرسال الملفات بأمان عبر الإنترنت برمز قصير من كلمات (Magic Wormhole)."
+description = "يرسل ملفًا إلى أي شخص، وما عليه إلا كتابة بضع كلمات."
 
 [app.dropbox]
-description = "عميل مزامنة Dropbox الرسمي."
+description = "يُبقي مجلد Dropbox متزامنًا على جهازك."
 
 [app.megasync]
-description = "عميل مزامنة MEGA السحابي الرسمي."
+description = "يُبقي مجلداتك متزامنة مع سحابة MEGA."
 
 [app.insync]
-description = "عميل مزامنة لـ Google Drive وOneDrive وDropbox."
+description = "يُبقي Google Drive وOneDrive وDropbox في مجلد على جهازك."
 notes = "تجاري؛ مدفوع بعد فترة التجربة."
 
 [app.onedrive]
-description = "عميل مجتمعي لمزامنة OneDrive ‏(abraunegg)، بسطر أوامر وخدمة systemd."
+description = "يُبقي مجلدًا متزامنًا مع OneDrive. يُضبط بالأوامر."
 notes = "بلا واجهة رسومية؛ شغّل onedrive مرة لتسجيل الدخول، ثم فعّل خدمة المستخدم."
 
 [app.nicotine-plus]
-description = "عميل لشبكة Soulseek لمشاركة الموسيقى من جهاز إلى جهاز."
+description = "يشارك الموسيقى مع الآخرين عبر شبكة Soulseek."
 
 [app.anydesk]
 description = "سطح مكتب بعيد مغلق المصدر للدعم والوصول."
@@ -1005,21 +1005,21 @@ description = "كل ألعابك على رفّ واحد: Steam وHeroic وLutris
 description = "يثبّت تعديلات الألعاب من Thunderstore ويحدّثها."
 
 [app.opera-gx]
-description = "متصفح Opera للاعبين، مع حدود للذاكرة والشبكة."
+description = "متصفح Opera للاعبين: تحدّد كم يستهلك من الذاكرة."
 
 [app.beeper]
-description = "WhatsApp وTelegram وInstagram وSignal وغيرها في صندوق واحد."
+description = "WhatsApp وTelegram وInstagram وغيرها في صندوق واحد."
 notes = "البرنامج من صنع Beeper. تسجّل الدخول إلى تطبيقات محادثاتك من خلاله، فاقرأ أولًا كيف يحفظ رسائلك."
 
 [app.google-meet-web]
 description = "مكالمات الفيديو من Google في نافذة مستقلة."
 
 [app.gmail-web]
-description = "بريد Google في نافذة مستقلة."
+description = "بريدك في Gmail في نافذة مستقلة."
 notes = "يقرأ Thunderbird بريد Gmail أيضًا مع صناديق البريد الأخرى."
 
 [app.outlook-web]
-description = "بريد Outlook وHotmail مع التقويم."
+description = "بريدك في Outlook أو Hotmail، مع التقويم."
 notes = "لا يوجد برنامج Outlook لنظام Linux، وهذا هو الموقع للحسابات الشخصية."
 
 [app.freeoffice]
