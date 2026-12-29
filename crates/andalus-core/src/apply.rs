@@ -251,7 +251,7 @@ use crate::journal::{self, Standing};
 
 /// How the helper is started: the installed copy through pkexec.
 pub fn helper_available() -> bool {
-    Path::new(HELPER_PATH).exists() && Path::new("/usr/bin/pkexec").exists()
+    !journal::no_root() && Path::new(HELPER_PATH).exists() && Path::new("/usr/bin/pkexec").exists()
 }
 
 /// Run the root job through pkexec; `on` gets every event. Journal entries are written here.
@@ -632,7 +632,7 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
             if let Some(err) = child.stderr.take() {
                 use std::io::BufRead;
                 for l in std::io::BufReader::new(err).lines().map_while(std::result::Result::ok) {
-                    eprintln!("{l}");
+                    crate::say::err(format_args!("{l}\n"));
                     if !l.trim().is_empty() {
                         if last.len() == 4 {
                             last.pop_front();
@@ -1340,7 +1340,7 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
                                 s.push(t);
                             }
                         }
-                        None => println!("{l}"),
+                        None => crate::say::out(format_args!("{l}\n")),
                     }
                 }
             }

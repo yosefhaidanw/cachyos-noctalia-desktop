@@ -491,7 +491,9 @@ impl Visit {
                 }
                 let (go, over) = (main_button(tr("hp.end_go")), quiet_button(tr("hp.over")));
                 self.on(&go, "main", |v, st| {
-                    help::leave(&v.id);
+                    if let Some(h) = v.page() {
+                        h.leave(&v.id);
+                    }
                     st.go_at("report", None);
                 });
                 self.on(&over, "over", |v, st| {
@@ -509,7 +511,7 @@ impl Visit {
             }
         }
         if !say.is_empty() {
-            self.room.announce(&say, gtk::AccessibleAnnouncementPriority::Medium);
+            crate::widgets::announce(&self.room, &say);
         }
     }
 
@@ -614,7 +616,7 @@ impl Visit {
                 crate::kdepages::open(st, kcm);
                 return self.go_on(st);
             }
-            help::leave(&self.id);
+            h.leave(&self.id);
             if let Some((page, at)) = place(to) {
                 st.go_at(page, Some(at.into()).filter(|a: &String| !a.is_empty()));
             }

@@ -139,5 +139,5 @@ fn say(b: &gtk::Box, text: &str, l: Option<Level>) {
     }
     b.append(&label(text, &["k-what"]));
     b.set_visible(true);
-    b.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+    crate::widgets::announce(b, text);
 }

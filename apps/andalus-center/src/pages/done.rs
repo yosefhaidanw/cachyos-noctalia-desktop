@@ -81,15 +81,12 @@ pub(super) fn saved_dialog(st: &Rc<Studio>, file: &gio::File, path: &std::path::
 /// The run's log in a dialog (from a failed item's "Details").
 fn log_dialog(st: &Rc<Studio>, title: &str, why: &str, log: &str) {
     let d = adw::AlertDialog::new(Some(title), Some(why));
-    let l = widgets::label(if log.trim().is_empty() { tr("a6.no_log") } else { log }, &["mono", "plan-text"]);
-    l.set_selectable(true);
+    // (a long run has thousands of lines: a text view draws only those that are seen)
+    let l = gtk::TextView::builder().editable(false).monospace(true).cursor_visible(false).wrap_mode(gtk::WrapMode::WordChar).top_margin(8).bottom_margin(8).left_margin(10).right_margin(10).build();
+    l.add_css_class("log-view");
     l.set_direction(gtk::TextDirection::Ltr);
-    l.set_xalign(0.0);
-    l.set_valign(gtk::Align::Start);
-    l.set_margin_start(10);
-    l.set_margin_end(10);
-    l.set_margin_top(8);
-    l.set_margin_bottom(8);
+    l.buffer().set_text(if log.trim().is_empty() { tr("a6.no_log") } else { log });
+    l.update_property(&[gtk::accessible::Property::Label(title)]);
     let sc = gtk::ScrolledWindow::builder().child(&l).min_content_height(260).max_content_height(360).min_content_width(520).build();
     let f = gtk::Frame::new(None);
     f.add_css_class("log-frame");
@@ -383,12 +380,28 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         card_section(&col, tr("a6.d_left_out"), tr("a6.d_left_out_d"), left);
     }
 
+    for n in &report.notes {
+        col.append(&widgets::notice(crate::engine::Level::Warn, "", n));
+    }
+
     // what only helps with the command line or with a report
-    if let Some(s) = r.as_ref().filter(|s| !s.simulated && !s.run.is_empty()) {
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if let Some(s) = r.as_ref().filter(|s| !s.run.is_empty() || !report.log.is_empty()) {
+        let v = gtk::Box::new(gtk::Orientation::Vertical, 8);
         let line = widgets::tech(&if s.undo { s.run.clone() } else { format!("{}   ·   andalus undo {}", s.run, s.run) }, &["mono"]);
         line.set_selectable(true);
-        v.append(&line);
+        if !s.simulated && !s.run.is_empty() {
+            v.append(&line);
+        }
+        let b = gtk::Button::with_label(tr("d7.log"));
+        b.add_css_class("ledge");
+        b.set_halign(gtk::Align::Start);
+        let (w, log) = (Rc::downgrade(st), report.log.clone());
+        b.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                log_dialog(&st, tr("d7.log_t"), "", &log);
+            }
+        });
+        v.append(&b);
         let e = gtk::Expander::new(Some(tr("ut.tech")));
         e.add_css_class("chg-tech");
         e.set_child(Some(&v));
@@ -431,9 +444,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
                 });
             }
         }
-        // only when a package step went through (not when the password was refused)
-        let changed = report.apps.iter().any(|a| a.2 == Mark::Done) || report.removed.iter().any(|r| matches!(r.2, Mark::Done | Mark::Same)) || (report.apps.is_empty() && report.removed.is_empty());
-        let reboot = s.packages_changed && !s.simulated && changed;
+        // (only what this very run brought: what was due before is on the page Updates)
+        let reboot = !s.due.restart.is_empty();
         // settings that do not show everywhere at once: say which, and what makes them show
         use andalus_core::tweaks::TakesEffect::{Login, Reopen, Restart};
         let names = |when| -> Vec<&str> {
@@ -449,21 +461,34 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
         // (Plasma's own question, where it is there)
         let ask_restart = (s.simulated || crate::restart::possible()).then(|| (tr("ut.restart"), false));
-        if reboot && restart.is_empty() {
-            restart_button(st, next(tr("done.reboot"), tr("done.reboot_d"), ask_restart));
+        let list = |names: &[&str]| {
+            // the mark keeps a list that starts with a Latin name right to left in Arabic
+            let (sep, mark) = if crate::i18n::is_arabic() { ("، ", "\u{200f}") } else { (", ", "") };
+            format!("{mark}{}", if names.len() > 4 { format!("{} {}", names[..3].join(sep), crate::i18n::trn("dash6.more", names.len() - 3, &[])) } else { names.join(sep) })
+        };
+        let parts = |v: &[String]| {
+            let v: Vec<String> = v.iter().map(|n| widgets::ltr(n)).collect();
+            list(&v.iter().map(String::as_str).collect::<Vec<_>>())
+        };
+        if reboot {
+            let mut t = trf("d7.restart_d", &[&parts(&s.due.restart)]);
+            if !restart.is_empty() {
+                t = format!("{t}\n{}\n{}", tr("done.restart_d"), list(&restart));
+                restart.clear();
+            }
+            restart_button(st, next(tr("done.reboot"), &t, ask_restart));
+        } else if !s.due.sign_out.is_empty() && restart.is_empty() && login.is_empty() {
+            next(tr("d7.out"), &trf("d7.out_d", &[&parts(&s.due.sign_out)]), None);
         }
         for (names, title, text) in [
             (names(Reopen), "done.reopen", "done.reopen_d"),
             (login, "done.login", "done.login_d"),
-            (restart, "done.restart", if reboot { "done.reboot_d" } else { "done.restart_d" }),
+            (restart, "done.restart", "done.restart_d"),
         ] {
             if names.is_empty() {
                 continue;
             }
-            // the mark keeps a list that starts with a Latin name right to left in Arabic
-            let (sep, mark) = if crate::i18n::is_arabic() { ("، ", "\u{200f}") } else { (", ", "") };
-            let list = if names.len() > 4 { format!("{} {}", names[..3].join(sep), crate::i18n::trn("dash6.more", names.len() - 3, &[])) } else { names.join(sep) };
-            let b = next(tr(title), &format!("{}\n{mark}{list}", tr(text)), if title == "done.restart" { ask_restart } else { None });
+            let b = next(tr(title), &format!("{}\n{}", tr(text), list(&names)), if title == "done.restart" { ask_restart } else { None });
             restart_button(st, b);
         }
         if wizard {

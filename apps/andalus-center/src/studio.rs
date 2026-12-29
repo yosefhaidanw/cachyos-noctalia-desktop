@@ -62,7 +62,8 @@ pub struct Summary {
     pub done: usize,
     pub skipped: usize,
     pub failed: usize,
-    pub packages_changed: bool,
+    /// what it brought that is only in use after a restart or a new sign-in
+    pub due: andalus_core::updates::Due,
     pub simulated: bool,
     pub undo: bool,
     /// seconds the run took
@@ -245,6 +246,8 @@ pub struct Studio {
     on_drop: RefCell<Option<Rc<dyn Fn()>>>,
     /// a page with an inside of its own: Esc leaves that first (true when it did)
     on_up: RefCell<Option<Rc<dyn Fn() -> bool>>>,
+    /// where Back leads while that inside is open: the window's one Back says it, the page has none
+    inside: RefCell<Option<&'static str>>,
     /// opens another part of the place without building the page anew (false: it cannot)
     on_part: RefCell<Option<OnPart>>,
     /// the open part, and the last one of each page that shows several
@@ -350,6 +353,7 @@ impl Studio {
             on_next: RefCell::new(None),
             on_drop: RefCell::new(None),
             on_up: RefCell::new(None),
+            inside: RefCell::default(),
             on_part: RefCell::new(None),
             part: Cell::new(None),
             parts: RefCell::default(),
@@ -978,6 +982,7 @@ impl Studio {
         *self.on_next.borrow_mut() = None;
         *self.on_drop.borrow_mut() = None;
         *self.on_up.borrow_mut() = None;
+        self.inside.take();
         *self.on_part.borrow_mut() = None;
         *self.search.borrow_mut() = None;
         self.head_wrong.replace(Default::default());
@@ -1295,7 +1300,7 @@ impl Studio {
             self.go_at(&p, at);
             self.trail.replace(rest);
             if let Some(sh) = self.shell.borrow().as_ref() {
-                sh.up.set_visible(!self.trail.borrow().is_empty() || p == "status");
+                sh.up.set_visible(!self.trail.borrow().is_empty() || p == "status" || self.inside.borrow().is_some());
             }
             self.lay_up();
             return true;
@@ -1452,6 +1457,9 @@ impl Studio {
 
     /// Where Back leads from here.
     fn back_to(&self) -> Option<&'static str> {
+        if let Some(n) = *self.inside.borrow() {
+            return Some(n);
+        }
         let page = self.page.borrow().clone();
         let (p, at) = match page.as_str() {
             // (several places share a page: the part that was open there)
@@ -1801,6 +1809,16 @@ impl Studio {
         drop(tabs);
         self.lay_wrong();
         self.lay_tabs();
+    }
+
+    /// The page shows something inside itself that Back leaves first, to `back` (see [`Studio::on_up`]);
+    /// None: it is at its front again.
+    pub fn inside(&self, back: Option<&'static str>) {
+        self.inside.replace(back);
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.up.set_visible(back.is_some() || !self.trail.borrow().is_empty());
+        }
+        self.lay_up();
     }
 
     pub fn on_up(&self, f: impl Fn() -> bool + 'static) {

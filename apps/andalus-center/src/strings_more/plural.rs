@@ -71,7 +71,7 @@ pub const PLURALS: &[Plural] = &[
     ),
     (
         "tr.apps",
-        ["1 app is installed", "{n} apps are installed"],
+        ["1 app will be installed", "{n} apps will be installed"],
         ["لا يُثبَّت أي تطبيق", "يُثبَّت تطبيق واحد", "يُثبَّت تطبيقان", "تُثبَّت {n} تطبيقات", "يُثبَّت {n} تطبيقًا", "يُثبَّت {n} تطبيق"],
     ),
     (
@@ -86,7 +86,7 @@ pub const PLURALS: &[Plural] = &[
     ),
     (
         "tr.gone",
-        ["1 app is removed", "{n} apps are removed"],
+        ["1 app will be removed", "{n} apps will be removed"],
         ["لا يُزال أي تطبيق", "يُزال تطبيق واحد", "يُزال تطبيقان", "تُزال {n} تطبيقات", "يُزال {n} تطبيقًا", "يُزال {n} تطبيق"],
     ),
     (

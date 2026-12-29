@@ -49,6 +49,10 @@ pub fn step(w: &gtk::Widget, d: gtk::DirectionType) -> bool {
     if let Some(r) = w.downcast_ref::<gtk::ListBoxRow>() {
         return row(r, d);
     }
+    // (GTK asks for the keyboard inside a closed one too, which stands in no window)
+    if w.downcast_ref::<gtk::Expander>().is_some_and(|e| !e.is_expanded()) {
+        return !w.is_focus() && w.grab_focus();
+    }
     if by_itself(w) {
         return w.child_focus(d);
     }

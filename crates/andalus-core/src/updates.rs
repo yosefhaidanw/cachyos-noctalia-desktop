@@ -726,21 +726,63 @@ fn last_full(log: &str) -> Option<i64> {
     paclog::fulls(log).last()?.at
 }
 
-/// Packages updated since the PC was started that are only used after a restart.
-fn since_start(log: &str, start: i64, running: Option<&str>) -> Vec<String> {
+/// Packages updated since `start` that need this to be in use. (A driver for the graphics that was
+/// not there before counts too: the kernel loads it when the PC starts.)
+fn since(log: &str, start: i64, running: Option<&str>, what: Need) -> Vec<String> {
     let mut v: Vec<String> = vec![];
     for l in log.lines().rev() {
         let Some(at) = paclog::stamp(l) else { continue };
         if at < start {
             break;
         }
-        let Some(name) = l.split("[ALPM] upgraded ").nth(1).and_then(|r| r.split(' ').next()) else { continue };
-        if need(name, running) == Need::Restart && !v.iter().any(|x| x == name) {
+        let named = |word: &str| l.split_once(word).and_then(|x| x.1.split(' ').next());
+        let driver = |n: &&str| n.contains("nvidia") && ["-dkms", "-open"].iter().any(|e| n.ends_with(e));
+        let Some(name) = named("[ALPM] upgraded ").or_else(|| named("[ALPM] installed ").filter(driver)) else { continue };
+        if need(name, running) == what && !v.iter().any(|x| x == name) {
             v.push(name.into());
         }
     }
     v.sort_by(|a, b| (!is_kernel(a), a.len(), a).cmp(&(!is_kernel(b), b.len(), b)));
     v
+}
+
+/// What a run must know before it begins, to say afterwards what is due because of it.
+#[derive(Debug, Clone, Default)]
+pub struct Before {
+    pub from: i64,
+    /// the running kernel's package (its folder may be gone afterwards)
+    pub kernel: Option<String>,
+}
+
+impl Before {
+    pub fn now(env: &Env) -> Before {
+        Before { from: crate::times::now(), kernel: running(env).1 }
+    }
+}
+
+/// What a run brought that is not in use yet. What was due before it is not its doing.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Due {
+    pub restart: Vec<String>,
+    pub sign_out: Vec<String>,
+}
+
+impl Due {
+    /// For the terminal.
+    pub fn line(&self) -> String {
+        let names = |v: &[String]| if v.len() > 4 { format!("{} and {} more", v[..3].join(", "), v.len() - 3) } else { v.join(", ") };
+        match (self.restart.as_slice(), self.sign_out.as_slice()) {
+            ([], []) => "No restart is needed.".into(),
+            ([], v) => format!("Sign out and in when it suits you; no restart is needed. New: {}", names(v)),
+            (v, _) => format!("Restart when it suits you. Only in use after that: {}", names(v)),
+        }
+    }
+}
+
+pub fn due_from(env: &Env, before: &Before) -> Due {
+    let log = paclog::tail(&env.root);
+    let k = before.kernel.as_deref();
+    Due { restart: since(&log, before.from, k, Need::Restart), sign_out: since(&log, before.from, k, Need::SignOut) }
 }
 
 /// The parts of a session that start with it: closing them is no way to renew them.
@@ -857,23 +899,30 @@ fn beside(env: &Env) -> (Vec<Changed>, usize) {
     (v, closed)
 }
 
-/// What is left to do after updates. No network, no root.
-pub fn after(env: &Env) -> After {
-    let log = paclog::tail(&env.root);
+/// When this PC was started.
+pub fn started(env: &Env) -> Option<i64> {
+    std::fs::read_to_string(env.p("proc/stat")).ok()?.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok())
+}
+
+/// Why a restart is due now, whatever brought it.
+pub fn restart_now(env: &Env) -> Option<Restart> {
     let (rel, base) = running(env);
     let modules = env.p("usr/lib/modules");
-    let start = std::fs::read_to_string(env.p("proc/stat")).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse::<i64>().ok()));
-    let restart = if modules.is_dir() && !rel.is_empty() && !modules.join(&rel).is_dir() {
+    if modules.is_dir() && !rel.is_empty() && !modules.join(&rel).is_dir() {
         Some(Restart::KernelGone(rel))
     } else {
-        start.map(|s| since_start(&log, s, base.as_deref())).filter(|v| !v.is_empty()).map(Restart::Parts)
-    };
+        started(env).map(|s| since(&paclog::tail(&env.root), s, base.as_deref(), Need::Restart)).filter(|v| !v.is_empty()).map(Restart::Parts)
+    }
+}
+
+/// What is left to do after updates. No network, no root.
+pub fn after(env: &Env) -> After {
     let ((desktop, apps), (changed, closed)) = std::thread::scope(|s| {
         let a = s.spawn(|| old_files(env));
         let b = s.spawn(|| beside(env));
         (a.join().unwrap_or_default(), b.join().unwrap_or_default())
     });
-    After { restart, desktop, apps, changed, closed, last_update: last_full(&log) }
+    After { restart: restart_now(env), desktop, apps, changed, closed, last_update: last_full(&paclog::tail(&env.root)) }
 }
 
 #[cfg(test)]
@@ -1184,6 +1233,26 @@ mod tests {
         assert_eq!((a.restart, a.last_update), (Some(Restart::Parts(vec!["linux-cachyos".into(), "glibc".into()])), Some(1_798_139_455)));
         fs::rename(pc.0.join("usr/lib/modules/7.4.0-1-cachyos"), pc.0.join("usr/lib/modules/7.4.1-1-cachyos")).unwrap();
         assert_eq!(after(&env).restart, Some(Restart::KernelGone("7.4.0-1-cachyos".into())));
+    }
+
+    #[test]
+    fn a_run_answers_only_for_itself() {
+        let pc = Pc::new();
+        let env = pc.env();
+        let l = |min: u32, what: &str| format!("[2026-12-24T19:{min:02}:00+0000] [ALPM] {what}\n");
+        let at = |min: i64| Before { from: 1_798_138_800 + min * 60, kernel: Some("linux-cachyos".into()) };
+        // before the run: a new kernel; in it: something removed, a small app
+        let old = l(1, "upgraded linux-cachyos (1 -> 2)");
+        pc.file("var/log/pacman.log", &format!("{old}{}{}{}", l(5, "removed vlc (1-1)"), l(5, "installed jq (1-1)"), l(5, "upgraded firefox (1 -> 2)")));
+        assert_eq!(due_from(&env, &at(4)), Due::default());
+        assert_eq!(due_from(&env, &at(0)).restart, ["linux-cachyos"]);
+        assert_eq!(due_from(&env, &at(4)).line(), "No restart is needed.");
+        // the desktop: signing out; another kernel: nothing
+        pc.file("var/log/pacman.log", &format!("{old}{}{}", l(5, "upgraded mesa (1 -> 2)"), l(5, "upgraded linux-cachyos-lts (1 -> 2)")));
+        assert_eq!(due_from(&env, &at(4)), Due { restart: vec![], sign_out: vec!["mesa".into()] });
+        // a driver that is new here, and what the list names
+        pc.file("var/log/pacman.log", &format!("{old}{}{}{}", l(5, "installed nvidia-open-dkms (1-1)"), l(5, "installed systemd-x (1-1)"), l(6, "upgraded systemd (1 -> 2)")));
+        assert_eq!(due_from(&env, &at(4)).restart, ["systemd", "nvidia-open-dkms"]);
     }
 
     #[test]

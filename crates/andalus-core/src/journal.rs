@@ -21,6 +21,12 @@ use std::path::{Path, PathBuf};
 /// by all (unit names, paths and package names; never file contents).
 pub const ROOT_DIR: &str = "/var/lib/andalus/journal";
 
+/// `ANDALUS_NO_ROOT=1`: the system part of this PC is neither read nor started, so that a test in a
+/// home of its own never meets the runs of the person who starts it, or asks for a password.
+pub fn no_root() -> bool {
+    std::env::var_os("ANDALUS_NO_ROOT").is_some_and(|v| !v.is_empty())
+}
+
 /// The state before a change.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
@@ -173,8 +179,8 @@ fn root_files(dir: &Path, uid: u32, written: bool) -> Vec<PathBuf> {
 pub fn read() -> Vec<Entry> {
     let own = lines(&state::dir().join("journal.jsonl"));
     match my_uid() {
-        Some(uid) => merge(own, root_files(Path::new(ROOT_DIR), uid, false).iter().flat_map(|p| lines(p)).collect()),
-        None => own,
+        Some(uid) if !no_root() => merge(own, root_files(Path::new(ROOT_DIR), uid, false).iter().flat_map(|p| lines(p)).collect()),
+        _ => own,
     }
 }
 
@@ -193,7 +199,7 @@ fn merge(mut own: Vec<Entry>, root: Vec<Entry>) -> Vec<Entry> {
 pub fn left(run: &str) -> Left {
     let mut m = Left::new();
     let mut take = |v: Vec<Written>| m.extend(v.into_iter().filter(|w| w.run == run).map(|w| ((w.kind, w.key), w.now)));
-    if let Some(uid) = my_uid() {
+    if let Some(uid) = my_uid().filter(|_| !no_root()) {
         take(lines(&Path::new(ROOT_DIR).join(format!("{uid}-{run}.written.jsonl"))));
     }
     take(lines(&state::dir().join("written.jsonl")));

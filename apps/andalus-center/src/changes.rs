@@ -416,6 +416,8 @@ pub struct Report {
     pub settings: Vec<(Option<String>, String, Mark, String)>,
     /// (what, why, the icon: an app id or a tweak id)
     pub failed: Vec<(String, String, Option<String>)>,
+    /// what it said before it began, for the person to know
+    pub notes: Vec<String>,
     pub log: String,
 }
 

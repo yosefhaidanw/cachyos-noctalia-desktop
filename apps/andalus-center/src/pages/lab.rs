@@ -1,42 +1,28 @@
 //! Games → "The lab": what runs now with Proton, a way to open Cheat Engine in it, and copies of a
 //! game's files before someone changes them. The tab is only there when it was turned on in
 //! Settings > About (several presses on the version). What is safe here and why: core's lab.rs.
-use super::home::{heading, room, short};
-use crate::court::{Areas, Plan, Track, GAP};
+use super::gameready::nth_row;
 use crate::engine::{self, Level};
 use crate::i18n::{tr, trf};
-use crate::shelf::Head;
+use crate::kit::*;
 use crate::studio::Studio;
-use crate::theme::{self, Width};
+use crate::theme;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::lab::{self, Copy, CopyFail, Fail, Found, Place, Session};
 use gtk::{gio, glib};
 use crate::config::Table;
-use crate::glyph::Glyph;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-/// c: what runs, t: the program (it comes before the list where there is one column), g: the games. (The columns of the other two tabs: the tabs stay in place.)
-fn plan(w: Width) -> &'static Plan {
-    use Track::{Auto, Fr, Rem};
-    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["c"], &["t"], &["g"]] };
-    const N: Plan = Plan { cols: &[Fr(1.0), Rem(22.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "t"], &["g", "t"]] };
-    const W: Plan = Plan { cols: &[Fr(1.0), Rem(26.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "t"], &["g", "t"]] };
-    match w {
-        Width::Small => &S,
-        Width::Normal => &N,
-        Width::Wide | Width::Widest => &W,
-    }
-}
-
 struct Ui {
     st: Weak<Studio>,
-    now: gtk::Box,
-    games: gtk::Box,
-    tool: gtk::Box,
+    head: Rc<Status>,
+    now: Group,
+    games: Group,
+    tool: Group,
     running: RefCell<Vec<Session>>,
     places: RefCell<Vec<Place>>,
     /// the list of what runs was read at least once
@@ -59,6 +45,7 @@ fn refresh() {
         u.fill_now();
         u.fill_games();
         u.fill_tool();
+        u.say();
     }
 }
 
@@ -251,10 +238,26 @@ async fn play(st: &Rc<Studio>, g: Place) {
     open_in(st, g.compat, Some(table)).await;
 }
 
-fn ledge(text: &str) -> gtk::Button {
-    let b = gtk::Button::with_label(text);
-    b.add_css_class("ledge");
-    b
+/// A file's name in one line of a row: a long one loses its middle, never its end. (A row must not
+/// grow when a table is chosen.)
+fn in_a_line(name: &str) -> String {
+    const MOST: usize = 34;
+    let c: Vec<char> = name.chars().collect();
+    if c.len() <= MOST {
+        return ltr(name);
+    }
+    ltr(&format!("{}…{}", c[..MOST - 13].iter().collect::<String>(), c[c.len() - 12..].iter().collect::<String>()))
+}
+
+fn small_line(text: &str) -> gtk::Label {
+    label(text, &["lab-p"])
+}
+
+/// One game's window: its table, its folders, the copies.
+struct Files {
+    g: Place,
+    table: Group,
+    copies: Group,
 }
 
 /// What shows when the list of running games looks different.
@@ -295,8 +298,8 @@ impl Ui {
         }
     }
 
-    fn button(self: &Rc<Self>, text: &str, f: impl Fn(&Rc<Ui>) + 'static) -> gtk::Button {
-        let b = ledge(text);
+    /// `b` does this, while the page is there.
+    fn on(self: &Rc<Self>, b: gtk::Button, f: impl Fn(&Rc<Ui>) + 'static) -> gtk::Button {
         let u = Rc::downgrade(self);
         b.connect_clicked(move |_| {
             if let Some(u) = u.upgrade() {
@@ -306,38 +309,47 @@ impl Ui {
         b
     }
 
+    /// The heading: what there is to do here now.
+    fn say(&self) {
+        let l = self.running.borrow();
+        let t = if self.engine().is_none() {
+            tr("lab.h_first").to_string()
+        } else if let Some(s) = l.iter().find(|s| s.guard.is_none()).or(l.first()) {
+            trf("lab.h_run", &[&ltr(&self.place(s).name)])
+        } else {
+            tr("lab.h_none").to_string()
+        };
+        self.head.say(&format!("{}: {t}", tr("lab.title")), tr("lab.sub"));
+    }
+
     fn place(&self, s: &Session) -> Place {
         self.places.borrow().iter().find(|p| p.compat == s.compat).cloned().unwrap_or_else(|| Place::of(s))
     }
 
     fn fill_now(self: &Rc<Self>) {
-        widgets::clear(&self.now);
+        self.now.clear();
         let l = self.running.borrow();
         if l.is_empty() {
-            self.now.append(&label(tr("lab.none"), &["basket-sub"]));
+            self.now.add(&Row::new(Sign::Glyph("clock"), tr("lab.none_t"), tr("lab.none")));
             return;
         }
         let ready = self.engine().is_some();
+        // (one main button on the page: the first game's first)
+        let mut main = ready;
         for s in l.iter() {
             let g = self.place(s);
-            let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            b.add_css_class("lab-run");
-            let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            let name = short(&g.name, "opt-name");
-            name.set_hexpand(true);
-            top.append(&name);
-            if s.guard.is_some() {
-                top.append(&widgets::status(tr("lab.guarded"), Level::Fail));
-            } else if s.open {
-                top.append(&widgets::status(tr("lab.is_open"), Level::Ok));
-            }
-            b.append(&top);
-            b.append(&label(&match (s.guard, s.open, ready) {
+            let what = match (s.guard, s.open, ready) {
                 (Some(w), _, _) => trf("lab.guard", &[&ltr(w)]),
                 (None, true, _) => tr("lab.open_d").into(),
                 (None, false, true) => tr("lab.runs_d").into(),
                 (None, false, false) => tr("lab.first").into(),
-            }, &["opt-what"]));
+            };
+            let row = Row::new(Sign::Glyph(if s.guard.is_some() { "lock" } else { "game" }), &g.name, &what);
+            if s.guard.is_some() {
+                row.state(tr("lab.guarded"), Level::Fail);
+            } else if s.open {
+                row.state(tr("lab.is_open"), Level::Ok);
+            }
             let acts = adw::WrapBox::new();
             acts.add_css_class("lab-acts");
             acts.set_child_spacing(theme::rem(0.6));
@@ -349,137 +361,131 @@ impl Ui {
                         continue;
                     }
                     let g = g.clone();
-                    let x = self.button(tr(k), move |u| u.open(&g, table, new));
+                    let b = if std::mem::take(&mut main) { main_button(tr(k)) } else { button(tr(k)) };
+                    let x = self.on(b, move |u| u.open(&g, table, new));
                     x.set_sensitive(ready);
                     acts.append(&x);
                 }
             }
             // (a game that is in no list of Steam's; the others stand below)
             if !self.places.borrow().iter().any(|p| p.compat == g.compat) {
-                acts.append(&self.button(tr("lab.files"), move |u| u.files(&g)));
+                acts.append(&self.on(button(tr("lab.files")), move |u| u.files(&g)));
             }
             if acts.first_child().is_some() {
-                b.append(&acts);
+                row.under(&acts);
             }
-            self.now.append(&b);
+            self.now.add(&row);
         }
     }
 
     fn fill_games(self: &Rc<Self>) {
-        widgets::clear(&self.games);
+        self.games.clear();
         let l = self.places.borrow();
         if l.is_empty() {
-            self.games.append(&label(tr("lab.no_games"), &["basket-sub"]));
+            self.games.add(&Row::new(Sign::Glyph("game"), tr("lab.no_games_t"), tr("lab.no_games")));
         }
+        let Some(st) = self.st.upgrade() else { return };
         for g in l.iter() {
-            let Some(st) = self.st.upgrade() else { return };
             let table = table_of(&st, g);
-            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            line.add_css_class("lab-game");
-            let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            h.append(&Glyph::new("game", 22));
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            v.set_hexpand(true);
-            v.set_valign(gtk::Align::Center);
-            v.append(&short(&g.name, "need-title"));
             // (a line in every row: none grows when a table is chosen)
-            v.append(&short(&table.as_ref().map_or_else(|| tr("lab.go_plain").to_string(), |t| file_name(&t.path)), "lab-table"));
-            h.append(&v);
-            h.append(&Glyph::new("chev", 16));
-            let row = gtk::Button::builder().child(&h).hexpand(true).build();
-            row.add_css_class("way-row");
-            row.add_css_class("way-in");
-            row.update_property(&[gtk::accessible::Property::Label(&g.name)]);
+            let r = thing_row(Sign::Glyph("game"), &g.name, &table.as_ref().map_or_else(|| tr("lab.go_plain").to_string(), |t| in_a_line(&file_name(&t.path))), Level::Info);
             let (u, g2) = (Rc::downgrade(self), g.clone());
-            row.connect_clicked(move |_| {
+            let files = move || {
                 if let Some(u) = u.upgrade() {
                     u.files(&g2);
                 }
-            });
-            line.append(&row);
-            if table.is_some() {
-                let g2 = g.clone();
-                let x = if waits_for(&g.compat) {
-                    self.button(tr("lab.stop"), |_| {
+            };
+            if table.is_none() {
+                r.row.leads(files);
+            } else {
+                r.row.tells(files);
+                if waits_for(&g.compat) {
+                    r.act(tr("lab.stop"), || {
                         WAIT.set(None);
                         refresh();
-                    })
+                    });
                 } else {
-                    let x = self.button(tr("lab.play"), move |u| {
-                        if let Some(st) = u.st.upgrade() {
+                    let (w, g2) = (Rc::downgrade(&st), g.clone());
+                    let x = r.act(tr("lab.play"), move || {
+                        if let Some(st) = w.upgrade() {
                             let g = g2.clone();
                             // (not counted as busy: a game may take minutes)
                             glib::spawn_future_local(async move { play(&st, g).await });
                         }
                     });
                     x.set_sensitive(self.engine().is_some() && !self.running.borrow().iter().any(|s| s.compat == g.compat));
-                    x
-                };
-                x.update_property(&[gtk::accessible::Property::Description(&g.name)]);
-                line.append(&x);
+                }
             }
-            self.games.append(&line);
+            self.games.add(&r.row);
         }
     }
 
     fn fill_tool(self: &Rc<Self>) {
-        widgets::clear(&self.tool);
-        self.tool.append(&heading("Cheat Engine"));
+        let t = &self.tool;
+        t.clear();
         if self.busy.get() {
-            self.tool.append(&widgets::spinner_box(tr("lab.unpacking")));
+            let r = Row::new(Sign::Glyph("tool"), tr("lab.unpacking"), "");
+            r.busy(true);
+            t.add(&r);
             return;
         }
-        let here = self.engine();
-        if let Some(p) = &here {
-            self.tool.append(&label(tr("lab.ready"), &["basket-sub"]));
-            let at = widgets::tech(&p.parent().unwrap_or(p).display().to_string(), &["lab-path"]);
-            self.tool.append(&at);
-        } else {
-            // (it lies on this PC already: one press)
-            if let Some(p) = self.here.borrow().clone() {
-                self.tool.append(&label(tr("lab.here"), &["basket-sub"]));
-                self.tool.append(&widgets::tech(&p.parent().unwrap_or(&p).display().to_string(), &["lab-path"]));
-                self.tool.append(&self.button(tr("lab.use"), move |u| {
-                    if let Some(st) = u.st.upgrade() {
-                        u.take(&st, Found::Engine(p.clone()));
-                    }
-                }));
-                self.tool.append(&self.button(tr("lab.other"), Ui::pick_folder));
-                self.tool.append(&label(tr("lab.licence"), &["basket-note"]));
-                return;
-            }
-            self.tool.append(&label(tr("lab.need"), &["basket-sub"]));
-            for (n, k) in ["lab.s1", "lab.s2"].into_iter().enumerate() {
-                let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-                r.add_css_class("lab-step");
-                let num = gtk::Label::new(Some(&(n + 1).to_string()));
-                num.add_css_class("nth");
-                num.set_valign(gtk::Align::Start);
-                r.append(&num);
-                let t = label(tr(k), &["line-step"]);
-                t.set_hexpand(true);
-                r.append(&t);
-                self.tool.append(&r);
-            }
-            self.tool.append(&self.button(tr("lab.site"), |u| {
-                if let Some(st) = u.st.upgrade() {
-                    super::eac::open_uri(&st, lab::SITE);
+        let folder = |p: &Path| ltr(&p.parent().unwrap_or(p).display().to_string());
+        let other = |k: &'static str| {
+            let r = Row::new(Sign::Glyph("find"), tr(k), "");
+            let u = Rc::downgrade(self);
+            r.leads(move || {
+                if let Some(u) = u.upgrade() {
+                    u.pick_folder();
                 }
-            }));
-            self.tool.append(&self.button(tr("lab.pick"), Ui::pick_file));
-            // (what unpacks an installer; whoever has the folder already does not need it)
-            if !andalus_core::system::have("wine") {
-                self.tool.append(&label(tr("lab.wine_d"), &["basket-sub"]));
-                self.tool.append(&self.button(tr("lab.wine"), |u| {
-                    if let Some(st) = u.st.upgrade() {
-                        let title = "Wine".to_string();
-                        st.review(andalus_core::profile::Profile { name: title.clone(), apps: vec!["wine-staging".into()], ..Default::default() }, title);
-                    }
-                }));
-            }
+            });
+            r
+        };
+        if let Some(p) = self.engine() {
+            t.add(&Row::new(Sign::Glyph("check"), tr("lab.ready"), &folder(&p)));
+            t.add(&other("lab.other"));
+            return;
         }
-        self.tool.append(&self.button(tr(if here.is_some() { "lab.other" } else { "lab.folder" }), Ui::pick_folder));
-        self.tool.append(&label(tr("lab.licence"), &["basket-note"]));
+        // (it lies on this PC already: one press)
+        if let Some(p) = self.here.borrow().clone() {
+            t.add(&Row::new(Sign::Glyph("check"), tr("lab.here"), &folder(&p)));
+            let go = self.on(main_button(tr("lab.use")), move |u| {
+                if let Some(st) = u.st.upgrade() {
+                    u.take(&st, Found::Engine(p.clone()));
+                }
+            });
+            go.set_halign(gtk::Align::Start);
+            go.add_css_class("lab-go");
+            t.add_free(&go);
+            t.add(&other("lab.other"));
+            return;
+        }
+        t.add_free(&small_line(tr("lab.need")));
+        let site = self.on(main_button(tr("lab.site")), |u| {
+            if let Some(st) = u.st.upgrade() {
+                super::eac::open_uri(&st, lab::SITE);
+            }
+        });
+        let pick = self.on(button(tr("lab.pick")), Ui::pick_file);
+        for (n, name, what, b) in [(1, "lab.s1_t", "lab.s1", site), (2, "lab.s2_t", "lab.s2", pick)] {
+            let r = nth_row(n, tr(name), tr(what));
+            b.set_halign(gtk::Align::Start);
+            b.add_css_class("lab-under");
+            r.under(&b);
+            t.add(&r);
+        }
+        // (what unpacks an installer; whoever has the folder already does not need it)
+        if !andalus_core::system::have("wine") {
+            let r = do_row(Sign::Glyph("info"), "Wine", tr("lab.wine_d"), tr("lab.wine"));
+            let w = self.st.clone();
+            r.on_press(move || {
+                if let Some(st) = w.upgrade() {
+                    let title = "Wine".to_string();
+                    st.review(andalus_core::profile::Profile { name: title.clone(), apps: vec!["wine-staging".into()], ..Default::default() }, title);
+                }
+            });
+            t.add(&r.row);
+        }
+        t.add(&other("lab.folder"));
     }
 
     fn look(self: &Rc<Self>, l: Vec<Session>) {
@@ -489,6 +495,7 @@ impl Ui {
         self.running.replace(l);
         self.fill_now();
         self.fill_games();
+        self.say();
     }
 
     fn pick_file(self: &Rc<Self>) {
@@ -563,164 +570,138 @@ impl Ui {
         });
     }
 
-    /// The game's table in its dialog: which one, another one, none.
-    fn table_row(self: &Rc<Self>, g: &Place, b: &gtk::Box) {
-        widgets::clear(b);
+    /// The game's table in its window: which one, another one, none. (Both buttons are always there.)
+    fn table_row(self: &Rc<Self>, f: &Rc<Files>) {
+        f.table.clear();
         let Some(st) = self.st.upgrade() else { return };
-        let t = table_of(&st, g);
-        let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        r.add_css_class("opt");
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        v.set_hexpand(true);
-        v.set_valign(gtk::Align::Center);
-        v.append(&label(tr("lab.table"), &["opt-name"]));
-        let what = short(&t.as_ref().map(|t| file_name(&t.path)).unwrap_or_else(|| tr("lab.no_table").into()), "opt-what");
-        what.set_tooltip_text(t.as_ref().map(|t| t.path.as_str()));
-        v.append(&what);
-        r.append(&v);
-        if t.is_some() {
-            let (g, b) = (g.clone(), b.downgrade());
-            r.append(&self.button(tr("lab.forget"), move |u| {
-                if let (Some(st), Some(b)) = (u.st.upgrade(), b.upgrade()) {
-                    set_table(&st, &g, None);
-                    refresh();
-                    u.table_row(&g, &b);
-                }
-            }));
+        let t = table_of(&st, &f.g);
+        let r = thing_row(Sign::None, &t.as_ref().map_or_else(|| tr("lab.no_table").to_string(), |t| in_a_line(&file_name(&t.path))), "", Level::Info);
+        if let Some(t) = &t {
+            r.row.set_tooltip_text(Some(&t.path));
         }
-        let (g, bx) = (g.clone(), b.downgrade());
-        r.append(&self.button(tr("lab.t_choose"), move |u| {
-            let (Some(st), Some(b)) = (u.st.upgrade(), bx.upgrade()) else { return };
-            let (u, g) = (u.clone(), g.clone());
+        let (u, w) = (Rc::downgrade(self), Rc::downgrade(f));
+        r.act(tr("lab.forget"), move || {
+            if let (Some(u), Some(f)) = (u.upgrade(), w.upgrade()) {
+                if let Some(st) = u.st.upgrade() {
+                    set_table(&st, &f.g, None);
+                }
+                refresh();
+                u.table_row(&f);
+            }
+        })
+        .set_sensitive(t.is_some());
+        let (u, w) = (Rc::downgrade(self), Rc::downgrade(f));
+        let choose = r.act(tr("lab.t_choose"), move || {
+            let (Some(u), Some(f)) = (u.upgrade(), w.upgrade()) else { return };
+            let Some(st) = u.st.upgrade() else { return };
             glib::spawn_future_local(async move {
-                if choose_table(&st, &g).await {
-                    u.table_row(&g, &b);
+                if choose_table(&st, &f.g).await {
+                    u.table_row(&f);
                 }
             });
-        }));
-        b.append(&r);
+        });
+        f.table.add(&r.row);
+        // (the button that was pressed is gone: without a new place for the keyboard Esc would do nothing)
+        if choose.root().is_some() {
+            choose.grab_focus();
+        }
     }
 
-    /// A game's folders and the copies of its files.
+    /// A game's table, its folders and the copies of its files.
     fn files(self: &Rc<Self>, g: &Place) {
         let Some(st) = self.st.upgrade() else { return };
-        let d = adw::Dialog::builder().title(&g.name).content_width(theme::rem(34.0)).content_height(theme::rem(32.0)).build();
-        let tv = adw::ToolbarView::new();
-        tv.add_top_bar(&widgets::header(&d));
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.add_css_class("lab-files");
-        let table = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        self.table_row(g, &table);
-        b.append(&table);
-        let h = heading(tr("lab.files"));
-        h.add_css_class("basket-part");
-        b.append(&h);
-        b.append(&label(tr("lab.files_d"), &["basket-sub"]));
+        let s = sheet(&g.name, 38.0);
+        let f = Rc::new(Files { g: g.clone(), table: group(tr("lab.table"), tr("lab.table_d")), copies: group(tr("lab.copies"), "") });
+        self.table_row(&f);
+        s.body.append(&f.table.root);
+        // (as high from the first as with some copies in it: these are read after it is open)
+        s.dialog.set_content_height(theme::rem(34.0));
+        let folders = group(tr("lab.files"), tr("lab.files_d"));
         for (p, open, keep) in [(g.folder.clone(), "lab.d_game", "lab.k_game"), (g.saves(), "lab.d_saves", "lab.k_saves")] {
             let Some(p) = p else { continue };
-            let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            r.add_css_class("opt");
-            let t = label(tr(open), &["opt-name"]);
-            t.set_hexpand(true);
-            r.append(&t);
-            let see = ledge(tr("lab.see"));
-            see.update_property(&[gtk::accessible::Property::Description(tr(open))]);
+            let r = thing_row(Sign::None, tr(open), "", Level::Info);
             let (w, p2) = (Rc::downgrade(&st), p.clone());
-            see.connect_clicked(move |_| {
+            r.act(tr("lab.see"), move || {
                 if let Some(st) = w.upgrade() {
                     open_path(&st, &p2);
                 }
             });
-            r.append(&see);
-            let copy = ledge(tr("lab.keep"));
-            copy.update_property(&[gtk::accessible::Property::Description(tr(keep))]);
-            r.append(&copy);
-            b.append(&r);
-            let (w, u, g, bx) = (Rc::downgrade(&st), Rc::downgrade(self), g.clone(), b.downgrade());
-            copy.connect_clicked(move |_| {
-                let (Some(st), Some(u), Some(bx)) = (w.upgrade(), u.upgrade(), bx.upgrade()) else { return };
-                let (g, p) = (g.clone(), p.clone());
+            let (u, w) = (Rc::downgrade(self), Rc::downgrade(&f));
+            r.act(tr("lab.keep"), move || {
+                let (Some(u), Some(f), p) = (u.upgrade(), w.upgrade(), p.clone()) else { return };
+                let Some(st) = u.st.upgrade() else { return };
                 st.clone().spawn(async move {
                     let d = gtk::FileDialog::builder().title(tr(keep)).initial_folder(&gio::File::for_path(&p)).modal(true).build();
                     let Some(p) = d.select_folder_future(Some(&st.win)).await.ok().and_then(|f| f.path()) else { return };
-                    let g2 = g.clone();
-                    match engine::bg(move || lab::keep(&g2, &p)).await {
+                    let g = f.g.clone();
+                    match engine::bg(move || lab::keep(&g, &p)).await {
                         Ok(_) => st.toast(tr("lab.kept")),
                         Err(e) => st.toast(&say_copy(&e)),
                     }
-                    u.copies(&g, &bx);
+                    u.copies(&f);
                 });
             });
+            folders.add(&r.row);
         }
-        let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        list.set_widget_name("copies");
-        b.append(&list);
-        self.copies(g, &b);
-        tv.set_content(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&b).build()));
-        d.set_child(Some(&tv));
-        d.present(Some(&st.host));
+        // (neither is there: a game that was taken off this PC)
+        if g.folder.is_some() || g.saves().is_some() {
+            s.body.append(&folders.root);
+        }
+        s.body.append(&f.copies.root);
+        self.copies(&f);
+        // (it lives as long as its window)
+        s.dialog.connect_closed(move |_| {
+            let _ = &f;
+        });
+        s.dialog.present(Some(&st.host));
     }
 
-    fn copies(self: &Rc<Self>, g: &Place, b: &gtk::Box) {
-        let Some(list) = b.last_child().and_downcast::<gtk::Box>().filter(|l| l.widget_name() == "copies") else { return };
-        let (u, g, b) = (self.clone(), g.clone(), b.downgrade());
+    fn copies(self: &Rc<Self>, f: &Rc<Files>) {
+        let (u, f) = (self.clone(), f.clone());
         glib::spawn_future_local(async move {
-            let g2 = g.clone();
-            let l = engine::bg(move || lab::copies(&g2)).await;
-            widgets::clear(&list);
-            let h = heading(tr("lab.copies"));
-            h.add_css_class("basket-part");
-            list.append(&h);
+            let g = f.g.clone();
+            let l = engine::bg(move || lab::copies(&g)).await;
+            f.copies.clear();
             if l.is_empty() {
-                list.append(&label(tr("lab.no_copies"), &["basket-sub"]));
+                f.copies.add(&Row::new(Sign::None, tr("lab.no_copies"), ""));
             }
             for c in l {
-                let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-                r.add_css_class("opt");
-                let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-                v.set_hexpand(true);
-                v.set_valign(gtk::Align::Center);
                 let name = c.from.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                let n = short(&name, "opt-name");
-                n.set_tooltip_text(Some(&c.from.display().to_string()));
-                v.append(&n);
                 let mut words = vec![widgets::date(&c.at.to_string()), ltr(&glib::format_size(c.size))];
                 if c.before {
                     words.push(tr("lab.before").into());
                 }
-                v.append(&label(&words.join(" · "), &["opt-what"]));
-                r.append(&v);
-                let x = ledge(tr("lab.back"));
-                x.update_property(&[gtk::accessible::Property::Description(&name)]);
-                let (u, g, b) = (Rc::downgrade(&u), g.clone(), b.clone());
-                x.connect_clicked(move |_| {
-                    if let (Some(u), Some(b)) = (u.upgrade(), b.upgrade()) {
-                        u.back(&g, &c, &b);
+                let r = do_row(Sign::None, &name, &words.join(" · "), tr("lab.back"));
+                r.row.set_tooltip_text(Some(&c.from.display().to_string()));
+                let (u, w) = (Rc::downgrade(&u), Rc::downgrade(&f));
+                r.on_press(move || {
+                    if let (Some(u), Some(f)) = (u.upgrade(), w.upgrade()) {
+                        u.back(&f, &c);
                     }
                 });
-                r.append(&x);
-                list.append(&r);
+                f.copies.add(&r.row);
             }
         });
     }
 
-    fn back(self: &Rc<Self>, g: &Place, c: &Copy, b: &gtk::Box) {
+    fn back(self: &Rc<Self>, f: &Rc<Files>, c: &Copy) {
         let Some(st) = self.st.upgrade() else { return };
-        let (u, g, c, b) = (self.clone(), g.clone(), c.clone(), b.clone());
-        st.clone().spawn(async move {
-            let d = adw::AlertDialog::new(Some(tr("lab.back_q")), Some(&trf("lab.back_d", &[&ltr(&c.from.display().to_string())])));
-            d.add_response("cancel", tr("common.cancel"));
-            d.add_response("back", tr("lab.back"));
-            d.set_close_response("cancel");
-            if d.choose_future(Some(&st.host)).await != "back" {
-                return;
-            }
-            let g2 = g.clone();
-            match engine::bg(move || lab::put_back(&g2, &c)).await {
-                Ok(()) => st.toast(tr("lab.was_back")),
-                Err(e) => st.toast(&say_copy(&e)),
-            }
-            u.copies(&g, &b);
+        let q = Ask { title: tr("lab.back_q").into(), text: trf("lab.back_d", &[&ltr(&c.from.display().to_string())]), verb: tr("lab.back").into(), danger: false };
+        let (u, f, c) = (self.clone(), f.clone(), c.clone());
+        ask(&st, q, move |st| {
+            st.clone().spawn({
+                let st = st.clone();
+                async move {
+                    let g = f.g.clone();
+                    match engine::bg(move || lab::put_back(&g, &c)).await {
+                        Ok(()) => st.toast(tr("lab.was_back")),
+                        Err(e) => st.toast(&say_copy(&e)),
+                    }
+                    // (as above: the pressed button goes with the old list)
+                    f.table.root.child_focus(gtk::DirectionType::TabForward);
+                    u.copies(&f);
+                }
+            });
         });
     }
 }
@@ -756,46 +737,30 @@ fn show_folder(st: &Rc<Studio>, p: &Path) {
     });
 }
 
-/// Other programs for the same work, from the catalog.
-fn tools(st: &Rc<Studio>) -> gtk::Box {
-    let r = room();
-    r.append(&heading(tr("lab.tools")));
-    for (id, k) in [("ghidra", "lab.ghidra"), ("imhex", "lab.imhex")] {
-        r.append(&super::settings::way(st, "apps", tr(k), move |st| st.go_at("center-apps", Some(id.into()))));
+pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    let head = status(st);
+    let p = page(st, &head);
+    let (now, games) = (group(tr("lab.now"), ""), group(tr("lab.games"), ""));
+    let tool = group("Cheat Engine", tr("lab.licence"));
+    now.add(&loading(1));
+    games.add(&loading(4));
+    // what runs, and the games under it, stay together in one column. Without the program it comes first.
+    let play = gtk::Box::new(gtk::Orientation::Vertical, theme::rem(1.2));
+    play.append(&now.root);
+    play.append(&games.root);
+    if engine_at(st).is_some() {
+        p.put(&play);
+        p.put(&tool.root);
+    } else {
+        p.put(&tool.root);
+        p.put(&play);
     }
-    r
-}
-
-pub fn build(st: &Rc<Studio>, head: &Rc<Head>) -> gtk::Widget {
-    theme::sheet(include_str!("../lab.css"), 17);
-    head.say(tr("lab.title"), tr("lab.sub"));
-    let page = Areas::new(GAP, plan);
-    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    c.add_css_class("games");
-    c.append(&head.root);
-    let g = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let part = |c: &gtk::Box, k: &'static str| {
-        let h = heading(tr(k));
-        h.add_css_class("lab-part");
-        c.append(&h);
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.append(&widgets::spinner_box(tr("common.looking")));
-        c.append(&b);
-        b
-    };
-    let (now, games) = (part(&c, "lab.now"), part(&g, "lab.games"));
-    page.put("c", &c);
-    page.put("g", &g);
-    let side = gtk::Box::new(gtk::Orientation::Vertical, theme::rem(GAP));
-    side.set_valign(gtk::Align::Start);
-    let tool = room();
-    tool.add_css_class("lab-tool");
-    side.append(&tool);
-    side.append(&tools(st));
-    page.put("t", &side);
-    let ui = Rc::new(Ui { st: Rc::downgrade(st), now, games, tool, running: RefCell::default(), places: RefCell::default(), read: Cell::new(false), busy: Cell::new(false), here: RefCell::default() });
+    // other programs for the same work, from the catalog
+    p.last(&links(tr("lab.tools"), &[("ghidra", "lab.ghidra"), ("imhex", "lab.imhex")].map(|(id, k)| link_row(st, Sign::Glyph("apps"), tr(k), "", To::Page("center-apps", Some(id))))));
+    let ui = Rc::new(Ui { st: Rc::downgrade(st), head, now, games, tool, running: RefCell::default(), places: RefCell::default(), read: Cell::new(false), busy: Cell::new(false), here: RefCell::default() });
     OPEN.set(Rc::downgrade(&ui));
     st.keep(ui.clone());
+    ui.say();
     ui.fill_tool();
     let u = Rc::downgrade(&ui);
     st.spawn(async move {
@@ -813,7 +778,7 @@ pub fn build(st: &Rc<Studio>, head: &Rc<Head>) -> gtk::Widget {
         drop(ui);
         // while the page is there; not looked at while nobody sees it
         loop {
-            let Some(seen) = u.upgrade().map(|u| u.now.is_mapped() || !u.read.get()) else { return };
+            let Some(seen) = u.upgrade().map(|u| u.now.root.is_mapped() || !u.read.get()) else { return };
             if seen {
                 let l = engine::bg(lab::sessions).await;
                 let Some(ui) = u.upgrade() else { return };
@@ -822,5 +787,5 @@ pub fn build(st: &Rc<Studio>, head: &Rc<Head>) -> gtk::Widget {
             glib::timeout_future(Duration::from_secs(3)).await;
         }
     });
-    super::scrolls(&page)
+    p.widget()
 }

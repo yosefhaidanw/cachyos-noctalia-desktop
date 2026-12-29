@@ -112,6 +112,17 @@ pub fn header(d: &adw::Dialog) -> adw::HeaderBar {
     h
 }
 
+/// Say `text` to a screen reader. Where the desktop has none to talk to (no accessibility bus) GTK
+/// stands in with a context that cannot announce, and calling it there ends the program.
+pub fn announce(w: &impl IsA<gtk::Accessible>, text: &str) {
+    use gtk::glib::translate::{from_glib_full, ToGlibPtr};
+    // (asked for by hand: there may be none at all, which the binding does not know)
+    let c: Option<gtk::ATContext> = unsafe { from_glib_full(gtk::ffi::gtk_accessible_get_at_context(w.as_ref().to_glib_none().0)) };
+    if c.is_some_and(|c| c.type_().name() != "GtkTestATContext") {
+        w.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+    }
+}
+
 /// "Back", with the key that does the same.
 pub fn up_button() -> gtk::Button {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
@@ -240,6 +251,39 @@ pub fn group(title: &str, desc: &str) -> adw::PreferencesGroup {
 }
 
 /// A boxed list (keyboard-navigable rows) for custom rows.
+/// A list that is longer than `most` ends in the middle of a line, not between two: so one sees that
+/// it goes on.
+pub fn show_there_is_more(sw: &gtk::ScrolledWindow, list: &gtk::ListBox, most: i32) {
+    let l = list.downgrade();
+    sw.connect_map(move |sw| {
+        let Some(l) = l.upgrade() else { return };
+        let mut heights = vec![];
+        let mut row = l.first_child();
+        while let Some(r) = row {
+            heights.push(r.measure(gtk::Orientation::Vertical, -1).1);
+            row = r.next_sibling();
+        }
+        sw.set_max_content_height(cut(&heights, most));
+    });
+}
+
+/// The largest height up to `most` that ends in the middle of a line; `most` when all fits.
+fn cut(heights: &[i32], most: i32) -> i32 {
+    if heights.iter().sum::<i32>() <= most {
+        return most;
+    }
+    let mut top = 0;
+    let mut best = most;
+    for h in heights {
+        if top + h / 2 > most {
+            break;
+        }
+        best = top + h / 2;
+        top += h;
+    }
+    best
+}
+
 pub fn boxed_list() -> gtk::ListBox {
     let l = gtk::ListBox::new();
     l.add_css_class("boxed-list");
@@ -1039,6 +1083,14 @@ pub fn tab_leaves(l: &gtk::ListBox) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_list_ends_in_the_middle_of_a_line() {
+        assert_eq!(cut(&[60, 60], 260), 260, "all of it is seen");
+        assert_eq!(cut(&[65; 6], 260), 65 * 3 + 32, "four lines would end at a line");
+        assert_eq!(cut(&[60; 6], 260), 60 * 3 + 30);
+        assert_eq!(cut(&[600, 60], 260), 260, "no line ends before it");
+    }
 
     #[test]
     fn a_date_as_people_say_it() {

@@ -7,7 +7,6 @@ use crate::engine::{Ctx, TState};
 use crate::i18n::{tr, trf, trn};
 use crate::kit::setting::NowOrLater;
 use crate::kit::*;
-use crate::shelf::Head;
 use crate::studio::Studio;
 use crate::theme::Width;
 use crate::widgets::label;
@@ -20,7 +19,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let at = st.take_at();
     match at.as_deref() {
         Some(a) if a == "while" || a.starts_with("while-") => play(st, a.strip_prefix("while-").map(String::from)),
-        Some("lab") if st.settings.borrow().lab.on => super::lab::build(st, &Head::new(&[], |_| {})),
+        Some("lab") if st.settings.borrow().lab.on => super::lab::build(st),
         _ => super::library::build(st, at),
     }
 }

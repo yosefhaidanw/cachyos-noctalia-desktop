@@ -345,6 +345,9 @@ fn way(b: &Back, btrfs: bool, last: Option<(u32, i64)>) -> Way {
         let l = trf("ut.w_last", &[&n, &widgets::date_in(&at.to_string())]);
         steps[1] = format!("{} {l}", steps[1]);
     }
+    if b.menu == Menu::Limine {
+        steps[1] = format!("{} {}", steps[1], quoted(tr("ut.w_open")));
+    }
     let know = all(&[if b.home_apart { "ut.w_files" } else { "ut.w_files_too" }, "ut.w_kernel"]);
     Way { first: tr(if b.menu == Menu::None { "ut.w_first_app" } else { "ut.w_first" }).into(), steps, know }
 }

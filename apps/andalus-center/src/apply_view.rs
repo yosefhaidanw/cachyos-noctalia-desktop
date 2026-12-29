@@ -141,11 +141,19 @@ pub struct ApplyView {
     undo: bool,
     setup: bool,
     run: RefCell<String>,
-    packages_changed: Cell<bool>,
+    due: RefCell<andalus_core::updates::Due>,
+    /// what the run had to say before it began (it is said again when it is over)
+    notes: RefCell<Vec<String>>,
+    /// somebody looks at the log, or a button of the pointer is down: the page stays
+    reading: Rc<Cell<bool>>,
+    held: Rc<Cell<bool>>,
     started: Cell<Option<Instant>>,
     waiting: Cell<bool>,
     ticker: RefCell<Option<glib::SourceId>>,
 }
+
+/// How long the full basin stands (it rises for 0.6 s of it).
+const AFTER: Duration = Duration::from_millis(1600);
 
 /// pending (a dot) · running (a spinner) · done · skipped · failed, at `size` px.
 fn icon_stack(size: i32) -> gtk::Stack {
@@ -534,7 +542,10 @@ impl ApplyView {
             undo,
             setup,
             run: RefCell::new(String::new()),
-            packages_changed: Cell::new(false),
+            due: RefCell::default(),
+            notes: RefCell::default(),
+            reading: Rc::default(),
+            held: Rc::default(),
             started: Cell::new(None),
             waiting: Cell::new(false),
             ticker: RefCell::new(None),
@@ -588,10 +599,11 @@ impl ApplyView {
 
     fn start(self: &Rc<Self>, st: &Rc<Studio>, task: Task, steps: Vec<StepInfo>) {
         *self.run.borrow_mut() = task.run_id();
-        self.packages_changed.set(task.changes_packages());
         if let Task::Apply { work, .. } = &task {
             for n in &work.notes {
-                self.body.append(&widgets::notice(crate::engine::Level::Warn, "", &crate::i18n::tx(n)));
+                let n = crate::i18n::tx(n);
+                self.body.append(&widgets::notice(crate::engine::Level::Warn, "", &n));
+                self.notes.borrow_mut().push(n);
             }
         }
         if steps.is_empty() {
@@ -710,7 +722,32 @@ impl ApplyView {
         frame.set_child(Some(&sc));
         frame.set_margin_top(8);
         exp.set_child(Some(&frame));
+        let w = Rc::downgrade(self);
+        exp.connect_expanded_notify(move |e| {
+            if let Some(v) = w.upgrade().filter(|_| e.is_expanded()) {
+                v.reading.set(true);
+            }
+        });
         self.body.append(&exp);
+        let (press, held) = (gtk::EventControllerLegacy::new(), self.held.clone());
+        press.set_propagation_phase(gtk::PropagationPhase::Capture);
+        press.connect_event(move |_, e| {
+            use gtk::gdk::EventType::{ButtonPress, ButtonRelease, TouchBegin, TouchCancel, TouchEnd};
+            match e.event_type() {
+                ButtonPress | TouchBegin => held.set(true),
+                ButtonRelease | TouchEnd | TouchCancel => held.set(false),
+                _ => {}
+            }
+            glib::Propagation::Proceed
+        });
+        st.win.add_controller(press.clone());
+        // (the window outlives this page)
+        let win = st.win.downgrade();
+        self.widget.connect_unrealize(move |_| {
+            if let Some(w) = win.upgrade().filter(|_| press.widget().is_some()) {
+                w.remove_controller(&press);
+            }
+        });
         self.headline.set_label(if self.undo { tr("apply.running_undo") } else { tr("apply.running") });
         // while it runs the overview is all that matters: more room for the steps at 700 px
         self.page_sub.set_visible(false);
@@ -786,6 +823,7 @@ impl ApplyView {
                 r.failed.push((row.title.clone(), why, row.tweak.clone()));
             }
         }
+        r.notes = self.notes.borrow().clone();
         r.log = self.log.text(&self.log.start_iter(), &self.log.end_iter(), false).to_string();
         r
     }
@@ -1184,8 +1222,29 @@ impl ApplyView {
                     w.present();
                 }
             }
+            Msg::Due(d) => {
+                self.due.replace(d);
+            }
             Msg::Finished { failures } => self.finish(st, failures),
         }
+    }
+
+    /// All went well: on to what it came to, once the basin has been seen full. Not under a press,
+    /// and not away from the log or from another page.
+    fn go_on(&self, st: &Rc<Studio>) {
+        let (w, page) = (Rc::downgrade(st), self.widget.downgrade());
+        let (held, reading) = (self.held.clone(), self.reading.clone());
+        glib::timeout_add_local(AFTER, move || {
+            let (Some(st), Some(_)) = (w.upgrade(), page.upgrade().filter(|p| p.is_mapped())) else { return glib::ControlFlow::Break };
+            if reading.get() || *st.page.borrow() != "apply" {
+                return glib::ControlFlow::Break;
+            }
+            if held.get() {
+                return glib::ControlFlow::Continue;
+            }
+            st.go("done");
+            glib::ControlFlow::Break
+        });
     }
 
     fn finish(&self, st: &Rc<Studio>, failures: usize) {
@@ -1240,7 +1299,7 @@ impl ApplyView {
             done,
             skipped,
             failed,
-            packages_changed: self.packages_changed.get(),
+            due: self.due.take(),
             simulated,
             undo: self.undo,
             took,
@@ -1248,6 +1307,9 @@ impl ApplyView {
         }));
         if *st.page.borrow() == "apply" {
             self.update_nav(st);
+        }
+        if failed == 0 {
+            self.go_on(st);
         }
         if st.auto_done.replace(false) {
             let w = Rc::downgrade(st);
