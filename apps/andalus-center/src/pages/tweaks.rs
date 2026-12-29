@@ -393,7 +393,7 @@ fn sched_ext() -> Option<String> {
 }
 
 /// What the CPU scheduler is, where the tool that sets it is there to open.
-fn scheduler_state() -> Option<String> {
+pub(super) fn scheduler_state() -> Option<String> {
     if !std::path::Path::new("/sys/kernel/sched_ext").exists() || !have("cachyos-kernel-manager") {
         return None;
     }

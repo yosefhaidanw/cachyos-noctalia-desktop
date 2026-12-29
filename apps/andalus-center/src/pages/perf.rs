@@ -289,6 +289,15 @@ impl Door {
 }
 
 /// So many rooms, or a low window: smaller figures and basins.
+/// In place of a value, so that the name stays.
+const BLANK: &str = "\u{2009}";
+
+/// The value nearest to so many seconds ago.
+fn then(h: &[Point], ago: f64) -> Option<f64> {
+    let off = |p: &Point| (p.ago.as_secs_f64() - ago).abs();
+    h.iter().min_by(|a, b| off(a).total_cmp(&off(b))).filter(|p| off(p) < 6.0)?.value
+}
+
 fn low(rooms: usize, w: Width) -> bool {
     theme::short() || matches!(w, Width::Small | Width::Normal) || rooms > if w == Width::Widest { 6 } else { 5 }
 }
@@ -363,7 +372,10 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Stage, Update) {
         d.iter().for_each(|x| x.lay(low(d.len(), w)));
     });
     let (weak, drawn) = (Rc::downgrade(st), stage.clone());
-    let update = move |v: &Values| {
+    let pointed: Rc<Cell<Option<f64>>> = Rc::default();
+    let (at, last) = (pointed.clone(), shown.clone());
+    let graph = pool.widget.clone();
+    let fill = move |v: &Values| {
         let Some(st) = weak.upgrade() else { return };
         let disks = crate::disks::reports(v);
         let (t, s) = verdict(v, &disks, machine);
@@ -387,20 +399,44 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Stage, Update) {
             d.set(&row_of(d.part, v, &disks), marks.iter().find(|m| m.0 == d.part).map(|m| m.1));
         }
         drawn.set_marks(&marks);
-        let load = |l: Option<f64>| l.map_or_else(|| tr("mach.no_reading").to_string(), percent);
-        pool.read(0, &load(machine::in_use(Part::Cpu, v)), &v.cpu.ghz.map(|g| stat_text(&format!("{g:.1} GHz"))).unwrap_or_default());
+        // (the rooms above have the values of now: here a value comes with the pointer, for its moment)
+        let ghz = v.cpu.ghz.map(|g| stat_text(&format!("{g:.1} GHz")));
+        let point = |h: &[Point], or: String| match pointed.get() {
+            Some(ago) => then(h, ago).map(percent).unwrap_or_else(|| "–".into()),
+            None => or,
+        };
+        let when = pointed.get().map(|a| trf("pc.ago", &[&format!("{a:.0}")])).unwrap_or_default();
+        pool.read(0, &point(&v.cpu.loads, ghz.unwrap_or_else(|| BLANK.into())), &when);
         let mut lines = vec![waves(&v.cpu.loads)];
         match v.main_gpu() {
             Some(g) if machine::silent(g) => pool.read(1, "", ""),
             Some(g) => {
-                pool.read(1, &if g.state == State::Asleep { tr("sn.asleep").to_string() } else { load(machine::in_use(Part::Gpu, v)) }, "");
+                pool.read(1, &point(&g.loads, if g.state == State::Asleep { tr("sn.asleep") } else { BLANK }.into()), "");
                 lines.push(waves(&g.loads));
             }
             None => pool.read(1, "", ""),
         }
         pool.set(lines);
     };
-    (sc.upcast(), stage, Box::new(update))
+    let fill = Rc::new(fill);
+    let m = gtk::EventControllerMotion::new();
+    let again = {
+        let (p, f, s) = (at, Rc::downgrade(&fill), last);
+        move |ago: Option<f64>| {
+            let Some(f) = f.upgrade().filter(|_| p.replace(ago) != ago) else { return };
+            let v = s.borrow().clone();
+            f(&v);
+        }
+    };
+    let a = again.clone();
+    m.connect_motion(move |m, x, _| {
+        let w = m.widget().map_or(1, |w| w.width()).max(1);
+        // time runs left to right in both languages
+        a(Some(((1.0 - x / f64::from(w)).clamp(0.0, 1.0) * 120.0).round()));
+    });
+    m.connect_leave(move |_| again(None));
+    graph.add_controller(m);
+    (sc.upcast(), stage, Box::new(move |v| fill(v)))
 }
 
 #[cfg(test)]

@@ -1,28 +1,7 @@
-/* Storage (pages/space.rs), and the rows of the computer's pages (pages/pcrows.rs). */
-.pc-row { min-height: 3.1rem; padding: .3rem .6rem; margin: 0 -.6rem; border-radius: 0; font-weight: 400; color: var(--ink); }
-.pc-row + .pc-row, box > box:not(:first-child) > .pc-fold { box-shadow: 0 -1px 0 var(--hairline); }
-button.pc-row:hover, button.pc-row.lit { background-color: var(--subtle); }
-.pc-row .know-d { font-size: .88rem; }
-.pc-end { font-size: 1.05rem; font-weight: 600; font-feature-settings: "tnum"; margin: 0 .3rem 0 .9rem; }
-.pc-end:dir(rtl) { margin: 0 .9rem 0 .3rem; }
-.pc-row glyph { color: var(--ink-2); }
-.pc-fold.open glyph { transform: rotate(90deg); }
-.pc-fold.open:dir(rtl) glyph { transform: rotate(-90deg); }
-.pc-fold .swatch { margin: 0 .8rem 0 0; }
-.pc-fold:dir(rtl) .swatch { margin: 0 0 0 .8rem; }
-/* (nothing in it yet: still easy to read) */
-button.pc-row:disabled { opacity: 1; filter: none; }
-button.pc-row:disabled glyph { opacity: 0; }
-.pc-inner { margin: 0 0 .5rem 1.85rem; }
-.pc-inner:dir(rtl) { margin: 0 1.85rem .5rem 0; }
-.sp-folders > .pc-inner { margin: 0 0 .5rem 0; }
-button.pc-do { min-height: 2.3rem; padding: 0 1.1rem; margin: 0 0 .15rem .9rem; font-size: .92rem; }
-button.pc-do:dir(rtl) { margin: 0 .9rem .15rem 0; }
-button.sp-in { min-height: 2.3rem; padding: .15rem .6rem; }
-.sp-in .pc-end { font-size: .95rem; font-weight: 500; }
-.sp-note { padding: .25rem 0; font-size: .9rem; color: var(--ink-2); }
-.sp-foot { margin: .5rem 0 -.4rem 0; }
-button.pc-row:hover, button.pc-row.lit, button.pc-row:focus-visible { border-radius: .45rem; }
-.sp-look { margin: .8rem 0 0 0; }
+/* Storage (pages/space.rs). */
+.sp-size { font-size: 1.05rem; font-weight: 600; font-feature-settings: "tnum"; }
+.sp-in .sp-size { font-size: .95rem; font-weight: 500; }
+krow.sp-lit { background-color: var(--subtle); }
+.sp-note { padding: .3rem .75rem; font-size: .9rem; color: var(--ink-2); }
+.sp-foot { margin: .2rem 0 0 0; }
 .sp-others { margin: 1.1rem .3rem 0 .3rem; }
-.small .pc-row { min-height: 2.8rem; }
