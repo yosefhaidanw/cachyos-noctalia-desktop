@@ -21,17 +21,22 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
-/// l: your devices, a: a new one.
-fn plan(w: Width) -> &'static Plan {
+/// Two rooms beside each other, under each other in a small window.
+pub(super) fn two(first: &impl IsA<gtk::Widget>, second: &impl IsA<gtk::Widget>) -> gtk::Box {
     use Track::{Auto, Fr, Rem};
-    const ONE: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto], map: &[&["l"], &["a"]] };
-    const TWO: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto], map: &[&["l", "a"]] };
-    const WIDE: Plan = Plan { cols: &[Rem(42.0), Rem(42.0), Fr(1.0)], rows: &[Auto], map: &[&["l", "a", "."]] };
-    match w {
+    const ONE: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto], map: &[&["a"], &["b"]] };
+    const TWO: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto], map: &[&["a", "b"]] };
+    const WIDE: Plan = Plan { cols: &[Rem(42.0), Rem(42.0), Fr(1.0)], rows: &[Auto], map: &[&["a", "b", "."]] };
+    let a = Areas::new(GAP, |w| match w {
         Width::Small => &ONE,
         Width::Normal => &TWO,
         Width::Wide | Width::Widest => &WIDE,
-    }
+    });
+    a.put("a", first);
+    a.put("b", second);
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    b.append(&a);
+    b
 }
 
 /// One calm column.
@@ -291,7 +296,6 @@ impl Court {
                 narrow(&b)
             }
             _ => {
-                let a = Areas::new(GAP, plan);
                 let l = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 l.add_css_class("so-side");
                 let g = group(tr("bl.paired"), "");
@@ -300,11 +304,7 @@ impl Court {
                 self.list.replace(Some(list));
                 l.append(&g.root);
                 l.append(&self.boot(&st));
-                a.put("l", &l);
-                a.put("a", &self.new_one(tr("bl.add"), false).root);
-                let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-                b.append(&a);
-                b
+                two(&l, &self.new_one(tr("bl.add"), false).root)
             }
         };
         self.hold.append(&v);

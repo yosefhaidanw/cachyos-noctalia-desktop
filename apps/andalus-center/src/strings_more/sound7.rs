@@ -37,7 +37,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("so.no_socket", "That did not work. Everything is as it was.", "لم ينجح ذلك، وبقي كل شيء كما كان."),
     ("so.refused", "The sound service did not take that. Nothing was changed.", "لم تقبل خدمة الصوت ذلك، ولم يتغير شيء."),
     ("so.try", "Try it", "جرّبه"),
-    ("so.try_d", "Says or plays something on that side only", "يُسمعك صوتًا من تلك الجهة وحدها"),
+    ("so.try_d", "You hear a voice from that side only", "تسمع صوتًا من تلك الجهة وحدها"),
     ("so.try_bad", "It could not be played here", "تعذّر تشغيله هنا"),
     ("so.mic_try", "Test the microphone", "جرّب الميكروفون"),
     ("so.mic_try_d", "You speak for five seconds, then you hear it", "تتكلم خمس ثوانٍ، ثم تسمع نفسك"),

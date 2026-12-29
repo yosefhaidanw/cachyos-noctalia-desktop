@@ -235,16 +235,17 @@ struct Playing {
     now: Rc<RefCell<Program>>,
 }
 
+/// Its own icon, where its desktop file is known and the icon is there.
 fn program_sign(p: &Program) -> Sign {
+    let there = |i: &str| i.starts_with('/') && std::path::Path::new(i).is_file() || gtk::gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(i));
     if let Some(id) = p.steam {
         let icon = format!("steam_icon_{id}");
-        let has = gtk::gdk::Display::default().is_some_and(|d| gtk::IconTheme::for_display(&d).has_icon(&icon));
-        return if has { Sign::Icon(icon) } else { Sign::Glyph("game") };
+        return if there(&icon) { Sign::Icon(icon) } else { Sign::Glyph("game") };
     }
     let app = p.desktop.as_ref().and_then(|d| gio::DesktopAppInfo::new(&if d.ends_with(".desktop") { d.clone() } else { format!("{d}.desktop") }));
     match app.and_then(|a| a.icon()).and_then(|i| i.to_string()) {
-        Some(i) => Sign::Icon(i.into()),
-        None => Sign::Glyph("window"),
+        Some(i) if there(&i) => Sign::Icon(i.into()),
+        _ => Sign::Glyph("window"),
     }
 }
 

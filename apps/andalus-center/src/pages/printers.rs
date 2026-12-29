@@ -3,7 +3,7 @@
 //! printer and letting a stopped one go on need CUPS's own right: KDE's page does both.
 //!
 //! What a job is called is shown and never written down.
-use super::blue::narrow;
+use super::blue::{narrow, two};
 use crate::engine::bg;
 use crate::glance;
 use crate::i18n::{tr, trf, trn};
@@ -45,7 +45,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let status = status(st);
     let p = Rc::new(page(st, &status));
     let hold = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    p.wide(&narrow(&hold));
+    p.wide(&hold);
     p.last(&links("", &[
         link_row(st, Sign::None, tr("pt.scan"), tr("pt.scan_d"), To::Page("center-apps", Some("skanpage"))),
         link_row(st, Sign::None, tr("pt.kde"), tr("pt.kde_d"), To::Kde(KDE)),
@@ -110,7 +110,7 @@ impl Desk {
         self.shows.set("");
         self.rooms.take();
         widgets::clear(&self.hold);
-        self.hold.append(&loading(2));
+        self.hold.append(&narrow(&loading(2)));
         self.status.say(tr("pt.looking"), tr("pt.looking_d"));
         self.status.level(None);
     }
@@ -120,6 +120,8 @@ impl Desk {
             Printing::Missing => "missing",
             Printing::Off => "off",
             Printing::Here { printers, found, .. } if printers.is_empty() && found.is_empty() => "none",
+            // (the ones nearby stand beside those one has)
+            Printing::Here { printers, found, .. } if !printers.is_empty() && !found.is_empty() => "two",
             Printing::Here { .. } => "here",
         };
         let (title, sub, l) = heading(&now);
@@ -158,19 +160,24 @@ impl Desk {
             _ => {
                 let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 b.add_css_class("so-side");
-                let room = |k: &'static str| {
+                let near = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                let room = |b: &gtk::Box, k: &'static str| {
                     let (g, l) = (group(tr(k), ""), thing_list(tr(k)));
                     g.add(&l.root);
                     b.append(&g.root);
                     (g, l)
                 };
                 // (what waits is why one comes here: before the rest, when there is something)
-                let r = Rooms { jobs: room("pt.jobs"), printers: room("pt.yours"), found: room("pt.found"), usual: RefCell::default() };
+                let r = Rooms { jobs: room(&b, "pt.jobs"), printers: room(&b, "pt.yours"), found: room(if what == "two" { &near } else { &b }, "pt.found"), usual: RefCell::default() };
                 self.rooms.replace(Some(r));
+                if what == "two" {
+                    self.hold.append(&two(&b, &near));
+                    return;
+                }
                 b
             }
         };
-        self.hold.append(&v);
+        self.hold.append(&narrow(&v));
     }
 
     fn again(self: &Rc<Self>) {

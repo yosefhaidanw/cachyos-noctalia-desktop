@@ -85,8 +85,6 @@ mod dial;
 mod engine;
 mod find;
 mod frame;
-// (Home's doors use the rest of it)
-#[allow(dead_code)]
 mod glance;
 mod glyph;
 mod handset;
