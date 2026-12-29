@@ -182,8 +182,10 @@ fn scrolling(p: &Rc<Page>, i: usize, d: &Device) -> Option<Group> {
         };
         let pad = d.touchpad;
         let w = Rc::downgrade(p);
+        let (name, says) = (row.name(), cards.map(|c| c.1));
         let ways = ways::build(&row.name(), cards, natural == pad, move |first| {
             if let Some(p) = w.upgrade() {
+                p.say_of(&name, live::pair(&name, says[usize::from(!first)]));
                 p.change(|v| v[i].set.natural = Some(first == pad));
             }
         });

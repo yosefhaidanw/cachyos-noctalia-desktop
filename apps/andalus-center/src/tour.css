@@ -10,8 +10,8 @@ button.dot:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; 
 
 .tour-nav { min-height: 2.7rem; padding: .7rem 1.75rem 1rem 1.75rem; }
 .tour-nav button { min-height: 2.7rem; min-width: 6.5rem; padding: 0 1.1rem; border-radius: .45rem; font-weight: 600; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 2px 0 var(--ledge-sh); }
-.tour-nav button.suggested-action { min-width: 9.5rem; background: #125763; color: #fffaf0; }
-.tour-nav button.suggested-action:hover { background: #0e4853; }
+.tour-nav button.suggested-action { min-width: 9.5rem; background: var(--act); color: var(--act-ink); }
+.tour-nav button.suggested-action:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
 .tour-nav button.later { min-width: 0; background: none; box-shadow: none; color: var(--act); font-weight: 600; margin: 0 .7rem; }
 .tour-nav button.later:hover { background: var(--subtle); }
 .tour-count { font-size: .94rem; color: var(--ink-2); margin: 0 1rem; }

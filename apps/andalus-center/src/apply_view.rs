@@ -1056,7 +1056,7 @@ impl ApplyView {
         if !fin {
             let frac = finished as f64 / total as f64;
             self.level(frac);
-            self.percent.set_label(&crate::i18n::percent((frac * 100.0).round() as u32));
+            self.percent.set_label(&crate::pages::machine::percent(frac * 100.0));
             // "now" is the step in line, not the download running alongside (unless it is all that is left)
             let order = self.order.borrow();
             let run_of = |bg: bool| order.iter().filter(|k| ks.get(*k) == Some(&StepState::Running)).filter_map(|k| info.get(k)).find(|i| i.background == bg);
@@ -1288,7 +1288,7 @@ impl ApplyView {
                 b.filling(false);
             }
         });
-        self.percent.set_label(&crate::i18n::percent(100));
+        self.percent.set_label(&crate::pages::machine::percent(100.0));
         // the title says it is over
         self.page_title.set_label(&if failed == 0 { tr("p6.finished").to_string() } else { crate::i18n::trn("p6.finished_n", failed, &[]) });
         self.skip.set_visible(false);
@@ -1342,6 +1342,11 @@ impl ApplyView {
                 }
             });
         }
+        // (what is done waits no longer: said now, not when the PC has been read anew)
+        if let (0, false, Some(ctx), Some(p)) = (failed, simulated, &*self.ctx.borrow(), &*self.plan.borrow()) {
+            let ids: Vec<String> = p.tweaks.iter().map(|t| t.id.clone()).collect();
+            crate::now::waits_no_more(st, ctx, &ids);
+        }
         if !simulated {
             if self.setup && st.mode.get() == Mode::Wizard {
                 // (what failed is tried again from what waits: the answers stay until all is done)
@@ -1371,6 +1376,11 @@ impl Studio {
                 widgets::forget_app_icons();
                 // (what came or went waits no longer: the home page counts it)
                 st.waiting.borrow_mut().carried_out(&ctx);
+                st.forget_done(&ctx);
+                // (on these pages the bar's button is the page's own)
+                if !["review", "apply", "done"].contains(&st.page.borrow().as_str()) {
+                    st.show_waiting();
+                }
                 *st.ctx.borrow_mut() = Some(Rc::new(ctx));
             }
         });

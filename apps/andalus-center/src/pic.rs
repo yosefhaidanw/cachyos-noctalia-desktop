@@ -121,14 +121,37 @@ impl Scene<'_> {
         }
     }
 
-    /// Text around a middle.
-    pub fn text(&self, x: f64, y: f64, t: &str, family: &str, size: f64, c: &str) {
+    fn layout(&self, t: &str, family: &str, size: f64) -> pango::Layout {
         let l = self.of.create_pango_layout(Some(t));
         let mut f = pango::FontDescription::new();
         f.set_family(family);
         f.set_weight(pango::Weight::Semibold);
         f.set_absolute_size(size * f64::from(pango::SCALE));
         l.set_font_description(Some(&f));
+        l
+    }
+
+    /// How wide and high a text of [`Scene::text`] is.
+    pub fn size_of(&self, t: &str, family: &str, size: f64) -> (f64, f64) {
+        let (w, h) = self.layout(t, family, size).pixel_size();
+        (f64::from(w), f64::from(h))
+    }
+
+    /// Text under a point, in lines no wider than `width`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn lines(&self, x: f64, top: f64, width: f64, t: &str, family: &str, size: f64, c: &str) {
+        let l = self.layout(t, family, size);
+        l.set_width((width.ceil() * f64::from(pango::SCALE)) as i32);
+        l.set_alignment(pango::Alignment::Center);
+        self.sn.save();
+        self.sn.translate(&pt(x - width.ceil() / 2.0, top));
+        self.sn.append_layout(&l, &rgba(c));
+        self.sn.restore();
+    }
+
+    /// Text around a middle.
+    pub fn text(&self, x: f64, y: f64, t: &str, family: &str, size: f64, c: &str) {
+        let l = self.layout(t, family, size);
         let (w, h) = l.pixel_size();
         self.sn.save();
         self.sn.translate(&pt(x - f64::from(w) / 2.0, y - f64::from(h) / 2.0));

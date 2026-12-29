@@ -74,11 +74,6 @@ pub fn pair(key: &str) -> String {
     table().get(key).map(|(en, ar)| format!("{en}\n{ar}")).unwrap_or_default()
 }
 
-/// A percentage as each language writes it: "10%" in English, "10٪" in Arabic (no space).
-pub fn percent(n: u32) -> String {
-    if is_arabic() { format!("\u{2066}{n}٪\u{2069}") } else { format!("{n}%") }
-}
-
 /// The text for `key` in the current language (the key itself when missing).
 pub fn tr(key: &'static str) -> &'static str {
     match try_tr(key) {

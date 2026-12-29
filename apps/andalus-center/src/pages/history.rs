@@ -523,6 +523,11 @@ impl Page {
 
     /// The chosen line, when it was asked for from elsewhere and is not on the screen.
     fn bring_into_view(self: &Rc<Self>) {
+        self.look_for_it(20);
+    }
+
+    /// (`tries`: a page that is just turning in has no height yet)
+    fn look_for_it(self: &Rc<Self>, tries: u32) {
         let w = Rc::downgrade(self);
         glib::timeout_add_local_once(std::time::Duration::from_millis(80), move || {
             let Some(p) = w.upgrade() else { return };
@@ -531,7 +536,16 @@ impl Page {
             let Some(sc) = p.list.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() else { return };
             let (a, Some(at)) = (sc.vadjustment(), b.compute_point(&p.list, &gtk::graphene::Point::zero())) else { return };
             let (y, h) = (f64::from(at.y()), f64::from(b.height()));
-            if y < a.value() || y + h > a.value() + a.page_size() {
+            if h < 1.0 || a.page_size() < 3.0 * h {
+                if tries > 0 {
+                    p.look_for_it(tries - 1);
+                }
+                return;
+            }
+            // (what the first screenful holds is shown from the top, with its day)
+            if y + h <= a.page_size() {
+                a.set_value(0.0);
+            } else if y < a.value() || y + h > a.value() + a.page_size() {
                 a.set_value(y - a.page_size() / 3.0);
             }
         });
@@ -625,6 +639,8 @@ impl Page {
             why.set_label(s);
             why.set_visible(true);
         };
+        // (all of them only together: the button under them says it)
+        let all_or_none = w.each.iter().all(|x| matches!(x, Way::Together(_)));
         // (one reason for all of them is said once)
         let whys: Vec<&str> = w.each.iter().filter_map(|x| if let Way::No(s, _) | Way::Changed(s) = x { Some(s.as_str()) } else { None }).collect();
         let once = whys.len() == rows.len() && whys.len() > 1 && whys.iter().all(|x| *x == whys[0]);
@@ -711,6 +727,11 @@ impl Page {
                         end(&b);
                     }
                 }
+                (_, Way::Together(s)) => {
+                    if !all_or_none {
+                        note(s);
+                    }
+                }
                 (_, Way::Changed(s)) => {
                     note(s);
                     own = true;
@@ -720,7 +741,7 @@ impl Page {
             }
         }
         // (a part of it was undone or changed since: "all 3" would no longer be true, and a last one has its own button)
-        let left = w.each.iter().filter(|x| matches!(x, Way::Undo { .. })).count();
+        let left = w.each.iter().filter(|x| matches!(x, Way::Undo { .. } | Way::Together(_))).count();
         let part = rows.iter().all(|r| r.0.setting().is_some()) && left < rows.len();
         if !w.whole || (alone && own) || (!alone && part && left < 2) {
             return;
@@ -785,6 +806,8 @@ enum Way {
     Undo { last: bool, simple: bool },
     /// why not alone, and the later run that is in the way
     No(String, Option<String>),
+    /// it goes back, but only with the rest of its run; why
+    Together(String),
     /// it was changed since, and not by us
     Changed(String),
 }
@@ -811,6 +834,8 @@ fn ways(run: &str, did: &[Thing]) -> Ways {
                 Ok(u) => Way::Undo { simple: simple(&u), last: andalus_core::now::run_of(id).is_some_and(|s| s.run == run) },
                 // (the only thing in it: then the whole run is this thing)
                 Err(Refusal::Old | Refusal::Packages | Refusal::Steps | Refusal::Shared(_)) if did.len() == 1 && whole => Way::None,
+                Err(Refusal::Steps) if whole => Way::Together(tr("ut.h_together").into()),
+                Err(r @ (Refusal::Old | Refusal::Packages | Refusal::Shared(_))) if whole => Way::Together(did::why(&r, &names)),
                 Err(r @ Refusal::Changed) => Way::Changed(did::why(&r, &names)),
                 Err(r) => Way::No(did::why(&r, &names), if let Refusal::Later(l) = &r { Some(l.clone()) } else { None }),
             }

@@ -13,7 +13,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("upd.size", "{} to download", "{} للتنزيل"),
     ("upd.size_na", "the size is not known", "الحجم غير معروف"),
     ("upd.at_alone", "Checked {}", "فُحص {}"),
-    ("upd.mb", "{} MB", "{} ميغابايت"),
+    ("upd.mb", "{} MB", "\u{2066}{} MB\u{2069}"),
     // buttons
     ("upd.stop", "Stop", "إيقاف"),
     ("upd.go_d", "Opens your terminal: you see everything there, answer its questions and type your password yourself.", "يفتح الطرفية لديك: ترى فيها كل شيء وتجيب عن أسئلتها وتكتب كلمة مرورك بنفسك."),

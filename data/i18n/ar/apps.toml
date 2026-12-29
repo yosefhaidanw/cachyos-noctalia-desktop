@@ -393,7 +393,7 @@ description = "تحل محل Arial وTimes، فتحافظ المستندات ع�
 
 [app.fonts-ms]
 description = "خطوط Arial وCalibri وTimes لتظهر ملفات Office كما هي."
-notes = "ينزّل نحو 5 غيغابايت من Microsoft ليستخرج الخطوط من Windows 11."
+notes = "ينزّل نحو ⁦5 GB⁩ من Microsoft ليستخرج الخطوط من Windows 11."
 
 [app.klassy]
 description = "إطارات نوافذ وأزرار بخيارات كثيرة جدًا."
@@ -520,7 +520,7 @@ description = "أكثر من 100 لعبة تعليمية للأطفال من 2 �
 
 [app.chatgpt]
 description = "مساعد OpenAI الذكي ChatGPT في نافذة خاصة به."
-notes = "ما زال نسخة أولية لنظام Linux. يشغل نحو 1.6 غيغابايت، وتطبيق الويب أصغر منه بكثير."
+notes = "ما زال نسخة أولية لنظام Linux. يشغل نحو ⁦1.6 GB⁩، وتطبيق الويب أصغر منه بكثير."
 
 [app.gemini-web]
 description = "مساعد Google الذكي في نافذة مستقلة."

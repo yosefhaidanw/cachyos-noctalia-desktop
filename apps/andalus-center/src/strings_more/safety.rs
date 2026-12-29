@@ -43,7 +43,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("net.kup_2", "Open the System Settings, look for “Backups”, switch on “Backups enabled” and press “Add New Plan…”.", "افتح إعدادات النظام وابحث عن «Backups»، وفعّل «Backups enabled»، ثم اضغط «Add New Plan…»."),
     ("net.kup_3", "Choose the folders, the drive as the destination and how often, and press “Apply”.", "اختر المجلدات، والقرص وجهةً، وعدد المرات، ثم اضغط «Apply»."),
     ("net.pika_1", "Connect a drive that is not the one your files are on.", "صِل قرصًا غير الذي عليه ملفاتك."),
-    ("net.pika_2", "Open Pika Backup, press “Setup Backup” and create a new repository on that drive. Keep its password in a safe place: without it the copy cannot be opened.", "افتح Pika Backup واضغط «Setup Backup» وأنشئ مستودعًا جديدًا على ذلك القرص. احفظ كلمة مروره في مكان آمن: دونها لا تُفتح النسخة."),
+    ("net.pika_2", "Open Pika Backup, press “Setup Backup” and create a new repository on that drive. If you give it a password, keep that in a safe place: without it the copy cannot be opened.", "افتح Pika Backup واضغط «Setup Backup» وأنشئ مستودعًا جديدًا على ذلك القرص. إن وضعت له كلمة مرور فاحفظها في مكان آمن: دونها لا تُفتح النسخة."),
     ("net.pika_3", "Press “Back Up Now”, then switch on “Regularly Create Backups” under “Schedule”.", "اضغط «Back Up Now»، ثم فعّل «Regularly Create Backups» تحت «Schedule»."),
     ("net.other_1", "Connect a drive that is not the one your files are on.", "صِل قرصًا غير الذي عليه ملفاتك."),
     ("net.other_2", "Open {}, choose that drive as the place and your home folder as what to keep.", "افتح {}، واختر ذلك القرص مكانًا للنسخ، ومجلدك الشخصي لما يُنسخ."),
