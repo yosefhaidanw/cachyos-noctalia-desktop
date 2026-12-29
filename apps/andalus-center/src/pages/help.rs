@@ -97,14 +97,20 @@ impl Data {
     }
 }
 
+struct Left {
+    id: String,
+    trail: Vec<View>,
+    linked: bool,
+}
+
 /// What a tool said, and when.
 type Seen = BTreeMap<String, (Instant, Report)>;
 
 thread_local! {
     static DATA: RefCell<Option<(Instant, Rc<Data>)>> = const { RefCell::new(None) };
     static SEEN: RefCell<Seen> = const { RefCell::new(BTreeMap::new()) };
-    /// what was open when a step led to another page: one comes back to it
-    static LEFT: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// what was open when a step led to another page, and the way that led there: one comes back to it
+    static LEFT: RefCell<Option<Left>> = const { RefCell::new(None) };
     static OWN: RefCell<Own> = RefCell::default();
 }
 
@@ -120,10 +126,6 @@ pub(super) fn remember(tool: &str, r: Report) {
 /// Something was repaired: what was seen before it says nothing any more.
 pub(super) fn forget() {
     SEEN.with(|s| s.borrow_mut().clear());
-}
-
-pub(super) fn leave(id: &str) {
-    LEFT.with(|l| l.replace(Some(id.into())));
 }
 
 /// What the report takes from here: the sentence, the trouble, and what was tried for it.
@@ -157,9 +159,8 @@ pub(super) struct Help {
     pub s: Rc<Status>,
     pub p: Page,
     pub data: Rc<Data>,
-    back: gtk::Button,
     /// another page led here: the way back from the first thing shown is the window's
-    linked: bool,
+    linked: Cell<bool>,
     trail: RefCell<Vec<View>>,
     /// counts what was shown: an answer that comes later belongs to something else
     turn: Cell<u32>,
@@ -173,10 +174,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let p = page(st, &s);
     let w = p.widget();
     w.add_css_class("h7");
-    let at = st.take_at().or_else(|| LEFT.with(|l| l.take()));
+    let at = st.take_at();
+    let left = LEFT.with(|l| l.take()).filter(|_| at.is_none());
     let known = DATA.with(|d| d.borrow().as_ref().filter(|(t, _)| t.elapsed() < Duration::from_secs(300)).map(|(_, d)| d.clone()));
     if let Some(d) = known {
-        fill(st, s, p, d, at);
+        fill(st, s, p, d, at, left);
         return w;
     }
     p.wide(&loading(5));
@@ -189,7 +191,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             Ok(d) => {
                 let d = Rc::new(d);
                 DATA.with(|x| x.replace(Some((Instant::now(), d.clone()))));
-                fill(&st, s, p, d, at);
+                fill(&st, s, p, d, at, left);
             }
             Err(e) => p.wide(&failed(tr("hp.load_failed"), tr("hp.load_failed_d"), &e, None)),
         }
@@ -197,24 +199,35 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     w
 }
 
-fn fill(st: &Rc<Studio>, s: Rc<Status>, p: Page, data: Rc<Data>, at: Option<String>) {
-    let back = widgets::up_button();
-    s.root.prepend(&back);
-    let first = at.as_deref().and_then(|a| address(&data, a));
-    let h = Rc::new(Help { st: Rc::downgrade(st), s, p, data, back, linked: first.is_some() && st.came_by_link(), trail: RefCell::default(), turn: Cell::new(0), tests: RefCell::default(), visit: RefCell::default() });
-    let w = Rc::downgrade(&h);
-    h.back.connect_clicked(move |_| {
-        if let Some(h) = w.upgrade() {
-            h.up();
-        }
-    });
+fn fill(st: &Rc<Studio>, s: Rc<Status>, p: Page, data: Rc<Data>, at: Option<String>, left: Option<Left>) {
+    let mut first = at.as_deref().and_then(|a| address(&data, a));
+    // (opened at once at some place: the question is the way back, unless another page led here)
+    let (mut trail, mut linked) = (vec![], first.is_some() && st.came_by_link());
+    if first.is_some() && !linked {
+        trail.push(View::Front);
+    }
+    let back_again = left.is_some();
+    if let Some(l) = left {
+        (first, trail, linked) = (Some(View::Visit(l.id)), l.trail, l.linked);
+    }
+    let h = Rc::new(Help { st: Rc::downgrade(st), s, p, data, linked: Cell::new(linked), trail: RefCell::new(trail), turn: Cell::new(0), tests: RefCell::default(), visit: RefCell::default() });
     let w = Rc::downgrade(&h);
     st.on_up(move || w.upgrade().is_some_and(|h| h.up()));
-    if let (Some(_), false) = (&first, h.linked) {
-        // (opened at once at some place: the question is the way back)
-        h.trail.borrow_mut().push(View::Front);
-    }
     h.open(first.unwrap_or(View::Front));
+    if back_again && linked {
+        // (Help was opened anew since, by the rail: no page is behind it any more. The window knows its
+        // own way back only when this page stands)
+        let w = Rc::downgrade(&h);
+        glib::idle_add_local_once(move || {
+            if let Some((h, st)) = w.upgrade().and_then(|h| Some((h.clone(), h.st.upgrade()?))) {
+                if h.linked.get() && !st.came_by_link() {
+                    h.linked.set(false);
+                    h.trail.borrow_mut().insert(0, View::Front);
+                    h.say_back(&st);
+                }
+            }
+        });
+    }
     st.keep(h);
 }
 
@@ -259,6 +272,22 @@ impl Help {
         self.open(to);
     }
 
+    /// The window's Back says where it leads: to what was open here before, or (None) out of Help.
+    fn say_back(&self, st: &Studio) {
+        st.inside(self.trail.borrow().last().map(|v| match v {
+            View::Front => tr(crate::order::place("troubleshoot").map_or("nav.back", |p| p.name)),
+            View::About(..) => tr("hp.b_about"),
+            View::Visit(_) => tr("hp.b_visit"),
+            View::All => tr("hp.b_all"),
+            View::Tests(_) => tr("hp.b_tests"),
+        }));
+    }
+
+    /// A step leads to another page: one comes back to this trouble, and from it the way one came.
+    pub fn leave(&self, id: &str) {
+        LEFT.with(|l| l.replace(Some(Left { id: id.into(), trail: self.trail.borrow().clone(), linked: self.linked.get() })));
+    }
+
     /// One back. False: the page itself is left.
     fn up(self: &Rc<Self>) -> bool {
         let Some(v) = self.trail.borrow_mut().pop() else { return false };
@@ -283,7 +312,7 @@ impl Help {
         self.p.clear();
         self.p.root.vadjustment().set_value(0.0);
         self.s.level(None);
-        self.back.set_visible(!self.trail.borrow().is_empty());
+        self.say_back(&st);
         match v {
             View::Front => front(&st, self),
             View::About(name, ids) => about(&st, self, &name, &ids),

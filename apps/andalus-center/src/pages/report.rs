@@ -65,6 +65,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 /// What the person says, what was tried, the language; and what will be in it.
 fn form(st: &Rc<Studio>, ui: &Rc<Ui>, wrong: Option<&str>) {
     ui.ready.set(false);
+    st.inside(None);
     ui.p.clear();
     ui.s.say(tr("hp.rep_title"), tr("hp.rep_d"));
     if let Some(e) = wrong {
@@ -212,13 +213,14 @@ fn make(st: &Rc<Studio>, ui: &Rc<Ui>) {
 /// The whole text, and what can be done with it.
 fn show(st: &Rc<Studio>, ui: &Rc<Ui>, text: &str) {
     ui.ready.set(true);
+    st.inside(Some(tr("hp.b_words")));
     ui.p.clear();
     ui.s.say(tr("hp.rep_ready"), tr("hp.rep_ready_d"));
     ui.text.set_text(text);
     ui.text.place_cursor(&ui.text.start_iter());
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     line.add_css_class("h7-line");
-    let (copy, save, back) = (main_button(tr("rep.copy")), button(tr("rep.save")), quiet_button(tr("hp.rep_back")));
+    let (copy, save) = (main_button(tr("rep.copy")), button(tr("rep.save")));
     let (w, u) = (Rc::downgrade(st), Rc::downgrade(ui));
     copy.connect_clicked(move |b| {
         if let (Some(st), Some(ui)) = (w.upgrade(), u.upgrade()) {
@@ -232,13 +234,7 @@ fn show(st: &Rc<Studio>, ui: &Rc<Ui>, text: &str) {
             save_text(&st, tr("rep.save_title"), "andalus-report.txt", whole(&ui));
         }
     });
-    let (w, u) = (Rc::downgrade(st), Rc::downgrade(ui));
-    back.connect_clicked(move |_| {
-        if let (Some(st), Some(ui)) = (w.upgrade(), u.upgrade()) {
-            form(&st, &ui, None);
-        }
-    });
-    for b in [&copy, &save, &back] {
+    for b in [&copy, &save] {
         line.append(b);
     }
     ui.p.wide(&line);
