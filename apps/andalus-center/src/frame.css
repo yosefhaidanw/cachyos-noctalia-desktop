@@ -567,6 +567,14 @@ button.kb-colour:checked { background: none; box-shadow: 0 0 0 2.5px var(--act);
 .line-room { min-height: 5.1rem; }
 .small .line-room { min-height: 4.6rem; }
 .small .lo-cmd { font-size: .98rem; }
+.lo-cmd.lo-none { font-family: inherit; font-size: 1.02rem; color: var(--ink-2); }
+.line-under { margin: .7rem 0 0 0; }
+.line-under .line-steps { margin: 0 .2rem; }
+.prop-box { margin: .2rem 1.6rem 1.4rem 1.6rem; }
+.prop-steps .line-step { font-size: 1.02rem; color: var(--ink); }
+.prop-box .line-box { margin: .35rem 0 0 0; padding: .5rem .5rem .5rem 1rem; min-height: 2.6rem; }
+.prop-box .lo-cmd { font-size: 1rem; }
+.prop-box .line-box button { margin: 0 0 0 .8rem; }
 button.basket-go.line-copy { margin: 0 0 0 1rem; padding: 0 1.6rem; }
 .line-steps { margin: .6rem .2rem 0 .2rem; }
 .nth { min-width: 1.45rem; min-height: 1.45rem; border-radius: .73rem; background: var(--act); color: var(--act-ink); font-size: .82rem; font-weight: 700; }

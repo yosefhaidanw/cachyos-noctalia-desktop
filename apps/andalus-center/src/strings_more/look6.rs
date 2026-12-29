@@ -35,6 +35,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tws.launcher-cleanup", "Hide developer tools and duplicates; nothing is removed", "إخفاء أدوات المطورين والمكرّر؛ لا يُحذف شيء"),
     ("tws.default-apps", "One app opens each kind of file", "تطبيق واحد يفتح كل نوع من الملفات"),
     ("tws.andalus-desktop-app", "Wallpapers, layouts and taskbars on a shortcut", "الخلفيات والتخطيطات وأشرطة المهام باختصار"),
+    ("tws.game-power", "Performance mode by itself for every Steam game", "وضع الأداء تلقائيًا لكل ألعاب Steam"),
+    ("tws.dual-gpu-games", "Steam asks for this laptop's NVIDIA card", "يطلب Steam بطاقة NVIDIA في هذا الحاسوب المحمول"),
     ("tws.ntsync", "Smoother Windows games through Proton", "ألعاب ويندوز أسلس عبر Proton"),
     ("tws.mangohud-config", "FPS and temperatures over your game", "معدل الإطارات ودرجات الحرارة فوق اللعبة"),
     ("tws.gamemode-group", "GameMode speeds up games without a password", "يسرّع GameMode الألعاب دون طلب كلمة المرور"),

@@ -8,6 +8,7 @@ pub mod eac;
 pub mod everyday;
 pub mod fixes;
 pub mod gear;
+pub mod games7;
 pub mod grids;
 pub mod input7;
 pub mod keyboard;
@@ -81,4 +82,5 @@ pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'sta
         .chain(undo7::STRINGS)
         .chain(input7::STRINGS)
         .chain(sound7::STRINGS)
+        .chain(games7::STRINGS)
 }

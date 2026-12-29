@@ -24,6 +24,8 @@
 //!   andalus look check [preset|option]     is every part of it in effect, and if not, why
 //!   andalus look apply <preset|option> [--yes]   choose it (journalled: andalus undo puts it back)
 //!   andalus shortcuts [check|fix]          do KDE's global shortcuts answer; put dead ones back in use
+//!   andalus games power                    full power while a Steam game runs (the user service
+//!                                          andalus-gamepower.service; writes nothing)
 //!   andalus sensors                        temperatures and fan speeds, read once
 //!   andalus hardware report                what this laptop allows (fans, power modes, keyboard light): read
 //!                                          only, without serial numbers or names, to copy and send
@@ -33,6 +35,7 @@
 //!   andalus keyboard light restore         the chosen colour of the keys once more (at sign-in)
 //!   andalus look export <file|->           save the look in effect now (one option per group) as TOML
 //!   andalus look import <file> [--plan] [--yes]  apply a saved look (--plan: only show what changes)
+mod gamepower;
 mod shortcuts;
 
 use andalus_core::apply;
@@ -687,6 +690,7 @@ fn main() -> ExitCode {
         Some("look") => look_cmd(rest),
         Some("pack") => pack_cmd(rest),
         Some("shortcuts") => shortcuts::cmd(rest),
+        Some("games") => gamepower::cmd(rest),
         Some("sensors") => sensors(),
         Some("hardware") if rest == ["report"] => {
             print!("{}", andalus_core::hardware::read(&andalus_core::live::root()).report());
