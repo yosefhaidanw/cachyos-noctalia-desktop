@@ -15,13 +15,7 @@ case "${1:-check}" in
         if [ ! -d "/usr/lib/modules/$(uname -r)" ]; then say warn pkg_restart_kernel; fi
         last=$(grep 'starting full system upgrade' /var/log/pacman.log 2>/dev/null | tail -1 | sed -E 's/^\[([^]]*)\].*/\1/' | cut -c1-10)
         [ -n "$last" ] && fact ts_last_update "$last"
-        if have checkupdates; then
-            u=$(timeout 60 checkupdates 2>/dev/null)
-            n=$(echo -n "$u" | grep -c .)
-            if [ "$n" -gt 0 ]; then say info pkg_updates "$n"; offer update; else say ok pkg_up_to_date; fi
-        else
-            offer update
-        fi
+        offer update
         d=$(pacman -Dk 2>&1)
         echo "\$ pacman -Dk"; echo "$d"
         if echo "$d" | grep -q 'missing'; then say fail pkg_deps_missing; offer update; else say ok pkg_deps_ok; fi

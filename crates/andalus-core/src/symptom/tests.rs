@@ -185,3 +185,58 @@ fn checks_say_what_is_wrong() {
     assert_eq!(run("audio-low", "audio", "unmute-mic").statuses[0].key, "audio_mic_on");
     assert_eq!(std::fs::read_to_string(&done).unwrap(), "set-source-mute @DEFAULT_SOURCE@ 0\n");
 }
+
+#[test]
+fn the_ten_fit_the_pc_and_stay_in_their_places() {
+    let s = all().0;
+    let ids = |has: &[&'static str]| s.ten(&has.iter().copied().collect(), &|_| true).iter().map(|x| x.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&["games", "wake", "wifi", "battery", "bluetooth"]), TEN);
+    let plain = ids(&[]);
+    assert_eq!(plain[..2], ["no-sound", "no-internet"]);
+    assert_eq!((plain.len(), plain.iter().collect::<BTreeSet<_>>().len()), (10, 10), "{plain:?}");
+    assert_eq!(ids(&["wake", "battery", "wifi"])[2..4], ["battery", "wifi"]);
+    assert!(TEN.iter().chain(&INSTEAD).all(|x| s.get(x).unwrap().what.as_ref().is_some_and(|w| !w.ar.is_empty())));
+}
+
+#[test]
+fn a_visit_begins_with_what_was_found() {
+    let s = all().0;
+    let m = Manifest::load().unwrap();
+    let plan = |id: &str, said: &[(&str, &str)]| {
+        let seen: BTreeMap<String, Report> = said.iter().map(|(t, o)| (t.to_string(), crate::trouble::parse(o))).collect();
+        s.plan(s.get(id).unwrap(), &m, &|_| true, &seen).into_iter().map(|n| n.step).collect::<Vec<_>>()
+    };
+    // muted: that first; not muted: no word of it
+    let v = plan("no-sound", &[("audio", "@status\twarn\taudio_out_muted\tBuds\n@offer\tunmute\n")]);
+    assert_eq!(v[0], "unmute");
+    let v = plan("no-sound", &[("audio", "@status\tok\taudio_out_ok\tBuds\t60%\n")]);
+    assert!(!v.contains(&"unmute".into()) && !v.contains(&"forget-sound".into()) && v[0] == "choose-output", "{v:?}");
+    // a sign-in page only where the network asks for one
+    assert!(!plan("no-internet", &[]).contains(&"sign-in".into()));
+    assert_eq!(plan("no-internet", &[("network", "@status\tfail\tnet_portal\n")])[0], "sign-in");
+    assert_eq!(plan("update-fails", &[("pacman-lock", "@status\twarn\tlock_stale\n@offer\tremove-lock\n"), ("update-try", "@status\tfail\ttry_keys\n@offer\trefresh-keys\n")])[..2], ["refresh-keys", "remove-lock"]);
+    // (previews are repaired where they are missing; else there is nothing to try)
+    for x in s.symptom.iter().filter(|x| x.id != "thumbnails") {
+        assert!(!plan(&x.id, &[]).is_empty(), "{} has nothing to try when nothing is found", x.id);
+    }
+}
+
+#[test]
+fn what_a_pc_has() {
+    let t = crate::scratch::Scratch::new("symptom-has");
+    let put = |p: &str, s: &str| {
+        let p = t.join(p);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, s).unwrap();
+    };
+    assert!(has(&t).is_empty());
+    put("sys/class/power_supply/mouse/type", "Battery\n");
+    put("sys/class/power_supply/mouse/scope", "Device\n");
+    put("sys/power/state", "freeze mem\n");
+    put("proc/cpuinfo", "flags\t\t: fpu vme\n");
+    assert_eq!(has(&t), BTreeSet::from(["wake"]));
+    put("sys/class/power_supply/BAT0/type", "Battery\n");
+    put("sys/class/net/wlan0/wireless/x", "");
+    put("proc/cpuinfo", "flags\t\t: fpu hypervisor\n");
+    assert_eq!(has(&t), BTreeSet::from(["battery", "wifi"]));
+}

@@ -531,6 +531,7 @@ net_gateway_ok = { en = "The router answers.", ar = "الموجّه يستجيب
 net_gateway_quiet = { en = "The router does not answer pings (many do not).", ar = "الموجّه لا يردّ على اختبار ping (كثير منها لا يردّ)." }
 net_internet_ok = { en = "The internet is reachable.", ar = "الإنترنت متاح." }
 net_no_internet = { en = "The internet is not reachable.", ar = "لا يمكن الوصول إلى الإنترنت." }
+net_portal = { en = "This network wants you to sign in first, on its own page.", ar = "تطلب هذه الشبكة تسجيل الدخول أولًا في صفحتها." }
 net_dns_ok = { en = "Website names are found.", ar = "أسماء المواقع تُحلّ بنجاح." }
 net_dns_fail = { en = "The internet works but website names are not found (DNS).", ar = "الإنترنت يعمل لكن أسماء المواقع لا تُحلّ (DNS)." }
 net_restarted = { en = "{} was restarted.", ar = "أُعيد تشغيل {}." }
@@ -684,8 +685,6 @@ fonts_failed = { en = "The font cache could not be rebuilt; see Details.", ar = 
 fonts_rebuilt = { en = "The font cache was rebuilt.", ar = "أُعيد بناء ذاكرة الخطوط." }
 # packages
 pkg_restart_kernel = { en = "The kernel was updated: restart the PC.", ar = "حُدّثت النواة: أعد تشغيل الحاسوب." }
-pkg_updates = { en = "Updates waiting: {}.", ar = "تحديثات بالانتظار: {}." }
-pkg_up_to_date = { en = "Everything is up to date.", ar = "كل شيء محدّث." }
 pkg_deps_missing = { en = "Some packages miss what they need; update everything.", ar = "تنقص بعض الحزم ما تحتاجه؛ حدّث كل شيء." }
 pkg_deps_ok = { en = "No missing dependencies.", ar = "لا توجد اعتماديات ناقصة." }
 pkg_broken = { en = "Packages with missing files: {}.", ar = "حزم تنقصها ملفات: {}." }
