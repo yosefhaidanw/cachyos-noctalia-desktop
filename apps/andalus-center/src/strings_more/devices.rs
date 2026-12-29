@@ -11,7 +11,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("scr.main", "Main screen", "الشاشة الرئيسية"),
     ("scr.is_off", "Off", "مطفأة"),
     ("scr.repeats", "Shows the same", "تعرض الصورة نفسها"),
-    ("scr.inches", "{} inch", "\u{200f}{} بوصة"),
+    ("scr.inches", "{} inches", "\u{200f}{} بوصة"),
     ("scr.identify", "Which is which?", "أي شاشة هذه؟"),
     ("scr.identify_d", "Writes its name on every screen for a moment", "يكتب على كل شاشة اسمها للحظة"),
     ("scr.no_identify", "The names could not be shown", "تعذّر عرض الأسماء"),

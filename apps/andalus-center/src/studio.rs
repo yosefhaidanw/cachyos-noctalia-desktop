@@ -972,7 +972,7 @@ impl Studio {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
                 "games" => sh.ground.set_light(0.78, Some(crate::pages::games::court)),
-                "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
+                "devices" => sh.ground.set_light(0.8, None),
                 "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" | "profiles" => sh.ground.set_light(0.8, Some(crate::pages::center::court)),
                 "review" | "apply" | "done" | "status" | "updates" | "safety" | "sensors" | "startup" | "space" | "report" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),

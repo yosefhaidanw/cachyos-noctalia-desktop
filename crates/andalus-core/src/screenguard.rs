@@ -224,6 +224,16 @@ pub fn main_now(key: &str) -> std::result::Result<String, Stop> {
     }
 }
 
+/// Take [`main_now`] back, a moment later and also without a question.
+pub fn undo_now(run: &str) -> Result<()> {
+    let u = apply::plan_undo(run);
+    let e = u.user.first().ok_or("nothing to put back")?;
+    apply::undo_user(run, e)?;
+    apply::record_undo(run, &apply::new_run_id(), 0);
+    journal::touched();
+    Ok(())
+}
+
 /// The old setup, as far as its screens are still there; tried more than once.
 fn restore(t: &Trial) -> Result<()> {
     let mut err = String::new();

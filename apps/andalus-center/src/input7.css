@@ -28,4 +28,9 @@ button.way:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 4px;
 .in-kinds-head { border-spacing: .5rem; padding: .3rem .2rem .2rem .2rem; min-height: 2.4rem; }
 .in-kinds-foot { border-spacing: .7rem; padding: .7rem .2rem .2rem .2rem; }
 .in-keys { margin: .35rem 0 .1rem 0; }
-.in-note { margin: 0 0 .5rem 0; }
+.in-note { padding: 0 1rem .5rem 1rem; }
+.small .in-note { padding: 0 .85rem .4rem .85rem; }
+
+/* screens: what is chosen and not tried yet, at the lower edge */
+.scr-bar { margin: .5rem 1.6rem .9rem 1.6rem; }
+.small .scr-bar { margin: .4rem 1.2rem .6rem 1.2rem; }

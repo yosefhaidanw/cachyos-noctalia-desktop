@@ -233,7 +233,7 @@ fn languages(p: &Rc<Page>) {
     let list = Rc::new(thing_list(tr("kb.t_lang")));
     g.add(&list.root);
     let full = label(tr("kb.full"), &["k-what", "in-note"]);
-    g.add_free(&full);
+    g.add(&full);
     let (w, l2) = (Rc::downgrade(p), list.clone());
     let rows = move |k: &Keyboard| {
         let Some(p) = w.upgrade() else { return };
@@ -416,7 +416,7 @@ fn field(p: &Rc<Page>, rows: impl Fn(&Keyboard) + 'static) -> gtk::Box {
 fn switching(p: &Rc<Page>) -> Group {
     let g = group(tr("kb.switch"), "");
     let hint = label(tr("in.with_two"), &["k-what", "in-note"]);
-    g.add_free(&hint);
+    g.add(&hint);
     let mut more = None;
     let rare = p.live.has.borrow();
     let rare = &SWITCH[2..].iter().filter(|o| rare.switches(o)).map(|o| pair_name(o)).collect::<Vec<_>>();

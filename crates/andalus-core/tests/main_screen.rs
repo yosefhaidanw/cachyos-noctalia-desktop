@@ -27,6 +27,11 @@ fn another_main_screen_can_be_undone_from_the_history() {
     assert!(screens::read().unwrap().setup().same(&whole), "every screen as it was");
     assert_eq!(main(), first);
 
+    // the toast's way: the same, and it is noted
+    let run = screenguard::main_now(&other).unwrap();
+    screenguard::undo_now(&run).unwrap();
+    assert!(screens::read().unwrap().setup().same(&whole) && apply::plan_undo(&run).user.is_empty());
+
     // it is the main one already, or not there: nothing happens and nothing is noted
     let notes = journal::read().len();
     assert!(screenguard::main_now(&first).is_err() && screenguard::main_now("nobody").is_err());

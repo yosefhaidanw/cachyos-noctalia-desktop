@@ -31,7 +31,8 @@ button.scr.off:checked { box-shadow: 0 0 0 3px var(--act); }
 .scr-check:dir(rtl) button.ledge { margin: 0 .8rem 0 0; }
 
 button.ledge.setup { padding: .6rem .7rem; font-weight: 400; min-height: 0; }
-.setup-pic { min-height: 3.2rem; color: #125763; }
+.setup-pic { min-height: 3.2rem; color: var(--act); }
+.k-look.use .setup-pic { color: #125763; }
 .setup-name { font-size: .94rem; font-weight: 600; margin: .4rem 0 0 0; }
 .setup-what { font-size: .82rem; color: var(--ledge-ink2); }
 button.setup-forget { min-width: 1.9rem; min-height: 1.9rem; padding: 0; margin: .2rem; border-radius: .4rem; background: none; box-shadow: none; color: var(--ledge-ink2); }

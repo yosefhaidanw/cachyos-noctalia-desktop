@@ -70,7 +70,7 @@ pub fn run(st: &Rc<Studio>, job: Job, done: impl FnOnce(&Rc<Studio>) + 'static) 
 }
 
 /// Why nothing was changed, or not for good. (The reason in detail goes to the log.)
-fn stop_words(e: &Stop) -> String {
+pub(super) fn stop_words(e: &Stop) -> String {
     let (key, why) = match e {
         Stop::Refused(w) => ("scr.refused", w.as_str()),
         Stop::Back(w) => ("scr.not_taken", w.as_str()),

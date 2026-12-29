@@ -443,6 +443,19 @@ pub fn page<R: Send + 'static>(st: &Rc<Studio>, head: &crate::shelf::Head, rows:
 /// The page's groups in columns, two of them also in a small window: rows of short words and
 /// sliders can still be read there, and everything lies above the edge.
 pub fn columns(p: &kit::Page) -> crate::column::Cols {
+    let c = own_columns();
+    p.wide(&c);
+    c
+}
+
+/// The same in a box that is filled anew by itself.
+pub fn columns_in(b: &gtk::Box) -> crate::column::Cols {
+    let c = own_columns();
+    b.append(&c);
+    c
+}
+
+fn own_columns() -> crate::column::Cols {
     let c = crate::column::Cols::with(500, 3, 18);
     c.add_css_class("k-cols");
     let c2 = c.downgrade();
@@ -451,7 +464,6 @@ pub fn columns(p: &kit::Page) -> crate::column::Cols {
             c.least(if w == crate::theme::Width::Small { 350 } else { 500 });
         }
     });
-    p.wide(&c);
     c
 }
 
@@ -486,11 +498,6 @@ impl<T: Send + 'static> Newest<T> {
             }
             me.busy.set(false);
         });
-    }
-
-    /// Something is on its way.
-    pub fn busy(&self) -> bool {
-        self.busy.get()
     }
 }
 

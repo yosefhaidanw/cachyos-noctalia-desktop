@@ -50,7 +50,7 @@ pub fn add(p: &Rc<Page>, l: Layout, keys: bool) {
 pub fn open(p: &Rc<Page>, kind_of: Option<usize>) {
     let Some(st) = p.st.upgrade() else { return };
     let title = tr(if kind_of.is_some() { "in.which_keyboard" } else { "kb.add" });
-    let d = adw::Dialog::builder().title(title).content_width(rem(31.0)).content_height(rem(33.0)).build();
+    let d = adw::Dialog::builder().title(title).content_width(rem(31.0)).content_height(rem(37.0)).build();
     let views = gtk::Stack::builder().hhomogeneous(true).vhomogeneous(true).build();
     d.set_child(Some(&views));
     if let Some(i) = kind_of {
@@ -72,7 +72,7 @@ pub fn open(p: &Rc<Page>, kind_of: Option<usize>) {
             if let Some(old) = views.child_by_name("kinds") {
                 views.remove(&old);
             }
-            views.add_named(&kinds(&p, &d, &k.code, None, one.then_some(k.variant).filter(|_| one)), Some("kinds"));
+            views.add_named(&kinds(&p, &d, &k.code, None, one.then_some(k.variant)), Some("kinds"));
             views.set_visible_child_name("kinds");
         }
     });
@@ -298,6 +298,15 @@ fn kinds(p: &Rc<Page>, d: &adw::Dialog, code: &str, now: Option<(usize, String)>
     foot.append(&no);
     foot.append(&yes);
     b.append(&foot);
+    // (what is chosen is most often right: Enter takes it)
+    yes.connect_map(|y| {
+        let y = y.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(y) = y.upgrade() {
+                y.grab_focus();
+            }
+        });
+    });
     b
 }
 

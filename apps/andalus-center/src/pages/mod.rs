@@ -43,6 +43,7 @@ pub mod safety;
 pub mod screen_head;
 pub mod screens;
 pub mod screens_ask;
+mod screens_wall;
 pub mod sensors;
 pub mod settings;
 pub mod shop;
