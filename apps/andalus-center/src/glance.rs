@@ -138,19 +138,27 @@ fn say_bluetooth(s: &State) -> Short {
 }
 
 fn say_mine(v: &[Device]) -> Short {
-    let v: Vec<&Device> = v.iter().filter(|d| d.link != Link::Inside).collect();
-    // the emptiest of those that need charging, and are not at it
-    let need = |d: &&&Device| match d.battery {
-        Some(Battery::Has { charge: Charge::Charging | Charge::Full, .. }) | Some(Battery::Away) | None => None,
-        Some(Battery::Has { left: Left::Percent(p), .. }) => (p <= LOW).then_some(p),
-        Some(Battery::Has { left: Left::Level(Level::Critical), .. }) => Some(5),
-        Some(Battery::Has { left: Left::Level(Level::Low), .. }) => Some(LOW),
-        Some(_) => None,
-    };
-    if let Some((_, d)) = v.iter().filter_map(|d| Some((need(&d)?, d))).min_by_key(|x| x.0) {
+    if let Some(d) = emptiest(v) {
         return Some((trf("gl7.sound", &[&gear::name(d), &d.battery.map(gear::battery_line).unwrap_or_default()]), true));
     }
-    (!v.is_empty()).then(|| (trn("gl7.connected", v.len(), &[]), false))
+    let n = v.iter().filter(|d| d.link != Link::Inside).count();
+    (n > 0).then(|| (trn("gl7.connected", n, &[]), false))
+}
+
+/// How full its battery is, when it asks to be charged and is not at it.
+pub fn needs_charge(d: &Device) -> Option<u8> {
+    match d.battery? {
+        Battery::Has { charge: Charge::Charging | Charge::Full, .. } => None,
+        Battery::Has { left: Left::Percent(p), .. } => (p <= LOW).then_some(p),
+        Battery::Has { left: Left::Level(Level::Critical), .. } => Some(5),
+        Battery::Has { left: Left::Level(Level::Low), .. } => Some(LOW),
+        _ => None,
+    }
+}
+
+/// Of those that need charging the emptiest.
+pub fn emptiest(v: &[Device]) -> Option<&Device> {
+    v.iter().filter(|d| d.link != Link::Inside).filter_map(|d| Some((needs_charge(d)?, d))).min_by_key(|x| x.0).map(|x| x.1)
 }
 
 fn say_printers(v: &[Printer]) -> Short {

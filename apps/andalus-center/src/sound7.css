@@ -14,3 +14,9 @@ levelbar.so-level block.filled { background: var(--act); }
 .bl-how { font-size: 1.02rem; line-height: 1.5; color: var(--ink); margin-top: .15rem; }
 .bl-number { font-size: 2.6rem; font-weight: 700; letter-spacing: .12em; margin: .4rem 0; font-feature-settings: "tnum"; }
 .bl-turn { border-spacing: .7rem; }
+/* how much is left: the number first, its water beside it */
+.gr-tank { border-spacing: .9rem; }
+.gr-left { font-size: 1.7rem; font-weight: 700; font-feature-settings: "tnum"; }
+.gr-tank basin { min-width: 5rem; min-height: 3.2rem; border-radius: .4rem; }
+.gr-about { border-spacing: .35rem; padding: .1rem 0 .5rem 0; }
+.gr-about krow { padding-left: 0; padding-right: 0; }
