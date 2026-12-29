@@ -143,7 +143,7 @@ fn devices(r: &Report) -> Group {
 }
 
 /// Names and versions, for a forum or a friend who helps.
-fn versions(r: &Report) -> Group {
+fn versions(r: &Report, missing: Option<&str>) -> Group {
     let g = group("", "");
     let f = g.fold(tr("dr.versions"), tr("dr.versions_d"));
     for (n, v) in &r.versions {
@@ -153,6 +153,10 @@ fn versions(r: &Report) -> Group {
             n => ltr(n),
         };
         f.add(&fact_row(&says, &ltr(v)).row);
+    }
+    // (only told: it belongs to the start of the system, which is not touched from here)
+    if let Some(p) = missing {
+        f.add(&fact_row(tr("dr.ucode"), &trf("dr.ucode_no", &[&ltr(p)])).row);
     }
     for d in &r.devices {
         if let Some(m) = &d.driver {
@@ -174,6 +178,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let state = ctx.state(TWEAK);
         // (pictures: ANDALUS_CENTER_DRIVERS=offer)
         let offered = matches!(state, TState::Needed(_)) || std::env::var("ANDALUS_CENTER_DRIVERS").is_ok_and(|v| v == "offer");
+        // (pictures: ANDALUS_CENTER_DRIVERS=ucode)
+        let fake = std::env::var("ANDALUS_CENTER_DRIVERS").is_ok_and(|v| v == "ucode");
+        let missing = ctx.hw.microcode.as_ref().filter(|m| fake || !m.1).map(|m| m.0.clone());
         let wait = loading(5);
         holder.append(&wait);
         let (w, h) = (Rc::downgrade(st), holder.downgrade());
@@ -207,7 +214,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             if !r.devices.is_empty() {
                 p.put(&devices(&r).root);
             }
-            p.put(&versions(&r).root);
+            p.put(&versions(&r, missing.as_deref()).root);
             p.last(&links(
                 "",
                 &[

@@ -10,6 +10,9 @@ use std::rc::Rc;
 
 const NAME: &str = "org.freedesktop.UPower.PowerProfiles";
 const PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
+/// Whether the PC runs on its battery is told by another service.
+const UPOWER: &str = "org.freedesktop.UPower";
+const UPOWER_PATH: &str = "/org/freedesktop/UPower";
 
 /// The service's names, from quiet to fast.
 pub(crate) const MODES: [(&str, &str); 3] = [("power-saver", "mode.quiet"), ("balanced", "mode.balanced"), ("performance", "mode.fast")];
@@ -21,6 +24,23 @@ pub enum Hold {
     Game,
     /// another app (a video call, a system update)
     App,
+}
+
+/// Why the PC runs slower than the mode allows, in the service's words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Limit {
+    Lap,
+    Hot,
+    Other,
+}
+
+fn limit_of(why: &str) -> Option<Limit> {
+    match why {
+        "" => None,
+        "lap-detected" => Some(Limit::Lap),
+        "high-operating-temperature" => Some(Limit::Hot),
+        _ => Some(Limit::Other),
+    }
 }
 
 /// `who`: the names the holders gave themselves.
@@ -38,6 +58,9 @@ pub struct Power {
     offered: RefCell<Vec<&'static str>>,
     active: RefCell<String>,
     held: Cell<Option<Hold>>,
+    limited: Cell<Option<Limit>>,
+    battery: Cell<bool>,
+    source: RefCell<Option<gio::DBusProxy>>,
     fake: bool,
     watchers: RefCell<Vec<Changed>>,
 }
@@ -45,9 +68,14 @@ pub struct Power {
 impl Power {
     pub fn new() -> Rc<Power> {
         // screenshots: ANDALUS_CENTER_POWER=<mode> stands in for the service
-        // (<mode>:game or <mode>:app: held by one)
+        // (<mode>:game or <mode>:app: held by one; <mode>:lap-detected: the PC limits itself;
+        // <mode>:battery: it runs on its battery)
         let fake = std::env::var("ANDALUS_CENTER_POWER").ok().filter(|v| !v.is_empty());
+        let limited = fake.as_deref().and_then(|f| f.split_once(':')).map_or("", |x| x.1);
+        let limited = if matches!(limited, "lap-detected" | "high-operating-temperature") { limit_of(limited) } else { None };
+        let battery = fake.as_deref().is_some_and(|f| f.ends_with(":battery"));
         let (fake, held) = match fake.as_deref().and_then(|f| f.split_once(':')) {
+            Some((m, w)) if limited.is_some() || w == "battery" => (Some(m.to_string()), None),
             Some((m, who)) => (Some(m.to_string()), hold_of(&[who.to_string()])),
             None => (fake, None),
         };
@@ -56,6 +84,9 @@ impl Power {
             offered: RefCell::new(if fake.is_some() { MODES.iter().map(|m| m.0).collect() } else { vec![] }),
             active: RefCell::new(fake.clone().unwrap_or_default()),
             held: Cell::new(held),
+            limited: Cell::new(limited),
+            battery: Cell::new(battery),
+            source: RefCell::new(None),
             fake: fake.is_some(),
             watchers: RefCell::new(vec![]),
         });
@@ -78,6 +109,23 @@ impl Power {
                     p.read();
                 }
             });
+            let w = Rc::downgrade(&p);
+            glib::spawn_future_local(async move {
+                let r = gio::DBusProxy::for_bus_future(gio::BusType::System, gio::DBusProxyFlags::DO_NOT_AUTO_START, None, UPOWER, UPOWER_PATH, UPOWER).await;
+                let (Some(p), Ok(proxy)) = (w.upgrade(), r) else { return };
+                let on = |x: &gio::DBusProxy| x.cached_property("OnBattery").and_then(|v| v.get::<bool>()).unwrap_or(false);
+                p.battery.set(on(&proxy));
+                let w = Rc::downgrade(&p);
+                proxy.connect_local("g-properties-changed", false, move |v| {
+                    let (p, x) = (w.upgrade()?, v[0].get::<gio::DBusProxy>().ok()?);
+                    if p.battery.replace(on(&x)) != p.battery.get() {
+                        p.tell();
+                    }
+                    None
+                });
+                p.source.replace(Some(proxy));
+                p.tell();
+            });
         }
         p
     }
@@ -95,6 +143,7 @@ impl Power {
             self.active.replace(p.cached_property("ActiveProfile").and_then(|v| v.get::<String>()).unwrap_or_default());
             let who = p.cached_property("ActiveProfileHolds").map_or_else(Vec::new, |v| v.iter().map(|h| glib::VariantDict::new(Some(&h)).lookup::<String>("ApplicationId").ok().flatten().unwrap_or_default()).collect::<Vec<_>>());
             self.held.set(hold_of(&who));
+            self.limited.set(p.cached_property("PerformanceDegraded").and_then(|v| v.get::<String>()).and_then(|w| limit_of(&w)).filter(|_| alive));
         }
         self.tell();
     }
@@ -127,6 +176,16 @@ impl Power {
     /// Somebody holds the mode; choosing one ends that.
     pub fn hold(&self) -> Option<Hold> {
         self.held.get()
+    }
+
+    /// The PC limits itself now, whatever the mode is.
+    pub fn limited(&self) -> Option<Limit> {
+        self.limited.get()
+    }
+
+    /// It runs on its battery now.
+    pub fn on_battery(&self) -> bool {
+        self.battery.get()
     }
 
     pub fn offers(&self, mode: &str) -> bool {
