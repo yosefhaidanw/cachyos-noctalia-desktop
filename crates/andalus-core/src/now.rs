@@ -470,7 +470,7 @@ mod tests {
 
     /// The others, by the first reason.
     const WAIT: &[(Wait, &str)] = &[
-        (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing firewall-on firewall-kdeconnect firewall-localsend firewall-steam firewall-minecraft firewall-sunshine bluetooth drivers printing dual-gpu-games look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
+        (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing firewall-on firewall-kdeconnect firewall-localsend firewall-steam firewall-minecraft firewall-sunshine bluetooth drivers printing printer-names dual-gpu-games look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
         (Wait::Removes, "remove-orphans look-fastfetch-stock"),
         (Wait::Bundle, "andalus-desktop kde-settings"),
         (Wait::Service, "shortcut-guard desktop-refresh game-power"),

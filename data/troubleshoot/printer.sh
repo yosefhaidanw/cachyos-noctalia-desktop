@@ -7,7 +7,8 @@ cups_unit() { systemctl cat cups.socket >/dev/null 2>&1 && echo cups.socket || e
 
 case "${1:-check}" in
     detect)
-        [ -x /usr/bin/cupsd ] || [ -x /usr/sbin/cupsd ] || exit 3
+        # (only root may run it: -x would say no)
+        [ -e /usr/bin/cupsd ] || [ -e /usr/sbin/cupsd ] || exit 3
         ;;
     check)
         if unit_active cups.service || unit_active cups.socket; then say ok print_running
@@ -25,10 +26,11 @@ case "${1:-check}" in
             fi
             # found, and its name leads nowhere: nothing can print on it (the page Printers repairs it)
             if [ -n "$p" ] && have avahi-browse && ! grep -Eq '^[[:space:]]*hosts[[:space:]]*:.*mdns' /etc/nsswitch.conf; then
-                h=$(for t in _ipp._tcp _ipps._tcp; do timeout 6 avahi-browse -rpt "$t" 2>/dev/null; done | sed -n 's/^=;//p' | cut -d';' -f6 | sort -u | head -5)
-                for x in $h; do
-                    [ -n "$(timeout 4 getent ahosts "$x")" ] || { say warn print_names; break; }
+                for t in _ipp._tcp _ipps._tcp; do
+                    h=$(timeout 3 avahi-browse -rpt "$t" 2>/dev/null | sed -n 's/^=;//p' | cut -d';' -f6 | grep -m1 '\.local$') && break
                 done
+                # (one that is known answers at once; one that is not is asked for all over the network)
+                [ -z "$h" ] || [ -n "$(timeout 2 getent ahosts "$h")" ] || say warn print_names
             fi
             j=$(timeout 8 lpstat -o 2>/dev/null)
             if [ -n "$j" ]; then

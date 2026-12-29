@@ -783,7 +783,7 @@ input_shortcuts_fixed = { en = "The shortcuts are back in use.", ar = "عادت 
 # printers
 print_running = { en = "The print service runs.", ar = "خدمة الطباعة تعمل." }
 print_off = { en = "The print service is off.", ar = "خدمة الطباعة متوقفة." }
-print_names = { en = "The printer is found, but its name in the network leads nowhere", ar = "عُثر على الطابعة، لكن اسمها في الشبكة لا يوصل إليها" }
+print_names = { en = "The printer is there, but this PC cannot find its address.", ar = "الطابعة موجودة، لكن الحاسوب لا يعرف عنوانها." }
 print_none = { en = "No printer is set up yet.", ar = "لم تُعدّ أي طابعة بعد." }
 print_disabled = { en = "{} is paused.", ar = "{} متوقفة مؤقتًا." }
 print_jobs = { en = "Print jobs waiting: {}.", ar = "مهام طباعة بالانتظار: {}." }

@@ -5,7 +5,7 @@
 //! What a job is called is private: it is shown to the person, never written down.
 //!
 //! `ANDALUS_PRINT_FAKE=<folder>` stands in for all of it: `printers.txt` (`lpstat -p`), `default.txt`
-//! (`lpstat -d`), `jobs.txt` (`lpstat -o`), `found.txt` (`lpstat -e`) and `queue.txt` (`lpq -a`). An empty
+//! (`lpstat -d`), `jobs.txt` (`lpstat -o`), `found.txt` (`lpstat -l -e`) and `queue.txt` (`lpq -a`). An empty
 //! folder: printing is not set up; with a file `off`: it is, and is switched off. What would be done is
 //! added to `asked.txt`. `lost.txt`: the printers whose address is not known, one a line; `own`: and the
 //! hosts line is one we leave alone.
@@ -25,16 +25,6 @@ pub struct Printer {
     pub usual: bool,
     /// how many jobs wait for it, the one that prints among them
     pub jobs: usize,
-    /// see [`Found::lost`]
-    pub lost: bool,
-}
-
-/// A printer that CUPS sees and nobody added. It needs no adding: `lp` and every program can print on
-/// it, CUPS makes the queue as it is needed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Found {
-    pub id: String,
-    pub name: String,
     /// it is there, but this PC cannot find its address by its name ([`hosts`]): nothing prints
     pub lost: bool,
 }
@@ -57,8 +47,9 @@ pub enum Printing {
     Off,
     Here {
         printers: Vec<Printer>,
-        /// seen in the network or on USB, not kept
-        found: Vec<Found>,
+        /// Seen in the network or on USB, not kept. They need no adding: `lp` and every program can
+        /// print on them, CUPS makes a queue for as long as it is needed.
+        found: Vec<Printer>,
         jobs: Vec<Job>,
         /// names are looked up in a way of this PC's own: a lost printer is not ours to repair
         own_way: bool,
@@ -158,7 +149,7 @@ fn machine_of(id: &str, uris: &str, seen: &[(String, String)]) -> Option<String>
 }
 
 /// Mark the printers whose machine `known` cannot find.
-fn look_for(printers: &mut [Printer], found: &mut [Found], uris: &str, seen: &[(String, String)], known: &dyn Fn(&str) -> bool) {
+fn look_for(printers: &mut [Printer], found: &mut [Printer], uris: &str, seen: &[(String, String)], known: &dyn Fn(&str) -> bool) {
     for p in printers {
         p.lost = machine_of(&p.id, uris, seen).is_some_and(|m| !known(&m));
     }
@@ -168,14 +159,18 @@ fn look_for(printers: &mut [Printer], found: &mut [Found], uris: &str, seen: &[(
     }
 }
 
-fn find_lost(printers: &mut [Printer], found: &mut [Found]) {
+fn find_lost(printers: &mut [Printer], found: &mut [Printer]) {
     if printers.is_empty() && found.is_empty() || hosts::asked() {
         return;
     }
     let browse = |t: &str| output_c("avahi-browse", &["-rpt", t], 6).unwrap_or_default();
-    let seen = machines(&(browse("_ipp._tcp") + &browse("_ipps._tcp")));
-    let uris = output_c("lpstat", &["-v"], 8).unwrap_or_default();
-    look_for(printers, found, &uris, &seen, &|m| output_c("getent", &["ahosts", m], 4).is_some_and(|a| !a.trim().is_empty()));
+    let mut seen = machines(&browse("_ipp._tcp"));
+    if seen.is_empty() {
+        seen = machines(&browse("_ipps._tcp"));
+    }
+    let uris = if printers.is_empty() { String::new() } else { output_c("lpstat", &["-v"], 8).unwrap_or_default() };
+    // (a name that is known answers at once; one that is not is asked for all over the network)
+    look_for(printers, found, &uris, &seen, &|m| output_c("getent", &["ahosts", m], 2).is_some_and(|a| !a.trim().is_empty()));
 }
 
 fn fake() -> Option<PathBuf> {
@@ -209,8 +204,23 @@ fn asked() -> impl Fn(&str) -> Option<String> {
             std::fs::read_to_string(d.join(name)).ok()
         }
         // (without printers it says so and calls that a failure)
-        None => Some(output_c("lpstat", &[a], 8).unwrap_or_default()),
+        None => Some(output_c("lpstat", if a == "-e" { &["-l", "-e"] } else { std::slice::from_ref(&a) }, 8).unwrap_or_default()),
     }
+}
+
+/// The kept ones of `all` (`lpstat -p`), and the rest of what `lpstat -l -e` sees ("Jet network none
+/// dnssd://…"). While something prints, CUPS lists its queue for a found one too: "temporary".
+fn part(all: Vec<Printer>, seen: &str, usual: &str, list: &str) -> (Vec<Printer>, Vec<Printer>) {
+    let near: Vec<&str> = seen.lines().map(|l| l.split_whitespace().collect::<Vec<_>>()).filter(|w| w.get(1) != Some(&"permanent")).filter_map(|w| w.first().copied()).collect();
+    // (without its kind it is only known that a kept one is not a found one)
+    let kinds = seen.lines().any(|l| l.split_whitespace().count() > 1);
+    let (kept, now): (Vec<_>, Vec<_>) = all.into_iter().partition(|p| p.stopped || !kinds || !near.contains(&p.id.as_str()));
+    let new = |id: &&str| {
+        let line = format!("printer {id} is idle.");
+        now.iter().find(|p| p.id == **id).cloned().or_else(|| parse(&line, usual, list).pop())
+    };
+    let found = near.iter().filter(|n| !kept.iter().any(|p| p.id == **n)).filter_map(new).collect();
+    (kept, found)
 }
 
 /// Everything about printing. Takes a second or two while printers nearby are looked for.
@@ -225,8 +235,8 @@ pub fn look() -> Printing {
     };
     let of = asked();
     let list = of("-o").unwrap_or_default();
-    let mut printers = parse(&of("-p").unwrap_or_default(), &of("-d").unwrap_or_default(), &list);
-    let mut found: Vec<Found> = of("-e").unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty() && !printers.iter().any(|p| p.id == *l)).map(|l| Found { id: l.into(), name: people(l), lost: false }).collect();
+    let usual = of("-d").unwrap_or_default();
+    let (mut printers, mut found) = part(parse(&of("-p").unwrap_or_default(), &usual, &list), &of("-e").unwrap_or_default(), &usual, &list);
     let own_way = match fake() {
         Some(d) => {
             let lost = std::fs::read_to_string(d.join("lost.txt")).unwrap_or_default();
@@ -321,9 +331,8 @@ mod tests {
         assert_eq!(seen, [("Cable".to_string(), "localhost".to_string()), ("OfficeJet9010".into(), "jet.local".into())]);
         assert_eq!(unescaped("a\\.b\\\\c\\195\\169"), "a.b\\cé");
         let kept = |id: &str| Printer { id: id.into(), ..Default::default() };
-        let near = |id: &str| Found { id: id.into(), name: id.into(), lost: false };
-        let mut p = [kept("Mine"), kept("Old"), kept("Fixed"), kept("Far")];
-        let mut f = [near("Office_Jet_9010"), near("Cable"), near("Usb")];
+                let mut p = [kept("Mine"), kept("Old"), kept("Fixed"), kept("Far")];
+        let mut f = [kept("Office_Jet_9010"), kept("Cable"), kept("Usb")];
         let uris = "device for Mine: dnssd://Office%20Jet%20(9010)._ipp._tcp.local/?uuid=1\ndevice for Old: usb://HP/X\ndevice for Fixed: ipp://192.168.1.7/ipp/print\ndevice for Far: ipps://far.local:631/ipp/print\n";
         let mut go = |known: &dyn Fn(&str) -> bool| {
             look_for(&mut p, &mut f, uris, &seen, known);
@@ -331,6 +340,25 @@ mod tests {
         };
         assert_eq!(go(&|m| m == "localhost"), (vec![true, false, false, true], vec![true, false, false]));
         assert_eq!(go(&|_| true), (vec![false; 4], vec![false; 3]));
+    }
+
+    #[test]
+    fn a_found_printer_stays_one_while_it_prints() {
+        let all = || parse("printer Jet now printing Jet-1.  enabled since\nprinter Mine is idle.  enabled since\n", "x: Jet", "Jet-1  sara  9\n");
+        let ids = |v: &[Printer]| v.iter().map(|p| format!("{} {} {}", p.id, p.usual, p.jobs)).collect::<Vec<_>>();
+        let of = |all: Vec<Printer>, seen: &str| {
+            let (k, f) = part(all, seen, "x: Jet", "Jet-1  sara  9\n");
+            (ids(&k), ids(&f))
+        };
+        for kind in ["temporary ipp://localhost/printers/Jet ipps://jet.local", "network none dnssd://Jet"] {
+            let seen = format!("Mine permanent ipp://localhost/printers/Mine usb://x\nJet {kind}\n");
+            assert_eq!(of(all(), &seen), (vec!["Mine false 0".to_string()], vec!["Jet true 1".to_string()]));
+        }
+        assert_eq!(of(vec![], "Jet network none dnssd://Jet\n").1, ["Jet true 1"]);
+        // one that has stopped is told of among the kept ones
+        let mut a = all();
+        a[0].stopped = true;
+        assert_eq!(of(a, "Jet temporary a b\n").0.len(), 2);
     }
 
     #[test]

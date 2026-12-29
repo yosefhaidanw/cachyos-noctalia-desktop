@@ -270,7 +270,7 @@ type = "printer_names"
 [[tweak]]
 id = "printer-names"
 name = "Printers are found by their name"
-description = "Printers in your network have names that end in .local. This PC then knows where they are, so programs can print on them."
+description = "Programs can print on every printer in your network. Their names end in .local, and this PC then knows where they are."
 category = "devices"
 risk = ["root", "package"]
 notes = "Adds the words mdns_minimal [NOTFOUND=return] to the hosts line of /etc/nsswitch.conf (from the Arch wiki) and changes nothing else in it. \"Set up printing\" does the same. Undo takes exactly these words out again."

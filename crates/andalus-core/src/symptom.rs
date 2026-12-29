@@ -512,7 +512,8 @@ impl Entry {
         let b = bare(w);
         match &self.form {
             Form::Stem(s) => (stem_or_part(b, s) || stem_or_part(w, s)).then_some((1, 1.0)),
-            Form::Begins(p) => (w.starts_with(p) || p.len() >= 5 && w[0] == p[0] && slip(&w[..w.len().min(p.len())], p, 1)).then_some((1, 1.0)),
+            Form::Begins(p) if w.starts_with(p) => Some((1, 1.0)),
+            Form::Begins(p) => (p.len() >= 5 && w[0] == p[0] && slip(&w[..w.len().min(p.len())], p, 1)).then_some((1, 0.8)),
             Form::Row(q) if q.len() == 1 => {
                 let q = &q[0][..];
                 if q == w || q == b || matches!(w[0], 'و' | 'ب' | 'ف') && w.len() > 3 && bare(&w[1..]) == q {
@@ -641,8 +642,10 @@ impl Matcher {
             }
             i += n.max(1);
         }
+        // (a word that is known is no slip of the finger for another: "printer" is not "pointer")
+        let sure: Vec<bool> = (0..t.len()).map(|i| self.sense.iter().filter(|s| s.thing).flat_map(|s| &s.entries).any(|e| e.at(&t, i).is_some_and(|r| r.1 == 1.0))).collect();
         for (m, s) in self.sense.iter().enumerate().filter(|(m, _)| *m != self.title) {
-            for r in s.entries.iter().flat_map(|e| (0..t.len()).filter_map(|i| e.at(&t, i))) {
+            for r in s.entries.iter().flat_map(|e| (0..t.len()).filter_map(|i| e.at(&t, i).filter(|r| r.1 == 1.0 || !sure[i]))) {
                 got[m] = got[m].max(s.weight * r.1);
             }
         }

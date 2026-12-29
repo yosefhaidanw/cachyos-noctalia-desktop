@@ -278,3 +278,12 @@ fn what_a_pc_has() {
     put("proc/cpuinfo", "flags\t\t: fpu hypervisor\n");
     assert_eq!(has(&t), BTreeSet::from(["battery", "wifi"]));
 }
+
+/// "printer" is a letter away from "pointer", and a word in its own right.
+#[test]
+fn a_known_word_is_no_slip_for_another() {
+    let m = all().1;
+    assert_eq!(m.rank("printer not working", true), ["printer"]);
+    assert_eq!(m.rank("pointer not working", true).first(), Some(&"mouse"));
+    assert_eq!(m.rank("ponter not working", true).first(), Some(&"mouse"));
+}
