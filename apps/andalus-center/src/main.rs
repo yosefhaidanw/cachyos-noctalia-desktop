@@ -108,6 +108,8 @@ mod udisks;
 mod tour;
 mod visual;
 mod widgets;
+#[allow(dead_code)] // (the page "Get apps" shows them: not built yet)
+mod wishes;
 
 use gtk::{gio, glib, prelude::*};
 
