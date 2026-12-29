@@ -121,7 +121,7 @@ pub fn listen(st: &Studio, w: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
 }
 
 /// (Not from inside a control's own signal.)
-fn ring(st: &Rc<Studio>) {
+pub(crate) fn ring(st: &Rc<Studio>) {
     let w = Rc::downgrade(st);
     glib::idle_add_local_once(move || {
         let Some(st) = w.upgrade() else { return };

@@ -86,6 +86,10 @@ pub struct Plan {
     pub flatpak: Vec<String>,
     pub webapps: Vec<(String, String)>,
     pub remove: Vec<Removal>,
+    /// what goes along with the packages in `remove`, when a person was asked and said yes to just
+    /// that ([`crate::installed::question`]): the helper then takes nothing else
+    #[serde(skip)]
+    pub named: Option<Vec<String>>,
     /// apps that become the default for their role
     pub defaults: Vec<DefaultChange>,
     /// installed apps of a chosen role that stay installed
