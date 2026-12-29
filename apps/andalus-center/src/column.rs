@@ -174,6 +174,13 @@ impl Cols {
         o
     }
 
+    /// Another least width of a column.
+    pub fn least(&self, min: i32) {
+        if self.imp().min.replace(min) != min {
+            self.queue_resize();
+        }
+    }
+
     /// `child` alone, a column wide.
     pub fn of(child: &impl IsA<gtk::Widget>) -> Cols {
         let o = Cols::new();

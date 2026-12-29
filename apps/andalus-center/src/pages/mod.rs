@@ -4,8 +4,8 @@ use crate::studio::Studio;
 use adw::prelude::*;
 use std::rc::Rc;
 
+mod add_language;
 pub mod ask;
-#[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod canvas;
 pub mod backups;
 pub mod center;
@@ -28,7 +28,7 @@ pub mod gear;
 pub mod hand;
 pub mod history;
 pub mod home;
-#[allow(dead_code)] // (for the pages of Devices that are being built anew)
+mod key_board;
 pub mod key_row;
 pub mod keyboard;
 pub mod launch;
@@ -40,7 +40,6 @@ mod lab;
 pub mod online;
 pub mod net;
 mod packs;
-#[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod night_day;
 pub mod part;
 mod speed;
@@ -53,10 +52,10 @@ mod propwin;
 pub mod report;
 pub mod review;
 pub mod safety;
-#[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod screen_head;
 pub mod screens;
 pub mod screens_ask;
+mod screens_wall;
 pub mod sensors;
 pub mod settings;
 pub mod setups;
@@ -69,13 +68,13 @@ pub mod space;
 pub mod startup;
 pub mod thing;
 pub mod tour;
-#[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod try_it;
 pub mod trouble;
 pub mod ttests;
 pub mod tweakrow;
 pub mod tweaks;
 pub mod updates;
+pub mod ways;
 pub mod welcome;
 pub mod windows;
 

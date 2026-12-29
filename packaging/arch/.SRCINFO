@@ -25,6 +25,7 @@ pkgname = andalus-center
 	depends = xdg-utils
 	depends = iproute2
 	depends = bubblewrap
+	depends = libxkbcommon
 	depends = ttf-ibm-plex
 	optdepends = andalus-studio: wallpapers, layouts and taskbars (needed by the Andalus desktop)
 	optdepends = paru: apps from the AUR

@@ -9,12 +9,7 @@ use std::rc::{Rc, Weak};
 
 pub fn load_css() {
     crate::theme::sheet(include_str!("../devices.css"), 14);
-    crate::theme::sheet(include_str!("../input7.css"), 14);
-}
-
-/// How wide the court is in a window of this width: the light falls on it.
-pub fn court(window: i32) -> i32 {
-    screens::court(window)
+    crate::theme::sheet(include_str!("../input7.css"), 16);
 }
 
 /// A tab: the word it is opened with ([`Studio::go_at`]; also `<word>-<place on it>`), its name, the
@@ -27,7 +22,7 @@ struct Tab {
 }
 
 const TABS: [Tab; 4] = [
-    Tab { at: "screens", name: "dev.screens", sub: "scr.sub", build: |st, _, at| screens::build(st, at) },
+    Tab { at: "screens", name: "dev.screens", sub: "scr.sub", build: |st, h, at| screens::build(st, h, at) },
     Tab { at: "keyboard", name: "dev.keyboard", sub: "kb.now", build: super::keyboard::build },
     Tab { at: "mouse", name: "ev.mouse_tab", sub: "kb.now", build: super::pointer::build },
     Tab { at: "rest", name: "ev.rest_tab", sub: "kb.now", build: |st, h, at| if matches!(at, Some("sleep" | "lid" | "button")) { super::sleep::build(st, h, at) } else { super::night::build(st, h, at) } },

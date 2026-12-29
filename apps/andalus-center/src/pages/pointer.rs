@@ -1,18 +1,16 @@
-//! The mouse and the touchpad: how fast, which way the wheel turns, what a tap does. Each device has
-//! its own settings, as KDE keeps them ([`andalus_core::pointer`]).
-use super::home::{heading, room};
-use super::keyboard::{link, rooms, says};
-use super::live::{self, board, flip, kde_link, pick, slide, Live};
-use crate::court::{Areas, Plan, Track, GAP};
+//! The mouse and the touchpad: how fast, which way the page goes, what a tap does. Each device has its
+//! own settings, as KDE keeps them ([`andalus_core::pointer`]), and all of them work at once.
+use super::live::{self, flip, slide, words, Live};
+use super::try_it;
+use super::ways::{self, Way};
 use crate::i18n::{tr, trf};
-use crate::pic::{Pic, Scene};
-use crate::shelf::{self, Head};
+use crate::kit::{group, link_row, links, list_row, seg, void, Amount, Choice, Group, Page as Paper, Sign, Status, To, Void};
+use crate::shelf::Head;
 use crate::studio::Studio;
-use crate::theme::Width;
-use crate::widgets::{self, label, ltr};
+use crate::widgets::ltr;
 use adw::prelude::*;
-use andalus_core::pointer::{self, Click, Device, Profile, Set, SCROLL};
-use std::cell::RefCell;
+use andalus_core::pointer::{self, Click, Device, Profile, SCROLL};
+use std::cell::Cell;
 use std::rc::Rc;
 
 type Page = Live<Vec<Device>>;
@@ -37,195 +35,186 @@ fn write(new: &Vec<Device>, was: &Vec<Device>) -> Result<Option<String>, String>
     }
 }
 
-// ---------------------------------------------------------------- the picture
-
-/// How the pointer moves for the same move of the hand, which button is the main one, which way the
-/// page goes, and what a touchpad's corner and taps do.
-fn paint(s: &Scene, d: &Device, w: f64, h: f64) {
-    let (k, set) = (s.k, &d.set);
-    let x0 = (w - 340.0) / 2.0;
-    let y0 = (h - 150.0) / 2.0;
-    let (px, py) = (x0 + 4.0, y0 + 22.0);
-    let left = set.left_handed == Some(true);
-    if d.touchpad {
-        s.rect(px, py + 4.0, 132.0, 106.0, 10.0, "rgba(20,30,34,.22)");
-        s.rect(px, py, 132.0, 106.0, 10.0, k.key);
-        // where a press is the other button
-        match set.click {
-            Some(Click::Corner) => {
-                let x = if left { px } else { px + 66.0 };
-                s.rect(x + 4.0, py + 78.0, 58.0, 24.0, 7.0, k.lit);
-            }
-            Some(Click::Fingers) => {
-                s.dot(px + 80.0, py + 84.0, 8.0, k.lit);
-                s.dot(px + 102.0, py + 80.0, 8.0, k.lit);
-            }
-            _ => {}
-        }
-        let (fx, fy) = (px + 40.0, py + 40.0);
-        if set.tap == Some(true) {
-            s.line(&circle(fx, fy, 20.0), 2.0, k.acc);
-            s.line(&circle(fx, fy, 28.0), 1.3, k.acc);
-        }
-        s.dot(fx, fy, 11.0, k.case);
-        s.line(&format!("M{} {}h28", fx + 34.0, fy), 3.0, k.acc);
-        s.line(&format!("M{} {}l7 6-7 6", fx + 57.0, fy - 6.0), 3.0, k.acc);
-    } else {
-        let (mx, my) = (px + 24.0, py + 2.0);
-        s.rect(mx + 2.0, my + 5.0, 66.0, 102.0, 32.0, "rgba(20,30,34,.22)");
-        s.rect(mx, my, 66.0, 102.0, 32.0, k.key);
-        // the main button
-        let button = if left { format!("M{} {}v-10a32 32 0 0 0-32-32v42Z", mx + 66.0, my + 42.0) } else { format!("M{mx} {}v-10a32 32 0 0 1 32-32v42Z", my + 42.0) };
-        s.fill(&button, k.lit);
-        s.line(&format!("M{mx} {}h66M{} {my}v42", my + 42.0, mx + 33.0), 1.4, k.key_side);
-        s.rect(mx + 28.0, my + 12.0, 10.0, 22.0, 5.0, k.case);
-        // the finger pulls the wheel down
-        s.line(&format!("M{} {}v28M{} {}l6 7 6-7", mx + 86.0, my + 10.0, mx + 80.0, my + 32.0), 3.0, k.on_desk);
-    }
-    // the screen: the way of the pointer
-    let (sx, sy, sw) = (x0 + 166.0, y0 + 14.0, 172.0);
-    s.window(sx, sy, sw, 112.0, 9.0);
-    s.rect(sx + 68.0, sy + 114.0, 36.0, 6.0, 3.0, k.case);
-    let speed = set.speed.unwrap_or(0.0);
-    let far = 34.0 + (speed + 1.0) / 2.0 * 66.0;
-    let (ax, ay) = (sx + 16.0, sy + 84.0);
-    let at = |t: f64| (ax + far * t, ay - far * 0.5 * t);
-    for i in 0..6 {
-        // evenly, or further and further
-        let t = f64::from(i) / 6.0;
-        let (x, y) = at(if set.profile == Some(Profile::Adaptive) { t * t } else { t });
-        s.dot(x, y, 2.6, k.acc);
-    }
-    let (x, y) = at(1.0);
-    s.fill(&format!("M{x} {y}l0 21 5-5 4 8 4-2-4-8 7-1Z"), "#2b1d12");
-    // a page, and which way it goes when the finger moves down
-    let (gx, gy) = (sx + sw - 40.0, sy + 16.0);
-    s.rect(gx, gy, 26.0, 78.0, 4.0, k.soft);
-    s.line(&format!("M{} {}h14M{} {}h10M{} {}h14M{} {}h8", gx + 6.0, gy + 10.0, gx + 6.0, gy + 18.0, gx + 6.0, gy + 60.0, gx + 6.0, gy + 68.0), 2.2, k.line);
-    let m = gx + 13.0;
-    let d = if set.natural == Some(true) { format!("M{m} {}v22M{} {}l6 7 6-7", gy + 28.0, m - 6.0, gy + 44.0) } else { format!("M{m} {}v-22M{} {}l6-7 6 7", gy + 50.0, m - 6.0, gy + 34.0) };
-    s.line(&d, 3.0, k.acc);
+/// How a speed is called: 0 is KDE's own, 1 and -1 are the ends.
+fn speed_word(v: f64) -> &'static str {
+    tr(match v {
+        v if v <= -0.6 => "in.much_slower",
+        v if v < -0.02 => "in.slower",
+        v if v >= 0.6 => "in.much_faster",
+        v if v > 0.02 => "in.faster",
+        _ => "in.usual_speed",
+    })
 }
 
-fn circle(x: f64, y: f64, r: f64) -> String {
-    format!("M{} {y}a{r} {r} 0 1 0 {} 0a{r} {r} 0 1 0 {} 0", x - r, 2.0 * r, -2.0 * r)
+fn speed(v: f64) -> String {
+    if v.abs() < 0.02 { tr("ev.usual").into() } else { ltr(&format!("{}{:.0} %", if v > 0.0 { "+" } else { "−" }, v.abs() * 100.0)) }
 }
 
-// ---------------------------------------------------------------- the rooms
-
-fn percent(v: f64) -> String {
-    ltr(&format!("{:.0} %", (v + 1.0) * 50.0))
-}
-
-/// `2`: "2 times"
+/// `2`: "× 2"
 fn times(v: f64) -> String {
     if (v - 1.0).abs() < 0.001 { tr("ev.usual").into() } else { ltr(&format!("× {v}")) }
 }
 
-/// Beside each other; in a small window the taps have a line of their own (Tab goes a, b, c).
-fn three(w: Width) -> &'static Plan {
-    use Track::{Auto, Fr};
-    const SMALL: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto, Auto], map: &[&["a", "b"], &["c", "c"]] };
-    const WIDE: Plan = Plan { cols: &[Fr(1.0), Fr(1.0), Fr(1.0)], rows: &[Auto], map: &[&["a", "b", "c"]] };
-    if w == Width::Small { &SMALL } else { &WIDE }
+/// The place of a scrolling speed among those KDE offers (one that is set elsewhere: the nearest).
+fn step(v: f64) -> f64 {
+    let far = |x: &f64| (x / v.max(0.01)).ln().abs();
+    SCROLL.iter().enumerate().min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map_or(3.0, |x| x.0 as f64)
+}
+
+fn scroll_at(x: f64) -> f64 {
+    SCROLL[(x.round().max(0.0) as usize).min(SCROLL.len() - 1)]
+}
+
+/// What the device does now, in one line.
+fn says(d: &Device) -> String {
+    let s = &d.set;
+    if d.touchpad {
+        return tr(if s.tap == Some(true) { "in.pad_tap" } else { "in.pad_press" }).into();
+    }
+    let speed = speed_word(s.speed.unwrap_or(0.0));
+    match s.profile {
+        Some(Profile::Adaptive) => trf("in.mouse_with", &[&speed]),
+        Some(Profile::Flat) => trf("in.mouse_without", &[&speed]),
+        _ => trf("in.mouse_is", &[&speed]),
+    }
 }
 
 struct Show {
     page: Rc<Page>,
-    body: gtk::Box,
-    pic: Pic,
-    shown: Rc<RefCell<Device>>,
+    paper: Rc<Paper>,
+    status: Rc<Status>,
+    at: Cell<usize>,
 }
 
+/// One device's settings in the page.
 fn open(show: &Rc<Show>, i: usize) {
     let p = &show.page;
     let Some(st) = p.st.upgrade() else { return };
     let Some(d) = p.want.borrow().get(i).cloned() else { return };
+    show.at.set(i);
     p.forget();
-    widgets::clear(&show.body);
-    let s = d.set.clone();
-
-    let a = room();
-    a.append(&heading(tr("ev.move")));
-    let (pic, shown) = (show.pic.downgrade(), show.shown.clone());
-    let draw = move |f: &dyn Fn(&mut Device)| {
-        f(&mut shown.borrow_mut());
-        if let Some(p) = pic.upgrade() {
-            p.queue_draw();
-        }
-    };
+    show.paper.clear();
+    let s = &d.set;
+    let cols = live::columns(&show.paper);
+    let g = group(tr("ev.move"), "");
     if s.speed.is_some() {
-        let draw = draw.clone();
-        slide(p, &a, tr("ev.speed"), (-1.0, 1.0, 0.05), percent, move |v| v[i].set.speed.unwrap_or(0.0), move |v, x| v[i].set.speed = Some(x), move |x| draw(&|d| d.set.speed = Some(x)));
-    }
-    if s.speed.is_some() {
-        let usual = link(tr("ev.speed_usual"));
-        let w = Rc::downgrade(p);
-        usual.connect_clicked(move |_| {
-            if let Some(p) = w.upgrade() {
-                p.change(|v| v[i].set.speed = Some(0.0));
-            }
-        });
-        a.append(&usual);
-        p.remember(move |v| usual.set_sensitive(v[i].set.speed.is_some_and(|x| x.abs() > 0.001)));
+        let r = slide(p, &g, tr("in.speed"), Amount::new(-1.0, 1.0, 0.05).mark(0.0), (tr("in.slower"), tr("in.faster")), speed, move |v| v[i].set.speed.unwrap_or(0.0), move |v, x| v[i].set.speed = Some(x));
+        r.row.at("speed");
     }
     if s.profile.is_some() {
+        let r = flip(p, &g, tr("ev.accel"), tr(if d.touchpad { "" } else { "in.accel_d" }), move |v| v[i].set.profile == Some(Profile::Adaptive), move |v, on| v[i].set.profile = Some(if on { Profile::Adaptive } else { Profile::Flat }));
         if s.profile == Some(Profile::Other) {
-            a.append(&label(tr("ev.accel_own"), &["opt-what"]));
+            r.set_what(tr("ev.accel_own"));
         }
-        flip(p, &a, tr("ev.accel"), tr("ev.accel_d"), move |v| v[i].set.profile == Some(Profile::Adaptive), move |v, on| v[i].set.profile = Some(if on { Profile::Adaptive } else { Profile::Flat }));
+        r.at("acceleration");
     }
-
-    let b = room();
-    b.append(&heading(tr(if d.touchpad { "ev.scrolling" } else { "ev.wheel" })));
-    if s.scroll.is_some() {
-        pick(p, &b, tr("ev.scroll"), "", SCROLL.iter().map(|v| (*v, times(*v))).collect(), |v| times(*v), move |v: &Vec<Device>| v[i].set.scroll.unwrap_or(1.0), move |v, x| v[i].set.scroll = Some(x));
-    }
-    if s.natural.is_some() {
-        flip(p, &b, tr("ev.natural"), tr("ev.natural_d"), move |v| v[i].set.natural == Some(true), move |v, on| v[i].set.natural = Some(on));
-    }
-    if s.left_handed.is_some() {
-        flip(p, &b, tr("ev.left"), tr(if d.touchpad { "ev.left_pad" } else { "ev.left_d" }), move |v| v[i].set.left_handed == Some(true), move |v, on| v[i].set.left_handed = Some(on));
-    }
-
-    let c = d.touchpad.then(|| taps(p, i, &s));
-    let more = kde_link(&st, if d.touchpad { "kcm_touchpad" } else { "kcm_mouse" });
-    b.append(&more);
-    match c {
-        None => show.body.append(&rooms(&a, &b, None)),
-        Some(c) => {
-            let g = Areas::new(GAP, three);
-            for (n, r) in [("a", &a), ("b", &b), ("c", &c)] {
-                g.put(n, r);
-            }
-            show.body.append(&g);
+    if d.touchpad {
+        if s.typing.is_some() {
+            flip(p, &g, tr("ev.typing"), "", move |v| v[i].set.typing == Some(true), move |v, on| v[i].set.typing = Some(on));
         }
+        if s.with_mouse.is_some() {
+            flip(p, &g, tr("ev.with_mouse"), "", move |v| v[i].set.with_mouse == Some(true), move |v, on| v[i].set.with_mouse = Some(on));
+        }
+        if let Some(t) = taps(p, i, &d) {
+            cols.append(&t.root);
+        }
+        cols.append(&g.root);
+        if let Some(w) = scrolling(p, i, &d) {
+            cols.append(&w.root);
+        }
+    } else {
+        cols.append(&g.root);
+        let w = scrolling(p, i, &d).unwrap_or_else(|| group(tr("ev.wheel"), ""));
+        main_button(p, &w, i, &d);
+        cols.append(&w.root);
     }
-    p.remember(move |v| draw(&|d| d.clone_from(&v[i])));
-    let name = trf(if d.touchpad { "ev.pic_pad" } else { "ev.pic_mouse" }, &[&ltr(d.name())]);
-    show.pic.update_property(&[gtk::accessible::Property::Label(&name)]);
+    let t = group(tr("in.try"), "");
+    let w = Rc::downgrade(&st);
+    t.add_free(&try_it::build(move || {
+        if let Some(st) = w.upgrade() {
+            st.go_at("tweaks", Some("slow-double-click".into()));
+        }
+    }));
+    show.paper.wide(&t.root);
+    show.paper.last(&links("", &[
+        link_row(&st, Sign::None, tr("in.dbl_time"), "", To::Page("tweaks", Some("slow-double-click"))),
+        link_row(&st, Sign::None, tr("in.ptr_size"), "", To::Page("center-look", Some("icons"))),
+        link_row(&st, Sign::None, tr("in.dpi"), "", To::Page("devices", Some("mine"))),
+        live::kde_link(&st, if d.touchpad { "kcm_touchpad" } else { "kcm_mouse" }),
+    ]));
+    let status = Rc::downgrade(&show.status);
+    p.remember(move |v| {
+        if let (Some(s), Some(d)) = (status.upgrade(), v.get(i)) {
+            let two = d.touchpad && if d.set.tap == Some(true) { d.set.two_is_middle == Some(false) } else { d.set.click == Some(Click::Fingers) };
+            s.say(&says(d), tr(if two { "in.pad_two" } else { "in.at_once" }));
+        }
+    });
     p.sync();
 }
 
-fn taps(p: &Rc<Page>, i: usize, s: &Set) -> gtk::Box {
-    let r = room();
-    r.append(&heading(tr("ev.taps")));
-    if s.tap.is_some() {
-        flip(p, &r, tr("ev.tap"), tr("ev.tap_d"), move |v| v[i].set.tap == Some(true), move |v, on| v[i].set.tap = Some(on));
+/// Which way the page goes, and how far.
+fn scrolling(p: &Rc<Page>, i: usize, d: &Device) -> Option<Group> {
+    let s = &d.set;
+    if s.natural.is_none() && s.scroll.is_none() {
+        return None;
     }
-    if s.two_is_middle.is_some() {
-        flip(p, &r, tr("ev.two"), tr("ev.two_d"), move |v| v[i].set.two_is_middle == Some(false), move |v, on| v[i].set.two_is_middle = Some(!on));
+    let g = group(tr(if d.touchpad { "in.scrolling" } else { "ev.wheel" }), "");
+    if let Some(natural) = s.natural {
+        let row = crate::kit::Row::new(Sign::None, tr(if d.touchpad { "in.fingers_up" } else { "in.wheel_down" }), "").at("natural");
+        // (the way most people know stands first)
+        let cards = if d.touchpad {
+            [(Way::Fingers { with: true }, tr("in.with_fingers"), tr("in.like_phone")), (Way::Fingers { with: false }, tr("in.other_way"), tr("in.like_wheel"))]
+        } else {
+            [(Way::Wheel { down: true }, tr("in.page_down"), tr("in.like_most")), (Way::Wheel { down: false }, tr("in.page_up"), tr("in.like_phone"))]
+        };
+        let pad = d.touchpad;
+        let w = Rc::downgrade(p);
+        let ways = ways::build(&row.name(), cards, natural == pad, move |first| {
+            if let Some(p) = w.upgrade() {
+                p.change(|v| v[i].set.natural = Some(first == pad));
+            }
+        });
+        row.under(&ways.root);
+        g.add(&row);
+        p.remember(move |v| ways.set(v[i].set.natural.unwrap_or(false) == pad));
+    }
+    if s.scroll.is_some() {
+        let r = slide(p, &g, tr("ev.scroll"), Amount::new(0.0, (SCROLL.len() - 1) as f64, 1.0).mark(3.0), (tr("in.slower"), tr("in.faster")), |x| times(scroll_at(x)), move |v| step(v[i].set.scroll.unwrap_or(1.0)), move |v, x| v[i].set.scroll = Some(scroll_at(x)));
+        r.row.at("scroll");
+    }
+    if d.touchpad {
+        main_button(p, &g, i, d);
+    }
+    Some(g)
+}
+
+fn main_button(p: &Rc<Page>, g: &Group, i: usize, d: &Device) {
+    if d.set.left_handed.is_some() {
+        words(p, g, tr("in.main_button"), "", &[(false, tr("in.left_one")), (true, tr("in.right_one"))], move |v: &Vec<Device>| v[i].set.left_handed == Some(true), move |v, x| v[i].set.left_handed = Some(x)).at("left");
+    }
+}
+
+fn taps(p: &Rc<Page>, i: usize, d: &Device) -> Option<Group> {
+    let s = &d.set;
+    if s.tap.is_none() && s.click.is_none() && s.two_is_middle.is_none() {
+        return None;
+    }
+    let g = group(tr("in.taps"), "");
+    if s.tap.is_some() {
+        flip(p, &g, tr("ev.tap"), tr("in.tap_d"), move |v| v[i].set.tap == Some(true), move |v, on| v[i].set.tap = Some(on)).at("touchpad");
     }
     if s.click.is_some() {
-        pick(p, &r, tr("ev.click"), tr("ev.click_d"), vec![(Click::Corner, tr("ev.corner").to_string()), (Click::Fingers, tr("ev.fingers").to_string())], |_| tr("ev.own").into(), move |v: &Vec<Device>| v[i].set.click.unwrap_or(Click::Other), move |v, c| v[i].set.click = Some(c));
+        let r = words(p, &g, tr("in.right_press"), "", &[(Click::Fingers, tr("in.two_fingers")), (Click::Corner, tr("in.right_corner"))], move |v: &Vec<Device>| v[i].set.click.unwrap_or(Click::Other), move |v, c| v[i].set.click = Some(c));
+        if s.click == Some(Click::Other) {
+            r.set_what(tr("ev.own"));
+        }
     }
-    if s.typing.is_some() {
-        flip(p, &r, tr("ev.typing"), tr("ev.typing_d"), move |v| v[i].set.typing == Some(true), move |v, on| v[i].set.typing = Some(on));
+    if s.two_is_middle.is_some() {
+        let r = words(p, &g, tr("in.two_tap"), "", &[(false, tr("in.right")), (true, tr("in.middle"))], move |v: &Vec<Device>| v[i].set.two_is_middle == Some(true), move |v, x| v[i].set.two_is_middle = Some(x));
+        // (without taps it has no effect)
+        p.remember(move |v| r.why_not((v[i].set.tap == Some(false)).then(|| tr("in.needs_tap"))));
     }
-    if s.with_mouse.is_some() {
-        flip(p, &r, tr("ev.with_mouse"), "", move |v| v[i].set.with_mouse == Some(true), move |v, on| v[i].set.with_mouse = Some(on));
-    }
-    r
+    Some(g)
 }
 
 /// "Touchpad", "Mouse"; several of a kind go by their names.
@@ -243,58 +232,89 @@ fn names(all: &[Device]) -> Vec<String> {
         .collect()
 }
 
-pub fn build(st: &Rc<Studio>, _: &Rc<Head>, at: Option<&str>) -> gtk::Widget {
+pub fn build(st: &Rc<Studio>, head: &Rc<Head>, at: Option<&str>) -> gtk::Widget {
     let at = at.map(str::to_string);
-    live::when_read(st, pointer::read, move |st, holder, all| fill(st, holder, all, at.as_deref()), || says(tr("ev.no_kwin"), tr("ev.no_kwin_d")))
+    live::page(st, head, 4, pointer::read, move |st, paper, status, all| fill(st, paper, status, all, at.as_deref()), |s| {
+        s.say(tr("ev.mouse_tab"), "");
+        void(Void::NotHere, tr("ev.no_kwin"), tr("ev.no_kwin_d"), None)
+    })
 }
 
-fn fill(st: &Rc<Studio>, holder: &gtk::Box, all: Vec<Device>, at: Option<&str>) {
-    if all.is_empty() {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.add_css_class("dev-body");
-        b.add_css_class("pg");
-        b.append(&says(tr("ev.no_mouse"), tr("ev.no_mouse_d")));
-        holder.append(&b);
-        return;
-    }
+fn fill(st: &Rc<Studio>, paper: &Rc<Paper>, status: &Rc<Status>, all: Vec<Device>, at: Option<&str>) {
     // (someone who asks for the mouse's speed means the mouse, where there is one)
     let first = match at {
         Some("touchpad") | None => 0,
         Some(_) => all.iter().position(|d| !d.touchpad).unwrap_or(0),
     };
-    let tabs: Vec<(String, Option<usize>)> = names(&all).into_iter().map(|n| (n, None)).collect();
-    let shown = Rc::new(RefCell::new(all[first].clone()));
-    let s2 = shown.clone();
-    let pic = board(
-        Box::new(move |sn, of, w, h| paint(&Scene::on(sn, of), &s2.borrow(), w, h)),
-        160.0,
-    );
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.set_vexpand(true);
-    let show = Rc::new(Show { page: Live::new(st, all, pointer::read, write), body, pic, shown });
-    let w = Rc::downgrade(&show);
-    let head = Head::new(&tabs, move |i| {
-        if let Some(s) = w.upgrade() {
-            open(&s, i);
-        }
-    });
-    head.only_tabs();
-    head.root.set_visible(tabs.len() > 1);
-    head.light(first);
-    let inside = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    inside.append(&show.pic);
-    inside.append(&show.body);
-    let page = shelf::page(&head.root, &inside);
-    page.set_vexpand(true);
-    holder.append(&page);
-    open(&show, first);
-    st.keep(head);
+    let show = Rc::new(Show { page: Live::new(st, all, pointer::read, write), paper: paper.clone(), status: status.clone(), at: Cell::new(first) });
+    let end = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    status.end(&end);
+    devices(&show, &end);
+    if let Some(at) = at {
+        crate::kit::arrive_at(&paper.root, at);
+    }
+    // one is plugged in or out while the page is open
+    for signal in ["deviceAdded", "deviceRemoved"] {
+        let (w, end) = (Rc::downgrade(&show), end.clone());
+        live::hear(st, "org.kde.KWin", None, "org.kde.KWin.InputDeviceManager", signal, move || {
+            let (w, end) = (w.clone(), end.clone());
+            gtk::glib::spawn_future_local(async move {
+                let now = crate::engine::bg(pointer::read).await.unwrap_or_default();
+                let Some(show) = w.upgrade() else { return };
+                let of = |v: &[Device]| v.iter().map(|d| d.names.clone()).collect::<Vec<_>>();
+                let was = show.page.has.borrow().clone();
+                if of(&now) == of(&was) {
+                    return;
+                }
+                let i = was.get(show.at.get()).and_then(|d| now.iter().position(|n| n.names == d.names)).unwrap_or(0);
+                show.at.set(i);
+                show.page.want.replace(now.clone());
+                show.page.has.replace(now);
+                devices(&show, &end);
+            });
+        });
+    }
     st.keep(show);
+}
+
+/// Which of them, where there are several; then its settings.
+fn devices(show: &Rc<Show>, end: &gtk::Box) {
+    crate::widgets::clear(end);
+    let all = show.page.has.borrow().clone();
+    let Some(st) = show.page.st.upgrade() else { return };
+    if all.is_empty() {
+        show.page.forget();
+        show.paper.clear();
+        show.status.say(tr("ev.mouse_tab"), "");
+        show.paper.wide(&void(Void::Empty, tr("ev.no_mouse"), tr("in.no_mouse_d"), None));
+        show.paper.last(&links("", &[live::kde_link(&st, "kcm_mouse")]));
+        return;
+    }
+    if all.len() > 1 {
+        let c = which(&names(&all), show.at.get());
+        let w = Rc::downgrade(show);
+        c.on_change(move |id| {
+            if let (Some(s), Ok(i)) = (w.upgrade(), id.parse()) {
+                open(&s, i);
+            }
+        });
+        end.append(c.widget());
+    }
+    open(show, show.at.get());
+}
+
+fn which(names: &[String], now: usize) -> Choice {
+    let all: Vec<(String, String)> = names.iter().enumerate().map(|(i, n)| (i.to_string(), n.clone())).collect();
+    if all.len() > 4 {
+        return list_row(tr("in.which"), "", all, &now.to_string());
+    }
+    seg(tr("in.which"), &all.iter().map(|(i, n)| (i.as_str(), n.as_str())).collect::<Vec<_>>(), &now.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use andalus_core::pointer::Set;
 
     #[test]
     fn devices_of_a_kind_go_by_their_names() {
@@ -306,7 +326,18 @@ mod tests {
     }
 
     #[test]
-    fn the_drawings_can_be_read() {
-        assert!(gtk::gsk::Path::parse(&circle(10.0, 10.0, 4.0)).is_ok());
+    fn a_scrolling_speed_has_its_place_on_the_slider() {
+        assert!(SCROLL.iter().enumerate().all(|(i, v)| step(*v) == i as f64 && scroll_at(i as f64) == *v));
+        assert_eq!((step(1.0), step(1.1), step(9.0)), (3.0, 3.0, 8.0));
+        assert_eq!((scroll_at(-1.0), scroll_at(40.0)), (0.3, 5.0));
+    }
+
+    #[test]
+    fn the_heading_says_how_it_is() {
+        let d = |set, touchpad| Device { vendor: 1, product: 2, names: vec!["x".into()], touchpad, set };
+        let mouse = says(&d(Set { speed: Some(-0.3), profile: Some(Profile::Flat), ..Set::default() }, false));
+        assert_eq!(mouse, trf("in.mouse_without", &[&tr("in.slower")]));
+        assert_eq!(says(&d(Set { tap: Some(false), ..Set::default() }, true)), tr("in.pad_press"));
+        assert_eq!([speed_word(0.0), speed_word(-1.0), speed_word(0.8)], [tr("in.usual_speed"), tr("in.much_slower"), tr("in.much_faster")]);
     }
 }

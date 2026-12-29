@@ -990,9 +990,7 @@ impl Studio {
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
-                // (a page of the kit, as those beside it)
-                "devices" if self.part.get().is_some_and(|p| p.id == "mine") => sh.ground.set_light(0.96, None),
-                "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
+                "devices" => sh.ground.set_light(0.96, None),
                 "history" => sh.ground.set_light(0.8, Some(crate::pages::history::court)),
                 "review" | "apply" | "done" | "status" | "updates" | "safety" | "profiles" | "sensors" | "startup" | "space" | "report" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
                 "troubleshoot" => sh.ground.set_light(0.78, Some(crate::pages::trouble::court)),

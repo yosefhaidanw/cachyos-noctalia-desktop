@@ -1,22 +1,28 @@
-//! The keyboard: a drawing of it that shows what is chosen, and under it the languages, the keys,
-//! the shortcuts and the light. What KDE keeps itself works at once, as a run of its own with an
-//! Undo; the settings that install something wait for the review like every tweak.
-use super::home::{heading, room, short};
+//! The keyboard: which languages it writes and what switches between them, with a field to try it and
+//! the letters on a drawing; what its keys do; the shortcuts; the light behind it. What KDE keeps
+//! itself works at once, each change a run of its own with an Undo; the settings that install
+//! something wait for the review like every tweak.
+use super::add_language;
+use super::home::{heading, room};
+use super::key_board::{Board, Mark};
+use super::live::{self, flip, one, pick, slide, Live, Newest};
 use super::tweaks::Shortcuts;
 use crate::court::{Areas, Plan, Track, GAP};
 use crate::engine::{self, Ctx};
-use crate::glyph::Glyph;
-use crate::i18n::{is_arabic, tr, trf};
-use crate::pic::{desk, Pic};
-use crate::shelf::{self, Head};
+use crate::i18n::{is_arabic, tr, trf, trn};
+use crate::keymap;
+use crate::kit::{self, group, link_row, links, quiet_button, seg, small_button, thing_list, thing_row, void, Amount, Ask, Group, Level, Row, Sign, Status, To, Void};
+use crate::pic::Pic;
+use crate::shelf::Head;
 use crate::studio::Studio;
-use crate::theme::{self, rem, rgba, Width};
-use crate::widgets::{self, label, ltr};
+use crate::theme::{self, rem, Width};
+use crate::widgets::{label, ltr};
 use adw::prelude::*;
 use andalus_core::hardware::Facts;
 use andalus_core::keyboard::{self as kb, Family, Keyboard, Known, Layout, Share, SWITCH};
 use andalus_core::keylight::{self, Light, Rgb};
-use gtk::{gdk, glib, graphene, gsk, pango};
+use andalus_core::langkeys::{self, Pair};
+use gtk::{gdk, glib, graphene};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
@@ -43,254 +49,94 @@ fn tab_of(at: &str) -> &str {
     }
 }
 
-// ------------------------------------------------------------------------------- the drawing
-
-/// (evdev code, width in quarters of a key, what is printed on it), row by row. 0: a gap.
-const ROWS: [&[(u16, u8, &str)]; 6] = [
-    &[(1, 4, "Esc"), (0, 4, ""), (59, 4, "F1"), (60, 4, "F2"), (61, 4, "F3"), (62, 4, "F4"), (0, 2, ""), (63, 4, "F5"), (64, 4, "F6"), (65, 4, "F7"), (66, 4, "F8"), (0, 2, ""), (67, 4, "F9"), (68, 4, "F10"), (87, 4, "F11"), (88, 4, "F12")],
-    &[(41, 4, ""), (2, 4, ""), (3, 4, ""), (4, 4, ""), (5, 4, ""), (6, 4, ""), (7, 4, ""), (8, 4, ""), (9, 4, ""), (10, 4, ""), (11, 4, ""), (12, 4, ""), (13, 4, ""), (14, 8, "⌫")],
-    &[(15, 6, "Tab"), (16, 4, ""), (17, 4, ""), (18, 4, ""), (19, 4, ""), (20, 4, ""), (21, 4, ""), (22, 4, ""), (23, 4, ""), (24, 4, ""), (25, 4, ""), (26, 4, ""), (27, 4, ""), (43, 6, "")],
-    &[(CAPS, 7, "Caps"), (30, 4, ""), (31, 4, ""), (32, 4, ""), (33, 4, ""), (34, 4, ""), (35, 4, ""), (36, 4, ""), (37, 4, ""), (38, 4, ""), (39, 4, ""), (40, 4, ""), (28, 9, "Enter")],
-    &[(LSHIFT, 9, "Shift"), (44, 4, ""), (45, 4, ""), (46, 4, ""), (47, 4, ""), (48, 4, ""), (49, 4, ""), (50, 4, ""), (51, 4, ""), (52, 4, ""), (53, 4, ""), (RSHIFT, 11, "Shift")],
-    &[(LCTRL, 6, "Ctrl"), (LWIN, 5, "Win"), (LALT, 5, "Alt"), (SPACE, 24, ""), (RALT, 5, "Alt"), (RWIN, 5, "Win"), (MENU, 4, "☰"), (RCTRL, 6, "Ctrl")],
-];
-const CAPS: u16 = 58;
-const LSHIFT: u16 = 42;
-const RSHIFT: u16 = 54;
-const LCTRL: u16 = 29;
-const RCTRL: u16 = 97;
-const LALT: u16 = 56;
-const RALT: u16 = 100;
-const LWIN: u16 = 125;
-const RWIN: u16 = 126;
-const MENU: u16 = 127;
-const SPACE: u16 = 57;
-
-/// What the changed keys are now.
-fn renamed(k: &Keyboard, code: u16) -> Option<&'static str> {
-    let caps = k.chosen(Family::Caps);
-    let win = k.chosen(Family::AltWin);
-    match code {
-        CAPS if k.options.iter().any(|o| o == "grp:caps_toggle") => Some("A/ع"),
-        CAPS => match caps {
-            "ctrl:nocaps" | "ctrl:swapcaps" => Some("Ctrl"),
-            "caps:escape" => Some("Esc"),
-            "caps:backspace" => Some("⌫"),
-            "caps:none" => Some("–"),
-            _ => None,
-        },
-        LCTRL if caps == "ctrl:swapcaps" => Some("Caps"),
-        LALT if win == "altwin:swap_alt_win" || win == "altwin:swap_lalt_lwin" => Some("Win"),
-        LWIN if win == "altwin:swap_alt_win" || win == "altwin:swap_lalt_lwin" => Some("Alt"),
-        RALT if k.chosen(Family::Compose) == "compose:ralt" => Some("´e"),
-        RALT if win == "altwin:swap_alt_win" => Some("Win"),
-        RWIN if win == "altwin:swap_alt_win" => Some("Alt"),
-        MENU if k.chosen(Family::Compose) == "compose:menu" => Some("´e"),
-        RCTRL if k.chosen(Family::Compose) == "compose:rctrl" => Some("´e"),
-        _ => None,
-    }
-}
-
-/// The keys that switch the language.
-fn switchers(k: &Keyboard) -> Vec<u16> {
-    let mut v = vec![];
-    for (o, keys) in [("grp:alt_shift_toggle", &[LALT, LSHIFT][..]), ("grp:win_space_toggle", &[LWIN, SPACE]), ("grp:ctrl_shift_toggle", &[LCTRL, LSHIFT]), ("grp:rctrl_toggle", &[RCTRL]), ("grp:caps_toggle", &[CAPS])] {
-        if k.switches(o) {
-            v.extend(keys);
-        }
-    }
-    v
-}
-
-/// What the drawing shows.
-#[derive(Default)]
-struct Board {
-    /// code, x and width in quarters, row, words on it, the second language's letter, lit
-    keys: Vec<(u16, f64, f64, usize, String, String, bool)>,
-    /// the light behind the keys: its colour and how bright (0 to 1)
-    glow: Option<(gdk::RGBA, f32)>,
-}
-
-fn letter(d: &gdk::Display, code: u16, group: i32) -> String {
-    d.map_keycode(u32::from(code) + 8)
-        .and_then(|v| v.into_iter().find(|(k, _)| k.group() == group && k.level() == 0).map(|x| x.1))
-        .and_then(|k| k.to_unicode())
-        .filter(|c| !c.is_control() && !c.is_whitespace())
-        .map(|c| c.to_uppercase().collect())
-        .unwrap_or_default()
-}
-
-impl Board {
-    fn set(&mut self, d: &gdk::Display, k: &Keyboard, tab: &str) {
-        let lit = if tab == "languages" && andalus_core::tweaks::plasma6() { switchers(k) } else { vec![] };
-        self.keys.clear();
-        for (y, row) in ROWS.iter().enumerate() {
-            let mut x = 0.0;
-            for &(code, w, printed) in *row {
-                if code != 0 {
-                    let new = renamed(k, code);
-                    let text = new.map(String::from).unwrap_or_else(|| if printed.is_empty() { letter(d, code, 0) } else { printed.into() });
-                    let second = if printed.is_empty() && k.layouts.len() > 1 { letter(d, code, 1) } else { String::new() };
-                    let second = if second == text { String::new() } else { second };
-                    self.keys.push((code, x, f64::from(w), y, text, second, lit.contains(&code) || (tab == "keys" && new.is_some())));
-                }
-                x += f64::from(w);
-            }
-        }
-    }
-
-    /// In a room of this size, in the middle of it.
-    fn paint(&self, sn: &gtk::Snapshot, of: &gtk::Widget, w: f64, h: f64) {
-        const Q: f64 = 6.0;
-        const ROW: f64 = 23.0;
-        const TOP: f64 = 16.0;
-        const EDGE: f64 = 7.0;
-        let k = desk();
-        let (bw, bh) = (60.0 * Q + 2.0 * EDGE, TOP + 5.0 * ROW + 2.0 * EDGE);
-        let by = ((w - 16.0) / bw).min((h - 12.0) / bh).max(0.05);
-        let rect = |x: f64, y: f64, w: f64, h: f64, r: f64, c: &gdk::RGBA| {
-            let p = gsk::PathBuilder::new();
-            p.add_rounded_rect(&gsk::RoundedRect::from_rect(graphene::Rect::new(x as f32, y as f32, w as f32, h as f32), r as f32));
-            sn.append_fill(&p.to_path(), gsk::FillRule::Winding, c);
-        };
-        let text = |x: f64, y: f64, t: &str, size: f64, most: f64, c: &gdk::RGBA| {
-            let l = of.create_pango_layout(Some(t));
-            let mut f = pango::FontDescription::new();
-            f.set_family("IBM Plex Sans, IBM Plex Sans Arabic");
-            f.set_weight(pango::Weight::Semibold);
-            f.set_absolute_size(size * f64::from(pango::SCALE));
-            l.set_font_description(Some(&f));
-            let (tw, th) = l.pixel_size();
-            let less = (most / f64::from(tw.max(1))).min(1.0);
-            sn.save();
-            sn.translate(&graphene::Point::new((x - f64::from(tw) * less / 2.0) as f32, (y - f64::from(th) * less / 2.0) as f32));
-            sn.scale(less as f32, less as f32);
-            sn.append_layout(&l, c);
-            sn.restore();
-        };
-        sn.save();
-        sn.translate(&graphene::Point::new(((w - bw * by) / 2.0) as f32, ((h - bh * by) / 2.0) as f32));
-        sn.scale(by as f32, by as f32);
-        // the case; the light shows between the keys
-        rect(0.0, 3.0, bw, bh, 9.0, &rgba("rgba(20,30,34,.28)"));
-        rect(0.0, 0.0, bw, bh, 9.0, &rgba("#2a2f33"));
-        if let Some((c, part)) = &self.glow {
-            rect(3.0, 3.0, bw - 6.0, bh - 6.0, 7.0, &c.with_alpha(part * 0.9));
-        }
-        let ink = rgba(k.key_ink);
-        for (_, x, kw, row, t, second, lit) in &self.keys {
-            let (y, h) = if *row == 0 { (EDGE, TOP - 3.0) } else { (EDGE + TOP + (*row as f64 - 1.0) * ROW, ROW - 3.0) };
-            let (x, w) = (EDGE + x * Q + 1.2, kw * Q - 2.4);
-            let (top, side, c) = if *lit { (rgba(k.lit), rgba(k.lit_side), rgba(k.lit_ink)) } else { (rgba(k.key), rgba(k.key_side), ink) };
-            rect(x, y + 1.6, w, h - 1.0, 3.6, &side);
-            rect(x, y, w, h - 1.0, 3.6, &top);
-            let mid = y + (h - 1.0) / 2.0;
-            let word = t.chars().count() > 1;
-            if second.is_empty() {
-                text(x + w / 2.0, mid, t, if *row == 0 { 7.0 } else if word { 8.5 } else { 10.0 }, w - 3.0, &c);
-            } else {
-                text(x + w * 0.33, mid - 2.5, t, 9.0, w * 0.5, &c);
-                text(x + w * 0.7, mid + 3.0, second, 9.0, w * 0.5, &rgba(if *lit { k.lit_ink } else { "#17707c" }));
-            }
-        }
-        sn.restore();
-    }
-}
-
 // ------------------------------------------------------------------------------- the page
 
 /// What is read before the page can be shown.
 struct Found {
     keyboard: Keyboard,
-    lights: Vec<Light>,
     facts: Facts,
-    /// KDE colours the keys, and whether it can
-    kde: (bool, bool),
+    glow: Glow,
+    /// KDE can colour the keys
+    kde_can: bool,
     known: Vec<Known>,
+    /// what the two pairs do already, where something else has them
+    taken: [Option<String>; 2],
+    current: Option<usize>,
 }
 
 fn look(lang: &str) -> Found {
-    let root = andalus_core::live::root();
-    let facts = andalus_core::hardware::read(&root);
-    Found { keyboard: Keyboard::read(), lights: facts.lights.clone(), facts, kde: (keylight::kde_owns(), keylight::kde_can()), known: kb::known(lang) }
+    let facts = andalus_core::hardware::read(&andalus_core::live::root());
+    Found { keyboard: Keyboard::read(), glow: Glow::of(&facts.lights), facts, kde_can: keylight::kde_can(), known: kb::known(lang), taken: Pair::ALL.map(langkeys::taken), current: kb::in_use() }
 }
 
-/// Something to do off the UI thread; what is asked for while one is under way comes after it, and
-/// only the newest of its kind.
-#[derive(Clone)]
-enum Do {
-    Keys(Keyboard),
-    Colour(Rgb),
-    Kde,
-    Undo(String),
+/// The colour of the keys, and whether KDE chooses it.
+#[derive(Debug, Clone, PartialEq)]
+struct Glow {
+    colour: Option<Rgb>,
+    kde: bool,
 }
 
-impl Do {
-    fn same_kind(&self, o: &Do) -> bool {
-        std::mem::discriminant(self) == std::mem::discriminant(o)
+impl Glow {
+    fn of(l: &[Light]) -> Glow {
+        Glow { colour: l.iter().find_map(|l| l.colour), kde: keylight::kde_owns() }
+    }
+
+    fn set(&self, was: &Glow) -> Result<Option<String>, String> {
+        match self.colour {
+            _ if self.kde && !was.kde => keylight::give_to_kde().map(Some),
+            Some(c) => keylight::choose(c).map(Some),
+            None => Ok(None),
+        }
     }
 }
 
-/// Makes a control show the state again.
-type Again = Box<dyn Fn(&Page)>;
+fn rgba(c: Rgb) -> gdk::RGBA {
+    gdk::RGBA::new(f32::from(c[0]) / 255.0, f32::from(c[1]) / 255.0, f32::from(c[2]) / 255.0, 1.0)
+}
 
-struct Page {
-    st: Weak<Studio>,
+pub(super) struct Page {
+    pub st: Weak<Studio>,
     ctx: Rc<Ctx>,
-    head: Rc<Head>,
-    /// the heading of Devices
-    over: Weak<Head>,
-    tabs: Vec<&'static str>,
-    open: Cell<usize>,
-    body: gtk::Box,
+    pub live: Rc<Live<Keyboard>>,
+    glow: Rc<Live<Glow>>,
+    paper: Rc<kit::Page>,
+    status: Rc<Status>,
+    open: RefCell<String>,
     pic: Pic,
     board: Rc<RefCell<Board>>,
-    /// what the page shows, and what KDE has (they differ while a change is under way)
-    want: RefCell<Keyboard>,
-    has: RefCell<Keyboard>,
-    lights: RefCell<Vec<Light>>,
-    kde: Cell<(bool, bool)>,
+    lights: Vec<Light>,
+    /// how bright they are, 0 to 1
+    bright: Cell<f64>,
+    brighter: Rc<Newest<f64>>,
     facts: Facts,
-    known: Rc<Vec<Known>>,
+    kde_can: bool,
+    pub known: Vec<Known>,
+    pub taken: [Option<String>; 2],
+    /// the place of the language in use now
+    current: Cell<Option<usize>>,
     plasma: bool,
-    again: RefCell<Vec<Again>>,
-    /// the page moves a control, not the person
-    quiet: Cell<bool>,
-    busy: Cell<bool>,
-    next: RefCell<Vec<Do>>,
-    bright: Cell<Option<f64>>,
-    bright_busy: Cell<bool>,
     shortcuts: RefCell<Option<Shortcuts>>,
+    field: glib::WeakRef<gtk::Entry>,
+}
+
+/// Does this layout type a to z?
+pub(super) fn latin(l: &Layout) -> bool {
+    keymap::latin(&l.code, &l.variant)
 }
 
 impl Page {
-    /// Show the state in every control and in the drawing.
-    fn sync(&self) {
-        self.quiet.set(true);
-        for f in self.again.borrow().iter() {
-            f(self);
-        }
-        self.quiet.set(false);
-        if let Some(s) = self.shortcuts.borrow().as_ref() {
-            s.sync();
-        }
-        if let Some(st) = self.st.upgrade() {
-            st.show_waiting();
-        }
-        self.draw();
-    }
-
     fn draw(&self) {
-        let k = self.want.borrow();
-        let tab = self.tabs[self.open.get()];
+        let k = self.live.want.borrow();
+        let mark = match self.open.borrow().as_str() {
+            "languages" if self.plasma && k.layouts.len() > 1 => Mark::Switching,
+            "keys" => Mark::Changed,
+            _ => Mark::None,
+        };
         {
             let mut b = self.board.borrow_mut();
-            b.set(&WidgetExt::display(&self.pic), &k, tab);
-            let l = self.lights.borrow();
-            b.glow = l.iter().find(|l| l.brightness > 0).map(|l| {
-                let c = l.colour.unwrap_or([255, 244, 214]);
-                (gdk::RGBA::new(f32::from(c[0]) / 255.0, f32::from(c[1]) / 255.0, f32::from(c[2]) / 255.0, 1.0), l.brightness as f32 / l.max as f32)
-            });
+            b.set(&WidgetExt::display(&self.pic), &k, mark);
+            let c = self.glow.want.borrow().colour.unwrap_or([255, 244, 214]);
+            b.glow = (!self.lights.is_empty() && self.bright.get() > 0.0).then(|| (rgba(c), self.bright.get() as f32));
         }
         let names: Vec<String> = k.layouts.iter().map(|l| self.name(l)).collect();
         self.pic.update_property(&[gtk::accessible::Property::Label(&trf("kb.board", &[&names.join(if is_arabic() { "، " } else { ", " })]))]);
@@ -309,146 +155,673 @@ impl Page {
         }
     }
 
-    fn name(&self, l: &Layout) -> String {
+    pub fn name(&self, l: &Layout) -> String {
         self.known.iter().find(|k| k.code == l.code && k.variant == l.variant).map_or_else(|| if l.variant.is_empty() { l.code.clone() } else { format!("{} ({})", l.code, l.variant) }, |k| k.name.clone())
     }
 
-    /// Change something in KDE's settings.
-    fn change(self: &Rc<Self>, f: impl FnOnce(&mut Keyboard)) {
-        if self.quiet.get() {
-            return;
+    /// The language alone: "English (US)" is English.
+    pub fn language(&self, code: &str) -> String {
+        let n = self.name(&Layout::new(code, ""));
+        n.split(" (").next().unwrap_or(&n).to_string()
+    }
+
+    /// Take away a language or give it another keyboard; first a question, when no keyboard with a
+    /// to z would be left.
+    pub fn may_lose_latin(self: &Rc<Self>, f: impl Fn(&mut Keyboard) + 'static) {
+        let was = self.live.want.borrow().clone();
+        let mut new = was.clone();
+        f(&mut new);
+        if !new.loses_latin(&was, latin) {
+            return self.live.change(f);
         }
-        let new = {
-            let mut k = self.want.borrow_mut();
-            f(&mut k);
-            k.clone()
-        };
-        self.ask(Do::Keys(new));
-        // (not from inside the control's own signal)
+        let Some(st) = self.st.upgrade() else { return };
         let w = Rc::downgrade(self);
-        glib::idle_add_local_once(move || {
+        kit::ask(&st, Ask { title: tr("in.no_latin").into(), text: tr("in.no_latin_d").into(), verb: tr("in.no_latin_go").into(), danger: true }, move |_| {
             if let Some(p) = w.upgrade() {
-                p.sync();
+                p.live.change(f);
             }
         });
     }
 
-    fn ask(self: &Rc<Self>, d: Do) {
-        let Some(st) = self.st.upgrade() else { return };
-        // (a run of the engine is one at a time)
-        if st.running.get() {
-            st.toast(tr("toast.busy"));
-            let p = self.clone();
-            st.spawn(async move {
-                p.read_again(true).await;
-                p.sync();
-            });
-            return;
+    /// The language is there: say so, and let one write in it.
+    pub fn try_it(&self) {
+        if let Some(e) = self.field.upgrade() {
+            e.grab_focus();
         }
-        {
-            let mut n = self.next.borrow_mut();
-            n.retain(|x| !x.same_kind(&d));
-            n.push(d);
-        }
-        if self.busy.replace(true) {
-            return;
-        }
-        // (the window may be closed meanwhile: the change is finished first)
-        let (p, open) = (self.clone(), st.app.hold());
-        st.spawn(async move {
-            while let Some(d) = p.take_next() {
-                p.carry_out(d).await;
-            }
-            p.busy.set(false);
-            drop(open);
-        });
-    }
-
-    fn take_next(&self) -> Option<Do> {
-        let mut n = self.next.borrow_mut();
-        (!n.is_empty()).then(|| n.remove(0))
-    }
-
-    /// What KDE and the kernel have now.
-    async fn read_again(&self, keys: bool) {
-        let (k, l, o) = engine::bg(|| (Keyboard::read(), keylight::find(&andalus_core::live::root()), keylight::kde_owns())).await;
-        self.has.replace(k.clone());
-        if keys {
-            self.want.replace(k);
-        }
-        self.lights.replace(l);
-        self.kde.set((o, self.kde.get().1));
-    }
-
-    async fn carry_out(self: &Rc<Self>, d: Do) {
-        let undo = matches!(d, Do::Undo(_));
-        let was = self.has.borrow().clone();
-        let d2 = d.clone();
-        let r: Result<Option<String>, String> = engine::bg(move || match d2 {
-            Do::Keys(k) => kb::change_to(&k, &was),
-            Do::Colour(c) => keylight::choose(c).map(Some),
-            Do::Kde => keylight::give_to_kde().map(Some),
-            Do::Undo(run) => kb::undo(&run).map(|done| done.then_some(run)),
-        })
-        .await;
-        let ok = r.is_ok();
-        match (&d, &r) {
-            (Do::Keys(k), Ok(_)) => {
-                self.has.replace(k.clone());
-                // (after a failure before it, the controls may show less than this)
-                if !self.next.borrow().iter().any(|d| matches!(d, Do::Keys(_))) {
-                    self.want.replace(k.clone());
-                }
-            }
-            // read again: what came back, or what is there after a failure
-            _ => self.read_again(undo || !ok).await,
-        }
-        self.sync();
-        self.draw_soon();
-        let Some(st) = self.st.upgrade() else { return };
-        match r {
-            Ok(Some(_)) if undo => st.toast(tr("kb.undone")),
-            Ok(None) if undo => st.toast(tr("kb.undo_none")),
-            Ok(None) => {}
-            Ok(Some(run)) => {
-                let w = Rc::downgrade(self);
-                st.toast_with(tr("kb.saved"), tr("kb.undo"), move |st| {
-                    // (the page may be gone: History has it, too)
-                    match w.upgrade() {
-                        Some(p) => p.ask(Do::Undo(run.clone())),
-                        None => super::live::undo_away(st, run.clone()),
-                    }
-                });
-            }
-            Err(e) => st.toast(&trf("kb.failed", &[&ltr(&e)])),
-        }
-    }
-
-    fn set_brightness(self: &Rc<Self>, part: f64) {
-        for l in self.lights.borrow_mut().iter_mut() {
-            l.brightness = (part * f64::from(l.max)).round() as u32;
-        }
-        self.draw();
-        self.bright.set(Some(part));
-        let Some(st) = self.st.upgrade() else { return };
-        if self.bright_busy.replace(true) {
-            return;
-        }
-        let p = self.clone();
-        st.clone().spawn(async move {
-            while let Some(v) = p.bright.take() {
-                if let Err(e) = engine::bg(move || keylight::set_brightness(v)).await {
-                    st.toast(&trf("kb.failed", &[&ltr(&e)]));
-                }
-            }
-            p.bright_busy.set(false);
-        });
-    }
-
-    fn remember(&self, f: impl Fn(&Page) + 'static) {
-        self.again.borrow_mut().push(Box::new(f));
     }
 }
+
+/// A short sign for a language: the letters KDE's panel shows, or ع for Arabic.
+fn sign(l: &Layout) -> String {
+    if l.label.is_empty() && l.code == "ara" { "ع".into() } else { l.short() }
+}
+
+fn tag(text: &str) -> gtk::Label {
+    let t = gtk::Label::new(Some(text));
+    t.add_css_class("in-tag");
+    t.set_valign(gtk::Align::Center);
+    t.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    t.set_max_width_chars(4);
+    t
+}
+
+/// What a pair of keys is called, as the keys say it.
+fn pair_name(option: &str) -> String {
+    let t = tr(match option {
+        "grp:alt_shift_toggle" => "kb.sw_alt_shift",
+        "grp:win_space_toggle" => "kb.sw_win_space",
+        "grp:ctrl_shift_toggle" => "kb.sw_ctrl_shift",
+        "grp:rctrl_toggle" => "kb.sw_rctrl",
+        _ => "kb.sw_caps",
+    });
+    if t.is_ascii() { ltr(t) } else { t.into() }
+}
+
+// ---------------------------------------------------------------- languages
+
+fn languages(p: &Rc<Page>) {
+    let cols = live::columns(&p.paper);
+    let g = group(tr("kb.t_lang"), "");
+    let add = small_button(tr("kb.add"));
+    let w = Rc::downgrade(p);
+    add.connect_clicked(move |_| {
+        if let Some(p) = w.upgrade() {
+            add_language::open(&p, None);
+        }
+    });
+    g.beside(&add);
+    let list = Rc::new(thing_list(tr("kb.t_lang")));
+    g.add(&list.root);
+    let full = label(tr("kb.full"), &["k-what", "in-note"]);
+    g.add(&full);
+    let (w, l2) = (Rc::downgrade(p), list.clone());
+    let rows = move |k: &Keyboard| {
+        let Some(p) = w.upgrade() else { return };
+        let n = k.layouts.len();
+        let all: Vec<(String, (usize, Layout))> = k.layouts.iter().enumerate().map(|(i, l)| (format!("{i} {} {} {n}", l.code, l.variant), (i, l.clone()))).collect();
+        l2.renew(&all, |_, (i, l)| language(&p, l, *i, n), |r, (i, _)| {
+            let now = n > 1 && p.current.get() == Some(*i);
+            r.row.lit(now);
+            r.say(if now { tr("in.now_on") } else if *i == 0 && n > 1 { tr("kb.first") } else { "" }, if now { Level::Ok } else { Level::Info });
+        });
+    };
+    let r2 = rows.clone();
+    p.live.remember(move |k| {
+        add.set_sensitive(k.layouts.len() < kb::MOST);
+        full.set_visible(k.layouts.len() >= kb::MOST);
+        r2(k);
+    });
+    digits(p, &g);
+    suggested(p, &g);
+    g.add_free(&field(p, rows));
+    cols.append(&g.root);
+    cols.append(&switching(p).root);
+    let sh = group(tr("kb.share"), "");
+    let mut all = vec![(Share::All, tr("kb.share_all"), tr("kb.share_all_d")), (Share::App, tr("kb.share_app"), tr("kb.share_app_d")), (Share::Window, tr("kb.share_win"), "")];
+    if p.live.has.borrow().share == Share::Desktop {
+        all.push((Share::Desktop, tr("kb.share_desk"), ""));
+    }
+    one(&p.live, &sh, tr("kb.share"), &all, |k| k.share, |k, s| k.share = s);
+    cols.append(&sh.root);
+    // (one language is the same everywhere)
+    p.live.remember(move |k| sh.root.set_visible(k.layouts.len() > 1));
+    let b = group(tr("in.letters"), "");
+    b.add_free(&p.pic);
+    p.paper.wide(&b.root);
+}
+
+/// One language: its sign, its name, whether it is the one in use, the rest behind it.
+fn language(p: &Rc<Page>, l: &Layout, i: usize, n: usize) -> kit::ThingRow {
+    let r = thing_row(Sign::Pic(tag(&sign(l)).upcast()), &p.name(l), "", Level::Info);
+    let kinds = p.known.iter().filter(|k| k.code == l.code).count() > 1;
+    let mut items: Vec<(&str, &str, bool)> = vec![];
+    if i > 0 {
+        items.push(("first", tr("in.make_first"), false));
+    }
+    if kinds {
+        items.push(("kind", tr("in.other_kind"), false));
+    }
+    if n > 1 {
+        items.push(("out", tr("in.remove"), true));
+    }
+    if items.is_empty() {
+        return r;
+    }
+    let w = Rc::downgrade(p);
+    r.more(&items, move |id| {
+        let Some(p) = w.upgrade() else { return };
+        match id {
+            "first" => p.live.change(|k| {
+                for j in (1..=i).rev() {
+                    k.earlier(j);
+                }
+            }),
+            "kind" => add_language::open(&p, Some(i)),
+            _ => p.may_lose_latin(move |k| {
+                k.remove(i);
+            }),
+        }
+    });
+    r
+}
+
+/// 123 or ١٢٣ while one writes Arabic.
+fn digits(p: &Rc<Page>, into: &Group) {
+    let c = kit::seg_row(tr("in.digits"), tr("in.digits_d"), &[("0", "123"), ("1", "١٢٣")], "");
+    into.add(c.widget());
+    let w = Rc::downgrade(p);
+    c.on_change(move |id| {
+        let Some(p) = w.upgrade() else { return };
+        p.live.change(|k| {
+            for i in 0..k.layouts.len() {
+                if let Some(v) = k.layouts[i].with_digits(id == "1") {
+                    k.set_variant(i, v);
+                }
+            }
+        });
+    });
+    p.live.remember(move |k| {
+        let now = k.layouts.iter().find_map(Layout::eastern);
+        c.widget().set_visible(now.is_some());
+        c.set(now.map_or("", |e| if e { "1" } else { "0" }));
+    });
+}
+
+/// The system speaks a language that has no keyboard yet: offered quietly, and put away for good.
+fn suggested(p: &Rc<Page>, into: &Group) {
+    let locales = kb::locales();
+    let r = thing_row(Sign::None, "", "", Level::Info);
+    let what: Rc<RefCell<Option<Layout>>> = Rc::default();
+    let (w, w2) = (Rc::downgrade(p), what.clone());
+    r.act(tr("in.add"), move || {
+        if let (Some(p), Some(l)) = (w.upgrade(), w2.borrow().clone()) {
+            add_language::add(&p, l, true);
+        }
+    });
+    let (w, w2) = (Rc::downgrade(p), what.clone());
+    let row = r.row.clone();
+    r.more(&[("away", tr("in.not_offer"), false)], move |_| {
+        if let (Some(st), Some(l)) = (w.upgrade().and_then(|p| p.st.upgrade()), w2.borrow().as_ref()) {
+            let mut s = st.settings.borrow_mut();
+            s.suggest.away.push(format!("language-{}", l.code));
+            s.save();
+            row.set_visible(false);
+        }
+    });
+    into.add(&r.row);
+    let w = Rc::downgrade(p);
+    p.live.remember(move |k| {
+        let Some((p, st)) = w.upgrade().and_then(|p| p.st.upgrade().map(|st| (p, st))) else { return };
+        let away = &st.settings.borrow().suggest.away;
+        let new = kb::suggested(&k.layouts, locales.iter().map(String::as_str), latin).filter(|l| !away.contains(&format!("language-{}", l.code)));
+        r.row.set_visible(new.is_some());
+        if let Some(l) = &new {
+            r.row.set_name(&trf("in.suggested", &[&p.language(&l.code)]));
+        }
+        what.replace(new);
+    });
+}
+
+/// A field to write in; it says which language is on, and the drawing shows the key.
+fn field(p: &Rc<Page>, rows: impl Fn(&Keyboard) + 'static) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("in-field");
+    let e = gtk::Entry::builder().placeholder_text(tr("in.write_here")).max_length(200).hexpand(true).build();
+    e.update_property(&[gtk::accessible::Property::Label(tr("in.write_here"))]);
+    b.append(&e);
+    let t = tag("");
+    b.append(&t);
+    p.field.set(Some(&e));
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let hold = |p: &Weak<Page>, code: u32, down: bool| {
+        let (Some(p), Ok(code)) = (p.upgrade(), u16::try_from(code.saturating_sub(8))) else { return };
+        let other = { let d = &mut p.board.borrow_mut().down; if down { d.insert(code) } else { d.remove(&code) } };
+        if other {
+            p.pic.queue_draw();
+        }
+    };
+    let w = Rc::downgrade(p);
+    keys.connect_key_pressed(move |_, _, code, _| {
+        hold(&w, code, true);
+        glib::Propagation::Proceed
+    });
+    let w = Rc::downgrade(p);
+    keys.connect_key_released(move |_, _, code, _| hold(&w, code, false));
+    // (a key let go in another window is not heard of here)
+    let w = Rc::downgrade(p);
+    let focus = gtk::EventControllerFocus::new();
+    focus.connect_leave(move |_| {
+        if let Some(p) = w.upgrade() {
+            p.board.borrow_mut().down.clear();
+            p.pic.queue_draw();
+        }
+    });
+    e.add_controller(keys);
+    e.add_controller(focus);
+    p.live.remember({
+        let (w, t) = (Rc::downgrade(p), t.downgrade());
+        move |k| {
+            let (Some(p), Some(t)) = (w.upgrade(), t.upgrade()) else { return };
+            let now = p.current.get().and_then(|i| k.layouts.get(i));
+            t.set_label(&now.map(sign).unwrap_or_default());
+            t.set_visible(now.is_some());
+            t.update_property(&[gtk::accessible::Property::Label(&now.map(|l| p.language(&l.code)).unwrap_or_default())]);
+            rows(k);
+        }
+    });
+    b
+}
+
+fn switching(p: &Rc<Page>) -> Group {
+    let g = group(tr("kb.switch"), "");
+    let hint = label(tr("in.with_two"), &["k-what", "in-note"]);
+    g.add(&hint);
+    let mut more = None;
+    let rare = p.live.has.borrow();
+    let rare = &SWITCH[2..].iter().filter(|o| rare.switches(o)).map(|o| pair_name(o)).collect::<Vec<_>>();
+    for (i, o) in SWITCH.iter().enumerate() {
+        let o = *o;
+        let what = if i == 0 { tr("in.left_alt") } else { "" };
+        let r = if i < 2 {
+            flip(&p.live, &g, &pair_name(o), what, move |k| k.switches(o), move |k, on| k.set_switch(o, on))
+        } else {
+            let f = more.get_or_insert_with(|| g.fold(tr("in.more_keys"), ""));
+            flip(&p.live, &*f, &pair_name(o), what, move |k| k.switches(o), move |k, on| k.set_switch(o, on))
+        };
+        let taken = p.taken.get(i).cloned().flatten();
+        p.live.remember(move |k| {
+            let on = k.switches(o);
+            let why = match &taken {
+                _ if k.layouts.len() < 2 && !on => Some(String::new()),
+                _ if !k.can_switch(o) => Some(tr("kb.sw_kde").to_string()),
+                Some(t) if !on => Some(trf("in.taken", &[&t])),
+                _ => None,
+            };
+            r.set_what(if k.old_way(o) { tr("in.old_way") } else { what });
+            r.why_not(why.as_deref());
+        });
+    }
+    if let Some(f) = more {
+        f.open(!rare.is_empty());
+        p.live.remember(move |k| {
+            let on: Vec<String> = SWITCH[2..].iter().filter(|o| k.switches(o)).map(|o| pair_name(o)).collect();
+            let all: Vec<String> = SWITCH[2..].iter().map(|o| pair_name(o)).collect();
+            let list = |v: &[String]| v.join(if is_arabic() { "، " } else { ", " });
+            f.says(&if on.is_empty() { list(&all) } else { trf("in.these_on", &[&list(&on)]) });
+        });
+    }
+    p.live.remember(move |k| hint.set_visible(k.layouts.len() < 2));
+    g
+}
+
+// ---------------------------------------------------------------- keys
+
+fn choice(p: &Rc<Page>, into: &Group, family: Family, name: &str, what: &str, names: &[&'static str]) {
+    let options = family.choices().iter().map(|o| o.to_string()).zip(names.iter().map(|n| tr(n).to_string())).collect();
+    // (an option of the person's own that is not offered here is shown, not lost)
+    pick(&p.live, into, &if name.is_ascii() { ltr(name) } else { name.into() }, what, options, |o| trf("kb.own", &[&ltr(o)]), move |k: &Keyboard| k.chosen(family).to_string(), move |k, o| k.choose(family, &o));
+}
+
+fn seconds(ms: f64) -> String {
+    trf("in.sec", &[&format!("{:.2}", ms / 1000.0)])
+}
+
+fn keys(p: &Rc<Page>) {
+    let b = group("", "");
+    b.add_free(&p.pic);
+    p.paper.wide(&b.root);
+    let cols = live::columns(&p.paper);
+    let g = group(tr("kb.easy"), "");
+    choice(p, &g, Family::Caps, tr("kb.caps"), tr("kb.caps_d"), &["kb.caps_0", "kb.caps_ctrl", "kb.caps_swap", "kb.caps_esc", "kb.caps_back", "kb.caps_none"]);
+    choice(p, &g, Family::AltWin, tr("kb.alt"), tr("kb.alt_d"), &["kb.caps_0", "kb.alt_both", "kb.alt_left"]);
+    choice(p, &g, Family::Compose, tr("kb.comp"), tr("kb.comp_d"), &["kb.comp_0", "kb.comp_ralt", "kb.comp_menu", "kb.comp_rctrl"]);
+    cols.append(&g.root);
+
+    let g = group(tr("kb.repeat"), "");
+    let l = &p.live;
+    let has = l.has.borrow().clone();
+    let mut parts: Vec<gtk::Widget> = vec![];
+    if !has.repeats {
+        // (KDE's own page can switch it off, or show letters with accents instead)
+        let r = flip(l, &g, tr("in.repeats"), tr("kb.no_repeat"), |k| k.repeats, |k, on| k.repeats |= on);
+        l.remember(move |k| {
+            r.set_what(if k.repeats { "" } else { tr("kb.no_repeat") });
+            r.set_sensitive(!k.repeats);
+        });
+    }
+    let (d, r) = (f64::from(has.delay), has.rate);
+    parts.push(slide(l, &g, tr("kb.delay"), Amount::new(150f64.min(d), 1000f64.max(d), 10.0).mark(f64::from(kb::DELAY)), ("", ""), seconds, |k| f64::from(k.delay), |k, v| k.delay = v as u32).row.at("repeat").upcast());
+    parts.push(slide(l, &g, tr("kb.rate"), Amount::new(5f64.min(r), 60f64.max(r), 1.0).mark(kb::RATE), (tr("in.slower"), tr("in.faster")), |v| trf("kb.per_s", &[&(v as i64)]), |k| k.rate, |k, v| k.rate = v).row.upcast());
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    line.add_css_class("in-field");
+    let e = gtk::Entry::builder().placeholder_text(tr("kb.try")).max_length(200).hexpand(true).build();
+    e.update_property(&[gtk::accessible::Property::Label(tr("kb.try"))]);
+    line.append(&e);
+    let usual = quiet_button(tr("in.usual"));
+    let w = Rc::downgrade(l);
+    usual.connect_clicked(move |_| {
+        if let Some(l) = w.upgrade() {
+            l.change(|k| (k.delay, k.rate) = (kb::DELAY, kb::RATE));
+        }
+    });
+    line.append(&usual);
+    g.add_free(&line);
+    parts.push(line.upcast());
+    l.remember(move |k| {
+        let own = k.delay != kb::DELAY || k.rate != kb::RATE;
+        usual.set_opacity(f64::from(u8::from(own)));
+        usual.set_sensitive(own);
+        parts.iter().for_each(|w| w.set_visible(k.repeats));
+    });
+    cols.append(&g.root);
+}
+
+// ---------------------------------------------------------------- light
+
+const COLOURS: [(&str, Rgb); 8] = [
+    ("kb.c_white", [255, 255, 255]),
+    ("kb.c_warm", [255, 180, 90]),
+    ("kb.c_red", [255, 0, 0]),
+    ("kb.c_orange", [255, 90, 0]),
+    ("kb.c_green", [0, 255, 40]),
+    ("kb.c_teal", [0, 220, 200]),
+    ("kb.c_blue", [0, 70, 255]),
+    ("kb.c_violet", [150, 0, 255]),
+];
+
+fn light(p: &Rc<Page>) {
+    let hp = p.facts.colours_out_of_reach();
+    if p.lights.is_empty() {
+        let (t, d) = if hp { ("kb.hp", "kb.hp_d") } else { ("kb.no_light", "kb.no_light_d") };
+        p.paper.wide(&void(Void::NotHere, tr(t), tr(d), None));
+        return;
+    }
+    let b = group("", "");
+    b.add_free(&p.pic);
+    p.paper.wide(&b.root);
+    let cols = live::columns(&p.paper);
+    let g = group(tr("in.keylight"), "");
+    // as many steps as the light has, at most a hundred
+    let steps = f64::from(p.lights.iter().map(|l| l.max).max().unwrap_or(1).clamp(1, 100));
+    let mut a = Amount::new(0.0, steps, 1.0);
+    if steps <= 10.0 {
+        a = (0..=steps as i32).fold(a, |a, i| a.mark(f64::from(i)));
+    }
+    let r = kit::slide_row(Sign::None, tr("kb.bright"), a, ("", ""), (p.bright.get() * steps).round(), move |x| if x < 0.5 { tr("kb.light_off").into() } else { super::machine::percent(x / steps * 100.0) });
+    let w = Rc::downgrade(p);
+    r.on_move(move |x| {
+        if let Some(p) = w.upgrade() {
+            p.bright.set(x / steps);
+            p.brighter.go(x / steps);
+            p.say();
+            p.draw();
+        }
+    });
+    g.add(&r.row);
+    cols.append(&g.root);
+    if p.glow.want.borrow().colour.is_none() {
+        let (t, d) = if hp { ("kb.hp", "kb.hp_d") } else { ("kb.one_colour", "kb.one_colour_d") };
+        g.add(&Row::new(Sign::None, tr(t), tr(d)));
+        return;
+    }
+    let c = group(tr("kb.colour"), tr("kb.colour_d"));
+    let wrap = adw::WrapBox::new();
+    wrap.add_css_class("kb-colours");
+    let mut dots = vec![];
+    let paint = |p: &Weak<Page>, c: Rgb| {
+        if let Some(p) = p.upgrade() {
+            p.glow.change(|g| *g = Glow { colour: Some(c), kde: false });
+        }
+    };
+    for (name, rgb) in COLOURS {
+        let dot = Pic::free(Box::new(move |sn, _, w, h| sn.append_color(&rgba(rgb), &graphene::Rect::new(0.0, 0.0, w as f32, h as f32))), 10.0).sized(2.6, 2.0);
+        dot.add_css_class("kb-dot");
+        let b = gtk::ToggleButton::builder().child(&dot).tooltip_text(tr(name)).build();
+        b.add_css_class("flat");
+        b.add_css_class("kb-colour");
+        b.update_property(&[gtk::accessible::Property::Label(tr(name))]);
+        let w = Rc::downgrade(p);
+        b.connect_clicked(move |_| paint(&w, rgb));
+        wrap.append(&b);
+        dots.push((rgb, b));
+    }
+    c.add_free(&wrap);
+    let more = quiet_button(tr("kb.more"));
+    let w = Rc::downgrade(p);
+    more.connect_clicked(move |_| {
+        let Some((p, st)) = w.upgrade().and_then(|p| p.st.upgrade().map(|st| (p, st))) else { return };
+        let first = rgba(p.glow.want.borrow().colour.unwrap_or([255; 3]));
+        let w = w.clone();
+        glib::spawn_future_local(async move {
+            let d = gtk::ColorDialog::builder().title(tr("kb.more")).with_alpha(false).modal(true).build();
+            if let Ok(c) = d.choose_rgba_future(Some(&st.win), Some(&first)).await {
+                paint(&w, [c.red(), c.green(), c.blue()].map(|x| (x * 255.0).round() as u8));
+            }
+        });
+    });
+    c.beside(&more);
+    if p.kde_can || p.glow.has.borrow().kde {
+        // (off: the keys keep the colour they have, now as the person's own)
+        flip(&p.glow, &c, tr("kb.colour_kde"), tr("kb.colour_kde_d"), |g| g.kde, |g, on| g.kde = on);
+    }
+    p.glow.remember(move |g| {
+        for (rgb, b) in &dots {
+            b.set_active(!g.kde && g.colour == Some(*rgb));
+        }
+    });
+    cols.append(&c.root);
+}
+
+// ---------------------------------------------------------------- putting it together
+
+impl Page {
+    /// The heading: how the keyboard is, for the part that is open.
+    fn say(&self) {
+        let k = self.live.want.borrow();
+        let once = tr("in.at_once");
+        let (title, sub) = match self.open.borrow().as_str() {
+            "languages" => {
+                let n: Vec<String> = k.layouts.iter().map(|l| self.language(&l.code)).collect();
+                let title = match &n[..] {
+                    [] => tr("dev.keyboard").to_string(),
+                    [a] => trf("in.write_in", &[a]),
+                    [a, b] => trf("in.two_langs", &[a, b]),
+                    _ => trn("in.n_langs", n.len(), &[]),
+                };
+                let by = SWITCH.iter().find(|o| k.switches(o)).map(|o| trf("in.switches", &[&pair_name(o)]));
+                let by = if n.len() < 2 { String::new() } else { by.unwrap_or_else(|| tr("in.no_keys").into()) };
+                (title, format!("{by} {once}").trim().to_string())
+            }
+            "keys" => (tr(if [Family::Caps, Family::AltWin, Family::Compose].iter().any(|f| !k.chosen(*f).is_empty()) { "in.keys_changed" } else { "in.keys_plain" }).into(), once.into()),
+            "light" if !self.lights.is_empty() => (if self.bright.get() > 0.0 { trf("in.light_on", &[&super::machine::percent(self.bright.get() * 100.0)]) } else { tr("in.light_off").into() }, once.into()),
+            "light" => (tr("in.keylight").into(), String::new()),
+            _ => (tr("kb.t_short").into(), tr("kb.now_short").into()),
+        };
+        self.status.say(&title, &sub);
+    }
+}
+
+fn open(p: &Rc<Page>, tab: &str) {
+    let Some(st) = p.st.upgrade() else { return };
+    p.open.replace(tab.into());
+    p.live.forget();
+    p.glow.forget();
+    p.shortcuts.replace(None);
+    p.field.set(None);
+    if let Some(b) = p.pic.parent().and_downcast::<gtk::Box>() {
+        b.remove(&p.pic);
+    }
+    p.paper.clear();
+    // (what works at once has nothing to do with the bar for what waits)
+    st.set_sill(tab == "shortcuts");
+    let mut ways = vec![link_row(&st, Sign::None, tr("kb.test"), "", To::Page("troubleshoot", Some("input")))];
+    match tab {
+        "languages" | "keys" if !p.plasma => p.paper.wide(&void(Void::NotHere, tr("kb.no_kde"), tr("kb.no_kde_d"), None)),
+        "languages" => {
+            languages(p);
+            ways.push(link_row(&st, Sign::None, tr("ev.more_kde"), "", To::Kde("kcm_keyboard")));
+        }
+        "keys" => {
+            keys(p);
+            ways.push(link_row(&st, Sign::None, tr("ev.more_kde"), "", To::Kde("kcm_keyboard")));
+        }
+        "light" => light(p),
+        _ => {
+            let s = Shortcuts::new(&st, &p.ctx);
+            p.paper.wide(&s.shelf);
+            p.shortcuts.replace(Some(s));
+            ways = vec![link_row(&st, Sign::None, tr("in.all_shortcuts"), "", To::Kde("kcm_keys"))];
+        }
+    }
+    p.paper.last(&links("", &ways));
+    let w = Rc::downgrade(p);
+    let show = move || {
+        if let Some(p) = w.upgrade() {
+            p.say();
+            p.draw();
+        }
+    };
+    let s2 = show.clone();
+    p.live.remember(move |_| s2());
+    p.glow.remember(move |_| show());
+    p.live.sync();
+    p.glow.sync();
+    if let Some(s) = p.shortcuts.borrow().as_ref() {
+        s.sync();
+    }
+}
+
+pub fn build(st: &Rc<Studio>, over: &Rc<Head>, at: Option<&str>) -> gtk::Widget {
+    over.root.set_visible(false);
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let at = at.map(str::to_string);
+    let status = kit::status(st);
+    let paper = Rc::new(kit::page(st, &status));
+    paper.wide(&holder);
+    let w = Rc::downgrade(&paper);
+    st.fill_when_ready(&holder, move |st, ctx, holder| {
+        st.waiting_from_env(ctx);
+        let lang = if is_arabic() { "ar" } else { "en" };
+        let (ctx, w, status) = (ctx.clone(), w.clone(), status.clone());
+        holder.append(&kit::when_read(st, 5, move || Some(look(lang)), move |st, _, f| {
+            if let Some(paper) = w.upgrade() {
+                fill(st, &ctx, &paper, &status, f, at.as_deref());
+            }
+        }, || gtk::Box::new(gtk::Orientation::Vertical, 0)));
+    });
+    let w = paper.widget();
+    st.keep(paper);
+    w
+}
+
+fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, paper: &Rc<kit::Page>, status: &Rc<Status>, f: Found, at: Option<&str>) {
+    // a PC without a light and without a word to say about one has no such tab, unless it is asked for
+    let lit = !f.facts.lights.is_empty() || f.facts.colours_out_of_reach() || at == Some("light");
+    let tabs: Vec<(&str, &str)> = TABS.iter().filter(|t| t.0 != "light" || lit).map(|t| (t.0, tr(t.1))).collect();
+    let first = at.map(tab_of).filter(|a| tabs.iter().any(|t| t.0 == *a)).unwrap_or("languages");
+    let which = seg(tr("in.parts"), &tabs, first);
+    status.end(which.widget());
+    let board: Rc<RefCell<Board>> = Rc::default();
+    let b2 = board.clone();
+    let pic = Pic::free(Box::new(move |sn, of, w, h| b2.borrow().paint(sn, of, w, h)), 150.0);
+    pic.set_accessible_role(gtk::AccessibleRole::Img);
+    pic.add_css_class("kb-board");
+    let p2 = pic.downgrade();
+    theme::follow(&pic, move |w| {
+        if let Some(p) = p2.upgrade() {
+            p.set_size_request(-1, rem(match w {
+                Width::Small => 10.0,
+                Width::Normal => 14.0,
+                Width::Wide | Width::Widest => 16.0,
+            }));
+        }
+    });
+    let lights = f.facts.lights.clone();
+    let w = Rc::downgrade(st);
+    let brighter = Newest::new(Duration::ZERO, keylight::set_brightness, move |e| {
+        if let Some(st) = w.upgrade() {
+            st.toast(&trf("kb.failed", &[&ltr(&e)]));
+        }
+    });
+    let p = Rc::new(Page {
+        st: Rc::downgrade(st),
+        ctx: ctx.clone(),
+        live: Live::new(st, f.keyboard, || Some(Keyboard::read()), kb::change_to),
+        glow: Live::new(st, f.glow, || Some(Glow::of(&keylight::find(&andalus_core::live::root()))), Glow::set),
+        paper: paper.clone(),
+        status: status.clone(),
+        open: RefCell::default(),
+        pic,
+        board,
+        bright: Cell::new(lights.first().map_or(0.0, |l| f64::from(l.brightness) / f64::from(l.max.max(1)))),
+        lights,
+        brighter,
+        facts: f.facts,
+        kde_can: f.kde_can,
+        known: f.known,
+        taken: f.taken,
+        current: Cell::new(f.current),
+        plasma: andalus_core::tweaks::plasma6(),
+        shortcuts: RefCell::default(),
+        field: glib::WeakRef::new(),
+    });
+    let w = Rc::downgrade(&p);
+    which.on_change(move |id| {
+        if let Some(p) = w.upgrade() {
+            open(&p, id);
+        }
+    });
+    let w = Rc::downgrade(&p);
+    st.waits(move || {
+        if let Some(p) = w.upgrade() {
+            if let Some(s) = p.shortcuts.borrow().as_ref() {
+                s.sync();
+            }
+        }
+    });
+    let w = Rc::downgrade(&p);
+    let now = move || {
+        let w = w.clone();
+        glib::spawn_future_local(async move {
+            let i = engine::bg(kb::in_use).await;
+            if let Some(p) = w.upgrade().filter(|p| p.current.replace(i) != i) {
+                p.live.sync();
+            }
+        });
+    };
+    for signal in ["layoutChanged", "layoutListChanged"] {
+        live::hear(st, "org.kde.keyboard", Some("/Layouts"), "org.kde.KeyboardLayouts", signal, now.clone());
+    }
+    let w = Rc::downgrade(&p);
+    p.live.afterwards(move || {
+        if let Some(p) = w.upgrade() {
+            p.draw_soon();
+        }
+        now();
+    });
+    open(&p, first);
+    if let Some(at) = at {
+        match p.shortcuts.borrow().as_ref() {
+            Some(s) => s.find(at),
+            None => {
+                kit::arrive_at(&paper.root, at);
+            }
+        }
+    }
+    // (from the search: "Add a language")
+    if at == Some("add") && p.plasma {
+        let w = Rc::downgrade(&p);
+        glib::idle_add_local_once(move || {
+            if let Some(p) = w.upgrade().filter(|p| p.live.want.borrow().layouts.len() < kb::MOST) {
+                add_language::open(&p, None);
+            }
+        });
+    }
+    st.keep(p);
+}
+
+// ---------------------------------------------------------------- for the page of sleep, until it is in the kit's parts
 
 /// Three rooms under the drawing: beside each other where there is room.
 fn three(w: Width) -> &'static Plan {
@@ -478,736 +851,11 @@ pub(super) fn rooms(a: &gtk::Box, b: &gtk::Box, c: Option<&gtk::Box>) -> gtk::Wi
     g.upcast()
 }
 
-/// A row: words, and a control at its end.
-pub(super) fn row(name: &str, what: &str, end: &impl IsA<gtk::Widget>) -> (gtk::Box, gtk::Label) {
-    let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    r.add_css_class("opt");
-    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    v.set_hexpand(true);
-    v.set_valign(gtk::Align::Center);
-    v.append(&label(name, &["opt-name"]));
-    let d = label(what, &["opt-what"]);
-    d.set_visible(!what.is_empty());
-    v.append(&d);
-    r.append(&v);
-    end.set_valign(gtk::Align::Center);
-    end.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(what)]);
-    r.append(end);
-    (r, d)
-}
-
-pub(super) fn switch() -> gtk::Switch {
-    let s = gtk::Switch::new();
-    s.add_css_class("sw");
-    s
-}
-
-/// A quiet button inside a room.
-pub(super) fn link(text: &str) -> gtk::Button {
-    let b = gtk::Button::with_label(text);
-    b.add_css_class("flat");
-    b.add_css_class("more-link");
-    b.set_halign(gtk::Align::Start);
-    b
-}
-
 pub(super) fn says(title: &str, text: &str) -> gtk::Box {
     let r = room();
     r.append(&heading(title));
     r.append(&label(text, &["know-d"]));
     r
-}
-
-// ---------------------------------------------------------------- languages
-
-fn languages(p: &Rc<Page>) -> gtk::Widget {
-    let list = room();
-    list.append(&heading(tr("kb.t_lang")));
-    let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    list.append(&rows);
-    let add = gtk::Button::with_label(tr("kb.add"));
-    add.add_css_class("ledge");
-    add.add_css_class("room-end");
-    let w = Rc::downgrade(p);
-    add.connect_clicked(move |_| {
-        if let Some(p) = w.upgrade() {
-            add_dialog(&p);
-        }
-    });
-    list.append(&add);
-    let full = label(tr("kb.full"), &["opt-what"]);
-    list.append(&full);
-    let shown: RefCell<Option<Vec<Layout>>> = RefCell::new(None);
-    let w = Rc::downgrade(p);
-    p.remember(move |page| {
-        let l = page.want.borrow().layouts.clone();
-        add.set_sensitive(l.len() < kb::MOST);
-        full.set_opacity(if l.len() < kb::MOST { 0.0 } else { 1.0 });
-        if shown.borrow().as_ref() == Some(&l) {
-            return;
-        }
-        let Some(p) = w.upgrade() else { return };
-        // (always as many rows as there can be: nothing under them moves)
-        widgets::clear(&rows);
-        for i in 0..kb::MOST.max(l.len()) {
-            rows.append(&language(&p, &l, i));
-        }
-        shown.replace(Some(l));
-    });
-
-    let sw = room();
-    sw.append(&heading(tr("kb.switch")));
-    for (o, name) in SWITCH.iter().zip(["kb.sw_alt_shift", "kb.sw_win_space", "kb.sw_ctrl_shift", "kb.sw_rctrl", "kb.sw_caps"]) {
-        let s = switch();
-        let (r, what) = row(&ltr_if_latin(tr(name)), "", &s);
-        sw.append(&r);
-        let w = Rc::downgrade(p);
-        s.connect_active_notify(move |s| {
-            if let Some(p) = w.upgrade() {
-                p.change(|k| k.set_switch(o, s.is_active()));
-            }
-        });
-        p.remember(move |page| {
-            let k = page.want.borrow();
-            let kde = k.by_shortcut(o);
-            s.set_active(k.switches(o));
-            s.set_sensitive(k.can_switch(o));
-            let say = if kde && !k.can_switch(o) { tr("kb.sw_kde") } else if k.old_way(o) { tr("in.old_way") } else { "" };
-            what.set_label(say);
-            what.set_visible(!say.is_empty());
-        });
-    }
-    if glib::find_program_in_path("systemsettings").is_some() {
-        let b = link(tr("kb.sw_change"));
-        let st = p.st.clone();
-        b.connect_clicked(move |_| {
-            if let Some(st) = st.upgrade() {
-                widgets::launch_with(&st, "systemsettings", &["kcm_keys"]);
-            }
-        });
-        sw.append(&b);
-    }
-
-    let sh = room();
-    sh.append(&heading(tr("kb.share")));
-    let mut group: Option<gtk::CheckButton> = None;
-    let mut all = vec![(Share::All, "kb.share_all", "kb.share_all_d"), (Share::App, "kb.share_app", "kb.share_app_d"), (Share::Window, "kb.share_win", "kb.share_win_d")];
-    if p.has.borrow().share == Share::Desktop {
-        all.push((Share::Desktop, "kb.share_desk", "kb.share_desk_d"));
-    }
-    for (s, name, what) in all {
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        v.append(&label(tr(name), &["opt-name"]));
-        v.append(&label(tr(what), &["opt-what"]));
-        let c = gtk::CheckButton::builder().child(&v).build();
-        c.add_css_class("opt");
-        c.add_css_class("kb-one");
-        c.set_group(group.as_ref());
-        group.get_or_insert_with(|| c.clone());
-        c.update_property(&[gtk::accessible::Property::Label(tr(name)), gtk::accessible::Property::Description(tr(what))]);
-        let w = Rc::downgrade(p);
-        c.connect_toggled(move |c| {
-            if let (true, Some(p)) = (c.is_active(), w.upgrade()) {
-                p.change(|k| k.share = s);
-            }
-        });
-        sh.append(&c);
-        p.remember(move |page| c.set_active(page.want.borrow().share == s));
-    }
-    rooms(&list, &sw, Some(&sh))
-}
-
-/// The `i`th place of the list: a language, or room for one.
-fn language(p: &Rc<Page>, all: &[Layout], i: usize) -> gtk::Box {
-    let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    r.add_css_class("opt");
-    r.add_css_class("kb-lang");
-    let tag = gtk::Label::new(all.get(i).map(Layout::short).as_deref());
-    tag.add_css_class("kb-tag");
-    tag.set_valign(gtk::Align::Center);
-    tag.set_ellipsize(pango::EllipsizeMode::End);
-    tag.set_max_width_chars(4);
-    r.append(&tag);
-    let Some(l) = all.get(i) else {
-        tag.add_css_class("free");
-        let f = short(tr("kb.free"), "opt-what");
-        f.set_hexpand(true);
-        r.append(&f);
-        return r;
-    };
-    let name = p.name(l);
-    let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    v.set_hexpand(true);
-    v.set_valign(gtk::Align::Center);
-    v.append(&short(&name, "opt-name"));
-    if i == 0 {
-        v.append(&short(tr("kb.first"), "opt-what"));
-    }
-    r.append(&v);
-    let small = |sign: &str, text: String, on: bool| {
-        let b = gtk::Button::builder().child(&Glyph::new(sign, 18)).tooltip_text(&text).sensitive(on).valign(gtk::Align::Center).build();
-        b.add_css_class("flat");
-        b.add_css_class("kb-small");
-        b.update_property(&[gtk::accessible::Property::Label(&text)]);
-        b
-    };
-    let up = small("up", trf("kb.up", &[&name]), i > 0);
-    if i == 0 {
-        up.set_opacity(0.0);
-    }
-    let w = Rc::downgrade(p);
-    up.connect_clicked(move |_| {
-        if let Some(p) = w.upgrade() {
-            p.change(|k| {
-                let _ = k.earlier(i);
-            });
-        }
-    });
-    r.append(&up);
-    let out = small("win-close", trf("kb.remove", &[&name]), all.len() > 1);
-    let w = Rc::downgrade(p);
-    out.connect_clicked(move |_| {
-        if let Some(p) = w.upgrade() {
-            p.change(|k| {
-                let _ = k.remove(i);
-            });
-        }
-    });
-    r.append(&out);
-    r
-}
-
-/// At most so many answers to a search.
-const MOST_SHOWN: usize = 60;
-
-fn add_dialog(p: &Rc<Page>) {
-    let Some(st) = p.st.upgrade() else { return };
-    let d = adw::Dialog::builder().title(tr("kb.add")).content_width(rem(28.0)).content_height(rem(32.0)).build();
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    b.add_css_class("find-box");
-    let e = gtk::SearchEntry::builder().placeholder_text(tr("kb.add_find")).build();
-    e.add_css_class("find-entry");
-    e.update_property(&[gtk::accessible::Property::Label(tr("kb.add"))]);
-    b.append(&widgets::search_line(&d, &e));
-    let list = gtk::ListBox::new();
-    list.add_css_class("find-list");
-    list.set_selection_mode(gtk::SelectionMode::Browse);
-    let note = label("", &["find-place"]);
-    b.append(&note);
-    b.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&list).build());
-    let shown: Rc<RefCell<Vec<Known>>> = Rc::default();
-    let fill = {
-        let (p, list, note, shown) = (Rc::downgrade(p), list.clone(), note.clone(), shown.clone());
-        move |text: &str| {
-            let Some(p) = p.upgrade() else { return };
-            let have = p.want.borrow().layouts.clone();
-            let free = |k: &&Known| !have.iter().any(|l| l.code == k.code && l.variant == k.variant);
-            let v = matching(&p.known, text).into_iter().filter(free).take(MOST_SHOWN).cloned().collect::<Vec<_>>();
-            list.remove_all();
-            for k in &v {
-                let r = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-                let n = short(&k.name, "find-title");
-                n.set_hexpand(true);
-                r.append(&n);
-                let c = label(&ltr(&if k.variant.is_empty() { k.code.clone() } else { format!("{} {}", k.code, k.variant) }), &["find-kind"]);
-                c.set_wrap(false);
-                r.append(&c);
-                let row = gtk::ListBoxRow::builder().child(&r).build();
-                row.update_property(&[gtk::accessible::Property::Label(&k.name)]);
-                list.append(&row);
-            }
-            list.select_row(list.row_at_index(0).as_ref());
-            note.set_label(if v.is_empty() { tr("kb.add_none") } else { tr("kb.add_more") });
-            shown.replace(v);
-        }
-    };
-    fill("");
-    // GTK tells of a new text a moment later: Enter after quick typing must not take the first of the
-    // list from before
-    let made = Rc::new(RefCell::new(glib::GString::new()));
-    let catch_up = Rc::new(move |e: &gtk::SearchEntry| {
-        if *made.borrow() != e.text() {
-            made.replace(e.text());
-            fill(&e.text());
-        }
-    });
-    let f = catch_up.clone();
-    e.connect_search_changed(move |e| f(e));
-    let pick = {
-        let (p, d) = (Rc::downgrade(p), d.downgrade());
-        Rc::new(move |i: i32| {
-            let k = usize::try_from(i).ok().and_then(|i| shown.borrow().get(i).cloned());
-            if let (Some(p), Some(d), Some(k)) = (p.upgrade(), d.upgrade(), k) {
-                d.close();
-                p.change(|x| {
-                    let _ = x.add(Layout::new(&k.code, &k.variant));
-                });
-            }
-        })
-    };
-    let f = pick.clone();
-    list.connect_row_activated(move |_, r| f(r.index()));
-    let l = list.downgrade();
-    e.connect_activate(move |e| {
-        catch_up(e);
-        if let Some(r) = l.upgrade().and_then(|l| l.selected_row()) {
-            pick(r.index());
-        }
-    });
-    d.set_child(Some(&b));
-    d.set_focus(Some(&e));
-    d.present(Some(&st.host));
-}
-
-/// The keyboards for these words: without any, one for each language; else every variant, the ones
-/// whose name begins so first.
-fn matching<'a>(all: &'a [Known], text: &str) -> Vec<&'a Known> {
-    let t = text.trim().to_lowercase();
-    if t.is_empty() {
-        return all.iter().filter(|k| k.variant.is_empty()).collect();
-    }
-    let mut v: Vec<(u8, &Known)> = all
-        .iter()
-        .filter_map(|k| {
-            let n = k.name.to_lowercase();
-            // (Arabic names with their article, too: "عربية" finds "العربية")
-            let begins = n.starts_with(&t) || n.strip_prefix("ال").is_some_and(|n| n.starts_with(&t));
-            let rank = if k.code == t && k.variant.is_empty() || begins && k.variant.is_empty() { 0 } else if begins { 1 } else if n.contains(&t) { 2 } else { return None };
-            Some((rank, k))
-        })
-        .collect();
-    v.sort_by_key(|x| x.0);
-    v.into_iter().map(|x| x.1).collect()
-}
-
-// ---------------------------------------------------------------- keys
-
-fn choice(p: &Rc<Page>, into: &gtk::Box, family: Family, name: &str, what: &str, names: &[&'static str]) {
-    let mut options: Vec<String> = family.choices().iter().map(|o| o.to_string()).collect();
-    let mut words: Vec<String> = names.iter().map(|n| tr(n).to_string()).collect();
-    // an option of the person's own that is not offered here is shown, not lost
-    let own = p.has.borrow().chosen(family).to_string();
-    if !options.contains(&own) {
-        words.push(trf("kb.own", &[&ltr(&own)]));
-        options.push(own);
-    }
-    let d = gtk::DropDown::from_strings(&words.iter().map(String::as_str).collect::<Vec<_>>());
-    d.set_size_request(rem(9.5), -1);
-    into.append(&row(&ltr_if_latin(name), what, &d).0);
-    let o2 = options.clone();
-    let w = Rc::downgrade(p);
-    d.connect_selected_notify(move |d| {
-        if let (Some(p), Some(o)) = (w.upgrade(), o2.get(d.selected() as usize)) {
-            p.change(|k| k.choose(family, o));
-        }
-    });
-    p.remember(move |page| {
-        let k = page.want.borrow();
-        let now = options.iter().position(|o| o == k.chosen(family)).unwrap_or(0) as u32;
-        if d.selected() != now {
-            d.set_selected(now);
-        }
-    });
-}
-
-fn ltr_if_latin(s: &str) -> String {
-    if s.is_ascii() { ltr(s) } else { s.to_string() }
-}
-
-/// A slider with its name and value over it; `set` runs when it has been still for a moment.
-fn slider(p: &Rc<Page>, into: &gtk::Box, name: &str, range: (f64, f64, f64), say: fn(f64) -> String, get: fn(&Keyboard) -> f64, set: fn(&mut Keyboard, f64)) {
-    let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    h.add_css_class("kb-slide");
-    let n = label(name, &["opt-name"]);
-    n.set_hexpand(true);
-    let v = label("", &["row-word"]);
-    v.set_wrap(false);
-    h.append(&n);
-    h.append(&v);
-    into.append(&h);
-    let now = get(&p.has.borrow());
-    let s = gtk::Scale::with_range(gtk::Orientation::Horizontal, range.0.min(now), range.1.max(now), range.2);
-    s.set_draw_value(false);
-    s.update_property(&[gtk::accessible::Property::Label(name)]);
-    into.append(&s);
-    let wait = super::live::Soon::new(&s);
-    let wait3 = wait.clone();
-    let (w, v2) = (Rc::downgrade(p), v.downgrade());
-    s.connect_value_changed(move |s| {
-        let x = s.value().round();
-        if let Some(v) = v2.upgrade() {
-            v.set_label(&say(x));
-        }
-        s.update_property(&[gtk::accessible::Property::ValueText(&say(x))]);
-        let Some(p) = w.upgrade() else { return };
-        if p.quiet.get() {
-            return;
-        }
-        wait.set(move || p.change(|k| set(k, x)));
-    });
-    p.remember(move |page| {
-        // (moved a moment ago: its own turn comes)
-        if wait3.waits() {
-            return;
-        }
-        let x = get(&page.want.borrow());
-        if (s.value().round() - x.round()).abs() >= 1.0 {
-            s.set_value(x);
-        }
-        v.set_label(&say(x));
-    });
-}
-
-fn keys(p: &Rc<Page>) -> gtk::Widget {
-    let easy = room();
-    easy.append(&heading(tr("kb.easy")));
-    easy.append(&label(tr("kb.easy_d"), &["know-d"]));
-    choice(p, &easy, Family::Caps, tr("kb.caps"), tr("kb.caps_d"), &["kb.caps_0", "kb.caps_ctrl", "kb.caps_swap", "kb.caps_esc", "kb.caps_back", "kb.caps_none"]);
-    choice(p, &easy, Family::AltWin, tr("kb.alt"), tr("kb.alt_d"), &["kb.caps_0", "kb.alt_both", "kb.alt_left"]);
-    choice(p, &easy, Family::Compose, tr("kb.comp"), tr("kb.comp_d"), &["kb.comp_0", "kb.comp_ralt", "kb.comp_menu", "kb.comp_rctrl"]);
-
-    let rep = room();
-    rep.append(&heading(tr("kb.repeat")));
-    if p.has.borrow().repeats {
-        slider(p, &rep, tr("kb.delay"), (150.0, 1000.0, 10.0), |v| trf("kb.ms", &[&(v as i64)]), |k| f64::from(k.delay), |k, v| k.delay = v as u32);
-        slider(p, &rep, tr("kb.rate"), (5.0, 60.0, 1.0), |v| trf("kb.per_s", &[&(v as i64)]), |k| k.rate, |k, v| k.rate = v);
-        let e = gtk::Entry::builder().placeholder_text(tr("kb.try")).max_length(200).build();
-        e.add_css_class("kb-try");
-        e.update_property(&[gtk::accessible::Property::Label(tr("kb.try"))]);
-        rep.append(&e);
-        let usual = link(tr("kb.usual"));
-        let w = Rc::downgrade(p);
-        usual.connect_clicked(move |_| {
-            if let Some(p) = w.upgrade() {
-                p.change(|k| (k.delay, k.rate) = (kb::DELAY, kb::RATE));
-            }
-        });
-        rep.append(&usual);
-        p.remember(move |page| {
-            let k = page.want.borrow();
-            usual.set_sensitive(k.delay != kb::DELAY || k.rate != kb::RATE);
-        });
-    } else {
-        rep.append(&label(tr("kb.no_repeat"), &["know-d"]));
-        let b = gtk::Button::with_label(tr("kb.no_repeat_on"));
-        b.add_css_class("ledge");
-        b.add_css_class("room-end");
-        let w = Rc::downgrade(p);
-        b.connect_clicked(move |b| {
-            if let Some(p) = w.upgrade() {
-                b.set_sensitive(false);
-                p.change(|k| k.repeats = true);
-            }
-        });
-        rep.append(&b);
-    }
-
-    easy.append(&tester(p));
-    rooms(&easy, &rep, None)
-}
-
-fn tester(p: &Rc<Page>) -> gtk::Button {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    t.set_hexpand(true);
-    t.append(&label(tr("kb.test"), &["need-title"]));
-    t.append(&label(tr("kb.test_d"), &["need-sub"]));
-    b.append(&t);
-    b.append(&Glyph::new("chev", 18));
-    let r = gtk::Button::builder().child(&b).build();
-    r.add_css_class("way-row");
-    r.update_property(&[gtk::accessible::Property::Label(tr("kb.test")), gtk::accessible::Property::Description(tr("kb.test_d"))]);
-    let st = p.st.clone();
-    r.connect_clicked(move |_| {
-        if let Some(st) = st.upgrade() {
-            st.go_at("troubleshoot", Some("input".into()));
-        }
-    });
-    r
-}
-
-// ---------------------------------------------------------------- light
-
-const COLOURS: [(&str, Rgb); 8] = [
-    ("kb.c_white", [255, 255, 255]),
-    ("kb.c_warm", [255, 180, 90]),
-    ("kb.c_red", [255, 0, 0]),
-    ("kb.c_orange", [255, 90, 0]),
-    ("kb.c_green", [0, 255, 40]),
-    ("kb.c_teal", [0, 220, 200]),
-    ("kb.c_blue", [0, 70, 255]),
-    ("kb.c_violet", [150, 0, 255]),
-];
-
-fn light(p: &Rc<Page>) -> gtk::Widget {
-    let lights = p.lights.borrow().clone();
-    let hp = p.facts.colours_out_of_reach();
-    if lights.is_empty() {
-        let r = if hp { says(tr("kb.hp"), tr("kb.hp_d")) } else { says(tr("kb.no_light"), tr("kb.no_light_d")) };
-        r.set_valign(gtk::Align::Start);
-        return r.upcast();
-    }
-    let bright = room();
-    bright.append(&heading(tr("kb.bright")));
-    let most = lights.iter().map(|l| l.max).max().unwrap_or(1);
-    let v = label("", &["row-word"]);
-    bright.append(&v);
-    // as many steps as the light has, at most a hundred
-    let steps = f64::from(most.min(100));
-    let s = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, steps, 1.0);
-    s.set_draw_value(false);
-    s.update_property(&[gtk::accessible::Property::Label(tr("kb.bright"))]);
-    if steps <= 10.0 {
-        for i in 0..=steps as i32 {
-            s.add_mark(f64::from(i), gtk::PositionType::Bottom, None);
-        }
-    }
-    let say = move |x: f64| if x < 0.5 { tr("kb.light_off").to_string() } else { ltr(&format!("{:.0} %", x / steps * 100.0)) };
-    let (w, v2) = (Rc::downgrade(p), v.downgrade());
-    s.connect_value_changed(move |s| {
-        let x = s.value().round();
-        if let Some(v) = v2.upgrade() {
-            v.set_label(&say(x));
-        }
-        s.update_property(&[gtk::accessible::Property::ValueText(&say(x))]);
-        if let Some(p) = w.upgrade().filter(|p| !p.quiet.get()) {
-            p.set_brightness(x / steps);
-        }
-    });
-    bright.append(&s);
-    p.remember(move |page| {
-        let x = page.lights.borrow().first().map_or(0.0, |l| (f64::from(l.brightness) / f64::from(l.max) * steps).round());
-        s.set_value(x);
-        v.set_label(&say(x));
-    });
-
-    if !lights.iter().any(|l| l.colour.is_some()) {
-        let r = if hp { says(tr("kb.hp"), tr("kb.hp_d")) } else { says(tr("kb.one_colour"), tr("kb.one_colour_d")) };
-        return rooms(&bright, &r, None);
-    }
-    let c = room();
-    c.append(&heading(tr("kb.colour")));
-    c.append(&label(tr("kb.colour_d"), &["know-d"]));
-    let wrap = adw::WrapBox::new();
-    wrap.add_css_class("kb-colours");
-    let mut dots = vec![];
-    for (name, rgb) in COLOURS {
-        let dot = Pic::free(
-            Box::new(move |sn, _, w, h| sn.append_color(&gdk::RGBA::new(f32::from(rgb[0]) / 255.0, f32::from(rgb[1]) / 255.0, f32::from(rgb[2]) / 255.0, 1.0), &graphene::Rect::new(0.0, 0.0, w as f32, h as f32))),
-            10.0,
-        )
-        .sized(2.6, 2.0);
-        dot.add_css_class("kb-dot");
-        let b = gtk::ToggleButton::builder().child(&dot).tooltip_text(tr(name)).build();
-        b.add_css_class("flat");
-        b.add_css_class("kb-colour");
-        b.update_property(&[gtk::accessible::Property::Label(tr(name))]);
-        let w = Rc::downgrade(p);
-        b.connect_clicked(move |_| {
-            if let Some(p) = w.upgrade() {
-                p.paint(rgb);
-            }
-        });
-        wrap.append(&b);
-        dots.push((rgb, b));
-    }
-    c.append(&wrap);
-    p.remember(move |page| {
-        let now = page.lights.borrow().iter().find_map(|l| l.colour).filter(|_| !page.kde.get().0);
-        for (rgb, b) in &dots {
-            b.set_active(now == Some(*rgb));
-        }
-    });
-    let more = link(tr("kb.more"));
-    let w = Rc::downgrade(p);
-    more.connect_clicked(move |_| {
-        let Some((p, st)) = w.upgrade().and_then(|p| p.st.upgrade().map(|st| (p, st))) else { return };
-        let now = p.lights.borrow().iter().find_map(|l| l.colour).unwrap_or([255; 3]);
-        let first = gdk::RGBA::new(f32::from(now[0]) / 255.0, f32::from(now[1]) / 255.0, f32::from(now[2]) / 255.0, 1.0);
-        glib::spawn_future_local(async move {
-            let d = gtk::ColorDialog::builder().title(tr("kb.more")).with_alpha(false).modal(true).build();
-            if let Ok(c) = d.choose_rgba_future(Some(&st.win), Some(&first)).await {
-                p.paint([c.red(), c.green(), c.blue()].map(|x| (x * 255.0).round() as u8));
-            }
-        });
-    });
-    c.append(&more);
-    if p.kde.get().1 || p.kde.get().0 {
-        let s = switch();
-        c.append(&row(tr("kb.colour_kde"), tr("kb.colour_kde_d"), &s).0);
-        let w = Rc::downgrade(p);
-        s.connect_active_notify(move |s| {
-            let Some(p) = w.upgrade().filter(|p| !p.quiet.get()) else { return };
-            if s.is_active() {
-                p.kde.set((true, p.kde.get().1));
-                p.ask(Do::Kde);
-            } else {
-                // the keys keep the colour they have, now as the person's own
-                let now = p.lights.borrow().iter().find_map(|l| l.colour).unwrap_or([255; 3]);
-                p.paint(now);
-            }
-        });
-        p.remember(move |page| s.set_active(page.kde.get().0));
-    }
-    rooms(&bright, &c, None)
-}
-
-impl Page {
-    fn paint(self: &Rc<Self>, c: Rgb) {
-        for l in self.lights.borrow_mut().iter_mut() {
-            l.colour = l.colour.map(|_| c);
-        }
-        self.kde.set((false, self.kde.get().1));
-        self.ask(Do::Colour(c));
-        let w = Rc::downgrade(self);
-        glib::idle_add_local_once(move || {
-            if let Some(p) = w.upgrade() {
-                p.sync();
-            }
-        });
-    }
-}
-
-// ---------------------------------------------------------------- putting it together
-
-fn open(p: &Rc<Page>, i: usize) {
-    let Some(st) = p.st.upgrade() else { return };
-    p.open.set(i);
-    p.again.borrow_mut().clear();
-    p.shortcuts.replace(None);
-    widgets::clear(&p.body);
-    let tab = p.tabs[i];
-    let own = matches!(tab, "languages" | "keys");
-    p.pic.set_visible(tab != "shortcuts");
-    // (what works at once has nothing to do with the bar for what waits)
-    st.set_sill(tab == "shortcuts");
-    if let Some(over) = p.over.upgrade() {
-        over.say(tr("dev.keyboard"), tr(if tab == "shortcuts" { "kb.now_short" } else { "kb.now" }));
-    }
-    match tab {
-        _ if own && !p.plasma => p.body.append(&says(tr("kb.no_kde"), tr("kb.no_kde_d"))),
-        "languages" => p.body.append(&languages(p)),
-        "keys" => p.body.append(&keys(p)),
-        "light" => p.body.append(&light(p)),
-        _ => {
-            let s = Shortcuts::new(&st, &p.ctx);
-            s.shelf.set_vexpand(true);
-            p.body.append(&s.shelf);
-            p.shortcuts.replace(Some(s));
-        }
-    }
-    p.sync();
-}
-
-/// The tab of Devices: `over` is the heading of that page, which says what this tab says.
-pub fn build(st: &Rc<Studio>, over: &Rc<Head>, at: Option<&str>) -> gtk::Widget {
-    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let (over, at) = (Rc::downgrade(over), at.map(str::to_string));
-    st.fill_when_ready(&holder, move |st, ctx, holder| {
-        st.waiting_from_env(ctx);
-        let spin = widgets::spinner_box(tr("common.loading"));
-        holder.append(&spin);
-        let (w, ctx, holder) = (Rc::downgrade(st), ctx.clone(), holder.downgrade());
-        st.spawn(async move {
-            let lang = if is_arabic() { "ar" } else { "en" };
-            let f = engine::bg(move || look(lang)).await;
-            let (Some(st), Some(holder)) = (w.upgrade(), holder.upgrade()) else { return };
-            // (another page may be open by now)
-            if holder.root().is_none() {
-                return;
-            }
-            holder.remove(&spin);
-            fill(&st, &ctx, &holder, f, over, at.as_deref());
-        });
-    });
-    holder.upcast()
-}
-
-fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, f: Found, over: Weak<Head>, at: Option<&str>) {
-    // a PC without a light and without a word to say about one has no such tab, unless it is asked for
-    let lit = !f.lights.is_empty() || f.facts.colours_out_of_reach() || at == Some("light");
-    let tabs: Vec<&'static str> = TABS.iter().map(|t| t.0).filter(|t| *t != "light" || lit).collect();
-    let names: Vec<(String, Option<usize>)> = TABS.iter().filter(|t| tabs.contains(&t.0)).map(|t| (tr(t.1).to_string(), None)).collect();
-    let first = at.and_then(|a| tabs.iter().position(|t| *t == tab_of(a))).unwrap_or(0);
-    let slot: Rc<RefCell<Weak<Page>>> = Rc::default();
-    let s2 = slot.clone();
-    let head = Head::new(&names, move |i| {
-        if let Some(p) = s2.borrow().upgrade() {
-            open(&p, i);
-        }
-    });
-    // (the title stands above, once)
-    head.only_tabs();
-    let board: Rc<RefCell<Board>> = Rc::default();
-    let b2 = board.clone();
-    let pic = Pic::free(Box::new(move |sn, of, w, h| b2.borrow().paint(sn, of, w, h)), 150.0);
-    pic.set_accessible_role(gtk::AccessibleRole::Img);
-    pic.add_css_class("kb-board");
-    let p2 = pic.downgrade();
-    theme::follow(&pic, move |w| {
-        if let Some(p) = p2.upgrade() {
-            p.set_size_request(-1, rem(match w {
-                Width::Small => 10.0,
-                Width::Normal => 13.5,
-                Width::Wide | Width::Widest => 16.0,
-            }));
-        }
-    });
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.set_vexpand(true);
-    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    all.append(&pic);
-    all.append(&body);
-    let page = shelf::page(&head.root, &all);
-    page.set_vexpand(true);
-    holder.append(&page);
-    let p = Rc::new(Page {
-        st: Rc::downgrade(st),
-        ctx: ctx.clone(),
-        head,
-        over,
-        tabs,
-        open: Cell::new(first),
-        body,
-        pic,
-        board,
-        want: RefCell::new(f.keyboard.clone()),
-        has: RefCell::new(f.keyboard),
-        lights: RefCell::new(f.lights),
-        kde: Cell::new(f.kde),
-        facts: f.facts,
-        known: Rc::new(f.known),
-        plasma: andalus_core::tweaks::plasma6(),
-        again: RefCell::default(),
-        quiet: Cell::new(false),
-        busy: Cell::new(false),
-        next: RefCell::default(),
-        bright: Cell::new(None),
-        bright_busy: Cell::new(false),
-        shortcuts: RefCell::default(),
-    });
-    slot.replace(Rc::downgrade(&p));
-    let w = Rc::downgrade(&p);
-    st.waits(move || {
-        if let Some(p) = w.upgrade() {
-            p.sync();
-        }
-    });
-    p.head.light(first);
-    open(&p, first);
-    if let (Some(s), Some(id)) = (p.shortcuts.borrow().as_ref(), at) {
-        s.find(id);
-    }
-    // (from the search: "Add a language")
-    if at == Some("add") && p.plasma {
-        let w = Rc::downgrade(&p);
-        glib::idle_add_local_once(move || {
-            if let Some(p) = w.upgrade().filter(|p| p.want.borrow().layouts.len() < kb::MOST) {
-                add_dialog(&p);
-            }
-        });
-    }
-    st.keep(p);
 }
 
 #[cfg(test)]
@@ -1223,24 +871,8 @@ mod tests {
     }
 
     #[test]
-    fn the_rows_are_as_wide_as_each_other() {
-        let mut seen = std::collections::HashSet::new();
-        for r in ROWS {
-            assert_eq!(r.iter().map(|k| u32::from(k.1)).sum::<u32>(), 60);
-            assert!(r.iter().filter(|k| k.0 != 0).all(|k| seen.insert(k.0)));
-        }
-        // every key a change can touch is drawn
-        assert!([CAPS, LSHIFT, RSHIFT, LCTRL, RCTRL, LALT, RALT, LWIN, RWIN, MENU, SPACE].iter().all(|c| seen.contains(c)));
-    }
-
-    #[test]
-    fn languages_are_found_by_name_and_code() {
-        let k = |c: &str, v: &str, n: &str| Known { code: c.into(), variant: v.into(), name: n.into() };
-        let all = [k("us", "", "English (US)"), k("us", "ara", "Arabic letters on US"), k("ara", "", "العربية"), k("fr", "", "French")];
-        let names = |t: &str| matching(&all, t).iter().map(|k| k.name.clone()).collect::<Vec<_>>();
-        assert_eq!(names(""), ["English (US)", "العربية", "French"]);
-        assert_eq!(names("عربية"), ["العربية"]);
-        assert_eq!(names("ara")[0], "العربية", "its code before a name that begins so");
-        assert!(names("zzz").is_empty());
+    fn a_language_has_a_short_sign() {
+        assert_eq!([sign(&Layout::new("us", "")), sign(&Layout::new("ara", "digits"))], ["US", "ع"]);
+        assert_eq!(sign(&Layout { label: "AR".into(), ..Layout::new("ara", "") }), "AR", "the person's own one");
     }
 }

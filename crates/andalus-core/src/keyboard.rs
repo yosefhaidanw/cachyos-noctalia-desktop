@@ -461,6 +461,15 @@ pub fn locales() -> Vec<String> {
     list.chain(ui).chain(["LC_TIME", "LC_NUMERIC", "LC_MONETARY"].into_iter().filter_map(get)).collect()
 }
 
+/// The place of the language in use now. None: KWin does not say.
+pub fn in_use() -> Option<usize> {
+    let v = match crate::kdebus::fake("layout") {
+        Some(f) => f?,
+        None => crate::kdebus::call("org.kde.keyboard", "/Layouts", "org.kde.KeyboardLayouts", "getLayout", &[])?,
+    };
+    usize::try_from(v.as_u64()?).ok()
+}
+
 /// A layout one can add.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Known {

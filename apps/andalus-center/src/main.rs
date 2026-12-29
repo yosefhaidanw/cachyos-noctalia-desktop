@@ -93,7 +93,6 @@ mod i18n;
 mod kdeconnect;
 mod kdepages;
 mod kit;
-#[allow(dead_code)] // (for the pages of Devices that are being built anew)
 mod keymap;
 mod leaf;
 mod lookdata;

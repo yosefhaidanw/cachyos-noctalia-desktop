@@ -232,9 +232,10 @@ fn paint(sn: &gtk::Snapshot, of: &gtk::Widget, s: &Shown, no_sun: bool, w: f64, 
     }
     // the present moment: a line on the ground's edge and its hour above the light
     let word = trf("in.now", &[&two(s.now)]);
-    let near = s.long < DAY - 0.5 && [s.from, s.from + s.long].into_iter().any(|m| (x(m) - cx).abs() < 4.6 * u);
+    let tx = cx.clamp(3.2 * u, w - 3.2 * u);
+    let near = s.long < DAY - 0.5 && [s.from, s.from + s.long].into_iter().any(|m| (x(m).clamp(1.8 * u, w - 1.8 * u) - tx).abs() < 5.4 * u);
     scene.rect(cx - 0.09 * u, h - ground - 0.55 * u, 0.18 * u, 0.55 * u, 0.09 * u, light);
-    let (tx, ty) = (cx.clamp(3.2 * u, w - 3.2 * u), if near { h - ground - 1.2 * u } else { h - ground / 2.0 });
+    let ty = if near { h - ground - 1.2 * u } else { h - ground / 2.0 };
     scene.text(tx, ty, &word, font, 0.92 * u, light);
     sn.pop();
 }

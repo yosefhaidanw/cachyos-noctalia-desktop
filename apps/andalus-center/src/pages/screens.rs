@@ -1,58 +1,44 @@
-//! Screens (a tab of Devices): the screens as they stand, what could be better, ready setups, and
-//! beside them everything one can set on the chosen screen. Nothing here changes a screen by itself:
-//! a change goes through [`screens_ask`], which asks on the screens and otherwise goes back.
-use super::home::{heading, room, short};
+//! Screens (the first tab of Devices): how the screen runs and what one sets on it, drawn as it would
+//! be before it is tried. A change of the picture goes through [`screens_ask`], which asks on the
+//! screens and otherwise goes back. Only the brightness and the main screen change at once: with them
+//! one sees everything all the time.
+use super::live::{self, Newest};
+use super::screen_head::{Drawing, Look};
 use super::screens_ask::{self as ask, Job};
-use crate::court::{Areas, Plan, Track, GAP};
-use crate::engine::{self, Level};
-use crate::glyph::Glyph;
-use crate::i18n::{tr, trf};
-use crate::shelf::Shelf;
+use super::screens_wall::{little, Wall};
+use crate::engine;
+use crate::i18n::{tr, trf, trn};
+use crate::kit::{self, ask as question, button, group, link_row, links, main_button, quiet_button, small_button, thing_list, thing_row, void, Amount, Ask, Choice, Level, Row, Sign, Status, To, TryBar, Void};
 use crate::studio::Studio;
 use crate::theme::Width;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
-use adw::subclass::prelude::*;
+use andalus_core::brightness::{self, Panel};
+use andalus_core::screenguard;
 use andalus_core::screens::{self, Finding, Layout, Own, Preset, Screen, Setup, Trouble, Turn, Vrr, Want};
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
-
-/// c: the screens and what could be better, r: the chosen one's options, p: ready setups.
-fn plan(w: Width) -> &'static Plan {
-    use Track::{Auto, Fr, Rem};
-    const S: Plan = Plan { cols: &[Fr(1.0), Rem(21.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "r"], &["p", "r"]] };
-    const N: Plan = Plan { cols: &[Fr(1.0), Rem(26.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "r"], &["p", "r"]] };
-    const W: Plan = Plan { cols: &[Fr(1.0), Rem(32.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "r"], &["p", "r"]] };
-    match w {
-        Width::Small => &S,
-        Width::Normal => &N,
-        Width::Wide | Width::Widest => &W,
-    }
-}
-
-pub fn court(window: i32) -> i32 {
-    plan(crate::theme::width()).lit(window, GAP)
-}
+use std::time::{Duration, Instant};
 
 // ------------------------------------------------------------------------------------- words
 
 /// "144 Hz"; two that would look the same get their decimals.
-fn hz(v: f64, exact: bool) -> String {
+pub(super) fn hz(v: f64, exact: bool) -> String {
     ltr(&if exact { format!("{v:.2} Hz") } else { format!("{v:.0} Hz") })
 }
 
-fn size(w: i32, h: i32) -> String {
+pub(super) fn size(w: i32, h: i32) -> String {
     ltr(&format!("{w} × {h}"))
 }
 
 /// A line that may begin with a name or a number: it still runs in the language's direction.
-fn line(s: String) -> String {
+pub(super) fn line(s: String) -> String {
     if crate::i18n::is_arabic() { format!("\u{200f}{s}") } else { s }
 }
 
-fn percent(v: f64) -> String {
-    crate::i18n::percent((v * 100.0).round() as u32)
+pub(super) fn percent(v: f64) -> String {
+    super::machine::percent(v * 100.0)
 }
 
 fn turn_name(t: Turn, tall: bool) -> &'static str {
@@ -82,249 +68,61 @@ pub(crate) fn words(json: &str) -> String {
     line(on.iter().map(|w| format!("{} {}{sep}{}{sep}{}", ltr(&w.name), size(w.w, w.h), hz(w.hz, false), percent(w.scale))).collect::<Vec<_>>().join(" · "))
 }
 
-// ------------------------------------------------------------------------------------- the picture
-
-/// Where each screen is drawn, in the desktop's own measure: those that are on where they stand,
-/// those that are off or repeat another beside them.
-fn rects(l: &Layout, s: &Setup) -> Vec<(String, [f64; 4])> {
-    let mut v: Vec<(String, [f64; 4])> = s
-        .placed()
-        .map(|w| {
-            let (a, b) = w.size();
-            (w.key.clone(), [w.x, w.y, a, b].map(f64::from))
-        })
-        .collect();
-    let right = v.iter().map(|(_, r)| r[0] + r[2]).fold(0.0, f64::max);
-    let deep = v.iter().map(|(_, r)| r[1] + r[3]).fold(0.0, f64::max).max(1.0);
-    let mut x = right + deep * 0.12;
-    for w in s.screens.iter().filter(|w| !w.placed()) {
-        let (a, b) = l.screen(&w.key).and_then(Screen::native).unwrap_or((1920, 1080));
-        let k = deep * 0.6 / f64::from(b.max(1));
-        v.push((w.key.clone(), [x, deep * 0.4, f64::from(a) * k, deep * 0.6]));
-        x += f64::from(a) * k + deep * 0.12;
+/// How the screens stand: the page's heading, the line under it, the same in short for Home, and
+/// whether it needs a look.
+pub(crate) fn state(l: &Layout) -> (String, String, String, bool) {
+    let found = screens::check(l);
+    let bad = found.iter().find(|f| f.matters());
+    let on = l.screens.iter().filter(|s| s.on).count();
+    let name = |s: &Screen| if s.panel { tr("in.panel").to_string() } else { ltr(&s.title()) };
+    if l.screens.len() > 1 {
+        let main = l.main().map(name).unwrap_or_default();
+        let title = if on == 1 { trf("in.one_of", &[&main]) } else { trn("in.n_screens", on, &[&main]) };
+        return (title, tr("in.pick_one").into(), trn("in.n_screens_s", on, &[]), bad.is_some());
     }
-    v
-}
-
-/// The scale and the free edges to draw `rects` in the middle of w x h.
-fn fitted(r: &[(String, [f64; 4])], w: f64, h: f64) -> (f64, f64, f64) {
-    let (a, b) = r.iter().fold((1.0f64, 1.0f64), |(a, b), (_, r)| (a.max(r[0] + r[2]), b.max(r[1] + r[3])));
-    let k = (w / a).min(h / b);
-    (k, (w - a * k) / 2.0, (h - b * k) / 2.0)
-}
-
-mod imp {
-    use super::*;
-
-    /// Lines under each other in the middle; those that do not fit whole are left out, the last first.
-    #[derive(Default)]
-    pub struct Lines;
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Lines {
-        const NAME: &'static str = "AndalusLines";
-        type Type = super::Lines;
-        type ParentType = gtk::Widget;
-    }
-
-    impl ObjectImpl for Lines {
-        fn dispose(&self) {
-            while let Some(c) = self.obj().first_child() {
-                c.unparent();
-            }
-        }
-    }
-
-    impl Lines {
-        fn all(&self) -> Vec<gtk::Widget> {
-            std::iter::successors(self.obj().first_child(), gtk::Widget::next_sibling).collect()
-        }
-    }
-
-    impl WidgetImpl for Lines {
-        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            let each = self.all().into_iter().map(|c| c.measure(o, -1).1);
-            (0, if o == gtk::Orientation::Horizontal { each.max().unwrap_or(0) } else { each.sum() }, -1, -1)
-        }
-
-        fn size_allocate(&self, w: i32, h: i32, _: i32) {
-            let all: Vec<_> = self.all().into_iter().map(|c| (c.measure(gtk::Orientation::Vertical, -1).1, c)).collect();
-            let mut deep = 0;
-            let n = all.iter().take_while(|(x, _)| { deep += x; deep <= h }).count();
-            let mut y = (h - all[..n].iter().map(|x| x.0).sum::<i32>()) / 2;
-            for (i, (x, c)) in all.iter().enumerate() {
-                c.set_child_visible(i < n);
-                if i < n {
-                    let _ = c.measure(gtk::Orientation::Horizontal, -1);
-                    c.size_allocate(&gtk::Allocation::new(0, y, w, *x), -1);
-                    y += x;
-                }
-            }
-        }
-    }
-
-    /// The screens, each a button, to scale and where they stand (left is left in Arabic too).
-    #[derive(Default)]
-    pub struct Wall {
-        pub rects: RefCell<Vec<(String, [f64; 4])>>,
-        pub buttons: RefCell<Vec<(String, gtk::ToggleButton)>>,
-    }
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Wall {
-        const NAME: &'static str = "AndalusWall";
-        type Type = super::Wall;
-        type ParentType = gtk::Widget;
-        fn class_init(klass: &mut Self::Class) {
-            klass.set_css_name("wall");
-            klass.set_accessible_role(gtk::AccessibleRole::Group);
-        }
-    }
-
-    impl ObjectImpl for Wall {
-        fn dispose(&self) {
-            while let Some(c) = self.obj().first_child() {
-                c.unparent();
-            }
-        }
-    }
-
-    impl WidgetImpl for Wall {
-        fn request_mode(&self) -> gtk::SizeRequestMode {
-            gtk::SizeRequestMode::HeightForWidth
-        }
-
-        fn measure(&self, o: gtk::Orientation, w: i32) -> (i32, i32, i32, i32) {
-            if o == gtk::Orientation::Horizontal {
-                return (crate::theme::rem(8.0), crate::theme::rem(30.0), -1, -1);
-            }
-            // as high as the arrangement needs at this width, within reason
-            let r = self.rects.borrow();
-            let (k, _, _) = fitted(&r, f64::from(if w > 0 { w } else { crate::theme::rem(30.0) }), 1e9);
-            let deep = r.iter().map(|(_, r)| r[1] + r[3]).fold(1.0, f64::max);
-            let most = if crate::theme::width() == Width::Small { 12.0 } else { 17.0 };
-            let h = ((deep * k) as i32).clamp(crate::theme::rem(6.0), crate::theme::rem(most));
-            (h, h, -1, -1)
-        }
-
-        fn size_allocate(&self, w: i32, h: i32, _: i32) {
-            let r = self.rects.borrow();
-            let (k, ox, oy) = fitted(&r, f64::from(w), f64::from(h));
-            // (the gap between two screens: their rings do not touch)
-            let gap = 3.0;
-            for (key, b) in self.buttons.borrow().iter() {
-                let Some((_, r)) = r.iter().find(|x| x.0 == *key) else { continue };
-                let (x, y) = (ox + r[0] * k + gap, oy + r[1] * k + gap);
-                let (bw, bh) = ((r[2] * k - 2.0 * gap).max(1.0) as i32, (r[3] * k - 2.0 * gap).max(1.0) as i32);
-                let least = (b.measure(gtk::Orientation::Horizontal, -1).0, b.measure(gtk::Orientation::Vertical, -1).0);
-                b.size_allocate(&gtk::Allocation::new(x as i32, y as i32, bw.max(least.0), bh.max(least.1)), -1);
-            }
-        }
-    }
-}
-
-glib::wrapper! {
-    pub struct Wall(ObjectSubclass<imp::Wall>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
-glib::wrapper! {
-    pub struct Lines(ObjectSubclass<imp::Lines>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
-/// What stands on a screen in the picture; what has no room is left out, its tooltip has it all.
-fn face(s: &Screen, main: bool, several: bool) -> gtk::Widget {
-    let b: Lines = glib::Object::new();
-    let mut lines = vec![(s.title(), "scr-name")];
-    match s.now().filter(|_| s.on) {
-        Some(m) => lines.extend([(size(m.w, m.h), "scr-what"), (hz(m.hz, false), "scr-what")]),
-        None => lines.push((tr("scr.is_off").into(), "scr-what")),
-    }
-    if s.mirrors.is_some() {
-        lines.push((tr("scr.repeats").into(), "scr-main"));
-    } else if main && several {
-        lines.push((tr("scr.main").into(), "scr-main"));
-    }
-    for (t, class) in lines {
-        let l = short(&t, class);
-        l.set_xalign(0.5);
-        l.set_parent(&b);
-    }
-    b.upcast()
-}
-
-/// All that is known about a screen, for its tooltip and a screen reader.
-fn about(l: &Layout, s: &Screen) -> String {
-    let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
-    let mut v = vec![ltr(&s.title())];
+    let Some(s) = l.screens.first() else { return Default::default() };
+    let mut sub = vec![];
     if let Some(i) = s.inches() {
-        v.push(trf("scr.inches", &[&ltr(&format!("{i:.0}"))]));
+        sub.push(trf("scr.inches", &[&ltr(&format!("{i:.0}"))]));
     }
-    match s.now().filter(|_| s.on) {
-        Some(m) => v.extend([size(m.w, m.h), hz(m.hz, false), percent(s.scale)]),
-        None => v.push(tr("scr.is_off").into()),
+    if let Some(m) = s.now() {
+        sub.push(size(m.w, m.h));
     }
-    if s.mirrors.is_some() {
-        v.push(tr("scr.repeats").into());
-    } else if l.main().is_some_and(|m| m.key == s.key) {
-        v.push(tr("scr.main").into());
-    }
-    v.push(ltr(&s.name));
-    line(v.join(sep))
+    sub.push(if s.panel { tr("scr.built_in").into() } else { ltr(&s.name) });
+    let (title, short) = match bad {
+        Some(Finding::Slow { now, best, .. }) => (trf("in.scr_slow", &[&name(s), &hz(*now, false), &hz(*best, false)]), trf("in.scr_slow_s", &[&hz(*now, false), &hz(*best, false)])),
+        Some(Finding::NotNative { .. }) => (trf("in.scr_blurry", &[&name(s)]), tr("in.scr_blurry_s").into()),
+        Some(_) => (trf("in.scr_port", &[&name(s)]), tr("in.scr_port_s").into()),
+        None => (trf("in.scr_good", &[&name(s)]), s.now().map(|m| hz(m.hz, false)).unwrap_or_default()),
+    };
+    (line(title), line(sub.join(" · ")), short, bad.is_some())
 }
 
-impl Wall {
-    fn new(l: &Layout, chosen: &str, pick: impl Fn(&str) + 'static) -> Wall {
-        let o: Wall = glib::Object::new();
-        o.update_property(&[gtk::accessible::Property::Label(tr("dev.screens"))]);
-        let pick = Rc::new(pick);
-        let main = l.main().map(|m| m.key.clone());
-        let mut first: Option<gtk::ToggleButton> = None;
-        // (Tab goes from left to right)
-        let r = rects(l, &l.setup());
-        let mut order: Vec<&Screen> = l.screens.iter().collect();
-        order.sort_by_key(|s| r.iter().find(|x| x.0 == s.key).map_or(0, |x| x.1[0] as i64));
-        for s in order {
-            let b = gtk::ToggleButton::builder().child(&face(s, main.as_ref() == Some(&s.key), l.screens.len() > 1)).build();
-            b.add_css_class("scr");
-            if !s.on {
-                b.add_css_class("off");
-            }
-            let words = about(l, s);
-            b.set_tooltip_text(Some(&words));
-            b.update_property(&[gtk::accessible::Property::Label(&words)]);
-            b.set_group(first.as_ref());
-            first.get_or_insert_with(|| b.clone());
-            b.set_active(s.key == chosen);
-            let (key, pick) = (s.key.clone(), pick.clone());
-            b.connect_toggled(move |b| if b.is_active() { pick(&key) });
-            b.set_parent(&o);
-            o.imp().buttons.borrow_mut().push((s.key.clone(), b));
-        }
-        o.imp().rects.replace(r);
-        o
+/// What `w` changes on this screen, in a few words: "144 Hz, 125 %".
+fn differs(was: &Want, w: &Want, tall: bool) -> String {
+    let mut v = vec![];
+    if was.on != w.on {
+        v.push(tr(if w.on { "in.goes_on" } else { "in.goes_off" }).to_string());
     }
-}
-
-/// A setup as a small picture; the main screen is filled.
-fn little(l: &Rc<Layout>, s: Setup) -> gtk::DrawingArea {
-    let a = gtk::DrawingArea::new();
-    a.add_css_class("setup-pic");
-    a.set_hexpand(true);
-    a.set_accessible_role(gtk::AccessibleRole::Presentation);
-    let l = l.clone();
-    a.set_draw_func(move |a, c, w, h| {
-        let ink = a.color();
-        let r: Vec<_> = rects(&l, &s).into_iter().filter(|(k, _)| s.get(k).is_some_and(|w| w.on)).collect();
-        let (k, ox, oy) = fitted(&r, f64::from(w), f64::from(h));
-        for (key, r) in &r {
-            let main = s.main().is_some_and(|m| m.key == *key);
-            let same = s.get(key).is_some_and(|w| w.mirrors.is_some());
-            c.set_source_rgba(ink.red().into(), ink.green().into(), ink.blue().into(), if main || same { 1.0 } else { 0.35 });
-            c.rectangle(ox + r[0] * k + 1.5, oy + r[1] * k + 1.5, (r[2] * k - 3.0).max(1.0), (r[3] * k - 3.0).max(1.0));
-            let _ = c.fill();
-        }
-    });
-    a
+    if (was.w, was.h) != (w.w, w.h) {
+        v.push(size(w.w, w.h));
+    }
+    if (was.hz - w.hz).abs() > 0.005 {
+        v.push(hz(w.hz, was.hz.round() == w.hz.round()));
+    }
+    if (was.scale - w.scale).abs() > 0.005 {
+        v.push(trf("in.is", &[&tr("in.size_all"), &percent(w.scale)]));
+    }
+    if was.turn != w.turn {
+        v.push(turn_name(w.turn, tall).into());
+    }
+    if let Some(x) = w.vrr.filter(|_| was.vrr != w.vrr) {
+        v.push(trf("in.is", &[&tr("scr.vrr"), &vrr_name(x)]));
+    }
+    if let Some(x) = w.hdr.filter(|_| was.hdr != w.hdr) {
+        v.push(trf("in.is", &[&"HDR", &tr(if x { "in.on" } else { "in.off" })]));
+    }
+    v.join(if crate::i18n::is_arabic() { "، " } else { ", " })
 }
 
 // ------------------------------------------------------------------------------------- the page
@@ -332,6 +130,7 @@ fn little(l: &Rc<Layout>, s: Setup) -> gtk::DrawingArea {
 /// Everything that is read, off the window's thread.
 struct Facts {
     layout: Result<Layout, Trouble>,
+    panel: Option<Panel>,
     own: Vec<Own>,
     /// how it was before the game setup that is in effect
     before_game: Option<Setup>,
@@ -346,6 +145,7 @@ fn facts() -> Facts {
         own: l.map(screens::own).unwrap_or_default(),
         before_game: l.and_then(screens::before_game),
         left: l.and_then(andalus_core::screenguard::left_over),
+        panel: l.filter(|l| l.screens.iter().any(|s| s.panel && s.on)).and_then(|_| brightness::built_in()),
         layout,
     }
 }
@@ -354,42 +154,94 @@ struct Page {
     st: Weak<Studio>,
     me: RefCell<Weak<Page>>,
     root: gtk::Box,
+    paper: kit::Page,
+    status: Rc<Status>,
+    /// what is chosen and not tried yet, at the lower edge
+    bar: TryBar,
     /// the screen whose options are shown
     chosen: RefCell<String>,
     /// how the screens are now, and how they would be with what was chosen here
     now: RefCell<Rc<Layout>>,
     draft: RefCell<Setup>,
-    ready: RefCell<Vec<gtk::Button>>,
+    /// where the chosen screen's groups stand
+    rooms: RefCell<Option<gtk::Box>>,
+    own: RefCell<Rc<Vec<Own>>>,
+    before_game: RefCell<Option<Setup>>,
+    wall: glib::WeakRef<Wall>,
+    drawing: RefCell<Option<Drawing>>,
+    /// the notice's button: the page's main one while nothing is chosen
+    fix: glib::WeakRef<gtk::Button>,
+    panel: RefCell<Option<Panel>>,
+    slider: RefCell<Option<kit::SlideRow>>,
+    moved: Cell<Option<Instant>>,
+    dim: Rc<Newest<(Panel, u32)>>,
     asking: Cell<bool>,
     /// the option the search was after
     at: RefCell<Option<String>>,
 }
 
-pub fn build(st: &Rc<Studio>, at: Option<&str>) -> gtk::Widget {
+pub fn build(st: &Rc<Studio>, over: &crate::shelf::Head, at: Option<&str>) -> gtk::Widget {
+    over.root.set_visible(false);
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let status = kit::status(st);
+    let paper = kit::page(st, &status);
+    // (the bar lies over the page: nothing under the pointer moves when it comes)
+    let over = gtk::Overlay::builder().child(&paper.widget()).vexpand(true).build();
+    root.append(&over);
+    let bar = kit::try_bar("", tr("in.try_15"), tr("in.leave_it"));
+    bar.root.add_css_class("scr-bar");
+    bar.root.set_visible(false);
+    bar.root.set_valign(gtk::Align::End);
+    over.add_overlay(&bar.root);
+    paper.wide(&kit::loading(5));
+    let w = Rc::downgrade(st);
     let p = Rc::new(Page {
         st: Rc::downgrade(st),
         me: RefCell::default(),
         root: root.clone(),
+        paper,
+        status,
+        bar,
         chosen: RefCell::default(),
         now: RefCell::default(),
         draft: RefCell::new(Layout::default().setup()),
-        ready: RefCell::default(),
+        rooms: RefCell::default(),
+        own: RefCell::default(),
+        before_game: RefCell::default(),
+        wall: glib::WeakRef::new(),
+        drawing: RefCell::default(),
+        fix: glib::WeakRef::new(),
+        panel: RefCell::default(),
+        slider: RefCell::default(),
+        moved: Cell::new(None),
+        dim: Newest::new(Duration::from_millis(60), |(p, v): (Panel, u32)| if brightness::set(&p, v) { Ok(()) } else { Err(String::new()) }, move |_| {
+            if let Some(st) = w.upgrade() {
+                st.toast(tr("in.no_bright"));
+            }
+        }),
         asking: Cell::new(false),
         at: RefCell::new(at.map(String::from)),
     });
     p.me.replace(Rc::downgrade(&p));
     st.keep(p.clone());
-    let spin = widgets::spinner_box(tr("common.looking"));
-    spin.add_css_class("pg");
-    root.append(&spin);
+    p.status.say(tr("dev.screens"), "");
+    p.bar.on_keep(p.on(|p| {
+        let to = p.draft.borrow().clone();
+        p.attempt(to, None);
+    }));
+    p.bar.on_back(p.on(|p| {
+        let now = p.now.borrow().setup();
+        p.draft.replace(now);
+        p.fill();
+    }));
     p.load();
+    live::hear(st, "org.kde.ScreenBrightness", None, "org.kde.ScreenBrightness", "BrightnessChanged", p.on(Page::look_bright));
     // a screen is plugged in or out while the page is open
     if let Some(m) = gdk::Display::default().map(|d| d.monitors()) {
         let w = Rc::downgrade(&p);
         let id = m.connect_items_changed(move |_, _, _, _| {
             let w = w.clone();
-            glib::timeout_add_local_once(std::time::Duration::from_millis(700), move || {
+            glib::timeout_add_local_once(Duration::from_millis(700), move || {
                 if let Some(p) = w.upgrade().filter(|p| !p.asking.get() && p.root.root().is_some()) {
                     p.load();
                 }
@@ -403,7 +255,7 @@ pub fn build(st: &Rc<Studio>, at: Option<&str>) -> gtk::Widget {
         });
     }
     if let (Ok(what), Some(p)) = (std::env::var("ANDALUS_CENTER_SCREENS_TRY"), p.me.borrow().upgrade()) {
-        glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
+        glib::timeout_add_local_once(Duration::from_millis(1500), move || {
             let preset = match what.as_str() {
                 "right" => Preset::Right,
                 "left" => Preset::Left,
@@ -444,9 +296,12 @@ impl Page {
             other => return self.trouble(other.err()),
         };
         // (what stands in the page is new: the place one had scrolled to stays)
-        let down = self.root.first_child().and_downcast::<gtk::ScrolledWindow>().map(|s| s.vadjustment().value());
+        let down = self.paper.root.vadjustment().value();
         self.now.replace(l.clone());
         self.draft.replace(l.setup());
+        self.own.replace(Rc::new(f.own));
+        self.before_game.replace(f.before_game);
+        self.panel.replace(f.panel);
         if l.screen(&self.chosen.borrow()).is_none() {
             // the one there is most to say about, else the main one
             let first = screens::check(&l).iter().find_map(|f| match f {
@@ -455,53 +310,70 @@ impl Page {
             });
             self.chosen.replace(first.or_else(|| l.main().map(|m| m.key.clone())).unwrap_or_else(|| l.screens[0].key.clone()));
         }
-        let page = Areas::new(GAP, plan);
-        page.add_css_class("dev-body");
-        let r = room();
-        r.add_css_class("scr-room");
-        r.set_valign(gtk::Align::Start);
-        self.options(&r);
-        page.put("c", &self.picture(&l, f.left, &r));
-        page.put("p", &self.setups(&l, f.own, f.before_game));
-        page.put("r", &r);
-        let sc = super::scrolls(&page);
-        sc.set_vexpand(true);
-        widgets::clear(&self.root);
-        self.root.append(&sc);
-        if let (Some(y), Some(s)) = (down, sc.downcast_ref::<gtk::ScrolledWindow>().cloned()) {
-            glib::idle_add_local_once(move || s.vadjustment().set_value(y));
+        let (title, sub, _, bad) = state(&l);
+        self.status.say(&title, &sub);
+        self.status.level(Some(if bad { Level::Warn } else { Level::Ok }));
+        self.paper.clear();
+        self.fix.set(None);
+        if let Some(to) = f.left {
+            self.left(to);
+        }
+        self.notices(&l);
+        if l.screens.len() > 1 {
+            let g = group("", "");
+            let w = Wall::new(&l, &self.chosen.borrow(), {
+                let me = self.me.borrow().clone();
+                move |key| {
+                    if let Some(p) = me.upgrade() {
+                        // (what was chosen for the other one and not tried is taken back)
+                        p.chosen.replace(key.to_string());
+                        let now = p.now.borrow().setup();
+                        p.draft.replace(now);
+                        p.fill();
+                    }
+                }
+            });
+            self.wall.set(Some(&w));
+            g.add_free(&w);
+            self.paper.wide(&g.root);
+        }
+        let rooms = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        self.paper.wide(&rooms);
+        self.rooms.replace(Some(rooms));
+        self.fill();
+        if let Some(st) = self.st.upgrade() {
+            self.paper.last(&links("", &[link_row(&st, Sign::None, tr(if l.screens.len() > 1 { "scr.kde" } else { "scr.kde_one" }), "", To::Kde("kcm_kscreen"))]));
+        }
+        let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        room.set_height_request(crate::theme::rem(4.5));
+        self.bar.root.bind_property("visible", &room, "visible").sync_create().build();
+        self.paper.last(&room);
+        if let Some(at) = self.at.take() {
+            kit::arrive_at(&self.paper.root, &at);
+        } else {
+            let s = self.paper.root.clone();
+            glib::idle_add_local_once(move || s.vadjustment().set_value(down));
         }
     }
 
     fn trouble(self: &Rc<Self>, t: Option<Trouble>) {
-        let (title, text) = match &t {
-            Some(Trouble::NotKde) => ("scr.no_kde", "scr.no_kde_d"),
-            Some(Trouble::NotWayland) => ("scr.no_wayland", "scr.no_wayland_d"),
-            Some(Trouble::NoTool) => ("scr.no_tool", "scr.no_tool_d"),
+        self.paper.clear();
+        self.bar.root.set_visible(false);
+        self.status.level(None);
+        self.status.say(tr("dev.screens"), "");
+        let again = || -> Option<Box<dyn Fn()>> { Some(Box::new(self.on(|p| p.load()))) };
+        let b = match &t {
+            // (another desktop stays another desktop: nothing to try again)
+            Some(Trouble::NotKde) => void(Void::NotHere, tr("scr.no_kde"), tr("scr.no_kde_d"), None),
+            Some(Trouble::NotWayland) => void(Void::NotHere, tr("scr.no_wayland"), tr("scr.no_wayland_d"), None),
+            Some(Trouble::NoTool) => void(Void::NotHere, tr("scr.no_tool"), tr("scr.no_tool_d"), again().map(|f| (tr("scr.again"), f))),
             Some(Trouble::Failed(e)) => {
                 eprintln!("andalus-center: screens: {e}");
-                ("scr.failed", "scr.failed_d")
+                kit::failed(tr("scr.failed"), tr("scr.failed_d"), e, again())
             }
-            None => ("scr.none", "scr.failed_d"),
+            None => kit::failed(tr("scr.none"), tr("scr.failed_d"), "", again()),
         };
-        widgets::clear(&self.root);
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.add_css_class("pg");
-        let r = room();
-        r.set_valign(gtk::Align::Start);
-        r.append(&heading(tr(title)));
-        r.append(&label(tr(text), &["basket-sub"]));
-        // (another desktop stays another desktop: nothing to try again)
-        if !matches!(t, Some(Trouble::NotKde | Trouble::NotWayland)) {
-            let again = gtk::Button::with_label(tr("scr.again"));
-            again.add_css_class("ledge");
-            again.set_halign(gtk::Align::Start);
-            let f = self.on(|p| p.load());
-            again.connect_clicked(move |_| f());
-            r.append(&again);
-        }
-        b.append(&r);
-        self.root.append(&b);
+        self.paper.wide(&b);
     }
 
     /// Try a setup: the question follows, then everything is read again.
@@ -519,137 +391,70 @@ impl Page {
         });
     }
 
-    // --------------------------------------------------------------------------- picture and checks
+    // --------------------------------------------------------------------------- what needs a look
 
-    fn picture(self: &Rc<Self>, l: &Rc<Layout>, left: Option<Setup>, r: &gtk::Box) -> gtk::Box {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        if let Some(to) = left {
-            let n = widgets::notice(Level::Warn, tr("scr.left"), tr("scr.left_d"));
-            n.add_css_class("scr-left");
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, crate::theme::rem(0.7));
-            for (key, class, back) in [("scr.ask_back", "basket-go", true), ("scr.ask_keep", "ledge", false)] {
-                let x = gtk::Button::with_label(tr(key));
-                x.add_css_class(class);
-                x.set_valign(gtk::Align::Center);
-                let to = to.clone();
-                let f = self.on(move |p| {
-                    andalus_core::screenguard::forget_left_over();
-                    if back { p.attempt(to.clone(), None) } else { p.load() }
-                });
-                x.connect_clicked(move |_| f());
-                row.append(&x);
-            }
-            n.append(&row);
-            b.append(&n);
+    /// A change nobody answered, because the PC went off meanwhile.
+    fn left(self: &Rc<Self>, to: Setup) {
+        let g = group("", "");
+        let r = Row::new(Sign::Glyph("warn"), tr("scr.left"), tr("scr.left_d"));
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, crate::theme::rem(0.6));
+        for (x, back) in [(button(tr("scr.ask_back")), true), (button(tr("scr.ask_keep")), false)] {
+            let to = to.clone();
+            let f = self.on(move |p| {
+                screenguard::forget_left_over();
+                if back { p.attempt(to.clone(), None) } else { p.load() }
+            });
+            x.connect_clicked(move |_| f());
+            row.append(&x);
         }
-        let (me, r) = (self.me.borrow().clone(), r.downgrade());
-        b.append(&Wall::new(l, &self.chosen.borrow(), move |key| {
-            if let (Some(p), Some(r)) = (me.upgrade(), r.upgrade()) {
-                // (what was chosen for the other one and not tried is taken back)
-                p.chosen.replace(key.to_string());
-                let now = p.now.borrow().setup();
-                p.draft.replace(now);
-                p.options(&r);
-            }
-        }));
-        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        foot.add_css_class("wall-foot");
-        let id = gtk::Button::with_label(tr("scr.identify"));
-        id.add_css_class("ledge");
-        id.set_tooltip_text(Some(tr("scr.identify_d")));
-        let f = self.on(Page::identify);
-        id.connect_clicked(move |_| f());
-        // (one screen is that one)
-        let several = l.screens.len() > 1;
-        if several {
-            foot.append(&id);
-        }
-        // KDE's own page moves screens freely
-        let kde = gtk::Button::with_label(tr(if several { "scr.kde" } else { "scr.kde_one" }));
-        kde.add_css_class("flat");
-        kde.add_css_class("more-link");
-        kde.set_tooltip_text(Some(tr("scr.kde_d")));
-        let f = self.on(|p| if let Some(st) = p.st.upgrade() { widgets::launch_with(&st, "systemsettings", &["kcm_kscreen"]) });
-        kde.connect_clicked(move |_| f());
-        foot.append(&kde);
-        b.append(&foot);
-        b.append(&self.checks(l));
-        b
+        r.end_named(&row, None);
+        g.add(&r);
+        self.paper.wide(&g.root);
     }
 
-    fn checks(self: &Rc<Self>, l: &Rc<Layout>) -> gtk::Box {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.add_css_class("scr-checks");
-        b.append(&heading(tr("scr.checks")));
-        let found = screens::check(l);
-        let row = |icon: &str, class: &str, text: &str, more: &str, fix: Option<(String, Setup)>| {
-            let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            r.add_css_class("scr-check");
-            if !class.is_empty() {
-                r.add_css_class(class);
-            }
-            let g = Glyph::new(icon, 22);
-            g.set_valign(gtk::Align::Center);
-            r.append(&g);
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            v.set_hexpand(true);
-            v.set_valign(gtk::Align::Center);
-            v.append(&label(text, &["know-t"]));
-            if !more.is_empty() {
-                v.append(&label(more, &["know-d"]));
-            }
-            r.append(&v);
-            if let Some((name, s)) = fix {
-                let x = gtk::Button::with_label(&name);
-                x.add_css_class("ledge");
-                x.set_valign(gtk::Align::Center);
-                x.update_property(&[gtk::accessible::Property::Description(text)]);
+    /// What makes the picture worse than it could be, each with the way to put it right.
+    fn notices(self: &Rc<Self>, l: &Rc<Layout>) {
+        let g = group("", "");
+        let mut any = false;
+        let several = l.screens.len() > 1;
+        let name = |k: &str| l.screen(k).map(|s| ltr(&s.title())).unwrap_or_default();
+        let mut add = |text: String, more: &str, fix: Option<(String, Setup)>| {
+            let r = Row::new(Sign::Glyph("warn"), &text, more);
+            if let Some((verb, s)) = fix {
+                let first = self.fix.upgrade().is_none();
+                let x = if first { main_button(&verb) } else { button(&verb) };
+                if first {
+                    self.fix.set(Some(&x));
+                }
                 let f = self.on(move |p| p.attempt(s.clone(), None));
                 x.connect_clicked(move |_| f());
-                r.append(&x);
+                r.end_named(&x, None);
             }
-            b.append(&r);
+            g.add(&r);
+            any = true;
         };
-        if !found.iter().any(Finding::matters) {
-            row("check", "good", tr("scr.good"), "", None);
-        }
-        let name = |k: &str| l.screen(k).map(|s| ltr(&s.title())).unwrap_or_default();
-        let with = |key: &str, f: &dyn Fn(&mut Want)| {
+        for f in screens::check(l).iter().filter(|f| f.matters()) {
             let mut s = l.setup();
-            s.change(key, |w| f(w));
-            s
-        };
-        for f in &found {
-            let class = if f.matters() { "need" } else { "" };
-            let icon = if f.matters() { "warn" } else { "help" };
             match f {
                 Finding::Slow { key, now, best } => {
-                    let s = with(key, &|w| w.hz = *best);
-                    row(icon, class, &trf("scr.f_slow", &[&name(key), &hz(*best, false), &hz(*now, false)]), tr("scr.f_slow_d"), Some((trf("scr.set_to", &[&hz(*best, false)]), s)));
+                    s.change(key, |w| w.hz = *best);
+                    let text = if several { trf("scr.f_slow", &[&name(key), &hz(*best, false), &hz(*now, false)]) } else { trf("in.smoother", &[&hz(*best, false)]) };
+                    add(text, if several { tr("scr.f_slow_d") } else { "" }, Some((trf("scr.set_to", &[&hz(*best, false)]), s)));
                 }
                 Finding::NotNative { key, now, native } => {
                     let best = l.screen(key).and_then(|s| s.speeds(native.0, native.1).first().copied());
-                    let s = with(key, &|w| (w.w, w.h, w.hz) = (native.0, native.1, best.unwrap_or(w.hz)));
-                    row(icon, class, &trf("scr.f_size", &[&name(key), &size(native.0, native.1), &size(now.0, now.1)]), tr("scr.f_size_d"), Some((trf("scr.set_to", &[&size(native.0, native.1)]), s)));
+                    s.change(key, |w| (w.w, w.h, w.hz) = (native.0, native.1, best.unwrap_or(w.hz)));
+                    let own = size(native.0, native.1);
+                    let text = if several { trf("scr.f_size", &[&name(key), &own, &size(now.0, now.1)]) } else { trf("in.sharper", &[&own]) };
+                    add(text, if several { tr("scr.f_size_d") } else { "" }, Some((trf("scr.set_to", &[&own]), s)));
                 }
-                Finding::WrongPort { key } => row(icon, class, &trf("scr.f_port", &[&name(key)]), tr("scr.f_port_d"), None),
-                Finding::Scale { key, now, good } => {
-                    let s = with(key, &|w| w.scale = *good);
-                    row(icon, class, &trf(if good > now { "scr.f_small" } else { "scr.f_large" }, &[&name(key)]), &trf("scr.f_scale_d", &[&percent(*now), &percent(*good)]), Some((trf("scr.set_to", &[&percent(*good)]), s)));
-                }
-                Finding::VrrOff { key } => {
-                    let s = with(key, &|w| w.vrr = Some(Vrr::Automatic));
-                    row(icon, class, &trf("scr.f_vrr", &[&name(key)]), tr("scr.f_vrr_d"), Some((tr("scr.turn_on").into(), s)));
-                }
-                Finding::HdrOn { key } => {
-                    let s = with(key, &|w| set_hdr(w, false));
-                    row(icon, class, &trf("scr.f_hdr", &[&name(key)]), tr("scr.f_hdr_d"), Some((tr("scr.turn_off").into(), s)));
-                }
-                Finding::MixedScales => row(icon, class, tr("scr.f_mixed"), tr("scr.f_mixed_d"), None),
-                Finding::Twins => row(icon, class, tr("scr.f_twins"), tr("scr.f_twins_d"), None),
+                Finding::WrongPort { key } => add(trf("scr.f_port", &[&name(key)]), tr("scr.f_port_d"), None),
+                _ => {}
             }
         }
-        b
+        if any {
+            self.paper.wide(&g.root);
+        }
     }
 
     /// KWin writes each screen's name on it for a moment.
@@ -669,38 +474,356 @@ impl Page {
         });
     }
 
+    // --------------------------------------------------------------------------- the chosen screen
+
+    /// Something was chosen, or taken back.
+    fn changed(&self) {
+        let (l, d) = (self.now.borrow().clone(), self.draft.borrow());
+        let was = l.setup();
+        let new = !d.same(&was);
+        if let (Some(a), Some(b), Some(s)) = (was.get(&self.chosen.borrow()), d.get(&self.chosen.borrow()), l.screen(&self.chosen.borrow())) {
+            let tall = s.native().is_some_and(|(a, b)| b > a);
+            if new {
+                self.bar.say(&differs(a, b, tall));
+            }
+            if let Some(x) = self.drawing.borrow().as_ref() {
+                x.show(Look::of(s, (b.w, b.h), b.scale, b.turn.sideways()));
+            }
+        }
+        if let Some(w) = self.wall.upgrade() {
+            w.show(&l, &d);
+        }
+        self.bar.root.set_visible(new);
+        // one filled button on the page: that of the bar comes first
+        if let Some(x) = self.fix.upgrade() {
+            x.set_css_classes(if new { &["k-btn"] } else { &["k-main"] });
+        }
+    }
+
+    fn set(&self, f: impl FnOnce(&mut Want)) {
+        let key = self.chosen.borrow().clone();
+        self.draft.borrow_mut().change(&key, f);
+        self.changed();
+    }
+
+    /// The groups of the chosen screen.
+    fn fill(self: &Rc<Self>) {
+        let (Some(st), Some(rooms)) = (self.st.upgrade(), self.rooms.borrow().clone()) else { return };
+        let l = self.now.borrow().clone();
+        let Some(s) = l.screen(&self.chosen.borrow()).cloned().map(Rc::new) else { return };
+        widgets::clear(&rooms);
+        self.slider.replace(None);
+        self.drawing.replace(None);
+        let cols = live::columns_in(&rooms);
+        let several = l.screens.len() > 1;
+        cols.append(&self.screen(&st, &l, &s).root);
+        if several {
+            cols.append(&self.setups(&l).root);
+        }
+        if let Some(g) = self.games(&s) {
+            cols.append(&g.root);
+        }
+        let g = group(tr("in.eyes"), "");
+        let night = link_row(&st, Sign::None, tr("ev.night"), &crate::glance::night(&st).map(|x| x.0).unwrap_or_default(), To::Page("devices", Some("rest-night")));
+        if let Some(r) = night.child().and_downcast::<Row>() {
+            let (r2, w) = (r.downgrade(), Rc::downgrade(&st));
+            crate::glance::follow(&r, move || {
+                if let (Some(r), Some(st)) = (r2.upgrade(), w.upgrade()) {
+                    r.set_what(&crate::glance::night(&st).map(|x| x.0).unwrap_or_default());
+                }
+            });
+        }
+        g.add(&night);
+        g.add(&link_row(&st, Sign::None, tr("in.text_only"), tr("in.text_only_d"), To::Page("center-look", Some("fonts"))));
+        cols.append(&g.root);
+        if !several {
+            let g = group(tr("in.second"), "");
+            let r = Row::new(Sign::None, tr("in.connect_it"), "");
+            let x = small_button(tr("in.look_again"));
+            let f = self.on(|p| {
+                p.load();
+                if let Some(st) = p.st.upgrade() {
+                    let me = p.me.borrow().clone();
+                    glib::timeout_add_local_once(Duration::from_millis(1200), move || {
+                        if me.upgrade().is_some_and(|p| p.now.borrow().screens.len() < 2) {
+                            st.toast(tr("in.none_new"));
+                        }
+                    });
+                }
+            });
+            x.connect_clicked(move |_| f());
+            r.end_named(&x, None);
+            g.add(&r);
+            cols.append(&g.root);
+            cols.append(&self.setups(&l).root);
+        }
+        self.changed();
+    }
+
+    /// The room of one screen.
+    fn screen(self: &Rc<Self>, st: &Rc<Studio>, l: &Rc<Layout>, s: &Rc<Screen>) -> kit::Group {
+        let w = s.want();
+        let several = l.screens.len() > 1;
+        let g = group(&if several { s.title() } else { tr("in.the_screen").into() }, "");
+        if several {
+            let id = quiet_button(tr("scr.identify"));
+            id.set_tooltip_text(Some(tr("scr.identify_d")));
+            let f = self.on(Page::identify);
+            id.connect_clicked(move |_| f());
+            g.beside(&id);
+            let others = l.screens.iter().any(|o| o.on && o.key != s.key);
+            let r = kit::switch_row(Sign::None, tr("scr.on"), tr("scr.on_d"), s.on);
+            // (the last one stays on; a built-in one may not be able to go off)
+            if s.on && !(others && s.can_disable) {
+                r.row.why_not(Some(tr("in.stays_on")));
+            }
+            let me = self.me.borrow().clone();
+            r.on_change(move |on| {
+                let Some(p) = me.upgrade() else { return };
+                let l = p.now.borrow().clone();
+                p.set(|w| w.on = on);
+                if on && l.screen(&p.chosen.borrow()).is_some_and(|s| s.on) {
+                    p.draft.borrow_mut().stand_as(&l.setup());
+                    p.changed();
+                }
+            });
+            g.add(&r.row);
+            let r = Row::new(Sign::None, tr("scr.main"), tr("scr.main_d"));
+            if l.main().is_some_and(|m| m.key == s.key) {
+                r.state(tr("in.it_is"), Level::Ok);
+            } else {
+                let x = small_button(tr("in.make_main"));
+                x.set_sensitive(s.on && s.mirrors.is_none());
+                let f = self.on(Page::main);
+                x.connect_clicked(move |_| f());
+                r.end_named(&x, None);
+            }
+            g.add(&r);
+        } else {
+            let look = Look::of(s, (w.w, w.h), w.scale, w.turn.sideways());
+            let d = Drawing::new(look, 12.0, &trf("in.drawn", &[&ltr(&s.title())]));
+            let c = d.canvas.downgrade();
+            crate::theme::follow(&d.canvas, move |w| {
+                if let Some(c) = c.upgrade() {
+                    c.set_height(if w == Width::Small { 8.0 } else { 12.0 });
+                }
+            });
+            g.add_free(&d.canvas);
+            self.drawing.replace(Some(d));
+        }
+        if !s.on {
+            return g;
+        }
+        if let Some(b) = self.panel.borrow().as_ref().filter(|_| s.panel) {
+            let r = kit::slide_row(Sign::None, tr("in.bright"), Amount::new(f64::from(brightness::LEAST), 100.0, 1.0), (tr("in.dark"), tr("in.light")), f64::from(b.percent()), super::machine::percent);
+            let (me, b) = (self.me.borrow().clone(), b.clone());
+            r.on_move(move |v| {
+                if let Some(p) = me.upgrade() {
+                    p.moved.set(Some(Instant::now()));
+                    p.dim.go((b.clone(), v.round() as u32));
+                }
+            });
+            g.add(&r.row);
+            self.slider.replace(Some(r));
+        } else if !s.panel {
+            g.add(&link_row(st, Sign::None, tr("in.bright"), tr("in.bright_far"), To::Kde("kcm_kscreen")));
+        }
+        if !s.modes.is_empty() {
+            // the speeds and the good scale depend on the size: those rows are made anew with it
+            let (a, b) = (self.scales(s, &w), self.speeds(s, &w));
+            g.add(a.widget());
+            g.add(b.widget());
+            let sizes = s.sizes();
+            let native = s.native();
+            let id = |x: &(i32, i32)| format!("{}x{}", x.0, x.1);
+            let names = sizes.iter().map(|x| (id(x), if native == Some(*x) { trf("scr.own_one", &[&size(x.0, x.1)]) } else { size(x.0, x.1) })).collect();
+            let c = kit::list_row(tr("scr.size"), tr("scr.size_d"), names, &id(&(w.w, w.h)));
+            named(&c, "size");
+            g.add(c.widget());
+            let (me, s2, rows) = (self.me.borrow().clone(), s.clone(), RefCell::new([a, b].map(|c| c.widget().downgrade())));
+            c.on_change(move |i| {
+                let (Some(p), Some((a, b))) = (me.upgrade(), sizes.iter().find(|x| id(x) == i).copied()) else { return };
+                // (the speed it had, when this size has it too, else the best)
+                let v = s2.speeds(a, b);
+                p.set(|w| {
+                    let hz = v.iter().find(|x| (*x - w.hz).abs() < 1.0).or(v.first()).copied().unwrap_or(w.hz);
+                    (w.w, w.h, w.hz) = (a, b, hz);
+                });
+                let Some(w) = p.draft.borrow().get(&p.chosen.borrow()).cloned() else { return };
+                let new = [p.scales(&s2, &w), p.speeds(&s2, &w)];
+                let old = rows.replace(new.clone().map(|c| c.widget().downgrade()));
+                for (old, new) in old.iter().zip(&new) {
+                    if let Some((old, home)) = old.upgrade().and_then(|o| Some((o.clone(), o.parent().and_downcast::<gtk::Box>()?))) {
+                        home.insert_child_after(new.widget(), Some(&old));
+                        home.remove(&old);
+                    }
+                }
+            });
+        }
+        let mut turns = Turn::OFFERED.to_vec();
+        if !turns.contains(&w.turn) {
+            turns.push(w.turn);
+        }
+        let tall = s.native().is_some_and(|(a, b)| b > a);
+        let at = turns.iter().position(|t| *t == w.turn).unwrap_or(0);
+        let c = kit::list_row(tr("scr.turn"), "", turns.iter().enumerate().map(|(i, t)| (i.to_string(), turn_name(*t, tall).to_string())).collect(), &at.to_string());
+        named(&c, "turn");
+        let me = self.me.borrow().clone();
+        c.on_change(move |i| {
+            if let (Some(p), Some(t)) = (me.upgrade(), i.parse::<usize>().ok().and_then(|i| turns.get(i).copied())) {
+                p.set(|w| w.turn = t);
+            }
+        });
+        g.add(c.widget());
+        g
+    }
+
+    /// "Size of everything", with the one that suits the screen marked.
+    fn scales(&self, s: &Screen, w: &Want) -> Choice {
+        let mut steps: Vec<f64> = (4..=12).map(|q| f64::from(q) / 4.0).collect();
+        if !steps.iter().any(|v| (v - w.scale).abs() < 0.005) {
+            steps.push(w.scale);
+            steps.sort_by(f64::total_cmp);
+        }
+        let good = s.good_scale_at(w.w, w.h);
+        let at = steps.iter().position(|v| (v - w.scale).abs() < 0.005).unwrap_or(0);
+        let names = steps.iter().enumerate().map(|(i, x)| (i.to_string(), if good == Some(*x) { trf("scr.good_one", &[&percent(*x)]) } else { percent(*x) })).collect();
+        let c = kit::list_row(tr("in.size_all"), tr("in.size_all_d"), names, &at.to_string());
+        named(&c, "scale");
+        let me = self.me.borrow().clone();
+        c.on_change(move |i| {
+            if let (Some(p), Some(v)) = (me.upgrade(), i.parse::<usize>().ok().and_then(|i| steps.get(i).copied())) {
+                p.set(|w| w.scale = v);
+            }
+        });
+        c
+    }
+
+    fn speeds(&self, s: &Screen, w: &Want) -> Choice {
+        let mut v = s.speeds(w.w, w.h);
+        v.sort_by(f64::total_cmp);
+        let at = v.iter().enumerate().min_by(|a, b| (a.1 - w.hz).abs().total_cmp(&(b.1 - w.hz).abs())).map_or(0, |x| x.0).to_string();
+        let twice = |x: f64| v.iter().filter(|y| y.round() == x.round()).count() > 1;
+        // a few plain numbers stand side by side
+        let c = if (2..=4).contains(&v.len()) && !v.iter().any(|x| twice(*x)) {
+            let all: Vec<(String, String)> = v.iter().enumerate().map(|(i, x)| (i.to_string(), format!("{x:.0}"))).collect();
+            kit::seg_row(tr("in.rate"), tr("scr.speed_d"), &all.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect::<Vec<_>>(), &at)
+        } else {
+            kit::list_row(tr("in.rate"), tr("scr.speed_d"), v.iter().enumerate().rev().map(|(i, x)| (i.to_string(), hz(*x, twice(*x)))).collect(), &at)
+        };
+        named(&c, "speed");
+        let me = self.me.borrow().clone();
+        c.on_change(move |i| {
+            if let (Some(p), Some(x)) = (me.upgrade(), i.parse::<usize>().ok().and_then(|i| v.get(i).copied())) {
+                p.set(|w| w.hz = x);
+            }
+        });
+        c
+    }
+
+    /// What games and films use, as far as this screen can.
+    fn games(self: &Rc<Self>, s: &Screen) -> Option<kit::Group> {
+        if !s.on {
+            return None;
+        }
+        let w = s.want();
+        let g = group(tr("in.films"), "");
+        if let Some(v) = w.vrr {
+            let ids = ["0", "1", "2"];
+            let all: Vec<(&str, &str)> = ids.into_iter().zip(Vrr::ALL.map(vrr_name)).collect();
+            let c = kit::seg_row(tr("scr.vrr"), tr("scr.vrr_d"), &all, ids[Vrr::ALL.iter().position(|x| *x == v).unwrap_or(0)]);
+            named(&c, "vrr");
+            let me = self.me.borrow().clone();
+            c.on_change(move |i| {
+                if let (Some(p), Some(v)) = (me.upgrade(), i.parse::<usize>().ok().and_then(|i| Vrr::ALL.get(i).copied())) {
+                    p.set(|w| w.vrr = Some(v));
+                }
+            });
+            g.add(c.widget());
+        }
+        if let Some(v) = w.hdr {
+            let r = kit::switch_row(Sign::None, tr("scr.hdr"), tr(if v { "scr.f_hdr_d" } else { "scr.hdr_d" }), v);
+            r.row.set_widget_name(&kit::at_name("hdr"));
+            let me = self.me.borrow().clone();
+            r.on_change(move |on| {
+                if let Some(p) = me.upgrade() {
+                    p.set(|w| set_hdr(w, on));
+                }
+            });
+            g.add(&r.row);
+        }
+        // what it cannot do is said once, quietly
+        let cannot = match (w.vrr.is_some(), w.hdr.is_some()) {
+            (true, true) => "",
+            (true, false) => tr("scr.no_hdr"),
+            (false, true) => tr("scr.no_vrr"),
+            (false, false) => tr("scr.no_both"),
+        };
+        if !cannot.is_empty() {
+            g.add_free(&label(cannot, &["k-what"]));
+        }
+        Some(g)
+    }
+
+    /// Make the chosen screen the main one: at once, with an Undo.
+    fn main(self: &Rc<Self>) {
+        let (Some(st), key, me) = (self.st.upgrade(), self.chosen.borrow().clone(), self.me.borrow().clone()) else { return };
+        if self.asking.replace(true) {
+            return;
+        }
+        let st2 = st.clone();
+        st.spawn(async move {
+            let r = engine::bg(move || screenguard::main_now(&key)).await;
+            let Some(p) = me.upgrade() else { return };
+            p.asking.set(false);
+            match r {
+                Ok(run) => st2.toast_with(tr("in.main_done"), tr("kb.undo"), move |st| {
+                    let (run, me, st2) = (run.clone(), me.clone(), st.clone());
+                    st.spawn(async move {
+                        let ok = engine::bg(move || screenguard::undo_now(&run)).await;
+                        st2.toast(tr(if ok.is_ok() { "scr.undone" } else { "scr.not_taken" }));
+                        if let Some(p) = me.upgrade() {
+                            p.load();
+                        }
+                    });
+                }),
+                Err(e) => st2.toast(&ask::stop_words(&e)),
+            }
+            p.load();
+        });
+    }
+
+    /// Someone else (a key, KDE's slider) changed the brightness.
+    fn look_bright(self: &Rc<Self>) {
+        let mine = |p: &Page| p.slider.borrow().is_none() || p.moved.get().is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+        let (Some(st), me) = (self.st.upgrade(), self.me.borrow().clone()) else { return };
+        if mine(self) {
+            return;
+        }
+        st.spawn(async move {
+            let b = engine::bg(brightness::built_in).await;
+            if let (Some(p), Some(b)) = (me.upgrade().filter(|p| !mine(p)), b) {
+                if let Some(r) = p.slider.borrow().as_ref() {
+                    r.set(f64::from(b.percent()));
+                }
+                p.panel.replace(Some(b));
+            }
+        });
+    }
+
     // --------------------------------------------------------------------------- ready setups
 
-    fn setups(self: &Rc<Self>, l: &Rc<Layout>, own: Vec<Own>, before_game: Option<Setup>) -> gtk::Box {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.set_valign(gtk::Align::Start);
-        let h = heading(tr("scr.setups"));
-        h.add_css_class("opt-h");
-        b.append(&h);
-        let shelf = Shelf::new(12.5, 9.0);
+    /// Whole arrangements to try with one press, and one's own. With one screen there is little to
+    /// arrange: folded.
+    fn setups(self: &Rc<Self>, l: &Rc<Layout>) -> kit::Group {
+        let several = l.screens.len() > 1;
+        let g = group(if several { tr("in.arrange") } else { "" }, "");
+        let into = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let now = l.setup();
-        let card = |name: &str, what: &str, s: Setup, game: Option<bool>| {
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            v.append(&little(l, s.clone()));
-            let n = short(name, "setup-name");
-            v.append(&n);
-            let is = s.same(&now);
-            v.append(&short(if is { tr("scr.is_now") } else { what }, "setup-what"));
-            let x = gtk::Button::builder().child(&v).build();
-            x.add_css_class("ledge");
-            x.add_css_class("setup");
-            x.set_sensitive(!is);
-            x.set_tooltip_text(Some(what).filter(|w| !w.is_empty()));
-            x.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(if is { tr("scr.is_now") } else { what })]);
-            let f = self.on(move |p| p.attempt(s.clone(), game));
-            x.connect_clicked(move |_| f());
-            x
-        };
-        // for games, and back
-        match before_game {
-            Some(s) => shelf.put(&card(tr("scr.p_ungame"), tr("scr.p_ungame_d"), s, Some(false))),
-            None => shelf.put(&card(tr("scr.p_game"), tr(if l.screens.len() > 1 { "scr.p_game_d" } else { "scr.p_game_one" }), screens::preset(l, &Preset::Game), Some(true))),
-        }
+        let mut all: Vec<(String, &str, Setup, Option<bool>)> = vec![match self.before_game.borrow().clone() {
+            Some(s) => (tr("scr.p_ungame").into(), tr("scr.p_ungame_d"), s, Some(false)),
+            None => (tr("scr.p_game").into(), tr(if several { "scr.p_game_d" } else { "scr.p_game_one" }), screens::preset(l, &Preset::Game), Some(true)),
+        }];
         for p in screens::presets(l) {
             let (name, what) = match &p {
                 Preset::Right => (tr("scr.p_right").to_string(), tr("scr.p_right_d")),
@@ -710,32 +833,82 @@ impl Page {
                 Preset::Tv => (tr("scr.p_tv").to_string(), tr("scr.p_tv_d")),
                 Preset::Game => continue,
             };
-            shelf.put(&card(&name, what, screens::preset(l, &p), None));
+            all.push((name, what, screens::preset(l, &p), None));
         }
-        let names: Vec<String> = own.iter().map(|o| o.name.clone()).collect();
-        for o in own {
-            let over = gtk::Overlay::new();
-            over.set_child(Some(&card(&o.name, tr("scr.p_own"), o.setup.fit(l), None)));
-            let x = gtk::Button::builder().child(&Glyph::new("win-close", 20)).halign(gtk::Align::End).valign(gtk::Align::Start).build();
-            x.add_css_class("setup-forget");
-            let forget = trf("scr.forget", &[&o.name]);
-            x.set_tooltip_text(Some(&forget));
-            x.update_property(&[gtk::accessible::Property::Label(&forget)]);
-            let name = o.name.clone();
-            let f = self.on(move |p| p.forget(&name));
-            x.connect_clicked(move |_| f());
-            over.add_overlay(&x);
-            shelf.put(&over);
+        let shelf = kit::looks(14.0, 10.0);
+        let rows = thing_list(tr("scr.setups"));
+        let own = self.own.borrow().clone();
+        for (name, what, s, game) in all {
+            let is = s.same(&now);
+            let f = self.on({
+                let s = s.clone();
+                move |p| p.attempt(s.clone(), game)
+            });
+            if several {
+                let c = kit::look_card(&little(l, s), &name);
+                c.button.set_tooltip_text(Some(what));
+                c.set(if is { kit::Look::InUse } else { kit::Look::None });
+                c.on_press(move || {
+                    if !is {
+                        f();
+                    }
+                });
+                shelf.put(&c.button);
+            } else {
+                let d = kit::do_row(Sign::None, &name, what, tr("in.try"));
+                if is {
+                    d.row.why_not(Some(tr("scr.is_now")));
+                }
+                d.button.connect_clicked(move |_| f());
+                into.append(&d.row);
+            }
         }
-        b.append(&shelf);
-        let save = gtk::Button::with_label(tr("scr.save"));
-        save.add_css_class("flat");
-        save.add_css_class("more-link");
+        let list: Vec<(String, Own)> = own.iter().map(|o| (o.name.clone(), o.clone())).collect();
+        rows.renew(&list, |_, o| {
+            let r = thing_row(Sign::None, &o.name, "", Level::Info);
+            let s = o.setup.fit(l);
+            r.current(s.same(&now));
+            if !s.same(&now) {
+                let f = self.on(move |p| p.attempt(s.clone(), None));
+                r.act(tr("in.try"), f);
+            }
+            let (me, name) = (self.me.borrow().clone(), o.name.clone());
+            r.more(&[("out", tr("in.delete"), true)], move |_| {
+                let Some((p, st)) = me.upgrade().and_then(|p| p.st.upgrade().map(|st| (p, st))) else { return };
+                let (p, name) = (Rc::downgrade(&p), name.clone());
+                question(&st, Ask { title: trf("scr.forget", &[&name]), text: tr("in.forget_d").into(), verb: tr("in.delete").into(), danger: true }, move |_| {
+                    if let Some(p) = p.upgrade() {
+                        p.forget(&name);
+                    }
+                });
+            });
+            r
+        }, |_, _| {});
+        let save = quiet_button(tr("scr.save"));
         save.set_halign(gtk::Align::Start);
+        let names: Vec<String> = own.iter().map(|o| o.name.clone()).collect();
         let f = self.on(move |p| p.save(&names));
         save.connect_clicked(move |_| f());
-        b.append(&save);
-        b
+        // two that only their sockets tell apart, or of different scale: worth knowing here
+        let note = screens::check(l).iter().find_map(|f| match f {
+            Finding::Twins => Some("in.twins"),
+            Finding::MixedScales => Some("in.mixed"),
+            _ => None,
+        });
+        if several {
+            g.add_free(&shelf);
+            g.add(&rows.root);
+            if let Some(n) = note {
+                g.add_free(&label(tr(n), &["k-what"]));
+            }
+            g.add_free(&save);
+        } else {
+            let f = g.fold(tr("scr.setups"), tr("in.setups_s"));
+            into.append(&rows.root);
+            into.append(&save);
+            f.add(&into);
+        }
+        g
     }
 
     /// Ask for a name and save how the screens are now.
@@ -798,239 +971,13 @@ impl Page {
             }
         });
     }
+}
 
-    // --------------------------------------------------------------------------- the chosen screen
-
-    /// Something was chosen: is there anything to try?
-    fn changed(&self) {
-        let differs = !self.draft.borrow().same(&self.now.borrow().setup());
-        for b in self.ready.borrow().iter() {
-            b.set_sensitive(differs);
-        }
-    }
-
-    fn set(&self, f: impl FnOnce(&mut Want)) {
-        let key = self.chosen.borrow().clone();
-        self.draft.borrow_mut().change(&key, f);
-        self.changed();
-    }
-
-    fn options(self: &Rc<Self>, r: &gtk::Box) {
-        widgets::clear(r);
-        self.ready.borrow_mut().clear();
-        let l = self.now.borrow().clone();
-        let Some(s) = l.screen(&self.chosen.borrow()).cloned() else { return };
-        let s = Rc::new(s);
-        let w = s.want();
-        let h = heading(&s.title());
-        r.append(&h);
-        let mut facts = vec![];
-        if let Some(i) = s.inches() {
-            facts.push(trf("scr.inches", &[&ltr(&format!("{i:.0}"))]));
-        }
-        facts.push(trf(if s.panel { "scr.built_in" } else { "scr.plugged" }, &[&ltr(&s.name)]));
-        if let Some(b) = s.best_hz() {
-            facts.push(trf("scr.up_to", &[&hz(b, false)]));
-        }
-        r.append(&label(&line(facts.join(" · ")), &["basket-sub"]));
-        let mut places: Vec<(&str, gtk::Widget)> = vec![];
-
-        if l.screens.len() > 1 {
-            let others = l.screens.iter().any(|o| o.on && o.key != s.key);
-            let (row, on) = toggle(tr("scr.on"), tr("scr.on_d"), s.on);
-            // (the last one stays on; a built-in one may not be able to go off)
-            on.set_sensitive(!s.on || others && s.can_disable);
-            let p = self.clone_weak();
-            on.connect_active_notify(move |x| {
-                if let Some(p) = p.upgrade() {
-                    let on = x.is_active();
-                    let l = p.now.borrow().clone();
-                    p.set(|w| w.on = on);
-                    if on && l.screen(&p.chosen.borrow()).is_some_and(|s| s.on) {
-                        p.draft.borrow_mut().stand_as(&l.setup());
-                        p.changed();
-                    }
-                }
-            });
-            r.append(&row);
-            let is_main = l.main().is_some_and(|m| m.key == s.key);
-            let (row, main) = toggle(tr("scr.main"), tr("scr.main_d"), is_main);
-            main.set_sensitive(s.on && !is_main && s.mirrors.is_none());
-            let p = self.clone_weak();
-            main.connect_active_notify(move |x| {
-                let Some(p) = p.upgrade() else { return };
-                let was = p.now.borrow().main().map(|m| m.key.clone()).unwrap_or_default();
-                let key = if x.is_active() { p.chosen.borrow().clone() } else { was };
-                p.draft.borrow_mut().set_main(&key);
-                p.changed();
-            });
-            r.append(&row);
-        }
-
-        if !s.modes.is_empty() {
-            // the speeds and the good scale depend on the size
-            let speeds: Rc<RefCell<Vec<f64>>> = Rc::default();
-            let quiet = Rc::new(Cell::new(false));
-            let speed = gtk::DropDown::from_strings(&[]);
-            let scale = gtk::DropDown::from_strings(&[]);
-            let mut steps: Vec<f64> = (4..=12).map(|q| f64::from(q) / 4.0).filter(|v| *v <= 3.0).collect();
-            if !steps.iter().any(|v| (v - w.scale).abs() < 0.005) {
-                steps.push(w.scale);
-                steps.sort_by(f64::total_cmp);
-            }
-            let steps = Rc::new(steps);
-            let fill = {
-                let (s, speeds, quiet, speed, scale, steps) = (s.clone(), speeds.clone(), quiet.clone(), speed.downgrade(), scale.downgrade(), steps.clone());
-                move |w: &Want| {
-                    let (Some(speed), Some(scale)) = (speed.upgrade(), scale.upgrade()) else { return };
-                    quiet.set(true);
-                    let v = s.speeds(w.w, w.h);
-                    let names: Vec<String> = v.iter().map(|x| hz(*x, v.iter().filter(|y| y.round() == x.round()).count() > 1)).collect();
-                    speed.set_model(Some(&gtk::StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>())));
-                    let at = v.iter().enumerate().min_by(|a, b| (a.1 - w.hz).abs().total_cmp(&(b.1 - w.hz).abs())).map_or(0, |x| x.0);
-                    speed.set_selected(at as u32);
-                    speeds.replace(v);
-                    let good = s.good_scale_at(w.w, w.h);
-                    let names: Vec<String> = steps.iter().map(|x| if good == Some(*x) { trf("scr.good_one", &[&percent(*x)]) } else { percent(*x) }).collect();
-                    scale.set_model(Some(&gtk::StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>())));
-                    let at = steps.iter().position(|v| (v - w.scale).abs() < 0.005).unwrap_or(0);
-                    scale.set_selected(at as u32);
-                    quiet.set(false);
-                }
-            };
-            fill(&w);
-            let (p, q) = (self.clone_weak(), quiet.clone());
-            speed.connect_selected_notify(move |d| {
-                if let (Some(p), Some(v), false) = (p.upgrade(), speeds.borrow().get(d.selected() as usize).copied(), q.get()) {
-                    p.set(|w| w.hz = v);
-                }
-            });
-            let (p, q) = (self.clone_weak(), quiet);
-            scale.connect_selected_notify(move |d| {
-                if let (Some(p), Some(v), false) = (p.upgrade(), steps.get(d.selected() as usize).copied(), q.get()) {
-                    p.set(|w| w.scale = v);
-                }
-            });
-            r.append(&listed(tr("scr.speed"), tr("scr.speed_d"), &speed));
-
-            let sizes = s.sizes();
-            let native = s.native();
-            let names: Vec<String> = sizes.iter().map(|x| if native == Some(*x) { trf("scr.own_one", &[&size(x.0, x.1)]) } else { size(x.0, x.1) }).collect();
-            let d = drop_down(&names, sizes.iter().position(|x| *x == (w.w, w.h)).unwrap_or(0));
-            let (p, s2) = (self.clone_weak(), s.clone());
-            d.connect_selected_notify(move |d| {
-                let (Some(p), Some((a, b))) = (p.upgrade(), sizes.get(d.selected() as usize).copied()) else { return };
-                // (the speed it had, when this size has it too, else the best)
-                let v = s2.speeds(a, b);
-                p.set(|w| {
-                    let hz = v.iter().find(|x| (*x - w.hz).abs() < 1.0).or(v.first()).copied().unwrap_or(w.hz);
-                    (w.w, w.h, w.hz) = (a, b, hz);
-                });
-                let want = p.draft.borrow().get(&p.chosen.borrow()).cloned();
-                if let Some(w) = want {
-                    fill(&w);
-                }
-            });
-            r.append(&listed(tr("scr.size"), tr("scr.size_d"), &d));
-            r.append(&listed(tr("scr.scale"), tr("scr.scale_d"), &scale));
-            places.extend([("speed", speed.upcast()), ("size", d.upcast()), ("scale", scale.upcast())]);
-        }
-
-        let mut turns = Turn::OFFERED.to_vec();
-        if !turns.contains(&w.turn) {
-            turns.push(w.turn);
-        }
-        let tall = s.native().is_some_and(|(a, b)| b > a);
-        let names: Vec<String> = turns.iter().map(|t| turn_name(*t, tall).to_string()).collect();
-        let d = drop_down(&names, turns.iter().position(|t| *t == w.turn).unwrap_or(0));
-        let p = self.clone_weak();
-        d.connect_selected_notify(move |d| {
-            if let (Some(p), Some(t)) = (p.upgrade(), turns.get(d.selected() as usize).copied()) {
-                p.set(|w| w.turn = t);
-            }
-        });
-        // (the names differ in length: the list keeps its width)
-        d.set_size_request(crate::theme::rem(11.0), -1);
-        r.append(&listed(tr("scr.turn"), tr("scr.turn_d"), &d));
-        places.push(("turn", d.upcast()));
-
-        if let Some(v) = w.vrr {
-            let names: Vec<String> = Vrr::ALL.iter().map(|v| vrr_name(*v).to_string()).collect();
-            let d = drop_down(&names, Vrr::ALL.iter().position(|x| *x == v).unwrap_or(0));
-            let p = self.clone_weak();
-            d.connect_selected_notify(move |d| {
-                if let (Some(p), Some(v)) = (p.upgrade(), Vrr::ALL.get(d.selected() as usize).copied()) {
-                    p.set(|w| w.vrr = Some(v));
-                }
-            });
-            r.append(&listed(tr("scr.vrr"), tr("scr.vrr_d"), &d));
-            places.push(("vrr", d.upcast()));
-        }
-        if let Some(v) = w.hdr {
-            let (row, x) = toggle(tr("scr.hdr"), tr("scr.hdr_d"), v);
-            let p = self.clone_weak();
-            x.connect_active_notify(move |x| {
-                if let Some(p) = p.upgrade() {
-                    let on = x.is_active();
-                    p.set(|w| set_hdr(w, on));
-                }
-            });
-            r.append(&row);
-            places.push(("hdr", x.upcast()));
-        }
-        // what it cannot do is said once, quietly
-        let cannot = match (w.vrr.is_some(), w.hdr.is_some()) {
-            (true, true) => "",
-            (true, false) => tr("scr.no_hdr"),
-            (false, true) => tr("scr.no_vrr"),
-            (false, false) => tr("scr.no_both"),
-        };
-        if !cannot.is_empty() {
-            let c = label(cannot, &["opt-what"]);
-            c.set_margin_top(crate::theme::rem(0.5));
-            r.append(&c);
-        }
-
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        row.add_css_class("buttons");
-        let go = gtk::Button::with_label(tr("scr.try"));
-        go.add_css_class("basket-go");
-        go.set_hexpand(true);
-        let f = self.on(|p| {
-            let to = p.draft.borrow().clone();
-            p.attempt(to, None);
-        });
-        go.connect_clicked(move |_| f());
-        let no = gtk::Button::with_label(tr("scr.discard"));
-        no.add_css_class("ledge");
-        let (f, r2) = (self.clone_weak(), r.downgrade());
-        no.connect_clicked(move |_| {
-            if let (Some(p), Some(r)) = (f.upgrade(), r2.upgrade()) {
-                let now = p.now.borrow().setup();
-                p.draft.replace(now);
-                p.options(&r);
-            }
-        });
-        row.append(&go);
-        row.append(&no);
-        r.append(&row);
-        r.append(&label(tr("scr.try_d"), &["opt-what", "try-d"]));
-        self.ready.replace(vec![go, no]);
-        self.changed();
-
-        // what the search was after
-        if let Some(x) = self.at.take().and_then(|at| places.into_iter().find(|p| p.0 == at)) {
-            glib::idle_add_local_once(move || {
-                if x.1.root().is_some() {
-                    x.1.grab_focus();
-                    crate::shelf::show(&x.1);
-                }
-            });
-        }
-    }
-
-    fn clone_weak(&self) -> Weak<Page> {
-        self.me.borrow().clone()
+/// Where the search finds it.
+fn named(c: &Choice, id: &str) {
+    match c.row() {
+        Some(r) => r.set_widget_name(&kit::at_name(id)),
+        None => c.widget().set_widget_name(&kit::at_name(id)),
     }
 }
 
@@ -1042,65 +989,23 @@ fn set_hdr(w: &mut Want, on: bool) {
     }
 }
 
-fn drop_down(names: &[String], at: usize) -> gtk::DropDown {
-    let d = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
-    d.set_selected(at as u32);
-    d
-}
-
-/// One option: its name, a few words, what changes it.
-fn option(name: &str, what: &str, end: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>)) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    b.add_css_class("opt");
-    let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    words.set_hexpand(true);
-    words.set_valign(gtk::Align::Center);
-    words.append(&label(name, &["opt-name"]));
-    words.append(&label(what, &["opt-what"]));
-    b.append(&words);
-    end.set_valign(gtk::Align::Center);
-    end.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(what)]);
-    b.append(end);
-    b
-}
-
-/// An option with a list: what it says stands under both, so that a longer choice never breaks it into
-/// more lines.
-fn listed(name: &str, what: &str, d: &gtk::DropDown) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    b.add_css_class("opt");
-    b.add_css_class("listed");
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let n = label(name, &["opt-name"]);
-    n.set_hexpand(true);
-    top.append(&n);
-    d.set_valign(gtk::Align::Center);
-    d.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(what)]);
-    top.append(d);
-    b.append(&top);
-    b.append(&label(what, &["opt-what"]));
-    b
-}
-
-/// An option that is on or off: its row and its switch.
-fn toggle(name: &str, what: &str, on: bool) -> (gtk::Box, gtk::Switch) {
-    let s = gtk::Switch::builder().active(on).build();
-    s.add_css_class("sw");
-    (option(name, what, &s), s)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn want() -> Want {
+        let text = include_str!("../../../../crates/andalus-core/samples/screens/one.json");
+        screens::parse_doctor(text, &Default::default()).unwrap().screens[0].want()
+    }
+
     #[test]
-    fn the_picture_is_to_scale_and_whole() {
-        let r = vec![("a".to_string(), [0.0, 0.0, 2560.0, 1440.0]), ("b".to_string(), [2560.0, 360.0, 1920.0, 1080.0])];
-        let (k, x, y) = fitted(&r, 448.0, 500.0);
-        assert_eq!((k, x, y), (0.1, 0.0, 178.0));
-        // a low place: the height decides
-        let (k, x, y) = fitted(&r, 1000.0, 144.0);
-        assert_eq!((k, y), (0.1, 0.0));
-        assert_eq!(x, 276.0);
+    fn the_bar_says_only_what_is_other() {
+        let was = want();
+        assert_eq!(differs(&was, &was, false), "");
+        let mut w = was.clone();
+        w.scale = 1.25;
+        assert!(differs(&was, &w, false).contains("125"));
+        w.hdr = Some(!w.hdr.unwrap_or(false));
+        assert_eq!(differs(&was, &w, false).matches(", ").count(), 1);
     }
 }

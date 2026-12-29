@@ -781,14 +781,6 @@ impl Head {
         }
     }
 
-    /// The title stands elsewhere: only the tabs, as small ones.
-    pub fn only_tabs(&self) {
-        self.root.add_css_class("head-in");
-        for w in [self.link.parent(), Some(self.sub.clone().upcast())].into_iter().flatten() {
-            w.set_visible(false);
-        }
-    }
-
     pub fn say(&self, title: &str, sub: &str) {
         if self.title.label() != title {
             // (another part: the link beside it is a new one)

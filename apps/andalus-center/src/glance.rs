@@ -12,6 +12,7 @@ use crate::pages::gear;
 use crate::studio::Studio;
 use andalus_core::audio::{self, Audio, Place};
 use andalus_core::gear::{Battery, Charge, Device, Left, Level, Link};
+use andalus_core::nightlight;
 use andalus_core::printing::{self, Printer};
 use gtk::{gio, glib, prelude::*};
 use std::cell::RefCell;
@@ -36,7 +37,7 @@ struct Last {
 type Heard = (glib::WeakRef<gtk::Widget>, Rc<dyn Fn()>);
 
 thread_local! {
-    static LAST: RefCell<[Last; 6]> = RefCell::default();
+    static LAST: RefCell<[Last; 8]> = RefCell::default();
     static HEARD: RefCell<Vec<Heard>> = const { RefCell::new(vec![]) };
 }
 
@@ -88,6 +89,28 @@ pub fn mine(st: &Rc<Studio>) -> Short {
 
 pub fn printers(st: &Rc<Studio>) -> Short {
     last(st, 3, || async { say_printers(&crate::engine::bg(printing::read).await?) })
+}
+
+/// "Warm until 06:12"; asked of KWin, which is there anyway.
+pub fn night(st: &Rc<Studio>) -> Short {
+    last(st, 6, || async {
+        crate::engine::bg(|| {
+            let n = nightlight::Night::read();
+            let now = nightlight::now()?;
+            let (_, short, look) = crate::pages::night::state(&n, &now, crate::pages::night_day::minute() as u32);
+            Some((short, look))
+        })
+        .await
+    })
+}
+
+/// "144 Hz", "60 Hz, could do 144 Hz", "2 screens".
+pub fn screens(st: &Rc<Studio>) -> Short {
+    last(st, 7, || async {
+        let l = crate::engine::bg(|| andalus_core::screens::read().ok()).await.filter(|l| !l.screens.is_empty())?;
+        let (_, _, short, look) = crate::pages::screens::state(&l);
+        Some((short, look))
+    })
 }
 
 /// The internet: over what, or what is wrong with it.
