@@ -381,14 +381,13 @@ mod tests {
     fn what_stays_is_said_too() {
         let t = told();
         let src = part(include_str!("apply.rs"), "pub(crate) fn plan_undo_of(", "\n}\n");
-        let mut n = 0;
-        for k in src.split("t!(\"undo_").skip(1).filter_map(|x| x.split('"').next()).map(|k| format!("undo_{k}")) {
-            n += 1;
+        let keys: Vec<String> = src.split("t!(\"undo_").skip(1).filter_map(|x| x.split('"').next()).map(|k| format!("undo_{k}")).collect();
+        assert!(keys.len() >= 8, "{keys:?}");
+        for k in keys {
             if k != "undo_task_why" {
                 let key: &'static str = Box::leak(k.clone().into_boxed_str());
                 plain(&k, &t.stays(&Text { key, en: "{} /raw: {}", args: vec![if k.starts_with("undo_task") { "noctalia.sh" } else { "vlc" }.into(), "/raw".into()] }));
             }
         }
-        assert!(n >= 8, "{n}");
     }
 }
