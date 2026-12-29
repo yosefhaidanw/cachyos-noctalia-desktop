@@ -528,7 +528,7 @@ pub fn apply_theme(kind: &str, name: Option<&str>, size: Option<u32>) -> Result<
 
 /// Notifications a change can ask for, run once each after all the user steps of a run (and of
 /// an undo), in this order.
-pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "material-you-start", "keyboard", "keylight", "sticky-keys", "motion", "double-click", "pointer", "night-times", "night-light", "power"];
+pub const NOTIFY: &[&str] = &["fonts", "klassy", "klassy-colors", "font-changed", "kwin", "menus", "material-you-stop", "material-you-start", "keyboard", "keylight", "sticky-keys", "motion", "double-click", "pointer", "night-times", "night-light", "power", "power-mode-mains", "power-mode-battery"];
 
 /// The notifications a KDE key implies: KWin reloads for kwinrc and Klassy, Klassy regenerates its
 /// icon themes for [SystemIconGeneration]. None for the widget style: KDE's "style changed" signal
@@ -560,6 +560,8 @@ pub fn notify_for_kconfig(file: &str, group: &str, key: &str) -> Vec<String> {
         "kcminputrc" if group == "Keyboard" => push("keyboard"),
         crate::pointer::FILE if group.starts_with("Libinput/") => push("pointer"),
         crate::nightlight::TIMES => push("night-times"),
+        crate::idle::FILE if key == crate::powermode::KEY && group.starts_with("AC/") => push("power-mode-mains"),
+        crate::idle::FILE if key == crate::powermode::KEY && group.starts_with("Battery/") => push("power-mode-battery"),
         crate::idle::FILE => push("power"),
         "kaccessrc" if group == "Keyboard" => push("sticky-keys"),
         "kdeglobals" if group == "KDE" && key == "AnimationDurationFactor" => push("motion"),
@@ -722,8 +724,13 @@ pub fn notify(kind: &str) -> Result<()> {
             changed("/knighttimerc", "Times", &["SunsetStart", "SunriseStart", "TransitionDuration"])?;
             changed("/knighttimerc", "General", &["Source"])
         }
-        "power" => {
-            crate::idle::read_again();
+        "power" | "power-mode-mains" | "power-mode-battery" => {
+            use crate::idle::On;
+            crate::idle::read_again(match kind {
+                "power-mode-mains" => Some(On::Mains),
+                "power-mode-battery" => Some(On::Battery),
+                _ => None,
+            });
             Ok(())
         }
         other => Err(format!("unknown notification {other:?}")),
@@ -864,6 +871,7 @@ mod tests {
         assert_eq!(notify_for_kconfig("knighttimerc", "Times", "SunsetStart"), ["night-times"]);
         assert_eq!(notify_for_kconfig("kcminputrc", "Libinput/1/2/A", "NaturalScroll"), ["pointer"]);
         assert_eq!(notify_for_kconfig("powerdevilrc", "AC/Display", "DimDisplayWhenIdle"), ["power"]);
+        assert_eq!(notify_for_kconfig("powerdevilrc", "Battery/Performance", "PowerProfile"), ["power-mode-battery"]);
         assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "AnimationDurationFactor"), ["motion"]);
         assert_eq!(notify_for_kconfig("kdeglobals", "KDE", "DoubleClickInterval"), ["double-click"]);
         assert_eq!(notify_for_kconfig("kwinrc", "Plugins", "trackmouseEnabled"), ["kwin", "effect:trackmouse"]);

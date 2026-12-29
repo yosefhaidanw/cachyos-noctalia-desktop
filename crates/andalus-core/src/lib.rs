@@ -60,6 +60,7 @@ pub mod phone;
 pub mod plan;
 pub mod printing;
 pub mod pointer;
+pub mod powermode;
 pub mod procs;
 pub mod profile;
 pub mod reach;

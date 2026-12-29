@@ -132,6 +132,11 @@ fn sleep(file: &Path) {
     set("sleep", &|p| p.of_mut(On::Battery).sleep_secs = 1800);
     set("lid", &|p| p.of_mut(On::Battery).lid = idle::act::LOCK);
     set("button", &|p| p.mains.button = idle::act::NOTHING);
+    set("a mode on battery", &|p| p.of_mut(On::Battery).mode = Some("power-saver".into()));
+    set("another", &|p| p.of_mut(On::Battery).mode = Some("balanced".into()));
+    set("as it is", &|p| p.of_mut(On::Battery).mode = None);
+    assert!(!std::fs::read_to_string(file).unwrap().contains("PowerProfile"), "the key is gone");
+    set("a mode when plugged in", &|p| p.mains.mode = Some("performance".into()));
     set("other screen", &|p| p.mains.lid_rests = false);
     for r in runs.iter().rev() {
         assert!(undo(r).unwrap());
@@ -208,4 +213,56 @@ fn powerdevil_follows() {
     assert!(undo(&run).unwrap());
     std::thread::sleep(std::time::Duration::from_secs(1));
     assert_ne!(show("undone").0, "i 32");
+}
+
+/// On a private bus with stand-ins for power-profiles-daemon, UPower and powerdevil: the last sets
+/// the mode of the present source each time it reads its file, as 6.8.4 does (seen in a VM).
+#[test]
+#[ignore = "needs stand-ins for the power services on a private bus"]
+fn a_mode_chosen_by_hand_is_not_thrown_away() {
+    assert!(std::env::var_os("ANDALUS_LIVE_MODE").is_some());
+    let bus = |a: &[&str]| {
+        let out = std::process::Command::new("busctl").arg("--user").args(a).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    const PPD: [&str; 3] = ["org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles"];
+    let active = || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        bus(&[&["get-property"], &PPD[..], &["ActiveProfile"]].concat()).trim_start_matches("s ").trim_matches('"').to_string()
+    };
+    let by_hand = |m: &str| bus(&[&["set-property"], &PPD[..], &["ActiveProfile", "s", m]].concat());
+    let mock = |m: &str| bus(&["call", "test.mock", "/mock", "test.mock", m]);
+    let set = |f: &dyn Fn(&mut Power)| {
+        let was = Power::read().unwrap();
+        let mut now = was.clone();
+        f(&mut now);
+        idle::change(&now, &was).unwrap().unwrap()
+    };
+    assert_eq!(Power::read().unwrap().modes, ["power-saver", "balanced", "performance"]);
+    let first = set(&|p| p.mains.mode = Some("power-saver".into()));
+    assert_eq!(active(), "power-saver", "at once");
+    assert!(undo(&first).unwrap());
+    assert_eq!(active(), "balanced", "what ran before");
+    set(&|p| p.mains.mode = Some("balanced".into()));
+    set(&|p| p.of_mut(On::Battery).mode = Some("power-saver".into()));
+    assert_eq!(active(), "balanced");
+    by_hand("performance");
+    let dim = set(&|p| p.mains.dim.set(Some(60)));
+    assert_eq!(active(), "performance", "another setting leaves it alone");
+    assert!(undo(&dim).unwrap());
+    assert_eq!(active(), "performance", "and so does its undo");
+    mock("unplug");
+    assert_eq!(active(), "power-saver");
+    mock("unplug");
+    assert_eq!(active(), "balanced");
+    // a game holds it: the service is told when it lets go
+    mock("hold");
+    let told = mock("told");
+    set(&|p| p.mains.off.set(Some(300)));
+    assert_eq!((active().as_str(), mock("told")), ("performance", told.clone()));
+    assert!(bus(&[&["get-property"], &PPD[..], &["ActiveProfileHolds"]].concat()).contains("gamepower"), "still held");
+    mock("release");
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    assert_ne!(mock("told"), told);
+    assert_eq!(active(), "balanced");
 }

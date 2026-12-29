@@ -11,14 +11,19 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// The sentence under it.
-fn says(p: &Power) -> &'static str {
-    match (p.hold(), p.active().as_str()) {
+fn says(p: &Power) -> String {
+    let now = match (p.hold(), p.active().as_str()) {
         (Some(Hold::Game), _) => tr("mode.by_game"),
         (Some(Hold::App), _) => tr("mode.by_app"),
         (_, "power-saver") => tr("mode.quiet_d"),
         (_, "performance") if p.on_battery() => tr("mode.fast_battery"),
         (_, "performance") => tr("mode.fast_d"),
         _ => tr("mode.balanced_d"),
+    };
+    // (a program that holds it says enough)
+    match p.next().filter(|_| p.hold().is_none()) {
+        Some(_) => format!("{now}. {}", tr(if p.on_battery() { "mode.plug" } else { "mode.unplug" })),
+        None => now.to_string(),
     }
 }
 
@@ -79,8 +84,9 @@ pub fn widget(st: &Rc<Studio>) -> gtk::Box {
             g.set_active(gtk::INVALID_LIST_POSITION);
         }
         quiet.set(false);
-        l.set_text(says(p));
-        g.update_property(&[gtk::accessible::Property::Description(says(p))]);
+        let says = says(p);
+        l.set_text(&says);
+        g.update_property(&[gtk::accessible::Property::Description(&says)]);
         b.set_visible(have.len() > 1);
         true
     });

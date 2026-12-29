@@ -4,6 +4,7 @@
 use crate::i18n::tr;
 use crate::studio::Studio;
 use adw::prelude::*;
+use andalus_core::idle::On;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -61,6 +62,9 @@ pub struct Power {
     limited: Cell<Option<Limit>>,
     battery: Cell<bool>,
     source: RefCell<Option<gio::DBusProxy>>,
+    /// what KDE sets with each source of power: plugged in, on battery
+    with: RefCell<[Option<String>; 2]>,
+    file: RefCell<Option<gio::FileMonitor>>,
     fake: bool,
     watchers: RefCell<Vec<Changed>>,
 }
@@ -87,9 +91,25 @@ impl Power {
             limited: Cell::new(limited),
             battery: Cell::new(battery),
             source: RefCell::new(None),
+            with: RefCell::default(),
+            file: RefCell::new(None),
             fake: fake.is_some(),
             watchers: RefCell::new(vec![]),
         });
+        // (a desktop PC never changes its source, whatever an old file says)
+        if !andalus_core::shape::batteries(&andalus_core::live::root()).is_empty() {
+            p.read_file();
+            let file = gio::File::for_path(andalus_core::powermode::file());
+            if let Ok(m) = file.monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE) {
+                let w = Rc::downgrade(&p);
+                m.connect_changed(move |_, _, _, _| {
+                    if let Some(p) = w.upgrade() {
+                        p.read_file();
+                    }
+                });
+                p.file.replace(Some(m));
+            }
+        }
         if !p.fake {
             let w = Rc::downgrade(&p);
             glib::spawn_future_local(async move {
@@ -128,6 +148,13 @@ impl Power {
             });
         }
         p
+    }
+
+    fn read_file(&self) {
+        let now = [On::Mains, On::Battery].map(andalus_core::powermode::chosen);
+        if self.with.replace(now.clone()) != now {
+            self.tell();
+        }
     }
 
     fn read(&self) {
@@ -186,6 +213,17 @@ impl Power {
     /// It runs on its battery now.
     pub fn on_battery(&self) -> bool {
         self.battery.get()
+    }
+
+    /// The mode that KDE sets when the source of power changes, where it is another than now.
+    pub fn next(&self) -> Option<String> {
+        let other = self.with.borrow()[usize::from(!self.on_battery())].clone()?;
+        (other != self.active() && self.offers(&other)).then_some(other)
+    }
+
+    /// Something holds the mode, and KDE would set its own when it reads its settings again: that waits.
+    pub fn waits(&self) -> bool {
+        self.held.get().is_some() && self.with.borrow()[usize::from(self.on_battery())].is_some()
     }
 
     pub fn offers(&self, mode: &str) -> bool {

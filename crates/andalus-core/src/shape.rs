@@ -297,7 +297,7 @@ fn virt(n: &Names, cpuinfo: &str) -> bool {
 
 /// The PC's own batteries: not a mouse's (scope "Device"), not an empty bay, not the made-up one some
 /// desktop boards report (its name contains "CRB").
-pub(crate) fn batteries(root: &Path) -> Vec<PathBuf> {
+pub fn batteries(root: &Path) -> Vec<PathBuf> {
     let mut v = list(&root.join("sys/class/power_supply"));
     v.retain(|d| {
         read(&d.join("type")).as_deref() == Some("Battery")
