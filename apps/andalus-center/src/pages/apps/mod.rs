@@ -131,12 +131,7 @@ pub struct Ends {
 impl Ends {
     pub fn new(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Ends> {
         st.waiting_from_env(ctx);
-        {
-            // what was carried out meanwhile waits no longer
-            let mut w = st.waiting.borrow_mut();
-            w.apps.retain(|a| !ctx.installed.contains_key(a));
-            w.remove.retain(|a| ctx.installed.contains_key(a));
-        }
+        st.waiting.borrow_mut().carried_out(ctx);
         let e = Rc::new(Ends { st: Rc::downgrade(st), ctx: ctx.clone(), all: RefCell::default(), menu: RefCell::default(), also: RefCell::default(), read: Cell::new(false), then: RefCell::default() });
         let (w, c) = (Rc::downgrade(&e), ctx.clone());
         st.spawn(async move {

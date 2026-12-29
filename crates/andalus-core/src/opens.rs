@@ -168,6 +168,13 @@ impl World {
         }
     }
 
+    /// The same PC when these programs (.desktop files) are gone.
+    pub fn without(mut self, gone: &[String]) -> World {
+        self.apps.retain(|id, _| !gone.contains(id));
+        self.known.take();
+        self
+    }
+
     fn real<'a>(&'a self, mime: &'a str) -> &'a str {
         self.alias.get(mime).map_or(mime, String::as_str)
     }
@@ -332,6 +339,10 @@ mod tests {
         pc.put("home/config/mimeapps.list", "[Default Applications]\ninode/directory=gone.desktop;thunar.desktop;\n");
         assert_eq!(pc.ask("inode/directory"), is("thunar", By::Person, None));
         assert_eq!(pc.ask("x-scheme-handler/mailto"), None);
+        // and when that one goes
+        let then = |gone: &[&str]| pc.world("KDE").without(&gone.iter().map(|g| format!("{g}.desktop")).collect::<Vec<_>>()).opens("inode/directory").map(|o| o.id);
+        assert_eq!(then(&["thunar"]).as_deref(), Some("dolphin.desktop"));
+        assert_eq!(then(&["thunar", "dolphin", "org.filelight"]), None);
     }
 
     #[test]

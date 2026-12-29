@@ -80,6 +80,8 @@ pub struct Waiting {
     /// catalog apps to install, and installed ones to remove
     pub apps: BTreeSet<String>,
     pub remove: BTreeSet<String>,
+    /// programs of "On this PC" to take out: by their id there, the name and the packages
+    pub out: std::collections::BTreeMap<String, (String, Vec<String>)>,
     /// role -> the app of `apps` that becomes the default for it
     pub defaults: std::collections::BTreeMap<String, String>,
     /// other installed apps of these roles that are to go (ids of `roles::Other`)
@@ -97,7 +99,7 @@ impl Waiting {
 
     /// What waits on the Apps page (a new default belongs to its app).
     pub fn apps_len(&self) -> usize {
-        self.apps.len() + self.remove.len() + self.replace.len()
+        self.apps.len() + self.remove.len() + self.replace.len() + self.out.len()
     }
 
     /// Another app for a job (it comes when it is missing), or none: `now` keeps it, and stays.
@@ -128,8 +130,21 @@ impl Waiting {
     pub fn drop_apps(&mut self) {
         self.apps.clear();
         self.remove.clear();
+        self.out.clear();
         self.defaults.clear();
         self.replace.clear();
+    }
+
+    /// What was carried out meanwhile waits no longer.
+    pub fn carried_out(&mut self, ctx: &Ctx) {
+        self.apps.retain(|a| !ctx.installed.contains_key(a));
+        self.remove.retain(|a| ctx.installed.contains_key(a));
+        self.out.retain(|_, (_, p)| p.iter().any(|p| ctx.sys.packages.contains_key(p) || ctx.sys.flatpaks.contains(p)));
+    }
+
+    /// Nothing but programs to take out.
+    pub fn only_out(&self) -> bool {
+        !self.out.is_empty() && self.out.len() == self.len()
     }
 
     /// What waits, as the profile the review plans (its English name names the snapshot), and the
@@ -157,6 +172,11 @@ impl Waiting {
                 if !remove.contains(&real) {
                     remove.push(real);
                 }
+            }
+        }
+        for p in self.out.values().flat_map(|o| &o.1) {
+            if !remove.contains(p) {
+                remove.push(p.clone());
             }
         }
         // the others of a role stay, except those that were chosen to go
@@ -1535,6 +1555,10 @@ impl Studio {
     /// Plan everything that waits.
     pub fn review_waiting(self: &Rc<Self>) {
         let Some(ctx) = self.ctx.borrow().clone() else { return };
+        // (only programs to take out: the one question that names all that goes)
+        if self.waiting.borrow().only_out() {
+            return crate::removal::ask_waiting(self);
+        }
         let (p, title) = self.waiting.borrow().profile(&ctx);
         self.review(p, title);
     }

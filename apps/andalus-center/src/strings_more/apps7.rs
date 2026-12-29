@@ -3,6 +3,14 @@
 pub const STRINGS: &[(&str, &str, &str)] = &[
     // the question before something goes
     ("a7.ask", "Remove {}?", "أتزيل {}؟"),
+    ("a7.several_ask", "Remove several…", "أزِل عدة برامج…"),
+    ("a7.several", "Remove several", "أزِل عدة برامج"),
+    ("a7.out_keep", "Keep them", "أبقِها"),
+    ("a7.out_too", "These programs go too:", "وتُزال معها هذه البرامج:"),
+    ("a7.out_along", "Goes with them, because nothing else needs it: {}", "يذهب معها لأن لا شيء آخر يحتاجه: {}"),
+    ("a7.out_stay", "Your files and their settings stay.", "تبقى ملفاتك وإعداداتها."),
+    ("a7.then", "{}: {} takes over.", "{}: يفتحها {} بعد ذلك."),
+    ("a7.then_none", "{}: no program is left for this.", "{}: لن يفتحها شيء على جهازك بعد ذلك."),
     ("a7.keep", "Keep it", "أبقِه"),
     ("a7.stay", "Your files and its settings stay.", "تبقى ملفاتك وإعداداته."),
     // it can only go with a set of packages that asks for it: {} the program, {} the set
@@ -157,5 +165,7 @@ pub const PLURALS: &[super::plural::Plural] = &[
     ("a7.su_parts", ["1 part of the desktop starts too", "{n} parts of the desktop start too"], ["لا أجزاء من سطح المكتب", "يبدأ معها جزء واحد من سطح المكتب", "يبدأ معها جزآن من سطح المكتب", "تبدأ معها {n} أجزاء من سطح المكتب", "يبدأ معها {n} جزءًا من سطح المكتب", "يبدأ معها {n} جزء من سطح المكتب"]),
     ("a7.came_n", ["1 new app", "{n} new apps"], ["لا تطبيقات جديدة", "تطبيق جديد", "تطبيقان جديدان", "{n} تطبيقات جديدة", "{n} تطبيقًا جديدًا", "{n} تطبيق جديد"]),
     ("a7.came_more", ["and 1 more", "and {n} more"], ["لا شيء آخر", "وتطبيق آخر", "وتطبيقان آخران", "و{n} تطبيقات أخرى", "و{n} تطبيقًا آخر", "و{n} تطبيق آخر"]),
+    ("a7.out_ask", ["Remove this program?", "Remove {n} programs?"], ["لا شيء", "أتزيل هذا البرنامج؟", "أتزيل هذين البرنامجين؟", "أتزيل {n} برامج؟", "أتزيل {n} برنامجًا؟", "أتزيل {n} برنامج؟"]),
+    ("a7.out_n", ["Remove a program", "Remove {n} programs"], ["لا شيء", "إزالة برنامج", "إزالة برنامجين", "إزالة {n} برامج", "إزالة {n} برنامجًا", "إزالة {n} برنامج"]),
     ("a7.desk_n", ["1 belongs to the desktop", "{n} belong to the desktop"], ["لا شيء من سطح المكتب", "واحد من سطح المكتب", "اثنان من سطح المكتب", "{n} من سطح المكتب", "{n} من سطح المكتب", "{n} من سطح المكتب"]),
 ];

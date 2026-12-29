@@ -72,7 +72,8 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
                 let st = st.clone();
                 glib::timeout_add_local_once(Duration::from_secs(5), move || st.press_next());
             }
-            // =click:<words>;<words>: the buttons with these words ("_" for a space), one after another
+            // =click:<words>;<words>: the buttons with these words ("_" for a space), one after another;
+            // @<name>: the button or the box at the end of the row of that name
             None if what.starts_with("click:") => {
                 let words: Vec<String> = what["click:".len()..].split(';').map(|w| w.replace('_', " ")).collect();
                 let st = st.clone();
@@ -86,10 +87,15 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
                             !l.is_empty()
                         };
                         found(&win, &|x| x.is_mapped() && x.is_sensitive() && (x.is::<gtk::Button>() || x.css_name() == "toggle") && has(x), &mut v);
+                        if let Some(at) = w.strip_prefix('@') {
+                            let (mut rows, at) = (vec![], crate::kit::at_name(at));
+                            found(&win, &|x| x.widget_name() == at, &mut rows);
+                            rows.iter().for_each(|r| found(r, &|x| x.is_mapped() && !x.has_css_class("k-face") && (x.is::<gtk::Button>() || x.is::<gtk::CheckButton>()), &mut v));
+                        }
                         match v.last() {
                             Some(b) => {
                                 eprintln!("click: {w}");
-                                if let Some(b) = b.downcast_ref::<gtk::Button>() { b.emit_clicked() } else { b.activate(); }
+                                if let Some(c) = b.downcast_ref::<gtk::CheckButton>() { c.set_active(!c.is_active()) } else if let Some(b) = b.downcast_ref::<gtk::Button>() { b.emit_clicked() } else { b.activate(); }
                             }
                             None => eprintln!("click: nothing says {w}"),
                         }
