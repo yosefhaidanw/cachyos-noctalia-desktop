@@ -100,4 +100,4 @@ no_undo = "It only checks that the icon theme is installed and changes nothing"
 
 [[task]]
 id = "window-buttons"
-name = "Unified window buttons"
+name = "The same buttons on every window"

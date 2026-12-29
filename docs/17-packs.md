@@ -1,7 +1,7 @@
 # 17. Packs: apps and looks that people give to each other
 
 A pack is a small text file: a name, a line about it, some apps, a look, or both. In Andalus Center
-it is under **Updates & undo > From the community**; a file from a friend opens with **Open a file**.
+it is under **Updates > From the community**; a file from a friend opens with **Open a file**.
 
 ## Why a pack from a stranger is safe to open
 
@@ -22,7 +22,7 @@ review.
 
 ## Make one
 
-**Updates & undo > Make a pack.** Tick apps, include how the desktop looks now if you like, save the file.
+**Updates > Make a pack.** Tick apps, include how the desktop looks now if you like, save the file.
 Nothing is ticked beforehand and nothing else goes in: no computer name, no paths, no user name.
 
 ```toml

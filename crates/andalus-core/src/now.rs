@@ -316,16 +316,25 @@ pub fn turn_off(id: &str, all: &[Tweak], cat: &Catalog, sys: &System) -> Result<
             Err(e) => Err(failed(e)),
         };
     }
-    let u = one.map_err(No::Kept)?;
+    take_out(&r.run, id, one.map_err(No::Kept)?).map(|()| Done { run: r.run, shows, undid: true })
+}
+
+/// Put back what one setting did in `run`, which did more; not where that needs a password.
+pub fn undo_part(run: &str, id: &str) -> Result<(), No> {
+    let _one = alone();
+    take_out(run, id, part::plan_undo(run, id).map_err(No::Kept)?)
+}
+
+fn take_out(run: &str, id: &str, u: apply::Undo) -> Result<(), No> {
     if !u.job.ops.is_empty() {
         return Err(No::Kept(Refusal::Steps));
     }
-    let errors: Vec<String> = u.user.iter().filter_map(|e| apply::undo_user(&r.run, e).err()).collect();
+    let errors: Vec<String> = u.user.iter().filter_map(|e| apply::undo_user(run, e).err()).collect();
     apply::notify_after_undo(&u.user);
-    part::record_undo(&r.run, id, &u.job.run, errors.len());
+    part::record_undo(run, id, &u.job.run, errors.len());
     match errors.into_iter().next() {
-        None => Ok(Done { run: r.run, shows, undid: true }),
-        Some(e) => Err(failed(e)),
+        None => Ok(()),
+        Some(why) => Err(No::Failed { why, back: false }),
     }
 }
 

@@ -148,6 +148,9 @@ pub struct Shortcut {
 pub struct Library {
     /// Steam has been started on this PC (else there is nothing to read)
     pub steam: bool,
+    /// somebody has signed in there: Steam made a folder for the account. (Only the folder's name is
+    /// looked at; what is in it, and Steam's lists of accounts, are not opened.)
+    pub signed_in: bool,
     pub games: Vec<Game>,
     /// files that could not be read as a game
     pub broken: usize,
@@ -215,6 +218,7 @@ pub fn read_home(home: &Path) -> Library {
     let mut done: Vec<PathBuf> = vec![];
     for (root, inside) in roots(home) {
         lib.steam = true;
+        lib.signed_in |= std::fs::read_dir(root.join("userdata")).is_ok_and(|d| d.flatten().any(|e| e.file_name().to_str().is_some_and(|n| n != "0" && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))));
         let mut dirs = vec![root.clone()];
         for f in ["steamapps/libraryfolders.vdf", "config/libraryfolders.vdf"] {
             let Some(v) = read(&root.join(f)).and_then(|t| parse(&t).ok()) else { continue };
@@ -371,6 +375,10 @@ mod tests {
         let steam = h.join(".local/share/Steam");
         std::fs::create_dir_all(steam.join("steamapps")).unwrap();
         assert_eq!(read_home(&h), Library { steam: true, ..Default::default() }, "Steam without a game");
+        std::fs::create_dir_all(steam.join("userdata/0")).unwrap();
+        assert!(!read_home(&h).signed_in, "nobody's folder");
+        std::fs::create_dir_all(steam.join("userdata/1234")).unwrap();
+        assert!(read_home(&h).signed_in);
         game(&steam, 10, "لعبة \\\"الفناء\\\" ウマ娘");
         for (id, t) in [(11, "\"AppState\" { \"appid\" \"11\" \"name\" \"Cut"), (12, ""), (13, "\"AppState\" { \"appid\" \"x\" \"name\" \"No number\" }"), (14, "\"AppState\" { \"appid\" \"14\" \"name\" \"  \" }")] {
             put(&steam.join(format!("steamapps/appmanifest_{id}.acf")), t);

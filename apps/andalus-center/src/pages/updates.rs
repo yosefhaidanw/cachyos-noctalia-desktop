@@ -313,6 +313,16 @@ impl Page {
         let p = &k.pending;
         let ready = !p.list.is_empty();
 
+        // while it runs there is only what helps meanwhile
+        if k.busy {
+            let g = group(tr("ut.u_while"), "");
+            g.add(&terminal());
+            g.add(&Row::new(Sign::Glyph("clock"), tr("ut.u_long"), &how_long(sysupdates::usual(&k.before))));
+            g.add(&way_back(&st, k.snapshot));
+            self.page.put(&g.root);
+            return arrive(&st, &self.page);
+        }
+
         // what stands in the way, then the button
         let way = in_the_way(&st, k);
         if !way.is_empty() {
@@ -465,7 +475,13 @@ fn face(k: &Known, now: i64) -> Face {
     if now - at > OLD {
         return f(trf("upd.s_none", &[&dashboard::ago(now - at)]), tr("ut.u_were_d").into(), Does::Check);
     }
-    f(tr("upd.none").into(), tr("ut.u_none_d").into(), Does::Nothing)
+    // (what is new and not yet in use is not "nothing to do")
+    let sub = match (k.after.desktop.is_empty(), k.after.apps.is_empty()) {
+        (false, _) => "ut.u_now_out",
+        (_, false) => "ut.u_now_apps",
+        _ => "ut.u_none_d",
+    };
+    f(tr("upd.none").into(), tr(sub).into(), Does::Nothing)
 }
 
 /// (Only KDE has the question for it; elsewhere the words say it.)
@@ -540,6 +556,11 @@ fn unanswered(p: &Pending) -> Vec<(Said, Vec<String>)> {
     v
 }
 
+/// The news one should read before an update of this PC.
+pub(super) fn first_to_read(p: &Pending) -> Option<String> {
+    p.news.iter().find(|(i, n)| p.fresh(i) && marked(i, n)).map(|(i, _)| i.title.clone())
+}
+
 fn marked(i: &Item, names: &[String]) -> bool {
     i.act || !names.is_empty()
 }
@@ -550,7 +571,7 @@ fn marked(i: &Item, names: &[String]) -> bool {
 fn in_the_way(st: &Rc<Studio>, k: &Known) -> Vec<Row> {
     let p = &k.pending;
     let mut v = vec![];
-    if let Some(s) = k.stop.as_ref().filter(|_| !p.list.is_empty() && !k.busy) {
+    if let Some(s) = k.stop.as_ref().filter(|_| !p.list.is_empty()) {
         let (t, d, to) = match s {
             Stop::Battery(c) => (trf("ut.u_batt", &[&super::machine::percent(f64::from(*c))]), tr("ut.u_batt_d").to_string(), None),
             Stop::NotMounted(m) => (trf("ut.u_boot_no", &[&ltr(m)]), tr("ut.u_boot_no_d").into(), None),
@@ -853,7 +874,7 @@ fn sample() -> (Pending, After) {
 fn invented() -> Known {
     let (pending, after) = sample();
     let mut k = Known { pending, after, before: history::system_updates(), snapshot: true, ..Default::default() };
-    // =none, never, old, done, restart, busy, bad: the other states of the page
+    // =none, never, old, done, restart, busy, bad, failed, left: the other states of the page
     let now = times::now();
     match std::env::var("ANDALUS_CENTER_UPD_STATE").unwrap_or_default().as_str() {
         "none" => (k.pending.list, k.pending.news, k.after) = (vec![], vec![], After::default()),
@@ -866,6 +887,16 @@ fn invented() -> Known {
         }
         "restart" => (k.pending.list, k.pending.news) = (vec![], vec![]),
         "busy" => k.busy = true,
+        // (the first check got no answer at all)
+        "failed" => {
+            (k.pending, k.after) = (Pending::default(), After::default());
+            (k.pending.saved.asked, k.pending.saved.repo, k.pending.saved.aur) = (now - 60, Said::Failed, Said::Failed);
+        }
+        // nothing waits, and the last one left something to do
+        "left" => {
+            (k.pending.list, k.pending.news) = (vec![], vec![]);
+            (k.after.restart, k.after.desktop, k.after.apps) = (None, vec!["kwin".into()], vec!["firefox".into()]);
+        }
         "bad" => {
             (k.stop, k.snapshot) = (Some(Stop::Battery(24)), false);
             k.pending.saved.repo = Said::Failed;
@@ -909,6 +940,10 @@ mod tests {
         let f = face(&k, now);
         assert_eq!((f.title.as_str(), f.does), ("13 updates are ready", Does::Update));
         assert!(f.sub.contains("MB") && f.sub.contains("restart"), "{}", f.sub);
+        // up to date, and yet the old desktop still runs
+        let mut l = Known { after: After { desktop: vec!["kwin".into()], ..Default::default() }, ..Default::default() };
+        (l.pending.saved.asked, l.pending.saved.lists_at, l.pending.saved.repo) = (now, now, Said::Ok);
+        assert_eq!(face(&l, now).sub, tr("ut.u_now_out"));
         // while it runs there is nothing to press
         k.busy = true;
         assert_eq!(face(&k, now).does, Does::Nothing);

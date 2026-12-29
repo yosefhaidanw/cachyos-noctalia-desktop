@@ -39,7 +39,7 @@ open = ["page:thing@drivers"]
 id = "windows-update"
 name = { en = "Windows Update", ar = "تحديث ويندوز" }
 find = "updates upgrade تحديثات ابديت system update النظام تحديث ترقية"
-say = { en = "Updates & undo, and Home says when there are some. One update covers the system and all programs, and it waits until you start it.", ar = "«التحديثات والتراجع»، وتخبرك الرئيسية حين تتوفر. تحديث واحد يشمل النظام وكل البرامج، وينتظر حتى تبدأه." }
+say = { en = "“Updates”, and Home says when there are some. One update covers the system and all programs, and it waits until you start it.", ar = "«التحديثات»، وتخبرك الرئيسية حين تتوفر. تحديث واحد يشمل النظام وكل البرامج، وينتظر حتى تبدأه." }
 open = ["page:updates"]
 
 [[place]]
