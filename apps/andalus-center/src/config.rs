@@ -342,6 +342,15 @@ apps = ["ark", "vlc"]
 "#;
 
     #[test]
+    fn the_last_opened_are_few_and_each_once() {
+        let mut s = Settings::default();
+        for p in ["sound", "net", "sound", "heat", "speed", "space", "power", "colors"] {
+            s.opened(p);
+        }
+        assert_eq!(s.last, ["colors", "power", "space", "speed", "heat", "sound"]);
+    }
+
+    #[test]
     fn damaged_choices_are_kept_and_the_setup_is_not_asked_twice() {
         let d = andalus_core::scratch::Scratch::new("choices");
         let half = r#"{"language":"ar","setup_done":true,"suggest":{"off":true}"#;

@@ -1251,7 +1251,8 @@ impl Studio {
         let shell = self.shell.borrow();
         let Some(sh) = shell.as_ref().filter(|_| self.raised.get() && self.room.borrow().is_empty()) else { return };
         let Some(page) = sh.stack.visible_child() else { return };
-        let bar = sh.sill.measure(gtk::Orientation::Vertical, sh.toast.width()).1.max(sh.bar.height()) + theme::rem(0.5);
+        // (as high as it will be: it may still be rising)
+        let bar = sh.sill.child().map_or(0, |c| c.measure(gtk::Orientation::Vertical, sh.toast.width()).1) + theme::rem(0.5);
         let top = f64::from(sh.toast.height() - bar);
         let mut all = vec![];
         scrollers(&page, &mut all);
@@ -1262,16 +1263,18 @@ impl Studio {
                 continue;
             }
             let Some(inner) = c.downcast_ref::<gtk::Viewport>().map_or(Some(c.clone()), |p| p.child()) else { continue };
-            let least = inner.measure(gtk::Orientation::Vertical, inner.width()).0;
+            let least = inner.measure(gtk::Orientation::Vertical, c.width()).0;
             // (what is there ends above the bar: the rest is only ground. A page that is still being
             // filled is looked at again when it has grown)
             if f64::from(b.y()) + f64::from(least) <= top {
                 let a = v.vadjustment();
                 if !self.watched.borrow().iter().any(|w| w.upgrade().as_ref() == Some(&a)) {
                     self.watched.borrow_mut().push(a.downgrade());
-                    let me = self.me.clone();
+                    let (me, it) = (self.me.clone(), inner.downgrade());
                     a.connect_upper_notify(move |_| {
-                        if let Some(st) = me.upgrade().filter(|st| st.raised.get()) {
+                        // (not for the room it got itself)
+                        let new = |st: &Rc<Studio>| st.raised.get() && !st.room.borrow().iter().any(|r| r.0.upgrade() == it.upgrade());
+                        if let Some(st) = me.upgrade().filter(new) {
                             st.make_room();
                         }
                     });

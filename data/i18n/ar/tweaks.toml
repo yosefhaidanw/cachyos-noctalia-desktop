@@ -131,7 +131,7 @@ description = "أشرطة عناوين Klassy بلا حدود؛ القائمة �
 
 [tweak.andalus-desktop]
 name = "تجربة سطح مكتب أندلس"
-description = "KDE Plasma مع Noctalia مُعدّان كما في الحاسوب المرجعي: مظهر أندلس (الخطوط وأزرار Klassy وDarkly والألوان والأيقونات والمؤشر) والواجهة واختصارات بطراز Windows والقوائم والتطبيقات الافتراضية وأندلس ستوديو."
+description = "سطح مكتب أندلس كاملًا بخطوة واحدة: مظهره (الخطوط وأزرار النوافذ والألوان والأيقونات والمؤشر)، والشريط والقوائم، واختصارات كما في Windows، والتطبيقات الافتراضية، وأندلس ستوديو. ويبقى KDE Plasma أساسه."
 notes = "يتضمن نمط مظهر أندلس الجاهز (data/appearance: خيار واحد لكل مجموعة مظهر، يُسجَّل ويمكن التراجع عنه؛ وتأتي معه التطبيقات التي يحتاجها: Klassy وDarkly وKDE Material You Colors وWin11 Icon Theme من AUR عبر paru، وBibata) وأساسيات سطح مكتب KDE (Ghostty طرفيةً، وتخطيطا us وara، وإيقاف مؤشرات Plasma على الشاشة). ثم ينفّذ dotfiles وnoctalia وlauncher-entries وdefault-apps وandalus-desktop وshortcuts وdesktop-menu (يزيل لوحات Plasma ويعيد تشغيل plasmashell). الملفات المستبدلة تُحفظ احتياطيًا في ‎~/Backups/andalus-<task>-<time>/‎. يتضمن keyd-win-search (نقرة Win المفردة تفتح البحث). سجّل الخروج ثم الدخول مرة واحدة بعد ذلك."
 
 [tweak.andalus-wallpapers]

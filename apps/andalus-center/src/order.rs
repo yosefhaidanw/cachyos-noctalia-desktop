@@ -303,6 +303,22 @@ mod tests {
         }
     }
 
+    /// The rail's names and the short names of the tabs stand on one line in the smallest window.
+    #[test]
+    fn short_names_are_short() {
+        for ar in [false, true] {
+            let short = |n: &'static str| {
+                let (en, a) = crate::i18n::both(&format!("{n}_s")).or_else(|| crate::i18n::both(n)).unwrap();
+                if ar { a } else { en }
+            };
+            for p in &PLACES {
+                assert!(short(p.name).chars().count() <= 10, "{}", short(p.name));
+                let all: usize = p.parts.iter().map(|x| short(x.name).chars().count() + 3).sum();
+                assert!(all <= 100, "{}: {all}", p.id);
+            }
+        }
+    }
+
     /// The links of older versions, of guides and of notes people keep.
     #[test]
     fn old_addresses_arrive() {
