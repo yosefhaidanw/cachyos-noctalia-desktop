@@ -116,6 +116,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ut.stay_since", "Changed since, so it stays: {}.", "تغيّر بعد ذلك فيبقى: {}."),
     ("ut.undo_q", "Undo “{}”?", "التراجع عن «{}»؟"),
     ("ut.screens_to", "The screens go back to: {}", "تعود الشاشات إلى: {}"),
+    ("ut.u_while", "While it runs", "أثناء التحديث"),
+    ("ut.u_now_apps", "Close and reopen the apps below, then they are new too.", "أغلق التطبيقات أدناه وافتحها من جديد لتعمل بنسختها الجديدة."),
     ("ut.h_show", "Show it", "أرِني إياه"),
     ("ut.h_again", "Set again", "اضبطه من جديد"),
     // backups
