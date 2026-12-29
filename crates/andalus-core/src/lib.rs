@@ -73,5 +73,6 @@ pub mod ttest;
 pub mod tweaks;
 pub mod updates;
 pub mod windisk;
+pub mod wishes;
 
 pub type Result<T> = std::result::Result<T, String>;
