@@ -141,7 +141,7 @@ say = { en = "For those who like the keyboard and setting things up.", ar = "ل�
 # (the control center has these two besides: the first setup asks as little as it can)
 [[more]]
 role = "mail"
-icon = "studio-mail-unread-symbolic"
+icon = "studio-mail-symbolic"
 name = { en = "Email", ar = "البريد" }
 [[more.app]]
 id = "thunderbird"

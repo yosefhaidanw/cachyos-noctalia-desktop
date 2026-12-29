@@ -151,7 +151,13 @@ impl Ui {
         st.clone().spawn(async move {
             let done = engine::bg(move || {
                 let action = tour::give(&cat, &sys, &role, &n).ok_or_else(|| n.name.clone())?;
-                now::change(BY, &[andalus_core::apply::UserStep { tweak: String::new(), action, notify: vec![] }], |_| Ok(()))
+                let run = now::change(BY, &[andalus_core::apply::UserStep { tweak: String::new(), action, notify: vec![] }], |_| Ok(()))?;
+                // (the desktop has the last word on who opens a thing)
+                if tour::now(&cat, &sys, &role).as_ref().map(key) == Some(key(&n)) {
+                    return Ok(run);
+                }
+                let _ = now::undo(&run);
+                Err(n.name)
             })
             .await;
             st.known.now.replace(None);
@@ -279,4 +285,16 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Ve
     list.select_row(Some(&r));
     st.show_waiting();
     st.keep(ui);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_job_has_its_sign() {
+        let q = andalus_core::tour::Questions::load().unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/icons/scalable/actions");
+        for j in q.jobs.iter().chain(&q.more) {
+            assert!(dir.join(format!("{}.svg", j.icon)).is_file(), "{}", j.icon);
+        }
+    }
 }

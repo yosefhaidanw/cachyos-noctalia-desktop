@@ -61,7 +61,7 @@ button.ap-set:hover { background: var(--ledge0); }
 button.ap-door { min-height: 3.4rem; padding: .3rem .9rem; border-radius: .6rem; font-weight: 400; color: var(--ledge-ink); background: linear-gradient(var(--ledge0), var(--ledge1)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 7px 12px -6px var(--ledge-sh); }
 button.ap-door:hover { background: var(--ledge0); }
 button.ap-door.found { outline: 2.5px solid var(--acc); }
-.ap-door-sign { -gtk-icon-size: 1.7rem; color: var(--act); }
+.ap-door-sign { -gtk-icon-size: 1.7rem; color: #125763; }
 .ap-door-name { font-weight: 600; margin: 0 0 0 .75rem; }
 .ap-door-name:dir(rtl) { margin: 0 .75rem 0 0; }
 .small button.ap-door { min-height: 3rem; padding: .2rem .6rem; }

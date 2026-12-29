@@ -110,6 +110,13 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
         });
         if let Some(r) = first {
             body.append(&r);
+        } else if ends.window_of(&a.id).is_none() {
+            let how = match a.category.as_str() {
+                "terminal" => "a7.nowin_term",
+                "fonts" | "theming" => "a7.nowin_look",
+                _ => "a7.nowin",
+            };
+            body.append(&Row::new(Sign::None, tr("a7.no_window"), tr(how)));
         }
     }
     if !a.caution.is_empty() {
