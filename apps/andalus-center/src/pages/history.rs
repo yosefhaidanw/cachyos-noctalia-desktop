@@ -699,6 +699,9 @@ impl Page {
                         if now {
                             b.set_sensitive(false);
                             crate::now::do_now(&st, std::slice::from_ref(&id), false);
+                        } else if alone {
+                            // (nothing else is in it: no "only", no "the others stay")
+                            confirm_undo(&st, run.clone());
                         } else {
                             undo_one(&st, run.clone(), id.clone());
                         }
