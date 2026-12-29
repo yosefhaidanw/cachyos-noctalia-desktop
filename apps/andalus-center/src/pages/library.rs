@@ -148,6 +148,8 @@ impl Card {
 
     fn show(&self, k: &Know) {
         let (sign, l, words) = says(k.word(&self.game));
+        // (nobody was asked about any of them: said once over the games, not under each)
+        self.says.set_visible(k.online() || k.table.borrow().is_some() || k.word(&self.game).kind().is_some());
         if self.said.replace(Some(words)) == Some(words) {
             return;
         }
@@ -714,12 +716,12 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
             st.search.replace(Some(e.clone()));
         }
     });
-    let u = Rc::downgrade(&ui);
+    let (u, ready_now) = (Rc::downgrade(&ui), at.as_deref() == Some("ready"));
     gameready::look(st, false, move |_, p| {
         if let Some(u) = u.upgrade() {
             u.points.replace(Some(p));
             u.say_ready();
-            if std::env::var("ANDALUS_CENTER_OPEN").as_deref() == Ok("ready") {
+            if ready_now {
                 if let (Some(st), Some(p)) = (u.st.upgrade(), u.points.borrow().as_ref()) {
                     gameready::show(&st, p);
                 }
