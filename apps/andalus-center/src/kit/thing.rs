@@ -246,7 +246,7 @@ pub fn copy_button(what: &str, text: &str) -> gtk::Button {
         b.clipboard().set_text(&text);
         s.set_visible_child_name("done");
         b.set_tooltip_text(Some(tr("kit.copied")));
-        b.announce(tr("kit.copied"), gtk::AccessibleAnnouncementPriority::Medium);
+        crate::widgets::announce(b, tr("kit.copied"));
         let t = turn.get() + 1;
         turn.set(t);
         let (s, b, turn) = (s.downgrade(), b.downgrade(), turn.clone());

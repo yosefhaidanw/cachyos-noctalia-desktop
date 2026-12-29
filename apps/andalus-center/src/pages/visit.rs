@@ -509,7 +509,7 @@ impl Visit {
             }
         }
         if !say.is_empty() {
-            self.room.announce(&say, gtk::AccessibleAnnouncementPriority::Medium);
+            crate::widgets::announce(&self.room, &say);
         }
     }
 

@@ -542,7 +542,7 @@ fn typed(h: &Rc<Help>, field: &gtk::SearchEntry, both: &gtk::Stack, fits: &gtk::
                 both.set_visible_child_name("ten");
                 h.s.say(tr("hp.ask"), tr("hp.unknown"));
                 all.set_label(tr("hp.report_it"));
-                fits.announce(tr("hp.unknown"), gtk::AccessibleAnnouncementPriority::Medium);
+                crate::widgets::announce(&fits, tr("hp.unknown"));
                 return;
             }
             let g = group(tr("hp.fits"), "");
@@ -670,7 +670,7 @@ fn found(h: &Rc<Help>, bad: &[String]) {
     let title = if wrong.is_empty() { tr("hp.all_fine").to_string() } else { trn("hp.needs", wrong.len(), &[]) };
     h.s.say(&title, tr(if wrong.is_empty() { "hp.all_fine_d" } else { "hp.found_d" }));
     h.s.level(Some(if wrong.is_empty() { Level::Ok } else { Level::Warn }));
-    h.s.root.announce(&title, gtk::AccessibleAnnouncementPriority::Medium);
+    crate::widgets::announce(&h.s.root, &title);
     if !wrong.is_empty() {
         let g = group(tr("hp.found"), "");
         for (t, s) in wrong {
