@@ -133,13 +133,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
         if scrolled.get().is_some_and(|t| now.duration_since(t) < Duration::from_millis(1200)) {
             return glib::ControlFlow::Continue;
         }
-        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
+        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "find", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
             let (st, path) = (st.clone(), path.clone());
             glib::spawn_future_local(async move {
                 match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
                     Ok("sun") => crate::suncheck::film(&st, &path).await,
                     Ok("sunpages") => crate::suncheck::pages(&st).await,
                     Ok("suntime") => crate::suncheck::times(&st).await,
+                    Ok("find") => crate::find::audit(&st).await,
                     Ok("film") => film(&st, &path).await,
                     _ => still(&st).await,
                 }
@@ -534,7 +535,7 @@ fn keys(win: &gtk::ApplicationWindow) {
                 under = hidden();
             }
             beside += 1;
-            if under {
+            if under && !f.is::<gtk::ScrolledWindow>() {
                 eprintln!("keys: under the bar: {}", name(&f));
             }
         }

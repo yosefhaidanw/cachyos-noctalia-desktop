@@ -557,6 +557,105 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     v
 }
 
+/// All there is to find, with what the window adds a moment later.
+async fn everything(st: &Rc<Studio>) -> Vec<Hit> {
+    let mut v = hits(st);
+    if let (Ok(g), Some(ctx)) = (crate::engine::bg(andalus_core::guide::Guide::load).await, st.ctx.borrow().clone()) {
+        v.extend(crate::pages::windows::entries(&g, &ctx).into_iter().map(|(id, title, names, words)| Hit { title, names, kind: tr("wn.kind").into(), words, page: "windows".into(), at: Some(id), sign: Sign::Glyph("window") }));
+    }
+    let more = crate::engine::bg(|| Manifest::load().map(|m| { let fits = trouble::detect(&m); fixes(&m, &fits, &ttests::fitting()) })).await;
+    v.extend(more.unwrap_or_default());
+    v
+}
+
+/// `ANDALUS_CENTER_SHOT_CHECK=find`: is every row and every group of every part found by its name, and
+/// does every result arrive? (`names` or `places` in ANDALUS_CENTER_FIND does one of them; `1/3` a
+/// third of the places.)
+pub async fn audit(st: &Rc<Studio>) {
+    let how = std::env::var("ANDALUS_CENTER_FIND").unwrap_or_default();
+    let all = everything(st).await;
+    let wait = |ms| glib::timeout_future(std::time::Duration::from_millis(ms));
+    let part_of = |page: &str, at: Option<&str>| {
+        let (p, a) = crate::order::lead(page, at.map(String::from));
+        crate::order::find(&p, a.as_deref(), st.ctx.borrow().as_deref()).map_or(p, |(_, x)| x.id.to_string())
+    };
+    if how.is_empty() || how == "names" {
+        for (_, p) in crate::order::all() {
+            st.go_at(p.page, Some(p.at.to_string()).filter(|a| !a.is_empty()));
+            wait(1500).await;
+            let mut names = vec![tr(p.name).to_string()];
+            said(st.win.upcast_ref(), &mut names);
+            names.dedup();
+            for n in names {
+                let r = best(&n, &all);
+                if !r.iter().take(8).any(|h| part_of(&h.page, h.at.as_deref()) == p.id) {
+                    eprintln!("find: name: {}: \"{n}\" leads to {:?}", p.id, r.iter().take(3).map(|h| format!("{} ({})", h.title, part_of(&h.page, h.at.as_deref()))).collect::<Vec<_>>());
+                }
+            }
+        }
+    }
+    let (i, n) = how.split_once('/').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?))).unwrap_or((0, 1));
+    if how != "names" {
+        let mut seen = 0;
+        for h in all.iter().filter(|h| !matches!(h.sign, Sign::App(_)) && h.page != "windows").enumerate().filter(|(k, _)| k % n == i).map(|(_, h)| h) {
+            st.go("dashboard");
+            wait(60).await;
+            st.go_at(&h.page, h.at.clone());
+            wait(1100).await;
+            seen += 1;
+            let (page, part) = (st.page.borrow().clone(), st.part.get().map_or("-", |p| p.id));
+            let to = part_of(&h.page, h.at.as_deref());
+            let dialog = open_dialog(st.win.upcast_ref());
+            let whole = h.at.as_deref().is_none_or(|a| crate::order::all().any(|(_, p)| p.at == a || p.id == a));
+            let mut found = vec![];
+            marked(st.win.upcast_ref(), &mut found);
+            if part != to && page != to || !whole && found.is_empty() && dialog.is_none() {
+                eprintln!("find: place: \"{}\" ({} {:?}) opens {page}/{part}, wanted {to}, {}", h.title, h.page, h.at, if found.is_empty() { "nothing marked" } else { "marked" });
+            }
+            if let Some(d) = dialog {
+                d.force_close();
+            }
+        }
+        eprintln!("find: {seen} places opened");
+    }
+    eprintln!("find: done");
+}
+
+/// The names of the rows and groups of what is open.
+fn said(w: &gtk::Widget, out: &mut Vec<String>) {
+    if !w.is_visible() {
+        return;
+    }
+    if let Some(r) = w.downcast_ref::<crate::kit::Row>() {
+        out.push(r.name());
+    } else if let Some(l) = w.downcast_ref::<gtk::Label>().filter(|l| l.has_css_class("k-h") || l.has_css_class("k-title")) {
+        out.push(l.text().into());
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        c = x.next_sibling();
+        said(&x, out);
+    }
+}
+
+fn open_dialog(w: &gtk::Widget) -> Option<adw::Dialog> {
+    if let Some(d) = w.downcast_ref::<adw::Dialog>() {
+        return Some(d.clone());
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| open_dialog(&c))
+}
+
+fn marked(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+    if w.has_css_class("found") {
+        out.push(w.clone());
+    }
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        c = x.next_sibling();
+        marked(&x, out);
+    }
+}
+
 /// What the Fixes page has for this PC: its areas, their tools and tests (their list is a file of
 /// its own).
 fn fixes(m: &Manifest, fits: &[bool], tests: &std::collections::BTreeSet<&'static str>) -> Vec<Hit> {
