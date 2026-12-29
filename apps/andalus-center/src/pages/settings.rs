@@ -1,6 +1,5 @@
 //! Settings of the app itself: how its window looks and speaks, what the home page offers, how it
 //! draws the PC, and what this app is. Every choice works at once and is saved in studio.json.
-use crate::glyph::Glyph;
 use crate::i18n::{is_arabic, tr, trf};
 use crate::kit::{self, Look, Row, Sign};
 use crate::shelf::Shelf;
@@ -247,27 +246,6 @@ pub(super) fn colors(st: &Rc<Studio>) -> Shelf {
         first.get_or_insert(x);
     }
     f
-}
-
-/// A ledge that opens something.
-pub(super) fn way(st: &Rc<Studio>, icon: &str, title: &str, f: impl Fn(&Rc<Studio>) + 'static) -> gtk::Button {
-    let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    h.append(&Glyph::new(icon, 22));
-    let l = label(title, &["need-title"]);
-    l.set_hexpand(true);
-    h.append(&l);
-    h.append(&Glyph::new("chev", 16));
-    let b = gtk::Button::builder().child(&h).build();
-    b.add_css_class("way-row");
-    b.add_css_class("way-in");
-    b.update_property(&[gtk::accessible::Property::Label(title)]);
-    let w = Rc::downgrade(st);
-    b.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            f(&st);
-        }
-    });
-    b
 }
 
 fn set_lab(st: &Rc<Studio>, on: bool) {

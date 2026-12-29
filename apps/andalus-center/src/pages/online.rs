@@ -105,6 +105,8 @@ struct Ui {
     /// the list, or the guide
     both: gtk::Stack,
     guide: RefCell<Option<Rc<Guide>>>,
+    /// a link of another page led right into the guide: Back leads there, not to the list
+    direct: Cell<bool>,
 }
 
 impl Ui {
@@ -212,7 +214,7 @@ impl Ui {
             self.guide.replace(Some(g));
         }
         self.both.set_visible_child_name(if on { "guide" } else { "list" });
-        st.inside(on.then(|| tr("or.eac")));
+        st.inside((on && !self.direct.get()).then(|| tr("or.eac")));
     }
 }
 
@@ -239,11 +241,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let both = gtk::Stack::builder().transition_type(gtk::StackTransitionType::None).vhomogeneous(false).build();
     both.add_named(&p.widget(), Some("list"));
     let know = Know::new(st);
-    let ui = Rc::new(Ui { st: Rc::downgrade(st), know: know.clone(), head, entry: entry.clone(), list: l, get, fortnite, source: RefCell::default(), mine: RefCell::default(), ge: RefCell::default(), read: Cell::new(false), begun: Cell::new(false), both: both.clone(), guide: RefCell::default() });
+    let ui = Rc::new(Ui { st: Rc::downgrade(st), know: know.clone(), head, entry: entry.clone(), list: l, get, fortnite, source: RefCell::default(), mine: RefCell::default(), ge: RefCell::default(), read: Cell::new(false), begun: Cell::new(false), both: both.clone(), guide: RefCell::default(), direct: Cell::new(at.as_deref() == Some("guide") && st.came_by_link()) });
     st.keep(ui.clone());
     let u = Rc::downgrade(&ui);
     let up = move || {
-        let Some(u) = u.upgrade().filter(|u| u.both.visible_child_name().as_deref() == Some("guide")) else { return false };
+        let Some(u) = u.upgrade().filter(|u| !u.direct.get() && u.both.visible_child_name().as_deref() == Some("guide")) else { return false };
         u.open(false);
         true
     };

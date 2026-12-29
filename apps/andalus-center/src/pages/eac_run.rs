@@ -60,10 +60,9 @@ thread_local! {
 
 /// A step's own button: Run (or the text given), then "Show command" with the command to copy.
 /// `items` is what the confirmation lists (icon, words); `after` runs when it finished (look at the PC again).
-pub fn run_box(st: &Rc<Studio>, what: What, verb: &str, main: bool, cmds: &[String], items: Vec<(&'static str, String)>, enabled: Result<(), &str>, after: Rc<dyn Fn()>) -> gtk::Box {
+pub fn run_box(st: &Rc<Studio>, what: What, go: gtk::Button, cmds: &[String], items: Vec<(&'static str, String)>, enabled: Result<(), &str>, after: Rc<dyn Fn()>) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.add_css_class("eac-run");
-    let go = if main { main_button(verb) } else { button(verb) };
     go.set_halign(gtk::Align::Start);
     go.add_css_class("eac-press");
     b.append(&go);

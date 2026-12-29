@@ -438,7 +438,7 @@ pub(super) fn command(cmd: &str, main: bool) -> gtk::Box {
         c.connect_clicked(move |c| {
             c.clipboard().set_text(&text);
             c.set_tooltip_text(Some(tr("kit.copied")));
-            c.announce(tr("kit.copied"), gtk::AccessibleAnnouncementPriority::Medium);
+            crate::widgets::announce(c, tr("kit.copied"));
         });
         b.append(&c);
     } else {
@@ -493,6 +493,11 @@ fn say(body: &gtk::Box, text: &str) -> gtk::Label {
     let l = label(text, &["eac-p"]);
     body.append(&l);
     l
+}
+
+/// A button; `main`: the page's main one, what is to be done now.
+fn stone(text: &str, main: bool) -> gtk::Button {
+    if main { main_button(text) } else { button(text) }
 }
 
 /// Something to press, at the start of its line.
@@ -729,8 +734,10 @@ impl Guide {
         // (one of two remarks, in a place as high as the higher one: nothing under it moves)
         let s = gtk::Stack::builder().transition_type(gtk::StackTransitionType::None).build();
         for (id, r) in [("yes", remark(true, tr("eac.bitlocker"), tr(if e.bitlocker { "eac.bitlocker_on" } else { "eac.bitlocker_d" }))), ("no", remark(false, tr("eac.no_win"), tr("eac.no_win_d")))] {
-            r.set_valign(gtk::Align::Start);
-            s.add_named(&r, Some(id));
+            // (in a box: a row lies in one as the rows around it do)
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            b.append(&r);
+            s.add_named(&b, Some(id));
         }
         b.append(&s);
         // (the choice lives as long as what follows it)
@@ -790,7 +797,7 @@ impl Guide {
             say(b, tr("eac.s_setup_update"));
             let items = vec![(eac_run::CHANGES, tr("eac7.update_i1").to_string()), (eac_run::STAYS, tr("eac7.update_i2").to_string())];
             let ok = if e.in_eac { Err(tr("eac7.not_in_eac")) } else { Ok(()) };
-            b.append(&eac_run::run_box(st, What::Update, tr("eac7.update_btn"), here, &["sudo pacman -Syu".to_string()], items, ok, self.recheck()));
+            b.append(&eac_run::run_box(st, What::Update, stone(tr("eac7.update_btn"), here), &["sudo pacman -Syu".to_string()], items, ok, self.recheck()));
         }
         if !e.fw_ready() {
             say(b, tr("eac.s_setup_wait"));
@@ -849,7 +856,7 @@ impl Guide {
         }
         say(b, tr("eac.s_status_d"));
         let ok = if e.settings_ok { Ok(()) } else { Err(tr("eac7.status_needs")) };
-        b.append(&eac_run::run_box(st, What::Status, tr("eac7.status_btn"), here && e.in_eac, &["sudo eac-status".to_string()], vec![], ok, self.recheck()));
+        b.append(&eac_run::run_box(st, What::Status, stone(tr("eac7.status_btn"), here && e.in_eac), &["sudo eac-status".to_string()], vec![], ok, self.recheck()));
     }
 
     /// Taking the EAC setup out again (tested in a VM with Limine; docs/06): the firmware entry by
@@ -875,7 +882,7 @@ impl Guide {
         } else {
             Ok(())
         };
-        b.append(&eac_run::run_box(st, What::Remove, tr("eac7.remove_btn"), false, &cmds, items, ok, self.recheck()));
+        b.append(&eac_run::run_box(st, What::Remove, button(tr("eac7.remove_btn")), &cmds, items, ok, self.recheck()));
         say(&b, tr("eac.rm_keys"));
         f.add(&b);
         f.open(std::env::var("ANDALUS_CENTER_EAC_RUN").is_ok_and(|v| v.starts_with("remove")));
@@ -908,7 +915,7 @@ impl Guide {
 
 /// The button into the firmware settings, or why there is none and which key does it.
 fn to_firmware(st: &Rc<Studio>, e: &Eac, b: &gtk::Box, here: bool) {
-    let go = if here { main_button(tr("eac.fw_btn")) } else { button(tr("eac.fw_btn")) };
+    let go = stone(tr("eac.fw_btn"), here);
     go.set_sensitive(e.firmware_setup);
     firmware_button(st, &go);
     press(b, &go);
@@ -951,7 +958,7 @@ fn epic(st: &Rc<Studio>, e: &Eac, b: &gtk::Box, here: bool) {
         return;
     }
     say(b, tr("eac.s_epic_d"));
-    let go = if here { main_button(tr("eac.s_epic_btn")) } else { button(tr("eac.s_epic_btn")) };
+    let go = stone(tr("eac.s_epic_btn"), here);
     let w = Rc::downgrade(st);
     go.connect_clicked(move |_| {
         if let Some(st) = w.upgrade() {

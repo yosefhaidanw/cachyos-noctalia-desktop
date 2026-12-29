@@ -112,6 +112,17 @@ pub fn header(d: &adw::Dialog) -> adw::HeaderBar {
     h
 }
 
+/// Say `text` to a screen reader. Where the desktop has none to talk to (no accessibility bus) GTK
+/// stands in with a context that cannot announce, and calling it there ends the program.
+pub fn announce(w: &impl IsA<gtk::Accessible>, text: &str) {
+    use gtk::glib::translate::{from_glib_full, ToGlibPtr};
+    // (asked for by hand: there may be none at all, which the binding does not know)
+    let c: Option<gtk::ATContext> = unsafe { from_glib_full(gtk::ffi::gtk_accessible_get_at_context(w.as_ref().to_glib_none().0)) };
+    if c.is_some_and(|c| c.type_().name() != "GtkTestATContext") {
+        w.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+    }
+}
+
 /// "Back", with the key that does the same.
 pub fn up_button() -> gtk::Button {
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);

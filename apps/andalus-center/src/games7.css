@@ -47,3 +47,8 @@ krow .k-fold-in.eac-body krow { padding-left: 0; padding-right: 0; }
 .eac-cmd button { margin: 0 0 0 .8rem; }
 .eac-run-item { font-size: .95rem; }
 .eac-run-now { font-weight: 600; }
+/* the lab */
+.lab-acts { padding: .6rem 0 .5rem 0; }
+.lab-under { margin: .6rem 0 .5rem 0; }
+.lab-go { margin: .6rem 0; }
+.lab-p { margin: .2rem 0 .5rem 0; }
