@@ -52,8 +52,8 @@ sortMode=-1
 
 [Containments][76][Wallpaper][org.kde.image][General]
 DynamicMode=2
-Image=file:///home/akrab/Pictures/Wallpapers/Cachy_Topography6.jpg
-SlidePaths=/home/akrab/.local/share/wallpapers/,/usr/share/wallpapers/
+Image=file://@HOME@/Pictures/Wallpapers/Cachy_Topography6.jpg
+SlidePaths=@HOME@/.local/share/wallpapers/,/usr/share/wallpapers/
 
 [ScreenMapping]
 itemsOnDisabledScreens=
