@@ -222,6 +222,7 @@ pub fn devices(st: &Rc<Studio>, mic: bool) -> gtk::Box {
                 }
             });
             b.append(c.widget());
+            few(&b, c.widget().upcast_ref(), rows.iter().position(|r| r.0 == *now));
             if held {
                 b.child_focus(gtk::DirectionType::TabForward);
             }
@@ -232,6 +233,30 @@ pub fn devices(st: &Rc<Studio>, mic: bool) -> gtk::Box {
         }
     });
     b
+}
+
+/// Of a long list the first ones, and the one in use; the others after a press.
+fn few(b: &gtk::Box, list: &gtk::Widget, now: Option<usize>) {
+    const SHOWN: usize = 5;
+    let rest: Vec<gtk::Widget> = std::iter::successors(list.first_child(), |c| c.next_sibling()).filter(|c| c.is_visible()).enumerate().filter(|(i, _)| *i >= SHOWN && Some(*i) != now).map(|(_, c)| c).collect();
+    // (one more row is no longer than the button)
+    if rest.len() < 2 {
+        return;
+    }
+    rest.iter().for_each(|c| c.set_visible(false));
+    let more = crate::kit::quiet_button(&crate::i18n::trn("so.n_more", rest.len(), &[]));
+    more.set_halign(gtk::Align::Start);
+    b.append(&more);
+    let rest: Vec<_> = rest.iter().map(|c| c.downgrade()).collect();
+    more.connect_clicked(move |m| {
+        let v: Vec<_> = rest.iter().filter_map(|c| c.upgrade()).collect();
+        v.iter().for_each(|c| c.set_visible(true));
+        // (the keyboard goes on with the first of them)
+        if let Some(c) = v.first() {
+            c.child_focus(gtk::DirectionType::TabForward);
+        }
+        m.set_visible(false);
+    });
 }
 
 /// The outputs, and the sockets that have something in them but are switched off.
