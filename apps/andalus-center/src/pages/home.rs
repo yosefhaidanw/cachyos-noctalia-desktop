@@ -176,8 +176,11 @@ pub(super) fn waves(h: &[Point]) -> Wave {
     h.iter().map(|p| (p.ago.as_secs_f64(), p.value.map(|v| ((v - 25.0) / 70.0).clamp(0.0, 1.0)))).collect()
 }
 
+/// A link's name, and where it leads.
+type Link<'a> = (&'a str, Box<dyn Fn()>);
+
 /// What is good to know and nothing that waits: a quiet line under the rest, with a link.
-fn note(text: &str, tip: &str, link: Option<(&str, Box<dyn Fn()>)>) -> gtk::Widget {
+fn note(text: &str, tip: &str, link: Option<Link>) -> gtk::Widget {
     let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     r.add_css_class("note");
     let l = short(text, "note-text");
