@@ -2,7 +2,8 @@
 //! what the PC is used for, and the few settings worth offering to anybody. How an app becomes the
 //! default for a job is in roles.rs; here is only what is asked, and what does a job now.
 use crate::catalog::{App, Catalog};
-use crate::roles::{self, Role};
+use crate::opens::{By, World};
+use crate::roles::{self, DesktopFile, Role};
 use crate::system::System;
 use crate::tweaks::Action;
 use crate::trouble::L;
@@ -137,23 +138,109 @@ pub fn give(cat: &Catalog, sys: &System, role: &Role, to: &Now) -> Option<Action
     Some(Action::RoleDefault { role: role.clone(), app: to.name.clone(), desktop, packages, flatpak })
 }
 
-/// What opens the things of `role` now: the default, else the first installed app of that job.
-/// Runs `pacman -Ql` for the installed ones: not for the UI thread.
-pub fn now(cat: &Catalog, sys: &System, role: &Role) -> Option<Now> {
-    let id = if role.kde == "terminal" {
-        let set = crate::kconfig::kreadconfig6(&["--file", "kdeglobals", "--group", "General", "--key", "TerminalService"]).map(|v| v.trim().to_string());
-        // (nothing set: KDE takes Konsole)
-        set.filter(|v| !v.is_empty()).or_else(|| Some("org.kde.konsole.desktop".into())).filter(|v| roles::find_desktop(v).is_some())
-    } else {
-        roles::current_default(&role.probe)
-    };
-    let Some(id) = id else { return first(cat, sys, role) };
-    let all = candidates(cat, sys, role);
-    if let Some(c) = all.into_iter().find(|(_, explicit, packages, flatpak)| roles::app_desktops(role, explicit, packages, flatpak).iter().any(|d| d.id == id)) {
-        return Some(c.0);
+/// Kinds of a job that people know by name, beside the one the job is asked by.
+const KINDS: [(&str, &[(&str, &str)]); 6] = [
+    ("browser", &[("http", "x-scheme-handler/http")]),
+    ("image-viewer", &[("JPEG", "image/jpeg"), ("WebP", "image/webp"), ("GIF", "image/gif")]),
+    ("video-player", &[("MKV", "video/x-matroska"), ("WebM", "video/webm")]),
+    ("music-player", &[("FLAC", "audio/flac"), ("OGG", "audio/ogg")]),
+    ("office", &[("Excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), ("PowerPoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation")]),
+    ("archive-manager", &[("7z", "application/x-7z-compressed"), ("RAR", "application/vnd.rar"), ("TAR", "application/x-compressed-tar")]),
+];
+
+/// What a program says it is, for each job. (A program made for something else may open a type too:
+/// Filelight takes folders, to show how full they are.)
+const MADE_FOR: [(&str, &[&str]); 11] = [
+    ("browser", &["WebBrowser"]),
+    ("file-manager", &["FileManager"]),
+    ("text-editor", &["TextEditor", "IDE"]),
+    ("image-viewer", &["Viewer", "Graphics", "Photography"]),
+    ("video-player", &["Video", "AudioVideo", "Player"]),
+    ("music-player", &["Audio", "AudioVideo", "Music", "Player"]),
+    ("document-viewer", &["Viewer", "Office"]),
+    ("office", &["Office", "WordProcessor"]),
+    ("archive-manager", &["Archiving", "Compression"]),
+    ("torrent-client", &["P2P", "FileTransfer"]),
+    ("mail", &["Email"]),
+];
+
+/// Who does a job, and whether anybody wanted that.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Does {
+    pub now: Option<Now>,
+    pub by: By,
+    /// false: nobody chose it, and it is made for something else
+    pub fits: bool,
+    /// nobody chose, and programs that ask in another way take this one
+    pub other: Option<Now>,
+    /// kinds the program could open too, but that go to another one without anybody's choice
+    pub elsewhere: Vec<(&'static str, Now)>,
+}
+
+impl Does {
+    /// Nothing is left open.
+    pub fn settled(&self) -> bool {
+        self.now.is_none() || self.fits && self.other.is_none() && self.elsewhere.is_empty()
     }
-    let text = std::fs::read_to_string(roles::find_desktop(&id)?).ok()?;
-    Some(named(&text, &id))
+
+    fn just(now: Option<Now>, by: By) -> Does {
+        Does { now, by, fits: true, other: None, elsewhere: vec![] }
+    }
+
+    /// Of a PC that is only pretended: its first program does it, by choice.
+    pub fn pretended(cat: &Catalog, sys: &System, role: &Role) -> Does {
+        Does::just(first(cat, sys, role), By::Person)
+    }
+}
+
+/// Is a program with these words in its .desktop file made for this job? In doubt it is.
+fn made_for(role: &str, d: &DesktopFile) -> bool {
+    let known = MADE_FOR.iter().find(|m| m.0 == role).map(|m| m.1);
+    !d.hidden && (d.categories.is_empty() || known.is_none_or(|k| d.categories.iter().any(|c| k.contains(&c.as_str()))))
+}
+
+/// Who does this job now, as KDE has it. Runs `pacman -Ql` for the installed ones: not for the UI
+/// thread.
+pub fn does(cat: &Catalog, sys: &System, world: &World, role: &Role) -> Does {
+    let all: Vec<(Now, Vec<DesktopFile>)> = candidates(cat, sys, role).into_iter().map(|(n, d, p, f)| (n, roles::app_desktops(role, &d, &p, &f))).collect();
+    let who = |id: &str| -> Option<Now> {
+        if let Some(c) = all.iter().find(|c| c.1.iter().any(|d| d.id == id)) {
+            return Some(c.0.clone());
+        }
+        Some(named(&std::fs::read_to_string(roles::find_desktop(id)?).ok()?, id))
+    };
+    if role.kde == "terminal" {
+        let read = |k: &str| crate::kconfig::kreadconfig6(&["--file", "kdeglobals", "--group", "General", "--key", k]).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let konsole = || Does::just(who("org.kde.konsole.desktop"), By::Nobody);
+        // (as KTerminalLauncherJob: the service, else the command, else Konsole)
+        return match (read("TerminalService"), read("TerminalApplication")) {
+            (Some(s), _) => who(&s).map_or_else(konsole, |n| Does::just(Some(n), By::Person)),
+            (None, Some(c)) => {
+                let word = c.split_whitespace().next().and_then(|w| w.rsplit('/').next()).unwrap_or(&c).to_string();
+                let of = all.iter().find(|x| x.1.iter().any(|d| d.terminal_command() == word)).map(|x| x.0.clone());
+                Does::just(Some(of.unwrap_or(Now { id: String::new(), name: word, icon: String::new(), desktop: String::new() })), By::Person)
+            }
+            _ => konsole(),
+        };
+    }
+    let Some(o) = world.opens(&role.probe) else { return Does::just(None, By::Nobody) };
+    let now = who(&o.id);
+    let file = |id: &str| roles::find_desktop(id).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| roles::parse_desktop(id, &t)).unwrap_or_default();
+    let known = all.iter().find(|c| Some(&c.0) == now.as_ref());
+    let fits = o.by != By::Nobody || known.is_some() || made_for(&role.id, &file(&o.id));
+    let mine: Vec<String> = known.map_or_else(|| file(&o.id).mime, |c| c.1.iter().flat_map(|d| d.mime.clone()).collect());
+    let kinds = KINDS.iter().filter(|k| k.0 == role.id).flat_map(|k| k.1);
+    let elsewhere = kinds.filter(|k| role.all_types || mine.iter().any(|m| m == k.1)).filter_map(|k| {
+        let x = world.opens(k.1).filter(|x| x.by == By::Nobody && x.id != o.id)?;
+        Some((k.0, who(&x.id).filter(|n| Some(n) != now.as_ref())?))
+    });
+    Does { by: o.by, fits, other: o.other.filter(|_| o.by == By::Nobody).and_then(|x| who(&x)).filter(|n| Some(n) != now.as_ref()), elsewhere: elsewhere.collect(), now }
+}
+
+/// What does a job, for a question that needs a first answer: who does it now, else the first
+/// installed app of that job.
+pub fn now(cat: &Catalog, sys: &System, role: &Role) -> Option<Now> {
+    does(cat, sys, &World::now(), role).now.or_else(|| first(cat, sys, role))
 }
 
 /// A program by its .desktop file.
@@ -199,6 +286,20 @@ mod tests {
         assert!(to("showtime").is_none());
         let other = Now { id: String::new(), name: "X".into(), icon: String::new(), desktop: "x.desktop".into() };
         assert!(matches!(give(&cat, &sys, role, &other), Some(Action::RoleDefault { desktop, .. }) if desktop == "x.desktop"));
+    }
+
+    #[test]
+    fn what_a_program_is_made_for() {
+        let d = |t: &str| roles::parse_desktop("x.desktop", &format!("[Desktop Entry]\n{t}"));
+        assert!(!made_for("file-manager", &d("Categories=Qt;KDE;Utility;")));
+        assert!(made_for("file-manager", &d("Categories=System;FileTools;FileManager;")));
+        assert!(!made_for("document-viewer", &d("Categories=Network;WebBrowser;")));
+        // what says nothing is not judged; what hides itself is no program to look at pictures with
+        assert!(made_for("image-viewer", &d("")) && made_for("nothing-we-know", &d("Categories=X;")));
+        assert!(!made_for("image-viewer", &d("Categories=Graphics;\nNoDisplay=true")));
+        let cat = Catalog::load().unwrap();
+        assert!(KINDS.iter().all(|k| cat.role(k.0).is_some_and(|r| k.1.iter().all(|m| r.wants(m.1)))));
+        assert!(MADE_FOR.iter().all(|m| cat.role(m.0).is_some()));
     }
 
     #[test]

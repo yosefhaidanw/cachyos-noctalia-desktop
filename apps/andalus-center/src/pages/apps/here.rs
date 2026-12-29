@@ -229,7 +229,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         st.waiting_from_env(ctx);
         let head = status(st);
         let page = page(st, &head);
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let line = crate::line::line(0);
         line.add_css_class("ap-line");
         let field = gtk::SearchEntry::builder().placeholder_text(tr("a7.here_field")).hexpand(true).build();
         field.add_css_class("ap-field");

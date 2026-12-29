@@ -9,7 +9,8 @@ use crate::studio::Studio;
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
 use andalus_core::now;
-use andalus_core::tour::{self, Job, Now};
+use andalus_core::opens::World;
+use andalus_core::tour::{self, Does, Job, Now};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -23,12 +24,14 @@ struct Ui {
     head: Rc<Status>,
     jobs: Vec<Job>,
     /// who does each job, and who could
-    now: RefCell<Vec<Option<Now>>>,
+    now: RefCell<Vec<Does>>,
     here: Vec<Vec<Now>>,
     says: RefCell<Vec<(gtk::ListBoxRow, gtk::Label)>>,
     detail: gtk::Box,
     open: Cell<usize>,
     radios: RefCell<Option<Choice>>,
+    /// of the open job, where nobody chose: what to do about it
+    offer: RefCell<Option<(Row, gtk::Button)>>,
     /// what is not here yet, of the open job
     ticks: RefCell<Vec<(String, TickRow)>>,
 }
@@ -43,19 +46,29 @@ impl Ui {
     }
 
     fn says(&self, i: usize) -> String {
-        self.now.borrow()[i].as_ref().map_or_else(|| tr("a7.nobody").to_string(), |n| self.name(n))
+        self.now.borrow()[i].now.as_ref().map_or_else(|| tr("a7.nobody").to_string(), |n| self.name(n))
+    }
+
+    fn settled(&self, i: usize) -> bool {
+        self.now.borrow()[i].settled()
     }
 
     /// The heading and the list, as things are.
     fn say(&self) {
-        let of = |role: &str| self.jobs.iter().position(|j| j.role == role).filter(|i| self.now.borrow()[*i].is_some()).map(|i| self.says(i));
+        let of = |role: &str| self.jobs.iter().position(|j| j.role == role).filter(|i| self.now.borrow()[*i].now.is_some()).map(|i| self.says(i));
         let title = match (of("browser"), of("file-manager")) {
             (Some(b), Some(f)) => trf("a7.def_t", &[&b, &f]),
             _ => tr("a7.def_t0").into(),
         };
-        self.head.say(&title, tr("a7.def_d"));
+        let left: Vec<&str> = (0..self.jobs.len()).filter(|i| !self.settled(*i)).map(|i| self.jobs[i].name.get(lang())).collect();
+        let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
+        self.head.say(&title, &if left.is_empty() { tr("a7.def_d").to_string() } else { trf("a7.def_unchosen", &[&left.join(sep)]) });
         for (i, (row, l)) in self.says.borrow().iter().enumerate() {
-            let t = self.says(i);
+            let mut t = self.says(i);
+            if !self.settled(i) {
+                // (the mark keeps a line that begins with a Latin name right to left)
+                t = format!("{}{t} · {}", if crate::i18n::is_arabic() { "\u{200f}" } else { "" }, tr("a7.unchosen"));
+            }
             l.set_label(&t);
             row.update_property(&[gtk::accessible::Property::Label(&format!("{}: {t}", self.jobs[i].name.get(lang())))]);
         }
@@ -74,7 +87,7 @@ impl Ui {
         let (Some(j), Some(st)) = (self.jobs.get(i), self.st.upgrade()) else { return };
         let g = group(j.name.get(lang()), "");
         let mut here = self.here[i].clone();
-        let now = self.now.borrow()[i].clone();
+        let now = self.now.borrow()[i].now.clone();
         // (a program we do not know does it: it stays among the choices)
         here.splice(0..0, now.clone().filter(|n| !here.iter().any(|h| key(h) == key(n))));
         if here.is_empty() {
@@ -95,6 +108,24 @@ impl Ui {
             self.radios.replace(Some(c));
         }
         self.detail.append(&g.root);
+        self.offer.replace(None);
+        if !self.settled(i) {
+            let row = Row::new(Sign::None, " ", " ");
+            row.add_css_class("ap-offer");
+            let b = small_button("");
+            let u = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(u) = u.upgrade() {
+                    if let Some(to) = u.better(i) {
+                        u.give(i, to);
+                    }
+                }
+            });
+            row.end_named(&b, None);
+            self.detail.append(&row);
+            self.offer.replace(Some((row, b)));
+            self.offered(i);
+        }
 
         let new: Vec<_> = j.app.iter().filter(|c| !self.here[i].iter().any(|h| h.id == c.id)).filter_map(|c| Some((self.ctx.cat.app(&c.id)?, c.say.get(lang())))).collect();
         if new.is_empty() {
@@ -130,6 +161,44 @@ impl Ui {
         self.detail.append(&g.root);
     }
 
+    /// Who should do job `i` where nobody chose: the one that does it now, or, when that is made for
+    /// something else, the first that is made for it.
+    fn better(&self, i: usize) -> Option<Now> {
+        let d = self.now.borrow()[i].clone();
+        if d.fits {
+            return d.now;
+        }
+        let here = &self.here[i];
+        self.jobs[i].app.iter().find_map(|c| here.iter().find(|h| h.id == c.id)).or_else(|| here.iter().find(|h| Some(*h) != d.now.as_ref())).cloned()
+    }
+
+    /// What the row about it says. (Once chosen it stays, or all below would move up.)
+    fn offered(&self, i: usize) {
+        let offer = self.offer.borrow();
+        let Some((row, b)) = offer.as_ref() else { return };
+        let d = self.now.borrow()[i].clone();
+        let who = self.says(i);
+        let open = !d.settled();
+        let (name, what) = match &d.other {
+            _ if !open => (tr("a7.def_settled").to_string(), trf("a7.def_settled_d", &[&who])),
+            _ if !d.fits => (trf("a7.def_stray", &[&who]), tr("a7.def_stray_d").to_string()),
+            Some(o) => (trf("a7.def_split", &[&who]), trf("a7.def_split_d", &[&self.name(o)])),
+            None => {
+                let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
+                let kinds: Vec<String> = d.elsewhere.iter().map(|(k, n)| trf("a7.def_in", &[k, &self.name(n)])).collect();
+                (trf("a7.def_kinds", &[&who]), trf("a7.def_kinds_d", &[&kinds.join(sep)]))
+            }
+        };
+        row.set_name(&name);
+        row.set_what(&what);
+        let to = self.better(i).filter(|_| open);
+        b.set_sensitive(to.is_some());
+        b.set_opacity(if to.is_some() { 1.0 } else { 0.0 });
+        if let Some(to) = to {
+            b.set_label(&trf(if d.fits { "a7.def_always" } else { "a7.def_use" }, &[&self.name(&to)]));
+        }
+    }
+
     /// The ticks, after something was chosen or taken back elsewhere.
     fn sync(&self) {
         let (Some(st), Some(j)) = (self.st.upgrade(), self.jobs.get(self.open.get())) else { return };
@@ -141,11 +210,11 @@ impl Ui {
     fn give(self: &Rc<Self>, i: usize, to: Now) {
         let Some(st) = self.st.upgrade() else { return };
         let was = self.now.borrow()[i].clone();
-        if was.as_ref().map(key) == Some(key(&to)) {
+        if was.settled() && was.now.as_ref().map(key) == Some(key(&to)) {
             return;
         }
         let Some(role) = self.ctx.cat.role(&self.jobs[i].role).cloned() else { return };
-        self.set(i, Some(to.clone()));
+        self.set(i, Does { now: Some(to.clone()), fits: true, other: None, elsewhere: vec![], ..was.clone() });
         let (cat, sys, n) = (self.ctx.cat.clone(), self.ctx.sys.clone(), to.clone());
         let u = Rc::downgrade(self);
         st.clone().spawn(async move {
@@ -153,8 +222,9 @@ impl Ui {
                 let action = tour::give(&cat, &sys, &role, &n).ok_or_else(|| n.name.clone())?;
                 let run = now::change(BY, &[andalus_core::apply::UserStep { tweak: String::new(), action, notify: vec![] }], |_| Ok(()))?;
                 // (the desktop has the last word on who opens a thing)
-                if tour::now(&cat, &sys, &role).as_ref().map(key) == Some(key(&n)) {
-                    return Ok(run);
+                let d = tour::does(&cat, &sys, &World::now(), &role);
+                if d.now.as_ref().map(key) == Some(key(&n)) {
+                    return Ok((run, d));
                 }
                 let _ = now::undo(&run);
                 Err(n.name)
@@ -162,8 +232,9 @@ impl Ui {
             .await;
             st.known.now.replace(None);
             match done {
-                Ok(run) => {
+                Ok((run, d)) => {
                     let Some(ui) = u.upgrade() else { return };
+                    ui.set(i, d);
                     let text = trf("a7.def_done", &[&ui.jobs[i].name.get(lang()), &ui.name(&to)]);
                     st.toast_with(&text, tr("su.undo"), move |st| {
                         let (u, was, run, st2) = (u.clone(), was.clone(), run.clone(), st.clone());
@@ -189,14 +260,22 @@ impl Ui {
         });
     }
 
-    fn set(&self, i: usize, n: Option<Now>) {
-        if self.open.get() == i {
-            if let Some(c) = self.radios.borrow().as_ref() {
-                c.set(n.as_ref().map_or("", key));
-            }
-        }
-        self.now.borrow_mut()[i] = n;
+    fn set(self: &Rc<Self>, i: usize, d: Does) {
+        let now = d.now.clone();
+        self.now.borrow_mut()[i] = d;
         self.say();
+        if self.open.get() != i {
+            return;
+        }
+        if !self.settled(i) && self.offer.borrow().is_none() {
+            // (undone after the job was left and opened again)
+            self.open.set(usize::MAX);
+            return self.show(i);
+        }
+        if let Some(c) = self.radios.borrow().as_ref() {
+            c.set(now.as_ref().map_or("", key));
+        }
+        self.offered(i);
     }
 }
 
@@ -211,13 +290,19 @@ pub fn build(st: &Rc<Studio>, at: &str) -> gtk::Widget {
         holder.append(&page.widget());
         let q = st.questions();
         let jobs: Vec<Job> = q.jobs.iter().chain(&q.more).cloned().collect();
-        let (read, cat, sys) = (crate::pages::tour::jobs::read(ctx, &jobs), ctx.cat.clone(), ctx.sys.clone());
+        let (cat, sys) = (ctx.cat.clone(), ctx.sys.clone());
+        let fake = std::env::var_os("ANDALUS_CENTER_FAKE_INSTALLED").is_some();
         let roles: Vec<String> = jobs.iter().map(|j| j.role.clone()).collect();
         let (c, at) = (ctx.clone(), at.clone());
         page.wide(&when_read(
             st,
             8,
-            move || Some((read(), roles.iter().map(|r| cat.role(r).map(|r| tour::all(&cat, &sys, r)).unwrap_or_default()).collect::<Vec<_>>())),
+            move || {
+                let roles: Vec<_> = roles.iter().filter_map(|r| cat.role(r)).collect();
+                let world = World::now();
+                let one = |r| if fake { Does::pretended(&cat, &sys, r) } else { tour::does(&cat, &sys, &world, r) };
+                Some((roles.iter().map(|r| one(r)).collect::<Vec<_>>(), roles.iter().map(|r| tour::all(&cat, &sys, r)).collect::<Vec<_>>()))
+            },
             move |st, b, (now, here)| fill(st, &c, b, head, jobs, now, here, &at),
             || failed(tr("a7.def_fail"), "", "", None),
         ));
@@ -228,7 +313,7 @@ pub fn build(st: &Rc<Studio>, at: &str) -> gtk::Widget {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Vec<Job>, now: Vec<Option<Now>>, here: Vec<Vec<Now>>, at: &str) {
+fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Vec<Job>, now: Vec<Does>, here: Vec<Vec<Now>>, at: &str) {
     let list = gtk::ListBox::new();
     list.add_css_class("jobs");
     list.add_css_class("ap-jobs");
@@ -237,7 +322,7 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Ve
     list.update_property(&[gtk::accessible::Property::Label(tr("a7.def_t0"))]);
     let mut says = vec![];
     for j in &jobs {
-        let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let h = crate::line::line(0);
         h.add_css_class("job");
         h.append(&widgets::sym(&j.icon));
         let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -255,13 +340,13 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Ve
     let detail = gtk::Box::new(gtk::Orientation::Vertical, 0);
     detail.add_css_class("ap-detail");
     detail.set_hexpand(true);
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let line = crate::line::line(0);
     line.append(&list);
     line.append(&detail);
-    // (both as high as the line: Tab goes from the jobs to the choices, by where they begin)
     b.append(&line);
-    let first = jobs.iter().position(|j| j.role == at).unwrap_or(0);
-    let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends: Ends::new(st, ctx), head, jobs, now: RefCell::new(now), here, says: RefCell::new(says), detail, open: Cell::new(usize::MAX), radios: RefCell::default(), ticks: RefCell::default() });
+    // (what nobody chose is opened first, unless one came for a certain job)
+    let first = jobs.iter().position(|j| j.role == at).or_else(|| now.iter().position(|d| !d.settled())).unwrap_or(0);
+    let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends: Ends::new(st, ctx), head, jobs, now: RefCell::new(now), here, says: RefCell::new(says), detail, open: Cell::new(usize::MAX), radios: RefCell::default(), offer: RefCell::default(), ticks: RefCell::default() });
     ui.say();
     let u = Rc::downgrade(&ui);
     list.connect_row_selected(move |_, r| {

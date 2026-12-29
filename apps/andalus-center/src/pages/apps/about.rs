@@ -41,7 +41,7 @@ pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Optio
         }
         Some(Go::Command(c)) => {
             // (shown and copied; whether to run it is the person's)
-            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let line = crate::line::line(0);
             line.add_css_class("ap-command");
             let t = widgets::tech(&c, &["mono"]);
             t.set_selectable(true);
@@ -78,7 +78,7 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.add_css_class("ap-about");
 
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let top = crate::line::line(0);
     top.append(&face.as_ref().map_or_else(|| pic(&ctx, a), launcher_pic));
     let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
     v.add_css_class("about-names");
@@ -162,7 +162,7 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
     body.append(&more.row);
     b.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&body).build());
 
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let line = crate::line::line(0);
     line.add_css_class("ap-foot");
     let shut = {
         let d = d.downgrade();
@@ -184,7 +184,7 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
         });
         line.append(&out);
     }
-    let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let gap = crate::line::line(0);
     gap.set_hexpand(true);
     line.append(&gap);
     let go = match here {

@@ -445,9 +445,19 @@ fn keys(win: &gtk::ApplicationWindow) {
     let root: &gtk::Widget = win.upcast_ref();
     let name = |w: &gtk::Widget| format!("{} {} \"{}\"", w.css_name(), w.css_classes().join("."), words(w));
     gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
+    // (a list's row asks whether it has the focus, and in a window that is not the active one nothing
+    // has: Tab would stay on it for ever. Several windows at once wait for each other.)
+    let since = Instant::now();
+    let active = || {
+        while !win.is_active() && since.elapsed() < Duration::from_secs(45) {
+            glib::MainContext::default().iteration(false);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
     let mut way: Vec<gtk::Widget> = vec![];
     let mut again = 0;
     for _ in 0..1500 {
+        active();
         let moved = root.child_focus(gtk::DirectionType::TabForward);
         let Some(f) = gtk::prelude::GtkWindowExt::focus(win) else { continue };
         if way.last() == Some(&f) && again < 3 {
@@ -504,6 +514,9 @@ fn keys(win: &gtk::ApplicationWindow) {
         if !way.iter().any(|f| f == w || f.is_ancestor(w)) {
             eprintln!("keys: not reached: {}", name(w));
         }
+    }
+    if !win.is_active() {
+        eprintln!("keys: the window was not the active one: this says nothing");
     }
     eprintln!("keys: {} stops, {} to press", way.len(), all.len());
     for (i, f) in way.iter().enumerate() {

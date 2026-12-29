@@ -221,7 +221,7 @@ impl Ui {
         d.set_title(name);
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.add_css_class("ap-about");
-        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let top = crate::line::line(0);
         let t = label(name, &["about-title"]);
         t.set_accessible_role(gtk::AccessibleRole::Heading);
         t.set_hexpand(true);
@@ -238,7 +238,7 @@ impl Ui {
         }
         // (the page that sets it up, for a program that has one)
         if let (Some(page), false) = (&p.open, p.apps.is_empty()) {
-            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let line = crate::line::line(0);
             line.add_css_class("ap-foot");
             let go = self.page_button(page, name);
             let d2 = d.downgrade();
@@ -656,7 +656,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: Page, head: &Rc<Status>, guide: Guide, targets: Vec<Option<Target>>, at: &str) {
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let line = crate::line::line(0);
     line.add_css_class("ap-line");
     let entry = gtk::SearchEntry::builder().placeholder_text(tr("wn.search")).hexpand(true).build();
     entry.add_css_class("ap-field");

@@ -133,6 +133,11 @@ mod imp {
             gtk::SizeRequestMode::HeightForWidth
         }
 
+        /// The row first, then its control, then what it opened.
+        fn focus(&self, d: gtk::DirectionType) -> bool {
+            crate::line::through(self.obj().upcast_ref(), d).unwrap_or_else(|| self.parent_focus(d))
+        }
+
         fn measure(&self, o: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
             if o == gtk::Orientation::Horizontal {
                 let x = self.sign.borrow().as_ref().map_or(0, |s| wide(s) + rem(0.9));

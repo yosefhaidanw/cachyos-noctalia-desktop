@@ -100,7 +100,7 @@ pub async fn programs(ctx: &Ctx) -> Vec<Program> {
 
 /// A heading over a grid of rows, with a button of its own.
 pub fn heading(text: &str, end: Option<&gtk::Widget>) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let b = crate::line::line(0);
     b.add_css_class("ap-h");
     let l = widgets::label(text, &["k-h"]);
     l.set_accessible_role(gtk::AccessibleRole::Heading);
@@ -241,7 +241,7 @@ impl Ends {
         let s = gtk::Stack::builder().hhomogeneous(true).vhomogeneous(true).valign(gtk::Align::Center).build();
         s.add_css_class("ap-end");
         let button = |sign: Option<&'static str>, text: &str, class: &str| {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let b = crate::line::line(0);
             b.add_css_class("k-with-sign");
             b.set_halign(gtk::Align::Center);
             if let Some(g) = sign {
