@@ -56,6 +56,10 @@ pub enum Action {
         source: String,
         #[serde(default)]
         mode: Option<String>,
+        /// earlier contents ([`task_hash`]) that stay as they are: the new one would take something
+        /// from people who have it
+        #[serde(default)]
+        leave: Vec<String>,
     },
     /// one KDE config key (kwriteconfig6)
     Kconfig {
@@ -1274,13 +1278,13 @@ impl Action {
             Action::File { path, .. } if path == KEYD_CONF && own_keyd(std::path::Path::new("/etc/keyd")).is_some() => {
                 Check::Unavailable(t!("cond_keyd", "keyd already has your own settings here ({}): Andalus does not replace them", own_keyd(std::path::Path::new("/etc/keyd")).unwrap_or_default()))
             }
-            Action::File { path, source, .. } => {
+            Action::File { path, source, leave, .. } => {
                 let want = match std::fs::read(source_path(source)) {
                     Ok(b) => b,
                     Err(e) => return Check::Unknown(t!("source_err", "source {}: {}", source, e.to_string())),
                 };
                 match std::fs::read(data::expand(path)) {
-                    Ok(have) if have == want => Check::Ok,
+                    Ok(have) if have == want || leave.contains(&task_hash(&have)) => Check::Ok,
                     Ok(_) => Check::Needed(t!("file_differs", "{} differs from {}", path, source)),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(t!("file_missing", "{} is missing", path)),
                     Err(e) => Check::Unknown(t!("path_err", "{}: {}", path, e.to_string())),
@@ -1791,6 +1795,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn brave_installs_nothing_by_itself_and_an_old_policy_stays() {
+        let t = load().unwrap();
+        let shipped = t.iter().find(|x| x.id == "brave-debloat").unwrap();
+        let Action::File { source, mode, leave, .. } = &shipped.actions[0] else { panic!("a file") };
+        let text = std::fs::read_to_string(source_path(source)).unwrap();
+        assert!(!text.contains("InstallForceList") && !text.to_lowercase().contains("whatsapp"), "a program comes only when it was asked for");
+        assert!(serde_json::from_str::<serde_json::Value>(&text).unwrap()["BraveRewardsDisabled"] == true);
+        // (the shipped action, on a file of this test)
+        let d = crate::scratch::Scratch::new("policy");
+        let p = d.join("andalus-brave.json");
+        let a = Action::File { path: p.display().to_string(), source: source.clone(), mode: mode.clone(), leave: leave.clone() };
+        let check = || a.check(&Default::default());
+        assert!(matches!(check(), Check::Needed(_)), "a new PC gets it");
+        std::fs::write(&p, &text).unwrap();
+        assert!(matches!(check(), Check::Ok));
+        let old = include_str!("../tests/brave-policy-0.19.json");
+        assert!(old.contains("WebAppInstallForceList"));
+        std::fs::write(&p, old).unwrap();
+        assert!(matches!(check(), Check::Ok), "who has WhatsApp from it keeps it");
+        std::fs::write(&p, old.replace("true", "false")).unwrap();
+        assert!(matches!(check(), Check::Needed(_)), "anything else is brought up to date");
     }
 
     #[test]

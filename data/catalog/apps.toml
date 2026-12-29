@@ -319,8 +319,8 @@ license = "GPL-3.0"
 
 [[app]]
 id = "whatsapp-web"
-name = "WhatsApp (Web App)"
-description = "WhatsApp Web as a standalone PWA window with notifications."
+name = "WhatsApp"
+description = "WhatsApp in its own window. Your phone links it once with a code."
 category = "communication"
 icon = "whatsapp"
 source = "webapp"
@@ -332,7 +332,7 @@ recommended = true
 installed_on_reference = false
 proprietary = true
 license = "proprietary"
-notes = "No official Linux client. Default: PWA via Brave. Alternative native wrapper: ZapZap (Flathub/AUR)."
+notes = "WhatsApp makes no app for Linux: this opens its web page in a Brave window of its own."
 
 [[app]]
 id = "signal"
@@ -921,7 +921,7 @@ license = "AGPL-3.0"
 # ---------------------------------------------------------------------------
 [[app]]
 id = "cachyos-gaming"
-name = "CachyOS Gaming Meta"
+name = "CachyOS gaming set"
 description = "What Windows games need to run: Proton and Wine from CachyOS, and their helpers."
 category = "gaming"
 part = "game-windows"

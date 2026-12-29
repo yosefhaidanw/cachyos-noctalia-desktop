@@ -146,7 +146,7 @@ are merged into one table keyed `kind.id.field`:
 |---|---|
 | `catalog.toml` | categories, presets, profiles |
 | `apps.toml`, `apps-extra.toml` | app descriptions and notes |
-| `app-names.toml` | app names that describe rather than name a product (`WhatsApp (تطبيق ويب)`); brands stay as they are |
+| `app-names.toml` | app names that describe rather than name a product (`Photopea (تطبيق ويب)`); brands stay as they are |
 | `roles.toml` | role names and the distribution apps of `roles.toml` |
 | `tweaks.toml` | tweak names, descriptions and notes |
 | `templates.toml` | the texts the engine generates: plan steps, checks, warnings, removal reasons, helper operations, apply and undo notes (`[template]`, by the key of `t!("key", "English", …)`; `{}` or `{1}`…`{9}` for arguments) |
@@ -266,7 +266,7 @@ calls it.
 | `andalus-desktop.sh` | Andalus Studio for this user: retires 0.3, installs the icon, launchers and the user unit (pointing at `/usr/bin` or `~/.local/bin`), layouts and overlays, taskbar previews, Smooch and its fontconfig rule, and the lock screen (Plasma 6.8 only). It enables the reviewed plugins once, builds the index, and sets Canvas the first time only | 0 |
 | `shortcuts.sh` | Windows-style shortcuts. The check parses the `SHORTCUTS` table with `ast` and compares it with `kglobalshortcutsrc`. Applying needs the session D-Bus | 0 |
 | `desktop-menu.sh` | Removes Plasma panel containments and cleans the desktop right-click menu. It restarts plasmashell only when something changed. `ANDALUS_PANELS=keep` leaves the panels | 0 |
-| `brave-user.sh` | Brave profile part: Shields Aggressive, new-tab widgets off, Privacy Badger + Consent-O-Matic, name and icon of the WhatsApp launcher. It leaves the default browser and the autostart alone. Brave must be closed | 0 |
+| `brave-user.sh` | Brave profile part: Shields Aggressive, new-tab widgets off, Privacy Badger + Consent-O-Matic, name and icon of a WhatsApp launcher that Brave made. It leaves the default browser and the autostart alone. Brave must be closed | 0 |
 | `wallpapers.sh` | **~1.4 GB download.** dharmx + D3Ext (deduplicated against what is already there) + the reviewed extras + CREDITS. It downloads only what is missing and moves reviewed-out images to the backup | 0 |
 | `mangohud-config.sh` | `~/.config/MangoHud/MangoHud.conf` (with this home's path) + `~/MangoHud` | 0 |
 | `hello-autostart-off.sh` | Removes `~/.config/autostart/cachyos-hello.desktop` (a copy from `/etc/skel`; CachyOS Hello stays installed) | 1: still present here |
