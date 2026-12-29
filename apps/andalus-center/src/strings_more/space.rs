@@ -8,7 +8,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("sp.ready_d", "Seconds; minutes on a hard disk", "ثوانٍ، ودقائق على قرص دوّار"),
     ("sp.at", "Counted at {}", "أُحصي الساعة {}"),
     ("sp.shares", "This disk compresses files and lets copies share their data. Each file is counted in full here, so the sum can be more than the disk uses.", "يضغط هذا القرص الملفات ويجعل النسخ تتشارك بياناتها. كل ملف يُحسب هنا كاملًا، فقد يزيد المجموع على المستخدم فعلًا."),
-    ("sp.failed", "Your home folder could not be read", "تعذرت قراءة مجلد المنزل"),
     ("sp.folders", "The largest folders", "أكبر المجلدات"),
     ("sp.closed_in", "Folders you may not open: {} in {}", "مجلدات لا تملك صلاحية فتحها: {} في {}"),
     ("sp.closed_more", "More folders you may not open: {}", "مجلدات أخرى لا تملك صلاحية فتحها: {}"),

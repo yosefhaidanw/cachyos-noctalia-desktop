@@ -151,7 +151,7 @@ impl Rail {
                 gtk::gdk::Key::Up => gtk::DirectionType::TabBackward,
                 _ => return glib::Propagation::Proceed,
             };
-            o.child_focus(d);
+            crate::tab::step(o.upcast_ref(), d);
             glib::Propagation::Stop
         });
         o.add_controller(keys);

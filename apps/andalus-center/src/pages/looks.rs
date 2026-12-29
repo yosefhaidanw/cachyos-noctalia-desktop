@@ -670,8 +670,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         st.spawn(async move {
             let r = engine::bg(move || crate::lookdata::load(look, tw, sys)).await;
             holder2.remove(&spin);
-            // the user may have left the page meanwhile
-            if *st2.page.borrow() != page {
+            // the user may have left the page meanwhile (or left it and come back: that is another one)
+            if *st2.page.borrow() != page || holder2.root().is_none() {
                 return;
             }
             match r {

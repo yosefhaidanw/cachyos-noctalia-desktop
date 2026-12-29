@@ -206,7 +206,7 @@ impl Ui {
                     open_program(&st, &id);
                 }
             });
-            let line = crate::line::line(0);
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             line.append(&o);
             // (what it can open, where that is somebody's choice)
             let app = p.catalog.as_ref().and_then(|c| self.ctx.cat.app(c)).filter(|_| p.group == Group::App);
@@ -283,7 +283,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         st.waiting_from_env(ctx);
         let head = status(st);
         let page = page(st, &head);
-        let line = crate::line::line(0);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         line.add_css_class("ap-line");
         let field = gtk::SearchEntry::builder().placeholder_text(tr("a7.here_field")).hexpand(true).build();
         field.add_css_class("ap-field");

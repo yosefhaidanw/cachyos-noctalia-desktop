@@ -104,8 +104,11 @@ fn rows(st: &Rc<Studio>, p: &Page) {
     g.add(&d.row);
     let d = do_row(Sign::Glyph("broom"), t("Sound service", "خدمة الصوت"), "", t("Restart…", "أعد تشغيلها…"));
     d.said(t("Restarted, sound works again", "أُعيد تشغيلها، والصوت يعمل"), Level::Ok);
-    d.ask(st, Ask { title: t("Restart the sound?", "إعادة تشغيل الصوت؟").into(), text: t("It is silent for a second.", "يصمت الصوت ثانية.").into(), verb: t("Restart", "أعد التشغيل").into(), danger: false });
-    d.on_press(|| {});
+    let st2 = Rc::downgrade(st);
+    d.on_press(move || {
+        let Some(st) = st2.upgrade() else { return };
+        ask(&st, Ask { title: t("Restart the sound?", "إعادة تشغيل الصوت؟").into(), text: t("It is silent for a second.", "يصمت الصوت ثانية.").into(), verb: t("Restart", "أعد التشغيل").into(), danger: false }, |_| {});
+    });
     g.add(&d.row);
     let d = do_row(Sign::Glyph("net"), t("Connection", "الاتصال"), "", t("Check", "افحص"));
     d.said(t("The router does not answer", "الموجّه لا يجيب"), Level::Fail);
@@ -226,11 +229,11 @@ fn things(st: &Rc<Studio>, p: &Page) {
     r.current(true);
     r.level(Some(0.8));
     r.act(t("Disconnect", "افصل"), || {});
-    r.open(say.clone());
+    r.row.leads(say.clone());
     let r2 = thing_row(Sign::Glyph("mouse"), "MX Master 3S", t("Battery 15 %, charge it soon", "البطارية 15 %، اشحنه قريبًا"), Level::Warn);
     r2.level(Some(0.15));
     r2.act(t("Disconnect", "افصل"), || {});
-    r2.open(say);
+    r2.row.leads(say);
     let r3 = thing_row(Sign::Glyph("speaker"), t("Kitchen speaker", "مكبر المطبخ"), t("Not here now", "غير موجود الآن"), Level::Info);
     r3.act(t("Connect", "اتصل"), || {});
     r3.more(&[("forget", t("Forget it", "انسَه"), true), ("name", t("Rename", "غيّر اسمه"), false)], |_| {});
@@ -255,16 +258,6 @@ fn things(st: &Rc<Studio>, p: &Page) {
     g.add(&r.row);
     p.put(&g.root);
 
-    let g = group(t("Now", "الآن"), "");
-    let line = gtk::Box::builder().homogeneous(true).build();
-    for (n, v, w, f) in [(t("Memory", "الذاكرة"), "7.0 GB", t("of 48 GB", "من 48 GB"), Some(0.15)), (t("Battery", "البطارية"), "64 %", t("3 hours left", "تكفي 3 ساعات"), Some(0.64))] {
-        let r = reading(n);
-        r.set(v, w, f);
-        line.append(&r.root);
-    }
-    g.add(&line);
-    p.put(&g.root);
-
     let g = group(t("What was done", "ما جرى"), "");
     let now = gtk::glib::real_time() / 1_000_000;
     for (i, names) in [(0, &[t("Night light turned on", "شُغّل الضوء الليلي"), t("Pointer speed", "سرعة المؤشر")][..]), (4, &[t("Three apps installed", "ثُبّتت ثلاثة تطبيقات")][..])] {
@@ -275,10 +268,6 @@ fn things(st: &Rc<Studio>, p: &Page) {
             g.add(&d.row);
         }
     }
-    p.put(&g.root);
-
-    let g = group("", "");
-    g.add(&drop_place(t("Drop a subtitle or a song here", "أفلت ترجمة أو أغنية هنا"), t("or press to choose a file", "أو اضغط لاختيار ملف"), || {}, |_| {}));
     p.put(&g.root);
 }
 
@@ -301,7 +290,7 @@ fn states(p: &Page) {
     p.put(&loading(3));
     let g = group(t("Buttons", "الأزرار"), "");
     let line = adw::WrapBox::builder().child_spacing(rem(0.7)).line_spacing(rem(0.6)).build();
-    for b in [main_button(t("Apply", "طبّق")), button(t("Restart", "أعد التشغيل")), small_button(t("Undo", "تراجع")), quiet_button(t("Not now", "ليس الآن")), danger_button(t("Remove", "أزل"))] {
+    for b in [main_button(t("Apply", "طبّق")), button(t("Restart", "أعد التشغيل")), small_button(t("Undo", "تراجع")), quiet_button(t("Not now", "ليس الآن"))] {
         line.append(&b);
     }
     g.add_free(&line);

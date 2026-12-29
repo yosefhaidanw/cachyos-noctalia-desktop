@@ -408,7 +408,7 @@ mod imp {
                 _ => return self.parent_focus(d),
             }
             let from = self.obj().focus_child().and_then(|f| kids.iter().position(|c| *c == f)).unwrap_or(0);
-            kids[from..].iter().any(|c| c.child_focus(d))
+            kids[from..].iter().any(|c| crate::tab::step(c, d))
         }
 
         fn measure(&self, o: gtk::Orientation, w: i32) -> (i32, i32, i32, i32) {

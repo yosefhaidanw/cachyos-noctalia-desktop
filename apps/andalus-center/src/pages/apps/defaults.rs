@@ -281,7 +281,6 @@ impl Ui {
 
 pub fn build(st: &Rc<Studio>, at: &str) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    st.set_sill(true);
     let at = at.to_string();
     st.fill_when_ready(&holder, move |st, ctx, holder| {
         let head = status(st);
@@ -329,7 +328,7 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Ve
     list.update_property(&[gtk::accessible::Property::Label(tr("a7.def_t0"))]);
     let mut says = vec![];
     for j in &jobs {
-        let h = crate::line::line(0);
+        let h = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         h.add_css_class("job");
         h.append(&widgets::sym(&j.icon));
         let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -347,7 +346,7 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Ve
     let detail = gtk::Box::new(gtk::Orientation::Vertical, 0);
     detail.add_css_class("ap-detail");
     detail.set_hexpand(true);
-    let line = crate::line::line(0);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     line.append(&list);
     line.append(&detail);
     b.append(&line);

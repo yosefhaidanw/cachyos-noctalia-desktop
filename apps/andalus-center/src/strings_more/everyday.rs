@@ -59,7 +59,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ev.sleeps", "It goes to sleep after", "ينام الجهاز بعد"),
     ("ev.other_after", "“{}” after", "«{}» بعد"),
     ("ev.never", "Never", "أبدًا"),
-    ("ev.no_sleep", "This computer cannot sleep.", "هذا الجهاز لا يدعم السكون."),
     ("ev.button", "The power button", "زر الطاقة"),
     ("ev.lid", "Closing the lid", "إغلاق الغطاء"),
     ("ev.lid_rests", "Not while another screen is connected", "ليس عند توصيل شاشة أخرى"),
@@ -71,9 +70,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ev.a_lock", "Lock the screen", "قفل الشاشة"),
     ("ev.a_screen", "Turn off the screen", "إطفاء الشاشة"),
     ("ev.a_toggle", "Screen off and on", "إطفاء الشاشة وتشغيلها"),
-    ("ev.low", "When the battery is almost empty, KDE uses shorter times of its own.", "حين توشك البطارية على النفاد يستخدم KDE أوقاتًا أقصر خاصة به."),
-    ("ev.good", "Good to know", "من المفيد أن تعرف"),
-    ("ev.good_d", "A film or a video call keeps the screen on by itself. In sleep your windows stay open and the computer needs almost no power; press a key to wake it.", "الفيلم ومكالمة الفيديو يبقيان الشاشة مضاءة تلقائيًا. في السكون تبقى نوافذك مفتوحة ولا يستهلك الجهاز طاقة تُذكر، واضغط زرًا لإيقاظه."),
 ];
 
 pub const PLURALS: &[super::plural::Plural] = &[

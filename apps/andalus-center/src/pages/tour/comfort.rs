@@ -71,9 +71,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         if all.is_empty() {
             r.append(&label(tr("tc.nothing"), &["know-t"]));
         } else if all.len() > 1 {
-            let b = gtk::Button::with_label(tr("tc.all"));
-            b.add_css_class("flat");
-            b.add_css_class("more-link");
+            let b = crate::kit::quiet_button(tr("tc.all"));
             b.set_halign(gtk::Align::End);
             b.connect_clicked(move |_| all.iter().for_each(|s| s.set_active(true)));
             r.append(&b);

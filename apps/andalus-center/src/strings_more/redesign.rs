@@ -4,9 +4,7 @@ use super::plural::Plural;
 
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.home", "Home", "الرئيسية"),
-    ("page.perf", "Performance", "الأداء"),
     ("page.games", "Games", "الألعاب"),
-    ("page.settings", "Settings", "الإعدادات"),
     ("rail.badge", "{}, {} waiting", "{}، {} بانتظارك"),
     // search
     ("find.title", "Find", "البحث"),
@@ -36,9 +34,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("home.unsure_d", "But not everything could be checked:", "لكن تعذّر فحص بعض الأمور:"),
     ("home.all", "All checks", "كل الفحوص"),
     ("home.all_n", "All checks ({} more)", "كل الفحوص ({} أخرى)"),
-    ("home.pc", "Your PC", "جهازك"),
-    ("home.hist", "Latest changes", "آخر التغييرات"),
-    ("home.sug", "You may like these", "قد يعجبك"),
     ("home.sug_later", "Not now", "ليس الآن"),
     ("home.sug_no", "Do not suggest this again", "لا تقترح هذا مجددًا"),
     ("set.sug", "Suggestions on the home page", "اقتراحات في الصفحة الرئيسية"),
@@ -46,12 +41,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("home.undo", "Undo", "تراجع"),
     ("page.status", "Status of this PC", "حالة هذا الحاسوب"),
     // games
-    ("games.eac", "A game with Easy Anti-Cheat?", "لعبة تستعمل Easy Anti-Cheat؟"),
-    ("games.eac_d", "Pick what you want to play; the guide shows only its steps.", "اختر ما تريد أن تلعب، ويعرض الدليل خطواته فقط."),
     // settings
     ("set.colors", "Day and night", "النهار والليل"),
     ("set.shape", "Drawing of my PC", "رسم جهازي"),
-    ("set.safety", "Safety and undo", "الأمان والتراجع"),
     ("set.about", "About", "عن البرنامج"),
     ("set.version", "Version {}", "الإصدار {}"),
     ("set.licence", "Licence", "الرخصة"),
@@ -122,7 +114,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("part.disks", "Other disks", "أقراص أخرى"),
     ("perf.load", "Load, last two minutes", "الحمل في آخر دقيقتين"),
     ("perf.checking", "Reading the parts…", "نقرأ الأجزاء…"),
-    ("perf.parts", "The parts of this PC", "أجزاء هذا الجهاز"),
     ("perf.sub", "Open a part here or in the drawing", "افتح جزءًا من هنا أو من الرسم"),
     // what waits for the review
     ("wait.drop", "Discard", "إلغاء"),
@@ -146,12 +137,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("sh.remove", "Remove", "إزالة"),
     ("wait.word", "Waiting", "ينتظر"),
     // tweaks
-    ("tk.on", "On", "يعمل"),
-    ("tk.off", "Off", "متوقف"),
-    ("tk.done", "Done", "تمّ"),
-    ("tk.not_done", "Not done", "لم يُنفّذ"),
     ("tk.not_here", "Not for this PC", "لا يناسب هذا الجهاز"),
-    ("tk.unsure", "Checked at the review", "يُفحص عند المراجعة"),
     ("tk.n_on", "{} of {} are on", "يعمل {} من {}"),
     ("tk.all_on", "Everything here is on", "كل ما هنا يعمل"),
     ("tk.none_on", "None of these is on yet", "لا شيء منها يعمل بعد"),
@@ -205,38 +191,11 @@ pub const PLURALS: &[Plural] = &[
         ["لا شيء ينتظر", "تغيير واحد ينتظر", "تغييران ينتظران", "{n} تغييرات تنتظر", "{n} تغييرًا ينتظر", "{n} تغيير ينتظر"],
     ),
     ("sh.here_n", ["one installed", "{n} installed"], ["لا شيء مثبّت", "واحد مثبّت", "اثنان مثبّتان", "{n} مثبّتة", "{n} مثبّتًا", "{n} مثبّت"]),
-    (
-        "sh.here_sub",
-        ["One app of the catalogue is installed. Removing is reviewed first, too.", "{n} apps of the catalogue are installed. Removing is reviewed first, too."],
-        [
-            "لا شيء من الدليل مثبّت.",
-            "تطبيق واحد من الدليل مثبّت. الإزالة أيضًا تُراجَع أولًا.",
-            "تطبيقان من الدليل مثبّتان. الإزالة أيضًا تُراجَع أولًا.",
-            "{n} تطبيقات من الدليل مثبّتة. الإزالة أيضًا تُراجَع أولًا.",
-            "{n} تطبيقًا من الدليل مثبّتة. الإزالة أيضًا تُراجَع أولًا.",
-            "{n} تطبيق من الدليل مثبّتة. الإزالة أيضًا تُراجَع أولًا.",
-        ],
-    ),
     ("sh.more", ["Show 1 more choice", "Show {n} more choices"], ["لا خيارات أخرى", "عرض خيار آخر", "عرض خيارين آخرين", "عرض {n} خيارات أخرى", "عرض {n} خيارًا آخر", "عرض {n} خيار آخر"]),
-    (
-        "sh.others",
-        ["One change of a setting goes with it.", "{n} changes of settings go with it."],
-        ["لا شيء معها.", "ومعها تغيير واحد في الإعدادات.", "ومعها تغييران في الإعدادات.", "ومعها {n} تغييرات في الإعدادات.", "ومعها {n} تغييرًا في الإعدادات.", "ومعها {n} تغيير في الإعدادات."],
-    ),
     (
         "tk.wait",
         ["one waits for your review", "{n} wait for your review"],
         ["ولا شيء ينتظر", "وواحد ينتظر مراجعتك", "واثنان ينتظران مراجعتك", "و{n} تنتظر مراجعتك", "و{n} تنتظر مراجعتك", "و{n} تنتظر مراجعتك"],
     ),
     ("part.processes", ["1 process", "{n} processes"], ["لا عمليات", "عملية واحدة", "عمليتان", "{n} عمليات", "{n} عملية", "{n} عملية"]),
-    (
-        "home.waiting",
-        ["Your PC is fine,\none thing needs you", "Your PC is fine,\n{n} things need you"],
-        ["حاسوبك بخير", "حاسوبك بخير،\nوأمر واحد ينتظرك", "حاسوبك بخير،\nوأمران ينتظرانك", "حاسوبك بخير،\nو{n} أمور تنتظرك", "حاسوبك بخير،\nو{n} أمرًا ينتظرك", "حاسوبك بخير،\nو{n} أمر ينتظرك"],
-    ),
-    (
-        "home.attention",
-        ["One thing needs you soon", "{n} things need you"],
-        ["لا شيء ينتظرك", "أمر واحد يحتاجك قريبًا", "أمران يحتاجانك", "{n} أمور تحتاجك", "{n} أمرًا يحتاجك", "{n} أمر يحتاجك"],
-    ),
 ];

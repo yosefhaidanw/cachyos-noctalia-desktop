@@ -149,13 +149,14 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
         if scrolled.get().is_some_and(|t| now.duration_since(t) < Duration::from_millis(1200)) {
             return glib::ControlFlow::Continue;
         }
-        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
+        if due && std::env::var("ANDALUS_CENTER_SHOT_CHECK").is_ok_and(|v| ["still", "find", "sun", "suntime", "sunpages", "film"].contains(&v.as_str())) {
             let (st, path) = (st.clone(), path.clone());
             glib::spawn_future_local(async move {
                 match std::env::var("ANDALUS_CENTER_SHOT_CHECK").as_deref() {
                     Ok("sun") => crate::suncheck::film(&st, &path).await,
                     Ok("sunpages") => crate::suncheck::pages(&st).await,
                     Ok("suntime") => crate::suncheck::times(&st).await,
+                    Ok("find") => crate::find::audit(&st).await,
                     Ok("film") => film(&st, &path).await,
                     _ => still(&st).await,
                 }
@@ -324,6 +325,11 @@ fn pieces(w: &gtk::Widget, root: &gtk::Widget, clip: &graphene::Rect, out: &mut 
     if let Some(a) = w.downcast_ref::<gtk::ScrolledWindow>().map(|s| s.vadjustment()).filter(|a| a.upper() > a.page_size() + 1.0) {
         // (long lists do; the home page must not)
         eprintln!("scrolls: {:.0} of {:.0}", a.page_size(), a.upper());
+        // (what scrolls runs out of the window; a cut just above its foot looks like a mistake)
+        let left = root.height() as f32 - b.y() - b.height();
+        if (2.0..48.0).contains(&left) {
+            eprintln!("scrolls: ends {left:.0} px above the foot: {}", w.css_classes().join("."));
+        }
     }
     if w.is::<gtk::Viewport>() || w.is::<gtk::Stack>() || w.is::<gtk::ListView>() {
         match clip.intersection(&b) {
@@ -456,6 +462,17 @@ fn words(w: &gtk::Widget) -> String {
     String::new()
 }
 
+/// What can be pressed and was not on the way. (One of several and the rows of a list are reached by
+/// the arrows, from the one that was.)
+fn missed(root: &gtk::Widget, way: &[gtk::Widget]) -> Vec<gtk::Widget> {
+    let mut all = vec![];
+    pressables(root, &mut all);
+    let near = |f: &gtk::Widget, w: &gtk::Widget| f.css_name() == w.css_name() && ["row", "toggle"].contains(&w.css_name().as_str()) && f.parent() == w.parent();
+    let one_of = |f: &gtk::Widget, w: &gtk::Widget| w.has_css_class("k-radio") && f.has_css_class("k-radio") && f.ancestor(gtk::Box::static_type()) == w.ancestor(gtk::Box::static_type());
+    all.retain(|w| !way.iter().any(|f| f == w || f.is_ancestor(w) || near(f, w) || one_of(f, w)));
+    all
+}
+
 /// Tab from the start of the window until it comes round, and what that shows.
 fn keys(win: &gtk::ApplicationWindow) {
     let root: &gtk::Widget = win.upcast_ref();
@@ -471,10 +488,13 @@ fn keys(win: &gtk::ApplicationWindow) {
         }
     };
     let mut way: Vec<gtk::Widget> = vec![];
-    let mut again = 0;
+    let (mut again, mut fresh, mut beside) = (0, 0, 0);
     for _ in 0..1500 {
         active();
-        let moved = root.child_focus(gtk::DirectionType::TabForward);
+        // (as the key does it)
+        let before = gtk::prelude::GtkWindowExt::focus(win);
+        root.emit_by_name::<()>("move-focus", &[&gtk::DirectionType::TabForward]);
+        let moved = gtk::prelude::GtkWindowExt::focus(win) != before;
         let Some(f) = gtk::prelude::GtkWindowExt::focus(win) else { continue };
         if way.last() == Some(&f) && again < 3 {
             eprintln!("keys: stays ({moved}) at {}", name(&f));
@@ -484,6 +504,13 @@ fn keys(win: &gtk::ApplicationWindow) {
         again = 0;
         if let Some(i) = way.iter().position(|w| *w == f) {
             // (round to the start is right; anywhere else the focus is caught on the page)
+            // (while a part has no place yet, GTK leaves it out)
+            if i == 0 && fresh < 4 && !missed(root, &way).is_empty() {
+                fresh += 1;
+                way.clear();
+                gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
+                continue;
+            }
             if i > 0 {
                 eprintln!("keys: caught: from {} back to {}", way.last().map(name).unwrap_or_default(), name(&f));
             }
@@ -518,6 +545,23 @@ fn keys(win: &gtk::ApplicationWindow) {
         if (f.is::<gtk::Button>() || f.is::<gtk::Switch>()) && w.min(h) < 32.0 {
             eprintln!("keys: small for a finger: {w:.0}x{h:.0} {}", name(&f));
         }
+        // (the bar for what waits lies over the page: what has the keyboard is never under it)
+        let mut bar = vec![];
+        found(root, &|w| w.has_css_class("actionbar-bottom"), &mut bar);
+        if let Some(bar) = bar.first().filter(|b| !f.is_ancestor(*b)).cloned() {
+            let hidden = || f.compute_bounds(root).zip(bar.compute_bounds(root)).is_some_and(|(f, b)| f.intersection(&b).is_some_and(|i| i.height() > 1.0));
+            let since = std::time::Instant::now();
+            let mut under = hidden();
+            while (under || since.elapsed() < Duration::from_millis(60)) && since.elapsed() < Duration::from_millis(900) {
+                glib::MainContext::default().iteration(false);
+                std::thread::sleep(Duration::from_millis(2));
+                under = hidden();
+            }
+            beside += 1;
+            if under && !f.is::<gtk::ScrolledWindow>() {
+                eprintln!("keys: under the bar: {}", name(&f));
+            }
+        }
         if !seen {
             eprintln!("keys: out of sight: {}", name(&f));
         }
@@ -526,17 +570,28 @@ fn keys(win: &gtk::ApplicationWindow) {
         }
         way.push(f);
     }
+    for w in missed(root, &way) {
+        eprintln!("keys: not reached: {}", name(&w));
+    }
     let mut all = vec![];
     pressables(root, &mut all);
-    for w in &all {
-        if !way.iter().any(|f| f == w || f.is_ancestor(w)) {
-            eprintln!("keys: not reached: {}", name(w));
-        }
-    }
     if !win.is_active() {
         eprintln!("keys: the window was not the active one: this says nothing");
     }
     eprintln!("keys: {} stops, {} to press", way.len(), all.len());
+    // and back: the same stops the other way round
+    gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
+    let mut back: Vec<gtk::Widget> = vec![];
+    for _ in 0..way.len() {
+        root.emit_by_name::<()>("move-focus", &[&gtk::DirectionType::TabBackward]);
+        back.extend(gtk::prelude::GtkWindowExt::focus(win));
+    }
+    if let Some((f, b)) = way.iter().rev().zip(&back).find(|(f, b)| f != b) {
+        eprintln!("keys: back goes another way: {} instead of {}", name(b), name(f));
+    }
+    if beside > 0 {
+        eprintln!("keys: {beside} stops with the bar over the page");
+    }
     for (i, f) in way.iter().enumerate() {
         let b = f.compute_bounds(root).unwrap_or(graphene::Rect::new(0.0, 0.0, 0.0, 0.0));
         eprintln!("way: {i} {:.0},{:.0} {}", b.x(), b.y(), name(f));

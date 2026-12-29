@@ -86,7 +86,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ut.u_boot_d", "A new kernel may not fit. Remove one you do not use first.", "قد لا تتسع لنواة جديدة. أزِل أولًا نواة لا تستخدمها."),
     ("ut.u_boot_no", "{} is not connected to the system", "القسم {} غير موصول بالنظام"),
     ("ut.u_boot_no_d", "A new kernel would go to the wrong place. Usually a restart is enough; else ask for help first.", "ستذهب النواة الجديدة إلى مكان خاطئ. تكفي إعادة التشغيل غالبًا، وإلا فاطلب المساعدة أولًا."),
-    ("ut.u_took", "installed in {}", "ثُبّت في {}"),
     ("ut.u_files_d", "Yours are in use. There is no hurry.", "نسختك هي المستخدمة. لا داعي للعجلة."),
     // what changed
     ("ut.later", "“{}” came later and may depend on it. Undo that first.", "«{}» جاء بعده وربما يعتمد عليه. تراجع عن ذلك أولًا."),

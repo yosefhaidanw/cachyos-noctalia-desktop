@@ -195,7 +195,7 @@ impl Ui {
     }
 
     fn back(self: &Rc<Self>) -> gtk::Button {
-        let b = crate::line::line(0);
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         b.add_css_class("k-with-sign");
         b.append(&Glyph::new("chev-back", 18));
         b.append(&gtk::Label::new(Some(tr("a7.back"))));
@@ -274,7 +274,7 @@ impl Ui {
     }
 
     fn door(self: &Rc<Self>, i: usize) -> gtk::Button {
-        let b = crate::line::line(0);
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let t = gtk::Image::from_icon_name(&format!("studio-{}-symbolic", SECTIONS[i].1));
         t.add_css_class("ap-door-sign");
         b.append(&t);
@@ -294,7 +294,7 @@ impl Ui {
     fn band(self: &Rc<Self>) -> gtk::Box {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.append(&heading(tr("a7.wishes"), None));
-        let line = crate::line::line(0);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         line.add_css_class("ap-wishes");
         line.set_homogeneous(true);
         let cards: Vec<gtk::Widget> = (0..CARDS).map(|i| self.wishes.get(i).and_then(|w| self.wish(w)).unwrap_or_else(|| gtk::Box::new(gtk::Orientation::Vertical, 0).upcast())).collect();
@@ -325,9 +325,9 @@ impl Ui {
         say.set_vexpand(true);
         say.set_valign(gtk::Align::Start);
         v.append(&say);
-        let foot = crate::line::line(0);
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         foot.add_css_class("ap-wish-foot");
-        let who = crate::line::line(0);
+        let who = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         who.append(&pic(&self.ctx, a));
         let l = label(&name, &["ap-who"]);
         l.set_valign(gtk::Align::Center);
@@ -370,7 +370,7 @@ impl Ui {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.append(&heading(tr("a7.new_pc"), None));
         b.append(&label(tr("a7.new_pc_d"), &["ap-note"]));
-        let line = crate::line::line(0);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         line.add_css_class("ap-wishes");
         line.set_homogeneous(true);
         let base = self.missing(BASICS);
@@ -382,7 +382,7 @@ impl Ui {
             }
             let name = try_tr(&format!("preset.{id}")).unwrap_or(p.name_in(lang()));
             let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let strip = crate::line::line(0);
+            let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             strip.add_css_class("ap-strip");
             // (its own ones, not those every set has; apps with a picture people know)
             let own: Vec<&App> = left.iter().filter(|a| id == BASICS || !base.contains(a)).filter_map(|a| self.ctx.cat.app(a)).filter(|a| a.role.is_some() || id != BASICS).filter(|a| widgets::resolve_app_icon(a).is_some()).take(5).collect();
@@ -415,7 +415,7 @@ impl Ui {
         let d = adw::Dialog::builder().title(name).content_width(theme::rem(36.0)).content_height(theme::rem(38.0)).build();
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.add_css_class("ap-about");
-        let top = crate::line::line(0);
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let t = label(name, &["about-title"]);
         t.set_accessible_role(gtk::AccessibleRole::Heading);
         t.set_hexpand(true);
@@ -441,9 +441,9 @@ impl Ui {
             body.append(&r.row);
         }
         b.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build());
-        let foot = crate::line::line(0);
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         foot.add_css_class("ap-foot");
-        let gap = crate::line::line(0);
+        let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         gap.set_hexpand(true);
         foot.append(&gap);
         foot.append(&go);
@@ -541,7 +541,7 @@ impl Ui {
             b.set_visible(false);
             // on from where one was
             if let Some(r) = rows.first() {
-                r.child_focus(gtk::DirectionType::TabForward);
+                crate::tab::step(r.upcast_ref(), gtk::DirectionType::TabForward);
             }
         });
         b

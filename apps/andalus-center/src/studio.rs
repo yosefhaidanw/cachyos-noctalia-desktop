@@ -270,7 +270,7 @@ pub struct Studio {
     /// what got room at its end because the bar lies over it: the margin and the height it had
     room: RefCell<Vec<(glib::WeakRef<gtk::Widget>, i32, i32)>>,
     room_soon: Cell<bool>,
-    watched: RefCell<Vec<glib::WeakRef<gtk::Adjustment>>>,
+    watched: RefCell<Vec<(glib::WeakRef<gtk::ScrolledWindow>, glib::WeakRef<gtk::Widget>)>>,
     /// "Something wrong?" in the open page's heading; without one it stands at the end of the tabs
     head_wrong: RefCell<glib::WeakRef<gtk::Button>>,
     /// the window may close although something waits
@@ -320,6 +320,7 @@ impl Studio {
             .width_request(860)
             .height_request(600)
             .build();
+        crate::tab::listen(&win);
         let host = crate::frame::host(&win);
         crate::frame::each_dialog(&host, crate::widgets::ways_out);
         let mode = match args.page.as_deref() {
@@ -405,6 +406,17 @@ impl Studio {
                 }
             }
             glib::Propagation::Proceed
+        });
+        let w = st.me.clone();
+        st.win.connect_realize(move |win| {
+            let w = w.clone();
+            if let Some(c) = win.frame_clock() {
+                c.connect_after_paint(move |_| {
+                    if let Some(st) = w.upgrade() {
+                        st.grown_under_the_bar();
+                    }
+                });
+            }
         });
         let w = Rc::downgrade(&st);
         st.win.connect_focus_widget_notify(move |_| {
@@ -776,7 +788,7 @@ impl Studio {
         let wizard = self.mode.get() == Mode::Wizard;
         let root = gtk::Overlay::new();
         root.add_css_class("app-ground");
-        let main = crate::line::line(0);
+        let main = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let ground = Ground::new(&main);
         let w = Rc::downgrade(self);
         ground.on_size(move |_, _| {
@@ -1086,12 +1098,13 @@ impl Studio {
         drop(guard);
         // keyboard focus goes into the new page
         if self.args.screenshot.is_none() {
-            w.child_focus(gtk::DirectionType::TabForward);
+            crate::tab::step(w.upcast_ref(), gtk::DirectionType::TabForward);
         }
     }
 
     /// Open `page` at a place on it (see [`Studio::take_at`]).
     pub fn go_at(self: &Rc<Self>, page: &str, at: Option<String>) {
+        let asked = at.clone();
         // the keyboard's settings have a page of their own (old links to them still arrive)
         let page = if page == "tweaks" && self.mode.get() == Mode::Center && at.as_deref().is_some_and(crate::pages::tweaks::is_input) { "keyboard" } else { page };
         let (page, at) = if self.mode.get() == Mode::Center { crate::order::lead(page, at) } else { (page.to_string(), at) };
@@ -1099,8 +1112,50 @@ impl Studio {
         // (it is a tab of Devices)
         let (page, at) = if page == "keyboard" { ("devices", Some(at.map_or("keyboard".into(), |a| format!("keyboard-{a}")))) } else { (page, at) };
         self.at_set.set(at.is_some());
-        self.open_at.replace(at);
+        self.open_at.replace(at.clone());
         self.go(page);
+        if self.mode.get() == Mode::Center {
+            self.look_for(asked.into_iter().chain(at).collect());
+        }
+    }
+
+    /// Most pages show themselves the row they were opened for. Where one does not (it knows the row
+    /// by another name, or only its own part), it is looked for here once the page has been filled.
+    fn look_for(self: &Rc<Self>, asked: Vec<String>) {
+        if asked.is_empty() {
+            return;
+        }
+        let mut ids: Vec<String> = vec![];
+        for a in asked.iter().filter(|a| crate::order::by_id(a).is_none()) {
+            ids.push(a.clone());
+            // "mouse-speed" is the row "speed" of the part "mouse"
+            ids.extend(a.split_once('-').map(|(_, r)| r.to_string()));
+            if let Some(ctx) = self.ctx.borrow().as_ref() {
+                // an option stands in its group's row, a section begins with its first group
+                ids.extend(ctx.tweak(a).and_then(|t| t.choice.clone()));
+                ids.extend(ctx.look.choices.iter().filter(|c| c.section == *a).map(|c| c.id.clone()));
+            }
+        }
+        let named: Vec<&str> = crate::order::SHOWN_AS.iter().filter(|(id, _)| ids.iter().any(|x| x == id)).map(|(_, key)| tr(key)).collect();
+        self.when_filled(move |st| ids.iter().any(|id| crate::kit::arrive_at(&st.win, id)) || named.iter().any(|n| crate::kit::arrive_named(&st.win, n)));
+    }
+
+    /// The same for a row or a group of the open page, by its name.
+    pub fn look_for_row(self: &Rc<Self>, name: &'static str) {
+        self.when_filled(move |st| crate::kit::arrive_named(&st.win, name));
+    }
+
+    fn when_filled(self: &Rc<Self>, show: impl Fn(&Rc<Self>) -> bool + 'static) {
+        let (weak, page, part, turns) = (Rc::downgrade(self), self.page.borrow().clone(), self.part.get().map(|p| p.id), Cell::new(0));
+        glib::timeout_add_local(std::time::Duration::from_millis(300), move || {
+            let Some(st) = weak.upgrade() else { return glib::ControlFlow::Break };
+            let gone = *st.page.borrow() != page || st.part.get().map(|p| p.id) != part;
+            if gone || crate::kit::has_arrived(&st.win) || show(&st) {
+                return glib::ControlFlow::Break;
+            }
+            // (later than this the reader is somewhere else already)
+            if turns.replace(turns.get() + 1) < 10 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
     }
 
     /// The place the page being built was opened at, once. ANDALUS_CENTER_OPEN stands in for it
@@ -1265,10 +1320,6 @@ impl Studio {
         true
     }
 
-    /// (The bar follows what waits by itself: nothing to be said any more. It goes when the last page
-    /// that calls it is made anew.)
-    pub fn set_sill(&self, _: bool) {}
-
     /// The bar came or went: what scrolls under it gets room at its end, so that its last row can be
     /// seen and pressed. Nothing moves by it.
     fn make_room(&self) {
@@ -1290,13 +1341,38 @@ impl Studio {
         }
     }
 
+    /// How much of the page the bar covers (as high as it will be: it may still be rising), and where
+    /// that begins.
+    fn under_bar(&self, sh: &Shell) -> (i32, f64) {
+        let bar = sh.sill.child().map_or(0, |c| c.measure(gtk::Orientation::Vertical, sh.toast.width()).1) + theme::rem(0.5);
+        (bar, f64::from(sh.toast.height() - bar))
+    }
+
+    /// After a picture was laid out: has a page that ended above the bar grown under it? (It is filled
+    /// later, or something in it was opened. GTK keeps what it measured: this costs nothing.)
+    fn grown_under_the_bar(&self) {
+        if !self.raised.get() || self.watched.borrow().is_empty() || self.room_soon.get() {
+            return;
+        }
+        let shell = self.shell.borrow();
+        let Some(sh) = shell.as_ref() else { return };
+        let (_, top) = self.under_bar(sh);
+        let under = self.watched.borrow().iter().filter_map(|(v, i)| v.upgrade().zip(i.upgrade())).any(|(v, inner)| {
+            v.is_mapped() && v.compute_bounds(&sh.toast).is_some_and(|b| f64::from(b.y()) + f64::from(inner.measure(gtk::Orientation::Vertical, v.child().map_or(-1, |c| c.width())).0) > top)
+        });
+        drop(shell);
+        if under {
+            self.make_room();
+        }
+    }
+
     fn give_room(&self) {
         let shell = self.shell.borrow();
         let Some(sh) = shell.as_ref().filter(|_| self.raised.get() && self.room.borrow().is_empty()) else { return };
         let Some(page) = sh.stack.visible_child() else { return };
         // (as high as it will be: it may still be rising)
-        let bar = sh.sill.child().map_or(0, |c| c.measure(gtk::Orientation::Vertical, sh.toast.width()).1) + theme::rem(0.5);
-        let top = f64::from(sh.toast.height() - bar);
+        let (bar, top) = self.under_bar(sh);
+        self.watched.borrow_mut().clear();
         let mut all = vec![];
         scrollers(&page, &mut all);
         for v in all {
@@ -1310,18 +1386,7 @@ impl Studio {
             // (what is there ends above the bar: the rest is only ground. A page that is still being
             // filled is looked at again when it has grown)
             if f64::from(b.y()) + f64::from(least) <= top {
-                let a = v.vadjustment();
-                if !self.watched.borrow().iter().any(|w| w.upgrade().as_ref() == Some(&a)) {
-                    self.watched.borrow_mut().push(a.downgrade());
-                    let (me, it) = (self.me.clone(), inner.downgrade());
-                    a.connect_upper_notify(move |_| {
-                        // (not for the room it got itself)
-                        let new = |st: &Rc<Studio>| st.raised.get() && !st.room.borrow().iter().any(|r| r.0.upgrade() == it.upgrade());
-                        if let Some(st) = me.upgrade().filter(new) {
-                            st.make_room();
-                        }
-                    });
-                }
+                self.watched.borrow_mut().push((v.downgrade(), inner.downgrade()));
                 continue;
             }
             self.room.borrow_mut().push((inner.downgrade(), inner.margin_bottom(), inner.height_request()));
@@ -1639,6 +1704,15 @@ impl Studio {
             return;
         }
         self.anew.set(true);
+        self.go_to(p);
+    }
+
+    /// Open a part, with the way back kept. The first of a page has no address: "where one was" on
+    /// that page is not meant then.
+    pub fn go_to(self: &Rc<Self>, p: &'static crate::order::Part) {
+        if p.at.is_empty() {
+            self.parts.borrow_mut().remove(p.page);
+        }
         self.go_at(p.page, Some(p.at.to_string()).filter(|a| !a.is_empty()));
     }
 

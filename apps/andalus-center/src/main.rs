@@ -95,7 +95,7 @@ mod kdepages;
 mod kit;
 mod keymap;
 mod leaf;
-mod line;
+mod tab;
 mod lookdata;
 mod measure;
 mod mem;

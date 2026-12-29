@@ -182,6 +182,30 @@ pub const FOLDED: [(&str, &str); 11] = [
     ("firewall-lan-sharing", "firewall"),
 ];
 
+/// Addresses whose page shows them under a row or a group with another name: (address, its text).
+/// Search and old links ring that one, and open it where it is a fold.
+pub const SHOWN_AS: [(&str, &str); 19] = [
+    ("style", "lk7.n_kde"),
+    ("gtk", "lk7.n_other"),
+    ("gtk-apps-match", "lk7.n_other"),
+    ("terminal", "lk7.n_term"),
+    ("konsole-profile", "lk7.n_term"),
+    ("fastfetch", "lk7.n_term"),
+    ("files", "lk7.n_files"),
+    ("file-manager", "lk7.n_files"),
+    ("taskbar-style", "lk7.bar_which"),
+    ("taskbar-position", "lk7.bar_which"),
+    ("taskbar-visibility", "lk7.bar_which"),
+    ("taskbar-size", "lk7.bar_which"),
+    ("firewall-minecraft", "fw.who"),
+    ("firewall-sunshine", "fw.who"),
+    ("performance-power", "mode.title"),
+    ("scx-loader", "sd.more"),
+    ("cachyos-services", "sd.more"),
+    ("firewall-lan-sharing", "fw.switch"),
+    ("remove-orphans", "sp.safe"),
+];
+
 /// A part and the place it is in.
 pub type Found = (&'static Place, &'static Part);
 

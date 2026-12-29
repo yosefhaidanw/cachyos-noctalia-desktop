@@ -390,7 +390,7 @@ fn add_dialog(page: &Rc<Ui>) {
 }
 
 fn offer_row(o: &Offer) -> gtk::ListBoxRow {
-    let r = crate::line::line(0);
+    let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     r.append(&picture(o.icon.as_deref(), &o.name));
     let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
     t.set_hexpand(true);
@@ -418,7 +418,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     st.fill_when_ready(&holder, move |st, _, holder| {
         let head = status(st);
         head.say(tr("page.startup"), "");
-        let plus = crate::line::line(0);
+        let plus = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         plus.add_css_class("k-with-sign");
         plus.append(&Glyph::new("plus", 18));
         plus.append(&gtk::Label::new(Some(tr("su.add"))));

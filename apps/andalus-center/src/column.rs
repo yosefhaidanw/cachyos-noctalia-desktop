@@ -139,20 +139,7 @@ mod imp {
                 at[*col] = y + h;
             }
         }
-
-        /// Tab goes down one column, then down the next (GTK would go by height on the screen).
-        fn focus(&self, d: gtk::DirectionType) -> bool {
-            let mut kids: Vec<gtk::Widget> = self.kids().into_iter().filter(|c| c.is_visible() && c.is_child_visible()).collect();
-            match d {
-                gtk::DirectionType::TabForward => {}
-                gtk::DirectionType::TabBackward => kids.reverse(),
-                _ => return self.parent_focus(d),
-            }
-            let from = self.obj().focus_child().and_then(|f| kids.iter().position(|c| *c == f)).unwrap_or(0);
-            kids[from.min(kids.len())..].iter().any(|c| c.child_focus(d))
-        }
     }
-
 }
 
 glib::wrapper! {

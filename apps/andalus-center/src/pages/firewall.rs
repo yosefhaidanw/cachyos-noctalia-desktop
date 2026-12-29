@@ -194,8 +194,6 @@ impl Drop for Ui {
 /// `at`: the row that was asked for (a setting's id).
 pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
     let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    // (one chooses here: the bar has its place from the start)
-    st.set_sill(true);
     st.fill_when_ready(&holder, move |st, _, holder| {
         let status = status(st);
         let page = page(st, &status);

@@ -438,7 +438,6 @@ fn refuse(st: &Rc<Studio>, ctx: &Ctx, w: &Wish, no: No, on: bool) {
                     }
                 }
             }
-            st.set_sill(true);
             st.show_waiting();
             (trf("un.waits", &[&n]), words(&r), false)
         }

@@ -17,7 +17,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("scr.no_identify", "The names could not be shown", "تعذّر عرض الأسماء"),
     ("scr.kde", "Place them freely in KDE's settings", "رتّبها بحرّية في إعدادات KDE"),
     ("scr.kde_one", "More in KDE's settings", "المزيد في إعدادات KDE"),
-    ("scr.from_fixes", "Speed, size and scale are under Devices, Screens", "السرعة والدقة والتكبير في الأجهزة، الشاشات"),
     // checks
     ("scr.set_to", "Set to {}", "اضبطها على {}"),
     ("scr.f_slow", "{} can do {} and runs at {}", "\u{200f}{} تستطيع {} وتعمل الآن على {}"),
