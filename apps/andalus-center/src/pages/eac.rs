@@ -12,13 +12,13 @@
 use crate::engine::{self, Level};
 use crate::i18n::{tr, trf};
 use crate::studio::Studio;
-use crate::shelf::Shelf;
+use crate::kit::*;
 use crate::widgets::{self, label};
 use super::eac_run::{self, What};
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -31,6 +31,10 @@ const MIN_SETTINGS: (u32, u32, u32) = (1, 4, 4);
 const EPIC_URL: &str = "https://store.epicgames.com/download";
 const WIKI_URL: &str = "https://wiki.cachyos.org/configuration/easy_anti_cheat/";
 const GFN_URL: &str = "https://www.nvidia.com/geforce-now/download/";
+/// So many steps has the guide.
+pub const STEPS: usize = 7;
+/// Their names, in turn.
+const NAMES: [&str; STEPS] = ["eac.s_prep", "eac.s_fw1", "eac.s_setup", "eac.s_fw2", "eac.s_epic", "eac.s_boot", "eac.s_back"];
 /// eac-setup's entry in the application menu ("Reboot into Easy Anti-Cheat")
 const LAUNCHER: &str = "/usr/local/share/applications/cachyos-eac-boot.desktop";
 /// GPT partition types only Windows creates: Microsoft reserved, Windows recovery
@@ -351,15 +355,19 @@ impl Eac {
         self.eac_kernel || self.eac_sdboot || self.eac_grub_hook || self.eac_entry.is_some() || self.launcher
     }
 
-    /// The steps before the first start of the game, and whether each is done.
-    fn todo(&self) -> [(bool, &'static str); 5] {
-        [(self.fw_ready(), tr("eac.s_fw1")), (self.setup_done(), tr("eac.s_setup")), (self.secure_boot == Some(true), tr("eac.s_fw2")), (self.epic, tr("eac.s_epic")), (self.in_eac, tr("eac.s_boot"))]
+    /// Which of the steps are done; `ready`: the person has read what to have at hand. (The keys are
+    /// changed already, or this is the EAC boot: then that is long past.)
+    fn done(&self, ready: bool) -> [bool; STEPS] {
+        [ready || self.ca_enrolled || self.in_eac, self.fw_ready(), self.setup_done(), self.secure_boot == Some(true), self.epic, false, false]
     }
 
-    /// So many of so many steps are done.
-    pub fn progress(&self) -> (usize, usize) {
-        let t = self.todo();
-        (t.iter().filter(|x| x.0).count(), t.len())
+    fn at(&self, ready: bool) -> usize {
+        self.done(ready).iter().position(|d| !d).unwrap_or(5)
+    }
+
+    /// The step the person is at (0: the first).
+    pub fn now(&self) -> usize {
+        self.at(Answers::load().ready)
     }
 
     /// It was begun here already.
@@ -376,6 +384,8 @@ impl Eac {
 pub struct Answers {
     /// Windows is installed next to CachyOS
     pub windows: Option<bool>,
+    /// "Before you start" was read: the keys and passphrases are at hand
+    pub ready: bool,
 }
 
 impl Answers {
@@ -399,57 +409,41 @@ impl Answers {
 
 // ---------------------------------------------------------------- widgets
 
-#[derive(Clone, Copy, PartialEq)]
-enum St {
-    Done,
-    Todo,
-    You,
-    Info,
-    Blocked,
-}
-
-fn st_word(s: St) -> (&'static str, Level) {
-    match s {
-        St::Done => (tr("eac.st_done"), Level::Ok),
-        St::Todo => (tr("eac.st_todo"), Level::Info),
-        St::You => (tr("eac.st_you"), Level::Warn),
-        St::Info => ("", Level::Info),
-        St::Blocked => (tr("eac.st_blocked"), Level::Fail),
-    }
-}
-
-/// A command to run in a terminal, with a copy button.
-pub(super) fn command(st: &Rc<Studio>, cmd: &str) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    b.add_css_class("cmd");
+/// A command for the terminal: in a box of its own, left to right in Arabic too, with Copy at its
+/// end; `main`: it is what is to be done now.
+pub(super) fn command(cmd: &str, main: bool) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("line-box");
+    b.add_css_class("eac-cmd");
     b.set_direction(gtk::TextDirection::Ltr);
-    // where a root command appears, say whose it is to run (not in the page intro)
+    let l = label(cmd, &["lo-cmd"]);
+    l.set_direction(gtk::TextDirection::Ltr);
+    l.set_xalign(0.0);
+    l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    l.set_attributes(Some(&super::propwin::whole()));
+    l.set_selectable(true);
+    l.set_can_focus(false);
+    l.set_hexpand(true);
+    l.set_valign(gtk::Align::Center);
+    // where a root command appears, say whose it is to run
     if cmd.starts_with("sudo ") {
         b.set_tooltip_text(Some(tr("p6.eac_root")));
     }
-    let l = gtk::Label::new(Some(&format!("$ {cmd}")));
-    // a command reads left to right in Arabic too
-    l.set_direction(gtk::TextDirection::Ltr);
-    l.set_selectable(true);
-    l.set_xalign(0.0);
-    l.set_hexpand(true);
-    l.set_wrap(true);
-    l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     b.append(&l);
-    let copy = gtk::Button::from_icon_name("studio-edit-copy-symbolic");
-    copy.add_css_class("flat");
-    copy.set_valign(gtk::Align::Center);
-    copy.set_tooltip_text(Some(tr("common.copy")));
-    copy.update_property(&[gtk::accessible::Property::Label(&format!("{} {cmd}", tr("common.copy")))]);
-    let w = Rc::downgrade(st);
-    let text = cmd.to_string();
-    copy.connect_clicked(move |b| {
-        b.clipboard().set_text(&text);
-        if let Some(st) = w.upgrade() {
-            st.toast(tr("common.copied"));
-        }
-    });
-    b.append(&copy);
+    if main {
+        let c = main_button(tr("g7.copy"));
+        c.set_valign(gtk::Align::Center);
+        c.update_property(&[gtk::accessible::Property::Label(&format!("{}: {cmd}", tr("g7.copy")))]);
+        let text = cmd.to_string();
+        c.connect_clicked(move |c| {
+            c.clipboard().set_text(&text);
+            c.set_tooltip_text(Some(tr("kit.copied")));
+            c.announce(tr("kit.copied"), gtk::AccessibleAnnouncementPriority::Medium);
+        });
+        b.append(&c);
+    } else {
+        b.append(&copy_button(cmd, cmd));
+    }
     b
 }
 
@@ -463,26 +457,8 @@ pub(super) fn open_uri(st: &Rc<Studio>, uri: &str) {
     });
 }
 
-fn link_button(st: &Rc<Studio>, text: &str, uri: &'static str) -> gtk::Button {
-    let b = gtk::Button::with_label(text);
-    b.set_halign(gtk::Align::Start);
-    let w = Rc::downgrade(st);
-    b.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            open_uri(&st, uri);
-        }
-    });
-    b
-}
-
 /// "Restart into the firmware settings", with a confirmation first.
-fn firmware_button(st: &Rc<Studio>, e: &Eac) -> gtk::Button {
-    let b = gtk::Button::with_label(tr("eac.fw_btn"));
-    b.set_halign(gtk::Align::Start);
-    b.set_sensitive(e.firmware_setup);
-    if !e.firmware_setup {
-        b.set_tooltip_text(Some(tr("eac.fw_unsupported")));
-    }
+fn firmware_button(st: &Rc<Studio>, b: &gtk::Button) {
     let w = Rc::downgrade(st);
     b.connect_clicked(move |_| {
         let Some(st) = w.upgrade() else { return };
@@ -510,83 +486,39 @@ fn firmware_button(st: &Rc<Studio>, e: &Eac) -> gtk::Button {
         });
         d.present(Some(&st.host));
     });
-    b
 }
 
-/// One numbered step: number (or a check), title, status word, then its content.
-/// Only what comes next is open; the details of the others open on demand.
-fn step(n: usize, title: &str, s: St, open: bool) -> (gtk::Box, gtk::Box) {
-    let card = super::home::room();
-    card.add_css_class("eac-step");
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    let num = gtk::Stack::new();
-    num.add_css_class("step-num");
-    num.set_valign(gtk::Align::Center);
-    num.add_named(&gtk::Label::new(Some(&n.to_string())), Some("num"));
-    let ck = gtk::Image::from_icon_name("studio-object-select-symbolic");
-    ck.set_pixel_size(12);
-    num.add_named(&ck, Some("check"));
-    num.set_visible_child_name(if s == St::Done { "check" } else { "num" });
-    head.append(&num);
-    let t = label(title, &["eac-step-title"]);
-    t.set_hexpand(true);
-    head.append(&t);
-    let (word, lvl) = st_word(s);
-    if !word.is_empty() {
-        head.append(&widgets::status(word, lvl));
-    }
-    card.append(&head);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    body.add_css_class("eac-step-body");
-    card.append(&body);
-    if s == St::Done {
-        card.add_css_class("done");
-    }
-    if !open {
-        body.set_visible(false);
-        let more = gtk::ToggleButton::builder().label(tr("tw6.details")).valign(gtk::Align::Center).build();
-        more.add_css_class("flat");
-        more.add_css_class("more-link");
-        more.update_property(&[gtk::accessible::Property::Label(&format!("{}: {title}", tr("tw6.details")))]);
-        let b = body.downgrade();
-        more.connect_toggled(move |m| {
-            if let Some(b) = b.upgrade() {
-                b.set_visible(m.is_active());
-            }
-        });
-        head.append(&more);
-    }
-    (card, body)
+/// A paragraph of a step.
+fn say(body: &gtk::Box, text: &str) -> gtk::Label {
+    let l = label(text, &["eac-p"]);
+    body.append(&l);
+    l
 }
 
-fn p(body: &gtk::Box, text: &str) {
-    body.append(&label(text, &["callout-text"]));
+/// Something to press, at the start of its line.
+fn press(body: &gtk::Box, b: &gtk::Button) {
+    b.set_halign(gtk::Align::Start);
+    b.add_css_class("eac-press");
+    body.append(b);
 }
 
-/// What this PC shows for one thing: a status icon, its name, what was read.
-fn fact(list: &Shelf, l: Level, title: &str, value: &str) {
-    let r = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+/// A warning or a remark: its sign, a title, the whole text.
+fn remark(warn: bool, title: &str, text: &str) -> Row {
+    Row::new(Sign::Glyph(if warn { "warn" } else { "info" }), title, text)
+}
+
+/// What this PC shows for one thing: its name, what was read, and how that is in a sign.
+pub(super) fn fact(body: &impl IsA<gtk::Box>, l: Level, title: &str, value: &str) -> Row {
+    let g = match l {
+        Level::Ok => "check",
+        Level::Info => "clock",
+        Level::Warn | Level::Fail => "warn",
+    };
+    let r = Row::new(Sign::Glyph(g), title, "");
+    r.what_is(value, l);
     r.add_css_class("eac-fact");
-    let i = widgets::level_icon(l);
-    i.set_valign(gtk::Align::Start);
-    i.set_margin_top(2);
-    r.append(&i);
-    let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    t.set_hexpand(true);
-    t.append(&label(title, &["eac-fact-title"]));
-    if !value.is_empty() {
-        t.append(&label(value, &["eac-fact-value"]));
-    }
-    r.append(&t);
-    list.put(&r);
-}
-
-fn facts(body: &gtk::Box) -> Shelf {
-    let f = Shelf::new(22.0, 15.0);
-    f.set_gaps(1.4, 0.5);
-    f.add_css_class("eac-facts");
-    body.append(&f);
-    f
+    body.upcast_ref::<gtk::Box>().append(&r);
+    r
 }
 
 fn ok_or(ok: bool, bad: Level) -> Level {
@@ -615,133 +547,381 @@ fn windows_hint(e: &Eac) -> String {
 
 // ---------------------------------------------------------------- the page
 
-/// The page's state. The widgets' handlers hold it (strongly); it holds the widgets weakly, so
-/// nothing keeps the page alive once it is closed.
-struct Ctx {
-    st: Rc<Studio>,
-    e: Eac,
-    a: RefCell<Answers>,
-    /// the steps; filled again when an answer changes
-    flow: glib::WeakRef<gtk::Box>,
+/// Shows or hides what only concerns a PC with Windows.
+type Follows = Box<dyn Fn(bool)>;
+
+/// The guide: seven steps as a path, the present one open, with the page's one main button in it.
+pub struct Guide {
+    st: std::rc::Weak<Studio>,
+    head: Rc<Status>,
+    page: Page,
+    windows: RefCell<Vec<Follows>>,
+    /// the PC is being read
+    reading: Cell<bool>,
 }
 
-impl Ctx {
-    fn flow(&self) -> gtk::Box {
-        self.flow.upgrade().unwrap_or_default()
+impl Guide {
+    pub fn new(st: &Rc<Studio>) -> Rc<Guide> {
+        let head = status(st);
+        head.say(tr("eac.title"), tr("common.looking"));
+        let again = button(tr("eac.recheck"));
+        head.end(&again);
+        let page = page(st, &head);
+        page.put(&loading(STEPS));
+        let g = Rc::new(Guide { st: Rc::downgrade(st), head, page, windows: RefCell::default(), reading: Cell::new(false) });
+        let me = Rc::downgrade(&g);
+        again.connect_clicked(move |_| {
+            if let Some(g) = me.upgrade() {
+                g.read();
+            }
+        });
+        g.read();
+        g
+    }
+
+    pub fn widget(&self) -> gtk::Widget {
+        self.page.widget()
+    }
+
+    /// Read the PC (off the window's thread), then show the steps for it. What is there stays until then.
+    fn read(self: &Rc<Self>) {
+        let Some(st) = self.st.upgrade().filter(|_| !self.reading.replace(true)) else { return };
+        let me = Rc::downgrade(self);
+        st.spawn(async move {
+            let e = engine::bg(read_state).await;
+            if let Some(g) = me.upgrade() {
+                g.reading.set(false);
+                g.fill(&Rc::new(e));
+            }
+        });
     }
 
     /// After a step the Center ran: read the PC again and show the page for it.
     fn recheck(self: &Rc<Self>) -> Rc<dyn Fn()> {
-        let (st, flow) = (Rc::downgrade(&self.st), self.flow.clone());
+        let me = Rc::downgrade(self);
         Rc::new(move || {
-            if let (Some(st), Some(flow)) = (st.upgrade(), flow.upgrade()) {
-                load(&st, &flow);
+            if let Some(g) = me.upgrade() {
+                g.read();
             }
         })
     }
-}
 
-fn fill(st: &Rc<Studio>, flow: &gtk::Box, e: Eac) {
-    let ctx = Rc::new(Ctx { st: st.clone(), e, a: RefCell::new(Answers::load()), flow: flow.downgrade() });
-    render(&ctx);
-}
+    /// `w` is only there with Windows on this PC.
+    fn with_windows(&self, w: &impl IsA<gtk::Widget>) {
+        let w = w.upcast_ref::<gtk::Widget>().downgrade();
+        self.windows.borrow_mut().push(Box::new(move |on| {
+            if let Some(w) = w.upgrade() {
+                w.set_visible(on);
+            }
+        }));
+    }
 
-/// Remember an answer and show the flow for it (after the click has finished).
-fn answer(c: &Rc<Ctx>, set: impl FnOnce(&mut Answers)) {
-    set(&mut c.a.borrow_mut());
-    c.a.borrow().save();
-    let c = c.clone();
-    glib::idle_add_local_once(move || {
-        render(&c);
-    });
-}
+    fn follow(&self, windows: bool) {
+        self.windows.borrow().iter().for_each(|f| f(windows));
+    }
 
-fn recheck_button(ctx: &Rc<Ctx>) -> gtk::Button {
-    let again = gtk::Button::with_label(tr("eac.recheck"));
-    again.set_valign(gtk::Align::Center);
-    again.add_css_class("ledge");
-    let f = ctx.recheck();
-    again.connect_clicked(move |b| {
-        b.set_sensitive(false);
-        f();
-    });
-    again
-}
-
-fn render(ctx: &Rc<Ctx>) {
-    widgets::clear(&ctx.flow());
-    let windows = ctx.a.borrow().windows_or(&ctx.e);
-    render_eac(ctx, windows);
-}
-
-/// Whether Windows is here too: found by itself, and the person can say otherwise.
-fn windows_line(ctx: &Rc<Ctx>, windows: bool) -> gtk::Widget {
-    let c = crate::kit::seg_row(tr("eac.q_win"), &windows_hint(&ctx.e), &[("yes", tr("eac.q_win_yes")), ("no", tr("eac.q_win_no"))], if windows { "yes" } else { "no" });
-    let me = Rc::downgrade(ctx);
-    c.on_change(move |id| {
-        let yes = id == "yes";
-        if let Some(ctx) = me.upgrade() {
-            answer(&ctx, move |a| a.windows = Some(yes));
+    fn fill(self: &Rc<Self>, e: &Rc<Eac>) {
+        let Some(st) = self.st.upgrade() else { return };
+        let a = Answers::load();
+        self.page.clear();
+        self.windows.borrow_mut().clear();
+        // ---- where you are
+        let now = e.at(a.ready);
+        let (l, head, sub) = if e.in_eac {
+            (Level::Ok, tr("eac.sum_in"), tr("eac.sum_in_d").to_string())
+        } else if !e.uefi {
+            (Level::Fail, tr("eac.sum_bios"), tr("eac.sum_bios_d").to_string())
+        } else if e.setup_done() && e.secure_boot == Some(true) && e.tpm2 && e.iommu {
+            (Level::Ok, tr("eac.sum_ready"), tr("eac.sum_ready_d").to_string())
+        } else {
+            (Level::Info, tr("eac.sum_todo"), trf("eac.sum_next", &[&tr(NAMES[now])]))
+        };
+        self.head.say(&format!("Fortnite: {head}"), &sub);
+        self.head.level((l != Level::Info).then_some(l));
+        if e.uefi {
+            self.page.put(&self.steps(&st, e, &a, now));
         }
-    });
-    let w = c.widget().clone();
-    // (the page holds the choice, and with it what it is about)
-    ctx.st.keep(Rc::new((c, ctx.clone())));
-    w
+        self.page.put(&self.other_ways(&st));
+        if e.uefi {
+            self.page.put(&notes(e));
+            if e.anything_installed() {
+                self.page.put(&self.removal(&st, e));
+            }
+        }
+        self.page.last(&links("", &[link_row(&st, Sign::Glyph("globe"), tr("eac.wiki"), &widgets::ltr(WIKI_URL), To::Web(WIKI_URL))]));
+        self.follow(a.windows_or(e));
+    }
+
+    /// The path. Done: a check. Now: its number filled, open. Later: its number in outline.
+    fn steps(self: &Rc<Self>, st: &Rc<Studio>, e: &Rc<Eac>, a: &Answers, now: usize) -> gtk::Box {
+        let g = group(tr("eac.path"), tr("eac.sub"));
+        let done = e.done(a.ready);
+        for (i, name) in NAMES.iter().enumerate() {
+            let r = if done[i] { Row::new(Sign::Pic(check()), tr(name), "") } else { super::gameready::nth_row(i + 1, tr(name), "") };
+            r.add_css_class("eac-step");
+            let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            body.add_css_class("eac-body");
+            r.words(&[(tr("eac.st_done"), None, Level::Ok), (tr("eac.st_now"), None, Level::Ok), (tr("eac.st_later"), None, Level::Info)]);
+            let here = i == now;
+            if done[i] {
+                r.add_css_class("done");
+                r.state(tr("eac.st_done"), Level::Ok);
+            } else if here {
+                r.add_css_class("now");
+                r.state(tr("eac.st_now"), Level::Ok);
+            } else {
+                r.add_css_class("later");
+                r.state(tr("eac.st_later"), Level::Info);
+            }
+            match i {
+                0 => self.prepare(e, a, &body, here),
+                1 => {
+                    // (what the Center cannot do for them)
+                    if here {
+                        r.set_what(tr("eac.st_you"));
+                    }
+                    firmware(st, e, &body, here);
+                }
+                2 => {
+                    if here && !e.settings_ok {
+                        r.what_is(tr("eac.st_blocked"), Level::Warn);
+                    }
+                    self.setup(st, e, &body, here);
+                }
+                3 => {
+                    if here {
+                        r.set_what(tr("eac.st_you"));
+                    }
+                    self.secure_boot(st, e, &body, here);
+                }
+                4 => epic(st, e, &body, here),
+                5 => self.play(st, e, &body, here),
+                _ => {
+                    say(&body, tr("eac.s_back_d"));
+                }
+            }
+            r.opens(&body);
+            // (in the EAC boot the way back is what one needs next)
+            r.open(here || e.in_eac && i >= 5);
+            g.add(&r);
+        }
+        g.root
+    }
+
+    /// Before you start: only what concerns this PC, and whether Windows is here too (found by
+    /// itself; the person can say otherwise).
+    fn prepare(self: &Rc<Self>, e: &Rc<Eac>, a: &Answers, b: &gtk::Box, here: bool) {
+        say(b, tr("eac.s_prep_d"));
+        if e.luks {
+            b.append(&remark(true, tr("eac.luks"), tr("eac.luks_d")));
+        }
+        let c = Rc::new(seg_row(tr("eac.q_win"), &windows_hint(e), &[("yes", tr("eac.q_win_yes")), ("no", tr("eac.q_win_no"))], if a.windows_or(e) { "yes" } else { "no" }));
+        let me = Rc::downgrade(self);
+        c.on_change(move |id| {
+            if let Some(g) = me.upgrade() {
+                let mut a = Answers::load();
+                a.windows = Some(id == "yes");
+                a.save();
+                g.follow(id == "yes");
+            }
+        });
+        b.append(c.widget());
+        // (one of two remarks, in a place as high as the higher one: nothing under it moves)
+        let s = gtk::Stack::builder().transition_type(gtk::StackTransitionType::None).build();
+        for (id, r) in [("yes", remark(true, tr("eac.bitlocker"), tr(if e.bitlocker { "eac.bitlocker_on" } else { "eac.bitlocker_d" }))), ("no", remark(false, tr("eac.no_win"), tr("eac.no_win_d")))] {
+            r.set_valign(gtk::Align::Start);
+            s.add_named(&r, Some(id));
+        }
+        b.append(&s);
+        // (the choice lives as long as what follows it)
+        self.windows.borrow_mut().push(Box::new(move |on| {
+            let _ = &c;
+            s.set_visible_child_name(if on { "yes" } else { "no" });
+        }));
+        if here {
+            let go = main_button(tr("eac.ready_go"));
+            let me = Rc::downgrade(self);
+            go.connect_clicked(move |_| {
+                if let Some(g) = me.upgrade() {
+                    let mut a = Answers::load();
+                    a.ready = true;
+                    a.save();
+                    g.read();
+                }
+            });
+            press(b, &go);
+        }
+    }
+
+    /// eac-setup itself.
+    fn setup(self: &Rc<Self>, st: &Rc<Studio>, e: &Eac, b: &gtk::Box, here: bool) {
+        match &e.settings {
+            Some(v) if e.settings_ok => fact(b, Level::Ok, "cachyos-settings", &trf("eac.settings_ok", &[&widgets::ltr(v)])),
+            Some(v) => fact(b, Level::Fail, "cachyos-settings", &trf("eac.settings_old", &[&widgets::ltr(v)])),
+            None => fact(b, Level::Fail, "cachyos-settings", tr("eac.settings_none")),
+        };
+        let (bm, bml) = match e.boot_manager.as_str() {
+            "limine" => (trf("eac.bm_ok", &[&"Limine"]), Level::Ok),
+            "systemd-boot" => (trf("eac.bm_ok", &[&"systemd-boot"]), Level::Ok),
+            "refind" => (trf("eac.bm_ok", &[&"rEFInd"]), Level::Ok),
+            "grub" => (tr("eac.bm_grub").to_string(), Level::Warn),
+            _ => (tr("eac.bm_unknown").to_string(), Level::Warn),
+        };
+        fact(b, bml, tr("eac.bm"), &bm);
+        fact(b, ok_or(e.ca_enrolled, Level::Info), tr("eac.f_ca"), if e.ca_enrolled { tr("eac.f_ca_yes") } else { tr("eac.f_ca_no") });
+        fact(b, ok_or(e.eac_kernel, Level::Info), tr("eac.f_kernel"), if e.eac_kernel { tr("eac.f_installed") } else { tr("eac.f_not_installed") });
+        let (ev, el) = match (&e.eac_entry, e.in_eac) {
+            (_, true) => (tr("eac.entry_in").to_string(), Level::Ok),
+            (Some(num), _) => (trf("eac.entry_ok", &[&widgets::ltr(&format!("Boot{num}"))]), Level::Ok),
+            (None, _) if e.boot_manager == "systemd-boot" && e.launcher => (tr("eac.entry_sdboot").to_string(), Level::Ok),
+            _ => (tr("eac.entry_no").to_string(), Level::Info),
+        };
+        fact(b, el, tr("eac.entry"), &ev);
+        if e.nvidia {
+            fact(b, Level::Info, tr("eac.gpu"), tr("eac.gpu_nvidia")).set_glyph("info");
+        }
+        if !e.dkms.is_empty() {
+            fact(b, Level::Warn, tr("eac.dkms"), &trf("eac.dkms_d", &[&widgets::ltr(&e.dkms.join(", "))]));
+        }
+        if e.setup_done() {
+            return;
+        }
+        if !e.settings_ok {
+            say(b, tr("eac.s_setup_update"));
+            let items = vec![(eac_run::CHANGES, tr("eac7.update_i1").to_string()), (eac_run::STAYS, tr("eac7.update_i2").to_string())];
+            let ok = if e.in_eac { Err(tr("eac7.not_in_eac")) } else { Ok(()) };
+            b.append(&eac_run::run_box(st, What::Update, tr("eac7.update_btn"), here, &["sudo pacman -Syu".to_string()], items, ok, self.recheck()));
+        }
+        if !e.fw_ready() {
+            say(b, tr("eac.s_setup_wait"));
+        }
+        say(b, tr("eac.s_setup_d"));
+        b.append(&command("sudo eac-setup", here && e.settings_ok));
+        // not run from here: it enrols keys in the firmware and makes its boot entry
+        say(b, tr("eac7.setup_manual"));
+        self.with_windows(&say(b, tr("eac.s_setup_win")));
+        say(b, tr("eac.s_setup_safe"));
+    }
+
+    /// Firmware, part 2: Secure Boot on (and, with Windows, that it still starts).
+    fn secure_boot(&self, st: &Rc<Studio>, e: &Eac, b: &gtk::Box, here: bool) {
+        let on = e.secure_boot == Some(true);
+        let (v, l) = match (e.secure_boot, e.setup_mode) {
+            (Some(true), _) => (tr("eac.sb_on"), Level::Ok),
+            (_, Some(true)) => (tr("eac.sb_setup"), Level::Info),
+            (Some(false), _) => (tr("eac.sb_off"), Level::Info),
+            _ => (tr("eac.unknown"), Level::Info),
+        };
+        fact(b, l, "Secure Boot", v);
+        let (v, l) = if e.ms_enrolled {
+            (tr("eac.ms_yes"), Level::Ok)
+        } else if e.setup_mode == Some(true) {
+            (tr("eac.ms_setup"), Level::Info)
+        } else {
+            (tr("eac.ms_no"), Level::Warn)
+        };
+        self.with_windows(&fact(b, l, tr("eac.ms"), v));
+        if !on {
+            say(b, tr("eac.s_fw2_d"));
+            if e.setup_done() {
+                to_firmware(st, e, b, here);
+            }
+        }
+        self.with_windows(&say(b, tr("eac.s_fw2_win")));
+    }
+
+    /// Into the EAC environment, and the check there.
+    fn play(self: &Rc<Self>, st: &Rc<Studio>, e: &Eac, b: &gtk::Box, here: bool) {
+        say(b, tr("eac.s_boot_d"));
+        b.append(&command("sudo eac-setup boot", here && !e.in_eac));
+        say(b, tr("eac7.boot_manual"));
+        if e.launcher {
+            say(b, tr("eac.s_boot_menu"));
+        }
+        let bm = match e.boot_manager.as_str() {
+            "limine" => "Limine",
+            "refind" => "rEFInd",
+            "grub" => "GRUB",
+            _ => "",
+        };
+        if !bm.is_empty() {
+            say(b, &trf("eac.s_boot_menu_no", &[&bm]));
+        }
+        say(b, tr("eac.s_status_d"));
+        let ok = if e.settings_ok { Ok(()) } else { Err(tr("eac7.status_needs")) };
+        b.append(&eac_run::run_box(st, What::Status, tr("eac7.status_btn"), here && e.in_eac, &["sudo eac-status".to_string()], vec![], ok, self.recheck()));
+    }
+
+    /// Taking the EAC setup out again (tested in a VM with Limine; docs/06): the firmware entry by
+    /// the person (a command to copy: the Center never changes firmware variables), then the rest in
+    /// one Remove through the root helper, with the commands it stands for one click away.
+    fn removal(self: &Rc<Self>, st: &Rc<Studio>, e: &Eac) -> gtk::Box {
+        let g = group("", "");
+        let f = g.fold(tr("eac.rm"), "");
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.add_css_class("eac-body");
+        say(&b, tr("eac.rm_d"));
+        if let Some(num) = &e.eac_entry {
+            say(&b, tr("eac.rm_entry"));
+            b.append(&command(&format!("sudo efibootmgr -b {num} -B"), false));
+            say(&b, tr("eac7.rm_entry_manual"));
+        }
+        let (items, cmds) = removal_list(e);
+        say(&b, tr("eac7.rm_rest"));
+        let ok = if e.in_eac {
+            Err(tr("eac7.not_in_eac"))
+        } else if e.eac_entry.is_some() {
+            Err(tr("eac7.rm_entry_first"))
+        } else {
+            Ok(())
+        };
+        b.append(&eac_run::run_box(st, What::Remove, tr("eac7.remove_btn"), false, &cmds, items, ok, self.recheck()));
+        say(&b, tr("eac.rm_keys"));
+        f.add(&b);
+        f.open(std::env::var("ANDALUS_CENTER_EAC_RUN").is_ok_and(|v| v.starts_with("remove")));
+        g.root
+    }
+
+    fn other_ways(&self, st: &Rc<Studio>) -> gtk::Box {
+        let g = group(tr("eac.alt"), tr("eac.alt_d"));
+        let r = do_row(Sign::Glyph("globe"), "GeForce NOW", tr("eac.alt_gfn_d"), tr("done.open"));
+        let w = Rc::downgrade(st);
+        r.on_press(move || {
+            if let Some(st) = w.upgrade() {
+                open_uri(&st, GFN_URL);
+            }
+        });
+        g.add(&r.row);
+        // (always there, so that nothing moves with the answer; only dimmed without Windows)
+        let win = Row::new(Sign::Glyph("window"), tr("eac.alt_win"), tr("eac.alt_win_d"));
+        win.words(&[(tr("eac.here"), None, Level::Info), (tr("eac.not_here"), None, Level::Info)]);
+        g.add(&win);
+        let win = win.downgrade();
+        self.windows.borrow_mut().push(Box::new(move |on| {
+            if let Some(r) = win.upgrade() {
+                r.state(tr(if on { "eac.here" } else { "eac.not_here" }), Level::Info);
+            }
+        }));
+        g.root
+    }
 }
 
-/// The EAC environment, with only the steps that apply.
-fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
-    let (st, e, flow) = (&ctx.st, &ctx.e, &ctx.flow());
-    let sb_on = e.secure_boot == Some(true);
-    let done = e.setup_done();
-    let fw1 = e.fw_ready();
-
-    // ---- where you are: the summary names the next step
-    let next = e.todo().iter().find(|(d, _)| !d).map_or("", |(_, t)| *t);
-    let (icon, head, sub) = if e.in_eac {
-        (Level::Ok, tr("eac.sum_in"), tr("eac.sum_in_d").to_string())
-    } else if !e.uefi {
-        (Level::Fail, tr("eac.sum_bios"), tr("eac.sum_bios_d").to_string())
-    } else if done && sb_on && e.tpm2 && e.iommu {
-        (Level::Ok, tr("eac.sum_ready"), tr("eac.sum_ready_d").to_string())
-    } else {
-        (Level::Info, tr("eac.sum_todo"), trf("eac.sum_next", &[&next]))
-    };
-    let sum = widgets::notice(icon, head, &sub);
-    sum.append(&recheck_button(ctx));
-    flow.append(&sum);
-    if !e.uefi {
-        alternatives(ctx, windows);
-        return;
+/// The button into the firmware settings, or why there is none and which key does it.
+fn to_firmware(st: &Rc<Studio>, e: &Eac, b: &gtk::Box, here: bool) {
+    let go = if here { main_button(tr("eac.fw_btn")) } else { button(tr("eac.fw_btn")) };
+    go.set_sensitive(e.firmware_setup);
+    firmware_button(st, &go);
+    press(b, &go);
+    if !e.firmware_setup {
+        say(b, tr("eac.fw_unsupported"));
     }
+}
 
-    let steps = crate::column::Cols::new();
-    steps.add_css_class("eac-steps");
-    let mut n = 0;
-    let mut at = || {
-        n += 1;
-        n
-    };
-
-    // ---- before you start: only what concerns this PC
-    let (c, b) = step(at(), tr("eac.s_prep"), St::Info, !done);
-    p(&b, tr("eac.s_prep_d"));
-    b.append(&windows_line(ctx, windows));
-    if windows {
-        b.append(&widgets::notice(Level::Warn, tr("eac.bitlocker"), if e.bitlocker { tr("eac.bitlocker_on") } else { tr("eac.bitlocker_d") }));
-    }
-    if e.luks {
-        b.append(&widgets::notice(Level::Warn, tr("eac.luks"), tr("eac.luks_d")));
-    }
-    steps.append(&c);
-
-    // ---- firmware, part 1: TPM, IOMMU, Setup Mode
-    let (c, b) = step(at(), tr("eac.s_fw1"), if fw1 { St::Done } else { St::You }, next == tr("eac.s_fw1"));
-    let f = facts(&b);
-    fact(&f, ok_or(e.tpm2, Level::Warn), "TPM 2.0", if e.tpm2 { tr("eac.tpm_ok") } else { tr("eac.tpm_no") });
-    fact(&f, ok_or(e.iommu, Level::Warn), "IOMMU", if e.iommu { tr("eac.iommu_ok") } else { tr("eac.iommu_no") });
-    let (kv, kl) = if e.ca_enrolled {
+/// Firmware, part 1: TPM, IOMMU, Setup Mode.
+fn firmware(st: &Rc<Studio>, e: &Eac, b: &gtk::Box, here: bool) {
+    fact(b, ok_or(e.tpm2, Level::Warn), "TPM 2.0", if e.tpm2 { tr("eac.tpm_ok") } else { tr("eac.tpm_no") });
+    fact(b, ok_or(e.iommu, Level::Warn), "IOMMU", if e.iommu { tr("eac.iommu_ok") } else { tr("eac.iommu_no") });
+    let (v, l) = if e.ca_enrolled {
         (tr("eac.keys_ca"), Level::Ok)
     } else if e.setup_mode == Some(true) {
         (tr("eac.keys_setup"), Level::Ok)
@@ -750,192 +930,60 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     } else {
         (tr("eac.keys_stock"), Level::Warn)
     };
-    fact(&f, kl, tr("eac.keys"), kv);
-    if !fw1 {
-        p(&b, tr("eac.s_fw1_d"));
-        if !e.keys_ready() {
-            p(&b, tr("eac.s_fw1_setup"));
-        }
-        if e.vendor.to_lowercase().contains("micro-star") {
-            b.append(&widgets::notice(Level::Info, "MSI", tr("eac.msi")));
-        }
-        b.append(&firmware_button(st, e));
+    fact(b, l, tr("eac.keys"), v);
+    if e.fw_ready() {
+        return;
     }
-    steps.append(&c);
-
-    // ---- eac-setup
-    let s = if done {
-        St::Done
-    } else if !e.settings_ok {
-        St::Blocked
-    } else if !fw1 {
-        St::Info
-    } else {
-        St::Todo
-    };
-    let (c, b) = step(at(), tr("eac.s_setup"), s, next == tr("eac.s_setup"));
-    let f = facts(&b);
-    match &e.settings {
-        Some(v) if e.settings_ok => fact(&f, Level::Ok, "cachyos-settings", &trf("eac.settings_ok", &[&widgets::ltr(v)])),
-        Some(v) => fact(&f, Level::Fail, "cachyos-settings", &trf("eac.settings_old", &[&widgets::ltr(v)])),
-        None => fact(&f, Level::Fail, "cachyos-settings", tr("eac.settings_none")),
+    say(b, tr("eac.s_fw1_d"));
+    if !e.keys_ready() {
+        say(b, tr("eac.s_fw1_setup"));
     }
-    let (bm, bml) = match e.boot_manager.as_str() {
-        "limine" => (trf("eac.bm_ok", &[&"Limine"]), Level::Ok),
-        "systemd-boot" => (trf("eac.bm_ok", &[&"systemd-boot"]), Level::Ok),
-        "refind" => (trf("eac.bm_ok", &[&"rEFInd"]), Level::Ok),
-        "grub" => (tr("eac.bm_grub").to_string(), Level::Warn),
-        _ => (tr("eac.bm_unknown").to_string(), Level::Warn),
-    };
-    fact(&f, bml, tr("eac.bm"), &bm);
-    fact(&f, ok_or(e.ca_enrolled, Level::Info), tr("eac.f_ca"), if e.ca_enrolled { tr("eac.f_ca_yes") } else { tr("eac.f_ca_no") });
-    fact(&f, ok_or(e.eac_kernel, Level::Info), tr("eac.f_kernel"), if e.eac_kernel { tr("eac.f_installed") } else { tr("eac.f_not_installed") });
-    let (ev, el) = match (&e.eac_entry, e.in_eac) {
-        (_, true) => (tr("eac.entry_in").to_string(), Level::Ok),
-        (Some(num), _) => (trf("eac.entry_ok", &[&widgets::ltr(&format!("Boot{num}"))]), Level::Ok),
-        (None, _) if e.boot_manager == "systemd-boot" && e.launcher => (tr("eac.entry_sdboot").to_string(), Level::Ok),
-        _ => (tr("eac.entry_no").to_string(), Level::Info),
-    };
-    fact(&f, el, tr("eac.entry"), &ev);
-    if e.nvidia {
-        fact(&f, Level::Info, tr("eac.gpu"), tr("eac.gpu_nvidia"));
+    if e.vendor.to_lowercase().contains("micro-star") {
+        b.append(&remark(false, "MSI", tr("eac.msi")));
     }
-    if !e.dkms.is_empty() {
-        fact(&f, Level::Warn, tr("eac.dkms"), &trf("eac.dkms_d", &[&widgets::ltr(&e.dkms.join(", "))]));
-    }
-    if !done {
-        if !e.settings_ok {
-            p(&b, tr("eac.s_setup_update"));
-            let items = vec![(eac_run::CHANGES, tr("eac7.update_i1").to_string()), (eac_run::STAYS, tr("eac7.update_i2").to_string())];
-            let ok = if e.in_eac { Err(tr("eac7.not_in_eac")) } else { Ok(()) };
-            b.append(&eac_run::run_box(st, What::Update, tr("eac7.update_btn"), &["sudo pacman -Syu".to_string()], items, ok, ctx.recheck()));
-        }
-        if !fw1 {
-            p(&b, tr("eac.s_setup_wait"));
-        }
-        p(&b, tr("eac.s_setup_d"));
-        b.append(&command(st, "sudo eac-setup"));
-        // not run from here: it enrols keys in the firmware and makes its boot entry
-        b.append(&manual_note(tr("eac7.setup_manual")));
-        if windows {
-            p(&b, tr("eac.s_setup_win"));
-        }
-        p(&b, tr("eac.s_setup_safe"));
-    }
-    steps.append(&c);
-
-    // ---- firmware, part 2: Secure Boot on (and, with Windows, that it still starts)
-    let (c, b) = step(at(), tr("eac.s_fw2"), if sb_on { St::Done } else if done { St::You } else { St::Info }, next == tr("eac.s_fw2"));
-    let f = facts(&b);
-    let (sv, sl) = match (e.secure_boot, e.setup_mode) {
-        (Some(true), _) => (tr("eac.sb_on"), Level::Ok),
-        (_, Some(true)) => (tr("eac.sb_setup"), Level::Info),
-        (Some(false), _) => (tr("eac.sb_off"), Level::Info),
-        _ => (tr("eac.unknown"), Level::Info),
-    };
-    fact(&f, sl, "Secure Boot", sv);
-    if windows {
-        let (mv, ml) = if e.ms_enrolled {
-            (tr("eac.ms_yes"), Level::Ok)
-        } else if e.setup_mode == Some(true) {
-            (tr("eac.ms_setup"), Level::Info)
-        } else {
-            (tr("eac.ms_no"), Level::Warn)
-        };
-        fact(&f, ml, tr("eac.ms"), mv);
-    }
-    if !sb_on {
-        p(&b, tr("eac.s_fw2_d"));
-        if done {
-            b.append(&firmware_button(st, e));
-        }
-    }
-    if windows {
-        p(&b, tr("eac.s_fw2_win"));
-    }
-    steps.append(&c);
-
-    // ---- the launcher
-    let (c, b) = step(at(), tr("eac.s_epic"), if e.epic { St::Done } else { St::Todo }, next == tr("eac.s_epic"));
-    let f = facts(&b);
-    fact(&f, ok_or(e.epic, Level::Info), "Epic Games Launcher", if e.epic { tr("eac.f_found") } else { tr("eac.f_not_found") });
-    if !e.epic {
-        p(&b, tr("eac.s_epic_d"));
-        b.append(&link_button(st, tr("eac.s_epic_btn"), EPIC_URL));
-    }
-    steps.append(&c);
-
-    // ---- into EAC, and the check there
-    let (c, b) = step(at(), tr("eac.s_boot"), if e.in_eac { St::Done } else if done && sb_on && e.tpm2 && e.iommu { St::Todo } else { St::Info }, e.in_eac || next == tr("eac.s_boot"));
-    p(&b, tr("eac.s_boot_d"));
-    b.append(&command(st, "sudo eac-setup boot"));
-    b.append(&manual_note(tr("eac7.boot_manual")));
-    if e.launcher {
-        p(&b, tr("eac.s_boot_menu"));
-    }
-    let bm = match e.boot_manager.as_str() {
-        "limine" => "Limine",
-        "refind" => "rEFInd",
-        "grub" => "GRUB",
-        _ => "",
-    };
-    if !bm.is_empty() {
-        p(&b, &trf("eac.s_boot_menu_no", &[&bm]));
-    }
-    p(&b, tr("eac.s_status_d"));
-    let ok = if e.settings_ok { Ok(()) } else { Err(tr("eac7.status_needs")) };
-    b.append(&eac_run::run_box(st, What::Status, tr("eac7.status_btn"), &["sudo eac-status".to_string()], vec![], ok, ctx.recheck()));
-    steps.append(&c);
-
-    // ---- back
-    let (c, b) = step(at(), tr("eac.s_back"), St::Info, e.in_eac);
-    p(&b, tr("eac.s_back_d"));
-    steps.append(&c);
-    flow.append(&steps);
-
-    // ---- taking it out again
-    if e.anything_installed() {
-        flow.append(&remove_card(ctx));
-    }
-
-    notes(ctx);
-    alternatives(ctx, windows);
+    to_firmware(st, e, b, here);
 }
 
-/// Taking the EAC setup out again (tested in a VM with Limine; docs/06): the firmware entry by
-/// the person (a command to copy: the Center never changes firmware variables), then the rest in
-/// one Remove through the root helper, with the commands it stands for one click away.
-fn remove_card(ctx: &Rc<Ctx>) -> gtk::Box {
-    let (st, e) = (&ctx.st, &ctx.e);
-    let card = super::home::room();
-    card.add_css_class("eac-step");
-    let ex = gtk::Expander::new(None);
-    ex.set_label_widget(Some(&label(tr("eac.rm"), &["eac-step-title"])));
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    b.set_margin_top(10);
-    p(&b, tr("eac.rm_d"));
-    if let Some(num) = &e.eac_entry {
-        p(&b, tr("eac.rm_entry"));
-        b.append(&command(st, &format!("sudo efibootmgr -b {num} -B")));
-        b.append(&manual_note(tr("eac7.rm_entry_manual")));
+/// The launcher the game comes through.
+fn epic(st: &Rc<Studio>, e: &Eac, b: &gtk::Box, here: bool) {
+    fact(b, ok_or(e.epic, Level::Info), "Epic Games Launcher", if e.epic { tr("eac.f_found") } else { tr("eac.f_not_found") });
+    if e.epic {
+        return;
     }
-    let (items, cmds) = removal_list(e);
-    p(&b, tr("eac7.rm_rest"));
-    let ok = if e.in_eac {
-        Err(tr("eac7.not_in_eac"))
-    } else if e.eac_entry.is_some() {
-        Err(tr("eac7.rm_entry_first"))
-    } else {
-        Ok(())
-    };
-    b.append(&eac_run::run_box(st, What::Remove, tr("eac7.remove_btn"), &cmds, items, ok, ctx.recheck()));
-    p(&b, tr("eac.rm_keys"));
-    ex.set_child(Some(&b));
-    if std::env::var("ANDALUS_CENTER_EAC_RUN").is_ok_and(|v| v.starts_with("remove")) {
-        ex.set_expanded(true);
+    say(b, tr("eac.s_epic_d"));
+    let go = if here { main_button(tr("eac.s_epic_btn")) } else { button(tr("eac.s_epic_btn")) };
+    let w = Rc::downgrade(st);
+    go.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            open_uri(&st, EPIC_URL);
+        }
+    });
+    press(b, &go);
+}
+
+/// The sign of a step that is done: a check, as large as the numbers of the others.
+fn check() -> gtk::Widget {
+    let b = gtk::CenterBox::new();
+    b.set_center_widget(Some(&crate::glyph::Glyph::new("check", 17)));
+    b.add_css_class("nth");
+    b.add_css_class("g7-nth");
+    b.upcast()
+}
+
+fn notes(e: &Eac) -> gtk::Box {
+    let g = group(tr("eac.notes"), "");
+    let mut items = vec![("eac.n_tourn", "eac.n_tourn_d"), ("eac.n_bios", "eac.n_bios_d")];
+    if e.nvidia || !e.dkms.is_empty() {
+        items.push(("eac.n_nvidia", "eac.n_nvidia_d"));
     }
-    card.append(&ex);
-    card
+    items.push(("eac.n_ban", "eac.n_ban_d"));
+    if e.boot_manager == "limine" {
+        items.push(("eac.n_never", "eac.n_never_d"));
+    }
+    for (t, d) in items {
+        g.add(&Row::new(Sign::None, tr(t), tr(d)));
+    }
+    g.root
 }
 
 /// What Remove takes out on this PC, in words for the confirmation, and as the commands it stands
@@ -986,76 +1034,6 @@ fn removal_list(e: &Eac) -> (Vec<(&'static str, String)>, Vec<String>) {
     (items, cmds)
 }
 
-/// A quiet line under a command the Center does not run itself, saying why.
-fn manual_note(text: &str) -> gtk::Box {
-    let r = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    r.add_css_class("eac-manual");
-    let i = gtk::Image::from_icon_name("studio-utilities-terminal-symbolic");
-    i.add_css_class("dimmed");
-    i.set_valign(gtk::Align::Start);
-    i.set_margin_top(1);
-    r.append(&i);
-    let l = label(text, &["eac-manual-text"]);
-    l.set_wrap(true);
-    l.set_hexpand(true);
-    r.append(&l);
-    r
-}
-
-fn notes(ctx: &Rc<Ctx>) {
-    let (st, e) = (&ctx.st, &ctx.e);
-    let warn = widgets::group(tr("eac.notes"), "");
-    let mut items = vec![(tr("eac.n_tourn"), tr("eac.n_tourn_d")), (tr("eac.n_bios"), tr("eac.n_bios_d"))];
-    if e.nvidia || !e.dkms.is_empty() {
-        items.push((tr("eac.n_nvidia"), tr("eac.n_nvidia_d")));
-    }
-    items.push((tr("eac.n_ban"), tr("eac.n_ban_d")));
-    if e.boot_manager == "limine" {
-        items.push((tr("eac.n_never"), tr("eac.n_never_d")));
-    }
-    for (t, d) in items {
-        let r = widgets::action_row(t, d);
-        r.add_prefix(&widgets::level_icon(Level::Info));
-        warn.add(&r);
-    }
-    let wiki = widgets::action_row(tr("eac.wiki"), &widgets::ltr(WIKI_URL));
-    wiki.add_prefix(&widgets::sym("studio-web-browser-symbolic"));
-    let wb = widgets::row_button(tr("done.open"));
-    let w = Rc::downgrade(st);
-    wb.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            open_uri(&st, WIKI_URL);
-        }
-    });
-    wiki.add_suffix(&wb);
-    wiki.set_activatable_widget(Some(&wb));
-    warn.add(&wiki);
-    ctx.flow().append(&warn);
-}
-
-fn alternatives(ctx: &Rc<Ctx>, windows: bool) {
-    let st = &ctx.st;
-    let alt = widgets::group(tr("eac.alt"), tr("eac.alt_d"));
-    if windows {
-        let win = widgets::action_row(tr("eac.alt_win"), tr("eac.alt_win_d"));
-        win.add_prefix(&widgets::sym("studio-computer-symbolic"));
-        alt.add(&win);
-    }
-    let gfn = widgets::action_row("GeForce NOW", tr("eac.alt_gfn_d"));
-    gfn.add_prefix(&widgets::sym("studio-web-browser-symbolic"));
-    let gb = widgets::row_button(tr("done.open"));
-    let w = Rc::downgrade(st);
-    gb.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            open_uri(&st, GFN_URL);
-        }
-    });
-    gfn.add_suffix(&gb);
-    gfn.set_activatable_widget(Some(&gb));
-    alt.add(&gfn);
-    ctx.flow().append(&alt);
-}
-
 /// The PC as read now, or as given by ANDALUS_CENTER_EAC_STATE=<file.json> (screenshots).
 pub fn read_state() -> Eac {
     if let Some(p) = std::env::var_os("ANDALUS_CENTER_EAC_STATE") {
@@ -1073,18 +1051,6 @@ pub fn print_state() {
         Ok(s) => println!("{s}"),
         Err(e) => eprintln!("andalus-center: {e}"),
     }
-}
-
-/// Read the PC (off the UI thread), then show the steps for it: the guide, which the page of the
-/// online games opens in its place.
-pub fn load(st: &Rc<Studio>, flow: &gtk::Box) {
-    widgets::clear(flow);
-    flow.append(&widgets::spinner_box(tr("common.looking")));
-    let (st2, f) = (st.clone(), flow.clone());
-    st.spawn(async move {
-        let e = engine::bg(read_state).await;
-        fill(&st2, &f, e);
-    });
 }
 
 #[cfg(test)]
@@ -1133,12 +1099,13 @@ mod tests {
         let mut e = Eac::default();
         let a = Answers::default();
         assert!(!a.windows_or(&e) && !e.started());
+        assert_eq!((e.at(false), e.at(true)), (0, 1), "first what to have at hand");
         // Windows from what was found
         e.eac_kernel = true;
         e.bitlocker = true;
         assert!(a.windows_or(&e) && e.started());
         // what the person said wins
-        let a = Answers { windows: Some(false) };
+        let a = Answers { windows: Some(false), ..Default::default() };
         assert!(!a.windows_or(&e));
     }
 
@@ -1157,6 +1124,11 @@ mod tests {
         assert!(!e.setup_done());
         e.eac_entry = Some("000A".into());
         assert!(e.setup_done() && e.fw_ready());
+        assert_eq!(e.at(false), 3, "the keys are changed: Secure Boot is next");
+        e.secure_boot = Some(true);
+        assert_eq!(e.at(false), 4);
+        e.epic = true;
+        assert_eq!(e.at(false), 5, "ready to play");
         // systemd-boot has no firmware entry: eac-setup's menu entry tells it
         let s = Eac { ca_enrolled: true, eac_kernel: true, boot_manager: "systemd-boot".into(), launcher: true, ..Default::default() };
         assert!(s.setup_done());

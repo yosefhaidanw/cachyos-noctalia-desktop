@@ -1,7 +1,7 @@
 //! Games → Online games: which well-known ones let Linux play, any other by its name, and the
 //! one-time setup of Fortnite (pages/eac.rs has its guide). The answers are the table's; without it
 //! nothing is claimed.
-use super::eac::{self, Eac};
+use super::eac::{self, Eac, Guide};
 use super::gamedetails;
 use super::gameknow::{verdict_line, Game, Know, News};
 use crate::engine::{self, Level};
@@ -104,7 +104,7 @@ struct Ui {
     begun: Cell<bool>,
     /// the list, or the guide
     both: gtk::Stack,
-    guide: gtk::Box,
+    guide: RefCell<Option<Rc<Guide>>>,
 }
 
 impl Ui {
@@ -190,8 +190,7 @@ impl Ui {
     fn say_fortnite(self: &Rc<Self>, e: &Eac) {
         widgets::clear(&self.fortnite);
         let g = group("", "");
-        let (n, of) = e.progress();
-        let state = if e.started() { trf("g7.f_n", &[&n, &of]) } else { String::new() };
+        let state = if e.started() { trf("g7.f_n", &[&(e.now() + 1), &eac::STEPS]) } else { String::new() };
         let r = thing_row(Sign::Glyph("shield"), "Fortnite", tr("g7.f_d"), Level::Info);
         r.row.state(&state, Level::Info);
         let u = Rc::downgrade(self);
@@ -204,12 +203,16 @@ impl Ui {
         self.fortnite.append(&g.root);
     }
 
-    /// The guide in the page's place, or back to the list.
+    /// The guide in the page's place, or back to the list. The window's Back says where it leads.
     fn open(&self, on: bool) {
-        if let Some(st) = self.st.upgrade().filter(|_| on && self.guide.first_child().is_none()) {
-            eac::load(&st, &self.guide);
+        let Some(st) = self.st.upgrade() else { return };
+        if on && self.guide.borrow().is_none() {
+            let g = Guide::new(&st);
+            self.both.add_named(&g.widget(), Some("guide"));
+            self.guide.replace(Some(g));
         }
         self.both.set_visible_child_name(if on { "guide" } else { "list" });
+        st.inside(on.then(|| tr("or.eac")));
     }
 }
 
@@ -224,7 +227,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     head.end(&entry);
     let p = page(st, &head);
     let v = || gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let (first, l, second, guide) = (v(), v(), v(), v());
+    let (first, l, second) = (v(), v(), v());
     let get = v();
     get.set_visible(false);
     let fortnite = v();
@@ -235,20 +238,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     p.wide(&second);
     let both = gtk::Stack::builder().transition_type(gtk::StackTransitionType::None).vhomogeneous(false).build();
     both.add_named(&p.widget(), Some("list"));
-    // ---- the guide's own view, with a way back
-    let inside = v();
-    inside.add_css_class("pg");
-    inside.add_css_class("k-page");
-    let back = widgets::up_button();
-    inside.append(&back);
-    inside.append(&super::title(tr("eac.title"), tr("eac.sub")));
-    guide.add_css_class("eac-flow");
-    inside.append(&guide);
-    let sc = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&inside).vexpand(true).build();
-    sc.add_css_class("shelf-in");
-    both.add_named(&sc, Some("guide"));
     let know = Know::new(st);
-    let ui = Rc::new(Ui { st: Rc::downgrade(st), know: know.clone(), head, entry: entry.clone(), list: l, get, fortnite, source: RefCell::default(), mine: RefCell::default(), ge: RefCell::default(), read: Cell::new(false), begun: Cell::new(false), both: both.clone(), guide });
+    let ui = Rc::new(Ui { st: Rc::downgrade(st), know: know.clone(), head, entry: entry.clone(), list: l, get, fortnite, source: RefCell::default(), mine: RefCell::default(), ge: RefCell::default(), read: Cell::new(false), begun: Cell::new(false), both: both.clone(), guide: RefCell::default() });
     st.keep(ui.clone());
     let u = Rc::downgrade(&ui);
     let up = move || {
@@ -256,10 +247,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         u.open(false);
         true
     };
-    st.on_up(up.clone());
-    back.connect_clicked(move |_| {
-        up();
-    });
+    st.on_up(up);
     let u = Rc::downgrade(&ui);
     let (src, row) = link_open(Sign::Glyph("globe"), tr("g7.l_src"), "", move || {
         if let Some(u) = u.upgrade() {
