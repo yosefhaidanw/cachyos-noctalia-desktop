@@ -90,6 +90,9 @@ mod tests {
                 continue;
             }
             assert!(words(id).is_some(), "{id} has no name for the home page");
+            // (one name everywhere: in the offer, in the settings, in the message, in "What changed")
+            let name = crate::strings_more::home7::STRINGS.iter().find(|s| s.0 == format!("offer.{id}")).unwrap();
+            assert_eq!((name.1, name.2), (&*t.name_in(andalus_core::l10n::Lang::En), &*t.name_in(andalus_core::l10n::Lang::Ar)), "{id}");
             for (k, en, ar) in crate::strings_more::home7::STRINGS.iter().filter(|s| s.0 == format!("offer.{id}.d")) {
                 assert!(en.chars().count() <= 76 && ar.chars().count() <= 76, "{k} is more than two lines");
             }

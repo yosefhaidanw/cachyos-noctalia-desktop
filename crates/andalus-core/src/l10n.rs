@@ -549,8 +549,8 @@ mod tests {
         // nested texts and data arguments
         let n = t!("now", "{} (now: {})", t!("ufw_enable", "firewall on (deny incoming by default)"), "disabled");
         assert_eq!(n.to_string(), "firewall on (deny incoming by default) (now: disabled)");
-        let d = t!("name", "{}", Arg::data("tweak", "ntsync", "name", "NTSync for Wine and Proton"));
-        assert_eq!(d.to_string(), "NTSync for Wine and Proton");
+        let d = t!("name", "{}", Arg::data("tweak", "ntsync", "name", "Smoother Windows games"));
+        assert_eq!(d.to_string(), "Smoother Windows games");
         assert_ne!(d.render(Lang::Ar), d.to_string());
         // an outside message stays as it is
         assert_eq!(Text::plain("pacman: error").render(Lang::En), "pacman: error");
@@ -558,7 +558,7 @@ mod tests {
         assert_eq!(rtl_start("Brave: نظيف".into()), "\u{200F}Brave: نظيف");
         assert_eq!(rtl_start("نظيف Brave".into()), "نظيف Brave");
         assert_eq!(rtl_start("(Brave) نظيف".into()), "\u{200F}(Brave) نظيف");
-        assert!(field(Lang::Ar, "tweak", "brave-debloat", "name", "x").starts_with('\u{200F}'));
+        assert!(field(Lang::Ar, "tweak", "firewall-kdeconnect", "name", "x").starts_with('\u{200F}'));
     }
 
     /// (the rest of the Arabic is compared with the data by datacheck.rs)

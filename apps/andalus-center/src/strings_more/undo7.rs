@@ -6,6 +6,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.off", "{}: off", "{}: متوقف"),
     ("un.reopen", "{} · in apps you open from now on", "{} · في التطبيقات التي تفتحها من الآن"),
     ("un.login", "{} · after you sign in again", "{} · بعد أن تسجّل الدخول من جديد"),
+    ("un.undone", "{}: as it was before", "{}: عاد كما كان"),
     ("un.why", "Why?", "لماذا؟"),
     ("un.failed", "{}: that did not work", "{}: لم ينجح ذلك"),
     ("un.failed_back", "Everything is as it was before.", "كل شيء كما كان من قبل."),
@@ -119,6 +120,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ut.h_undo_left", "Undo what is left…", "تراجع عن الباقي…"),
     ("ut.back_to", "Back to how it was: {}.", "يعود كما كان: {}."),
     ("ut.stay_since", "Changed since, so it stays: {}.", "تغيّر بعد ذلك فيبقى: {}."),
+    ("ut.undo_q", "Undo “{}”?", "التراجع عن «{}»؟"),
     ("ut.h_show", "Show it", "أرِني إياه"),
     ("ut.h_again", "Set again", "اضبطه من جديد"),
     // backups

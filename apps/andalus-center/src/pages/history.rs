@@ -798,7 +798,7 @@ fn ways(run: &str, did: &[Thing]) -> Ways {
     Ways { each, whole, simple: simple(&undo) }
 }
 
-fn simple(u: &Undo) -> bool {
+pub(super) fn simple(u: &Undo) -> bool {
     // (screens go back with their own question on them)
     u.job.ops.is_empty() && !u.user.is_empty() && u.not_undone.is_empty() && !u.user.iter().any(|e| e.kind == "screens")
 }

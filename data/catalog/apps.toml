@@ -1655,7 +1655,7 @@ packages.repo = "extra"
 recommended = true
 installed_on_reference = true
 license = "GPL-3.0"
-notes = "Installs the firewall and its settings page. The tweak \"Firewall on, LAN sharing allowed\" switches it on, after checking that nobody is cut off."
+notes = "Installs the firewall and its settings page. The setting \"A firewall that lets you share\" switches it on, after checking that nobody is cut off."
 
 [[app]]
 id = "flatpak-tools"
