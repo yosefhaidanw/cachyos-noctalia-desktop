@@ -120,6 +120,12 @@ pub(crate) fn one_undo(run: &str, id: &str) -> Result<Asked, String> {
 /// Take a run back. One setting that needs no password goes back at once, without a question and
 /// with an Undo in the message; everything else is asked about first.
 pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
+    undo_then(st, run, |_| ());
+}
+
+/// The same; `known` hears, as soon as the run was read, whether it goes back at once (true) or is
+/// asked about: the button that was pressed shows until then that it was.
+pub(crate) fn undo_then(st: &Rc<Studio>, run: String, known: impl FnOnce(bool) + 'static) {
     let st2 = st.clone();
     st.spawn(async move {
         let u = engine::bg(move || {
@@ -134,7 +140,9 @@ pub(crate) fn confirm_undo(st: &Rc<Studio>, run: String) {
         .await;
         if u.now.len() == 1 {
             crate::now::undo_run(&st2, &u.run, &u.now);
+            known(true);
         } else {
+            known(false);
             ask_undo(&st2, u);
         }
     });

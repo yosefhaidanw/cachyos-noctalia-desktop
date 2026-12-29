@@ -115,6 +115,11 @@ pub fn busy(st: &Studio, id: &str) -> bool {
     st.now.want.borrow().contains_key(id)
 }
 
+/// Any change is under way, a way back too.
+pub fn at_work(st: &Studio) -> bool {
+    st.now.busy.get()
+}
+
 /// Call `f` when what [`shown`] says may be another, for as long as the widget is there.
 pub fn listen(st: &Studio, w: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
     st.now.ears.borrow_mut().push((w.upcast_ref::<gtk::Widget>().downgrade(), Rc::new(f)));

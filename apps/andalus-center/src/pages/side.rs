@@ -4,7 +4,7 @@ use super::home::{heading, room, short};
 use super::lately::{self, Item};
 use crate::engine::{self, TState};
 use crate::glyph::Glyph;
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::kit::*;
 use crate::studio::Studio;
 use crate::theme::{self, Width};
@@ -55,9 +55,12 @@ struct Side {
     /// what the rows say
     shown: RefCell<Vec<Item>>,
     offer: gtk::Box,
+    face: RefCell<Option<Face>>,
     /// read, so that what is empty is known to be
     known: Cell<bool>,
     needs: Cell<usize>,
+    /// "Undo" that was pressed, while it is under way
+    undoing: RefCell<Option<gtk::Button>>,
 }
 
 impl Side {
@@ -65,8 +68,12 @@ impl Side {
     fn arrange(&self, w: Width) {
         let small = w == Width::Small;
         let begins = self.begin_lines.first_child().is_some();
-        let offers = self.offer.first_child().is_some() && !small;
-        let n = if begins { 0 } else { lines(w, offers) };
+        let offers = self.offer.first_child().is_some();
+        // (small: there is one place, and on its day it is the offer's)
+        let n = if begins || (small && offers) { 0 } else { lines(w, offers) };
+        if let Some(f) = self.face.borrow().as_ref() {
+            f.fit(small);
+        }
         let mut any = false;
         for (rank, x) in self.ranks.borrow().iter() {
             // (small: the first that there is)
@@ -120,8 +127,10 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Rc<dyn Fn(usize)>) {
         ranks: RefCell::default(),
         shown: RefCell::default(),
         offer: vertical(),
+        face: RefCell::default(),
         known: Cell::new(false),
         needs: Cell::new(0),
+        undoing: RefCell::default(),
     });
     s.root.add_css_class("lately");
     s.begin.add_css_class("begin");
@@ -214,12 +223,16 @@ fn fill(st: &Rc<Studio>, s: &Rc<Side>, first: bool) {
         if *s.shown.borrow() != l.items {
             widgets::clear(&s.rows);
             let new = l.items.iter().map(|i| {
-                let row = line(&st, i);
+                let row = line(&st, &s, i);
                 s.rows.append(&row);
                 (i.rank, row.upcast())
             });
             s.ranks.replace(new.collect());
             s.shown.replace(l.items);
+            s.undoing.replace(None);
+        } else if !crate::now::at_work(&st) {
+            // (it did not work, and that was said)
+            s.undone();
         }
         s.known.set(true);
         s.arrange(theme::width());
@@ -234,7 +247,7 @@ fn fill(st: &Rc<Studio>, s: &Rc<Side>, first: bool) {
     });
 }
 
-fn line(st: &Rc<Studio>, i: &Item) -> gtk::Box {
+fn line(st: &Rc<Studio>, s: &Rc<Side>, i: &Item) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.add_css_class("change");
     let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -254,11 +267,18 @@ fn line(st: &Rc<Studio>, i: &Item) -> gtk::Box {
         let u = gtk::Button::builder().child(&inner).valign(gtk::Align::Center).build();
         u.add_css_class("ledge");
         u.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("home.undo"), i.line))]);
-        let w = Rc::downgrade(st);
-        u.connect_clicked(move |_| {
-            if let Some(st) = w.upgrade() {
-                super::center::confirm_undo(&st, run.clone());
-            }
+        let (w, me) = (Rc::downgrade(st), Rc::downgrade(s));
+        u.connect_clicked(move |u| {
+            let (Some(st), Some(s)) = (w.upgrade(), me.upgrade()) else { return };
+            // (it is seen at once that it was pressed: the run is read first, then it goes back)
+            u.set_sensitive(false);
+            s.undoing.replace(Some(u.clone()));
+            let me = me.clone();
+            super::center::undo_then(&st, run.clone(), move |at_once| {
+                if let Some(s) = me.upgrade().filter(|_| !at_once) {
+                    s.undone();
+                }
+            });
         });
         row.append(&u);
     }
@@ -278,18 +298,43 @@ struct Stone<'a> {
     no: &'static str,
 }
 
-/// A raised stone that leads somewhere, with an × on it.
-fn stone(s: &Side, x: Stone, press: impl Fn() + 'static, no: impl Fn() + 'static) -> gtk::Overlay {
+/// The words on the stone of an offer: in a small window they are two lines, and its heading is one
+/// of them.
+struct Face {
+    head: gtk::Box,
+    name: (gtk::Label, String),
+    what: (gtk::Label, String),
+    does: Option<gtk::Label>,
+}
+
+impl Face {
+    fn fit(&self, small: bool) {
+        let ((nl, name), (wl, what)) = (&self.name, &self.what);
+        self.head.set_visible(!small);
+        nl.set_text(&if small { trf("h7.offer_name", &[name]) } else { name.clone() });
+        if let Some(d) = &self.does {
+            d.set_visible(!small);
+        }
+        wl.set_text(&match self.does.as_ref().filter(|_| small) {
+            Some(d) => trf("h7.two", &[what, &d.text()]),
+            None => what.clone(),
+        });
+    }
+}
+
+/// A raised stone that leads somewhere, and beside it an ×: a press on one is never the other.
+fn stone(s: &Rc<Side>, x: Stone, press: impl Fn() + 'static, no: impl Fn() + 'static) -> (gtk::Box, [gtk::Label; 2], Option<gtk::Label>) {
     let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     inner.append(&Glyph::new(x.icon, 20));
     let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
     words.set_valign(gtk::Align::Center);
     words.set_hexpand(true);
-    words.append(&label(x.name, &["rec-name"]));
     // (the whole sentence: it is what one decides by)
-    words.append(&label(x.what, &["rec-what"]));
-    if let Some(d) = x.does {
-        words.append(&label(d, &["rec-does"]));
+    let said = [label(x.name, &["rec-name"]), label(x.what, &["rec-what"])];
+    said.iter().for_each(|l| words.append(l));
+    let does = x.does.map(|d| label(d, &["rec-does"]));
+    if let Some(d) = &does {
+        words.append(d);
     }
     inner.append(&words);
     let b = gtk::Button::builder().child(&inner).build();
@@ -299,9 +344,11 @@ fn stone(s: &Side, x: Stone, press: impl Fn() + 'static, no: impl Fn() + 'static
     let what = [x.what, x.does.unwrap_or("")].join(" ");
     b.update_property(&[gtk::accessible::Property::Label(x.name), gtk::accessible::Property::Description(what.trim())]);
     b.connect_clicked(move |_| press());
-    let cell = gtk::Overlay::builder().child(&b).build();
+    b.set_hexpand(true);
+    let cell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     cell.add_css_class("rec-cell");
-    let c = gtk::Button::builder().child(&Glyph::new("win-close", 14)).tooltip_text(x.no).halign(gtk::Align::End).valign(gtk::Align::Center).build();
+    cell.append(&b);
+    let c = gtk::Button::builder().child(&Glyph::new("win-close", 14)).tooltip_text(x.no).valign(gtk::Align::Center).build();
     c.add_css_class("put-away");
     c.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", x.no, x.name))]);
     let gone = s.gone();
@@ -309,30 +356,42 @@ fn stone(s: &Side, x: Stone, press: impl Fn() + 'static, no: impl Fn() + 'static
         no();
         gone();
     });
-    cell.add_overlay(&c);
-    cell
+    cell.append(&c);
+    (cell, said, does)
 }
 
 impl Side {
+    /// "Undo" can be pressed again.
+    fn undone(&self) {
+        if let Some(b) = self.undoing.take() {
+            b.set_sensitive(true);
+        }
+    }
+
     /// What takes the offer away.
-    fn gone(&self) -> impl Fn() + Clone + 'static {
-        let (offer, root, rows) = (self.offer.downgrade(), self.root.downgrade(), self.rows.downgrade());
+    fn gone(self: &Rc<Self>) -> impl Fn() + Clone + 'static {
+        let me = Rc::downgrade(self);
         move || {
-            if let (Some(o), Some(root), Some(rows)) = (offer.upgrade(), root.upgrade(), rows.upgrade()) {
-                // (its height stays: what stands above it does not move under the pointer)
-                o.set_opacity(0.0);
-                o.set_sensitive(false);
-                o.set_can_target(false);
-                if rows.first_child().is_none() {
-                    root.remove_css_class("room");
-                }
+            let Some(s) = me.upgrade() else { return };
+            if theme::width() == Width::Small {
+                // (the last change has its place again)
+                s.face.replace(None);
+                widgets::clear(&s.offer);
+                return s.arrange(Width::Small);
+            }
+            // (its height stays: what stands above it does not move under the pointer)
+            s.offer.set_opacity(0.0);
+            s.offer.set_sensitive(false);
+            s.offer.set_can_target(false);
+            if s.rows.first_child().is_none() {
+                s.root.remove_css_class("room");
             }
         }
     }
 }
 
 /// For people who knew the places before 0.18: said once, in the offer's place.
-fn moved(st: &Rc<Studio>, s: &Side) {
+fn moved(st: &Rc<Studio>, s: &Rc<Side>) {
     let known = |st: &Rc<Studio>| {
         let w = Rc::downgrade(st);
         move |go: bool| {
@@ -347,7 +406,7 @@ fn moved(st: &Rc<Studio>, s: &Side) {
     };
     let (yes, no) = (known(st), known(st));
     let x = Stone { icon: "help", name: tr("or.moved"), what: tr("h7.moved_d"), does: None, tip: Some(tr("or.moved_d").into()), no: tr("wn.card_no") };
-    s.offer.append(&stone(s, x, move || yes(true), move || no(false)));
+    s.offer.append(&stone(s, x, move || yes(true), move || no(false)).0);
     s.arrange(theme::width());
 }
 
@@ -412,7 +471,8 @@ fn put_offer(st: &Rc<Studio>, s: &Rc<Side>, t: &andalus_core::tweaks::Tweak) {
             remember(&st, |x| x.suggest.put_away(&id));
         }
     };
-    let cell = stone(s, x, press, no);
+    let (cell, [name_l, what_l], does) = stone(s, x, press, no);
+    s.face.replace(Some(Face { head: top, name: (name_l, name), what: (what_l, what), does }));
     // (turned on, here or elsewhere, it is no offer any more)
     let (w, id, gone) = (Rc::downgrade(st), t.id.clone(), s.gone());
     crate::now::listen(st, &cell, move || {
