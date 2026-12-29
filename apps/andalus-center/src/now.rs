@@ -98,7 +98,6 @@ fn words(w: &Wait) -> String {
         Wait::Script => tr("un.w_script").into(),
         Wait::Service => tr("un.w_service").into(),
         Wait::Slow => tr("un.w_slow").into(),
-        Wait::Wallpaper => tr("un.w_wall").into(),
         Wait::Unsure => tr("un.w_look").into(),
     }
 }
@@ -460,7 +459,7 @@ mod tests {
 
     #[test]
     fn every_reason_has_words() {
-        for w in [Wait::Root, Wait::Missing("x".into()), Wait::Removes, Wait::Bundle, Wait::Script, Wait::Service, Wait::Slow, Wait::Wallpaper, Wait::Unsure] {
+        for w in [Wait::Root, Wait::Missing("x".into()), Wait::Removes, Wait::Bundle, Wait::Script, Wait::Service, Wait::Slow, Wait::Unsure] {
             assert!(!words(&w).starts_with("un."), "{w:?}");
         }
     }

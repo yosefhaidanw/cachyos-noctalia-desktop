@@ -321,10 +321,36 @@ fn at_once_and_back() {
     let two = ["less-motion".to_string(), "bluetooth".to_string()];
     assert_eq!(now::turn_on(&two, &all, &cat, &sys, None), Err(No::Waits("bluetooth".into(), Wait::Root)));
     assert_eq!(off("bluetooth"), Err(No::Waits("bluetooth".into(), Wait::Root)));
-    // the colours follow the wallpaper: another scheme goes through the review
-    andalus_core::settings::kwrite("kdeglobals", "General", "ColorScheme", Some("MaterialYouDark")).unwrap();
-    assert_eq!(on("look-colors-breeze-dark", None), Err(No::Waits("look-colors-breeze-dark".into(), Wait::Wallpaper)));
-    andalus_core::settings::kwrite("kdeglobals", "General", "ColorScheme", Some("Mine")).unwrap();
     same(&home, &before, "nothing happened");
     assert_eq!(records(), n);
+
+    // the colours follow the wallpaper: fixed ones stop the program that makes them, Undo starts it
+    // again, and not where the person has it switched off
+    let runs = home.join(".cache/daemon");
+    tool(&bin.join("pgrep"), "#!/bin/sh\n[ -f \"$HOME/.cache/daemon\" ] && echo 1\n");
+    tool(&bin.join("kde-material-you-colors"), "#!/bin/sh\nif [ \"$1\" = --stop ]; then rm -f \"$HOME/.cache/daemon\"; else : > \"$HOME/.cache/daemon\"; fi\n");
+    andalus_core::settings::kwrite("kdeglobals", "General", "ColorScheme", Some("MaterialYouDark")).unwrap();
+    let entry = home.join(".config/autostart/kde-material-you-colors.desktop");
+    let there = || {
+        for _ in 0..40 {
+            if runs.exists() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        false
+    };
+    put(&runs, "");
+    let mine = files(&home);
+    let r = on("look-colors-breeze-dark", None).unwrap().unwrap();
+    assert!(!runs.exists(), "it would paint over the new colours");
+    assert!(now::undo(&r.run).unwrap());
+    assert!(there(), "the colours follow the wallpaper again");
+    same(&home, &mine, "back to the wallpaper's colours");
+    std::fs::remove_file(&runs).unwrap();
+    put(&entry, "[Desktop Entry]\nName=x\nExec=x\nHidden=true\n");
+    let r = on("look-colors-breeze-dark", None).unwrap().unwrap();
+    assert!(now::undo(&r.run).unwrap());
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    assert!(!runs.exists(), "switched off by the person");
 }

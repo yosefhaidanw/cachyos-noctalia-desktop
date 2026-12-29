@@ -22,7 +22,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.w_script", "It takes several steps.", "يحتاج إلى عدة خطوات."),
     ("un.w_service", "It starts something that keeps running in the background.", "يشغّل شيئًا يبقى يعمل في الخلفية."),
     ("un.w_slow", "It takes a while.", "يستغرق بعض الوقت."),
-    ("un.w_wall", "Your colours follow the wallpaper now, and this ends that.", "ألوانك تتبع الخلفية الآن، وهذا يوقف ذلك."),
     ("un.w_look", "It is worth a look before it is done.", "يستحق نظرة قبل تنفيذه."),
     // one program goes
     ("un.gone_t", "Remove {}?", "إزالة {}؟"),

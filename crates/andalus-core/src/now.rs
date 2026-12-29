@@ -32,8 +32,6 @@ pub enum Wait {
     Service,
     /// it takes long (Klassy makes its icons anew)
     Slow,
-    /// the colours follow the wallpaper now, and Undo alone does not start that again
-    Wallpaper,
     /// what it writes is not known beforehand
     Unsure,
 }
@@ -104,9 +102,6 @@ pub fn waits(t: &Tweak, cat: &Catalog, sys: &System) -> Option<Wait> {
     }
     if let Some(p) = t.missing_part() {
         return Some(Wait::Missing(p.split_once(':').map_or(p, |x| x.1).to_string()));
-    }
-    if t.notify.iter().any(|n| n == "material-you-stop") && crate::settings::kread_opt("kdeglobals", "General", "ColorScheme").is_some_and(|s| s.starts_with("MaterialYou")) {
-        return Some(Wait::Wallpaper);
     }
     None
 }
