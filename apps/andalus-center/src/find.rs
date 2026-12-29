@@ -376,6 +376,7 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     v.push(Hit { title: tr("su.add_at").into(), names: pair("su.add_at"), kind: String::new(), words: "autostart startup add program launch automatically login إضافة برنامج يفتح تلقائيا بدء التشغيل".into(), page: "startup".into(), at: Some("add".into()), sign: Sign::Glyph("plus") });
     v.push(Hit { title: tr("pk.dialog").into(), names: pair("pk.dialog"), kind: String::new(), words: "pack share give friends community apps look حزمة مشاركة إعطاء أصدقاء المجتمع تطبيقات مظهر".into(), page: "profiles".into(), at: Some("pack".into()), sign: Sign::Glyph("plus") });
     v.extend(crate::pages::phone::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("ph.kind").into(), words: (*words).into(), page: "phone".into(), at: Some((*at).into()), sign: Sign::Glyph("phone") }));
+    v.extend(crate::pages::net::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("or.net").into(), words: (*words).into(), page: crate::order::THING.into(), at: Some((*at).into()), sign: Sign::Glyph("net") }));
     for (key, page, at, sign, words) in [
         ("or.play", "games", None, "game", "game run work proton protondb library steam heroic epic gog تعمل لعبة مكتبة"),
         ("g7.l_start", "games", Some("does-not-start"), "tool", "game crash black screen freeze will not start launch لعبة لا تعمل تتجمد شاشة سوداء تنهار"),

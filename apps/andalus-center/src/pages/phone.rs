@@ -1,38 +1,37 @@
-//! "Phone and sharing": which program fits (LocalSend for files now and then, KDE Connect for phone
-//! and PC working together), its steps with their true state, and what to look at when the phone is
-//! not found. Reached from Apps, "I come from Windows" and the search. What can be seen of this PC is
-//! read by core's `phone` and by `kdeconnect`; the firewall is opened by the tweak that exists for it,
-//! through the review. Nothing is paired and no service is started here: KDE Connect's own window does
-//! that. The page is read anew when KDE Connect tells of a change and when the window comes back to
-//! the front; nothing asks again and again.
-use super::home::{heading, room};
-use crate::engine::{self, Ctx, TState};
-use crate::glyph::Glyph;
-use crate::i18n::{tr, trf, tx};
-use crate::kdeconnect::{self, Device, Link};
-use crate::pic::Pic;
-use crate::shelf::{self, Head, Shelf};
+//! "Phone": the phone that is connected, with its battery and what one does with it (send files, send
+//! what was copied, let it ring); how to connect one; LocalSend for files without pairing; and what to
+//! look at when the phone does not appear.
+//!
+//! KDE Connect does the work and is asked over the session's bus; it is never started unasked. We start
+//! a pairing and show its code. A phone that asks from its side is answered in KDE Connect's own window.
+//! The page hears of changes; nothing asks again and again.
+use crate::engine::{self, Ctx};
+use crate::glance::own;
+use crate::handset::Handset;
+use crate::i18n::{tr, trf, trn};
+use crate::kdeconnect::{self, Battery, Device, Kind, Link, No};
+use crate::kit::*;
+use crate::qr::{self, Qr};
 use crate::studio::Studio;
-use crate::theme::{self, Width};
+use crate::theme;
 use crate::widgets::{self, label, ltr};
-use adw::prelude::*;
 use andalus_core::phone::{self, App, Seen, Wall};
-use andalus_core::profile::Profile;
+use andalus_core::reach::Known;
 use andalus_core::roles;
-use gtk::glib;
+use gtk::{gio, glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-/// Its tabs, as the search and ANDALUS_CENTER_OPEN name them, and the words they are found by.
+/// Its places, as the search and ANDALUS_CENTER_OPEN name them, and the words they are found by.
 pub const PLACES: [(&str, &str, &str); 3] = [
-    ("send", "ph.t_send", "localsend airdrop nearby quick share send receive files photos wifi إرسال استقبال صور ملفات"),
-    ("together", "ph.t_together", "kde connect phone link notifications clipboard sms pair media إشعارات حافظة اقتران ربط"),
+    ("send", "ph.p_send", "localsend airdrop nearby quick share send receive files photos wifi إرسال استقبال صور ملفات"),
+    ("together", "ph.p_pair", "kde connect phone link notifications clipboard sms pair media qr إشعارات حافظة اقتران ربط رمز"),
     ("lost", "ph.t_lost", "phone not found cannot see discover same network guest firewall vpn لا يظهر الهاتف لا يتصل شبكة ضيوف جدار"),
 ];
 
-const ASK: usize = 0;
-const LOST: usize = 3;
+/// So long a phone has to answer; KDE Connect itself gives up after 30 seconds.
+const PATIENCE: Duration = Duration::from_secs(32);
 
 pub fn load_css() {
     theme::sheet(include_str!("../phone.css"), 15);
@@ -45,32 +44,36 @@ fn name(a: App) -> &'static str {
     }
 }
 
-fn tab_of(a: App) -> usize {
+fn setting(a: App) -> &'static str {
     match a {
-        App::LocalSend => 1,
-        App::KdeConnect => 2,
+        App::LocalSend => Known::LocalSend.setting(),
+        App::KdeConnect => Known::KdeConnect.setting(),
     }
 }
 
-// ------------------------------------------------------------------------------- what is so, in steps
+// ------------------------------------------------------------------------------------------ what is so
 
 /// All that is known now.
 #[derive(Debug, Clone, PartialEq)]
 struct Facts {
     seen: Seen,
     link: Link,
+    /// LocalSend, KDE Connect: installed
     here: [bool; 2],
-    rule: Rule,
 }
 
-/// What the tweak for the home network says of itself.
+/// What the page is about.
 #[derive(Debug, Clone, PartialEq)]
-enum Rule {
-    Offer,
-    /// its rules are there already
-    There,
-    /// not on this PC, and why
-    Cannot(String),
+enum Stage {
+    /// KDE Connect is not installed
+    NotHere,
+    Off,
+    Silent,
+    /// these are connected
+    Near(Vec<Device>),
+    /// paired, and none of them near
+    Away(Device),
+    None,
 }
 
 impl Facts {
@@ -81,201 +84,145 @@ impl Facts {
     fn devices(&self) -> &[Device] {
         if let Link::On(v) = &self.link { v } else { &[] }
     }
-}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Act {
-    Install(App),
-    Open(App),
-    Firewall,
-    /// the tweak on its own page
-    Tweak,
-    Tab(usize),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Sign {
-    /// so it is
-    Done,
-    /// something is in the way
-    Warn,
-    /// not yet, or only the person can know
-    Todo,
-    /// something before it comes first
-    Later,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct Step {
-    sign: Sign,
-    title: String,
-    /// what is seen from here
-    say: String,
-    /// what the person looks at
-    you: String,
-    act: Option<(String, Act)>,
-    quiet: Option<(String, Act)>,
-    devices: Vec<Device>,
-}
-
-impl Step {
-    fn new(sign: Sign, title: String, say: String) -> Step {
-        Step { sign, title, say, you: String::new(), act: None, quiet: None, devices: vec![] }
-    }
-
-    fn act(mut self, text: String, a: Act) -> Step {
-        self.act = Some((text, a));
-        self
-    }
-}
-
-fn install(f: &Facts, a: App) -> Step {
-    let title = trf("ph.on_pc", &[&name(a)]);
-    if f.here(a) { Step::new(Sign::Done, title, tr("ph.here").into()) } else { Step::new(Sign::Todo, title, tr("ph.not_here").into()).act(tr("ph.install").into(), Act::Install(a)) }
-}
-
-fn run(f: &Facts, a: App, title: String) -> Step {
-    let on = || Step::new(Sign::Done, title.clone(), trf("ph.run_yes", &[&name(a)]));
-    let open = |s: Step| s.act(trf("ph.open", &[&name(a)]), Act::Open(a));
-    if !f.here(a) {
-        return Step::new(Sign::Later, title, tr("ph.after").into());
-    }
-    match a {
-        App::KdeConnect => match f.link {
-            Link::On(_) => on(),
-            Link::Silent => open(Step::new(Sign::Warn, title, tr("ph.silent").into())),
-            Link::Off => open(Step::new(Sign::Todo, title, tr("ph.run_no_link").into())),
-        },
-        App::LocalSend if !f.seen.localsend_runs => open(Step::new(Sign::Todo, title, tr("ph.run_no_send").into())),
-        App::LocalSend if !f.seen.localsend_listens => Step::new(Sign::Warn, title, trf("ph.run_deaf", &[&a.ports().0])),
-        App::LocalSend => on(),
-    }
-}
-
-fn ports(a: App) -> String {
-    let (x, y) = a.ports();
-    ltr(&if x == y { x.to_string() } else { format!("{x}-{y}") })
-}
-
-fn wall(f: &Facts, a: App, title: String) -> Step {
-    let say = |s: Sign, t: String| Step::new(s, title.clone(), t);
-    let closed = |t: String| match &f.rule {
-        Rule::Cannot(why) => Step { you: why.clone(), ..say(Sign::Warn, t) },
-        _ if !f.here(a) => say(Sign::Later, tr("ph.after").into()),
-        _ => say(Sign::Warn, t).act(tr("ph.allow").into(), Act::Firewall),
-    };
-    match f.seen.wall(a) {
-        Wall::Off => {
-            let mut s = say(Sign::Done, tr("ph.wall_off").into());
-            if f.rule == Rule::Offer {
-                s.quiet = Some((tr("ph.wall_more").into(), Act::Tweak));
-            }
-            s
+    fn stage(&self) -> Stage {
+        if !self.here(App::KdeConnect) {
+            return Stage::NotHere;
         }
-        Wall::Open => say(Sign::Done, tr("ph.wall_open").into()),
-        Wall::Closed if f.rule == Rule::There && f.here(a) => say(Sign::Warn, tr("ph.wall_own").into()),
-        Wall::Closed => closed(tr("ph.wall_closed").into()),
-        Wall::Moved(old) => {
-            let now = f.seen.net.as_ref().map_or("", |n| n.range.as_str());
-            closed(trf("ph.wall_moved", &[&ltr(old), &ltr(now)]))
-        }
-        Wall::Other(who) => say(Sign::Todo, trf("ph.wall_other", &[&ltr(who), &ports(a)])),
-        Wall::NoNet => say(Sign::Todo, tr("ph.wall_no_net").into()),
-        Wall::Unknown => say(Sign::Todo, tr("ph.wall_unknown").into()),
-    }
-}
-
-/// The way from nothing to a phone that is connected.
-fn steps(f: &Facts, a: App) -> Vec<Step> {
-    let mut v = vec![install(f, a), run(f, a, tr("ph.run").into()), wall(f, a, tr("ph.wall").into())];
-    let phone = Step::new(Sign::Todo, trf("ph.app", &[&name(a)]), trf("ph.app_d", &[&name(a)]));
-    match a {
-        App::LocalSend => {
-            v.push(phone);
-            v.push(Step::new(if f.here(a) { Sign::Todo } else { Sign::Later }, tr("ph.send").into(), tr("ph.send_d").into()));
-        }
-        App::KdeConnect => {
-            let d = f.devices();
-            v.push(if d.iter().any(|d| d.hand()) { Step::new(Sign::Done, trf("ph.app", &[&name(a)]), tr("ph.app_seen").into()) } else { phone });
-            let mut p = if d.iter().any(|d| d.hand() && d.paired) {
-                Step::new(Sign::Done, tr("ph.pair").into(), tr("ph.pair_ok").into())
-            } else if !f.here(a) {
-                Step::new(Sign::Later, tr("ph.pair").into(), tr("ph.pair_d").into())
-            } else {
-                Step::new(Sign::Todo, tr("ph.pair").into(), tr("ph.pair_d").into())
-            };
-            if matches!(f.link, Link::On(_)) {
-                if d.is_empty() {
-                    p.you = tr("ph.pair_none").into();
+        match &self.link {
+            Link::Off => Stage::Off,
+            Link::Silent => Stage::Silent,
+            Link::On(all) => {
+                let hands = || all.iter().filter(|d| d.hand() && d.paired);
+                let near: Vec<Device> = hands().filter(|d| d.near).cloned().collect();
+                match hands().next() {
+                    _ if !near.is_empty() => Stage::Near(near),
+                    Some(d) => Stage::Away(d.clone()),
+                    None => Stage::None,
                 }
-                p.devices = d.to_vec();
-                p.act = Some((trf("ph.open", &[&name(a)]), Act::Open(a)));
             }
-            v.push(p);
         }
     }
+}
+
+fn called(d: &Device) -> String {
+    if d.name.is_empty() { tr("ph.no_name").into() } else { own(&d.name) }
+}
+
+/// The heading: which phone, and how it stands.
+fn head(f: &Facts) -> (String, &'static str) {
+    if let Some(d) = f.devices().iter().find(|d| d.asks && !d.paired) {
+        return (trf("ph.h_asks", &[&called(d)]), tr("ph.h_asks_d"));
+    }
+    match f.stage() {
+        Stage::Near(v) if v.len() > 1 => (trn("ph.h_near_n", v.len(), &[]), tr("ph.h_near_d")),
+        Stage::Near(v) => (trf("ph.h_near", &[&called(&v[0])]), tr("ph.h_near_d")),
+        _ if f.seen.net.is_none() => (tr("ph.h_no_net").into(), tr("ph.h_no_net_d")),
+        Stage::Away(d) => (trf("ph.h_away", &[&called(&d)]), tr("ph.h_away_d")),
+        Stage::Off => (tr("ph.h_off").into(), tr("ph.h_off_d")),
+        Stage::Silent => (tr("ph.h_silent").into(), tr("ph.h_silent_d")),
+        Stage::None => (tr("ph.h_none").into(), tr("ph.h_none_d")),
+        Stage::NotHere => (tr("ph.link").into(), tr("ph.h_none_d")),
+    }
+}
+
+/// Beside the phone, in words; only what asks for something, or what the picture cannot say.
+fn battery_words(b: Option<Battery>) -> (&'static str, Level) {
+    match b {
+        None => (tr("ph.b_unknown"), Level::Info),
+        Some(b) if b.low() => (tr("ph.b_low"), Level::Warn),
+        Some(b) if b.charging => (tr("ph.b_charging"), Level::Ok),
+        Some(_) => ("", Level::Info),
+    }
+}
+
+/// The firewall in the way of a program that is here: what the row says.
+fn wall(f: &Facts, a: App) -> Option<(String, String)> {
+    if !f.here(a) {
+        return None;
+    }
+    match f.seen.wall(a) {
+        Wall::Closed => Some((tr("ph.w_closed").into(), trf("ph.w_closed_d", &[&name(a)]))),
+        Wall::Moved(_) => Some((tr("ph.w_closed").into(), tr("ph.w_moved_d").into())),
+        _ => None,
+    }
+}
+
+/// Something to look at when the phone does not appear. `well`: this PC's side is seen to be fine;
+/// None: only the person can tell.
+#[derive(Debug, Clone, PartialEq)]
+struct Cause {
+    well: Option<bool>,
+    title: String,
+    say: String,
+    fire: Option<App>,
+}
+
+fn causes(f: &Facts) -> Vec<Cause> {
+    let cause = |well, title: String, say: String| Cause { well, title, say, fire: None };
+    let two = |a: String, b: &'static str| format!("{a} {}", tr(b));
+    let mut v = vec![match &f.seen.net {
+        None => cause(Some(false), tr("ph.l_net").into(), tr("ph.l_no_net").into()),
+        Some(n) if !n.wifi => cause(Some(true), tr("ph.l_net").into(), two(tr("ph.l_cable").into(), "ph.l_net_you")),
+        Some(n) => cause(Some(true), tr("ph.l_net").into(), two(n.name.as_ref().map_or(tr("ph.l_wifi_no").into(), |n| trf("ph.l_wifi", &[&own(n)])), "ph.l_net_you")),
+    }];
+    for a in App::ALL.into_iter().filter(|a| f.here(*a)) {
+        let t = trf("ph.l_wall", &[&name(a)]);
+        v.push(match f.seen.wall(a) {
+            Wall::Off | Wall::Open => cause(Some(true), t, tr("ph.l_wall_ok").into()),
+            Wall::Closed | Wall::Moved(_) => Cause { fire: Some(a), ..cause(Some(false), t, wall(f, a).unwrap_or_default().1) },
+            Wall::Other(who) => {
+                let (x, y) = a.ports();
+                cause(None, t, trf("ph.l_wall_other", &[&ltr(who), &ltr(&if x == y { x.to_string() } else { format!("{x}-{y}") })]))
+            }
+            Wall::NoNet | Wall::Unknown => cause(None, t, tr("ph.l_wall_unknown").into()),
+        });
+    }
+    v.push(cause(None, tr("ph.l_app").into(), tr("ph.l_app_d").into()));
+    v.push(cause(None, tr("ph.l_guest").into(), tr("ph.l_guest_you").into()));
+    let vpn = f.seen.vpn.iter().filter(|n| !n.starts_with("tailscale")).take(3).map(|n| ltr(n)).collect::<Vec<_>>().join(", ");
+    v.push(if vpn.is_empty() { cause(None, tr("ph.l_vpn").into(), tr("ph.l_vpn_you").into()) } else { cause(Some(false), tr("ph.l_vpn").into(), trf("ph.l_vpn_yes", &[&vpn])) });
     v
 }
 
-/// "It does not find my phone": each with what is seen here and what the person looks at.
-fn causes(f: &Facts) -> Vec<Step> {
-    let mut v = vec![];
-    let with = |mut s: Step, you: &'static str| {
-        s.you = tr(you).into();
-        s
-    };
-    let (sign, say) = match &f.seen.net {
-        None => (Sign::Warn, tr("ph.l_no_net").to_string()),
-        Some(n) if !n.wifi => (Sign::Done, tr("ph.l_cable").into()),
-        Some(n) => (Sign::Done, n.name.as_ref().map_or(tr("ph.l_wifi_no").into(), |n| trf("ph.l_wifi", &[&own(n)]))),
-    };
-    v.push(with(Step::new(sign, tr("ph.l_net").into(), say), "ph.l_net_you"));
-    v.push(with(Step::new(Sign::Todo, tr("ph.l_guest").into(), tr("ph.l_guest_d").into()), "ph.l_guest_you"));
-    let mine: Vec<App> = App::ALL.into_iter().filter(|a| f.here(*a)).collect();
-    if mine.is_empty() {
-        v.push(Step::new(Sign::Warn, tr("ph.l_none").into(), tr("ph.l_none_d").into()).act(tr("ph.t_ask").into(), Act::Tab(ASK)));
-    }
-    for a in &mine {
-        v.push(with(run(f, *a, trf("ph.l_run", &[&name(*a)])), "ph.l_run_you"));
-    }
-    // (one line when both are treated alike)
-    if mine.len() == 2 && matches!((f.seen.wall(mine[0]), f.seen.wall(mine[1])), (a, b) if a == b && !matches!(a, Wall::Other(_))) {
-        v.push(wall(f, mine[0], tr("ph.l_wall_all").into()));
-    } else {
-        v.extend(mine.iter().map(|a| wall(f, *a, trf("ph.l_wall", &[&name(*a)]))));
-    }
-    let vpn = f.seen.vpn.iter().take(3).map(|n| ltr(n)).collect::<Vec<_>>().join(", ");
-    v.push(with(if vpn.is_empty() { Step::new(Sign::Done, tr("ph.l_vpn").into(), tr("ph.l_vpn_no").into()) } else { Step::new(Sign::Warn, tr("ph.l_vpn").into(), trf("ph.l_vpn_yes", &[&vpn])) }, "ph.l_vpn_you"));
-    if let Some(ip) = f.seen.net.as_ref().and_then(|n| n.address.as_ref()) {
-        v.push(with(Step::new(Sign::Todo, tr("ph.l_ip").into(), trf("ph.l_ip_d", &[&ltr(ip)])), "ph.l_ip_you"));
-    }
-    v
+/// For [`crate::glance::phone`]. A KDE Connect that does not run is not asked.
+pub async fn short() -> Option<(String, bool)> {
+    let Link::On(v) = kdeconnect::read().await else { return None };
+    in_short(&v)
 }
 
-/// A name from outside inside a sentence of ours: it keeps its own direction and does not turn
-/// what is around it.
-fn own(name: &str) -> String {
-    format!("\u{2068}{name}\u{2069}")
+fn in_short(v: &[Device]) -> Option<(String, bool)> {
+    let mut hands = v.iter().filter(|d| d.hand() && d.paired);
+    let Some(d) = hands.clone().find(|d| d.near) else { return hands.next().map(|_| (tr("ph.short_away").into(), false)) };
+    Some(match d.battery {
+        Some(b) => (trf("nw.pair", &[&called(d), &ltr(&super::machine::percent(b.charge.into()))]), b.low()),
+        None => (called(d), false),
+    })
 }
 
-// ------------------------------------------------------------------------------------------ the page
+// ------------------------------------------------------------------------------------------- the page
 
 struct Ui {
     st: Weak<Studio>,
     ctx: Rc<Ctx>,
-    head: Rc<Head>,
-    body: gtk::Box,
-    tab: Cell<usize>,
+    status: Rc<Status>,
+    /// answers a phone that asks, at the heading
+    answer: gtk::Button,
+    page: Page,
     facts: RefCell<Option<Facts>>,
-    /// the part that is shown, and the list in it
-    list: RefCell<Option<gtk::Box>>,
-    shown: RefCell<Vec<Step>>,
-    /// a question is on its way; another one came meanwhile
-    asking: Cell<bool>,
+    /// what the rooms were built for; a battery alone builds nothing anew
+    built: RefCell<Option<Facts>>,
+    /// the one of several that is shown
+    chosen: RefCell<String>,
+    phone: RefCell<Option<(Handset, gtk::Label)>>,
+    found: RefCell<Option<ThingList>>,
+    /// "iPhone" was chosen for the steps
+    iphone: Cell<bool>,
+    /// we asked this one, and how that ended for the last one
+    asked: RefCell<Option<String>>,
+    refused: RefCell<Option<String>>,
+    reading: Cell<bool>,
     again: Cell<bool>,
-    /// "Look again" was pressed: it is said when nothing is new
-    pressed: Cell<bool>,
-    /// a change was told: it is read a moment later, once for all that come together
     soon: Cell<bool>,
     watch: RefCell<Option<kdeconnect::Watch>>,
     active: RefCell<Option<glib::SignalHandlerId>>,
@@ -289,302 +236,678 @@ impl Drop for Ui {
     }
 }
 
-fn quiet(text: &str) -> gtk::Button {
-    let b = gtk::Button::with_label(text);
-    b.add_css_class("flat");
-    b.add_css_class("more-link");
-    b.set_halign(gtk::Align::Start);
-    if let Some(l) = b.child().and_downcast::<gtk::Label>() {
-        l.set_wrap(true);
-        l.set_xalign(0.0);
+/// The facts without what changes all the time.
+fn shape(f: &Facts) -> Facts {
+    let mut f = f.clone();
+    if let Link::On(v) = &mut f.link {
+        v.iter_mut().for_each(|d| d.battery = None);
+        // (those that are only seen have rows of their own, which follow by themselves)
+        v.retain(|d| d.paired);
     }
-    b
+    f
+}
+
+pub fn build(st: &Rc<Studio>) -> gtk::Widget {
+    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let at = st.take_at();
+    st.fill_when_ready(&holder, move |st, ctx, holder| {
+        let status = status(st);
+        let page = page(st, &status);
+        let answer = main_button(tr("ph.answer"));
+        answer.set_visible(false);
+        status.end(&answer);
+        let w = Rc::downgrade(st);
+        answer.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                open_app(&st, App::KdeConnect);
+            }
+        });
+        page.put(&loading(3));
+        holder.append(&page.widget());
+        let ui = Rc::new(Ui {
+            st: Rc::downgrade(st),
+            ctx: ctx.clone(),
+            status,
+            answer,
+            page,
+            facts: RefCell::default(),
+            built: RefCell::default(),
+            chosen: RefCell::default(),
+            phone: RefCell::default(),
+            found: RefCell::default(),
+            iphone: Cell::new(false),
+            asked: RefCell::default(),
+            refused: RefCell::default(),
+            reading: Cell::new(false),
+            again: Cell::new(false),
+            soon: Cell::new(false),
+            watch: RefCell::default(),
+            active: RefCell::default(),
+        });
+        ui.read(at);
+        // back from KDE Connect's or LocalSend's window, or from a network's settings
+        let w = Rc::downgrade(&ui);
+        ui.active.replace(Some(st.win.connect_is_active_notify(move |win| {
+            if let Some(u) = w.upgrade().filter(|_| win.is_active()) {
+                u.stir();
+            }
+        })));
+        let w = Rc::downgrade(&ui);
+        st.spawn(async move {
+            let w2 = w.clone();
+            let watch = kdeconnect::watch(move || {
+                if let Some(u) = w2.upgrade() {
+                    u.stir();
+                }
+            })
+            .await;
+            if let Some(u) = w.upgrade() {
+                u.watch.replace(watch);
+            }
+        });
+        st.keep(ui);
+    });
+    holder.upcast()
 }
 
 impl Ui {
-    fn presses(self: &Rc<Self>, b: &gtk::Button, a: Act) {
-        let u = Rc::downgrade(self);
-        b.connect_clicked(move |_| {
-            if let Some(u) = u.upgrade() {
-                u.follow(a);
-            }
-        });
-    }
-
-    fn follow(self: &Rc<Self>, a: Act) {
+    fn read(self: &Rc<Self>, at: Option<String>) {
         let Some(st) = self.st.upgrade() else { return };
-        // (the profile's English name names the snapshot)
-        let review = |apps: Vec<String>, tweaks: Vec<String>, title: &str| st.review(Profile { name: "Phone and sharing".into(), apps, tweaks, ..Default::default() }, title.to_string());
-        match a {
-            Act::Install(a) => review(vec![a.id().into()], vec![], name(a)),
-            Act::Firewall => review(vec![], vec![phone::TWEAK.into()], tr("ph.review")),
-            Act::Tweak => st.go_at("tweaks", Some(phone::TWEAK.into())),
-            Act::Open(a) => open_app(&st, a),
-            Act::Tab(i) => {
-                // (not from inside the button that goes with the part)
-                let u = self.clone();
-                glib::idle_add_local_once(move || {
-                    u.head.light(i);
-                    u.open(i);
-                    u.head.root.child_focus(gtk::DirectionType::TabForward);
-                });
-            }
-        }
-    }
-
-    fn open(self: &Rc<Self>, i: usize) {
-        self.tab.set(i);
-        widgets::clear(&self.body);
-        self.list.replace(None);
-        self.shown.borrow_mut().clear();
-        match i {
-            ASK => self.question(),
-            LOST => self.part(&room_lost()),
-            i => self.part(&room_of(self, if i == 1 { App::LocalSend } else { App::KdeConnect })),
-        }
-        self.show();
-        if let Some(sc) = self.body.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
-            sc.vadjustment().set_value(0.0);
-        }
-    }
-
-    // ---------------------------------------------------------------------------- the question
-
-    fn question(self: &Rc<Self>) {
-        let two = Shelf::new(24.0, 14.0);
-        two.set_gaps(1.4, 1.0);
-        for (tab, pic, title, say, facts) in [(1, "phone-send", "ph.q_send", "ph.q_send_d", ["ph.s_send_and", "ph.s_send_ios"]), (2, "phone-link", "ph.q_link", "ph.q_link_d", ["ph.s_link_and", "ph.s_link_ios"])] {
-            let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let p = Pic::tweak(pic, None, "");
-            theme::follow(&p, {
-                let p = p.downgrade();
-                move |w| {
-                    if let Some(p) = p.upgrade() {
-                        p.set_shape(if w == Width::Small { 2.3 } else { 2.0 });
-                    }
-                }
-            });
-            v.append(&p);
-            v.append(&label(tr(title), &["need-title"]));
-            v.append(&label(tr(say), &["need-sub"]));
-            for f in facts {
-                v.append(&label(tr(f), &["ph-fact"]));
-            }
-            let b = gtk::Button::builder().child(&v).build();
-            b.add_css_class("ledge");
-            b.add_css_class("ph-card");
-            b.update_property(&[gtk::accessible::Property::Label(tr(title)), gtk::accessible::Property::Description(&format!("{} {}. {}.", tr(say), tr(facts[0]), tr(facts[1])))]);
-            self.presses(&b, Act::Tab(tab));
-            two.put(&b);
-        }
-        let w = two.downgrade();
-        theme::follow(&two, move |x| {
-            if let Some(two) = w.upgrade() {
-                // (two answers do not grow without end)
-                two.set_columns(24.0, 14.0, Some(if x == Width::Widest { 3 } else { 2 }));
-            }
-        });
-        self.body.append(&two);
-    }
-
-    // ------------------------------------------------------------------------------- the lists
-
-    /// A list that is filled when it is known, and a room beside it (under it in a small window).
-    fn part(self: &Rc<Self>, side: &gtk::Box) {
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, theme::rem(1.8));
-        let left = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        left.set_hexpand(true);
-        let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        list.append(&widgets::spinner_box(tr("common.looking")));
-        left.append(&list);
-        let foot = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        foot.add_css_class("ph-foot");
-        if self.tab.get() != LOST {
-            let l = quiet(tr("ph.lost"));
-            self.presses(&l, Act::Tab(LOST));
-            foot.append(&l);
-        }
-        let again = quiet(tr("ph.again"));
-        let u = Rc::downgrade(self);
-        again.connect_clicked(move |_| {
-            if let Some(u) = u.upgrade() {
-                u.pressed.set(true);
-                u.read();
-            }
-        });
-        foot.append(&again);
-        left.append(&foot);
-        side.set_valign(gtk::Align::Start);
-        side.add_css_class("ph-side");
-        b.append(&left);
-        b.append(side);
-        theme::follow(&b, {
-            let (b, side) = (b.downgrade(), side.downgrade());
-            move |w| {
-                let (Some(b), Some(side)) = (b.upgrade(), side.upgrade()) else { return };
-                let small = w == Width::Small;
-                b.set_orientation(if small { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal });
-                side.set_size_request(if small { -1 } else { theme::rem(21.0) }, -1);
-                side.set_hexpand(small);
-            }
-        });
-        self.body.append(&b);
-        self.list.replace(Some(list));
-    }
-
-    /// Show what is known; nothing is touched when it is what is shown already.
-    fn show(self: &Rc<Self>) {
-        let (facts, list) = (self.facts.borrow(), self.list.borrow());
-        let (Some(f), Some(list)) = (facts.as_ref(), list.as_ref()) else { return };
-        let all = match self.tab.get() {
-            LOST => causes(f),
-            1 => steps(f, App::LocalSend),
-            _ => steps(f, App::KdeConnect),
-        };
-        if *self.shown.borrow() == all {
-            return;
-        }
-        // (the keyboard stays on the line it was on)
-        let mut at = None;
-        if let Some(x) = list.focus_child() {
-            at = std::iter::successors(list.first_child(), |w| w.next_sibling()).position(|w| w == x);
-        }
-        widgets::clear(list);
-        let numbers = self.tab.get() != LOST;
-        let now = all.iter().position(|s| s.sign != Sign::Done);
-        for (i, s) in all.iter().enumerate() {
-            list.append(&self.line(s, i, numbers, now == Some(i)));
-        }
-        if let Some(i) = at {
-            let line = std::iter::successors(list.first_child(), |w| w.next_sibling()).nth(i);
-            if !line.is_some_and(|l| l.child_focus(gtk::DirectionType::TabForward)) {
-                list.child_focus(gtk::DirectionType::TabForward);
-            }
-        }
-        self.shown.replace(all);
-    }
-
-    fn line(self: &Rc<Self>, s: &Step, i: usize, numbers: bool, now: bool) -> gtk::Widget {
-        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        root.add_css_class("ph-step");
-        root.set_accessible_role(gtk::AccessibleRole::Group);
-        let sign: gtk::Widget = match s.sign {
-            Sign::Done => Glyph::new("check", 24).upcast(),
-            Sign::Warn if !numbers => Glyph::new("warn", 20).upcast(),
-            _ if numbers => gtk::Label::new(Some(&(i + 1).to_string())).upcast(),
-            _ => Glyph::new("find", 20).upcast(),
-        };
-        sign.set_hexpand(true);
-        sign.set_halign(gtk::Align::Center);
-        let num = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        num.add_css_class("ph-num");
-        num.set_valign(gtk::Align::Start);
-        num.set_hexpand(false);
-        match s.sign {
-            Sign::Done => num.add_css_class("done"),
-            Sign::Warn => num.add_css_class("warn"),
-            _ if now && numbers => num.add_css_class("now"),
-            _ => {}
-        }
-        num.append(&sign);
-        root.append(&num);
-        if s.sign == Sign::Later {
-            root.add_css_class("later");
-        }
-        let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        v.set_hexpand(true);
-        v.set_valign(gtk::Align::Center);
-        v.append(&label(&s.title, &["need-title"]));
-        v.append(&label(&s.say, &["need-sub"]));
-        if !s.you.is_empty() {
-            v.append(&label(&s.you, &["ph-you"]));
-        }
-        for d in &s.devices {
-            v.append(&device(d));
-        }
-        if let Some((t, a)) = &s.quiet {
-            let b = quiet(t);
-            self.presses(&b, *a);
-            v.append(&b);
-        }
-        root.append(&v);
-        if let Some((t, a)) = &s.act {
-            let b = gtk::Button::with_label(t);
-            b.add_css_class("ledge");
-            b.set_valign(gtk::Align::Start);
-            b.update_property(&[gtk::accessible::Property::Description(&s.title)]);
-            self.presses(&b, *a);
-            root.append(&b);
-        }
-        let how = match s.sign {
-            Sign::Done => tr(if numbers { "ph.done" } else { "ph.s_ok" }),
-            Sign::Warn => tr("ph.s_look"),
-            Sign::Todo if !numbers => tr("ph.s_you"),
-            _ => "",
-        };
-        let name = if numbers { trf("ph.step", &[&(i + 1), &s.title]) } else { s.title.clone() };
-        root.update_property(&[gtk::accessible::Property::Label(&if how.is_empty() { name } else { format!("{name}. {how}") })]);
-        root.upcast()
-    }
-
-    // ------------------------------------------------------------------------------ looking anew
-
-    fn read(self: &Rc<Self>) {
-        let Some(st) = self.st.upgrade() else { return };
-        if self.asking.replace(true) {
+        if self.reading.replace(true) {
             return self.again.set(true);
         }
         let here = App::ALL.map(|a| self.ctx.installed.contains_key(a.id()));
-        let rule = match self.ctx.state(phone::TWEAK) {
-            TState::Applied => Rule::There,
-            TState::Unavailable(v) => Rule::Cannot(v.iter().map(tx).collect::<Vec<_>>().join("\n")),
-            _ => Rule::Offer,
-        };
-        let u = Rc::downgrade(self);
+        let w = Rc::downgrade(self);
         st.spawn(async move {
             let link = kdeconnect::read().await;
             let seen = engine::bg(phone::read).await;
-            let Some(u) = u.upgrade() else { return };
-            let old = u.facts.replace(Some(Facts { seen, link, here, rule }));
-            if let (true, true, Some(st)) = (u.pressed.take(), old == *u.facts.borrow(), u.st.upgrade()) {
-                st.toast(tr("ph.same"));
-            }
+            let Some(u) = w.upgrade() else { return };
+            // (the service is there: so the program is, whatever package it came with)
+            let here = [here[0], here[1] || link != Link::Off];
+            u.facts.replace(Some(Facts { seen, link, here }));
+            u.answered();
             u.show();
-            u.asking.set(false);
+            if let Some(at) = at {
+                arrive_at(&u.page.root, &at);
+            }
+            press(&u.page.root);
+            u.reading.set(false);
             if u.again.take() {
-                u.read();
+                u.read(None);
             }
         });
     }
 
-    /// Something was told: read a moment later, once.
+    /// Something was told: read a moment later, once for all that come together.
     fn stir(self: &Rc<Self>) {
         if self.soon.replace(true) {
             return;
         }
-        let u = Rc::downgrade(self);
-        glib::timeout_add_local_once(Duration::from_millis(500), move || {
-            if let Some(u) = u.upgrade() {
+        let w = Rc::downgrade(self);
+        glib::timeout_add_local_once(Duration::from_millis(400), move || {
+            if let Some(u) = w.upgrade() {
                 u.soon.set(false);
-                u.read();
+                u.read(None);
             }
         });
     }
+
+    /// What became of the phone we asked.
+    fn answered(&self) {
+        let Some(id) = self.asked.borrow().clone() else { return };
+        let f = self.facts.borrow();
+        let d = f.as_ref().and_then(|f| f.devices().iter().find(|d| d.id == id));
+        match d {
+            Some(d) if d.asked => return,
+            Some(d) if d.paired => {
+                if let Some(st) = self.st.upgrade() {
+                    st.toast(&trf("ph.paired_now", &[&called(d)]));
+                }
+            }
+            _ => drop(self.refused.replace(Some(id))),
+        }
+        self.asked.replace(None);
+    }
+
+    fn show(self: &Rc<Self>) {
+        let Some(f) = self.facts.borrow().clone() else { return };
+        let (title, sub) = head(&f);
+        self.status.say(&title, sub);
+        self.answer.set_visible(f.devices().iter().any(|d| d.asks && !d.paired));
+        let new = shape(&f);
+        if self.built.borrow().as_ref() != Some(&new) {
+            self.built.replace(Some(new));
+            self.lay(&f);
+        }
+        self.tell(&f);
+    }
+
+    fn lay(self: &Rc<Self>, f: &Facts) {
+        let Some(st) = self.st.upgrade() else { return };
+        self.page.clear();
+        self.phone.replace(None);
+        self.found.replace(None);
+        let stage = f.stage();
+        match &stage {
+            Stage::Near(v) => self.page.put(&self.phone_room(v)),
+            Stage::Away(d) => self.page.put(&self.away_room(d)),
+            Stage::Off | Stage::Silent => self.page.put(&self.off_room(&st)),
+            Stage::NotHere | Stage::None => self.page.put(&self.pair_room(&st, f, stage == Stage::NotHere, false)),
+        }
+        self.page.put(&self.files_room(&st, f));
+        if let Some(o) = self.others_room(&st, f, &stage) {
+            self.page.put(&o);
+        }
+        self.page.put(&self.lost_room(&st, f));
+        self.page.last(&links("", &[link_row(&st, Sign::Glyph("phone"), tr("ph.more"), tr("ph.more_d"), To::App("kdeconnect-app"))]));
+    }
+
+    /// The battery, and those that were seen.
+    fn tell(self: &Rc<Self>, f: &Facts) {
+        if let Some((h, words)) = self.phone.borrow().as_ref() {
+            let d = match f.stage() {
+                Stage::Near(v) => self.shown(&v).cloned(),
+                Stage::Away(d) => Some(Device { battery: None, ..d }),
+                _ => None,
+            };
+            if let Some(d) = d {
+                h.show(d.kind, d.battery);
+                if d.near {
+                    let (t, l) = battery_words(d.battery);
+                    words.set_text(t);
+                    words.set_visible(!t.is_empty());
+                    for (c, on) in [("ph-low", l == Level::Warn), ("ph-well", l == Level::Ok)] {
+                        if on { words.add_css_class(c) } else { words.remove_css_class(c) }
+                    }
+                }
+            }
+        }
+        let Some(l) = self.found.take() else { return };
+        let new: Vec<(String, Device)> = f.devices().iter().filter(|d| d.hand() && d.near && !d.paired).map(|d| (d.id.clone(), d.clone())).collect();
+        // (another row where nothing was found yet; it is no thing)
+        let none = new.is_empty();
+        l.renew(&new, |id, d| self.new_phone(id, d), |r, d| self.say_new(r, d));
+        if let Some(w) = l.root.next_sibling() {
+            w.set_visible(none);
+        }
+        self.found.replace(Some(l));
+    }
+
+    fn shown<'a>(&self, v: &'a [Device]) -> Option<&'a Device> {
+        let id = self.chosen.borrow();
+        v.iter().find(|d| d.id == *id).or(v.first())
+    }
+
+    fn now(&self) -> Option<Device> {
+        let f = self.facts.borrow();
+        let Stage::Near(v) = f.as_ref()?.stage() else { return None };
+        self.shown(&v).cloned()
+    }
+
+    // --------------------------------------------------------------------------- the phone that is here
+
+    fn phone_room(self: &Rc<Self>, v: &[Device]) -> gtk::Box {
+        let Some(d) = self.shown(v) else { return gtk::Box::new(gtk::Orientation::Vertical, 0) };
+        let g = group("", "");
+        if v.len() > 1 {
+            let names: Vec<(String, String)> = v.iter().take(4).map(|d| (d.id.clone(), called(d))).collect();
+            let c = seg(tr("ph.which"), &names.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect::<Vec<_>>(), &d.id);
+            let w = Rc::downgrade(self);
+            c.on_change(move |id| {
+                let (w, id) = (w.clone(), id.to_string());
+                // (not from inside the control that goes with the room)
+                glib::idle_add_local_once(move || {
+                    if let Some(u) = w.upgrade() {
+                        u.chosen.replace(id);
+                        u.built.replace(None);
+                        u.show();
+                    }
+                });
+            });
+            g.add_free(c.widget());
+            if let Some(st) = self.st.upgrade() {
+                st.keep(Rc::new(c));
+            }
+        }
+        let (line, col, words) = self.beside_phone();
+        if d.can.take_files {
+            let b = main_button(tr("ph.send_files"));
+            b.add_css_class("ph-send");
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(u) = w.upgrade() {
+                    u.choose_files();
+                }
+            });
+            col.append(&b);
+            col.append(&label(tr("ph.drop"), &["ph-say"]));
+            self.takes_drops(&g.root);
+        } else {
+            col.append(&label(tr("ph.no_files"), &["ph-say"]));
+        }
+        let two = gtk::Box::new(gtk::Orientation::Horizontal, theme::rem(0.6));
+        two.add_css_class("ph-two");
+        if d.can.take_copied {
+            let b = button(tr("ph.send_copied"));
+            b.set_tooltip_text(Some(tr("ph.send_copied_d")));
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(u) = w.upgrade() {
+                    u.tells(|id| async move { kdeconnect::send_copied(&id).await }, tr("ph.sent_copied").into());
+                }
+            });
+            two.append(&b);
+        }
+        if d.can.ring {
+            let b = button(tr("ph.ring"));
+            b.set_tooltip_text(Some(tr("ph.ring_d")));
+            let w = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(u) = w.upgrade() {
+                    u.tells(|id| async move { kdeconnect::ring(&id).await }, tr("ph.rings").into());
+                }
+            });
+            two.append(&b);
+        }
+        col.append(&two);
+        g.add_free(&line);
+        let f = g.fold(tr("ph.from"), "");
+        for (who, k) in [("Android", "ph.from_and"), ("iPhone", "ph.from_ios")] {
+            f.add(&Row::new(Sign::None, who, tr(k)));
+        }
+        self.words(words);
+        g.root
+    }
+
+    /// The picture, and beside it a column with the battery in words first.
+    fn beside_phone(&self) -> (gtk::Box, gtk::Box, (Handset, gtk::Label)) {
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, theme::rem(1.6));
+        line.add_css_class("ph-hero");
+        let h = Handset::new();
+        line.append(&h);
+        let col = gtk::Box::new(gtk::Orientation::Vertical, theme::rem(0.5));
+        col.set_hexpand(true);
+        col.set_valign(gtk::Align::Center);
+        let words = label("", &["ph-battery"]);
+        words.set_visible(false);
+        col.append(&words);
+        line.append(&col);
+        (line, col, (h, words))
+    }
+
+    fn words(&self, w: (Handset, gtk::Label)) {
+        self.phone.replace(Some(w));
+    }
+
+    fn away_room(self: &Rc<Self>, _: &Device) -> gtk::Box {
+        let g = group("", "");
+        let (line, col, words) = self.beside_phone();
+        col.append(&label(tr("ph.away_1"), &[]));
+        col.append(&label(tr("ph.away_2"), &["ph-say"]));
+        let b = button(tr("ph.look"));
+        b.set_halign(gtk::Align::Start);
+        self.looks(&b);
+        col.append(&b);
+        g.add_free(&line);
+        self.words(words);
+        g.root
+    }
+
+    fn off_room(self: &Rc<Self>, st: &Rc<Studio>) -> gtk::Box {
+        let w = Rc::downgrade(st);
+        void(Void::Empty, tr("ph.off_t"), tr("ph.off_d"), Some((tr("ph.start"), Box::new(move || {
+            if let Some(st) = w.upgrade() {
+                open_app(&st, App::KdeConnect);
+            }
+        }))))
+    }
+
+    /// Files dropped anywhere on the room go to the phone.
+    fn takes_drops(self: &Rc<Self>, on: &gtk::Box) {
+        on.add_css_class("ph-drop");
+        let t = gtk::DropTarget::new(gtk::gdk::FileList::static_type(), gtk::gdk::DragAction::COPY);
+        let w = Rc::downgrade(self);
+        t.connect_drop(move |_, v, _, _| {
+            let files = v.get::<gtk::gdk::FileList>().map(|l| l.files()).unwrap_or_default();
+            let Some(u) = w.upgrade().filter(|_| !files.is_empty()) else { return false };
+            u.send(&files);
+            true
+        });
+        on.add_controller(t);
+    }
+
+    fn choose_files(self: &Rc<Self>) {
+        let Some(st) = self.st.upgrade() else { return };
+        let d = gtk::FileDialog::builder().title(tr("ph.send_files")).accept_label(tr("ph.send_verb")).modal(true).build();
+        let w = Rc::downgrade(self);
+        d.open_multiple(Some(&st.win), gio::Cancellable::NONE, move |r| {
+            let (Some(u), Ok(l)) = (w.upgrade(), r) else { return };
+            let files: Vec<gio::File> = (0..l.n_items()).filter_map(|i| l.item(i).and_downcast()).collect();
+            u.send(&files);
+        });
+    }
+
+    fn send(self: &Rc<Self>, files: &[gio::File]) {
+        let Some(st) = self.st.upgrade() else { return };
+        match kdeconnect::files(files) {
+            Err(No::Folder) => st.toast(tr("ph.e_folder")),
+            Err(No::Unread) => st.toast(tr("ph.e_unread")),
+            Ok(l) if l.is_empty() => {}
+            Ok(l) => {
+                let said = trn("ph.handed", l.len(), &[]);
+                self.tells(move |id| async move { kdeconnect::send(&id, &l).await }, said);
+            }
+        }
+    }
+
+    /// Ask the phone that is shown for something, and say what came of it.
+    fn tells<F: std::future::Future<Output = bool> + 'static>(self: &Rc<Self>, f: impl FnOnce(String) -> F, said: String) {
+        let (Some(st), Some(d)) = (self.st.upgrade(), self.now()) else { return };
+        let (work, w) = (f(d.id), self.st.clone());
+        st.spawn(async move {
+            let ok = work.await;
+            if let Some(st) = w.upgrade() {
+                st.toast(if ok { &said } else { tr("ph.e_away") });
+            }
+        });
+    }
+
+    fn looks(self: &Rc<Self>, b: &gtk::Button) {
+        let w = Rc::downgrade(self);
+        b.connect_clicked(move |b| {
+            let Some(st) = w.upgrade().and_then(|u| u.st.upgrade()) else { return };
+            b.set_sensitive(false);
+            let (w, b) = (w.clone(), b.downgrade());
+            st.spawn(async move {
+                kdeconnect::look_again().await;
+                glib::timeout_future(Duration::from_secs(3)).await;
+                if let Some(b) = b.upgrade() {
+                    b.set_sensitive(true);
+                }
+                if let Some(u) = w.upgrade() {
+                    u.read(None);
+                }
+            });
+        });
+    }
+
+    // --------------------------------------------------------------------------------------- pairing
+
+    /// The steps from nothing to a phone that is connected.
+    /// `another`: in a fold that has said it already.
+    fn pair_room(self: &Rc<Self>, st: &Rc<Studio>, f: &Facts, install: bool, another: bool) -> gtk::Box {
+        let g = group(if another { "" } else { tr("ph.p_pair") }, "");
+        if another {
+            g.root.remove_css_class("room");
+            g.root.remove_css_class("k-room");
+        }
+        g.root.set_widget_name("at-together");
+        let c = seg(tr("ph.which_kind"), &[("android", "Android"), ("iphone", "iPhone")], if self.iphone.get() { "iphone" } else { "android" });
+        if another { g.add_free(c.widget()) } else { g.beside(c.widget()) }
+        self.wall_row(st, f, App::KdeConnect, &g);
+        let mut n = 0;
+        let mut step = |t: String, under: &str| {
+            n += 1;
+            let l = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            l.set_hexpand(true);
+            l.append(&label(&trf("nw.step", &[&ltr(&n.to_string()), &t]), &["ph-step"]));
+            let u = label(under, &["ph-say"]);
+            u.set_visible(!under.is_empty());
+            l.append(&u);
+            (l, u)
+        };
+        if install {
+            let (l, _) = step(tr("ph.s_install").into(), tr("ph.s_install_d"));
+            let b = main_button(tr("ph.s_see"));
+            b.set_halign(gtk::Align::Start);
+            b.add_css_class("ph-under");
+            let w = Rc::downgrade(st);
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    st.go_at("center-apps", Some(App::KdeConnect.id().into()));
+                }
+            });
+            l.append(&b);
+            g.add_free(&l);
+        }
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, theme::rem(1.2));
+        let words = gtk::Box::new(gtk::Orientation::Vertical, theme::rem(0.9));
+        words.set_hexpand(true);
+        let (get, _) = step(tr("ph.s_get").into(), tr("ph.s_get_d"));
+        words.append(&get);
+        let net = f.seen.net.as_ref().and_then(|n| n.name.as_ref().filter(|_| n.wifi)).map_or_else(|| tr("ph.s_net").to_string(), |n| trf("ph.s_net_named", &[&own(n)]));
+        let (open, os) = step(net, "");
+        words.append(&open);
+        line.append(&words);
+        let code = Qr::new();
+        line.append(&code);
+        g.add_free(&line);
+        let shown = {
+            let (code, os) = (code.downgrade(), os.downgrade());
+            move |iphone: bool| {
+                if let (Some(c), Some(os)) = (code.upgrade(), os.upgrade()) {
+                    c.show(if iphone { qr::IPHONE } else { qr::ANDROID }, tr(if iphone { "ph.qr_ios" } else { "ph.qr_and" }));
+                    os.set_visible(true);
+                    os.set_text(tr(if iphone { "ph.s_ios" } else { "ph.s_and" }));
+                }
+            }
+        };
+        shown(self.iphone.get());
+        let w = Rc::downgrade(self);
+        c.on_change(move |id| {
+            shown(id == "iphone");
+            if let Some(u) = w.upgrade() {
+                u.iphone.set(id == "iphone");
+            }
+        });
+        st.keep(Rc::new(c));
+        if !install {
+            let (l, _) = step(tr("ph.s_here").into(), "");
+            g.add_free(&l);
+            self.seen_list(&g);
+        }
+        g.root
+    }
+
+    /// The phones that are near and not paired, or that none is.
+    fn seen_list(self: &Rc<Self>, g: &Group) {
+        let l = thing_list(tr("ph.s_here"));
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.append(&l.root);
+        let none = Row::new(Sign::Glyph("find"), tr("ph.none_yet"), tr("ph.none_yet_d"));
+        let look = small_button(tr("ph.look"));
+        self.looks(&look);
+        none.end_named(&look, None);
+        b.append(&none);
+        g.add(&b);
+        self.found.replace(Some(l));
+    }
+
+    fn new_phone(self: &Rc<Self>, id: &str, d: &Device) -> ThingRow {
+        let r = thing_row(Sign::Glyph("phone"), &called(d), "", Level::Info);
+        let act = |verb: &str, f: fn(&Rc<Ui>, String)| {
+            let (w, id) = (Rc::downgrade(self), id.to_string());
+            r.act(verb, move || {
+                if let Some(u) = w.upgrade() {
+                    f(&u, id.clone());
+                }
+            })
+        };
+        act(tr("nw.connect"), |u, id| u.ask(id)).set_widget_name("ask");
+        act(tr("common.cancel"), |u, id| u.ask_no_more(id)).set_widget_name("stop");
+        r
+    }
+
+    fn say_new(&self, r: &ThingRow, d: &Device) {
+        let waits = d.asked;
+        let (says, l) = match (d.asks, waits, &d.code) {
+            (true, ..) => (tr("ph.d_asks").to_string(), Level::Warn),
+            (_, true, Some(c)) => (trf("ph.d_code", &[&ltr(c)]), Level::Ok),
+            (_, true, None) => (tr("ph.d_asked").into(), Level::Info),
+            _ if self.refused.borrow().as_ref() == Some(&d.id) => (tr("ph.d_refused").into(), Level::Warn),
+            _ => (tr("ph.d_new").into(), Level::Info),
+        };
+        r.say(&says, l);
+        for (n, on) in [("ask", !d.asks && !waits), ("stop", waits)] {
+            if let Some(b) = child(r.row.upcast_ref(), n) {
+                b.set_visible(on);
+            }
+        }
+    }
+
+    fn ask(self: &Rc<Self>, id: String) {
+        let Some(st) = self.st.upgrade() else { return };
+        self.refused.replace(None);
+        let w = Rc::downgrade(self);
+        st.spawn(async move {
+            let ok = kdeconnect::ask(&id).await;
+            let Some(u) = w.upgrade() else { return };
+            if !ok {
+                u.refused.replace(Some(id));
+                return u.read(None);
+            }
+            // (its state is told by the service; until then a reading could say "not asked")
+            glib::timeout_future(Duration::from_millis(300)).await;
+            u.asked.replace(Some(id));
+            u.read(None);
+            glib::timeout_future(PATIENCE).await;
+            u.read(None);
+        });
+    }
+
+    fn ask_no_more(self: &Rc<Self>, id: String) {
+        let Some(st) = self.st.upgrade() else { return };
+        // (it is the person's own doing: nobody refused)
+        self.asked.replace(None);
+        let w = Rc::downgrade(self);
+        st.spawn(async move {
+            kdeconnect::ask_no_more(&id).await;
+            if let Some(u) = w.upgrade() {
+                u.read(None);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------------------- the rooms beside
+
+    fn wall_row(&self, st: &Rc<Studio>, f: &Facts, a: App, g: &Group) {
+        let Some((title, says)) = wall(f, a) else { return };
+        let r = Row::new(Sign::Glyph("shield"), &title, "");
+        r.what_is(&says, Level::Warn);
+        let b = small_button(tr("ph.let_in"));
+        b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("ph.let_in"), name(a)))]);
+        self.leads_to_wall(st, &b, a);
+        r.end_named(&b, None);
+        g.add(&r);
+    }
+
+    fn leads_to_wall(&self, st: &Rc<Studio>, b: &gtk::Button, a: App) {
+        let w = Rc::downgrade(st);
+        b.connect_clicked(move |_| {
+            if let Some(st) = w.upgrade() {
+                st.go_at(crate::order::THING, Some(setting(a).into()));
+            }
+        });
+    }
+
+    /// LocalSend: a file now and then, to any device, without pairing.
+    fn files_room(self: &Rc<Self>, st: &Rc<Studio>, f: &Facts) -> gtk::Box {
+        let g = group(tr("ph.p_send"), "");
+        g.root.set_widget_name("at-send");
+        let here = f.here(App::LocalSend);
+        let says = if !here {
+            tr("ph.ls_not")
+        } else if !f.seen.localsend_runs {
+            tr("ph.ls_closed")
+        } else if f.seen.localsend_listens {
+            tr("ph.ls_ready")
+        } else {
+            tr("ph.ls_deaf")
+        };
+        let r = thing_row(Sign::Pic(crate::changes::app_icon(&self.ctx, Some(App::LocalSend.id()), name(App::LocalSend), 32)), name(App::LocalSend), says, Level::Info);
+        let w = Rc::downgrade(st);
+        r.act(tr(if here { "ph.ls_open" } else { "ph.ls_see" }), move || {
+            let Some(st) = w.upgrade() else { return };
+            if here { open_app(&st, App::LocalSend) } else { st.go_at("center-apps", Some(App::LocalSend.id().into())) }
+        });
+        g.add(&r.row);
+        self.wall_row(st, f, App::LocalSend, &g);
+        g.root
+    }
+
+    /// The others that are paired, and the way to one more.
+    fn others_room(self: &Rc<Self>, st: &Rc<Studio>, f: &Facts, stage: &Stage) -> Option<gtk::Box> {
+        let main: &[Device] = match stage {
+            Stage::Near(v) => v,
+            Stage::Away(d) => std::slice::from_ref(d),
+            _ => return None,
+        };
+        let more: Vec<&Device> = f.devices().iter().filter(|d| d.paired && !main.iter().any(|m| m.id == d.id)).collect();
+        let g = group(if more.is_empty() { "" } else { tr("ph.others") }, "");
+        for d in more {
+            let r = thing_row(Sign::Glyph(if d.kind == Kind::Other { "dev" } else { "phone" }), &called(d), tr(if d.near { "ph.d_near" } else { "ph.d_away" }), if d.near { Level::Ok } else { Level::Info });
+            r.row.lit(d.near);
+            g.add(&r.row);
+        }
+        let fold = g.fold(tr("ph.another"), "");
+        fold.add(&self.pair_room(st, f, false, true));
+        Some(g.root)
+    }
+
+    fn lost_room(self: &Rc<Self>, st: &Rc<Studio>, f: &Facts) -> gtk::Box {
+        let g = group("", "");
+        let fold = g.fold(tr("ph.t_lost"), tr("ph.l_sub"));
+        let fold = inside(&fold, "at-lost");
+        for c in causes(f) {
+            let r = Row::new(Sign::Glyph(match c.well {
+                Some(true) => "check",
+                Some(false) => "warn",
+                None => "phone",
+            }), &c.title, &c.say);
+            if let Some(a) = c.fire {
+                let b = small_button(tr("ph.let_in"));
+                self.leads_to_wall(st, &b, a);
+                r.end_named(&b, None);
+            }
+            fold.append(&r);
+        }
+        if let Some(ip) = f.seen.net.as_ref().and_then(|n| n.address.as_ref()) {
+            let a = fact_row(tr("ph.l_ip"), ip);
+            a.row.set_what(tr("ph.l_ip_you"));
+            a.copy();
+            fold.append(&a.row);
+        }
+        g.root
+    }
 }
 
-fn device(d: &Device) -> gtk::Widget {
+/// A box in a fold that is a place of its own: who is led there finds the fold open.
+pub fn inside(f: &Fold, name: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    b.add_css_class("ph-device");
-    let name = if d.name.is_empty() { tr("ph.no_name").to_string() } else { own(&d.name) };
-    b.append(&super::home::short(&name, "need-title"));
-    let how = match (d.asks, d.paired, d.near) {
-        (true, false, _) => "ph.d_asks",
-        (_, true, true) => "ph.d_near",
-        (_, true, false) => "ph.d_away",
-        _ => "ph.d_new",
-    };
-    b.append(&label(tr(how), &["need-sub"]));
-    b.upcast()
+    b.set_widget_name(name);
+    f.add(&b);
+    b
+}
+
+/// ANDALUS_CENTER_PHONE_PRESS=<text>: press the button with these words, once (pictures and tests).
+pub fn press(root: &impl IsA<gtk::Widget>) {
+    thread_local!(static LEFT: RefCell<Option<String>> = RefCell::new(std::env::var("ANDALUS_CENTER_PHONE_PRESS").ok()));
+    fn find(w: &gtk::Widget, text: &str) -> Option<gtk::Button> {
+        w.downcast_ref::<gtk::Button>().filter(|b| b.label().is_some_and(|l| l == text) && b.is_visible()).cloned().or_else(|| std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| find(&c, text)))
+    }
+    let b = LEFT.with_borrow(|t| find(root.upcast_ref(), t.as_deref()?));
+    if let Some(b) = b {
+        LEFT.take();
+        b.emit_clicked();
+    }
+}
+
+/// A child by its name, however deep.
+fn child(w: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    if w.widget_name() == name {
+        return Some(w.clone());
+    }
+    std::iter::successors(w.first_child(), |c| c.next_sibling()).find_map(|c| child(&c, name))
 }
 
 /// Its own window. (For KDE Connect that also starts its service.)
@@ -602,124 +925,6 @@ fn open_app(st: &Rc<Studio>, a: App) {
     }
 }
 
-// ---------------------------------------------------------------------------------- the rooms beside
-
-fn room_of(ui: &Rc<Ui>, a: App) -> gtk::Box {
-    let r = room();
-    r.append(&heading(tr("ph.what")));
-    let (and, ios, other, to) = match a {
-        App::LocalSend => ("ph.w_send_and", "ph.w_send_ios", "ph.other_send", App::KdeConnect),
-        App::KdeConnect => ("ph.w_link_and", "ph.w_link_ios", "ph.other_link", App::LocalSend),
-    };
-    for (who, what) in [("Android", and), ("iPhone", ios)] {
-        r.append(&label(who, &["ph-who"]));
-        r.append(&label(tr(what), &["know-d"]));
-    }
-    at_home(&r);
-    narrow(&r);
-    let l = quiet(tr(other));
-    ui.presses(&l, Act::Tab(tab_of(to)));
-    r.append(&l);
-    r
-}
-
-fn at_home(r: &gtk::Box) {
-    let h = heading(tr("ph.home"));
-    h.add_css_class("next");
-    r.append(&h);
-    r.append(&label(tr("ph.home_d"), &["know-d"]));
-}
-
-fn room_lost() -> gtk::Box {
-    let r = room();
-    r.append(&heading(tr("ph.lost")));
-    r.append(&label(tr("ph.l_sub"), &["know-d"]));
-    at_home(&r);
-    narrow(&r);
-    r
-}
-
-/// Long sentences do not widen the room: the list beside it has the space.
-fn narrow(r: &gtk::Box) {
-    for l in std::iter::successors(r.first_child(), |w| w.next_sibling()).filter_map(|w| w.downcast::<gtk::Label>().ok()) {
-        l.set_max_width_chars(34);
-    }
-}
-
-pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let at = st.take_at().or_else(|| std::env::var("ANDALUS_CENTER_OPEN").ok());
-    st.fill_when_ready(&holder, move |st, ctx, holder| {
-        let slot: Rc<RefCell<Weak<Ui>>> = Rc::default();
-        let s2 = slot.clone();
-        let head = Head::new(&["ph.t_ask", "ph.t_send", "ph.t_together", "ph.t_lost"].map(|k| (tr(k).to_string(), None)), move |i| {
-            if let Some(u) = s2.borrow().upgrade() {
-                u.open(i);
-            }
-        });
-        head.say(tr("page.phone"), tr("ph.sub"));
-        let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let page = shelf::page(&head.root, &body);
-        page.set_vexpand(true);
-        holder.append(&page);
-        let tab = at.and_then(|a| PLACES.iter().position(|p| p.0 == a)).map_or(ASK, |i| i + 1);
-        let ui = Rc::new(Ui {
-            st: Rc::downgrade(st),
-            ctx: ctx.clone(),
-            head,
-            body,
-            tab: Cell::new(tab),
-            facts: RefCell::default(),
-            list: RefCell::default(),
-            shown: RefCell::default(),
-            asking: Cell::new(false),
-            again: Cell::new(false),
-            pressed: Cell::new(false),
-            soon: Cell::new(false),
-            watch: RefCell::default(),
-            active: RefCell::default(),
-        });
-        slot.replace(Rc::downgrade(&ui));
-        ui.head.light(tab);
-        ui.open(tab);
-        ui.read();
-        // back from KDE Connect's or LocalSend's window, or from a network's settings
-        let w = Rc::downgrade(&ui);
-        ui.active.replace(Some(st.win.connect_is_active_notify(move |win| {
-            if let Some(u) = w.upgrade().filter(|_| win.is_active()) {
-                u.stir();
-            }
-        })));
-        // (pictures and tests: as if the button of that line was pressed)
-        if let Some(n) = std::env::var("ANDALUS_CENTER_PHONE_PRESS").ok().and_then(|v| v.parse::<usize>().ok()) {
-            let w = Rc::downgrade(&ui);
-            glib::timeout_add_local_once(Duration::from_millis(900), move || {
-                if let Some(u) = w.upgrade() {
-                    let a = u.shown.borrow().get(n).and_then(|s| s.act.as_ref()).map(|a| a.1);
-                    if let Some(a) = a {
-                        u.follow(a);
-                    }
-                }
-            });
-        }
-        let w = Rc::downgrade(&ui);
-        st.spawn(async move {
-            let w2 = w.clone();
-            let watch = kdeconnect::watch(move || {
-                if let Some(u) = w2.upgrade() {
-                    u.stir();
-                }
-            });
-            let watch = watch.await;
-            if let Some(u) = w.upgrade() {
-                u.watch.replace(watch);
-            }
-        });
-        st.keep(ui);
-    });
-    holder.upcast()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -730,65 +935,81 @@ mod tests {
     }
 
     fn facts(w: Wall, link: Link, here: bool) -> Facts {
-        Facts { seen: Seen::new(Some(net()), vec![], true, true, [w.clone(), w]), link, here: [here; 2], rule: Rule::Offer }
+        Facts { seen: Seen::new(Some(net()), vec![], true, true, [w.clone(), w]), link, here: [here; 2] }
     }
 
-    fn phone(paired: bool) -> Device {
-        Device { name: "Sara's phone".into(), kind: kdeconnect::Kind::Phone, paired, near: true, ..Device::default() }
-    }
-
-    fn signs(v: &[Step]) -> Vec<Sign> {
-        v.iter().map(|s| s.sign).collect()
+    fn phone(paired: bool, near: bool) -> Device {
+        Device { id: "a".into(), name: "Sara's phone".into(), kind: Kind::Phone, paired, near, ..Device::default() }
     }
 
     #[test]
-    fn a_step_is_done_only_when_it_is_seen() {
-        use Sign::*;
-        let f = facts(Wall::Open, Link::On(vec![phone(true)]), true);
-        assert_eq!(signs(&steps(&f, App::KdeConnect)), [Done; 5]);
-        // LocalSend tells nobody about the phone: those two stay the person's
-        assert_eq!(signs(&steps(&f, App::LocalSend)), [Done, Done, Done, Todo, Todo]);
-        assert_eq!(signs(&steps(&facts(Wall::Closed, Link::Off, true), App::KdeConnect)), [Done, Todo, Warn, Todo, Todo]);
-        assert_eq!(signs(&steps(&facts(Wall::Closed, Link::Off, false), App::KdeConnect)), [Todo, Later, Later, Todo, Later]);
+    fn the_page_is_about_the_phone_that_is_here() {
+        let of = |v: Vec<Device>| facts(Wall::Open, Link::On(v), true).stage();
+        assert_eq!(of(vec![]), Stage::None);
+        assert_eq!(of(vec![phone(false, true)]), Stage::None);
+        assert_eq!(of(vec![phone(true, false)]), Stage::Away(phone(true, false)));
+        assert_eq!(of(vec![phone(true, false), phone(true, true)]), Stage::Near(vec![phone(true, true)]));
         // another PC is not the phone
-        let pc = Device { kind: kdeconnect::Kind::Other, ..phone(true) };
-        let v = steps(&facts(Wall::Off, Link::On(vec![pc]), true), App::KdeConnect);
-        assert_eq!((v[3].sign, v[4].sign, v[4].devices.len()), (Todo, Todo, 1));
+        assert_eq!(of(vec![Device { kind: Kind::Other, ..phone(true, true) }]), Stage::None);
+        assert_eq!(facts(Wall::Open, Link::Off, true).stage(), Stage::Off);
+        assert_eq!(facts(Wall::Open, Link::Off, false).stage(), Stage::NotHere);
     }
 
     #[test]
-    fn the_firewall_is_offered_only_where_the_rule_helps() {
-        let act = |w: Wall, rule: Rule| {
-            let mut f = facts(w, Link::Off, true);
-            f.rule = rule;
-            wall(&f, App::LocalSend, String::new()).act.map(|a| a.1)
-        };
-        assert_eq!(act(Wall::Closed, Rule::Offer), Some(Act::Firewall));
-        // the state of the tweak was read when the window opened: the network can be another one since
-        assert_eq!(act(Wall::Moved("10.0.0.0/24".into()), Rule::There), Some(Act::Firewall));
-        assert_eq!(act(Wall::Closed, Rule::There), None, "a rule of the person's own comes first");
-        assert_eq!(act(Wall::Closed, Rule::Cannot("no".into())), None);
+    fn a_low_battery_is_said_in_words() {
+        let b = |charge, charging| battery_words(Some(Battery { charge, charging }));
+        assert_eq!(b(12, false), (tr("ph.b_low"), Level::Warn));
+        assert_eq!(b(12, true), (tr("ph.b_charging"), Level::Ok));
+        assert_eq!(b(72, false).0, "");
+        assert_eq!(battery_words(None).0, tr("ph.b_unknown"));
+        let with = |c| Device { battery: Some(Battery { charge: c, charging: false }), ..phone(true, true) };
+        let (says, low) = in_short(&[with(72)]).unwrap();
+        assert!(says.contains("Sara's phone") && says.contains("72") && !low);
+        assert!(in_short(&[with(9)]).unwrap().1);
+        assert_eq!(in_short(&[phone(false, true)]), None);
+    }
+
+    #[test]
+    fn the_firewall_is_named_only_where_it_is_in_the_way() {
+        let of = |w: Wall, here| wall(&facts(w, Link::Off, here), App::LocalSend);
+        assert!(of(Wall::Closed, true).is_some());
+        assert_eq!(of(Wall::Moved("10.0.0.0/24".into()), true).unwrap().1, tr("ph.w_moved_d"));
+        assert_eq!(of(Wall::Closed, false), None, "nothing is let in for a program that is not here");
         for w in [Wall::Off, Wall::Open, Wall::Other("firewalld"), Wall::NoNet, Wall::Unknown] {
-            assert_eq!(act(w, Rule::Offer), None);
+            assert_eq!(of(w, true), None);
         }
     }
 
     #[test]
     fn the_causes_name_what_is_here() {
         let mut f = facts(Wall::Open, Link::On(vec![]), true);
-        assert_eq!(causes(&f).len(), 7);
-        assert!(causes(&f)[0].say.contains("\u{2068}Home\u{2069}"));
-        f.seen = Seen::new(None, vec!["wg0".into()], false, false, [Wall::NoNet, Wall::NoNet]);
+        assert!(crate::widgets::plain(&causes(&f)[0].say).contains("Home"));
+        assert_eq!(causes(&f).iter().map(|c| c.well).collect::<Vec<_>>(), [Some(true), Some(true), Some(true), None, None, None]);
+        f.seen = Seen::new(None, vec!["wg0".into(), "tailscale0".into()], false, false, [Wall::NoNet, Wall::NoNet]);
         f.here = [false; 2];
         let v = causes(&f);
-        assert_eq!(signs(&v), [Sign::Warn, Sign::Todo, Sign::Warn, Sign::Warn]);
-        assert_eq!(v[2].act.as_ref().map(|a| a.1), Some(Act::Tab(ASK)));
+        assert_eq!(v.iter().map(|c| c.well).collect::<Vec<_>>(), [Some(false), None, None, Some(false)]);
+        assert!(!v[3].say.contains("tailscale"));
     }
 
     #[test]
-    fn the_catalog_has_both_apps_and_the_tweak_is_there() {
+    fn a_battery_alone_builds_nothing_anew() {
+        let of = |c, seen: bool| {
+            let mut v = vec![Device { battery: Some(Battery { charge: c, charging: false }), ..phone(true, true) }];
+            if seen {
+                v.push(Device { id: "b".into(), ..phone(false, true) });
+            }
+            shape(&facts(Wall::Open, Link::On(v), true))
+        };
+        assert_eq!(of(50, false), of(49, true));
+    }
+
+    #[test]
+    fn the_catalog_has_both_apps_and_their_settings_are_there() {
         let cat = andalus_core::catalog::Catalog::load().unwrap();
-        assert!(App::ALL.iter().all(|a| cat.app(a.id()).is_some()));
-        assert!(andalus_core::tweaks::load().unwrap().iter().any(|t| t.id == phone::TWEAK));
+        let t = andalus_core::tweaks::load().unwrap();
+        for a in App::ALL {
+            assert!(cat.app(a.id()).is_some() && t.iter().any(|t| t.id == setting(a)));
+        }
     }
 }

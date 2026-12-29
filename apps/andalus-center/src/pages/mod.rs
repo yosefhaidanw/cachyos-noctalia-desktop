@@ -22,6 +22,7 @@ pub mod eac_run;
 pub mod gamedetails;
 pub mod gameknow;
 pub mod gameready;
+pub mod firewall;
 pub mod games;
 pub mod gear;
 pub mod hand;
@@ -37,6 +38,7 @@ pub mod night;
 pub mod machine;
 mod lab;
 pub mod online;
+pub mod net;
 mod packs;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod night_day;
