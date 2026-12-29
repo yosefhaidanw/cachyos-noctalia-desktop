@@ -374,7 +374,7 @@ impl Page {
     }
 
     /// Look what can go, and make a row of each. `said`: what the last one did, in its row.
-    fn check(self: &Rc<Self>, st: &Rc<Studio>, said: Option<(&'static str, String)>) {
+    fn check(self: &Rc<Self>, st: &Rc<Studio>, said: Option<(&'static str, String, kit::Level)>) {
         let me = Rc::downgrade(self);
         st.spawn(async move {
             let (m, found) = engine::bg(|| (Manifest::load(), fixes::run_user(TOOL, "check"))).await;
@@ -390,13 +390,19 @@ impl Page {
             let mut any = false;
             for id in CLEAN {
                 let items: Vec<trouble::Item> = found.items_for(id).into_iter().cloned().collect();
-                if let Some((_, t)) = said.as_ref().filter(|s| s.0 == id) {
+                let of = said.as_ref().filter(|s| s.0 == id);
+                if let Some((_, t, kit::Level::Ok)) = of {
                     let r = Row::new(Sign::None, try_tr(&format!("sp.c_{id}")).unwrap_or(""), "");
                     r.what_is(t, kit::Level::Ok);
                     p.clean.add(&r);
                     any = true;
                 } else if found.offers.iter().any(|o| o == id) && !items.is_empty() {
-                    p.clean.add(&p.clean_row(&st, id, items).row);
+                    let r = p.clean_row(&st, id, items);
+                    // (what went wrong stands in the row until the next try)
+                    if let Some((_, t, l)) = of {
+                        r.said(t, *l);
+                    }
+                    p.clean.add(&r.row);
                     any = true;
                 }
             }
@@ -418,19 +424,26 @@ impl Page {
             let (Some(p), Some(st)) = (me.upgrade(), w.upgrade()) else { return };
             let Some(a) = p.manifest.borrow().as_ref().and_then(|m| m.tool(TOOL)).and_then(|t| t.action(id)).cloned() else { return };
             let (me, w, here, a2) = (me.clone(), w.clone(), here.clone(), a.clone());
-            fixes::question(&st, &a, items.clone(), move |picked| {
+            // (the question names the same amount as the button, in the same unit)
+            let shown = items.iter().cloned().map(|mut i| {
+                if let Some(b) = iec(&i.detail) {
+                    i.detail = size(b);
+                }
+                i
+            });
+            fixes::question(&st, &a, shown.collect(), move |picked| {
                 let (Some(p), Some(st)) = (me.upgrade(), w.upgrade()) else { return };
                 if let Some(r) = here.upgrade() {
                     r.busy(true);
                     r.set_what(tr("sp.cleaning"));
                 }
-                p.run(&st, id, a2.clone(), picked);
+                p.run(&st, id, a2.clone(), picked, bytes);
             });
         });
         row
     }
 
-    fn run(self: &Rc<Self>, st: &Rc<Studio>, id: &'static str, a: trouble::Action, picked: Vec<String>) {
+    fn run(self: &Rc<Self>, st: &Rc<Studio>, id: &'static str, a: trouble::Action, picked: Vec<String>, bytes: u64) {
         let (me, w) = (Rc::downgrade(self), Rc::downgrade(st));
         st.spawn(async move {
             let used = || live::disk_of(&live::root(), &andalus_core::data::home()).map(|d| d.1);
@@ -442,16 +455,21 @@ impl Page {
             .await;
             let (Some(p), Some(st)) = (me.upgrade(), w.upgrade()) else { return };
             let failed = report.statuses.iter().find(|s| s.level == trouble::Level::Fail);
+            // (the script's own words speak of Details, which this page does not have)
             let said = match (&error, failed) {
-                (Some(e), _) => Some(e.clone()),
-                (_, Some(f)) => p.manifest.borrow().as_ref().map(|m| m.text(&f.key, &f.args, if crate::i18n::is_arabic() { andalus_core::l10n::Lang::Ar } else { andalus_core::l10n::Lang::En })),
-                _ => None,
+                (Some(e), _) if e == tr("ts.cancelled") => Some((e.clone(), kit::Level::Info)),
+                (Some(e), _) if e == tr("ts.no_helper") => Some((e.clone(), kit::Level::Fail)),
+                (_, Some(f)) if f.key == "disk_not_all" => Some((trf("sp.not_all", &[&size(f.args.first().and_then(|a| iec(a)).unwrap_or(0))]), kit::Level::Fail)),
+                (None, None) => None,
+                _ => Some((tr("sp.failed").into(), kit::Level::Fail)),
             };
-            if let Some(s) = said {
-                st.toast(&s);
-                return p.check(&st, None);
+            if let Some((s, l)) = said {
+                return p.check(&st, Some((id, s, l)));
             }
-            let freed = before.zip(after).map_or(0, |(b, a)| b.saturating_sub(a));
+            // What was deleted, as the button said it. What the disk shows is less sure: some file
+            // systems give the room back later, and other programs write meanwhile.
+            let known = !nothing && !matches!(id, "remove-orphans" | "vacuum-journal");
+            let freed = if known { bytes } else { before.zip(after).map_or(0, |(b, a)| b.saturating_sub(a)) };
             // (packages are the system's, not a family of files that was counted)
             if let Some(r) = p.shown.borrow().as_ref().filter(|_| id != "remove-orphans" && id != "vacuum-journal") {
                 let (at, was) = CLEANED.get();
@@ -461,9 +479,22 @@ impl Page {
                 p.disk.set(Some((d.0, a)));
             }
             p.draw();
-            // (some file systems give the room back a little later)
+            // (some file systems give the room back a little later: the heading looks once more)
+            let late = me.clone();
+            glib::timeout_add_seconds_local_once(35, move || {
+                let Some((p, st)) = late.upgrade().and_then(|p| p.st.upgrade().map(|st| (p, st))) else { return };
+                let late = Rc::downgrade(&p);
+                st.spawn(async move {
+                    let now = engine::bg(used).await;
+                    let Some(p) = late.upgrade() else { return };
+                    if let Some((d, a)) = p.disk.get().zip(now) {
+                        p.disk.set(Some((d.0, a)));
+                        p.draw();
+                    }
+                });
+            });
             let text = if nothing || freed < 1_000_000 { tr("sp.cleaned").to_string() } else { trf("sp.freed", &[&size(freed)]) };
-            p.check(&st, Some((id, text)));
+            p.check(&st, Some((id, text, kit::Level::Ok)));
         });
     }
 }
