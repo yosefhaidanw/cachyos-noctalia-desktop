@@ -28,16 +28,16 @@ description = "تنضم به إلى اجتماعات الفيديو وتعقد �
 notes = "مشاركة الشاشة على Wayland تعمل عبر البوابة في الإصدارات الحديثة."
 
 [app.okular]
-description = "عارض المستندات الشامل في KDE ‏(PDF وEPUB والقصص المصوّرة) مع النماذج والتوقيع."
+description = "يقرأ PDF والكتب والقصص المصوّرة، ويملأ النماذج ويوقّعها."
 
 [app.xournalpp]
-description = "ملاحظات بخط اليد والتعليق على PDF، ممتاز مع الألواح الرسومية."
+description = "اكتب على ملفات PDF ودوّن ملاحظاتك بالقلم."
 
 [app.calibre]
-description = "مدير مكتبة الكتب الإلكترونية ومحوّلها وقارئها."
+description = "يرتّب كتبك الإلكترونية ويحوّلها إلى صيغ أخرى."
 
 [app.qalculate]
-description = "آلة حاسبة قوية بالوحدات والعملات والرياضيات الرمزية."
+description = "يحسب بالوحدات والعملات: اكتب 5 inch to cm."
 
 [app.konsole]
 description = "محاكي الطرفية في KDE، بملفات تعريف وألسنة وأجزاء مقسومة."
@@ -236,85 +236,85 @@ description = "رسائل WeChat على الحاسوب، مربوطة بهاتف
 description = "اجتماعات فيديو مجانية: ترسل رابطًا فينضم إليك الآخرون."
 
 [app.wps-office]
-description = "حزمة مكتبية بواجهة تشبه MS Office وتوافق جيد مع الصيغ."
+description = "يشبه Microsoft Office ويفتح ملفاته."
 
 [app.master-pdf-editor]
-description = "محرر PDF: تعديل النصوص والصور، والنماذج، والتعرّف الضوئي على النصوص، والتواقيع."
+description = "يعدّل النص والصور داخل PDF ويملأ النماذج."
 notes = "النسخة المجانية تضيف علامة مائية عند التحرير؛ والميزات الكاملة تحتاج ترخيصًا."
 
 [app.zathura]
-description = "عارض مستندات بسيط يُدار بلوحة المفاتيح (PDF عبر MuPDF)."
+description = "يعرض ملفات PDF في نافذة مجرّدة تُدار بلوحة المفاتيح."
 
 [app.foliate]
-description = "قارئ كتب إلكترونية لصيغ EPUB وMOBI وFB2 بعرض قراءة أنيق."
+description = "يقرأ الكتب الإلكترونية بصفحة هادئة ويحفظ مكانك."
 
 [app.readest]
-description = "قارئ كتب إلكترونية حديث مع المزامنة والملاحظات والترجمة."
+description = "يقرأ الكتب الإلكترونية ويكمل من حيث توقفت على جهاز آخر."
 
 [app.komikku]
-description = "قارئ مانغا وقصص مصوّرة بمصادر على الإنترنت ومكتبة محلية."
+description = "يقرأ المانغا والقصص المصوّرة من الإنترنت أو من ملفاتك."
 
 [app.gnucash]
-description = "محاسبة بالقيد المزدوج للأموال الشخصية والأعمال الصغيرة."
+description = "يمسك حسابات البيت أو عمل صغير."
 
 [app.kmymoney]
-description = "مدير الأموال الشخصية في KDE مع الميزانيات والخدمات المصرفية عبر الإنترنت."
+description = "يبيّن أين يذهب مالك، مع ميزانيات."
 
 [app.homebank]
-description = "مدير أموال شخصية سهل مع التقارير والميزانيات."
+description = "حسابات منزلية سهلة برسوم واضحة."
 
 [app.drawio]
-description = "محرر مخططات للمخططات الانسيابية وUML ومخططات الشبكات؛ يعمل دون اتصال."
+description = "يرسم المخططات من أشكال جاهزة."
 
 [app.texstudio]
-description = "محرر LaTeX مع معاينة حية وإكمال تلقائي وتمييز الأخطاء."
+description = "يكتب الأبحاث بلغة LaTeX ويعرض الصفحة بجانبها."
 
 [app.skanpage]
-description = "يمسح عدة صفحات ضوئيًا ويحفظها PDF، ويتعرّف على النصوص فيها."
+description = "يمسح صفحات كثيرة ضوئيًا إلى ملف PDF واحد تبحث فيه."
 
 [app.naps2]
-description = "مسح المستندات ضوئيًا إلى PDF قابل للبحث مع التعرّف الضوئي وملفات تعريف للدفعات."
+description = "يمسح الأوراق ضوئيًا إلى PDF، وإعداداتك محفوظة."
 
 [app.microsoft-365-web]
-description = "Word وExcel وPowerPoint وOutlook على الإنترنت كتطبيق ويب."
+description = "Word وExcel وPowerPoint من Microsoft في المتصفح."
 notes = "لا يوجد عميل لـ Linux؛ وتطبيقات الويب تحتاج حساب Microsoft."
 
 [app.trilium]
-description = "ملاحظات هرمية مع البرمجة النصية وخرائط العلاقات ومزامنة ذاتية الاستضافة."
+description = "مجموعات كبيرة من الملاحظات مرتبة كالشجرة."
 
 [app.appflowy]
-description = "بديل مفتوح المصدر لـ Notion: مستندات وقواعد بيانات ولوحات كانبان."
+description = "ملاحظات وجداول ولوحات مهام، قريب من Notion."
 
 [app.anytype]
-description = "مساحة عمل محلية أولًا ومشفّرة من طرف إلى طرف للملاحظات وقواعد البيانات."
+description = "ملاحظات وقوائم تبقى على أجهزتك مشفّرة."
 notes = "الشيفرة متاحة للاطلاع، لكنه ليس مفتوح المصدر وفق تعريف OSI."
 
 [app.notesnook]
-description = "تدوين ملاحظات مشفّر من طرف إلى طرف مع مزامنة بين الأجهزة."
+description = "ملاحظات لا يقرؤها سواك، نفسها على كل جهاز."
 
 [app.zettlr]
-description = "محرر Markdown للكتابة البحثية مع الاستشهادات وروابط Zettelkasten."
+description = "للنصوص الطويلة والأبحاث، ومراجعك في متناولك."
 
 [app.siyuan]
-description = "تدوين ملاحظات بالكتل وقاعدة معرفة شخصية تعمل محليًا أولًا."
+description = "ملاحظات من قطع تربطها وتنقلها."
 
 [app.marknote]
-description = "تطبيق ملاحظات Markdown من KDE بالدفاتر والتحرير المنسّق."
+description = "ملاحظات بسيطة مرتبة في دفاتر."
 
 [app.ghostwriter]
-description = "محرر Markdown من KDE بلا مشتتات، مع معاينة حية."
+description = "اكتب بهدوء: نصّك وحده على الشاشة."
 
 [app.errands]
-description = "مدير مهام بسيط بالمهام الفرعية ومزامنة CalDAV."
+description = "قائمة مهام بسيطة، وداخل المهمة خطواتها."
 
 [app.super-productivity]
-description = "قائمة مهام مع تتبّع الوقت وتقنية Pomodoro وتكامل Jira وGitHub."
+description = "قائمة مهام تحسب الوقت الذي تقضيه أيضًا."
 
 [app.minder]
-description = "تطبيق خرائط ذهنية بالسمات والتصدير والتحرير السريع بلوحة المفاتيح."
+description = "يرسم أفكارك كخريطة ذهنية."
 
 [app.notion-web]
-description = "مساحة عمل Notion في نافذة مستقلة كتطبيق ويب."
+description = "موقع Notion في نافذة مستقلة."
 notes = "هو الموقع يفتحه Brave. ولدى Notion أيضًا تطبيق رسمي لنظام Linux في هذه القائمة."
 
 [app.jellyfin-desktop]
@@ -842,38 +842,38 @@ description = "تشغيل تطبيقات Windows في حاوية بنوافذ م
 notes = "إصدار تجريبي؛ يحتاج Docker (أو Podman) وKVM. ينزّل صورة Windows عند أول تشغيل."
 
 [app.kstars]
-description = "قبة سماوية لسطح المكتب مع التحكم في التلسكوب (INDI) لهواة الفلك."
+description = "خريطة نجوم لهواة الفلك، ويحرّك التلسكوب أيضًا."
 
 [app.kiwix]
-description = "اقرأ ويكيبيديا وموسوعات ويكي أخرى دون اتصال."
+description = "اقرأ ويكيبيديا بلا إنترنت بعد تنزيلها."
 
 [app.qgis]
-description = "نظام معلومات جغرافية لعرض الخرائط وتحليلها."
+description = "يعرض الخرائط ويصنعها ويحلّلها."
 
 [app.octave]
-description = "لغة حوسبة رقمية متوافقة إلى حد كبير مع MATLAB."
+description = "يحسب ويرسم بلغة قريبة من MATLAB."
 
 [app.labplot]
-description = "تحليل البيانات والرسوم البيانية العلمية من KDE."
+description = "يحوّل القياسات إلى رسوم بيانية ويجد المنحنى."
 
 [app.turbowarp]
-description = "محرر ومشغّل Scratch أسرع لتعلّم البرمجة."
+description = "تعلّم البرمجة بالقطع كما في Scratch، لكن أسرع."
 
 [app.jamovi]
-description = "إحصاء بالنقر والاختيار، مبني على R."
+description = "إحصاء بالنقر، في جدول يشبه Excel."
 
 [app.rstudio]
-description = "بيئة تطوير لـ R: الطرفية والمحرر والرسوم البيانية والدفاتر."
+description = "اكتب بلغة R وشاهد البيانات والرسوم بجانبها."
 notes = "حزمة ‎-bin من AUR؛ ثبّت الحزمة r لبيئة تشغيل R."
 
 [app.ktouch]
-description = "مدرّب الكتابة باللمس مع الدروس والإحصاءات."
+description = "يعلّمك الكتابة دون النظر إلى المفاتيح."
 
 [app.openboard]
-description = "سبورة تفاعلية للتدريس بالقلم أو اللوح الرسومي."
+description = "سبّورة للدروس: اكتب عليها بالقلم."
 
 [app.thonny]
-description = "بيئة Python للمبتدئين مع مصحّح أخطاء بسيط."
+description = "خطواتك الأولى في Python، سطرًا بسطر."
 
 [app.jan]
 description = "تطبيق على طريقة ChatGPT يعمل دون اتصال بنماذج محلية أو يتصل بواجهات API."
@@ -1023,7 +1023,7 @@ description = "بريدك في Outlook أو Hotmail، مع التقويم."
 notes = "لا يوجد برنامج Outlook لنظام Linux، وهذا هو الموقع للحسابات الشخصية."
 
 [app.freeoffice]
-description = "حزمة SoftMaker المكتبية المجانية، تحافظ على شكل ملفات Word وExcel وPowerPoint."
+description = "حزمة مكتبية مجانية تحافظ على شكل ملفات Word وExcel وPowerPoint."
 notes = "يطلب أول مرة مفتاحًا مجانيًا يصل بالبريد."
 
 [app.todoist]
@@ -1080,7 +1080,7 @@ description = "يلتقط لونًا من أي مكان على الشاشة."
 description = "يحوّل الصور إلى صيغة وحجم آخرين."
 
 [app.google-earth]
-description = "الكرة الأرضية بصور الأقمار ومبانٍ ثلاثية الأبعاد."
+description = "حلّق فوق الكرة الأرضية بصور الأقمار الصناعية."
 
 [app.khushu]
 description = "مواقيت الصلاة مع الأذان والأذكار والقبلة والتاريخ الهجري."
