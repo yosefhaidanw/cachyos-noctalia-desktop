@@ -46,9 +46,10 @@ impl Thing {
     }
 }
 
-type Two = (String, String);
+/// English and Arabic.
+pub type Two = (String, String);
 
-fn both(en: &str, ar: &str) -> Two {
+pub(crate) fn both(en: &str, ar: &str) -> Two {
     (en.into(), ar.into())
 }
 
@@ -59,15 +60,15 @@ fn name(of: impl Fn(Lang) -> String) -> Two {
     (of(Lang::En), if arabic || ar.is_empty() { ar } else { ltr(&ar) })
 }
 
-fn ltr(s: &str) -> String {
+pub(crate) fn ltr(s: &str) -> String {
     format!("\u{2066}{}\u{2069}", s.trim_matches(['\u{200e}', '\u{200f}', '\u{2066}', '\u{2069}']))
 }
 
-fn as_is(s: &str) -> Two {
+pub(crate) fn as_is(s: &str) -> Two {
     (s.into(), ltr(s))
 }
 
-fn into(en: &str, ar: &str, x: &Two) -> Two {
+pub(crate) fn into(en: &str, ar: &str, x: &Two) -> Two {
     (en.replacen("{}", &x.0, 1), ar.replacen("{}", &x.1, 1))
 }
 
@@ -162,6 +163,10 @@ impl Told {
         }
     }
 
+    pub(crate) fn tweaks(&self) -> &[Tweak] {
+        &self.tweaks
+    }
+
     fn app(&self, id: &str, else_: &str) -> Two {
         match self.cat.as_ref().and_then(|c| c.app(current_id("app", id))) {
             Some(a) => name(|l| a.name_in(l).to_string()),
@@ -170,12 +175,33 @@ impl Told {
     }
 
     /// A package by the name of the app it is.
-    fn package(&self, pkg: &str) -> Two {
+    pub(crate) fn package(&self, pkg: &str) -> Two {
         let main = |a: &&App| a.packages.pacman.first().or(a.packages.aur.first()).is_some_and(|p| p == pkg);
         match self.cat.as_ref().and_then(|c| c.apps.iter().find(main)) {
             Some(a) => name(|l| a.name_in(l).to_string()),
             None => as_is(pkg),
         }
+    }
+
+    /// A Flatpak by the name of the app it is, else by the end of its id.
+    pub(crate) fn flatpak(&self, id: &str) -> Two {
+        match self.cat.as_ref().and_then(|c| c.apps.iter().find(|a| a.packages.flatpak == id)) {
+            Some(a) => name(|l| a.name_in(l).to_string()),
+            None => as_is(id.rsplit('.').next().unwrap_or(id)),
+        }
+    }
+
+    pub(crate) fn task_name(&self, script: &str) -> Option<Two> {
+        other("task", script)
+    }
+
+    /// What a note is about, where that has a name.
+    pub(crate) fn known(&self, e: &Entry) -> Option<Two> {
+        let one = named::about(std::slice::from_ref(e), &self.tweaks);
+        if matches!(one.as_slice(), [About::Other(k, key)] if other(k, key).is_none()) {
+            return None;
+        }
+        self.guessed(std::slice::from_ref(e)).into_iter().next().map(|t| (t.en, t.ar))
     }
 
     /// A setting's name; a look option says of what it is one ("Icons: Papirus").
@@ -322,7 +348,7 @@ fn settings(n: usize) -> Two {
 }
 
 /// The program of an autostart entry, by the name in its file if that is there.
-fn program(key: &str) -> Two {
+pub(crate) fn program(key: &str) -> Two {
     let text = std::fs::read_to_string(crate::data::expand(key)).unwrap_or_default();
     let line = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).map(str::trim).filter(|n| !n.is_empty()).map(String::from);
     let en = line("Name=").unwrap_or_else(|| crate::startup::short_name(key).to_string());

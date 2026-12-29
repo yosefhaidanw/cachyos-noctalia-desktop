@@ -1,8 +1,12 @@
 //! What a run did, in the words of the pages: the names from [`andalus_core::told`] in the window's
 //! language.
 use crate::i18n::{lang, tr, trf, trn};
+use andalus_core::job::RootOp;
+use andalus_core::journal::Entry;
+use andalus_core::l10n::Text;
 use andalus_core::part::Refusal;
 use andalus_core::told::{self, Told};
+use andalus_core::tweaks::Action;
 
 /// One thing a run did.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,6 +29,11 @@ fn here(v: Vec<told::Thing>) -> Vec<Thing> {
     v.into_iter().map(|t| Thing { name: t.name(lang()).to_string(), what: t.what }).collect()
 }
 
+/// In the window's language.
+fn mine((en, ar): (String, String)) -> String {
+    if crate::i18n::is_arabic() { ar } else { en }
+}
+
 /// The names and the records, read once. Not on the UI thread.
 #[derive(Default)]
 pub struct Names(Told);
@@ -35,8 +44,35 @@ impl Names {
     }
 
     pub fn setting(&self, id: &str, else_: &str) -> String {
-        let (en, ar) = self.0.setting(id, else_);
-        if crate::i18n::is_arabic() { ar } else { en }
+        mine(self.0.setting(id, else_))
+    }
+
+    /// What a step does, as a sentence ([`andalus_core::plain`]).
+    pub fn op(&self, op: &RootOp, all: &[RootOp]) -> String {
+        mine(self.0.op(op, all))
+    }
+
+    pub fn action(&self, a: &Action) -> String {
+        mine(self.0.action(a))
+    }
+
+    pub fn back(&self, e: &Entry) -> String {
+        mine(self.0.back(e))
+    }
+
+    pub fn stays(&self, t: &Text) -> String {
+        mine(self.0.stays(t))
+    }
+
+    /// The operations of a job, each sentence once.
+    pub fn ops(&self, all: &[RootOp]) -> Vec<String> {
+        let mut v: Vec<String> = vec![];
+        for s in all.iter().map(|o| self.op(o, all)) {
+            if !v.contains(&s) {
+                v.push(s);
+            }
+        }
+        v
     }
 
     /// What `run` did, the settings first.

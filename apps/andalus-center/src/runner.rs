@@ -4,6 +4,7 @@
 //! packages through paru in the user's terminal, web apps, then the user-side settings. A failed
 //! item never stops the rest. With `ANDALUS_CENTER_FAKE_APPLY=1` the same steps are listed but a
 //! simulated event stream is played instead (nothing is run; `=fail` makes one step fail).
+use crate::pages::did::Names;
 use andalus_core::apply::{self, Undo, Work};
 use andalus_core::job::{Event, Job, RootOp};
 use andalus_core::plan::Plan;
@@ -152,7 +153,7 @@ fn background_task(s: &apply::UserStep) -> bool {
     matches!(&s.action, andalus_core::tweaks::Action::Task { script } if BACKGROUND_TASKS.contains(&script.as_str()))
 }
 
-fn root_step(i: usize, op: &RootOp, names: &TweakNames, owner: Option<&String>) -> StepInfo {
+fn root_step(i: usize, op: &RootOp, all: &[RootOp], told: &Names, names: &TweakNames, owner: Option<&String>) -> StepInfo {
     use crate::i18n::tr;
     let tweak = match op {
         RootOp::TweakFile { tweak, .. } => Some(tweak.clone()),
@@ -173,12 +174,12 @@ fn root_step(i: usize, op: &RootOp, names: &TweakNames, owner: Option<&String>) 
         RootOp::Drivers => (Phase::Packages, tr("ap.t_drivers").into(), tr("p6.d_drivers").into(), 60),
         RootOp::TweakFile { tweak, .. } => {
             let (name, desktop) = names.get(tweak).cloned().unwrap_or_else(|| (tweak.clone(), false));
-            (if desktop { Phase::Desktop } else { Phase::Settings }, name, crate::i18n::tx(&op.text()), 1)
+            (if desktop { Phase::Desktop } else { Phase::Settings }, name, told.op(op, all), 1)
         }
         // a service, power profile, firewall rule… of a setting: shown under the setting's name
         _ => match tweak.as_ref().and_then(|t| names.get(t)) {
-            Some((name, desktop)) => (if *desktop { Phase::Desktop } else { Phase::Settings }, name.clone(), crate::i18n::tx(&op.text()), 3),
-            None => (Phase::Settings, crate::i18n::tx(&op.text()), String::new(), 3),
+            Some((name, desktop)) => (if *desktop { Phase::Desktop } else { Phase::Settings }, name.clone(), told.op(op, all), 3),
+            None => (Phase::Settings, told.op(op, all), String::new(), 3),
         },
     };
     StepInfo { key: format!("root:{i}"), phase, title, detail, estimate, tweak, background: false }
@@ -199,8 +200,8 @@ impl Task {
         }
     }
 
-    /// Every step, in the order it runs.
-    pub fn steps(&self) -> Vec<StepInfo> {
+    /// Every step, in the order it runs, in sentences.
+    pub fn steps(&self, told: &Names) -> Vec<StepInfo> {
         let empty = TweakNames::new();
         let names = match self {
             Task::Apply { names, .. } => names,
@@ -210,7 +211,7 @@ impl Task {
             Task::Apply { work, .. } => &work.op_tweak,
             Task::Undo { .. } => &[],
         };
-        let mut v: Vec<StepInfo> = self.job().ops.iter().enumerate().map(|(i, o)| root_step(i, o, names, owners.get(i).and_then(Option::as_ref))).collect();
+        let mut v: Vec<StepInfo> = self.job().ops.iter().enumerate().map(|(i, o)| root_step(i, o, &self.job().ops, told, names, owners.get(i).and_then(Option::as_ref))).collect();
         match self {
             Task::Apply { work, .. } => {
                 if !work.aur.is_empty() {
@@ -246,7 +247,7 @@ impl Task {
                         key: format!("user:{i}"),
                         phase: if desktop { Phase::Desktop } else { Phase::Settings },
                         title: name,
-                        detail: crate::i18n::tx(&s.action.text()),
+                        detail: told.action(&s.action),
                         estimate,
                         tweak: Some(s.tweak.clone()),
                         background: background_task(s),
@@ -255,9 +256,7 @@ impl Task {
             }
             Task::Undo { undo, .. } => {
                 for (i, e) in undo.user.iter().enumerate() {
-                    let to = crate::pages::center::undo_to(&e.kind, e.before.as_deref());
-                    let title = crate::widgets::ltr(&crate::pages::center::key_text(&e.kind, &e.key));
-                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title, detail: format!("{} {} {to}", crate::pages::center::kind_name(&e.kind), if crate::i18n::is_arabic() { "←" } else { "→" }), estimate: 1, tweak: None, background: false });
+                    v.push(StepInfo { key: format!("user:{i}"), phase: Phase::Settings, title: told.back(e), detail: String::new(), estimate: 1, tweak: None, background: false });
                 }
             }
         }
@@ -447,6 +446,8 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
         Task::Undo { run, undo, one } => {
             for (i, e) in undo.user.iter().enumerate() {
                 let key = format!("user:{i}");
+                // (the page has the sentence; what exactly it is stands in the log)
+                send(&tx, Msg::Log(format!("$ undo {} {}", e.kind, e.key)));
                 step(&tx, &key, StepState::Running, None);
                 match apply::undo_user(&run, e) {
                     Ok(()) => step(&tx, &key, StepState::Done, None),
@@ -526,7 +527,7 @@ fn nap(ms: u64) {
 /// fraction of each step's estimate, so the page can be looked at while it runs.
 fn simulate(task: &Task, tx: &Tx, answers: &Answers, cancel: &AtomicBool, fake: Fake) {
     let job = task.job();
-    let steps = task.steps();
+    let steps = task.steps(&Names::read());
     let total = job.ops.len();
     let fail_at = if fake.fail && total > 2 { Some(total / 2) } else { None };
     // milliseconds for a step: quick by default, about a twelfth of the estimate when slow

@@ -362,7 +362,19 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             (false, true) => tr("a6.d_settings"),
             (false, false) => tr("a6.r_settings"),
         };
-        if !settings.is_empty() {
+        if undo && !settings.is_empty() {
+            // (what went back is said in sentences: they are read whole, and have no picture)
+            let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            for (_, n, m, why) in &report.settings {
+                let (icon, class, sub) = match m {
+                    Mark::Failed => ("studio-status-attention-symbolic", "level-warn", changes::short_reason(why)),
+                    Mark::Waiting => ("studio-status-attention-symbolic", "level-warn", tr("a6.st_not_run").to_string()),
+                    _ => ("studio-status-ok-symbolic", "level-ok", String::new()),
+                };
+                v.append(&super::review::line(icon, class, n, &sub));
+            }
+            col.append(&changes::section(title, settings.len(), "", &v));
+        } else if !settings.is_empty() {
             let g = changes::picture_grid(few);
             settings.iter().for_each(|c| g.put(&c.child));
             col.append(&changes::section(title, settings.len(), "", &g));

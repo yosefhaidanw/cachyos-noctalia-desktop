@@ -30,6 +30,17 @@ type Span = (u16, u16, bool);
 impl Known {
     pub const ALL: [Known; 5] = [Known::KdeConnect, Known::LocalSend, Known::Steam, Known::Minecraft, Known::Sunshine];
 
+    /// The program's own name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Known::KdeConnect => "KDE Connect",
+            Known::LocalSend => "LocalSend",
+            Known::Steam => "Steam",
+            Known::Minecraft => "Minecraft",
+            Known::Sunshine => "Sunshine",
+        }
+    }
+
     /// The setting (data/tweaks/system.toml) that lets the home network in.
     pub fn setting(self) -> &'static str {
         match self {

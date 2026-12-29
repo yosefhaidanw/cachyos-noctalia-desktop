@@ -125,7 +125,9 @@ async fn opens_then(st: &Rc<Studio>, gone: Vec<String>, all: &[Program]) -> Opti
         let t = std::fs::read_to_string(andalus_core::roles::find_desktop(id)?).ok()?;
         t.lines().find_map(|l| l.strip_prefix("Name=")).map(String::from)
     };
-    let then: Vec<(String, Option<(String, Option<String>)>)> = engine::bg(move || {
+    // the job, and who takes it over: id and own name
+    type Then = (String, Option<(String, Option<String>)>);
+    let then: Vec<Then> = engine::bg(move || {
         let now = World::now();
         let mine: Vec<_> = jobs.into_iter().filter(|(_, m)| now.opens(m).is_some_and(|o| gone.contains(&o.id))).collect();
         let then = now.without(&gone);
@@ -135,6 +137,29 @@ async fn opens_then(st: &Rc<Studio>, gone: Vec<String>, all: &[Program]) -> Opti
     let name = |id: &str, own: Option<String>| all.iter().find(|p| p.id == id).map(|p| p.name.clone()).or(own).unwrap_or_else(|| id.trim_end_matches(".desktop").to_string());
     let v: Vec<String> = then.into_iter().map(|(job, x)| x.map_or_else(|| trf("a7.then_none", &[&job]), |(id, own)| trf("a7.then", &[&job, &ltr(&name(&id, own))]))).collect();
     (!v.is_empty()).then(|| v.join("\n"))
+}
+
+/// What goes with these `n` programs besides, in the question's sentences. `ids`: their entries in the menu.
+fn besides(q: &Question, all: &[Program], ids: &[String], n: usize) -> Vec<String> {
+    let mut t = vec![];
+    let too: Vec<String> = all.iter().filter(|x| x.group == installed::Group::App && !ids.contains(&x.id) && x.from != installed::From::Flathub && x.package.as_ref().is_some_and(|k| q.packages.contains(k) || q.along.contains(k))).map(|x| x.name.clone()).collect();
+    if !too.is_empty() {
+        t.push(format!("{} {}", tr("a7.out_too"), names(&too, usize::MAX)));
+    }
+    if !q.along.is_empty() {
+        t.push(trf(if n == 1 { "un.gone_along" } else { "a7.out_along" }, &[&names(&q.along, NAMES)]));
+    }
+    t
+}
+
+/// The same for a review that removes `packages` among other things: what goes besides, or why
+/// something stays (`Err`). `keep`: what the same run installs, which is needed again.
+pub async fn in_review(ctx: &Rc<Ctx>, packages: Vec<String>, keep: Vec<String>, n: usize) -> Result<Vec<String>, String> {
+    let all = crate::pages::apps::programs(ctx).await;
+    let ids: Vec<String> = all.iter().filter(|x| x.package.as_ref().is_some_and(|k| packages.contains(k))).map(|x| x.id.clone()).collect();
+    let mut q = engine::bg(move || installed::question(&installed::Places::now(), &packages)).await.map_err(|e| stays(&e))?;
+    q.along.retain(|p| !keep.contains(p));
+    Ok(besides(&q, &all, &ids, n))
 }
 
 /// Ask about all that was ticked on "On this PC", with one answer.
@@ -168,13 +193,7 @@ pub fn ask_waiting(st: &Rc<Studio>) {
         if frees > 0 {
             t.push(trf("un.gone_size", &[&amount(frees)]));
         }
-        let too: Vec<String> = all.iter().filter(|x| x.group == installed::Group::App && !ids.contains(&x.id) && x.from != installed::From::Flathub && x.package.as_ref().is_some_and(|k| q.packages.contains(k) || q.along.contains(k))).map(|x| x.name.clone()).collect();
-        if !too.is_empty() {
-            t.push(format!("{} {}", tr("a7.out_too"), names(&too, usize::MAX)));
-        }
-        if !q.along.is_empty() {
-            t.push(trf(if out.len() == 1 { "un.gone_along" } else { "a7.out_along" }, &[&names(&q.along, NAMES)]));
-        }
+        t.extend(besides(&q, &all, &ids, out.len()));
         t.extend(then);
         t.push(tr(if out.len() == 1 { "a7.stay" } else { "a7.out_stay" }).into());
         let along = (!q.packages.is_empty()).then_some(q.along);

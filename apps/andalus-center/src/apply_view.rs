@@ -351,7 +351,13 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                 .await
             }
         };
-        v2.start(&st2, task);
+        // (the names in its sentences are read from files)
+        let (task, steps) = crate::engine::bg(move || {
+            let steps = task.steps(&crate::pages::did::Names::read());
+            (task, steps)
+        })
+        .await;
+        v2.start(&st2, task, steps);
     });
     view.widget.clone().upcast()
 }
@@ -580,10 +586,9 @@ impl ApplyView {
         }
     }
 
-    fn start(self: &Rc<Self>, st: &Rc<Studio>, task: Task) {
+    fn start(self: &Rc<Self>, st: &Rc<Studio>, task: Task, steps: Vec<StepInfo>) {
         *self.run.borrow_mut() = task.run_id();
         self.packages_changed.set(task.changes_packages());
-        let steps = task.steps();
         if let Task::Apply { work, .. } = &task {
             for n in &work.notes {
                 self.body.append(&widgets::notice(crate::engine::Level::Warn, "", &crate::i18n::tx(n)));
@@ -1129,11 +1134,9 @@ impl ApplyView {
                 if let Some(r) = self.by_key.borrow().get(&key).and_then(|&i| rows.get(i)) {
                     if running && r.keys.len() == 1 {
                         // the tool's line in words when it is a known one; the raw text stays in
-                        // the log (and in English only: no pacman English in the Arabic page)
+                        // the log
                         if let Some(t) = friendly_line(&line) {
                             r.row.set_subtitle(&t);
-                        } else if !crate::i18n::is_arabic() {
-                            r.row.set_subtitle(&line);
                         }
                     }
                 }

@@ -30,11 +30,11 @@ const GUIDE: &str = "https://tailscale.com/kb/1137/minecraft";
 /// The program's name, its id in the catalogue, and what being let in is good for.
 fn about(k: Known) -> (&'static str, &'static str, &'static str) {
     match k {
-        Known::KdeConnect => ("KDE Connect", "kdeconnect", "fw.for_kdeconnect"),
-        Known::LocalSend => ("LocalSend", "localsend", "fw.for_localsend"),
-        Known::Steam => ("Steam", "steam", "fw.for_steam"),
-        Known::Minecraft => ("Minecraft", "prismlauncher", "fw.for_minecraft"),
-        Known::Sunshine => ("Sunshine", "sunshine", "fw.for_sunshine"),
+        Known::KdeConnect => (k.name(), "kdeconnect", "fw.for_kdeconnect"),
+        Known::LocalSend => (k.name(), "localsend", "fw.for_localsend"),
+        Known::Steam => (k.name(), "steam", "fw.for_steam"),
+        Known::Minecraft => (k.name(), "prismlauncher", "fw.for_minecraft"),
+        Known::Sunshine => (k.name(), "sunshine", "fw.for_sunshine"),
     }
 }
 
