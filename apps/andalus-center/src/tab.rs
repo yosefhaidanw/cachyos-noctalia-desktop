@@ -49,6 +49,10 @@ pub fn step(w: &gtk::Widget, d: gtk::DirectionType) -> bool {
     if let Some(r) = w.downcast_ref::<gtk::ListBoxRow>() {
         return row(r, d);
     }
+    // (GTK asks for the keyboard inside a closed one too, which stands in no window)
+    if w.downcast_ref::<gtk::Expander>().is_some_and(|e| !e.is_expanded()) {
+        return !w.is_focus() && w.grab_focus();
+    }
     if by_itself(w) {
         return w.child_focus(d);
     }
@@ -57,9 +61,9 @@ pub fn step(w: &gtk::Widget, d: gtk::DirectionType) -> bool {
     inside(w, d) || empty && w.grab_focus()
 }
 
-/// (a new page may be asked before it is on the screen; one that was taken away has no window)
+/// (a new page may be asked before it is on the screen)
 fn there(w: &gtk::Widget) -> bool {
-    w.root().is_some() && w.is_visible() && w.is_child_visible()
+    w.is_visible() && w.is_child_visible()
 }
 
 /// Has it a way of its own?
