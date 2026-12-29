@@ -293,7 +293,8 @@ impl TickFoot {
 
     pub fn words(&self, off: &str, chosen: &str, on: &str) {
         self.t.words.replace([off.into(), chosen.into(), on.into()]);
-        self.set(self.t.stand.borrow().clone());
+        let s = self.t.stand.borrow().clone();
+        self.set(s);
     }
 
     pub fn on_choose(&self, f: impl Fn(bool) + 'static) {
@@ -302,6 +303,16 @@ impl TickFoot {
 
     pub fn on_off(&self, f: impl Fn() + 'static) {
         self.t.off.connect_clicked(move |_| f());
+    }
+
+    /// Another verb than "Turn off…".
+    pub fn off_word(&self, verb: &str, name: &str) {
+        self.t.off.set_label(verb);
+        self.t.off.update_property(&[gtk::accessible::Property::Label(&format!("{verb} {name}"))]);
+    }
+
+    pub fn can_turn_off(&self, on: bool) {
+        self.t.off.set_sensitive(on);
     }
 }
 

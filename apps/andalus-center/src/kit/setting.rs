@@ -56,7 +56,6 @@ pub fn setting_row(st: &Rc<Studio>, id: &str) -> Option<NowOrLater> {
             t.on_choose(move |on| {
                 if let Some(st) = w.upgrade() {
                     if on { st.waiting.borrow_mut().tweaks.insert(ids[0].clone()) } else { st.waiting.borrow_mut().tweaks.remove(&ids[0]) };
-                    st.set_sill(true);
                     st.show_waiting();
                 }
             });
@@ -112,7 +111,6 @@ pub fn setting_choice(st: &Rc<Studio>, c: Choice, ids: &[&str]) -> SettingChoice
             crate::now::do_now(&st, &[id.to_string()], true);
         } else if let Some(c) = st.ctx.borrow().as_ref().and_then(|x| x.tweak(id)).and_then(|t| t.choice.clone()) {
             if crate::now::shown(&st, id) { st.waiting.borrow_mut().look.remove(&c) } else { st.waiting.borrow_mut().look.insert(c, id.to_string()) };
-            st.set_sill(true);
             st.show_waiting();
         }
     });

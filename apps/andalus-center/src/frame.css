@@ -244,6 +244,8 @@ button.dialog-close:hover { color: var(--ink); }
 .find-title { font-weight: 500; }
 .find-sign { color: var(--ink-2); }
 .find-sign .monogram, .find-sign .font-bubble { font-size: 9pt; border-radius: 6px; }
+.find-does { color: var(--ink-3); }
+.find-foot { padding: .5rem .85rem .1rem .85rem; border-top: 1px solid var(--hairline); color: var(--ink-2); font-size: .86rem; }
 .find-kind { color: var(--ink-3); font-size: var(--fs-caption); }
 
 /* ---------- shared by every page ---------- */

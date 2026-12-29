@@ -8,6 +8,7 @@ use super::tweakrow;
 use crate::choices;
 use crate::engine::{Ctx, TState};
 use crate::glyph::Glyph;
+use crate::kit::{self, TickFoot};
 use crate::i18n::{tr, trf, trn};
 use crate::shelf::{self, Card, Head, Shelf};
 use crate::studio::{Mode, Studio};
@@ -147,40 +148,57 @@ fn sentence(on: usize, of: usize, waits: usize) -> String {
     if waits == 0 { trf("tk.sentence", &[&first]) } else { trf("tk.sentence_w", &[&first, &trn("tk.wait", waits, &[])]) }
 }
 
-/// A card's foot: the state in a word, and the switch.
+/// A card's foot: the state in a word, and a switch where it works at once, a tick box where it waits
+/// for the review (crate::now says which).
 struct Foot {
     id: String,
-    once: bool,
     card: Card,
-    word: gtk::Label,
-    switch: gtk::Switch,
-    /// the page moves the switch, not the user
-    quiet: Rc<Cell<bool>>,
+    end: End,
+}
+
+enum End {
+    Now {
+        word: gtk::Label,
+        switch: gtk::Switch,
+        /// the page moves the switch, not the user
+        quiet: Rc<Cell<bool>>,
+    },
+    Later(TickFoot),
 }
 
 impl Foot {
     fn show(&self, st: &Studio, ctx: &Ctx) {
         let s = stand(st, ctx, &self.id);
-        self.word.set_label(&match (s, ctx.state(&self.id)) {
-            (Stand::On, _) => tr(if self.once { "tk.done" } else { "tk.on" }).to_string(),
-            (Stand::Off, _) => tr(if self.once { "tk.not_done" } else { "tk.off" }).to_string(),
-            (Stand::Waits, _) => tr("wait.word").into(),
-            (Stand::Unsure, _) => tr("tk.unsure").into(),
-            (Stand::Never, TState::NotApplicable(p)) => trf("tw.needs", &[&widgets::ltr(&p.join(", "))]),
-            (Stand::Never, _) => tr("tk.not_here").into(),
-        });
-        self.word.set_tooltip_text(Some(&self.word.text()));
         self.card.waits(s == Stand::Waits);
-        self.quiet.set(true);
-        self.switch.set_active(matches!(s, Stand::On | Stand::Waits));
-        self.quiet.set(false);
-        self.switch.set_visible(s != Stand::Never);
-        // (the setup only adds: what is on is taken back in the control center)
-        self.switch.set_sensitive(s != Stand::On || st.mode.get() == Mode::Center);
         self.card.mark("waits", s == Stand::Waits);
-        for (c, on) in [("quiet", matches!(s, Stand::Off | Stand::Unsure | Stand::Never)), ("waits", s == Stand::Waits)] {
-            if on { self.word.add_css_class(c) } else { self.word.remove_css_class(c) }
-            if on { self.switch.add_css_class(c) } else { self.switch.remove_css_class(c) }
+        let why = |s: &TState| match s {
+            TState::NotApplicable(p) => trf("tw.needs", &[&widgets::ltr(&p.join(", "))]),
+            _ => tr("tk.not_here").into(),
+        };
+        match &self.end {
+            End::Now { word, switch, quiet } => {
+                let on = crate::now::shown(st, &self.id);
+                word.set_label(&match s {
+                    Stand::Waits if !on => tr("wait.word").to_string(),
+                    Stand::Never => why(&ctx.state(&self.id)),
+                    _ => tr(if on { "kit.on" } else { "kit.off" }).to_string(),
+                });
+                word.set_tooltip_text(Some(&word.text()));
+                quiet.set(true);
+                switch.set_active(on);
+                quiet.set(false);
+                switch.set_visible(s != Stand::Never);
+                for (c, on) in [("quiet", !on && s != Stand::Waits), ("waits", !on && s == Stand::Waits)] {
+                    if on { word.add_css_class(c) } else { word.remove_css_class(c) }
+                }
+            }
+            End::Later(t) => t.set(match s {
+                Stand::On => kit::Stand::On,
+                Stand::Off => kit::Stand::Off,
+                Stand::Waits => kit::Stand::Chosen,
+                Stand::Unsure => kit::Stand::Unsure,
+                Stand::Never => kit::Stand::Never(why(&ctx.state(&self.id))),
+            }),
         }
     }
 }
@@ -207,9 +225,6 @@ impl Ui {
             st.waiting.borrow_mut().tweaks.insert(id.to_string());
         } else {
             st.waiting.borrow_mut().tweaks.remove(id);
-        }
-        if self.guest {
-            st.set_sill(true);
         }
         self.sync();
     }
@@ -315,8 +330,11 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) {
     });
     line.append(&close);
     if s != Stand::Never && (s != Stand::On || st.mode.get() == Mode::Center) {
+        let now = crate::now::can_be_now(st, &t.id);
         let go = gtk::Button::with_label(tr(match s {
+            Stand::On if now => "fr.turn_off",
             Stand::On => "tk.undo",
+            _ if now => "fr.turn_on",
             Stand::Waits => "tk.unchoose",
             _ => "tk.choose",
         }));
@@ -327,7 +345,7 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) {
                 d.close();
             }
             let (Some(u), Some(st)) = (u.upgrade(), w.upgrade()) else { return };
-            if s == Stand::On { turn_off(&st, &id) } else { u.wait(&id, s != Stand::Waits) }
+            if now { at_once(&st, &id, s != Stand::On) } else if s == Stand::On { turn_off(&st, &id) } else { u.wait(&id, s != Stand::Waits) }
         });
         line.append(&go);
         d.set_default_widget(Some(&go));
@@ -339,47 +357,61 @@ fn details(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) {
     d.present(Some(&st.host));
 }
 
-fn foot(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) -> (gtk::Box, impl FnOnce(&Card) -> Rc<Foot>) {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    b.add_css_class("card-foot");
-    let word = short("", "card-word");
-    word.set_hexpand(true);
-    let sw = gtk::Switch::new();
-    sw.add_css_class("sw");
-    sw.set_valign(gtk::Align::Center);
-    sw.update_property(&[gtk::accessible::Property::Label(&t.name_in(crate::i18n::lang()))]);
-    b.append(&word);
-    b.append(&sw);
-    let quiet = Rc::new(Cell::new(false));
-    let (u, w, q, id) = (Rc::downgrade(ui), Rc::downgrade(st), quiet.clone(), t.id.clone());
-    sw.connect_state_set(move |_, on| {
-        if q.get() {
-            return glib::Propagation::Proceed;
+fn foot(ui: &Rc<Ui>, st: &Rc<Studio>, t: &Tweak) -> (gtk::Widget, impl FnOnce(&Card) -> Rc<Foot>) {
+    let (id, once, name) = (t.id.clone(), once(t), t.name_in(crate::i18n::lang()).to_string());
+    let (u, w) = (Rc::downgrade(ui), Rc::downgrade(st));
+    let (root, end) = if crate::now::can_be_now(st, &id) {
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        b.add_css_class("card-foot");
+        let word = short("", "card-word");
+        word.set_hexpand(true);
+        let switch = gtk::Switch::builder().valign(gtk::Align::Center).css_classes(["sw"]).build();
+        switch.update_property(&[gtk::accessible::Property::Label(&name)]);
+        b.append(&word);
+        b.append(&switch);
+        let quiet = Rc::new(Cell::new(false));
+        let (q, id) = (quiet.clone(), id.clone());
+        switch.connect_active_notify(move |s| {
+            if let (false, Some(st)) = (q.get(), w.upgrade()) {
+                at_once(&st, &id, s.is_active());
+            }
+        });
+        (b.upcast(), End::Now { word, switch, quiet })
+    } else {
+        let f = kit::tick_foot(&name, kit::Stand::Off);
+        if once {
+            f.words(tr("kit.not_done"), tr("kit.will_do"), tr("kit.done"));
+            f.off_word(tr("kit.undo"), &name);
         }
-        let (Some(u), Some(st)) = (u.upgrade(), w.upgrade()) else { return glib::Propagation::Stop };
-        if stand(&st, &u.ctx, &id) == Stand::On {
-            // it stays on until the undo is done
-            turn_off(&st, &id);
-        } else {
-            let id = id.clone();
-            let u = Rc::downgrade(&u);
+        // (the setup only adds: what is on is taken back in the control center)
+        f.can_turn_off(st.mode.get() == Mode::Center);
+        let id2 = id.clone();
+        f.on_choose(move |on| {
+            // (not from inside the box's own signal)
+            let (u, id) = (u.clone(), id2.clone());
             glib::idle_add_local_once(move || {
                 if let Some(u) = u.upgrade() {
                     u.wait(&id, on);
                 }
             });
-            return glib::Propagation::Stop;
-        }
-        let u = Rc::downgrade(&u);
-        glib::idle_add_local_once(move || {
-            if let Some(u) = u.upgrade() {
-                u.sync();
+        });
+        let id2 = id.clone();
+        f.on_off(move || {
+            if let Some(st) = w.upgrade() {
+                turn_off(&st, &id2);
             }
         });
-        glib::Propagation::Stop
-    });
-    let (id, once) = (t.id.clone(), once(t));
-    (b, move |card: &Card| Rc::new(Foot { id, once, card: card.clone(), word, switch: sw, quiet }))
+        (f.root.clone().upcast(), End::Later(f))
+    };
+    (root, move |card: &Card| Rc::new(Foot { id, card: card.clone(), end }))
+}
+
+/// It works at once; what was chosen of it before waits no longer.
+pub(crate) fn at_once(st: &Rc<Studio>, id: &str, on: bool) {
+    if st.waiting.borrow_mut().tweaks.remove(id) {
+        st.show_waiting();
+    }
+    crate::now::do_now(st, &[id.to_string()], on);
 }
 
 /// The running sched-ext scheduler, read from sysfs (nothing is started or asked over D-Bus):
@@ -548,9 +580,9 @@ fn put_cards(ui: &Rc<Ui>, st: &Rc<Studio>, ids: &[String], few: bool) {
         let c = if few {
             // the whole description, in a small window the one line
             let (all, one) = (t.description_in(crate::i18n::lang()).to_string(), crate::visual::short(t));
-            Card::beside(&face, &pic, &t.name_in(crate::i18n::lang()), Some(b.upcast_ref()), move |w| if w == Width::Small { one.clone() } else { all.clone() })
+            Card::beside(&face, &pic, &t.name_in(crate::i18n::lang()), Some(&b), move |w| if w == Width::Small { one.clone() } else { all.clone() })
         } else {
-            Card::new(&face, &pic, &t.name_in(crate::i18n::lang()), Some(b.upcast_ref()))
+            Card::new(&face, &pic, &t.name_in(crate::i18n::lang()), Some(&b))
         };
         c.set_widget_name(&t.id);
         let (u, w, id) = (Rc::downgrade(ui), Rc::downgrade(st), t.id.clone());
@@ -564,6 +596,13 @@ fn put_cards(ui: &Rc<Ui>, st: &Rc<Studio>, ids: &[String], few: bool) {
         feet.push(done(&c));
     }
     ui.feet.replace(feet);
+    // (after a change, a failure or an Undo they follow by themselves)
+    let u = Rc::downgrade(ui);
+    crate::now::listen(st, &ui.shelf, move || {
+        if let Some(u) = u.upgrade() {
+            u.sync();
+        }
+    });
 }
 
 /// The cards of some settings on the page of what they are about (the taskbar's with the taskbar).
@@ -596,8 +635,6 @@ impl Guests {
                     u.sync();
                 }
             });
-            // (the bar comes with the first choice: what else is on such a page works at once)
-            st.set_sill(st.waiting.borrow().len() > 0);
             st.show_waiting();
             st.keep(g.0);
         });

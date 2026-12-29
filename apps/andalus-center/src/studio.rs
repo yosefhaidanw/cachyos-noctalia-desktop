@@ -250,6 +250,7 @@ pub struct Studio {
     /// what got room at its end because the bar lies over it: the margin and the height it had
     room: RefCell<Vec<(glib::WeakRef<gtk::Widget>, i32, i32)>>,
     room_soon: Cell<bool>,
+    watched: RefCell<Vec<glib::WeakRef<gtk::Adjustment>>>,
     /// "Something wrong?" in the open page's heading; without one it stands at the end of the tabs
     head_wrong: RefCell<glib::WeakRef<gtk::Button>>,
     /// the window may close although something waits
@@ -344,6 +345,7 @@ impl Studio {
             running: Cell::new(false),
             room: RefCell::default(),
             room_soon: Cell::new(false),
+            watched: RefCell::default(),
             head_wrong: RefCell::default(),
             leaves: Cell::new(false),
             center_return: RefCell::new("dashboard".into()),
@@ -378,6 +380,9 @@ impl Studio {
                 // running Troubleshoot tests stop their programs (a vkcube window, a recording)
                 // instead of outliving the Center
                 crate::pages::ttests::stop_open();
+                if st.mode.get() == Mode::Center && !st.settings.borrow().last.is_empty() {
+                    st.settings.borrow().save();
+                }
             }
             glib::Propagation::Proceed
         });
@@ -912,6 +917,10 @@ impl Studio {
                 s.save();
             }
         }
+        // (written when the window closes, with whatever else is)
+        if let Some(p) = self.part.get().filter(|_| !wizard && is_center(page)) {
+            self.settings.borrow_mut().opened(p.id);
+        }
         if !wizard && is_center(page) {
             self.center_return.replace(page.to_string());
         }
@@ -925,6 +934,7 @@ impl Studio {
         *self.search.borrow_mut() = None;
         self.head_wrong.replace(Default::default());
         self.room.borrow_mut().clear();
+        self.watched.borrow_mut().clear();
         self.kept.borrow_mut().clear();
         // the Troubleshoot tests stop with their page
         crate::pages::ttests::stop_open();
@@ -946,7 +956,7 @@ impl Studio {
             sh.back.set_visible(wizard && i.is_some_and(|i| i > 0));
             // (the setup's buttons have a bar of their own, a page's own are in its room: this bar is
             // only there while something waits)
-            let waits = !wizard && !matches!(page, "review" | "apply" | "done") && self.waiting.borrow().len() > 0;
+            let waits = !wizard && !matches!(page, "review" | "apply" | "done" | "dashboard") && self.waiting.borrow().len() > 0;
             if !waits {
                 self.raised.set(false);
                 sh.sill.set_reveal_child(false);
@@ -976,7 +986,6 @@ impl Studio {
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
                 "games" => sh.ground.set_light(0.78, Some(crate::pages::games::court)),
                 "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
-                "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" | "profiles" => sh.ground.set_light(0.8, Some(crate::pages::center::court)),
                 "review" | "apply" | "done" | "status" | "updates" | "safety" | "sensors" | "startup" | "space" | "report" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
                 "troubleshoot" => sh.ground.set_light(0.78, Some(crate::pages::trouble::court)),
@@ -993,6 +1002,12 @@ impl Studio {
             self.waits(|| {});
             if self.waiting.borrow().len() > 0 {
                 self.show_waiting();
+            } else if std::env::var_os("ANDALUS_CENTER_WAIT").is_some() {
+                self.with_ctx(|st, ctx| {
+                    st.waiting_from_env(ctx);
+                    st.show_waiting();
+                    crate::now::ring(st);
+                });
             }
         }
         self.count_answers();
@@ -1222,10 +1237,9 @@ impl Studio {
         }
         if self.raised.get() && !self.room_soon.replace(true) {
             // (where everything lies is known after the next picture)
-            let w = self.win.downgrade();
             let st = self.me.clone();
             glib::timeout_add_local_once(std::time::Duration::from_millis(20), move || {
-                if let (Some(_), Some(st)) = (w.upgrade(), st.upgrade()) {
+                if let Some(st) = st.upgrade() {
                     st.room_soon.set(false);
                     st.give_room();
                 }
@@ -1237,7 +1251,7 @@ impl Studio {
         let shell = self.shell.borrow();
         let Some(sh) = shell.as_ref().filter(|_| self.raised.get() && self.room.borrow().is_empty()) else { return };
         let Some(page) = sh.stack.visible_child() else { return };
-        let bar = sh.sill.measure(gtk::Orientation::Vertical, sh.toast.width()).1.max(sh.bar.height());
+        let bar = sh.sill.measure(gtk::Orientation::Vertical, sh.toast.width()).1.max(sh.bar.height()) + theme::rem(0.5);
         let top = f64::from(sh.toast.height() - bar);
         let mut all = vec![];
         scrollers(&page, &mut all);
@@ -1249,12 +1263,24 @@ impl Studio {
             }
             let Some(inner) = c.downcast_ref::<gtk::Viewport>().map_or(Some(c.clone()), |p| p.child()) else { continue };
             let least = inner.measure(gtk::Orientation::Vertical, inner.width()).0;
-            // (what is there ends above the bar: the rest is only ground)
+            // (what is there ends above the bar: the rest is only ground. A page that is still being
+            // filled is looked at again when it has grown)
             if f64::from(b.y()) + f64::from(least) <= top {
+                let a = v.vadjustment();
+                if !self.watched.borrow().iter().any(|w| w.upgrade().as_ref() == Some(&a)) {
+                    self.watched.borrow_mut().push(a.downgrade());
+                    let me = self.me.clone();
+                    a.connect_upper_notify(move |_| {
+                        if let Some(st) = me.upgrade().filter(|st| st.raised.get()) {
+                            st.make_room();
+                        }
+                    });
+                }
                 continue;
             }
             self.room.borrow_mut().push((inner.downgrade(), inner.margin_bottom(), inner.height_request()));
-            inner.set_height_request(inner.height());
+            // (as high as it is, with its padding)
+            inner.set_height_request((v.vadjustment().page_size() as i32).max(least) - inner.margin_bottom() - inner.margin_top());
             inner.set_margin_bottom(inner.margin_bottom() + bar);
         }
         drop(shell);
@@ -1420,7 +1446,8 @@ impl Studio {
 
     /// The raised bar, as long as something waits (whatever page it was chosen on).
     pub fn show_waiting(&self) {
-        let n = self.waiting.borrow().len();
+        // (the home page has a row of its own for it)
+        let n = if *self.page.borrow() == "dashboard" { 0 } else { self.waiting.borrow().len() };
         self.wait_bar((n > 0).then(|| crate::i18n::trn("wait.changes", n, &[])).as_deref());
     }
 
@@ -1548,6 +1575,7 @@ impl Studio {
             self.anew.set(false);
             self.trail.borrow_mut().clear();
             self.part.set(Some(p));
+            self.settings.borrow_mut().opened(p.id);
             self.parts.borrow_mut().insert(p.page.into(), p);
             if let Some(sh) = self.shell.borrow().as_ref() {
                 self.lay_strip(sh, p.page);

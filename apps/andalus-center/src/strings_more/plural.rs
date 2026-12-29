@@ -4,6 +4,8 @@
 pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
 
 pub const PLURALS: &[Plural] = &[
+    // what was put away on the home page
+    ("fs.away_n", ["1 card on the home page", "{n} cards on the home page"], ["لا شيء", "بطاقة واحدة في الصفحة الرئيسية", "بطاقتان في الصفحة الرئيسية", "{n} بطاقات في الصفحة الرئيسية", "{n} بطاقة في الصفحة الرئيسية", "{n} بطاقة في الصفحة الرئيسية"]),
     // several settings at once, and the update that comes with an installation
     ("un.several", ["1 setting changed", "{n} settings changed"], ["لم يتغيّر شيء", "تغيّر إعداد واحد", "تغيّر إعدادان", "تغيّرت {n} إعدادات", "تغيّر {n} إعدادًا", "تغيّر {n} إعداد"]),
     ("un.up_n", ["1 update was waiting at the last check{}. New programs only fit an up-to-date system.", "{n} updates were waiting at the last check{}. New programs only fit an up-to-date system."], ["لا تحديثات تنتظر{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كان تحديث واحد ينتظر عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كان تحديثان ينتظران عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كانت {n} تحديثات تنتظر عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كان {n} تحديثًا ينتظر عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا.", "كان {n} تحديث ينتظر عند آخر فحص{}. البرامج الجديدة لا تناسب إلا نظامًا محدّثًا."]),

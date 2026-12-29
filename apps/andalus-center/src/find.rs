@@ -1,10 +1,11 @@
 //! Search over everything (Ctrl+K): pages, settings, tweaks, looks, fixes, tests and apps. It is
 //! typed in Arabic or in English, whatever the window's language is; what is found is always shown in
-//! the window's own, under the name of the place it is in. It only opens the place; nothing is
-//! changed from here.
+//! the window's own, under the name of the place it is in. A result says what it does: it opens its
+//! place, or KDE's settings; a setting that works at once has its switch right here. With nothing
+//! typed: the other parts of the open place, and what was opened last.
 use crate::glyph::Glyph;
 use crate::kdepages;
-use crate::i18n::{lang, pair, tr, try_tr};
+use crate::i18n::{lang, pair, tr, trf, try_tr};
 use crate::pages::{machine, trouble, ttests, tweaks};
 use crate::rail;
 use crate::studio::Studio;
@@ -368,6 +369,8 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("colors", "set.colors", "sun", "theme colours dark light لون ثيم داكن فاتح"),
         ("language", "menu.language", "globe", "language arabic english لغة عربي انجليزي"),
         ("shape", "set.shape", "shape", "shape tower laptop mini handheld شكل لابتوب برج"),
+        ("suggestions", "set.sug", "home", "suggestions offers tips recommendations home put away اقتراحات عروض نصائح الرئيسية"),
+        ("safety", "fs.safe", "shield", "safe undo password review أمان تراجع كلمة المرور مراجعة"),
         ("about", "set.about", "help", "about version إصدار"),
     ] {
         v.push(Hit { title: try_tr(key).unwrap_or(key).into(), names: pair(key), kind: String::new(), words: words.into(), page: "settings".into(), at: Some(at.into()), sign: Sign::Glyph(sign) });
@@ -556,9 +559,36 @@ fn sign(h: &Hit, ctx: Option<&crate::engine::Ctx>) -> gtk::Widget {
     slot.upcast()
 }
 
-fn row(h: &Hit, ctx: Option<&crate::engine::Ctx>) -> gtk::ListBoxRow {
+/// With nothing typed: the groups' names.
+const HERE: &str = "also-here";
+const LAST: &str = "last-opened";
+
+/// The setting of a result that may be switched right here: it works at once and is no choice among
+/// others.
+fn switchable(st: &Studio, h: &Hit) -> Option<String> {
+    let id = h.at.as_ref().filter(|_| matches!(h.page.as_str(), "tweaks" | "keyboard"))?;
+    let ctx = st.ctx.borrow().clone()?;
+    let t = ctx.tweak(id).filter(|t| !crate::engine::Ctx::is_look(t) && !tweaks::is_once(&t.id))?;
+    crate::now::can_be_now(st, &t.id).then(|| t.id.clone())
+}
+
+/// What Enter does with it.
+fn does(st: &Studio, h: &Hit) -> String {
+    let place = place_name(h.place());
+    if h.page == kdepages::PLACE {
+        tr("fr.does_kde").into()
+    } else if matches!(h.sign, Sign::App(_)) {
+        tr("fr.does_app").into()
+    } else {
+        trf(if switchable(st, h).is_some() { "fr.does_now" } else { "fr.does_open" }, &[&place])
+    }
+}
+
+/// `group`: the heading it stands under, when that is not its place.
+fn row(st: &Rc<Studio>, h: &Hit, group: Option<&str>) -> gtk::ListBoxRow {
+    let ctx = st.ctx.borrow().clone();
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    b.append(&sign(h, ctx));
+    b.append(&sign(h, ctx.as_deref()));
     let l = gtk::Label::new(Some(&h.title));
     l.set_xalign(0.0);
     l.set_hexpand(true);
@@ -566,36 +596,80 @@ fn row(h: &Hit, ctx: Option<&crate::engine::Ctx>) -> gtk::ListBoxRow {
     l.add_css_class("find-title");
     b.append(&l);
     let place = place_name(h.place());
+    let kind = if group == Some(LAST) { place } else { h.kind.as_str() };
     let mut said = format!("{}, {place}", h.title);
-    if !h.kind.is_empty() {
-        let k = gtk::Label::new(Some(&h.kind));
+    if !kind.is_empty() {
+        let k = gtk::Label::new(Some(kind));
         k.set_ellipsize(gtk::pango::EllipsizeMode::End);
         k.add_css_class("find-kind");
         b.append(&k);
-        said = format!("{said}, {}", h.kind);
+        if group.is_none() {
+            said = format!("{said}, {kind}");
+        }
+    }
+    if let Some(id) = switchable(st, h) {
+        let s = gtk::Switch::builder().valign(gtk::Align::Center).css_classes(["sw"]).active(crate::now::shown(st, &id)).build();
+        s.update_property(&[gtk::accessible::Property::Label(&h.title)]);
+        let quiet = Rc::new(std::cell::Cell::new(false));
+        let (w, q, i) = (Rc::downgrade(st), quiet.clone(), id.clone());
+        s.connect_active_notify(move |s| {
+            if let (false, Some(st)) = (q.get(), w.upgrade()) {
+                tweaks::at_once(&st, &i, s.is_active());
+            }
+        });
+        // (after a failure or an Undo it goes back by itself)
+        let (w, me) = (Rc::downgrade(st), s.downgrade());
+        crate::now::listen(st, &s, move || {
+            if let (Some(st), Some(s)) = (w.upgrade(), me.upgrade()) {
+                quiet.set(true);
+                s.set_active(crate::now::shown(&st, &id));
+                quiet.set(false);
+            }
+        });
+        b.append(&s);
+    } else {
+        let g = Glyph::new(if h.page == kdepages::PLACE { "ext" } else { "chev" }, 15);
+        g.add_css_class("find-does");
+        b.append(&g);
     }
     let r = gtk::ListBoxRow::new();
     r.set_child(Some(&b));
     // (the list puts a place's name over its first row)
-    r.set_widget_name(h.place());
-    r.update_property(&[gtk::accessible::Property::Label(&said)]);
+    r.set_widget_name(group.unwrap_or(h.place()));
+    r.update_property(&[gtk::accessible::Property::Label(&said), gtk::accessible::Property::Description(&does(st, h))]);
     r
 }
 
 /// The name of a place over what was found in it.
-fn over(row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>) {
+fn over(row: &gtk::ListBoxRow, before: Option<&gtk::ListBoxRow>, here: &str) {
     let place = row.widget_name();
     if before.is_some_and(|b| b.widget_name() == place) {
         row.set_header(gtk::Widget::NONE);
         return;
     }
+    let (icon, name) = match place.as_str() {
+        HERE => (rail::icon(here), trf("fr.also_in", &[&place_name(here)])),
+        LAST => (Some("clock"), tr("fr.last").to_string()),
+        p => (rail::icon(p).or((p == kdepages::PLACE).then_some("gear")), place_name(p).to_string()),
+    };
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     b.add_css_class("find-place");
-    if let Some(icon) = rail::icon(&place).or((place == kdepages::PLACE).then_some("gear")) {
+    if let Some(icon) = icon {
         b.append(&Glyph::new(icon, 16));
     }
-    b.append(&gtk::Label::new(Some(place_name(&place))));
+    b.append(&gtk::Label::new(Some(&name)));
     row.set_header(Some(&b));
+}
+
+/// With nothing typed: the open place's other parts, then what was opened last.
+fn at_hand(st: &Studio) -> Vec<(&'static str, Hit)> {
+    let hit = |p: &crate::order::Part| Hit { title: tr(p.name).into(), names: String::new(), kind: String::new(), words: String::new(), page: p.page.into(), at: Some(p.at.to_string()).filter(|a| !a.is_empty()), sign: Sign::Place };
+    let open = st.part.get();
+    let place = open.and_then(|p| crate::order::by_id(p.id)).map(|(x, _)| x);
+    let here = place.into_iter().flat_map(|x| x.parts).filter(|p| open.is_some_and(|o| o.id != p.id));
+    let last = st.settings.borrow().last.clone();
+    let last = last.iter().filter_map(|id| crate::order::by_id(id)).filter(|(x, _)| place.is_none_or(|p| p.id != x.id)).take(5);
+    here.map(|p| (HERE, hit(p))).chain(last.map(|(_, p)| (LAST, hit(p)))).collect()
 }
 
 pub fn open(st: &Rc<Studio>) {
@@ -612,7 +686,8 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
     let list = gtk::ListBox::new();
     list.add_css_class("find-list");
     list.set_selection_mode(gtk::SelectionMode::Browse);
-    list.set_header_func(over);
+    let here = st.part.get().and_then(|p| crate::order::by_id(p.id)).map_or("", |(x, _)| x.id);
+    list.set_header_func(move |r, b| over(r, b, here));
     let none = widgets::label(tr("find.none"), &["dim"]);
     none.set_halign(gtk::Align::Center);
     none.set_margin_top(36);
@@ -630,6 +705,11 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
     b.append(&start);
     b.append(&none);
     b.append(&sc);
+    // what Enter does with the one that is marked
+    let foot = widgets::label("", &["find-foot"]);
+    foot.set_wrap(false);
+    foot.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    b.append(&foot);
     d.set_child(Some(&b));
     d.add_css_class("find-dialog");
 
@@ -640,9 +720,9 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
     let made: Rc<RefCell<Option<glib::GString>>> = Rc::default();
     let fill: Rc<dyn Fn()> = {
         let (all, faults, shown, made, list, entry, none, start, sc) = (all.clone(), faults.clone(), shown.clone(), made.clone(), list.clone(), entry.downgrade(), none.clone(), start.clone(), sc.clone());
-        let ctx = st.ctx.borrow().clone();
+        let w = Rc::downgrade(st);
         Rc::new(move || {
-            let Some(entry) = entry.upgrade() else { return };
+            let (Some(entry), Some(st)) = (entry.upgrade(), w.upgrade()) else { return };
             let q = entry.text();
             made.replace(Some(q.clone()));
             let mut v: Vec<Hit> = best(&q, &all.borrow()).into_iter().cloned().collect();
@@ -650,18 +730,28 @@ pub fn open_with(st: &Rc<Studio>, typed: &str) {
                 v = f.before(&q, v);
             }
             list.remove_all();
-            for h in &v {
-                list.append(&row(h, ctx.as_deref()));
-            }
-            list.select_row(list.row_at_index(0).as_ref());
-            sc.vadjustment().set_value(0.0);
             let empty = q.trim().is_empty();
-            start.set_visible(empty);
+            if empty {
+                let hand = at_hand(&st);
+                hand.iter().for_each(|(g, h)| list.append(&row(&st, h, Some(g))));
+                v = hand.into_iter().map(|(_, h)| h).collect();
+            } else {
+                v.iter().for_each(|h| list.append(&row(&st, h, None)));
+            }
+            sc.vadjustment().set_value(0.0);
+            start.set_visible(empty && v.is_empty());
             none.set_visible(!empty && v.is_empty());
             sc.set_visible(!v.is_empty());
             shown.replace(v);
+            list.select_row(list.row_at_index(0).as_ref());
         })
     };
+    let (w, s2) = (Rc::downgrade(st), shown.clone());
+    list.connect_row_selected(move |_, r| {
+        // (the list is made before `shown` is: then it is said once more below)
+        let hit = r.and_then(|r| usize::try_from(r.index()).ok()).and_then(|i| s2.borrow().get(i).cloned());
+        foot.set_text(&w.upgrade().zip(hit).map(|(st, h)| does(&st, &h)).unwrap_or_default());
+    });
     fill();
     // after quick typing the list may still be the one of the text before
     let catch_up = {

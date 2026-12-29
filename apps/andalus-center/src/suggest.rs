@@ -68,11 +68,6 @@ impl Suggest {
     pub fn later(&mut self) {
         self.round.clear();
     }
-
-    /// Switched on again: from the beginning, those put away too.
-    pub fn switch(&mut self, on: bool) {
-        *self = Suggest { off: !on, ..Default::default() };
-    }
 }
 
 #[cfg(test)]
@@ -115,9 +110,10 @@ mod tests {
         assert!(s.now(&left, &[], 101).is_empty());
         assert_eq!(s.now(&left, &[], 114), ids("a b"));
         s.put_away("a");
-        s.switch(false);
+        s.off = true;
         assert!(s.now(&left, &[], 500).is_empty());
-        s.switch(true);
+        s.off = false;
+        s.away.clear();
         assert_eq!(s.now(&left, &[], 500), ids("a b"));
     }
 

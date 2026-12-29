@@ -28,7 +28,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let (new, so) = offered(st, ctx);
         let r = room();
         r.add_css_class("comfort");
-        let mut all: Vec<gtk::Switch> = vec![];
+        let mut all: Vec<gtk::CheckButton> = vec![];
         for id in &new {
             let Some(t) = ctx.tweak(id) else { continue };
             let drv = Ctx::is_driver(t);
@@ -45,9 +45,19 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             v.append(&label(&name, &["opt-name"]));
             v.append(&label(&say, &["opt-what"]));
             h.append(&v);
-            let s = gtk::Switch::builder().valign(gtk::Align::Center).active(st.tour().settings.contains(id)).build();
-            s.add_css_class("sw");
+            // (a box, not a switch: nothing happens before the review)
+            let s = gtk::CheckButton::builder().valign(gtk::Align::Center).active(st.tour().settings.contains(id)).build();
+            s.add_css_class("k-tick");
             s.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(&say)]);
+            // (the whole row is the box's)
+            let g = gtk::GestureClick::new();
+            let s2 = s.downgrade();
+            g.connect_released(move |_, _, _, _| {
+                if let Some(s) = s2.upgrade() {
+                    s.set_active(!s.is_active());
+                }
+            });
+            h.add_controller(g);
             let (w, id) = (Rc::downgrade(st), id.clone());
             s.connect_active_notify(move |s| {
                 if let Some(st) = w.upgrade() {

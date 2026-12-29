@@ -38,6 +38,9 @@ pub struct Settings {
     /// Games: where the line goes was shown once after Copy
     #[serde(default)]
     pub paste_shown: bool,
+    /// the parts that were opened last, the newest first (order.rs: their ids, nothing else)
+    #[serde(default)]
+    pub last: Vec<String>,
     /// the lab in Games (pages/lab.rs)
     #[serde(default)]
     pub lab: Lab,
@@ -71,7 +74,16 @@ pub fn dir() -> PathBuf {
     }
 }
 
+/// So many are remembered (the search shows five, without the open one).
+const LAST: usize = 6;
+
 impl Settings {
+    pub fn opened(&mut self, part: &str) {
+        self.last.retain(|p| p != part);
+        self.last.insert(0, part.into());
+        self.last.truncate(LAST);
+    }
+
     /// A file that cannot be read is kept aside, and said ([`listen`]).
     pub fn load() -> Settings {
         let (s, bad) = Settings::from(&dir());
