@@ -168,7 +168,7 @@ fn fill(st: &Rc<Studio>, paper: &Rc<Paper>, status: &Rc<Status>, (n, now): (Nigh
         &p,
         &a,
         tr("ev.city"),
-        tr(if first.place == Place::Kde { "ev.city_kde_d" } else { "" }),
+        if first.place == Place::Kde { tr("ev.city_kde_d") } else { "" },
         all,
         |v| if *v == At::Unset { "–".into() } else { tr("ev.city_own").into() },
         |n: &Night| place_of(n.place),

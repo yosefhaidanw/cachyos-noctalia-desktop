@@ -102,7 +102,7 @@ fn open(show: &Rc<Show>, i: usize) {
         r.row.at("speed");
     }
     if s.profile.is_some() {
-        let r = flip(p, &g, tr("ev.accel"), tr(if d.touchpad { "" } else { "in.accel_d" }), move |v| v[i].set.profile == Some(Profile::Adaptive), move |v, on| v[i].set.profile = Some(if on { Profile::Adaptive } else { Profile::Flat }));
+        let r = flip(p, &g, tr("ev.accel"), if d.touchpad { "" } else { tr("in.accel_d") }, move |v| v[i].set.profile == Some(Profile::Adaptive), move |v, on| v[i].set.profile = Some(if on { Profile::Adaptive } else { Profile::Flat }));
         if s.profile == Some(Profile::Other) {
             r.set_what(tr("ev.accel_own"));
         }
@@ -119,8 +119,9 @@ fn open(show: &Rc<Show>, i: usize) {
             cols.append(&t.root);
         }
         cols.append(&g.root);
+        // (under both, its two settings side by side: all of the touchpad is seen at once)
         if let Some(w) = scrolling(p, i, &d) {
-            cols.append(&w.root);
+            show.paper.wide(&w.root);
         }
     } else {
         cols.append(&g.root);
@@ -159,6 +160,18 @@ fn scrolling(p: &Rc<Page>, i: usize, d: &Device) -> Option<Group> {
         return None;
     }
     let g = group(tr(if d.touchpad { "in.scrolling" } else { "ev.wheel" }), "");
+    let halves = gtk::Box::new(if d.touchpad { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical }, 0);
+    halves.set_homogeneous(d.touchpad);
+    if d.touchpad {
+        halves.add_css_class("pad-halves");
+    }
+    g.add(&halves);
+    // (each in a box of its own: no line between two that are not one under the other)
+    let half = |w: &gtk::Widget| {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.append(w);
+        halves.append(&b);
+    };
     if let Some(natural) = s.natural {
         let row = crate::kit::Row::new(Sign::None, tr(if d.touchpad { "in.fingers_up" } else { "in.wheel_down" }), "").at("natural");
         // (the way most people know stands first)
@@ -175,15 +188,16 @@ fn scrolling(p: &Rc<Page>, i: usize, d: &Device) -> Option<Group> {
             }
         });
         row.under(&ways.root);
-        g.add(&row);
+        if d.touchpad { half(row.upcast_ref()) } else { halves.append(&row) }
         p.remember(move |v| ways.set(v[i].set.natural.unwrap_or(false) == pad));
     }
     if s.scroll.is_some() {
-        let r = slide(p, &g, tr("ev.scroll"), Amount::new(0.0, (SCROLL.len() - 1) as f64, 1.0).mark(3.0), (tr("in.slower"), tr("in.faster")), |x| times(scroll_at(x)), move |v| step(v[i].set.scroll.unwrap_or(1.0)), move |v, x| v[i].set.scroll = Some(scroll_at(x)));
+        let into = if d.touchpad { gtk::Box::new(gtk::Orientation::Vertical, 0) } else { halves.clone() };
+        let r = slide(p, &into, tr("ev.scroll"), Amount::new(0.0, (SCROLL.len() - 1) as f64, 1.0).mark(3.0), (tr("in.slower"), tr("in.faster")), |x| times(scroll_at(x)), move |v| step(v[i].set.scroll.unwrap_or(1.0)), move |v, x| v[i].set.scroll = Some(scroll_at(x)));
         r.row.at("scroll");
-    }
-    if d.touchpad {
-        main_button(p, &g, i, d);
+        if d.touchpad {
+            half(into.upcast_ref());
+        }
     }
     Some(g)
 }
@@ -214,6 +228,7 @@ fn taps(p: &Rc<Page>, i: usize, d: &Device) -> Option<Group> {
         // (without taps it has no effect)
         p.remember(move |v| r.why_not((v[i].set.tap == Some(false)).then(|| tr("in.needs_tap"))));
     }
+    main_button(p, &g, i, d);
     Some(g)
 }
 

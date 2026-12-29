@@ -2,7 +2,7 @@
 //! one the settings under it are for. It shows what is, so nothing in it moves while one chooses; what
 //! would be stands in the bar and on the cards of the ready setups.
 use super::home::short;
-use super::screens::{hz, line, percent, size};
+use super::screens::{called, hz, line, percent, size};
 use crate::i18n::{tr, trf};
 use crate::theme::Width;
 use crate::widgets::ltr;
@@ -167,8 +167,8 @@ glib::wrapper! {
 fn face(s: &Screen, main: bool, several: bool) -> gtk::Widget {
     let b: Lines = glib::Object::new();
     // (a screen that stands upright is narrow: its maker and its name one under the other)
-    let (name, (w, h)) = (s.title(), s.want().size());
-    let mut lines: Vec<(String, &str)> = match name.split_once(' ').filter(|_| h > w) {
+    let (name, (w, h)) = (called(s), s.want().size());
+    let mut lines: Vec<(String, &str)> = match name.split_once(' ').filter(|_| h > w && !s.panel) {
         Some((a, b)) => vec![(a.into(), "scr-name"), (b.into(), "scr-name")],
         None => vec![(name, "scr-name")],
     };
@@ -192,7 +192,7 @@ fn face(s: &Screen, main: bool, several: bool) -> gtk::Widget {
 /// All that is known about a screen, for its tooltip and a screen reader.
 fn about(l: &Layout, s: &Screen) -> String {
     let sep = if crate::i18n::is_arabic() { "، " } else { ", " };
-    let mut v = vec![ltr(&s.title())];
+    let mut v = vec![called(s)];
     if let Some(i) = s.inches() {
         v.push(trf("scr.inches", &[&ltr(&format!("{i:.0}"))]));
     }

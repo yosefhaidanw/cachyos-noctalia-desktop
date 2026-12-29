@@ -36,3 +36,4 @@ button.way:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 4px;
 .small .scr-bar { margin: .4rem 1.2rem .6rem 1.2rem; }
 
 .scr-room { min-height: 3.4rem; }
+.pad-halves { border-spacing: 1.2rem; }
