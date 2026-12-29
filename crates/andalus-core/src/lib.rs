@@ -17,6 +17,7 @@ macro_rules! t {
 
 pub mod anticheat;
 pub mod apply;
+pub mod brightness;
 pub mod catalog;
 pub mod cities;
 pub mod data;
@@ -38,6 +39,7 @@ pub mod keyboard;
 pub mod keylight;
 pub mod l10n;
 pub mod lab;
+pub mod langkeys;
 pub mod live;
 pub mod login;
 pub mod look;

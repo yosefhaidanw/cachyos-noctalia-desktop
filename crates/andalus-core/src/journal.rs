@@ -28,7 +28,7 @@ pub struct Entry {
     pub time: u64,
     /// service | user_service | file | user_file | power_profile | ufw | ufw_state | kconfig |
     /// default_app | group | packages | removed | drivers | task | gsettings | keyfile | theme |
-    /// plymouth | screens | autostart | autostart_unit
+    /// plymouth | screens | autostart | autostart_unit | kshortcut
     pub kind: String,
     pub key: String,
     /// the state before (None = did not exist / unset)
@@ -318,6 +318,7 @@ pub fn live_with(kind: &str, key: &str, run: &dyn Fn(&str, &[&str]) -> Option<St
         }
         "plymouth" => Some(crate::login::plymouth_current(Path::new("/"))),
         "screens" => crate::screens::live(key),
+        crate::langkeys::KIND => crate::langkeys::live(key),
         crate::startup::FILE | crate::startup::UNIT => crate::startup::live_state(kind, key),
         _ => None,
     }

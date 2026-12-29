@@ -1281,6 +1281,7 @@ pub fn undo_user(run: &str, e: &Entry) -> Result<()> {
         "shell" if crate::shell::is_at(&e.key, e.before.as_deref()) => Ok(()),
         "shell" => crate::shell::set(&e.key, e.before.as_deref()),
         "screens" => crate::screenguard::undo(e),
+        crate::langkeys::KIND => crate::langkeys::undo(e),
         crate::startup::FILE | crate::startup::UNIT => crate::startup::undo(run, e),
         "task" => {
             if !crate::tweaks::valid_task(&e.key) {

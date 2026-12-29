@@ -6,6 +6,7 @@
 //! ([`change`]), so that Undo and History know it like any other change.
 use crate::apply::{self, UserStep};
 use crate::journal::Entry;
+use crate::langkeys::{self, Pair};
 use crate::settings::kread_opt;
 use crate::tweaks::{Action, OneOrMany};
 use crate::Result;
@@ -114,6 +115,8 @@ pub struct Keyboard {
     pub rate: f64,
     /// how KDE's own shortcut switches the language ("Alt+Shift", "Meta+Space")
     pub shortcuts: Vec<String>,
+    /// KDE's shortcut can be set from here (its service runs)
+    pub service: bool,
 }
 
 /// KDE's defaults (kcfg).
@@ -154,7 +157,14 @@ impl Keyboard {
         let keys: BTreeMap<&str, String> = ["KeyRepeat", "RepeatDelay", "RepeatRate"].into_iter().filter_map(|k| Some((k, kread_opt("kcminputrc", "Keyboard", k)?))).collect();
         let (system, variants, _) = if layout.get("LayoutList").is_some_and(|l| !l.trim_matches(',').is_empty()) { Default::default() } else { crate::settings::keyboard_now() };
         let shortcut = kread_opt("kglobalshortcutsrc", "KDE Keyboard Layout Switcher", "Switch to Next Keyboard Layout");
-        Keyboard::from(&layout, &keys, (&system, &variants), shortcut.as_deref())
+        let mut k = Keyboard::from(&layout, &keys, (&system, &variants), shortcut.as_deref());
+        // (KDE writes its file a moment after a change; its service knows at once)
+        if let Some(now) = langkeys::read() {
+            k.service = true;
+            k.shortcuts.retain(|s| !Pair::ALL.into_iter().any(|p| same_pair(s, p)));
+            k.shortcuts.extend(now.iter().map(|p| p.name().to_string()));
+        }
+        k
     }
 
     fn from(l: &BTreeMap<&str, String>, k: &BTreeMap<&str, String>, system: (&str, &str), shortcut: Option<&str>) -> Keyboard {
@@ -175,6 +185,7 @@ impl Keyboard {
             delay: num("RepeatDelay").map_or(DELAY, |v| v.clamp(100.0, 5000.0) as u32),
             rate: num("RepeatRate").map_or(RATE, |v| v.clamp(0.2, 200.0)),
             shortcuts: next_layout(shortcut),
+            service: false,
         }
     }
 
@@ -194,6 +205,25 @@ impl Keyboard {
             self.layouts.remove(i);
         }
         ok
+    }
+
+    /// Another kind of the same language ("azerty"), in its place: XKB counts the languages by their
+    /// places. False: not a name, or this very one is there already.
+    pub fn set_variant(&mut self, i: usize, variant: &str) -> bool {
+        let Some(l) = self.layouts.get(i) else { return false };
+        let new = Layout { variant: variant.into(), ..l.clone() };
+        let ok = (variant.is_empty() || valid(variant)) && !self.layouts.iter().any(|x| x.same(&new));
+        if ok {
+            self.layouts[i] = new;
+        }
+        ok
+    }
+
+    /// Would this change take away the last language that types a to z? Passwords, addresses and
+    /// commands need one: ask first. `latin` says whether a layout does (the window reads that from
+    /// the compiled keymap).
+    pub fn loses_latin(&self, was: &Keyboard, latin: impl Fn(&Layout) -> bool) -> bool {
+        was.layouts.iter().any(&latin) && !self.layouts.iter().any(&latin)
     }
 
     /// The first one is the one after sign-in.
@@ -234,18 +264,39 @@ impl Keyboard {
 
     /// KDE's own shortcut has this pair: the option on top of it would switch twice.
     pub fn by_shortcut(&self, option: &str) -> bool {
-        let is = |a: &str, b: &str| self.shortcuts.iter().any(|s| s.eq_ignore_ascii_case(a) || s.eq_ignore_ascii_case(b));
-        match option {
-            "grp:alt_shift_toggle" => is("Alt+Shift", "Shift+Alt"),
-            "grp:win_space_toggle" => is("Meta+Space", "Meta+Space"),
-            "grp:ctrl_shift_toggle" => is("Ctrl+Shift", "Shift+Ctrl"),
+        match (Pair::of_option(option), option) {
+            (Some(p), _) => self.shortcuts.iter().any(|s| same_pair(s, p)),
+            (None, "grp:ctrl_shift_toggle") => self.shortcuts.iter().any(|s| s.eq_ignore_ascii_case("Ctrl+Shift") || s.eq_ignore_ascii_case("Shift+Ctrl")),
             _ => false,
         }
     }
 
+    /// Can this pair be switched here? (Not when KDE's shortcut has it and its service is away.)
+    pub fn can_switch(&self, option: &str) -> bool {
+        !self.by_shortcut(option) || self.service && Pair::of_option(option).is_some()
+    }
+
+    /// This pair is on by the XKB option, which also answers inside Alt+Shift+Tab. Off and on again
+    /// makes it KDE's shortcut, which does not.
+    pub fn old_way(&self, option: &str) -> bool {
+        self.service && option == Pair::AltShift.option() && self.options.iter().any(|o| o == option)
+    }
+
+    /// A new choice is KDE's shortcut where that can be set, else the XKB option; one of before stays
+    /// as it is until it is switched off.
     pub fn set_switch(&mut self, option: &str, on: bool) {
+        if on && self.switches(option) || !self.can_switch(option) {
+            return;
+        }
         self.options.retain(|o| o != option);
-        if on && !self.by_shortcut(option) {
+        if let Some(p) = Pair::of_option(option).filter(|_| self.service) {
+            self.shortcuts.retain(|s| !same_pair(s, p));
+            if on {
+                self.shortcuts.push(p.name().into());
+            }
+            return;
+        }
+        if on {
             match option {
                 "grp:caps_toggle" => self.options.retain(|o| !Family::Caps.holds(o) && o != "compose:caps"),
                 "grp:rctrl_toggle" => self.options.retain(|o| o != "compose:rctrl"),
@@ -253,6 +304,11 @@ impl Keyboard {
             }
             self.options.push(option.into());
         }
+    }
+
+    /// The pairs of KDE's shortcut to set to get from `was` to this.
+    pub fn pairs(&self, was: &Keyboard) -> Vec<(Pair, bool)> {
+        Pair::ALL.into_iter().map(|p| (p, self.by_shortcut(p.option()))).filter(|(p, on)| was.by_shortcut(p.option()) != *on).collect()
     }
 
     /// The keys to write to get from `was` to this: only what differs.
@@ -312,6 +368,11 @@ fn next_layout(line: Option<&str>) -> Vec<String> {
     keys.split('\t').map(str::trim).filter(|k| !k.is_empty() && *k != "none").map(String::from).collect()
 }
 
+fn same_pair(s: &str, p: Pair) -> bool {
+    let turned = p.name().split_once('+').map(|(a, b)| format!("{b}+{a}"));
+    s.eq_ignore_ascii_case(p.name()) || p == Pair::AltShift && turned.is_some_and(|t| s.eq_ignore_ascii_case(&t))
+}
+
 /// A layout's or variant's name as XKB writes them.
 fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
@@ -326,12 +387,26 @@ pub fn change(steps: &[UserStep]) -> Result<String> {
     change_by("keyboard", steps)
 }
 
+/// Everything that differs, KDE's files and its shortcut, as one run with one Undo. None: nothing did.
+pub fn change_to(now: &Keyboard, was: &Keyboard) -> Result<Option<String>> {
+    let (steps, pairs) = (now.steps(was), now.pairs(was));
+    if steps.is_empty() && pairs.is_empty() {
+        return Ok(None);
+    }
+    change_with("keyboard", &steps, &pairs).map(Some)
+}
+
 /// [`change`], with who asked for it in the history.
 pub(crate) fn change_by(by: &str, steps: &[UserStep]) -> Result<String> {
+    change_with(by, steps, &[])
+}
+
+fn change_with(by: &str, steps: &[UserStep], pairs: &[(Pair, bool)]) -> Result<String> {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let run = apply::new_run_id();
     apply::capture_before(&run, steps);
     let bad = steps.iter().find_map(|s| apply::run_user_step(&run, s).err());
+    let bad = bad.or_else(|| pairs.iter().find_map(|(p, on)| langkeys::set(&run, *p, *on).err()));
     apply::notify_after(&run, steps, &[]);
     apply::settle(&run);
     let _ = crate::state::record_run("apply", &serde_json::json!({ "run": run, "plan": {}, "failures": bad.iter().count(), "by": by }));
@@ -362,6 +437,61 @@ fn put_back(run: &str) -> Result<bool> {
         None => Ok(true),
         Some(e) => Err(e),
     }
+}
+
+/// The kinds of Arabic that come with both rows of digits: (123, ١٢٣).
+const DIGITS: &[(&str, &str)] = &[("", "digits"), ("azerty", "azerty_digits")];
+
+impl Layout {
+    /// Does it type ١٢٣ (true) or 123? None: not Arabic, or a kind that has only its own.
+    pub fn eastern(&self) -> Option<bool> {
+        let v = self.variant.as_str();
+        DIGITS.iter().filter(|_| self.code == "ara").find(|d| d.0 == v || d.1 == v).map(|d| d.1 == v)
+    }
+
+    /// The variant with the other digits, everything else the same.
+    pub fn with_digits(&self, eastern: bool) -> Option<&'static str> {
+        let v = self.variant.as_str();
+        DIGITS.iter().filter(|_| self.code == "ara").find(|d| d.0 == v || d.1 == v).map(|d| if eastern { d.1 } else { d.0 })
+    }
+}
+
+/// The layout people of a language (with its country, where that matters) mostly have.
+const SPOKEN: &[(&str, &str)] = &[
+    ("ar", "ara"), ("bg", "bg"), ("bn", "bd"), ("cs", "cz"), ("da", "dk"), ("de_CH", "ch"), ("de", "de"), ("el", "gr"), ("en_GB", "gb"), ("en", "us"), ("es_ES", "es"), ("es", "latam"), ("et", "ee"), ("fa", "ir"), ("fi", "fi"),
+    ("fr_BE", "be"), ("fr_CA", "ca"), ("fr", "fr"), ("he", "il"), ("hr", "hr"), ("hu", "hu"), ("is", "is"), ("it", "it"), ("lt", "lt"), ("lv", "lv"), ("nb", "no"), ("nl_BE", "be"), ("nn", "no"), ("pl", "pl"), ("pt_BR", "br"), ("pt", "pt"),
+    ("ro", "ro"), ("ru", "ru"), ("sk", "sk"), ("sl", "si"), ("sr", "rs"), ("sv", "se"), ("th", "th"), ("tr", "tr"), ("uk", "ua"), ("ur", "pk"), ("vi", "vn"),
+];
+
+/// The layout for a locale ("ar_SA.UTF-8").
+fn spoken(locale: &str) -> Option<&'static str> {
+    let l = locale.split(['.', '@']).next()?;
+    SPOKEN.iter().find(|(k, _)| l == *k || l.strip_prefix(k).is_some_and(|r| r.starts_with('_'))).map(|x| x.1)
+}
+
+/// The language to offer: the first of these locales (the interface's, then the formats') whose
+/// keyboard is missing. Not English while some layout types a to z, and none when all places are taken.
+/// A French keyboard is there: Arabic comes in its French kind.
+pub fn suggested<'a>(have: &[Layout], locales: impl IntoIterator<Item = &'a str>, latin: impl Fn(&Layout) -> bool) -> Option<Layout> {
+    if have.len() >= MOST {
+        return None;
+    }
+    let code = locales.into_iter().filter_map(spoken).find(|c| !have.iter().any(|l| l.code == *c) && !(matches!(*c, "us" | "gb") && have.iter().any(&latin)))?;
+    Some(Layout::new(code, arabic_kind(code, have)))
+}
+
+/// The kind of keyboard to mark first when this language is added.
+pub fn arabic_kind(code: &str, have: &[Layout]) -> &'static str {
+    let french = |l: &Layout| matches!(l.code.as_str(), "fr" | "be") || l.variant.contains("azerty");
+    if code == "ara" && have.first().is_some_and(french) { "azerty" } else { "" }
+}
+
+/// The locales of this session, the interface's first.
+pub fn locales() -> Vec<String> {
+    let get = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let ui = get("LC_ALL").or_else(|| get("LC_MESSAGES")).or_else(|| get("LANG"));
+    let list = get("LANGUAGE").into_iter().flat_map(|l| l.split(':').map(String::from).collect::<Vec<_>>());
+    list.chain(ui).chain(["LC_TIME", "LC_NUMERIC", "LC_MONETARY"].into_iter().filter_map(get)).collect()
 }
 
 /// A layout one can add.
@@ -523,6 +653,81 @@ mod tests {
         assert_eq!(k.options, ["grp:ctrl_shift_toggle"]);
         assert_eq!(next_layout(None), ["Meta+Alt+K"]);
         assert!(next_layout(Some("none,Meta+Alt+K,x")).is_empty());
+    }
+
+    #[test]
+    fn a_new_choice_is_kdes_shortcut_and_an_old_one_stays() {
+        let alt = "grp:alt_shift_toggle";
+        let was = Keyboard { service: true, ..kb(&[("Options", alt), ("ResetOldOptions", "true")], None) };
+        let mut k = was.clone();
+        k.set_switch(alt, true);
+        assert_eq!(k, was, "on already, by the person's own option");
+        assert!(k.old_way(alt));
+        k.set_switch("grp:win_space_toggle", true);
+        assert!(k.steps(&was).is_empty(), "no option for a new one");
+        assert_eq!(k.pairs(&was), [(Pair::WinSpace, true)]);
+        // off and on again: the new way
+        k.set_switch(alt, false);
+        assert!(!k.switches(alt) && k.options.is_empty());
+        k.set_switch(alt, true);
+        assert!(k.by_shortcut(alt) && !k.old_way(alt) && k.options.is_empty());
+        assert_eq!(k.shortcuts[0], "Meta+Alt+K", "KDE's own key stays");
+        assert_eq!(k.pairs(&was), [(Pair::AltShift, true), (Pair::WinSpace, true)]);
+        assert_eq!(written(&k.steps(&was))[0], pair("Options", ""));
+        // the service away: what the shortcut has cannot be switched, what is free goes the old way
+        let mut k = kb(&[], Some("Shift+Alt,Meta+Alt+K,x"));
+        assert!(!k.can_switch(alt) && k.can_switch("grp:win_space_toggle"));
+        k.set_switch(alt, false);
+        assert!(k.switches(alt));
+        k.set_switch("grp:win_space_toggle", true);
+        assert_eq!(k.options, ["grp:win_space_toggle"]);
+    }
+
+    #[test]
+    fn the_digits_change_in_their_place() {
+        for (i, list) in [(1, "us,ara"), (0, "ara,us,fr"), (2, "us,fr,ara,de")] {
+            let was = kb(&[("LayoutList", list)], None);
+            let mut k = was.clone();
+            assert_eq!(k.layouts[i].eastern(), Some(false));
+            assert!(k.set_variant(i, k.layouts[i].with_digits(true).unwrap()));
+            let mut v = vec![""; list.split(',').count()];
+            v[i] = "digits";
+            assert_eq!(written(&k.steps(&was)), [pair("LayoutList", list), pair("VariantList", &v.join(","))]);
+            assert_eq!(k.layouts[i].with_digits(false), Some(""));
+        }
+        assert_eq!(Layout::new("ara", "azerty").with_digits(true), Some("azerty_digits"));
+        assert_eq!((Layout::new("ara", "mac").eastern(), Layout::new("us", "").eastern()), (None, None));
+        let mut k = kb(&[("LayoutList", "ara,ara"), ("VariantList", ",digits")], None);
+        assert!(!k.set_variant(0, "digits") && !k.set_variant(9, "") && !k.set_variant(0, "a b"), "there already, no place, no name");
+    }
+
+    #[test]
+    fn the_last_language_of_a_to_z_is_noticed() {
+        let latin = |l: &Layout| l.code != "ara";
+        let was = kb(&[("LayoutList", "us,ara,ara"), ("VariantList", ",,digits")], None);
+        let mut k = was.clone();
+        assert!(k.remove(1) && !k.loses_latin(&was, latin));
+        assert!(k.remove(0) && k.loses_latin(&was, latin));
+        assert!(!k.loses_latin(&k, latin), "there was none before either");
+    }
+
+    #[test]
+    fn the_persons_language_is_offered_once() {
+        let latin = |l: &Layout| l.code != "ara";
+        let s = |have: &[(&str, &str)], loc: &[&str]| {
+            let h: Vec<Layout> = have.iter().map(|(c, v)| Layout::new(c, v)).collect();
+            suggested(&h, loc.iter().copied(), latin).map(|l| (l.code, l.variant))
+        };
+        let is = |c: &str, v: &str| Some((c.to_string(), v.to_string()));
+        assert_eq!(s(&[("us", "")], &["ar_SA.UTF-8"]), is("ara", ""));
+        assert_eq!(s(&[("us", "")], &["en_US.UTF-8", "ar_EG.UTF-8"]), is("ara", ""), "from the formats");
+        assert_eq!(s(&[("fr", "")], &["ar_MA.UTF-8"]), is("ara", "azerty"));
+        assert_eq!(s(&[("us", ""), ("ara", "digits")], &["ar"]), None);
+        assert_eq!(s(&[("fr", "")], &["en_GB.UTF-8"]), None, "one can write English");
+        assert_eq!(s(&[("ara", "")], &["en_GB.UTF-8"]), is("gb", ""));
+        assert_eq!(s(&[("us", "")], &["C.UTF-8", "POSIX", ""]), None);
+        assert_eq!(s(&[("a", ""), ("b", ""), ("c", ""), ("d", "")], &["ar"]), None, "no place left");
+        assert_eq!((spoken("de_CH"), spoken("de_AT@euro"), spoken("ary")), (Some("ch"), Some("de"), None));
     }
 
     #[test]
