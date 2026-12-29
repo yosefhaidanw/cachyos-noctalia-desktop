@@ -37,6 +37,8 @@ thread_local! {
     static RUN: RefCell<Option<Arc<Run>>> = const { RefCell::new(None) };
     /// the page that is open, told when a check ends
     static OPEN: RefCell<Weak<Page>> = const { RefCell::new(Weak::new()) };
+    /// the page was opened to check at once
+    static ASKED: Cell<bool> = const { Cell::new(false) };
 }
 
 #[derive(Default)]
@@ -210,8 +212,17 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         Ok(_) => p.press(),
         Err(_) => {}
     }
+    if ASKED.take() && !Page::asking() {
+        p.press();
+    }
     st.keep(p);
     widget
+}
+
+/// Go there and check at once: who pressed "Look for updates" need not press it a second time.
+pub(crate) fn look(st: &Rc<Studio>) {
+    ASKED.set(true);
+    st.go("updates");
 }
 
 impl Page {

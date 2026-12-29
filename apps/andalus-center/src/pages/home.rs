@@ -198,11 +198,14 @@ fn updates(st: &Rc<Studio>, c: &Check) -> Option<gtk::Widget> {
     }
     // (never asked: the page says more of that)
     let never = c.title == tr("upd.s_never");
-    let link = if never || c.title == tr("upd.s_unknown") { "h7.look_updates" } else { "page.updates" };
+    let ask = never || c.title == tr("upd.s_unknown");
+    let link = if ask { "h7.look_updates" } else { "page.updates" };
     let w = Rc::downgrade(st);
     let go = move || {
-        if let Some(st) = w.upgrade() {
-            st.go("updates");
+        match w.upgrade() {
+            Some(st) if ask => super::updates::look(&st),
+            Some(st) => st.go("updates"),
+            None => (),
         }
     };
     Some(note(if never { tr("h7.never") } else { &c.title }, if never { "" } else { &c.sub }, Some((tr(link), Box::new(go)))))
