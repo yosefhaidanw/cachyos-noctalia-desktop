@@ -4,13 +4,15 @@
 //! The page tells it what is heard ([`Dial::show`]) and hears what the hand does ([`Said`]). While the
 //! hand is on it, what comes from outside is left aside. It never says more than 100 %: louder than
 //! that is only shown, with a way back.
-use crate::i18n::{percent, tr};
+use crate::i18n::tr;
+use crate::pages::machine;
 use crate::theme;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Said {
@@ -20,6 +22,13 @@ pub enum Said {
 }
 
 type Hear = Rc<dyn Fn(Said)>;
+
+fn percent(n: u32) -> String {
+    machine::percent(f64::from(n))
+}
+
+/// What comes from outside this soon after the hand's own step is an answer to an earlier one.
+const AFTER: Duration = Duration::from_millis(500);
 
 /// How long the filling takes to a place another program chose.
 const GLIDE: f64 = 0.14;
@@ -38,6 +47,8 @@ mod imp {
         pub shown: Cell<f64>,
         pub muted: Cell<bool>,
         pub held: Cell<bool>,
+        /// when the hand last moved it
+        pub moved: Cell<Option<Instant>>,
         pub heard: RefCell<Option<Hear>>,
         pub glide: RefCell<Option<gtk::TickCallbackId>>,
     }
@@ -222,6 +233,7 @@ impl Groove {
     /// The hand (or a key, or a screen reader) puts it there.
     fn hand(&self, v: f64) {
         let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { return };
+        self.imp().moved.set(Some(Instant::now()));
         if self.imp().value.replace(v) != v {
             self.imp().glide.take();
             self.imp().shown.set(v);
@@ -294,6 +306,8 @@ pub struct Dial {
     loud: gtk::Box,
     /// the page puts the button's state: nothing is said then
     quiet: Cell<bool>,
+    /// what was told while the hand was at it, shown once it rests
+    late: RefCell<Option<(f64, bool)>>,
 }
 
 impl Dial {
@@ -326,8 +340,8 @@ impl Dial {
         let end = gtk::Stack::new();
         end.add_named(&number, Some("on"));
         end.add_named(&off, Some("off"));
-        // never shown: the widest number, whose room they all have
-        let widest = gtk::Label::new(Some(&percent(100)));
+        // never shown: the widest number, whose room they all have (another program can make it 130 %)
+        let widest = gtk::Label::new(Some(&percent(188)));
         widest.add_css_class("dial-n");
         end.add_named(&widest, Some("widest"));
         for w in [mute.upcast_ref::<gtk::Widget>(), groove.upcast_ref(), end.upcast_ref()] {
@@ -348,7 +362,7 @@ impl Dial {
         loud.set_visible(false);
         widget.append(&line);
         widget.append(&loud);
-        let d = Rc::new(Dial { widget, groove, mute, signs, number, end, loud, quiet: Cell::new(false) });
+        let d = Rc::new(Dial { widget, groove, mute, signs, number, end, loud, quiet: Cell::new(false), late: RefCell::default() });
         let (w, heard) = (Rc::downgrade(&d), Rc::new(heard));
         d.groove.imp().heard.replace(Some(Rc::new(move |s| {
             let Some(d) = w.upgrade() else { return };
@@ -406,11 +420,31 @@ impl Dial {
     }
 
     /// What is heard now. `name`: the output, for a screen reader.
-    pub fn show(&self, name: &str, level: f64, muted: bool) {
+    pub fn show(self: &Rc<Self>, name: &str, level: f64, muted: bool) {
         self.groove.update_property(&[gtk::accessible::Property::Label(&crate::i18n::trf("so.volume_of", &[&name]))]);
-        if self.groove.imp().held.get() {
-            return;
+        let i = self.groove.imp();
+        let still = !i.held.get() && i.moved.get().is_none_or(|t| t.elapsed() >= AFTER);
+        let first = self.late.replace((!still).then_some((level, muted))).is_none();
+        if still {
+            return self.put(level, muted);
         }
+        if first {
+            let w = Rc::downgrade(self);
+            glib::timeout_add_local(AFTER, move || {
+                let Some(d) = w.upgrade() else { return glib::ControlFlow::Break };
+                let i = d.groove.imp();
+                if i.held.get() || i.moved.get().is_some_and(|t| t.elapsed() < AFTER) {
+                    return glib::ControlFlow::Continue;
+                }
+                if let Some((l, m)) = d.late.take() {
+                    d.put(l, m);
+                }
+                glib::ControlFlow::Break
+            });
+        }
+    }
+
+    fn put(&self, level: f64, muted: bool) {
         self.groove.put(if level.is_finite() { level.max(0.0) } else { 0.0 });
         self.put_mute(muted);
         self.words();

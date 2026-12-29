@@ -58,7 +58,6 @@ handset {
   border-radius: 1.2rem; background: color-mix(in srgb, var(--wall) 86%, var(--ink));
   box-shadow: 0 .14rem 0 0 var(--rim), 0 0 0 1px var(--in2), 0 .7rem 1.1rem -.7rem var(--in), inset 0 1px 0 var(--rim);
 }
-handset basin { min-width: 0; min-height: 0; margin: 0; border-radius: .8rem; }
 handset label { font-size: 1.55rem; font-weight: 600; color: var(--ink); }
 handset glyph { margin: 0 0 0 .15rem; }
 handset glyph:dir(rtl) { margin: 0 .15rem 0 0; }
@@ -111,6 +110,10 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .hand > box { margin: 0 0 .3rem 0; }
 .small .hand > box { margin: 0; }
 .hand > box > .more-link { min-height: 1.6rem; margin: -.1rem -.7rem; }
+.notes { margin: .7rem 0 0 0; }
+.note-text { font-size: .94rem; color: var(--ink-2); }
+.court .note .more-link { margin: 0 .3rem; }
+.small .notes { margin: .2rem 0 0 0; }
 .hand-state { font-size: .875rem; color: var(--ink-2); }
 .hand-state.look { color: var(--need-room); font-weight: 600; }
 .small .hand-state { margin: 0 0 0 .6rem; }
@@ -682,13 +685,6 @@ basin.so-far { min-height: 7rem; margin: .4rem 0; }
 .room.eac-step { padding: .9rem 1.2rem; }
 .eac-step .eac-step-body { margin: .6rem 0 0 2.1rem; }
 .eac-step:dir(rtl) .eac-step-body { margin: .6rem 2.1rem 0 0; }
-.room.eac-questions { padding: 1.15rem 1.3rem; }
-.eac-questions > *:not(:first-child) { margin-top: 1.4rem; }
-.eac-answers { margin: .2rem 0; }
-button.eac-answer { border-radius: .5rem; padding: .6rem .9rem; min-height: 2.8rem; font-weight: 500; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh); }
-button.eac-answer:hover { background: var(--ledge0); }
-button.eac-answer:checked { background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink); box-shadow: 0 0 0 2.5px var(--act); }
-.eac-answer .eac-answer-pic, .eac-answer:checked .eac-answer-pic { color: var(--ledge-ink2); }
 
 /* ---------- history and profiles ---------- */
 .time { padding: 0 .3rem .3rem .3rem; }
@@ -847,35 +843,7 @@ entry.page-find { min-width: 20rem; }
 .court .things button.put-away { min-width: 2.2rem; padding: 0; background: none; box-shadow: none; color: var(--ink-2); margin: 0 0 0 .3rem; }
 .court .things button.put-away:dir(rtl) { margin: 0 .3rem 0 0; }
 .court .things button.put-away:hover { background: var(--subtle); color: var(--ink); }
-gridview.gl-grid { background: none; margin: .4rem 0 0 0; }
-gridview.gl-grid > child { padding: .35rem; border-radius: .6rem; background: none; }
-gridview.gl-grid > child:hover { background: var(--subtle); }
-.gl-face { border-radius: .45rem; background: var(--room); box-shadow: 0 0 0 1px var(--in2); }
-.gl-letter { font-size: 2.2rem; font-weight: 600; color: var(--ink-2); opacity: .55; }
-.gl-card > .app-name { margin: .5rem .15rem .25rem .15rem; }
-.gl-facts { margin: 0 .15rem .2rem .15rem; }
-.gl-state { font-size: .84rem; }
-.gl-medal { font-size: .8rem; font-weight: 600; padding: .05rem .5rem; border-radius: .35rem; margin: 0 .5rem 0 0; color: #1b1712; background: #cfcac1; }
-.gl-medal:dir(rtl) { margin: 0 0 0 .5rem; }
-.gl-medal.platinum { background: #b9d2e4; }
-.gl-medal.gold { background: #e2bf4c; }
-.gl-medal.silver { background: #c3c5c8; }
-.gl-medal.bronze { background: #d99a63; }
-.gl-medal.borked { background: #a92f1f; color: #fff; }
-.gl-medal.linux { background: #a9d3b4; }
-.gl-medal.none { background: none; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--in); }
-.about-it > .gl-medal { margin: .6rem 0 .3rem 0; font-size: .95rem; padding: .15rem .8rem; }
-.gl-big { border-radius: .5rem; margin: 0 0 .9rem 0; }
-.gl-net { margin: 0 0 1.1rem 0; }
-.gl-says { margin-top: 1rem; }
-.gl-empty { margin-top: 1.4rem; }
-/* (something to do is not a refusal) */
-.gl-state.level-warn, .gl-status.level-warn, .gl-status .level-warn { color: var(--acc); }
-.gl-status { margin: .6rem 0 0 0; }
-.gl-remark { font-size: .92rem; margin: .3rem 0; }
-button.basket-go.gl-do { margin: 0; padding: 0 1.2rem; }
 .wn-row.found, .wn-place.found { box-shadow: inset 0 0 0 2.5px var(--need); }
-.gl-source .about-care { margin: 0 0 .5rem 0; }
 /* ---------- the parts of a place, under the search ---------- */
 .strip { padding: .1rem 1.75rem 0 1.75rem; }
 .strip .shelf-head { padding: 0; }

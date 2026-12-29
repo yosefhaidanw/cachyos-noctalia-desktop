@@ -51,7 +51,7 @@
 //! presses that button); ANDALUS_CENTER_TYPED=<text> is typed into the page's search field.
 //! ANDALUS_PHONE_ROOT=<folder> stands in for this PC's network and firewall on the page "phone"
 //! (crates/andalus-core/src/phone.rs says what lies in it); ANDALUS_CENTER_OPEN=<send|together|lost>
-//! opens that part, ANDALUS_CENTER_PHONE_PRESS=<n> presses the button of its line n (from 0). KDE
+//! opens that part, ANDALUS_CENTER_PHONE_PRESS=<text> presses the button with these words there, or on "Internet". KDE
 //! Connect is asked on the session's bus: a private one in a test.
 //! ANDALUS_UPDATES_ROOT=<folder> stands in for this PC on the pages "updates" and "safety"
 //! (crates/andalus-core/src/updates.rs, safetynet.rs say what lies in it);
@@ -71,8 +71,7 @@
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
 mod apps_now;
-// (the page Bluetooth comes next)
-#[cfg_attr(not(test), allow(dead_code))]
+mod audio;
 mod bluez;
 mod basins;
 mod changes;
@@ -82,21 +81,17 @@ mod config;
 mod court;
 mod disks;
 mod desktop;
-// (the page Sound comes next)
-#[cfg_attr(not(test), allow(dead_code))]
 mod dial;
 mod engine;
 mod find;
 mod frame;
-// (Home's doors use it)
+// (Home's doors use the rest of it)
 #[allow(dead_code)]
 mod glance;
 mod glyph;
-#[allow(dead_code)]
 mod handset;
 mod i18n;
 // (its new parts are for the page "Phone" that is built next)
-#[allow(dead_code)]
 mod kdeconnect;
 mod kdepages;
 mod kit;
@@ -113,7 +108,6 @@ mod gone;
 mod now;
 mod mode;
 // (the page "Internet" that uses it is built next)
-#[allow(dead_code)]
 mod nm;
 mod pic;
 mod power;
@@ -122,7 +116,7 @@ mod rail;
 mod relight;
 mod render;
 mod restart;
-#[allow(dead_code)]
+mod qr;
 mod remote;
 mod runner;
 mod shelf;
@@ -250,6 +244,7 @@ fn main() -> glib::ExitCode {
         pages::tour::load_css();
         pages::trouble::load_css();
         pages::devices::load_css();
+        pages::sound::load_css();
         pages::startup::load_css();
         pages::space::load_css();
         pages::phone::load_css();

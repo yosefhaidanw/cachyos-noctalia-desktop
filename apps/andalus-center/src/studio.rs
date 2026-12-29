@@ -971,7 +971,8 @@ impl Studio {
             match page {
                 "dashboard" => sh.ground.set_light(0.78, Some(crate::pages::home::court)),
                 "perf" => sh.ground.set_light(0.74, Some(crate::pages::perf::court)),
-                "games" => sh.ground.set_light(0.78, Some(crate::pages::games::court)),
+                // (a page of the kit, as those beside it)
+                "devices" if self.part.get().is_some_and(|p| p.id == "mine") => sh.ground.set_light(0.96, None),
                 "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
                 "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" => sh.ground.set_light(0.8, Some(crate::pages::history::court)),
@@ -1495,7 +1496,7 @@ impl Studio {
             // (a page opened from the first part: that one)
             h.light(part.and_then(|x| place.parts.iter().position(|p| p.id == x.id)).unwrap_or(0));
         }
-        sh.wrong.set_visible(part.is_some_and(|p| !p.fix.is_empty() && !crate::pages::thing::repairs_here(p)));
+        sh.wrong.set_visible(part.is_some_and(|p| !p.fix.is_empty()));
     }
 
     pub fn on_up(&self, f: impl Fn() -> bool + 'static) {
@@ -1713,7 +1714,7 @@ pub fn page_key(p: &str) -> &'static str {
         "history" => "or.changed",
         "profiles" => "or.setups",
         "map" => "or.map",
-        "eac" => "page.eac",
+        "eac" => "or.eac",
         "windows" => "page.windows",
         "phone" => "page.phone",
         "troubleshoot" => "or.symptom",

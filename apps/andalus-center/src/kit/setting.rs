@@ -192,7 +192,7 @@ fn sign_of(t: &andalus_core::tweaks::Tweak) -> &'static str {
 }
 
 /// All there is to know about it.
-fn about(st: &Rc<Studio>, id: &str) {
+pub fn about(st: &Rc<Studio>, id: &str) {
     let Some(ctx) = st.ctx.borrow().clone() else { return };
     let Some(t) = ctx.tweak(id) else { return };
     let d = adw::Dialog::builder().title(t.name_in(crate::i18n::lang())).content_width(crate::theme::rem(34.0)).build();

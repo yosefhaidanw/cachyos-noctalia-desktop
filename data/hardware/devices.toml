@@ -1,4 +1,4 @@
-# Mice, keyboards, headsets and controllers for Devices > My devices (crates/andalus-core/src/gear.rs):
+# Mice, keyboards, headsets and controllers for Devices > Connected now (crates/andalus-core/src/gear.rs):
 # which app of our catalogue is made for which device. Read only: the page suggests an app, it never
 # speaks to a device.
 #

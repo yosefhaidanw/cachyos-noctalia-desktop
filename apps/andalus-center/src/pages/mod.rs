@@ -9,6 +9,7 @@ pub mod ask;
 pub mod canvas;
 pub mod backups;
 pub mod center;
+pub mod cover;
 pub mod dashboard;
 pub(crate) mod dashinfo;
 pub mod devices;
@@ -18,6 +19,10 @@ pub mod side;
 pub mod done;
 pub mod eac;
 pub mod eac_run;
+pub mod gamedetails;
+pub mod gameknow;
+pub mod gameready;
+pub mod firewall;
 pub mod games;
 pub mod gear;
 pub mod hand;
@@ -32,6 +37,8 @@ pub mod library;
 pub mod night;
 pub mod machine;
 mod lab;
+pub mod online;
+pub mod net;
 mod packs;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod night_day;
@@ -55,6 +62,9 @@ pub mod settings;
 pub mod setups;
 pub mod shop;
 pub mod sleep;
+pub mod blue;
+pub mod printers;
+pub mod sound;
 pub mod space;
 pub mod startup;
 pub mod thing;
@@ -139,7 +149,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "center-look" => looks::build(st),
         "history" => history::build(st),
         "profiles" => setups::build(st),
-        "eac" => eac::build(st),
+        "eac" => online::build(st),
         "windows" => windows::build(st),
         "phone" => phone::build(st),
         "troubleshoot" => trouble::build(st),

@@ -394,29 +394,46 @@ fn pics() -> PathBuf {
     d
 }
 
-/// The picture of a game that is on this PC already; it counts as looked at now.
-pub fn picture_here(id: u32) -> Option<PathBuf> {
-    let p = pics().join(format!("{id}.jpg"));
-    let f = std::fs::File::options().append(true).open(&p).ok()?;
-    let _ = f.set_modified(SystemTime::now());
-    Some(p)
+/// A picture that is wanted: the game's number, the address the search gave (or ""), and whether the
+/// upright one is wanted first.
+pub type Wanted = (u32, String, bool);
+
+fn pic_file(d: &Path, id: u32, upright: bool) -> PathBuf {
+    d.join(if upright { format!("{id}-up.jpg") } else { format!("{id}.jpg") })
 }
 
-/// Fetch the pictures of these games (the address the search gave, else the usual one).
-pub fn pictures(games: &[(u32, String)]) -> Result<Vec<(u32, PathBuf)>, Fail> {
+/// The picture of a game that is on this PC already, the upright one first; it counts as looked at now.
+pub fn picture_here(id: u32) -> Option<PathBuf> {
+    [true, false].into_iter().map(|u| pic_file(&pics(), id, u)).find(|p| std::fs::File::options().append(true).open(p).and_then(|f| f.set_modified(SystemTime::now())).is_ok())
+}
+
+/// Fetch the pictures of these games: the upright one where it is wanted and there is one, else the
+/// wide one (from the address the search gave, else the usual one).
+pub fn pictures(games: &[Wanted]) -> Result<Vec<(u32, PathBuf)>, Fail> {
     if games.is_empty() {
         return Ok(vec![]);
     }
+    const STORE: &str = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps";
     let b = Batch::new(&dir())?;
-    let usual = |id: u32| format!("https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{id}/capsule_231x87.jpg");
-    let all: Vec<Get> = games.iter().map(|(id, u)| Get { url: picture(u).unwrap_or_else(|| usual(*id)), to: b.0.join(format!("{id}.jpg")) }).collect();
-    fetch(&all)?;
     let d = pics();
-    let mut out = vec![];
-    for ((id, _), g) in games.iter().zip(&all) {
-        let to = d.join(format!("{id}.jpg"));
-        if is_picture(&g.to) && std::fs::rename(&g.to, &to).is_ok() {
-            out.push((*id, to));
+    let mut out: Vec<(u32, PathBuf)> = vec![];
+    for upright in [true, false] {
+        let left: Vec<&Wanted> = games.iter().filter(|g| (g.2 || !upright) && !out.iter().any(|o| o.0 == g.0)).collect();
+        if left.is_empty() {
+            continue;
+        }
+        let url = |g: &Wanted| match picture(&g.1) {
+            _ if upright => format!("{STORE}/{}/library_600x900.jpg", g.0),
+            Some(u) => u,
+            None => format!("{STORE}/{}/capsule_231x87.jpg", g.0),
+        };
+        let all: Vec<Get> = left.iter().map(|g| Get { url: url(g), to: pic_file(&b.0, g.0, upright) }).collect();
+        fetch(&all)?;
+        for (g, got) in left.iter().zip(&all) {
+            let to = pic_file(&d, g.0, upright);
+            if is_picture(&got.to) && std::fs::rename(&got.to, &to).is_ok() {
+                out.push((g.0, to));
+            }
         }
     }
     sweep(&d, ROOM);

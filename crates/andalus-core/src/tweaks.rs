@@ -1608,6 +1608,8 @@ impl Action {
             Action::Font { .. } | Action::Gsettings { .. } => Reopen,
             Action::Keyfile { path, .. } if gtk(path) || path.contains("/ghostty/") => Reopen,
             Action::Template { path, .. } if gtk(path) || path.contains("/fontconfig/") => Reopen,
+            // (the sound service reads it as it starts)
+            Action::Template { path, .. } if path.contains("/wireplumber/") => Login,
             _ => Now,
         }
     }

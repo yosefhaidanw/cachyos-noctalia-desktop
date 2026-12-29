@@ -188,6 +188,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 /// One area on the page of what it is about (sound with Sound), under `top`.
+#[allow(dead_code)] // (goes with the new Help page)
 pub fn part(st: &Rc<Studio>, p: &'static crate::order::Part, top: &gtk::Box) -> gtk::Widget {
     load(st, Some((p, top.clone())))
 }
