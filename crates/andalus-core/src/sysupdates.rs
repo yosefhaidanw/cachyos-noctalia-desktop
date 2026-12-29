@@ -9,6 +9,8 @@ pub struct SystemUpdate {
     /// when its last step was done
     pub done: i64,
     pub packages: usize,
+    /// each of them as the log says it: "mesa (1-1 -> 2-1)"
+    pub what: Vec<String>,
     /// the parts a person would ask about first, if it brought any: kernel, graphics, desktop
     pub kinds: Vec<Kind>,
     /// what it needed to be in use
@@ -31,10 +33,18 @@ pub fn last(env: &Env) -> Option<SystemUpdate> {
     all(env).into_iter().next()
 }
 
+/// How long the installing took the last times, in seconds: the middle one of the last five.
+pub fn usual(all: &[SystemUpdate]) -> Option<i64> {
+    let mut v: Vec<i64> = all.iter().take(5).map(|u| u.took).collect();
+    v.sort_unstable();
+    v.get(v.len() / 2).copied()
+}
+
 fn read(log: &str, running: Option<&str>) -> Vec<SystemUpdate> {
     let mut out: Vec<SystemUpdate> = vec![];
     // (begun, snapshot, transaction since, names)
     let (mut begun, mut snapshot, mut since, mut names) = (None, None, None, Vec::<String>::new());
+    let mut what = vec![];
     // the hooks after a transaction still belong to it
     let mut tail = false;
     for l in log.lines() {
@@ -51,14 +61,16 @@ fn read(log: &str, running: Option<&str>) -> Vec<SystemUpdate> {
         } else if text.starts_with("ALPM] transaction started") {
             since = Some(at);
             names.clear();
+            what.clear();
         } else if let Some(n) = text.strip_prefix("ALPM] upgraded ").or_else(|| text.strip_prefix("ALPM] installed ")) {
             names.extend(n.split(' ').next().map(String::from));
+            what.push(n.to_string());
         } else if text.starts_with("ALPM] transaction completed") {
             if let (Some(b), Some(s), false) = (begun.take(), since.take(), names.is_empty()) {
                 let has = |k: Kind| names.iter().any(|n| updates::kind(n, "", "") == k);
                 let kinds = [Kind::Kernel, Kind::Graphics, Kind::Desktop].into_iter().filter(|k| has(*k)).collect();
                 let need = names.iter().map(|n| updates::need(n, running)).max().unwrap_or(Need::Nothing);
-                out.push(SystemUpdate { at: b, done: at, packages: names.len(), kinds, need, snapshot: snapshot.take(), took: at - s });
+                out.push(SystemUpdate { at: b, done: at, packages: names.len(), what: std::mem::take(&mut what), kinds, need, snapshot: snapshot.take(), took: at - s });
                 tail = true;
             }
             since = None;

@@ -6,6 +6,10 @@ pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
 pub const PLURALS: &[Plural] = &[
     // several settings at once, and the update that comes with an installation
     ("ut.s_packs_n", ["1 pack: some apps or a look", "{n} packs: some apps or a look"], ["لا حزم", "حزمة واحدة: تطبيقات أو مظهر", "حزمتان: تطبيقات أو مظهر", "{n} حزم: تطبيقات أو مظهر", "{n} حزمة: تطبيقات أو مظهر", "{n} حزمة: تطبيقات أو مظهر"]),
+    ("ut.h_system", ["System update: 1 package", "System update: {n} packages"], ["تحديث النظام", "تحديث النظام: حزمة واحدة", "تحديث النظام: حزمتان", "تحديث النظام: {n} حزم", "تحديث النظام: {n} حزمة", "تحديث النظام: {n} حزمة"]),
+    ("ut.h_with", ["The system was updated with it: 1 package", "The system was updated with it: {n} packages"], ["حُدّث النظام معه", "حُدّث النظام معه: حزمة واحدة", "حُدّث النظام معه: حزمتان", "حُدّث النظام معه: {n} حزم", "حُدّث النظام معه: {n} حزمة", "حُدّث النظام معه: {n} حزمة"]),
+    ("ut.h_tried", ["After trying 1 other", "After trying {n} others"], ["بعد تجربة غيره", "بعد تجربة خيار آخر", "بعد تجربة خيارين آخرين", "بعد تجربة {n} خيارات أخرى", "بعد تجربة {n} خيارًا آخر", "بعد تجربة {n} خيار آخر"]),
+    ("ut.h_undo_all", ["Undo it…", "Undo all {n}…"], ["تراجع…", "تراجع عنه…", "تراجع عن الاثنين…", "تراجع عن الـ{n} كلها…", "تراجع عن الـ{n} كلها…", "تراجع عن الـ{n} كلها…"]),
     ("ut.ask_gone", ["Remove 1 app?", "Remove {n} apps?"], ["لا إزالة", "هل تزيل تطبيقًا واحدًا؟", "هل تزيل تطبيقين؟", "هل تزيل {n} تطبيقات؟", "هل تزيل {n} تطبيقًا؟", "هل تزيل {n} تطبيق؟"]),
     ("ut.go_gone", ["Remove 1 app and apply", "Remove {n} apps and apply"], ["تطبيق", "أزِل تطبيقًا وطبّق", "أزِل تطبيقين وطبّق", "أزِل {n} تطبيقات وطبّق", "أزِل {n} تطبيقًا وطبّق", "أزِل {n} تطبيق وطبّق"]),
     ("un.several", ["1 setting changed", "{n} settings changed"], ["لم يتغيّر شيء", "تغيّر إعداد واحد", "تغيّر إعدادان", "تغيّرت {n} إعدادات", "تغيّر {n} إعدادًا", "تغيّر {n} إعداد"]),

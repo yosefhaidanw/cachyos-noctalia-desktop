@@ -137,6 +137,11 @@ pub fn do_now(st: &Rc<Studio>, ids: &[String], on: bool) {
     ask(st, Wish { key: key(&ctx.tweaks, ids), ids: ids.to_vec(), what: Do::Set(on) });
 }
 
+/// Take back a whole run that needs no password. `ids`: the settings it was about.
+pub fn undo_run(st: &Rc<Studio>, run: &str, ids: &[String]) {
+    ask(st, Wish { key: run.into(), ids: ids.to_vec(), what: Do::Undo(Back { runs: vec![run.into()], on: vec![] }) });
+}
+
 fn key(all: &[Tweak], ids: &[String]) -> String {
     let mut v: Vec<&str> = ids.iter().map(|id| all.iter().find(|t| t.id == *id).and_then(|t| t.choice.as_deref()).unwrap_or(id)).collect();
     v.sort_unstable();
