@@ -48,6 +48,11 @@ pub struct Colors {
     pub card: &'static str,
     pub pop: &'static str,
     pub well: &'static str,
+    /// a temperature's scale (measure::Gauge): normal, high, limit; one hue
+    pub heat: [&'static str; 3],
+    /// the disk's bar (measure::Shares): games; pictures, videos, music; your files; apps; temporary;
+    /// not counted. Chosen so that no two are taken for each other, also by eyes that see fewer colours.
+    pub family: [&'static str; 6],
 }
 
 /// Letters on a ledge: the ledges are light by night too.
@@ -89,6 +94,8 @@ const DAY: Colors = Colors {
     card: "#dcc6b1",
     pop: "#f7ebdb",
     well: "#cfb6a0",
+    heat: ["#f1dcc4", "#d99a63", "#a5502c"],
+    family: ["#4e9db0", "#c97446", "#d6bf84", "#6e3b50", "#f1ead4", "#786559"],
 };
 
 const NIGHT: Colors = Colors {
@@ -126,6 +133,8 @@ const NIGHT: Colors = Colors {
     card: "#33261b",
     pop: "#2f241a",
     well: "#1c1510",
+    heat: ["#64493a", "#b36d3e", "#fba877"],
+    family: ["#529eab", "#b76328", "#cdb57b", "#87566d", "#e1dbc0", "#463f39"],
 };
 
 pub fn colors(dark: bool) -> &'static Colors {
@@ -146,7 +155,8 @@ pub fn pairs() -> Vec<(bool, gdk::RGBA, gdk::RGBA)> {
     let letters = |k: &Colors| [k.ink, k.ink2, k.ink3, k.line, k.line2, k.on_water, k.act, k.act_ink, k.need, k.need_ink, k.error, k.ok, k.hot, k.warm];
     let one = |ink: bool| move |(d, n): (&'static str, &'static str)| (ink, rgba(d), rgba(n));
     let rooms = in_room(false).into_iter().zip(in_room(true));
-    surfaces(&DAY).into_iter().zip(surfaces(&NIGHT)).map(one(false)).chain(letters(&DAY).into_iter().zip(letters(&NIGHT)).chain(rooms).map(one(true))).collect()
+    let measures = |k: &Colors| k.heat.into_iter().chain(k.family);
+    surfaces(&DAY).into_iter().chain(measures(&DAY)).zip(surfaces(&NIGHT).into_iter().chain(measures(&NIGHT))).map(one(false)).chain(letters(&DAY).into_iter().zip(letters(&NIGHT)).chain(rooms).map(one(true))).collect()
 }
 
 pub fn rgba(c: &str) -> gdk::RGBA {
@@ -191,6 +201,9 @@ fn css(dark: bool) -> String {
     // words in a room: its wall is darker than the floor by day
     for (n, v) in IN_ROOM.iter().zip(in_room(dark)) {
         t(n, v);
+    }
+    for (i, v) in k.family.iter().enumerate() {
+        t(&format!("family-{i}"), v);
     }
     // libadwaita's names
     for n in ["accent-bg-color", "accent-color", "active-toggle-bg-color"] {
@@ -483,6 +496,51 @@ mod tests {
                 assert!(contrast(k.on_water, w) >= 4.5, "{w}");
             }
             assert!(contrast(k.act_ink, k.act) >= 4.5 && contrast(k.need_ink, k.need) >= 4.5);
+        }
+    }
+
+    type M = [[f64; 3]; 3];
+    /// How eyes without one kind of cone see (Machado and others 2009, on linear light); the first: all.
+    const EYES: [M; 4] = [
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+        [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+        [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]],
+    ];
+
+    fn times(m: &M, v: [f64; 3]) -> [f64; 3] {
+        m.map(|r| r[0] * v[0] + r[1] * v[1] + r[2] * v[2])
+    }
+
+    /// The colour in OKLab, as these eyes see it.
+    fn lab(hex: &str, eyes: &M) -> [f64; 3] {
+        let v = [1, 3, 5].map(|i| f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()) / 255.0);
+        let l = v.map(|x| if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) });
+        let l = times(eyes, l).map(|x| x.clamp(0.0, 1.0));
+        let c = times(&[[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]], l).map(f64::cbrt);
+        times(&[[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]], c)
+    }
+
+    fn apart(a: &str, b: &str) -> f64 {
+        let one = |e: &M| lab(a, e).iter().zip(lab(b, e)).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt() * 100.0;
+        EYES.iter().map(one).fold(f64::MAX, f64::min)
+    }
+
+    #[test]
+    fn the_families_of_files_are_told_apart_by_all_eyes() {
+        for dark in [false, true] {
+            let k = colors(dark);
+            for (i, a) in k.family.iter().enumerate() {
+                for (j, b) in k.family.iter().enumerate().skip(i + 1) {
+                    let least = if j == i + 1 { 15.0 } else { 9.95 };
+                    let d = apart(a, b);
+                    assert!(d >= least, "dark={dark}: {a} and {b}: {d:.1}");
+                }
+            }
+            // the fields of a temperature's scale lie beside each other
+            for w in k.heat.windows(2) {
+                assert!(apart(w[0], w[1]) >= 12.0, "dark={dark}: {} and {}: {:.1}", w[0], w[1], apart(w[0], w[1]));
+            }
         }
     }
 

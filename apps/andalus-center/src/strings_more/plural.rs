@@ -147,6 +147,7 @@ pub fn all() -> impl Iterator<Item = &'static Plural> {
         .chain(super::fixes::PLURALS)
         .chain(super::input7::PLURALS)
         .chain(super::sound7::PLURALS)
+        .chain(super::computer7::PLURALS)
 }
 
 /// Which of the six Arabic forms `n` takes (CLDR plural rules for Arabic).

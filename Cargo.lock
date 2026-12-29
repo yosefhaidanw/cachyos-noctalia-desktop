@@ -40,6 +40,7 @@ name = "andalus-center"
 version = "0.19.0"
 dependencies = [
  "andalus-core",
+ "andalus-kwin",
  "async-channel",
  "gtk4",
  "image-webp",
@@ -52,6 +53,7 @@ dependencies = [
 name = "andalus-core"
 version = "0.19.0"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
  "toml",
@@ -62,6 +64,7 @@ name = "andalus-desktop"
 version = "0.19.0"
 dependencies = [
  "andalus-core",
+ "andalus-kwin",
  "gtk4",
  "gtk4-layer-shell",
  "image",
@@ -80,6 +83,13 @@ dependencies = [
  "andalus-core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "andalus-kwin"
+version = "0.19.0"
+dependencies = [
+ "gtk4",
 ]
 
 [[package]]

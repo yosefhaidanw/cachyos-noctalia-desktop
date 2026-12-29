@@ -29,6 +29,7 @@ pub mod stage;
 pub mod startup;
 pub mod polish6;
 pub mod redesign;
+pub mod computer7;
 pub mod safety;
 pub mod system;
 pub mod tour;
@@ -83,4 +84,5 @@ pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'sta
         .chain(input7::STRINGS)
         .chain(sound7::STRINGS)
         .chain(games7::STRINGS)
+        .chain(computer7::STRINGS)
 }

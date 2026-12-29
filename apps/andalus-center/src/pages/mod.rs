@@ -31,6 +31,7 @@ mod packs;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod night_day;
 pub mod part;
+mod pcrows;
 pub mod perf;
 pub mod pointer;
 pub mod look;
@@ -138,6 +139,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "troubleshoot" => trouble::build(st),
         "report" => report::build(st),
         "sensors" => sensors::build(st),
+        "measures" if std::env::var_os("ANDALUS_KIT").is_some() => crate::measure::samples(st),
         "startup" => startup::build(st),
         "space" => space::build(st),
         "games" => games::build(st),

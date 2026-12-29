@@ -51,6 +51,58 @@ impl Kind {
     }
 }
 
+/// The kinds as the bar of the disk shows them: few enough that their colours stay apart, and always
+/// the same ones, so that a colour keeps its meaning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Family {
+    Games,
+    Media,
+    Files,
+    Apps,
+    Temporary,
+}
+
+impl Family {
+    pub const ALL: [Family; 5] = [Family::Games, Family::Media, Family::Files, Family::Apps, Family::Temporary];
+
+    pub fn id(self) -> &'static str {
+        ["games", "media", "files", "apps", "temporary"][self as usize]
+    }
+
+    pub fn kinds(self) -> impl Iterator<Item = Kind> {
+        Kind::ALL.into_iter().filter(move |k| k.family() == self)
+    }
+}
+
+impl Kind {
+    pub fn family(self) -> Family {
+        match self {
+            Kind::Games => Family::Games,
+            Kind::Videos | Kind::Pictures => Family::Media,
+            Kind::Downloads | Kind::Other => Family::Files,
+            Kind::Flatpak | Kind::Machines | Kind::Builds | Kind::Data => Family::Apps,
+            Kind::Packages | Kind::Caches | Kind::Trash => Family::Temporary,
+        }
+    }
+}
+
+/// The pieces of the disk's bar as shares of the whole disk: the five families, then what is used but
+/// was not counted. Where files share their data (btrfs), the count can be more than the disk uses:
+/// then the families share what is used, by their size, and nothing is left over.
+pub fn pieces(families: [u64; 5], size: u64, used: u64) -> [f64; 6] {
+    let mut out = [0.0; 6];
+    if size == 0 {
+        return out;
+    }
+    let (sum, used) = (families.iter().sum::<u64>() as f64, used.min(size) as f64);
+    let scale = if sum > used { used / sum } else { 1.0 };
+    for (o, f) in out.iter_mut().zip(families) {
+        *o = f as f64 * scale / size as f64;
+    }
+    out[5] = (used - sum * scale).max(0.0) / size as f64;
+    out
+}
+
 type Bytes = [u64; Kind::ALL.len()];
 
 /// Folders are kept by name down to this depth; what is deeper counts for the one above.
@@ -525,6 +577,20 @@ fn user_dir(home: &Path, key: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_kind_has_one_family_and_the_bar_fits_the_disk() {
+        assert_eq!(Family::ALL.iter().flat_map(|f| f.kinds()).count(), Kind::ALL.len());
+        assert!(Family::ALL.iter().all(|f| f.kinds().next().is_some()));
+        let p = pieces([200, 40, 100, 100, 10], 1000, 500);
+        assert_eq!(p.map(|x| (x * 1000.0).round()), [200.0, 40.0, 100.0, 100.0, 10.0, 50.0]);
+        // copies that share their data: never more than is used
+        let p = pieces([800, 200, 0, 0, 0], 1000, 500);
+        assert_eq!(p.map(|x| (x * 1000.0).round()), [400.0, 100.0, 0.0, 0.0, 0.0, 0.0]);
+        // nothing counted yet, and no disk
+        assert_eq!(pieces([0; 5], 1000, 500), [0.0, 0.0, 0.0, 0.0, 0.0, 0.5]);
+        assert_eq!(pieces([1; 5], 0, 0), [0.0; 6]);
+    }
     use crate::scratch::Scratch;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
