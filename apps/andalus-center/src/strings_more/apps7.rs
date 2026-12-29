@@ -15,6 +15,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("a7.gone", "{} is gone", "أُزيل {}"),
     ("a7.get_back", "Get it back", "أعِده"),
     ("a7.why_needed", "{} needs it", "يحتاجه {}"),
+    ("a7.why_others", "Others need it", "يحتاجه غيره"),
     ("a7.why_system", "Part of the system", "جزء من النظام"),
     ("a7.why_steam", "Removed in Steam", "يُزال من Steam"),
     ("a7.why_brave", "Removed in Brave", "يُزال من Brave"),

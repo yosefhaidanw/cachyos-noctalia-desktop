@@ -92,7 +92,9 @@ impl Ui {
                 });
                 return row.end_named(&b, None);
             }
-            return row.end_named(&word(&removal::why(&self.ctx, w)), None);
+            // (which ones is said inside: package names tell most people nothing)
+            let short = if let Why::Needed(_) = w { tr("a7.why_others").into() } else { removal::why(&self.ctx, w) };
+            return row.end_named(&word(&short), None);
         }
         let b = quiet_button(tr("a7.remove"));
         b.add_css_class("ap-out");
@@ -134,6 +136,9 @@ impl Ui {
         }
         if !p.with.is_empty() {
             t.push(trf("a7.with", &[&p.with.iter().map(|w| ltr(w)).collect::<Vec<_>>().join(if crate::i18n::is_arabic() { "، " } else { ", " })]));
+        }
+        if let Remove::No(w @ Why::Needed(_)) = &p.remove {
+            t.push(removal::why(&self.ctx, w));
         }
         if !t.is_empty() {
             b.append(&label(&t.join("\n"), &["ap-note"]));

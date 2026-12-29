@@ -14,10 +14,10 @@ use crate::theme::{self, Width};
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::catalog::{App, Catalog, Launcher};
-use andalus_core::guide::Guide;
+use andalus_core::guide::{Guide, Program};
 use andalus_core::wishes::{self, Wish};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 /// The sections people see, and the catalogue's categories in each.
@@ -58,7 +58,7 @@ struct Ui {
     field: gtk::SearchEntry,
     guide: Option<Guide>,
     /// what each program of the guide is called, however it is written
-    known: Vec<(String, String)>,
+    known: Vec<Vec<String>>,
     /// names and words of every app, in the catalogue's order
     words: Vec<(String, String)>,
     view: Cell<View>,
@@ -93,12 +93,20 @@ fn of_the_week(all: &[Wish], week: i64, not: impl Fn(&str) -> bool) -> Vec<Wish>
 }
 
 /// What a program of Windows is called: its names, and those of its search words that no other one
-/// has and few apps here (`words`): "فوتوشوب", but not "video", which means a job, not a program.
-fn known(g: &Guide, words: &[(String, String)]) -> Vec<(String, String)> {
-    let jobs: Vec<HashSet<String>> = words.iter().map(|(_, w)| crate::find::plain(w).split_whitespace().map(String::from).collect()).collect();
+/// has ("فوتوشوب", but not "صور").
+fn known(g: &Guide) -> Vec<Vec<String>> {
     let all: Vec<Vec<String>> = g.programs.iter().map(|p| p.find.split_whitespace().map(crate::find::plain).collect()).collect();
-    let alone = |w: &String| w.chars().count() > 3 && all.iter().filter(|v| v.contains(w)).count() == 1 && jobs.iter().filter(|j| j.contains(w)).count() < 4;
-    g.programs.iter().zip(&all).map(|(p, v)| (format!("{}\n{}", p.name, p.ar), v.iter().filter(|w| alone(w)).cloned().collect::<Vec<_>>().join(" "))).collect()
+    let alone = |w: &String| w.chars().count() > 3 && all.iter().filter(|v| v.contains(w)).count() == 1;
+    let name = |p: &Program| crate::find::plain(&format!("{} {}", p.name, p.ar)).split(|c: char| !c.is_alphanumeric()).map(String::from).collect::<Vec<_>>();
+    g.programs.iter().zip(&all).map(|(p, v)| name(p).into_iter().chain(v.iter().filter(|w| alone(w)).cloned()).filter(|w| w.chars().count() > 2).collect()).collect()
+}
+
+/// The program of Windows that was typed. By its letters alone: "video" means a job, and must not
+/// find a player because that is near.
+fn called(known: &[Vec<String>], q: &str) -> Option<usize> {
+    let q = crate::find::plain(q);
+    let q: Vec<&str> = q.split_whitespace().filter(|w| w.chars().count() > 2).collect();
+    known.iter().position(|v| !q.is_empty() && q.iter().all(|w| v.iter().any(|x| x.starts_with(w) && x.chars().count() < w.chars().count() * 2)))
 }
 
 /// An app is also found by what the programs of Windows it stands in for are looked for by.
@@ -464,7 +472,7 @@ impl Ui {
             let parts: Vec<_> = cat.parts_of(c).collect();
             if parts.is_empty() {
                 let name = widgets::cat_name(c, cat.categories.iter().find(|x| x.id == *c).map_or("", |x| x.name_in(lang())));
-                if cats.len() > 1 && name != section_name(i) {
+                if cats.len() > 1 && !name.eq_ignore_ascii_case(section_name(i)) {
                     b.append(&heading(&name, None));
                 }
                 let s = self.list(main.iter().copied());
@@ -537,7 +545,7 @@ impl Ui {
         let cat = &self.ctx.cat;
         let hits = crate::find::fitting(&q, &self.words);
         // what one used on Windows, by its name
-        let win = crate::find::fitting(&q, &self.known).first().and_then(|i| self.guide.as_ref()?.programs.get(*i)).map(|p| (p, p.apps.iter().filter_map(|a| cat.app(a)).collect::<Vec<_>>())).filter(|(p, apps)| !apps.is_empty() && !apps.iter().any(|a| a.name.eq_ignore_ascii_case(&p.name)));
+        let win = called(&self.known, &q).and_then(|i| self.guide.as_ref()?.programs.get(i)).map(|p| (p, p.apps.iter().filter_map(|a| cat.app(a)).collect::<Vec<_>>())).filter(|(p, apps)| !apps.is_empty() && !apps.iter().any(|a| a.name.eq_ignore_ascii_case(&p.name)));
         if let Some((p, apps)) = &win {
             let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
             b.append(&heading(&trf("a7.instead", &[&p.name_in(lang())]), None));
@@ -615,7 +623,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let wishes = of_the_week(&wishes::load().unwrap_or_default(), week, |id| away.iter().any(|a| a == id) || ctx.installed.contains_key(id));
         let guide = Guide::load().ok();
         let mut words: Vec<(String, String)> = ctx.cat.apps.iter().map(|a| words(ctx, a)).collect();
-        let names = guide.as_ref().map(|g| known(g, &words)).unwrap_or_default();
+        let names = guide.as_ref().map(known).unwrap_or_default();
         by_guide(&ctx.cat, guide.as_ref(), &mut words);
         words.extend(ctx.cat.launchers.iter().map(|l| (l.name.clone(), l.tags.join(" "))));
         let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends, head, page, field, known: names, guide, words, view: Cell::new(View::Front), found: Cell::new(false), wishes });
@@ -660,7 +668,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             if brave {
                 about::open(st, &ui.ends, a, None);
             }
-        } else if ctx.cat.categories.iter().any(|c| c.id == want) {
+        } else if section.is_some_and(|i| SECTIONS[i].2[1..].contains(&want.as_str())) {
+            // (the first category of a section stands on top anyway)
             arrive_at(&ui.page.root, &want);
         }
         // (pictures: ANDALUS_CENTER_TYPED is typed, ANDALUS_CENTER_DETAILS=<app> is opened)
@@ -735,14 +744,18 @@ mod tests {
         let ctx = crate::engine::bare(&[]);
         let mut w: Vec<_> = ctx.cat.apps.iter().map(|a| words(&ctx, a)).collect();
         let g = Guide::load().unwrap();
-        let known = known(&g, &w);
+        let known = known(&g);
         by_guide(&ctx.cat, Some(&g), &mut w);
         let first = |q: &str| crate::find::fitting(q, &w).into_iter().take(8).map(|i| ctx.cat.apps[i].id.as_str()).collect::<Vec<_>>();
         assert_eq!(first("vlc").first(), Some(&"vlc"));
         assert!(first("تعديل الصور").iter().any(|a| ["gimp", "krita", "photopea", "gwenview"].contains(a)), "{:?}", first("تعديل الصور"));
         assert!(first("remote desktop").contains(&"rustdesk"));
         // a name in Arabic letters finds the program, a job finds none
-        assert_eq!(crate::find::fitting("فوتوشوب", &known).len(), 1);
-        assert!(crate::find::fitting("video", &known).is_empty(), "{:?}", crate::find::fitting("video", &known));
+        for (q, id) in [("فوتوشوب", "photoshop"), ("photoshop", "photoshop"), ("adobe photosh", "photoshop"), ("outlook", "outlook")] {
+            assert_eq!(called(&known, q).map(|i| g.programs[i].id.as_str()), Some(id), "{q}");
+        }
+        for q in ["video", "صور", "x", ""] {
+            assert_eq!(called(&known, q).map(|i| g.programs[i].id.as_str()), None, "{q}");
+        }
     }
 }

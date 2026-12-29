@@ -105,7 +105,7 @@ impl Ui {
         for (a, say) in new {
             let on = st.waiting.borrow().defaults.get(&j.role) == Some(&a.id);
             let r = tick_row(Sign::Pic(super::pic(&self.ctx, a)), &app_name(a), say, if on { Stand::Chosen } else { Stand::Off });
-            r.words(tr("a7.get_use"), tr("a7.get_use"), "");
+            r.words(tr("a7.get_use"), tr("a7.chosen"), "");
             let (u, role, id) = (Rc::downgrade(self), j.role.clone(), a.id.clone());
             r.on_choose(move |yes| {
                 let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
@@ -227,6 +227,7 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Ve
     list.add_css_class("jobs");
     list.add_css_class("ap-jobs");
     list.set_selection_mode(gtk::SelectionMode::Browse);
+    widgets::tab_leaves(&list);
     list.update_property(&[gtk::accessible::Property::Label(tr("a7.def_t0"))]);
     let mut says = vec![];
     for j in &jobs {
@@ -251,7 +252,7 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, b: &gtk::Box, head: Rc<Status>, jobs: Ve
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     line.append(&list);
     line.append(&detail);
-    list.set_valign(gtk::Align::Start);
+    // (both as high as the line: Tab goes from the jobs to the choices, by where they begin)
     b.append(&line);
     let first = jobs.iter().position(|j| j.role == at).unwrap_or(0);
     let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends: Ends::new(st, ctx), head, jobs, now: RefCell::new(now), here, says: RefCell::new(says), detail, open: Cell::new(usize::MAX), radios: RefCell::default(), ticks: RefCell::default() });

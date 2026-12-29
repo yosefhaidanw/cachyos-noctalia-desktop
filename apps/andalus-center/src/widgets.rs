@@ -995,6 +995,14 @@ pub fn rich(text: &str, classes: &[&str]) -> gtk::Widget {
     wb.upcast()
 }
 
+/// A list with something beside it: the arrows go through the list, Tab leaves it. (GTK 4.18 has
+/// that; before, Tab went to the next row.)
+pub fn tab_leaves(l: &gtk::ListBox) {
+    if l.has_property("tab-behavior") {
+        l.set_property("tab-behavior", gtk::ListTabBehavior::Item);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

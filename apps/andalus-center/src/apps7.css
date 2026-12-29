@@ -20,7 +20,7 @@
 button.ap-chosen { background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act)); color: var(--act-ink); }
 button.ap-chosen:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
 .ap-here, .ap-why { color: var(--ink-2); font-size: .92rem; }
-button.k-quiet.ap-out { color: var(--ink-2); font-weight: 400; }
+button.k-quiet.ap-out { min-width: 3rem; color: var(--ink-2); font-weight: 400; }
 krow:hover button.k-quiet.ap-out, button.k-quiet.ap-out:focus-visible { color: var(--ink); }
 button.k-quiet.ap-out:hover { background-color: var(--subtle); }
 .ap-in > *:not(:last-child) { margin-bottom: .5rem; }
@@ -44,6 +44,7 @@ button.ap-more { margin: .5rem 0 0 0; }
 .ap-wish-foot { padding: .2rem .9rem .8rem 1rem; }
 .ap-wish .app-pic { -gtk-icon-size: 1.8rem; min-width: 1.8rem; min-height: 1.8rem; font-size: .85rem; }
 .ap-who { font-size: .95rem; margin: 0 .6rem; }
+.ap-wish .k-face { min-height: 2.3rem; }
 .ap-wish .k-face:hover .ap-who { text-decoration: underline; }
 button.ap-away { min-width: 2rem; min-height: 2rem; padding: 0; margin: .5rem; border-radius: 50%; color: #fffaf0; background: rgba(30,20,12,.42); box-shadow: none; }
 button.ap-away:hover, button.ap-away:focus-visible { background: rgba(30,20,12,.7); }
@@ -89,6 +90,7 @@ button.ap-door.found { outline: 2.5px solid var(--acc); }
 
 /* coming from Windows: the disks */
 .ap-state { font-weight: 600; margin: .5rem .2rem .2rem .2rem; }
+.k-room krow button.k-btn.small { min-width: 3.2rem; }
 .wn-disk { padding: .2rem 0 .7rem 0; }
 .wn-disk .ap-door-name, .wn-disk .ap-door-name:dir(rtl) { margin: 0; }
 .wn-disk .ap-door .ap-note { margin: 0; font-size: .85rem; }

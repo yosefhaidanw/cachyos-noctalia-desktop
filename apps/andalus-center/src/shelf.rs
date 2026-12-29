@@ -393,6 +393,20 @@ mod imp {
             gtk::SizeRequestMode::HeightForWidth
         }
 
+        /// Tab goes through them in their order (GTK goes by height on the screen, and loses its way
+        /// where one of a line is taller).
+        fn focus(&self, d: gtk::DirectionType) -> bool {
+            let mut kids = self.shown();
+            kids.extend(self.below.borrow().as_ref().map(|b| b.0.clone()).filter(|b| b.is_visible()));
+            match d {
+                gtk::DirectionType::TabForward => {}
+                gtk::DirectionType::TabBackward => kids.reverse(),
+                _ => return self.parent_focus(d),
+            }
+            let from = self.obj().focus_child().and_then(|f| kids.iter().position(|c| *c == f)).unwrap_or(0);
+            kids[from..].iter().any(|c| c.child_focus(d))
+        }
+
         fn measure(&self, o: gtk::Orientation, w: i32) -> (i32, i32, i32, i32) {
             if o == gtk::Orientation::Horizontal {
                 return (theme::rem(self.least.get()), theme::rem(self.wide.get() * 4.0), -1, -1);

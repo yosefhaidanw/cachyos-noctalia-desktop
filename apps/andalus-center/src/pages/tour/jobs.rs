@@ -77,6 +77,7 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, now
     let list = gtk::ListBox::new();
     list.add_css_class("jobs");
     list.set_selection_mode(gtk::SelectionMode::Browse);
+    widgets::tab_leaves(&list);
     list.update_property(&[gtk::accessible::Property::Label(tr("tj.ask"))]);
     left.append(&list);
     let ui = Rc::new(Ui { ctx: ctx.clone(), q: q.clone(), now, rows: RefCell::default(), room: r.clone(), open: Cell::new(usize::MAX) });
