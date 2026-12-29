@@ -128,6 +128,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("ut.h_back_since", "It is here again", "عاد إلى هذا الحاسوب"),
     ("ut.h_before", "Tried just before it", "ما جرّبته قبله"),
     ("ut.h_after", "Chosen after it", "ما اخترته بعده"),
+    ("ut.h_together", "It goes back only together with the rest.", "لا يعود إلا مع الباقي."),
     ("ut.h_undo_left", "Undo what is left…", "تراجع عن الباقي…"),
     ("ut.back_to", "Back to how it was: {}.", "يعود كما كان: {}."),
     ("ut.stay_since", "Changed since, so it stays: {}.", "تغيّر بعد ذلك فيبقى: {}."),
