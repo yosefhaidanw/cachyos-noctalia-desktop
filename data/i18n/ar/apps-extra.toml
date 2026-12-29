@@ -38,7 +38,6 @@ description = "مدير مكتبة الكتب الإلكترونية ومحوّ�
 
 [app.qalculate]
 description = "آلة حاسبة قوية بالوحدات والعملات والرياضيات الرمزية."
-notes = "الجهاز المرجعي يستخدم KCalc ‏(kcalc)."
 
 [app.konsole]
 description = "محاكي الطرفية في KDE، بملفات تعريف وألسنة وأجزاء مقسومة."
@@ -63,7 +62,7 @@ description = "محرر فيديو بسيط متعدد المنصات، سهل �
 
 [app.ardour]
 description = "محطة صوت رقمية احترافية للتسجيل والمزج."
-notes = "realtime-privileges (مثبّت في الجهاز المرجعي) يمنح أذونات الصوت منخفض التأخير."
+notes = "يتيح له realtime-privileges التسجيل بلا تأخير."
 
 [app.parabolic]
 description = "واجهة سهلة لـ yt-dlp لتنزيل الفيديو والصوت من مواقع كثيرة."
@@ -79,7 +78,7 @@ notes = "على Plasma Wayland يستخدم بوابة لقطات الشاشة؛
 description = "أداة Qt لإدارة إصدارات Proton-GE وLuxtorpeda وWine-GE."
 
 [app.ludusavi]
-description = "نسخ ملفات حفظ الألعاب احتياطيًا واستعادتها (Steam وHeroic وLutris وبيئات Proton)."
+description = "ينسخ ملفات حفظ ألعابك احتياطيًا ويعيدها (Steam وHeroic وLutris وProton)."
 
 [app.mangojuice]
 description = "أداة حديثة بواجهة GTK4 لضبط MangoHud مع معاينة حية."
@@ -98,8 +97,7 @@ description = "محاكي Wii U."
 description = "محاكي Nintendo 3DS (خليفة Citra وLime3DS)."
 
 [app.amdgpu-top]
-description = "استخدام بطاقة AMD بالتفصيل: ذاكرة الفيديو والطاقة وإحصاءات كل عملية (طرفية أو واجهة)."
-notes = "nvtop مثبّت في الجهاز المرجعي (كاعتمادية)؛ وamdgpu_top إضافة."
+description = "استخدام بطاقة AMD بالتفصيل: ذاكرة الفيديو والطاقة وما تأخذه كل عملية."
 
 [app.antimicrox]
 description = "ربط أزرار ذراع التحكم بلوحة المفاتيح والفأرة للألعاب التي لا تدعم الأذرع."
@@ -272,7 +270,7 @@ description = "محرر مخططات للمخططات الانسيابية وUML
 description = "محرر LaTeX مع معاينة حية وإكمال تلقائي وتمييز الأخطاء."
 
 [app.skanpage]
-description = "تطبيق KDE للمسح الضوئي متعدد الصفحات مع التصدير إلى PDF والتعرّف الضوئي على النصوص."
+description = "يمسح عدة صفحات ضوئيًا ويحفظها PDF، ويتعرّف على النصوص فيها."
 
 [app.naps2]
 description = "مسح المستندات ضوئيًا إلى PDF قابل للبحث مع التعرّف الضوئي وملفات تعريف للدفعات."
@@ -521,7 +519,7 @@ description = "يضيف الألعاب المُحاكاة إلى Steam مع صو
 description = "حزمة محاكاة متكاملة تضم ES-DE ومحاكيات كثيرة."
 
 [app.headsetcontrol]
-description = "سماع صوتك في السماعة، وبطاريتها، وغير ذلك لسماعات الألعاب. أمر يُكتب في الطرفية، بلا نافذة."
+description = "يعرض بطارية سماعة الألعاب، ويُسمعك صوتك فيها."
 notes = "في الطرفية: ‎headsetcontrol‎ يعرض ما تستطيعه سماعتك، و‎headsetcontrol -s 64‎ يُسمعك صوتك (من 0 إلى 128، و0 يوقفه)."
 
 [app.solaar]
@@ -548,7 +546,7 @@ description = "تعريف وضبط الإضاءة ووحدات الماكرو ل
 description = "التحكم في موزّعات Corsair iCUE LINK ومبرّدات AIO والمراوح."
 
 [app.rog-control-center]
-description = "واجهة لـ asusctl: منحنيات مراوح حواسيب ASUS المحمولة وإضاءة لوحة المفاتيح والطاقة."
+description = "لحواسيب ASUS المحمولة: سرعة المراوح وإضاءة لوحة المفاتيح والطاقة."
 caution = "يضبط مراوح الحاسوب المحمول. المنحنى البطيء جدًا قد يرفع حرارته، وتغيير وضع الطاقة قد يطفئ منحناك"
 notes = "لحواسيب ASUS ROG وTUF المحمولة فقط؛ ويحتاج خدمة asusd. لا تستخدم معه أداة مراوح أخرى. وبعد تغيير وضع الطاقة تأكد من أن منحناك ما زال يعمل."
 

@@ -188,6 +188,9 @@ pub fn run() -> Report {
     if let Err(e) = crate::hardware::check_table() {
         r.problems.push(e);
     }
+    if let Err(e) = crate::wishes::check_table(&d.cat) {
+        r.problems.push(e);
+    }
     if let Err(e) = crate::startup::check_table() {
         r.problems.push(e);
     }

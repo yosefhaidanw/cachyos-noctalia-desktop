@@ -18,6 +18,7 @@ use crate::theme::Width;
 use crate::widgets::{self, label};
 use adw::prelude::*;
 use andalus_core::job::{Event, Job, RootOp};
+use andalus_core::symptom::Symptoms;
 use andalus_core::trouble::{self, Kind, Level as TLevel, Manifest, Report, Tool};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
@@ -163,7 +164,7 @@ fn fake_run(dir: &std::path::Path, tool: &str, arg: &str) -> Result<(i32, Report
     Ok((0, trouble::parse(&std::fs::read_to_string(dir.join(f)).unwrap_or_default())))
 }
 
-fn run_user(tool: &str, arg: &str) -> Result<(i32, Report), String> {
+pub(super) fn run_user(tool: &str, arg: &str) -> Result<(i32, Report), String> {
     match fake() {
         Some(d) => fake_run(&d, tool, arg),
         None => trouble::run_user(tool, arg),
@@ -198,15 +199,20 @@ fn load(st: &Rc<Studio>, alone: Alone) -> gtk::Widget {
     let spin = widgets::spinner_box(tr("common.looking"));
     body.append(&spin);
     let at = st.take_at();
+    let own = alone.as_ref().and_then(|(p, _)| p.fix.first().copied());
     let (st2, body2) = (st.clone(), body.clone());
     st.spawn(async move {
-        let r = engine::bg(|| Manifest::load().map(|m| {
+        let r = engine::bg(move || Manifest::load().map(|m| {
             let tests = std::thread::spawn(crate::pages::ttests::fitting);
             let fits = detect(&m);
-            (m, (fits, tests.join().unwrap_or_default()))
+            // (a symptom's name leads to the area that has its checks)
+            let area = |a: &str| if m.tool(a).is_some() { None } else { Symptoms::load().ok()?.at(a).map(|s| s.thing.clone()) };
+            let at = at.map(|a| area(&a).unwrap_or(a));
+            let own = own.and_then(area);
+            (m, (fits, tests.join().unwrap_or_default()), at, own)
         })).await;
         body2.remove(&spin);
-        let (m, (fits, tt_fits)) = match r {
+        let (m, (fits, tt_fits), at, own) = match r {
             Ok(x) => x,
             Err(e) => {
                 body2.add_css_class("pg");
@@ -214,7 +220,7 @@ fn load(st: &Rc<Studio>, alone: Alone) -> gtk::Widget {
                 return;
             }
         };
-        fill(&st2, &body2, Rc::new(m), (fits, tt_fits), at, alone);
+        fill(&st2, &body2, Rc::new(m), (fits, tt_fits), at, alone.map(|(p, top)| (p, top, own.unwrap_or_default())));
     });
     body.upcast()
 }
@@ -242,7 +248,7 @@ fn door(icon: &str, name: &str, says: &str) -> Door {
     Door { button, sub, says: says.to_string() }
 }
 
-fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec<bool>, BTreeSet<&'static str>), at: Option<String>, alone: Alone) {
+fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec<bool>, BTreeSet<&'static str>), at: Option<String>, alone: Option<(&'static crate::order::Part, gtk::Box, String)>) {
     let mut groups: Vec<(String, Vec<usize>)> = vec![];
     for g in &m.group {
         let ids: Vec<usize> = m.tool.iter().enumerate().filter(|(i, t)| t.group == g.id && fits[*i]).map(|(i, _)| i).collect();
@@ -289,8 +295,8 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
     widgets::clear(&head);
     head.append(&line);
     area.append(&head);
-    let own = alone.as_ref().map(|(p, _)| groups.iter().position(|(g, _)| g == p.fix));
-    if let Some((p, top)) = &alone {
+    let own = alone.as_ref().map(|(_, _, own)| groups.iter().position(|(g, _)| g == own));
+    if let Some((p, top, _)) = &alone {
         back.set_visible(false);
         area.append(top);
         if own == Some(None) {
@@ -298,7 +304,9 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
             area_title.set_label(tr(p.name));
             area_sub.set_label(p.said());
             check_area.set_visible(false);
-            body.append(&super::scrolls(&area));
+            let s = super::scrolls(&area);
+            s.set_vexpand(true);
+            body.append(&s);
             return;
         }
         // (what checks them all stands with them, not beside the page's name)
@@ -344,7 +352,7 @@ fn fill(st: &Rc<Studio>, body: &gtk::Box, m: Rc<Manifest>, (fits, tt_fits): (Vec
         cards: RefCell::new(HashMap::new()),
         tt_fits,
         tests: RefCell::new(None),
-        alone: alone.as_ref().map(|(p, _)| *p),
+        alone: alone.as_ref().map(|(p, ..)| *p),
     });
     for (i, d) in ui.doors.iter().enumerate() {
         let (w, u) = (Rc::downgrade(st), Rc::downgrade(&ui));
@@ -417,7 +425,8 @@ fn every(ui: &Ui) -> Vec<String> {
 }
 
 fn check_all(st: &Rc<Studio>, ui: &Rc<Ui>) {
-    let all = every(ui);
+    // (what asks a server is for whoever presses it)
+    let all: Vec<String> = every(ui).into_iter().filter(|id| ui.m.tool(id).is_some_and(|t| !t.net)).collect();
     ui.whole.set(all.len());
     ui.checked.set(true);
     for id in all {
@@ -835,6 +844,18 @@ fn ask(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str) {
         run_fix(st, ui, id, action, vec![]);
         return;
     }
+    let (w, u, id2, aid) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string(), action.to_string());
+    question(st, a, items, move |picked| {
+        if let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) {
+            run_fix(&st, &u, &id2, &aid, picked);
+        }
+    });
+}
+
+/// The question itself; `yes` gets the items that were left ticked. (Also for a page that has such a
+/// fix as a row of its own.)
+pub(super) fn question(st: &Rc<Studio>, a: &trouble::Action, items: Vec<trouble::Item>, yes: impl Fn(Vec<String>) + 'static) {
+    let needs_items = a.kind != Kind::Script;
     let mut body = a.confirm.as_ref().map(lt).unwrap_or_default();
     if a.kind == Kind::InstallPackages {
         body.push_str(&format!("\n\n{}", tr("ts.install_note")));
@@ -880,24 +901,24 @@ fn ask(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str) {
     d.set_response_appearance("go", if a.destructive { adw::ResponseAppearance::Destructive } else { adw::ResponseAppearance::Suggested });
     d.set_default_response(Some("cancel"));
     d.set_close_response("cancel");
-    let (w, u, id2, aid) = (Rc::downgrade(st), Rc::downgrade(ui), id.to_string(), action.to_string());
+    let w = Rc::downgrade(st);
     d.connect_response(None, move |_, resp| {
         if resp != "go" {
             return;
         }
-        let (Some(st), Some(u)) = (w.upgrade(), u.upgrade()) else { return };
+        let Some(st) = w.upgrade() else { return };
         let picked: Vec<String> = chosen.borrow().iter().cloned().collect();
         if needs_items && picked.is_empty() {
             st.toast(tr("ts.confirm_none"));
             return;
         }
-        run_fix(&st, &u, &id2, &aid, picked);
+        yes(picked);
     });
     d.present(Some(&st.host));
 }
 
 /// What a fix did: (report, error in words, nothing to do).
-type FixOut = (Report, Option<String>, bool);
+pub(super) type FixOut = (Report, Option<String>, bool);
 
 fn root_job(ops: Vec<RootOp>) -> FixOut {
     if !andalus_core::apply::helper_available() {
@@ -940,6 +961,30 @@ fn root_job(ops: Vec<RootOp>) -> FixOut {
     }
 }
 
+/// Run a fix, off the window's thread; `items`: the packages it is about.
+pub(super) fn perform(tool: String, a: &trouble::Action, items: Vec<String>) -> FixOut {
+    let action = a.id.clone();
+    match (a.kind, a.root) {
+        _ if fake().is_some() => match fake().map(|d| fake_run(&d, &tool, &action)) {
+            Some(Ok((_, rep))) => (rep, None, false),
+            _ => (Report::default(), None, true),
+        },
+        (Kind::Script, false) => match run_user(&tool, &action) {
+            Ok((0, rep)) => (rep, None, false),
+            Ok((3, rep)) => (rep, None, true),
+            Ok((_, rep)) => {
+                let said = rep.statuses.iter().any(|s| s.level == TLevel::Fail);
+                (rep, if said { None } else { Some(tr("ts.failed").to_string()) }, false)
+            }
+            Err(e) => (Report { raw: vec![e.clone()], ..Default::default() }, Some(e), false),
+        },
+        (Kind::Script, true) => root_job(vec![RootOp::Troubleshoot { tool, action }]),
+        // a full update first: installing from a stale package list is a partial upgrade
+        (Kind::InstallPackages, _) => root_job(vec![RootOp::Upgrade, RootOp::Install { packages: items }]),
+        (Kind::RemovePackages, _) => root_job(vec![RootOp::Remove { packages: items }]),
+    }
+}
+
 fn run_fix(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str, items: Vec<String>) {
     let Some(a) = ui.m.tool(id).and_then(|t| t.action(action)).cloned() else { return };
     {
@@ -954,27 +999,8 @@ fn run_fix(st: &Rc<Studio>, ui: &Rc<Ui>, id: &str, action: &str, items: Vec<Stri
     update(st, ui);
     let (st2, u, id2, aid) = (st.clone(), Rc::downgrade(ui), id.to_string(), action.to_string());
     st.spawn(async move {
-        let (i3, a3) = (id2.clone(), aid.clone());
-        let out: FixOut = engine::bg(move || match (a.kind, a.root) {
-            _ if fake().is_some() => match fake().map(|d| fake_run(&d, &i3, &a3)) {
-                Some(Ok((_, rep))) => (rep, None, false),
-                _ => (Report::default(), None, true),
-            },
-            (Kind::Script, false) => match run_user(&i3, &a3) {
-                Ok((0, rep)) => (rep, None, false),
-                Ok((3, rep)) => (rep, None, true),
-                Ok((_, rep)) => {
-                    let said = rep.statuses.iter().any(|s| s.level == TLevel::Fail);
-                    (rep, if said { None } else { Some(tr("ts.failed").to_string()) }, false)
-                }
-                Err(e) => (Report { raw: vec![e.clone()], ..Default::default() }, Some(e), false),
-            },
-            (Kind::Script, true) => root_job(vec![RootOp::Troubleshoot { tool: i3, action: a3 }]),
-            // a full update first: installing from a stale package list is a partial upgrade
-            (Kind::InstallPackages, _) => root_job(vec![RootOp::Upgrade, RootOp::Install { packages: items }]),
-            (Kind::RemovePackages, _) => root_job(vec![RootOp::Remove { packages: items }]),
-        })
-        .await;
+        let i3 = id2.clone();
+        let out: FixOut = engine::bg(move || perform(i3, &a, items)).await;
         let Some(ui) = u.upgrade() else { return };
         {
             let mut s = ui.state.borrow_mut();

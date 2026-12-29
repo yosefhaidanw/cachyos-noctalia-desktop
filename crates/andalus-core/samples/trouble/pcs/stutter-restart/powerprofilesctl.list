@@ -1,0 +1,3 @@
+* performance:
+    Driver:     amd_pstate
+    Degraded:   no

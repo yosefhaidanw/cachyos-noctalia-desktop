@@ -1,0 +1,8 @@
+1797090000|kernel|Linux version 7.4.0-1-cachyos
+1797090020|systemd[967]|Reached target Shutdown.
+1797091000|systemd-sleep[2100]|Performing sleep operation 'suspend'...
+1797091000|kernel|PM: suspend entry (deep)
+1797091000|kernel|Filesystems sync: 0.012 seconds
+1797091002|kernel|PM: Some devices failed to suspend, or early wake event detected
+1797091003|kernel|PM: suspend exit
+1797091003|systemd-sleep[2100]|System returned from sleep operation 'suspend'.

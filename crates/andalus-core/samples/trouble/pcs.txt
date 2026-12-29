@@ -1,0 +1,45 @@
+# sample, tool : the messages, arguments and offers that have to come : those that must not come
+sleep-good sleep:sleep_woke:sleep_no_wake
+sleep-never sleep:sleep_none_yet:sleep_no_wake
+sleep-lost sleep:sleep_no_wake:sleep_no_wake_often sleep_woke
+sleep-lost-early sleep:sleep_no_wake
+sleep-lost-often sleep:sleep_no_wake_often 2
+sleep-refused sleep:sleep_refused
+freeze-none freeze:freeze_none 3:freeze_hard
+freeze-hard freeze:freeze_hard 1 3:freeze_none
+freeze-asleep freeze:freeze_none:freeze_hard
+freeze-amd freeze:freeze_gpu:freeze_hard freeze_gpu_soft
+freeze-amd-soft freeze:freeze_gpu_soft freeze_none:freeze_gpu
+freeze-nvidia-lost freeze:freeze_gpu_lost freeze_hard loose-card
+freeze-memory freeze:freeze_memory example-game:freeze_hard
+freeze-hardware freeze:freeze_hardware freeze_hard
+freeze-nolog freeze:freeze_no_log:freeze_hard freeze_none
+crash-none crashes:crashes_none
+slow-none slow:slow_none
+slow-memory slow:slow_memory:slow_disk
+slow-disk slow:slow_disk 61%
+slow-cpu slow:slow_cpu 72%
+slow-saver slow:slow_saver:slow_none
+stutter-none stutter:stutter_none:stutter_rate
+stutter-60hz stutter:stutter_rate DP-1 60 180:HDMI-A-1
+stutter-saver stutter:stutter_saver full-power
+stutter-hot stutter:stutter_held high-operating-temperature
+stutter-restart stutter:stutter_restart
+update-big since-update:since_update 7 since_part_kernel since_part_graphics since_part_firmware since_part_desktop since_part_sound since_restart
+update-small since-update:since_update 2:since_part_kernel since_restart since_snapshot
+update-none since-update:since_none
+update-snapshot since-update:since_snapshot
+try-ready update-try:try_ready 2
+try-nothing update-try:try_nothing
+try-space update-try:try_space free-space
+try-keys update-try:try_keys refresh-keys
+try-404 update-try:try_mirror rank-mirrors
+try-offline update-try:try_offline
+try-holds update-try:try_holds old-app
+try-conflict update-try:try_conflict nvidia-utils nvidia-580xx-utils
+audio-unplugged audio:audio_not_plugged choose-output
+audio-fine audio:audio_out_ok:audio_not_plugged
+audio-call audio:audio_call_mode best-sound
+audio-off audio:audio_card_off
+crash-some crashes:crashes_updated firefox 2 crashes_gone:some-service
+audio-low audio:audio_out_low unmute audio_in_muted unmute-mic:audio_out_ok

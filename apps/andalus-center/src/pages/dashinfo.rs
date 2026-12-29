@@ -2,7 +2,7 @@
 //! and runs on a worker thread; the results are cached for the session (see dashboard.rs).
 //!
 //! ANDALUS_CENTER_FAKE_DASH=1 stands in sample results (an old snapshot, a failed
-//! service, a restart due) for screenshots, without running anything.
+//! service, a restart due) for screenshots, without running anything; =one only the restart.
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -53,31 +53,6 @@ fn last_update() -> Option<String> {
     parse_last_upgrade(&String::from_utf8_lossy(&buf))
 }
 
-/// A unit's `systemctl status` (read-only), for the failed-service details.
-pub fn unit_status(unit: &str) -> String {
-    if fake() {
-        return format!("× {unit} - Bluetooth service\n     Loaded: loaded\n     Active: failed (Result: exit-code)\n\n(simulated)");
-    }
-    if !unit.chars().all(|c| c.is_ascii_alphanumeric() || "-_.@:\\".contains(c)) {
-        return String::new();
-    }
-    // the failed list holds system and user units: a user unit is unknown to the system manager
-    // (nothing on stdout), so it is asked for in the user's own manager then
-    let status = |user: bool| {
-        let mut a = vec!["status", "--no-pager", "--lines=12", "--", unit];
-        if user {
-            a.insert(0, "--user");
-        }
-        run("systemctl", &a, 5).map(|(_, o)| o).unwrap_or_default()
-    };
-    let s = status(false);
-    if s.trim().is_empty() {
-        status(true)
-    } else {
-        s
-    }
-}
-
 /// A command with a deadline: (exit code, stdout). None when it could not run or took too long.
 fn run(prog: &str, args: &[&str], secs: u64) -> Option<(i32, String)> {
     let mut child = Command::new(prog).args(args).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
@@ -106,6 +81,14 @@ pub fn parse_failed(text: &str) -> Vec<String> {
     text.lines().filter_map(|l| l.split_whitespace().find(|w| *w != "●" && *w != "*").map(str::to_string)).collect()
 }
 
+/// A program the user started, or its crash report: Plasma runs each as a unit of the user's own manager
+/// (`app-<id>@<random>.service`, systemd's names for desktop programs), a terminal does with
+/// `systemd-run` (`run-…`). One that crashed or was closed by force stays "failed" until the session
+/// ends, though nothing is broken: that is no fault of the PC.
+fn is_program(unit: &str) -> bool {
+    ["app-", "drkonqi", "run-"].iter().any(|p| unit.starts_with(p))
+}
+
 fn failed_units() -> Vec<String> {
     let mut v = vec![];
     for user in [false, true] {
@@ -114,7 +97,7 @@ fn failed_units() -> Vec<String> {
             a.insert(0, "--user");
         }
         if let Some((_, o)) = run("systemctl", &a, 5) {
-            v.extend(parse_failed(&o));
+            v.extend(parse_failed(&o).into_iter().filter(|u| !(user && is_program(u))));
         }
     }
     v.dedup();
@@ -175,9 +158,10 @@ fn restart_due() -> Option<String> {
 
 pub fn health() -> Health {
     if fake() {
+        let one = std::env::var("ANDALUS_CENTER_FAKE_DASH").is_ok_and(|v| v == "one");
         return Health {
-            nets: super::safety::read(),
-            failed_units: vec!["bluetooth.service".into()],
+            nets: if one { Default::default() } else { super::safety::read() },
+            failed_units: if one { vec![] } else { vec!["bluetooth.service".into()] },
             disks: disks(),
             temp: None,
             restart: Some("7.3.10-1-cachyos".into()),
@@ -270,6 +254,16 @@ mod tests {
     fn failed_units_skip_the_bullet() {
         assert_eq!(parse_failed("● bluetooth.service loaded failed failed Bluetooth\nfoo.timer loaded failed failed Foo\n"), ["bluetooth.service", "foo.timer"]);
         assert!(parse_failed("").is_empty());
+    }
+
+    #[test]
+    fn a_program_that_was_closed_is_no_failed_service() {
+        for u in ["app-org.example.Player@8bf3a1.service", "app-steam-4242.scope", "drkonqi-coredump-pickup.service", "run-r5c1.service"] {
+            assert!(is_program(u), "{u}");
+        }
+        for u in ["pipewire.service", "plasma-plasmashell.service", "xdg-desktop-portal-kde.service", "bluetooth.service", "application.service"] {
+            assert!(!is_program(u), "{u}");
+        }
     }
 
     #[test]

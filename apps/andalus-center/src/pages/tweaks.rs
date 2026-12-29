@@ -61,10 +61,14 @@ fn left_of(plan: &andalus_core::plan::Plan, candidates: &[String]) -> Vec<String
     candidates.iter().filter(|id| plan.tweaks.iter().any(|tc| &tc.id == *id)).cloned().collect()
 }
 
+/// Settings the page Speed keeps folded away (how programs share the processor), or that another thing
+/// stands for (the power mode): true to say of them that they are there, not to offer them.
+const FOLDED: [&str; 2] = ["scx-loader", "performance-power"];
+
 /// The recommended settings that are not on yet and could be, the groups in the tiles' order.
 fn candidates(ctx: &Ctx) -> Vec<String> {
     let at = |t: &Tweak| GROUPS.iter().position(|g| *g == group_of(t)).unwrap_or(GROUPS.len());
-    let mut v: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t) && ctx.andalus_tweaks.contains(&t.id) && !matches!(ctx.state(&t.id), TState::Applied | TState::NotApplicable(_))).collect();
+    let mut v: Vec<&Tweak> = ctx.tweaks.iter().filter(|t| !Ctx::is_look(t) && !FOLDED.contains(&t.id.as_str()) && ctx.andalus_tweaks.contains(&t.id) && !matches!(ctx.state(&t.id), TState::Applied | TState::NotApplicable(_))).collect();
     v.sort_by_key(|t| at(t));
     v.into_iter().map(|t| t.id.clone()).collect()
 }
@@ -232,6 +236,10 @@ impl Ui {
         let (g, ids) = &self.groups[self.open.get()];
         let count = |s: Stand| ids.iter().filter(|id| stand(&st, &self.ctx, id) == s).count();
         self.head.say(&group_name(g), &sentence(count(Stand::On), ids.len() - count(Stand::Never), count(Stand::Waits)));
+        if self.todo.borrow().is_none() {
+            // (it is still being found out how many there are: the room for the link is kept)
+            self.head.link_room(&trf("tk.pick_rec", &[&ids.len()]));
+        }
         let rec = self.recommended(&st).len();
         self.head.set_link((rec > 0).then(|| trf("tk.pick_rec", &[&rec])).as_deref());
         st.show_waiting();

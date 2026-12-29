@@ -46,11 +46,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("set.sug", "Suggestions on the home page", "اقتراحات في الصفحة الرئيسية"),
     ("set.sug_d", "A few settings you may like, now and then. Off and on again brings back the ones you put away.", "بعض الإعدادات التي قد تعجبك، من حين إلى آخر. إيقافها ثم تشغيلها يعيد ما أبعدته منها."),
     ("home.undo", "Undo", "تراجع"),
-    ("home.heat_ok", "Temperatures are normal", "الحرارة طبيعية"),
     ("page.status", "Status of this PC", "حالة هذا الحاسوب"),
     // games
-    ("games.title", "One line for all your games", "سطر واحد لكل ألعابك"),
-    ("games.sub", "Choose what you want, copy the line, paste it into the game in Steam.", "اختر ما تريد، وانسخ السطر، والصقه في اللعبة داخل Steam."),
     ("games.eac", "A game with Easy Anti-Cheat?", "لعبة تستعمل Easy Anti-Cheat؟"),
     ("games.eac_d", "Pick what you want to play; the guide shows only its steps.", "اختر ما تريد أن تلعب، ويعرض الدليل خطواته فقط."),
     // settings
@@ -154,17 +151,14 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("part.bat_set", "Charge limit and power saving", "حدّ الشحن وتوفير الطاقة"),
     ("part.bat_set_d", "Opens the system settings", "يفتح إعدادات النظام"),
     // performance
-    ("mach.limit", "its limit is {}", "حدّه {}"),
     ("part.cool", "the card is cool", "الكرت بارد"),
     ("part.disks", "Other disks", "أقراص أخرى"),
     ("part.mode_way", "Quiet, balanced or performance", "هادئ أو متوازن أو أداء"),
     ("part.mode_now", "Now: {}. You choose it on the home page", "الآن: {}. تختاره في الرئيسية"),
-    ("perf.near", "Nearest to its limit: {}, {} of {}", "الأقرب إلى حدّه: {}، {} من {}"),
     ("perf.load", "Load, last two minutes", "الحمل في آخر دقيقتين"),
     ("perf.checking", "Reading the parts…", "نقرأ الأجزاء…"),
     ("perf.parts", "The parts of this PC", "أجزاء هذا الجهاز"),
     ("perf.sub", "Open a part here or in the drawing", "افتح جزءًا من هنا أو من الرسم"),
-    ("perf.sensors", "All sensors", "كل الحساسات"),
     // what waits for the review
     ("wait.drop", "Discard", "إلغاء"),
     ("wait.review", "Review", "مراجعة"),
@@ -222,7 +216,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("sh.take_out", "Take out", "استبعاد"),
     ("sh.none", "Take all out", "استبعاد الكل"),
     ("sh.review", "Review and install", "مراجعة وتثبيت"),
-    ("sh.undo", "You can undo everything under “What changed”.", "يمكنك التراجع عن كل شيء من «ما الذي تغيّر»."),
+    ("sh.undo", "Settings can be undone under “What changed”. Apps are removed under “On this PC”.", "تتراجع عن الإعدادات من «ما الذي تغيّر»، وتزيل التطبيقات من «على جهازك»."),
     ("sh.size", "About {} to download", "التنزيل نحو {}"),
     ("sh.mb", "{} MB", "{} ميغابايت"),
     ("sh.gb", "{} GB", "{} غيغابايت"),

@@ -25,7 +25,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
         "group" => tr("hist.k_group"),
         "packages" => tr("hist.k_packages"),
         "task" => tr("hist.k_task"),
-        "removed" => tr("hist.k_removed"),
+        "removed" | "removed_flatpak" => tr("hist.k_removed"),
         "drivers" => tr("hist.k_drivers"),
         "ufw_state" => tr("hist.k_firewall"),
         "gsettings" => tr("hist.k_gsettings"),
@@ -34,6 +34,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
         "plymouth" => tr("hist.k_plymouth"),
         "webapp" => tr("hist.k_webapp"),
         "screens" => tr("dev.screens"),
+        "kshortcut" => tr("in.k_langkeys"),
         "autostart" | "autostart_unit" => tr("page.startup"),
         _ => tr("hist.k_other"),
     }
@@ -50,6 +51,7 @@ pub(crate) fn key_text(kind: &str, key: &str) -> String {
         ("gsettings", [schema, k]) => format!("{schema} {k}"),
         // (the set of screens as a hash, and their names)
         ("screens", [_, names]) => names.to_string(),
+        ("kshortcut", [k]) => k.replace("Meta", "Win"),
         ("autostart" | "autostart_unit", [k]) => andalus_core::startup::short_name(k).to_string(),
         ("task", [t]) => {
             let id = t.strip_suffix(".sh").unwrap_or(t);
@@ -69,6 +71,7 @@ pub(crate) fn undo_to(kind: &str, before: Option<&str>) -> String {
         ("screens", Some(v)) => super::screens::words(v),
         ("autostart" | "autostart_unit", _) => tr("su.before").to_string(),
         ("task", _) => tr("hist.u_task").to_string(),
+        ("kshortcut", b) => tr(if b.is_some() { "in.on" } else { "in.off" }).to_string(),
         (_, Some(v)) => widgets::ltr(&short(v)),
         (_, None) => tr("hist.u_unset").to_string(),
     }
@@ -196,6 +199,7 @@ fn before(e: &Entry) -> String {
         // files keep the run id of their backup; everything else its old value
         Some(v) if matches!(e.kind.as_str(), "file" | "user_file") => trf("hist.backup", &[&widgets::ltr(v)]),
         _ if matches!(e.kind.as_str(), "autostart" | "autostart_unit") => tr("su.before").to_string(),
+        _ if e.kind == "kshortcut" => trf("hist.before", &[&undo_to(&e.kind, e.before.as_deref())]),
         Some(v) if e.kind == "screens" => trf("hist.before", &[&super::screens::words(v)]),
         Some(v) if v.trim().is_empty() => tr("hist.before_none").to_string(),
         Some(v) => trf("hist.before", &[&widgets::ltr(&short(v))]),

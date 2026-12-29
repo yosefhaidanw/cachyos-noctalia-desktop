@@ -1,0 +1,9 @@
+1797000000|kernel|Linux version 7.4.0-1-cachyos
+1797000100|systemd-sleep[2100]|Performing sleep operation 'suspend'...
+1797000100|kernel|PM: suspend entry (deep)
+1797000100|kernel|Filesystems sync: 0.012 seconds
+1797000200|kernel|PM: suspend exit
+1797000200|systemd-sleep[2100]|System returned from sleep operation 'suspend'.
+1797000900|systemd[960]|Reached target Shutdown.
+1797000901|systemd-logind[820]|System is powering down.
+1797000903|systemd[1]|Unmounted /home.

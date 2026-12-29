@@ -10,194 +10,201 @@ schema = 1
 [[place]]
 id = "control-panel"
 name = { en = "Control Panel, Settings", ar = "لوحة التحكم والإعدادات" }
-find = "config كونترول بانل"
+find = "config كونترول بانل settings options إعدادات خيارات ضبط لوحة"
 say = { en = "System Settings has everything about the PC: screens, sound, network, users.", ar = "في إعدادات النظام كل ما يخص الجهاز: الشاشات والصوت والشبكة والمستخدمون." }
 open = ["settings:"]
 
 [[place]]
 id = "task-manager"
 name = { en = "Task Manager", ar = "مدير المهام" }
-find = "process kill frozen ctrl alt del عملية تجمد برنامج معلق تاسك مانجر"
+find = "process kill frozen ctrl alt del عملية تجمد برنامج معلق تاسك مانجر close program running hung slow مهنج عالق يعلق شغالة تعمل البرامج المفتوحة إنهاء إغلاق"
 say = { en = "Shows what is running and ends a program that hangs.", ar = "يعرض ما يعمل ويُنهي البرنامج العالق." }
 open = ["app:io.missioncenter.MissionCenter", "app:org.kde.plasma-systemmonitor", "page:perf"]
 
 [[place]]
 id = "device-manager"
 name = { en = "Device Manager", ar = "إدارة الأجهزة" }
-find = "hardware عتاد قطع ديفايس مانجر"
+find = "hardware عتاد قطع ديفايس مانجر devices مواصفات الجهاز قطعة"
 say = { en = "Info Centre lists every device. There is nothing to install there: devices work from the system itself.", ar = "يعرض مركز المعلومات كل جهاز. لا شيء تثبّته هناك، فالأجهزة تعمل من النظام نفسه." }
 open = ["app:org.kde.kinfocenter", "page:perf"]
 
 [[place]]
 id = "drivers"
 name = { en = "Drivers", ar = "التعريفات" }
-find = "nvidia amd driver update درايفر تحديث التعريفات كرت"
+find = "nvidia amd driver update درايفر تحديث التعريفات كرت graphics card gpu الشاشة كارت تعريف رسوميات"
 say = { en = "They come with the system and its updates; never download them from a website. If graphics give trouble, look under Help.", ar = "تأتي مع النظام وتحديثاته، فلا تنزّلها من مواقع. إن كانت المشكلة في الرسوميات فانظر في «المساعدة»." }
 open = ["page:thing@drivers"]
 
 [[place]]
 id = "windows-update"
 name = { en = "Windows Update", ar = "تحديث ويندوز" }
-find = "updates upgrade تحديثات ابديت"
+find = "updates upgrade تحديثات ابديت system update النظام تحديث ترقية"
 say = { en = "Updates & undo, and Home says when there are some. One update covers the system and all programs, and it waits until you start it.", ar = "«التحديثات والتراجع»، وتخبرك الرئيسية حين تتوفر. تحديث واحد يشمل النظام وكل البرامج، وينتظر حتى تبدأه." }
 open = ["page:updates"]
 
 [[place]]
 id = "uninstall"
 name = { en = "Uninstall a program", ar = "إزالة برنامج" }
-find = "remove programs add حذف ازالة برامج"
+find = "remove programs add حذف ازالة برامج uninstall program app برنامج تطبيق إزالة مسح"
 say = { en = "Apps → Get and remove → On this PC. Your own files are kept.", ar = "التطبيقات ← تثبيت وإزالة ← على جهازك. وتبقى ملفاتك كما هي." }
 open = ["page:center-apps@here"]
 
 [[place]]
 id = "exe"
 name = { en = ".exe and .msi files", ar = "ملفات ‎.exe و‎.msi" }
-find = "exe msi setup install wine تثبيت ملف تنفيذي سيت اب"
+find = "exe msi setup install wine تثبيت ملف تنفيذي سيت اب run file download برنامج تشغيل اكزي"
 say = { en = "They are made for Windows. Look for the program under Apps first; if it is only made for Windows, Bottles can run some of them.", ar = "مصنوعة لويندوز. ابحث عن البرنامج في التطبيقات أولًا، فإن لم يوجد إلا لويندوز فقد يشغّله Bottles." }
 open = ["page:center-apps@bottles"]
 
 [[place]]
 id = "store"
 name = { en = "Microsoft Store", ar = "متجر مايكروسوفت" }
-find = "shop install تثبيت ستور تطبيقات"
+find = "shop install تثبيت ستور تطبيقات download get apps programs برامج برنامج تحميل تنزيل بلاي"
 say = { en = "Apps has the programs worth having, with a word on each.", ar = "في صفحة التطبيقات البرامج التي تستحق، مع كلمة عن كل منها." }
 open = ["page:center-apps"]
 
 [[place]]
 id = "drives"
 name = { en = "C:, D: and This PC", ar = "القرص C: و D: وهذا الكمبيوتر" }
-find = "drive letter my computer حرف القرص جهاز الكمبيوتر"
+find = "drive letter my computer حرف القرص جهاز الكمبيوتر hard disk usb stick flash external هارد هاردسك فلاشة فلاش يو اس بي خارجي قرص d e"
 say = { en = "There are no letters. Your files are in your home folder; other disks and sticks stand at the side of the file manager.", ar = "لا أحرف هنا. ملفاتك في مجلد المنزل، والأقراص والفلاشات الأخرى في جانب مدير الملفات." }
 open = ["folder:home"]
 
 [[place]]
 id = "recycle-bin"
 name = { en = "Recycle Bin", ar = "سلة المحذوفات" }
-find = "trash deleted restore محذوفات استعادة مهملات"
+find = "trash deleted restore محذوفات استعادة مهملات file recover محذوف ملف حذفت بالغلط أرجع زبالة سلة"
 say = { en = "It is called Trash here. What you delete in the file manager waits there and can be put back.", ar = "اسمها هنا «المهملات». ما تحذفه في مدير الملفات ينتظر فيها ويمكن إرجاعه." }
 open = ["folder:trash"]
 
 [[place]]
 id = "startup"
 name = { en = "Programs that start with Windows", ar = "برامج بدء التشغيل" }
-find = "autostart startup boot اقلاع تلقائي ستارت اب"
+find = "autostart startup boot اقلاع تلقائي ستارت اب start with pc launch automatically مع التشغيل بدء البرامج يفتح لحاله وحده تلقائيا"
 say = { en = "Apps shows what starts when you log in and the memory it uses, with a switch for each.", ar = "تعرض «التطبيقات» ما يبدأ عند دخولك والذاكرة التي يستعملها، ولكلٍّ مفتاح." }
 open = ["page:startup", "settings:kcm_autostart"]
 
 [[place]]
 id = "snipping-tool"
 name = { en = "Screenshots (Win + Shift + S)", ar = "لقطات الشاشة (Win + Shift + S)" }
-find = "snipping screenshot print screen لقطة قص تصوير سكرين شوت اداة القص"
+find = "snipping screenshot print screen لقطة قص تصوير سكرين شوت اداة القص capture record picture of the صورة الشاشة أصور"
 say = { en = "The Print key opens Spectacle: the whole screen, a window or a part of it.", ar = "يفتح مفتاح Print برنامج Spectacle: الشاشة كلها أو نافذة أو جزء منها." }
 open = ["app:org.kde.spectacle", "page:center-apps@spectacle"]
 
 [[place]]
 id = "cmd"
 name = { en = "Command Prompt, PowerShell", ar = "موجه الأوامر وPowerShell" }
-find = "cmd terminal console طرفية تيرمنال سي ام دي"
+find = "cmd terminal console طرفية تيرمنال سي ام دي command line prompt powershell موجه الأوامر سطر باور شل"
 say = { en = "It is called the terminal. The commands are different; nothing in this app needs you to use it.", ar = "اسمها هنا الطرفية، وأوامرها مختلفة. لا شيء في هذا التطبيق يُلزمك باستخدامها." }
 open = ["app:com.mitchellh.ghostty", "app:org.kde.konsole", "app:kitty", "app:Alacritty"]
 
 [[place]]
 id = "display"
 name = { en = "Display settings", ar = "إعدادات الشاشة" }
-find = "resolution refresh rate hz hdr دقة تردد شاشة سكرين"
+find = "resolution refresh rate hz hdr دقة تردد شاشة سكرين monitor bigger text size 144hz brightness second screen ثانية تكبير الخط حجم هرتز سطوع إضاءة"
 say = { en = "Size, speed (Hz), HDR and the place of each screen.", ar = "الدقة والتردد (Hz) وHDR ومكان كل شاشة." }
 open = ["page:devices@screens", "settings:kcm_kscreen"]
 
 [[place]]
 id = "sound"
 name = { en = "Sound settings", ar = "إعدادات الصوت" }
-find = "speaker microphone volume سماعة ميكروفون صوت"
+find = "speaker microphone volume سماعة ميكروفون صوت speakers headphones output louder سماعات مكبر مايك مخرج رفع"
 say = { en = "Which speakers and microphone are used, and how loud each program is.", ar = "أي سماعات وميكروفون تُستخدم، وارتفاع صوت كل برنامج." }
 open = ["page:thing@sound"]
 
 [[place]]
 id = "network"
 name = { en = "Network and Wi‑Fi", ar = "الشبكة والواي فاي" }
-find = "internet wifi dns ip نت انترنت شبكة"
+find = "internet wifi dns ip نت انترنت شبكة wi-fi wireless router address password واي فاي وايفاي راوتر اتصال عنوان الآي بي"
 say = { en = "Your connections, their passwords and addresses.", ar = "اتصالاتك وكلمات مرورها وعناوينها." }
 open = ["page:thing@net"]
 
 [[place]]
 id = "printers"
 name = { en = "Printers", ar = "الطابعات" }
-find = "print scanner طباعة طابعة سكانر"
+find = "print scanner طباعة طابعة سكانر printer scan document أطبع ماسح ضوئي مسح مستند"
 say = { en = "Most printers on the network are found by themselves.", ar = "تُكتشف معظم طابعات الشبكة وحدها." }
 open = ["page:thing@printers"]
 
 [[place]]
 id = "keyboard"
 name = { en = "Keyboard language (Win + Space)", ar = "لغة لوحة المفاتيح (Win + Space)" }
-find = "layout arabic english alt shift لغة عربي انجليزي كيبورد"
+find = "layout arabic english alt shift لغة عربي انجليزي كيبورد keyboard language write type لوحة المفاتيح الكتابة أكتب بالعربي بالانجليزي حروف"
 say = { en = "Add your languages and choose the keys that change between them.", ar = "أضف لغاتك واختر المفاتيح التي تبدّل بينها." }
 open = ["page:devices@keyboard"]
 
 [[place]]
 id = "default-apps"
 name = { en = "Default apps", ar = "التطبيقات الافتراضية" }
-find = "open with browser فتح باستخدام متصفح افتراضي"
+find = "open with browser فتح باستخدام متصفح افتراضي default player always الأساسي الافتراضي برنامج الملفات كروم"
 say = { en = "Which browser, mail program and player open things.", ar = "أي متصفح وبرنامج بريد ومشغّل يفتح الأشياء." }
 open = ["page:thing@defaults"]
 
 [[place]]
 id = "personalise"
 name = { en = "Personalisation, themes", ar = "التخصيص والسمات" }
-find = "wallpaper theme dark background خلفية ثيم داكن شكل"
+find = "wallpaper theme dark background خلفية ثيم داكن شكل desktop picture colours night سطح المكتب ألوان صورة الوضع الليلي مظهر"
 say = { en = "Appearance has the taskbar, colours, icons, fonts and more, each with a picture.", ar = "في صفحة المظهر شريط المهام والألوان والأيقونات والخطوط وغيرها، ولكل منها صورة." }
 open = ["page:center-look"]
 
 [[place]]
 id = "power"
 name = { en = "Power options", ar = "خيارات الطاقة" }
-find = "sleep lid battery plan سكون بطارية غطاء طاقة"
+find = "sleep lid battery plan سكون بطارية غطاء طاقة laptop close standby hibernate ينام نوم إسبات لابتوب الشاشة تنطفئ إغلاق الغطاء شحن"
 say = { en = "When the screen turns off and when the PC sleeps.", ar = "متى تنطفئ الشاشة ومتى ينام الجهاز." }
 open = ["page:devices@rest-sleep"]
 
 [[place]]
 id = "mouse"
 name = { en = "Mouse and touchpad", ar = "الماوس ولوحة اللمس" }
-find = "pointer speed precision scroll tap سرعة المؤشر تمرير نقر تاتش باد فأرة"
+find = "pointer speed precision scroll tap سرعة المؤشر تمرير نقر تاتش باد فأرة touchpad cursor slow fast ماوس مؤشر سريع بطيء لوحة اللمس"
 say = { en = "Speed, acceleration (Windows calls it \"enhance pointer precision\"), the wheel and what a tap does.", ar = "السرعة والتسارع (يسميه ويندوز «تحسين دقة المؤشر») والعجلة وما تفعله النقرة." }
 open = ["page:devices@mouse"]
 
 [[place]]
 id = "night-light"
 name = { en = "Night light", ar = "الإضاءة الليلية" }
-find = "blue light warm eyes ضوء ازرق ليلي راحة العين"
+find = "blue light warm eyes ضوء ازرق ليلي راحة العين eye strain yellow الليل عين عيني تتعب أصفر"
 say = { en = "Warmer colours from sunset, or at times you choose.", ar = "ألوان أدفأ من الغروب، أو في أوقات تختارها." }
 open = ["page:devices@rest-night"]
 
 [[place]]
 id = "restore-point"
 name = { en = "System Restore", ar = "استعادة النظام" }
-find = "undo snapshot backup نقطة استعادة تراجع نسخة"
+find = "undo snapshot backup نقطة استعادة تراجع نسخة go back earlier before system restore مثل قبل النظام أرجع إرجاع كما كان استرجاع"
 say = { en = "“What changed” takes back what this app changed. On Btrfs a snapshot is made before every change.", ar = "تتراجع «ما الذي تغيّر» عمّا غيّره هذا التطبيق. وعلى Btrfs تُؤخذ لقطة قبل كل تغيير." }
 open = ["page:history"]
 
 [[place]]
 id = "troubleshooter"
 name = { en = "Troubleshooter", ar = "مستكشف الأخطاء ومصلحها" }
-find = "problem repair fix مشكلة اصلاح"
+find = "problem repair fix مشكلة اصلاح not working error help لا يعمل خلل عطل مساعدة يشتغل"
 say = { en = "Help looks first and then offers what helps.", ar = "صفحة «المساعدة» تفحص أولًا ثم تعرض ما يفيد." }
 open = ["page:troubleshoot"]
 
 [[place]]
 id = "disk-management"
 name = { en = "Storage, how full is the disk", ar = "التخزين وامتلاء القرص" }
-find = "disk space cleanup management مساحة تنظيف ادارة الاقراص"
+find = "disk space cleanup management مساحة تنظيف ادارة الاقراص free full storage how much left باقي ممتلئ مليان تخزين القرص الهارد حجم"
 say = { en = "How full the disk is and how it is doing.", ar = "كم امتلأ القرص وكيف حاله." }
 open = ["page:part-disk"]
 
 [[place]]
 id = "firewall"
 name = { en = "Windows Security, firewall", ar = "أمن ويندوز وجدار الحماية" }
-find = "defender virus حماية فيروسات جدار ديفندر"
+find = "defender virus حماية فيروسات جدار ديفندر antivirus security protection برنامج أمان انتي فايروس فيروس"
 say = { en = "Network & phone has the firewall. Most people need no virus scanner here.", ar = "الجدار الناري في «الشبكة والهاتف». ومعظم الناس لا يحتاجون هنا إلى فاحص فيروسات." }
 open = ["page:thing@firewall"]
 
 [[place]]
 id = "registry"
 name = { en = "Registry Editor", ar = "محرر التسجيل" }
-find = "regedit registry ريجستري ريجيديت"
+find = "regedit registry ريجستري ريجيديت editor سجل النظام محرر"
 say = { en = "There is no registry. Settings are ordinary files, and you do not need to edit them.", ar = "لا يوجد سجلّ كهذا. الإعدادات ملفات عادية، ولا تحتاج إلى تعديلها." }
+
+[[place]]
+id = "my-files"
+name = { en = "My files on the Windows disk", ar = "ملفاتي على قرص ويندوز" }
+find = "photos pictures documents music videos old windows bookmarks passwords bitlocker صوري صور القديمة مستنداتي مستندات موسيقى فيديوهات ويندوز القديم مفضلة كلمات السر"
+say = { en = "They are still there. The tab with your files opens the Windows disk and only reads it.", ar = "ما زالت في مكانها. يفتح تبويب الملفات قرص ويندوز للقراءة فقط." }
+open = ["page:windows@files"]

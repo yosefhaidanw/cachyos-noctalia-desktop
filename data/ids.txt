@@ -649,8 +649,10 @@ tweak desktop-dotfiles
 tweak desktop-menu
 tweak desktop-refresh
 tweak drivers
+tweak dual-gpu-games
 tweak find-pointer
 tweak firewall-lan-sharing
+tweak game-power
 tweak gamemode-group
 tweak gpu-control-lact
 tweak gtk-apps-match

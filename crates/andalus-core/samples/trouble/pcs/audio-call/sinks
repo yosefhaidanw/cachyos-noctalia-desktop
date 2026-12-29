@@ -1,0 +1,10 @@
+Sink #3
+	State: IDLE
+	Name: bluez_output.1
+	Description: Example Buds
+	Mute: no
+	Ports:
+		headset-output: Port (type: Line, priority: 100, available)
+	Active Port: headset-output
+	Formats:
+		pcm

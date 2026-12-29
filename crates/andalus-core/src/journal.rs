@@ -28,7 +28,7 @@ pub struct Entry {
     pub time: u64,
     /// service | user_service | file | user_file | power_profile | ufw | ufw_state | kconfig |
     /// default_app | group | packages | removed | drivers | task | gsettings | keyfile | theme |
-    /// plymouth | screens | autostart | autostart_unit
+    /// plymouth | screens | autostart | autostart_unit | kshortcut
     pub kind: String,
     pub key: String,
     /// the state before (None = did not exist / unset)
@@ -147,7 +147,7 @@ pub fn settle(run: &str) {
 }
 
 /// Kinds the root helper changes (it notes what it left itself).
-const ROOT_KINDS: &[&str] = &["service", "file", "power_profile", "plymouth", "ufw", "ufw_state", "packages", "removed", "drivers", "group"];
+const ROOT_KINDS: &[&str] = &["service", "file", "power_profile", "plymouth", "ufw", "ufw_state", "packages", "removed", "removed_flatpak", "drivers", "group"];
 
 fn my_uid() -> Option<u32> {
     use std::os::unix::fs::MetadataExt;
@@ -244,6 +244,8 @@ pub fn entry_of(job: &Job, ev: &Event) -> Option<Entry> {
             RootOp::GroupAdd { group } => new("group", group.clone()),
             // removals cannot be undone by Andalus: noted so History and Undo can say what to reinstall
             RootOp::Remove { packages } => new("removed", packages.join(" ")),
+            RootOp::RemoveNamed { packages, along } => new("removed", packages.iter().chain(along).map(String::as_str).collect::<Vec<_>>().join(" ")),
+            RootOp::FlatpakRemove { apps } => new("removed_flatpak", apps.join(" ")),
             _ => None,
         },
         _ => None,
@@ -318,6 +320,7 @@ pub fn live_with(kind: &str, key: &str, run: &dyn Fn(&str, &[&str]) -> Option<St
         }
         "plymouth" => Some(crate::login::plymouth_current(Path::new("/"))),
         "screens" => crate::screens::live(key),
+        crate::langkeys::KIND => crate::langkeys::live(key),
         crate::startup::FILE | crate::startup::UNIT => crate::startup::live_state(kind, key),
         _ => None,
     }

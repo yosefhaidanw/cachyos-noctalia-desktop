@@ -73,8 +73,12 @@ impl Values {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Temp {
     pub celsius: f64,
+    /// °C from which it counts as warm; None = no known limit
+    pub warm: Option<f64>,
     /// °C from which it counts as hot; None = no known limit
     pub limit: Option<f64>,
+    /// its maker lets it run at that limit under full load: hot is no fault
+    pub by_design: bool,
     /// how warm it has been for a while now (a short boost is no news)
     pub heat: Heat,
 }
@@ -179,7 +183,7 @@ pub struct Disk {
     /// its mounted file systems ("/" first); one that is mounted in several places counts once
     pub spaces: Vec<Space>,
     pub temp: Option<Temp>,
-    /// Always None: a disk tells its health to root only.
+    /// Always None here: the kernel's files do not tell it. (udisks does: `health::Reports`.)
     pub health: Option<f64>,
 }
 
@@ -457,7 +461,7 @@ fn put_together(p: &Parts, now: &[sensors::Now], waiting: bool) -> Values {
 /// The temperature that stands for a device; of several (an old processor's cores) the highest.
 fn temp(n: &sensors::Now) -> Option<Temp> {
     let all = n.device.inputs.iter().zip(&n.values).zip(&n.heat).filter(|((i, _), _)| i.main && i.kind == Kind::Temp);
-    all.filter_map(|((i, v), h)| Some(Temp { celsius: (*v)?, limit: i.hot, heat: *h })).max_by(|a, b| a.celsius.total_cmp(&b.celsius))
+    all.filter_map(|((i, v), h)| Some(Temp { celsius: (*v)?, warm: i.warm, limit: i.hot, by_design: n.device.by_design, heat: *h })).max_by(|a, b| a.celsius.total_cmp(&b.celsius))
 }
 
 fn cpu_temp(now: &[sensors::Now]) -> Option<Temp> {
@@ -1349,7 +1353,7 @@ fn program(dir: &Path, comm: &str) -> String {
 }
 
 /// What the installed desktop files call the programs.
-struct Apps(Vec<App>);
+pub(crate) struct Apps(Vec<App>);
 
 struct App {
     id: String,
@@ -1360,7 +1364,7 @@ struct App {
 }
 
 impl Apps {
-    fn read(root: &Path) -> Apps {
+    pub(crate) fn read(root: &Path) -> Apps {
         let mut dirs = vec![];
         if root == Path::new("/") {
             let home = crate::data::home().join(".local/share");
@@ -1383,6 +1387,16 @@ impl Apps {
             return known(a);
         }
         (programs.into_iter().next().unwrap_or_default(), None)
+    }
+
+    /// (name, desktop file) of a desktop file's id.
+    pub(crate) fn by_id(&self, id: &str) -> Option<(String, String)> {
+        self.0.iter().find(|a| a.id.eq_ignore_ascii_case(id)).map(|a| (a.name.clone(), a.id.clone()))
+    }
+
+    /// The same of the program with that file name.
+    pub(crate) fn by_program(&self, p: &str) -> Option<(String, String)> {
+        self.of_program(p).map(|a| (a.name.clone(), a.id.clone()))
     }
 
     fn of_program(&self, p: &str) -> Option<&App> {
@@ -1521,7 +1535,7 @@ mod tests {
         let v = wait(&l, |v| v.cpu.load.is_some() && v.cpu.temp.is_some() && !v.cpu.history.is_empty());
         assert_eq!(v.cpu.name.as_deref(), Some("Ryzen 7 8845HS"));
         assert_eq!((v.cpu.load, v.cpu.ghz), (Some(15.0), Some(4.85)));
-        assert_eq!(v.cpu.temp, Some(Temp { celsius: 64.0, limit: Some(95.0), heat: Heat::Normal }));
+        assert_eq!(v.cpu.temp, Some(Temp { celsius: 64.0, warm: Some(85.0), limit: Some(95.0), by_design: true, heat: Heat::Normal }));
         assert_eq!(v.cpu.history.last().unwrap().value, Some(64.0));
         assert_eq!(v.cpu.loads.last().unwrap().value, Some(15.0));
         let g = &v.gpus[0];

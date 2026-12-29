@@ -353,71 +353,12 @@ fn failed(name: &str, ar: bool) {
 
 // ───────────────────────────── closing, as the window's ✕ does
 
-/// The KWin script that closes the windows of `pids` and tells `to` (a bus name) how many.
-fn script(pids: &[Id], to: &str) -> String {
-    let list = pids.iter().map(|p| p.0.to_string()).collect::<Vec<_>>().join(",");
-    format!(
-        "const pids = [{list}];\nlet n = 0;\nfor (const w of workspace.windowList()) {{\n  if (pids.includes(w.pid) && w.closeable && !w.transient && (w.normalWindow || w.dialog)) {{ n++; w.closeWindow(); }}\n}}\ncallDBus(\"{to}\", \"{PATH}\", \"{IFACE}\", \"Closed\", String(n));\n"
-    )
-}
-
 const PATH: &str = "/org/andalus/Desktop/AppMenu";
 const IFACE: &str = "org.andalus.Desktop.AppMenu";
-const XML: &str = r#"<node><interface name="org.andalus.Desktop.AppMenu"><method name="Closed"><arg type="s" direction="in"/></method></interface></node>"#;
 
 /// How many windows KWin closed. Ok(None): there is no KWin. Err: it did not answer.
 pub async fn close_windows(pids: Vec<Id>) -> Result<Option<usize>, String> {
-    let e = |e: glib::Error| e.to_string();
-    let bus = gio::bus_get_future(gio::BusType::Session).await.map_err(e)?;
-    let call = |path: String, iface: &'static str, method: &'static str, args: Option<glib::Variant>| {
-        let bus = bus.clone();
-        async move { bus.call_future(Some("org.kde.KWin"), &path, iface, method, args.as_ref(), None, gio::DBusCallFlags::NO_AUTO_START, 1500).await }
-    };
-    let there = bus
-        .call_future(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", Some(&("org.kde.KWin",).to_variant()), None, gio::DBusCallFlags::NONE, 1500)
-        .await
-        .map_err(e)?;
-    if there.get::<(bool,)>() != Some((true,)) {
-        return Ok(None);
-    }
-    let me = bus.unique_name().ok_or("no name on the bus")?;
-    let node = gio::DBusNodeInfo::for_xml(XML).map_err(e)?;
-    let iface = node.lookup_interface(IFACE).ok_or("no interface")?;
-    let said: Rc<Cell<Option<usize>>> = Rc::default();
-    let s = said.clone();
-    let kwin = bus.call_future(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner", Some(&("org.kde.KWin",).to_variant()), None, gio::DBusCallFlags::NONE, 1500).await.ok().and_then(|v| v.get::<(String,)>()).map(|v| v.0);
-    let reg = bus
-        .register_object(PATH, &iface)
-        .method_call(move |_, from, _, _, _, args, inv| {
-            // (only KWin's own word counts)
-            if from.map(|f| f.to_string()) == kwin {
-                s.set(args.get::<(String,)>().and_then(|a| a.0.parse().ok()));
-            }
-            inv.return_value(None);
-        })
-        .build()
-        .map_err(e)?;
-    let name = format!("andalus-close-{}-{}", std::process::id(), glib::monotonic_time());
-    let file = glib::user_runtime_dir().join(format!("{name}.js"));
-    let run = async {
-        std::fs::write(&file, script(&pids, me.as_str())).map_err(|e| e.to_string())?;
-        let id = call("/Scripting".into(), "org.kde.kwin.Scripting", "loadScript", Some((file.display().to_string(), name.as_str()).to_variant())).await.map_err(e)?;
-        let id = id.get::<(i32,)>().map(|i| i.0).filter(|i| *i >= 0).ok_or("KWin did not take the script")?;
-        call(format!("/Scripting/Script{id}"), "org.kde.kwin.Script", "run", None).await.map_err(e)?;
-        for _ in 0..60 {
-            if said.get().is_some() {
-                break;
-            }
-            glib::timeout_future(Duration::from_millis(25)).await;
-        }
-        Ok::<(), String>(())
-    }
-    .await;
-    let _ = call("/Scripting".into(), "org.kde.kwin.Scripting", "unloadScript", Some((name.as_str(),).to_variant())).await;
-    let _ = std::fs::remove_file(&file);
-    let _ = bus.unregister_object(reg);
-    run?;
-    said.get().map(Some).ok_or_else(|| "KWin did not answer".into())
+    andalus_kwin::close_windows(&pids.iter().map(|p| p.0).collect::<Vec<_>>(), PATH, IFACE).await
 }
 
 fn close(a: procs::App, ar: bool) {
@@ -496,9 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn the_script_names_only_these_processes() {
-        let s = script(&[(12, 5), (345, 6)], ":1.7");
-        assert!(s.contains("[12,345]") && s.contains("\":1.7\"") && s.contains("!w.transient"));
+    fn processes_are_counted_in_words() {
         assert_eq!([count(1, false), count(3, true), count(12, true)], ["1 process", "3 عمليات", "12 عملية"]);
     }
 }

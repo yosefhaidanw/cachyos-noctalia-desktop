@@ -196,8 +196,8 @@ fn steps(f: &Facts, a: App) -> Vec<Step> {
         }
         App::KdeConnect => {
             let d = f.devices();
-            v.push(if d.iter().any(|d| d.hand) { Step::new(Sign::Done, trf("ph.app", &[&name(a)]), tr("ph.app_seen").into()) } else { phone });
-            let mut p = if d.iter().any(|d| d.hand && d.paired) {
+            v.push(if d.iter().any(|d| d.hand()) { Step::new(Sign::Done, trf("ph.app", &[&name(a)]), tr("ph.app_seen").into()) } else { phone });
+            let mut p = if d.iter().any(|d| d.hand() && d.paired) {
                 Step::new(Sign::Done, tr("ph.pair").into(), tr("ph.pair_ok").into())
             } else if !f.here(a) {
                 Step::new(Sign::Later, tr("ph.pair").into(), tr("ph.pair_d").into())
@@ -734,7 +734,7 @@ mod tests {
     }
 
     fn phone(paired: bool) -> Device {
-        Device { name: "Sara's phone".into(), hand: true, paired, near: true, asks: false }
+        Device { name: "Sara's phone".into(), kind: kdeconnect::Kind::Phone, paired, near: true, ..Device::default() }
     }
 
     fn signs(v: &[Step]) -> Vec<Sign> {
@@ -751,7 +751,7 @@ mod tests {
         assert_eq!(signs(&steps(&facts(Wall::Closed, Link::Off, true), App::KdeConnect)), [Done, Todo, Warn, Todo, Todo]);
         assert_eq!(signs(&steps(&facts(Wall::Closed, Link::Off, false), App::KdeConnect)), [Todo, Later, Later, Todo, Later]);
         // another PC is not the phone
-        let pc = Device { hand: false, ..phone(true) };
+        let pc = Device { kind: kdeconnect::Kind::Other, ..phone(true) };
         let v = steps(&facts(Wall::Off, Link::On(vec![pc]), true), App::KdeConnect);
         assert_eq!((v[3].sign, v[4].sign, v[4].devices.len()), (Todo, Todo, 1));
     }

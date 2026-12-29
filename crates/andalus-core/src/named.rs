@@ -82,6 +82,7 @@ fn place(e: &Entry) -> Option<Place> {
 /// What each of them was about, each thing once, in their order.
 pub fn about(entries: &[Entry], tweaks: &[Tweak]) -> Vec<About> {
     let mut v: Vec<About> = vec![];
+    let mut within: Vec<(About, Place)> = vec![];
     for e in entries {
         let words = || e.key.split_whitespace().map(String::from).collect();
         let a = match e.kind.as_str() {
@@ -106,9 +107,15 @@ pub fn about(entries: &[Entry], tweaks: &[Tweak]) -> Vec<About> {
             }
         };
         if a == About::Other || !v.contains(&a) {
+            if let (About::Tweak(_), Some(p)) = (&a, place(e)) {
+                within.push((a.clone(), p));
+            }
             v.push(a);
         }
     }
+    // ("Fonts" says it; one of the settings that write fonts besides it would say it twice)
+    within.retain(|(_, p)| v.contains(&About::Place(*p)));
+    v.retain(|a| !within.iter().any(|(t, _)| t == a));
     v
 }
 

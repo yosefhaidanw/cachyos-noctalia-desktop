@@ -35,6 +35,9 @@ pub struct Settings {
     /// Games → Will my game run? may ask Steam and ProtonDB (off until the person turns it on)
     #[serde(default)]
     pub games_online: bool,
+    /// Games: where the line goes was shown once after Copy
+    #[serde(default)]
+    pub paste_shown: bool,
     /// the lab in Games (pages/lab.rs)
     #[serde(default)]
     pub lab: Lab,

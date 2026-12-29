@@ -1,0 +1,101 @@
+# Names of settings and pages: whoever types one into the search over everything has no fault to report.
+أبرمج
+أتواصل مع الناس
+أدرس وأعمل على المستندات
+أصنع الفيديو والصوت
+أعدّل الصور وأرسم
+ألعب
+أمن ويندوز وجدار الحماية
+إدارة الأجهزة
+إزالة برنامج
+إعدادات الشاشة
+إعدادات الصوت
+استعادة النظام
+الأدوات
+الألعاب
+الإضاءة الليلية
+الإنترنت والملفات
+التخزين وامتلاء القرص
+التخصيص والسمات
+التطبيقات الافتراضية
+التعريفات
+الشبكة والواي فاي
+الصور
+الصور والتصميم
+الطابعات
+الطرفية (الأوامر المكتوبة)
+القرص C: و D: وهذا الكمبيوتر
+الماوس ولوحة اللمس
+المحادثات والمكالمات
+المكتب والبريد
+الملفات والمجلدات
+الموسيقى
+الموسيقى والفيديو والتسجيل
+النصوص والملاحظات
+برامج بدء التشغيل
+تحديث ويندوز
+خيارات الطاقة
+سلة المحذوفات
+لغة لوحة المفاتيح (Win + Space)
+لقطات الشاشة (Win + Shift + S)
+لوحة التحكم والإعدادات
+متجر مايكروسوفت
+محرر التسجيل
+مدير المهام
+مستكشف الأخطاء ومصلحها
+مقاطع الفيديو
+ملفات PDF والكتب
+ملفات ZIP وRAR
+ملفات ‎.exe و‎.msi
+مواقع الإنترنت
+موجه الأوامر وPowerShell
+.exe and .msi files
+C:, D: and This PC
+Command Prompt, PowerShell
+Control Panel, Settings
+Default apps
+Device Manager
+Display settings
+Drivers
+Edit pictures and draw
+Files and folders
+Games
+Internet and files
+Keyboard language (Win + Space)
+Make videos and sound
+Microsoft Store
+Mouse and touchpad
+Music
+Music, video and recording
+Network and Wi‑Fi
+Night light
+Office and mail
+PDF and books
+Personalisation, themes
+Pictures
+Pictures and design
+Play games
+Power options
+Printers
+Programs that start with Windows
+Recycle Bin
+Registry Editor
+Screenshots (Win + Shift + S)
+Sound settings
+Storage, how full is the disk
+Study and office work
+System Restore
+Talk with people
+Talking and calls
+Task Manager
+Terminal (typed commands)
+Text and notes
+Tools
+Troubleshooter
+Uninstall a program
+Videos
+Websites
+Windows Security, firewall
+Windows Update
+Write programs
+ZIP and RAR files

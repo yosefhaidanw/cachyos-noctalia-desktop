@@ -385,10 +385,7 @@ impl Page {
         let was = self.has.borrow().clone();
         let d2 = d.clone();
         let r: Result<Option<String>, String> = engine::bg(move || match d2 {
-            Do::Keys(k) => {
-                let steps = k.steps(&was);
-                if steps.is_empty() { Ok(None) } else { kb::change(&steps).map(Some) }
-            }
+            Do::Keys(k) => kb::change_to(&k, &was),
             Do::Colour(c) => keylight::choose(c).map(Some),
             Do::Kde => keylight::give_to_kde().map(Some),
             Do::Undo(run) => kb::undo(&run).map(|done| done.then_some(run)),
@@ -574,9 +571,10 @@ fn languages(p: &Rc<Page>) -> gtk::Widget {
             let k = page.want.borrow();
             let kde = k.by_shortcut(o);
             s.set_active(k.switches(o));
-            s.set_sensitive(!kde);
-            what.set_label(if kde { tr("kb.sw_kde") } else { "" });
-            what.set_visible(kde);
+            s.set_sensitive(k.can_switch(o));
+            let say = if kde && !k.can_switch(o) { tr("kb.sw_kde") } else if k.old_way(o) { tr("in.old_way") } else { "" };
+            what.set_label(say);
+            what.set_visible(!say.is_empty());
         });
     }
     if glib::find_program_in_path("systemsettings").is_some() {

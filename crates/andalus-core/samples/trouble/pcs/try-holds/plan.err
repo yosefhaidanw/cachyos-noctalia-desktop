@@ -1,0 +1,2 @@
+error: failed to prepare transaction (could not satisfy dependencies)
+:: installing libexample (2.0-1) breaks dependency 'libexample=1.0' required by old-app

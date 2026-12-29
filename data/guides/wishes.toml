@@ -1,0 +1,81 @@
+# What one could do that the PC cannot do yet: the three cards of Apps > Get apps, before the name of
+# the app (crates/andalus-core/src/wishes.rs; the drawings: apps/andalus-center/src/wishes.rs).
+#
+# [[wish]]
+#   app      the app of the catalogue that grants it: in the repositories or on Flathub, not closed
+#   ground   where its drawing is set: table | night | garden | room. Any three in a row (the last ones
+#            are followed by the first) stand on three different grounds, so that the cards beside
+#            each other never look alike
+#   say      what one does, not what the program is
+# The order is the order they are offered in; each week starts one later.
+schema = 1
+
+[[wish]]
+app = "localsend"
+ground = "table"
+say = { en = "Send a photo from your phone without a cable", ar = "أرسل صورة من هاتفك بلا كابل" }
+
+[[wish]]
+app = "stellarium"
+ground = "night"
+say = { en = "Look at tonight’s sky", ar = "انظر إلى سماء الليلة" }
+
+[[wish]]
+app = "gcompris"
+ground = "garden"
+say = { en = "Games a child learns from", ar = "ألعاب يتعلّم منها طفلك" }
+
+[[wish]]
+app = "pdfarranger"
+ground = "table"
+say = { en = "Join two PDFs, or take a page out", ar = "اجمع ملفّي PDF، أو احذف منهما صفحة" }
+
+[[wish]]
+app = "qtscrcpy"
+ground = "room"
+say = { en = "See your Android phone on this screen", ar = "شاهد هاتف أندرويد على هذه الشاشة" }
+
+[[wish]]
+app = "blanket"
+ground = "night"
+say = { en = "Rain while you work", ar = "صوت المطر وأنت تعمل" }
+
+[[wish]]
+app = "upscayl"
+ground = "garden"
+say = { en = "Make a small picture large and clear", ar = "كبّر صورة صغيرة وتبقى واضحة" }
+
+[[wish]]
+app = "keepassxc"
+ground = "table"
+say = { en = "Remember one password instead of fifty", ar = "احفظ كلمة سر واحدة بدل خمسين" }
+
+[[wish]]
+app = "speech-note"
+ground = "room"
+say = { en = "Talk, and it writes", ar = "تكلّم وهو يكتب" }
+
+[[wish]]
+app = "foliate"
+ground = "night"
+say = { en = "Read a book in peace", ar = "اقرأ كتابًا بهدوء" }
+
+[[wish]]
+app = "czkawka"
+ground = "garden"
+say = { en = "Find the photos you have twice", ar = "اعثر على الصور المكرّرة" }
+
+[[wish]]
+app = "anki"
+ground = "table"
+say = { en = "Learn words so that they stay", ar = "احفظ الكلمات فلا تنساها" }
+
+[[wish]]
+app = "kooha"
+ground = "room"
+say = { en = "Record your screen", ar = "سجّل ما يظهر على شاشتك" }
+
+[[wish]]
+app = "losslesscut"
+ground = "garden"
+say = { en = "Cut the best minute out of a long video", ar = "اقتطع أجمل دقيقة من فيديو طويل" }

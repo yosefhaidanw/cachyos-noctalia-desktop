@@ -204,6 +204,26 @@ pub fn keep(t: &Trial) -> std::result::Result<Result<()>, Stop> {
     }))
 }
 
+/// Make this screen the main one, at once and without the question: every picture stays as it is, only
+/// the panels move. In the History like every kept change; returns its run, for the Undo.
+pub fn main_now(key: &str) -> std::result::Result<String, Stop> {
+    let l = screens::read().map_err(|t| Stop::Refused(format!("{t:?}")))?;
+    let mut s = l.setup();
+    if !s.get(key).is_some_and(|w| w.on && w.mirrors.is_none()) {
+        return Err(Stop::Refused("this screen is not in use on its own".into()));
+    }
+    s.set_main(key);
+    let t = begin(&s, None)?;
+    match keep(&t)? {
+        Ok(()) => Ok(t.run),
+        // (without a note there would be no Undo: then rather not)
+        Err(e) => {
+            let _ = screens::apply(&l, &t.before);
+            Err(Stop::Back(e))
+        }
+    }
+}
+
 /// The old setup, as far as its screens are still there; tried more than once.
 fn restore(t: &Trial) -> Result<()> {
     let mut err = String::new();
