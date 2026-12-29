@@ -68,8 +68,6 @@
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
 mod audio;
-// (the page Bluetooth comes next)
-#[cfg_attr(not(test), allow(dead_code))]
 mod bluez;
 mod basins;
 mod changes;

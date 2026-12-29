@@ -102,6 +102,7 @@ fn say(s: &Status, a: &Result<Audio, Fault>) {
         }
         match a.mic() {
             None => tr("so.sub_no_mic").into(),
+            Some(m) if m.name.is_empty() => tr(if m.muted { "so.sub_mic_muted" } else { "so.sub_mic_on" }).into(),
             Some(m) => trf(if m.muted { "so.sub_mic_off" } else { "so.sub_mic" }, &[&glance::sound_name(m)]),
         }
     });
@@ -513,23 +514,7 @@ fn more(st: &Rc<Studio>, ear: &Rc<Ear>) -> gtk::Box {
     if let Some(r) = head.row() {
         f.add(r);
     }
-    let auto = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    f.add(&auto);
-    st.with_ctx({
-        let auto = auto.downgrade();
-        move |st, _| {
-            // (nothing to say where there is no Bluetooth)
-            let row = setting_row(st, "headset-sound").filter(|_| st.ctx.borrow().as_ref().is_some_and(|c| !matches!(c.state("headset-sound"), crate::engine::TState::Unavailable(_))));
-            if let Some((a, r)) = auto.upgrade().zip(row) {
-                a.append(r.row());
-                let r2 = r.clone();
-                st.waits(move || r2.sync());
-                a.connect_destroy(move |_| {
-                    let _held = &r;
-                });
-            }
-        }
-    });
+    f.add(&setting(st, "headset-sound"));
     let (e, w, f2) = (Rc::downgrade(ear), g.root.downgrade(), f.clone());
     let named = Cell::new(false);
     ear.follow(&g.root, move |a| {
@@ -552,4 +537,24 @@ fn more(st: &Rc<Studio>, ear: &Rc<Ear>) -> gtk::Box {
         });
     });
     g.root
+}
+
+/// The row of a setting, once the system is read; nothing where the system has no use for it.
+pub(super) fn setting(st: &Rc<Studio>, id: &'static str) -> gtk::Box {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let w = b.downgrade();
+    st.with_ctx(move |st, c| {
+        if matches!(c.state(id), crate::engine::TState::Unavailable(_)) {
+            return;
+        }
+        if let Some((b, r)) = w.upgrade().zip(setting_row(st, id)) {
+            b.append(r.row());
+            let r2 = r.clone();
+            st.waits(move || r2.sync());
+            b.connect_destroy(move |_| {
+                let _held = &r;
+            });
+        }
+    });
+    b
 }
