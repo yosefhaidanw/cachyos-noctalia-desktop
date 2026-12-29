@@ -12,7 +12,7 @@ use andalus_core::profile::Profile;
 use andalus_core::safetynet::{self, Drive, Found, Holds, Net, Report, State, Where};
 use andalus_core::sysupdates::{self, Back, Menu};
 use andalus_core::{times, updates};
-use gtk::gio;
+use gtk::{gio, glib};
 use std::rc::Rc;
 
 /// All the page says, read at once. (Files: off the window's thread.)
@@ -36,8 +36,44 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let p = Rc::new(page(st, &s));
     let holder = p.widget();
     refill(st, &p, &s);
+    watch(st, &p, &s);
     st.keep(p);
     holder
+}
+
+/// "Connect a drive": the page sees it when it is there, and a copy that was set up or made in its
+/// own program when one comes back from there. Only then is it filled anew.
+fn watch(st: &Rc<Studio>, p: &Rc<Page>, s: &Rc<Status>) {
+    if safety::made_up() {
+        return;
+    }
+    let (st, p, s) = (Rc::downgrade(st), Rc::downgrade(p), Rc::downgrade(s));
+    glib::spawn_future_local(async move {
+        let mut was: Option<(Vec<Drive>, String)> = None;
+        let mut front = true;
+        loop {
+            glib::timeout_future_seconds(3).await;
+            let Some(w) = p.upgrade().map(|p| p.widget()) else { return };
+            if !w.is_mapped() {
+                continue;
+            }
+            let active = w.root().and_downcast::<gtk::Window>().is_some_and(|w| w.is_active());
+            let back = active && !front;
+            front = active;
+            let drives = engine::bg(|| safetynet::drives(&safety::env())).await;
+            // (the programs' own notes: only at first and when one comes back)
+            let nets = match &was {
+                Some((_, n)) if !back => n.clone(),
+                _ => engine::bg(|| format!("{:?}", safety::read().list)).await,
+            };
+            let now = (drives, nets);
+            if was.as_ref().is_some_and(|w| *w != now) {
+                let (Some(st), Some(p), Some(s)) = (st.upgrade(), p.upgrade(), s.upgrade()) else { return };
+                refill(&st, &p, &s);
+            }
+            was = Some(now);
+        }
+    });
 }
 
 fn refill(st: &Rc<Studio>, p: &Rc<Page>, s: &Rc<Status>) {
