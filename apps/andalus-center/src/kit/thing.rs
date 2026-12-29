@@ -351,6 +351,26 @@ pub fn link_row(st: &Rc<Studio>, sign: Sign, name: &str, what: &str, to: To) -> 
     b
 }
 
+/// A link that cannot be used now, and `says` why: it keeps its place and stays easy to read (greyed
+/// text would hide the reason), only the arrow and the press are gone.
+pub fn link_rests(b: &gtk::Button, says: &str, rests: bool) {
+    if let Some(row) = b.child().and_downcast::<Row>() {
+        row.set_what(says);
+        if let Some(go) = found(row.upcast_ref(), "k-go") {
+            go.set_opacity(if rests { 0.0 } else { 1.0 });
+        }
+    }
+    b.set_can_target(!rests);
+    b.set_focusable(!rests);
+}
+
+fn found(w: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    if w.has_css_class(class) {
+        return Some(w.clone());
+    }
+    std::iter::successors(w.first_child(), gtk::Widget::next_sibling).find_map(|c| found(&c, class))
+}
+
 /// The page's last block: what leads elsewhere, flat on the floor. Not there while none of them is.
 pub fn links(title: &str, all: &[gtk::Button]) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);

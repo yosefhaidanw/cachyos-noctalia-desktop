@@ -153,6 +153,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("nw.w_speed_d", "Measured in Help", "القياس في المساعدة"),
     ("nw.w_share", "Share this PC's internet", "شارك إنترنت هذا الحاسوب"),
     ("nw.w_share_shut", "As a hotspot. The firewall turns guests away", "كنقطة اتصال. الجدار الناري يردّ ضيوفها"),
+    ("nw.w_share_cable", "Only with a cable: the Wi-Fi card is busy bringing the internet", "بالسلك فقط: بطاقة الواي فاي مشغولة بجلب الإنترنت"),
+    ("nw.w_share_busy", "First disconnect from “{}”: the Wi-Fi card can do one of the two", "اقطع الاتصال بشبكة «{}» أولًا: بطاقة الواي فاي تقوم بأحدهما فقط"),
     ("nw.w_share_d", "As a hotspot for phones and others", "كنقطة اتصال للهواتف وغيرها"),
     ("nw.w_kde", "All network settings", "كل إعدادات الشبكة"),
     ("nw.w_kde_d", "Fixed address, saved networks", "عنوان ثابت، الشبكات المحفوظة"),

@@ -9,7 +9,7 @@ use crate::engine::bg;
 use crate::glance::own;
 use crate::i18n::{tr, trf};
 use crate::kit::*;
-use crate::nm::{self, End, Fail, Join, Link, Lock, Place, Radio, Reach, Seen};
+use crate::nm::{self, End, Fail, Join, Link, Lock, Place, Radio, Reach, Seen, Share};
 use crate::remote::{self, Went};
 use crate::studio::Studio;
 use crate::widgets::{self, label, ltr};
@@ -583,7 +583,7 @@ impl Ui {
         // (the last one, as it comes and goes with the cable: the others keep their places)
         self.share.replace(None);
         if shape.here {
-            let r = link_row(&st, Sign::Glyph("globe"), tr("nw.w_share"), tr(if f.shut { "nw.w_share_shut" } else { "nw.w_share_d" }), To::Kde(HOTSPOT));
+            let r = link_row(&st, Sign::Glyph("globe"), tr("nw.w_share"), tr("nw.w_share_d"), To::Kde(HOTSPOT));
             // (a link to KDE shows itself once it knows that the page is there)
             let w = Rc::downgrade(self);
             r.connect_visible_notify(move |_| {
@@ -605,10 +605,17 @@ impl Ui {
 
     /// The way to KDE's hotspot, while this PC could be one.
     fn show_share(&self) {
-        let on = self.facts.borrow().as_ref().is_some_and(|f| f.spot && f.view().is_some_and(nm::View::can_share));
+        let (can, shut) = self.facts.borrow().as_ref().filter(|f| f.spot).map_or((None, false), |f| (f.view().and_then(nm::View::share), f.shut));
         let r = self.share.borrow().clone();
         if let Some(r) = r {
-            r.set_visible(on);
+            // (where the card has no hand free, that is said: the place stays the same)
+            let says = match &can {
+                Some(Share::NeedsCable) => tr("nw.w_share_cable").to_string(),
+                Some(Share::Busy(n)) => trf("nw.w_share_busy", &[&own(n)]),
+                _ => tr(if shut { "nw.w_share_shut" } else { "nw.w_share_d" }).into(),
+            };
+            link_rests(&r, &says, can != Some(Share::Can));
+            r.set_visible(can.is_some());
         }
     }
 

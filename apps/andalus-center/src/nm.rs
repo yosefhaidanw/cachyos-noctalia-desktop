@@ -152,10 +152,29 @@ pub struct View {
     pub sign_in: Option<String>,
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Share {
+    Can,
+    /// the only card brings the internet itself
+    NeedsCable,
+    /// the only card is on this network, beside the cable
+    Busy(String),
+}
+
 impl View {
     /// Can the internet be passed on by Wi-Fi? Not by the only card while it brings the internet.
-    pub fn can_share(&self) -> bool {
-        self.radio == Radio::On && self.hotspot.is_none() && (self.cards.len() > 1 || self.cards.len() == 1 && matches!(self.link, Link::Cable(_)) && self.also.is_none())
+    /// Can this PC pass its internet on? Not said (none) where the question does not arise.
+    pub fn share(&self) -> Option<Share> {
+        if self.radio != Radio::On || self.hotspot.is_some() || self.cards.is_empty() {
+            return None;
+        }
+        match (&self.link, &self.also) {
+            (Link::None, _) => None,
+            _ if self.cards.len() > 1 => Some(Share::Can),
+            (Link::Wifi(_), _) => Some(Share::NeedsCable),
+            (Link::Cable(_), Some(n)) => Some(Share::Busy(n.clone())),
+            (Link::Cable(_), None) => Some(Share::Can),
+        }
     }
 
     pub fn in_use(&self) -> Option<&Place> {
@@ -710,7 +729,7 @@ mod tests {
         assert_eq!((v.places[0].band, v.places[0].faster), (Band::G2, Some(Band::G5)));
         assert_eq!((&v.link, v.reach, v.radio, v.cards.len()), (&Link::Wifi("Home".into()), Reach::Full, Radio::On, 1));
         assert_eq!((v.address, v.router), (Some(Ipv4Addr::new(192, 168, 1, 23)), Some(Ipv4Addr::new(192, 168, 1, 1))));
-        assert!(!v.can_share(), "the only card brings the internet");
+        assert_eq!(v.share(), Some(Share::NeedsCable), "the only card brings the internet");
     }
 
     #[test]
@@ -735,7 +754,7 @@ mod tests {
         let l: Vec<_> = v.vpns.iter().map(|v| (v.name.as_str(), v.on, v.all)).collect();
         assert_eq!(l, [("Alone", false, false), ("Work", true, true)]);
         assert_eq!(v.tunnels, ["wg0"]);
-        assert!(v.can_share());
+        assert_eq!(v.share(), Some(Share::Can));
         assert_eq!(v.sign_in, None, "a sign-in page is never behind https");
     }
 
@@ -825,7 +844,7 @@ mod tests {
                     println!("SAID told {} more {}", n.get(), now().await.places.len() - v.places.len());
                     drop(w);
                 }
-                _ => println!("SAID {:?} {:?} also {:?} {:?} may {} places {} vpns {:?} hot {} share {} router {:?}", v.reach, v.link, v.also, v.radio, v.may, v.places.len(), v.vpns.iter().map(|v| (v.on, v.all)).collect::<Vec<_>>(), v.hotspot.is_some(), v.can_share(), v.router),
+                _ => println!("SAID {:?} {:?} also {:?} {:?} may {} places {} vpns {:?} hot {} share {} router {:?}", v.reach, v.link, v.also, v.radio, v.may, v.places.len(), v.vpns.iter().map(|v| (v.on, v.all)).collect::<Vec<_>>(), v.hotspot.is_some(), v.share() == Some(Share::Can), v.router),
             }
         });
     }
