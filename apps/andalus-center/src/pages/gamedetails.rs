@@ -2,7 +2,7 @@
 //! comes from is said for playing alone and online each, because the two sources may disagree.
 use super::cover::Cover;
 use super::eac::open_uri;
-use super::gameknow::{self, now, says, sheet, verdict_line, Game, Know};
+use super::gameknow::{self, now, says, verdict_line, Game, Know};
 use super::gameready;
 use crate::i18n::{is_arabic, tr, trf, trn};
 use crate::kit::*;

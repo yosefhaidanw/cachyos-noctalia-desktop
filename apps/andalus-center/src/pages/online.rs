@@ -5,7 +5,6 @@ use super::eac::{self, Eac};
 use super::gamedetails;
 use super::gameknow::{verdict_line, Game, Know, News};
 use crate::engine::{self, Level};
-use crate::glyph::Glyph;
 use crate::i18n::{tr, trf};
 use crate::kit::*;
 use crate::studio::Studio;
@@ -43,11 +42,11 @@ const MOST: usize = 24;
 /// trying, "Does not work" may. With its place in the list.
 fn online(g: &Game) -> (u8, &'static str, Level, &'static str) {
     match (g.verdict, g.entry.as_ref().map(|e| e.status)) {
-        (Verdict::Setting(_), _) => (1, "warn", Level::Warn, tr("g7.v_step")),
+        (Verdict::Setting(_), _) => (1, "tool", Level::Warn, tr("g7.v_step")),
         (_, Some(Lets::Supported | Lets::Running)) => (0, "check", Level::Ok, tr("g7.o_works")),
         (_, Some(Lets::Planned)) => (2, "clock", Level::Info, tr("g7.o_plan")),
-        (_, Some(Lets::Broken)) => (3, "win-close", Level::Fail, tr("g7.o_no")),
-        (_, Some(Lets::Denied)) => (4, "win-close", Level::Fail, tr("g7.denied")),
+        (_, Some(Lets::Broken)) => (3, "win-close", Level::Warn, tr("g7.o_no")),
+        (_, Some(Lets::Denied)) => (4, "win-close", Level::Warn, tr("g7.denied")),
         _ => (5, "help", Level::Info, tr("g7.v_unknown")),
     }
 }
@@ -227,21 +226,13 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             u.know.download();
         }
     });
-    let src = {
-        let r = Row::new(Sign::Glyph("globe"), tr("g7.l_src"), "");
-        r.end_named(&Glyph::new("chev", 18), None);
-        let b = gtk::Button::builder().child(&r).build();
-        b.add_css_class("k-link");
-        b.update_property(&[gtk::accessible::Property::Label(tr("g7.l_src"))]);
-        let u = Rc::downgrade(&ui);
-        b.connect_clicked(move |_| {
-            if let Some(u) = u.upgrade() {
-                u.know.sources();
-            }
-        });
-        ui.source.replace(Some(r));
-        b
-    };
+    let u = Rc::downgrade(&ui);
+    let (src, row) = link_open(Sign::Glyph("globe"), tr("g7.l_src"), "", move || {
+        if let Some(u) = u.upgrade() {
+            u.know.sources();
+        }
+    });
+    ui.source.replace(Some(row));
     p.last(&links("", &[src]));
     let u = Rc::downgrade(&ui);
     know.hear(move |n| {

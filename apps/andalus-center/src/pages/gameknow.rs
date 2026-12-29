@@ -71,15 +71,15 @@ impl Game {
     }
 }
 
-/// The verdict's sign, how it is, and its words.
+/// The verdict's sign, how it is, and its words. Red is only what does not run: a step is no fault.
 pub fn says(w: Word) -> (&'static str, Level, &'static str) {
     match w {
         Word::RunsWell => ("check", Level::Ok, tr("g7.v_well")),
         Word::Runs => ("check", Level::Ok, tr("g7.v_runs")),
-        Word::Step(_) => ("warn", Level::Warn, tr("g7.v_step")),
+        Word::Step(_) => ("tool", Level::Warn, tr("g7.v_step")),
         Word::May => ("warn", Level::Warn, tr("g7.v_may")),
-        Word::RunsAlone => ("warn", Level::Warn, tr("g7.v_alone")),
-        Word::NoOnline => ("win-close", Level::Fail, tr("g7.v_off")),
+        Word::RunsAlone => ("info", Level::Warn, tr("g7.v_alone")),
+        Word::NoOnline => ("win-close", Level::Warn, tr("g7.v_off")),
         Word::DoesNotRun => ("win-close", Level::Fail, tr("g7.v_no")),
         Word::Unknown => ("help", Level::Info, tr("g7.v_unknown")),
     }
@@ -115,23 +115,6 @@ pub fn fail_text(f: &Fail) -> &'static str {
         Fail::Strange => "gl.f_strange",
         Fail::Disk(_) => "gl.f_disk",
     })
-}
-
-/// A window in the page's middle with a title and a way out. What is put in `body` scrolls.
-pub struct Sheet {
-    pub dialog: adw::Dialog,
-    pub body: gtk::Box,
-}
-
-pub fn sheet(title: &str, wide: f64) -> Sheet {
-    let d = adw::Dialog::builder().title(title).content_width(theme::rem(wide)).build();
-    let tv = adw::ToolbarView::new();
-    tv.add_top_bar(&widgets::header(&d));
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.add_css_class("g7-sheet");
-    tv.set_content(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&body).build()));
-    d.set_child(Some(&tv));
-    Sheet { dialog: d, body }
 }
 
 /// Something became known.

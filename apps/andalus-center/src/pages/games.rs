@@ -45,8 +45,6 @@ struct Line {
     copy: gtk::Button,
     /// what is to be said anew when something was chosen
     after: RefCell<Vec<Says>>,
-    /// what is folded, by its address: opened when one arrives there
-    folds: RefCell<Vec<(&'static str, gtk::glib::WeakRef<Row>)>>,
     /// a picture shows an example: it is not remembered
     example: bool,
 }
@@ -74,11 +72,6 @@ impl Line {
         for f in self.after.borrow().iter() {
             f(&o);
         }
-    }
-
-    fn fold(&self, id: &'static str, f: &Fold) {
-        f.row.clone().at(id);
-        self.folds.borrow_mut().push((id, f.row.downgrade()));
     }
 
     fn after(&self, f: impl Fn(&Opts) + 'static) {
@@ -206,7 +199,7 @@ fn one_game(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> (Group, Vec<NowOrLate
     // ---- the overlay
     if here.mangohud {
         let f = g.fold(tr("g7.hud"), "");
-        l.fold("overlay", &f);
+        f.row.clone().at("overlay");
         let c = seg_row(tr("g7.hud_show"), "", &[("off", tr("g7.hud_0")), ("number", tr("g7.hud_1")), ("all", tr("g7.hud_2"))], match first.overlay {
             Overlay::Off => "off",
             Overlay::Number => "number",
@@ -257,7 +250,7 @@ fn one_game(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> (Group, Vec<NowOrLate
     }
     // ---- what a newer Proton can do
     let f = g.fold(tr("g7.proton"), "");
-    l.fold("proton", &f);
+    f.row.clone().at("proton");
     if here.nvidia {
         f.add(&part(l, tr("lo.o_dlss"), tr("lo.o_dlss_d"), first.dlss, |o, v| o.dlss = v).row);
     }
@@ -270,7 +263,7 @@ fn one_game(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> (Group, Vec<NowOrLate
     counts(l, &f, "g7.proton_d", |o| [o.dlss, o.fsr4, o.fsr1, o.wayland, o.cache].iter().filter(|x| **x).count());
     // ---- what only helps a game that has the problem
     let f = g.fold(tr("g7.broken"), "");
-    l.fold("broken", &f);
+    f.row.clone().at("broken");
     f.add(&part(l, tr("g7.s_a"), tr("g7.s_a_d"), first.no_ntsync, |o, v| o.no_ntsync = v).row);
     f.add(&part(l, tr("g7.s_b"), tr("g7.s_b_d"), first.wined3d, |o, v| o.wined3d = v).row);
     if let Some(hdr) = hdr.filter(|_| here.gamescope && here.screen.is_some()) {
@@ -293,7 +286,7 @@ fn one_game(st: &Rc<Studio>, l: &Rc<Line>, here: &Here) -> (Group, Vec<NowOrLate
     counts(l, &f, "g7.broken_d", |o| [o.no_ntsync, o.wined3d, o.gamescope, o.log].iter().filter(|x| **x).count());
     // ---- mods, other shops, the second card
     let f = g.fold(tr("g7.more"), "");
-    l.fold("more", &f);
+    f.row.clone().at("more");
     f.add(&part(l, tr("g7.dll"), tr("g7.dll_d"), first.dll, |o, v| o.dll = v).row);
     if !here.power().is_empty() {
         let p = here.power();
@@ -355,7 +348,7 @@ fn line_box(st: &Rc<Studio>, l: &Rc<Line>) -> gtk::Box {
 }
 
 /// The settings that wait for the review or concern few: folded; those of another PC say why.
-const REST: [&str; 3] = ["dual-gpu-games", "ntsync", "gamemode-group"];
+const REST: [&str; 3] = ["ntsync", "gamemode-group", "dual-gpu-games"];
 
 fn fits(ctx: &Ctx, id: &str) -> bool {
     !matches!(ctx.state(id), TState::Unavailable(_) | TState::NotApplicable(_))
@@ -390,7 +383,7 @@ fn fill(st: &Rc<Studio>, p: &Page, ctx: &Ctx, here: &Here, at: Option<String>) {
     let text = label("", &["lo-cmd"]);
     text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     text.set_xalign(0.0);
-    let l = Rc::new(Line { st: Rc::downgrade(st), o: RefCell::new(kept.fit(here)), text, copy: main_button(tr("g7.copy")), after: RefCell::default(), folds: RefCell::default(), example: shown.is_some() });
+    let l = Rc::new(Line { st: Rc::downgrade(st), o: RefCell::new(kept.fit(here)), text, copy: main_button(tr("g7.copy")), after: RefCell::default(), example: shown.is_some() });
     st.keep(l.clone());
     // ---- every game
     let every = group(tr("g7.every"), "");
@@ -409,8 +402,12 @@ fn fill(st: &Rc<Studio>, p: &Page, ctx: &Ctx, here: &Here, at: Option<String>) {
     every.add(&frame_rate(st));
     // ---- the others, last and quiet
     let rest = group("", "");
-    let away = back.iter().filter(|id| !fits(ctx, id)).count();
-    let f = rest.fold(tr("g7.rest"), &if away > 0 { trn("g7.away", away, &[]) } else { String::new() });
+    let names: Vec<&str> = back.iter().map(|id| match *id {
+        "ntsync" => "NTSync",
+        "gamemode-group" => "GameMode",
+        _ => tr("g7.rest_card"),
+    }).collect();
+    let f = rest.fold(tr("g7.rest"), &names.join(tr("g7.comma")));
     for id in back {
         own(&|r| f.add(r), id);
     }
@@ -447,9 +444,6 @@ fn fill(st: &Rc<Studio>, p: &Page, ctx: &Ctx, here: &Here, at: Option<String>) {
     match (at, shown) {
         (_, Some(w)) => super::propwin::open(st, &l.o.borrow(), if w.is_empty() { "steam" } else { &w }),
         (Some(id), _) => {
-            if let Some(r) = l.folds.borrow().iter().find(|f| f.0 == id).and_then(|f| f.1.upgrade()) {
-                r.open(true);
-            }
             arrive_at(&p.root, &id);
         }
         _ => {}

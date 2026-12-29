@@ -1,11 +1,11 @@
 //! A game's cover: upright, two wide and three high. A game that only has a wide picture shows it
-//! whole in the middle, over itself enlarged, soft and darker; one without a picture shows its first
-//! letter.
+//! whole in the middle, over itself enlarged, soft and darker; one without a picture bears its
+//! name.
 use crate::theme;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::gdk_pixbuf::{InterpType, Pixbuf};
-use gtk::{gdk, glib, graphene, gsk};
+use gtk::{gdk, glib, graphene, gsk, pango};
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 
@@ -36,7 +36,7 @@ mod imp {
     #[derive(Default)]
     pub struct Cover {
         pub art: RefCell<Option<Art>>,
-        pub letter: RefCell<String>,
+        pub name: RefCell<String>,
         pub least: Cell<f64>,
     }
 
@@ -85,9 +85,27 @@ mod imp {
                     sn.append_scaled_texture(t, gsk::ScalingFilter::Trilinear, &graphene::Rect::new(0.0, (h - th) / 2.0, w, th));
                 }
                 None => {
-                    let l = o.create_pango_layout(Some(&self.letter.borrow()));
-                    let (lw, lh) = l.pixel_size();
-                    sn.translate(&graphene::Point::new((w - lw as f32) / 2.0, (h - lh as f32) / 2.0));
+                    let l = o.create_pango_layout(Some(&self.name.borrow()));
+                    let wide = w * 0.84;
+                    l.set_alignment(pango::Alignment::Center);
+                    let mut f = o.pango_context().font_description().unwrap_or_default();
+                    f.set_weight(pango::Weight::Semibold);
+                    // as large as it goes in with every word whole
+                    for part in [0.17, 0.145, 0.125, 0.105, 0.09] {
+                        f.set_absolute_size(f64::from(w) * part * f64::from(pango::SCALE));
+                        l.set_font_description(Some(&f));
+                        l.set_wrap(pango::WrapMode::Word);
+                        l.set_width((wide * pango::SCALE as f32) as i32);
+                        let (lw, lh) = l.pixel_size();
+                        if lw as f32 <= wide && lh as f32 <= h * 0.8 {
+                            break;
+                        }
+                    }
+                    l.set_wrap(pango::WrapMode::WordChar);
+                    l.set_ellipsize(pango::EllipsizeMode::End);
+                    l.set_height((h * 0.8 * pango::SCALE as f32) as i32);
+                    let lh = l.pixel_size().1;
+                    sn.translate(&graphene::Point::new((w - wide) / 2.0, (h - lh as f32) / 2.0));
                     sn.append_layout(&l, &o.color());
                 }
             }
@@ -104,7 +122,7 @@ impl Cover {
     /// `least`: how wide it is at least, in rem.
     pub fn new(name: &str, least: f64) -> Cover {
         let c: Cover = glib::Object::new();
-        c.imp().letter.replace(name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_default());
+        c.imp().name.replace(name.into());
         c.imp().least.set(least);
         c
     }
