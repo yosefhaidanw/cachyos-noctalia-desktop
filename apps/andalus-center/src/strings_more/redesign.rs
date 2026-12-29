@@ -174,10 +174,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("wait.leave", "Close anyway", "إغلاق مع ذلك"),
     ("wait.title", "What you chose", "ما اخترته"),
     // the look
-    ("lk.trying", "Only a preview", "معاينة فقط"),
-    ("lk.add", "Add to the review", "أضِف إلى المراجعة"),
     ("lk.waits", "In the review", "في المراجعة"),
-    ("lk.out", "Take out", "أزِله"),
     ("rev.out", "Leave out: {}", "استبعد: {}"),
     ("lk.ready", "Ready looks", "مظاهر جاهزة"),
     ("lk.save", "Save mine", "حفظ مظهري"),

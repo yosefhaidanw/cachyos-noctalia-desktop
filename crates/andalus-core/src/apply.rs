@@ -914,6 +914,11 @@ fn look_check(run: &str, steps: &[UserStep], root: &[Option<String>]) -> Vec<Str
     v
 }
 
+fn no_klassy_icons() -> bool {
+    let data = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/share")));
+    data.is_some_and(|d| ["klassy", "klassy-dark"].iter().all(|t| !d.join("icons").join(t).exists()))
+}
+
 /// The same after an undo, from the journal entries it put back.
 pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
     use crate::settings as st;
@@ -939,6 +944,10 @@ pub fn notify_after_undo(entries: &[Entry]) -> Vec<String> {
             _ => vec![],
         };
         k.extend(v.into_iter().map(str::to_string));
+    }
+    // (klassy-icons.sh took the icon themes away that it had made: they are not made once more)
+    if entries.iter().any(|e| e.kind == "task" && e.key.starts_with("klassy-icons")) && no_klassy_icons() {
+        k.remove("klassy");
     }
     let mut said = st::notify_all(&k);
     let lang = crate::l10n::session_lang();

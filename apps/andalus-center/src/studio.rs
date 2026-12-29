@@ -1217,6 +1217,10 @@ impl Studio {
         };
         if let Some(sh) = self.shell.borrow().as_ref() {
             sh.sill.set_visible(here);
+            // (much of the look works at once: that something waits is only said when it does)
+            if let Some(rest) = sh.sill.child_by_name("rest") {
+                rest.set_opacity(if self.page.borrow().as_str() == "center-look" { 0.0 } else { 1.0 });
+            }
             if here {
                 // (as high while nothing waits as when something does)
                 sh.bar.add_css_class("waits");

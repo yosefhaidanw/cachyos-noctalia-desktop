@@ -72,6 +72,31 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
                 let st = st.clone();
                 glib::timeout_add_local_once(Duration::from_secs(5), move || st.press_next());
             }
+            // =click:<words>;<words>: the buttons with these words ("_" for a space), one after another
+            None if what.starts_with("click:") => {
+                let words: Vec<String> = what["click:".len()..].split(';').map(|w| w.replace('_', " ")).collect();
+                let st = st.clone();
+                glib::spawn_future_local(async move {
+                    for w in words {
+                        let win: gtk::Widget = st.win.clone().upcast();
+                        let mut v = vec![];
+                        let has = |b: &gtk::Widget| {
+                            let mut l = vec![];
+                            found(b, &|x| x.downcast_ref::<gtk::Label>().is_some_and(|l| l.text().trim_matches(['\u{200f}', '\u{2066}', '\u{2069}']) == w), &mut l);
+                            !l.is_empty()
+                        };
+                        found(&win, &|x| x.is_mapped() && x.is_sensitive() && (x.is::<gtk::Button>() || x.css_name() == "toggle") && has(x), &mut v);
+                        match v.last() {
+                            Some(b) => {
+                                eprintln!("click: {w}");
+                                if let Some(b) = b.downcast_ref::<gtk::Button>() { b.emit_clicked() } else { b.activate(); }
+                            }
+                            None => eprintln!("click: nothing says {w}"),
+                        }
+                        glib::timeout_future(Duration::from_millis(1100)).await;
+                    }
+                });
+            }
             None if what.starts_with("gone:") => crate::gone::ask(&st, &what["gone:".len()..]),
             None => match what.strip_prefix("open:") {
                 Some(t) => {

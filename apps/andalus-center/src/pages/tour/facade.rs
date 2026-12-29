@@ -1,5 +1,5 @@
 //! "What should your desktop look like?": as it is, the Andalus desktop, or a ready look. A press on
-//! a small picture only shows it large; it is chosen with the button under that, or its plus.
+//! a small picture only shows it large; it is chosen with the button under that.
 use super::{column, halves};
 use crate::desktop::Desk;
 use crate::engine::{self, Ctx, Level};
@@ -97,7 +97,7 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, lc:
     for (id, name) in all {
         let face = gtk::Button::new();
         let card = Card::new(&face, &desk(ctx, &lc, &id).near_pic(), &name, None);
-        card.no_signs();
+        card.in_words(true, "lk7.chosen");
         let (u, w, i) = (Rc::downgrade(&ui), Rc::downgrade(st), id.clone());
         face.connect_clicked(move |_| {
             if let (Some(u), Some(st)) = (u.upgrade(), w.upgrade()) {
@@ -105,15 +105,6 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, lc:
                 sync(&u, &st);
             }
         });
-        if !id.is_empty() {
-            let (u, w, i) = (Rc::downgrade(&ui), Rc::downgrade(st), id.clone());
-            card.with_add(&name).connect_clicked(move |_| {
-                if let (Some(u), Some(st)) = (u.upgrade(), w.upgrade()) {
-                    u.seen.replace(i.clone());
-                    take(&u, &st);
-                }
-            });
-        }
         shelf.put(&card);
         ui.cards.borrow_mut().push((id, card));
     }
@@ -125,6 +116,13 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, title: &gtk::Box, lc:
         }
     });
     sync(&ui, st);
+    // the person's own wallpaper, once it is found
+    let p = holder.downgrade();
+    crate::desktop::wall::look(ctx.studio, move || {
+        if let Some(p) = p.upgrade() {
+            crate::pic::draw_again(p.upcast_ref());
+        }
+    });
     let page = halves(title, &left, &r);
     page.set_vexpand(true);
     holder.append(&page);

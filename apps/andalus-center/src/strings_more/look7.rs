@@ -1,0 +1,20 @@
+//! Appearance: what is looked at, used, and put back (key, English, Arabic).
+pub const STRINGS: &[(&str, &str, &str)] = &[
+    ("lk7.use", "Use it now", "استخدمه الآن"),
+    ("lk7.add", "Add to the changes", "أضِف إلى التغييرات"),
+    ("lk7.out", "Take it out", "أزِله"),
+    ("lk7.keep", "Keep this one", "أبقِ هذا"),
+    ("lk7.rest", "This is how your desktop looks now.", "هكذا يبدو سطح مكتبك الآن."),
+    ("lk7.rest_w", "This is how it will look after your review.", "هكذا سيبدو بعد مراجعتك."),
+    ("lk7.in_use", "In use.", "مستخدم."),
+    ("lk7.waits", "Waits for your review.", "ينتظر مراجعتك."),
+    ("lk7.other", "In use, but another one waits for your review.", "مستخدم، لكن غيره ينتظر مراجعتك."),
+    ("lk7.changing", "Changing…", "يتغيّر الآن…"),
+    ("lk7.chosen", "Chosen", "اخترته"),
+    ("lk7.compare", "Compare with before", "قارِن بما كان"),
+    ("lk7.before", "Before", "قبل"),
+    ("lk7.now", "Now", "الآن"),
+    ("lk7.was", "This is how it looked before.", "هكذا كان يبدو من قبل."),
+    ("lk7.back", "Put the old look back", "أعِد المظهر السابق"),
+    ("lk7.history", "In the history", "في السجل"),
+];

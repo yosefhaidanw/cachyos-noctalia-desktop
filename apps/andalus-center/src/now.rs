@@ -137,6 +137,13 @@ pub fn do_now(st: &Rc<Studio>, ids: &[String], on: bool) {
     ask(st, Wish { key: key(&ctx.tweaks, ids), ids: ids.to_vec(), what: Do::Set(on) });
 }
 
+/// Put back what these runs changed, in this order (for a page that keeps a way back of its own);
+/// `ids`: the settings that are other ones after it.
+pub fn put_back(st: &Rc<Studio>, runs: Vec<String>, ids: Vec<String>) {
+    let Some(ctx) = st.ctx.borrow().clone() else { return };
+    ask(st, Wish { key: key(&ctx.tweaks, &ids), ids, what: Do::Undo(Back { runs, on: vec![] }) });
+}
+
 fn key(all: &[Tweak], ids: &[String]) -> String {
     let mut v: Vec<&str> = ids.iter().map(|id| all.iter().find(|t| t.id == *id).and_then(|t| t.choice.as_deref()).unwrap_or(id)).collect();
     v.sort_unstable();
