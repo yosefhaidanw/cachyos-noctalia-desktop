@@ -32,6 +32,7 @@
 //! ANDALUS_CENTER_DETAILS=<tweak id> opens that tweak's Details on the Tweaks and System pages
 //! (<app or launcher id>: on the Apps page);
 //! ANDALUS_CENTER_LOOK_EXPAND=<group,…> opens those groups of the Look page (screenshots);
+//! ANDALUS_CENTER_WALL=<file> stands for the person's wallpaper (pictures never show the real one);
 //! ANDALUS_CENTER_LOOK=<preset>[,<option>…] chooses them on the Look step (screenshots, tests).
 //! ANDALUS_CENTER_DECORATION_LAYOUT=<layout> stands in for the desktop's gtk-decoration-layout for
 //! this run, e.g. "close,minimize,maximize:".
