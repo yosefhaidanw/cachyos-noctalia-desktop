@@ -250,7 +250,7 @@ pub struct Studio {
     /// what got room at its end because the bar lies over it: the margin and the height it had
     room: RefCell<Vec<(glib::WeakRef<gtk::Widget>, i32, i32)>>,
     room_soon: Cell<bool>,
-    watched: RefCell<Vec<glib::WeakRef<gtk::Adjustment>>>,
+    watched: RefCell<Vec<(glib::WeakRef<gtk::ScrolledWindow>, glib::WeakRef<gtk::Widget>)>>,
     /// "Something wrong?" in the open page's heading; without one it stands at the end of the tabs
     head_wrong: RefCell<glib::WeakRef<gtk::Button>>,
     /// the window may close although something waits
@@ -385,6 +385,17 @@ impl Studio {
                 }
             }
             glib::Propagation::Proceed
+        });
+        let w = st.me.clone();
+        st.win.connect_realize(move |win| {
+            let w = w.clone();
+            if let Some(c) = win.frame_clock() {
+                c.connect_after_paint(move |_| {
+                    if let Some(st) = w.upgrade() {
+                        st.grown_under_the_bar();
+                    }
+                });
+            }
         });
         let w = Rc::downgrade(&st);
         st.win.connect_focus_widget_notify(move |_| {
@@ -1256,13 +1267,38 @@ impl Studio {
         }
     }
 
+    /// How much of the page the bar covers (as high as it will be: it may still be rising), and where
+    /// that begins.
+    fn under_bar(&self, sh: &Shell) -> (i32, f64) {
+        let bar = sh.sill.child().map_or(0, |c| c.measure(gtk::Orientation::Vertical, sh.toast.width()).1) + theme::rem(0.5);
+        (bar, f64::from(sh.toast.height() - bar))
+    }
+
+    /// After a picture was laid out: has a page that ended above the bar grown under it? (It is filled
+    /// later, or something in it was opened. GTK keeps what it measured: this costs nothing.)
+    fn grown_under_the_bar(&self) {
+        if !self.raised.get() || self.watched.borrow().is_empty() || self.room_soon.get() {
+            return;
+        }
+        let shell = self.shell.borrow();
+        let Some(sh) = shell.as_ref() else { return };
+        let (_, top) = self.under_bar(sh);
+        let under = self.watched.borrow().iter().filter_map(|(v, i)| v.upgrade().zip(i.upgrade())).any(|(v, inner)| {
+            v.is_mapped() && v.compute_bounds(&sh.toast).is_some_and(|b| f64::from(b.y()) + f64::from(inner.measure(gtk::Orientation::Vertical, v.child().map_or(-1, |c| c.width())).0) > top)
+        });
+        drop(shell);
+        if under {
+            self.make_room();
+        }
+    }
+
     fn give_room(&self) {
         let shell = self.shell.borrow();
         let Some(sh) = shell.as_ref().filter(|_| self.raised.get() && self.room.borrow().is_empty()) else { return };
         let Some(page) = sh.stack.visible_child() else { return };
         // (as high as it will be: it may still be rising)
-        let bar = sh.sill.child().map_or(0, |c| c.measure(gtk::Orientation::Vertical, sh.toast.width()).1) + theme::rem(0.5);
-        let top = f64::from(sh.toast.height() - bar);
+        let (bar, top) = self.under_bar(sh);
+        self.watched.borrow_mut().clear();
         let mut all = vec![];
         scrollers(&page, &mut all);
         for v in all {
@@ -1276,18 +1312,7 @@ impl Studio {
             // (what is there ends above the bar: the rest is only ground. A page that is still being
             // filled is looked at again when it has grown)
             if f64::from(b.y()) + f64::from(least) <= top {
-                let a = v.vadjustment();
-                if !self.watched.borrow().iter().any(|w| w.upgrade().as_ref() == Some(&a)) {
-                    self.watched.borrow_mut().push(a.downgrade());
-                    let (me, it) = (self.me.clone(), inner.downgrade());
-                    a.connect_upper_notify(move |_| {
-                        // (not for the room it got itself)
-                        let new = |st: &Rc<Studio>| st.raised.get() && !st.room.borrow().iter().any(|r| r.0.upgrade() == it.upgrade());
-                        if let Some(st) = me.upgrade().filter(new) {
-                            st.make_room();
-                        }
-                    });
-                }
+                self.watched.borrow_mut().push((v.downgrade(), inner.downgrade()));
                 continue;
             }
             self.room.borrow_mut().push((inner.downgrade(), inner.margin_bottom(), inner.height_request()));

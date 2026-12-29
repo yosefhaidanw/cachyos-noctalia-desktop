@@ -583,6 +583,10 @@ button.room-end { margin: 1rem 0 .2rem 0; }
 .eac-step:dir(rtl) .eac-step-body { margin: .6rem 2.1rem 0 0; }
 
 /* ---------- history and profiles ---------- */
+/* (the list runs to the window's foot, its last row ends above it) */
+.pg.runs { padding-bottom: 0; }
+.runs-end { margin-bottom: 1.75rem; }
+.small .runs-end { margin-bottom: 1rem; }
 .time { padding: 0 .3rem .3rem .3rem; }
 togglebutton.when, button.when {
   min-height: 3.3rem; padding: .3rem .9rem .3rem .4rem; margin: 0; border-radius: .5rem; font-weight: 400; color: var(--ink); background: none; box-shadow: none;

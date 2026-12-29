@@ -211,6 +211,7 @@ impl Drop for Page {
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let page = Areas::new(GAP, plan);
     page.add_css_class("pg");
+    page.add_css_class("runs");
     let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let s = status(st);
     s.say(tr("or.changed"), tr("ut.h_sub"));
@@ -232,6 +233,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
     inner.append(&list);
     inner.append(&older);
+    inner.add_css_class("runs-end");
     c.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&inner).build());
     page.put("c", &c);
     let holder = super::home::room();

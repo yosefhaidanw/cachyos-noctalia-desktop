@@ -308,6 +308,11 @@ fn pieces(w: &gtk::Widget, root: &gtk::Widget, clip: &graphene::Rect, out: &mut 
     if let Some(a) = w.downcast_ref::<gtk::ScrolledWindow>().map(|s| s.vadjustment()).filter(|a| a.upper() > a.page_size() + 1.0) {
         // (long lists do; the home page must not)
         eprintln!("scrolls: {:.0} of {:.0}", a.page_size(), a.upper());
+        // (what scrolls runs out of the window; a cut just above its foot looks like a mistake)
+        let left = root.height() as f32 - b.y() - b.height();
+        if (2.0..48.0).contains(&left) {
+            eprintln!("scrolls: ends {left:.0} px above the foot: {}", w.css_classes().join("."));
+        }
     }
     if w.is::<gtk::Viewport>() || w.is::<gtk::Stack>() || w.is::<gtk::ListView>() {
         match clip.intersection(&b) {
@@ -457,7 +462,7 @@ fn keys(win: &gtk::ApplicationWindow) {
     let name = |w: &gtk::Widget| format!("{} {} \"{}\"", w.css_name(), w.css_classes().join("."), words(w));
     gtk::prelude::GtkWindowExt::set_focus(win, gtk::Widget::NONE);
     let mut way: Vec<gtk::Widget> = vec![];
-    let (mut again, mut fresh) = (0, 0);
+    let (mut again, mut fresh, mut beside) = (0, 0, 0);
     for _ in 0..1500 {
         // (as the key does it)
         let before = gtk::prelude::GtkWindowExt::focus(win);
@@ -516,6 +521,23 @@ fn keys(win: &gtk::ApplicationWindow) {
         if (f.is::<gtk::Button>() || f.is::<gtk::Switch>()) && f.width().min(f.height()) < 32 {
             eprintln!("keys: small for a finger: {}x{} {}", f.width(), f.height(), name(&f));
         }
+        // (the bar for what waits lies over the page: what has the keyboard is never under it)
+        let mut bar = vec![];
+        found(root, &|w| w.has_css_class("actionbar-bottom"), &mut bar);
+        if let Some(bar) = bar.first().filter(|b| !f.is_ancestor(*b)).cloned() {
+            let hidden = || f.compute_bounds(root).zip(bar.compute_bounds(root)).is_some_and(|(f, b)| f.intersection(&b).is_some_and(|i| i.height() > 1.0));
+            let since = std::time::Instant::now();
+            let mut under = hidden();
+            while (under || since.elapsed() < Duration::from_millis(60)) && since.elapsed() < Duration::from_millis(900) {
+                glib::MainContext::default().iteration(false);
+                std::thread::sleep(Duration::from_millis(2));
+                under = hidden();
+            }
+            beside += 1;
+            if under {
+                eprintln!("keys: under the bar: {}", name(&f));
+            }
+        }
         if !seen {
             eprintln!("keys: out of sight: {}", name(&f));
         }
@@ -530,6 +552,9 @@ fn keys(win: &gtk::ApplicationWindow) {
     let mut all = vec![];
     pressables(root, &mut all);
     eprintln!("keys: {} stops, {} to press", way.len(), all.len());
+    if beside > 0 {
+        eprintln!("keys: {beside} stops with the bar over the page");
+    }
     for (i, f) in way.iter().enumerate() {
         let b = f.compute_bounds(root).unwrap_or(graphene::Rect::new(0.0, 0.0, 0.0, 0.0));
         eprintln!("way: {i} {:.0},{:.0} {}", b.x(), b.y(), name(f));
