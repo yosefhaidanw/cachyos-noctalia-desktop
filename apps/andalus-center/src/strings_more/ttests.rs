@@ -35,8 +35,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tt.cpu_d", "Ten seconds of full load, with the temperature", "عشر ثوانٍ من الحمل الكامل مع درجة الحرارة"),
     ("tt.kbd_count_0", "No key tested yet", "لم يُختبر أي مفتاح بعد"),
     ("tt.mouse_count_0", "No button tested yet", "لم يُختبر أي زر بعد"),
-    ("tt.title", "Test it yourself", "اختبره بنفسك"),
-    ("tt.sub", "Try it before and after a fix. Nothing runs until you press a button.", "جرّبه قبل الإصلاح وبعده. لا يعمل شيء حتى تضغط زرًا."),
     ("tt.start", "Start", "ابدأ"),
     ("tt.stop", "Stop", "إيقاف"),
     ("tt.again", "Test again", "أعد الاختبار"),

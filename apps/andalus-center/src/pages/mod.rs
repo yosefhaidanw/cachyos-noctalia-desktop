@@ -17,6 +17,7 @@ pub mod eac;
 pub mod eac_run;
 pub mod games;
 pub mod gear;
+pub mod help;
 pub mod home;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod key_row;
@@ -36,6 +37,7 @@ pub mod perf;
 pub mod pointer;
 pub mod look;
 pub mod looks;
+mod map;
 pub mod phone;
 mod propwin;
 pub mod report;
@@ -60,6 +62,7 @@ pub mod ttests;
 pub mod tweakrow;
 pub mod tweaks;
 pub mod updates;
+pub mod visit;
 pub mod welcome;
 pub mod windows;
 
@@ -136,7 +139,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "eac" => eac::build(st),
         "windows" => windows::build(st),
         "phone" => phone::build(st),
-        "troubleshoot" => trouble::build(st),
+        "troubleshoot" => help::build(st),
         "report" => report::build(st),
         "sensors" => sensors::build(st),
         "measures" if std::env::var_os("ANDALUS_KIT").is_some() => crate::measure::samples(st),
@@ -145,7 +148,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "games" => games::build(st),
         "devices" => devices::build(st),
         crate::order::THING => thing::build(st),
-        "map" => thing::map(st),
+        "map" => map::build(st),
         "settings" => settings::build(st),
         "kit" => crate::kit::show::build(st),
         p if machine::is_stage(p) => machine::build(st, p),

@@ -38,10 +38,10 @@
 //! this run, e.g. "close,minimize,maximize:".
 //! ANDALUS_CENTER_FONT_RENDERING=automatic keeps GTK's automatic font rendering (it cuts the top
 //! off some letters; the default is "manual", docs/14 §13.10).
-//! ANDALUS_CENTER_TS_RUN=<tool,…|all> runs those Troubleshoot checks when the page opens (with
-//! ANDALUS_CENTER_OPEN=<area>); ANDALUS_CENTER_TS_CONFIRM=<tool>/<action> then opens that fix's
-//! confirmation (screenshots); ANDALUS_CENTER_DETAILS=<tool> opens that tool's Details.
-//! ANDALUS_CENTER_TS_FAKE=<dir> runs no Troubleshoot script: every tool fits and a check prints
+//! ANDALUS_CENTER_OPEN=<trouble|everything|tests|test-<id>|about-<part>> opens that on Help;
+//! ANDALUS_CENTER_HELP=<main|yes|no|skip|undo|over,…> then presses those buttons of the visit, one
+//! after the other.
+//! ANDALUS_CENTER_TS_FAKE=<dir> runs none of Help's scripts: every tool fits and a check prints
 //! <dir>/<tool>.txt (ANDALUS_CENTER_TS_FAKE_SLOW=<ms>: each run takes that long).
 //! ANDALUS_CENTER_TT_FAKE=1 runs the Troubleshoot tests on canned devices and results (no program,
 //! no device, no sound); ANDALUS_CENTER_TT_RUN=<test,…|all> starts those tests when the area opens.

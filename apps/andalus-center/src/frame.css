@@ -865,8 +865,5 @@ button.basket-go.gl-do { margin: 0; padding: 0 1.2rem; }
 .up-top { margin: .5rem 0 0 0; }
 .up-top:dir(ltr) { margin-left: 6.9rem; }
 .up-top:dir(rtl) { margin-right: 6.9rem; }
-.map-room > button { min-height: 1.9rem; padding: 0 .5rem; margin: 0 -.5rem; border-radius: .4rem; font-weight: 400; }
-.map-room > button:hover { background: var(--subtle); }
-.map-room > box { margin-bottom: .35rem; }
 .wrong-line { margin: .3rem 0 .6rem 0; }
 .rail-row label { line-height: 1.05; margin-top: -.05rem; }

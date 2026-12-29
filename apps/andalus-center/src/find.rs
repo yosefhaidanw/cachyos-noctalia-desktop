@@ -565,13 +565,13 @@ fn fixes(m: &Manifest, fits: &[bool], tests: &std::collections::BTreeSet<&'stati
         at: Some(t.id.clone()),
         sign: area(&t.group).map_or(Sign::Place, |g| Sign::Icon(g.icon.clone())),
     }));
-    v.extend(ttests::all().filter(|(id, g)| tests.contains(id) && here(g)).map(|(id, g)| Hit {
+    v.extend(ttests::all().filter(|id| tests.contains(id)).map(|id| Hit {
         title: try_tr(&format!("tt.{id}")).unwrap_or(id).into(),
         names: pair(&format!("tt.{id}")),
         kind: tr("find.test").into(),
         words: format!("{} test check اختبار فحص", pair(&format!("tt.{id}_d"))),
         page: "troubleshoot".into(),
-        at: Some(g.into()),
+        at: Some(format!("test-{id}")),
         sign: Sign::Glyph("perf"),
     }));
     v

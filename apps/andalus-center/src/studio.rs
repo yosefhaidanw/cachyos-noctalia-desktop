@@ -856,7 +856,7 @@ impl Studio {
         let w = Rc::downgrade(self);
         wrong.connect_clicked(move |_| {
             if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
-                st.go_at("troubleshoot", p.fix.first().map(|f| (*f).into()));
+                st.go_at("troubleshoot", Some(crate::pages::help::of_part(p)));
             }
         });
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -976,7 +976,6 @@ impl Studio {
                 "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" | "profiles" => sh.ground.set_light(0.8, Some(crate::pages::center::court)),
                 "review" | "apply" | "done" | "status" | "updates" | "safety" | "sensors" | "startup" | "space" | "report" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
-                "troubleshoot" => sh.ground.set_light(0.78, Some(crate::pages::trouble::court)),
                 p if p.starts_with("part-") => sh.ground.set_light(0.96, Some(crate::pages::part::court)),
                 _ => sh.ground.set_light(0.96, None),
             }
@@ -1495,7 +1494,7 @@ impl Studio {
             // (a page opened from the first part: that one)
             h.light(part.and_then(|x| place.parts.iter().position(|p| p.id == x.id)).unwrap_or(0));
         }
-        sh.wrong.set_visible(part.is_some_and(|p| !p.fix.is_empty() && !crate::pages::thing::repairs_here(p)));
+        sh.wrong.set_visible(part.is_some_and(|p| !p.fix.is_empty()));
     }
 
     pub fn on_up(&self, f: impl Fn() -> bool + 'static) {

@@ -5,7 +5,7 @@
 //! The words are kept by meaning, not by sentence: "الصوت ما يشتغل" says *sound* and *dead*, and so do
 //! "no audio" and "معنديش الصوت". A symptom lists the meanings that together point to it. When a thing
 //! is named, it counts more than how badly it does: "the update hung" is about the update.
-use crate::trouble::{Manifest, Report, Status, L};
+use crate::trouble::{Level, Manifest, Report, Status, L};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
@@ -43,6 +43,9 @@ pub struct Step {
     /// the findings it answers
     #[serde(default)]
     pub when: Vec<String>,
+    /// of a test: the step that comes next when it went well
+    #[serde(default)]
+    pub yes: Option<String>,
     /// `tool.action` that takes it back
     #[serde(default)]
     pub back: Option<String>,
@@ -193,6 +196,9 @@ impl Symptoms {
             if !used.contains(id.as_str()) {
                 return Err(format!("step {id} is used by no symptom"));
             }
+            if s.yes.as_ref().is_some_and(|y| s.test.is_none() || !self.step.contains_key(y)) {
+                return Err(format!("step {id}: \"yes\" is for a test and names a step"));
+            }
             if let Some(k) = s.when.iter().find(|k| !m.msg.contains_key(*k)) {
                 return Err(format!("step {id}: unknown finding {k}"));
             }
@@ -289,6 +295,9 @@ impl Symptoms {
     /// from easy to thorough. What is not needed is not there.
     pub fn plan(&self, s: &Symptom, m: &Manifest, fits: &dyn Fn(&str) -> bool, seen: &BTreeMap<String, Report>) -> Vec<Next> {
         let mut v = vec![];
+        // (what another trouble's tool says is not said here)
+        let mine: BTreeSet<&str> = self.asks(s, m).into_iter().map(|x| x.0).collect();
+        let seen: BTreeMap<&str, &Report> = seen.iter().filter(|(t, _)| mine.contains(t.as_str())).map(|(t, r)| (t.as_str(), r)).collect();
         for (id, only) in s.all_steps() {
             let Some(x) = self.step.get(id) else { continue };
             let found = seen.values().flat_map(|r| &r.statuses).filter(|f| x.when.contains(&f.key)).max_by_key(|f| f.level).cloned();
@@ -306,6 +315,17 @@ impl Symptoms {
         }
         v.sort_by_key(|n| std::cmp::Reverse(n.found.as_ref().map(|f| f.level)));
         v
+    }
+
+    /// The worst that was found for this trouble: what a step answers first; else what its own tool
+    /// says and no step of any trouble answers ("it did not come back from sleep").
+    pub fn finding(&self, s: &Symptom, plan: &[Next], seen: &BTreeMap<String, Report>) -> Option<Status> {
+        let bad = |f: &&Status| f.level >= Level::Warn;
+        let own = || {
+            let (t, _) = s.looks().next()?;
+            seen.get(t)?.statuses.iter().filter(bad).filter(|f| !self.step.values().any(|x| x.when.contains(&f.key))).max_by_key(|f| f.level)
+        };
+        plan.iter().filter_map(|n| n.found.as_ref()).filter(bad).max_by_key(|f| f.level).or_else(own).cloned()
     }
 }
 

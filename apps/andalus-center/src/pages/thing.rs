@@ -1,21 +1,15 @@
 //! A part of a place that has no page of its own making (sound, Bluetooth, the network, the default
-//! apps): what order.rs lists for it. Its settings, the doors to KDE's own pages, and its repairs,
-//! the same cards the Fixes page has. And the map: every place with its parts, on one page.
+//! apps): what order.rs lists for it. Its settings and the doors to KDE's own pages.
 use super::home::{heading, room};
 use super::part::way;
 use super::tweaks::Guests;
 use crate::i18n::tr;
 use crate::order::{self, Part};
-use crate::shelf::{self, Shelf};
+use crate::shelf;
 use crate::studio::Studio;
 use crate::widgets::label;
 use adw::prelude::*;
 use std::rc::Rc;
-
-/// The parts whose repairs are shown on their own page, not only linked.
-pub fn repairs_here(p: &Part) -> bool {
-    p.page == order::THING && matches!(p.id, "sound" | "bluetooth" | "printers" | "net")
-}
 
 /// The doors to KDE's pages, those that are there on this PC.
 fn doors(st: &Rc<Studio>, p: &'static Part) -> gtk::Box {
@@ -50,46 +44,8 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if !p.tweaks.is_empty() {
         Guests::shelf(st, &top, p.tweaks);
     }
-    if repairs_here(p) {
-        top.set_margin_bottom(crate::theme::rem(1.2));
-        return super::trouble::part(st, p, &top);
-    }
     let head = super::title(tr(p.name), p.said());
     let page = shelf::page(&head, &top);
-    page.set_vexpand(true);
-    page.upcast()
-}
-
-/// Every place and its parts.
-pub fn map(st: &Rc<Studio>) -> gtk::Widget {
-    let head = super::title(tr("or.map"), tr("or.map_d"));
-    let shelf = Shelf::new(15.0, 11.0);
-    for p in order::PLACES.iter().filter(|p| !p.parts.is_empty()) {
-        let r = room();
-        r.add_css_class("map-room");
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        line.append(&crate::glyph::Glyph::new(p.icon, 20));
-        line.append(&heading(tr(p.name)));
-        r.append(&line);
-        for x in p.parts {
-            let b = gtk::Button::with_label(tr(x.name));
-            b.add_css_class("flat");
-            b.add_css_class("map-row");
-            if let Some(l) = b.child().and_downcast::<gtk::Label>() {
-                l.set_xalign(0.0);
-                l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            }
-            let w = Rc::downgrade(st);
-            b.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    st.go_part(x);
-                }
-            });
-            r.append(&b);
-        }
-        shelf.put(&r);
-    }
-    let page = shelf::page(&head, &shelf);
     page.set_vexpand(true);
     page.upcast()
 }

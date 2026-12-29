@@ -8,6 +8,7 @@
 #           offer is passed over; a step whose finding is there moves to the top; "x?" = only with one
 #   near    "Not this?"
 # steps: do = tool.action · test = a test · go = a part of the app · tell = something the person does
+#   yes = the step that comes next when the test went well
 #   when = the findings (messages of the manifest) it answers · back = the action that takes it back
 #   undo: none (nothing stays changed) · back (one press back) · kept (a copy is kept) · gone (deleted) · update
 schema = 1
@@ -351,12 +352,12 @@ near = []
 unmute = { when = ["audio_out_muted", "audio_out_low"], do = "audio.unmute", undo = "none", en = "Unmute", ar = "ألغِ الكتم" }
 mic-on = { when = ["audio_in_muted"], do = "audio.unmute-mic", undo = "none", en = "Switch the microphone on", ar = "شغّل الميكروفون" }
 choose-output = { when = ["audio_not_plugged", "audio_no_output", "audio_card_off"], do = "sound.output", undo = "back", en = "Choose where the sound goes", ar = "اختر أين يخرج الصوت", why = { en = "Sound often goes to a screen or a headset that is plugged in but not in use.", ar = "كثيرًا ما يذهب الصوت إلى شاشة أو سماعة موصولة لا تستعملها." } }
-sound-test = { test = "speakers", en = "Play a test sound", ar = "شغّل صوتًا تجريبيًا", why = { en = "If you hear it, the PC is fine and one program is silent.", ar = "إن سمعته فالحاسوب سليم والصامت برنامج واحد." } }
+sound-test = { test = "speakers", yes = "one-program", en = "Play a test sound", ar = "شغّل صوتًا تجريبيًا", why = { en = "If you hear it, the PC is fine and one program is silent.", ar = "إن سمعته فالحاسوب سليم والصامت برنامج واحد." } }
 cable = { tell = true, en = "Check the plug and the headset's own volume wheel", ar = "تأكد من القابس ومن عجلة الصوت في السماعة نفسها", why = { en = "The PC cannot see either of them.", ar = "لا يستطيع الحاسوب رؤيتهما." } }
 restart-sound = { when = ["audio_not_running", "audio_unit_down"], do = "audio.restart", undo = "none", en = "Restart sound", ar = "أعد تشغيل الصوت", why = { en = "Helps when sound hangs. Programs may have to be started again before they are heard.", ar = "يفيد إن كان الصوت عالقًا. قد تحتاج البرامج إلى إعادة فتح ليُسمع صوتها." } }
 one-program = { go = "sound", en = "See if only one program is silent", ar = "انظر إن كان الصامت برنامجًا واحدًا", why = { en = "Each program has a volume of its own.", ar = "لكل برنامج مستوى صوت خاص به." } }
 forget-sound = { do = "audio.reset-state", undo = "kept", en = "Forget the sound settings…", ar = "انسَ إعدادات الصوت…", why = { en = "Volumes and chosen devices start fresh. A copy of the old ones is kept.", ar = "تبدأ مستويات الصوت والأجهزة المختارة من جديد، وتبقى نسخة من القديمة." } }
-mic-test = { test = "mic", en = "Record and listen", ar = "سجّل واستمع", why = { en = "If you hear yourself, only the program needs setting up.", ar = "إن سمعت نفسك فالبرنامج وحده يحتاج إلى ضبط." } }
+mic-test = { test = "mic", yes = "mic-allowed", en = "Record and listen", ar = "سجّل واستمع", why = { en = "If you hear yourself, only the program needs setting up.", ar = "إن سمعت نفسك فالبرنامج وحده يحتاج إلى ضبط." } }
 mic-allowed = { tell = true, en = "Choose the microphone inside the program", ar = "اختر الميكروفون داخل البرنامج نفسه", why = { en = "Discord, Zoom and browsers keep a choice of their own.", ar = "لدى Discord وZoom والمتصفحات اختيار خاص بها." } }
 bigger-buffer = { do = "audio-crackle.raise", undo = "back", back = "audio-crackle.undo", en = "Give sound more time", ar = "امنح الصوت وقتًا أطول", why = { en = "Larger buffers end most crackling under load. Sound comes a few hundredths of a second later.", ar = "ذاكرة أكبر تنهي الخشخشة عند ضغط العمل، ويتأخر الصوت بضعة أجزاء من مئة من الثانية." } }
 other-socket = { tell = true, en = "Plug it into another USB port, without a hub", ar = "صِله بمنفذ USB آخر دون موزّع", why = { en = "It shows whether the port or the device is at fault.", ar = "يبيّن هل العيب في المنفذ أم في الجهاز." } }
@@ -384,7 +385,7 @@ free-space = { when = ["try_space", "disk_full_root", "disk_full_home", "steam_l
 remove-lock = { when = ["lock_stale"], do = "pacman-lock.remove-lock", undo = "gone", en = "Remove the left-over lock…", ar = "أزِل القفل المتبقي…", why = { en = "An earlier update was cut off. Update right afterwards.", ar = "انقطع تحديث سابق. حدّث بعدها مباشرة." } }
 refresh-keys = { when = ["try_keys", "key_missing", "key_dir_missing", "key_dir_half"], do = "keyring.refresh", undo = "update", en = "Refresh the keys and update…", ar = "جدّد المفاتيح وحدّث…" }
 rank-mirrors = { when = ["try_mirror", "mirrors_empty"], do = "mirrors.rank", undo = "kept", en = "Choose faster servers…", ar = "اختر خوادم أسرع…", why = { en = "A few minutes. The old list is kept.", ar = "بضع دقائق، وتبقى القائمة القديمة." } }
-update-all = { when = ["try_ready", "pkg_deps_missing"], do = "packages.update", undo = "update", en = "Update everything…", ar = "حدّث كل شيء…", why = { en = "Faults in drivers are repaired by newer ones.", ar = "أعطال التعريفات تُصلحها إصدارات أحدث." } }
+update-all = { when = ["try_ready", "pkg_deps_missing"], go = "new", en = "Update everything", ar = "حدّث كل شيء", why = { en = "Faults in drivers are repaired by newer ones.", ar = "أعطال التعريفات تُصلحها إصدارات أحدث." } }
 conflict = { when = ["try_conflict", "try_holds"], tell = true, en = "Two packages want the same place. A helper has to see this", ar = "حزمتان تتنازعان المكان نفسه. يحتاج هذا إلى من يساعدك", why = { en = "We do not guess here: the wrong answer can stop the PC from starting.", ar = "لا نخمّن هنا، فالجواب الخطأ قد يمنع الحاسوب من الإقلاع." } }
 what-changed = { go = "undo:updates", en = "See what the update changed", ar = "انظر ماذا غيّر التحديث" }
 go-back = { go = "undo:before-update", en = "Go back to before the update…", ar = "ارجع إلى ما قبل التحديث…" }
@@ -418,7 +419,7 @@ vulkan-parts = { when = ["gpu_vk_missing", "gpu_vk_none"], do = "gpu.install-vul
 game-dialog = { go = "games:does-not-start", en = "One game only? Look here", ar = "لعبة واحدة فقط؟ انظر هنا" }
 steam-cache = { do = "steam.clear-cache", undo = "gone", en = "Clear Steam's download cache…", ar = "امسح ذاكرة التنزيل في Steam…", why = { en = "Your games and saves stay.", ar = "تبقى ألعابك وما حفظته فيها." } }
 pad-cable = { tell = true, en = "Connect it once by cable", ar = "صِلها مرة بالسلك", why = { en = "Some cables only charge. If it works by cable, the fault is in the radio link.", ar = "بعض الأسلاك للشحن فقط. إن عملت بالسلك فالعيب في الاتصال اللاسلكي." } }
-pad-test = { test = "pad", en = "Try every button", ar = "جرّب كل زر" }
+pad-test = { test = "pad", yes = "steam-input", en = "Try every button", ar = "جرّب كل زر" }
 reload-rules = { when = ["pad_rules_missing", "pad_no_uinput"], do = "controller.reload", undo = "none", en = "Let the PC recognise it anew", ar = "دع الحاسوب يتعرّف عليها من جديد" }
 steam-input = { tell = true, en = "In Steam: the game, Properties, Controller, \"Enable Steam Input\"", ar = "في Steam: اللعبة، ثم Properties، ثم Controller، ثم «Enable Steam Input»" }
 # system
@@ -454,10 +455,10 @@ go-fonts = { when = ["fonts_no_arabic", "fonts_no_emoji"], go = "fonts", en = "I
 rebuild-fonts = { do = "fonts.rebuild", undo = "none", en = "Read the fonts anew", ar = "أعد قراءة الخطوط" }
 preview-plugins = { when = ["thumbs_missing"], do = "thumbnails.install", undo = "update", en = "Install previews…", ar = "ثبّت المعاينات…" }
 clear-thumbs = { do = "thumbnails.clear", undo = "gone", en = "Make all previews anew…", ar = "أنشئ كل المعاينات من جديد…" }
-key-test = { test = "keyboard", en = "Try every key", ar = "جرّب كل مفتاح" }
+key-test = { test = "keyboard", yes = "go-languages", en = "Try every key", ar = "جرّب كل مفتاح" }
 go-languages = { go = "keyboard", en = "Look at the languages and their order", ar = "انظر اللغات وترتيبها" }
 fix-shortcuts = { when = ["input_shortcuts_dead"], do = "input.fix-shortcuts", undo = "none", en = "Repair the shortcuts", ar = "أصلح الاختصارات" }
-mouse-test = { test = "mouse", en = "Try the buttons and the wheel", ar = "جرّب الأزرار والعجلة" }
+mouse-test = { test = "mouse", yes = "go-mouse", en = "Try the buttons and the wheel", ar = "جرّب الأزرار والعجلة" }
 go-mouse = { go = "mouse", en = "Set speed and touchpad", ar = "اضبط السرعة ولوحة اللمس" }
 printer-on = { tell = true, en = "Is it on, with paper, and in the same network?", ar = "هل هي مشغّلة وفيها ورق وعلى الشبكة نفسها؟" }
 start-printing = { when = ["print_off", "print_avahi_off"], do = "printer.start", undo = "none", en = "Start printing", ar = "شغّل الطباعة" }

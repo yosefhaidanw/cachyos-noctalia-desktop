@@ -298,7 +298,7 @@ pub fn status(st: &Rc<Studio>) -> Rc<Status> {
     let w = Rc::downgrade(st);
     wrong.connect_clicked(move |_| {
         if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
-            st.go_at("troubleshoot", p.fix.first().map(|f| (*f).into()));
+            st.go_at("troubleshoot", Some(crate::pages::help::of_part(p)));
         }
     });
     line.append(&wrong);

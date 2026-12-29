@@ -21,7 +21,6 @@ pub const PLURALS: &[Plural] = &[
         ["لا وصلات", "وصلة مروحة واحدة قراءتها صفر", "وصلتا مروحة قراءتهما صفر", "{n} وصلات مراوح قراءتها صفر", "{n} وصلة مروحة قراءتها صفر", "{n} وصلة مروحة قراءتها صفر"],
     ),
     // Troubleshoot tiles
-    ("ts.n_attention", ["1 thing to look at", "{n} things to look at"], ["لا شيء يستحق الانتباه", "أمر واحد يستحق الانتباه", "أمران يستحقان الانتباه", "{n} أمور تستحق الانتباه", "{n} أمرًا يستحق الانتباه", "{n} أمر يستحق الانتباه"]),
     // Apply: the page title once a run ended with problems
     ("p6.finished_n", ["Finished with 1 problem", "Finished with {n} problems"], ["انتهى", "انتهى مع مشكلة واحدة", "انتهى مع مشكلتين", "انتهى مع {n} مشكلات", "انتهى مع {n} مشكلةً", "انتهى مع {n} مشكلة"]),
     ("p6.n_packages", ["1 package", "{n} packages"], ["لا حزم", "حزمة واحدة", "حزمتان", "{n} حزم", "{n} حزمةً", "{n} حزمة"]),
@@ -157,6 +156,7 @@ pub fn all() -> impl Iterator<Item = &'static Plural> {
         .chain(super::safety::PLURALS)
         .chain(super::everyday::PLURALS)
         .chain(super::fixes::PLURALS)
+        .chain(super::help7::PLURALS)
         .chain(super::input7::PLURALS)
         .chain(super::sound7::PLURALS)
         .chain(super::computer7::PLURALS)

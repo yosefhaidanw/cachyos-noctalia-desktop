@@ -35,10 +35,9 @@ type Lookup = (String, Result<(f64, String), String>);
 /// A test's outcome kept for its end.
 type Slot<T> = Rc<RefCell<Option<T>>>;
 
-/// A test: id (strings `tt.<id>` and `tt.<id>_d`), area, icon, how it starts, whether it fits.
+/// A test: id (strings `tt.<id>` and `tt.<id>_d`), icon, how it starts, whether it fits.
 struct Def {
     id: &'static str,
-    group: &'static str,
     icon: &'static str,
     /// None: no Start button (the body holds the buttons: the speaker test)
     start: Option<TestFn>,
@@ -52,22 +51,22 @@ fn yes() -> bool {
 }
 
 const DEFS: &[Def] = &[
-    Def { id: "speakers", group: "sound", icon: "studio-audio-volume-high-symbolic", start: None, setup: Some(speakers_setup), fits: || tt::have("paplay") || tt::have("pw-play") },
-    Def { id: "mic", group: "sound", icon: "studio-audio-input-microphone-symbolic", start: Some(mic_start), setup: Some(mic_setup), fits: || (tt::have("parec") || tt::have("pw-record")) && (tt::have("paplay") || tt::have("pw-play")) },
-    Def { id: "latency", group: "network", icon: "studio-network-server-symbolic", start: Some(latency_start), setup: None, fits: || tt::have("ping") },
-    Def { id: "dns", group: "network", icon: "studio-web-browser-symbolic", start: Some(dns_start), setup: None, fits: || tt::have("getent") },
-    Def { id: "speed", group: "network", icon: "studio-folder-download-symbolic", start: Some(speed_start), setup: None, fits: || tt::have("curl") },
-    Def { id: "wifi", group: "network", icon: "studio-network-wireless-symbolic", start: Some(wifi_start), setup: None, fits: || !tt::wifi_ifaces().is_empty() },
-    Def { id: "btscan", group: "bluetooth", icon: "studio-bluetooth-symbolic", start: Some(bt_start), setup: None, fits: || tt::have("bluetoothctl") },
-    Def { id: "fps", group: "display", icon: "studio-video-display-symbolic", start: Some(fps_start), setup: None, fits: yes },
-    Def { id: "colors", group: "display", icon: "studio-preferences-desktop-display-symbolic", start: Some(colors_start), setup: None, fits: yes },
-    Def { id: "vulkan", group: "games", icon: "studio-gpu-symbolic", start: Some(vulkan_start), setup: None, fits: || tt::have("vulkaninfo") },
-    Def { id: "vkcube", group: "games", icon: "studio-applications-graphics-symbolic", start: Some(vkcube_start), setup: None, fits: || tt::have("vkcube") },
-    Def { id: "pad", group: "games", icon: "studio-input-gaming-symbolic", start: Some(pad_start), setup: None, fits: yes },
-    Def { id: "keyboard", group: "input", icon: "studio-input-keyboard-symbolic", start: Some(keyboard_start), setup: None, fits: yes },
-    Def { id: "mouse", group: "input", icon: "studio-input-mouse-symbolic", start: Some(mouse_start), setup: None, fits: yes },
-    Def { id: "disk", group: "system", icon: "studio-drive-harddisk-symbolic", start: Some(disk_start), setup: None, fits: yes },
-    Def { id: "cpu", group: "system", icon: "studio-cpu-symbolic", start: Some(cpu_start), setup: None, fits: yes },
+    Def { id: "speakers", icon: "studio-audio-volume-high-symbolic", start: None, setup: Some(speakers_setup), fits: || tt::have("paplay") || tt::have("pw-play") },
+    Def { id: "mic", icon: "studio-audio-input-microphone-symbolic", start: Some(mic_start), setup: Some(mic_setup), fits: || (tt::have("parec") || tt::have("pw-record")) && (tt::have("paplay") || tt::have("pw-play")) },
+    Def { id: "latency", icon: "studio-network-server-symbolic", start: Some(latency_start), setup: None, fits: || tt::have("ping") },
+    Def { id: "dns", icon: "studio-web-browser-symbolic", start: Some(dns_start), setup: None, fits: || tt::have("getent") },
+    Def { id: "speed", icon: "studio-folder-download-symbolic", start: Some(speed_start), setup: None, fits: || tt::have("curl") },
+    Def { id: "wifi", icon: "studio-network-wireless-symbolic", start: Some(wifi_start), setup: None, fits: || !tt::wifi_ifaces().is_empty() },
+    Def { id: "btscan", icon: "studio-bluetooth-symbolic", start: Some(bt_start), setup: None, fits: || tt::have("bluetoothctl") },
+    Def { id: "fps", icon: "studio-video-display-symbolic", start: Some(fps_start), setup: None, fits: yes },
+    Def { id: "colors", icon: "studio-preferences-desktop-display-symbolic", start: Some(colors_start), setup: None, fits: yes },
+    Def { id: "vulkan", icon: "studio-gpu-symbolic", start: Some(vulkan_start), setup: None, fits: || tt::have("vulkaninfo") },
+    Def { id: "vkcube", icon: "studio-applications-graphics-symbolic", start: Some(vkcube_start), setup: None, fits: || tt::have("vkcube") },
+    Def { id: "pad", icon: "studio-input-gaming-symbolic", start: Some(pad_start), setup: None, fits: yes },
+    Def { id: "keyboard", icon: "studio-input-keyboard-symbolic", start: Some(keyboard_start), setup: None, fits: yes },
+    Def { id: "mouse", icon: "studio-input-mouse-symbolic", start: Some(mouse_start), setup: None, fits: yes },
+    Def { id: "disk", icon: "studio-drive-harddisk-symbolic", start: Some(disk_start), setup: None, fits: yes },
+    Def { id: "cpu", icon: "studio-cpu-symbolic", start: Some(cpu_start), setup: None, fits: yes },
 ];
 
 /// A running test: the stop flag its worker watches and the programs it started (killed on stop).
@@ -270,23 +269,13 @@ impl TRow {
     }
 }
 
-/// The card for an area (None when no test fits). `fits` is computed off the UI thread.
-pub fn card(st: &Rc<Studio>, group: &str, fits: &BTreeSet<&'static str>) -> Option<(gtk::Widget, Rc<Tests>)> {
-    let defs: Vec<&'static Def> = DEFS.iter().filter(|d| d.group == group && fits.contains(d.id)).collect();
-    if defs.is_empty() {
-        return None;
-    }
-    let outer = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    outer.add_css_class("tt-section");
-    let hb = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    hb.append(&label(tr("tt.title"), &["tt-title"]));
-    outer.append(&hb);
-    outer.append(&label(tr("tt.sub"), &["page-note"]));
+/// These tests as cards: one in a visit's step, all of them on a page of their own.
+pub fn list(st: &Rc<Studio>, wanted: impl Fn(&str) -> bool) -> (gtk::Widget, Rc<Tests>) {
     let list = widgets::boxed_list();
     list.add_css_class("ts-card");
     list.add_css_class("tt-card");
     let mut rows = vec![];
-    for d in defs {
+    for d in DEFS.iter().filter(|d| wanted(d.id)) {
         let head = widgets::action_row(tr_dyn("tt", d.id, ""), tr_dyn("tt", d.id, "_d"));
         head.add_css_class("ts-head");
         head.add_prefix(&crate::changes::sym_bubble(d.icon));
@@ -337,7 +326,6 @@ pub fn card(st: &Rc<Studio>, group: &str, fits: &BTreeSet<&'static str>) -> Opti
         }
         rows.push(r);
     }
-    outer.append(&list);
     let tests = Rc::new(Tests { rows });
     OPEN.with(|o| *o.borrow_mut() = Rc::downgrade(&tests));
     // screenshots: ANDALUS_CENTER_TT_RUN starts tests when the area opens
@@ -350,12 +338,12 @@ pub fn card(st: &Rc<Studio>, group: &str, fits: &BTreeSet<&'static str>) -> Opti
             }
         }
     }
-    Some((outer.upcast(), tests))
+    (list.upcast(), tests)
 }
 
-/// Every test with its area.
-pub fn all() -> impl Iterator<Item = (&'static str, &'static str)> {
-    DEFS.iter().map(|d| (d.id, d.group))
+/// Every test.
+pub fn all() -> impl Iterator<Item = &'static str> {
+    DEFS.iter().map(|d| d.id)
 }
 
 /// Which tests fit this PC (run off the UI thread: some look for programs and devices).
