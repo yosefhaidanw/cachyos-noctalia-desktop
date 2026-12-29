@@ -4,6 +4,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("lk7.add", "Add to the changes", "أضِف إلى التغييرات"),
     ("lk7.out", "Take it out", "أزِله"),
     ("lk7.keep", "Keep this one", "أبقِ هذا"),
+    ("lk7.rest_only", "This is how it looks now.", "هكذا يبدو الآن."),
     ("lk7.rest", "This is how it looks now. Press a picture to try another; nothing changes yet.", "هكذا يبدو الآن. اضغط صورةً لتجرّب غيرها، ولن يتغيّر شيء بعد."),
     ("lk7.rest_w", "This is how it will look after your review.", "هكذا سيبدو بعد مراجعتك."),
     ("lk7.in_use", "In use.", "مستخدم."),
@@ -92,7 +93,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("lk7.to_term", "See-through command window", "نافذة أوامر شفافة"),
     ("lk7.w_kde", "Move the buttons one by one", "حرّك الأزرار واحدًا واحدًا"),
     ("lk7.more_tab", "More ways", "طرق أخرى"),
-    ("lk7.more_buttons", "One more", "واحد آخر"),
+    ("lk7.more_buttons", "More buttons", "أزرار أخرى"),
     // icons and pointer
     ("lk7.p_size", "Pointer size", "حجم المؤشر"),
     ("lk7.i_icons", "Icons", "الأيقونات"),

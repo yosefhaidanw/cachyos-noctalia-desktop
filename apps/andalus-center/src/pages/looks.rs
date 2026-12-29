@@ -394,7 +394,7 @@ impl Ui {
         }
         if own.is_empty() {
             let waits = !st.waiting.borrow().look.is_empty();
-            self.words("", tr(if self.past.get() { "lk7.was" } else if waits { "lk7.rest_w" } else { "lk7.rest" }));
+            self.words("", tr(if self.past.get() { "lk7.was" } else if waits { "lk7.rest_w" } else if self.cards.borrow().is_empty() && self.open.get().id != "colors" { "lk7.rest_only" } else { "lk7.rest" }));
             if let Some(runs) = &before {
                 let one = runs.len() == 1 || runs.iter().all(|r| r.1);
                 self.back.set_label(tr(if one { "lk7.back" } else { "lk7.history" }));
@@ -847,6 +847,10 @@ fn lay_out(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     let scroll = |w: &gtk::Widget| {
         let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(w).vexpand(true).hexpand(true).build();
         s.add_css_class("shelf-in");
+        // (its own height, also when the bar takes from the room: it scrolls, and no picture shrinks)
+        if let Some(v) = s.child().and_downcast::<gtk::Viewport>() {
+            v.set_vscroll_policy(gtk::ScrollablePolicy::Natural);
+        }
         s
     };
     let half = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -854,6 +858,8 @@ fn lay_out(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     g.set_column_homogeneous(true);
     g.add_css_class("look-grid");
     half.add_css_class("look-end");
+    left.set_valign(gtk::Align::Start);
+    half.set_valign(gtk::Align::Start);
     let (ls, rs, all) = (scroll(left.upcast_ref()), scroll(half.upcast_ref()), scroll(g.upcast_ref()));
     let (turn, show_turn) = parts::light_or_dark(ui);
     let u = Rc::downgrade(ui);
@@ -881,7 +887,7 @@ fn lay_out(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
         g2.set_column_spacing(gap as u32);
         g2.set_row_spacing(gap as u32);
         ready.set_visible(overall);
-        u.preview.set_shape(if small { 1.75 } else if overall { if theme::width() == Width::Widest { 2.1 } else { 1.95 } } else { SHAPE });
+        u.preview.set_shape(if small { 1.75 } else if overall { if theme::width() == Width::Widest { 2.1 } else { 2.25 } } else { SHAPE });
         u.said.set_lines(if small { 5 } else { 3 });
         // (the ready looks are to be seen, too: there the button is beside the words)
         let beside = overall && !small;

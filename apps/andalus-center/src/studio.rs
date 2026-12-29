@@ -187,6 +187,8 @@ struct Shell {
     /// the bar's place under a page where one chooses: it is there before anything waits, so that
     /// nothing on the page moves when the bar comes and goes
     sill: gtk::Stack,
+    /// the page, and what lies over its end
+    over: gtk::Overlay,
     back: gtk::Button,
     next: gtk::Button,
     counter: gtk::Label,
@@ -863,7 +865,10 @@ impl Studio {
         content.set_hexpand(true);
         content.add_css_class("under-top");
         content.append(&strip);
-        content.append(&toast);
+        // (on Appearance the bar lies over the page: nothing gets another size when it comes)
+        let over = gtk::Overlay::new();
+        over.set_child(Some(&toast));
+        content.append(&over);
         let rest = crate::widgets::label(tr("wait.rest"), &["sill-rest"]);
         rest.set_wrap(false);
         rest.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -884,7 +889,7 @@ impl Studio {
                 sky.turn(dark);
             }
         });
-        Shell { ground, sky, toast, stack, leaf, up, strip, wrong, bar, sill, back, next, counter, drop, steps, later, answers, rail }
+        Shell { ground, sky, toast, stack, leaf, up, strip, wrong, bar, sill, over, back, next, counter, drop, steps, later, answers, rail }
     }
 
     // ---------------------------------------------------------------- navigation
@@ -1223,7 +1228,18 @@ impl Studio {
         };
         if let Some(sh) = self.shell.borrow().as_ref() {
             sh.sill.set_visible(here);
-            if self.page.borrow().as_str() == "center-look" { sh.sill.add_css_class("over") } else { sh.sill.remove_css_class("over") }
+            let (over, content) = (&sh.over, sh.over.parent().and_downcast::<gtk::Box>());
+            let above = self.page.borrow().as_str() == "center-look";
+            if let Some(c) = content.as_ref().filter(|_| above != (sh.sill.parent().as_ref() == Some(over.upcast_ref()))) {
+                if above {
+                    c.remove(&sh.sill);
+                    over.add_overlay(&sh.sill);
+                } else {
+                    over.remove_overlay(&sh.sill);
+                    c.insert_child_after(&sh.sill, Some(over));
+                }
+                sh.sill.set_valign(if above { gtk::Align::End } else { gtk::Align::Fill });
+            }
             if here {
                 // (as high while nothing waits as when something does)
                 sh.bar.add_css_class("waits");
@@ -1231,7 +1247,7 @@ impl Studio {
                 sh.next.set_visible(true);
                 sh.drop.set_visible(true);
             }
-            if let Some(c) = sh.sill.parent() {
+            if let Some(c) = content {
                 if here { c.add_css_class("has-sill") } else { c.remove_css_class("has-sill") }
             }
         }

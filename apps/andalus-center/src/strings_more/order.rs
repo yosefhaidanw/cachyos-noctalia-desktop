@@ -26,7 +26,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("or.inside_d", "How buttons, lists, the file manager and the terminal look.", "شكل الأزرار والقوائم ومدير الملفات والطرفية."),
     ("or.login", "Sign-in", "شاشة الدخول"),
     ("or.access", "Easier to use", "سهولة الاستخدام"),
-    ("or.more", "More for this", "المزيد هنا"),
     // devices
     ("or.sound", "Sound", "الصوت"),
     ("or.sound_d", "Where the sound goes, how loud it is, and the microphone.", "أين يخرج الصوت، ومستواه، والميكروفون."),
@@ -62,8 +61,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("or.report", "Report for a helper", "تقرير لمن يساعدك"),
     ("or.map", "Where is everything?", "أين أجد كل شيء؟"),
     ("or.map_d", "Every place and what is in it. A press opens it.", "كل مكان وما فيه. اضغط لتفتحه."),
-    ("or.walls", "Wallpapers", "الخلفيات"),
-    ("or.walls_d", "Opens Andalus Studio.", "تفتح أندلس ستوديو."),
     ("or.moved", "Things have new places", "صار لكل شيء مكان أوضح"),
     ("or.moved_d", "Each setting is now with what it is about. One page shows where everything is.", "كل إعداد الآن مع الشيء الذي يخصه، وصفحة واحدة تريك أين تجد كل شيء."),
     ("or.wrong", "Something wrong?", "شيء لا يعمل؟"),

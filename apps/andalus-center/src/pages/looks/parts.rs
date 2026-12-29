@@ -215,7 +215,9 @@ impl Make<'_> {
         room.add_free(&self.shelf(g, &main, wide));
         if !less.is_empty() {
             let says = less.iter().map(name_of).collect::<Vec<_>>().join(if crate::i18n::is_arabic() { "، " } else { ", " });
-            room.fold(more, &says).add(&free(&self.shelf(g, &less, wide)));
+            // (one alone is called by its name)
+            let (more, says) = if less.len() == 1 { (says.as_str(), "") } else { (more, says.as_str()) };
+            room.fold(more, says).add(&free(&self.shelf(g, &less, wide)));
         }
     }
 
@@ -398,11 +400,12 @@ impl Make<'_> {
         if self.there("translucency") {
             self.put(&g);
         }
-        self.links(&[
-            self.link("window", tr("lk7.to_term"), "", To::Page("center-look", Some("terminal-opacity"))),
-            self.link("moon", tr("lk7.lightdark"), "", To::Page("center-look", Some("light-dark"))),
-            self.link("gear", tr("lk7.w_kde"), "", To::Kde("kcm_kwindecoration")),
-        ]);
+        let term = self.link("window", tr("lk7.to_term"), "", To::Page("center-look", Some("terminal-opacity")));
+        if self.ui.lc().plasma {
+            self.links(&[term, self.link("gear", tr("lk7.w_kde"), "", To::Kde("kcm_kwindecoration"))]);
+        } else {
+            self.links(&[term]);
+        }
     }
 
     fn icons(&self, p: &Part) {
@@ -625,7 +628,7 @@ impl Make<'_> {
                 b.set_sensitive(!st.waiting.borrow().look.contains_key("login-screen"));
             }
         }));
-        self.cards(&g, "login-screen", tr("lk7.more_buttons"), LARGE);
+        self.cards(&g, "login-screen", tr("lk7.more_tab"), LARGE);
         self.put(&g);
         let g = group(tr("lk7.l_start"), tr("lk7.l_pass"));
         self.cards(&g, "boot-splash", "", LARGE);
