@@ -451,7 +451,8 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     for t in ctx.tweaks.iter() {
         let look = crate::engine::Ctx::is_look(t);
         let group = t.choice.as_ref().and_then(|g| groups.iter().find(|c| c.id == *g));
-        if look && group.is_none() {
+        // (LACT's service: no page of ours shows it)
+        if look && group.is_none() || t.id == "gpu-control-lact" {
             continue;
         }
         let of = |l: Lang| group.map(|c| c.name_in(l).to_string()).unwrap_or_default();

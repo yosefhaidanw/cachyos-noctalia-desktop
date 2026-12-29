@@ -45,6 +45,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if p.id == "speed" {
         return super::speed::build(st, at == "speed-more");
     }
+    if p.id == "drivers" {
+        return super::drivers::build(st);
+    }
     let top = gtk::Box::new(gtk::Orientation::Vertical, 0);
     top.append(&doors(st, p));
     if p.id == "defaults" {

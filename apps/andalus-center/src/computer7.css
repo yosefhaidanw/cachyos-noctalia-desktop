@@ -51,6 +51,5 @@ toggle-group.mode-seg > toggle:focus-visible { outline: 2.5px solid var(--acc); 
 .sd-list { min-height: 17.5rem; }
 .sd-rest { margin: .5rem .75rem; }
 
-/* Power and sleep: the columns' names over the table, the drawing on the lit floor. */
+/* Power and sleep: the columns' names over the table. */
 .pw-head { min-height: 0; padding-bottom: 0; }
-.pw-pic { background: none; }

@@ -31,6 +31,7 @@ mod packs;
 #[allow(dead_code)] // (for the pages of Devices that are being built anew)
 pub mod night_day;
 pub mod part;
+mod drivers;
 mod speed;
 pub mod perf;
 pub mod pointer;

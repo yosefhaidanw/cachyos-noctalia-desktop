@@ -82,9 +82,9 @@ fn paint_sleep(s: &Scene, p: &Power, w: f64, h: f64) {
             }
         }
         let steps = story(r, p.can.dim);
-        let from = if two { 76.0 } else { 30.0 * z };
+        let from = if two { 76.0 } else { 34.0 * z };
         // four places at most, always the same ones: only the step that is changed moves
-        let gap = ((w - from - 34.0 * z) / 3.0).min(150.0 * z);
+        let gap = ((w - from - 46.0 * z) / 3.0).min(150.0 * z);
         let at = |i: usize| side(from + gap * i as f64);
         s.line(&format!("M{} {y}H{}", at(0), at(steps.len())), 2.5, k.on_desk);
         let text = |x: f64, t: &str| s.text(x, y + 38.0 * z, t, "IBM Plex Sans, IBM Plex Sans Arabic", (13.0 * z).max(14.0), k.on_desk);
@@ -482,10 +482,9 @@ fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box,
     let can = now.can;
     let shown = Rc::new(RefCell::new(now.clone()));
     let d2 = shown.clone();
-    let pic = Pic::free(Box::new(move |sn, of, w, h| paint_sleep(&Scene::on(sn, of), &d2.borrow(), w, h)), 160.0);
+    let pic = Pic::free(Box::new(move |sn, of, w, h| paint_sleep(&Scene::on(sn, of), &d2.borrow(), w, h)), 160.0).on_floor();
     pic.set_accessible_role(gtk::AccessibleRole::Img);
     pic.update_property(&[gtk::accessible::Property::Label(tr("ev.pic_sleep"))]);
-    pic.add_css_class("pw-pic");
     let p2 = pic.downgrade();
     theme::follow(&pic, move |w| {
         if let Some(p) = p2.upgrade() {
