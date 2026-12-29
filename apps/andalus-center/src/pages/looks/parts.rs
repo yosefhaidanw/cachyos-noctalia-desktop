@@ -325,6 +325,14 @@ impl Make<'_> {
         }
         let pic = crate::desktop::wall_card(&ui.lc(), ui.light(st)).sized(5.6, 3.5);
         pic.add_css_class("look-wall");
+        let (u, wall, day) = (Rc::downgrade(ui), pic.clone(), std::cell::Cell::new(ui.light(st)));
+        ui.rows.borrow_mut().push(Rc::new(move || {
+            let Some((u, st)) = u.upgrade().and_then(|u| u.st.upgrade().map(|st| (u, st))) else { return };
+            let light = u.light(&st);
+            if day.replace(light) != light {
+                wall.show(crate::desktop::wall_card(&u.lc(), light));
+            }
+        }));
         let studio = self.ctx().studio;
         g.add(&kit::link_row(st, Sign::Pic(pic.upcast()), tr("lk7.wall"), tr(if studio { "lk7.wall_d" } else { "lk7.wall_kde" }), if studio { To::App("andalus-desktop") } else { To::Kde("kcm_wallpaper") }));
         g.add(&self.link("page", tr("lk7.size"), &size_word(ui), To::Page("center-look", Some("ui-font-size"))));
@@ -720,7 +728,7 @@ pub(super) fn light_or_dark(ui: &Rc<Ui>) -> (gtk::Widget, Rc<dyn Fn()>) {
             let new = u.turned(&st, !light).unwrap_or_default();
             let at_once = new.iter().all(|(_, id)| now::can_be_now(&st, id));
             let waits = st.waiting.borrow().look.contains_key("colors");
-            r.set_what(why.as_deref().unwrap_or(tr(if waits { "lk7.waits" } else if at_once { "lk7.turn_now" } else { "lk7.turn_later" })));
+            r.set_what(tr(if why.is_some() { "lk7.turn_not" } else if waits { "lk7.waits" } else if at_once { "lk7.turn_now" } else { "lk7.turn_later" }));
         }
     };
     (w, Rc::new(show))

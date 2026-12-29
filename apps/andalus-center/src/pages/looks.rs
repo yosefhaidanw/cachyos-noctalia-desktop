@@ -919,7 +919,7 @@ fn lay_out(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
         words.set_orientation(if beside { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
         u.act.set_valign(if beside { gtk::Align::Start } else { gtk::Align::Fill });
         // (as wide as the widest row in it: the words beside it keep their lines)
-        u.act.set_size_request(if beside { theme::rem(20.5) } else { -1 }, -1);
+        u.act.set_hhomogeneous(beside);
         for row in ["none", "use", "out", "after"].iter().filter_map(|n| u.act.child_by_name(n)) {
             row.set_halign(if beside { gtk::Align::End } else { gtk::Align::Fill });
         }
