@@ -381,7 +381,8 @@ impl Look {
     pub fn export(&self, tweaks: &[Tweak], sys: &System) -> String {
         let mut picks = vec![];
         let mut custom = vec![];
-        for c in &self.choices {
+        // (what helps a person's eyes is not a look to pass on)
+        for c in self.choices.iter().filter(|c| c.section != "access") {
             let now = self.current(&c.id, tweaks, sys);
             match (now.option, now.value) {
                 (Some(o), _) => picks.push((o, c.name.replace('\n', " "))),

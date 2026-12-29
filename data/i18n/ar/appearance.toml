@@ -815,3 +815,35 @@ description = "أصغر، للشاشات الصغيرة."
 [tweak.look-bar-size-large]
 name = "كبير"
 description = "أكبر، أسهل للقراءة واللمس."
+
+[look_section.access]
+name = "أسهل للرؤية"
+description = "عون للعين، وليس جزءًا من المظهر."
+
+[look_choice.colour-help]
+name = "تمييز الألوان"
+description = "يغيّر ألوان الشاشة كلها لتتباعد الألوان التي تختلط عليك."
+
+[tweak.look-colour-off]
+name = "متوقف"
+description = "الألوان كما هي."
+
+[tweak.look-colour-red]
+name = "الأحمر ضعيف"
+description = "لمن يرى الأحمر ضعيفًا (protanopia)."
+notes = "يحتاج إلى تعريف بطاقة رسوميات يعمل. ولقطات الشاشة تأخذ الألوان المغيّرة أيضًا."
+
+[tweak.look-colour-green]
+name = "الأخضر ضعيف"
+description = "لمن يرى الأخضر ضعيفًا (deuteranopia)، وهو الأكثر شيوعًا."
+notes = "يحتاج إلى تعريف بطاقة رسوميات يعمل. ولقطات الشاشة تأخذ الألوان المغيّرة أيضًا."
+
+[tweak.look-colour-blue]
+name = "الأزرق ضعيف"
+description = "لمن يرى الأزرق ضعيفًا (tritanopia)."
+notes = "يحتاج إلى تعريف بطاقة رسوميات يعمل. ولقطات الشاشة تأخذ الألوان المغيّرة أيضًا."
+
+[tweak.look-colour-grey]
+name = "رمادي فقط"
+description = "بلا ألوان، فاتح وداكن فقط."
+notes = "يحتاج إلى تعريف بطاقة رسوميات يعمل. ولقطات الشاشة تأخذ الألوان المغيّرة أيضًا."
