@@ -35,6 +35,11 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.up_t", "First your whole system is updated", "يُحدَّث نظامك كله أولًا"),
     ("un.up_d", "New programs only fit an up-to-date system. This part can take longer than the rest.", "البرامج الجديدة لا تناسب إلا نظامًا محدّثًا، وقد يستغرق هذا أكثر من البقية."),
     ("un.up_none", "New programs only fit an up-to-date system. At the last check there was nothing to update, so this is quick.", "البرامج الجديدة لا تناسب إلا نظامًا محدّثًا. لم يكن هناك ما يُحدَّث عند آخر فحص، فلن يطول هذا."),
+    ("d7.restart_d", "The update brought parts that are only in use after a restart: {}", "جاء التحديث بأجزاء لا تعمل إلا بعد إعادة التشغيل: {}"),
+    ("d7.out", "Sign out and in when it suits you", "سجّل الخروج ثم الدخول حين يناسبك"),
+    ("d7.out_d", "Then the new versions are in use, without a restart: {}", "عندها تعمل الإصدارات الجديدة دون إعادة التشغيل: {}"),
+    ("d7.log", "Show the full log", "عرض السجل الكامل"),
+    ("d7.log_t", "The full log", "السجل الكامل"),
     ("un.up_restart", "Restart when it is done.", "أعد التشغيل عند الانتهاء."),
     ("un.up_out", "Sign out and in again when it is done.", "سجّل الخروج ثم الدخول عند الانتهاء."),
     // the last question before a run, and after it

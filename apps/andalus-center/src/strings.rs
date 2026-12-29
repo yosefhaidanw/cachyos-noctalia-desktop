@@ -188,7 +188,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tw.when_login", "Shows after you log out and in.", "يظهر بعد تسجيل الخروج ثم الدخول."),
     ("tw.when_restart", "Shows after you restart the computer.", "يظهر بعد إعادة تشغيل الحاسوب."),
     ("done.reboot", "Restart when you can", "أعد التشغيل عندما يتسنّى لك"),
-    ("done.reboot_d", "Packages changed; a restart loads the new drivers, kernel modules and services.", "تغيّرت الحزم؛ إعادة التشغيل تُحمّل التعريفات ووحدات النواة والخدمات الجديدة."),
     ("done.export", "Take this setup with you", "خذ هذا الإعداد معك"),
     ("done.export_btn", "Save my setup…", "احفظ إعدادي…"),
     ("done.open", "Open", "فتح"),

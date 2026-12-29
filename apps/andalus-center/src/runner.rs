@@ -10,6 +10,7 @@ use andalus_core::job::{Event, Job, RootOp};
 use andalus_core::plan::Plan;
 use andalus_core::profile::Profile;
 use andalus_core::system::have;
+use andalus_core::updates::{self, Due};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -67,6 +68,8 @@ pub enum Msg {
     /// the run waits for a choice: try again (true) or skip (false), sent back on the run's reply
     /// channel (the AUR window was closed or failed, Brave is open…)
     Ask { title: String, body: String },
+    /// what the run brought that is not in use yet
+    Due(Due),
     Finished { failures: usize },
 }
 
@@ -262,14 +265,6 @@ impl Task {
         }
         v
     }
-
-    /// Packages were installed or removed (a reboot is a good idea afterwards).
-    pub fn changes_packages(&self) -> bool {
-        match self {
-            Task::Apply { plan, .. } => !plan.pacman.is_empty() || !plan.remove.is_empty() || !plan.aur.is_empty() || !plan.flatpak.is_empty(),
-            Task::Undo { .. } => false,
-        }
-    }
 }
 
 type Tx = async_channel::Sender<Msg>;
@@ -306,6 +301,7 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
     if let Task::Apply { work, .. } = &task {
         apply::record_before(&work.run, &work.user);
     }
+    let before = updates::Before::now(&updates::Env::here());
     let job = task.job().clone();
     if !job.ops.is_empty() {
         send(&tx, Msg::Log(format!("pkexec {} ({} steps)", andalus_core::job::HELPER_PATH, job.ops.len())));
@@ -466,6 +462,8 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
             }
         }
     }
+    // (pacman's own log says what came: a removal or a small app asks for nothing)
+    send(&tx, Msg::Due(updates::due_from(&updates::Env::here(), &before)));
     send(&tx, Msg::Finished { failures });
 }
 
@@ -588,6 +586,13 @@ fn simulate(task: &Task, tx: &Tx, answers: &Answers, cancel: &AtomicBool, fake: 
             nap(if fake.slow { dur(s) } else { 300 });
         }
         step(tx, &s.key, StepState::Done, None);
+    }
+    // (ANDALUS_CENTER_FAKE_DUE=restart|out: as if the update had brought that)
+    let named = |v: &[&str]| v.iter().map(|n| n.to_string()).collect();
+    match std::env::var("ANDALUS_CENTER_FAKE_DUE").as_deref() {
+        Ok("restart") => send(tx, Msg::Due(Due { restart: named(&["linux-cachyos", "systemd"]), sign_out: vec![] })),
+        Ok("out") => send(tx, Msg::Due(Due { restart: vec![], sign_out: named(&["kwin", "mesa"]) })),
+        _ => {}
     }
     send(tx, Msg::Finished { failures });
 }

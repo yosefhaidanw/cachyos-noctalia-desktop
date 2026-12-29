@@ -429,10 +429,13 @@ pub(super) fn everything(st: &Rc<Studio>) {
 fn script(packages: bool, flatpak: bool) -> String {
     const PACKAGES: &str = "if command -v paru >/dev/null 2>&1; then paru -Syu; else sudo pacman -Syu; fi\ns=$?\n";
     const FLATPAK: &str = "if [ \"$s\" -eq 0 ]; then printf '\\n\\033[1mFlatpak\\033[0m\\n'; flatpak update; s=$?; fi\n";
+    // (what this update brought, not what was due before; also when Flatpak stopped after it)
+    const NEEDS: &str = "command -v andalus >/dev/null 2>&1 && andalus needs-restart --since \"$t\" --kernel \"$k\"\n";
     format!(
-        "printf '\\033[1mAndalus Center - system update\\033[0m\\n\\n'\ns=0\n{}{}echo\nif [ \"$s\" -eq 0 ]; then echo \"Done. Press Enter to close this window.\"; else echo \"Stopped (code $s). Press Enter to close this window.\"; fi\nread -r _",
+        "printf '\\033[1mAndalus Center - system update\\033[0m\\n\\n'\ns=0\nt=$(date +%s)\nk=$(cat \"/usr/lib/modules/$(uname -r)/pkgbase\" 2>/dev/null)\n{}{}echo\n{}if [ \"$s\" -eq 0 ]; then echo \"Done. Press Enter to close this window.\"; else echo \"Stopped (code $s). Press Enter to close this window.\"; fi\nread -r _",
         if packages { PACKAGES } else { "" },
-        if flatpak { FLATPAK } else { "" }
+        if flatpak { FLATPAK } else { "" },
+        if packages { NEEDS } else { "" }
     )
 }
 
@@ -971,6 +974,7 @@ mod tests {
     #[test]
     fn the_terminal_updates_only_what_waits() {
         assert!(script(true, false).contains("paru -Syu") && !script(true, false).contains("flatpak"));
+        assert!(script(true, true).contains("needs-restart --since") && !script(false, true).contains("needs-restart"));
         assert!(!script(false, true).contains("pacman") && script(false, true).contains("flatpak update"));
         // never a refresh without the update, never without being asked
         for s in [script(true, true), script(false, true)] {

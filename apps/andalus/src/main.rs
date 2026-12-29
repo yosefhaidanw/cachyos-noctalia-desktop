@@ -26,6 +26,7 @@
 //!   andalus shortcuts [check|fix]          do KDE's global shortcuts answer; put dead ones back in use
 //!   andalus games power                    full power while a Steam game runs (the user service
 //!                                          andalus-gamepower.service; writes nothing)
+//!   andalus needs-restart                  is something new only in use after a restart, and what
 //!   andalus sensors                        temperatures and fan speeds, read once
 //!   andalus hardware report                what this laptop allows (fans, power modes, keyboard light): read
 //!                                          only, without serial numbers or names, to copy and send
@@ -35,16 +36,29 @@
 //!   andalus keyboard light restore         the chosen colour of the keys once more (at sign-in)
 //!   andalus look export <file|->           save the look in effect now (one option per group) as TOML
 //!   andalus look import <file> [--plan] [--yes]  apply a saved look (--plan: only show what changes)
+// (printing must not end a run in the middle: andalus_core::say)
+macro_rules! print {
+    ($($a:tt)*) => { andalus_core::say::out(format_args!($($a)*)) };
+}
+macro_rules! println {
+    ($($a:tt)*) => { andalus_core::say::out(format_args!("{}\n", format_args!($($a)*))) };
+}
+macro_rules! eprintln {
+    ($($a:tt)*) => { andalus_core::say::err(format_args!("{}\n", format_args!($($a)*))) };
+}
+
 mod gamepower;
 mod shortcuts;
 
 use andalus_core::apply;
 use andalus_core::catalog::Catalog;
 use andalus_core::job;
+use andalus_core::say;
 use andalus_core::system::output;
 use andalus_core::plan::{self, installed_via};
 use andalus_core::profile::Profile;
 use andalus_core::system::System;
+use andalus_core::updates;
 use andalus_core::tweaks::{self, Check, TweakState};
 use std::process::ExitCode;
 
@@ -193,6 +207,7 @@ fn plan_profile(prof: Profile, args: &[String]) -> Result<(), String> {
 
 fn confirm(q: &str, yes: bool) -> Result<bool, String> {
     if yes {
+        say::go_on();
         return Ok(true);
     }
     use std::io::IsTerminal;
@@ -203,7 +218,11 @@ fn confirm(q: &str, yes: bool) -> Result<bool, String> {
     let _ = std::io::Write::flush(&mut std::io::stdout());
     let mut s = String::new();
     std::io::stdin().read_line(&mut s).map_err(|e| e.to_string())?;
-    Ok(matches!(s.trim(), "y" | "Y" | "yes"))
+    let yes = matches!(s.trim(), "y" | "Y" | "yes");
+    if yes {
+        say::go_on();
+    }
+    Ok(yes)
 }
 
 fn show_event(e: &job::Event) {
@@ -247,6 +266,7 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     let mut failures = 0;
+    let before = updates::Before::now(&updates::Env::here());
     apply::record_before(&w.run, &w.user);
     if !w.job.ops.is_empty() {
         let again = if w.aur.is_empty() { "" } else { "; paru asks again for the AUR packages" };
@@ -319,6 +339,10 @@ fn apply_profile(prof: Profile, args: &[String]) -> Result<(), String> {
     apply::settle(&w.run);
     let _ = andalus_core::state::record_run("apply", &serde_json::json!({ "run": w.run, "plan": p, "failures": failures, "parts": w.parts }));
     println!("\nrun {}: {}", w.run, if failures == 0 { "all done".to_string() } else { format!("{} failed", plural(failures, "step", "steps")) });
+    let due = updates::due_from(&updates::Env::here(), &before);
+    if due != updates::Due::default() {
+        println!("{}", due.line());
+    }
     println!("undo with: andalus undo {}", w.run);
     if failures == 0 { Ok(()) } else { Err(format!("{} failed", plural(failures, "step", "steps"))) }
 }
@@ -672,9 +696,56 @@ fn sensors() -> andalus_core::Result<()> {
     Ok(())
 }
 
+/// `andalus needs-restart [--since <time> [--kernel <package>]]`: what is new and not in use yet.
+fn needs_restart(args: &[String]) -> Result<(), String> {
+    let env = updates::Env::here();
+    let before = match args {
+        [] => match updates::restart_now(&env) {
+            Some(updates::Restart::KernelGone(_)) => {
+                println!("Restart when it suits you: the kernel that runs was replaced.");
+                return Ok(());
+            }
+            _ => updates::Before { from: updates::started(&env).unwrap_or(0), ..updates::Before::now(&env) },
+        },
+        [s, from, more @ ..] if s == "--since" => {
+            let kernel = match more {
+                [] => updates::Before::now(&env).kernel,
+                [k, name] if k == "--kernel" => Some(name.clone()).filter(|n| !n.is_empty()),
+                _ => return Err(NEEDS.into()),
+            };
+            updates::Before { from: from.parse().map_err(|_| NEEDS)?, kernel }
+        }
+        _ => return Err(NEEDS.into()),
+    };
+    println!("{}", updates::due_from(&env, &before).line());
+    Ok(())
+}
+const NEEDS: &str = "usage: andalus needs-restart [--since <seconds since 1970> [--kernel <package>]]";
+
+/// Nothing changes before a question is answered; without one (--yes) the command is at work from
+/// the start, and so are those that ask nothing.
+fn only_reads(args: &[String]) -> bool {
+    let word = |i: usize| args.get(i).map_or("", String::as_str);
+    let has = |f: &[&str]| args.iter().any(|a| f.contains(&a.as_str()));
+    match (word(0), word(1)) {
+        ("look", "import") if has(&["--plan"]) => true,
+        ("apply" | "undo", _) | ("desktop", "undo") | ("look", "apply" | "import") => !has(&["--yes", "-y"]),
+        ("shortcuts", "fix" | "guard") | ("games", "power") | ("keyboard", _) => false,
+        ("look", "export") => false,
+        _ => true,
+    }
+}
+
 fn main() -> ExitCode {
     andalus_core::data::settle_folder(false);
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == [say::RELAY] {
+        say::relay();
+        return ExitCode::SUCCESS;
+    }
+    if only_reads(&args) {
+        say::only_reads();
+    }
     let rest = args.get(1..).unwrap_or(&[]);
     let r = match args.first().map(String::as_str) {
         Some("system") => system(),
@@ -691,6 +762,7 @@ fn main() -> ExitCode {
         Some("pack") => pack_cmd(rest),
         Some("shortcuts") => shortcuts::cmd(rest),
         Some("games") => gamepower::cmd(rest),
+        Some("needs-restart") => needs_restart(rest),
         Some("sensors") => sensors(),
         Some("hardware") if rest == ["report"] => {
             print!("{}", andalus_core::hardware::read(&andalus_core::live::root()).report());

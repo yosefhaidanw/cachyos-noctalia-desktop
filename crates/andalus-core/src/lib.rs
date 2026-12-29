@@ -72,6 +72,7 @@ pub mod nightlight;
 pub mod now;
 pub mod roles;
 #[doc(hidden)]
+pub mod say;
 pub mod scratch;
 pub mod safetynet;
 pub mod screenguard;

@@ -62,7 +62,8 @@ pub struct Summary {
     pub done: usize,
     pub skipped: usize,
     pub failed: usize,
-    pub packages_changed: bool,
+    /// what it brought that is only in use after a restart or a new sign-in
+    pub due: andalus_core::updates::Due,
     pub simulated: bool,
     pub undo: bool,
     /// seconds the run took
