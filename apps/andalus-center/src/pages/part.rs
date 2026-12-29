@@ -445,6 +445,7 @@ fn ram(st: &Rc<Studio>, col: &gtk::Box) -> Body {
 fn disk(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     let use_ = Use::new(col, part_name(Part::Disk));
     let warm = Warm::new(col, part_name(Part::Disk));
+    let own = Facts::new(col, tr("pt.disk"));
     let others = Facts::new(col, tr("part.disks"));
     let ways = [to(st, tr("page.space"), tr("sp.way"), "space", None), to(st, tr("or.copies"), tr("part.snaps_d"), "safety", None)];
     col.append(&links("", &ways));
@@ -458,6 +459,13 @@ fn disk(st: &Rc<Studio>, col: &gtk::Box) -> Body {
         let of = s.map(|s| trf("part.of", &[&space(s.used), &space(s.size)])).unwrap_or_default();
         use_.set(machine::in_use(Part::Disk, v), &of, &s.map(|s| trf("pc.free", &[&space(s.available)])).unwrap_or_default());
         warm.set(d.temp.as_ref());
+        // (a disk that says nothing of itself has no such room: that is not "healthy")
+        let mut says = vec![];
+        if let Some(bad) = crate::disks::reports(v).get(&d.dev) {
+            says.push((tr("pt.smart").to_string(), tr(if *bad { "pt.fault" } else { "pt.no_fault" }).to_string()));
+            says.extend(crate::disks::hours(&d.dev).map(|h| (tr("pt.used").to_string(), trn("pt.hours", h as usize, &[]))));
+        }
+        own.set(says);
         let rows = d
             .spaces
             .iter()

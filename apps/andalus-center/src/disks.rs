@@ -5,6 +5,7 @@ use andalus_core::health::Reports;
 use andalus_core::live::{self, Values};
 use gtk::{gio, glib, prelude::*};
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 const NAME: &str = "org.freedesktop.UDisks2";
@@ -14,6 +15,8 @@ const EVERY: Duration = Duration::from_secs(600);
 #[derive(Default)]
 struct Kept {
     reports: Reports,
+    /// how long each has been in use
+    hours: BTreeMap<String, u64>,
     asked: Option<Instant>,
 }
 
@@ -31,19 +34,31 @@ pub fn reports(v: &Values) -> Reports {
         KEPT.with(|k| k.borrow_mut().asked = Some(Instant::now()));
         let devs: Vec<String> = v.disks.iter().map(|d| d.dev.clone()).collect();
         glib::spawn_future_local(async move {
-            let mut r = Reports::new();
+            let (mut r, mut h) = (Reports::new(), BTreeMap::new());
             for d in devs {
-                if let Some(bad) = ask(&d).await {
+                if let Some((bad, hours)) = ask(&d).await {
+                    h.extend(hours.map(|n| (d.clone(), n)));
                     r.insert(d, bad);
                 }
             }
-            KEPT.with(|k| k.borrow_mut().reports = r);
+            KEPT.with(|k| {
+                let mut k = k.borrow_mut();
+                (k.reports, k.hours) = (r, h);
+            });
         });
     }
     KEPT.with(|k| k.borrow().reports.clone())
 }
 
-async fn ask(dev: &str) -> Option<bool> {
+/// The hours a disk has been in use, when it says so ([`reports`] asks).
+pub fn hours(dev: &str) -> Option<u64> {
+    if std::env::var_os("ANDALUS_CENTER_SMART").is_some() {
+        return Some(4210);
+    }
+    KEPT.with(|k| k.borrow().hours.get(dev).copied())
+}
+
+async fn ask(dev: &str) -> Option<(bool, Option<u64>)> {
     let bus = gio::bus_get_future(gio::BusType::System).await.ok()?;
     let all = |path: String, iface: &'static str| {
         let bus = bus.clone();
@@ -57,10 +72,11 @@ async fn ask(dev: &str) -> Option<bool> {
     let drive = all(format!("/org/freedesktop/UDisks2/block_devices/{name}"), "Block").await?.lookup_value("Drive", None)?.str()?.to_string();
     if let Some(d) = all(drive.clone(), "NVMe.Controller").await {
         if let Some(a) = nvme(&d) {
-            return Some(a);
+            return Some((a, d.lookup::<u64>("SmartPowerOnHours").ok().flatten().filter(|n| *n > 0)));
         }
     }
-    ata(&all(drive, "Drive.Ata").await?)
+    let d = all(drive, "Drive.Ata").await?;
+    Some((ata(&d)?, d.lookup::<u64>("SmartPowerOnSeconds").ok().flatten().map(|s| s / 3600).filter(|n| *n > 0)))
 }
 
 /// Updated 0: it was never read.
