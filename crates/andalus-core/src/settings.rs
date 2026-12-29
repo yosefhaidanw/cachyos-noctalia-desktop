@@ -587,7 +587,7 @@ fn effect_wanted(name: &str, value: Option<&str>) -> Option<bool> {
         Some(v) => Some(v == "true"),
         None => match name {
             "blur" | "contrast" | "squash" => Some(true),
-            "magiclamp" | "trackmouse" => Some(false),
+            "magiclamp" | "trackmouse" | "colorblindnesscorrection" => Some(false),
             _ => None,
         },
     }

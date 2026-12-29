@@ -116,6 +116,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("lk7.a_see", "See", "الرؤية"),
     ("lk7.a_point", "Point", "التأشير"),
     ("lk7.a_type", "Type", "الكتابة"),
+    ("lk7.a_colour", "Help with colours", "تمييز الألوان"),
     ("lk7.a_zoom", "Look closer", "تكبير الشاشة"),
     ("lk7.a_more", "Screen reader and more", "قارئ الشاشة وغيره"),
     // inside apps

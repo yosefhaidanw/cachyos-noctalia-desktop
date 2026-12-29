@@ -524,6 +524,7 @@ impl Make<'_> {
         let has = |id: &str| p.tweaks.contains(&id);
         let g = group(tr("lk7.a_see"), "");
         g.add(&self.link("page", tr("lk7.size"), &size_word(self.ui), To::Page("center-look", Some("ui-font-size"))));
+        self.list(&g, "colour-help", tr("lk7.a_colour"));
         if let Some((near, back)) = zoom_keys() {
             let r = kit::Row::new(Sign::Glyph("find"), tr("lk7.a_zoom"), "");
             let b = gtk::Box::new(gtk::Orientation::Horizontal, 6);
