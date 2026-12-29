@@ -191,11 +191,11 @@ fn stands(run: &str) -> Vec<Standing> {
 }
 
 /// Set these values now, as a run of its own that the history knows by `by` (a page's change).
-/// When a step fails, what was set before it is put back.
-pub fn change(by: &str, steps: &[UserStep]) -> Res<String> {
+/// `more` is done after the steps, in the same run. When anything fails, what was set is put back.
+pub fn change(by: &str, steps: &[UserStep], more: impl FnOnce(&str) -> Res<()>) -> Res<String> {
     let _one = alone();
     let run = apply::new_run_id();
-    let r = carry_out(&run, steps);
+    let r = carry_out(&run, steps).and_then(|()| more(&run));
     let _ = state::record_run("apply", &serde_json::json!({ "run": run, "plan": {}, "failures": r.is_err() as u8, "by": by }));
     match r {
         Ok(()) => Ok(run),
