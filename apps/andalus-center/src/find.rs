@@ -626,6 +626,25 @@ const ROWS: &[(&str, &str, &str)] = &[
     ("setups", "ut.s_backup", "backup نسخ احتياطي"),
     ("setups", "prof.last", "previous last السابق"),
     ("symptom", "hp.to_tests", "test speaker microphone keyboard screen اختبار"),
+    ("colors", "lk7.colors", "colour scheme accent ألوان نظام الألوان"),
+    ("colors", "lk7.more_colors", "colour scheme nord klassy darkly ألوان"),
+    ("windows-look", "lk7.w_scope", "alt tab desktops windows سطوح المكتب"),
+    ("windows-look", "lk7.w_min", "minimise animation genie تصغير حركة"),
+    ("fonts", "lk7.t_all", "scale zoom small تكبير صغير"),
+    ("login", "lk7.l_in", "splash loading screen password شاشة تحميل كلمة المرور"),
+    ("screens", "in.second", "monitor hdmi projector external شاشة خارجية"),
+    ("keyboard", "kb.test", "broken key tester زر معطل"),
+    ("firewall", "fw.switch", "firewall on off block جدار حماية تشغيل"),
+    ("gaming", "g7.hud", "mangohud overlay fps عداد"),
+    ("gaming", "g7.limit", "fps cap limit حد إطارات"),
+    ("play", "g7.first_3", "download game تنزيل لعبة"),
+    ("play", "g7.get_steam", "steam install ستيم"),
+    ("copies", "ut.b_back", "restore recover get back استعادة"),
+    ("copies", "ut.b_drive", "usb external disk قرص خارجي"),
+    ("copies", "ut.b_choose", "folders schedule daily مجلدات جدول"),
+    ("setups", "ut.s_andalus", "everything full كل شيء"),
+    ("setups", "ut.s_gamer", "gaming gamer ألعاب"),
+    ("setups", "ut.s_minimal", "minimal light بسيط"),
     ("report", "rep.out", "privacy private personal خصوصية"),
 ];
 
@@ -748,7 +767,7 @@ fn said(w: &gtk::Widget, out: &mut Vec<String>) {
     }
     if let Some(r) = w.downcast_ref::<crate::kit::Row>() {
         out.push(r.name());
-    } else if let Some(l) = w.downcast_ref::<gtk::Label>().filter(|l| l.has_css_class("k-h") || l.has_css_class("k-title")) {
+    } else if let Some(l) = w.downcast_ref::<gtk::Label>().filter(|l| l.has_css_class("k-h") || l.has_css_class("room-h")) {
         out.push(l.text().into());
     }
     let mut c = w.first_child();

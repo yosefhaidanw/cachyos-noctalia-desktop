@@ -9,7 +9,7 @@ krow.open.press:hover { background-color: transparent; }
 .small krow { padding: .5rem .85rem; min-height: 2.4rem; }
 .touch krow { min-height: 3rem; }
 krow.found { box-shadow: inset 0 0 0 2.5px var(--need-room); }
-.k-room.found, .room.found { outline: 2.5px solid var(--need-room); outline-offset: -2.5px; }
+box.found { outline: 2.5px solid var(--need-room); outline-offset: -2.5px; }
 .k-name { font-size: 1.05rem; font-weight: 600; }
 .k-what { font-size: .9rem; color: var(--ink-2); margin: -.06rem 0 0 0; }
 .small .k-name { font-size: 1rem; }
