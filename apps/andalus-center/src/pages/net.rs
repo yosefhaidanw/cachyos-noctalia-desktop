@@ -752,6 +752,8 @@ impl Ui {
     /// The rows of `ids`. One whose network went away stays, dimmed, until the person looks again.
     fn fill(self: &Rc<Self>, l: &ThingList, ids: &[String], v: &nm::View) {
         let now: Vec<(String, Option<Place>)> = ids.iter().map(|i| (i.clone(), v.places.iter().find(|p| id_of(p) == *i).cloned())).filter(|(i, p)| p.is_some() || l.get(i).is_some()).collect();
+        // (what was said of the last try is over once it went away: it may come back)
+        self.tries.borrow_mut().retain(|i, t| !matches!(t, Try::Said(..)) || !now.iter().any(|(id, p)| id == i && p.is_none()));
         l.renew(&now, |id, p| self.row(id, p.as_ref(), v.may), |r, p| self.say(r, p.as_ref()));
     }
 

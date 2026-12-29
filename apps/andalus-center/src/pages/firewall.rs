@@ -64,8 +64,13 @@ fn line(k: Known, r: Option<&Reach>, on: bool) -> (String, Level) {
     }
 }
 
-fn head(v: &View, tail: bool) -> (String, String) {
-    let n = v.doors.iter().filter(|d| d.reach().is_some_and(|r| *r >= Reach::Home)).map(|d| (d.known, &d.id)).collect::<std::collections::BTreeSet<_>>().len();
+/// `shown`: the programs with a row of their own. They count when they are let in, also while they are
+/// not running.
+fn head(v: &View, tail: bool, shown: &dyn Fn(Known) -> bool) -> (String, String) {
+    let comes = |r: Option<&Reach>| r.is_some_and(|r| *r >= Reach::Home);
+    let mut who: std::collections::BTreeSet<(Option<Known>, &str)> = v.doors.iter().filter(|d| comes(d.reach())).map(|d| (d.known, if d.known.is_some() { "" } else { d.id.as_str() })).collect();
+    who.extend(Known::ALL.into_iter().filter(|k| shown(*k) && comes(v.stands(*k))).map(|k| (Some(k), "")));
+    let n = who.len();
     match &v.guard {
         Guard::On => {
             let who = match n {
@@ -272,7 +277,7 @@ impl Ui {
         let Some(ctx) = st.ctx.borrow().clone() else { return };
         self.page.clear();
         self.gates.borrow_mut().clear();
-        let (title, sub) = head(v, tail);
+        let (title, sub) = head(v, tail, &|k| here(&ctx, v, k));
         self.status.say(&title, &sub);
         let main = gtk::Box::new(gtk::Orientation::Vertical, crate::theme::rem(1.1));
         // the one switch, and what it means
@@ -301,7 +306,13 @@ impl Ui {
         if let Some(g) = everything(&ctx, v) {
             self.page.put(&g);
         }
-        self.page.last(&links("", &[link_row(&st, Sign::Glyph("shield"), tr("fw.kde"), tr("fw.kde_d"), To::Kde("kcm_firewall"))]));
+        let mut ways = vec![link_row(&st, Sign::Glyph("shield"), tr("fw.kde"), tr("fw.kde_d"), To::Kde("kcm_firewall"))];
+        // (a rule that is not ours can only be changed there: without that page, the way to it)
+        let foreign = v.doors.iter().any(|d| d.known.is_none() && d.reach().is_some_and(|r| *r >= Reach::Home)) || Known::ALL.into_iter().any(|k| here(&ctx, v, k) && v.stands(k) == Some(&Reach::World));
+        if foreign && v.guard == Guard::On && !ctx.sys.installed("plasma-firewall") {
+            ways.push(link_row(&st, Sign::Glyph("shield"), tr("fw.kde"), tr("fw.kde_get"), To::Page("center-apps", Some("firewall"))));
+        }
+        self.page.last(&links("", &ways));
     }
 
     /// Who may reach this PC: the programs that are here, one row each.
@@ -444,11 +455,15 @@ mod tests {
 
     #[test]
     fn the_heading_counts_who_gets_in() {
-        let says = |r: &[Reach]| head(&view(Guard::On, r), false).1;
+        let says = |r: &[Reach]| head(&view(Guard::On, r), false, &|_| true).1;
         assert_eq!(says(&[Reach::Closed, Reach::Elsewhere("10.0.0.0/24".into())]), tr("fw.nobody"));
         assert_eq!(says(&[Reach::Closed, Reach::Home, Reach::World]), trn("fw.reached", 2, &[]));
-        assert_eq!(head(&view(Guard::On, &[]), true).1, tr("fw.nobody_tail"));
-        assert!(head(&view(Guard::Other("firewalld"), &[]), false).0.contains("firewalld"));
+        assert_eq!(head(&view(Guard::On, &[]), true, &|_| true).1, tr("fw.nobody_tail"));
+        // let in and not running: counted, where it has a row
+        let quiet = View { stands: vec![(Known::LocalSend, Reach::Home)], ..view(Guard::On, &[Reach::World]) };
+        assert_eq!(head(&quiet, false, &|_| true).1, trn("fw.reached", 2, &[]));
+        assert_eq!(head(&quiet, false, &|_| false).1, trn("fw.reached", 1, &[]));
+        assert!(head(&view(Guard::Other("firewalld"), &[]), false, &|_| true).0.contains("firewalld"));
     }
 
     #[test]

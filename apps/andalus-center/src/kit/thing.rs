@@ -365,7 +365,8 @@ pub fn links(title: &str, all: &[gtk::Button]) -> gtk::Box {
         c.append(l);
     }
     b.append(&c);
-    let any = |all: &[gtk::Button]| all.iter().any(|l| l.is_visible());
+    // (their own word: `is_visible` also asks what they stand in, and that is hidden with them)
+    let any = |all: &[gtk::Button]| all.iter().any(|l| l.get_visible());
     b.set_visible(any(all));
     for l in all {
         let (b2, all) = (b.downgrade(), all.iter().map(|l| l.downgrade()).collect::<Vec<_>>());
