@@ -125,7 +125,9 @@ async fn opens_then(st: &Rc<Studio>, gone: Vec<String>, all: &[Program]) -> Opti
         let t = std::fs::read_to_string(andalus_core::roles::find_desktop(id)?).ok()?;
         t.lines().find_map(|l| l.strip_prefix("Name=")).map(String::from)
     };
-    let then: Vec<(String, Option<(String, Option<String>)>)> = engine::bg(move || {
+    // the job, and who takes it over: id and own name
+    type Then = (String, Option<(String, Option<String>)>);
+    let then: Vec<Then> = engine::bg(move || {
         let now = World::now();
         let mine: Vec<_> = jobs.into_iter().filter(|(_, m)| now.opens(m).is_some_and(|o| gone.contains(&o.id))).collect();
         let then = now.without(&gone);

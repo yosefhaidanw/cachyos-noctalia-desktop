@@ -213,11 +213,9 @@ impl World {
         for (i, (text, one, _)) in self.lists.iter().rev().enumerate() {
             let base = 1000 + 50 * i as i32;
             let add = |v: &mut BTreeMap<String, Offer>, group: &str, base: i32| {
-                let mut n = 0;
-                for id in self.named(text, mime, group).into_iter().filter(|id| self.apps.contains_key(id)) {
+                for (n, id) in (0..).zip(self.named(text, mime, group).into_iter().filter(|id| self.apps.contains_key(id))) {
                     let o = v.entry(id).or_insert((0, 0));
                     *o = (0, o.1.max(base - n));
-                    n += 1;
                 }
             };
             if !one {
