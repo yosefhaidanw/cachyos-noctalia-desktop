@@ -44,7 +44,7 @@ pub fn about(ctx: &Ctx, t: &Tweak) -> gtk::Box {
 }
 
 /// Why a tweak is unavailable here, in the UI language: the first of its conditions that fails.
-fn unavailable_reason(ctx: &Ctx, t: &Tweak) -> Option<String> {
+pub fn unavailable_reason(ctx: &Ctx, t: &Tweak) -> Option<String> {
     t.only_if
         .iter()
         .find(|c| andalus_core::tweaks::condition(c, &ctx.sys).is_err())

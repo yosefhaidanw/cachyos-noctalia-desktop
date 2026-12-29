@@ -83,6 +83,11 @@ pub fn here() -> Vec<(&'static Page, String)> {
     found(&gtk::glib::system_data_dirs())
 }
 
+/// Is this page of KDE's on this PC (also one that is not in the list)? Not for the window's thread.
+pub fn has(id: &str) -> bool {
+    andalus_core::system::have("systemsettings") && gtk::glib::system_data_dirs().iter().any(|d| d.join("applications").join(format!("{id}.desktop")).is_file())
+}
+
 /// Open one of them, by its id in the list.
 pub fn open(st: &Rc<Studio>, id: &str) {
     if let Some(p) = PAGES.iter().find(|p| p.id == id) {

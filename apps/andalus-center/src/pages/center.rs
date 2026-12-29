@@ -132,7 +132,7 @@ pub(crate) fn ask_undo(st: &Rc<Studio>, asked: Asked) {
             body.push_str(&format!("\n\n{}", tr("fx.undo_one_d")));
             trf("fx.undo_one", &[name])
         }
-        None => trf("hist.undo_title", &[&widgets::date(&run)]),
+        None => trf("hist.undo_title", &[&widgets::date_in(&run)]),
     };
     let d = adw::AlertDialog::new(Some(&title), Some(&body));
     d.add_response("cancel", tr("common.cancel"));
@@ -360,7 +360,9 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
             v.set_hexpand(true);
             v.set_valign(gtk::Align::Center);
-            v.append(&cut(&widgets::date(&run.id), "need-title"));
+            let when = cut(&widgets::date(&run.id), "need-title");
+            when.set_tooltip_text(Some(&widgets::date_exact(&run.id)));
+            v.append(&when);
             let said = did::line(&run.did);
             let l = label(&said, &["need-sub"]);
             l.set_lines(2);

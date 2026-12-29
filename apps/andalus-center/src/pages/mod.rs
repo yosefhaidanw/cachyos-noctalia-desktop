@@ -20,6 +20,7 @@ pub mod keyboard;
 pub mod launch;
 pub mod live;
 pub mod library;
+pub mod night;
 pub mod machine;
 mod lab;
 mod packs;
@@ -30,7 +31,6 @@ pub mod look;
 pub mod looks;
 pub mod phone;
 pub mod report;
-pub mod rest;
 pub mod review;
 pub mod safety;
 pub mod screens;
@@ -38,6 +38,7 @@ pub mod screens_ask;
 pub mod sensors;
 pub mod settings;
 pub mod shop;
+pub mod sleep;
 pub mod space;
 pub mod startup;
 pub mod thing;
@@ -133,6 +134,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         crate::order::THING => thing::build(st),
         "map" => thing::map(st),
         "settings" => settings::build(st),
+        "kit" => crate::kit::show::build(st),
         p if machine::is_stage(p) => machine::build(st, p),
         _ => welcome::build(st),
     }

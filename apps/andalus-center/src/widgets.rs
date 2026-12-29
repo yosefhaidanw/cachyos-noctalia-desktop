@@ -755,16 +755,58 @@ pub fn pill_button(text: &str, suggested: bool) -> gtk::Button {
     b
 }
 
-/// A run id (Unix seconds) as a local date; computed here, not by running `date` on the UI thread.
+/// When that was (Unix seconds, as in a run's id), as people say it: "Today, 11:18", "Yesterday,
+/// 09:02", "Friday, 20:15", "4 December, 11:18", "4 December 2025". On its own or at the start.
 pub fn date(secs: &str) -> String {
-    secs.parse::<i64>()
-        .ok()
-        .and_then(|t| glib::DateTime::from_unix_local(t).ok())
-        .and_then(|d| d.format("%Y-%m-%d %H:%M").ok())
-        .map(|s| s.to_string())
-        // left to right inside Arabic text (else "2026-12-21 11:43" shows as "11:43 21-12-2026")
-        .map(|s| ltr(&s))
-        .unwrap_or_else(|| secs.to_string())
+    moment(secs).map(|(d, now)| said_date(&d, &now, false)).unwrap_or_else(|| secs.to_string())
+}
+
+/// [`date`] inside a sentence ("the changes of today, 11:18").
+pub fn date_in(secs: &str) -> String {
+    moment(secs).map(|(d, now)| said_date(&d, &now, true)).unwrap_or_else(|| secs.to_string())
+}
+
+/// To the minute and in figures, for a tooltip: "2026-12-21 11:43".
+pub fn date_exact(secs: &str) -> String {
+    // (left to right inside Arabic text, else it shows as "11:43 21-12-2026")
+    moment(secs).and_then(|(d, _)| d.format("%Y-%m-%d %H:%M").ok()).map(|s| ltr(&s)).unwrap_or_else(|| secs.to_string())
+}
+
+/// The day alone, for a heading over what happened on it: "Today", "Friday", "4 December".
+pub fn day(secs: &str) -> String {
+    moment(secs).map(|(d, now)| day_word(&d, &now, false)).unwrap_or_else(|| secs.to_string())
+}
+
+/// (computed here, not by running `date` on the UI thread)
+fn moment(secs: &str) -> Option<(glib::DateTime, glib::DateTime)> {
+    let t = secs.parse::<i64>().ok()?;
+    Some((glib::DateTime::from_unix_local(t).ok()?, glib::DateTime::now_local().ok()?))
+}
+
+fn day_word(d: &glib::DateTime, now: &glib::DateTime, inside: bool) -> String {
+    use crate::i18n::tr;
+    // (days are counted from midnight, not from 24 hours ago)
+    let midnight = |x: &glib::DateTime| glib::DateTime::from_utc(x.year(), x.month(), x.day_of_month(), 0, 0, 0.0).map_or(0, |x| x.to_unix() / 86_400);
+    let ago = midnight(now) - midnight(d);
+    let list = |key: &'static str, i: i32| tr(key).split('|').nth(i as usize - 1).unwrap_or_default().to_string();
+    match ago {
+        0 => tr(if inside { "kit.today_in" } else { "kit.today" }).into(),
+        1 => tr(if inside { "kit.yesterday_in" } else { "kit.yesterday" }).into(),
+        2..=6 => list("kit.weekdays", d.day_of_week()),
+        _ => {
+            let day = format!("{} {}", d.day_of_month(), list("kit.months", d.month()));
+            if d.year() == now.year() { day } else { format!("{day} {}", d.year()) }
+        }
+    }
+}
+
+fn said_date(d: &glib::DateTime, now: &glib::DateTime, inside: bool) -> String {
+    let day = day_word(d, now, inside);
+    // (the hour of a day of another year helps nobody)
+    if d.year() != now.year() && now.to_unix() - d.to_unix() > 7 * 86_400 {
+        return day;
+    }
+    crate::i18n::trf("kit.day_time", &[&day, &ltr(&format!("{:02}:{:02}", d.hour(), d.minute()))])
 }
 
 pub fn clear(b: &gtk::Box) {
@@ -955,6 +997,20 @@ pub fn rich(text: &str, classes: &[&str]) -> gtk::Widget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_date_as_people_say_it() {
+        let at = |y, m, d, h, min| glib::DateTime::from_utc(y, m, d, h, min, 0.0).unwrap();
+        let now = at(2026, 1, 3, 0, 30);
+        let say = |d: glib::DateTime| said_date(&d, &now, false);
+        assert_eq!(say(at(2026, 1, 3, 0, 5)), "Today, 00:05");
+        assert_eq!(say(at(2026, 1, 2, 23, 50)), "Yesterday, 23:50", "forty minutes ago, but another day");
+        assert_eq!(say(at(2025, 12, 31, 9, 0)), "Wednesday, 09:00", "last year, this week");
+        assert_eq!(say(at(2025, 12, 20, 9, 0)), "20 December 2025");
+        assert_eq!(said_date(&at(2026, 5, 4, 11, 18), &at(2026, 12, 4, 0, 0), true), "4 May, 11:18");
+        assert_eq!(said_date(&at(2026, 1, 3, 0, 5), &now, true), "today, 00:05");
+    }
+
 
     #[test]
     fn figures_are_anchored_left_to_right_words_are_not() {
