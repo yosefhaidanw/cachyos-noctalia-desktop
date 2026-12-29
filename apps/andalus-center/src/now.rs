@@ -210,7 +210,8 @@ fn ask(st: &Rc<Studio>, w: Wish) {
             if let Some((key, text, back)) = held.take() {
                 let ids = w.ids.clone();
                 if back == Back::default() {
-                    st.toast(&text);
+                    // (its own "on", with an Undo, may still stand there)
+                    st.toast_instead(&text);
                 } else {
                     st.toast_with(&text, tr("kb.undo"), move |st| ask(st, Wish { key: key.clone(), ids: ids.clone(), what: Do::Undo(back.clone()) }));
                 }

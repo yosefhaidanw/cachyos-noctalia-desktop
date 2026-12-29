@@ -105,8 +105,8 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .small .hand-door { margin: 0; }
 .hand > box { margin: 0 0 .3rem 0; }
 .small .hand > box { margin: 0; }
-.hand > box > .more-link { min-height: 1.6rem; margin: -.1rem -.7rem -.1rem 0; }
-.hand > box > .more-link:dir(rtl) { margin: -.1rem 0 -.1rem -.7rem; }
+.hand > box > .more-link { min-height: 1.6rem; padding-top: .55rem; margin: -.65rem -.7rem -.1rem 0; }
+.hand > box > .more-link:dir(rtl) { margin: -.65rem 0 -.1rem -.7rem; }
 .notes { margin: .7rem 0 0 0; }
 .note-text { font-size: .94rem; color: var(--ink-2); }
 .court .note .more-link { margin: 0 .3rem; }

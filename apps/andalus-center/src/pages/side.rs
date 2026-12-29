@@ -348,7 +348,8 @@ fn stone(s: &Rc<Side>, x: Stone, press: impl Fn() + 'static, no: impl Fn() + 'st
     let cell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     cell.add_css_class("rec-cell");
     cell.append(&b);
-    let c = gtk::Button::builder().child(&Glyph::new("win-close", 14)).tooltip_text(x.no).valign(gtk::Align::Center).build();
+    // (as high as the stone: Tab goes by the middle of things, and the offer comes first)
+    let c = gtk::Button::builder().child(&Glyph::new("win-close", 14)).tooltip_text(x.no).build();
     c.add_css_class("put-away");
     c.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", x.no, x.name))]);
     let gone = s.gone();
