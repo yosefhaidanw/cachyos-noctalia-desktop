@@ -104,7 +104,7 @@ fn one_of_three() {
 
     // a later run on the same key, until that one is undone
     let later = go(&all, &["B2"], true);
-    assert_eq!(why(&run, "B"), Refusal::Later);
+    assert!(matches!(why(&run, "B"), Refusal::Later(r) if r != run));
     let u = apply::plan_undo(&later);
     u.user.iter().for_each(|e| apply::undo_user(&later, e).unwrap());
     apply::record_undo(&later, &u.job.run, 0);

@@ -61,7 +61,10 @@ pub fn why(r: &Refusal, names: &Names) -> String {
         Refusal::Steps => tr("fx.no_steps").into(),
         Refusal::Shared(Some(id)) => trf("fx.no_shared", &[&names.setting(id, id)]),
         Refusal::Shared(None) => tr("fx.no_shared_some").into(),
-        Refusal::Later => tr("fx.no_later").into(),
+        Refusal::Later(run) => match names.of(run, &[]) {
+            v if v.is_empty() => tr("fx.no_later").into(),
+            v => trf("ut.later", &[&line(&v)]),
+        },
         Refusal::Changed => tr("fx.no_changed").into(),
         Refusal::Undone => tr("hist.undone").into(),
     }
