@@ -287,11 +287,13 @@ fn restarts(ctx: &Ctx, plan: &Plan) -> bool {
 /// what cannot be taken back with Undo: something goes, or the PC has to be restarted afterwards.
 fn ask_first(ctx: &Ctx, plan: &Plan, restart: bool) -> Option<(String, String)> {
     let gone = changes::removed(ctx, plan).len();
+    let names = removed_names(ctx, plan);
     let after = if restart { tr("ut.ask_restart_d") } else { "" };
     match (gone, restart) {
         (0, false) => None,
         (0, true) => Some((tr("ut.ask_restart").into(), after.into())),
-        (n, _) => Some((crate::i18n::trn("ut.ask_gone", n, &[]), [removed_names(ctx, plan).as_str(), tr("ut.ask_gone_d"), after].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n\n"))),
+        // (one is asked about by its name)
+        (n, _) => Some((if n == 1 { trf("un.gone_t", &[&names]) } else { crate::i18n::trn("ut.ask_gone", n, &[]) }, [if n == 1 { "" } else { &names }, tr("ut.ask_gone_d"), after].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n\n"))),
     }
 }
 

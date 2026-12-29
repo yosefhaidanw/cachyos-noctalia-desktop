@@ -13,7 +13,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.stays", "{} stays as it is", "{}: يبقى كما هو"),
     ("un.waits", "{} waits for your review", "{}: ينتظر مراجعتك"),
     ("un.not_here", "{}: not on this PC", "{}: ليس على هذا الجهاز"),
-    ("un.turned_off", "{}: turned off", "{}: أوقفته"),
     // why a setting waits for the review
     ("un.w_root", "It changes the system itself, so it asks for your password.", "يغيّر النظام نفسه، فيطلب كلمة المرور."),
     ("un.w_missing", "It needs {}, which has to be installed first.", "يحتاج إلى {}، ويجب تثبيته أولًا."),
@@ -42,7 +41,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.up_none", "New programs only fit an up-to-date system. At the last check there was nothing to update, so this is quick.", "البرامج الجديدة لا تناسب إلا نظامًا محدّثًا. لم يكن هناك ما يُحدَّث عند آخر فحص، فلن يطول هذا."),
     ("un.up_restart", "Restart when it is done.", "أعد التشغيل عند الانتهاء."),
     ("un.up_out", "Sign out and in again when it is done.", "سجّل الخروج ثم الدخول عند الانتهاء."),
-    ("un.up_c", "The whole system is updated first.", "يُحدَّث النظام كله أولًا."),
     // the last question before a run, and after it
     ("ut.ask_restart", "Apply, and restart afterwards?", "هل تطبّق ثم تعيد التشغيل لاحقًا؟"),
     ("ut.ask_restart_d", "Some of it only works after a restart. The PC does not restart by itself: you choose when.", "بعض هذا لا يعمل إلا بعد إعادة التشغيل. لا يعيد الحاسوب تشغيل نفسه، بل تختار أنت متى."),

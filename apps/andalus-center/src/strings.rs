@@ -44,7 +44,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.done", "Done", "تم"),
     ("page.tweaks", "Settings", "الإعدادات"),
     ("page.history", "What changed", "ما الذي تغيّر"),
-    ("page.profiles", "Setups", "الإعدادات الجاهزة"),
     // ------------------------------------------------------------------ welcome
     ("welcome.start", "Get started", "لنبدأ"),
     ("welcome.to_center", "Already set up? Open the control center", "أنهيت الإعداد؟ افتح مركز التحكم"),
@@ -173,7 +172,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("rev.finish", "Finish", "إنهاء"),
     ("rev.no_helper", "The Andalus helper is not installed, so the system part will fail. Install the andalus-center package first.", "مساعد أندلس غير مثبّت، لذا سيفشل الجزء الخاص بالنظام. ثبّت حزمة andalus-center أولًا."),
     ("rev.no_helper_fake", "The Andalus helper is not installed; this is a simulation, so the steps are only played back.", "مساعد أندلس غير مثبّت؛ هذه محاكاة، لذا تُعرض الخطوات فقط."),
-    ("rev.update_first", "Your system is updated first, so new apps match it.", "يُحدَّث النظام أولًا لتتوافق معه التطبيقات الجديدة."),
     ("rev.app_needed", "Needed by {}", "يحتاجه: {}"),
     ("rev.covered", "{} — included in {}", "{} — مضمَّن في: {}"),
     ("rev.pacman", "From the repositories ({})", "من المستودعات ({})"),
@@ -200,9 +198,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("rev.not_here", "not applicable here", "لا ينطبق هنا"),
     ("rev.as_text", "The plan as text", "الخطة نصًا"),
     ("rev.apply", "Apply", "تطبيق"),
-    ("rev.confirm", "Apply the changes?", "تطبيق التغييرات؟"),
     ("rev.confirm_pw", "You will be asked for your password once.", "سيُطلب منك إدخال كلمة المرور مرة واحدة."),
-    ("rev.confirm_pw_aur", "You will be asked for your password once for the system changes. paru then asks for it again in its terminal window to install the AUR packages.", "سيُطلب منك إدخال كلمة المرور مرة واحدة لتغييرات النظام، ثم يطلبها paru مرة أخرى في نافذة الطرفية الخاصة به لتثبيت حزم AUR."),
     // ------------------------------------------------------------------ apply
     ("apply.title", "Applying", "التطبيق"),
     ("apply.title_undo", "Undoing", "التراجع"),
@@ -261,11 +257,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("dash.system", "This PC", "هذا الحاسوب"),
     ("dash.desktop", "Desktop", "سطح المكتب"),
     // ------------------------------------------------------------------ history
-    ("hist.ask", "What has changed?", "ما الذي تغيّر؟"),
-    ("hist.undo_again", "Undo once more…", "التراجع مرة أخرى…"),
-    ("hist.sub", "Every run that changed something, newest first.", "كل تشغيل غيّر شيئًا، الأحدث أولًا."),
     ("hist.none", "No changes yet", "لا تغييرات بعد"),
-    ("hist.none_d", "Every apply is recorded here with the values from before it, so you can undo it.", "يُسجَّل هنا كل تطبيق مع القيم السابقة له، لتتمكن من التراجع عنه."),
     ("hist.before", "before: {}", "القيمة السابقة: {}"),
     ("hist.backup", "backup kept from run {}", "نسخة احتياطية محفوظة من التشغيل {}"),
     ("hist.before_none", "did not exist before", "لم يكن موجودًا من قبل"),

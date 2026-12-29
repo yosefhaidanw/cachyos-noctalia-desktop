@@ -4,7 +4,6 @@ use super::plural::Plural;
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.updates", "Updates", "التحديثات"),
     // the answer
-    ("upd.reading", "Reading what is known…", "جارٍ قراءة المعروف…"),
     ("upd.never", "Not checked yet", "لم يُفحص بعد"),
     ("upd.never_d", "The network is asked only when you press Check. Nothing is installed by checking.", "لا تُسأل الشبكة إلا حين تضغط «فحص». والفحص لا يثبّت شيئًا."),
     ("upd.asking", "Checking…", "جارٍ الفحص…"),

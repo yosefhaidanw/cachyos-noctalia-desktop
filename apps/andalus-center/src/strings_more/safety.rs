@@ -3,19 +3,13 @@ use super::plural::Plural;
 
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.safety", "Backups", "النسخ الاحتياطي"),
-    ("net.all", "All three are there and working", "الثلاثة موجودة وتعمل"),
-    ("net.none", "None of the three is known to work", "لا يُعرف أن أيًّا من الثلاثة يعمل"),
-    ("net.d", "Snapshots on the same disk are no backup: when the disk dies, they go with it.", "اللقطات على القرص نفسه ليست نسخًا احتياطية: إن تعطّل القرص ذهبت معه."),
     ("net.again", "Read again", "اقرأ من جديد"),
     // the three
     ("net.system", "The system", "النظام"),
     ("net.system_d", "Snapshots, for when an update or a change breaks something", "لقطات، لحين يُفسد تحديث أو تغيير شيئًا"),
     ("net.files", "Your own files", "ملفاتك"),
-    ("net.files_d", "A copy in another place, for when a disk dies or a file is lost", "نسخة في مكان آخر، لحين يتعطل قرص أو يضيع ملف"),
     ("net.games", "Game saves", "حفظ الألعاب"),
     ("net.games_d", "A copy of them, for games that do not keep them online", "نسخة منها، للألعاب التي لا تحفظها على الإنترنت"),
-    ("net.missing", "Nothing found for it", "لم يُعثر على شيء لذلك"),
-    ("net.missing_d", "Only the programs this app knows are looked for: {}.", "يُبحث فقط عن البرامج التي يعرفها هذا التطبيق: {}."),
     // how one stands
     ("net.last", "{}: last one {}", "{}: آخرها {}"),
     ("net.never", "{}: set up, but nothing was ever saved", "{}: مُعدّ، لكن لم يُحفظ شيء قط"),
@@ -37,7 +31,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // buttons
     ("net.add", "Add {}…", "أضف {}…"),
     ("net.open", "Open {}", "افتح {}"),
-    ("net.todo", "What to press in it", "ما تضغطه فيه"),
     // the steps, with the words the programs themselves show
     ("net.snapper_1", "Open Btrfs Assistant and choose the tab “Snapper Settings”.", "افتح Btrfs Assistant واختر التبويب «Snapper Settings»."),
     ("net.snapper_2", "Press “New”, type root as the “Config name”, choose / as the “Backup path”, press “Save”.", "اضغط «New»، واكتب root في «Config name»، واختر / في «Backup path»، ثم اضغط «Save»."),
@@ -59,15 +52,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("net.ludusavi_2", "Under “BACKUP MODE” choose where to in “Back up to”: best on another disk.", "تحت «BACKUP MODE» اختر المكان في «Back up to»، والأفضل قرص آخر."),
     ("net.ludusavi_3", "Press “Preview” to see what it finds, then “Back up”. Do it again now and then.", "اضغط «Preview» لترى ما يجده، ثم «Back up». وكرّر ذلك بين حين وآخر."),
     // what helps against what
-    ("net.what", "What helps when", "ما ينفع ومتى"),
-    ("net.w_update", "An update broke something", "أفسد تحديثٌ شيئًا"),
-    ("net.w_update_d", "A snapshot: choose an older one in the boot menu, if yours lists them.", "لقطة: اختر لقطة أقدم من قائمة الإقلاع إن كانت تعرضها."),
-    ("net.w_file", "You deleted or overwrote a file", "حذفتَ ملفًا أو كتبتَ فوقه"),
-    ("net.w_file_d", "Your own copy. Snapshots of the system usually leave out your files.", "نسختك الخاصة. فلقطات النظام لا تشمل ملفاتك عادةً."),
-    ("net.w_disk", "The disk dies, or the PC is stolen", "تعطّل القرص أو سُرق الحاسوب"),
-    ("net.w_disk_d", "Only a copy on another disk, best kept in another place.", "لا ينفع إلا نسخة على قرص آخر، والأفضل حفظها في مكان آخر."),
-    ("net.w_we", "Andalus only reads here", "أندلس يقرأ هنا فقط"),
-    ("net.w_we_d", "It makes no copy and sets none up. What it says is what each program noted itself.", "لا ينشئ نسخة ولا يُعدّ شيئًا. وما يقوله هو ما دوّنه كل برنامج بنفسه."),
     // "All checks"
     ("net.s_ok", "Last snapshot {}", "آخر لقطة {}"),
     ("net.s_old", "Older than two weeks.", "أقدم من أسبوعين."),
@@ -77,7 +61,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
 ];
 
 pub const PLURALS: &[Plural] = &[
-    ("net.n", ["1 of the three is working", "{n} of the three are working"], ["لا شيء من الثلاثة يعمل", "واحد من الثلاثة يعمل", "اثنان من الثلاثة يعملان", "{n} من الثلاثة تعمل", "{n} من الثلاثة تعمل", "{n} من الثلاثة تعمل"]),
     ("net.snaps", ["1 kept", "{n} kept"], ["لا لقطات محفوظة", "لقطة واحدة محفوظة", "لقطتان محفوظتان", "{n} لقطات محفوظة", "{n} لقطةً محفوظة", "{n} لقطة محفوظة"]),
     ("net.saves", ["1 game", "{n} games"], ["لا ألعاب", "لعبة واحدة", "لعبتان", "{n} ألعاب", "{n} لعبةً", "{n} لعبة"]),
 ];
