@@ -19,6 +19,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("wn.none_d", "The program may still be in Apps, or run with Bottles.", "قد تجد البرنامج في صفحة التطبيقات، أو قد يعمل مع Bottles."),
     ("wn.none_go", "Search everywhere", "ابحث في كل مكان"),
     ("wn.same", "The same program", "البرنامج نفسه"),
+    ("wn.care", "read this first", "اقرأ هذا أولًا"),
     ("wn.close", "Another program", "برنامج آخر"),
     ("wn.web", "In the browser", "في المتصفح"),
     ("wn.nothing", "Not on Linux", "ليس على Linux"),

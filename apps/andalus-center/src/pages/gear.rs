@@ -7,7 +7,7 @@
 //! While the page is looked at, a list the kernel keeps in memory is compared every two seconds, and
 //! everything is read anew when it changed, else every ten seconds for the batteries. While it is not
 //! looked at, nothing is read.
-use super::blue::{narrow, two};
+use super::bare::{bare, beside, narrow, two};
 use super::machine::percent;
 use crate::court::Basin;
 use crate::engine::{self, Ctx};
@@ -197,6 +197,8 @@ struct Page {
     ctx: Rc<Ctx>,
     status: Rc<Status>,
     hold: gtk::Box,
+    /// the way to Bluetooth, while the page itself does not offer it
+    links: gtk::Box,
     shows: Cell<&'static str>,
     lists: RefCell<Vec<ThingList>>,
     tanks: RefCell<HashMap<String, Tank>>,
@@ -210,11 +212,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let hold = gtk::Box::new(gtk::Orientation::Vertical, 0);
     hold.append(&loading(3));
     page.wide(&hold);
-    page.last(&links("", &[link_row(st, Sign::Glyph("plus"), tr("gr.pair"), tr("gr.pair_d"), To::Page(crate::order::THING, Some("bluetooth")))]));
+    let ends = links("", &[link_row(st, Sign::Glyph("plus"), tr("gr.pair"), tr("gr.pair_d"), To::Page(crate::order::THING, Some("bluetooth")))]);
+    page.last(&ends);
     let w = hold.downgrade();
     st.with_ctx(move |st, ctx| {
         let Some(hold) = w.upgrade() else { return };
-        let p = Rc::new(Page { st: Rc::downgrade(st), ctx: ctx.clone(), status, hold, shows: Cell::new(""), lists: RefCell::default(), tanks: RefCell::default(), print: Cell::new(0), read: Cell::new(None) });
+        let p = Rc::new(Page { st: Rc::downgrade(st), ctx: ctx.clone(), status, hold, links: ends, shows: Cell::new(""), lists: RefCell::default(), tanks: RefCell::default(), print: Cell::new(0), read: Cell::new(None) });
         st.keep(p.clone());
         let w = Rc::downgrade(&p);
         st.spawn(async move {
@@ -324,9 +327,20 @@ impl Page {
             self.lists.borrow_mut().push(l);
             g.root
         };
+        self.links.set_visible(what != "none");
         let v: gtk::Widget = match what {
             "unread" => narrow(&void(Void::NotHere, tr("gr.unread_t"), tr("gr.unread_d"), None)).upcast(),
-            "none" => narrow(&void(Void::Empty, tr("gr.none_t"), tr("gr.none_d"), None)).upcast(),
+            "none" => {
+                let b = bare("plus", tr("gr.none_t"), tr("gr.none_d"), tr("gr.none_go"));
+                let w = self.st.clone();
+                b.on_press(move || {
+                    if let Some((st, (_, p))) = w.upgrade().zip(crate::order::by_id("bluetooth")) {
+                        st.go_part(p);
+                    }
+                });
+                let rows = [("bat", "gr.sees_bat"), ("apps", "gr.sees_app"), ("tune", "gr.sees_set")].map(|(g, k)| Row::new(Sign::Glyph(g), tr(k), ""));
+                two(&b.root, &beside(tr("gr.sees"), &rows)).upcast()
+            }
             "one" => narrow(&room("gr.here")).upcast(),
             _ => two(&room("gr.batteries"), &room("gr.silent")).upcast(),
         };

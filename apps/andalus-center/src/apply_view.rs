@@ -1281,6 +1281,8 @@ impl Studio {
         self.spawn(async move {
             if let Ok(ctx) = crate::engine::bg(crate::engine::load).await {
                 widgets::forget_app_icons();
+                // (what came or went waits no longer: the home page counts it)
+                st.waiting.borrow_mut().carried_out(&ctx);
                 *st.ctx.borrow_mut() = Some(Rc::new(ctx));
             }
         });

@@ -208,6 +208,7 @@ pub fn role_sets(cat: &Catalog, sys: &System, selected: &BTreeSet<String>, defau
 /// default now (for a profile export: the same choice on the next PC).
 pub fn current_defaults(cat: &Catalog, apps: &BTreeSet<String>) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
+    let world = crate::opens::World::now();
     for role in cat.roles.iter().filter(|r| r.default_app) {
         let mine: Vec<&crate::catalog::App> = cat.apps.iter().filter(|a| a.role.as_deref() == Some(role.id.as_str()) && apps.contains(&a.id)).collect();
         if mine.len() < 2 {
@@ -216,7 +217,7 @@ pub fn current_defaults(cat: &Catalog, apps: &BTreeSet<String>) -> BTreeMap<Stri
         let now = if role.kde == "terminal" {
             crate::kconfig::kreadconfig6(&["--file", "kdeglobals", "--group", "General", "--key", "TerminalService"]).map(|v| v.trim().to_string())
         } else if !role.probe.is_empty() {
-            current_default(&role.probe)
+            world.opens(&role.probe).map(|o| o.id)
         } else {
             None
         };
@@ -377,30 +378,6 @@ pub fn mime_map(role: &Role, files: &[DesktopFile]) -> BTreeMap<String, String> 
         }
     }
     m
-}
-
-/// The user's default app for a MIME type, the way `xdg-mime query default` finds it, but read
-/// directly (no process per type): the first *installed* entry of [Default Applications] in the
-/// mimeapps.list files in XDG order (`$desktop-mimeapps.list` before `mimeapps.list`, config before
-/// data dirs), else the first installed handler in the mimeinfo.cache files.
-pub fn current_default(mime: &str) -> Option<String> {
-    let home = data::home();
-    let cfg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
-    let desktops: Vec<String> = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').filter(|s| !s.is_empty()).map(|s| s.to_lowercase()).collect();
-    let mut dirs = vec![cfg];
-    dirs.extend(std::env::var("XDG_CONFIG_DIRS").unwrap_or_else(|_| "/etc/xdg".into()).split(':').filter(|s| !s.is_empty()).map(PathBuf::from));
-    dirs.extend(app_dirs());
-    for d in &dirs {
-        let mut names: Vec<String> = desktops.iter().map(|x| format!("{x}-mimeapps.list")).collect();
-        names.push("mimeapps.list".into());
-        for n in names {
-            let Ok(t) = std::fs::read_to_string(d.join(&n)) else { continue };
-            if let Some(v) = mimeapps_lookup(&t, mime, "Default Applications").into_iter().find(|id| find_desktop(id).is_some()) {
-                return Some(v);
-            }
-        }
-    }
-    app_dirs().iter().filter_map(|d| std::fs::read_to_string(d.join("mimeinfo.cache")).ok()).find_map(|t| mimeapps_lookup(&t, mime, "MIME Cache").into_iter().find(|id| find_desktop(id).is_some()))
 }
 
 /// The .desktop ids of `mime=a.desktop;b.desktop;` in group `[group]` of a mimeapps.list (or

@@ -48,7 +48,7 @@ pub struct Game {
 
 impl Game {
     pub fn new(name: &str, steam: Option<u32>, entry: Option<&Entry>) -> Game {
-        Game { name: name.into(), steam, shop: None, id: String::new(), art: vec![], mine: false, played: 0, entry: entry.cloned(), verdict: anticheat::judge(name, entry), pic: String::new(), linux: false }
+        Game { name: name.into(), steam, shop: None, id: String::new(), art: vec![], mine: false, played: 0, entry: entry.cloned(), verdict: anticheat::judge(name, entry), pic: String::new(), linux: anticheat::app_for(name).is_some_and(|a| a.1) }
     }
 
     /// One word for it, by which its picture is kept too.
@@ -233,6 +233,7 @@ impl Know {
             Word::RunsAlone => format!("{} {closed}", tr("g7.w_alone")),
             Word::NoOnline => closed.into(),
             Word::Step(Way::Guide) => tr("g7.w_guide").into(),
+            Word::Step(Way::App) => tr("g7.w_app").into(),
             Word::Step(Way::Proton) => tr("g7.w_proton").into(),
             Word::Step(Way::Line) => tr("g7.w_line").into(),
             Word::Step(Way::Remark) => tr("g7.w_remark").into(),

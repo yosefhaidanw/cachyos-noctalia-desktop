@@ -299,15 +299,21 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     if let Some(ctx) = &ctx {
         let failed_apps: Vec<changes::Card> = report.apps.iter().filter(|a| a.2 == Mark::Failed).map(|(id, n, _)| changes::Card::new(changes::app_icon(ctx, Some(id), n, 32), n, tr("a6.st_not_installed"), Mark::Failed)).collect();
         card_section(&col, tr("a6.d_not_installed"), "", failed_apps);
-        // installed: an icon grid with the state mark; "already installed" says so in the tooltip
-        let installed: Vec<&(String, String, Mark)> = report.apps.iter().filter(|a| matches!(a.2, Mark::Done | Mark::Same)).collect();
+        // what came, and what to do with it now (the setup brings many and has a way on of its own)
+        let new: Vec<String> = report.apps.iter().filter(|a| a.2 == Mark::Done).map(|a| a.0.clone()).collect();
+        let came = if wizard { None } else { super::apps::came::section(st, &new) };
+        // the others as an icon grid with the state mark; "already installed" says so in the tooltip
+        let installed: Vec<&(String, String, Mark)> = report.apps.iter().filter(|a| a.2 == Mark::Same || a.2 == Mark::Done && came.is_none()).collect();
+        if let Some(c) = &came {
+            col.append(c);
+        }
         if !installed.is_empty() {
             let g = changes::icon_grid();
             for (id, n, m) in &installed {
                 let tip = if *m == Mark::Same { format!("{n} · {}", tr("a6.st_had")) } else { changes::app_tooltip(ctx, id).map_or(n.clone(), |d| format!("{n} · {d}")) };
                 g.put(&changes::icon_tile(changes::app_icon(ctx, Some(id), n, 48), n, *m, Some(&tip)));
             }
-            col.append(&changes::section(tr("a6.d_installed"), installed.len(), "", &g));
+            col.append(&changes::section(tr(if came.is_some() { "a6.st_had" } else { "a6.d_installed" }), installed.len(), "", &g));
         }
         let removed: Vec<changes::Card> = report
             .removed
@@ -393,6 +399,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         });
         room.append(&part);
         b
+    };
+    // what this was for, where the page that asked for it said so
+    let then = match st.pending.borrow().as_ref() {
+        Some(Pending::Profile { next: Some(n), .. }) if ok && r.is_some() => Some(n.clone()),
+        _ => None,
     };
     if let Some(s) = &r {
         // the same choices again: Review plans only what is still missing
@@ -495,11 +506,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         });
     } else {
-        // what this was for comes first, where the page that asked for it said so
-        let then = match st.pending.borrow().as_ref() {
-            Some(Pending::Profile { next: Some(n), .. }) if ok && r.is_some() => Some(n.clone()),
-            _ => None,
-        };
         st.set_next(then.as_ref().map_or(tr("done.back"), |t| t.0.as_str()), "suggested");
         let w = Rc::downgrade(st);
         st.on_next(move || {

@@ -585,10 +585,13 @@ fn user_step(run: &str, s: &UserStep) -> Result<()> {
             // each type once, journalled with the default it had (undo puts it back, or unsets it)
             for (m, d) in &map {
                 let before = crate::tweaks::xdg_mime_query(m).filter(|v| !v.is_empty());
-                if before.as_deref() == Some(d.as_str()) {
+                // (named in no list it only came first: another program that is installed later, or
+                // one that asks in another way, may answer differently. So it is written down.)
+                let own = own_default(m);
+                if own && before.as_deref() == Some(d.as_str()) {
                     continue;
                 }
-                note(Entry::new(run, "default_app", m.clone(), before), !own_default(m))?;
+                note(Entry::new(run, "default_app", m.clone(), before), !own)?;
                 if let Err(e) = set_default_app(d, m) {
                     errors.push(e);
                 }

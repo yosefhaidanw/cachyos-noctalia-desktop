@@ -167,7 +167,7 @@ impl Ui {
     /// Everything that starts, read and shown anew.
     async fn load(self: &Rc<Self>) {
         let l = lang();
-        let (all, total) = engine::bg(move || (startup::read(l), live::memory_size())).await;
+        let (all, total) = engine::bg(move || (if super::apps::fake_fail() { Err("start-up list: Input/output error".into()) } else { startup::read(l) }, live::memory_size())).await;
         let Some(st) = self.st.upgrade() else { return };
         self.total.set(total);
         self.rows.borrow_mut().clear();
@@ -390,17 +390,12 @@ fn add_dialog(page: &Rc<Ui>) {
 }
 
 fn offer_row(o: &Offer) -> gtk::ListBoxRow {
-    let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let r = crate::line::line(0);
     r.append(&picture(o.icon.as_deref(), &o.name));
     let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
     t.set_hexpand(true);
     t.set_valign(gtk::Align::Center);
-    let one = |text: &str, class: &str| {
-        let l = label(text, &[class]);
-        l.set_wrap(false);
-        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        l
-    };
+    let one = |text: &str, class: &str| label(text, &[class]);
     t.append(&one(&ltr(&o.name), "find-title"));
     if !o.what.is_empty() {
         t.append(&one(&o.what, "need-sub"));
@@ -423,7 +418,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     st.fill_when_ready(&holder, move |st, _, holder| {
         let head = status(st);
         head.say(tr("page.startup"), "");
-        let plus = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let plus = crate::line::line(0);
         plus.add_css_class("k-with-sign");
         plus.append(&Glyph::new("plus", 18));
         plus.append(&gtk::Label::new(Some(tr("su.add"))));

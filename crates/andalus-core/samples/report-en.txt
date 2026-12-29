@@ -61,7 +61,7 @@ DP-1 DELL S2721DGF: 2560x1440, 60 Hz (best 144), scale 100%, HDR off, VRR off
 “Package health”: no answer in time
 “It freezes or restarts”:
   ! The memory was full, so Linux ended a program: […].
-  ! 1 of the last 3 starts ended without switching off, the last time 2026-12-26 21:40. That is a freeze, a power cut or the button held down.
+  ! The PC went off without shutting down: 1 of the last 3 times, most recently 2026-12-26 21:40.
 “Programs that crashed”:
   ! […] crashed in the last three days, 3 times.
   · firefox crashed (2 times) but was updated since. Try it once more.

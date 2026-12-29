@@ -305,6 +305,13 @@ fn steps(keys: [&'static str; 3]) -> gtk::Box {
     b
 }
 
+/// A line that is cut goes on without a hyphen: whoever types it over would type that too.
+pub fn whole() -> pango::AttrList {
+    let a = pango::AttrList::new();
+    a.insert(pango::AttrInt::new_insert_hyphens(false));
+    a
+}
+
 /// One of the two fields of the other launchers: its name, what goes in, Copy.
 fn field(st: &Rc<Studio>, name: &'static str, parts: &[String], between: &str) -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -321,6 +328,7 @@ fn field(st: &Rc<Studio>, name: &'static str, parts: &[String], between: &str) -
     t.set_direction(gtk::TextDirection::Ltr);
     t.set_xalign(0.0);
     t.set_wrap_mode(pango::WrapMode::WordChar);
+    t.set_attributes(Some(&whole()));
     t.set_selectable(true);
     t.set_hexpand(true);
     t.set_valign(gtk::Align::Center);

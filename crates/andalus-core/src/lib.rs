@@ -54,6 +54,7 @@ pub mod link;
 pub mod live;
 pub mod login;
 pub mod look;
+pub mod opens;
 pub mod pack;
 pub mod phone;
 pub mod plan;

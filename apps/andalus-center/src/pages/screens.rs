@@ -68,13 +68,18 @@ pub(crate) fn words(json: &str) -> String {
     line(on.iter().map(|w| format!("{} {}{sep}{}{sep}{}", ltr(&w.name), size(w.w, w.h), hz(w.hz, false), percent(w.scale))).collect::<Vec<_>>().join(" · "))
 }
 
+/// What a screen is called: a laptop's own has only a maker's code nobody knows.
+pub(super) fn called(s: &Screen) -> String {
+    if s.panel { tr("in.panel").to_string() } else { ltr(&s.title()) }
+}
+
 /// How the screens stand: the page's heading, the line under it, the same in short for Home, and
 /// whether it needs a look.
 pub(crate) fn state(l: &Layout) -> (String, String, String, bool) {
     let found = screens::check(l);
     let bad = found.iter().find(|f| f.matters());
     let on = l.screens.iter().filter(|s| s.on).count();
-    let name = |s: &Screen| if s.panel { tr("in.panel").to_string() } else { ltr(&s.title()) };
+    let name = called;
     if l.screens.len() > 1 {
         let main = l.main().map(name).unwrap_or_default();
         let title = if on == 1 { trf("in.one_of", &[&main]) } else { trn("in.n_screens", on, &[&main]) };
@@ -90,7 +95,7 @@ pub(crate) fn state(l: &Layout) -> (String, String, String, bool) {
     }
     sub.push(if s.panel { tr("scr.built_in").into() } else { ltr(&s.name) });
     let (title, short) = match bad {
-        Some(Finding::Slow { now, best, .. }) => (trf("in.scr_slow", &[&name(s), &hz(*now, false), &hz(*best, false)]), trf("in.scr_slow_s", &[&hz(*now, false), &hz(*best, false)])),
+        Some(Finding::Slow { now, best, .. }) => (trf("in.scr_slow", &[&name(s), &hz(*now, false), &hz(*best, false)]), trf("in.scr_slow_s", &[&format!("{now:.0}"), &hz(*best, false)])),
         Some(Finding::NotNative { .. }) => (trf("in.scr_blurry", &[&name(s)]), tr("in.scr_blurry_s").into()),
         Some(_) => (trf("in.scr_port", &[&name(s)]), tr("in.scr_port_s").into()),
         None => (trf("in.scr_good", &[&name(s)]), s.now().map(|m| hz(m.hz, false)).unwrap_or_default()),
@@ -167,7 +172,6 @@ struct Page {
     rooms: RefCell<Option<gtk::Box>>,
     own: RefCell<Rc<Vec<Own>>>,
     before_game: RefCell<Option<Setup>>,
-    wall: glib::WeakRef<Wall>,
     drawing: RefCell<Option<Drawing>>,
     /// the notice's button: the page's main one while nothing is chosen
     fix: glib::WeakRef<gtk::Button>,
@@ -208,7 +212,6 @@ pub fn build(st: &Rc<Studio>, over: &crate::shelf::Head, at: Option<&str>) -> gt
         rooms: RefCell::default(),
         own: RefCell::default(),
         before_game: RefCell::default(),
-        wall: glib::WeakRef::new(),
         drawing: RefCell::default(),
         fix: glib::WeakRef::new(),
         panel: RefCell::default(),
@@ -333,7 +336,6 @@ impl Page {
                     }
                 }
             });
-            self.wall.set(Some(&w));
             g.add_free(&w);
             self.paper.wide(&g.root);
         }
@@ -344,9 +346,9 @@ impl Page {
         if let Some(st) = self.st.upgrade() {
             self.paper.last(&links("", &[link_row(&st, Sign::None, tr(if l.screens.len() > 1 { "scr.kde" } else { "scr.kde_one" }), "", To::Kde("kcm_kscreen"))]));
         }
+        // (room for the bar, always: the page is not longer when it comes, and all of it can be reached)
         let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        room.set_height_request(crate::theme::rem(4.5));
-        self.bar.root.bind_property("visible", &room, "visible").sync_create().build();
+        room.add_css_class("scr-room");
         self.paper.last(&room);
         if let Some(at) = self.at.take() {
             kit::arrive_at(&self.paper.root, &at);
@@ -417,7 +419,7 @@ impl Page {
         let g = group("", "");
         let mut any = false;
         let several = l.screens.len() > 1;
-        let name = |k: &str| l.screen(k).map(|s| ltr(&s.title())).unwrap_or_default();
+        let name = |k: &str| l.screen(k).map(called).unwrap_or_default();
         let mut add = |text: String, more: &str, fix: Option<(String, Setup)>| {
             let r = Row::new(Sign::Glyph("warn"), &text, more);
             if let Some((verb, s)) = fix {
@@ -484,14 +486,12 @@ impl Page {
         if let (Some(a), Some(b), Some(s)) = (was.get(&self.chosen.borrow()), d.get(&self.chosen.borrow()), l.screen(&self.chosen.borrow())) {
             let tall = s.native().is_some_and(|(a, b)| b > a);
             if new {
-                self.bar.say(&differs(a, b, tall));
+                let what = differs(a, b, tall);
+                self.bar.say(&if l.screens.len() > 1 { line(trf("in.is", &[&called(s), &what])) } else { what });
             }
             if let Some(x) = self.drawing.borrow().as_ref() {
                 x.show(Look::of(s, (b.w, b.h), b.scale, b.turn.sideways()));
             }
-        }
-        if let Some(w) = self.wall.upgrade() {
-            w.show(&l, &d);
         }
         self.bar.root.set_visible(new);
         // one filled button on the page: that of the bar comes first
@@ -564,7 +564,7 @@ impl Page {
     fn screen(self: &Rc<Self>, st: &Rc<Studio>, l: &Rc<Layout>, s: &Rc<Screen>) -> kit::Group {
         let w = s.want();
         let several = l.screens.len() > 1;
-        let g = group(&if several { s.title() } else { tr("in.the_screen").into() }, "");
+        let g = group(&if several { called(s) } else { tr("in.the_screen").into() }, "");
         if several {
             let id = quiet_button(tr("scr.identify"));
             id.set_tooltip_text(Some(tr("scr.identify_d")));
@@ -601,7 +601,7 @@ impl Page {
             g.add(&r);
         } else {
             let look = Look::of(s, (w.w, w.h), w.scale, w.turn.sideways());
-            let d = Drawing::new(look, 12.0, &trf("in.drawn", &[&ltr(&s.title())]));
+            let d = Drawing::new(look, 12.0, &trf("in.drawn", &[&called(s)]));
             let c = d.canvas.downgrade();
             crate::theme::follow(&d.canvas, move |w| {
                 if let Some(c) = c.upgrade() {
@@ -623,10 +623,14 @@ impl Page {
                     p.dim.go((b.clone(), v.round() as u32));
                 }
             });
-            g.add(&r.row);
+            g.add(&r.row.clone().at("bright"));
             self.slider.replace(Some(r));
         } else if !s.panel {
-            g.add(&link_row(st, Sign::None, tr("in.bright"), tr("in.bright_far"), To::Kde("kcm_kscreen")));
+            let r = link_row(st, Sign::None, tr("in.bright"), tr("in.bright_far"), To::Kde("kcm_kscreen"));
+            if let Some(r) = r.child() {
+                r.set_widget_name(&kit::at_name("bright"));
+            }
+            g.add(&r);
         }
         if !s.modes.is_empty() {
             // the speeds and the good scale depend on the size: those rows are made anew with it
@@ -654,8 +658,13 @@ impl Page {
                 let old = rows.replace(new.clone().map(|c| c.widget().downgrade()));
                 for (old, new) in old.iter().zip(&new) {
                     if let Some((old, home)) = old.upgrade().and_then(|o| Some((o.clone(), o.parent().and_downcast::<gtk::Box>()?))) {
+                        let was = live::height(&old);
+                        if let (Some(old), Some(new)) = (old.downcast_ref::<Row>(), new.row()) {
+                            new.lies_as(old);
+                        }
                         home.insert_child_after(new.widget(), Some(&old));
                         home.remove(&old);
+                        live::at_least(new.widget(), was, home.width());
                     }
                 }
             });
@@ -704,8 +713,10 @@ impl Page {
         v.sort_by(f64::total_cmp);
         let at = v.iter().enumerate().min_by(|a, b| (a.1 - w.hz).abs().total_cmp(&(b.1 - w.hz).abs())).map_or(0, |x| x.0).to_string();
         let twice = |x: f64| v.iter().filter(|y| y.round() == x.round()).count() > 1;
-        // a few plain numbers stand side by side
-        let c = if (2..=4).contains(&v.len()) && !v.iter().any(|x| twice(*x)) {
+        // a few plain numbers stand side by side, but only where the size in use has them so: with
+        // another size the row may become a list (and keeps its height), never the other way round
+        let few = |v: &[f64]| (2..=4).contains(&v.len()) && !v.iter().any(|x| v.iter().filter(|y| y.round() == x.round()).count() > 1);
+        let c = if few(&v) && few(&s.speeds(s.want().w, s.want().h)) {
             let all: Vec<(String, String)> = v.iter().enumerate().map(|(i, x)| (i.to_string(), format!("{x:.0}"))).collect();
             kit::seg_row(tr("in.rate"), tr("scr.speed_d"), &all.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect::<Vec<_>>(), &at)
         } else {
@@ -829,7 +840,7 @@ impl Page {
                 Preset::Right => (tr("scr.p_right").to_string(), tr("scr.p_right_d")),
                 Preset::Left => (tr("scr.p_left").to_string(), tr("scr.p_left_d")),
                 Preset::Mirror => (tr("scr.p_mirror").to_string(), tr("scr.p_mirror_d")),
-                Preset::Only(k) => (trf("scr.p_only", &[&ltr(&l.screen(k).map(|s| if s.twin { s.name.clone() } else { s.title() }).unwrap_or_default())]), tr("scr.p_only_d")),
+                Preset::Only(k) => (trf("scr.p_only", &[&l.screen(k).map(|s| if s.twin && !s.panel { ltr(&s.name) } else { called(s) }).unwrap_or_default()]), tr("scr.p_only_d")),
                 Preset::Tv => (tr("scr.p_tv").to_string(), tr("scr.p_tv_d")),
                 Preset::Game => continue,
             };
@@ -839,7 +850,8 @@ impl Page {
         let rows = thing_list(tr("scr.setups"));
         let own = self.own.borrow().clone();
         for (name, what, s, game) in all {
-            let is = s.same(&now);
+            // (the game setup may be one of the others: only that one says "In use")
+            let is = s.same(&now) && (game.is_none() || !several || !screens::presets(l).iter().any(|p| *p != Preset::Game && screens::preset(l, p).same(&now)));
             let f = self.on({
                 let s = s.clone();
                 move |p| p.attempt(s.clone(), game)

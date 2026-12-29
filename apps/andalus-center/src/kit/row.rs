@@ -43,6 +43,8 @@ mod imp {
         pub info: OnceCell<gtk::Button>,
         /// the control takes all the room (a row without words)
         pub wide: Cell<bool>,
+        /// (width, the control is under the words): how it lies in another row's place
+        pub lies: Cell<Option<(i32, bool)>>,
     }
 
     #[glib::object_subclass]
@@ -100,7 +102,11 @@ mod imp {
                 end = (w - x - after(mid) - after(chev)).max(0);
             }
             let mut words = w - x - after(mid) - after(chev) - after(end);
-            let below = end > 0 && !no_words && words < rem(WORDS);
+            let mut below = end > 0 && !no_words && words < rem(WORDS);
+            // (in another row's place: as that one lay, unless the words would have no room at all)
+            if let Some((_, was)) = self.lies.get().filter(|x| x.0 == w && end > 0 && words > rem(WORDS * 0.6)) {
+                below = was;
+            }
             let with = below && mid > 0 && end + gap + mid <= w - x;
             if below {
                 words = w - x - if with { 0 } else { after(mid) } - after(chev);
@@ -121,6 +127,11 @@ mod imp {
             (end, under, fold)
         }
 
+        /// Is the control under the words now?
+        pub fn below(&self) -> bool {
+            self.lay(self.obj().width()).below
+        }
+
         /// How far down the row's own part goes (what it opened is not of it).
         pub fn own(&self) -> f64 {
             let o = self.obj();
@@ -131,6 +142,11 @@ mod imp {
     impl WidgetImpl for Row {
         fn request_mode(&self) -> gtk::SizeRequestMode {
             gtk::SizeRequestMode::HeightForWidth
+        }
+
+        /// The row first, then its control, then what it opened.
+        fn focus(&self, d: gtk::DirectionType) -> bool {
+            crate::line::through(self.obj().upcast_ref(), d).unwrap_or_else(|| self.parent_focus(d))
         }
 
         fn measure(&self, o: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
@@ -285,6 +301,13 @@ impl Row {
         });
         o.add_controller(g);
         o
+    }
+
+    /// This row takes the place of `old`: at the width it has, its control lies where that one's did,
+    /// so that nothing under it moves.
+    pub fn lies_as(&self, old: &Row) {
+        self.imp().lies.set(Some((old.width(), old.imp().below())));
+        self.queue_resize();
     }
 
     /// The control at the end. It gets the row's name and sentence for screen readers.
@@ -487,6 +510,15 @@ impl Row {
         b.connect_clicked(move |_| f());
         b.insert_before(self, Some(&i.words));
         i.sign.replace(Some(b.upcast()));
+    }
+
+    /// A sign for a row that was made without one (a list, among rows that have theirs).
+    pub fn with_sign(&self, sign: Sign) {
+        if let Some(s) = tile(sign).filter(|_| self.imp().sign.borrow().is_none()) {
+            s.insert_after(self, gtk::Widget::NONE);
+            self.imp().sign.replace(Some(s));
+            self.queue_resize();
+        }
     }
 
     /// Another sign in the tile.

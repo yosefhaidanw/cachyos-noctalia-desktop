@@ -7,13 +7,14 @@ use crate::court::{Areas, Plan, Track, GAP};
 use crate::engine::{self, TState};
 use crate::i18n::{tr, trf};
 use crate::kit::{self, do_row, group, link_row, links, quiet_button, status, Ask, DoRow, Sign, Status, To};
+use crate::power::Limit;
 use crate::studio::Studio;
 use crate::theme::Width;
 use crate::widgets::{label, ltr};
 use adw::prelude::*;
 use andalus_core::health::{self, What};
 use andalus_core::live::{self, Values};
-use andalus_core::procs::{self, App, Sort, Top};
+use andalus_core::procs::{self, App, Do, Sort, Top};
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -61,6 +62,7 @@ struct Facts<'a> {
     busy: Option<&'a str>,
     pressure: f64,
     quiet: bool,
+    limited: Option<Limit>,
 }
 
 /// The heading and its line. A game that uses the whole graphics card is no finding: it is for that.
@@ -79,6 +81,9 @@ fn verdict(f: &Facts) -> (String, String) {
     if let Some(p) = found.iter().find_map(|x| if let What::Hot(p) = x.what { Some(p) } else { None }) {
         return (trf("sd.hot", &[&super::machine::part_name(p)]), tr("sd.hot_d").into());
     }
+    if let Some(l) = f.limited {
+        return (tr("sd.limited").into(), tr(match l { Limit::Lap => "sd.lap", Limit::Hot => "sd.too_hot", Limit::Other => "sd.limited_d" }).into());
+    }
     if let Some(a) = f.busy.and_then(|k| f.top?.apps.iter().find(|a| a.key == k)) {
         return (trf(if a.cpu_avg >= 75.0 { "sd.busy_most" } else { "sd.busy" }, &[&name(a)]), tr("sd.busy_d").into());
     }
@@ -87,6 +92,21 @@ fn verdict(f: &Facts) -> (String, String) {
         return (tr("sd.quiet").into(), free);
     }
     (tr("sd.fine").into(), free)
+}
+
+/// A program that was asked to close.
+struct Asked {
+    at: f64,
+    had: Vec<procs::Id>,
+    /// it was ended, not asked
+    forced: bool,
+}
+
+impl Asked {
+    /// It had its time, and is still there.
+    fn stays(&self, now: f64) -> bool {
+        now - self.at >= 10.0
+    }
 }
 
 struct Page {
@@ -101,8 +121,7 @@ struct Page {
     values: RefCell<Values>,
     /// since when each program has been busy
     since: RefCell<HashMap<String, f64>>,
-    /// what was asked to close: when, and its processes
-    asked: RefCell<HashMap<String, (f64, Vec<procs::Id>)>>,
+    asked: RefCell<HashMap<String, Asked>>,
     pressure: Cell<f64>,
 }
 
@@ -116,7 +135,7 @@ impl Page {
         let (v, top) = (self.values.borrow(), self.top.borrow());
         let t = now();
         let busy = self.since.borrow().iter().filter(|(_, s)| t - **s >= LASTS).map(|(k, _)| k.clone()).min();
-        let (a, b) = verdict(&Facts { values: &v, top: top.as_ref(), busy: busy.as_deref(), pressure: self.pressure.get(), quiet: st.power.active() == "power-saver" });
+        let (a, b) = verdict(&Facts { values: &v, top: top.as_ref(), busy: busy.as_deref(), pressure: self.pressure.get(), quiet: st.power.active() == "power-saver", limited: st.power.limited() });
         self.head.say(&a, &b);
     }
 
@@ -192,19 +211,25 @@ impl Page {
         let Some(t) = top.as_ref() else { return };
         let mut asked = self.asked.borrow_mut();
         // (forgotten when it has gone, and after a while)
-        asked.retain(|k, (s, had)| at - *s < 60.0 && t.apps.iter().any(|a| a.key == *k && (had.is_empty() || a.procs.iter().any(|p| had.contains(p)))));
+        asked.retain(|k, x| at - x.at < 60.0 && t.apps.iter().any(|a| a.key == *k && (x.had.is_empty() || a.procs.iter().any(|p| x.had.contains(p)))));
         for (k, r) in self.rows.borrow().iter() {
             let a = t.apps.iter().find(|a| a.key == *k);
             r.row.set_sensitive(a.is_some());
             let text = match (a, asked.get(k)) {
                 (None, _) => tr("sd.gone").to_string(),
-                (_, Some((s, _))) => tr(if at - s < 10.0 { "sd.asked" } else { "sd.stays" }).to_string(),
+                (_, Some(x)) => tr(if x.stays(at) { "sd.stays" } else if x.forced { "sd.ending" } else { "sd.asked" }).to_string(),
                 (Some(a), _) => {
                     let (v, what) = most(a, total);
                     trf(what, &[&format!("{:.0} %", v.max(1.0))])
                 }
             };
             r.row.set_what(&text);
+            // (one that does not go when it is asked can be ended)
+            let verb = tr(if asked.get(k).is_some_and(|x| x.stays(at)) { "sd.force" } else { "sd.close" });
+            if r.button.label().as_deref() != Some(verb) {
+                r.button.set_label(verb);
+                r.button.update_property(&[gtk::accessible::Property::Label(&format!("{verb}: {}", r.row.name()))]);
+            }
         }
     }
 
@@ -212,9 +237,23 @@ impl Page {
         let Some(st) = self.st.upgrade() else { return };
         let Some(a) = self.top.borrow().as_ref().and_then(|t| t.apps.iter().find(|a| a.key == key)).cloned() else { return };
         let me = Rc::downgrade(self);
+        if self.asked.borrow().get(key).is_some_and(|x| x.stays(now())) {
+            let q = Ask { title: trf("sd.force_q", &[&name(&a)]), text: tr("sd.force_d").into(), verb: tr("sd.force_yes").into(), danger: true };
+            return kit::ask(&st, q, move |st| {
+                let Some(p) = me.upgrade() else { return };
+                // (what it is now: it may have gone or begun new processes while the question stood)
+                let ids = p.top.borrow().as_ref().and_then(|t| t.apps.iter().find(|x| x.key == a.key)).map(|x| x.procs.clone()).unwrap_or_default();
+                if !ids.is_empty() && procs::signal(&ids, Do::Kill) == 0 {
+                    st.toast(&trf("sd.failed", &[&name(&a)]));
+                }
+                p.asked.borrow_mut().insert(a.key.clone(), Asked { at: now(), had: ids, forced: true });
+                let total = p.values.borrow().memory.total.unwrap_or(0) as f64;
+                p.fill(now(), total);
+            });
+        }
         kit::ask(&st, Ask { title: trf("sd.close_q", &[&name(&a)]), text: tr("sd.close_d").into(), verb: tr("sd.close_yes").into(), danger: false }, move |_| {
             let Some(p) = me.upgrade() else { return };
-            p.asked.borrow_mut().insert(a.key.clone(), (now(), a.procs.clone()));
+            p.asked.borrow_mut().insert(a.key.clone(), Asked { at: now(), had: a.procs.clone(), forced: false });
             let total = p.values.borrow().memory.total.unwrap_or(0) as f64;
             p.fill(now(), total);
             if a.procs.is_empty() {
@@ -352,7 +391,7 @@ mod tests {
     use super::*;
 
     fn facts(v: &Values, busy: Option<&'static str>, top: Option<&'static Top>, p: f64, quiet: bool) -> String {
-        verdict(&Facts { values: v, top, busy, pressure: p, quiet }).0
+        verdict(&Facts { values: v, top, busy, pressure: p, quiet, limited: None }).0
     }
 
     #[test]
@@ -365,6 +404,8 @@ mod tests {
         assert_eq!(facts(&v, None, Some(top), 0.0, false), tr("sd.fine"), "a game may use the whole card");
         assert_eq!(facts(&v, Some("Encoder"), Some(top), 0.0, false), trf("sd.busy_most", &[&name(&top.apps[1])]));
         assert_eq!(facts(&v, None, None, 0.0, true), tr("sd.quiet"));
+        let lap = |busy| verdict(&Facts { values: &v, top: Some(top), busy, pressure: 0.0, quiet: true, limited: Some(Limit::Lap) });
+        assert_eq!(lap(Some("Encoder")), (tr("sd.limited").to_string(), tr("sd.lap").to_string()));
         v.memory.used = Some(95);
         assert_eq!(facts(&v, None, None, 0.0, false), tr("sd.fine"), "full, but nobody waits");
         assert_eq!(facts(&v, None, None, 9.0, false), tr("sd.memory"));

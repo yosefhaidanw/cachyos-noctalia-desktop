@@ -2,6 +2,7 @@
 //! ([`defaults`]). Here is what they share: an app's picture and the end of its row (Get, chosen,
 //! Open), its own window ([`about`]) and the few words on where it comes from.
 pub mod about;
+pub mod came;
 pub mod defaults;
 pub mod get;
 pub mod here;
@@ -90,8 +91,16 @@ pub fn open_program(st: &Rc<Studio>, id: &str) {
     }
 }
 
+/// (Pictures: ANDALUS_CENTER_FAKE_FAIL=1, what these pages read cannot be read.)
+pub fn fake_fail() -> bool {
+    std::env::var_os("ANDALUS_CENTER_FAKE_FAIL").is_some()
+}
+
 /// The programs on this PC, read off the window's thread.
 pub async fn programs(ctx: &Ctx) -> Vec<Program> {
+    if fake_fail() {
+        return vec![];
+    }
     let (sys, cat, l) = (ctx.sys.clone(), ctx.cat.clone(), lang());
     engine::bg(move || installed::list(&installed::Places::now(), &sys, &cat, l)).await
 }
@@ -100,7 +109,7 @@ pub async fn programs(ctx: &Ctx) -> Vec<Program> {
 
 /// A heading over a grid of rows, with a button of its own.
 pub fn heading(text: &str, end: Option<&gtk::Widget>) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let b = crate::line::line(0);
     b.add_css_class("ap-h");
     let l = widgets::label(text, &["k-h"]);
     l.set_accessible_role(gtk::AccessibleRole::Heading);
@@ -130,12 +139,7 @@ pub struct Ends {
 impl Ends {
     pub fn new(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Ends> {
         st.waiting_from_env(ctx);
-        {
-            // what was carried out meanwhile waits no longer
-            let mut w = st.waiting.borrow_mut();
-            w.apps.retain(|a| !ctx.installed.contains_key(a));
-            w.remove.retain(|a| ctx.installed.contains_key(a));
-        }
+        st.waiting.borrow_mut().carried_out(ctx);
         let e = Rc::new(Ends { st: Rc::downgrade(st), ctx: ctx.clone(), all: RefCell::default(), menu: RefCell::default(), also: RefCell::default(), read: Cell::new(false), then: RefCell::default() });
         let (w, c) = (Rc::downgrade(&e), ctx.clone());
         st.spawn(async move {
@@ -241,7 +245,7 @@ impl Ends {
         let s = gtk::Stack::builder().hhomogeneous(true).vhomogeneous(true).valign(gtk::Align::Center).build();
         s.add_css_class("ap-end");
         let button = |sign: Option<&'static str>, text: &str, class: &str| {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let b = crate::line::line(0);
             b.add_css_class("k-with-sign");
             b.set_halign(gtk::Align::Center);
             if let Some(g) = sign {

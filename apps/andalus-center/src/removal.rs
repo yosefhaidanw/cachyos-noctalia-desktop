@@ -19,6 +19,15 @@ const NAMES: usize = 5;
 /// Called when it is gone, where that happens on the page that asked.
 pub type After = Rc<dyn Fn(&Rc<Studio>)>;
 
+/// Offered beside the answer: to take out several at once.
+pub type Several = Option<Rc<dyn Fn()>>;
+
+/// Is the catalog app `id` here by something that can take it out again? (Why it may stay all the
+/// same is said when it is asked for.)
+pub fn can_go(ctx: &Ctx, id: &str) -> bool {
+    ctx.installed.get(id).is_some_and(|by| ["repo", "aur", "flatpak", "webapp"].contains(by))
+}
+
 /// Ask about removing an app of the catalogue.
 pub fn ask_app(st: &Rc<Studio>, id: &str) {
     let Some(ctx) = st.ctx.borrow().clone() else { return };
@@ -30,7 +39,7 @@ pub fn ask_app(st: &Rc<Studio>, id: &str) {
         }
         let of = |own: bool| all.iter().find(|p| p.catalog.as_deref() == Some(id.as_str()) && (!own || p.group == installed::Group::App));
         match of(true).or_else(|| of(false)) {
-            Some(p) => ask(&st, p.clone(), all.clone(), Rc::new(|_| {})),
+            Some(p) => ask(&st, p.clone(), all.clone(), Rc::new(|_| {}), None),
             None => {
                 let name = ctx.cat.app(&id).map(crate::i18n::app_name).unwrap_or_default();
                 cannot(&st, &name, tr("a7.why_unknown"));
@@ -40,24 +49,25 @@ pub fn ask_app(st: &Rc<Studio>, id: &str) {
 }
 
 /// Ask about `p`, one of `all`.
-pub fn ask(st: &Rc<Studio>, p: Program, all: Vec<Program>, after: After) {
+pub fn ask(st: &Rc<Studio>, p: Program, all: Vec<Program>, after: After, several: Several) {
     if st.running.get() {
         return st.toast(tr("toast.busy"));
     }
     let Some(ctx) = st.ctx.borrow().clone() else { return };
     let packages = match &p.remove {
         Remove::No(w) => return cannot(st, &p.name, &why(&ctx, w)),
-        Remove::Packages(v) => v.clone(),
-        Remove::WithSet { packages, sets } => packages.iter().chain(sets).cloned().collect(),
+        Remove::Packages(_) | Remove::WithSet { .. } => together(&p.remove).unwrap_or_default(),
         Remove::Flatpak(_) | Remove::OwnFlatpak(_) | Remove::WebApp(_) => {
-            let mut t = vec![];
-            if let Some(n) = p.size {
-                t.push(trf("un.gone_size", &[&amount(n)]));
-            }
-            t.push(tr(if matches!(p.remove, Remove::WebApp(_)) { "a7.web_stay" } else { "a7.stay" }).into());
-            return question(st, &p.name, &t, tr("sh.remove"), {
-                let p = p.clone();
-                move |st| light(st, &p, after)
+            let (st, page) = (st.clone(), st.page.borrow().clone());
+            return st.clone().spawn(async move {
+                let mut t: Vec<String> = p.size.map(|n| trf("un.gone_size", &[&amount(n)])).into_iter().collect();
+                t.extend(opens_then(&st, vec![p.id.clone()], &all).await);
+                t.push(tr(if matches!(p.remove, Remove::WebApp(_)) { "a7.web_stay" } else { "a7.stay" }).into());
+                if *st.page.borrow() != page || st.running.get() {
+                    return;
+                }
+                let name = p.name.clone();
+                question(&st, &name, &t, tr("sh.remove"), several, move |st| light(st, &p, after));
             });
         }
     };
@@ -65,19 +75,111 @@ pub fn ask(st: &Rc<Studio>, p: Program, all: Vec<Program>, after: After) {
     st.clone().spawn(async move {
         let asked = packages.clone();
         let q = engine::bg(move || installed::question(&installed::Places::now(), &asked)).await;
+        let then = match &q {
+            Ok(q) => opens_then(&st, goes(q, &p, &all), &all).await,
+            Err(_) => None,
+        };
         // (asked for on a page that was left meanwhile)
         if *st.page.borrow() != page || st.running.get() {
             return;
         }
         match q {
-            Err(e) => cannot(&st, &p.name, &ltr(&e)),
+            Err(e) => cannot(&st, &p.name, &stays(&e)),
             Ok(q) => {
                 let set = matches!(p.remove, Remove::WithSet { .. });
-                let t = said(&ctx, &p, &q, &all);
+                let mut t = said(&ctx, &p, &q, &all);
+                t.splice(t.len() - 1..t.len() - 1, then);
                 let name = p.name.clone();
-                question(&st, &p.name, &t, tr(if set { "a7.set_do" } else { "sh.remove" }), move |st| start(st, &name, q.packages, Some(q.along)));
+                question(&st, &p.name, &t, tr(if set { "a7.set_do" } else { "sh.remove" }), several, move |st| start(st, &name, q.packages, Some(q.along)));
             }
         }
+    });
+}
+
+/// What the review can take out together with others, and by which names. (The rest needs no
+/// password and goes at once.)
+pub fn together(r: &Remove) -> Option<Vec<String>> {
+    match r {
+        Remove::Packages(v) => Some(v.clone()),
+        Remove::WithSet { packages, sets } => Some(packages.iter().chain(sets).cloned().collect()),
+        Remove::Flatpak(id) => Some(vec![id.clone()]),
+        Remove::OwnFlatpak(_) | Remove::WebApp(_) | Remove::No(_) => None,
+    }
+}
+
+/// The menu entries that go with this answer.
+fn goes(q: &Question, p: &Program, all: &[Program]) -> Vec<String> {
+    let too = |x: &&Program| x.package.as_ref().is_some_and(|k| q.packages.contains(k) || q.along.contains(k));
+    Some(p.id.clone()).into_iter().chain(all.iter().filter(too).map(|x| x.id.clone())).collect()
+}
+
+/// For what these programs open now: what does it afterwards.
+async fn opens_then(st: &Rc<Studio>, gone: Vec<String>, all: &[Program]) -> Option<String> {
+    use andalus_core::opens::World;
+    let ctx = st.ctx.borrow().clone()?;
+    let q = st.questions();
+    // (the terminal is not asked by a kind of file)
+    let jobs: Vec<(String, String)> = q.jobs.iter().chain(&q.more).filter_map(|j| Some((j, ctx.cat.role(&j.role)?))).filter(|(_, r)| r.kde != "terminal" && !r.probe.is_empty()).map(|(j, r)| (j.name.get(lang()).to_string(), r.probe.clone())).collect();
+    // (a program that is in no menu is known by its file alone)
+    let own = |id: &str| -> Option<String> {
+        let t = std::fs::read_to_string(andalus_core::roles::find_desktop(id)?).ok()?;
+        t.lines().find_map(|l| l.strip_prefix("Name=")).map(String::from)
+    };
+    let then: Vec<(String, Option<(String, Option<String>)>)> = engine::bg(move || {
+        let now = World::now();
+        let mine: Vec<_> = jobs.into_iter().filter(|(_, m)| now.opens(m).is_some_and(|o| gone.contains(&o.id))).collect();
+        let then = now.without(&gone);
+        mine.into_iter().map(|(n, m)| (n, then.opens(&m).map(|o| (own(&o.id), o.id)).map(|(n, id)| (id, n)))).collect()
+    })
+    .await;
+    let name = |id: &str, own: Option<String>| all.iter().find(|p| p.id == id).map(|p| p.name.clone()).or(own).unwrap_or_else(|| id.trim_end_matches(".desktop").to_string());
+    let v: Vec<String> = then.into_iter().map(|(job, x)| x.map_or_else(|| trf("a7.then_none", &[&job]), |(id, own)| trf("a7.then", &[&job, &ltr(&name(&id, own))]))).collect();
+    (!v.is_empty()).then(|| v.join("\n"))
+}
+
+/// Ask about all that was ticked on "On this PC", with one answer.
+pub fn ask_waiting(st: &Rc<Studio>) {
+    if st.running.get() {
+        return st.toast(tr("toast.busy"));
+    }
+    let Some(ctx) = st.ctx.borrow().clone() else { return };
+    let out = st.waiting.borrow().out.clone();
+    let (st, page) = (st.clone(), st.page.borrow().clone());
+    st.clone().spawn(async move {
+        let all = crate::pages::apps::programs(&ctx).await;
+        let (ids, flat): (Vec<String>, Vec<String>) = (out.keys().cloned().collect(), out.values().flat_map(|o| &o.1).filter(|p| ctx.sys.flatpaks.contains(*p)).cloned().collect());
+        let mut packages: Vec<String> = out.values().flat_map(|o| &o.1).filter(|p| !flat.contains(p)).cloned().collect();
+        packages.sort();
+        packages.dedup();
+        let title = trn("a7.out_n", out.len(), &[]);
+        let asked = packages.clone();
+        let q = engine::bg(move || if asked.is_empty() { Ok(Question { packages: vec![], along: vec![], frees: 0 }) } else { installed::question(&installed::Places::now(), &asked) }).await;
+        let q = match q {
+            Ok(q) => q,
+            Err(e) => return cannot_say(&st, &title, &stays(&e)),
+        };
+        let gone: Vec<String> = ids.iter().cloned().chain(all.iter().filter(|x| x.package.as_ref().is_some_and(|k| q.packages.contains(k) || q.along.contains(k))).map(|x| x.id.clone())).collect();
+        let then = opens_then(&st, gone, &all).await;
+        if *st.page.borrow() != page || st.running.get() {
+            return;
+        }
+        let mut t = vec![names(&out.values().map(|o| o.0.clone()).collect::<Vec<_>>(), usize::MAX)];
+        let frees = q.frees + all.iter().filter(|p| p.package.as_ref().is_some_and(|k| flat.contains(k))).filter_map(|p| p.size).sum::<u64>();
+        if frees > 0 {
+            t.push(trf("un.gone_size", &[&amount(frees)]));
+        }
+        let too: Vec<String> = all.iter().filter(|x| x.group == installed::Group::App && !ids.contains(&x.id) && x.from != installed::From::Flathub && x.package.as_ref().is_some_and(|k| q.packages.contains(k) || q.along.contains(k))).map(|x| x.name.clone()).collect();
+        if !too.is_empty() {
+            t.push(format!("{} {}", tr("a7.out_too"), names(&too, usize::MAX)));
+        }
+        if !q.along.is_empty() {
+            t.push(trf(if out.len() == 1 { "un.gone_along" } else { "a7.out_along" }, &[&names(&q.along, NAMES)]));
+        }
+        t.extend(then);
+        t.push(tr(if out.len() == 1 { "a7.stay" } else { "a7.out_stay" }).into());
+        let along = (!q.packages.is_empty()).then_some(q.along);
+        let goes: Vec<String> = q.packages.into_iter().chain(flat).collect();
+        ask_with(&st, &trn("a7.out_ask", out.len(), &[]), &t, tr(if out.len() == 1 { "a7.keep" } else { "a7.out_keep" }), tr("sh.remove"), None, move |st| run(st, title, goes, along));
     });
 }
 
@@ -111,6 +213,20 @@ fn said(ctx: &Ctx, p: &Program, q: &Question, all: &[Program]) -> Vec<String> {
     v
 }
 
+/// Why it stays, in our words where the core's are known ([`andalus_core::job::removal_ok`]).
+fn stays(why: &str) -> String {
+    if let Some(by) = why.strip_prefix("still needed by ").and_then(|w| w.strip_suffix(": refused")) {
+        return trf("un.gone_needed", &[&names(&by.split(", ").map(String::from).collect::<Vec<_>>(), NAMES)]);
+    }
+    if let Some(p) = why.contains("protected package").then(|| why.split('\'').nth(1)).flatten() {
+        return trf("un.gone_system", &[&ltr(p)]);
+    }
+    if why.contains("was not found") || why.contains("target not found") || why == "not a package" {
+        return tr("un.gone_nothere").into();
+    }
+    ltr(why)
+}
+
 /// Why it stays.
 pub fn why(ctx: &Ctx, w: &Why) -> String {
     match w {
@@ -126,9 +242,18 @@ pub fn why(ctx: &Ctx, w: &Why) -> String {
     }
 }
 
-fn question(st: &Rc<Studio>, name: &str, text: &[String], verb: &str, yes: impl FnOnce(&Rc<Studio>) + 'static) {
-    let d = adw::AlertDialog::new(Some(&trf("a7.ask", &[&name])), Some(&text.join("\n\n")));
-    d.add_response("keep", tr("a7.keep"));
+fn question(st: &Rc<Studio>, name: &str, text: &[String], verb: &str, several: Several, yes: impl FnOnce(&Rc<Studio>) + 'static) {
+    ask_with(st, &trf("a7.ask", &[&name]), text, tr("a7.keep"), verb, several, yes);
+}
+
+fn ask_with(st: &Rc<Studio>, title: &str, text: &[String], keep: &str, verb: &str, several: Several, yes: impl FnOnce(&Rc<Studio>) + 'static) {
+    let d = adw::AlertDialog::new(Some(title), Some(&text.join("\n\n")));
+    d.set_prefer_wide_layout(true);
+    d.add_response("keep", keep);
+    if let Some(f) = several {
+        d.add_response("several", tr("a7.several_ask"));
+        d.connect_response(Some("several"), move |_, _| f());
+    }
     d.add_response("remove", verb);
     d.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
     d.set_default_response(Some("keep"));
@@ -143,7 +268,11 @@ fn question(st: &Rc<Studio>, name: &str, text: &[String], verb: &str, yes: impl 
 }
 
 fn cannot(st: &Rc<Studio>, name: &str, why: &str) {
-    let d = adw::AlertDialog::new(Some(&trf("a7.cannot", &[&name])), Some(why));
+    cannot_say(st, &trf("a7.cannot", &[&name]), why);
+}
+
+fn cannot_say(st: &Rc<Studio>, title: &str, why: &str) {
+    let d = adw::AlertDialog::new(Some(title), Some(why));
     d.add_response("close", tr("common.close"));
     d.set_close_response("close");
     d.present(Some(&st.host));
@@ -205,14 +334,17 @@ fn only(p: &Plan, names: &[String]) -> bool {
 
 /// The usual run and its page. `along`: what the question named besides (none: a Flatpak).
 fn start(st: &Rc<Studio>, name: &str, goes: Vec<String>, along: Option<Vec<String>>) {
+    run(st, trf("un.gone_title", &[&name]), goes, along);
+}
+
+fn run(st: &Rc<Studio>, title: String, goes: Vec<String>, along: Option<Vec<String>>) {
     let Some(ctx) = st.ctx.borrow().clone().filter(|_| !st.running.get()) else { return st.toast(tr("toast.busy")) };
     let profile = Profile { name: "Apps".into(), remove: goes.clone(), ..Default::default() };
-    let title = trf("un.gone_title", &[&name]);
-    let (st, name) = (st.clone(), name.to_string());
+    let st = st.clone();
     st.clone().spawn(async move {
         let mut plan = match engine::plan(&ctx, profile.clone()).await {
             Ok(p) => p,
-            Err(e) => return cannot(&st, &name, &ltr(&e)),
+            Err(e) => return cannot_say(&st, &title, &ltr(&e)),
         };
         if st.running.get() {
             return st.toast(tr("toast.busy"));
@@ -251,6 +383,36 @@ mod tests {
         p.along = None;
         let w = andalus_core::apply::prepare(&p, &ctx.tweaks, &ctx.cat);
         assert!(w.job.ops.contains(&RootOp::Remove { packages: v(&["vlc"]) }));
+    }
+
+    #[test]
+    fn what_the_core_refuses_has_our_words() {
+        use andalus_core::job::removal_ok;
+        let needed = removal_ok(Err(":: removing x breaks dependency 'x' required by showtime"), None, None).unwrap_err();
+        assert!(stays(&needed.to_string()).contains("showtime") && !stays(&needed.to_string()).contains("refused"));
+        let system = removal_ok(Ok("x\nsystemd\n"), None, None).unwrap_err();
+        assert!(stays(&system.to_string()).contains("systemd") && !stays(&system.to_string()).contains("refused"));
+        assert!(can_go(&engine::bare(&["kate"]), "kate") && !can_go(&engine::bare(&[]), "kate"));
+    }
+
+    #[test]
+    fn several_wait_and_go_in_one_run() {
+        let ctx = engine::bare(&["vlc", "konsole"]);
+        let mut w = crate::studio::Waiting::default();
+        w.out.insert("vlc.desktop".into(), ("VLC".into(), v(&["vlc"])));
+        w.out.insert("org.x.desktop".into(), ("X".into(), v(&["x-not-here"])));
+        assert!(w.only_out() && w.len() == 2);
+        assert_eq!(w.profile(&ctx).0.remove, v(&["x-not-here", "vlc"]));
+        // what is gone waits no longer
+        w.carried_out(&ctx);
+        assert_eq!(w.out.keys().collect::<Vec<_>>(), ["vlc.desktop"]);
+        w.apps.insert("gimp".into());
+        assert!(!w.only_out());
+        w.drop();
+        assert_eq!(w.len(), 0);
+        // a page of the web and a Flatpak of this account go at once, on their own
+        assert_eq!(together(&Remove::WebApp("a".into())), None);
+        assert_eq!(together(&Remove::WithSet { packages: v(&["a"]), sets: v(&["b"]) }), Some(v(&["a", "b"])));
     }
 
     #[test]

@@ -41,7 +41,9 @@ case "${1:-check}" in
         fi
         [ $mce -gt 0 ] && { any=1; say warn freeze_hardware "$mce"; }
         [ $oom -gt 0 ] && { any=1; say warn freeze_memory "$killed"; }
-        [ $hard -gt 0 ] && { any=1; say warn freeze_hard "$hard" "$seen" "$(at "$when")"; }
+        # (once is mostly a power cut or the button: told, not warned of)
+        [ $hard = 1 ] && { any=1; say info freeze_once "$(at "$when")"; }
+        [ $hard -gt 1 ] && { any=1; say warn freeze_hard "$hard" "$seen" "$(at "$when")"; }
         [ ! -d "$ROOT/usr/lib/modules/$(uname -r)" ] && { any=1; say warn freeze_restart_due; }
         [ $soft -gt 0 ] && say info freeze_gpu_soft
         if [ $seen = 0 ]; then say info freeze_no_log; elif [ -z "$any" ]; then say ok freeze_none "$seen"; fi

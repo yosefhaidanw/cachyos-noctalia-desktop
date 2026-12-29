@@ -104,6 +104,9 @@ pub struct Symptom {
     pub steps: Vec<String>,
     #[serde(default)]
     pub near: Vec<String>,
+    /// comes and goes: the PC knows the most right after it happened
+    #[serde(default)]
+    pub fleeting: bool,
 }
 
 impl Symptom {
@@ -126,7 +129,7 @@ pub struct Symptoms {
 }
 
 /// What a step may do that is not an action of a tool: other pages of the app do these.
-pub const OTHERS: [&str; 7] = ["app.start", "sound.output", "sound.bt-best", "network.portal", "speed.mode", "undo.start-sheet", "restart"];
+pub const OTHERS: [&str; 10] = ["app.start", "update.everything", "undo.before-update", "games.does-not-start", "sound.output", "sound.bt-best", "network.portal", "speed.mode", "undo.start-sheet", "restart"];
 
 /// What a symptom may need.
 pub const NEEDS: [&str; 5] = ["battery", "wifi", "bluetooth", "games", "wake"];
@@ -273,9 +276,9 @@ impl Symptoms {
 
     /// The ten for this PC.
     pub fn ten(&self, has: &BTreeSet<&str>, fits: &dyn Fn(&str) -> bool) -> Vec<&Symptom> {
-        let can = |id: &&str| self.get(id).filter(|s| self.possible(s, has, fits));
-        let mut other = INSTEAD.iter().filter_map(can);
-        TEN.iter().filter_map(|id| can(&id).or_else(|| other.next())).collect()
+        let can = |id: &str| self.get(id).filter(|s| self.possible(s, has, fits));
+        let mut other = INSTEAD.iter().filter_map(|id| can(id));
+        TEN.iter().filter_map(|id| can(id).or_else(|| other.next())).collect()
     }
 
     /// The tools a visit asks, in order, and whether each uses the internet: those that look, then those
@@ -515,7 +518,9 @@ impl Entry {
                 if q == w || q == b || matches!(w[0], 'و' | 'ب' | 'ف') && w.len() > 3 && bare(&w[1..]) == q {
                     return Some((1, 1.0));
                 }
-                (q.len().min(b.len()) >= 5 && q[0] == b[0] && slip(b, q, if q.len() >= 8 { 2 } else { 1 })).then_some((1, 0.8))
+                // (a plural is no slip: "every few seconds" is not "the second screen")
+                let more = b.strip_suffix(&['s']) == Some(q) || q.strip_suffix(&['s']) == Some(b);
+                (!more && q.len().min(b.len()) >= 5 && q[0] == b[0] && slip(b, q, if q.len() >= 8 { 2 } else { 1 })).then_some((1, 0.8))
             }
             Form::Row(q) => (!q.is_empty() && t.len() >= i + q.len() && q.iter().zip(&t[i..]).all(|(q, w)| bare(w) == &q[..])).then_some((q.len(), 1.0)),
         }

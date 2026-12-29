@@ -293,7 +293,7 @@ fn ask_first(ctx: &Ctx, plan: &Plan, restart: bool) -> Option<(String, String)> 
         (0, false) => None,
         (0, true) => Some((tr("ut.ask_restart").into(), after.into())),
         // (one is asked about by its name)
-        (n, _) => Some((if n == 1 { trf("un.gone_t", &[&names]) } else { crate::i18n::trn("ut.ask_gone", n, &[]) }, [if n == 1 { "" } else { &names }, tr("ut.ask_gone_d"), after].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n\n"))),
+        (n, _) => Some((if n == 1 { trf("a7.ask", &[&names]) } else { crate::i18n::trn("ut.ask_gone", n, &[]) }, [if n == 1 { "" } else { &names }, tr("ut.ask_gone_d"), after].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n\n"))),
     }
 }
 
@@ -382,7 +382,8 @@ fn can_leave(st: &Rc<Studio>, card: &changes::Card, name: &str, i: Item, look: &
                     w.apps.remove(id);
                     w.defaults.retain(|_, a| a != id);
                 }
-                Item::Gone(app, _) => {
+                Item::Gone(app, packages) => {
+                    w.out.retain(|_, (_, p)| !p.iter().any(|p| packages.contains(p)));
                     if let Some(a) = app {
                         w.remove.remove(a);
                         w.replace.remove(a);
@@ -409,7 +410,10 @@ fn what(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box, plan: &Plan) {
         let g = changes::grid();
         for r in &gone {
             // (chosen by hand in Apps, not by a profile)
-            let own = r.app.as_ref().is_some_and(|a| st.waiting.borrow().remove.contains(a));
+            let own = {
+                let w = st.waiting.borrow();
+                r.app.as_ref().is_some_and(|a| w.remove.contains(a)) || w.out.values().any(|(_, p)| p.iter().any(|p| r.packages.contains(p)))
+            };
             let card = changes::Card::new(changes::app_icon(ctx, r.app.as_deref(), &r.name, 40), &r.name, if own { tr("rev.why_you") } else { &r.why }, Mark::Remove);
             can_leave(st, &card, &r.name, Item::Gone(r.app.clone(), r.packages.clone()), &looks);
             g.put(&card.child);
@@ -553,8 +557,15 @@ fn update_first(st: &Rc<Studio>, restart: &Rc<Cell<bool>>) -> gtk::Box {
     let l = line("studio-view-refresh-symbolic", "", tr("un.up_t"), tr("un.up_d"));
     let Some(d) = l.last_child().and_then(|v| v.last_child()).and_downcast::<gtk::Label>() else { return l };
     let (d, restart) = (d.downgrade(), restart.clone());
+    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    all.append(&l);
+    let news = all.downgrade();
     st.spawn(async move {
         let p = engine::bg(super::updates::known).await;
+        // (the news that names something on this PC is for this update as much as for one on its page)
+        if let (Some(all), Some(t)) = (news.upgrade(), super::updates::first_to_read(&p)) {
+            all.append(&line("studio-status-attention-symbolic", "level-warn", &trf("ut.u_first", &[&t]), tr("un.up_news")));
+        }
         let Some(d) = d.upgrade().filter(|_| p.saved.asked > 0 && !p.unread) else { return };
         let n = p.count(Source::Repo);
         let mut t = if n == 0 {
@@ -574,7 +585,7 @@ fn update_first(st: &Rc<Studio>, restart: &Rc<Cell<bool>>) -> gtk::Box {
         }
         d.set_label(&t);
     });
-    l
+    all
 }
 
 /// The room: what to know before it starts, the AUR choice, and Apply.
@@ -715,9 +726,9 @@ fn render(st: &Rc<Studio>, ctx: &Rc<Ctx>, page: &crate::court::Areas, head: &gtk
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    // whose plan it is, where that is not plain (a profile's)
+    // whose plan it is, where the heading does not say it: a whole setup's
     let of = match (st.mode.get(), st.pending.borrow().as_ref()) {
-        (Mode::Center, Some(Pending::Profile { title, .. })) if title != tr("wait.title") => format!("{} · {}", trf("rev.for", &[&crate::config::display_name(title)]), tr("rev.sub")),
+        (Mode::Center, Some(Pending::Profile { title, .. })) if *st.center_return.borrow() == "profiles" => format!("{} · {}", trf("rev.for", &[&crate::config::display_name(title)]), tr("rev.sub")),
         _ => tr("rev.sub").to_string(),
     };
     let head = super::title(tr("rev.ask"), &of);

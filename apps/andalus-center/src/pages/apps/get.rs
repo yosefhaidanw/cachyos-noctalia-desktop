@@ -65,6 +65,7 @@ struct Ui {
     /// what is shown now was found
     found: Cell<bool>,
     wishes: Vec<Wish>,
+    net: RefCell<Option<gtk::glib::SignalHandlerId>>,
 }
 
 fn section_name(i: usize) -> &'static str {
@@ -117,6 +118,12 @@ fn by_guide(cat: &Catalog, g: Option<&Guide>, words: &mut [(String, String)]) {
             words[*i].1 += &format!(" {} {}", p.name, p.find);
         }
     }
+}
+
+/// No way to the internet at all: choosing works all the same.
+/// (Pictures: ANDALUS_CENTER_FAKE_OFFLINE=1.)
+fn offline() -> bool {
+    std::env::var_os("ANDALUS_CENTER_FAKE_OFFLINE").is_some() || !gtk::gio::NetworkMonitor::default().is_network_available()
 }
 
 fn grid(wide: f64, least: f64) -> Shelf {
@@ -188,7 +195,7 @@ impl Ui {
     }
 
     fn back(self: &Rc<Self>) -> gtk::Button {
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let b = crate::line::line(0);
         b.add_css_class("k-with-sign");
         b.append(&Glyph::new("chev-back", 18));
         b.append(&gtk::Label::new(Some(tr("a7.back"))));
@@ -212,9 +219,21 @@ impl Ui {
 
     // ------------------------------------------------------------------------ the first view
 
+    fn say(&self) {
+        let d = if offline() {
+            tr("a7.offline").to_string()
+        } else if self.missing(BASICS).is_empty() && self.wishes.is_empty() {
+            tr("a7.all_here").to_string()
+        } else {
+            trf("a7.get_d", &[&self.ctx.cat.apps.len()])
+        };
+        self.head.say(tr("a7.get_t"), &d);
+    }
+
     fn front(self: &Rc<Self>) {
-        self.head.say(tr("a7.get_t"), &trf("a7.get_d", &[&self.ctx.cat.apps.len()]));
         let new = self.new_pc();
+        let left = self.missing(BASICS);
+        self.say();
         if new {
             self.page.wide(&self.sets());
         } else if !self.wishes.is_empty() {
@@ -231,7 +250,6 @@ impl Ui {
         b.append(&s);
         self.page.wide(&b);
 
-        let left = self.missing(BASICS);
         if !left.is_empty() {
             let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
             let all = (left.len() > OFTEN).then(|| {
@@ -256,7 +274,7 @@ impl Ui {
     }
 
     fn door(self: &Rc<Self>, i: usize) -> gtk::Button {
-        let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let b = crate::line::line(0);
         let t = gtk::Image::from_icon_name(&format!("studio-{}-symbolic", SECTIONS[i].1));
         t.add_css_class("ap-door-sign");
         b.append(&t);
@@ -276,7 +294,7 @@ impl Ui {
     fn band(self: &Rc<Self>) -> gtk::Box {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.append(&heading(tr("a7.wishes"), None));
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let line = crate::line::line(0);
         line.add_css_class("ap-wishes");
         line.set_homogeneous(true);
         let cards: Vec<gtk::Widget> = (0..CARDS).map(|i| self.wishes.get(i).and_then(|w| self.wish(w)).unwrap_or_else(|| gtk::Box::new(gtk::Orientation::Vertical, 0).upcast())).collect();
@@ -307,9 +325,9 @@ impl Ui {
         say.set_vexpand(true);
         say.set_valign(gtk::Align::Start);
         v.append(&say);
-        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let foot = crate::line::line(0);
         foot.add_css_class("ap-wish-foot");
-        let who = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let who = crate::line::line(0);
         who.append(&pic(&self.ctx, a));
         let l = label(&name, &["ap-who"]);
         l.set_valign(gtk::Align::Center);
@@ -352,7 +370,7 @@ impl Ui {
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.append(&heading(tr("a7.new_pc"), None));
         b.append(&label(tr("a7.new_pc_d"), &["ap-note"]));
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let line = crate::line::line(0);
         line.add_css_class("ap-wishes");
         line.set_homogeneous(true);
         let base = self.missing(BASICS);
@@ -364,7 +382,7 @@ impl Ui {
             }
             let name = try_tr(&format!("preset.{id}")).unwrap_or(p.name_in(lang()));
             let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let strip = crate::line::line(0);
             strip.add_css_class("ap-strip");
             // (its own ones, not those every set has; apps with a picture people know)
             let own: Vec<&App> = left.iter().filter(|a| id == BASICS || !base.contains(a)).filter_map(|a| self.ctx.cat.app(a)).filter(|a| a.role.is_some() || id != BASICS).filter(|a| widgets::resolve_app_icon(a).is_some()).take(5).collect();
@@ -397,7 +415,7 @@ impl Ui {
         let d = adw::Dialog::builder().title(name).content_width(theme::rem(36.0)).content_height(theme::rem(38.0)).build();
         let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
         b.add_css_class("ap-about");
-        let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let top = crate::line::line(0);
         let t = label(name, &["about-title"]);
         t.set_accessible_role(gtk::AccessibleRole::Heading);
         t.set_hexpand(true);
@@ -423,9 +441,9 @@ impl Ui {
             body.append(&r.row);
         }
         b.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&body).build());
-        let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let foot = crate::line::line(0);
         foot.add_css_class("ap-foot");
-        let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let gap = crate::line::line(0);
         gap.set_hexpand(true);
         foot.append(&gap);
         foot.append(&go);
@@ -626,7 +644,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         let names = guide.as_ref().map(known).unwrap_or_default();
         by_guide(&ctx.cat, guide.as_ref(), &mut words);
         words.extend(ctx.cat.launchers.iter().map(|l| (l.name.clone(), l.tags.join(" "))));
-        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends, head, page, field, known: names, guide, words, view: Cell::new(View::Front), found: Cell::new(false), wishes });
+        let ui = Rc::new(Ui { st: Rc::downgrade(st), ctx: ctx.clone(), ends, head, page, field, known: names, guide, words, view: Cell::new(View::Front), found: Cell::new(false), wishes, net: RefCell::default() });
         holder.append(&ui.page.widget());
         st.search.replace(Some(ui.field.clone()));
         let u = Rc::downgrade(&ui);
@@ -644,6 +662,14 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
             _ => false,
         });
+        // (the line follows when the network comes or goes)
+        let u = Rc::downgrade(&ui);
+        let hear = gtk::gio::NetworkMonitor::default().connect_network_changed(move |_, _| {
+            if let Some(u) = u.upgrade().filter(|u| u.view.get() == View::Front && !u.found.get()) {
+                u.say();
+            }
+        });
+        ui.net.replace(Some(hear));
         let e = Rc::downgrade(&ui.ends);
         st.waits(move || {
             if let Some(e) = e.upgrade() {
@@ -703,6 +729,9 @@ fn open_all(w: &gtk::Widget) {
 
 impl Drop for Ui {
     fn drop(&mut self) {
+        if let Some(n) = self.net.take() {
+            gtk::gio::NetworkMonitor::default().disconnect(n);
+        }
         // the page is gone: the icon lookups it needed are made again when asked
         widgets::release_icon_lookups();
     }

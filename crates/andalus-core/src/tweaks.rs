@@ -1471,9 +1471,11 @@ impl Action {
                 if files.is_empty() {
                     return Check::Needed(t!("once_installed", "{} (once it is installed)", self.text()));
                 }
+                // (settled only when every way of asking has the same answer)
+                let world = crate::opens::World::now();
                 let mut wrong: Vec<String> = crate::roles::mime_map(role, &files)
                     .into_iter()
-                    .filter(|(m, d)| crate::roles::current_default(m).as_deref() != Some(d.as_str()))
+                    .filter(|(m, d)| world.opens(m).is_none_or(|o| o.id != *d || o.other.is_some()))
                     .map(|(m, _)| m)
                     .collect();
                 let main = crate::roles::main_file(role, &files);

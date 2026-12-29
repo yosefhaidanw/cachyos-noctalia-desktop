@@ -22,11 +22,9 @@ pub fn launcher_pic(face: &App) -> gtk::Widget {
     widgets::app_pic(face, "")
 }
 
-/// The step an app without a window begins with, as a row; `leave`: before another page opens.
-pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Option<gtk::Widget> {
-    let f = firststep::of(id)?;
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let row = Row::new(Sign::Glyph("arrow"), tr("a7.first"), f.say.get(lang()));
+/// Put where the step is done into its row: the way there, or what to type (it is shown and copied;
+/// whether to run it is the person's). `leave`: before another page opens.
+pub fn step_into(st: &Rc<Studio>, row: &Row, f: &firststep::First, leave: impl Fn() + 'static) {
     match f.go() {
         Some(Go::Page(p, at)) => {
             let go = small_button(tr("a7.first_go"));
@@ -40,8 +38,7 @@ pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Optio
             row.end(&go);
         }
         Some(Go::Command(c)) => {
-            // (shown and copied; whether to run it is the person's)
-            let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            let line = crate::line::line(0);
             line.add_css_class("ap-command");
             let t = widgets::tech(&c, &["mono"]);
             t.set_selectable(true);
@@ -53,8 +50,39 @@ pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Optio
         }
         None => {}
     }
-    b.append(&row);
-    Some(b.upcast())
+}
+
+/// The step an app without a window begins with, as a row.
+pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Option<gtk::Widget> {
+    let f = firststep::of(id)?;
+    let row = Row::new(Sign::Glyph("arrow"), tr("a7.first"), f.say.get(lang()));
+    step_into(st, &row, &f, leave);
+    Some(row.upcast())
+}
+
+/// The way to what opens its kind of files, where that is somebody's choice.
+pub fn job_button(st: &Rc<Studio>, ctx: &crate::engine::Ctx, a: &App, leave: impl Fn() + 'static) -> Option<gtk::Button> {
+    let role = a.role.clone().filter(|r| ctx.cat.role(r).is_some_and(|r| r.default_app))?;
+    let q = st.questions();
+    let job = q.jobs.iter().chain(&q.more).find(|j| j.role == role)?;
+    let d = quiet_button(&trf("a7.its_job", &[&job.name.get(lang())]));
+    let w = Rc::downgrade(st);
+    d.connect_clicked(move |_| {
+        leave();
+        if let Some(st) = w.upgrade() {
+            st.go_at("thing", Some(role.clone()));
+        }
+    });
+    Some(d)
+}
+
+/// Why an app has nothing to open.
+pub fn no_window(a: &App) -> &'static str {
+    tr(match a.category.as_str() {
+        "terminal" => "a7.nowin_term",
+        "fonts" | "theming" => "a7.nowin_look",
+        _ => "a7.nowin",
+    })
 }
 
 /// Open it. `by`: the launcher that was pressed, which `a` brings.
@@ -78,7 +106,7 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
     b.add_css_class("ap-about");
 
-    let top = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let top = crate::line::line(0);
     top.append(&face.as_ref().map_or_else(|| pic(&ctx, a), launcher_pic));
     let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
     v.add_css_class("about-names");
@@ -111,13 +139,12 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
         if let Some(r) = first {
             body.append(&r);
         } else if ends.window_of(&a.id).is_none() {
-            let how = match a.category.as_str() {
-                "terminal" => "a7.nowin_term",
-                "fonts" | "theming" => "a7.nowin_look",
-                _ => "a7.nowin",
-            };
-            body.append(&Row::new(Sign::None, tr("a7.no_window"), tr(how)));
+            body.append(&Row::new(Sign::None, tr("a7.no_window"), no_window(a)));
         }
+    }
+    // (what one needs to know is not looked for in a fold)
+    if !a.notes.is_empty() && by.is_none() {
+        body.append(&Row::new(Sign::None, tr("a7.know"), a.notes_in(lang())));
     }
     if !a.caution.is_empty() {
         let r = Row::new(Sign::None, tr("a7.care"), "");
@@ -127,6 +154,18 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
     body.append(&Row::new(Sign::None, tr("a7.from"), source(here.unwrap_or(source_of(a)))));
     if a.proprietary {
         body.append(&Row::new(Sign::None, tr("a7.closed"), tr("a7.closed_d")));
+    }
+    if let (Some(_), None) = (here, by) {
+        let w = d.downgrade();
+        let job = job_button(st, &ctx, a, move || {
+            if let Some(d) = w.upgrade() {
+                d.force_close();
+            }
+        });
+        if let Some(j) = job {
+            j.set_halign(gtk::Align::Start);
+            body.append(&j);
+        }
     }
     // what may go with it: being the default, and taking the place of a similar one
     let mut asks = false;
@@ -156,13 +195,10 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
         r.under(&t);
         more.add(&r);
     }
-    if !a.notes.is_empty() && by.is_none() {
-        more.add(&Row::new(Sign::None, tr("a7.notes"), a.notes_in(lang())));
-    }
     body.append(&more.row);
     b.append(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(&body).build());
 
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let line = crate::line::line(0);
     line.add_css_class("ap-foot");
     let shut = {
         let d = d.downgrade();
@@ -184,7 +220,7 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
         });
         line.append(&out);
     }
-    let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let gap = crate::line::line(0);
     gap.set_hexpand(true);
     line.append(&gap);
     let go = match here {
