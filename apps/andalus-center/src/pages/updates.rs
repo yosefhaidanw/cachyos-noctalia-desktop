@@ -351,7 +351,9 @@ impl Page {
         }
 
         // what stands in the way, then the button
-        let way = in_the_way(&st, k);
+        // (a lock comes before all of it, and is the only thing to be done)
+        let locked = k.lock == Lock::LeftOver;
+        let way = if locked { vec![] } else { in_the_way(&st, k) };
         if !way.is_empty() {
             let g = group("", "");
             way.iter().for_each(|r| g.add(r));
@@ -367,11 +369,13 @@ impl Page {
         self.page.wide(&acts);
 
         if ready {
-            let g = group(tr("ut.u_before"), "");
-            g.add(&Row::new(Sign::Glyph("clock"), tr("ut.u_long"), &how_long(sysupdates::usual(&k.before))));
-            g.add(&terminal());
-            g.add(&way_back(&st, k.snapshot));
-            self.page.put(&g.root);
+            if !locked {
+                let g = group(tr("ut.u_before"), "");
+                g.add(&Row::new(Sign::Glyph("clock"), tr("ut.u_long"), &how_long(sysupdates::usual(&k.before))));
+                g.add(&terminal());
+                g.add(&way_back(&st, k.snapshot));
+                self.page.put(&g.root);
+            }
 
             let g = group(tr("ut.u_in"), "");
             for kind in [Kind::Graphics, Kind::Kernel, Kind::Desktop, Kind::Apps, Kind::Rest] {

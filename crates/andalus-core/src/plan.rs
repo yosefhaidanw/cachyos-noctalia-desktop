@@ -75,7 +75,7 @@ pub struct TweakChange {
     pub actions: Vec<usize>,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Plan {
     pub profile: String,
     pub apps_selected: usize,

@@ -253,6 +253,9 @@ pub fn helper_available() -> bool {
     !journal::no_root() && Path::new(HELPER_PATH).exists() && Path::new("/usr/bin/pkexec").exists()
 }
 
+/// The password was not given: the helper did not run, and nothing was done.
+pub const NOT_GIVEN: &str = "authentication was cancelled or refused";
+
 /// Run the root job through pkexec; `on` gets every event. Journal entries are written here.
 pub fn run_root(job: &Job, mut on: impl FnMut(&Event)) -> Result<(usize, usize)> {
     if job.ops.is_empty() {
@@ -288,7 +291,7 @@ pub fn run_root(job: &Job, mut on: impl FnMut(&Event)) -> Result<(usize, usize)>
     let st = child.wait().map_err(|e| e.to_string())?;
     if !finished {
         return Err(match st.code() {
-            Some(126) | Some(127) => "authentication was cancelled or refused".into(),
+            Some(126) | Some(127) => NOT_GIVEN.into(),
             Some(3) => "the helper refused the job (see the message above)".into(),
             _ => format!("the helper stopped early ({st})"),
         });

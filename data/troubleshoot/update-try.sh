@@ -43,6 +43,8 @@ case "${1:-check}" in
         free=$(free_bytes "$ROOT/var/cache/pacman/pkg")
         # downloads, and what they unpack to: about three times as much [our estimate]
         if [ "${size:-0}" -gt 0 ] && [ "${free:-0}" -lt $((size * 4)) ]; then say fail try_space "$(human "$free")" "$(human $((size * 4)))"; offer free-space
+        # (with pacman's lock there nothing goes ahead: pacman-lock says which kind it is)
+        elif [ -e "$ROOT/var/lib/pacman/db.lck" ]; then :
         elif [ "${n:-0}" = 0 ]; then say ok try_nothing
         else say ok try_ready "$n" "$(human "$size")"
         fi

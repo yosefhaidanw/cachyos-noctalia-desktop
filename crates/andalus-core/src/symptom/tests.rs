@@ -257,7 +257,7 @@ fn a_visit_begins_with_what_was_found() {
     assert_eq!(plan("update-fails", &[left, ("update-try", "@status\tfail\ttry_keys\n@offer\trefresh-keys\n")])[..2], ["remove-lock", "refresh-keys"]);
     for x in ["update-fails", "get-app"] {
         assert_eq!(plan(x, &[left, ("disk-space", "@status\tfail\tdisk_full_root\n"), ("update-try", "@status\tok\ttry_ready\t3\t9 MB\n")])[0], "remove-lock", "{x}");
-        let v = plan(x, &[("pacman-lock", "@status\tinfo\tlock_in_use\tpacman\n"), ("update-try", "@status\tok\ttry_ready\t3\t9 MB\n")]);
+        let v = plan(x, &[("pacman-lock", "@status\twarn\tlock_in_use\tpacman\n"), ("update-try", "@status\tok\ttry_ready\t3\t9 MB\n")]);
         assert!(v[0] == "wait-lock" && !v.contains(&"remove-lock".into()), "{x}: {v:?}");
         assert!(!plan(x, &[("pacman-lock", "@status\tok\tlock_none\n")]).contains(&"wait-lock".into()));
     }

@@ -103,6 +103,9 @@ pub struct ApplyView {
     /// step key -> its row
     by_key: RefCell<HashMap<String, usize>>,
     info: RefCell<HashMap<String, StepInfo>>,
+    /// the reviewed plan, to ask for the same again; and that the password was not given for it
+    plan: RefCell<Option<andalus_core::plan::Plan>>,
+    not_given: Cell<bool>,
     kstate: RefCell<HashMap<String, StepState>>,
     kstart: RefCell<HashMap<String, Instant>>,
     items: RefCell<Vec<ItemUi>>,
@@ -270,6 +273,9 @@ pub fn aur_guide(pkgs: &[String], expanded: bool) -> adw::ExpanderRow {
 pub fn page(st: &Rc<Studio>) -> gtk::Widget {
     let existing = st.apply.borrow().clone();
     if let Some(v) = existing {
+        if v.not_given.get() {
+            return crate::pages::done::not_given(st, v.undo, v.plan.borrow().clone());
+        }
         v.update_nav(st);
         return v.widget.clone().upcast();
     }
@@ -340,6 +346,7 @@ pub fn page(st: &Rc<Studio>) -> gtk::Widget {
                         }
                     },
                 };
+                v2.plan.replace(Some(plan.clone()));
                 let (tw, cat, look) = (ctx.tweaks.clone(), ctx.cat.clone(), ctx.look.clone());
                 crate::engine::bg(move || {
                     let mut plan = plan;
@@ -538,6 +545,8 @@ impl ApplyView {
             kdur: RefCell::new(HashMap::new()),
             counts: Cell::new((0, 0, 0)),
             finished: Cell::new(false),
+            plan: RefCell::default(),
+            not_given: Cell::new(false),
             cancel,
             undo,
             setup,
@@ -777,7 +786,7 @@ impl ApplyView {
         let st2 = st.clone();
         st.spawn(async move {
             while let Ok(m) = rx.recv().await {
-                let end = matches!(m, Msg::Finished { .. });
+                let end = matches!(m, Msg::Finished { .. } | Msg::NotGiven);
                 me.handle(&st2, m);
                 if end {
                     break;
@@ -1225,6 +1234,7 @@ impl ApplyView {
             Msg::Due(d) => {
                 self.due.replace(d);
             }
+            Msg::NotGiven => self.refused(st),
             Msg::Finished { failures } => self.finish(st, failures),
         }
     }
@@ -1245,6 +1255,19 @@ impl ApplyView {
             st.go("done");
             glib::ControlFlow::Break
         });
+    }
+
+    /// The password was not given: nothing happened, so nothing is finished. The choices stay, and
+    /// the page says so.
+    fn refused(&self, st: &Rc<Studio>) {
+        self.finished.set(true);
+        self.not_given.set(true);
+        self.basin.filling(false);
+        st.auto_done.set(false);
+        st.running.set(false);
+        if *st.page.borrow() == "apply" {
+            st.go("apply");
+        }
     }
 
     fn finish(&self, st: &Rc<Studio>, failures: usize) {
@@ -1288,7 +1311,7 @@ impl ApplyView {
                 let l = widgets::label(&format!("{t} — {why}"), &["know-d", "failed-line"]);
                 self.attention.append(&l);
             }
-            self.attention.append(&widgets::label(tr("ap.attention_d"), &["know-d"]));
+            self.attention.append(&widgets::label(tr(if done > 0 { "ap.attention_d" } else { "ap.attention_none" }), &["know-d"]));
             self.attention.set_visible(true);
         }
         self.refresh();

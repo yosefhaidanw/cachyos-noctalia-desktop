@@ -14,8 +14,8 @@ case "${1:-check}" in
         [ $LOCK_IS = none ] || fact ts_lock_age "$((LOCK_AGE / 60)) min"
         case $LOCK_IS in
             none) say ok lock_none ;;
-            work) say info lock_in_use "$LOCK_BY" ;;
-            fresh) say info lock_fresh ;;
+            work) say warn lock_in_use "$LOCK_BY" ;;
+            fresh) say warn lock_fresh ;;
             left)
                 say fail lock_stale
                 item remove-lock "$LOCK"

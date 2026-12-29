@@ -3,7 +3,7 @@
 //! would only fail.
 use super::{dashinfo, trouble};
 use crate::engine;
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 use crate::studio::Studio;
 use adw::prelude::*;
 use andalus_core::job::RootOp;
@@ -151,7 +151,7 @@ pub fn line_for(l: Lock) -> Option<(String, String)> {
     match l {
         Lock::None => None,
         Lock::AtWork => Some((tr("ut.u_busy").into(), tr("ul.line_work").into())),
-        Lock::LeftOver => Some((tr("ul.left").into(), trf("ul.line_left", &[&tr("rev.apply")]))),
+        Lock::LeftOver => Some((tr("ul.left").into(), tr("ul.line_left").into())),
     }
 }
 

@@ -216,6 +216,47 @@ fn restart_button(st: &Rc<Studio>, b: Option<gtk::Button>) {
     });
 }
 
+/// In the place of the progress when the password was not given: nothing was done, and the same can be
+/// asked for again. (`plan`: the one that was reviewed.)
+pub fn not_given(st: &Rc<Studio>, undo: bool, plan: Option<andalus_core::plan::Plan>) -> gtk::Widget {
+    let head = super::title(tr("a6.none_t"), tr(if undo { "p6.r_password" } else { "a6.none_d" }));
+    let (page, _, room) = super::court_and_room(&head);
+    st.show_back(false);
+    st.set_next(tr("kit.again"), "suggested");
+    st.next_sensitive(true);
+    st.show_next(true);
+    let w = Rc::downgrade(st);
+    st.on_next(move || {
+        if let Some(st) = w.upgrade() {
+            st.apply.replace(None);
+            st.plan.replace(plan.clone());
+            st.go("apply");
+        }
+    });
+    if let Some(b) = st.next_button() {
+        room.append(&b);
+    }
+    let b = gtk::Button::with_label(tr(if undo { "nav.back" } else { "a6.none_review" }));
+    b.add_css_class("ledge");
+    b.set_margin_top(10);
+    let w = Rc::downgrade(st);
+    b.connect_clicked(move |_| {
+        let Some(st) = w.upgrade() else { return };
+        st.apply.replace(None);
+        if undo {
+            st.pending.replace(None);
+            let to = st.center_return.borrow().clone();
+            st.go_at(&to, None);
+        } else {
+            st.go("review");
+        }
+    });
+    room.append(&b);
+    page.put("r", &room);
+    page.set_vexpand(true);
+    page.upcast()
+}
+
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let r = st.result.borrow().clone();
     let wizard = st.mode.get() == Mode::Wizard;
@@ -231,7 +272,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         Some(s) => {
             let f = facts(&report, s.took);
             let f = if f.is_empty() { trf("done.counts", &[&s.done, &s.skipped, &s.failed]) } else { f };
-            if ok { f } else { format!("{f}\n{}", tr("a6.fail_rest")) }
+            if ok { f } else { format!("{f}\n{}", tr(if s.done > 0 { "a6.fail_rest" } else { "a6.fail_none" })) }
         }
         // nothing ran (opened directly, or the plan was empty)
         None => tr("p6.done_none_d").to_string(),

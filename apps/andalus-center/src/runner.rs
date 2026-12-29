@@ -61,6 +61,8 @@ pub struct StepInfo {
 pub enum Msg {
     Root(Event),
     RootError(String),
+    /// the password was not given at the start: nothing at all was done, and nothing follows
+    NotGiven,
     Step { key: String, state: StepState, detail: Option<String> },
     Log(String),
     /// waiting for the terminal that runs paru (the UI offers "Stop waiting")
@@ -83,19 +85,22 @@ pub enum Task {
 
 /// `ANDALUS_CENTER_FAKE_APPLY`: `1` plays the steps, `fail` makes one fail, `slow` / `slow-fail`
 /// take about real-world time per step (for looking at the page mid-run); with `aur` in the value
-/// two AUR packages are added when the plan has none. Combine: `slow-aur-fail`.
+/// two AUR packages are added when the plan has none; `refuse`: the password is not given. Combine:
+/// `slow-aur-fail`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fake {
     pub fail: bool,
     pub slow: bool,
     pub aur: bool,
+    /// the password is not given
+    pub refuse: bool,
 }
 
 pub fn fake_mode() -> Option<Fake> {
     let v = std::env::var("ANDALUS_CENTER_FAKE_APPLY").ok()?;
     match v.as_str() {
         "" | "0" => None,
-        v => Some(Fake { fail: v.contains("fail"), slow: v.contains("slow"), aur: v.contains("aur") }),
+        v => Some(Fake { fail: v.contains("fail"), slow: v.contains("slow"), aur: v.contains("aur"), refuse: v.contains("refuse") }),
     }
 }
 
@@ -307,6 +312,11 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
         send(&tx, Msg::Log(format!("pkexec {} ({} steps)", andalus_core::job::HELPER_PATH, job.ops.len())));
         match apply::run_root(&job, |e| send(&tx, Msg::Root(e.clone()))) {
             Ok((_, f)) => failures += f,
+            // (who says no here means all of it: the person's own part is not done behind it)
+            Err(e) if e == apply::NOT_GIVEN => {
+                send(&tx, Msg::Log(format!("✗ {e}")));
+                return send(&tx, Msg::NotGiven);
+            }
             Err(e) => {
                 send(&tx, Msg::RootError(e));
                 failures += 1;
@@ -532,6 +542,10 @@ fn simulate(task: &Task, tx: &Tx, answers: &Answers, cancel: &AtomicBool, fake: 
     let dur = |s: &StepInfo| if fake.slow { (s.estimate as u64 * 1000 / 12).clamp(900, 15000) } else { 800 };
     let mut failures = 0;
     send(tx, Msg::Log(format!("[simulated] pkexec {} — nothing is executed", andalus_core::job::HELPER_PATH)));
+    if fake.refuse && total > 0 {
+        nap(600);
+        return send(tx, Msg::NotGiven);
+    }
     let (mut ok, mut skipped) = (0, 0);
     for (i, op) in job.ops.iter().enumerate() {
         let info = &steps[i];
