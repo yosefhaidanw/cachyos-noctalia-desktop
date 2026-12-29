@@ -66,6 +66,13 @@ fn everyday_sentences_find_their_symptom() {
     assert!(all > 280 && first * 100 >= all * 95 && three * 100 >= all * 97, "{first} and {three} of {all}");
 }
 
+/// How people say it who know no technical words.
+#[test]
+fn plain_talk_is_understood() {
+    let (n, _, three) = count(&all().1, include_str!("../../samples/trouble/words/everyday.tsv"), false);
+    assert!(n >= 160 && three * 100 >= n * 95, "{three} of {n}");
+}
+
 /// ANDALUS_SENTENCES=<file.tsv …>: how it does on sentences that are not in here.
 #[test]
 fn other_sentences() {

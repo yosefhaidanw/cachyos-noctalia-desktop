@@ -753,6 +753,7 @@ boot_menu_updated = { en = "The boot menu was updated.", ar = "حُدّثت قا
 boot_refind_auto = { en = "rEFInd finds kernels by itself.", ar = "يعثر rEFInd على الأنوية تلقائيًا." }
 # sleep
 sleep_no_wake = { en = "The PC went to sleep ({}) and did not come back: its log ends there.", ar = "دخل الحاسوب في السكون ({}) ولم يعد: يتوقف سجله هناك." }
+sleep_or_battery = { en = "It looks the same when the battery runs empty during sleep.", ar = "يبدو الأمر نفسه حين تفرغ البطارية أثناء السكون." }
 sleep_no_wake_often = { en = "It did not come back from sleep {} times in the last three starts, the last time {}.", ar = "لم يعد من السكون {} مرات في آخر ثلاث مرات إقلاع، آخرها {}." }
 sleep_refused = { en = "A device refused to sleep, so the PC stayed on.", ar = "رفض أحد الأجهزة السكون فبقي الحاسوب يعمل." }
 sleep_woke = { en = "The last sleep went well: it woke {}.", ar = "كان آخر سكون سليمًا: استيقظ {}." }

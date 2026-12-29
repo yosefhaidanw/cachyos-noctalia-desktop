@@ -301,27 +301,24 @@ pub fn run_user(tool: &str, arg: &str) -> Result<(i32, Report), String> {
     }
     let mut c = Command::new("bash");
     c.arg(&p).arg(arg).env("LC_ALL", "C.UTF-8").env("ANDALUS_TROUBLESHOOT", "1").stdin(Stdio::null());
-    let (code, out, err) = match arg {
+    let o = match arg {
         "detect" => answer(c, Duration::from_secs(10))?,
         "check" => answer(c, Duration::from_secs(130))?,
         // (a repair is never cut off half way)
-        _ => {
-            let o = c.output().map_err(|e| format!("bash: {e}"))?;
-            (o.status.code(), o.stdout, o.stderr)
-        }
+        _ => c.output().map_err(|e| format!("bash: {e}"))?,
     };
-    let mut text = String::from_utf8_lossy(&out).to_string();
-    let err = String::from_utf8_lossy(&err);
+    let mut text = String::from_utf8_lossy(&o.stdout).to_string();
+    let err = String::from_utf8_lossy(&o.stderr);
     if !err.trim().is_empty() {
         text.push('\n');
         text.push_str(&err);
     }
-    Ok((code.unwrap_or(1), parse(&text)))
+    Ok((o.status.code().unwrap_or(1), parse(&text)))
 }
 
 /// Run what only looks, for so long at most: a device that does not answer must not keep a script
 /// (and the programs it started) for ever.
-fn answer(mut c: Command, limit: Duration) -> Result<(Option<i32>, Vec<u8>, Vec<u8>), String> {
+fn answer(mut c: Command, limit: Duration) -> Result<std::process::Output, String> {
     use std::os::unix::process::CommandExt;
     let mut child = c.stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).spawn().map_err(|e| format!("bash: {e}"))?;
     let (tx, rx) = std::sync::mpsc::channel();
@@ -352,7 +349,7 @@ fn answer(mut c: Command, limit: Duration) -> Result<(Option<i32>, Vec<u8>, Vec<
             }
         }
     }
-    Ok((child.wait().map_err(|e| e.to_string())?.code(), out, err))
+    Ok(std::process::Output { status: child.wait().map_err(|e| e.to_string())?, stdout: out, stderr: err })
 }
 
 /// Whether the tool applies here (`detect` exits 0).
@@ -406,7 +403,8 @@ mod tests {
         let t = Instant::now();
         assert!(answer(bash("echo a; sleep 30 & sleep 30"), Duration::from_millis(300)).is_err());
         assert!(t.elapsed() < Duration::from_secs(5));
-        assert_eq!(answer(bash("echo a; echo b >&2; exit 3"), Duration::from_secs(9)).unwrap(), (Some(3), b"a\n".to_vec(), b"b\n".to_vec()));
+        let o = answer(bash("echo a; echo b >&2; exit 3"), Duration::from_secs(9)).unwrap();
+        assert_eq!((o.status.code(), &*o.stdout, &*o.stderr), (Some(3), &b"a\n"[..], &b"b\n"[..]));
     }
 
     #[test]

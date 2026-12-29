@@ -17,7 +17,7 @@ schema = 1
 [meaning.dead]          # does not work, is not there, is broken
 fault = true
 weight = 1.5
-en = ["no", "not", "cant", "cannot", "wont", "dont", "doesnt", "doesn", "didnt", "isnt", "arent", "never", "nothing", "nobody", "unable", "fail*", "refus*", "stop*", "without", "broke*", "break*", "dead", "died", "problem*", "issue*", "trouble*", "error*", "invalid", "corrupt*", "bug*", "suddenly", "wrong", "stuck", "impossible"]
+en = ["no", "not", "cant", "cannot", "wont", "dont", "doesnt", "doesn", "didnt", "isnt", "arent", "never", "nothing", "nobody", "unable", "fail*", "refus*", "stop*", "without", "broke*", "break*", "dead", "died", "problem*", "issue*", "trouble*", "error*", "invalid", "corrupt*", "bug*", "suddenly", "wrong", "stuck", "impossible", "time out", "times out", "timed out", "timing out"]
 ar = ["لا", "ما", "لم", "لن", "ليس", "ليست", "بدون", "دون", "غير", "~توقف", "وقف", "وقفت", "واقف", "واقفه", "~تعطل", "معطل", "عطل", "عطلان", "خلل", "خطا", "مشكله", "مشاكل", "~فشل", "تعذر", "~وقف"]
 gulf = ["مافي", "مافيه", "ماكو", "مو", "مب", "محد", "خربان", "خرب", "خربانه", "مقطوع", "عيا", "معيي"]
 egy = ["مفيش", "مش", "مافيش", "بايظ", "بايظه", "خربان", "واقف"]
@@ -181,7 +181,7 @@ ar = ["~ثبت", "تثبيت", "~نصب", "تنصيب", "~انستل", "~نزل"
 thing = true
 weight = 3
 en = ["wak*", "woke*", "suspend*", "sleep*", "resum*", "hibernat*", "lid", "nap", "napping", "came back to it", "left it alone"]
-ar = ["سكون", "نوم", "سليب", "~صحي", "~صحا", "~ستيقظ", "استيقاظ", "~فيق", "~فاق", "اسبات", "~نام", "غطاء", "غطا", "غلق", "اسكره", "اسكرو", "سكرته", "~قفلته", "رجعت له", "رجعتله", "رجعت لقيته"]
+ar = ["سكون", "نوم", "سليب", "~صحي", "~صحا", "~ستيقظ", "استيقاظ", "~فيق", "~فاق", "اسبات", "~نام", "غطاء", "غطا", "غلق", "اسكره", "اسكرو", "سكرته", "~قفلته", "رجعت له", "رجعتله", "رجعت لقيته", "افتح اللابتوب", "فتحت اللابتوب"]
 
 [meaning.screen]
 en = ["tv", "television", "projector", "screen*", "monitor*", "display*", "text"]

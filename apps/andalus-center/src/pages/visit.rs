@@ -202,7 +202,9 @@ impl Visit {
                 let (tx, rx) = std::sync::mpsc::channel();
                 for t in left.clone() {
                     let tx = tx.clone();
-                    std::thread::spawn(move || tx.send((tools::run_user(&t, "check").map(|x| x.1), t)));
+                    std::thread::spawn(move || {
+                        let _ = tx.send((tools::run_user(&t, "check").map(|x| x.1), t));
+                    });
                 }
                 let mut got: Vec<(Result<Report, String>, String)> = vec![];
                 while got.len() < left.len() {
