@@ -1,0 +1,191 @@
+//! What a person calls what a run changed, from the notes of the run alone ([`crate::journal`]): for
+//! runs whose own record is not there, and for changes made at once. And what a service of the system
+//! is called. A file's or a key's name says nothing to anybody, so it is never given back.
+use crate::journal::{self, Entry};
+use crate::tweaks::{Action, Tweak};
+
+/// What it was about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum About {
+    /// a setting (its id)
+    Tweak(String),
+    /// one of a look group's options: which one cannot be told from the notes (the group's id)
+    Look(String),
+    /// packages that came
+    Packages(Vec<String>),
+    Removed(Vec<String>),
+    /// a part of the desktop
+    Place(Place),
+    /// a setting with no name anywhere
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Login,
+    Fonts,
+    Pointer,
+    Switcher,
+    Keyboard,
+    Screens,
+    Power,
+    Firewall,
+    DefaultApps,
+    Bluetooth,
+}
+
+/// Whether carrying out `a` would have noted this.
+fn made(a: &Action, e: &Entry) -> bool {
+    let k = e.key.as_str();
+    match (a, e.kind.as_str()) {
+        (Action::Kconfig { file, group, key, .. } | Action::KconfigUnset { file, group, key }, "kconfig") => journal::kconfig_key(file, &group.list(), key) == k,
+        (Action::Service { unit, user, .. }, "service" | "user_service") => unit == k && *user == (e.kind == "user_service"),
+        (Action::File { path, .. } | Action::Template { path, .. } | Action::RemoveFile { path }, "file" | "user_file") => same_path(path, k),
+        (Action::Task { script }, "task") => script == k,
+        (Action::Gsettings { schema, key, .. }, "gsettings") => k.split_once('|') == Some((schema, key)),
+        (Action::Keyfile { path, section, key, .. }, "keyfile") => {
+            let mut p = k.splitn(3, '|');
+            p.next().is_some_and(|f| same_path(path, f)) && p.next() == Some(section) && p.next() == Some(key)
+        }
+        (Action::GroupAdd { group }, "group") => group == k,
+        (Action::Theme { kind, .. }, "theme") => kind == k,
+        (Action::Shell { set, .. }, "shell") => set == k,
+        _ => false,
+    }
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    a == b || crate::data::expand(a) == crate::data::expand(b)
+}
+
+/// The part of the desktop a key, a file or a kind of change belongs to.
+fn place(e: &Entry) -> Option<Place> {
+    let k = e.key.as_str();
+    let starts = |l: &[&str]| l.iter().any(|p| k.starts_with(p));
+    let ends = |l: &[&str]| l.iter().any(|p| k.to_lowercase().ends_with(p));
+    Some(match e.kind.as_str() {
+        "screens" => Place::Screens,
+        "power_profile" => Place::Power,
+        "ufw" | "ufw_state" => Place::Firewall,
+        "default_app" => Place::DefaultApps,
+        "file" if starts(&["/var/lib/andalus/login-screen", "/var/lib/plasmalogin/", "/etc/sddm", "/etc/plasmalogin", "/var/lib/sddm/"]) => Place::Login,
+        "service" if k == "bluetooth.service" => Place::Bluetooth,
+        "kconfig" if starts(&["kwinrc|TabBox"]) => Place::Switcher,
+        "kconfig" if starts(&["kxkbrc|"]) => Place::Keyboard,
+        "kconfig" | "gsettings" | "keyfile" if ends(&["|cursortheme", "|cursorsize", "|cursor-size", "|cursor-theme", "cursor-theme-size", "cursor-theme-name"]) => Place::Pointer,
+        "kconfig" | "gsettings" | "keyfile" if ends(&["font", "font-name", "font_family", "font-family", "fixed"]) => Place::Fonts,
+        "theme" if k == "cursor" => Place::Pointer,
+        _ => return None,
+    })
+}
+
+/// What each of them was about, each thing once, in their order.
+pub fn about(entries: &[Entry], tweaks: &[Tweak]) -> Vec<About> {
+    let mut v: Vec<About> = vec![];
+    for e in entries {
+        let words = || e.key.split_whitespace().map(String::from).collect();
+        let a = match e.kind.as_str() {
+            "packages" => About::Packages(words()),
+            "removed" => About::Removed(words()),
+            _ => {
+                // the smallest setting that does this: a large one does it among many things
+                let mut by: Vec<&Tweak> = tweaks.iter().filter(|t| t.actions.iter().any(|a| made(a, e))).collect();
+                by.sort_by_key(|t| t.actions.len());
+                match (by.first(), place(e)) {
+                    (Some(t), p) => match (&t.choice, p) {
+                        // (one setting alone writes this; of a group's options many do)
+                        (None, _) => About::Tweak(t.id.clone()),
+                        (Some(_), Some(p)) => About::Place(p),
+                        (Some(g), None) => About::Look(g.clone()),
+                    },
+                    (None, Some(p)) => About::Place(p),
+                    (None, None) => About::Other,
+                }
+            }
+        };
+        if a == About::Other || !v.contains(&a) {
+            v.push(a);
+        }
+    }
+    v
+}
+
+/// The services people meet, by what they do: (beginning of the unit's name, English, Arabic). Many
+/// units describe themselves by their own file name, or for administrators.
+const SERVICES: &[(&str, &str, &str)] = &[
+    ("bluetooth", "Bluetooth", "البلوتوث"),
+    ("NetworkManager-wait-online", "Waiting for the network at start", "انتظار الشبكة عند الإقلاع"),
+    ("NetworkManager", "The network", "الشبكة"),
+    ("wpa_supplicant", "Wi-Fi", "الواي فاي"),
+    ("iwd", "Wi-Fi", "الواي فاي"),
+    ("systemd-resolved", "Finding internet addresses", "البحث عن عناوين الإنترنت"),
+    ("systemd-timesyncd", "Setting the clock", "ضبط الساعة"),
+    ("chronyd", "Setting the clock", "ضبط الساعة"),
+    ("avahi-daemon", "Finding devices nearby", "العثور على الأجهزة القريبة"),
+    ("cups", "Printing", "الطباعة"),
+    ("pipewire", "Sound", "الصوت"),
+    ("wireplumber", "Sound", "الصوت"),
+    ("pulseaudio", "Sound", "الصوت"),
+    ("power-profiles-daemon", "The power mode", "وضع الجهاز"),
+    ("tuned", "The power mode", "وضع الجهاز"),
+    ("ufw", "The firewall", "الجدار الناري"),
+    ("firewalld", "The firewall", "الجدار الناري"),
+    ("snapper", "Automatic snapshots", "اللقطات التلقائية"),
+    ("fstrim", "Care of the SSD", "العناية بقرص SSD"),
+    ("tailscaled", "Tailscale", "Tailscale"),
+    ("docker", "Docker", "Docker"),
+    ("libvirtd", "Virtual machines", "الأجهزة الافتراضية"),
+    ("sshd", "Remote login (SSH)", "الدخول عن بُعد (SSH)"),
+    ("smb", "Shared folders", "المجلدات المشاركة"),
+    ("nmb", "Shared folders", "المجلدات المشاركة"),
+    ("ananicy-cpp", "Priority for the program in front", "أولوية البرنامج الذي أمامك"),
+    ("scx", "The processor's scheduler", "مُجدوِل المعالج"),
+    ("keyd", "The Win key", "مفتاح Win"),
+    ("fwupd", "Updates for the PC's own firmware", "تحديثات برامج العتاد"),
+    ("udisks2", "USB sticks and disks", "أقراص USB والأقراص"),
+    ("lactd", "The graphics card's control", "التحكم بكرت الشاشة"),
+    ("plasma-plasmashell", "The desktop", "سطح المكتب"),
+    ("plasma-kwin", "Windows and effects", "النوافذ والمؤثرات"),
+    ("plasma-powerdevil", "Power and brightness", "الطاقة والسطوع"),
+    ("xdg-desktop-portal", "File windows and screen sharing", "نوافذ الملفات ومشاركة الشاشة"),
+    ("andalus-shortcuts", "Shortcuts that repair themselves", "الاختصارات التي تصلح نفسها"),
+];
+
+/// What a service is for, in English and Arabic. None: it is not a known one.
+pub fn service(unit: &str) -> Option<(&'static str, &'static str)> {
+    let fits = |p: &str| unit.strip_prefix(p).is_some_and(|r| !r.starts_with(|c: char| c.is_ascii_alphanumeric()));
+    SERVICES.iter().find(|s| fits(s.0)).map(|s| (s.1, s.2))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn e(kind: &str, key: &str) -> Entry {
+        Entry::new("1", kind, key, None)
+    }
+
+    #[test]
+    fn a_change_is_called_by_its_setting() {
+        crate::data::force_dir(std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data")));
+        let all = crate::tweaks::load().unwrap();
+        let of = |l: &[Entry]| about(l, &all);
+        assert_eq!(of(&[e("kconfig", "kdeglobals|KDE|AnimationDurationFactor")]), [About::Tweak("less-motion".into())]);
+        assert_eq!(of(&[e("task", "mangohud-config.sh")]), [About::Tweak("mangohud-config".into())]);
+        assert_eq!(of(&[e("file", "/var/lib/andalus/login-screen.conf"), e("file", "/var/lib/plasmalogin/.config/kdeglobals")]), [About::Place(Place::Login)], "two files, one thing");
+        assert_eq!(of(&[e("kconfig", "kdeglobals|General|font"), e("kconfig", "kdeglobals|WM|activeFont"), e("keyfile", "~/.config/noctalia/config.toml|shell|font_family")]), [About::Place(Place::Fonts)]);
+        assert_eq!(of(&[e("theme", "cursor"), e("gsettings", "org.gnome.desktop.interface|cursor-size")]), [About::Place(Place::Pointer)]);
+        assert_eq!(of(&[e("packages", "vlc mpv")]), [About::Packages(vec!["vlc".into(), "mpv".into()])]);
+        // each unknown one counts
+        assert_eq!(of(&[e("kconfig", "somerc|A|b"), e("kconfig", "somerc|A|c")]), [About::Other, About::Other]);
+    }
+
+    #[test]
+    fn a_service_is_called_by_what_it_does() {
+        assert_eq!(service("bluetooth.service").map(|s| s.0), Some("Bluetooth"));
+        assert_eq!(service("pipewire-pulse.service").map(|s| s.0), Some("Sound"));
+        assert_eq!(service("NetworkManager-wait-online.service").map(|s| s.0), Some("Waiting for the network at start"));
+        assert_eq!(service("smbios-thing.service"), None, "another word");
+        assert_eq!(service("home-made.service"), None);
+    }
+}

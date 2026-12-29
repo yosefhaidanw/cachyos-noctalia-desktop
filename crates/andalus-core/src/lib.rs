@@ -47,6 +47,7 @@ pub mod plan;
 pub mod pointer;
 pub mod profile;
 pub mod report;
+pub mod named;
 pub mod news;
 pub mod nightlight;
 pub mod roles;
