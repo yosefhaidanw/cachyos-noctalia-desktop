@@ -3,6 +3,7 @@
 //! the moment: no history, no Undo. How it is read and set: andalus_core::audio.
 //!
 //! The microphone is opened by its test alone, and only while that runs.
+use super::bare::{bare, beside, narrow, two};
 use crate::audio::{self, Ear};
 use crate::dial::{Dial, Said};
 use crate::glance;
@@ -70,14 +71,27 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             "all" => all(&st, &ear),
             "none" => {
                 let w = Rc::downgrade(&st);
-                void(Void::Empty, tr("so.none_t"), tr("so.none_d"), Some((tr("so.none_go"), Box::new(move || {
+                let b = bare("headset", tr("so.none_t"), tr("so.none_d"), tr("so.none_go"));
+                b.on_press(move || {
                     if let Some((st, (_, p))) = w.upgrade().zip(crate::order::by_id("bluetooth")) {
                         st.go_part(p);
                     }
-                })))).upcast()
+                });
+                let help = beside(tr("so.h_where"), &[Row::new(Sign::Glyph("speaker"), tr("so.h_socket"), tr("so.h_socket_d")), Row::new(Sign::Glyph("both"), tr("so.h_screen"), tr("so.h_screen_d")), by_steps(&st)]);
+                help.append(&audio::switched_off(&st));
+                two(&b.root, &help).upcast()
             }
-            "down" => down(),
-            _ => void(Void::Failed, tr("so.missing_t"), tr("so.missing_d"), None).upcast(),
+            "down" => down(&st),
+            _ => {
+                let w = Rc::downgrade(&st);
+                let b = bare("warn", tr("so.missing_t"), tr("so.missing_d"), tr("so.missing_go"));
+                b.on_press(move || {
+                    if let Some(st) = w.upgrade() {
+                        crate::kdepages::open(&st, "kcm_pulseaudio");
+                    }
+                });
+                narrow(&b.root).upcast()
+            }
         });
     });
     arrive(st, &p);
@@ -110,19 +124,43 @@ fn say(s: &Status, a: &Result<Audio, Fault>) {
     s.level(bad.then_some(Level::Warn));
 }
 
-/// The sound service does not answer: the way out is the only thing there.
-fn down() -> gtk::Widget {
-    let g = group("", "");
-    let r = do_row(Sign::Glyph("sound-off"), tr("so.restart"), tr("so.down_d"), tr("so.restart"));
-    r.run(|| async {
-        // (the page itself hears when it is back)
-        match crate::engine::bg(|| andalus_core::trouble::run_user("audio", "restart")).await {
-            Ok((0, _)) => Ok(tr("kit.done").into()),
-            _ => Err(tr("so.no_socket").into()),
+/// The sound service does not answer: the way out first, and what helps when that does not.
+fn down(st: &Rc<Studio>) -> gtk::Widget {
+    let b = bare("sound-off", tr("so.down_t"), tr("so.down_d"), tr("so.restart"));
+    let w = Rc::downgrade(st);
+    b.run(tr("so.restarting"), tr("so.restart_again"), move || {
+        let w = w.clone();
+        async move {
+            let Some(st) = w.upgrade() else { return Err(String::new()) };
+            if audio::restart(&st).await {
+                // (the page shows the sound itself by now)
+                st.toast(tr("so.restarted"));
+                Ok(tr("so.restarted").into())
+            } else {
+                Err(tr("so.restart_bad").into())
+            }
         }
     });
-    g.add(&r.row);
-    g.root.upcast()
+    let pc = do_row(Sign::Glyph("undo"), tr("so.h_pc"), tr("so.h_pc_d"), tr("so.h_pc_go"));
+    let w = Rc::downgrade(st);
+    pc.on_press(move || {
+        if let Some(st) = w.upgrade() {
+            crate::restart::ask(&st);
+        }
+    });
+    two(&b.root, &beside(tr("so.not_yet"), &[pc.row, by_steps(st)])).upcast()
+}
+
+/// To Help's visit for "No sound".
+fn by_steps(st: &Rc<Studio>) -> Row {
+    let r = do_row(Sign::Glyph("tool"), tr("so.h_steps"), tr("so.h_steps_d"), tr("so.h_steps_go"));
+    let w = Rc::downgrade(st);
+    r.on_press(move || {
+        if let Some(st) = w.upgrade() {
+            st.go_at("troubleshoot", Some("no-sound".into()));
+        }
+    });
+    r.row
 }
 
 fn all(st: &Rc<Studio>, ear: &Rc<Ear>) -> gtk::Widget {
@@ -506,20 +544,28 @@ fn more(st: &Rc<Studio>, ear: &Rc<Ear>) -> gtk::Box {
     bal.on_rest(|_| {});
     f.add(&bal.row);
     let head = seg_row(tr("so.headset"), tr("so.headset_d"), &[("best", tr("so.best")), ("calls", tr("so.calls"))], "best");
-    let e = Rc::downgrade(ear);
+    let w = Rc::downgrade(st);
     head.on_change(move |id| {
-        if let Some((e, h)) = e.upgrade().and_then(|e| e.audio()?.headset().cloned().map(|h| (e, h))) {
-            e.set(Set::Card { card: h.card, profile: if id == "best" { h.best } else { h.calls } });
-        }
+        let (w, best) = (w.clone(), id == "best");
+        glib::spawn_future_local(async move {
+            let Some(st) = w.upgrade() else { return };
+            if !audio::headset_best(&st, best).await {
+                st.toast(tr("so.refused"));
+            }
+        });
     });
     if let Some(r) = head.row() {
         f.add(r);
     }
     f.add(&setting(st, "headset-sound"));
     let (e, w, f2) = (Rc::downgrade(ear), g.root.downgrade(), f.clone());
-    let named = Cell::new(false);
+    let (named, fresh) = (Cell::new(false), Cell::new(true));
     ear.follow(&g.root, move |a| {
         let (Ok(a), Some(e), Some(root)) = (a, e.upgrade(), w.upgrade()) else { return };
+        // (the page opens with a headset in its call sound: the way out of that is in sight)
+        if fresh.replace(false) && a.headset().is_some_and(|h| h.in_call) {
+            f2.open(true);
+        }
         let b = a.out().and_then(|d| if d.volume.balance().is_some() { e.mix(&d.id).balance() } else { None });
         root.set_visible(b.is_some() || a.headset().is_some());
         bal.row.set_visible(b.is_some());
