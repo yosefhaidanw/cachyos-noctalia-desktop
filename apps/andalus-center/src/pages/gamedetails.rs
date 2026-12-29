@@ -285,13 +285,18 @@ pub fn open(st: &Rc<Studio>, know: &Rc<Know>, g: &Game, ge: Option<&str>) {
         let g = g.clone();
         ends.push(leads("tool", tr("g7.l_not"), false, Box::new(move |st| gameready::does_not_start(st, Some(&g)))));
     }
-    let u = protondb(g.steam, &g.name);
-    ends.push(leads("globe", tr("g7.l_db"), true, Box::new(move |st| open_uri(st, &u))));
+    // (what an app plays is no matter for Proton)
+    if anticheat::app_for(&g.name).is_none() {
+        let u = protondb(g.steam, &g.name);
+        ends.push(leads("globe", tr("g7.l_db"), true, Box::new(move |st| open_uri(st, &u))));
+    }
     if let Some(e) = g.entry.as_ref().filter(|e| !e.slug.is_empty()) {
         let u = format!("{}game/{}", anticheat::SITE, e.slug);
         ends.push(leads("shield", tr("g7.l_table"), true, Box::new(move |st| open_uri(st, &u))));
     }
-    s.body.append(&links("", &ends));
+    if !ends.is_empty() {
+        s.body.append(&links("", &ends));
+    }
     let old = know.rating(g).filter(|r| r.is_old(now()));
     if let Some(r) = old {
         s.body.append(&label(&trf("g7.asked", &[&widgets::date_in(&r.at.to_string())]), &["g7-fine"]));

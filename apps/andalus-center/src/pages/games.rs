@@ -396,6 +396,7 @@ fn fill(st: &Rc<Studio>, p: &Page, ctx: &Ctx, here: &Here, at: Option<String>) {
     let kept = if shown.is_some() { Opts { overlay: Overlay::All, limit: 60, ..Default::default() } } else { st.settings.borrow().game_line.clone() };
     let text = label("", &["lo-cmd"]);
     text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    text.set_attributes(Some(&super::propwin::whole()));
     text.set_xalign(0.0);
     text.set_selectable(true);
     text.set_direction(gtk::TextDirection::Ltr);
