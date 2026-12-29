@@ -44,7 +44,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("home.sug_later", "Not now", "ليس الآن"),
     ("home.sug_no", "Do not suggest this again", "لا تقترح هذا مجددًا"),
     ("set.sug", "Suggestions on the home page", "اقتراحات في الصفحة الرئيسية"),
-    ("set.sug_d", "A few settings you may like, now and then. Off and on again brings back the ones you put away.", "بعض الإعدادات التي قد تعجبك، من حين إلى آخر. إيقافها ثم تشغيلها يعيد ما أبعدته منها."),
+    ("set.sug_d", "A few settings you may like, now and then", "بعض الإعدادات التي قد تعجبك، من حين إلى آخر"),
     ("home.undo", "Undo", "تراجع"),
     ("page.status", "Status of this PC", "حالة هذا الحاسوب"),
     // games
@@ -52,12 +52,12 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("games.eac_d", "Pick what you want to play; the guide shows only its steps.", "اختر ما تريد أن تلعب، ويعرض الدليل خطواته فقط."),
     // settings
     ("set.colors", "Day and night", "النهار والليل"),
-    ("set.shape", "Shape of my PC", "شكل الجهاز"),
+    ("set.shape", "Drawing of my PC", "رسم جهازي"),
     ("set.safety", "Safety and undo", "الأمان والتراجع"),
     ("set.about", "About", "عن البرنامج"),
     ("set.version", "Version {}", "الإصدار {}"),
     ("set.licence", "Licence", "الرخصة"),
-    ("set.shape_d", "The drawing of your PC. It changes nothing on the PC.", "رسم جهازك في التطبيق. لا يغيّر شيئًا في الجهاز."),
+    ("set.shape_d", "It is only the drawing: nothing on the PC changes", "هذا رسم فقط، ولا يغيّر شيئًا في الجهاز"),
     ("shape.auto", "Find it by itself", "التعرّف تلقائيًا"),
     ("shape.auto_d", "Found: {}", "وجدنا: {}"),
     ("shape.tower", "Desktop PC", "حاسوب مكتبي"),
@@ -248,7 +248,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("key.bars", "Taskbars", "أشرطة المهام"),
     ("key.widgets", "Desktop widgets", "أدوات سطح المكتب"),
     // ---------------------------------------------------------------- the bar, search, review, first page
-    ("wait.rest", "What you choose waits here. Nothing changes before your review.", "ما تختاره ينتظر هنا، ولا يتغيّر شيء قبل مراجعتك."),
 ];
 
 pub const PLURALS: &[Plural] = &[

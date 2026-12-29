@@ -5,6 +5,7 @@
 //! A page keeps the name it always had, so every old link arrives; the table says which part of which
 //! place shows it.
 use crate::engine::Ctx;
+use crate::i18n::tr;
 
 /// A part of a place: a tab of the strip under the search.
 pub struct Part {
@@ -53,6 +54,12 @@ pub struct Place {
     pub name: &'static str,
     pub icon: &'static str,
     pub parts: &'static [Part],
+}
+
+/// A place's or a part's name in one or two words, where the whole one has no room: `<name>_s`, or
+/// the name itself.
+pub fn short(name: &'static str) -> &'static str {
+    crate::i18n::try_tr(&format!("{name}_s")).unwrap_or_else(|| tr(name))
 }
 
 /// The page that is made of a part's own list: its settings, its repairs, the doors to KDE.
@@ -310,6 +317,22 @@ mod tests {
             assert!(crate::i18n::try_tr(p.name).is_some(), "{}", p.name);
             let f = find(p.page, Some(p.at), None).unwrap().1;
             assert_eq!(f.id, p.id, "a part is found by its own page and place");
+        }
+    }
+
+    /// The rail's names and the short names of the tabs stand on one line in the smallest window.
+    #[test]
+    fn short_names_are_short() {
+        for ar in [false, true] {
+            let short = |n: &'static str| {
+                let (en, a) = crate::i18n::both(&format!("{n}_s")).or_else(|| crate::i18n::both(n)).unwrap();
+                if ar { a } else { en }
+            };
+            for p in &PLACES {
+                assert!(short(p.name).chars().count() <= 10, "{}", short(p.name));
+                let all: usize = p.parts.iter().map(|x| short(x.name).chars().count() + 3).sum();
+                assert!(all <= 100, "{}: {all}", p.id);
+            }
         }
     }
 

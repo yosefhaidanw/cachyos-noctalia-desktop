@@ -1,6 +1,6 @@
 /* Devices: the screens as they stand, their options, and the question after a change. */
 .dev-head { padding: .6rem 1.75rem .2rem 1.75rem; }
-.dev-body.pg { padding-top: .7rem; }
+.dev-body.pg { padding-top: .4rem; }
 
 /* the screens stand on the floor of a room, each one a ledge */
 wall { min-height: 5rem; }

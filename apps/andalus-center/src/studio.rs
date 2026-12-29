@@ -35,7 +35,7 @@ pub const STEPS: &[&str] = &["welcome", "everyday", "uses", "look", "comfort", "
 pub const REVIEW: usize = 5;
 /// A page of the control center: a place in the rail or a page opened from one (and not a step).
 pub fn is_center(page: &str) -> bool {
-    page == crate::order::THING || page == "kit" || crate::rail::places().any(|p| p == crate::rail::place_of(page))
+    page == crate::order::THING || (page == "kit" && crate::kit::on_show()) || crate::rail::places().any(|p| p == crate::rail::place_of(page))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -184,9 +184,9 @@ struct Shell {
     strip: gtk::Box,
     wrong: gtk::Button,
     bar: gtk::Box,
-    /// the bar's place under a page where one chooses: it is there before anything waits, so that
-    /// nothing on the page moves when the bar comes and goes
-    sill: gtk::Stack,
+    /// the bar lies over the foot of the page, and only while something waits: nothing on the page
+    /// moves when it comes and goes
+    sill: gtk::Revealer,
     back: gtk::Button,
     next: gtk::Button,
     counter: gtk::Label,
@@ -201,6 +201,7 @@ struct Shell {
 }
 
 pub struct Studio {
+    me: std::rc::Weak<Studio>,
     pub app: adw::Application,
     pub win: gtk::ApplicationWindow,
     /// what dialogs are presented on (frame.rs)
@@ -246,8 +247,12 @@ pub struct Studio {
     pub apply: RefCell<Option<Rc<ApplyView>>>,
     pub result: RefCell<Option<Summary>>,
     pub running: Cell<bool>,
-    /// the open part of the page has things that wait (the Keyboard page's shortcuts)
-    sill: Cell<bool>,
+    /// what got room at its end because the bar lies over it: the margin and the height it had
+    room: RefCell<Vec<(glib::WeakRef<gtk::Widget>, i32, i32)>>,
+    room_soon: Cell<bool>,
+    watched: RefCell<Vec<glib::WeakRef<gtk::Adjustment>>>,
+    /// "Something wrong?" in the open page's heading; without one it stands at the end of the tabs
+    head_wrong: RefCell<glib::WeakRef<gtk::Button>>,
     /// the window may close although something waits
     leaves: Cell<bool>,
     /// the control-center page to go back to from Review
@@ -303,7 +308,8 @@ impl Studio {
             None if settings.setup_done => Mode::Center,
             None => Mode::Wizard,
         };
-        let st = Rc::new(Studio {
+        let st = Rc::new_cyclic(|me| Studio {
+            me: me.clone(),
             app: app.clone(),
             win,
             host,
@@ -337,7 +343,10 @@ impl Studio {
             apply: RefCell::new(None),
             result: RefCell::new(None),
             running: Cell::new(false),
-            sill: Cell::new(false),
+            room: RefCell::default(),
+            room_soon: Cell::new(false),
+            watched: RefCell::default(),
+            head_wrong: RefCell::default(),
             leaves: Cell::new(false),
             center_return: RefCell::new("dashboard".into()),
             search: RefCell::new(None),
@@ -371,8 +380,23 @@ impl Studio {
                 // running Troubleshoot tests stop their programs (a vkcube window, a recording)
                 // instead of outliving the Center
                 crate::pages::ttests::stop_open();
+                if st.mode.get() == Mode::Center && !st.settings.borrow().last.is_empty() {
+                    st.settings.borrow().save();
+                }
             }
             glib::Propagation::Proceed
+        });
+        let w = Rc::downgrade(&st);
+        st.win.connect_focus_widget_notify(move |_| {
+            // (after the page has scrolled to it by itself)
+            for ms in [30, 260] {
+                let w = w.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || {
+                    if let Some(st) = w.upgrade() {
+                        st.not_under_the_bar();
+                    }
+                });
+            }
         });
         // Esc goes up; a popover, a dialog or a search field that uses it itself comes first
         let esc = gtk::EventControllerKey::new();
@@ -571,7 +595,9 @@ impl Studio {
         if let Some(f) = self.find_width.borrow().as_ref() {
             f();
         }
-        self.lay_sill();
+        self.lay_up();
+        self.lay_tabs();
+        self.make_room();
         changed
     }
 
@@ -763,7 +789,9 @@ impl Studio {
         stack.set_vexpand(true);
         let toast = adw::ToastOverlay::new();
         let leaf = Leaf::new(&stack);
-        toast.set_child(Some(&leaf));
+        let over = gtk::Overlay::new();
+        over.set_child(Some(&leaf));
+        toast.set_child(Some(&over));
         toast.set_vexpand(true);
         let back = gtk::Button::with_label(tr("nav.back"));
         back.add_css_class("nav-button");
@@ -841,38 +869,19 @@ impl Studio {
         let strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         strip.add_css_class("strip");
         strip.set_visible(false);
-        let wrong = gtk::Button::builder().valign(gtk::Align::Start).build();
-        for c in ["flat", "more-link", "wrong"] {
-            wrong.add_css_class(c);
-        }
-        let wb = gtk::Box::new(gtk::Orientation::Horizontal, 7);
-        wb.append(&crate::glyph::Glyph::new("tool", 16));
-        let wl = gtk::Label::new(Some(tr("or.wrong")));
-        wl.add_css_class("wrong-word");
-        wb.append(&wl);
-        wrong.set_child(Some(&wb));
-        wrong.set_tooltip_text(Some(tr("or.wrong_d")));
-        wrong.update_property(&[gtk::accessible::Property::Label(tr("or.wrong"))]);
-        let w = Rc::downgrade(self);
-        wrong.connect_clicked(move |_| {
-            if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
-                st.go_at("troubleshoot", p.fix.first().map(|f| (*f).into()));
-            }
-        });
+        let wrong = self.wrong_button("more-link");
+        wrong.add_css_class("flat");
+        wrong.add_css_class("wrong");
+        wrong.set_valign(gtk::Align::Start);
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.set_hexpand(true);
         content.add_css_class("under-top");
         content.append(&strip);
         content.append(&toast);
-        let rest = crate::widgets::label(tr("wait.rest"), &["sill-rest"]);
-        rest.set_wrap(false);
-        rest.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        rest.set_tooltip_text(Some(tr("wait.rest")));
-        let sill = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(140).visible(false).build();
+        let sill = gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideUp).transition_duration(140).valign(gtk::Align::End).build();
         sill.add_css_class("sill");
-        sill.add_named(&rest, Some("rest"));
-        sill.add_named(&bar, Some("bar"));
-        content.append(&sill);
+        sill.set_child(Some(&adw::Clamp::builder().maximum_size(theme::rem(64.0)).tightening_threshold(theme::rem(56.0)).child(&bar).build()));
+        over.add_overlay(&sill);
         if wizard {
             content.append(&nav);
         }
@@ -914,6 +923,10 @@ impl Studio {
                 s.save();
             }
         }
+        // (written when the window closes, with whatever else is)
+        if let Some(p) = self.part.get().filter(|_| !wizard && is_center(page)) {
+            self.settings.borrow_mut().opened(p.id);
+        }
         if !wizard && is_center(page) {
             self.center_return.replace(page.to_string());
         }
@@ -925,6 +938,9 @@ impl Studio {
         *self.on_up.borrow_mut() = None;
         *self.on_part.borrow_mut() = None;
         *self.search.borrow_mut() = None;
+        self.head_wrong.replace(Default::default());
+        self.room.borrow_mut().clear();
+        self.watched.borrow_mut().clear();
         self.kept.borrow_mut().clear();
         // the Troubleshoot tests stop with their page
         crate::pages::ttests::stop_open();
@@ -946,10 +962,13 @@ impl Studio {
             sh.back.set_visible(wizard && i.is_some_and(|i| i > 0));
             // (the setup's buttons have a bar of their own, a page's own are in its room: this bar is
             // only there while something waits)
-            self.raised.set(false);
-            sh.sill.set_visible_child_full("rest", gtk::StackTransitionType::None);
-            sh.drop.set_visible(false);
-            sh.counter.set_label("");
+            let waits = !wizard && !matches!(page, "review" | "apply" | "done" | "dashboard") && self.waiting.borrow().len() > 0;
+            if !waits {
+                self.raised.set(false);
+                sh.sill.set_reveal_child(false);
+                sh.drop.set_visible(false);
+                sh.counter.set_label("");
+            }
             if !wizard && matches!(page, "review" | "apply" | "done") {
                 sh.next.set_visible(true);
             }
@@ -974,7 +993,6 @@ impl Studio {
                 // (a page of the kit, as those beside it)
                 "devices" if self.part.get().is_some_and(|p| p.id == "mine") => sh.ground.set_light(0.96, None),
                 "devices" => sh.ground.set_light(0.8, Some(crate::pages::devices::court)),
-                "settings" => sh.ground.set_light(0.8, Some(crate::pages::settings::court)),
                 "history" => sh.ground.set_light(0.8, Some(crate::pages::history::court)),
                 "review" | "apply" | "done" | "status" | "updates" | "safety" | "profiles" | "sensors" | "startup" | "space" | "report" if !wizard => sh.ground.set_light(0.8, Some(crate::pages::beside_court)),
                 "troubleshoot" => sh.ground.set_light(0.78, Some(crate::pages::trouble::court)),
@@ -985,13 +1003,19 @@ impl Studio {
                 sh.sky.nod();
             }
         }
-        // (a part without a choice of its own still says what waits, and leads to the review)
-        let thing = page == crate::order::THING && self.mode.get() == Mode::Center;
-        self.sill.set(thing && self.waiting.borrow().len() > 0);
-        self.lay_sill();
-        if thing {
+        self.lay_up();
+        // whatever page it is: what was chosen and not reviewed is said, and leads to the review
+        if !wizard && is_center(page) {
             self.waits(|| {});
-            self.show_waiting();
+            if self.waiting.borrow().len() > 0 {
+                self.show_waiting();
+            } else if std::env::var_os("ANDALUS_CENTER_WAIT").is_some() {
+                self.with_ctx(|st, ctx| {
+                    st.waiting_from_env(ctx);
+                    st.show_waiting();
+                    crate::now::ring(st);
+                });
+            }
         }
         self.count_answers();
         let w = crate::pages::build(self, page);
@@ -1191,6 +1215,7 @@ impl Studio {
             if let Some(sh) = self.shell.borrow().as_ref() {
                 sh.up.set_visible(!self.trail.borrow().is_empty() || p == "status");
             }
+            self.lay_up();
             return true;
         }
         let to = match page.as_str() {
@@ -1199,38 +1224,184 @@ impl Studio {
             "status" => "dashboard".into(),
             _ => return false,
         };
+        // (one step back is no way to come from)
+        self.anew.set(true);
+        let rest = self.trail.take();
         self.go(&to);
+        if !rest.is_empty() {
+            self.trail.replace(rest);
+            if let Some(sh) = self.shell.borrow().as_ref() {
+                sh.up.set_visible(true);
+            }
+            self.lay_up();
+        }
         true
     }
 
-    /// Is the bar for what waits under this part of the page?
-    pub fn set_sill(&self, on: bool) {
-        self.sill.set(on);
-        self.lay_sill();
-    }
+    /// (The bar follows what waits by itself: nothing to be said any more. It goes when the last page
+    /// that calls it is made anew.)
+    pub fn set_sill(&self, _: bool) {}
 
-    /// Keep the bar's place under the pages where one chooses.
-    fn lay_sill(&self) {
-        let here = self.mode.get() == Mode::Center && match self.page.borrow().as_str() {
-            "tweaks" | "center-look" | "windows" => true,
-            // (nothing is chosen among what is here: removing asks, and does it)
-            "center-apps" => self.part.get().is_none_or(|p| p.id != "here"),
-            crate::order::THING | "startup" | "space" | "devices" => self.sill.get(),
-            _ => false,
-        };
-        if let Some(sh) = self.shell.borrow().as_ref() {
-            sh.sill.set_visible(here);
-            if here {
-                // (as high while nothing waits as when something does)
-                sh.bar.add_css_class("waits");
-                sh.next.set_label(tr("wait.review"));
-                sh.next.set_visible(true);
-                sh.drop.set_visible(true);
-            }
-            if let Some(c) = sh.sill.parent() {
-                if here { c.add_css_class("has-sill") } else { c.remove_css_class("has-sill") }
+    /// The bar came or went: what scrolls under it gets room at its end, so that its last row can be
+    /// seen and pressed. Nothing moves by it.
+    fn make_room(&self) {
+        for (w, margin, height) in self.room.take() {
+            if let Some(w) = w.upgrade() {
+                w.set_margin_bottom(margin);
+                w.set_height_request(height);
             }
         }
+        if self.raised.get() && !self.room_soon.replace(true) {
+            // (where everything lies is known after the next picture)
+            let st = self.me.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(20), move || {
+                if let Some(st) = st.upgrade() {
+                    st.room_soon.set(false);
+                    st.give_room();
+                }
+            });
+        }
+    }
+
+    fn give_room(&self) {
+        let shell = self.shell.borrow();
+        let Some(sh) = shell.as_ref().filter(|_| self.raised.get() && self.room.borrow().is_empty()) else { return };
+        let Some(page) = sh.stack.visible_child() else { return };
+        // (as high as it will be: it may still be rising)
+        let bar = sh.sill.child().map_or(0, |c| c.measure(gtk::Orientation::Vertical, sh.toast.width()).1) + theme::rem(0.5);
+        let top = f64::from(sh.toast.height() - bar);
+        let mut all = vec![];
+        scrollers(&page, &mut all);
+        for v in all {
+            let (Some(b), Some(c)) = (v.compute_bounds(&sh.toast), v.child()) else { continue };
+            // (one that scrolls inside of another counts for itself; one above the bar needs nothing)
+            if f64::from(b.y() + b.height()) <= top + 1.0 || !v.is_mapped() {
+                continue;
+            }
+            let Some(inner) = c.downcast_ref::<gtk::Viewport>().map_or(Some(c.clone()), |p| p.child()) else { continue };
+            let least = inner.measure(gtk::Orientation::Vertical, c.width()).0;
+            // (what is there ends above the bar: the rest is only ground. A page that is still being
+            // filled is looked at again when it has grown)
+            if f64::from(b.y()) + f64::from(least) <= top {
+                let a = v.vadjustment();
+                if !self.watched.borrow().iter().any(|w| w.upgrade().as_ref() == Some(&a)) {
+                    self.watched.borrow_mut().push(a.downgrade());
+                    let (me, it) = (self.me.clone(), inner.downgrade());
+                    a.connect_upper_notify(move |_| {
+                        // (not for the room it got itself)
+                        let new = |st: &Rc<Studio>| st.raised.get() && !st.room.borrow().iter().any(|r| r.0.upgrade() == it.upgrade());
+                        if let Some(st) = me.upgrade().filter(new) {
+                            st.make_room();
+                        }
+                    });
+                }
+                continue;
+            }
+            self.room.borrow_mut().push((inner.downgrade(), inner.margin_bottom(), inner.height_request()));
+            // (as high as it is, with its padding)
+            inner.set_height_request((v.vadjustment().page_size() as i32).max(least) - inner.margin_bottom() - inner.margin_top());
+            inner.set_margin_bottom(inner.margin_bottom() + bar);
+        }
+        drop(shell);
+        self.not_under_the_bar();
+    }
+
+    /// What has the keyboard is not to lie under the bar.
+    fn not_under_the_bar(&self) {
+        let shell = self.shell.borrow();
+        let Some(sh) = shell.as_ref().filter(|_| self.raised.get()) else { return };
+        let Some(f) = gtk::prelude::GtkWindowExt::focus(&self.win).filter(|f| f.is_ancestor(&sh.stack)) else { return };
+        let Some(b) = f.compute_bounds(&sh.toast) else { return };
+        let over = f64::from(b.y() + b.height()) + 8.0 - f64::from(sh.toast.height() - sh.sill.height().max(sh.bar.height()));
+        if over > 0.0 {
+            if let Some(s) = f.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+                let a = s.vadjustment();
+                a.set_value(a.value() + over);
+            }
+        }
+    }
+
+    /// "Something wrong?": to Help, with what can go wrong with the open part.
+    pub fn wrong_button(self: &Rc<Self>, class: &str) -> gtk::Button {
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 7);
+        b.append(&crate::glyph::Glyph::new("tool", 16));
+        let l = gtk::Label::new(Some(tr("or.wrong")));
+        l.add_css_class("wrong-word");
+        b.append(&l);
+        let wrong = gtk::Button::builder().child(&b).valign(gtk::Align::Center).visible(false).build();
+        wrong.add_css_class(class);
+        wrong.set_tooltip_text(Some(tr("or.wrong_d")));
+        wrong.update_property(&[gtk::accessible::Property::Label(tr("or.wrong"))]);
+        let w = Rc::downgrade(self);
+        wrong.connect_clicked(move |_| {
+            if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
+                st.go_at("troubleshoot", p.fix.first().map(|f| (*f).into()));
+            }
+        });
+        wrong
+    }
+
+    /// The open page's heading has the button: the tabs' own is not needed.
+    pub fn wrong_in_head(&self, b: &gtk::Button) {
+        self.head_wrong.replace(b.downgrade());
+        self.lay_wrong();
+    }
+
+    fn lay_wrong(&self) {
+        let shell = self.shell.borrow();
+        let Some(sh) = shell.as_ref() else { return };
+        let part = self.part.get().filter(|p| !p.fix.is_empty() && is_center(&self.page.borrow()));
+        let head = self.head_wrong.borrow().upgrade();
+        sh.wrong.set_visible(head.is_none() && part.is_some());
+        if let Some(b) = head {
+            b.set_visible(part.is_some());
+        }
+    }
+
+    /// Where Back leads from here.
+    fn back_to(&self) -> Option<&'static str> {
+        let page = self.page.borrow().clone();
+        let (p, at) = match page.as_str() {
+            "review" => (self.center_return.borrow().clone(), self.part.get().map(|p| p.at.to_string())),
+            p if p.starts_with("part-") => (self.from.borrow().clone(), None),
+            _ => self.trail.borrow().last().cloned().or_else(|| (page == "status").then(|| ("dashboard".into(), None)))?,
+        };
+        let ctx = self.ctx.borrow().clone();
+        Some(match crate::order::find(&p, at.as_deref(), ctx.as_deref()) {
+            // (its parts are questions)
+            Some((place, _)) if place.id == "troubleshoot" => tr(place.name),
+            Some((_, part)) => tr(part.name),
+            None => page_title(&p),
+        })
+        .filter(|n| !n.is_empty())
+    }
+
+    /// The words of Back: where it leads, where there is room for them.
+    fn lay_up(&self) {
+        let shell = self.shell.borrow();
+        let Some(sh) = shell.as_ref() else { return };
+        let to = self.back_to().map(|n| crate::i18n::trf("fr.back_to", &[&n]));
+        let word = to.clone().filter(|_| theme::width() != theme::Width::Small).unwrap_or_else(|| tr("nav.back").into());
+        crate::widgets::up_word(&sh.up, &word, to.as_deref().unwrap_or(tr("nav.back")));
+    }
+
+    /// The tabs stand on one line: with their short names where the whole ones have no room.
+    fn lay_tabs(&self) {
+        let fit = |st: &Studio| {
+            let shell = st.shell.borrow();
+            let (Some(sh), Some((_, h))) = (shell.as_ref(), &*st.tabs.borrow()) else { return };
+            let win = if st.win.width() > 0 { st.win.width() } else { st.win.default_size().0 };
+            let button = if sh.wrong.get_visible() { sh.wrong.measure(gtk::Orientation::Horizontal, -1).1 } else { 0 };
+            h.one_line(win - theme::rem(rail::WIDTH + 3.5) - button);
+        };
+        fit(self);
+        // (once more when the new size of the letters is known)
+        let me = self.me.clone();
+        glib::idle_add_local_once(move || {
+            if let Some(st) = me.upgrade() {
+                fit(&st);
+            }
+        });
     }
 
     /// What waits in the setup, whichever mode is open.
@@ -1253,9 +1424,15 @@ impl Studio {
     fn pending_bar(&self, text: Option<&str>, button: &str) {
         if let Some(sh) = self.shell.borrow().as_ref() {
             self.raised.set(text.is_some());
-            sh.sill.set_visible_child_name(if text.is_some() { "bar" } else { "rest" });
+            let there = sh.sill.reveals_child();
+            sh.sill.set_reveal_child(text.is_some());
+            // (what is said meanwhile stands above it)
+            if text.is_some() { sh.toast.add_css_class("over-bar") } else { sh.toast.remove_css_class("over-bar") }
+            if there != text.is_some() || self.room.borrow().is_empty() {
+                self.make_room();
+            }
             if text.is_none() {
-                // (the words stay as they are while the bar fades)
+                // (the words stay as they are while the bar goes)
                 return;
             }
             sh.counter.set_label(text.unwrap_or(""));
@@ -1288,7 +1465,8 @@ impl Studio {
 
     /// The raised bar, as long as something waits (whatever page it was chosen on).
     pub fn show_waiting(&self) {
-        let n = self.waiting.borrow().len();
+        // (the home page has a row of its own for it)
+        let n = if *self.page.borrow() == "dashboard" { 0 } else { self.waiting.borrow().len() };
         self.wait_bar((n > 0).then(|| crate::i18n::trn("wait.changes", n, &[])).as_deref());
     }
 
@@ -1339,6 +1517,11 @@ impl Studio {
                 // (in the setup only the Apps page has the button, for its own)
                 if st.mode.get() == Mode::Wizard { st.waiting.borrow_mut().drop_apps() } else { st.waiting.borrow_mut().drop() }
                 again();
+                // (the rows that waited follow by themselves)
+                if st.mode.get() == Mode::Center {
+                    crate::now::ring(&st);
+                    st.show_waiting();
+                }
             }
         }));
         if self.mode.get() == Mode::Wizard {
@@ -1411,6 +1594,7 @@ impl Studio {
             self.anew.set(false);
             self.trail.borrow_mut().clear();
             self.part.set(Some(p));
+            self.settings.borrow_mut().opened(p.id);
             self.parts.borrow_mut().insert(p.page.into(), p);
             if let Some(sh) = self.shell.borrow().as_ref() {
                 self.lay_strip(sh, p.page);
@@ -1482,7 +1666,7 @@ impl Studio {
                     st.go_part(p);
                 }
             });
-            h.strip();
+            h.strip(place.parts.iter().map(|p| crate::order::short(p.name).to_string()).collect());
             h.root.set_hexpand(true);
             (0..names.len()).for_each(|i| h.count(i, 0));
             sh.strip.append(&h.root);
@@ -1494,7 +1678,9 @@ impl Studio {
             // (a page opened from the first part: that one)
             h.light(part.and_then(|x| place.parts.iter().position(|p| p.id == x.id)).unwrap_or(0));
         }
-        sh.wrong.set_visible(part.is_some_and(|p| !p.fix.is_empty()));
+        drop(tabs);
+        self.lay_wrong();
+        self.lay_tabs();
     }
 
     pub fn on_up(&self, f: impl Fn() -> bool + 'static) {
@@ -1641,6 +1827,19 @@ impl Studio {
         for i in 0..rail::places().count().min(10) {
             self.app.set_accels_for_action(&format!("win.goto({i})"), &[&format!("<Ctrl>{}", (i + 1) % 10)]);
         }
+    }
+}
+
+/// What scrolls in here; of those inside of each other the inner ones.
+fn scrollers(w: &gtk::Widget, out: &mut Vec<gtk::ScrolledWindow>) {
+    let had = out.len();
+    let mut c = w.first_child();
+    while let Some(x) = c {
+        scrollers(&x, out);
+        c = x.next_sibling();
+    }
+    if let Some(s) = w.downcast_ref::<gtk::ScrolledWindow>().filter(|s| out.len() == had && s.vscrollbar_policy() != gtk::PolicyType::Never && s.is_mapped()) {
+        out.push(s.clone());
     }
 }
 

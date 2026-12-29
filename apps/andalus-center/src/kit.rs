@@ -29,6 +29,14 @@ pub use setting::{setting_choice, setting_row};
 pub use thing::*;
 
 pub use crate::engine::Level;
+/// "Restart now", after what needs it: every page asks the same.
+#[allow(unused_imports)] // (until the pages that restart are rebuilt)
+pub use crate::restart::ask as ask_restart;
+
+/// The page "kit" is for whoever builds pages, never for people: only with ANDALUS_KIT.
+pub fn on_show() -> bool {
+    std::env::var_os("ANDALUS_KIT").is_some()
+}
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

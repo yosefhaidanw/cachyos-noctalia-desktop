@@ -154,7 +154,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("pre.look", "Worth a look", "يستحق نظرة"),
     ("pre.fine", "In order", "سليم"),
     ("pre.drivers_d", "CachyOS picks the right ones for this hardware; the system is updated first.", "يختار CachyOS المناسب لهذا العتاد، ويُحدَّث النظام أولًا."),
-    ("set.sub", "Every choice works at once and is kept.", "كل اختيار يعمل فورًا ويُحفظ."),
     ("rev.ask", "What will change?", "ما الذي سيتغير؟"),
     ("rev.before", "Before it starts", "قبل أن يبدأ"),
     ("rev.know_pw", "Your password is asked once.", "تُطلب كلمة المرور مرة واحدة."),

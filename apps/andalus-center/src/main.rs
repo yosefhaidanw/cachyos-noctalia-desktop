@@ -153,8 +153,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "kit", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery", "kit",
-    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery", "measures",
+    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "kit", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery", "measures",
 ];
 
 fn help() -> String {

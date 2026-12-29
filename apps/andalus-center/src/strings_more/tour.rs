@@ -49,7 +49,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // comfort
     ("tc.ask", "What should be easier?", "ما الذي تريده أسهل؟"),
     ("tc.ask_d", "Each can be taken back at any time.", "يمكن التراجع عن كل منها في أي وقت."),
-    ("tc.all", "Turn all on", "شغّلها كلها"),
+    ("tc.all", "Choose all", "اختر الكل"),
     ("tc.so", "Already so on this PC: {}", "مضبوط على هذا الحاسوب: {}"),
     ("tc.nothing", "All of this is set on this PC already.", "كل هذا مضبوط على هذا الحاسوب."),
     ("tc.drivers", "Set up the missing drivers", "إعداد التعريفات الناقصة"),

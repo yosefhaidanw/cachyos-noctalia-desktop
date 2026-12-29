@@ -20,7 +20,8 @@ window, tooltip { font-size: 11pt; }
 /* ---------- ground ---------- */
 window.background, dialog.background { background-color: var(--canvas); color: var(--ink); }
 .app-ground { background: none; }
-.under-top { padding-top: 3.5rem; }
+.under-top { padding-top: 3.05rem; }
+.small .under-top { padding-top: 2.55rem; }
 
 /* ---------- rooms, ledges, water ---------- */
 .room {
@@ -64,7 +65,7 @@ handset glyph:dir(rtl) { margin: 0 .15rem 0 0; }
 handset.deep label, handset.deep glyph { color: var(--on-water); }
 
 /* ---------- home ---------- */
-.pg { padding: .6rem 1.75rem 1.75rem 1.75rem; }
+.pg { padding: .55rem 1.75rem 1.75rem 1.75rem; }
 .court { padding: 0 1.75rem; }
 /* (Pango multiplies the font's own line height, 1.3 for Plex Sans and more for Plex Sans Arabic) */
 .court .home-title { font-size: 2.6rem; font-weight: 600; line-height: .98; margin: 0; }
@@ -149,7 +150,7 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .pool { margin: 1.3rem .5rem .9rem .5rem; }
 .small .pool { margin: .8rem .5rem .6rem .5rem; }
 .small water { min-height: 6.6rem; }
-.small .pg { padding-bottom: 1rem; }
+.small .pg { padding-top: .4rem; padding-bottom: 1rem; }
 .reads { padding: 1rem 1.25rem 0 1.25rem; color: var(--on-water); font-size: .94rem; }
 .reads:not(.stacked) > .read:not(:first-child) { margin: 0 2.2rem; }
 .read-n { padding: 0 .75rem; font-size: 1.7rem; font-weight: 600; font-feature-settings: "tnum"; }
@@ -204,16 +205,17 @@ button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0
 
 /* ---------- top bar ---------- */
 /* (the logo in the middle over the rail, which is 6.25 wide) */
-.topbar { min-height: 3.5rem; }
+.topbar { min-height: 3.1rem; }
 .topbar:dir(ltr) { padding: 0 0 0 2.07rem; }
 .topbar:dir(rtl) { padding: 0 2.07rem 0 0; }
 .topbar > image { -gtk-icon-size: 2.1rem; }
 .find-button {
-  margin-top: .65rem;
-  min-height: 2.2rem; padding: 0 .9rem; border-radius: 1.1rem; font-size: .9rem; font-weight: 400;
+  margin-top: .5rem;
+  min-height: 2.1rem; padding: 0 .9rem; border-radius: 1.1rem; font-size: .9rem; font-weight: 400;
   background: color-mix(in srgb, var(--well) 62%, transparent); color: var(--ink-2);
   box-shadow: inset 0 2px 5px var(--in2), 0 1px 0 var(--rim);
 }
+.small .find-button { margin-top: .4rem; min-height: 1.85rem; font-size: .86rem; }
 .find-button:hover { background: color-mix(in srgb, var(--well) 88%, transparent); color: var(--ink); }
 .find-key { color: var(--ink-2); font-size: .8rem; font-weight: 500; }
 .topbar menubutton > button { min-height: 0; min-width: 0; padding: 0; border-radius: .4rem; }
@@ -262,6 +264,8 @@ button.dialog-close:hover { color: var(--ink); }
 .find-title { font-weight: 500; }
 .find-sign { color: var(--ink-2); }
 .find-sign .monogram, .find-sign .font-bubble { font-size: 9pt; border-radius: 6px; }
+.find-does { color: var(--ink-3); }
+.find-foot { padding: .5rem .85rem .1rem .85rem; border-top: 1px solid var(--hairline); color: var(--ink-2); font-size: .86rem; }
 .find-kind { color: var(--ink-3); font-size: var(--fs-caption); }
 
 /* ---------- shared by every page ---------- */
@@ -409,10 +413,10 @@ levelbar.heat block.empty, levelbar.use block.empty { background: none; }
 /* ---------- shelves: tweaks, look, apps ---------- */
 pic { color: var(--ink); }
 .shelf-head { padding: 0 0 1rem 0; }
-.shelf-title { font-size: 2.5rem; font-weight: 600; line-height: 1.2; }
+.shelf-title { font-size: 1.95rem; font-weight: 600; line-height: 1.2; }
 .shelf-title:dir(rtl) { line-height: 1.3; }
-.wide .shelf-title, .widest .shelf-title { font-size: 2.8rem; }
-.small .shelf-title { font-size: 1.75rem; }
+.wide .shelf-title, .widest .shelf-title { font-size: 2.2rem; }
+.small .shelf-title { font-size: 1.45rem; }
 .shelf-line { margin: 0; }
 button.head-link { margin: 0 .5rem; }
 .shelf-sub { font-size: 1.06rem; color: var(--ink-2); margin: 0 0 .5rem 0; }
@@ -477,7 +481,8 @@ switch.sw.waits > slider { box-shadow: 0 0 0 1.5px var(--act); }
 .small switch.sw { min-width: 2.5rem; min-height: 1.4rem; }
 .small switch.sw > slider { min-width: 1rem; min-height: 1rem; }
 
-/* what waits for the review: the one raised bar */
+/* what waits for the review: the one raised bar, over the foot of the page */
+.over-bar > toast { margin-bottom: 5.2rem; }
 .actionbar-bottom.waits {
   margin: 0 1.75rem 1.1rem 1.75rem; padding: .55rem 1.2rem; border-radius: .5rem; min-height: 2.6rem;
   background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
@@ -488,12 +493,6 @@ switch.sw.waits > slider { box-shadow: 0 0 0 1.5px var(--act); }
 .waits button.nav-button { background: #125763; color: #fffaf0; min-height: 2.3rem; }
 .waits button.nav-button:hover { background: #0e4853; }
 .waits button:focus-visible { outline-color: #125763; }
-/* its place while nothing waits: a groove in the floor, as high as the bar */
-.has-sill .pg { padding-bottom: .5rem; }
-.sill-rest {
-  margin: 0 1.75rem 1.1rem 1.75rem; padding: 0 1.2rem; border-radius: .5rem; font-size: .9rem; color: var(--ink-2);
-  background: color-mix(in srgb, var(--well) 34%, transparent); box-shadow: inset 0 .3rem .6rem -.3rem var(--in2), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
-}
 
 /* (the frame of a chosen card lies outside of it: room for it where the shelf is cut off) */
 scrolledwindow.shelf-in { margin: 0 -.2rem; }
@@ -827,8 +826,7 @@ entry.page-find { min-width: 20rem; }
 .strip .shelf-head { padding: 0; }
 .strip .tabs { margin-top: 0; }
 .strip .wrong { min-height: 2.1rem; padding: 0 .6rem; margin: 0; }
-.small .strip .wrong-word { font-size: 0; }
-.up-top { margin: .5rem 0 0 0; }
+.up-top { margin: .3rem 0 0 0; }
 .up-top:dir(ltr) { margin-left: 6.9rem; }
 .up-top:dir(rtl) { margin-right: 6.9rem; }
 .map-room > button { min-height: 1.9rem; padding: 0 .5rem; margin: 0 -.5rem; border-radius: .4rem; font-weight: 400; }

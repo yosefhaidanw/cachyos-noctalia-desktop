@@ -67,11 +67,6 @@ impl Suggest {
     pub fn later(&mut self) {
         self.round.clear();
     }
-
-    /// Switched on again: from the beginning, those put away too.
-    pub fn switch(&mut self, on: bool) {
-        *self = Suggest { off: !on, ..Default::default() };
-    }
 }
 
 #[cfg(test)]
@@ -138,10 +133,11 @@ mod tests {
         assert_eq!(s.now(&left, &[], 101), None);
         assert_eq!(s.now(&left, &[], 114).unwrap(), "b");
         s.put_away("a");
-        s.switch(false);
+        s.off = true;
         assert_eq!(s.now(&left, &[], 500), None);
-        s.switch(true);
-        assert_eq!(s.now(&left, &[], 500).unwrap(), "a", "from the beginning");
+        s.off = false;
+        s.away.clear();
+        assert_eq!(s.now(&left, &[], 500).unwrap(), "a", "the oldest offer first");
     }
 
     #[test]

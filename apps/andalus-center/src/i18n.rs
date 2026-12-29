@@ -63,6 +63,12 @@ pub fn try_tr(key: &str) -> Option<&'static str> {
     table().get(key).map(|(en, ar)| if is_arabic() && !ar.is_empty() { *ar } else { *en })
 }
 
+/// A text in English and in Arabic.
+#[cfg(test)]
+pub fn both(key: &str) -> Option<(&'static str, &'static str)> {
+    table().get(key).copied()
+}
+
 /// A text in both languages, one per line (what the search looks through).
 pub fn pair(key: &str) -> String {
     table().get(key).map(|(en, ar)| format!("{en}\n{ar}")).unwrap_or_default()

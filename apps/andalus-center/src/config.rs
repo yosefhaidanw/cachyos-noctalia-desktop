@@ -53,6 +53,9 @@ pub struct Settings {
     /// Games: where the line goes was shown once after Copy
     #[serde(default)]
     pub paste_shown: bool,
+    /// the parts that were opened last, the newest first (order.rs: their ids, nothing else)
+    #[serde(default)]
+    pub last: Vec<String>,
     /// Games: "see which games run" was put away
     #[serde(default)]
     pub games_look_gone: bool,
@@ -92,7 +95,16 @@ pub fn dir() -> PathBuf {
     }
 }
 
+/// So many are remembered (the search shows five, without the open one).
+const LAST: usize = 6;
+
 impl Settings {
+    pub fn opened(&mut self, part: &str) {
+        self.last.retain(|p| p != part);
+        self.last.insert(0, part.into());
+        self.last.truncate(LAST);
+    }
+
     /// A file that cannot be read is kept aside, and said ([`listen`]).
     pub fn load() -> Settings {
         let (s, bad) = Settings::from(&dir());
@@ -350,6 +362,15 @@ id = "essentials"
 name = "E"
 apps = ["ark", "vlc"]
 "#;
+
+    #[test]
+    fn the_last_opened_are_few_and_each_once() {
+        let mut s = Settings::default();
+        for p in ["sound", "net", "sound", "heat", "speed", "space", "power", "colors"] {
+            s.opened(p);
+        }
+        assert_eq!(s.last, ["colors", "power", "space", "speed", "heat", "sound"]);
+    }
 
     #[test]
     fn damaged_choices_are_kept_and_the_setup_is_not_asked_twice() {

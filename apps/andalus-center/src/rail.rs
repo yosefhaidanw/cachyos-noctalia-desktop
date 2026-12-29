@@ -120,17 +120,17 @@ impl Rail {
                 let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 inner.set_valign(gtk::Align::Center);
                 inner.append(&Glyph::new(icon, 20));
-                let l = gtk::Label::new(Some(tr(name)));
+                // (one word, so that every row is alike; the whole name is the tooltip's and the reader's)
+                let l = gtk::Label::new(Some(crate::order::short(name)));
                 l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                // (two words: one over the other)
-                l.set_wrap(true);
-                l.set_lines(2);
-                l.set_justify(gtk::Justification::Center);
                 inner.append(&l);
                 let over = gtk::Overlay::new();
                 over.set_child(Some(&inner));
                 let b = gtk::Button::builder().child(&over).build();
                 b.add_css_class("rail-row");
+                if crate::order::short(name) != tr(name) {
+                    b.set_tooltip_text(Some(tr(name)));
+                }
                 let name = tr(name);
                 b.update_property(&[gtk::accessible::Property::Label(name)]);
                 let go = go.clone();

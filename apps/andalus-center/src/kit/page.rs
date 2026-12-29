@@ -273,7 +273,6 @@ pub struct Status {
     sub: gtk::Label,
     sign: gtk::Stack,
     line: gtk::Box,
-    wrong: gtk::Button,
 }
 
 pub fn status(st: &Rc<Studio>) -> Rc<Status> {
@@ -291,27 +290,13 @@ pub fn status(st: &Rc<Studio>) -> Rc<Status> {
     title.set_hexpand(true);
     line.append(&sign);
     line.append(&title);
-    let wrong = gtk::Button::new();
-    wrong.add_css_class("k-quiet");
-    wrong.set_valign(gtk::Align::Center);
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    b.add_css_class("k-with-sign");
-    b.append(&Glyph::new("tool", 16));
-    b.append(&gtk::Label::new(Some(tr("or.wrong"))));
-    wrong.set_child(Some(&b));
-    wrong.set_tooltip_text(Some(tr("or.wrong_d")));
-    wrong.set_visible(false);
-    let w = Rc::downgrade(st);
-    wrong.connect_clicked(move |_| {
-        if let Some((st, p)) = w.upgrade().and_then(|st| st.part.get().map(|p| (st, p))) {
-            st.go_at("troubleshoot", p.fix.first().map(|f| (*f).into()));
-        }
-    });
+    let wrong = st.wrong_button("k-quiet");
+    st.wrong_in_head(&wrong);
     line.append(&wrong);
     root.append(&line);
     let sub = label(tr("kit.reading"), &["shelf-sub"]);
     root.append(&sub);
-    let s = Rc::new(Status { root, title, sub, sign, line, wrong });
+    let s = Rc::new(Status { root, title, sub, sign, line });
     s.title.set_text(st.part.get().map_or("", |p| tr(p.name)));
     s
 }
@@ -342,12 +327,6 @@ impl Status {
     pub fn end(&self, w: &impl IsA<gtk::Widget>) {
         w.set_valign(gtk::Align::Center);
         self.line.append(w);
-    }
-
-    /// "Something wrong?", which leads to Help with this part's symptoms. (The frame shows it now;
-    /// a page asks for it here once the strip has given it up.)
-    pub fn wrong(&self, on: bool) {
-        self.wrong.set_visible(on);
     }
 }
 
@@ -548,7 +527,8 @@ pub fn arrive(st: &Rc<Studio>, p: &Page) {
 /// The same for a place whose id is known. False: it is not there.
 pub fn arrive_at(under: &impl IsA<gtk::Widget>, id: &str) -> bool {
     let Some(w) = named(under.upcast_ref(), &super::at_name(id)) else { return false };
-    let mut up = w.parent();
+    // (a fold that is asked for by name is opened too)
+    let mut up = Some(w.clone());
     while let Some(p) = up {
         if let Some(r) = p.downcast_ref::<Row>() {
             r.open(true);
