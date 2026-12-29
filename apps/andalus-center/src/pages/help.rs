@@ -70,16 +70,17 @@ impl Data {
     }
 
     /// What was found for this trouble, in words.
-    fn finding(&self, s: &Symptom, seen: &BTreeMap<String, Report>) -> Option<String> {
+    fn finding(&self, s: &Symptom, seen: &BTreeMap<String, Report>) -> Option<(String, Level)> {
         let plan = self.s.plan(s, &self.m, &|t| self.fits(t), seen);
-        self.s.finding(s, &plan, seen).map(|f| msg(&self.m, &f.key, &f.args))
+        self.s.finding(s, &plan, seen).map(|f| (msg(&self.m, &f.key, &f.args), tools::level(f.level)))
     }
 
     /// The troubles a sentence is about, the closest first.
     fn about(&self, q: &str) -> Vec<&Symptom> {
         let mut v: Vec<&Symptom> = self.words.rank(q, false).into_iter().filter_map(|id| self.s.get(id)).filter(|s| self.possible(s)).collect();
-        // (a word that is only half typed yet: by the names)
-        let all: Vec<&Symptom> = self.s.symptom.iter().filter(|s| self.possible(s)).collect();
+        // (a word that is only half typed yet: by the names. In a sentence "ate" would find "update")
+        let short = q.split_whitespace().count() <= 2;
+        let all: Vec<&Symptom> = self.s.symptom.iter().filter(|s| short && self.possible(s)).collect();
         let names: Vec<(String, String)> = all.iter().map(|s| (format!("{}\n{}", s.name.get(Lang::En), s.name.get(Lang::Ar)), String::new())).collect();
         for i in crate::find::fitting(q, &names) {
             if !v.iter().any(|s| s.id == all[i].id) {
@@ -378,6 +379,13 @@ fn large(rows: &[Row]) -> Cols {
     b
 }
 
+/// A finding under a trouble's name: dark and strong, and coloured only where something is broken (most
+/// of it is a button away, and a red page frightens).
+fn found_on(r: &Row, (t, l): &(String, Level)) {
+    r.what_is(t, if *l == Level::Fail { Level::Fail } else { Level::Info });
+    r.add_css_class("h7-found");
+}
+
 /// The quick look: one tool after the other, and what it finds stands under its trouble.
 fn look(h: &Rc<Help>, rows: Vec<(String, Row)>) {
     let d = h.data.clone();
@@ -385,9 +393,9 @@ fn look(h: &Rc<Help>, rows: Vec<(String, Row)>) {
     let show = move |d: &Data| {
         let seen = seen(Duration::from_secs(600));
         for (s, r) in rows.iter().filter_map(|(id, r)| Some((d.s.get(id)?, r))) {
-            if let Some(t) = d.finding(s, &seen) {
-                r.what_is(&t, Level::Warn);
-                r.set_tooltip_text(Some(&t));
+            if let Some(f) = d.finding(s, &seen) {
+                found_on(r, &f);
+                r.set_tooltip_text(Some(&f.0));
             }
         }
     };
@@ -423,10 +431,14 @@ fn front(st: &Rc<Studio>, h: &Rc<Help>) {
     field.update_property(&[gtk::accessible::Property::Label(tr("hp.say"))]);
     let all = button(tr("hp.all"));
     all.set_tooltip_text(Some(tr("hp.all_d")));
-    let w = Rc::downgrade(h);
+    let unknown = Rc::new(Cell::new(false));
+    let (w, u) = (Rc::downgrade(h), unknown.clone());
     all.connect_clicked(move |_| {
-        if let Some(h) = w.upgrade() {
+        let Some(h) = w.upgrade() else { return };
+        if !u.get() {
             h.go(View::Front, View::All);
+        } else if let Some(st) = h.st.upgrade() {
+            st.go_at("report", None);
         }
     });
     line.append(&field);
@@ -441,11 +453,11 @@ fn front(st: &Rc<Studio>, h: &Rc<Help>) {
     both.add_named(&choices, Some("ten"));
     both.add_named(&fits, Some("fits"));
     h.p.wide(&both);
-    typed(h, &field, &both, &fits);
-    look(h, ten.clone());
+    typed(h, &field, &both, &fits, (&all, unknown));
 
     // the others, by what they belong to
     let large: BTreeSet<&str> = ten.iter().map(|x| x.0.as_str()).collect();
+    let mut looked = ten.clone();
     for (title, ids) in SECTIONS {
         let v: Vec<&Symptom> = ids.iter().filter(|i| !large.contains(*i)).filter_map(|i| d.s.get(i)).filter(|s| d.possible(s)).collect();
         if v.is_empty() {
@@ -457,10 +469,18 @@ fn front(st: &Rc<Studio>, h: &Rc<Help>) {
                 let when = u.at.map_or_else(|| widgets::ltr(&u.day), |t| date(&t.to_string()));
                 trf("hp.last_update", &[&when, &trn("hp.packages", u.packages, &[])])
             });
-            g.add(&h.row(&View::Front, Sign::None, s, &last.unwrap_or_default()));
+            // (the taskbar falls and comes back: said here, so its line has its room from the start)
+            let bar = s.id == "desktop-gone";
+            let what = last.or_else(|| s.what.as_ref().filter(|_| bar).map(lt)).unwrap_or_default();
+            let r = h.row(&View::Front, Sign::None, s, &what);
+            g.add(&r);
+            if bar {
+                looked.push((s.id.clone(), r));
+            }
         }
         h.p.put(&g.root);
     }
+    look(h, looked);
     h.p.last(&links(
         tr("kit.more"),
         &[link_row(st, Sign::Glyph("page"), tr("hp.to_report"), tr("hp.to_report_d"), To::Page("report", None)), {
@@ -487,14 +507,19 @@ const SECTIONS: [(&str, &[&str]); 6] = [
 ];
 
 /// The field: what fits takes the place of the ten while there is something in it.
-fn typed(h: &Rc<Help>, field: &gtk::SearchEntry, both: &gtk::Stack, fits: &gtk::Box) {
+fn typed(h: &Rc<Help>, field: &gtk::SearchEntry, both: &gtk::Stack, fits: &gtk::Box, (all, unknown): (&gtk::Button, Rc<Cell<bool>>)) {
     let first: Rc<RefCell<Option<String>>> = Rc::default();
     let show = {
-        let (w, both, fits, first) = (Rc::downgrade(h), both.downgrade(), fits.downgrade(), first.clone());
+        let (w, both, fits, first, all) = (Rc::downgrade(h), both.downgrade(), fits.downgrade(), first.clone(), all.downgrade());
         move |q: &str, sure: bool| {
-            let (Some(h), Some(both), Some(fits)) = (w.upgrade(), both.upgrade(), fits.upgrade()) else { return };
+            let (Some(h), Some(both), Some(fits), Some(all)) = (w.upgrade(), both.upgrade(), fits.upgrade(), all.upgrade()) else { return };
             let q = q.trim();
             first.replace(None);
+            // (known again, or not said yet)
+            if unknown.replace(false) {
+                h.s.say(tr("hp.ask"), tr("hp.ask_d"));
+                all.set_label(tr("hp.all"));
+            }
             if q.chars().count() < 2 {
                 both.set_visible_child_name("ten");
                 own_text("");
@@ -510,27 +535,26 @@ fn typed(h: &Rc<Help>, field: &gtk::SearchEntry, both: &gtk::Stack, fits: &gtk::
             widgets::clear(&fits);
             first.replace(v.first().map(|s| s.id.clone()));
             if v.is_empty() {
-                let w = h.st.clone();
+                // (the choices stay where they are; the line above says it, and the button beside the
+                // field takes the sentence along)
                 own_symptom(None);
-                let b = void(Void::Empty, tr("hp.unknown"), tr("hp.unknown_d"), Some((tr("hp.report_it"), Box::new(move || {
-                    if let Some(st) = w.upgrade() {
-                        st.go_at("report", None);
-                    }
-                }))));
-                fits.append(&b);
+                unknown.set(true);
+                both.set_visible_child_name("ten");
+                h.s.say(tr("hp.ask"), tr("hp.unknown"));
+                all.set_label(tr("hp.report_it"));
                 fits.announce(tr("hp.unknown"), gtk::AccessibleAnnouncementPriority::Medium);
-            } else {
-                let g = group(tr("hp.fits"), "");
-                let seen = seen(Duration::from_secs(600));
-                for s in v {
-                    let r = h.row(&View::Front, Sign::Glyph(glyph(s)), s, &s.what.as_ref().map(lt).unwrap_or_default());
-                    if let Some(t) = h.data.finding(s, &seen) {
-                        r.what_is(&t, Level::Warn);
-                    }
-                    g.add(&r);
-                }
-                fits.append(&g.root);
+                return;
             }
+            let g = group(tr("hp.fits"), "");
+            let seen = seen(Duration::from_secs(600));
+            for s in v {
+                let r = h.row(&View::Front, Sign::Glyph(glyph(s)), s, &s.what.as_ref().map(lt).unwrap_or_default());
+                if let Some(f) = h.data.finding(s, &seen) {
+                    found_on(&r, &f);
+                }
+                g.add(&r);
+            }
+            fits.append(&g.root);
             both.set_visible_child_name("fits");
         }
     };
