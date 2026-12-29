@@ -313,7 +313,7 @@ fn title_of(dir: &Path, group: Group) -> String {
             let info = fs::read_to_string(crate::live::root().join("proc/cpuinfo")).unwrap_or_default();
             info.lines().find_map(|l| l.strip_prefix("model name")?.split_once(':')).map(|(_, n)| n.trim().to_string()).unwrap_or_default()
         }
-        Group::Gpu => pci_name(&dir.join("device")),
+        Group::Gpu => crate::live::card_name(&dir.join("device")).unwrap_or_default(),
         _ => read(&dir.join("device/model")).unwrap_or_default(),
     }
 }
@@ -364,7 +364,7 @@ fn graphics_cards_in(root: &Path) -> Vec<Card> {
         .collect()
 }
 
-fn pci_lookup(ids: &str, vendor: &str, device: &str) -> Option<String> {
+pub(crate) fn pci_lookup(ids: &str, vendor: &str, device: &str) -> Option<String> {
     let mut l = ids.lines().skip_while(|l| !l.starts_with(vendor));
     let v = l.next()?[4..].trim();
     let d = l.take_while(|l| l.starts_with('\t') || l.starts_with('#')).find_map(|l| l.strip_prefix('\t')?.strip_prefix(device))?;

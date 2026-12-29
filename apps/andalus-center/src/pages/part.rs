@@ -1,20 +1,24 @@
-//! A part's own page: the machine with this part lit in the court, and beside it the rooms: its
-//! readings, what one can do, where to look when something is wrong. Values are readings or say
-//! that there is none; what is offered is what the PC's own services do.
-use super::home::{heading, room, waves};
-use super::machine::{self, celsius, disk_name, found, installed, memory, part_name, percent, power_word, space, speed, Update};
+//! A part's own page: the machine with this part lit in the court, and beside it how much of it is in
+//! use (water, and over two minutes where that says something), how warm it is (a mark on its scale),
+//! what belongs to it alone, and the pages where one can do something about it. Values are readings or
+//! say that there is none.
+use super::machine::{self, celsius, disk_name, found, installed, memory, part_name, percent, space, speed, Update};
 use super::perf;
 use super::sensors::name_text;
-use crate::court::{Areas, Basin, Plan, Pool, Track, GAP};
+use crate::basins::Vessel;
+use crate::court::{Areas, Plan, Pool, Track, GAP};
 use crate::engine;
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
+use crate::kit::{fact_row, group, link_row, links, FactRow, Group, Level, Row, Sign, To};
+use crate::measure::Gauge;
+use crate::order::THING;
 use crate::stage::Stage;
 use crate::studio::Studio;
 use crate::theme::{self, Width};
 use crate::widgets::{self, label, ltr, stat_text};
 use adw::prelude::*;
-use andalus_core::live::{self, MemoryUser, Values, Whose};
+use andalus_core::live::{self, MemoryUser, Temp, Values, Whose};
 use andalus_core::sensors::{Heat, State};
 use andalus_core::shape::Part;
 use gtk::{gio, glib};
@@ -72,75 +76,121 @@ pub(super) fn way(st: &Rc<Studio>, title: &str, sub: &str, icon: &'static str, f
     r
 }
 
-/// To one of the repair tools, which then checks at once.
-fn repair(st: &Rc<Studio>, title: &str, sub: &str, tool: &'static str) -> gtk::Button {
-    way(st, title, sub, "chev", move |st| st.go_at("troubleshoot", Some(tool.into())))
+/// How much is in use: the water, its per cent large beside it, and under that what it is of.
+struct Use {
+    basin: Vessel,
+    value: gtk::Label,
+    of: gtk::Label,
+    more: gtk::Label,
 }
 
-/// A row that only says something.
-fn fact(title: &str, value: &str) -> gtk::Box {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    b.add_css_class("fine");
-    let t = label(title, &[]);
-    t.set_hexpand(true);
-    b.append(&t);
-    let v = label(value, &["row-word"]);
-    v.set_xalign(1.0);
-    b.append(&v);
-    b
-}
-
-/// A basin with the values beside it.
-struct Gauge {
-    basin: Basin,
-    vals: Vec<(gtk::Box, gtk::Label, gtk::Label)>,
-}
-
-impl Gauge {
-    fn new(col: &gtk::Box, name: &str) -> Gauge {
-        let r = room();
-        r.set_orientation(gtk::Orientation::Horizontal);
-        r.add_css_class("gauge");
-        r.set_vexpand(true);
-        let basin = Basin::new(name);
-        r.append(&basin);
+impl Use {
+    fn new(col: &gtk::Box, name: &str) -> Use {
+        let basin = Vessel::new(name);
+        basin.least(10.0, 6.4);
         let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        words.add_css_class("pt-words");
         words.set_valign(gtk::Align::Center);
         words.set_hexpand(true);
-        let vals = (0..3)
-            .map(|_| {
-                let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-                b.add_css_class("val");
-                let (n, k) = (label("", &["val-n"]), label("", &["val-k"]));
-                b.append(&n);
-                b.append(&k);
-                words.append(&b);
-                (b, n, k)
-            })
-            .collect();
-        r.append(&words);
-        col.append(&r);
-        Gauge { basin, vals }
+        let (value, of, more) = (label("", &["pt-n"]), label("", &["pt-of"]), label("", &["k-what"]));
+        for l in [&value, &of, &more] {
+            words.append(l);
+        }
+        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        root.add_css_class("room");
+        root.add_css_class("pt-use");
+        root.append(&basin);
+        root.append(&words);
+        col.append(&root);
+        Use { basin, value, of, more }
     }
 
-    /// (value, what it is, the value is a word); an empty one is left out.
-    fn set(&self, full: Option<f64>, v: [(String, &str, bool); 3]) {
-        self.basin.set(full);
-        for ((b, n, k), (value, name, word)) in self.vals.iter().zip(v) {
-            b.set_visible(!value.is_empty());
-            n.set_text(&value);
-            k.set_text(name);
-            n.set_css_classes(if word { &["val-w"] } else { &["val-n"] });
+    /// `used`: per cent. None: there is no reading, and the basin is dry.
+    fn set(&self, used: Option<f64>, of: &str, more: &str) {
+        self.basin.set(used.map(|u| u / 100.0), false);
+        self.value.set_text(&used.map_or_else(|| tr("mach.no_reading").into(), percent));
+        self.value.set_css_classes(if used.is_some() { &["pt-n"] } else { &["pt-w"] });
+        for (l, t) in [(&self.of, of), (&self.more, more)] {
+            l.set_text(t);
+            l.set_visible(!t.is_empty());
+        }
+    }
+
+    /// A word in place of the number ("Asleep").
+    fn word(&self, w: &str, why: &str) {
+        self.set(None, why, "");
+        self.value.set_text(w);
+    }
+}
+
+/// How warm it is: the mark on its scale, the degrees, and what that means.
+struct Warm {
+    group: Group,
+    gauge: Gauge,
+    words: Gauge,
+    value: gtk::Label,
+}
+
+impl Warm {
+    fn new(col: &gtk::Box, name: &str) -> Warm {
+        let group = group(tr("pt.heat"), "");
+        let value = gtk::Label::new(None);
+        value.add_css_class("ht-value");
+        group.beside(&value);
+        let (gauge, words) = (Gauge::new(name), Gauge::words());
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        b.append(&gauge);
+        b.append(&words);
+        group.add_free(&b);
+        group.root.set_visible(false);
+        col.append(&group.root);
+        Warm { group, gauge, words, value }
+    }
+
+    fn set(&self, t: Option<&Temp>) {
+        // (its place is kept while a reading is missing for a moment)
+        self.group.root.set_visible(self.group.root.get_visible() || t.is_some());
+        self.value.set_text(&t.map_or_else(|| "–".into(), celsius));
+        let scale = t.and_then(|t| Some((t.celsius, t.warm.or(t.limit)?, t.limit?)));
+        for g in [&self.gauge, &self.words] {
+            g.set_visible(scale.is_some());
+        }
+        if let Some((c, w, h)) = scale {
+            self.gauge.set(Some((c, None)), w, h);
         }
     }
 }
 
-fn read_or(v: Option<String>) -> (String, bool) {
-    v.map_or_else(|| (tr("mach.no_reading").into(), true), |v| (v, false))
+/// Rows that only say something; the group is hidden while it has none.
+struct Facts {
+    group: Group,
+    now: RefCell<Vec<(String, FactRow)>>,
 }
 
-fn share(a: u64, b: u64) -> Option<f64> {
-    (b > 0).then(|| (a as f64 / b as f64).clamp(0.0, 1.0))
+impl Facts {
+    fn new(col: &gtk::Box, name: &str) -> Facts {
+        let group = group(name, "");
+        group.root.set_visible(false);
+        col.append(&group.root);
+        Facts { group, now: RefCell::default() }
+    }
+
+    fn set(&self, rows: Vec<(String, String)>) {
+        self.group.root.set_visible(!rows.is_empty());
+        let mut now = self.now.borrow_mut();
+        if !now.iter().map(|r| &r.0).eq(rows.iter().map(|r| &r.0)) {
+            self.group.clear();
+            *now = rows.iter().map(|(n, v)| (n.clone(), fact_row(n, v))).collect();
+            now.iter().for_each(|r| self.group.add(&r.1.row));
+        }
+        for ((_, r), (_, v)) in now.iter().zip(&rows) {
+            r.set(v);
+        }
+    }
+}
+
+fn to(st: &Rc<Studio>, name: &str, what: &str, page: &'static str, at: Option<&'static str>) -> gtk::Button {
+    link_row(st, Sign::None, name, what, To::Page(page, at))
 }
 
 pub fn build(st: &Rc<Studio>, p: Part) -> (gtk::Widget, Stage, Update) {
@@ -189,6 +239,10 @@ pub fn build(st: &Rc<Studio>, p: Part) -> (gtk::Widget, Stage, Update) {
     quiet.set_visible(!promise.is_empty());
     head.append(&quiet);
 
+    let alarm = label("", &["pt-need"]);
+    alarm.set_visible(false);
+    head.insert_child_after(&alarm, Some(&model));
+
     let page = Areas::new(GAP, plan);
     page.add_css_class("pg");
     page.put("c", &perf::scene(&head, &stage, false));
@@ -198,115 +252,81 @@ pub fn build(st: &Rc<Studio>, p: Part) -> (gtk::Widget, Stage, Update) {
         let m = body(v);
         model.set_visible(!m.is_empty());
         model.set_text(&m);
+        let need = perf::need(p, v);
+        alarm.set_visible(need.is_some());
+        alarm.set_text(&need.unwrap_or_default());
         // (graphics inside the processor have no fans of their own to speak of)
         quiet.set_visible(!promise.is_empty() && (p != Part::Gpu || v.main_gpu().is_some_and(|g| g.separate == Some(true))));
     };
     (sc.upcast(), stage, Box::new(update))
 }
 
-/// A room with rows that open something.
-fn ways(col: &gtk::Box, name: &str, rows: Vec<gtk::Button>) -> Option<gtk::Box> {
-    if rows.is_empty() {
-        return None;
-    }
-    let b = room();
-    b.append(&heading(name));
-    b.add_css_class("ways");
-    for r in &rows {
-        b.append(r);
-    }
-    col.append(&b);
-    Some(b)
-}
-
-/// A room with rows that only say something; hidden while it has none.
-struct Facts(gtk::Box, gtk::Box, RefCell<Vec<(String, String)>>);
-
-impl Facts {
-    fn new(col: &gtk::Box, name: &str) -> Facts {
-        let r = room();
-        if !name.is_empty() {
-            r.append(&heading(name));
-        }
-        let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        r.append(&list);
-        r.set_visible(false);
-        col.append(&r);
-        Facts(r, list, RefCell::default())
-    }
-
-    fn set(&self, rows: Vec<(String, String)>) {
-        self.0.set_visible(!rows.is_empty());
-        if *self.2.borrow() != rows {
-            widgets::clear(&self.1);
-            for (k, v) in &rows {
-                self.1.append(&fact(k, v));
-            }
-            self.2.replace(rows);
-        }
-    }
-}
-
 type Body = Box<dyn Fn(&Values) -> String>;
 
-fn pool(col: &gtk::Box, name: &str, reads: &[&str]) -> Pool {
-    let p = Pool::new(name, reads, true, "");
+fn load(col: &gtk::Box) -> Pool {
+    let p = Pool::new(tr("pt.load"), &[tr("pt.load")], "");
+    p.read(0, " ", "");
+    p.widget.add_css_class("pt-pool");
     p.widget.set_vexpand(true);
     col.append(&p.widget);
     p
 }
 
 fn cpu(st: &Rc<Studio>, col: &gtk::Box) -> Body {
-    let water = pool(col, tr("part.chart_heat"), &[tr("part.temp"), tr("part.load"), tr("part.clock")]);
-    // the modes themselves are on the home page
-    let mode = way(st, tr("part.mode_way"), " ", "chev", |st| st.go("dashboard"));
-    let sub = mode.child().and_then(|b| b.first_child()).and_then(|t| t.last_child()).and_downcast::<gtk::Label>();
-    let (m, l) = (mode.downgrade(), sub.map(|l| l.downgrade()));
+    let use_ = Use::new(col, part_name(Part::Cpu));
+    let water = load(col);
+    let warm = Warm::new(col, part_name(Part::Cpu));
+    let mode = to(st, tr("pw.mode"), " ", THING, Some("speed"));
+    let m = mode.downgrade();
     st.power.watch(move |p| {
-        let (Some(m), Some(l)) = (m.upgrade(), l.as_ref().and_then(|l| l.upgrade())) else { return false };
-        let name = p.name();
-        m.set_visible(!name.is_empty());
-        l.set_text(&trf("part.mode_now", &[&name]));
+        let Some(m) = m.upgrade() else { return false };
+        if let Some(r) = m.child().and_downcast::<Row>() {
+            r.set_what(p.name());
+        }
         true
     });
-    ways(col, tr("part.do"), vec![mode, way(st, tr("part.tune_cpu"), tr("part.tune_cpu_d"), "chev", |st| st.go_at("tweaks", Some("performance".into())))]);
-    ways(col, tr("part.wrong"), vec![repair(st, tr("part.stutter"), tr("part.stutter_d"), "shader-cache")]);
+    col.append(&links("", &[mode, to(st, tr("or.heat"), "", "sensors", None)]));
     Box::new(move |v| {
         let c = &v.cpu;
-        water.read(0, &read_or(c.temp.as_ref().filter(|_| !c.frozen).map(celsius)).0, "");
-        water.read(1, &read_or(c.load.map(percent)).0, "");
-        water.read(2, &c.ghz.map(|g| stat_text(&format!("{g:.1} GHz"))).unwrap_or_default(), "");
-        water.set(vec![waves(&c.history), perf::waves(&c.loads)]);
+        let clock = c.ghz.map(|g| trf("pt.clock", &[&stat_text(&format!("{g:.1} GHz"))])).unwrap_or_default();
+        use_.set(machine::in_use(Part::Cpu, v), tr("part.in_use"), &clock);
+        warm.set(c.temp.as_ref().filter(|_| !c.frozen));
+        water.set(vec![perf::waves(&c.loads)]);
         c.name.as_deref().map(ltr).unwrap_or_default()
     })
 }
 
 fn gpu(st: &Rc<Studio>, col: &gtk::Box) -> Body {
-    let water = pool(col, tr("part.chart_heat"), &[tr("part.temp"), tr("part.load"), tr("part.fans")]);
+    let use_ = Use::new(col, part_name(Part::Gpu));
+    let water = load(col);
+    let warm = Warm::new(col, part_name(Part::Gpu));
     let facts = Facts::new(col, "");
-    ways(col, tr("part.wrong"), vec![repair(st, tr("part.driver"), tr("part.driver_d"), "gpu"), repair(st, tr("part.stutter"), tr("part.stutter_d"), "shader-cache")]);
+    col.append(&links("", &[to(st, tr("part.driver"), "", THING, Some("drivers")), to(st, tr("or.heat"), "", "sensors", None)]));
     Box::new(move |v| {
         let Some(g) = v.main_gpu() else {
-            water.read(0, tr("mach.no_reading"), "");
-            water.read(1, "", "");
-            water.read(2, "", "");
+            use_.set(None, "", "");
             return String::new();
         };
         let asleep = g.state == State::Asleep;
-        water.read(0, &if asleep { tr("sn.asleep").to_string() } else { read_or(g.temp.as_ref().map(celsius)).0 }, if asleep { tr("mach.asleep_d") } else { "" });
-        water.read(1, &g.load.map(percent).unwrap_or_default(), "");
-        let cool = g.temp.as_ref().is_none_or(|t| t.heat == Heat::Normal);
-        match g.fan {
-            Some(s) if s.stopped() => water.read(2, tr("sn.stopped"), if cool { tr("part.cool") } else { "" }),
-            Some(live::Speed::Rpm(r)) => water.read(2, &stat_text(&format!("{r:.0}")), tr("mach.rpm")),
-            Some(live::Speed::Percent(p)) => water.read(2, &percent(p), ""),
-            None => water.read(2, "", ""),
+        match machine::in_use(Part::Gpu, v) {
+            None if asleep => use_.word(tr("sn.asleep"), tr("mach.asleep_d")),
+            u => use_.set(u, if u.is_some() { tr("part.in_use") } else { "" }, ""),
         }
-        water.set(vec![waves(&g.history), perf::waves(&g.loads)]);
-        // its memory, and the other graphics of this PC
+        warm.set(g.temp.as_ref().filter(|_| !asleep));
+        water.set(vec![perf::waves(&g.loads)]);
+        // its memory and its fan, and the other graphics of this PC
         let mut rows: Vec<(String, String)> = vec![];
         if let (Some(u), Some(t), true) = (g.vram_used, g.vram_total, g.separate != Some(false)) {
             rows.push((tr("sn.gpu_mem").into(), trf("part.of", &[&memory(u), &memory(t)])));
+        }
+        match g.fan {
+            Some(s) if s.stopped() => {
+                let cool = g.temp.as_ref().is_none_or(|t| t.heat == Heat::Normal);
+                rows.push((tr("pt.fan").into(), if cool { tr("pt.fan_rests") } else { tr("sn.stopped") }.into()));
+            }
+            Some(live::Speed::Rpm(r)) => rows.push((tr("pt.fan").into(), format!("{} {}", stat_text(&format!("{r:.0}")), tr("mach.rpm")))),
+            Some(live::Speed::Percent(p)) => rows.push((tr("pt.fan").into(), percent(p))),
+            None => {}
         }
         for o in v.gpus.iter().filter(|o| o.id != g.id) {
             let name = if machine::inside(o) { tr("part.gpu_inside").to_string() } else { o.name.as_deref().map(ltr).unwrap_or_else(|| tr("part.gpu").into()) };
@@ -342,8 +362,8 @@ fn user_row(u: &MemoryUser, most: u64) -> gtk::Widget {
     b.append(&i);
     let l = gtk::Label::new(Some(&name));
     l.set_xalign(0.0);
-    l.set_width_chars(12);
-    l.set_max_width_chars(12);
+    l.set_width_chars(15);
+    l.set_max_width_chars(15);
     l.set_ellipsize(gtk::pango::EllipsizeMode::End);
     l.set_tooltip_text(Some(&trn("part.processes", u.processes, &[])));
     b.append(&l);
@@ -366,25 +386,19 @@ fn user_row(u: &MemoryUser, most: u64) -> gtk::Widget {
 }
 
 fn ram(st: &Rc<Studio>, col: &gtk::Box) -> Body {
-    let gauge = Gauge::new(col, tr("part.ram"));
-    let r = room();
-    r.append(&heading(tr("part.ram_top")));
+    let use_ = Use::new(col, part_name(Part::Ram));
+    let r = group(tr("part.ram_top"), "");
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
     list.add_css_class("users");
     list.set_homogeneous(true);
-    list.set_vexpand(true);
     list.append(&widgets::spinner_box(tr("common.loading")));
-    r.append(&list);
-    r.append(&way(st, tr("page.startup"), tr("su.way"), "chev", |st| st.go("startup")));
-    // the system's own monitor shows the rest
-    if let Some(app) = MONITORS.iter().find_map(|m| gio::DesktopAppInfo::new(m)) {
-        r.append(&way(st, tr("part.ram_show"), &trf("part.ram_show_d", &[&ltr(&app.display_name())]), "ext", move |st| {
-            if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
-                st.toast(&e.to_string());
-            }
-        }));
-    }
-    col.append(&r);
+    r.add_free(&list);
+    // (its rows share their own height, not the column's)
+    list.set_vexpand(false);
+    r.root.set_vexpand(false);
+    col.append(&r.root);
+    let ways = [to(st, tr("pt.close"), "", THING, Some("speed")), to(st, tr("page.startup"), tr("su.way"), "startup", None)];
+    col.append(&links("", &ways));
     let weak = list.downgrade();
     glib::spawn_future_local(async move {
         loop {
@@ -413,15 +427,9 @@ fn ram(st: &Rc<Studio>, col: &gtk::Box) -> Body {
     });
     Box::new(move |v| {
         let m = &v.memory;
-        let total = installed(m);
-        let (u, uw) = read_or(m.used.map(memory));
-        let swap = match (m.swap_total, m.swap_used) {
-            (Some(0), _) => (tr("part.swap_none").to_string(), tr("part.swap"), true),
-            (_, Some(s)) => (memory(s), if m.zram.is_some() { tr("part.swap_zram") } else { tr("part.swap") }, false),
-            _ => (String::new(), "", false),
-        };
-        let of = total.map(|t| trf("mach.used_of", &[&memory(t)])).unwrap_or_else(|| tr("part.in_use").into());
-        gauge.set(m.used.zip(total).and_then(|(u, t)| share(u, t)), [(u, &of, uw), swap, (String::new(), "", false)]);
+        let of = m.used.zip(installed(m)).map(|(u, t)| trf("part.of", &[&memory(u), &memory(t)])).unwrap_or_default();
+        let free = m.used.zip(m.total).map(|(u, t)| trf("pc.free", &[&memory(t.saturating_sub(u))])).unwrap_or_default();
+        use_.set(machine::in_use(Part::Ram, v), &of, &free);
         m.installed
             .as_ref()
             .map(|i| {
@@ -435,35 +443,21 @@ fn ram(st: &Rc<Studio>, col: &gtk::Box) -> Body {
 }
 
 fn disk(st: &Rc<Studio>, col: &gtk::Box) -> Body {
-    col.add_css_class("dense");
-    let gauge = Gauge::new(col, tr("part.disk"));
+    let use_ = Use::new(col, part_name(Part::Disk));
+    let warm = Warm::new(col, part_name(Part::Disk));
     let others = Facts::new(col, tr("part.disks"));
-    let mut acts = vec![way(st, tr("page.space"), tr("sp.way"), "chev", |st| st.go("space")), way(st, tr("part.disk_what"), tr("part.disk_what_d"), "chev", |st| st.go_at("troubleshoot", Some("disk-space".into())))];
-    // (the first readings may still be on their way: what depends on the disk comes with them)
-    let trim = way(st, tr("part.trim"), tr("part.trim_d"), "chev", |st| st.go_at("troubleshoot", Some("trim".into())));
-    trim.set_visible(false);
-    acts.push(trim.clone());
-    if super::dashboard::has_snapshots_app() {
-        acts.push(way(st, tr("dash6.snaps"), tr("part.snaps_d"), "ext", super::dashboard::open_snapshots));
-    }
-    ways(col, tr("part.do"), acts);
-    let health = ways(col, tr("part.wrong"), vec![repair(st, tr("part.fs"), tr("part.fs_d"), "btrfs")]);
+    let ways = [to(st, tr("page.space"), tr("sp.way"), "space", None), to(st, tr("or.copies"), tr("part.snaps_d"), "safety", None)];
+    col.append(&links("", &ways));
     Box::new(move |v| {
-        let sys = v.system_disk();
-        let s = sys.and_then(|d| d.spaces.first());
-        trim.set_visible(sys.is_some_and(|d| d.ssd == Some(true)));
-        if let Some(h) = &health {
-            h.set_visible(s.is_some_and(|s| s.fs == "btrfs"));
-        }
         // a live system, say: "/" is on no disk
-        let Some(d) = sys else {
-            gauge.set(None, [(tr("mach.no_reading").into(), "", true), (String::new(), "", false), (String::new(), "", false)]);
+        let Some(d) = v.system_disk() else {
+            use_.set(None, "", "");
             return String::new();
         };
-        let (f, fw) = read_or(s.map(|s| space(s.available)));
-        let (t, tw) = read_or(d.temp.as_ref().map(celsius));
-        let used = s.map(|s| trf("mach.used_of", &[&space(s.size)])).unwrap_or_default();
-        gauge.set(s.and_then(|s| share(s.used, s.size)), [(s.map(|s| space(s.used)).unwrap_or_default(), &used, false), (f, tr("part.free"), fw), (t, tr("part.temp"), tw)]);
+        let s = d.spaces.first();
+        let of = s.map(|s| trf("part.of", &[&space(s.used), &space(s.size)])).unwrap_or_default();
+        use_.set(machine::in_use(Part::Disk, v), &of, &s.map(|s| trf("pc.free", &[&space(s.available)])).unwrap_or_default());
+        warm.set(d.temp.as_ref());
         let rows = d
             .spaces
             .iter()
@@ -492,18 +486,13 @@ enum Untold {
 /// What Linux can do with this laptop's fans, power modes and keyboard light. Only said, never done.
 fn allows(st: &Rc<Studio>, col: &gtk::Box) {
     use andalus_core::hardware::{self, Answer, What};
-    let r = room();
-    r.append(&heading(tr("hw.title")));
-    r.append(&label(tr("hw.sub"), &["know-d"]));
+    let r = group(tr("hw.title"), tr("hw.sub"));
     // (its room is there from the start: five rows)
-    let rows: Vec<(gtk::Label, gtk::Label)> = [What::Speed, What::Modes, What::Full, What::Manual, What::Light]
+    let rows: Vec<Row> = [What::Speed, What::Modes, What::Full, What::Manual, What::Light]
         .into_iter()
         .map(|w| {
-            let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            b.add_css_class("fine");
-            let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            t.set_hexpand(true);
-            t.append(&label(
+            let row = Row::new(
+                Sign::None,
                 tr(match w {
                     What::Speed => "hw.speed",
                     What::Modes => "hw.modes",
@@ -511,53 +500,46 @@ fn allows(st: &Rc<Studio>, col: &gtk::Box) {
                     What::Manual => "hw.manual",
                     What::Light => "hw.light",
                 }),
-                &["need-title"],
-            ));
-            let why = label("…", &["need-sub"]);
-            t.append(&why);
-            b.append(&t);
-            let v = label("", &["row-word"]);
-            v.set_valign(gtk::Align::Center);
-            v.set_wrap(false);
-            b.append(&v);
-            r.append(&b);
-            (why, v)
+                " ",
+            );
+            r.add(&row);
+            row
         })
         .collect();
-    col.append(&r);
+    col.append(&r.root);
     st.spawn(async move {
         let lines = crate::engine::bg(|| hardware::read(&live::root()).lines()).await;
-        for ((why, v), l) in rows.iter().zip(lines) {
+        for (row, l) in rows.iter().zip(lines) {
             let key = if l.why == "unknown" { "hw.unknown_d".to_string() } else { format!("hw.{}", l.why) };
             let text = crate::i18n::try_tr(&key).unwrap_or_default();
-            why.set_label(&text.replacen("{}", &widgets::ltr(&l.arg), 1));
-            v.set_label(tr(match l.answer {
+            row.set_what(&text.replacen("{}", &ltr(&l.arg), 1));
+            row.state(tr(match l.answer {
                 Answer::Yes => "hw.yes",
                 Answer::No => "hw.no",
                 Answer::NotHere => "hw.not_here",
                 Answer::Unknown => "hw.unknown",
-            }));
+            }), Level::Info);
         }
     });
 }
 
 fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
-    let r = room();
-    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    r.append(&list);
-    col.append(&r);
+    let list = group("", "");
+    col.append(&list.root);
     if found().shape == andalus_core::shape::Shape::Laptop {
         allows(st, col);
     }
-    ways(col, tr("part.do"), vec![way(st, tr("page.sensors"), tr("part.sensors_d"), "chev", |st| st.go("sensors"))]);
+    col.append(&links("", &[to(st, tr("or.heat"), tr("part.sensors_d"), "sensors", None)]));
     let shown = RefCell::new(None);
     let began = std::time::Instant::now();
     Box::new(move |v| {
+        // (one that says nothing is left out where others do)
+        let told = v.fans.list.iter().any(|f| f.speed.is_some());
         let mut rows: Vec<(String, String, String)> = v
             .fans
             .list
             .iter()
-            .filter(|f| !f.maybe_empty)
+            .filter(|f| !f.maybe_empty && (f.stopped || f.speed.is_some() || !told))
             .map(|f| {
                 let (value, unit) = speed(f);
                 let name = if f.whose == Whose::Graphics { tr("part.gpu").to_string() } else { name_text(&f.name) };
@@ -573,42 +555,25 @@ fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
         let untold = if v.fans.case_reported == Some(false) || none { Untold::Nothing } else if still { Untold::Zero } else { Untold::No };
         let now = Some((rows, untold));
         if *shown.borrow() != now {
-            widgets::clear(&list);
+            list.clear();
             let (rows, untold) = now.as_ref().unwrap();
             for (n, s, value) in rows {
-                let b = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-                b.add_css_class("fine");
-                let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
-                t.set_hexpand(true);
-                t.append(&label(n, &["need-title"]));
-                if !s.is_empty() {
-                    t.append(&label(s, &["need-sub"]));
-                }
-                b.append(&t);
-                let vl = label(value, &[if value.chars().any(|c| c.is_ascii_digit()) { "row-num" } else { "row-word" }]);
-                vl.set_valign(gtk::Align::Center);
-                vl.set_xalign(1.0);
-                vl.set_wrap(false);
-                b.append(&vl);
-                list.append(&b);
+                let v = fact_row(n, value);
+                v.row.set_what(s);
+                list.add(&v.row);
             }
-            if *untold == Untold::Zero {
-                let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
-                b.add_css_class("fine");
-                b.append(&label(tr("part.fans_zero"), &["need-title"]));
-                b.append(&label(tr("part.fans_zero_d"), &["need-sub"]));
-                list.append(&b);
+            let own = found().battery;
+            let (a, b) = match untold {
+                Untold::No => ("", ""),
+                Untold::Zero => ("part.fans_zero", "part.fans_zero_d"),
+                Untold::Nothing if own => ("sn.nofan_laptop", "sn.nofan_laptop_d"),
+                Untold::Nothing => ("part.fans_none", "part.fans_none_d"),
+            };
+            if !a.is_empty() {
+                list.add(&Row::new(Sign::None, tr(a), tr(b)));
             }
-            if *untold == Untold::Nothing {
-                let b = gtk::Box::new(gtk::Orientation::Vertical, 6);
-                b.add_css_class("fine");
-                let own = found().battery;
-                b.append(&label(tr(if own { "sn.nofan_laptop" } else { "part.fans_none" }), &["need-title"]));
-                b.append(&label(tr(if own { "sn.nofan_laptop_d" } else { "part.fans_none_d" }), &["need-sub"]));
-                if !own && !matches!(found().why, andalus_core::shape::Why::Virtual) {
-                    b.append(&label(tr("part.fans_bios"), &["need-sub"]));
-                }
-                list.append(&b);
+            if *untold == Untold::Nothing && !own && !matches!(found().why, andalus_core::shape::Why::Virtual) {
+                list.add_free(&label(tr("part.fans_bios"), &["k-what"]));
             }
             shown.replace(now);
         }
@@ -617,41 +582,33 @@ fn fans(st: &Rc<Studio>, col: &gtk::Box) -> Body {
 }
 
 fn battery(st: &Rc<Studio>, col: &gtk::Box) -> Body {
-    let gauge = Gauge::new(col, tr("part.battery"));
-    let water = pool(col, tr("part.chart_bat"), &[tr("part.charge")]);
-    let limit = Facts::new(col, "");
-    // KDE's own page has the charge limit and what happens on battery
-    if glib::find_program_in_path("systemsettings").is_some() && std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().contains("KDE") {
-        ways(
-            col,
-            tr("part.do"),
-            vec![way(st, tr("part.bat_set"), tr("part.bat_set_d"), "ext", |st| {
-                widgets::launch_with(st, "systemsettings", &["kcm_powerdevilprofilesconfig"]);
-            })],
-        );
-    }
+    let use_ = Use::new(col, part_name(Part::Battery));
+    let water = load(col);
+    let facts = Facts::new(col, "");
+    col.append(&links("", &[to(st, tr("or.power"), tr("pt.power_d"), "devices", Some("rest-sleep"))]));
     Box::new(move |v| {
         let Some(b) = &v.battery else {
-            gauge.set(None, [(tr("mach.no_reading").into(), "", true), (String::new(), "", false), (String::new(), "", false)]);
+            use_.set(None, "", "");
             water.widget.set_visible(false);
             return String::new();
         };
-        let (c, cw) = read_or(b.percent.map(percent));
-        let hl = b.health.map_or((String::new(), "", false), |h| (percent(h), tr("part.health"), false));
-        let left = b.left.map_or((String::new(), "", false), |d| {
-            let m = d.as_secs() / 60;
-            (stat_text(&format!("{}:{:02}", m / 60, m % 60)), if b.power == Some(live::Power::Charging) { tr("part.until_full") } else { tr("part.left") }, false)
-        });
-        gauge.set(b.percent.map(|p| p / 100.0), [(c, tr("part.charge"), cw), hl, left]);
+        let (title, _) = super::sleep::of_battery(b);
+        // (the number stands there already)
+        let rest = title.split_once(['،', ',']).map_or(String::new(), |x| x.1.trim().to_string());
+        use_.set(b.percent, &rest, "");
         let long = b.history.first().map_or(0.0, |p| p.ago.as_secs_f64());
         // a line of a few minutes says nothing about a battery
         water.widget.set_visible(long >= 300.0);
         water.set_span(long, &super::dashboard::ago(long as i64));
         water.set(vec![perf::waves(&b.history)]);
-        limit.set(match (b.limits, b.limit) {
-            (true, Some(l)) => vec![(tr("part.limit").into(), if l >= 100 { tr("part.limit_none").to_string() } else { percent(f64::from(l)) })],
-            _ => vec![],
-        });
-        b.power.map(power_word).unwrap_or_default().into()
+        let mut rows = vec![];
+        if let Some(h) = b.health {
+            rows.push((tr("pt.holds").into(), percent(h)));
+        }
+        if let (true, Some(l)) = (b.limits, b.limit) {
+            rows.push((tr("part.limit").into(), if l >= 100 { tr("part.limit_none").to_string() } else { percent(f64::from(l)) }));
+        }
+        facts.set(rows);
+        String::new()
     })
 }

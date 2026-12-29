@@ -35,8 +35,16 @@ pub fn load_css() {
 /// b: the bar, c: safe to clean, w: where it is.
 fn plan(w: Width) -> &'static Plan {
     use Track::{Auto, Fr};
-    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["b"], &["c"], &["w"]] };
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["b"], &["w"], &["c"]] };
     const N: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto, Auto], map: &[&["b", "b"], &["w", "c"]] };
+    if w == Width::Small { &S } else { &N }
+}
+
+/// The same where space is short: what can go stands first.
+fn plan_short(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr};
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["b"], &["c"], &["w"]] };
+    const N: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto, Auto], map: &[&["b", "b"], &["c", "w"]] };
     if w == Width::Small { &S } else { &N }
 }
 
@@ -145,6 +153,9 @@ struct Page {
     when: gtk::Label,
     others: gtk::Label,
     clean: Group,
+    areas: Areas,
+    /// in the last row: the system's programs, and what is left after them
+    left: RefCell<Option<(Option<Row>, gtk::Label)>>,
     manifest: RefCell<Option<Rc<Manifest>>>,
     runs: RefCell<Option<Counting>>,
     /// (size, used) of the disk with the home folder
@@ -161,6 +172,7 @@ impl Page {
         let on = tr(if d.system { "sp.on_system" } else { "sp.on_home" });
         self.head.say(&heading_of(s), &[trf("sp.of_size", &[&size(s.size), &on]), name].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "));
         self.head.level(s.percent().filter(|p| *p >= 90.0).map(|p| if p >= 97.0 { kit::Level::Fail } else { kit::Level::Warn }));
+        self.areas.arrange(if s.percent().is_some_and(|p| p >= 90.0) { plan_short } else { plan });
         let was = self.disk.replace(Some((s.size, s.used)));
         if self.runs.borrow().is_none() && was != self.disk.get() {
             self.draw();
@@ -219,6 +231,14 @@ impl Page {
         }
         // (where copies share their data there may be nothing left over)
         self.rows[5].row.set_visible(!known || rest > 0);
+        // (the last count is there before the disk is read: both follow here)
+        if let Some((own, l)) = self.left.borrow().as_ref() {
+            let p = r.as_ref().map_or(0, |r| programs(r, rest));
+            if let Some(o) = own {
+                o.set_visible(p > 0);
+            }
+            l.set_text(&size(rest.saturating_sub(p)));
+        }
         self.bar.set(p, &says.join(", "));
     }
 
@@ -307,22 +327,8 @@ impl Page {
                 row.inner.append(&leads(&st, named(*k, 'k'), named(*k, 't'), *bytes, at.as_deref()));
             }
         }
-        // what the sum leaves out is said, not hidden
-        let left = &self.rows[5];
-        only(&left.inner, tr("sp.sys_d"));
+        self.uncounted(&st, r);
         let name = |p: &Path| place(p, &r.home);
-        let mut words: Vec<String> = vec![];
-        if !r.snapshots.is_empty() {
-            words.push(tr("sp.snaps").into());
-        }
-        words.extend(r.system_closed.iter().map(|p| trf("sp.root_only", &[&name(p)])));
-        words.extend(r.mounts.iter().map(|p| trf("sp.mount", &[&name(p)])));
-        words.extend(r.closed_in.iter().take(CLOSED).map(|(p, n)| trf("sp.closed_in", &[&grouped(*n), &name(p)])));
-        let more = r.closed.saturating_sub(r.closed_in.iter().take(CLOSED).map(|c| c.1).sum());
-        if more > 0 {
-            words.push(trf("sp.closed_more", &[&grouped(more)]));
-        }
-        words.iter().for_each(|t| left.inner.append(&label(t, &["sp-note"])));
         self.folders.clear();
         self.folders.row.set_visible(!r.folders.is_empty());
         for Folder { path, bytes } in &r.folders {
@@ -330,6 +336,41 @@ impl Page {
         }
         self.draw();
         self.sort();
+    }
+
+    /// What the sum leaves out is said, not hidden: the system's programs, and then what nobody but
+    /// the administrator could count, by name.
+    fn uncounted(&self, st: &Rc<Studio>, r: &Report) {
+        let b = &self.rows[5].inner;
+        widgets::clear(b);
+        let own = r.programs.map(|p| leads(st, tr("sp.programs"), tr("sp.programs_d"), p, None));
+        if let Some(o) = &own {
+            b.append(o);
+        }
+        let more = Row::new(Sign::None, tr(if r.snapshots.is_empty() { "sp.hidden" } else { "sp.hidden_snaps" }), "");
+        more.add_css_class("sp-in");
+        let left = gtk::Label::new(None);
+        left.add_css_class("sp-size");
+        more.end_named(&left, None);
+        self.left.replace(Some((own, left)));
+        b.append(&more);
+        let name = |p: &Path| place(p, &r.home);
+        let mut words: Vec<String> = vec![];
+        if !r.snapshots.is_empty() {
+            words.push(tr("sp.snaps").into());
+        }
+        words.extend(r.system_closed.iter().map(|p| trf("sp.root_only", &[&name(p)])));
+        words.extend(r.closed_in.iter().take(CLOSED).map(|(p, n)| trf("sp.closed_in", &[&grouped(*n), &name(p)])));
+        let more = r.closed.saturating_sub(r.closed_in.iter().take(CLOSED).map(|c| c.1).sum());
+        if more > 0 {
+            words.push(trf("sp.closed_more", &[&grouped(more)]));
+        }
+        words.push(tr("sp.books").into());
+        if r.shares {
+            words.push(tr("sp.twice").into());
+        }
+        words.extend(r.mounts.iter().map(|p| trf("sp.mount", &[&name(p)])));
+        words.iter().for_each(|t| b.append(&label(t, &["sp-note"])));
     }
 
     /// Look what can go, and make a row of each. `said`: what the last one did, in its row.
@@ -427,6 +468,12 @@ impl Page {
     }
 }
 
+/// What the system's programs take of what was not counted. (Their list has the sizes before the
+/// disk packs them: where that is more than there is, it says nothing.)
+fn programs(r: &Report, rest: u64) -> u64 {
+    r.programs.filter(|p| *p <= rest).unwrap_or(0)
+}
+
 /// One line in what a row opens.
 fn only(b: &gtk::Box, text: &str) {
     widgets::clear(b);
@@ -465,7 +512,7 @@ fn sample() -> Option<Arc<Report>> {
     let kinds: Vec<(Kind, u64, Option<PathBuf>)> = Kind::ALL.into_iter().zip(gb).zip(at).map(|((k, g), a)| (k, g * 1_000_000_000, (!a.is_empty()).then(|| home.join(a)))).collect();
     let folders = [(".local/share/Steam/steamapps", 208u64), ("Downloads", 61), ("Videos", 23), (".var/app", 38)].map(|(p, g)| Folder { path: home.join(p), bytes: g * 1_000_000_000 }).to_vec();
     let bytes = kinds.iter().map(|k| k.1).sum();
-    Some(Arc::new(Report { home, bytes, files: 1_204_312, kinds, folders, snapshots: vec!["/.snapshots".into()], closed: 12, system_closed: vec!["/var/lib/docker".into()], at: 1_798_538_400, ..Default::default() }))
+    Some(Arc::new(Report { home, bytes, files: 1_204_312, kinds, folders, snapshots: vec!["/.snapshots".into()], closed: 12, programs: Some(18_100_000_000), shares: true, closed_in: vec![("/home/x/Private".into(), 12)], system_closed: vec!["/var/lib/docker".into()], at: 1_798_538_400, ..Default::default() }))
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
@@ -554,7 +601,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     out.last(&others);
     let sc = out.widget();
 
-    let page = Rc::new(Page { st: Rc::downgrade(st), head, bar, shares, rows, list, folders, count, when, others, clean, manifest: RefCell::default(), runs: RefCell::default(), disk: Cell::new(None), shown: RefCell::default(), begun: Cell::new(false) });
+    let page = Rc::new(Page { st: Rc::downgrade(st), head, bar, shares, rows, list, folders, count, when, others, clean, areas, left: RefCell::default(), manifest: RefCell::default(), runs: RefCell::default(), disk: Cell::new(None), shown: RefCell::default(), begun: Cell::new(false) });
     let me = Rc::downgrade(&page);
     page.count.connect_clicked(move |_| {
         let Some(p) = me.upgrade() else { return };
@@ -576,6 +623,12 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
     });
     st.keep(page.clone());
+    // ANDALUS_CENTER_OPEN=space-system: what was not counted is open (pictures)
+    if std::env::var("ANDALUS_CENTER_OPEN").is_ok_and(|v| v == "space-system") {
+        if let Some(r) = page.rows.last() {
+            r.row.open(true);
+        }
+    }
     if let Ok(v) = std::env::var("ANDALUS_CENTER_SPACE_RUN") {
         page.begin();
         let go = page.count.downgrade();

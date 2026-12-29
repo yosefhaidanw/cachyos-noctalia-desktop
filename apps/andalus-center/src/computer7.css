@@ -5,7 +5,7 @@
 .door-more { font-size: .9rem; color: var(--ink-2); font-feature-settings: "tnum"; }
 .door-more.need { color: var(--need-room); font-weight: 600; }
 .small .door-model, .small .door-more { font-size: .88rem; }
-.doors > .door.slim { padding-top: .35rem; padding-bottom: .35rem; }
+.doors > .door.slim { padding-top: .35rem; padding-bottom: .35rem; min-height: 1.9rem; }
 .doors > .door.slim .door-w { font-size: .92rem; font-weight: 400; color: var(--ink-2); }
 .door:not(.slim) > box { min-height: 3.4rem; }
 .small .door:not(.slim) > box { min-height: 3rem; }
@@ -50,3 +50,24 @@ toggle-group.mode-seg > toggle:focus-visible { outline: 2.5px solid var(--acc); 
 /* Speed */
 .sd-list { min-height: 17.5rem; }
 .sd-rest { margin: .5rem .75rem; }
+
+/* Power and sleep: the columns' names over the table. */
+.pw-head { min-height: 0; padding-bottom: 0; }
+
+/* The graph's readings, over it. */
+.graph-keys .read-n { padding: 0 .1rem 0 .6rem; font-feature-settings: "tnum"; }
+.graph-keys .read-n:dir(rtl) { padding: 0 .6rem 0 .1rem; }
+.door vessel { margin: 0 0 0 1rem; }
+.door:dir(rtl) vessel { margin: 0 1rem 0 0; }
+
+/* A part's page: how much is in use, and how warm it is. */
+.pt-use { padding: 1.1rem 1.2rem; }
+.pt-words { margin: 0 0 0 1.4rem; }
+.pt-words:dir(rtl) { margin: 0 1.4rem 0 0; }
+.pt-n { font-size: 2.6rem; font-weight: 600; line-height: 1; font-feature-settings: "tnum"; }
+.pt-w { font-size: 1.35rem; font-weight: 600; }
+.pt-of { font-size: 1.02rem; }
+.pt-need { color: var(--need); font-weight: 600; margin: .3rem 0 0 0; }
+.pt-pool { min-height: 9rem; }
+.short .pt-pool { min-height: 7.5rem; }
+.short .pt-use { padding: .7rem .9rem; }

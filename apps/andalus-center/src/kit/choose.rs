@@ -555,7 +555,7 @@ pub fn list_row(name: &str, what: &str, choices: Vec<(String, String)>, now: &st
     Choice { row: Some(row), ..c }
 }
 
-/// The list alone, for a row that has more in it.
+/// The same without a row of its own: two of them in one row, a table.
 pub fn list(choices: Vec<(String, String)>, now: &str) -> Choice {
     let model = gtk::StringList::new(&choices.iter().map(|c| c.1.as_str()).collect::<Vec<_>>());
     let d = gtk::DropDown::new(Some(model.clone()), gtk::Expression::NONE);

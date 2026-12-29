@@ -1,7 +1,8 @@
 //! What the courtyard is built from: [`Ground`], the floor with the light that falls on it;
-//! [`Water`], the last two minutes of what is measured; [`Basin`], how full something is; and
+//! [`Pool`], the last two minutes of what is measured; [`Basin`], how full something is; and
 //! [`Areas`], a page's rooms, arranged for the window's width. Rooms and ledges are classes in
 //! frame.css.
+use crate::basins::{Graph, Slab};
 use crate::sunset;
 use crate::theme::{self, Width};
 use adw::prelude::*;
@@ -16,10 +17,6 @@ fn rgb(c: &str) -> [f64; 3] {
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> graphene::Rect {
     graphene::Rect::new(x, y, w, h)
-}
-
-fn faint(c: &str, a: f32) -> gdk::RGBA {
-    theme::rgba(c).with_alpha(a)
 }
 
 // --------------------------------------------------------------------------------- the ground
@@ -298,85 +295,6 @@ mod imp {
                 sn.append_node(gsk::DebugNode::new(n, crate::relight::FLOOR.into()));
             }
             self.parent_snapshot(sn);
-        }
-    }
-
-    pub struct Water {
-        /// the first one lies on top
-        pub lines: RefCell<Vec<Wave>>,
-        /// the seconds the whole width stands for
-        pub span: Cell<f64>,
-        /// what the readings over it need at the top (rem)
-        pub free: Cell<f64>,
-    }
-
-    impl Default for Water {
-        fn default() -> Self {
-            Water { lines: RefCell::default(), span: Cell::new(super::SPAN), free: Cell::new(3.3) }
-        }
-    }
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Water {
-        const NAME: &'static str = "AndalusWater";
-        type Type = super::Water;
-        type ParentType = gtk::Widget;
-        fn class_init(klass: &mut Self::Class) {
-            klass.set_css_name("water");
-            klass.set_accessible_role(gtk::AccessibleRole::Img);
-        }
-    }
-
-    impl ObjectImpl for Water {}
-
-    impl WidgetImpl for Water {
-        fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            // (its smallest height is in the stylesheet)
-            if o == gtk::Orientation::Horizontal { (60, 200, -1, -1) } else { (0, 0, -1, -1) }
-        }
-
-        fn snapshot(&self, sn: &gtk::Snapshot) {
-            let o = self.obj();
-            let k = theme::now();
-            let u = theme::u() as f32;
-            let (w, h) = (o.width() as f32, o.height() as f32);
-            if w < 2.0 || h < 2.0 {
-                return;
-            }
-            let all = gsk::RoundedRect::from_rect(rect(0.0, 0.0, w, h), 0.4 * 16.0 * u);
-            sn.push_rounded_clip(&all);
-            let mid = h * 0.66;
-            // the readings stand above the highest wave
-            let up = (mid - self.free.get() as f32 * 16.0 * u).max(mid * 0.28);
-            for (line, color, a) in self.lines.borrow().iter().zip([(k.line, 1.0f32), (k.line2, 0.72)]).rev().map(|(l, (c, a))| (l, c, a)) {
-                for part in super::pieces(line) {
-                    let pts: Vec<(f32, f32)> = part.iter().map(|(ago, v)| (w * (1.0 - (*ago / self.span.get()) as f32), (*v as f32).clamp(0.02, 1.0) * up)).collect();
-                    let low = pts.iter().map(|p| p.1).fold(f32::MAX, f32::min) * 0.55;
-                    let above: Vec<_> = pts.iter().map(|p| (p.0, mid - p.1)).collect();
-                    let under: Vec<_> = pts.iter().map(|p| (p.0, mid + 7.0 * u + (3.0 * u).max((p.1 - low) * 0.62))).collect();
-                    let stops = [gsk::ColorStop::new(0.0, faint(k.line, 0.28 * a)), gsk::ColorStop::new(1.0, faint(k.line, 0.0))];
-                    sn.push_fill(&super::curve(&under, Some(mid + 4.0 * u)), gsk::FillRule::Winding);
-                    sn.append_linear_gradient(&rect(0.0, mid, w, h - mid), &graphene::Point::new(0.0, mid), &graphene::Point::new(0.0, h), &stops);
-                    sn.pop();
-                    sn.append_fill(&super::curve(&above, Some(mid)), gsk::FillRule::Winding, &faint(color, 0.17 * a));
-                    let st = gsk::Stroke::new(2.4 * u);
-                    st.set_line_join(gsk::LineJoin::Round);
-                    st.set_line_cap(gsk::LineCap::Round);
-                    sn.append_stroke(&super::curve(&above, None), &st, &faint(color, a));
-                }
-            }
-            sn.append_color(&faint(k.line, 0.35), &rect(0.0, mid + 2.0 * u, w, 1.0));
-            // the light of the court passes over the water too
-            for (x0, x1, y0, y1, a) in [(0.42, 1.0, 0.34, 1.0, 0.075), (0.3, 0.345, 0.22, 0.265, 0.055)] {
-                let b = gsk::PathBuilder::new();
-                b.move_to(w * x0, 0.0);
-                b.line_to(w * x1, 0.0);
-                b.line_to(w * y1, h);
-                b.line_to(w * y0, h);
-                b.close();
-                sn.append_fill(&b.to_path(), gsk::FillRule::Winding, &gdk::RGBA::new(1.0, 1.0, 1.0, a));
-            }
-            sn.pop();
         }
     }
 
@@ -768,68 +686,37 @@ pub(crate) fn curve(p: &[(f32, f32)], base: Option<f32>) -> gsk::Path {
     b.to_path()
 }
 
-glib::wrapper! {
-    pub struct Water(ObjectSubclass<imp::Water>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
-}
-
-impl Water {
-    pub fn new(name: &str) -> Water {
-        let o: Water = glib::Object::new();
-        // time runs left to right in both languages
-        o.set_direction(gtk::TextDirection::Ltr);
-        o.update_property(&[gtk::accessible::Property::Label(name)]);
-        o
-    }
-
-    /// At most two lines, each as (seconds ago, 0..1), oldest first.
-    pub fn set(&self, lines: Vec<Wave>) {
-        self.imp().lines.replace(lines);
-        self.queue_draw();
-    }
-}
-
 /// One reading over the water: its name, the value, and something smaller after it.
 struct Read(gtk::Box, gtk::Label, gtk::Label);
 
-/// The water in its basin, with the readings above the waves and the time below them.
+/// The basin over time in a raised stone: the readings above it (the first is the water, the second
+/// the line), the time below.
 pub struct Pool {
-    pub widget: gtk::Overlay,
-    water: Water,
+    pub widget: Slab,
+    pub graph: Graph,
     reads: Vec<Read>,
     start: gtk::Label,
 }
 
 impl Pool {
-    /// `reads`: the names; the first two have the colours of the two lines. `stacked`: each value
-    /// above its name (a narrow pool). `note`: what the lines show, when the readings do not say it.
-    pub fn new(name: &str, reads: &[&str], stacked: bool, note: &str) -> Pool {
-        let water = Water::new(name);
-        water.set_vexpand(true);
-        let over = gtk::Overlay::new();
-        over.add_css_class("pool");
-        over.set_overflow(gtk::Overflow::Visible);
-        over.set_child(Some(&water));
+    /// `reads`: the names; the first two are the two curves'. `note`: what the curves show, when the
+    /// readings do not say it.
+    pub fn new(name: &str, reads: &[&str], note: &str) -> Pool {
+        let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let tops = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        tops.add_css_class("reads");
-        if stacked {
-            tops.add_css_class("stacked");
-            tops.set_homogeneous(true);
-            water.imp().free.set(4.7);
-        }
-        tops.set_valign(gtk::Align::Start);
+        tops.add_css_class("graph-keys");
         let list = reads.iter().enumerate().map(|(i, name)| {
-            let b = gtk::Box::new(if stacked { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal }, 0);
-            b.add_css_class("read");
-            let n = gtk::Label::new(Some(name));
-            n.add_css_class(if i == 1 { "line-2" } else { "line-1" });
-            let (t, l) = (gtk::Label::new(None), gtk::Label::new(None));
+            let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            if i < 2 && reads.len() > 1 {
+                let mark = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                mark.add_css_class(if i == 0 { "key-water" } else { "key-line" });
+                mark.set_valign(gtk::Align::Center);
+                b.append(&mark);
+            }
+            let (n, t, l) = (gtk::Label::new(Some(name)), gtk::Label::new(None), gtk::Label::new(None));
             t.add_css_class("read-n");
-            for x in if stacked { [&t, &n, &l] } else { [&n, &t, &l] } {
-                if stacked {
-                    x.set_xalign(0.0);
-                } else {
-                    x.set_valign(gtk::Align::Baseline);
-                }
+            for x in [&n, &t, &l] {
+                x.set_valign(gtk::Align::Baseline);
                 b.append(x);
             }
             l.set_visible(false);
@@ -844,21 +731,19 @@ impl Pool {
             l.set_valign(gtk::Align::Baseline);
             tops.append(&l);
         }
-        over.add_overlay(&tops);
+        all.append(&tops);
+        let graph = Graph::new(name, SPAN);
+        graph.set_vexpand(true);
+        all.append(&graph);
         // time runs left to right in both languages
         let times = gtk::CenterBox::new();
         times.set_direction(gtk::TextDirection::Ltr);
-        times.add_css_class("times");
-        times.set_valign(gtk::Align::End);
+        times.add_css_class("graph-times");
         let start = gtk::Label::new(Some(crate::i18n::tr("part.two_min")));
         times.set_start_widget(Some(&start));
         times.set_end_widget(Some(&gtk::Label::new(Some(crate::i18n::tr("part.now")))));
-        over.add_overlay(&times);
-        for o in [tops.upcast_ref::<gtk::Widget>(), times.upcast_ref()] {
-            over.set_measure_overlay(o, true);
-            o.set_can_target(false);
-        }
-        Pool { widget: over, water, reads, start }
+        all.append(&times);
+        Pool { widget: Slab::new(&all), graph, reads, start }
     }
 
     /// One reading; an empty value takes it away.
@@ -871,12 +756,12 @@ impl Pool {
     }
 
     pub fn set(&self, lines: Vec<Wave>) {
-        self.water.set(lines);
+        self.graph.set(lines, false);
     }
 
     /// The seconds the width stands for, and the words at its beginning.
     pub fn set_span(&self, seconds: f64, words: &str) {
-        self.water.imp().span.set(seconds.max(1.0));
+        self.graph.set_span(seconds);
         self.start.set_text(words);
     }
 }
@@ -1024,6 +909,13 @@ impl Areas {
         o.imp().gap.set(gap);
         o.imp().pick.set(pick);
         o
+    }
+
+    /// Another plan for the same rooms.
+    pub fn arrange(&self, pick: fn(Width) -> &'static Plan) {
+        // (which one it was cannot be told: functions have no lasting address)
+        self.imp().pick.set(pick);
+        self.queue_resize();
     }
 
     pub fn put(&self, name: &'static str, w: &impl IsA<gtk::Widget>) {

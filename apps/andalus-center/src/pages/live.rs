@@ -348,7 +348,26 @@ where
 /// A list in a row. A value that is set elsewhere and not offered here is shown as `own` says it, and
 /// is not lost.
 #[allow(clippy::too_many_arguments)]
-pub fn pick<T, V>(p: &Rc<Live<T>>, into: &impl Room, name: &str, what: &str, mut options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> kit::Row
+pub fn pick<T, V>(p: &Rc<Live<T>>, into: &impl Room, name: &str, what: &str, options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> kit::Row
+where
+    T: Clone + PartialEq + Send + 'static,
+    V: PartialEq + Clone + 'static,
+{
+    let r = picked(p, |all, now| kit::list_row(name, what, all, now), options, own, get, set);
+    into.take(r.widget());
+    r.row().cloned().unwrap_or_else(|| kit::Row::new(Sign::None, "", ""))
+}
+
+/// The same without a row: for a table.
+pub fn pick_alone<T, V>(p: &Rc<Live<T>>, options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> gtk::Widget
+where
+    T: Clone + PartialEq + Send + 'static,
+    V: PartialEq + Clone + 'static,
+{
+    picked(p, kit::list, options, own, get, set).widget().clone().upcast()
+}
+
+fn picked<T, V>(p: &Rc<Live<T>>, make: impl FnOnce(Vec<(String, String)>, &str) -> kit::Choice, mut options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> kit::Choice
 where
     T: Clone + PartialEq + Send + 'static,
     V: PartialEq + Clone + 'static,
@@ -359,9 +378,8 @@ where
     }
     let values: Rc<Vec<V>> = Rc::new(options.iter().map(|o| o.0.clone()).collect());
     let at = move |all: &[V], v: &V| all.iter().position(|x| x == v).map_or_else(|| "?".to_string(), |i| i.to_string());
-    let r = kit::list_row(name, what, options.into_iter().enumerate().map(|(i, o)| (i.to_string(), o.1)).collect(), &at(&values, &now));
-    into.take(r.widget());
-    let row = r.row().cloned().unwrap_or_else(|| kit::Row::new(Sign::None, "", ""));
+    let r = make(options.into_iter().enumerate().map(|(i, o)| (i.to_string(), o.1)).collect(), &at(&values, &now));
+    let whole = r.clone();
     let (w, v2) = (Rc::downgrade(p), values.clone());
     r.on_change(move |id| {
         if let (Some(p), Some(v)) = (w.upgrade(), id.parse::<usize>().ok().and_then(|i| v2.get(i))) {
@@ -374,7 +392,7 @@ where
             r.set(&id);
         }
     });
-    row
+    whole
 }
 
 /// A slider with its name and value over it; `set` runs when it has been still for a moment.
@@ -505,47 +523,4 @@ pub fn hear(st: &Rc<Studio>, from: &'static str, path: Option<&'static str>, ifa
 /// The rest of it is on KDE's own page.
 pub fn kde_link(st: &Rc<Studio>, id: &'static str) -> gtk::Button {
     kit::link_row(st, Sign::None, tr("ev.more_kde"), "", kit::To::Kde(id))
-}
-
-/// The picture over the rooms, as high as the keyboard's.
-pub fn board(paint: crate::pic::Free, made: f64) -> crate::pic::Pic {
-    let pic = crate::pic::Pic::free(paint, made);
-    pic.set_accessible_role(gtk::AccessibleRole::Img);
-    pic.add_css_class("kb-board");
-    let p2 = pic.downgrade();
-    crate::theme::follow(&pic, move |w| {
-        if let Some(p) = p2.upgrade() {
-            p.set_size_request(-1, rem(match w {
-                crate::theme::Width::Small => 9.0,
-                crate::theme::Width::Normal => 12.0,
-                _ => 14.0,
-            }));
-        }
-    });
-    pic
-}
-
-/// The page of one thing: its picture, and under it what one chooses.
-pub fn pictured(pic: &crate::pic::Pic, body: &gtk::Box) -> gtk::Box {
-    let inside = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    inside.append(pic);
-    inside.append(body);
-    let head = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    head.add_css_class("shelf-head");
-    head.add_css_class("head-in");
-    let page = crate::shelf::page(&head, &inside);
-    page.set_vexpand(true);
-    page
-}
-
-/// Read off the window's thread, then build; `none` when there is nothing to ask.
-pub fn when_read<R: Send + 'static>(st: &Rc<Studio>, read: impl FnOnce() -> Option<R> + Send + 'static, fill: impl FnOnce(&Rc<Studio>, &gtk::Box, R) + 'static, none: fn() -> gtk::Box) -> gtk::Widget {
-    let none = move || {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.add_css_class("dev-body");
-        b.add_css_class("pg");
-        b.append(&none());
-        b
-    };
-    kit::when_read(st, 4, read, fill, none).upcast()
 }

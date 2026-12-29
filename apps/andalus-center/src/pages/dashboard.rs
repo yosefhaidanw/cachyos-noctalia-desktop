@@ -19,14 +19,13 @@ use adw::prelude::*;
 use andalus_core::health;
 use andalus_core::profile::Profile;
 use andalus_core::safetynet::{Holds, Net, Report};
-use gtk::{gio, glib};
+use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 const HEALTH_TTL: Duration = Duration::from_secs(60);
-const SNAPSHOT_APP: &str = "btrfs-assistant.desktop";
 
 #[derive(Clone)]
 enum PlanState {
@@ -634,18 +633,6 @@ pub fn size(b: u64) -> String {
         t
     } else {
         ltr(&t)
-    }
-}
-
-/// Whether the snapshot program is installed.
-pub fn has_snapshots_app() -> bool {
-    gio::DesktopAppInfo::new(SNAPSHOT_APP).is_some()
-}
-
-pub fn open_snapshots(st: &Rc<Studio>) {
-    let Some(app) = gio::DesktopAppInfo::new(SNAPSHOT_APP) else { return };
-    if let Err(e) = app.launch(&[], gio::AppLaunchContext::NONE) {
-        st.toast(&e.to_string());
     }
 }
 

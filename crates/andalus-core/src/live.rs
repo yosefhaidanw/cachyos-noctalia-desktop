@@ -732,7 +732,7 @@ impl Card {
 
 /// A card's name as people say it. AMD: from the list that comes with its driver library (chip and
 /// revision, exact), since the PCI list only knows the chip ("RX 9070/9070 XT/9070 GRE").
-fn card_name(dev: &Path) -> Option<String> {
+pub(crate) fn card_name(dev: &Path) -> Option<String> {
     let id = |f: &str| read(&dev.join(f)).map(|v| v.trim_start_matches("0x").to_uppercase()).unwrap_or_default();
     if id("vendor") == "1002" {
         let ids = fs::read("/usr/share/libdrm/amdgpu.ids").unwrap_or_default();

@@ -25,13 +25,17 @@ const TABS: [Tab; 4] = [
     Tab { at: "screens", name: "dev.screens", sub: "scr.sub", build: |st, h, at| screens::build(st, h, at) },
     Tab { at: "keyboard", name: "dev.keyboard", sub: "kb.now", build: super::keyboard::build },
     Tab { at: "mouse", name: "ev.mouse_tab", sub: "kb.now", build: super::pointer::build },
-    Tab { at: "rest", name: "ev.rest_tab", sub: "kb.now", build: |st, h, at| if matches!(at, Some("sleep" | "lid" | "button")) { super::sleep::build(st, h, at) } else { super::night::build(st, h, at) } },
+    Tab { at: "rest", name: "ev.rest_tab", sub: "kb.now", build: super::night::build },
 ];
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     let at = st.take_at().unwrap_or_default();
     if at == "mine" {
         return super::gear::build(st);
+    }
+    // (the computer's page about its power: with a heading of its own)
+    if super::sleep::PLACES.iter().any(|p| p.0 == at) {
+        return super::sleep::build(st, &at);
     }
     let of = |t: &Tab| at.strip_prefix(t.at).filter(|r| r.is_empty() || r.starts_with('-'));
     let first = TABS.iter().position(|t| of(t).is_some()).unwrap_or(0);

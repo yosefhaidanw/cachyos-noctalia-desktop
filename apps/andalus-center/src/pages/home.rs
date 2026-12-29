@@ -5,7 +5,7 @@
 use super::dashboard::{self, Board, Check};
 use super::machine;
 use crate::basins::{Basins, Say};
-use crate::court::{Areas, Beside, Plan, Track, Wave, GAP};
+use crate::court::{Areas, Beside, Plan, Track, GAP};
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
 use crate::studio::Studio;
@@ -169,11 +169,6 @@ fn thing(icon: &'static str, title: &str, sub: &str, button: Option<gtk::Button>
         r.append(&b);
     }
     r
-}
-
-/// A temperature's history on the water's scale: 25 °C is its surface, 95 °C the top.
-pub(super) fn waves(h: &[Point]) -> Wave {
-    h.iter().map(|p| (p.ago.as_secs_f64(), p.value.map(|v| ((v - 25.0) / 70.0).clamp(0.0, 1.0)))).collect()
 }
 
 /// A link's name, and where it leads.

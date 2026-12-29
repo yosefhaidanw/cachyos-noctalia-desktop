@@ -3,7 +3,8 @@
 //! water with the load of the last two minutes. A room or a part opens the part's own page.
 use super::home::short;
 use super::machine::{self, line, memory, part_icon, part_name, parts, percent, Update};
-use crate::court::{Areas, Basin, Plan, Pool, Track, Wave, GAP};
+use crate::basins::Vessel;
+use crate::court::{Areas, Plan, Pool, Track, Wave, GAP};
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf};
 use crate::stage::Stage;
@@ -136,6 +137,12 @@ fn row_of(p: Part, v: &Values, disks: &Reports) -> Row {
     r
 }
 
+/// What is wrong with a part, in the overview's words.
+pub(super) fn need(p: Part, v: &Values) -> Option<String> {
+    let r = row_of(p, v, &crate::disks::reports(v));
+    r.need.then_some(r.more)
+}
+
 /// What it is called.
 fn model(p: Part, v: &Values) -> String {
     match p {
@@ -186,7 +193,7 @@ struct Door {
     value: gtk::Label,
     model: gtk::Label,
     more: gtk::Label,
-    basin: Basin,
+    basin: Vessel,
 }
 
 impl Door {
@@ -218,7 +225,8 @@ impl Door {
             l.set_xalign(1.0);
             nums.append(l);
         }
-        let basin = Basin::new(name);
+        let basin = Vessel::new(name);
+        basin.set_valign(gtk::Align::Center);
         let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         inner.append(&words);
         inner.append(&nums);
@@ -260,6 +268,12 @@ impl Door {
 
     fn lay(&self, low: bool) {
         if low { self.button.add_css_class("low") } else { self.button.remove_css_class("low") }
+        let (w, h) = match (low, theme::width()) {
+            (true, Width::Small) => (4.4, 2.1),
+            (true, _) => (7.5, 3.2),
+            _ => (8.5, 3.6),
+        };
+        self.basin.least(w, h);
     }
 
     fn set(&self, r: &Row, number: Option<u32>) {
@@ -279,7 +293,7 @@ impl Door {
         self.model.set_visible(!r.model.is_empty());
         self.more.set_text(&r.more);
         self.more.set_visible(!r.more.is_empty());
-        self.basin.set(r.full);
+        self.basin.set(r.full, false);
         // nothing to compare with: no empty basin, its place stays, so that the numbers do too
         self.basin.set_opacity(if r.full.is_some() { 1.0 } else { 0.0 });
         self.basin.set_visible(!r.slim);
@@ -348,7 +362,7 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Stage, Update) {
 
     let rooms = gtk::Box::new(gtk::Orientation::Vertical, 0);
     rooms.add_css_class("doors");
-    let pool = Pool::new(tr("perf.load"), &[tr("part.cpu"), tr("part.gpu")], false, tr("perf.load"));
+    let pool = Pool::new(tr("perf.load"), &[tr("part.cpu"), tr("part.gpu")], tr("perf.load"));
 
     let page = Areas::new(GAP, plan);
     page.add_css_class("pg");
@@ -374,7 +388,7 @@ pub fn build(st: &Rc<Studio>) -> (gtk::Widget, Stage, Update) {
     let (weak, drawn) = (Rc::downgrade(st), stage.clone());
     let pointed: Rc<Cell<Option<f64>>> = Rc::default();
     let (at, last) = (pointed.clone(), shown.clone());
-    let graph = pool.widget.clone();
+    let graph = pool.graph.clone();
     let fill = move |v: &Values| {
         let Some(st) = weak.upgrade() else { return };
         let disks = crate::disks::reports(v);

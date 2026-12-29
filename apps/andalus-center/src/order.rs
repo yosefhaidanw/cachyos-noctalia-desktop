@@ -141,7 +141,7 @@ pub static PLACES: [Place; 10] = [
             part("space", "or.space", "space", "").tweaks(&["remove-orphans"]).fix(&["disk-full"]),
             part("speed", "or.speed", THING, "speed").tweaks(&["performance-power", "cachyos-services", "scx-loader"]).fix(&["slow-pc", "freeze"]),
             part("power", "or.power", "devices", "rest-sleep").fix(&["no-wake", "battery", "shutdown"]),
-            part("drivers", "or.drivers", THING, "drivers").tweaks(&["drivers", "gpu-control-lact"]).fix(&["black-flicker", "game-slow", "since-update"]),
+            part("drivers", "or.drivers", THING, "drivers").tweaks(&["drivers"]).fix(&["black-flicker", "game-slow", "since-update"]),
         ],
     },
     Place {
@@ -167,7 +167,9 @@ pub static PLACES: [Place; 10] = [
 /// Settings that set, all at once, what the look's cards set one by one. They stay in the data (the
 /// whole desktop is made of them, the history and packs name them), but have no card: two switches for
 /// one thing say two things. The search leads to the part that has the cards.
-pub const FOLDED: [(&str, &str); 10] = [
+pub const FOLDED: [(&str, &str); 11] = [
+    // (LACT's own window switches its service on: we show nothing that tunes a graphics card)
+    ("gpu-control-lact", "drivers"),
     ("kde-look", "colors"),
     ("kde-fonts", "fonts"),
     ("kwin-effects", "effects"),

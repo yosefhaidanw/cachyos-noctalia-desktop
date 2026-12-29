@@ -166,6 +166,17 @@ const SYSTEM: &[(&str, Kind)] = &[
 /// a sum would count the same data once more for each: they are named, not counted.
 const SNAPSHOTS: &str = ".snapshots";
 
+/// The sum of the packages' sizes in pacman's own list.
+fn installed(root: &Path) -> Option<u64> {
+    let list = std::fs::read_dir(root.join("var/lib/pacman/local")).ok()?;
+    let one = |p: PathBuf| {
+        let t = std::fs::read_to_string(p.join("desc")).ok()?;
+        let mut l = t.lines().skip_while(|l| *l != "%SIZE%");
+        l.nth(1)?.trim().parse::<u64>().ok()
+    };
+    Some(list.flatten().filter_map(|e| one(e.path())).sum::<u64>()).filter(|n| *n > 0)
+}
+
 /// Whose files a name's ending says these are, where the folder says nothing.
 fn by_ending(name: &[u8]) -> Kind {
     let Some(dot) = name.iter().rposition(|b| *b == b'.').filter(|d| *d > 0) else { return Kind::Other };
@@ -209,6 +220,8 @@ pub struct Report {
     pub shares: bool,
     /// (size, used) of the disk with the home folder
     pub disk: Option<(u64, u64)>,
+    /// what pacman's packages take, where they are on that disk: written down by pacman, not counted
+    pub programs: Option<u64>,
     pub took: Duration,
     /// seconds since 1970
     pub at: u64,
@@ -402,6 +415,8 @@ impl<'a> Walk<'a> {
         self.r.closed_in = std::mem::take(&mut self.shut).into_iter().map(|(up, (first, n))| (if n == 1 { first } else { up }, n)).collect();
         self.r.closed_in.sort_by_key(|c| std::cmp::Reverse(c.1));
         self.r.disk = live::disk_of(&self.root, &self.home);
+        // (the same size and use: the same disk, whatever subvolume)
+        self.r.programs = installed(&self.root).filter(|_| self.r.disk.is_some() && live::disk_of(&self.root, &self.root) == self.r.disk);
         self.r.took = began.elapsed();
         self.r.at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         End::Done(Arc::new(self.r))
@@ -659,6 +674,10 @@ mod tests {
         put(pc.join("proc/self/mountinfo"), 0);
         std::fs::write(pc.join("proc/self/mountinfo"), format!("1 1 0:37 / / rw - btrfs /dev/a rw\n2 1 0:99 / {}/Mounted\\040disk rw - nfs4 host:/x rw\n", h.display())).unwrap();
         std::fs::write(pc.join("df"), "head\n1000 600 400 /\n").unwrap();
+        for (n, size) in [("a-1", 300), ("b-2", 200)] {
+            put(pc.join(format!("var/lib/pacman/local/{n}/desc")), 0);
+            std::fs::write(pc.join(format!("var/lib/pacman/local/{n}/desc")), format!("%NAME%\nx\n\n%SIZE%\n{size}\n\n%DEPENDS%\n7\n")).unwrap();
+        }
         let shut = [at("Private"), pc.join("var/lib/docker")];
         shut.iter().for_each(|p| std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o000)).unwrap());
 
@@ -673,7 +692,7 @@ mod tests {
         assert_eq!(r.system_closed, [pc.join("var/lib/docker")]);
         assert_eq!((r.mounts.clone(), r.snapshots.clone()), (vec![at("Mounted disk")], vec![at(".snapshots")]));
         assert!(r.shares);
-        assert_eq!(r.disk, Some((1000, 600)));
+        assert_eq!((r.disk, r.programs), (Some((1000, 600)), Some(500)));
         // none of the largest folders is inside another
         assert_eq!(r.folders[0].path, at(".local/share/Steam/steamapps/common/Big Game"));
         for a in &r.folders {

@@ -823,41 +823,6 @@ fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, paper: &Rc<kit::Page>, status: &Rc<Statu
 
 // ---------------------------------------------------------------- for the page of sleep, until it is in the kit's parts
 
-/// Three rooms under the drawing: beside each other where there is room.
-fn three(w: Width) -> &'static Plan {
-    use Track::{Auto, Fr};
-    const P: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto, Auto], map: &[&["a", "b"], &["a", "c"]] };
-    const W: Plan = Plan { cols: &[Fr(1.0), Fr(1.0), Fr(1.0)], rows: &[Auto], map: &[&["a", "b", "c"]] };
-    match w {
-        Width::Small => &P,
-        _ => &W,
-    }
-}
-
-fn two(_: Width) -> &'static Plan {
-    use Track::{Auto, Fr};
-    const P: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto], map: &[&["a", "b"]] };
-    &P
-}
-
-pub(super) fn rooms(a: &gtk::Box, b: &gtk::Box, c: Option<&gtk::Box>) -> gtk::Widget {
-    let g = Areas::new(GAP, if c.is_some() { three } else { two });
-    for (n, w) in [("a", Some(a)), ("b", Some(b)), ("c", c)] {
-        if let Some(w) = w {
-            // (as high as each other: Tab goes through them in their order)
-            g.put(n, w);
-        }
-    }
-    g.upcast()
-}
-
-pub(super) fn says(title: &str, text: &str) -> gtk::Box {
-    let r = room();
-    r.append(&heading(title));
-    r.append(&label(text, &["know-d"]));
-    r
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

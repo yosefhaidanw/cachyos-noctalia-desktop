@@ -532,6 +532,8 @@ mod imp {
 
     #[derive(Default)]
     pub struct Vessel {
+        /// its least size (rem), where it stands in a row
+        pub(super) least: Cell<Option<(f64, f64)>>,
         pub(super) level: Cell<Option<f64>>,
         pub(super) alarm: Cell<bool>,
         pub(super) at: Cell<f64>,
@@ -579,7 +581,8 @@ mod imp {
 
     impl WidgetImpl for Vessel {
         fn measure(&self, o: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
-            let n = theme::rem(if o == gtk::Orientation::Horizontal { 5.0 } else { 4.0 });
+            let (w, h) = self.least.get().unwrap_or((5.0, 4.0));
+            let n = theme::rem(if o == gtk::Orientation::Horizontal { w } else { h });
             (n, n, -1, -1)
         }
 
@@ -642,13 +645,18 @@ glib::wrapper! {
     pub struct Vessel(ObjectSubclass<imp::Vessel>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-// (Home has none that stands alone; the pages of the computer, sound and network do)
-#[allow(dead_code)]
 impl Vessel {
     pub fn new(name: &str) -> Vessel {
         let o: Vessel = glib::Object::new();
         o.update_property(&[gtk::accessible::Property::Label(name)]);
         o
+    }
+
+    /// At least so large (rem), else 5 by 4.
+    pub fn least(&self, w: f64, h: f64) {
+        if self.imp().least.replace(Some((w, h))) != Some((w, h)) {
+            self.queue_resize();
+        }
     }
 
     /// How full, 0..1; none: dry. The first level is there at once, a later one flows.
@@ -676,6 +684,11 @@ impl Graph {
         o.imp().span.set(span.max(1.0));
         o.update_property(&[gtk::accessible::Property::Label(name)]);
         o
+    }
+
+    /// The seconds the whole width stands for.
+    pub fn set_span(&self, seconds: f64) {
+        self.imp().span.set(seconds.max(1.0));
     }
 
     /// One line or two, each as (seconds ago, 0..1), oldest first.

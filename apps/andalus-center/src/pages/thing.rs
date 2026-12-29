@@ -48,6 +48,9 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         "printers" => return super::printers::build(st),
         _ => {}
     }
+    if p.id == "drivers" {
+        return super::drivers::build(st);
+    }
     let top = gtk::Box::new(gtk::Orientation::Vertical, 0);
     top.append(&doors(st, p));
     if p.id == "defaults" {

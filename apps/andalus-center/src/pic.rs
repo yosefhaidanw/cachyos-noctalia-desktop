@@ -370,6 +370,8 @@ mod imp {
         /// a size of its own (rem), else it takes what it is given
         pub size: Cell<Option<(f64, f64)>>,
         /// as high as this shape (width by height) wants at its width
+        /// no desk under it: it lies on the floor
+        pub bare: Cell<bool>,
         pub shape: Cell<Option<f64>>,
     }
 
@@ -433,7 +435,9 @@ mod imp {
             }
             let k = desk();
             let all = graphene::Rect::new(0.0, 0.0, w as f32, h as f32);
-            sn.append_color(&rgba(k.desk), &all);
+            if !self.bare.get() {
+                sn.append_color(&rgba(k.desk), &all);
+            }
             match &*self.what.borrow() {
                 What::Nothing => {}
                 What::Scene(f) => {
@@ -521,6 +525,12 @@ impl Pic {
     pub fn show(&self, of: Pic) {
         self.imp().what.replace(of.imp().what.take());
         self.queue_draw();
+    }
+
+    /// Without the desk: what is drawn lies on the page's floor, in the desk's ink.
+    pub fn on_floor(self) -> Pic {
+        self.imp().bare.set(true);
+        self
     }
 
     /// As high as this shape (width by height) wants.
