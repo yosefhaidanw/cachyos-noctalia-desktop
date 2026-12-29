@@ -238,6 +238,42 @@ fn can() -> Option<Can> {
     })
 }
 
+/// A program that keeps the computer awake now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Awake {
+    /// as it named itself: "brave", "/usr/bin/x", "org.mozilla.firefox"
+    pub who: String,
+    /// the screen stays on as well; else only the sleep waits
+    pub screen: bool,
+}
+
+/// Who asked KDE's power service to wait, each program once.
+pub fn awake() -> Vec<Awake> {
+    let v = match kdebus::fake("power") {
+        Some(f) => f.and_then(|f| f.get("awake").cloned()),
+        None => kdebus::properties("org.kde.Solid.PowerManagement.PolicyAgent", "/org/kde/Solid/PowerManagement/PolicyAgent", "org.kde.Solid.PowerManagement.PolicyAgent").and_then(|m| m.get("ActiveInhibitions").cloned()),
+    };
+    v.as_ref().map(awake_of).unwrap_or_default()
+}
+
+/// `a(ssssu)`: what waits ("sleep", "idle", with ":" between several), who, why, how, flags.
+fn awake_of(v: &Value) -> Vec<Awake> {
+    let mut out: Vec<Awake> = vec![];
+    for i in v.as_array().into_iter().flatten() {
+        let at = |n: usize| i.get(n).and_then(Value::as_str).unwrap_or_default();
+        let (what, who) = (at(0), at(1));
+        let (screen, sleep) = (what.split(':').any(|w| w == "idle"), what.split(':').any(|w| w == "sleep"));
+        if who.is_empty() || !(screen || sleep) {
+            continue;
+        }
+        match out.iter_mut().find(|a| a.who == who) {
+            Some(a) => a.screen |= screen,
+            None => out.push(Awake { who: who.into(), screen }),
+        }
+    }
+    out
+}
+
 /// The running service reads its file again.
 pub(crate) fn read_again() {
     if kdebus::fake("power").is_none() {
@@ -290,6 +326,13 @@ mod tests {
         let mut n = kde.clone();
         n.mains.dim.set(Some(300));
         assert_eq!(keys(&n.steps(&kde)), ["AC/Display/DimDisplayIdleTimeoutSec=300", "AC/Display/DimDisplayWhenIdle=true"]);
+    }
+
+    #[test]
+    fn who_keeps_it_awake() {
+        let v = serde_json::json!([["sleep", "brave", "Playing audio", "block", 3], ["idle", "brave", "Playing video", "block", 3], ["handle-lid-switch", "x", "", "block", 0], ["sleep", "/usr/bin/y", "", "block", 0]]);
+        assert_eq!(awake_of(&v), [Awake { who: "brave".into(), screen: true }, Awake { who: "/usr/bin/y".into(), screen: false }]);
+        assert_eq!(awake_of(&Value::Null), []);
     }
 
     #[test]

@@ -23,6 +23,7 @@ pub mod catalog;
 pub mod cities;
 pub mod data;
 pub mod datacheck;
+pub mod drivers;
 pub mod eac;
 pub mod gamedb;
 pub mod gameready;

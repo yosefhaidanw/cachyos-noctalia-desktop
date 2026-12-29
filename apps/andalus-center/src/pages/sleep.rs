@@ -1,17 +1,22 @@
-//! What the computer does when nobody uses it, and what its power button and lid do, with a drawing
-//! of what happens one after the other.
-use super::home::{heading, room};
-use super::keyboard::{rooms, says};
-use super::live::{self, board, flip, kde_link, pick, Live};
+//! Power and sleep: what the computer does when nobody uses it, and what its power button and lid do,
+//! with a drawing of what happens one after the other. With a battery: how long it lasts, and a table
+//! with a column for each source of power.
+use super::live::{flip, pick, pick_alone, Live};
+use super::machine;
+use crate::court::{Areas, Plan, Track, GAP};
 use crate::i18n::{is_arabic, tr, trf, trn};
+use crate::kit::{self, *};
 use crate::pic::{Pic, Scene};
-use crate::shelf::Head;
 use crate::studio::Studio;
-use crate::widgets::label;
+use crate::theme::{self, rem, Width};
+use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
-use andalus_core::idle::{self, act, On, Power, Rest};
-use std::cell::RefCell;
+use andalus_core::idle::{self, act, Awake, On, Power, Rest};
+use andalus_core::live::{self as sensed, Battery};
+use gtk::{gio, glib};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 /// Where the search leads: the place, its name, further words.
 pub const PLACES: &[(&str, &str, &str)] = &[
@@ -53,19 +58,20 @@ fn story(r: &Rest, can_dim: bool) -> Vec<(u32, u8)> {
     v
 }
 
+/// The steps with the time under each, for one source of power or two. `w` wide, `h` high.
 fn paint_sleep(s: &Scene, p: &Power, w: f64, h: f64) {
     let k = s.k;
     let lines: Vec<(&Rest, bool)> = [Some((&p.mains, false)), p.battery.as_ref().map(|b| (b, true))].into_iter().flatten().collect();
-    let width = 440.0;
-    let x0 = (w - width) / 2.0;
-    let each = 76.0;
-    let y0 = (h - each * lines.len() as f64) / 2.0;
+    let each = h / lines.len() as f64;
+    // (a drawing made for lines of this height)
+    let z = (each / 84.0).min(1.5);
     let side = |x: f64| if is_arabic() { w - x } else { x };
+    let two = p.battery.is_some();
     for (i, (r, battery)) in lines.iter().enumerate() {
-        let y = y0 + each * i as f64 + 28.0;
+        let y = each * i as f64 + each / 2.0 - 8.0 * z;
         // where the power comes from
-        let x = side(x0 + 18.0);
-        if p.battery.is_some() {
+        if two {
+            let x = side(16.0);
             if *battery {
                 s.rect(x - 14.0, y - 8.0, 26.0, 16.0, 4.0, k.on_desk);
                 s.rect(x + 13.0, y - 3.5, 3.0, 7.0, 1.5, k.on_desk);
@@ -76,141 +82,505 @@ fn paint_sleep(s: &Scene, p: &Power, w: f64, h: f64) {
             }
         }
         let steps = story(r, p.can.dim);
-        let gap = 100.0;
-        let at = |i: usize| side(x0 + 76.0 + gap * i as f64);
-        let last = at(steps.len());
-        s.line(&format!("M{} {y}H{last}", at(0)), 2.5, k.on_desk);
-        screen(s, at(0), y, 0);
+        let from = if two { 76.0 } else { 30.0 * z };
+        // four places at most, always the same ones: only the step that is changed moves
+        let gap = ((w - from - 34.0 * z) / 3.0).min(150.0 * z);
+        let at = |i: usize| side(from + gap * i as f64);
+        s.line(&format!("M{} {y}H{}", at(0), at(steps.len())), 2.5, k.on_desk);
+        let text = |x: f64, t: &str| s.text(x, y + 38.0 * z, t, "IBM Plex Sans, IBM Plex Sans Arabic", (13.0 * z).max(14.0), k.on_desk);
+        screen(s, at(0), y, z, 0);
+        text(at(0), tr("pw.now"));
         for (i, (secs, what)) in steps.iter().enumerate() {
             let x = at(i + 1);
             if *what == 2 {
-                s.dot(x, y, 17.0, "#1d343f");
+                s.dot(x, y, 20.0 * z, "#1d343f");
+                let d = |v: f64| v * z * 1.15;
                 if r.idle == act::SHUT_DOWN {
-                    s.line(&format!("M{} {}a8 8 0 1 0 10 0M{x} {}v9", x - 5.0, y - 5.0, y - 9.0), 2.4, "#efe2cf");
+                    s.line(&format!("M{} {}a{r} {r} 0 1 0 {} 0M{x} {}v{}", x - d(5.0), y - d(5.0), d(10.0), y - d(9.0), d(9.0), r = d(7.0)), 2.4, "#efe2cf");
                 } else {
-                    s.fill(&format!("M{} {}a9 9 0 1 0 8 12 7 7 0 0 1-8-12Z", x + 1.0, y - 9.0), "#efe2cf");
+                    s.fill(&format!("M{} {}a{r} {r} 0 1 0 {} {} {q} {q} 0 0 1{} {}Z", x + d(1.0), y - d(9.0), d(8.0), d(12.0), d(-8.0), d(-12.0), r = d(9.0), q = d(7.0)), "#efe2cf");
                 }
             } else {
-                screen(s, x, y, what + 1);
+                screen(s, x, y, z, what + 1);
             }
-            s.text(x, y + 31.0, &span(*secs), "IBM Plex Sans, IBM Plex Sans Arabic", 13.0, k.on_desk);
+            text(x, &span(*secs));
         }
     }
 }
 
 /// 0: in use, 1: dimmed, 2: off
-fn screen(s: &Scene, x: f64, y: f64, how: u8) {
-    s.rect(x - 24.0, y - 18.0, 48.0, 32.0, 4.0, "#2a2f33");
-    s.rect(x - 21.0, y - 15.0, 42.0, 26.0, 2.0, ["#fffaf1", "#8d877c", "#11161a"][how as usize]);
+fn screen(s: &Scene, x: f64, y: f64, z: f64, how: u8) {
+    s.rect(x - 24.0 * z, y - 18.0 * z, 48.0 * z, 32.0 * z, 4.0 * z, "#2a2f33");
+    s.rect(x - 21.0 * z, y - 15.0 * z, 42.0 * z, 26.0 * z, 2.0 * z, ["#fffaf1", "#8d877c", "#11161a"][how as usize]);
     if how < 2 {
-        s.line(&format!("M{} {}h16M{} {}h26M{} {}h22", x - 15.0, y - 8.0, x - 15.0, y - 2.0, x - 15.0, y + 4.0), 2.4, ["#17707c", "#4d5a58"][how as usize]);
+        s.line(&format!("M{l} {}h{}M{l} {}h{}M{l} {}h{}", y - 8.0 * z, 16.0 * z, y - 2.0 * z, 26.0 * z, y + 4.0 * z, 22.0 * z, l = x - 15.0 * z), 2.4 * z, ["#17707c", "#4d5a58"][how as usize]);
     }
-    s.rect(x - 8.0, y + 14.0, 16.0, 3.0, 1.5, s.k.case);
+    s.rect(x - 8.0 * z, y + 14.0 * z, 16.0 * z, 3.0 * z, 1.5 * z, s.k.case);
 }
 
 fn after(list: &[u32]) -> Vec<(Option<u32>, String)> {
     list.iter().map(|s| (Some(*s), span(*s))).chain([(None, tr("ev.never").to_string())]).collect()
 }
 
-fn source(p: &Rc<Live<Power>>, on: On, title: &str) -> gtk::Box {
-    let now = p.has.borrow().clone();
-    let can = now.can;
-    let r = room();
-    r.append(&heading(title));
-    let say = |v: &Option<u32>| v.map_or(tr("ev.never").to_string(), span);
-    if can.dim {
-        pick(p, &r, tr("ev.dim"), "", after(&idle::DIM), say, move |w: &Power| w.of(on).dim.get(), move |w, v| w.of_mut(on).dim.set(v));
+type Page = Rc<Live<Power>>;
+
+/// What one can choose for one source of power.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum What {
+    Dim,
+    Off,
+    Sleep,
+    Button,
+    Lid,
+}
+
+fn name_of(w: What, now: &Power) -> String {
+    match w {
+        What::Dim => tr("ev.dim").into(),
+        What::Off => tr("ev.screen_off").into(),
+        // sleep; or what is chosen elsewhere in its place ("Shuts down after"), if it is the same everywhere
+        What::Sleep => match now.mains.idle {
+            a if a != act::NOTHING && a != act::SLEEP && now.battery.as_ref().is_none_or(|b| b.idle == a) => trf("ev.other_after", &[&act_name(a)]),
+            _ => tr("ev.sleeps").into(),
+        },
+        What::Button => tr("ev.button").into(),
+        What::Lid => tr("ev.lid").into(),
     }
-    pick(p, &r, tr("ev.screen_off"), "", after(&idle::OFF), say, move |w: &Power| w.of(on).off.get(), move |w, v| w.of_mut(on).off.set(v));
-    let (idles, buttons, lids) = idle::choices(can);
-    // sleep; or what is chosen elsewhere in its place ("Shuts down after")
-    let first = now.of(on).idle;
-    if can.sleep || first != act::NOTHING {
-        let name = match first {
-            act::NOTHING | act::SLEEP => tr("ev.sleeps").to_string(),
-            a => trf("ev.other_after", &[&act_name(a)]),
-        };
-        let what = if first == act::NOTHING || idles.contains(&first) { "" } else { tr("ev.own_d") };
-        let again = if first == act::NOTHING { act::SLEEP } else { first };
-        pick(
-            p,
-            &r,
-            &name,
-            what,
-            after(&idle::SLEEP),
-            say,
-            move |w: &Power| Some(w.of(on).sleep_secs).filter(|s| w.of(on).idle != act::NOTHING && *s > 0).map(|s| s as u32),
-            move |w, v| {
-                let r = w.of_mut(on);
+}
+
+type Get<V> = Box<dyn Fn(&Power) -> V>;
+type Put<V> = Box<dyn Fn(&mut Power, V)>;
+
+/// The time after which something happens: how it is read and set.
+fn time(w: What, on: On, now: &Power) -> (Vec<(Option<u32>, String)>, Get<Option<u32>>, Put<Option<u32>>) {
+    match w {
+        What::Dim => (after(&idle::DIM), Box::new(move |p| p.of(on).dim.get()), Box::new(move |p, v| p.of_mut(on).dim.set(v))),
+        What::Off => (after(&idle::OFF), Box::new(move |p| p.of(on).off.get()), Box::new(move |p, v| p.of_mut(on).off.set(v))),
+        _ => {
+            let first = now.of(on).idle;
+            let again = if first == act::NOTHING { act::SLEEP } else { first };
+            let get = move |p: &Power| Some(p.of(on).sleep_secs).filter(|s| p.of(on).idle != act::NOTHING && *s > 0).map(|s| s as u32);
+            let set = move |p: &mut Power, v: Option<u32>| {
+                let r = p.of_mut(on);
                 match v {
                     Some(s) => (r.idle, r.sleep_secs) = (again, i64::from(s)),
                     None => r.idle = act::NOTHING,
                 }
-            },
-        );
-    } else {
-        r.append(&label(tr("ev.no_sleep"), &["know-d", "ev-state"]));
+            };
+            (after(&idle::SLEEP), Box::new(get), Box::new(set))
+        }
     }
-    let acts = |v: Vec<u32>| v.into_iter().map(|a| (a, act_name(a).to_string())).collect::<Vec<_>>();
-    pick(p, &r, tr("ev.button"), "", acts(buttons), |a| act_name(*a).into(), move |w: &Power| w.of(on).button, move |w, a| w.of_mut(on).button = a);
-    if can.lid {
-        pick(p, &r, tr("ev.lid"), "", acts(lids), |a| act_name(*a).into(), move |w: &Power| w.of(on).lid, move |w, a| w.of_mut(on).lid = a);
-        flip(p, &r, tr("ev.lid_rests"), "", move |w| w.of(on).lid_rests, move |w, v| w.of_mut(on).lid_rests = v);
-    }
-    r
 }
 
-fn sleep(st: &Rc<Studio>, body: &gtk::Box, pic: &Pic, draw: &Rc<RefCell<Power>>, now: Power) -> Rc<dyn std::any::Any> {
-    let laptop = now.battery.is_some();
-    let p: Rc<Live<Power>> = Live::new(st, now, Power::read, idle::change);
-    let a = source(&p, On::Mains, tr(if laptop { "ev.mains" } else { "ev.alone" }));
-    let b = if laptop {
-        source(&p, On::Battery, tr("ev.battery"))
+fn deed(w: What, on: On, now: &Power) -> (Vec<(u32, String)>, Get<u32>, Put<u32>) {
+    let (_, buttons, lids) = idle::choices(now.can);
+    let named = |v: Vec<u32>| v.into_iter().map(|a| (a, act_name(a).to_string())).collect::<Vec<_>>();
+    if w == What::Lid {
+        (named(lids), Box::new(move |p| p.of(on).lid), Box::new(move |p, a| p.of_mut(on).lid = a))
     } else {
-        says(tr("ev.good"), tr("ev.good_d"))
-    };
-    if laptop {
-        b.append(&label(tr("ev.low"), &["know-d", "ev-state"]));
+        (named(buttons), Box::new(move |p| p.of(on).button), Box::new(move |p, a| p.of_mut(on).button = a))
     }
-    b.append(&kde_link(st, "kcm_powerdevilprofilesconfig"));
-    body.append(&rooms(&a, &b, None));
-    let (pic, draw) = (pic.downgrade(), draw.clone());
+}
+
+fn say_time(v: &Option<u32>) -> String {
+    v.map_or(tr("ev.never").to_string(), span)
+}
+
+/// The sentence under a time: what it means, or why it never comes to it.
+fn sentence(w: What, p: &Power) -> String {
+    let lost = |r: &Rest| {
+        let s = story(r, p.can.dim);
+        match w {
+            What::Dim => r.dim.get().is_some() && !s.iter().any(|x| x.1 == 0),
+            What::Off => r.off.get().is_some() && !s.iter().any(|x| x.1 == 1),
+            _ => false,
+        }
+    };
+    let (usual, no) = match w {
+        What::Dim => ("pw.dim_d", "pw.dim_no"),
+        What::Off => ("pw.off_d", "pw.off_no"),
+        What::Sleep => ("pw.sleep_d", ""),
+        _ => return String::new(),
+    };
+    match (lost(&p.mains), p.battery.as_ref().map(lost)) {
+        (true, None | Some(true)) => tr(no).into(),
+        (true, _) => format!("{}: {}", tr("ev.mains"), tr(no)),
+        (_, Some(true)) => format!("{}: {}", tr("ev.battery"), tr(no)),
+        _ => tr(usual).into(),
+    }
+}
+
+/// The two columns of the table are as wide as their widest list.
+struct Table {
+    mains: gtk::SizeGroup,
+    battery: gtk::SizeGroup,
+}
+
+impl Table {
+    fn new() -> Table {
+        let g = || gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
+        Table { mains: g(), battery: g() }
+    }
+
+    fn cells(&self, row: &Row, name: &str, a: &gtk::Widget, b: &gtk::Widget) {
+        let both = gtk::Box::new(gtk::Orientation::Horizontal, rem(0.8));
+        for (w, group, on) in [(a, &self.mains, "ev.mains"), (b, &self.battery, "ev.battery")] {
+            let cell = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            w.set_hexpand(true);
+            if w.is::<gtk::Switch>() {
+                w.set_halign(gtk::Align::Start);
+            }
+            cell.append(w);
+            group.add_widget(&cell);
+            if !name.is_empty() {
+                w.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {}", tr(on)))]);
+            }
+            both.append(&cell);
+        }
+        row.end_named(&both, None);
+    }
+
+    /// What the columns are, over them.
+    fn head(&self) -> Row {
+        let r = Row::new(Sign::None, " ", "");
+        r.add_css_class("pw-head");
+        let word = |t: &'static str| {
+            let l = label(tr(t), &["k-h"]);
+            l.set_wrap(false);
+            l.upcast::<gtk::Widget>()
+        };
+        self.cells(&r, "", &word("ev.mains"), &word("ev.battery"));
+        r
+    }
+}
+
+/// One setting: a row with one list, or with two where there is a battery.
+fn setting(p: &Page, t: Option<&Table>, into: &Group, w: What) -> Row {
+    let now = p.has.borrow().clone();
+    let name = name_of(w, &now);
+    let timed = matches!(w, What::Dim | What::Off | What::Sleep);
+    let row = match t {
+        None => {
+            let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            if timed {
+                let (o, get, set) = time(w, On::Mains, &now);
+                pick(p, &b, &name, &sentence(w, &now), o, say_time, get, set);
+            } else {
+                let (o, get, set) = deed(w, On::Mains, &now);
+                pick(p, &b, &name, "", o, |a| act_name(*a).into(), get, set);
+            }
+            // (`pick` puts it into a box; here it stands among the group's rows)
+            let row = b.first_child().and_downcast::<Row>().unwrap_or_else(|| Row::new(Sign::None, &name, ""));
+            b.remove(&row);
+            row
+        }
+        Some(t) => {
+            let one = |on: On| {
+                if timed {
+                    let (o, get, set) = time(w, on, &now);
+                    pick_alone(p, o, say_time, get, set)
+                } else {
+                    let (o, get, set) = deed(w, on, &now);
+                    pick_alone(p, o, |a| act_name(*a).into(), get, set)
+                }
+            };
+            let row = Row::new(Sign::None, &name, &sentence(w, &now));
+            t.cells(&row, &name, one(On::Mains).upcast_ref(), one(On::Battery).upcast_ref());
+            row
+        }
+    };
+    into.add(&row);
+    if timed {
+        let r = row.downgrade();
+        p.remember(move |now| {
+            if let Some(r) = r.upgrade() {
+                r.set_what(&sentence(w, now));
+            }
+        });
+    }
+    row
+}
+
+/// Whether the lid does nothing while another screen is connected.
+fn lid_rests(p: &Page, t: Option<&Table>, into: &Group) {
+    let Some(t) = t else {
+        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        flip(p, &b, tr("ev.lid_rests"), "", |w| w.mains.lid_rests, |w, v| w.mains.lid_rests = v);
+        return into.add(&b);
+    };
+    let one = |on: On| {
+        let s = gtk::Switch::builder().valign(gtk::Align::Center).active(p.has.borrow().of(on).lid_rests).build();
+        s.add_css_class("sw");
+        let w = Rc::downgrade(p);
+        s.connect_active_notify(move |s| {
+            if let Some(p) = w.upgrade() {
+                p.change(|t| t.of_mut(on).lid_rests = s.is_active());
+            }
+        });
+        let s2 = s.clone();
+        p.remember(move |t| s2.set_active(t.of(on).lid_rests));
+        s
+    };
+    let row = Row::new(Sign::None, tr("ev.lid_rests"), "");
+    t.cells(&row, tr("ev.lid_rests"), one(On::Mains).upcast_ref(), one(On::Battery).upcast_ref());
+    into.add(&row);
+}
+
+/// The heading of a computer without a battery: when it sleeps, and what the screen does before.
+fn heading(p: &Power) -> (String, String) {
+    let r = &p.mains;
+    let s = story(r, false);
+    let off = s.iter().find(|x| x.1 == 1).map(|x| span(x.0));
+    match s.iter().find(|x| x.1 == 2) {
+        Some((t, _)) => (
+            trf(match r.idle {
+                act::HIBERNATE => "pw.hibernates",
+                act::SHUT_DOWN => "pw.shuts",
+                _ => "pw.sleeps",
+            }, &[&span(*t)]),
+            off.map_or(tr("pw.until").to_string(), |o| trf("pw.first", &[&o])),
+        ),
+        None => (tr(if p.can.sleep { "pw.never" } else { "pw.cannot" }).into(), off.map_or(tr("pw.lit").to_string(), |o| trf("pw.off", &[&o]))),
+    }
+}
+
+/// "3 hours and 10 minutes": to ten minutes, it is a guess.
+fn long(d: Duration) -> String {
+    let m = d.as_secs().div_ceil(60);
+    let m = if m > 20 { (m + 5) / 10 * 10 } else { m.max(1) };
+    let mins = |n: u64| trn("ev.mins", n as usize, &[]);
+    match (m / 60, m % 60) {
+        (0, m) => mins(m),
+        (h, 0) => trn("pw.hours", h as usize, &[]),
+        (h, m) => trf("pw.and", &[&trn("pw.hours", h as usize, &[]), &mins(m)]),
+    }
+}
+
+/// … and with one: how full it is and how long that lasts; how much it still holds.
+fn of_battery(b: &Battery) -> (String, String) {
+    use sensed::Power::{Charging, Full};
+    let n = b.percent.map(|p| format!("{p:.0}"));
+    let title = match (n, b.power, b.left) {
+        (_, Some(Full), _) => tr("pw.full").to_string(),
+        (Some(n), Some(Charging), Some(t)) => trf("pw.full_in", &[&n, &long(t)]),
+        (Some(n), _, Some(t)) => trf("pw.left", &[&n, &long(t)]),
+        (Some(n), Some(w), None) => trf("pw.is", &[&n, &machine::power_word(w).to_lowercase()]),
+        (Some(n), None, None) => format!("{n} %"),
+        (None, w, _) => w.map_or(tr("ev.battery"), machine::power_word).to_string(),
+    };
+    let holds = b.health.map(|h| trf("pw.holds", &[&machine::percent(h)]));
+    let stops = b.limit.filter(|l| b.limits && *l < 100).map(|l| trf("pw.stops", &[&l.to_string()]));
+    (title, [holds, stops].into_iter().flatten().collect::<Vec<_>>().join(" "))
+}
+
+// ------------------------------------------------------------------------------- who keeps it awake
+
+/// The name in the desktop file of a program that called itself so ("brave", "/usr/bin/x").
+fn program(who: &str) -> (String, Option<gio::Icon>) {
+    let short = who.rsplit('/').next().unwrap_or(who);
+    let app = gio::DesktopAppInfo::new(&format!("{short}.desktop")).or_else(|| {
+        gio::AppInfo::all().into_iter().filter(|a| a.should_show()).find(|a| a.executable().file_name().is_some_and(|f| f.to_string_lossy() == short)).and_downcast::<gio::DesktopAppInfo>()
+    });
+    match app {
+        Some(a) => (a.display_name().to_string(), a.icon().filter(super::part::has_picture)),
+        None => (ltr(short), None),
+    }
+}
+
+/// The programs that keep it awake; the group is there only while there are any.
+fn awake(st: &Rc<Studio>) -> gtk::Box {
+    let g = group(tr("pw.awake"), "");
+    g.root.set_visible(false);
+    let shown: Rc<RefCell<Vec<Awake>>> = Rc::default();
+    let look = {
+        // (the timer below holds the group, until it has left the page)
+        let (st, g) = (Rc::downgrade(st), g.clone());
+        Rc::new(move || {
+            let (Some(st), g, shown) = (st.upgrade(), g.clone(), shown.clone()) else { return };
+            st.spawn(async move {
+                let now = crate::engine::bg(idle::awake).await;
+                if *shown.borrow() == now {
+                    return;
+                }
+                g.clear();
+                for a in &now {
+                    let (name, icon) = program(&a.who);
+                    let i: gtk::Widget = match icon {
+                        Some(i) => gtk::Image::builder().gicon(&i).pixel_size(rem(1.7)).build().upcast(),
+                        None => widgets::monogram(&name, 27).upcast(),
+                    };
+                    g.add(&Row::new(Sign::Pic(i), &name, tr(if a.screen { "pw.awake_screen" } else { "pw.awake_sleep" })));
+                }
+                g.root.set_visible(!now.is_empty());
+                shown.replace(now);
+            });
+        })
+    };
+    look();
+    // (looked at again only while the page is on the screen)
+    let page = g.root.downgrade();
+    let win = st.win.downgrade();
+    glib::timeout_add_local(Duration::from_secs(5), move || {
+        let Some(p) = page.upgrade().filter(|p| p.parent().is_some()) else { return glib::ControlFlow::Break };
+        if p.parent().is_some_and(|p| p.is_mapped()) && win.upgrade().is_some_and(|w| !w.is_suspended()) {
+            look();
+        }
+        glib::ControlFlow::Continue
+    });
+    g.root
+}
+
+// ------------------------------------------------------------------------------- the page
+
+/// p: the drawing, r: the settings, a: who keeps it awake.
+fn plan(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr, Rem};
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["p"], &["r"], &["a"]] };
+    const N: Plan = Plan { cols: &[Fr(1.0), Rem(32.0)], rows: &[Auto, Fr(1.0)], map: &[&["r", "p"], &["r", "a"]] };
+    const X: Plan = Plan { cols: &[Fr(1.0), Fr(1.0)], rows: &[Auto, Fr(1.0)], map: &[&["r", "p"], &["r", "a"]] };
+    match w {
+        Width::Small => &S,
+        Width::Widest => &X,
+        _ => &N,
+    }
+}
+
+/// With a battery the table needs the width, and says in a small window all that the drawing would.
+fn plan_two(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr};
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto], map: &[&["r"], &["a"]] };
+    if w == Width::Small { &S } else { plan(w) }
+}
+
+pub fn build(st: &Rc<Studio>, at: &str) -> gtk::Widget {
+    let head = status(st);
+    head.say(tr("or.power"), " ");
+    let page = Rc::new(kit::page(st, &head));
+    let sc = page.widget();
+    let (p2, h2, at) = (page.clone(), head.clone(), at.to_string());
+    page.wide(&kit::when_read(
+        st,
+        5,
+        Power::read,
+        move |st, holder, now| {
+            fill(st, &p2, &h2, holder, now);
+            kit::arrive_at(&p2.root, &at);
+        },
+        {
+            let head = head.clone();
+            move || {
+                head.say(tr("or.power"), "");
+                void(Void::NotHere, tr("ev.no_kwin"), tr("ev.no_power_d"), None)
+            }
+        },
+    ));
+    sc.upcast()
+}
+
+fn fill(st: &Rc<Studio>, page: &kit::Page, head: &Rc<Status>, holder: &gtk::Box, now: Power) {
+    let two = now.battery.is_some();
+    let can = now.can;
+    let shown = Rc::new(RefCell::new(now.clone()));
+    let d2 = shown.clone();
+    let pic = Pic::free(Box::new(move |sn, of, w, h| paint_sleep(&Scene::on(sn, of), &d2.borrow(), w, h)), 160.0);
+    pic.set_accessible_role(gtk::AccessibleRole::Img);
+    pic.update_property(&[gtk::accessible::Property::Label(tr("ev.pic_sleep"))]);
+    pic.add_css_class("pw-pic");
+    let p2 = pic.downgrade();
+    theme::follow(&pic, move |w| {
+        if let Some(p) = p2.upgrade() {
+            p.set_size_request(-1, rem(match (w, two) {
+                (Width::Small, _) => 5.6,
+                (Width::Widest, true) => 15.0,
+                (_, true) => 12.0,
+                (Width::Widest, _) => 9.0,
+                _ => 7.5,
+            }));
+        }
+    });
+
+    let p: Page = Live::new(st, now, Power::read, idle::change);
+    let t = two.then(Table::new);
+    let left = gtk::Box::new(gtk::Orientation::Vertical, rem(GAP));
+    let a = group(if two { "" } else { tr("ev.alone") }, "");
+    if let Some(t) = &t {
+        a.add(&t.head());
+    }
+    if can.dim {
+        setting(&p, t.as_ref(), &a, What::Dim);
+    }
+    setting(&p, t.as_ref(), &a, What::Off);
+    let sleeps = |r: &Rest| can.sleep || r.idle != act::NOTHING;
+    if sleeps(&p.has.borrow().mains) || p.has.borrow().battery.as_ref().is_some_and(sleeps) {
+        setting(&p, t.as_ref(), &a, What::Sleep).at("rest-sleep");
+    }
+    if two {
+        a.add_free(&label(tr("pw.low"), &["know-d"]));
+    }
+    left.append(&a.root);
+    let b = group(tr(if can.lid { "pw.button_lid" } else { "pw.buttons" }), "");
+    if can.lid {
+        setting(&p, t.as_ref(), &b, What::Lid).at("rest-lid");
+        lid_rests(&p, t.as_ref(), &b);
+    }
+    setting(&p, t.as_ref(), &b, What::Button).at("rest-button");
+    left.append(&b.root);
+
+    let areas = Areas::new(GAP, if two { plan_two } else { plan });
+    areas.put("p", &pic);
+    areas.put("r", &left);
+    areas.put("a", &awake(st));
+    holder.append(&areas);
+
+    let mode = link_row(st, Sign::None, tr("pw.mode"), "", To::Page(crate::order::THING, Some("speed")));
+    let m = mode.downgrade();
+    st.power.watch(move |p| {
+        let Some(m) = m.upgrade() else { return false };
+        if let Some(r) = m.child().and_downcast::<Row>() {
+            r.set_what(&p.name());
+        }
+        true
+    });
+    page.last(&links("", &[mode, link_row(st, Sign::None, tr("ev.more_kde"), "", To::Kde("kcm_powerdevilprofilesconfig"))]));
+
+    let (pic, h) = (pic.downgrade(), Rc::downgrade(head));
     p.remember(move |w| {
-        draw.replace(w.clone());
+        if let Some(h) = h.upgrade().filter(|_| !two) {
+            let (title, sub) = heading(w);
+            h.say(&title, &sub);
+        }
+        shown.replace(w.clone());
         if let Some(p) = pic.upgrade() {
             p.queue_draw();
         }
     });
     p.sync();
-    p
-}
-
-// ------------------------------------------------------------------------------- the page
-
-pub fn build(st: &Rc<Studio>, _: &Rc<Head>, _: Option<&str>) -> gtk::Widget {
-    live::when_read(st, Power::read, put, || {
-        let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        b.append(&says(tr("ev.no_kwin"), tr("ev.no_power_d")));
-        b
-    })
-}
-
-fn put(st: &Rc<Studio>, holder: &gtk::Box, now: Power) {
-    let draw = Rc::new(RefCell::new(now.clone()));
-    let d2 = draw.clone();
-    let pic = board(Box::new(move |sn, of, w, h| paint_sleep(&Scene::on(sn, of), &d2.borrow(), w, h)), 160.0);
-    pic.update_property(&[gtk::accessible::Property::Label(tr("ev.pic_sleep"))]);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.set_vexpand(true);
-    let part = sleep(st, &body, &pic, &draw, now);
-    holder.append(&live::pictured(&pic, &body));
-    st.keep(Rc::new(part));
+    if two {
+        let (h, last) = (Rc::downgrade(head), Cell::new(false));
+        machine::follow(st, holder, move |v| {
+            let Some(h) = h.upgrade() else { return };
+            if let Some(b) = &v.battery {
+                let (title, sub) = of_battery(b);
+                h.say(&title, if sub.is_empty() { " " } else { &sub });
+                last.set(true);
+            } else if !last.get() {
+                h.say(tr("or.power"), " ");
+            }
+        });
+    }
+    st.keep(p);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use andalus_core::idle::After;
+
+    #[test]
+    fn the_time_left_is_rounded() {
+        let m = |n: u64| long(Duration::from_secs(n * 60));
+        assert_eq!([m(4), m(58), m(60), m(188), m(121)], ["4 minutes", "1 hour", "1 hour", "3 hours and 10 minutes", "2 hours"]);
+    }
 
     #[test]
     fn what_happens_in_its_order() {

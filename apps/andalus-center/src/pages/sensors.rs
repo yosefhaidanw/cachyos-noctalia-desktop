@@ -6,7 +6,7 @@ use crate::kit::{self, do_row, fact_row, fold, group, status, FactRow, Fold, Sig
 use crate::measure::{place, Gauge, Trace};
 use crate::theme::{self, Width};
 use crate::i18n::{tr, trf, trn, try_tr};
-use crate::pages::dashinfo::{short_cpu, short_gpu};
+use andalus_core::live::{cpu_name, gpu_name};
 use super::home::heading;
 use crate::studio::Studio;
 use crate::widgets::{self, label, ltr, stat_text};
@@ -83,8 +83,8 @@ fn why(s: State) -> &'static str {
 fn title(d: &Device) -> String {
     match d.group {
         _ if d.title.is_empty() => ltr(&d.driver),
-        Group::Cpu => ltr(&short_cpu(&d.title)),
-        Group::Gpu => ltr(&short_gpu(&d.title)),
+        Group::Cpu => ltr(&cpu_name(&d.title)),
+        Group::Gpu => ltr(&gpu_name(&d.title)),
         _ => ltr(&d.title),
     }
 }
@@ -177,14 +177,23 @@ fn verdict(all: &[Now]) -> (String, String, bool) {
 /// g: the parts on their scales, t: the last two minutes, f: the fans, a: all sensors.
 fn plan(w: Width) -> &'static Plan {
     use Track::{Auto, Fr, Rem};
-    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["g"], &["f"], &["a"]] };
-    const N: Plan = Plan { cols: &[Fr(1.0), Rem(24.0)], rows: &[Auto, Auto], map: &[&["g", "t"], &["a", "f"]] };
-    const X: Plan = Plan { cols: &[Fr(1.0), Rem(34.0)], rows: &[Auto, Auto], map: &[&["g", "t"], &["a", "f"]] };
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto, Auto], map: &[&["g"], &["r"], &["a"]] };
+    // (what stands beside them is as high as it is: the second row takes what is left)
+    const N: Plan = Plan { cols: &[Fr(1.0), Rem(24.0)], rows: &[Auto, Fr(1.0)], map: &[&["g", "r"], &["a", "r"]] };
+    const X: Plan = Plan { cols: &[Fr(1.0), Rem(34.0)], rows: &[Auto, Fr(1.0)], map: &[&["g", "r"], &["a", "r"]] };
     match w {
         Width::Small => &S,
         Width::Widest => &X,
         _ => &N,
     }
+}
+
+/// t: the last two minutes, where there is room for them; f: the fans.
+fn side_plan(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr};
+    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto], map: &[&["f"]] };
+    const N: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Auto], map: &[&["t"], &["f"]] };
+    if w == Width::Small { &S } else { &N }
 }
 
 /// n: the part's name, g: its scale, v: its temperature.
@@ -193,6 +202,13 @@ fn row_plan(w: Width) -> &'static Plan {
     const S: Plan = Plan { cols: &[Fr(1.0), Rem(6.0)], rows: &[Auto, Auto], map: &[&["n", "v"], &["g", "g"]] };
     const N: Plan = Plan { cols: &[Rem(15.0), Fr(1.0), Rem(5.5)], rows: &[Rem(2.6)], map: &[&["n", "g", "v"]] };
     if w == Width::Small { &S } else { &N }
+}
+
+/// The words under the last scale: only as high as they are.
+fn words_plan(w: Width) -> &'static Plan {
+    use Track::{Auto, Fr, Rem};
+    const N: Plan = Plan { cols: &[Rem(15.0), Fr(1.0), Rem(5.5)], rows: &[Auto], map: &[&["n", "g", "v"]] };
+    if w == Width::Small { row_plan(w) } else { &N }
 }
 
 /// A part on its scale.
@@ -293,7 +309,7 @@ fn build_view(list: &gtk::Box, every: &Fold, room: &kit::Group, all: &[Now]) -> 
             scales.push((d, s));
         }
     }
-    let words = Areas::new(0.3, row_plan);
+    let words = Areas::new(0.3, words_plan);
     words.add_css_class("ht-words");
     // (the cells without anything in them keep the scale's place)
     words.put("n", &gtk::Box::new(gtk::Orientation::Vertical, 0));
@@ -478,8 +494,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     all_room.add(&every.row);
     let areas = Areas::new(GAP, plan);
     areas.put("g", &list);
-    areas.put("t", &two);
-    areas.put("f", &room.root);
+    let side = Areas::new(GAP, side_plan);
+    side.set_valign(gtk::Align::Start);
+    side.put("t", &two);
+    side.put("f", &room.root);
+    areas.put("r", &side);
     areas.put("a", &all_room.root);
     areas.set_visible(false);
     let out = kit::page(st, &says);

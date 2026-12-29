@@ -1038,6 +1038,13 @@ impl Areas {
         o
     }
 
+    /// Another plan for the same rooms.
+    pub fn arrange(&self, pick: fn(Width) -> &'static Plan) {
+        // (which one it was cannot be told: functions have no lasting address)
+        self.imp().pick.set(pick);
+        self.queue_resize();
+    }
+
     pub fn put(&self, name: &'static str, w: &impl IsA<gtk::Widget>) {
         w.as_ref().set_parent(self);
         self.imp().kids.borrow_mut().push((name, w.as_ref().clone()));

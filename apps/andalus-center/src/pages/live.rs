@@ -291,7 +291,24 @@ pub fn flip<T: Clone + PartialEq + Send + 'static>(p: &Rc<Live<T>>, into: &gtk::
 /// A list in a row. A value that is set elsewhere and not offered here is shown as `own` says it, and
 /// is not lost.
 #[allow(clippy::too_many_arguments)]
-pub fn pick<T, V>(p: &Rc<Live<T>>, into: &gtk::Box, name: &str, what: &str, mut options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> gtk::DropDown
+pub fn pick<T, V>(p: &Rc<Live<T>>, into: &gtk::Box, name: &str, what: &str, options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> gtk::DropDown
+where
+    T: Clone + PartialEq + Send + 'static,
+    V: PartialEq + Clone + 'static,
+{
+    picked(p, |all, now| kit::list_row(name, what, all, now), options, own, get, set, |r| into.append(r.widget()))
+}
+
+/// The same without a row: for a table.
+pub fn pick_alone<T, V>(p: &Rc<Live<T>>, options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static) -> gtk::DropDown
+where
+    T: Clone + PartialEq + Send + 'static,
+    V: PartialEq + Clone + 'static,
+{
+    picked(p, |all, now| kit::list(all, now), options, own, get, set, |_| {})
+}
+
+fn picked<T, V>(p: &Rc<Live<T>>, make: impl FnOnce(Vec<(String, String)>, &str) -> kit::Choice, mut options: Vec<(V, String)>, own: impl Fn(&V) -> String, get: impl Fn(&T) -> V + 'static, set: impl Fn(&mut T, V) + 'static, put: impl FnOnce(&kit::Choice)) -> gtk::DropDown
 where
     T: Clone + PartialEq + Send + 'static,
     V: PartialEq + Clone + 'static,
@@ -302,8 +319,8 @@ where
     }
     let values: Rc<Vec<V>> = Rc::new(options.iter().map(|o| o.0.clone()).collect());
     let at = move |all: &[V], v: &V| all.iter().position(|x| x == v).map_or_else(|| "?".to_string(), |i| i.to_string());
-    let r = kit::list_row(name, what, options.into_iter().enumerate().map(|(i, o)| (i.to_string(), o.1)).collect(), &at(&values, &now));
-    into.append(r.widget());
+    let r = make(options.into_iter().enumerate().map(|(i, o)| (i.to_string(), o.1)).collect(), &at(&values, &now));
+    put(&r);
     let (w, v2) = (Rc::downgrade(p), values.clone());
     r.on_change(move |id| {
         if let (Some(p), Some(v)) = (w.upgrade(), id.parse::<usize>().ok().and_then(|i| v2.get(i))) {
