@@ -137,30 +137,30 @@ description = "يصغّر الفيديو أو يجعله مناسبًا لجها
 description = "يسجّل الصوت ويقصّه: كلام وموسيقى وبودكاست."
 
 [app.gimp]
-description = "محرر صور نقطية، البديل الرئيسي مفتوح المصدر لـ Photoshop (GIMP 3)."
+description = "يعدّل الصور بعمق. قوي، لكنه يعمل بطريقة غير Photoshop."
 
 [app.photopea]
-description = "بديل Photoshop يعمل في المتصفح ويفتح ملفات PSD؛ يُثبَّت كتطبيق ويب."
+description = "يشبه Photoshop ويفتح ملفاته PSD، في المتصفح."
 notes = "أفضل توافق مع ملفات PSD على Linux. يعمل دون اتصال بعد أول تحميل."
 
 [app.krita]
-description = "رسم رقمي وتوضيح بمحركات فُرش متعددة ودعم للأجهزة اللوحية."
+description = "ارسم ولوّن بفُرش كثيرة، وبلوح الرسم أيضًا."
 
 [app.inkscape]
-description = "محرر رسوميات متجهة (بديل Illustrator)."
+description = "يرسم الشعارات والأشكال التي تبقى حادة بأي حجم."
 
 [app.darktable]
-description = "معالجة صور RAW ومكتبة صور (بديل Lightroom)."
+description = "يعالج صور الكاميرا (RAW) ويرتّبها."
 
 [app.digikam]
-description = "إدارة صور احترافية مع الوسوم والتعرّف على الوجوه والتحرير."
+description = "يرتّب آلاف الصور حسب الأشخاص والأماكن والتواريخ."
 
 [app.blender]
-description = "حزمة للنمذجة ثلاثية الأبعاد والتحريك والتصيير وتحرير الفيديو."
+description = "يبني الأشياء بثلاثة أبعاد ويحرّكها ويصوّرها."
 notes = "التصيير ببطاقة AMD في Cycles يستخدم HIP (يحتاج hip-runtime-amd من ROCm)."
 
 [app.upscayl]
-description = "مكبّر صور بالذكاء الاصطناعي يعمل محليًا على البطاقة الرسومية عبر Vulkan."
+description = "يكبّر الصور الصغيرة وتبقى واضحة، على جهازك."
 
 [app.cachyos-gaming]
 description = "ما تحتاجه ألعاب Windows لتعمل: Proton وWine من CachyOS وما يساعدهما."
@@ -497,19 +497,19 @@ description = "أفلام ومسلسلات من مصادر كثيرة في مك�
 description = "اكتب النوتة الموسيقية واسمعها واطبعها."
 
 [app.freecad]
-description = "برنامج تصميم ثلاثي الأبعاد بارامتري للتصميم الميكانيكي والهندسي."
+description = "يصمّم القطع بثلاثة أبعاد وبقياسات دقيقة."
 
 [app.kicad]
-description = "حزمة تصميم إلكترونيات: المخططات وتصميم اللوحات المطبوعة والعرض ثلاثي الأبعاد."
+description = "يرسم الدارات الإلكترونية واللوحات المطبوعة لها."
 
 [app.orcaslicer]
-description = "مقطّع للطباعة ثلاثية الأبعاد لطابعات Bambu وPrusa وVoron وغيرها الكثير."
+description = "يجهّز المجسّمات لأي طابعة ثلاثية الأبعاد تقريبًا."
 
 [app.bambu-studio]
-description = "مقطّع Bambu Lab وتطبيق التحكم في طابعاتها."
+description = "يجهّز المجسّمات لطابعات Bambu Lab ويتحكم فيها."
 
 [app.prusaslicer]
-description = "مقطّع غني بالميزات للطباعة ثلاثية الأبعاد من Prusa Research."
+description = "يجهّز المجسّمات لطابعات Prusa وغيرها."
 
 [app.sober]
 description = "يشغّل نسخة Android من Roblox على Linux أصلًا."

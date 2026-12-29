@@ -68,10 +68,10 @@ notes = "يتيح له realtime-privileges التسجيل بلا تأخير."
 description = "يحفظ الفيديو أو صوته من مواقع كثيرة."
 
 [app.pinta]
-description = "محرر بسيط على طريقة Paint.NET بالطبقات للتعديلات السريعة."
+description = "تعديلات سريعة على الصور بالطبقات، قريب من Paint.NET."
 
 [app.flameshot]
-description = "أداة لقطات شاشة مع التعليق المباشر والأسهم والتمويه والرفع."
+description = "التقط صورة الشاشة وارسم عليها أسهمًا أو تمويهًا فورًا."
 notes = "على Plasma Wayland يستخدم بوابة لقطات الشاشة؛ وSpectacle (المثبّت) يكفي لأغلب الحاجات."
 
 [app.protonup-qt]
@@ -391,59 +391,59 @@ description = "يتيح لبرامج الموسيقى هنا استخدام إض
 notes = "يحتاج Wine (يُنصح بـ wine-staging)؛ شغّل yabridgectl sync بعد إضافة مجلدات الإضافات."
 
 [app.rawtherapee]
-description = "معالجة صور RAW دون إتلاف الأصل، مع خوارزميات متقدمة لاستخراج الألوان."
+description = "يستخرج أفضل ما في صور RAW من الكاميرا."
 
 [app.xnviewmp]
-description = "عارض صور سريع ومتصفح ومحوّل دفعات لأكثر من 500 صيغة."
+description = "يتصفح الصور الكثيرة بسرعة ويحوّلها دفعة واحدة."
 notes = "مجاني للاستخدام الشخصي."
 
 [app.kolourpaint]
-description = "محرر بسيط على طريقة MS Paint من KDE."
+description = "ارسم وقص الصور كما في برنامج الرسام القديم."
 
 [app.pencil2d]
-description = "رسوم متحركة ثنائية الأبعاد بسيطة مرسومة باليد، نقطية ومتجهة."
+description = "يرسم الرسوم المتحركة باليد، صورة بعد صورة."
 
 [app.synfig]
-description = "رسوم متحركة متجهة ثنائية الأبعاد بالعظام والإطارات الوسيطة."
+description = "يحرّك الشخصيات المرسومة دون رسم كل صورة."
 
 [app.opentoonz]
-description = "برنامج رسوم متحركة ثنائية الأبعاد احترافي استخدمه Studio Ghibli."
+description = "يصنع الرسوم المتحركة كالاستوديوهات. استخدمه Studio Ghibli."
 
 [app.aseprite]
-description = "محرر رسوم متحركة للشخصيات وأداة للفن النقطي (Pixel art)."
+description = "يرسم شخصيات البكسل للألعاب ويحرّكها."
 notes = "الشيفرة متاحة للاطلاع؛ وAUR يبنيه من المصدر (بناء طويل). النسخ الجاهزة تُباع على Steam وitch."
 
 [app.pixelorama]
-description = "محرر فن نقطي بالطبقات والتحريك وخرائط البلاطات (مبني على Godot)."
+description = "يرسم صور البكسل بالطبقات ويحرّكها."
 
 [app.scribus]
-description = "نشر مكتبي لكتيّبات ومجلات وملفات PDF جاهزة للطباعة."
+description = "يصمّم صفحات المجلات والمنشورات والكتب للطباعة."
 
 [app.fontforge]
-description = "محرر خطوط لإنشاء خطوط OpenType وTrueType وتحويلها."
+description = "يرسم حروف الخطوط ويعدّلها."
 
 [app.gradia]
-description = "التعليق على لقطات الشاشة وتجميلها: أسهم ونصوص وخلفيات."
+description = "يجهّز لقطات الشاشة للعرض: أسهم ونص وخلفية."
 
 [app.figma-web]
-description = "أداة تصميم واجهات تعاونية، تُثبَّت كتطبيق ويب."
+description = "صمّم التطبيقات والمواقع مع غيرك."
 notes = "لا يوجد عميل رسمي لـ Linux؛ يعمل في Brave كتطبيق ويب. الخطوط المحلية تحتاج مساعد خطوط Figma ‏(figma-agent-linux من AUR)."
 
 [app.penpot-web]
-description = "أداة تصميم ونماذج أولية مفتوحة المصدر، تُثبَّت كتطبيق ويب."
+description = "صمّم التطبيقات والمواقع مع غيرك، مفتوح المصدر."
 notes = "يمكن أيضًا استضافتها ذاتيًا."
 
 [app.cura]
-description = "مقطّع شائع للطباعة ثلاثية الأبعاد، مع مكتبة كبيرة من الطابعات والإضافات."
+description = "يجهّز المجسّمات للطباعة ثلاثية الأبعاد، وبدايته سهلة."
 
 [app.openscad]
-description = "برنامج تصميم ثلاثي الأبعاد للمجسّمات يعتمد على كتابة السكربتات."
+description = "يبني القطع ثلاثية الأبعاد من أسطر تكتبها، لا بالرسم."
 
 [app.librecad]
-description = "تصميم ثنائي الأبعاد للرسومات الهندسية مع دعم DXF وDWG."
+description = "رسومات هندسية مسطّحة تُحفظ بصيغة DXF."
 
 [app.sweethome3d]
-description = "تصميم داخلي: ارسم مخطط المنزل وأثّثه بثلاثة أبعاد."
+description = "ارسم بيتك وضع فيه الأثاث وتجوّل داخله."
 
 [app.vinegar]
 description = "يشغّل Roblox Studio على Linux عبر Wine."
