@@ -40,4 +40,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("un.up_restart", "Restart when it is done.", "أعد التشغيل عند الانتهاء."),
     ("un.up_out", "Sign out and in again when it is done.", "سجّل الخروج ثم الدخول عند الانتهاء."),
     ("un.up_c", "The whole system is updated first.", "يُحدَّث النظام كله أولًا."),
+    // take my setup along
+    ("ut.mine", "My setup", "إعدادي"),
 ];

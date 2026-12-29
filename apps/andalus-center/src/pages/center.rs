@@ -400,15 +400,21 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
 /// What a button beside the profiles does.
 type Way = fn(&Rc<Studio>, &Rc<engine::Ctx>);
 
+/// "andalus-setup-2026-12-29.toml": the day, and not the name of the PC.
+fn setup_file() -> String {
+    let day = glib::DateTime::now_local().and_then(|d| d.format("%Y-%m-%d")).map(|d| format!("-{d}")).unwrap_or_default();
+    format!("andalus-setup{day}.toml")
+}
+
 /// Save this PC as a profile.
 fn export(st: &Rc<Studio>, ctx: &Rc<engine::Ctx>) {
     // the current default apps are read from this PC (a few small processes): off the UI thread
     let (st2, c2) = (st.clone(), ctx.clone());
     st.spawn(async move {
-        let (cat, tw, states, installed, host) = (c2.cat.clone(), c2.tweaks.clone(), c2.states.borrow().clone(), c2.installed.clone(), c2.hostname.clone());
-        let p = engine::bg(move || engine::export_from(&cat, &tw, &states, &installed, &host)).await;
-        let name = if c2.hostname.is_empty() { "andalus-profile.toml".to_string() } else { format!("andalus-profile-{}.toml", c2.hostname) };
-        super::done::export_dialog(&st2, p, &name);
+        let (look, sys) = (c2.look.clone(), c2.sys.clone());
+        let (cat, tw, states, installed) = (c2.cat.clone(), c2.tweaks.clone(), c2.states.borrow().clone(), c2.installed.clone());
+        let p = engine::bg(move || engine::export_from(&cat, &tw, &states, &installed, &engine::look_now(&look, &tw, &sys))).await;
+        super::done::export_dialog(&st2, p, &setup_file());
     });
 }
 

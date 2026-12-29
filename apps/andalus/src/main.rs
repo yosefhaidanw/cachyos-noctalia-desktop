@@ -528,11 +528,11 @@ fn export() -> Result<(), String> {
             applied.insert(0, o);
         }
     }
-    let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
     // the same default app per role on the next PC, where this one has several of a role
     let defaults = andalus_core::roles::current_defaults(&cat, &apps.iter().cloned().collect());
     let p = Profile {
-        name: format!("{} export", host.trim()),
+        // (made to be given away: nothing in it says whose PC it was)
+        name: "My setup".into(),
         description: "Exported with `andalus profile export`".into(),
         apps,
         // importing it on another PC never removes that PC's own apps
