@@ -10,6 +10,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("h7.disk", "Disk", "القرص"),
     ("h7.offer", "You may like", "قد يعجبك"),
     ("h7.never", "Not checked for updates here yet", "لم نفحص التحديثات من هنا بعد"),
+    ("h7.look_updates", "Look for updates", "ابحث عن تحديثات"),
     ("h7.restart", "Restart to finish the last update", "أعد التشغيل لإكمال آخر تحديث"),
     ("h7.restart_d", "Until then a new device may not work", "قد لا يعمل جهاز جديد قبل ذلك"),
     // a service by what it does: "Bluetooth has stopped"

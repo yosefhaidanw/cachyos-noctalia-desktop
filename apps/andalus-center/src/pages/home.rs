@@ -11,6 +11,7 @@ use crate::i18n::{tr, trf, trn};
 use crate::studio::Studio;
 use crate::theme::{self, Width};
 use crate::widgets::{self, label, ltr};
+use crate::kit::Level;
 use adw::prelude::*;
 use andalus_core::health::{self, Checked, What};
 use andalus_core::live::{Point, Temp, Values};
@@ -138,7 +139,8 @@ fn icon_of(id: &str) -> &'static str {
     match id {
         "0-restart" => "clock",
         "3-snapshots" => "snap",
-        "4-disk" => "ssd",
+        "2-disk" | "4-disk" | "4-full" => "ssd",
+        "4-fan" => "fan",
         "4-temp" => "ram",
         "5-services" => "tool",
         "6-drivers" => "gpu",
@@ -174,11 +176,38 @@ pub(super) fn waves(h: &[Point]) -> Wave {
     h.iter().map(|p| (p.ago.as_secs_f64(), p.value.map(|v| ((v - 25.0) / 70.0).clamp(0.0, 1.0)))).collect()
 }
 
-/// The updates, always at the same place: how they stand, and the way there.
-fn updates(board: &Rc<Board>, c: &Check) -> gtk::Widget {
+/// What is good to know and nothing that waits: a quiet line under the rest, with a link.
+fn note(text: &str, tip: &str, link: Option<(&str, Box<dyn Fn()>)>) -> gtk::Widget {
+    let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    r.add_css_class("note");
+    let l = short(text, "note-text");
+    l.set_tooltip_text(Some(if tip.is_empty() { text } else { tip }));
+    r.append(&l);
+    if let Some((name, go)) = link {
+        let b = gtk::Button::builder().label(name).valign(gtk::Align::Center).build();
+        b.add_css_class("flat");
+        b.add_css_class("more-link");
+        b.connect_clicked(move |_| go());
+        r.append(&b);
+    }
+    r.upcast()
+}
+
+/// The updates: how they stand, and the way there. Nothing when there are none.
+fn updates(st: &Rc<Studio>, c: &Check) -> Option<gtk::Widget> {
+    if c.level == Some(Level::Ok) {
+        return None;
+    }
     // (never asked: the page says more of that)
-    let (title, sub) = if c.title == tr("upd.s_never") { (tr("h7.never"), "") } else { (c.title.as_str(), c.sub.as_str()) };
-    thing("down", title, sub, c.act.as_ref().and_then(|a| board.button(a))).upcast()
+    let never = c.title == tr("upd.s_never");
+    let link = if never || c.title == tr("upd.s_unknown") { "h7.look_updates" } else { "page.updates" };
+    let w = Rc::downgrade(st);
+    let go = move || {
+        if let Some(st) = w.upgrade() {
+            st.go("updates");
+        }
+    };
+    Some(note(if never { tr("h7.never") } else { &c.title }, if never { "" } else { &c.sub }, Some((tr(link), Box::new(go)))))
 }
 
 /// The light of the page: the sentence, what waits, and the machine beside them.
@@ -212,6 +241,9 @@ fn the_court(st: &Rc<Studio>, waiting: Rc<dyn Fn(usize)>) -> (gtk::Widget, machi
     let rows = gtk::Box::new(gtk::Orientation::Vertical, 0);
     rows.add_css_class("things");
     rows.set_visible(false);
+    let notes = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    notes.add_css_class("notes");
+    notes.set_visible(false);
     let more = gtk::Button::builder().label(tr("home.all")).halign(gtk::Align::Start).visible(false).build();
     more.add_css_class("flat");
     more.add_css_class("more-link");
@@ -221,7 +253,7 @@ fn the_court(st: &Rc<Studio>, waiting: Rc<dyn Fn(usize)>) -> (gtk::Widget, machi
             st.go("status");
         }
     });
-    for x in [alarm.upcast_ref::<gtk::Widget>(), load.upcast_ref(), second.upcast_ref(), answer.upcast_ref(), rows.upcast_ref(), more.upcast_ref()] {
+    for x in [alarm.upcast_ref::<gtk::Widget>(), load.upcast_ref(), second.upcast_ref(), answer.upcast_ref(), rows.upcast_ref(), notes.upcast_ref(), more.upcast_ref()] {
         body.append(x);
     }
     let stage = machine::drawing(st);
@@ -234,6 +266,7 @@ fn the_court(st: &Rc<Studio>, waiting: Rc<dyn Fn(usize)>) -> (gtk::Widget, machi
     let tell: Rc<dyn Fn()> = {
         let (hot, say, shown_needs) = (hot.clone(), say.clone(), shown_needs.clone());
         let (title, sub, second, answer, rows, more) = (title.clone(), sub.clone(), second.clone(), answer.clone(), rows.clone(), more.clone());
+        let notes = notes.clone();
         Rc::new(move || {
             let (s, hot) = (say.borrow(), hot.get());
             title.set_text(&match hot {
@@ -250,6 +283,7 @@ fn the_court(st: &Rc<Studio>, waiting: Rc<dyn Fn(usize)>) -> (gtk::Widget, machi
             answer.set_visible(hot.is_none() && answer.first_child().is_some());
             // beside the box of a hot part there is room for the headline and "All checks" only
             rows.set_visible(hot.is_none() && rows.first_child().is_some());
+            notes.set_visible(hot.is_none() && notes.first_child().is_some());
             let left = if hot.is_some() { 0 } else { s.needs.saturating_sub(shown_needs.get()) };
             more.set_visible(s.ready);
             more.set_label(&if left > 0 { trf("home.all_n", &[&left]) } else { tr("home.all").to_string() });
@@ -296,24 +330,11 @@ fn the_court(st: &Rc<Studio>, waiting: Rc<dyn Fn(usize)>) -> (gtk::Widget, machi
             (Width::Small, 2..) => 3,
             (w, _) => places(w),
         };
-        let mut list: Vec<gtk::Widget> = vec![];
-        // what was chosen elsewhere and not reviewed (never counted: it is no problem)
-        let chosen = st.waiting.borrow().len();
-        if chosen > 0 {
-            let go = gtk::Button::with_label(tr("wait.review"));
-            let w = Rc::downgrade(&st);
-            go.connect_clicked(move |_| {
-                if let Some(st) = w.upgrade() {
-                    st.review_waiting();
-                }
-            });
-            list.push(thing("prof", &trn("wait.changes", chosen, &[]), tr("wait.nothing_yet"), Some(go)).upcast());
-        }
-        // the updates have the last place of their own
-        let free = room.saturating_sub(list.len() + 1).max(1);
-        let waits: Vec<_> = if one.is_some() { vec![] } else { needs.iter().take(free).collect() };
+        // (the last place belongs to the quiet line)
+        let waits: Vec<_> = if one.is_some() { vec![] } else { needs.iter().take(room.saturating_sub(1).max(1)).collect() };
         shown_needs.set(if one.is_some() { 1 } else { waits.len() });
-        list.extend(waits.iter().enumerate().map(|(i, (id, c))| {
+        widgets::clear(&rows);
+        for (i, (id, c)) in waits.iter().enumerate() {
             let t = thing(icon_of(id), &c.title, &c.sub, button(c, i == 0));
             t.set_tooltip_text(c.tip.as_deref());
             if c.act == Some(dashboard::Act::Services) {
@@ -324,18 +345,26 @@ fn the_court(st: &Rc<Studio>, waiting: Rc<dyn Fn(usize)>) -> (gtk::Widget, machi
                 // (before the button: all buttons end on one line)
                 t.insert_child_after(&no, t.last_child().and_then(|x| x.prev_sibling()).as_ref());
             }
-            t.upcast()
-        }));
-        if let Some(c) = checks.get("1-updates").filter(|c| c.level.is_some()) {
-            list.push(updates(board, c));
+            rows.append(&t);
         }
-        // not waiting, but good to know: what could not be checked
-        list.extend(v.iter().filter(|(id, c)| **id != "1-updates" && !c.waits() && c.unsure).map(|(_, c)| thing("help", &c.title, &c.sub, None).upcast()));
-        list.truncate(room);
-        widgets::clear(&rows);
-        for x in &list {
-            rows.append(x);
+        // under them what is no need: it is not counted, and does not look like one
+        let mut quiet: Vec<gtk::Widget> = vec![];
+        let chosen = st.waiting.borrow().len();
+        if chosen > 0 {
+            let w = Rc::downgrade(&st);
+            let go = move || {
+                if let Some(st) = w.upgrade() {
+                    st.review_waiting();
+                }
+            };
+            quiet.push(note(&trn("wait.changes", chosen, &[]), tr("wait.nothing_yet"), Some((tr("wait.review"), Box::new(go)))));
         }
+        quiet.extend(checks.get("1-updates").filter(|c| c.level.is_some()).and_then(|c| updates(&st, c)));
+        // (what could not be checked)
+        quiet.extend(v.iter().filter(|(id, c)| **id != "1-updates" && !c.waits() && c.unsure).map(|(_, c)| note(&c.title, &c.sub, None)));
+        quiet.truncate(if theme::width() == Width::Small { 1 } else { 3 });
+        widgets::clear(&notes);
+        quiet.iter().for_each(|x| notes.append(x));
         told();
         st.set_needs(needs.len());
         waiting(needs.len());
@@ -629,7 +658,7 @@ mod tests {
         assert_eq!((disk.level, disk.value.as_str()), (None, tr("mach.no_reading")));
         v.battery = Some(Battery { percent: Some(76.0), power: Some(Power::OnBattery), left: Some(std::time::Duration::from_secs(3 * 3600 + 300)), count: 1, health: None, limits: false, limit: None, history: vec![] });
         let b = says(Part::Battery, &v).unwrap();
-        assert!(b.value == machine::percent(76.0) && b.word == machine::besides(Part::Battery, &v), "{b:?}");
+        assert!(b.value == machine::percent(76.0) && b.word.contains("3:05"), "{b:?}");
         v.cpu.temp = Some(Temp { celsius: 97.0, warm: Some(85.0), limit: Some(95.0), by_design: false, heat: Heat::Hot });
         assert!(says(Part::Cpu, &v).unwrap().alarm);
         // a processor that is made to run there is no alarm
