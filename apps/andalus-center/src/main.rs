@@ -102,7 +102,6 @@ mod mem;
 mod order;
 mod pages;
 mod mock;
-mod gone;
 mod now;
 mod mode;
 // (the page "Internet" that uses it is built next)

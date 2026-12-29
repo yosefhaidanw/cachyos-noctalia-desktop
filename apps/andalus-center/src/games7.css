@@ -32,5 +32,7 @@ button.g7-no { min-width: 2rem; min-height: 2rem; padding: 0; margin: 0 .4rem; }
 .g7-nth { min-width: 1.75rem; min-height: 1.75rem; border-radius: .9rem; margin: 0 .9rem 0 0; }
 .g7-nth:dir(rtl) { margin: 0 0 0 .9rem; }
 .g7-note { padding: .3rem 1rem; font-size: .92rem; }
-.g7-lines .line-box { margin: 0 0 .7rem 0; padding: .7rem 1rem; }
+.g7-place { min-height: 4.4rem; padding: .3rem .8rem; margin: 0; }
+.g7-place button { margin: 0 0 0 .8rem; }
+.g7-sub { font-weight: 600; color: var(--ink-2); margin: 1.1rem 1rem .2rem 1rem; }
 .g7-left > *:not(:first-child) { margin-top: 1.1rem; }

@@ -275,7 +275,7 @@ pub(crate) fn turn_off(st: &Rc<Studio>, id: &str) {
         let Some(st) = w.upgrade() else { return };
         match (run, alone) {
             (Some(r), _) if r.alone => super::center::confirm_undo(&st, r.run),
-            (_, Some(Ok(asked))) => super::center::ask_undo(&st, asked),
+            (_, Some(Ok(asked))) => super::center::take_back(&st, asked),
             (r, alone) => {
                 let mixed = r.is_some();
                 let why = format!("{}\n\n{}", alone.and_then(Result::err).unwrap_or_default(), tr("fx.off_mixed_d"));

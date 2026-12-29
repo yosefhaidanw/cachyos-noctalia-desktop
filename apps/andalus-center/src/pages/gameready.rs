@@ -261,6 +261,14 @@ pub fn show(st: &Rc<Studio>, p: &[Point]) {
     s.dialog.present(Some(&st.host));
 }
 
+/// One of several things to do in turn, with its number.
+pub fn nth_row(n: usize, name: &str, what: &str) -> Row {
+    let l = gtk::Label::new(Some(&n.to_string()));
+    l.add_css_class("nth");
+    l.add_css_class("g7-nth");
+    Row::new(Sign::Pic(l.upcast()), name, what)
+}
+
 /// "A game does not start": what this PC lacks, then what to try, the likeliest first. (Help and the
 /// games' own windows lead here.)
 pub fn does_not_start(st: &Rc<Studio>, game: Option<&Game>) {
@@ -291,11 +299,8 @@ pub fn does_not_start(st: &Rc<Studio>, game: Option<&Game>) {
     // ---- to try
     let g = group(tr("g7.s_try"), "");
     for (i, (name, what)) in [("g7.s_1", vec!["g7.s_1d"]), ("g7.s_2", vec!["g7.s_2a", "g7.s_2d"]), ("g7.s_3", vec!["g7.s_3d"])].into_iter().enumerate() {
-        let n = gtk::Label::new(Some(&(i + 1).to_string()));
-        n.add_css_class("nth");
-        n.add_css_class("g7-nth");
         let what: Vec<&str> = what.into_iter().map(tr).collect();
-        g.add(&Row::new(Sign::Pic(n.upcast()), tr(name), &what.join(" ")));
+        g.add(&nth_row(i + 1, tr(name), &what.join(" ")));
     }
     s.body.append(&g.root);
     // ---- lines
@@ -333,29 +338,62 @@ const SHOPS: [(&str, &str, &[&str]); 4] = [
     ("bottles", "g7.sh_bottles", &["com.usebottles.bottles.desktop"]),
 ];
 
-/// The shops as rows; `d` closes when one leads to our Apps page.
-pub fn shops(st: &Rc<Studio>, ctx: &Ctx, d: Option<&adw::Dialog>, with_steam: bool) -> Group {
+const STEAM: &[&str] = &["steam.desktop", "com.valvesoftware.Steam.desktop"];
+
+/// Start a shop's program; when it is not here, its place on our Apps page.
+fn open_or_get(st: &Rc<Studio>, here: bool, id: &str, files: &[&str]) {
+    if let Some(a) = files.iter().filter(|_| here).find_map(|f| gio::DesktopAppInfo::new(f)) {
+        if let Err(e) = a.launch(&[], gio::AppLaunchContext::NONE) {
+            st.toast(e.message());
+        }
+        return;
+    }
+    st.go_at("center-apps", Some(id.into()));
+}
+
+/// The way to a first game: a shop, an account there, a game. Only the step one is at has a button.
+pub fn first_game(st: &Rc<Studio>, ctx: &Ctx, l: &andalus_core::steamlib::Library) -> Group {
+    let here = l.steam || ctx.installed.contains_key("steam");
+    let at = if !here { 1 } else if !l.signed_in { 2 } else { 3 };
+    let g = group(tr("g7.first"), "");
+    let all = [("g7.first_1", "g7.first_1d", "g7.get_steam"), ("g7.first_2", "g7.first_2d", "g7.start_steam"), ("g7.first_3", "g7.first_3d", "g7.start_steam")];
+    for (n, (name, what, verb)) in (1..).zip(all) {
+        if n < at {
+            let r = Row::new(Sign::Glyph("check"), tr(name), "");
+            r.state(tr("g7.first_done"), Level::Ok);
+            g.add(&r);
+            continue;
+        }
+        let r = nth_row(n, tr(name), tr(what));
+        if n == at {
+            let b = main_button(tr(verb));
+            let w = Rc::downgrade(st);
+            b.connect_clicked(move |_| {
+                if let Some(st) = w.upgrade() {
+                    open_or_get(&st, here, "steam", STEAM);
+                }
+            });
+            r.end_named(&b, None);
+        }
+        g.add(&r);
+    }
+    g
+}
+
+/// The other shops as rows; `d` closes when one leads to our Apps page.
+fn shops(st: &Rc<Studio>, ctx: &Ctx, d: &adw::Dialog) -> Group {
     let g = group("", "");
-    let steam: (&str, &str, &[&str]) = ("steam", "g7.sh_steam", &["steam.desktop", "com.valvesoftware.Steam.desktop"]);
-    for (id, what, files) in with_steam.then_some(steam).into_iter().chain(SHOPS) {
+    for (id, what, files) in SHOPS {
         let Some(app) = ctx.cat.apps.iter().find(|a| a.id == id) else { continue };
         let r = thing_row(Sign::Pic(widgets::app_icon(app, crate::theme::rem(2.2))), &app.name, tr(what), Level::Info);
         let here = ctx.installed.contains_key(id);
-        let (w, d) = (Rc::downgrade(st), d.map(|d| d.downgrade()));
+        let (w, d) = (Rc::downgrade(st), d.downgrade());
         r.act(tr(if here { "done.open" } else { "g7.get" }), move || {
             let Some(st) = w.upgrade() else { return };
-            if here {
-                if let Some(a) = files.iter().find_map(|f| gio::DesktopAppInfo::new(f)) {
-                    if let Err(e) = a.launch(&[], gio::AppLaunchContext::NONE) {
-                        st.toast(e.message());
-                    }
-                    return;
-                }
-            }
-            if let Some(d) = d.as_ref().and_then(|d| d.upgrade()) {
+            if let Some(d) = d.upgrade().filter(|_| !here) {
                 d.close();
             }
-            st.go_at("center-apps", Some(id.into()));
+            open_or_get(&st, here, id, files);
         });
         g.add(&r.row);
     }
@@ -367,7 +405,7 @@ pub fn other_shops(st: &Rc<Studio>) {
     st.with_ctx(|st, ctx| {
         let s = sheet(tr("g7.l_shops"), 38.0);
         s.body.append(&label(tr("g7.sh_d"), &["g7-lead"]));
-        s.body.append(&shops(st, ctx, Some(&s.dialog), false).root);
+        s.body.append(&shops(st, ctx, &s.dialog).root);
         s.dialog.present(Some(&st.host));
     });
 }

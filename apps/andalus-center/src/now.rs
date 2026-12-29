@@ -33,6 +33,8 @@ struct Back {
 enum Do {
     Set(bool),
     Undo(Back),
+    /// only its setting, out of this run
+    Part(String),
 }
 
 struct Wish {
@@ -137,16 +139,22 @@ pub fn do_now(st: &Rc<Studio>, ids: &[String], on: bool) {
     ask(st, Wish { key: key(&ctx.tweaks, ids), ids: ids.to_vec(), what: Do::Set(on) });
 }
 
-/// Take back a whole run that needs no password. `ids`: the settings it was about.
-pub fn undo_run(st: &Rc<Studio>, run: &str, ids: &[String]) {
-    ask(st, Wish { key: run.into(), ids: ids.to_vec(), what: Do::Undo(Back { runs: vec![run.into()], on: vec![] }) });
+/// Something is being changed or taken back.
+pub fn working(st: &Studio) -> bool {
+    st.now.busy.get()
 }
 
-/// Put back what these runs changed, in this order (for a page that keeps a way back of its own);
+/// Put back what one setting did in a run that did more (no password: [`andalus_core::part`]).
+pub fn put_back_one(st: &Rc<Studio>, run: String, id: String) {
+    ask(st, Wish { key: format!("{run} {id}"), ids: vec![id], what: Do::Part(run) });
+}
+
+/// Put back what these runs changed, in this order. No password, no question.
 /// `ids`: the settings that are other ones after it.
 pub fn put_back(st: &Rc<Studio>, runs: Vec<String>, ids: Vec<String>) {
     let Some(ctx) = st.ctx.borrow().clone() else { return };
-    ask(st, Wish { key: key(&ctx.tweaks, &ids), ids, what: Do::Undo(Back { runs, on: vec![] }) });
+    let key = if ids.is_empty() { runs.join(" ") } else { key(&ctx.tweaks, &ids) };
+    ask(st, Wish { key, ids, what: Do::Undo(Back { runs, on: vec![] }) });
 }
 
 fn key(all: &[Tweak], ids: &[String]) -> String {
@@ -256,6 +264,21 @@ async fn carry_out(st: &Rc<Studio>, w: &Wish) -> Said {
                     Said::Good(message(&ctx, &w.ids, on, shows), back)
                 }
                 (None, None) => Said::Same,
+            }
+        }
+        Do::Part(run) => {
+            st.now.last.replace(None);
+            let run = run.clone();
+            let id = ids.first().cloned().unwrap_or_default();
+            match engine::bg(move || core::undo_part(&run, &id)).await {
+                Ok(()) => {
+                    waits_no_more(st, &ctx, &w.ids);
+                    Said::Good(undone(&ctx, &w.ids), Back::default())
+                }
+                Err(no) => {
+                    refuse(st, &ctx, w, no, false);
+                    Said::Bad
+                }
             }
         }
         Do::Undo(b) => {

@@ -196,7 +196,7 @@ proc_of() {  # the process name of the browser a Preferences file belongs to
 #   json <path> <kind> <before>        a JSON key we set (<before>: its JSON value, or ABSENT)
 #   line <path> <created 1|0>          the marked user.js line we added
 if [ "$UNDO" = 1 ]; then
-  echo "Unified window buttons: undo"
+  echo "The same buttons on every window: undo"
   [ -f "$MANIFEST" ] || { rm -f "$STATE/waiting"; echo "  nothing to undo"; exit 0; }
   have python3 || { echo "python3 is missing" >&2; exit 1; }
   keep=()
@@ -228,7 +228,7 @@ if [ "$UNDO" = 1 ]; then
   exit 0
 fi
 
-[ "$CHECK" = 1 ] || echo "Unified window buttons:"
+[ "$CHECK" = 1 ] || echo "The same buttons on every window:"
 [ "$CHECK" = 1 ] || rm -f "$MANIFEST.new"
 have python3 || { [ "$CHECK" = 1 ] && cannot "python3 is missing"; echo "python3 is missing" >&2; exit 1; }
 

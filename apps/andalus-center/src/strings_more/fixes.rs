@@ -22,7 +22,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("fx.no_shared_some", "Something else done with it may have changed the same place, so they can only be undone together.", "ربما غيّر شيء آخر تم معه الموضع نفسه، لذلك لا يمكن التراجع عنهما إلا معًا."),
     ("fx.no_later", "Something you changed later may depend on it. Undo that first.", "ربما يعتمد عليه شيء غيّرته لاحقًا. تراجع عن ذلك أولًا."),
     ("fx.no_changed", "It was changed since, so it stays as it is now.", "تغيّر بعد ذلك، فيبقى كما هو الآن."),
-    ("fx.off_mixed_d", "“What changed” under “Updates & undo” shows everything that was done together, and can undo all of it.", "يعرض «ما الذي تغيّر» ضمن «التحديثات والتراجع» كل ما تم معًا، ويمكنه التراجع عنه كله."),
+    ("fx.off_mixed_d", "“What changed” under “Updates” shows everything that was done together, and can undo all of it.", "يعرض «ما الذي تغيّر» ضمن «التحديثات» كل ما تم معًا، ويمكنه التراجع عنه كله."),
 ];
 
 pub const PLURALS: &[super::plural::Plural] = &[

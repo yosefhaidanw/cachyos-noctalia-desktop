@@ -255,9 +255,9 @@ fn line(st: &Rc<Studio>, i: &Item) -> gtk::Box {
         u.add_css_class("ledge");
         u.update_property(&[gtk::accessible::Property::Label(&format!("{}: {}", tr("home.undo"), i.line))]);
         let w = Rc::downgrade(st);
-        u.connect_clicked(move |_| {
+        u.connect_clicked(move |b| {
             if let Some(st) = w.upgrade() {
-                super::center::confirm_undo(&st, run.clone());
+                super::center::pressed_undo(&st, run.clone(), Some(b));
             }
         });
         row.append(&u);

@@ -76,6 +76,8 @@ pub struct Entry {
 pub enum Way {
     /// our guide to Easy Anti-Cheat
     Guide,
+    /// an app of our catalogue plays it (see [`app_for`])
+    App,
     /// another Proton than Steam's usual one
     Proton,
     /// a launch option
@@ -103,6 +105,16 @@ pub fn has_guide(name: &str) -> bool {
     matches!(plain(name).as_str(), "fortnite" | "fortnitebattleroyale")
 }
 
+/// Games that are played on Linux through an app of their own: its id in our catalogue, and whether
+/// that is the makers' own game for Linux (else the app stands in for a Windows game).
+pub fn app_for(name: &str) -> Option<(&'static str, bool)> {
+    match plain(name).as_str() {
+        "minecraft" | "minecraftjavaedition" => Some(("minecraft-launcher", true)),
+        "roblox" => Some(("sober", false)),
+        _ => None,
+    }
+}
+
 /// What the remarks ask for.
 fn asked(notes: &[String]) -> Option<Way> {
     let all = notes.join("\n").to_lowercase();
@@ -121,6 +133,11 @@ pub fn judge(name: &str, e: Option<&Entry>) -> Verdict {
     let refused = e.is_some_and(|e| matches!(e.status, Status::Broken | Status::Denied));
     if has_guide(name) && !refused {
         return Verdict::Setting(Way::Guide);
+    }
+    match app_for(name) {
+        Some((_, true)) => return Verdict::Works,
+        Some((_, false)) => return Verdict::Setting(Way::App),
+        None => {}
     }
     match e.map(|e| (e.status, asked(&e.notes))) {
         Some((Status::Supported | Status::Running, None)) => Verdict::Works,

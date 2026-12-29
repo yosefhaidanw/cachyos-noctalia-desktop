@@ -76,7 +76,8 @@ fn one_of_three() {
     // the middle one of three goes back, the others stay, and it is not offered twice
     let run = go(&all, &IDS, true);
     assert!(text().contains("a=1") && text().contains("b=1") && text().contains("c=1"), "{}", text());
-    back(&run, "B");
+    andalus_core::now::undo_part(&run, "B").unwrap();
+    assert!(matches!(andalus_core::now::undo_part(&run, "B"), Err(andalus_core::now::No::Kept(Refusal::Undone))));
     let t = text();
     assert!(t.contains("a=1") && t.contains("a2=1") && t.contains("c=1") && t.contains("mine=yes"), "{t}");
     assert!(t.contains("b=0") && !t.contains("b2"), "{t}");

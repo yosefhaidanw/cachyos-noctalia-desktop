@@ -400,6 +400,11 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         room.append(&part);
         b
     };
+    // what this was for, where the page that asked for it said so
+    let then = match st.pending.borrow().as_ref() {
+        Some(Pending::Profile { next: Some(n), .. }) if ok && r.is_some() => Some(n.clone()),
+        _ => None,
+    };
     if let Some(s) = &r {
         // the same choices again: Review plans only what is still missing
         if !ok && !s.undo && matches!(st.pending.borrow().as_ref(), Some(Pending::Profile { .. })) {
@@ -501,11 +506,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             }
         });
     } else {
-        // what this was for comes first, where the page that asked for it said so
-        let then = match st.pending.borrow().as_ref() {
-            Some(Pending::Profile { next: Some(n), .. }) if ok && r.is_some() => Some(n.clone()),
-            _ => None,
-        };
         st.set_next(then.as_ref().map_or(tr("done.back"), |t| t.0.as_str()), "suggested");
         let w = Rc::downgrade(st);
         st.on_next(move || {
