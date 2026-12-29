@@ -5,7 +5,7 @@
 use super::dashboard::{self, Board, Check};
 use super::machine;
 use crate::basins::{Basins, Say};
-use crate::court::{Areas, Beside, Plan, Pool, Track, Wave, GAP};
+use crate::court::{Areas, Beside, Plan, Track, Wave, GAP};
 use crate::engine;
 use crate::glyph::Glyph;
 use crate::i18n::{tr, trf, trn};
@@ -13,8 +13,9 @@ use crate::studio::Studio;
 use crate::theme::{self, Width};
 use crate::widgets::{self, label, ltr};
 use adw::prelude::*;
+use andalus_core::health::{self, What};
 use andalus_core::live::{Point, Temp, Values};
-use andalus_core::sensors::{Heat, State};
+use andalus_core::sensors::State;
 use andalus_core::shape::Part;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -31,6 +32,8 @@ struct Says {
     needs: usize,
     /// the only thing that waits, in its own words: it is the headline then
     one: Option<(String, String)>,
+    /// what is behind that, for the tooltip
+    tip: Option<String>,
     pending: bool,
     /// a check could not be done
     unsure: bool,
@@ -208,14 +211,6 @@ pub(super) fn waves(h: &[Point]) -> Wave {
     h.iter().map(|p| (p.ago.as_secs_f64(), p.value.map(|v| ((v - 25.0) / 70.0).clamp(0.0, 1.0)))).collect()
 }
 
-/// How much was in use, as the water of the pool beside it.
-fn fill(pool: &Pool, v: &Values) {
-    let gpu = v.main_gpu().filter(|g| !g.loads.is_empty());
-    pool.name(0, true);
-    pool.name(1, gpu.is_some());
-    pool.set([Some(super::perf::waves(&v.cpu.loads)), gpu.map(|g| super::perf::waves(&g.loads))].into_iter().flatten().collect());
-}
-
 /// The updates, always at the same place: how they stand, and the way there.
 fn updates(board: &Rc<Board>, c: &Check) -> gtk::Widget {
     // (never asked: the page says more of that)
@@ -282,6 +277,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
                 Some(p) => tr(if p == Part::Gpu { "hot.gpu" } else { "hot.cpu" }).to_string(),
                 None => s.title(),
             });
+            title.set_tooltip_text(s.tip.as_deref().filter(|_| hot.is_none()));
             title.set_visible(hot.is_some() || s.ready);
             let line = if hot.is_some() { String::new() } else { s.sub() };
             sub.set_text(&line);
@@ -321,7 +317,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         if let Some(b) = one.and_then(|c| button(c, true)) {
             answer.append(&b);
         }
-        say.replace(Says { ready: true, needs: needs.len(), one: one.map(|c| (c.title.clone(), c.sub.clone())), pending, unsure, at: board.checked_at() });
+        say.replace(Says { ready: true, needs: needs.len(), one: one.map(|c| (c.title.clone(), c.sub.clone())), tip: one.and_then(|c| c.tip.clone()), pending, unsure, at: board.checked_at() });
         // (in a small window a headline with a sentence under it leaves room for one)
         let room = if theme::width() == Width::Small && needs.is_empty() { 1 } else { places(theme::width()) };
         let mut list: Vec<gtk::Widget> = vec![];
@@ -341,7 +337,11 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
         let free = room.saturating_sub(list.len() + 1).max(1);
         let waits: Vec<_> = if one.is_some() { vec![] } else { needs.iter().take(free).collect() };
         shown_needs.set(if one.is_some() { 1 } else { waits.len() });
-        list.extend(waits.iter().enumerate().map(|(i, (id, c))| thing(icon_of(id), &c.title, &c.sub, button(c, i == 0)).upcast()));
+        list.extend(waits.iter().enumerate().map(|(i, (id, c))| {
+            let t = thing(icon_of(id), &c.title, &c.sub, button(c, i == 0));
+            t.set_tooltip_text(c.tip.as_deref());
+            t.upcast()
+        }));
         if let Some(c) = checks.get("1-updates").filter(|c| c.level.is_some()) {
             list.push(updates(board, c));
         }
@@ -364,7 +364,7 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
     };
     // another width has another number of places
     let last: Rc<RefCell<std::rc::Weak<Board>>> = Rc::default();
-    let again = last.clone();
+    let (again, board) = (last.clone(), last.clone());
     let (top, under, link) = (top.downgrade(), body.downgrade(), more.clone());
     theme::follow(&col, move |w| {
         // in a small window the way to all checks stands at the end of the headline
@@ -392,14 +392,21 @@ fn the_court(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
     let update = move |v: &Values| {
         stage.set_tags(&machine::tags(v));
         let Some(st) = w.upgrade() else { return };
-        let gpu = v.main_gpu().and_then(|g| g.temp.as_ref());
-        let now = [(Part::Gpu, gpu), (Part::Cpu, v.cpu.temp.as_ref())].into_iter().find_map(|(p, t)| t.filter(|t| t.heat == Heat::Hot).map(|t| (p, *t)));
+        let found = health::findings(v, &crate::disks::reports(v));
+        // (what is found besides the heat waits like every other check)
+        if let Some(b) = board.borrow().upgrade() {
+            b.found(&found);
+        }
+        let now = found.iter().find_map(|f| match f.what {
+            What::Hot(p) if p != Part::Disk => health::temps(v).find(|(q, _)| *q == p).map(|(p, t)| (p, *t)),
+            _ => None,
+        });
         let part = now.as_ref().map(|(p, _)| *p);
         if part != hot.replace(part) {
             widgets::clear(&alarm);
             alarm.set_visible(part.is_some());
             tell();
-            bar.replace(now.as_ref().map(|(p, t)| hot_box(&st, *p, t, v.cpu.name.as_deref().unwrap_or_default(), &alarm)));
+            bar.replace(now.as_ref().map(|(_, t)| hot_box(&st, t, &alarm)));
         }
         if let (Some(f), Some((_, t))) = (bar.borrow().as_ref(), &now) {
             f(t);
@@ -419,7 +426,7 @@ fn places(w: Width) -> usize {
 
 /// Under "The graphics card is very hot": how near its limit it is, and what helps. Returns what moves
 /// the bar with the next readings.
-fn hot_box(st: &Rc<Studio>, p: Part, t: &Temp, cpu: &str, into: &gtk::Box) -> Move {
+fn hot_box(st: &Rc<Studio>, t: &Temp, into: &gtk::Box) -> Move {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 10);
     b.add_css_class("hot-box");
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 12);
@@ -429,9 +436,7 @@ fn hot_box(st: &Rc<Studio>, p: Part, t: &Temp, cpu: &str, into: &gtk::Box) -> Mo
     let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
     let line = label("", &["need-title"]);
     words.append(&line);
-    // the processors that are built to run at their limit under full load
-    let by_design = p == Part::Cpu && cpu.contains("Ryzen");
-    words.append(&label(tr(if by_design { "sn.hot_amd" } else { "sn.hot_d" }), &["need-sub"]));
+    words.append(&label(tr("sn.hot_d"), &["need-sub"]));
     head.append(&words);
     b.append(&head);
     let bar = gtk::LevelBar::new();
@@ -485,68 +490,29 @@ fn hot_box(st: &Rc<Studio>, p: Part, t: &Temp, cpu: &str, into: &gtk::Box) -> Mo
 
 // ------------------------------------------------------------------------------------- the rooms
 
-/// "64 °C, normal"
-fn warmth(t: &Temp) -> String {
-    let word = match t.heat {
-        Heat::Normal => "h7.normal",
-        Heat::Warm => "h7.warm",
-        Heat::Hot => "h7.hot",
-    };
-    // (the word goes by the last while, the number is this moment's: a short peak is not called normal)
-    if t.heat == Heat::Normal && t.celsius >= t.limit.unwrap_or(95.0) - 20.0 {
-        return machine::celsius(t);
-    }
-    trf("h7.two", &[&machine::celsius(t), &tr(word)])
-}
-
-/// How much of a part is in use, and what one wants to know besides. None: this PC has no such part,
-/// or nobody can tell anything about it.
+/// How much of a part is in use, and what one wants to know besides: the numbers and words of the
+/// overview (machine.rs). None: this PC has no such part, or nobody can tell anything about it.
 fn says(p: Part, v: &Values) -> Option<Say> {
-    // nothing at all was read yet: that is no missing answer
-    let new = v.memory.used.is_none() && v.cpu.temp.is_none() && v.system_disk().is_none();
-    let part = |level: Option<f64>, word: String| Say { value: level.map_or(if new { "…" } else { tr("mach.no_reading") }.into(), machine::percent), level: level.map(|l| (l / 100.0).clamp(0.0, 1.0)), word, alarm: false };
-    // (the first load takes a moment longer)
-    let soon = |h: &[Point], s: Say| if s.level.is_none() && h.iter().all(|p| p.value.is_none()) && h.len() < 4 { Say { value: "…".into(), ..s } } else { s };
-    let warm = |t: Option<&Temp>| (t.map(warmth).unwrap_or_default(), t.is_some_and(|t| t.heat == Heat::Hot));
-    let free = |b: String| trf("h7.free", &[&b]);
-    Some(match p {
-        Part::Cpu => {
-            let (word, alarm) = warm(v.cpu.temp.as_ref().filter(|_| !v.cpu.frozen));
-            soon(&v.cpu.loads, Say { alarm, ..part(v.cpu.load, word) })
-        }
-        Part::Gpu => {
-            let Some(g) = v.main_gpu() else { return machine::found().gpu.then(|| soon(&[], part(None, String::new()))) };
-            if machine::silent(g) {
-                return None;
-            }
-            if g.state == State::Asleep {
-                return Some(Say { value: tr("sn.asleep").into(), ..Say::default() });
-            }
-            let (word, alarm) = warm(g.temp.as_ref());
-            soon(&g.loads, Say { alarm, ..part(g.load, word) })
-        }
-        Part::Ram => {
-            let (used, all) = (v.memory.used, machine::installed(&v.memory).filter(|a| *a > 0));
-            let both = used.zip(all);
-            part(both.map(|(u, a)| u as f64 * 100.0 / a as f64), both.map(|(u, a)| free(machine::memory(a.saturating_sub(u).div_ceil(1 << 30) << 30))).unwrap_or_default())
-        }
-        Part::Disk => {
-            let s = v.system_disk().and_then(|d| d.spaces.first());
-            part(s.and_then(|s| s.percent()), s.map(|s| free(machine::space(s.available))).unwrap_or_default())
-        }
-        Part::Battery => {
-            let Some(b) = v.battery.as_ref() else { return machine::found().battery.then(|| soon(&[], part(None, String::new()))) };
-            let word = match (b.left, b.power) {
-                (Some(d), Some(andalus_core::live::Power::OnBattery)) => {
-                    let m = d.as_secs() / 60;
-                    if m >= 60 { trf("h7.left_h", &[&widgets::stat_text(&format!("{}:{:02}", m / 60, m % 60))]) } else { trf("h7.left_m", &[&m]) }
-                }
-                (_, w) => w.map(machine::power_word).unwrap_or_default().to_string(),
-            };
-            part(b.percent, word)
-        }
+    let found = machine::found();
+    let (there, loads): (bool, Option<&[Point]>) = match p {
         Part::Fans => return None,
-    })
+        Part::Cpu => (true, Some(&v.cpu.loads)),
+        Part::Gpu => match v.main_gpu() {
+            Some(g) if machine::silent(g) => return None,
+            Some(g) if g.state == State::Asleep => return Some(Say { value: tr("sn.asleep").into(), ..Say::default() }),
+            Some(g) => (true, Some(&g.loads)),
+            None if found.gpu => (false, None),
+            None => return None,
+        },
+        Part::Battery if v.battery.is_none() && !found.battery => return None,
+        Part::Battery => (v.battery.is_some(), None),
+        Part::Ram | Part::Disk => (true, None),
+    };
+    // nothing at all was read yet: that is no missing answer. (The first load takes a moment longer.)
+    let new = !there || (v.memory.used.is_none() && v.cpu.temp.is_none() && v.system_disk().is_none()) || loads.is_some_and(|h| h.len() < 4 && h.iter().all(|p| p.value.is_none()));
+    let used = machine::in_use(p, v);
+    let value = used.map_or_else(|| if new { "…" } else { tr("mach.no_reading") }.into(), machine::percent);
+    Some(Say { level: used.map(|u| u / 100.0), value, word: machine::besides(p, v), alarm: health::temps(v).any(|(q, t)| p == q && health::too_hot(t)) })
 }
 
 /// The pool: how much of each part is in use; a press opens the part's page.
@@ -575,44 +541,23 @@ fn the_pool(st: &Rc<Studio>) -> (gtk::Widget, machine::Update) {
     (col.upcast(), Box::new(move |v| pool.set(PARTS.map(|p| says(p, v)).into())))
 }
 
-/// The three ways the PC can run, side by side. (Until the shared widget, mode.rs, is there.)
+/// The three ways the PC can run. What the chosen one means is one press away (and in the tooltip):
+/// beside the heading there is no line for it.
 fn modes(st: &Rc<Studio>) -> gtk::Widget {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    b.add_css_class("h7-seg");
-    b.set_homogeneous(true);
-    let mut all: Vec<(&'static str, gtk::glib::WeakRef<gtk::ToggleButton>)> = vec![];
-    let mut group: Option<gtk::ToggleButton> = None;
-    for (id, name) in [("power-saver", "mode.quiet"), ("balanced", "mode.balanced"), ("performance", "mode.fast")] {
-        let t = gtk::ToggleButton::with_label(tr(name));
-        t.set_group(group.as_ref());
-        group.get_or_insert_with(|| t.clone());
-        let w = Rc::downgrade(st);
-        t.connect_clicked(move |t| {
-            if let Some(st) = w.upgrade().filter(|_| t.is_active()) {
-                st.power.set(&st, id);
-            }
-        });
-        b.append(&t);
-        all.push((id, t.downgrade()));
+    let m = crate::mode::widget(st);
+    if let Some(l) = m.last_child() {
+        l.set_visible(false);
+        l.bind_property("label", &m, "tooltip-text").sync_create().build();
     }
-    let me = b.downgrade();
-    st.power.watch(move |p| {
-        let Some(b) = me.upgrade() else { return false };
-        b.set_visible(all.iter().filter(|(id, _)| p.offers(id)).count() > 1);
-        for (id, t) in &all {
-            if let Some(t) = t.upgrade() {
-                t.set_visible(p.offers(id));
-                t.set_active(p.active() == *id);
-            }
-        }
-        true
-    });
-    b.upcast()
+    m.set_valign(gtk::Align::Center);
+    m.upcast()
 }
 
 /// The two last minutes, where there is room for them.
 fn minutes() -> (gtk::Widget, machine::Update) {
-    let pool = Pool::new(tr("h7.minutes"), &[tr("part.cpu"), tr("part.gpu")], false, "");
+    let names = [tr("part.cpu"), tr("part.gpu")];
+    let two = machine::found().gpu;
+    let (stone, graph) = crate::basins::two_minutes(tr("h7.minutes"), if two { &names } else { &names[..1] });
     let r = gtk::Box::new(gtk::Orientation::Vertical, 0);
     r.add_css_class("minutes");
     let h = heading(tr("h7.minutes"));
@@ -621,8 +566,13 @@ fn minutes() -> (gtk::Widget, machine::Update) {
     top.add_css_class("now-top");
     top.append(&h);
     r.append(&top);
-    r.append(&pool.widget);
-    (r.upcast(), Box::new(move |v| fill(&pool, v)))
+    stone.set_vexpand(true);
+    r.append(&stone);
+    let show = move |v: &Values| {
+        let gpu = v.main_gpu().filter(|g| two && !g.loads.is_empty()).map(|g| super::perf::waves(&g.loads));
+        graph.set([Some(super::perf::waves(&v.cpu.loads)), gpu].into_iter().flatten().collect(), false);
+    };
+    (r.upcast(), Box::new(show))
 }
 
 /// What one opens often. (Each will say how it stands: "state in short", from the pages' owners.)
@@ -685,10 +635,10 @@ fn changes(st: &Rc<Studio>) -> gtk::Widget {
     });
     let (weak, st2) = (rows.downgrade(), st.clone());
     st.spawn(async move {
-        let runs = engine::bg(|| super::did::latest(6)).await;
+        let runs = engine::bg(|| super::lately::lately(6)).await;
         let Some(r) = weak.upgrade() else { return };
         let mut list = vec![];
-        for (run, did) in runs {
+        for (run, names, all) in runs {
             let secs = run.parse::<i64>().ok().map(|t| (gtk::glib::real_time() / 1_000_000 - t).max(0));
             let when = secs.map(dashboard::ago).unwrap_or_else(|| widgets::date(&run));
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -696,11 +646,10 @@ fn changes(st: &Rc<Studio>) -> gtk::Widget {
             let t = gtk::Box::new(gtk::Orientation::Vertical, 0);
             t.set_hexpand(true);
             t.set_valign(gtk::Align::Center);
-            let names = super::did::line(&did);
             let l = label(&names, &[]);
             l.set_lines(2);
             l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            l.set_tooltip_text(Some(&names));
+            l.set_tooltip_text(Some(&all));
             t.append(&l);
             t.append(&short(&when, "thing-sub"));
             row.append(&t);
@@ -789,20 +738,23 @@ fn suggestions(st: &Rc<Studio>) -> gtk::Widget {
 }
 
 fn suggestion(st: &Rc<Studio>, t: &andalus_core::tweaks::Tweak, room: &gtk::Box) -> gtk::Widget {
-    let (name, what) = (t.name_in(crate::i18n::lang()), t.description_in(crate::i18n::lang()));
+    let l = crate::i18n::lang();
+    // (a name that does not say what it is for stands behind, in the tooltip)
+    let (name, what) = crate::suggest::words(&t.id).map_or_else(|| (t.name_in(l).to_string(), t.description_in(l).to_string()), |(n, d)| (n.to_string(), d.to_string()));
     let inner = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     inner.append(&Glyph::new("tune", 20));
     let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
     words.set_valign(gtk::Align::Center);
     words.set_hexpand(true);
     words.append(&short(&name, "rec-name"));
-    words.append(&short(what, "rec-what"));
+    // (the whole sentence: it is what one decides by)
+    words.append(&label(&what, &["rec-what"]));
     inner.append(&words);
     let b = gtk::Button::builder().child(&inner).build();
     b.add_css_class("ledge");
     b.add_css_class("rec");
-    b.set_tooltip_text(Some(what));
-    b.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(what)]);
+    b.set_tooltip_text(Some(&format!("{}\n{}", t.name_in(l), t.description_in(l))));
+    b.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(&what)]);
     let (w, id, title) = (Rc::downgrade(st), t.id.clone(), name.clone());
     b.connect_clicked(move |_| {
         if let Some(st) = w.upgrade() {
@@ -880,9 +832,10 @@ mod tests {
     #[test]
     fn water_and_number_say_the_same() {
         use andalus_core::live::{Battery, Power};
+        use andalus_core::sensors::Heat;
         let mut v = Values::default();
         v.cpu.load = Some(12.4);
-        v.cpu.temp = Some(Temp { celsius: 64.0, limit: Some(95.0), heat: Heat::Normal });
+        v.cpu.temp = Some(Temp { celsius: 64.0, warm: Some(85.0), limit: Some(95.0), by_design: false, heat: Heat::Normal });
         v.memory.used = Some(7 << 30);
         v.memory.total = Some(48 << 30);
         let cpu = says(Part::Cpu, &v).unwrap();
@@ -892,11 +845,13 @@ mod tests {
         // no disk could be read: dry, and it says so
         let disk = says(Part::Disk, &v).unwrap();
         assert_eq!((disk.level, disk.value.as_str()), (None, tr("mach.no_reading")));
-        
         v.battery = Some(Battery { percent: Some(76.0), power: Some(Power::OnBattery), left: Some(std::time::Duration::from_secs(3 * 3600 + 300)), count: 1, health: None, limits: false, limit: None, history: vec![] });
         let b = says(Part::Battery, &v).unwrap();
-        assert!(b.value == machine::percent(76.0) && b.word.contains("3:05"), "{b:?}");
-        v.cpu.temp = Some(Temp { celsius: 97.0, limit: Some(95.0), heat: Heat::Hot });
+        assert!(b.value == machine::percent(76.0) && b.word == machine::besides(Part::Battery, &v), "{b:?}");
+        v.cpu.temp = Some(Temp { celsius: 97.0, warm: Some(85.0), limit: Some(95.0), by_design: false, heat: Heat::Hot });
         assert!(says(Part::Cpu, &v).unwrap().alarm);
+        // a processor that is made to run there is no alarm
+        v.cpu.temp.as_mut().unwrap().by_design = true;
+        assert!(!says(Part::Cpu, &v).unwrap().alarm);
     }
 }

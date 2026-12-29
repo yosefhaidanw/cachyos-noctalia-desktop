@@ -10,6 +10,7 @@ pub mod dashboard;
 pub(crate) mod dashinfo;
 pub mod devices;
 pub mod did;
+pub mod lately;
 pub mod done;
 pub mod eac;
 pub mod eac_run;
@@ -126,6 +127,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "troubleshoot" => trouble::build(st),
         "report" => report::build(st),
         "sensors" => sensors::build(st),
+        "measures" if std::env::var_os("ANDALUS_KIT").is_some() => crate::measure::samples(st),
         "startup" => startup::build(st),
         "space" => space::build(st),
         "games" => games::build(st),

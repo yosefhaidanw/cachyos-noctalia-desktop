@@ -3,6 +3,7 @@
 //! card: statvfs of the mounted disks) and the network rate (/proc/net/dev). Read from /proc and
 //! sysfs; nothing is run, stored or sent; one sample costs a few file reads (every 2 s while a
 //! card is shown).
+pub use andalus_core::procs::cpu_counters;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -33,18 +34,6 @@ pub struct Sampler {
 
 fn read(p: &Path) -> Option<String> {
     fs::read_to_string(p).ok()
-}
-
-/// (busy, total) jiffies from the first line of /proc/stat.
-pub fn cpu_counters(stat: &str) -> Option<(u64, u64)> {
-    let l = stat.lines().next()?;
-    let v: Vec<u64> = l.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
-    if v.len() < 4 {
-        return None;
-    }
-    let idle = v[3] + v.get(4).copied().unwrap_or(0);
-    let total: u64 = v.iter().take(8).sum();
-    Some((total - idle, total))
 }
 
 /// (used fraction, used GiB, total GiB) from /proc/meminfo.

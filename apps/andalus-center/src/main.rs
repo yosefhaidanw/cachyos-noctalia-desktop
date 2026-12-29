@@ -71,6 +71,7 @@ mod choices;
 mod column;
 mod config;
 mod court;
+mod disks;
 mod desktop;
 mod engine;
 mod find;
@@ -81,10 +82,12 @@ mod kdeconnect;
 mod kdepages;
 mod leaf;
 mod lookdata;
+mod measure;
 mod mem;
 mod order;
 mod pages;
 mod mock;
+mod mode;
 mod pic;
 mod power;
 mod preview;
@@ -124,7 +127,7 @@ pub struct Args {
 }
 
 const PAGES: &[&str] = &[
-    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery",
+    "welcome", "everyday", "uses", "look", "comfort", "review", "apply", "done", "dashboard", "center-apps", "tweaks", "keyboard", "center-look", "thing", "map", "history", "profiles", "eac", "windows", "phone", "troubleshoot", "report", "sensors", "perf", "games", "devices", "settings", "status", "updates", "safety", "startup", "space", "part-cpu", "part-gpu", "part-ram", "part-disk", "part-fans", "part-battery", "measures",
 ];
 
 fn help() -> String {

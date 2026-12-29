@@ -16,6 +16,7 @@ use crate::i18n::{tr, trf, trn};
 use crate::studio::Studio;
 use crate::widgets::{self, ltr};
 use adw::prelude::*;
+use andalus_core::health;
 use andalus_core::profile::Profile;
 use andalus_core::safetynet::{Holds, Net, Report};
 use gtk::{gio, glib};
@@ -97,14 +98,16 @@ pub struct Check {
     icon: Option<(&'static str, &'static str)>,
     /// the check itself could not be done: nothing is known, which is not "fine"
     pub unsure: bool,
+    /// what it is called behind the scenes ("bluetooth.service")
+    pub tip: Option<String>,
 }
 
 impl Check {
     fn new(level: Level, title: &str, sub: &str) -> Check {
-        Check { level: Some(level), title: title.into(), sub: sub.into(), act: None, icon: None, unsure: false }
+        Check { level: Some(level), title: title.into(), sub: sub.into(), act: None, icon: None, unsure: false, tip: None }
     }
     fn pending(title: &str) -> Check {
-        Check { level: None, title: title.into(), sub: String::new(), act: None, icon: None, unsure: false }
+        Check { level: None, title: title.into(), sub: String::new(), act: None, icon: None, unsure: false, tip: None }
     }
     fn icon(mut self, name: &'static str, class: &'static str) -> Check {
         self.icon = Some((name, class));
@@ -123,6 +126,21 @@ impl Check {
     pub fn waits(&self) -> bool {
         matches!(self.level, Some(Level::Warn | Level::Fail))
     }
+}
+
+/// The findings that are checks here: a disk's fault, a full disk, a fan that stands still.
+const FOUND: [&str; 3] = ["2-disk", "4-full", "4-fan"];
+
+/// Services that failed, by what they do; what the system calls them is behind.
+fn stopped(units: &[(String, String)]) -> Check {
+    let l = crate::i18n::is_arabic();
+    let names: Vec<String> = units.iter().map(|(u, about)| andalus_core::named::service(u).map_or_else(|| ltr(about), |(en, ar)| if l { ar } else { en }.to_string())).collect();
+    let mut c = match names.as_slice() {
+        [one] => Check::new(Level::Warn, &trf("h7.stopped", &[one]), tr("h7.stopped_d")),
+        _ => Check::new(Level::Warn, &trn("dash6.failed", names.len(), &[]), &names.join(if l { "، " } else { ", " })),
+    };
+    c.tip = Some(units.iter().map(|u| ltr(&u.0)).collect::<Vec<_>>().join("\n"));
+    c
 }
 
 /// Problems first; then what is still being checked, notes, and what is fine.
@@ -271,6 +289,37 @@ impl Board {
         };
     }
 
+    /// What was read from the machine itself and is not as it should be ([`health`]), in the words of
+    /// the overview. Very hot parts have a place of their own on the page.
+    pub fn found(self: &Rc<Self>, all: &[health::Finding]) {
+        let of = |f: &health::Finding| {
+            let (t, d) = super::perf::said(&f.what);
+            Check::new(if f.weight == health::Weight::Fault { Level::Fail } else { Level::Warn }, &t, &d)
+        };
+        let mut new = false;
+        for id in FOUND {
+            let is = |w: &health::What| match w {
+                health::What::Disk(_) => id == "2-disk",
+                health::What::Full(..) => id == "4-full",
+                health::What::Still(_) => id == "4-fan",
+                _ => false,
+            };
+            let c = all.iter().find(|f| f.weight > health::Weight::Note && is(&f.what)).map(of);
+            let same = match (self.checks.borrow().get(id), &c) {
+                (Some(a), Some(b)) => (&a.title, &a.sub) == (&b.title, &b.sub),
+                (None, None) => true,
+                _ => false,
+            };
+            if !same {
+                self.set(id, c);
+                new = true;
+            }
+        }
+        if new {
+            self.render();
+        }
+    }
+
     /// What the context already knows: drivers, microcode.
     fn set_static_checks(&self) {
         let hw = &self.ctx.hw;
@@ -368,6 +417,7 @@ impl Board {
         };
         let button = c.act.as_ref().and_then(|a| self.button(a));
         let r = widgets::action_row(&c.title, &c.sub);
+        r.set_tooltip_text(c.tip.as_deref());
         r.add_prefix(&prefix);
         if let Some(b) = button {
             r.add_suffix(&b);
@@ -493,7 +543,8 @@ impl Board {
         self.set("0-restart", h.restart.as_ref().map(|_| Check::new(Level::Warn, tr("h7.restart"), tr("h7.restart_d")).icon(ICON_RESTART.0, ICON_RESTART.1)).map(|c| if can_restart() { c.act(Act::Restart) } else { c }));
         let (l, t, d) = super::safety::in_short(&h.nets, andalus_core::times::now());
         self.set("3-snapshots", Some(Check::new(counted(l, &h.nets, andalus_core::times::now()), &t, &d).act(Act::Safety)));
-        let low = h.disks.iter().find(|d| d.avail < 20 << 30 || d.avail * 10 < d.size);
+        // (the system's own disk is one of the findings, with the temperatures and the fans)
+        let low = h.disks.iter().filter(|d| d.mount != "/").find(|d| d.avail < 20 << 30 || d.avail * 10 < d.size);
         self.set(
             "4-disk",
             low.map(|d| Check::new(if d.avail < 5 << 30 { Level::Fail } else { Level::Warn }, tr("dash6.disk_low"), &trf("dash6.disk_low_d", &[&size(d.avail), &ltr(&d.mount)]))),
@@ -502,7 +553,7 @@ impl Board {
         let svc = if h.failed_units.is_empty() {
             Check::new(Level::Ok, tr("dash6.svc_ok"), tr("dash6.svc_ok_d"))
         } else {
-            Check::new(Level::Warn, &trn("dash6.failed", h.failed_units.len(), &[]), &ltr(&h.failed_units.join(", "))).act(Act::Services)
+            stopped(&h.failed_units).act(Act::Services)
         };
         self.set("5-services", Some(svc));
         self.render();

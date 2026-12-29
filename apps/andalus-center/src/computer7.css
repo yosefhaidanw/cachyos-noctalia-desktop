@@ -1,0 +1,39 @@
+/* The computer's pages: the overview's rooms, the measures (measure.rs), the power mode (mode.rs). */
+.door-model { font-size: .86rem; color: var(--ink-2); margin: .1rem 0 0 0; }
+.door-nums { margin: 0 0 0 .8rem; }
+.door-nums:dir(rtl) { margin: 0 .8rem 0 0; }
+.door-more { font-size: .9rem; color: var(--ink-2); font-feature-settings: "tnum"; }
+.door-more.need { color: var(--need-room); font-weight: 600; }
+.small .door-model, .small .door-more { font-size: .88rem; }
+.doors > .door.slim { padding-top: .35rem; padding-bottom: .35rem; }
+.doors > .door.slim .door-w { font-size: .92rem; font-weight: 400; color: var(--ink-2); }
+.door:not(.slim) > box { min-height: 3.4rem; }
+.small .door:not(.slim) > box { min-height: 3rem; }
+.small .doors.many > .door { padding-top: .2rem; padding-bottom: .2rem; }
+.small .doors.many > .door:not(:first-child) { margin-top: .35rem; }
+.pc-line { font-size: .9rem; color: var(--ink-2); margin: .2rem 0 .5rem 0; }
+
+gauge { color: var(--ink-2); font-size: .8rem; }
+.swatch { min-width: 1.05rem; min-height: 1.05rem; border-radius: .28rem; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.family-0 { background-color: var(--family-0); }
+.family-1 { background-color: var(--family-1); }
+.family-2 { background-color: var(--family-2); }
+.family-3 { background-color: var(--family-3); }
+.family-4 { background-color: var(--family-4); }
+.family-5 { background-color: var(--family-5); }
+
+.room > .mode { margin: .55rem 0 0 0; }
+.mode-says { font-size: .9rem; color: var(--ink-2); margin: .6rem .2rem 0 .2rem; min-height: 1.35rem; }
+/* as the kit's segments */
+toggle-group.mode-seg {
+  padding: .22rem; border-radius: .6rem; min-height: 0; background: color-mix(in srgb, var(--well) 88%, transparent);
+  box-shadow: inset 0 .22rem .45rem -.12rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
+}
+toggle-group.mode-seg > separator { opacity: 0; min-width: .12rem; margin: 0; }
+toggle-group.mode-seg > toggle { min-height: 2.1rem; min-width: 2.6rem; padding: 0 .8rem; margin: 0; border-radius: .42rem; background: none; box-shadow: none; color: var(--ink); font-size: .95rem; font-weight: 600; }
+toggle-group.mode-seg > toggle:hover:not(:checked) { background-color: var(--subtle); }
+toggle-group.mode-seg > toggle:checked {
+  color: var(--act-ink); background: linear-gradient(color-mix(in srgb, var(--act) 86%, white), var(--act));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 0 var(--ledge-sh), 0 5px 9px -4px var(--ledge-sh);
+}
+toggle-group.mode-seg > toggle:focus-visible { outline: 2.5px solid var(--acc); outline-offset: 2px; }

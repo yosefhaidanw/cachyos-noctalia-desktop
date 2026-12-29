@@ -22,7 +22,8 @@ pub struct Disk {
 #[derive(Debug, Clone)]
 pub struct Health {
     pub nets: andalus_core::safetynet::Report,
-    pub failed_units: Vec<String>,
+    /// the unit and what it says about itself
+    pub failed_units: Vec<(String, String)>,
     pub disks: Vec<Disk>,
     /// useless temporary files that can be deleted, when temporary files fill the memory ("13.3 GiB")
     pub temp: Option<String>,
@@ -89,7 +90,17 @@ fn is_program(unit: &str) -> bool {
     ["app-", "drkonqi", "run-"].iter().any(|p| unit.starts_with(p))
 }
 
-fn failed_units() -> Vec<String> {
+/// What a unit says about itself; its name without the ending when that is all it has.
+fn describe(unit: &str, user: bool) -> String {
+    let mut a = vec!["show", "-p", "Description", "--value", "--", unit];
+    if user {
+        a.insert(0, "--user");
+    }
+    let said = run("systemctl", &a, 5).map(|r| r.1.trim().to_string()).filter(|d| !d.is_empty() && d != unit);
+    said.unwrap_or_else(|| unit.rsplit_once('.').map_or(unit, |u| u.0).to_string())
+}
+
+fn failed_units() -> Vec<(String, String)> {
     let mut v = vec![];
     for user in [false, true] {
         let mut a = vec!["--failed", "--no-legend", "--plain", "--no-pager"];
@@ -97,7 +108,10 @@ fn failed_units() -> Vec<String> {
             a.insert(0, "--user");
         }
         if let Some((_, o)) = run("systemctl", &a, 5) {
-            v.extend(parse_failed(&o).into_iter().filter(|u| !(user && is_program(u))));
+            v.extend(parse_failed(&o).into_iter().filter(|u| !(user && is_program(u))).map(|u| {
+                let d = describe(&u, user);
+                (u, d)
+            }));
         }
     }
     v.dedup();
@@ -161,7 +175,7 @@ pub fn health() -> Health {
         let one = std::env::var("ANDALUS_CENTER_FAKE_DASH").is_ok_and(|v| v == "one");
         return Health {
             nets: if one { Default::default() } else { super::safety::read() },
-            failed_units: if one { vec![] } else { vec!["bluetooth.service".into()] },
+            failed_units: if one { vec![] } else { vec![("bluetooth.service".into(), "Bluetooth service".into())] },
             disks: disks(),
             temp: None,
             restart: Some("7.3.10-1-cachyos".into()),

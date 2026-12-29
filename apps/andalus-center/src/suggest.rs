@@ -24,6 +24,13 @@ pub struct Suggest {
     pub offered: BTreeMap<String, i64>,
 }
 
+/// What a setting is for and what one gets by it, in words that need no knowledge: the settings' own
+/// names are for the page that lists them. Short enough for two lines on the home page.
+pub fn words(id: &str) -> Option<(&'static str, &'static str)> {
+    let has = |k: &str| crate::strings_more::home7::STRINGS.iter().find(|s| s.0 == k).map(|s| crate::i18n::tr(s.0));
+    Some((has(&format!("offer.{id}"))?, has(&format!("offer.{id}.d"))?))
+}
+
 pub fn today() -> i64 {
     gtk::glib::real_time() / 86_400_000_000
 }
@@ -78,6 +85,24 @@ impl Suggest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whatever_is_offered_says_what_it_is_for() {
+        let dir = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"));
+        andalus_core::data::force_dir(dir);
+        let all = andalus_core::tweaks::load().unwrap();
+        let p = andalus_core::profile::Profile::find("andalus").unwrap();
+        for id in p.tweaks.iter().filter(|id| !crate::pages::tweaks::FOLDED.contains(&id.as_str())) {
+            let t = all.iter().find(|t| t.id == *id).unwrap();
+            if t.choice.is_some() {
+                continue;
+            }
+            assert!(words(id).is_some(), "{id} has no name for the home page");
+            for (k, en, ar) in crate::strings_more::home7::STRINGS.iter().filter(|s| s.0 == format!("offer.{id}.d")) {
+                assert!(en.chars().count() <= 76 && ar.chars().count() <= 76, "{k} is more than two lines");
+            }
+        }
+    }
 
     fn ids(s: &str) -> Vec<String> {
         s.split_whitespace().map(String::from).collect()

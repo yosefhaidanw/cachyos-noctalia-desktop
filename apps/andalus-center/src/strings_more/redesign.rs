@@ -46,7 +46,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("set.sug", "Suggestions on the home page", "اقتراحات في الصفحة الرئيسية"),
     ("set.sug_d", "A few settings you may like, now and then. Off and on again brings back the ones you put away.", "بعض الإعدادات التي قد تعجبك، من حين إلى آخر. إيقافها ثم تشغيلها يعيد ما أبعدته منها."),
     ("home.undo", "Undo", "تراجع"),
-    ("home.heat_ok", "Temperatures are normal", "الحرارة طبيعية"),
     ("page.status", "Status of this PC", "حالة هذا الحاسوب"),
     // games
     ("games.title", "One line for all your games", "سطر واحد لكل ألعابك"),
@@ -154,17 +153,14 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("part.bat_set", "Charge limit and power saving", "حدّ الشحن وتوفير الطاقة"),
     ("part.bat_set_d", "Opens the system settings", "يفتح إعدادات النظام"),
     // performance
-    ("mach.limit", "its limit is {}", "حدّه {}"),
     ("part.cool", "the card is cool", "الكرت بارد"),
     ("part.disks", "Other disks", "أقراص أخرى"),
     ("part.mode_way", "Quiet, balanced or performance", "هادئ أو متوازن أو أداء"),
     ("part.mode_now", "Now: {}. You choose it on the home page", "الآن: {}. تختاره في الرئيسية"),
-    ("perf.near", "Nearest to its limit: {}, {} of {}", "الأقرب إلى حدّه: {}، {} من {}"),
     ("perf.load", "Load, last two minutes", "الحمل في آخر دقيقتين"),
     ("perf.checking", "Reading the parts…", "نقرأ الأجزاء…"),
     ("perf.parts", "The parts of this PC", "أجزاء هذا الجهاز"),
     ("perf.sub", "Open a part here or in the drawing", "افتح جزءًا من هنا أو من الرسم"),
-    ("perf.sensors", "All sensors", "كل الحساسات"),
     // what waits for the review
     ("wait.drop", "Discard", "إلغاء"),
     ("wait.review", "Review", "مراجعة"),

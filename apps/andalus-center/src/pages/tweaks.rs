@@ -63,7 +63,7 @@ fn left_of(plan: &andalus_core::plan::Plan, candidates: &[String]) -> Vec<String
 
 /// Settings the page Speed keeps folded away (how programs share the processor), or that another thing
 /// stands for (the power mode): true to say of them that they are there, not to offer them.
-const FOLDED: [&str; 2] = ["scx-loader", "performance-power"];
+pub(crate) const FOLDED: [&str; 2] = ["scx-loader", "performance-power"];
 
 /// The recommended settings that are not on yet and could be, the groups in the tiles' order.
 fn candidates(ctx: &Ctx) -> Vec<String> {

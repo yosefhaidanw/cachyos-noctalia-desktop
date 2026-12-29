@@ -12,7 +12,22 @@ const NAME: &str = "org.freedesktop.UPower.PowerProfiles";
 const PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
 
 /// The service's names, from quiet to fast.
-const MODES: [(&str, &str); 3] = [("power-saver", "mode.quiet"), ("balanced", "mode.balanced"), ("performance", "mode.fast")];
+pub(crate) const MODES: [(&str, &str); 3] = [("power-saver", "mode.quiet"), ("balanced", "mode.balanced"), ("performance", "mode.fast")];
+
+/// Who keeps the mode where it is for now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    /// a game: through GameMode, or our own "full power while a game runs"
+    Game,
+    /// another app (a video call, a system update)
+    App,
+}
+
+/// `who`: the names the holders gave themselves.
+fn hold_of(who: &[String]) -> Option<Hold> {
+    let game = |w: &String| ["gamemode", "game", "steam"].iter().any(|g| w.to_lowercase().contains(g));
+    (!who.is_empty()).then(|| if who.iter().any(game) { Hold::Game } else { Hold::App })
+}
 
 /// Told about every change; false = what it shows is gone, forget it.
 type Changed = Box<dyn Fn(&Power) -> bool>;
@@ -22,8 +37,7 @@ pub struct Power {
     proxy: RefCell<Option<gio::DBusProxy>>,
     offered: RefCell<Vec<&'static str>>,
     active: RefCell<String>,
-    /// an app holds a mode for now (a game through gamemode, a video call)
-    held: Cell<bool>,
+    held: Cell<Option<Hold>>,
     fake: bool,
     watchers: RefCell<Vec<Changed>>,
 }
@@ -31,12 +45,17 @@ pub struct Power {
 impl Power {
     pub fn new() -> Rc<Power> {
         // screenshots: ANDALUS_CENTER_POWER=<mode> stands in for the service
+        // (<mode>:game or <mode>:app: held by one)
         let fake = std::env::var("ANDALUS_CENTER_POWER").ok().filter(|v| !v.is_empty());
+        let (fake, held) = match fake.as_deref().and_then(|f| f.split_once(':')) {
+            Some((m, who)) => (Some(m.to_string()), hold_of(&[who.to_string()])),
+            None => (fake, None),
+        };
         let p = Rc::new(Power {
             proxy: RefCell::new(None),
             offered: RefCell::new(if fake.is_some() { MODES.iter().map(|m| m.0).collect() } else { vec![] }),
             active: RefCell::new(fake.clone().unwrap_or_default()),
-            held: Cell::new(false),
+            held: Cell::new(held),
             fake: fake.is_some(),
             watchers: RefCell::new(vec![]),
         });
@@ -74,7 +93,8 @@ impl Power {
                 .unwrap_or_default();
             self.offered.replace(if alive { MODES.iter().map(|m| m.0).filter(|m| listed.iter().any(|l| l == m)).collect() } else { vec![] });
             self.active.replace(p.cached_property("ActiveProfile").and_then(|v| v.get::<String>()).unwrap_or_default());
-            self.held.set(p.cached_property("ActiveProfileHolds").is_some_and(|v| v.n_children() > 0));
+            let who = p.cached_property("ActiveProfileHolds").map_or_else(Vec::new, |v| v.iter().map(|h| glib::VariantDict::new(Some(&h)).lookup::<String>("ApplicationId").ok().flatten().unwrap_or_default()).collect::<Vec<_>>());
+            self.held.set(hold_of(&who));
         }
         self.tell();
     }
@@ -104,6 +124,11 @@ impl Power {
         MODES.iter().find(|m| m.0 == active.as_str() && self.offered.borrow().len() > 1).map_or("", |m| tr(m.1))
     }
 
+    /// Somebody holds the mode; choosing one ends that.
+    pub fn hold(&self) -> Option<Hold> {
+        self.held.get()
+    }
+
     pub fn offers(&self, mode: &str) -> bool {
         self.offered.borrow().contains(&mode)
     }
@@ -112,6 +137,7 @@ impl Power {
     pub fn set(self: &Rc<Self>, st: &Rc<Studio>, mode: &'static str) {
         if self.fake {
             self.active.replace(mode.to_string());
+            self.held.set(None);
             self.tell();
             return;
         }
@@ -192,7 +218,7 @@ impl Power {
                 t.set_active(*id == active.as_str());
             }
             room.set_visible(me.offered.borrow().len() > 1);
-            room.set_tooltip_text(if me.held.get() { Some(tr("mode.held")) } else { None });
+            room.set_tooltip_text(if me.held.get().is_some() { Some(tr("mode.held")) } else { None });
             true
         });
         room
@@ -217,4 +243,19 @@ fn bars(n: usize) -> gtk::Box {
         b.append(&x);
     }
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_game_is_told_from_other_apps() {
+        let of = |w: &[&str]| hold_of(&w.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&["com.feralinteractive.GameMode"]), Some(Hold::Game));
+        assert_eq!(of(&["org.example.Calls"]), Some(Hold::App));
+        assert_eq!(of(&["org.example.Calls", "gamemoded"]), Some(Hold::Game));
+        assert_eq!(of(&[""]), Some(Hold::App), "somebody without a name");
+    }
 }
