@@ -8,6 +8,7 @@ pub mod eac;
 pub mod everyday;
 pub mod fixes;
 pub mod gear;
+pub mod games7;
 pub mod grids;
 pub mod keyboard;
 pub mod lab;
@@ -37,5 +38,5 @@ pub mod windows;
 
 /// Every table, strings.rs first.
 pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    crate::strings::STRINGS.iter().chain(apply6::STRINGS).chain(apps::STRINGS).chain(center6::STRINGS).chain(dash6::STRINGS).chain(eac::STRINGS).chain(grids::STRINGS).chain(look::STRINGS).chain(look6::STRINGS).chain(look_qa::STRINGS).chain(system::STRINGS).chain(ui::STRINGS).chain(wallpaper::STRINGS).chain(polish6::STRINGS).chain(trouble::STRINGS).chain(ttests::STRINGS).chain(sensors::STRINGS).chain(report::STRINGS).chain(redesign::STRINGS).chain(stage::STRINGS).chain(keyboard::STRINGS).chain(windows::STRINGS).chain(phone::STRINGS).chain(devices::STRINGS).chain(gear::STRINGS).chain(everyday::STRINGS).chain(startup::STRINGS).chain(space::STRINGS).chain(updates::STRINGS).chain(safety::STRINGS).chain(packs::STRINGS).chain(lab::STRINGS).chain(tour::STRINGS).chain(order::STRINGS).chain(fixes::STRINGS)
+    crate::strings::STRINGS.iter().chain(apply6::STRINGS).chain(apps::STRINGS).chain(center6::STRINGS).chain(dash6::STRINGS).chain(eac::STRINGS).chain(grids::STRINGS).chain(look::STRINGS).chain(look6::STRINGS).chain(look_qa::STRINGS).chain(system::STRINGS).chain(ui::STRINGS).chain(wallpaper::STRINGS).chain(polish6::STRINGS).chain(trouble::STRINGS).chain(ttests::STRINGS).chain(sensors::STRINGS).chain(report::STRINGS).chain(redesign::STRINGS).chain(stage::STRINGS).chain(keyboard::STRINGS).chain(windows::STRINGS).chain(phone::STRINGS).chain(devices::STRINGS).chain(gear::STRINGS).chain(everyday::STRINGS).chain(startup::STRINGS).chain(space::STRINGS).chain(updates::STRINGS).chain(safety::STRINGS).chain(packs::STRINGS).chain(lab::STRINGS).chain(tour::STRINGS).chain(order::STRINGS).chain(fixes::STRINGS).chain(games7::STRINGS)
 }

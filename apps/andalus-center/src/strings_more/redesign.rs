@@ -49,8 +49,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("home.heat_ok", "Temperatures are normal", "الحرارة طبيعية"),
     ("page.status", "Status of this PC", "حالة هذا الحاسوب"),
     // games
-    ("games.title", "One line for all your games", "سطر واحد لكل ألعابك"),
-    ("games.sub", "Choose what you want, copy the line, paste it into the game in Steam.", "اختر ما تريد، وانسخ السطر، والصقه في اللعبة داخل Steam."),
     ("games.eac", "A game with Easy Anti-Cheat?", "لعبة تستعمل Easy Anti-Cheat؟"),
     ("games.eac_d", "Pick what you want to play; the guide shows only its steps.", "اختر ما تريد أن تلعب، ويعرض الدليل خطواته فقط."),
     // settings
