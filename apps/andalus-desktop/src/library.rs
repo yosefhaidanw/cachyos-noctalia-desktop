@@ -63,6 +63,14 @@ pub fn open_image(path: &Path) -> Option<image::DynamicImage> {
     image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()
 }
 
+/// Written in one piece: the encoder hands over a byte at a time, and straight into a file each of
+/// them is a question to the kernel (a card took 300 ms instead of 13).
+pub fn save_jpeg(to: &Path, img: &image::RgbImage, quality: u8) -> Option<()> {
+    let mut b = Vec::with_capacity(256 << 10);
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut b, quality).encode_image(img).ok()?;
+    fs::write(to, b).ok()
+}
+
 fn mtime(p: &Path) -> u64 {
     fs::metadata(p)
         .and_then(|m| m.modified())
@@ -289,8 +297,7 @@ fn process(path: &Path, category: &str, mt: u64, old: Option<&Wallpaper>) -> Opt
             let (width, height) = (img.width(), img.height());
             let rgb = img.resize_to_fill(THUMB_W, THUMB_H, FilterType::Triangle).to_rgb8();
             let _ = fs::create_dir_all(paths::thumbs_dir());
-            let mut f = fs::File::create(&thumb).ok()?;
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, 86).encode_image(&rgb).ok()?;
+            save_jpeg(&thumb, &rgb, 86)?;
             (rgb, width, height)
         }
     };

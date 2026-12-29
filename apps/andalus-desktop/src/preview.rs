@@ -97,6 +97,10 @@ pub fn bar_overlay_name(id: &str, t: &crate::settings::Taskbar) -> String {
     }
 }
 
+/// Cards are also made by themselves, when the wallpaper changes in the middle of a game: never on
+/// every core at once.
+const CARD_THREADS: usize = 3;
+
 /// Ok = the card (or the fallback); Err = (overlay, card file, id) still to compose.
 type Step = Result<Option<PathBuf>, (PathBuf, PathBuf, String)>;
 
@@ -133,7 +137,7 @@ fn compose(
     let base: std::sync::OnceLock<Option<RgbaImage>> = std::sync::OnceLock::new();
     let _ = fs::create_dir_all(dir);
     // cards already made (and the fallbacks) at once; only the missing ones are composed, in
-    // parallel as before but in threads that end with the call (the global pool kept a thread per
+    // parallel (a few at a time), in threads that end with the call (the global pool kept a thread per
     // CPU alive in the resident instance for good)
     let steps = plan(ids, wall, walls, overlays, dir, &fallback);
     let make = |(ov, file, id): &(PathBuf, PathBuf, String)| -> Option<PathBuf> {
@@ -149,8 +153,7 @@ fn compose(
         blend(&mut card, &over);
         let rgb = image::DynamicImage::ImageRgba8(card).to_rgb8();
         let tmp = file.with_extension("tmp");
-        let mut f = fs::File::create(&tmp).ok()?;
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut f, 88).encode_image(&rgb).ok()?;
+        crate::library::save_jpeg(&tmp, &rgb, 88)?;
         fs::rename(&tmp, file).ok()?;
         Some(file.clone())
     };
@@ -158,7 +161,7 @@ fn compose(
     let made: Vec<Option<PathBuf>> = match todo.len() {
         0 => Vec::new(),
         1 => vec![make(todo[0])],
-        n => match rayon::ThreadPoolBuilder::new().num_threads(n.min(std::thread::available_parallelism().map_or(4, |p| p.get()))).build() {
+        n => match rayon::ThreadPoolBuilder::new().num_threads(n.min(CARD_THREADS)).build() {
             Ok(pool) => pool.install(|| todo.par_iter().map(|t| make(t)).collect()),
             Err(_) => todo.iter().map(|t| make(t)).collect(),
         },
@@ -186,6 +189,15 @@ fn compose(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "a measurement"]
+    fn weigh() {
+        let ms = |w| { let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 }; unsafe { libc::clock_gettime(w, &mut t) }; t.tv_sec as f64 * 1000.0 + t.tv_nsec as f64 / 1e6 };
+        let (c, t) = (ms(libc::CLOCK_PROCESS_CPUTIME_ID), ms(libc::CLOCK_MONOTONIC));
+        warm(&PathBuf::from(std::env::var("W").unwrap()));
+        eprintln!("cards: {:.0} ms of processor time in {:.0} ms", ms(libc::CLOCK_PROCESS_CPUTIME_ID) - c, ms(libc::CLOCK_MONOTONIC) - t);
+    }
 
     #[test]
     fn side_rail_card_follows_the_setting() {

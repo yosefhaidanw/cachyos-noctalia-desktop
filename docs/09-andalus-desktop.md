@@ -264,12 +264,16 @@ Measured in 0.20.2 on the reference PC at 2560x1440, in percent of **one** proce
 | the programs widget ("Dashboard") | 0.7 | 0.4 |
 | memory of its own after a wallpaper change | 117 MB | 19 MB |
 
+The layout and taskbar cards, which are made anew at each wallpaper change: 2.6 s of processor time on
+up to 9 cores at once (5.3 s in daily use), now 0.18 s on three.
+
 The rules behind it, for whoever adds a drawing that moves:
 
 - **No path in a frame.** GTK paints `push_fill` and `push_stroke` on the processor and uploads the
   picture, every frame. Bars are rounded rectangles (`visual::pills`), which the graphics card draws.
   A line that bends is painted into a mask (`slant::mask_texture`) and kept for as long as it is the
   same: of the ridgelines only the newest one is painted for each frame.
+- **Write a file in one piece** (`library::save_jpeg`): an image encoder hands over single bytes.
 - **Give memory back** (`pace::give_back`) after pictures of the screen's size were decoded: glibc
   keeps their room otherwise.
 - **End what you start** before the new version takes the place of the old one: `exec` keeps the
