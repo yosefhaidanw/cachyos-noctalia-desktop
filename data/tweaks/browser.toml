@@ -7,8 +7,8 @@ schema = 1
 
 [[tweak]]
 id = "brave-debloat"
-name = "Brave: debloated and hardened"
-description = "A browser policy: no Rewards, Wallet, VPN, Leo or News; Global Privacy Control, De-AMP, HTTPS when available, third-party cookies blocked, WhatsApp as an app. Brave then says \"Managed by your organization\": that is this policy."
+name = "Brave without the extras"
+description = "Hides Rewards, Wallet, VPN, News and the AI helper, blocks more tracking and adds WhatsApp as an app. Brave then says \"Managed by your organization\": that is this setting."
 category = "browser"
 risk = ["root", "file"]
 when_installed = ["brave-bin"]
@@ -20,8 +20,8 @@ source = "brave/policies/andalus-brave.json"
 
 [[tweak]]
 id = "brave-user"
-name = "Brave: Aggressive Shields, extensions, WhatsApp app"
-description = "Shields Aggressive, no new-tab widgets, Privacy Badger + Consent-O-Matic, Brave as default browser, WhatsApp as an app at login."
+name = "Brave: block more ads and trackers"
+description = "Stricter blocking, an empty new tab page and two small helpers (Privacy Badger, Consent-O-Matic). A few sites may look broken."
 category = "browser"
 risk = ["desktop", "file"]
 when_installed = ["brave-bin"]

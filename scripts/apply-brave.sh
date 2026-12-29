@@ -9,10 +9,9 @@
 #  3. Extensions via "External Extensions" (Chrome Web Store, auto-update, user can remove):
 #     Privacy Badger, Consent-O-Matic. uBlock Origin is MV2 and is NOT on the Web Store anymore:
 #     enable it by hand at brave://settings/extensions/v2 (Brave hosts it).
-#  4. Brave = default browser.
-#  5. WhatsApp as a Brave app (PWA, policy WebAppInstallForceList; app-id is derived from the URL so it
-#     is the same on every machine): renamed "WhatsApp", menu metadata, autostart at login.
-# The profile part (2-5) is data/tasks/brave-user.sh, which Andalus Center also runs (its root tweak
+#  4. WhatsApp as a Brave app (PWA, policy WebAppInstallForceList; app-id is derived from the URL so it
+#     is the same on every machine): renamed "WhatsApp", menu metadata.
+# The profile part (2-4) is data/tasks/brave-user.sh, which Andalus Center also runs (its root tweak
 # brave-debloat installs the policy file).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"

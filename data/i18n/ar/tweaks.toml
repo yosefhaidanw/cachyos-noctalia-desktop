@@ -38,8 +38,8 @@ description = "تشغيل خدمة LACT ليعمل تطبيقه. أي جهد أ�
 notes = "ليست ضمن أي مجموعة جاهزة: شغّلها فقط إن أردت تعديل البطاقة بنفسك. وعندها يستطيع كل حساب مدير (مجموعة wheel) تعديلها دون كلمة مرور."
 
 [tweak.brave-debloat]
-name = "Brave: نظيف ومحصّن"
-description = "سياسة للمتصفح: بلا Rewards وWallet وVPN وLeo وNews؛ مع Global Privacy Control وDe-AMP وHTTPS متى توفّر، وحجب ملفات تعريف الارتباط من الأطراف الخارجية، وWhatsApp كتطبيق. سيعرض Brave بعدها «Managed by your organization»: وهي هذه السياسة."
+name = "Brave بلا زوائد"
+description = "يخفي المكافآت والمحفظة وVPN والأخبار ومساعد الذكاء الاصطناعي، ويحجب تتبّعًا أكثر، ويضيف WhatsApp تطبيقًا. يقول Brave بعدها «Managed by your organization»: وهو هذا الإعداد."
 notes = "يعرض Brave بعدها «Managed by your organization» في قائمته وإعداداته: وهي هذه السياسة (‎/etc/brave/policies/managed/andalus-brave.json)، لا جهة عمل. ترقية HTTPS على المستوى القياسي (صفحات HTTP مثل صفحة الموجّه تبقى تفتح). أما Shields في الوضع الصارم وPrivacy Badger وConsent-O-Matic فإعدادات الملف الشخصي للمتصفح: الإعداد brave-user."
 
 [tweak.drivers]
@@ -175,8 +175,8 @@ description = "عرض دوّار للخلفيات (Win+Alt+W)، و8 تخطيطا
 notes = "البرنامج نفسه يأتي مع الحزمة andalus-studio. عناصر التخطيطات تحتاج Noctalia، وشاشة القفل مخصّصة لـ KDE Plasma 6.8."
 
 [tweak.brave-user]
-name = "Brave: حماية صارمة وإضافات وتطبيق WhatsApp"
-description = "Shields في الوضع الصارم، وبلا عناصر في صفحة اللسان الجديد، وPrivacy Badger وConsent-O-Matic، وBrave متصفحًا افتراضيًا، وWhatsApp تطبيقًا يبدأ عند تسجيل الدخول."
+name = "Brave: حجب أقوى للإعلانات والتتبّع"
+description = "حجب أشد، وصفحة لسان جديد فارغة، ومساعدان صغيران (Privacy Badger وConsent-O-Matic). قد يختلّ شكل مواقع قليلة."
 notes = "يجب إغلاق Brave. يكمّل brave-debloat (السياسة). أما uBlock Origin ففعّله يدويًا من brave://settings/extensions/v2."
 
 [tweak.kde-desktop-basics]

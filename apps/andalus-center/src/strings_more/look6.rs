@@ -8,7 +8,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tw6.notes", "Good to know", "من المفيد معرفته"),
     // one line per tweak (tws.<id>); a tweak without one shows the first sentence of its description
     ("tws.brave-debloat", "No Rewards, Wallet or News; stricter privacy", "بلا مكافآت أو محفظة أو أخبار، وخصوصية أشد"),
-    ("tws.brave-user", "Strong ad blocking, privacy add-ons, WhatsApp app", "حظر قوي للإعلانات وإضافات للخصوصية وتطبيق واتساب"),
+    ("tws.brave-user", "Stronger ad blocking and two privacy add-ons", "حجب أقوى للإعلانات وإضافتان للخصوصية"),
     ("tws.kde-look", "Dark apps and panels with Klassy icons", "تطبيقات ولوحات داكنة مع أيقونات Klassy"),
     ("tws.kde-fonts", "Inter for menus, JetBrains Mono for code", "خط Inter للقوائم وJetBrains Mono للبرمجة"),
     ("tws.kwin-effects", "Blur behind panels, a genie minimise", "تمويه خلف اللوحات وتصغير بحركة المصباح السحري"),

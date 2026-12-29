@@ -4,10 +4,11 @@
 #    page; no push-messaging channel, no WebTorrent (profile settings: no policy exists for them)
 #  - Privacy Badger and Consent-O-Matic from the Chrome Web Store (auto-update; removable).
 #    uBlock Origin (MV2) is not on the Web Store: enable it by hand at brave://settings/extensions/v2
-#  - Brave = default browser
-#  - the WhatsApp Brave app (installed by the policy) renamed "WhatsApp", in the menu, started at login
-# Brave must be closed. Without a profile yet (Brave never started) only the extensions and the
-# default browser are set: start Brave once, close it, and apply again for the rest.
+#  - the WhatsApp Brave app (installed by the policy) is called "WhatsApp" in the menu
+# It leaves the default browser and what starts at login alone: those are chosen on pages of their own
+# (up to 0.19 it set both; what it set then stays until the person changes it there).
+# Brave must be closed. Without a profile yet (Brave never started) only the extensions are set: start
+# Brave once, close it, and apply again for the rest.
 source "$(dirname "$0")/lib/common.sh"
 prof="$CFG/BraveSoftware/Brave-Browser"
 pref="$prof/Default/Preferences"
@@ -15,8 +16,7 @@ EXT=(pkehgijcmpdhfbdbbnkijodmdjhbjlgp mdjildafknihdffpkfmmpnpoiajfjnjd)   # Priv
 EXT_JSON='{
   "external_update_url": "https://clients2.google.com/service/update2/crx"
 }'
-MIMES=(x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml)
-wa="brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default"; waf="$APPS/$wa.desktop"; wa_auto="$CFG/autostart/whatsapp.desktop"
+wa="brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default"; waf="$APPS/$wa.desktop"
 
 prefs_py() {  # prefs_py check|apply <Preferences>
   python3 -I - "$1" "$2" <<'PY'
@@ -61,11 +61,8 @@ if [ "$CHECK" = 1 ]; then
     have python3 || cannot "python3 is missing"
     prefs_py check "$pref" || DIFFS=$((DIFFS + 1))
   fi
-  for m in "${MIMES[@]}"; do [ "$(mime_query "$m")" = brave-browser.desktop ] || differ "default browser for $m"; done
   if [ -f "$waf" ]; then
     cmp -s <(wa_fixed) "$waf" || differ "WhatsApp launcher name/icon"
-    # (the person switched its start off: that stays)
-    autostart_off "$wa_auto" || cmp -s <(wa_fixed; echo 'X-KDE-autostart-after=panel') "$wa_auto" || differ "WhatsApp autostart"
   fi
   finish
 fi
@@ -82,13 +79,8 @@ if [ -f "$pref" ]; then
 else
   echo "No Brave profile yet: start Brave once, close it, and apply again for the Aggressive setting."
 fi
-mime_default brave-browser.desktop "${MIMES[@]}"
 if [ -f "$waf" ]; then
   if ! cmp -s <(wa_fixed) "$waf"; then wa_fixed > "$waf.andalus-new" && mv -f "$waf.andalus-new" "$waf"; fi
-  if ! autostart_off "$wa_auto"; then
-    mkdir -p "$CFG/autostart"
-    { cat "$waf"; echo 'X-KDE-autostart-after=panel'; } > "$wa_auto"
-  fi
   kbuildsycoca6 >/dev/null 2>&1 || true
 else
   echo "WhatsApp app not installed yet: start Brave, wait ~1 min, close it, and apply again."
