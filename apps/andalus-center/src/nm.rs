@@ -54,6 +54,13 @@ pub enum Link {
     Wifi(String),
 }
 
+impl Link {
+    /// The same connection (a cable's speed may be told a moment later).
+    pub fn same(&self, o: &Link) -> bool {
+        self == o || matches!((self, o), (Link::Cable(_), Link::Cable(_)))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Radio {
     /// no Wi-Fi card
@@ -91,6 +98,8 @@ pub struct Place {
     /// a faster band of the same network is strong here, too
     pub faster: Option<Band>,
     pub in_use: bool,
+    /// it is just being connected to (by us or by the system)
+    pub busy: bool,
     /// its saved profile
     pub saved: Option<String>,
     card: String,
@@ -269,17 +278,18 @@ fn places(t: &Things, saved: &BTreeMap<String, Saved>, cards: &[String]) -> Vec<
         strength: u8,
         band: Band,
         used: bool,
+        busy: bool,
         card: String,
         path: String,
     }
     let mut all: BTreeMap<(Vec<u8>, Lock), Vec<Point>> = BTreeMap::new();
     for card in cards {
         // (it has the point from the first moment on, also while the password is still asked for)
-        let used = t.way(card, WIRELESS, "ActiveAccessPoint").filter(|_| t.get::<u32>(card, DEVICE, "State") == Some(100));
+        let (now, state) = (t.way(card, WIRELESS, "ActiveAccessPoint"), t.get::<u32>(card, DEVICE, "State").unwrap_or(0));
         for path in t.ways(card, WIRELESS, "AccessPoints") {
             let Some(ssid) = t.get::<Vec<u8>>(&path, POINT, "Ssid").filter(|s| s.iter().any(|b| *b != 0)) else { continue };
             let n = |k: &str| t.get::<u32>(&path, POINT, k).unwrap_or(0);
-            let point = Point { strength: t.get(&path, POINT, "Strength").unwrap_or(0), band: Band::of(n("Frequency")), used: used.as_ref() == Some(&path), card: card.clone(), path: path.clone() };
+            let point = Point { strength: t.get(&path, POINT, "Strength").unwrap_or(0), band: Band::of(n("Frequency")), used: state == 100 && now.as_ref() == Some(&path), busy: (40..100).contains(&state) && now.as_ref() == Some(&path), card: card.clone(), path: path.clone() };
             all.entry((ssid, lock(n("Flags"), n("WpaFlags"), n("RsnFlags")))).or_default().push(point);
         }
     }
@@ -290,7 +300,7 @@ fn places(t: &Things, saved: &BTreeMap<String, Saved>, cards: &[String]) -> Vec<
             let faster = points.iter().filter(|x| p.band == Band::G2 && x.band > p.band && x.strength >= GOOD).max_by_key(|x| x.strength).map(|x| x.band);
             // (an open network that only calls itself like a saved one is another network)
             let saved = saved.iter().find(|(_, s)| s.ssid == ssid && s.lock == Some(lock) && !s.hotspot).map(|(p, _)| p.clone());
-            Some(Place { name: clean_name(&String::from_utf8_lossy(&ssid)), ssid, lock, strength: p.strength, band: p.band, faster, in_use: p.used, saved, card: p.card.clone(), point: p.path.clone() })
+            Some(Place { name: clean_name(&String::from_utf8_lossy(&ssid)), ssid, lock, strength: p.strength, band: p.band, faster, in_use: p.used, busy: points.iter().any(|p| p.busy), saved, card: p.card.clone(), point: p.path.clone() })
         })
         .collect();
     v.sort_by(|a, b| (b.in_use, b.saved.is_some(), b.strength).cmp(&(a.in_use, a.saved.is_some(), a.strength)).then_with(|| a.ssid.cmp(&b.ssid)));

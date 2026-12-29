@@ -27,6 +27,10 @@ use std::time::{Duration, Instant};
 const SCAN_REST: Duration = Duration::from_secs(20);
 /// Tailscale and the router are asked again when the window comes back, but not sooner than this.
 const AGAIN: Duration = Duration::from_secs(10);
+/// So long the first networks take to come in after Wi-Fi was switched on.
+const COME_IN: Duration = Duration::from_secs(8);
+/// So long NetworkManager may take to find out whether a new connection has internet.
+const SETTLES: Duration = Duration::from_secs(4);
 /// So many devices stand open, the others are folded.
 const DEVICES: usize = 6;
 /// The suggestion of Tailscale, once put away (settings: `suggest.away`).
@@ -129,7 +133,8 @@ fn quality(v: &nm::View, router: Router) -> String {
     s.join(" ")
 }
 
-fn head(f: &Facts) -> Head {
+/// `new`: connected a moment ago, and NetworkManager has not looked for the internet yet.
+fn head(f: &Facts, new: bool) -> Head {
     let say = |title: String, sub: String| Head { title, sub, level: None, go: None };
     let bad = |h: Head, go: Go| Head { level: Some(Level::Warn), go: Some(go), ..h };
     let v = match &f.nm {
@@ -165,6 +170,7 @@ fn head(f: &Facts) -> Head {
             let h = Head { level: Some(Level::Warn), ..say(named("nw.portal", "nw.portal_cable"), tr("nw.portal_d").into()) };
             Head { go: Some(v.sign_in.clone().map_or(Go::Help, Go::SignIn)), ..h }
         }
+        Reach::Limited | Reach::None if new => say(named("nw.linked", "nw.linked_cable"), tr("nw.new_d").into()),
         Reach::Limited | Reach::None => bad(say(named("nw.limited", "nw.limited_cable"), tr("nw.limited_d").into()), Go::Help),
         Reach::Unknown => say(named("nw.linked", "nw.linked_cable"), tr("nw.unknown_d").into()),
     }
@@ -284,10 +290,15 @@ struct Ui {
     built: RefCell<Option<Shape>>,
     wifi: RefCell<Option<Rooms>>,
     vpns: RefCell<Vec<(String, SwitchRow)>>,
-    home: RefCell<Option<FactRow>>,
+    /// the row of the address at home, and what stands in it
+    home: RefCell<Option<(FactRow, Option<String>)>>,
+    share: RefCell<Option<gtk::Button>>,
+    /// the connection is this one since then (without a time: since before the page opened)
+    since: RefCell<Option<(Link, Option<Instant>)>>,
     /// the networks that have a row: those saved, the others
     mine: RefCell<Vec<String>>,
     others: RefCell<Vec<String>>,
+    came: Cell<Option<Instant>>,
     knots: RefCell<HashMap<String, Knot>>,
     tries: RefCell<HashMap<String, Try>>,
     watch: RefCell<Option<nm::Watch>>,
@@ -307,9 +318,7 @@ struct Shape {
     may: bool,
     vpns: Vec<String>,
     foreign: Vec<String>,
-    address: Option<String>,
     tail: Option<Tail>,
-    share: bool,
     here: bool,
 }
 
@@ -322,9 +331,7 @@ impl Shape {
             vpns: v.map(|v| v.vpns.iter().map(|x| x.name.clone()).collect()).unwrap_or_default(),
             // (Tailscale has its own room)
             foreign: f.foreign.iter().filter(|n| !n.starts_with("tailscale")).cloned().collect(),
-            address: f.address(),
             tail: f.tail.clone().filter(|t| t.state != State::Unclear),
-            share: v.is_some_and(nm::View::can_share),
             here: f.nm != Seen::NotHere,
         }
     }
@@ -357,8 +364,11 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
         wifi: RefCell::default(),
         vpns: RefCell::default(),
         home: RefCell::default(),
+        share: RefCell::default(),
+        since: RefCell::default(),
         mine: RefCell::default(),
         others: RefCell::default(),
+        came: Cell::new(None),
         knots: RefCell::default(),
         tries: RefCell::default(),
         watch: RefCell::default(),
@@ -471,7 +481,7 @@ impl Ui {
 
     fn follow(self: &Rc<Self>) {
         let (Some(st), Some(f)) = (self.st.upgrade(), self.facts.borrow().clone()) else { return };
-        match head(&f).go {
+        match head(&f, self.is_new()).go {
             Some(Go::SignIn(u)) => {
                 // (http, and from NetworkManager's own settings: nm.rs)
                 if let Err(e) = gio::AppInfo::launch_default_for_uri(&u, gio::AppLaunchContext::NONE) {
@@ -487,12 +497,35 @@ impl Ui {
     fn show(self: &Rc<Self>) {
         let Some(f) = self.facts.borrow().clone() else { return };
         let shape = Shape::of(&f);
+        self.mark_new(&f);
         if self.built.borrow().as_ref() != Some(&shape) {
             let first = self.built.replace(Some(shape)).is_none();
             self.lay(&f, first);
         }
         self.tell();
         super::phone::press(&self.page.root);
+    }
+
+    fn is_new(&self) -> bool {
+        self.since.borrow().as_ref().is_some_and(|(_, t)| t.is_some_and(|t| t.elapsed() < SETTLES))
+    }
+
+    /// The connection became another one while the page is open: its check needs a moment.
+    fn mark_new(self: &Rc<Self>, f: &Facts) {
+        let Some(v) = f.view() else { return };
+        let first = self.since.borrow().is_none();
+        if self.since.borrow().as_ref().is_some_and(|(l, _)| l.same(&v.link)) {
+            return;
+        }
+        self.since.replace(Some((v.link.clone(), (!first).then(Instant::now))));
+        if !first {
+            let w = Rc::downgrade(self);
+            glib::timeout_add_local_once(SETTLES + Duration::from_millis(100), move || {
+                if let Some(u) = w.upgrade() {
+                    u.tell();
+                }
+            });
+        }
     }
 
     /// The rooms, in their order.
@@ -514,7 +547,7 @@ impl Ui {
                 f.open(true);
             }
         }
-        rooms.extend(self.address_room(f, &shape));
+        rooms.push(self.address_room(&shape));
         if let Some(t) = &shape.tail {
             rooms.push(self.devices_room(&st, t));
         }
@@ -525,12 +558,16 @@ impl Ui {
         rooms.iter().for_each(|r| self.page.put(r));
         let mut ways = vec![link_row(&st, Sign::Glyph("perf"), tr("nw.w_speed"), tr("nw.w_speed_d"), To::Page("troubleshoot", Some("network")))];
         if shape.here {
-            if shape.share {
-                ways.push(link_row(&st, Sign::Glyph("globe"), tr("nw.w_share"), tr("nw.w_share_d"), To::Kde("kcm_mobile_hotspot")));
-            }
             ways.push(link_row(&st, Sign::Glyph("net"), tr("nw.w_kde"), tr("nw.w_kde_d"), To::Kde("kcm_networkmanagement")));
         }
         ways.push(link_row(&st, Sign::Glyph("tune"), tr("nw.w_proxy"), tr("nw.w_proxy_d"), To::Kde("kcm_proxy")));
+        // (the last one, as it comes and goes with the cable: the others keep their places)
+        self.share.replace(None);
+        if shape.here {
+            let r = link_row(&st, Sign::Glyph("globe"), tr("nw.w_share"), tr("nw.w_share_d"), To::Kde("kcm_mobile_hotspot"));
+            self.share.replace(Some(r.clone()));
+            ways.push(r);
+        }
         self.page.last(&links(tr("nw.ways"), &ways));
         if first {
             // ("net-address": the part's word, then the row's)
@@ -543,7 +580,7 @@ impl Ui {
     /// What stands in the rooms now.
     fn tell(self: &Rc<Self>) {
         let Some(f) = self.facts.borrow().clone() else { return };
-        let h = head(&f);
+        let h = head(&f, self.is_new());
         self.status.say(&h.title, &h.sub);
         self.status.level(h.level);
         self.go.set_visible(h.go.is_some());
@@ -554,6 +591,15 @@ impl Ui {
                 Go::Kde => "nw.go_kde",
             }));
         }
+        if let Some((r, now)) = self.home.borrow_mut().as_mut().filter(|(_, now)| *now != f.address()) {
+            *now = f.address();
+            r.set(now.as_deref().unwrap_or_default());
+            r.copy();
+            r.row.set_what(tr(if now.is_some() { "nw.a_home_d" } else { "nw.a_none" }));
+        }
+        if let Some(r) = self.share.borrow().as_ref() {
+            r.set_visible(f.view().is_some_and(nm::View::can_share));
+        }
         let Some(v) = f.view() else { return };
         if let Some(r) = self.wifi.borrow().as_ref() {
             r.quiet.set(true);
@@ -561,6 +607,7 @@ impl Ui {
             r.quiet.set(false);
             r.switch.set_sensitive(v.may && v.radio != Radio::Blocked);
             let on = v.radio == Radio::On;
+            self.arrive(v);
             // the one in use has its row in front, not in the fold (also one that was joined elsewhere)
             if let Some(p) = v.in_use().map(id_of).filter(|i| !self.mine.borrow().contains(i)) {
                 self.others.borrow_mut().retain(|i| *i != p);
@@ -672,6 +719,26 @@ impl Ui {
         self.others.replace(others.into_iter().map(id_of).collect());
     }
 
+    /// Wi-Fi was just switched on, or nothing was seen at first: the networks come in one after the
+    /// other. Those of the first moments get a row at the end; later ones wait for "Look again".
+    fn arrive(&self, v: &nm::View) {
+        if v.places.is_empty() {
+            return;
+        }
+        if self.mine.borrow().is_empty() && self.others.borrow().is_empty() {
+            self.came.set(Some(Instant::now()));
+            return self.sort(v);
+        }
+        if self.came.get().is_some_and(|t| t.elapsed() < COME_IN) {
+            for p in &v.places {
+                let id = id_of(p);
+                if !self.mine.borrow().contains(&id) && !self.others.borrow().contains(&id) {
+                    if p.saved.is_some() { &self.mine } else { &self.others }.borrow_mut().push(id);
+                }
+            }
+        }
+    }
+
     /// The rows of `ids`. One whose network went away stays, dimmed, until the person looks again.
     fn fill(self: &Rc<Self>, l: &ThingList, ids: &[String], v: &nm::View) {
         let now: Vec<(String, Option<Place>)> = ids.iter().map(|i| (i.clone(), v.places.iter().find(|p| id_of(p) == *i).cloned())).filter(|(i, p)| p.is_some() || l.get(i).is_some()).collect();
@@ -722,6 +789,7 @@ impl Ui {
             _ if p.in_use => r.say(&state(p), Level::Info),
             Some(Try::Runs(_)) => r.say(tr(if p.saved.is_some() || p.lock == Lock::Open || p.lock == Lock::Veiled { "nw.joining" } else { "nw.joining_new" }), Level::Info),
             Some(Try::Said(s, l)) => r.say(s, *l),
+            None if p.busy => r.say(tr("nw.joining"), Level::Info),
             None => r.say(&state(p), Level::Info),
         }
         if let Some(k) = self.knots.borrow().get(&id) {
@@ -781,6 +849,12 @@ impl Ui {
     }
 
     fn turn_wifi(self: &Rc<Self>, on: bool) {
+        if on {
+            // (they are all gone from sight anyway)
+            self.mine.borrow_mut().clear();
+            self.others.borrow_mut().clear();
+        }
+        self.tries.borrow_mut().retain(|_, t| !matches!(t, Try::Said(..)));
         self.act(async move { nm::set_wifi(on).await });
     }
 
@@ -941,12 +1015,8 @@ impl Ui {
 
     // ----------------------------------------------------------------------- what others type; VPN
 
-    fn address_room(self: &Rc<Self>, f: &Facts, shape: &Shape) -> Option<gtk::Box> {
+    fn address_room(&self, shape: &Shape) -> gtk::Box {
         let me = shape.tail.as_ref().and_then(|t| t.me);
-        let home = f.address();
-        if me.is_none() && home.is_none() {
-            return None;
-        }
         let g = group(tr("nw.address"), tr("nw.address_d"));
         g.root.set_widget_name("at-net-address");
         if let Some(a) = me {
@@ -955,14 +1025,13 @@ impl Ui {
             r.copy();
             g.add(&r.row.clone().at("net-address"));
         }
-        if let Some(a) = home {
-            let r = fact_row(tr("nw.a_home"), &a);
-            r.row.set_what(tr("nw.a_home_d"));
-            r.copy();
-            g.add(&if me.is_none() { r.row.clone().at("net-address") } else { r.row.clone() });
-            self.home.replace(Some(r));
-        }
-        Some(g.root)
+        // (`tell` puts the address in)
+        let r = fact_row(tr("nw.a_home"), "");
+        r.row.set_what(tr("nw.a_none"));
+        r.copy();
+        g.add(&if me.is_none() { r.row.clone().at("net-address") } else { r.row.clone() });
+        self.home.replace(Some((r, None)));
+        g.root
     }
 
     fn vpn_room(self: &Rc<Self>, shape: &Shape) -> Option<gtk::Box> {

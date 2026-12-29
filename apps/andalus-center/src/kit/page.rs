@@ -199,11 +199,15 @@ impl FactRow {
         self.value.set_text(&stat_text(value));
     }
 
-    /// One presses to copy it (an address, a number to tell somebody).
+    /// One presses to copy it (an address, a number to tell somebody). Again after another `set`;
+    /// without a value there is nothing at the row's end.
     pub fn copy(&self) {
+        self.row.no_end();
+        if self.value.text().is_empty() {
+            return;
+        }
         let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         b.add_css_class("k-ends-row");
-        self.row.no_end();
         self.value.set_valign(gtk::Align::Center);
         b.append(&self.value);
         b.append(&super::copy_button(&self.row.name(), &self.value.text()));
