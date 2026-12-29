@@ -67,6 +67,7 @@ pub mod space;
 pub mod startup;
 pub mod state;
 pub mod steamlib;
+pub mod sysupdates;
 pub mod system;
 pub mod times;
 pub mod tour;
