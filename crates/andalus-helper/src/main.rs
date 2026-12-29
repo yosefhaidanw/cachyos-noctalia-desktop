@@ -583,7 +583,7 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
         }
         RootOp::TweakFile { tweak, index } => {
             let t = tw.iter().find(|t| &t.id == tweak).ok_or("unknown tweak")?;
-            let Some(Action::File { path, source, mode }) = t.actions.get(*index) else { return Err("not a file action".into()) };
+            let Some(Action::File { path, source, mode, leave }) = t.actions.get(*index) else { return Err("not a file action".into()) };
             let root = data::files_root().canonicalize().map_err(|e| e.to_string())?;
             let src = root.join(source).canonicalize().map_err(|e| format!("{source}: {e}"))?;
             if !src.starts_with(&root) {
@@ -591,7 +591,7 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             }
             let bytes = std::fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
             let target = PathBuf::from(path);
-            if std::fs::read(&target).is_ok_and(|b| b == bytes) {
+            if std::fs::read(&target).is_ok_and(|b| b == bytes || leave.contains(&tweaks::task_hash(&b))) {
                 return Ok(false);
             }
             // someone's own keyd settings are not ours to replace
@@ -1066,6 +1066,21 @@ esac
         // without pacman there is no leave either
         BIN.set("/nonexistent".into());
         assert!(removal_set(&["player"], None).is_err());
+    }
+
+    #[test]
+    fn a_policy_that_brought_whatsapp_stays_as_it_is() {
+        let d = Scratch::new("policy");
+        let mut tw = tweaks::load().unwrap();
+        tw.retain(|t| t.id == "brave-debloat");
+        let p = d.join("andalus-brave.json");
+        let Action::File { path, .. } = &mut tw[0].actions[0] else { panic!("a file") };
+        *path = p.display().to_string();
+        let old = include_str!("../../andalus-core/tests/brave-policy-0.19.json");
+        std::fs::write(&p, old).unwrap();
+        let op = RootOp::TweakFile { tweak: "brave-debloat".into(), index: 0 };
+        assert_eq!(exec(0, &op, "1", &tw, false), Ok(false));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), old);
     }
 
     #[test]

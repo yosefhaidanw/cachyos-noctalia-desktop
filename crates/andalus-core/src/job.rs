@@ -360,7 +360,7 @@ impl RootOp {
             RootOp::TweakFile { tweak, index } => {
                 let t = tweaks.iter().find(|t| &t.id == tweak).ok_or_else(|| format!("unknown tweak '{tweak}'"))?;
                 match t.actions.get(*index) {
-                    Some(Action::File { path, source, mode }) => {
+                    Some(Action::File { path, source, mode, .. }) => {
                         if !writable_path(path) {
                             return Err(format!("tweak '{tweak}': {path} is not in a directory the helper may write"));
                         }

@@ -91,7 +91,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("preset.essentials", "Essentials", "الأساسيات"),
     ("preset.gamer", "Gamer", "اللاعب"),
     ("preset.creator", "Creator", "المبدع"),
-    ("preset.reference", "Clone reference machine", "نسخة الجهاز المرجعي"),
+    ("preset.reference", "Andalus apps", "تطبيقات أندلس"),
     // ------------------------------------------------------------------ system & tweaks
     ("tw.needs", "Needs {}", "يتطلب {}"),
     ("risk.root", "System", "النظام"),

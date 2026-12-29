@@ -39,7 +39,7 @@ notes = "ليست ضمن أي مجموعة جاهزة: شغّلها فقط إن 
 
 [tweak.brave-debloat]
 name = "Brave بلا زوائد"
-description = "يخفي المكافآت والمحفظة وVPN والأخبار ومساعد الذكاء الاصطناعي، ويحجب تتبّعًا أكثر، ويضيف WhatsApp تطبيقًا. يقول Brave بعدها «Managed by your organization»: وهو هذا الإعداد."
+description = "يخفي المكافآت والمحفظة وVPN والأخبار ومساعد الذكاء الاصطناعي، ويحجب تتبّعًا أكثر. يقول Brave بعدها «Managed by your organization»: وهو هذا الإعداد."
 notes = "يعرض Brave بعدها «Managed by your organization» في قائمته وإعداداته: وهي هذه السياسة (‎/etc/brave/policies/managed/andalus-brave.json)، لا جهة عمل. ترقية HTTPS على المستوى القياسي (صفحات HTTP مثل صفحة الموجّه تبقى تفتح). أما Shields في الوضع الصارم وPrivacy Badger وConsent-O-Matic فإعدادات الملف الشخصي للمتصفح: الإعداد brave-user."
 
 [tweak.drivers]

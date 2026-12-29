@@ -4,7 +4,8 @@
 #    page; no push-messaging channel, no WebTorrent (profile settings: no policy exists for them)
 #  - Privacy Badger and Consent-O-Matic from the Chrome Web Store (auto-update; removable).
 #    uBlock Origin (MV2) is not on the Web Store: enable it by hand at brave://settings/extensions/v2
-#  - the WhatsApp Brave app (installed by the policy) is called "WhatsApp" in the menu
+#  - where Brave made a WhatsApp app (its policy did up to 0.19), it is called "WhatsApp" in the menu.
+#    None is installed here: that is the app "WhatsApp" of the catalogue, a choice of its own
 # It leaves the default browser and what starts at login alone: those are chosen on pages of their own
 # (up to 0.19 it set both; what it set then stays until the person changes it there).
 # Brave must be closed. Without a profile yet (Brave never started) only the extensions are set: start
@@ -82,8 +83,6 @@ fi
 if [ -f "$waf" ]; then
   if ! cmp -s <(wa_fixed) "$waf"; then wa_fixed > "$waf.andalus-new" && mv -f "$waf.andalus-new" "$waf"; fi
   kbuildsycoca6 >/dev/null 2>&1 || true
-else
-  echo "WhatsApp app not installed yet: start Brave, wait ~1 min, close it, and apply again."
 fi
 backup_note
 echo "Brave: start it, then brave://settings/extensions/v2 -> enable uBlock Origin; check brave://policy."

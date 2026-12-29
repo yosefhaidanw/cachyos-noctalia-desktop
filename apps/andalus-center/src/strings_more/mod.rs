@@ -1,6 +1,7 @@
 //! Further string tables, one file per area so parallel work does not collide in strings.rs.
 pub mod apply6;
 pub mod apps;
+pub mod apps7;
 pub mod center6;
 pub mod dash6;
 pub mod devices;
@@ -87,4 +88,5 @@ pub fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'sta
         .chain(games7::STRINGS)
         .chain(computer7::STRINGS)
         .chain(home7::STRINGS)
+        .chain(apps7::STRINGS)
 }
