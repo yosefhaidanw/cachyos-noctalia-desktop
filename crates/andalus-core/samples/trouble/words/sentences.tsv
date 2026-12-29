@@ -1,0 +1,303 @@
+# Everyday sentences: where from (en, ar, the dialects) <tab> the symptoms that are right (any of them) <tab> the sentence. All invented.
+en	no-sound	i cant hear anything
+en	no-sound	my speakers stopped working
+en	no-sound	no audio from hdmi
+en	no-sound	headphones plugged in but nothing comes out
+en	no-sound	sound doesnt work after sleep
+en	mic	nobody can hear me on discord
+en	mic	microphone too quiet
+en	crackle	audio crackles when i play youtube
+en	crackle	popping noise in my headphones
+en	no-internet	i have no wifi
+en	no-internet	websites won't load
+en	no-internet	connected but no internet
+en	wifi	wifi keeps disconnecting
+en	wifi	it doesn't show any wireless networks
+en	no-internet	downloads are super slow
+en	no-internet	internet is so slow today
+en	bt-pair	my airpods wont connect
+en	bt-pair	bluetooth can't find my headset
+en	bt-sound	bluetooth headphones sound terrible
+en	update-fails	it wont let me update
+en	update-fails	error while updating packages
+en	update-fails	invalid or corrupted package pgp signature
+en	update-fails	unable to lock database
+en	get-app	i can't install an app
+en	since-update	everything broke after the last update
+en	no-wake	laptop doesn't turn back on after closing the lid
+en	no-wake	black screen when waking from sleep
+en	battery	battery drains too fast
+en	battery	laptop dies after an hour
+en	hot-loud	fan is really loud
+en	hot-loud	my pc gets very hot
+en	game-slow	low fps in every game
+en	game-slow	games are laggy
+en	game-slow	my game keeps freezing for a second
+en	game-start	the game closes right after i click play
+en	game-start	steam won't open
+en	controller	my xbox controller isn't detected
+en	freeze	computer locks up and i have to hold the power button
+en	freeze	my pc restarts by itself
+en	freeze	everything froze while gaming
+en	app-crash	firefox keeps closing by itself
+en	app-crash	the program does nothing when i click it
+en	slow-pc	my computer is so slow
+en	disk-full	no space left on device
+en	disk-full	my disk is full
+en	clock	the time is wrong by three hours
+en	no-start	computer won't boot
+en	no-start	stuck in emergency mode
+en	boot-menu	windows disappeared from the boot menu
+en	slow-start	it takes forever to boot
+en	shutdown	pc wont turn off
+en	black-flicker	my screen flickers
+en	black-flicker	monitor goes black for a second
+en	screen-wrong	text looks blurry
+en	screen-wrong	i can't choose 144hz
+en	second-screen	second monitor not detected
+en	desktop-gone	the taskbar is gone
+en	letters	arabic letters show as boxes
+en	keyboard	my keyboard types the wrong letters
+en	keyboard	shortcuts stopped working
+en	mouse	touchpad not working
+en	mouse	mouse is too jumpy
+en	printer	printer won't print
+en	printer	cant find my printer
+en	no-sound	souund not wroking
+en	no-internet	intenet very slow
+en	no-wake	wont wake up form sleep
+en	bt-pair	blutooth not conecting
+en	freeze	computer freezs
+fus	no-sound	لا أسمع أي شيء من السماعات
+fus	no-sound	توقف الصوت فجأة
+fus	crackle	الصوت متقطع ومشوش
+fus	mic	الميكروفون لا يعمل
+fus	mic	لا أحد يسمعني في المكالمات
+fus	no-internet	لا يوجد اتصال بالإنترنت
+fus	no-internet	المواقع لا تفتح
+fus	wifi	شبكة الواي فاي لا تظهر
+fus	wifi	ينقطع الواي فاي كل دقيقة
+fus	no-internet	سرعة التحميل ضعيفة جدا
+fus	bt-pair	البلوتوث لا يتصل بالسماعة
+fus	bt-sound	صوت سماعة البلوتوث سيئ
+fus	update-fails	فشل التحديث
+fus	update-fails	يظهر خطأ عند تحديث النظام
+fus	since-update	تعطل كل شيء بعد آخر تحديث
+fus	no-wake	الشاشة تبقى سوداء بعد السكون
+fus	no-wake	لا يعمل الحاسوب بعد إغلاق الغطاء
+fus	battery	البطارية تنفد بسرعة
+fus	hot-loud	صوت المروحة مرتفع
+fus	hot-loud	حرارة الحاسوب مرتفعة
+fus	game-slow	اللعبة بطيئة ومتقطعة
+fus	game-slow	عدد الإطارات منخفض
+fus	game-start	اللعبة لا تبدأ
+fus	game-start	ستيم لا يعمل
+fus	controller	يد التحكم لا تعمل
+fus	freeze	يتجمد الحاسوب ولا يستجيب
+fus	freeze	الجهاز يعيد التشغيل من تلقاء نفسه
+fus	app-crash	البرنامج يغلق نفسه
+fus	slow-pc	الحاسوب بطيء جدا
+fus	disk-full	لا توجد مساحة كافية
+fus	clock	الساعة غير صحيحة
+fus	no-start	الحاسوب لا يقلع
+fus	boot-menu	اختفى ويندوز من قائمة الإقلاع
+fus	black-flicker	الشاشة ترمش
+fus	screen-wrong	الخط ضبابي وغير واضح
+fus	second-screen	الشاشة الثانية لا تعمل
+fus	desktop-gone	اختفى شريط المهام
+fus	letters	الحروف تظهر مربعات
+fus	keyboard	لوحة المفاتيح لا تكتب العربية
+fus	mouse	لوحة اللمس لا تعمل
+fus	printer	الطابعة لا تطبع
+gulf	no-sound	ما اسمع شي من السماعه
+gulf	no-sound	الصوت خربان
+gulf	mic	محد يسمعني بالديسكورد
+gulf	no-internet	النت مقطوع
+gulf	no-internet	مافي نت
+gulf	no-internet	النت وايد بطيء
+gulf	wifi	الواي فاي يفصل كل شوي
+gulf	update-fails	التحديث ما يضبط
+gulf	no-wake	اللابتوب ما يفتح بعد ما اسكره
+gulf	battery	البطاريه تخلص بسرعه
+gulf	hot-loud	الجهاز حار مره
+gulf	game-slow	اللعبه تلق
+gulf	game-slow	القيم يقطع
+gulf	game-start	اللعبة ما تشتغل
+gulf	freeze	الجهاز يهنق
+gulf	freeze	الكمبيوتر يطفي لحاله
+gulf	app-crash	البرنامج ما يفتح معي
+gulf	slow-pc	الجهاز ثقيل
+gulf	no-start	الكمبيوتر ما يشتغل
+gulf	black-flicker	الشاشه تطفي وتشتغل
+gulf	bt-pair	البلوتوث ما يشبك
+gulf	printer	الطابعه ما تطبع
+egy	no-sound	مفيش صوت خالص
+egy	no-sound	السماعة مش شغالة
+egy	mic	المايك مش شغال
+egy	no-internet	النت مش شغال
+egy	no-internet	مفيش نت
+egy	no-internet	النت بطئ اوي
+egy	wifi	الواي فاي بيفصل
+egy	update-fails	التحديث مش راضي ينزل
+egy	no-wake	الجهاز مش بيصحى من السليب
+egy	battery	البطارية بتخلص بسرعة
+egy	hot-loud	المروحة صوتها عالي اوي
+egy	game-slow	اللعبة بتهنج
+egy	game-slow	الفريمات قليلة
+egy	game-start	اللعبة مش بتفتح
+egy	freeze	الكمبيوتر بيهنج
+egy	freeze	الجهاز بيعمل ريستارت لوحده
+egy	app-crash	البرنامج مش عايز يفتح
+egy	slow-pc	الجهاز بطيء اوي
+egy	no-start	الجهاز مش بيفتح
+egy	screen-wrong	الشاشة مش واضحة
+egy	bt-pair	البلوتوث مش لاقي السماعة
+egy	disk-full	الهارد اتملى
+lev	no-sound	ما في صوت
+lev	no-sound	ما عم اسمع شي
+lev	crackle	الصوت عم يخشخش
+lev	no-internet	ما في نت
+lev	no-internet	ما عم يفتح النت
+lev	no-internet	النت كتير بطيء
+lev	wifi	الواي فاي عم يقطع
+lev	update-fails	ما عم يزبط التحديث
+lev	no-wake	الجهاز ما عم يفيق
+lev	battery	البطارية عم تخلص بسرعة
+lev	hot-loud	اللابتوب عم يحمى كتير
+lev	game-slow	اللعبة عم تقطع
+lev	game-start	ما عم تفتح اللعبة
+lev	freeze	الجهاز عم يعلق
+lev	freeze	الكمبيوتر عم يطفي لحالو
+lev	app-crash	البرنامج عم يسكر لحالو
+lev	slow-pc	الكمبيوتر كتير بطيء
+lev	no-start	الكمبيوتر ما عم يقلع
+lev	black-flicker	الشاشة عم ترجف
+lev	printer	الطابعة ما عم تطبع
+lev	desktop-gone	راح الشريط من تحت
+mag	no-sound	الصوت ما خدامش
+mag	no-sound	ماكاينش الصوت
+mag	no-sound	ما نسمع والو
+mag	no-internet	الانترنت ما تمشيش
+mag	no-internet	ماكاش كونيكسيون
+mag	no-internet	الكونيكسيون ثقيلة بزاف
+mag	wifi	الويفي كيتقطع
+mag	update-fails	التحديث ما بغاش يخدم
+mag	battery	الباتري كتسالي دغيا
+mag	hot-loud	البيسي كيسخن بزاف
+mag	game-slow	اللعبة كتلاكي
+mag	game-start	اللعبة ما بغاتش تحل
+mag	freeze	البيسي كيبلوكا
+mag	app-crash	البرنامج ما كيحلش
+mag	slow-pc	البيسي ثقيل برشا
+mag	no-start	البيسي ما كيشعلش
+mag	black-flicker	الايكران كيطفى
+mag	printer	الامبريمانت ما تخدمش
+mis	no-sound	لايوجد صوة
+mis	no-internet	الانتر نت لا يعمل
+mis	keyboard	لوحه المفاتيح لاتعمل
+mis	bt-pair	البلوثوث لا يعمل
+mis	no-start	الحاسب لايعمل
+mis	black-flicker	الشاشه سودا
+mis	game-slow	العبه تقطع
+mix	game-slow	الـ fps نازل
+mix	wifi	wifi ما يشتغل
+mix	game-start	steam ما يفتح
+mix	no-sound	headset ما فيها صوت
+mix	freeze	pc يعلق
+none	-	how do i change the wallpaper
+none	-	install spotify
+none	-	أريد تغيير الخلفية
+none	-	dark mode
+none	-	الوضع الداكن
+none	-	شكرا
+none	-	keyboard layout
+none	-	volume
+none	-	night light
+none	-	كيف أضيف طابعة
+ar	update-fails	التحديث وقف عند النص وما كمل
+ar	update-fails	علق التحديث من ساعة ولا يتحرك
+ar	update-fails	التحديث يعلق كل مرة
+en	update-fails	the update is stuck halfway
+en	update-fails	updating hangs forever
+en	update-fails	the update froze and never finished
+ar	no-wake	سكرت اللابتوب ورجعت فتحته لقيت الشاشة سودا
+ar	no-wake	قفلت اللاب وفتحته تاني ما اشتغلش
+ar	no-wake	طبقت اللابتوب وبعدها ما رجعت الصورة
+en	no-wake	closed the laptop, opened it, screen stays black
+en	no-wake	after i shut the lid nothing comes back
+en	no-wake	i opened my laptop again and the display is black
+ar	game-slow	ماينكرافت يقطع
+ar	game-start	فورتنايت ما يفتح
+ar	game-start	كاونتر سترايك تطلع لوحدها
+en	game-start	elden ring crashes on launch
+en	game-start	valorant wont open
+en	game-slow	cyberpunk runs badly
+en	game-slow	cs2 stutters
+ar	game-slow	قراند يعلق وانا العب
+ar	shutdown	اللابتوب ما يطفي
+ar	shutdown	الجهاز مش راضي يطفي
+ar	shutdown	اضغط ايقاف التشغيل ولا ينطفئ
+ar	shutdown	الكمبيوتر مبيطفيش
+en	shutdown	my computer doesnt switch off
+en	shutdown	pc wont turn off
+en	shutdown	laptop never powers off completely
+ar	freeze	الجهاز يطفي فجأة لحاله
+en	freeze	pc turns off by itself
+ar	bt-pair	سماعة البلوتوث ترفض تتصل
+ar	bt-pair	السماعة ما تشبك بالبلوتوث
+ar	bt-pair	الايربودز مش راضية تتوصل
+en	bt-pair	bluetooth earbuds refuse to connect
+en	bt-pair	my headphones wont pair
+ar	bt-sound	سماعة البلوتوث متصلة بس ما في صوت
+en	bt-sound	bluetooth headphones connected but no sound
+ar	printer	الطابعة تعلق وما تطبع
+ar	disk-full	الهارد صار مليان
+ar	app-crash	ديسكورد يعلق ويسكر
+ar	app-crash	المتصفح يتجمد
+en	app-crash	firefox freezes all the time
+ar	freeze	الجهاز يجمد وانا على المتصفح
+ar	wifi	الواي فاي يعلق
+ar	black-flicker	الشاشة تصير سودا وانا اشتغل
+ar	black-flicker	الشاشة تطفي وترجع
+ar	keyboard	الكيبورد يعلق احيانا
+ar	mouse	الماوس يجمد
+ar	since-update	بعد التحديث الشاشة سودا
+en	since-update	after the update everything is slow
+ar	no-start	الجهاز ما يفتح
+ar	no-start	الجهاز يعلق على الشعار
+en	no-start	stuck at the logo
+ar	desktop-gone	الشريط اللي تحت اختفى
+ar	no-sound	السماعات ما تشتغل
+ar	no-sound	الصوت راح
+ar	update-fails	نزلت التحديث وتجمد في نصه
+ar	update-fails	شاشة التحديث واقفة ما تكمل
+en	update-fails	system update freezes at 60 percent
+en	update-fails	upgrade never completes
+ar	no-wake	لما اغلق غطاء الجهاز وافتحه يبقى اسود
+ar	no-wake	سكرت اللاب ورجعت له ميت
+en	no-wake	shut my laptop for lunch, opened it, black screen
+en	no-wake	i close the lid and it never comes back
+ar	game-start	ببجي تسكر اول ما افتحها
+ar	game-slow	سايبربنك بطيئة وتقطع
+en	game-start	apex legends doesnt start
+en	game-slow	helldivers 2 low fps
+ar	game-start	روبلوكس ما يشتغل عندي
+en	game-start	league of legends closes itself
+ar	shutdown	اضغط اطفاء ويضل شغال
+ar	shutdown	الجهاز ما عم يطفى
+ar	shutdown	الحاسوب لا ينطفئ
+en	shutdown	computer will not shut down
+en	shutdown	it doesn't turn off when i press the power button
+ar	bt-pair	البلوتوث مو راضي يلقط السماعة
+ar	bt-pair	السماعة البلوتوث مش بتتصل
+en	bt-pair	airpods dont connect
+en	bt-pair	cant pair my headset
+ar	bt-sound	شبكت السماعة بلوتوث والصوت ما يطلع منها
+ar	app-crash	البرنامج يهنج ويقفل
+ar	freeze	الكمبيوتر يهنج كل شوي
+en	freeze	computer hangs randomly
+ar	black-flicker	الشاشة تومض وتسود
+ar	printer	الطابعة واقفة ما تستجيب
+en	wifi	wifi hangs until i reconnect
+ar	since-update	من يوم حدثت الجهاز وهو يجمد
+en	mouse	the mouse freezes

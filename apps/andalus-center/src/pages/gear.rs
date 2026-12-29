@@ -83,7 +83,7 @@ async fn upower() -> Vec<Power> {
 }
 
 /// None: this system does not let us see the list.
-async fn read() -> Option<Vec<Device>> {
+pub async fn read() -> Option<Vec<Device>> {
     let power = upower().await;
     engine::bg(move || {
         let root = live::root();
@@ -136,7 +136,7 @@ fn link_name(l: Link) -> (&'static str, &'static str) {
 }
 
 /// Its own name (Latin letters stay in their order), or what it is.
-fn name(d: &Device) -> String {
+pub fn name(d: &Device) -> String {
     if d.name.is_empty() { kind_name(d.kind).into() } else { ltr(&d.name) }
 }
 
@@ -176,7 +176,7 @@ fn battery(b: Battery) -> (String, Option<f64>, &'static str) {
 }
 
 /// The battery in the card's one line.
-fn battery_line(b: Battery) -> String {
+pub fn battery_line(b: Battery) -> String {
     let (word, _, now) = battery(b);
     if matches!(b, Battery::Has { charge: Charge::Charging, .. }) { format!("{word} · {now}") } else { word }
 }
@@ -190,6 +190,8 @@ fn can(f: &Fit) -> Option<&'static str> {
         [Can::Battery] => tr("gr.c_battery"),
         [Can::Lights] => tr("gr.c_lights"),
         [Can::Battery, Can::Settings] => tr("gr.c_settings"),
+        [Can::Settings] => tr("gr.c_driver"),
+        [Can::Buttons, Can::Lights] => tr("gr.c_keys_lights"),
         [Can::Keys] => tr("gr.c_keys"),
         _ => return None,
     })
@@ -508,13 +510,22 @@ impl Page {
         match fit {
             Some((_, a, can)) => self.app(&st, r, a, can),
             None => {
-                let text = if d.kind == Kind::Receiver { tr("gr.behind") } else { tr("gr.works_d") };
+                let text = match d.kind {
+                    Kind::Receiver => tr("gr.behind"),
+                    Kind::Controller => tr("gr.pad"),
+                    _ => tr("gr.works_d"),
+                };
                 r.append(&label(text, &["know-d"]));
                 // (said where one could expect an app)
                 if d.link != Link::Inside && matches!(d.kind, Kind::Mouse | Kind::Keyboard | Kind::Headset) {
                     r.append(&label(tr("gr.unlisted"), &["know-d"]));
                 }
             }
+        }
+        // one more that some people want: to its page, with what it needs
+        if let Some((a, can)) = gear::table().aside(d).and_then(|f| Some((self.ctx.cat.app(&f.app)?, can(f)?))) {
+            let id = a.id.clone();
+            r.append(&way(&st, &ltr(&app_name(a)), can, "chev", move |st| st.go_at("center-apps", Some(id.clone()))));
         }
         match d.kind {
             Kind::Keyboard => r.append(&way(&st, tr("gr.keys"), tr("dev.keyboard"), "chev", |st| st.go_at("devices", Some("keyboard".into())))),

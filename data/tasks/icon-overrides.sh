@@ -9,6 +9,7 @@ source "$(dirname "$0")/lib/common.sh"
 T="${ANDALUS_ICON_THEME:-klassy-dark}"
 K="$DATA_HOME/icons/$T"; O="$K/andalus/scalable"
 SYS_K="/usr/share/icons/$T"
+NOTED="${XDG_STATE_HOME:-$HOME/.local/state}/andalus/icon-overrides/$T.backups"
 if [ "$UNDO" = 1 ]; then
   echo "Icon overrides: undo"
   [ -d "$K/andalus" ] || { echo "  nothing to undo"; exit 0; }
@@ -28,6 +29,7 @@ s = re.sub(r"^(Directories=.*?)andalus/scalable,?", r"\1", s, count=1, flags=re.
 s = re.sub(r"\n?^\[andalus/scalable\]\n(?:(?!\[).*\n?)*", "", s, count=1, flags=re.M)
 open(p, "w", encoding="utf-8").write(s)
 PY
+    backup_forget "$NOTED"
     # only the copy of the package's index is left: not needed any more
     if cmp -s "$K/index.theme" "$SYS_K/index.theme"; then rm -f "$K/index.theme"; rmdir "$K" 2>/dev/null || true; fi
   fi
@@ -54,7 +56,7 @@ done
 if ! grep -q "^\[andalus/scalable\]" "$K/index.theme" || ! grep -q "^Directories=.*andalus/scalable" "$K/index.theme"; then
   if [ "$CHECK" = 1 ]; then differ "$T index.theme: andalus/scalable folder"
   else
-    backup "$K/index.theme"
+    backup "$K/index.theme"; backup_remember "$NOTED"
     python3 -I - "$K/index.theme" <<'PY'
 import sys, re
 p = sys.argv[1]; s = open(p).read()

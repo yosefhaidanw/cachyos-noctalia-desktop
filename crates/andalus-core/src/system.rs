@@ -35,6 +35,8 @@ pub struct System {
     /// virtual names (`provides`) of installed packages -> the packages providing them
     pub provides: BTreeMap<String, Vec<String>>,
     pub flatpaks: BTreeSet<String>,
+    /// those of them that only this account has
+    pub flatpaks_own: BTreeSet<String>,
     pub services: BTreeSet<String>,
     pub user_services: BTreeSet<String>,
     pub groups: BTreeSet<String>,
@@ -230,6 +232,14 @@ fn local_packages(db: &Path) -> (BTreeMap<String, LocalPkg>, BTreeMap<String, Ve
     (pkgs, prov)
 }
 
+/// `flatpak list --app --columns=application,installation`: all, and those of this account alone.
+fn flatpak_list(t: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    let all: Vec<(&str, &str)> = t.lines().map(|l| l.split_once('\t').unwrap_or((l, ""))).map(|(a, i)| (a.trim(), i.trim())).filter(|(a, _)| !a.is_empty()).collect();
+    let of = |own: bool| all.iter().filter(|(_, i)| (*i == "user") == own).map(|(a, _)| a.to_string()).collect::<BTreeSet<String>>();
+    let own = of(true).difference(&of(false)).cloned().collect();
+    (all.iter().map(|(a, _)| a.to_string()).collect(), own)
+}
+
 fn unit_files(user: bool) -> BTreeSet<String> {
     let mut args = vec!["list-unit-files", "--state=enabled", "--no-legend", "--no-pager"];
     if user {
@@ -317,14 +327,9 @@ impl System {
             let has_flatpak = have("flatpak");
             let flatpaks = s.spawn(move || {
                 if has_flatpak {
-                    output("flatpak", &["list", "--app", "--columns=application"], 15)
-                        .unwrap_or_default()
-                        .lines()
-                        .map(|l| l.trim().to_string())
-                        .filter(|l| !l.is_empty())
-                        .collect()
+                    flatpak_list(&output_c("flatpak", &["list", "--app", "--columns=application,installation"], 15).unwrap_or_default())
                 } else {
-                    BTreeSet::new()
+                    Default::default()
                 }
             });
             // the group database (`id -nG <user>`), not this session's groups: a group added since
@@ -338,6 +343,7 @@ impl System {
             let user_services = s.spawn(|| unit_files(true));
             let (os_id, os_like, os_name) = os_release();
             let (packages, provides) = local_packages(Path::new("/var/lib/pacman/local"));
+            let (flatpaks, flatpaks_own) = flatpaks.join().unwrap_or_default();
             System {
                 os_id,
                 os_like,
@@ -347,7 +353,8 @@ impl System {
                 packages,
                 repo_of: repo_of.join().unwrap_or_default(),
                 provides,
-                flatpaks: flatpaks.join().unwrap_or_default(),
+                flatpaks,
+                flatpaks_own,
                 services: services.join().unwrap_or_default(),
                 user_services: user_services.join().unwrap_or_default(),
                 groups: groups.join().unwrap_or_default(),
@@ -382,6 +389,31 @@ impl System {
             .collect()
     }
 
+    /// Which of `going` pacman would not remove, as something that stays needs them, with what that
+    /// is. They are taken out of `going`; what these need in turn stays, too.
+    pub fn held_back(&self, going: &mut Vec<String>) -> Vec<(String, Vec<String>)> {
+        let mut held = vec![];
+        loop {
+            let stays = |p: &String| self.packages.contains_key(p) && !going.contains(p);
+            let mut now: Vec<(String, Vec<String>)> = vec![];
+            for g in going.iter() {
+                let Some(me) = self.packages.get(g) else { continue };
+                let names: Vec<&String> = std::iter::once(g).chain(&me.provides).collect();
+                // another one that stays may provide the same
+                let only = |d: &String| names.contains(&d) && !stays(d) && !self.provides.get(d).is_some_and(|v| v.iter().any(stays));
+                let by: Vec<String> = self.packages.iter().filter(|(n, p)| stays(n) && p.depends.iter().any(only)).map(|(n, _)| n.clone()).collect();
+                if !by.is_empty() {
+                    now.push((g.clone(), by));
+                }
+            }
+            if now.is_empty() {
+                return held;
+            }
+            going.retain(|g| !now.iter().any(|(p, _)| p == g));
+            held.extend(now);
+        }
+    }
+
     /// Arch or a derivative (the only family with a backend so far).
     pub fn is_arch(&self) -> bool {
         self.os_id == "arch" || self.os_like.iter().any(|l| l == "arch")
@@ -402,6 +434,44 @@ impl System {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flatpaks_of_one_account() {
+        let (all, own) = flatpak_list("org.a.B\tsystem\norg.c.D\tuser\norg.e.F\tuser\norg.e.F\tsystem\n\n");
+        assert_eq!(all.len(), 3);
+        assert_eq!(own.into_iter().collect::<Vec<_>>(), ["org.c.D"], "one that is there twice can be removed for the PC");
+    }
+
+    #[test]
+    fn what_is_needed_is_held_back() {
+        let mut s = System::default();
+        let mut add = |n: &str, dep: &[&str], prov: &[&str]| {
+            let v = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+            for p in prov {
+                s.provides.entry(p.to_string()).or_default().push(n.to_string());
+            }
+            s.packages.insert(n.into(), LocalPkg { depends: v(dep), provides: v(prov), ..Default::default() });
+        };
+        add("player", &["codec", "ui"], &[]);
+        add("codec", &["bits"], &[]);
+        add("bits", &[], &[]);
+        add("ui", &[], &[]);
+        add("jack-a", &[], &["jack"]);
+        add("jack-b", &[], &["jack"]);
+        add("synth", &["jack"], &[]);
+        let held = |l: &[&str]| {
+            let mut g: Vec<String> = l.iter().map(|x| x.to_string()).collect();
+            let h = s.held_back(&mut g);
+            (g, h.into_iter().map(|(p, by)| format!("{p}<{}", by.join(","))).collect::<Vec<_>>())
+        };
+        assert_eq!(held(&["player", "codec", "bits"]).0.len(), 3, "all of them together");
+        assert_eq!(held(&["codec"]), (vec![], vec!["codec<player".to_string()]));
+        // what a held one needs is held, too
+        assert_eq!(held(&["bits", "codec"]).1, ["codec<player", "bits<codec"]);
+        assert_eq!(held(&["jack-a"]).0, ["jack-a"], "the other one does");
+        assert_eq!(held(&["jack-a", "jack-b"]).1.len(), 2);
+        assert!(held(&["not-here"]).1.is_empty());
+    }
 
     #[test]
     fn desc_parsing() {

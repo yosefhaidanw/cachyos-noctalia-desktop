@@ -400,6 +400,10 @@ a VPN, the address.
 - The firewall is opened by the tweak `firewall-lan-sharing`, through the review: only for the network
   this PC is on now. On another network the page says for which one the rule was. Two networks with
   the same address range (192.168.1.0/24 is common) cannot be told apart by it.
+- That tweak is also there in single steps, a switch each on the page Firewall: `firewall-on`,
+  `firewall-kdeconnect`, `-localsend`, `-steam`, `-minecraft`, `-sunshine`. The rules are the same ones, so
+  each side sees what the other did and an old run can still be undone (`tests/firewall_undo.rs`). It
+  stays in the data, without a card, for the profiles, the tour and the history.
 - `kdeconnect.rs` asks KDE Connect on the session's bus and never starts it; it follows its signals, so
   nothing asks again and again. Pairing happens in KDE Connect's own window. Names of devices pass
   `clean_name` and are never logged.

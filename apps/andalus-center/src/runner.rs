@@ -165,6 +165,11 @@ fn root_step(i: usize, op: &RootOp, names: &TweakNames, owner: Option<&String>) 
         RootOp::Install { packages } => (Phase::Packages, crate::i18n::trn("ap.t_install", packages.len(), &[]), crate::widgets::ltr(&packages.join(" ")), 20 + 4 * packages.len() as u32),
         RootOp::Remove { packages } => (Phase::Packages, crate::i18n::trn("ap.t_remove", packages.len(), &[]), crate::widgets::ltr(&packages.join(" ")), 8 + packages.len() as u32),
         RootOp::Flatpak { apps } => (Phase::Packages, crate::i18n::trn("ap.t_flatpak", apps.len(), &[]), crate::widgets::ltr(&apps.join(" ")), 30 + 45 * apps.len() as u32),
+        RootOp::RemoveNamed { packages, along } => {
+            let all: Vec<&str> = packages.iter().chain(along).map(String::as_str).collect();
+            (Phase::Packages, crate::i18n::trn("ap.t_remove", all.len(), &[]), crate::widgets::ltr(&all.join(" ")), 8 + all.len() as u32)
+        }
+        RootOp::FlatpakRemove { apps } => (Phase::Packages, crate::i18n::trn("ap.t_flatpak_out", apps.len(), &[]), crate::widgets::ltr(&apps.join(" ")), 4 + 2 * apps.len() as u32),
         RootOp::Drivers => (Phase::Packages, tr("ap.t_drivers").into(), tr("p6.d_drivers").into(), 60),
         RootOp::TweakFile { tweak, .. } => {
             let (name, desktop) = names.get(tweak).cloned().unwrap_or_else(|| (tweak.clone(), false));
@@ -296,6 +301,8 @@ pub fn run(task: Task, tx: Tx, answers: Answers, cancel: Arc<AtomicBool>, fake: 
         send(&tx, Msg::Log(format!("  ✗ {e}")));
         return send(&tx, Msg::Finished { failures: 1 });
     }
+    // (nothing that works at once in between: both note what they find before them)
+    let _one = andalus_core::now::alone();
     // what is there now, before anything of this run happens
     if let Task::Apply { work, .. } = &task {
         apply::record_before(&work.run, &work.user);

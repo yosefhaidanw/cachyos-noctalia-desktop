@@ -6,6 +6,7 @@
 #   @status <ok|info|warn|fail|done> <message key> [args…]   a finding, in words
 #   @fact   <message key> <value>                            a short fact
 #   @offer  <action>                                         a fix that applies now
+#            (an action of this tool, or a step of symptoms.toml)
 #   @item   <action> <text> [detail]                         what that fix removes / installs
 # Exit codes: 0 done, 3 does not apply / nothing to do, anything else failed.
 set -u

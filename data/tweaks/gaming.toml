@@ -5,6 +5,37 @@
 schema = 1
 
 [[tweak]]
+id = "game-power"
+name = "Full power while a game runs"
+description = "While a game started by Steam runs, the PC uses the power mode Performance, and afterwards the mode it had. For every game, with nothing to paste in Steam."
+category = "gaming"
+risk = ["service"]
+when_installed = ["power-profiles-daemon"]
+only_if = ["power-modes", "no-other-power-tool"]
+notes = "A small background service asks the system's power service to hold Performance, as CachyOS's game-performance does for one game; both together do no harm. Not on battery. If you choose another mode while you play, yours stays until the game ends. It changes no clock, voltage or fan and no file of Steam. Games started by Heroic or Lutris on their own are not seen."
+[[tweak.action]]
+type = "service"
+unit = "andalus-gamepower.service"
+state = "enabled"
+user = true
+
+[[tweak]]
+id = "dual-gpu-games"
+name = "Games on the faster graphics card"
+description = "This laptop has two graphics cards, and games may run on the slower one. With this, Steam started from the menu asks for the NVIDIA card."
+category = "gaming"
+risk = ["root", "package", "service"]
+only_if = ["two-graphics-cards"]
+notes = "Installs switcheroo-control, the small service that tells the desktop which cards there are; Steam's menu entry already asks for the faster one. Afterwards close Steam and start it from the menu. The faster card uses more battery while a game runs."
+[[tweak.action]]
+type = "packages"
+install = ["switcheroo-control"]
+[[tweak.action]]
+type = "service"
+unit = "switcheroo-control.service"
+state = "enabled"
+
+[[tweak]]
 id = "ntsync"
 name = "NTSync for Wine and Proton"
 description = "Load the ntsync kernel module at boot, so Wine/Proton games use the kernel's NT synchronisation (faster, fewer stutters)."
@@ -23,7 +54,7 @@ description = "A compact MangoHud overlay (FPS, frame time, CPU/GPU load and tem
 category = "gaming"
 risk = ["desktop", "file"]
 when_installed = ["mangohud"]
-notes = "Steam launch lines that use this overlay (game-performance mangohud %command%, HDR, a frame limit): Andalus Center, Game launch options."
+notes = "Steam launch lines that use this overlay (game-performance mangohud %command%, HDR, a frame limit): Andalus Center, Games, While you play."
 [[tweak.action]]
 type = "task"
 script = "mangohud-config.sh"

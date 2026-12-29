@@ -48,8 +48,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("home.undo", "Undo", "تراجع"),
     ("page.status", "Status of this PC", "حالة هذا الحاسوب"),
     // games
-    ("games.title", "One line for all your games", "سطر واحد لكل ألعابك"),
-    ("games.sub", "Choose what you want, copy the line, paste it into the game in Steam.", "اختر ما تريد، وانسخ السطر، والصقه في اللعبة داخل Steam."),
     ("games.eac", "A game with Easy Anti-Cheat?", "لعبة تستعمل Easy Anti-Cheat؟"),
     ("games.eac_d", "Pick what you want to play; the guide shows only its steps.", "اختر ما تريد أن تلعب، ويعرض الدليل خطواته فقط."),
     // settings
@@ -218,7 +216,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("sh.take_out", "Take out", "استبعاد"),
     ("sh.none", "Take all out", "استبعاد الكل"),
     ("sh.review", "Review and install", "مراجعة وتثبيت"),
-    ("sh.undo", "You can undo everything under “What changed”.", "يمكنك التراجع عن كل شيء من «ما الذي تغيّر»."),
+    ("sh.undo", "Settings can be undone under “What changed”. Apps are removed under “On this PC”.", "تتراجع عن الإعدادات من «ما الذي تغيّر»، وتزيل التطبيقات من «على جهازك»."),
     ("sh.size", "About {} to download", "التنزيل نحو {}"),
     ("sh.mb", "{} MB", "{} ميغابايت"),
     ("sh.gb", "{} GB", "{} غيغابايت"),

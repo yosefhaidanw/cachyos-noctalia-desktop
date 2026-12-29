@@ -121,7 +121,7 @@ fn make(st: &Rc<Studio>, ui: &Rc<Ui>) {
         let text = engine::bg(move || match given {
             Some(p) => std::fs::read_to_string(p).ok(),
             None => std::panic::catch_unwind(|| {
-                andalus_core::report::make(lang, &|n, all| {
+                andalus_core::report::make(lang, &Default::default(), &|n, all| {
                     steps.0.store(n, Ordering::Relaxed);
                     steps.1.store(all, Ordering::Relaxed);
                 })

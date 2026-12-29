@@ -404,7 +404,7 @@ mod tests {
         v.memory.total = Some(100);
         v.memory.used = Some(50);
         assert_eq!(facts(&v, None, Some(top), 0.0, false), tr("sd.fine"), "a game may use the whole card");
-        assert_eq!(facts(&v, Some("Encoder"), Some(top), 0.0, false), trf("sd.busy_most", &[&ltr("Encoder")]));
+        assert_eq!(facts(&v, Some("Encoder"), Some(top), 0.0, false), trf("sd.busy_most", &[&name(&top.apps[1])]));
         assert_eq!(facts(&v, None, None, 0.0, true), tr("sd.quiet"));
         v.memory.used = Some(95);
         assert_eq!(facts(&v, None, None, 0.0, false), tr("sd.fine"), "full, but nobody waits");

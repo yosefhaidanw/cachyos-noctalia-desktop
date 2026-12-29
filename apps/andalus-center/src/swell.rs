@@ -51,7 +51,7 @@ fn chance(i: usize, salt: f64) -> f64 {
 }
 
 /// How high the water stands at `x` (0..1 of the width) at the time `t`, -1..1.
-fn wave(x: f64, t: f64) -> f64 {
+pub(crate) fn wave(x: f64, t: f64) -> f64 {
     0.62 * (TAU * (1.35 * x - 0.36 * t)).sin() + 0.38 * (TAU * (2.3 * x + 0.27 * t) + 1.3).sin()
 }
 

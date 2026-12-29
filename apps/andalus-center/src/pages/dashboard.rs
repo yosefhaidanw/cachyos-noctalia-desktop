@@ -17,6 +17,7 @@ use crate::studio::Studio;
 use crate::widgets::{self, ltr};
 use adw::prelude::*;
 use andalus_core::profile::Profile;
+use andalus_core::safetynet::{Holds, Net, Report};
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -65,24 +66,10 @@ pub enum Act {
     Setup,
     /// KDE's own question whether to restart
     Restart,
-    /// the failed units: their status in a dialog
-    Services(Vec<String>),
+    /// the tool for services that failed, in Fixes: what each says, and what can be done
+    Services,
     /// the tool for temporary files, in Fixes
     Temp,
-}
-
-/// The part of Plasma that asks before it restarts (its own screen, with "Cancel").
-const PROMPT: &str = "org.kde.LogoutPrompt";
-
-/// Is it there? (Only in a session of KDE: elsewhere its screen would be a stranger's.)
-fn can_restart() -> bool {
-    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|x| x == "KDE")) && std::path::Path::new("/usr/share/dbus-1/services/org.kde.LogoutPrompt.service").exists()
-}
-
-/// Nothing restarts by this: the person answers Plasma's question.
-async fn ask_restart() -> Result<(), gtk::glib::Error> {
-    let bus = gio::bus_get_future(gio::BusType::Session).await?;
-    bus.call_future(Some(PROMPT), "/LogoutPrompt", PROMPT, "promptReboot", None, None, gio::DBusCallFlags::NONE, 10_000).await.map(drop)
 }
 
 #[derive(Clone)]
@@ -157,8 +144,6 @@ pub struct Board {
     storage: gtk::Box,
     /// "Last full update: 9 days ago", under the storage
     foot: gtk::Label,
-    /// the way to "Updates", with how many wait
-    link: RefCell<String>,
     /// check id (fixed order within a rank) -> check
     checks: RefCell<BTreeMap<&'static str, Check>>,
     profile: Option<(Profile, String)>,
@@ -249,7 +234,6 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Board> {
             f.set_visible(false);
             f
         },
-        link: RefCell::new(tr("page.updates").into()),
         checks: RefCell::default(),
         profile,
         checked_at: RefCell::default(),
@@ -303,12 +287,7 @@ impl Board {
         self.checked_at.borrow().clone()
     }
 
-    /// "Updates (13)": the words of the link to that page.
-    pub fn updates_link(&self) -> String {
-        self.link.borrow().clone()
-    }
-
-    fn render(self: &Rc<Self>) {
+    pub fn render(self: &Rc<Self>) {
         let checks = self.checks.borrow();
         if let Some(v) = self.view.borrow().as_ref() {
             v(self, &checks);
@@ -389,7 +368,7 @@ impl Board {
             Act::Review => tr("dash.review"),
             Act::Setup => tr("dash.start_setup"),
             Act::Restart => tr("dash6.restart_go"),
-            Act::Services(_) => tr("p6.details"),
+            Act::Services => tr("h7.repair"),
             Act::Temp => tr("dash6.temp_go"),
         };
         let b = widgets::pill_button(text, false);
@@ -410,15 +389,8 @@ impl Board {
             Act::Safety => st.go("safety"),
             Act::Setup => st.open_tour(),
             Act::Temp => st.go_at("troubleshoot", Some("temp-files".into())),
-            Act::Restart => {
-                let w = Rc::downgrade(&st);
-                st.spawn(async move {
-                    if let (Err(e), Some(st)) = (ask_restart().await, w.upgrade()) {
-                        st.toast(e.message());
-                    }
-                });
-            }
-            Act::Services(units) => services_dialog(&st, units.clone()),
+            Act::Restart => crate::restart::ask(&st),
+            Act::Services => st.go_at("troubleshoot", Some("failed-units".into())),
             Act::Review => {
                 if let Some((p, name)) = &self.profile {
                     st.review(p.clone(), name.clone());
@@ -497,9 +469,9 @@ impl Board {
 
     fn show_health(self: &Rc<Self>, at: &str, h: &Health) {
         self.checked_at.replace(at.to_string());
-        self.set("0-restart", h.restart.as_ref().map(|k| Check::new(Level::Warn, tr("dash6.restart"), &trf("dash6.restart_d", &[&ltr(k)])).icon(ICON_RESTART.0, ICON_RESTART.1)).map(|c| if can_restart() { c.act(Act::Restart) } else { c }));
+        self.set("0-restart", h.restart.as_ref().map(|_| Check::new(Level::Warn, tr("h7.restart"), tr("h7.restart_d")).icon(ICON_RESTART.0, ICON_RESTART.1)).map(|c| if crate::restart::possible() { c.act(Act::Restart) } else { c }));
         let (l, t, d) = super::safety::in_short(&h.nets, andalus_core::times::now());
-        self.set("3-snapshots", Some(Check::new(l, &t, &d).act(Act::Safety)));
+        self.set("3-snapshots", Some(Check::new(counted(l, &h.nets, andalus_core::times::now()), &t, &d).act(Act::Safety)));
         let low = h.disks.iter().find(|d| d.avail < 20 << 30 || d.avail * 10 < d.size);
         self.set(
             "4-disk",
@@ -509,7 +481,7 @@ impl Board {
         let svc = if h.failed_units.is_empty() {
             Check::new(Level::Ok, tr("dash6.svc_ok"), tr("dash6.svc_ok_d"))
         } else {
-            Check::new(Level::Fail, &trn("dash6.failed", h.failed_units.len(), &[]), &ltr(&h.failed_units.join(", "))).act(Act::Services(h.failed_units.clone()))
+            Check::new(Level::Warn, &trn("dash6.failed", h.failed_units.len(), &[]), &ltr(&h.failed_units.join(", "))).act(Act::Services)
         };
         self.set("5-services", Some(svc));
         self.render();
@@ -531,10 +503,20 @@ impl Board {
         st.spawn(async move {
             let p = engine::bg(super::updates::known).await;
             let (l, t, d) = super::updates::in_short(&p, andalus_core::times::now());
-            b.link.replace(super::updates::link_text(&p));
             b.set("1-updates", Some(Check::new(l, &t, &d).act(Act::Updates)));
             b.render();
         });
+    }
+}
+
+/// Snapshots wait for the user only when some that came by themselves stopped coming: who has none, or
+/// makes them by hand, has chosen so (it is told in "All checks", not counted).
+fn counted(l: Level, r: &Report, now: i64) -> Level {
+    let stopped = r.list.iter().any(|f| f.net == Net::System && f.by_itself == Some(true) && f.holds(now) == Holds::Weak);
+    if l == Level::Warn && !stopped {
+        Level::Info
+    } else {
+        l
     }
 }
 
@@ -674,32 +656,6 @@ fn fill_storage(b: &gtk::Box, disks: &[dashinfo::Disk]) {
     }
 }
 
-/// A failed service's status (read-only `systemctl status`), and how to try it again.
-fn services_dialog(st: &Rc<Studio>, units: Vec<String>) {
-    let d = adw::AlertDialog::new(Some(&trn("dash6.failed", units.len(), &[])), Some(tr("p6.svc_d")));
-    let l = widgets::label(tr("rev.working"), &["mono", "plan-text"]);
-    l.set_selectable(true);
-    l.set_direction(gtk::TextDirection::Ltr);
-    l.set_xalign(0.0);
-    l.set_valign(gtk::Align::Start);
-    l.set_margin_start(10);
-    l.set_margin_end(10);
-    l.set_margin_top(8);
-    l.set_margin_bottom(8);
-    let sc = gtk::ScrolledWindow::builder().child(&l).min_content_height(200).max_content_height(320).min_content_width(520).build();
-    let f = gtk::Frame::new(None);
-    f.add_css_class("log-frame");
-    f.set_child(Some(&sc));
-    d.set_extra_child(Some(&f));
-    d.add_response("close", tr("common.close"));
-    d.set_close_response("close");
-    d.present(Some(&st.host));
-    st.spawn(async move {
-        let text = engine::bg(move || units.iter().map(|u| dashinfo::unit_status(u)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")).await;
-        l.set_label(if text.trim().is_empty() { tr("a6.no_log") } else { &text });
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -709,6 +665,25 @@ mod tests {
         let mut v = [Some(Level::Ok), None, Some(Level::Info), Some(Level::Fail), Some(Level::Warn)];
         v.sort_by_key(|l| rank(*l));
         assert_eq!(v, [Some(Level::Fail), Some(Level::Warn), None, Some(Level::Info), Some(Level::Ok)]);
+    }
+
+    #[test]
+    fn only_snapshots_that_stopped_wait_for_the_user() {
+        use andalus_core::safetynet::{Found, State, Where};
+        let now = 1_798_139_455;
+        let old = State::Last(now - 30 * 86_400);
+        let says = |state: State, by_itself| {
+            let f = Found { net: Net::System, app: "", name: "Snapper", state, to: Where::SameDisk, count: None, by_itself, desktop: "" };
+            let r = Report { list: vec![f], btrfs: true };
+            let (l, t, d) = super::super::safety::in_short(&r, now);
+            Check::new(counted(l, &r, now), &t, &d)
+        };
+        assert!(says(old.clone(), Some(true)).waits(), "they came by themselves and stopped");
+        assert!(!says(old.clone(), Some(false)).waits(), "made by hand");
+        assert!(!says(old, None).waits(), "not known: not claimed");
+        assert!(!says(State::NotSetUp, Some(false)).waits());
+        assert_eq!(says(State::Last(now - 60), Some(true)).level, Some(Level::Ok));
+        assert_eq!(counted(Level::Warn, &Report::default(), now), Level::Info, "no snapshots at all");
     }
 
     #[test]

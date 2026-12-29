@@ -56,6 +56,10 @@ pub enum Action {
         source: String,
         #[serde(default)]
         mode: Option<String>,
+        /// earlier contents ([`task_hash`]) that stay as they are: the new one would take something
+        /// from people who have it
+        #[serde(default)]
+        leave: Vec<String>,
     },
     /// one KDE config key (kwriteconfig6)
     Kconfig {
@@ -222,6 +226,9 @@ pub struct Tweak {
     /// only applies when these packages are installed (or about to be)
     #[serde(default)]
     pub when_installed: Vec<String>,
+    /// and one of these, for an app that comes as several packages (LocalSend: AUR or Flatpak)
+    #[serde(default)]
+    pub when_one_installed: Vec<String>,
     /// catalog apps this tweak needs (AUR theme apps, ...): the plan adds them whenever the tweak
     /// still has something to do
     #[serde(default)]
@@ -548,7 +555,7 @@ pub fn own_keyd(dir: &std::path::Path) -> Option<String> {
 
 /// Conditions a tweak can name in `only_if` (else it is Unavailable here) and `done_if` (when one
 /// holds, the tweak counts as applied whatever its actions say).
-pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth", "no-other-power-tool", "no-other-firewall", "no-remote-access", "andalus-taskbar"];
+pub const CONDITIONS: &[&str] = &["not-laptop", "bluetooth-adapter", "no-ananicy", "ntsync-module", "andalus-studio", "plasma6", "cachyos-repos", "kde-login", "sddm", "plymouth", "no-other-power-tool", "no-other-firewall", "no-remote-access", "andalus-taskbar", "power-modes", "two-graphics-cards"];
 
 fn no_taskbar() -> Text {
     t!("cond_no_taskbar", "needs the Andalus taskbar (the Noctalia shell with Andalus Studio), which is not set up here: choose the Andalus desktop first")
@@ -688,6 +695,12 @@ impl UnitNow {
     }
 }
 
+/// Can power-profiles-daemon offer "performance" here? It takes it from the firmware's modes or from
+/// the processor's driver.
+fn performance_mode(root: &std::path::Path) -> bool {
+    ["sys/firmware/acpi/platform_profile_choices", "sys/devices/system/cpu/cpufreq/policy0/energy_performance_available_preferences"].iter().any(|f| std::fs::read_to_string(root.join(f)).is_ok_and(|t| t.split_whitespace().any(|w| w == "performance")))
+}
+
 /// `Err(why)` when the condition does not hold.
 pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
     match name {
@@ -724,6 +737,12 @@ pub fn condition(name: &str, sys: &System) -> std::result::Result<(), Text> {
             Some(t) => Err(t!("cond_firewall", "{} is already the firewall here: two firewalls get in each other's way, so Andalus leaves it in charge", t)),
             None => Ok(()),
         },
+        "power-modes" => {
+            if performance_mode(&crate::live::root()) { Ok(()) } else { Err(t!("cond_power_modes", "this PC offers no power mode Performance")) }
+        }
+        "two-graphics-cards" => {
+            if crate::gameready::second_card(&crate::live::root()).is_some() { Ok(()) } else { Err(t!("cond_two_cards", "for a laptop with an NVIDIA card and a second graphics card")) }
+        }
         "ntsync-module" => {
             if std::path::Path::new("/dev/ntsync").exists() || module_autoloaded("ntsync") { Ok(()) } else { Err(t!("cond_ntsync", "the ntsync module is not loaded at boot")) }
         }
@@ -1274,13 +1293,13 @@ impl Action {
             Action::File { path, .. } if path == KEYD_CONF && own_keyd(std::path::Path::new("/etc/keyd")).is_some() => {
                 Check::Unavailable(t!("cond_keyd", "keyd already has your own settings here ({}): Andalus does not replace them", own_keyd(std::path::Path::new("/etc/keyd")).unwrap_or_default()))
             }
-            Action::File { path, source, .. } => {
+            Action::File { path, source, leave, .. } => {
                 let want = match std::fs::read(source_path(source)) {
                     Ok(b) => b,
                     Err(e) => return Check::Unknown(t!("source_err", "source {}: {}", source, e.to_string())),
                 };
                 match std::fs::read(data::expand(path)) {
-                    Ok(have) if have == want => Check::Ok,
+                    Ok(have) if have == want || leave.contains(&task_hash(&have)) => Check::Ok,
                     Ok(_) => Check::Needed(t!("file_differs", "{} differs from {}", path, source)),
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => Check::Needed(t!("file_missing", "{} is missing", path)),
                     Err(e) => Check::Unknown(t!("path_err", "{}: {}", path, e.to_string())),
@@ -1538,27 +1557,18 @@ impl Action {
                     Ok(t) => t,
                     Err(e) => return Check::Unknown(t!("path_err", "{}: {}", "/etc/ufw/user.rules", e.to_string())),
                 };
-                // "### tuple ### allow <proto> <ports> <dst> <dport-app> <src> [app] in"
-                let found = rules.lines().filter_map(|l| l.strip_prefix("### tuple ### ")).any(|t| {
-                    let f: Vec<&str> = t.split_whitespace().collect();
-                    f.len() >= 6
-                        && f[0] == "allow"
-                        && (f[1] == proto || proto == "any" && f[1] == "any")
-                        && f[2] == ports
-                        && src_ok(f[5])
-                });
-                // "any" may also be stored as separate tcp + udp rules
-                let both = proto == "any"
-                    && ["tcp", "udp"].iter().all(|p| {
-                        rules.lines().filter_map(|l| l.strip_prefix("### tuple ### ")).any(|t| {
-                            let f: Vec<&str> = t.split_whitespace().collect();
-                            f.len() >= 6 && f[0] == "allow" && f[1] == *p && f[2] == ports && src_ok(f[5])
-                        })
-                    });
-                if found || both { Check::Ok } else { Check::Needed(self.text()) }
+                let found = ufw_open(&rules, ports, proto, src_ok);
+                if found { Check::Ok } else { Check::Needed(self.text()) }
             }
         }
     }
+}
+
+/// Do ufw's rules hold this opening? (one rule, or for "any" one for TCP and one for UDP; whoever
+/// made it: the rule counts, not the setting it came from)
+fn ufw_open(rules: &str, ports: &str, proto: &str, from: impl Fn(&str) -> bool) -> bool {
+    let has = |p: &str| crate::guard::ufw_rules(rules).any(|r| r.action == "allow" && r.proto == p && r.ports == ports && from(r.from));
+    has(proto) || proto == "any" && has("tcp") && has("udp")
 }
 
 /// Who chose "less motion" (the tweak of that name, or KDE's slider at its end) keeps it: the look's
@@ -1609,9 +1619,19 @@ impl Tweak {
         self.actions.iter().map(Action::takes_effect).max().unwrap_or(TakesEffect::Now)
     }
 
-    /// Applies here? (`when_installed` packages present now or in `incoming`)
+    /// Applies here? (`when_installed` and `when_one_installed`: present now or in `incoming`)
     pub fn applicable(&self, sys: &System, incoming: &std::collections::BTreeSet<String>) -> bool {
-        self.when_installed.iter().all(|p| sys.installed(p) || incoming.contains(p))
+        self.when_installed.iter().all(|p| sys.installed(p) || incoming.contains(p)) && any_installed(sys, &self.when_one_installed, incoming)
+    }
+
+    /// The packages it needs that are neither here nor in `incoming`; of those that will do for each
+    /// other, the first.
+    pub fn needs(&self, sys: &System, incoming: &std::collections::BTreeSet<String>) -> Vec<String> {
+        let mut v: Vec<String> = self.when_installed.iter().filter(|p| !sys.installed(p) && !incoming.contains(*p)).cloned().collect();
+        if !any_installed(sys, &self.when_one_installed, incoming) {
+            v.extend(self.when_one_installed.first().cloned());
+        }
+        v
     }
 
     pub fn needs_root(&self) -> bool {
@@ -1637,7 +1657,7 @@ impl Tweak {
     /// action's check.
     pub fn state(&self, sys: &System) -> TweakState {
         if !self.applicable(sys, &std::collections::BTreeSet::new()) {
-            return TweakState::NotApplicable(self.when_installed.iter().filter(|p| !sys.installed(p)).cloned().collect());
+            return TweakState::NotApplicable(self.needs(sys, &std::collections::BTreeSet::new()));
         }
         match self.precheck(sys) {
             Some(Check::Unavailable(why)) => return TweakState::Unavailable(vec![why]),
@@ -1794,6 +1814,30 @@ mod tests {
     }
 
     #[test]
+    fn brave_installs_nothing_by_itself_and_an_old_policy_stays() {
+        let t = load().unwrap();
+        let shipped = t.iter().find(|x| x.id == "brave-debloat").unwrap();
+        let Action::File { source, mode, leave, .. } = &shipped.actions[0] else { panic!("a file") };
+        let text = std::fs::read_to_string(source_path(source)).unwrap();
+        assert!(!text.contains("InstallForceList") && !text.to_lowercase().contains("whatsapp"), "a program comes only when it was asked for");
+        assert!(serde_json::from_str::<serde_json::Value>(&text).unwrap()["BraveRewardsDisabled"] == true);
+        // (the shipped action, on a file of this test)
+        let d = crate::scratch::Scratch::new("policy");
+        let p = d.join("andalus-brave.json");
+        let a = Action::File { path: p.display().to_string(), source: source.clone(), mode: mode.clone(), leave: leave.clone() };
+        let check = || a.check(&Default::default());
+        assert!(matches!(check(), Check::Needed(_)), "a new PC gets it");
+        std::fs::write(&p, &text).unwrap();
+        assert!(matches!(check(), Check::Ok));
+        let old = include_str!("../tests/brave-policy-0.19.json");
+        assert!(old.contains("WebAppInstallForceList"));
+        std::fs::write(&p, old).unwrap();
+        assert!(matches!(check(), Check::Ok), "who has WhatsApp from it keeps it");
+        std::fs::write(&p, old.replace("true", "false")).unwrap();
+        assert!(matches!(check(), Check::Needed(_)), "anything else is brought up to date");
+    }
+
+    #[test]
     fn every_task_exists_and_is_valid() {
         let t = load().expect("tweaks load");
         for tw in &t {
@@ -1944,6 +1988,44 @@ mod tests {
         let a = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: "LocalSend".into(), if_installed: vec!["localsend".into()] };
         let b = Action::UfwAllow { ports: "53317".into(), proto: "any".into(), from: "lan".into(), comment: String::new(), if_installed: vec![] };
         assert_eq!(a.dedup_key(), b.dedup_key());
+    }
+
+    /// Both new switches read On where the old setting, which did the two at once, was applied.
+    #[test]
+    fn the_openings_know_the_old_settings_rules() {
+        let all = load().unwrap();
+        let line = |proto: &str, ports: &str, net: &str| format!("### tuple ### allow {proto} {ports} 0.0.0.0/0 any {net} in comment=6b\n");
+        let home = "192.168.1.0/24";
+        let old = [line("any", "53317", home), line("tcp", "1714:1764", home), line("udp", "1714:1764", home)].concat();
+        let on = |id: &str, rules: &str, net: &str| {
+            let t = all.iter().find(|t| t.id == id).unwrap();
+            let mut v = t.actions.iter().filter_map(|a| match a {
+                Action::UfwAllow { ports, proto, .. } => Some(ufw_open(rules, ports, proto, |s| s == net)),
+                _ => None,
+            });
+            let first = v.next().expect(id);
+            first && v.all(|x| x)
+        };
+        for id in ["firewall-kdeconnect", "firewall-localsend"] {
+            assert!(on(id, &old, home), "{id}");
+            assert!(!on(id, &old, "10.0.0.0/24"), "{id}: that was another network");
+            assert!(!on(id, "", home), "{id}");
+        }
+        assert!(!on("firewall-kdeconnect", &line("tcp", "1714:1764", home), home), "half of it is not it");
+        assert!(!on("firewall-steam", &old, home) && !on("firewall-minecraft", &old, home) && !on("firewall-sunshine", &old, home));
+    }
+
+    #[test]
+    fn an_opening_needs_its_app() {
+        let all = load().unwrap();
+        let t = |id: &str| all.iter().find(|t| t.id == id).unwrap();
+        let none = std::collections::BTreeSet::new();
+        let mut sys = System::default();
+        sys.packages.insert("ufw".into(), Default::default());
+        assert!(matches!(t("firewall-localsend").state(&sys), TweakState::NotApplicable(p) if p == ["localsend"]), "without LocalSend it is not On");
+        sys.flatpaks.insert("org.localsend.localsend_app".into());
+        assert!(t("firewall-localsend").applicable(&sys, &none) && !t("firewall-kdeconnect").applicable(&sys, &none));
+        assert!(t("firewall-kdeconnect").applicable(&sys, &["kdeconnect".to_string()].into()));
     }
 
     #[test]

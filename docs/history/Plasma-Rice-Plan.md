@@ -126,7 +126,7 @@
 **الطريقة:** ملف `sudoers` مؤقت تنشئه **أنت** (يتطلب كلمة سرك)، يسمح لي بتنفيذ `sudo` دون كلمة سر:
 
 ```bash
-echo 'akrab ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/99-claude-temp
+echo '<user> ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/99-claude-temp
 ```
 ```bash
 sudo chmod 440 /etc/sudoers.d/99-claude-temp; and sudo visudo -cf /etc/sudoers.d/99-claude-temp

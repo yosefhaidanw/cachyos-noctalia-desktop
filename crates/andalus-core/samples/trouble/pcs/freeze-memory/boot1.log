@@ -1,0 +1,5 @@
+1797000000|kernel|Linux version 7.4.0-1-cachyos
+1797000050|kernel|Out of memory: Killed process 4242 (example-game) total-vm:33554432kB, anon-rss:29360128kB
+1797000800|systemd[960]|Reached target Shutdown.
+1797000801|systemd-logind[820]|System is powering down.
+1797000803|systemd[1]|Unmounted /home.

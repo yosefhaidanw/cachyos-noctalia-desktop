@@ -408,7 +408,7 @@ fn answer(p: &Pending, now: i64) -> (String, String, String) {
     if p.list.is_empty() {
         return (tr("upd.none").into(), at("upd.at_alone"), String::new());
     }
-    let much = p.size.map_or(tr("upd.size_na").to_string(), |b| trf("upd.size", &[&size(b)]));
+    let much = p.size.map_or(tr("upd.size_na").to_string(), |b| trf("upd.size", &[&amount(b)]));
     let todo = match p.need() {
         _ if p.asks() > 0 => "upd.read_first",
         Need::Restart => "upd.restart",
@@ -425,6 +425,7 @@ pub fn waiting(p: &Pending) -> usize {
 }
 
 /// Home's link: "Updates (13)".
+#[allow(dead_code)] // (Home has a row for the updates now)
 pub fn link_text(p: &Pending) -> String {
     match waiting(p) {
         0 => tr("page.updates").into(),
@@ -446,7 +447,7 @@ pub fn in_short(p: &Pending, now: i64) -> (Level, String, String) {
 }
 
 /// Bytes, small ones too: "0.3 MB", "24 MB", "1.3 GB".
-fn size(b: u64) -> String {
+pub(crate) fn amount(b: u64) -> String {
     let mb = b as f64 / 1e6;
     let t = match mb {
         m if m >= 1000.0 => trf("dash6.gib", &[&format!("{:.1}", m / 1000.0)]),
@@ -526,7 +527,7 @@ fn group(k: Kind, l: &[&Waiting]) -> adw::ExpanderRow {
     let mut sub = vec![trn("p6.n_packages", l.len(), &[])];
     let known: u64 = l.iter().filter_map(|w| w.what.size).sum();
     if known > 0 {
-        sub.push(size(known));
+        sub.push(amount(known));
     }
     match l.iter().map(|w| w.need).max() {
         Some(Need::Restart) => sub.push(tr("upd.g_restart").into()),
@@ -626,6 +627,7 @@ pub(super) fn know(l: Level, t: &str, d: &str) -> gtk::Box {
 }
 
 /// A quiet way to another page.
+#[allow(dead_code)]
 pub(super) fn link(st: &Rc<Studio>, text: &str, page: &'static str) -> gtk::Button {
     let b = gtk::Button::builder().label(text).halign(gtk::Align::Start).build();
     b.add_css_class("flat");
@@ -776,7 +778,7 @@ mod tests {
 
     #[test]
     fn sizes_in_words() {
-        let s = |b| widgets::plain(&size(b)).replace('\u{a0}', " ");
+        let s = |b| widgets::plain(&amount(b)).replace('\u{a0}', " ");
         assert_eq!([s(2824), s(4_272_388), s(160_258_454), s(1_279_961_767)], ["0.1 MB", "4.3 MB", "160 MB", "1.3 GB"]);
     }
 }

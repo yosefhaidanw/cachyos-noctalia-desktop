@@ -373,7 +373,10 @@ fn pci_lookup(ids: &str, vendor: &str, device: &str) -> Option<String> {
 
 /// A laptop: by its case, or by a battery of its own (not a mouse's).
 pub fn laptop() -> bool {
-    let root = crate::live::root();
+    laptop_at(&crate::live::root())
+}
+
+pub(crate) fn laptop_at(root: &Path) -> bool {
     let case = read(&root.join("sys/class/dmi/id/chassis_type")).is_some_and(|t| matches!(t.as_str(), "8" | "9" | "10" | "11" | "14" | "30" | "31" | "32"));
     case || fs::read_dir(root.join("sys/class/power_supply")).is_ok_and(|r| {
         r.flatten().any(|e| read(&e.path().join("type")).as_deref() == Some("Battery") && read(&e.path().join("scope")).as_deref() != Some("Device"))

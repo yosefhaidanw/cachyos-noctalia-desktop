@@ -126,7 +126,7 @@ Andalus Studio's eight desktop layouts and six taskbars:
 | `apply-desktop-menu.sh` | no | clean desktop right-click menu (restarts plasmashell) |
 | `hide-launcher-entries.sh` | no | NoDisplay overrides for launcher noise |
 | `set-default-apps.sh` | no | MIME defaults, one app per role |
-| `apply-brave.sh` | sudo (policy file) | Brave: hardened policies, Aggressive Shields, extensions, WhatsApp app (Brave closed) |
+| `apply-brave.sh` | sudo (policy file) | Brave: hardened policies, Aggressive Shields, extensions (Brave closed) |
 | `apply-icon-overrides.sh` | no | Windows 11 Explorer / Fluent icons layered on klassy-dark |
 | `download-wallpapers.sh` | no | 15-category wallpaper library (~1.4 GB): dharmx/walls + aesthetic-wallpapers, reviewed, plus 44 freely licensed extras (Andalus, Space, …; `data/wallpapers/extra-sources.tsv`, credits in `~/Pictures/Wallpapers/CREDITS.txt`) |
 | `verify.sh` | no | read-only pass/fail checklist of the finished desktop |

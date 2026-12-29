@@ -1,0 +1,6 @@
+#!/bin/sh
+case "$1" in
+    -Sy) [ -f "$SAMPLE/sync.err" ] && { cat "$SAMPLE/sync.err" >&2; exit 1; }; exit 0 ;;
+    -Sup) if [ -f "$SAMPLE/plan.err" ]; then cat "$SAMPLE/plan.err" >&2; exit 1; fi; cat "$SAMPLE/plan" 2>/dev/null; exit 0 ;;
+    -Q) cat "$SAMPLE/nvidia-utils" 2>/dev/null ;;
+esac

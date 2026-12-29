@@ -1,0 +1,4 @@
+1797000000|kernel|Linux version 7.4.0-1-cachyos
+1797005000|systemd[960]|Reached target Shutdown.
+1797005001|systemd-logind[820]|System is powering down.
+1797005003|systemd[1]|Unmounted /home.

@@ -106,7 +106,9 @@ impl Taskbar {
             }
             "centered" => vec![Strip { border: false, ..strip(0.0, all, 0.0, 30.0, 0.0, 0.85, &[(Tools, 0.0), (Apps, 0.5), (Signs, 1.0), (Clock, 1.0)]) }],
             "cupertino" => {
-                let bar = Strip { border: false, ..strip(0.0, all, 0.0, 18.0, 0.0, 0.62, &[(Mark, 0.0), (Signs, 1.0), (Clock, 1.0)]) };
+                // (moved down to the dock on a narrow card, its signs would lie under the dock's apps)
+                let end: &[(Item, f64)] = if edge == Edge::Bottom && all < 380.0 { &[(Mark, 0.0), (Clock, 1.0)] } else { &[(Mark, 0.0), (Signs, 1.0), (Clock, 1.0)] };
+                let bar = Strip { border: false, ..strip(0.0, all, 0.0, 18.0, 0.0, 0.62, end) };
                 // (the dock keeps its size and its place)
                 let len = 5.0 * STEP * 1.25 + 18.0;
                 vec![bar, Strip { at: place(Edge::Bottom, (w - len) / 2.0, len, 7.0, 37.0), edge: Edge::Bottom, round: 13.0, alpha: 0.62, capsules: false, border: true, items: vec![(Apps, 0.5)], scale: 1.25 }]
@@ -179,7 +181,7 @@ impl Strip {
 impl Desk {
     /// The taskbar over the desk; returns the middle of the first app's button, where a window goes.
     pub(super) fn taskbar(&self, pen: &Pen, sn: &gtk::Snapshot, back: Option<&Node>, bar: &Taskbar, w: f64, h: f64) -> (f64, f64) {
-        let k = &self.gtk.look;
+        let k = &self.front;
         let mut to = None;
         for s in bar.strips(w, h) {
             let at = s.at;
@@ -315,7 +317,7 @@ impl Desk {
     /// window that stands in its way.
     pub(super) fn bar_only(&self, pen: &Pen, sn: &gtk::Snapshot, back: Option<&Node>, w: f64, h: f64, near: &str) {
         let Some(bar) = &self.shell else { return };
-        let k = &self.gtk.look;
+        let k = &self.front;
         let window = |sn: &gtk::Snapshot, (x, y, ww, wh): At| {
             let cr = sn.append_cairo(&rect(x, y, ww, wh));
             preview::draw_window(&cr, &self.bar, (x, y, ww, wh), None, (self.palette[0], self.palette[1], self.palette[4]));
@@ -377,7 +379,7 @@ mod tests {
     /// Every style at every edge in every size: on the screen, and no group on another.
     #[test]
     fn nothing_overlaps_and_nothing_leaves_the_screen() {
-        for (w, h) in [(400.0, 350.0), (542.0, 350.0), (720.0, 350.0), (380.0, 230.0), (495.0, 230.0)] {
+        for (w, h) in [(400.0, 350.0), (542.0, 350.0), (720.0, 350.0), (323.0, 195.0), (420.0, 195.0), (352.0, 227.0)] {
             for style in andalus_core::shell::STYLES {
                 for edge in [None, Some(Edge::Top), Some(Edge::Bottom), Some(Edge::Left), Some(Edge::Right)] {
                     for size in [0.88, 1.0, 1.15] {

@@ -1,0 +1,7 @@
+Card #2
+	Name: bluez_card.1
+	Properties:
+		device.description = "Example Buds"
+	Profiles:
+		off: Off (sinks: 0)
+	Active Profile: headset-head-unit

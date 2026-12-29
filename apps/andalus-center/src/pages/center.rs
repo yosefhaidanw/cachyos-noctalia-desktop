@@ -28,7 +28,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
         "group" => tr("hist.k_group"),
         "packages" => tr("hist.k_packages"),
         "task" => tr("hist.k_task"),
-        "removed" => tr("hist.k_removed"),
+        "removed" | "removed_flatpak" => tr("hist.k_removed"),
         "drivers" => tr("hist.k_drivers"),
         "ufw_state" => tr("hist.k_firewall"),
         "gsettings" => tr("hist.k_gsettings"),
@@ -37,6 +37,7 @@ pub(crate) fn kind_name(k: &str) -> &'static str {
         "plymouth" => tr("hist.k_plymouth"),
         "webapp" => tr("hist.k_webapp"),
         "screens" => tr("dev.screens"),
+        "kshortcut" => tr("in.k_langkeys"),
         "autostart" | "autostart_unit" => tr("page.startup"),
         _ => tr("hist.k_other"),
     }
@@ -53,6 +54,7 @@ pub(crate) fn key_text(kind: &str, key: &str) -> String {
         ("gsettings", [schema, k]) => format!("{schema} {k}"),
         // (the set of screens as a hash, and their names)
         ("screens", [_, names]) => names.to_string(),
+        ("kshortcut", [k]) => k.replace("Meta", "Win"),
         ("autostart" | "autostart_unit", [k]) => andalus_core::startup::short_name(k).to_string(),
         ("task", [t]) => {
             let id = t.strip_suffix(".sh").unwrap_or(t);
@@ -72,6 +74,7 @@ pub(crate) fn undo_to(kind: &str, before: Option<&str>) -> String {
         ("screens", Some(v)) => super::screens::words(v),
         ("autostart" | "autostart_unit", _) => tr("su.before").to_string(),
         ("task", _) => tr("hist.u_task").to_string(),
+        ("kshortcut", b) => tr(if b.is_some() { "in.on" } else { "in.off" }).to_string(),
         (_, Some(v)) => widgets::ltr(&short(v)),
         (_, None) => tr("hist.u_unset").to_string(),
     }
@@ -132,7 +135,7 @@ pub(crate) fn ask_undo(st: &Rc<Studio>, asked: Asked) {
             body.push_str(&format!("\n\n{}", tr("fx.undo_one_d")));
             trf("fx.undo_one", &[name])
         }
-        None => trf("hist.undo_title", &[&widgets::date(&run)]),
+        None => trf("hist.undo_title", &[&widgets::date_in(&run)]),
     };
     let d = adw::AlertDialog::new(Some(&title), Some(&body));
     d.add_response("cancel", tr("common.cancel"));
@@ -199,6 +202,7 @@ fn before(e: &Entry) -> String {
         // files keep the run id of their backup; everything else its old value
         Some(v) if matches!(e.kind.as_str(), "file" | "user_file") => trf("hist.backup", &[&widgets::ltr(v)]),
         _ if matches!(e.kind.as_str(), "autostart" | "autostart_unit") => tr("su.before").to_string(),
+        _ if e.kind == "kshortcut" => trf("hist.before", &[&undo_to(&e.kind, e.before.as_deref())]),
         Some(v) if e.kind == "screens" => trf("hist.before", &[&super::screens::words(v)]),
         Some(v) if v.trim().is_empty() => tr("hist.before_none").to_string(),
         Some(v) => trf("hist.before", &[&widgets::ltr(&short(v))]),
@@ -360,7 +364,9 @@ pub fn history(st: &Rc<Studio>) -> gtk::Widget {
             let v = gtk::Box::new(gtk::Orientation::Vertical, 0);
             v.set_hexpand(true);
             v.set_valign(gtk::Align::Center);
-            v.append(&cut(&widgets::date(&run.id), "need-title"));
+            let when = cut(&widgets::date(&run.id), "need-title");
+            when.set_tooltip_text(Some(&widgets::date_exact(&run.id)));
+            v.append(&when);
             let said = did::line(&run.did);
             let l = label(&said, &["need-sub"]);
             l.set_lines(2);
@@ -405,7 +411,7 @@ fn export(st: &Rc<Studio>, ctx: &Rc<engine::Ctx>) {
     // the current default apps are read from this PC (a few small processes): off the UI thread
     let (st2, c2) = (st.clone(), ctx.clone());
     st.spawn(async move {
-        let (cat, tw, states, installed, host) = (c2.cat.clone(), c2.tweaks.clone(), c2.states.clone(), c2.installed.clone(), c2.hostname.clone());
+        let (cat, tw, states, installed, host) = (c2.cat.clone(), c2.tweaks.clone(), c2.states.borrow().clone(), c2.installed.clone(), c2.hostname.clone());
         let p = engine::bg(move || engine::export_from(&cat, &tw, &states, &installed, &host)).await;
         let name = if c2.hostname.is_empty() { "andalus-profile.toml".to_string() } else { format!("andalus-profile-{}.toml", c2.hostname) };
         super::done::export_dialog(&st2, p, &name);

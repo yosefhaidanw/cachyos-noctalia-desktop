@@ -3,9 +3,6 @@
 
 schema = 1
 
-[app.whatsapp-web]
-name = "WhatsApp (تطبيق ويب)"
-
 [app.photopea]
 name = "Photopea (تطبيق ويب)"
 
@@ -31,7 +28,7 @@ name = "حزمة صيغ الأرشيف"
 name = "التحكم في الصوت (pavucontrol)"
 
 [app.cachyos-gaming]
-name = "حزمة ألعاب CachyOS الجامعة"
+name = "حزمة ألعاب CachyOS"
 
 [app.wine-staging]
 name = "Wine (على مستوى النظام)"

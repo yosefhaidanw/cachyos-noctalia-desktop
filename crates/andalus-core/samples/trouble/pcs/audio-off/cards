@@ -1,0 +1,7 @@
+Card #1
+	Name: alsa_card.pci
+	Properties:
+		device.description = "Example Sound Card"
+	Profiles:
+		off: Off (sinks: 0)
+	Active Profile: off

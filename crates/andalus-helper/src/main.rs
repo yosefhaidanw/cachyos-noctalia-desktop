@@ -142,13 +142,25 @@ fn run(index: usize, prog: &str, args: &[&str]) -> Result<(), String> {
     run_lines(index, prog, args).map(|_| ())
 }
 
+/// Where programs are looked for: the system's own folders only.
+#[cfg(not(test))]
+fn search_path() -> String {
+    "/usr/bin:/usr/sbin:/bin:/sbin".into()
+}
+
+/// In a test only the stand-ins of that test: never the pacman of the PC it runs on.
+#[cfg(test)]
+fn search_path() -> String {
+    tests::BIN.with_borrow(|b| b.clone())
+}
+
 /// [`run`], giving back what it printed.
 fn run_lines(index: usize, prog: &str, args: &[&str]) -> Result<Vec<String>, String> {
     emit(&Event::Log { index, line: format!("$ {prog} {}", args.join(" ")) });
     let mut child = Command::new(prog)
         .args(args)
         .env_clear()
-        .env("PATH", "/usr/bin:/usr/sbin:/bin:/sbin")
+        .env("PATH", search_path())
         .env("LANG", "C.UTF-8")
         .env("TERM", "dumb")
         .stdin(Stdio::null())
@@ -184,7 +196,7 @@ fn capture(prog: &str, args: &[&str]) -> Option<String> {
     Command::new(prog)
         .args(args)
         .env_clear()
-        .env("PATH", "/usr/bin:/usr/sbin:/bin:/sbin")
+        .env("PATH", search_path())
         .env("LANG", "C.UTF-8")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -259,7 +271,21 @@ fn login_screen_package() -> Option<String> {
     capture("pacman", &["-Qqo", &unit.to_string_lossy()]).filter(|p| !p.is_empty())
 }
 
+/// All that removing these would take (`-s` also takes what nothing else needs), or why it may not be.
+fn removal_set(packages: &[&str], named: Option<&[&str]>) -> Result<Vec<String>, String> {
+    let mut a = vec!["-Rs", "--print", "--print-format", "%n", "--"];
+    a.extend(packages);
+    let o = Command::new("pacman").args(&a).env_clear().env("PATH", search_path()).env("LANG", "C.UTF-8").stdin(Stdio::null()).output().map_err(|e| format!("pacman: {e}"))?;
+    let (out, err) = (String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    // (which of the two pacman tells the reason on depends on the message)
+    let why = format!("{err}\n{out}");
+    andalus_core::job::removal_ok(if o.status.success() { Ok(&out) } else { Err(&why) }, named, login_screen_package().as_deref())
+}
+
 fn pacman_free() -> Result<(), String> {
+    if cfg!(test) {
+        return Ok(());
+    }
     if Path::new("/var/lib/pacman/db.lck").exists() {
         return Err("pacman is busy (another update is running, or /var/lib/pacman/db.lck is left over)".into());
     }
@@ -458,20 +484,18 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             a.extend(packages.iter().map(String::as_str));
             run(i, "pacman", &a)?;
         }
-        RootOp::Remove { packages } => {
+        RootOp::Remove { packages } | RootOp::RemoveNamed { packages, .. } => {
             pacman_free()?;
+            let named: Option<Vec<&str>> = match op {
+                RootOp::RemoveNamed { along, .. } => Some(packages.iter().chain(along).map(String::as_str).collect()),
+                _ => None,
+            };
             let present: Vec<&str> = packages.iter().map(String::as_str).filter(|p| capture("pacman", &["-Qq", p]).is_some_and(|o| !o.is_empty())).collect();
             if present.is_empty() {
                 return Ok(false);
             }
             // -s also takes dependencies nothing else needs: look at the whole set first
-            let mut q = vec!["-Rs", "--print", "--print-format", "%n", "--"];
-            q.extend(present.iter().copied());
-            let set = capture("pacman", &q).unwrap_or_default();
-            let login = login_screen_package();
-            if let Some(p) = set.split_whitespace().find(|p| andalus_core::job::protected(p) || login.as_deref() == Some(p)) {
-                return Err(format!("removing these would also remove the protected package '{p}': refused"));
-            }
+            removal_set(&present, named.as_deref())?;
             let mut a = vec!["-Rns", "--noconfirm", "--"];
             a.extend(present);
             run(i, "pacman", &a)?;
@@ -480,6 +504,19 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             run(i, "flatpak", &["remote-add", "--system", "--if-not-exists", "flathub", "https://dl.flathub.org/repo/flathub.flatpakrepo"])?;
             let mut a = vec!["install", "--system", "-y", "--noninteractive", "flathub"];
             a.extend(apps.iter().map(String::as_str));
+            run(i, "flatpak", &a)?;
+        }
+        RootOp::FlatpakRemove { apps } => {
+            // (never `--delete-data`: what an app kept is the person's)
+            let here = capture("flatpak", &["list", "--system", "--app", "--columns=application"]).ok_or("flatpak does not say what is installed")?;
+            let here: Vec<&str> = here.lines().map(str::trim).collect();
+            let present: Vec<&str> = apps.iter().map(String::as_str).filter(|a| here.contains(a)).collect();
+            if present.is_empty() {
+                emit(&Event::Log { index: i, line: "not installed for the whole PC: nothing to remove".into() });
+                return Ok(false);
+            }
+            let mut a = vec!["uninstall", "--system", "-y", "--noninteractive", "--app"];
+            a.extend(present);
             run(i, "flatpak", &a)?;
         }
         RootOp::Drivers => {
@@ -546,7 +583,7 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
         }
         RootOp::TweakFile { tweak, index } => {
             let t = tw.iter().find(|t| &t.id == tweak).ok_or("unknown tweak")?;
-            let Some(Action::File { path, source, mode }) = t.actions.get(*index) else { return Err("not a file action".into()) };
+            let Some(Action::File { path, source, mode, leave }) = t.actions.get(*index) else { return Err("not a file action".into()) };
             let root = data::files_root().canonicalize().map_err(|e| e.to_string())?;
             let src = root.join(source).canonicalize().map_err(|e| format!("{source}: {e}"))?;
             if !src.starts_with(&root) {
@@ -554,7 +591,7 @@ fn exec(i: usize, op: &RootOp, run_id: &str, tw: &[Tweak], dry: bool) -> Result<
             }
             let bytes = std::fs::read(&src).map_err(|e| format!("{}: {e}", src.display()))?;
             let target = PathBuf::from(path);
-            if std::fs::read(&target).is_ok_and(|b| b == bytes) {
+            if std::fs::read(&target).is_ok_and(|b| b == bytes || leave.contains(&tweaks::task_hash(&b))) {
                 return Ok(false);
             }
             // someone's own keyd settings are not ours to replace
@@ -928,7 +965,7 @@ fn main() -> ExitCode {
     // installing on top of a failed full upgrade would be a partial upgrade; removing after a
     // failed installation could leave the PC without the app that replaces the removed one
     let mut guard = andalus_core::job::Guard::default();
-    let long = |o: &RootOp| matches!(o, RootOp::Upgrade | RootOp::Install { .. } | RootOp::Drivers | RootOp::Remove { .. } | RootOp::PlymouthTheme { .. } | RootOp::EacRemove | RootOp::Troubleshoot { .. });
+    let long = |o: &RootOp| matches!(o, RootOp::Upgrade | RootOp::Install { .. } | RootOp::Drivers | RootOp::Remove { .. } | RootOp::RemoveNamed { .. } | RootOp::Flatpak { .. } | RootOp::FlatpakRemove { .. } | RootOp::PlymouthTheme { .. } | RootOp::EacRemove | RootOp::Troubleshoot { .. });
     let _awake = (root && job.ops.iter().any(long)).then(Awake::hold);
     for (i, op) in job.ops.iter().enumerate() {
         emit(&Event::Start { index: i, total, what: op.describe() });
@@ -961,4 +998,98 @@ fn main() -> ExitCode {
     }
     emit(&Event::Finished { ok, failed, skipped });
     if failed == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use andalus_core::scratch::Scratch;
+    use std::os::unix::fs::PermissionsExt;
+
+    thread_local! {
+        /// the only folder programs are looked for in
+        pub static BIN: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+
+    /// Stand-ins for pacman and flatpak. pacman knows `player` (with `codec`, that nothing else
+    /// needs), `lib` (`editor` needs it), `ui` (`mesa` goes with it); both write down what they
+    /// were told to do.
+    fn stand_ins(tag: &str) -> Scratch {
+        let d = Scratch::new(tag);
+        let put = |name: &str, body: &str| {
+            let p = d.join(name);
+            std::fs::write(&p, format!("#!/bin/sh\nD='{}'\n{body}", d.display())).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        put(
+            "pacman",
+            r#"case "$1 $2" in
+"-Qq "*) case "$2" in player|lib|ui) echo "$2" ;; *) exit 1 ;; esac ;;
+"-Qqo "*) echo my-login ;;
+"-Rs --print")
+  case "$*" in
+  *lib*) echo "error: failed to prepare transaction (could not satisfy dependencies)" >&2; echo ":: removing lib breaks dependency 'lib' required by editor"; exit 1 ;;
+  *ui*) echo ui; echo mesa ;;
+  *) echo player; echo codec ;;
+  esac ;;
+"-Rns "*) echo "$*" >> "$D/did" ;;
+*) echo "what? $*" >&2; exit 9 ;;
+esac
+"#,
+        );
+        put("flatpak", "case \"$1\" in\nlist) echo org.a.App; echo org.b.App ;;\nuninstall) echo \"$*\" >> \"$D/did\" ;;\n*) exit 9 ;;\nesac\n");
+        BIN.set(d.display().to_string());
+        d
+    }
+
+    fn go(op: RootOp) -> Result<bool, String> {
+        exec(0, &op, "1", &[], false)
+    }
+
+    fn v(l: &[&str]) -> Vec<String> {
+        l.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn a_removal_takes_what_was_named_and_no_more() {
+        let d = stand_ins("remove");
+        let did = || std::fs::read_to_string(d.join("did")).unwrap_or_default();
+        let named = |p: &[&str], a: &[&str]| go(RootOp::RemoveNamed { packages: v(p), along: v(a) });
+        assert!(named(&["player"], &[]).unwrap_err().contains("also remove codec"));
+        assert!(named(&["lib"], &[]).unwrap_err().contains("still needed by editor"));
+        assert!(named(&["ui"], &[]).unwrap_err().contains("'mesa'"));
+        assert!(go(RootOp::Remove { packages: v(&["lib"]) }).unwrap_err().contains("still needed by editor"));
+        assert_eq!(did(), "", "a refusal changes nothing");
+        assert_eq!(named(&["gone"], &[]), Ok(false));
+        assert_eq!(named(&["player", "gone"], &["codec"]), Ok(true));
+        assert_eq!(did(), "-Rns --noconfirm -- player\n");
+        // without pacman there is no leave either
+        BIN.set("/nonexistent".into());
+        assert!(removal_set(&["player"], None).is_err());
+    }
+
+    #[test]
+    fn a_policy_that_brought_whatsapp_stays_as_it_is() {
+        let d = Scratch::new("policy");
+        let mut tw = tweaks::load().unwrap();
+        tw.retain(|t| t.id == "brave-debloat");
+        let p = d.join("andalus-brave.json");
+        let Action::File { path, .. } = &mut tw[0].actions[0] else { panic!("a file") };
+        *path = p.display().to_string();
+        let old = include_str!("../../andalus-core/tests/brave-policy-0.19.json");
+        std::fs::write(&p, old).unwrap();
+        let op = RootOp::TweakFile { tweak: "brave-debloat".into(), index: 0 };
+        assert_eq!(exec(0, &op, "1", &tw, false), Ok(false));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), old);
+    }
+
+    #[test]
+    fn a_flatpak_goes_and_its_data_stays() {
+        let d = stand_ins("flatpak");
+        assert_eq!(go(RootOp::FlatpakRemove { apps: v(&["org.not.Here"]) }), Ok(false));
+        assert_eq!(go(RootOp::FlatpakRemove { apps: v(&["org.a.App", "org.not.Here"]) }), Ok(true));
+        let did = std::fs::read_to_string(d.join("did")).unwrap();
+        assert_eq!(did, "uninstall --system -y --noninteractive --app org.a.App\n");
+        assert!(!did.contains("delete-data"));
+    }
 }

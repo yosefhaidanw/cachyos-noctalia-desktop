@@ -11,9 +11,13 @@ inherits() { kreadconfig6 --file klassy/klassyrc --group SystemIconGeneration --
 inh="$(inherits $key)"
 idx=""
 for d in "$DATA_HOME/icons/$T" "/usr/share/icons/$T"; do [ -f "$d/index.theme" ] && { idx="$d/index.theme"; break; }; done
+# $STATE/made/<theme>: checksums of the files Klassy made in it
 # $STATE/absent/<theme>: made here; $STATE/before/<theme>: the index.theme from before the first apply
 STATES="${XDG_STATE_HOME:-$HOME/.local/state}/andalus/klassy-icons"
 STATE="$STATES/$T"
+sums() { (cd "$1" && find . -type f ! -path ./index.theme -exec sha256sum {} + | sort); }
+# not_made <folder> <theme>: the files in it that are not as Klassy made them
+not_made() { comm -23 <(sums "$1") <(cat "$STATE/made/$2") | cut -c67-; }
 if [ "$UNDO" = 1 ]; then
   echo "Klassy icon themes: putting back the earlier ones"
   [ -d "$STATE" ] || { echo "  nothing to undo (a run of an older version: the files it replaced are in ~/Backups)"; exit 0; }
@@ -25,10 +29,11 @@ if [ "$UNDO" = 1 ]; then
   for m in "$STATE"/absent/*; do
     t="${m##*/}"; u="$DATA_HOME/icons/$t"
     # the other side (light / dark) is still in effect and uses both: it removes them when it is undone
-    if [ -d "$other" ]; then mkdir -p "$other/absent"; : > "$other/absent/$t"; rm -f "$other/before/$t"; continue; fi
+    if [ -d "$other" ]; then mkdir -p "$other/absent"; : > "$other/absent/$t"; mkdir -p "$other/made"; [ ! -f "$STATE/made/$t" ] || cp "$STATE/made/$t" "$other/made/$t"; rm -f "$other/before/$t"; continue; fi
     [ -d "$u" ] && [ ! -L "$u" ] || continue
-    # Klassy makes links and one index.theme: anything else in there is someone's own
-    [ -z "$(find "$u" -type f ! -path "$u/index.theme" -print -quit)" ] || backup "$u"
+    # what Klassy did not make in there is someone's own: a copy of exactly that is kept
+    if [ ! -f "$STATE/made/$t" ]; then [ -z "$(sums "$u")" ] || backup "$u"; fi   # (from an older version: all of it)
+    [ ! -f "$STATE/made/$t" ] || while IFS= read -r f; do backup "$u/${f#./}"; done < <(not_made "$u" "$t")
     rm -rf "${u:?}"; echo "  ${u/#$HOME/\~}"
   done
   rm -rf "$STATE"; backup_note
@@ -71,6 +76,11 @@ if s2 == s and "Inherits=" not in s:
     s2 = s.replace("[Icon Theme]\n", "[Icon Theme]\nInherits=" + want + "\n", 1)
 open(p, "w", encoding="utf-8").write(s2)
 PY
+done
+# (both sides: Klassy makes the two themes anew each time)
+for m in "$STATES"/*/absent/*; do
+  t="${m##*/}"; [ -d "$DATA_HOME/icons/$t" ] || continue
+  mkdir -p "${m%/absent/*}/made"; sums "$DATA_HOME/icons/$t" > "${m%/absent/*}/made/$t"
 done
 echo "Klassy icon themes: generated"
 backup_note
