@@ -1,0 +1,10 @@
+/* Devices: the drawings and the place to try the mouse */
+.try-it { border-spacing: 1rem; padding: .4rem 1rem 1rem; min-height: 8rem; }
+.try-page { min-height: 7.4rem; border-radius: .5rem; background: linear-gradient(#fffaf1, #f6ead8); box-shadow: inset 0 0 0 1px rgba(84, 48, 18, .22); }
+.try-line { min-height: 1.5rem; padding: 0 .8rem; border-spacing: .7rem; }
+.try-n { font-size: .84rem; font-weight: 600; color: #4a3428; }
+.try-ink { min-height: .36rem; border-radius: .18rem; background: #cdb89c; }
+.try-said { padding: 0 .9rem; font-weight: 600; }
+.try-field { border-radius: .5rem; min-height: 7.4rem; box-shadow: inset 0 0 0 1.5px currentColor; }
+.try-word { font-size: 1.05rem; font-weight: 600; }
+.try-more { margin-top: .4rem; }

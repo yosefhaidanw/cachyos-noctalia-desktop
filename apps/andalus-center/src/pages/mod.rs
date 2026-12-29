@@ -5,6 +5,8 @@ use adw::prelude::*;
 use std::rc::Rc;
 
 pub mod ask;
+#[allow(dead_code)] // (for the pages of Devices that are being built anew)
+pub mod canvas;
 pub mod center;
 pub mod dashboard;
 pub(crate) mod dashinfo;
@@ -16,6 +18,8 @@ pub mod eac_run;
 pub mod games;
 pub mod gear;
 pub mod home;
+#[allow(dead_code)] // (for the pages of Devices that are being built anew)
+pub mod key_row;
 pub mod keyboard;
 pub mod launch;
 pub mod live;
@@ -23,6 +27,8 @@ pub mod library;
 pub mod machine;
 mod lab;
 mod packs;
+#[allow(dead_code)] // (for the pages of Devices that are being built anew)
+pub mod night_day;
 pub mod part;
 pub mod perf;
 pub mod pointer;
@@ -33,6 +39,8 @@ pub mod report;
 pub mod rest;
 pub mod review;
 pub mod safety;
+#[allow(dead_code)] // (for the pages of Devices that are being built anew)
+pub mod screen_head;
 pub mod screens;
 pub mod screens_ask;
 pub mod sensors;
@@ -42,6 +50,8 @@ pub mod space;
 pub mod startup;
 pub mod thing;
 pub mod tour;
+#[allow(dead_code)] // (for the pages of Devices that are being built anew)
+pub mod try_it;
 pub mod trouble;
 pub mod ttests;
 pub mod tweakrow;
