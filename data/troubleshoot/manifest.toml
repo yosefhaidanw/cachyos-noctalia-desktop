@@ -497,7 +497,7 @@ ts_default_printer = { en = "Default printer", ar = "الطابعة الافتر
 audio_no_server = { en = "No sound server was found (PipeWire or PulseAudio).", ar = "لم يُعثر على خادم صوت (PipeWire أو PulseAudio)." }
 audio_no_pactl = { en = "pactl is missing, so the output could not be checked (package libpulse).", ar = "الأداة pactl غير موجودة، فلم يُفحص المخرج (الحزمة libpulse)." }
 audio_not_running = { en = "The sound server is not answering. Restart sound.", ar = "خادم الصوت لا يستجيب. أعد تشغيل الصوت." }
-audio_no_output = { en = "No sound output device: only a dummy output is there.", ar = "لا يوجد جهاز إخراج للصوت: يوجد مخرج وهمي فقط." }
+audio_no_output = { en = "This PC finds nothing that can play sound.", ar = "لا يجد الحاسوب شيئًا يُخرج الصوت." }
 audio_out_muted = { en = "{} is muted.", ar = "{} مكتوم." }
 audio_out_low = { en = "{} is turned down to {}.", ar = "صوت {} منخفض إلى {}." }
 audio_out_ok = { en = "Sound goes to {} at {}.", ar = "يخرج الصوت إلى {} بمستوى {}." }
