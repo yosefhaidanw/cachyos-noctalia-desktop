@@ -49,6 +49,7 @@ pub mod profile;
 pub mod report;
 pub mod news;
 pub mod nightlight;
+pub mod now;
 pub mod roles;
 #[doc(hidden)]
 pub mod scratch;

@@ -4,8 +4,7 @@
 //!
 //! What a person picks on the Keyboard page is set at once, each as a run of its own in the journal
 //! ([`change`]), so that Undo and History know it like any other change.
-use crate::apply::{self, UserStep};
-use crate::journal::Entry;
+use crate::apply::UserStep;
 use crate::settings::kread_opt;
 use crate::tweaks::{Action, OneOrMany};
 use crate::Result;
@@ -317,9 +316,6 @@ fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
 }
 
-/// One change or undo at a time: what a run finds before it is kept in one place for the process.
-static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 /// Set these keys now, as a run of its own. Returns the run, for [`undo`]. When a step fails, what
 /// was set before it is put back.
 pub fn change(steps: &[UserStep]) -> Result<String> {
@@ -328,40 +324,12 @@ pub fn change(steps: &[UserStep]) -> Result<String> {
 
 /// [`change`], with who asked for it in the history.
 pub(crate) fn change_by(by: &str, steps: &[UserStep]) -> Result<String> {
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let run = apply::new_run_id();
-    apply::capture_before(&run, steps);
-    let bad = steps.iter().find_map(|s| apply::run_user_step(&run, s).err());
-    apply::notify_after(&run, steps, &[]);
-    apply::settle(&run);
-    let _ = crate::state::record_run("apply", &serde_json::json!({ "run": run, "plan": {}, "failures": bad.iter().count(), "by": by }));
-    match bad {
-        None => Ok(run),
-        Some(e) => {
-            let _ = put_back(&run);
-            Err(e)
-        }
-    }
+    crate::now::change(by, steps)
 }
 
 /// Put back what [`change`] set. What was changed since stays; false: nothing was left to put back.
 pub fn undo(run: &str) -> Result<bool> {
-    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    put_back(run)
-}
-
-fn put_back(run: &str) -> Result<bool> {
-    let u = apply::plan_undo(run);
-    if u.user.is_empty() {
-        return Ok(false);
-    }
-    let errors: Vec<String> = u.user.iter().filter_map(|e: &Entry| apply::undo_user(run, e).err()).collect();
-    apply::notify_after_undo(&u.user);
-    apply::record_undo(run, &u.job.run, errors.len());
-    match errors.into_iter().next() {
-        None => Ok(true),
-        Some(e) => Err(e),
-    }
+    crate::now::undo(run)
 }
 
 /// A layout one can add.
