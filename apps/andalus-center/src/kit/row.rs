@@ -73,6 +73,8 @@ mod imp {
         end: i32,
         /// the control is under the words
         below: bool,
+        /// and the word on how it is beside it: they are read together
+        with: bool,
         head: i32,
         gap: i32,
     }
@@ -99,20 +101,21 @@ mod imp {
             }
             let mut words = w - x - after(mid) - after(chev) - after(end);
             let below = end > 0 && !no_words && words < rem(WORDS);
+            let with = below && mid > 0 && end + gap + mid <= w - x;
             if below {
-                words = w - x - after(mid) - after(chev);
+                words = w - x - if with { 0 } else { after(mid) } - after(chev);
                 end = end.min(w - x);
             }
             let words = words.max(1);
-            let mut head = [self.sign.borrow().as_ref().map_or(0, |s| high(s, -1)), if no_words { 0 } else { high(&self.words, words) }, high(&self.mid, -1)].into_iter().max().unwrap_or(0);
+            let mut head = [self.sign.borrow().as_ref().map_or(0, |s| high(s, -1)), if no_words { 0 } else { high(&self.words, words) }, if with { 0 } else { high(&self.mid, -1) }].into_iter().max().unwrap_or(0);
             if !below {
                 head = head.max(high(&self.end, end.max(1)));
             }
-            Lay { x, words, mid, chev, end, below, head, gap }
+            Lay { x, words, mid, chev, end, below, with, head, gap }
         }
 
         fn rest(&self, l: &Lay, w: i32) -> (i32, i32, i32) {
-            let end = if l.below { high(&self.end, l.end) + rem(0.55) } else { 0 };
+            let end = if l.below { high(&self.end, l.end).max(if l.with { high(&self.mid, -1) } else { 0 }) + rem(0.55) } else { 0 };
             let under = self.under.borrow().as_ref().map_or(0, |u| high(u, w - l.x));
             let fold = self.fold.borrow().as_ref().map_or(0, |f| high(f, w - l.x));
             (end, under, fold)
@@ -180,7 +183,8 @@ mod imp {
             if l.end > 0 {
                 let eh = high(&self.end, l.end);
                 if l.below {
-                    put(self.end.upcast_ref(), l.x, spare + l.head + e - eh, l.end, eh);
+                    let line = e - rem(0.55);
+                    put(self.end.upcast_ref(), l.x, spare + l.head + e - (line + eh) / 2, l.end, eh);
                 } else {
                     x -= l.end;
                     put(self.end.upcast_ref(), x, mid(eh), l.end, eh);
@@ -195,7 +199,11 @@ mod imp {
             }
             if l.mid > 0 {
                 let mh = high(&self.mid, -1);
-                put(self.mid.upcast_ref(), x - l.mid, mid(mh), l.mid, mh);
+                if l.with {
+                    put(self.mid.upcast_ref(), l.x + l.end + l.gap, spare + l.head + e - (e - rem(0.55) + mh) / 2, l.mid, mh);
+                } else {
+                    put(self.mid.upcast_ref(), x - l.mid, mid(mh), l.mid, mh);
+                }
             }
             if let Some(c) = self.under.borrow().as_ref() {
                 put(c, l.x, spare + l.head + e, w - l.x, u);
