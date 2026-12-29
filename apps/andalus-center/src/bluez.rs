@@ -272,10 +272,15 @@ pub struct Blue {
 pub struct Search {
     blue: Weak<Blue>,
     at: String,
+    /// ends it after a while; it goes with the search, on the thread it was made on
+    clock: RefCell<Option<glib::JoinHandle<()>>>,
 }
 
 impl Drop for Search {
     fn drop(&mut self) {
+        if let Some(c) = self.clock.take() {
+            c.abort();
+        }
         if let Some(b) = self.blue.upgrade() {
             b.tell(&self.at, ADAPTER, "StopDiscovery");
         }
@@ -487,17 +492,20 @@ impl Blue {
         }
         let at = self.at()?;
         // (made first: whoever stops while BlueZ still thinks about it stops it for sure)
-        let s = Rc::new(Search { blue: Rc::downgrade(self), at: at.clone() });
+        let s = Rc::new(Search { blue: Rc::downgrade(self), at: at.clone(), clock: RefCell::default() });
         self.search.replace(Rc::downgrade(&s));
         match self.call(&at, ADAPTER, "StartDiscovery", None, ASK).await {
             Ok(_) => {
                 let w = Rc::downgrade(&s);
-                glib::timeout_add_local_once(LOOK, move || {
+                // (on the thread's own loop, as everything here: `timeout_add_local` takes the main one)
+                let clock = glib::spawn_future_local(async move {
+                    glib::timeout_future(LOOK).await;
                     if let Some((b, s)) = w.upgrade().and_then(|s| Some((s.blue.upgrade()?, s))) {
                         b.search.take();
                         b.tell(&s.at, ADAPTER, "StopDiscovery");
                     }
                 });
+                s.clock.replace(Some(clock));
                 Ok(s)
             }
             Err(e) => Err(fault(&e)),

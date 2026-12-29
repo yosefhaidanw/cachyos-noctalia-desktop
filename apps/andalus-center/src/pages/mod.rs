@@ -8,6 +8,7 @@ mod add_language;
 pub mod ask;
 pub mod canvas;
 pub mod backups;
+mod bare;
 pub mod center;
 pub mod cover;
 pub mod dashboard;
