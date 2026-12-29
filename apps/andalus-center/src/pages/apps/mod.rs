@@ -2,6 +2,7 @@
 //! ([`defaults`]). Here is what they share: an app's picture and the end of its row (Get, chosen,
 //! Open), its own window ([`about`]) and the few words on where it comes from.
 pub mod about;
+pub mod came;
 pub mod defaults;
 pub mod get;
 pub mod here;

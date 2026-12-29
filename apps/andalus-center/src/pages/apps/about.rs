@@ -22,11 +22,9 @@ pub fn launcher_pic(face: &App) -> gtk::Widget {
     widgets::app_pic(face, "")
 }
 
-/// The step an app without a window begins with, as a row; `leave`: before another page opens.
-pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Option<gtk::Widget> {
-    let f = firststep::of(id)?;
-    let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let row = Row::new(Sign::Glyph("arrow"), tr("a7.first"), f.say.get(lang()));
+/// Put where the step is done into its row: the way there, or what to type (it is shown and copied;
+/// whether to run it is the person's). `leave`: before another page opens.
+pub fn step_into(st: &Rc<Studio>, row: &Row, f: &firststep::First, leave: impl Fn() + 'static) {
     match f.go() {
         Some(Go::Page(p, at)) => {
             let go = small_button(tr("a7.first_go"));
@@ -40,7 +38,6 @@ pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Optio
             row.end(&go);
         }
         Some(Go::Command(c)) => {
-            // (shown and copied; whether to run it is the person's)
             let line = crate::line::line(0);
             line.add_css_class("ap-command");
             let t = widgets::tech(&c, &["mono"]);
@@ -53,8 +50,23 @@ pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Optio
         }
         None => {}
     }
-    b.append(&row);
-    Some(b.upcast())
+}
+
+/// The step an app without a window begins with, as a row.
+pub fn first_row(st: &Rc<Studio>, id: &str, leave: impl Fn() + 'static) -> Option<gtk::Widget> {
+    let f = firststep::of(id)?;
+    let row = Row::new(Sign::Glyph("arrow"), tr("a7.first"), f.say.get(lang()));
+    step_into(st, &row, &f, leave);
+    Some(row.upcast())
+}
+
+/// Why an app has nothing to open.
+pub fn no_window(a: &App) -> &'static str {
+    tr(match a.category.as_str() {
+        "terminal" => "a7.nowin_term",
+        "fonts" | "theming" => "a7.nowin_look",
+        _ => "a7.nowin",
+    })
 }
 
 /// Open it. `by`: the launcher that was pressed, which `a` brings.
@@ -111,12 +123,7 @@ fn show(st: &Rc<Studio>, ends: &Rc<Ends>, a: &App, by: Option<&Launcher>) {
         if let Some(r) = first {
             body.append(&r);
         } else if ends.window_of(&a.id).is_none() {
-            let how = match a.category.as_str() {
-                "terminal" => "a7.nowin_term",
-                "fonts" | "theming" => "a7.nowin_look",
-                _ => "a7.nowin",
-            };
-            body.append(&Row::new(Sign::None, tr("a7.no_window"), tr(how)));
+            body.append(&Row::new(Sign::None, tr("a7.no_window"), no_window(a)));
         }
     }
     if !a.caution.is_empty() {

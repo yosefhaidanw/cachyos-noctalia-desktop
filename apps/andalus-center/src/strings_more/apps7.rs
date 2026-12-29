@@ -66,6 +66,10 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     // an app's own window
     ("a7.first", "Your first step", "خطوتك الأولى"),
     ("a7.first_go", "Take me there", "خذني إليها"),
+    // right after an app was installed
+    ("a7.came_1", "{} is here", "{} صار عندك"),
+    ("a7.came_menu", "You find it in the menu too.", "تجده أيضًا في قائمة التطبيقات."),
+    ("a7.came_none", "It has no window. {}", "ليست له نافذة. {}"),
     ("a7.command", "Type this in a terminal", "اكتب هذا في الطرفية"),
     ("a7.know", "Good to know", "من المفيد أن تعرف"),
     ("a7.care", "Before you get it", "قبل أن تثبّته"),
@@ -151,5 +155,7 @@ pub const PLURALS: &[super::plural::Plural] = &[
     ("a7.tools_n", ["1 tool without a window", "{n} tools without a window"], ["لا أدوات", "أداة واحدة بلا نافذة", "أداتان بلا نافذة", "{n} أدوات بلا نافذة", "{n} أداة بلا نافذة", "{n} أداة بلا نافذة"]),
     ("a7.su_n", ["1 program of yours starts by itself", "{n} programs of yours start by themselves"], ["لا شيء من برامجك يبدأ وحده", "برنامج واحد لك يبدأ وحده", "برنامجان لك يبدآن وحدهما", "{n} برامج لك تبدأ وحدها", "{n} برنامجًا لك يبدأ وحده", "{n} برنامج لك يبدأ وحده"]),
     ("a7.su_parts", ["1 part of the desktop starts too", "{n} parts of the desktop start too"], ["لا أجزاء من سطح المكتب", "يبدأ معها جزء واحد من سطح المكتب", "يبدأ معها جزآن من سطح المكتب", "تبدأ معها {n} أجزاء من سطح المكتب", "يبدأ معها {n} جزءًا من سطح المكتب", "يبدأ معها {n} جزء من سطح المكتب"]),
+    ("a7.came_n", ["1 new app", "{n} new apps"], ["لا تطبيقات جديدة", "تطبيق جديد", "تطبيقان جديدان", "{n} تطبيقات جديدة", "{n} تطبيقًا جديدًا", "{n} تطبيق جديد"]),
+    ("a7.came_more", ["and 1 more", "and {n} more"], ["", "وتطبيق آخر", "وتطبيقان آخران", "و{n} تطبيقات أخرى", "و{n} تطبيقًا آخر", "و{n} تطبيق آخر"]),
     ("a7.desk_n", ["1 belongs to the desktop", "{n} belong to the desktop"], ["لا شيء من سطح المكتب", "واحد من سطح المكتب", "اثنان من سطح المكتب", "{n} من سطح المكتب", "{n} من سطح المكتب", "{n} من سطح المكتب"]),
 ];

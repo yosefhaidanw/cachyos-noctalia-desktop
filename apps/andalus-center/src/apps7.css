@@ -94,3 +94,5 @@ button.ap-door.found { outline: 2.5px solid var(--acc); }
 .wn-disk { padding: .2rem 0 .7rem 0; }
 .wn-disk .ap-door-name, .wn-disk .ap-door-name:dir(rtl) { margin: 0; }
 .wn-disk .ap-door .ap-note { margin: 0; font-size: .85rem; }
+/* on the page after an installation: what came, over what was set */
+.ap-came { margin: 0 0 1.4rem 0; }

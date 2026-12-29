@@ -65,7 +65,7 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
             }
             // =then:<app>: that is installed (simulated only), with something to do afterwards
             None if what.starts_with("then:") && st.fake.is_some() => {
-                let profile = andalus_core::profile::Profile { name: "Apps".into(), apps: vec![what["then:".len()..].to_string()], ..Default::default() };
+                let profile = andalus_core::profile::Profile { name: "Apps".into(), apps: what["then:".len()..].split(',').map(String::from).collect(), ..Default::default() };
                 st.pending.replace(Some(crate::studio::Pending::Profile { profile, setup: false, title: String::new(), next: Some((crate::i18n::tr("page.updates").into(), "updates".into())) }));
                 st.go("apply");
                 // (and on to the page that says so)
