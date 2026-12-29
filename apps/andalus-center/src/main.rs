@@ -51,15 +51,18 @@
 //! presses that button); ANDALUS_CENTER_TYPED=<text> is typed into the page's search field.
 //! ANDALUS_PHONE_ROOT=<folder> stands in for this PC's network and firewall on the page "phone"
 //! (crates/andalus-core/src/phone.rs says what lies in it); ANDALUS_CENTER_OPEN=<send|together|lost>
-//! opens that part, ANDALUS_CENTER_PHONE_PRESS=<n> presses the button of its line n (from 0). KDE
+//! opens that part, ANDALUS_CENTER_PHONE_PRESS=<text> presses the button with these words there, or on "Internet". KDE
 //! Connect is asked on the session's bus: a private one in a test.
 //! ANDALUS_UPDATES_ROOT=<folder> stands in for this PC on the pages "updates" and "safety"
 //! (crates/andalus-core/src/updates.rs, safetynet.rs say what lies in it);
+//! ANDALUS_CENTER_UPD_STATE=none|never|old|done|restart|busy|bad: that state of "updates".
 //! ANDALUS_CENTER_UPD_PRESS=1 presses Check when "updates" opens (=files: the settings files).
 //! ANDALUS_CENTER_EAC_STATE=<file.json> renders the Easy Anti-Cheat guide from a saved
 //! `--eac-state` instead of this PC (screenshots of other machines' states).
 //! ANDALUS_CENTER_REPORT=<file> stands in for the report for help and shows it at once ("wait": it is
 //! being made for ever).
+//! ANDALUS_CENTER_APPS=1 shows made-up programs on the page Speed; closing one of them closes nothing.
+//! ANDALUS_CENTER_SPACE_SAMPLE=1 shows made-up sizes on the page Storage.
 //! ANDALUS_CENTER_SPACE_RUN=1 presses "Count now" when the page "space" opens, =stop also "Stop" soon
 //! after; ANDALUS_SPACE_SLOW=<ms> makes the count wait that long at every folder.
 //! ANDALUS_KIT=<rows|choose|things|states|page>: the page "kit" shows the parts all pages are made of (kit.rs).
@@ -67,8 +70,8 @@
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
-// (the page Bluetooth comes next)
-#[cfg_attr(not(test), allow(dead_code))]
+mod apps_now;
+mod audio;
 mod bluez;
 mod basins;
 mod changes;
@@ -78,21 +81,17 @@ mod config;
 mod court;
 mod disks;
 mod desktop;
-// (the page Sound comes next)
-#[cfg_attr(not(test), allow(dead_code))]
 mod dial;
 mod engine;
 mod find;
 mod frame;
-// (Home's doors use it)
+// (Home's doors use the rest of it)
 #[allow(dead_code)]
 mod glance;
 mod glyph;
-#[allow(dead_code)]
 mod handset;
 mod i18n;
 // (its new parts are for the page "Phone" that is built next)
-#[allow(dead_code)]
 mod kdeconnect;
 mod kdepages;
 mod kit;
@@ -108,7 +107,6 @@ mod gone;
 mod now;
 mod mode;
 // (the page "Internet" that uses it is built next)
-#[allow(dead_code)]
 mod nm;
 mod pic;
 mod power;
@@ -117,7 +115,7 @@ mod rail;
 mod relight;
 mod render;
 mod restart;
-#[allow(dead_code)]
+mod qr;
 mod remote;
 mod runner;
 mod shelf;
@@ -245,6 +243,7 @@ fn main() -> glib::ExitCode {
         pages::tour::load_css();
         pages::trouble::load_css();
         pages::devices::load_css();
+        pages::sound::load_css();
         pages::startup::load_css();
         pages::space::load_css();
         pages::phone::load_css();

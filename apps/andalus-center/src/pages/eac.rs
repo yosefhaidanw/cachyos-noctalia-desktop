@@ -11,10 +11,8 @@
 //! https://wiki.cachyos.org/configuration/easy_anti_cheat/
 use crate::engine::{self, Level};
 use crate::i18n::{tr, trf};
-use crate::court::{Areas, Plan, Track, GAP};
 use crate::studio::Studio;
 use crate::shelf::Shelf;
-use crate::theme::Width;
 use crate::widgets::{self, label};
 use super::eac_run::{self, What};
 use adw::prelude::*;
@@ -33,7 +31,6 @@ const MIN_SETTINGS: (u32, u32, u32) = (1, 4, 4);
 const EPIC_URL: &str = "https://store.epicgames.com/download";
 const WIKI_URL: &str = "https://wiki.cachyos.org/configuration/easy_anti_cheat/";
 const GFN_URL: &str = "https://www.nvidia.com/geforce-now/download/";
-const AWACY_URL: &str = "https://areweanticheatyet.com/";
 /// eac-setup's entry in the application menu ("Reboot into Easy Anti-Cheat")
 const LAUNCHER: &str = "/usr/local/share/applications/cachyos-eac-boot.desktop";
 /// GPT partition types only Windows creates: Microsoft reserved, Windows recovery
@@ -354,8 +351,19 @@ impl Eac {
         self.eac_kernel || self.eac_sdboot || self.eac_grub_hook || self.eac_entry.is_some() || self.launcher
     }
 
-    /// The user has started on EAC already: the questions can be pre-answered.
-    fn started(&self) -> bool {
+    /// The steps before the first start of the game, and whether each is done.
+    fn todo(&self) -> [(bool, &'static str); 5] {
+        [(self.fw_ready(), tr("eac.s_fw1")), (self.setup_done(), tr("eac.s_setup")), (self.secure_boot == Some(true), tr("eac.s_fw2")), (self.epic, tr("eac.s_epic")), (self.in_eac, tr("eac.s_boot"))]
+    }
+
+    /// So many of so many steps are done.
+    pub fn progress(&self) -> (usize, usize) {
+        let t = self.todo();
+        (t.iter().filter(|x| x.0).count(), t.len())
+    }
+
+    /// It was begun here already.
+    pub fn started(&self) -> bool {
         self.anything_installed() || self.ca_enrolled || self.in_eac
     }
 }
@@ -366,8 +374,6 @@ impl Eac {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Answers {
-    /// "eac" (Fortnite, or another game that needs the EAC boot) or "proton" (another game)
-    pub game: Option<String>,
     /// Windows is installed next to CachyOS
     pub windows: Option<bool>,
 }
@@ -378,17 +384,12 @@ impl Answers {
     }
 
     pub fn load() -> Answers {
-        // (two answers, asked again)
+        // (one answer, asked again)
         andalus_core::keep::read_json(&Self::path()).0
     }
 
     fn save(&self) {
         crate::config::write("eac.json", serde_json::to_vec_pretty(self).map_err(|e| e.to_string()));
-    }
-
-    /// The game answer to use: the saved one, else "eac" when the PC shows EAC work already.
-    fn game_or(&self, e: &Eac) -> Option<&str> {
-        self.game.as_deref().or(e.started().then_some("eac"))
     }
 
     fn windows_or(&self, e: &Eac) -> bool {
@@ -594,66 +595,6 @@ fn ok_or(ok: bool, bad: Level) -> Level {
 
 // ---------------------------------------------------------------- the questions
 
-/// One question with its answers as a segmented choice; `hint` says what was detected.
-fn question(title: &str, hint: &str, options: &[(&str, &str)], chosen: Option<&str>, on: impl Fn(&str) + 'static) -> gtk::Box {
-    let q = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    q.add_css_class("eac-question");
-    q.append(&label(title, &["eac-q-title"]));
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let on = Rc::new(on);
-    let mut first: Option<gtk::ToggleButton> = None;
-    row.add_css_class("eac-answers");
-    row.set_homogeneous(true);
-    {
-        // one under the other in the room, side by side over the whole width
-        let r = row.downgrade();
-        crate::theme::follow(&row, move |w| {
-            if let Some(r) = r.upgrade() {
-                r.set_orientation(if w == Width::Small { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
-            }
-        });
-    }
-    for (id, text) in options {
-        // a choice card: a picture and the answer, so it reads as a choice, not a command
-        let icon = match *id {
-            "eac" => "studio-security-high-symbolic",
-            "proton" => "studio-input-gaming-symbolic",
-            "yes" => "studio-layers-symbolic",
-            _ => "studio-computer-symbolic",
-        };
-        let inner = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        let pic = gtk::Image::from_icon_name(icon);
-        pic.set_pixel_size(24);
-        pic.add_css_class("eac-answer-pic");
-        inner.append(&pic);
-        let l = label(text, &["eac-answer-text"]);
-        l.set_wrap(true);
-        l.set_valign(gtk::Align::Center);
-        inner.append(&l);
-        let b = gtk::ToggleButton::new();
-        b.set_child(Some(&inner));
-        b.update_property(&[gtk::accessible::Property::Label(text)]);
-        b.add_css_class("eac-answer");
-        match &first {
-            Some(f) => b.set_group(Some(f)),
-            None => first = Some(b.clone()),
-        }
-        b.set_active(chosen == Some(*id));
-        let (on, id) = (on.clone(), id.to_string());
-        b.connect_toggled(move |b| {
-            if b.is_active() {
-                on(&id);
-            }
-        });
-        row.append(&b);
-    }
-    q.append(&row);
-    if !hint.is_empty() {
-        q.append(&label(hint, &["eac-q-hint"]));
-    }
-    q
-}
-
 /// The detected reason for the Windows answer, in words.
 fn windows_hint(e: &Eac) -> String {
     let mut why = vec![];
@@ -680,8 +621,6 @@ struct Ctx {
     st: Rc<Studio>,
     e: Eac,
     a: RefCell<Answers>,
-    /// the questions' card
-    qbox: glib::WeakRef<gtk::Box>,
     /// the steps; filled again when an answer changes
     flow: glib::WeakRef<gtk::Box>,
 }
@@ -693,18 +632,17 @@ impl Ctx {
 
     /// After a step the Center ran: read the PC again and show the page for it.
     fn recheck(self: &Rc<Self>) -> Rc<dyn Fn()> {
-        let (st, qbox, flow) = (Rc::downgrade(&self.st), self.qbox.clone(), self.flow.clone());
+        let (st, flow) = (Rc::downgrade(&self.st), self.flow.clone());
         Rc::new(move || {
-            if let (Some(st), Some(qbox), Some(flow)) = (st.upgrade(), qbox.upgrade(), flow.upgrade()) {
-                load(&st, &qbox, &flow);
+            if let (Some(st), Some(flow)) = (st.upgrade(), flow.upgrade()) {
+                load(&st, &flow);
             }
         })
     }
 }
 
-fn fill(st: &Rc<Studio>, qbox: &gtk::Box, flow: &gtk::Box, e: Eac) {
-    let ctx = Rc::new(Ctx { st: st.clone(), e, a: RefCell::new(Answers::load()), qbox: qbox.downgrade(), flow: flow.downgrade() });
-    questions(&ctx);
+fn fill(st: &Rc<Studio>, flow: &gtk::Box, e: Eac) {
+    let ctx = Rc::new(Ctx { st: st.clone(), e, a: RefCell::new(Answers::load()), flow: flow.downgrade() });
     render(&ctx);
 }
 
@@ -714,32 +652,8 @@ fn answer(c: &Rc<Ctx>, set: impl FnOnce(&mut Answers)) {
     c.a.borrow().save();
     let c = c.clone();
     glib::idle_add_local_once(move || {
-        questions(&c);
         render(&c);
     });
-}
-
-fn questions(ctx: &Rc<Ctx>) {
-    let Some(qbox) = ctx.qbox.upgrade() else { return };
-    widgets::clear(&qbox);
-    let e = &ctx.e;
-    let a = ctx.a.borrow().clone();
-    let game = a.game_or(e).map(str::to_string);
-    let hint = if a.game.is_none() && game.is_some() { tr("eac.q_game_guess") } else { "" };
-    let c = ctx.clone();
-    qbox.append(&question(tr("eac.q_game"), hint, &[("eac", tr("eac.q_game_eac")), ("proton", tr("eac.q_game_other"))], game.as_deref(), move |id| {
-        let id = id.to_string();
-        answer(&c, move |a| a.game = Some(id));
-    }));
-    // whether Windows is here only matters for the EAC boot
-    if game.as_deref() == Some("eac") {
-        let win = a.windows_or(e);
-        let c = ctx.clone();
-        qbox.append(&question(tr("eac.q_win"), &windows_hint(e), &[("yes", tr("eac.q_win_yes")), ("no", tr("eac.q_win_no"))], Some(if win { "yes" } else { "no" }), move |id| {
-            let yes = id == "yes";
-            answer(&c, move |a| a.windows = Some(yes));
-        }));
-    }
 }
 
 fn recheck_button(ctx: &Rc<Ctx>) -> gtk::Button {
@@ -755,39 +669,25 @@ fn recheck_button(ctx: &Rc<Ctx>) -> gtk::Button {
 }
 
 fn render(ctx: &Rc<Ctx>) {
-    let flow = ctx.flow();
-    widgets::clear(&flow);
-    let a = ctx.a.borrow().clone();
-    match a.game_or(&ctx.e) {
-        None => {}
-        Some("proton") => render_proton(ctx),
-        Some(_) => render_eac(ctx, a.windows_or(&ctx.e)),
-    }
+    widgets::clear(&ctx.flow());
+    let windows = ctx.a.borrow().windows_or(&ctx.e);
+    render_eac(ctx, windows);
 }
 
-/// Another game with Easy Anti-Cheat: nothing to set up.
-fn render_proton(ctx: &Rc<Ctx>) {
-    let st = &ctx.st;
-    ctx.flow().append(&widgets::notice(Level::Ok, tr("eac.pr_title"), tr("eac.pr_d")));
-    let g = widgets::group(tr("eac.pr_steps"), "");
-    for (t, d) in [(tr("eac.pr_1"), tr("eac.pr_1_d")), (tr("eac.pr_2"), tr("eac.pr_2_d")), (tr("eac.pr_3"), tr("eac.pr_3_d"))] {
-        let r = widgets::action_row(t, d);
-        r.add_prefix(&widgets::level_icon(Level::Info));
-        g.add(&r);
-    }
-    let awacy = widgets::action_row(tr("eac.pr_awacy"), &widgets::ltr(AWACY_URL));
-    awacy.add_prefix(&widgets::sym("studio-web-browser-symbolic"));
-    let b = widgets::row_button(tr("done.open"));
-    let w = Rc::downgrade(st);
-    b.connect_clicked(move |_| {
-        if let Some(st) = w.upgrade() {
-            open_uri(&st, AWACY_URL);
+/// Whether Windows is here too: found by itself, and the person can say otherwise.
+fn windows_line(ctx: &Rc<Ctx>, windows: bool) -> gtk::Widget {
+    let c = crate::kit::seg_row(tr("eac.q_win"), &windows_hint(&ctx.e), &[("yes", tr("eac.q_win_yes")), ("no", tr("eac.q_win_no"))], if windows { "yes" } else { "no" });
+    let me = Rc::downgrade(ctx);
+    c.on_change(move |id| {
+        let yes = id == "yes";
+        if let Some(ctx) = me.upgrade() {
+            answer(&ctx, move |a| a.windows = Some(yes));
         }
     });
-    awacy.add_suffix(&b);
-    awacy.set_activatable_widget(Some(&b));
-    g.add(&awacy);
-    ctx.flow().append(&g);
+    let w = c.widget().clone();
+    // (the page holds the choice, and with it what it is about)
+    ctx.st.keep(Rc::new((c, ctx.clone())));
+    w
 }
 
 /// The EAC environment, with only the steps that apply.
@@ -798,8 +698,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     let fw1 = e.fw_ready();
 
     // ---- where you are: the summary names the next step
-    let todo = [(fw1, tr("eac.s_fw1")), (done, tr("eac.s_setup")), (sb_on, tr("eac.s_fw2")), (e.epic, tr("eac.s_epic")), (e.in_eac, tr("eac.s_boot"))];
-    let next = todo.iter().find(|(d, _)| !d).map_or("", |(_, t)| *t);
+    let next = e.todo().iter().find(|(d, _)| !d).map_or("", |(_, t)| *t);
     let (icon, head, sub) = if e.in_eac {
         (Level::Ok, tr("eac.sum_in"), tr("eac.sum_in_d").to_string())
     } else if !e.uefi {
@@ -828,6 +727,7 @@ fn render_eac(ctx: &Rc<Ctx>, windows: bool) {
     // ---- before you start: only what concerns this PC
     let (c, b) = step(at(), tr("eac.s_prep"), St::Info, !done);
     p(&b, tr("eac.s_prep_d"));
+    b.append(&windows_line(ctx, windows));
     if windows {
         b.append(&widgets::notice(Level::Warn, tr("eac.bitlocker"), if e.bitlocker { tr("eac.bitlocker_on") } else { tr("eac.bitlocker_d") }));
     }
@@ -1157,7 +1057,7 @@ fn alternatives(ctx: &Rc<Ctx>, windows: bool) {
 }
 
 /// The PC as read now, or as given by ANDALUS_CENTER_EAC_STATE=<file.json> (screenshots).
-fn read_state() -> Eac {
+pub fn read_state() -> Eac {
     if let Some(p) = std::env::var_os("ANDALUS_CENTER_EAC_STATE") {
         match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
             Ok(e) => return e,
@@ -1175,46 +1075,16 @@ pub fn print_state() {
     }
 }
 
-/// Read the PC (off the UI thread), then show the questions and the steps for it.
-fn load(st: &Rc<Studio>, qbox: &gtk::Box, flow: &gtk::Box) {
+/// Read the PC (off the UI thread), then show the steps for it: the guide, which the page of the
+/// online games opens in its place.
+pub fn load(st: &Rc<Studio>, flow: &gtk::Box) {
     widgets::clear(flow);
     flow.append(&widgets::spinner_box(tr("common.looking")));
-    let (st2, q, f) = (st.clone(), qbox.clone(), flow.clone());
+    let (st2, f) = (st.clone(), flow.clone());
     st.spawn(async move {
         let e = engine::bg(read_state).await;
-        fill(&st2, &q, &f, e);
+        fill(&st2, &f, e);
     });
-}
-
-/// What is to be played, answered before the guide opens (on the Games page).
-pub fn play(game: &str) {
-    let mut a = Answers::load();
-    a.game = Some(game.to_string());
-    a.save();
-}
-
-/// c: the steps, q: the questions.
-fn plan(w: Width) -> &'static Plan {
-    use Track::{Auto, Fr, Rem};
-    const S: Plan = Plan { cols: &[Fr(1.0)], rows: &[Auto, Fr(1.0)], map: &[&["q"], &["c"]] };
-    const N: Plan = Plan { cols: &[Fr(1.0), Rem(22.0)], rows: &[Auto, Fr(1.0)], map: &[&["c", "q"], &["c", "."]] };
-    if w == Width::Small { &S } else { &N }
-}
-
-pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let page = Areas::new(GAP, plan);
-    let c = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    c.append(&super::title(tr("eac.title"), tr("eac.sub")));
-    let flow = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    flow.add_css_class("eac-flow");
-    c.append(&flow);
-    let q = super::home::room();
-    q.add_css_class("eac-questions");
-    q.set_valign(gtk::Align::Start);
-    page.put("c", &c);
-    page.put("q", &q);
-    load(st, &q, &flow);
-    super::scrolls(&page)
 }
 
 #[cfg(test)]
@@ -1262,17 +1132,13 @@ mod tests {
     fn answers_follow_the_pc_until_given() {
         let mut e = Eac::default();
         let a = Answers::default();
-        // nothing known: ask
-        assert_eq!(a.game_or(&e), None);
-        assert!(!a.windows_or(&e));
-        // EAC work on this PC: the EAC path is pre-selected; Windows from what was found
+        assert!(!a.windows_or(&e) && !e.started());
+        // Windows from what was found
         e.eac_kernel = true;
         e.bitlocker = true;
-        assert_eq!(a.game_or(&e), Some("eac"));
-        assert!(a.windows_or(&e));
+        assert!(a.windows_or(&e) && e.started());
         // what the person said wins
-        let a = Answers { game: Some("proton".into()), windows: Some(false) };
-        assert_eq!(a.game_or(&e), Some("proton"));
+        let a = Answers { windows: Some(false) };
         assert!(!a.windows_or(&e));
     }
 

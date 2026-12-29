@@ -50,11 +50,44 @@ pub fn second_card(root: &Path) -> Option<String> {
     Some(named.filter(|n| !n.is_empty() && !n.contains("Unknown")).unwrap_or_else(|| "NVIDIA".into()))
 }
 
+/// The newest Proton-GE Steam can use here ("GE-Proton11-6"): in Steam's folder for such versions or
+/// the system's.
+pub fn proton_ge(root: &Path, home: &Path) -> Option<String> {
+    let numbers = |n: &str| -> Vec<u32> { n.split(|c: char| !c.is_ascii_digit()).filter_map(|x| x.parse().ok()).collect() };
+    let places = [
+        home.join(".local/share/Steam"),
+        home.join(".steam/steam"),
+        home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
+        root.join("usr/share/steam"),
+    ];
+    places
+        .iter()
+        .filter_map(|p| std::fs::read_dir(p.join("compatibilitytools.d")).ok())
+        .flat_map(|d| d.flatten())
+        .filter(|e| e.path().join("compatibilitytool.vdf").is_file())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.starts_with("GE-Proton") || n.to_lowercase().starts_with("proton-ge"))
+        .max_by_key(|n| numbers(n))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::scratch::Scratch;
     use crate::steamlib::Game;
+
+    #[test]
+    fn the_newest_proton_ge_is_found() {
+        let s = Scratch::new("proton-ge");
+        let home = s.join("home/me");
+        assert_eq!(proton_ge(&s, &home), None);
+        for n in ["GE-Proton9-27", "GE-Proton11-6", "GE-Proton11-10", "LegacyRuntime"] {
+            put(home.join(".local/share/Steam/compatibilitytools.d").join(n).join("compatibilitytool.vdf"), "x");
+        }
+        std::fs::create_dir_all(home.join(".local/share/Steam/compatibilitytools.d/GE-Proton99-1")).unwrap();
+        assert_eq!(proton_ge(&s, &home).as_deref(), Some("GE-Proton11-10"), "half a download does not count");
+    }
 
     fn put(p: PathBuf, text: &str) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();

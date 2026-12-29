@@ -352,9 +352,9 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
         ("report", "report help support forum log logs friend share bug diagnose system information msinfo dxdiag مساعدة صديق منتدى دعم سجل معلومات النظام مواصفات"),
         ("map", "tweaks optimise places where تحسين التحسينات أماكن أين خريطة"),
         ("center-look", "theme icons wallpaper cursor ثيم أيقونات خلفية مؤشر شريط"),
-        ("games", "gaming steam launch options mangohud gamemode proton ستيم خيارات التشغيل"),
+        ("games", "gaming steam proton ستيم"),
         ("devices", "devices hardware monitor keyboard mouse headset controller أجهزة شاشة لوحة المفاتيح فأرة سماعة"),
-        ("eac", "easy anti-cheat eac مكافحة الغش"),
+        ("eac", "easy anti-cheat eac battleye multiplayer online مكافحة الغش جماعي"),
         ("windows", "switch programs instead replace bitlocker files بدائل برامج بديل قرص ملفات وندوز"),
         ("phone", "phone mobile smartphone android iphone ios connect link pair airdrop nearby quick share localsend kde connect clipboard notifications هاتف جوال موبايل اندرويد ايفون ربط اقتران مشاركة إشعارات حافظة"),
         ("profiles", "profiles الملفات export import pack packs community share friends ملف شخصي تصدير استيراد حزمة حزم المجتمع مشاركة أصدقاء"),
@@ -376,7 +376,16 @@ fn hits(st: &Rc<Studio>) -> Vec<Hit> {
     v.push(Hit { title: tr("su.add_at").into(), names: pair("su.add_at"), kind: String::new(), words: "autostart startup add program launch automatically login إضافة برنامج يفتح تلقائيا بدء التشغيل".into(), page: "startup".into(), at: Some("add".into()), sign: Sign::Glyph("plus") });
     v.push(Hit { title: tr("pk.dialog").into(), names: pair("pk.dialog"), kind: String::new(), words: "pack share give friends community apps look حزمة مشاركة إعطاء أصدقاء المجتمع تطبيقات مظهر".into(), page: "profiles".into(), at: Some("pack".into()), sign: Sign::Glyph("plus") });
     v.extend(crate::pages::phone::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("ph.kind").into(), words: (*words).into(), page: "phone".into(), at: Some((*at).into()), sign: Sign::Glyph("phone") }));
-    v.push(Hit { title: tr("gl.title").into(), names: pair("gl.title"), kind: String::new(), words: "game run work proton protondb anti-cheat library steam تعمل لعبة مكتبة مكافحة الغش".into(), page: "games".into(), at: Some("library".into()), sign: Sign::Glyph("game") });
+    v.extend(crate::pages::net::PLACES.iter().map(|(at, key, words)| Hit { title: tr(key).into(), names: pair(key), kind: tr("or.net").into(), words: (*words).into(), page: crate::order::THING.into(), at: Some((*at).into()), sign: Sign::Glyph("net") }));
+    for (key, page, at, sign, words) in [
+        ("or.play", "games", None, "game", "game run work proton protondb library steam heroic epic gog تعمل لعبة مكتبة"),
+        ("g7.l_start", "games", Some("does-not-start"), "tool", "game crash black screen freeze will not start launch لعبة لا تعمل تتجمد شاشة سوداء تنهار"),
+        ("g7.l_shops", "games", Some("shops"), "plus", "heroic lutris epic gog amazon battle.net ubisoft ea bottles faugus متجر متاجر"),
+        ("or.gaming", "games", Some("while"), "perf", "launch options mangohud fps frame limit hdr gamescope overlay fsr dlss خيارات التشغيل إطارات عداد"),
+        ("eac.title", "eac", Some("guide"), "shield", "fortnite easy anti-cheat eac secure boot فورتنايت مكافحة الغش"),
+    ] {
+        v.push(Hit { title: tr(key).into(), names: pair(key), kind: tr("page.games").into(), words: words.into(), page: page.into(), at: at.map(String::from), sign: Sign::Glyph(sign) });
+    }
     // (whoever has not turned it on does not hear of it)
     if st.settings.borrow().lab.on {
         v.push(Hit { title: tr("lab.title").into(), names: pair("lab.title"), kind: String::new(), words: "cheat engine memory table ct reverse engineering ghidra copies saves مختبر تشيت انجن جدول ذاكرة هندسة عكسية نسخ حفظ".into(), page: "games".into(), at: Some("lab".into()), sign: Sign::Glyph("game") });

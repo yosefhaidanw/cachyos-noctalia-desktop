@@ -12,17 +12,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("fx.not_saved_d", "It works now, but will be gone when you open Andalus again.\n\n{}", "يعمل الآن، لكنه سيزول عندما تفتح الأندلس مرة أخرى.\n\n{}"),
     ("fx.why", "Why?", "لماذا؟"),
     // what a run did
-    ("fx.setup_of", "{}: setup", "{}: الإعداد"),
-    ("fx.app_in", "{} installed", "تثبيت {}"),
-    ("fx.app_out", "{} removed", "إزالة {}"),
-    ("fx.app_default", "{} as the default app", "{} تطبيقًا افتراضيًا"),
-    ("fx.an_undo", "An undo", "تراجع"),
-    ("fx.undo_of", "Undone: {}", "تراجع عن: {}"),
-    ("fx.in_detail", "In detail", "بالتفصيل"),
     // one setting out of several
     ("fx.undo_one", "Undo only “{}”?", "التراجع عن «{}» فقط؟"),
     ("fx.undo_one_d", "The other changes made with it stay.", "تبقى التغييرات الأخرى التي تمت معه."),
-    ("fx.undo_all", "Undo all of it…", "التراجع عن كل ذلك…"),
     ("fx.no_old", "An older Andalus made these changes and did not note which belongs to which setting, so they can only be undone together.", "أجرى هذه التغييرات إصدار أقدم من الأندلس لم يسجّل أيها يخص أي إعداد، لذلك لا يمكن التراجع عنها إلا معًا."),
     ("fx.no_packages", "Programs were installed or removed for it, so it cannot be undone alone.", "ثُبّتت برامج أو أزيلت من أجله، لذلك لا يمكن التراجع عنه وحده."),
     ("fx.no_steps", "Not every step of it has an old value of its own to go back to.", "ليست لكل خطوة فيه قيمة سابقة خاصة بها يمكن الرجوع إليها."),

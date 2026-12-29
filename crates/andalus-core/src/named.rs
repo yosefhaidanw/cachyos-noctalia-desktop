@@ -92,7 +92,10 @@ pub fn about(entries: &[Entry], tweaks: &[Tweak]) -> Vec<About> {
                 // the smallest setting that does this: a large one does it among many things
                 let mut by: Vec<&Tweak> = tweaks.iter().filter(|t| t.actions.iter().any(|a| made(a, e))).collect();
                 by.sort_by_key(|t| t.actions.len());
-                match (by.first(), place(e)) {
+                // (among many things it did: the part says more than the large setting's name)
+                match (by.first().filter(|t| t.actions.len() == 1 || place(e).is_none()), place(e)) {
+                    // (which font or pointer it was is not in the notes: a setting's name would say one)
+                    (_, Some(p @ (Place::Fonts | Place::Pointer | Place::Switcher))) => About::Place(p),
                     (Some(t), p) => match (&t.choice, p) {
                         // (one setting alone writes this; of a group's options many do)
                         (None, _) => About::Tweak(t.id.clone()),
@@ -117,7 +120,7 @@ pub fn about(entries: &[Entry], tweaks: &[Tweak]) -> Vec<About> {
     v
 }
 
-/// The services people meet, by what they do: (beginning of the unit's name, English, Arabic). Many
+/// The services people meet, by what they do ("X has stopped", "توقفت خدمة X" are sentences): (beginning of the unit's name, English, Arabic). Many
 /// units describe themselves by their own file name, or for administrators.
 const SERVICES: &[(&str, &str, &str)] = &[
     ("bluetooth", "Bluetooth", "البلوتوث"),
@@ -137,25 +140,25 @@ const SERVICES: &[(&str, &str, &str)] = &[
     ("tuned", "The power mode", "وضع الجهاز"),
     ("ufw", "The firewall", "الجدار الناري"),
     ("firewalld", "The firewall", "الجدار الناري"),
-    ("snapper", "Automatic snapshots", "اللقطات التلقائية"),
+    ("snapper", "Taking snapshots", "اللقطات التلقائية"),
     ("fstrim", "Care of the SSD", "العناية بقرص SSD"),
     ("tailscaled", "Tailscale", "Tailscale"),
     ("docker", "Docker", "Docker"),
-    ("libvirtd", "Virtual machines", "الأجهزة الافتراضية"),
+    ("libvirtd", "The virtual machine service", "الأجهزة الافتراضية"),
     ("sshd", "Remote login (SSH)", "الدخول عن بُعد (SSH)"),
-    ("smb", "Shared folders", "المجلدات المشاركة"),
-    ("nmb", "Shared folders", "المجلدات المشاركة"),
+    ("smb", "Folder sharing", "المجلدات المشاركة"),
+    ("nmb", "Folder sharing", "المجلدات المشاركة"),
     ("ananicy-cpp", "Priority for the program in front", "أولوية البرنامج الذي أمامك"),
     ("scx", "The processor's scheduler", "مُجدوِل المعالج"),
     ("keyd", "The Win key", "مفتاح Win"),
-    ("fwupd", "Updates for the PC's own firmware", "تحديثات برامج العتاد"),
-    ("udisks2", "USB sticks and disks", "أقراص USB والأقراص"),
+    ("fwupd", "The firmware updater", "تحديثات برامج العتاد"),
+    ("udisks2", "Opening of USB disks", "فتح أقراص USB"),
     ("lactd", "The graphics card's control", "التحكم بكرت الشاشة"),
     ("plasma-plasmashell", "The desktop", "سطح المكتب"),
-    ("plasma-kwin", "Windows and effects", "النوافذ والمؤثرات"),
-    ("plasma-powerdevil", "Power and brightness", "الطاقة والسطوع"),
-    ("xdg-desktop-portal", "File windows and screen sharing", "نوافذ الملفات ومشاركة الشاشة"),
-    ("andalus-shortcuts", "Shortcuts that repair themselves", "الاختصارات التي تصلح نفسها"),
+    ("plasma-kwin", "The drawing of windows", "النوافذ والمؤثرات"),
+    ("plasma-powerdevil", "Power and brightness control", "الطاقة والسطوع"),
+    ("xdg-desktop-portal", "The link between apps and the desktop", "ربط التطبيقات بسطح المكتب"),
+    ("andalus-shortcuts", "The repair of shortcuts", "إصلاح الاختصارات"),
 ];
 
 /// What a service is for, in English and Arabic. None: it is not a known one.

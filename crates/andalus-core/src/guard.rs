@@ -69,31 +69,65 @@ fn largest_image(dir: &Path) -> u64 {
 const GIB: u64 = 1 << 30;
 const MIB: u64 = 1 << 20;
 
+/// Why a long system change should not begin now.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stop {
+    /// on battery, at so many percent
+    Battery(u8),
+    /// what the PC starts from is not mounted
+    NotMounted(String),
+    /// so many bytes are free on the system disk
+    Disk(u64),
+    /// the same of /boot, and what a new image needs
+    Boot { free: u64, need: u64 },
+}
+
+impl std::fmt::Display for Stop {
+    fn fmt(&self, o: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Stop::Battery(c) => write!(o, "the battery is at {c} %: plug in the charger first (a PC that switches off in the middle of this may not start again)"),
+            Stop::NotMounted(m) => write!(o, "{m} is not mounted, so a new kernel or boot image would go to the wrong place: mount it first (sudo mount {m})"),
+            Stop::Disk(f) => write!(o, "only {:.1} GiB are free on the system disk: free up space first (Troubleshooting > Disk space)", *f as f64 / GIB as f64),
+            Stop::Boot { free, need } => write!(o, "only {} MiB are free on /boot and a new boot image needs {}: remove a kernel you do not use first", free / MIB, need / MIB),
+        }
+    }
+}
+
 /// Err(why, in English): do not start a long system change now. `free` gives the free bytes of a
 /// path's file system (None: unknown, then it does not count).
 pub fn long_change(root: &Path, free: &dyn Fn(&str) -> Option<u64>) -> Result<(), String> {
+    what_stops(root, free).map_or(Ok(()), |s| Err(s.to_string()))
+}
+
+/// The same, to be said in the window's own words.
+pub fn what_stops(root: &Path, free: &dyn Fn(&str) -> Option<u64>) -> Option<Stop> {
     let p = power(root);
     if let (true, false, Some(c)) = (p.battery, p.mains, p.percent) {
         if c < 40 {
-            return Err(format!("the battery is at {c} %: plug in the charger first (a PC that switches off in the middle of this may not start again)"));
+            return Some(Stop::Battery(c));
         }
     }
     let text = |f: &str| std::fs::read_to_string(root.join(f)).unwrap_or_default();
     let mounts = text("proc/self/mounts");
     if let Some(m) = unmounted_boot(&text("etc/fstab"), &mounts) {
-        return Err(format!("{m} is not mounted, so a new kernel or boot image would go to the wrong place: mount it first (sudo mount {m})"));
+        return Some(Stop::NotMounted(m));
     }
     if let Some(f) = free("/").filter(|f| *f < 3 * GIB) {
-        return Err(format!("only {:.1} GiB are free on the system disk: free up space first (Troubleshooting > Disk space)", f as f64 / GIB as f64));
+        return Some(Stop::Disk(f));
     }
     if mounts.lines().any(|l| l.split_whitespace().nth(1) == Some("/boot")) {
         // the least a new image needs: with no room for a second one mkinitcpio writes over the old
         let need = largest_image(&root.join("boot")) / 4 + 16 * MIB;
-        if let Some(f) = free("/boot").filter(|f| *f < need) {
-            return Err(format!("only {} MiB are free on /boot and a new boot image needs {}: remove a kernel you do not use first", f / MIB, need / MIB));
+        if let Some(free) = free("/boot").filter(|f| *f < need) {
+            return Some(Stop::Boot { free, need });
         }
     }
-    Ok(())
+    None
+}
+
+/// The free bytes where `path` lives, for [`what_stops`] (df: it needs no unsafe code).
+pub fn free(path: &str) -> Option<u64> {
+    parse_df(&crate::system::output_c("df", &["-B1", "--output=avail", path], 5)?)
 }
 
 /// One rule of `/etc/ufw/user.rules`, from the line ufw itself reads them back from:

@@ -45,20 +45,5 @@ window.ask-win { background: rgba(12, 10, 8, .72); }
 .head-in button.tab:dir(rtl), .small .head-in button.tab:dir(rtl) { margin: 0 0 0 .35rem; }
 .head-in button.tab:checked { background: var(--act); color: var(--act-ink); }
 
-/* my devices: a card for each, the chosen one's room beside them */
-button.scr.gr-card { padding: 1rem .7rem .8rem .7rem; }
-.gr-card glyph { margin: 0 0 .6rem 0; color: #125763; }
-.gr-name { font-size: 1rem; font-weight: 600; }
-.gr-what { font-size: .86rem; color: var(--ledge-ink2); font-feature-settings: "tnum"; }
-.gr-part { margin: 1.1rem 0 .2rem 0; }
-.gr-cell basin { min-width: 6.5rem; min-height: 3.4rem; margin: .3rem 1rem .2rem 0; }
-.gr-cell:dir(rtl) basin { margin: .3rem 0 .2rem 1rem; }
-.gr-app { margin: .3rem 0 .4rem 0; }
-.gr-app > *:first-child { margin: 0 .8rem 0 0; }
-.gr-app:dir(rtl) > *:first-child { margin: 0 0 0 .8rem; }
-.gr-room > button.ledge { margin: .7rem 0 0 0; min-height: 2.5rem; }
-.gr-room > button.way-row { margin: 1.1rem 0 0 0; }
-.gr-pair button.flat { margin: 0 0 0 -.7rem; }
-.gr-pair button.flat:dir(rtl) { margin: 0 -.7rem 0 0; }
 /* a sentence at the end of a room's rows */
 .ev-state { margin: .6rem 0 .2rem 0; min-height: 1.4rem; }

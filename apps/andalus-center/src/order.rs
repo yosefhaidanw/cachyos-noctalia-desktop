@@ -96,11 +96,11 @@ pub static PLACES: [Place; 10] = [
         parts: &[
             part("screens", "dev.screens", "devices", "screens").fix(&["black-flicker", "screen-wrong", "second-screen"]),
             part("night", "ev.night", "devices", "rest-night").fix(&["screen-wrong"]),
-            part("sound", "or.sound", THING, "sound").kde(&["kcm_pulseaudio"]).fix(&["no-sound", "crackle", "mic", "bt-sound"]),
+            part("sound", "or.sound", THING, "sound").tweaks(&["headset-sound"]).kde(&["kcm_pulseaudio"]).fix(&["no-sound", "crackle", "mic", "bt-sound"]),
             part("keyboard", "dev.keyboard", "devices", "keyboard").fix(&["keyboard"]),
             part("mouse", "ev.mouse_tab", "devices", "mouse").fix(&["mouse", "keyboard"]),
             part("bluetooth", "or.bluetooth", THING, "bluetooth").tweaks(&["bluetooth"]).kde(&["kcm_bluetooth"]).fix(&["bt-pair", "bt-sound", "controller"]),
-            part("printers", "or.printers", THING, "printers").kde(&["kcm_printer_manager"]).fix(&["printer"]),
+            part("printers", "or.printers", THING, "printers").tweaks(&["printing"]).kde(&["kcm_printer_manager"]).fix(&["printer"]),
             part("mine", "dev.mine", "devices", "mine").fix(&["mouse", "keyboard"]),
         ],
     },
@@ -120,7 +120,7 @@ pub static PLACES: [Place; 10] = [
         icon: "game",
         parts: &[
             part("play", "or.play", "games", "").fix(&["game-slow", "game-start", "controller"]),
-            part("gaming", "or.gaming", "tweaks", "gaming").tweaks(&["game-power", "dual-gpu-games", "ntsync", "mangohud-config", "gamemode-group"]).fix(&["game-slow", "game-start", "controller"]),
+            part("gaming", "or.gaming", "games", "while").tweaks(&["game-power", "dual-gpu-games", "ntsync", "mangohud-config", "gamemode-group"]).fix(&["game-slow", "game-start", "controller"]),
             part("eac", "or.eac", "eac", "").fix(&["game-slow", "game-start", "controller"]),
         ],
     },
@@ -132,7 +132,7 @@ pub static PLACES: [Place; 10] = [
             part("parts", "or.parts", "perf", "").fix(&["slow-pc", "freeze"]),
             part("heat", "or.heat", "sensors", "").fix(&["hot-loud", "freeze"]),
             part("space", "or.space", "space", "").tweaks(&["remove-orphans"]).fix(&["disk-full"]),
-            part("speed", "or.speed", "tweaks", "performance").tweaks(&["performance-power", "cachyos-services", "scx-loader"]).fix(&["slow-pc", "freeze"]),
+            part("speed", "or.speed", THING, "speed").tweaks(&["performance-power", "cachyos-services", "scx-loader"]).fix(&["slow-pc", "freeze"]),
             part("power", "or.power", "devices", "rest-sleep").fix(&["no-wake", "battery", "shutdown"]),
             part("drivers", "or.drivers", THING, "drivers").tweaks(&["drivers", "gpu-control-lact"]).fix(&["black-flicker", "game-slow", "since-update"]),
         ],
@@ -224,6 +224,8 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
             "security" => Some("firewall"),
             "hardware" => Some("drivers"),
             "maintenance" => Some("space"),
+            "performance" => Some("speed"),
+            "gaming" => Some("gaming"),
             _ => None,
         };
         if let Some((_, p)) = old.and_then(by_id) {
@@ -234,10 +236,22 @@ pub fn lead(page: &str, at: Option<String>) -> (String, Option<String>) {
             return match p.page {
                 // its own card is there
                 "tweaks" => (page.into(), at),
+                "games" => (p.page.into(), Some(format!("{}-{a}", p.at))),
                 "center-look" => (p.page.into(), Some(if folded { p.id } else { a }.to_string())),
+                // (a setting named after its part has a row there)
+                THING if a.strip_prefix(p.at).is_some_and(|r| r.starts_with('-')) => (THING.into(), at),
                 // the page is opened at the part, and the part is all there is
                 p2 => (p2.into(), Some(p.at.to_string()).filter(|a| !a.is_empty())),
             };
+        }
+    }
+    if page == "games" {
+        // (the tab with the launch line, its picture, and the games' own tab)
+        if a == "line" || a.starts_with("where") {
+            return (page.into(), Some(if a == "line" { "while".into() } else { format!("while-{a}") }));
+        }
+        if a == "library" {
+            return (page.into(), None);
         }
     }
     (page.into(), at)
@@ -316,6 +330,14 @@ mod tests {
         assert_eq!(to("devices", "keyboard-numlock-on"), "keyboard");
         assert_eq!(to("devices", "rest-night"), "night");
         assert_eq!(to("devices", "rest-lid"), "power");
+        assert_eq!(to("tweaks", "gaming"), "gaming");
+        assert_eq!(to("tweaks", "game-power"), "gaming");
+        assert_eq!(lead("tweaks", Some("ntsync".into())), ("games".into(), Some("while-ntsync".into())));
+        assert_eq!(to("games", "line"), "gaming");
+        assert_eq!(to("games", "where-heroic"), "gaming");
+        assert_eq!(to("games", "library"), "play");
+        assert_eq!(to("games", "does-not-start"), "play");
+        assert_eq!(to("eac", "guide"), "eac");
         assert_eq!(to("history", ""), "changed");
         assert_eq!(to("profiles", "pack"), "setups");
     }

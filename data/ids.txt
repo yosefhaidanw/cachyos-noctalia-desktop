@@ -656,6 +656,7 @@ tweak game-power
 tweak gamemode-group
 tweak gpu-control-lact
 tweak gtk-apps-match
+tweak headset-sound
 tweak hello-autostart-off
 tweak icon-overrides
 tweak kde-desktop-basics
@@ -817,6 +818,7 @@ tweak noctalia-shell
 tweak ntsync
 tweak numlock-on
 tweak performance-power
+tweak printing
 tweak remove-orphans
 tweak scx-loader
 tweak shortcut-guard

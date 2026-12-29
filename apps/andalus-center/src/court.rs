@@ -386,8 +386,6 @@ mod imp {
         pub full: Cell<Option<f64>>,
         /// its waves and bubbles while it fills
         pub swell: crate::swell::Swell,
-        /// its corners in rem, where the stylesheet gives it others than .3
-        pub round: Cell<Option<f64>>,
     }
 
     #[glib::object_subclass]
@@ -409,7 +407,7 @@ mod imp {
             let k = theme::now();
             let (w, h) = (self.obj().width() as f32, self.obj().height() as f32);
             let top = (h * (1.0 - full.clamp(0.0, 1.0) as f32)).round().min(h - 3.0);
-            sn.push_rounded_clip(&gsk::RoundedRect::from_rect(rect(0.0, 0.0, w, h), (self.round.get().unwrap_or(0.3) * 16.0 * theme::u()) as f32));
+            sn.push_rounded_clip(&gsk::RoundedRect::from_rect(rect(0.0, 0.0, w, h), 0.3 * 16.0 * theme::u() as f32));
             if self.swell.there() {
                 // (not rounded to whole pixels: it rises evenly)
                 self.swell.draw(sn, [w, h, (h * (1.0 - full.clamp(0.0, 1.0) as f32)).min(h - 3.0)], full);
@@ -749,12 +747,12 @@ impl Ground {
 pub const SPAN: f64 = 120.0;
 
 /// The line without its gaps.
-fn pieces(line: &[(f64, Option<f64>)]) -> Vec<Vec<(f64, f64)>> {
+pub(crate) fn pieces(line: &[(f64, Option<f64>)]) -> Vec<Vec<(f64, f64)>> {
     line.split(|p| p.1.is_none()).filter(|p| p.len() > 1).map(|p| p.iter().filter_map(|(a, v)| v.map(|v| (*a, v))).collect()).collect()
 }
 
 /// A calm line through the points; `base`: closed down (or up) to there.
-fn curve(p: &[(f32, f32)], base: Option<f32>) -> gsk::Path {
+pub(crate) fn curve(p: &[(f32, f32)], base: Option<f32>) -> gsk::Path {
     let b = gsk::PathBuilder::new();
     let at = |i: isize| p[i.clamp(0, p.len() as isize - 1) as usize];
     b.move_to(p[0].0, p[0].1);
@@ -872,11 +870,6 @@ impl Pool {
         l.set_visible(!after.is_empty());
     }
 
-    /// Only what the lines are, without their readings (these stand elsewhere on the page).
-    pub fn name(&self, i: usize, on: bool) {
-        self.reads[i].0.set_visible(on);
-    }
-
     pub fn set(&self, lines: Vec<Wave>) {
         self.water.set(lines);
     }
@@ -897,11 +890,6 @@ impl Basin {
         let o: Basin = glib::Object::new();
         o.update_property(&[gtk::accessible::Property::Label(name)]);
         o
-    }
-
-    /// Corners of another size; the stylesheet has to say the same.
-    pub fn round(&self, rem: f64) {
-        self.imp().round.set(Some(rem));
     }
 
     pub fn full(&self) -> Option<f64> {

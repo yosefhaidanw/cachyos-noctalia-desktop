@@ -20,6 +20,8 @@ fn with(text: &str, classes: &[&str]) -> gtk::Button {
     for c in classes {
         b.add_css_class(c);
     }
+    // (GTK ties the name to the word on it, and a fuller name given later would not be heard)
+    b.reset_relation(gtk::AccessibleRelation::LabelledBy);
     b
 }
 
@@ -154,6 +156,10 @@ pub fn fold(title: &str, says: &str) -> Fold {
 impl Fold {
     pub fn add(&self, w: &impl IsA<gtk::Widget>) {
         self.body.append(w);
+    }
+
+    pub fn clear(&self) {
+        widgets::clear(&self.body);
     }
 
     pub fn says(&self, s: &str) {

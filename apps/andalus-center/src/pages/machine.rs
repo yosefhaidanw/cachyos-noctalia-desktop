@@ -124,6 +124,14 @@ pub fn power_word(p: Power) -> &'static str {
     }
 }
 
+/// "3:05 h left", "45 min left".
+fn time_left(min: u64) -> String {
+    match min / 60 {
+        0 => trf("pc.min_left", &[&min]),
+        h => trf("pc.h_left", &[&ltr(&format!("{h}:{:02}", min % 60))]),
+    }
+}
+
 /// The parts this PC has, in the order of the overview.
 pub fn parts(v: &Values, f: &Found) -> Vec<Part> {
     let mut p = vec![Part::Cpu];
@@ -171,11 +179,16 @@ pub fn in_use(p: Part, v: &Values) -> Option<f64> {
     .map(|p| p.clamp(0.0, 100.0))
 }
 
-/// "64 °C, normal": a temperature with its word, when its limits are known. The word is that of the
-/// field its mark stands in (measure::Gauge), now; `Temp::heat` waits until it lasts.
+/// "64 °C, normal": a temperature with its word, when its limits are known. High up it is "fine" for a
+/// part that is made to run there. One word: there is no room for two beside the number.
 pub fn heat_words(t: &Temp) -> String {
     let Some(hot) = t.limit else { return celsius(t) };
-    trf(match crate::measure::field(t.celsius, t.warm.unwrap_or(hot), hot) { 0 => "pc.t_normal", 1 => "pc.t_high", _ => "pc.t_limit" }, &[&celsius(t)])
+    let word = match crate::measure::field(t.celsius, t.warm.unwrap_or(hot), hot) {
+        1.. if t.by_design => "pc.t_fine",
+        0 | 1 => "pc.t_normal",
+        _ => "pc.t_limit",
+    };
+    trf(word, &[&celsius(t)])
 }
 
 /// What else one wants to know, the smaller line beside that number: the temperature, or what is free.
@@ -186,7 +199,10 @@ pub fn besides(p: Part, v: &Values) -> String {
         Part::Ram => v.memory.used.zip(v.memory.total).map(|(u, t)| trf("pc.free", &[&memory(t.saturating_sub(u))])),
         Part::Disk => v.system_disk().and_then(|d| d.spaces.first()).map(|s| trf("pc.free", &[&space(s.available)])),
         Part::Fans => None,
-        Part::Battery => v.battery.as_ref().and_then(|b| b.power).map(|w| power_word(w).to_string()),
+        Part::Battery => v.battery.as_ref().and_then(|b| match (b.power?, b.left) {
+            (Power::OnBattery, Some(l)) => Some(time_left(l.as_secs() / 60)),
+            (w, _) => Some(power_word(w).to_string()),
+        }),
     }
     .unwrap_or_default()
 }

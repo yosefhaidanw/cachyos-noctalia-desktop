@@ -52,6 +52,8 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("tws.firewall-minecraft", "Others at home can join your world", "ينضم من في المنزل إلى عالمك"),
     ("tws.firewall-sunshine", "Moonlight plays from this PC at home", "يلعب Moonlight من هذا الحاسوب في المنزل"),
     ("tws.bluetooth", "Headphones and controllers connect by themselves", "السماعات ووحدات التحكم تتصل تلقائيًا"),
+    ("tws.headset-sound", "A headset keeps its good sound when a program uses a microphone", "تحتفظ السماعة بصوتها الجيد حين يستخدم برنامج الميكروفون"),
+    ("tws.printing", "What printers need to work", "ما تحتاجه الطابعات لتعمل"),
     ("tws.drivers", "The right graphics driver for this PC", "تعريف الرسوميات المناسب لهذا الحاسوب"),
     ("tws.hello-autostart-off", "The welcome app stops opening at every login", "يتوقف تطبيق الترحيب عن الظهور عند كل دخول"),
     ("tws.remove-orphans", "Remove leftover packages nothing needs", "إزالة الحزم المتبقية التي لا يحتاجها شيء"),

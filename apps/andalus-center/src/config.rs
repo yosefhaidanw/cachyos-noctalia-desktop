@@ -26,6 +26,18 @@ pub struct Settings {
     /// where things are since 0.18: the card on the home page was read (a new one never sees it)
     #[serde(default)]
     pub order_known: bool,
+    /// what is at hand on the home page (none: the first six there are)
+    #[serde(default)]
+    pub hand: Vec<String>,
+    /// "Begin here" on the home page: the lines that were pressed; "all": it has ended
+    #[serde(default)]
+    pub begun: Vec<String>,
+    /// failed services the person does not want to hear of
+    #[serde(default)]
+    pub hushed: Vec<String>,
+    /// how full the system's disk was: day since 1970 -> bytes in use, of the last two weeks
+    #[serde(default)]
+    pub disk_days: std::collections::BTreeMap<i64, u64>,
     /// the suggestions on the home page
     #[serde(default)]
     pub suggest: crate::suggest::Suggest,
@@ -38,6 +50,12 @@ pub struct Settings {
     /// Games: where the line goes was shown once after Copy
     #[serde(default)]
     pub paste_shown: bool,
+    /// Games: "see which games run" was put away
+    #[serde(default)]
+    pub games_look_gone: bool,
+    /// Games: what was chosen for the line of one game
+    #[serde(default)]
+    pub game_line: crate::pages::launch::Opts,
     /// the lab in Games (pages/lab.rs)
     #[serde(default)]
     pub lab: Lab,
@@ -269,6 +287,7 @@ pub fn display_name(name: &str) -> String {
     match name {
         "Andalus Center setup" => crate::i18n::tr("prof.default_name").to_string(),
         "Andalus Center" => crate::i18n::own_name().to_string(),
+        "My setup" => crate::i18n::tr("ut.mine").to_string(),
         _ => name.to_string(),
     }
 }

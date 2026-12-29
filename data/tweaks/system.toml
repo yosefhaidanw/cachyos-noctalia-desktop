@@ -38,7 +38,7 @@ description = "ananicy-cpp gives games and desktop apps priority over background
 category = "performance"
 risk = ["root", "service"]
 when_installed = ["ananicy-cpp"]
-notes = "Its cost follows how many programs start: on the reference PC under 0.1 % of one CPU core when quiet, about 2 % while a large build starts thousands of processes (1.2 % on average over a 5-hour day of builds and games). CachyOS wiki: ananicy-cpp is usually fine with sched-ext schedulers; turn it off first if you see stalls, and do not combine it with GameMode."
+notes = "Its cost follows how many programs start: on our own PC under 0.1 % of one CPU core when quiet, about 2 % while a large build starts thousands of processes (1.2 % on average over a 5-hour day of builds and games). CachyOS wiki: ananicy-cpp is usually fine with sched-ext schedulers; turn it off first if you see stalls, and do not combine it with GameMode."
 [[tweak.action]]
 type = "service"
 unit = "ananicy-cpp.service"
@@ -234,6 +234,35 @@ only_if = ["bluetooth-adapter"]
 [[tweak.action]]
 type = "service"
 unit = "bluetooth.service"
+state = "enabled"
+
+[[tweak]]
+id = "headset-sound"
+name = "Headphones keep their good sound"
+description = "A Bluetooth headset does not change to its call sound by itself when a program uses a microphone. Its own microphone is silent then: use another one."
+category = "devices"
+risk = ["desktop"]
+notes = "A small file for WirePlumber (bluetooth.autoswitch-to-headset-profile = false). Some programs switch the headset all the same. On the page Sound you can still choose the call sound yourself. Removing the file undoes it."
+when_installed = ["wireplumber"]
+only_if = ["bluetooth-adapter"]
+[[tweak.action]]
+type = "template"
+path = "~/.config/wireplumber/wireplumber.conf.d/51-andalus-headset.conf"
+source = "wireplumber-headset.conf"
+
+[[tweak]]
+id = "printing"
+name = "Printing"
+description = "What printers need: the print service (CUPS), KDE's printer page, and \"Print to PDF\". Most printers made since about 2010 then work without a driver."
+category = "devices"
+risk = ["root", "package", "service"]
+notes = "The print service sleeps until something is printed. Printers in your network and on USB show up by themselves; others are added on KDE's printer page."
+[[tweak.action]]
+type = "packages"
+install = ["cups", "print-manager", "cups-pdf"]
+[[tweak.action]]
+type = "service"
+unit = "cups.socket"
 state = "enabled"
 
 # --- Drivers (own page) ---------------------------------------------------------------------------

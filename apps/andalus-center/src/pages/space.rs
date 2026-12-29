@@ -3,12 +3,12 @@
 //! begins by itself on an SSD, gives way to all other work, and stops when the page is left. Only what
 //! can be made again, or is in the bin already, is deleted here, and only after a question; one's own
 //! files are opened in the file manager.
-use super::pcrows::{self, act, fold, Act, Fold};
 use super::trouble as fixes;
 use super::windows::open_folder;
 use crate::court::{Areas, Plan, Track, GAP};
 use crate::engine;
 use crate::i18n::{tr, trf, try_tr};
+use crate::kit::{self, do_row, group, quiet_button, status, DoRow, Fold, Group, Row, Sign, Status};
 use crate::measure::{swatch, Shares};
 use crate::studio::Studio;
 use crate::theme::{self, Width};
@@ -125,20 +125,26 @@ thread_local! {
     static CLEANED: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
 }
 
+/// A family in the list: its size at the end, its kinds under it.
+struct Kin {
+    row: Row,
+    size: gtk::Label,
+    inner: gtk::Box,
+}
+
 struct Page {
     st: std::rc::Weak<Studio>,
-    title: gtk::Label,
-    sub: gtk::Label,
+    head: Rc<Status>,
     bar: Shares,
     shares: gtk::Label,
     /// the five families and what was not counted, in the bar's order
-    rows: Vec<Fold>,
+    rows: Vec<Kin>,
     list: gtk::Box,
     folders: Fold,
     count: gtk::Button,
     when: gtk::Label,
     others: gtk::Label,
-    clean: gtk::Box,
+    clean: Group,
     manifest: RefCell<Option<Rc<Manifest>>>,
     runs: RefCell<Option<Counting>>,
     /// (size, used) of the disk with the home folder
@@ -151,10 +157,10 @@ struct Page {
 impl Page {
     fn live(self: &Rc<Self>, v: &Values) {
         let Some((d, s)) = home_disk(v) else { return };
-        self.title.set_text(&heading_of(s));
         let name = d.model.as_deref().map(super::machine::disk_name).unwrap_or_default();
         let on = tr(if d.system { "sp.on_system" } else { "sp.on_home" });
-        self.sub.set_text(&[trf("sp.of_size", &[&size(s.size), &on]), name].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "));
+        self.head.say(&heading_of(s), &[trf("sp.of_size", &[&size(s.size), &on]), name].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "));
+        self.head.level(s.percent().filter(|p| *p >= 90.0).map(|p| if p >= 97.0 { kit::Level::Fail } else { kit::Level::Warn }));
         let was = self.disk.replace(Some((s.size, s.used)));
         if self.runs.borrow().is_none() && was != self.disk.get() {
             self.draw();
@@ -201,19 +207,18 @@ impl Page {
         for (i, row) in self.rows.iter().enumerate() {
             let b = if i < 5 { f[i] } else { rest };
             let text = if !known && i < 5 { "–".to_string() } else if b == 0 { tr("sp.nothing").into() } else { size(b) };
-            row.end.set_text(&text);
+            row.size.set_text(&text);
             let name = if i < 5 { family_name(Family::ALL[i]) } else { tr("sp.f_system") };
             if known && i < 5 {
                 let l = largest(Family::ALL[i], of);
-                row.say(if l.is_empty() { try_tr(&format!("sp.fd_{}", Family::ALL[i].id())).unwrap_or("") } else { &l });
+                row.row.set_what(if l.is_empty() { try_tr(&format!("sp.fd_{}", Family::ALL[i].id())).unwrap_or("") } else { &l });
             }
-            row.button.update_property(&[gtk::accessible::Property::Description(&format!("{text}. {}", row.what.text()))]);
             if known && b > 0 {
                 says.push(format!("{name} {text}"));
             }
         }
         // (where copies share their data there may be nothing left over)
-        self.rows[5].root.set_visible(!known || rest > 0);
+        self.rows[5].row.set_visible(!known || rest > 0);
         self.bar.set(p, &says.join(", "));
     }
 
@@ -222,10 +227,10 @@ impl Page {
         let f = families(|k| r.kinds.iter().find(|x| x.0 == k).map_or(0, |x| x.1));
         let mut order: Vec<usize> = (0..5).collect();
         order.sort_by_key(|i| std::cmp::Reverse(f[*i]));
-        let mut after: Option<gtk::Box> = None;
+        let mut after: Option<Row> = None;
         for i in order.into_iter().chain([5]) {
-            self.list.reorder_child_after(&self.rows[i].root, after.as_ref());
-            after = Some(self.rows[i].root.clone());
+            self.list.reorder_child_after(&self.rows[i].row, after.as_ref());
+            after = Some(self.rows[i].row.clone());
         }
     }
 
@@ -237,7 +242,7 @@ impl Page {
         self.begun.set(true);
         self.shown.replace(None);
         for r in &self.rows[..5] {
-            r.button.set_sensitive(false);
+            only(&r.inner, tr("sp.counting"));
         }
         self.runs.replace(Some(space::start()));
         self.button(tr("sp.stop"));
@@ -295,15 +300,16 @@ impl Page {
             widgets::clear(&row.inner);
             let mut kinds: Vec<_> = r.kinds.iter().filter(|k| k.0.family() == *f && k.1 > 0).collect();
             kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
-            row.button.set_sensitive(!kinds.is_empty());
+            if kinds.is_empty() {
+                only(&row.inner, tr("sp.nothing"));
+            }
             for (k, bytes, at) in kinds {
                 row.inner.append(&leads(&st, named(*k, 'k'), named(*k, 't'), *bytes, at.as_deref()));
             }
         }
         // what the sum leaves out is said, not hidden
         let left = &self.rows[5];
-        widgets::clear(&left.inner);
-        left.inner.append(&label(tr("sp.sys_d"), &["sp-note"]));
+        only(&left.inner, tr("sp.sys_d"));
         let name = |p: &Path| place(p, &r.home);
         let mut words: Vec<String> = vec![];
         if !r.snapshots.is_empty() {
@@ -317,10 +323,10 @@ impl Page {
             words.push(trf("sp.closed_more", &[&grouped(more)]));
         }
         words.iter().for_each(|t| left.inner.append(&label(t, &["sp-note"])));
-        widgets::clear(&self.folders.inner);
-        self.folders.root.set_visible(!r.folders.is_empty());
+        self.folders.clear();
+        self.folders.row.set_visible(!r.folders.is_empty());
         for Folder { path, bytes } in &r.folders {
-            self.folders.inner.append(&leads(&st, &name(path), "", *bytes, Some(path)));
+            self.folders.add(&leads(&st, &name(path), "", *bytes, Some(path)));
         }
         self.draw();
         self.sort();
@@ -333,9 +339,9 @@ impl Page {
             let (m, found) = engine::bg(|| (Manifest::load(), fixes::run_user(TOOL, "check"))).await;
             let Some(p) = me.upgrade() else { return };
             let Some(st) = p.st.upgrade() else { return };
-            widgets::clear(&p.clean);
+            p.clean.clear();
             let (Ok(m), Ok((_, found))) = (m, found) else {
-                p.clean.append(&label(tr("sp.clean_failed"), &["know-d"]));
+                p.clean.add_free(&label(tr("sp.clean_failed"), &["know-d"]));
                 return;
             };
             let m = Rc::new(m);
@@ -344,37 +350,38 @@ impl Page {
             for id in CLEAN {
                 let items: Vec<trouble::Item> = found.items_for(id).into_iter().cloned().collect();
                 if let Some((_, t)) = said.as_ref().filter(|s| s.0 == id) {
-                    let (w, _, _) = pcrows::words(try_tr(&format!("sp.c_{id}")).unwrap_or(""), t);
-                    w.add_css_class("pc-row");
-                    p.clean.append(&w);
+                    let r = Row::new(Sign::None, try_tr(&format!("sp.c_{id}")).unwrap_or(""), "");
+                    r.what_is(t, kit::Level::Ok);
+                    p.clean.add(&r);
                     any = true;
                 } else if found.offers.iter().any(|o| o == id) && !items.is_empty() {
-                    p.clean.append(&p.clean_row(&st, id, items).root);
+                    p.clean.add(&p.clean_row(&st, id, items).row);
                     any = true;
                 }
             }
             if !any {
-                p.clean.append(&label(tr("sp.clean_none"), &["know-d"]));
+                p.clean.add_free(&label(tr("sp.clean_none"), &["know-d"]));
             }
         });
     }
 
-    fn clean_row(self: &Rc<Self>, st: &Rc<Studio>, id: &'static str, items: Vec<trouble::Item>) -> Act {
+    fn clean_row(self: &Rc<Self>, st: &Rc<Studio>, id: &'static str, items: Vec<trouble::Item>) -> DoRow {
         let packages = id == "remove-orphans";
         let bytes = if packages { 0 } else { items.iter().filter_map(|i| iec(&i.detail)).sum() };
         let name = if packages { crate::i18n::trn("sp.orphans", items.len(), &[]) } else { try_tr(&format!("sp.c_{id}")).unwrap_or("").to_string() };
         let verb = if packages { tr("sp.v_look").to_string() } else { trf(if id == "empty-trash" { "sp.v_empty" } else if id == "vacuum-journal" { "sp.v_shorten" } else { "sp.v_clean" }, &[&size(bytes)]) };
-        let row = act(&name, try_tr(&format!("sp.cd_{id}")).unwrap_or(""), &verb);
+        let row = do_row(Sign::None, &name, try_tr(&format!("sp.cd_{id}")).unwrap_or(""), &verb);
         let (me, w) = (Rc::downgrade(self), Rc::downgrade(st));
-        row.button.connect_clicked(move |b| {
+        let here = row.row.downgrade();
+        row.on_press(move || {
             let (Some(p), Some(st)) = (me.upgrade(), w.upgrade()) else { return };
             let Some(a) = p.manifest.borrow().as_ref().and_then(|m| m.tool(TOOL)).and_then(|t| t.action(id)).cloned() else { return };
-            let (me, w, b, a2) = (me.clone(), w.clone(), b.downgrade(), a.clone());
+            let (me, w, here, a2) = (me.clone(), w.clone(), here.clone(), a.clone());
             fixes::question(&st, &a, items.clone(), move |picked| {
                 let (Some(p), Some(st)) = (me.upgrade(), w.upgrade()) else { return };
-                if let Some(b) = b.upgrade() {
-                    b.set_sensitive(false);
-                    b.set_label(tr("sp.cleaning"));
+                if let Some(r) = here.upgrade() {
+                    r.busy(true);
+                    r.set_what(tr("sp.cleaning"));
                 }
                 p.run(&st, id, a2.clone(), picked);
             });
@@ -420,32 +427,32 @@ impl Page {
     }
 }
 
+/// One line in what a row opens.
+fn only(b: &gtk::Box, text: &str) {
+    widgets::clear(b);
+    b.append(&label(text, &["sp-note"]));
+}
+
 /// So many places with closed folders are named.
 const CLOSED: usize = 4;
 
 /// A line under a family: it opens the folder in the file manager.
-fn leads(st: &Rc<Studio>, name: &str, what: &str, bytes: u64, at: Option<&Path>) -> gtk::Button {
-    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    let n = super::home::short(name, "sp-name");
-    n.set_hexpand(true);
-    n.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    b.append(&n);
+fn leads(st: &Rc<Studio>, name: &str, what: &str, bytes: u64, at: Option<&Path>) -> Row {
+    let r = Row::new(Sign::None, name, "");
+    r.add_css_class("sp-in");
     let v = gtk::Label::new(Some(&size(bytes)));
-    v.add_css_class("pc-end");
-    b.append(&v);
-    b.append(&crate::glyph::Glyph::new("ext", 16));
-    let r = gtk::Button::builder().child(&b).tooltip_text(if what.is_empty() { name } else { what }).build();
-    for c in ["flat", "pc-row", "sp-in"] {
-        r.add_css_class(c);
+    v.add_css_class("sp-size");
+    r.end_named(&v, None);
+    r.set_tooltip_text(Some(what).filter(|w| !w.is_empty()));
+    if let Some(p) = at.map(Path::to_path_buf) {
+        let w = Rc::downgrade(st);
+        r.set_tooltip_text(Some(&[what, tr("sp.open")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(". ")));
+        r.leads(move || {
+            if let Some(st) = w.upgrade() {
+                open_folder(&st, &p);
+            }
+        });
     }
-    r.set_sensitive(at.is_some());
-    r.update_property(&[gtk::accessible::Property::Label(name), gtk::accessible::Property::Description(&format!("{}. {}", size(bytes), tr("sp.open")))]);
-    let (w, p) = (Rc::downgrade(st), at.map(Path::to_path_buf));
-    r.connect_clicked(move |_| {
-        if let (Some(st), Some(p)) = (w.upgrade(), &p) {
-            open_folder(&st, p);
-        }
-    });
     r
 }
 
@@ -462,8 +469,7 @@ fn sample() -> Option<Arc<Report>> {
 }
 
 pub fn build(st: &Rc<Studio>) -> gtk::Widget {
-    let head = super::title(tr("or.space"), " ");
-    let (Some(title), Some(sub)) = (head.first_child().and_downcast::<gtk::Label>(), head.last_child().and_downcast::<gtk::Label>()) else { return head.upcast() };
+    let head = status(st);
 
     let bar = Shares::new(tr("sp.bar"));
     let shares = label(tr("sp.shares"), &["know-d"]);
@@ -472,23 +478,27 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     top.append(&bar);
     top.append(&shares);
 
-    let room = pcrows::room(tr("sp.where"));
+    let room = group(tr("sp.where"), "");
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    room.append(&list);
-    let rows: Vec<Fold> = (0..6)
+    room.add(&list);
+    let rows: Vec<Kin> = (0..6)
         .map(|i| {
             let (name, what) = match Family::ALL.get(i) {
                 Some(f) => (family_name(*f), try_tr(&format!("sp.fd_{}", f.id())).unwrap_or("")),
                 None => (tr("sp.f_system"), tr("sp.fd_system")),
             };
-            let s = swatch(i);
-            let r = fold(Some(s.upcast_ref()), name, what);
-            r.button.set_sensitive(i == 5);
-            list.append(&r.root);
-            r
+            let row = Row::new(Sign::Pic(swatch(i).upcast()), name, what);
+            let size = gtk::Label::new(Some("–"));
+            size.add_css_class("sp-size");
+            row.end_named(&size, None);
+            let inner = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            only(&inner, tr("sp.not_yet"));
+            row.opens(&inner);
+            list.append(&row);
+            Kin { row, size, inner }
         })
         .collect();
-    rows[5].inner.append(&label(tr("sp.sys_d"), &["sp-note"]));
+    only(&rows[5].inner, tr("sp.sys_d"));
     // pointing at a row lifts its piece of the bar, and the other way round
     for (i, r) in rows.iter().enumerate() {
         let on = Rc::new(Cell::new((false, false)));
@@ -505,54 +515,46 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         m.connect_enter(move |_, _, _| l(Some(true), None));
         let l = lift.clone();
         m.connect_leave(move |_| l(Some(false), None));
-        r.button.add_controller(m);
+        r.row.add_controller(m);
         let f = gtk::EventControllerFocus::new();
         let l = lift.clone();
         f.connect_enter(move |_| l(None, Some(true)));
         f.connect_leave(move |_| lift(None, Some(false)));
-        r.button.add_controller(f);
+        r.row.add_controller(f);
     }
-    let weak: Vec<_> = rows.iter().map(|r| r.button.downgrade()).collect();
+    let weak: Vec<_> = rows.iter().map(|r| r.row.downgrade()).collect();
     bar.connect_pointed(move |i| {
         for (n, b) in weak.iter().enumerate() {
             let Some(b) = b.upgrade() else { continue };
-            if i == Some(n) { b.add_css_class("lit") } else { b.remove_css_class("lit") }
+            if i == Some(n) { b.add_css_class("sp-lit") } else { b.remove_css_class("sp-lit") }
         }
     });
-    let folders = fold(None, tr("sp.folders"), "");
-    folders.root.set_visible(false);
-    folders.root.add_css_class("sp-folders");
-    room.append(&folders.root);
+    let folders = room.fold(tr("sp.folders"), "");
+    folders.row.set_visible(false);
     let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     foot.add_css_class("sp-foot");
     let when = label("", &["know-d"]);
     when.set_hexpand(true);
-    let count = gtk::Button::with_label(tr("sp.count"));
-    count.add_css_class("flat");
-    count.add_css_class("more-link");
+    let count = quiet_button(tr("sp.count"));
     foot.append(&when);
     foot.append(&count);
-    room.append(&foot);
+    room.add_free(&foot);
 
-    let side = pcrows::room(tr("sp.safe"));
-    side.append(&label(tr("sp.safe_d"), &["know-d"]));
-    let clean = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    clean.append(&label(tr("sp.looking"), &["know-d", "sp-look"]));
-    side.append(&clean);
+    let clean = group(tr("sp.safe"), tr("sp.safe_d"));
+    clean.add_free(&label(tr("sp.looking"), &["know-d"]));
 
     let areas = Areas::new(GAP, plan);
     areas.put("b", &top);
-    areas.put("w", &room);
-    areas.put("c", &side);
+    areas.put("w", &room.root);
+    areas.put("c", &clean.root);
     let others = label("", &["know-d", "sp-others"]);
     others.set_visible(false);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.append(&head);
-    body.append(&areas);
-    body.append(&others);
-    let sc = super::scrolls(&body);
+    let out = kit::page(st, &head);
+    out.wide(&areas);
+    out.last(&others);
+    let sc = out.widget();
 
-    let page = Rc::new(Page { st: Rc::downgrade(st), title, sub, bar, shares, rows, list, folders, count, when, others, clean, manifest: RefCell::default(), runs: RefCell::default(), disk: Cell::new(None), shown: RefCell::default(), begun: Cell::new(false) });
+    let page = Rc::new(Page { st: Rc::downgrade(st), head, bar, shares, rows, list, folders, count, when, others, clean, manifest: RefCell::default(), runs: RefCell::default(), disk: Cell::new(None), shown: RefCell::default(), begun: Cell::new(false) });
     let me = Rc::downgrade(&page);
     page.count.connect_clicked(move |_| {
         let Some(p) = me.upgrade() else { return };

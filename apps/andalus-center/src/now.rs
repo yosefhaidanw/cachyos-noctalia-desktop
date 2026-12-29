@@ -121,7 +121,7 @@ pub fn listen(st: &Studio, w: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
 }
 
 /// (Not from inside a control's own signal.)
-fn ring(st: &Rc<Studio>) {
+pub(crate) fn ring(st: &Rc<Studio>) {
     let w = Rc::downgrade(st);
     glib::idle_add_local_once(move || {
         let Some(st) = w.upgrade() else { return };
@@ -135,6 +135,11 @@ fn ring(st: &Rc<Studio>) {
 pub fn do_now(st: &Rc<Studio>, ids: &[String], on: bool) {
     let Some(ctx) = st.ctx.borrow().clone().filter(|_| !ids.is_empty()) else { return ring(st) };
     ask(st, Wish { key: key(&ctx.tweaks, ids), ids: ids.to_vec(), what: Do::Set(on) });
+}
+
+/// Take back a whole run that needs no password. `ids`: the settings it was about.
+pub fn undo_run(st: &Rc<Studio>, run: &str, ids: &[String]) {
+    ask(st, Wish { key: run.into(), ids: ids.to_vec(), what: Do::Undo(Back { runs: vec![run.into()], on: vec![] }) });
 }
 
 fn key(all: &[Tweak], ids: &[String]) -> String {

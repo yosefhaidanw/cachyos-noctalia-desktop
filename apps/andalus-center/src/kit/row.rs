@@ -22,6 +22,8 @@ mod imp {
         pub face: RefCell<Option<gtk::Button>>,
         pub sign: RefCell<Option<gtk::Widget>>,
         pub words: gtk::Box,
+        /// what the row shows as a picture, in words
+        pub shown: RefCell<String>,
         pub name: gtk::Label,
         /// after the name: a technical one, and the way to know more
         pub after: gtk::Box,
@@ -299,10 +301,23 @@ impl Row {
 
     fn tell(&self) {
         let i = self.imp();
-        let (name, what) = (widgets::plain(&i.name.text()), widgets::plain(&i.what.text()));
+        let (name, mut what) = (widgets::plain(&i.name.text()), widgets::plain(&i.what.text()));
+        let shown = i.shown.borrow();
+        if !shown.is_empty() {
+            what = if what.is_empty() { shown.clone() } else { format!("{shown}. {what}") };
+        }
         for w in [i.named.borrow().clone(), i.face.borrow().clone().map(|b| b.upcast())].into_iter().flatten() {
             w.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(&what)]);
+            if w.is::<gtk::DropDown>() {
+                super::list_is(&w, &name);
+            }
         }
+    }
+
+    /// What a picture in the row says (how full a battery is), for a screen reader.
+    pub fn shows(&self, words: &str) {
+        self.imp().shown.replace(widgets::plain(words));
+        self.tell();
     }
 
     pub fn set_name(&self, s: &str) {

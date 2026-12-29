@@ -303,7 +303,7 @@ pub fn turn_off(id: &str, all: &[Tweak], cat: &Catalog, sys: &System) -> Result<
     let one = part::plan_undo(&r.run, id);
     if r.alone {
         // (by its own record, or because the run did nothing else)
-        if let Err(no @ (Refusal::Shared(_) | Refusal::Later | Refusal::Changed | Refusal::Undone)) = one {
+        if let Err(no @ (Refusal::Shared(_) | Refusal::Later(_) | Refusal::Changed | Refusal::Undone)) = one {
             return Err(No::Kept(no));
         }
         let u = apply::plan_undo(&r.run);
@@ -431,7 +431,7 @@ mod tests {
     /// here has been looked at by a person: each of its steps, what Undo makes of it, and how long
     /// it takes. `tests/now_run.rs` carries every one of them out and back.
     const NOW: &[(&str, &str)] = &[
-        ("", "less-motion sticky-keys slow-double-click find-pointer kde-look kde-fonts kwin-effects window-decoration arabic-font mangohud-config hello-autostart-off"),
+        ("", "less-motion sticky-keys slow-double-click find-pointer kde-look kde-fonts kwin-effects window-decoration arabic-font mangohud-config hello-autostart-off headset-sound"),
         ("buttons", "windows windows-plain gnome kde"),
         ("deco", "klassy breeze"),
         ("klassy", "win11 pills circles"),
@@ -460,7 +460,7 @@ mod tests {
 
     /// The others, by the first reason.
     const WAIT: &[(Wait, &str)] = &[
-        (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing firewall-on firewall-kdeconnect firewall-localsend firewall-steam firewall-minecraft firewall-sunshine bluetooth drivers dual-gpu-games look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
+        (Wait::Root, "brave-debloat keyd-win-search numlock-on ntsync gamemode-group gpu-control-lact performance-power cachyos-services scx-loader firewall-lan-sharing firewall-on firewall-kdeconnect firewall-localsend firewall-steam firewall-minecraft firewall-sunshine bluetooth drivers printing dual-gpu-games look-login-stock look-login-match look-login-breeze look-boot-bgrt look-boot-cachyos look-boot-cachyos-anim look-boot-spinner"),
         (Wait::Removes, "remove-orphans look-fastfetch-stock"),
         (Wait::Bundle, "andalus-desktop kde-settings"),
         (Wait::Service, "shortcut-guard desktop-refresh game-power"),

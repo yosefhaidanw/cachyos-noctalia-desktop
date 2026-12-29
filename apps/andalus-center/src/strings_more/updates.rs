@@ -4,27 +4,18 @@ use super::plural::Plural;
 pub const STRINGS: &[(&str, &str, &str)] = &[
     ("page.updates", "Updates", "التحديثات"),
     // the answer
-    ("upd.reading", "Reading what is known…", "جارٍ قراءة المعروف…"),
     ("upd.never", "Not checked yet", "لم يُفحص بعد"),
     ("upd.never_d", "The network is asked only when you press Check. Nothing is installed by checking.", "لا تُسأل الشبكة إلا حين تضغط «فحص». والفحص لا يثبّت شيئًا."),
     ("upd.asking", "Checking…", "جارٍ الفحص…"),
     ("upd.asking_d", "The repositories, the AUR, Flatpak and the news are asked, each for at most a minute and a half.", "تُسأل المستودعات وAUR وFlatpak والأخبار، كلٌّ منها دقيقة ونصفًا على الأكثر."),
-    ("upd.none", "Nothing is waiting", "لا شيء بانتظارك"),
-    ("upd.unknown", "Not known", "غير معروف"),
-    ("upd.asked", "Asked {}.", "سُئل عنها {}."),
+    ("upd.none", "Everything is up to date", "كل شيء محدّث"),
     ("upd.unknown_d", "The repositories could not be read.", "تعذّرت قراءة المستودعات."),
-    ("upd.restart", "Update when you have a few minutes, then restart the PC.", "حدّث حين تتوفر لك بضع دقائق، ثم أعد تشغيل الحاسوب."),
-    ("upd.sign_out", "After updating, sign out and in again. No restart is needed.", "بعد التحديث سجّل الخروج ثم الدخول من جديد. لا حاجة إلى إعادة التشغيل."),
-    ("upd.nothing", "No restart is needed. Close and open again the apps you were using.", "لا حاجة إلى إعادة التشغيل. أغلق التطبيقات التي كنت تستخدمها وافتحها من جديد."),
     ("upd.size", "{} to download", "{} للتنزيل"),
     ("upd.size_na", "the size is not known", "الحجم غير معروف"),
-    ("upd.at", "checked {}", "فُحص {}"),
     ("upd.at_alone", "Checked {}", "فُحص {}"),
     ("upd.mb", "{} MB", "{} ميغابايت"),
     // buttons
-    ("upd.check", "Check", "فحص"),
     ("upd.stop", "Stop", "إيقاف"),
-    ("upd.go", "Update…", "تحديث…"),
     ("upd.go_d", "Opens your terminal: you see everything there, answer its questions and type your password yourself.", "يفتح الطرفية لديك: ترى فيها كل شيء وتجيب عن أسئلتها وتكتب كلمة مرورك بنفسك."),
     ("upd.opened", "The update runs in the terminal.", "يجري التحديث في الطرفية."),
     // groups
@@ -33,8 +24,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("upd.desktop", "Desktop", "سطح المكتب"),
     ("upd.apps", "Apps", "التطبيقات"),
     ("upd.rest", "The rest of the system", "بقية النظام"),
-    ("upd.g_restart", "restart needed", "يلزم إعادة التشغيل"),
-    ("upd.g_sign_out", "sign out needed", "يلزم تسجيل الخروج"),
     ("upd.new", "new", "جديد"),
     ("upd.flat_new", "a newer build", "إصدار أحدث"),
     ("upd.held_d", "Your own pacman settings hold them back (IgnorePkg): {}", "إعدادات pacman لديك تمنع تحديثها (IgnorePkg): {}"),
@@ -51,30 +40,19 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("upd.lists_of", "What you see is from the last answer, {}.", "ما تراه من آخر جواب، {}."),
     // news
     ("upd.news", "News since your last update", "الأخبار منذ آخر تحديث لديك"),
-    ("upd.news_none", "No news since then", "لا أخبار منذ ذلك الحين"),
     ("upd.names", "names {}, which is on this PC", "يذكر {}، وهو على هذا الحاسوب"),
     ("upd.names_n", "names {} and others on this PC", "يذكر {} وغيرها مما على هذا الحاسوب"),
     ("upd.act", "asks for something to be done", "يطلب القيام بشيء"),
     ("upd.read", "Read it in the browser", "اقرأه في المتصفح"),
-    ("upd.read_first", "Read the marked news below first.", "اقرأ أولًا الأخبار المميّزة في الأسفل."),
     // after an update
     ("upd.after", "After the last update", "بعد آخر تحديث"),
-    ("upd.a_restart", "Restart to finish", "أعد التشغيل للإكمال"),
     ("upd.a_gone", "The kernel that is running ({}) was replaced. Until you restart, a device you plug in may not be recognised.", "استُبدلت النواة العاملة ({}). وإلى أن تعيد التشغيل قد لا يُتعرَّف على جهاز توصله."),
     ("upd.a_parts", "Updated since the PC was started: {}", "حُدّث منذ تشغيل الحاسوب: {}"),
     ("upd.a_out", "Sign out and in again", "سجّل الخروج ثم الدخول"),
     ("upd.a_out_d", "Still running on replaced files: {}", "ما زال يعمل بملفات استُبدلت: {}"),
     ("upd.a_apps", "Close and open again", "أغلقها وافتحها من جديد"),
-    ("upd.a_none", "Nothing to restart", "لا شيء يحتاج إلى إعادة تشغيل"),
-    ("upd.a_none_d", "None of your programs runs on replaced files. The system's own services are not looked at.", "لا يعمل أي من برامجك بملفات استُبدلت. أما خدمات النظام نفسه فلا يُنظر فيها."),
-    ("upd.f_none", "No settings file to look at", "لا ملف إعدادات يحتاج إلى نظر"),
-    ("upd.f_d", "An update put its own version beside yours. Yours is in use.", "وضع تحديثٌ نسخته بجانب نسختك. نسختك هي المستخدمة."),
-    ("upd.f_closed", "Folders only the administrator may open were not looked at.", "لم يُنظر في المجلدات التي لا يفتحها إلا المدير."),
-    ("upd.f_go", "Look at them", "انظر فيها"),
     ("upd.last", "Last full update", "آخر تحديث كامل"),
     ("upd.last_na", "Not in pacman's log", "ليس في سجل pacman"),
-    ("upd.last_d", "About once a week is a good habit.", "مرة في الأسبوع تقريبًا عادة جيدة."),
-    ("upd.net", "A backup before a big update", "نسخة احتياطية قبل تحديث كبير"),
     // the settings files
     (
         "upd.files_d",
@@ -85,14 +63,13 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("upd.files_tool_d", "The button opens pacdiff in the terminal with {}. It asks about each file; your password and every choice are yours.", "يفتح الزر أداة pacdiff في الطرفية مع {}. تسألك عن كل ملف، وكلمة المرور وكل خيار بيدك."),
     ("upd.files_missing", "To compare them you need pacdiff (package pacman-contrib) and Meld (in Apps).", "لمقارنتها تحتاج إلى pacdiff (الحزمة pacman-contrib) وMeld (في التطبيقات)."),
     // home and "All checks"
-    ("upd.link_n", "Updates ({})", "التحديثات ({})"),
     ("upd.s_never", "Updates: not checked yet", "التحديثات: لم تُفحص بعد"),
     ("upd.s_none", "Nothing was waiting {}", "لم يكن شيء بانتظارك {}"),
     ("upd.s_unknown", "Updates: not known", "التحديثات: غير معروفة"),
 ];
 
 pub const PLURALS: &[Plural] = &[
-    ("upd.n", ["1 update is waiting", "{n} updates are waiting"], ["لا شيء بانتظارك", "تحديث واحد بانتظارك", "تحديثان بانتظارك", "{n} تحديثات بانتظارك", "{n} تحديثًا بانتظارك", "{n} تحديث بانتظارك"]),
+    ("upd.n", ["1 update is ready", "{n} updates are ready"], ["لا تحديثات", "تحديث واحد جاهز", "تحديثان جاهزان", "{n} تحديثات جاهزة", "{n} تحديثًا جاهزًا", "{n} تحديث جاهز"]),
     ("upd.held", ["1 package is held back", "{n} packages are held back"], ["لا حزم موقوفة", "حزمة واحدة موقوفة", "حزمتان موقوفتان", "{n} حزم موقوفة", "{n} حزمةً موقوفة", "{n} حزمة موقوفة"]),
     (
         "upd.files",
