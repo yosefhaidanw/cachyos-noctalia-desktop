@@ -22,6 +22,10 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("h7.hushed", "You asked not to be told about it on Home", "طلبت ألا نذكّرك بها في الرئيسية"),
     ("h7.loud", "Tell me again", "ذكّرني بها من جديد"),
     ("h7.make_room", "Make room", "أفرغ مساحة"),
+    // only one thing could be looked at (a virtual machine has no sensors)
+    ("h7.heat_1", "The heat is fine.", "الحرارة جيدة."),
+    ("h7.space_1", "There is enough disk space.", "المساحة على القرص كافية."),
+    ("h7.disks_1", "The disks are fine.", "الأقراص سليمة."),
     // what was looked at: "Heat, space and disks."
     ("h7.heat", "heat", "الحرارة"),
     ("h7.space", "space", "المساحة"),

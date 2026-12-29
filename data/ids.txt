@@ -553,6 +553,7 @@ look_choice arabic-font
 look_choice boot-splash
 look_choice button-layout
 look_choice colors
+look_choice colour-help
 look_choice cursor
 look_choice cursor-size
 look_choice decoration
@@ -651,7 +652,13 @@ tweak desktop-refresh
 tweak drivers
 tweak dual-gpu-games
 tweak find-pointer
+tweak firewall-kdeconnect
 tweak firewall-lan-sharing
+tweak firewall-localsend
+tweak firewall-minecraft
+tweak firewall-on
+tweak firewall-steam
+tweak firewall-sunshine
 tweak game-power
 tweak gamemode-group
 tweak gpu-control-lact
@@ -711,6 +718,11 @@ tweak look-colors-klassy-dark
 tweak look-colors-materialyou
 tweak look-colors-materialyou-light
 tweak look-colors-nord
+tweak look-colour-blue
+tweak look-colour-green
+tweak look-colour-grey
+tweak look-colour-off
+tweak look-colour-red
 tweak look-cursor-adwaita
 tweak look-cursor-bibata-amber
 tweak look-cursor-bibata-classic
@@ -820,6 +832,7 @@ tweak noctalia-shell
 tweak ntsync
 tweak numlock-on
 tweak performance-power
+tweak printer-names
 tweak printing
 tweak remove-orphans
 tweak scx-loader

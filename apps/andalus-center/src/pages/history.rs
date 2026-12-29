@@ -410,6 +410,7 @@ impl Page {
         if undone {
             let u = label(tr("hist.undone"), &["card-word", "quiet"]);
             u.set_wrap(false);
+            u.set_margin_start(12);
             b.append(&u);
         }
         let secs = i.at().to_string();

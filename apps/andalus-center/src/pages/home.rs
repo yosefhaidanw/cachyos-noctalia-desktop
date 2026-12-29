@@ -44,6 +44,10 @@ struct Says {
 
 /// "Heat, space and disks.", of what was really looked at.
 fn looked(c: &[Checked]) -> String {
+    // (a word alone says nothing: a whole sentence then)
+    if let [one] = c {
+        return tr(match one { Checked::Heat => "h7.heat_1", Checked::Space => "h7.space_1", Checked::Disks => "h7.disks_1" }).into();
+    }
     let w: Vec<&str> = c.iter().map(|c| tr(match c { Checked::Heat => "h7.heat", Checked::Space => "h7.space", Checked::Disks => "h7.disks" })).collect();
     let Some((last, first)) = w.split_last() else { return String::new() };
     let and = tr("h7.and");
