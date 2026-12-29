@@ -1,10 +1,9 @@
-//! Packs on the Profiles page (docs/17-packs.md): those of the community, one that came as a file,
+//! Packs on the page of setups (docs/17-packs.md): those of the community, one that came as a file,
 //! and making one's own. Choosing one leads to the same review as every other change.
-use super::center::set_card;
-use super::home::{heading, short};
+use super::home::short;
 use crate::engine::{self, Ctx};
 use crate::i18n::{lang, tr, trf, trn};
-use crate::shelf::Shelf;
+use crate::kit::{quiet_button, small_button, Group, Row, Sign};
 use crate::studio::Studio;
 use crate::theme;
 use crate::widgets::{self, label};
@@ -27,57 +26,49 @@ fn review(st: &Rc<Studio>, p: &Pack) {
     }
 }
 
-fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, shelf: &Shelf) {
-    shelf.clear();
+fn fill(st: &Rc<Studio>, ctx: &Rc<Ctx>, list: &gtk::Box) {
+    widgets::clear(list);
     for p in pack::community(&known(ctx)) {
-        let mut parts = vec![];
-        if !p.by.is_empty() {
-            // (a name of the other direction would turn round the number that follows it)
-            parts.push(trf("pk.by", &[&format!("\u{2068}{}\u{2069}", p.by)]));
-        }
-        if !p.apps.is_empty() {
-            parts.push(trn("tiles.apps", p.apps.len(), &[]));
-        }
-        if !p.look.is_empty() {
-            parts.push(tr("p6.with_look").to_string());
-        }
-        let mut shown = p.profile();
-        shown.description = p.about_in(lang()).to_string();
-        let b = set_card(ctx, p.name_in(lang()), &shown, &parts, "studio-profile-symbolic");
+        // (a name of the other direction would turn round the number that follows it)
+        let by = (!p.by.is_empty()).then(|| trf("pk.by", &[&format!("\u{2068}{}\u{2069}", p.by)]));
+        let what: Vec<String> = [Some(super::setups::holds(p.apps.len(), 0, !p.look.is_empty())), by].into_iter().flatten().filter(|x| !x.is_empty()).collect();
+        let r = Row::new(Sign::None, p.name_in(lang()), &super::backups::rtl(&format!("{}\n{}", p.about_in(lang()), what.join(" · "))));
         let w = Rc::downgrade(st);
-        b.connect_clicked(move |_| {
+        r.leads(move || {
             if let Some(st) = w.upgrade() {
                 review(&st, &p);
             }
         });
-        shelf.put(&b);
+        list.append(&r);
     }
 }
 
-/// The community's packs under the ready profiles.
-pub(super) fn shelf(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box) {
+/// The community's packs, folded under the ready setups: who comes for a setup is not stopped by them.
+pub(super) fn shelf(st: &Rc<Studio>, ctx: &Rc<Ctx>, g: &Group) {
     theme::sheet(include_str!("../packs.css"), 16);
-    let line = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    line.add_css_class("group-line");
-    line.add_css_class("pk-head");
-    let h = heading(tr("pk.title"));
-    h.set_hexpand(true);
-    line.append(&h);
-    let more = gtk::Button::with_label(tr("pk.fetch"));
-    more.add_css_class("flat");
-    more.add_css_class("more-link");
+    let f = g.fold(tr("ut.s_packs"), &trn("ut.s_packs_n", pack::community(&known(ctx)).len(), &[]));
+    f.add(&label(tr("pk.safe"), &["k-what"]));
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    fill(st, ctx, &list);
+    f.add(&list);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let own = small_button(tr("ut.s_make"));
+    let more = quiet_button(tr("pk.fetch"));
     more.set_tooltip_text(Some(tr("pk.fetch_tip")));
+    line.append(&own);
     line.append(&more);
-    c.append(&line);
-    c.append(&label(tr("pk.safe"), &["pk-safe"]));
-    let shelf = Shelf::new(26.0, 18.0);
-    fill(st, ctx, &shelf);
-    c.append(&shelf);
-    let (w, ctx, s) = (Rc::downgrade(st), ctx.clone(), shelf.downgrade());
+    f.add(&line);
+    let (w, c) = (Rc::downgrade(st), ctx.clone());
+    own.connect_clicked(move |_| {
+        if let Some(st) = w.upgrade() {
+            make(&st, &c);
+        }
+    });
+    let (w, ctx, s, row) = (Rc::downgrade(st), ctx.clone(), list.downgrade(), Rc::new(f));
     more.connect_clicked(move |b| {
         let Some(st) = w.upgrade() else { return };
         b.set_sensitive(false);
-        let (st2, ctx, s, b) = (st.clone(), ctx.clone(), s.clone(), b.downgrade());
+        let (st2, ctx, s, b, row) = (st.clone(), ctx.clone(), s.clone(), b.downgrade(), row.clone());
         st.spawn(async move {
             let (cat, tweaks, look) = (ctx.cat.clone(), ctx.tweaks.clone(), ctx.look.clone());
             let r = engine::bg(move || pack::fetch(&Known { cat: &cat, tweaks: &tweaks, look: &look })).await;
@@ -88,6 +79,7 @@ pub(super) fn shelf(st: &Rc<Studio>, ctx: &Rc<Ctx>, c: &gtk::Box) {
                 Ok(n) => {
                     if let Some(s) = s.upgrade() {
                         fill(&st2, &ctx, &s);
+                        row.says(&trn("ut.s_packs_n", pack::community(&known(&ctx)).len(), &[]));
                     }
                     st2.toast(&if n == 0 { tr("pk.none_new").to_string() } else { trn("pk.new", n, &[]) });
                 }

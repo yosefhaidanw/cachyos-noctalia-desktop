@@ -38,6 +38,7 @@ pub mod screens;
 pub mod screens_ask;
 pub mod sensors;
 pub mod settings;
+pub mod setups;
 pub mod shop;
 pub mod sleep;
 pub mod space;
@@ -121,7 +122,7 @@ pub fn build(st: &Rc<Studio>, page: &str) -> gtk::Widget {
         "tweaks" => tweaks::build(st),
         "center-look" => looks::build(st),
         "history" => center::history(st),
-        "profiles" => center::profiles(st),
+        "profiles" => setups::build(st),
         "eac" => eac::build(st),
         "windows" => windows::build(st),
         "phone" => phone::build(st),

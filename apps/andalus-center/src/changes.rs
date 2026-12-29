@@ -46,22 +46,6 @@ impl Mark {
     }
 }
 
-/// The group icon of a tweak's category (the Tweaks page's tiles use the same set).
-pub fn category_icon(cat: &str) -> &'static str {
-    match cat {
-        "performance" => "studio-power-profile-performance-symbolic",
-        "gaming" => "studio-input-gaming-symbolic",
-        "security" => "studio-security-high-symbolic",
-        "devices" | "drivers" | "hardware" => "studio-cpu-symbolic",
-        "desktop" => "studio-preferences-desktop-appearance-symbolic",
-        "input" => "studio-input-keyboard-symbolic",
-        "browser" => "studio-web-browser-symbolic",
-        "access" => "studio-input-mouse-symbolic",
-        "maintenance" => "studio-edit-clear-all-symbolic",
-        _ => "studio-preferences-system-symbolic",
-    }
-}
-
 /// The icon for a setting: an app's setup shows the app, a tweak its group; `defaults` (the
 /// default apps) a check.
 pub fn tweak_icon(ctx: &Ctx, id: &str, size: i32) -> gtk::Widget {

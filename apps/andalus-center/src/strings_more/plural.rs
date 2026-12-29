@@ -5,6 +5,7 @@ pub type Plural = (&'static str, [&'static str; 2], [&'static str; 6]);
 
 pub const PLURALS: &[Plural] = &[
     // several settings at once, and the update that comes with an installation
+    ("ut.s_packs_n", ["1 pack: some apps or a look", "{n} packs: some apps or a look"], ["لا حزم", "حزمة واحدة: تطبيقات أو مظهر", "حزمتان: تطبيقات أو مظهر", "{n} حزم: تطبيقات أو مظهر", "{n} حزمة: تطبيقات أو مظهر", "{n} حزمة: تطبيقات أو مظهر"]),
     ("ut.ask_gone", ["Remove 1 app?", "Remove {n} apps?"], ["لا إزالة", "هل تزيل تطبيقًا واحدًا؟", "هل تزيل تطبيقين؟", "هل تزيل {n} تطبيقات؟", "هل تزيل {n} تطبيقًا؟", "هل تزيل {n} تطبيق؟"]),
     ("ut.go_gone", ["Remove 1 app and apply", "Remove {n} apps and apply"], ["تطبيق", "أزِل تطبيقًا وطبّق", "أزِل تطبيقين وطبّق", "أزِل {n} تطبيقات وطبّق", "أزِل {n} تطبيقًا وطبّق", "أزِل {n} تطبيق وطبّق"]),
     ("un.several", ["1 setting changed", "{n} settings changed"], ["لم يتغيّر شيء", "تغيّر إعداد واحد", "تغيّر إعدادان", "تغيّرت {n} إعدادات", "تغيّر {n} إعدادًا", "تغيّر {n} إعداد"]),
