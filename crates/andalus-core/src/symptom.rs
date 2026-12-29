@@ -301,6 +301,22 @@ fn slip(a: &[char], b: &[char], most: usize) -> bool {
     last[b.len()] <= most
 }
 
+/// Of a stem of three letters also "who does it" and "what it was done to": قطع, قاطع, مقطوع.
+fn stem_or_part(w: &[char], s: &[char]) -> bool {
+    stem(w, s) || matches!(s, [a, b, c] if w[0] != 'م' && stem(w, &[*a, 'ا', *b, *c]) || stem(w, &['م', *a, *b, 'و', *c]))
+}
+
+/// Words for a stretch of time that one waits.
+const SPAN: [&str; 7] = ["minute", "minutes", "min", "mins", "دقيقه", "دقيقتين", "دقايق"];
+/// "after five minutes" is when, not how long.
+const WHEN: [&str; 14] = ["after", "every", "within", "last", "past", "for", "in", "بعد", "كل", "خلال", "اخر", "قبل", "بين", "ago"];
+
+/// "it takes 5 minutes", "ياخذ خمس دقايق": so long is slow.
+fn takes_long(t: &[Word]) -> bool {
+    let is = |w: &Word, l: &[&str]| l.iter().any(|x| x.chars().eq(bare(w).iter().copied()));
+    (0..t.len()).any(|i| is(&t[i], &SPAN) && !t[i.saturating_sub(3)..i].iter().chain(t.get(i + 1)).any(|w| is(w, &WHEN)))
+}
+
 /// An Arabic stem with what people put before and after it.
 fn stem(w: &[char], stem: &[char]) -> bool {
     (0..=4).any(|n| {
@@ -361,7 +377,7 @@ impl Entry {
         }
         let b = bare(w);
         match &self.form {
-            Form::Stem(s) => (stem(b, s) || stem(w, s)).then_some((1, 1.0)),
+            Form::Stem(s) => (stem_or_part(b, s) || stem_or_part(w, s)).then_some((1, 1.0)),
             Form::Begins(p) => (w.starts_with(p) || p.len() >= 5 && w[0] == p[0] && slip(&w[..w.len().min(p.len())], p, 1)).then_some((1, 1.0)),
             Form::Row(q) if q.len() == 1 => {
                 let q = &q[0][..];
@@ -397,6 +413,8 @@ pub struct Matcher {
     /// names of this PC's games that are also everyday words ("Control"): only when nothing else is named
     shy: Vec<Entry>,
     dead: usize,
+    slow: usize,
+    long: usize,
     game: usize,
     title: usize,
 }
@@ -419,8 +437,8 @@ impl Matcher {
             }
             symptom.push((s.id.clone(), rules, s.words.en.iter().chain(&s.words.ar).map(|e| Entry::new(e)).collect()));
         }
-        let (dead, game, title) = (find("dead")?, find("game")?, find("title")?);
-        Ok(Matcher { sense, symptom, shy: vec![], dead, game, title })
+        let (dead, slow, long, game, title) = (find("dead")?, find("slow")?, find("long")?, find("game")?, find("title")?);
+        Ok(Matcher { sense, symptom, shy: vec![], dead, slow, long, game, title })
     }
 
     pub fn load(s: &Symptoms) -> Result<Matcher, String> {
@@ -494,6 +512,11 @@ impl Matcher {
         }
         if !self.shy.is_empty() && !got.iter().zip(&self.sense).any(|(g, s)| *g > 0.0 && s.thing) && self.shy.iter().any(|e| (0..t.len()).any(|i| e.at(&t, i).is_some_and(|r| r.1 == 1.0))) {
             got[self.game] = self.sense[self.title].weight;
+        }
+        if takes_long(&t) {
+            for m in [self.slow, self.long] {
+                got[m] = got[m].max(self.sense[m].weight);
+            }
         }
         if t.iter().any(|w| not_inside(w)) {
             got[self.dead] = got[self.dead].max(self.sense[self.dead].weight);

@@ -74,6 +74,13 @@ fn what_is_named_counts_more_than_how_bad_it_is() {
         ("bluetooth headset won't connect", "bt-pair"),
         ("bluetooth headset connected, no sound", "bt-sound"),
         ("Dead by Daylight stutters", "game-slow"),
+        // so many minutes are slow; after so many minutes is when
+        ("the pc needs 4 minutes to start", "slow-start"),
+        ("الجهاز ياخذ خمس دقايق لين يفتح", "slow-start"),
+        ("it freezes after 10 minutes", "freeze"),
+        ("i press play and nothing happens", "game-start"),
+        ("النت طايح", "no-internet"),
+        ("النت فاصل عندي", "no-internet"),
     ] {
         assert_eq!(first(said), id, "{said}");
     }

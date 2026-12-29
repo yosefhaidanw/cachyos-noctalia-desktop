@@ -8,6 +8,7 @@ use crate::scrub::{self, Names, GONE};
 use crate::symptom::Symptoms;
 use crate::system::{output, output_c, System};
 use crate::trouble::{self, Level, Manifest};
+use crate::paclog::{self, Full};
 use crate::{hardware, screens, sensors};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -74,43 +75,6 @@ pub struct Own {
     pub tried: Vec<String>,
 }
 
-/// The last full update, from pacman's log.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Update {
-    /// "2026-12-27"
-    pub day: String,
-    pub packages: usize,
-    /// those of [`TELLING`]: package, old version, new version
-    pub parts: Vec<(String, String, String)>,
-}
-
-/// Packages whose update often is what changed: the kernel, graphics, what runs inside the devices.
-const TELLING: &[&str] = &["linux", "linux-lts", "linux-zen", "linux-hardened", "linux-cachyos", "linux-cachyos-lts", "linux-cachyos-bore", "linux-cachyos-eac", "mesa", "vulkan-radeon", "vulkan-intel", "nvidia-utils", "nvidia-open-dkms", "linux-firmware", "amd-ucode", "intel-ucode", "sof-firmware"];
-
-/// The last "full system upgrade" in the log that upgraded something, and came to its end.
-fn last_update(log: &str) -> Option<Update> {
-    let (mut last, mut now): (Option<Update>, Option<Update>) = (None, None);
-    for l in log.lines() {
-        if l.contains("[PACMAN] starting full system upgrade") {
-            let day: String = l.trim_start_matches('[').chars().take(10).collect();
-            let date = day.len() == 10 && day.bytes().all(|b| b.is_ascii_digit() || b == b'-');
-            now = Some(Update { day: if date { day } else { "?".into() }, ..Default::default() });
-        } else if l.contains("[PACMAN] Running") {
-            now = None;
-        } else if let (Some(u), Some((_, up))) = (now.as_mut(), l.split_once("[ALPM] upgraded ")) {
-            u.packages += 1;
-            if let Some((name, v)) = up.split_once(" (").filter(|(n, _)| TELLING.contains(n)) {
-                if let Some((a, b)) = v.trim_end().trim_end_matches(')').split_once(" -> ") {
-                    u.parts.push((name.into(), a.into(), b.into()));
-                }
-            }
-        } else if l.contains("[ALPM] transaction completed") && now.as_ref().is_some_and(|u| u.packages > 0) {
-            last = now.take();
-        }
-    }
-    last
-}
-
 /// Everything that was read, before it is put into words. What may be personal in it is only taken
 /// out by [`Raw::text`].
 #[derive(Debug, Default)]
@@ -118,7 +82,7 @@ pub struct Raw {
     /// seconds since 1970, by the clock on the wall
     pub now: u64,
     pub versions: Vec<(String, String)>,
-    pub update: Option<Update>,
+    pub update: Option<Full>,
     pub os: String,
     pub desktop: String,
     pub session: String,
@@ -197,7 +161,7 @@ pub fn read(step: &dyn Fn(usize, usize)) -> Raw {
     Raw {
         now: now().saturating_add_signed(zone),
         versions,
-        update: std::fs::read("/var/log/pacman.log").ok().and_then(|b| last_update(&String::from_utf8_lossy(&b))),
+        update: paclog::last_new(&paclog::tail(root)),
         os: sys.os_name.clone(),
         desktop: std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
         session: std::env::var("XDG_SESSION_TYPE").unwrap_or_default(),
@@ -622,7 +586,7 @@ pub(crate) mod tests {
         Raw {
             now: 1_798_372_800,
             versions: s(&[("Andalus Center", "0.12.0"), ("Mesa", "3:26.3.3-1"), ("Plasma", "6.8.4-1.1"), ("KWin", "6.8.4-3.1"), ("Noctalia", "5.8.0-1.1")]),
-            update: last_update(include_str!("../samples/trouble/pacman.log")),
+            update: paclog::last_new(include_str!("../samples/trouble/pacman.log")),
             os: "CachyOS".into(),
             desktop: "KDE".into(),
             session: "wayland".into(),
@@ -724,10 +688,10 @@ pub(crate) mod tests {
 
     #[test]
     fn the_last_full_update() {
-        let u = last_update(include_str!("../samples/trouble/pacman.log")).unwrap();
+        let u = paclog::last_new(include_str!("../samples/trouble/pacman.log")).unwrap();
         assert_eq!((u.day.as_str(), u.packages, u.parts.len()), ("2026-12-26", 4, 3));
-        assert_eq!(last_update("[2026-12-26T08:30:00+0300] [PACMAN] starting full system upgrade\n"), None);
-        assert_eq!(last_update(""), None);
+        assert_eq!(paclog::last_new("[2026-12-26T08:30:00+0300] [PACMAN] starting full system upgrade\n"), None);
+        assert_eq!(paclog::last_new(""), None);
     }
 
     #[test]

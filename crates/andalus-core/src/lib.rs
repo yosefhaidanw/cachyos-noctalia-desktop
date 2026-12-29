@@ -40,6 +40,7 @@ pub mod job;
 pub mod journal;
 pub mod kconfig;
 pub mod keep;
+pub mod paclog;
 pub mod part;
 mod kdebus;
 pub mod keyboard;

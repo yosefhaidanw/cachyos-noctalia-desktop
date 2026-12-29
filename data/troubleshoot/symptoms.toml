@@ -24,7 +24,7 @@ near = ["crackle", "mic", "bt-sound"]
 id = "no-internet"
 thing = "network"
 name = { en = "No internet, or it is slow", ar = "لا يوجد إنترنت أو هو بطيء" }
-say = ["internet dead", "internet opens dead", "internet cut", "internet wrong", "internet slow", "download slow", "download bad", "internet bad"]
+say = ["internet dead", "internet opens dead", "internet cut", "internet wrong", "internet slow", "download slow", "download bad", "internet bad", "internet gone", "internet long"]
 look = ["net:network", "wifi"]
 steps = ["wifi-on", "sign-in", "router", "restart-network", "dns", "speed-test", "reload-wifi", "other-device"]
 near = ["wifi", "update-fails"]
@@ -101,7 +101,7 @@ near = ["hot-loud", "no-wake"]
 id = "slow-pc"
 thing = "system"
 name = { en = "The PC is slow", ar = "الحاسوب بطيء" }
-say = ["pc slow", "program slow", "slow", "pc lag", "disk slow"]
+say = ["pc slow", "program slow", "program opens long", "slow", "pc lag", "disk slow"]
 look = ["slow", "disk-space", "trim"]
 steps = ["what-uses", "full-power", "free-space", "fewer-at-start", "restart-pc"]
 near = ["game-slow", "freeze", "slow-start"]
@@ -240,7 +240,7 @@ near = ["no-start"]
 id = "slow-start"
 thing = "boot"
 name = { en = "It takes long to start", ar = "الإقلاع يستغرق وقتًا طويلًا" }
-say = ["boot slow", "boot pc slow"]
+say = ["boot slow", "boot pc slow", "boot long", "boot pc long", "pc opens long !program !game"]
 look = ["failed-units"]
 steps = ["fewer-at-start", "retry-services"]
 near = ["slow-pc", "no-start"]

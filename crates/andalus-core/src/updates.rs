@@ -17,7 +17,7 @@
 //! `home`, the feeds as `arch.rss` and `cachy.rss`, `bin/paru` and `bin/flatpak` if it is to have
 //! them; the real one is not read then, and nothing is asked of the network.
 use crate::news::{self, From, Item};
-use crate::times;
+use crate::{paclog, times};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
@@ -596,7 +596,7 @@ fn running(env: &Env) -> (String, Option<String>) {
 /// What is waiting, from the last answers and what is installed now. No network.
 pub fn pending(env: &Env) -> Pending {
     let saved = Saved::load(env);
-    let mut p = Pending { last_update: last_full(&log(env)), ..Default::default() };
+    let mut p = Pending { last_update: last_full(&paclog::tail(&env.root)), ..Default::default() };
     if saved.asked == 0 {
         return p;
     }
@@ -715,44 +715,15 @@ pub struct After {
     pub last_update: Option<i64>,
 }
 
-/// The end of pacman's log: months of updates.
-fn log(env: &Env) -> String {
-    use std::io::{Seek, SeekFrom};
-    let read = || {
-        let mut f = std::fs::File::open(env.p("var/log/pacman.log")).ok()?;
-        let len = f.metadata().ok()?.len();
-        f.seek(SeekFrom::Start(len.saturating_sub(4 << 20))).ok()?;
-        let mut b = vec![];
-        f.read_to_end(&mut b).ok()?;
-        Some(String::from_utf8_lossy(&b).into_owned())
-    };
-    read().unwrap_or_default()
-}
-
-fn stamp(l: &str) -> Option<i64> {
-    times::iso(l.strip_prefix('[')?.split(']').next()?)
-}
-
-/// The last full update that reached its packages, not one that was only begun and refused.
 fn last_full(log: &str) -> Option<i64> {
-    let (mut begun, mut last) = (None, None);
-    for l in log.lines() {
-        if l.contains("starting full system upgrade") {
-            begun = stamp(l);
-        } else if l.contains("[ALPM] transaction completed") {
-            last = begun.take().or(last);
-        } else if l.contains("[PACMAN] Running") {
-            begun = None;
-        }
-    }
-    last
+    paclog::fulls(log).last()?.at
 }
 
 /// Packages updated since the PC was started that are only used after a restart.
 fn since_start(log: &str, start: i64, running: Option<&str>) -> Vec<String> {
     let mut v: Vec<String> = vec![];
     for l in log.lines().rev() {
-        let Some(at) = stamp(l) else { continue };
+        let Some(at) = paclog::stamp(l) else { continue };
         if at < start {
             break;
         }
@@ -881,7 +852,7 @@ fn beside(env: &Env) -> (Vec<Changed>, usize) {
 
 /// What is left to do after updates. No network, no root.
 pub fn after(env: &Env) -> After {
-    let log = log(env);
+    let log = paclog::tail(&env.root);
     let (rel, base) = running(env);
     let modules = env.p("usr/lib/modules");
     let start = std::fs::read_to_string(env.p("proc/stat")).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse::<i64>().ok()));

@@ -34,11 +34,19 @@ fault = true
 en = ["slow*", "massive", "sluggish", "takes forever", "forever", "crawl*", "performance", "spikes", "ping", "horrendous", "slower"]
 ar = ["~بطيي", "بطي", "بطء", "بطييه", "ثقيل", "ثقيله", "تقيل", "تقيله", "ضعيف", "ضعيفه", "بطيء", "بطيءه", "~بطء"]
 
+[meaning.long]          # how long one waits; "takes 5 minutes" is found by itself, and is slow as well
+fault = true
+en = ["ages", "takes long", "so long", "too long", "long time", "takes forever", "eternity"]
+ar = ["وقت طويل", "وقت كبير", "~طول", "طويل", "طويله", "دهر", "سنه"]
+
 [meaning.cut]           # it comes and goes
 fault = true
 broken = true
 en = ["disconnect*", "drops", "dropping", "dropped", "cuts", "cutting", "unstable", "intermittent*"]
-ar = ["~قطع", "تقطيع", "~فصل", "متقطع", "متقطعه"]
+ar = ["~قطع", "تقطيع", "~فصل", "متقطع", "متقطعه", "انقطاع"]
+gulf = ["طايح", "طاح", "~طيح", "طافي", "~طفا", "ضارب", "ماسك", "خرط"]
+egy = ["واقع", "وقع", "بيقع"]
+lev = ["وقع", "بيوقع", "طافي", "~طفا"]
 
 [meaning.lag]           # of a game
 fault = true
@@ -191,8 +199,8 @@ ar = ["كاونتر سترايك", "كاونتر", "اوفرواتش", "اوفر
 [meaning.game]
 thing = true
 weight = 2.5
-en = ["game*", "gaming", "fps"]
-ar = ["لعبه", "لعبتي", "العاب", "لعب", "عبه", "قيم", "قيمز", "جيم", "جيمز", "جيمنج", "فريمات", "اطارات"]
+en = ["game*", "gaming", "fps", "press play", "hit play", "click play", "pressing play", "pressed play", "clicking play", "clicked play", "hitting play", "play button", "to play"]
+ar = ["لعبه", "لعبتي", "العاب", "لعب", "عبه", "قيم", "قيمز", "جيم", "جيمز", "جيمنج", "فريمات", "اطارات", "بلاي", "زر اللعب", "~لعب"]
 
 [meaning.steam]
 thing = true
