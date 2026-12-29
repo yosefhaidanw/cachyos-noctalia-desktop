@@ -105,7 +105,8 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .small .hand-door { margin: 0; }
 .hand > box { margin: 0 0 .3rem 0; }
 .small .hand > box { margin: 0; }
-.hand > box > .more-link { min-height: 1.6rem; margin: -.1rem -.7rem; }
+.hand > box > .more-link { min-height: 1.6rem; padding-top: .55rem; margin: -.65rem -.7rem -.1rem 0; }
+.hand > box > .more-link:dir(rtl) { margin: -.65rem 0 -.1rem -.7rem; }
 .notes { margin: .7rem 0 0 0; }
 .note-text { font-size: .94rem; color: var(--ink-2); }
 .court .note .more-link { margin: 0 .3rem; }
@@ -167,11 +168,13 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 button.ledge.rec { min-height: 3.6rem; margin: 0 .45rem .2rem .45rem; padding: 0 .9rem; font-weight: 400; }
 .rec glyph { color: #125763; margin: 0 .8rem 0 0; }
 .rec:dir(rtl) glyph { margin: 0 0 0 .8rem; }
-.rec-cell { margin: 0 .45rem .2rem .45rem; }
-.rec-cell button.ledge.rec { margin: 0; padding: .5rem 3rem .5rem .9rem; }
-.rec-cell button.ledge.rec:dir(rtl) { padding: .5rem .9rem .5rem 3rem; }
-.rec-cell button.put-away { min-width: 2.2rem; min-height: 2.2rem; padding: 0; margin: 0 .4rem; background: none; box-shadow: none; color: var(--ledge-ink2); }
-.rec-cell button.put-away:hover { background: var(--subtle); color: var(--ledge-ink); }
+.rec-cell { margin: 0 -.6rem .2rem .45rem; }
+.rec-cell:dir(rtl) { margin: 0 .45rem .2rem -.6rem; }
+.rec-cell button.ledge.rec { margin: 0; padding: .5rem .9rem; }
+.rec-cell button.put-away { min-width: 2.2rem; min-height: 2.2rem; padding: 0; margin: 0 .3rem; background: none; box-shadow: none; color: var(--ink-2); }
+.rec-cell button.put-away:hover { background: var(--subtle); color: var(--ink); }
+.small .offer .rec-cell { margin: 0; }
+.small .offer .rec-cell button.ledge.rec { padding: .3rem .9rem; min-height: 0; }
 .rec-name { font-size: .94rem; font-weight: 600; }
 .rec-what { font-size: .82rem; color: var(--ledge-ink2); }
 
@@ -476,10 +479,10 @@ tile.tried { box-shadow: 0 0 0 2px var(--ink-2); }
 .look-preview { border-radius: .6rem; }
 .look-said { min-height: 4.2rem; margin: .5rem 0 .3rem 0; font-size: .92rem; color: var(--ink-2); }
 .small .look-said { font-size: .9rem; min-height: 6.6rem; }
-/* the bar lies over the end of the page: nothing gets another size when it comes */
-.has-sill .pg.look-pg { padding-bottom: 1.75rem; }
-.small .has-sill .pg.look-pg { padding-bottom: 1rem; }
-.has-sill .look-end { margin-bottom: 4.8rem; }
+/* (the columns run to the window's foot, and their last row ends above it) */
+.pg.look-pg { padding-bottom: 0; }
+.look-end { margin-bottom: 1.75rem; }
+.small .look-end { margin-bottom: 1rem; }
 .look-wall { border-radius: .35rem; box-shadow: 0 1px 4px rgb(0 0 0 / .3); }
 .look-sample-room { padding: .5rem .9rem .4rem .9rem; border-radius: .5rem; background: color-mix(in srgb, var(--well) 40%, transparent); box-shadow: inset 0 0 0 1px var(--in2); }
 .look-key { padding: .15rem .6rem .2rem .6rem; border-radius: .35rem; font-weight: 600; font-size: .9rem; box-shadow: inset 0 0 0 1px var(--in2), 0 1.5px 0 var(--rim); }

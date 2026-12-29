@@ -448,6 +448,7 @@ mod tests {
         ("colors", "andalus-dark andalus-light breeze-dark breeze-light darkly klassy-dark nord"),
         ("cursor", "bibata-classic bibata-ice bibata-amber bibata-original breeze capitaine adwaita whitesur size-24 size-32 size-48"),
         ("effects", "off plasma andalus"),
+        ("colour", "off red green blue grey"),
         ("minimize", "magiclamp squash"),
         ("files", "dolphin nautilus"),
         ("font", "inter noto ibm-plex fira adwaita size-9 size-10 size-11 size-12 size-14"),

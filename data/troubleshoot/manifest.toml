@@ -266,9 +266,8 @@ id = "btrfs"
 group = "system"
 icon = "studio-media-optical-symbolic"
 name = { en = "File system health", ar = "سلامة نظام الملفات" }
-desc = { en = "Btrfs errors, space and scrub", ar = "أخطاء Btrfs والمساحة والفحص" }
+desc = { en = "Btrfs errors and space", ar = "أخطاء Btrfs والمساحة" }
 action = [
-  { id = "scrub", root = true, on_offer = true, name = { en = "Check every block", ar = "فحص كل الكتل" }, desc = { en = "Runs a scrub in the background", ar = "يشغّل فحصًا كاملًا في الخلفية" } },
   { id = "balance", root = true, on_offer = true, name = { en = "Free half-empty space", ar = "تحرير المساحة نصف الفارغة" }, desc = { en = "Packs half-empty data chunks together", ar = "يجمع كتل البيانات نصف الفارغة معًا" }, confirm = { en = "This moves data around on the disk. It can take long and slows the PC down meanwhile. Plug in the charger and leave the PC on.", ar = "ينقل هذا البيانات داخل القرص. قد يستغرق وقتًا طويلًا ويبطئ الحاسوب خلاله. صِل الشاحن واترك الحاسوب يعمل." } },
 ]
 
@@ -279,7 +278,6 @@ icon = "studio-drive-harddisk-symbolic"
 name = { en = "SSD trim", ar = "تقليم SSD" }
 desc = { en = "Keeps the SSD fast over time", ar = "يحافظ على سرعة SSD مع الوقت" }
 action = [
-  { id = "trim-now", root = true, name = { en = "Trim now", ar = "التقليم الآن" }, desc = { en = "Tells the SSD which blocks are free", ar = "يخبر SSD بالكتل الفارغة" } },
   { id = "enable-timer", root = true, on_offer = true, name = { en = "Trim every week", ar = "التقليم أسبوعيًا" }, desc = { en = "Switches the weekly trim on", ar = "يفعّل التقليم الأسبوعي" } },
 ]
 
@@ -327,7 +325,6 @@ icon = "studio-package-x-generic-symbolic"
 name = { en = "Package health", ar = "سلامة الحزم" }
 desc = { en = "Updates, missing files, broken dependencies", ar = "التحديثات، الملفات الناقصة، الاعتماديات المكسورة" }
 action = [
-  { id = "update", root = true, name = { en = "Update everything", ar = "تحديث كل شيء" }, desc = { en = "A full system update (pacman -Syu)", ar = "تحديث كامل للنظام (pacman -Syu)" }, confirm = { en = "The whole system is updated now. This can take a few minutes; restart afterwards if the kernel changed.", ar = "يُحدَّث النظام كله الآن. قد يستغرق ذلك بضع دقائق؛ أعد التشغيل بعدها إن تغيّرت النواة." } },
   { id = "reinstall", root = true, on_offer = true, name = { en = "Repair broken packages", ar = "إصلاح الحزم المعطوبة" }, desc = { en = "Updates, then reinstalls packages with missing files", ar = "يحدّث ثم يعيد تثبيت الحزم ذات الملفات الناقصة" }, confirm = { en = "The system is updated, then the packages with missing files are installed again.", ar = "يُحدَّث النظام، ثم يُعاد تثبيت الحزم التي تنقصها ملفات." } },
 ]
 
@@ -370,7 +367,6 @@ desc = { en = "An app will not start or update", ar = "تطبيق لا يبدأ 
 action = [
   { id = "repair", root = true, on_offer = true, name = { en = "Repair Flatpak", ar = "إصلاح Flatpak" }, desc = { en = "Checks and fixes the system installation", ar = "يفحص التثبيت العام ويصلحه" } },
   { id = "repair-user", on_offer = true, name = { en = "Repair your apps", ar = "إصلاح تطبيقاتك" }, desc = { en = "Checks and fixes your own installation", ar = "يفحص تثبيتك الخاص ويصلحه" } },
-  { id = "remove-unused", root = true, destructive = true, name = { en = "Remove unused runtimes", ar = "إزالة البيئات غير المستعملة" }, desc = { en = "Runtimes no installed app needs", ar = "بيئات لا يحتاجها أي تطبيق مثبّت" }, confirm = { en = "Flatpak runtimes and extensions that no installed app uses are removed.", ar = "تُزال بيئات Flatpak وإضافاتها التي لا يستعملها أي تطبيق مثبّت." } },
 ]
 
 # ---------------------------------------------------------------- boot & sleep
@@ -406,7 +402,6 @@ name = { en = "Panel or desktop frozen", ar = "اللوحة أو سطح المك
 desc = { en = "Restart Plasma; windows stay open", ar = "إعادة تشغيل Plasma؛ النوافذ تبقى مفتوحة" }
 action = [
   { id = "restart-shell", name = { en = "Restart the desktop", ar = "إعادة تشغيل سطح المكتب" }, desc = { en = "Restarts the panel and desktop; apps keep running", ar = "يعيد تشغيل اللوحة وسطح المكتب؛ التطبيقات تستمر" } },
-  { id = "restart-kwin", on_offer = true, name = { en = "Restart window manager", ar = "إعادة تشغيل مدير النوافذ" }, desc = { en = "X11 only: restarts KWin", ar = "على X11 فقط: يعيد تشغيل KWin" } },
   { id = "clear-cache", on_offer = true, destructive = true, name = { en = "Clear Plasma caches", ar = "مسح ذاكرة Plasma المؤقتة" }, desc = { en = "Fixes wrong icons or theme after an update", ar = "يصلح الأيقونات أو السمة الخاطئة بعد التحديث" }, confirm = { en = "Plasma's caches are deleted and rebuilt. Restart the desktop or log out and in afterwards.", ar = "تُحذف ذاكرة Plasma المؤقتة وتُبنى من جديد. أعد تشغيل سطح المكتب أو سجّل الخروج والدخول بعدها." } },
 ]
 
@@ -517,11 +512,11 @@ audio_unmute_failed = { en = "Sound could not be unmuted; see Details.", ar = "�
 audio_state_failed = { en = "The remembered sound settings could not be moved; see Details.", ar = "تعذّر نقل إعدادات الصوت المحفوظة؛ انظر التفاصيل." }
 audio_state_none = { en = "Nothing remembered to forget.", ar = "لا توجد إعدادات محفوظة لنسيانها." }
 audio_state_reset = { en = "Remembered sound settings were moved to {}.", ar = "نُقلت إعدادات الصوت المحفوظة إلى {}." }
-crackle_hint = { en = "Default buffers. If sound crackles or cuts out, use larger ones.", ar = "الذاكرة بحجمها الافتراضي. إن تقطّع الصوت أو طقطق فاستعمل حجمًا أكبر." }
-crackle_raised = { en = "Larger audio buffers are in use.", ar = "الذاكرة الصوتية الأكبر مستعملة." }
-crackle_now_raised = { en = "Larger buffers are on; sound was restarted.", ar = "فُعّلت الذاكرة الأكبر وأُعيد تشغيل الصوت." }
+crackle_hint = { en = "Sound has little time to spare. If it crackles, give it more.", ar = "للصوت مهلة قصيرة. إن خشخش فامنحه مهلة أطول." }
+crackle_raised = { en = "Sound has more time to spare.", ar = "للصوت مهلة أطول الآن." }
+crackle_now_raised = { en = "Sound has more time now and was restarted.", ar = "للصوت مهلة أطول الآن، وأُعيد تشغيله." }
 crackle_failed = { en = "The setting could not be saved; see Details.", ar = "تعذّر حفظ الإعداد؛ انظر التفاصيل." }
-crackle_undone = { en = "Back to the default buffers.", ar = "عادت الذاكرة إلى حجمها الافتراضي." }
+crackle_undone = { en = "Sound is as it was before.", ar = "عاد الصوت كما كان." }
 # network
 net_no_manager = { en = "No network manager is running.", ar = "لا يعمل أي مدير شبكة." }
 net_wifi_hard_blocked = { en = "Wi‑Fi is switched off by a hardware switch or key.", ar = "الواي فاي مطفأ بمفتاح أو زر في الجهاز." }
@@ -650,22 +645,16 @@ units_cleared = { en = "The error of {} was cleared; it was not started.", ar = 
 # btrfs
 btrfs_errors = { en = "Read/write errors recorded by Btrfs: {}. Back up your files.", ar = "أخطاء قراءة/كتابة سجّلها Btrfs: {}. انسخ ملفاتك احتياطيًا." }
 btrfs_no_errors = { en = "No read or write errors recorded.", ar = "لا أخطاء قراءة أو كتابة مسجّلة." }
-btrfs_unallocated = { en = "Only {} unallocated; packing half-empty space helps.", ar = "غير المخصّص {} فقط؛ يفيد جمع المساحة نصف الفارغة." }
-btrfs_never_scrubbed = { en = "No full check has been run yet.", ar = "لم يُشغَّل أي فحص كامل بعد." }
+btrfs_unallocated = { en = "The disk has only {} left to hand out, though files leave more than that empty.", ar = "لم يبقَ في القرص للتوزيع إلا {}، مع أن الفارغ بين الملفات أكثر من ذلك." }
 btrfs_scrub_running = { en = "A full check is running.", ar = "فحص كامل قيد التشغيل." }
 btrfs_scrub_clean = { en = "The last full check found no errors.", ar = "لم يجد الفحص الكامل الأخير أي أخطاء." }
 btrfs_scrub_errors = { en = "The last full check found errors: back up your files.", ar = "وجد الفحص الكامل الأخير أخطاء: انسخ ملفاتك احتياطيًا." }
-btrfs_scrub_started = { en = "A full check started; it runs in the background.", ar = "بدأ فحص كامل؛ يعمل في الخلفية." }
-btrfs_scrub_failed = { en = "The full check could not be started; see Details.", ar = "تعذّر بدء الفحص الكامل؛ انظر التفاصيل." }
 btrfs_balance_failed = { en = "Packing the space together failed; see Details.", ar = "فشل جمع المساحة؛ انظر التفاصيل." }
 btrfs_balanced = { en = "Half-empty space was packed together.", ar = "جُمعت المساحة نصف الفارغة." }
 # trim
 trim_timer = { en = "The weekly trim is on.", ar = "التقليم الأسبوعي مفعّل." }
 trim_discard = { en = "The file system trims as it goes (discard).", ar = "نظام الملفات يقلّم أثناء العمل (discard)." }
 trim_off = { en = "The SSD is never trimmed.", ar = "لا يُقلَّم SSD أبدًا." }
-trim_done = { en = "The SSD was trimmed.", ar = "قُلّم SSD." }
-trim_failed = { en = "The SSD could not be trimmed; see Details.", ar = "تعذّر تقليم SSD؛ انظر التفاصيل." }
-trim_partly = { en = "Only part of the SSD was trimmed; see Details.", ar = "قُلّم جزء من SSD فقط؛ انظر التفاصيل." }
 trim_timer_failed = { en = "The weekly trim could not be switched on; see Details.", ar = "تعذّر تفعيل التقليم الأسبوعي؛ انظر التفاصيل." }
 trim_timer_on = { en = "The weekly trim is on now.", ar = "التقليم الأسبوعي مفعّل الآن." }
 # time
@@ -725,7 +714,6 @@ flatpak_flathub = { en = "Flathub is set up.", ar = "Flathub مُعدّ." }
 flatpak_no_flathub = { en = "Flathub is not set up.", ar = "Flathub غير مُعدّ." }
 flatpak_repaired = { en = "Flatpak was checked and repaired.", ar = "فُحص Flatpak وأُصلح." }
 flatpak_failed = { en = "Flatpak reported an error; see Details.", ar = "أبلغ Flatpak عن خطأ؛ انظر التفاصيل." }
-flatpak_unused_removed = { en = "Unused runtimes were removed.", ar = "أُزيلت البيئات غير المستعملة." }
 # boot
 boot_restart_kernel = { en = "The kernel was updated: restart the PC (USB and Wi‑Fi may fail until then).", ar = "حُدّثت النواة: أعد تشغيل الحاسوب (قد يتعطّل USB والواي فاي حتى ذلك)." }
 boot_kernel = { en = "{} ({}) is installed.", ar = "{} ({}) مثبّتة." }
@@ -765,6 +753,7 @@ boot_menu_updated = { en = "The boot menu was updated.", ar = "حُدّثت قا
 boot_refind_auto = { en = "rEFInd finds kernels by itself.", ar = "يعثر rEFInd على الأنوية تلقائيًا." }
 # sleep
 sleep_no_wake = { en = "The PC went to sleep ({}) and did not come back: its log ends there.", ar = "دخل الحاسوب في السكون ({}) ولم يعد: يتوقف سجله هناك." }
+sleep_or_battery = { en = "It looks the same when the battery runs empty during sleep.", ar = "يبدو الأمر نفسه حين تفرغ البطارية أثناء السكون." }
 sleep_no_wake_often = { en = "It did not come back from sleep {} times in the last three starts, the last time {}.", ar = "لم يعد من السكون {} مرات في آخر ثلاث مرات إقلاع، آخرها {}." }
 sleep_refused = { en = "A device refused to sleep, so the PC stayed on.", ar = "رفض أحد الأجهزة السكون فبقي الحاسوب يعمل." }
 sleep_woke = { en = "The last sleep went well: it woke {}.", ar = "كان آخر سكون سليمًا: استيقظ {}." }
@@ -776,9 +765,8 @@ sleep_nvidia_enabled = { en = "NVIDIA sleep services are on now.", ar = "خدم�
 # plasma
 plasma_running = { en = "The Plasma desktop runs.", ar = "سطح مكتب Plasma يعمل." }
 plasma_not_running = { en = "The Plasma desktop (plasmashell) is not running.", ar = "سطح مكتب Plasma (plasmashell) لا يعمل." }
+bar_not_running = { en = "The taskbar (Noctalia) is not running.", ar = "الشريط (Noctalia) لا يعمل." }
 plasma_restarted = { en = "The desktop was restarted.", ar = "أُعيد تشغيل سطح المكتب." }
-plasma_kwin_restarted = { en = "The window manager was restarted.", ar = "أُعيد تشغيل مدير النوافذ." }
-plasma_kwin_failed = { en = "The window manager did not start again.", ar = "لم يبدأ مدير النوافذ من جديد." }
 plasma_cache_failed = { en = "Plasma's caches could not be cleared; see Details.", ar = "تعذّر مسح ذاكرة Plasma المؤقتة؛ انظر التفاصيل." }
 plasma_cache_cleared = { en = "Plasma's caches were cleared. Restart the desktop.", ar = "مُسحت ذاكرة Plasma المؤقتة. أعد تشغيل سطح المكتب." }
 thumbs_missing = { en = "Preview plug-ins are missing: {}.", ar = "إضافات المعاينة ناقصة: {}." }
@@ -809,11 +797,14 @@ freeze_gpu = { en = "The graphics card stopped answering and was restarted, in {
 freeze_gpu_soft = { en = "The graphics card stuttered once and recovered. Good to know, no more.", ar = "تعثّرت بطاقة الرسوميات مرة ثم تعافت. للعلم فقط." }
 freeze_hardware = { en = "The hardware itself reported a fault, in {} of the last starts. If it comes again, a repair shop should see it.", ar = "أبلغ العتاد نفسه عن عطل، في {} من آخر مرات الإقلاع. إن تكرر فليفحصه مختص." }
 freeze_memory = { en = "The memory was full, so Linux ended a program: {}.", ar = "امتلأت الذاكرة فأنهى لينكس برنامجًا: {}." }
-freeze_hard = { en = "{} of the last {} starts ended without switching off, the last time {}. That is a freeze, a power cut or the button held down.", ar = "{} من آخر {} مرات إقلاع انتهت دون إطفاء، آخرها {}. السبب تجمّد أو انقطاع كهرباء أو ضغط مطوّل على الزر." }
+freeze_once = { en = "The PC went off once without shutting down ({}). A power cut does that too.", ar = "انطفأ الحاسوب مرة دون إيقاف تشغيل ({}). انقطاع الكهرباء يفعل ذلك أيضًا." }
+freeze_hard = { en = "The PC went off without shutting down: {} of the last {} times, most recently {}.", ar = "انطفأ الحاسوب دون إيقاف تشغيل: {} من آخر {} مرات، آخرها {}." }
 freeze_restart_due = { en = "Linux was updated and the PC has not been restarted since.", ar = "حُدّث لينكس ولم يُعَد تشغيل الحاسوب بعدها." }
 freeze_no_log = { en = "This PC keeps no log of earlier starts, so it cannot be seen how they ended.", ar = "لا يحتفظ هذا الحاسوب بسجل المرات السابقة، فلا يمكن معرفة كيف انتهت." }
 freeze_none = { en = "The last {} starts ended well, and the graphics card and memory reported nothing.", ar = "انتهت آخر {} مرات إقلاع بسلام، ولم تُبلغ بطاقة الرسوميات ولا الذاكرة عن شيء." }
 crashes_none = { en = "None of your programs crashed in the last three days.", ar = "لم ينهر أي من برامجك في آخر ثلاثة أيام." }
+crashes_desktop = { en = "{} draws the taskbar. In three days it crashed and came back, {} times.", ar = "{} يرسم الشريط. انهار ثم عاد في آخر ثلاثة أيام، عدد المرات: {}." }
+crashes_once = { en = "{} crashed once in the last three days.", ar = "انهار {} مرة في آخر ثلاثة أيام." }
 crashes_found = { en = "{} crashed in the last three days, {} times.", ar = "انهار {} في آخر ثلاثة أيام، عدد المرات: {}." }
 crashes_updated = { en = "{} crashed ({} times) but was updated since. Try it once more.", ar = "انهار {} (عدد المرات: {}) لكنه حُدّث بعدها. جرّبه مرة أخرى." }
 crashes_gone = { en = "{} crashed and is no longer installed.", ar = "انهار {} ولم يعد مثبّتًا." }

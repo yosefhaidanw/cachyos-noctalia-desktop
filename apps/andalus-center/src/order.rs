@@ -89,7 +89,7 @@ pub static PLACES: [Place; 10] = [
             part("windows-look", "or.wins", "center-look", "windows-look").sections(&["buttons", "switcher", "effects"]).tweaks(&["unified-window-buttons"]).fix(&["desktop-gone"]),
             part("icons", "or.icons", "center-look", "icons").sections(&["icons", "cursor"]).tweaks(&["icon-overrides", "brand-app-icons"]).fix(&["desktop-gone", "thumbnails"]),
             part("fonts", "or.fonts", "center-look", "fonts").sections(&["fonts"]).fix(&["letters", "screen-wrong"]),
-            part("access", "or.access", "center-look", "access").tweaks(&["less-motion", "sticky-keys", "slow-double-click", "find-pointer"]).fix(&["keyboard", "mouse"]),
+            part("access", "or.access", "center-look", "access").sections(&["access"]).tweaks(&["less-motion", "sticky-keys", "slow-double-click", "find-pointer"]).fix(&["keyboard", "mouse"]),
             part("inside", "or.inside", "center-look", "inside").sections(&["style", "gtk", "files", "terminal"]).tweaks(&["thunar-explorer", "desktop-dotfiles"]).fix(&["desktop-gone"]),
             part("login", "or.login", "center-look", "login").sections(&["login"]).fix(&["no-start"]),
         ],

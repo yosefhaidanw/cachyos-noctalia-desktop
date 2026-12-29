@@ -1,7 +1,7 @@
 #!/bin/bash
 # Package health: updates waiting, missing dependencies, packages with missing files, config
-# files to merge (.pacnew), a kernel updated without a restart; update everything or reinstall
-# the broken packages.
+# files to merge (.pacnew), a kernel updated without a restart; reinstall the
+# broken packages.
 . "$(dirname "$0")/lib.sh"
 
 # packages with files that are really gone (as the user, unreadable files are not "missing")
@@ -15,10 +15,9 @@ case "${1:-check}" in
         if [ ! -d "/usr/lib/modules/$(uname -r)" ]; then say warn pkg_restart_kernel; fi
         last=$(grep 'starting full system upgrade' /var/log/pacman.log 2>/dev/null | tail -1 | sed -E 's/^\[([^]]*)\].*/\1/' | cut -c1-10)
         [ -n "$last" ] && fact ts_last_update "$last"
-        offer update
         d=$(pacman -Dk 2>&1)
         echo "\$ pacman -Dk"; echo "$d"
-        if echo "$d" | grep -q 'missing'; then say fail pkg_deps_missing; offer update; else say ok pkg_deps_ok; fi
+        if echo "$d" | grep -q 'missing'; then say fail pkg_deps_missing; else say ok pkg_deps_ok; fi
         b=$(broken)
         if [ -n "$b" ]; then
             say warn pkg_broken "$(echo "$b" | wc -l)"
@@ -34,12 +33,6 @@ case "${1:-check}" in
         fi
         f=$(pacman -Qmq 2>/dev/null | wc -l)
         [ "$f" -gt 0 ] && fact ts_foreign "$f"
-        ;;
-    update)
-        need_root
-        need_update_ready || exit 1
-        awake pacman -Syu --noconfirm || { say fail pkg_update_failed; exit 1; }
-        say done pkg_updated
         ;;
     reinstall)
         need_root

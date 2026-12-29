@@ -587,7 +587,7 @@ fn effect_wanted(name: &str, value: Option<&str>) -> Option<bool> {
         Some(v) => Some(v == "true"),
         None => match name {
             "blur" | "contrast" | "squash" => Some(true),
-            "magiclamp" | "trackmouse" => Some(false),
+            "magiclamp" | "trackmouse" | "colorblindnesscorrection" => Some(false),
             _ => None,
         },
     }
@@ -613,11 +613,12 @@ fn sync_effects(names: &[&str]) {
         call("unloadEffect", n);
     }
     for (n, w) in wanted.iter().filter(|w| w.1 != Some(false)) {
-        if call("isEffectLoaded", n) == "true" {
-            call("reconfigureEffect", n);
-        } else if *w == Some(true) {
+        if call("isEffectLoaded", n) != "true" && *w == Some(true) {
             call("loadEffect", n);
         }
+        // (one just started may have read its values before KWin read the file again: "grey only"
+        // came as "red is weak", seen in a private KWin)
+        call("reconfigureEffect", n);
     }
 }
 

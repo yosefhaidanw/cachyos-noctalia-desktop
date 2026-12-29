@@ -19,6 +19,11 @@ use gtk::{gdk, glib, graphene, prelude::*};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// Words without what only steers their direction and breaks.
+fn plain(s: &str) -> String {
+    s.chars().filter(|c| !matches!(c, '\u{200e}' | '\u{200f}' | '\u{2060}' | '\u{2066}'..='\u{2069}')).map(|c| if matches!(c, '\u{a0}' | '\u{202f}') { ' ' } else { c }).collect()
+}
+
 pub fn when_idle(st: &Rc<Studio>, path: String) {
     walk(st);
     let start = Instant::now();
@@ -73,17 +78,22 @@ pub fn when_idle(st: &Rc<Studio>, path: String) {
                 glib::timeout_add_local_once(Duration::from_secs(5), move || st.press_next());
             }
             // =click:<words>;<words>: the buttons with these words ("_" for a space), one after another;
-            // @<name>: the button or the box at the end of the row of that name
+            // @<name>: the button or the box at the end of the row of that name;
+            // +<ms> among them waits
             None if what.starts_with("click:") => {
                 let words: Vec<String> = what["click:".len()..].split(';').map(|w| w.replace('_', " ")).collect();
                 let st = st.clone();
                 glib::spawn_future_local(async move {
                     for w in words {
+                        if let Some(ms) = w.strip_prefix('+').and_then(|n| n.parse().ok()) {
+                            glib::timeout_future(Duration::from_millis(ms)).await;
+                            continue;
+                        }
                         let win: gtk::Widget = st.win.clone().upcast();
                         let mut v = vec![];
                         let has = |b: &gtk::Widget| {
                             let mut l = vec![];
-                            found(b, &|x| x.downcast_ref::<gtk::Label>().is_some_and(|l| l.text().trim_matches(['\u{200f}', '\u{2066}', '\u{2069}']) == w), &mut l);
+                            found(b, &|x| x.downcast_ref::<gtk::Label>().is_some_and(|l| plain(&l.text()) == w), &mut l);
                             !l.is_empty()
                         };
                         found(&win, &|x| x.is_mapped() && x.is_sensitive() && (x.is::<gtk::Button>() || x.css_name() == "toggle") && has(x), &mut v);
@@ -503,8 +513,10 @@ fn keys(win: &gtk::ApplicationWindow) {
             seen = look();
         }
         // (a finger needs about 32 px at least)
-        if (f.is::<gtk::Button>() || f.is::<gtk::Switch>()) && f.width().min(f.height()) < 32 {
-            eprintln!("keys: small for a finger: {}x{} {}", f.width(), f.height(), name(&f));
+        // (with its padding: `width` and `height` are those of the content)
+        let (w, h) = f.compute_bounds(&f).map_or((0.0, 0.0), |b| (b.width(), b.height()));
+        if (f.is::<gtk::Button>() || f.is::<gtk::Switch>()) && w.min(h) < 32.0 {
+            eprintln!("keys: small for a finger: {w:.0}x{h:.0} {}", name(&f));
         }
         if !seen {
             eprintln!("keys: out of sight: {}", name(&f));

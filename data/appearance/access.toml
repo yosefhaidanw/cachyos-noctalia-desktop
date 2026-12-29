@@ -1,0 +1,137 @@
+# Help with colours, for people who tell some colours apart badly (docs/14): KWin's own effect
+# "colorblindnesscorrection" (Plugins and Effect-colorblindnesscorrection in kwinrc; Mode 0 to 3 in
+# KDE's kcfg). Tried in a private KWin 6.8 on 29 Dec 2026: every mode changes the screen at once, and
+# "off" gives back each colour as it was. No look sets it, and a saved look does not hold it: it is
+# about the person, not about the look.
+
+schema = 1
+
+[[section]]
+id = "access"
+name = "Easier to see"
+description = "Help for the eyes that is not part of a look."
+order = 12
+icon = "preferences-desktop-accessibility-symbolic"
+
+[[choice]]
+id = "colour-help"
+section = "access"
+name = "Help with colours"
+description = "Changes the colours of the whole screen so that the ones you mix up are further apart."
+desktops = ["kde"]
+order = 1
+presets = false
+
+[[tweak]]
+id = "look-colour-off"
+name = "Off"
+description = "The colours as they are."
+category = "look"
+choice = "colour-help"
+default = true
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "colorblindnesscorrectionEnabled"
+value = "false"
+[[tweak.action]]
+type = "kconfig_unset"
+file = "kwinrc"
+group = "Effect-colorblindnesscorrection"
+key = "Mode"
+
+[[tweak]]
+id = "look-colour-red"
+name = "Red is weak"
+description = "For eyes that see red weakly (protanopia)."
+category = "look"
+choice = "colour-help"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+notes = "Needs a working graphics card driver. Pictures of the screen have the changed colours, too."
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "colorblindnesscorrectionEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Effect-colorblindnesscorrection"
+key = "Mode"
+value = "0"
+
+[[tweak]]
+id = "look-colour-green"
+name = "Green is weak"
+description = "For eyes that see green weakly (deuteranopia); the most common kind."
+category = "look"
+choice = "colour-help"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+notes = "Needs a working graphics card driver. Pictures of the screen have the changed colours, too."
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "colorblindnesscorrectionEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Effect-colorblindnesscorrection"
+key = "Mode"
+value = "1"
+
+[[tweak]]
+id = "look-colour-blue"
+name = "Blue is weak"
+description = "For eyes that see blue weakly (tritanopia)."
+category = "look"
+choice = "colour-help"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+notes = "Needs a working graphics card driver. Pictures of the screen have the changed colours, too."
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "colorblindnesscorrectionEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Effect-colorblindnesscorrection"
+key = "Mode"
+value = "2"
+
+[[tweak]]
+id = "look-colour-grey"
+name = "Grey only"
+description = "No colours at all, only light and dark."
+category = "look"
+choice = "colour-help"
+desktops = ["kde"]
+only_if = ["plasma6"]
+risk = ["desktop"]
+notes = "Needs a working graphics card driver. Pictures of the screen have the changed colours, too."
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Plugins"
+key = "colorblindnesscorrectionEnabled"
+value = "true"
+[[tweak.action]]
+type = "kconfig"
+file = "kwinrc"
+group = "Effect-colorblindnesscorrection"
+key = "Mode"
+value = "3"

@@ -491,6 +491,11 @@ pub fn read_in(p: &Places, lang: Lang) -> Result<Vec<Program>> {
     Ok(v)
 }
 
+/// How many of the person's own programs start by themselves. No process is read for it.
+pub fn starting(lang: Lang) -> Result<usize> {
+    Ok(collect(&Places::now(), lang)?.iter().filter(|p| p.on && p.held.is_none()).count())
+}
+
 /// What these use now, in their order; only the processes are read.
 pub fn usage(v: &[Program]) -> Vec<Option<Usage>> {
     live::usage(&live::root(), &v.iter().map(|e| e.wanted.clone()).collect::<Vec<_>>())

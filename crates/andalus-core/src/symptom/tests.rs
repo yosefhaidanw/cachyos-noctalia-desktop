@@ -18,6 +18,21 @@ fn everything_named_is_there() {
     }
 }
 
+/// A repair that no step and no page offers helps nobody.
+#[test]
+fn every_repair_is_reached() {
+    let (s, m) = (all().0, Manifest::load().unwrap());
+    // (the rows of Storage)
+    let space = ["disk-space.vacuum-journal", "disk-space.clear-thumbnails", "disk-space.remove-orphans"];
+    let used: Vec<&str> = s.symptom.iter().flat_map(|x| x.all_steps()).filter_map(|(id, _)| s.step.get(id)).flat_map(|x| x.run.iter().chain(&x.back)).map(String::as_str).chain(space).collect();
+    for t in &m.tool {
+        for a in &t.action {
+            let id = format!("{}.{}", t.id, a.id);
+            assert!(used.contains(&id.as_str()), "{id}");
+        }
+    }
+}
+
 /// How many of the lines "from, right ones, sentence" are right at first and in the first three.
 fn count(m: &Matcher, text: &str, show: bool) -> (usize, usize, usize) {
     let mut n = (0, 0, 0);
@@ -49,6 +64,29 @@ fn everyday_sentences_find_their_symptom() {
     }
     let (all, first, three) = count(&m, text, false);
     assert!(all > 280 && first * 100 >= all * 95 && three * 100 >= all * 97, "{first} and {three} of {all}");
+}
+
+/// How people say it who know no technical words.
+#[test]
+fn plain_talk_is_understood() {
+    let (n, _, three) = count(&all().1, include_str!("../../samples/trouble/words/everyday.tsv"), false);
+    assert!(n >= 160 && three * 100 >= n * 95, "{three} of {n}");
+}
+
+/// What is named counts more than the verb beside it: "opens", "when I switch it on", "at once".
+#[test]
+fn the_thing_named_leads() {
+    let m = all().1;
+    for (said, right) in [
+        ("البرنامج يفتح ويقفل على طول", "app-crash"),
+        ("المتصفح يشتغل ثانية ويقفل على طول", "app-crash"),
+        ("ويندوز ما يطلع لي بالقائمة لما اشغل الجهاز", "boot-menu"),
+        ("windows is not in the menu when i turn on the computer", "boot-menu"),
+        ("الجهاز يطول لما اشغله", "slow-start"),
+        ("اشغل الجهاز وما يصير شي", "no-start"),
+    ] {
+        assert_eq!(m.rank(said, false).first(), Some(&right), "{said}");
+    }
 }
 
 /// ANDALUS_SENTENCES=<file.tsv …>: how it does on sentences that are not in here.

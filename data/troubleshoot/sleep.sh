@@ -27,6 +27,8 @@ case "${1:-check}" in
         if [ $n = 1 ]; then said=1; say warn sleep_no_wake "$(at "$when")"
         elif [ $n -gt 1 ]; then said=1; say warn sleep_no_wake_often "$n" "$(at "$when")"
         fi
+        # (an empty battery ends a sleep the same way)
+        if [ $n -gt 0 ] && grep -qs Battery "$ROOT"/sys/class/power_supply/BAT*/type; then say info sleep_or_battery; fi
         # sleep that was refused: the PC stayed on
         if journalctl -k -b -q --no-pager -o cat --grep 'PM: Some devices failed to suspend|PM: failed to suspend|Freezing .* failed after|early wake event detected' 2>/dev/null | grep -q .; then said=1; say warn sleep_refused; fi
         ms=$(cat "$ROOT/sys/power/mem_sleep" 2>/dev/null)

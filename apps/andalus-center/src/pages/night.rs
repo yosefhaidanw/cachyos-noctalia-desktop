@@ -1,9 +1,9 @@
 //! The night light: when the screen gets warmer, and how warm. The day with its warm hours is drawn
 //! beside the choice ([`super::night_day`]), and the screen itself shows the warmth while it is chosen.
-use super::live::{self, one, pick, slide, Live, Newest};
+use super::live::{self, one, pick, pick_alone, slide, Live, Newest};
 use super::night_day::{minute, Scenery, Today, Warm};
 use crate::i18n::{is_arabic, tr, trf};
-use crate::kit::{group, link_row, links, quiet_button, void, Amount, Page as Paper, Sign, Status, To, Void};
+use crate::kit::{group, link_row, links, list_is, quiet_button, void, Amount, Page as Paper, Row, Sign, Status, To, Void};
 use crate::shelf::Head;
 use crate::studio::Studio;
 use crate::theme::Width;
@@ -168,7 +168,7 @@ fn fill(st: &Rc<Studio>, paper: &Rc<Paper>, status: &Rc<Status>, (n, now): (Nigh
         &p,
         &a,
         tr("ev.city"),
-        tr(if first.place == Place::Kde { "ev.city_kde_d" } else { "" }),
+        if first.place == Place::Kde { tr("ev.city_kde_d") } else { "" },
         all,
         |v| if *v == At::Unset { "–".into() } else { tr("ev.city_own").into() },
         |n: &Night| place_of(n.place),
@@ -183,13 +183,23 @@ fn fill(st: &Rc<Studio>, paper: &Rc<Paper>, status: &Rc<Status>, (n, now): (Nigh
             At::Unset => {}
         },
     );
+    // (both lines are always there and only one of them counts: nothing moves when one chooses)
+    let times = Row::new(Sign::None, tr("in.hours"), "");
+    let two = gtk::Box::new(gtk::Orientation::Horizontal, crate::theme::rem(0.5));
     let halves = || (0..48).map(|i| (i * 30, clock(i * 30))).collect::<Vec<_>>();
-    let from = pick(&p, &a, tr("ev.from"), "", halves(), |m| clock(*m), |n: &Night| n.evening, |n, m| n.evening = m);
-    let to = pick(&p, &a, tr("ev.to"), "", halves(), |m| clock(*m), |n: &Night| n.morning, |n, m| n.morning = m);
+    let from = pick_alone(&p, halves(), |m| clock(*m), |n: &Night| n.evening, |n, m| n.evening = m);
+    let to = pick_alone(&p, halves(), |m| clock(*m), |n: &Night| n.morning, |n, m| n.morning = m);
+    list_is(&from, tr("ev.from"));
+    list_is(&to, tr("ev.to"));
+    two.append(&from);
+    two.append(&label("–", &["k-what"]));
+    two.append(&to);
+    times.end_named(&two, None);
+    a.add(&times);
     p.remember(move |n| {
-        city.set_visible(n.when() == When::Sun);
-        from.set_visible(n.when() == When::Times);
-        to.set_visible(n.when() == When::Times);
+        for (r, on) in [(&city, n.when() == When::Sun), (&times, n.when() == When::Times)] {
+            r.set_sensitive(on);
+        }
     });
 
     let b = group(tr("ev.warmth"), "");
@@ -219,11 +229,11 @@ fn fill(st: &Rc<Studio>, paper: &Rc<Paper>, status: &Rc<Status>, (n, now): (Nigh
     });
     line.append(&usual);
     b.add_free(&line);
-    let scene = Scenery::new(today(&first), 8.9);
+    let scene = Scenery::new(today(&first), 10.0);
     let c2 = scene.canvas.downgrade();
     crate::theme::follow(&scene.canvas, move |w| {
         if let Some(c) = c2.upgrade() {
-            c.set_height(if w == Width::Small { 8.0 } else { 9.4 });
+            c.set_height(if w == Width::Small { 10.6 } else { 10.0 });
         }
     });
     b.add_free(&scene.canvas);

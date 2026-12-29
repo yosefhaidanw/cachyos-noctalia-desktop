@@ -1741,6 +1741,14 @@ impl Studio {
         }
     }
 
+    /// The same, in the place of what is said now: that is no longer so.
+    pub fn toast_instead(&self, text: &str) {
+        if let Some(sh) = self.shell.borrow().as_ref() {
+            sh.toast.dismiss_all();
+        }
+        self.toast(text);
+    }
+
     /// [`Studio::toast`] with a button that does something about it.
     pub fn toast_with(self: &Rc<Self>, text: &str, button: &str, f: impl Fn(&Rc<Studio>) + 'static) {
         if let Some(sh) = self.shell.borrow().as_ref() {

@@ -61,6 +61,9 @@ fn same(a: &str, b: &str) -> bool {
     side(a, true) == side(b, true)
 }
 
+/// The Andalus desktop: what its taskbar comes with.
+const WHOLE: &str = "andalus-desktop";
+
 type Picks = Vec<(String, String)>;
 
 /// A picture that stands for one option, or for a few that belong together.
@@ -305,9 +308,18 @@ impl Ui {
         options.iter().any(|(g, id)| st.waiting.borrow().look.get(g) == Some(id)) && options.iter().all(|(g, id)| self.kept(st, g).is_some_and(|t| t.id == *id))
     }
 
+    /// Andalus' taskbar is looked at where there is none: it comes with the whole desktop.
+    fn whole(&self, own: &[(String, String)]) -> bool {
+        matches!(own, [(g, _)] if g == "taskbar-style") && !parts::has_bar(self)
+    }
+
     /// The one button: use what is looked at.
     fn use_it(&self) {
         let Some(st) = self.st.upgrade() else { return };
+        if self.whole(&self.tried.borrow().clone().into_iter().collect::<Vec<_>>()) {
+            st.waiting.borrow_mut().tweaks.insert(WHOLE.into());
+            return self.sync();
+        }
         let own: Vec<(String, String)> = self.tried.borrow().clone().into_iter().collect();
         let new: Vec<String> = own.iter().filter(|(g, id)| self.now(g).as_ref() != Some(id)).map(|(_, id)| id.clone()).collect();
         if new.is_empty() || new.iter().any(|id| !now::can_be_now(&st, id)) {
@@ -394,7 +406,7 @@ impl Ui {
         }
         if own.is_empty() {
             let waits = !st.waiting.borrow().look.is_empty();
-            self.words("", tr(if self.past.get() { "lk7.was" } else if waits { "lk7.rest_w" } else if self.cards.borrow().is_empty() && self.open.get().id != "colors" { "lk7.rest_only" } else { "lk7.rest" }));
+            self.words("", tr(if self.past.get() { "lk7.was" } else if waits { "lk7.rest_w" } else if self.cards.borrow().is_empty() && self.open.get().id != "colors" && (self.open.get().id != "taskbar" || !self.lc().plasma) { "lk7.rest_only" } else { "lk7.rest" }));
             if let Some(runs) = &before {
                 let one = runs.len() == 1 || runs.iter().all(|r| r.1);
                 self.back.set_label(tr(if one { "lk7.back" } else { "lk7.history" }));
@@ -407,6 +419,8 @@ impl Ui {
         let near = self.near.borrow().clone();
         let asked = own.iter().find(|(g, _)| near.as_ref() == Some(g));
         let (name, about) = match (ready, asked.or(own.first()).and_then(|(_, id)| self.ctx.tweak(id))) {
+            // (its icons are for the night only: said, not hidden)
+            (Some(p), _) if p.id == "macos" && self.light(st) => (look_name(p), format!("{} {}", look_said(p), tr("lk7.mac_light"))),
             (Some(p), _) => (look_name(p), look_said(p)),
             (None, _) if tried.len() > 1 && tried.contains_key("colors") => (tr(if self.light(st) { "lk7.light" } else { "lk7.dark" }).to_string(), tr("lk7.turned").to_string()),
             (None, Some(t)) => (name_of(t), self.about(t)),
@@ -414,8 +428,12 @@ impl Ui {
         };
         let new: Vec<&String> = own.iter().filter(|(g, id)| self.now(g).as_ref() != Some(id)).map(|(_, id)| id).collect();
         let waits = own.iter().any(|(g, _)| st.waiting.borrow().look.contains_key(g));
-        let (how, button, row) = if self.added(st, &own) {
+        let whole = self.whole(&own);
+        let (name, about) = if whole { (tr("lk7.bar_andalus").to_string(), tr("lk7.bar_andalus_d").to_string()) } else { (name, about) };
+        let (how, button, row) = if self.added(st, &own) || (whole && st.waiting.borrow().tweaks.contains(WHOLE)) {
             (tr("lk7.waits").to_string(), "lk7.out", "out")
+        } else if whole {
+            (now::why_waits(st, WHOLE).unwrap_or_default(), "lk7.add", "use")
         } else if new.is_empty() {
             (tr(if waits { "lk7.other" } else { "lk7.in_use" }).to_string(), "lk7.keep", if waits { "use" } else { "none" })
         } else {
@@ -450,6 +468,9 @@ impl Ui {
         let coming = self.brings();
         let pick = |g: &str| pick(g).or_else(|| (coming && g == "taskbar-style").then(|| "look-bar-glass-pill".to_string()));
         let lc = self.lc();
+        // (a taskbar arranged by hand has no style of ours: the first stands for it, not Plasma's)
+        let own = parts::has_bar(self);
+        let pick = |g: &str| pick(g).or_else(|| (own && g == "taskbar-style").then(|| "look-bar-glass-pill".to_string()));
         Desk::new(&lc, |g| pick(g).and_then(|id| self.ctx.tweak(&id)), |g| lc.currents.get(g).and_then(|c| c.value.clone()).filter(|v| !v.is_empty() && pick(g).is_none()), near)
     }
 
@@ -742,6 +763,10 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     on(&ui.back, Ui::put_back);
     on(&ui.out, |u| {
         let own: Picks = u.tried.borrow().clone().into_iter().collect();
+        if let Some(st) = u.st.upgrade().filter(|_| u.whole(&own)) {
+            st.waiting.borrow_mut().tweaks.remove(WHOLE);
+            return u.sync();
+        }
         u.take_out(own.iter().map(|x| x.0.as_str()));
         u.look_at(&own);
     });
@@ -776,11 +801,28 @@ fn show(st: &Rc<Studio>, ctx: &Rc<Ctx>, holder: &gtk::Box, lc: Rc<LookCtx>, at: 
     page.add_controller(keys);
     // the person's own wallpaper, once it is found: every desktop in small is drawn over it
     let p = page.downgrade();
-    crate::desktop::wall::look(ctx.studio, move || {
-        if let Some(p) = p.upgrade() {
-            crate::pic::draw_again(p.upcast_ref());
+    let studio = ctx.studio;
+    let look = move || {
+        let p = p.clone();
+        crate::desktop::wall::look(studio, move || {
+            if let Some(p) = p.upgrade() {
+                crate::pic::draw_again(p.upcast_ref());
+            }
+        });
+    };
+    look();
+    // (another may have been chosen in Studio meanwhile)
+    let (p, id) = (page.downgrade(), Rc::new(Cell::new(None)));
+    let id2 = id.clone();
+    id.set(Some(st.win.connect_is_active_notify(move |win| {
+        if p.upgrade().is_none() {
+            if let Some(id) = id2.take() {
+                win.disconnect(id);
+            }
+        } else if win.is_active() {
+            look();
         }
-    });
+    })));
     if let Some(g) = at.as_deref().and_then(|a| ctx.tweak(a).and_then(|t| t.choice.clone()).or_else(|| ctx.look.choice(a).map(|c| c.id.clone()))) {
         ui.near.replace(Some(g));
     }
@@ -867,7 +909,14 @@ fn lay_out(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
     let lay: Rc<dyn Fn()> = Rc::new(move || {
         let Some(u) = u.upgrade() else { return };
         let part = u.open.get().id;
-        let (small, overall, words_only) = (theme::width() == Width::Small, part == "colors", part == "access");
+        let (overall, words_only) = (part == "colors", part == "access");
+        // (a small window: the overall look and the page of words are one column; elsewhere the
+        // settings stand beside the desktop, so that the first of them are seen at once)
+        let tight = theme::width() == Width::Small;
+        let small = tight && (overall || words_only);
+        if let Some(a) = g2.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+            a.set_vscrollbar_policy(if small { gtk::PolicyType::Automatic } else { gtk::PolicyType::Never });
+        }
         for w in [over.upcast_ref::<gtk::Widget>(), words.upcast_ref(), ready.upcast_ref(), notes.upcast_ref()] {
             w.unparent();
         }
@@ -887,14 +936,14 @@ fn lay_out(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
         g2.set_column_spacing(gap as u32);
         g2.set_row_spacing(gap as u32);
         ready.set_visible(overall);
-        u.preview.set_shape(if small { 1.75 } else if overall { if theme::width() == Width::Widest { 2.1 } else { 2.25 } } else { SHAPE });
-        u.said.set_lines(if small { 5 } else { 3 });
+        u.preview.set_shape(if small { 1.75 } else if overall { if theme::width() == Width::Widest { 2.1 } else { 2.25 } } else if tight { if part == "login" { 1.75 } else { 1.4 } } else { SHAPE });
+        u.said.set_lines(if tight { 5 } else { 3 });
         // (the ready looks are to be seen, too: there the button is beside the words)
         let beside = overall && !small;
         words.set_orientation(if beside { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
         u.act.set_valign(if beside { gtk::Align::Start } else { gtk::Align::Fill });
         // (as wide as the widest row in it: the words beside it keep their lines)
-        u.act.set_size_request(if beside { theme::rem(20.5) } else { -1 }, -1);
+        u.act.set_hhomogeneous(beside);
         for row in ["none", "use", "out", "after"].iter().filter_map(|n| u.act.child_by_name(n)) {
             row.set_halign(if beside { gtk::Align::End } else { gtk::Align::Fill });
         }
@@ -923,13 +972,16 @@ fn lay_out(ui: &Rc<Ui>, st: &Rc<Studio>) -> gtk::Box {
         }
     });
     ui.lay.replace(lay);
-    let (a2, u) = (all.downgrade(), Rc::downgrade(ui));
+    let u = Rc::downgrade(ui);
     let before = Cell::new(None);
     theme::follow(&all, move |w| {
-        let (Some(a), Some(u)) = (a2.upgrade(), u.upgrade()) else { return };
-        let small = w == Width::Small;
-        if before.replace(Some(w)) != Some(w) {
-            a.set_vscrollbar_policy(if small { gtk::PolicyType::Automatic } else { gtk::PolicyType::Never });
+        let Some(u) = u.upgrade() else { return };
+        let old: Option<Width> = before.replace(Some(w));
+        let turns = |x: Width| (x == Width::Small) != (w == Width::Small);
+        if let Some(st) = u.st.upgrade().filter(|_| old.is_some_and(turns)) {
+            // (the cards have another size in a small window)
+            open(&u, &st, u.open.get(), None);
+        } else if old != Some(w) {
             let lay = u.lay.borrow().clone();
             lay();
         }

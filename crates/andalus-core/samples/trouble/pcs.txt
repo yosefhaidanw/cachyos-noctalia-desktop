@@ -6,13 +6,14 @@ sleep-lost-early sleep:sleep_no_wake
 sleep-lost-often sleep:sleep_no_wake_often 2
 sleep-refused sleep:sleep_refused
 freeze-none freeze:freeze_none 3:freeze_hard
-freeze-hard freeze:freeze_hard 1 3:freeze_none
+freeze-hard freeze:freeze_once:freeze_none freeze_hard
+freeze-hard-twice freeze:freeze_hard 2 3:freeze_none freeze_once
 freeze-asleep freeze:freeze_none:freeze_hard
 freeze-amd freeze:freeze_gpu:freeze_hard freeze_gpu_soft
 freeze-amd-soft freeze:freeze_gpu_soft freeze_none:freeze_gpu
-freeze-nvidia-lost freeze:freeze_gpu_lost freeze_hard loose-card
+freeze-nvidia-lost freeze:freeze_gpu_lost freeze_once loose-card
 freeze-memory freeze:freeze_memory example-game:freeze_hard
-freeze-hardware freeze:freeze_hardware freeze_hard
+freeze-hardware freeze:freeze_hardware freeze_once
 freeze-nolog freeze:freeze_no_log:freeze_hard freeze_none
 crash-none crashes:crashes_none
 slow-none slow:slow_none
@@ -41,5 +42,6 @@ audio-unplugged audio:audio_not_plugged choose-output
 audio-fine audio:audio_out_ok:audio_not_plugged
 audio-call audio:audio_call_mode best-sound
 audio-off audio:audio_card_off
+crash-bar crashes:crashes_desktop Noctalia 14:Plasma crashes_found crashes_none
 crash-some crashes:crashes_updated firefox 2 crashes_gone:some-service
 audio-low audio:audio_out_low unmute audio_in_muted unmute-mic:audio_out_ok

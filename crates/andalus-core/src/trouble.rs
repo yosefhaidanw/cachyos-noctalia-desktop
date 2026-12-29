@@ -24,6 +24,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// A text in both languages.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
@@ -298,14 +299,14 @@ pub fn run_user(tool: &str, arg: &str) -> Result<(i32, Report), String> {
     if !p.exists() {
         return Err(format!("{} is missing", p.display()));
     }
-    let o = Command::new("bash")
-        .arg(&p)
-        .arg(arg)
-        .env("LC_ALL", "C.UTF-8")
-        .env("ANDALUS_TROUBLESHOOT", "1")
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("bash: {e}"))?;
+    let mut c = Command::new("bash");
+    c.arg(&p).arg(arg).env("LC_ALL", "C.UTF-8").env("ANDALUS_TROUBLESHOOT", "1").stdin(Stdio::null());
+    let o = match arg {
+        "detect" => answer(c, Duration::from_secs(10))?,
+        "check" => answer(c, Duration::from_secs(130))?,
+        // (a repair is never cut off half way)
+        _ => c.output().map_err(|e| format!("bash: {e}"))?,
+    };
     let mut text = String::from_utf8_lossy(&o.stdout).to_string();
     let err = String::from_utf8_lossy(&o.stderr);
     if !err.trim().is_empty() {
@@ -313,6 +314,42 @@ pub fn run_user(tool: &str, arg: &str) -> Result<(i32, Report), String> {
         text.push_str(&err);
     }
     Ok((o.status.code().unwrap_or(1), parse(&text)))
+}
+
+/// Run what only looks, for so long at most: a device that does not answer must not keep a script
+/// (and the programs it started) for ever.
+fn answer(mut c: Command, limit: Duration) -> Result<std::process::Output, String> {
+    use std::os::unix::process::CommandExt;
+    let mut child = c.stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).spawn().map_err(|e| format!("bash: {e}"))?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let read = |from: Option<Box<dyn std::io::Read + Send>>, first: bool| {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let mut v = vec![];
+            if let Some(mut f) = from {
+                let _ = f.read_to_end(&mut v);
+            }
+            let _ = tx.send((first, v));
+        });
+    };
+    read(child.stdout.take().map(|o| Box::new(o) as _), true);
+    read(child.stderr.take().map(|o| Box::new(o) as _), false);
+    let end = Instant::now() + limit;
+    let (mut out, mut err) = (vec![], vec![]);
+    for _ in 0..2 {
+        match rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            Ok((true, v)) => out = v,
+            Ok((false, v)) => err = v,
+            Err(_) => {
+                // (our own child's group, made above; it is not waited for yet, so its number is still its own)
+                let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).stdin(Stdio::null()).stderr(Stdio::null()).status();
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("no answer in time".into());
+            }
+        }
+    }
+    Ok(std::process::Output { status: child.wait().map_err(|e| e.to_string())?, stdout: out, stderr: err })
 }
 
 /// Whether the tool applies here (`detect` exits 0).
@@ -355,6 +392,20 @@ pub fn actions_in_script(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_check_that_never_answers_is_given_up() {
+        let bash = |s: &str| {
+            let mut c = Command::new("bash");
+            c.arg("-c").arg(s);
+            c
+        };
+        let t = Instant::now();
+        assert!(answer(bash("echo a; sleep 30 & sleep 30"), Duration::from_millis(300)).is_err());
+        assert!(t.elapsed() < Duration::from_secs(5));
+        let o = answer(bash("echo a; echo b >&2; exit 3"), Duration::from_secs(9)).unwrap();
+        assert_eq!((o.status.code(), &*o.stdout, &*o.stderr), (Some(3), &b"a\n"[..], &b"b\n"[..]));
+    }
 
     #[test]
     fn parses_the_protocol() {
@@ -513,7 +564,7 @@ mod tests {
     #[test]
     fn risky_fixes_ask_first() {
         let m = Manifest::load().expect("manifest");
-        for (t, a) in [("boot", "rebuild"), ("boot", "update-menu"), ("network", "restart"), ("wifi", "reload"), ("bluetooth", "reload"), ("btrfs", "balance"), ("pacman-lock", "remove-lock"), ("keyring", "refresh"), ("packages", "update")] {
+        for (t, a) in [("boot", "rebuild"), ("boot", "update-menu"), ("network", "restart"), ("wifi", "reload"), ("bluetooth", "reload"), ("btrfs", "balance"), ("pacman-lock", "remove-lock"), ("keyring", "refresh"), ("packages", "reinstall")] {
             assert!(m.tool(t).and_then(|t| t.action(a)).expect("action").confirm.is_some(), "{t} {a}");
         }
         assert!(m.tool("boot").and_then(|t| t.action("rebuild")).expect("rebuild").on_offer, "only after a finding");

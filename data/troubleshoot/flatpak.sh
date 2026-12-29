@@ -1,6 +1,5 @@
 #!/bin/bash
-# Flatpak apps that do not start or update: Flathub, the installed apps, and Flatpak's own repair;
-# remove runtimes no app uses.
+# Flatpak apps that do not start or update: Flathub, the installed apps, and Flatpak's own repair.
 . "$(dirname "$0")/lib.sh"
 
 case "${1:-check}" in
@@ -16,7 +15,6 @@ case "${1:-check}" in
         echo "\$ flatpak list"; flatpak list --columns=application,version,installation 2>&1 | head -40
         [ "$sa" -gt 0 ] && offer repair
         [ "$ua" -gt 0 ] && offer repair-user
-        offer remove-unused
         ;;
     repair)
         need_root
@@ -26,11 +24,6 @@ case "${1:-check}" in
     repair-user)
         run flatpak repair --user || { say fail flatpak_failed; exit 1; }
         say done flatpak_repaired
-        ;;
-    remove-unused)
-        need_root
-        run flatpak uninstall --system --unused -y --noninteractive || { say fail flatpak_failed; exit 1; }
-        say done flatpak_unused_removed
         ;;
     *) exit 2 ;;
 esac
