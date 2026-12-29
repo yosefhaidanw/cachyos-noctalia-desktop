@@ -105,6 +105,7 @@ pub fn night(st: &Rc<Studio>) -> Short {
 }
 
 /// "144 Hz", "60 Hz, could do 144 Hz", "2 screens".
+#[allow(dead_code)] // (for the door "screens" at Home, pages/hand.rs, which shows only its name so far)
 pub fn screens(st: &Rc<Studio>) -> Short {
     last(st, 7, || async {
         let l = crate::engine::bg(|| andalus_core::screens::read().ok()).await.filter(|l| !l.screens.is_empty())?;
