@@ -33,7 +33,7 @@ window.background, dialog.background { background-color: var(--canvas); color: v
 .room-h { font-size: 1rem; font-weight: 600; }
 .thing-sub { font-size: .875rem; color: var(--ink-2); }
 
-button.ledge, .court .things button, .run-row:checked {
+button.ledge, .court .things button {
   border-radius: .5rem; background: linear-gradient(var(--ledge0), var(--ledge1)); color: var(--ledge-ink);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--ledge-sh), 0 9px 16px -6px var(--ledge-sh);
 }
@@ -43,11 +43,6 @@ button.ledge:active, .court .things button:active { box-shadow: inset 0 2px 4px 
 .court .things button.suggested-action { background: var(--act); color: var(--act-ink); }
 .court .things button.suggested-action:hover { background: color-mix(in srgb, var(--act) 88%, var(--ink)); }
 
-water {
-  min-height: 7.2rem; border-radius: .4rem; color: var(--on-water);
-  background: linear-gradient(var(--water0), var(--water1) 52%, var(--water2));
-  box-shadow: 0 .14rem 0 .42rem var(--rim), 0 0 0 .5rem var(--in2), 0 0 0 .42rem var(--wall), inset 0 13px 18px -9px rgba(0,20,26,.75), inset 0 0 0 1px rgba(0,20,26,.35);
-}
 basin {
   min-height: 3rem; border-radius: .3rem; background-color: color-mix(in srgb, var(--well) 60%, transparent);
   box-shadow: inset 0 .6rem .9rem -.5rem var(--in), inset 0 0 0 1px var(--in2), 0 1px 0 var(--rim);
@@ -143,34 +138,11 @@ handset.deep label, handset.deep glyph { color: var(--on-water); }
 .court .more-link { margin: .5rem -.7rem 0 -.7rem; }
 .more-link { color: var(--act); font-weight: 600; font-size: .94rem; padding: 0 .7rem; min-height: 2.2rem; border-radius: .45rem; }
 .more-link:hover { background-color: var(--subtle); }
-.pool { margin: 1.3rem .5rem .9rem .5rem; }
-.small .pool { margin: .8rem .5rem .6rem .5rem; }
 .small water { min-height: 6.6rem; }
 .small .pg { padding-bottom: 1rem; }
-.reads { padding: 1rem 1.25rem 0 1.25rem; color: var(--on-water); font-size: .94rem; }
-.reads:not(.stacked) > .read:not(:first-child) { margin: 0 2.2rem; }
-.read-n { padding: 0 .75rem; font-size: 1.7rem; font-weight: 600; font-feature-settings: "tnum"; }
-.line-2 { color: var(--line2); }
-.times { padding: 0 1rem .5rem 1rem; color: var(--on-water); font-size: .8rem; }
 
 .run { margin-top: .6rem; }
-.run-row { min-height: 3rem; margin: .2rem 0; padding: 0 1rem; border-radius: .45rem; background: none; box-shadow: none; color: var(--ink); font-weight: 400; }
-.run-row:hover { background-color: var(--subtle); }
-.run-name { font-size: 1.125rem; }
-.run-what { font-size: .84rem; color: var(--ink-2); }
-.run-row:checked .run-name { font-weight: 600; }
-.run-row:checked .run-what { color: var(--ledge-ink2); }
-.run-row .mode-bars { margin: 0 .9rem 0 0; }
-.run-row:dir(rtl) .mode-bars { margin: 0 0 0 .9rem; }
-.run-row .mode-bar { min-width: .5rem; margin: 0 .1rem; border-radius: .12rem; }
-.run-row .mode-bar.one { min-height: .7rem; }
-.run-row .mode-bar.two { min-height: 1.15rem; }
-.run-row .mode-bar.three { min-height: 1.6rem; }
-.run-tick { opacity: 0; }
-.run-row:checked .run-tick { opacity: 1; }
 .small .run { margin-top: .3rem; }
-.small .run-row { min-height: 2.8rem; margin: 0 .2rem; padding: 0 .7rem; }
-.small .run-what { font-size: 0; min-height: 0; }
 
 .store { padding: .75rem .9rem; }
 .store-part { padding: .4rem .5rem; margin: 0 .1rem; border-radius: .4rem; background: none; box-shadow: none; color: var(--ink); font-weight: 400; min-height: 0; }
@@ -308,8 +280,6 @@ entry:focus-within { outline: 2px solid var(--acc); outline-offset: -2px; }
 
 .need-title { font-weight: 600; font-size: 12.25pt; }
 .need-sub { color: var(--ink-2); font-size: 10.5pt; }
-.mode-bar { background-color: currentColor; }
-.mode-bar.off { opacity: .3; }
 
 /* ---------- performance and the parts ---------- */
 .scene { padding: 0 0 0 1.2rem; }
@@ -348,18 +318,8 @@ button.door.low { padding: .5rem .9rem; }
 .small .door.low .door-n { font-size: 1.3rem; }
 .small .door.low basin { min-width: 3.6rem; }
 
-.reads.stacked { padding: .9rem 1.2rem 0 1.2rem; font-size: .88rem; }
-.stacked .read-n { padding: 0; font-size: 1.6rem; }
-.small .stacked .read-n { font-size: 1.35rem; }
 
 .part-rooms > *:not(:first-child) { margin-top: 1.1rem; }
-.part-rooms > .pool { margin: .5rem .5rem .1rem .5rem; }
-.part-rooms > .pool:not(:first-child) { margin-top: 1.6rem; }
-.part-rooms > .pool + * { margin-top: 1.5rem; }
-.part-rooms water { min-height: 11rem; }
-.gauge basin { min-width: 11rem; min-height: 9rem; margin: 0 1.6rem 0 0; }
-.gauge:dir(rtl) basin { margin: 0 0 0 1.6rem; }
-.short .gauge basin { min-width: 7rem; min-height: 5rem; }
 .val:not(:first-child) { margin-top: .7rem; }
 .short .val:not(:first-child) { margin-top: .25rem; }
 .val-n { font-size: 1.9rem; font-weight: 600; font-feature-settings: "tnum"; }
@@ -367,11 +327,8 @@ button.door.low { padding: .5rem .9rem; }
 .val-k { color: var(--ink-2); font-size: .9rem; }
 .val:not(:first-child) .val-n { font-size: 1.4rem; }
 .small .val-n { font-size: 1.5rem; }
-.short .gauge .val-n, .short .val:not(:first-child) .val-n { font-size: 1.3rem; }
 
 .fine { padding: .35rem 0; }
-.short .dense .need-sub { font-size: 0; min-height: 0; }
-.short .dense .way-row { min-height: 2.2rem; padding: .1rem .9rem; }
 .short .part-rooms > *:not(:first-child) { margin-top: .8rem; }
 .short .part-rooms > .room { padding: .9rem 1.1rem; }
 .users { margin: .3rem 0; }
