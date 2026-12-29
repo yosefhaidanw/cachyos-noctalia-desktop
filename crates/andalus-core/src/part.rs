@@ -59,6 +59,12 @@ fn places(a: &Action) -> Option<Vec<Place>> {
         Action::Template { path, .. } | Action::RemoveFile { path } => one("user_file", path.clone()),
         Action::DefaultApp { mime, .. } => one("default_app", mime.clone()),
         Action::PowerProfile { .. } => one("power_profile", String::new()),
+        Action::UfwEnable => one("ufw_state", "ufw".into()),
+        // (as the helper writes them: ufw takes a range of ports only with a protocol)
+        Action::UfwAllow { ports, proto, .. } => {
+            let protos = if proto == "any" && ports.contains(':') { vec!["tcp", "udp"] } else { vec![proto.as_str()] };
+            Some(protos.into_iter().map(|p| ("ufw".into(), format!("{ports}|{p}"))).collect())
+        }
         _ => None,
     }
 }
@@ -121,7 +127,7 @@ fn meet(a: &Place, b: &Place) -> bool {
 
 /// Changes that may reach places they do not name.
 fn reaches(e: &Entry, to: &Place) -> bool {
-    let root = matches!(to.0.as_str(), "service" | "file" | "power_profile");
+    let root = matches!(to.0.as_str(), "service" | "file" | "power_profile" | "ufw" | "ufw_state");
     match e.kind.as_str() {
         "task" | "theme" | "shell" => !root,
         "drivers" | "plymouth" => root,
@@ -167,9 +173,17 @@ pub(crate) fn undone_places(run: &str) -> BTreeSet<Place> {
     gone.iter().filter_map(|t| parts.get(t)).flat_map(|p| p.places.clone()).map(named).collect()
 }
 
-/// (the power profile has one place; the journal's key for it is the profile's)
+/// (the power profile has one place; the journal's key for it is the profile's. A firewall rule is
+/// one opening, whichever network it was made for: that is only known when it is made)
 fn named(p: Place) -> Place {
-    if p.0 == "power_profile" { (p.0, String::new()) } else { p }
+    match p.0.as_str() {
+        "power_profile" => (p.0, String::new()),
+        "ufw" => {
+            let opening = p.1.splitn(3, '|').take(2).collect::<Vec<_>>().join("|");
+            (p.0, opening)
+        }
+        _ => p,
+    }
 }
 
 pub(crate) fn place_of(e: &Entry) -> Place {
@@ -205,7 +219,13 @@ impl Known {
         let over = |r: &str| self.undos.contains(r) || self.undone_runs.contains(r);
         let mine = decide(run, tweak, &self.journal, &self.noted, &self.all, &over, &self.gone)?;
         let left = journal::left(run);
-        if mine.iter().any(|e| journal::standing(e, &left) != Standing::Ours) {
+        // (how a firewall rule stands is not kept. Taking back one that is gone already does nothing)
+        let ours = |e: &Entry| match journal::standing(e, &left) {
+            Standing::Ours => true,
+            Standing::Unknown => matches!(e.kind.as_str(), "ufw" | "ufw_state"),
+            _ => false,
+        };
+        if !mine.iter().all(ours) {
             return Err(Refusal::Changed);
         }
         let u = apply::plan_undo_of(run, mine);
@@ -321,6 +341,23 @@ mod tests {
         assert!(m(("kconfig", "kwinrc|A|x"), ("keyfile", "~/.config/kwinrc|A|y")), "two ways to write one file");
         assert!(m(("power_profile", ""), ("service", "tuned.service")));
         assert!(!m(("service", "a.service"), ("user_service", "a.service")));
+    }
+
+    #[test]
+    fn a_firewall_rule_goes_back_without_the_firewall() {
+        let all = crate::tweaks::load().unwrap();
+        let of = |id: &str| {
+            let t = all.iter().find(|t| t.id == id).unwrap();
+            Part { places: t.actions.iter().filter(|a| !matches!(a, Action::Packages { .. } | Action::Service { .. })).flat_map(|a| places(a).unwrap()).collect(), ..Default::default() }
+        };
+        let ids = ["firewall-on", "firewall-kdeconnect", "firewall-localsend"];
+        let n = BTreeMap::from([("5".to_string(), run(&ids.map(|i| (i, of(i)))))]);
+        let j = [("ufw_state", "ufw"), ("ufw", "1714:1764|tcp|10.0.5.0/24"), ("ufw", "1714:1764|udp|10.0.5.0/24"), ("ufw", "53317|any|10.0.5.0/24")].map(|(k, key)| entry("5", k, key));
+        assert_eq!(ids.map(|i| ask(i, &j, &n)), [Ok(1), Ok(2), Ok(1)]);
+        // the same opening made again later, for another network: that one goes first
+        let later = [j.to_vec(), vec![entry("6", "ufw", "53317|any|192.168.1.0/24")]].concat();
+        assert_eq!(ask("firewall-localsend", &later, &n), Err(Refusal::Later("6".into())));
+        assert_eq!(ask("firewall-kdeconnect", &later, &n), Ok(2));
     }
 
     #[test]

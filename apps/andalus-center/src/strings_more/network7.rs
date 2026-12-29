@@ -309,6 +309,9 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("fw.a_port", "Opening the router itself lets the whole internet knock, and with many providers it cannot work. We do not offer it.", "أما فتح الراوتر نفسه فيسمح للإنترنت كله بطرق بابك، ولا ينجح أصلًا مع مزوّدين كثيرين، لذلك لا نعرضه."),
     ("fw.all", "Everything that waits for others, with its ports", "كل ما ينتظر اتصالًا، مع منافذه"),
     ("fw.kde", "Single rules", "القواعد واحدة واحدة"),
+    ("fw.kde_ask", "Change this in KDE's settings", "غيّر هذا من إعدادات KDE"),
+    ("fw.kde_ask_d", "It was set before or outside of Andalus, so there is nothing to undo here. The firewall page there has the switch and every rule.", "ضُبط هذا قبل أندلس أو خارجه، فلا شيء نتراجع عنه هنا. في صفحة الجدار الناري هناك المفتاح وكل القواعد."),
+    ("fw.kde_go", "Open KDE's settings", "افتح إعدادات KDE"),
     ("fw.kde_get", "Needs the firewall page of KDE's settings: see it in Apps", "تحتاج صفحة الجدار الناري في إعدادات KDE: شاهدها في التطبيقات"),
     ("fw.kde_d", "The firewall in KDE's settings", "الجدار الناري في إعدادات KDE"),
 ];

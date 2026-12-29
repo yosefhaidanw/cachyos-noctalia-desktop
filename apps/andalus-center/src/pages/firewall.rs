@@ -19,6 +19,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 const ON: &str = "firewall-on";
+/// The setting there was before these: the firewall with both openings in one.
+const BUNDLE: &str = andalus_core::phone::TWEAK;
 /// Turned on together with the firewall where they are installed, else it would cut the phone off.
 const PHONE: [Known; 2] = [Known::KdeConnect, Known::LocalSend];
 /// What starts Minecraft: who has one of these may want to let friends in.
@@ -153,6 +155,24 @@ impl Gate {
     }
 }
 
+/// Undo what the switch did. The firewall may have been on before Andalus (CachyOS brings it), and a
+/// rule may be somebody else's: that is changed on KDE's page, so the way there is offered.
+fn take_back(st: &Rc<Studio>, id: &'static str) {
+    let w = Rc::downgrade(st);
+    st.spawn(async move {
+        let (ours, kde) = bg(move || {
+            let run = |id| andalus_core::now::run_of(id).is_some();
+            (if run(id) { Some(id) } else { Some(BUNDLE).filter(|b| id == ON && run(b)) }, crate::kdepages::has("kcm_firewall"))
+        })
+        .await;
+        let Some(st) = w.upgrade() else { return };
+        match ours {
+            None if kde => ask(&st, Ask { title: tr("fw.kde_ask").into(), text: tr("fw.kde_ask_d").into(), verb: tr("fw.kde_go").into(), danger: false }, |st| crate::kdepages::open(st, "kcm_firewall")),
+            _ => super::tweaks::turn_off(&st, ours.unwrap_or(id)),
+        }
+    });
+}
+
 struct Ui {
     st: Weak<Studio>,
     status: Rc<Status>,
@@ -254,7 +274,7 @@ impl Ui {
         let s = self.st.clone();
         row.on_off(move || {
             if let Some(st) = s.upgrade() {
-                super::tweaks::turn_off(&st, id);
+                take_back(&st, id);
             }
         });
         let s = self.st.clone();
