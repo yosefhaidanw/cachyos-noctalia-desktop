@@ -219,6 +219,8 @@ struct Ui {
     /// the link to the shops; without games they stand on the page itself
     shops: gtk::Button,
     ends: gtk::Box,
+    /// the game the keyboard was at when it went on to the links: it comes back to that one
+    was_at: RefCell<glib::WeakRef<gtk::Widget>>,
     read: Cell<bool>,
 }
 
@@ -530,6 +532,7 @@ impl Ui {
         if back {
             let _ = *from == self.others && first(&self.own) || self.ready.child_focus(gtk::DirectionType::TabBackward) || self.choices.child_focus(gtk::DirectionType::TabBackward) || self.entry.grab_focus();
         } else {
+            self.was_at.replace(from.focus_child().map(|c| c.downgrade()).unwrap_or_default());
             let _ = *from == self.own && first(&self.others) || self.ends.child_focus(gtk::DirectionType::TabForward);
         }
     }
@@ -539,17 +542,6 @@ impl Ui {
             gamedetails::open(&st, &self.know, g, self.ge.borrow().as_deref());
         }
     }
-}
-
-/// A link that opens a window of this page.
-fn opens(sign: &'static str, name: &str, what: &str, f: impl Fn() + 'static) -> (gtk::Button, Row) {
-    let r = Row::new(Sign::Glyph(sign), name, what);
-    r.end_named(&Glyph::new("chev", 18), None);
-    let b = gtk::Button::builder().child(&r).build();
-    b.add_css_class("k-link");
-    b.update_property(&[gtk::accessible::Property::Label(name)]);
-    b.connect_clicked(move |_| f());
-    (b, r)
 }
 
 /// `at`: "does-not-start", "ready", "sources", "shops": the window of that name opens at once.
@@ -587,7 +579,7 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
         p.wide(w);
     }
     let w = Rc::downgrade(st);
-    let (shops, _) = opens("plus", tr("g7.l_shops"), "", move || {
+    let (shops, _) = link_open(Sign::Glyph("plus"), tr("g7.l_shops"), "", move || {
         if let Some(st) = w.upgrade() {
             gameready::other_shops(&st);
         }
@@ -623,6 +615,7 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
         source: RefCell::default(),
         shops: shops.clone(),
         ends: ends.clone(),
+        was_at: RefCell::default(),
         read: Cell::new(false),
     });
     st.keep(ui.clone());
@@ -662,15 +655,26 @@ pub fn build(st: &Rc<Studio>, at: Option<String>) -> gtk::Widget {
             }
         }
     };
-    let (not, _) = opens("tool", tr("g7.l_start"), "", act(|_, st| gameready::does_not_start(st, None)));
-    let (src, row) = opens("globe", tr("g7.l_src"), "", act(|u, _| u.know.sources()));
+    let (not, _) = link_open(Sign::Glyph("tool"), tr("g7.l_start"), "", act(|_, st| gameready::does_not_start(st, None)));
+    let (src, row) = link_open(Sign::Glyph("globe"), tr("g7.l_src"), "", act(|u, _| u.know.sources()));
     ui.source.replace(Some(row));
     let mut all = vec![not, shops, src];
     if st.settings.borrow().lab.on {
-        all.push(opens("game", tr("lab.tab"), "", act(|_, st| st.go_at("games", Some("lab".into())))).0);
+        all.push(link_open(Sign::Glyph("game"), tr("lab.tab"), "", act(|_, st| st.go_at("games", Some("lab".into())))).0);
     }
     ends.append(&links("", &all));
     ui.page.last(&ends);
+    let k = gtk::EventControllerKey::new();
+    k.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let u = Rc::downgrade(&ui);
+    let first = all.first().map(|b| b.downgrade());
+    k.connect_key_pressed(move |_, key, _, _| {
+        let at_first = first.as_ref().and_then(|b| b.upgrade()).is_some_and(|b| b.has_focus());
+        let back = key == gtk::gdk::Key::ISO_Left_Tab && at_first;
+        let to = u.upgrade().filter(|_| back).and_then(|u| u.was_at.borrow().upgrade()).filter(|c| c.is_mapped());
+        if to.is_some_and(|c| c.grab_focus()) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+    });
+    ends.add_controller(k);
     // ---- the window's width
     let u = Rc::downgrade(&ui);
     theme::follow(&ui.own, move |w| {

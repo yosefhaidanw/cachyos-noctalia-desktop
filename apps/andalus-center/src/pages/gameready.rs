@@ -1,7 +1,7 @@
 //! Is this PC ready for games? One line on the page, the points behind it in a window; and what to
 //! try when a game does not start (Help leads there too). Everything is read with the checks Help
 //! has, without a password; what is wrong is mended there or in the review, never from here.
-use super::gameknow::{sheet, Game};
+use super::gameknow::Game;
 use super::gamedetails::steps;
 use crate::engine::{self, Ctx, Level, TState};
 use crate::i18n::{is_arabic, tr, trf, trn};

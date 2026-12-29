@@ -193,7 +193,7 @@ fn folders(v: &Vdf) -> Vec<String> {
 
 /// Steam's own helpers, which lie among the games.
 fn is_tool(id: u32, name: &str) -> bool {
-    id == 228980 || name.starts_with("Steam Linux Runtime") || name.starts_with("Steamworks Common") || name.starts_with("Proton ") && name[7..].starts_with(|c: char| c.is_ascii_digit()) || ["Proton Experimental", "Proton Hotfix", "Proton Next"].iter().any(|p| name.starts_with(p)) || name.starts_with("Proton EasyAntiCheat") || name.starts_with("Proton BattlEye")
+    [228980, 3086180].contains(&id) || name.starts_with("Steam Linux Runtime") || name.starts_with("Steamworks Common") || name.starts_with("Proton ") && name[7..].starts_with(|c: char| c.is_ascii_digit()) || ["Proton Experimental", "Proton Hotfix", "Proton Next"].iter().any(|p| name.starts_with(p)) || name.starts_with("Proton EasyAntiCheat") || name.starts_with("Proton BattlEye")
 }
 
 fn manifest(text: &str) -> Option<Game> {
@@ -422,6 +422,7 @@ mod tests {
 
     #[test]
     fn only_steams_own_tools_are_left_out() {
+        assert!(is_tool(3086180, "Proton Voice Files"));
         assert!(is_tool(2805730, "Proton 9.0 (Beta)") && is_tool(1826330, "Proton EasyAntiCheat Runtime") && is_tool(228980, "Steamworks Common Redistributables"));
         assert!(!is_tool(1, "Proton Pulse") && !is_tool(2, "Portal"));
     }

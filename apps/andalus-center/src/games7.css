@@ -3,7 +3,7 @@ flowbox.g7-grid { margin: 0 -.5rem; }
 flowboxchild.g7-card { padding: .5rem; border-radius: .6rem; background: none; }
 flowboxchild.g7-card:hover { background: var(--subtle); }
 flowboxchild.g7-card:focus-visible { outline: 2.5px solid var(--acc); outline-offset: -2px; }
-cover { border-radius: .4rem; background: var(--room); box-shadow: 0 0 0 1px var(--in2), 0 5px 12px -7px var(--ledge-sh); font-size: 2.6rem; font-weight: 600; color: var(--ink-2); transition: transform 140ms; }
+cover { border-radius: .4rem; background: var(--room); box-shadow: 0 0 0 1px var(--in2), 0 5px 12px -7px var(--ledge-sh); font-weight: 600; color: var(--ink-2); transition: transform 140ms; }
 flowboxchild.g7-card:hover cover { transform: translateY(-2px); }
 .g7-name { margin: .55rem .1rem .1rem .1rem; font-size: 1rem; font-weight: 600; }
 .g7-shop { margin: .1rem; font-size: .82rem; color: var(--ink-2); }
@@ -11,7 +11,6 @@ flowboxchild.g7-card:hover cover { transform: translateY(-2px); }
 .g7-verdict > glyph { margin: 0 .35rem 0 0; }
 .g7-verdict:dir(rtl) > glyph { margin: 0 0 0 .35rem; }
 .g7-verdict.ok > glyph { color: var(--act); }
-.g7-verdict.warn > glyph { color: var(--need); }
 .g7-verdict.fail > glyph { color: var(--error-color); }
 .g7-verdict.fail, .g7-verdict.warn { color: var(--ink); }
 .g7-verdict.large { font-size: 1.3rem; font-weight: 600; color: var(--ink); }
@@ -24,8 +23,6 @@ button.g7-no { min-width: 2rem; min-height: 2rem; padding: 0; margin: 0 .4rem; }
 .g7-part { font-size: 1.2rem; font-weight: 600; }
 .g7-fine { font-size: .88rem; color: var(--ink-2); }
 .g7-lead { font-size: 1rem; color: var(--ink-2); padding: 0 .3rem .8rem .3rem; }
-.g7-sheet { padding: .2rem 1.2rem 1.2rem 1.2rem; }
-.g7-sheet > *:not(:last-child) { margin-bottom: .9rem; }
 .g7-top > cover { margin: 0 1.3rem 0 0; }
 .g7-top:dir(rtl) > cover { margin: 0 0 0 1.3rem; }
 .g7-why { font-size: 1.05rem; margin: .5rem 0 .3rem 0; }
