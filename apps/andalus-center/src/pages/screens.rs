@@ -835,7 +835,7 @@ impl Page {
             };
             all.push((name, what, screens::preset(l, &p), None));
         }
-        let shelf = kit::looks(11.0, 8.5);
+        let shelf = kit::looks(14.0, 10.0);
         let rows = thing_list(tr("scr.setups"));
         let own = self.own.borrow().clone();
         for (name, what, s, game) in all {
@@ -891,15 +891,15 @@ impl Page {
         save.connect_clicked(move |_| f());
         // two that only their sockets tell apart, or of different scale: worth knowing here
         let note = screens::check(l).iter().find_map(|f| match f {
-            Finding::Twins => Some(tr("scr.f_twins_d")),
-            Finding::MixedScales => Some(tr("scr.f_mixed_d")),
+            Finding::Twins => Some("in.twins"),
+            Finding::MixedScales => Some("in.mixed"),
             _ => None,
         });
         if several {
             g.add_free(&shelf);
             g.add(&rows.root);
             if let Some(n) = note {
-                g.add_free(&label(n, &["k-what"]));
+                g.add_free(&label(tr(n), &["k-what"]));
             }
             g.add_free(&save);
         } else {

@@ -27,8 +27,6 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("scr.f_port", "{} is plugged into the mainboard, not the graphics card", "\u{200f}{} موصولة باللوحة الأم لا ببطاقة الرسوميات"),
     ("scr.f_port_d", "Games are faster when its cable goes into the graphics card", "تصبح الألعاب أسرع حين يوصل كابلها ببطاقة الرسوميات"),
     ("scr.f_hdr_d", "Good for HDR games and films; turn it off if everything else looks pale", "مناسب لألعاب HDR وأفلامه، وأوقفه إن بدت بقية الأشياء باهتة"),
-    ("scr.f_mixed_d", "That is fine; only some older programs look blurry on one of them", "لا بأس بذلك، لكن بعض البرامج القديمة قد تبدو ضبابية على إحداها"),
-    ("scr.f_twins_d", "They are told apart by their sockets: keep each cable where it is", "نميّزهما بالمنفذ، فأبقِ كل كابل في مكانه"),
     // ready setups
     ("scr.setups", "Ready setups", "إعدادات جاهزة"),
     ("scr.is_now", "In use now", "مستخدم الآن"),
