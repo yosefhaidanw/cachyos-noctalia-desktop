@@ -2,7 +2,7 @@
 //! and runs on a worker thread; the results are cached for the session (see dashboard.rs).
 //!
 //! ANDALUS_CENTER_FAKE_DASH=1 stands in sample results (an old snapshot, a failed
-//! service, a restart due) for screenshots, without running anything.
+//! service, a restart due) for screenshots, without running anything; =one only the restart.
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -158,9 +158,10 @@ fn restart_due() -> Option<String> {
 
 pub fn health() -> Health {
     if fake() {
+        let one = std::env::var("ANDALUS_CENTER_FAKE_DASH").is_ok_and(|v| v == "one");
         return Health {
-            nets: super::safety::read(),
-            failed_units: vec!["bluetooth.service".into()],
+            nets: if one { Default::default() } else { super::safety::read() },
+            failed_units: if one { vec![] } else { vec!["bluetooth.service".into()] },
             disks: disks(),
             temp: None,
             restart: Some("7.3.10-1-cachyos".into()),

@@ -158,8 +158,6 @@ pub struct Board {
     storage: gtk::Box,
     /// "Last full update: 9 days ago", under the storage
     foot: gtk::Label,
-    /// the way to "Updates", with how many wait
-    link: RefCell<String>,
     /// check id (fixed order within a rank) -> check
     checks: RefCell<BTreeMap<&'static str, Check>>,
     profile: Option<(Profile, String)>,
@@ -250,7 +248,6 @@ fn status_card(st: &Rc<Studio>, ctx: &Rc<Ctx>) -> Rc<Board> {
             f.set_visible(false);
             f
         },
-        link: RefCell::new(tr("page.updates").into()),
         checks: RefCell::default(),
         profile,
         checked_at: RefCell::default(),
@@ -304,12 +301,7 @@ impl Board {
         self.checked_at.borrow().clone()
     }
 
-    /// "Updates (13)": the words of the link to that page.
-    pub fn updates_link(&self) -> String {
-        self.link.borrow().clone()
-    }
-
-    fn render(self: &Rc<Self>) {
+    pub fn render(self: &Rc<Self>) {
         let checks = self.checks.borrow();
         if let Some(v) = self.view.borrow().as_ref() {
             v(self, &checks);
@@ -390,7 +382,7 @@ impl Board {
             Act::Review => tr("dash.review"),
             Act::Setup => tr("dash.start_setup"),
             Act::Restart => tr("dash6.restart_go"),
-            Act::Services => tr("home7.repair"),
+            Act::Services => tr("h7.repair"),
             Act::Temp => tr("dash6.temp_go"),
         };
         let b = widgets::pill_button(text, false);
@@ -498,7 +490,7 @@ impl Board {
 
     fn show_health(self: &Rc<Self>, at: &str, h: &Health) {
         self.checked_at.replace(at.to_string());
-        self.set("0-restart", h.restart.as_ref().map(|k| Check::new(Level::Warn, tr("dash6.restart"), &trf("dash6.restart_d", &[&ltr(k)])).icon(ICON_RESTART.0, ICON_RESTART.1)).map(|c| if can_restart() { c.act(Act::Restart) } else { c }));
+        self.set("0-restart", h.restart.as_ref().map(|_| Check::new(Level::Warn, tr("h7.restart"), tr("h7.restart_d")).icon(ICON_RESTART.0, ICON_RESTART.1)).map(|c| if can_restart() { c.act(Act::Restart) } else { c }));
         let (l, t, d) = super::safety::in_short(&h.nets, andalus_core::times::now());
         self.set("3-snapshots", Some(Check::new(counted(l, &h.nets, andalus_core::times::now()), &t, &d).act(Act::Safety)));
         let low = h.disks.iter().find(|d| d.avail < 20 << 30 || d.avail * 10 < d.size);
@@ -532,7 +524,6 @@ impl Board {
         st.spawn(async move {
             let p = engine::bg(super::updates::known).await;
             let (l, t, d) = super::updates::in_short(&p, andalus_core::times::now());
-            b.link.replace(super::updates::link_text(&p));
             b.set("1-updates", Some(Check::new(l, &t, &d).act(Act::Updates)));
             b.render();
         });

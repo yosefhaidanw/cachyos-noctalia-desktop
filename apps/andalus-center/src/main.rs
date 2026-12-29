@@ -65,6 +65,7 @@
 //! Devices page; no program is started. ANDALUS_CENTER_SCREENS_TRY=<right|left|mirror|game> presses
 //! that setup when the page opens, ANDALUS_CENTER_ASK_SHOT=<file.png> saves the question that follows.
 mod apply_view;
+mod basins;
 mod changes;
 mod choices;
 mod column;

@@ -421,6 +421,79 @@ mod imp {
         }
     }
 
+    /// The words, what follows them, and what stands beside both.
+    #[derive(Default)]
+    pub struct Beside {
+        pub kids: RefCell<Option<[gtk::Widget; 3]>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Beside {
+        const NAME: &'static str = "AndalusBeside";
+        type Type = super::Beside;
+        type ParentType = gtk::Widget;
+        fn class_init(klass: &mut Self::Class) {
+            klass.set_css_name("beside");
+        }
+    }
+
+    impl ObjectImpl for Beside {
+        fn dispose(&self) {
+            for k in self.kids.take().into_iter().flatten() {
+                k.unparent();
+            }
+        }
+    }
+
+    impl Beside {
+        /// How wide the thing beside the words is in this width (0: no room for it).
+        fn aside(w: i32) -> i32 {
+            if theme::width() == Width::Small { 0 } else { (w * 39 / 100).min(theme::rem(30.0)) }
+        }
+    }
+
+    impl WidgetImpl for Beside {
+        fn request_mode(&self) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(&self, o: gtk::Orientation, w: i32) -> (i32, i32, i32, i32) {
+            if o == gtk::Orientation::Horizontal {
+                return (200, 600, -1, -1);
+            }
+            let w = if w < 0 { 600 } else { w };
+            let kids = self.kids.borrow();
+            let Some([head, body, _]) = kids.as_ref() else { return (0, 0, -1, -1) };
+            let side = Self::aside(w);
+            let left = if side > 0 { w - side - theme::rem(1.5) } else { w };
+            let h = head.measure(o, w).1 + body.measure(o, left.max(body.measure(gtk::Orientation::Horizontal, -1).0)).1;
+            (h, h, -1, -1)
+        }
+
+        fn size_allocate(&self, w: i32, h: i32, _: i32) {
+            use gtk::Orientation::{Horizontal, Vertical};
+            let kids = self.kids.borrow();
+            let Some([head, body, thing]) = kids.as_ref() else { return };
+            let rtl = self.obj().direction() == gtk::TextDirection::Rtl;
+            let gap = theme::rem(1.5);
+            let side = Self::aside(w);
+            let left = if side > 0 { w - side - gap } else { w };
+            let put = |c: &gtk::Widget, x: i32, y: i32, cw: i32, ch: i32| c.size_allocate(&gtk::Allocation::new(if rtl { w - x - cw } else { x }, y, cw, ch), -1);
+            // the headline never gives way: where it is long, the thing stands below it
+            let long = head.measure(Horizontal, -1).1;
+            let hh = head.measure(Vertical, w).1;
+            put(head, 0, 0, w, hh);
+            let _ = body.measure(Vertical, left);
+            put(body, 0, hh, left, (h - hh).max(body.measure(Vertical, left).0));
+            thing.set_child_visible(side > 0);
+            if side > 0 {
+                let y = if long <= left { 0 } else { hh };
+                let _ = (thing.measure(Horizontal, -1), thing.measure(Vertical, side));
+                put(thing, w - side, y, side, (h - y).max(1));
+            }
+        }
+    }
+
     pub struct Areas {
         pub kids: RefCell<Vec<(&'static str, gtk::Widget)>>,
         pub pick: Cell<fn(Width) -> &'static Plan>,
@@ -797,6 +870,11 @@ impl Pool {
         l.set_visible(!after.is_empty());
     }
 
+    /// Only what the lines are, without their readings (these stand elsewhere on the page).
+    pub fn name(&self, i: usize, on: bool) {
+        self.reads[i].0.set_visible(on);
+    }
+
     pub fn set(&self, lines: Vec<Wave>) {
         self.water.set(lines);
     }
@@ -838,6 +916,26 @@ impl Basin {
             self.swell().rose(full.unwrap_or(0.0) - was.unwrap_or(0.0));
             self.queue_draw();
         }
+    }
+}
+
+glib::wrapper! {
+    pub struct Beside(ObjectSubclass<imp::Beside>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+/// A headline over all the width, what follows it, and something large at the end side: that gives way
+/// before the headline has to break.
+impl Beside {
+    pub fn new() -> Beside {
+        glib::Object::new()
+    }
+
+    pub fn put(&self, head: &impl IsA<gtk::Widget>, body: &impl IsA<gtk::Widget>, thing: &impl IsA<gtk::Widget>) {
+        // (what stands beside is behind the words, should they meet)
+        for w in [thing.upcast_ref::<gtk::Widget>(), head.upcast_ref(), body.upcast_ref()] {
+            w.set_parent(self);
+        }
+        self.imp().kids.replace(Some([head.clone().upcast(), body.clone().upcast(), thing.clone().upcast()]));
     }
 }
 
