@@ -16,6 +16,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+/// What comes after it.
+type Then = Rc<dyn Fn(&Rc<Studio>)>;
+
 const TOOL: &str = "pacman-lock";
 const REPAIR: &str = "remove-lock";
 
@@ -66,7 +69,7 @@ pub fn when_free(st: &Rc<Studio>, go: impl Fn(&Rc<Studio>) + 'static) {
 }
 
 /// Something else changes packages: it goes on by itself, or is given up.
-fn wait(st: &Rc<Studio>, go: Rc<dyn Fn(&Rc<Studio>)>) {
+fn wait(st: &Rc<Studio>, go: Then) {
     let d = adw::AlertDialog::new(Some(tr("ut.u_busy")), Some(tr("ul.wait_d")));
     let s = adw::Spinner::new();
     s.set_size_request(32, 32);
@@ -117,7 +120,7 @@ pub fn remove(st: &Rc<Studio>, then: impl Fn(&Rc<Studio>) + 'static) {
     });
 }
 
-fn carry_out(st: &Rc<Studio>, m: Rc<Manifest>, a: Action, then: Rc<dyn Fn(&Rc<Studio>)>) {
+fn carry_out(st: &Rc<Studio>, m: Rc<Manifest>, a: Action, then: Then) {
     let st = st.clone();
     st.clone().spawn(async move {
         let (rep, error, left) = engine::bg(move || {
