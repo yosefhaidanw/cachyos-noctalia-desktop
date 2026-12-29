@@ -22,7 +22,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The tool whose fixes are the rows of "Safe to clean", and its fixes in the page's order.
 const TOOL: &str = "disk-space";
@@ -140,6 +140,23 @@ struct Kin {
     inner: gtk::Box,
 }
 
+/// Whether it counts without being asked: on a disk without turning parts, where that takes seconds
+/// and is not heard, when there is no count or it is older than a day (`age`, seconds).
+fn by_itself(ssd: Option<bool>, age: Option<i64>) -> bool {
+    ssd == Some(true) && age.is_none_or(|a| a > 24 * 3600)
+}
+
+/// So often it is looked whether a game runs.
+const GAME: Duration = Duration::from_secs(5);
+
+/// (pictures: ANDALUS_CENTER_GAME=<file> stands in: one runs while the file is there)
+fn game() -> bool {
+    match std::env::var_os("ANDALUS_CENTER_GAME") {
+        Some(f) => Path::new(&f).exists(),
+        None => andalus_core::link::game_runs(Path::new("/proc")),
+    }
+}
+
 struct Page {
     st: std::rc::Weak<Studio>,
     head: Rc<Status>,
@@ -163,6 +180,12 @@ struct Page {
     shown: RefCell<Option<Arc<Report>>>,
     /// a count has been begun, or somebody stopped it: not again by itself
     begun: Cell<bool>,
+    /// it began by itself: a game ends it
+    alone: Cell<bool>,
+    /// it is being asked whether a game runs; when that was last asked
+    asking: Cell<bool>,
+    asked: Cell<Option<Instant>>,
+    foot: gtk::Box,
 }
 
 impl Page {
@@ -189,9 +212,53 @@ impl Page {
             .collect();
         self.others.set_text(&trf("sp.others", &[&more.join(" · ")]));
         self.others.set_visible(!more.is_empty());
-        // (seconds on an SSD; on a hard disk minutes, and it would be heard)
-        if d.ssd == Some(true) && !self.begun.replace(true) && self.shown.borrow().is_none() {
-            self.begin();
+        if self.begun.get() {
+            return;
+        }
+        let age = self.shown.borrow().as_ref().map(|r| (glib::real_time() / 1_000_000).saturating_sub(r.at as i64));
+        if by_itself(d.ssd, age) {
+            self.when_no_game();
+        } else if age.is_none() {
+            self.offer();
+        }
+    }
+
+    /// Count, unless a game runs: then it waits for its end. (A press counts all the same.)
+    fn when_no_game(self: &Rc<Self>) {
+        if self.asked.get().is_some_and(|t| t.elapsed() < GAME) || self.asking.replace(true) {
+            return;
+        }
+        let me = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let game = engine::bg(game).await;
+            let Some(p) = me.upgrade() else { return };
+            p.asking.set(false);
+            p.asked.set(Some(Instant::now()));
+            if p.begun.get() {
+                return;
+            }
+            if game {
+                p.when.set_text(tr("sp.game"));
+                p.count.set_visible(true);
+            } else {
+                p.begin();
+                p.alone.set(true);
+            }
+        });
+    }
+
+    /// It would take minutes, and be heard: a button that is seen, over the rows it fills.
+    fn offer(&self) {
+        self.begun.set(true);
+        self.when.set_text(tr("sp.slow"));
+        self.count.remove_css_class("k-quiet");
+        self.count.add_css_class("k-main");
+        self.count.set_visible(true);
+        if let Some(b) = self.list.parent().and_downcast::<gtk::Box>() {
+            // (the kit has put a box around it)
+            if let Some(f) = self.foot.parent().filter(|f| f.parent().as_ref() == Some(b.upcast_ref())) {
+                b.reorder_child_after(&f, self.list.prev_sibling().as_ref());
+            }
         }
     }
 
@@ -212,13 +279,18 @@ impl Page {
                 f[4] = f[4].saturating_sub(bytes);
             }
         }
-        let Some((all, used)) = self.disk.get() else { return };
+        let sum = f.iter().sum();
+        let (all, used) = match self.disk.get() {
+            Some(d) => d,
+            None if known => (sum, sum),
+            None => return,
+        };
         let p = space::pieces(f, all, used);
         let rest = (p[5] * all as f64) as u64;
         let mut says = vec![];
         for (i, row) in self.rows.iter().enumerate() {
             let b = if i < 5 { f[i] } else { rest };
-            let text = if !known && i < 5 { "–".to_string() } else if b == 0 { tr("sp.nothing").into() } else { size(b) };
+            let text = if i < 5 && (!known || (run.is_some() && b == 0)) { "–".to_string() } else if b == 0 { tr("sp.nothing").into() } else { size(b) };
             row.size.set_text(&text);
             let name = if i < 5 { family_name(Family::ALL[i]) } else { tr("sp.f_system") };
             if known && i < 5 {
@@ -260,6 +332,14 @@ impl Page {
 
     fn begin(self: &Rc<Self>) {
         self.begun.set(true);
+        self.alone.set(false);
+        self.count.set_visible(true);
+        if self.count.has_css_class("k-main") {
+            // (as high as before: the rows under it stay where they are)
+            self.foot.set_height_request(self.foot.measure(gtk::Orientation::Vertical, -1).0);
+            self.count.remove_css_class("k-main");
+            self.count.add_css_class("k-quiet");
+        }
         self.shown.replace(None);
         for r in &self.rows[..5] {
             only(&r.inner, tr("sp.counting"));
@@ -276,17 +356,30 @@ impl Page {
                 if let Some(end) = end {
                     p.runs.replace(None);
                     match end {
-                        End::Done(r) => p.show(&r),
+                        End::Done(r) => p.show(&r, false),
                         End::Stopped => p.rest(),
                         End::Failed(e) => {
                             p.rest();
-                            p.when.set_text(&format!("{}: {}", tr("sp.not_cleaned"), ltr(&e)));
+                            p.when.set_text(&format!("{}: {}", tr("sp.not_read"), ltr(&e)));
                         }
                     }
                     return;
                 }
                 p.draw();
+                let look = p.alone.get() && p.asked.get().is_none_or(|t| t.elapsed() >= GAME);
+                if look {
+                    p.asked.set(Some(Instant::now()));
+                }
                 drop(p);
+                if look && engine::bg(game).await {
+                    // a game has begun meanwhile: later, by itself
+                    let Some(p) = me.upgrade() else { return };
+                    p.runs.replace(None);
+                    p.begun.set(false);
+                    p.rest();
+                    p.when.set_text(tr("sp.game"));
+                    return;
+                }
                 glib::timeout_future(Duration::from_millis(400)).await;
             }
         });
@@ -295,26 +388,29 @@ impl Page {
     /// What there is without counting: the last answer, or nothing yet.
     fn rest(self: &Rc<Self>) {
         match space::last() {
-            Some(r) => self.show(&r),
+            Some(r) => self.show(&r, true),
             None => {
                 self.button(tr("sp.count"));
-                self.when.set_text(tr("sp.ready_d"));
+                for r in &self.rows[..5] {
+                    only(&r.inner, tr("sp.not_yet"));
+                }
+                self.when.set_text(if self.begun.get() { tr("sp.ready_d") } else { "" });
                 self.draw();
             }
         }
     }
 
-    fn show(self: &Rc<Self>, r: &Arc<Report>) {
+    /// `order`: the largest first. Not under the eyes of somebody who watched the rows fill.
+    fn show(self: &Rc<Self>, r: &Arc<Report>, order: bool) {
         let Some(st) = self.st.upgrade() else { return };
-        self.begun.set(true);
+        self.count.set_visible(true);
         self.shown.replace(Some(r.clone()));
         if self.disk.get().is_none() {
             self.disk.set(r.disk);
         }
         self.shares.set_visible(r.shares);
         self.button(tr("sp.again"));
-        let at = glib::DateTime::from_unix_local(r.at as i64).ok().and_then(|t| t.format("%H:%M").ok());
-        self.when.set_text(&at.map(|t| trf("sp.at", &[&ltr(&t)])).unwrap_or_default());
+        self.when.set_text(&trf("sp.at", &[&widgets::date_in(&r.at.to_string())]));
         for (i, f) in Family::ALL.iter().enumerate() {
             let row = &self.rows[i];
             widgets::clear(&row.inner);
@@ -335,7 +431,9 @@ impl Page {
             self.folders.add(&leads(&st, &name(path), "", *bytes, Some(path)));
         }
         self.draw();
-        self.sort();
+        if order {
+            self.sort();
+        }
     }
 
     /// What the sum leaves out is said, not hidden: the system's programs, and then what nobody but
@@ -420,10 +518,12 @@ impl Page {
         let row = do_row(Sign::None, &name, try_tr(&format!("sp.cd_{id}")).unwrap_or(""), &verb);
         let (me, w) = (Rc::downgrade(self), Rc::downgrade(st));
         let here = row.row.downgrade();
+        // (where it lies: packages are the system's own files)
+        let at = PathBuf::from(if packages { "/usr" } else { items.first().map_or("/", |i| i.text.as_str()) });
         row.on_press(move || {
             let (Some(p), Some(st)) = (me.upgrade(), w.upgrade()) else { return };
             let Some(a) = p.manifest.borrow().as_ref().and_then(|m| m.tool(TOOL)).and_then(|t| t.action(id)).cloned() else { return };
-            let (me, w, here, a2) = (me.clone(), w.clone(), here.clone(), a.clone());
+            let (me, w, here, a2, at) = (me.clone(), w.clone(), here.clone(), a.clone(), at.clone());
             // (the question names the same amount as the button, in the same unit)
             let shown = items.iter().cloned().map(|mut i| {
                 if let Some(b) = iec(&i.detail) {
@@ -437,20 +537,20 @@ impl Page {
                     r.busy(true);
                     r.set_what(tr("sp.cleaning"));
                 }
-                p.run(&st, id, a2.clone(), picked, bytes);
+                p.run(&st, id, a2.clone(), picked, bytes, at.clone());
             });
         });
         row
     }
 
-    fn run(self: &Rc<Self>, st: &Rc<Studio>, id: &'static str, a: trouble::Action, picked: Vec<String>, bytes: u64) {
+    fn run(self: &Rc<Self>, st: &Rc<Studio>, id: &'static str, a: trouble::Action, picked: Vec<String>, bytes: u64, at: PathBuf) {
         let (me, w) = (Rc::downgrade(self), Rc::downgrade(st));
         st.spawn(async move {
             let used = || live::disk_of(&live::root(), &andalus_core::data::home()).map(|d| d.1);
-            let (before, (report, error, nothing), after) = engine::bg(move || {
+            let (before, (report, error, nothing), after, kept) = engine::bg(move || {
                 let b = used();
                 let out = fixes::perform(TOOL.into(), &a, picked);
-                (b, out, used())
+                (b, out, used(), space::in_snapshots(&live::root(), &at))
             })
             .await;
             let (Some(p), Some(st)) = (me.upgrade(), w.upgrade()) else { return };
@@ -494,6 +594,8 @@ impl Page {
                 });
             });
             let text = if nothing || freed < 1_000_000 { tr("sp.cleaned").to_string() } else { trf("sp.freed", &[&size(freed)]) };
+            // (the title does not grow then, and nobody should wonder)
+            let text = if kept && !nothing { format!("{text}. {}", tr("sp.kept")) } else { text };
             p.check(&st, Some((id, text, kit::Level::Ok)));
         });
     }
@@ -554,7 +656,6 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     shares.set_visible(false);
     let top = gtk::Box::new(gtk::Orientation::Vertical, 6);
     top.append(&bar);
-    top.append(&shares);
 
     let room = group(tr("sp.where"), "");
     let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -607,16 +708,20 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
             if i == Some(n) { b.add_css_class("sp-lit") } else { b.remove_css_class("sp-lit") }
         }
     });
-    let folders = room.fold(tr("sp.folders"), "");
-    folders.row.set_visible(false);
     let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     foot.add_css_class("sp-foot");
     let when = label("", &["know-d"]);
     when.set_hexpand(true);
     let count = quiet_button(tr("sp.count"));
+    // (until it is known whether it counts by itself)
+    count.set_visible(false);
     foot.append(&when);
     foot.append(&count);
     room.add_free(&foot);
+    // (what comes with the count stands under it, so that nothing above moves)
+    let folders = room.fold(tr("sp.folders"), "");
+    folders.row.set_visible(false);
+    room.add_free(&shares);
 
     let clean = group(tr("sp.safe"), tr("sp.safe_d"));
     clean.add_free(&label(tr("sp.looking"), &["know-d"]));
@@ -632,7 +737,7 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     out.last(&others);
     let sc = out.widget();
 
-    let page = Rc::new(Page { st: Rc::downgrade(st), head, bar, shares, rows, list, folders, count, when, others, clean, areas, left: RefCell::default(), manifest: RefCell::default(), runs: RefCell::default(), disk: Cell::new(None), shown: RefCell::default(), begun: Cell::new(false) });
+    let page = Rc::new(Page { st: Rc::downgrade(st), head, bar, shares, rows, list, folders, count, when, others, clean, areas, left: RefCell::default(), manifest: RefCell::default(), runs: RefCell::default(), disk: Cell::new(None), shown: RefCell::default(), begun: Cell::new(false), alone: Cell::new(false), asking: Cell::new(false), asked: Cell::new(None), foot });
     let me = Rc::downgrade(&page);
     page.count.connect_clicked(move |_| {
         let Some(p) = me.upgrade() else { return };
@@ -643,7 +748,10 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
         }
     });
     match sample() {
-        Some(r) => page.show(&r),
+        Some(r) => {
+            page.begun.set(true);
+            page.show(&r, true);
+        }
         None => page.rest(),
     }
     page.check(st, None);
@@ -651,6 +759,15 @@ pub fn build(st: &Rc<Studio>) -> gtk::Widget {
     super::machine::follow(st, &sc, move |v| {
         if let Some(p) = me.upgrade() {
             p.live(v);
+        }
+    });
+    // (no disk was named: then it is not known what kind it is either)
+    let me = Rc::downgrade(&page);
+    glib::timeout_add_seconds_local_once(5, move || {
+        let Some(p) = me.upgrade().filter(|p| p.disk.get().is_none()) else { return };
+        p.head.say(tr("or.space"), tr("sp.no_disk"));
+        if !p.begun.get() {
+            p.offer();
         }
     });
     st.keep(page.clone());
@@ -681,6 +798,13 @@ mod tests {
         let t = |s: String| s.trim_matches(|c| ('\u{200e}'..='\u{200f}').contains(&c) || ('\u{2066}'..='\u{2069}').contains(&c)).replace('\u{a0}', " ");
         assert_eq!([0, 7, 999, 1000, 65_536, 1_811_226].map(|n| t(grouped(n))), ["0", "7", "999", "1,000", "65,536", "1,811,226"]);
         assert_eq!([1, 512_000_000, 999_600_000, 1_540_000_000, 166_754_000_000, 1_250_000_000_000].map(|n| t(size(n))), ["1 MB", "512 MB", "1.0 GB", "1.5 GB", "167 GB", "1.25 TB"]);
+    }
+
+    #[test]
+    fn it_counts_by_itself_only_where_nobody_notices() {
+        assert!(by_itself(Some(true), None) && by_itself(Some(true), Some(90_000)));
+        assert!(!by_itself(Some(true), Some(3600)), "a count of today is enough");
+        assert!(!by_itself(Some(false), None) && !by_itself(None, None) && !by_itself(None, Some(90_000)));
     }
 
     #[test]

@@ -288,6 +288,24 @@ pub fn shares(root: &Path, home: &Path) -> bool {
     all.iter().filter(|(p, _)| home.starts_with(p)).max_by_key(|(p, _)| p.as_os_str().len()).is_some_and(|(_, fs)| ["btrfs", "xfs", "bcachefs"].contains(&fs.as_str()))
 }
 
+/// Do snapshots hold what lies at `path`, so that deleting it frees nothing yet? Btrfs only: a
+/// snapshot is of one subvolume (its first folder has the number 256), and snapper keeps them in it.
+/// The packages' cache is often a subvolume of its own, without any.
+pub fn in_snapshots(root: &Path, path: &Path) -> bool {
+    let all = live::mount_points(root);
+    let btrfs = all.iter().filter(|(p, _)| path.starts_with(p)).max_by_key(|(p, _)| p.as_os_str().len()).is_some_and(|(_, fs)| fs == "btrfs");
+    let top = |p: &&Path| std::fs::metadata(p).is_ok_and(|m| m.ino() == 256);
+    btrfs && path.ancestors().find(top).is_some_and(|p| has_snapshots(&p.join(SNAPSHOTS)))
+}
+
+/// (one that only the administrator can open is there for a reason)
+fn has_snapshots(d: &Path) -> bool {
+    match std::fs::read_dir(d) {
+        Ok(r) => r.flatten().any(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())),
+        Err(e) => e.kind() == std::io::ErrorKind::PermissionDenied,
+    }
+}
+
 /// Begin to count the home folder and the known places of the system.
 pub fn start() -> Counting {
     start_in(data::home(), live::root())
@@ -699,6 +717,17 @@ mod tests {
             assert!(!r.folders.iter().any(|b| a.path != b.path && a.path.starts_with(&b.path)), "{a:?}");
         }
         assert!(last().is_some());
+    }
+
+    #[test]
+    fn snapshots_are_numbered_folders() {
+        let pc = Scratch::new("space-held");
+        let d = pc.join(".snapshots");
+        assert!(!has_snapshots(&d));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(!has_snapshots(&d), "set up, none taken yet");
+        std::fs::create_dir_all(d.join("12/snapshot")).unwrap();
+        assert!(has_snapshots(&d));
     }
 
     #[test]
