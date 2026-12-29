@@ -8,8 +8,9 @@ use crate::theme;
 use crate::studio::Studio;
 use crate::widgets::{ltr, stat_text};
 use adw::prelude::*;
-use andalus_core::live::{self, Fan, Gpu, Live, Memory, Power, Speed, Temp, Values, Whose};
-use andalus_core::sensors::{Heat, State};
+use andalus_core::health;
+use andalus_core::live::{self, Fan, Gpu, Live, Memory, Point, Power, Speed, Temp, Values, Whose};
+use andalus_core::sensors::State;
 use andalus_core::shape::{self, Found, Part, Shape};
 use gtk::glib;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -143,8 +144,51 @@ pub struct Line {
     pub sub: String,
 }
 
+/// (a Ryzen at its limit is no alarm: it is made to run there)
 fn hot(t: Option<&Temp>) -> bool {
-    t.is_some_and(|t| t.heat == Heat::Hot)
+    t.is_some_and(health::too_hot)
+}
+
+/// So long a load is the mean of: the large number does not flicker.
+const STEADY: Duration = Duration::from_secs(5);
+
+fn steady(now: Option<f64>, h: &[Point]) -> Option<f64> {
+    let last: Vec<f64> = h.iter().filter(|p| p.ago <= STEADY).filter_map(|p| p.value).collect();
+    if last.is_empty() { now } else { now.map(|_| last.iter().sum::<f64>() / last.len() as f64) }
+}
+
+/// How much of the whole is in use (battery: is left), per cent. It is what the water shows and the
+/// large number beside it says, on every page.
+pub fn in_use(p: Part, v: &Values) -> Option<f64> {
+    match p {
+        Part::Cpu => steady(v.cpu.load, &v.cpu.loads),
+        Part::Gpu => v.main_gpu().filter(|g| g.state != State::Asleep).and_then(|g| steady(g.load, &g.loads)),
+        Part::Ram => v.memory.used.zip(v.memory.total).filter(|m| m.1 > 0).map(|(u, t)| u as f64 / t as f64 * 100.0),
+        Part::Disk => v.system_disk().and_then(|d| d.spaces.first()).and_then(|s| s.percent()),
+        Part::Fans => None,
+        Part::Battery => v.battery.as_ref().and_then(|b| b.percent),
+    }
+    .map(|p| p.clamp(0.0, 100.0))
+}
+
+/// "64 °C, normal": a temperature with its word, when its limits are known. The word is that of the
+/// field its mark stands in (measure::Gauge), now; `Temp::heat` waits until it lasts.
+pub fn heat_words(t: &Temp) -> String {
+    let Some(hot) = t.limit else { return celsius(t) };
+    trf(match crate::measure::field(t.celsius, t.warm.unwrap_or(hot), hot) { 0 => "pc.t_normal", 1 => "pc.t_high", _ => "pc.t_limit" }, &[&celsius(t)])
+}
+
+/// What else one wants to know, the smaller line beside that number: the temperature, or what is free.
+pub fn besides(p: Part, v: &Values) -> String {
+    match p {
+        Part::Cpu => v.cpu.temp.as_ref().filter(|_| !v.cpu.frozen).map(heat_words),
+        Part::Gpu => v.main_gpu().filter(|g| g.state != State::Asleep).and_then(|g| g.temp.as_ref()).map(heat_words),
+        Part::Ram => v.memory.used.zip(v.memory.total).map(|(u, t)| trf("pc.free", &[&memory(t.saturating_sub(u))])),
+        Part::Disk => v.system_disk().and_then(|d| d.spaces.first()).map(|s| trf("pc.free", &[&space(s.available)])),
+        Part::Fans => None,
+        Part::Battery => v.battery.as_ref().and_then(|b| b.power).map(|w| power_word(w).to_string()),
+    }
+    .unwrap_or_default()
 }
 
 /// Graphics that are part of the processor. (A virtual machine's are neither that nor a card: None.)
@@ -158,7 +202,7 @@ pub(super) fn silent(g: &Gpu) -> bool {
 }
 
 /// The fans that are not the graphics card's.
-fn own_fans(v: &Values) -> impl Iterator<Item = &Fan> {
+pub(super) fn own_fans(v: &Values) -> impl Iterator<Item = &Fan> {
     v.fans.list.iter().filter(|f| f.whose != Whose::Graphics && !f.maybe_empty)
 }
 
