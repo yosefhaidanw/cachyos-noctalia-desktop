@@ -428,6 +428,7 @@ fn switching(p: &Rc<Page>) -> Group {
             flip(&p.live, &*f, &pair_name(o), what, move |k| k.switches(o), move |k, on| k.set_switch(o, on))
         };
         let taken = p.taken.get(i).cloned().flatten();
+        let old = Cell::new(p.live.has.borrow().old_way(o));
         p.live.remember(move |k| {
             let on = k.switches(o);
             let why = match &taken {
@@ -436,6 +437,10 @@ fn switching(p: &Rc<Page>) -> Group {
                 Some(t) if !on => Some(trf("in.taken", &[&t])),
                 _ => None,
             };
+            // (the line that is no longer needed leaves its place empty: nothing moves under the pointer)
+            if !k.old_way(o) && old.replace(false) {
+                r.set_height_request(r.height());
+            }
             r.set_what(if k.old_way(o) { tr("in.old_way") } else { what });
             r.why_not(why.as_deref());
         });

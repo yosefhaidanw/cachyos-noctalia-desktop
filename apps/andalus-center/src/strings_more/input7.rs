@@ -12,6 +12,7 @@ pub const STRINGS: &[(&str, &str, &str)] = &[
     ("in.day_warm", "The screen is warm from {} to {}", "الشاشة دافئة من {} إلى {}"),
     ("in.day_would", "Off. It would be warm from {} to {}", "متوقفة. لو شغّلتها لكان الدفء من {} إلى {}"),
     ("in.day_all", "The screen is warm all day", "الشاشة دافئة طوال اليوم"),
+    ("in.hours", "Warm hours", "ساعات الدفء"),
     ("in.when", "When", "متى"),
     ("in.night_off", "Night light is off", "الإضاءة الليلية متوقفة"),
     ("in.night_on", "Night light is on", "الإضاءة الليلية تعمل"),

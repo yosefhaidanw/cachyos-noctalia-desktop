@@ -167,7 +167,6 @@ struct Page {
     rooms: RefCell<Option<gtk::Box>>,
     own: RefCell<Rc<Vec<Own>>>,
     before_game: RefCell<Option<Setup>>,
-    wall: glib::WeakRef<Wall>,
     drawing: RefCell<Option<Drawing>>,
     /// the notice's button: the page's main one while nothing is chosen
     fix: glib::WeakRef<gtk::Button>,
@@ -208,7 +207,6 @@ pub fn build(st: &Rc<Studio>, over: &crate::shelf::Head, at: Option<&str>) -> gt
         rooms: RefCell::default(),
         own: RefCell::default(),
         before_game: RefCell::default(),
-        wall: glib::WeakRef::new(),
         drawing: RefCell::default(),
         fix: glib::WeakRef::new(),
         panel: RefCell::default(),
@@ -333,7 +331,6 @@ impl Page {
                     }
                 }
             });
-            self.wall.set(Some(&w));
             g.add_free(&w);
             self.paper.wide(&g.root);
         }
@@ -344,9 +341,9 @@ impl Page {
         if let Some(st) = self.st.upgrade() {
             self.paper.last(&links("", &[link_row(&st, Sign::None, tr(if l.screens.len() > 1 { "scr.kde" } else { "scr.kde_one" }), "", To::Kde("kcm_kscreen"))]));
         }
+        // (room for the bar, always: the page is not longer when it comes, and all of it can be reached)
         let room = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        room.set_height_request(crate::theme::rem(4.5));
-        self.bar.root.bind_property("visible", &room, "visible").sync_create().build();
+        room.add_css_class("scr-room");
         self.paper.last(&room);
         if let Some(at) = self.at.take() {
             kit::arrive_at(&self.paper.root, &at);
@@ -489,9 +486,6 @@ impl Page {
             if let Some(x) = self.drawing.borrow().as_ref() {
                 x.show(Look::of(s, (b.w, b.h), b.scale, b.turn.sideways()));
             }
-        }
-        if let Some(w) = self.wall.upgrade() {
-            w.show(&l, &d);
         }
         self.bar.root.set_visible(new);
         // one filled button on the page: that of the bar comes first
@@ -704,8 +698,10 @@ impl Page {
         v.sort_by(f64::total_cmp);
         let at = v.iter().enumerate().min_by(|a, b| (a.1 - w.hz).abs().total_cmp(&(b.1 - w.hz).abs())).map_or(0, |x| x.0).to_string();
         let twice = |x: f64| v.iter().filter(|y| y.round() == x.round()).count() > 1;
-        // a few plain numbers stand side by side
-        let c = if (2..=4).contains(&v.len()) && !v.iter().any(|x| twice(*x)) {
+        // a few plain numbers stand side by side, where every size has only a few: the row keeps its
+        // form, and so its height, when another size is chosen
+        let few = |v: &[f64]| (2..=4).contains(&v.len()) && !v.iter().any(|x| v.iter().filter(|y| y.round() == x.round()).count() > 1);
+        let c = if few(&v) && s.sizes().iter().all(|(a, b)| few(&s.speeds(*a, *b))) {
             let all: Vec<(String, String)> = v.iter().enumerate().map(|(i, x)| (i.to_string(), format!("{x:.0}"))).collect();
             kit::seg_row(tr("in.rate"), tr("scr.speed_d"), &all.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect::<Vec<_>>(), &at)
         } else {

@@ -38,15 +38,15 @@ const fn door(id: &'static str, icon: &'static str, state: Option<(Ask, &'static
     Door { id, icon, state }
 }
 
-// (night light, screens and start: with their pages)
+// (start: with its page)
 static DOORS: [Door; 9] = [
     door("sound", "speaker", Some((glance::sound, "h7.unknown"))),
     door("net", "net", Some((glance::net, "h7.unknown"))),
     door("bluetooth", "headset", Some((glance::bluetooth, "h7.no_bluetooth"))),
-    door("night", "moon", None),
+    door("night", "moon", Some((glance::night, "h7.unknown"))),
     door("mine", "mouse", Some((glance::mine, "h7.nothing_connected"))),
     door("phone", "phone", Some((glance::phone, "h7.no_phone"))),
-    door("screens", "look", None),
+    door("screens", "look", Some((glance::screens, "h7.unknown"))),
     door("printers", "print", Some((glance::printers, "h7.no_printer"))),
     door("startup", "bolt", None),
 ];
